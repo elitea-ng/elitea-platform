@@ -103,7 +103,7 @@ func TestCreateStoresTheSecretInTheVaultOnly(t *testing.T) {
 	deliveriesRepo := repos.NewWebhookDeliveriesRepo(pool)
 	dispatcher := webhook.NewDispatcher(webhooksRepo, deliveriesRepo, webhook.WithSecretResolver(secrets))
 
-	const projectID = "9102"
+	const projectID = "00000000-0000-0000-0000-000000009102"
 	created, err := webhooksRepo.Create(ctx, projectID, webhook.Webhook{
 		URL: receiver.server.URL, Events: []string{"conversation.created"}, Secret: "created-in-the-vault", Active: true,
 	})
@@ -187,7 +187,7 @@ func TestTheMoveTakesAPlaintextSecretIntoTheVault(t *testing.T) {
 	deliveriesRepo := repos.NewWebhookDeliveriesRepo(pool)
 	dispatcher := webhook.NewDispatcher(webhooksRepo, deliveriesRepo, webhook.WithSecretResolver(secrets))
 
-	const projectID = "9103"
+	const projectID = "00000000-0000-0000-0000-000000009103"
 	var id string
 	if err := pool.QueryRow(ctx,
 		`INSERT INTO webhooks (project_id, url, events, secret, active)
@@ -240,7 +240,7 @@ func TestTheStartUpPassGivesAnUnsignedWebhookASecret(t *testing.T) {
 	deliveriesRepo := repos.NewWebhookDeliveriesRepo(pool)
 	dispatcher := webhook.NewDispatcher(webhooksRepo, deliveriesRepo, webhook.WithSecretResolver(secrets))
 
-	const projectID = "9107"
+	const projectID = "00000000-0000-0000-0000-000000009107"
 	var id string
 	if err := pool.QueryRow(ctx,
 		`INSERT INTO webhooks (project_id, url, events, secret, active)
@@ -295,7 +295,7 @@ func TestASecretWriteWithoutAVaultIsRefused(t *testing.T) {
 	ctx := context.Background()
 
 	webhooksRepo := repos.NewWebhooksRepo(pool)
-	if _, err := webhooksRepo.Create(ctx, "9104", webhook.Webhook{
+	if _, err := webhooksRepo.Create(ctx, "00000000-0000-0000-0000-000000009104", webhook.Webhook{
 		URL: "https://autotest.invalid/hook", Events: []string{}, Secret: "never-stored", Active: true,
 	}); err == nil {
 		t.Fatal("create with a secret and no vault succeeded")
@@ -316,14 +316,14 @@ func TestDeleteSucceedsWhenTheVaultCannotBeWritten(t *testing.T) {
 	ctx := context.Background()
 
 	vaulted, _ := vaultedWebhooksRepo(t, pool)
-	created, err := vaulted.Create(ctx, "9105", webhook.Webhook{
+	created, err := vaulted.Create(ctx, "00000000-0000-0000-0000-000000009105", webhook.Webhook{
 		URL: "https://autotest.invalid/hook", Events: []string{}, Secret: "s", Active: true,
 	})
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
 
-	if err := repos.NewWebhooksRepo(pool).Delete(ctx, "9105", created.ID); err != nil {
+	if err := repos.NewWebhooksRepo(pool).Delete(ctx, "00000000-0000-0000-0000-000000009105", created.ID); err != nil {
 		t.Fatalf("delete without a vault: %v", err)
 	}
 	var rows int

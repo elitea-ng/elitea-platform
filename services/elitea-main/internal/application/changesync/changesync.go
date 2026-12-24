@@ -265,11 +265,16 @@ func Encode(cursor Cursor) string {
 	if !cursor.Snapshot.IsZero() {
 		wire.FS = cursor.Snapshot.UTC().Format(time.RFC3339Nano)
 	}
-	if !cursor.Rows.Chat.IsZero() {
-		wire.G = cursor.Rows.Chat.String()
-	}
-	if !cursor.Tombs.Chat.IsZero() {
-		wire.DG = cursor.Tombs.Chat.String()
+	// Only the conversation stream orders by chat GUID. Advance fills the
+	// ceiling's chat with 0xff bytes for every stream, and a cursor of another
+	// stream that carried it would be refused by Decode.
+	if cursor.Stream == StreamConversations {
+		if !cursor.Rows.Chat.IsZero() {
+			wire.G = cursor.Rows.Chat.String()
+		}
+		if !cursor.Tombs.Chat.IsZero() {
+			wire.DG = cursor.Tombs.Chat.String()
+		}
 	}
 	body, _ := json.Marshal(wire)
 	return base64.RawURLEncoding.EncodeToString(body)

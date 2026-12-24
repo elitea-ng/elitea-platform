@@ -37,10 +37,10 @@ func seedTrustSkill(t *testing.T, pool *pgxpool.Pool, id int, name, instructions
 		return `"` + parts[1] + `": "` + objectids.FromTestNumber[objectids.ObjectID](n).String() + `"`
 	})
 	skill := objectids.SkillIDFromTestNumber(uint64(id))
-	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, created_at) VALUES ($1, $2, 'd', (now() AT TIME ZONE 'utc'))`, skill, name); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, owner_id, author_id, created_at) VALUES ($1, $2, 'd', '00000000-0000-0000-0000-000000000001', 1, (now() AT TIME ZONE 'utc'))`, skill, name); err != nil {
 		t.Fatalf("seed skill %d: %v", id, err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skill_versions (skill_id, name, instructions, meta, created_at) VALUES ($1, 'base', $2, $3::jsonb, (now() AT TIME ZONE 'utc'))`,
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skill_versions (id, skill_id, name, instructions, meta, author_id, created_at) VALUES (gen_random_uuid(), $1, 'base', $2, $3::jsonb, 1, (now() AT TIME ZONE 'utc'))`,
 		skill, instructions, meta); err != nil {
 		t.Fatalf("seed skill version %d: %v", id, err)
 	}

@@ -212,12 +212,15 @@ func TestToolkitRepositoryLifecycleAgainstPostgres(t *testing.T) {
 		if attached == nil || len(attached) != 0 {
 			t.Fatalf("attached=%#v", attached)
 		}
+		version := objectids.ApplicationVersionIDFromTestNumber(4242)
+		dbtest.On(pool).SeedAgent(t, dbtest.DefaultProject, dbtest.AgentSeed{
+			ID: objectids.ApplicationIDFromTestNumber(4242), VersionID: version})
 		if _, err := pool.Exec(ctx, `
-			INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_type, tool_id, created_at)
-			VALUES ($1, 'application', $2, now() AT TIME ZONE 'UTC')`, 4242, toolkitID); err != nil {
+			INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, created_at)
+			VALUES ($1, $2, 'application', $3, now() AT TIME ZONE 'UTC')`, version, objectids.ApplicationIDFromTestNumber(4242), toolkitID); err != nil {
 			t.Fatalf("attach the fixture toolkit: %v", err)
 		}
-		attached, err = repo.AvailableTools(ctx, testProject, "4242")
+		attached, err = repo.AvailableTools(ctx, testProject, version.String())
 		if err != nil {
 			t.Fatalf("AvailableTools after attaching: %v", err)
 		}

@@ -56,14 +56,15 @@ func assertRuntimeSkillAuthor(
 	instructions string,
 ) {
 	t.Helper()
-	var owner, skillAuthor, versionAuthor int64
+	var owner objectids.ProjectID
+	var skillAuthor, versionAuthor int64
 	var storedInstructions string
 	require.NoError(t, repo.pool.QueryRow(ctx, `
 		SELECT sk.owner_id, sk.author_id, sv.author_id, sv.instructions
 		FROM p_00000000000000000000000000000001.skills sk JOIN p_00000000000000000000000000000001.skill_versions sv ON sv.skill_id = sk.id
 		WHERE sk.id = $1 AND sv.name = 'base'`, skillID).
 		Scan(&owner, &skillAuthor, &versionAuthor, &storedInstructions))
-	require.Equal(t, int64(1), owner)
+	require.Equal(t, objectids.ProjectIDFromTestNumber(1), owner)
 	require.Equal(t, authorID, skillAuthor)
 	require.Equal(t, authorID, versionAuthor)
 	require.Equal(t, instructions, storedInstructions)

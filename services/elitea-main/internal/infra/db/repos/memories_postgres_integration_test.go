@@ -298,7 +298,7 @@ RETURNING id`)).Scan(&participantID); err != nil {
 	responseUUID := "b3f6e6b0-0000-4000-8000-000000000870"
 	if _, err := pool.Exec(ctx, tq(`
 INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, meta, created_at)
-VALUES ($1::uuid, $2, $3::int, '{"existing_key": true}'::jsonb, now() AT TIME ZONE 'UTC')`),
+VALUES ($1::uuid, $2, $3::uuid, '{"existing_key": true}'::jsonb, now() AT TIME ZONE 'UTC')`),
 		responseUUID, participantID, conversationID); err != nil {
 		t.Fatalf("seed response message group: %v", err)
 	}

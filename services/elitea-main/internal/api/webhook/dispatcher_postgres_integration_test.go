@@ -156,7 +156,7 @@ func TestConversationCreatedEventIsDeliveredSignedLoggedAndRedeliverable(t *test
 	deliveriesRepo := repos.NewWebhookDeliveriesRepo(pool)
 	dispatcher := webhook.NewDispatcher(webhooksRepo, deliveriesRepo, webhook.WithSecretResolver(resolver))
 
-	const projectID = "9101"
+	const projectID = "00000000-0000-0000-0000-000000009101"
 	created, err := webhooksRepo.Create(ctx, projectID, webhook.Webhook{
 		URL:    server.URL,
 		Events: []string{"conversation.created"},
@@ -234,15 +234,15 @@ func TestListDeliveriesIsScopedToTheOwningProjectAndWebhook(t *testing.T) {
 	deliveriesRepo := repos.NewWebhookDeliveriesRepo(pool)
 	dispatcher := webhook.NewDispatcher(webhooksRepo, deliveriesRepo, webhook.WithSecretResolver(secrets))
 
-	ownerWebhook, err := webhooksRepo.Create(ctx, "9106", webhook.Webhook{
+	ownerWebhook, err := webhooksRepo.Create(ctx, "00000000-0000-0000-0000-000000009106", webhook.Webhook{
 		URL: server.URL, Events: []string{"conversation.created"}, Secret: "owner-secret", Active: true,
 	})
 	if err != nil {
 		t.Fatalf("create owner webhook: %v", err)
 	}
 
-	dispatcher.HandleDomainEvent(ctx, "9106", "conversation.created", map[string]any{})
-	items := waitForDeliveries(t, deliveriesRepo, "9106", ownerWebhook.ID, 1)
+	dispatcher.HandleDomainEvent(ctx, "00000000-0000-0000-0000-000000009106", "conversation.created", map[string]any{})
+	items := waitForDeliveries(t, deliveriesRepo, "00000000-0000-0000-0000-000000009106", ownerWebhook.ID, 1)
 	deliveryID := items[0].ID
 
 	if _, err := deliveriesRepo.Get(ctx, "proj-intruder", ownerWebhook.ID, deliveryID); err == nil {

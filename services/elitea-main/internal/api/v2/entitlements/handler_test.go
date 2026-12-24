@@ -377,7 +377,7 @@ func TestAccessReviewDateToIncludesTheLastDay(t *testing.T) {
 // Text that is not a project GUID filters like a GUID that names no project:
 // the export is empty, never a 400 and never "no filter".
 func TestAProjectFilterThatIsNotAGUIDIsNotNoFilter(t *testing.T) {
-	for _, raw := range []string{"3", "alpha", strings.ToUpper(alpha.String()), "00000000-0000-0000-0000-000000000000"} {
+	for _, raw := range []string{"3", "alpha", "00000000-0000-0000-0000-00000000000A", "00000000-0000-0000-0000-000000000000"} {
 		store := fixtureStore()
 		recorder := serve(store, "/entitlements?format=csv&project_id="+raw, operator)
 		require.Equal(t, http.StatusOK, recorder.Code, raw)

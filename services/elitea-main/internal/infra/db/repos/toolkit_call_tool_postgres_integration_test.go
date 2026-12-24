@@ -68,7 +68,7 @@ func toolRunSubmitRequest(idempotencyKey, arguments string) toolkitcalltoolapp.S
 			ToolkitID:   objectids.ToolkitIDFromTestNumber(19),
 			ToolName:    "list_issues",
 			Settings: json.RawMessage(
-				`{"id":19,"type":"github","toolkit_name":"gh","settings":{"token":"secret-ref://toolkit/19"}}`),
+				`{"id":"00000000-0000-0000-0000-000000000019","type":"github","toolkit_name":"gh","settings":{"token":"secret-ref://toolkit/19"}}`),
 			Arguments:      json.RawMessage(arguments),
 			RuntimeContext: json.RawMessage(`{"toolkit_security":{"blocked_toolkits":[],"blocked_tools":{},"sensitive_tools":{}}}`),
 		},
@@ -264,7 +264,7 @@ func TestPostgresToolkitCallToolAuthorizationIdentityComesFromFrozenSettings(t *
 	}
 	request := toolRunSubmitRequest("authorization", `{}`)
 	request.Inputs.ToolkitType = "mcp"
-	request.Inputs.Settings = json.RawMessage(`{"id":19,"type":"mcp","toolkit_name":"saved","settings":{"url":"https://mcp.example.test/tools"}}`)
+	request.Inputs.Settings = json.RawMessage(`{"id":"00000000-0000-0000-0000-000000000019","type":"mcp","toolkit_name":"saved","settings":{"url":"https://mcp.example.test/tools"}}`)
 	admitted, err := newToolRunAdmissionService(t, repository, "authorization").Submit(context.Background(), request)
 	if err != nil {
 		t.Fatal(err)

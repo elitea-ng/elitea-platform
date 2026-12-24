@@ -50,7 +50,7 @@ func TestPostgresServiceBackedIndexIngestOutput(t *testing.T) {
 	request.Inputs.EmbeddingBinding = &indexingapp.EmbeddingBinding{
 		SchemaVersion:          indexingapp.CurrentEmbeddingBindingSchema,
 		ModelName:              "text-embedding-3-small",
-		ResolvedModelGroup:     "1_text-embedding-3-small",
+		ResolvedModelGroup:     objectids.ProjectIDFromTestNumber(1).String() + "_text-embedding-3-small",
 		Route:                  "public",
 		ConfigurationProjectID: objectids.ProjectIDFromTestNumber(1),
 		ConfigurationUUID:      "00000000-0000-0000-0000-000000000111",
@@ -233,7 +233,8 @@ WHERE execution_id = $1 AND generation = 1 AND event_type = 'index.ingest.comple
 		t.Fatalf("durable replay differs from current nested SDK result: got=%s want=%s", replayBytes, wantReplay)
 	}
 	assertPostgresCount(t, ctx, pool, 0, `SELECT count(*) FROM elitea_runtime.index_result_artifacts`)
-	var notificationProjectID, notificationUserID int32
+	var notificationProjectID objectids.ProjectID
+	var notificationUserID int32
 	var notificationMeta []byte
 	if err := pool.QueryRow(ctx, `
 SELECT project_id, user_id, meta
@@ -251,7 +252,7 @@ WHERE uuid = $1::text::uuid`,
 	if err := json.Unmarshal(notificationMeta, &notification); err != nil {
 		t.Fatal(err)
 	}
-	if notificationProjectID != 1 ||
+	if notificationProjectID != objectids.ProjectIDFromTestNumber(1) ||
 		notificationUserID != 7 ||
 		notification["state"] != "created" ||
 		notification["initiator"] != "user" ||

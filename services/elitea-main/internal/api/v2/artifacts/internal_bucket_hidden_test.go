@@ -40,7 +40,7 @@ func TestInternalIndexBucketIsNotListedNorReachable(t *testing.T) {
 	router.Get("/objects/{projectID}/{bucket}/*", h.DownloadObject)
 
 	rr := httptest.NewRecorder()
-	router.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/buckets/1", nil))
+	router.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/buckets/00000000-0000-0000-0000-000000000001", nil))
 	if rr.Code != http.StatusOK {
 		t.Fatalf("list = %d %s", rr.Code, rr.Body.String())
 	}
@@ -55,7 +55,7 @@ func TestInternalIndexBucketIsNotListedNorReachable(t *testing.T) {
 	if strings.Join(names, ",") != storage.DefaultAttachmentBucket+",reports" && strings.Join(names, ",") != "reports,"+storage.DefaultAttachmentBucket {
 		t.Fatalf("listed buckets = %v, want the attachment bucket and reports only", names)
 	}
-	for _, path := range []string{"/buckets/1/index-artifacts", "/objects/1/index-artifacts", "/objects/1/index-artifacts/toolkit-discovery/x"} {
+	for _, path := range []string{"/buckets/00000000-0000-0000-0000-000000000001/index-artifacts", "/objects/00000000-0000-0000-0000-000000000001/index-artifacts", "/objects/00000000-0000-0000-0000-000000000001/index-artifacts/toolkit-discovery/x"} {
 		rr := httptest.NewRecorder()
 		router.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, path, nil))
 		if rr.Code != http.StatusNotFound {
@@ -63,7 +63,7 @@ func TestInternalIndexBucketIsNotListedNorReachable(t *testing.T) {
 		}
 	}
 	rr = httptest.NewRecorder()
-	router.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/buckets/1/reports", nil))
+	router.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/buckets/00000000-0000-0000-0000-000000000001/reports", nil))
 	if rr.Code != http.StatusOK {
 		t.Fatalf("an ordinary bucket = %d, want 200", rr.Code)
 	}

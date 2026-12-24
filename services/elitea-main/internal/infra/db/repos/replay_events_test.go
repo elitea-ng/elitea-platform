@@ -20,7 +20,7 @@ func TestReplayEventsRepositoryVerifiesDurableDigestAndCopiesData(t *testing.T) 
 		}}}},
 	}
 	repository := newReplayEventsRepository(executor)
-	events, err := repository.Replay(context.Background(), "42", "execution-1", 3, 10)
+	events, err := repository.Replay(context.Background(), projectOneText, "execution-1", 3, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func TestReplayEventsRepositoryHidesAgentTerminalUntilProjectionCommits(t *testi
 	}
 	events, err := newReplayEventsRepository(executor).Replay(
 		context.Background(),
-		"42",
+		projectOneText,
 		"execution-1",
 		0,
 		10,
@@ -85,7 +85,7 @@ func TestReplayEventsRepositoryReleasesAgentTerminalAfterProjectionCommits(t *te
 	}
 	events, err := newReplayEventsRepository(executor).Replay(
 		context.Background(),
-		"42",
+		projectOneText,
 		"execution-1",
 		6,
 		10,
@@ -122,21 +122,21 @@ func TestReplayEventsRepositoryDoesNotAdvancePastUnprojectedTerminal(t *testing.
 		},
 	}
 	repository := newReplayEventsRepository(executor)
-	first, err := repository.Replay(context.Background(), "42", "execution-1", 0, 10)
+	first, err := repository.Replay(context.Background(), projectOneText, "execution-1", 0, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(first) != 1 || first[0].Cursor != 6 {
 		t.Fatalf("replay skipped the projection barrier: %+v", first)
 	}
-	second, err := repository.Replay(context.Background(), "42", "execution-1", first[0].Cursor, 10)
+	second, err := repository.Replay(context.Background(), projectOneText, "execution-1", first[0].Cursor, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(second) != 2 || second[0].Cursor != 7 || second[1].Cursor != 8 {
 		t.Fatalf("reconnect lost the now-visible terminal: %+v", second)
 	}
-	third, err := repository.Replay(context.Background(), "42", "execution-1", second[1].Cursor, 10)
+	third, err := repository.Replay(context.Background(), projectOneText, "execution-1", second[1].Cursor, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +157,7 @@ func TestReplayEventsRepositoryRejectsTamperedDurableData(t *testing.T) {
 			int64(7), "configuration.validation.completed", data, wrong[:], true, int64(0), nil,
 		}}}},
 	})
-	_, err := repository.Replay(context.Background(), "42", "execution-1", 0, 10)
+	_, err := repository.Replay(context.Background(), projectOneText, "execution-1", 0, 10)
 	if !errors.Is(err, executionsapi.ErrInvalidEventStream) {
 		t.Fatalf("expected invalid event stream, got %v", err)
 	}
@@ -172,7 +172,7 @@ func TestReplayEventsRepositoryEmitsResetThenRetainedTerminal(t *testing.T) {
 			int64(15), "index.ingest.completed", terminal, digest[:], true, int64(0), nil,
 		}}}},
 	}
-	events, err := newReplayEventsRepository(executor).Replay(context.Background(), "42", "execution-1", 3, 10)
+	events, err := newReplayEventsRepository(executor).Replay(context.Background(), projectOneText, "execution-1", 3, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +198,7 @@ func TestReplayEventsRepositoryRejectsUnknownOrCrossExecutionCursor(t *testing.T
 			int64(0), "", []byte(nil), []byte(nil), false, int64(0), nil,
 		}}}},
 	})
-	_, err := repository.Replay(context.Background(), "42", "execution-1", 9, 10)
+	_, err := repository.Replay(context.Background(), projectOneText, "execution-1", 9, 10)
 	if !errors.Is(err, executionsapi.ErrInvalidEventStream) {
 		t.Fatalf("expected invalid event stream, got %v", err)
 	}
@@ -219,7 +219,7 @@ func TestReplayEventsRepositoryBoundsStaleReconnectStorm(t *testing.T) {
 	}
 	repository := newReplayEventsRepository(executor)
 	for reconnect := range reconnects {
-		events, err := repository.Replay(context.Background(), "42", "execution-1", 3, 10)
+		events, err := repository.Replay(context.Background(), projectOneText, "execution-1", 3, 10)
 		if err != nil {
 			t.Fatalf("reconnect %d: %v", reconnect, err)
 		}
@@ -269,7 +269,7 @@ func TestReplayEventsRepositorySkipsRowsQueryAtHighCursor(t *testing.T) {
 			executor := &scriptedExecutor{rowsResult: &scriptedRows{rows: []scriptedRow{test.row}}}
 			events, err := newReplayEventsRepository(executor).Replay(
 				context.Background(),
-				"42",
+				projectOneText,
 				"execution-1",
 				test.afterCursor,
 				10,

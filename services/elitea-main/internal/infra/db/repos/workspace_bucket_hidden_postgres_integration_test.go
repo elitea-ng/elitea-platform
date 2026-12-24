@@ -149,7 +149,7 @@ func TestPostgresWorkspaceBucketBesideAUserBucketOfTheReservedName(t *testing.T)
 	const owner int64 = 5601
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_storage.buckets (project_id, name, display_name, bucket_type)
-VALUES (1, $1, $1, 'local')`, storage.WorkspaceBucketName); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000001', $1, $1, 'local')`, storage.WorkspaceBucketName); err != nil {
 		t.Fatal(err)
 	}
 	fixture := seedLocalWorkThread(t, pool, owner, "local_work")
@@ -172,7 +172,7 @@ VALUES (1, $1, $1, 'local')`, storage.WorkspaceBucketName); err != nil {
 		t.Fatalf("grant URL %s does not address the hidden bucket", grant.PutURL)
 	}
 	// The publish finds the object under the hidden bucket's name.
-	ref, _ := storage.NewObjectRef("1", hidden.Name, workspacestore.ObjectKey(fixture.thread.ConversationUUID, sha))
+	ref, _ := storage.NewObjectRef(projectOneText, hidden.Name, workspacestore.ObjectKey(fixture.thread.ConversationUUID, sha))
 	store.SeedWithChecksum(ref, content)
 	if _, err := service.Publish(ctx, desktopPublish(fixture.thread, owner, 1, sha, int64(len(content)),
 		workspacestore.RefUpdate{Name: workspacestore.RefBase, New: sha1Of("b")})); err != nil {

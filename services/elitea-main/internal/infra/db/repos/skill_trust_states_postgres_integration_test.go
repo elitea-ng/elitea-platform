@@ -55,7 +55,7 @@ func TestSkillListRowsAndReadsCarryTheTrustState(t *testing.T) {
 		"1104": {Foreign: true, State: "untrusted"},
 	}
 	repo := NewSkillsRepo(pool)
-	list, err := repo.List(ctx, "1", skills.ListParams{Page: 1, PageSize: 50})
+	list, err := repo.List(ctx, projectOneText, skills.ListParams{Page: 1, PageSize: 50})
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
@@ -78,7 +78,7 @@ func TestSkillListRowsAndReadsCarryTheTrustState(t *testing.T) {
 	}
 	// A read carries the same state as the row.
 	for id, expected := range want {
-		got, err := repo.Get(ctx, "1", id)
+		got, err := repo.Get(ctx, projectOneText, id)
 		if err != nil {
 			t.Fatalf("Get %s: %v", id, err)
 		}
@@ -90,7 +90,7 @@ func TestSkillListRowsAndReadsCarryTheTrustState(t *testing.T) {
 	route := NewSkillTrustRepo(pool)
 	for id, expected := range want {
 		n, _ := strconv.ParseInt(id, 10, 64)
-		status, err := route.Get(ctx, "1", objectids.SkillIDFromTestNumber(uint64(n)))
+		status, err := route.Get(ctx, projectOneText, objectids.SkillIDFromTestNumber(uint64(n)))
 		if err != nil || status.State != expected.State {
 			t.Errorf("trust route %s: %+v err=%v, want %s", id, status, err, expected.State)
 		}
@@ -101,10 +101,17 @@ func TestSkillListRowsAndReadsCarryTheTrustState(t *testing.T) {
 func seedListedSkill(t *testing.T, pool *pgxpool.Pool, id int, name, instructions, meta string) {
 	t.Helper()
 	ctx := context.Background()
-	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, owner_id, author_id, created_at) VALUES ($1, $2, 'd', 1, 1, (now() AT TIME ZONE 'utc'))`, id, name); err != nil {
+	// The seed meta names numbers; the stored forms are GUID text.
+	meta = trustMetaNumber.ReplaceAllStringFunc(meta, func(m string) string {
+		parts := trustMetaNumber.FindStringSubmatch(m)
+		n, _ := strconv.ParseUint(parts[2], 10, 64)
+		return `"` + parts[1] + `": "` + objectids.FromTestNumber[objectids.ObjectID](n).String() + `"`
+	})
+	skill := objectids.SkillIDFromTestNumber(uint64(id))
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, owner_id, author_id, created_at) VALUES ($1, $2, 'd', '00000000-0000-0000-0000-000000000001', 1, (now() AT TIME ZONE 'utc'))`, skill, name); err != nil {
 		t.Fatalf("seed skill %d: %v", id, err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skill_versions (skill_id, name, instructions, meta, author_id, created_at) VALUES ($1, 'base', $2, $3::jsonb, 1, (now() AT TIME ZONE 'utc'))`, id, instructions, meta); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skill_versions (id, skill_id, name, instructions, meta, author_id, created_at) VALUES (gen_random_uuid(), $1, 'base', $2, $3::jsonb, 1, (now() AT TIME ZONE 'utc'))`, skill, instructions, meta); err != nil {
 		t.Fatalf("seed skill version %d: %v", id, err)
 	}
 }

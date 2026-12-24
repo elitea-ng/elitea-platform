@@ -45,7 +45,7 @@ func newScheduledEvaluationFixture(t *testing.T) *scheduledEvaluationFixture {
 		t.Fatalf("widen the tenant tables: %v", err)
 	}
 	if _, err := fixture.pool.Exec(ctx, `
-		INSERT INTO p_00000000000000000000000000000001.applications (id, meta, created_at) VALUES ('00000000-0000-0000-0000-000000000003', jsonb_build_object('default_version_id', $1::text), (now() AT TIME ZONE 'utc')), ('00000000-0000-0000-0000-000000000004', NULL, (now() AT TIME ZONE 'utc'))
+		INSERT INTO p_00000000000000000000000000000001.applications (id, owner_id, meta, created_at, updated_at) VALUES ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000001', jsonb_build_object('default_version_id', $1::text), (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc')), ('00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000001', NULL, (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc'))
 		ON CONFLICT (id) DO UPDATE SET meta = EXCLUDED.meta`,
 		fixture.draft.String()); err != nil {
 		t.Fatalf("seed applications: %v", err)
@@ -117,7 +117,7 @@ func (f *scheduledEvaluationFixture) pass(t *testing.T, step time.Duration) sche
 // scheduledRuns answers the runs of an agent, oldest first.
 func (f *scheduledEvaluationFixture) scheduledRuns(t *testing.T, application int) []evaluation.Run {
 	t.Helper()
-	runs, err := f.runs.ListRuns(t.Context(), "1", evaluation.RunListFilter{ApplicationID: new(objectids.ApplicationIDFromTestNumber(uint64(int64(application)))), Limit: 50})
+	runs, err := f.runs.ListRuns(t.Context(), projectOneText, evaluation.RunListFilter{ApplicationID: new(objectids.ApplicationIDFromTestNumber(uint64(int64(application)))), Limit: 50})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -2,7 +2,6 @@ package repos
 
 import (
 	"context"
-	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
@@ -31,7 +30,7 @@ func TestCurrentSecretVaultRepositorySetsBothModelDefaultsAtomically(t *testing.
 	if len(store.options) != 1 || store.options[0].IsoLevel != pgx.ReadCommitted || store.options[0].AccessMode != pgx.ReadWrite {
 		t.Fatalf("transaction options=%#v", store.options)
 	}
-	if len(store.execArgs) != 2 || store.execArgs[0] != "project-7" {
+	if len(store.execArgs) != 2 || store.execArgs[0] != "project-"+pn(7).String() {
 		t.Fatalf("update args=%#v", store.execArgs)
 	}
 
@@ -48,10 +47,11 @@ func TestCurrentSecretVaultRepositorySetsBothModelDefaultsAtomically(t *testing.
 		t.Fatalf("name=%#v err=%v", name, err)
 	}
 	projectID, err := vault.LookupRegularProjectID("default_embedding_model_project_id")
-	if err != nil || projectID.Value != "2" || projectID.Hidden {
+	if err != nil || projectID.Value != pn(2).String() || projectID.Hidden {
 		t.Fatalf("project id=%#v err=%v", projectID, err)
 	}
-	if _, err := vault.LookupRegular("default_embedding_model_project_id"); !errors.Is(err, centrysecrets.ErrInvalidSecret) {
-		t.Fatalf("project id was not stored as the current JSON integer: %v", err)
+	// The project is stored as the text of its GUID: a plain string secret.
+	if stored, err := vault.LookupRegular("default_embedding_model_project_id"); err != nil || stored.Value != pn(2).String() {
+		t.Fatalf("project id was not stored as the GUID text: %#v %v", stored, err)
 	}
 }

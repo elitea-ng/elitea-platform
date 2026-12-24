@@ -40,7 +40,7 @@ func TestCurrentIndexScheduleNotificationRepositoryPersistsCurrentShape(t *testi
 		"reindex":    false,
 		"indexed":    float64(0),
 		"updated":    float64(0),
-		"toolkit_id": float64(19),
+		"toolkit_id": g7Toolkit(19).String(),
 		"initiator":  "schedule",
 		"message":    "Index [docs]() is failed.",
 	}

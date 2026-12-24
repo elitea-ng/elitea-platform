@@ -72,7 +72,7 @@ WHERE b.bucket_type = 'workspace' AND b.name = $1 AND g.key = $2 AND g.max_bytes
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := workspacestore.ObjectRoutePrefix + "1/" + fixture.thread.ConversationUUID + "/" + sha
+		want := workspacestore.ObjectRoutePrefix + projectOneText + "/" + fixture.thread.ConversationUUID + "/" + sha
 		if grant.PutURL != want {
 			t.Fatalf("facade URL = %q, want %q", grant.PutURL, want)
 		}
@@ -89,7 +89,7 @@ WHERE b.bucket_type = 'workspace' AND b.name = $1 AND g.key = $2 AND g.max_bytes
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := workspacestore.ObjectRoutePrefix + "1/" + fixture.thread.ConversationUUID + "/" + big
+		want := workspacestore.ObjectRoutePrefix + projectOneText + "/" + fixture.thread.ConversationUUID + "/" + big
 		if grant.Multipart != nil || grant.PutURL != want {
 			t.Fatalf("grant = %+v, want the facade URL %q and no multipart", grant, want)
 		}
@@ -153,7 +153,7 @@ func TestPostgresWorkspaceStorePublishFencesAndReplay(t *testing.T) {
 	}
 	// Wrong bytes at the key: checksum mismatch, and the object is deleted.
 	forged := uploadSegment(t, store, thread, []byte("other bytes"), time.Now())
-	ref, _ := storage.NewObjectRef("1", storage.WorkspaceBucketName, workspacestore.ObjectKey(thread.ConversationUUID, sha))
+	ref, _ := storage.NewObjectRef(projectOneText, storage.WorkspaceBucketName, workspacestore.ObjectKey(thread.ConversationUUID, sha))
 	store.Seed(ref, []byte("tampered bytes not the declared ones!!"), time.Now())
 	if _, err := service.Publish(ctx, desktopPublish(thread, owner, 1, sha, int64(len("tampered bytes not the declared ones!!")), refs...)); !errors.Is(err, workspacestore.ErrChecksumMismatch) {
 		t.Fatalf("tampered publish = %v, want ErrChecksumMismatch", err)
@@ -501,7 +501,7 @@ func TestPostgresWorkspaceStoreSweeper(t *testing.T) {
 		t.Fatalf("first sweep = %+v, %v; want only the old orphan", result, err)
 	}
 	keyRef := func(sha string) storage.ObjectRef {
-		ref, _ := storage.NewObjectRef("1", storage.WorkspaceBucketName, workspacestore.ObjectKey(thread.ConversationUUID, sha))
+		ref, _ := storage.NewObjectRef(projectOneText, storage.WorkspaceBucketName, workspacestore.ObjectKey(thread.ConversationUUID, sha))
 		return ref
 	}
 	if store.Has(keyRef(orphan)) || !store.Has(keyRef(young)) || !store.Has(keyRef(oldSHA)) {
@@ -789,7 +789,7 @@ func TestPostgresWorkspaceStoreFacadeKeepsAValidSegment(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	final, _ := storage.NewObjectRef("1", storage.WorkspaceBucketName, workspacestore.ObjectKey(fixture.thread.ConversationUUID, sha))
+	final, _ := storage.NewObjectRef(projectOneText, storage.WorkspaceBucketName, workspacestore.ObjectKey(fixture.thread.ConversationUUID, sha))
 	stored := func() []byte {
 		t.Helper()
 		body, _, err := store.Get(ctx, final, nil)
@@ -976,7 +976,7 @@ func TestPostgresWorkspaceStoreFacadePromotesByCopyAndHashesASameSizeObject(t *t
 	}); err != nil {
 		t.Fatal(err)
 	}
-	final, _ := storage.NewObjectRef("1", storage.WorkspaceBucketName, workspacestore.ObjectKey(fixture.thread.ConversationUUID, sha))
+	final, _ := storage.NewObjectRef(projectOneText, storage.WorkspaceBucketName, workspacestore.ObjectKey(fixture.thread.ConversationUUID, sha))
 	read := func() []byte {
 		t.Helper()
 		body, _, err := store.Get(ctx, final, nil)
@@ -1019,7 +1019,7 @@ func TestPostgresWorkspaceStoreFacadePromotesByCopyAndHashesASameSizeObject(t *t
 	if err := service.PutObject(ctx, fixture.thread, desktop, otherSHA, bytes.NewReader(other)); err != nil {
 		t.Fatal(err)
 	}
-	otherRef, _ := storage.NewObjectRef("1", storage.WorkspaceBucketName, workspacestore.ObjectKey(fixture.thread.ConversationUUID, otherSHA))
+	otherRef, _ := storage.NewObjectRef(projectOneText, storage.WorkspaceBucketName, workspacestore.ObjectKey(fixture.thread.ConversationUUID, otherSHA))
 	if !store.Has(otherRef) || store.Copies != 1 {
 		t.Fatalf("read-back promote: has %t, copies %d", store.Has(otherRef), store.Copies)
 	}

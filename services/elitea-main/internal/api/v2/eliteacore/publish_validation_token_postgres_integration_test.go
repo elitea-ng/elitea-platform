@@ -174,8 +174,8 @@ func TestPublishRefusesATokenWhoseAttachmentsChanged(t *testing.T) {
 			}
 		},
 		"a skill attached to a sub-agent": func(ctx context.Context, t *testing.T, pool *pgxpool.Pool, f catalogMirrorFixture) {
-			var childVersion int
-			if err := pool.QueryRow(ctx, `SELECT (tool.settings->>'application_version_id')::int FROM p_00000000000000000000000000000001.entity_tool_mapping m JOIN p_00000000000000000000000000000001.elitea_tools tool ON tool.id = m.tool_id WHERE m.entity_version_id = $1`, f.versionID).Scan(&childVersion); err != nil {
+			var childVersion objectids.ApplicationVersionID
+			if err := pool.QueryRow(ctx, `SELECT (tool.settings->>'application_version_id')::uuid FROM p_00000000000000000000000000000001.entity_tool_mapping m JOIN p_00000000000000000000000000000001.elitea_tools tool ON tool.id = m.tool_id WHERE m.entity_version_id = $1`, f.versionID).Scan(&childVersion); err != nil {
 				t.Fatalf("find the sub-agent: %v", err)
 			}
 			attachTestSkill(ctx, t, pool, childVersion, "sub-agent skill")

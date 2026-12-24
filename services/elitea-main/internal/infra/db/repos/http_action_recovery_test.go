@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/httpaction"
 	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
@@ -85,7 +86,7 @@ func httpProofFixture(t *testing.T) (string, uint64, recovery.Receipt, httpRecov
 	if err != nil || snapshot == nil {
 		t.Fatal(err)
 	}
-	application, _ := json.Marshal(map[string]any{"id": 31, "version_id": 41, "version_details": map[string]any{"instructions": httpProofPipeline, "http_action_snapshot": snapshot}})
+	application, _ := json.Marshal(map[string]any{"id": objectids.ApplicationIDFromTestNumber(31).String(), "version_id": objectids.ApplicationVersionIDFromTestNumber(41).String(), "version_details": map[string]any{"instructions": httpProofPipeline, "http_action_snapshot": snapshot}})
 	input, err := proto.Marshal(&runtimev1.AgentExecutionInputV1{ThreadId: proto.String("root-thread"), Application: application})
 	if err != nil {
 		t.Fatal(err)

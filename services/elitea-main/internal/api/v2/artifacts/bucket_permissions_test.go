@@ -64,7 +64,7 @@ func newACLFixture(t *testing.T) (*artifacts.Handler, *fakeRepo, *fakeStore) {
 func TestListBucketPermissions_EmptyProjectAnswersEmptyRows(t *testing.T) {
 	h, _, _ := newACLFixture(t)
 	rr := httptest.NewRecorder()
-	newACLTestRouter(h).ServeHTTP(rr, withMember(httptest.NewRequest(http.MethodGet, "/bucket_permissions/1", nil), 7))
+	newACLTestRouter(h).ServeHTTP(rr, withMember(httptest.NewRequest(http.MethodGet, "/bucket_permissions/00000000-0000-0000-0000-000000000001", nil), 7))
 
 	if rr.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", rr.Code, rr.Body.String())
@@ -88,7 +88,7 @@ func TestSetBucketPermissions_StoresAndListsTheException(t *testing.T) {
 
 	payload := bytes.NewBufferString(`{"user_id":7,"bucket_permissions":{"reports":["read"]}}`)
 	rr := httptest.NewRecorder()
-	router.ServeHTTP(rr, withMember(httptest.NewRequest(http.MethodPut, "/bucket_permissions/1", payload), 1))
+	router.ServeHTTP(rr, withMember(httptest.NewRequest(http.MethodPut, "/bucket_permissions/00000000-0000-0000-0000-000000000001", payload), 1))
 	if rr.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", rr.Code, rr.Body.String())
 	}
@@ -102,7 +102,7 @@ func TestSetBucketPermissions_StoresAndListsTheException(t *testing.T) {
 	}
 
 	rr = httptest.NewRecorder()
-	router.ServeHTTP(rr, withACLEditor(withMember(httptest.NewRequest(http.MethodGet, "/bucket_permissions/1", nil), 1)))
+	router.ServeHTTP(rr, withACLEditor(withMember(httptest.NewRequest(http.MethodGet, "/bucket_permissions/00000000-0000-0000-0000-000000000001", nil), 1)))
 	var body struct {
 		Total int `json:"total"`
 		Rows  []struct {
@@ -128,13 +128,13 @@ func TestSetBucketPermissions_NoAccessSurvivesAsEmptyArray(t *testing.T) {
 
 	payload := bytes.NewBufferString(`{"user_id":7,"bucket_permissions":{"reports":[]}}`)
 	rr := httptest.NewRecorder()
-	router.ServeHTTP(rr, withMember(httptest.NewRequest(http.MethodPut, "/bucket_permissions/1", payload), 1))
+	router.ServeHTTP(rr, withMember(httptest.NewRequest(http.MethodPut, "/bucket_permissions/00000000-0000-0000-0000-000000000001", payload), 1))
 	if rr.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", rr.Code, rr.Body.String())
 	}
 
 	rr = httptest.NewRecorder()
-	router.ServeHTTP(rr, withACLEditor(withMember(httptest.NewRequest(http.MethodGet, "/bucket_permissions/1", nil), 1)))
+	router.ServeHTTP(rr, withACLEditor(withMember(httptest.NewRequest(http.MethodGet, "/bucket_permissions/00000000-0000-0000-0000-000000000001", nil), 1)))
 	raw := rr.Body.String()
 	if !bytes.Contains([]byte(raw), []byte(`"reports":[]`)) {
 		t.Fatalf("listing did not encode no-access as an empty array: %s", raw)
@@ -151,7 +151,7 @@ func TestSetBucketPermissions_ReplacesRatherThanMerges(t *testing.T) {
 
 	payload := bytes.NewBufferString(`{"user_id":7,"bucket_permissions":{}}`)
 	rr := httptest.NewRecorder()
-	router.ServeHTTP(rr, withMember(httptest.NewRequest(http.MethodPut, "/bucket_permissions/1", payload), 1))
+	router.ServeHTTP(rr, withMember(httptest.NewRequest(http.MethodPut, "/bucket_permissions/00000000-0000-0000-0000-000000000001", payload), 1))
 	if rr.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", rr.Code, rr.Body.String())
 	}
@@ -169,7 +169,7 @@ func TestSetBucketPermissions_RejectsAnUnknownVerb(t *testing.T) {
 	h, _, _ := newACLFixture(t)
 	payload := bytes.NewBufferString(`{"user_id":7,"bucket_permissions":{"reports":["admin"]}}`)
 	rr := httptest.NewRecorder()
-	newACLTestRouter(h).ServeHTTP(rr, withMember(httptest.NewRequest(http.MethodPut, "/bucket_permissions/1", payload), 1))
+	newACLTestRouter(h).ServeHTTP(rr, withMember(httptest.NewRequest(http.MethodPut, "/bucket_permissions/00000000-0000-0000-0000-000000000001", payload), 1))
 	if rr.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400, got %d: %s", rr.Code, rr.Body.String())
 	}
@@ -179,7 +179,7 @@ func TestSetBucketPermissions_RequiresUserID(t *testing.T) {
 	h, _, _ := newACLFixture(t)
 	payload := bytes.NewBufferString(`{"bucket_permissions":{}}`)
 	rr := httptest.NewRecorder()
-	newACLTestRouter(h).ServeHTTP(rr, withMember(httptest.NewRequest(http.MethodPut, "/bucket_permissions/1", payload), 1))
+	newACLTestRouter(h).ServeHTTP(rr, withMember(httptest.NewRequest(http.MethodPut, "/bucket_permissions/00000000-0000-0000-0000-000000000001", payload), 1))
 	if rr.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400, got %d: %s", rr.Code, rr.Body.String())
 	}
@@ -191,7 +191,7 @@ func TestDeleteBucketPermission_RemovesOneEntry(t *testing.T) {
 
 	payload := bytes.NewBufferString(`{"user_id":7,"bucket":"reports"}`)
 	rr := httptest.NewRecorder()
-	newACLTestRouter(h).ServeHTTP(rr, withMember(httptest.NewRequest(http.MethodDelete, "/bucket_permissions/1", payload), 1))
+	newACLTestRouter(h).ServeHTTP(rr, withMember(httptest.NewRequest(http.MethodDelete, "/bucket_permissions/00000000-0000-0000-0000-000000000001", payload), 1))
 	if rr.Code != http.StatusNoContent {
 		t.Fatalf("expected 204, got %d: %s", rr.Code, rr.Body.String())
 	}
@@ -204,7 +204,7 @@ func TestDeleteBucketPermission_AbsentEntryIs404(t *testing.T) {
 	h, _, _ := newACLFixture(t)
 	payload := bytes.NewBufferString(`{"user_id":7,"bucket":"reports"}`)
 	rr := httptest.NewRecorder()
-	newACLTestRouter(h).ServeHTTP(rr, withMember(httptest.NewRequest(http.MethodDelete, "/bucket_permissions/1", payload), 1))
+	newACLTestRouter(h).ServeHTTP(rr, withMember(httptest.NewRequest(http.MethodDelete, "/bucket_permissions/00000000-0000-0000-0000-000000000001", payload), 1))
 	if rr.Code != http.StatusNotFound {
 		t.Fatalf("expected 404, got %d: %s", rr.Code, rr.Body.String())
 	}
@@ -225,22 +225,22 @@ type objectVerb struct {
 func objectVerbs() []objectVerb {
 	return []objectVerb{
 		{name: "list", write: false, request: func(*testing.T) *http.Request {
-			return httptest.NewRequest(http.MethodGet, "/objects/1/reports", nil)
+			return httptest.NewRequest(http.MethodGet, "/objects/00000000-0000-0000-0000-000000000001/reports", nil)
 		}},
 		{name: "download", write: false, request: func(*testing.T) *http.Request {
-			return httptest.NewRequest(http.MethodGet, "/objects/1/reports/a.txt", nil)
+			return httptest.NewRequest(http.MethodGet, "/objects/00000000-0000-0000-0000-000000000001/reports/a.txt", nil)
 		}},
 		{name: "stat", write: false, request: func(*testing.T) *http.Request {
-			return httptest.NewRequest(http.MethodHead, "/objects/1/reports/a.txt", nil)
+			return httptest.NewRequest(http.MethodHead, "/objects/00000000-0000-0000-0000-000000000001/reports/a.txt", nil)
 		}},
 		{name: "upload", write: true, request: func(t *testing.T) *http.Request {
-			return newUploadRequest(t, "/objects/1/reports", "a.txt", []byte("hello"))
+			return newUploadRequest(t, "/objects/00000000-0000-0000-0000-000000000001/reports", "a.txt", []byte("hello"))
 		}},
 		{name: "delete", write: true, request: func(*testing.T) *http.Request {
-			return httptest.NewRequest(http.MethodDelete, "/objects/1/reports/a.txt", nil)
+			return httptest.NewRequest(http.MethodDelete, "/objects/00000000-0000-0000-0000-000000000001/reports/a.txt", nil)
 		}},
 		{name: "batchDelete", write: true, request: func(*testing.T) *http.Request {
-			return httptest.NewRequest(http.MethodPost, "/objects/1/reports:batchDelete",
+			return httptest.NewRequest(http.MethodPost, "/objects/00000000-0000-0000-0000-000000000001/reports:batchDelete",
 				bytes.NewBufferString(`{"keys":["a.txt"]}`))
 		}},
 	}
@@ -342,7 +342,7 @@ func TestObjectVerbs_AnExceptionIsScopedToItsBucket(t *testing.T) {
 
 	rr := httptest.NewRecorder()
 	newObjectTestRouter(h).ServeHTTP(rr,
-		withMember(httptest.NewRequest(http.MethodGet, "/objects/1/datasets", nil), 7))
+		withMember(httptest.NewRequest(http.MethodGet, "/objects/00000000-0000-0000-0000-000000000001/datasets", nil), 7))
 	if rr.Code == http.StatusForbidden {
 		t.Fatalf("a `reports` exception refused a `datasets` read")
 	}
@@ -355,11 +355,11 @@ func TestBucketVerbs_BlockedMemberCannotReadUpdateOrDeleteTheBucket(t *testing.T
 		name    string
 		request func() *http.Request
 	}{
-		{"get", func() *http.Request { return httptest.NewRequest(http.MethodGet, "/buckets/1/reports", nil) }},
+		{"get", func() *http.Request { return httptest.NewRequest(http.MethodGet, "/buckets/00000000-0000-0000-0000-000000000001/reports", nil) }},
 		{"patch", func() *http.Request {
-			return httptest.NewRequest(http.MethodPatch, "/buckets/1/reports", bytes.NewBufferString(`{"is_pinned":true}`))
+			return httptest.NewRequest(http.MethodPatch, "/buckets/00000000-0000-0000-0000-000000000001/reports", bytes.NewBufferString(`{"is_pinned":true}`))
 		}},
-		{"delete", func() *http.Request { return httptest.NewRequest(http.MethodDelete, "/buckets/1/reports", nil) }},
+		{"delete", func() *http.Request { return httptest.NewRequest(http.MethodDelete, "/buckets/00000000-0000-0000-0000-000000000001/reports", nil) }},
 	}
 	for _, verb := range cases {
 		t.Run(verb.name, func(t *testing.T) {
@@ -381,7 +381,7 @@ func TestDeleteBucket_ReadOnlyMemberIsRefused(t *testing.T) {
 	repo.setException(1, 7, "reports", []string{"read"})
 	rr := httptest.NewRecorder()
 	newTestRouter(h).ServeHTTP(rr,
-		withMember(httptest.NewRequest(http.MethodDelete, "/buckets/1/reports", nil), 7))
+		withMember(httptest.NewRequest(http.MethodDelete, "/buckets/00000000-0000-0000-0000-000000000001/reports", nil), 7))
 	if rr.Code != http.StatusForbidden {
 		t.Fatalf("expected 403, got %d: %s", rr.Code, rr.Body.String())
 	}
@@ -392,7 +392,7 @@ func TestDeleteBucket_ReadOnlyMemberIsRefused(t *testing.T) {
 func listedBucketNames(t *testing.T, h *artifacts.Handler, userID int64) []string {
 	t.Helper()
 	rr := httptest.NewRecorder()
-	newTestRouter(h).ServeHTTP(rr, withMember(httptest.NewRequest(http.MethodGet, "/buckets/1", nil), userID))
+	newTestRouter(h).ServeHTTP(rr, withMember(httptest.NewRequest(http.MethodGet, "/buckets/00000000-0000-0000-0000-000000000001", nil), userID))
 	if rr.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", rr.Code, rr.Body.String())
 	}
@@ -455,20 +455,20 @@ func TestS3Verbs_BlockedMemberIsRefusedOnEveryVerb(t *testing.T) {
 		request func() *http.Request
 	}{
 		{"list", func() *http.Request {
-			return httptest.NewRequest(http.MethodGet, "/artifacts/s3/reports?project_id=1", nil)
+			return httptest.NewRequest(http.MethodGet, "/artifacts/s3/reports?project_id=00000000-0000-0000-0000-000000000001", nil)
 		}},
 		{"download", func() *http.Request {
-			return httptest.NewRequest(http.MethodGet, "/artifacts/s3/reports/a.txt?project_id=1", nil)
+			return httptest.NewRequest(http.MethodGet, "/artifacts/s3/reports/a.txt?project_id=00000000-0000-0000-0000-000000000001", nil)
 		}},
 		{"stat", func() *http.Request {
-			return httptest.NewRequest(http.MethodHead, "/artifacts/s3/reports/a.txt?project_id=1", nil)
+			return httptest.NewRequest(http.MethodHead, "/artifacts/s3/reports/a.txt?project_id=00000000-0000-0000-0000-000000000001", nil)
 		}},
 		{"upload", func() *http.Request {
-			return httptest.NewRequest(http.MethodPut, "/artifacts/s3/reports/a.txt?project_id=1",
+			return httptest.NewRequest(http.MethodPut, "/artifacts/s3/reports/a.txt?project_id=00000000-0000-0000-0000-000000000001",
 				bytes.NewBufferString("hello"))
 		}},
 		{"delete", func() *http.Request {
-			return httptest.NewRequest(http.MethodDelete, "/artifacts/s3/reports/a.txt?project_id=1", nil)
+			return httptest.NewRequest(http.MethodDelete, "/artifacts/s3/reports/a.txt?project_id=00000000-0000-0000-0000-000000000001", nil)
 		}},
 	}
 	for _, verb := range cases {
@@ -491,14 +491,14 @@ func TestS3Verbs_ReadOnlyMemberReadsButDoesNotWrite(t *testing.T) {
 
 	rr := httptest.NewRecorder()
 	router.ServeHTTP(rr, withMember(
-		httptest.NewRequest(http.MethodGet, "/artifacts/s3/reports?project_id=1", nil), 7))
+		httptest.NewRequest(http.MethodGet, "/artifacts/s3/reports?project_id=00000000-0000-0000-0000-000000000001", nil), 7))
 	if rr.Code == http.StatusForbidden {
 		t.Fatalf("the S3 listing answered 403 for a read-only member")
 	}
 
 	rr = httptest.NewRecorder()
 	router.ServeHTTP(rr, withMember(
-		httptest.NewRequest(http.MethodPut, "/artifacts/s3/reports/a.txt?project_id=1",
+		httptest.NewRequest(http.MethodPut, "/artifacts/s3/reports/a.txt?project_id=00000000-0000-0000-0000-000000000001",
 			bytes.NewBufferString("hello")), 7))
 	if rr.Code != http.StatusForbidden {
 		t.Fatalf("the S3 upload answered %d, want 403 for a read-only member", rr.Code)
@@ -514,7 +514,7 @@ func TestObjectVerbs_PrincipalWithNoOwningUserSkipsTheCheck(t *testing.T) {
 	repo.setException(1, 7, "reports", []string{})
 
 	rr := httptest.NewRecorder()
-	newObjectTestRouter(h).ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/objects/1/reports", nil))
+	newObjectTestRouter(h).ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/objects/00000000-0000-0000-0000-000000000001/reports", nil))
 	if rr.Code == http.StatusForbidden {
 		t.Fatalf("an unowned principal was refused by an exception naming user 7")
 	}
@@ -555,13 +555,13 @@ func TestListBucketPermissions_ReadOnlyMemberSeesOnlyTheirOwnRow(t *testing.T) {
 	repo.setException(1, 8, "reports", nil)
 	router := newACLTestRouter(h)
 
-	users := listACLUsers(t, router, withMember(httptest.NewRequest(http.MethodGet, "/bucket_permissions/1", nil), 7))
+	users := listACLUsers(t, router, withMember(httptest.NewRequest(http.MethodGet, "/bucket_permissions/00000000-0000-0000-0000-000000000001", nil), 7))
 	if len(users) != 1 || users[0] != 7 {
 		t.Fatalf("read-only member 7 saw rows for %v, want only [7]", users)
 	}
 
 	// A member with no exception sees nothing, not the others.
-	users = listACLUsers(t, router, withMember(httptest.NewRequest(http.MethodGet, "/bucket_permissions/1", nil), 9))
+	users = listACLUsers(t, router, withMember(httptest.NewRequest(http.MethodGet, "/bucket_permissions/00000000-0000-0000-0000-000000000001", nil), 9))
 	if len(users) != 0 {
 		t.Fatalf("member 9 with no exception saw rows for %v, want none", users)
 	}
@@ -574,11 +574,11 @@ func TestListBucketPermissions_EditorAndProjectAdminSeeEveryRow(t *testing.T) {
 	repo.setProjectAdmin(1, 2)
 	router := newACLTestRouter(h)
 
-	editor := withACLEditor(withMember(httptest.NewRequest(http.MethodGet, "/bucket_permissions/1", nil), 9))
+	editor := withACLEditor(withMember(httptest.NewRequest(http.MethodGet, "/bucket_permissions/00000000-0000-0000-0000-000000000001", nil), 9))
 	if users := listACLUsers(t, router, editor); len(users) != 2 {
 		t.Fatalf("ACL editor saw rows for %v, want both members", users)
 	}
-	admin := withMember(httptest.NewRequest(http.MethodGet, "/bucket_permissions/1", nil), 2)
+	admin := withMember(httptest.NewRequest(http.MethodGet, "/bucket_permissions/00000000-0000-0000-0000-000000000001", nil), 2)
 	if users := listACLUsers(t, router, admin); len(users) != 2 {
 		t.Fatalf("project admin saw rows for %v, want both members", users)
 	}
@@ -590,7 +590,7 @@ func TestListBucketPermissions_PrincipalWithoutAUserSeesNoRow(t *testing.T) {
 	repo.setException(1, 7, "reports", []string{"read"})
 	router := newACLTestRouter(h)
 
-	if users := listACLUsers(t, router, httptest.NewRequest(http.MethodGet, "/bucket_permissions/1", nil)); len(users) != 0 {
+	if users := listACLUsers(t, router, httptest.NewRequest(http.MethodGet, "/bucket_permissions/00000000-0000-0000-0000-000000000001", nil)); len(users) != 0 {
 		t.Fatalf("anonymous context saw rows for %v, want none", users)
 	}
 }

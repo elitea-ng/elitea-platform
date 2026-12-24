@@ -110,7 +110,7 @@ func writeIndexInternalError(w http.ResponseWriter, r *http.Request, operation, 
 }
 
 // indexWriteTarget is the (schema, toolkit) pair every handler below needs,
-// resolved once with a single 400 for either half being unusable.
+// resolved once: a 400 for an unusable project, a 404 for a toolkit id that is no GUID.
 type indexWriteTarget struct {
 	schema    string
 	toolkitID objectids.ToolkitID
@@ -124,7 +124,8 @@ func resolveIndexWriteTarget(w http.ResponseWriter, r *http.Request) (indexWrite
 	}
 	toolkitID, err := toolkitRowID(chi.URLParam(r, "toolkitID"))
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+		// A malformed id names no toolkit: it answers like an unknown GUID.
+		writeJSON(w, http.StatusNotFound, map[string]any{"ok": false, "error": "Toolkit not found"})
 		return indexWriteTarget{}, false
 	}
 	return indexWriteTarget{schema: schema, toolkitID: toolkitID}, true

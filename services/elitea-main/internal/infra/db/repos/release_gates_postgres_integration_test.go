@@ -52,7 +52,7 @@ func newReleaseGateFixture(t *testing.T) releaseGateFixture {
 	// The run start checks the agent is a row of the project (#3455).
 	if _, err := pool.Exec(ctx, `
 		CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.applications (id uuid PRIMARY KEY);
-		INSERT INTO p_00000000000000000000000000000001.applications (id, created_at) VALUES ('00000000-0000-0000-0000-000000000003', (now() AT TIME ZONE 'utc')) ON CONFLICT DO NOTHING`); err != nil {
+		INSERT INTO p_00000000000000000000000000000001.applications (id, owner_id, created_at, updated_at) VALUES ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000001', (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc')) ON CONFLICT DO NOTHING`); err != nil {
 		t.Fatalf("seed agent: %v", err)
 	}
 	for _, target := range []struct {
@@ -126,20 +126,20 @@ func (f releaseGateFixture) finish(t *testing.T, runID int64, scores map[string]
 	t.Helper()
 	ctx := t.Context()
 	id := strconv.FormatInt(runID, 10)
-	if _, err := f.runs.ClaimRun(ctx, "1", id); err != nil {
+	if _, err := f.runs.ClaimRun(ctx, projectOneText, id); err != nil {
 		t.Fatalf("claim run %s: %v", id, err)
 	}
 	for caseID, native := range scores {
 		normalized, _ := evaluation.NormalizeScore(native, evaluation.ScaleOrdinal, 1, 5, evaluation.PolarityHigherBetter)
 		targetMet := native >= 4
-		if err := f.runs.SaveResult(ctx, "1", evaluation.RunResult{
+		if err := f.runs.SaveResult(ctx, projectOneText, evaluation.RunResult{
 			RunID: id, DatasetCaseID: caseID, DimensionID: f.dimension, Status: evaluation.ResultStatusOK,
 			NativeScore: &native, NormalizedScore: &normalized, TargetMet: &targetMet,
 		}); err != nil {
 			t.Fatalf("save result: %v", err)
 		}
 	}
-	if err := f.runs.FinishRun(ctx, "1", id, evaluation.RunStatusFinished, nil, ""); err != nil {
+	if err := f.runs.FinishRun(ctx, projectOneText, id, evaluation.RunStatusFinished, nil, ""); err != nil {
 		t.Fatalf("finish run: %v", err)
 	}
 }
@@ -189,7 +189,7 @@ func TestReleaseGateStorePostgres(t *testing.T) {
 	for _, run := range result.Runs {
 		runs[run.Role] = run
 	}
-	baselineRun, err := fixture.runs.GetRun(ctx, "1", strconv.FormatInt(runs[releasegate.RoleBaseline].EvalRunID, 10))
+	baselineRun, err := fixture.runs.GetRun(ctx, projectOneText, strconv.FormatInt(runs[releasegate.RoleBaseline].EvalRunID, 10))
 	if err != nil {
 		t.Fatal(err)
 	}

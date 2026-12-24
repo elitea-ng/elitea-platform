@@ -70,7 +70,7 @@ func TestHandlerDecodesAndMapsErrors(t *testing.T) {
 		"not a boolean": {http.MethodPut, p7.String(), `{"excerpt_enabled": "yes"}`, nil, http.StatusBadRequest, false},
 		"not json":      {http.MethodPut, p7.String(), `on`, nil, http.StatusBadRequest, false},
 		"bad id":        {http.MethodGet, "x", "", nil, http.StatusNotFound, false},
-		"number":        {http.MethodGet, p7.String(), "", nil, http.StatusNotFound, false},
+		"number":        {http.MethodGet, "7", "", nil, http.StatusNotFound, false},
 		"nil GUID":      {http.MethodGet, "00000000-0000-0000-0000-000000000000", "", nil, http.StatusNotFound, false},
 		"store failure": {http.MethodPut, p7.String(), `{"excerpt_enabled": true}`, errors.New("boom"), http.StatusInternalServerError, true},
 		"no excerpt":    {http.MethodPut, p7.String(), `{"excerpt_enabled": true}`, signalconfig.ErrExcerptUnavailable, http.StatusConflict, true},
@@ -116,7 +116,7 @@ func TestHandlerPassesTheActor(t *testing.T) {
 // excerpt_available, two booleans: never the ceiling or another setting.
 func TestResponseRevealsOnlyTheSwitch(t *testing.T) {
 	for _, method := range []string{http.MethodGet, http.MethodPut} {
-		got := serve(NewHandler(&fakeStore{}), method, "7", `{"excerpt_enabled": true}`)
+		got := serve(NewHandler(&fakeStore{}), method, p7.String(), `{"excerpt_enabled": true}`)
 		var walked map[string]any
 		if err := json.Unmarshal(got.Body.Bytes(), &walked); err != nil {
 			t.Fatalf("%s: %v (%s)", method, err, got.Body)

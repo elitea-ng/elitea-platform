@@ -215,7 +215,7 @@ func TestCurrentConfigurationDetailsRouteMapsNotFoundAndExactDTO(t *testing.T) {
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, currentReadRequest(
 		http.MethodGet,
-		"/api/v2/configurations/configuration/7/9",
+		"/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/9",
 		"10.0.0.8:43120",
 	))
 	if response.Code != http.StatusOK ||
@@ -227,7 +227,7 @@ func TestCurrentConfigurationDetailsRouteMapsNotFoundAndExactDTO(t *testing.T) {
 	notFound := httptest.NewRecorder()
 	route.ServeHTTP(notFound, currentReadRequest(
 		http.MethodGet,
-		"/api/v2/configurations/configuration/7/404",
+		"/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/404",
 		"10.0.0.8:43120",
 	))
 	if notFound.Code != http.StatusNotFound || notFound.Body.String() != "{\"error\":\"Configuration not found\"}\n" {
@@ -250,11 +250,11 @@ func TestCurrentConfigurationReadRouteRejectsBeforeServiceAndOtherMethods(t *tes
 		wantStatus int
 	}{
 		"forged X-Auth-* identity without a session": {
-			method: http.MethodGet, path: "/api/v2/configurations/configurations/7",
+			method: http.MethodGet, path: "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007",
 			remoteAddr: "192.0.2.9:443", forged: true, wantStatus: http.StatusUnauthorized,
 		},
 		"permission denied": {
-			method: http.MethodGet, path: "/api/v2/configurations/configurations/7",
+			method: http.MethodGet, path: "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007",
 			remoteAddr: "10.0.0.8:43120", wantStatus: http.StatusForbidden,
 		},
 		"invalid project before resolver": {
@@ -262,7 +262,7 @@ func TestCurrentConfigurationReadRouteRejectsBeforeServiceAndOtherMethods(t *tes
 			remoteAddr: "10.0.0.8:43120", wantStatus: http.StatusForbidden,
 		},
 		"post is not exposed": {
-			method: http.MethodPost, path: "/api/v2/configurations/configurations/7",
+			method: http.MethodPost, path: "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007",
 			remoteAddr: "10.0.0.8:43120", wantStatus: http.StatusMethodNotAllowed,
 		},
 	} {
@@ -365,7 +365,7 @@ func TestCurrentConfigurationReadRouteWithholdsAnotherMembersUnsharedRow(t *test
 
 	listResponse := httptest.NewRecorder()
 	route.ServeHTTP(listResponse, currentReadRequest(
-		http.MethodGet, "/api/v2/configurations/configurations/7", "10.0.0.8:43120"))
+		http.MethodGet, "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007", "10.0.0.8:43120"))
 	if listResponse.Code != http.StatusOK {
 		t.Fatalf("list status=%d body=%s", listResponse.Code, listResponse.Body.String())
 	}
@@ -386,7 +386,7 @@ func TestCurrentConfigurationReadRouteWithholdsAnotherMembersUnsharedRow(t *test
 			response := httptest.NewRecorder()
 			route.ServeHTTP(response, currentReadRequest(
 				http.MethodGet,
-				"/api/v2/configurations/configuration/7/"+test.configurationID,
+				"/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/"+test.configurationID,
 				"10.0.0.8:43120",
 			))
 			if response.Code != test.wantStatus {

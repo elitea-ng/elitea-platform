@@ -28,6 +28,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -35,13 +36,20 @@ import (
 
 const (
 	// Deliberately unused by every other file in this package.
-	intModelProjectID     = "613"
-	intModelProjectNumber = 613
-	intModelTargetProject = 42
-	intModelIDName        = "default_chat_model_project_id"
-	intModelNameName      = "default_chat_model_name"
-	writeBackSecretName   = "written_back_secret"
+	intModelIDName      = "default_chat_model_project_id"
+	intModelNameName    = "default_chat_model_name"
+	writeBackSecretName = "written_back_secret"
 )
+
+var (
+	intModelProject       = objectids.ProjectIDFromTestNumber(613)
+	intModelProjectID     = intModelProject.String()
+	intModelTargetProject = objectids.ProjectIDFromTestNumber(42)
+)
+
+// legacyModelProjectNumber is the number a default-model id held before the
+// switch to GUIDs: a vault written then still holds it as a JSON integer.
+const legacyModelProjectNumber = int64(42)
 
 func TestAVaultHoldingAnIntegerDefaultModelIDIsReadable(t *testing.T) {
 	fixture := loadCentryVaultFixture(t)
@@ -57,18 +65,27 @@ func TestAVaultHoldingAnIntegerDefaultModelIDIsReadable(t *testing.T) {
 	if err := handler.EnsureProjectVault(ctx, intModelProjectID); err != nil {
 		t.Fatalf("provision the project vault: %v", err)
 	}
-	// 2. The Configurations page selects a default model: an INTEGER id.
+	// 2. A vault written before the switch holds the default model's project as
+	// a JSON INTEGER; the routes must keep reading it. Today's writer stores
+	// GUID text, so the number is written through the vault mutation that
+	// still exists for it.
 	vaultRepo, err := repos.NewCurrentSecretVaultRepository(pool, testRing(t, fixture.MasterKeyEnvValue))
 	if err != nil {
 		t.Fatalf("build the current secret-vault repository: %v", err)
 	}
 	if err := vaultRepo.SetCurrentModelDefault(ctx, configurationapp.CurrentModelDefaultSelection{
-		ProjectID:       intModelProjectNumber,
+		ProjectID:       intModelProject,
 		Name:            "gpt-4o",
 		TargetProjectID: intModelTargetProject,
 		Section:         "chat",
 	}); err != nil {
 		t.Fatalf("set the current model default: %v", err)
+	}
+	legacyNumber := legacyModelProjectNumber
+	if err := vaultRepo.MutateProject(ctx, intModelProject, []centrysecrets.Mutation{
+		{Collection: centrysecrets.RegularSecrets, Name: intModelIDName, IntegerValue: &legacyNumber},
+	}); err != nil {
+		t.Fatalf("write the legacy integer default: %v", err)
 	}
 	assertStoredIntegerID(t, handler, "after the model-default write")
 
@@ -143,8 +160,8 @@ func TestAVaultHoldingAnIntegerDefaultModelIDIsReadable(t *testing.T) {
 }
 
 // assertStoredIntegerID decrypts the stored vault and checks the default-model
-// id is a JSON NUMBER, and that the model-default reader the gateway and
-// legacy parity rely on (centrysecrets.LookupRegularProjectID) still reads it.
+// id is still the legacy JSON NUMBER, and that the model-default reader the
+// gateway relies on (centrysecrets.LookupRegularProjectID) reads it as "no project".
 func assertStoredIntegerID(t *testing.T, handler *Handler, stage string) {
 	t.Helper()
 	ctx := context.Background()
@@ -173,8 +190,10 @@ func assertStoredIntegerID(t *testing.T, handler *Handler, stage string) {
 	if err != nil {
 		t.Fatalf("%s: centrysecrets cannot open the vault: %v", stage, err)
 	}
+	// A number written before the switch names no project now: it reads as
+	// "no project" (an empty id), never as an error and never as a GUID.
 	secret, err := vault.LookupRegularProjectID(intModelIDName)
-	if err != nil || secret.Value != "42" {
-		t.Fatalf("%s: LookupRegularProjectID = %q, %v; want \"42\"", stage, secret.Value, err)
+	if err != nil || secret.Value != "" {
+		t.Fatalf("%s: LookupRegularProjectID = %q, %v; want no project and no error", stage, secret.Value, err)
 	}
 }

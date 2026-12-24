@@ -252,13 +252,13 @@ func TestPostgresThreadRunPolicyIsWrittenWithTheAdmission(t *testing.T) {
 			VersionID: objectids.ApplicationVersionIDFromTestNumber(uint64(version)), OwnerUserID: owner, OnApprovalRequired: action,
 		}
 	}
-	read := func() (action string, version int64, found bool) {
+	read := func() (action string, version objectids.ApplicationVersionID, found bool) {
 		t.Helper()
 		err := pool.QueryRow(ctx, `
 SELECT on_approval_required, version_id FROM elitea_runtime.unattended_run_policies
 WHERE project_id = '00000000-0000-0000-0000-000000000001' AND conversation_uuid = $1::uuid`, conversation).Scan(&action, &version)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return "", 0, false
+			return "", objectids.ApplicationVersionID{}, false
 		}
 		if err != nil {
 			t.Fatal(err)
@@ -300,8 +300,8 @@ WHERE j.execution_id = $1`, outcome.ExecutionID, conversation).Scan(&action); er
 	if _, err := admissions.Submit(ctx, busy); err == nil {
 		t.Fatal("a second occurrence started while the first streams")
 	}
-	if action, version, _ := read(); action != "skip" || version != 7 {
-		t.Fatalf("snapshot after a refused occurrence = %s, %d", action, version)
+	if action, version, _ := read(); action != "skip" || version != objectids.ApplicationVersionIDFromTestNumber(7) {
+		t.Fatalf("snapshot after a refused occurrence = %s, %s", action, version)
 	}
 
 	// The next started turn replaces it.
@@ -314,8 +314,8 @@ WHERE j.execution_id = $1`, outcome.ExecutionID, conversation).Scan(&action); er
 	if _, err := admissions.Submit(ctx, next); err != nil {
 		t.Fatal(err)
 	}
-	if action, version, _ := read(); action != "notify_and_wait" || version != 8 {
-		t.Fatalf("snapshot of the next turn = %s, %d", action, version)
+	if action, version, _ := read(); action != "notify_and_wait" || version != objectids.ApplicationVersionIDFromTestNumber(8) {
+		t.Fatalf("snapshot of the next turn = %s, %s", action, version)
 	}
 
 	// A snapshot without the cloud thread fence is refused.

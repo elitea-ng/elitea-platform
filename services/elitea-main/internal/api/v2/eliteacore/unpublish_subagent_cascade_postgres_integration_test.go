@@ -61,8 +61,6 @@ func cascadeRouter(pool *pgxpool.Pool) chi.Router {
 
 func seedCascadeAgent(t *testing.T, pool *pgxpool.Pool, name string) cascadeAgent {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
 
 	seeded := dbtest.On(pool).SeedAgent(t, dbtest.DefaultProject, dbtest.AgentSeed{
 		Name: name, Description: "seeded", VersionName: "base", Type: "agent", Instructions: cascadeInstructions})

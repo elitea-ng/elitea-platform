@@ -62,7 +62,7 @@ func TestHandlerPostgres_SavingVariablesKeepsTheRestOfTheVersionMeta(t *testing.
 	seedHandlerUser(t, pool, 1, "one@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})
 
-	recorder, created := do(t, router, http.MethodPost, "/applications/prompt_lib/1",
+	recorder, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001",
 		createBodyWithFullMeta("autotest_meta_merge"))
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("create: status = %d, body = %s", recorder.Code, recorder.Body.String())
@@ -75,7 +75,7 @@ func TestHandlerPostgres_SavingVariablesKeepsTheRestOfTheVersionMeta(t *testing.
 	}
 
 	// The save. `variables` and NO `meta` — the shape a variables edit takes.
-	path := "/version/prompt_lib/1/" + applicationID + "/" + versionID
+	path := "/version/prompt_lib/00000000-0000-0000-0000-000000000001/" + applicationID + "/" + versionID
 	saved, echo := do(t, router, http.MethodPut, path, map[string]any{
 		"name":      "base",
 		"variables": []any{map[string]any{"name": "region", "value": "apac"}},
@@ -137,7 +137,7 @@ func TestHandlerPostgres_AVersionSaveKeepsTheMetaKeysTheClientDoesNotModel(t *te
 	seedHandlerUser(t, pool, 1, "one@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})
 
-	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/1",
+	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001",
 		createBodyWithFullMeta("autotest_meta_partial"))
 	applicationID, _ := created["id"].(string)
 	details, _ := created["version_details"].(map[string]any)
@@ -146,7 +146,7 @@ func TestHandlerPostgres_AVersionSaveKeepsTheMetaKeysTheClientDoesNotModel(t *te
 		t.Fatalf("create answered no ids: %v", created)
 	}
 
-	path := "/version/prompt_lib/1/" + applicationID + "/" + versionID
+	path := "/version/prompt_lib/00000000-0000-0000-0000-000000000001/" + applicationID + "/" + versionID
 	saved, _ := do(t, router, http.MethodPut, path, map[string]any{
 		"name": "base",
 		// entities/application-form/model/mutations.ts, toVersionWriteRequest.

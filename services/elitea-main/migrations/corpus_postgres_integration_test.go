@@ -39,6 +39,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"os"
 	"testing"
@@ -656,3 +657,6 @@ func newConvertedPool(t *testing.T) *pgxpool.Pool {
 // projectOne is the GUID of the project that the bootstrap schema makes, as a
 // converted database names it (the test GUID of number 1).
 const projectOne = "00000000-0000-0000-0000-000000000001"
+
+// projectGUID is the GUID a converted catalogue gives the project of a test number.
+func projectGUID(n uint64) string { return objectids.ProjectIDFromTestNumber(n).String() }

@@ -136,7 +136,7 @@ func TestPostgresRunBriefCallsCountAgainstTheChainSpend(t *testing.T) {
 		if _, err := pool.Exec(ctx, `
 INSERT INTO gateway.llm_request_logs
     (occurred_at, project_id, user_id, route, method, status, duration_ms, provider, model, execution_id, operation, cost_usd)
-VALUES (now(), 1, $3, '/tools', 'POST', 200, 10, 'firecrawl', 'scrape', $1, 'tool', $2)`, row.id, row.usd, user); err != nil {
+VALUES (now(), '00000000-0000-0000-0000-000000000001', $3, '/tools', 'POST', 200, 10, 'firecrawl', 'scrape', $1, 'tool', $2)`, row.id, row.usd, user); err != nil {
 			t.Fatalf("seed %s: %v", row.id, err)
 		}
 	}

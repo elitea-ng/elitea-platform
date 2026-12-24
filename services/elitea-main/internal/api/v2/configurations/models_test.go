@@ -148,7 +148,7 @@ func TestCurrentModelCatalogRouteDefaultsToLLMAndFailsClosed(t *testing.T) {
 	invalid := httptest.NewRecorder()
 	route.ServeHTTP(invalid, currentReadRequest(
 		http.MethodGet,
-		"/api/v2/configurations/models/7",
+		"/api/v2/configurations/models/00000000-0000-0000-0000-000000000007",
 		"10.0.0.8:43120",
 	))
 	if invalid.Code != http.StatusBadRequest || invalid.Body.String() != "{\"error\":\"invalid model catalog request\"}\n" {
@@ -160,7 +160,7 @@ func TestCurrentModelCatalogRouteDefaultsToLLMAndFailsClosed(t *testing.T) {
 	unknownResponse := httptest.NewRecorder()
 	unknown.ServeHTTP(unknownResponse, currentReadRequest(
 		http.MethodGet,
-		"/api/v2/configurations/models/7?section=unknown-current-section",
+		"/api/v2/configurations/models/00000000-0000-0000-0000-000000000007?section=unknown-current-section",
 		"10.0.0.8:43120",
 	))
 	if unknownResponse.Code != http.StatusOK || unknownReader.calls != 0 ||
@@ -177,7 +177,7 @@ func TestCurrentModelCatalogRouteDefaultsToLLMAndFailsClosed(t *testing.T) {
 	response := httptest.NewRecorder()
 	denied.ServeHTTP(response, currentReadRequest(
 		http.MethodGet,
-		"/api/v2/configurations/models/7",
+		"/api/v2/configurations/models/00000000-0000-0000-0000-000000000007",
 		"10.0.0.8:43120",
 	))
 	if response.Code != http.StatusForbidden || deniedReader.calls != 0 {

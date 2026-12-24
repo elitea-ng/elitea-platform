@@ -20,6 +20,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -32,7 +34,7 @@ var estimateNow = costNow
 // carries after a real call.
 func plantCall(
 	t *testing.T, pool *pgxpool.Pool,
-	projectID, userID int, at time.Time, provider, model string,
+	projectID objectids.ProjectID, userID int, at time.Time, provider, model string,
 	promptTokens, completionTokens int64,
 ) {
 	t.Helper()
@@ -103,7 +105,7 @@ func wantBool(t *testing.T, where map[string]any, field string, want bool) {
 }
 
 func costsTarget(from, to time.Time) string {
-	return fmt.Sprintf("/analytics_costs/prompt_lib/%d?date_from=%s&date_to=%s",
+	return fmt.Sprintf("/analytics_costs/prompt_lib/%s?date_from=%s&date_to=%s",
 		costProjectID, from.Format(time.RFC3339), to.Format(time.RFC3339))
 }
 

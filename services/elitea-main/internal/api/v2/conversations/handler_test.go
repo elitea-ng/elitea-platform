@@ -2113,7 +2113,7 @@ func TestUpdate_ValidatesTheName(t *testing.T) {
 				},
 			}
 			router := newRouter(conversations.NewHandler(repo))
-			req := httptest.NewRequest(http.MethodPut, "/projects/1/conversations/5", strings.NewReader(tc.body))
+			req := httptest.NewRequest(http.MethodPut, "/projects/00000000-0000-0000-0000-000000000001/conversations/5", strings.NewReader(tc.body))
 			req.Header.Set("Content-Type", "application/json")
 			w := httptest.NewRecorder()
 			router.ServeHTTP(w, req)
@@ -2165,7 +2165,7 @@ func TestUpdate_EchoedStoredNameIsNotValidated(t *testing.T) {
 			}
 			router := newRouter(conversations.NewHandler(repo))
 			body, _ := json.Marshal(map[string]any{"name": storedName, "is_private": false})
-			req := httptest.NewRequest(http.MethodPut, "/projects/7/conversations/5", bytes.NewReader(body))
+			req := httptest.NewRequest(http.MethodPut, "/projects/00000000-0000-0000-0000-000000000007/conversations/5", bytes.NewReader(body))
 			req.Header.Set("Content-Type", "application/json")
 			w := httptest.NewRecorder()
 			router.ServeHTTP(w, req)
@@ -2196,7 +2196,7 @@ func TestUpdate_EchoedStoredNameIsNotValidated(t *testing.T) {
 		},
 	}
 	router := newRouter(conversations.NewHandler(repo))
-	req := httptest.NewRequest(http.MethodPut, "/projects/7/conversations/5", strings.NewReader(`{"name": "a\nc"}`))
+	req := httptest.NewRequest(http.MethodPut, "/projects/00000000-0000-0000-0000-000000000007/conversations/5", strings.NewReader(`{"name": "a\nc"}`))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)

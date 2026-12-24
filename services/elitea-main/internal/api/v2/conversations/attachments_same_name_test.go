@@ -41,18 +41,18 @@ func TestAttachmentSameNameUploadKeepsTheFirstObject(t *testing.T) {
 	third := doAttachmentUpload(t, h, nil, "photo.jpg", []byte("third bytes"))
 	thirdPath := uploadedFilepath(t, third.Code, third.Body.Bytes())
 
-	if firstPath != "/chat-attachments/conv-abc/photo.jpg" {
+	if firstPath != "/chat-attachments/00000000-0000-4000-8000-00000000abcd/photo.jpg" {
 		t.Fatalf("first filepath = %q, want the plain name", firstPath)
 	}
-	if secondPath != "/chat-attachments/conv-abc/photo (1).jpg" || thirdPath != "/chat-attachments/conv-abc/photo (2).jpg" {
+	if secondPath != "/chat-attachments/00000000-0000-4000-8000-00000000abcd/photo (1).jpg" || thirdPath != "/chat-attachments/00000000-0000-4000-8000-00000000abcd/photo (2).jpg" {
 		t.Fatalf("filepaths = %q, %q; want numbered names", secondPath, thirdPath)
 	}
 	objStore.mu.Lock()
 	defer objStore.mu.Unlock()
-	if got := string(objStore.objects["conv-abc/photo.jpg"]); got != "first bytes" {
+	if got := string(objStore.objects["00000000-0000-4000-8000-00000000abcd/photo.jpg"]); got != "first bytes" {
 		t.Fatalf("first object = %q, want its own bytes unchanged", got)
 	}
-	if got := string(objStore.objects["conv-abc/photo (1).jpg"]); got != "second bytes" {
+	if got := string(objStore.objects["00000000-0000-4000-8000-00000000abcd/photo (1).jpg"]); got != "second bytes" {
 		t.Fatalf("second object = %q", got)
 	}
 }
@@ -63,9 +63,9 @@ func TestAttachmentNumberingKeepsTheExtensionAndHandlesDotfiles(t *testing.T) {
 	h := newAttachmentTestHandler(t, attStore, objStore)
 
 	for _, tc := range []struct{ name, want string }{
-		{"archive.tar.gz", "/chat-attachments/conv-abc/archive.tar (1).gz"},
-		{"README", "/chat-attachments/conv-abc/README (1)"},
-		{".env", "/chat-attachments/conv-abc/.env (1)"},
+		{"archive.tar.gz", "/chat-attachments/00000000-0000-4000-8000-00000000abcd/archive.tar (1).gz"},
+		{"README", "/chat-attachments/00000000-0000-4000-8000-00000000abcd/README (1)"},
+		{".env", "/chat-attachments/00000000-0000-4000-8000-00000000abcd/.env (1)"},
 	} {
 		first := doAttachmentUpload(t, h, nil, tc.name, []byte("a"))
 		uploadedFilepath(t, first.Code, first.Body.Bytes())
@@ -120,16 +120,16 @@ func TestAttachmentNumberingContinuesPastTheHighestHeldNumber(t *testing.T) {
 	attStore.mu.Lock()
 	bucketID := attStore.recorded[0].BucketID
 	for n := 1; n <= 150; n++ {
-		attStore.recorded = append(attStore.recorded, recordedAttachmentObject{BucketID: bucketID, Key: fmt.Sprintf("conv-abc/image (%d).jpg", n)})
+		attStore.recorded = append(attStore.recorded, recordedAttachmentObject{BucketID: bucketID, Key: fmt.Sprintf("00000000-0000-4000-8000-00000000abcd/image (%d).jpg", n)})
 	}
 	// Names that only look numbered do not move the counter.
-	for _, k := range []string{"conv-abc/image (900).png", "conv-abc/image (0999).jpg", "conv-abc/image (x).jpg", "conv-abc/image (1000) (1).jpg"} {
+	for _, k := range []string{"00000000-0000-4000-8000-00000000abcd/image (900).png", "00000000-0000-4000-8000-00000000abcd/image (0999).jpg", "00000000-0000-4000-8000-00000000abcd/image (x).jpg", "00000000-0000-4000-8000-00000000abcd/image (1000) (1).jpg"} {
 		attStore.recorded = append(attStore.recorded, recordedAttachmentObject{BucketID: bucketID, Key: k})
 	}
 	attStore.mu.Unlock()
 
 	rec := doAttachmentUpload(t, h, nil, "image.jpg", []byte("next"))
-	if got := uploadedFilepath(t, rec.Code, rec.Body.Bytes()); got != "/chat-attachments/conv-abc/image (151).jpg" {
+	if got := uploadedFilepath(t, rec.Code, rec.Body.Bytes()); got != "/chat-attachments/00000000-0000-4000-8000-00000000abcd/image (151).jpg" {
 		t.Fatalf("filepath = %q, want image (151).jpg", got)
 	}
 }
@@ -140,12 +140,12 @@ func TestAttachmentBusyNameFallsBackToARandomSuffix(t *testing.T) {
 	attStore := newFakeAttachmentStore()
 	objStore := newFakeAttachmentObjectStore()
 	h := newAttachmentTestHandler(t, attStore, objStore)
-	numbered := regexp.MustCompile(`^conv-abc/busy( \([0-9]+\))?\.txt$`)
+	numbered := regexp.MustCompile(`^00000000-0000-4000-8000-00000000abcd/busy( \([0-9]+\))?\.txt$`)
 	attStore.raceKey = numbered.MatchString
 
 	rec := doAttachmentUpload(t, h, nil, "busy.txt", []byte("x"))
 	got := uploadedFilepath(t, rec.Code, rec.Body.Bytes())
-	if !regexp.MustCompile(`^/chat-attachments/conv-abc/busy \([0-9a-f]{8}\)\.txt$`).MatchString(got) {
+	if !regexp.MustCompile(`^/chat-attachments/00000000-0000-4000-8000-00000000abcd/busy \([0-9a-f]{8}\)\.txt$`).MatchString(got) {
 		t.Fatalf("filepath = %q, want busy (<random>).txt", got)
 	}
 }
@@ -162,7 +162,7 @@ func TestAttachmentFailedPutReleasesTheReservedName(t *testing.T) {
 	}
 	objStore.putErr = nil
 	rec := doAttachmentUpload(t, h, nil, "notes.txt", []byte("y"))
-	if got := uploadedFilepath(t, rec.Code, rec.Body.Bytes()); got != "/chat-attachments/conv-abc/notes.txt" {
+	if got := uploadedFilepath(t, rec.Code, rec.Body.Bytes()); got != "/chat-attachments/00000000-0000-4000-8000-00000000abcd/notes.txt" {
 		t.Fatalf("filepath after a failed upload = %q, want the plain name back", got)
 	}
 }

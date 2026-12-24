@@ -146,8 +146,8 @@ func TestAnAdmittedProvidersToolkitsAreServedAsCreatableTypes(t *testing.T) {
 	    "toolkit_metadata": {"type_override": "inventory"}
 	  }]
 	}`)
-	// publicproject.ID() defaults to 1 when no variable is set, which is the
-	// project a facade registers under on a default deployment.
+	// A facade registers under the public project, which the deployment names.
+	t.Setenv("ELITEA_AI_PROJECT_ID", dbtest.DefaultProject.String())
 	if _, err := providerhub.Register(ctx, pool, providerhub.Registration{
 		ProjectID: dbtest.DefaultProject, ProviderID: "inventory", Origin: "https://elitea-inventory:8080",
 		Manifest: manifest, Actor: "facade:inventory",

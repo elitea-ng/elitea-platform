@@ -15,10 +15,8 @@ package conversations_test
 import (
 	"bytes"
 	"context"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -27,7 +25,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -37,8 +34,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signaltest"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 var (
@@ -52,67 +47,11 @@ const (
 	e2eBMember = 9102 // a member of project B
 )
 
-const e2eBootstrapSchema = "../../../infra/db/migrations/001_initial.sql"
-
-var (
-	e2eTemplateOnce sync.Once
-	e2eTemplate     string
-	e2eTemplateErr  error
-)
-
-// newCorpusPool is a database built from the bootstrap schema, the shared
-// migrations and project 1's tenant history.
+// newCorpusPool is a converted database: project A is the default project, with
+// its tenant history.
 func newCorpusPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	databaseURL := testpg.DSN(os.Getenv("ELITEA_TEST_DATABASE_URL"))
-	if databaseURL == "" {
-		t.Skip("set ELITEA_TEST_DATABASE_URL to run the cross-tenant end-to-end test")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	defer cancel()
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(adminPool.Close)
-	e2eTemplateOnce.Do(func() {
-		bootstrap, readErr := os.ReadFile(e2eBootstrapSchema)
-		if readErr != nil {
-			e2eTemplateErr = readErr
-			return
-		}
-		buildCtx, buildCancel := dbtest.BuildContext(context.Background())
-		defer buildCancel()
-		e2eTemplate, e2eTemplateErr = dbtest.EnsureTemplate(buildCtx, adminPool, dbtest.Spec{
-			Files: platformmigrations.Files, Seed: string(bootstrap), Tenants: []objectids.ProjectID{e2eProjectA},
-		})
-	})
-	if e2eTemplateErr != nil {
-		t.Fatalf("build the template: %v", e2eTemplateErr)
-	}
-	name := fmt.Sprintf("elitea_cross_tenant_e2e_%d_%d", os.Getpid(), time.Now().UnixNano())
-	if err := dbtest.CreateFromTemplate(ctx, adminPool, e2eTemplate, name); err != nil {
-		t.Fatal(err)
-	}
-	config := adminConfig.Copy()
-	config.ConnConfig.Database = name
-	config.MaxConns = 6
-	pool, err := pgxpool.NewWithConfig(ctx, config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 2*time.Minute)
-		defer dropCancel()
-		_, _ = adminPool.Exec(dropCtx, "DROP DATABASE "+pgx.Identifier{name}.Sanitize()+" WITH (FORCE)")
-	})
-	return pool
+	return dbtest.New(t).Pool
 }
 
 // seedTwoProjects makes both callers members of A and strangers to B, and
@@ -120,11 +59,11 @@ func newCorpusPool(t *testing.T) *pgxpool.Pool {
 // of the audit trail, one per project.
 func seedTwoProjects(t *testing.T, pool *pgxpool.Pool, conversationOfB, attachmentConversationOfB string) {
 	t.Helper()
+	dbtest.On(pool).CreateProject(t, e2eProjectB, "B")
 	for _, q := range []struct {
 		sql  string
 		args []any
 	}{
-		{sql: `INSERT INTO centry.project (id, name, owner_id, create_success) VALUES ($1, 'B', 1, true)`, args: []any{e2eProjectB}},
 		{sql: `INSERT INTO auth_core__user (id, email) VALUES ($1, 'prober@example.test'), ($2, 'fetcher@example.test'), ($3, 'b-member@example.test')`,
 			args: []any{e2eProber, e2eFetcher, e2eBMember}},
 		{sql: `INSERT INTO auth_core__project_role (id, project_id, name) VALUES (9101, $1, 'e2e-member'), (9102, $2, 'e2e-member')`,

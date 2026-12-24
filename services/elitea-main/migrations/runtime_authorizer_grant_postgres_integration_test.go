@@ -210,7 +210,7 @@ func TestTheChatPathGrantGivesANonMemberNothing(t *testing.T) {
 	}
 
 	resolution, err := legacyrbac.NewPostgresResolver(pool).ResolvePermissions(
-		ctx, auth.User{ID: "354", UserID: "354"}, auth.PermissionModeDefault, "1")
+		ctx, auth.User{ID: "354", UserID: "354"}, auth.PermissionModeDefault, projectOne)
 	if err != nil {
 		t.Fatalf("resolve the non-member's permissions: %v", err)
 	}
@@ -297,7 +297,7 @@ func seedProjectMembership(t *testing.T, pool *pgxpool.Pool) int {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
-INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (354, 1, 'editor')
+INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (354, '00000000-0000-0000-0000-000000000001', 'editor')
 ON CONFLICT (project_id, name) DO NOTHING`); err != nil {
 		t.Fatalf("seed the editor project role: %v", err)
 	}

@@ -40,13 +40,13 @@ func TestHandlerPostgres_VersionNotesRoundTripThroughTheTopLevelField(t *testing
 	seedHandlerUser(t, pool, 1, "one@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})
 
-	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/1", j14CreateBody("notes-toplevel"))
+	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("notes-toplevel"))
 	applicationID := created["id"].(string)
 	versionID := created["version_details"].(map[string]any)["id"].(string)
 
 	const note = "Ask the design team before changing the tone."
 	recorder, updated := do(t, router, http.MethodPut,
-		"/version/prompt_lib/1/"+applicationID+"/"+versionID,
+		"/version/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID+"/"+versionID,
 		map[string]any{"name": "base", "notes": note})
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("save with notes: %d %s", recorder.Code, recorder.Body.String())
@@ -57,7 +57,7 @@ func TestHandlerPostgres_VersionNotesRoundTripThroughTheTopLevelField(t *testing
 		t.Errorf("the save echo answered notes %q, want %q", got, note)
 	}
 
-	_, reloaded := do(t, router, http.MethodGet, "/version/prompt_lib/1/"+applicationID+"/"+versionID, nil)
+	_, reloaded := do(t, router, http.MethodGet, "/version/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID+"/"+versionID, nil)
 	if got := notesOf(t, reloaded); got != note {
 		t.Errorf("the reload answered notes %q, want %q", got, note)
 	}
@@ -75,19 +75,19 @@ func TestHandlerPostgres_VersionNotesRoundTripThroughMeta(t *testing.T) {
 	seedHandlerUser(t, pool, 1, "one@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})
 
-	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/1", j14CreateBody("notes-meta"))
+	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("notes-meta"))
 	applicationID := created["id"].(string)
 	versionID := created["version_details"].(map[string]any)["id"].(string)
 
 	const note = "This agent is owned by the platform team."
 	recorder, _ := do(t, router, http.MethodPut,
-		"/version/prompt_lib/1/"+applicationID+"/"+versionID,
+		"/version/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID+"/"+versionID,
 		map[string]any{"name": "base", "meta": map[string]any{"step_limit": float64(25), "notes": note}})
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("save with meta.notes: %d %s", recorder.Code, recorder.Body.String())
 	}
 
-	_, reloaded := do(t, router, http.MethodGet, "/version/prompt_lib/1/"+applicationID+"/"+versionID, nil)
+	_, reloaded := do(t, router, http.MethodGet, "/version/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID+"/"+versionID, nil)
 	if got := notesOf(t, reloaded); got != note {
 		t.Errorf("the reload answered notes %q, want %q", got, note)
 	}
@@ -97,9 +97,9 @@ func TestHandlerPostgres_VersionNotesRoundTripThroughMeta(t *testing.T) {
 	// the old text in place would be the same silent-discard defect in
 	// reverse.
 	do(t, router, http.MethodPut,
-		"/version/prompt_lib/1/"+applicationID+"/"+versionID,
+		"/version/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID+"/"+versionID,
 		map[string]any{"name": "base", "notes": ""})
-	_, cleared := do(t, router, http.MethodGet, "/version/prompt_lib/1/"+applicationID+"/"+versionID, nil)
+	_, cleared := do(t, router, http.MethodGet, "/version/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID+"/"+versionID, nil)
 	if got := notesOf(t, cleared); got != "" {
 		t.Errorf("clearing the field left notes %q", got)
 	}
@@ -111,23 +111,23 @@ func TestHandlerPostgres_VersionNotesSurviveASaveThatDoesNotNameThem(t *testing.
 	seedHandlerUser(t, pool, 1, "one@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})
 
-	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/1", j14CreateBody("notes-untouched"))
+	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("notes-untouched"))
 	applicationID := created["id"].(string)
 	versionID := created["version_details"].(map[string]any)["id"].(string)
 
 	const note = "Do not change the welcome message without asking support."
 	if recorder, _ := do(t, router, http.MethodPut,
-		"/version/prompt_lib/1/"+applicationID+"/"+versionID,
+		"/version/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID+"/"+versionID,
 		map[string]any{"name": "base", "notes": note}); recorder.Code != http.StatusCreated {
 		t.Fatalf("seed notes: %d", recorder.Code)
 	}
 	if recorder, _ := do(t, router, http.MethodPut,
-		"/version/prompt_lib/1/"+applicationID+"/"+versionID,
+		"/version/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID+"/"+versionID,
 		map[string]any{"name": "base", "instructions": "Follow the new brief."}); recorder.Code != http.StatusCreated {
 		t.Fatalf("second save: %d", recorder.Code)
 	}
 
-	_, reloaded := do(t, router, http.MethodGet, "/version/prompt_lib/1/"+applicationID+"/"+versionID, nil)
+	_, reloaded := do(t, router, http.MethodGet, "/version/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID+"/"+versionID, nil)
 	if got := notesOf(t, reloaded); got != note {
 		t.Errorf("a save that named no notes key answered notes %q, want %q", got, note)
 	}
@@ -140,12 +140,12 @@ func TestHandlerPostgres_VersionNotesRefuseMoreThanAThousandCharacters(t *testin
 	seedHandlerUser(t, pool, 1, "one@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})
 
-	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/1", j14CreateBody("notes-ceiling"))
+	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("notes-ceiling"))
 	applicationID := created["id"].(string)
 	versionID := created["version_details"].(map[string]any)["id"].(string)
 
 	recorder, _ := do(t, router, http.MethodPut,
-		"/version/prompt_lib/1/"+applicationID+"/"+versionID,
+		"/version/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID+"/"+versionID,
 		map[string]any{"name": "base", "notes": strings.Repeat("x", 1001)})
 	if recorder.Code != http.StatusBadRequest {
 		t.Fatalf("1001 characters of notes answered %d, want 400", recorder.Code)
@@ -154,7 +154,7 @@ func TestHandlerPostgres_VersionNotesRefuseMoreThanAThousandCharacters(t *testin
 	// Exactly the ceiling is accepted — an off-by-one here would make the
 	// editor's own maxLength unsaveable at its limit.
 	recorder, _ = do(t, router, http.MethodPut,
-		"/version/prompt_lib/1/"+applicationID+"/"+versionID,
+		"/version/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID+"/"+versionID,
 		map[string]any{"name": "base", "notes": strings.Repeat("x", 1000)})
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("1000 characters of notes answered %d, want 201", recorder.Code)

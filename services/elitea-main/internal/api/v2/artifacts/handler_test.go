@@ -35,7 +35,7 @@ func TestListBuckets_Empty(t *testing.T) {
 	h := artifacts.NewHandler(newFakeRepo(), newFakeStore())
 	r := newTestRouter(h)
 
-	req := httptest.NewRequest(http.MethodGet, "/buckets/1", nil)
+	req := httptest.NewRequest(http.MethodGet, "/buckets/00000000-0000-0000-0000-000000000001", nil)
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 
@@ -72,7 +72,7 @@ func TestListBuckets_ReturnsAggregatesForProjectOnly(t *testing.T) {
 	h := artifacts.NewHandler(repo, newFakeStore())
 	r := newTestRouter(h)
 
-	req := httptest.NewRequest(http.MethodGet, "/buckets/1", nil)
+	req := httptest.NewRequest(http.MethodGet, "/buckets/00000000-0000-0000-0000-000000000001", nil)
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 
@@ -97,7 +97,7 @@ func TestCreateBucket_ReturnsFullBucketShape(t *testing.T) {
 	r := newTestRouter(h)
 
 	body := bytes.NewBufferString(`{"name":"test-bucket","retention_days":30}`)
-	req := httptest.NewRequest(http.MethodPost, "/buckets/1", body)
+	req := httptest.NewRequest(http.MethodPost, "/buckets/00000000-0000-0000-0000-000000000001", body)
 	req.Header.Set("Content-Type", "application/json")
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
@@ -146,7 +146,7 @@ func TestCreateBucket_RejectsNameNeedingNormalisation(t *testing.T) {
 	cases := []string{"Test_Bucket", "UPPERCASE", "has_underscore", "a", "-leadingdash"}
 	for _, name := range cases {
 		body := bytes.NewBufferString(`{"name":"` + name + `"}`)
-		req := httptest.NewRequest(http.MethodPost, "/buckets/1", body)
+		req := httptest.NewRequest(http.MethodPost, "/buckets/00000000-0000-0000-0000-000000000001", body)
 		rr := httptest.NewRecorder()
 		r.ServeHTTP(rr, req)
 
@@ -171,7 +171,7 @@ func TestCreateBucket_DuplicateReturnsAlreadyExists(t *testing.T) {
 	r := newTestRouter(h)
 
 	body := bytes.NewBufferString(`{"name":"reports"}`)
-	req := httptest.NewRequest(http.MethodPost, "/buckets/1", body)
+	req := httptest.NewRequest(http.MethodPost, "/buckets/00000000-0000-0000-0000-000000000001", body)
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 	if rr.Code != http.StatusOK {
@@ -179,7 +179,7 @@ func TestCreateBucket_DuplicateReturnsAlreadyExists(t *testing.T) {
 	}
 
 	body = bytes.NewBufferString(`{"name":"reports"}`)
-	req = httptest.NewRequest(http.MethodPost, "/buckets/1", body)
+	req = httptest.NewRequest(http.MethodPost, "/buckets/00000000-0000-0000-0000-000000000001", body)
 	rr = httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 	if rr.Code != http.StatusConflict {
@@ -204,7 +204,7 @@ func TestCreateBucket_RetentionAboveLimitRejected(t *testing.T) {
 	r := newTestRouter(h)
 
 	body := bytes.NewBufferString(`{"name":"reports","retention_days":365}`)
-	req := httptest.NewRequest(http.MethodPost, "/buckets/1", body)
+	req := httptest.NewRequest(http.MethodPost, "/buckets/00000000-0000-0000-0000-000000000001", body)
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 
@@ -226,7 +226,7 @@ func TestGetBucket_NotFound(t *testing.T) {
 	h := artifacts.NewHandler(newFakeRepo(), newFakeStore())
 	r := newTestRouter(h)
 
-	req := httptest.NewRequest(http.MethodGet, "/buckets/1/missing", nil)
+	req := httptest.NewRequest(http.MethodGet, "/buckets/00000000-0000-0000-0000-000000000001/missing", nil)
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 
@@ -255,7 +255,7 @@ func TestUpdateBucket_PinTagsAndRetentionTogether(t *testing.T) {
 	r := newTestRouter(h)
 
 	body := bytes.NewBufferString(`{"is_pinned":true,"tags":{"team":"platform"},"retention_days":90}`)
-	req := httptest.NewRequest(http.MethodPatch, "/buckets/1/reports", body)
+	req := httptest.NewRequest(http.MethodPatch, "/buckets/00000000-0000-0000-0000-000000000001/reports", body)
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 
@@ -299,7 +299,7 @@ func TestUpdateBucket_NullRetentionClearsExpiry(t *testing.T) {
 	r := newTestRouter(h)
 
 	body := bytes.NewBufferString(`{"retention_days":null}`)
-	req := httptest.NewRequest(http.MethodPatch, "/buckets/1/reports", body)
+	req := httptest.NewRequest(http.MethodPatch, "/buckets/00000000-0000-0000-0000-000000000001/reports", body)
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 
@@ -330,7 +330,7 @@ func TestUpdateBucket_RetentionAboveLimitRejected(t *testing.T) {
 	r := newTestRouter(h)
 
 	body := bytes.NewBufferString(`{"retention_days":365}`)
-	req := httptest.NewRequest(http.MethodPatch, "/buckets/1/reports", body)
+	req := httptest.NewRequest(http.MethodPatch, "/buckets/00000000-0000-0000-0000-000000000001/reports", body)
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 
@@ -353,7 +353,7 @@ func TestUpdateBucket_NotFound(t *testing.T) {
 	r := newTestRouter(h)
 
 	body := bytes.NewBufferString(`{"is_pinned":true}`)
-	req := httptest.NewRequest(http.MethodPatch, "/buckets/1/missing", body)
+	req := httptest.NewRequest(http.MethodPatch, "/buckets/00000000-0000-0000-0000-000000000001/missing", body)
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 
@@ -370,14 +370,14 @@ func TestDeleteBucket_DeletesObjectsAndSoftDeletesRow(t *testing.T) {
 		t.Fatalf("seed CreateBucket: %v", err)
 	}
 	store := newFakeStore()
-	store.seed("1", "reports", "a.png", 10)
-	store.seed("1", "reports", "sub/b.png", 20)
-	store.seed("1", "other-bucket", "c.png", 30)
+	store.seed("00000000-0000-0000-0000-000000000001", "reports", "a.png", 10)
+	store.seed("00000000-0000-0000-0000-000000000001", "reports", "sub/b.png", 20)
+	store.seed("00000000-0000-0000-0000-000000000001", "other-bucket", "c.png", 30)
 
 	h := artifacts.NewHandler(repo, store)
 	r := newTestRouter(h)
 
-	req := httptest.NewRequest(http.MethodDelete, "/buckets/1/reports", nil)
+	req := httptest.NewRequest(http.MethodDelete, "/buckets/00000000-0000-0000-0000-000000000001/reports", nil)
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 
@@ -401,7 +401,7 @@ func TestDeleteBucket_NotFound(t *testing.T) {
 	h := artifacts.NewHandler(newFakeRepo(), newFakeStore())
 	r := newTestRouter(h)
 
-	req := httptest.NewRequest(http.MethodDelete, "/buckets/1/missing", nil)
+	req := httptest.NewRequest(http.MethodDelete, "/buckets/00000000-0000-0000-0000-000000000001/missing", nil)
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 
@@ -431,7 +431,7 @@ func TestCreateBucket_AppliesProjectRetentionDefaultWhenOmitted(t *testing.T) {
 	r := newTestRouter(h)
 
 	body := bytes.NewBufferString(`{"name":"scratch"}`)
-	req := httptest.NewRequest(http.MethodPost, "/buckets/1", body)
+	req := httptest.NewRequest(http.MethodPost, "/buckets/00000000-0000-0000-0000-000000000001", body)
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 
@@ -465,7 +465,7 @@ func TestCreateBucket_ClampsRetentionDefaultToPolicyCeiling(t *testing.T) {
 	r := newTestRouter(h)
 
 	body := bytes.NewBufferString(`{"name":"scratch"}`)
-	req := httptest.NewRequest(http.MethodPost, "/buckets/1", body)
+	req := httptest.NewRequest(http.MethodPost, "/buckets/00000000-0000-0000-0000-000000000001", body)
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 
@@ -487,7 +487,7 @@ func TestCreateBucket_NoPolicyLeavesRetentionUnset(t *testing.T) {
 	r := newTestRouter(h)
 
 	body := bytes.NewBufferString(`{"name":"scratch"}`)
-	req := httptest.NewRequest(http.MethodPost, "/buckets/1", body)
+	req := httptest.NewRequest(http.MethodPost, "/buckets/00000000-0000-0000-0000-000000000001", body)
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 
@@ -517,7 +517,7 @@ func seedBucketWithObjects(t *testing.T, repo *fakeRepo, store *fakeStore, name 
 		t.Fatalf("seed CreateBucket: %v", err)
 	}
 	for _, key := range keys {
-		store.seed("1", name, key, 10)
+		store.seed("00000000-0000-0000-0000-000000000001", name, key, 10)
 		if _, err := repo.UpsertObject(t.Context(), repos.NewObjectInput{
 			BucketID: row.ID, Key: key, ByteLength: 10, MediaType: "image/png",
 		}); err != nil {
@@ -546,7 +546,7 @@ func TestDeleteBucket_PartialDeleteFailureCleansMetadataOfDestroyedObjects(t *te
 	h := artifacts.NewHandler(repo, store)
 	r := newTestRouter(h)
 
-	req := httptest.NewRequest(http.MethodDelete, "/buckets/1/reports", nil)
+	req := httptest.NewRequest(http.MethodDelete, "/buckets/00000000-0000-0000-0000-000000000001/reports", nil)
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 
@@ -586,7 +586,7 @@ func TestDeleteBucket_RemovesObjectMetadataOnSuccess(t *testing.T) {
 	h := artifacts.NewHandler(repo, store)
 	r := newTestRouter(h)
 
-	req := httptest.NewRequest(http.MethodDelete, "/buckets/1/reports", nil)
+	req := httptest.NewRequest(http.MethodDelete, "/buckets/00000000-0000-0000-0000-000000000001/reports", nil)
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 

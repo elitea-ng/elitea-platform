@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -29,13 +30,22 @@ func (s *stubToolRuns) RunTool(
 	return s.outcome, s.err
 }
 
+// guidOfNumber is the GUID text of the test number n written as decimal text.
+func guidOfNumber(n string) string {
+	v, err := strconv.ParseUint(n, 10, 64)
+	if err != nil {
+		return n
+	}
+	return objectids.ProjectIDFromTestNumber(v).String()
+}
+
 func newToolRunRequest(t *testing.T, path, projectID, toolID, body string) *http.Request {
 	t.Helper()
 	request := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
 	routeContext := chi.NewRouteContext()
-	routeContext.URLParams.Add("projectID", projectID)
+	routeContext.URLParams.Add("projectID", guidOfNumber(projectID))
 	if toolID != "" {
-		routeContext.URLParams.Add("toolID", toolID)
+		routeContext.URLParams.Add("toolID", guidOfNumber(toolID))
 	}
 	ctx := context.WithValue(request.Context(), chi.RouteCtxKey, routeContext)
 	ctx = auth.ContextWithUser(ctx, auth.User{ID: "7", UserID: "7", AuthType: "user"})

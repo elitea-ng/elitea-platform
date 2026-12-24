@@ -158,7 +158,7 @@ func TestCurrentSDKValidationCandidateJanitorDeletesOnlyBoundOldTerminalRowsAndA
 			t.Fatalf("janitor cleanup is missing guard %q: %s", fragment, cleanup.sql)
 		}
 	}
-	if cleanup.args[0] != int64(7) || cleanup.args[1] != cutoff || cleanup.args[2] != int32(3) {
+	if cleanup.args[0] != objectids.ProjectIDFromTestNumber(7) || cleanup.args[1] != cutoff || cleanup.args[2] != int32(3) {
 		t.Fatalf("cleanup args = %#v", cleanup.args)
 	}
 

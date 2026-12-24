@@ -10,6 +10,8 @@ package conversations
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"net/http"
 	"net/url"
 	"reflect"
@@ -23,20 +25,20 @@ import (
 // seedApplicationRun gives conversation id its application participant: the
 // pipeline it runs and the saved version it pins, on the participant mapping,
 // the way a schedule or a webhook (pipelinetriggers) writes it.
-func seedApplicationRun(t *testing.T, pool *pgxpool.Pool, conversation int, application, version int) {
+func seedApplicationRun(t *testing.T, pool *pgxpool.Pool, conversation objectids.ConversationID, application objectids.ApplicationID, version objectids.ApplicationVersionID) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), `WITH participant AS (
-		INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta)
-		VALUES (gen_random_uuid(), 'application', jsonb_build_object('id', $1::integer, 'project_id', 1)) RETURNING id)
-		INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
-		SELECT $2, id, jsonb_build_object('version_id', $3::integer), now() AT TIME ZONE 'UTC' FROM participant`,
-		application, conversation, version); err != nil {
+		INSERT INTO p_00000000000000000000000000000001.chat_participants (entity_name, entity_meta)
+		VALUES ('application', jsonb_build_object('id', $1::text, 'project_id', $4::text)) RETURNING id)
+		INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
+		SELECT $2, id, jsonb_build_object('version_id', $3::text), now() AT TIME ZONE 'UTC' FROM participant`,
+		application, conversation, version, dbtest.DefaultProject); err != nil {
 		t.Fatal(err)
 	}
 }
 
 // seedRunConversation is a run of pipeline `application`, the caller's own.
-func seedRunConversation(t *testing.T, pool *pgxpool.Pool, name, source string, meta map[string]any) int {
+func seedRunConversation(t *testing.T, pool *pgxpool.Pool, name, source string, meta map[string]any) objectids.ConversationID {
 	t.Helper()
 	id := seedChat(t, pool, name, true, 7, 7)
 	encoded, err := json.Marshal(meta)
@@ -44,18 +46,24 @@ func seedRunConversation(t *testing.T, pool *pgxpool.Pool, name, source string, 
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(context.Background(),
-		`UPDATE p_1.chat_conversations SET source = $2, meta = $3::jsonb WHERE id = $1`,
+		`UPDATE p_00000000000000000000000000000001.chat_conversations SET source = $2, meta = $3::jsonb WHERE id = $1`,
 		id, source, string(encoded)); err != nil {
 		t.Fatal(err)
 	}
 	return id
 }
 
-func singleParticipant(application, version int) map[string]any {
+func pipeline(n uint64) objectids.ApplicationID { return objectids.ApplicationIDFromTestNumber(n) }
+
+func runVersion(n uint64) objectids.ApplicationVersionID {
+	return objectids.ApplicationVersionIDFromTestNumber(n)
+}
+
+func singleParticipant(application objectids.ApplicationID, version objectids.ApplicationVersionID) map[string]any {
 	return map[string]any{"single_participant": map[string]any{
 		"entity_name":     "application",
-		"entity_meta":     map[string]any{"id": application},
-		"entity_settings": map[string]any{"version_id": version},
+		"entity_meta":     map[string]any{"id": application.String()},
+		"entity_settings": map[string]any{"version_id": version.String()},
 	}}
 }
 
@@ -63,24 +71,24 @@ func seedRunHistory(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	// Pipeline 5: a Test context on version 11 (hidden), a chat on version 12,
 	// a schedule run on version 11 and a webhook run on version 12.
-	editorTest := singleParticipant(5, 11)
+	editorTest := singleParticipant(pipeline(5), runVersion(11))
 	editorTest["is_hidden"] = true
 	editorTest["editor_test"] = map[string]any{
-		"application_id": "5", "application_version_id": "11", "project_id": "1", "actor_id": "7",
+		"application_id": pipeline(5).String(), "application_version_id": runVersion(11).String(), "project_id": testProject, "actor_id": "7",
 	}
 	seedRunConversation(t, pool, "test v11", "editor_test", editorTest)
-	seedRunConversation(t, pool, "chat v12", "elitea", singleParticipant(5, 12))
+	seedRunConversation(t, pool, "chat v12", "elitea", singleParticipant(pipeline(5), runVersion(12)))
 	scheduled := seedRunConversation(t, pool, "schedule v11", "pipeline_trigger",
 		map[string]any{"trigger_origin": "Schedule", "schedule_id": "3"})
-	seedApplicationRun(t, pool, scheduled, 5, 11)
+	seedApplicationRun(t, pool, scheduled, pipeline(5), runVersion(11))
 	hooked := seedRunConversation(t, pool, "webhook v12", "pipeline_trigger",
 		map[string]any{"trigger_origin": "Webhook", "trigger_id": "4"})
-	seedApplicationRun(t, pool, hooked, 5, 12)
+	seedApplicationRun(t, pool, hooked, pipeline(5), runVersion(12))
 	// Pipeline 6 must never leak into pipeline 5's history.
 	other := seedRunConversation(t, pool, "other schedule v11", "pipeline_trigger",
 		map[string]any{"trigger_origin": "Schedule", "schedule_id": "9"})
-	seedApplicationRun(t, pool, other, 6, 11)
-	seedRunConversation(t, pool, "other chat v11", "elitea", singleParticipant(6, 11))
+	seedApplicationRun(t, pool, other, pipeline(6), runVersion(11))
+	seedRunConversation(t, pool, "other chat v11", "elitea", singleParticipant(pipeline(6), runVersion(11)))
 }
 
 type runHistoryAnswer struct {
@@ -121,7 +129,7 @@ func listRunHistory(t *testing.T, pool *pgxpool.Pool, query string) runHistoryAn
 func TestRunHistoryFiltersKeepTheRunsOfOnePipelineAndTheirCountsRight(t *testing.T) {
 	pool := newChangesPool(t)
 	seedRunHistory(t, pool)
-	const pipeline = "entity_name=application&entity_meta_id=5"
+	pipelineQuery := "entity_name=application&entity_meta_id=" + pipeline(5).String()
 
 	cases := []struct {
 		name  string
@@ -130,16 +138,16 @@ func TestRunHistoryFiltersKeepTheRunsOfOnePipelineAndTheirCountsRight(t *testing
 	}{
 		// Unchanged: no new filter, no widening. The runs a schedule or a webhook
 		// started are not in this list, as before.
-		{"no run filter keeps the old list", pipeline, []string{"chat v12"}},
-		{"schedule", pipeline + "&trigger=schedule", []string{"schedule v11"}},
-		{"webhook", pipeline + "&trigger=webhook", []string{"webhook v12"}},
-		{"chat message", pipeline + "&trigger=chat_message", []string{"chat v12"}},
-		{"version 12", pipeline + "&version_id=12", []string{"chat v12", "webhook v12"}},
-		{"version 11 (the Test context is hidden)", pipeline + "&version_id=11", []string{"schedule v11"}},
-		{"version 11 hidden only", pipeline + "&version_id=11&hidden=only", []string{"test v11"}},
-		{"schedule on version 12", pipeline + "&trigger=schedule&version_id=12", []string{}},
-		{"webhook on version 12", pipeline + "&trigger=webhook&version_id=12", []string{"webhook v12"}},
-		{"another pipeline", "entity_name=application&entity_meta_id=6&trigger=schedule", []string{"other schedule v11"}},
+		{"no run filter keeps the old list", pipelineQuery, []string{"chat v12"}},
+		{"schedule", pipelineQuery + "&trigger=schedule", []string{"schedule v11"}},
+		{"webhook", pipelineQuery + "&trigger=webhook", []string{"webhook v12"}},
+		{"chat message", pipelineQuery + "&trigger=chat_message", []string{"chat v12"}},
+		{"version 12", pipelineQuery + "&version_id=" + runVersion(12).String() + "", []string{"chat v12", "webhook v12"}},
+		{"version 11 (the Test context is hidden)", pipelineQuery + "&version_id=" + runVersion(11).String() + "", []string{"schedule v11"}},
+		{"version 11 hidden only", pipelineQuery + "&version_id=" + runVersion(11).String() + "&hidden=only", []string{"test v11"}},
+		{"schedule on version 12", pipelineQuery + "&trigger=schedule&version_id=" + runVersion(12).String() + "", []string{}},
+		{"webhook on version 12", pipelineQuery + "&trigger=webhook&version_id=" + runVersion(12).String() + "", []string{"webhook v12"}},
+		{"another pipeline", "entity_name=application&entity_meta_id=" + pipeline(6).String() + "&trigger=schedule", []string{"other schedule v11"}},
 		// Without an entity the trigger filter still narrows the project's list.
 		{"schedule of every pipeline", "trigger=schedule", []string{"other schedule v11", "schedule v11"}},
 	}
@@ -159,11 +167,11 @@ func TestRunHistoryFiltersKeepTheRunsOfOnePipelineAndTheirCountsRight(t *testing
 	}
 
 	// A page narrower than the match: total stays the match count.
-	paged := listRunHistory(t, pool, pipeline+"&version_id=12&limit=1")
+	paged := listRunHistory(t, pool, pipelineQuery+"&version_id="+runVersion(12).String()+"&limit=1")
 	if len(paged.names) != 1 || paged.total != 2 {
 		t.Errorf("limit=1: rows=%v total=%d, want one row of a total of 2", paged.names, paged.total)
 	}
-	later := listRunHistory(t, pool, pipeline+"&version_id=12&limit=1&offset=1")
+	later := listRunHistory(t, pool, pipelineQuery+"&version_id="+runVersion(12).String()+"&limit=1&offset=1")
 	if len(later.names) != 1 || later.total != 2 || later.names[0] == paged.names[0] {
 		t.Errorf("offset=1: rows=%v total=%d, want the other match of a total of 2", later.names, later.total)
 	}

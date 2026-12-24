@@ -6,13 +6,14 @@ package conversations_test
 import (
 	"context"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -40,7 +41,7 @@ func newAttachmentDeleteFixture(t *testing.T, repo conversations.Repository, key
 	t.Helper()
 	ops := &[]string{}
 	attStore := newFakeAttachmentStore()
-	attStore.seedBucket(1, storage.DefaultAttachmentBucket, 7)
+	attStore.seedBucket(objectids.ProjectIDFromTestNumber(1), storage.DefaultAttachmentBucket, 7)
 	for _, key := range keys {
 		attStore.seedObject(7, key)
 	}
@@ -56,7 +57,7 @@ func newAttachmentDeleteFixture(t *testing.T, repo conversations.Repository, key
 func deleteAttachmentRequest(router http.Handler, conversationID, name string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodDelete,
-		"/projects/1/conversations/"+conversationID+"/attachments/"+name, nil))
+		"/projects/00000000-0000-0000-0000-000000000001/conversations/"+conversationID+"/attachments/"+name, nil))
 	return rec
 }
 
@@ -79,7 +80,7 @@ func TestDeleteAttachmentRemovesOneFileBytesFirst(t *testing.T) {
 	if !slices.Equal(*ops, []string{"bytes", "rows"}) {
 		t.Fatalf("ops = %v, want bytes before rows", *ops)
 	}
-	if !slices.Equal(repo.asked, []string{"1:" + storage.DefaultAttachmentBucket + "/" + drop}) {
+	if !slices.Equal(repo.asked, []string{"00000000-0000-0000-0000-000000000001:" + storage.DefaultAttachmentBucket + "/" + drop}) {
 		t.Fatalf("in-use check = %v", repo.asked)
 	}
 }
@@ -111,13 +112,18 @@ func TestDeleteAttachmentAnswers404ForAFileItDidNotStore(t *testing.T) {
 func TestDeleteAttachmentRefusesBadAddresses(t *testing.T) {
 	repo := &referencingRepo{mockRepo: &mockRepo{}}
 	router, _, _, _ := newAttachmentDeleteFixture(t, repo)
-	for _, tc := range []struct{ conversation, name string }{
-		{"42", "a.txt"},                    // a numeric id
-		{deleteConversationUUID, "..%2Fx"}, // climbs out of the conversation
-		{deleteConversationUUID, "a%5Cb"},  // a backslash
+	for _, tc := range []struct {
+		conversation, name string
+		want               int
+	}{
+		{"42", "a.txt", http.StatusNotFound},                                    // a number names no chat
+		{strings.ToUpper(deleteConversationUUID), "a.txt", http.StatusNotFound}, // upper case is no canonical GUID
+		{"00000000-0000-0000-0000-000000000000", "a.txt", http.StatusNotFound},  // the nil GUID names no chat
+		{deleteConversationUUID, "..%2Fx", http.StatusBadRequest},               // climbs out of the conversation
+		{deleteConversationUUID, "a%5Cb", http.StatusBadRequest},                // a backslash
 	} {
-		if rec := deleteAttachmentRequest(router, tc.conversation, tc.name); rec.Code != http.StatusBadRequest {
-			t.Errorf("%s/%s: status = %d, want 400", tc.conversation, tc.name, rec.Code)
+		if rec := deleteAttachmentRequest(router, tc.conversation, tc.name); rec.Code != tc.want {
+			t.Errorf("%s/%s: status = %d, want %d", tc.conversation, tc.name, rec.Code, tc.want)
 		}
 	}
 }
@@ -179,7 +185,7 @@ func TestUploadWarmsTheExtractionOfADocumentOnly(t *testing.T) {
 			t.Fatalf("%s: status = %d", name, rec.Code)
 		}
 	}
-	want := []string{"chat-attachments/conv-abc/report.pdf", "chat-attachments/conv-abc/report (1).pdf"}
+	want := []string{"chat-attachments/00000000-0000-4000-8000-00000000abcd/report.pdf", "chat-attachments/00000000-0000-4000-8000-00000000abcd/report (1).pdf"}
 	if !slices.Equal(warmer.calls, want) {
 		t.Fatalf("warmed = %v, want %v (the stored keys of the documents, no image)", warmer.calls, want)
 	}

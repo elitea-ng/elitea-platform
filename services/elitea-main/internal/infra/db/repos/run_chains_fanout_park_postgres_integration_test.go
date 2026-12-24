@@ -112,7 +112,7 @@ func writeResponse(t *testing.T, pool *pgxpool.Pool, response, taskID, meta stri
 		}
 		_, err := tx.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, meta, is_streaming, task_id, created_at)
-VALUES ($1::uuid, 1, 1, $2::jsonb, $3, $4, now() AT TIME ZONE 'UTC')`, response, meta, streaming, taskID)
+VALUES ($1::uuid, 1, '8a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d'::uuid, $2::jsonb, $3, $4, now() AT TIME ZONE 'UTC')`, response, meta, streaming, taskID)
 		return err
 	}); err != nil {
 		t.Fatal(err)

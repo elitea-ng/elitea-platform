@@ -37,8 +37,8 @@ RETURNING id, id::text`, user).Scan(&conversationID, &conversationUUID); err != 
 		key, entity, meta, settings string
 	}{
 		{"user", "user", `{"id": 4531}`, `{}`},
-		{"coder", "application", `{"id": 5, "project_id": 1, "name": "Coder"}`, `{"version_id": 6}`},
-		{"reviewer", "application", `{"id": 7, "project_id": 1, "name": "Reviewer"}`, `{"version_id": 8, "executor": "cloud"}`},
+		{"coder", "application", `{"id": "00000000-0000-0000-0000-000000000005", "project_id": "00000000-0000-0000-0000-000000000001", "name": "Coder"}`, `{"version_id": "00000000-0000-0000-0000-000000000006"}`},
+		{"reviewer", "application", `{"id": "00000000-0000-0000-0000-000000000007", "project_id": "00000000-0000-0000-0000-000000000001", "name": "Reviewer"}`, `{"version_id": "00000000-0000-0000-0000-000000000008", "executor": "cloud"}`},
 		{"dummy", "dummy", `{}`, `{}`},
 	} {
 		var id int64
@@ -228,7 +228,7 @@ ORDER BY answer.created_at, answer.id`, conversationID, ids["user"])
 	// A cloud agent whose participant is another project's agent cannot be
 	// relayed: its start is refused.
 	if _, err := pool.Exec(ctx, `
-UPDATE p_00000000000000000000000000000001.chat_participants SET entity_meta = '{"id": 7, "project_id": 2, "name": "Reviewer"}'::jsonb WHERE id = $1`,
+UPDATE p_00000000000000000000000000000001.chat_participants SET entity_meta = '{"id": "00000000-0000-0000-0000-000000000007", "project_id": "00000000-0000-0000-0000-000000000002", "name": "Reviewer"}'::jsonb WHERE id = $1`,
 		reviewer); err != nil {
 		t.Fatal(err)
 	}

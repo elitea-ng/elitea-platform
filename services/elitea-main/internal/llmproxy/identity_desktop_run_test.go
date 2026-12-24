@@ -22,7 +22,7 @@ import (
 type oneRun struct{ executionID string }
 
 func (o oneRun) VerifyExecution(_ context.Context, projectID, userID, tokenID, nativeClientID, executionID string) (bool, error) {
-	return projectID == "42" && userID == "7" && tokenID == "70" &&
+	return projectID == pid(42).String() && userID == "7" && tokenID == "70" &&
 		nativeClientID == desktopUser.NativeClientID && executionID == o.executionID, nil
 }
 

@@ -11,8 +11,12 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
+
+// servedProject is the project the test route is mounted for.
+var servedProject = objectids.ProjectIDFromTestNumber(7).String()
 
 // recordingCompleter captures the CompletionRequest the handler builds and
 // answers with a fixed result.
@@ -36,7 +40,7 @@ func serve(t *testing.T, handler *Handler, body string, opts ...func(*http.Reque
 	router := chi.NewRouter()
 	router.Post("/predict_llm/prompt_lib/{projectID}", handler.PredictLLM)
 
-	req := httptest.NewRequest(http.MethodPost, "/predict_llm/prompt_lib/7", strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "/predict_llm/prompt_lib/"+servedProject, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	for _, opt := range opts {
 		opt(req)
@@ -81,8 +85,8 @@ func TestPredictLLMAnswersWithTheGeneratedContent(t *testing.T) {
 		t.Error("chat_history was returned without return_chat_history being asked for")
 	}
 
-	if completer.got.ProjectID != "7" {
-		t.Errorf("project id = %q, want the {projectID} path parameter 7", completer.got.ProjectID)
+	if completer.got.ProjectID != servedProject {
+		t.Errorf("project id = %q, want the {projectID} path parameter %s", completer.got.ProjectID, servedProject)
 	}
 	if completer.got.UserID != "42" {
 		t.Errorf("user id = %q, want the authenticated principal 42", completer.got.UserID)
@@ -250,9 +254,9 @@ func TestPredictLLMIgnoresACallerSuppliedModelProjectID(t *testing.T) {
 	completer := &recordingCompleter{content: "answer"}
 	serve(t, NewHandler(completer), `{
 		"user_input": "question",
-		"llm_settings": {"model_name": "gpt-4o", "model_project_id": 999, "integration_uid": "someone-elses"}
+		"llm_settings": {"model_name": "gpt-4o", "model_project_id": "00000000-0000-0000-0000-000000000999", "integration_uid": "someone-elses"}
 	}`)
-	if completer.got.ProjectID != "7" {
-		t.Errorf("project id = %q, want the path's 7 and not the body's 999", completer.got.ProjectID)
+	if completer.got.ProjectID != servedProject {
+		t.Errorf("project id = %q, want the path's %s and not the body's", completer.got.ProjectID, servedProject)
 	}
 }

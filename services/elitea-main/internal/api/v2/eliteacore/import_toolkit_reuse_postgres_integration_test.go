@@ -433,23 +433,24 @@ func TestAPinnedReleaseStillRunsAfterTheToolkitIsReused(t *testing.T) {
 	}
 	reuse("Pinned", "get_issue")
 
-	var applicationID, draftID int
+	var applicationID objectids.ApplicationID
+	var draftID objectids.ApplicationVersionID
 	if err := pool.QueryRow(t.Context(), `
 		SELECT a.id, v.id FROM p_00000000000000000000000000000001.applications a JOIN p_00000000000000000000000000000001.application_versions v ON v.application_id = a.id WHERE a.name = 'Pinned'`).
 		Scan(&applicationID, &draftID); err != nil {
 		t.Fatal(err)
 	}
-	publishedID := draftID + 1000
+	publishedID := objectids.ApplicationVersionIDFromTestNumber(9001)
 	conn, err := pool.Acquire(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, statement := range []string{
-		fmt.Sprintf(`CREATE TEMP TABLE pinned_copy AS SELECT * FROM p_00000000000000000000000000000001.application_versions WHERE id = %d`, draftID),
-		fmt.Sprintf(`UPDATE pinned_copy SET id = %d, name = 'pinned-release', status = 'published', uuid = gen_random_uuid()`, publishedID),
+		fmt.Sprintf(`CREATE TEMP TABLE pinned_copy AS SELECT * FROM p_00000000000000000000000000000001.application_versions WHERE id = '%s'`, draftID),
+		fmt.Sprintf(`UPDATE pinned_copy SET id = '%s', name = 'pinned-release', status = 'published'`, publishedID),
 		`INSERT INTO p_00000000000000000000000000000001.application_versions SELECT * FROM pinned_copy`,
 		fmt.Sprintf(`INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools)
-			SELECT tool_id, entity_id, %d, entity_type, selected_tools FROM p_00000000000000000000000000000001.entity_tool_mapping WHERE entity_version_id = %d`, publishedID, draftID),
+			SELECT tool_id, entity_id, '%s', entity_type, selected_tools FROM p_00000000000000000000000000000001.entity_tool_mapping WHERE entity_version_id = '%s'`, publishedID, draftID),
 	} {
 		if _, err := conn.Exec(t.Context(), statement); err != nil {
 			conn.Release()

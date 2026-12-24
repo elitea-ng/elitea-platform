@@ -15,12 +15,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
@@ -40,7 +41,7 @@ import (
 func (f *fakeAttachmentStore) LookupAttachmentBucket(_ context.Context, projectID objectids.ProjectID, bucketName string) (int64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if id, ok := f.buckets[fmt.Sprintf("%d/%s", projectID, bucketName)]; ok {
+	if id, ok := f.buckets[fmt.Sprintf("%s/%s", projectID, bucketName)]; ok {
 		return id, nil
 	}
 	return 0, fmt.Errorf("%w: bucket %q", storage.ErrNotFound, bucketName)
@@ -89,10 +90,10 @@ func (f *fakeAttachmentStore) recordedKeys() []string {
 }
 
 // seedBucket registers a bucket without going through the create path.
-func (f *fakeAttachmentStore) seedBucket(projectID int64, name string, id int64) {
+func (f *fakeAttachmentStore) seedBucket(projectID objectids.ProjectID, name string, id int64) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.buckets[fmt.Sprintf("%d/%s", projectID, name)] = id
+	f.buckets[fmt.Sprintf("%s/%s", projectID, name)] = id
 }
 
 func (f *fakeAttachmentStore) seedObject(bucketID int64, key string) {
@@ -220,17 +221,17 @@ func assertStrings(t *testing.T, label string, got, want []string) {
 func TestDeleteAttachments_DeletesRecordedBytesThenRows(t *testing.T) {
 	var ops []string
 	att := newFakeAttachmentStore()
-	att.seedBucket(1, "chat-attachments", 7)
-	att.seedObject(7, "conv-abc/one.txt")
-	att.seedObject(7, "conv-abc/two.txt")
-	obj := newDeleteFakeObjectStore(&ops, "conv-abc/one.txt", "conv-abc/two.txt")
+	att.seedBucket(objectids.ProjectIDFromTestNumber(1), "chat-attachments", 7)
+	att.seedObject(7, "00000000-0000-4000-8000-00000000abcd/one.txt")
+	att.seedObject(7, "00000000-0000-4000-8000-00000000abcd/two.txt")
+	obj := newDeleteFakeObjectStore(&ops, "00000000-0000-4000-8000-00000000abcd/one.txt", "00000000-0000-4000-8000-00000000abcd/two.txt")
 
 	stripped := false
 	h := conversations.NewHandler(metaStrippingRepo(&stripped)).
 		WithObjectStore(obj).
 		WithAttachmentStore(&opsLoggingAttachmentStore{fakeAttachmentStore: att, ops: &ops})
 
-	rec := doDeleteAttachments(t, h, "1", "conv-abc")
+	rec := doDeleteAttachments(t, h, "00000000-0000-0000-0000-000000000001", "00000000-0000-4000-8000-00000000abcd")
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
@@ -238,7 +239,7 @@ func TestDeleteAttachments_DeletesRecordedBytesThenRows(t *testing.T) {
 	if !strings.Contains(rec.Body.String(), `"ok":true`) {
 		t.Fatalf("expected ok body, got %s", rec.Body.String())
 	}
-	assertStrings(t, "deleted object keys", obj.deleted, []string{"conv-abc/one.txt", "conv-abc/two.txt"})
+	assertStrings(t, "deleted object keys", obj.deleted, []string{"00000000-0000-4000-8000-00000000abcd/one.txt", "00000000-0000-4000-8000-00000000abcd/two.txt"})
 	assertStrings(t, "remaining metadata rows", att.recordedKeys(), nil)
 	assertStrings(t, "operation order", ops, []string{"bytes", "rows"})
 	if !stripped {
@@ -248,8 +249,8 @@ func TestDeleteAttachments_DeletesRecordedBytesThenRows(t *testing.T) {
 		t.Fatalf("deleted from bucket %q, want the upload path's default bucket", obj.lastBucket)
 	}
 	for _, p := range obj.lastProjects {
-		if p != "1" {
-			t.Fatalf("deleted under project %q, want %q", p, "1")
+		if p != "00000000-0000-0000-0000-000000000001" {
+			t.Fatalf("deleted under project %q, want %q", p, "00000000-0000-0000-0000-000000000001")
 		}
 	}
 }
@@ -258,22 +259,22 @@ func TestDeleteAttachments_DeletesRecordedBytesThenRows(t *testing.T) {
 // what scopes the delete. Another conversation's object must survive.
 func TestDeleteAttachments_LeavesOtherConversationsObjects(t *testing.T) {
 	att := newFakeAttachmentStore()
-	att.seedBucket(1, "chat-attachments", 7)
-	att.seedObject(7, "conv-abc/mine.txt")
+	att.seedBucket(objectids.ProjectIDFromTestNumber(1), "chat-attachments", 7)
+	att.seedObject(7, "00000000-0000-4000-8000-00000000abcd/mine.txt")
 	att.seedObject(7, "conv-other/theirs.txt")
-	obj := newDeleteFakeObjectStore(nil, "conv-abc/mine.txt", "conv-other/theirs.txt")
+	obj := newDeleteFakeObjectStore(nil, "00000000-0000-4000-8000-00000000abcd/mine.txt", "conv-other/theirs.txt")
 
 	stripped := false
 	h := conversations.NewHandler(metaStrippingRepo(&stripped)).
 		WithObjectStore(obj).
 		WithAttachmentStore(att)
 
-	rec := doDeleteAttachments(t, h, "1", "conv-abc")
+	rec := doDeleteAttachments(t, h, "00000000-0000-0000-0000-000000000001", "00000000-0000-4000-8000-00000000abcd")
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
 	}
-	assertStrings(t, "deleted object keys", obj.deleted, []string{"conv-abc/mine.txt"})
+	assertStrings(t, "deleted object keys", obj.deleted, []string{"00000000-0000-4000-8000-00000000abcd/mine.txt"})
 	assertStrings(t, "surviving objects", obj.remaining(), []string{"conv-other/theirs.txt"})
 	assertStrings(t, "surviving metadata rows", att.recordedKeys(), []string{"conv-other/theirs.txt"})
 }
@@ -282,14 +283,14 @@ func TestDeleteAttachments_LeavesOtherConversationsObjects(t *testing.T) {
 // delete, not an error — and the lookup must not have created one either.
 func TestDeleteAttachments_BucketNotFoundStripsMetaOnly(t *testing.T) {
 	att := newFakeAttachmentStore()
-	obj := newDeleteFakeObjectStore(nil, "conv-abc/one.txt")
+	obj := newDeleteFakeObjectStore(nil, "00000000-0000-4000-8000-00000000abcd/one.txt")
 
 	stripped := false
 	h := conversations.NewHandler(metaStrippingRepo(&stripped)).
 		WithObjectStore(obj).
 		WithAttachmentStore(att)
 
-	rec := doDeleteAttachments(t, h, "1", "conv-abc")
+	rec := doDeleteAttachments(t, h, "00000000-0000-0000-0000-000000000001", "00000000-0000-4000-8000-00000000abcd")
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
@@ -311,29 +312,29 @@ func TestDeleteAttachments_BucketNotFoundStripsMetaOnly(t *testing.T) {
 func TestDeleteAttachments_NilStoresDegradeToMetadataOnly(t *testing.T) {
 	t.Run("nil object store", func(t *testing.T) {
 		att := newFakeAttachmentStore()
-		att.seedBucket(1, "chat-attachments", 7)
-		att.seedObject(7, "conv-abc/one.txt")
+		att.seedBucket(objectids.ProjectIDFromTestNumber(1), "chat-attachments", 7)
+		att.seedObject(7, "00000000-0000-4000-8000-00000000abcd/one.txt")
 
 		stripped := false
 		h := conversations.NewHandler(metaStrippingRepo(&stripped)).WithAttachmentStore(att)
 
-		rec := doDeleteAttachments(t, h, "1", "conv-abc")
+		rec := doDeleteAttachments(t, h, "00000000-0000-0000-0000-000000000001", "00000000-0000-4000-8000-00000000abcd")
 		if rec.Code != http.StatusOK {
 			t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
 		}
 		if !stripped {
 			t.Fatal("conversation meta was not stripped")
 		}
-		assertStrings(t, "metadata rows", att.recordedKeys(), []string{"conv-abc/one.txt"})
+		assertStrings(t, "metadata rows", att.recordedKeys(), []string{"00000000-0000-4000-8000-00000000abcd/one.txt"})
 	})
 
 	t.Run("nil attachment store", func(t *testing.T) {
-		obj := newDeleteFakeObjectStore(nil, "conv-abc/one.txt")
+		obj := newDeleteFakeObjectStore(nil, "00000000-0000-4000-8000-00000000abcd/one.txt")
 
 		stripped := false
 		h := conversations.NewHandler(metaStrippingRepo(&stripped)).WithObjectStore(obj)
 
-		rec := doDeleteAttachments(t, h, "1", "conv-abc")
+		rec := doDeleteAttachments(t, h, "00000000-0000-0000-0000-000000000001", "00000000-0000-4000-8000-00000000abcd")
 		if rec.Code != http.StatusOK {
 			t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
 		}
@@ -350,9 +351,9 @@ func TestDeleteAttachments_NilStoresDegradeToMetadataOnly(t *testing.T) {
 func TestDeleteAttachments_ByteDeleteFailureIs500AndKeepsMeta(t *testing.T) {
 	t.Run("DeleteBatch errors", func(t *testing.T) {
 		att := newFakeAttachmentStore()
-		att.seedBucket(1, "chat-attachments", 7)
-		att.seedObject(7, "conv-abc/one.txt")
-		obj := newDeleteFakeObjectStore(nil, "conv-abc/one.txt")
+		att.seedBucket(objectids.ProjectIDFromTestNumber(1), "chat-attachments", 7)
+		att.seedObject(7, "00000000-0000-4000-8000-00000000abcd/one.txt")
+		obj := newDeleteFakeObjectStore(nil, "00000000-0000-4000-8000-00000000abcd/one.txt")
 		obj.batchErr = errors.New("backend unreachable")
 
 		stripped := false
@@ -360,30 +361,30 @@ func TestDeleteAttachments_ByteDeleteFailureIs500AndKeepsMeta(t *testing.T) {
 			WithObjectStore(obj).
 			WithAttachmentStore(att)
 
-		rec := doDeleteAttachments(t, h, "1", "conv-abc")
+		rec := doDeleteAttachments(t, h, "00000000-0000-0000-0000-000000000001", "00000000-0000-4000-8000-00000000abcd")
 		if rec.Code != http.StatusInternalServerError {
 			t.Fatalf("expected 500, got %d: %s", rec.Code, rec.Body.String())
 		}
 		if stripped {
 			t.Fatal("conversation meta was stripped despite the byte delete failing")
 		}
-		assertStrings(t, "metadata rows", att.recordedKeys(), []string{"conv-abc/one.txt"})
+		assertStrings(t, "metadata rows", att.recordedKeys(), []string{"00000000-0000-4000-8000-00000000abcd/one.txt"})
 	})
 
 	t.Run("BatchResult reports a failed key", func(t *testing.T) {
 		att := newFakeAttachmentStore()
-		att.seedBucket(1, "chat-attachments", 7)
-		att.seedObject(7, "conv-abc/one.txt")
-		att.seedObject(7, "conv-abc/two.txt")
-		obj := newDeleteFakeObjectStore(nil, "conv-abc/one.txt", "conv-abc/two.txt")
-		obj.failKeys = map[string]bool{"conv-abc/two.txt": true}
+		att.seedBucket(objectids.ProjectIDFromTestNumber(1), "chat-attachments", 7)
+		att.seedObject(7, "00000000-0000-4000-8000-00000000abcd/one.txt")
+		att.seedObject(7, "00000000-0000-4000-8000-00000000abcd/two.txt")
+		obj := newDeleteFakeObjectStore(nil, "00000000-0000-4000-8000-00000000abcd/one.txt", "00000000-0000-4000-8000-00000000abcd/two.txt")
+		obj.failKeys = map[string]bool{"00000000-0000-4000-8000-00000000abcd/two.txt": true}
 
 		stripped := false
 		h := conversations.NewHandler(metaStrippingRepo(&stripped)).
 			WithObjectStore(obj).
 			WithAttachmentStore(att)
 
-		rec := doDeleteAttachments(t, h, "1", "conv-abc")
+		rec := doDeleteAttachments(t, h, "00000000-0000-0000-0000-000000000001", "00000000-0000-4000-8000-00000000abcd")
 		if rec.Code != http.StatusInternalServerError {
 			t.Fatalf("expected 500, got %d: %s", rec.Code, rec.Body.String())
 		}
@@ -391,7 +392,7 @@ func TestDeleteAttachments_ByteDeleteFailureIs500AndKeepsMeta(t *testing.T) {
 			t.Fatal("conversation meta was stripped despite a failed object delete")
 		}
 		assertStrings(t, "metadata rows", att.recordedKeys(),
-			[]string{"conv-abc/one.txt", "conv-abc/two.txt"})
+			[]string{"00000000-0000-4000-8000-00000000abcd/one.txt", "00000000-0000-4000-8000-00000000abcd/two.txt"})
 	})
 }
 
@@ -413,17 +414,17 @@ func TestDeleteAttachments_RejectsLikeWildcardsInTheConversationID(t *testing.T)
 	// reaches the route parameter. `_` needs no encoding and arrives literally.
 	for _, conversationID := range []string{"%25", "conv%25abc", "conv_abc", "conv%5Cabc"} {
 		att := newFakeAttachmentStore()
-		att.seedBucket(1, "chat-attachments", 7)
-		att.seedObject(7, "conv-abc/mine.txt")
+		att.seedBucket(objectids.ProjectIDFromTestNumber(1), "chat-attachments", 7)
+		att.seedObject(7, "00000000-0000-4000-8000-00000000abcd/mine.txt")
 		att.seedObject(7, "conv-other/theirs.txt")
-		obj := newDeleteFakeObjectStore(nil, "conv-abc/mine.txt", "conv-other/theirs.txt")
+		obj := newDeleteFakeObjectStore(nil, "00000000-0000-4000-8000-00000000abcd/mine.txt", "conv-other/theirs.txt")
 
 		stripped := false
 		h := conversations.NewHandler(metaStrippingRepo(&stripped)).
 			WithObjectStore(obj).
 			WithAttachmentStore(att)
 
-		rec := doDeleteAttachments(t, h, "1", conversationID)
+		rec := doDeleteAttachments(t, h, "00000000-0000-0000-0000-000000000001", conversationID)
 
 		if rec.Code != http.StatusBadRequest {
 			t.Errorf("conversation id %q: expected 400, got %d: %s", conversationID, rec.Code, rec.Body.String())
@@ -459,12 +460,12 @@ func deleteMessageHandler(att *fakeAttachmentStore, obj *deleteFakeObjectStore, 
 // one that leaves them for the retention sweeper.
 func TestDeleteMessage_LeavesAttachmentBytesWithoutTheFlag(t *testing.T) {
 	att := newFakeAttachmentStore()
-	att.seedBucket(1, "chat-attachments", 7)
+	att.seedBucket(objectids.ProjectIDFromTestNumber(1), "chat-attachments", 7)
 	att.seedObject(7, "conv/report.pdf")
 	obj := newDeleteFakeObjectStore(nil, "conv/report.pdf")
 	h := deleteMessageHandler(att, obj, []conversations.AttachmentRef{{Bucket: "chat-attachments", Name: "conv/report.pdf"}})
 
-	rec := doDeleteMessage(t, h, "/projects/1/conversations/c1/messages/answer")
+	rec := doDeleteMessage(t, h, "/projects/00000000-0000-0000-0000-000000000001/conversations/c1/messages/answer")
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
@@ -476,13 +477,13 @@ func TestDeleteMessage_LeavesAttachmentBytesWithoutTheFlag(t *testing.T) {
 // With the flag the bytes and their storage records go.
 func TestDeleteMessage_DeletesAttachmentBytesWithTheFlag(t *testing.T) {
 	att := newFakeAttachmentStore()
-	att.seedBucket(1, "chat-attachments", 7)
+	att.seedBucket(objectids.ProjectIDFromTestNumber(1), "chat-attachments", 7)
 	att.seedObject(7, "conv/report.pdf")
 	att.seedObject(7, "conv/keep.pdf")
 	obj := newDeleteFakeObjectStore(nil, "conv/report.pdf", "conv/keep.pdf")
 	h := deleteMessageHandler(att, obj, []conversations.AttachmentRef{{Bucket: "chat-attachments", Name: "conv/report.pdf"}})
 
-	rec := doDeleteMessage(t, h, "/projects/1/conversations/c1/messages/answer?delete_attachment")
+	rec := doDeleteMessage(t, h, "/projects/00000000-0000-0000-0000-000000000001/conversations/c1/messages/answer?delete_attachment")
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
@@ -499,12 +500,12 @@ func TestDeleteMessage_DeletesAttachmentBytesWithTheFlag(t *testing.T) {
 func TestDeleteMessage_AttachmentFlagIsPresenceNotValue(t *testing.T) {
 	for _, query := range []string{"?delete_attachment", "?delete_attachment=", "?delete_attachment=false", "?delete_attachment=1"} {
 		att := newFakeAttachmentStore()
-		att.seedBucket(1, "chat-attachments", 7)
+		att.seedBucket(objectids.ProjectIDFromTestNumber(1), "chat-attachments", 7)
 		att.seedObject(7, "conv/report.pdf")
 		obj := newDeleteFakeObjectStore(nil, "conv/report.pdf")
 		h := deleteMessageHandler(att, obj, []conversations.AttachmentRef{{Bucket: "chat-attachments", Name: "conv/report.pdf"}})
 
-		rec := doDeleteMessage(t, h, "/projects/1/conversations/c1/messages/answer"+query)
+		rec := doDeleteMessage(t, h, "/projects/00000000-0000-0000-0000-000000000001/conversations/c1/messages/answer"+query)
 
 		if rec.Code != http.StatusOK {
 			t.Errorf("%s: expected 200, got %d", query, rec.Code)
@@ -520,13 +521,13 @@ func TestDeleteMessage_AttachmentFlagIsPresenceNotValue(t *testing.T) {
 // claim a cleanup that did not happen, and the caller would never retry.
 func TestDeleteMessage_AttachmentByteFailureIs500(t *testing.T) {
 	att := newFakeAttachmentStore()
-	att.seedBucket(1, "chat-attachments", 7)
+	att.seedBucket(objectids.ProjectIDFromTestNumber(1), "chat-attachments", 7)
 	att.seedObject(7, "conv/report.pdf")
 	obj := newDeleteFakeObjectStore(nil, "conv/report.pdf")
 	obj.batchErr = errors.New("object store down")
 	h := deleteMessageHandler(att, obj, []conversations.AttachmentRef{{Bucket: "chat-attachments", Name: "conv/report.pdf"}})
 
-	rec := doDeleteMessage(t, h, "/projects/1/conversations/c1/messages/answer?delete_attachment")
+	rec := doDeleteMessage(t, h, "/projects/00000000-0000-0000-0000-000000000001/conversations/c1/messages/answer?delete_attachment")
 
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("expected 500, got %d: %s", rec.Code, rec.Body.String())
@@ -539,8 +540,8 @@ func TestDeleteMessage_AttachmentByteFailureIs500(t *testing.T) {
 // addressed against the wrong bucket.
 func TestDeleteMessage_DeletesAcrossSeveralBuckets(t *testing.T) {
 	att := newFakeAttachmentStore()
-	att.seedBucket(1, "chat-attachments", 7)
-	att.seedBucket(1, "legacy-attachments", 8)
+	att.seedBucket(objectids.ProjectIDFromTestNumber(1), "chat-attachments", 7)
+	att.seedBucket(objectids.ProjectIDFromTestNumber(1), "legacy-attachments", 8)
 	att.seedObject(7, "conv/new.pdf")
 	att.seedObject(8, "conv/old.pdf")
 	obj := newDeleteFakeObjectStore(nil, "conv/new.pdf", "conv/old.pdf")
@@ -549,7 +550,7 @@ func TestDeleteMessage_DeletesAcrossSeveralBuckets(t *testing.T) {
 		{Bucket: "legacy-attachments", Name: "conv/old.pdf"},
 	})
 
-	rec := doDeleteMessage(t, h, "/projects/1/conversations/c1/messages/answer?delete_attachment")
+	rec := doDeleteMessage(t, h, "/projects/00000000-0000-0000-0000-000000000001/conversations/c1/messages/answer?delete_attachment")
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
@@ -569,16 +570,16 @@ func (heldRepo) ConversationHeld(context.Context, string, string) (bool, error) 
 func TestDeleteAttachments_LegalHoldRefusesBeforeBytes(t *testing.T) {
 	var ops []string
 	att := newFakeAttachmentStore()
-	att.seedBucket(1, "chat-attachments", 7)
-	att.seedObject(7, "conv-abc/one.txt")
-	obj := newDeleteFakeObjectStore(&ops, "conv-abc/one.txt")
+	att.seedBucket(objectids.ProjectIDFromTestNumber(1), "chat-attachments", 7)
+	att.seedObject(7, "00000000-0000-4000-8000-00000000abcd/one.txt")
+	obj := newDeleteFakeObjectStore(&ops, "00000000-0000-4000-8000-00000000abcd/one.txt")
 
 	stripped := false
 	h := conversations.NewHandler(heldRepo{metaStrippingRepo(&stripped)}).
 		WithObjectStore(obj).
 		WithAttachmentStore(&opsLoggingAttachmentStore{fakeAttachmentStore: att, ops: &ops})
 
-	rec := doDeleteAttachments(t, h, "1", "conv-abc")
+	rec := doDeleteAttachments(t, h, "00000000-0000-0000-0000-000000000001", "00000000-0000-4000-8000-00000000abcd")
 
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("expected 409, got %d: %s", rec.Code, rec.Body.String())
@@ -586,5 +587,5 @@ func TestDeleteAttachments_LegalHoldRefusesBeforeBytes(t *testing.T) {
 	if len(obj.deleted) != 0 || len(ops) != 0 || stripped {
 		t.Fatalf("a held conversation lost attachments: deleted %v ops %v stripped %v", obj.deleted, ops, stripped)
 	}
-	assertStrings(t, "remaining metadata rows", att.recordedKeys(), []string{"conv-abc/one.txt"})
+	assertStrings(t, "remaining metadata rows", att.recordedKeys(), []string{"00000000-0000-4000-8000-00000000abcd/one.txt"})
 }

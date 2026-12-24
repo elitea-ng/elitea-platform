@@ -95,7 +95,7 @@ VALUES ('outbox-child', 'child', 1, 'commands', 'toolkit', 'project', 1, clock_t
 
 	// The parent's conversation is tainted (the parent read personal memory):
 	// the child's project-memory write and its remove_index are refused.
-	w.exec(`INSERT INTO elitea_runtime.memory_conversation_taints (project_id, conversation_uuid) VALUES ($1::int, $2::uuid)`, project, conversation)
+	w.exec(`INSERT INTO elitea_runtime.memory_conversation_taints (project_id, conversation_uuid) VALUES ($1::uuid, $2::uuid)`, project, conversation)
 	if !facts(MemoryIntentProjectWrite).ProjectMemoryWriteRefused {
 		t.Fatal("a Code child of a tainted parent wrote project memory")
 	}

@@ -134,30 +134,12 @@ func prepareCurrentMutationVault(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	// Two Exec calls, not one: pgx always uses the extended/prepared query
-	// protocol once placeholder arguments are involved, and Postgres's
-	// extended protocol allows exactly one statement per prepared
-	// statement — a single multi-statement string with $1/$2 args fails
-	// with "cannot insert multiple commands into a prepared statement".
-	// The CREATE TABLEs have no args, so they can stay combined (pgx uses
-	// the simple protocol for an arg-free Exec, which does allow multiple
-	// statements); each parameterized INSERT needs its own call.
-	if _, err := pool.Exec(ctx, `
-CREATE TABLE centry.secrets_key (
-    id TEXT PRIMARY KEY,
-    data BYTEA,
-    key_id TEXT
-);
-CREATE TABLE centry.secrets_data (
-    id TEXT PRIMARY KEY,
-    data BYTEA
-);`); err != nil {
-		t.Fatalf("prepare current project vault schema: %v", err)
-	}
-	if _, err := pool.Exec(ctx, `INSERT INTO centry.secrets_key (id, data) VALUES ('project-1', $1)`, []byte(currentVaultProjectKey)); err != nil {
+	// The vault tables exist in the converted catalog; the row of the default
+	// project is named by the GUID of the project.
+	if _, err := pool.Exec(ctx, `INSERT INTO centry.secrets_key (id, data) VALUES ('project-' || $2::text, $1)`, []byte(currentVaultProjectKey), objectids.ProjectIDFromTestNumber(1).String()); err != nil {
 		t.Fatalf("prepare current project vault key: %v", err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO centry.secrets_data (id, data) VALUES ('project-1', $1)`, []byte(currentVaultToken)); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO centry.secrets_data (id, data) VALUES ('project-' || $2::text, $1)`, []byte(currentVaultToken), objectids.ProjectIDFromTestNumber(1).String()); err != nil {
 		t.Fatalf("prepare current project vault data: %v", err)
 	}
 }
@@ -192,7 +174,7 @@ func assertCurrentVaultSecret(t *testing.T, pool *pgxpool.Pool, name, value stri
 SELECT k.data, d.data
 FROM centry.secrets_key AS k
 JOIN centry.secrets_data AS d ON d.id = k.id
-WHERE k.id = 'project-1'`).Scan(&encryptedProjectKey, &encryptedVault); err != nil {
+WHERE k.id = 'project-' || $1::text`, objectids.ProjectIDFromTestNumber(1).String()).Scan(&encryptedProjectKey, &encryptedVault); err != nil {
 		t.Fatalf("read current vault: %v", err)
 	}
 	vault, err := centrysecrets.OpenUnwrapped(encryptedProjectKey, encryptedVault)

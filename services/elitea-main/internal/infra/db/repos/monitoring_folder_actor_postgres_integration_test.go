@@ -27,7 +27,7 @@ func (fixedPlanner) LastRun(context.Context, objectids.ProjectID, objectids.Appl
 func TestAScheduledRunActsForAPersonWhoCanStillOpenTheFolderOrEndsWithTheReason(t *testing.T) {
 	f := newMonitoringFixture(t)
 	f.legacyTables()
-	f.exec(`INSERT INTO p_00000000000000000000000000000001.applications (id, name, created_at) VALUES ('00000000-0000-0000-0000-000000000003', 'Triage', (now() AT TIME ZONE 'utc')) ON CONFLICT (id) DO NOTHING`)
+	f.exec(`INSERT INTO p_00000000000040008000000000000001.applications (id, name, owner_id, created_at, updated_at) VALUES ('00000000-0000-4000-8000-000000000003', 'Triage', '00000000-0000-4000-8000-000000000001', (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc')) ON CONFLICT (id) DO NOTHING`)
 	f.seedEligible(func(i int) string { return "An answer " + string(rune('a'+i)) })
 	grantedBeforeTheTurns(f)
 	judge := &promptJudge{}
@@ -47,9 +47,9 @@ func TestAScheduledRunActsForAPersonWhoCanStillOpenTheFolderOrEndsWithTheReason(
 	}
 	// Person 8 saved the list first and person 7 last: 7 is the actor of the
 	// project's agents, 8 the next person by the same rule.
-	f.applications("p_00000000000000000000000000000001", 4)
+	f.applications("p_00000000000040008000000000000001", 4)
 	for _, save := range []struct{ app, by int64 }{{3, 8}, {4, 7}} {
-		if _, _, err := watch.SaveAgent(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(uint64(save.app)), agentmonitoring.ModeHistory, save.by, 25); err != nil {
+		if _, _, err := watch.SaveAgent(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(uint64(save.app)), agentmonitoring.ModeHistory, save.by, 25); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -64,7 +64,7 @@ func TestAScheduledRunActsForAPersonWhoCanStillOpenTheFolderOrEndsWithTheReason(
 		t.Fatal(err)
 	}
 	var createdBy int64
-	f.scan(&createdBy, `SELECT created_by FROM p_00000000000000000000000000000001.monitoring_runs WHERE application_id = '00000000-0000-0000-0000-000000000003' ORDER BY id DESC LIMIT 1`)
+	f.scan(&createdBy, `SELECT created_by FROM p_00000000000040008000000000000001.monitoring_runs WHERE application_id = '00000000-0000-4000-8000-000000000003' ORDER BY id DESC LIMIT 1`)
 	if createdBy != 8 || len(judge.billing) == 0 {
 		t.Fatalf("the run acted for %d with %d judge calls, want person 8", createdBy, len(judge.billing))
 	}
@@ -76,16 +76,16 @@ func TestAScheduledRunActsForAPersonWhoCanStillOpenTheFolderOrEndsWithTheReason(
 
 	// The folder denies person 8 too: nobody can be charged, nothing is read,
 	// and the agent's row says why.
-	f.exec(`INSERT INTO p_00000000000000000000000000000001.folder_access_overrides (id, folder_id, user_id, access_level) VALUES (92, 91, 8, 'no_access')`)
+	f.exec(`INSERT INTO p_00000000000040008000000000000001.folder_access_overrides (id, folder_id, user_id, access_level) VALUES (92, 91, 8, 'no_access')`)
 	runsBefore, callsBefore := 0, len(judge.prompts)
-	f.scan(&runsBefore, `SELECT count(*) FROM p_00000000000000000000000000000001.monitoring_runs WHERE application_id = '00000000-0000-0000-0000-000000000003'`)
+	f.scan(&runsBefore, `SELECT count(*) FROM p_00000000000040008000000000000001.monitoring_runs WHERE application_id = '00000000-0000-4000-8000-000000000003'`)
 	if _, err := scheduler.Pass(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	var runsAfter int
 	var reason string
-	f.scan(&runsAfter, `SELECT count(*) FROM p_00000000000000000000000000000001.monitoring_runs WHERE application_id = '00000000-0000-0000-0000-000000000003'`)
-	f.scan(&reason, `SELECT not_evaluated_reason FROM elitea_lifecycle.monitored_agents WHERE tenant_project_id = '00000000-0000-0000-0000-000000000001' AND application_id = '00000000-0000-0000-0000-000000000003'`)
+	f.scan(&runsAfter, `SELECT count(*) FROM p_00000000000040008000000000000001.monitoring_runs WHERE application_id = '00000000-0000-4000-8000-000000000003'`)
+	f.scan(&reason, `SELECT not_evaluated_reason FROM elitea_lifecycle.monitored_agents WHERE tenant_project_id = '00000000-0000-4000-8000-000000000001' AND application_id = '00000000-0000-4000-8000-000000000003'`)
 	if runsAfter != runsBefore || len(judge.prompts) != callsBefore || reason != agentmonitoring.ReasonActorLostAccess {
 		t.Fatalf("runs %d -> %d, judge calls %d -> %d, reason %q", runsBefore, runsAfter, callsBefore, len(judge.prompts), reason)
 	}
@@ -95,22 +95,22 @@ func TestAScheduledRunActsForAPersonWhoCanStillOpenTheFolderOrEndsWithTheReason(
 func TestHiddenAgentsAnswersForTheWholeProjectAndOnlyWhereAFolderDenies(t *testing.T) {
 	f := newMonitoringFixture(t)
 	watch := newWatchStore(t, f)
-	f.applications("p_00000000000000000000000000000001", 401, 402, 403)
+	f.applications("p_00000000000040008000000000000001", 401, 402, 403)
 	for _, id := range []int64{401, 402, 403} {
-		if _, _, err := watch.SaveAgent(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(uint64(id)), agentmonitoring.ModeLive, 7, 25); err != nil {
+		if _, _, err := watch.SaveAgent(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(uint64(id)), agentmonitoring.ModeLive, 7, 25); err != nil {
 			t.Fatal(err)
 		}
 	}
 	// No folder tables: nothing is hidden.
-	if hidden, err := watch.HiddenAgents(t.Context(), objectids.ProjectIDFromTestNumber(1), 8); err != nil || len(hidden) != 0 {
+	if hidden, err := watch.HiddenAgents(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), 8); err != nil || len(hidden) != 0 {
 		t.Fatalf("without a folder projection: %v err = %v", hidden, err)
 	}
 	f.foldersDenying(8, 402)
-	hidden, err := watch.HiddenAgents(t.Context(), objectids.ProjectIDFromTestNumber(1), 8)
+	hidden, err := watch.HiddenAgents(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), 8)
 	if err != nil || len(hidden) != 1 || !hidden[objectids.ApplicationIDFromTestNumber(402)] {
 		t.Fatalf("person 8: %v err = %v", hidden, err)
 	}
-	if other, err := watch.HiddenAgents(t.Context(), objectids.ProjectIDFromTestNumber(1), 7); err != nil || len(other) != 0 {
+	if other, err := watch.HiddenAgents(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), 7); err != nil || len(other) != 0 {
 		t.Fatalf("person 7 is denied nothing: %v err = %v", other, err)
 	}
 }

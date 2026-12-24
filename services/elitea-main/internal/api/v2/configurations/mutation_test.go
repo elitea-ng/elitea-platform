@@ -225,7 +225,7 @@ func TestCurrentConfigurationCreatePreservesCurrentNullableLabel(t *testing.T) {
 			response := httptest.NewRecorder()
 			route.ServeHTTP(response, currentMutationRequest(
 				http.MethodPost,
-				"/api/v2/configurations/configurations/7",
+				"/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007",
 				test.body,
 			))
 			if response.Code != http.StatusOK || mutator.calls != 1 {
@@ -261,7 +261,7 @@ func TestCurrentConfigurationUpdatePreservesPublicFieldPresence(t *testing.T) {
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, currentMutationRequest(
 		http.MethodPut,
-		"/api/v2/configurations/configuration/7/9",
+		"/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/9",
 		`{"label":null,"data":null,"meta":{},"shared":false}`,
 	))
 
@@ -290,7 +290,7 @@ func TestCurrentConfigurationDeleteReturnsExactNoContentContract(t *testing.T) {
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, currentMutationRequest(
 		http.MethodDelete,
-		"/api/v2/configurations/configuration/7/9",
+		"/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/9",
 		"",
 	))
 
@@ -324,7 +324,7 @@ func TestCurrentConfigurationMutationRejectsUntrustedTopLevelFields(t *testing.T
 			response := httptest.NewRecorder()
 			route.ServeHTTP(response, currentMutationRequest(
 				http.MethodPost,
-				"/api/v2/configurations/configurations/7",
+				"/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007",
 				body,
 			))
 			assertCurrentMutationError(t, response, http.StatusBadRequest, "field is not allowed", field)
@@ -339,7 +339,7 @@ func TestCurrentConfigurationMutationRejectsUntrustedTopLevelFields(t *testing.T
 			response := httptest.NewRecorder()
 			route.ServeHTTP(response, currentMutationRequest(
 				http.MethodPut,
-				"/api/v2/configurations/configuration/7/9",
+				"/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/9",
 				`{"`+field+`":"caller-owned"}`,
 			))
 			assertCurrentMutationError(t, response, http.StatusBadRequest, "field is not allowed", field)
@@ -380,7 +380,7 @@ func TestCurrentConfigurationCreateStrictlyRejectsAmbiguousOrInvalidJSON(t *test
 		{name: "oversized", body: oversized, contentType: "application/json", wantStatus: http.StatusRequestEntityTooLarge, wantError: "request body too large", wantField: "body"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			request := currentMutationRequest(http.MethodPost, "/api/v2/configurations/configurations/7", test.body)
+			request := currentMutationRequest(http.MethodPost, "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007", test.body)
 			if test.contentType == "" {
 				request.Header.Del("Content-Type")
 			} else {
@@ -410,8 +410,8 @@ func TestCurrentConfigurationMutationAuthenticatesAndAuthorizesBeforeReadingBody
 		authorized bool
 		wantStatus int
 	}{
-		{name: "unauthenticated", path: "/api/v2/configurations/configurations/7", wantStatus: http.StatusUnauthorized},
-		{name: "permission denied", path: "/api/v2/configurations/configurations/7", authorized: true, wantStatus: http.StatusForbidden},
+		{name: "unauthenticated", path: "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007", wantStatus: http.StatusUnauthorized},
+		{name: "permission denied", path: "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007", authorized: true, wantStatus: http.StatusForbidden},
 		{name: "invalid project denied", path: "/api/v2/configurations/configurations/not-an-id", authorized: true, wantStatus: http.StatusForbidden},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -467,7 +467,7 @@ func TestCurrentConfigurationMutationMapsSafeServiceErrors(t *testing.T) {
 			response := httptest.NewRecorder()
 			route.ServeHTTP(response, currentMutationRequest(
 				http.MethodPut,
-				"/api/v2/configurations/configuration/7/9",
+				"/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/9",
 				`{}`,
 			))
 			assertCurrentMutationError(t, response, test.wantStatus, test.wantError, test.wantField)

@@ -140,10 +140,11 @@ func TestListToolkitsPassesTheMCPAndQueryFilterThrough(t *testing.T) {
 
 // The list orders the caller's own pins first (issue 3957), so the handler
 // must hand the repository the caller's user id; a token without an owning
-// user, no user at all, or the public project (default id 1, which has no
+// user, no user at all, or the public project (which has no
 // pins) orders by age alone.
 func TestListToolkitsPassesTheCallerForPinnedFirst(t *testing.T) {
-	t.Parallel()
+	// The deployment names its public project; it is not a default any more.
+	t.Setenv("ELITEA_AI_PROJECT_ID", "00000000-0000-0000-0000-000000000001")
 
 	signedIn := &auth.User{ID: "7", UserID: "7", AuthType: "user"}
 	for name, testCase := range map[string]struct {
@@ -151,11 +152,11 @@ func TestListToolkitsPassesTheCallerForPinnedFirst(t *testing.T) {
 		user      *auth.User
 		wantActor int64
 	}{
-		"a signed-in user":            {project: "2", user: signedIn, wantActor: 7},
-		"the public project":          {project: "1", user: signedIn},
-		"an API token with no owner":  {project: "2", user: &auth.User{ID: "3", TokenID: "9", AuthType: "token"}},
+		"a signed-in user":            {project: "00000000-0000-0000-0000-000000000002", user: signedIn, wantActor: 7},
+		"the public project":          {project: "00000000-0000-0000-0000-000000000001", user: signedIn},
+		"an API token with no owner":  {project: "00000000-0000-0000-0000-000000000002", user: &auth.User{ID: "3", TokenID: "9", AuthType: "token"}},
 		"no user in the context":      {project: "2"},
-		"a user id that is not an id": {project: "2", user: &auth.User{ID: "x", UserID: "x", AuthType: "user"}},
+		"a user id that is not an id": {project: "00000000-0000-0000-0000-000000000002", user: &auth.User{ID: "x", UserID: "x", AuthType: "user"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			repo := &pagingRepo{}

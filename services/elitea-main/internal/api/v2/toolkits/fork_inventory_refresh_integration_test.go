@@ -7,6 +7,7 @@ package toolkits
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -18,10 +19,11 @@ func TestAForkedInventoryToolkitStartsWithAutoRefreshOff(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	t.Cleanup(cancel)
 	repo := &pgRepo{pool: pool}
+	source := objectids.ToolkitIDFromTestNumber(41).String()
 	created, err := repo.CreateToolkit(ctx, testProject, map[string]any{
 		"name": "kg", "type": "inventory", "_author_id": "7",
-		"settings": map[string]any{"sources": []any{41}, "source_configs": map[string]any{
-			"41": map[string]any{"auto_refresh": true, "branch": "dev", "min_interval_minutes": 30}}},
+		"settings": map[string]any{"sources": []any{source}, "source_configs": map[string]any{
+			source: map[string]any{"auto_refresh": true, "branch": "dev", "min_interval_minutes": 30}}},
 	})
 	if err != nil {
 		t.Fatalf("CreateToolkit: %v", err)
@@ -42,7 +44,7 @@ func TestAForkedInventoryToolkitStartsWithAutoRefreshOff(t *testing.T) {
 		t.Fatalf("the fork follows its branch: %+v", got)
 	}
 	configs, _ := settings["source_configs"].(map[string]any)
-	entry, _ := configs["41"].(map[string]any)
+	entry, _ := configs[source].(map[string]any)
 	if entry["branch"] != "dev" || entry["min_interval_minutes"] == nil {
 		t.Fatalf("the fork lost the rest of the scope: %v", entry)
 	}

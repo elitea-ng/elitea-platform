@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
@@ -26,9 +27,9 @@ func TestCreateSkillSQLBindsTheProjectToOwnerID(t *testing.T) {
 
 	// createSkillSQL takes an ALREADY-QUOTED identifier, so the test builds it
 	// the way the repository does rather than restating the quoting.
-	schema, err := tenantschema.Quote("7")
+	schema, err := tenantschema.Quote(objectids.ProjectIDFromTestNumber(7).String())
 	if err != nil {
-		t.Fatalf("Quote(7) failed: %v", err)
+		t.Fatalf("Quote of project 7 failed: %v", err)
 	}
 	statement := createSkillSQL(schema)
 
@@ -115,9 +116,9 @@ func TestCreateSkillRefusesMissingAuthorBeforeDatabaseAccess(t *testing.T) {
 func TestListProjectSkillsSQLFiltersBothDisableModelInvocationKeysBeforeLimit(t *testing.T) {
 	t.Parallel()
 
-	schema, err := tenantschema.Quote("7")
+	schema, err := tenantschema.Quote(objectids.ProjectIDFromTestNumber(7).String())
 	if err != nil {
-		t.Fatalf("Quote(7) failed: %v", err)
+		t.Fatalf("Quote of project 7 failed: %v", err)
 	}
 	statement := listProjectSkillsSQL(schema, "")
 	for _, expr := range []string{

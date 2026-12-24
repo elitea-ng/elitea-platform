@@ -22,15 +22,15 @@ func TestReconsentDelegatesOnlyFromANewSignIn(t *testing.T) {
 	paused, err := store.Delegate(ctx, delegateFor("session-1"))
 	require.NoError(t, err)
 	recorded, err := store.RecordRequirement(ctx, Requirement{
-		TenantProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 42,
+		TenantProjectID: objectids.V4FromTestNumber[objectids.ProjectID](7), ActorUserID: 42,
 		ConversationUUID: "0192f5e2-7c3a-7b1e-8a9d-0000000000c1", ResponseMessageID: "0192f5e2-7c3a-7b1e-8a9d-0000000000c2",
 		ExecutionID: "exec-1", ExecutionGeneration: "3", DelegationID: paused.ID,
 		Scopes: []string{"https://graph.microsoft.com/Sites.Selected"}, Reason: ReasonInteractionRequired,
 	})
 	require.NoError(t, err)
-	requirement, err := store.RequirementFor(ctx, recorded.Reference, objectids.ProjectIDFromTestNumber(7), 42)
+	requirement, err := store.RequirementFor(ctx, recorded.Reference, objectids.V4FromTestNumber[objectids.ProjectID](7), 42)
 	require.NoError(t, err)
-	_, err = store.RequirementFor(ctx, recorded.Reference, objectids.ProjectIDFromTestNumber(8), 42)
+	_, err = store.RequirementFor(ctx, recorded.Reference, objectids.V4FromTestNumber[objectids.ProjectID](8), 42)
 	require.ErrorIs(t, err, ErrRequirementNotFound, "another tenant project cannot read it")
 
 	reconsent := delegateFor("session-1")
@@ -45,7 +45,7 @@ func TestReconsentDelegatesOnlyFromANewSignIn(t *testing.T) {
 	answer, err := store.Delegate(ctx, reconsent)
 	require.NoError(t, err)
 	require.NotEqual(t, paused.ID, answer.ID)
-	resolved, err := store.ResolveRequirement(ctx, recorded.Reference, objectids.ProjectIDFromTestNumber(7), 42, answer.ID)
+	resolved, err := store.ResolveRequirement(ctx, recorded.Reference, objectids.V4FromTestNumber[objectids.ProjectID](7), 42, answer.ID)
 	require.NoError(t, err)
 	require.True(t, resolved.Resolved)
 	require.Equal(t, answer.ID, resolved.ResolvedDelegationID)

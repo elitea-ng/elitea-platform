@@ -36,7 +36,7 @@ func TestCurrentAvailableRoutePreservesCurrentPathsAndSectionFilters(t *testing.
 	for _, target := range []string{
 		handler.CurrentAvailablePath + "?section=storage&section=vectorstorage&section=storage",
 		handler.CurrentAvailableSlashPath + "?section=storage&section=vectorstorage&section=storage",
-		"/api/v2/configurations/available/7?section=storage&section=vectorstorage&section=storage",
+		"/api/v2/configurations/available/00000000-0000-0000-0000-000000000007?section=storage&section=vectorstorage&section=storage",
 	} {
 		response := httptest.NewRecorder()
 		route.ServeHTTP(response, currentAvailableRequest(target))

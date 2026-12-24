@@ -15,6 +15,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkits"
 )
 
@@ -77,8 +78,8 @@ func legacyJiraSettings() map[string]any {
 func TestJiraToolkitSavedWithInlineFieldsStillLoadsAndSaves(t *testing.T) {
 	t.Parallel()
 	repo := newLifecycleRepo()
-	repo.rows["7"] = map[string]any{
-		"id": "7", "name": "legacy-jira", "type": "jira", "settings": legacyJiraSettings(),
+	repo.rows[objectids.ToolkitIDFromTestNumber(7).String()] = map[string]any{
+		"id": objectids.ToolkitIDFromTestNumber(7).String(), "name": "legacy-jira", "type": "jira", "settings": legacyJiraSettings(),
 	}
 	router := lifecycleRouter(repo, catalogueOptions(t, "rust")...)
 
@@ -107,7 +108,7 @@ func TestJiraToolkitSavedWithInlineFieldsStillLoadsAndSaves(t *testing.T) {
 	if update.Code != http.StatusOK {
 		t.Fatalf("save legacy Jira toolkit: status=%d body=%s", update.Code, update.Body.String())
 	}
-	stored, err := repo.GetToolkit(t.Context(), "1", "7")
+	stored, err := repo.GetToolkit(t.Context(), objectids.ProjectIDFromTestNumber(1).String(), objectids.ToolkitIDFromTestNumber(7).String())
 	if err != nil {
 		t.Fatal(err)
 	}

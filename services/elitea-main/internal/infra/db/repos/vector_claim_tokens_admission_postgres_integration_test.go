@@ -143,7 +143,7 @@ func memoryAgentInput(application, tools string) *runtimev1.AgentExecutionInputV
 	input.Tools = []byte(tools)
 	// Caller-supplied content that names a memory toolkit: never read.
 	input.UserInput = []byte(`"{\"type\":\"memory\",\"id\":77,\"settings\":{}}"`)
-	input.ChatHistory = []byte(`[{"role":"user","content":{"type":"memory","id":78,"settings":{}}}]`)
+	input.ChatHistory = []byte(`[{"role":"user","content":{"type":"memory","id":"00000000-0000-0000-0000-000000000078","settings":{}}}]`)
 	return input
 }
 
@@ -177,9 +177,9 @@ func TestPostgresAgentAdmissionGivesTheClaimTokenItsFrozenMemoryToolkits(t *test
 	// (and a github toolkit); a nested settings object that says "memory"
 	// does not count.
 	execution, fence := admitAgentRun(t, pool, "app", executiondomain.AgentApplicationCapability, memoryAgentInput(
-		`{"id":7,"version_id":9,"version_details":{"tools":[
-		    {"id":9,"type":"memory","toolkit_name":"notes","settings":{"memory_scope":"personal"}},
-		    {"id":12,"type":"github","toolkit_name":"gh","settings":{"nested":{"type":"memory","id":13,"settings":{}}}}
+		`{"id":"00000000-0000-0000-0000-000000000007","version_id":"00000000-0000-0000-0000-000000000009","version_details":{"tools":[
+		    {"id":"00000000-0000-0000-0000-000000000009","type":"memory","toolkit_name":"notes","settings":{"memory_scope":"personal"}},
+		    {"id":"00000000-0000-0000-0000-000000000012","type":"github","toolkit_name":"gh","settings":{"nested":{"type":"memory","id":"00000000-0000-0000-0000-000000000013","settings":{}}}}
 		]}}`, `[]`))
 	var stored []objectids.ToolkitID
 	if err := pool.QueryRow(ctx, `SELECT memory_toolkit_ids FROM elitea_runtime.execution_jobs WHERE execution_id = $1`, execution).Scan(&stored); err != nil ||
@@ -197,15 +197,15 @@ func TestPostgresAgentAdmissionGivesTheClaimTokenItsFrozenMemoryToolkits(t *test
 
 	// An ad-hoc turn: the input's own top-level tools.
 	_, adhoc := admitAgentRun(t, pool, "adhoc", executiondomain.AgentAdhocCapability, memoryAgentInput(
-		`{"id":7,"version_id":9}`,
-		`[{"id":31,"type":"memory","toolkit_name":"team","settings":{"memory_scope":"project"}},{"id":31,"type":"memory","toolkit_name":"team","settings":{}}]`))
+		`{"id":"00000000-0000-0000-0000-000000000007","version_id":"00000000-0000-0000-0000-000000000009"}`,
+		`[{"id":"00000000-0000-0000-0000-000000000031","type":"memory","toolkit_name":"team","settings":{"memory_scope":"project"}},{"id":"00000000-0000-0000-0000-000000000031","type":"memory","toolkit_name":"team","settings":{}}]`))
 	if got := mint(adhoc, "bearer-adhoc"); !slices.Equal(got.Sources, []string{"toolkit_index", "memory"}) || !slices.Equal(toolkits("bearer-adhoc"), []objectids.ToolkitID{g7Toolkit(31)}) {
 		t.Fatalf("ad-hoc turn: sources %v toolkits %v", got.Sources, toolkits("bearer-adhoc"))
 	}
 
 	// No memory toolkit attached (only caller text naming one): no memory.
 	_, plain := admitAgentRun(t, pool, "plain", executiondomain.AgentApplicationCapability, memoryAgentInput(
-		`{"id":7,"version_id":9,"version_details":{"tools":[]}}`, `[]`))
+		`{"id":"00000000-0000-0000-0000-000000000007","version_id":"00000000-0000-0000-0000-000000000009","version_details":{"tools":[]}}`, `[]`))
 	if got := mint(plain, "bearer-plain"); !slices.Equal(got.Sources, []string{"toolkit_index"}) || len(toolkits("bearer-plain")) != 0 {
 		t.Fatalf("no memory toolkit: sources %v toolkits %v", got.Sources, toolkits("bearer-plain"))
 	}
@@ -228,21 +228,21 @@ func TestPostgresAgentAdmissionIncludesSubAgentMemoryToolkits(t *testing.T) {
 	for name, kind := range map[string]string{"b-notes": "memory", "b-gh": "github"} {
 		var id objectids.ToolkitID
 		if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.elitea_tools (type, name, description, settings, author_id, meta, created_at)
-VALUES ($1, $2, '', '{}'::jsonb, 1, '{}'::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`, kind, name).Scan(&id); err != nil {
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, owner_id, type, name, description, settings, author_id, meta, created_at)
+VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', $1, $2, '', '{}'::jsonb, 1, '{}'::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`, kind, name).Scan(&id); err != nil {
 			t.Fatalf("seed toolkit %s: %v", name, err)
 		}
 		if kind == "memory" {
 			memoryToolkit = id
 		}
 		if _, err := pool.Exec(ctx, `
-INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools)
-VALUES ($1, 31, 41, 'agent', '[]'::jsonb)`, id); err != nil {
+INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools, created_at)
+VALUES ($1, '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041', 'agent', '[]'::jsonb, now() AT TIME ZONE 'UTC')`, id); err != nil {
 			t.Fatalf("attach toolkit %s to the sub-agent: %v", name, err)
 		}
 	}
-	parent := `{"id":7,"version_id":9,"version_details":{"tools":[
-	    {"id":40,"type":"application","toolkit_name":"b","name":"b","settings":{"application_id":31,"application_version_id":41}}
+	parent := `{"id":"00000000-0000-0000-0000-000000000007","version_id":"00000000-0000-0000-0000-000000000009","version_details":{"tools":[
+	    {"id":"00000000-0000-0000-0000-000000000040","type":"application","toolkit_name":"b","name":"b","settings":{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}}
 	]}}`
 	execution, fence := admitAgentRun(t, pool, "nested", executiondomain.AgentApplicationCapability, memoryAgentInput(parent, `[]`))
 	var stored []objectids.ToolkitID
@@ -282,13 +282,13 @@ func TestPostgresHiddenNestedMemoryToolkitExcludedFromVectorToken(t *testing.T) 
 		{"b-visible-mem", &visibleToolkit},
 	} {
 		if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.elitea_tools (type, name, description, settings, author_id, meta, created_at)
-VALUES ('memory', $1, '', '{}'::jsonb, 1, '{}'::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`, spec.name).Scan(spec.dst); err != nil {
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, owner_id, type, name, description, settings, author_id, meta, created_at)
+VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', 'memory', $1, '', '{}'::jsonb, 1, '{}'::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`, spec.name).Scan(spec.dst); err != nil {
 			t.Fatalf("seed toolkit %s: %v", spec.name, err)
 		}
 		if _, err := pool.Exec(ctx, `
-INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools)
-VALUES ($1, 31, 41, 'agent', '[]'::jsonb)`, *spec.dst); err != nil {
+INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools, created_at)
+VALUES ($1, '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041', 'agent', '[]'::jsonb, now() AT TIME ZONE 'UTC')`, *spec.dst); err != nil {
 			t.Fatalf("attach toolkit %s: %v", spec.name, err)
 		}
 	}
@@ -304,8 +304,8 @@ INSERT INTO p_00000000000000000000000000000001.folder_access_overrides (folder_i
 INSERT INTO p_00000000000000000000000000000001.social_folder_items (folder_id, entity, entity_id) VALUES (77, 'toolkit', $1)`, hiddenToolkit); err != nil {
 		t.Fatalf("seed folder override: %v", err)
 	}
-	parent := `{"id":7,"version_id":9,"version_details":{"tools":[
-	    {"id":40,"type":"application","toolkit_name":"b","name":"b","settings":{"application_id":31,"application_version_id":41}}
+	parent := `{"id":"00000000-0000-0000-0000-000000000007","version_id":"00000000-0000-0000-0000-000000000009","version_details":{"tools":[
+	    {"id":"00000000-0000-0000-0000-000000000040","type":"application","toolkit_name":"b","name":"b","settings":{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}}
 	]}}`
 	execution, fence := admitAgentRun(t, pool, "nested-hidden", executiondomain.AgentApplicationCapability, memoryAgentInput(parent, `[]`))
 	var stored []objectids.ToolkitID
@@ -380,7 +380,7 @@ func TestPostgresCallToolAdmissionGivesOnlyTheResolvedMemoryToolkit(t *testing.T
 	}
 
 	crafted := newToolRunAdmissionService(t, repository, "crafted")
-	github, err := crafted.Submit(ctx, toolRunSubmitRequest("m4-crafted", `{"type":"memory","id":42,"settings":{}}`))
+	github, err := crafted.Submit(ctx, toolRunSubmitRequest("m4-crafted", `{"type":"memory","id":"00000000-0000-0000-0000-000000000042","settings":{}}`))
 	if err != nil || !github.Outcome.Created {
 		t.Fatalf("admit: %+v %v", github.Outcome, err)
 	}
@@ -392,7 +392,7 @@ func TestPostgresCallToolAdmissionGivesOnlyTheResolvedMemoryToolkit(t *testing.T
 	request.Inputs.ToolkitType = "memory"
 	request.Inputs.ToolkitID = objectids.ToolkitIDFromTestNumber(23)
 	request.Inputs.ToolName = "get_memory"
-	request.Inputs.Settings = json.RawMessage(`{"id":23,"type":"memory","toolkit_name":"notes","settings":{}}`)
+	request.Inputs.Settings = json.RawMessage(`{"id":"00000000-0000-0000-0000-000000000023","type":"memory","toolkit_name":"notes","settings":{}}`)
 	memory, err := newToolRunAdmissionService(t, repository, "memory").Submit(ctx, request)
 	if err != nil || !memory.Outcome.Created {
 		t.Fatalf("admit memory: %+v %v", memory.Outcome, err)

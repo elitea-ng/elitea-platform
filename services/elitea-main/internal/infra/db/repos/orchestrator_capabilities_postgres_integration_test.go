@@ -21,82 +21,10 @@ func seedOrchestratorCapabilitiesPostgresFixture(t *testing.T, pool *pgxpool.Poo
 	trustedRev := hex.EncodeToString(trustedSum[:])
 
 	_, err := pool.Exec(ctx, tq(`
-CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.tags (
-    id SERIAL PRIMARY KEY,
-    name VARCHAR NOT NULL UNIQUE,
-    data JSONB
-);
-CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.applications (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    name VARCHAR(128) NOT NULL,
-    description VARCHAR(2304),
-    owner_id INTEGER NOT NULL DEFAULT 1,
-    shared_owner_id INTEGER,
-    shared_id UUID,
-    meta JSONB DEFAULT '{}'::jsonb
-);
-ALTER TABLE p_00000000000000000000000000000001.applications ADD COLUMN IF NOT EXISTS shared_owner_id INTEGER;
-ALTER TABLE p_00000000000000000000000000000001.application_versions
-    ADD COLUMN IF NOT EXISTS application_id UUID,
-    ADD COLUMN IF NOT EXISTS name VARCHAR(128) NOT NULL DEFAULT 'latest',
-    ADD COLUMN IF NOT EXISTS status VARCHAR NOT NULL DEFAULT 'draft',
-    ADD COLUMN IF NOT EXISTS author_id INTEGER NOT NULL DEFAULT 1,
-    ADD COLUMN IF NOT EXISTS created_at TIMESTAMP NOT NULL DEFAULT (now() AT TIME ZONE 'UTC'),
-    ADD COLUMN IF NOT EXISTS instructions TEXT DEFAULT '',
-    ADD COLUMN IF NOT EXISTS conversation_starters JSONB DEFAULT '[]'::jsonb,
-    ADD COLUMN IF NOT EXISTS welcome_message TEXT DEFAULT '',
-    ADD COLUMN IF NOT EXISTS agent_type VARCHAR NOT NULL DEFAULT 'openai',
-    ADD COLUMN IF NOT EXISTS meta JSONB DEFAULT '{}'::jsonb,
-    ADD COLUMN IF NOT EXISTS pipeline_settings JSONB DEFAULT '{}'::jsonb;
-CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.application_variables (
-    id SERIAL PRIMARY KEY,
-    application_version_id UUID NOT NULL REFERENCES p_00000000000000000000000000000001.application_versions(id) ON DELETE CASCADE,
-    name VARCHAR NOT NULL,
-    value VARCHAR,
-    created_at TIMESTAMP NOT NULL DEFAULT (now() AT TIME ZONE 'UTC'),
-    updated_at TIMESTAMP
-);
-CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.application_version_tag_association (
-    version_id UUID REFERENCES p_00000000000000000000000000000001.application_versions(id) ON DELETE CASCADE,
-    tag_id INTEGER REFERENCES p_00000000000000000000000000000001.tags(id) ON DELETE CASCADE,
-    PRIMARY KEY (version_id, tag_id)
-);
-CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.skill_version_tag_association (
-    version_id UUID REFERENCES p_00000000000000000000000000000001.skill_versions(id) ON DELETE CASCADE,
-    tag_id INTEGER REFERENCES p_00000000000000000000000000000001.tags(id) ON DELETE CASCADE,
-    PRIMARY KEY (version_id, tag_id)
-);
-CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.elitea_tools (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    created_at TIMESTAMP NOT NULL DEFAULT (now() AT TIME ZONE 'UTC'),
-    updated_at TIMESTAMP,
-    type VARCHAR NOT NULL,
-    name VARCHAR(128),
-    description VARCHAR(1024),
-    settings JSONB NOT NULL,
-    author_id INTEGER NOT NULL,
-    meta JSONB NOT NULL
-);
-CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.entity_tool_mapping (
-    id SERIAL PRIMARY KEY,
-    tool_id UUID NOT NULL,
-    entity_id UUID NOT NULL,
-    entity_version_id UUID NOT NULL,
-    entity_type VARCHAR NOT NULL,
-    selected_tools JSONB
-);
-CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.entity_skill_mapping (
-    id SERIAL PRIMARY KEY,
-    entity_version_id UUID NOT NULL,
-    entity_type VARCHAR(50) NOT NULL,
-    skill_id UUID NOT NULL REFERENCES p_00000000000000000000000000000001.skills(id),
-    skill_version_id UUID REFERENCES p_00000000000000000000000000000001.skill_versions(id)
-);
-
 INSERT INTO p_00000000000000000000000000000001.tags (id, name) VALUES (1, 'support');
-INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id, created_at) VALUES
-    ('00000000-0000-0000-0000-000000000101', 'Support Agent', 'Handles support tickets', 1, (now() AT TIME ZONE 'utc')),
-    ('00000000-0000-0000-0000-000000000102', 'Triage Pipeline', 'Multi-step triage', 1, (now() AT TIME ZONE 'utc'));
+INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id, created_at, updated_at) VALUES
+    ('00000000-0000-0000-0000-000000000101', 'Support Agent', 'Handles support tickets', '00000000-0000-0000-0000-000000000001', (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc')),
+    ('00000000-0000-0000-0000-000000000102', 'Triage Pipeline', 'Multi-step triage', '00000000-0000-0000-0000-000000000001', (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc'));
 INSERT INTO p_00000000000000000000000000000001.application_versions (
     id, application_id, name, status, author_id, llm_settings, instructions, agent_type, meta, created_at
 ) VALUES
@@ -112,20 +40,20 @@ INSERT INTO p_00000000000000000000000000000001.application_version_tag_associati
 INSERT INTO p_00000000000000000000000000000001.application_variables (application_version_id, name, value, created_at)
 VALUES ('00000000-0000-0000-0000-000000000201', 'api_key_ref', 'secret-default', now() AT TIME ZONE 'UTC');
 
-INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, author_id, meta, created_at) VALUES
-    ('00000000-0000-0000-0000-000000000401', 'github', 'Repo Tools', 'GitHub access', '{"selected_tools":["get_issue"],"token":"redacted-test-credential"}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC');
-INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools) VALUES
-    ('00000000-0000-0000-0000-000000000401', '00000000-0000-0000-0000-000000000101', '00000000-0000-0000-0000-000000000201', 'agent', '["get_issue"]'::jsonb);
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, author_id, owner_id, meta, created_at) VALUES
+    ('00000000-0000-0000-0000-000000000401', 'github', 'Repo Tools', 'GitHub access', '{"selected_tools":["get_issue"],"token":"redacted-test-credential"}'::jsonb, 11, '00000000-0000-0000-0000-000000000001', '{}'::jsonb, now() AT TIME ZONE 'UTC');
+INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools, created_at) VALUES
+    ('00000000-0000-0000-0000-000000000401', '00000000-0000-0000-0000-000000000101', '00000000-0000-0000-0000-000000000201', 'agent', '["get_issue"]'::jsonb, now() AT TIME ZONE 'UTC');
 
-INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, created_at) VALUES
-    ('00000000-0000-0000-0000-000000000301', 'local-skill', 'Local skill', (now() AT TIME ZONE 'utc')),
-    ('00000000-0000-0000-0000-000000000302', 'foreign-untrusted-skill', 'Foreign untrusted skill', (now() AT TIME ZONE 'utc')),
-    ('00000000-0000-0000-0000-000000000303', 'foreign-trusted-skill', 'Foreign trusted skill', (now() AT TIME ZONE 'utc')),
-    ('00000000-0000-0000-0000-000000000304', 'disabled-skill', 'Hidden from model invocation', (now() AT TIME ZONE 'utc'));
-INSERT INTO p_00000000000000000000000000000001.skill_versions (id, skill_id, name, instructions, meta, created_at) VALUES
-    ('00000000-0000-0000-0000-000000000311', '00000000-0000-0000-0000-000000000301', 'base', 'local instructions', '{}'::jsonb, (now() AT TIME ZONE 'utc')),
-    ('00000000-0000-0000-0000-000000000312', '00000000-0000-0000-0000-000000000302', 'base', 'untrusted foreign instructions', '{"parent_project_id":"00000000-0000-0000-0000-000000000999"}'::jsonb, (now() AT TIME ZONE 'utc')),
-    ('00000000-0000-0000-0000-000000000314', '00000000-0000-0000-0000-000000000304', 'base', 'disabled', '{"disable_model_invocation":true}'::jsonb, (now() AT TIME ZONE 'utc'));
+INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, owner_id, author_id, created_at) VALUES
+    ('00000000-0000-0000-0000-000000000301', 'local-skill', 'Local skill', '00000000-0000-0000-0000-000000000001', 11, (now() AT TIME ZONE 'utc')),
+    ('00000000-0000-0000-0000-000000000302', 'foreign-untrusted-skill', 'Foreign untrusted skill', '00000000-0000-0000-0000-000000000001', 11, (now() AT TIME ZONE 'utc')),
+    ('00000000-0000-0000-0000-000000000303', 'foreign-trusted-skill', 'Foreign trusted skill', '00000000-0000-0000-0000-000000000001', 11, (now() AT TIME ZONE 'utc')),
+    ('00000000-0000-0000-0000-000000000304', 'disabled-skill', 'Hidden from model invocation', '00000000-0000-0000-0000-000000000001', 11, (now() AT TIME ZONE 'utc'));
+INSERT INTO p_00000000000000000000000000000001.skill_versions (id, skill_id, name, instructions, meta, author_id, created_at) VALUES
+    ('00000000-0000-0000-0000-000000000311', '00000000-0000-0000-0000-000000000301', 'base', 'local instructions', '{}'::jsonb, 11, (now() AT TIME ZONE 'utc')),
+    ('00000000-0000-0000-0000-000000000312', '00000000-0000-0000-0000-000000000302', 'base', 'untrusted foreign instructions', '{"parent_project_id":"00000000-0000-0000-0000-000000000999"}'::jsonb, 11, (now() AT TIME ZONE 'utc')),
+    ('00000000-0000-0000-0000-000000000314', '00000000-0000-0000-0000-000000000304', 'base', 'disabled', '{"disable_model_invocation":true}'::jsonb, 11, (now() AT TIME ZONE 'utc'));
 INSERT INTO p_00000000000000000000000000000001.skill_version_tag_association (version_id, tag_id) VALUES ('00000000-0000-0000-0000-000000000311', 1);
 
 INSERT INTO elitea_runtime.input_bundles (
@@ -165,8 +93,8 @@ INSERT INTO p_00000000000000000000000000000001.delegation_grants (
 		t.Fatalf("seed orchestrator capabilities fixture: %v", err)
 	}
 	if _, err := pool.Exec(ctx, tq(`
-INSERT INTO p_00000000000000000000000000000001.skill_versions (id, skill_id, name, instructions, meta, created_at)
-VALUES ('00000000-0000-0000-0000-000000000313', '00000000-0000-0000-0000-000000000303', 'base', $1, '{"parent_project_id":"00000000-0000-0000-0000-000000000999","argument_hint":"target"}'::jsonb, (now() AT TIME ZONE 'utc'))`),
+INSERT INTO p_00000000000000000000000000000001.skill_versions (id, skill_id, name, instructions, meta, author_id, created_at)
+VALUES ('00000000-0000-0000-0000-000000000313', '00000000-0000-0000-0000-000000000303', 'base', $1, '{"parent_project_id":"00000000-0000-0000-0000-000000000999","argument_hint":"target"}'::jsonb, 11, (now() AT TIME ZONE 'utc'))`),
 		trustedInstr); err != nil {
 		t.Fatalf("seed trusted skill version: %v", err)
 	}

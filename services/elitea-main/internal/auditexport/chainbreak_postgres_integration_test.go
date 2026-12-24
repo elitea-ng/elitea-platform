@@ -196,7 +196,7 @@ func twoInstances(t *testing.T, newRelayFn func() *AuditEventsRelay, one, two *f
 }
 
 func TestChainBreakAdminAuditRaisesOnceAndMarksTheRest(t *testing.T) {
-	pool := newExportPool(t)
+	pool := newPreSwitchExportPool(t)
 	ids := insertAudit(t, pool, 6, 0)
 	planted := chainSeqOf(t, pool, ids[3])
 	asReplica(t, pool, `UPDATE elitea_runtime.audit_events_chain SET prev_hash = $1 WHERE audit_id = $2`, wrongHash, ids[3])
@@ -246,7 +246,7 @@ SELECT c.last_chain_sequence, c.last_chain_hash FROM elitea_runtime.audit_export
 }
 
 func TestChainBreakSequenceGapIsABreak(t *testing.T) {
-	pool := newExportPool(t)
+	pool := newPreSwitchExportPool(t)
 	ids := insertAudit(t, pool, 5, 0)
 	missing := chainSeqOf(t, pool, ids[2])
 	asReplica(t, pool, `DELETE FROM elitea_runtime.audit_events_chain WHERE audit_id = $1`, ids[2])
@@ -263,7 +263,7 @@ func TestChainBreakSequenceGapIsABreak(t *testing.T) {
 }
 
 func TestChainBreakConcurrentWritersOutOfChainOrderAreNotABreak(t *testing.T) {
-	pool := newExportPool(t)
+	pool := newPreSwitchExportPool(t)
 	ctx := context.Background()
 	insertAudit(t, pool, 1, 0)
 	// T1 takes its transaction id first, so its row sorts first in the
@@ -305,7 +305,7 @@ func TestChainBreakConcurrentWritersOutOfChainOrderAreNotABreak(t *testing.T) {
 }
 
 func TestChainBreakPreChainAdminAuditPrefixIsNotABreak(t *testing.T) {
-	pool := newExportPool(t)
+	pool := newPreSwitchExportPool(t)
 	// Rows written before 0206 have no chain row (the chain trigger off
 	// stands for them), then chained rows follow.
 	for range 3 {
@@ -340,7 +340,7 @@ func (f filteringSink) Send(ctx context.Context, events []Event) error {
 }
 
 func TestChainBreakFilteredSinkStillReceivesTheStatus(t *testing.T) {
-	pool := newExportPool(t)
+	pool := newPreSwitchExportPool(t)
 	ids := insertAudit(t, pool, 6, 0)
 	planted := chainSeqOf(t, pool, ids[2])
 	asReplica(t, pool, `UPDATE elitea_runtime.audit_events_chain SET prev_hash = $1 WHERE audit_id = $2`, wrongHash, ids[2])
@@ -654,7 +654,7 @@ func newSignalLinkKeyOther() securitysignal.LinkKeySource {
 // unverifiable. A row whose predecessor is below the anchor cannot be
 // checked: it is marked unverifiable, on its own, and raises nothing.
 func TestChainBreakAdminAuditPruneAnchor(t *testing.T) {
-	pool := newExportPool(t)
+	pool := newPreSwitchExportPool(t)
 	ctx := context.Background()
 	ids := insertAudit(t, pool, 6, 0)
 	pruneThrough := func(auditID int64, anchorSeq int64) {
@@ -707,7 +707,7 @@ func TestChainBreakPendingSignalIsRaisedLater(t *testing.T) {
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			pool := newExportPool(t)
+			pool := newPreSwitchExportPool(t)
 			ids := insertAudit(t, pool, 4, 0)
 			planted := chainSeqOf(t, pool, ids[2])
 			asReplica(t, pool, `UPDATE elitea_runtime.audit_events_chain SET prev_hash = $1 WHERE audit_id = $2`, wrongHash, ids[2])

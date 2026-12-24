@@ -31,7 +31,7 @@ func TestWorkerApprovalPolicySourcesRead(t *testing.T) {
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_lifecycle.agent_registry (tenant_project_id, application_id, risk_tier)
-VALUES (1, 31, 'critical'), (1, 32, 'low')`); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000031', 'critical'), ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000032', 'low')`); err != nil {
 		t.Fatalf("seed the registry: %v", err)
 	}
 	for application, want := range map[int64]string{31: "critical", 32: "low", 33: ""} {

@@ -49,7 +49,7 @@ func TestArtifactLimitUploadOverMaxObjectBytesReturns413(t *testing.T) {
 	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: objectids.ProjectIDFromTestNumber(1), MaxObjectBytes: &small})
 	r := newObjectTestRouter(h)
 
-	req := newUploadRequest(t, "/objects/1/reports", "big.bin", bytes.Repeat([]byte("A"), 1024))
+	req := newUploadRequest(t, "/objects/00000000-0000-0000-0000-000000000001/reports", "big.bin", bytes.Repeat([]byte("A"), 1024))
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 
@@ -76,7 +76,7 @@ func TestArtifactLimitUploadOfHundredMiBSucceeds(t *testing.T) {
 	r := newObjectTestRouter(h)
 
 	const size = 100 << 20 // 100 MiB
-	req := newUploadRequest(t, "/objects/1/reports", "large.bin", bytes.Repeat([]byte("A"), size))
+	req := newUploadRequest(t, "/objects/00000000-0000-0000-0000-000000000001/reports", "large.bin", bytes.Repeat([]byte("A"), size))
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 
@@ -101,7 +101,7 @@ func TestArtifactLimitUploadSetsGenerousReadDeadline(t *testing.T) {
 	h, _, _ := newObjectTestHandler(t)
 	r := newObjectTestRouter(h)
 
-	req := newUploadRequest(t, "/objects/1/reports", "small.bin", []byte("hello"))
+	req := newUploadRequest(t, "/objects/00000000-0000-0000-0000-000000000001/reports", "small.bin", []byte("hello"))
 	rec := &deadlineRecordingResponseWriter{ResponseWriter: httptest.NewRecorder()}
 	before := time.Now()
 	r.ServeHTTP(rec, req)
@@ -122,10 +122,10 @@ func TestArtifactLimitUploadSetsGenerousReadDeadline(t *testing.T) {
 // itself asks for a deadline comfortably past 300 seconds.
 func TestArtifactLimitDownloadSetsGenerousWriteDeadline(t *testing.T) {
 	h, _, store := newObjectTestHandler(t)
-	store.seed("1", "reports", "hello.txt", 10)
+	store.seed("00000000-0000-0000-0000-000000000001", "reports", "hello.txt", 10)
 	r := newObjectTestRouter(h)
 
-	req := httptest.NewRequest(http.MethodGet, "/objects/1/reports/hello.txt", nil)
+	req := httptest.NewRequest(http.MethodGet, "/objects/00000000-0000-0000-0000-000000000001/reports/hello.txt", nil)
 	rec := &deadlineRecordingResponseWriter{ResponseWriter: httptest.NewRecorder()}
 	before := time.Now()
 	r.ServeHTTP(rec, req)
@@ -153,14 +153,14 @@ func TestArtifactLimitUploadExceedingProjectQuotaReturns413AndRollsBack(t *testi
 	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: objectids.ProjectIDFromTestNumber(1), MaxTotalBytes: &limit})
 	r := newObjectTestRouter(h)
 
-	firstReq := newUploadRequest(t, "/objects/1/reports", "first.bin", bytes.Repeat([]byte("A"), 100))
+	firstReq := newUploadRequest(t, "/objects/00000000-0000-0000-0000-000000000001/reports", "first.bin", bytes.Repeat([]byte("A"), 100))
 	firstRR := httptest.NewRecorder()
 	r.ServeHTTP(firstRR, firstReq)
 	if firstRR.Code != http.StatusCreated {
 		t.Fatalf("first upload: status = %d, want %d; body=%s", firstRR.Code, http.StatusCreated, firstRR.Body.String())
 	}
 
-	secondReq := newUploadRequest(t, "/objects/1/reports", "second.bin", bytes.Repeat([]byte("B"), 100))
+	secondReq := newUploadRequest(t, "/objects/00000000-0000-0000-0000-000000000001/reports", "second.bin", bytes.Repeat([]byte("B"), 100))
 	secondRR := httptest.NewRecorder()
 	r.ServeHTTP(secondRR, secondReq)
 	if secondRR.Code != http.StatusRequestEntityTooLarge {
@@ -190,7 +190,7 @@ func TestArtifactLimitUploadExceedingProjectQuotaReturns413AndRollsBack(t *testi
 	}
 
 	// first.bin is untouched.
-	headReq := httptest.NewRequest(http.MethodHead, "/objects/1/reports/first.bin", nil)
+	headReq := httptest.NewRequest(http.MethodHead, "/objects/00000000-0000-0000-0000-000000000001/reports/first.bin", nil)
 	headRR := httptest.NewRecorder()
 	r.ServeHTTP(headRR, headReq)
 	if headRR.Code != http.StatusOK {
@@ -207,7 +207,7 @@ func TestArtifactLimitUploadWithinQuotaSucceeds(t *testing.T) {
 	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: objectids.ProjectIDFromTestNumber(1), MaxTotalBytes: &limit})
 	r := newObjectTestRouter(h)
 
-	req := newUploadRequest(t, "/objects/1/reports", "small.bin", bytes.Repeat([]byte("A"), 100))
+	req := newUploadRequest(t, "/objects/00000000-0000-0000-0000-000000000001/reports", "small.bin", bytes.Repeat([]byte("A"), 100))
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 	if rr.Code != http.StatusCreated {
@@ -226,7 +226,7 @@ func TestArtifactLimitUploadRecordsObjectMetadata(t *testing.T) {
 	h, repo, _ := newObjectTestHandler(t)
 	r := newObjectTestRouter(h)
 
-	req := newUploadRequest(t, "/objects/1/reports", "tracked.bin", bytes.Repeat([]byte("A"), 42))
+	req := newUploadRequest(t, "/objects/00000000-0000-0000-0000-000000000001/reports", "tracked.bin", bytes.Repeat([]byte("A"), 42))
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 	if rr.Code != http.StatusCreated {
@@ -290,7 +290,7 @@ func TestArtifactRetentionUploadStampsObjectExpiryFromRetentionDays(t *testing.T
 			r := newObjectTestRouter(h)
 
 			before := time.Now()
-			req := newUploadRequest(t, "/objects/1/reports", "expiring.bin", []byte("x"))
+			req := newUploadRequest(t, "/objects/00000000-0000-0000-0000-000000000001/reports", "expiring.bin", []byte("x"))
 			rr := httptest.NewRecorder()
 			r.ServeHTTP(rr, req)
 			if rr.Code != http.StatusCreated {
@@ -331,7 +331,7 @@ func TestArtifactLimitDeleteRemovesObjectMetadata(t *testing.T) {
 	r := newObjectTestRouter(h)
 
 	for _, name := range []string{"a.bin", "b.bin"} {
-		req := newUploadRequest(t, "/objects/1/reports", name, bytes.Repeat([]byte("A"), 10))
+		req := newUploadRequest(t, "/objects/00000000-0000-0000-0000-000000000001/reports", name, bytes.Repeat([]byte("A"), 10))
 		rr := httptest.NewRecorder()
 		r.ServeHTTP(rr, req)
 		if rr.Code != http.StatusCreated {
@@ -347,14 +347,14 @@ func TestArtifactLimitDeleteRemovesObjectMetadata(t *testing.T) {
 		t.Fatalf("precondition: CountBucketObjects = %d, want 2", count)
 	}
 
-	deleteReq := httptest.NewRequest(http.MethodDelete, "/objects/1/reports/a.bin", nil)
+	deleteReq := httptest.NewRequest(http.MethodDelete, "/objects/00000000-0000-0000-0000-000000000001/reports/a.bin", nil)
 	deleteRR := httptest.NewRecorder()
 	r.ServeHTTP(deleteRR, deleteReq)
 	if deleteRR.Code != http.StatusNoContent {
 		t.Fatalf("DELETE a.bin: status = %d, want %d", deleteRR.Code, http.StatusNoContent)
 	}
 
-	batchReq := httptest.NewRequest(http.MethodPost, "/objects/1/reports:batchDelete", bytes.NewBufferString(`{"keys":["b.bin"]}`))
+	batchReq := httptest.NewRequest(http.MethodPost, "/objects/00000000-0000-0000-0000-000000000001/reports:batchDelete", bytes.NewBufferString(`{"keys":["b.bin"]}`))
 	batchRR := httptest.NewRecorder()
 	r.ServeHTTP(batchRR, batchReq)
 	if batchRR.Code != http.StatusOK {

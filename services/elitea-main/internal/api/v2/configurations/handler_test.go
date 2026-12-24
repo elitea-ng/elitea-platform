@@ -163,38 +163,38 @@ type configurationRoute struct {
 // segment a caller would reach for to escape a project-scoped gate, and it must
 // resolve in the DEFAULT mode like every other row.
 var configurationRoutes = []configurationRoute{
-	{http.MethodGet, "/api/v2/configurations/configurations/7", handler.CurrentConfigurationListPermission},
-	{http.MethodGet, "/api/v2/configurations/configurations/administration/7", handler.CurrentConfigurationListPermission},
-	{http.MethodPost, "/api/v2/configurations/configurations/7", handler.CurrentConfigurationCreatePermission},
-	{http.MethodPost, "/api/v2/configurations/configurations/administration/7", handler.CurrentConfigurationCreatePermission},
-	{http.MethodGet, "/api/v2/configurations/configuration/7/11", handler.CurrentConfigurationGetPermission},
-	{http.MethodGet, "/api/v2/configurations/configuration/administration/7/11", handler.CurrentConfigurationGetPermission},
-	{http.MethodPut, "/api/v2/configurations/configuration/7/11", handler.CurrentConfigurationUpdatePermission},
-	{http.MethodPut, "/api/v2/configurations/configuration/administration/7/11", handler.CurrentConfigurationUpdatePermission},
-	{http.MethodDelete, "/api/v2/configurations/configuration/7/11", handler.CurrentConfigurationDeletePermission},
-	{http.MethodDelete, "/api/v2/configurations/configuration/administration/7/11", handler.CurrentConfigurationDeletePermission},
-	{http.MethodPost, "/api/v2/configurations/check_connection/7/open_ai", handler.CurrentConfigurationCreatePermission},
-	{http.MethodPost, "/api/v2/configurations/check_connection/administration/7/open_ai", handler.CurrentConfigurationCreatePermission},
-	{http.MethodPost, "/api/v2/configurations/check_connections/7", handler.CurrentConfigurationCreatePermission},
-	{http.MethodPost, "/api/v2/configurations/check_connections/administration/7", handler.CurrentConfigurationCreatePermission},
+	{http.MethodGet, "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007", handler.CurrentConfigurationListPermission},
+	{http.MethodGet, "/api/v2/configurations/configurations/administration/00000000-0000-0000-0000-000000000007", handler.CurrentConfigurationListPermission},
+	{http.MethodPost, "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007", handler.CurrentConfigurationCreatePermission},
+	{http.MethodPost, "/api/v2/configurations/configurations/administration/00000000-0000-0000-0000-000000000007", handler.CurrentConfigurationCreatePermission},
+	{http.MethodGet, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/11", handler.CurrentConfigurationGetPermission},
+	{http.MethodGet, "/api/v2/configurations/configuration/administration/00000000-0000-0000-0000-000000000007/11", handler.CurrentConfigurationGetPermission},
+	{http.MethodPut, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/11", handler.CurrentConfigurationUpdatePermission},
+	{http.MethodPut, "/api/v2/configurations/configuration/administration/00000000-0000-0000-0000-000000000007/11", handler.CurrentConfigurationUpdatePermission},
+	{http.MethodDelete, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/11", handler.CurrentConfigurationDeletePermission},
+	{http.MethodDelete, "/api/v2/configurations/configuration/administration/00000000-0000-0000-0000-000000000007/11", handler.CurrentConfigurationDeletePermission},
+	{http.MethodPost, "/api/v2/configurations/check_connection/00000000-0000-0000-0000-000000000007/open_ai", handler.CurrentConfigurationCreatePermission},
+	{http.MethodPost, "/api/v2/configurations/check_connection/administration/00000000-0000-0000-0000-000000000007/open_ai", handler.CurrentConfigurationCreatePermission},
+	{http.MethodPost, "/api/v2/configurations/check_connections/00000000-0000-0000-0000-000000000007", handler.CurrentConfigurationCreatePermission},
+	{http.MethodPost, "/api/v2/configurations/check_connections/administration/00000000-0000-0000-0000-000000000007", handler.CurrentConfigurationCreatePermission},
 	// The stored checks and the revalidation address a row that already
 	// exists, so they gate on the UPDATE string — the same string every other
 	// write to an existing row uses. See the comment beside their registration
 	// in Routes().
-	{http.MethodPost, "/api/v2/configurations/check_stored_connection/7/11", handler.CurrentConfigurationUpdatePermission},
-	{http.MethodPost, "/api/v2/configurations/check_stored_connection/administration/7/11", handler.CurrentConfigurationUpdatePermission},
-	{http.MethodPost, "/api/v2/configurations/check_stored_connections/7", handler.CurrentConfigurationUpdatePermission},
-	{http.MethodPost, "/api/v2/configurations/check_stored_connections/administration/7", handler.CurrentConfigurationUpdatePermission},
-	{http.MethodPost, "/api/v2/configurations/revalidate/7/11", handler.CurrentConfigurationUpdatePermission},
-	{http.MethodPost, "/api/v2/configurations/revalidate/administration/7/11", handler.CurrentConfigurationUpdatePermission},
-	{http.MethodGet, "/api/v2/configurations/models/7", handler.CurrentConfigurationListPermission},
-	{http.MethodGet, "/api/v2/configurations/models/administration/7", handler.CurrentConfigurationListPermission},
-	{http.MethodPost, "/api/v2/configurations/models/7", handler.CurrentConfigurationUpdatePermission},
-	{http.MethodPost, "/api/v2/configurations/models/administration/7", handler.CurrentConfigurationUpdatePermission},
-	{http.MethodGet, "/api/v2/configurations/types/7", handler.CurrentConfigurationListPermission},
-	{http.MethodGet, "/api/v2/configurations/types/administration/7", handler.CurrentConfigurationListPermission},
-	{http.MethodGet, "/api/v2/configurations/tts_voices/7", handler.CurrentConfigurationListPermission},
-	{http.MethodGet, "/api/v2/configurations/tts_voices/administration/7", handler.CurrentConfigurationListPermission},
+	{http.MethodPost, "/api/v2/configurations/check_stored_connection/00000000-0000-0000-0000-000000000007/11", handler.CurrentConfigurationUpdatePermission},
+	{http.MethodPost, "/api/v2/configurations/check_stored_connection/administration/00000000-0000-0000-0000-000000000007/11", handler.CurrentConfigurationUpdatePermission},
+	{http.MethodPost, "/api/v2/configurations/check_stored_connections/00000000-0000-0000-0000-000000000007", handler.CurrentConfigurationUpdatePermission},
+	{http.MethodPost, "/api/v2/configurations/check_stored_connections/administration/00000000-0000-0000-0000-000000000007", handler.CurrentConfigurationUpdatePermission},
+	{http.MethodPost, "/api/v2/configurations/revalidate/00000000-0000-0000-0000-000000000007/11", handler.CurrentConfigurationUpdatePermission},
+	{http.MethodPost, "/api/v2/configurations/revalidate/administration/00000000-0000-0000-0000-000000000007/11", handler.CurrentConfigurationUpdatePermission},
+	{http.MethodGet, "/api/v2/configurations/models/00000000-0000-0000-0000-000000000007", handler.CurrentConfigurationListPermission},
+	{http.MethodGet, "/api/v2/configurations/models/administration/00000000-0000-0000-0000-000000000007", handler.CurrentConfigurationListPermission},
+	{http.MethodPost, "/api/v2/configurations/models/00000000-0000-0000-0000-000000000007", handler.CurrentConfigurationUpdatePermission},
+	{http.MethodPost, "/api/v2/configurations/models/administration/00000000-0000-0000-0000-000000000007", handler.CurrentConfigurationUpdatePermission},
+	{http.MethodGet, "/api/v2/configurations/types/00000000-0000-0000-0000-000000000007", handler.CurrentConfigurationListPermission},
+	{http.MethodGet, "/api/v2/configurations/types/administration/00000000-0000-0000-0000-000000000007", handler.CurrentConfigurationListPermission},
+	{http.MethodGet, "/api/v2/configurations/tts_voices/00000000-0000-0000-0000-000000000007", handler.CurrentConfigurationListPermission},
+	{http.MethodGet, "/api/v2/configurations/tts_voices/administration/00000000-0000-0000-0000-000000000007", handler.CurrentConfigurationListPermission},
 }
 
 // closedPool is a *pgxpool.Pool that is already closed, so every query returns
@@ -400,8 +400,8 @@ func TestAConfigurationRouteRefusesTheWrongPermission(t *testing.T) {
 // alone: a toolkit or credential form must not lose its button.
 func TestTheLLMModelConnectionTestNeedsCreateAndUpdate(t *testing.T) {
 	paths := []string{
-		"/api/v2/configurations/check_connection/7/llm_model",
-		"/api/v2/configurations/check_connection/administration/7/llm_model",
+		"/api/v2/configurations/check_connection/00000000-0000-0000-0000-000000000007/llm_model",
+		"/api/v2/configurations/check_connection/administration/00000000-0000-0000-0000-000000000007/llm_model",
 	}
 	cases := []struct {
 		name        string
@@ -456,7 +456,7 @@ func TestTheLLMModelConnectionTestNeedsCreateAndUpdate(t *testing.T) {
 	})
 	rec = httptest.NewRecorder()
 	gatedConfigurationRouter(t, createOnly).ServeHTTP(rec,
-		httptest.NewRequest(http.MethodPost, "/api/v2/configurations/check_connection/7/open_ai", bytes.NewBufferString(`{}`)))
+		httptest.NewRequest(http.MethodPost, "/api/v2/configurations/check_connection/00000000-0000-0000-0000-000000000007/open_ai", bytes.NewBufferString(`{}`)))
 	if rec.Code == http.StatusForbidden {
 		t.Fatal("the open_ai test lost its create-only gate")
 	}

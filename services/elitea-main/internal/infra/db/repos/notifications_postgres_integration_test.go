@@ -147,7 +147,7 @@ SELECT count(*) FROM public.auth_core__project_user_role WHERE user_id = $1`, au
 	// A project-filtered statement (the legacy fallback route's bulk update)
 	// never matches a platform row.
 	var matched int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM centry.notifications WHERE project_id = 7`).Scan(&matched); err != nil || matched != 1 {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM centry.notifications WHERE project_id = '00000000-0000-0000-0000-000000000007'`).Scan(&matched); err != nil || matched != 1 {
 		t.Fatalf("project 7 rows = %d (%v), want 1 (the platform row has no project)", matched, err)
 	}
 }

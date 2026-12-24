@@ -14,6 +14,7 @@ import (
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -505,82 +506,12 @@ func postgresCurrentActivityNodeFrameWithBrowserData(
 	}
 }
 
+// seedCurrentActivitySchemas adds project 2 beside the default project: it exists
+// to prove tenant isolation, and it holds the converted tenant tables as
+// every project does.
 func seedCurrentActivitySchemas(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
-	if _, err := pool.Exec(t.Context(), `
-INSERT INTO centry.project (id, name, owner_id, create_success, suspended)
-VALUES ('00000000-0000-0000-0000-000000000002', 'project 2', 1, TRUE, FALSE);
-CREATE SCHEMA p_00000000000000000000000000000002;`); err != nil {
-		t.Fatal(err)
-	}
-	// p_00000000000000000000000000000001 only: tenant/0123 (#287) now owns the chat tables, and
-	// newMigratedPostgresIntegrationPool gives a database that already holds the
-	// tenant history of project 1 before this seed runs — creating them again
-	// there is a duplicate relation.
-	// p_00000000000000000000000000000002 exists purely to prove tenant isolation and gets no tenant history, so
-	// it still needs the tables declared by hand. The two shapes differ slightly
-	// (p_00000000000000000000000000000002 keeps the deployed-legacy extras attachment_participant_id and
-	// folder_id, which no query in this repository reads); that difference is not
-	// what any assertion here turns on.
-	for _, projectID := range []int64{2} {
-		schema := pgx.Identifier{g7Schema(uint64(projectID))}.Sanitize()
-		if _, err := pool.Exec(t.Context(), fmt.Sprintf(`
-CREATE TABLE %s.chat_conversations (
-    id SERIAL PRIMARY KEY, uuid UUID NOT NULL UNIQUE, name VARCHAR,
-    is_private BOOLEAN NOT NULL DEFAULT TRUE, author_id INTEGER NOT NULL,
-    meta JSONB NOT NULL DEFAULT '{}'::jsonb, source VARCHAR NOT NULL,
-    instructions VARCHAR, attachment_participant_id INTEGER, folder_id INTEGER,
-    created_at TIMESTAMP NOT NULL DEFAULT now(), updated_at TIMESTAMP
-);
-CREATE TABLE %s.chat_participants (
-    id SERIAL PRIMARY KEY, uuid UUID NOT NULL UNIQUE, entity_name VARCHAR NOT NULL,
-    entity_meta JSONB NOT NULL DEFAULT '{}'::jsonb, meta JSON NOT NULL DEFAULT '{}'::json
-);
-CREATE TABLE %s.chat_participant_mapping (
-    id SERIAL PRIMARY KEY, conversation_id INTEGER NOT NULL REFERENCES %s.chat_conversations(id),
-    participant_id INTEGER NOT NULL REFERENCES %s.chat_participants(id),
-    entity_settings JSONB NOT NULL DEFAULT '{}'::jsonb,
-    created_at TIMESTAMP NOT NULL DEFAULT now(), updated_at TIMESTAMP,
-    UNIQUE (participant_id, conversation_id)
-);
-CREATE TABLE %s.chat_message_group (
-    id SERIAL PRIMARY KEY, uuid UUID NOT NULL UNIQUE,
-    author_participant_id INTEGER NOT NULL REFERENCES %s.chat_participants(id),
-    conversation_id INTEGER NOT NULL REFERENCES %s.chat_conversations(id),
-    sent_to_id INTEGER, reply_to_id INTEGER REFERENCES %s.chat_message_group(id) ON DELETE SET NULL,
-    meta JSONB NOT NULL DEFAULT '{}'::jsonb, is_streaming BOOLEAN NOT NULL DEFAULT FALSE,
-    created_at TIMESTAMP NOT NULL DEFAULT now(), updated_at TIMESTAMP, task_id VARCHAR
-);
-CREATE TABLE %s.chat_message_items (
-    id SERIAL PRIMARY KEY, uuid UUID NOT NULL UNIQUE, item_type VARCHAR NOT NULL,
-    order_index INTEGER NOT NULL, meta JSONB NOT NULL DEFAULT '{}'::jsonb,
-    created_at TIMESTAMP NOT NULL DEFAULT now(), updated_at TIMESTAMP,
-    message_group_id INTEGER NOT NULL REFERENCES %s.chat_message_group(id) ON DELETE CASCADE
-);
-CREATE TABLE %s.chat_messages_text (
-    id INTEGER PRIMARY KEY REFERENCES %s.chat_message_items(id) ON DELETE CASCADE,
-    content TEXT NOT NULL
-);
-CREATE TABLE %s.chat_message_trace_step (
-    id BIGSERIAL PRIMARY KEY,
-    message_group_id INTEGER NOT NULL REFERENCES %s.chat_message_group(id) ON DELETE CASCADE,
-    kind TEXT NOT NULL, run_id TEXT, parent_agent_name TEXT, parent_agent_call_id TEXT,
-    started_at TIMESTAMPTZ, finished_at TIMESTAMPTZ, is_error BOOLEAN NOT NULL DEFAULT FALSE,
-    has_visible_content BOOLEAN NOT NULL DEFAULT TRUE, tool_name TEXT, tool_inputs JSONB,
-    tool_output TEXT, finish_reason TEXT, step_type TEXT, text TEXT, thinking TEXT,
-    model_name TEXT, attrs JSONB NOT NULL DEFAULT '{}'::jsonb
-);`,
-			schema,
-			schema,
-			schema, schema, schema,
-			schema, schema, schema, schema,
-			schema, schema,
-			schema, schema,
-			schema, schema,
-		)); err != nil {
-			t.Fatal(err)
-		}
-	}
+	dbtest.On(pool).CreateProject(t, objectids.ProjectIDFromTestNumber(2), "project 2")
 }
 
 func seedCurrentActivityConversation(
@@ -596,7 +527,7 @@ func seedCurrentActivityConversation(
 	if _, err := pool.Exec(t.Context(), fmt.Sprintf(`
 WITH conversation AS (
     INSERT INTO %s.chat_conversations (id, name, author_id, source, created_at)
-    VALUES ($1, 'activity', $2, 'toolkit', now() AT TIME ZONE 'UTC')
+    VALUES ($1::uuid, 'activity', $2, 'toolkit', now() AT TIME ZONE 'UTC')
     RETURNING id
 ),
 participant AS (

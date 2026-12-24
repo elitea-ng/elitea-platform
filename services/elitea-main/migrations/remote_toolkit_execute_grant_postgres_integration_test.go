@@ -103,7 +103,7 @@ WHERE role_id = $1 AND permission = $2`, auditorRole, remoteToolkitExecutePermis
 // hold `models.chat.messages.create` (centrally, or in a project's saved
 // matrix) is not handed the tools a chat turn would run.
 func TestTheGrantFollowsTheChatSendNotTheRoleName(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	body, err := os.ReadFile(filepath.Join("shared", "0156_remote_toolkit_execute_permission.sql"))
@@ -131,7 +131,7 @@ WHERE grant_row.role_id = role.id AND role.mode = 'default' AND role.name = 'vie
 	viewerRole := seedRoleMembership(t, pool, 15604, "viewer", 1)
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission)
-VALUES (1, $1, 'models.applications.version.details')`, viewerRole); err != nil {
+VALUES ($2::uuid, $1, 'models.applications.version.details')`, viewerRole, projectOne); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, string(body)); err != nil {
@@ -140,7 +140,7 @@ VALUES (1, $1, 'models.applications.version.details')`, viewerRole); err != nil 
 	var rows int
 	if err := pool.QueryRow(ctx, `
 SELECT count(*) FROM public.auth_core__project_role_permission
-WHERE project_id = 1 AND role_id = $1 AND permission = $2`, viewerRole, remoteToolkitExecutePermission).Scan(&rows); err != nil {
+WHERE project_id = $3::uuid AND role_id = $1 AND permission = $2`, viewerRole, remoteToolkitExecutePermission, projectOne).Scan(&rows); err != nil {
 		t.Fatal(err)
 	}
 	if rows != 0 {

@@ -100,11 +100,13 @@ VALUES ($1, $2, $3::jsonb, now() AT TIME ZONE 'UTC')`, h.conversation, id, setti
 // seedAgent maps an application agent, local or cloud, into the thread.
 func (h *localHands) seedAgent(key, name, executor string) int64 {
 	index := len(h.ids)
-	settings := fmt.Sprintf(`{"version_id": %d}`, 60+index)
+	version := objectids.ApplicationVersionIDFromTestNumber(uint64(60 + index))
+	settings := fmt.Sprintf(`{"version_id": %q}`, version)
 	if executor == "cloud" {
-		settings = fmt.Sprintf(`{"version_id": %d, "executor": "cloud"}`, 60+index)
+		settings = fmt.Sprintf(`{"version_id": %q, "executor": "cloud"}`, version)
 	}
-	return h.seed(key, "application", fmt.Sprintf(`{"id": %d, "project_id": 1, "name": %q}`, 49+index, name), settings)
+	return h.seed(key, "application", fmt.Sprintf(`{"id": %q, "project_id": %q, "name": %q}`,
+		objectids.ApplicationIDFromTestNumber(uint64(49+index)), objectids.ProjectIDFromTestNumber(1), name), settings)
 }
 
 func (h *localHands) start(participant int64, addressed []int64, floor *localturn.FloorTurnRef) (localturn.StartOutcome, error) {

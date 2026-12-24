@@ -189,7 +189,7 @@ func TestPostgresCloudTurnAfterHandoffRecallsTheLastDesktopTurnsMemory(t *testin
 	// next-turn reservation, which the recall boundary decides.
 	long := strings.Repeat("restaurant dinner booking preference detail ", 7)
 	for i := 0; i < 8; i++ {
-		created, err := memoriesRepo.Create(ctx, "1", strconv.FormatInt(owner, 10), memories.MemoryEntry{
+		created, err := memoriesRepo.Create(ctx, projectOneText, strconv.FormatInt(owner, 10), memories.MemoryEntry{
 			Content: strconv.Itoa(i) + " " + long, Enabled: true,
 		})
 		if err != nil {
@@ -214,7 +214,7 @@ UPDATE p_00000000000000000000000000000001.personal_memory_entries SET created_at
 	if err != nil {
 		t.Fatal(err)
 	}
-	fresh, err := memoriesRepo.Create(ctx, "1", strconv.FormatInt(owner, 10), memories.MemoryEntry{
+	fresh, err := memoriesRepo.Create(ctx, projectOneText, strconv.FormatInt(owner, 10), memories.MemoryEntry{
 		Content: "Prefers dark mode in every editor.", Enabled: true,
 	})
 	if err != nil {

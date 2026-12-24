@@ -89,7 +89,10 @@ func TestApplicationListHTTPForwardsIncludeNestingTiers(t *testing.T) {
 // still reaches the list, carrying the nil GUID that matches nothing (never a
 // 400 that tells a number from an unknown GUID).
 func TestApplicationListIDsThatAreNotGUIDsMatchNothing(t *testing.T) {
-	known := objectids.ApplicationIDFromTestNumber(3)
+	known, err := objectids.ParseApplicationID("0000000a-0000-4000-8000-00000000000b")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, bad := range []string{"0", "3.5", "7", strings.ToUpper(known.String()), "00000000-0000-0000-0000-000000000000"} {
 		repo := &applicationListRecorder{}
 		router := chi.NewRouter()
