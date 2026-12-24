@@ -45,7 +45,7 @@ func ensurePinUser(t *testing.T, pool *pgxpool.Pool, user int) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO public.auth_core__user (id, email, name, suspended)
-VALUES ($1, 'pin-user-' || $1::text || '@example.com', 'Pin user', false) ON CONFLICT (id) DO NOTHING`, user); err != nil {
+VALUES ($1::int, 'pin-user-' || $1::text || '@example.com', 'Pin user', false) ON CONFLICT (id) DO NOTHING`, user); err != nil {
 		t.Fatalf("seed account %d: %v", user, err)
 	}
 }
