@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -178,14 +179,14 @@ func TestAnEntraAuthorizationReferenceResumesThePausedRun(t *testing.T) {
 	custody := &reconsentCustody{w: w, sessionID: session, resolved: map[string]string{}}
 	continuer := &rerunContinuer{w: w}
 	router := entraRoutes(t, custody, continuer)
-	body := fmt.Sprintf(`{"project_id":%d,"authorization_reference":%q}`, tTenant, denial.AuthorizationReference)
+	body := fmt.Sprintf(`{"project_id":%q,"authorization_reference":%q}`, tenantGUID(tTenant), denial.AuthorizationReference)
 
 	// Bound to the caller and the tenant project: refused before any
 	// identity provider call, and no state is issued.
 	for name, rec := range map[string]*httptest.ResponseRecorder{
 		"another user":    asBrowser(router, tUser+1, http.MethodPost, "/credential_consent/entra:start", body),
-		"another project": asBrowser(router, tUser, http.MethodPost, "/credential_consent/entra:start", fmt.Sprintf(`{"project_id":%d,"authorization_reference":%q}`, tTenant+1, denial.AuthorizationReference)),
-		"binding ids":     asBrowser(router, tUser, http.MethodPost, "/credential_consent/entra:start", fmt.Sprintf(`{"project_id":%d,"authorization_reference":%q,"agent_binding_id":%q}`, tTenant, denial.AuthorizationReference, tBinding)),
+		"another project": asBrowser(router, tUser, http.MethodPost, "/credential_consent/entra:start", fmt.Sprintf(`{"project_id":%q,"authorization_reference":%q}`, tenantGUID(tTenant+1), denial.AuthorizationReference)),
+		"binding ids":     asBrowser(router, tUser, http.MethodPost, "/credential_consent/entra:start", fmt.Sprintf(`{"project_id":%q,"authorization_reference":%q,"agent_binding_id":%q}`, tenantGUID(tTenant), denial.AuthorizationReference, tBinding)),
 	} {
 		if rec.Code != http.StatusBadRequest || len(rec.Result().Cookies()) != 0 || strings.Contains(rec.Body.String(), "authorization_url") {
 			t.Fatalf("%s: status %d %s", name, rec.Code, rec.Body)
@@ -294,7 +295,7 @@ func TestAnEntraClaimsChallengeStartsASignInWithItsClaims(t *testing.T) {
 	denial := requireDenial(t, redeem(t, w.broker(t), w.request(t)), CodeAuthorizationRequired)
 	router := entraRoutes(t, &reconsentCustody{w: w, resolved: map[string]string{}}, &rerunContinuer{w: w})
 	rec := asBrowser(router, tUser, http.MethodPost, "/credential_consent/entra:start",
-		fmt.Sprintf(`{"project_id":%d,"authorization_reference":%q}`, tTenant, denial.AuthorizationReference))
+		fmt.Sprintf(`{"project_id":%q,"authorization_reference":%q}`, tenantGUID(tTenant), denial.AuthorizationReference))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("start: %d %s", rec.Code, rec.Body)
 	}
@@ -308,4 +309,9 @@ func TestAnEntraClaimsChallengeStartsASignInWithItsClaims(t *testing.T) {
 	if err != nil || login.Query().Get("claims") != claims || login.Query().Get("prompt") != "" {
 		t.Fatalf("authorization url %q", started.AuthorizationURL)
 	}
+}
+
+// tenantGUID is the project id of a test number, as the JSON of a request holds it.
+func tenantGUID(n int64) string {
+	return objectids.V4FromTestNumber[objectids.ProjectID](uint64(n)).String()
 }

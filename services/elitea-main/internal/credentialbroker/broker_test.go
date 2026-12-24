@@ -508,7 +508,7 @@ func TestRedemptionMustNameTheFrozenReference(t *testing.T) {
 			r.Invocation.CredentialReferenceID = tReferenceB
 		}, false},
 		"a toolkit admission did not freeze": {func(w *world, r *RedeemRequest) {
-			r.Invocation.ToolkitID = objectids.ToolkitIDFromTestNumber(uint64(tToolkit + 1))
+			r.Invocation.ToolkitID = objectids.V4FromTestNumber[objectids.ToolkitID](uint64(tToolkit + 1))
 		}, false},
 		// A user-started Test call outside any run (issue 1557): its context
 		// binds no agent and freezes no reference, so it is denied in governed
@@ -557,9 +557,9 @@ func TestBindingAndToolkitDriftAfterAdmissionDenies(t *testing.T) {
 		reason string
 	}{
 		"binding moved to another version": {func(w *world) {
-			w.bindings.binding.ApplicationVersionID = objectids.ApplicationVersionIDFromTestNumber(5)
+			w.bindings.binding.ApplicationVersionID = objectids.V4FromTestNumber[objectids.ApplicationVersionID](5)
 		}, "binding_scope_mismatch"},
-		"binding of another application": {func(w *world) { w.bindings.binding.ApplicationID = objectids.ApplicationIDFromTestNumber(9) }, "binding_scope_mismatch"},
+		"binding of another application": {func(w *world) { w.bindings.binding.ApplicationID = objectids.V4FromTestNumber[objectids.ApplicationID](9) }, "binding_scope_mismatch"},
 		"run of no application": {func(w *world) {
 			w.context.ApplicationID, w.context.ApplicationVersionID = objectids.ApplicationID{}, objectids.ApplicationVersionID{}
 		}, "agent_missing"},

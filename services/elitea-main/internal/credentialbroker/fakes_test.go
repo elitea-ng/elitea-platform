@@ -82,27 +82,27 @@ func newWorld() *world {
 	return &world{
 		pins: &fakePins{pin: profile.Pin{ExecutionID: tExecution, Profile: profile.ProfileGoverned, PolicyRevisionID: tRevision, PolicyDigest: tPolicyDigest}},
 		references: &fakeReferences{refs: map[string]credentialgrant.CredentialReference{
-			tReference: {ID: tReference, TenantProjectID: objectids.ProjectIDFromTestNumber(uint64(tTenant)), Class: credentialgrant.ClassStaticSecret, Backend: secretstore.BackendPGVault,
+			tReference: {ID: tReference, TenantProjectID: objectids.V4FromTestNumber[objectids.ProjectID](uint64(tTenant)), Class: credentialgrant.ClassStaticSecret, Backend: secretstore.BackendPGVault,
 				Locator: "jira_token", ProviderType: "jira", TargetBindingID: tTargetA, Generation: 1, State: credentialgrant.ReferenceActive},
-			tReferenceB: {ID: tReferenceB, TenantProjectID: objectids.ProjectIDFromTestNumber(uint64(tTenant)), Class: credentialgrant.ClassStaticSecret, Backend: secretstore.BackendPGVault,
+			tReferenceB: {ID: tReferenceB, TenantProjectID: objectids.V4FromTestNumber[objectids.ProjectID](uint64(tTenant)), Class: credentialgrant.ClassStaticSecret, Backend: secretstore.BackendPGVault,
 				Locator: "jira_token_b", ProviderType: "jira", TargetBindingID: tTargetB, Generation: 1, State: credentialgrant.ReferenceActive},
 		}},
 		targets: &fakeTargets{targets: map[string]credentialgrant.TargetBinding{
-			tTargetA: {ID: tTargetA, TenantProjectID: objectids.ProjectIDFromTestNumber(uint64(tTenant)), ProviderType: "jira", TargetIdentity: "https://a.example.com", Audience: "api://jira-a"},
-			tTargetB: {ID: tTargetB, TenantProjectID: objectids.ProjectIDFromTestNumber(uint64(tTenant)), ProviderType: "jira", TargetIdentity: "https://b.example.com"},
+			tTargetA: {ID: tTargetA, TenantProjectID: objectids.V4FromTestNumber[objectids.ProjectID](uint64(tTenant)), ProviderType: "jira", TargetIdentity: "https://a.example.com", Audience: "api://jira-a"},
+			tTargetB: {ID: tTargetB, TenantProjectID: objectids.V4FromTestNumber[objectids.ProjectID](uint64(tTenant)), ProviderType: "jira", TargetIdentity: "https://b.example.com"},
 		}},
-		toolkits: &fakeToolkits{binding: credentialgrant.AgentToolkitBinding{AgentBindingID: tBinding, TenantProjectID: objectids.ProjectIDFromTestNumber(uint64(tTenant)), ToolkitID: objectids.ToolkitIDFromTestNumber(uint64(tToolkit)), ToolkitDigest: tToolkitDigest}},
-		bindings: &fakeBindings{binding: identity.AgentIdentityBinding{ID: tBinding, TenantProjectID: objectids.ProjectIDFromTestNumber(uint64(tTenant)), ApplicationID: objectids.ApplicationIDFromTestNumber(3), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(4),
+		toolkits: &fakeToolkits{binding: credentialgrant.AgentToolkitBinding{AgentBindingID: tBinding, TenantProjectID: objectids.V4FromTestNumber[objectids.ProjectID](uint64(tTenant)), ToolkitID: objectids.V4FromTestNumber[objectids.ToolkitID](uint64(tToolkit)), ToolkitDigest: tToolkitDigest}},
+		bindings: &fakeBindings{binding: identity.AgentIdentityBinding{ID: tBinding, TenantProjectID: objectids.V4FromTestNumber[objectids.ProjectID](uint64(tTenant)), ApplicationID: objectids.V4FromTestNumber[objectids.ApplicationID](3), ApplicationVersionID: objectids.V4FromTestNumber[objectids.ApplicationVersionID](4),
 			DefinitionDigest: tDefinition, State: identity.BindingActive, RevocationEpoch: 2}},
 		grants: &fakeGrants{grants: []credentialgrant.CredentialUseGrant{{
-			ID: tGrant, TenantProjectID: objectids.ProjectIDFromTestNumber(uint64(tTenant)), AgentBindingID: tBinding, ToolkitID: objectids.ToolkitIDFromTestNumber(uint64(tToolkit)),
+			ID: tGrant, TenantProjectID: objectids.V4FromTestNumber[objectids.ProjectID](uint64(tTenant)), AgentBindingID: tBinding, ToolkitID: objectids.V4FromTestNumber[objectids.ToolkitID](uint64(tToolkit)),
 			CredentialReferenceID: tReference, TargetBindingID: tTargetA,
 			Capabilities: []credentialgrant.Capability{credentialgrant.CapUse}, OperationScopes: []string{tOperation},
 			Obligations: []string{credentialgrant.ObligationAuditSync}, State: credentialgrant.GrantActive, Epoch: 4, ExpiresAt: &expires,
 		}}},
 		mandates: &fakeMandates{mandates: map[string]mandate.Mandate{}},
 		delegations: &fakeDelegations{delegations: map[string]mandate.Delegation{tDelegation: {
-			ID: tDelegation, TenantProjectID: objectids.ProjectIDFromTestNumber(uint64(tTenant)), Issuer: "https://login.microsoftonline.com/t/v2.0", TenantID: "t",
+			ID: tDelegation, TenantProjectID: objectids.V4FromTestNumber[objectids.ProjectID](uint64(tTenant)), Issuer: "https://login.microsoftonline.com/t/v2.0", TenantID: "t",
 			SubjectObjectID: "oid-7", AgentBindingID: tBinding, Audiences: []string{"api://middle"}, ExpiresAt: expires,
 			State: mandate.StateActive, RevocationEpoch: 1,
 		}}},
@@ -117,15 +117,15 @@ func newWorld() *world {
 			credentialgrant.ClassDynamicLease: {"lease"},
 		}},
 		context: securitycontext.Context{
-			PolicyRevisionID: tRevision, PolicyDigest: runtimedomain.Digest(tPolicyDigest), TenantProjectID: objectids.ProjectIDFromTestNumber(uint64(tTenant)),
+			PolicyRevisionID: tRevision, PolicyDigest: runtimedomain.Digest(tPolicyDigest), TenantProjectID: objectids.V4FromTestNumber[objectids.ProjectID](uint64(tTenant)),
 			SubjectPrincipalRef: strconv.FormatInt(tUser, 10), AgentBindingID: tBinding, AgentBindingEpoch: 2,
 			MandateID: tMandate, MandateEpoch: 5,
 			Caller: securitycontext.Caller{AuthenticationSource: "session"}, DefinitionDigest: runtimedomain.Digest(tDefinition),
 			ActorChain: []securitycontext.ActorLink{{Kind: "user", Ref: "7"}}, IssuedAt: tNow,
 			// The version admission ran and the reference it froze (#1119).
-			ApplicationID: objectids.ApplicationIDFromTestNumber(3), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(4),
+			ApplicationID: objectids.V4FromTestNumber[objectids.ApplicationID](3), ApplicationVersionID: objectids.V4FromTestNumber[objectids.ApplicationVersionID](4),
 			CredentialReferences: []securitycontext.CredentialReference{{
-				ToolkitID: objectids.ToolkitIDFromTestNumber(uint64(tToolkit)), CredentialReferenceID: tReference, TargetBindingID: tTargetA, Generation: 1,
+				ToolkitID: objectids.V4FromTestNumber[objectids.ToolkitID](uint64(tToolkit)), CredentialReferenceID: tReference, TargetBindingID: tTargetA, Generation: 1,
 				ToolkitDigest: runtimedomain.Digest(tToolkitDigest),
 			}},
 		},
@@ -135,7 +135,7 @@ func newWorld() *world {
 // withMandate stores a mandate for the context's mandate id.
 func (w *world) withMandate(kind mandate.Kind) *world {
 	m := mandate.Mandate{
-		ID: tMandate, TenantProjectID: objectids.ProjectIDFromTestNumber(uint64(tTenant)), Kind: kind, AgentBindingID: tBinding, OperationScopes: []string{tOperation},
+		ID: tMandate, TenantProjectID: objectids.V4FromTestNumber[objectids.ProjectID](uint64(tTenant)), Kind: kind, AgentBindingID: tBinding, OperationScopes: []string{tOperation},
 		NotBefore: tNow.Add(-time.Hour), ExpiresAt: tNow.Add(time.Hour), State: mandate.StateActive, RevocationEpoch: 5,
 		ApprovedBy: strconv.FormatInt(tApprover, 10),
 	}
@@ -184,12 +184,12 @@ func (w *world) request(t *testing.T) RedeemRequest {
 	return RedeemRequest{
 		Run: ClaimedRun{
 			ExecutionID: tExecution, Generation: tGeneration, ClaimID: "claim-1", WorkloadID: tWorkload,
-			TenantProjectID: objectids.ProjectIDFromTestNumber(uint64(tTenant)), ActorID: "7",
+			TenantProjectID: objectids.V4FromTestNumber[objectids.ProjectID](uint64(tTenant)), ActorID: "7",
 			ConversationUUID: "5f5a1ad4-2b30-4a54-9b7f-2d05a0d3f6c1", ResponseMessageID: "6f5a1ad4-2b30-4a54-9b7f-2d05a0d3f6c2",
 			ContextBytes: encoded, ContextDigest: ref.Digest,
 		},
 		Invocation: BoundToolInvocation{
-			InvocationID: tInvocation, ToolCallID: "call-1", ToolkitID: objectids.ToolkitIDFromTestNumber(uint64(tToolkit)), OperationID: tOperation,
+			InvocationID: tInvocation, ToolCallID: "call-1", ToolkitID: objectids.V4FromTestNumber[objectids.ToolkitID](uint64(tToolkit)), OperationID: tOperation,
 			ResourceRef: "jira:project/KEY", ArgumentsDigest: [32]byte{0x01}, CredentialReferenceID: tReference,
 		},
 		SecurityContextDigest: ref.Digest,

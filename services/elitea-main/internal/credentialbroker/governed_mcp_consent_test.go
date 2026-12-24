@@ -111,14 +111,14 @@ func TestAnMCPAuthorizationReferenceStartsTheConsentItNames(t *testing.T) {
 
 	flow := &consentFlow{tokens: tokens, token: a.token, started: map[string]provideroauth.StartRequest{}}
 	router := consentRoutes(t, flow, refs)
-	body := fmt.Sprintf(`{"project_id":%q,"authorization_reference":%q}`, objectids.ProjectIDFromTestNumber(uint64(tTenant)).String(), denial.AuthorizationReference)
+	body := fmt.Sprintf(`{"project_id":%q,"authorization_reference":%q}`, objectids.V4FromTestNumber[objectids.ProjectID](uint64(tTenant)).String(), denial.AuthorizationReference)
 
 	if rec := asCaller(router, tUser+1, http.MethodPost, "/credential_consent/mcp:start", body); rec.Code != http.StatusBadRequest || flow.starts != 0 {
 		t.Fatalf("another user's start: status %d, starts %d", rec.Code, flow.starts)
 	}
 	for name, refused := range map[string]string{
-		"with binding ids": fmt.Sprintf(`{"project_id":%q,"authorization_reference":%q,"target_binding_id":%q}`, objectids.ProjectIDFromTestNumber(uint64(tTenant)).String(), denial.AuthorizationReference, tTargetB),
-		"another project":  fmt.Sprintf(`{"project_id":%q,"authorization_reference":%q}`, objectids.ProjectIDFromTestNumber(uint64(tTenant+1)).String(), denial.AuthorizationReference),
+		"with binding ids": fmt.Sprintf(`{"project_id":%q,"authorization_reference":%q,"target_binding_id":%q}`, objectids.V4FromTestNumber[objectids.ProjectID](uint64(tTenant)).String(), denial.AuthorizationReference, tTargetB),
+		"another project":  fmt.Sprintf(`{"project_id":%q,"authorization_reference":%q}`, objectids.V4FromTestNumber[objectids.ProjectID](uint64(tTenant+1)).String(), denial.AuthorizationReference),
 	} {
 		if rec := asCaller(router, tUser, http.MethodPost, "/credential_consent/mcp:start", refused); rec.Code != http.StatusBadRequest || flow.starts != 0 {
 			t.Fatalf("%s: status %d, starts %d", name, rec.Code, flow.starts)
@@ -143,7 +143,7 @@ func TestAnMCPAuthorizationReferenceStartsTheConsentItNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	state := authURL.Query().Get("state")
-	want := provideroauth.StartRequest{UserID: tUser, Provider: "mcp", TenantProjectID: objectids.ProjectIDFromTestNumber(uint64(tTenant)), AgentBindingID: tBinding, TargetBindingID: tTargetA}
+	want := provideroauth.StartRequest{UserID: tUser, Provider: "mcp", TenantProjectID: objectids.V4FromTestNumber[objectids.ProjectID](uint64(tTenant)), AgentBindingID: tBinding, TargetBindingID: tTargetA}
 	if got := flow.started[state]; got != want {
 		t.Fatalf("started %+v, want %+v", got, want)
 	}
