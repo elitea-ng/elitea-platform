@@ -80,8 +80,8 @@ func (h *Handler) holdsModerationPermission(ctx context.Context) bool {
 // Marketplace existed, once per process after the first success.
 func (h *Handler) ensureListings(ctx context.Context) {
 	h.listingsOnce.Do(func() {
-		publicID, _ := strconv.ParseInt(publicProjectIDOrDefault(), 10, 64)
-		h.listingsBackfill = marketplace.NewBackfill(h.pool, publicTenantSchema(), objectids.ProjectIDFromInt64(publicID))
+		publicID, _ := objectids.Param[objectids.ProjectID](publicProjectIDOrDefault())
+		h.listingsBackfill = marketplace.NewBackfill(h.pool, publicTenantSchema(), publicID)
 	})
 	if err := h.listingsBackfill.Ensure(ctx); err != nil {
 		slog.WarnContext(ctx, "marketplace: backfill of the listings failed; reads go on with what exists", "error", err)
@@ -96,30 +96,33 @@ func (h *Handler) MarketplaceSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	projectID := parseProjectID(chi.URLParam(r, "projectID"))
-	if projectID <= 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid project id"})
+	if !projectID.Valid() {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "project not found"})
 		return
 	}
 	values := r.URL.Query()
 	params := marketplace.SearchParams{
-		ProjectID: objectids.ProjectIDFromInt64(projectID), UserID: callerUserID(ctx), PublicSchema: publicTenantSchema(),
+		ProjectID: projectID, UserID: callerUserID(ctx), PublicSchema: publicTenantSchema(),
 		Kind: values.Get("kind"), Query: strings.TrimSpace(values.Get("query")),
 		Categories: csvParam(values, "category"), Tags: csvParam(values, "tag"), Requires: csvParam(values, "requires"),
 		MaxTier: values.Get("max_tier"), Sort: values.Get("sort"),
 		HiredHere: parseBoolParam(values.Get("hired_here")), FeaturedOnly: parseBoolParam(values.Get("featured")),
 	}
-	for _, field := range []struct {
-		name string
-		into *int64
-	}{{"publisher_id", &params.PublisherID}, {"entity_id", &params.EntityID}} {
-		if raw := values.Get(field.name); raw != "" {
-			parsed, err := strconv.ParseInt(raw, 10, 64)
-			if err != nil || parsed <= 0 {
-				writeMarketplaceParamError(w, &marketplace.ParamError{Param: field.name, Message: "must be a positive integer"})
-				return
-			}
-			*field.into = parsed
+	if raw := values.Get("publisher_id"); raw != "" {
+		parsed, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || parsed <= 0 {
+			writeMarketplaceParamError(w, &marketplace.ParamError{Param: "publisher_id", Message: "must be a positive integer"})
+			return
 		}
+		params.PublisherID = parsed
+	}
+	if raw := values.Get("entity_id"); raw != "" {
+		parsed, ok := objectids.Param[objectids.ObjectID](raw)
+		if !ok {
+			writeMarketplaceParamError(w, &marketplace.ParamError{Param: "entity_id", Message: "must be an id"})
+			return
+		}
+		params.EntityID = parsed
 	}
 	if raw := values.Get("min_rating"); raw != "" {
 		parsed, err := strconv.ParseFloat(raw, 64)
@@ -170,13 +173,13 @@ func (h *Handler) MarketplaceListing(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	projectID := parseProjectID(chi.URLParam(r, "projectID"))
 	listingID, err := strconv.ParseInt(chi.URLParam(r, "listingID"), 10, 64)
-	if projectID <= 0 || err != nil || listingID <= 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid project or listing id"})
+	if !projectID.Valid() || err != nil || listingID <= 0 {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "listing not found"})
 		return
 	}
 	h.ensureListings(ctx)
 	detail, err := marketplace.Get(ctx, h.pool, marketplace.GetParams{
-		ListingID: listingID, ProjectID: objectids.ProjectIDFromInt64(projectID), UserID: callerUserID(ctx), PublicSchema: publicTenantSchema(),
+		ListingID: listingID, ProjectID: projectID, UserID: callerUserID(ctx), PublicSchema: publicTenantSchema(),
 		Moderator: h.holdsModerationPermission(ctx),
 	})
 	if errors.Is(err, marketplace.ErrNotFound) {
@@ -202,13 +205,13 @@ func (h *Handler) MarketplaceOrigin(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	applicationID, err := strconv.ParseInt(chi.URLParam(r, "applicationID"), 10, 64)
-	if err != nil || applicationID <= 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid application id"})
+	applicationID, appOK := objectids.Param[objectids.ApplicationID](chi.URLParam(r, "applicationID"))
+	if !appOK {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "the agent was not hired from the marketplace"})
 		return
 	}
-	origin, err := marketplace.GetOrigin(ctx, h.pool, schema, objectids.ApplicationIDFromInt64(applicationID), marketplace.OriginLookup{
-		ProjectID: objectids.ProjectIDFromInt64(parseProjectID(chi.URLParam(r, "projectID"))), PublicProjectID: publicProjectIDOrDefault(),
+	origin, err := marketplace.GetOrigin(ctx, h.pool, schema, applicationID, marketplace.OriginLookup{
+		ProjectID: parseProjectID(chi.URLParam(r, "projectID")), PublicProjectID: publicProjectIDOrDefault(),
 	})
 	if errors.Is(err, marketplace.ErrNotFound) {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "the agent was not hired from the marketplace"})
