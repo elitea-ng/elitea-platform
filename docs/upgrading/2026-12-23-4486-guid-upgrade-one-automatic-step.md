@@ -1,6 +1,6 @@
 # The upgrade to GUIDs: one automatic step, and what outside systems must change (#4486, #4487, #4459, #4479, #4480)
 
-This note replaces three notes of the same change that were never released: "what stops working" (#4486), "budget counters, agent state and ended runs" (#4479) and "audit chains and SIEM schema v2" (#4480). It also makes the preparation steps of the two earlier notes on GUIDs (#4471: `STORAGE_GUID_COPIES`, #4472: `vector-guid-keys --run --since`) unnecessary. Those notes are not changed: they are history, and you may still follow them to shorten the window.
+This one note covers the whole change to GUIDs. It replaces the notes of the same change that were never released: "what stops working" (#4486), "budget counters, agent state and ended runs" (#4479), "audit chains and SIEM schema v2" (#4480), "the gateway, the scheduler, the sub-app host and the egress proxy" (#4477), "the vector store, Inventory, DeepWiki and the code runner" (#4477) and "Entra sponsor groups" (#4475). It also makes the preparation steps of the two earlier notes on GUIDs (#4471: `STORAGE_GUID_COPIES`, #4472: `vector-guid-keys --run --since`) unnecessary. Those notes are not changed: they are history, and you may still follow them to shorten the window.
 
 ## What changes
 
@@ -27,7 +27,7 @@ The platform is **down** from the first server stop to the end of the open step.
 | Rollback | **Never** use `--atomic`, `--rollback-on-failure`, `helm rollback` or an automatic rollback of Argo CD across this upgrade. An old image refuses to start on the converted database. Before the swap the job returns the platform by itself. The Argo CD Applications of this repository set `retry.limit: 0`. |
 | After the swap | There is **no automatic return**: a new server may already have written. If the open step fails, the platform stays in maintenance, the old database is kept as `<name>_pre_guid`, and the exit code is `7`. Fix the cause and run the open step again. |
 | Clean-up | For `upgrade.keepDays` (default 14) the old database, the old file names, the numeric vector keys and the old counters stay. A daily job then removes them. Keep your own backups: the old database is not one. |
-| Keep the mapping | The mapping of old numbers to GUIDs is the table `elitea_audit.guid_number_map` in the converted database. Only the owner role can read it, and it is in every backup. Its SHA-256 is in the closing events of the old audit chains. `elitea-migrate upgrade mapping-export` writes it as a file. Keep it as long as the audit evidence and as long as an outside system may hold an old number. |
+| Keep the mapping | The mapping of old numbers to GUIDs is the table `elitea_audit.guid_number_map` in the converted database. Only the owner role can read it. The platform role gets a read right for one purpose, to find the old database of a project in a legacy PgVector store. The table is in every backup. How to look up an old number is in [Object ids and client contract 2.0](https://github.com/elitea-ng/elitea-platform/blob/main/apps/elitea-docs/src/content/docs/reference/object-ids.mdx). Its SHA-256 is in the closing events of the old audit chains. `elitea-migrate upgrade mapping-export` writes it as a file. Keep it as long as the audit evidence and as long as an outside system may hold an old number. |
 
 ## Decided by rule, not by a question
 
@@ -35,9 +35,25 @@ The platform is **down** from the first server stop to the end of the open step.
 - **An old number in a setting** (`ELITEA_AI_PROJECT_ID` and its aliases, `SUPPORT_PROJECT_ID`): the upgrade translates it with the mapping and stores the GUID in the database. The new elitea-main uses the stored GUID and logs it. The LLM gateway and the web app read the setting themselves and cannot use a number, so **after the upgrade set the GUID**: put it in `platform.aiProjectId` (Helm), in `ELITEA_AI_PROJECT_ID` (compose), and in `SUPPORT_PROJECT_ID` if you set that. Read the GUID from the log of elitea-main or with `SELECT id, name FROM centry.project ORDER BY name`. Until then the gateway serves no shared model of the public project. A number that named no project is ignored. A fresh install has no number: set the GUID of the public project once it exists.
 - **A reference to an object that no longer exists:** the rule that the list of id columns gives for that column.
 
+## Settings and services that name a project
+
+The services that read an id now read only the GUID in lower case with dashes. A number is refused.
+
+| What | What changes | What to do |
+| --- | --- | --- |
+| `ELITEA_AI_PROJECT_ID` of the LLM gateway (`platform.aiProjectId` on Helm) | The gateway reads it strictly. A number, upper case or the all-zero GUID in the variable stops the gateway at start with a message that names it. An unset or empty value means "no shared project". On Helm, while `platform.aiProjectId` still holds an old number, the chart gives the gateway no value, so the gateway starts and serves no shared model. | Set the GUID of the public project after the upgrade. The chart value fills all copies. |
+| `ELITEA_ENTRA_AGENT_ID_SPONSOR_GROUPS` | The key of a project is its GUID: `default=<group id>,<project GUID>=<group id>`. The upgrade does **not** translate this setting. A key that is a number stops elitea-main at start with the error `sponsor group key ... must be "default" or a project GUID`. | Keep only the `default=` entry for the upgrade. Add the project GUIDs after the upgrade (the project page and `GET /api/v2/projects` show them). A deployment with the `default` group alone changes nothing. |
+| The identity header `X-Elitea-Project-Id` and the member budget scope | They carry the GUID. A member scope is `<project GUID>:<user number>`. The budget subjects in NATS are `gateway.budget.counter.<scope>.<scope id>.<period>`. | Nothing. The upgrade moves the counters. |
+| The grant and scope token that elitea-main sends with a gateway call | Version 2. The project is the 16 bytes of the GUID. Version 1 is refused. | Update elitea-main and the gateway together. The chart does this. |
+| Schemas of projects | `p_` and the 32 hexadecimal digits of the GUID, not `p_7`. | Update your own queries and monitors. |
+| `egress-test-token` | Takes `-project <GUID>`. | Update your scripts. |
+| elitea-vector | Reads and writes the keys `project_guid` and `toolkit_guid` only. The upgrade copies every old point to the new keys with its vector. Old points stay for the keep time, then the clean-up deletes them. | Nothing. Qdrant needs room for the copies until then. |
+| DeepWiki and Inventory | One migration each (`0013_guid_ids` and `0014_guid_ids`) gives every `project_id` and `application_id` column the type `uuid`. The upgrade converts their rows, also when a service has a database of its own. Every wiki and graph is kept. | Run the migrations of both services after the upgrade, as always. A migration that stops because a table still holds numbers says that the upgrade did not run: run it first. |
+
+
 ## When the upgrade stops
 
-A stop is a clear log line before the swap, and everything is as it was. Only these cases need a person, because no rule can settle them without losing data: a stored secret that does not open; two objects that store the same GUID elsewhere; a required reference to an object that does not exist where no rule is given; an audit export that stays behind because its receiver is dead; a valid definition digest (a governed agent) until the server query for it is in your build; DeepWiki or Inventory with a database of their own.
+A stop is a clear log line before the swap, and everything is as it was. Only these cases need a person, because no rule can settle them without losing data: a stored secret that does not open; two objects that store the same GUID elsewhere; a required reference to an object that does not exist where no rule is given; an audit export that stays behind because its receiver is dead; a column of DeepWiki, Inventory or the agent-state database that holds neither a number nor a GUID.
 
 ## What each outside person must do
 
