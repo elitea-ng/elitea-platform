@@ -161,6 +161,8 @@ services:
   # ── Infrastructure ──────────────────────────────────────────────────────────
 
   postgres:
+    labels:
+      elitea.upgrade.writer: "false"
     # Plain PostgreSQL: nothing on this stack needs the `vector` extension
     # (#1359, 2026-10-21). Every dense vector — the worker's indexes, DeepWiki's
     # and Inventory's — lives in Qdrant behind elitea-vector (below), and no
@@ -207,6 +209,8 @@ services:
       retries: 10
 
   pgbouncer:
+    labels:
+      elitea.upgrade.writer: "false"
     # The Postgres pooler elitea-main sits behind (issue #964).
     #
     # Transaction mode: main's client connections are NOT one per server
@@ -256,6 +260,8 @@ services:
   # readiness probe is the `nats-health` sidecar below, which reads /healthz
   # on the monitoring port from outside. Wait on `nats-health`, not on `nats`.
   nats:
+    labels:
+      elitea.upgrade.writer: "false"
     image: nats:2.12.0
     restart: unless-stopped
     command: ["-c", "/etc/nats-config/nats.conf"]
@@ -270,6 +276,8 @@ services:
   # and its standard library carries an HTTP client (trixie-slim has no curl or
   # wget). SIGINT stops it at once: Python handles SIGINT, not SIGTERM, as PID 1.
   nats-health:
+    labels:
+      elitea.upgrade.writer: "false"
     image: docker.io/library/python:3.12.16-slim-trixie
     restart: unless-stopped
     command: ["python3", "-c", "import time; time.sleep(1 << 30)"]
@@ -369,6 +377,98 @@ services:
         condition: service_healthy
     restart: "no"
 
+  # ── The one automatic upgrade (ADR-0068, Amendment 2) ────────────────────────
+  # `compose up -d` is the upgrade. This job runs first: every writer below
+  # waits for it (`elitea-upgrade`, service_completed_successfully), and the
+  # post step (`elitea-upgrade-open`) runs last.
+  #
+  #   * A fresh volume or a database that is already converted: it runs the
+  #     ordinary migrations and ends. It needs no socket and stops nothing.
+  #   * A database of an older release: it stops the writers of this project
+  #     through the container socket, proves that nothing can write, converts a
+  #     COPY of each database, checks it, and swaps the names. Before the swap any
+  #     failure starts the old containers again (exit 6). After the swap it only
+  #     goes forward (exit 7).
+  #
+  # Which containers it stops: every container of this compose project except
+  # the stores, the pooler and the mocks. The labels below say it for this file
+  # (`elitea.upgrade.writer`: "true" stops, "false" stays); the containers of an
+  # older file carry no label, so the job also knows the names of the services
+  # that stay (internal/upgrade/fence_engine.go, composeKeep).
+  # scripts/ci/check-native-stack-parity.mjs keeps the two lists equal and keeps
+  # the order of this file: every writer waits for this job.
+  #
+  # SECURITY: the container socket is ROOT on the host. The job runs as root
+  # inside its container to read it, and it only lists, stops and starts. Prefer
+  # a socket proxy that allows nothing else. With podman, give the path of the
+  # podman API socket in ELITEA_CONTAINER_SOCKET_HOST (rootless:
+  # $XDG_RUNTIME_DIR/podman/podman.sock; rootful: /run/podman/podman.sock) and run
+  # `podman system service` (docker-compose talks to it).
+  #
+  # The admin DSN needs CREATEDB: it makes the copy, the scratch databases of the
+  # probe and the small state database (elitea_upgrade). Disk: the copy needs
+  # about the size of the database again, and the conversion about as much on top.
+  elitea-upgrade:
+    image: ghcr.io/elitea-ng/elitea-main:standalone
+    build:
+      context: ..
+      dockerfile: services/elitea-main/Containerfile
+      target: e2e
+    entrypoint: ["/elitea-migrate"]
+    command: ["upgrade"]
+    user: "0:0"
+    labels:
+      elitea.upgrade.writer: "false"
+    environment:
+      # Direct to postgres, as the owner: never through the pooler.
+      DATABASE_URL: "postgres://elitea:elitea@postgres:5432/elitea?sslmode=disable"
+      AGENTSTATE_DATABASE_URL: "postgres://elitea:elitea@postgres:5432/agentstate?sslmode=disable"
+      ELITEA_UPGRADE_ADMIN_DATABASE_URL: "postgres://elitea:elitea@postgres:5432/postgres?sslmode=disable"
+      ELITEA_APP_ROLE: "elitea_app"
+      ELITEA_SCHEDULER_ROLE: "elitea_scheduler"
+      ELITEA_UPGRADE_WINDOW_MAX_SECONDS: "${ELITEA_UPGRADE_WINDOW_MAX_SECONDS:-14400}"
+      ELITEA_UPGRADE_DRAIN_RUNS_SECONDS: "${ELITEA_UPGRADE_DRAIN_RUNS_SECONDS:-600}"
+      ELITEA_UPGRADE_KEEP_DAYS: "${ELITEA_UPGRADE_KEEP_DAYS:-14}"
+      ELITEA_CONTAINER_SOCKET: /run/container.sock
+      # The vault key opens every stored secret before it is moved.
+      SECRETS_MASTER_KEY: "${SECRETS_MASTER_KEY:-}"
+      STORAGE_BACKEND: "s3"
+      STORAGE_CONTAINER: "elitea-artifacts"
+      S3_ENDPOINT_URL: "http://rustfs:9000"
+      S3_ACCESS_KEY: "elitea"
+      S3_SECRET_KEY: "elitea-dev-secret"
+      S3_REGION: "us-east-1"
+      S3_FORCE_PATH_STYLE: "true"
+      ELITEA_RUNTIME_NATS_URL: "nats://nats:4222"
+      ELITEA_VECTOR_GRPC_TARGET: "elitea-vector:9470"
+      ELITEA_VECTOR_GRPC_CLIENT_CERT_FILE: /run/elitea-vector-client/main-client.crt
+      ELITEA_VECTOR_GRPC_CLIENT_KEY_FILE: /run/elitea-vector-client/main-client.key
+      ELITEA_VECTOR_GRPC_CA_FILE: /run/elitea-vector-client/runtime-ca.crt
+    volumes:
+      - ${ELITEA_CONTAINER_SOCKET_HOST:-/var/run/docker.sock}:/run/container.sock
+      - ./certs/vector/main-client.crt:/run/elitea-vector-client/main-client.crt:ro
+      - ./certs/vector/main-client.key:/run/elitea-vector-client/main-client.key:ro
+      - ./certs/vector/runtime-ca.crt:/run/elitea-vector-client/runtime-ca.crt:ro
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      nats-health:
+        condition: service_healthy
+      nats-bootstrap:
+        condition: service_completed_successfully
+      rustfs-bucket-init:
+        condition: service_completed_successfully
+      # The new image, and up before the window: the vector stamp pass calls it.
+      # It writes only when a stopped writer asks.
+      elitea-vector:
+        condition: service_healthy
+    # The job writes its record in the time that a stop gives it (the record of a
+    # run is what the next instance resumes from).
+    stop_grace_period: 3m
+    restart: "no"
+
   elitea-migrate:
     image: ghcr.io/elitea-ng/elitea-main:standalone
     build:
@@ -393,6 +493,8 @@ services:
       ELITEA_APP_ROLE: "elitea_app"
       ELITEA_SCHEDULER_ROLE: "elitea_scheduler"
     depends_on:
+      elitea-upgrade:
+        condition: service_completed_successfully
       db-init:
         condition: service_completed_successfully
     restart: "no"
@@ -408,11 +510,15 @@ services:
     environment:
       AGENTSTATE_DATABASE_URL: "postgres://elitea:elitea@postgres:5432/agentstate?sslmode=disable"
     depends_on:
+      elitea-upgrade:
+        condition: service_completed_successfully
       db-init:
         condition: service_completed_successfully
     restart: "no"
 
   rustfs:
+    labels:
+      elitea.upgrade.writer: "false"
     image: docker.io/rustfs/rustfs:1.0.0
     restart: unless-stopped
     environment:
@@ -470,6 +576,8 @@ services:
   # the container port: a remapped host port would put a port in the issuer that
   # is not reachable inside the compose network.
   oidc-mock:
+    labels:
+      elitea.upgrade.writer: "false"
     image: ghcr.io/geigerzaehler/oidc-provider-mock:latest
     restart: unless-stopped
     networks:
@@ -520,6 +628,8 @@ services:
   # GATEWAY_IDENTITY_SECRET is the one hard requirement: startupIdentityCheck
   # exits 1 when it is empty, short or a placeholder (#2958, #2959).
   elitea-llm-gateway:
+    labels:
+      elitea.upgrade.writer: "true"
     image: ghcr.io/elitea-ng/elitea-llm-gateway:standalone
     # Build context is the repository ROOT: the module replaces
     # libs/go/egresslib, which sits outside services/elitea-llm-gateway. The
@@ -670,6 +780,8 @@ services:
       # is not published: only elitea-main holds the admitted client cert.
       - "${STANDALONE_GATEWAY_PORT:-8085}:8083"
     depends_on:
+      elitea-upgrade:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       # The credential client material must be in its volume before the
@@ -713,6 +825,8 @@ services:
   # /v1/chat/completions to the credential's api_base, which is therefore
   # http://llm-mock:8090 with no path.
   llm-mock:
+    labels:
+      elitea.upgrade.writer: "false"
     image: ghcr.io/elitea-ng/elitea-mock-llm:standalone
     build:
       context: ./mock-llm
@@ -761,6 +875,8 @@ services:
   # the journal and state reads a test makes from the host, the same reason
   # llm-mock publishes one.
   qtest-mock:
+    labels:
+      elitea.upgrade.writer: "false"
     image: ghcr.io/elitea-ng/elitea-mock-qtest:standalone
     build:
       context: ./qtest-mock
@@ -802,6 +918,8 @@ services:
   # published port below exists for the journal and state reads a test makes
   # from the host, the same reason llm-mock and qtest-mock publish one.
   ado-mock:
+    labels:
+      elitea.upgrade.writer: "false"
     image: ghcr.io/elitea-ng/elitea-mock-ado:standalone
     build:
       context: ./ado-mock
@@ -863,6 +981,8 @@ services:
   # store is the mcp-mock-trust bundle, which starts from the public roots
   # (docker-compose.standalone-rust-agent.yml, SSL_CERT_FILE; #1203).
   llm-real:
+    labels:
+      elitea.upgrade.writer: "false"
     image: ghcr.io/elitea-ng/elitea-e2e-llm:v0.1.0@sha256:1b11aa30481ffee8c8e823aeae712b7926a3422f689e1c49f45f5c208329b843
     profiles: ["real-llm"]
     volumes:
@@ -891,6 +1011,8 @@ services:
   # OTEL collector (issue #250) — see deploy/otel-collector-config.yaml for
   # the debug/file-exporter scope-boundary rationale.
   otel-collector:
+    labels:
+      elitea.upgrade.writer: "false"
     image: otel/opentelemetry-collector-contrib:0.166.0
     restart: unless-stopped
     command: ["--config=/etc/otel-collector-config.yaml"]
@@ -901,6 +1023,8 @@ services:
       - "${STANDALONE_OTEL_HTTP_PORT:-14318}:4318" # OTLP HTTP
 
   elitea-main:
+    labels:
+      elitea.upgrade.writer: "true"
     image: ghcr.io/elitea-ng/elitea-main:standalone
     restart: unless-stopped
     # `build:` present so compose builds the tag from this commit instead of
@@ -1412,6 +1536,8 @@ services:
       # public material, so a plain read-only bind mount is correct here.
       - ./runtime/auth.form.yml:/etc/elitea/auth.form.yml:ro
     depends_on:
+      elitea-upgrade:
+        condition: service_completed_successfully
       # main's only database path is the pooler; the pooler waits on
       # postgres. The schema is guaranteed by elitea-migrate below.
       pgbouncer:
@@ -1461,6 +1587,8 @@ services:
   # Direct to postgres, not through pgbouncer, like the migration jobs: its
   # sweeps are short batched statements, and the pooler budget is main's.
   elitea-scheduler:
+    labels:
+      elitea.upgrade.writer: "true"
     image: ghcr.io/elitea-ng/elitea-scheduler:standalone
     build:
       # Repo root: the Containerfile COPYs libs/go/observability from there.
@@ -1477,6 +1605,8 @@ services:
       SYNC_TOMBSTONE_RETENTION_DAYS: "97"
       NOTIFICATION_RETENTION_DAYS: "90"
     depends_on:
+      elitea-upgrade:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       # The tables it sweeps exist only after the shared history ran.
@@ -1522,6 +1652,8 @@ services:
   # mTLS material comes from gen-deepwiki-certs.sh, which
   # `standalone-stack.sh certs` runs after the gateway's, sharing its CA.
   elitea-deepwiki:
+    labels:
+      elitea.upgrade.writer: "true"
     # ELITEA_SUBAPP names the application.
     image: ghcr.io/elitea-ng/elitea-subapp-host:standalone
     build:
@@ -1575,6 +1707,8 @@ services:
       # Installed by runtime-material for this host's uid (65532, key 0600).
       - standalone_runtime_subapp_host:/run/elitea-subapp:ro
     depends_on:
+      elitea-upgrade:
+        condition: service_completed_successfully
       runtime-material:
         condition: service_completed_successfully
       elitea-deepwiki-engine:
@@ -1606,6 +1740,8 @@ services:
     environment:
       ELITEA_DEEPWIKI_DATABASE_URL: "postgresql://elitea:elitea@postgres:5432/elitea"
     depends_on:
+      elitea-upgrade:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       # After db-init, so the first boot's schema bootstrap and this
@@ -1618,6 +1754,8 @@ services:
   # One distroless binary on the socket the Go host dials. No SPI, no TLS, no
   # identity: the socket is reachable only through the shared volume.
   elitea-deepwiki-engine:
+    labels:
+      elitea.upgrade.writer: "true"
     image: ghcr.io/elitea-ng/elitea-deepwiki-engine-native:standalone
     build:
       context: ..
@@ -1671,6 +1809,8 @@ services:
       # Installed by runtime-material (owner 10001, key 0600).
       - standalone_runtime_subapp:/run/elitea-subapp:ro
     depends_on:
+      elitea-upgrade:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       elitea-deepwiki-migrate:
@@ -1704,6 +1844,8 @@ services:
   # no sidecar at all. Two fixture runners, kept in step by hand — the trap
   # DeepWiki records.)
   elitea-inventory:
+    labels:
+      elitea.upgrade.writer: "true"
     image: ghcr.io/elitea-ng/elitea-subapp-host:standalone
     build:
       context: ..
@@ -1765,6 +1907,8 @@ services:
       # Installed by runtime-material for this host's uid (65532, key 0600).
       - standalone_runtime_subapp_host:/run/elitea-subapp:ro
     depends_on:
+      elitea-upgrade:
+        condition: service_completed_successfully
       runtime-material:
         condition: service_completed_successfully
       elitea-inventory-engine:
@@ -1799,6 +1943,8 @@ services:
     environment:
       ELITEA_INVENTORY_DATABASE_URL: "postgresql://elitea:elitea@postgres:5432/elitea"
     depends_on:
+      elitea-upgrade:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       # After db-init, so the first boot's schema bootstrap and this
@@ -1816,6 +1962,8 @@ services:
   # the engine clones repositories itself, so the git allowlist below applies
   # and ELITEA_INVENTORY_GIT_ALLOWLIST should equal elitea-main's).
   elitea-inventory-engine:
+    labels:
+      elitea.upgrade.writer: "true"
     image: ghcr.io/elitea-ng/elitea-inventory-engine:local
     build:
       context: ..
@@ -1858,6 +2006,8 @@ services:
       # Installed by runtime-material (owner 10001, key 0600).
       - standalone_runtime_subapp:/run/elitea-subapp:ro
     depends_on:
+      elitea-upgrade:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       elitea-inventory-migrate:
@@ -1882,6 +2032,8 @@ services:
   # wrapped only to read it from the file, so the value never sits in this
   # file or in `compose config` output.
   qdrant:
+    labels:
+      elitea.upgrade.writer: "false"
     image: docker.io/qdrant/qdrant:v1.19.2
     entrypoint: ["/bin/sh", "-c"]
     command:
@@ -1913,6 +2065,8 @@ services:
   # and a deleted project's vectors (ADR-0031 decision 4; the
   # ELITEA_VECTOR_GRPC_* block on elitea-main above).
   elitea-vector:
+    labels:
+      elitea.upgrade.writer: "false"
     image: ghcr.io/elitea-ng/elitea-vector:standalone
     build:
       context: ..
@@ -1960,6 +2114,8 @@ services:
     restart: unless-stopped
 
   elitea-web:
+    labels:
+      elitea.upgrade.writer: "true"
     image: ghcr.io/elitea-ng/elitea-web:standalone
     restart: unless-stopped
     build:
@@ -1995,6 +2151,8 @@ services:
       # deployment the two are the same number and nothing diverges.
       VITE_PUBLIC_PROJECT_ID: "${VITE_PUBLIC_PROJECT_ID:-99}"
     depends_on:
+      elitea-upgrade:
+        condition: service_completed_successfully
       elitea-main:
         condition: service_healthy
     healthcheck:
@@ -2058,6 +2216,8 @@ services:
   # agent-token producer of its own, so without this service an admitted run
   # streams nothing and ends in a terminal failure.
   elitea-worker:
+    labels:
+      elitea.upgrade.writer: "true"
     # The native Rust worker; docker-compose.standalone-rust-agent.yml (always
     # applied by deploy/scripts/standalone-stack.sh) sets its command, config
     # and mounts. The image and build live here so that every compose file set
@@ -2088,6 +2248,8 @@ services:
       # prepared by the init service rather than assumed.
       - standalone_worker_spool:/var/lib/elitea-worker/output-spool
     depends_on:
+      elitea-upgrade:
+        condition: service_completed_successfully
       runtime-material:
         condition: service_completed_successfully
       worker-spool-init:
@@ -2099,6 +2261,77 @@ services:
       elitea-main:
         condition: service_healthy
     restart: unless-stopped
+
+  # The post step of the upgrade: it waits for the new writers, starts a service
+  # that compose left stopped, runs the light health check and puts the
+  # maintenance value back. It does nothing when there is no run to open.
+  elitea-upgrade-open:
+    image: ghcr.io/elitea-ng/elitea-main:standalone
+    build:
+      context: ..
+      dockerfile: services/elitea-main/Containerfile
+      target: e2e
+    entrypoint: ["/elitea-migrate"]
+    command: ["upgrade", "open"]
+    user: "0:0"
+    labels:
+      elitea.upgrade.writer: "false"
+    environment:
+      DATABASE_URL: "postgres://elitea:elitea@postgres:5432/elitea?sslmode=disable"
+      AGENTSTATE_DATABASE_URL: "postgres://elitea:elitea@postgres:5432/agentstate?sslmode=disable"
+      ELITEA_UPGRADE_ADMIN_DATABASE_URL: "postgres://elitea:elitea@postgres:5432/postgres?sslmode=disable"
+      ELITEA_UPGRADE_KEEP_DAYS: "${ELITEA_UPGRADE_KEEP_DAYS:-14}"
+      ELITEA_CONTAINER_SOCKET: /run/container.sock
+    volumes:
+      - ${ELITEA_CONTAINER_SOCKET_HOST:-/var/run/docker.sock}:/run/container.sock
+    depends_on:
+      elitea-upgrade:
+        condition: service_completed_successfully
+      elitea-main:
+        condition: service_healthy
+      elitea-scheduler:
+        condition: service_started
+      elitea-llm-gateway:
+        condition: service_started
+      elitea-worker:
+        condition: service_started
+      elitea-web:
+        condition: service_healthy
+      elitea-deepwiki:
+        condition: service_healthy
+      elitea-deepwiki-engine:
+        condition: service_healthy
+      elitea-inventory:
+        condition: service_healthy
+      elitea-inventory-engine:
+        condition: service_healthy
+    stop_grace_period: 3m
+    restart: "no"
+
+  # The cleanup after the keep time: it drops the old databases (`<name>_pre_guid`),
+  # the old copies of file names, vector keys and counters. Compose has no
+  # scheduler, so run it from cron once a day:
+  #   docker compose --profile cleanup run --rm elitea-upgrade-cleanup
+  elitea-upgrade-cleanup:
+    profiles: ["cleanup"]
+    image: ghcr.io/elitea-ng/elitea-main:standalone
+    build:
+      context: ..
+      dockerfile: services/elitea-main/Containerfile
+      target: e2e
+    entrypoint: ["/elitea-migrate"]
+    command: ["upgrade", "cleanup"]
+    labels:
+      elitea.upgrade.writer: "false"
+    environment:
+      DATABASE_URL: "postgres://elitea:elitea@postgres:5432/elitea?sslmode=disable"
+      AGENTSTATE_DATABASE_URL: "postgres://elitea:elitea@postgres:5432/agentstate?sslmode=disable"
+      ELITEA_UPGRADE_ADMIN_DATABASE_URL: "postgres://elitea:elitea@postgres:5432/postgres?sslmode=disable"
+      ELITEA_UPGRADE_KEEP_DAYS: "${ELITEA_UPGRADE_KEEP_DAYS:-14}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
 
   worker-spool-init:
     image: docker.io/library/debian:trixie-slim
@@ -2127,6 +2360,8 @@ services:
   # tenant credential's api_base. The worker's MCP egress has no allowlist at
   # all — the endpoint is constrained by scheme and syntax only.
   mcp-mock:
+    labels:
+      elitea.upgrade.writer: "false"
     image: ghcr.io/elitea-ng/elitea-mock-mcp:standalone
     build:
       context: ./mock-mcp

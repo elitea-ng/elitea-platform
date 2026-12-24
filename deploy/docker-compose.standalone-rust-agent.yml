@@ -125,6 +125,10 @@ services:
   # cap as configured (Config::memory_limit_for_caps); under 2 GiB it would
   # quietly lower the cap to ~44 MiB.
   elitea-doc-extractor:
+    # No network and no store: it writes nothing, so the upgrade leaves it up
+    # (elitea.upgrade.writer, deploy/docker-compose.standalone-full.yml).
+    labels:
+      elitea.upgrade.writer: "false"
     image: ghcr.io/elitea-ng/elitea-doc-extractor:standalone
     build:
       context: ..

@@ -1,5 +1,12 @@
+# The development stack is for fresh volumes only: it has no `elitea-upgrade` job
+# (the migrations are skipped here, SKIP_MIGRATIONS=1) and it does not upgrade a
+# database of an older release. The labels below say which services write, as the
+# same labels do in docker-compose.standalone-full.yml, so a tool that reads them
+# sees one answer for both files. For an upgrade use the standalone-full stack.
 services:
   postgres:
+    labels:
+      elitea.upgrade.writer: "false"
     # Plain PostgreSQL: nothing in this stack needs the `vector` extension.
     # Every dense vector, DeepWiki's included, lives in Qdrant behind
     # elitea-vector (the `deepwiki` profile below); the engine's migrations
@@ -47,6 +54,8 @@ services:
   # readiness probe is the `nats-health` sidecar below, which reads /healthz
   # on the monitoring port from outside. Wait on `nats-health`, not on `nats`.
   nats:
+    labels:
+      elitea.upgrade.writer: "false"
     image: nats:2.12.0
     restart: unless-stopped
     command: ["-c", "/etc/nats-config/nats.conf"]
@@ -61,6 +70,8 @@ services:
   # and its standard library carries an HTTP client (trixie-slim has no curl or
   # wget). SIGINT stops it at once: Python handles SIGINT, not SIGTERM, as PID 1.
   nats-health:
+    labels:
+      elitea.upgrade.writer: "false"
     image: docker.io/library/python:3.12.16-slim-trixie
     restart: unless-stopped
     command: ["python3", "-c", "import time; time.sleep(1 << 30)"]
@@ -96,6 +107,8 @@ services:
   # S4/S17): elitea-main's artifact store (STORAGE_BACKEND / S3_* on that
   # service), the bucket created by rustfs-bucket-init below.
   rustfs:
+    labels:
+      elitea.upgrade.writer: "false"
     image: docker.io/rustfs/rustfs:latest
     restart: unless-stopped
     ports:
@@ -141,6 +154,8 @@ services:
   # docker-compose.e2e-standalone.yml's oidc-mock service for the full
   # writeup.
   oidc-mock:
+    labels:
+      elitea.upgrade.writer: "false"
     image: ghcr.io/geigerzaehler/oidc-provider-mock:latest
     restart: unless-stopped
     command: ["--port", "9400"]
@@ -163,6 +178,8 @@ services:
   # proxy browser/worker collect/otlp traffic here. debug exporter only —
   # see otel-collector-config.yaml for the scope-boundary rationale.
   otel-collector:
+    labels:
+      elitea.upgrade.writer: "false"
     image: otel/opentelemetry-collector-contrib:0.166.0
     restart: unless-stopped
     command: ["--config=/etc/otel-collector-config.yaml"]
@@ -213,6 +230,8 @@ services:
     restart: "no"
 
   elitea-main:
+    labels:
+      elitea.upgrade.writer: "true"
     restart: unless-stopped
     build:
       context: ..
@@ -448,6 +467,8 @@ services:
   # DEEPWIKI_NATIVE_RUNNER=fixture gives canned results instead, and
   # =unavailable refuses every tool.
   elitea-deepwiki:
+    labels:
+      elitea.upgrade.writer: "true"
     profiles: ["deepwiki"]
     restart: unless-stopped
     build:
@@ -547,6 +568,8 @@ services:
   # docker-compose.standalone-full.yml, which runs elitea-llm-gateway.
   # DEEPWIKI_NATIVE_RUNNER=fixture gives canned results with no model.
   elitea-deepwiki-engine:
+    labels:
+      elitea.upgrade.writer: "true"
     profiles: ["deepwiki"]
     restart: unless-stopped
     build:
@@ -630,6 +653,8 @@ services:
   # gen-platform-listener-certs.sh). The entrypoint is wrapped only to read
   # the key from the file, so the value never sits in `compose config`.
   qdrant:
+    labels:
+      elitea.upgrade.writer: "false"
     profiles: ["deepwiki"]
     image: docker.io/qdrant/qdrant:v1.19.2
     restart: unless-stopped
@@ -660,6 +685,8 @@ services:
   # elitea-main's administrator vector-main-client.crt (dns:elitea-main).
   # It checks no key-file permission bits, so the 0644 bind mount is right.
   elitea-vector:
+    labels:
+      elitea.upgrade.writer: "false"
     profiles: ["deepwiki"]
     restart: unless-stopped
     build:
@@ -705,6 +732,8 @@ services:
   # The UI (apps/elitea-web), built the way docker-compose.standalone-full.yml
   # builds it. elitea-main relays /app and /docs here (ELITEA_WEB_UPSTREAM).
   elitea-web:
+    labels:
+      elitea.upgrade.writer: "true"
     restart: unless-stopped
     build:
       context: ..
@@ -741,6 +770,8 @@ services:
       start_period: 5s
 
   elitea-scheduler:
+    labels:
+      elitea.upgrade.writer: "true"
     build:
       # Repo root, not services/elitea-scheduler: the Containerfile COPYs
       # libs/go/observability (issue #250's local replace target) from there.

@@ -89,6 +89,8 @@ export const MAIN_PORT = "8080";
 
 /** Compose services with no native process, and why. The parity check refuses a stale or reasonless entry. */
 export const NATIVE_ABSENT = {
+  "elitea-upgrade-cleanup":
+    "the `cleanup` profile: a daily job that compose runs from cron (docker compose --profile cleanup run); the native stack lives for one CI run, so there is nothing to drop after a keep time",
   "llm-real":
     "the real-llm profile: the pool image has no llama.cpp server and no GGUFs, and the elitea-e2e-llm image's binary is never lifted (glibc); the real-model lanes stay compose",
 };
@@ -107,6 +109,8 @@ export const OVERLAYS = {
 
 /** Variables only the native table sets, and why. The parity check refuses any other extra. */
 export const NATIVE_ONLY_ENV = {
+  "elitea-upgrade": { ELITEA_UPGRADE_NATIVE_STATE_DIR: "the supervisor's state directory: the fence stops the writers found there (compose uses the container socket)" },
+  "elitea-upgrade-open": { ELITEA_UPGRADE_NATIVE_STATE_DIR: "the supervisor's state directory: the open step waits for the writers started there (compose uses the container socket)" },
   postgres: {
     PG_SOCKET_DIR: "the Unix socket directory: compose's container has its own /var/run/postgresql",
   },
@@ -161,8 +165,11 @@ export const REWRITTEN_ENV = {
   "elitea-inventory-engine": { ELITEA_INVENTORY_SCRATCH_PATH: "the container's private /tmp; natively a per-service directory under the stack state, so two services never share one" },
 };
 
-/** Compose variables that do not apply natively, and why. Empty: every one has a native value. */
-export const EXEMPT_ENV = {};
+/** Compose variables that do not apply natively, and why. */
+export const EXEMPT_ENV = {
+  "elitea-upgrade": { ELITEA_CONTAINER_SOCKET: "there is no container engine on the pool: the fence reads the supervisor's state directory (ELITEA_UPGRADE_NATIVE_STATE_DIR)" },
+  "elitea-upgrade-open": { ELITEA_CONTAINER_SOCKET: "there is no container engine on the pool: the open step reads the supervisor's state directory (ELITEA_UPGRADE_NATIVE_STATE_DIR)" },
+};
 
 const need = (cond, msg) => {
   if (!cond) throw new Error(`deploy/native/standalone-full.mjs: ${msg}`);
@@ -361,12 +368,56 @@ export default function table(ctx) {
         dependsOn: [{ name: "postgres", condition: "healthy" }],
       },
       {
+        // `elitea-migrate upgrade`, the one automatic upgrade (ADR-0068, Amendment 2). Natively there is no
+        // container engine: the fence reads the supervisor's state directory (internal/upgrade/fence_process.go)
+        // and stops the writers it finds there, as compose's job stops containers through the socket.
+        name: "elitea-upgrade",
+        init: true,
+        cmd: path.join(bin, "elitea-migrate"),
+        args: ["upgrade"],
+        env: {
+          DATABASE_URL: db,
+          AGENTSTATE_DATABASE_URL: "postgres://elitea:elitea@postgres:5432/agentstate?sslmode=disable",
+          ELITEA_UPGRADE_ADMIN_DATABASE_URL: "postgres://elitea:elitea@postgres:5432/postgres?sslmode=disable",
+          ELITEA_APP_ROLE: "elitea_app",
+          ELITEA_SCHEDULER_ROLE: "elitea_scheduler",
+          ELITEA_UPGRADE_WINDOW_MAX_SECONDS: d("ELITEA_UPGRADE_WINDOW_MAX_SECONDS", "14400"),
+          ELITEA_UPGRADE_DRAIN_RUNS_SECONDS: d("ELITEA_UPGRADE_DRAIN_RUNS_SECONDS", "600"),
+          ELITEA_UPGRADE_KEEP_DAYS: d("ELITEA_UPGRADE_KEEP_DAYS", "14"),
+          ELITEA_UPGRADE_NATIVE_STATE_DIR: ctx.state,
+          SECRETS_MASTER_KEY: d("SECRETS_MASTER_KEY", ""),
+          STORAGE_BACKEND: "s3",
+          STORAGE_CONTAINER: "elitea-artifacts",
+          S3_ENDPOINT_URL: RUSTFS_ENDPOINT,
+          S3_ACCESS_KEY: "elitea",
+          S3_SECRET_KEY: "elitea-dev-secret",
+          S3_REGION: "us-east-1",
+          S3_FORCE_PATH_STYLE: "true",
+          ELITEA_RUNTIME_NATS_URL: "nats://nats:4222",
+          ELITEA_VECTOR_GRPC_TARGET: "elitea-vector:9470",
+          ELITEA_VECTOR_GRPC_CLIENT_CERT_FILE: vec("main-client.crt"),
+          ELITEA_VECTOR_GRPC_CLIENT_KEY_FILE: vec("main-client.key"),
+          ELITEA_VECTOR_GRPC_CA_FILE: vec("runtime-ca.crt"),
+        },
+        dependsOn: [
+          { name: "db-init", condition: "completed" },
+          { name: "postgres", condition: "healthy" },
+          { name: "nats-health", condition: "healthy" },
+          { name: "nats-bootstrap", condition: "completed" },
+          { name: "rustfs-bucket-init", condition: "completed" },
+          { name: "elitea-vector", condition: "healthy" },
+        ],
+      },
+      {
         name: "elitea-migrate",
         init: true,
         cmd: path.join(bin, "elitea-migrate"),
         args: ["-all-tenants"],
         env: { DATABASE_URL: db, ELITEA_APP_ROLE: "elitea_app", ELITEA_SCHEDULER_ROLE: "elitea_scheduler" },
-        dependsOn: [{ name: "db-init", condition: "completed" }],
+        dependsOn: [
+          { name: "db-init", condition: "completed" },
+          { name: "elitea-upgrade", condition: "completed" },
+        ],
       },
       {
         name: "elitea-agentstate-migrate",
@@ -374,7 +425,10 @@ export default function table(ctx) {
         cmd: path.join(bin, "elitea-migrate"),
         args: ["-agentstate"],
         env: { AGENTSTATE_DATABASE_URL: "postgres://elitea:elitea@postgres:5432/agentstate?sslmode=disable" },
-        dependsOn: [{ name: "db-init", condition: "completed" }],
+        dependsOn: [
+          { name: "db-init", condition: "completed" },
+          { name: "elitea-upgrade", condition: "completed" },
+        ],
       },
       {
         name: "rustfs",
@@ -455,6 +509,7 @@ export default function table(ctx) {
           OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4318",
         },
         dependsOn: [
+          { name: "elitea-upgrade", condition: "completed" },
           { name: "postgres", condition: "healthy" },
           { name: "runtime-material", condition: "completed" },
           { name: "elitea-migrate", condition: "completed" },
@@ -621,6 +676,7 @@ export default function table(ctx) {
           ...delta("elitea-main"),
         },
         dependsOn: [
+          { name: "elitea-upgrade", condition: "completed" },
           { name: "pgbouncer", condition: "healthy" },
           { name: "runtime-material", condition: "completed" },
           { name: "elitea-deepwiki", condition: "healthy" },
@@ -649,6 +705,7 @@ export default function table(ctx) {
           NOTIFICATION_RETENTION_DAYS: "90",
         },
         dependsOn: [
+          { name: "elitea-upgrade", condition: "completed" },
           { name: "postgres", condition: "healthy" },
           { name: "elitea-migrate", condition: "completed" },
           { name: "otel-collector", condition: "started" },
@@ -747,7 +804,10 @@ export default function table(ctx) {
         },
         setup: "mkdir -p html/docs tmp/body tmp/proxy tmp/fastcgi tmp/uwsgi tmp/scgi",
         files: webFiles(),
-        dependsOn: [{ name: "elitea-main", condition: "healthy" }],
+        dependsOn: [
+          { name: "elitea-main", condition: "healthy" },
+          { name: "elitea-upgrade", condition: "completed" },
+        ],
         health: { kind: "http", url: `http://${ip("elitea-web")}:${WEB_PORT}/app/`, interval: 3, timeout: 3, retries: 10, startPeriod: 5 },
       },
       {
@@ -802,6 +862,7 @@ export default function table(ctx) {
           OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4318",
         },
         dependsOn: [
+          { name: "elitea-upgrade", condition: "completed" },
           { name: "runtime-material", condition: "completed" },
           { name: "worker-spool-init", condition: "completed" },
           { name: "nats-bootstrap", condition: "completed" },
@@ -813,6 +874,32 @@ export default function table(ctx) {
           { name: "elitea-doc-extractor", condition: "started" },
           { name: "mcp-mock-trust", condition: "completed" },
           { name: "mcp-mock", condition: "healthy" },
+        ],
+      },
+      {
+        // The post step: it waits for the writers the script started and puts the maintenance value back.
+        name: "elitea-upgrade-open",
+        init: true,
+        cmd: path.join(bin, "elitea-migrate"),
+        args: ["upgrade", "open"],
+        env: {
+          DATABASE_URL: db,
+          AGENTSTATE_DATABASE_URL: "postgres://elitea:elitea@postgres:5432/agentstate?sslmode=disable",
+          ELITEA_UPGRADE_ADMIN_DATABASE_URL: "postgres://elitea:elitea@postgres:5432/postgres?sslmode=disable",
+          ELITEA_UPGRADE_KEEP_DAYS: d("ELITEA_UPGRADE_KEEP_DAYS", "14"),
+          ELITEA_UPGRADE_NATIVE_STATE_DIR: ctx.state,
+        },
+        dependsOn: [
+          { name: "elitea-upgrade", condition: "completed" },
+          { name: "elitea-main", condition: "healthy" },
+          { name: "elitea-scheduler", condition: "started" },
+          { name: "elitea-llm-gateway", condition: "started" },
+          { name: "elitea-worker", condition: "started" },
+          { name: "elitea-web", condition: "healthy" },
+          { name: "elitea-deepwiki", condition: "healthy" },
+          { name: "elitea-deepwiki-engine", condition: "healthy" },
+          { name: "elitea-inventory", condition: "healthy" },
+          { name: "elitea-inventory-engine", condition: "healthy" },
         ],
       },
       {
@@ -944,6 +1031,7 @@ export default function table(ctx) {
       },
       setup: `mkdir -p "$${p("SCRATCH_PATH")}"`,
       dependsOn: [
+        { name: "elitea-upgrade", condition: "completed" },
         { name: "runtime-material", condition: "completed" },
         { name: `${name}-engine`, condition: "healthy" },
         { name: "nats-health", condition: "healthy" },
@@ -962,6 +1050,7 @@ export default function table(ctx) {
       args: ["migrate"],
       env: { [`ELITEA_${prefix}_DATABASE_URL`]: "postgresql://elitea:elitea@postgres:5432/elitea" },
       dependsOn: [
+        { name: "elitea-upgrade", condition: "completed" },
         { name: "postgres", condition: "healthy" },
         { name: "db-init", condition: "completed" },
       ],
@@ -989,6 +1078,7 @@ export default function table(ctx) {
         [p("CALLBACK_KEY_FILE")]: rt("subapp", "subapp-callback-client.key"),
       },
       dependsOn: [
+        { name: "elitea-upgrade", condition: "completed" },
         { name: "postgres", condition: "healthy" },
         { name: `elitea-${app}-migrate`, condition: "completed" },
         { name: "runtime-material", condition: "completed" },
