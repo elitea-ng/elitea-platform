@@ -951,17 +951,6 @@ func summarizeSkillFileDiff(diff []map[string]any, existing []skillsapi.SkillFil
 	return diff
 }
 
-func parsePositiveIDArg(raw any) (int64, bool) {
-	if raw == nil {
-		return 0, false
-	}
-	parsed, err := strconv.ParseInt(strings.TrimSpace(scalarArgument(raw)), 10, 64)
-	if err != nil || parsed <= 0 {
-		return 0, false
-	}
-	return parsed, true
-}
-
 func sortSkillFileEntries(entries []skillsapi.SkillFileEntry) {
 	sort.Slice(entries, func(i, j int) bool {
 		return entries[i].Path < entries[j].Path
