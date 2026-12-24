@@ -62,6 +62,11 @@ fn live() -> Live {
     }
 }
 
+/// The database schema of the project: the GUID without its dashes.
+fn schema(live: &Live) -> String {
+    format!("p_{}", live.project.to_string().replace('-', ""))
+}
+
 struct LiveCreds(String, String);
 
 #[async_trait]
@@ -960,9 +965,9 @@ async fn live_stale_epoch_erased_release_and_quota() {
     sql(
         &h.live,
         &format!(
-            "UPDATE p_{}.configuration SET data = data || '{{\"max_project_workspace_gb\": 0}}'::jsonb \
+            "UPDATE {}.configuration SET data = data || '{{\"max_project_workspace_gb\": 0}}'::jsonb \
              WHERE type = 'cloud_executor' RETURNING id",
-            h.live.project
+            schema(&h.live)
         ),
     );
     let refused = h
@@ -984,8 +989,8 @@ async fn live_stale_epoch_erased_release_and_quota() {
     sql(
         &h.live,
         &format!(
-            "UPDATE p_{}.configuration SET data = data - 'max_project_workspace_gb' WHERE type = 'cloud_executor' RETURNING id",
-            h.live.project
+            "UPDATE {}.configuration SET data = data - 'max_project_workspace_gb' WHERE type = 'cloud_executor' RETURNING id",
+            schema(&h.live)
         ),
     );
     // The desktop refuses before begin, with the quota in the caps list.
