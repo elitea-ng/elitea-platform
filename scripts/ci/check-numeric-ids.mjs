@@ -83,12 +83,18 @@ export const TS_CLIENTS = ['apps/elitea-web/', 'apps/elitea-mobile/', 'apps/elit
 // converts a package adds it here; nothing leaves the list except by deleting or
 // renaming the package. Every Go package of the repository is either here or
 // holds plain ids that the base-commit rule only lets shrink (BLOCKING.go). What
-// is not here: application/configurations, application/indexregistry,
-// application/indexing, application/toolkitcalltool, providerhost/material,
-// marketplace, auditexport and domain/executionchildscope, which still take the
-// plain int32 ids of the configuration family or have not been converted, and the
+// is not here, under services/elitea-main (the cmd and internal directories):
+// cmd/elitea-migrate, adminaccess, api/adminsurface, api/v2/deepwiki,
+// application/agentexecution, application/configurations, application/indexing,
+// application/indexregistry, application/toolkitcalltool, audit, auditexport,
+// domain/delegationgrant, domain/executionchildscope, infra/db/repos,
+// infra/storage, marketplace, mcpoauth, providerhost/chathistory,
+// providerhost/material and runtimecomposition. The int32 ids of the
+// configuration family (configurations, indexregistry, indexing) block the
 // packages that implement or call those ports (infra/db/repos, infra/storage,
-// api/v2/deepwiki, api/adminsurface). They join when their ports are typed.
+// api/v2/deepwiki, api/adminsurface). Some fields hold the id of an object by
+// the kind beside it (a version of an agent, a pipeline or a skill; the caller of
+// a delegation edge). A package joins when its last plain id is typed.
 export const CLOSED = [
   'services/elitea-main/internal/transport/credentialgrpc',
   'services/elitea-main/internal/transport/internaltoolgrpc',
