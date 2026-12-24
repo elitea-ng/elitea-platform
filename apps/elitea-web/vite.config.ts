@@ -12,6 +12,7 @@ import { build, defineConfig, searchForWorkspaceRoot, type Plugin, type PluginOp
 // forward-compat notice would break `tsc --noEmit`. Vite resolves the
 // extensionless form today regardless of that loader setting.
 import { nestCatalogue } from './src/shared/i18n/nestCatalogue';
+import { ADMIN_OMITTED_PREFIXES, omitPrefixes, omittedPrefixIn } from './src/shared/i18n/targetCatalogue';
 import { BrandPack } from './src/shared/brand/schema';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 
@@ -28,8 +29,11 @@ const resolvePath = (p: string): string => fileURLToPath(new URL(p, import.meta.
  *
  * The whole catalogue ships in the initial set of both the app and the
  * admin entry (see shared/i18n/README.md — one bundle, no namespace split),
- * so its gzip size is initial-bundle size. Two steps, both at build time so
+ * so its gzip size is initial-bundle size. Three steps, all at build time so
  * en.json itself never takes a whole-file rewrite:
+ *  - `omitted`: groups of texts the target never shows are left out, and the
+ *    build fails when one of its modules names such a group
+ *    (`src/shared/i18n/targetCatalogue.ts`). Only the admin console uses it.
  *  - sorted: the file keeps the order `scripts/i18n-backfill.mjs` preserves
  *    (new keys appended), which leaves later-added keys away from their
  *    dotted-prefix neighbours. Measured 2026-10-04, sorting alone took the
@@ -42,13 +46,21 @@ const resolvePath = (p: string): string => fileURLToPath(new URL(p, import.meta.
  * This changes bytes, not behaviour. Unit tests (vitest's own plugin list)
  * still read the flat file.
  */
-const compactI18nCatalogue = (): PluginOption => ({
+const compactI18nCatalogue = (omitted: readonly string[] = []): PluginOption => ({
   name: 'elitea:compact-i18n-catalogue',
   enforce: 'pre',
   transform(code, id) {
+    if (/\.tsx?(\?|$)/.test(id) && !id.includes('/node_modules/')) {
+      const prefix = omittedPrefixIn(code, omitted);
+      if (prefix !== undefined) {
+        this.error(
+          `${id} uses texts under "${prefix}", which this build leaves out. Remove the group from src/shared/i18n/targetCatalogue.ts.`,
+        );
+      }
+    }
     if (!id.endsWith('/src/shared/i18n/en.json')) return null;
     return {
-      code: JSON.stringify(nestCatalogue(JSON.parse(code) as Record<string, string>)),
+      code: JSON.stringify(nestCatalogue(omitPrefixes(JSON.parse(code) as Record<string, string>, omitted))),
       map: null,
     };
   },
@@ -434,7 +446,7 @@ export function withClientCoreAccess<T extends UserConfig>(config: T): T {
 function configFor(mode: string): UserConfig {
   const basePlugins: PluginOption[] = [
     brandPlugin(),
-    compactI18nCatalogue(),
+    compactI18nCatalogue(mode === 'admin' ? ADMIN_OMITTED_PREFIXES : []),
     react(),
     // React Compiler (spec §2.1): plugin-react 6 removed its `babel` option, so
     // the compiler is wired via @rolldown/plugin-babel + reactCompilerPreset().
