@@ -26,7 +26,7 @@ const dbConfigurationPermission = "configurations.configuration.details"
 // DBActionUnsecreter resolves {{secret.NAME}} placeholders of one frozen SQL
 // configuration from the project vault (storage.CurrentVaultUnsecreter).
 type DBActionUnsecreter interface {
-	Unsecret(ctx context.Context, projectID int32, data map[string]any) (map[string]any, error)
+	Unsecret(ctx context.Context, projectID objectids.ProjectID, data map[string]any) (map[string]any, error)
 }
 
 // DBActionCredentials resolves DB action rules at start time into frozen
@@ -153,7 +153,7 @@ func (c *DBActionCredentials) MaterializeSQLCredential(
 	}
 	// Unsecret strictly the sealed password field; never pass host, username,
 	// or nested structures through vault expansion.
-	unsecretedPasswordMap, err := c.unsecreter.Unsecret(ctx, int32(ownerProjectID.Int64()), map[string]any{"password": rawPassword})
+	unsecretedPasswordMap, err := c.unsecreter.Unsecret(ctx, ownerProjectID, map[string]any{"password": rawPassword})
 	if err != nil {
 		if isContextErr(ctx, err) {
 			return dbaction.MaterializedSQLCredential{}, contextErr(ctx, err)

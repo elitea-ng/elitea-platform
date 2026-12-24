@@ -46,7 +46,7 @@ func NewCurrentProviderAdmission(
 		resolution,
 		configurationapp.CurrentProviderProjectPolicy{
 			AllowProjectOwnLLMs: allowProjectOwnLLMs,
-			PublicProjectID:     int32(configurations.publicProjectID.Int64()),
+			PublicProjectID:     configurations.publicProjectID,
 		},
 	)
 }
@@ -84,7 +84,7 @@ func NewCurrentConfigurationLifecycleReconciler(
 		persistence,
 		configurations.models,
 		persistence,
-		int32(configurations.publicProjectID.Int64()),
+		configurations.publicProjectID,
 	)
 	if err != nil {
 		return nil, err
@@ -96,7 +96,7 @@ func NewCurrentConfigurationLifecycleReconciler(
 		deletedLLM,
 		configurationapp.CurrentProviderProjectPolicy{
 			AllowProjectOwnLLMs: allowProjectOwnLLMs,
-			PublicProjectID:     int32(configurations.publicProjectID.Int64()),
+			PublicProjectID:     configurations.publicProjectID,
 		},
 	)
 	if err != nil {

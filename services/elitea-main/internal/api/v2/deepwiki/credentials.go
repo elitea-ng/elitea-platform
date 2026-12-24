@@ -53,7 +53,7 @@ var (
 // method used, so a test double does not have to implement a CRUD surface to
 // exercise a read.
 type ConfigurationReader interface {
-	Get(ctx context.Context, projectID, configurationID int32) (configurationapp.CurrentConfiguration, error)
+	Get(ctx context.Context, projectID objectids.ProjectID, configurationID int32) (configurationapp.CurrentConfiguration, error)
 }
 
 // Unsecreter expands `{{secret.NAME}}` placeholders from the owning project's
@@ -61,7 +61,7 @@ type ConfigurationReader interface {
 // rest of the platform's configuration reads use, so a secret this facade
 // pushes is the one the project actually holds.
 type Unsecreter interface {
-	Unsecret(ctx context.Context, configurationProjectID int32, data map[string]any) (map[string]any, error)
+	Unsecret(ctx context.Context, configurationProjectID objectids.ProjectID, data map[string]any) (map[string]any, error)
 }
 
 // CredentialResolver expands a code_toolkit id into the payload the engine
@@ -141,7 +141,7 @@ func (r *CredentialResolver) Resolve(
 		return ResolvedToolkit{}, err
 	}
 
-	expanded, err := r.unsecreter.Unsecret(ctx, int32(projectID.Int64()), configuration.Data)
+	expanded, err := r.unsecreter.Unsecret(ctx, projectID, configuration.Data)
 	if err != nil {
 		return ResolvedToolkit{}, fmt.Errorf("%w: %s", ErrCredentialsUnavailable, err)
 	}
@@ -180,7 +180,7 @@ func (r *CredentialResolver) repositoryRow(
 		return configurationapp.CurrentConfiguration{}, material.RepositoryKind{}, fmt.Errorf(
 			"%w: project %d toolkit %d", ErrToolkitNotResolvable, projectID, toolkitID)
 	}
-	configuration, err := r.configurations.Get(ctx, int32(projectID.Int64()), int32(toolkitID.Int64()))
+	configuration, err := r.configurations.Get(ctx, projectID, int32(toolkitID.Int64()))
 	if err != nil {
 		if errors.Is(err, configurationapp.ErrCurrentConfigurationNotFound) ||
 			errors.Is(err, configurationapp.ErrInvalidCurrentConfigurationRequest) {

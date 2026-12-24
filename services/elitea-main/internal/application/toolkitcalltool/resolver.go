@@ -149,7 +149,7 @@ func (r *CurrentAuthoritativeInputResolver) Resolve(
 		return AuthoritativeInputs{}, ErrInvalidAuthoritativeToolRunInput
 	}
 	if r.connectors != nil {
-		expanded, err = connectorapproval.PinDirectSettings(ctx, r.connectors, objectids.ProjectIDFromInt64(int64(projectID)), toolkit.Type, expanded)
+		expanded, err = connectorapproval.PinDirectSettings(ctx, r.connectors, projectID, toolkit.Type, expanded)
 		if err != nil {
 			return AuthoritativeInputs{}, settingsResolutionError(ctx, err)
 		}
@@ -169,7 +169,7 @@ func (r *CurrentAuthoritativeInputResolver) Resolve(
 	// Rust worker's index tools know the toolkit's indexes without a
 	// registry connection. Written only under the Rust indexing runtime.
 	if r.indexes != nil && indexcatalog.Family(toolkit.Type) {
-		catalog, err := r.indexes.ToolkitIndexCatalog(ctx, objectids.ProjectIDFromInt64(int64(projectID)), objectids.ToolkitIDFromInt64(int64(toolkitID)))
+		catalog, err := r.indexes.ToolkitIndexCatalog(ctx, projectID, toolkitID)
 		if err != nil {
 			return AuthoritativeInputs{}, settingsResolutionError(ctx, err)
 		}
@@ -200,14 +200,14 @@ func (r *CurrentAuthoritativeInputResolver) Resolve(
 		if err != nil {
 			return AuthoritativeInputs{}, ErrInvalidAuthoritativeToolRunInput
 		}
-		reference, err := r.tokens.Validate(ctx, request.MCPAuthorizationReference, mcpoauth.TokenBinding{ProjectID: projectID, ActorID: actorUserID, ToolkitID: int64(toolkitID), Resource: resource})
+		reference, err := r.tokens.Validate(ctx, request.MCPAuthorizationReference, mcpoauth.TokenBinding{ProjectID: int32(projectID.Int64()), ActorID: actorUserID, ToolkitID: toolkitID.Int64(), Resource: resource})
 		if err != nil {
 			return AuthoritativeInputs{}, settingsResolutionError(ctx, err)
 		}
 		if reference.Reference != request.MCPAuthorizationReference {
 			return AuthoritativeInputs{}, ErrInvalidAuthoritativeToolRunInput
 		}
-		frozenContext.MCPTokenReference = &MCPTokenReference{Reference: reference.Reference, Revision: reference.Revision, ToolkitID: int64(toolkitID), Resource: resource}
+		frozenContext.MCPTokenReference = &MCPTokenReference{Reference: reference.Reference, Revision: reference.Revision, ToolkitID: toolkitID.Int64(), Resource: resource}
 	}
 	runtimeContext, err := json.Marshal(frozenContext)
 	if err != nil || !validRuntimeContext(runtimeContext) {
@@ -217,28 +217,21 @@ func (r *CurrentAuthoritativeInputResolver) Resolve(
 		RuntimeContext: runtimeContext,
 		ToolkitType:    toolkit.Type,
 		ToolkitName:    toolkitName(toolkit.Name, toolkit.Type),
-		ToolkitID:      int64(toolkit.ID),
+		ToolkitID:      toolkit.ID.Int64(),
 		ToolName:       request.ToolName,
 		Settings:       settings,
 		Arguments:      append(json.RawMessage(nil), request.Arguments...),
 	}, nil
 }
 
-func resolverDatabaseIDs(request RunRequest) (projectID, actorUserID, toolkitID int32, ok bool) {
-	for _, pair := range []struct {
-		source int64
-		target *int32
-	}{
-		{request.ProjectID, &projectID},
-		{request.ActorUserID, &actorUserID},
-		{request.ToolkitID, &toolkitID},
-	} {
-		if pair.source <= 0 || pair.source > math.MaxInt32 {
+func resolverDatabaseIDs(request RunRequest) (projectID objectids.ProjectID, actorUserID int32, toolkitID objectids.ToolkitID, ok bool) {
+	for _, source := range []int64{request.ProjectID, request.ActorUserID, request.ToolkitID} {
+		if source <= 0 || source > math.MaxInt32 {
 			return 0, 0, 0, false
 		}
-		*pair.target = int32(pair.source)
 	}
-	return projectID, actorUserID, toolkitID, true
+	return objectids.ProjectIDFromInt64(request.ProjectID), int32(request.ActorUserID),
+		objectids.ToolkitIDFromInt64(request.ToolkitID), true
 }
 
 // toolkitName is the shared runtime rule — see internal/toolkitnaming. The

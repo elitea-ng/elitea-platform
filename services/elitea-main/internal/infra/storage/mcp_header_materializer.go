@@ -81,7 +81,7 @@ func (m *CurrentConfigurationsMaterializer) projectOnlyHeaders(ctx context.Conte
 		}
 		return maps.Clone(object), nil
 	}
-	resolved, err := narrowed.ProjectOnly().Unsecret(ctx, int32(projectID.Int64()), object)
+	resolved, err := narrowed.ProjectOnly().Unsecret(ctx, projectID, object)
 	if err != nil {
 		return nil, err
 	}

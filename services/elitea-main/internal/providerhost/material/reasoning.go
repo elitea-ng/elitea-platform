@@ -14,6 +14,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strconv"
 
@@ -119,13 +120,13 @@ func (c CatalogueReasoning) item(ctx context.Context, projectID int64, model str
 		return nil, fmt.Errorf("project %s is out of range", strconv.FormatInt(projectID, 10))
 	}
 	catalog, err := c.Models.Get(ctx, configurationapp.CurrentModelCatalogQuery{
-		Section: configurationapp.CurrentModelSectionLLM, ProjectID: project,
-		PublicProjectID: c.PublicProjectID, IncludeShared: true,
+		Section: configurationapp.CurrentModelSectionLLM, ProjectID: objectids.ProjectIDFromInt64(int64(project)),
+		PublicProjectID: objectids.ProjectIDFromInt64(int64(c.PublicProjectID)), IncludeShared: true,
 	})
 	if err != nil {
 		return nil, err
 	}
-	return configurationapp.FindModelCatalogItem(catalog.Items, model, project), nil
+	return configurationapp.FindModelCatalogItem(catalog.Items, model, objectids.ProjectIDFromInt64(int64(project))), nil
 }
 
 // ModelAvailable implements ModelAvailability.

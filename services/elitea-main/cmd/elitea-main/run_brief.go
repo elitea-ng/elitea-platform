@@ -78,8 +78,8 @@ func (m lowTierModels) LowTierModel(ctx context.Context, projectID objectids.Pro
 		return "", nil
 	}
 	catalog, err := m.catalog.Get(ctx, configurationapp.CurrentModelCatalogQuery{
-		Section: configurationapp.CurrentModelSectionLLM, ProjectID: int32(projectID),
-		PublicProjectID: int32(m.publicProjectID.Int64()), IncludeShared: true,
+		Section: configurationapp.CurrentModelSectionLLM, ProjectID: objectids.ProjectIDFromInt64(int64(projectID)),
+		PublicProjectID: m.publicProjectID, IncludeShared: true,
 	})
 	if err != nil {
 		return "", err

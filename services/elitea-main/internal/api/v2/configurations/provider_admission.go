@@ -129,7 +129,7 @@ func configurationAdmissionSnapshot(
 	snapshot := configurationapp.CurrentConfigurationLifecycleSnapshot{
 		ID:          int32(id),
 		UUID:        uuid,
-		ProjectID:   int32(projectID),
+		ProjectID:   projectID,
 		EliteaTitle: title,
 		Type:        configType,
 		Section:     section,

@@ -106,7 +106,7 @@ func NewCurrentConfigurationsRuntime(
 	reader, err := configurationapp.NewCurrentConfigurationReadService(
 		rowReader,
 		options,
-		int32(publicProjectID.Int64()),
+		publicProjectID,
 	)
 	if err != nil {
 		destroyCurrentConfigurationsPersistence(vaultLoader, vaultWriter, mutationRows)
@@ -322,6 +322,6 @@ func (runtime *CurrentConfigurationsRuntime) NewPlatformModelDefaults(
 		return nil, fmt.Errorf("construct platform default model rows: %w", err)
 	}
 	return configurationapp.NewPlatformModelDefaultService(
-		candidates, store, runtime.vaultWriter, rows, rows, vaults, int32(runtime.publicProjectID.Int64()),
+		candidates, store, runtime.vaultWriter, rows, rows, vaults, runtime.publicProjectID,
 	)
 }

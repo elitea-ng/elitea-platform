@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"time"
 )
@@ -26,8 +27,8 @@ import (
 
 // RegistryInitialRun is the exact first write of one admitted run.
 type RegistryInitialRun struct {
-	ProjectID       int32
-	ToolkitID       int32
+	ProjectID       objectids.ProjectID
+	ToolkitID       objectids.ToolkitID
 	IndexName       string
 	MetaID          string
 	ExecutionID     string
@@ -138,7 +139,7 @@ var _ IndexMetaMaterializer = (*RegistryIndexMetaInitializer)(nil)
 
 // RegistryTerminal is a failed or cancelled transition of one run.
 type RegistryTerminal struct {
-	ProjectID int32
+	ProjectID objectids.ProjectID
 	CurrentTerminalIndexMeta
 }
 
@@ -233,7 +234,7 @@ func (t *RegistryIndexMetaTerminalizer) Terminalize(
 // ADR-0031 decision 2's `namespace_id` is the index_registry UUID, and the
 // project is the tenant.
 type IndexVectorNamespace struct {
-	ProjectID int32
+	ProjectID objectids.ProjectID
 	IndexID   string
 }
 
@@ -285,7 +286,7 @@ func (DeferredIndexVectorDeleter) Deferred() bool { return true }
 
 // RegistryManualStop is the immutable evidence of a manual Stop.
 type RegistryManualStop struct {
-	ProjectID int32
+	ProjectID objectids.ProjectID
 	CurrentManualStopCleanup
 }
 

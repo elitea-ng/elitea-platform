@@ -192,7 +192,7 @@ func mapCurrentConfigurationLifecycleEvent(
 	copy(digest[:], row.SnapshotDigest)
 	return configurationapp.CurrentConfigurationLifecycleEvent{
 		EventID:           row.EventID,
-		ProjectID:         row.ResourceProjectID,
+		ProjectID:         objectids.ProjectIDFromInt64(int64(row.ResourceProjectID)),
 		ConfigurationUUID: row.ConfigurationUuid,
 		Revision:          row.Revision,
 		Operation:         operation,

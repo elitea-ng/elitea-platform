@@ -3,6 +3,7 @@ package indexing
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"strings"
 	"unicode/utf8"
@@ -17,8 +18,8 @@ var (
 // execution ID shape intentionally excludes current Arbiter UUID task IDs so
 // the compatibility router can send each task to its owning runtime.
 type CurrentIndexCancelRequest struct {
-	ProjectID   int64
-	ToolkitID   int64
+	ProjectID   objectids.ProjectID
+	ToolkitID   objectids.ToolkitID
 	IndexName   string
 	ExecutionID string
 }

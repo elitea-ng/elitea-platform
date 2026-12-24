@@ -174,7 +174,7 @@ func (f *CurrentReadToolFreezer) Freeze(
 	}
 
 	toolkit, found, err := f.toolkits.GetCurrentMCPToolkit(
-		ctx, objectids.ProjectIDFromInt64(int64(int32(request.ProjectID.Int64()))), request.ActorID, objectids.ToolkitIDFromInt64(int64(int32(request.ToolkitID.Int64()))),
+		ctx, objectids.ProjectIDFromInt64(int64(request.ProjectID)), request.ActorID, objectids.ToolkitIDFromInt64(int64(int32(request.ToolkitID.Int64()))),
 	)
 	if err != nil {
 		return FrozenCurrentReadTool{}, currentReadToolAdmissionError(
@@ -220,7 +220,7 @@ func (f *CurrentReadToolFreezer) Freeze(
 	resolved, err := f.settings.Resolve(ctx, configurationapp.CurrentToolkitSettingsRequest{
 		ToolkitType: toolkit.Type,
 		Settings:    toolkit.Settings,
-		ProjectID:   int32(request.ProjectID.Int64()),
+		ProjectID:   request.ProjectID,
 		UserID:      request.ActorID,
 		Mode:        configurationapp.CurrentToolkitSettingsReferenceMode,
 	})

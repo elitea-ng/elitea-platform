@@ -3,6 +3,7 @@ package configurations
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sort"
 	"strings"
 	"sync"
@@ -19,7 +20,7 @@ const (
 // identities only. It must apply maxRows before materializing an unbounded
 // result; callers pass one extra row to detect overflow.
 type CurrentDeletedLLMProjectRepository interface {
-	ListActiveCurrentProjectIDs(context.Context, int) ([]int32, error)
+	ListActiveCurrentProjectIDs(context.Context, int) ([]objectids.ProjectID, error)
 }
 
 type CurrentDeletedLLMModelCatalog interface {
@@ -27,10 +28,10 @@ type CurrentDeletedLLMModelCatalog interface {
 }
 
 type CurrentDeletedLLMReferenceReplacement struct {
-	ProjectID             int32
+	ProjectID             objectids.ProjectID
 	DeletedModelName      string
 	DefaultModelName      string
-	DefaultModelProjectID int32
+	DefaultModelProjectID objectids.ProjectID
 	MaxRows               int
 }
 
@@ -54,14 +55,14 @@ type CurrentDeletedLLMReferenceEffect struct {
 	projects        CurrentDeletedLLMProjectRepository
 	catalog         CurrentDeletedLLMModelCatalog
 	applications    CurrentDeletedLLMApplicationRepository
-	publicProjectID int32
+	publicProjectID objectids.ProjectID
 }
 
 func NewCurrentDeletedLLMReferenceEffect(
 	projects CurrentDeletedLLMProjectRepository,
 	catalog CurrentDeletedLLMModelCatalog,
 	applications CurrentDeletedLLMApplicationRepository,
-	publicProjectID int32,
+	publicProjectID objectids.ProjectID,
 ) (*CurrentDeletedLLMReferenceEffect, error) {
 	if projects == nil || catalog == nil || applications == nil || publicProjectID <= 0 {
 		return nil, ErrInvalidCurrentConfigurationLifecycleInternalEffect
@@ -91,10 +92,10 @@ func (e *CurrentDeletedLLMReferenceEffect) RepairCurrentDeletedLLMReferences(
 
 func (e *CurrentDeletedLLMReferenceEffect) currentDeletedLLMTargetProjects(
 	ctx context.Context,
-	deletedFromProjectID int32,
-) ([]int32, error) {
+	deletedFromProjectID objectids.ProjectID,
+) ([]objectids.ProjectID, error) {
 	if deletedFromProjectID != e.publicProjectID {
-		return []int32{deletedFromProjectID}, nil
+		return []objectids.ProjectID{deletedFromProjectID}, nil
 	}
 
 	projectIDs, err := e.projects.ListActiveCurrentProjectIDs(ctx, MaxCurrentDeletedLLMProjects+1)
@@ -108,7 +109,7 @@ func (e *CurrentDeletedLLMReferenceEffect) currentDeletedLLMTargetProjects(
 		return nil, ErrCurrentConfigurationLifecycleInternalLimit
 	}
 
-	unique := make(map[int32]struct{}, len(projectIDs)+1)
+	unique := make(map[objectids.ProjectID]struct{}, len(projectIDs)+1)
 	unique[e.publicProjectID] = struct{}{}
 	for _, projectID := range projectIDs {
 		if projectID <= 0 {
@@ -120,7 +121,7 @@ func (e *CurrentDeletedLLMReferenceEffect) currentDeletedLLMTargetProjects(
 		return nil, ErrCurrentConfigurationLifecycleInternalLimit
 	}
 
-	result := make([]int32, 0, len(unique))
+	result := make([]objectids.ProjectID, 0, len(unique))
 	for projectID := range unique {
 		result = append(result, projectID)
 	}
@@ -130,7 +131,7 @@ func (e *CurrentDeletedLLMReferenceEffect) currentDeletedLLMTargetProjects(
 
 func (e *CurrentDeletedLLMReferenceEffect) repairCurrentDeletedLLMProjects(
 	ctx context.Context,
-	projectIDs []int32,
+	projectIDs []objectids.ProjectID,
 	deletedModelName string,
 ) error {
 	if len(projectIDs) == 0 {
@@ -139,7 +140,7 @@ func (e *CurrentDeletedLLMReferenceEffect) repairCurrentDeletedLLMProjects(
 
 	type currentDeletedLLMProjectWork struct {
 		index     int
-		projectID int32
+		projectID objectids.ProjectID
 	}
 	jobs := make(chan currentDeletedLLMProjectWork)
 	errorsByProject := make([]error, len(projectIDs))
@@ -180,7 +181,7 @@ send:
 
 func (e *CurrentDeletedLLMReferenceEffect) repairCurrentDeletedLLMProject(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	deletedModelName string,
 ) error {
 	catalog, err := e.catalog.Get(ctx, CurrentModelCatalogQuery{

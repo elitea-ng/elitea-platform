@@ -6,9 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"math"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -60,9 +60,9 @@ const (
 // to terminalize the matching external metadata generation. The frozen toolkit
 // bytes contain references only and are redeemed immediately before the write.
 type CurrentIndexMetaTerminalBinding struct {
-	ResourceProjectID    int32
+	ResourceProjectID    objectids.ProjectID
 	ActorUserID          int32
-	ToolkitID            int32
+	ToolkitID            objectids.ToolkitID
 	IndexName            string
 	MetaID               string
 	ExecutionID          string
@@ -232,7 +232,7 @@ type CurrentTerminalIndexMeta struct {
 	Generation      uint64
 	IndexGeneration uint64
 	IndexName       string
-	ToolkitID       int32
+	ToolkitID       objectids.ToolkitID
 	State           CurrentIndexMetaTerminalState
 	OccurredAt      time.Time
 	SafeError       string
@@ -274,9 +274,9 @@ func decodeCurrentIndexMetaObject(raw []byte) (map[string]any, error) {
 	return object, nil
 }
 
-func currentIndexMetaIdentityID(value string) (int32, bool) {
-	parsed, err := strconv.ParseInt(value, 10, 32)
-	return int32(parsed), err == nil && parsed > 0 && strconv.FormatInt(parsed, 10) == value
+func currentIndexMetaIdentityID(value string) (objectids.ProjectID, bool) {
+	parsed, err := objectids.ParseProjectID32(value)
+	return parsed, err == nil && parsed.Valid() && parsed.String() == value
 }
 
 func currentIndexMetaInitializationError(ctx context.Context, cause error) error {

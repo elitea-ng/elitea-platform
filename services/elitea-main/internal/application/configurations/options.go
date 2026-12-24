@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sort"
 )
 
@@ -21,12 +22,12 @@ var (
 // current Configurations API. It deliberately excludes configuration data,
 // metadata, status, and secrets.
 type CurrentConfigurationOption struct {
-	EliteaTitle string  `json:"elitea_title"`
-	Label       *string `json:"label"`
-	Type        string  `json:"type"`
-	Section     string  `json:"section"`
-	Shared      bool    `json:"shared"`
-	ProjectID   int32   `json:"project_id"`
+	EliteaTitle string              `json:"elitea_title"`
+	Label       *string             `json:"label"`
+	Type        string              `json:"type"`
+	Section     string              `json:"section"`
+	Shared      bool                `json:"shared"`
+	ProjectID   objectids.ProjectID `json:"project_id"`
 }
 
 // CurrentConfigurationOptionCandidatesQuery describes one bounded visibility
@@ -34,8 +35,8 @@ type CurrentConfigurationOption struct {
 // be needed by a schema field. MaxRows is the overflow sentinel, not a promise
 // that silently truncated options are acceptable.
 type CurrentConfigurationOptionCandidatesQuery struct {
-	ProjectID       int32
-	PublicProjectID int32
+	ProjectID       objectids.ProjectID
+	PublicProjectID objectids.ProjectID
 	IncludeShared   bool
 	Types           []string
 	Sections        []string
@@ -54,8 +55,8 @@ type CurrentConfigurationOptionCandidates interface {
 }
 
 type CurrentConfigurationOptionsRequest struct {
-	ProjectID       int32
-	PublicProjectID int32
+	ProjectID       objectids.ProjectID
+	PublicProjectID objectids.ProjectID
 	IncludeShared   bool
 	Configurations  []CurrentConfiguration
 }

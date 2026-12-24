@@ -69,7 +69,7 @@ func NewCurrentProjectVaultUnsecreter(vaults SecretVaultLoader) (*CurrentVaultUn
 // admin regular values. Missing names remain as their original placeholders.
 func (u *CurrentVaultUnsecreter) Unsecret(
 	ctx context.Context,
-	configurationProjectID int32,
+	configurationProjectID objectids.ProjectID,
 	data map[string]any,
 ) (map[string]any, error) {
 	if ctx == nil || configurationProjectID <= 0 {

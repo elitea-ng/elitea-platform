@@ -159,8 +159,8 @@ func (s *CodeWorkspaceService) Resolve(ctx context.Context, claim ContentClaim, 
 	if err != nil {
 		return nil, err
 	}
-	project, actor := int32(visit.ResourceProjectID), int32(visit.ActorID)
-	toolkit, found, err := s.toolkits.GetCurrentMCPToolkit(ctx, objectids.ProjectIDFromInt64(int64(project)), actor, selection.ToolkitID)
+	project, actor := objectids.ProjectIDFromInt64(int64(visit.ResourceProjectID)), int32(visit.ActorID)
+	toolkit, found, err := s.toolkits.GetCurrentMCPToolkit(ctx, project, actor, selection.ToolkitID)
 	if err != nil {
 		return nil, ErrCodeWorkspaceUnavailable
 	}
@@ -182,7 +182,7 @@ func (s *CodeWorkspaceService) Resolve(ctx context.Context, claim ContentClaim, 
 	if err := capability.Preflight(ctx, references); err != nil {
 		return nil, err
 	}
-	scope, err := NewSandboxBundleScope(visit.TenantID, project)
+	scope, err := NewSandboxBundleScope(visit.TenantID, int32(project.Int64()))
 	if err != nil {
 		return nil, err
 	}

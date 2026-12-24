@@ -107,7 +107,7 @@ type currentModelCatalogHandler struct {
 }
 
 func (h *currentModelCatalogHandler) get(w http.ResponseWriter, r *http.Request) {
-	projectID, ok := currentConfigurationID(chi.URLParam(r, "projectID"))
+	projectID, ok := currentProjectID(chi.URLParam(r, "projectID"))
 	if !ok {
 		writeCurrentConfigurationError(w, http.StatusBadRequest, "invalid project")
 		return
@@ -129,7 +129,7 @@ func (h *currentModelCatalogHandler) get(w http.ResponseWriter, r *http.Request)
 	response, err := h.reader.Get(r.Context(), configurationapp.CurrentModelCatalogQuery{
 		Section:         modelSection,
 		ProjectID:       projectID,
-		PublicProjectID: int32(h.publicProjectID.Int64()),
+		PublicProjectID: h.publicProjectID,
 		IncludeShared:   strings.EqualFold(r.URL.Query().Get("include_shared"), "true"),
 	})
 	if err != nil {

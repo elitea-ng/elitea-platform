@@ -214,8 +214,8 @@ func (a *IdleCompactionAdmitter) populateSummaryRevalidation(ctx context.Context
 	}
 	catalog, err := a.catalog.Get(ctx, configurationapp.CurrentModelCatalogQuery{
 		Section:         configurationapp.CurrentModelSectionLLM,
-		ProjectID:       int32(target.Turn.ProjectID),
-		PublicProjectID: int32(a.publicProjectID.Int64()),
+		ProjectID:       target.Turn.ProjectID,
+		PublicProjectID: a.publicProjectID,
 		IncludeShared:   true,
 	})
 	if err != nil {

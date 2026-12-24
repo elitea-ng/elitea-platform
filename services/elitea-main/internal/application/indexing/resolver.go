@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"math"
 	"strings"
@@ -24,7 +25,7 @@ var (
 // p_<project>.elitea_tools row required by index_data admission. Settings still
 // contain configuration and secret references; plaintext is forbidden here.
 type CurrentToolkitSnapshot struct {
-	ID       int32
+	ID       objectids.ToolkitID
 	Type     string
 	Name     string
 	Settings map[string]any
@@ -33,7 +34,7 @@ type CurrentToolkitSnapshot struct {
 // CurrentToolkitReader loads an exact saved toolkit from the already
 // authorized resource project. A missing or invisible row returns found=false.
 type CurrentToolkitReader interface {
-	GetCurrentToolkit(context.Context, int32, int32, int32) (toolkit CurrentToolkitSnapshot, found bool, err error)
+	GetCurrentToolkit(context.Context, objectids.ProjectID, int32, objectids.ToolkitID) (toolkit CurrentToolkitSnapshot, found bool, err error)
 }
 
 type CurrentModelCatalog interface {
@@ -50,7 +51,7 @@ type CurrentToolkitSettingsValidator interface {
 }
 
 type CurrentEmbeddingBindingSelector interface {
-	Resolve(context.Context, int32, string, *int32) (EmbeddingBinding, error)
+	Resolve(context.Context, objectids.ProjectID, string, *objectids.ProjectID) (EmbeddingBinding, error)
 }
 
 // CurrentAuthoritativeInputResolver ports the current index_data preparation
@@ -63,7 +64,7 @@ type CurrentAuthoritativeInputResolver struct {
 	models          CurrentModelCatalog
 	settings        CurrentToolkitSettingsValidator
 	embeddings      CurrentEmbeddingBindingSelector
-	publicProjectID int32
+	publicProjectID objectids.ProjectID
 }
 
 func NewCurrentAuthoritativeInputResolver(
@@ -71,7 +72,7 @@ func NewCurrentAuthoritativeInputResolver(
 	models CurrentModelCatalog,
 	settings CurrentToolkitSettingsValidator,
 	embeddings CurrentEmbeddingBindingSelector,
-	publicProjectID int32,
+	publicProjectID objectids.ProjectID,
 ) (*CurrentAuthoritativeInputResolver, error) {
 	if toolkits == nil || models == nil || settings == nil || embeddings == nil || publicProjectID <= 0 {
 		return nil, errors.New("current index input resolver dependencies are required")
@@ -158,7 +159,7 @@ func (r *CurrentAuthoritativeInputResolver) resolveCurrentToolkitInputs(
 	ctx context.Context,
 	request StartRequest,
 	toolkit CurrentToolkitSnapshot,
-	projectID, actorUserID, toolkitID int32,
+	projectID objectids.ProjectID, actorUserID int32, toolkitID objectids.ToolkitID,
 ) (AuthoritativeInputs, error) {
 	if err := validateCurrentToolkitSnapshot(toolkit, toolkitID); err != nil {
 		return AuthoritativeInputs{}, err
@@ -201,7 +202,7 @@ func (r *CurrentAuthoritativeInputResolver) resolveCurrentToolkitInputs(
 	}
 
 	toolkitConfiguration, err := json.Marshal(map[string]any{
-		"id":           toolkit.ID,
+		"id":           toolkit.ID.Int64(),
 		"type":         toolkit.Type,
 		"toolkit_name": currentToolkitName(toolkit.Name, toolkit.Type),
 		"settings":     cloneCurrentResolverObject(expandedSettings),
@@ -234,34 +235,26 @@ func (r *CurrentAuthoritativeInputResolver) resolveCurrentToolkitInputs(
 
 func currentResolverDatabaseIDs(
 	request StartRequest,
-) (projectID, actorUserID, toolkitID int32, ok bool) {
-	projectID, ok = currentResolverDatabaseID(request.ProjectID)
-	if !ok {
+) (projectID objectids.ProjectID, actorUserID int32, toolkitID objectids.ToolkitID, ok bool) {
+	if !currentResolverDatabaseID(request.ProjectID.Int64()) ||
+		!currentResolverDatabaseID(request.ActorUserID) ||
+		!currentResolverDatabaseID(request.ToolkitID.Int64()) {
 		return 0, 0, 0, false
 	}
-	actorUserID, ok = currentResolverDatabaseID(request.ActorUserID)
-	if !ok {
-		return 0, 0, 0, false
-	}
-	toolkitID, ok = currentResolverDatabaseID(request.ToolkitID)
-	if !ok {
-		return 0, 0, 0, false
-	}
-	return projectID, actorUserID, toolkitID, true
+	return request.ProjectID, int32(request.ActorUserID), request.ToolkitID, true
 }
 
-func currentResolverDatabaseID(value int64) (int32, bool) {
-	if value <= 0 || value > math.MaxInt32 {
-		return 0, false
-	}
-	return int32(value), true
+// currentResolverDatabaseID reports whether value fits the int32 key of the
+// toolkit tables.
+func currentResolverDatabaseID(value int64) bool {
+	return value > 0 && value <= math.MaxInt32
 }
 
 func (r *CurrentAuthoritativeInputResolver) resolveCurrentEmbeddingBinding(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	settings map[string]any,
-	preferredProjectID *int32,
+	preferredProjectID *objectids.ProjectID,
 ) (*EmbeddingBinding, error) {
 	value, present := settings["embedding_model"]
 	if !present {
@@ -300,9 +293,9 @@ func (r *CurrentAuthoritativeInputResolver) resolveCurrentEmbeddingBinding(
 
 func (r *CurrentAuthoritativeInputResolver) applyCurrentEmbeddingModelDefault(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	settings map[string]any,
-) (*int32, error) {
+) (*objectids.ProjectID, error) {
 	value, present := settings["embedding_model"]
 	if present {
 		model, ok := value.(string)
@@ -348,7 +341,7 @@ func (r *CurrentAuthoritativeInputResolver) applyCurrentEmbeddingModelDefault(
 
 func (r *CurrentAuthoritativeInputResolver) resolveCurrentModelMetadata(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	model **string,
 	settings map[string]any,
 ) error {
@@ -389,7 +382,7 @@ func (r *CurrentAuthoritativeInputResolver) resolveCurrentModelMetadata(
 	return nil
 }
 
-func validateCurrentToolkitSnapshot(toolkit CurrentToolkitSnapshot, requestedID int32) error {
+func validateCurrentToolkitSnapshot(toolkit CurrentToolkitSnapshot, requestedID objectids.ToolkitID) error {
 	if toolkit.ID != requestedID || toolkit.ID <= 0 || toolkit.Type == "" ||
 		len(toolkit.Type) > maxCurrentToolkitIdentityBytes || strings.ContainsAny(toolkit.Type, "\x00\r\n") ||
 		len(toolkit.Name) > maxCurrentToolkitIdentityBytes || strings.ContainsAny(toolkit.Name, "\x00\r\n") ||

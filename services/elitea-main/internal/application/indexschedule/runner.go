@@ -39,8 +39,8 @@ type ToolkitSchedules struct {
 }
 
 type Catalog interface {
-	ListProjectPage(context.Context, int64, int) ([]int64, error)
-	ListToolkitSchedulePage(context.Context, objectids.ProjectID, int64, int) ([]ToolkitSchedules, error)
+	ListProjectPage(context.Context, objectids.ProjectID, int) ([]objectids.ProjectID, error)
+	ListToolkitSchedulePage(context.Context, objectids.ProjectID, objectids.ToolkitID, int) ([]ToolkitSchedules, error)
 	MarkLastRun(context.Context, Candidate, time.Time) (bool, error)
 }
 
@@ -190,7 +190,7 @@ func (runner *Runner) RunDue(ctx context.Context, scanTime time.Time) (
 			return TickResult{}, dependencyError(ctx, err)
 		}
 	}
-	var projectCursor int64
+	var projectCursor objectids.ProjectID
 	for {
 		projects, err := runner.catalog.ListProjectPage(
 			ctx,
@@ -211,7 +211,7 @@ func (runner *Runner) RunDue(ctx context.Context, scanTime time.Time) (
 				return result, err
 			}
 			result.Projects++
-			if err := runner.scanProject(ctx, objectids.ProjectIDFromInt64(projectID), scanTime, started, &result); err != nil {
+			if err := runner.scanProject(ctx, projectID, scanTime, started, &result); err != nil {
 				if contextErr := ctx.Err(); contextErr != nil {
 					return result, contextErr
 				}
@@ -223,7 +223,7 @@ func (runner *Runner) RunDue(ctx context.Context, scanTime time.Time) (
 				// every project after it from being scanned (#3940).
 				result.DependencyErrors++
 				runner.logger.ErrorContext(ctx, "index schedules of a project could not be scanned",
-					"project_id", projectID, "err", err)
+					"project_id", projectID.Int64(), "err", err)
 			}
 		}
 		projectCursor = projects[len(projects)-1]
@@ -245,13 +245,13 @@ func (runner *Runner) scanProject(
 		page, err := runner.catalog.ListToolkitSchedulePage(
 			ctx,
 			projectID,
-			toolkitCursor.Int64(),
+			toolkitCursor,
 			currentScheduleToolkitPageSize,
 		)
 		if err != nil {
 			return dependencyError(ctx, err)
 		}
-		if err := validateToolkitPage(page, projectID, toolkitCursor.Int64()); err != nil {
+		if err := validateToolkitPage(page, projectID, toolkitCursor); err != nil {
 			return err
 		}
 		if len(page) == 0 {
@@ -478,7 +478,7 @@ func validCandidate(candidate Candidate) bool {
 			candidate.ScheduleUserID == candidate.Schedule.CreatedBy)
 }
 
-func validateProjectPage(projects []int64, after int64) error {
+func validateProjectPage(projects []objectids.ProjectID, after objectids.ProjectID) error {
 	if len(projects) > currentScheduleProjectPageSize {
 		return ErrScheduleDependency
 	}
@@ -494,14 +494,14 @@ func validateProjectPage(projects []int64, after int64) error {
 
 func validateToolkitPage(
 	page []ToolkitSchedules,
-	projectID objectids.ProjectID, after int64,
+	projectID objectids.ProjectID, after objectids.ToolkitID,
 ) error {
 	if len(page) > currentScheduleToolkitPageSize {
 		return ErrScheduleDependency
 	}
 	previous := after
 	for _, toolkit := range page {
-		if toolkit.ProjectID != projectID || toolkit.ToolkitID <= objectids.ToolkitIDFromInt64(previous) {
+		if toolkit.ProjectID != projectID || toolkit.ToolkitID <= previous {
 			return ErrScheduleDependency
 		}
 		for _, candidate := range toolkit.Candidates {
@@ -510,7 +510,7 @@ func validateToolkitPage(
 				return ErrScheduleDependency
 			}
 		}
-		previous = toolkit.ToolkitID.Int64()
+		previous = toolkit.ToolkitID
 	}
 	return nil
 }

@@ -96,7 +96,7 @@ type CurrentToolkitSchema struct {
 type CurrentToolkitSchemaCatalog interface {
 	FindEffectiveToolkitSchema(
 		context.Context,
-		int32,
+		objectids.ProjectID,
 		int32,
 		string,
 	) (CurrentToolkitSchema, bool, error)
@@ -105,7 +105,7 @@ type CurrentToolkitSchemaCatalog interface {
 // CurrentNestedToolkit is the language-neutral shape returned by the current
 // _expand_toolkit_reference behavior. Settings may still contain references.
 type CurrentNestedToolkit struct {
-	ID          int32
+	ID          objectids.ToolkitID
 	ToolkitName string
 	Type        string
 	Settings    map[string]any
@@ -118,9 +118,9 @@ type CurrentNestedToolkit struct {
 type CurrentNestedToolkitReader interface {
 	GetCurrentNestedToolkit(
 		context.Context,
+		objectids.ProjectID,
 		int32,
-		int32,
-		int32,
+		objectids.ToolkitID,
 	) (toolkit CurrentNestedToolkit, found bool, err error)
 }
 
@@ -139,7 +139,7 @@ type CurrentModelVisibility interface {
 type CurrentToolkitSettingsRequest struct {
 	ToolkitType string
 	Settings    map[string]any
-	ProjectID   int32
+	ProjectID   objectids.ProjectID
 	UserID      int32
 	Mode        CurrentToolkitSettingsMode
 	// RefuseCredentialReference refuses a configuration reference that names
@@ -206,7 +206,7 @@ func (r *CurrentToolkitSettingsResolver) Resolve(
 	walker := currentToolkitSettingsWalker{
 		resolver: r,
 		request:  request,
-		active:   make(map[int32]struct{}),
+		active:   make(map[objectids.ToolkitID]struct{}),
 	}
 	settings, err := walker.cloneObject(ctx, withoutWebServerAuthoredSettings(request.ToolkitType, request.Settings), 0)
 	if err != nil {
@@ -244,7 +244,7 @@ type currentToolkitSettingsWalker struct {
 	resolver   *CurrentToolkitSettingsResolver
 	request    CurrentToolkitSettingsRequest
 	budget     currentToolkitSettingsBudget
-	active     map[int32]struct{}
+	active     map[objectids.ToolkitID]struct{}
 	violations []CurrentToolkitSettingsViolation
 }
 
@@ -737,7 +737,7 @@ func (w *currentToolkitSettingsWalker) resolveModelField(
 		w.addViolation(fieldPath, CurrentToolkitModelReferenceInvalidCode)
 		return nil
 	}
-	visible, err := w.resolver.models.IsCurrentModelVisible(ctx, objectids.ProjectIDFromInt64(int64(w.request.ProjectID)), plan.modelSection, modelName)
+	visible, err := w.resolver.models.IsCurrentModelVisible(ctx, w.request.ProjectID, plan.modelSection, modelName)
 	if err != nil {
 		return currentToolkitSettingsDependencyError(ctx, err)
 	}
@@ -1027,7 +1027,7 @@ func currentToolkitJSONFalsy(value any) bool {
 	}
 }
 
-func currentToolkitReferenceID(value any) (int32, bool) {
+func currentToolkitReferenceID(value any) (objectids.ToolkitID, bool) {
 	var id int64
 	switch value := value.(type) {
 	case json.Number:
@@ -1079,10 +1079,10 @@ func currentToolkitReferenceID(value any) (int32, bool) {
 	if id <= 0 || id > math.MaxInt32 {
 		return 0, false
 	}
-	return int32(id), true
+	return objectids.ToolkitID(id), true
 }
 
-func currentNestedToolkitValid(toolkit CurrentNestedToolkit, requestedID int32) bool {
+func currentNestedToolkitValid(toolkit CurrentNestedToolkit, requestedID objectids.ToolkitID) bool {
 	if toolkit.ID != requestedID || toolkit.ID <= 0 || toolkit.Type == "" || toolkit.ToolkitName == "" ||
 		len(toolkit.Type) > MaxCurrentToolkitSettingsIdentifier ||
 		len(toolkit.ToolkitName) > MaxCurrentToolkitSettingsIdentifier ||

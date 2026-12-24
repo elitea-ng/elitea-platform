@@ -101,7 +101,7 @@ func (r *CurrentConfigurationLifecycleEffectsRepository) SetCurrentConfiguration
 			ctx,
 			sqlcgen.SetCurrentConfigurationLifecycleStatusParams{
 				StatusOk:          target.StatusOK,
-				ProjectID:         target.ProjectID,
+				ProjectID:         int32(target.ProjectID.Int64()),
 				ConfigurationID:   target.ConfigurationID,
 				ConfigurationUuid: target.ConfigurationUUID,
 			},
@@ -119,7 +119,7 @@ func (r *CurrentConfigurationLifecycleEffectsRepository) SetCurrentConfiguration
 
 func (r *CurrentConfigurationLifecycleEffectsRepository) ListCurrentConfigurationRenameToolkits(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	limits configurationapp.CurrentConfigurationRenameScanLimits,
 ) ([]configurationapp.CurrentConfigurationRenameToolkit, error) {
 	if !validCurrentConfigurationLifecycleEffectsContext(r, ctx) || projectID <= 0 ||
@@ -177,7 +177,7 @@ func (r *CurrentConfigurationLifecycleEffectsRepository) ListCurrentConfiguratio
 			return nil, configurationapp.ErrCurrentConfigurationLifecycleInternalLimit
 		}
 		toolkits = append(toolkits, configurationapp.CurrentConfigurationRenameToolkit{
-			ToolkitID: row.ID,
+			ToolkitID: objectids.ToolkitIDFromInt64(int64(row.ID)),
 			Version:   row.SettingsVersion,
 			Settings:  append(json.RawMessage(nil), row.Settings...),
 		})
@@ -188,8 +188,8 @@ func (r *CurrentConfigurationLifecycleEffectsRepository) ListCurrentConfiguratio
 
 func (r *CurrentConfigurationLifecycleEffectsRepository) GetCurrentConfigurationRenameToolkit(
 	ctx context.Context,
-	projectID int32,
-	toolkitID int32,
+	projectID objectids.ProjectID,
+	toolkitID objectids.ToolkitID,
 ) (configurationapp.CurrentConfigurationRenameToolkit, bool, error) {
 	if !validCurrentConfigurationLifecycleEffectsContext(r, ctx) || projectID <= 0 || toolkitID <= 0 {
 		return configurationapp.CurrentConfigurationRenameToolkit{}, false,
@@ -213,7 +213,7 @@ func (r *CurrentConfigurationLifecycleEffectsRepository) GetCurrentConfiguration
 			ctx,
 			sqlcgen.GetCurrentConfigurationRenameToolkitParams{
 				MaxSettingsBytes: configurationapp.MaxCurrentConfigurationRenameSettingsBytes,
-				ToolkitID:        toolkitID,
+				ToolkitID:        int32(toolkitID.Int64()),
 			},
 		)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -229,7 +229,7 @@ func (r *CurrentConfigurationLifecycleEffectsRepository) GetCurrentConfiguration
 	if !found {
 		return configurationapp.CurrentConfigurationRenameToolkit{}, false, nil
 	}
-	if row.ID != toolkitID || !validCurrentConfigurationSettingsVersion(row.SettingsVersion) ||
+	if row.ID != int32(toolkitID.Int64()) || !validCurrentConfigurationSettingsVersion(row.SettingsVersion) ||
 		row.SettingsBytes <= 0 {
 		return configurationapp.CurrentConfigurationRenameToolkit{}, false,
 			configurationapp.ErrCurrentConfigurationLifecycleInternalUnavailable
@@ -240,7 +240,7 @@ func (r *CurrentConfigurationLifecycleEffectsRepository) GetCurrentConfiguration
 			configurationapp.ErrCurrentConfigurationLifecycleInternalLimit
 	}
 	return configurationapp.CurrentConfigurationRenameToolkit{
-		ToolkitID: row.ID,
+		ToolkitID: objectids.ToolkitIDFromInt64(int64(row.ID)),
 		Version:   row.SettingsVersion,
 		Settings:  append(json.RawMessage(nil), row.Settings...),
 	}, true, nil
@@ -273,7 +273,7 @@ func (r *CurrentConfigurationLifecycleEffectsRepository) CompareAndSwapCurrentCo
 			ctx,
 			sqlcgen.CompareAndSwapCurrentConfigurationRenameToolkitParams{
 				Settings:        append([]byte(nil), update.Settings...),
-				ToolkitID:       update.ToolkitID,
+				ToolkitID:       int32(update.ToolkitID.Int64()),
 				ExpectedVersion: update.ExpectedVersion,
 			},
 		)
@@ -291,7 +291,7 @@ func (r *CurrentConfigurationLifecycleEffectsRepository) CompareAndSwapCurrentCo
 func (r *CurrentConfigurationLifecycleEffectsRepository) ListActiveCurrentProjectIDs(
 	ctx context.Context,
 	maxRows int,
-) ([]int32, error) {
+) ([]objectids.ProjectID, error) {
 	if !validCurrentConfigurationLifecycleEffectsContext(r, ctx) ||
 		maxRows <= 0 || maxRows > configurationapp.MaxCurrentDeletedLLMProjects+1 {
 		return nil, configurationapp.ErrInvalidCurrentConfigurationLifecycleInternalEffect
@@ -312,7 +312,11 @@ func (r *CurrentConfigurationLifecycleEffectsRepository) ListActiveCurrentProjec
 			return nil, configurationapp.ErrCurrentConfigurationLifecycleInternalUnavailable
 		}
 	}
-	return append([]int32(nil), projectIDs...), nil
+	result := make([]objectids.ProjectID, len(projectIDs))
+	for index, projectID := range projectIDs {
+		result[index] = objectids.ProjectIDFromInt64(int64(projectID))
+	}
+	return result, nil
 }
 
 func (r *CurrentConfigurationLifecycleEffectsRepository) ReplaceCurrentDeletedLLMApplicationReferences(
@@ -346,7 +350,7 @@ func (r *CurrentConfigurationLifecycleEffectsRepository) ReplaceCurrentDeletedLL
 				ScanLimit:             int32(replacement.MaxRows + 1),
 				MaxRows:               int32(replacement.MaxRows),
 				DefaultModelName:      replacement.DefaultModelName,
-				DefaultModelProjectID: replacement.DefaultModelProjectID,
+				DefaultModelProjectID: int32(replacement.DefaultModelProjectID.Int64()),
 			},
 		)
 		return err

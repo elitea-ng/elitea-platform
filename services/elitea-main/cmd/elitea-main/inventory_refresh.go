@@ -248,12 +248,12 @@ func (t refreshToolkits) Toolkit(ctx context.Context, key refreshapp.Key, actorU
 		}
 	}
 	references, err := t.settings.Resolve(ctx, configurations.CurrentToolkitSettingsRequest{ToolkitType: row.Type,
-		Settings: settings, ProjectID: project, UserID: actor, Mode: configurations.CurrentToolkitSettingsReferenceMode})
+		Settings: settings, ProjectID: objectids.ProjectIDFromInt64(int64(project)), UserID: actor, Mode: configurations.CurrentToolkitSettingsReferenceMode})
 	if err != nil {
 		return refreshapp.SourceToolkit{}, classifyRefreshResolve(err)
 	}
 	resolved, err := t.settings.Resolve(ctx, configurations.CurrentToolkitSettingsRequest{ToolkitType: row.Type,
-		Settings: references, ProjectID: project, UserID: actor, Mode: configurations.CurrentToolkitSettingsClaimMode})
+		Settings: references, ProjectID: objectids.ProjectIDFromInt64(int64(project)), UserID: actor, Mode: configurations.CurrentToolkitSettingsClaimMode})
 	if err != nil {
 		return refreshapp.SourceToolkit{}, classifyRefreshResolve(err)
 	}

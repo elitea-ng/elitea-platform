@@ -140,9 +140,9 @@ func (executor *CurrentExecutor) ExecuteScheduled(
 	}
 	toolkit, found, err := executor.toolkits.GetCurrentToolkit(
 		ctx,
-		int32(candidate.ProjectID),
+		candidate.ProjectID,
 		int32(accessUserID),
-		int32(candidate.ToolkitID),
+		candidate.ToolkitID,
 	)
 	if err != nil {
 		return ExecutionOutcome{}, dependencyError(ctx, err)
@@ -152,7 +152,7 @@ func (executor *CurrentExecutor) ExecuteScheduled(
 			Disposition: ExecutionSkippedUnavailable,
 		}, nil
 	}
-	if toolkit.ID != int32(candidate.ToolkitID) ||
+	if toolkit.ID != candidate.ToolkitID ||
 		toolkit.Type != candidate.ToolkitType ||
 		toolkit.Settings == nil {
 		return ExecutionOutcome{}, ErrScheduleDependency
@@ -214,7 +214,7 @@ func (executor *CurrentExecutor) ExecuteScheduled(
 			configurationapp.CurrentToolkitSettingsRequest{
 				ToolkitType: toolkit.Type,
 				Settings:    cloneScheduleSettings(settings),
-				ProjectID:   int32(candidate.ProjectID),
+				ProjectID:   candidate.ProjectID,
 				UserID:      int32(accessUserID),
 				Mode:        configurationapp.CurrentToolkitSettingsClaimMode,
 			},
@@ -261,9 +261,9 @@ func (executor *CurrentExecutor) ExecuteScheduled(
 	inputs, err := executor.inputs.ResolveScheduled(
 		ctx,
 		indexingapp.StartRequest{
-			ProjectID:            candidate.ProjectID.Int64(),
+			ProjectID:            candidate.ProjectID,
 			ActorUserID:          accessUserID,
-			ToolkitID:            candidate.ToolkitID.Int64(),
+			ToolkitID:            candidate.ToolkitID,
 			ToolParameters:       parameters,
 			RequestedLLMSettings: json.RawMessage(`{}`),
 		},
@@ -295,9 +295,9 @@ func (executor *CurrentExecutor) ExecuteScheduled(
 	outcome, err := executor.start.StartScheduledIndexData(
 		ctx,
 		indexingapp.ScheduledStartRequest{
-			ProjectID:              candidate.ProjectID.Int64(),
+			ProjectID:              candidate.ProjectID,
 			AttributionActorUserID: candidate.Schedule.CreatedBy,
-			ToolkitID:              candidate.ToolkitID.Int64(),
+			ToolkitID:              candidate.ToolkitID,
 			Inputs:                 inputs,
 			IdempotencyKey:         idempotencyKey,
 			CorrelationID:          idempotencyKey,

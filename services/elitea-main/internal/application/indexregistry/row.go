@@ -16,6 +16,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"regexp"
 	"strconv"
 	"strings"
@@ -70,8 +71,8 @@ var (
 // Python path stores; the other fields are the typed columns.
 type Row struct {
 	IndexID    string
-	ProjectID  int32
-	ToolkitID  int32
+	ProjectID  objectids.ProjectID
+	ToolkitID  objectids.ToolkitID
 	Name       string
 	State      State
 	TaskID     *string
@@ -207,8 +208,8 @@ func (d DocumentVersion) Validate() error {
 // Tombstone is a deleted index waiting for its vectors to be deleted.
 type Tombstone struct {
 	IndexID   string
-	ProjectID int32
-	ToolkitID int32
+	ProjectID objectids.ProjectID
+	ToolkitID objectids.ToolkitID
 	Name      string
 	DeletedAt time.Time
 	// Attempts is how many deletions the sweeper has tried and failed.

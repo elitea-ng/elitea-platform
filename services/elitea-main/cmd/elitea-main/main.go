@@ -3786,7 +3786,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	var projectImageModels v2toolkits.ProjectImageModelSource
 	if currentConfigurationsRoot != nil {
 		if catalog := currentConfigurationsRoot.ModelCatalog(); catalog != nil {
-			models, modelsErr := configurationapp.NewProjectImageModels(catalog, int32(currentConfigurationsConfig.PublicProjectID.Int64()))
+			models, modelsErr := configurationapp.NewProjectImageModels(catalog, currentConfigurationsConfig.PublicProjectID)
 			if modelsErr != nil {
 				return fmt.Errorf("compose the project image models: %w", modelsErr)
 			}

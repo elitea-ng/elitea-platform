@@ -194,7 +194,7 @@ func (route *CurrentConfigurationMutationRoute) WithCredentialChanges(n credenti
 }
 
 func (h *currentConfigurationMutationHandler) create(w http.ResponseWriter, r *http.Request) {
-	projectID, ok := currentConfigurationID(chi.URLParam(r, "projectID"))
+	projectID, ok := currentProjectID(chi.URLParam(r, "projectID"))
 	if !ok {
 		writeCurrentConfigurationMutationError(w, http.StatusBadRequest, "invalid project", "project_id")
 		return
@@ -227,7 +227,7 @@ func (h *currentConfigurationMutationHandler) create(w http.ResponseWriter, r *h
 		writeCurrentConfigurationMutationError(w, requestError.status, requestError.message, requestError.field)
 		return
 	}
-	if h.settingsWriteForbidden(w, r, objectids.ProjectIDFromInt64(int64(projectID)), configurationType) {
+	if h.settingsWriteForbidden(w, r, projectID, configurationType) {
 		return
 	}
 	data, requestError := requiredCurrentConfigurationObject(fields, "data")
@@ -279,7 +279,7 @@ func (h *currentConfigurationMutationHandler) update(w http.ResponseWriter, r *h
 	// An update keeps the stored type (the body has no `type` field), so the
 	// stored type is the type it writes.
 	stored, ok := h.storedRowType(w, r)
-	if !ok || h.settingsWriteForbidden(w, r, objectids.ProjectIDFromInt64(int64(projectID)), stored) {
+	if !ok || h.settingsWriteForbidden(w, r, projectID, stored) {
 		return
 	}
 	request := configurationapp.CurrentConfigurationUpdateRequest{
@@ -351,10 +351,10 @@ func (h *currentConfigurationMutationHandler) delete(w http.ResponseWriter, r *h
 		return
 	}
 	stored, ok := h.storedRowType(w, r)
-	if !ok || h.settingsWriteForbidden(w, r, objectids.ProjectIDFromInt64(int64(projectID)), stored) {
+	if !ok || h.settingsWriteForbidden(w, r, projectID, stored) {
 		return
 	}
-	deleted := h.credentialRowBeforeDelete(r, objectids.ProjectIDFromInt64(int64(projectID)), configurationID)
+	deleted := h.credentialRowBeforeDelete(r, projectID, configurationID)
 	if err := h.mutator.Delete(r.Context(), configurationapp.CurrentConfigurationDeleteRequest{
 		ProjectID:       projectID,
 		ConfigurationID: configurationID,
@@ -371,8 +371,8 @@ func (h *currentConfigurationMutationHandler) delete(w http.ResponseWriter, r *h
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func currentConfigurationMutationIDs(r *http.Request) (int32, int32, bool) {
-	projectID, projectOK := currentConfigurationID(chi.URLParam(r, "projectID"))
+func currentConfigurationMutationIDs(r *http.Request) (objectids.ProjectID, int32, bool) {
+	projectID, projectOK := currentProjectID(chi.URLParam(r, "projectID"))
 	configurationID, configurationOK := currentConfigurationID(chi.URLParam(r, "configID"))
 	return projectID, configurationID, projectOK && configurationOK
 }
@@ -709,7 +709,7 @@ func (h *currentConfigurationMutationHandler) credentialRowBeforeDelete(
 	if h.credentialChanges == nil || h.reader == nil {
 		return nil
 	}
-	row, err := h.reader.Get(r.Context(), int32(projectID.Int64()), configurationID)
+	row, err := h.reader.Get(r.Context(), projectID, configurationID)
 	if err != nil || (row.Section != credentialSection && !isModelSection(row.Section)) {
 		return nil
 	}

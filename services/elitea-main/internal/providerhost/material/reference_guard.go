@@ -19,6 +19,7 @@ package material
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"strings"
@@ -85,7 +86,7 @@ func (g ReferenceGuard) refusal(r *http.Request, project int32, data []byte) (fa
 	if !ok {
 		return "", false
 	}
-	row, err := g.Toolkits.Get(r.Context(), project, id)
+	row, err := g.Toolkits.Get(r.Context(), objectids.ProjectIDFromInt64(int64(project)), objectids.ToolkitIDFromInt64(int64(id)))
 	if err != nil || !strings.EqualFold(row.Type, g.Family) {
 		return "", false
 	}
@@ -113,7 +114,7 @@ func (g ReferenceGuard) refusal(r *http.Request, project int32, data []byte) (fa
 	if !ok {
 		return g.Unavailable, true
 	}
-	target, err := g.Toolkits.Get(r.Context(), project, referenced)
+	target, err := g.Toolkits.Get(r.Context(), objectids.ProjectIDFromInt64(int64(project)), objectids.ToolkitIDFromInt64(int64(referenced)))
 	if err != nil || !strings.EqualFold(target.Type, g.Target) {
 		// Gone, or another type: the same answer, and no word on whether a
 		// toolkit the caller cannot read exists.

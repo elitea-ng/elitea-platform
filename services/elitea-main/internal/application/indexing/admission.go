@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
 	"time"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -267,7 +266,7 @@ type SubmitRequest struct {
 	ClientStreamID  string
 	ClientMessageID string
 	SIOEvent        string
-	ToolkitID       int32
+	ToolkitID       objectids.ToolkitID
 	Initiator       executiondomain.IndexIngestInitiator
 	Inputs          AuthoritativeInputs
 }
@@ -360,7 +359,7 @@ func (s *AdmissionService) Submit(ctx context.Context, request SubmitRequest) (A
 	if err != nil {
 		return AdmissionOutcome{}, err
 	}
-	binding.ToolkitID = objectids.ToolkitIDFromInt64(int64(request.ToolkitID))
+	binding.ToolkitID = request.ToolkitID
 	binding.IndexName = indexName
 	binding.Initiator = request.Initiator
 	executionID, commandID, outboxID, indexMetaID, err := s.allocateAdmissionIDs()
@@ -440,7 +439,7 @@ func indexRequestDigest(request SubmitRequest, indexName string) runtimedomain.D
 		[]byte(request.Identity.ResourceProjectID),
 		[]byte(request.Identity.ProjectionProjectID),
 		[]byte(request.Identity.ActorID),
-		[]byte(strconv.FormatInt(int64(request.ToolkitID), 10)),
+		[]byte(request.ToolkitID.String()),
 		[]byte(request.CorrelationID),
 		[]byte(indexName),
 		[]byte(request.Initiator),

@@ -1,6 +1,9 @@
 package configurations
 
-import "context"
+import (
+	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+)
 
 // model_protocol.go — the wire protocol a model is called with follows the
 // provider that serves it, never the model's name (issue #4114).
@@ -84,7 +87,7 @@ func ResolveModelCredentialTypes(items []CurrentModelCatalogItem, lookups ...map
 // implements it lets the catalogue say which models are OpenAI-compatible
 // by their provider (issue #4114).
 type CurrentModelCredentialTypeReader interface {
-	CredentialTypes(ctx context.Context, projectID int32, sharedOnly bool) (map[string]string, error)
+	CredentialTypes(ctx context.Context, projectID objectids.ProjectID, sharedOnly bool) (map[string]string, error)
 }
 
 // resolveCatalogueCredentials resolves the credential type of every candidate
@@ -105,11 +108,11 @@ func resolveCatalogueCredentials(
 	projectItems, publicSharedItems []CurrentModelCatalogItem,
 ) error {
 	type scope struct {
-		project    int32
+		project    objectids.ProjectID
 		sharedOnly bool
 	}
 	read := map[scope]map[string]string{}
-	lookup := func(project int32, sharedOnly bool) (map[string]string, error) {
+	lookup := func(project objectids.ProjectID, sharedOnly bool) (map[string]string, error) {
 		key := scope{project, sharedOnly}
 		if types, ok := read[key]; ok {
 			return types, nil

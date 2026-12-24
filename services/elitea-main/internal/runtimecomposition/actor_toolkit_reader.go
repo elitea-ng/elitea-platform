@@ -22,10 +22,10 @@ func newCurrentActorToolkitReader(reader indexing.CurrentToolkitReader) (indexin
 	}
 	return currentActorToolkitReader{reader: scoped}, nil
 }
-func (r currentActorToolkitReader) GetCurrentToolkit(ctx context.Context, projectID int32, actorID int32, toolkitID int32) (indexing.CurrentToolkitSnapshot, bool, error) {
-	toolkit, found, err := r.reader.GetCurrentMCPToolkit(ctx, objectids.ProjectIDFromInt64(int64(projectID)), actorID, objectids.ToolkitIDFromInt64(int64(toolkitID)))
+func (r currentActorToolkitReader) GetCurrentToolkit(ctx context.Context, projectID objectids.ProjectID, actorID int32, toolkitID objectids.ToolkitID) (indexing.CurrentToolkitSnapshot, bool, error) {
+	toolkit, found, err := r.reader.GetCurrentMCPToolkit(ctx, projectID, actorID, toolkitID)
 	if err != nil || !found {
 		return indexing.CurrentToolkitSnapshot{}, found, err
 	}
-	return indexing.CurrentToolkitSnapshot{ID: toolkit.ID, Type: toolkit.Type, Name: toolkit.Name, Settings: toolkit.Settings}, true, nil
+	return indexing.CurrentToolkitSnapshot{ID: objectids.ToolkitIDFromInt64(int64(toolkit.ID)), Type: toolkit.Type, Name: toolkit.Name, Settings: toolkit.Settings}, true, nil
 }

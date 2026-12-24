@@ -3,6 +3,7 @@ package configurations
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // gateway_model_id.go — the id GET /llm/v1/models lists for a catalogue model
@@ -45,7 +46,7 @@ func NewGatewayModelRow(rowID int32, eliteaTitle string, data []byte) GatewayMod
 // candidate repository that implements it lets the catalogue state
 // gateway_model_id.
 type GatewayModelRowReader interface {
-	GatewayModelRows(ctx context.Context, projectID int32, sharedOnly bool) ([]GatewayModelRow, error)
+	GatewayModelRows(ctx context.Context, projectID objectids.ProjectID, sharedOnly bool) ([]GatewayModelRow, error)
 }
 
 // resolveGatewayModelIDs sets GatewayModelID on the items whose own row holds
@@ -60,10 +61,13 @@ func resolveGatewayModelIDs(
 	if len(projectItems)+len(publicSharedItems) == 0 {
 		return nil
 	}
-	type rowKey struct{ project, row int32 }
+	type rowKey struct {
+		project objectids.ProjectID
+		row     int32
+	}
 	listed := map[rowKey]string{}
 	taken := map[string]bool{}
-	claim := func(project int32, rows []GatewayModelRow, granted func(ModelGrant) bool) {
+	claim := func(project objectids.ProjectID, rows []GatewayModelRow, granted func(ModelGrant) bool) {
 		for _, row := range rows {
 			if row.ListedID == "" || taken[row.ListedID] || !granted(row.Grant) {
 				continue

@@ -127,7 +127,7 @@ func (w *currentToolkitSettingsWalker) resolveGovernedConfiguration(
 	if source == nil {
 		return ErrLegacyResolverInGovernedRun
 	}
-	target, err := source.GovernedConfigurationTarget(ctx, objectids.ProjectIDFromInt64(int64(w.request.ProjectID)), id)
+	target, err := source.GovernedConfigurationTarget(ctx, w.request.ProjectID, id)
 	switch {
 	case errors.Is(err, ErrGovernedReferenceNotFound) || errors.Is(err, ErrGovernedReferenceNotActive):
 		w.addViolation(fieldPath, CurrentToolkitConfigurationNotFoundCode)

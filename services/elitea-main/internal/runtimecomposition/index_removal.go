@@ -114,7 +114,7 @@ func (a claimAuthorizerAdapter) AuthorizeClaim(
 		return indexregistryapp.ClaimPrincipal{}, fmt.Errorf("%w: %w", indexregistryapp.ErrClaimRemovalUnavailable, err)
 	}
 	return indexregistryapp.ClaimPrincipal{
-		ProjectID: authorization.ResourceProjectID.Int64(),
+		ProjectID: authorization.ResourceProjectID,
 		ActorID:   authorization.ActorID,
 		Initiator: authorization.Initiator,
 	}, nil

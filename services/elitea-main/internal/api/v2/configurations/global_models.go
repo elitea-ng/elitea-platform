@@ -64,6 +64,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"sort"
 	"strings"
@@ -664,13 +665,13 @@ func admitGlobalModelGrant(w http.ResponseWriter, body map[string]any) bool {
 	// above admitted. A body that spelled an id as a string, or repeated one,
 	// is stored once and as a number — the shape every reader expects.
 	normalized := make([]any, 0, len(granted.Projects))
-	seen := make(map[int32]struct{}, len(granted.Projects))
+	seen := make(map[objectids.ProjectID]struct{}, len(granted.Projects))
 	for _, projectID := range granted.Projects {
 		if _, duplicate := seen[projectID]; duplicate {
 			continue
 		}
 		seen[projectID] = struct{}{}
-		normalized = append(normalized, projectID)
+		normalized = append(normalized, projectID.Int64())
 	}
 	data[configurationapp.ModelSharedWithField] = normalized
 	return true

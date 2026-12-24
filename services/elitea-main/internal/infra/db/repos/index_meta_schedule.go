@@ -45,8 +45,8 @@ func newCurrentIndexMetaScheduleRepository(
 
 func (r *CurrentIndexMetaScheduleRepository) DeleteCurrentIndexSchedule(
 	ctx context.Context,
-	projectID int32,
-	toolkitID int32,
+	projectID objectids.ProjectID,
+	toolkitID objectids.ToolkitID,
 	indexName string,
 ) error {
 	if r == nil || r.projects == nil || ctx == nil ||

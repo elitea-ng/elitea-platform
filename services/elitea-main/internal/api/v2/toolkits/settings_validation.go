@@ -3,6 +3,7 @@ package toolkits
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"math"
 	"net/http"
@@ -296,7 +297,7 @@ func (h *Handler) refuseUnresolvableToolkitSettings(
 	if _, err := h.settingsValidator.Resolve(r.Context(), configurationapp.CurrentToolkitSettingsRequest{
 		ToolkitType: toolkitType,
 		Settings:    settings,
-		ProjectID:   int32(projectNumber),
+		ProjectID:   objectids.ProjectIDFromInt64(int64(projectNumber)),
 		UserID:      int32(ownerID),
 		Mode:        configurationapp.CurrentToolkitSettingsReferenceMode,
 		// A governed credential reference is written only through the

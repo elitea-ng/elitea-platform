@@ -45,7 +45,7 @@ type CurrentConfigurationsMaterializer struct {
 type CurrentAgentPrebuiltMCPResolver interface {
 	ResolveCurrentAgentPrebuiltMCP(
 		context.Context,
-		int32,
+		objectids.ProjectID,
 		int32,
 		string,
 		map[string]any,
@@ -556,7 +556,7 @@ func (m *CurrentConfigurationsMaterializer) materializeCurrentAgentTools(
 			}
 			materialized, ok, err = m.prebuilt.ResolveCurrentAgentPrebuiltMCP(
 				ctx,
-				int32(projectID.Int64()),
+				projectID,
 				actorID,
 				toolkitType,
 				settings,
@@ -687,7 +687,7 @@ func (w *currentFrozenConfigurationWalker) materializeOwnedMap(
 		}
 	}
 
-	unsecreted, err := w.unsecreter.Unsecret(ctx, int32(projectID.Int64()), masked)
+	unsecreted, err := w.unsecreter.Unsecret(ctx, projectID, masked)
 	if err != nil {
 		return nil, err
 	}
@@ -841,7 +841,7 @@ func (r *currentFrozenConfigurationRestore) apply(value any) (any, error) {
 	return value, nil
 }
 
-func currentFrozenConfigurationOwner(object map[string]any) (int32, bool, error) {
+func currentFrozenConfigurationOwner(object map[string]any) (objectids.ProjectID, bool, error) {
 	marker, hasMarker := object[configurationapp.CurrentFrozenConfigurationMarker]
 	uuid, hasUUID := object["configuration_uuid"]
 	projectID, hasProjectID := object["configuration_project_id"]
@@ -871,7 +871,7 @@ func currentFrozenConfigurationOwner(object map[string]any) (int32, bool, error)
 	return parsed, true, nil
 }
 
-func currentFrozenConfigurationProjectID(value any) (int32, bool) {
+func currentFrozenConfigurationProjectID(value any) (objectids.ProjectID, bool) {
 	var parsed int64
 	switch value := value.(type) {
 	case json.Number:
@@ -889,7 +889,7 @@ func currentFrozenConfigurationProjectID(value any) (int32, bool) {
 	default:
 		return 0, false
 	}
-	return int32(parsed), parsed > 0 && parsed <= math.MaxInt32
+	return objectids.ProjectID(parsed), parsed > 0 && parsed <= math.MaxInt32
 }
 
 func (m *CurrentConfigurationsMaterializer) materializeProjectObject(
@@ -902,7 +902,7 @@ func (m *CurrentConfigurationsMaterializer) materializeProjectObject(
 	if err != nil {
 		return nil, ErrContentRejected
 	}
-	materialized, err := m.unsecreter.Unsecret(ctx, int32(projectID.Int64()), object)
+	materialized, err := m.unsecreter.Unsecret(ctx, projectID, object)
 	if err != nil {
 		return nil, currentMaterializationError(ctx, err)
 	}

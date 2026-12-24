@@ -140,7 +140,7 @@ func (h *Handler) GlobalModelDefaultUsage(w http.ResponseWriter, r *http.Request
 		apierr.WriteStatus(w, http.StatusNotFound, "configuration not found")
 		return
 	}
-	usage, err := h.modelDefaults.Usage(r.Context(), identity.modelRow(int32(h.publicProjectID)))
+	usage, err := h.modelDefaults.Usage(r.Context(), identity.modelRow(h.publicProjectID))
 	if err != nil {
 		writePlatformDefaultModelFailure(r.Context(), w, "count platform model default usage failed", err)
 		return
@@ -173,7 +173,7 @@ func (h *Handler) releaseDeletedModelDefault(ctx context.Context, projectID stri
 	if h.publicProjectID > 0 && owner == h.publicProjectID && !isPlatformModelDelete(ctx) {
 		return
 	}
-	row := deleted.modelRow(int32(owner))
+	row := deleted.modelRow(owner)
 	// After a delete the row is gone, so no row is left out of the survivor
 	// check.
 	row.RowID = 0
@@ -259,7 +259,7 @@ func deletedModelRowFrom(id int32, section, title, dataName string, shared bool)
 	return row
 }
 
-func (row deletedModelRow) modelRow(owner int32) configurationapp.PlatformModelDefaultModelRow {
+func (row deletedModelRow) modelRow(owner objectids.ProjectID) configurationapp.PlatformModelDefaultModelRow {
 	return configurationapp.PlatformModelDefaultModelRow{
 		OwnerProjectID: owner, RowID: row.id, Section: row.section, Name: row.name, Shared: row.shared,
 	}

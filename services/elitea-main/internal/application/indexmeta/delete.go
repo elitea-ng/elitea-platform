@@ -30,8 +30,8 @@ type DeleteRequest struct {
 type ScheduleCleaner interface {
 	DeleteCurrentIndexSchedule(
 		context.Context,
-		int32,
-		int32,
+		objectids.ProjectID,
+		objectids.ToolkitID,
 		string,
 	) error
 }

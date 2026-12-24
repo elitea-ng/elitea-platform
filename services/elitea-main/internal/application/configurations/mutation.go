@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"strings"
 
@@ -84,7 +85,7 @@ func (e *CurrentConfigurationMutationError) Unwrap() error {
 }
 
 type CurrentConfigurationCreateRequest struct {
-	ProjectID   int32
+	ProjectID   objectids.ProjectID
 	AuthorID    int32
 	EliteaTitle string
 	Label       *string
@@ -97,7 +98,7 @@ type CurrentConfigurationCreateRequest struct {
 // LabelSet permits the current nullable label contract; DataSet and MetaSet
 // distinguish an omitted field from an invalid explicit null object.
 type CurrentConfigurationUpdateRequest struct {
-	ProjectID       int32
+	ProjectID       objectids.ProjectID
 	ConfigurationID int32
 	AuthorID        int32
 	EliteaTitle     *string
@@ -111,14 +112,14 @@ type CurrentConfigurationUpdateRequest struct {
 }
 
 type CurrentConfigurationDeleteRequest struct {
-	ProjectID       int32
+	ProjectID       objectids.ProjectID
 	ConfigurationID int32
 	AuthorID        int32
 }
 
 type CurrentConfigurationNormalizationRequest struct {
 	Operation  CurrentConfigurationNormalizationOperation
-	ProjectID  int32
+	ProjectID  objectids.ProjectID
 	AuthorID   int32
 	Type       string
 	DataSchema map[string]any
@@ -215,18 +216,18 @@ const (
 // lifecycle reconcilers. Data is either absent or already sanitized to hidden-
 // secret references; arbitrary meta and status logs are intentionally excluded.
 type CurrentConfigurationLifecycleSnapshot struct {
-	ID          int32          `json:"id"`
-	UUID        string         `json:"uuid"`
-	ProjectID   int32          `json:"project_id"`
-	EliteaTitle string         `json:"elitea_title"`
-	Type        string         `json:"type"`
-	Section     string         `json:"section"`
-	Label       *string        `json:"label"`
-	Shared      bool           `json:"shared"`
-	StatusOK    bool           `json:"status_ok"`
-	Source      string         `json:"source"`
-	AuthorID    *int32         `json:"author_id"`
-	Data        map[string]any `json:"data,omitempty"`
+	ID          int32               `json:"id"`
+	UUID        string              `json:"uuid"`
+	ProjectID   objectids.ProjectID `json:"project_id"`
+	EliteaTitle string              `json:"elitea_title"`
+	Type        string              `json:"type"`
+	Section     string              `json:"section"`
+	Label       *string             `json:"label"`
+	Shared      bool                `json:"shared"`
+	StatusOK    bool                `json:"status_ok"`
+	Source      string              `json:"source"`
+	AuthorID    *int32              `json:"author_id"`
+	Data        map[string]any      `json:"data,omitempty"`
 }
 
 type CurrentConfigurationLifecycleIntent struct {
@@ -257,7 +258,7 @@ type CurrentConfigurationMutationStore interface {
 type CurrentConfigurationMutationRepository interface {
 	WithinCurrentConfigurationMutation(
 		context.Context,
-		int32,
+		objectids.ProjectID,
 		func(CurrentConfigurationMutationStore) error,
 	) error
 }
@@ -527,7 +528,7 @@ func (s *CurrentConfigurationMutationService) currentMutationContract(
 func (s *CurrentConfigurationMutationService) normalizeData(
 	ctx context.Context,
 	operation CurrentConfigurationNormalizationOperation,
-	projectID int32,
+	projectID objectids.ProjectID,
 	authorID int32,
 	typeName string,
 	dataSchema map[string]any,
@@ -864,13 +865,13 @@ func coerceCurrentInteger(value any) (int64, bool) {
 	}
 }
 
-func enforceCurrentConfigurationCreateIdentity(projectID int32, typeName, title string, data map[string]any) (string, error) {
+func enforceCurrentConfigurationCreateIdentity(projectID objectids.ProjectID, typeName, title string, data map[string]any) (string, error) {
 	switch typeName {
 	case "service_prompt":
 		key, _ := data["key"].(string)
 		return key, nil
 	case "project_context":
-		return "project_context_" + strconv.FormatInt(int64(projectID), 10), nil
+		return "project_context_" + projectID.String(), nil
 	default:
 		return title, nil
 	}
@@ -903,14 +904,14 @@ func normalizeCurrentConfigurationTitle(value string) (string, error) {
 	return strings.ToLower(value), nil
 }
 
-func validateCurrentMutationIdentity(ctx context.Context, projectID, authorID int32) error {
+func validateCurrentMutationIdentity(ctx context.Context, projectID objectids.ProjectID, authorID int32) error {
 	if ctx == nil || projectID <= 0 || authorID <= 0 {
 		return currentMutationFieldError(CurrentConfigurationMutationInvalid, "identity")
 	}
 	return ctx.Err()
 }
 
-func validateCurrentMutationRowIdentity(ctx context.Context, projectID, configurationID, authorID int32) error {
+func validateCurrentMutationRowIdentity(ctx context.Context, projectID objectids.ProjectID, configurationID, authorID int32) error {
 	if configurationID <= 0 {
 		return currentMutationFieldError(CurrentConfigurationMutationInvalid, "configuration_id")
 	}
@@ -1022,7 +1023,7 @@ func validCurrentConfigurationUUIDv4(value string) bool {
 	return true
 }
 
-func currentConfigurationHasIdentity(configuration CurrentConfiguration, projectID, configurationID int32) bool {
+func currentConfigurationHasIdentity(configuration CurrentConfiguration, projectID objectids.ProjectID, configurationID int32) bool {
 	return configuration.ID == configurationID && configuration.ProjectID == projectID && configuration.UUID != ""
 }
 

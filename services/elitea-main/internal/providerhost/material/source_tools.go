@@ -239,7 +239,7 @@ func (rw SourceRewriter) grantSources(
 	if toolkits == nil {
 		return 0, nil, rows, ErrSourceUnavailable
 	}
-	row, err := toolkits.Get(ctx, project, owner)
+	row, err := toolkits.Get(ctx, objectids.ProjectIDFromInt64(int64(project)), objectids.ToolkitIDFromInt64(int64(owner)))
 	if err != nil {
 		return 0, nil, rows, toolkitError(err, owner)
 	}
@@ -251,7 +251,7 @@ func (rw SourceRewriter) grantSources(
 		if !ok || referenced == owner {
 			return 0, []int32{}, rows, nil
 		}
-		row, err = toolkits.Get(ctx, project, referenced)
+		row, err = toolkits.Get(ctx, objectids.ProjectIDFromInt64(int64(project)), objectids.ToolkitIDFromInt64(int64(referenced)))
 		if err != nil {
 			return 0, nil, rows, toolkitError(err, referenced)
 		}
@@ -279,7 +279,7 @@ func (rw SourceRewriter) grantSources(
 		if lookups++; lookups > maxGrantSourceLookups {
 			break
 		}
-		source, err := toolkits.Get(ctx, project, id)
+		source, err := toolkits.Get(ctx, objectids.ProjectIDFromInt64(int64(project)), objectids.ToolkitIDFromInt64(int64(id)))
 		if err != nil {
 			if isToolkitAbsent(err) {
 				continue

@@ -6,6 +6,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"math"
 	"sort"
@@ -359,7 +360,7 @@ func NewCurrentCompositeToolkitSchemaCatalog(
 
 func (c *CurrentCompositeToolkitSchemaCatalog) FindEffectiveToolkitSchema(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	userID int32,
 	toolkitType string,
 ) (configurationapp.CurrentToolkitSchema, bool, error) {
@@ -379,7 +380,7 @@ func (c *CurrentCompositeToolkitSchemaCatalog) FindEffectiveToolkitSchema(
 	}
 	schema, found, err = c.dynamic.FindCurrentActorVisibleToolkitSchema(
 		ctx,
-		projectID,
+		int32(projectID.Int64()),
 		userID,
 		toolkitType,
 	)

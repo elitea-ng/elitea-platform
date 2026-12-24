@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"strings"
 )
@@ -28,14 +29,14 @@ type CurrentConfigurationRenameScanLimits struct {
 // CurrentConfigurationRenameToolkit is one owned JSON settings snapshot.
 // Version is an opaque repository-generated compare-and-swap token.
 type CurrentConfigurationRenameToolkit struct {
-	ToolkitID int32
+	ToolkitID objectids.ToolkitID
 	Version   string
 	Settings  json.RawMessage
 }
 
 type CurrentConfigurationRenameToolkitUpdate struct {
-	ProjectID       int32
-	ToolkitID       int32
+	ProjectID       objectids.ProjectID
+	ToolkitID       objectids.ToolkitID
 	ExpectedVersion string
 	Settings        json.RawMessage
 }
@@ -47,13 +48,13 @@ type CurrentConfigurationRenameToolkitUpdate struct {
 type CurrentConfigurationRenameRepository interface {
 	ListCurrentConfigurationRenameToolkits(
 		context.Context,
-		int32,
+		objectids.ProjectID,
 		CurrentConfigurationRenameScanLimits,
 	) ([]CurrentConfigurationRenameToolkit, error)
 	GetCurrentConfigurationRenameToolkit(
 		context.Context,
-		int32,
-		int32,
+		objectids.ProjectID,
+		objectids.ToolkitID,
 	) (CurrentConfigurationRenameToolkit, bool, error)
 	CompareAndSwapCurrentConfigurationRenameToolkit(
 		context.Context,
@@ -109,7 +110,7 @@ func (e *CurrentConfigurationRenameReferenceEffect) RenameCurrentConfigurationRe
 	}
 
 	totalBytes := 0
-	seen := make(map[int32]struct{}, len(toolkits))
+	seen := make(map[objectids.ToolkitID]struct{}, len(toolkits))
 	proposals := make([]currentConfigurationRenameProposal, 0, len(toolkits))
 	for _, toolkit := range toolkits {
 		if err := ctx.Err(); err != nil {

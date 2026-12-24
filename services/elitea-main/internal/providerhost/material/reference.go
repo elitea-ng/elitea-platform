@@ -24,6 +24,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"maps"
 	"slices"
@@ -233,7 +234,7 @@ func (o Owner) reference(
 		return 0, nil, fmt.Errorf(
 			"%w: this deployment cannot expand a toolkit reference", unavailable)
 	}
-	row, err := o.Toolkits.Get(ctx, project, toolkitID)
+	row, err := o.Toolkits.Get(ctx, objectids.ProjectIDFromInt64(int64(project)), objectids.ToolkitIDFromInt64(int64(toolkitID)))
 	if err != nil {
 		if errors.Is(err, repos.ErrCurrentToolkitNotFound) ||
 			errors.Is(err, repos.ErrInvalidCurrentToolkitRequest) {

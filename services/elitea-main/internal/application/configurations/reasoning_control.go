@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"regexp"
 	"strings"
@@ -299,7 +300,7 @@ func SingleCallOpenAIThinking(control, setting string) OpenAIThinking {
 // FindModelCatalogItem returns the catalogue item a model name resolves to
 // for a project: the project's own row of that name first, then a shared
 // one, as the gateway resolves the name. Nil when the catalogue has none.
-func FindModelCatalogItem(items []CurrentModelCatalogItem, name string, projectID int32) *CurrentModelCatalogItem {
+func FindModelCatalogItem(items []CurrentModelCatalogItem, name string, projectID objectids.ProjectID) *CurrentModelCatalogItem {
 	var shared *CurrentModelCatalogItem
 	for i := range items {
 		item := &items[i]

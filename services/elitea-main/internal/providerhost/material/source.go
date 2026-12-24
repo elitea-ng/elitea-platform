@@ -25,6 +25,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/url"
 	"strconv"
@@ -63,7 +64,7 @@ type Kind struct {
 // ToolkitReader reads one toolkit row from an authorized project. Satisfied by
 // repos.CurrentToolkitsRepository; narrowed to the one method used.
 type ToolkitReader interface {
-	Get(ctx context.Context, projectID, toolkitID int32) (repos.CurrentToolkit, error)
+	Get(ctx context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) (repos.CurrentToolkit, error)
 }
 
 // SettingsResolver expands a toolkit's saved settings. Satisfied by
@@ -108,7 +109,7 @@ func (e Expander) Expand(
 	if e.Toolkits == nil || e.Settings == nil {
 		return nil, nil, ErrSourceUnavailable
 	}
-	ownerRow, err := e.Toolkits.Get(ctx, project, ownerID)
+	ownerRow, err := e.Toolkits.Get(ctx, objectids.ProjectIDFromInt64(int64(project)), objectids.ToolkitIDFromInt64(int64(ownerID)))
 	if err != nil {
 		return nil, nil, toolkitError(err, ownerID)
 	}
@@ -118,7 +119,7 @@ func (e Expander) Expand(
 			ErrSourceNotAdmitted, sourceID, ownerID, e.SourcesField)
 	}
 
-	sourceRow, err := e.Toolkits.Get(ctx, project, sourceID)
+	sourceRow, err := e.Toolkits.Get(ctx, objectids.ProjectIDFromInt64(int64(project)), objectids.ToolkitIDFromInt64(int64(sourceID)))
 	if err != nil {
 		return nil, nil, toolkitError(err, sourceID)
 	}
@@ -337,7 +338,7 @@ func (e Expander) admitRow(
 	// nothing, which is only true because of the order of these two calls.
 	request = configurationapp.CurrentToolkitSettingsRequest{
 		ToolkitType: sourceRow.Type,
-		ProjectID:   project,
+		ProjectID:   objectids.ProjectIDFromInt64(int64(project)),
 		UserID:      user,
 		Settings:    ObjectOf(sourceRow.Settings),
 		Mode:        configurationapp.CurrentToolkitSettingsReferenceMode,

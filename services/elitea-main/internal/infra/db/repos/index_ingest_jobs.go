@@ -508,7 +508,7 @@ func (r *IndexIngestJobsRepository) LoadIndexMetaInitializationWork(
 			ClientStreamID:  valueOrEmpty(row.ClientStreamID),
 			ClientMessageID: valueOrEmpty(row.ClientMessageID),
 			SIOEvent:        valueOrEmpty(row.SioEvent),
-			ToolkitID:       row.ToolkitID,
+			ToolkitID:       objectids.ToolkitIDFromInt64(int64(row.ToolkitID)),
 			Initiator:       executiondomain.IndexIngestInitiator(row.Initiator),
 			Inputs: indexingapp.AuthoritativeInputs{
 				ToolkitConfiguration: append(

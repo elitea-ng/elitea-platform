@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"strconv"
 
@@ -109,9 +110,9 @@ func (s *StartService) StartScheduledIndexData(
 }
 
 type resolvedStart struct {
-	ProjectID              int64
+	ProjectID              objectids.ProjectID
 	AttributionActorUserID int64
-	ToolkitID              int64
+	ToolkitID              objectids.ToolkitID
 	Inputs                 AuthoritativeInputs
 	IdempotencyKey         string
 	CorrelationID          string
@@ -125,7 +126,7 @@ func (s *StartService) submitResolved(
 	ctx context.Context,
 	request resolvedStart,
 ) (StartOutcome, error) {
-	projectID := strconv.FormatInt(request.ProjectID, 10)
+	projectID := request.ProjectID.String()
 	actorID := strconv.FormatInt(request.AttributionActorUserID, 10)
 	outcome, err := s.admissions.Submit(ctx, SubmitRequest{
 		Identity: executionapp.AdmissionIdentity{
@@ -142,7 +143,7 @@ func (s *StartService) submitResolved(
 		ClientStreamID:  request.ClientStreamID,
 		ClientMessageID: request.ClientMessageID,
 		SIOEvent:        request.SIOEvent,
-		ToolkitID:       int32(request.ToolkitID),
+		ToolkitID:       request.ToolkitID,
 		Initiator:       request.Initiator,
 		Inputs:          request.Inputs.Clone(),
 	})
@@ -189,9 +190,9 @@ func (s *StartService) admissionCorrelation(request StartRequest) (string, strin
 	}
 
 	material := make([]byte, 0, len(idempotencyCorrelation)+64)
-	material = appendLengthPrefixed(material, strconv.FormatInt(request.ProjectID, 10))
+	material = appendLengthPrefixed(material, request.ProjectID.String())
 	material = appendLengthPrefixed(material, strconv.FormatInt(request.ActorUserID, 10))
-	material = appendLengthPrefixed(material, strconv.FormatInt(request.ToolkitID, 10))
+	material = appendLengthPrefixed(material, request.ToolkitID.String())
 	material = appendLengthPrefixed(material, idempotencyCorrelation)
 	digest := sha256.Sum256(material)
 	return indexStartIdempotencyPrefix + hex.EncodeToString(digest[:]), correlation, nil

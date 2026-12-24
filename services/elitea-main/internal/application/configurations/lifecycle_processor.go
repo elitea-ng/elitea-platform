@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"sync"
 	"time"
@@ -34,7 +35,7 @@ var (
 // Snapshot remains the exact stored bytes until its digest is verified.
 type CurrentConfigurationLifecycleEvent struct {
 	EventID           string
-	ProjectID         int32
+	ProjectID         objectids.ProjectID
 	ConfigurationUUID string
 	Revision          int64
 	Operation         CurrentConfigurationLifecycleOperation
