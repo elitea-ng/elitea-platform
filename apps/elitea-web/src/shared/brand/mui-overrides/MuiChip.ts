@@ -11,9 +11,6 @@ import { typeScale } from '../typeScale';
  * delete, and the canonical two-slot override below is scheme-correct by
  * construction.
  */
-/** The colours of a filled chip that states one: the fill is that colour and the label its `contrastText`. */
-const CHIP_COLORS = ['primary', 'secondary', 'error', 'warning', 'success', 'info'] as const;
-
 export const MuiChip: EliteaComponents['MuiChip'] = {
   styleOverrides: {
     root: ({ theme }) => ({
@@ -40,11 +37,31 @@ export const MuiChip: EliteaComponents['MuiChip'] = {
   },
   // The root sets `background.avatar` for every chip. A chip with a colour has the label of that colour
   // (white, or dark on amber) and so was unreadable on it: 1.27:1 for `warning` in the dark scheme.
-  variants: CHIP_COLORS.map((color) => ({
-    props: { variant: 'filled', color },
-    style: ({ theme }) => ({
-      background: theme.vars.palette[color].main,
-      color: theme.vars.palette[color].contrastText,
-    }),
-  })),
+  // Each colour is written out: the brand pack's reference scan reads only static paths.
+  variants: [
+    {
+      props: { variant: 'filled', color: 'primary' },
+      style: ({ theme }) => ({ background: theme.vars.palette.primary.main, color: theme.vars.palette.primary.contrastText }),
+    },
+    {
+      props: { variant: 'filled', color: 'secondary' },
+      style: ({ theme }) => ({ background: theme.vars.palette.secondary.main, color: theme.vars.palette.secondary.contrastText }),
+    },
+    {
+      props: { variant: 'filled', color: 'error' },
+      style: ({ theme }) => ({ background: theme.vars.palette.error.main, color: theme.vars.palette.error.contrastText }),
+    },
+    {
+      props: { variant: 'filled', color: 'warning' },
+      style: ({ theme }) => ({ background: theme.vars.palette.warning.main, color: theme.vars.palette.warning.contrastText }),
+    },
+    {
+      props: { variant: 'filled', color: 'success' },
+      style: ({ theme }) => ({ background: theme.vars.palette.success.main, color: theme.vars.palette.success.contrastText }),
+    },
+    {
+      props: { variant: 'filled', color: 'info' },
+      style: ({ theme }) => ({ background: theme.vars.palette.info.main, color: theme.vars.palette.info.contrastText }),
+    },
+  ],
 };
