@@ -230,7 +230,7 @@ func TestToolkitTypeListJoinsRegistryPolicyAndCapability(t *testing.T) {
 	require.Equal(t, "deployment", sql["source"])
 	grants := sql["project_grants"].([]any)
 	require.Len(t, grants, 1)
-	require.EqualValues(t, 7, grants[0].(map[string]any)["project_id"])
+	require.Equal(t, objectids.ProjectIDFromTestNumber(7).String(), grants[0].(map[string]any)["project_id"])
 
 	// The capability verdict travels with the row, with the sentence behind it.
 	capability := byType["unlisted_demo"]["capability"].(map[string]any)

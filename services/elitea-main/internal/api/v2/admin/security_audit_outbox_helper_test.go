@@ -3,6 +3,7 @@ package admin_test
 import (
 	"context"
 	"io/fs"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -16,6 +17,13 @@ import (
 // the real migration.
 const securityAuditOutboxMigration = "shared/0183_security_audit_outbox.sql"
 
+// securityAuditGUIDMigration is the migration of the switch to GUIDs (ADR-0068).
+// Its first statement widens the partition key of the outbox to a GUID and adds
+// the head column closed_to that the appender reads; the rest of the file works
+// on tables these fixtures do not build. The fixture applies that statement
+// only, the one a deployment's outbox needs to take the event of a GUID project.
+const securityAuditGUIDMigration = "shared/0432_audit_guid_chains.sql"
+
 func applySecurityAuditOutbox(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
 	t.Helper()
 	body, err := fs.ReadFile(migrations.Files, securityAuditOutboxMigration)
@@ -24,5 +32,21 @@ func applySecurityAuditOutbox(t *testing.T, ctx context.Context, pool *pgxpool.P
 	}
 	if _, err := pool.Exec(ctx, string(body)); err != nil {
 		t.Fatalf("apply %s: %v", securityAuditOutboxMigration, err)
+	}
+	guid, err := fs.ReadFile(migrations.Files, securityAuditGUIDMigration)
+	if err != nil {
+		t.Fatalf("read %s: %v", securityAuditGUIDMigration, err)
+	}
+	text := string(guid)
+	start := strings.Index(text, "DO $$\nDECLARE\n    t       text;")
+	if start < 0 {
+		t.Fatalf("%s has no partition key statement", securityAuditGUIDMigration)
+	}
+	end := strings.Index(text[start:], "\n$$;")
+	if end < 0 {
+		t.Fatalf("%s: the partition key statement does not end", securityAuditGUIDMigration)
+	}
+	if _, err := pool.Exec(ctx, text[start:start+end+len("\n$$;")]); err != nil {
+		t.Fatalf("apply the partition key statement of %s: %v", securityAuditGUIDMigration, err)
 	}
 }
