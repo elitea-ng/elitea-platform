@@ -141,6 +141,7 @@ render() {   # $1 = the JSON list of arguments
     --set main.migrations.activeDeadlineSeconds=14400 \
     --set-json "main.migrations.args=$1" \
     --show-only templates/main/migrate-job.yaml \
+  | kubectl patch --local -f - --type=merge -o yaml -p '{"spec":{"template":{"spec":{"securityContext":{"fsGroup":65532}}}}}' \
   | kubectl patch --local -f - --type=json -o yaml -p '[
       {"op":"replace","path":"/metadata/name","value":"elitea-guid-switch"},
       {"op":"add","path":"/spec/template/spec/volumes/-","value":{"name":"out","persistentVolumeClaim":{"claimName":"guid-switch-files"}}},
@@ -155,7 +156,24 @@ run_switch() {  # $1 = the JSON list of arguments; waits, prints the log and the
 }
 ```
 
-Make the claim `guid-switch-files` once (a few MB is enough). Put the settings of the table in [Before the window](#before-the-window) (`AGENTSTATE_DATABASE_URL`, `GATEWAY_NATS_URL` with its TLS files, `ELITEA_RUNTIME_NATS_URL`) into a values file under `main.env` and `main.secrets`, and pass it to the render as a second values file (`--values`). The rendered Job is applied alone; the Deployments do not see it. Then:
+Make the claim `guid-switch-files` once (a few MB is enough):
+
+```bash
+kubectl -n "$NS" apply -f - <<'YAML'
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: guid-switch-files}
+spec: {accessModes: [ReadWriteOnce], resources: {requests: {storage: 1Gi}}}
+YAML
+```
+
+The Job keeps the chart's security settings (a non-root user, a read-only root file system). A new volume may belong to root, so the render sets `fsGroup`, which makes the volume writable for the user of the Job. Prove that the path can be written before anything changes, with a pod that has the same settings:
+
+```bash
+kubectl -n "$NS" run guid-switch-probe --rm -i --restart=Never --image=busybox --overrides='{"spec":{"securityContext":{"runAsNonRoot":true,"runAsUser":70,"runAsGroup":70,"fsGroup":65532},"volumes":[{"name":"out","persistentVolumeClaim":{"claimName":"guid-switch-files"}}],"containers":[{"name":"c","image":"busybox","command":["sh","-c","touch /out/probe && rm /out/probe && echo writable"],"volumeMounts":[{"name":"out","mountPath":"/out"}]}]}}'
+```
+
+It must print `writable`. Set `runAsUser` to the user of `main.podSecurityContext` in your values if it differs. Put the settings of the table in [Before the window](#before-the-window) (`AGENTSTATE_DATABASE_URL`, `GATEWAY_NATS_URL` with its TLS files, `ELITEA_RUNTIME_NATS_URL`) into a values file under `main.env` and `main.secrets`, and pass it to the render as a second values file (`--values`). The rendered Job is applied alone; the Deployments do not see it. Then:
 
 ```bash
 run_switch '["switch","-check","-public-project","1"]'
@@ -258,30 +276,34 @@ Restart PgBouncer and every connection pool first: a prepared statement keeps th
 <Tab title="Helm">
 ```bash
 kubectl -n "$NS" rollout restart deploy -l app.kubernetes.io/name=pgbouncer
-helm -n "$NS" upgrade "$RELEASE" "$CHART" -f values.yaml          # the switch release
+helm -n "$NS" upgrade "$RELEASE" "$CHART" -f values.yaml \
+  --set main.migrations.enabled=false                              # the switch release
 kubectl -n "$NS" rollout status deploy -l app.kubernetes.io/instance="$RELEASE" --timeout=15m
 ```
-Read the log of the migration Job of this upgrade: it runs first, on the converted database.
+The migration hook is off for this first start. See the note below.
 </Tab>
 <Tab title="compose">
 ```bash
 $COMPOSE restart pgbouncer
-$COMPOSE up -d
+$COMPOSE up -d --no-deps $($COMPOSE config --services | grep -v -x -e elitea-migrate -e elitea-agentstate-migrate)
 $COMPOSE ps
 ```
+The migrate service is left out for this first start. See the note below.
 </Tab>
 </Tabs>
+
+**Leave the migrate hook off for the first start.** The hook (`-all-tenants`) reads the project ids as numbers. The rehearsal job runs it on a converted database on every change of the switch code, and today it **fails** there (`MIGRATE_ON_CONVERTED` in `scripts/ci/guid-switch-rehearsal.mjs`). A failed hook stops `helm upgrade`, and a failed dependency stops `compose up`. The converted database is already at the schema of the switch release. When the job in your release says the command passes on a converted database, you may leave the hook on. If the names of your compose services differ, leave out the services that run `elitea-migrate`.
 </Step>
 <Step title="10. Checks before you open">
-With maintenance mode still on, sign in as an administrator and check (items 5 to 8 describe the switch release; keep to the list of its release notes if it differs):
+With maintenance mode still on, sign in as an administrator and check. **Items 5, 6 and 7 depend on server stories (webhook and MCP addresses, the budget counter copy, the new audit chain) that are not in every build.** Run an item only if the release you install has its story; the release notes say which. Leaving out an item for that reason is not a failure:
 
 1. The health endpoints of every service answer.
 2. The project list shows every project; open one and an agent of it.
 3. Start a chat turn with an agent: the answer streams, and an earlier chat shows its messages.
 4. A run that was ended by the switch shows "Run ended by an upgrade".
-5. A webhook of the new form and an MCP address of the new form answer; an old trigger address gives `401`.
-6. The budget page shows the spend of each project as before the window (the counters were copied to the new names).
-7. The audit trail of a project is empty at the start, and the platform-wide export still holds the older events.
+5. (needs the webhook and MCP address stories) A webhook of the new form and an MCP address of the new form answer; an old trigger address gives `401`.
+6. (needs the budget counter story) The budget page shows the spend of each project as before the window (the counters were copied to the new names).
+7. (needs the audit stories) The audit trail of a project is empty at the start, and the platform-wide export still holds the older events.
 8. A project's Marketplace page shows its listings and installs.
 
 **This is the point of no return.** Before you open, the way back is a restore without loss. After you open, people write data that a restore throws away. If a check fails and you cannot fix it at once, [restore](#restore).

@@ -40,6 +40,19 @@ export const KNOWN_DIFFERENCES = Object.freeze([
   },
 ]);
 
+/**
+ * What `elitea-migrate -all-tenants` (the chart's migrate hook and the compose
+ * migrate service) does on a converted database. The command reads the project
+ * ids as numbers, so it is expected to FAIL until the story that owns the
+ * command fixes it. The runbook tells the operator to leave the hook off for the
+ * first start while this says "fails". When the command is fixed this job fails
+ * until the value is changed to "passes", and the runbook text is read again.
+ */
+export const MIGRATE_ON_CONVERTED = "fails";
+
+/** Keys of the `-check` JSON that this job knows. Any other key with a value stops the switch. */
+export const KNOWN_CHECK_KEYS = Object.freeze(["ready", "started", "check", "guids", "sealing", "counters", "public_project"]);
+
 /** Tables whose row count changes in a correct switch, and by how much. */
 export const EXPECTED_ROW_CHANGES = Object.freeze({
   // The counters of the security rules start again (their key is a digest of numbers).
@@ -318,6 +331,8 @@ export async function main(env = process.env) {
       ...(result.counters ?? []),
       ...(result.guids && !(result.guids.missing === 0 && (result.guids.duplicates ?? []).length === 0) ? ["the GUIDs of the objects are not complete"] : []),
     ];
+    const unknownKeys = Object.keys(result).filter((k) => !KNOWN_CHECK_KEYS.includes(k) && result[k] != null && !(Array.isArray(result[k]) && result[k].length === 0));
+    if (unknownKeys.length > 0) stopping.push(`the check reports ${unknownKeys.join(", ")}, which this job does not know`);
     check("the check finds nothing that stops the switch", stopping.length === 0, stopping.slice(0, 3).join("; "));
     check("the public project fits the data", result.public_project && result.public_project.versions_without_twin === 0, JSON.stringify(result.public_project));
     report.notes.push(`The check reported ${result.check.deferred?.length ?? 0} deferred columns that the confirmed run converts with its own steps (exit ${r.status}).`);
@@ -407,6 +422,17 @@ export async function main(env = process.env) {
     const c = mustRun(["switch", "-check", ...switchFlags], {}, [0]);
     check("the check of a finished database says finished", JSON.parse(c.stdout).check.finished === true, "");
     fs.rmSync(path.join(out, "second.csv"), { force: true });
+  });
+
+  step("the migrate command on the converted database", () => {
+    const before2 = fingerprint(url("prep"));
+    const plain = run(migrate, [], { env: migrateEnv() });
+    const tenants = run(migrate, ["-all-tenants"], { env: migrateEnv() });
+    const passes = plain.status === 0 && tenants.status === 0;
+    report.notes.push(`elitea-migrate on the converted database: no flag ends ${plain.status}, -all-tenants ends ${tenants.status}.`);
+    check(`elitea-migrate and -all-tenants ${MIGRATE_ON_CONVERTED} on the converted database, as the runbook says (MIGRATE_ON_CONVERTED)`, passes === (MIGRATE_ON_CONVERTED === "passes"), (tenants.stderr || tenants.stdout || plain.stderr).trim().split("\n").slice(-2).join(" | ").slice(0, 300));
+    const after2 = fingerprint(url("prep"));
+    check("the migrate command changed no row and no column of the converted database", after2.columns === before2.columns && JSON.stringify(after2.counts) === JSON.stringify(before2.counts), "");
   });
 
   step("restore (back to the snapshot)", () => {

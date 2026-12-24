@@ -1,5 +1,7 @@
 # The switch to GUIDs: what stops working and what each person must do (#4486, #4487, #4459)
 
+> **Status of this note.** It states what the switch release does after all of its stories are in. The server parts (the `401` for old trigger addresses, the new webhook address, MCP addresses, SIEM schema version 2, SCIM values, the `426` for old clients, the empty audit pages of a project) belong to other stories of the same epic and are not in every build. Read this note again before it is sent, against the release notes of the build you install.
+
 **What changes.** In one maintenance window, every project, chat, agent, pipeline, toolkit, MCP toolkit, skill, agent team and the versions of agents and skills get a GUID as their only identifier, inside and outside the platform. Before the window, numbers work. After it, **an old number works nowhere**: not in an address, an API call, a file or a setting. The API is client contract 2.0. A number gets the same answer as a GUID that does not exist, and no hint, redirect or alias is given.
 
 **Who is affected.** Every administrator, and every person or system that holds an address, an id or a client of the platform. Send this note to all of them before the window is announced. The announcement needs the time of the rehearsal on a copy of your largest database (see [the runbook](/deployment/guid-switch-runbook)).
