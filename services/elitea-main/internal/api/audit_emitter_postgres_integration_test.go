@@ -380,7 +380,12 @@ func newAuditEmitterPool(t *testing.T) *pgxpool.Pool {
 	// The template opens the audit chain with two bookkeeping rows. The tests
 	// count the rows their own requests write, so they start from an empty
 	// trail, as a fresh chain is.
-	if _, err := pool.Exec(context.Background(), `DELETE FROM centry.audit_events`); err != nil {
+	// The chain's links and heads go with the rows, as a fresh chain has neither:
+	// links of rows that are gone read as "row missing" to the chain walk.
+	if _, err := pool.Exec(context.Background(), `
+DELETE FROM centry.audit_events;
+DELETE FROM elitea_runtime.audit_events_chain;
+DELETE FROM elitea_runtime.audit_events_chain_heads`); err != nil {
 		t.Fatalf("empty the audit trail: %v", err)
 	}
 	// Migration 0111 takes the bootstrap roles off user 1, so a fresh template
