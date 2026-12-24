@@ -94,41 +94,41 @@ afterEach(() => {
 
 describe('chatDraftKey', () => {
   it('names the conversation, or the project\'s new chat before one exists', () => {
-    expect(chatDraftKey({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: '00000012-0000-4000-8001-000000000000', scratch: [] })).toBe('chat:7:12');
-    expect(chatDraftKey({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: undefined, scratch: [] })).toBe('chat:7:new');
+    expect(chatDraftKey({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: '00000012-0000-4000-8001-000000000000', scratch: [] })).toBe('chat:00000007-0000-4000-8001-000000000000:00000012-0000-4000-8001-000000000000');
+    expect(chatDraftKey({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: undefined, scratch: [] })).toBe('chat:00000007-0000-4000-8001-000000000000:new');
   });
 
   it('names the conversation being opened while it loads, so the key does not flip when it arrives (#2221)', () => {
     const loading = chatDraftKey({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: undefined, pendingConversationId: '00000012-0000-4000-8001-000000000000', scratch: [] });
     const loaded = chatDraftKey({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: '00000012-0000-4000-8001-000000000000', pendingConversationId: '00000012-0000-4000-8001-000000000000', scratch: [] });
-    expect(loading).toBe('chat:7:12');
+    expect(loading).toBe('chat:00000007-0000-4000-8001-000000000000:00000012-0000-4000-8001-000000000000');
     expect(loading).toBe(loaded);
     // The URL's conversation wins over a stale one still on screen (12 -> 13).
-    expect(chatDraftKey({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: '00000012-0000-4000-8001-000000000000', pendingConversationId: '00000013-0000-4000-8001-000000000000', scratch: [] })).toBe('chat:7:13');
+    expect(chatDraftKey({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: '00000012-0000-4000-8001-000000000000', pendingConversationId: '00000013-0000-4000-8001-000000000000', scratch: [] })).toBe('chat:00000007-0000-4000-8001-000000000000:00000013-0000-4000-8001-000000000000');
     // `ChatBox` receives the id through its `conversation` prop group.
-    expect(unwrapChatBoxConversation({ pendingId: '00000013-0000-4000-8001-000000000000' }).pendingConversationId).toBe(13);
+    expect(unwrapChatBoxConversation({ pendingId: '00000013-0000-4000-8001-000000000000' }).pendingConversationId).toBe('00000013-0000-4000-8001-000000000000');
     // No conversation in the URL: still the project's new chat.
-    expect(chatDraftKey({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: undefined, pendingConversationId: undefined, scratch: [] })).toBe('chat:7:new');
+    expect(chatDraftKey({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: undefined, pendingConversationId: undefined, scratch: [] })).toBe('chat:00000007-0000-4000-8001-000000000000:new');
   });
 
-  it('a uuid deep link keeps one key from the first render through the load, and the draft is shared with the numeric id (#2229)', () => {
+  it('a uuid deep link keeps one key from the first render through the load, and the draft is shared with the id the conversation loads under (#2229)', () => {
     const uuid = '0b9f8c1e-5d6a-4c7b-9e21-3a4b5c6d7e8f';
     const loading = chatDraftKey({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: undefined, pendingConversationId: uuid, scratch: [] });
     const loaded = chatDraftKey({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: '00000012-0000-4000-8001-000000000000', pendingConversationId: uuid, scratch: [] });
-    expect(loading).toBe(`chat:7:${uuid}`);
+    expect(loading).toBe(`chat:00000007-0000-4000-8001-000000000000:${uuid}`);
     expect(loaded).toBe(loading);
-    writeDraft('chat:7:12', 'typed in the numeric form');
+    writeDraft('chat:00000007-0000-4000-8001-000000000000:00000012-0000-4000-8001-000000000000', 'typed in the numeric form');
     rememberConversationDraftIds({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: '00000012-0000-4000-8001-000000000000', conversationUuid: uuid, scratch: [] });
-    expect(readDraft(`chat:7:${uuid}`)).toBe('typed in the numeric form');
+    expect(readDraft(`chat:00000007-0000-4000-8001-000000000000:${uuid}`)).toBe('typed in the numeric form');
   });
 
-  it('a numeric deep link names the conversation from the first render and registers its uuid on load (#2229)', () => {
-    expect(chatDraftKey({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: undefined, pendingConversationId: '00000012-0000-4000-8001-000000000000', scratch: [] })).toBe('chat:7:12');
-    writeDraft('chat:7:u-x', 'typed under the uuid');
+  it('a deep link by the conversation id names the conversation from the first render and registers its uuid on load (#2229)', () => {
+    expect(chatDraftKey({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: undefined, pendingConversationId: '00000012-0000-4000-8001-000000000000', scratch: [] })).toBe('chat:00000007-0000-4000-8001-000000000000:00000012-0000-4000-8001-000000000000');
+    writeDraft('chat:00000007-0000-4000-8001-000000000000:u-x', 'typed under the uuid');
     rememberConversationDraftIds({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: '00000012-0000-4000-8001-000000000000', conversationUuid: 'u-x', scratch: [] });
-    expect(readDraft('chat:7:12')).toBe('typed under the uuid');
+    expect(readDraft('chat:00000007-0000-4000-8001-000000000000:00000012-0000-4000-8001-000000000000')).toBe('typed under the uuid');
     rememberConversationDraftIds({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: '00000012-0000-4000-8001-000000000000', conversationUuid: 'u-y', scratch: [{ editorTest: true }] });
-    expect(readDraft('chat:7:u-y')).toBe('');
+    expect(readDraft('chat:00000007-0000-4000-8001-000000000000:u-y')).toBe('');
   });
 
   it('keeps no draft for an editor test chat or without a project', () => {

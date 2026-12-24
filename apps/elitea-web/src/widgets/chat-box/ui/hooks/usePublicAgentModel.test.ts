@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { participantModelSettings, publicAgentRow, shownModelSettings } from './usePublicAgentModel';
 
-const PUBLIC = '1';
+const PUBLIC = '00000001-0000-4000-8001-000000000000';
 
 describe('publicAgentRow (#3580)', () => {
   it('takes the composer picker for an agent of the public project', () => {

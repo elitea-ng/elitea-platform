@@ -6,7 +6,7 @@ import { markGrantsTurnedOff } from '@/features/unattended';
 
 import type { StreamStartOutcome } from './useChatBoxHandlers.helpers';
 import { addressedField, type ResolvedTarget } from './useChatBoxSend.floor';
-import { hasId, type ProjectId } from '@elitea/client-core/ids';
+import { hasId, parseObjectId, type ProjectId, type SkillId } from '@elitea/client-core/ids';
 
 // Derive these types through the public entity API; avoid a cross-slice deep import.
 type UploadAttachments = ReturnType<typeof useUploadAttachments>['uploadAttachments'];
@@ -135,7 +135,6 @@ function withModelProject(
   settings: Readonly<Record<string, unknown>> | undefined,
   projectId: ProjectId | undefined,
 ): Readonly<Record<string, unknown>> | undefined {
-  // The server still reads a number here: text that is not a whole number above zero never goes out.
   const id = projectId;
   if (id === undefined) return settings;
   return { ...settings, model_project_id: id };
@@ -207,15 +206,23 @@ function positiveIntegerList(raw: unknown): number[] {
 function mentionedUserIDs(raw: unknown): number[] { return positiveIntegerList(raw); }
 
 /**
- * The project skill ids as NUMBERS, each once. Anything that is not a
- * positive integer is dropped: it cannot name a skill. A list past the five a
+ * The project skill ids as GUIDs, each once. Anything that is not a GUID
+ * (an old number included) is dropped: it cannot name a skill. A list past the five a
  * turn may use is NOT cut here: the start route answers 400 and the person
  * sees the refusal, rather than a message that silently ran without a skill.
  */
-function projectSkillIDs(raw: unknown): number[] { return positiveIntegerList(raw); }
+function projectSkillIDs(raw: unknown): SkillId[] {
+  if (!Array.isArray(raw)) return [];
+  const ids: SkillId[] = [];
+  for (const value of raw) {
+    const id = parseObjectId(value);
+    if (id !== null && !ids.includes(id)) ids.push(id);
+  }
+  return ids;
+}
 
 /** Project skill picks by id: an agent turn and, since skills epic 2169 (ADR-0050 amendment 1, A1.4), a model chat. */
-function projectSkillsField(ids: readonly number[]): { skills?: { source: 'project'; id: number }[] } {
+function projectSkillsField(ids: readonly SkillId[]): { skills?: { source: 'project'; id: SkillId }[] } {
   return ids.length > 0 ? { skills: ids.map((id) => ({ source: 'project' as const, id })) } : {};
 }
 

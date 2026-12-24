@@ -184,7 +184,7 @@ describe('toParticipant', () => {
       entity_meta: { id: 'em', name: 'Tool', project_id: 'p1' },
       meta: { id: 'm1', user_name: 'usr', user_avatar: 'av', is_container: true, mcp: true },
       entity_settings: {
-        version_id: 'v2', toolkit_type: 'mcp', variables: [1], agent_type: 'pipeline', mcp_server_url: 'https://mcp.example',
+        version_id: '00000002-0000-4000-8001-000000000000', toolkit_type: 'mcp', variables: [1], agent_type: 'pipeline', mcp_server_url: 'https://mcp.example',
       },
     });
     expect(result).toEqual({
@@ -193,7 +193,7 @@ describe('toParticipant', () => {
       entityMeta: { id: 'em', name: 'Tool', projectId: 'p1' },
       meta: { id: 'm1', userName: 'usr', userAvatar: 'av', isContainer: true, mcp: true },
       entitySettings: {
-        versionId: 'v2', toolkitType: 'mcp', variables: ['00000001-0000-4000-8001-000000000000'], agentType: 'pipeline', mcpServerUrl: 'https://mcp.example',
+        versionId: '00000002-0000-4000-8001-000000000000', toolkitType: 'mcp', variables: [1], agentType: 'pipeline', mcpServerUrl: 'https://mcp.example',
       },
     });
   });
@@ -223,7 +223,7 @@ describe('buildTtsProps', () => {
     const result = buildTtsProps({
       onAutoSpeak: () => {}, speakingMessageId: 42, speakingSegments: [], spokenRange: { start: 0, end: 5 },
     });
-    expect(result.speakingMessageId).toBe('00000042-0000-4000-8001-000000000000');
+    expect(result.speakingMessageId).toBe('42');
   });
 
   /* issue 974: `autoSpeak` carries SPEAKING MODE to the answers. It was a hardcoded

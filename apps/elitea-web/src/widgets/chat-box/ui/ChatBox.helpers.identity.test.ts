@@ -6,7 +6,7 @@ describe('participant identity wire fields', () => {
   it('normalizes numeric Main identities without coercing names', () => {
     const participant = toParticipant({
       id: 13, entity_name: 'user',
-      entity_meta: { id: '00000003-0000-4000-8001-000000000000', project_id: '00000001-0000-4000-8001-000000000000', name: 99 },
+      entity_meta: { id: 3, project_id: '00000001-0000-4000-8001-000000000000', name: 99 },
       meta: { user_name: 'E2E Admin' },
     });
 
@@ -17,7 +17,7 @@ describe('participant identity wire fields', () => {
   it('retains string identities and names exactly', () => {
     const participant = toParticipant({
       id: '13', entity_name: 'user',
-      entity_meta: { id: '00000003-0000-4000-8001-000000000000', project_id: 'project-uuid', name: 'Exact name' },
+      entity_meta: { id: '003', project_id: 'project-uuid', name: 'Exact name' },
     });
 
     expect(participant?.entityMeta).toEqual({ id: '003', projectId: 'project-uuid', name: 'Exact name' });

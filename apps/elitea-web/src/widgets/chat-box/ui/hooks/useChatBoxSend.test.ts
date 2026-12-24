@@ -68,7 +68,7 @@ describe('resolveSendLlmSettings (UI-PD-2)', () => {
     const settings = { temperature: 0.6 };
     expect(resolveSendLlmSettings(settings, null)).toBe(settings);
     expect(resolveSendLlmSettings(settings, { name: 'x' })).toBe(settings);
-    expect(resolveSendLlmSettings(undefined, { name: 'x', projectId: 'abc' })).toBeUndefined();
+    expect(resolveSendLlmSettings(undefined, { name: 'x', projectId: undefined })).toBeUndefined();
   });
 
   it('sends the picker project for a configured model saved with no project id', () => {
@@ -252,11 +252,11 @@ describe('buildStartBody', () => {
   });
 
   it('sends the picked project skills as ids only, on an application turn', () => {
-    const payload = { ...commonBody.payload, projectSkillIds: ['00000009-0000-4000-8001-000000000000', 8, '00000009-0000-4000-8001-000000000000', 'x', 0, -3] };
+    const payload = { ...commonBody.payload, projectSkillIds: ['00000009-0000-4000-8001-000000000000', 8, '00000008-0000-4000-8001-000000000000', '00000009-0000-4000-8001-000000000000', 'x', 0, -3] };
     const body = buildStartBody({ ...commonBody, payload, isApplicationTurn: true, participantId: 42 });
     expect(startPayload(body)['skills']).toEqual([
       { source: 'project', id: '00000009-0000-4000-8001-000000000000' },
-      { source: 'project', id: 8 },
+      { source: 'project', id: '00000008-0000-4000-8001-000000000000' },
     ]);
   });
 
@@ -368,8 +368,8 @@ describe('buildRegenerateBody', () => {
     modelName: 'gpt-4o',
   };
 
-  it('builds nothing for a project that is not a whole number', () => {
-    expect(buildRegenerateBody({ ...commonRegeneration, projectId: 'abc', isApplicationTurn: false, participantId: undefined })).toBeUndefined();
+  it('builds nothing for a chat with no project', () => {
+    expect(buildRegenerateBody({ ...commonRegeneration, projectId: undefined, isApplicationTurn: false, participantId: undefined })).toBeUndefined();
   });
 
   it('builds the current ad-hoc route body with a fresh generation', () => {

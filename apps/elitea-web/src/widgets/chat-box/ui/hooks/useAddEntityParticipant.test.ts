@@ -9,7 +9,7 @@ import { findSelectedConversationParticipant, selectedParticipantInput } from '.
 describe('selectedParticipantInput', () => {
   it('converts an OpenAPI toolkit catalog row into the participant API shape', () => {
     expect(selectedParticipantInput({
-      id: '20',
+      id: '00000020-0000-4000-8001-000000000000',
       name: 'rust_openapi_echo',
       participantType: 'toolkit',
       project_id: '00000002-0000-4000-8001-000000000000',

@@ -60,8 +60,8 @@ const CONVERSATION = { id: '00001625-0000-4000-8001-000000000000', uuid: UUID, n
  * B's version allows attachments, A's does not; until details arrive the gate reads OFF, so ENABLED says it read B's.
  * Each version has its own toolkit tool, so the tools "Run to completion" offers say whose version they came from.
  */
-function application(id: number, versionId: string, internalTools: readonly string[], toolkit: string) {
-  return { id, name: `Agent ${String(id)}`, versions: [{ id: versionId, name: 'base' }],
+function application(id: string, versionId: string, internalTools: readonly string[], toolkit: string) {
+  return { id, name: `Agent ${id.slice(5, 8)}`, versions: [{ id: versionId, name: 'base' }],
     version_details: { id: versionId, meta: { internal_tools: internalTools }, tools: [{ toolkit_name: toolkit, selected_tools: ['merge'] }] } };
 }
 
@@ -84,7 +84,7 @@ beforeEach(() => {
   server.use(
     http.get('*/elitea_core/application/prompt_lib/00000002-0000-4000-8001-000000000000/:id', ({ params }) => {
       applicationReads.push(String(params['id']));
-      return HttpResponse.json(params['id'] === '143' ? application(143, '164', [], 'toolkit_a') : application(144, '165', ['attachments'], 'toolkit_b'));
+      return HttpResponse.json(params['id'] === '00000143-0000-4000-8001-000000000000' ? application('00000143-0000-4000-8001-000000000000', '00000164-0000-4000-8001-000000000000', [], 'toolkit_a') : application('00000144-0000-4000-8001-000000000000', '00000165-0000-4000-8001-000000000000', ['attachments'], 'toolkit_b'));
     }),
     http.post(`*/elitea_core/messages/prompt_lib/00000002-0000-4000-8001-000000000000/${UUID}`, async ({ request }) => {
       startBodies.push(await request.json() as Record<string, unknown>);
@@ -150,10 +150,10 @@ it('sends to, attributes the answer to, and gates attachments on the agent the h
   // (CI run 42854760710), so these two waits get the 10 s ceiling the other
   // whole-widget tests use. A gate that never opens still fails.
   const versionRead = { timeout: 10_000 };
-  await waitFor(() => expect(applicationReads).toContain('144'), versionRead);
+  await waitFor(() => expect(applicationReads).toContain('00000144-0000-4000-8001-000000000000'), versionRead);
   await user.click(screen.getByTestId('plus-menu-button'));
   await waitFor(() => expect(screen.getByTestId('plus-menu-attachments')).toHaveAttribute('aria-disabled', 'false'), versionRead);
-  expect(applicationReads).not.toContain('143');
+  expect(applicationReads).not.toContain('00000143-0000-4000-8001-000000000000');
   await user.keyboard('{Escape}');
 
   // "Run to completion" offers B's tools: the grant names tools of the agent the send goes to.
@@ -179,7 +179,7 @@ it('sends to, attributes the answer to, and gates attachments on the agent the h
   });
   await waitFor(() => expect(history.find((message) => message.id === RESPONSE_ID)?.participantId).toBe('902'));
   // Nothing in the turn (the optimistic question, the streamed answer) moved the gate to A.
-  expect(applicationReads).not.toContain('143');
+  expect(applicationReads).not.toContain('00000143-0000-4000-8001-000000000000');
 }, INTEGRATION_TIMEOUT_MS);
 
 it('routes explicit null ("Switch to model") to unpinned Orchestrator with Option A badge & toggle', async () => {

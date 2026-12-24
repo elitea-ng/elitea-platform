@@ -129,23 +129,23 @@ describe('useChatBoxSend pipeline unattended guard', () => {
 
     server.use(
       http.get('*/elitea_core/application/prompt_lib/00000007-0000-4000-8001-000000000000/:appId', ({ params }) => {
-        if (params['appId'] === '246') {
+        if (params['appId'] === '00000246-0000-4000-8001-000000000000') {
           return HttpResponse.json({
-            id: 246,
+            id: '00000246-0000-4000-8001-000000000000',
             versions: [{ id: '00000346-0000-4000-8001-000000000000', name: 'base' }],
             version_details: { id: '00000346-0000-4000-8001-000000000000', agent_type: 'pipeline' },
           });
         }
-        if (params['appId'] === '247') {
+        if (params['appId'] === '00000247-0000-4000-8001-000000000000') {
           return HttpResponse.json({
-            id: 247,
+            id: '00000247-0000-4000-8001-000000000000',
             versions: [{ id: '00000347-0000-4000-8001-000000000000', name: 'base' }],
             version_details: { id: '00000347-0000-4000-8001-000000000000', agent_type: 'agent' },
           });
         }
-        if (params['appId'] === '248') {
+        if (params['appId'] === '00000248-0000-4000-8001-000000000000') {
           return HttpResponse.json({
-            id: 248,
+            id: '00000248-0000-4000-8001-000000000000',
             versions: [{ id: '00000348-0000-4000-8001-000000000000', name: 'base' }],
             version_details: { id: '00000348-0000-4000-8001-000000000000' },
           });
