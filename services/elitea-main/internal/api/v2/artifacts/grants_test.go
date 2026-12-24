@@ -464,13 +464,26 @@ func TestArtifactGrantConcurrentStagedCommitsHaveOneWinnerAndKeepItsObject(t *te
 	}
 	firstDone := make(chan *httptest.ResponseRecorder, 1)
 	go func() { firstDone <- commit() }()
-	<-store.entered
+	// The first commit must reach the copy. When it answers before that (a
+	// refusal), fail with its answer; without this the wait never ends.
+	select {
+	case <-store.entered:
+	case first := <-firstDone:
+		t.Fatalf("the first commit ended before its copy: status = %d; body=%s", first.Code, first.Body.String())
+	case <-time.After(30 * time.Second):
+		t.Fatal("the first commit never reached its copy")
+	}
 
 	second := commit()
 	// The still-valid URL is rewritten while the first commit is mid-copy.
 	simulateGrantUpload(t, fake, grant+".upload", "text/plain", []byte("second, longer bytes"))
 	close(store.release)
-	first := <-firstDone
+	var first *httptest.ResponseRecorder
+	select {
+	case first = <-firstDone:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the first commit did not end after its copy was released")
+	}
 
 	var winner *httptest.ResponseRecorder
 	for _, rr := range []*httptest.ResponseRecorder{first, second} {
