@@ -146,6 +146,7 @@ import (
 	eliteacoreapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	notificationsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/notifications"
 	secretsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
+	skillsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	toolkitsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkits"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	notificationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
@@ -344,6 +345,18 @@ func WithInternalProjectContextHandler(handler *eliteacoreapi.Handler) Option {
 func WithInternalSecretHandler(handler *secretsapi.Handler) Option {
 	return func(mcpHandler *Handler) {
 		mcpHandler.internalSecrets = newHandlerInternalSecretExecutor(handler)
+	}
+}
+
+// WithInternalSkillsRepo reuses Main's object-store-backed skills repository so
+// REST and internal MCP share storage (including STORAGE_GUID_COPIES),
+// package-file handling, and folder-visibility rules.
+func WithInternalSkillsRepo(repo skillsapi.Repository) Option {
+	return func(mcpHandler *Handler) {
+		if repo == nil {
+			return
+		}
+		mcpHandler.internalSkills = newRepositoryInternalSkillExecutor(mcpHandler.pool, repo)
 	}
 }
 
