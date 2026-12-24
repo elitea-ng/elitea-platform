@@ -155,7 +155,7 @@ func TestExecutionAnalyticsSumsTheRunsOwnCalls(t *testing.T) {
 	recordRunToolCall(t, pool, "exec_run:child-1", true)
 	recordRunToolCall(t, pool, "exec_runner", false)
 
-	result, err := repo.GetExecutionAnalytics(ctx, "1", "exec_run")
+	result, err := repo.GetExecutionAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "exec_run")
 	require.NoError(t, err)
 	require.True(t, result.Available)
 	require.Equal(t, "manual", result.TriggerOrigin)
@@ -196,11 +196,11 @@ func TestExecutionAnalyticsSumsTheRunsOwnCalls(t *testing.T) {
 
 	_, err = repo.GetExecutionAnalytics(ctx, "2", "exec_run")
 	require.True(t, errors.Is(err, analytics.ErrNotFound), "another project must not resolve the id: %v", err)
-	_, err = repo.GetExecutionAnalytics(ctx, "1", "missing")
+	_, err = repo.GetExecutionAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "missing")
 	require.True(t, errors.Is(err, analytics.ErrNotFound), "%v", err)
-	_, err = repo.GetExecutionAnalytics(ctx, "1", "bad id")
+	_, err = repo.GetExecutionAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "bad id")
 	require.True(t, errors.Is(err, analytics.ErrBadID), "%v", err)
-	_, err = repo.GetExecutionAnalytics(ctx, "1", "exec_run:child-1")
+	_, err = repo.GetExecutionAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "exec_run:child-1")
 	require.True(t, errors.Is(err, analytics.ErrBadID), "a derived id names no execution: %v", err)
 }
 
@@ -227,7 +227,7 @@ VALUES ($1, '00000000-0000-0000-0000-000000000001', 7, '/llm/v1/metered/settle',
 		require.NoError(t, err, "plant metered settlement")
 	}
 
-	result, err := repo.GetExecutionAnalytics(ctx, "1", "exec_tool")
+	result, err := repo.GetExecutionAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "exec_tool")
 	require.NoError(t, err)
 	require.True(t, result.Available)
 	totals := *result.Totals
@@ -247,7 +247,7 @@ func TestExecutionAnalyticsBeforeAttributionIsUnavailable(t *testing.T) {
 	repo := NewAnalyticsRepo(pool)
 
 	seedOriginExecution(t, pool, 1, "exec-ancient", "manual", time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC))
-	result, err := repo.GetExecutionAnalytics(context.Background(), "1", "exec-ancient")
+	result, err := repo.GetExecutionAnalytics(context.Background(), "00000000-0000-0000-0000-000000000001", "exec-ancient")
 	require.NoError(t, err)
 	require.False(t, result.Available)
 	require.Equal(t, analytics.UnavailableBeforeAttribution, result.UnavailableReason)
@@ -272,7 +272,7 @@ func TestExecutionAnalyticsReportsAPrunedRunAsUnavailable(t *testing.T) {
 
 	// (a) The whole log is empty, and the quiet run is past the window.
 	seedOriginExecution(t, pool, 1, "exec-quiet", "manual", now.Add(-100*day))
-	quiet, err := repo.GetExecutionAnalytics(ctx, "1", "exec-quiet")
+	quiet, err := repo.GetExecutionAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "exec-quiet")
 	require.NoError(t, err)
 	require.False(t, quiet.Available, "an empty log cannot measure a run past the retention window")
 	require.Equal(t, analytics.UnavailableLogPruned, quiet.UnavailableReason)
@@ -281,7 +281,7 @@ func TestExecutionAnalyticsReportsAPrunedRunAsUnavailable(t *testing.T) {
 	// A run inside the window with no call is a measured zero, even on an
 	// empty log: a fresh install's first run.
 	seedOriginExecution(t, pool, 1, "exec-silent", "manual", now.Add(-time.Hour))
-	silent, err := repo.GetExecutionAnalytics(ctx, "1", "exec-silent")
+	silent, err := repo.GetExecutionAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "exec-silent")
 	require.NoError(t, err)
 	require.True(t, silent.Available)
 	require.NotNil(t, silent.Totals)
@@ -292,14 +292,14 @@ func TestExecutionAnalyticsReportsAPrunedRunAsUnavailable(t *testing.T) {
 	plantRunCall(t, pool, 2, 7, "", now.Add(-10*day), "gpt-4o", 200, 1, 1)
 	seedOriginExecution(t, pool, 1, "exec-straddle", "manual", now.Add(-100*day))
 	plantRunCall(t, pool, 1, 8, "exec-straddle", now.Add(-5*day), "gpt-4o", 200, 10, 10)
-	straddle, err := repo.GetExecutionAnalytics(ctx, "1", "exec-straddle")
+	straddle, err := repo.GetExecutionAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "exec-straddle")
 	require.NoError(t, err)
 	require.False(t, straddle.Available, "a run with only part of its calls left must not report partial figures")
 	require.Equal(t, analytics.UnavailableLogPruned, straddle.UnavailableReason)
 
 	// A run past the window that the log still reaches is measured.
 	plantRunCall(t, pool, 2, 7, "", now.Add(-200*day), "gpt-4o", 200, 1, 1)
-	reached, err := repo.GetExecutionAnalytics(ctx, "1", "exec-straddle")
+	reached, err := repo.GetExecutionAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "exec-straddle")
 	require.NoError(t, err)
 	require.True(t, reached.Available)
 	require.EqualValues(t, 1, reached.Totals.LLMCalls)
@@ -320,12 +320,12 @@ func TestExecutionAnalyticsSurvivesAMissingMigrationLedger(t *testing.T) {
 	_, err := pool.Exec(ctx, `ALTER TABLE elitea_runtime.schema_migrations RENAME TO schema_migrations_moved`)
 	require.NoError(t, err)
 
-	result, err := repo.GetExecutionAnalytics(ctx, "1", "exec-ledgerless")
+	result, err := repo.GetExecutionAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "exec-ledgerless")
 	require.NoError(t, err, "a missing ledger aborted the snapshot transaction")
 	require.True(t, result.Available)
 	require.EqualValues(t, 1, result.Totals.LLMCalls)
 
-	run, err := repo.GetEvaluationRunAnalytics(ctx, "1", "31")
+	run, err := repo.GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "31")
 	require.NoError(t, err, "a missing ledger aborted the snapshot transaction")
 	require.False(t, run.Available)
 	require.Equal(t, analytics.UnavailableBeforeAttribution, run.UnavailableReason)
@@ -458,7 +458,7 @@ func TestEvaluationRunAnalyticsSplitsAgentAndJudgePerCase(t *testing.T) {
 	plantRunCall(t, pool, 1, 7, "eval:1:case:22", now, "gpt-4o", 200, 200, 100)
 	plantRunCall(t, pool, 1, 7, "eval:11:case:21", now, "gpt-4o", 200, 9999, 9999)
 
-	result, err := repo.GetEvaluationRunAnalytics(ctx, "1", "1")
+	result, err := repo.GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "1")
 	require.NoError(t, err)
 	require.True(t, result.Available)
 	require.NotNil(t, result.ApplicationID)
@@ -483,9 +483,9 @@ func TestEvaluationRunAnalyticsSplitsAgentAndJudgePerCase(t *testing.T) {
 	require.EqualValues(t, 1, result.ByCase[1].Agent.LLMCalls)
 	require.EqualValues(t, 0, result.ByCase[1].Judge.LLMCalls)
 
-	_, err = repo.GetEvaluationRunAnalytics(ctx, "1", "404")
+	_, err = repo.GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "404")
 	require.True(t, errors.Is(err, analytics.ErrNotFound), "%v", err)
-	_, err = repo.GetEvaluationRunAnalytics(ctx, "1", "x")
+	_, err = repo.GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "x")
 	require.True(t, errors.Is(err, analytics.ErrBadID), "%v", err)
 }
 
@@ -496,7 +496,7 @@ func TestEvaluationRunAnalyticsBeforeAttributionIsUnavailable(t *testing.T) {
 	repo := NewAnalyticsRepo(pool)
 
 	seedEvalRun(t, pool, 5, 4001, time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC))
-	result, err := repo.GetEvaluationRunAnalytics(context.Background(), "1", "5")
+	result, err := repo.GetEvaluationRunAnalytics(context.Background(), "00000000-0000-0000-0000-000000000001", "5")
 	require.NoError(t, err)
 	require.False(t, result.Available)
 	require.Equal(t, analytics.UnavailableBeforeAttribution, result.UnavailableReason)

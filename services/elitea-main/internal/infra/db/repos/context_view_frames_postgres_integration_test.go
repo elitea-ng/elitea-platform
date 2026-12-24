@@ -30,7 +30,7 @@ func TestContextViewFramesReadBackEveryAnswer(t *testing.T) {
 		{"entity_name": "application", "entity_meta": map[string]any{"id": "00000000-0000-0000-0000-000000000042", "project_id": "00000000-0000-0000-0000-000000000001", "name": "Reader"}},
 		{"entity_name": "application", "entity_meta": map[string]any{"id": "00000000-0000-0000-0000-000000000043", "project_id": "00000000-0000-0000-0000-000000000001", "name": "Second"}},
 	} {
-		if err := repo.AddParticipant(ctx, "1", conversationID, body); err != nil {
+		if err := repo.AddParticipant(ctx, "00000000-0000-0000-0000-000000000001", conversationID, body); err != nil {
 			t.Fatalf("add participant: %v", err)
 		}
 	}
@@ -86,7 +86,7 @@ func TestContextViewFramesReadBackEveryAnswer(t *testing.T) {
 			if deleted[id] {
 				continue
 			}
-			got, err := store.MessageContextView(ctx, "1", id)
+			got, err := store.MessageContextView(ctx, "00000000-0000-0000-0000-000000000001", id)
 			if err != nil {
 				t.Fatalf("%s: read %s: %v", stage, id, err)
 			}

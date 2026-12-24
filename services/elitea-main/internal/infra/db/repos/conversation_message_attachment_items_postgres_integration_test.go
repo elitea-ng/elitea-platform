@@ -95,7 +95,7 @@ RETURNING id`, orderIndex, groupID, name, bucket, attachmentType, contentArg).Sc
 // back, so each test's own assertions stay about the items.
 func singleAttachmentGroup(t *testing.T, repo *ConversationsRepo, conversationUUID string) map[string]any {
 	t.Helper()
-	groups, err := repo.ListMessageGroups(context.Background(), "1", conversationUUID, 50, "asc")
+	groups, err := repo.ListMessageGroups(context.Background(), "00000000-0000-0000-0000-000000000001", conversationUUID, 50, "asc")
 	if err != nil {
 		t.Fatalf("list message groups: %v", err)
 	}
@@ -307,7 +307,7 @@ func TestListMessagesCarriesTheGroupsAttachmentItem(t *testing.T) {
 	seedAttachmentPayloadItem(t, repo, groupID, 1, conversationUUID+"/report.pdf", "chat-attachments", "document",
 		`[{"type": "text", "text": "Bucket: chat-attachments", "elitea_attachment": {"needs_content_extraction": true}}]`)
 
-	resp, err := repo.ListMessages(context.Background(), "1", conversationUUID, wholeTranscript())
+	resp, err := repo.ListMessages(context.Background(), "00000000-0000-0000-0000-000000000001", conversationUUID, wholeTranscript())
 	if err != nil {
 		t.Fatalf("list messages: %v", err)
 	}
@@ -325,7 +325,7 @@ func TestListMessagesCarriesTheGroupsAttachmentItem(t *testing.T) {
 		t.Errorf("row content = %q, want the text item alone", row.Content)
 	}
 
-	groups, err := repo.ListMessageGroups(context.Background(), "1", conversationUUID, 50, "asc")
+	groups, err := repo.ListMessageGroups(context.Background(), "00000000-0000-0000-0000-000000000001", conversationUUID, 50, "asc")
 	if err != nil {
 		t.Fatalf("list message groups: %v", err)
 	}
@@ -379,7 +379,7 @@ func TestListMessagesOmitsMessageItemsWhenTheGroupHasNoAttachment(t *testing.T) 
 	conversationUUID, groupID := seedAttachmentTranscript(t, repo)
 	seedAttachmentTextItem(t, repo, groupID, 0, "no file here")
 
-	resp, err := repo.ListMessages(context.Background(), "1", conversationUUID, wholeTranscript())
+	resp, err := repo.ListMessages(context.Background(), "00000000-0000-0000-0000-000000000001", conversationUUID, wholeTranscript())
 	if err != nil {
 		t.Fatalf("list messages: %v", err)
 	}
@@ -421,7 +421,7 @@ RETURNING id`, firstGroup).Scan(&secondGroup); err != nil {
 	}
 	seedAttachmentTextItem(t, repo, secondGroup, 0, "second question")
 
-	resp, err := repo.ListMessages(context.Background(), "1", conversationUUID, wholeTranscript())
+	resp, err := repo.ListMessages(context.Background(), "00000000-0000-0000-0000-000000000001", conversationUUID, wholeTranscript())
 	if err != nil {
 		t.Fatalf("list messages: %v", err)
 	}

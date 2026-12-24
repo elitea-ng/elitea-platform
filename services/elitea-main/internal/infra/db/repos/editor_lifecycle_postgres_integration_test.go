@@ -60,7 +60,7 @@ func newEditorLifecycleFixture(t *testing.T, pool *pgxpool.Pool) editorLifecycle
 	if len(app.Versions) != 1 {
 		t.Fatalf("initial saved versions=%d", len(app.Versions))
 	}
-	second, err := appRepo.CreateVersion(ctx, "1", app.ID, applications.Version{Name: "saved-second", AuthorID: 1, AgentType: "pipeline", Instructions: "version two", LLMSettings: map[string]any{}})
+	second, err := appRepo.CreateVersion(ctx, "00000000-0000-0000-0000-000000000001", app.ID, applications.Version{Name: "saved-second", AuthorID: 1, AgentType: "pipeline", Instructions: "version two", LLMSettings: map[string]any{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,15 +212,15 @@ func TestEditorLifecyclePostgres(t *testing.T) {
 		if _, err := f.repo.Update(editorLifecycleContext(t.Context(), "1"), "1", c.ID, conversations.Conversation{Meta: map[string]any{"steps_limit": 7}}); err != nil {
 			t.Fatal(err)
 		}
-		stored, err := f.repo.Get(t.Context(), "1", c.ID)
+		stored, err := f.repo.Get(t.Context(), "00000000-0000-0000-0000-000000000001", c.ID)
 		if err != nil || !reflect.DeepEqual(stored.Meta["editor_test"], c.Meta["editor_test"]) || stored.Meta["is_hidden"] != true {
 			t.Fatal("generic update replaced immutable scope")
 		}
 		target := strconv.Itoa(c.Participants[0].ID)
-		if err := f.repo.UpdateEntitySettings(t.Context(), "1", c.ID, target, map[string]any{"version_id": f.second.ID}); err == nil {
+		if err := f.repo.UpdateEntitySettings(t.Context(), "00000000-0000-0000-0000-000000000001", c.ID, target, map[string]any{"version_id": f.second.ID}); err == nil {
 			t.Fatal("saved version changed")
 		}
-		if err := f.repo.RemoveParticipant(t.Context(), "1", c.ID, target); err == nil {
+		if err := f.repo.RemoveParticipant(t.Context(), "00000000-0000-0000-0000-000000000001", c.ID, target); err == nil {
 			t.Fatal("immutable participant removed")
 		}
 		savedSecond := f.create(t, f.second.ID)
@@ -417,7 +417,7 @@ func TestEditorLifecyclePostgres(t *testing.T) {
 		}
 		// Discarding the browser's ephemeral transcript is a local action. A
 		// new Main reader must still see every durable question and response.
-		transcript, err := NewConversationsRepo(pool).ListMessages(t.Context(), "1", c.UUID, conversations.MessagesQuery{Limit: 200, SortOrder: "asc", SortBy: "created_at"})
+		transcript, err := NewConversationsRepo(pool).ListMessages(t.Context(), "00000000-0000-0000-0000-000000000001", c.UUID, conversations.MessagesQuery{Limit: 200, SortOrder: "asc", SortBy: "created_at"})
 		if err != nil || transcript.Total != count*2 {
 			t.Fatalf("reload destroyed durable transcript/history total=%d err=%v", transcript.Total, err)
 		}
@@ -440,7 +440,7 @@ func TestEditorLifecyclePostgres(t *testing.T) {
 		if _, err := editorLifecycleAdmissions(t, pool).Submit(t.Context(), request); err != nil {
 			t.Fatal(err)
 		}
-		view, err := NewContextViews(pool).MessageContextView(t.Context(), "1", request.CurrentTurn.ResponseMessageID)
+		view, err := NewContextViews(pool).MessageContextView(t.Context(), "00000000-0000-0000-0000-000000000001", request.CurrentTurn.ResponseMessageID)
 		if err != nil || view.History != "addressed_only" || view.IncludeSideTalk != "none" ||
 			view.WindowTokens != 32000 || view.Digest != digest || len(view.Entries) != 0 {
 			t.Fatalf("view=%+v err=%v", view, err)

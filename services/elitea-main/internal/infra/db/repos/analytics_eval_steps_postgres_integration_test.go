@@ -27,8 +27,8 @@ func TestEvaluationRunTablesAddUpAndReadTheSteps(t *testing.T) {
 	seedEvalRun(t, pool, 1, 4001, at.Add(-time.Minute))
 	exec(`UPDATE p_00000000000000000000000000000001.eval_runs SET finished_at = $1 WHERE id = 1`, at.Add(time.Minute))
 	runs := &EvalRunsRepo{pool: pool}
-	require.NoError(t, runs.RecordCaseRun(ctx, "1", "1", "21", "exec-a", ""))
-	require.NoError(t, runs.RecordCaseRun(ctx, "1", "1", "22", "exec-b", ""))
+	require.NoError(t, runs.RecordCaseRun(ctx, "00000000-0000-0000-0000-000000000001", "1", "21", "exec-a", ""))
+	require.NoError(t, runs.RecordCaseRun(ctx, "00000000-0000-0000-0000-000000000001", "1", "22", "exec-b", ""))
 
 	plantRunCall(t, pool, 1, 7, "exec-a", at, "gpt-4o", 200, 100, 50)
 	plantRunCall(t, pool, 1, 8, "exec-a", at, "no-price", 200, 40, 4)
@@ -54,7 +54,7 @@ VALUES ($1, $2, gen_random_uuid(), 1, 1, $3, 'user:7', 7, 'search', '7', $4::tim
 	step("exec-other", 1, "tool_call", `{}`)
 	exec(`INSERT INTO elitea_runtime.run_step_heads (run_id, project_id) VALUES ('exec-a', '00000000-0000-0000-0000-000000000001')`)
 
-	result, err := NewAnalyticsRepo(pool).GetEvaluationRunAnalytics(ctx, "1", "1")
+	result, err := NewAnalyticsRepo(pool).GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "1")
 	require.NoError(t, err)
 	require.True(t, result.Available)
 	require.EqualValues(t, 60, result.Totals.CacheReadTokens)
@@ -101,7 +101,7 @@ VALUES ($1, $2, gen_random_uuid(), 1, 1, $3, 'user:7', 7, 'search', '7', $4::tim
 	// A run the request log no longer covers keeps its tools.
 	exec(`UPDATE p_00000000000000000000000000000001.eval_runs SET created_at = now() - interval '200 days', finished_at = now() - interval '199 days' WHERE id = 1`)
 	exec(`UPDATE elitea_runtime.schema_migrations SET applied_at = now() - interval '300 days'`)
-	pruned, err := NewAnalyticsRepo(pool).GetEvaluationRunAnalytics(ctx, "1", "1")
+	pruned, err := NewAnalyticsRepo(pool).GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "1")
 	require.NoError(t, err)
 	require.Equal(t, analytics.UnavailableLogPruned, pruned.UnavailableReason)
 	require.Nil(t, pruned.Totals)
@@ -117,9 +117,9 @@ func TestRunReadsStateTheVerdict(t *testing.T) {
 
 	read := func() evaluation.RunSummary {
 		t.Helper()
-		single, err := f.repo.GetRun(ctx, "1", run.ID)
+		single, err := f.repo.GetRun(ctx, "00000000-0000-0000-0000-000000000001", run.ID)
 		require.NoError(t, err)
-		listed, err := f.repo.ListRuns(ctx, "1", evaluation.RunListFilter{})
+		listed, err := f.repo.ListRuns(ctx, "00000000-0000-0000-0000-000000000001", evaluation.RunListFilter{})
 		require.NoError(t, err)
 		require.Len(t, listed, 1)
 		require.NotNil(t, single.Summary)
@@ -137,7 +137,7 @@ func TestRunReadsStateTheVerdict(t *testing.T) {
 			if caseIndex == 0 && index == 0 {
 				target = &missed
 			}
-			_, err := f.repo.RecordHumanScore(ctx, "1", evaluation.HumanScoreWrite{
+			_, err := f.repo.RecordHumanScore(ctx, "00000000-0000-0000-0000-000000000001", evaluation.HumanScoreWrite{
 				RunID: run.ID, DatasetCaseID: caseID, DimensionID: binding.DimensionID, NativeScore: 4, NormalizedScore: score, TargetMet: target,
 			})
 			require.NoError(t, err)

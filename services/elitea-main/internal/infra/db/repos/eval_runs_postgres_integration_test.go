@@ -298,10 +298,10 @@ func TestEvalRunClaimIsExclusive(t *testing.T) {
 	run := fixture.startRun(t, fixture.seedAIDimension(t))
 	ctx := context.Background()
 
-	if _, err := fixture.repo.ClaimRun(ctx, "1", run.ID); err != nil {
+	if _, err := fixture.repo.ClaimRun(ctx, "00000000-0000-0000-0000-000000000001", run.ID); err != nil {
 		t.Fatalf("the first claim failed: %v", err)
 	}
-	if _, err := fixture.repo.ClaimRun(ctx, "1", run.ID); err == nil {
+	if _, err := fixture.repo.ClaimRun(ctx, "00000000-0000-0000-0000-000000000001", run.ID); err == nil {
 		t.Fatal("a second worker claimed a run that was already running")
 	}
 
@@ -323,7 +323,7 @@ func TestEvalRunCancellationIsNotOverwrittenByTheWorkersFinish(t *testing.T) {
 	run := fixture.startRun(t, fixture.seedAIDimension(t))
 	ctx := context.Background()
 
-	if _, err := fixture.repo.ClaimRun(ctx, "1", run.ID); err != nil {
+	if _, err := fixture.repo.ClaimRun(ctx, "00000000-0000-0000-0000-000000000001", run.ID); err != nil {
 		t.Fatalf("claim: %v", err)
 	}
 	cancelResponse := callEvalRoute(t, fixture.router, http.MethodPost,
@@ -333,7 +333,7 @@ func TestEvalRunCancellationIsNotOverwrittenByTheWorkersFinish(t *testing.T) {
 	}
 
 	headline := 99.0
-	if err := fixture.repo.FinishRun(ctx, "1", run.ID, evaluation.RunStatusFinished, &headline, ""); err != nil {
+	if err := fixture.repo.FinishRun(ctx, "00000000-0000-0000-0000-000000000001", run.ID, evaluation.RunStatusFinished, &headline, ""); err != nil {
 		t.Fatalf("finish: %v", err)
 	}
 
@@ -372,7 +372,7 @@ func TestEvalRunSweepRequeuesAnOrphanedRun(t *testing.T) {
 	run := fixture.startRun(t, fixture.seedAIDimension(t))
 	ctx := context.Background()
 
-	if _, err := fixture.repo.ClaimRun(ctx, "1", run.ID); err != nil {
+	if _, err := fixture.repo.ClaimRun(ctx, "00000000-0000-0000-0000-000000000001", run.ID); err != nil {
 		t.Fatalf("claim: %v", err)
 	}
 	// Age the heartbeat rather than sleeping: the TTL is ten minutes.
@@ -401,7 +401,7 @@ func TestEvalRunSweepRequeuesAnOrphanedRun(t *testing.T) {
 
 	// A FRESH heartbeat must NOT be re-queued: a slow run is not a dead one,
 	// and re-queueing it would put two workers on the same dataset.
-	if _, err := fixture.repo.ClaimRun(ctx, "1", run.ID); err != nil {
+	if _, err := fixture.repo.ClaimRun(ctx, "00000000-0000-0000-0000-000000000001", run.ID); err != nil {
 		t.Fatalf("re-claim: %v", err)
 	}
 	again, err := fixture.repo.RequeueStaleRuns(ctx, int(evaluation.StaleRunTTL.Seconds()))
@@ -435,20 +435,20 @@ func TestEvalRunReleaseMovesOnlyARunningRow(t *testing.T) {
 	run := fixture.startRun(t, fixture.seedAIDimension(t))
 	ctx := context.Background()
 
-	if _, err := fixture.repo.ClaimRun(ctx, "1", run.ID); err != nil {
+	if _, err := fixture.repo.ClaimRun(ctx, "00000000-0000-0000-0000-000000000001", run.ID); err != nil {
 		t.Fatalf("claim: %v", err)
 	}
-	if err := fixture.repo.ReleaseRun(ctx, "1", run.ID); err != nil {
+	if err := fixture.repo.ReleaseRun(ctx, "00000000-0000-0000-0000-000000000001", run.ID); err != nil {
 		t.Fatalf("release: %v", err)
 	}
 	if stored := fixture.readRun(t, run.ID); stored.Status != evaluation.RunStatusCreated {
 		t.Fatalf("status = %q, want created", stored.Status)
 	}
 
-	if _, err := fixture.repo.CancelRun(ctx, "1", run.ID); err != nil {
+	if _, err := fixture.repo.CancelRun(ctx, "00000000-0000-0000-0000-000000000001", run.ID); err != nil {
 		t.Fatalf("cancel: %v", err)
 	}
-	if err := fixture.repo.ReleaseRun(ctx, "1", run.ID); err != nil {
+	if err := fixture.repo.ReleaseRun(ctx, "00000000-0000-0000-0000-000000000001", run.ID); err != nil {
 		t.Fatalf("second release: %v", err)
 	}
 	if stored := fixture.readRun(t, run.ID); stored.Status != evaluation.RunStatusCancelled {
@@ -470,7 +470,7 @@ func TestEvalRunSweepFailsOnlyAbandonedOrphans(t *testing.T) {
 	young := fixture.startRun(t, dimensionID)
 	live := fixture.startRun(t, dimensionID)
 	for _, run := range []evaluation.Run{abandoned, young, live} {
-		if _, err := fixture.repo.ClaimRun(ctx, "1", run.ID); err != nil {
+		if _, err := fixture.repo.ClaimRun(ctx, "00000000-0000-0000-0000-000000000001", run.ID); err != nil {
 			t.Fatalf("claim %s: %v", run.ID, err)
 		}
 	}
@@ -525,7 +525,7 @@ func TestEvalRunResultUpsertsRatherThanDuplicating(t *testing.T) {
 	first, second := 20.0, 80.0
 	for _, score := range []float64{first, second} {
 		native, normalized := score, score
-		if err := fixture.repo.SaveResult(ctx, "1", evaluation.RunResult{
+		if err := fixture.repo.SaveResult(ctx, "00000000-0000-0000-0000-000000000001", evaluation.RunResult{
 			RunID: run.ID, DatasetCaseID: fixture.caseIDs[0], DimensionID: dimensionID,
 			Status: evaluation.ResultStatusOK, NativeScore: &native, NormalizedScore: &normalized,
 			Verdict: map[string]any{"score": score}, Evidence: map[string]any{"output": "an answer"},
@@ -534,7 +534,7 @@ func TestEvalRunResultUpsertsRatherThanDuplicating(t *testing.T) {
 		}
 	}
 
-	results, total, err := fixture.repo.ListResults(ctx, "1", run.ID, evaluation.ResultPage{Limit: 100})
+	results, total, err := fixture.repo.ListResults(ctx, "00000000-0000-0000-0000-000000000001", run.ID, evaluation.ResultPage{Limit: 100})
 	if err != nil {
 		t.Fatalf("list results: %v", err)
 	}
@@ -555,7 +555,7 @@ func TestEvalResultTableRefusesAnOKRowWithNoScore(t *testing.T) {
 	dimensionID := fixture.seedAIDimension(t)
 	run := fixture.startRun(t, dimensionID)
 
-	err := fixture.repo.SaveResult(context.Background(), "1", evaluation.RunResult{
+	err := fixture.repo.SaveResult(context.Background(), "00000000-0000-0000-0000-000000000001", evaluation.RunResult{
 		RunID: run.ID, DatasetCaseID: fixture.caseIDs[0], DimensionID: dimensionID,
 		Status: evaluation.ResultStatusOK,
 	})
@@ -576,7 +576,7 @@ func TestEvalScorecardReadsResultsThroughTheRoute(t *testing.T) {
 	run := fixture.startRun(t, dimensionID)
 	ctx := context.Background()
 
-	if _, err := fixture.repo.ClaimRun(ctx, "1", run.ID); err != nil {
+	if _, err := fixture.repo.ClaimRun(ctx, "00000000-0000-0000-0000-000000000001", run.ID); err != nil {
 		t.Fatalf("claim: %v", err)
 	}
 	for index, caseID := range fixture.caseIDs {
@@ -586,7 +586,7 @@ func TestEvalScorecardReadsResultsThroughTheRoute(t *testing.T) {
 			t.Fatalf("case %s: the score could not be normalised", caseID)
 		}
 		met, _ := evaluation.EvaluateTargetMet(native, ">=", 4)
-		if err := fixture.repo.SaveResult(ctx, "1", evaluation.RunResult{
+		if err := fixture.repo.SaveResult(ctx, "00000000-0000-0000-0000-000000000001", evaluation.RunResult{
 			RunID: run.ID, DatasetCaseID: caseID, DimensionID: dimensionID,
 			Status: evaluation.ResultStatusOK, NativeScore: &native, NormalizedScore: &normalized,
 			TargetMet: &met,
@@ -597,7 +597,7 @@ func TestEvalScorecardReadsResultsThroughTheRoute(t *testing.T) {
 		}
 	}
 	headline := 87.5
-	if err := fixture.repo.FinishRun(ctx, "1", run.ID, evaluation.RunStatusFinished, &headline, ""); err != nil {
+	if err := fixture.repo.FinishRun(ctx, "00000000-0000-0000-0000-000000000001", run.ID, evaluation.RunStatusFinished, &headline, ""); err != nil {
 		t.Fatalf("finish: %v", err)
 	}
 
@@ -677,7 +677,7 @@ func TestEvalRunAgentVersionIsPerProject(t *testing.T) {
 	fixture := newEvalRunFixture(t)
 	ctx := context.Background()
 
-	version, err := fixture.repo.AgentVersion(ctx, "1", objectids.ApplicationVersionIDFromTestNumber(uint64(fixture.version)))
+	version, err := fixture.repo.AgentVersion(ctx, "00000000-0000-0000-0000-000000000001", objectids.ApplicationVersionIDFromTestNumber(uint64(fixture.version)))
 	if err != nil {
 		t.Fatalf("agent version: %v", err)
 	}
@@ -888,7 +888,7 @@ func TestEvalRunEndToEndKeepsAJudgeFailureToItsOwnCase(t *testing.T) {
 		t.Errorf("headline = %v, want none — nothing was scored", *finished.HeadlineScore)
 	}
 
-	results, _, err := fixture.repo.ListResults(context.Background(), "1", run.ID,
+	results, _, err := fixture.repo.ListResults(context.Background(), "00000000-0000-0000-0000-000000000001", run.ID,
 		evaluation.ResultPage{Limit: 100})
 	if err != nil {
 		t.Fatalf("list results: %v", err)

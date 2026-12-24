@@ -22,10 +22,9 @@ func seedConnectorsInUse(t *testing.T, store *ConnectorRequests) {
 	seedCurrentAgentContinuationSchema(t, store.pool)
 	if _, err := store.pool.Exec(t.Context(), `
 DELETE FROM p_00000000000000000000000000000001.elitea_tools;
-INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, author_id, meta, created_at) VALUES
-    (71, 'jira', 'jira', '', '{"selected_tools":["search_issues"],"base_url":"https://jira.example.com"}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    (72, 'mcp', 'docs', '', '{"url":"https://MCP.example.com:443/mcp/","selected_tools":["search"]}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    (73, 'memory', 'mem', '', '{}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC');
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES (71, 'jira', 'jira', '', '{"selected_tools":["search_issues"],"base_url":"https://jira.example.com"}'::jsonb, '00000000-0000-0000-0000-000000000001', 11, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+    (72, 'mcp', 'docs', '', '{"url":"https://MCP.example.com:443/mcp/","selected_tools":["search"]}'::jsonb, '00000000-0000-0000-0000-000000000001', 11, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+    (73, 'memory', 'mem', '', '{}'::jsonb, '00000000-0000-0000-0000-000000000001', 11, '{}'::jsonb, now() AT TIME ZONE 'UTC');
 WITH server AS (
     INSERT INTO elitea_mcp.registered_servers (project_id, name, server_url) VALUES ('00000000-0000-0000-0000-000000000001', 'mcp', 'https://mcp.example.com/mcp/')
     RETURNING id)
@@ -152,8 +151,7 @@ CREATE TABLE IF NOT EXISTS %[1]s.elitea_tools (LIKE p_00000000000000000000000000
 			}
 		}
 		if _, err := store.pool.Exec(t.Context(), fmt.Sprintf(`
-INSERT INTO %s.elitea_tools (type, name, description, settings, author_id, meta, created_at)
-VALUES ('jira', 'jira', '', '{"selected_tools":["search_issues"],"base_url":"https://jira.example.com"}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC')`, schema)); err != nil {
+INSERT INTO %s.elitea_tools (type, name, description, settings, owner_id, author_id, meta, created_at) VALUES ('jira', 'jira', '', '{"selected_tools":["search_issues"],"base_url":"https://jira.example.com"}'::jsonb, '00000000-0000-0000-0000-000000000001', 11, '{}'::jsonb, now() AT TIME ZONE 'UTC')`, schema)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -201,8 +199,7 @@ func TestConnectorInventory_OneBadConnectorDoesNotAbortTheOthers(t *testing.T) {
 	_, store := newConnectorTestStore(t, pool, false)
 	seedConnectorsInUse(t, store)
 	if _, err := pool.Exec(t.Context(), `
-INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, author_id, meta, created_at) VALUES
-    (74, 'github', 'github', '', '{"selected_tools":["get me", "list_repos"],"base_url":"https://api.github.com","proxy":"not a host!"}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC')`); err != nil {
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES (74, 'github', 'github', '', '{"selected_tools":["get me", "list_repos"],"base_url":"https://api.github.com","proxy":"not a host!"}'::jsonb, '00000000-0000-0000-0000-000000000001', 11, '{}'::jsonb, now() AT TIME ZONE 'UTC')`); err != nil {
 		t.Fatal(err)
 	}
 	// A registered tool whose description is past the bound: dropped from

@@ -183,7 +183,7 @@ func TestLegalHoldKeepsConversation(t *testing.T) {
 		if err != nil || outcome != retentionapp.Held {
 			t.Fatalf("%s hold: sweep outcome %s, %v", hold.Scope, outcome, err)
 		}
-		_, err = repo.Delete(ctx, "1", agentUUID)
+		_, err = repo.Delete(ctx, "00000000-0000-0000-0000-000000000001", agentUUID)
 		var apiErr *apierr.APIError
 		if !errors.As(err, &apiErr) || apiErr.Status != 409 {
 			t.Fatalf("%s hold: user delete = %v, want 409", hold.Scope, err)

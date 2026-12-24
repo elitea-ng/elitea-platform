@@ -29,14 +29,14 @@ func TestUpdatePublishesAConversationAndTheReadAnswersIt(t *testing.T) {
 	defer cancel()
 	repo := NewConversationsRepo(pool)
 
-	created, err := repo.Create(ctx, "1", conversations.Conversation{Name: "autotest_visibility", CreatedBy: "1"})
+	created, err := repo.Create(ctx, "00000000-0000-0000-0000-000000000001", conversations.Conversation{Name: "autotest_visibility", CreatedBy: "1"})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 
 	// A conversation starts private, and the read must say so: the row menu
 	// offers "Make public" exactly while this is true.
-	before, err := repo.Get(ctx, "1", created.ID)
+	before, err := repo.Get(ctx, "00000000-0000-0000-0000-000000000001", created.ID)
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
@@ -45,7 +45,7 @@ func TestUpdatePublishesAConversationAndTheReadAnswersIt(t *testing.T) {
 	}
 
 	published := false
-	updated, err := repo.Update(ctx, "1", created.ID, conversations.Conversation{IsPrivate: &published})
+	updated, err := repo.Update(ctx, "00000000-0000-0000-0000-000000000001", created.ID, conversations.Conversation{IsPrivate: &published})
 	if err != nil {
 		t.Fatalf("Update: %v", err)
 	}
@@ -53,7 +53,7 @@ func TestUpdatePublishesAConversationAndTheReadAnswersIt(t *testing.T) {
 		t.Errorf("the PUT answered is_private=%v, want false", updated.IsPrivate)
 	}
 
-	after, err := repo.Get(ctx, "1", created.ID)
+	after, err := repo.Get(ctx, "00000000-0000-0000-0000-000000000001", created.ID)
 	if err != nil {
 		t.Fatalf("Get after the publish: %v", err)
 	}
@@ -64,10 +64,10 @@ func TestUpdatePublishesAConversationAndTheReadAnswersIt(t *testing.T) {
 	// A RENAME must not republish it. Every other PUT this client makes sends
 	// no `is_private` at all, so a repository that read an absent field as
 	// `false` — or as `true` — would flip the flag on every rename.
-	if _, err := repo.Update(ctx, "1", created.ID, conversations.Conversation{Name: "autotest_visibility_renamed"}); err != nil {
+	if _, err := repo.Update(ctx, "00000000-0000-0000-0000-000000000001", created.ID, conversations.Conversation{Name: "autotest_visibility_renamed"}); err != nil {
 		t.Fatalf("rename: %v", err)
 	}
-	renamed, err := repo.Get(ctx, "1", created.ID)
+	renamed, err := repo.Get(ctx, "00000000-0000-0000-0000-000000000001", created.ID)
 	if err != nil {
 		t.Fatalf("Get after the rename: %v", err)
 	}

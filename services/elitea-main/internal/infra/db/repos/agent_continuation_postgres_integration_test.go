@@ -823,10 +823,9 @@ func TestPostgresCurrentAdhocTurnAdmitsSameProjectMCPToolkit(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(t.Context(), `
-INSERT INTO elitea_tools (id, type, name, description, settings, author_id, meta, created_at)
-VALUES (
+INSERT INTO elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES (
     52, 'mcp', 'documentation-mcp', 'Saved external MCP server',
-    '{"url":"https://mcp.example.invalid/events","selected_tools":["search_docs"]}'::jsonb,
+    '{"url":"https://mcp.example.invalid/events","selected_tools":["search_docs"]}'::jsonb, '00000000-0000-0000-0000-000000000001',
     11, '{"mcp":true}'::jsonb
 , now() AT TIME ZONE 'UTC');
 INSERT INTO chat_participants (id, uuid, entity_name, entity_meta, meta)
@@ -929,10 +928,9 @@ func TestPostgresCurrentAdhocTurnAdmitsApplicationWithMCPChild(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(t.Context(), `
-INSERT INTO elitea_tools (id, type, name, description, settings, author_id, meta, created_at)
-VALUES (
+INSERT INTO elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES (
     52, 'mcp', 'child-mcp', 'MCP child owned by the attached application',
-    '{"url":"https://mcp.example.invalid/events","selected_tools":["search_docs"]}'::jsonb,
+    '{"url":"https://mcp.example.invalid/events","selected_tools":["search_docs"]}'::jsonb, '00000000-0000-0000-0000-000000000001',
     11, '{"mcp":true}'::jsonb
 , now() AT TIME ZONE 'UTC');
 INSERT INTO entity_tool_mapping (

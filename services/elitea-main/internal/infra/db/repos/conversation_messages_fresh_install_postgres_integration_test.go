@@ -158,7 +158,7 @@ func TestListMessagesAnswersOnAFreshInstallTenant(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	response, err := NewConversationsRepo(pool).ListMessages(ctx, "1", conversationUUID, conversations.MessagesQuery{})
+	response, err := NewConversationsRepo(pool).ListMessages(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID, conversations.MessagesQuery{})
 	if err != nil {
 		t.Fatalf("ListMessages on a fresh-install tenant: %v", err)
 	}
@@ -185,7 +185,7 @@ func TestListMessageGroupsAnswersOnAFreshInstallTenant(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	groups, err := NewConversationsRepo(pool).ListMessageGroups(ctx, "1", conversationUUID, 50, "asc")
+	groups, err := NewConversationsRepo(pool).ListMessageGroups(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID, 50, "asc")
 	if err != nil {
 		t.Fatalf("ListMessageGroups on a fresh-install tenant: %v", err)
 	}

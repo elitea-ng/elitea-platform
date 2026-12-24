@@ -192,7 +192,7 @@ func TestCaseImportCapHoldsUnderConcurrentImports(t *testing.T) {
 			for i := range cases {
 				cases[i] = evaluation.CaseWriteInput{Input: "q", Variables: map[string]any{}}
 			}
-			_, err := repo.ImportCases(context.Background(), "1", dataset.ID, cases)
+			_, err := repo.ImportCases(context.Background(), "00000000-0000-0000-0000-000000000001", dataset.ID, cases)
 			results <- err
 		}()
 	}
@@ -377,17 +377,17 @@ func TestCaseImportStoresAllRowsOrNone(t *testing.T) {
 		return parsed
 	}
 
-	if _, err := repo.ImportCases(ctx, "1", dataset.ID, rows(7)); err != nil {
+	if _, err := repo.ImportCases(ctx, "00000000-0000-0000-0000-000000000001", dataset.ID, rows(7)); err != nil {
 		t.Fatal(err)
 	}
-	_, err := repo.ImportCases(ctx, "1", dataset.ID, rows(4))
+	_, err := repo.ImportCases(ctx, "00000000-0000-0000-0000-000000000001", dataset.ID, rows(4))
 	if err == nil || !strings.Contains(err.Error(), "room for 3") {
 		t.Errorf("four rows into three places answered %v", err)
 	}
 	// The LAST row fails in the database: the rows before it must not stay.
 	broken := rows(2)
 	broken[1].Input = "nul \x00"
-	if _, err := repo.ImportCases(ctx, "1", dataset.ID, broken); err == nil {
+	if _, err := repo.ImportCases(ctx, "00000000-0000-0000-0000-000000000001", dataset.ID, broken); err == nil {
 		t.Error("a row the database refuses was imported")
 	}
 	cases := readEvalDataset(t, router, dataset.ID).Cases
@@ -399,10 +399,10 @@ func TestCaseImportStoresAllRowsOrNone(t *testing.T) {
 			t.Errorf("case %d = %+v", i, stored)
 		}
 	}
-	if _, err := repo.ImportCases(ctx, "1", dataset.ID, rows(3)); err != nil {
+	if _, err := repo.ImportCases(ctx, "00000000-0000-0000-0000-000000000001", dataset.ID, rows(3)); err != nil {
 		t.Errorf("three rows into three places: %v", err)
 	}
-	if _, err := repo.ImportCases(ctx, "1", "999999", rows(1)); err == nil {
+	if _, err := repo.ImportCases(ctx, "00000000-0000-0000-0000-000000000001", "999999", rows(1)); err == nil {
 		t.Error("an import into a missing dataset succeeded")
 	}
 	seeded := seedTurn(t, pool, "chat", seededTurn{question: "q", answer: "a"})

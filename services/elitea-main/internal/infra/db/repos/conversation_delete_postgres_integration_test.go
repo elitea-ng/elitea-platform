@@ -68,7 +68,7 @@ func seedConversationWithParticipant(t *testing.T, repo *ConversationsRepo, cont
 	if err := repo.pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
 VALUES (gen_random_uuid(), 'delete-me', 7, 'agent', now() AT TIME ZONE 'UTC')
-RETURNING id::text, uuid::text`).Scan(&numericID, &conversationUUID); err != nil {
+RETURNING id::text, id::text`).Scan(&numericID, &conversationUUID); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}
 
@@ -115,7 +115,7 @@ func TestDeleteConversationRemovesTheWholeGraph(t *testing.T) {
 	repo := NewConversationsRepo(pool)
 	_, conversationUUID, _ := seedConversationWithParticipant(t, repo, "question", "answer")
 
-	if _, err := repo.Delete(context.Background(), "1", conversationUUID); err != nil {
+	if _, err := repo.Delete(context.Background(), "00000000-0000-0000-0000-000000000001", conversationUUID); err != nil {
 		t.Fatalf("delete conversation: %v", err)
 	}
 
@@ -132,7 +132,7 @@ func TestDeleteConversationAcceptsTheNumericID(t *testing.T) {
 	repo := NewConversationsRepo(pool)
 	numericID, _, _ := seedConversationWithParticipant(t, repo, "question")
 
-	if _, err := repo.Delete(context.Background(), "1", numericID); err != nil {
+	if _, err := repo.Delete(context.Background(), "00000000-0000-0000-0000-000000000001", numericID); err != nil {
 		t.Fatalf("delete conversation by numeric id: %v", err)
 	}
 	if conversations, _, _, _, _ := countConversationRows(t, repo); conversations != 0 {
@@ -150,7 +150,7 @@ func TestDeleteConversationRejectsAnUnknownConversation(t *testing.T) {
 		"e0ac9d1e-06e4-4d3f-9e39-1f3a1c7f6d55",
 		"not-an-identifier",
 	} {
-		if _, err := repo.Delete(context.Background(), "1", identifier); err == nil {
+		if _, err := repo.Delete(context.Background(), "00000000-0000-0000-0000-000000000001", identifier); err == nil {
 			t.Errorf("deleting conversation %q succeeded, want an error", identifier)
 		}
 	}
@@ -167,7 +167,7 @@ func TestDeleteMessageRemovesOnlyThatGroup(t *testing.T) {
 	ctx := context.Background()
 	_, conversationUUID, groupUUIDs := seedConversationWithParticipant(t, repo, "keep me", "delete me")
 
-	if _, err := repo.DeleteMessage(ctx, "1", groupUUIDs[1], conversationAuthorID); err != nil {
+	if _, err := repo.DeleteMessage(ctx, "00000000-0000-0000-0000-000000000001", groupUUIDs[1], conversationAuthorID); err != nil {
 		t.Fatalf("delete message: %v", err)
 	}
 
@@ -177,7 +177,7 @@ func TestDeleteMessageRemovesOnlyThatGroup(t *testing.T) {
 			conversations, groups, items, texts, mappings)
 	}
 
-	resp, err := repo.ListMessages(ctx, "1", conversationUUID, wholeTranscript())
+	resp, err := repo.ListMessages(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID, wholeTranscript())
 	if err != nil {
 		t.Fatalf("list messages after deleting one: %v", err)
 	}
@@ -206,7 +206,7 @@ WHERE uuid = $2::uuid`, groupUUIDs[1], groupUUIDs[0]); err != nil {
 		t.Fatalf("link reply: %v", err)
 	}
 
-	if _, err := repo.DeleteMessage(ctx, "1", groupUUIDs[1], conversationAuthorID); err != nil {
+	if _, err := repo.DeleteMessage(ctx, "00000000-0000-0000-0000-000000000001", groupUUIDs[1], conversationAuthorID); err != nil {
 		t.Fatalf("delete the last group while another group points at it: %v", err)
 	}
 
@@ -233,7 +233,7 @@ func TestDeleteMessageRejectsAnUnknownGroup(t *testing.T) {
 		"not-a-uuid",
 		"",
 	} {
-		if _, err := repo.DeleteMessage(context.Background(), "1", identifier, conversationAuthorID); err == nil {
+		if _, err := repo.DeleteMessage(context.Background(), "00000000-0000-0000-0000-000000000001", identifier, conversationAuthorID); err == nil {
 			t.Errorf("deleting message %q succeeded, want an error", identifier)
 		}
 	}
@@ -277,7 +277,7 @@ func TestDeleteMessageRefusesANonAuthor(t *testing.T) {
 	repo := NewConversationsRepo(pool)
 	_, _, groupUUIDs := seedConversationWithParticipant(t, repo, "question", "answer")
 
-	_, err := repo.DeleteMessage(context.Background(), "1", groupUUIDs[1], otherUserID)
+	_, err := repo.DeleteMessage(context.Background(), "00000000-0000-0000-0000-000000000001", groupUUIDs[1], otherUserID)
 	if err == nil {
 		t.Fatal("a user who owns neither the conversation nor the message deleted it")
 	}
@@ -293,7 +293,7 @@ func TestDeleteMessageAllowsTheMessageAuthor(t *testing.T) {
 	numericID, _, _ := seedConversationWithParticipant(t, repo, "question")
 	groupUUID := seedGroupAuthoredBy(t, repo, numericID, "user", otherUserID)
 
-	if _, err := repo.DeleteMessage(context.Background(), "1", groupUUID, otherUserID); err != nil {
+	if _, err := repo.DeleteMessage(context.Background(), "00000000-0000-0000-0000-000000000001", groupUUID, otherUserID); err != nil {
 		t.Fatalf("the message's own author could not delete it: %v", err)
 	}
 }
@@ -308,7 +308,7 @@ func TestDeleteMessageDoesNotMistakeAnAgentIDForAUserID(t *testing.T) {
 	numericID, _, _ := seedConversationWithParticipant(t, repo, "question")
 	groupUUID := seedGroupAuthoredBy(t, repo, numericID, "application", otherUserID)
 
-	if _, err := repo.DeleteMessage(context.Background(), "1", groupUUID, otherUserID); err == nil {
+	if _, err := repo.DeleteMessage(context.Background(), "00000000-0000-0000-0000-000000000001", groupUUID, otherUserID); err == nil {
 		t.Fatal("user 8 deleted a group authored by AGENT 8")
 	}
 }
@@ -318,7 +318,7 @@ func TestDeleteMessageRefusesAnUnauthenticatedCaller(t *testing.T) {
 	repo := NewConversationsRepo(pool)
 	_, _, groupUUIDs := seedConversationWithParticipant(t, repo, "question")
 
-	if _, err := repo.DeleteMessage(context.Background(), "1", groupUUIDs[0], ""); err == nil {
+	if _, err := repo.DeleteMessage(context.Background(), "00000000-0000-0000-0000-000000000001", groupUUIDs[0], ""); err == nil {
 		t.Fatal("an empty caller id deleted a message")
 	}
 }
@@ -337,7 +337,7 @@ WHERE uuid = $1::uuid`, groupUUIDs[0]); err != nil {
 		t.Fatalf("mark summarized: %v", err)
 	}
 
-	if _, err := repo.DeleteMessage(ctx, "1", groupUUIDs[0], conversationAuthorID); err == nil {
+	if _, err := repo.DeleteMessage(ctx, "00000000-0000-0000-0000-000000000001", groupUUIDs[0], conversationAuthorID); err == nil {
 		t.Fatal("a summarized message was deleted")
 	}
 }
@@ -358,7 +358,7 @@ func TestDeleteMessageTreatsAbsentContextMetaAsIncluded(t *testing.T) {
 			groupUUIDs[0], meta); err != nil {
 			t.Fatalf("set meta %s: %v", meta, err)
 		}
-		if _, err := repo.DeleteMessage(ctx, "1", groupUUIDs[0], conversationAuthorID); err != nil {
+		if _, err := repo.DeleteMessage(ctx, "00000000-0000-0000-0000-000000000001", groupUUIDs[0], conversationAuthorID); err != nil {
 			t.Fatalf("meta %s made an ordinary message undeletable: %v", meta, err)
 		}
 		// Re-seed for the next case: the delete above consumed the group.
@@ -376,15 +376,15 @@ func TestDeleteMessageRefusesAnythingButTheLastGroup(t *testing.T) {
 	_, _, groupUUIDs := seedConversationWithParticipant(t, repo, "first", "second", "third")
 
 	for i, groupUUID := range groupUUIDs[:2] {
-		if _, err := repo.DeleteMessage(ctx, "1", groupUUID, conversationAuthorID); err == nil {
+		if _, err := repo.DeleteMessage(ctx, "00000000-0000-0000-0000-000000000001", groupUUID, conversationAuthorID); err == nil {
 			t.Errorf("group %d, which is not the last, was deleted", i)
 		}
 	}
-	if _, err := repo.DeleteMessage(ctx, "1", groupUUIDs[2], conversationAuthorID); err != nil {
+	if _, err := repo.DeleteMessage(ctx, "00000000-0000-0000-0000-000000000001", groupUUIDs[2], conversationAuthorID); err != nil {
 		t.Fatalf("the last group could not be deleted: %v", err)
 	}
 	// And now the one before it is the last, so it becomes deletable.
-	if _, err := repo.DeleteMessage(ctx, "1", groupUUIDs[1], conversationAuthorID); err != nil {
+	if _, err := repo.DeleteMessage(ctx, "00000000-0000-0000-0000-000000000001", groupUUIDs[1], conversationAuthorID); err != nil {
 		t.Fatalf("after removing the last group its predecessor stayed undeletable: %v", err)
 	}
 }
@@ -405,10 +405,10 @@ func TestDeleteMessageBreaksCreatedAtTiesByID(t *testing.T) {
 		t.Fatalf("flatten timestamps: %v", err)
 	}
 
-	if _, err := repo.DeleteMessage(ctx, "1", groupUUIDs[0], conversationAuthorID); err == nil {
+	if _, err := repo.DeleteMessage(ctx, "00000000-0000-0000-0000-000000000001", groupUUIDs[0], conversationAuthorID); err == nil {
 		t.Error("with equal timestamps the LOWER-id group was accepted as the last one")
 	}
-	if _, err := repo.DeleteMessage(ctx, "1", groupUUIDs[1], conversationAuthorID); err != nil {
+	if _, err := repo.DeleteMessage(ctx, "00000000-0000-0000-0000-000000000001", groupUUIDs[1], conversationAuthorID); err != nil {
 		t.Fatalf("with equal timestamps the higher-id group was refused: %v", err)
 	}
 }
@@ -438,7 +438,7 @@ func TestDeleteMessageRemovesThePairedUserInput(t *testing.T) {
 	_, conversationUUID, groupUUIDs := seedConversationWithParticipant(t, repo, "question", "answer")
 	linkReply(t, repo, groupUUIDs[1], groupUUIDs[0])
 
-	result, err := repo.DeleteMessage(ctx, "1", groupUUIDs[1], conversationAuthorID)
+	result, err := repo.DeleteMessage(ctx, "00000000-0000-0000-0000-000000000001", groupUUIDs[1], conversationAuthorID)
 	if err != nil {
 		t.Fatalf("delete the answer: %v", err)
 	}
@@ -453,7 +453,7 @@ func TestDeleteMessageRemovesThePairedUserInput(t *testing.T) {
 		t.Fatalf("after deleting the pair: %d conversations, %d groups, %d items, %d texts — want 1, 0, 0, 0",
 			conversations, groups, items, texts)
 	}
-	resp, err := repo.ListMessages(ctx, "1", conversationUUID, wholeTranscript())
+	resp, err := repo.ListMessages(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID, wholeTranscript())
 	if err != nil {
 		t.Fatalf("list after the pair delete: %v", err)
 	}
@@ -469,7 +469,7 @@ func TestDeleteMessageWithoutAPairRemovesOnlyItself(t *testing.T) {
 	repo := NewConversationsRepo(pool)
 	_, _, groupUUIDs := seedConversationWithParticipant(t, repo, "keep me", "delete me")
 
-	result, err := repo.DeleteMessage(context.Background(), "1", groupUUIDs[1], conversationAuthorID)
+	result, err := repo.DeleteMessage(context.Background(), "00000000-0000-0000-0000-000000000001", groupUUIDs[1], conversationAuthorID)
 	if err != nil {
 		t.Fatalf("delete an unpaired group: %v", err)
 	}
@@ -493,7 +493,7 @@ func TestDeleteMessageDoesNotFollowTheReplyLinkForwards(t *testing.T) {
 	_, _, groupUUIDs := seedConversationWithParticipant(t, repo, "question", "answer")
 	linkReply(t, repo, groupUUIDs[1], groupUUIDs[0])
 
-	if _, err := repo.DeleteMessage(ctx, "1", groupUUIDs[0], conversationAuthorID); err == nil {
+	if _, err := repo.DeleteMessage(ctx, "00000000-0000-0000-0000-000000000001", groupUUIDs[0], conversationAuthorID); err == nil {
 		t.Fatal("deleting the question — not the last group — was allowed")
 	}
 	if _, groups, _, _, _ := countConversationRows(t, repo); groups != 2 {
@@ -517,7 +517,7 @@ WHERE uuid = $1::uuid`, groupUUIDs[0]); err != nil {
 		t.Fatalf("mark the question summarized: %v", err)
 	}
 
-	if _, err := repo.DeleteMessage(ctx, "1", groupUUIDs[1], conversationAuthorID); err == nil {
+	if _, err := repo.DeleteMessage(ctx, "00000000-0000-0000-0000-000000000001", groupUUIDs[1], conversationAuthorID); err == nil {
 		t.Fatal("the answer was deleted even though its paired question is summarized")
 	}
 	if _, groups, _, _, _ := countConversationRows(t, repo); groups != 2 {
@@ -541,7 +541,7 @@ func TestDeleteMessagePairDetachesOutsideReferences(t *testing.T) {
 	// clear. Deleting the bystander takes the question with it.
 	linkReply(t, repo, groupUUIDs[2], groupUUIDs[0])
 
-	result, err := repo.DeleteMessage(ctx, "1", groupUUIDs[2], conversationAuthorID)
+	result, err := repo.DeleteMessage(ctx, "00000000-0000-0000-0000-000000000001", groupUUIDs[2], conversationAuthorID)
 	if err != nil {
 		t.Fatalf("delete the newest group and its paired question: %v", err)
 	}
@@ -595,7 +595,7 @@ func TestDeleteMessageReportsTheAttachmentsItRemoved(t *testing.T) {
 	seedAttachmentItem(t, repo, groupUUIDs[0], "chat-attachments", "conv-uuid/question.png")
 	linkReply(t, repo, groupUUIDs[1], groupUUIDs[0])
 
-	result, err := repo.DeleteMessage(ctx, "1", groupUUIDs[1], conversationAuthorID)
+	result, err := repo.DeleteMessage(ctx, "00000000-0000-0000-0000-000000000001", groupUUIDs[1], conversationAuthorID)
 	if err != nil {
 		t.Fatalf("delete the answer: %v", err)
 	}
@@ -638,7 +638,7 @@ func TestDeleteMessageReportsNoAttachmentsWhenThereAreNone(t *testing.T) {
 	repo := NewConversationsRepo(pool)
 	_, _, groupUUIDs := seedConversationWithParticipant(t, repo, "question", "answer")
 
-	result, err := repo.DeleteMessage(context.Background(), "1", groupUUIDs[1], conversationAuthorID)
+	result, err := repo.DeleteMessage(context.Background(), "00000000-0000-0000-0000-000000000001", groupUUIDs[1], conversationAuthorID)
 	if err != nil {
 		t.Fatalf("delete: %v", err)
 	}
@@ -660,7 +660,7 @@ func TestDeleteMessageReportsNoAttachmentsWhenItRefuses(t *testing.T) {
 	seedAttachmentItem(t, repo, groupUUIDs[0], "chat-attachments", "conv-uuid/first.pdf")
 
 	// Not the last group: refused.
-	result, err := repo.DeleteMessage(ctx, "1", groupUUIDs[0], conversationAuthorID)
+	result, err := repo.DeleteMessage(ctx, "00000000-0000-0000-0000-000000000001", groupUUIDs[0], conversationAuthorID)
 	if err == nil {
 		t.Fatal("deleting a non-last group was allowed")
 	}
@@ -670,7 +670,7 @@ func TestDeleteMessageReportsNoAttachmentsWhenItRefuses(t *testing.T) {
 
 	// And a refused delete for the wrong caller, on the last group.
 	seedAttachmentItem(t, repo, groupUUIDs[1], "chat-attachments", "conv-uuid/second.pdf")
-	result, err = repo.DeleteMessage(ctx, "1", groupUUIDs[1], otherUserID)
+	result, err = repo.DeleteMessage(ctx, "00000000-0000-0000-0000-000000000001", groupUUIDs[1], otherUserID)
 	if err == nil {
 		t.Fatal("a non-author deleted a message")
 	}
@@ -702,7 +702,7 @@ func TestDeleteConversationRemovesItsMemoryTaint(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := repo.Delete(ctx, "1", doomed); err != nil {
+	if _, err := repo.Delete(ctx, "00000000-0000-0000-0000-000000000001", doomed); err != nil {
 		t.Fatalf("delete conversation: %v", err)
 	}
 	// The other delete paths (the MCP run cleanup, pipeline trigger runs,

@@ -151,7 +151,7 @@ func newForkFixture(t *testing.T) *forkFixture {
 		INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta) VALUES (gen_random_uuid(), 'user', '{"id": 8}'::jsonb) RETURNING id)
 		INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at) SELECT $1::int, other.id, now() AT TIME ZONE 'UTC' FROM other`, f.sourceID)
 	exec(`INSERT INTO p_00000000000000000000000000000001.chat_conversation_archives (conversation_id, archived_by, archived_at) VALUES ($1::int, 7, now() AT TIME ZONE 'UTC')`, f.sourceID)
-	if err := NewCurrentSocialPinsRepository(pool).Pin(asUser("7"), "1", "conversation", f.sourceID); err != nil {
+	if err := NewCurrentSocialPinsRepository(pool).Pin(asUser("7"), "00000000-0000-0000-0000-000000000001", "conversation", f.sourceID); err != nil {
 		t.Fatalf("pin the source: %v", err)
 	}
 	exec(`INSERT INTO p_00000000000000000000000000000001.chat_message_trace_step (message_group_id, kind, tool_name, text)
@@ -507,7 +507,7 @@ func TestForkKeepsAttachmentsReadableWhenTheSourceIsDeleted(t *testing.T) {
 		t.Fatalf("copied attachment name %q content %s", name, content)
 	}
 
-	if code, _, raw := f.do(t, http.MethodDelete, "7", "/conversation/1/"+f.sourceUUID, ""); code != http.StatusOK && code != http.StatusNoContent {
+	if code, _, raw := f.do(t, http.MethodDelete, "7", "/conversation/00000000-0000-0000-0000-000000000001/"+f.sourceUUID, ""); code != http.StatusOK && code != http.StatusNoContent {
 		t.Fatalf("delete the source answered %d: %s", code, raw)
 	}
 	request := httptest.NewRequest(http.MethodGet, "/attachments/1/"+forkUUID+"/notes.txt", nil)
@@ -525,7 +525,7 @@ func TestForkKeepsAttachmentsReadableWhenTheSourceIsDeleted(t *testing.T) {
 	if got := strings.Join(forkTranscript(t, f.pool, forkID), ","); got != "q1,a1,q2,a2" {
 		t.Fatalf("the fork's transcript after the source delete: %q", got)
 	}
-	_, detail, _ := f.do(t, http.MethodGet, "7", "/conversation/1/"+forkUUID, "")
+	_, detail, _ := f.do(t, http.MethodGet, "7", "/conversation/00000000-0000-0000-0000-000000000001/"+forkUUID, "")
 	ff, _ := detail["forked_from"].(map[string]any)
 	if _, named := ff["name"]; named || ff["conversation_uuid"] != f.sourceUUID {
 		t.Fatalf("forked_from after the source delete = %v", ff)
@@ -537,17 +537,17 @@ func TestForkedFromCarriesTheSourceNameOnlyForAReaderWhoSeesTheSource(t *testing
 	row := f.fork(t, "7", `{"message_id": "`+f.groups[0]+`"}`)
 	forkUUID := row["uuid"].(string)
 
-	_, detail, raw := f.do(t, http.MethodGet, "7", "/conversation/1/"+forkUUID, "")
+	_, detail, raw := f.do(t, http.MethodGet, "7", "/conversation/00000000-0000-0000-0000-000000000001/"+forkUUID, "")
 	ff, _ := detail["forked_from"].(map[string]any)
 	if ff["name"] != "delete-me" || ff["message_uuid"] != f.groups[0] {
 		t.Fatalf("forked_from = %v (%s)", ff, raw)
 	}
 
 	// A rename keeps the server's marker, and a create cannot forge one.
-	if _, err := f.repo.Update(asUser("7"), "1", forkUUID, conversations.Conversation{Meta: map[string]any{"steps_limit": 3}}); err != nil {
+	if _, err := f.repo.Update(asUser("7"), "00000000-0000-0000-0000-000000000001", forkUUID, conversations.Conversation{Meta: map[string]any{"steps_limit": 3}}); err != nil {
 		t.Fatal(err)
 	}
-	_, detail, _ = f.do(t, http.MethodGet, "7", "/conversation/1/"+forkUUID, "")
+	_, detail, _ = f.do(t, http.MethodGet, "7", "/conversation/00000000-0000-0000-0000-000000000001/"+forkUUID, "")
 	if detail["forked_from"] == nil {
 		t.Fatalf("a meta write dropped forked_from: %v", detail)
 	}
@@ -556,7 +556,7 @@ func TestForkedFromCarriesTheSourceNameOnlyForAReaderWhoSeesTheSource(t *testing
 	if _, err := f.pool.Exec(context.Background(), `UPDATE p_00000000000000000000000000000001.chat_conversations SET is_private = FALSE WHERE uuid = $1::uuid`, forkUUID); err != nil {
 		t.Fatal(err)
 	}
-	code, detail, raw := f.do(t, http.MethodGet, "9", "/conversation/1/"+forkUUID, "")
+	code, detail, raw := f.do(t, http.MethodGet, "9", "/conversation/00000000-0000-0000-0000-000000000001/"+forkUUID, "")
 	if code != http.StatusOK {
 		t.Fatalf("user 9 reading the public fork: %d %s", code, raw)
 	}
@@ -577,7 +577,7 @@ func TestADeleteKeepsAnObjectAnotherConversationStillNames(t *testing.T) {
 	forkUUID := row["uuid"].(string)
 
 	// A message delete in the source: the fork still names the object.
-	result, err := f.repo.DeleteMessage(ctx, "1", f.groups[3], conversationAuthorID)
+	result, err := f.repo.DeleteMessage(ctx, "00000000-0000-0000-0000-000000000001", f.groups[3], conversationAuthorID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -587,7 +587,7 @@ func TestADeleteKeepsAnObjectAnotherConversationStillNames(t *testing.T) {
 		}
 	}
 	// The fork's delete: no other row names it now, so it is reported.
-	refs, err := f.repo.Delete(ctx, "1", forkUUID)
+	refs, err := f.repo.Delete(ctx, "00000000-0000-0000-0000-000000000001", forkUUID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -678,7 +678,7 @@ func TestForkOfASharedChatKeepsTheOtherMembersQuestionsWithoutGrantingThemTheFor
 	forkUUID := row["uuid"].(string)
 	mapped := forkedMessages(t, row)
 
-	code, detail, raw := f.do(t, http.MethodGet, "7", "/conversation/1/"+forkUUID+"?messages_limit=10", "")
+	code, detail, raw := f.do(t, http.MethodGet, "7", "/conversation/00000000-0000-0000-0000-000000000001/"+forkUUID+"?messages_limit=10", "")
 	if code != http.StatusOK {
 		t.Fatalf("the fork's detail answered %d: %s", code, raw)
 	}
@@ -703,10 +703,10 @@ func TestForkOfASharedChatKeepsTheOtherMembersQuestionsWithoutGrantingThemTheFor
 	}
 
 	// User 8 reads the source, not the fork.
-	if code, _, raw := f.do(t, http.MethodGet, "8", "/conversation/1/"+forkUUID, ""); code != http.StatusNotFound {
+	if code, _, raw := f.do(t, http.MethodGet, "8", "/conversation/00000000-0000-0000-0000-000000000001/"+forkUUID, ""); code != http.StatusNotFound {
 		t.Fatalf("user 8 reading the fork answered %d: %s", code, raw)
 	}
-	if code, _, raw := f.do(t, http.MethodGet, "8", "/conversation/1/"+f.sourceUUID, ""); code != http.StatusOK {
+	if code, _, raw := f.do(t, http.MethodGet, "8", "/conversation/00000000-0000-0000-0000-000000000001/"+f.sourceUUID, ""); code != http.StatusOK {
 		t.Fatalf("user 8 reading the source answered %d: %s", code, raw)
 	}
 }
@@ -782,7 +782,7 @@ func TestForkCopiesTheLaterRepliesAndSwarmChildrenOfTheCopiedMessages(t *testing
 func TestForkCopiesTheAttachmentBytesBeforeItsTransaction(t *testing.T) {
 	f := newForkFixture(t)
 	calls := 0
-	_, err := f.repo.ForkConversation(asUser("7"), "1", f.sourceUUID, conversations.ForkRequest{
+	_, err := f.repo.ForkConversation(asUser("7"), "00000000-0000-0000-0000-000000000001", f.sourceUUID, conversations.ForkRequest{
 		CopyAttachments: func(ctx context.Context, copies []conversations.AttachmentCopy) error {
 			calls++
 			var open int

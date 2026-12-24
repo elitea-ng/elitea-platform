@@ -58,7 +58,7 @@ func (f *internalToolsFixture) do(t *testing.T, method, path, body string) (int,
 
 func (f *internalToolsFixture) meta(t *testing.T) map[string]any {
 	t.Helper()
-	conversation, err := f.repo.Get(asUser("7"), "1", f.uuid)
+	conversation, err := f.repo.Get(asUser("7"), "00000000-0000-0000-0000-000000000001", f.uuid)
 	if err != nil {
 		t.Fatalf("get conversation: %v", err)
 	}
@@ -142,14 +142,14 @@ func TestInternalToolsPatchHidesAConversationTheCallerCannotSee(t *testing.T) {
 // replaces it when the document states one.
 func TestConversationPutKeepsInternalToolsItDoesNotState(t *testing.T) {
 	f := newInternalToolsFixture(t)
-	if code, raw := f.do(t, http.MethodPut, "/conversation/1/"+f.uuid, `{"meta": {"steps_limit": 3}}`); code != http.StatusOK {
+	if code, raw := f.do(t, http.MethodPut, "/conversation/00000000-0000-0000-0000-000000000001/"+f.uuid, `{"meta": {"steps_limit": 3}}`); code != http.StatusOK {
 		t.Fatalf("PUT answered %d: %s", code, raw)
 	}
 	meta := f.meta(t)
 	if meta["steps_limit"] != float64(3) || !slices.Equal(metaTools(meta), []string{"planner"}) {
 		t.Fatalf("meta = %v, want steps_limit 3 and the stored internal_tools kept", meta)
 	}
-	if code, raw := f.do(t, http.MethodPut, "/conversation/1/"+f.uuid, `{"meta": {"steps_limit": 3, "internal_tools": []}}`); code != http.StatusOK {
+	if code, raw := f.do(t, http.MethodPut, "/conversation/00000000-0000-0000-0000-000000000001/"+f.uuid, `{"meta": {"steps_limit": 3, "internal_tools": []}}`); code != http.StatusOK {
 		t.Fatalf("PUT answered %d: %s", code, raw)
 	}
 	if got := metaTools(f.meta(t)); len(got) != 0 {
@@ -169,7 +169,7 @@ func TestConcurrentPutAndInternalToolsPatchDoNotClobberEachOther(t *testing.T) {
 	go func() {
 		defer wg.Done()
 		for i := range rounds {
-			if code, raw := f.do(t, http.MethodPut, "/conversation/1/"+f.uuid, fmt.Sprintf(`{"meta": {"steps_limit": %d}}`, i)); code != http.StatusOK {
+			if code, raw := f.do(t, http.MethodPut, "/conversation/00000000-0000-0000-0000-000000000001/"+f.uuid, fmt.Sprintf(`{"meta": {"steps_limit": %d}}`, i)); code != http.StatusOK {
 				errs <- fmt.Sprintf("PUT %d answered %d: %s", i, code, raw)
 			}
 		}

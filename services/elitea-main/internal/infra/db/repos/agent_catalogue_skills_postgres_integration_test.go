@@ -51,8 +51,7 @@ INSERT INTO %[2]s.skill_versions (id, skill_id, name, instructions, author_id) V
 INSERT INTO %[2]s.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id) VALUES
   (%[9]s, 'agent', %[14]s, %[19]s), (%[12]s, 'agent', %[15]s, %[20]s), (%[13]s, 'agent', %[16]s, %[21]s), (%[9]s, 'pipeline', %[17]s, %[22]s);
 -- What the publisher's project holds that the version does not: a toolkit with a secret and a package file.
-INSERT INTO %[2]s.elitea_tools (id, type, name, description, settings, author_id, meta, created_at)
-  VALUES (%[23]s, 'github', 'repo', 'repo', '{"token":"SECRET-VALUE"}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC');
+INSERT INTO %[2]s.elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES (%[23]s, 'github', 'repo', 'repo', '{"token":"SECRET-VALUE"}'::jsonb, '00000000-0000-0000-0000-000000000001', 11, '{}'::jsonb, now() AT TIME ZONE 'UTC');
 CREATE TABLE %[2]s.skill_version_files (id SERIAL PRIMARY KEY, skill_version_id UUID NOT NULL, path TEXT NOT NULL, content TEXT NOT NULL);
 INSERT INTO %[2]s.skill_version_files (skill_version_id, path, content) VALUES (%[19]s, 'scripts/run.sh', 'PACKAGE-FILE-BODY');
 

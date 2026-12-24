@@ -108,14 +108,14 @@ VALUES ($1, $2, $3, decode(repeat('ab', 32), 'hex'), '{}'::jsonb, $4::timestampt
 	}
 	// Every caller that makes or deletes a version of an installed agent ends
 	// in the repository, which refuses it (ADR-0051 decision 3).
-	if _, err := repo.CreateVersion(ctx, "1", installed.ID, applications.Version{Name: "second", AuthorID: 1, AgentType: "openai"}); apiStatus(err) != 409 {
+	if _, err := repo.CreateVersion(ctx, "00000000-0000-0000-0000-000000000001", installed.ID, applications.Version{Name: "second", AuthorID: 1, AgentType: "openai"}); apiStatus(err) != 409 {
 		t.Errorf("a new version of an installed agent: %v, want 409", err)
 	}
 	var baseVersion string
 	if err := pool.QueryRow(ctx, `SELECT id::text FROM p_00000000000000000000000000000001.application_versions WHERE application_id = $1`, installed.ID).Scan(&baseVersion); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.DeleteVersion(ctx, "1", installed.ID, baseVersion); apiStatus(err) != 409 {
+	if err := repo.DeleteVersion(ctx, "00000000-0000-0000-0000-000000000001", installed.ID, baseVersion); apiStatus(err) != 409 {
 		t.Errorf("deleting the version of an installed agent: %v, want 409", err)
 	}
 	// An origin id that is not a number must not break the list.
@@ -133,11 +133,11 @@ func TestApplicationsRepoPostgres_ListExtendedFiltersAndFolderIsolation(t *testi
 	alpha := tagTestApplication(t, repo, pool, "Alpha", "red")
 	beta := tagTestApplication(t, repo, pool, "Beta", "red")
 	gamma := createTestApplication(t, repo, "Gamma", 1, &applications.Version{Name: "base", AgentType: "openai"})
-	published, err := repo.CreateVersion(ctx, "1", alpha.ID, applications.Version{Name: "published", Status: "published", AuthorID: 2, AgentType: "openai"})
+	published, err := repo.CreateVersion(ctx, "00000000-0000-0000-0000-000000000001", alpha.ID, applications.Version{Name: "published", Status: "published", AuthorID: 2, AgentType: "openai"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = repo.CreateVersion(ctx, "1", gamma.ID, applications.Version{Name: "pipeline", AuthorID: 2, AgentType: "pipeline"}); err != nil {
+	if _, err = repo.CreateVersion(ctx, "00000000-0000-0000-0000-000000000001", gamma.ID, applications.Version{Name: "pipeline", AuthorID: 2, AgentType: "pipeline"}); err != nil {
 		t.Fatal(err)
 	}
 	var blue int

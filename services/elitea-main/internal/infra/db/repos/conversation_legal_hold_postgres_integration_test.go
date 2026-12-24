@@ -46,15 +46,15 @@ func TestLegalHoldRefusesEveryDestructivePath(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	held, err := repo.ConversationHeld(ctx, "1", conversationUUID)
+	held, err := repo.ConversationHeld(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID)
 	if err != nil || !held {
 		t.Fatalf("ConversationHeld = %v, %v; want true", held, err)
 	}
 
-	requireHoldConflict(t, "clear", repo.DeleteMessages(ctx, "1", conversationUUID))
-	_, err = repo.DeleteMessage(ctx, "1", groups[1], conversationAuthorID)
+	requireHoldConflict(t, "clear", repo.DeleteMessages(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID))
+	_, err = repo.DeleteMessage(ctx, "00000000-0000-0000-0000-000000000001", groups[1], conversationAuthorID)
 	requireHoldConflict(t, "delete message", err)
-	requireHoldConflict(t, "delete attachments", repo.DeleteAttachments(ctx, "1", conversationUUID))
+	requireHoldConflict(t, "delete attachments", repo.DeleteAttachments(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID))
 
 	var groupID, itemID int
 	if err := pool.QueryRow(ctx, `SELECT g.id, i.id FROM p_00000000000000000000000000000001.chat_message_group g
@@ -62,7 +62,7 @@ func TestLegalHoldRefusesEveryDestructivePath(t *testing.T) {
 		WHERE g.uuid = $1::uuid`, groups[0]).Scan(&groupID, &itemID); err != nil {
 		t.Fatal(err)
 	}
-	_, err = repo.CreateCanvas(ctx, "1", map[string]any{
+	_, err = repo.CreateCanvas(ctx, "00000000-0000-0000-0000-000000000001", map[string]any{
 		"message_group_id": groupID, "message_item_id": itemID,
 		"canvas_content_starts_at": 0, "canvas_content_ends_at": 4,
 	})
@@ -101,13 +101,13 @@ func TestLegalHoldRefusesEveryDestructivePath(t *testing.T) {
 	if _, err := holds.ReleaseHold(ctx, stored.ID, 1, "closed"); err != nil {
 		t.Fatal(err)
 	}
-	if held, err := repo.ConversationHeld(ctx, "1", conversationUUID); err != nil || held {
+	if held, err := repo.ConversationHeld(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID); err != nil || held {
 		t.Fatalf("after release ConversationHeld = %v, %v", held, err)
 	}
-	if err := repo.DeleteAttachments(ctx, "1", conversationUUID); err != nil {
+	if err := repo.DeleteAttachments(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID); err != nil {
 		t.Fatalf("delete attachments after release: %v", err)
 	}
-	if err := repo.DeleteMessages(ctx, "1", conversationUUID); err != nil {
+	if err := repo.DeleteMessages(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID); err != nil {
 		t.Fatalf("clear after release: %v", err)
 	}
 }

@@ -141,7 +141,7 @@ func TestConversationArchiveIsSharedByTheProjectAndNamesTheArchiver(t *testing.T
 	pins := NewCurrentSocialPinsRepository(pool)
 	publicID := strconv.FormatInt(public, 10)
 
-	if err := pins.Pin(asUser("8"), "1", "conversation", publicID); err != nil {
+	if err := pins.Pin(asUser("8"), "00000000-0000-0000-0000-000000000001", "conversation", publicID); err != nil {
 		t.Fatalf("Pin: %v", err)
 	}
 	// User 7 archives user 8's public conversation.
@@ -221,7 +221,7 @@ func TestConversationArchiveIsIdempotentAndStampsOnlyAChange(t *testing.T) {
 	publicID := strconv.FormatInt(public, 10)
 	before := syncAt(t, pool, "p_00000000000000000000000000000001.chat_conversations", public)
 
-	if err := repo.ArchiveConversation(asUser("7"), "1", publicID); err != nil {
+	if err := repo.ArchiveConversation(asUser("7"), "00000000-0000-0000-0000-000000000001", publicID); err != nil {
 		t.Fatalf("Archive: %v", err)
 	}
 	first := readArchive(t, pool, public)
@@ -247,7 +247,7 @@ func TestConversationArchiveIsIdempotentAndStampsOnlyAChange(t *testing.T) {
 	}
 
 	// Unarchive removes and stamps; a repeated unarchive does neither.
-	if err := repo.UnarchiveConversation(asUser("8"), "1", publicID); err != nil {
+	if err := repo.UnarchiveConversation(asUser("8"), "00000000-0000-0000-0000-000000000001", publicID); err != nil {
 		t.Fatalf("Unarchive: %v", err)
 	}
 	if rows := readArchive(t, pool, public); len(rows) != 0 {
@@ -272,7 +272,7 @@ func TestConversationArchiveOfAnInvisibleConversationIs404(t *testing.T) {
 	privateID := strconv.FormatInt(private, 10)
 
 	// The UUID form resolves for a caller who can see it.
-	if err := repo.ArchiveConversation(asUser("7"), "1", privateUUID); err != nil {
+	if err := repo.ArchiveConversation(asUser("7"), "00000000-0000-0000-0000-000000000001", privateUUID); err != nil {
 		t.Fatalf("Archive by uuid: %v", err)
 	}
 	backdate(t, pool, "p_00000000000000000000000000000001.chat_conversations", private, 30*time.Second)
@@ -281,10 +281,18 @@ func TestConversationArchiveOfAnInvisibleConversationIs404(t *testing.T) {
 	// User 9 is a member but no participant of user 7's private conversation:
 	// it can neither archive nor unarchive it.
 	for _, call := range []func() error{
-		func() error { return repo.ArchiveConversation(asUser("9"), "1", privateID) },
-		func() error { return repo.UnarchiveConversation(asUser("9"), "1", privateID) },
-		func() error { return repo.ArchiveConversation(asUser("7"), "1", "2147483647") },
-		func() error { return repo.ArchiveConversation(asUser("7"), "1", "not-an-id") },
+		func() error {
+			return repo.ArchiveConversation(asUser("9"), "00000000-0000-0000-0000-000000000001", privateID)
+		},
+		func() error {
+			return repo.UnarchiveConversation(asUser("9"), "00000000-0000-0000-0000-000000000001", privateID)
+		},
+		func() error {
+			return repo.ArchiveConversation(asUser("7"), "00000000-0000-0000-0000-000000000001", "2147483647")
+		},
+		func() error {
+			return repo.ArchiveConversation(asUser("7"), "00000000-0000-0000-0000-000000000001", "not-an-id")
+		},
 	} {
 		err := call()
 		var refusal *apierr.APIError
@@ -325,10 +333,10 @@ func TestConversationArchiveReachesEveryMemberThroughTheDelta(t *testing.T) {
 	}
 
 	// User 7 archives the public conversation and the private one.
-	if err := repo.ArchiveConversation(asUser("7"), "1", publicID); err != nil {
+	if err := repo.ArchiveConversation(asUser("7"), "00000000-0000-0000-0000-000000000001", publicID); err != nil {
 		t.Fatalf("Archive: %v", err)
 	}
-	if err := repo.ArchiveConversation(asUser("7"), "1", strconv.FormatInt(private, 10)); err != nil {
+	if err := repo.ArchiveConversation(asUser("7"), "00000000-0000-0000-0000-000000000001", strconv.FormatInt(private, 10)); err != nil {
 		t.Fatalf("Archive private: %v", err)
 	}
 	for caller, cursor := range map[string]string{"7": deviceB, "9": other} {
@@ -379,7 +387,7 @@ func TestConversationArchiveReachesEveryMemberThroughTheDelta(t *testing.T) {
 	// User 9 unarchives the public conversation: user 7's default list gets
 	// the row back, and its archived list sees the row leave as a row
 	// (is_archived false), not a tombstone.
-	if err := repo.UnarchiveConversation(asUser("9"), "1", publicID); err != nil {
+	if err := repo.UnarchiveConversation(asUser("9"), "00000000-0000-0000-0000-000000000001", publicID); err != nil {
 		t.Fatalf("Unarchive: %v", err)
 	}
 	if r := pinSyncRow(mustArchiveList(t, pool, "7", url.Values{"changes_since": {deviceB}, "archived": {"exclude"}}), public); r == nil || r["is_archived"] != false || r["archived_by"] != nil {
@@ -394,13 +402,13 @@ func TestConversationArchiveReachesEveryMemberThroughTheDelta(t *testing.T) {
 func TestDeletingAnArchivedConversationRemovesItsArchiveRow(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	repo, private, public, privateUUID := seedArchiveChats(t, pool)
-	if err := repo.ArchiveConversation(asUser("7"), "1", privateUUID); err != nil {
+	if err := repo.ArchiveConversation(asUser("7"), "00000000-0000-0000-0000-000000000001", privateUUID); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.ArchiveConversation(asUser("8"), "1", strconv.FormatInt(public, 10)); err != nil {
+	if err := repo.ArchiveConversation(asUser("8"), "00000000-0000-0000-0000-000000000001", strconv.FormatInt(public, 10)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repo.Delete(asUser("7"), "1", privateUUID); err != nil {
+	if _, err := repo.Delete(asUser("7"), "00000000-0000-0000-0000-000000000001", privateUUID); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
 	if rows := readArchive(t, pool, private); len(rows) != 0 {
@@ -421,7 +429,7 @@ func TestConversationArchiveReachesAPre110ClientAsATombstone(t *testing.T) {
 
 	legacy := mustArchiveList(t, pool, "9", url.Values{"changes_since": {""}}).NextCursor
 	stated := mustArchiveList(t, pool, "9", url.Values{"changes_since": {""}, "archived": {"exclude"}}).NextCursor
-	if err := repo.ArchiveConversation(asUser("7"), "1", publicID); err != nil {
+	if err := repo.ArchiveConversation(asUser("7"), "00000000-0000-0000-0000-000000000001", publicID); err != nil {
 		t.Fatalf("Archive: %v", err)
 	}
 
@@ -448,7 +456,7 @@ func TestConversationArchiveReachesAPre110ClientAsATombstone(t *testing.T) {
 	}
 
 	// An unarchive is the row again.
-	if err := repo.UnarchiveConversation(asUser("8"), "1", publicID); err != nil {
+	if err := repo.UnarchiveConversation(asUser("8"), "00000000-0000-0000-0000-000000000001", publicID); err != nil {
 		t.Fatalf("Unarchive: %v", err)
 	}
 	back := mustArchiveList(t, pool, "9", url.Values{"changes_since": {page.NextCursor}})
@@ -478,7 +486,7 @@ func TestConversationArchiveFullSyncNarrowsEveryPage(t *testing.T) {
 	archived := map[int64]bool{}
 	for i, id := range all {
 		if i%2 == 0 {
-			if err := repo.ArchiveConversation(asUser("8"), "1", strconv.FormatInt(id, 10)); err != nil {
+			if err := repo.ArchiveConversation(asUser("8"), "00000000-0000-0000-0000-000000000001", strconv.FormatInt(id, 10)); err != nil {
 				t.Fatal(err)
 			}
 			archived[id] = true

@@ -73,7 +73,7 @@ func TestContextViewReadsBackTheAnswersOwnView(t *testing.T) {
 		{"entity_name": "application", "entity_meta": map[string]any{"id": "00000000-0000-0000-0000-000000000042", "project_id": "00000000-0000-0000-0000-000000000001", "name": "Reader"}},
 		{"entity_name": "application", "entity_meta": map[string]any{"id": "00000000-0000-0000-0000-000000000043", "project_id": "00000000-0000-0000-0000-000000000001", "name": "Other"}},
 	} {
-		if err := repo.AddParticipant(ctx, "1", conversationID, body); err != nil {
+		if err := repo.AddParticipant(ctx, "00000000-0000-0000-0000-000000000001", conversationID, body); err != nil {
 			t.Fatalf("add participant: %v", err)
 		}
 	}
@@ -104,7 +104,7 @@ func TestContextViewReadsBackTheAnswersOwnView(t *testing.T) {
 	})
 
 	store := NewContextViews(pool)
-	view, err := store.MessageContextView(ctx, "1", answer)
+	view, err := store.MessageContextView(ctx, "00000000-0000-0000-0000-000000000001", answer)
 	if err != nil {
 		t.Fatalf("read: %v", err)
 	}
@@ -121,10 +121,10 @@ func TestContextViewReadsBackTheAnswersOwnView(t *testing.T) {
 	}
 
 	var notFound *apierr.APIError
-	if _, err := store.MessageContextView(ctx, "1", otherAnswer); !errors.As(err, &notFound) || notFound.Status != http.StatusNotFound {
+	if _, err := store.MessageContextView(ctx, "00000000-0000-0000-0000-000000000001", otherAnswer); !errors.As(err, &notFound) || notFound.Status != http.StatusNotFound {
 		t.Fatalf("another reader's record: err = %v, want 404", err)
 	}
-	if _, err := store.MessageContextView(ctx, "1", after); !errors.As(err, &notFound) || notFound.Status != http.StatusNotFound {
+	if _, err := store.MessageContextView(ctx, "00000000-0000-0000-0000-000000000001", after); !errors.As(err, &notFound) || notFound.Status != http.StatusNotFound {
 		t.Fatalf("no record: err = %v, want 404", err)
 	}
 
@@ -139,14 +139,14 @@ SET task_id = 'run-2',
 WHERE uuid = $1::uuid`), answer, "run-2", measurement); err != nil {
 		t.Fatal(err)
 	}
-	if view, err = store.MessageContextView(ctx, "1", answer); err != nil || view.Compaction == nil ||
+	if view, err = store.MessageContextView(ctx, "00000000-0000-0000-0000-000000000001", answer); err != nil || view.Compaction == nil ||
 		view.Compaction.Phase != "compacted" || view.Compaction.EstimatedInputTokens != 90000 {
 		t.Fatalf("current run's measurement: %+v %v", view.Compaction, err)
 	}
 	if _, err := pool.Exec(ctx, tq(`UPDATE p_00000000000000000000000000000001.chat_message_group SET task_id = 'run-3' WHERE uuid = $1::uuid`), answer); err != nil {
 		t.Fatal(err)
 	}
-	if view, err = store.MessageContextView(ctx, "1", answer); err != nil || view.Compaction != nil {
+	if view, err = store.MessageContextView(ctx, "00000000-0000-0000-0000-000000000001", answer); err != nil || view.Compaction != nil {
 		t.Fatalf("a previous run's measurement must not show: %+v %v", view.Compaction, err)
 	}
 
@@ -154,7 +154,7 @@ WHERE uuid = $1::uuid`), answer, "run-2", measurement); err != nil {
 	recordView(t, repo, answer, agentexecutionapp.ContextViewRecord{
 		ReaderParticipantID: int64(reader), Settings: contextview.Default, WindowTokens: 4096, Digest: digest,
 	})
-	if view, err = store.MessageContextView(ctx, "1", answer); err != nil || view.History != "full" || len(view.Entries) != 0 {
+	if view, err = store.MessageContextView(ctx, "00000000-0000-0000-0000-000000000001", answer); err != nil || view.History != "full" || len(view.Entries) != 0 {
 		t.Fatalf("after regeneration: %+v %v", view, err)
 	}
 }
@@ -193,7 +193,7 @@ FROM p_00000000000000000000000000000001.chat_participant_mapping m WHERE m.conve
 		}
 		return value, joined, versionID
 	}
-	if err := repo.AddParticipant(ctx, "1", conversationID, agent(map[string]any{"pinned": "a"})); err != nil {
+	if err := repo.AddParticipant(ctx, "00000000-0000-0000-0000-000000000001", conversationID, agent(map[string]any{"pinned": "a"})); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, tq(`UPDATE p_00000000000000000000000000000001.chat_participant_mapping SET created_at = created_at - interval '1 hour'
@@ -203,7 +203,7 @@ WHERE conversation_id = $1::int`), conversationID); err != nil {
 	_, firstJoined, _ := read()
 
 	// A plain re-add changes nothing.
-	if err := repo.AddParticipant(ctx, "1", conversationID, agent(map[string]any{"pinned": "b"})); err != nil {
+	if err := repo.AddParticipant(ctx, "00000000-0000-0000-0000-000000000001", conversationID, agent(map[string]any{"pinned": "b"})); err != nil {
 		t.Fatal(err)
 	}
 	if history, joined, version := read(); history != "" || !joined.Equal(firstJoined) || version != "a" {
@@ -211,7 +211,7 @@ WHERE conversation_id = $1::int`), conversationID); err != nil {
 	}
 
 	// "Now" narrows and restarts the join time; other settings are kept.
-	if err := repo.AddParticipant(ctx, "1", conversationID, agent(map[string]any{"context_history": "since_joined"})); err != nil {
+	if err := repo.AddParticipant(ctx, "00000000-0000-0000-0000-000000000001", conversationID, agent(map[string]any{"context_history": "since_joined"})); err != nil {
 		t.Fatal(err)
 	}
 	history, nowJoined, version := read()
@@ -220,7 +220,7 @@ WHERE conversation_id = $1::int`), conversationID); err != nil {
 	}
 
 	// "The start" widens again and keeps the join time.
-	if err := repo.AddParticipant(ctx, "1", conversationID, agent(map[string]any{"context_history": "full"})); err != nil {
+	if err := repo.AddParticipant(ctx, "00000000-0000-0000-0000-000000000001", conversationID, agent(map[string]any{"context_history": "full"})); err != nil {
 		t.Fatal(err)
 	}
 	if history, joined, _ := read(); history != "full" || !joined.Equal(nowJoined) {

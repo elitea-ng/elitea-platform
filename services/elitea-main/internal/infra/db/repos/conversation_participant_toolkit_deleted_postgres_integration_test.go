@@ -11,7 +11,7 @@ func TestPostgresListParticipantsMarksADeletedToolkit(t *testing.T) {
 
 	marked := func() bool {
 		t.Helper()
-		items, err := repo.ListParticipants(t.Context(), "1", toolkitTurnConversation)
+		items, err := repo.ListParticipants(t.Context(), "00000000-0000-0000-0000-000000000001", toolkitTurnConversation)
 		if err != nil {
 			t.Fatal(err)
 		}

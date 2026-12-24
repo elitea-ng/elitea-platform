@@ -108,7 +108,7 @@ func TestEvalDatasetCaseExclusionRoundTrips(t *testing.T) {
 		t.Fatalf("the exclusion did not read back: %+v", stored.Cases)
 	}
 
-	runCases, err := NewEvalRunsRepo(pool).DatasetCases(context.Background(), "1", dataset.ID)
+	runCases, err := NewEvalRunsRepo(pool).DatasetCases(context.Background(), "00000000-0000-0000-0000-000000000001", dataset.ID)
 	if err != nil {
 		t.Fatalf("run repository case read: %v", err)
 	}
@@ -235,7 +235,7 @@ func TestEvalDatasetCaseCapHoldsUnderConcurrentAdds(t *testing.T) {
 	dataset := createEvalDataset(t, router, `{"name":"Race","description":"","application_id":null,"is_shared":false}`)
 
 	for i := 0; i < evaluation.MaxCasesPerDataset-1; i++ {
-		if _, err := repo.AddCase(context.Background(), "1", dataset.ID, evaluation.CaseWriteInput{
+		if _, err := repo.AddCase(context.Background(), "00000000-0000-0000-0000-000000000001", dataset.ID, evaluation.CaseWriteInput{
 			Input: "seed", Variables: map[string]any{},
 		}); err != nil {
 			t.Fatalf("seed case %d: %v", i, err)
@@ -251,7 +251,7 @@ func TestEvalDatasetCaseCapHoldsUnderConcurrentAdds(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			_, err := repo.AddCase(context.Background(), "1", dataset.ID, evaluation.CaseWriteInput{
+			_, err := repo.AddCase(context.Background(), "00000000-0000-0000-0000-000000000001", dataset.ID, evaluation.CaseWriteInput{
 				Input: "racer", Variables: map[string]any{},
 			})
 			results <- err
@@ -302,7 +302,7 @@ func TestEvalDatasetCaseCapWaitsForAnUncommittedWriter(t *testing.T) {
 	ctx := context.Background()
 
 	for i := 0; i < evaluation.MaxCasesPerDataset-1; i++ {
-		if _, err := repo.AddCase(ctx, "1", dataset.ID, evaluation.CaseWriteInput{
+		if _, err := repo.AddCase(ctx, "00000000-0000-0000-0000-000000000001", dataset.ID, evaluation.CaseWriteInput{
 			Input: "seed", Variables: map[string]any{},
 		}); err != nil {
 			t.Fatalf("seed case %d: %v", i, err)
@@ -326,7 +326,7 @@ func TestEvalDatasetCaseCapWaitsForAnUncommittedWriter(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		_, addErr := repo.AddCase(ctx, "1", dataset.ID, evaluation.CaseWriteInput{
+		_, addErr := repo.AddCase(ctx, "00000000-0000-0000-0000-000000000001", dataset.ID, evaluation.CaseWriteInput{
 			Input: "late", Variables: map[string]any{},
 		})
 		done <- addErr

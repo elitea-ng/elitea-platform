@@ -75,7 +75,7 @@ RETURNING id`, name, status, meta).Scan(&versionID); err != nil {
 // agent participant of a conversation.
 func participantPublication(t *testing.T, repo *ConversationsRepo, conversationID string) map[string]any {
 	t.Helper()
-	items, err := repo.ListParticipants(context.Background(), "1", conversationID)
+	items, err := repo.ListParticipants(context.Background(), "00000000-0000-0000-0000-000000000001", conversationID)
 	if err != nil {
 		t.Fatalf("list participants: %v", err)
 	}
@@ -91,7 +91,7 @@ func participantPublication(t *testing.T, repo *ConversationsRepo, conversationI
 func seedAgentParticipantAt(t *testing.T, repo *ConversationsRepo, versionID int64) string {
 	t.Helper()
 	conversationID := seedConversation(t, repo)
-	if err := repo.AddParticipant(context.Background(), "1", conversationID, map[string]any{
+	if err := repo.AddParticipant(context.Background(), "00000000-0000-0000-0000-000000000001", conversationID, map[string]any{
 		"entity_name":     "application",
 		"entity_meta":     map[string]any{"id": "00000000-0000-0000-0000-000000004242", "project_id": "00000000-0000-0000-0000-000000000001", "name": "Withdrawn fixture"},
 		"entity_settings": map[string]any{"version_id": versionID},
@@ -213,7 +213,7 @@ func TestListParticipantsServesTheAgentsCurrentName(t *testing.T) {
 	// sibling fixtures do), then renamed: the participant row keeps the name
 	// it was attached with.
 	conversationID := seedConversation(t, repo)
-	if err := repo.AddParticipant(ctx, "1", conversationID, map[string]any{
+	if err := repo.AddParticipant(ctx, "00000000-0000-0000-0000-000000000001", conversationID, map[string]any{
 		"entity_name":     "application",
 		"entity_meta":     map[string]any{"id": applicationID, "project_id": 1, "name": "Creation name"},
 		"entity_settings": map[string]any{"version_id": versionID},
@@ -230,7 +230,7 @@ func TestListParticipantsServesTheAgentsCurrentName(t *testing.T) {
 		t.Fatalf("bind version to application: %v", err)
 	}
 
-	items, err := repo.ListParticipants(ctx, "1", conversationID)
+	items, err := repo.ListParticipants(ctx, "00000000-0000-0000-0000-000000000001", conversationID)
 	if err != nil {
 		t.Fatalf("list participants: %v", err)
 	}

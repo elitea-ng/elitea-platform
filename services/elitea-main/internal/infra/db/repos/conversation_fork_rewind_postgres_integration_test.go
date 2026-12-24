@@ -47,7 +47,7 @@ func TestRewindStoresABranchSummaryOfTheAbandonedTurnsAndTheCut(t *testing.T) {
 	}
 	// The detail, which a desktop seeds its session from, carries the summary.
 	uuid, _ := row["uuid"].(string)
-	code, detail, raw := f.do(t, http.MethodGet, "7", "/conversation/1/"+uuid, "")
+	code, detail, raw := f.do(t, http.MethodGet, "7", "/conversation/00000000-0000-0000-0000-000000000001/"+uuid, "")
 	if code != http.StatusOK {
 		t.Fatalf("the detail answered %d: %s", code, raw)
 	}
@@ -78,7 +78,7 @@ func TestRewindKeepsTheClientsBranchSummaryAndRefusesAnInvalidOne(t *testing.T) 
 	}
 	row := f.fork(t, "7", `{"message_id": "`+f.groups[1]+`", "mode": "rewind", "branch_summary": `+summary+`}`)
 	uuid, _ := row["uuid"].(string)
-	_, detail, _ := f.do(t, http.MethodGet, "7", "/conversation/1/"+uuid, "")
+	_, detail, _ := f.do(t, http.MethodGet, "7", "/conversation/00000000-0000-0000-0000-000000000001/"+uuid, "")
 	ff, _ := detail["forked_from"].(map[string]any)
 	if got, _ := ff["branch_summary"].(map[string]any); got["objective"] != "Try a cache." {
 		t.Fatalf("branch_summary = %v", ff["branch_summary"])

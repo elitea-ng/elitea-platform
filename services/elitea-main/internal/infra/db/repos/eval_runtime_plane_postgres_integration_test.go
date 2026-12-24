@@ -124,9 +124,9 @@ func TestEvaluationUsageAttributesTheCaseRunsExecution(t *testing.T) {
 	seedEvalRun(t, pool, 1, 4001, now.Add(-time.Minute))
 	seedEvalRun(t, pool, 2, 4001, now.Add(-time.Minute))
 
-	require.NoError(t, runs.RecordCaseRun(ctx, "1", "1", "21", "exec-a", "00000000-0000-4000-8000-000000000001"))
-	require.NoError(t, runs.RecordCaseRun(ctx, "1", "1", "21", "exec-a", ""), "recording twice is idempotent")
-	require.NoError(t, runs.RecordCaseRun(ctx, "1", "1", "22", "exec-b", ""))
+	require.NoError(t, runs.RecordCaseRun(ctx, "00000000-0000-0000-0000-000000000001", "1", "21", "exec-a", "00000000-0000-4000-8000-000000000001"))
+	require.NoError(t, runs.RecordCaseRun(ctx, "00000000-0000-0000-0000-000000000001", "1", "21", "exec-a", ""), "recording twice is idempotent")
+	require.NoError(t, runs.RecordCaseRun(ctx, "00000000-0000-0000-0000-000000000001", "1", "22", "exec-b", ""))
 
 	plantRunCall(t, pool, 1, 7, "exec-a", now, "gpt-4o", 200, 100, 50)
 	plantRunCall(t, pool, 1, 7, "exec-a", now, "gpt-4o", 200, 200, 50)
@@ -134,19 +134,19 @@ func TestEvaluationUsageAttributesTheCaseRunsExecution(t *testing.T) {
 	plantRunCall(t, pool, 1, 7, "eval:1:judge:21", now, "gpt-4o", 200, 30, 5)
 	plantRunCall(t, pool, 1, 7, "exec-other", now, "gpt-4o", 200, 9999, 9999)
 
-	whole, err := repo.EvaluationUsage(ctx, "1", "1", "")
+	whole, err := repo.EvaluationUsage(ctx, "00000000-0000-0000-0000-000000000001", "1", "")
 	require.NoError(t, err)
 	require.EqualValues(t, 150+250+1000, whole.Tokens, "both executions, not the judge (issue 4156) and not another run's execution")
 
-	one, err := repo.EvaluationUsage(ctx, "1", "1", "21")
+	one, err := repo.EvaluationUsage(ctx, "00000000-0000-0000-0000-000000000001", "1", "21")
 	require.NoError(t, err)
 	require.EqualValues(t, 150+250, one.Tokens, "case 21 is its execution, not its judge (issue 4156) and not case 22's")
 
-	other, err := repo.EvaluationUsage(ctx, "1", "2", "")
+	other, err := repo.EvaluationUsage(ctx, "00000000-0000-0000-0000-000000000001", "2", "")
 	require.NoError(t, err)
 	require.EqualValues(t, 0, other.Tokens, "run 2 recorded no execution")
 
-	analytics, err := repo.GetEvaluationRunAnalytics(ctx, "1", "1")
+	analytics, err := repo.GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "1")
 	require.NoError(t, err)
 	require.True(t, analytics.Available)
 	require.EqualValues(t, 3, analytics.Agent.LLMCalls, "the agent role is the runtime executions")
@@ -172,7 +172,7 @@ func TestEvaluationUsageAttributesLinkedExecutionsOfTheCase(t *testing.T) {
 	plantModelPrice(t, pool, "openai", "gpt-4o", "1.00000000", "1.00000000")
 	seedEvalRun(t, pool, 1, 4001, now.Add(-time.Minute))
 	const root, child = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-	require.NoError(t, runs.RecordCaseRun(ctx, "1", "1", "21", root, ""))
+	require.NoError(t, runs.RecordCaseRun(ctx, "00000000-0000-0000-0000-000000000001", "1", "21", root, ""))
 	_, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.run_chains (root_execution_id, project_id, owner_user_id, conversation_uuid, origin,
   grant_id, grant_json, max_continuations, deadline, last_execution_id)
@@ -186,14 +186,14 @@ VALUES ($1, $1, 0, 'root'), ($2, $1, 1, 'step_limit')`, root, child)
 	plantRunCall(t, pool, 1, 7, root, now, "gpt-4o", 200, 100, 0)
 	plantRunCall(t, pool, 1, 7, child, now, "gpt-4o", 200, 300, 0)
 
-	one, err := repo.EvaluationUsage(ctx, "1", "1", "21")
+	one, err := repo.EvaluationUsage(ctx, "00000000-0000-0000-0000-000000000001", "1", "21")
 	require.NoError(t, err)
 	require.EqualValues(t, 400, one.Tokens, "the root run and its continuation")
-	whole, err := repo.EvaluationUsage(ctx, "1", "1", "")
+	whole, err := repo.EvaluationUsage(ctx, "00000000-0000-0000-0000-000000000001", "1", "")
 	require.NoError(t, err)
 	require.EqualValues(t, 400, whole.Tokens)
 
-	analytics, err := repo.GetEvaluationRunAnalytics(ctx, "1", "1")
+	analytics, err := repo.GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "1")
 	require.NoError(t, err)
 	require.EqualValues(t, 2, analytics.Agent.LLMCalls)
 	require.Len(t, analytics.ByCase, 1)
@@ -210,7 +210,7 @@ func TestCostEstimateIncludesAgentRunEvaluationSpend(t *testing.T) {
 
 	plantModelPrice(t, pool, "openai", "gpt-4o", "1.00000000", "1.00000000")
 	seedEvalRun(t, pool, 1, 4001, now.Add(-time.Minute))
-	require.NoError(t, runs.RecordCaseRun(context.Background(), "1", "1", "21", "exec-agent", ""))
+	require.NoError(t, runs.RecordCaseRun(context.Background(), "00000000-0000-0000-0000-000000000001", "1", "21", "exec-agent", ""))
 	plantRunCall(t, pool, 1, 7, "exec-agent", now, "gpt-4o", 200, 100, 50)
 	plantRunCall(t, pool, 1, 7, "eval:1:judge:21", now, "gpt-4o", 200, 30, 5)
 

@@ -43,15 +43,15 @@ func (f evalRunFixture) startTwoDimensionRun(t *testing.T, heavy, light string) 
 	ctx := context.Background()
 	for _, caseID := range f.caseIDs {
 		for _, dimensionID := range []string{heavy, light} {
-			require.NoError(t, f.repo.SaveResult(ctx, "1", evaluation.RunResult{
+			require.NoError(t, f.repo.SaveResult(ctx, "00000000-0000-0000-0000-000000000001", evaluation.RunResult{
 				RunID: run.ID, DatasetCaseID: caseID, DimensionID: dimensionID,
 				Status: evaluation.ResultStatusPendingHuman, Evidence: map[string]any{"output": "an answer"},
 			}))
 		}
 	}
-	_, err := f.repo.ClaimRun(ctx, "1", run.ID)
+	_, err := f.repo.ClaimRun(ctx, "00000000-0000-0000-0000-000000000001", run.ID)
 	require.NoError(t, err)
-	require.NoError(t, f.repo.FinishRun(ctx, "1", run.ID, evaluation.RunStatusFinished, nil, ""))
+	require.NoError(t, f.repo.FinishRun(ctx, "00000000-0000-0000-0000-000000000001", run.ID, evaluation.RunStatusFinished, nil, ""))
 	return run
 }
 
@@ -97,7 +97,7 @@ func TestEvalRunRecordsALimitItCouldNotCheck(t *testing.T) {
 	ctx := context.Background()
 
 	require.Empty(t, fixture.readRun(t, run.ID).LimitUnchecked)
-	require.NoError(t, fixture.repo.MarkLimitUnchecked(ctx, "1", run.ID, evaluation.LimitReachedCost))
+	require.NoError(t, fixture.repo.MarkLimitUnchecked(ctx, "00000000-0000-0000-0000-000000000001", run.ID, evaluation.LimitReachedCost))
 	got := fixture.readRun(t, run.ID)
 	require.Equal(t, evaluation.LimitReachedCost, got.LimitUnchecked)
 	require.Empty(t, got.LimitReached, "an unchecked limit is not a reached one")
@@ -155,14 +155,14 @@ func TestEvalFinishRunStoresTheHeadlineByTheRunsRule(t *testing.T) {
 
 	finish := func(run evaluation.Run) *float64 {
 		for dimension, score := range map[string]float64{heavy: 100, light: 0} {
-			require.NoError(t, fixture.repo.SaveResult(ctx, "1", evaluation.RunResult{
+			require.NoError(t, fixture.repo.SaveResult(ctx, "00000000-0000-0000-0000-000000000001", evaluation.RunResult{
 				RunID: run.ID, DatasetCaseID: fixture.caseIDs[0], DimensionID: dimension,
 				Status: evaluation.ResultStatusOK, NativeScore: &score, NormalizedScore: &score,
 			}))
 		}
-		_, err := fixture.repo.ClaimRun(ctx, "1", run.ID)
+		_, err := fixture.repo.ClaimRun(ctx, "00000000-0000-0000-0000-000000000001", run.ID)
 		require.NoError(t, err)
-		require.NoError(t, fixture.repo.FinishRun(ctx, "1", run.ID, evaluation.RunStatusFinished, nil, ""))
+		require.NoError(t, fixture.repo.FinishRun(ctx, "00000000-0000-0000-0000-000000000001", run.ID, evaluation.RunStatusFinished, nil, ""))
 		return fixture.readRun(t, run.ID).HeadlineScore
 	}
 	start := func() evaluation.Run {
