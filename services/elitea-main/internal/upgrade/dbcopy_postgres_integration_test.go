@@ -472,16 +472,20 @@ func TestReturnRefusesOnceANameWasMoved(t *testing.T) {
 	require.NoError(t, c.Guard(ctx, env()))
 	require.NoError(t, c.Copy(ctx, env()))
 	w.intent()
-	w.copierWithKillAfter(1)(ctx, env)
-	// The agent-state original has stepped aside.
+	w.copierWithKillAfter(2)(ctx, env)
+	// The agent-state database is swapped: its name holds the converted copy, which
+	// is closed. The main database has not moved.
 	require.True(t, w.exists(w.agent+"_pre_guid"))
-	require.False(t, w.exists(w.agent))
+	require.True(t, w.exists(w.agent))
+	require.False(t, w.allows(w.agent))
 
 	err := c.Allow(ctx, env())
-	require.Error(t, err, "opening a name that was moved would start old servers on the wrong database")
+	require.Error(t, err, "opening a name that was moved would start old servers on the converted database")
+	require.False(t, w.allows(w.agent), "the converted database stays closed")
+	require.False(t, w.allows(w.main), "and the main original is not opened by a return that half runs")
 	err = c.DropCopies(ctx, env())
-	require.Error(t, err, "the copy is the only database that holds the platform now")
-	require.True(t, w.exists(w.agent+"_guid_new"))
+	require.Error(t, err, "a copy is the only database that holds the platform once a name moved")
+	require.True(t, w.exists(w.main+"_guid_new"))
 }
 
 /* ── the swap ──────────────────────────────────────────────────────────── */
