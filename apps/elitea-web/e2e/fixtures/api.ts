@@ -8,6 +8,8 @@
  * All entities created here use the `autotest_` prefix (per qa/ convention)
  * so failed runs' leftovers are identifiable and sweepable.
  */
+import { createHash } from 'node:crypto';
+
 import type { APIRequestContext, APIResponse, Locator, Page, Request, Response } from '@playwright/test';
 import { expect, request as playwrightRequest } from '@playwright/test';
 
@@ -2678,7 +2680,7 @@ function markerNestingDepth(text: string): number {
 /**
  * The function name a SAVED AGENT is offered to the model under, when it is
  * attached to another agent or sitting in a conversation as a participant:
- * `elitea_agent_<applicationId>_v_<versionId>` (`application_tool_name`,
+ * `elitea_agent_` and the first 12 bytes of a SHA-256 over the two GUIDs (`application_key`,
  * services/elitea-worker-rust/src/agents/application_tools.rs).
  *
  * Every caller asserts the offered tool list actually CONTAINS what this
@@ -2686,7 +2688,8 @@ function markerNestingDepth(text: string): number {
  * rather than with a turn that quietly did nothing.
  */
 export function agentAsToolName(agent: { readonly agentId: string; readonly versionId: string }): string {
-  return `elitea_agent_${agent.agentId}_v_${agent.versionId}`;
+  const digest = createHash('sha256').update(`elitea.application-tool-key.v1\0${agent.agentId}${agent.versionId}`).digest('hex');
+  return `elitea_agent_${digest.slice(0, 24)}`;
 }
 
 /** One entry of the mock's TOOL journal — see `_record_tool` in the mock. */

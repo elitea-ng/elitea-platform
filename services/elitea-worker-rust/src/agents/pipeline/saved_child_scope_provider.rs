@@ -949,10 +949,12 @@ impl RootAgentSavedChildScopeProvider {
             .map(|(_, parent, child)| (parent, child))
             .ok_or(HttpActionError::PolicyDenied)?;
         let (parent_thread, child_thread) = split_at;
-        let tool_name = format!(
-            "elitea_agent_{}_v_{}",
-            self.owner.application_id, self.owner.version_id
-        );
+        // The server compares this with the name it makes itself, so there is one
+        // builder of the name in the worker.
+        let tool_name = crate::agents::application_tools::application_tool_name((
+            self.owner.application_id,
+            self.owner.version_id,
+        ));
         let arguments_digest = sha256_domain(
             b"elitea.runtime.agent-graph-args.v1\0",
             &[
@@ -1550,6 +1552,20 @@ mod tests {
         assert_eq!(wire["family"]["child_thread_id"], "e1:root/delegate");
         assert_eq!(wire["family"]["node_id"], "delegate");
         assert_eq!(wire["purposes"], serde_json::json!(["code_recovery"]));
+        // The server accepts only the name it builds itself (`SavedApplicationCallName`).
+        let lineage: serde_json::Value = serde_json::from_slice(
+            &STANDARD
+                .decode(wire["original_lineage_wire_b64"].as_str().unwrap())
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            lineage["tool_name"],
+            crate::agents::application_tools::application_tool_name((
+                ApplicationId::from_test_number(10),
+                ApplicationVersionId::from_test_number(20),
+            ))
+        );
     }
 
     #[tokio::test]

@@ -64,7 +64,7 @@
  *            version_id=<child version> outcome="succeeded"`, bracketed by
  *            `agent_tool_start`/`agent_tool_end` progress frames;
  *   store:  a `chat_message_trace_step` of kind `tool_call` whose `tool_name`
- *           is `elitea_agent_{applicationId}_v_{versionId}`
+ *           is `elitea_agent_` and a digest of the two GUIDs
  *           (`services/elitea-worker-rust/src/agents/application_tools.rs`),
  *           readable from the browser over
  *           `GET /elitea_core/message_traces/prompt_lib/{projectId}/{conversationId}`.

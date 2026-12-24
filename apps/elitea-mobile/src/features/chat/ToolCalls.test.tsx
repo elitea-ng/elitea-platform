@@ -8,7 +8,7 @@ import { ToolDetailSheet } from '@/features/chat/ToolDetailSheet';
 import { resetPolicy, setPolicy, STRICT_DEFAULTS } from '@/security/policy';
 import { selectableTexts } from '@/test/selectable';
 import type { ToolStep } from '@/features/chat/toolActivity';
-import { AGENT, VERSION, gid } from '@/test/ids';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
 
@@ -156,8 +156,8 @@ describe('toolLabel', () => {
 
   // #4019: the selector a parent calls a saved child by is an internal id.
   it('names a saved child agent, not its internal tool name', () => {
-    expect(toolLabel({ name: `elitea_agent_${AGENT}_v_${VERSION}`, displayName: 'QA5-Plain', toolkit: null })).toBe('Agent: QA5-Plain');
-    expect(toolLabel({ name: `elitea_agent_${AGENT}_v_${VERSION}`, displayName: null, toolkit: null })).toBe('Agent: saved agent');
+    expect(toolLabel({ name: 'elitea_agent_51a94c5a8a50dbba37972889', displayName: 'QA5-Plain', toolkit: null })).toBe('Agent: QA5-Plain');
+    expect(toolLabel({ name: 'elitea_agent_79_v_144', displayName: null, toolkit: null })).toBe('Agent: saved agent');
   });
 });
 
