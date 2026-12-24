@@ -38,7 +38,10 @@ INSERT INTO %[2]s.applications (id, name, owner_id, created_at, updated_at) VALU
 INSERT INTO %[2]s.application_versions (id, application_id, name, status, author_id, llm_settings, instructions,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at) VALUES
   (%[12]s, %[4]s, 'draft', 'draft', 11, '{}'::jsonb, 'draft', '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-  (%[13]s, %[11]s, 'other', 'published', 11, '{}'::jsonb, 'other agent', '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC');
+  (%[13]s, %[11]s, 'other', 'published', 11, '{}'::jsonb, 'other agent', '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+  -- A second published version of the same agent, with the same frozen skill: one origin names one twin, so the
+  -- twin whose meta lies needs an origin of its own.
+  (%[31]s, %[4]s, 'published-again', 'published', 11, '{}'::jsonb, 'again', '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC');
 INSERT INTO %[2]s.skills (id, name, description, owner_id, author_id, created_at) VALUES
   (%[14]s, 'house-rule', 'the frozen one', %[3]s, 11, now() AT TIME ZONE 'UTC'), (%[15]s, 'draft-only', 'only on the draft', %[3]s, 11, now() AT TIME ZONE 'UTC'),
   (%[16]s, 'other-agent', 'of another agent', %[3]s, 11, now() AT TIME ZONE 'UTC'), (%[17]s, 'a-pipeline-skill', 'not an agent attachment', %[3]s, 11, now() AT TIME ZONE 'UTC');
@@ -49,7 +52,7 @@ INSERT INTO %[2]s.skill_versions (id, skill_id, name, instructions, author_id, c
   (%[21]s, %[16]s, 'base', 'OTHER AGENT TOKEN-C', 11, now() AT TIME ZONE 'UTC'),
   (%[22]s, %[17]s, 'base', 'PIPELINE TOKEN-D', 11, now() AT TIME ZONE 'UTC');
 INSERT INTO %[2]s.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at) VALUES
-  (%[9]s, 'agent', %[14]s, %[19]s, now() AT TIME ZONE 'UTC'), (%[12]s, 'agent', %[15]s, %[20]s, now() AT TIME ZONE 'UTC'), (%[13]s, 'agent', %[16]s, %[21]s, now() AT TIME ZONE 'UTC'), (%[9]s, 'pipeline', %[17]s, %[22]s, now() AT TIME ZONE 'UTC');
+  (%[9]s, 'agent', %[14]s, %[19]s, now() AT TIME ZONE 'UTC'), (%[31]s, 'agent', %[14]s, %[19]s, now() AT TIME ZONE 'UTC'), (%[12]s, 'agent', %[15]s, %[20]s, now() AT TIME ZONE 'UTC'), (%[13]s, 'agent', %[16]s, %[21]s, now() AT TIME ZONE 'UTC'), (%[9]s, 'pipeline', %[17]s, %[22]s, now() AT TIME ZONE 'UTC');
 -- What the publisher's project holds that the version does not: a toolkit with a secret and a package file.
 INSERT INTO %[2]s.elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES (%[23]s, 'github', 'repo', 'repo', '{"token":"SECRET-VALUE"}'::jsonb, '00000000-0000-0000-0000-000000000001', 11, '{}'::jsonb, now() AT TIME ZONE 'UTC');
 -- The package file rows are metadata (the bodies live in the object store); the marker rides in a column
@@ -63,7 +66,7 @@ INSERT INTO %[1]s.application_versions (id, application_id, name, status, author
   (%[24]s, %[6]s, 'publisher-project-gone', 'published', 11, '{}'::jsonb, 'twin',
     '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, %[8]s, %[9]s, now() AT TIME ZONE 'UTC'),
   (%[25]s, %[5]s, 'tampered-meta', 'published', 11, '{}'::jsonb, 'twin',
-    '[]'::json, '', 'agent', jsonb_build_object('source_project_id', %[3]s::text, 'source_version_id', %[13]s::text), '{}'::jsonb, %[3]s, %[9]s, now() AT TIME ZONE 'UTC'),
+    '[]'::json, '', 'agent', jsonb_build_object('source_project_id', %[3]s::text, 'source_version_id', %[13]s::text), '{}'::jsonb, %[3]s, %[31]s, now() AT TIME ZONE 'UTC'),
   (%[26]s, %[5]s, 'unpublished-clone', 'published', 11, '{}'::jsonb, 'twin',
     '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, %[3]s, %[12]s, now() AT TIME ZONE 'UTC'),
   (%[27]s, %[5]s, 'gone-clone', 'published', 11, '{}'::jsonb, 'twin',
@@ -72,7 +75,7 @@ INSERT INTO %[1]s.application_versions (id, application_id, name, status, author
     '[]'::json, '', 'agent', jsonb_build_object('source_project_id', %[3]s::text, 'source_version_id', %[9]s::text), '{}'::jsonb, NULL, NULL, now() AT TIME ZONE 'UTC'),
   (%[30]s, %[5]s, 'other-agents-clone', 'published', 11, '{}'::jsonb, 'twin',
     '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, %[3]s, %[13]s, now() AT TIME ZONE 'UTC');`,
-		p2, p3, "'00000000-0000-0000-0000-000000000003'", "'00000000-0000-0000-0000-000000000231'", "'00000000-0000-0000-0000-000000000131'", "'00000000-0000-0000-0000-000000000132'", "'00000000-0000-0000-0000-000000000003'", "'00000000-0000-0000-0000-000000000099'", "'00000000-0000-0000-0000-000000000241'", "'00000000-0000-0000-0000-000000000141'", "'00000000-0000-0000-0000-000000000232'", "'00000000-0000-0000-0000-000000000242'", "'00000000-0000-0000-0000-000000000243'", "'00000000-0000-0000-0000-000000000001'", "'00000000-0000-0000-0000-000000000002'", "'00000000-0000-0000-0000-000000000003'", "'00000000-0000-0000-0000-000000000004'", "'00000000-0000-0000-0000-000000000011'", "'00000000-0000-0000-0000-000000000012'", "'00000000-0000-0000-0000-000000000021'", "'00000000-0000-0000-0000-000000000031'", "'00000000-0000-0000-0000-000000000041'", "'00000000-0000-0000-0000-000000000351'", "'00000000-0000-0000-0000-000000000149'", "'00000000-0000-0000-0000-000000000144'", "'00000000-0000-0000-0000-000000000145'", "'00000000-0000-0000-0000-000000000146'", "'00000000-0000-0000-0000-000000000999'", "'00000000-0000-0000-0000-000000000147'", "'00000000-0000-0000-0000-000000000148'"))
+		p2, p3, "'00000000-0000-0000-0000-000000000003'", "'00000000-0000-0000-0000-000000000231'", "'00000000-0000-0000-0000-000000000131'", "'00000000-0000-0000-0000-000000000132'", "'00000000-0000-0000-0000-000000000003'", "'00000000-0000-0000-0000-000000000099'", "'00000000-0000-0000-0000-000000000241'", "'00000000-0000-0000-0000-000000000141'", "'00000000-0000-0000-0000-000000000232'", "'00000000-0000-0000-0000-000000000242'", "'00000000-0000-0000-0000-000000000243'", "'00000000-0000-0000-0000-000000000001'", "'00000000-0000-0000-0000-000000000002'", "'00000000-0000-0000-0000-000000000003'", "'00000000-0000-0000-0000-000000000004'", "'00000000-0000-0000-0000-000000000011'", "'00000000-0000-0000-0000-000000000012'", "'00000000-0000-0000-0000-000000000021'", "'00000000-0000-0000-0000-000000000031'", "'00000000-0000-0000-0000-000000000041'", "'00000000-0000-0000-0000-000000000351'", "'00000000-0000-0000-0000-000000000149'", "'00000000-0000-0000-0000-000000000144'", "'00000000-0000-0000-0000-000000000145'", "'00000000-0000-0000-0000-000000000146'", "'00000000-0000-0000-0000-000000000999'", "'00000000-0000-0000-0000-000000000147'", "'00000000-0000-0000-0000-000000000148'", "'00000000-0000-0000-0000-000000000244'"))
 }
 
 type catalogueSkill map[string]any
