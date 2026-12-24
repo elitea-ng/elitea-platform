@@ -97,7 +97,8 @@ func New(grants Store, callees Callees, changes Changes, access Access, governed
 }
 
 func (s *Service) checkDrift(ctx context.Context, projectID objectids.ProjectID, callerID objectids.ApplicationID) {
-	if s.driftCheck != nil {
+	// The zero id is no agent: the check would read it as "every caller".
+	if s.driftCheck != nil && callerID.Valid() {
 		s.driftCheck(ctx, projectID, callerID)
 	}
 }

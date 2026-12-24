@@ -31,8 +31,8 @@ type Trigger struct {
 	sync func(ctx context.Context, projectID objectids.ProjectID, actorID int64)
 
 	mu      sync.Mutex
-	pending map[int64]*time.Timer
-	actors  map[int64]int64
+	pending map[objectids.ProjectID]*time.Timer
+	actors  map[objectids.ProjectID]int64
 	// background parents the checks; cancelling it (Stop) ends them.
 	background context.Context
 	cancel     context.CancelFunc
@@ -42,7 +42,7 @@ type Trigger struct {
 // once (tests).
 func NewTrigger(detector *Detector, delay time.Duration) *Trigger {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Trigger{detector: detector, delay: delay, pending: map[int64]*time.Timer{}, actors: map[int64]int64{}, background: ctx, cancel: cancel}
+	return &Trigger{detector: detector, delay: delay, pending: map[objectids.ProjectID]*time.Timer{}, actors: map[objectids.ProjectID]int64{}, background: ctx, cancel: cancel}
 }
 
 // WithSync composes what runs after each project check: the sync that gives the
@@ -73,23 +73,23 @@ func (t *Trigger) ProjectChanged(projectID objectids.ProjectID) { t.ProjectChang
 // waiting absorbs the request and keeps the first person it was armed by, unless
 // it had none.
 func (t *Trigger) ProjectChangedBy(projectID objectids.ProjectID, actorID int64) {
-	if t == nil || projectID <= 0 {
+	if t == nil || !projectID.Valid() {
 		return
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if _, waiting := t.pending[projectID.Int64()]; waiting {
-		if t.actors[projectID.Int64()] <= 0 && actorID > 0 {
-			t.actors[projectID.Int64()] = actorID
+	if _, waiting := t.pending[projectID]; waiting {
+		if t.actors[projectID] <= 0 && actorID > 0 {
+			t.actors[projectID] = actorID
 		}
 		return
 	}
-	t.actors[projectID.Int64()] = actorID
-	t.pending[projectID.Int64()] = time.AfterFunc(t.delay, func() {
+	t.actors[projectID] = actorID
+	t.pending[projectID] = time.AfterFunc(t.delay, func() {
 		t.mu.Lock()
-		delete(t.pending, projectID.Int64())
-		actor := t.actors[projectID.Int64()]
-		delete(t.actors, projectID.Int64())
+		delete(t.pending, projectID)
+		actor := t.actors[projectID]
+		delete(t.actors, projectID)
 		t.mu.Unlock()
 		t.run(projectID, actor)
 	})
@@ -108,7 +108,7 @@ func (t *Trigger) run(projectID objectids.ProjectID, actorID int64) {
 
 // CheckCallerQuietly is the check run when a caller's grants are read. It never fails
 // the read: a failure is logged and the grants are served as stored.
-func (d *Detector) CheckCallerQuietly(ctx context.Context, projectID objectids.ProjectID, callerID int64) {
+func (d *Detector) CheckCallerQuietly(ctx context.Context, projectID objectids.ProjectID, callerID objectids.ApplicationID) {
 	if _, err := d.CheckCaller(ctx, projectID, callerID); err != nil {
 		slog.WarnContext(ctx, "delegation drift: the check on read failed", "project_id", projectID, "caller_application_id", callerID, "error", err)
 	}
