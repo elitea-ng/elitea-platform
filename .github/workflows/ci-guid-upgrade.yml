@@ -1,0 +1,331 @@
+name: CI — GUID upgrade on real stacks
+
+# ADR-0068 Amendment 2, story 27: the upgrade to GUIDs as an operator runs it.
+#
+# ci-guid-switch-rehearsal.yml proves the steps of the switch on one database.
+# This workflow proves the whole thing: it installs a RELEASED version of the
+# platform with its own chart, images and install script, fills it with data,
+# and then runs the documented upgrade command ONCE against this commit.
+#
+#   kind     helm upgrade of this tree's chart over chart 8.1.0 (and 8.0.0)
+#              upgrade        the plain upgrade, then a second one
+#              failing-check  a stored secret that does not open stops it inside
+#                             the window; the platform goes back by itself; the
+#                             old release image starts on the original; the
+#                             retry after the fix finishes
+#              killed-job     the upgrade pod is killed in two phases of the
+#                             window; the next pod resumes and finishes
+#   compose  `standalone-stack.sh up` of this tree over the released stack
+#
+# The weekly run and a manual run add the nightly build of 8.2 on kind and the
+# compose leg from 8.0.0. The legs and what each one asserts are in
+# scripts/ci/guid-upgrade-lib.mjs, scripts/ci/guid-upgrade-kind.mjs and
+# scripts/ci/guid-upgrade-compose.mjs; the pure parts have unit tests
+# (scripts/ci/guid-upgrade-lib.test.mjs). Each leg ends with a table of what
+# passed, what failed and what was NOT run, in the job summary.
+#
+# Hosted runners on purpose: kind and compose need the Docker daemon, which
+# the pool does not have (docs/contributing/ci.md, "Everything else stays
+# hosted").
+#
+# The images of THIS commit: on a pull request ci.yml runs ci-build-once.yml
+# first and the legs pull its images by digest. They are baked in the job only
+# when nothing was built for the run (a fork's or Dependabot's pull request,
+# the weekly schedule, a dispatch). The images of the OLD release are the
+# published ones (ghcr.io/elitea-ng/<image>:<version>).
+
+on:
+  # Called by ci.yml, which owns the PR tiers and the path filter
+  # (scripts/ci/tier-paths.json); no `pull_request` arm of its own.
+  workflow_call:
+    inputs:
+      web-images:
+        description: ci-build-once.yml's `web-images` output (the job result); empty when nothing was built for this run.
+        type: string
+        default: ""
+      stack-images:
+        description: ci-build-once.yml's `stack-images` output.
+        type: string
+        default: ""
+  schedule:
+    # Monday 04:17 UTC, after the Sunday smoke of the chart.
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: ci-guid-upgrade-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Legs of this run, and the unit tests of their helpers
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      kind: ${{ steps.legs.outputs.kind }}
+      compose: ${{ steps.legs.outputs.compose }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      - name: Unit tests of scripts/ci/guid-upgrade-lib.mjs
+        run: node --test scripts/ci/guid-upgrade-lib.test.mjs
+      # A pull request runs the three cases from 8.1.0, the plain upgrade from
+      # 8.0.0 and one compose leg; the schedule and a dispatch add the nightly
+      # of 8.2 and the compose leg from 8.0.0 (matrix() in the lib).
+      - name: The legs
+        id: legs
+        run: node scripts/ci/guid-upgrade-matrix.mjs "$GITHUB_EVENT_NAME"
+
+  kind:
+    name: ${{ matrix.name }}
+    needs: plan
+    runs-on: ubuntu-latest
+    # The old release's kind-stack.sh up (~9 min), the seed generation, the
+    # upgrade itself (a few minutes on seed data), the checks. The
+    # killed-job leg waits for two pod restarts.
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.kind) }}
+    env:
+      # success on both: pull. Empty (no caller passed them) or skipped: bake.
+      BUILT: ${{ inputs.web-images == 'success' && inputs.stack-images == 'success' }}
+      GUID_UPGRADE_OUT: ${{ github.workspace }}/guid-upgrade-out
+    steps:
+      - name: The build-once images for this commit did not fail
+        env:
+          WEB: ${{ inputs.web-images }}
+          STACK: ${{ inputs.stack-images }}
+        run: |
+          for result in "$WEB" "$STACK"; do
+            case "$result" in
+              "" | success | skipped) ;;
+              *) echo "::error::ci-build-once.yml did not build this commit's images (web-images: ${WEB}, stack-images: ${STACK})"; exit 1 ;;
+            esac
+          done
+
+      - uses: actions/checkout@v7
+      # Docker Hub pulls go through mirror.gcr.io (#4000), before any docker step.
+      - uses: ./.github/actions/dockerhub-mirror
+
+      - name: Download the digest maps for this commit
+        if: env.BUILT == 'true'
+        id: digests
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          pattern: stack-image-digests-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/stack-image-digests
+      - name: Download the digest maps for this commit (retry)
+        if: env.BUILT == 'true' && steps.digests.outcome == 'failure'
+        uses: actions/download-artifact@v8
+        with:
+          pattern: stack-image-digests-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/stack-image-digests
+
+      # The same pull as helm-install-smoke.yml, under the tag `kind-guid`: the
+      # tag `kind` is the OLD release's, which the script pulls and the old
+      # install script loads.
+      - name: Pull this commit's five images by digest and tag them kind-guid
+        if: env.BUILT == 'true'
+        env:
+          TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
+          docker buildx bake -f docker-bake.hcl --print --set elitea-main.target=e2e \
+            elitea-main elitea-subapp-host elitea-deepwiki-engine-native elitea-inventory-engine elitea-vector \
+            > "${RUNNER_TEMP}/guid-bake.json"
+          # shellcheck disable=SC2016 # the ${...} below are JavaScript template literals
+          node -e '
+            const fs = require("fs");
+            const [file, workspace] = process.argv.slice(1);
+            const services = {};
+            for (const [name, t] of Object.entries(JSON.parse(fs.readFileSync(file, "utf8")).target)) {
+              const image = t.tags[0].split("/").pop().split(":")[0];
+              services[name] = {
+                image: `ghcr.io/elitea-ng/${image}:kind-guid`,
+                build: { context: t.context.startsWith("/") ? t.context : `${workspace}/${t.context}`, dockerfile: t.dockerfile, target: t.target, args: t.args ?? {} },
+              };
+            }
+            if (Object.keys(services).length !== 5) throw new Error(`bake printed ${Object.keys(services).length} targets, expected 5`);
+            process.stdout.write(JSON.stringify({ services }));
+          ' "${RUNNER_TEMP}/guid-bake.json" "$GITHUB_WORKSPACE" > "${RUNNER_TEMP}/guid-config.json"
+          node scripts/ci/stack-images.mjs resolve \
+            "${RUNNER_TEMP}/guid-config.json" "$GITHUB_WORKSPACE" "${RUNNER_TEMP}/stack-image-digests" \
+            > "${RUNNER_TEMP}/guid-pulls.tsv"
+          [ "$(wc -l < "${RUNNER_TEMP}/guid-pulls.tsv")" -eq 5 ] || { echo "::error::expected 5 images, resolved $(wc -l < "${RUNNER_TEMP}/guid-pulls.tsv")"; exit 1; }
+          while IFS=$'\t' read -r local remote; do
+            for attempt in 1 2 3 4; do
+              if docker pull -q "$remote"; then break; fi
+              [ "$attempt" -lt 4 ] || { echo "::error::could not pull $remote"; exit 1; }
+              echo "pull of $remote failed (attempt $attempt), retrying"
+              sleep $((attempt * 10))
+            done
+            docker tag "$remote" "$local"
+            digests="$(docker image inspect --format '{{join .RepoDigests " "}}' "$local")"
+            [[ " $digests " == *"@${remote##*@} "* ]] || { echo "::error::$local is not $remote (has: $digests)"; exit 1; }
+            echo "  ✓ $local = $remote"
+          done < "${RUNNER_TEMP}/guid-pulls.tsv"
+
+      - uses: docker/setup-buildx-action@v4
+        if: env.BUILT != 'true'
+        id: buildx
+        with:
+          driver-opts: image=ghcr.io/elitea-ng/buildkit@sha256:28a898719c18a33f4e8000685287fa36fd0dd9560c6440227d3a732d79bb41d8
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
+
+      - name: Build this commit's five images (shared layer cache, read only)
+        if: env.BUILT != 'true'
+        uses: docker/bake-action@v7
+        with:
+          source: .
+          builder: ${{ steps.buildx.outputs.name }}
+          files: docker-bake.hcl
+          targets: |
+            elitea-main
+            elitea-subapp-host
+            elitea-deepwiki-engine-native
+            elitea-inventory-engine
+            elitea-vector
+          load: true
+          provenance: false
+          set: |
+            *.platform=linux/amd64
+            elitea-main.target=e2e
+            elitea-main.tags=ghcr.io/elitea-ng/elitea-main:kind-guid
+            elitea-main.cache-from=type=registry,ref=ghcr.io/elitea-ng/ci-cache-elitea-main:linux-amd64
+            elitea-main.cache-to=
+            elitea-subapp-host.tags=ghcr.io/elitea-ng/elitea-subapp-host:kind-guid
+            elitea-subapp-host.cache-from=type=registry,ref=ghcr.io/elitea-ng/ci-cache-elitea-subapp-host:linux-amd64
+            elitea-subapp-host.cache-to=
+            elitea-deepwiki-engine-native.tags=ghcr.io/elitea-ng/elitea-deepwiki-engine-native:kind-guid
+            elitea-deepwiki-engine-native.cache-from=type=registry,ref=ghcr.io/elitea-ng/ci-cache-elitea-deepwiki-engine-native:linux-amd64
+            elitea-deepwiki-engine-native.cache-to=
+            elitea-inventory-engine.tags=ghcr.io/elitea-ng/elitea-inventory-engine:kind-guid
+            elitea-inventory-engine.cache-from=type=registry,ref=ghcr.io/elitea-ng/ci-cache-elitea-inventory-engine:linux-amd64
+            elitea-inventory-engine.cache-to=
+            elitea-vector.tags=ghcr.io/elitea-ng/elitea-vector:kind-guid
+            elitea-vector.cache-from=type=registry,ref=ghcr.io/elitea-ng/ci-cache-elitea-vector:linux-amd64
+            elitea-vector.cache-to=
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          package-manager-cache: false
+
+      - name: Pin Helm to the version helm-lint renders with
+        uses: azure/setup-helm@v5
+        with:
+          version: v4.3.3
+
+      - name: The runtime-material minting needs python3 'cryptography'
+        run: python3 -c "import cryptography" 2>/dev/null || python3 -m pip install --quiet --break-system-packages cryptography
+
+      - name: Create the kind cluster
+        uses: helm/kind-action@v1
+        with:
+          version: v0.33.0
+          node_image: mirror.gcr.io/kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
+          cluster_name: elitea-kind
+          wait: 180s
+
+      # Installs the OLD release with its own scripts and images, upgrades to
+      # this tree's chart with `helm upgrade --timeout`, and asserts.
+      - name: Run the leg (${{ matrix.case }} from ${{ matrix.from }})
+        env:
+          KIND_ENGINE: docker
+          KIND_CLUSTER: elitea-kind
+          GUID_UPGRADE_NEW_TAG: kind-guid
+          LEG_FROM: ${{ matrix.from }}
+          LEG_CASE: ${{ matrix.case }}
+        run: node scripts/ci/guid-upgrade-kind.mjs --from "$LEG_FROM" --case "$LEG_CASE"
+
+      - name: Upload the logs of the leg
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: guid-upgrade-kind-${{ matrix.case }}-${{ matrix.from }}
+          path: ${{ env.GUID_UPGRADE_OUT }}
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Delete the cluster
+        if: always()
+        env:
+          KIND_ENGINE: docker
+        run: kind delete cluster --name elitea-kind || true
+
+  compose:
+    name: ${{ matrix.name }}
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.compose) }}
+    env:
+      GUID_UPGRADE_OUT: ${{ github.workspace }}/guid-upgrade-out
+    steps:
+      - name: The build-once images for this commit did not fail
+        env:
+          WEB: ${{ inputs.web-images }}
+          STACK: ${{ inputs.stack-images }}
+        run: |
+          for result in "$WEB" "$STACK"; do
+            case "$result" in
+              "" | success | skipped) ;;
+              *) echo "::error::ci-build-once.yml did not build this commit's images (web-images: ${WEB}, stack-images: ${STACK})"; exit 1 ;;
+            esac
+          done
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/dockerhub-mirror
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      # This commit's stack, `:standalone`. The script keeps them as `:new`
+      # and puts the release's published images under the same names for the
+      # first `up`.
+      - name: Stack images for this commit (pulled by digest; built here on a fork)
+        uses: ./.github/actions/stack-images
+        with:
+          built: ${{ inputs.web-images == 'success' && inputs.stack-images == 'success' }}
+          compose-files: |
+            docker-compose.standalone-full.yml
+            docker-compose.standalone-rust-agent.yml
+          cache-hcl: |
+            ci/bake-cache.hcl
+            ci/bake-cache-rust.hcl
+          targets: standalone-rust
+          mount-cache-suffix: rust
+      - name: Run the leg (from ${{ matrix.from }})
+        env:
+          COMPOSE_BIN: docker compose
+          STANDALONE_PROJECT: elitea-upgrade-ci
+          LEG_FROM: ${{ matrix.from }}
+        run: node scripts/ci/guid-upgrade-compose.mjs --from "$LEG_FROM"
+      - name: Upload the logs of the leg
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: guid-upgrade-compose-${{ matrix.from }}
+          path: ${{ env.GUID_UPGRADE_OUT }}
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Take the stack down
+        if: always()
+        run: docker compose -p elitea-upgrade-ci -f deploy/docker-compose.standalone-full.yml down -v --remove-orphans || true
