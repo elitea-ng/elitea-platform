@@ -77,7 +77,7 @@ SELECT cleanup, attempts, last_error, completed_at IS NOT NULL,
        claimed_until IS NOT NULL AND claimed_until > now(), next_attempt_at > now()
 FROM centry.project_deletions WHERE project_id = $1`, projectID,
 	).Scan(&raw, &entry.Attempts, &entry.LastError, &entry.Completed, &entry.Leased, &entry.BackedOff); err != nil {
-		t.Fatalf("read the cleanup journal of project %d: %v", projectID, err)
+		t.Fatalf("read the cleanup journal of project %s: %v", projectID, err)
 	}
 	if err := json.Unmarshal(raw, &entry.Cleanup); err != nil {
 		t.Fatalf("decode the cleanup journal %s: %v", raw, err)

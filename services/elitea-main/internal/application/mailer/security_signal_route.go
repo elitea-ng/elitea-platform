@@ -54,7 +54,7 @@ type SignalNotice struct {
 	Severity string
 	// Confidence is low, medium or high; empty when the signal has none.
 	Confidence string
-	// ProjectID is the project; 0 is the platform. ProjectName is its name
+	// ProjectID is the project; the zero id is the platform. ProjectName is its name
 	// when the project has one.
 	ProjectID   objectids.ProjectID
 	ProjectName string

@@ -196,7 +196,7 @@ func TestPipelineRunSucceededReachesAWebhookReceiverSignedAndLogged(t *testing.T
 	pipelineRunsRepo := repos.NewPipelineRunsRepo(pool)
 	hook := pipelineruns.NewSettlementHook(pipelineRunsRepo, domainEvents)
 
-	const projectID = "9201"
+	const projectID = "00000000-0000-0000-0000-000000009201"
 	registered, err := webhooksRepo.Create(ctx, projectID, webhook.Webhook{
 		URL:    server.URL,
 		Events: []string{"pipeline.run.succeeded"},
@@ -278,8 +278,8 @@ func TestPipelineRunFailedCarriesTheErrorSummaryToTheReceiver(t *testing.T) {
 	pipelineRunsRepo := repos.NewPipelineRunsRepo(pool)
 	hook := pipelineruns.NewSettlementHook(pipelineRunsRepo, domainEvents)
 
-	// A numeric id: the project vault is keyed by one.
-	const projectID = "9202"
+	// A project GUID: the project vault is keyed by one.
+	const projectID = "00000000-0000-0000-0000-000000009202"
 	registered, err := webhooksRepo.Create(ctx, projectID, webhook.Webhook{
 		URL:    server.URL,
 		Events: []string{"pipeline.run.failed"},
@@ -353,7 +353,7 @@ func TestPipelineRunOutcomeIsNotEmittedTwiceForAReplayedSettlement(t *testing.T)
 	pipelineRunsRepo := repos.NewPipelineRunsRepo(pool)
 	hook := pipelineruns.NewSettlementHook(pipelineRunsRepo, domainEvents)
 
-	const projectID = "9203"
+	const projectID = "00000000-0000-0000-0000-000000009203"
 	registered, err := webhooksRepo.Create(ctx, projectID, webhook.Webhook{
 		URL: server.URL, Events: []string{"pipeline.run.succeeded"}, Secret: "pipeline-replay-secret", Active: true,
 	})

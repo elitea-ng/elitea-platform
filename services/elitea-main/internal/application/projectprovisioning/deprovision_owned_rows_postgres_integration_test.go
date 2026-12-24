@@ -213,7 +213,7 @@ func seedProjectOwnedRows(ctx context.Context, t *testing.T, pool *pgxpool.Pool,
 	}
 	for _, statement := range statements {
 		if _, err := pool.Exec(ctx, statement, projectID); err != nil {
-			t.Fatalf("seed project %d: %v\n%s", projectID, err, statement)
+			t.Fatalf("seed project %s: %v\n%s", projectID, err, statement)
 		}
 	}
 }
@@ -224,7 +224,7 @@ func countOwnedRows(ctx context.Context, t *testing.T, pool *pgxpool.Pool, proje
 	for table, query := range ownedRowTables {
 		var count int
 		if err := pool.QueryRow(ctx, query, projectID).Scan(&count); err != nil {
-			t.Fatalf("count %s for project %d: %v", table, projectID, err)
+			t.Fatalf("count %s for project %s: %v", table, projectID, err)
 		}
 		counts[table] = count
 	}
@@ -278,7 +278,7 @@ func TestDeprovisionRemovesTheProjectOwnedRowsThatHaveNoForeignKey(t *testing.T)
 
 	for table, rows := range countOwnedRows(ctx, t, pool, projectID) {
 		if rows != 0 {
-			t.Errorf("%s kept %d row(s) of the deleted project %d", table, rows, projectID)
+			t.Errorf("%s kept %d row(s) of the deleted project %s", table, rows, projectID)
 		}
 	}
 	for table, rows := range countOwnedRows(ctx, t, pool, bystander) {

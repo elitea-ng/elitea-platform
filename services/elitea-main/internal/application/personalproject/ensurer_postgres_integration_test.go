@@ -389,8 +389,8 @@ func TestEnsureSkipsIdentitiesThatMustNotOwnAPersonalProject(t *testing.T) {
 	pool := newPersonalProjectPool(t)
 	ensurer := newTestEnsurer(t, pool)
 
-	systemByEmail := seedUser(t, pool, "system_user_1@centry.user", "System One")
-	systemByName := seedUser(t, pool, "svc@autotest.local", ":system:project:1:")
+	systemByEmail := seedUser(t, pool, "system_user_"+objectids.ProjectIDFromTestNumber(1).String()+"@centry.user", "System One")
+	systemByName := seedUser(t, pool, "svc@autotest.local", ":system:project:"+objectids.ProjectIDFromTestNumber(1).String()+":")
 	suspended := seedUser(t, pool, "suspended@autotest.local", "Suspended")
 	if _, err := pool.Exec(ctx,
 		`UPDATE public.auth_core__user SET suspended = true WHERE id = $1`, suspended); err != nil {

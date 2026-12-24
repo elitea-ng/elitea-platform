@@ -110,7 +110,7 @@ func TestSecuritySignalMailRefusesFieldsOutsideTheirGrammar(t *testing.T) {
 func TestSecuritySignalCarriesNoFreeText(t *testing.T) {
 	want := map[string]reflect.Kind{
 		"ID": reflect.Int64, "EventID": reflect.String, "Type": reflect.String,
-		"Severity": reflect.String, "Time": reflect.Struct, "ProjectID": reflect.Int64,
+		"Severity": reflect.String, "Time": reflect.Struct, "ProjectID": reflect.Array,
 	}
 	typ := reflect.TypeOf(SecuritySignal{})
 	if typ.NumField() != len(want) {
@@ -120,6 +120,10 @@ func TestSecuritySignalCarriesNoFreeText(t *testing.T) {
 		f := typ.Field(i)
 		if k, ok := want[f.Name]; !ok || f.Type.Kind() != k {
 			t.Fatalf("unexpected field %s %s", f.Name, f.Type)
+		}
+		// A GUID is an array of bytes: the project must be the typed id, not any array.
+		if f.Name == "ProjectID" && f.Type != reflect.TypeFor[objectids.ProjectID]() {
+			t.Fatalf("ProjectID is %s, want objectids.ProjectID", f.Type)
 		}
 	}
 }

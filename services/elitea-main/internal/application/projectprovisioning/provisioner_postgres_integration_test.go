@@ -46,10 +46,7 @@ import (
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
-const (
-	databaseURLEnv  = "ELITEA_TEST_DATABASE_URL"
-	bootstrapSchema = "../../infra/db/migrations/001_initial.sql"
-)
+const databaseURLEnv = "ELITEA_TEST_DATABASE_URL"
 
 // provisioningTemplate names the template database that every test in this
 // package copies. TestMain sets it.
@@ -68,12 +65,6 @@ func TestMain(m *testing.M) {
 		os.Exit(m.Run())
 	}
 
-	bootstrap, err := os.ReadFile(bootstrapSchema)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "read bootstrap schema: %v\n", err)
-		os.Exit(1)
-	}
-
 	ctx, cancel := dbtest.BuildContext(context.Background())
 	adminPool, err := pgxpool.New(ctx, databaseURL)
 	if err != nil {
@@ -81,11 +72,7 @@ func TestMain(m *testing.M) {
 		cancel()
 		os.Exit(1)
 	}
-	templateName, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.Spec{
-		Files:   platformmigrations.Files,
-		Seed:    string(bootstrap),
-		Tenants: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1)},
-	})
+	templateName, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.ConvertedSpec())
 	adminPool.Close()
 	cancel()
 	if err != nil {
@@ -183,8 +170,8 @@ ON CONFLICT (name, mode) DO NOTHING`); err != nil {
 	// The tenant migration ledger must be at head for the new project, not just
 	// for p_1. Without this, `elitea-migrate` would re-apply the corpus.
 	if err := migrate.New(pool, platformmigrations.Files).
-		CheckHead(ctx, migrate.ScopeTenant, fmt.Sprintf("%d", projectID)); err != nil {
-		t.Fatalf("tenant migration head is not applied for project %d: %v", projectID, err)
+		CheckHead(ctx, migrate.ScopeTenant, projectID.String()); err != nil {
+		t.Fatalf("tenant migration head is not applied for project %s: %v", projectID, err)
 	}
 
 	// ── the shared rows ──────────────────────────────────────────────────
@@ -383,7 +370,7 @@ func TestProvisionIsIdempotent(t *testing.T) {
 		t.Fatalf("second provision: %v", err)
 	}
 	if second.ProjectID == first.ProjectID {
-		t.Fatalf("second provision reused project id %d", second.ProjectID)
+		t.Fatalf("second provision reused project id %s", second.ProjectID)
 	}
 	if !equalStrings(schemaTables(ctx, t, pool, projectSchemaName(objectids.ProjectIDFromTestNumber(1))),
 		schemaTables(ctx, t, pool, projectSchemaName(second.ProjectID))) {
@@ -442,7 +429,7 @@ func TestProvisionLeavesNothingBehindWhenAStepFails(t *testing.T) {
 		{"role assignments", `SELECT count(*) FROM public.auth_core__project_user_role WHERE project_id = $1`, projectID},
 		// target_id is TEXT in the ledger, so the id is bound as one.
 		{"tenant ledger rows", `SELECT count(*) FROM elitea_runtime.schema_migrations
-                                WHERE target_kind = 'tenant' AND target_id = $1`, fmt.Sprintf("%d", projectID)},
+                                WHERE target_kind = 'tenant' AND target_id = $1`, projectID.String()},
 	} {
 		var rows int
 		if err := pool.QueryRow(ctx, check.query, check.arg).Scan(&rows); err != nil {
@@ -610,7 +597,7 @@ func TestDeprovisionRemovesEverythingProvisionCreated(t *testing.T) {
 		{"system users", `SELECT count(*) FROM public.auth_core__user WHERE email = $1`,
 			fmt.Sprintf("system_user_%s@centry.user", projectID)},
 		{"tenant ledger rows", `SELECT count(*) FROM elitea_runtime.schema_migrations
-                                WHERE target_kind = 'tenant' AND target_id = $1`, fmt.Sprintf("%d", projectID)},
+                                WHERE target_kind = 'tenant' AND target_id = $1`, projectID.String()},
 	} {
 		var rows int
 		if err := pool.QueryRow(ctx, check.query, check.arg).Scan(&rows); err != nil {
@@ -708,7 +695,7 @@ func bindTokenToProject(ctx context.Context, t *testing.T, pool *pgxpool.Pool, t
 		`INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES ($1, $2)`,
 		tokenID, projectID,
 	); err != nil {
-		t.Fatalf("bind token %s to project %d: %v", tokenUUID, projectID, err)
+		t.Fatalf("bind token %s to project %s: %v", tokenUUID, projectID, err)
 	}
 	return tokenID
 }
@@ -1094,7 +1081,7 @@ CREATE TABLE centry.delete_blocker (
 		t.Fatalf("elitea-migrate preflight fails after a failed delete, so no tenant in this deployment can migrate: %v", err)
 	}
 	if !containsID(eligible, projectID) {
-		t.Errorf("the preflight does not list project %d, so its tenant would never migrate again", projectID)
+		t.Errorf("the preflight does not list project %s, so its tenant would never migrate again", projectID)
 	}
 
 	// The report names the deciding step, and only it: the row delete runs in
@@ -1231,7 +1218,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     idempotency_key, state, desired_state
 ) VALUES ($1, 1, $2, $3, $4, $4, '1', 'principal', 'index.ingest.v1', '1',
           $5, $6, 'tests', $2, 'RUNNING', 'RUNNING')`,
-			[]any{execution, "command-" + execution, fmt.Sprintf("%d", projectID), projectID, bundle, digest}},
+			[]any{execution, "command-" + execution, projectID.String(), projectID, bundle, digest}},
 
 		{"execution claim", `
 INSERT INTO elitea_runtime.execution_claims (
