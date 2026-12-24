@@ -54,6 +54,7 @@ describe('the GUID upgrade page', () => {
   it('has the parts of an upgrade', () => {
     for (const title of [
       'The short version',
+      'Before you start',
       'What to do',
       'What the job needs',
       'What it does, step by step',
@@ -62,7 +63,9 @@ describe('the GUID upgrade page', () => {
       'When the upgrade stops',
       'Decided without a question',
       'A job that is killed',
+      'The way back',
       'After the swap',
+      'What people notice',
       'Values',
     ]) {
       section(title);
@@ -171,7 +174,7 @@ describe('the GUID upgrade page', () => {
     const table = rows(section('When the upgrade stops'));
     assert.ok(table.length >= 6);
     const text = section('When the upgrade stops');
-    for (const stop of ['does not open', 'same GUID', 'audit export', 'digest', 'DeepWiki or Inventory', 'agent-state']) {
+    for (const stop of ['does not open', 'same GUID', 'audit export', 'required reference', 'DeepWiki or Inventory', 'agent-state']) {
       assert.ok(text.toLowerCase().includes(stop.toLowerCase()), `no stop about "${stop}"`);
     }
   });
@@ -186,5 +189,18 @@ describe('the GUID upgrade page', () => {
     for (const flag of ['-confirm-switch', '-mapping-file', '-no-mapping-file', '-streams-empty', '-no-budget-counters', '-allow-deferred', '-compare-url', '-public-project']) {
       assert.ok(!PAGE.includes(flag), `the page names ${flag}, which an operator no longer gives`);
     }
+  });
+  it('states the facts of the checklist and of the users part from the code', () => {
+    const minimum = /ContractMinimum\s*=\s*"([\d.]+)"/.exec(read('services/elitea-main/internal/clientversion/clientversion.go'))?.[1];
+    assert.ok(minimum, 'the minimum client version was not found');
+    for (const part of ['Before you start', 'What people notice']) {
+      assert.ok(section(part).includes(minimum), `"${part}" does not name the minimum app version ${minimum}`);
+      assert.ok(section(part).includes('426'), `"${part}" does not name the 426 answer`);
+    }
+    assert.match(boundsGo, /AuditBound:\s+900 \* time\.Second/);
+    assert.ok(section('Before you start').includes('15 minutes'), 'the audit wait of 900 seconds is 15 minutes');
+    assert.match(section('Before you start'), /2\.5 times/);
+    assert.match(read('services/elitea-main/internal/infra/db/repos/upgrade_presentation.go'), /UpgradeCancelReason = "platform_upgrade"/);
+    assert.ok(PAGE.includes('platform_upgrade'));
   });
 });
