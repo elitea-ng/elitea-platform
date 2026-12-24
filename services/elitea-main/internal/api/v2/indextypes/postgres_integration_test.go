@@ -14,11 +14,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	platformapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/indextypes"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsvc"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimecomposition"
 	"github.com/jackc/pgx/v5"
@@ -59,79 +61,103 @@ func TestCurrentIndexTypesHTTPPostgresRBACAndTenantMatrix(t *testing.T) {
 	}{
 		{
 			name:       "project admin",
-			projectID:  "1",
+			projectID:  testProject(1),
 			userID:     "17",
 			wantStatus: http.StatusOK,
 		},
 		{
 			name:       "project viewer",
-			projectID:  "1",
+			projectID:  testProject(1),
 			userID:     "11",
 			wantStatus: http.StatusOK,
 		},
 		{
 			name:       "project editor",
-			projectID:  "1",
+			projectID:  testProject(1),
 			userID:     "16",
 			wantStatus: http.StatusOK,
 		},
 		{
 			name:       "other project viewer",
-			projectID:  "2",
+			projectID:  testProject(2),
 			userID:     "12",
 			wantStatus: http.StatusOK,
 		},
 		{
 			name:       "cross-project membership",
-			projectID:  "2",
+			projectID:  testProject(2),
 			userID:     "11",
 			wantStatus: http.StatusForbidden,
 		},
 		{
 			name:       "project role without permission",
-			projectID:  "1",
+			projectID:  testProject(1),
 			userID:     "13",
 			wantStatus: http.StatusForbidden,
 		},
 		{
 			name:       "custom role with exact permission",
-			projectID:  "1",
+			projectID:  testProject(1),
 			userID:     "18",
 			wantStatus: http.StatusOK,
 		},
 		{
 			name:       "nonmember",
-			projectID:  "1",
+			projectID:  testProject(1),
 			userID:     "19",
 			wantStatus: http.StatusForbidden,
 		},
 		{
 			name:       "dual-project member in project one",
-			projectID:  "1",
+			projectID:  testProject(1),
 			userID:     "20",
 			wantStatus: http.StatusOK,
 		},
 		{
 			name:       "dual-project member in project two",
-			projectID:  "2",
+			projectID:  testProject(2),
 			userID:     "20",
 			wantStatus: http.StatusOK,
 		},
 		{
 			name:       "suspended principal",
-			projectID:  "1",
+			projectID:  testProject(1),
 			userID:     "14",
 			wantStatus: http.StatusUnauthorized,
 		},
 		{
 			name:       "platform admin does not inherit project access",
-			projectID:  "1",
+			projectID:  testProject(1),
 			userID:     "15",
 			wantStatus: http.StatusForbidden,
 		},
 		{
+			name:       "a project number answers like an unknown GUID",
+			projectID:  "1",
+			userID:     "11",
+			wantStatus: http.StatusForbidden,
+		},
+		{
+			name:       "upper case answers like an unknown GUID",
+			projectID:  strings.ToUpper(testProject(1)),
+			userID:     "11",
+			wantStatus: http.StatusForbidden,
+		},
+		{
+			name:       "the nil GUID answers like an unknown GUID",
+			projectID:  "00000000-0000-0000-0000-000000000000",
+			userID:     "11",
+			wantStatus: http.StatusForbidden,
+		},
+		{
+			name:       "an unknown GUID",
+			projectID:  testProject(9),
+			userID:     "11",
+			wantStatus: http.StatusForbidden,
+		},
+		{
 			name:       "suspended project",
-			projectID:  "3",
+			projectID:  testProject(3),
 			userID:     "11",
 			wantStatus: http.StatusForbidden,
 		},
@@ -284,21 +310,24 @@ func newCurrentIndexTypesPostgresPool(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
+// testProject is the GUID text of project number n of the fixture.
+func testProject(n uint64) string { return objectids.ProjectIDFromTestNumber(n).String() }
+
 func prepareCurrentIndexTypesRBAC(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	if _, err := pool.Exec(ctx, `
+	if _, err := pool.Exec(ctx, currentIndexTypesSQL(t, `
 CREATE SCHEMA centry;
 CREATE TABLE centry.project (
-    id INTEGER PRIMARY KEY,
+    id UUID PRIMARY KEY,
     suspended BOOLEAN NOT NULL DEFAULT FALSE
 );
 INSERT INTO centry.project (id, suspended) VALUES
-    (1, FALSE),
-    (2, FALSE),
-    (3, TRUE);
+    ('@P1@', FALSE),
+    ('@P2@', FALSE),
+    ('@P3@', TRUE);
 
 CREATE TABLE public.auth_core__user (
     id INTEGER PRIMARY KEY,
@@ -338,63 +367,79 @@ INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES (15, 1);
 
 CREATE TABLE public.auth_core__project_role (
     id INTEGER PRIMARY KEY,
-    project_id INTEGER NOT NULL,
+    project_id UUID NOT NULL,
     name TEXT NOT NULL
 );
 CREATE TABLE public.auth_core__project_role_permission (
-    project_id INTEGER NOT NULL,
+    project_id UUID NOT NULL,
     role_id INTEGER NOT NULL,
     permission TEXT NOT NULL
 );
 CREATE TABLE public.auth_core__project_user_role (
-    project_id INTEGER NOT NULL,
+    project_id UUID NOT NULL,
     user_id INTEGER NOT NULL,
     role_id INTEGER NOT NULL
 );
 INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES
-    (101, 1, 'viewer'),
-    (102, 1, 'editor'),
-    (103, 1, 'restricted'),
-    (104, 1, 'admin'),
-    (105, 1, 'custom_index_types_reader'),
-    (201, 2, 'viewer'),
-    (202, 2, 'editor'),
-    (301, 3, 'viewer');
+    (101, '@P1@', 'viewer'),
+    (102, '@P1@', 'editor'),
+    (103, '@P1@', 'restricted'),
+    (104, '@P1@', 'admin'),
+    (105, '@P1@', 'custom_index_types_reader'),
+    (201, '@P2@', 'viewer'),
+    (202, '@P2@', 'editor'),
+    (301, '@P3@', 'viewer');
 INSERT INTO public.auth_core__project_role_permission (
     project_id, role_id, permission
 ) VALUES
-    (1, 101, 'models.applications.index_types.details'),
-    (1, 102, 'models.applications.index_types.details'),
-    (1, 103, 'models.applications.details'),
-    (1, 104, 'models.applications.index_types.details'),
-    (1, 105, 'models.applications.index_types.details'),
-    (2, 201, 'models.applications.index_types.details'),
-    (2, 202, 'models.applications.index_types.details'),
-    (3, 301, 'models.applications.index_types.details');
+    ('@P1@', 101, 'models.applications.index_types.details'),
+    ('@P1@', 102, 'models.applications.index_types.details'),
+    ('@P1@', 103, 'models.applications.details'),
+    ('@P1@', 104, 'models.applications.index_types.details'),
+    ('@P1@', 105, 'models.applications.index_types.details'),
+    ('@P2@', 201, 'models.applications.index_types.details'),
+    ('@P2@', 202, 'models.applications.index_types.details'),
+    ('@P3@', 301, 'models.applications.index_types.details');
 INSERT INTO public.auth_core__project_user_role (
     project_id, user_id, role_id
 ) VALUES
-    (1, 11, 101),
-    (1, 13, 103),
-    (1, 14, 101),
-    (1, 16, 102),
-    (1, 17, 104),
-    (1, 18, 105),
-    (1, 20, 102),
-    (2, 12, 201),
-    (2, 20, 202),
-    (3, 11, 301);
+    ('@P1@', 11, 101),
+    ('@P1@', 13, 103),
+    ('@P1@', 14, 101),
+    ('@P1@', 16, 102),
+    ('@P1@', 17, 104),
+    ('@P1@', 18, 105),
+    ('@P1@', 20, 102),
+    ('@P2@', 12, 201),
+    ('@P2@', 20, 202),
+    ('@P3@', 11, 301);
 
-CREATE SCHEMA p_1;
-CREATE SCHEMA p_2;
-CREATE SCHEMA p_3;
-CREATE TABLE p_1.index_types_canary (value TEXT NOT NULL);
-CREATE TABLE p_2.index_types_canary (value TEXT NOT NULL);
-CREATE TABLE p_3.index_types_canary (value TEXT NOT NULL);
-INSERT INTO p_1.index_types_canary VALUES ('tenant-one-canary');
-INSERT INTO p_2.index_types_canary VALUES ('tenant-two-canary');
-INSERT INTO p_3.index_types_canary VALUES ('suspended-project-canary');
-`); err != nil {
+CREATE SCHEMA @S1@;
+CREATE SCHEMA @S2@;
+CREATE SCHEMA @S3@;
+CREATE TABLE @S1@.index_types_canary (value TEXT NOT NULL);
+CREATE TABLE @S2@.index_types_canary (value TEXT NOT NULL);
+CREATE TABLE @S3@.index_types_canary (value TEXT NOT NULL);
+INSERT INTO @S1@.index_types_canary VALUES ('tenant-one-canary');
+INSERT INTO @S2@.index_types_canary VALUES ('tenant-two-canary');
+INSERT INTO @S3@.index_types_canary VALUES ('suspended-project-canary');
+`)); err != nil {
 		t.Fatalf("prepare current index-types PostgreSQL fixture: %v", err)
 	}
+}
+
+// currentIndexTypesSQL puts the project GUIDs and the schema names of the
+// three test projects into the fixture.
+func currentIndexTypesSQL(t *testing.T, text string) string {
+	t.Helper()
+	pairs := make([]string, 0, 12)
+	for number := uint64(1); number <= 3; number++ {
+		project := objectids.ProjectIDFromTestNumber(number)
+		schema, err := tenantschema.Name(project.String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		pairs = append(pairs, fmt.Sprintf("@P%d@", number), project.String(), fmt.Sprintf("@S%d@", number), schema)
+	}
+	return strings.NewReplacer(pairs...).Replace(text)
 }
