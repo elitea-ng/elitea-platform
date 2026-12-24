@@ -8,7 +8,7 @@ package sqlcgen
 import (
 	"context"
 
-	objectids "github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const getActivePATPrincipalByID = `-- name: GetActivePATPrincipalByID :one
@@ -16,7 +16,9 @@ SELECT
     token.id AS token_id,
     owner.id AS user_id,
     COALESCE(owner.email, '')::text AS email,
-    binding.project_id,
+    -- A LEFT JOIN column: NULL for an unbound token. The cast keeps sqlc from
+    -- typing it as a plain id, which could not read the NULL.
+    binding.project_id::uuid AS project_id,
     (bound_project.suspended IS FALSE
         AND bound_project.create_success IS TRUE)::boolean AS bound_project_active
 FROM public.auth_core__token AS token
@@ -31,11 +33,11 @@ WHERE token.id = $1::integer
 `
 
 type GetActivePATPrincipalByIDRow struct {
-	TokenID            int32               `db:"token_id" json:"token_id"`
-	UserID             int32               `db:"user_id" json:"user_id"`
-	Email              string              `db:"email" json:"email"`
-	ProjectID          objectids.ProjectID `db:"project_id" json:"project_id"`
-	BoundProjectActive bool                `db:"bound_project_active" json:"bound_project_active"`
+	TokenID            int32       `db:"token_id" json:"token_id"`
+	UserID             int32       `db:"user_id" json:"user_id"`
+	Email              string      `db:"email" json:"email"`
+	ProjectID          pgtype.UUID `db:"project_id" json:"project_id"`
+	BoundProjectActive bool        `db:"bound_project_active" json:"bound_project_active"`
 }
 
 // The project binding is reloaded with the principal, exactly as

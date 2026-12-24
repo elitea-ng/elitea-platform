@@ -147,7 +147,9 @@ SELECT
     token.id AS token_id,
     owner.id AS user_id,
     COALESCE(owner.email, '')::text AS email,
-    binding.project_id,
+    -- A LEFT JOIN column: NULL for an unbound token. The cast keeps sqlc from
+    -- typing it as a plain id, which could not read the NULL.
+    binding.project_id::uuid AS project_id,
     (bound_project.suspended IS FALSE
         AND bound_project.create_success IS TRUE)::boolean AS bound_project_active,
     token.admin_access,
@@ -169,15 +171,15 @@ WHERE token.id = $1::integer
 `
 
 type GetActivePATPrincipalByIDForSecretRow struct {
-	TokenID            int32               `db:"token_id" json:"token_id"`
-	UserID             int32               `db:"user_id" json:"user_id"`
-	Email              string              `db:"email" json:"email"`
-	ProjectID          objectids.ProjectID `db:"project_id" json:"project_id"`
-	BoundProjectActive bool                `db:"bound_project_active" json:"bound_project_active"`
-	AdminAccess        string              `db:"admin_access" json:"admin_access"`
-	AdminScopes        []string            `db:"admin_scopes" json:"admin_scopes"`
-	SecretHash         []byte              `db:"secret_hash" json:"secret_hash"`
-	Purpose            *string             `db:"purpose" json:"purpose"`
+	TokenID            int32       `db:"token_id" json:"token_id"`
+	UserID             int32       `db:"user_id" json:"user_id"`
+	Email              string      `db:"email" json:"email"`
+	ProjectID          pgtype.UUID `db:"project_id" json:"project_id"`
+	BoundProjectActive bool        `db:"bound_project_active" json:"bound_project_active"`
+	AdminAccess        string      `db:"admin_access" json:"admin_access"`
+	AdminScopes        []string    `db:"admin_scopes" json:"admin_scopes"`
+	SecretHash         []byte      `db:"secret_hash" json:"secret_hash"`
+	Purpose            *string     `db:"purpose" json:"purpose"`
 }
 
 // The v2 validator's single query (issue 2960): the same principal row as
@@ -206,7 +208,9 @@ SELECT
     token.id AS token_id,
     owner.id AS user_id,
     COALESCE(owner.email, '')::text AS email,
-    binding.project_id,
+    -- A LEFT JOIN column: NULL for an unbound token. The cast keeps sqlc from
+    -- typing it as a plain id, which could not read the NULL.
+    binding.project_id::uuid AS project_id,
     (bound_project.suspended IS FALSE
         AND bound_project.create_success IS TRUE)::boolean AS bound_project_active,
     token.admin_access,
@@ -227,13 +231,13 @@ WHERE token.uuid = $1::text
 `
 
 type GetActivePATPrincipalByUUIDRow struct {
-	TokenID            int32               `db:"token_id" json:"token_id"`
-	UserID             int32               `db:"user_id" json:"user_id"`
-	Email              string              `db:"email" json:"email"`
-	ProjectID          objectids.ProjectID `db:"project_id" json:"project_id"`
-	BoundProjectActive bool                `db:"bound_project_active" json:"bound_project_active"`
-	AdminAccess        string              `db:"admin_access" json:"admin_access"`
-	AdminScopes        []string            `db:"admin_scopes" json:"admin_scopes"`
+	TokenID            int32       `db:"token_id" json:"token_id"`
+	UserID             int32       `db:"user_id" json:"user_id"`
+	Email              string      `db:"email" json:"email"`
+	ProjectID          pgtype.UUID `db:"project_id" json:"project_id"`
+	BoundProjectActive bool        `db:"bound_project_active" json:"bound_project_active"`
+	AdminAccess        string      `db:"admin_access" json:"admin_access"`
+	AdminScopes        []string    `db:"admin_scopes" json:"admin_scopes"`
 }
 
 // This is the single query the credential validator runs for every request.
@@ -311,7 +315,9 @@ SELECT
     token.expires,
     COALESCE(token.user_id, 0)::integer AS user_id,
     token.name,
-    binding.project_id,
+    -- A LEFT JOIN column: NULL for an unbound token. The cast keeps sqlc from
+    -- typing it as a plain id, which could not read the NULL.
+    binding.project_id::uuid AS project_id,
     token.admin_access,
     token.admin_scopes,
     (token.secret_hash IS NOT NULL)::boolean AS hashed
@@ -330,15 +336,15 @@ type GetOwnedPATParams struct {
 }
 
 type GetOwnedPATRow struct {
-	ID          int32               `db:"id" json:"id"`
-	Uuid        *string             `db:"uuid" json:"uuid"`
-	Expires     pgtype.Timestamp    `db:"expires" json:"expires"`
-	UserID      int32               `db:"user_id" json:"user_id"`
-	Name        *string             `db:"name" json:"name"`
-	ProjectID   objectids.ProjectID `db:"project_id" json:"project_id"`
-	AdminAccess string              `db:"admin_access" json:"admin_access"`
-	AdminScopes []string            `db:"admin_scopes" json:"admin_scopes"`
-	Hashed      bool                `db:"hashed" json:"hashed"`
+	ID          int32            `db:"id" json:"id"`
+	Uuid        *string          `db:"uuid" json:"uuid"`
+	Expires     pgtype.Timestamp `db:"expires" json:"expires"`
+	UserID      int32            `db:"user_id" json:"user_id"`
+	Name        *string          `db:"name" json:"name"`
+	ProjectID   pgtype.UUID      `db:"project_id" json:"project_id"`
+	AdminAccess string           `db:"admin_access" json:"admin_access"`
+	AdminScopes []string         `db:"admin_scopes" json:"admin_scopes"`
+	Hashed      bool             `db:"hashed" json:"hashed"`
 }
 
 func (q *Queries) GetOwnedPAT(ctx context.Context, arg GetOwnedPATParams) (GetOwnedPATRow, error) {
@@ -365,7 +371,9 @@ SELECT
     token.expires,
     COALESCE(token.user_id, 0)::integer AS user_id,
     token.name,
-    binding.project_id,
+    -- A LEFT JOIN column: NULL for an unbound token. The cast keeps sqlc from
+    -- typing it as a plain id, which could not read the NULL.
+    binding.project_id::uuid AS project_id,
     token.admin_access,
     token.admin_scopes,
     (token.secret_hash IS NOT NULL)::boolean AS hashed
@@ -381,15 +389,15 @@ ORDER BY token.id
 `
 
 type ListOwnedPATsRow struct {
-	ID          int32               `db:"id" json:"id"`
-	Uuid        *string             `db:"uuid" json:"uuid"`
-	Expires     pgtype.Timestamp    `db:"expires" json:"expires"`
-	UserID      int32               `db:"user_id" json:"user_id"`
-	Name        *string             `db:"name" json:"name"`
-	ProjectID   objectids.ProjectID `db:"project_id" json:"project_id"`
-	AdminAccess string              `db:"admin_access" json:"admin_access"`
-	AdminScopes []string            `db:"admin_scopes" json:"admin_scopes"`
-	Hashed      bool                `db:"hashed" json:"hashed"`
+	ID          int32            `db:"id" json:"id"`
+	Uuid        *string          `db:"uuid" json:"uuid"`
+	Expires     pgtype.Timestamp `db:"expires" json:"expires"`
+	UserID      int32            `db:"user_id" json:"user_id"`
+	Name        *string          `db:"name" json:"name"`
+	ProjectID   pgtype.UUID      `db:"project_id" json:"project_id"`
+	AdminAccess string           `db:"admin_access" json:"admin_access"`
+	AdminScopes []string         `db:"admin_scopes" json:"admin_scopes"`
+	Hashed      bool             `db:"hashed" json:"hashed"`
 }
 
 // The LEFT JOIN onto elitea_identity.token_project_binding is what lets a user

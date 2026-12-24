@@ -12,7 +12,9 @@ SELECT
     token.expires,
     COALESCE(token.user_id, 0)::integer AS user_id,
     token.name,
-    binding.project_id,
+    -- A LEFT JOIN column: NULL for an unbound token. The cast keeps sqlc from
+    -- typing it as a plain id, which could not read the NULL.
+    binding.project_id::uuid AS project_id,
     token.admin_access,
     token.admin_scopes,
     (token.secret_hash IS NOT NULL)::boolean AS hashed
@@ -33,7 +35,9 @@ SELECT
     token.expires,
     COALESCE(token.user_id, 0)::integer AS user_id,
     token.name,
-    binding.project_id,
+    -- A LEFT JOIN column: NULL for an unbound token. The cast keeps sqlc from
+    -- typing it as a plain id, which could not read the NULL.
+    binding.project_id::uuid AS project_id,
     token.admin_access,
     token.admin_scopes,
     (token.secret_hash IS NOT NULL)::boolean AS hashed
@@ -132,7 +136,9 @@ SELECT
     token.id AS token_id,
     owner.id AS user_id,
     COALESCE(owner.email, '')::text AS email,
-    binding.project_id,
+    -- A LEFT JOIN column: NULL for an unbound token. The cast keeps sqlc from
+    -- typing it as a plain id, which could not read the NULL.
+    binding.project_id::uuid AS project_id,
     (bound_project.suspended IS FALSE
         AND bound_project.create_success IS TRUE)::boolean AS bound_project_active,
     token.admin_access,
@@ -160,7 +166,9 @@ SELECT
     token.id AS token_id,
     owner.id AS user_id,
     COALESCE(owner.email, '')::text AS email,
-    binding.project_id,
+    -- A LEFT JOIN column: NULL for an unbound token. The cast keeps sqlc from
+    -- typing it as a plain id, which could not read the NULL.
+    binding.project_id::uuid AS project_id,
     (bound_project.suspended IS FALSE
         AND bound_project.create_success IS TRUE)::boolean AS bound_project_active,
     token.admin_access,
