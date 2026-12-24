@@ -7,6 +7,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	vectorv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/vector/v1"
 )
 
 // Status is the state of the GUID keys in the vector store.
@@ -118,4 +120,23 @@ SELECT project_id, last_error FROM elitea_runtime.vector_guid_projects
 		return status, fmt.Errorf("vector guids: read the errors: %w", err)
 	}
 	return status, nil
+}
+
+// CountPoints counts the points of the given projects, over every source and
+// namespace, with the listing that the pass uses. It only reads. The listing
+// needs a valid GUID in the request and does not use it for the count.
+func CountPoints(ctx context.Context, vectors Vectors, projects []int64, guid string) (int64, error) {
+	var total int64
+	for _, id := range projects {
+		callCtx, cancel := context.WithTimeout(ctx, callTimeout)
+		response, err := vectors.ListGuidKeyWork(callCtx, &vectorv1.ListGuidKeyWorkRequest{ProjectId: id, ProjectGuid: guid})
+		cancel()
+		if err != nil {
+			return 0, fmt.Errorf("vector guids: count the points of project %d: %w", id, err)
+		}
+		for _, group := range response.GetGroups() {
+			total += int64(group.GetPoints())
+		}
+	}
+	return total, nil
 }
