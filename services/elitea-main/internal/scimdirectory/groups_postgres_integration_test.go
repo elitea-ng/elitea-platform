@@ -16,10 +16,11 @@ package scimdirectory
 import (
 	"context"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"

@@ -45,6 +45,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // The two authentication methods. They are the values of
@@ -188,7 +190,7 @@ func normalizeName(name string) (string, error) {
 // Principal is the identity a SCIM request runs as. It is a CLIENT, not a user,
 // and it carries no user id on purpose.
 type Principal struct {
-	ID     int64
+	ID     objectids.ScimClientID
 	Name   string
 	Method string
 }

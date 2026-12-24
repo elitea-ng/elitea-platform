@@ -149,7 +149,7 @@ func RecordSignInFailure(request *http.Request, plane SignInPlane, failure SignI
 		Plane:  string(plane),
 	}
 	if failure.UserID.Valid() {
-		refusal.UserID = failure.UserID
+		refusal.UserGUID = failure.UserID
 	} else {
 		refusal.AccountIdentifier = failure.AccountIdentifier
 	}

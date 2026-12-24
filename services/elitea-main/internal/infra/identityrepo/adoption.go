@@ -29,6 +29,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -67,7 +68,7 @@ func AdoptionGuard(userID string, patternsParam, adoptParam int) string {
 }
 
 // accountAdoptable evaluates AdoptionGuard for one existing row.
-func accountAdoptable(ctx context.Context, tx pgx.Tx, userID int32, adoptSCIMUsers bool) (bool, error) {
+func accountAdoptable(ctx context.Context, tx pgx.Tx, userID objectids.UserID, adoptSCIMUsers bool) (bool, error) {
 	var adoptable bool
 	err := tx.QueryRow(ctx,
 		`SELECT `+AdoptionGuard("$1::integer", 2, 3),
