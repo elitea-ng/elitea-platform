@@ -742,7 +742,8 @@ func TestPostgresVectorClaimTokenParallelReadAndWriteAreSerialised(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tx.Exec(ctx, conversationLock, int64(1), m.conversationUUID(1)); err != nil {
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(ctx, conversationLock, objectids.ProjectIDFromTestNumber(1), m.conversationUUID(1)); err != nil {
 		t.Fatal(err)
 	}
 	type answer struct {

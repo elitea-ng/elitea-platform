@@ -141,7 +141,7 @@ func (f *scheduledEvaluationFixture) state(t *testing.T, application int64) (att
 	if err := f.pool.QueryRow(t.Context(), `
 		SELECT attempt, COALESCE(attempt_reason, ''), COALESCE(refusal_code, '')
 		FROM elitea_lifecycle.scheduled_evaluations
-		WHERE tenant_project_id = '00000000-0000-0000-0000-000000000001' AND application_id = $1`, application).Scan(&attempt, &reason, &refusal); err != nil {
+		WHERE tenant_project_id = '00000000-0000-0000-0000-000000000001' AND application_id = $1`, objectids.ApplicationIDFromTestNumber(uint64(application))).Scan(&attempt, &reason, &refusal); err != nil {
 		t.Fatal(err)
 	}
 	return attempt, reason, refusal
@@ -220,7 +220,7 @@ func TestScheduledEvaluationBudgetRefusedPostgres(t *testing.T) {
 	month := time.Date(time.Now().UTC().Year(), time.Now().UTC().Month(), 1, 0, 0, 0, 0, time.UTC)
 	if _, err := f.pool.Exec(t.Context(), `
 		INSERT INTO gateway.llm_budget_accumulators (project_id, scope, scope_id, period_start, period_end, accumulated_cost)
-		VALUES ('00000000-0000-0000-0000-000000000001', 'project', '1', $1::timestamptz, $1::timestamptz + interval '1 month', 5)
+		VALUES ('00000000-0000-0000-0000-000000000001', 'project', '00000000-0000-0000-0000-000000000001', $1::timestamptz, $1::timestamptz + interval '1 month', 5)
 		ON CONFLICT (scope, scope_id, period_start) DO UPDATE SET accumulated_cost = 5`, month); err != nil {
 		t.Fatal(err)
 	}
