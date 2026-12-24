@@ -8,7 +8,7 @@ use serde_json::{Map, Value};
 use crate::toolkits::families::ado::client::{AdoClientError, IntoAdk};
 use crate::toolkits::families::ado::toolset::{
     AdoToolExecutor, AdoToolKind, AdoToolsetError, MAX_IDENTIFIER_BYTES, MAX_TEXT_BYTES,
-    build_toolset, invalid_arguments, optional_bool, optional_id, optional_str,
+    Retargeting, build_toolset, invalid_arguments, optional_bool, optional_id, optional_str,
     optional_string_list, reject_unknown_keys, required_id, required_id_text, required_str, schema,
 };
 use crate::toolkits::mcp_error::McpErrorRedaction;
@@ -40,10 +40,12 @@ pub(crate) enum AdoPlansToolKind {
     GetTestCase,
     GetTestCases,
     GetAllTestCaseFieldsForProject,
+    ListProjects,
 }
 
 impl AdoPlansToolKind {
-    pub(crate) const ALL: [Self; 12] = [
+    pub(crate) const ALL: [Self; 13] = [
+        Self::ListProjects,
         Self::CreateTestPlan,
         Self::DeleteTestPlan,
         Self::GetTestPlan,
@@ -72,6 +74,7 @@ fn optional_fields() -> Value {
 impl AdoToolKind for AdoPlansToolKind {
     fn name(self) -> &'static str {
         match self {
+            Self::ListProjects => "list_projects",
             Self::CreateTestPlan => "create_test_plan",
             Self::DeleteTestPlan => "delete_test_plan",
             Self::GetTestPlan => "get_test_plan",
@@ -89,6 +92,9 @@ impl AdoToolKind for AdoPlansToolKind {
 
     fn description(self) -> &'static str {
         match self {
+            Self::ListProjects => {
+                "List the projects of the organization that the credential reaches. Use it to find the value for the `project` argument of the other tools. Each entry has a `target`, the name to pass; a toolkit with an allowed list shows only the projects on it."
+            }
             Self::CreateTestPlan => {
                 "Create a test plan in Azure DevOps from TestPlanCreateParams JSON with snake_case keys such as name, area_path, iteration, start_date and end_date."
             }
@@ -125,6 +131,7 @@ impl AdoToolKind for AdoPlansToolKind {
     #[allow(clippy::too_many_lines)] // One schema per SDK tool keeps the catalogue auditable.
     fn schema(self) -> Value {
         match self {
+            Self::ListProjects => schema::object(&[], &[]),
             Self::CreateTestPlan => schema::object(
                 &[(
                     "test_plan_create_params",
@@ -284,12 +291,17 @@ impl AdoToolKind for AdoPlansToolKind {
     fn is_read_only(self) -> bool {
         matches!(
             self,
-            Self::GetTestPlan
+            Self::ListProjects
+                | Self::GetTestPlan
                 | Self::GetTestSuite
                 | Self::GetTestCase
                 | Self::GetTestCases
                 | Self::GetAllTestCaseFieldsForProject
         )
+    }
+
+    fn takes_project(self) -> bool {
+        self != Self::ListProjects
     }
 }
 
@@ -310,7 +322,8 @@ pub(in crate::toolkits) fn build_with_client(
     policy: &Arc<ToolAdmissionPolicy>,
     client: Arc<AdoPlansClient>,
 ) -> Result<BasicToolset, AdoToolsetError> {
-    let executor: Arc<dyn AdoToolExecutor<AdoPlansToolKind>> = client;
+    let executor: Arc<dyn AdoToolExecutor<AdoPlansToolKind>> =
+        Arc::new(Retargeting::<AdoPlansToolKind, _>::new(client));
     build_toolset(
         toolkit_name,
         TOOLKIT_TYPE,
@@ -385,6 +398,10 @@ async fn dispatch(
     arguments: &Map<String, Value>,
 ) -> adk_core::Result<Result<Value, AdoClientError>> {
     Ok(match kind {
+        AdoPlansToolKind::ListProjects => {
+            reject_unknown_keys(arguments, &[])?;
+            client.list_projects().await
+        }
         AdoPlansToolKind::CreateTestPlan => {
             reject_unknown_keys(arguments, &["test_plan_create_params"])?;
             client
@@ -533,4 +550,11 @@ pub(crate) fn tool_catalog() -> Vec<(&'static str, bool)> {
         .iter()
         .map(|kind| (kind.name(), false))
         .collect()
+}
+
+/// The argument schema of `list_projects` (#4594), this family's own tool:
+/// what the model is given, and what the toolkit editor lists.
+#[cfg(all(test, feature = "toolkit-office"))]
+pub(in crate::toolkits) fn list_projects_schema() -> Value {
+    AdoPlansToolKind::ListProjects.schema()
 }

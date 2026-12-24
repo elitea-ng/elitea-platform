@@ -3,6 +3,7 @@
 
 use std::fmt::Write as _;
 
+use async_trait::async_trait;
 use futures::StreamExt as _;
 use reqwest::Method;
 use serde_json::{Map, Value, json};
@@ -13,12 +14,14 @@ use crate::toolkits::families::ado::client::{
     invalid_response, resource_exhausted, response_shape_failure,
 };
 use crate::toolkits::families::ado::config::AdoConnection;
+use crate::toolkits::families::ado::toolset::AdoRetarget;
 use crate::toolkits::families::gitlab_org::edit::{EditErrorCode, apply_update};
 use crate::toolkits::families::python_repr::{repr as python_repr, repr_str as python_str_repr};
 
 use super::changes::{self, ChangeOptions};
 use super::config::AdoRepository;
 use super::diff::bounded_file_diff;
+use super::tools::TOOLKIT_TYPE;
 
 const GIT_API: &str = "7.0";
 /// `DEFAULT_MAX_OUTPUT_CHARS` of the SDK's read guard.
@@ -29,6 +32,8 @@ const DIFF_FETCH_CONCURRENCY: usize = 8;
 /// `list_open_pull_requests` reads threads and commits for every PR.
 const MAX_OPEN_PULL_REQUESTS: usize = 100;
 const MAX_FILE_LISTING: usize = 20_000;
+/// The most repositories `list_repositories` returns.
+const MAX_LISTED_REPOSITORIES: usize = 1_000;
 const MAX_INLINE_COMMENTS: usize = 64;
 const ZERO_OBJECT_ID: &str = "0000000000000000000000000000000000000000";
 
@@ -81,6 +86,48 @@ impl AdoReposClient {
             base_branch: repository.base_branch,
             active_branch: Mutex::new(repository.active_branch),
         }
+    }
+
+    /// The repository of the toolkit, when it configures one.
+    fn configured_repository(&self) -> Option<&str> {
+        if self.repository_id.is_empty() {
+            None
+        } else {
+            Some(&self.repository_id)
+        }
+    }
+
+    /// `list_repositories`: the repositories of the project, each with its
+    /// `target` (`project/repository`), id and default branch.
+    pub(crate) async fn list_repositories(&self) -> Result<Value, AdoClientError> {
+        let segments = ["git", "repositories"];
+        let repositories = self
+            .ado
+            .collection(Self::repository_request(&segments))
+            .await?;
+        let mut listed = Vec::new();
+        for repository in repositories.iter().take(MAX_LISTED_REPOSITORIES) {
+            let Some(name) = repository.get("name").and_then(Value::as_str) else {
+                continue;
+            };
+            let project = repository
+                .get("project")
+                .and_then(|project| project.get("name"))
+                .and_then(Value::as_str)
+                .unwrap_or_else(|| self.ado.project());
+            let default_branch = repository
+                .get("defaultBranch")
+                .and_then(Value::as_str)
+                .map(|branch| branch.strip_prefix("refs/heads/").unwrap_or(branch))
+                .unwrap_or_default();
+            listed.push(json!({
+                "target": format!("{project}/{name}"),
+                "name": name,
+                "id": repository.get("id").and_then(Value::as_str),
+                "default_branch": default_branch
+            }));
+        }
+        bounded_output(Value::Array(listed))
     }
 
     pub(crate) async fn active_branch(&self) -> String {
@@ -1074,6 +1121,53 @@ impl AdoReposClient {
                 })
                 .collect(),
         ))
+    }
+}
+
+#[async_trait]
+impl AdoRetarget for AdoReposClient {
+    const TOOL_TYPE: &'static str = TOOLKIT_TYPE;
+
+    fn project(&self) -> &str {
+        self.ado.project()
+    }
+
+    fn repository(&self) -> Option<&str> {
+        self.configured_repository()
+    }
+
+    /// The same client for another project, and repository: its branches
+    /// start on the repository's own default branch, and its active branch is
+    /// its own. `None` is a client with no repository (the list of
+    /// repositories).
+    async fn retarget(
+        &self,
+        project: &str,
+        repository: Option<&str>,
+    ) -> Result<Self, AdoClientError> {
+        let ado = self.ado.for_project(project);
+        let Some(repository) = repository else {
+            return Ok(Self {
+                ado,
+                repository_id: Box::default(),
+                base_branch: self.base_branch.clone(),
+                active_branch: Mutex::new(self.base_branch.clone()),
+            });
+        };
+        let segments = ["git", "repositories", repository];
+        let details = ado.json(Self::repository_request(&segments), false).await?;
+        let branch: Box<str> = details
+            .get("defaultBranch")
+            .and_then(Value::as_str)
+            .map(|branch| branch.strip_prefix("refs/heads/").unwrap_or(branch))
+            .filter(|branch| !branch.is_empty())
+            .map_or_else(|| self.base_branch.clone(), Box::from);
+        Ok(Self {
+            ado,
+            repository_id: repository.into(),
+            base_branch: branch.clone(),
+            active_branch: Mutex::new(branch),
+        })
     }
 }
 

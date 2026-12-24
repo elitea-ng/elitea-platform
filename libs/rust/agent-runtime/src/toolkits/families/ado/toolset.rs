@@ -1,18 +1,22 @@
 //! The ADK tool, selection and argument plumbing the four ADO families share.
 
 use std::fmt;
+use std::marker::PhantomData;
 use std::sync::Arc;
 
 use adk_core::{AdkError, ErrorCategory, ErrorComponent, Tool, ToolContext};
 use adk_tool::BasicToolset;
 use async_trait::async_trait;
 use serde_json::{Map, Value};
+use tokio::sync::Mutex;
 
+use crate::toolkits::families::bitbucket::client::normalize_target;
 use crate::toolkits::invocation::{MaterializedToolsetError, admit_materialized_toolset};
 use crate::toolkits::mcp_error::{McpErrorRedaction, family_visible_from};
 use crate::toolkits::policy::ToolAdmissionPolicy;
+use crate::toolkits::target_scope::required_error;
 
-use super::client::AdoClientError;
+use super::client::{AdoClientError, IntoAdk};
 use super::config::{AdoConfigError, AdoConfigErrorCode};
 
 const MAX_DESCRIPTION_CHARS: usize = 1_000;
@@ -111,6 +115,210 @@ pub(crate) trait AdoToolKind: Copy + Send + Sync + 'static {
     fn description(self) -> &'static str;
     fn schema(self) -> Value;
     fn is_read_only(self) -> bool;
+
+    /// Whether the tool acts inside a project and so takes the `project` of
+    /// the call. Every tool does, except the list of the organization's
+    /// projects.
+    fn takes_project(self) -> bool {
+        true
+    }
+
+    /// Whether the tool also takes the repository of the call
+    /// (`repository_id`). The repository tools do, except the list of
+    /// repositories.
+    fn takes_repository(self) -> bool {
+        false
+    }
+
+    /// The schema the model is given: the tool's own arguments, then the
+    /// `project` of the call (and the `repository_id` of a repository tool),
+    /// as the SDK declares them.
+    fn declared_schema(self) -> Value {
+        if self.takes_project() {
+            with_target_arguments(self.schema(), self.takes_repository())
+        } else {
+            self.schema()
+        }
+    }
+}
+
+/// The SDK's wording of the per-call project (`AdoProjectScope._project_field`
+/// of a toolkit that configures none, which is what the catalogue previews).
+pub(crate) const PROJECT_DESCRIPTION: &str = "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.";
+/// The SDK's wording of the per-call repository of an `ado_repos` tool.
+pub(crate) const REPOSITORY_DESCRIPTION: &str = "Target repository ID or name. Defaults to the first repository of the toolkit, and is required when the toolkit configures none.";
+
+/// `schema` with the optional `project` argument, and `repository_id` when
+/// the tool takes one. A schema without properties is returned as it is.
+pub(crate) fn with_target_arguments(mut schema: Value, repository: bool) -> Value {
+    if let Some(properties) = schema.get_mut("properties").and_then(Value::as_object_mut) {
+        if repository {
+            properties.insert(
+                "repository_id".to_owned(),
+                self::schema::optional_string(REPOSITORY_DESCRIPTION, None),
+            );
+        }
+        properties.insert(
+            "project".to_owned(),
+            self::schema::optional_string(PROJECT_DESCRIPTION, None),
+        );
+    }
+    schema
+}
+
+/// What one family's client gives so a call can run against another project
+/// (and repository) of the same organization: the same credential and
+/// transport, caches of its own.
+#[async_trait]
+pub(crate) trait AdoRetarget: Send + Sync + Sized + 'static {
+    /// The stored toolkit type, for the refusal that names the missing target.
+    const TOOL_TYPE: &'static str;
+
+    /// The project of the toolkit; empty when it configures none.
+    fn project(&self) -> &str;
+
+    /// The repository of the toolkit, when it configures one.
+    fn repository(&self) -> Option<&str> {
+        None
+    }
+
+    /// The same client for `project` and, for a repository family,
+    /// `repository` (`None`: no repository).
+    async fn retarget(
+        &self,
+        project: &str,
+        repository: Option<&str>,
+    ) -> Result<Self, AdoClientError>;
+}
+
+/// The clients of the other projects and repositories a call named, oldest
+/// first. The SDK keeps one per project the same way.
+const OTHER_CLIENTS: usize = 32;
+
+/// Runs every call of a family against the project and repository it names,
+/// else the toolkit's own, else refuses it with the one refusal of the target
+/// resolver (`toolkit.target_required`). A call that names the toolkit's own
+/// target runs on the toolkit's own client.
+pub(crate) struct Retargeting<K, C> {
+    base: Arc<C>,
+    others: Mutex<Vec<((String, String), Arc<C>)>>,
+    kind: PhantomData<fn(K)>,
+}
+
+impl<K, C> Retargeting<K, C> {
+    pub(crate) fn new(base: Arc<C>) -> Self {
+        Self {
+            base,
+            others: Mutex::new(Vec::new()),
+            kind: PhantomData,
+        }
+    }
+}
+
+impl<K, C: AdoRetarget> Retargeting<K, C> {
+    async fn client_for(
+        &self,
+        with_repository: bool,
+        project: Option<String>,
+        repository: Option<String>,
+    ) -> adk_core::Result<Arc<C>> {
+        let own_project = self.base.project();
+        let project = match project {
+            Some(project) => project,
+            None if !own_project.is_empty() => own_project.to_owned(),
+            None => return Err(required_error(C::TOOL_TYPE)),
+        };
+        let same_project = !own_project.is_empty() && project.eq_ignore_ascii_case(own_project);
+        // The repository of the toolkit belongs to the toolkit's project: a
+        // call in another project names its own.
+        let repository = if with_repository {
+            match repository {
+                Some(repository) => Some(repository),
+                None if same_project => self.base.repository().map(str::to_owned),
+                None => None,
+            }
+        } else {
+            None
+        };
+        if with_repository && repository.is_none() {
+            return Err(required_error(C::TOOL_TYPE));
+        }
+        let own = same_project
+            && match (repository.as_deref(), self.base.repository()) {
+                (None, _) => true,
+                (Some(wanted), Some(configured)) => wanted.eq_ignore_ascii_case(configured),
+                (Some(_), None) => false,
+            };
+        if own {
+            return Ok(Arc::clone(&self.base));
+        }
+        let key = (
+            project.to_lowercase(),
+            repository.as_deref().unwrap_or_default().to_lowercase(),
+        );
+        let mut others = self.others.lock().await;
+        if let Some((_, client)) = others.iter().find(|(known, _)| *known == key) {
+            return Ok(Arc::clone(client));
+        }
+        let client = self
+            .base
+            .retarget(&project, repository.as_deref())
+            .await
+            .map_err(IntoAdk::into_adk)?;
+        let client = Arc::new(client);
+        if others.len() >= OTHER_CLIENTS {
+            others.remove(0);
+        }
+        others.push((key, Arc::clone(&client)));
+        Ok(client)
+    }
+}
+
+#[async_trait]
+impl<K, C> AdoToolExecutor<K> for Retargeting<K, C>
+where
+    K: AdoToolKind,
+    C: AdoRetarget + AdoToolExecutor<K>,
+{
+    async fn execute(&self, kind: K, arguments: &Map<String, Value>) -> adk_core::Result<Value> {
+        if !kind.takes_project() {
+            return self.base.execute(kind, arguments).await;
+        }
+        let mut rest = arguments.clone();
+        let project = take_target(&mut rest, "project")?;
+        let repository = if kind.takes_repository() {
+            take_target(&mut rest, "repository_id")?
+        } else {
+            None
+        };
+        let client = self
+            .client_for(kind.takes_repository(), project, repository)
+            .await?;
+        client.execute(kind, &rest).await
+    }
+
+    fn redaction(&self) -> McpErrorRedaction {
+        self.base.redaction()
+    }
+}
+
+/// The project or repository a call names, out of its arguments: `None` for
+/// what a pipeline or a model sends for "not set" (null, blank, `"none"`).
+/// A name is one path segment of the provider's route, never `.` or `..`.
+fn take_target(arguments: &mut Map<String, Value>, key: &str) -> Result<Option<String>, AdkError> {
+    match arguments.remove(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(text)) => {
+            if !bounded_text(&text, MAX_IDENTIFIER_BYTES) || text.chars().any(char::is_control) {
+                return Err(invalid_arguments());
+            }
+            match normalize_target(Some(text.as_str())) {
+                Some(name) if matches!(name.as_str(), "." | "..") => Err(invalid_arguments()),
+                other => Ok(other),
+            }
+        }
+        Some(_) => Err(invalid_arguments()),
+    }
 }
 
 /// One family's dispatcher: arguments already stripped of explicit nulls.
@@ -150,7 +358,7 @@ impl<K: AdoToolKind> Tool for AdoTool<K> {
     }
 
     fn parameters_schema(&self) -> Option<Value> {
-        Some(self.kind.schema())
+        Some(self.kind.declared_schema())
     }
 
     async fn execute(

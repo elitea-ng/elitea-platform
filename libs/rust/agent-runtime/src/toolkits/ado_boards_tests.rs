@@ -38,6 +38,19 @@ fn configuration_normalizes_the_organization_and_never_renders_the_token() {
     );
     assert_eq!(parsed.connection().project(), "Fabrikam Fiber");
     assert_eq!(parsed.limit(), 5);
+    // The project is optional: a call names its own.
+    for none in [
+        json!({"project":null}),
+        json!({"project":""}),
+        json!({"project":" "}),
+    ] {
+        let bare = AdoToolkitConfig::parse(&settings(&none)).expect("a toolkit with no project");
+        assert!(!bare.connection().has_project(), "{none}");
+        assert_eq!(bare.connection().project(), "", "{none}");
+    }
+    let moved = parsed.connection().with_project("Other");
+    assert_eq!(moved.project(), "Other");
+    assert_eq!(moved.organization_text(), "https://dev.azure.com/contoso");
     let server = AdoToolkitConfig::parse(&settings(&json!({
         "ado_configuration":{"organization_url":"https://ado.example.test/tfs/DefaultCollection","token":TOKEN}
     })))
@@ -52,7 +65,7 @@ fn configuration_normalizes_the_organization_and_never_renders_the_token() {
         json!({"ado_configuration":{"organization_url":"https://dev.azure.com/contoso?x=1","token":TOKEN}}),
         json!({"ado_configuration":{"organization_url":"https://dev.azure.com/contoso"}}),
         json!({"ado_configuration":{"organization_url":"https://dev.azure.com/contoso","token":"  "}}),
-        json!({"project":""}),
+        json!({"project":7}),
         json!({"limit":0}),
     ] {
         let Err(error) = AdoToolkitConfig::parse(&settings(&invalid)) else {
@@ -601,7 +614,7 @@ async fn selection_omits_unserved_sdk_tools_and_policy_still_applies() {
     )
     .expect("policy-filtered toolset");
     let served = tools(&blocked).await;
-    assert_eq!(served.len(), 10);
+    assert_eq!(served.len(), 11);
     assert!(served.iter().all(|tool| tool.name() != "delete_work_item"));
     assert!(!tool(&served, "create_work_item").is_read_only());
 
@@ -719,10 +732,10 @@ async fn the_host_tools_are_served_only_with_a_host_and_classified() {
         Arc::new(boards(transport.clone())),
     )
     .expect("toolset");
-    assert_eq!(tools(&none).await.len(), 11);
+    assert_eq!(tools(&none).await.len(), 12);
     let platform = FakePlatform::new();
     let served = host_toolset(&transport, &platform).await;
-    assert_eq!(served.len(), 13);
+    assert_eq!(served.len(), 14);
     let attach = tool(&served, "attach_file_to_work_item");
     assert!(!attach.is_read_only() && !attach.is_concurrency_safe());
     assert!(attach.description().contains("50 MiB"));
