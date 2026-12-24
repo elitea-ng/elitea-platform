@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -26,12 +28,69 @@ const (
 // deletes copies of deleted objects and compares both lists, or removes the
 // copies. It can stop at any point and run again, also on another replica at the
 // same time. One project's failure does not stop the others.
-func (s *Set) Pass(ctx context.Context) error {
+func (s *Set) Pass(ctx context.Context) error { return s.PassWith(ctx, PassOptions{}) }
+
+// PassOptions change how one pass runs. The zero value is the background
+// routine: one project at a time, 8 objects at a time, no progress line.
+type PassOptions struct {
+	// ObjectWorkers is how many objects the pass settles at the same time, over
+	// all projects. Zero is 8.
+	ObjectWorkers int
+	// ProjectWorkers is how many projects the pass compares at the same time.
+	// Zero is 1.
+	ProjectWorkers int
+	// ProgressEvery is how often the pass logs the objects it has compared and
+	// the speed, with an estimate of the time that is left. Zero logs nothing.
+	ProgressEvery time.Duration
+	// ExpectedObjects is what the estimate counts against (a listing made
+	// before). Zero leaves the estimate out.
+	ExpectedObjects int64
+}
+
+// run is what one pass shares between its projects.
+type run struct {
+	workers  int
+	projects int
+	slots    chan struct{}
+	progress *progress
+}
+
+func newRun(o PassOptions) *run {
+	r := &run{workers: o.ObjectWorkers, projects: o.ProjectWorkers, progress: &progress{started: time.Now()}}
+	if r.workers <= 0 {
+		r.workers = copyWorkers
+	}
+	if r.projects <= 0 {
+		r.projects = 1
+	}
+	r.slots = make(chan struct{}, r.workers)
+	return r
+}
+
+// acquire takes one of the object slots that all projects share.
+func (r *run) acquire(ctx context.Context) error {
+	select {
+	case r.slots <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return context.Cause(ctx)
+	}
+}
+
+func (r *run) release() { <-r.slots }
+
+// PassWith is Pass with options.
+func (s *Set) PassWith(ctx context.Context, o PassOptions) error {
+	r := newRun(o)
+	if o.ProgressEvery > 0 {
+		stop := r.progress.report(ctx, s.logger, o.ProgressEvery, o.ExpectedObjects)
+		defer stop()
+	}
 	var failures []error
 	names := make([]string, 0, len(s.stores))
 	for _, one := range s.stores {
 		names = append(names, one.name)
-		if err := one.pass(ctx); err != nil {
+		if err := one.pass(ctx, r); err != nil {
 			failures = append(failures, fmt.Errorf("%s: %w", one.name, err))
 		}
 	}
@@ -44,7 +103,81 @@ DELETE FROM elitea_storage.guid_stores WHERE store <> ALL($1::text[])`, names); 
 			failures = append(failures, err)
 		}
 	}
+	if o.ProgressEvery > 0 {
+		r.progress.logNow(ctx, s.logger, "guid copies: pass ended", o.ExpectedObjects)
+	}
 	return errors.Join(failures...)
+}
+
+/* ── progress ──────────────────────────────────────────────────────────── */
+
+// progress counts what a pass has done, for the line that tells an operator how
+// fast the window goes.
+type progress struct {
+	started time.Time
+	objects atomic.Int64 // names compared
+	bytes   atomic.Int64
+	changed atomic.Int64 // copies made, replaced or deleted
+}
+
+func (p *progress) add(objects, bytes int64) {
+	if p != nil {
+		p.objects.Add(objects)
+		p.bytes.Add(bytes)
+	}
+}
+
+func (p *progress) addChanged(n int64) {
+	if p != nil {
+		p.changed.Add(n)
+	}
+}
+
+// remaining estimates the time that is left from the average speed so far.
+// It is zero when nothing is known.
+func remaining(done, expected int64, elapsed time.Duration) time.Duration {
+	if expected <= done || done <= 0 || elapsed <= 0 {
+		return 0
+	}
+	return time.Duration(float64(elapsed) * float64(expected-done) / float64(done))
+}
+
+func (p *progress) logNow(ctx context.Context, logger *slog.Logger, message string, expected int64) {
+	elapsed := time.Since(p.started)
+	done := p.objects.Load()
+	attrs := []any{"objects", done, "changed", p.changed.Load(), "bytes", p.bytes.Load(), "seconds", int64(elapsed.Seconds())}
+	if elapsed > 0 {
+		attrs = append(attrs, "objects_per_second", int64(float64(done)/elapsed.Seconds()))
+	}
+	if left := remaining(done, expected, elapsed); left > 0 {
+		attrs = append(attrs, "estimated_seconds_left", int64(left.Seconds()))
+	}
+	logger.InfoContext(ctx, message, attrs...)
+}
+
+// report logs a line every interval until the returned stop is called.
+func (p *progress) report(ctx context.Context, logger *slog.Logger, every time.Duration, expected int64) (stop func()) {
+	done := make(chan struct{})
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		ticker := time.NewTicker(every)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				p.logNow(ctx, logger, "guid copies: pass running", expected)
+			}
+		}
+	}()
+	return func() {
+		close(done)
+		<-finished
+	}
 }
 
 type project struct {
@@ -52,7 +185,7 @@ type project struct {
 	guid uuid.UUID
 }
 
-func (s *store) pass(ctx context.Context) error {
+func (s *store) pass(ctx context.Context, r *run) error {
 	if _, err := s.set.pool.Exec(ctx, `UPDATE elitea_storage.guid_stores SET pass_started_at = clock_timestamp() WHERE store = $1`, s.name); err != nil {
 		return err
 	}
@@ -76,13 +209,28 @@ SELECT p.project_id, p.guid FROM elitea_storage.guid_projects AS p
 		if err != nil {
 			return err
 		}
+		// Projects run side by side up to r.projects; the objects of all of them
+		// share r.workers slots.
+		var mu sync.Mutex
+		group, groupCtx := errgroup.WithContext(ctx)
+		group.SetLimit(r.projects)
 		for _, one := range live {
 			if err := ctx.Err(); err != nil {
+				_ = group.Wait()
 				return context.Cause(ctx)
 			}
-			if err := s.sync(ctx, one); err != nil {
-				failures = append(failures, fmt.Errorf("project %d: %w", one.id, err))
-			}
+			group.Go(func() error {
+				if err := s.sync(groupCtx, one, r); err != nil {
+					mu.Lock()
+					failures = append(failures, fmt.Errorf("project %d: %w", one.id, err))
+					mu.Unlock()
+				}
+				return nil // one project's failure does not stop the others
+			})
+		}
+		_ = group.Wait()
+		if err := ctx.Err(); err != nil {
+			return context.Cause(ctx)
 		}
 	}
 	if err := errors.Join(failures...); err != nil {
@@ -113,14 +261,28 @@ func (s *store) purge(ctx context.Context, p project) error {
 	if err != nil {
 		return err
 	}
-	copies := old.WithProjectGUID(p.guid)
-	listing := &listing{store: s, project: copies}
+	if _, err := s.deleteAll(ctx, old.WithProjectGUID(p.guid)); err != nil {
+		return err
+	}
+	_, err = s.set.pool.Exec(ctx, `
+WITH copies AS (DELETE FROM elitea_storage.guid_copies WHERE store = $1 AND project_id = $2)
+DELETE FROM elitea_storage.guid_projects WHERE store = $1 AND project_id = $2 AND guid = $3`, s.name, p.id, p.guid)
+	return err
+}
+
+// deleteAll deletes every object under a project ref (a number or a GUID), in
+// batches, and answers how many it deleted. It deletes through the store below
+// the wrapper, so nothing is marked and no other name is touched.
+func (s *store) deleteAll(ctx context.Context, project storage.ObjectRef) (int64, error) {
+	listing := &listing{store: s, project: project}
 	batch := []storage.ObjectRef{}
+	var deleted int64
 	flush := func() error {
 		if len(batch) == 0 {
 			return nil
 		}
 		result, err := s.ObjectStore.DeleteBatch(ctx, batch)
+		deleted += int64(len(result.Deleted))
 		batch = batch[:0]
 		if err == nil && len(result.Failed) > 0 {
 			err = result.Failed[0].Err
@@ -130,24 +292,18 @@ func (s *store) purge(ctx context.Context, p project) error {
 	for {
 		object, ok, err := listing.next(ctx)
 		if err != nil {
-			return err
+			return deleted, err
 		}
 		if !ok {
 			break
 		}
-		if batch = append(batch, copies.Named(object.Key)); len(batch) == int(s.set.pageSize) {
+		if batch = append(batch, project.Named(object.Key)); len(batch) == int(s.set.pageSize) {
 			if err := flush(); err != nil {
-				return err
+				return deleted, err
 			}
 		}
 	}
-	if err := flush(); err != nil {
-		return err
-	}
-	_, err = s.set.pool.Exec(ctx, `
-WITH copies AS (DELETE FROM elitea_storage.guid_copies WHERE store = $1 AND project_id = $2)
-DELETE FROM elitea_storage.guid_projects WHERE store = $1 AND project_id = $2 AND guid = $3`, s.name, p.id, p.guid)
-	return err
+	return deleted, flush()
 }
 
 // tally counts what one comparison of a project found.
@@ -159,6 +315,7 @@ type tally struct {
 	failed         int64
 	firstErr       error
 	failures       map[string]bool // the names that failed
+	progress       *progress       // nil after the first round of a project
 }
 
 func (t *tally) hasFailed(name string) bool {
@@ -172,6 +329,7 @@ func (t *tally) add(name string, changed bool, err error) {
 	defer t.mu.Unlock()
 	if changed {
 		t.changed++
+		t.progress.addChanged(1)
 	}
 	if err != nil {
 		t.failed++
@@ -190,7 +348,7 @@ func (t *tally) wait() {
 
 // sync compares the two lists of a project and settles each difference, until a
 // comparison finds none.
-func (s *store) sync(ctx context.Context, p project) error {
+func (s *store) sync(ctx context.Context, p project, r *run) error {
 	if _, err := s.set.pool.Exec(ctx, `
 INSERT INTO elitea_storage.guid_projects (store, project_id, guid)
 SELECT $1, id, uuid FROM centry.project WHERE id = $2 AND uuid = $3 ON CONFLICT (store, project_id) DO NOTHING`, s.name, p.id, p.guid); err != nil {
@@ -203,7 +361,10 @@ SELECT $1, id, uuid FROM centry.project WHERE id = $2 AND uuid = $3 ON CONFLICT 
 			return err
 		}
 		t := &tally{failures: map[string]bool{}}
-		err := s.compare(ctx, p, t)
+		if round == 1 {
+			t.progress = r.progress // a later round looks at the same objects again
+		}
+		err := s.compare(ctx, p, t, r)
 		if ctx.Err() != nil {
 			return context.Cause(ctx)
 		}
@@ -239,7 +400,7 @@ UPDATE elitea_storage.guid_projects
 
 // compare reads both lists side by side. Both are in the byte order of the
 // names, so each name is met once and no list is held in memory.
-func (s *store) compare(ctx context.Context, p project, t *tally) error {
+func (s *store) compare(ctx context.Context, p project, t *tally, r *run) error {
 	if err := s.settleOldMarks(ctx, p, t); err != nil {
 		return err
 	}
@@ -271,6 +432,7 @@ func (s *store) compare(ctx context.Context, p project, t *tally) error {
 			}
 			t.objects++
 			t.bytes += source.Size
+			t.progress.add(1, source.Size)
 			for haveTwin && twin.Key < source.Key {
 				names = append(names, twin.Key)
 				pairs = append(pairs, pair{twin: twin})
@@ -301,14 +463,18 @@ func (s *store) compare(ctx context.Context, p project, t *tally) error {
 			return err
 		}
 		group, groupCtx := errgroup.WithContext(ctx)
-		group.SetLimit(copyWorkers)
+		group.SetLimit(r.workers)
 		for i, one := range pairs {
-			r := state[names[i]]
-			if one.source.Key != "" && one.twin.Key != "" && !r.pending && r.agrees(one.source, one.twin) {
+			stored := state[names[i]]
+			if one.source.Key != "" && one.twin.Key != "" && !stored.pending && stored.agrees(one.source, one.twin) {
 				continue
 			}
 			group.Go(func() error {
-				s.settle(groupCtx, p, names[i], r, t)
+				if err := r.acquire(groupCtx); err != nil {
+					return err
+				}
+				defer r.release()
+				s.settle(groupCtx, p, names[i], stored, t)
 				return groupCtx.Err()
 			})
 		}
