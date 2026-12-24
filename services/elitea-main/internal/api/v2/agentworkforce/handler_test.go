@@ -122,8 +122,33 @@ func TestAppealDecisionAndListValidation(t *testing.T) {
 	if got := serve(t, store, true, http.MethodGet, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/proposals?status=all&application_id=9", ""); got.Code != http.StatusOK {
 		t.Fatalf("status=all: %d", got.Code)
 	}
-	if got := serve(t, store, true, http.MethodGet, "/agent_workforce/prompt_lib/x/proposals", ""); got.Code != http.StatusBadRequest {
+	if got := serve(t, store, true, http.MethodGet, "/agent_workforce/prompt_lib/x/proposals", ""); got.Code != http.StatusNotFound {
 		t.Fatalf("bad project: %d", got.Code)
+	}
+}
+
+// A number, upper case, the nil GUID, an empty id and a GUID nobody has in the
+// address answer the same: the same status and the same body.
+func TestAMalformedAgentIdAnswersLikeAnUnknownOne(t *testing.T) {
+	const project = "00000000-0000-0000-0000-000000000007"
+	unknown := "00000000-0000-0000-0000-000000000099"
+	for _, tail := range []string{"", "/impact"} {
+		want := serveRead(t, &readStore{gone: true}, true, "/agent_workforce/prompt_lib/"+project+"/agents/"+unknown+tail)
+		if want.Code != http.StatusNotFound {
+			t.Fatalf("an unknown agent%s: %d %s", tail, want.Code, want.Body)
+		}
+		for _, bad := range []string{"9", "00000000-0000-0000-0000-00000000000A", "00000000-0000-0000-0000-000000000000", "x"} {
+			got := serveRead(t, &readStore{gone: true}, true, "/agent_workforce/prompt_lib/"+project+"/agents/"+bad+tail)
+			if got.Code != want.Code || got.Body.String() != want.Body.String() {
+				t.Errorf("agent %q%s: %d %s, want %d %s", bad, tail, got.Code, got.Body, want.Code, want.Body)
+			}
+		}
+		for _, bad := range []string{"1", "00000000-0000-0000-0000-00000000000A", "00000000-0000-0000-0000-000000000000"} {
+			got := serveRead(t, &readStore{gone: true}, true, "/agent_workforce/prompt_lib/"+bad+"/agents/"+unknown+tail)
+			if got.Code != want.Code || got.Body.String() != want.Body.String() {
+				t.Errorf("project %q%s: %d %s, want %d %s", bad, tail, got.Code, got.Body, want.Code, want.Body)
+			}
+		}
 	}
 }
 
@@ -132,9 +157,14 @@ type readStore struct {
 	fakeStore
 	ownerID int64
 	read    []string
+	// gone: no agent exists; Agent answers the refusal of the repository.
+	gone bool
 }
 
 func (f *readStore) Agent(_ context.Context, _ objectids.ProjectID, applicationID objectids.ApplicationID) (repos.WorkforceAgent, error) {
+	if f.gone {
+		return repos.WorkforceAgent{}, agentworkforce.Refuse(agentworkforce.NotFoundCode, "The agent does not exist.")
+	}
 	return repos.WorkforceAgent{ApplicationID: applicationID, BusinessOwnerID: f.ownerID, State: "active"}, nil
 }
 
@@ -144,6 +174,9 @@ func (f *readStore) Scorecards(context.Context, objectids.ProjectID, objectids.A
 }
 
 func (f *readStore) Impact(context.Context, objectids.ProjectID, objectids.ApplicationID) (repos.WorkforceImpact, error) {
+	if f.gone {
+		return repos.WorkforceImpact{}, agentworkforce.Refuse(agentworkforce.NotFoundCode, "The agent does not exist.")
+	}
 	f.read = append(f.read, "impact")
 	return repos.WorkforceImpact{}, nil
 }
