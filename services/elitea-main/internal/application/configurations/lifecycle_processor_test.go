@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"sort"
 	"strings"
@@ -124,7 +125,7 @@ func currentLifecycleTestEvent(t *testing.T, eventID string, attempt int) Curren
 		Operation: CurrentConfigurationCreated,
 		ActorID:   13,
 		After: &CurrentConfigurationLifecycleSnapshot{
-			ID: 9, UUID: "configuration-uuid", ProjectID: 7,
+			ID: 9, UUID: "configuration-uuid", ProjectID: objectids.ProjectIDFromTestNumber(7),
 			EliteaTitle: "title", Type: "open_ai", Section: "ai_credentials",
 			StatusOK: false, Source: CurrentConfigurationSourceUser,
 		},
@@ -134,7 +135,7 @@ func currentLifecycleTestEvent(t *testing.T, eventID string, attempt int) Curren
 		t.Fatal(err)
 	}
 	return CurrentConfigurationLifecycleEvent{
-		EventID: eventID, ProjectID: 7, ConfigurationUUID: "configuration-uuid",
+		EventID: eventID, ProjectID: objectids.ProjectIDFromTestNumber(7), ConfigurationUUID: "configuration-uuid",
 		Revision: 1, Operation: CurrentConfigurationCreated, ActorID: 13,
 		Snapshot: snapshot, SnapshotDigest: sha256.Sum256(snapshot), AttemptCount: attempt,
 		LeaseToken: "lease-1",

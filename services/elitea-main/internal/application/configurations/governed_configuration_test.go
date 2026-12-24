@@ -37,11 +37,11 @@ func governedTargets(t *testing.T, provider, identity string, state credentialgr
 	t.Helper()
 	stub := governedTargetsStub{
 		references: map[string]credentialgrant.CredentialReference{governedTestReference: {
-			ID: governedTestReference, TenantProjectID: 7, Class: credentialgrant.ClassOAuthDelegated,
+			ID: governedTestReference, TenantProjectID: objectids.ProjectIDFromTestNumber(7), Class: credentialgrant.ClassOAuthDelegated,
 			ProviderType: provider, TargetBindingID: "target-1", State: state,
 		}},
 		targets: map[string]credentialgrant.TargetBinding{"target-1": {
-			ID: "target-1", TenantProjectID: 7, ProviderType: provider, TargetIdentity: identity,
+			ID: "target-1", TenantProjectID: objectids.ProjectIDFromTestNumber(7), ProviderType: provider, TargetIdentity: identity,
 		}},
 	}
 	source, err := NewGovernedConfigurationTargets(stub, stub)
@@ -58,8 +58,8 @@ func governedTargets(t *testing.T, provider, identity string, state credentialgr
 func governedConfigurationToolkit(t *testing.T, ctx context.Context, provider string, ref map[string]any, source GovernedConfigurationSource, mode CurrentToolkitSettingsMode) (map[string]any, []currentExpansionLookup, error) {
 	t.Helper()
 	finder := &currentExpansionFinderStub{rows: map[currentExpansionLookup]CurrentExpansionConfiguration{
-		{projectID: 7, title: "prod"}: {
-			UUID: "33333333-3333-3333-3333-333333333333", ProjectID: 7, Type: provider,
+		{projectID: objectids.ProjectIDFromTestNumber(7), title: "prod"}: {
+			UUID: "33333333-3333-3333-3333-333333333333", ProjectID: objectids.ProjectIDFromTestNumber(7), Type: provider,
 			Data: map[string]any{"base_url": "https://legacy.example.test", "api_key": "{{secret.KEY}}"},
 		},
 	}}
@@ -77,7 +77,7 @@ func governedConfigurationToolkit(t *testing.T, ctx context.Context, provider st
 		resolver.WithGovernedConfigurations(source)
 	}
 	settings, err := resolver.Resolve(ctx, CurrentToolkitSettingsRequest{
-		ToolkitType: provider, ProjectID: 7, UserID: 42, Mode: mode,
+		ToolkitType: provider, ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 42, Mode: mode,
 		Settings: map[string]any{field: ref, "limit": json.Number("5")},
 	})
 	return settings, finder.calls, err

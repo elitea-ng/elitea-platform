@@ -48,7 +48,7 @@ func TestCurrentMutationCreateOwnsFieldsAndAppliesServicePromptRules(t *testing.
 	repository := &currentMutationRepositoryStub{store: &currentMutationStoreStub{nextID: 41}}
 	service := currentMutationTestService(t, repository, nil)
 	request := CurrentConfigurationCreateRequest{
-		ProjectID:   7,
+		ProjectID:   objectids.ProjectIDFromTestNumber(7),
 		AuthorID:    13,
 		EliteaTitle: "Caller_Title",
 		Label:       currentMutationLabel("Code assistant"),
@@ -65,10 +65,10 @@ func TestCurrentMutationCreateOwnsFieldsAndAppliesServicePromptRules(t *testing.
 		t.Fatal(err)
 	}
 	store := repository.store
-	if repository.projectID != 7 || repository.calls != 1 {
+	if repository.projectID != objectids.ProjectIDFromTestNumber(7) || repository.calls != 1 {
 		t.Fatalf("repository scope: project=%d calls=%d", repository.projectID, repository.calls)
 	}
-	if got := store.inserted; got.UUID != currentMutationUUID(1) || got.ProjectID != 7 || got.EliteaTitle != "code_assistant" ||
+	if got := store.inserted; got.UUID != currentMutationUUID(1) || got.ProjectID != objectids.ProjectIDFromTestNumber(7) || got.EliteaTitle != "code_assistant" ||
 		got.Type != "service_prompt" || got.Section != "service_prompts" || got.Source != CurrentConfigurationSourceUser ||
 		got.Label == nil || *got.Label != "Code assistant" || got.StatusOK || !got.Shared || got.AuthorID == nil ||
 		*got.AuthorID != 13 || got.StatusLogs != nil || len(got.Meta) != 0 {
@@ -105,13 +105,13 @@ func TestCurrentMutationCreateAppliesProjectContextDefaultsAndCoercion(t *testin
 	repository := &currentMutationRepositoryStub{store: &currentMutationStoreStub{nextID: 42}}
 	service := currentMutationTestService(t, repository, nil)
 	_, err := service.Create(context.Background(), CurrentConfigurationCreateRequest{
-		ProjectID: 7, AuthorID: 13, EliteaTitle: "caller_context", Label: currentMutationLabel("Context"), Type: "project_context",
+		ProjectID: objectids.ProjectIDFromTestNumber(7), AuthorID: 13, EliteaTitle: "caller_context", Label: currentMutationLabel("Context"), Type: "project_context",
 		Data: map[string]any{"enabled": "false", "unknown": "ignored"},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if repository.store.inserted.EliteaTitle != "project_context_7" {
+	if repository.store.inserted.EliteaTitle != "project_context_"+objectids.ProjectIDFromTestNumber(7).String() {
 		t.Fatalf("project context title = %q", repository.store.inserted.EliteaTitle)
 	}
 	wantData := map[string]any{"content": "", "enabled": false}
@@ -125,11 +125,11 @@ func TestCurrentMutationRequiresExplicitNormalizerForUnportedPydanticTypes(t *te
 	service := currentMutationTestService(t, repository, nil)
 	for _, request := range []CurrentConfigurationCreateRequest{
 		{
-			ProjectID: 7, AuthorID: 13, EliteaTitle: "github", Label: currentMutationLabel("GitHub"), Type: "github",
+			ProjectID: objectids.ProjectIDFromTestNumber(7), AuthorID: 13, EliteaTitle: "github", Label: currentMutationLabel("GitHub"), Type: "github",
 			Data: map[string]any{"base_url": "https://api.github.com"},
 		},
 		{
-			ProjectID: 7, AuthorID: 13, EliteaTitle: "model", Label: currentMutationLabel("Model"), Type: "llm_model",
+			ProjectID: objectids.ProjectIDFromTestNumber(7), AuthorID: 13, EliteaTitle: "model", Label: currentMutationLabel("Model"), Type: "llm_model",
 			Data: map[string]any{"name": "model"},
 		},
 	} {
@@ -149,13 +149,13 @@ func TestCurrentMutationCreateExtractsRegistrySecretsBeforeAtomicCommit(t *testi
 	normalizer := &currentMutationCapturingNormalizer{}
 	service := currentMutationTestService(t, repository, normalizer)
 	_, err := service.Create(context.Background(), CurrentConfigurationCreateRequest{
-		ProjectID: 7, AuthorID: 13, EliteaTitle: "GitHub_Main", Label: currentMutationLabel("GitHub"), Type: "github",
+		ProjectID: objectids.ProjectIDFromTestNumber(7), AuthorID: 13, EliteaTitle: "GitHub_Main", Label: currentMutationLabel("GitHub"), Type: "github",
 		Data: map[string]any{"base_url": "https://api.github.com", "access_token": "plain-token"},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if normalizer.request.Operation != CurrentConfigurationNormalizationCreate || normalizer.request.ProjectID != 7 ||
+	if normalizer.request.Operation != CurrentConfigurationNormalizationCreate || normalizer.request.ProjectID != objectids.ProjectIDFromTestNumber(7) ||
 		normalizer.request.AuthorID != 13 || normalizer.request.Type != "github" {
 		t.Fatalf("trusted normalization request = %#v", normalizer.request)
 	}
@@ -180,7 +180,7 @@ func TestCurrentMutationUpdatePreservesPresenceAndFullyReplacesData(t *testing.T
 	oldAuthor := int32(5)
 	oldLogs := "old status"
 	existing := CurrentConfiguration{
-		ID: 9, UUID: currentMutationUUID(9), ProjectID: 7, Label: &oldLabel, EliteaTitle: "github_old",
+		ID: 9, UUID: currentMutationUUID(9), ProjectID: objectids.ProjectIDFromTestNumber(7), Label: &oldLabel, EliteaTitle: "github_old",
 		Type: "github", Section: "credentials",
 		Data: map[string]any{
 			"base_url":     "https://old.example",
@@ -195,7 +195,7 @@ func TestCurrentMutationUpdatePreservesPresenceAndFullyReplacesData(t *testing.T
 	newTitle := "GitHub_New"
 	shared := true
 	updated, err := service.Update(context.Background(), CurrentConfigurationUpdateRequest{
-		ProjectID: 7, ConfigurationID: 9, AuthorID: 13,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ConfigurationID: 9, AuthorID: 13,
 		EliteaTitle: &newTitle,
 		LabelSet:    true,
 		Label:       nil,
@@ -244,12 +244,12 @@ func TestCurrentMutationKeepsASavedValueWithItsAddress(t *testing.T) {
 		refused bool
 	}{"same address": {"https://one.example", false}, "new address": {"https://two.example", true}} {
 		repository := &currentMutationRepositoryStub{store: &currentMutationStoreStub{existing: CurrentConfiguration{
-			ID: 9, UUID: "123e4567-e89b-42d3-a456-426614174000", ProjectID: 7, EliteaTitle: "one", Type: "github",
+			ID: 9, UUID: "123e4567-e89b-42d3-a456-426614174000", ProjectID: objectids.ProjectIDFromTestNumber(7), EliteaTitle: "one", Type: "github",
 			Section: "ai_credentials", Data: map[string]any{"base_url": "https://one.example", "access_token": saved},
 			Meta: map[string]any{}, Source: CurrentConfigurationSourceUser, AuthorID: &author,
 		}}}
 		_, err := currentMutationTestService(t, repository, nil).Update(context.Background(), CurrentConfigurationUpdateRequest{
-			ProjectID: 7, ConfigurationID: 9, AuthorID: 13, DataSet: true,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ConfigurationID: 9, AuthorID: 13, DataSet: true,
 			Data: map[string]any{"base_url": test.address, "access_token": saved},
 		})
 		var refusal *CurrentConfigurationMutationError
@@ -260,7 +260,7 @@ func TestCurrentMutationKeepsASavedValueWithItsAddress(t *testing.T) {
 	}
 	_, err := currentMutationTestService(t, &currentMutationRepositoryStub{store: &currentMutationStoreStub{}}, &currentMutationCapturingNormalizer{}).Create(
 		context.Background(), CurrentConfigurationCreateRequest{
-			ProjectID: 7, AuthorID: 13, EliteaTitle: "copy", Type: "github",
+			ProjectID: objectids.ProjectIDFromTestNumber(7), AuthorID: 13, EliteaTitle: "copy", Type: "github",
 			Data: map[string]any{"base_url": "https://two.example", "access_token": saved},
 		})
 	var refusal *CurrentConfigurationMutationError
@@ -274,7 +274,7 @@ func TestCurrentMutationUpdateInjectsAndLocksServicePromptKey(t *testing.T) {
 	repository := &currentMutationRepositoryStub{store: &currentMutationStoreStub{existing: existing}}
 	service := currentMutationTestService(t, repository, nil)
 	_, err := service.Update(context.Background(), CurrentConfigurationUpdateRequest{
-		ProjectID: 7, ConfigurationID: 9, AuthorID: 13,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ConfigurationID: 9, AuthorID: 13,
 		DataSet: true, Data: map[string]any{"prompt": "Replacement prompt"},
 	})
 	if err != nil {
@@ -289,7 +289,7 @@ func TestCurrentMutationUpdateInjectsAndLocksServicePromptKey(t *testing.T) {
 	repository = &currentMutationRepositoryStub{store: &currentMutationStoreStub{existing: existing}}
 	service = currentMutationTestService(t, repository, nil)
 	_, err = service.Update(context.Background(), CurrentConfigurationUpdateRequest{
-		ProjectID: 7, ConfigurationID: 9, AuthorID: 13,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ConfigurationID: 9, AuthorID: 13,
 		DataSet: true, Data: map[string]any{"key": "decision_assistant", "prompt": "Replacement prompt"},
 	})
 	if !errors.Is(err, ErrImmutableCurrentConfigurationField) {
@@ -303,7 +303,7 @@ func TestCurrentMutationUpdateInjectsAndLocksServicePromptKey(t *testing.T) {
 
 func TestCurrentMutationUpdateMarksHistoricalRawCleanupDataUnavailable(t *testing.T) {
 	existing := CurrentConfiguration{
-		ID: 9, UUID: currentMutationUUID(9), ProjectID: 7, EliteaTitle: "github", Type: "github", Section: "credentials",
+		ID: 9, UUID: currentMutationUUID(9), ProjectID: objectids.ProjectIDFromTestNumber(7), EliteaTitle: "github", Type: "github", Section: "credentials",
 		Data: map[string]any{"base_url": "https://api.github.com", "access_token": "historical-raw-token"},
 		Meta: map[string]any{}, StatusOK: true, Source: CurrentConfigurationSourceUser,
 	}
@@ -311,7 +311,7 @@ func TestCurrentMutationUpdateMarksHistoricalRawCleanupDataUnavailable(t *testin
 	service := currentMutationTestService(t, repository, currentMutationPassThroughNormalizer{})
 	label := "rename only"
 	_, err := service.Update(context.Background(), CurrentConfigurationUpdateRequest{
-		ProjectID: 7, ConfigurationID: 9, AuthorID: 13, LabelSet: true, Label: &label,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ConfigurationID: 9, AuthorID: 13, LabelSet: true, Label: &label,
 	})
 	if err != nil {
 		t.Fatalf("historical raw secret update error = %v", err)
@@ -342,14 +342,14 @@ func TestCurrentMutationServiceRejectsPartialCatalog(t *testing.T) {
 func TestCurrentMutationDeleteUsesMinimalSanitizedSnapshotForAnyCurrentType(t *testing.T) {
 	label := "Dynamic"
 	existing := CurrentConfiguration{
-		ID: 9, UUID: currentMutationUUID(9), ProjectID: 7, Label: &label, EliteaTitle: "dynamic",
+		ID: 9, UUID: currentMutationUUID(9), ProjectID: objectids.ProjectIDFromTestNumber(7), Label: &label, EliteaTitle: "dynamic",
 		Type: "removed_dynamic_type", Section: "dynamic", Data: map[string]any{"token": "raw historical value"},
 		Meta: map[string]any{"secret": "not copied"}, StatusOK: true, Source: CurrentConfigurationSourceUser,
 	}
 	repository := &currentMutationRepositoryStub{store: &currentMutationStoreStub{existing: existing}}
 	service := currentMutationTestService(t, repository, nil)
 	if err := service.Delete(context.Background(), CurrentConfigurationDeleteRequest{
-		ProjectID: 7, ConfigurationID: 9, AuthorID: 13,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ConfigurationID: 9, AuthorID: 13,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -367,7 +367,7 @@ func TestCurrentMutationDeleteUsesMinimalSanitizedSnapshotForAnyCurrentType(t *t
 
 func TestCurrentMutationDeleteRetainsSanitizedModelIdentityForLifecycleCleanup(t *testing.T) {
 	existing := CurrentConfiguration{
-		ID: 9, UUID: currentMutationUUID(9), ProjectID: 7, EliteaTitle: "model", Type: "llm_model", Section: "llm",
+		ID: 9, UUID: currentMutationUUID(9), ProjectID: objectids.ProjectIDFromTestNumber(7), EliteaTitle: "model", Type: "llm_model", Section: "llm",
 		Data: map[string]any{
 			"name": "gpt", "ai_credentials": map[string]any{"private": false, "elitea_title": "open_ai"},
 		},
@@ -376,7 +376,7 @@ func TestCurrentMutationDeleteRetainsSanitizedModelIdentityForLifecycleCleanup(t
 	repository := &currentMutationRepositoryStub{store: &currentMutationStoreStub{existing: existing}}
 	service := currentMutationTestService(t, repository, nil)
 	if err := service.Delete(context.Background(), CurrentConfigurationDeleteRequest{
-		ProjectID: 7, ConfigurationID: 9, AuthorID: 13,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ConfigurationID: 9, AuthorID: 13,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -392,14 +392,14 @@ func TestCurrentMutationDeleteRetainsSanitizedModelIdentityForLifecycleCleanup(t
 
 func TestCurrentMutationDeleteOmitsHistoricalRawSecretsWithoutBlockingDeletion(t *testing.T) {
 	existing := CurrentConfiguration{
-		ID: 9, UUID: currentMutationUUID(9), ProjectID: 7, EliteaTitle: "github", Type: "github", Section: "credentials",
+		ID: 9, UUID: currentMutationUUID(9), ProjectID: objectids.ProjectIDFromTestNumber(7), EliteaTitle: "github", Type: "github", Section: "credentials",
 		Data: map[string]any{"base_url": "https://api.github.com", "access_token": "historical-raw-token"},
 		Meta: map[string]any{}, StatusOK: false, Source: CurrentConfigurationSourceUser,
 	}
 	repository := &currentMutationRepositoryStub{store: &currentMutationStoreStub{existing: existing}}
 	service := currentMutationTestService(t, repository, nil)
 	if err := service.Delete(context.Background(), CurrentConfigurationDeleteRequest{
-		ProjectID: 7, ConfigurationID: 9, AuthorID: 13,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ConfigurationID: 9, AuthorID: 13,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -414,7 +414,7 @@ func TestCurrentMutationRejectsInvalidIdentityNullObjectsAndUnknownType(t *testi
 
 	unknownValue := "super-secret-unknown-type"
 	_, err := service.Create(context.Background(), CurrentConfigurationCreateRequest{
-		ProjectID: 7, AuthorID: 13, EliteaTitle: "valid", Label: currentMutationLabel("Valid"), Type: unknownValue, Data: map[string]any{},
+		ProjectID: objectids.ProjectIDFromTestNumber(7), AuthorID: 13, EliteaTitle: "valid", Label: currentMutationLabel("Valid"), Type: unknownValue, Data: map[string]any{},
 	})
 	if !errors.Is(err, ErrUnknownCurrentConfigurationType) || strings.Contains(err.Error(), unknownValue) {
 		t.Fatalf("unknown type error leaked value or lost identity: %v", err)
@@ -422,18 +422,18 @@ func TestCurrentMutationRejectsInvalidIdentityNullObjectsAndUnknownType(t *testi
 	assertCurrentMutationError(t, err, CurrentConfigurationMutationUnknownType, "type")
 
 	_, err = service.Update(context.Background(), CurrentConfigurationUpdateRequest{
-		ProjectID: 7, ConfigurationID: 9, AuthorID: 13, DataSet: true, Data: nil,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ConfigurationID: 9, AuthorID: 13, DataSet: true, Data: nil,
 	})
 	assertCurrentMutationError(t, err, CurrentConfigurationMutationInvalid, "data")
 	_, err = service.Update(context.Background(), CurrentConfigurationUpdateRequest{
-		ProjectID: 7, ConfigurationID: 9, AuthorID: 13, MetaSet: true, Meta: nil,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ConfigurationID: 9, AuthorID: 13, MetaSet: true, Meta: nil,
 	})
 	assertCurrentMutationError(t, err, CurrentConfigurationMutationInvalid, "meta")
 
 	canceled, cancel := context.WithCancel(context.Background())
 	cancel()
 	_, err = service.Create(canceled, CurrentConfigurationCreateRequest{
-		ProjectID: 7, AuthorID: 13, EliteaTitle: "valid", Label: currentMutationLabel("Valid"), Type: "project_context", Data: map[string]any{},
+		ProjectID: objectids.ProjectIDFromTestNumber(7), AuthorID: 13, EliteaTitle: "valid", Label: currentMutationLabel("Valid"), Type: "project_context", Data: map[string]any{},
 	})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled create error = %v", err)
@@ -445,12 +445,12 @@ func TestCurrentMutationRejectsInvalidIdentityNullObjectsAndUnknownType(t *testi
 	repository = &currentMutationRepositoryStub{store: &currentMutationStoreStub{}}
 	service = currentMutationTestService(t, repository, currentMutationPassThroughNormalizer{})
 	_, err = service.Create(context.Background(), CurrentConfigurationCreateRequest{
-		ProjectID: 7, AuthorID: 13, EliteaTitle: "github", Label: currentMutationLabel("GitHub"), Type: "github",
+		ProjectID: objectids.ProjectIDFromTestNumber(7), AuthorID: 13, EliteaTitle: "github", Label: currentMutationLabel("GitHub"), Type: "github",
 		Data: map[string]any{"base_url": "https://api.github.com", "not allowed": "secret-looking-value"},
 	})
 	assertCurrentMutationError(t, err, CurrentConfigurationMutationInvalid, "data")
 	_, err = service.Create(context.Background(), CurrentConfigurationCreateRequest{
-		ProjectID: 7, AuthorID: 13, EliteaTitle: "github", Label: currentMutationLabel("GitHub"), Type: "github",
+		ProjectID: objectids.ProjectIDFromTestNumber(7), AuthorID: 13, EliteaTitle: "github", Label: currentMutationLabel("GitHub"), Type: "github",
 		Data: map[string]any{"base_url": "https://api.github.com", "access_token": 42},
 	})
 	assertCurrentMutationError(t, err, CurrentConfigurationMutationInvalid, "data.access_token")
@@ -672,7 +672,7 @@ func strconvOneDigit(value int) string {
 func currentMutationServicePromptRow() CurrentConfiguration {
 	author := int32(5)
 	return CurrentConfiguration{
-		ID: 9, UUID: currentMutationUUID(9), ProjectID: 7, EliteaTitle: "code_assistant",
+		ID: 9, UUID: currentMutationUUID(9), ProjectID: objectids.ProjectIDFromTestNumber(7), EliteaTitle: "code_assistant",
 		Type: "service_prompt", Section: "service_prompts",
 		Data: map[string]any{"key": "code_assistant", "prompt": "Original prompt"}, Meta: map[string]any{},
 		StatusOK: true, Source: CurrentConfigurationSourceUser, AuthorID: &author,

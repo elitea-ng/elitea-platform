@@ -23,7 +23,7 @@ func (s *currentToolkitSchemaCatalogStub) FindEffectiveToolkitSchema(
 	userID int32,
 	toolkitType string,
 ) (CurrentToolkitSchema, bool, error) {
-	if projectID != 7 || userID != 42 {
+	if projectID != objectids.ProjectIDFromTestNumber(7) || userID != 42 {
 		return CurrentToolkitSchema{}, false, errors.New("unexpected schema scope")
 	}
 	s.calls = append(s.calls, toolkitType)
@@ -35,9 +35,9 @@ func (s *currentToolkitSchemaCatalogStub) FindEffectiveToolkitSchema(
 }
 
 type currentNestedToolkitReaderStub struct {
-	toolkits map[int32]CurrentNestedToolkit
+	toolkits map[objectids.ToolkitID]CurrentNestedToolkit
 	err      error
-	calls    []int32
+	calls    []objectids.ToolkitID
 }
 
 func (s *currentNestedToolkitReaderStub) GetCurrentNestedToolkit(
@@ -46,14 +46,14 @@ func (s *currentNestedToolkitReaderStub) GetCurrentNestedToolkit(
 	userID int32,
 	toolkitID objectids.ToolkitID,
 ) (CurrentNestedToolkit, bool, error) {
-	if projectID != 7 || userID != 42 {
+	if projectID != objectids.ProjectIDFromTestNumber(7) || userID != 42 {
 		return CurrentNestedToolkit{}, false, errors.New("unexpected toolkit scope")
 	}
-	s.calls = append(s.calls, int32(toolkitID.Int64()))
+	s.calls = append(s.calls, toolkitID)
 	if s.err != nil {
 		return CurrentNestedToolkit{}, false, s.err
 	}
-	toolkit, found := s.toolkits[int32(toolkitID.Int64())]
+	toolkit, found := s.toolkits[toolkitID]
 	return toolkit, found, nil
 }
 
@@ -90,7 +90,7 @@ type currentModelVisibilityCall struct {
 }
 
 func (s *currentModelVisibilityStub) IsCurrentModelVisible(_ context.Context, projectID objectids.ProjectID, section string, name string) (bool, error) {
-	if projectID != 7 {
+	if projectID != objectids.ProjectIDFromTestNumber(7) {
 		return false, errors.New("unexpected model scope")
 	}
 	s.calls = append(s.calls, currentModelVisibilityCall{section: section, name: name})
@@ -107,7 +107,7 @@ func (s *currentToolkitUnsecreterStub) Unsecret(
 	projectID objectids.ProjectID,
 	data map[string]any,
 ) (map[string]any, error) {
-	if projectID != 7 {
+	if projectID != objectids.ProjectIDFromTestNumber(7) {
 		return nil, errors.New("unexpected vault scope")
 	}
 	s.calls = append(s.calls, cloneCurrentJSONObject(data))
@@ -140,9 +140,9 @@ func TestCurrentToolkitSettingsResolverPortsSchemaDrivenExpansion(t *testing.T) 
 			"nested_credential": map[string]any{"configuration_types": []any{"nested-config"}},
 		}},
 	}}
-	toolkits := &currentNestedToolkitReaderStub{toolkits: map[int32]CurrentNestedToolkit{
-		9: {
-			ID: 9, ToolkitName: "nested_name", Type: "nested",
+	toolkits := &currentNestedToolkitReaderStub{toolkits: map[objectids.ToolkitID]CurrentNestedToolkit{
+		objectids.ToolkitIDFromTestNumber(9): {
+			ID: objectids.ToolkitIDFromTestNumber(9), ToolkitName: "nested_name", Type: "nested",
 			Settings: nestedSource, AuthorID: &authorID, CreatedAt: &createdAt,
 		},
 	}}
@@ -165,7 +165,7 @@ func TestCurrentToolkitSettingsResolverPortsSchemaDrivenExpansion(t *testing.T) 
 	resolver := newCurrentToolkitSettingsResolverForTest(t, schemas, toolkits, configurations, models, unsecreter)
 	source := map[string]any{
 		"credential":      map[string]any{"elitea_title": "root-title", "private": false},
-		"related":         json.Number("9"),
+		"related":         objectids.ToolkitIDFromTestNumber(9).String(),
 		"api_key":         "{{secret.API_KEY}}",
 		"embedding_model": "visible-model",
 		"plain":           map[string]any{"unchanged": true},
@@ -175,7 +175,7 @@ func TestCurrentToolkitSettingsResolverPortsSchemaDrivenExpansion(t *testing.T) 
 	result, err := resolver.Resolve(context.Background(), CurrentToolkitSettingsRequest{
 		ToolkitType: "root",
 		Settings:    source,
-		ProjectID:   7,
+		ProjectID:   objectids.ProjectIDFromTestNumber(7),
 		UserID:      42,
 		Mode:        CurrentToolkitSettingsClaimMode,
 	})
@@ -191,11 +191,11 @@ func TestCurrentToolkitSettingsResolverPortsSchemaDrivenExpansion(t *testing.T) 
 		t.Fatalf("configuration calls=%#v, want two claim-time expansions", configurations.calls)
 	}
 	for _, call := range configurations.calls {
-		if call.CurrentProjectID != 7 || call.UserID == nil || *call.UserID != 42 {
+		if call.CurrentProjectID != objectids.ProjectIDFromTestNumber(7) || call.UserID == nil || *call.UserID != 42 {
 			t.Fatalf("configuration call scope=%#v", call)
 		}
 	}
-	if !reflect.DeepEqual(schemas.calls, []string{"root", "nested"}) || !reflect.DeepEqual(toolkits.calls, []int32{9}) {
+	if !reflect.DeepEqual(schemas.calls, []string{"root", "nested"}) || !reflect.DeepEqual(toolkits.calls, []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(9)}) {
 		t.Fatalf("schema calls=%v toolkit calls=%v", schemas.calls, toolkits.calls)
 	}
 	if !reflect.DeepEqual(models.calls, []currentModelVisibilityCall{{section: "embedding", name: "visible-model"}}) {
@@ -210,7 +210,7 @@ func TestCurrentToolkitSettingsResolverPortsSchemaDrivenExpansion(t *testing.T) 
 		t.Fatalf("credential=%#v", credential)
 	}
 	related := result["related"].(map[string]any)
-	if related["id"] != int32(9) || related["toolkit_name"] != "nested_name" || related["type"] != "nested" ||
+	if related["id"] != objectids.ToolkitIDFromTestNumber(9).String() || related["toolkit_name"] != "nested_name" || related["type"] != "nested" ||
 		related["author_id"] != authorID || related["created_at"] != createdAt {
 		t.Fatalf("nested identity=%#v", related)
 	}
@@ -249,7 +249,7 @@ func TestCurrentToolkitSettingsResolverKeepsSecretsSealedOutsideClaimMode(t *tes
 			"credential": map[string]any{"elitea_title": "title", "private": false},
 			"token":      "{{secret.TOKEN}}",
 		},
-		ProjectID: 7,
+		ProjectID: objectids.ProjectIDFromTestNumber(7),
 		UserID:    42,
 		Mode:      CurrentToolkitSettingsReferenceMode,
 	})
@@ -336,7 +336,7 @@ func TestCurrentToolkitSettingsResolverFreezesAnAbsentOpenApiCredentialAsAnEmpty
 					"spec":           "openapi: 3.0.0\npaths: {}\n",
 					"selected_tools": []any{"readStatus"},
 				},
-				ProjectID: 7,
+				ProjectID: objectids.ProjectIDFromTestNumber(7),
 				UserID:    42,
 				Mode:      mode,
 			})
@@ -402,7 +402,7 @@ func TestCurrentToolkitSettingsResolverDropsTheRetiredPgvectorConfiguration(t *t
 				result, err := resolver.Resolve(context.Background(), CurrentToolkitSettingsRequest{
 					ToolkitType: "memory",
 					Settings:    stored,
-					ProjectID:   7,
+					ProjectID:   objectids.ProjectIDFromTestNumber(7),
 					UserID:      42,
 					Mode:        mode,
 				})
@@ -445,7 +445,7 @@ func TestCurrentToolkitSettingsResolverRejectsUnmigratedPlaintextSecretsInRefere
 	result, err := resolver.Resolve(context.Background(), CurrentToolkitSettingsRequest{
 		ToolkitType: "root",
 		Settings:    map[string]any{"api_key": "plaintext-that-must-not-be-frozen"},
-		ProjectID:   7,
+		ProjectID:   objectids.ProjectIDFromTestNumber(7),
 		UserID:      42,
 		Mode:        CurrentToolkitSettingsReferenceMode,
 	})
@@ -479,7 +479,7 @@ func TestCurrentToolkitSettingsResolverAggregatesSafeFieldViolations(t *testing.
 	resolver := newCurrentToolkitSettingsResolverForTest(
 		t,
 		schemas,
-		&currentNestedToolkitReaderStub{toolkits: map[int32]CurrentNestedToolkit{}},
+		&currentNestedToolkitReaderStub{toolkits: map[objectids.ToolkitID]CurrentNestedToolkit{}},
 		configurations,
 		models,
 		&currentToolkitUnsecreterStub{},
@@ -491,9 +491,9 @@ func TestCurrentToolkitSettingsResolverAggregatesSafeFieldViolations(t *testing.
 			"bad_credential": map[string]any{"elitea_title": "private-title", "private": false, "extra": true},
 			"credential":     map[string]any{"elitea_title": "private-title", "private": false},
 			"model":          "private-model-name",
-			"references":     []any{"private-id", int32(404)},
+			"references":     []any{"private-id", objectids.ToolkitIDFromTestNumber(404).String(), json.Number("9")},
 		},
-		ProjectID: 7,
+		ProjectID: objectids.ProjectIDFromTestNumber(7),
 		UserID:    42,
 		Mode:      CurrentToolkitSettingsClaimMode,
 	})
@@ -509,6 +509,7 @@ func TestCurrentToolkitSettingsResolverAggregatesSafeFieldViolations(t *testing.
 		{Field: "credential", Code: CurrentToolkitConfigurationTypeMismatchCode},
 		{Field: "references[0]", Code: CurrentToolkitReferenceInvalidCode},
 		{Field: "references[1]", Code: CurrentToolkitReferenceNotFoundCode},
+		{Field: "references[2]", Code: CurrentToolkitReferenceInvalidCode},
 		{Field: "model", Code: CurrentToolkitModelNotFoundCode},
 	}
 	if !reflect.DeepEqual(validationErr.Violations, want) {
@@ -526,9 +527,9 @@ func TestCurrentToolkitSettingsResolverSupportsNestedScalarListAndExpandedValues
 		"root":  {Properties: map[string]any{"references": map[string]any{"toolkit_types": []any{"child"}}}},
 		"child": {Properties: map[string]any{}},
 	}}
-	toolkits := &currentNestedToolkitReaderStub{toolkits: map[int32]CurrentNestedToolkit{
-		9:  {ID: 9, ToolkitName: "nine", Type: "schema-unavailable", Settings: map[string]any{"sealed": "{{secret.NINE}}"}},
-		10: {ID: 10, ToolkitName: "ten", Type: "child", Settings: map[string]any{}},
+	toolkits := &currentNestedToolkitReaderStub{toolkits: map[objectids.ToolkitID]CurrentNestedToolkit{
+		objectids.ToolkitIDFromTestNumber(9):  {ID: objectids.ToolkitIDFromTestNumber(9), ToolkitName: "nine", Type: "schema-unavailable", Settings: map[string]any{"sealed": "{{secret.NINE}}"}},
+		objectids.ToolkitIDFromTestNumber(10): {ID: objectids.ToolkitIDFromTestNumber(10), ToolkitName: "ten", Type: "child", Settings: map[string]any{}},
 	}}
 	resolver := newCurrentToolkitSettingsResolverForTest(
 		t,
@@ -538,13 +539,13 @@ func TestCurrentToolkitSettingsResolverSupportsNestedScalarListAndExpandedValues
 		&currentModelVisibilityStub{},
 		&currentToolkitUnsecreterStub{},
 	)
-	alreadyExpanded := map[string]any{"id": json.Number("77"), "type": "existing"}
+	alreadyExpanded := map[string]any{"id": objectids.ToolkitIDFromTestNumber(77).String(), "type": "existing"}
 	source := map[string]any{
-		"references": []any{json.Number("9"), []any{float64(10)}, alreadyExpanded, nil, ""},
+		"references": []any{objectids.ToolkitIDFromTestNumber(9).String(), []any{objectids.ToolkitIDFromTestNumber(10).String()}, alreadyExpanded, nil, ""},
 	}
 
 	result, err := resolver.Resolve(context.Background(), CurrentToolkitSettingsRequest{
-		ToolkitType: "root", Settings: source, ProjectID: 7, UserID: 42,
+		ToolkitType: "root", Settings: source, ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 42,
 		Mode: CurrentToolkitSettingsReferenceMode,
 	})
 	if err != nil {
@@ -552,11 +553,11 @@ func TestCurrentToolkitSettingsResolverSupportsNestedScalarListAndExpandedValues
 	}
 	references := result["references"].([]any)
 	nine := references[0].(map[string]any)
-	if nine["id"] != int32(9) || nine["settings"].(map[string]any)["sealed"] != "{{secret.NINE}}" {
+	if nine["id"] != objectids.ToolkitIDFromTestNumber(9).String() || nine["settings"].(map[string]any)["sealed"] != "{{secret.NINE}}" {
 		t.Fatalf("schema-fallback toolkit=%#v", nine)
 	}
 	ten := references[1].([]any)[0].(map[string]any)
-	if ten["id"] != int32(10) || ten["toolkit_name"] != "ten" {
+	if ten["id"] != objectids.ToolkitIDFromTestNumber(10).String() || ten["toolkit_name"] != "ten" {
 		t.Fatalf("nested-list toolkit=%#v", ten)
 	}
 	if !reflect.DeepEqual(references[2], alreadyExpanded) || references[3] != nil || references[4] != "" {
@@ -566,7 +567,7 @@ func TestCurrentToolkitSettingsResolverSupportsNestedScalarListAndExpandedValues
 	if references[2].(map[string]any)["type"] != "existing" {
 		t.Fatal("result aliases source expanded toolkit map")
 	}
-	if !reflect.DeepEqual(toolkits.calls, []int32{9, 10}) {
+	if !reflect.DeepEqual(toolkits.calls, []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(9), objectids.ToolkitIDFromTestNumber(10)}) {
 		t.Fatalf("toolkit calls=%v", toolkits.calls)
 	}
 }
@@ -677,14 +678,14 @@ func TestCurrentToolkitSettingsResolverBoundsInputAndToolkitRecursion(t *testing
 			"root":  {Properties: map[string]any{"peer": map[string]any{"toolkit_types": []any{"child"}}}},
 			"child": {Properties: map[string]any{"peer": map[string]any{"toolkit_types": []any{"child"}}}},
 		}}
-		toolkits := &currentNestedToolkitReaderStub{toolkits: map[int32]CurrentNestedToolkit{
-			9: {ID: 9, ToolkitName: "cycle", Type: "child", Settings: map[string]any{"peer": int32(9)}},
+		toolkits := &currentNestedToolkitReaderStub{toolkits: map[objectids.ToolkitID]CurrentNestedToolkit{
+			objectids.ToolkitIDFromTestNumber(9): {ID: objectids.ToolkitIDFromTestNumber(9), ToolkitName: "cycle", Type: "child", Settings: map[string]any{"peer": objectids.ToolkitIDFromTestNumber(9).String()}},
 		}}
 		resolver := newCurrentToolkitSettingsResolverForTest(
 			t, schemas, toolkits, &currentConfigurationExpanderStub{},
 			&currentModelVisibilityStub{}, &currentToolkitUnsecreterStub{},
 		)
-		_, err := resolver.Resolve(context.Background(), validCurrentToolkitSettingsRequest(map[string]any{"peer": int32(9)}))
+		_, err := resolver.Resolve(context.Background(), validCurrentToolkitSettingsRequest(map[string]any{"peer": objectids.ToolkitIDFromTestNumber(9).String()}))
 		var validationErr *CurrentToolkitSettingsValidationError
 		if !errors.As(err, &validationErr) || len(validationErr.Violations) != 1 ||
 			validationErr.Violations[0].Field != "peer.settings.peer" ||
@@ -759,7 +760,7 @@ func validCurrentToolkitSettingsRequest(settings map[string]any) CurrentToolkitS
 	return CurrentToolkitSettingsRequest{
 		ToolkitType: "root",
 		Settings:    settings,
-		ProjectID:   7,
+		ProjectID:   objectids.ProjectIDFromTestNumber(7),
 		UserID:      42,
 		Mode:        CurrentToolkitSettingsClaimMode,
 	}

@@ -3,6 +3,7 @@ package configurations
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"path/filepath"
 	"strings"
@@ -233,7 +234,7 @@ func TestNativeConfigurationTypeIsOwnedByTheDefaultNormalizerAtBoot(t *testing.T
 	}
 	create := func(data map[string]any) (CurrentConfigurationNormalizationResult, error) {
 		return normalizer.Normalize(context.Background(), CurrentConfigurationNormalizationRequest{
-			Operation: CurrentConfigurationNormalizationCreate, ProjectID: 7, AuthorID: 13,
+			Operation: CurrentConfigurationNormalizationCreate, ProjectID: objectids.ProjectIDFromTestNumber(7), AuthorID: 13,
 			Type: "stub_example", Data: data,
 		})
 	}
@@ -255,7 +256,7 @@ func TestNativeConfigurationTypeIsOwnedByTheDefaultNormalizerAtBoot(t *testing.T
 		}
 	}
 	update, err := normalizer.Normalize(context.Background(), CurrentConfigurationNormalizationRequest{
-		Operation: CurrentConfigurationNormalizationUpdate, ProjectID: 7, AuthorID: 13,
+		Operation: CurrentConfigurationNormalizationUpdate, ProjectID: objectids.ProjectIDFromTestNumber(7), AuthorID: 13,
 		Type: "stub_example", Data: map[string]any{"scopes": []any{"B"}},
 	})
 	if err != nil || update.Data["scopes"] == nil {

@@ -2,6 +2,7 @@ package configurations
 
 import (
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"sort"
 	"testing"
@@ -14,20 +15,20 @@ func TestBuildCurrentModelCatalogDeduplicatesIncludesSharedAndResolvesDefaults(t
 	ignored := "Ignored"
 	response := BuildCurrentModelCatalog(CurrentModelCatalogRequest{
 		Section:         CurrentModelSectionEmbedding,
-		ProjectID:       7,
-		PublicProjectID: 1,
+		ProjectID:       objectids.ProjectIDFromTestNumber(7),
+		PublicProjectID: objectids.ProjectIDFromTestNumber(1),
 		IncludeShared:   true,
 		ProjectItems: []CurrentModelCatalogItem{
-			{Name: "project-model", DisplayName: &zulu, ProjectID: 7},
-			{Name: "project-model", DisplayName: &replaced, ProjectID: 7},
+			{Name: "project-model", DisplayName: &zulu, ProjectID: objectids.ProjectIDFromTestNumber(7)},
+			{Name: "project-model", DisplayName: &replaced, ProjectID: objectids.ProjectIDFromTestNumber(7)},
 		},
 		PublicSharedItems: []CurrentModelCatalogItem{
-			{Name: "public-model", DisplayName: &alpha, ProjectID: 1, Shared: true},
-			{Name: "not-shared", DisplayName: &ignored, ProjectID: 1, Shared: false},
+			{Name: "public-model", DisplayName: &alpha, ProjectID: objectids.ProjectIDFromTestNumber(1), Shared: true},
+			{Name: "not-shared", DisplayName: &ignored, ProjectID: objectids.ProjectIDFromTestNumber(1), Shared: false},
 		},
 		Defaults: CurrentModelCatalogDefaults{Model: CurrentModelDefaultSources{
 			Project: CurrentModelDefault{Name: "public-model"},
-			Public:  CurrentModelDefault{Name: "unused-public-name", ProjectID: "1"},
+			Public:  CurrentModelDefault{Name: "unused-public-name", ProjectID: objectids.ProjectIDFromTestNumber(1).String()},
 		}},
 	})
 
@@ -35,7 +36,7 @@ func TestBuildCurrentModelCatalogDeduplicatesIncludesSharedAndResolvesDefaults(t
 		t.Fatalf("deduplicated response=%#v", response)
 	}
 	if response.DefaultModelName == nil || *response.DefaultModelName != "public-model" ||
-		response.DefaultModelProjectID == nil || *response.DefaultModelProjectID != 1 {
+		response.DefaultModelProjectID == nil || *response.DefaultModelProjectID != objectids.ProjectIDFromTestNumber(1) {
 		t.Fatalf("component-wise project/public default=%#v", response)
 	}
 	if !response.DefaultModelConfigured {
@@ -55,22 +56,22 @@ func TestBuildCurrentModelCatalogFallbackUsesFirstAvailableBeforeResponseSort(t 
 	alpha := "alpha"
 	response := BuildCurrentModelCatalog(CurrentModelCatalogRequest{
 		Section:         CurrentModelSectionEmbedding,
-		ProjectID:       7,
-		PublicProjectID: 1,
+		ProjectID:       objectids.ProjectIDFromTestNumber(7),
+		PublicProjectID: objectids.ProjectIDFromTestNumber(1),
 		IncludeShared:   true,
 		ProjectItems: []CurrentModelCatalogItem{
-			{Name: "first-project-model", DisplayName: &zulu, ProjectID: 7},
+			{Name: "first-project-model", DisplayName: &zulu, ProjectID: objectids.ProjectIDFromTestNumber(7)},
 		},
 		PublicSharedItems: []CurrentModelCatalogItem{
-			{Name: "sorted-first-shared", DisplayName: &alpha, ProjectID: 1, Shared: true},
+			{Name: "sorted-first-shared", DisplayName: &alpha, ProjectID: objectids.ProjectIDFromTestNumber(1), Shared: true},
 		},
 		Defaults: CurrentModelCatalogDefaults{Model: CurrentModelDefaultSources{
-			Project: CurrentModelDefault{Name: "missing", ProjectID: "99"},
+			Project: CurrentModelDefault{Name: "missing", ProjectID: objectids.ProjectIDFromTestNumber(99).String()},
 		}},
 	})
 
 	if response.DefaultModelName == nil || *response.DefaultModelName != "first-project-model" ||
-		response.DefaultModelProjectID == nil || *response.DefaultModelProjectID != 7 {
+		response.DefaultModelProjectID == nil || *response.DefaultModelProjectID != objectids.ProjectIDFromTestNumber(7) {
 		t.Fatalf("fallback default=%#v", response)
 	}
 	// The configured default is not in the catalogue, so the answer is the
@@ -89,11 +90,11 @@ func TestBuildCurrentModelCatalogSortsCaseInsensitiveDisplayNameThenNameStably(t
 	alpha := "alpha"
 	response := BuildCurrentModelCatalog(CurrentModelCatalogRequest{
 		Section:   CurrentModelSectionEmbedding,
-		ProjectID: 7,
+		ProjectID: objectids.ProjectIDFromTestNumber(7),
 		ProjectItems: []CurrentModelCatalogItem{
-			{Name: "first-alpha", DisplayName: &alpha, ProjectID: 7},
-			{Name: "Alpha", ProjectID: 7},
-			{Name: "last-beta", DisplayName: &beta, ProjectID: 7},
+			{Name: "first-alpha", DisplayName: &alpha, ProjectID: objectids.ProjectIDFromTestNumber(7)},
+			{Name: "Alpha", ProjectID: objectids.ProjectIDFromTestNumber(7)},
+			{Name: "last-beta", DisplayName: &beta, ProjectID: objectids.ProjectIDFromTestNumber(7)},
 		},
 	})
 
@@ -114,34 +115,34 @@ func TestBuildCurrentModelCatalogLLMTiersAreExplicitAndCapabilityGated(t *testin
 	highTier := false
 	response := BuildCurrentModelCatalog(CurrentModelCatalogRequest{
 		Section:         CurrentModelSectionLLM,
-		ProjectID:       7,
-		PublicProjectID: 1,
+		ProjectID:       objectids.ProjectIDFromTestNumber(7),
+		PublicProjectID: objectids.ProjectIDFromTestNumber(1),
 		IncludeShared:   true,
 		ProjectItems: []CurrentModelCatalogItem{
-			{Name: "low", DisplayName: &lowName, ProjectID: 7, LowTier: &lowTier},
-			{Name: "high-disabled", DisplayName: &highName, ProjectID: 7, HighTier: &highTier},
+			{Name: "low", DisplayName: &lowName, ProjectID: objectids.ProjectIDFromTestNumber(7), LowTier: &lowTier},
+			{Name: "high-disabled", DisplayName: &highName, ProjectID: objectids.ProjectIDFromTestNumber(7), HighTier: &highTier},
 		},
 		Defaults: CurrentModelCatalogDefaults{
 			LowTier: CurrentModelDefaultSources{
 				Project: CurrentModelDefault{Name: "low"},
-				Public:  CurrentModelDefault{ProjectID: "7"},
+				Public:  CurrentModelDefault{ProjectID: objectids.ProjectIDFromTestNumber(7).String()},
 			},
 			HighTier: CurrentModelDefaultSources{
-				Project: CurrentModelDefault{Name: "high-disabled", ProjectID: "7"},
+				Project: CurrentModelDefault{Name: "high-disabled", ProjectID: objectids.ProjectIDFromTestNumber(7).String()},
 			},
 		},
 	})
 
 	if response.DefaultModelName == nil || *response.DefaultModelName != "low" ||
-		response.DefaultModelProjectID == nil || *response.DefaultModelProjectID != 7 {
+		response.DefaultModelProjectID == nil || *response.DefaultModelProjectID != objectids.ProjectIDFromTestNumber(7) {
 		t.Fatalf("ordinary LLM fallback=%#v", response)
 	}
 	if response.LowTierDefaultModelName == nil || *response.LowTierDefaultModelName != "low" ||
-		response.LowTierDefaultModelProjectID != int32(7) {
+		response.LowTierDefaultModelProjectID == nil || *response.LowTierDefaultModelProjectID != objectids.ProjectIDFromTestNumber(7) {
 		t.Fatalf("low-tier default=%#v", response)
 	}
 	if response.HighTierDefaultModelName == nil || *response.HighTierDefaultModelName != "" ||
-		response.HighTierDefaultModelProjectID != "" {
+		response.HighTierDefaultModelProjectID != nil {
 		t.Fatalf("capability-disabled high-tier default=%#v", response)
 	}
 	for _, item := range response.Items {
@@ -166,7 +167,7 @@ func TestBuildCurrentModelCatalogPreservesSectionSpecificResponseFields(t *testi
 	}{
 		{
 			name: "llm", section: CurrentModelSectionLLM,
-			item: CurrentModelCatalogItem{Name: "model", DisplayName: &displayName, ProjectID: 7},
+			item: CurrentModelCatalogItem{Name: "model", DisplayName: &displayName, ProjectID: objectids.ProjectIDFromTestNumber(7)},
 			wantItemKeys: []string{
 				"name", "display_name", "project_id", "shared", "context_window", "max_output_tokens",
 				"supports_reasoning", "supports_vision", "low_tier", "high_tier", "openai_compatible", "default",
@@ -175,22 +176,22 @@ func TestBuildCurrentModelCatalogPreservesSectionSpecificResponseFields(t *testi
 		},
 		{
 			name: "embedding", section: CurrentModelSectionEmbedding,
-			item:         CurrentModelCatalogItem{Name: "model", DisplayName: &displayName, ProjectID: 7},
+			item:         CurrentModelCatalogItem{Name: "model", DisplayName: &displayName, ProjectID: objectids.ProjectIDFromTestNumber(7)},
 			wantItemKeys: []string{"name", "display_name", "project_id", "shared", "default"},
 		},
 		{
 			name: "vector storage", section: CurrentModelSectionVectorStorage,
-			item:         CurrentModelCatalogItem{Name: "pgvector", DisplayName: &displayName, ProjectID: 7},
+			item:         CurrentModelCatalogItem{Name: "pgvector", DisplayName: &displayName, ProjectID: objectids.ProjectIDFromTestNumber(7)},
 			wantItemKeys: []string{"name", "project_id", "shared", "default"},
 		},
-		{name: "image generation", section: CurrentModelSectionImageGeneration, item: CurrentModelCatalogItem{Name: "model", DisplayName: &displayName, ProjectID: 7}, wantItemKeys: []string{"name", "display_name", "project_id", "shared", "default"}},
-		{name: "asr", section: CurrentModelSectionASR, item: CurrentModelCatalogItem{Name: "model", DisplayName: &displayName, ProjectID: 7}, wantItemKeys: []string{"name", "display_name", "project_id", "shared", "default"}},
-		{name: "tts", section: CurrentModelSectionTTS, item: CurrentModelCatalogItem{Name: "model", DisplayName: &displayName, ProjectID: 7}, wantItemKeys: []string{"name", "display_name", "project_id", "shared", "default"}},
+		{name: "image generation", section: CurrentModelSectionImageGeneration, item: CurrentModelCatalogItem{Name: "model", DisplayName: &displayName, ProjectID: objectids.ProjectIDFromTestNumber(7)}, wantItemKeys: []string{"name", "display_name", "project_id", "shared", "default"}},
+		{name: "asr", section: CurrentModelSectionASR, item: CurrentModelCatalogItem{Name: "model", DisplayName: &displayName, ProjectID: objectids.ProjectIDFromTestNumber(7)}, wantItemKeys: []string{"name", "display_name", "project_id", "shared", "default"}},
+		{name: "tts", section: CurrentModelSectionTTS, item: CurrentModelCatalogItem{Name: "model", DisplayName: &displayName, ProjectID: objectids.ProjectIDFromTestNumber(7)}, wantItemKeys: []string{"name", "display_name", "project_id", "shared", "default"}},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			response := BuildCurrentModelCatalog(CurrentModelCatalogRequest{
-				Section: test.section, ProjectID: 7, PublicProjectID: 1,
+				Section: test.section, ProjectID: objectids.ProjectIDFromTestNumber(7), PublicProjectID: objectids.ProjectIDFromTestNumber(1),
 				ProjectItems: []CurrentModelCatalogItem{test.item},
 			})
 			encoded, err := json.Marshal(response)
@@ -209,7 +210,10 @@ func TestBuildCurrentModelCatalogPreservesSectionSpecificResponseFields(t *testi
 			if hasLowTier != test.wantTiers || hasHighTier != test.wantTiers {
 				t.Fatalf("tier fields=%s", encoded)
 			}
-			if test.wantTiers && (document["low_tier_default_model_project_id"] != "" || document["high_tier_default_model_project_id"] != "") {
+			// An unset tier default has no project id; the field is omitted, never "".
+			_, hasLowTierProject := document["low_tier_default_model_project_id"]
+			_, hasHighTierProject := document["high_tier_default_model_project_id"]
+			if test.wantTiers && (hasLowTierProject || hasHighTierProject) {
 				t.Fatalf("empty tier IDs changed=%s", encoded)
 			}
 		})
@@ -220,10 +224,10 @@ func TestBuildCurrentModelCatalogSharedInputAndUnsupportedSectionBoundaries(t *t
 	publicName := "Public"
 	request := CurrentModelCatalogRequest{
 		Section:         CurrentModelSectionEmbedding,
-		ProjectID:       7,
-		PublicProjectID: 1,
+		ProjectID:       objectids.ProjectIDFromTestNumber(7),
+		PublicProjectID: objectids.ProjectIDFromTestNumber(1),
 		PublicSharedItems: []CurrentModelCatalogItem{
-			{Name: "public", DisplayName: &publicName, ProjectID: 1, Shared: true},
+			{Name: "public", DisplayName: &publicName, ProjectID: objectids.ProjectIDFromTestNumber(1), Shared: true},
 		},
 	}
 	if response := BuildCurrentModelCatalog(request); response.Total != 0 || response.Items == nil {
@@ -233,14 +237,14 @@ func TestBuildCurrentModelCatalogSharedInputAndUnsupportedSectionBoundaries(t *t
 	if response := BuildCurrentModelCatalog(request); response.Total != 1 || response.Items[0].Name != "public" {
 		t.Fatalf("requested public shared item missing: %#v", response)
 	}
-	request.ProjectID = 1
+	request.ProjectID = objectids.ProjectIDFromTestNumber(1)
 	if response := BuildCurrentModelCatalog(request); response.Total != 0 {
 		t.Fatalf("public project fetched its shared rows twice: %#v", response)
 	}
 
 	unsupported := BuildCurrentModelCatalog(CurrentModelCatalogRequest{
 		Section:      CurrentModelSection("unknown"),
-		ProjectItems: []CurrentModelCatalogItem{{Name: "must-not-leak", ProjectID: 7}},
+		ProjectItems: []CurrentModelCatalogItem{{Name: "must-not-leak", ProjectID: objectids.ProjectIDFromTestNumber(7)}},
 	})
 	if unsupported.Total != 0 || len(unsupported.Items) != 0 || unsupported.DefaultModelName != nil || unsupported.DefaultModelProjectID != nil {
 		t.Fatalf("unsupported section response=%#v", unsupported)

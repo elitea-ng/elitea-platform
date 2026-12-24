@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"sort"
 	"sync"
@@ -41,7 +42,7 @@ func TestCurrentConfigurationLifecycleProductionCodecFeedsProcessor(t *testing.T
 			After: &CurrentConfigurationLifecycleSnapshot{
 				ID:          configurationID,
 				UUID:        configurationUUID,
-				ProjectID:   7,
+				ProjectID:   objectids.ProjectIDFromTestNumber(7),
 				EliteaTitle: "config_" + test.name,
 				Type:        "github",
 				Section:     "credentials",
@@ -54,7 +55,7 @@ func TestCurrentConfigurationLifecycleProductionCodecFeedsProcessor(t *testing.T
 			t.Fatalf("%s: encode lifecycle intent: %v", test.name, err)
 		}
 		expected := fmt.Sprintf(
-			`{"schema_version":1,"operation":"configuration_created","actor_id":17,"after":{"id":%d,"uuid":%q,"project_id":7,"elitea_title":%q,"type":"github","section":"credentials","label":null,"shared":false,"status_ok":false,"source":"user","author_id":null,"data_available":%t,"data":%s}}`,
+			`{"schema_version":1,"operation":"configuration_created","actor_id":17,"after":{"id":%d,"uuid":%q,"project_id":"00000000-0000-0000-0000-000000000007","elitea_title":%q,"type":"github","section":"credentials","label":null,"shared":false,"status_ok":false,"source":"user","author_id":null,"data_available":%t,"data":%s}}`,
 			configurationID,
 			configurationUUID,
 			"config_"+test.name,
@@ -69,7 +70,7 @@ func TestCurrentConfigurationLifecycleProductionCodecFeedsProcessor(t *testing.T
 		wantData[eventID] = test.data
 		events = append(events, CurrentConfigurationLifecycleEvent{
 			EventID:           eventID,
-			ProjectID:         7,
+			ProjectID:         objectids.ProjectIDFromTestNumber(7),
 			ConfigurationUUID: configurationUUID,
 			Revision:          1,
 			Operation:         CurrentConfigurationCreated,

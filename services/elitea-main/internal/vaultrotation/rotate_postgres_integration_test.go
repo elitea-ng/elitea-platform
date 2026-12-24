@@ -34,13 +34,11 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultrotation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 const (
-	urlEnv    = "ELITEA_TEST_DATABASE_URL"
-	bootstrap = "../infra/db/migrations/001_initial.sql"
-	projects  = 7
+	urlEnv   = "ELITEA_TEST_DATABASE_URL"
+	projects = 7
 )
 
 var (
@@ -56,11 +54,6 @@ func newDatabase(t *testing.T) *pgxpool.Pool {
 		t.Skipf("set %s to run the vault rotation PostgreSQL test", urlEnv)
 	}
 	templateOnce.Do(func() {
-		seed, err := os.ReadFile(bootstrap)
-		if err != nil {
-			templateErr = err
-			return
-		}
 		ctx, cancel := dbtest.BuildContext(context.Background())
 		defer cancel()
 		admin, err := pgxpool.New(ctx, databaseURL)
@@ -69,7 +62,7 @@ func newDatabase(t *testing.T) *pgxpool.Pool {
 			return
 		}
 		defer admin.Close()
-		templateName, templateErr = dbtest.EnsureTemplate(ctx, admin, dbtest.Spec{Files: platformmigrations.Files, Seed: string(seed)})
+		templateName, templateErr = dbtest.EnsureTemplate(ctx, admin, dbtest.ConvertedSpec())
 	})
 	require.NoError(t, templateErr)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
@@ -373,7 +366,7 @@ func TestRotationMovesEveryStoreToTheNewKeyID(t *testing.T) {
 	tokens, err := mcpoauth.NewTokens(pool, ringB())
 	require.NoError(t, err)
 	token, err := tokens.Load(ctx, strings.Repeat("t", 43),
-		mcpoauth.TokenBinding{ProjectID: 1, ActorID: 2, ToolkitID: 3, Resource: "https://r.example/mcp"})
+		mcpoauth.TokenBinding{ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](1), ActorID: 2, ToolkitID: objectids.V4FromTestNumber[objectids.ToolkitID](3), Resource: "https://r.example/mcp"})
 	require.NoError(t, err, "the production reader opens the re-sealed grant without A")
 	require.Equal(t, "delegated", token.AccessToken)
 

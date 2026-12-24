@@ -2,6 +2,7 @@ package configurations
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 )
 
@@ -30,7 +31,7 @@ func TestCurrentToolkitSettingsResolverWithholdsMicrosoftSecretsFromTheWorker(t 
 			result, err := resolver.Resolve(context.Background(), CurrentToolkitSettingsRequest{
 				ToolkitType: "root",
 				Settings:    map[string]any{"credential": map[string]any{"elitea_title": "t", "private": false}},
-				ProjectID:   7, UserID: 42, Mode: mode,
+				ProjectID:   objectids.ProjectIDFromTestNumber(7), UserID: 42, Mode: mode,
 			})
 			if err != nil {
 				t.Fatalf("%s %s: %v", mode, configType, err)
