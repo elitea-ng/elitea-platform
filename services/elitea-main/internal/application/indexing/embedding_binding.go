@@ -110,9 +110,6 @@ func (b EmbeddingBinding) Validate() error {
 	default:
 		return ErrInvalidCurrentEmbeddingBinding
 	}
-	if !b.ModelProjectID.Valid() || !b.ConfigurationProjectID.Valid() {
-		return ErrInvalidCurrentEmbeddingBinding
-	}
 	hasConfigurationIdentity := b.ConfigurationProjectID.Valid() ||
 		b.ConfigurationUUID != "" ||
 		!b.ConfigurationDigest.IsZero()
