@@ -477,12 +477,12 @@ SELECT EXISTS (
 		}
 		step := time.Duration(2*written+1) * 10 * time.Microsecond
 		written++
-		question, err := insertLocalSideMessage(ctx, tx, schema, objectids.ConversationIDFromInt64(target.conversationID), target.targetID,
+		question, err := insertLocalSideMessage(ctx, tx, schema, target.conversationID, target.targetID,
 			consult.ParticipantID, nil, meta, questionAt.Add(step), consult.Question)
 		if err != nil {
 			return err
 		}
-		if _, err := insertLocalSideMessage(ctx, tx, schema, objectids.ConversationIDFromInt64(target.conversationID), consult.ParticipantID,
+		if _, err := insertLocalSideMessage(ctx, tx, schema, target.conversationID, consult.ParticipantID,
 			target.targetID, &question, meta, questionAt.Add(step+10*time.Microsecond), consult.Reply); err != nil {
 			return err
 		}

@@ -13,7 +13,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/localturn"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/unattended"
 )
@@ -111,7 +110,7 @@ func recordLocalTurnExchanges(
 	}
 	for _, exchange := range record.Exchanges {
 		entry := approvalEntry{
-			ProjectID: objectids.ProjectIDFromInt64(scope.projectID), ExecutionID: record.ExecutionID, ResponseMessageID: scope.responseMessageID,
+			ProjectID: scope.projectID, ExecutionID: record.ExecutionID, ResponseMessageID: scope.responseMessageID,
 			ConversationUUID: scope.conversationUUID, InterruptID: exchange.InterruptID, Path: approvalPathDesktop,
 			Phase: approvalPhaseDecision, TriggerOrigin: "manual",
 			Call:           approvalCall{GuardrailType: exchange.Kind},

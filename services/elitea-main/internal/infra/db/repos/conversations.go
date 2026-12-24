@@ -763,13 +763,13 @@ func (r *ConversationsRepo) enrichAgentParticipantTools(ctx context.Context, s s
 	resolved := map[int32][]map[string]any{}
 	for rows.Next() {
 		var versionID objectids.ApplicationVersionID
-		var toolID int64
+		var toolID objectids.ToolkitID
 		var name, toolType, selected string
 		if err := rows.Scan(&versionID, &toolID, &name, &toolType, &selected); err != nil {
 			continue
 		}
 		tool := map[string]any{
-			"id":   toolID,
+			"id":   toolID.Int64(),
 			"name": name,
 			"type": toolType,
 			// `toolkit_name` repeats the toolkit's own name because the legacy

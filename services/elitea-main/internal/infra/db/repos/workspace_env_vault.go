@@ -79,7 +79,7 @@ func (v *WorkspaceEnvVault) ReadEnv(ctx context.Context, projectID objectids.Pro
 	if !workspaceEnvSecretName.MatchString(name) {
 		return nil, errors.New("workspace env vault: invalid secret name")
 	}
-	vault, err := v.reader.LoadProjectVault(ctx, projectID.Int64())
+	vault, err := v.reader.LoadProjectVault(ctx, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("workspace env vault: open: %w", err)
 	}

@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 )
 
@@ -35,21 +36,21 @@ type membershipActor struct {
 }
 
 type chatUserAddedMeta struct {
-	ConversationID   string          `json:"conversation_id"`
-	ConversationName string          `json:"conversation_name"`
-	ProjectID        int64           `json:"project_id"`
-	ProjectName      string          `json:"project_name"`
-	Actor            membershipActor `json:"actor"`
-	InitiatorName    string          `json:"initiator_name,omitempty"`
-	Message          string          `json:"message"`
+	ConversationID   string              `json:"conversation_id"`
+	ConversationName string              `json:"conversation_name"`
+	ProjectID        objectids.ProjectID `json:"project_id"`
+	ProjectName      string              `json:"project_name"`
+	Actor            membershipActor     `json:"actor"`
+	InitiatorName    string              `json:"initiator_name,omitempty"`
+	Message          string              `json:"message"`
 }
 
 type userAddedToProjectMeta struct {
-	ProjectID     int64           `json:"project_id"`
-	ProjectName   string          `json:"project_name"`
-	Actor         membershipActor `json:"actor"`
-	InitiatorName string          `json:"initiator_name,omitempty"`
-	Message       string          `json:"message"`
+	ProjectID     objectids.ProjectID `json:"project_id"`
+	ProjectName   string              `json:"project_name"`
+	Actor         membershipActor     `json:"actor"`
+	InitiatorName string              `json:"initiator_name,omitempty"`
+	Message       string              `json:"message"`
 }
 
 // linkText makes a name safe inside the `[text]()` link syntax the clients
@@ -93,10 +94,10 @@ func (repo *MembershipNotificationRepo) NotifyChatUsersAdded(
 		return nil
 	}
 	userIDs := make([]int64, 0, 2*len(rows))
-	projectIDs := make([]int64, 0, len(rows))
+	projectIDs := make([]objectids.ProjectID, 0, len(rows))
 	for _, row := range rows {
 		userIDs = append(userIDs, row.ActorUserID)
-		projectIDs = append(projectIDs, row.ProjectID.Int64())
+		projectIDs = append(projectIDs, row.ProjectID)
 	}
 	users := repo.userNames(ctx, userIDs)
 	projects := repo.projectNames(ctx, projectIDs)
@@ -105,11 +106,11 @@ func (repo *MembershipNotificationRepo) NotifyChatUsersAdded(
 	metas := make([]string, 0, len(rows))
 	for _, row := range rows {
 		actor := users[row.ActorUserID]
-		project := projects[row.ProjectID.Int64()]
+		project := projects[row.ProjectID]
 		encoded, err := json.Marshal(chatUserAddedMeta{
 			ConversationID:   row.ConversationUUID,
 			ConversationName: row.ConversationName,
-			ProjectID:        row.ProjectID.Int64(),
+			ProjectID:        row.ProjectID,
 			ProjectName:      project,
 			Actor:            membershipActor{ID: row.ActorUserID, Name: actor},
 			InitiatorName:    actor,
@@ -134,10 +135,10 @@ func (repo *MembershipNotificationRepo) NotifyUsersAddedToProject(
 		return nil
 	}
 	userIDs := make([]int64, 0, len(rows))
-	projectIDs := make([]int64, 0, len(rows))
+	projectIDs := make([]objectids.ProjectID, 0, len(rows))
 	for _, row := range rows {
 		userIDs = append(userIDs, row.ActorUserID)
-		projectIDs = append(projectIDs, row.ProjectID.Int64())
+		projectIDs = append(projectIDs, row.ProjectID)
 	}
 	users := repo.userNames(ctx, userIDs)
 	projects := repo.projectNames(ctx, projectIDs)
@@ -146,9 +147,9 @@ func (repo *MembershipNotificationRepo) NotifyUsersAddedToProject(
 	metas := make([]string, 0, len(rows))
 	for _, row := range rows {
 		actor := users[row.ActorUserID]
-		project := projects[row.ProjectID.Int64()]
+		project := projects[row.ProjectID]
 		encoded, err := json.Marshal(userAddedToProjectMeta{
-			ProjectID:     row.ProjectID.Int64(),
+			ProjectID:     row.ProjectID,
 			ProjectName:   project,
 			Actor:         membershipActor{ID: row.ActorUserID, Name: actor},
 			InitiatorName: actor,
@@ -168,7 +169,7 @@ func (repo *MembershipNotificationRepo) NotifyUsersAddedToProject(
 // legacy runtime created has no default for it (see
 // chat_mention_notification.go).
 func (repo *MembershipNotificationRepo) insertMembershipRows(
-	ctx context.Context, eventType notifications.EventType, projectIDs, userIDs []int64, metas []string,
+	ctx context.Context, eventType notifications.EventType, projectIDs []objectids.ProjectID, userIDs []int64, metas []string,
 ) error {
 	if _, err := repo.pool.Exec(ctx, `
 INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
@@ -178,7 +179,7 @@ JOIN public.auth_core__user AS account ON account.id = source.user_id
 WHERE account.email NOT LIKE '%@centry.user'
   AND EXISTS (SELECT 1 FROM public.auth_core__project_user_role AS member
               WHERE member.project_id = source.project_id AND member.user_id = source.user_id)`,
-		projectIDs, userIDs, metas, string(eventType),
+		rawIDs(projectIDs), userIDs, metas, string(eventType),
 	); err != nil {
 		return fmt.Errorf("insert %d %s notifications: %w", len(userIDs), eventType, err)
 	}
@@ -188,27 +189,27 @@ WHERE account.email NOT LIKE '%@centry.user'
 // userNames resolves display names, best effort: a row is worth writing
 // without one.
 func (repo *MembershipNotificationRepo) userNames(ctx context.Context, ids []int64) map[int64]string {
-	return repo.names(ctx, `
+	return lookupNames(ctx, repo, `
 SELECT account.id, coalesce(nullif(account.name, ''), account.email, '')
 FROM public.auth_core__user AS account WHERE account.id = ANY($1::bigint[])`, ids)
 }
 
 // projectNames resolves project names, best effort.
-func (repo *MembershipNotificationRepo) projectNames(ctx context.Context, ids []int64) map[int64]string {
-	return repo.names(ctx, `
+func (repo *MembershipNotificationRepo) projectNames(ctx context.Context, ids []objectids.ProjectID) map[objectids.ProjectID]string {
+	return lookupNames(ctx, repo, `
 SELECT project.id, coalesce(project.name, '') FROM centry.project AS project WHERE project.id = ANY($1::bigint[])`, ids)
 }
 
-func (repo *MembershipNotificationRepo) names(ctx context.Context, query string, ids []int64) map[int64]string {
-	names := map[int64]string{}
-	rows, err := repo.pool.Query(ctx, query, ids)
+func lookupNames[K ~int64](ctx context.Context, repo *MembershipNotificationRepo, query string, ids []K) map[K]string {
+	names := map[K]string{}
+	rows, err := repo.pool.Query(ctx, query, rawIDs(ids))
 	if err != nil {
 		slog.Warn("membership notification: name lookup failed; writing without names", "err", err)
 		return names
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var id int64
+		var id K
 		var name string
 		if err := rows.Scan(&id, &name); err != nil {
 			slog.Warn("membership notification: scan a name", "err", err)

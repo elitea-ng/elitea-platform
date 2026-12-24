@@ -1051,6 +1051,6 @@ func (s *AgentWorkforce) notifyOwners(ctx context.Context, proposal WorkforcePro
 			"stage": proposal.Stage, "event": what,
 		}
 		key := fmt.Sprintf("workforce-%d-%s-%d", proposal.ID, what, id)
-		_ = insertReviewNotification(ctx, s.pool, key, proposal.ProjectID.Int64(), id, WorkforceNotificationEventType, meta)
+		_ = insertReviewNotification(ctx, s.pool, key, proposal.ProjectID, id, WorkforceNotificationEventType, meta)
 	}
 }

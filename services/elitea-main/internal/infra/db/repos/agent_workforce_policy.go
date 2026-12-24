@@ -688,7 +688,7 @@ WHERE project_id = $1 AND id = $2 AND status = 'proposed'`, policy.ProjectID, ca
 			return err
 		}
 		action.ApplicationName = stringOf(candidate.draft["name"])
-		if err := (&AgentProposals{audit: s.audit}).append(ctx, tx, policy.ProjectID.Int64(), "agent.proposal.auto_hired",
+		if err := (&AgentProposals{audit: s.audit}).append(ctx, tx, policy.ProjectID, "agent.proposal.auto_hired",
 			policyRef(agentworkforce.RuleAutoHire), strconv.FormatInt(candidate.id, 10), ""); err != nil {
 			return err
 		}
@@ -1224,7 +1224,7 @@ WHERE project_id = $1 AND id = $2`, action.ProjectID, action.ID)
 			summary.Held++
 			return s.holdAction(ctx, tx, action, "The agent became exempt (critical tier or legal hold); the notice waits for a person.")
 		}
-		impact, err := impactOf(ctx, tx, agent.ProjectID.Int64(), agent.ApplicationID.Int64())
+		impact, err := impactOf(ctx, tx, agent.ProjectID, agent.ApplicationID)
 		if err != nil {
 			return err
 		}
@@ -1458,6 +1458,6 @@ func (s *AgentWorkforce) notifyPolicy(ctx context.Context, action AutomaticActio
 			"automatic_action_id": action.ID, "kind": action.Kind, "rule": action.Rule, "event": "policy_" + action.Status,
 		}
 		key := fmt.Sprintf("workforce-policy-%d-%s-%d", action.ID, action.Status, id)
-		_ = insertReviewNotification(ctx, s.pool, key, action.ProjectID.Int64(), id, WorkforceNotificationEventType, meta)
+		_ = insertReviewNotification(ctx, s.pool, key, action.ProjectID, id, WorkforceNotificationEventType, meta)
 	}
 }

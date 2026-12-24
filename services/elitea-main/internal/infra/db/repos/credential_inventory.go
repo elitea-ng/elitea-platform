@@ -84,29 +84,29 @@ var (
 
 // InventoryAgent is one agent that uses a credential.
 type InventoryAgent struct {
-	ProjectID     int64  `json:"project_id"`
-	ApplicationID int64  `json:"application_id"`
-	Name          string `json:"name"`
+	ProjectID     objectids.ProjectID     `json:"project_id"`
+	ApplicationID objectids.ApplicationID `json:"application_id"`
+	Name          string                  `json:"name"`
 }
 
 // InventoryCredential is one row of the inventory. It never carries a
 // secret value.
 type InventoryCredential struct {
-	Kind         credentialuse.Kind `json:"kind"`
-	CredentialID string             `json:"credential_id"`
-	Name         string             `json:"name"`
-	OwnerID      *int64             `json:"owner_id"`
-	ProjectID    *int64             `json:"project_id"`
-	Scope        string             `json:"scope"`
-	State        string             `json:"state"`
-	CreatedAt    *time.Time         `json:"created_at"`
-	ExpiresAt    *time.Time         `json:"expires_at"`
-	LastUsedAt   *time.Time         `json:"last_used_at"`
-	FirstSeenAt  *time.Time         `json:"first_seen_at"`
-	FlaggedAt    *time.Time         `json:"flagged_at"`
-	Agents       []InventoryAgent   `json:"agents"`
-	Stale        bool               `json:"stale"`
-	Revocable    bool               `json:"revocable"`
+	Kind         credentialuse.Kind   `json:"kind"`
+	CredentialID string               `json:"credential_id"`
+	Name         string               `json:"name"`
+	OwnerID      *int64               `json:"owner_id"`
+	ProjectID    *objectids.ProjectID `json:"project_id"`
+	Scope        string               `json:"scope"`
+	State        string               `json:"state"`
+	CreatedAt    *time.Time           `json:"created_at"`
+	ExpiresAt    *time.Time           `json:"expires_at"`
+	LastUsedAt   *time.Time           `json:"last_used_at"`
+	FirstSeenAt  *time.Time           `json:"first_seen_at"`
+	FlaggedAt    *time.Time           `json:"flagged_at"`
+	Agents       []InventoryAgent     `json:"agents"`
+	Stale        bool                 `json:"stale"`
+	Revocable    bool                 `json:"revocable"`
 }
 
 // referenceTime is what staleness is measured from: the last use, else the
@@ -139,7 +139,7 @@ func Revocable(kind credentialuse.Kind) bool {
 // InventoryFilter narrows the inventory. Zero values are "any".
 type InventoryFilter struct {
 	Kind      credentialuse.Kind
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	// Stale: nil is any, true only stale, false only fresh.
 	Stale  *bool
 	Limit  int
@@ -276,7 +276,7 @@ func (s *CredentialReview) Inventory(ctx context.Context, filter InventoryFilter
 // collect reads every credential of the kind (all when empty) in the
 // project (all when 0) with its last use, review state and agents, and
 // marks staleness under the policy.
-func (s *CredentialReview) collect(ctx context.Context, kind credentialuse.Kind, projectID int64, policy platformconfig.CredentialReviewPolicy) ([]InventoryCredential, error) {
+func (s *CredentialReview) collect(ctx context.Context, kind credentialuse.Kind, projectID objectids.ProjectID, policy platformconfig.CredentialReviewPolicy) ([]InventoryCredential, error) {
 	want := func(k credentialuse.Kind) bool { return kind == "" || kind == k }
 	var out []InventoryCredential
 	var tenants *tenantIndex
@@ -344,7 +344,7 @@ func (s *CredentialReview) collect(ctx context.Context, kind credentialuse.Kind,
 		if out[i].Kind != out[j].Kind {
 			return kindOrder(out[i].Kind) < kindOrder(out[j].Kind)
 		}
-		pi, pj := derefInt(out[i].ProjectID), derefInt(out[j].ProjectID)
+		pi, pj := projectOf(out[i].ProjectID), projectOf(out[j].ProjectID)
 		if pi != pj {
 			return pi < pj
 		}
@@ -374,6 +374,32 @@ func int64Ptr(value int64) *int64 {
 		return nil
 	}
 	return &value
+}
+
+// projectPtr is int64Ptr for a project id: nil for an id that names none.
+func projectPtr(value int64) *objectids.ProjectID {
+	if value <= 0 {
+		return nil
+	}
+	id := objectids.ProjectIDFromInt64(value)
+	return &id
+}
+
+// projectOf reads a project id that may be absent; absent is the zero id.
+func projectOf(value *objectids.ProjectID) objectids.ProjectID {
+	if value == nil {
+		return 0
+	}
+	return *value
+}
+
+// rawProjectPtr is the plain number a query parameter takes for an optional project id.
+func rawProjectPtr(value *objectids.ProjectID) *int64 {
+	if value == nil {
+		return nil
+	}
+	raw := value.Int64()
+	return &raw
 }
 
 // decorate joins last use, review state, agent names and staleness.
@@ -459,7 +485,7 @@ WHERE revoked_at IS NULL`)
 	return nil
 }
 
-func (s *CredentialReview) collectPATs(ctx context.Context, projectID int64) ([]InventoryCredential, error) {
+func (s *CredentialReview) collectPATs(ctx context.Context, projectID objectids.ProjectID) ([]InventoryCredential, error) {
 	if exists, err := relationExists(ctx, s.pool, "public.auth_core__token"); err != nil || !exists {
 		return nil, err
 	}
@@ -500,7 +526,7 @@ ORDER BY token.id`, projectID)
 			Scope: "all projects of the owner",
 		}
 		if project != nil && *project > 0 {
-			credential.ProjectID = int64Ptr(int64(*project))
+			credential.ProjectID = projectPtr(int64(*project))
 			credential.Scope = "project " + strconv.FormatInt(int64(*project), 10)
 		}
 		if expires != nil && !expires.After(s.now()) {
@@ -516,9 +542,9 @@ ORDER BY token.id`, projectID)
 type tenantIndex struct {
 	secrets []InventoryCredential
 	// toolkitAgents[project][toolkit] = agents
-	toolkitAgents map[int64]map[int64][]InventoryAgent
-	agentNames    map[int64]map[int64]string
-	owners        map[int64]int64
+	toolkitAgents map[objectids.ProjectID]map[objectids.ToolkitID][]InventoryAgent
+	agentNames    map[objectids.ProjectID]map[objectids.ApplicationID]string
+	owners        map[objectids.ProjectID]int64
 }
 
 var secretPlaceholder = regexp.MustCompile(`\{\{secret\.([A-Za-z0-9_]+)\}\}`)
@@ -527,11 +553,11 @@ var secretPlaceholder = regexp.MustCompile(`\{\{secret\.([A-Za-z0-9_]+)\}\}`)
 // names their settings and named configurations hold. Only names leave the
 // database query: settings text is scanned for the placeholder pattern in
 // SQL, never returned.
-func (s *CredentialReview) loadTenants(ctx context.Context, projectID int64) (*tenantIndex, error) {
+func (s *CredentialReview) loadTenants(ctx context.Context, projectID objectids.ProjectID) (*tenantIndex, error) {
 	index := &tenantIndex{
-		toolkitAgents: map[int64]map[int64][]InventoryAgent{},
-		agentNames:    map[int64]map[int64]string{},
-		owners:        map[int64]int64{},
+		toolkitAgents: map[objectids.ProjectID]map[objectids.ToolkitID][]InventoryAgent{},
+		agentNames:    map[objectids.ProjectID]map[objectids.ApplicationID]string{},
+		owners:        map[objectids.ProjectID]int64{},
 	}
 	projects, err := s.pool.Query(ctx, `
 SELECT p.id, p.owner_id FROM centry.project AS p
@@ -543,7 +569,7 @@ ORDER BY p.id`, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("credential review: list projects: %w", err)
 	}
-	var ids []int64
+	var ids []objectids.ProjectID
 	for projects.Next() {
 		var id int32
 		var owner int32
@@ -551,8 +577,8 @@ ORDER BY p.id`, projectID)
 			projects.Close()
 			return nil, err
 		}
-		ids = append(ids, int64(id))
-		index.owners[int64(id)] = int64(owner)
+		ids = append(ids, objectids.ProjectIDFromInt64(int64(id)))
+		index.owners[objectids.ProjectIDFromInt64(int64(id))] = int64(owner)
 	}
 	projects.Close()
 	if err := projects.Err(); err != nil {
@@ -566,13 +592,13 @@ ORDER BY p.id`, projectID)
 	return index, nil
 }
 
-func (s *CredentialReview) loadTenant(ctx context.Context, projectID int64, index *tenantIndex) error {
-	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+func (s *CredentialReview) loadTenant(ctx context.Context, projectID objectids.ProjectID, index *tenantIndex) error {
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return err
 	}
-	agents := map[int64][]InventoryAgent{}
-	names := map[int64]string{}
+	agents := map[objectids.ToolkitID][]InventoryAgent{}
+	names := map[objectids.ApplicationID]string{}
 	rows, err := s.pool.Query(ctx, fmt.Sprintf(`
 SELECT DISTINCT m.tool_id, a.id, a.name
 FROM %[1]s.entity_tool_mapping AS m
@@ -583,7 +609,8 @@ ORDER BY m.tool_id, a.id`, schema))
 		return fmt.Errorf("credential review: read the agents of project %d: %w", projectID, err)
 	}
 	for rows.Next() {
-		var toolID, appID int64
+		var toolID objectids.ToolkitID
+		var appID objectids.ApplicationID
 		var name string
 		if err := rows.Scan(&toolID, &appID, &name); err != nil {
 			rows.Close()
@@ -625,12 +652,12 @@ ORDER BY secret_name, toolkit_id`, schema, configurationJoin))
 	}
 	type secretUse struct {
 		toolkits []string
-		agents   map[int64]InventoryAgent
+		agents   map[objectids.ApplicationID]InventoryAgent
 	}
 	found := map[string]*secretUse{}
 	var order []string
 	for secrets.Next() {
-		var toolkitID int64
+		var toolkitID objectids.ToolkitID
 		var toolkitName, secretName string
 		if err := secrets.Scan(&toolkitID, &toolkitName, &secretName); err != nil {
 			secrets.Close()
@@ -641,7 +668,7 @@ ORDER BY secret_name, toolkit_id`, schema, configurationJoin))
 		}
 		use, ok := found[secretName]
 		if !ok {
-			use = &secretUse{agents: map[int64]InventoryAgent{}}
+			use = &secretUse{agents: map[objectids.ApplicationID]InventoryAgent{}}
 			found[secretName] = use
 			order = append(order, secretName)
 		}
@@ -659,10 +686,10 @@ ORDER BY secret_name, toolkit_id`, schema, configurationJoin))
 		use := found[name]
 		credential := InventoryCredential{
 			Kind:         credentialuse.KindToolkitSecret,
-			CredentialID: strconv.FormatInt(projectID, 10) + ":" + name,
+			CredentialID: projectID.String() + ":" + name,
 			Name:         name,
 			OwnerID:      int64Ptr(owner),
-			ProjectID:    int64Ptr(projectID),
+			ProjectID:    &projectID,
 			Scope:        "toolkits: " + strings.Join(use.toolkits, ", "),
 			State:        "active",
 			Agents:       sortedAgents(use.agents),
@@ -681,7 +708,7 @@ func appendUnique(list []string, value string) []string {
 	return append(list, value)
 }
 
-func sortedAgents(agents map[int64]InventoryAgent) []InventoryAgent {
+func sortedAgents(agents map[objectids.ApplicationID]InventoryAgent) []InventoryAgent {
 	out := make([]InventoryAgent, 0, len(agents))
 	for _, agent := range agents {
 		out = append(out, agent)
@@ -695,7 +722,7 @@ func sortedAgents(agents map[int64]InventoryAgent) []InventoryAgent {
 	return out
 }
 
-func (s *CredentialReview) collectMCPTokens(ctx context.Context, projectID int64, index *tenantIndex) ([]InventoryCredential, error) {
+func (s *CredentialReview) collectMCPTokens(ctx context.Context, projectID objectids.ProjectID, index *tenantIndex) ([]InventoryCredential, error) {
 	if exists, err := relationExists(ctx, s.pool, "elitea_auth.mcp_oauth_tokens"); err != nil || !exists {
 		return nil, err
 	}
@@ -713,7 +740,7 @@ ORDER BY project_id, id`, projectID)
 	for rows.Next() {
 		var id, resource string
 		var project, actor int32
-		var toolkit int64
+		var toolkit objectids.ToolkitID
 		var expires time.Time
 		if err := rows.Scan(&id, &project, &actor, &toolkit, &resource, &expires); err != nil {
 			return nil, err
@@ -721,12 +748,12 @@ ORDER BY project_id, id`, projectID)
 		expiresAt := expires
 		credential := InventoryCredential{
 			Kind: credentialuse.KindMCPOAuthToken, CredentialID: id, Name: resource,
-			OwnerID: int64Ptr(int64(actor)), ProjectID: int64Ptr(int64(project)),
-			Scope: "toolkit " + strconv.FormatInt(toolkit, 10) + ": " + resource, State: "active",
+			OwnerID: int64Ptr(int64(actor)), ProjectID: projectPtr(int64(project)),
+			Scope: "toolkit " + toolkit.String() + ": " + resource, State: "active",
 			ExpiresAt: &expiresAt,
 		}
 		if index != nil {
-			credential.Agents = append([]InventoryAgent(nil), index.toolkitAgents[int64(project)][toolkit]...)
+			credential.Agents = append([]InventoryAgent(nil), index.toolkitAgents[objectids.ProjectIDFromInt64(int64(project))][toolkit]...)
 		}
 		out = append(out, credential)
 	}
@@ -735,18 +762,18 @@ ORDER BY project_id, id`, projectID)
 
 // bindingAgents names the agents behind agent identity bindings, by
 // project and application id, from the tenant applications table.
-func (s *CredentialReview) agentName(ctx context.Context, cache map[int64]map[int64]string, projectID, applicationID int64) string {
+func (s *CredentialReview) agentName(ctx context.Context, cache map[objectids.ProjectID]map[objectids.ApplicationID]string, projectID objectids.ProjectID, applicationID objectids.ApplicationID) string {
 	names, ok := cache[projectID]
 	if !ok {
-		names = map[int64]string{}
+		names = map[objectids.ApplicationID]string{}
 		cache[projectID] = names
-		schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+		schema, err := tenantSchema(projectID.String())
 		if err == nil {
 			if exists, err := relationExists(ctx, s.pool, strings.Trim(schema, `"`)+".applications"); err == nil && exists {
 				rows, err := s.pool.Query(ctx, fmt.Sprintf(`SELECT id, name FROM %s.applications`, schema))
 				if err == nil {
 					for rows.Next() {
-						var id int64
+						var id objectids.ApplicationID
 						var name string
 						if rows.Scan(&id, &name) == nil {
 							names[id] = name
@@ -760,7 +787,7 @@ func (s *CredentialReview) agentName(ctx context.Context, cache map[int64]map[in
 	return names[applicationID]
 }
 
-func (s *CredentialReview) collectProviderGrants(ctx context.Context, projectID int64) ([]InventoryCredential, error) {
+func (s *CredentialReview) collectProviderGrants(ctx context.Context, projectID objectids.ProjectID) ([]InventoryCredential, error) {
 	if exists, err := relationExists(ctx, s.pool, "elitea_identity.provider_oauth_grants"); err != nil || !exists {
 		return nil, err
 	}
@@ -777,16 +804,17 @@ ORDER BY g.tenant_project_id, g.id`, projectID)
 	}
 	type row struct {
 		credential InventoryCredential
-		app        *int64
+		app        *objectids.ApplicationID
 	}
 	var read []row
 	for rows.Next() {
 		var id, provider, state string
-		var project, subject int64
+		var project objectids.ProjectID
+		var subject int64
 		var scopes []string
 		var created time.Time
 		var expires *time.Time
-		var app *int64
+		var app *objectids.ApplicationID
 		if err := rows.Scan(&id, &project, &subject, &provider, &scopes, &state, &created, &expires, &app); err != nil {
 			rows.Close()
 			return nil, err
@@ -794,7 +822,7 @@ ORDER BY g.tenant_project_id, g.id`, projectID)
 		createdAt := created
 		read = append(read, row{credential: InventoryCredential{
 			Kind: credentialuse.KindProviderOAuthGrant, CredentialID: id, Name: provider,
-			OwnerID: int64Ptr(subject), ProjectID: int64Ptr(project),
+			OwnerID: int64Ptr(subject), ProjectID: projectPtr(project.Int64()),
 			Scope: provider + scopeSuffix(scopes), State: state, CreatedAt: &createdAt, ExpiresAt: expires,
 		}, app: app})
 	}
@@ -802,11 +830,11 @@ ORDER BY g.tenant_project_id, g.id`, projectID)
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	names := map[int64]map[int64]string{}
+	names := map[objectids.ProjectID]map[objectids.ApplicationID]string{}
 	out := make([]InventoryCredential, 0, len(read))
 	for _, r := range read {
 		if r.app != nil {
-			project := derefInt(r.credential.ProjectID)
+			project := projectOf(r.credential.ProjectID)
 			r.credential.Agents = []InventoryAgent{{ProjectID: project, ApplicationID: *r.app, Name: s.agentName(ctx, names, project, *r.app)}}
 		}
 		out = append(out, r.credential)
@@ -821,7 +849,7 @@ func scopeSuffix(scopes []string) string {
 	return ": " + strings.Join(scopes, " ")
 }
 
-func (s *CredentialReview) collectReferences(ctx context.Context, projectID int64) ([]InventoryCredential, error) {
+func (s *CredentialReview) collectReferences(ctx context.Context, projectID objectids.ProjectID) ([]InventoryCredential, error) {
 	if exists, err := relationExists(ctx, s.pool, "elitea_identity.credential_references"); err != nil || !exists {
 		return nil, err
 	}
@@ -847,7 +875,7 @@ ORDER BY r.tenant_project_id, r.id`, projectID)
 	var read []row
 	for rows.Next() {
 		var id, class, provider, state string
-		var project int64
+		var project objectids.ProjectID
 		var staged *int64
 		var created time.Time
 		var agents []byte
@@ -858,7 +886,7 @@ ORDER BY r.tenant_project_id, r.id`, projectID)
 		createdAt := created
 		credential := InventoryCredential{
 			Kind: credentialuse.KindCredentialReference, CredentialID: id, Name: provider,
-			ProjectID: int64Ptr(project), Scope: class + " " + provider, State: state, CreatedAt: &createdAt,
+			ProjectID: projectPtr(project.Int64()), Scope: class + " " + provider, State: state, CreatedAt: &createdAt,
 		}
 		if staged != nil {
 			credential.OwnerID = int64Ptr(*staged)
@@ -869,7 +897,7 @@ ORDER BY r.tenant_project_id, r.id`, projectID)
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	names := map[int64]map[int64]string{}
+	names := map[objectids.ProjectID]map[objectids.ApplicationID]string{}
 	out := make([]InventoryCredential, 0, len(read))
 	for _, r := range read {
 		var refs []InventoryAgent
@@ -885,7 +913,7 @@ ORDER BY r.tenant_project_id, r.id`, projectID)
 	return out, nil
 }
 
-func (s *CredentialReview) collectGrants(ctx context.Context, projectID int64) ([]InventoryCredential, error) {
+func (s *CredentialReview) collectGrants(ctx context.Context, projectID objectids.ProjectID) ([]InventoryCredential, error) {
 	if exists, err := relationExists(ctx, s.pool, "elitea_identity.credential_use_grants"); err != nil || !exists {
 		return nil, err
 	}
@@ -902,16 +930,17 @@ ORDER BY g.tenant_project_id, g.id`, projectID)
 	}
 	type row struct {
 		credential InventoryCredential
-		app        *int64
+		app        *objectids.ApplicationID
 	}
 	var read []row
 	for rows.Next() {
 		var id, binding, reference, state, proposedBy string
-		var project, toolkit int64
+		var project objectids.ProjectID
+		var toolkit objectids.ToolkitID
 		var scopes []string
 		var expires *time.Time
 		var created time.Time
-		var app *int64
+		var app *objectids.ApplicationID
 		if err := rows.Scan(&id, &project, &binding, &toolkit, &reference, &scopes, &state, &expires, &proposedBy, &created, &app); err != nil {
 			rows.Close()
 			return nil, err
@@ -921,8 +950,8 @@ ORDER BY g.tenant_project_id, g.id`, projectID)
 			// The id is the live-grant key the broker records use under;
 			// the grant row id is the Name, which the revoke reads back.
 			Kind: credentialuse.KindCredentialGrant, CredentialID: grantUseKey(binding, toolkit, reference),
-			Name: id, ProjectID: int64Ptr(project), State: state, ExpiresAt: expires, CreatedAt: &createdAt,
-			Scope: "toolkit " + strconv.FormatInt(toolkit, 10) + ", reference " + reference + scopeSuffix(scopes),
+			Name: id, ProjectID: projectPtr(project.Int64()), State: state, ExpiresAt: expires, CreatedAt: &createdAt,
+			Scope: "toolkit " + toolkit.String() + ", reference " + reference + scopeSuffix(scopes),
 		}
 		if owner, err := strconv.ParseInt(proposedBy, 10, 64); err == nil {
 			credential.OwnerID = int64Ptr(owner)
@@ -933,11 +962,11 @@ ORDER BY g.tenant_project_id, g.id`, projectID)
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	names := map[int64]map[int64]string{}
+	names := map[objectids.ProjectID]map[objectids.ApplicationID]string{}
 	out := make([]InventoryCredential, 0, len(read))
 	for _, r := range read {
 		if r.app != nil {
-			project := derefInt(r.credential.ProjectID)
+			project := projectOf(r.credential.ProjectID)
 			r.credential.Agents = []InventoryAgent{{ProjectID: project, ApplicationID: *r.app, Name: s.agentName(ctx, names, project, *r.app)}}
 		}
 		out = append(out, r.credential)
@@ -947,8 +976,8 @@ ORDER BY g.tenant_project_id, g.id`, projectID)
 
 // grantUseKey mirrors credentialbroker.CredentialGrantUseID (repos may not
 // import the broker).
-func grantUseKey(agentBindingID string, toolkitID int64, referenceID string) string {
-	return agentBindingID + "/" + strconv.FormatInt(toolkitID, 10) + "/" + referenceID
+func grantUseKey(agentBindingID string, toolkitID objectids.ToolkitID, referenceID string) string {
+	return agentBindingID + "/" + toolkitID.String() + "/" + referenceID
 }
 
 func relationExists(ctx context.Context, q interface {
@@ -975,11 +1004,11 @@ type RevokeRequest struct {
 
 // RevokeResult is what a revoke did.
 type RevokeResult struct {
-	Kind         credentialuse.Kind `json:"kind"`
-	CredentialID string             `json:"credential_id"`
-	ProjectID    *int64             `json:"project_id"`
-	OwnerID      *int64             `json:"owner_id"`
-	RevokedAt    time.Time          `json:"revoked_at"`
+	Kind         credentialuse.Kind   `json:"kind"`
+	CredentialID string               `json:"credential_id"`
+	ProjectID    *objectids.ProjectID `json:"project_id"`
+	OwnerID      *int64               `json:"owner_id"`
+	RevokedAt    time.Time            `json:"revoked_at"`
 }
 
 // Revoke revokes a personal access token (deleted with its project
@@ -1057,7 +1086,7 @@ FOR UPDATE OF token`, int32(id)).Scan(&owner, &project)
 			result.OwnerID = int64Ptr(int64(*owner))
 		}
 		if project != nil {
-			result.ProjectID = int64Ptr(int64(*project))
+			result.ProjectID = projectPtr(int64(*project))
 		}
 		return s.recordRevoked(ctx, tx, request, &result)
 	})
@@ -1093,7 +1122,7 @@ WHERE agent_binding_id::text = $1 AND toolkit_id::text = $2 AND credential_refer
 	if err := s.grants(ctx, project, grantID, grantActor); err != nil {
 		return RevokeResult{}, fmt.Errorf("credential review: revoke the use grant: %w", err)
 	}
-	result := RevokeResult{Kind: credentialuse.KindCredentialGrant, CredentialID: request.CredentialID, ProjectID: int64Ptr(project.Int64())}
+	result := RevokeResult{Kind: credentialuse.KindCredentialGrant, CredentialID: request.CredentialID, ProjectID: projectPtr(project.Int64())}
 	if owner, err := strconv.ParseInt(proposedBy, 10, 64); err == nil {
 		result.OwnerID = int64Ptr(owner)
 	}
@@ -1120,12 +1149,12 @@ VALUES ($1, $2, $3, $4, clock_timestamp(), $5, $6)
 ON CONFLICT (kind, credential_id) DO UPDATE
 SET revoked_at = clock_timestamp(), revoked_by = EXCLUDED.revoked_by, revoke_reason = EXCLUDED.revoke_reason,
     project_id = COALESCE(EXCLUDED.project_id, state.project_id), owner_id = COALESCE(EXCLUDED.owner_id, state.owner_id)
-RETURNING revoked_at`, string(request.Kind), request.CredentialID, result.ProjectID, result.OwnerID,
+RETURNING revoked_at`, string(request.Kind), request.CredentialID, rawProjectPtr(result.ProjectID), result.OwnerID,
 		revokedBy, request.Reason).Scan(&result.RevokedAt); err != nil {
 		return fmt.Errorf("credential review: record the revoke: %w", err)
 	}
 	event := securityaudit.SecurityEvent{
-		Type: securityaudit.TypeCredentialReview, TenantProjectID: objectids.ProjectIDFromInt64(derefInt(result.ProjectID)),
+		Type: securityaudit.TypeCredentialReview, TenantProjectID: projectOf(result.ProjectID),
 		Action: "credential.revoked", Reasons: reviewReasons(request),
 		PrincipalRef: principalRef(request.ActorID, "credential_staleness"),
 		ResourceType: "credential." + string(request.Kind), ResourceID: request.CredentialID,
@@ -1275,7 +1304,7 @@ func (s *CredentialReview) recordSeen(ctx context.Context, all []InventoryCreden
 	projects := make([]*int64, len(all))
 	owners := make([]*int64, len(all))
 	for i, credential := range all {
-		kinds[i], ids[i], projects[i], owners[i] = string(credential.Kind), credential.CredentialID, credential.ProjectID, credential.OwnerID
+		kinds[i], ids[i], projects[i], owners[i] = string(credential.Kind), credential.CredentialID, rawProjectPtr(credential.ProjectID), credential.OwnerID
 	}
 	_, err := s.pool.Exec(ctx, `
 INSERT INTO elitea_identity.credential_review_state (kind, credential_id, project_id, owner_id, first_seen_at)
@@ -1306,7 +1335,7 @@ RETURNING flagged_at`, string(credential.Kind), credential.CredentialID).Scan(&f
 			return err
 		}
 		return s.audit.Append(ctx, tx, securityaudit.SecurityEvent{
-			Type: securityaudit.TypeCredentialReview, TenantProjectID: objectids.ProjectIDFromInt64(derefInt(credential.ProjectID)),
+			Type: securityaudit.TypeCredentialReview, TenantProjectID: projectOf(credential.ProjectID),
 			Action: "credential.stale.flagged", PrincipalRef: "system:credential_staleness",
 			Reasons:      []string{"kind:" + string(credential.Kind), "stale_after_days:" + strconv.Itoa(policy.StaleAfterDays)},
 			ResourceType: "credential." + string(credential.Kind), ResourceID: credential.CredentialID,
@@ -1327,7 +1356,7 @@ WHERE kind = $1 AND credential_id = $2`, string(credential.Kind), credential.Cre
 // the credential and the flag time, so a retried pass does not repeat it.
 func (s *CredentialReview) notifyCredential(ctx context.Context, credential InventoryCredential, at time.Time, eventType notifications.EventType, message string) bool {
 	recipient := derefInt(credential.OwnerID)
-	project := derefInt(credential.ProjectID)
+	project := projectOf(credential.ProjectID)
 	if recipient == 0 && project > 0 {
 		_ = s.pool.QueryRow(ctx, `SELECT owner_id FROM centry.project WHERE id = $1`, project).Scan(&recipient)
 	}
@@ -1347,7 +1376,7 @@ func (s *CredentialReview) notifyCredential(ctx context.Context, credential Inve
 // insertReviewNotification writes one notification. The uuid is supplied
 // (gen_random_uuid() is not the column default on a legacy-created
 // database: chat_mention_notification.go).
-func insertReviewNotification(ctx context.Context, pool *pgxpool.Pool, key string, projectID, userID int64, eventType notifications.EventType, meta map[string]any) error {
+func insertReviewNotification(ctx context.Context, pool *pgxpool.Pool, key string, projectID objectids.ProjectID, userID int64, eventType notifications.EventType, meta map[string]any) error {
 	encoded, err := json.Marshal(meta)
 	if err != nil {
 		return err

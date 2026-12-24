@@ -1039,9 +1039,9 @@ RETURNING tool.id`, s), applicationID)
 	if err != nil {
 		return fmt.Errorf("applications: delete sub-agent references: %w", err)
 	}
-	var toolIDs []int64
+	var toolIDs []objectids.ToolkitID
 	for rows.Next() {
-		var id int64
+		var id objectids.ToolkitID
 		if err := rows.Scan(&id); err != nil {
 			rows.Close()
 			return fmt.Errorf("applications: delete sub-agent references: %w", err)
@@ -1060,7 +1060,7 @@ RETURNING tool.id`, s), applicationID)
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`
 DELETE FROM %[1]s.elitea_tools AS tool
 WHERE tool.id = ANY($1)
-  AND NOT EXISTS (SELECT 1 FROM %[1]s.entity_tool_mapping AS other WHERE other.tool_id = tool.id)`, s), toolIDs); err != nil {
+  AND NOT EXISTS (SELECT 1 FROM %[1]s.entity_tool_mapping AS other WHERE other.tool_id = tool.id)`, s), rawIDs(toolIDs)); err != nil {
 		return fmt.Errorf("applications: delete orphaned sub-agent references: %w", err)
 	}
 	return nil

@@ -106,7 +106,8 @@ func (s *ScheduledEvaluations) Candidates(ctx context.Context, attemptedBefore t
 
 func scanScheduledCandidate(row pgx.CollectableRow) (scheduledeval.Candidate, error) {
 	var candidate scheduledeval.Candidate
-	var seenVersion, scoredVersion, releaseVersion *int64
+	var seenVersion, scoredVersion *objectids.ApplicationVersionID
+	var releaseVersion *int64
 	var seenDigest, scoredDigest []byte
 	var seenAt *time.Time
 	var release scheduledeval.Version
@@ -127,11 +128,11 @@ func scanScheduledCandidate(row pgx.CollectableRow) (scheduledeval.Candidate, er
 	return candidate, nil
 }
 
-func scheduledMark(versionID *int64, digest []byte) *scheduledeval.Mark {
+func scheduledMark(versionID *objectids.ApplicationVersionID, digest []byte) *scheduledeval.Mark {
 	if versionID == nil || len(digest) != sha256.Size {
 		return nil
 	}
-	return &scheduledeval.Mark{VersionID: objectids.ApplicationVersionIDFromInt64(*versionID), Digest: [sha256.Size]byte(digest)}
+	return &scheduledeval.Mark{VersionID: *versionID, Digest: [sha256.Size]byte(digest)}
 }
 
 // Now answers the database's clock: one clock for every replica.

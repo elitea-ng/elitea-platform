@@ -254,14 +254,14 @@ RETURNING `+connectorRequestColumns,
 // Get reads one request. projectID > 0 scopes the read to the requesting
 // project (the project routes); 0 reads any (the admin routes).
 func (s *ConnectorRequests) Get(ctx context.Context, projectID objectids.ProjectID, id int64) (connectorapproval.Request, error) {
-	return readConnectorRequest(ctx, s.pool, projectID.Int64(), id, false)
+	return readConnectorRequest(ctx, s.pool, projectID, id, false)
 }
 
 type connectorQuerier interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-func readConnectorRequest(ctx context.Context, q connectorQuerier, projectID, id int64, lock bool) (connectorapproval.Request, error) {
+func readConnectorRequest(ctx context.Context, q connectorQuerier, projectID objectids.ProjectID, id int64, lock bool) (connectorapproval.Request, error) {
 	query := `SELECT ` + connectorRequestColumns + ` FROM centry.connector_requests WHERE id = $1 AND ($2 = 0 OR project_id = $2)`
 	if lock {
 		query += ` FOR UPDATE`
@@ -279,7 +279,7 @@ func readConnectorRequest(ctx context.Context, q connectorQuerier, projectID, id
 // ConnectorRequestFilter narrows a listing.
 type ConnectorRequestFilter struct {
 	// ProjectID > 0 lists the requests a project made.
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	State     connectorapproval.State
 	Limit     int
 	// Offset skips that many requests of the newest-first order; negative is 0.
@@ -326,7 +326,7 @@ ORDER BY id DESC LIMIT $3 OFFSET $4`, filter.ProjectID, string(filter.State), li
 func (s *ConnectorRequests) Submit(ctx context.Context, projectID objectids.ProjectID, id int64, actorID int64) (connectorapproval.Request, error) {
 	var updated connectorapproval.Request
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
-		request, err := readConnectorRequest(ctx, tx, projectID.Int64(), id, true)
+		request, err := readConnectorRequest(ctx, tx, projectID, id, true)
 		if err != nil {
 			return err
 		}
@@ -355,7 +355,7 @@ func (s *ConnectorRequests) Withdraw(ctx context.Context, projectID objectids.Pr
 	}
 	var updated connectorapproval.Request
 	err = s.inTx(ctx, func(tx pgx.Tx) error {
-		request, err := readConnectorRequest(ctx, tx, projectID.Int64(), id, true)
+		request, err := readConnectorRequest(ctx, tx, projectID, id, true)
 		if err != nil {
 			return err
 		}
@@ -632,15 +632,15 @@ ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value, updated_at = EX
 		return nil
 	}
 	for _, projectID := range request.ProjectIDs {
-		if err := writeProjectEgressEntries(ctx, tx, projectID.Int64(), hosts, approverID); err != nil {
+		if err := writeProjectEgressEntries(ctx, tx, projectID, hosts, approverID); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func writeProjectEgressEntries(ctx context.Context, tx pgx.Tx, projectID int64, hosts []string, approverID int64) error {
-	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+func writeProjectEgressEntries(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, hosts []string, approverID int64) error {
+	schema, err := tenantSchema(projectID.String())
 	if err != nil || projectID > math.MaxInt32 {
 		return connectorapproval.Refuse(connectorapproval.InvalidCode, "A named project is not a valid project.")
 	}
@@ -651,7 +651,7 @@ func writeProjectEgressEntries(ctx context.Context, tx pgx.Tx, projectID int64, 
 	if !exists {
 		return &connectorapproval.Refusal{Code: connectorapproval.StateConflictCode,
 			Message: "A named project has no configuration store, so its egress hosts cannot be recorded.",
-			Detail:  map[string]any{"project_id": projectID}}
+			Detail:  map[string]any{"project_id": projectID.Int64()}}
 	}
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, "worker_egress_setting:"+schema); err != nil {
 		return fmt.Errorf("connector requests: lock the project setting: %w", err)
@@ -693,7 +693,7 @@ RETURNING id`, schema),
 		if err := json.Unmarshal(raw, &setting); err != nil {
 			return &connectorapproval.Refusal{Code: connectorapproval.StateConflictCode,
 				Message: "A named project's worker egress setting does not decode; re-save it first.",
-				Detail:  map[string]any{"project_id": projectID}}
+				Detail:  map[string]any{"project_id": projectID.Int64()}}
 		}
 	}
 	if setting == nil {
@@ -704,7 +704,7 @@ RETURNING id`, schema),
 	if err != nil {
 		return &connectorapproval.Refusal{Code: connectorapproval.StateConflictCode,
 			Message: "A named project's worker egress allowlist does not decode; re-save it first.",
-			Detail:  map[string]any{"project_id": projectID}}
+			Detail:  map[string]any{"project_id": projectID.Int64()}}
 	}
 	merged, changed := mergeAllowlist(current, hosts)
 	if !changed {
@@ -713,7 +713,7 @@ RETURNING id`, schema),
 	if len(merged) > platformconfig.MaxWorkerEgressProjectEntries {
 		return &connectorapproval.Refusal{Code: connectorapproval.EgressLimitCode, Message: fmt.Sprintf(
 			"A project's worker egress allowlist would hold more than %d entries.", platformconfig.MaxWorkerEgressProjectEntries),
-			Detail: map[string]any{"project_id": projectID}}
+			Detail: map[string]any{"project_id": projectID.Int64()}}
 	}
 	before, err := readConfigurationLifecycleSnapshot(ctx, tx, schema, rowID, workerEgressLifecycleData)
 	if err != nil {

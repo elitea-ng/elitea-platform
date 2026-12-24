@@ -539,7 +539,7 @@ WHERE tenant_project_id = $1 AND application_id = $2`, trip.Key.ProjectID, trip.
 			"suspension_id": suspension.ID, "rule": string(trip.Rule),
 		}
 		key := fmt.Sprintf("breaker-%d-%d", suspension.ID, recipient)
-		if err := insertReviewNotification(ctx, b.pool, key, trip.Key.ProjectID.Int64(), recipient, BreakerNotificationEventType, meta); err != nil {
+		if err := insertReviewNotification(ctx, b.pool, key, trip.Key.ProjectID, recipient, BreakerNotificationEventType, meta); err != nil {
 			if firstErr == nil {
 				firstErr = err
 			}

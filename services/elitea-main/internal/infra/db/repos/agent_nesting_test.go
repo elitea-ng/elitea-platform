@@ -63,7 +63,7 @@ func currentApplicationNestingTestReference(
 	versionID int32,
 ) currentApplicationNestingReference {
 	return currentApplicationNestingReference{
-		ToolID: toolID, ToolName: nil,
+		ToolID: objectids.ToolkitID(toolID), ToolName: nil,
 		ApplicationID:        json.RawMessage(fmt.Sprintf("%d", applicationID)),
 		ApplicationVersionID: json.RawMessage(fmt.Sprintf("%d", versionID)),
 	}

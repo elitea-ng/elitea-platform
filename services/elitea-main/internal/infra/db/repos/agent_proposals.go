@@ -166,9 +166,9 @@ func frozenVersionMeta(encoded []byte) (map[string]any, error) {
 
 // lockProposer serialises the proposals of one agent: the limit counts rows
 // the other writers add.
-func lockProposer(ctx context.Context, tx pgx.Tx, projectID, applicationID int64) error {
+func lockProposer(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, applicationID objectids.ApplicationID) error {
 	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))`,
-		fmt.Sprintf("elitea_agent_proposals:%d:%d", projectID, applicationID))
+		fmt.Sprintf("elitea_agent_proposals:%d:%d", projectID.Int64(), applicationID.Int64()))
 	return err
 }
 
@@ -194,7 +194,7 @@ func (s *AgentProposals) Propose(ctx context.Context, run storage.ProposeAgentRu
 	}
 	var outcome storage.ProposalOutcome
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := lockProposer(ctx, tx, run.ProjectID.Int64(), run.ApplicationID.Int64()); err != nil {
+		if err := lockProposer(ctx, tx, run.ProjectID, run.ApplicationID); err != nil {
 			return err
 		}
 		var existing int64
@@ -241,7 +241,7 @@ RETURNING id`,
 			return err
 		}
 		outcome = storage.ProposalOutcome{Status: agentproposal.OutcomeProposed, ProposalID: id}
-		return s.append(ctx, tx, run.ProjectID.Int64(), "agent.proposal.proposed", "agent:"+strconv.FormatInt(run.ApplicationID.Int64(), 10),
+		return s.append(ctx, tx, run.ProjectID, "agent.proposal.proposed", "agent:"+run.ApplicationID.String(),
 			strconv.FormatInt(id, 10), run.ExecutionID)
 	})
 	if err != nil {
@@ -250,9 +250,9 @@ RETURNING id`,
 	return outcome, nil
 }
 
-func (s *AgentProposals) append(ctx context.Context, tx pgx.Tx, projectID int64, action, principal, resource, executionID string) error {
+func (s *AgentProposals) append(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, action, principal, resource, executionID string) error {
 	event := securityaudit.SecurityEvent{
-		Type: securityaudit.TypeAgentProposalChanged, TenantProjectID: objectids.ProjectIDFromInt64(projectID), Action: action,
+		Type: securityaudit.TypeAgentProposalChanged, TenantProjectID: projectID, Action: action,
 		Reasons: []string{}, PrincipalRef: principal, ResourceType: "agent_proposal", ResourceID: resource,
 		ExecutionID: executionID, Time: time.Now().UTC(),
 	}
@@ -265,8 +265,8 @@ func (s *AgentProposals) append(ctx context.Context, tx pgx.Tx, projectID int64,
 // AgentProposal is one proposal as the inbox and the review form read it.
 type AgentProposal struct {
 	ID                    int64                        `json:"id"`
-	ProjectID             int64                        `json:"project_id"`
-	ProposerApplicationID int64                        `json:"proposer_application_id"`
+	ProjectID             objectids.ProjectID          `json:"project_id"`
+	ProposerApplicationID objectids.ApplicationID      `json:"proposer_application_id"`
 	ProposerName          string                       `json:"proposer_name"`
 	ProposedForUserID     int64                        `json:"proposed_for_user_id"`
 	ExecutionID           string                       `json:"execution_id"`
@@ -280,7 +280,7 @@ type AgentProposal struct {
 	Status                string                       `json:"status"`
 	DecidedByUserID       *int64                       `json:"decided_by_user_id"`
 	DecidedAt             *time.Time                   `json:"decided_at"`
-	CreatedApplicationID  *int64                       `json:"created_application_id"`
+	CreatedApplicationID  *objectids.ApplicationID     `json:"created_application_id"`
 	CreatedAt             time.Time                    `json:"created_at"`
 	// Evidence is the spawn's record, when the run reported one with the
 	// same profile digest.
@@ -326,7 +326,8 @@ func scanProposal(row pgx.Row) (AgentProposal, error) {
 		steps                     *int64
 		inputTokens, outputTokens *int64
 		startedAt, finishedAt     *time.Time
-		decidedBy, createdApp     *int64
+		decidedBy                 *int64
+		createdApp                *objectids.ApplicationID
 		decidedAt                 *time.Time
 		conversationUUID          *string
 	)
@@ -474,7 +475,7 @@ WHERE p.project_id = $1 AND p.id = $2`, schema, proposalColumns, proposalEvidenc
 // DismissProposal dismisses an open proposal. Its spec is suppressed for
 // the proposing agent for SuppressFor from now.
 func (s *AgentProposals) DismissProposal(ctx context.Context, projectID objectids.ProjectID, proposalID int64, userID int64) error {
-	return s.decide(ctx, projectID.Int64(), proposalID, userID, func(tx pgx.Tx) (pgconn.CommandTag, error) {
+	return s.decide(ctx, projectID, proposalID, userID, func(tx pgx.Tx) (pgconn.CommandTag, error) {
 		return tx.Exec(ctx, `
 UPDATE elitea_lifecycle.agent_proposals
 SET status = 'dismissed', decided_by_user_id = $3, decided_at = $4, updated_at = clock_timestamp()
@@ -493,7 +494,7 @@ func (s *AgentProposals) MarkProposalCreated(ctx context.Context, projectID obje
 	if err != nil {
 		return err
 	}
-	return s.decide(ctx, projectID.Int64(), proposalID, userID, func(tx pgx.Tx) (pgconn.CommandTag, error) {
+	return s.decide(ctx, projectID, proposalID, userID, func(tx pgx.Tx) (pgconn.CommandTag, error) {
 		var exists, mine bool
 		if err := tx.QueryRow(ctx, fmt.Sprintf(`
 SELECT true,
@@ -522,7 +523,7 @@ WHERE project_id = $1 AND id = $2 AND status = 'proposed'`, projectID, proposalI
 	}, "agent.proposal.created")
 }
 
-func (s *AgentProposals) decide(ctx context.Context, projectID, proposalID, userID int64, update func(pgx.Tx) (pgconn.CommandTag, error), action string) error {
+func (s *AgentProposals) decide(ctx context.Context, projectID objectids.ProjectID, proposalID, userID int64, update func(pgx.Tx) (pgconn.CommandTag, error), action string) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var status string
 		err := tx.QueryRow(ctx, `
@@ -579,7 +580,7 @@ func (s *AgentProposals) SeedAgentMemory(ctx context.Context, projectID objectid
 		if !exists {
 			return ErrProposalNotFound
 		}
-		if err := lockAgent(ctx, tx, projectID.Int64(), applicationID.Int64()); err != nil {
+		if err := lockAgent(ctx, tx, projectID, applicationID); err != nil {
 			return err
 		}
 		for _, entry := range entries {
@@ -608,10 +609,10 @@ RETURNING id`, schema), applicationID, string(kind), content, entry.Pinned, user
 			return nil
 		}
 		limiter := AgentMemory{activeLimit: s.activeLimit()}
-		if err := limiter.enforceLimit(ctx, tx, schema, applicationID.Int64()); err != nil {
+		if err := limiter.enforceLimit(ctx, tx, schema, applicationID); err != nil {
 			return err
 		}
-		return s.append(ctx, tx, projectID.Int64(), action, "user:"+strconv.FormatInt(userID, 10), resource, "")
+		return s.append(ctx, tx, projectID, action, "user:"+strconv.FormatInt(userID, 10), resource, "")
 	})
 	if err != nil {
 		return 0, err

@@ -27,7 +27,7 @@ import (
 // that writes the pair; this is the one place that reads it, for that route,
 // the publish/embed flows and the save-time composition check (FU-244).
 type ApplicationToolReference struct {
-	ToolID        int64
+	ToolID        objectids.ToolkitID
 	Name          string
 	ApplicationID string
 	VersionID     string
@@ -328,7 +328,8 @@ func (s *CompositionSource) attachments(ctx context.Context, parents []int64) (m
 		}
 		defer rows.Close()
 		for rows.Next() {
-			var parent, toolID int64
+			var parent int64
+			var toolID objectids.ToolkitID
 			var name, applicationID, versionID string
 			if err := rows.Scan(&parent, &toolID, &name, &applicationID, &versionID); err != nil {
 				return err

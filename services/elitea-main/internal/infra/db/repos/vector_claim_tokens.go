@@ -77,7 +77,7 @@ type VectorClaimTokenMinted struct {
 	// Minted is false when the claim is live but its execution gets no token
 	// (another capability, an actor that is not a user id, a passed deadline).
 	Minted    bool
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	ActorID   int64
 	Sources   []string
 	ExpiresAt time.Time
@@ -85,7 +85,7 @@ type VectorClaimTokenMinted struct {
 
 // VectorClaimTokenFacts is what introspection answers for a live token.
 type VectorClaimTokenFacts struct {
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	ActorID   int64
 	Sources   []string
 	ExpiresAt time.Time
@@ -232,7 +232,7 @@ LEFT JOIN minted ON true`,
 	}
 	return VectorClaimTokenMinted{
 		Minted:    true,
-		ProjectID: int64(*project),
+		ProjectID: objectids.ProjectIDFromInt64(int64(*project)),
 		ActorID:   actorID,
 		Sources:   sources,
 		ExpiresAt: expiresAt.UTC(),
@@ -365,7 +365,7 @@ WHERE t.token_sha256 = $1
 		return VectorClaimTokenFacts{}, ErrVectorClaimTokenFactsNotFound
 	}
 	facts := VectorClaimTokenFacts{
-		ProjectID: int64(project),
+		ProjectID: objectids.ProjectIDFromInt64(int64(project)),
 		ActorID:   actorID,
 		Sources:   sources,
 		ExpiresAt: expiresAt.UTC(),

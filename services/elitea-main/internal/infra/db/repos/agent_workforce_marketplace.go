@@ -524,7 +524,7 @@ func (s *AgentWorkforce) notifyHire(ctx context.Context, proposal WorkforcePropo
 			"project_id": proposal.ProjectID, "proposal_id": proposal.ID, "kind": proposal.Kind, "event": "proposed",
 		}
 		_ = insertReviewNotification(ctx, s.pool, fmt.Sprintf("workforce-%d-proposed-%d", proposal.ID, id),
-			proposal.ProjectID.Int64(), id, WorkforceNotificationEventType, meta)
+			proposal.ProjectID, id, WorkforceNotificationEventType, meta)
 	}
 }
 

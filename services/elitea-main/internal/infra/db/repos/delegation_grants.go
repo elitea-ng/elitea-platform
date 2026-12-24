@@ -744,7 +744,7 @@ func (s *DelegationGrants) ActiveForEdge(ctx context.Context, projectID objectid
 
 // ListForCaller lists every grant of the caller's edges, newest first, with
 // the history (superseded and revoked) when includeHistory is set.
-func (s *DelegationGrants) ListForCaller(ctx context.Context, projectID objectids.ProjectID, callerEntityID int64, includeHistory bool) ([]dg.Grant, error) {
+func (s *DelegationGrants) ListForCaller(ctx context.Context, projectID objectids.ProjectID, callerEntityID objectids.ApplicationID, includeHistory bool) ([]dg.Grant, error) {
 	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		return nil, err
@@ -770,7 +770,7 @@ ORDER BY id DESC`, delegationGrantColumns, schema), callerEntityID, includeHisto
 
 // ConsumableForCallee lists the approved and stale grants whose callee is one
 // of calleeEntityIDs: the grants a run reads as G(Y to X) (story S2c).
-func (s *DelegationGrants) ConsumableForCallee(ctx context.Context, projectID objectids.ProjectID, calleeEntityIDs []int64) ([]dg.Grant, error) {
+func (s *DelegationGrants) ConsumableForCallee(ctx context.Context, projectID objectids.ProjectID, calleeEntityIDs []objectids.ApplicationID) ([]dg.Grant, error) {
 	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		return nil, err
@@ -778,7 +778,7 @@ func (s *DelegationGrants) ConsumableForCallee(ctx context.Context, projectID ob
 	rows, err := s.pool.Query(ctx, fmt.Sprintf(`
 SELECT %s FROM %s.delegation_grants
 WHERE callee_entity_id = ANY($1) AND state IN ('approved', 'stale')
-ORDER BY caller_entity_id, callee_entity_id, edge_kind`, delegationGrantColumns, schema), calleeEntityIDs)
+ORDER BY caller_entity_id, callee_entity_id, edge_kind`, delegationGrantColumns, schema), rawIDs(calleeEntityIDs))
 	if err != nil {
 		return nil, fmt.Errorf("delegation grants: consumable: %w", err)
 	}

@@ -215,9 +215,9 @@ func (e pgxExecutor) ResolveCurrentApplicationVersionDetails(
 
 func (e pgxExecutor) ResolveCurrentApplicationNestingNode(
 	ctx context.Context,
-	applicationVersionID int32,
+	versionKey int32,
 ) (sqlcgen.ResolveCurrentApplicationNestingNodeRow, error) {
-	return sqlcgen.New(e.queryer).ResolveCurrentApplicationNestingNode(ctx, applicationVersionID)
+	return sqlcgen.New(e.queryer).ResolveCurrentApplicationNestingNode(ctx, versionKey)
 }
 
 func (e pgxExecutor) ResolveCurrentAdhocTurn(
@@ -247,7 +247,7 @@ func (e pgxExecutor) CurrentConversationResponseSettling(
 // owns it: CLOUD_IDLE or CLOUD_RUNNING with no take back pending (ADR-0034
 // decision 7); "" otherwise. A conversation that does not exist is neither;
 // the resolve that follows refuses it on its own terms.
-func (e pgxExecutor) LocalWorkThreadFence(ctx context.Context, projectID int64, conversationUUID pgtype.UUID) (bool, string, error) {
+func (e pgxExecutor) LocalWorkThreadFence(ctx context.Context, projectID objectids.ProjectID, conversationUUID pgtype.UUID) (bool, string, error) {
 	var (
 		localWork bool
 		state     string
@@ -286,7 +286,7 @@ func (e pgxExecutor) LocalChildConversation(ctx context.Context, conversationUUI
 // handoffID is HANDING_OFF at epoch and not expired: the turn that send
 // continues with may be resolved (ADR-0045 decision 8).
 func (e pgxExecutor) HandingOffFence(
-	ctx context.Context, projectID int64, conversationUUID pgtype.UUID, handoffID string, epoch int64,
+	ctx context.Context, projectID objectids.ProjectID, conversationUUID pgtype.UUID, handoffID string, epoch int64,
 ) (bool, error) {
 	var handingOff bool
 	err := e.queryer.QueryRow(ctx, `
@@ -469,6 +469,12 @@ func parseProjectID(value string) (int64, error) {
 		return 0, errors.New("project ID must be a canonical positive integer")
 	}
 	return projectID, nil
+}
+
+// parseProjectIdentity is parseProjectID for a caller that holds the typed id.
+func parseProjectIdentity(value string) (objectids.ProjectID, error) {
+	projectID, err := parseProjectID(value)
+	return objectids.ProjectIDFromInt64(projectID), err
 }
 
 func (e pgxExecutor) FinalizeCurrentAgentMixedPause(ctx context.Context, arg sqlcgen.FinalizeCurrentAgentMixedPauseParams) (int64, error) {

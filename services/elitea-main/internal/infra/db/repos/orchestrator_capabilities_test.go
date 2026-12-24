@@ -201,7 +201,7 @@ func TestOrchestratorCapabilitiesRepositoryGovernanceAndErrors(t *testing.T) {
 		accessResolver: func(context.Context, string, int64) (foldervisibility.Access, error) {
 			return foldervisibility.Access{ActorID: 11}, nil
 		},
-		retiredLookup: func(context.Context, lifecycleQuerier, objectids.ProjectID, []objectids.ApplicationID) (map[int64]bool, error) {
+		retiredLookup: func(context.Context, lifecycleQuerier, objectids.ProjectID, []objectids.ApplicationID) (map[objectids.ApplicationID]bool, error) {
 			return nil, errors.New("lifecycle registry unavailable")
 		},
 		clock: func() time.Time { return now },
@@ -267,8 +267,8 @@ func TestOrchestratorCapabilitiesRepositoryGovernanceAndErrors(t *testing.T) {
 		accessResolver: func(context.Context, string, int64) (foldervisibility.Access, error) {
 			return foldervisibility.Access{ActorID: 11}, nil
 		},
-		retiredLookup: func(context.Context, lifecycleQuerier, objectids.ProjectID, []objectids.ApplicationID) (map[int64]bool, error) {
-			return map[int64]bool{}, nil
+		retiredLookup: func(context.Context, lifecycleQuerier, objectids.ProjectID, []objectids.ApplicationID) (map[objectids.ApplicationID]bool, error) {
+			return map[objectids.ApplicationID]bool{}, nil
 		},
 		clock: func() time.Time { return now },
 	}
@@ -314,11 +314,11 @@ func TestOrchestratorCapabilitiesRepositoryGovernanceAndErrors(t *testing.T) {
 		accessResolver: func(context.Context, string, int64) (foldervisibility.Access, error) {
 			return foldervisibility.Access{ActorID: 11}, nil
 		},
-		retiredLookup: func(context.Context, lifecycleQuerier, objectids.ProjectID, []objectids.ApplicationID) (map[int64]bool, error) {
+		retiredLookup: func(context.Context, lifecycleQuerier, objectids.ProjectID, []objectids.ApplicationID) (map[objectids.ApplicationID]bool, error) {
 			if isRetired {
-				return map[int64]bool{15: true}, nil
+				return map[objectids.ApplicationID]bool{15: true}, nil
 			}
-			return map[int64]bool{}, nil
+			return map[objectids.ApplicationID]bool{}, nil
 		},
 		clock: func() time.Time { return now },
 	}

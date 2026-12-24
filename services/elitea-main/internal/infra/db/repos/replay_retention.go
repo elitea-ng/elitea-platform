@@ -67,7 +67,7 @@ ORDER BY execution_id, generation, projection_project_id`,
 				tx,
 				candidate.executionID,
 				candidate.generation,
-				candidate.projectionProjectID.Int64(),
+				candidate.projectionProjectID,
 			); err != nil {
 				return err
 			}

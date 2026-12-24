@@ -265,7 +265,7 @@ func (r *EvalDatasetsRepo) AddCaseFromTurn(
 				evalConversationKind(evaluation.CaseTurnKindRuns, 3, 4) + ")",
 		}
 		if applicationID != nil {
-			args = append(args, strconv.Itoa(*applicationID))
+			args = append(args, strconv.FormatInt(applicationID.Int64(), 10))
 			where = append(where, fmt.Sprintf(`agent.entity_meta ->> 'id' = $%d`, len(args)))
 		}
 		var question, answer string

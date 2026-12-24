@@ -141,12 +141,12 @@ ORDER BY team_id, position`, ids)
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var teamID int64
+		var teamID objectids.AgentTeamID
 		var member agentteams.Member
 		if err := rows.Scan(&teamID, &member.ApplicationID, &member.ProjectID, &member.VersionID, &member.Name); err != nil {
 			return fmt.Errorf("agent teams: scan a member: %w", err)
 		}
-		team := &teams[index[teamID]]
+		team := &teams[index[teamID.Int64()]]
 		team.Members = append(team.Members, member)
 	}
 	return rows.Err()
@@ -177,7 +177,7 @@ VALUES ($1, $2, $3, $4, NULLIF($5, 0), $6) RETURNING id`,
 		projectID, team.Name, team.Description, string(team.Policy), team.Lead, actorID).Scan(&id); err != nil {
 		return 0, teamWriteError("create", err)
 	}
-	if err := writeTeamMembers(ctx, tx, id.Int64(), team.Members); err != nil {
+	if err := writeTeamMembers(ctx, tx, id, team.Members); err != nil {
 		return 0, teamWriteError("create", err)
 	}
 	return id, nil
@@ -200,7 +200,7 @@ WHERE project_id = $1 AND id = $2`,
 		if _, err := tx.Exec(ctx, `DELETE FROM elitea_chat.agent_team_members WHERE team_id = $1`, teamID); err != nil {
 			return err
 		}
-		return writeTeamMembers(ctx, tx, teamID.Int64(), team.Members)
+		return writeTeamMembers(ctx, tx, teamID, team.Members)
 	})
 	if err != nil {
 		return agentteams.Stored{}, teamWriteError("update", err)
@@ -220,7 +220,7 @@ func (s *AgentTeams) DeleteTeam(ctx context.Context, projectID objectids.Project
 	return nil
 }
 
-func writeTeamMembers(ctx context.Context, tx pgx.Tx, teamID int64, members []agentteams.Member) error {
+func writeTeamMembers(ctx context.Context, tx pgx.Tx, teamID objectids.AgentTeamID, members []agentteams.Member) error {
 	for index, member := range members {
 		if _, err := tx.Exec(ctx, `
 INSERT INTO elitea_chat.agent_team_members (team_id, position, application_id, agent_project_id, version_id, name)

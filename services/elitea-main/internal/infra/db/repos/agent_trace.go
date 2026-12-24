@@ -1977,14 +1977,14 @@ func (p *postgresCurrentAgentTraceProjector) recordAgentToolCalls(
 			started = time.Now().UTC()
 		}
 		record := ToolCallRecord{
-			ProjectID: projectID.Int64(),
+			ProjectID: projectID,
 			Source:    ToolCallSourceAgentTurn,
 			SourceRef: strconv.FormatInt(messageGroupID, 10) + ":" + row.runID,
 			// The toolkit id is the WORKER's: the native worker names the
 			// frozen toolkit row it bound the tool from (demo issue 6). A
 			// frame without one stores NULL. Resolving the name back to a row
 			// here would store a guess as a fact, so it is never done.
-			ToolkitID:   objectids.ToolkitIDFromInt64(currentAgentToolkitIDAttr(row.attrs)).Int64(),
+			ToolkitID:   objectids.ToolkitIDFromInt64(currentAgentToolkitIDAttr(row.attrs)),
 			ToolkitName: currentAgentToolkitAttr(row.attrs, "toolkit_name"),
 			ToolkitType: currentAgentToolkitAttr(row.attrs, "toolkit_type"),
 			ToolName:    row.toolName,

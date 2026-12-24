@@ -295,7 +295,7 @@ func currentNotificationFromRow(
 	id int32,
 	uuid string,
 	isSeen bool,
-	projectID *int32,
+	projectKey *int32,
 	userID int32,
 	meta []byte,
 	eventType string,
@@ -315,7 +315,7 @@ func currentNotificationFromRow(
 		ID:        id,
 		UUID:      uuid,
 		IsSeen:    isSeen,
-		ProjectID: notificationProject(projectID),
+		ProjectID: notificationProject(projectKey),
 		UserID:    userID,
 		Meta:      append([]byte(nil), meta...),
 		EventType: eventType,
@@ -431,10 +431,10 @@ var (
 // wrote with project 0 (the PAT expiry notice's last resort before 0316)
 // names no project either, so it reads as a platform notification instead
 // of failing the whole page.
-func notificationProject(projectID *int32) *objectids.ProjectID {
-	if projectID == nil || *projectID <= 0 {
+func notificationProject(projectKey *int32) *objectids.ProjectID {
+	if projectKey == nil || *projectKey <= 0 {
 		return nil
 	}
-	value := objectids.ProjectIDFromInt64(int64(*projectID))
+	value := objectids.ProjectIDFromInt64(int64(*projectKey))
 	return &value
 }

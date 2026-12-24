@@ -173,7 +173,7 @@ func (s *AgentWorkforce) notifyManagers(ctx context.Context, proposal WorkforceP
 			"stage": proposal.Stage, "event": "proposed",
 		}
 		_ = insertReviewNotification(ctx, s.pool, fmt.Sprintf("workforce-%d-proposed-%d", proposal.ID, id),
-			proposal.ProjectID.Int64(), id, WorkforceNotificationEventType, meta)
+			proposal.ProjectID, id, WorkforceNotificationEventType, meta)
 	}
 }
 
@@ -181,19 +181,11 @@ func (s *AgentWorkforce) notifyManagers(ctx context.Context, proposal WorkforceP
 // deleted): the admission's check. A database without the column answers
 // none.
 func (s *AgentWorkforce) RetiredAgents(ctx context.Context, projectID objectids.ProjectID, applicationIDs []objectids.ApplicationID) (map[objectids.ApplicationID]bool, error) {
-	retired, err := retiredAgents(ctx, s.pool, projectID, applicationIDs)
-	if err != nil {
-		return nil, err
-	}
-	out := make(map[objectids.ApplicationID]bool, len(retired))
-	for id := range retired {
-		out[objectids.ApplicationIDFromInt64(id)] = true
-	}
-	return out, nil
+	return retiredAgents(ctx, s.pool, projectID, applicationIDs)
 }
 
-func retiredAgents(ctx context.Context, q lifecycleQuerier, projectID objectids.ProjectID, applicationIDs []objectids.ApplicationID) (map[int64]bool, error) {
-	out := map[int64]bool{}
+func retiredAgents(ctx context.Context, q lifecycleQuerier, projectID objectids.ProjectID, applicationIDs []objectids.ApplicationID) (map[objectids.ApplicationID]bool, error) {
+	out := map[objectids.ApplicationID]bool{}
 	if projectID <= 0 || len(applicationIDs) == 0 {
 		return out, nil
 	}
@@ -206,7 +198,7 @@ WHERE tenant_project_id = $1 AND application_id = ANY($2::bigint[]) AND lifecycl
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var id int64
+		var id objectids.ApplicationID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}

@@ -298,14 +298,14 @@ func TestDelegationGrantDriftReapprovalAndConsumption(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A pending grant is not consumed.
-	if got, err := store.ConsumableForCallee(ctx, 1, []int64{1}); err != nil || len(got) != 0 {
+	if got, err := store.ConsumableForCallee(ctx, 1, []objectids.ApplicationID{1}); err != nil || len(got) != 0 {
 		t.Fatalf("pending is not consumable: %+v %v", got, err)
 	}
 	approved, err := store.Approve(ctx, 1, pending.ID, 7, nil, all)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := store.ConsumableForCallee(ctx, 1, []int64{1, 99}); err != nil || len(got) != 1 || got[0].ID != approved.ID {
+	if got, err := store.ConsumableForCallee(ctx, 1, []objectids.ApplicationID{1, 99}); err != nil || len(got) != 1 || got[0].ID != approved.ID {
 		t.Fatalf("approved is consumable: %+v %v", got, err)
 	}
 
@@ -323,7 +323,7 @@ func TestDelegationGrantDriftReapprovalAndConsumption(t *testing.T) {
 	if _, changed, _ := store.MarkStale(ctx, 1, approved.ID, grown.Digest()); changed {
 		t.Fatal("a stale grant is marked once")
 	}
-	if got, _ := store.ConsumableForCallee(ctx, 1, []int64{1}); len(got) != 1 || got[0].State != dg.StateStale {
+	if got, _ := store.ConsumableForCallee(ctx, 1, []objectids.ApplicationID{1}); len(got) != 1 || got[0].State != dg.StateStale {
 		t.Fatalf("a stale grant is consumed: %+v", got)
 	}
 	if missing := stale.GrantSet.Missing(grown); len(missing) != 1 || missing[0].Name != "toolkit:13" {

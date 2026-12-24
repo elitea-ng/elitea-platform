@@ -52,7 +52,7 @@ func NewEvalCodeScorerStore(pool *pgxpool.Pool) (*EvalCodeScorerStore, error) {
 // application.
 func (s *EvalCodeScorerStore) EnsureScorer(
 	ctx context.Context, projectID objectids.ProjectID, authorID int64, versionName, instructions string,
-) (int64, int64, error) {
+) (objectids.ApplicationID, objectids.ApplicationVersionID, error) {
 	schema, err := evalSchemaOf(projectID)
 	if err != nil {
 		return 0, 0, err
@@ -86,7 +86,7 @@ func (s *EvalCodeScorerStore) EnsureScorer(
 	// its meta. A name is not enough: a person may name an application the
 	// same, and that one is never used or written to. Only this store writes
 	// the marker, and the application routes refuse a marked application.
-	var appID int64
+	var appID objectids.ApplicationID
 	err = tx.QueryRow(ctx, fmt.Sprintf(
 		`SELECT a.id FROM %s.applications a WHERE a.meta ->> 'system' = $1 ORDER BY a.id LIMIT 1`, schema),
 		evalCodeScorerMarker).Scan(&appID)
@@ -121,7 +121,7 @@ func (s *EvalCodeScorerStore) EnsureScorer(
 		if err := tx.Commit(ctx); err != nil {
 			return 0, 0, fmt.Errorf("evaluation: commit: %w", err)
 		}
-		return createdApp, createdVersion, nil
+		return objectids.ApplicationIDFromInt64(createdApp), objectids.ApplicationVersionIDFromInt64(createdVersion), nil
 	case err != nil:
 		return 0, 0, fmt.Errorf("evaluation: find the scorer: %w", err)
 	}
@@ -137,7 +137,7 @@ func (s *EvalCodeScorerStore) EnsureScorer(
 		appID, versionName).Scan(&versionID, &stored)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		inserted, insertErr := insertVersion(ctx, tx, schema, strconv.FormatInt(appID, 10), version)
+		inserted, insertErr := insertVersion(ctx, tx, schema, appID.String(), version)
 		if insertErr != nil {
 			return 0, 0, fmt.Errorf("evaluation: create the scorer version: %w", insertErr)
 		}
@@ -158,5 +158,5 @@ func (s *EvalCodeScorerStore) EnsureScorer(
 	if err := tx.Commit(ctx); err != nil {
 		return 0, 0, fmt.Errorf("evaluation: commit: %w", err)
 	}
-	return appID, versionID.Int64(), nil
+	return appID, versionID, nil
 }

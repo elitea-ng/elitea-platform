@@ -70,7 +70,8 @@ VALUES ($1, 'preference', 'Prefers 100% short answers', 7, 'active', 'agent'),
 func TestCapAutoWriteDowngradesAboveTheLimitAtRunTime(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const project, application int64 = 1, 990185
+	const project objectids.ProjectID = 1
+	const application objectids.ApplicationID = 990185
 	store := &AgentMemory{pool: pool}
 	t.Cleanup(func() {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM elitea_lifecycle.agent_registry WHERE tenant_project_id = 1 AND application_id = $1`, application)
@@ -114,14 +115,15 @@ ON CONFLICT (section, key) DO UPDATE SET value = '"critical"'`)
 func TestPostgresCapAutoWriteForAgentsUsesMaxRiskTier(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const project, rootApp, nestedApp int64 = 1, 990186, 990187
+	const project objectids.ProjectID = 1
+	const rootApp, nestedApp objectids.ApplicationID = 990186, 990187
 	store := &AgentMemory{pool: pool}
 	t.Cleanup(func() {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM elitea_lifecycle.agent_registry WHERE tenant_project_id = 1 AND application_id IN ($1, $2)`, rootApp, nestedApp)
 		_, _ = pool.Exec(context.Background(), `DELETE FROM centry.platform_config WHERE section = 'agent_lifecycle' AND key = 'memory_auto_max_tier'`)
 	})
 	auto := agentmemory.Settings{Enabled: true, Write: agentmemory.WriteAuto}
-	setTier := func(appID int64, tier string) {
+	setTier := func(appID objectids.ApplicationID, tier string) {
 		_, err := pool.Exec(ctx, `
 INSERT INTO elitea_lifecycle.agent_registry (tenant_project_id, application_id, risk_tier)
 VALUES (1, $1, $2)
@@ -131,26 +133,26 @@ ON CONFLICT (tenant_project_id, application_id) DO UPDATE SET risk_tier = $2`, a
 	// Low root + low nested -> stays auto (default limit is medium).
 	setTier(rootApp, "low")
 	setTier(nestedApp, "low")
-	require.Equal(t, agentmemory.WriteAuto, store.capAutoWriteForAgents(ctx, project, []int64{rootApp, nestedApp}, auto).Write)
+	require.Equal(t, agentmemory.WriteAuto, store.capAutoWriteForAgents(ctx, project, []objectids.ApplicationID{rootApp, nestedApp}, auto).Write)
 
 	// High root + low nested -> downgraded to auto_attended (no laundering through low child).
 	setTier(rootApp, "high")
-	require.Equal(t, agentmemory.WriteAutoAttended, store.capAutoWriteForAgents(ctx, project, []int64{rootApp, nestedApp}, auto).Write)
+	require.Equal(t, agentmemory.WriteAutoAttended, store.capAutoWriteForAgents(ctx, project, []objectids.ApplicationID{rootApp, nestedApp}, auto).Write)
 
 	// Low root + high nested -> downgraded to auto_attended.
 	setTier(rootApp, "low")
 	setTier(nestedApp, "high")
-	require.Equal(t, agentmemory.WriteAutoAttended, store.capAutoWriteForAgents(ctx, project, []int64{rootApp, nestedApp}, auto).Write)
+	require.Equal(t, agentmemory.WriteAutoAttended, store.capAutoWriteForAgents(ctx, project, []objectids.ApplicationID{rootApp, nestedApp}, auto).Write)
 
 	// FU353-02: low root -> high intermediate hop -> low nested -> downgraded to auto_attended.
-	const midApp int64 = 990191
+	const midApp objectids.ApplicationID = 990191
 	t.Cleanup(func() {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM elitea_lifecycle.agent_registry WHERE tenant_project_id = 1 AND application_id = $1`, midApp)
 	})
 	setTier(rootApp, "low")
 	setTier(midApp, "high")
 	setTier(nestedApp, "low")
-	require.Equal(t, agentmemory.WriteAutoAttended, store.capAutoWriteForAgents(ctx, project, []int64{rootApp, midApp, nestedApp}, auto).Write)
+	require.Equal(t, agentmemory.WriteAutoAttended, store.capAutoWriteForAgents(ctx, project, []objectids.ApplicationID{rootApp, midApp, nestedApp}, auto).Write)
 }
 
 func TestPostgresNestedAgentMemoryIsolationAndOptOut(t *testing.T) {

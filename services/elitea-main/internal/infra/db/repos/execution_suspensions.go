@@ -579,7 +579,7 @@ func scanSuspension(row pgx.Row) (safety.Suspension, error) {
 	var (
 		s            safety.Suspension
 		scope        string
-		projectID    *int32
+		projectID    *objectids.ProjectID
 		key          *string
 		source       string
 		requires     string
@@ -602,7 +602,7 @@ func scanSuspension(row pgx.Row) (safety.Suspension, error) {
 	}
 	s.Target.Scope = safety.Scope(scope)
 	if projectID != nil {
-		s.Target.ProjectID = objectids.ProjectIDFromInt64(int64(*projectID))
+		s.Target.ProjectID = *projectID
 	}
 	if key != nil {
 		switch s.Target.Scope {

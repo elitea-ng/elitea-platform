@@ -595,14 +595,14 @@ func (s *Entitlements) readGroups(ctx context.Context, sql string, args ...any) 
 	if len(groups) == 0 {
 		return groups, nil
 	}
-	var platformIDs, projectIDs []int64
+	var platformRoleIDs, projectRoleIDs []int64
 	byKey := map[string]int{}
 	for i, g := range groups {
 		byKey[g.ID] = i
 		if g.ScopeType == entitlements.ScopePlatform {
-			platformIDs = append(platformIDs, g.RoleID)
+			platformRoleIDs = append(platformRoleIDs, g.RoleID)
 		} else {
-			projectIDs = append(projectIDs, g.RoleID)
+			projectRoleIDs = append(projectRoleIDs, g.RoleID)
 		}
 	}
 	// One query for members and one for permissions, both keyed by the
@@ -617,7 +617,7 @@ FROM public.auth_core__project_user_role AS a
 JOIN public.auth_core__project_role AS pr ON pr.id = a.role_id AND pr.project_id = a.project_id
 JOIN public.auth_core__user AS u ON u.id = a.user_id
 WHERE a.role_id = ANY($2::bigint[])
-ORDER BY 1, 2`, platformIDs, projectIDs)
+ORDER BY 1, 2`, platformRoleIDs, projectRoleIDs)
 	if err != nil {
 		return nil, fmt.Errorf("entitlements: group members: %w", err)
 	}
@@ -657,7 +657,7 @@ JOIN public.auth_core__role_permission AS cg ON cg.role_id = cr.id
 WHERE pr.id = ANY($2::bigint[]) AND cg.permission IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM public.auth_core__project_role_permission AS own
                   WHERE own.project_id = pr.project_id AND own.role_id = pr.id)
-ORDER BY 1, 2`, platformIDs, projectIDs)
+ORDER BY 1, 2`, platformRoleIDs, projectRoleIDs)
 	if err != nil {
 		return nil, fmt.Errorf("entitlements: group permissions: %w", err)
 	}

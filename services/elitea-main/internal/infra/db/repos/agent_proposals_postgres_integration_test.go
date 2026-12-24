@@ -249,7 +249,7 @@ func TestAgentProposalsLimitsSuppressionAndDecisions(t *testing.T) {
 		t.Fatalf("one agent linked to a second proposal: %v", err)
 	}
 	created, err := store.GetProposal(ctx, objectids.ProjectID(proposalProject), ids[1])
-	if err != nil || created.Status != "created" || created.CreatedApplicationID == nil || *created.CreatedApplicationID != proposalNewAgent {
+	if err != nil || created.Status != "created" || created.CreatedApplicationID == nil || *created.CreatedApplicationID != objectids.ApplicationID(proposalNewAgent) {
 		t.Fatalf("created: %+v %v", created, err)
 	}
 	if err := store.MarkProposalCreated(ctx, objectids.ProjectID(proposalProject), ids[1], 4, objectids.ApplicationID(proposalNewAgent)); !errors.Is(err, ErrProposalDecided) {

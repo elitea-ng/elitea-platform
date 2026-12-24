@@ -2,7 +2,6 @@ package repos
 
 import (
 	"context"
-	"strconv"
 	"sync"
 	"testing"
 
@@ -75,8 +74,8 @@ func TestEvalCodeScorerStoreCreatesOneApplicationForConcurrentFirstUses(t *testi
 	ctx := context.Background()
 
 	var wg sync.WaitGroup
-	apps := make([]int64, 8)
-	versions := make([]int64, 8)
+	apps := make([]objectids.ApplicationID, 8)
+	versions := make([]objectids.ApplicationVersionID, 8)
 	errs := make([]error, 8)
 	for i := range apps {
 		wg.Add(1)
@@ -111,8 +110,8 @@ func TestTheScorerApplicationIsNobodysToListEditRunOrDelete(t *testing.T) {
 
 	appID, versionID, err := store.EnsureScorer(ctx, 1, 7, "code-ddd", scorerProgram)
 	require.NoError(t, err)
-	scorer := strconv.FormatInt(appID, 10)
-	version := strconv.FormatInt(versionID, 10)
+	scorer := appID.String()
+	version := versionID.String()
 
 	// Not in the list, its count or its facets; the person's own agent is.
 	list, err := repo.List(ctx, applications.ListRequest{ProjectID: testProjectID, Page: 1, PageSize: 50})
@@ -199,7 +198,7 @@ func TestEvalCodeScorerStoreRestoresAnEditedVersionAndIgnoresALookAlike(t *testi
 
 	appID, versionID, err := store.EnsureScorer(ctx, 1, 7, "code-eee", "program")
 	require.NoError(t, err)
-	require.NotEqual(t, lookAlike.ID, strconv.FormatInt(appID, 10), "the scorer was written into an application a person made")
+	require.NotEqual(t, lookAlike.ID, appID.String(), "the scorer was written into an application a person made")
 	var instructions string
 	require.NoError(t, repo.pool.QueryRow(ctx, `SELECT instructions FROM p_1.application_versions WHERE application_id = $1`, lookAlike.ID).Scan(&instructions))
 	require.Equal(t, "evil", instructions)

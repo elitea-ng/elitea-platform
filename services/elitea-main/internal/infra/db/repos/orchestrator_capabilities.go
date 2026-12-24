@@ -88,7 +88,7 @@ WHERE root_execution_id = $1`, rootID).Scan(
 type OrchestratorCapabilitiesRepository struct {
 	pool           *pgxpool.Pool
 	projects       projectStore
-	retiredLookup  func(context.Context, lifecycleQuerier, objectids.ProjectID, []objectids.ApplicationID) (map[int64]bool, error)
+	retiredLookup  func(context.Context, lifecycleQuerier, objectids.ProjectID, []objectids.ApplicationID) (map[objectids.ApplicationID]bool, error)
 	accessResolver func(context.Context, string, int64) (foldervisibility.Access, error)
 	clock          func() time.Time
 }
@@ -168,7 +168,7 @@ func (r *OrchestratorCapabilitiesRepository) checkRetired(
 	ctx context.Context,
 	projectID objectids.ProjectID,
 	appIDs []objectids.ApplicationID,
-) (map[int64]bool, error) {
+) (map[objectids.ApplicationID]bool, error) {
 	if r.retiredLookup != nil {
 		return r.retiredLookup(ctx, r.pool, projectID, appIDs)
 	}
@@ -206,13 +206,13 @@ func (r *OrchestratorCapabilitiesRepository) ListActorVisibleCapabilities(
 		projectID,
 		pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadOnly},
 		func(tx sqlExecutor) error {
-			apps, err := listVisibleApplicationCapabilities(ctx, tx, schema, projectID.Int64(), access)
+			apps, err := listVisibleApplicationCapabilities(ctx, tx, schema, projectID, access)
 			if err != nil {
 				return err
 			}
 			entries = append(entries, apps...)
 
-			skills, err := listVisibleSkillCapabilities(ctx, tx, schema, projectID.Int64(), access)
+			skills, err := listVisibleSkillCapabilities(ctx, tx, schema, projectID, access)
 			if err != nil {
 				return err
 			}
@@ -378,7 +378,7 @@ WHERE a.id = $1
 			if retErr != nil {
 				return fmt.Errorf("check retired status for capability %d: %w", appID, retErr)
 			}
-			if retired[appID.Int64()] {
+			if retired[appID] {
 				outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
 					Admitted:       false,
 					RefusalCode:    agentexecutionapp.LaunchRefusalRetired,
@@ -422,12 +422,12 @@ WHERE a.id = $1
 			// Check if any attached toolkit of the target is hidden from the actor.
 			var versionSnapshot struct {
 				Tools []struct {
-					ID   int64  `json:"id"`
-					Type string `json:"type"`
+					ID   objectids.ToolkitID `json:"id"`
+					Type string              `json:"type"`
 				} `json:"tools"`
 			}
 			_ = json.Unmarshal([]byte(detailsRow.ApplicationVersionDetailsJson), &versionSnapshot)
-			var toolkitIDs []int64
+			var toolkitIDs []objectids.ToolkitID
 			toolkitTypeSet := map[string]struct{}{}
 			for _, tool := range versionSnapshot.Tools {
 				if tool.Type != "" && tool.Type != "application" {
@@ -446,7 +446,7 @@ JOIN %[1]s.folder_access_overrides AS access ON access.folder_id = item.folder_i
 WHERE item.entity IN ('toolkit', 'mcp')
   AND item.entity_id = ANY($1::bigint[])
   AND access.user_id = $2
-  AND access.access_level = 'no_access'`, schema), toolkitIDs, access.ActorID).Scan(&hiddenCount)
+  AND access.access_level = 'no_access'`, schema), rawIDs(toolkitIDs), access.ActorID).Scan(&hiddenCount)
 				if err != nil {
 					return err
 				}
@@ -467,7 +467,7 @@ WHERE item.entity IN ('toolkit', 'mcp')
 			for k := range toolkitTypeSet {
 				requiredTypes = append(requiredTypes, k)
 			}
-			grantJSON, err := loadCalleeDelegationGrantsJSON(ctx, tx, schema, req.ProjectID.Int64(), appID.Int64())
+			grantJSON, err := loadCalleeDelegationGrantsJSON(ctx, tx, schema, req.ProjectID, appID)
 			if err != nil {
 				return err
 			}
@@ -531,7 +531,7 @@ func verifyParentExecutionAndBudget(
 	}
 	var (
 		actorID      string
-		projectID    int64
+		projectID    objectids.ProjectID
 		state        string
 		desiredState string
 		rootExecID   string
@@ -557,7 +557,7 @@ LIMIT 1`, parentID, int64(req.ParentGeneration)).Scan(&actorID, &projectID, &sta
 	if err != nil {
 		return "", nil, fmt.Errorf("verify parent execution: %w", err)
 	}
-	if objectids.ProjectIDFromInt64(projectID) != req.ProjectID || actorID != strconv.FormatInt(req.ActorUserID, 10) ||
+	if projectID != req.ProjectID || actorID != strconv.FormatInt(req.ActorUserID, 10) ||
 		desiredState == "CANCELLED" ||
 		state == "SUCCEEDED" || state == "FAILED" || state == "CANCELLED" || state == "QUARANTINED" {
 		return "", &agentexecutionapp.AdmitDelegatedLaunchOutcome{
@@ -567,7 +567,7 @@ LIMIT 1`, parentID, int64(req.ParentGeneration)).Scan(&actorID, &projectID, &sta
 		}, nil
 	}
 	var (
-		budgetProjectID    int64
+		budgetProjectID    objectids.ProjectID
 		maxChildSpawns     int32
 		usedChildSpawns    int32
 		maxDelegationDepth int32
@@ -588,7 +588,7 @@ FOR UPDATE`, rootExecID).Scan(&budgetProjectID, &maxChildSpawns, &usedChildSpawn
 		}
 		return "", nil, fmt.Errorf("read execution root budget: %w", budgetErr)
 	}
-	if objectids.ProjectIDFromInt64(budgetProjectID) != req.ProjectID {
+	if budgetProjectID != req.ProjectID {
 		return "", &agentexecutionapp.AdmitDelegatedLaunchOutcome{
 			Admitted:       false,
 			RefusalCode:    agentexecutionapp.LaunchRefusalDelegationMissing,
@@ -617,8 +617,8 @@ func loadCalleeDelegationGrantsJSON(
 	ctx context.Context,
 	tx sqlExecutor,
 	schema string,
-	projectID int64,
-	calleeID int64,
+	projectID objectids.ProjectID,
+	calleeID objectids.ApplicationID,
 ) ([]byte, error) {
 	rows, err := tx.Query(ctx, fmt.Sprintf(`
 SELECT id, caller_entity_id, callee_entity_id, edge_kind, callee_version_id,
@@ -637,15 +637,15 @@ LIMIT 64`, schema), projectID, calleeID)
 	}
 	defer rows.Close()
 	type grantRecord struct {
-		ID              int64           `json:"id"`
-		CallerEntityID  int32           `json:"caller_entity_id"`
-		CalleeEntityID  int32           `json:"callee_entity_id"`
-		EdgeKind        string          `json:"edge_kind"`
-		CalleeVersionID int32           `json:"callee_version_id"`
-		GrantSet        json.RawMessage `json:"grant_set"`
-		Digest          string          `json:"digest"`
-		State           string          `json:"state"`
-		Governed        bool            `json:"governed"`
+		ID              int64                          `json:"id"`
+		CallerEntityID  objectids.ApplicationID        `json:"caller_entity_id"`
+		CalleeEntityID  objectids.ApplicationID        `json:"callee_entity_id"`
+		EdgeKind        string                         `json:"edge_kind"`
+		CalleeVersionID objectids.ApplicationVersionID `json:"callee_version_id"`
+		GrantSet        json.RawMessage                `json:"grant_set"`
+		Digest          string                         `json:"digest"`
+		State           string                         `json:"state"`
+		Governed        bool                           `json:"governed"`
 	}
 	var records []grantRecord
 	for rows.Next() {
@@ -675,7 +675,7 @@ func listVisibleApplicationCapabilities(
 	ctx context.Context,
 	tx sqlExecutor,
 	schema string,
-	projectID int64,
+	projectID objectids.ProjectID,
 	access foldervisibility.Access,
 ) ([]agentexecutionapp.CapabilityEntry, error) {
 	query := fmt.Sprintf(`
@@ -742,7 +742,7 @@ func listVisibleSkillCapabilities(
 	ctx context.Context,
 	tx sqlExecutor,
 	schema string,
-	projectID int64,
+	projectID objectids.ProjectID,
 	access foldervisibility.Access,
 ) ([]agentexecutionapp.CapabilityEntry, error) {
 	var hasSkills, hasTrust bool
@@ -757,7 +757,7 @@ func listVisibleSkillCapabilities(
 	trustSelect := `'trusted'`
 	trustJoin := ""
 	if hasTrust {
-		args = append(args, strconv.FormatInt(projectID, 10))
+		args = append(args, projectID.String())
 		trustSelect = fmt.Sprintf(`CASE
  WHEN COALESCE(sv.meta ->> 'parent_project_id', '') <> ''
   AND sv.meta ->> 'parent_project_id' IS DISTINCT FROM $%d::text
@@ -816,7 +816,8 @@ ORDER BY s.id, (CASE WHEN sv.name = 'base' THEN 0 ELSE 1 END), sv.id DESC`
 	var out []agentexecutionapp.CapabilityEntry
 	for rows.Next() {
 		var (
-			id, versionID     int64
+			id                objectids.SkillID
+			versionID         objectids.SkillVersionID
 			name, summary, tr string
 			tags              []string
 		)
@@ -824,7 +825,7 @@ ORDER BY s.id, (CASE WHEN sv.name = 'base' THEN 0 ELSE 1 END), sv.id DESC`
 			return nil, err
 		}
 		out = append(out, agentexecutionapp.CapabilityEntry{
-			ID: id, VersionID: versionID, Kind: "skill", Name: name, Tags: tags, Summary: summary, Trust: tr,
+			ID: id.Int64(), VersionID: versionID.Int64(), Kind: "skill", Name: name, Tags: tags, Summary: summary, Trust: tr,
 		})
 	}
 	return out, rows.Err()
@@ -862,13 +863,13 @@ WHERE tool.type <> 'application'`, schema)
 	defer rows.Close()
 	var out []agentexecutionapp.CapabilityEntry
 	for rows.Next() {
-		var id int64
+		var id objectids.ToolkitID
 		var name, tkType, desc string
 		if err := rows.Scan(&id, &name, &tkType, &desc); err != nil {
 			return nil, err
 		}
 		out = append(out, agentexecutionapp.CapabilityEntry{
-			ID: id, Kind: "toolkit", Name: name, Tags: []string{tkType}, Summary: desc, Trust: "not_required",
+			ID: id.Int64(), Kind: "toolkit", Name: name, Tags: []string{tkType}, Summary: desc, Trust: "not_required",
 		})
 	}
 	return out, rows.Err()
@@ -906,7 +907,8 @@ WHERE a.id = $1
 	}
 	query += " ORDER BY (CASE WHEN av.name = 'latest' THEN 0 ELSE 1 END), av.id DESC LIMIT 1"
 	var (
-		appID, versionID      int64
+		appID                 objectids.ApplicationID
+		versionID             objectids.ApplicationVersionID
 		name, desc, agentType string
 		instructions          string
 		metaJSON              []byte
@@ -964,8 +966,8 @@ ORDER BY id`, schema), versionID)
 	}
 	_ = json.Unmarshal(metaJSON, &meta)
 	spec := map[string]any{
-		"id":          appID,
-		"version_id":  versionID,
+		"id":          appID.Int64(),
+		"version_id":  versionID.Int64(),
 		"kind":        kind,
 		"name":        name,
 		"description": desc,
@@ -1024,7 +1026,7 @@ ORDER BY id`, schema), versionID)
 		trust = "untrusted"
 	}
 	return agentexecutionapp.DescribeCapabilityOutcome{
-		ID: appID, VersionID: versionID, Kind: kind, Name: name, Trust: trust, SpecJSON: specJSON,
+		ID: appID.Int64(), VersionID: versionID.Int64(), Kind: kind, Name: name, Trust: trust, SpecJSON: specJSON,
 	}, nil
 }
 
@@ -1062,7 +1064,8 @@ WHERE s.id = $1
 	}
 	query += " ORDER BY (CASE WHEN sv.name = 'base' THEN 0 ELSE 1 END), sv.id DESC LIMIT 1"
 	var (
-		skillID, versionID       int64
+		skillID                  objectids.SkillID
+		versionID                objectids.SkillVersionID
 		name, desc, instructions string
 		metaJSON                 []byte
 	)
@@ -1092,8 +1095,8 @@ SELECT COUNT(*) FROM %s.skill_trust WHERE skill_id = $1 AND revision = $2 AND re
 		}
 	}
 	spec := map[string]any{
-		"id":            skillID,
-		"version_id":    versionID,
+		"id":            skillID.Int64(),
+		"version_id":    versionID.Int64(),
 		"kind":          "skill",
 		"name":          name,
 		"description":   desc,
@@ -1109,7 +1112,7 @@ SELECT COUNT(*) FROM %s.skill_trust WHERE skill_id = $1 AND revision = $2 AND re
 		return agentexecutionapp.DescribeCapabilityOutcome{}, err
 	}
 	return agentexecutionapp.DescribeCapabilityOutcome{
-		ID: skillID, VersionID: versionID, Kind: "skill", Name: name, Trust: trust, SpecJSON: specJSON,
+		ID: skillID.Int64(), VersionID: versionID.Int64(), Kind: "skill", Name: name, Trust: trust, SpecJSON: specJSON,
 	}, nil
 }
 
@@ -1139,7 +1142,7 @@ WHERE tool.id = $1 AND tool.type <> 'application'`, schema)
   )`, schema)
 	}
 	var (
-		id                 int64
+		id                 objectids.ToolkitID
 		name, tkType, desc string
 		settingsJSON       []byte
 	)
@@ -1156,7 +1159,7 @@ WHERE tool.id = $1 AND tool.type <> 'application'`, schema)
 		selected = append(selected, map[string]any{"name": tName})
 	}
 	specJSON, err := json.Marshal(map[string]any{
-		"id":             id,
+		"id":             id.Int64(),
 		"kind":           "toolkit",
 		"name":           name,
 		"toolkit_type":   tkType,
@@ -1167,7 +1170,7 @@ WHERE tool.id = $1 AND tool.type <> 'application'`, schema)
 		return agentexecutionapp.DescribeCapabilityOutcome{}, err
 	}
 	return agentexecutionapp.DescribeCapabilityOutcome{
-		ID: id, Kind: "toolkit", Name: name, Trust: "not_required", SpecJSON: specJSON,
+		ID: id.Int64(), Kind: "toolkit", Name: name, Trust: "not_required", SpecJSON: specJSON,
 	}, nil
 }
 

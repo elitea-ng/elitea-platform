@@ -627,7 +627,7 @@ VALUES (9917051, $1, $2, 'agent', '[]'::jsonb)`, parent, parentDraft)
 
 	impact, err := store.Impact(ctx, objectids.ProjectID(wfProject), objectids.ApplicationID(app))
 	if err != nil || impact.Conversations != 1 || impact.ConversationsLed != 1 || impact.Schedules != 1 ||
-		len(impact.NestedBy) != 1 || impact.NestedBy[0].ApplicationID != parent || impact.PublishedVersions != 1 {
+		len(impact.NestedBy) != 1 || impact.NestedBy[0].ApplicationID != objectids.ApplicationID(parent) || impact.PublishedVersions != 1 {
 		t.Fatalf("impact = %+v %v", impact, err)
 	}
 

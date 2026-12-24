@@ -105,7 +105,7 @@ type durableNodeEvent struct {
 	Cursor              int64
 	ExecutionID         string
 	Generation          int64
-	ProjectionProjectID int64
+	ProjectionProjectID objectids.ProjectID
 	EventType           string
 	EventBytes          []byte
 	EventDigest         runtimedomain.Digest
@@ -129,11 +129,11 @@ func (r *NodeEventsRepository) ProjectNodeEvent(ctx context.Context, frame outpu
 	if int64(len(frame.BrowserData)) > r.retention.maxProgressBytes {
 		return outputapp.ProjectionOutcome{}, outputapp.ErrInvalidNodeEventOutput
 	}
-	resourceProjectID, err := parseProjectID(frame.ResourceProjectID)
+	resourceProjectID, err := parseProjectIdentity(frame.ResourceProjectID)
 	if err != nil {
 		return outputapp.ProjectionOutcome{}, outputapp.ErrInvalidNodeEventOutput
 	}
-	projectionProjectID, err := parseProjectID(frame.ProjectionProjectID)
+	projectionProjectID, err := parseProjectIdentity(frame.ProjectionProjectID)
 	if err != nil {
 		return outputapp.ProjectionOutcome{}, outputapp.ErrInvalidNodeEventOutput
 	}
@@ -251,7 +251,7 @@ func (r *NodeEventsRepository) ProjectNodeEvent(ctx context.Context, frame outpu
 					// An idle compaction writes nothing on the transcript:
 					// its frames stay in the replay log, and its root
 					// measurement goes to its row.
-					if err := projectIdleCompactionContext(ctx, tx, objectids.ProjectIDFromInt64(projectionProjectID), frame); err != nil {
+					if err := projectIdleCompactionContext(ctx, tx, projectionProjectID, frame); err != nil {
 						return err
 					}
 					outcome = outputapp.ProjectionOutcome{Inserted: true, Cursor: uint64(cursor), CommittedSequence: frame.Sequence}
@@ -262,7 +262,7 @@ func (r *NodeEventsRepository) ProjectNodeEvent(ctx context.Context, frame outpu
 				if err := r.activity.projectNodeEvent(
 					ctx,
 					tx,
-					objectids.ProjectIDFromInt64(projectionProjectID),
+					projectionProjectID,
 					frame,
 				); err != nil {
 					return err
@@ -271,43 +271,43 @@ func (r *NodeEventsRepository) ProjectNodeEvent(ctx context.Context, frame outpu
 			if err := r.agentTrace.projectAgentTraceDelta(
 				ctx,
 				tx,
-				objectids.ProjectIDFromInt64(projectionProjectID),
+				projectionProjectID,
 				frame,
 			); err != nil {
 				return err
 			}
 			if capabilityID == executiondomain.AgentApplicationCapability ||
 				capabilityID == executiondomain.AgentAdhocCapability {
-				if err := r.agentContext.projectAgentContext(ctx, tx, objectids.ProjectIDFromInt64(projectionProjectID), frame); err != nil {
+				if err := r.agentContext.projectAgentContext(ctx, tx, projectionProjectID, frame); err != nil {
 					return err
 				}
 				if err := r.agentText.projectAgentTextDelta(
 					ctx,
 					tx,
-					objectids.ProjectIDFromInt64(projectionProjectID),
+					projectionProjectID,
 					frame,
 				); err != nil {
 					return err
 				}
 			}
 			if capabilityID == executiondomain.AgentApplicationCapability || capabilityID == executiondomain.AgentAdhocCapability {
-				if err := projectNodeRecovery(ctx, tx, objectids.ProjectIDFromInt64(projectionProjectID), frame, authorityClaimID); err != nil {
+				if err := projectNodeRecovery(ctx, tx, projectionProjectID, frame, authorityClaimID); err != nil {
 					return err
 				}
 				// fanout-interrupt-decisions v1.1 §4.1: the card commits with
 				// the frame that carries it.
-				if err := projectExecutionInterrupt(ctx, tx, objectids.ProjectIDFromInt64(projectionProjectID), frame, authorityClaimID); err != nil {
+				if err := projectExecutionInterrupt(ctx, tx, projectionProjectID, frame, authorityClaimID); err != nil {
 					return err
 				}
-				if err := projectUnattendedApproval(ctx, tx, objectids.ProjectIDFromInt64(projectionProjectID), frame); err != nil {
+				if err := projectUnattendedApproval(ctx, tx, projectionProjectID, frame); err != nil {
 					return err
 				}
 				// #1823: a cloud sub-agent's lane, kept on its answer for a reload.
-				if err := projectSubAgentLane(ctx, tx, objectids.ProjectIDFromInt64(projectionProjectID), frame); err != nil {
+				if err := projectSubAgentLane(ctx, tx, projectionProjectID, frame); err != nil {
 					return err
 				}
 				// #2161: a refused or narrowed delegation, kept on its answer.
-				if err := projectDelegationNotice(ctx, tx, objectids.ProjectIDFromInt64(projectionProjectID), frame); err != nil {
+				if err := projectDelegationNotice(ctx, tx, projectionProjectID, frame); err != nil {
 					return err
 				}
 			}
@@ -348,7 +348,7 @@ func (r *NodeEventsRepository) ProjectNodeEvent(ctx context.Context, frame outpu
 	return outcome, nil
 }
 
-func initializeReplayExecutionState(ctx context.Context, tx sqlExecutor, executionID string, generation, projectionProjectID int64) error {
+func initializeReplayExecutionState(ctx context.Context, tx sqlExecutor, executionID string, generation int64, projectionProjectID objectids.ProjectID) error {
 	tag, err := tx.Exec(ctx, `
 INSERT INTO elitea_runtime.execution_replay_state (
     execution_id, generation, projection_project_id
@@ -372,7 +372,7 @@ ON CONFLICT (execution_id, generation) DO NOTHING`,
 	return nil
 }
 
-func lockReplayExecutionState(ctx context.Context, tx sqlExecutor, executionID string, generation, projectionProjectID int64) (replayExecutionState, error) {
+func lockReplayExecutionState(ctx context.Context, tx sqlExecutor, executionID string, generation int64, projectionProjectID objectids.ProjectID) (replayExecutionState, error) {
 	var state replayExecutionState
 	var digest []byte
 	err := tx.QueryRow(ctx, `
@@ -433,7 +433,7 @@ FOR UPDATE`,
 // lockNodeEventAuthority locks the run of a progress frame. A frame that raises
 // a card locks the answer next, so the job lock has the mode that
 // lockOutputInboxAuthority explains.
-func lockNodeEventAuthority(ctx context.Context, tx sqlExecutor, frame outputapp.NodeEventFrame, resourceProjectID, projectionProjectID int64) (bool, error) {
+func lockNodeEventAuthority(ctx context.Context, tx sqlExecutor, frame outputapp.NodeEventFrame, resourceProjectID, projectionProjectID objectids.ProjectID) (bool, error) {
 	var claimID string
 	err := tx.QueryRow(ctx, `
 SELECT c.claim_id
@@ -531,7 +531,7 @@ LIMIT 1`, eventID, replayEventNodeEvent).Scan(
 	return event, nil
 }
 
-func sameDurableNodeEvent(existing durableNodeEvent, frame outputapp.NodeEventFrame, projectionProjectID int64, digest runtimedomain.Digest) bool {
+func sameDurableNodeEvent(existing durableNodeEvent, frame outputapp.NodeEventFrame, projectionProjectID objectids.ProjectID, digest runtimedomain.Digest) bool {
 	return existing.ExecutionID == frame.Fence.ExecutionID &&
 		existing.Generation == int64(frame.Fence.Generation) &&
 		existing.ProjectionProjectID == projectionProjectID &&

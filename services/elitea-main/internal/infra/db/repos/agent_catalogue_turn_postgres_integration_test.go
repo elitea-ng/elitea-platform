@@ -50,7 +50,7 @@ const catalogueTurnProject int64 = 1
 // schema that holds the published catalogue. It is a parameter of the
 // repository rather than an environment read, so it can be a project the
 // fixture makes rather than the deployment default.
-const catalogueTurnCatalogueProject int32 = 2
+const catalogueTurnCatalogueProject objectids.ProjectID = 2
 
 // catalogueTurnStrangerProject is a third project that is NOT the catalogue and
 // whose schema is fully built and holds a published version. It exists so the

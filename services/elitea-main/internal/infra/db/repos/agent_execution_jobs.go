@@ -37,7 +37,7 @@ type AgentExecutionJobsRepository struct {
 	// INSERT repeats that admission rather than trusting the resolve that
 	// preceded it: the two run in separate transactions, and this is the
 	// statement that writes the row.
-	catalogueProjectID int32
+	catalogueProjectID objectids.ProjectID
 }
 
 func (r *AgentExecutionJobsRepository) ExpectedAgentExecution(
@@ -108,7 +108,7 @@ func (r *AgentExecutionJobsRepository) SetInterruptSignals(signals *ExecutionInt
 func NewAgentExecutionJobsRepository(
 	pool *pgxpool.Pool,
 	policy AgentExecutionDispatchPolicy,
-	catalogueProjectID int32,
+	catalogueProjectID objectids.ProjectID,
 ) (*AgentExecutionJobsRepository, error) {
 	if pool == nil {
 		return nil, errors.New("agent admission database is required")
@@ -1255,12 +1255,12 @@ func resumeCurrentAgentHITLRow(
 	if !projectIDValid || !targetParticipantIDValid {
 		return fail(executionapp.ErrInvalidAdmission)
 	}
-	var applicationID, applicationVersionID int32
+	var applicationKey, versionKey int32
 	if turn.Kind == agentexecutionapp.CurrentRegenerationApplication {
-		var applicationIDValid, applicationVersionIDValid bool
-		applicationID, applicationIDValid = currentAgentDatabaseID(turn.ApplicationID.Int64())
-		applicationVersionID, applicationVersionIDValid = currentAgentDatabaseID(turn.ApplicationVersionID.Int64())
-		if !applicationIDValid || !applicationVersionIDValid {
+		var applicationKeyValid, versionKeyValid bool
+		applicationKey, applicationKeyValid = currentAgentDatabaseID(turn.ApplicationID.Int64())
+		versionKey, versionKeyValid = currentAgentDatabaseID(turn.ApplicationVersionID.Int64())
+		if !applicationKeyValid || !versionKeyValid {
 			return fail(executionapp.ErrInvalidAdmission)
 		}
 	}
@@ -1282,7 +1282,7 @@ func resumeCurrentAgentHITLRow(
 			ActorUserID: turn.ActorUserID, TargetParticipantID: int32(targetParticipantID),
 			ConversationUuid: conversationUUID, QuestionID: questionID,
 			ResponseMessageID: responseMessageID, ContinuationKind: string(turn.Kind),
-			ApplicationID: applicationID, ApplicationVersionID: applicationVersionID,
+			ApplicationID: applicationKey, ApplicationVersionID: versionKey,
 			ExecutionGeneration: turn.ExecutionGeneration, ThreadID: turn.ThreadID,
 			HitlDecisions: []byte(turn.HITLDecisions),
 			ExecutionID:   executionID, ProjectID: int32(projectID),
@@ -1314,12 +1314,12 @@ func resumeCurrentAgentOutputLimit(
 	if !projectIDValid || !targetParticipantIDValid {
 		return executionapp.ErrInvalidAdmission
 	}
-	var applicationID, applicationVersionID int32
+	var applicationKey, versionKey int32
 	if turn.Kind == agentexecutionapp.CurrentRegenerationApplication {
-		var applicationIDValid, applicationVersionIDValid bool
-		applicationID, applicationIDValid = currentAgentDatabaseID(turn.ApplicationID.Int64())
-		applicationVersionID, applicationVersionIDValid = currentAgentDatabaseID(turn.ApplicationVersionID.Int64())
-		if !applicationIDValid || !applicationVersionIDValid {
+		var applicationKeyValid, versionKeyValid bool
+		applicationKey, applicationKeyValid = currentAgentDatabaseID(turn.ApplicationID.Int64())
+		versionKey, versionKeyValid = currentAgentDatabaseID(turn.ApplicationVersionID.Int64())
+		if !applicationKeyValid || !versionKeyValid {
 			return executionapp.ErrInvalidAdmission
 		}
 	}
@@ -1341,7 +1341,7 @@ func resumeCurrentAgentOutputLimit(
 			ActorUserID: turn.ActorUserID, TargetParticipantID: int32(targetParticipantID),
 			ConversationUuid: conversationUUID, QuestionID: questionID,
 			ResponseMessageID: responseMessageID, ContinuationKind: string(turn.Kind),
-			ApplicationID: applicationID, ApplicationVersionID: applicationVersionID,
+			ApplicationID: applicationKey, ApplicationVersionID: versionKey,
 			ExecutionGeneration: turn.ExecutionGeneration, ThreadID: turn.ThreadID,
 			OutputLimitSequence: turn.OutputLimitSequence,
 			ExecutionID:         executionID, ProjectID: int32(projectID),
@@ -1370,12 +1370,12 @@ func resumeCurrentAgentAuthorization(
 	if !projectIDValid || !targetParticipantIDValid {
 		return executionapp.ErrInvalidAdmission
 	}
-	var applicationID, applicationVersionID int32
+	var applicationKey, versionKey int32
 	if turn.Kind == agentexecutionapp.CurrentRegenerationApplication {
-		var applicationIDValid, applicationVersionIDValid bool
-		applicationID, applicationIDValid = currentAgentDatabaseID(turn.ApplicationID.Int64())
-		applicationVersionID, applicationVersionIDValid = currentAgentDatabaseID(turn.ApplicationVersionID.Int64())
-		if !applicationIDValid || !applicationVersionIDValid {
+		var applicationKeyValid, versionKeyValid bool
+		applicationKey, applicationKeyValid = currentAgentDatabaseID(turn.ApplicationID.Int64())
+		versionKey, versionKeyValid = currentAgentDatabaseID(turn.ApplicationVersionID.Int64())
+		if !applicationKeyValid || !versionKeyValid {
 			return executionapp.ErrInvalidAdmission
 		}
 	}
@@ -1397,7 +1397,7 @@ func resumeCurrentAgentAuthorization(
 			ActorUserID: turn.ActorUserID, TargetParticipantID: int32(targetParticipantID),
 			ConversationUuid: conversationUUID, QuestionID: questionID,
 			ResponseMessageID: responseMessageID, ContinuationKind: string(turn.Kind),
-			ApplicationID: applicationID, ApplicationVersionID: applicationVersionID,
+			ApplicationID: applicationKey, ApplicationVersionID: versionKey,
 			ExecutionGeneration: turn.ExecutionGeneration, ThreadID: turn.ThreadID,
 			HitlDecisions: []byte(turn.HITLDecisions),
 			ExecutionID:   executionID, ProjectID: int32(projectID),
@@ -1420,7 +1420,7 @@ func insertCurrentApplicationTurn(
 	queries *sqlcgen.Queries,
 	executionID string,
 	turn agentexecutionapp.CurrentApplicationTurn,
-	catalogueProjectID int32,
+	catalogueProjectID objectids.ProjectID,
 ) error {
 	if catalogueProjectID <= 0 {
 		return executionapp.ErrInvalidAdmission
@@ -1485,7 +1485,7 @@ func insertCurrentApplicationTurn(
 			ResponseMessageID:           responseMessageID,
 			ExecutionID:                 executionID,
 			ExecutionGeneration:         turn.QuestionID,
-			CatalogueProjectID:          catalogueProjectID,
+			CatalogueProjectID:          int32(catalogueProjectID),
 		},
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
