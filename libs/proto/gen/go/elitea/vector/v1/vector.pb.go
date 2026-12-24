@@ -139,7 +139,7 @@ func (Source) EnumDescriptor() ([]byte, []int) {
 // SOURCE_MEMORY and refused for every other source.
 //
 //	PERSONAL: the memories of the user the token was minted for (the
-//	          principal `user:<id>`). Refused for a token that names no user
+//	          principal `user:<GUID>`). Refused for a token that names no user
 //	          and for a token whose claim runs in a conversation with more
 //	          than one person (TokenIntrospection personal_memory_allowed).
 //	PROJECT:  the memories shared by every user of the token's project.
@@ -2943,8 +2943,9 @@ type DeleteMemoryUserRequest struct {
 	// project_id is the project to clean; empty cleans every project (a deleted
 	// user), an id only that project (a user removed from it).
 	ProjectId string `protobuf:"bytes,3,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
-	// user_id is the platform user whose personal memories go.
-	UserId        int64 `protobuf:"varint,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	// user_id is the platform user whose personal memories go: the user's GUID
+	// in canonical lower-case text.
+	UserId        string `protobuf:"bytes,4,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2986,11 +2987,11 @@ func (x *DeleteMemoryUserRequest) GetProjectId() string {
 	return ""
 }
 
-func (x *DeleteMemoryUserRequest) GetUserId() int64 {
+func (x *DeleteMemoryUserRequest) GetUserId() string {
 	if x != nil {
 		return x.UserId
 	}
-	return 0
+	return ""
 }
 
 type DeleteMemoryToolkitRequest struct {
@@ -4052,11 +4053,11 @@ const file_elitea_vector_v1_vector_proto_rawDesc = "" +
 	"\fdocument_key\x18\x03 \x01(\tR\vdocumentKey\x12\x19\n" +
 	"\bchunk_id\x18\x04 \x01(\tR\achunkId\x12#\n" +
 	"\rmetadata_json\x18\x05 \x01(\tR\fmetadataJson\"\x1b\n" +
-	"\x19SetMemoryMetadataResponse\"W\n" +
+	"\x19SetMemoryMetadataResponse\"]\n" +
 	"\x17DeleteMemoryUserRequest\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x03 \x01(\tR\tprojectId\x12\x17\n" +
-	"\auser_id\x18\x02 \x01(\x03R\x06userIdJ\x04\b\x01\x10\x02\"f\n" +
+	"\auser_id\x18\x04 \x01(\tR\x06userIdJ\x04\b\x01\x10\x02J\x04\b\x02\x10\x03\"f\n" +
 	"\x1aDeleteMemoryToolkitRequest\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x03 \x01(\tR\tprojectId\x12\x1d\n" +

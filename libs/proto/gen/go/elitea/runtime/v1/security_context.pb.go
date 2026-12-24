@@ -39,7 +39,8 @@ type ExecutionSecurityContextV1 struct {
 	PolicyRevisionId string    `protobuf:"bytes,3,opt,name=policy_revision_id,json=policyRevisionId,proto3" json:"policy_revision_id,omitempty"`
 	PolicyDigest     *DigestV1 `protobuf:"bytes,4,opt,name=policy_digest,json=policyDigest,proto3" json:"policy_digest,omitempty"`
 	TenantProjectId  string    `protobuf:"bytes,35,opt,name=tenant_project_id,json=tenantProjectId,proto3" json:"tenant_project_id,omitempty"`
-	// The Elitea user id as a string; empty for an autonomous run.
+	// The GUID of the Elitea user in canonical lower-case text; empty for an
+	// autonomous run.
 	SubjectPrincipalRef string `protobuf:"bytes,6,opt,name=subject_principal_ref,json=subjectPrincipalRef,proto3" json:"subject_principal_ref,omitempty"`
 	AgentBindingId      string `protobuf:"bytes,7,opt,name=agent_binding_id,json=agentBindingId,proto3" json:"agent_binding_id,omitempty"`
 	AgentBindingEpoch   int64  `protobuf:"varint,8,opt,name=agent_binding_epoch,json=agentBindingEpoch,proto3" json:"agent_binding_epoch,omitempty"`
@@ -379,9 +380,11 @@ func (x *CallerContextV1) GetCallingApplicationId() string {
 
 // ActorLinkV1 is one link of an RFC 8693 actor chain.
 type ActorLinkV1 struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Kind          string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
-	Ref           string                 `protobuf:"bytes,2,opt,name=ref,proto3" json:"ref,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Kind  string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
+	// The reference of the actor. For the kind "user" it is the user's GUID in
+	// canonical lower-case text.
+	Ref           string `protobuf:"bytes,2,opt,name=ref,proto3" json:"ref,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
