@@ -33,10 +33,12 @@ INSERT INTO public.auth_core__role (name, mode) VALUES
     ('super_admin', 'administration'),
     ('admin', 'administration'),
     ('viewer', 'administration'),
-    ('viewer', 'default');
+    ('viewer', 'default')
+ON CONFLICT DO NOTHING;
 INSERT INTO public.auth_core__project_role (project_id, name) VALUES
     ('00000000-0000-0000-0000-000000000007', 'viewer'),
-    ('00000000-0000-0000-0000-000000000007', 'public_admin');`)
+    ('00000000-0000-0000-0000-000000000007', 'public_admin')
+ON CONFLICT DO NOTHING;`)
 
 	t.Run("new user, initial admin, and missing project roles", func(t *testing.T) {
 		service := newProvisionService(t, pool, identity.ProvisioningPolicy{

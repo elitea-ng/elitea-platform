@@ -273,7 +273,9 @@ ON CONFLICT (data_class) WHERE scope = 'platform' DO UPDATE SET max_age_days = E
 	}
 
 	save(90)
-	if deleted, err := batch(90); err != nil || deleted != 1 {
-		t.Errorf("a 90-day cutoff under a 90-day window: deleted %d, err %v; want the row %d", deleted, err, row)
+	// The row, and the opening event of the new chain, which the switch wrote and
+	// retireTheSwitchPartition aged.
+	if deleted, err := batch(90); err != nil || deleted != 2 {
+		t.Errorf("a 90-day cutoff under a 90-day window: deleted %d, err %v; want the row %d and the opening event", deleted, err, row)
 	}
 }
