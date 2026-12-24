@@ -493,7 +493,7 @@ struct Fixed(Vec<Arc<dyn Tool>>);
 
 #[async_trait]
 impl Toolset for Fixed {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "fixture"
     }
 

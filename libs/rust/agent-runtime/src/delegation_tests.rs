@@ -1365,7 +1365,7 @@ fn a_pattern_in_the_grant_covers_a_repository_of_the_callee() {
         callee[0]["settings"]["allowed_targets"],
         json!(["acme/widgets"])
     );
-    assert!(narrowed_targets(delegation).is_empty());
+    assert_eq!(narrowed_targets(delegation), Vec::new());
 }
 
 #[test]
@@ -1380,7 +1380,7 @@ fn a_toolkit_with_no_list_and_a_grant_with_no_list_run_as_before() {
         .delegate_edge(Some(1), &mut callee, &BTreeSet::new(), &PublicPolicy::Open)
         .expect("runs");
     assert!(callee[0]["settings"].get("allowed_targets").is_none());
-    assert!(narrowed_targets(delegation).is_empty());
+    assert_eq!(narrowed_targets(delegation), Vec::new());
 }
 
 #[test]
