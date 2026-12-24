@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -84,8 +85,8 @@ func Load(ctx context.Context, pool *pgxpool.Pool, projectID string) (Scope, err
 		if err != nil {
 			return Scope{}, fmt.Errorf("chat support configuration: %w", err)
 		}
-		configured, _ := values.Int(platformconfig.KeySupportProjectID)
-		scope.Support = strconv.FormatInt(configured, 10) == projectID
+		configured, found := platformconfig.ObjectID[objectids.ProjectID](values, platformconfig.KeySupportProjectID)
+		scope.Support = found && configured.String() == projectID
 	}
 	return scope, nil
 }
