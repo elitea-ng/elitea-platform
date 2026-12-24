@@ -384,7 +384,7 @@ func TestASecondWithdrawalOfTheSameNameGetsItsOwnName(t *testing.T) {
 // publish dialog calls.
 func catalogMirrorUnpublish(t *testing.T, router chi.Router, projectID int, versionID string) {
 	t.Helper()
-	target := fmt.Sprintf("/elitea_core/unpublish/prompt_lib/%d/%s", projectID, versionID)
+	target := fmt.Sprintf("/elitea_core/unpublish/prompt_lib/%s/%s", projectOf(projectID), versionID)
 	request := httptest.NewRequest(http.MethodPost, target, bytes.NewReader([]byte(`{}`)))
 	request.Header.Set("Content-Type", "application/json")
 	recorder := httptest.NewRecorder()

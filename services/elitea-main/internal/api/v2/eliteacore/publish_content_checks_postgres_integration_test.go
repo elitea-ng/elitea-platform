@@ -14,8 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 )
 
 // The issue's fixture text: a placeholder line and a synthetic `sk-` key with
@@ -26,7 +28,7 @@ const (
 	pubContentSecretLine  = "Use this test key for the demo API: " + pubContentSecretValue
 )
 
-func setPubContentInstructions(t *testing.T, pool *pgxpool.Pool, versionID int64, instructions string) {
+func setPubContentInstructions(t *testing.T, pool *pgxpool.Pool, versionID objectids.ApplicationVersionID, instructions string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -38,11 +40,12 @@ func setPubContentInstructions(t *testing.T, pool *pgxpool.Pool, versionID int64
 // attachPubContentSkill creates a skill whose base version holds content and
 // attaches it to the version. pinned attaches the version by id; otherwise the
 // attachment names no version, and the runtime ships no content for it.
-func attachPubContentSkill(t *testing.T, pool *pgxpool.Pool, versionID int64, name, content string, pinned bool) {
+func attachPubContentSkill(t *testing.T, pool *pgxpool.Pool, versionID objectids.ApplicationVersionID, name, content string, pinned bool) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	var skillID, skillVersionID int64
+	var skillID objectids.SkillID
+	var skillVersionID objectids.SkillVersionID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.skills (name, description, owner_id, author_id, created_at) VALUES ($1, 'seeded', '00000000-0000-0000-0000-000000000001', 1, now() AT TIME ZONE 'UTC') RETURNING id`, name).
 		Scan(&skillID); err != nil {

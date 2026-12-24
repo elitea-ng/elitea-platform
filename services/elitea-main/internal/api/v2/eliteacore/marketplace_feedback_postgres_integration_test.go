@@ -189,7 +189,7 @@ RETURNING id`, projectOf(project), hired, stage, manager, text, strings.Repeat("
 func (f *feedbackFixture) feedback(userID, project int, query string) (int, map[string]any, string) {
 	f.t.Helper()
 	status, body, raw := f.doRaw(f.router(userID), http.MethodGet,
-		fmt.Sprintf("/elitea_core/marketplace_feedback/prompt_lib/%d/%s%s", project, f.listing, query), nil)
+		fmt.Sprintf("/elitea_core/marketplace_feedback/prompt_lib/%s/%s%s", projectOf(project), f.listing, query), nil)
 	return status, body, raw
 }
 
@@ -203,7 +203,7 @@ func (h *marketplaceHarness) doRaw(router chi.Router, method, target string, bod
 
 func (f *feedbackFixture) post(userID, project int, path string, body any) (int, map[string]any) {
 	f.t.Helper()
-	return f.do(f.router(userID), http.MethodPost, fmt.Sprintf("/elitea_core/%s/prompt_lib/%d/%s", path, project, f.listing), body)
+	return f.do(f.router(userID), http.MethodPost, fmt.Sprintf("/elitea_core/%s/prompt_lib/%s/%s", path, projectOf(project), f.listing), body)
 }
 
 func itemsOf(body map[string]any) []map[string]any {
@@ -508,7 +508,7 @@ func TestPublisherReplyFlagAndAdministratorHide(t *testing.T) {
 			payload[k] = v
 		}
 		return f.do(f.router(user), http.MethodPost,
-			fmt.Sprintf("/elitea_core/marketplace_feedback_action/prompt_lib/%d/%s/%s", project, f.listing, id), payload)
+			fmt.Sprintf("/elitea_core/marketplace_feedback_action/prompt_lib/%s/%s/%s", projectOf(project), f.listing, id), payload)
 	}
 
 	// Reply: the publisher only, once.

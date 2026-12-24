@@ -141,8 +141,8 @@ VALUES ($1, $2, $3, $4, '{"token":"never-copied"}'::jsonb, now() AT TIME ZONE 'U
 			h.t.Fatalf("seed toolkit: %v", err)
 		}
 		if _, err := h.pool.Exec(ctx, fmt.Sprintf(`
-INSERT INTO %s.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools)
-VALUES ($1, $2, 'agent', $3, $4::jsonb)`, schema), agent.versionID, agent.appID, toolID, string(selectedJSON)); err != nil {
+INSERT INTO %s.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, created_at)
+VALUES ($1, $2, 'agent', $3, $4::jsonb, now() AT TIME ZONE 'UTC')`, schema), agent.versionID, agent.appID, toolID, string(selectedJSON)); err != nil {
 			h.t.Fatalf("seed tool mapping: %v", err)
 		}
 	}
@@ -674,12 +674,12 @@ func TestUnpublishDelistsAndKeepsWhatAProjectHolds(t *testing.T) {
 	appID := body["application_id"].(string)
 
 	// Publish created the published clone in p_2; find it and unpublish it.
-	var clone int
+	var clone objectids.ApplicationVersionID
 	if err := h.pool.QueryRow(context.Background(),
 		`SELECT id FROM p_00000000000000000000000000000002.application_versions WHERE application_id = $1 AND status = 'published'`, agent.appID).Scan(&clone); err != nil {
 		t.Fatalf("find the published clone: %v", err)
 	}
-	status, body = h.do(h.router, http.MethodPost, fmt.Sprintf("/elitea_core/unpublish/prompt_lib/00000000-0000-0000-0000-000000000002/%d", clone), map[string]any{})
+	status, body = h.do(h.router, http.MethodPost, fmt.Sprintf("/elitea_core/unpublish/prompt_lib/00000000-0000-0000-0000-000000000002/%s", clone), map[string]any{})
 	if status != http.StatusOK {
 		t.Fatalf("unpublish = %d %v", status, body)
 	}
@@ -790,7 +790,7 @@ RETURNING id`, marketplacePublisher, child.appID, child.versionID, projectOf(2))
 		t.Fatalf("seed the sub-agent tool: %v", err)
 	}
 	if _, err := h.pool.Exec(ctx, `
-INSERT INTO p_00000000000000000000000000000002.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id) VALUES ($1, $2, 'agent', $3)`,
+INSERT INTO p_00000000000000000000000000000002.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, created_at) VALUES ($1, $2, 'agent', $3, now() AT TIME ZONE 'UTC')`,
 		parent.versionID, parent.appID, toolID); err != nil {
 		t.Fatalf("map the sub-agent tool: %v", err)
 	}
