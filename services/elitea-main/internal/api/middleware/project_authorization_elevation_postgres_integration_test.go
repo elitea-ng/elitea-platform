@@ -22,11 +22,9 @@ package middleware_test
 // It runs on the real schema: 001_initial.sql and the shared corpus.
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"testing"
 	"time"
 
@@ -34,21 +32,20 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	migrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
-const elevationTestProject = 4242
+var elevationTestProject = objectids.ProjectIDFromTestNumber(4242)
 
 func TestProjectAccessKeepsTheStandingSuperAdminName(t *testing.T) {
 	pool := newProjectAccessDatabase(t)
 	for _, statement := range []string{
-		fmt.Sprintf(`INSERT INTO centry.project (id, name, owner_id) VALUES (%d, 'r013 project', 1)`, elevationTestProject),
+		fmt.Sprintf(`INSERT INTO centry.project (id, name, owner_id) VALUES ('%s', 'r013 project', 1)`, elevationTestProject),
 		`INSERT INTO public.auth_core__user (email, name) VALUES
 			('r013-standing@autotest.local', 'Standing'), ('r013-none@autotest.local', 'None'),
 			('r013-copy@autotest.local', 'Copy')`,
@@ -151,69 +148,19 @@ func expectProjectAccess(t *testing.T, pool *pgxpool.Pool, email string, session
 	})
 	principal := auth.User{ID: fmt.Sprint(id), UserID: fmt.Sprint(id), CredentialKind: auth.CredentialKindSession,
 		BrowserSessionRef: sessionRef}
-	request := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/p/%d", elevationTestProject), nil)
+	request := httptest.NewRequest(http.MethodGet, "/p/"+elevationTestProject.String(), nil)
 	request = request.WithContext(auth.ContextWithUser(request.Context(), principal))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	if recorder.Code != want {
-		t.Fatalf("%s on project %d: %d %s, want %d", email, elevationTestProject,
+		t.Fatalf("%s on project %s: %d %s, want %d", email, elevationTestProject,
 			recorder.Code, recorder.Body.String(), want)
 	}
 }
 
-// newProjectAccessDatabase is an isolated database with 001_initial.sql and
-// the shared corpus applied.
+// newProjectAccessDatabase is an isolated database in the converted (GUID)
+// catalog, with the shared corpus applied.
 func newProjectAccessDatabase(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL service-integration test", environment)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	adminPool, err := pgxpool.New(ctx, databaseURL)
-	if err != nil {
-		t.Fatalf("open admin pool: %v", err)
-	}
-	defer adminPool.Close()
-	databaseName := fmt.Sprintf("elitea_project_access_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quoted := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quoted); err != nil {
-		t.Fatalf("create isolated database: %v", err)
-	}
-	config, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", environment, err)
-	}
-	config.ConnConfig.Database = databaseName
-	config.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, config)
-	if err != nil {
-		t.Fatalf("open isolated pool: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		// 120 s: the DROP queues behind the CREATE DATABASE calls of every
-		// package `go test ./...` runs at the same time (#409).
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		dropPool, err := pgxpool.New(dropCtx, databaseURL)
-		if err != nil {
-			return
-		}
-		defer dropPool.Close()
-		_, _ = dropPool.Exec(dropCtx, "DROP DATABASE IF EXISTS "+quoted+" WITH (FORCE)")
-	})
-	bootstrap, err := os.ReadFile("../../infra/db/migrations/001_initial.sql")
-	if err != nil {
-		t.Fatalf("read the bootstrap schema: %v", err)
-	}
-	if _, err := pool.Exec(ctx, string(bootstrap)); err != nil {
-		t.Fatalf("apply the bootstrap schema: %v", err)
-	}
-	if err := migrate.New(pool, migrations.Files).ApplyShared(ctx); err != nil {
-		t.Fatalf("apply the shared corpus: %v", err)
-	}
-	return pool
+	return dbtest.New(t).Pool
 }

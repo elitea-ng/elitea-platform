@@ -58,7 +58,7 @@ func serveAccessGate(sink accesssignal.Sink, member, exists bool) *httptest.Resp
 	r.With(requireProjectAccess(querier)).Get("/projects/{projectID}", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})
-	req := httptest.NewRequest(http.MethodGet, "/projects/12", nil)
+	req := httptest.NewRequest(http.MethodGet, "/projects/"+pid(12).String(), nil)
 	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "7"}))
 	if sink != nil {
 		req = withSink(req, sink)
