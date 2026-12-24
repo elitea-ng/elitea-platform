@@ -3,13 +3,13 @@ package toolkits
 import (
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/savedvalue"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/toolkitexport"
 )
@@ -18,20 +18,17 @@ import (
 // and load the tools with what the form shows.
 func TestToolkitFormKeepsTheStoredValuesOfItsAddress(t *testing.T) {
 	pool := newToolkitsIntegrationPool(t)
-	if err := db.RunMigrations(t.Context(), pool); err != nil {
-		t.Fatalf("run baseline migrations: %v", err)
-	}
 	const stored = "postgres://user:value-a@db.example.test/one"
-	var databaseID, serverID int64
+	var databaseID, serverID objectids.ToolkitID
 	if err := pool.QueryRow(t.Context(), `
-		INSERT INTO p_1.elitea_tools (name, type, description, settings, meta, owner_id, author_id, created_at)
-		VALUES ('db', 'database', '', jsonb_build_object('connection_string', $1::text), '{}', 1, 7, now() AT TIME ZONE 'UTC')
+		INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, description, settings, meta, owner_id, author_id, created_at)
+		VALUES ('db', 'database', '', jsonb_build_object('connection_string', $1::text), '{}', '00000000-0000-0000-0000-000000000001', 7, now() AT TIME ZONE 'UTC')
 		RETURNING id`, stored).Scan(&databaseID); err != nil {
 		t.Fatal(err)
 	}
 	if err := pool.QueryRow(t.Context(), `
-		INSERT INTO p_1.elitea_tools (name, type, description, settings, meta, owner_id, author_id, created_at)
-		VALUES ('server', 'mcp', '', '{"url": "https://mcp.example.test/mcp", "headers": {"X-A": "value-a"}}', '{}', 1, 7, now() AT TIME ZONE 'UTC')
+		INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, description, settings, meta, owner_id, author_id, created_at)
+		VALUES ('server', 'mcp', '', '{"url": "https://mcp.example.test/mcp", "headers": {"X-A": "value-a"}}', '{}', '00000000-0000-0000-0000-000000000001', 7, now() AT TIME ZONE 'UTC')
 		RETURNING id`).Scan(&serverID); err != nil {
 		t.Fatal(err)
 	}
@@ -52,15 +49,15 @@ func TestToolkitFormKeepsTheStoredValuesOfItsAddress(t *testing.T) {
 		}
 		return recorder.Body.String()
 	}
-	databasePath := "/tool/1/" + strconv.FormatInt(databaseID, 10)
-	for _, path := range []string{"/tools/1", databasePath, "/tool/1/" + strconv.FormatInt(serverID, 10)} {
+	databasePath := "/tool/" + testProject + "/" + databaseID.String()
+	for _, path := range []string{"/tools/" + testProject, databasePath, "/tool/" + testProject + "/" + serverID.String()} {
 		if body := send(http.MethodGet, path, "", http.StatusOK); !strings.Contains(body, toolkitexport.Withheld) {
 			t.Errorf("%s does not mark the value: %s", path, body)
 		}
 	}
 	send(http.MethodPut, databasePath, `{"name": "renamed", "settings": {"connection_string": "`+toolkitexport.Withheld+`"}}`, http.StatusOK)
 	var held string
-	if err := pool.QueryRow(t.Context(), `SELECT settings->>'connection_string' FROM p_1.elitea_tools WHERE id = $1`, databaseID).Scan(&held); err != nil || held != stored {
+	if err := pool.QueryRow(t.Context(), `SELECT settings->>'connection_string' FROM p_00000000000000000000000000000001.elitea_tools WHERE id = $1`, databaseID).Scan(&held); err != nil || held != stored {
 		t.Fatalf("the save stored %q, %v", held, err)
 	}
 	refused := send(http.MethodPut, databasePath, `{"settings": {"connection_string": "`+toolkitexport.Withheld+`", "host": "other.example.test"}}`, http.StatusBadRequest)
@@ -69,11 +66,11 @@ func TestToolkitFormKeepsTheStoredValuesOfItsAddress(t *testing.T) {
 	}
 
 	marked := map[string]string{"X-A": toolkitexport.Withheld}
-	address, headers, found, err := handler.ResolveMCPConnection(t.Context(), 1, "mcp", "https://mcp.example.test/mcp", marked)
+	address, headers, found, err := handler.ResolveMCPConnection(t.Context(), dbtest.DefaultProject, "mcp", "https://mcp.example.test/mcp", marked)
 	if err != nil || !found || address != "https://mcp.example.test/mcp" || headers["X-A"] != "value-a" {
 		t.Fatalf("resolve = %s %v %v %v", address, headers, found, err)
 	}
-	if _, _, found, _ := handler.ResolveMCPConnection(t.Context(), 1, "mcp", "https://other.example.test/mcp", marked); found {
+	if _, _, found, _ := handler.ResolveMCPConnection(t.Context(), dbtest.DefaultProject, "mcp", "https://other.example.test/mcp", marked); found {
 		t.Fatal("a stored value was resolved for another address")
 	}
 }

@@ -7,10 +7,11 @@ package toolkits_test
 import (
 	"context"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -40,7 +41,7 @@ func (r *rowFirstRepo) DeleteToolkitRowFirst(ctx context.Context, projectID, too
 	if r.rowFirstErr != nil {
 		return r.rowFirstErr
 	}
-	_, err := journal.Enqueue(ctx, nil, 7, 70, r.toolkitType)
+	_, err := journal.Enqueue(ctx, nil, objectids.ProjectIDFromTestNumber(7), objectids.ToolkitIDFromTestNumber(70), r.toolkitType)
 	return err
 }
 
@@ -72,7 +73,7 @@ func TestDeleteIsRowFirstWithTheJournalInTheSameTransaction(t *testing.T) {
 	journal := &recordingJournal{}
 	handler := toolkits.NewHandlerWithRepo(repo, toolkits.WithToolkitCleanupJournal(journal))
 
-	response := deleteRequest(t, handler, "/tool/prompt_lib/7/70")
+	response := deleteRequest(t, handler, "/tool/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000070")
 	if response.Code != http.StatusNoContent {
 		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
 	}
@@ -95,7 +96,7 @@ func TestAJournalFailureFailsTheDeleteAndHidesTheCause(t *testing.T) {
 	journal := &recordingJournal{err: errors.New("write cleanup journal: dial tcp 10.0.7.3:5432: connection refused")}
 	handler := toolkits.NewHandlerWithRepo(repo, toolkits.WithToolkitCleanupJournal(journal))
 
-	response := deleteRequest(t, handler, "/tool/prompt_lib/7/70")
+	response := deleteRequest(t, handler, "/tool/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000070")
 	if response.Code != http.StatusInternalServerError {
 		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
 	}
@@ -108,7 +109,7 @@ func TestADatabaseFailureOfTheRowFirstDeleteIs500(t *testing.T) {
 	t.Parallel()
 	repo := &rowFirstRepo{toolkitType: "inventory_inventory", rowFirstErr: errors.New("dial tcp 10.0.7.3:5432: connection refused")}
 	handler := toolkits.NewHandlerWithRepo(repo, toolkits.WithToolkitCleanupJournal(&recordingJournal{}))
-	response := deleteRequest(t, handler, "/tool/prompt_lib/7/70")
+	response := deleteRequest(t, handler, "/tool/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000070")
 	if response.Code != http.StatusInternalServerError {
 		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
 	}
@@ -123,7 +124,7 @@ func TestWithoutAJournalDeleteIsTheRowAlone(t *testing.T) {
 	t.Parallel()
 	repo := &rowFirstRepo{toolkitType: "inventory_inventory"}
 	handler := toolkits.NewHandlerWithRepo(repo)
-	if response := deleteRequest(t, handler, "/tool/prompt_lib/7/70"); response.Code != http.StatusNoContent {
+	if response := deleteRequest(t, handler, "/tool/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000070"); response.Code != http.StatusNoContent {
 		t.Fatalf("status=%d", response.Code)
 	}
 	if len(repo.rowOnly) != 1 || len(repo.rowFirst) != 0 {
@@ -138,7 +139,7 @@ func TestANilJournalOptionIsIgnored(t *testing.T) {
 	t.Parallel()
 	repo := &rowFirstRepo{}
 	handler := toolkits.NewHandlerWithRepo(repo, toolkits.WithToolkitCleanupJournal(nil))
-	if response := deleteRequest(t, handler, "/tool/prompt_lib/7/70"); response.Code != http.StatusNoContent {
+	if response := deleteRequest(t, handler, "/tool/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000070"); response.Code != http.StatusNoContent {
 		t.Fatalf("status=%d", response.Code)
 	}
 	if len(repo.rowOnly) != 1 {

@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinelimits"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenant"
@@ -37,7 +38,7 @@ const toolkitNodePipeline = "entry_point: WriteFile\nnodes:\n" +
 func (f *relationFixture) makePipeline(t *testing.T) {
 	t.Helper()
 	if _, err := f.pool.Exec(context.Background(),
-		`UPDATE p_1.application_versions SET agent_type = 'pipeline', instructions = $2 WHERE id = $1`,
+		`UPDATE p_00000000000000000000000000000001.application_versions SET agent_type = 'pipeline', instructions = $2 WHERE id = $1`,
 		f.versionID, toolkitNodePipeline); err != nil {
 		t.Fatalf("make the fixture a pipeline: %v", err)
 	}
@@ -55,11 +56,11 @@ func (f *relationFixture) runToolNames(t *testing.T) []string {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(ctx, tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(ctx, tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	row, err := sqlcgen.New(tx).ResolveCurrentApplicationVersionDetails(ctx, sqlcgen.ResolveCurrentApplicationVersionDetailsParams{
-		ApplicationVersionID: int32(f.versionID), ApplicationID: int32(f.applicationID),
+		ApplicationVersionID: f.versionID, ApplicationID: f.applicationID,
 	})
 	if err != nil {
 		t.Fatalf("resolve the version as a run does: %v", err)
@@ -94,7 +95,7 @@ func (f *relationFixture) requireStarts(t *testing.T) {
 func (f *relationFixture) storedEntityTypes(t *testing.T) []string {
 	t.Helper()
 	rows, err := f.pool.Query(context.Background(),
-		`SELECT entity_type FROM p_1.entity_tool_mapping WHERE entity_version_id = $1 AND tool_id = $2 ORDER BY id`,
+		`SELECT entity_type FROM p_00000000000000000000000000000001.entity_tool_mapping WHERE entity_version_id = $1 AND tool_id = $2 ORDER BY id`,
 		f.versionID, f.toolkitID)
 	if err != nil {
 		t.Fatal(err)
@@ -116,8 +117,8 @@ func TestRelationAttachStoresTheCanonicalEntityTypeAndThePipelineStarts(t *testi
 		t.Run(sent, func(t *testing.T) {
 			f := newRelationFixture(t)
 			f.makePipeline(t)
-			body := `{"entity_version_id": ` + strconv.FormatInt(f.versionID, 10) +
-				`, "entity_id": ` + strconv.FormatInt(f.applicationID, 10) +
+			body := `{"entity_version_id": ` + strconv.Quote(f.versionID.String()) +
+				`, "entity_id": ` + strconv.Quote(f.applicationID.String()) +
 				`, "entity_type": ` + sent + `, "has_relation": true}`
 			if recorder := f.patchRelation(t, body); recorder.Code != http.StatusCreated {
 				t.Fatalf("attach = %d %s, want 201", recorder.Code, recorder.Body)
@@ -182,7 +183,7 @@ func TestMigration0259KeepsTheAgentRowOfAPair(t *testing.T) {
 			}
 			var selected string
 			if err := f.pool.QueryRow(context.Background(),
-				`SELECT selected_tools::text FROM p_1.entity_tool_mapping WHERE entity_version_id = $1 AND tool_id = $2`,
+				`SELECT selected_tools::text FROM p_00000000000000000000000000000001.entity_tool_mapping WHERE entity_version_id = $1 AND tool_id = $2`,
 				f.versionID, f.toolkitID).Scan(&selected); err != nil {
 				t.Fatal(err)
 			}
@@ -198,7 +199,7 @@ func TestMigration0259KeepsTheAgentRowOfAPair(t *testing.T) {
 func (f *relationFixture) insertMappingWritten(t *testing.T, entityType, selected, age string) {
 	t.Helper()
 	if _, err := f.pool.Exec(context.Background(), `
-		INSERT INTO p_1.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, created_at, updated_at)
+		INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $5::jsonb, (now() AT TIME ZONE 'UTC') - interval '1 week',
 		        (now() AT TIME ZONE 'UTC') - $6::interval)`,
 		f.versionID, f.applicationID, entityType, f.toolkitID, selected, age); err != nil {
@@ -209,7 +210,7 @@ func (f *relationFixture) insertMappingWritten(t *testing.T, entityType, selecte
 func (f *relationFixture) insertMapping(t *testing.T, entityType string) {
 	t.Helper()
 	if _, err := f.pool.Exec(context.Background(), `
-		INSERT INTO p_1.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, created_at)
+		INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, created_at)
 		VALUES ($1, $2, $3, $4, '[]'::jsonb, now() AT TIME ZONE 'UTC')`,
 		f.versionID, f.applicationID, entityType, f.toolkitID); err != nil {
 		t.Fatalf("insert a %s mapping row: %v", entityType, err)
@@ -228,7 +229,7 @@ func (f *relationFixture) applyMigration0259(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, `SET LOCAL search_path TO p_1`); err != nil {
+	if _, err := tx.Exec(ctx, `SET LOCAL search_path TO p_00000000000000000000000000000001`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(ctx, string(raw)); err != nil {

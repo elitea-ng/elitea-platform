@@ -23,15 +23,13 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/applications"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 // relationFixture is one project schema holding one application, one draft
@@ -41,61 +39,23 @@ import (
 type relationFixture struct {
 	pool          *pgxpool.Pool
 	router        chi.Router
-	applicationID int64
-	versionID     int64
-	toolkitID     int64
+	applicationID objectids.ApplicationID
+	versionID     objectids.ApplicationVersionID
+	toolkitID     objectids.ToolkitID
 }
 
 func newRelationFixture(t *testing.T) *relationFixture {
 	t.Helper()
-	pool := newToolkitsIntegrationPool(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	t.Cleanup(cancel)
-	if err := db.RunMigrations(ctx, pool); err != nil {
-		t.Fatalf("run baseline migrations: %v", err)
-	}
+	database := dbtest.New(t)
+	pool := database.Pool
+	project := dbtest.DefaultProject
 
-	// The REAL ledgered corpus, on top of the bootstrap schema — not a
-	// hand-written ALTER bringing the fixture up to the shape production has.
-	// `entity_tool_mapping.entity_id` is missing from 001_initial.sql:451-460
-	// and is added by tenant/0125; an earlier revision of this fixture carried
-	// its own `ADD COLUMN IF NOT EXISTS entity_id INTEGER` instead, which meant
-	// these tests would have gone on passing if 0125 were dropped. Applying the
-	// corpus is what makes the attach below discriminate.
-	runner := migrate.New(pool, platformmigrations.Files)
-	if err := runner.ApplyShared(ctx); err != nil {
-		t.Fatalf("apply shared migrations: %v", err)
-	}
-	if err := runner.ApplyTenant(ctx, 1); err != nil {
-		t.Fatalf("apply tenant migrations to p_1: %v", err)
-	}
-
-	var applicationID, versionID, toolkitID int64
-	// A decoy application, so the real one below does not get id 1 and collide
-	// with its own version's id. `entity_id` and `entity_version_id` are
-	// different things and a test that cannot tell them apart cannot catch a
-	// writer that confuses them.
-	if _, err := pool.Exec(ctx, `
-		INSERT INTO p_1.applications (name, description, owner_id, created_at, updated_at)
-		VALUES ('selected-tools-decoy', '', 1, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`); err != nil {
-		t.Fatalf("insert decoy application: %v", err)
-	}
-	if err := pool.QueryRow(ctx, `
-		INSERT INTO p_1.applications (name, description, owner_id, created_at, updated_at)
-		VALUES ('selected-tools-fixture', '', 1, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&applicationID); err != nil {
-		t.Fatalf("insert fixture application: %v", err)
-	}
-	if err := pool.QueryRow(ctx, `
-		INSERT INTO p_1.application_versions (application_id, name, status, author_id, created_at)
-		VALUES ($1, 'base', 'draft', 7, now() AT TIME ZONE 'UTC') RETURNING id`, applicationID).Scan(&versionID); err != nil {
-		t.Fatalf("insert fixture version: %v", err)
-	}
-	if err := pool.QueryRow(ctx, `
-		INSERT INTO p_1.elitea_tools (name, type, description, settings, meta, owner_id, author_id, created_at)
-		VALUES ('selected-tools-fixture', 'github', '', '{}'::jsonb, '{}'::jsonb, 1, 7, now() AT TIME ZONE 'UTC')
-		RETURNING id`).Scan(&toolkitID); err != nil {
-		t.Fatalf("insert fixture toolkit: %v", err)
-	}
+	// A decoy application, so the real one below is not the only row. `entity_id`
+	// and `entity_version_id` are different things and a test that cannot tell
+	// them apart cannot catch a writer that confuses them.
+	database.SeedAgent(t, project, dbtest.AgentSeed{Name: "selected-tools-decoy", AuthorID: 7})
+	agent := database.SeedAgent(t, project, dbtest.AgentSeed{Name: "selected-tools-fixture", AuthorID: 7})
+	toolkitID := database.SeedToolkit(t, project, dbtest.ToolkitSeed{Name: "selected-tools-fixture", AuthorID: 7})
 
 	router := chi.NewRouter()
 	router.Patch("/tool/prompt_lib/{projectID}/{toolkitID}", NewHandler(pool).Update)
@@ -103,12 +63,12 @@ func newRelationFixture(t *testing.T) *relationFixture {
 	// whenever a pool is supplied, which is the branch this test is about.
 	router.Get("/version/prompt_lib/{projectID}/{applicationID}/{versionID}", applications.NewHandler(nil, pool).GetVersion)
 
-	return &relationFixture{pool: pool, router: router, applicationID: applicationID, versionID: versionID, toolkitID: toolkitID}
+	return &relationFixture{pool: pool, router: router, applicationID: agent.ID, versionID: agent.VersionID, toolkitID: toolkitID}
 }
 
 func (f *relationFixture) patchRelation(t *testing.T, body string) *httptest.ResponseRecorder {
 	t.Helper()
-	path := "/tool/prompt_lib/1/" + strconv.FormatInt(f.toolkitID, 10)
+	path := "/tool/prompt_lib/00000000-0000-0000-0000-000000000001/" + f.toolkitID.String()
 	request := httptest.NewRequest(http.MethodPatch, path, strings.NewReader(body))
 	request.Header.Set("Content-Type", "application/json")
 	recorder := httptest.NewRecorder()
@@ -118,16 +78,16 @@ func (f *relationFixture) patchRelation(t *testing.T, body string) *httptest.Res
 
 // attachBody is the ATTACH request `ToolMenu` sends: no `selected_tools` key.
 func (f *relationFixture) attachBody() string {
-	return `{"entity_version_id": ` + strconv.FormatInt(f.versionID, 10) +
-		`, "entity_id": ` + strconv.FormatInt(f.applicationID, 10) +
+	return `{"entity_version_id": ` + strconv.Quote(f.versionID.String()) +
+		`, "entity_id": ` + strconv.Quote(f.applicationID.String()) +
 		`, "entity_type": "agent", "has_relation": true}`
 }
 
 // selectionBody is the SELECTION EDIT request the tool card sends: the same
 // relation PATCH, plus the full resulting list.
 func (f *relationFixture) selectionBody(selectedTools string) string {
-	return `{"entity_version_id": ` + strconv.FormatInt(f.versionID, 10) +
-		`, "entity_id": ` + strconv.FormatInt(f.applicationID, 10) +
+	return `{"entity_version_id": ` + strconv.Quote(f.versionID.String()) +
+		`, "entity_id": ` + strconv.Quote(f.applicationID.String()) +
 		`, "entity_type": "agent", "has_relation": true, "selected_tools": ` + selectedTools + `}`
 }
 
@@ -136,7 +96,7 @@ func (f *relationFixture) storedSelectedTools(t *testing.T) string {
 	t.Helper()
 	var stored string
 	if err := f.pool.QueryRow(context.Background(),
-		`SELECT COALESCE(selected_tools::text, 'null') FROM p_1.entity_tool_mapping
+		`SELECT COALESCE(selected_tools::text, 'null') FROM p_00000000000000000000000000000001.entity_tool_mapping
 		 WHERE entity_version_id = $1 AND tool_id = $2 AND entity_type = 'agent'`,
 		f.versionID, f.toolkitID,
 	).Scan(&stored); err != nil {
@@ -149,7 +109,7 @@ func (f *relationFixture) storedSelectedTools(t *testing.T) string {
 // reloads from, down to the tool row's own `selected_tools`.
 func (f *relationFixture) readBackSelectedTools(t *testing.T) []any {
 	t.Helper()
-	path := "/version/prompt_lib/1/" + strconv.FormatInt(f.applicationID, 10) + "/" + strconv.FormatInt(f.versionID, 10)
+	path := "/version/prompt_lib/00000000-0000-0000-0000-000000000001/" + strconv.Quote(f.applicationID.String()) + "/" + strconv.Quote(f.versionID.String())
 	recorder := httptest.NewRecorder()
 	f.router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path, nil))
 	if recorder.Code != http.StatusOK {
@@ -157,19 +117,19 @@ func (f *relationFixture) readBackSelectedTools(t *testing.T) []any {
 	}
 	var details struct {
 		Tools []struct {
-			ToolID        int   `json:"tool_id"`
-			SelectedTools []any `json:"selected_tools"`
+			ToolID        string `json:"tool_id"`
+			SelectedTools []any  `json:"selected_tools"`
 		} `json:"tools"`
 	}
 	if err := json.Unmarshal(recorder.Body.Bytes(), &details); err != nil {
 		t.Fatalf("decode version details: %v\n%s", err, recorder.Body.String())
 	}
 	for _, tool := range details.Tools {
-		if int64(tool.ToolID) == f.toolkitID {
+		if tool.ToolID == f.toolkitID.String() {
 			return tool.SelectedTools
 		}
 	}
-	t.Fatalf("the version's tools[] carries no row for tool_id %d: %s", f.toolkitID, recorder.Body.String())
+	t.Fatalf("the version's tools[] carries no row for tool_id %s: %s", f.toolkitID, recorder.Body.String())
 	return nil
 }
 
@@ -185,12 +145,12 @@ func TestRelationPatchRefusesAnInstalledAgent(t *testing.T) {
 		t.Fatalf("attach before the install = %d, want 201", code)
 	}
 	if _, err := fixture.pool.Exec(context.Background(),
-		`UPDATE p_1.application_versions SET meta = COALESCE(meta, '{}'::jsonb) || '{"origin_kind":"installed"}'::jsonb WHERE id = $1`,
+		`UPDATE p_00000000000000000000000000000001.application_versions SET meta = COALESCE(meta, '{}'::jsonb) || '{"origin_kind":"installed"}'::jsonb WHERE id = $1`,
 		fixture.versionID); err != nil {
 		t.Fatal(err)
 	}
-	detach := `{"entity_version_id": ` + strconv.FormatInt(fixture.versionID, 10) + `, "entity_id": ` +
-		strconv.FormatInt(fixture.applicationID, 10) + `, "entity_type": "agent", "has_relation": false}`
+	detach := `{"entity_version_id": ` + strconv.Quote(fixture.versionID.String()) + `, "entity_id": ` +
+		strconv.Quote(fixture.applicationID.String()) + `, "entity_type": "agent", "has_relation": false}`
 	for name, body := range map[string]string{
 		"attach": fixture.attachBody(), "selection": fixture.selectionBody(`["x"]`), "detach": detach,
 	} {
@@ -257,32 +217,33 @@ func TestRelationPatchStoresTheOwningApplicationAsEntityIDAndTheChatJoinFindsIt(
 		t.Fatalf("attach = %d, want 201: %s", recorder.Code, recorder.Body.String())
 	}
 
-	var storedEntityID, storedVersionID int64
+	var storedEntityID objectids.ApplicationID
+	var storedVersionID objectids.ApplicationVersionID
 	if err := fixture.pool.QueryRow(context.Background(),
-		`SELECT entity_id, entity_version_id FROM p_1.entity_tool_mapping
+		`SELECT entity_id, entity_version_id FROM p_00000000000000000000000000000001.entity_tool_mapping
 		 WHERE tool_id = $1 AND entity_type = 'agent'`, fixture.toolkitID,
 	).Scan(&storedEntityID, &storedVersionID); err != nil {
 		t.Fatalf("re-read the mapping row: %v", err)
 	}
 	if storedEntityID != fixture.applicationID {
-		t.Errorf("entity_id = %d, want %d (the owning application)", storedEntityID, fixture.applicationID)
+		t.Errorf("entity_id = %s, want %s (the owning application)", storedEntityID, fixture.applicationID)
 	}
 	if storedVersionID != fixture.versionID {
-		t.Errorf("entity_version_id = %d, want %d", storedVersionID, fixture.versionID)
+		t.Errorf("entity_version_id = %s, want %s", storedVersionID, fixture.versionID)
 	}
-	if fixture.applicationID == fixture.versionID {
-		t.Fatalf("fixture degenerate: application and version share id %d, so this test cannot tell them apart", fixture.applicationID)
+	if fixture.applicationID.String() == fixture.versionID.String() {
+		t.Fatalf("fixture degenerate: application and version share id %s, so this test cannot tell them apart", fixture.applicationID)
 	}
 
 	var joined int
 	if err := fixture.pool.QueryRow(context.Background(), `
 		SELECT count(*)
-		FROM p_1.application_versions AS application_version
-		JOIN p_1.entity_tool_mapping AS application_tool_mapping
+		FROM p_00000000000000000000000000000001.application_versions AS application_version
+		JOIN p_00000000000000000000000000000001.entity_tool_mapping AS application_tool_mapping
 		  ON application_tool_mapping.entity_version_id = application_version.id
 		 AND application_tool_mapping.entity_id = application_version.application_id
 		 AND application_tool_mapping.entity_type = 'agent'
-		JOIN p_1.elitea_tools AS tool
+		JOIN p_00000000000000000000000000000001.elitea_tools AS tool
 		  ON tool.id = application_tool_mapping.tool_id
 		WHERE application_version.id = $1`, fixture.versionID,
 	).Scan(&joined); err != nil {

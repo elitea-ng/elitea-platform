@@ -123,7 +123,7 @@ func inventoryBody(entry string) string {
 	return `{"name":"kg","type":"inventory","settings":{"sources":[41],"source_configs":{"41":` + entry + `}}}`
 }
 
-var refreshKey = refreshapp.Key{ProjectID: 7, ToolkitID: 40, SourceID: 41}
+var refreshKey = refreshapp.Key{ProjectID: objectids.ProjectIDFromTestNumber(7), ToolkitID: objectids.ToolkitIDFromTestNumber(40), SourceID: objectids.ToolkitIDFromTestNumber(41)}
 
 func actorOf(store *grantStore) int64 {
 	store.mu.Lock()
@@ -139,28 +139,28 @@ func TestEveryWriteThroughTheHandlerRecordsThePersonWhoSavedIt(t *testing.T) {
 		t.Run(method, func(t *testing.T) {
 			router, store := newGrantRouter(t)
 			// Create by 100 with a client that tries to name someone else.
-			send(t, router, http.MethodPost, "/tools/prompt_lib/7", "100",
+			send(t, router, http.MethodPost, "/tools/prompt_lib/00000000-0000-0000-0000-000000000007", "100",
 				inventoryBody(`{"auto_refresh":true,"actor_user_id":1,"enabled_by":1,"author_id":1}`))
 			if got := actorOf(store); got != 100 {
 				t.Fatalf("created by 100, runs as %d", got)
 			}
 			// Saved by 200 without changing what is read: still 100.
-			send(t, router, method, "/tool/prompt_lib/7/40", "200",
+			send(t, router, method, "/tool/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000040", "200",
 				inventoryBody(`{"auto_refresh":true,"actor_user_id":1,"enabled_by":1,"author_id":1}`))
 			if got := actorOf(store); got != 100 {
 				t.Fatalf("a save that changed nothing moved the authority to %d", got)
 			}
 			// Saved by 200 with another branch: 200 is the person it runs as.
-			send(t, router, method, "/tool/prompt_lib/7/40", "200", inventoryBody(`{"auto_refresh":true,"branch":"other"}`))
+			send(t, router, method, "/tool/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000040", "200", inventoryBody(`{"auto_refresh":true,"branch":"other"}`))
 			if got := actorOf(store); got != 200 {
 				t.Fatalf("a branch change by 200 runs as %d", got)
 			}
 			// 300 switches it off and 400 on again: 400.
-			send(t, router, method, "/tool/prompt_lib/7/40", "300", inventoryBody(`{"auto_refresh":false,"branch":"other"}`))
+			send(t, router, method, "/tool/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000040", "300", inventoryBody(`{"auto_refresh":false,"branch":"other"}`))
 			if got := actorOf(store); got != 0 {
 				t.Fatalf("a source switched off kept %d", got)
 			}
-			send(t, router, method, "/tool/prompt_lib/7/40", "400", inventoryBody(`{"auto_refresh":true,"branch":"other"}`))
+			send(t, router, method, "/tool/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000040", "400", inventoryBody(`{"auto_refresh":true,"branch":"other"}`))
 			if got := actorOf(store); got != 400 {
 				t.Fatalf("switched on again by 400, runs as %d", got)
 			}
@@ -171,8 +171,8 @@ func TestEveryWriteThroughTheHandlerRecordsThePersonWhoSavedIt(t *testing.T) {
 // A rename carries no settings and records nothing.
 func TestARenameRecordsNobody(t *testing.T) {
 	router, store := newGrantRouter(t)
-	send(t, router, http.MethodPost, "/tools/prompt_lib/7", "100", inventoryBody(`{"auto_refresh":true}`))
-	send(t, router, http.MethodPatch, "/tool/prompt_lib/7/40", "200", `{"name":"renamed"}`)
+	send(t, router, http.MethodPost, "/tools/prompt_lib/00000000-0000-0000-0000-000000000007", "100", inventoryBody(`{"auto_refresh":true}`))
+	send(t, router, http.MethodPatch, "/tool/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000040", "200", `{"name":"renamed"}`)
 	if got := actorOf(store); got != 100 {
 		t.Fatalf("a rename by 200 moved the authority to %d", got)
 	}
