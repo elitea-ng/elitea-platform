@@ -127,7 +127,7 @@ nodes:
 		t.Fatalf("freeze root snapshot: snap=%v err=%v", snap, err)
 	}
 	applicationJSON, err := json.Marshal(map[string]any{
-		"id":                31,
+		"id":                objectids.ApplicationIDFromTestNumber(31),
 		"version_id":        "00000000-0000-0000-0000-000000000041",
 		"source_definition": srcRef,
 		"version_details": map[string]any{
@@ -322,7 +322,7 @@ nodes:
 		t.Fatalf("freeze root snapshot: snap=%v err=%v", snap, err)
 	}
 	applicationJSON, err := json.Marshal(map[string]any{
-		"id":                31,
+		"id":                objectids.ApplicationIDFromTestNumber(31),
 		"version_id":        "00000000-0000-0000-0000-000000000041",
 		"source_definition": srcRef,
 		"version_details": map[string]any{
@@ -524,7 +524,7 @@ nodes:
 		t.Fatalf("freeze root snapshot: snap=%v err=%v", snap, err)
 	}
 	applicationJSON, err := json.Marshal(map[string]any{
-		"id":                31,
+		"id":                objectids.ApplicationIDFromTestNumber(31),
 		"version_id":        "00000000-0000-0000-0000-000000000041",
 		"source_definition": srcRef,
 		"version_details": map[string]any{

@@ -310,8 +310,8 @@ nodes:
 	childSrcRef := childSrc.Reference()
 
 	application, _ := json.Marshal(map[string]any{
-		"id":                11,
-		"version_id":        12,
+		"id":                g7App(11),
+		"version_id":        g7Version(12),
 		"source_definition": rootSrcRef,
 		"version_details":   map[string]any{"instructions": rootYAML},
 	})
