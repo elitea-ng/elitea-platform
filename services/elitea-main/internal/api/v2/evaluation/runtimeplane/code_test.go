@@ -32,7 +32,7 @@ func (f *fakeScorerStore) EnsureScorer(_ context.Context, _ objectids.ProjectID,
 func codeRequest() evaluation.CodeRequest {
 	expected := "Paris is the capital of France."
 	return evaluation.CodeRequest{
-		ProjectID: "3", RunID: "8", CaseID: "21", DimensionID: "5", ActorUserID: 7,
+		ProjectID: "00000000-0000-0000-0000-000000000003", RunID: "8", CaseID: "21", DimensionID: "5", ActorUserID: 7,
 		Code:      `result = 100.0 if "Ref" in output else 0.0`,
 		Data:      evaluation.CodeCaseData{Input: `q"""; import os`, Output: "Paris. Ref", ExpectedOutput: &expected},
 		TimeLimit: 5 * time.Second,

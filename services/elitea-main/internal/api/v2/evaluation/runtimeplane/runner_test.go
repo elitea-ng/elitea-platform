@@ -158,7 +158,7 @@ func newRunner(store *fakeStore, starter *fakeStarter, canceller *fakeCanceller,
 
 func caseRequest() evaluation.AgentRunRequest {
 	return evaluation.AgentRunRequest{
-		ProjectID: "3", RunID: "8", CaseID: "21", ActorUserID: 7, ApplicationID: objectids.ApplicationIDFromTestNumber(4), VersionID: objectids.ApplicationVersionIDFromTestNumber(9),
+		ProjectID: "00000000-0000-0000-0000-000000000003", RunID: "8", CaseID: "21", ActorUserID: 7, ApplicationID: objectids.ApplicationIDFromTestNumber(4), VersionID: objectids.ApplicationVersionIDFromTestNumber(9),
 		Input: "what is Go?", TimeLimit: 5 * time.Second,
 	}
 }

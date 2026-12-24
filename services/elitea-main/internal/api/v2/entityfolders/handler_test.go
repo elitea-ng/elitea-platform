@@ -170,7 +170,7 @@ func TestMovePutsIntoAndOutOfAFolder(t *testing.T) {
 func TestMoveAnswersAMalformedEntityIDLikeAnUnknownOne(t *testing.T) {
 	unknown := serve(&fakeRepo{err: apierr.NotFound("skill not found")}, http.MethodPut, "/p/7/skill/items/"+text(77), `{}`)
 	require.Equal(t, http.StatusNotFound, unknown.Code)
-	for _, id := range []string{"abc", "0", "42", strings.ToUpper(text(5)), "00000000-0000-0000-0000-000000000000"} {
+	for _, id := range []string{"abc", "0", "42", "00000000-0000-0000-0000-00000000000A", "00000000-0000-0000-0000-000000000000"} {
 		repo := &fakeRepo{}
 		rec := serve(repo, http.MethodPut, "/p/7/skill/items/"+id, `{}`)
 		require.Equal(t, unknown.Code, rec.Code, id)
@@ -284,7 +284,7 @@ func TestPinDefaultsToPinnedAndListCarriesTheCallersPins(t *testing.T) {
 // A malformed entity id pins like a GUID no entity has: a 404, and unpinning is
 // a no-op that answers as unpinning an unknown GUID does.
 func TestPinAnswersAMalformedEntityIDLikeAnUnknownOne(t *testing.T) {
-	for _, id := range []string{"0", "4", "abc", strings.ToUpper(text(4)), "00000000-0000-0000-0000-000000000000"} {
+	for _, id := range []string{"0", "4", "abc", "00000000-0000-0000-0000-00000000000A", "00000000-0000-0000-0000-000000000000"} {
 		repo := &fakeRepo{}
 		require.Equal(t, http.StatusNotFound, serve(repo, http.MethodPut, "/p/7/skill/pins/"+id, `{}`).Code, id)
 		require.Equal(t, http.StatusNoContent, serve(repo, http.MethodPut, "/p/7/skill/pins/"+id, `{"pinned":false}`).Code, id)
