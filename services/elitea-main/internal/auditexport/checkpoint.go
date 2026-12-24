@@ -411,8 +411,8 @@ func (r *AuditEventsRelay) checkpointSink(ctx context.Context, sink Sink, source
 		if chainSeq != nil && len(chainHash) > 0 {
 			h.length, h.headHash = chainSeq, chainHash
 		}
-		if project := scope.Project(); project != 0 {
-			h = projectSinkHead(h, r.spec.partitioned, project)
+		if scope.Scoped() {
+			h = projectSinkHead(h, r.spec.partitioned, scope.Project())
 		}
 		// The status compared is the one the checkpoint carries: a project
 		// sink's delivery checkpoint of a global chain has none
@@ -547,13 +547,12 @@ func (r *AuditEventsRelay) recordCheckpoints(ctx context.Context, sinkID string,
 // delivery checkpoint with only its delivery_seq high-water mark, no head
 // hash, no length and no chain status of the global chain. Either way the
 // checkpoint names the sink's project as its tenant.
-func projectSinkHead(h checkpointHead, partitioned bool, project int64) checkpointHead {
+func projectSinkHead(h checkpointHead, partitioned bool, project objectids.ProjectID) checkpointHead {
 	if !partitioned {
 		h.length, h.headHash, h.status = nil, nil, ""
 	}
-	if project > 0 {
-		p := objectids.ProjectIDFromInt64(project)
-		h.projectID = &p
+	if project.Valid() {
+		h.projectID = &project
 	}
 	return h
 }

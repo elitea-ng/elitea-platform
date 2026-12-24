@@ -17,7 +17,7 @@ import (
 
 // runStepColumns are what a run_step event carries: metadata, digests,
 // object references and the chain, never content.
-const runStepColumns = `s.id, s.run_id, s.seq, s.step_id::text, s.generation, s.project_id, s.application_id, s.release_id,
+const runStepColumns = `s.id, s.run_id, s.seq, s.step_id::text, s.generation, s.project_id, s.project_guid, s.application_id, s.application_guid, s.release_id,
        s.definition_digest, s.kind, s.actor, s.node_id, s.name, s.toolkit_id, s.started_at, s.ended_at,
        s.summary::text, s.retrieval::text, s.cited_step_ids, s.cited_document_ids,
        s.inputs_digest, s.inputs_size, s.inputs_original_size, s.inputs_truncated, s.inputs_filtered, s.inputs_media_type, s.inputs_object_key,
@@ -54,14 +54,27 @@ func scanRunStepRows(rows pgx.Rows) ([]Event, []position, error) {
 			summary               string
 			retrieval             *string
 			inputsKey, outputsKey *string
+			legacyProject         *int64
+			projectGUID           *objectids.ProjectID
+			legacyApplication     *int64
+			applicationGUID       *objectids.ApplicationID
 		)
-		if err := rows.Scan(&txid, &r.ID, &r.RunID, &r.Seq, &r.StepID, &r.Generation, &r.ProjectID, &r.ApplicationID, &r.ReleaseID,
+		if err := rows.Scan(&txid, &r.ID, &r.RunID, &r.Seq, &r.StepID, &r.Generation, &legacyProject, &projectGUID, &legacyApplication, &applicationGUID, &r.ReleaseID,
 			&r.DefinitionDigest, &kind, &r.Actor, &r.NodeID, &r.Name, &r.ToolkitID, &r.StartedAt, &r.EndedAt,
 			&summary, &retrieval, &r.CitedStepIDs, &r.CitedDocumentIDs,
 			&r.Inputs.Digest, &r.Inputs.Size, &r.Inputs.OriginalSize, &r.Inputs.Truncated, &r.Inputs.Filtered, &r.Inputs.MediaType, &inputsKey,
 			&r.Outputs.Digest, &r.Outputs.Size, &r.Outputs.OriginalSize, &r.Outputs.Truncated, &r.Outputs.Filtered, &r.Outputs.MediaType, &outputsKey,
 			&r.PrevHash, &r.Hash); err != nil {
 			return nil, nil, err
+		}
+		// A row is of one form: the GUIDs of a row written after the switch,
+		// or the numbers it was hashed over before it. A number is never
+		// exported (the envelope names ids by GUID), so an old row has no
+		// project and no application in the envelope.
+		if projectGUID != nil {
+			r.ProjectID, r.ApplicationID = *projectGUID, applicationGUID
+		} else if legacyProject != nil {
+			r.Legacy = &runevidence.LegacyIDs{ProjectID: *legacyProject, ApplicationID: legacyApplication}
 		}
 		r.Kind, r.Summary = runevidence.Kind(kind), []byte(summary)
 		if retrieval != nil {
@@ -175,7 +188,7 @@ func FromRunStep(r runevidence.Record) Event {
 		Source:    SourceRunStep,
 		EventType: "run_step." + string(r.Kind),
 		OCSF:      &OCSF{ClassUID: securityaudit.OCSFClassAPIActivity, CategoryUID: securityaudit.OCSFCategoryApplicationActivity},
-		Tenant:    Tenant{ProjectID: &project},
+		Tenant:    TenantOf(project),
 		Actor:     actor,
 		Action:    string(r.Kind),
 		Target:    target,

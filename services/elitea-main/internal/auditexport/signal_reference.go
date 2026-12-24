@@ -199,7 +199,7 @@ func signalRowID(e Event) (int64, bool) {
 
 func projectOf(e Event) objectids.ProjectID {
 	if e.Tenant.ProjectID == nil {
-		return 0
+		return objectids.ProjectID{}
 	}
 	return *e.Tenant.ProjectID
 }
@@ -288,7 +288,7 @@ func (r *AuditEventsRelay) applyContentLevel(ctx context.Context, sinkLevel stri
 			return err
 		}
 		ceiling = read
-		if scope.Project() != 0 {
+		if scope.Scoped() {
 			project, err := projectSinkContentCeiling(ctx, r.db)
 			if err != nil {
 				return err

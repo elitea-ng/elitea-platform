@@ -296,19 +296,19 @@ SELECT step_id,
        inputs_object_key, inputs_digest, inputs_size, inputs_truncated, inputs_filtered,
        outputs_object_key, outputs_digest, outputs_size, outputs_truncated, outputs_filtered
   FROM elitea_runtime.run_steps
- WHERE run_id = $1 AND project_id = $2 AND step_id = ANY($3::uuid[])
+ WHERE run_id = $1 AND project_guid = $2 AND step_id = ANY($3::uuid[])
    AND content_expired_at IS NULL`
 
 // ExcerptStepMetas implements ExcerptSteps.
 func (s PostgresExcerptSteps) ExcerptStepMetas(ctx context.Context, keys []securitysignal.StepKey) (map[securitysignal.StepKey]ExcerptStepMeta, error) {
 	type runKey struct {
-		project int64
+		project objectids.ProjectID
 		run     string
 	}
 	runs := map[runKey][]uuid.UUID{}
 	var order []runKey
 	for _, k := range keys {
-		r := runKey{k.ProjectID.Int64(), k.RunID}
+		r := runKey{k.ProjectID, k.RunID}
 		if _, seen := runs[r]; !seen {
 			order = append(order, r)
 		}
@@ -341,7 +341,7 @@ func (s PostgresExcerptSteps) ExcerptStepMetas(ctx context.Context, keys []secur
 				if size != nil {
 					m.Size = *size
 				}
-				out[securitysignal.StepKey{ProjectID: objectids.ProjectIDFromInt64(r.project), RunID: r.run, StepID: id, Side: side}] = m
+				out[securitysignal.StepKey{ProjectID: r.project, RunID: r.run, StepID: id, Side: side}] = m
 			}
 			put(securitysignal.SideInputs, inKey, inDigest, inSize, inTrunc, inFiltered)
 			put(securitysignal.SideOutputs, outKey, outDigest, outSize, outTrunc, outFiltered)
@@ -360,25 +360,21 @@ type PostgresExcerptSwitches struct{ DB DB }
 
 const excerptSwitchesSQL = `
 SELECT project_id FROM elitea_runtime.security_signal_project_content
- WHERE project_id = ANY($1::bigint[]) AND excerpt_enabled`
+ WHERE project_id = ANY($1::uuid[]) AND excerpt_enabled`
 
 // ExcerptEnabled implements ProjectExcerptSwitches.
 func (s PostgresExcerptSwitches) ExcerptEnabled(ctx context.Context, projectIDs []objectids.ProjectID) (map[objectids.ProjectID]bool, error) {
-	numbers := make([]int64, len(projectIDs))
-	for i, id := range projectIDs {
-		numbers[i] = id.Int64()
-	}
-	rows, err := s.DB.Query(ctx, excerptSwitchesSQL, numbers)
+	rows, err := s.DB.Query(ctx, excerptSwitchesSQL, projectIDs)
 	if err != nil {
 		return nil, err
 	}
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[objectids.ProjectID])
 	if err != nil {
 		return nil, err
 	}
 	out := make(map[objectids.ProjectID]bool, len(ids))
 	for _, id := range ids {
-		out[objectids.ProjectIDFromInt64(id)] = true
+		out[id] = true
 	}
 	return out, nil
 }

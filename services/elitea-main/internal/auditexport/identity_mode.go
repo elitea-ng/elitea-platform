@@ -60,6 +60,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/keys"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signalconfig"
+	"github.com/google/uuid"
 )
 
 // The origins of a sink record (audit_export_sinks.origin).
@@ -224,7 +225,7 @@ const (
 const SinkChangeIdentityIdentified = "identity_mode_identified"
 
 const sinkRecordSQL = `
-SELECT id::text, name, origin, COALESCE(project_id, 0), identity_mode, COALESCE(pseudonym_key_id, '')
+SELECT id::text, name, origin, coalesce(project_id, '00000000-0000-0000-0000-000000000000'::uuid), identity_mode, COALESCE(pseudonym_key_id, '')
   FROM elitea_runtime.audit_export_sinks
  WHERE id::text = $1
    FOR UPDATE`
@@ -463,15 +464,14 @@ func sinkIdentityEvent(action string, record SinkRecord, actor IdentityActor, re
 		}
 	}
 	return securityaudit.SecurityEvent{
-		Type:            securityaudit.TypeConfigChanged,
-		Action:          action,
-		Effect:          securityaudit.EffectAllow,
-		Reasons:         kept,
-		PrincipalRef:    actor.principal(),
-		ResourceType:    sinkResourceType,
-		ResourceID:      record.ID,
-		TenantProjectID: record.ProjectID,
-	}
+		Type:         securityaudit.TypeConfigChanged,
+		Action:       action,
+		Effect:       securityaudit.EffectAllow,
+		Reasons:      kept,
+		PrincipalRef: actor.principal(),
+		ResourceType: sinkResourceType,
+		ResourceID:   record.ID,
+	}.InProject(uuid.UUID(record.ProjectID))
 }
 
 // maxAdminAuditAction bounds the admin audit row's action text.

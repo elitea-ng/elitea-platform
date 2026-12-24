@@ -116,7 +116,7 @@ func ServedOrigins(administratorSinks bool) []string {
 // the platform setting is on, and only with a project id of its form.
 const enabledSinksSQL = `
 SELECT id::text, name, type, origin, coalesce(target, ''), format, framing, max_batch_bytes, auth_mode, options, version,
-       coalesce(project_id, 0)
+       coalesce(project_id, '00000000-0000-0000-0000-000000000000'::uuid)
   FROM elitea_runtime.audit_export_sinks
  WHERE enabled AND type <> 'internal' AND origin = ANY($1::text[])
    AND (origin <> 'project' OR ($2::boolean AND project_id > 0 AND name LIKE 'p' || project_id::text || '\_%'))
@@ -825,7 +825,7 @@ VALUES ($1, $2, 'operator', true, false,
         CASE WHEN $12::boolean THEN $13::text[] END,
         CASE WHEN $12::boolean THEN $14::text ELSE 'low' END,
         CASE WHEN $12::boolean THEN $15::text[] END,
-        CASE WHEN $12::boolean THEN $16::bigint[] END,
+        CASE WHEN $12::boolean THEN $16::uuid[] END,
         CASE WHEN $12::boolean THEN $17::text[] END,
         coalesce($18::text, 'metadata'))
 ON CONFLICT (name) DO UPDATE
@@ -851,7 +851,7 @@ ON CONFLICT (name) DO UPDATE
         OR ($12::boolean AND (coalesce(audit_export_sinks.filter_sources, '{}'), audit_export_sinks.min_severity,
                               coalesce(audit_export_sinks.filter_categories, '{}'), coalesce(audit_export_sinks.filter_projects, '{}'),
                               coalesce(audit_export_sinks.filter_types, '{}'))
-             IS DISTINCT FROM (coalesce($13::text[], '{}'), $14::text, coalesce($15::text[], '{}'), coalesce($16::bigint[], '{}'),
+             IS DISTINCT FROM (coalesce($13::text[], '{}'), $14::text, coalesce($15::text[], '{}'), coalesce($16::uuid[], '{}'),
                                coalesce($17::text[], '{}')))
         OR ($18::text IS NOT NULL AND audit_export_sinks.content_level IS DISTINCT FROM $18::text))`
 

@@ -110,7 +110,7 @@ type SinkTester struct {
 
 const testSinkSQL = `
 SELECT id::text, name, type, origin, coalesce(target, ''), format, framing, max_batch_bytes, auth_mode, options, version, delivery_seq_next,
-       coalesce(project_id, 0)
+       coalesce(project_id, '00000000-0000-0000-0000-000000000000'::uuid)
   FROM elitea_runtime.audit_export_sinks
  WHERE id::text = $1 AND type <> 'internal'`
 
@@ -143,10 +143,10 @@ func (t *SinkTester) reserve(sinkID string) bool {
 
 // SinkTestEvent is the platform.sink_test envelope with eventID and seq.
 func SinkTestEvent(eventID string, seq int64, at time.Time) Event {
-	return projectSinkTestEvent(eventID, seq, at, 0)
+	return projectSinkTestEvent(eventID, seq, at, objectids.ProjectID{})
 }
 
-// projectSinkTestEvent is the test event of a sink of project (0: a
+// projectSinkTestEvent is the test event of a sink of project (the zero id: a
 // platform sink, the platform partition): a project sink's test names its
 // own project, so it never carries the platform tenant.
 func projectSinkTestEvent(eventID string, seq int64, at time.Time, project objectids.ProjectID) Event {
@@ -156,7 +156,7 @@ func projectSinkTestEvent(eventID string, seq int64, at time.Time, project objec
 		DeliverySeq: &seq,
 		Signal: &Signal{Type: SinkTestType, TaxonomyVersion: securitysignal.TaxonomyVersion, Category: "platform",
 			Severity: string(securitysignal.SeverityInfo)},
-		Tenant:  Tenant{ProjectID: &project},
+		Tenant:  TenantOf(project),
 		Actor:   Actor{Type: "system", ID: "system", Role: "affected"},
 		Action:  SinkTestType,
 		Outcome: OutcomeSuccess,
@@ -172,7 +172,7 @@ func (t *SinkTester) Test(ctx context.Context, sinkID string, actor SinkActor) (
 	if t != nil && t.Enabled != nil && !t.Enabled() {
 		return SinkTestResult{}, sinkError(SinkErrAdministratorSinksDisabled, "administrator export sinks are disabled by the operator (main.auditExport.administratorSinks.enabled)", nil)
 	}
-	return t.test(ctx, sinkID, actor, 0)
+	return t.test(ctx, sinkID, actor, objectids.ProjectID{})
 }
 
 // test sends the test event. project is the project of a project sink's

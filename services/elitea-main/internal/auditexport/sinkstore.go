@@ -266,7 +266,7 @@ type FilterPatch struct {
 	Sources     *[]string
 	MinSeverity *string
 	Categories  *[]string
-	Projects    *[]int64
+	Projects    *[]objectids.ProjectID
 	Types       *[]string
 }
 
@@ -314,7 +314,7 @@ type SinkPatch struct {
 const adminSinkColumns = `id::text, name, type, origin, coalesce(target, ''), format, framing, max_batch_bytes, auth_mode, options,
        enabled, coalesce(filter_sources, '{}'), min_severity, coalesce(filter_categories, '{}'), coalesce(filter_projects, '{}'),
        coalesce(filter_types, '{}'), content_level, signals_enabled, identity_mode, coalesce(pseudonym_key_id, ''), version,
-       created_by, updated_by, created_at, updated_at, coalesce(project_id, 0),
+       created_by, updated_by, created_at, updated_at, coalesce(project_id, '00000000-0000-0000-0000-000000000000'::uuid),
        health, paused_reason, paused_since, last_error_class, last_error_at, last_success_at,
        (SELECT count(*) FROM elitea_runtime.audit_export_dead_letters d WHERE d.sink = audit_export_sinks.name),
        (SELECT count(*) FROM elitea_runtime.audit_export_dead_letters d WHERE d.sink = audit_export_sinks.name
@@ -617,7 +617,7 @@ INSERT INTO elitea_runtime.audit_export_sinks
     (name, type, enabled, seeded_fresh, target, format, framing, max_batch_bytes, auth_mode, options,
      identity_mode, signals_enabled, filter_sources, min_severity, filter_categories, filter_projects, filter_types,
      content_level, created_by, updated_by, origin, project_id)
-VALUES ($1, $2, $3, NULL, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12, $13, $14, $15, $16, $17, $18, $18, $19, nullif($20::bigint, 0))
+VALUES ($1, $2, $3, NULL, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12, $13, $14, $15, $16, $17, $18, $18, $19, nullif($20::uuid, '00000000-0000-0000-0000-000000000000'::uuid))
 RETURNING ` + adminSinkColumns
 
 // sinkOwner is who a record belongs to: the administrator (project 0) or

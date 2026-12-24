@@ -108,25 +108,32 @@ type OCSF struct {
 
 // Tenant is the event's tenant project.
 type Tenant struct {
-	// ProjectGUID is the project as a receiver sees it: the lower-case GUID, or
+	// ProjectID is the project as a receiver sees it: the lower-case GUID, or
 	// null when the row carries no project (the platform). It is always in the
-	// envelope.
-	ProjectGUID *string `json:"project_id"`
-	// ProjectID is the number of a project that a source still holds by number
-	// (a table that the story of its ids has not moved yet, #4475). It is used
-	// inside the process by the filters of project sinks and is never
-	// serialised: an old number is not sent to a receiver.
-	ProjectID *int64 `json:"-"`
+	// envelope. A row of an old chain that names its project by number only
+	// has no tenant here: an old number is not sent to a receiver, and a
+	// project sink (scoped by GUID) does not receive it.
+	ProjectID *objectids.ProjectID `json:"project_id"`
+}
+
+// TenantOf is the tenant of a project. The zero id is the platform, which has no
+// project.
+func TenantOf(project objectids.ProjectID) Tenant {
+	if project.IsZero() {
+		return Tenant{}
+	}
+	return Tenant{ProjectID: &project}
 }
 
 // TenantOfGUID is the tenant of a project named by its GUID. The nil GUID is the
 // platform, which has no project.
 func TenantOfGUID(project uuid.UUID) Tenant {
-	if project == uuid.Nil {
-		return Tenant{}
-	}
-	text := project.String()
-	return Tenant{ProjectGUID: &text}
+	return TenantOf(objectids.ProjectID(project))
+}
+
+// InProject reports whether the event belongs to the project.
+func (t Tenant) InProject(project objectids.ProjectID) bool {
+	return t.ProjectID != nil && project.Valid() && *t.ProjectID == project
 }
 
 // Actor is who acted.
@@ -436,9 +443,6 @@ func FromSecurityRecord(record securityaudit.Record) (Event, error) {
 			return Event{}, fmt.Errorf("security audit record seq %d: project_guid: %w", record.Seq, err)
 		}
 		tenant = TenantOfGUID(project)
-	} else {
-		number := d.TenantProjectID
-		tenant.ProjectID = &number
 	}
 
 	actor := Actor{Type: "unknown", ID: "unknown", Chain: d.ActorChain, Fidelity: d.ActorFidelity}
@@ -529,16 +533,20 @@ type AuditRow struct {
 	ProjectID  *int64
 	// ProjectGUID is the project of a row written after the switch (shared
 	// 0432). A row has a number or a GUID, never both.
-	ProjectGUID  *uuid.UUID
-	EventType    string
-	Action       string
-	HTTPMethod   string
-	HTTPRoute    string
-	StatusCode   *int32
-	DurationMS   *float64
-	IsError      bool
-	EntityType   string
-	EntityID     *int64
+	ProjectGUID *uuid.UUID
+	EventType   string
+	Action      string
+	HTTPMethod  string
+	HTTPRoute   string
+	StatusCode  *int32
+	DurationMS  *float64
+	IsError     bool
+	EntityType  string
+	EntityID    *int64
+	// EntityGUID is the entity of a row written after the switch when it is a
+	// project, agent, version, toolkit, skill or chat (shared 0432). EntityType
+	// tells its kind. A row has a number or a GUID, never both.
+	EntityGUID   *objectids.ObjectID
 	EntityName   string
 	TraceID      string
 	SpanID       string
@@ -604,9 +612,12 @@ func FromAuditRow(row AuditRow) Event {
 		ocsf = &OCSF{ClassUID: securityaudit.OCSFClassAPIActivity, CategoryUID: securityaudit.OCSFCategoryApplicationActivity}
 	}
 	var target *Target
-	if row.EntityType != "" || row.EntityID != nil || row.EntityName != "" {
+	if row.EntityType != "" || row.EntityID != nil || row.EntityGUID != nil || row.EntityName != "" {
 		target = &Target{Type: row.EntityType, Name: row.EntityName}
-		if row.EntityID != nil {
+		switch {
+		case row.EntityGUID != nil:
+			target.ID = row.EntityGUID.String()
+		case row.EntityID != nil:
 			target.ID = strconv.FormatInt(*row.EntityID, 10)
 		}
 	}
@@ -689,11 +700,11 @@ func closedValue(value string, allowed ...string) string {
 }
 
 // auditRowTenant is the tenant of a row of the admin audit: the GUID of a row
-// written after the switch, the number of an older row (kept in process for the
-// filters, not sent).
+// written after the switch. An older row names its project by number only and
+// has no tenant (the number is not sent, and no sink is scoped by it).
 func auditRowTenant(row AuditRow) Tenant {
 	if row.ProjectGUID != nil {
 		return TenantOfGUID(*row.ProjectGUID)
 	}
-	return Tenant{ProjectID: row.ProjectID}
+	return Tenant{}
 }

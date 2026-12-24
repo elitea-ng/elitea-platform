@@ -333,10 +333,10 @@ func CEFExtensions(e Event) []cefExt {
 		add("cs2Label", "target")
 		add("cs2", targetText(*e.Target))
 	}
-	if e.Tenant.ProjectGUID != nil {
+	if e.Tenant.ProjectID != nil {
 		// cs1 to cs6 are taken, and a GUID does not fit cn1, so the project
 		// is a vendor key (CEF allows them) with no label.
-		add("eliteaProjectId", *e.Tenant.ProjectGUID)
+		add("eliteaProjectId", e.Tenant.ProjectID.String())
 	}
 	if e.DeliverySeq != nil {
 		add("cn2Label", "deliverySeq")
