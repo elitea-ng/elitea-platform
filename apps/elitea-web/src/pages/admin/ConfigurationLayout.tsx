@@ -35,7 +35,9 @@ export const configurationLayoutSx = {
 export const configurationNavSx = {
   position: 'sticky',
   top: 0,
-  maxHeight: '100vh',
+  // Room for the page header and the tabs above it: the last rows stay reachable
+  // before the page has scrolled.
+  maxHeight: 'calc(100vh - 10rem)',
   overflowY: 'auto',
   [CONFIGURATION_NARROW_QUERY]: { position: 'static', maxHeight: 'none', overflowY: 'visible' },
 } as const;
