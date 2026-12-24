@@ -64,6 +64,13 @@ VALUES ($1, $2, $3, 1, $4, 'tool_call', 'user:7', clock_timestamp(), clock_times
 		run, seq, step, objectids.ProjectIDFromTestNumber(uint64(project)), digest[:], len(body), key); err != nil {
 		t.Fatalf("seed a step: %v", err)
 	}
+	// The status read and the resolver find a run through its head, which names
+	// the project (a run has one head, whatever its number of steps).
+	if _, err := pool.Exec(t.Context(), `
+INSERT INTO elitea_runtime.run_step_heads (run_id, project_id) VALUES ($1, $2)
+ON CONFLICT DO NOTHING`, run, objectids.ProjectIDFromTestNumber(uint64(project))); err != nil {
+		t.Fatalf("seed a run head: %v", err)
+	}
 	content[key] = []byte(body)
 	return step
 }
