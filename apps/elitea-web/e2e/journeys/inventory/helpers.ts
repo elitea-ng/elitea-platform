@@ -40,9 +40,9 @@ export const SEEDED = {
     toolkitName: 'E2E Inventory Mutable',
     bucket: 'inventory-graph-mutable',
   },
-  /** The one source toolkit both Inventory toolkits name in `sources`. */
+  /** The one source both Inventory toolkits name in `sources`: a configuration row, whose id stays a number (ADR-0068). */
   source: {
-    toolkitId: testGuid(9110),
+    toolkitId: '9110',
     type: 'github',
     /**
      * The label an ingestion reports for it: `{type}:{id}`, built by
@@ -52,7 +52,7 @@ export const SEEDED = {
      * received an unexpanded `toolkit_id` would report a different label, and
      * one that received no source at all is refused by CheckSource.
      */
-    ingestedAs: `github:${testGuid(9110)}`,
+    ingestedAs: 'github:9110',
   },
   /** The canned graph, as the fixture runner answers it. */
   graph: {

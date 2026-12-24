@@ -405,7 +405,7 @@ adminTest('J34c: a requester cannot decide their own request, and a moderator ca
       }),
     });
     return { status: response.status, body: await response.text() };
-  }, runEntity(testInfo.project.name, 'forged'));
+  }, moderationURL(runEntity(testInfo.project.name, 'forged')));
   expect(
     selfApproved.status,
     'a requester deciding their own request must be refused by the SERVER, not merely absent from the UI',
