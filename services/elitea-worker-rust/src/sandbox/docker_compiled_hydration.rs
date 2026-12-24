@@ -425,7 +425,7 @@ mod tests {
         let content = SandboxJobGrantClaimsV1 {
             revision: 3,
             tenant_id: execute.tenant_id.clone(),
-            project_id: execute.project_id,
+            project_id: execute.project_id.clone(),
             execution_id: execute.execution_id.clone(),
             activation_id: execute.activation_id.clone(),
             request_digest: job.fingerprint().unwrap().to_vec(),
