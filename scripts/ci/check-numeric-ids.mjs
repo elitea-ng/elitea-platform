@@ -63,6 +63,8 @@ const SCHEMA_HOMES = [
   'libs/go/tenantschema/',
   'services/elitea-main/internal/infra/db/tenantschema/',
   'services/elitea-main/internal/guidswitch/',
+  // The command of the upgrade reads the schemas of the database it converts, which still has the old names.
+  'services/elitea-main/cmd/elitea-migrate/',
 ];
 const DOCS = 'docs/contributing/ci.md, "Numeric ids only shrink"';
 
@@ -672,6 +674,8 @@ export const CLOSED_RUST = [
 const BY_KIND = 'the id names an agent, a pipeline, a toolkit or a skill by the kind beside it, and no one id type fits';
 const MCP = 'services/elitea-main/internal/api/v2/mcp';
 const API = 'services/elitea-main/internal/api/v2';
+const UPGRADE = 'the upgrade to GUIDs works on the old numbers of a database that is not converted yet';
+const AUDIT_V1 = 'a chain of the audit log that was written under a number (schema v1) is verified with that number; the chains of GUIDs use ProjectGUID';
 export const EXCEPTIONS = [
   { file: `${API}/conversations/changes.go`, name: 'entityID', reason: 'the id of a tombstone row names a message or a conversation by its kind, and its consumer is changesync.Tombstone.ID' },
   { file: `${MCP}/builder_apply_link.go`, name: 'entityID', reason: BY_KIND },
@@ -685,6 +689,23 @@ export const EXCEPTIONS = [
   { file: `${API}/adminaccess/reviews.go`, name: 'EntityID', reason: 'the id is the one of an audit row, which names its object by the EntityType beside it' },
   { file: `${API}/entityfolders/handler.go`, name: 'entityID', reason: 'the id names an agent, a pipeline, a skill, a toolkit or an MCP server by the folder Kind beside it' },
   { file: `${API}/supportassistant/predict.go`, name: 'CurrentEntityID', reason: 'the page context names its object by the CurrentEntityType beside it' },
+  // Numbers on purpose (ADR-0068, decision 1 of the server guide): the code of the upgrade works on the OLD numbers
+  // of a database that is not converted yet, and a chain of the audit log that was written under numbers is verified
+  // with the numbers it was written under.
+  ...['ProjectID', 'projectID'].flatMap((name) => [
+    { file: 'services/elitea-main/internal/guids/guids.go', name, reason: UPGRADE },
+    { file: 'services/elitea-main/internal/infra/legacypgvector/legacypgvector.go', name, reason: UPGRADE },
+    { file: 'services/elitea-main/internal/infra/storage/guidnames/guidnames.go', name, reason: UPGRADE },
+    { file: 'services/elitea-main/internal/infra/storage/guidnames/status.go', name, reason: UPGRADE },
+    { file: 'services/elitea-main/internal/transport/runtimegrpc/vectorintrospection/server.go', name, reason: UPGRADE },
+  ]),
+  { file: 'services/elitea-main/internal/transport/runtimegrpc/vectorintrospection/server.go', name: 'toolkitID', reason: UPGRADE },
+  { file: 'services/elitea-main/internal/application/runevidence/record.go', name: 'ProjectID', reason: 'LegacyIDs are the two numbers that a step hashed before ids became GUIDs: the hash of an old row is checked with them' },
+  { file: 'services/elitea-main/internal/application/runevidence/record.go', name: 'ApplicationID', reason: 'LegacyIDs are the two numbers that a step hashed before ids became GUIDs: the hash of an old row is checked with them' },
+  ...['TenantProjectID', 'tenantProjectID'].flatMap((name) => [
+    { file: 'services/elitea-main/internal/securityaudit/event.go', name, reason: AUDIT_V1 },
+    { file: 'services/elitea-main/internal/securityaudit/verify.go', name, reason: AUDIT_V1 },
+  ]),
 ];
 
 // `ancestor` is the chain of agents that launched a delegated run (active_ancestor_ids): a list of agent ids.
