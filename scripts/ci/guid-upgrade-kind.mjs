@@ -45,6 +45,7 @@ import {
   parseArgs,
   parseJsonLog,
   parseWindowTable,
+  windowTableProblems,
   podExitCode,
   randomGuid,
   redact,
@@ -350,7 +351,8 @@ async function assertConverted(report, collector, label, before, { onlyLast = fa
   report.check(at("no line of the pre step is an error"), errors.length === 0, errors.map((l) => l.msg).slice(0, 3).join("; "));
   report.check(at("the open step ended with the platform open"), logHas(openLines, "the platform is open on the converted database"), "");
   const table = parseWindowTable(open);
-  report.check(at("the window table has a row for every step and each is ok"), table.rows.length >= 12 && table.rows.every((r) => r.outcome === "ok"), `${table.rows.length} rows; not ok: ${table.rows.filter((r) => r.outcome !== "ok").map((r) => r.label).join(", ") || "none"}`);
+  const problems = windowTableProblems(table.rows, { kills: CASE === "killed-job" });
+  report.check(at("the window table has a row for every step and each is ok"), table.rows.length >= 12 && problems.length === 0, `${table.rows.length} rows; not ok: ${problems.map((r) => `${r.label} ${r.outcome}`).join(", ") || "none"}`);
   report.check(at("the window table has its totals"), Boolean(table.totals["steps of the window together"]), "");
   if (table.rows.length) console.log(`window of ${label}:\n${table.rows.map((r) => `  ${r.label.padEnd(34)} ${r.time.padStart(10)} ${r.share.padStart(5)}`).join("\n")}`);
 
@@ -511,6 +513,9 @@ async function runKilled(report, collector, values, sigBefore) {
         { timeoutMs: 1_800_000, everyMs: 1_000, what: `the upgrade pod to start the step ${k.at}` },
       );
       await sleep(k.afterMs);
+      // A kill of a pod that has already ended tests nothing.
+      const phase = kn(["get", "pod", pod.metadata.name, "-o", "jsonpath={.status.phase}"], { quiet: true }).out.trim();
+      if (phase !== "Running") throw new Error(`${pod.metadata.name} was ${phase || "gone"} before the kill`);
       const r = kn(["delete", "pod", pod.metadata.name, "--grace-period=0", "--force"]);
       last = pod.metadata.name;
       if (r.code === 0) killed += 1;

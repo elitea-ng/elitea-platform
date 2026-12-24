@@ -95,7 +95,9 @@ export function killPlan(caseName) {
   if (caseName !== "killed-job") return [];
   return [
     { at: "copy", afterMs: 0 },
-    { at: "work", afterMs: 15_000 },
+    // The databases of this test convert in about ten seconds: three seconds in
+    // is the middle of the conversion.
+    { at: "work", afterMs: 3_000 },
   ];
 }
 
@@ -180,6 +182,19 @@ export function parseWindowTable(text) {
     if (label && time && outcome) rows.push({ label, time, share, outcome });
   }
   return { run, rows, totals };
+}
+
+/**
+ * The rows that say a step did not end well. A step that a kill interrupted is
+ * fine only where kills are part of the test, and only when the same step ended
+ * with ok in a later instance.
+ */
+export function windowTableProblems(rows, { kills = false } = {}) {
+  return rows.filter((row, i) => {
+    if (row.outcome === "ok") return false;
+    const finishedLater = rows.slice(i + 1).some((later) => later.label === row.label && later.outcome === "ok");
+    return !(kills && row.outcome === "interrupted" && finishedLater);
+  });
 }
 
 /** The exit code of the container `name` of a pod (kubectl get pod -o json), or null. */

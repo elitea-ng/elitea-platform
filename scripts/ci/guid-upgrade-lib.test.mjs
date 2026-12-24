@@ -23,6 +23,7 @@ import {
   parseArgs,
   parseJsonLog,
   parseWindowTable,
+  windowTableProblems,
   podExitCode,
   randomGuid,
   redact,
@@ -268,4 +269,13 @@ test("a leg uploads its reports, logs, diagnostics and values, not the whole out
     for (const want of ["/report.md", "/diagnostics.txt", "/logs/", "/values-*.yaml"]) assert.ok(block.includes(`GUID_UPGRADE_OUT }}${want}`), `${want} is not uploaded`);
     assert.ok(!block.includes("old-tree"), "the old tree is not evidence");
   }
+});
+
+test("an interrupted step counts as finished only after a kill and a later ok", () => {
+  const row = (label, outcome) => ({ label, outcome });
+  const resumed = [row("copy", "ok"), row("work", "interrupted"), row("work", "ok")];
+  assert.deepEqual(windowTableProblems(resumed, { kills: true }), []);
+  assert.equal(windowTableProblems(resumed).length, 1);
+  assert.equal(windowTableProblems([row("work", "interrupted")], { kills: true }).length, 1);
+  assert.equal(windowTableProblems([row("work", "error"), row("work", "ok")], { kills: true }).length, 1);
 });
