@@ -624,8 +624,8 @@ var toolkitTypeSchemas = map[string]map[string]any{
 	"application": {
 		"type": "object",
 		"properties": map[string]any{
-			"application_id":         map[string]any{"type": "integer"},
-			"application_version_id": map[string]any{"type": "integer"},
+			"application_id":         map[string]any{"type": "string", "format": "uuid"},
+			"application_version_id": map[string]any{"type": "string", "format": "uuid"},
 			"selected_tools": map[string]any{
 				"type": "object",
 				"args_schemas": map[string]any{
@@ -884,13 +884,13 @@ func (h *Handler) AvailableTools(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "toolkit discovery unavailable"})
 		return
 	}
-	projectID, err := strconv.ParseInt(chi.URLParam(r, "projectID"), 10, 64)
-	if err != nil {
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
+	if !ok {
 		writeJSON(w, 400, map[string]any{"error": "invalid project id"})
 		return
 	}
-	toolkitID, err := strconv.ParseInt(chi.URLParam(r, "toolkitID"), 10, 64)
-	if err != nil {
+	toolkitID, ok := objectids.Param[objectids.ToolkitID](chi.URLParam(r, "toolkitID"))
+	if !ok {
 		writeJSON(w, 400, map[string]any{"error": "invalid toolkit id"})
 		return
 	}
@@ -907,7 +907,7 @@ func (h *Handler) AvailableTools(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "authentication required"})
 		return
 	}
-	request := discovery.Request{ProjectID: objectids.ProjectIDFromInt64(projectID), ActorUserID: actorID, ToolkitID: objectids.ToolkitIDFromInt64(toolkitID), MCPAuthorizationReference: r.Header.Get("X-MCP-Authorization-Reference")}
+	request := discovery.Request{ProjectID: projectID, ActorUserID: actorID, ToolkitID: toolkitID, MCPAuthorizationReference: r.Header.Get("X-MCP-Authorization-Reference")}
 	if request.Validate() != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid toolkit discovery identity"})
 		return
@@ -945,7 +945,7 @@ func (h *Handler) DiscoverTools(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) ValidateToolkit(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
-	toolkitID := chi.URLParam(r, "toolkitID")
+	toolkitID := toolkitKey(chi.URLParam(r, "toolkitID"))
 	valid, err := h.repo.ValidateToolkit(r.Context(), projectID, toolkitID)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{
@@ -1027,8 +1027,8 @@ func (h *Handler) runToolkitTool(w http.ResponseWriter, r *http.Request, routeTo
 		toolkitrun.WriteUnavailable(w)
 		return
 	}
-	projectID, err := strconv.ParseInt(chi.URLParam(r, "projectID"), 10, 64)
-	if err != nil || projectID <= 0 {
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
+	if !ok {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "invalid project id"})
 		return
 	}
@@ -1042,16 +1042,16 @@ func (h *Handler) runToolkitTool(w http.ResponseWriter, r *http.Request, routeTo
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"ok": false, "error": "authentication required"})
 		return
 	}
-	toolkitID := int64(0)
+	var toolkitID objectids.ToolkitID
 	if routeToolkitID != "" {
-		if toolkitID, err = strconv.ParseInt(routeToolkitID, 10, 64); err != nil || toolkitID <= 0 {
+		if toolkitID, ok = objectids.Param[objectids.ToolkitID](routeToolkitID); !ok {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "invalid toolkit id"})
 			return
 		}
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, toolkitrun.MaxRequestBodyBytes)
 	request, err := toolkitrun.DecodeRequest(
-		r, objectids.ProjectIDFromInt64(projectID), actorUserID, objectids.ToolkitIDFromInt64(toolkitID),
+		r, projectID, actorUserID, toolkitID,
 	)
 	if err != nil {
 		toolkitrun.WriteInvalidRequest(w)
@@ -1067,7 +1067,7 @@ func (h *Handler) runToolkitTool(w http.ResponseWriter, r *http.Request, routeTo
 
 func (h *Handler) ExportToolkit(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
-	toolkitID := chi.URLParam(r, "toolkitID")
+	toolkitID := toolkitKey(chi.URLParam(r, "toolkitID"))
 	ctx := r.Context()
 
 	s, schemaOK := tenantSchema(w, projectID)
@@ -1114,7 +1114,7 @@ func (h *Handler) ExportToolkit(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) IndexMeta(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
-	toolkitID := chi.URLParam(r, "toolkitID")
+	toolkitID := toolkitKey(chi.URLParam(r, "toolkitID"))
 	ctx := r.Context()
 
 	s, schemaOK := tenantSchema(w, projectID)
@@ -1465,9 +1465,9 @@ func validateToolkitCreate(body map[string]any) error {
 // away from a toolkit that exists whenever the read failed (issue 3390).
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
-	toolkitID := chi.URLParam(r, "toolkitID")
-	if _, err := strconv.ParseInt(toolkitID, 10, 64); err != nil {
-		httperr.Write(w, r, slog.Default(), http.StatusNotFound, faults.New(faults.ApiNotFound, err))
+	toolkitID := toolkitKey(chi.URLParam(r, "toolkitID"))
+	if _, ok := objectids.Param[objectids.ToolkitID](toolkitID); !ok {
+		httperr.Write(w, r, slog.Default(), http.StatusNotFound, faults.New(faults.ApiNotFound, fmt.Errorf("%q is not a toolkit id", toolkitID)))
 		return
 	}
 	item, err := h.repo.GetToolkit(r.Context(), projectID, toolkitID)
@@ -1487,7 +1487,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 // Also handles tool-entity relation changes when body contains has_relation.
 func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
-	toolkitID := chi.URLParam(r, "toolkitID")
+	toolkitID := toolkitKey(chi.URLParam(r, "toolkitID"))
 	var body map[string]any
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid request body"})
@@ -1687,18 +1687,10 @@ func (h *Handler) updateToolRelation(w http.ResponseWriter, r *http.Request, pro
 	if !schemaOK {
 		return
 	}
-	entityVersionID, _ := body["entity_version_id"].(string)
-	if entityVersionID == "" {
-		if f, ok := body["entity_version_id"].(float64); ok {
-			entityVersionID = strconv.Itoa(int(f))
-		}
-	}
-	entityID, _ := body["entity_id"].(string)
-	if entityID == "" {
-		if f, ok := body["entity_id"].(float64); ok {
-			entityID = strconv.Itoa(int(f))
-		}
-	}
+	// Both ids are GUIDs (a number or any other text names no object).
+	entityVersionID := guidText(body["entity_version_id"])
+	entityID := guidText(body["entity_id"])
+	toolID = toolkitKey(toolID)
 	// The stored type is always the canonical one, whatever the caller sends
 	// (#3349): a pipeline is an application too, and a run reads only
 	// toolrelation.EntityType rows, so an attachment stored as `pipeline`
@@ -1798,7 +1790,7 @@ func selectedToolsPayload(body map[string]any) ([]byte, bool, error) {
 // or depends on the engine.
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
-	toolkitID := chi.URLParam(r, "toolkitID")
+	toolkitID := toolkitKey(chi.URLParam(r, "toolkitID"))
 	var err error
 	if h.toolkitCleanup != nil {
 		err = h.repo.DeleteToolkitRowFirst(r.Context(), projectID, toolkitID, h.toolkitCleanup)
@@ -1964,7 +1956,7 @@ func (r *pgRepo) ForkToolkit(ctx context.Context, projectID string, body map[str
 	if err != nil {
 		return Tool{}, err
 	}
-	sourceID, _ := body["source_id"].(string)
+	sourceID := guidText(body["source_id"])
 	// author_id is copied from the source row, and it has to be.
 	//
 	// The column is INTEGER NOT NULL in the tenant table this stack creates
@@ -2238,13 +2230,13 @@ func isSensitiveSettingKey(key string) bool {
 	return IsSecretSettingKey(key)
 }
 
-// tenantOwnerID converts a tenant project id into the integer written to the
-// tenant tables' owner_id column. The p_<id> schema name is the project id, so
-// a schema we can address is by definition a project id we can store.
-func tenantOwnerID(projectID string) (int, error) {
-	ownerID, err := strconv.Atoi(projectID)
-	if err != nil || ownerID <= 0 {
-		return 0, fmt.Errorf("create toolkit: %q is not a project id", projectID)
+// tenantOwnerID converts a tenant project id into the GUID written to the
+// tenant tables' owner_id column. The p_<32 hex> schema name is the project id,
+// so a schema we can address is by definition a project id we can store.
+func tenantOwnerID(projectID string) (objectids.ProjectID, error) {
+	ownerID, ok := objectids.Param[objectids.ProjectID](projectID)
+	if !ok {
+		return objectids.ProjectID{}, fmt.Errorf("create toolkit: %q is not a project id", projectID)
 	}
 	return ownerID, nil
 }
@@ -2273,7 +2265,7 @@ func tenantOwnerID(projectID string) (int, error) {
 //     only coherent if the value is a property of the project, not of the
 //     user who happens to be forking.
 //
-// The tenant table declares owner_id INTEGER NOT NULL with no default
+// The tenant table declares owner_id NOT NULL with no default
 // (internal/infra/db/migrations/001_initial.sql), so the INSERT always binds it.
 //
 // %s, not %q: `schema` arrives ALREADY quoted from tenantschema.Quote — %q

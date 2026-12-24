@@ -84,10 +84,10 @@ func tenantSchemaName(projectID string) (string, error) {
 	return tenantschema.Quote(projectID)
 }
 
-func toolkitRowID(toolkitID string) (int64, error) {
-	id, err := strconv.ParseInt(toolkitID, 10, 64)
-	if err != nil || id <= 0 {
-		return 0, fmt.Errorf("%q is not a toolkit id", toolkitID)
+func toolkitRowID(toolkitID string) (objectids.ToolkitID, error) {
+	id, ok := objectids.Param[objectids.ToolkitID](toolkitID)
+	if !ok {
+		return objectids.ToolkitID{}, fmt.Errorf("%q is not a toolkit id", toolkitID)
 	}
 	return id, nil
 }
@@ -127,7 +127,7 @@ func resolveIndexWriteTarget(w http.ResponseWriter, r *http.Request) (indexWrite
 		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
 		return indexWriteTarget{}, false
 	}
-	return indexWriteTarget{schema: schema, toolkitID: objectids.ToolkitIDFromInt64(toolkitID)}, true
+	return indexWriteTarget{schema: schema, toolkitID: toolkitID}, true
 }
 
 // ─────────────────────────────── DELETE ───────────────────────────────
@@ -470,7 +470,7 @@ func (h *Handler) IndexCancel(w http.ResponseWriter, r *http.Request) {
 	).Scan(&rowID, &status, &storedTaskID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeJSON(w, http.StatusNotFound, map[string]any{
-			"ok": false, "error": fmt.Sprintf("index %q not found for toolkit %d", indexName, target.toolkitID),
+			"ok": false, "error": fmt.Sprintf("index %q not found for toolkit %s", indexName, target.toolkitID),
 		})
 		return
 	}
