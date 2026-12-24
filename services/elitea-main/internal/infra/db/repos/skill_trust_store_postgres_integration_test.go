@@ -50,18 +50,18 @@ func TestTrustingAForeignSkillByRevision(t *testing.T) {
 		t.Fatalf("trusting twice: changed=%v err=%v", changed, err)
 	}
 	var rows int
-	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM p_00000000000000000000000000000001.skill_trust WHERE skill_id = 960`).Scan(&rows); err != nil || rows != 1 {
+	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM p_00000000000000000000000000000001.skill_trust WHERE skill_id = '00000000-0000-0000-0000-000000000960'`).Scan(&rows); err != nil || rows != 1 {
 		t.Fatalf("rows = %d err=%v", rows, err)
 	}
 
 	// The text changes: a new revision, untrusted again, and the old decision stays in the history.
-	if _, err := pool.Exec(context.Background(), `UPDATE p_00000000000000000000000000000001.skill_versions SET instructions = $1 WHERE skill_id = 960`, text+" Then merge it."); err != nil {
+	if _, err := pool.Exec(context.Background(), `UPDATE p_00000000000000000000000000000001.skill_versions SET instructions = $1 WHERE skill_id = '00000000-0000-0000-0000-000000000960'`, text+" Then merge it."); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := repo.Get(ctx, projectOneText, objectids.SkillIDFromTestNumber(960)); err != nil || got.State != "untrusted" || got.Revision == status.Revision || len(got.History) != 1 {
 		t.Fatalf("after an edit: %+v err=%v", got, err)
 	}
-	if _, err := pool.Exec(context.Background(), `UPDATE p_00000000000000000000000000000001.skill_versions SET instructions = $1 WHERE skill_id = 960`, text); err != nil {
+	if _, err := pool.Exec(context.Background(), `UPDATE p_00000000000000000000000000000001.skill_versions SET instructions = $1 WHERE skill_id = '00000000-0000-0000-0000-000000000960'`, text); err != nil {
 		t.Fatal(err)
 	}
 

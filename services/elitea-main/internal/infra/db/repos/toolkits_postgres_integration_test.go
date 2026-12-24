@@ -109,17 +109,20 @@ INSERT INTO p_00000000000000000000000000000001.elitea_tools (
     id, owner_id, created_at, updated_at, type, name, description, settings, author_id,
     shared_owner_id, shared_id, meta
 ) VALUES (
-    $1, $3, '2026-07-22 08:00:00', '2026-07-22 09:00:00', 'confluence', 'project-one',
-    'Project one source', '{"large_id":9007199254740992}'::jsonb, 11, $4, $5,
+    $1, $2, '2026-07-22 08:00:00', '2026-07-22 09:00:00', 'confluence', 'project-one',
+    'Project one source', '{"large_id":9007199254740992}'::jsonb, 11, $3, $4,
     '{"source":"current"}'::jsonb
-);
+)`, g7Toolkit(1), g7Project(1), g7Project(71), g7Toolkit(81)); err != nil {
+		t.Fatalf("prepare current toolkit projects: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000002.elitea_tools (
     id, owner_id, type, name, description, settings, author_id, shared_owner_id, shared_id, meta, created_at
 ) VALUES (
     $1, $2, 'jira', 'project-two', NULL,
     '{"large_id":9007199254740993,"nested":{"enabled":true}}'::jsonb,
-    12, NULL, NULL, '{"source":"current"}'::jsonb, now() AT TIME ZONE 'UTC');`,
-		g7Toolkit(1), g7Project(2), g7Project(1), g7Project(71), g7Toolkit(81)); err != nil {
+    12, NULL, NULL, '{"source":"current"}'::jsonb, now() AT TIME ZONE 'UTC')`,
+		g7Toolkit(1), g7Project(2)); err != nil {
 		t.Fatalf("prepare current toolkit projects: %v", err)
 	}
 }

@@ -20,22 +20,25 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/skilltrust"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 var trustMetaNumber = regexp.MustCompile(`"(parent_project_id|parent_entity_id)": (\d+)`)
 
 var trustProject = objectids.ProjectIDFromTestNumber(1)
 
-func seedTrustSkill(t *testing.T, pool *pgxpool.Pool, id int, name, instructions, meta string) {
-	t.Helper()
-	ctx := context.Background()
-	// The seed meta names numbers; the stored forms are GUID text.
-	meta = trustMetaNumber.ReplaceAllStringFunc(meta, func(m string) string {
+// trustMetaGUIDs turns the numbers a seed meta names into the GUID text that is stored.
+func trustMetaGUIDs(meta string) string {
+	return trustMetaNumber.ReplaceAllStringFunc(meta, func(m string) string {
 		parts := trustMetaNumber.FindStringSubmatch(m)
 		n, _ := strconv.ParseUint(parts[2], 10, 64)
 		return `"` + parts[1] + `": "` + objectids.FromTestNumber[objectids.ObjectID](n).String() + `"`
 	})
+}
+
+func seedTrustSkill(t *testing.T, pool *pgxpool.Pool, id int, name, instructions, meta string) {
+	t.Helper()
+	ctx := context.Background()
+	meta = trustMetaGUIDs(meta)
 	skill := objectids.SkillIDFromTestNumber(uint64(id))
 	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, owner_id, author_id, created_at) VALUES ($1, $2, 'd', '00000000-0000-0000-0000-000000000001', 1, (now() AT TIME ZONE 'utc'))`, skill, name); err != nil {
 		t.Fatalf("seed skill %d: %v", id, err)
@@ -124,60 +127,6 @@ func TestProjectSkillsReadFlagsForeignTextUntilItsRevisionIsTrusted(t *testing.T
 	}
 	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skill_trust (skill_id, revision) VALUES ('00000000-0000-0000-0000-000000000802', 'not-a-digest')`); err == nil {
 		t.Fatal("a revision that is not a SHA-256 digest must be refused")
-	}
-}
-
-// The migration trusts the current text of the forks that existed before the
-// table, once, so today's `~` picks of them do not change behaviour; it is
-// idempotent and never trusts a skill made in the project.
-func TestSkillTrustMigrationBackfillsExistingForksOnce(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
-	ctx := context.Background()
-	seedTrustSkill(t, pool, 811, "old fork", "Old fork steps", `{"parent_project_id": 2}`)
-	seedTrustSkill(t, pool, 812, "own", "Own steps", `{}`)
-	seedTrustSkill(t, pool, 813, "self-parent", "Self steps", `{"parent_project_id": 1}`)
-
-	script, err := platformmigrations.Files.ReadFile("tenant/0250_skill_trust.sql")
-	if err != nil {
-		t.Fatalf("read migration: %v", err)
-	}
-	for run := 1; run <= 2; run++ {
-		tx, err := pool.Begin(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := tx.Exec(ctx, `SET LOCAL search_path TO p_00000000000000000000000000000001`); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := tx.Exec(ctx, string(script)); err != nil {
-			t.Fatalf("run %d: %v", run, err)
-		}
-		if err := tx.Commit(ctx); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	rows, err := pool.Query(ctx, `SELECT skill_id, revision, publisher_project_id, source FROM p_00000000000000000000000000000001.skill_trust ORDER BY skill_id`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rows.Close()
-	type backfilled struct {
-		skill            objectids.SkillID
-		publisher        objectids.ProjectID
-		revision, source string
-	}
-	var got []backfilled
-	for rows.Next() {
-		var row backfilled
-		if err := rows.Scan(&row.skill, &row.revision, &row.publisher, &row.source); err != nil {
-			t.Fatal(err)
-		}
-		got = append(got, row)
-	}
-	if len(got) != 1 || got[0].skill != objectids.SkillIDFromTestNumber(811) || got[0].publisher != objectids.ProjectIDFromTestNumber(2) || got[0].source != "migration" ||
-		got[0].revision != skilltrust.Revision("Old fork steps") {
-		t.Fatalf("backfill = %+v, want one migration row for skill 811 only", got)
 	}
 }
 

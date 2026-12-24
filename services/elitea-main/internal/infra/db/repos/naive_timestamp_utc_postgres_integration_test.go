@@ -96,7 +96,7 @@ FROM p_00000000000000000000000000000001.chat_participant_mapping m WHERE m.conve
 		{"chat_conversations.created_at", `SELECT created_at FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid`, conversation.ID},
 		{"chat_conversations.updated_at", `SELECT updated_at FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid`, conversation.ID},
 		{"chat_participant_mapping.created_at", `SELECT min(created_at) FROM p_00000000000000000000000000000001.chat_participant_mapping WHERE conversation_id = $1::uuid`, conversation.ID},
-		{"chat_conversation_folders.created_at", `SELECT created_at FROM p_00000000000000000000000000000001.chat_conversation_folders WHERE id = $1::uuid`, folder.ID},
+		{"chat_conversation_folders.created_at", `SELECT created_at FROM p_00000000000000000000000000000001.chat_conversation_folders WHERE id = $1::int`, folder.ID},
 	}
 	for _, stamp := range stamps {
 		name := stamp.name

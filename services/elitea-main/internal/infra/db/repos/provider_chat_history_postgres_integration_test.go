@@ -377,7 +377,7 @@ func conversationsFor(t *testing.T, repo *ProviderChatRepo, source, chatKey stri
 SELECT c.meta->'single_participant'->'entity_meta'->>'id'
 FROM %s.chat_conversations c
 WHERE c.source = $1 AND c.meta->>'chat_key' = $2 AND c.meta->>'is_hidden' = 'true'
-ORDER BY c.id`, wikiSchema), source, chatKey)
+ORDER BY c.meta->'single_participant'->'entity_meta'->>'id'`, wikiSchema), source, chatKey)
 	if err != nil {
 		t.Fatalf("read conversations: %v", err)
 	}

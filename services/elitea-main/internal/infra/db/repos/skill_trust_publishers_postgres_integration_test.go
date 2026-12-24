@@ -87,7 +87,7 @@ func TestATrustedPublisherMakesItsSkillsTrustedEverywhere(t *testing.T) {
 	if list, route, byPublisher := state(1200); list != "trusted" || route != "trusted" || !byPublisher {
 		t.Fatalf("trusted both ways: list=%q route=%q publisher_trusted=%v, want trusted through the publisher in both", list, route, byPublisher)
 	}
-	if _, err := pool.Exec(context.Background(), `DELETE FROM p_00000000000000000000000000000001.skill_trust WHERE skill_id = 1200`); err != nil {
+	if _, err := pool.Exec(context.Background(), `DELETE FROM p_00000000000000000000000000000001.skill_trust WHERE skill_id = '00000000-0000-0000-0000-000000001200'`); err != nil {
 		t.Fatal(err)
 	}
 

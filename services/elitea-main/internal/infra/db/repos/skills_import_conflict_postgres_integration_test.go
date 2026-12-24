@@ -404,7 +404,6 @@ func TestSkillImport_RestoreBringsBackTextNameAndDescription(t *testing.T) {
 // trusts it: replace never records trust.
 func TestSkillImport_ReplaceDoesNotTrustAForeignSkill(t *testing.T) {
 	f := newImportFixture(t)
-	applyTenantMigrationFiles(f.ctx, t, f.pool, "tenant/0250_skill_trust.sql")
 	foreign := f.create("Forked Skill", "reviewed text")
 	f.exec(`UPDATE p_00000000000000000000000000000001.skill_versions SET meta = '{"parent_project_id": 2}' WHERE skill_id = $1::uuid AND name = 'base'`, foreign.ID)
 	schema, err := tenantSchema(skillsProject)
@@ -453,7 +452,6 @@ func TestSkillImport_ReplaceDoesNotTrustAForeignSkill(t *testing.T) {
 // replace that changes nothing in the files leaves it.
 func TestSkillImport_ReplaceWithOtherFilesEndsTheTrustInAForeignSkill(t *testing.T) {
 	f := newImportFixture(t)
-	applyTenantMigrationFiles(f.ctx, t, f.pool, "tenant/0250_skill_trust.sql")
 	foreign := f.create("Forked Files", "same text")
 	f.exec(`UPDATE p_00000000000000000000000000000001.skill_versions SET meta = '{"parent_project_id": 2}' WHERE skill_id = $1::uuid AND name = 'base'`, foreign.ID)
 	schema, err := tenantSchema(skillsProject)

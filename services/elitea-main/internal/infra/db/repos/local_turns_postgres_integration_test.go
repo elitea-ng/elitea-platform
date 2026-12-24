@@ -793,5 +793,5 @@ INSERT INTO p_00000000000040008000000000000001.chat_participant_mapping (convers
 			t.Fatalf("decision actor = %+v", row)
 		}
 	}
-	assertApprovalAudit(t, pool, 1, ledger)
+	assertApprovalAuditOf(t, pool, localTurnProject.String(), ledger)
 }

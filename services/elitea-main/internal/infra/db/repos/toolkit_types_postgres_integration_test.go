@@ -91,10 +91,14 @@ SELECT gen_random_uuid(), $1, v.type, '{}'::jsonb, 1, v.meta::jsonb, now() AT TI
 FROM (VALUES
     ('github', '{}'), ('mcp', '{}'), ('mcp_flag', '{"mcp":true}'), ('application', '{}'),
     ('app_flag', '{"application":true}'), ('both_flag', '{"mcp":true,"application":true}'),
-    ('mcp', '{"application":true}'), ('application', '{"mcp":true}')) AS v(type, meta);
+    ('mcp', '{"application":true}'), ('application', '{"mcp":true}')) AS v(type, meta)`,
+		g7Project(1)); err != nil {
+		t.Fatalf("prepare current toolkit types projects: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000002.elitea_tools (id, owner_id, type, settings, author_id, meta, created_at)
-VALUES (gen_random_uuid(), $2, 'private_type', '{}'::jsonb, 2, '{}'::jsonb, now() AT TIME ZONE 'UTC');`,
-		g7Project(1), g7Project(2)); err != nil {
+VALUES (gen_random_uuid(), $1, 'private_type', '{}'::jsonb, 2, '{}'::jsonb, now() AT TIME ZONE 'UTC')`,
+		g7Project(2)); err != nil {
 		t.Fatalf("prepare current toolkit types projects: %v", err)
 	}
 }

@@ -26,7 +26,7 @@ func (f *turnFixture) asLink(index int) (root string) {
 	}
 	f.exec(`INSERT INTO elitea_runtime.run_chains (root_execution_id, project_id, owner_user_id, conversation_uuid, origin,
   grant_id, grant_json, max_continuations, deadline, last_execution_id)
-VALUES ($1, 1, 7, $2::uuid, 'cloud', gen_random_uuid(), '{}'::jsonb, 5, now() + interval '1 hour', $3)`,
+VALUES ($1, '00000000-0000-0000-0000-000000000001', 7, $2::uuid, 'cloud', gen_random_uuid(), '{}'::jsonb, 5, now() + interval '1 hour', $3)`,
 		root, f.conversation, f.execution)
 	f.exec(`INSERT INTO elitea_runtime.run_chain_links (execution_id, root_execution_id, continuation_index, kind)
 VALUES ($1, $1, 0, 'root')`, root)

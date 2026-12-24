@@ -214,7 +214,7 @@ SELECT grant_id::text FROM elitea_runtime.approval_ledger WHERE execution_id = $
 	if rows[1].ActorKind != "system" || rows[1].Reason != desktopTimeoutReason {
 		t.Fatalf("timeout row = %+v", rows[1])
 	}
-	assertApprovalAudit(t, pool, 1, all)
+	assertApprovalAuditOf(t, pool, localTurnProject.String(), all)
 	// The chain already ended at its limit: the outcome does not overwrite it.
 	if _, state, _ := chainState(t, pool, first.ExecutionID); state != unattended.EndLimitReached {
 		t.Fatalf("end state = %q", state)
@@ -373,7 +373,7 @@ func TestPostgresUnattendedGrantApprovalNodeEvent(t *testing.T) {
 		rows[0].ToolName != "create_issue" || rows[0].Path != approvalPathRoot {
 		t.Fatalf("ledger = %+v", rows)
 	}
-	assertApprovalAudit(t, pool, 1, rows)
+	assertApprovalAuditOf(t, pool, localTurnProject.String(), rows)
 }
 
 // TestPostgresUnattendedChainSweep: the sweep ends a chain whose latest
