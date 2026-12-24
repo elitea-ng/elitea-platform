@@ -825,7 +825,7 @@ FROM elitea_runtime.execution_jobs WHERE execution_id = $1`,
 		t.Fatalf("bundle content added the memory source: %v", got)
 	}
 	// The execution's admitted memory toolkits are copied.
-	f.exec(t, `UPDATE elitea_runtime.execution_jobs SET memory_toolkit_ids = '{9}' WHERE execution_id = $1`, f.fence.ExecutionID)
+	f.exec(t, `UPDATE elitea_runtime.execution_jobs SET memory_toolkit_ids = '{00000000-0000-0000-0000-000000000009}' WHERE execution_id = $1`, f.fence.ExecutionID)
 	if got := mint("bearer-memory"); !slices.Equal(got, []string{"toolkit_index", "memory"}) {
 		t.Fatalf("an admitted memory toolkit: sources %v", got)
 	}
