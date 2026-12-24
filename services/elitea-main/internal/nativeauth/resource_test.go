@@ -80,6 +80,12 @@ func TestEveryWritingOfOneResourceIsTheSameResource(t *testing.T) {
 
 func TestNoOtherWritingNamesAResource(t *testing.T) {
 	resources := NewResources(tableOrigin)
+	// A GUID with letters: the project of a test number has none, so its upper
+	// case would be the lower case, and the case would test nothing.
+	const lettered = "0000000a-0000-4000-8000-00000000000b"
+	if _, ok := resources.Lookup(tableOrigin + "/app/" + lettered + "/mcp"); !ok {
+		t.Fatal("the control: the lower case GUID names no resource")
+	}
 	for name, uri := range map[string]string{
 		"empty":                    "",
 		"a path only":              "/mcp/admin",
@@ -121,7 +127,7 @@ func TestNoOtherWritingNamesAResource(t *testing.T) {
 		"the nil GUID":             tableOrigin + "/app/00000000-0000-0000-0000-000000000000/mcp",
 		"an old number":            tableOrigin + "/app/1/mcp",
 		"an old number, large":     tableOrigin + "/app/2147483647/mcp",
-		"a GUID in upper case":     tableOrigin + "/app/" + strings.ToUpper(project1.String()) + "/mcp",
+		"a GUID in upper case":     tableOrigin + "/app/" + strings.ToUpper(lettered) + "/mcp",
 		"a GUID without dashes":    tableOrigin + "/app/" + strings.ReplaceAll(project1.String(), "-", "") + "/mcp",
 		"a GUID in braces":         tableOrigin + "/app/{" + project1.String() + "}/mcp",
 		"a signed number":          tableOrigin + "/app/+1/mcp",
