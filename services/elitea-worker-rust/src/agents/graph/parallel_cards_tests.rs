@@ -1249,7 +1249,7 @@ async fn a_delegated_auth_card_names_its_toolkit_only_when_its_pause_stored_it()
     else {
         panic!("a dynamic sign-in pause");
     };
-    data["data"]["toolkit_id"] = json!(17);
+    data["data"]["toolkit_id"] = json!("00000000-0000-0000-0000-000000000017");
     let stored = ParallelBranchPause {
         thread_id: earlier.thread_id.clone(),
         checkpoint_id: earlier.checkpoint_id.clone(),

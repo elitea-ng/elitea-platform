@@ -1140,7 +1140,7 @@ mod tests {
             let f = Fixture::new(true);
             for (field, value) in [
                 ("tenant_id", serde_json::json!("other-tenant")),
-                ("project_id", serde_json::json!(2)),
+                ("project_id", serde_json::json!("00000000-0000-0000-0000-000000000002")),
                 ("execution_id", serde_json::json!("9".repeat(32))),
                 ("original_generation", serde_json::json!(4)),
                 ("dispatch_activation", serde_json::json!("9".repeat(64))),
