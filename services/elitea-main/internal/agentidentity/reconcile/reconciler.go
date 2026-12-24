@@ -468,11 +468,11 @@ func (r *Reconciler) driftChange(rec identity.ExternalAgentIdentity, kind Findin
 		},
 		Event: func(written identity.ExternalAgentIdentity) securityaudit.SecurityEvent {
 			return securityaudit.SecurityEvent{
-				Type: securityaudit.TypeExternalIdentityDrift, Time: now, TenantProjectID: written.TenantProjectID,
+				Type: securityaudit.TypeExternalIdentityDrift, Time: now,
 				Action: kind.Action(), Reasons: []string{"drift." + string(kind), "state." + string(written.State)},
 				PrincipalRef: Actor, AuthorityID: "external_agent_identity:" + written.ID,
 				ResourceType: "external_agent_identity", ResourceID: written.ID, RevocationEpoch: written.RevocationEpoch,
-			}
+			}.InProject(uuid.UUID(written.TenantProjectID))
 		},
 	}
 }
@@ -490,7 +490,7 @@ func (r *Reconciler) orphanEvent(provider string, object agentidentity.Resolved)
 		Type: securityaudit.TypeExternalIdentityDrift, Time: r.now(), Action: KindOrphan.Action(),
 		Reasons: []string{"drift.orphan"}, PrincipalRef: Actor, AuthorityID: "agent_identity_provider:" + provider,
 		ResourceType: "external_agent_object", ResourceID: object.Ref.ID,
-	}
+	}.OnPlatform()
 }
 
 // closeFindings resolves the provider's open findings the pass no longer

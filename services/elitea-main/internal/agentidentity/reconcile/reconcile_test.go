@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/google/uuid"
 	"slices"
 	"strings"
 	"sync"
@@ -23,6 +24,8 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentidentity/governance"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
+
+var testProject = objectids.V4FromTestNumber[objectids.ProjectID](7)
 
 const (
 	recordA = "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0e01"
@@ -98,7 +101,7 @@ func (f *fixture) reconciler(t *testing.T, holder string) *reconcile.Reconciler 
 
 // activeRecord provisions an object in the mock IdP and stores an active
 // record for it.
-func (f *fixture) activeRecord(t *testing.T, id string, application int64) identity.ExternalAgentIdentity {
+func (f *fixture) activeRecord(t *testing.T, id string, application uint64) identity.ExternalAgentIdentity {
 	t.Helper()
 	result, err := f.provider.Provision(context.Background(), agentidentity.ProvisionSpec{
 		ExternalAgentIdentityID: id, ProviderTenant: tenantCanary, OwnerRef: ownerCanary})
@@ -107,7 +110,7 @@ func (f *fixture) activeRecord(t *testing.T, id string, application int64) ident
 	}
 	now := f.clock.Now()
 	e := identity.ExternalAgentIdentity{
-		ID: id, TenantProjectID: 7, ApplicationID: objectids.ApplicationIDFromInt64(application), Mode: identity.IdentityModeDedicatedAgent,
+		ID: id, TenantProjectID: testProject, ApplicationID: objectids.ApplicationIDFromTestNumber(application), Mode: identity.IdentityModeDedicatedAgent,
 		Ref: result.Ref, OwnerRef: ownerCanary, State: identity.ExternalIdentityActive, RevocationEpoch: 2,
 		CreatedBy: "100", LastTransitionBy: "200", CreatedAt: now, UpdatedAt: now,
 	}
@@ -267,7 +270,7 @@ func TestRecreatedObjectIsReplacedAndCannotBeResumed(t *testing.T) {
 	// names the recreated object closes both findings.
 	f.clock.Advance(time.Minute)
 	now := f.clock.Now()
-	f.store.put(identity.ExternalAgentIdentity{ID: recordB, TenantProjectID: 7, ApplicationID: 11,
+	f.store.put(identity.ExternalAgentIdentity{ID: recordB, TenantProjectID: testProject, ApplicationID: objectids.ApplicationIDFromTestNumber(11),
 		Mode: identity.IdentityModeDedicatedAgent, Ref: newRef, OwnerRef: ownerCanary,
 		State: identity.ExternalIdentityPendingActivation, RevocationEpoch: 1, CreatedBy: "100", LastTransitionBy: "100",
 		CreatedAt: now, UpdatedAt: now})
@@ -340,7 +343,7 @@ func TestOrphanIsAuditOnly(t *testing.T) {
 	}
 	events := driftEvents(f.store)
 	if len(events) != 1 || events[0].Action != "external_identity.orphan" || events[0].ResourceID != "obj-orphan" ||
-		events[0].TenantProjectID != 0 {
+		!events[0].GUIDChain || events[0].ProjectGUID != uuid.Nil {
 		t.Fatalf("drift events = %+v", events)
 	}
 	if report := f.pass(t); report.NewOrphans != 0 || len(driftEvents(f.store)) != 1 {
@@ -504,7 +507,7 @@ func TestResolveConcurrencyIsBounded(t *testing.T) {
 	}
 	for i := 0; i < 12; i++ {
 		id := strings.Replace(recordA, "e01", "f"+string(rune('a'+i))+"0", 1)
-		f.activeRecord(t, id, int64(20+i))
+		f.activeRecord(t, id, uint64(20+i))
 	}
 	report, err := r.Pass(context.Background(), "fake")
 	if err != nil {

@@ -36,7 +36,7 @@ func delegationSigner(t *testing.T, now *time.Time) (*eliteanative.DelegationSig
 
 func delegationRequest() eliteanative.DelegationRequest {
 	return eliteanative.DelegationRequest{
-		Audience: delegationAudience, Agent: "binding:" + bindingID, TenantProjectID: objectids.ProjectIDFromInt64(tenantProject),
+		Audience: delegationAudience, Agent: "binding:" + bindingID, TenantProjectID: tenantProject,
 		ExecutionID: executionID, Generation: 2, UserID: "42", MandateID: "mandate-1",
 		Scope: eliteanative.DelegationScope{Digest: "sha256:" + strings.Repeat("ab", 32), Toolkits: []string{"github", "mcp"}},
 	}
@@ -79,7 +79,7 @@ func TestDelegationAssertionVerifiesAgainstTheJWKS(t *testing.T) {
 	}
 	if custom.Subject != "agent:binding:"+bindingID || custom.Run != executionID || custom.AgentInstanceID != executionID+":2" ||
 		custom.Purpose != eliteanative.DelegationPurpose || custom.User == nil || custom.User.Subject != "user:42" ||
-		custom.Mandate != "mandate-1" || custom.Project != "7" || len(custom.Scope.Toolkits) != 2 || custom.ID == "" {
+		custom.Mandate != "mandate-1" || custom.Project != tenantProject.String() || len(custom.Scope.Toolkits) != 2 || custom.ID == "" {
 		t.Fatalf("claims = %+v", custom)
 	}
 	if custom.ID != claims.ID || signer.Issuer() != origin+eliteanative.IssuerPath || signer.JWKSURI() != origin+eliteanative.JWKSPath {
@@ -116,7 +116,7 @@ func TestDelegationAssertionRefusesInvalidRequests(t *testing.T) {
 		"audience not normalized": func(r *eliteanative.DelegationRequest) { r.Audience = "https://MCP.partner.example/app/9/./mcp/" },
 		"http audience":           func(r *eliteanative.DelegationRequest) { r.Audience = "http://mcp.partner.example/mcp" },
 		"no agent":                func(r *eliteanative.DelegationRequest) { r.Agent = "" },
-		"no project":              func(r *eliteanative.DelegationRequest) { r.TenantProjectID = 0 },
+		"no project":              func(r *eliteanative.DelegationRequest) { r.TenantProjectID = objectids.ProjectID{} },
 		"no generation":           func(r *eliteanative.DelegationRequest) { r.Generation = 0 },
 		"bad scope digest":        func(r *eliteanative.DelegationRequest) { r.Scope.Digest = "md5:x" },
 		"unsorted scope":          func(r *eliteanative.DelegationRequest) { r.Scope.Toolkits = []string{"mcp", "github"} },

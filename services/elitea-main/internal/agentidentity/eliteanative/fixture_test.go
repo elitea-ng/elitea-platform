@@ -22,8 +22,9 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
+var tenantProject = objectids.V4FromTestNumber[objectids.ProjectID](7)
+
 const (
-	tenantProject = int64(7)
 	bindingID     = "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0a01"
 	externalID    = "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0e01"
 	executionID   = "exec-1"
@@ -112,12 +113,12 @@ func newMemStore() *memStore {
 	digest := [32]byte{0xab, 0xcd}
 	return &memStore{
 		bindings: map[string]identity.AgentIdentityBinding{bindingID: {
-			ID: bindingID, TenantProjectID: objectids.ProjectIDFromInt64(tenantProject), ApplicationID: 11, ApplicationVersionID: 13,
+			ID: bindingID, TenantProjectID: tenantProject, ApplicationID: objectids.ApplicationIDFromTestNumber(11), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(13),
 			DefinitionDigest: digest, Mode: identity.IdentityModeEliteaNative, ExternalAgentIdentityID: externalID,
 			State: identity.BindingActive, RevocationEpoch: 2,
 		}},
 		identities: map[string]identity.ExternalAgentIdentity{externalID: {
-			ID: externalID, TenantProjectID: objectids.ProjectIDFromInt64(tenantProject), ApplicationID: 11, Mode: identity.IdentityModeEliteaNative,
+			ID: externalID, TenantProjectID: tenantProject, ApplicationID: objectids.ApplicationIDFromTestNumber(11), Mode: identity.IdentityModeEliteaNative,
 			Ref:   identity.ExternalRef{Provider: eliteanative.ProviderName, ProviderTenant: "elitea", Kind: eliteanative.RefKind, ID: externalID, Generation: 1},
 			State: identity.ExternalIdentityActive, RevocationEpoch: 3, OwnerRef: "user:42",
 		}},
@@ -257,7 +258,7 @@ func (f *fixture) signs() int64 { return f.es.calls.Load() + f.rs.calls.Load() }
 
 func admission(expires time.Duration) agentidentity.SessionAdmission {
 	return agentidentity.SessionAdmission{
-		TenantProjectID: objectids.ProjectIDFromInt64(tenantProject), ExecutionID: executionID, Generation: 4,
+		TenantProjectID: tenantProject, ExecutionID: executionID, Generation: 4,
 		AgentBindingID: bindingID, AgentBindingEpoch: 2, Profile: agentidentity.ProfileAutonomousAttributed,
 		Ceiling:   agentidentity.Narrowing{Audiences: []string{awsAudience, vaultAudience, "https://not-configured.example.com"}},
 		ExpiresAt: fixedNow.Add(expires), PolicyRevisionID: "2026-10-r1",
