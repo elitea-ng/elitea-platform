@@ -19,7 +19,7 @@ mod effects;
 mod fields;
 mod html;
 mod ops;
-mod project;
+pub(in crate::toolkits) mod project;
 mod schema;
 mod search;
 pub(in crate::toolkits) mod tools;

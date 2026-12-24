@@ -14,7 +14,7 @@
  *  - a count nobody reported is `—`, not `0`: "not measured" and "none" are
  *    different facts.
  */
-import { screen, within } from '@testing-library/react';
+import { cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -46,6 +46,12 @@ function source(overrides: Partial<InventorySource> = {}): InventorySource {
     filePatterns: '',
     excludePatterns: '',
     preset: '',
+    autoRefresh: false,
+    minIntervalMinutes: '',
+    refreshReason: '',
+    refreshCheckedAt: '',
+    commitSha: '',
+    indexedAt: '',
     status: 'completed',
     entityCount: 4,
     relationCount: 3,
@@ -348,5 +354,64 @@ describe('InventorySourcesPanel', () => {
     show({ ingestion: { ...IDLE, running: true, source: 'Checkout repo' } });
     expect(screen.getByText('An ingestion is already running for Checkout repo.')).toBeInTheDocument();
     expect(screen.queryByTestId('inventory-source-progress')).not.toBeInTheDocument();
+  });
+
+  it('shows the commit and time the graph was last indexed at, and whether it follows the branch (issue 4214)', () => {
+    show({
+      sources: [
+        source({ commitSha: '0123456789abcdef0123456789abcdef01234567', indexedAt: '2026-12-20T08:00:00Z', autoRefresh: true }),
+      ],
+    });
+    const row = screen.getByTestId('inventory-source-indexed');
+    expect(row).toHaveTextContent('Indexed at 0123456');
+    expect(row).toHaveTextContent(new Date('2026-12-20T08:00:00Z').toLocaleString());
+    expect(row).toHaveTextContent('Auto-refresh: on');
+    // The whole commit is the tooltip.
+    expect(screen.getByTitle('0123456789abcdef0123456789abcdef01234567')).toBeInTheDocument();
+  });
+
+  it('says a source was never indexed, and that auto-refresh is off by default', () => {
+    show({ sources: [source()] });
+    const row = screen.getByTestId('inventory-source-indexed');
+    expect(row).toHaveTextContent('Not indexed yet');
+    expect(row).toHaveTextContent('Auto-refresh: off');
+    expect(screen.queryByTestId('inventory-source-refresh-reason')).toBeNull();
+  });
+
+  it('shows why a refresh was refused, in words, only for a source that follows its branch', () => {
+    show({
+      sources: [source({ autoRefresh: true, refreshReason: 'inventory.refresh_actor_lost_access' })],
+    });
+    expect(screen.getByTestId('inventory-source-refresh-reason')).toHaveTextContent(
+      'the person who switched it on can no longer run Inventory',
+    );
+    cleanup();
+    // A value this build does not know is not printed raw.
+    show({ sources: [source({ autoRefresh: true, refreshReason: 'inventory.refresh_from_the_future' })] });
+    expect(screen.queryByTestId('inventory-source-refresh-reason')).toBeNull();
+    cleanup();
+    // The note of a refresh that is switched off is not shown.
+    show({ sources: [source({ autoRefresh: false, refreshReason: 'inventory.refresh_run_failed' })] });
+    expect(screen.queryByTestId('inventory-source-refresh-reason')).toBeNull();
+  });
+
+  // Review point 7: the row must not say "up to date" when nobody has checked for a while.
+  it('shows the time of the last check, and a stale state instead of "up to date" when the job has not written for a while', () => {
+    const recent = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+    show({ sources: [source({ autoRefresh: true, refreshReason: 'up_to_date', refreshCheckedAt: recent })] });
+    expect(screen.getByTestId('inventory-source-refresh-reason')).toHaveTextContent('Up to date with the branch.');
+    expect(screen.getByTestId('inventory-source-refresh-checked')).toHaveTextContent('Last checked');
+    cleanup();
+    const old = new Date(Date.now() - 5 * 60 * 60 * 1000).toISOString();
+    show({ sources: [source({ autoRefresh: true, refreshReason: 'up_to_date', refreshCheckedAt: old })] });
+    expect(screen.queryByTestId('inventory-source-refresh-reason')).toBeNull();
+    expect(screen.getByTestId('inventory-source-refresh-checked')).toHaveTextContent('automatic refresh may be paused');
+    cleanup();
+    // A refusal stays shown beside the stale time.
+    show({ sources: [source({ autoRefresh: true, refreshReason: 'inventory.refresh_run_failed', refreshCheckedAt: old })] });
+    expect(screen.getByTestId('inventory-source-refresh-reason')).toHaveTextContent('last runs for this commit failed');
+    cleanup();
+    show({ sources: [source({ autoRefresh: true, refreshReason: '', refreshCheckedAt: '' })] });
+    expect(screen.getByTestId('inventory-source-refresh-checked')).toHaveTextContent('has not checked this source yet');
   });
 });

@@ -62,7 +62,14 @@ func NarrowWithGrant(caller, grant, requested GrantSet, labels EdgeLabels) (Gran
 		if selection.Mode == ToolsOnly && len(selection.Names) == 0 {
 			continue
 		}
+		targets := intersectTargets(want.Targets, heldTargets(callerHeld, grantHeld, want.Key))
+		narrowed = append(narrowed, cutTargets(want.Targets, targets, label)...)
+		if restrictedToNothing(targets, want.Targets, heldTargets(callerHeld, grantHeld, want.Key)) {
+			narrowed = append(narrowed, Item{Kind: ItemTarget, Name: "*", Toolkit: label})
+			continue
+		}
 		want.Tools = selection
+		want.Targets = targets
 		kept = append(kept, want)
 	}
 	sortItems(narrowed)
@@ -86,6 +93,11 @@ func NarrowToCaller(caller, requested GrantSet) GrantSet {
 		if want.Tools.Mode == ToolsOnly && len(want.Tools.Names) == 0 {
 			continue
 		}
+		targets := intersectTargets(want.Targets, held.Targets)
+		if restrictedToNothing(targets, want.Targets, held.Targets) {
+			continue
+		}
+		want.Targets = targets
 		kept = append(kept, want)
 	}
 	return GrantSet{Toolkits: kept}.Normalize()
@@ -127,6 +139,16 @@ func MissingWithoutGrant(caller, requested GrantSet, labels EdgeLabels) []Item {
 			}
 		}
 	}
+	for _, want := range wanted {
+		held, ok := callerHeld[want.Key]
+		if !ok {
+			continue
+		}
+		for _, item := range missingTargets(want, held) {
+			item.Toolkit = labels.of(want.Key)
+			missing = append(missing, item)
+		}
+	}
 	return missing
 }
 
@@ -152,6 +174,23 @@ func heldSelection(caller, grant map[string]ToolkitGrant, key string) (Tools, bo
 		return fromGrant.Tools, true
 	}
 	return Tools{}, false
+}
+
+// heldTargets is what E(Y) ∪ G lets the toolkit reach: the union of the
+// caller's list and the grant's, where an empty list is any target. A toolkit
+// only one of them holds has that one's list.
+func heldTargets(caller, grant map[string]ToolkitGrant, key string) []string {
+	fromCaller, inCaller := caller[key]
+	fromGrant, inGrant := grant[key]
+	switch {
+	case inCaller && inGrant:
+		return unionTargets(fromCaller.Targets, fromGrant.Targets)
+	case inCaller:
+		return fromCaller.Targets
+	case inGrant:
+		return fromGrant.Targets
+	}
+	return nil
 }
 
 // cutTools records the tools the cut removed: each tool of an `only` selection

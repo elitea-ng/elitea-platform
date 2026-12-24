@@ -601,6 +601,34 @@ impl GrpcIntrospector {
         })
     }
 
+    /// Asks elitea-main for the GUIDs of the project and owner of a namespace
+    /// (ADR-0068). The answer is read from its database; nothing the caller of
+    /// this service sent is part of it but the verified project number.
+    ///
+    /// # Errors
+    /// `UNIMPLEMENTED` from an elitea-main that does not know the question yet.
+    /// `UNAVAILABLE` when elitea-main cannot be asked or does not answer in
+    /// time.
+    pub async fn resolve_object_guids(
+        &self,
+        request: pb::ResolveObjectGuidsRequest,
+    ) -> Result<pb::ResolveObjectGuidsResponse, Status> {
+        let mut client = TokenIntrospectionServiceClient::clone(&self.client.load());
+        tokio::time::timeout(self.timeout, client.resolve_object_guids(request))
+            .await
+            .map_err(|_| Status::unavailable("elitea-main did not answer in time"))?
+            .map(tonic::Response::into_inner)
+            .map_err(|status| {
+                tracing::warn!(code = ?status.code(), "resolving GUIDs failed");
+                // An older elitea-main during a rolling upgrade: the caller
+                // must be able to tell it from one that cannot be reached.
+                if status.code() == tonic::Code::Unimplemented {
+                    return Status::unimplemented("elitea-main does not answer GUID questions yet");
+                }
+                Status::unavailable("elitea-main could not resolve GUIDs")
+            })
+    }
+
     /// Uses `channel` for every call from now on; calls already in flight
     /// finish on the old one.
     pub fn replace_channel(&self, channel: Channel) {
@@ -1591,6 +1619,18 @@ mod tests {
                     Err(code) => Err(Status::new(code, "denied")),
                 }
             }
+
+            async fn resolve_object_guids(
+                &self,
+                _: Request<pb::ResolveObjectGuidsRequest>,
+            ) -> Result<tonic::Response<pb::ResolveObjectGuidsResponse>, Status> {
+                match *self.0.lock().expect("lock") {
+                    Ok(()) => Ok(tonic::Response::new(
+                        pb::ResolveObjectGuidsResponse::default(),
+                    )),
+                    Err(code) => Err(Status::new(code, "denied")),
+                }
+            }
         }
         let answer: Answer = Arc::new(std::sync::Mutex::new(Err(tonic::Code::PermissionDenied)));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
@@ -1629,6 +1669,22 @@ mod tests {
                 .expect("answered")
                 .is_none()
         );
+
+        // A GUID question: an older elitea-main says UNIMPLEMENTED, and a write
+        // goes on without the keys only for that; any other failure is
+        // UNAVAILABLE.
+        for (code, expected) in [
+            (tonic::Code::Unimplemented, tonic::Code::Unimplemented),
+            (tonic::Code::PermissionDenied, tonic::Code::Unavailable),
+            (tonic::Code::Internal, tonic::Code::Unavailable),
+        ] {
+            *answer.lock().expect("lock") = Err(code);
+            let refused = introspector
+                .resolve_object_guids(pb::ResolveObjectGuidsRequest::default())
+                .await
+                .expect_err("refused");
+            assert_eq!(refused.code(), expected);
+        }
     }
 
     #[tokio::test]

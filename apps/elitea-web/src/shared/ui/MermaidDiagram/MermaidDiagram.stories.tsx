@@ -48,9 +48,6 @@ export const Sequence: Story = {
 
 /** The message names the line and shows it. The caller gets the same summary, to offer a repair. */
 export const SyntaxError: Story = {
-  // The summary has a contrast of 3.62:1 in the dark scheme (4.5:1 is necessary). `color="error"` reads `error.main`, which
-  // is the same red in the two schemes; `text.error` has a light red for the dark one. The cause is in the theme (#4623).
-  parameters: { a11y: { test: 'todo' } },
   args: { code: 'graph TD\n  Client -->' },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);

@@ -7,7 +7,7 @@ import Tooltip from '@mui/material/Tooltip';
 import type { SxProps, Theme } from '@mui/material/styles';
 
 import { avatarInitialsType, typeScale } from '@/shared/brand/typeScale';
-import { getInitials, stringToColor } from '@/shared/lib/string';
+import { getInitials, readableTextOn, stringToColor } from '@/shared/lib/string';
 
 import type { EntityListAuthor } from './model';
 
@@ -84,8 +84,13 @@ function avatarSx(index: number, zIndex: number, initialsFor: string | undefined
     padding: 0,
     transform: `translateX(-${String(index * 5)}px)`,
     zIndex,
-    color: theme.vars.palette.text.secondary,
-    backgroundColor: initialsFor === undefined ? theme.vars.palette.background.icon.default : stringToColor(initialsFor),
+    ...(initialsFor === undefined
+      ? { color: theme.vars.palette.text.secondary, backgroundColor: theme.vars.palette.background.icon.default }
+      : {
+          // The fill is any colour of the name's hash, so the initials take black or white, whichever reads better.
+          backgroundColor: stringToColor(initialsFor),
+          color: readableTextOn(stringToColor(initialsFor)) === 'dark' ? theme.vars.palette.common.black : theme.vars.palette.common.white,
+        }),
   });
 }
 

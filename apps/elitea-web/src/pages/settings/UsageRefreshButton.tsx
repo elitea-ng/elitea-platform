@@ -9,13 +9,12 @@
  */
 import { memo, useCallback, useState } from 'react';
 
-import Alert from '@mui/material/Alert';
 import CircularProgress from '@mui/material/CircularProgress';
 import IconButton from '@mui/material/IconButton';
-import Snackbar from '@mui/material/Snackbar';
 import Tooltip from '@mui/material/Tooltip';
 
 import { t } from '@/shared/i18n';
+import { ErrorToast } from '@/shared/ui/ErrorToast';
 import { RefreshIcon } from '@/shared/ui/icons/refresh-icon';
 
 import { useRefreshProjectUsage, type UsageScope } from './api/projectUsageApi';
@@ -61,19 +60,11 @@ export const UsageRefreshButton = memo(({ projectId, scope = 'project' }: UsageR
           </IconButton>
         </span>
       </Tooltip>
-      <Snackbar
-        open={failed}
-        autoHideDuration={6000}
+      <ErrorToast
+        message={failed ? t('settings.usage.refreshFailed', 'Unable to refresh usage data. Please try again.') : undefined}
         onClose={closeToast}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-      >
-        {/* Always mounted: `open` drives visibility. Unmounting the Alert on
-            close made MUI's Snackbar fall back to an empty SnackbarContent bar
-            for the exit transition (same pattern as McpLogoutButton). */}
-        <Alert onClose={closeToast} severity="error" variant="filled" data-testid="settings-usage-refresh-error">
-          {t('settings.usage.refreshFailed', 'Unable to refresh usage data. Please try again.')}
-        </Alert>
-      </Snackbar>
+        testId="settings-usage-refresh-error"
+      />
     </>
   );
 });

@@ -23,6 +23,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/toolkittargets"
 )
 
 // Schema is the canonical form's schema tag, the one the worker writes.
@@ -70,6 +72,9 @@ type ToolkitGrant struct {
 	Key        string
 	Tools      Tools
 	Credential string
+	// Targets is the toolkit's list of allowed targets (ADR-0044 amendment
+	// 2), sorted. Empty is no restriction: any target the credential reaches.
+	Targets []string
 }
 
 // GrantSet is what a callee holds, or what an edge's grant covers.
@@ -90,6 +95,7 @@ func (s GrantSet) Normalize() GrantSet {
 	byKey := make(map[string]ToolkitGrant, len(s.Toolkits))
 	for _, toolkit := range s.Toolkits {
 		toolkit.Tools = Tools{Mode: toolkit.Tools.Mode, Names: sortedUnique(toolkit.Tools.Names)}
+		toolkit.Targets = nonEmpty(sortedUnique(toolkit.Targets))
 		byKey[toolkit.Key] = toolkit
 	}
 	out := GrantSet{Toolkits: make([]ToolkitGrant, 0, len(byKey))}
@@ -134,6 +140,12 @@ func (s GrantSet) Canonical() []byte {
 		}
 		b.WriteString(`,"key":`)
 		writeString(&b, toolkit.Key)
+		// Written only when the toolkit has a list, so a toolkit with none
+		// keeps the bytes and the digest it had before the list existed.
+		if len(toolkit.Targets) > 0 {
+			b.WriteString(`,"targets":`)
+			writeStrings(&b, toolkit.Targets)
+		}
 		b.WriteString(`,"tools":{`)
 		writeString(&b, string(toolkit.Tools.Mode))
 		b.WriteByte(':')
@@ -179,6 +191,7 @@ type wireTool struct {
 	Key        string              `json:"key"`
 	Tools      map[string][]string `json:"tools"`
 	Credential *string             `json:"credential"`
+	Targets    []string            `json:"targets"`
 }
 
 // ParseGrantSet reads the canonical form. It refuses a set past the bounds or
@@ -215,7 +228,7 @@ func parseToolkit(toolkit wireTool) (ToolkitGrant, error) {
 	if len(toolkit.Tools) != 1 {
 		return ToolkitGrant{}, fmt.Errorf("%w: toolkit %q", ErrMalformedSet, toolkit.Key)
 	}
-	grant := ToolkitGrant{Key: toolkit.Key}
+	grant := ToolkitGrant{Key: toolkit.Key, Targets: toolkit.Targets}
 	for mode, names := range toolkit.Tools {
 		if names == nil { // the worker requires an array, never null
 			return ToolkitGrant{}, fmt.Errorf("%w: toolkit %q tools are not a list", ErrMalformedSet, toolkit.Key)
@@ -257,6 +270,14 @@ func (s GrantSet) Validate() error {
 				return fmt.Errorf("%w: toolkit %q lists an empty tool name", ErrMalformedSet, toolkit.Key)
 			}
 		}
+		if len(toolkit.Targets) > MaxTargets {
+			return fmt.Errorf("%w: toolkit %q has too many targets", ErrMalformedSet, toolkit.Key)
+		}
+		for _, target := range toolkit.Targets {
+			if target == "" || len(target) > toolkittargets.MaxTargetBytes {
+				return fmt.Errorf("%w: toolkit %q has a malformed target", ErrMalformedSet, toolkit.Key)
+			}
+		}
 	}
 	for _, class := range s.DataClasses {
 		if !dataClassPattern.MatchString(class) {
@@ -286,6 +307,7 @@ const (
 	ItemToolkit    = "toolkit"
 	ItemTool       = "tool"
 	ItemCredential = "credential"
+	ItemTarget     = "target"
 	ItemDataClass  = "data_class"
 	ItemEgressHost = "egress_host"
 )
@@ -310,6 +332,9 @@ func (s GrantSet) Items() []Item {
 		items = append(items, Item{Kind: ItemToolkit, Name: toolkit.Key})
 		if toolkit.Credential != "" {
 			items = append(items, Item{Kind: ItemCredential, Name: toolkit.Credential, Toolkit: toolkit.Key})
+		}
+		for _, target := range toolkit.Targets {
+			items = append(items, Item{Kind: ItemTarget, Name: target, Toolkit: toolkit.Key})
 		}
 		if toolkit.Tools.Mode == ToolsOnly {
 			for _, name := range toolkit.Tools.Names {
@@ -338,6 +363,9 @@ func (s GrantSet) Items() []Item {
 //   - a toolkit that selects every tool, where s approved only some, is
 //     narrowed to the approved tools, not removed: it is reported as the one
 //     item {tool, "*"} so a reader sees the breadth was cut;
+//   - a target list wider than s's is missing as targets: one `*` item when
+//     current allows every target and s only some, else each target s does
+//     not cover (an empty list allows every target);
 //   - a data class or host s does not list is missing.
 func (s GrantSet) Missing(current GrantSet) []Item {
 	granted := s.Normalize()
@@ -357,6 +385,7 @@ func (s GrantSet) Missing(current GrantSet) []Item {
 			missing = append(missing, Item{Kind: ItemCredential, Name: toolkit.Credential, Toolkit: toolkit.Key})
 			continue
 		}
+		missing = append(missing, missingTargets(toolkit, approved)...)
 		missing = append(missing, missingTools(toolkit, approved)...)
 	}
 	missing = append(missing, notIn(cur.DataClasses, granted.DataClasses, ItemDataClass)...)
@@ -419,6 +448,19 @@ func (s GrantSet) Restrict(keep []Item) GrantSet {
 		if toolkit.Credential != "" && !kept[Item{Kind: ItemCredential, Name: toolkit.Credential, Toolkit: toolkit.Key}] {
 			continue
 		}
+		if len(toolkit.Targets) > 0 {
+			var targets []string
+			for _, target := range toolkit.Targets {
+				if kept[Item{Kind: ItemTarget, Name: target, Toolkit: toolkit.Key}] {
+					targets = append(targets, target)
+				}
+			}
+			// A toolkit left with no target is removed, never widened to any.
+			if len(targets) == 0 {
+				continue
+			}
+			toolkit.Targets = targets
+		}
 		if toolkit.Tools.Mode == ToolsOnly {
 			var tools []string
 			for _, name := range toolkit.Tools.Names {
@@ -460,6 +502,13 @@ func (s GrantSet) Without(approved GrantSet) []Item {
 		}
 	}
 	return left
+}
+
+func nonEmpty(values []string) []string {
+	if len(values) == 0 {
+		return nil
+	}
+	return values
 }
 
 func contains(values []string, value string) bool {

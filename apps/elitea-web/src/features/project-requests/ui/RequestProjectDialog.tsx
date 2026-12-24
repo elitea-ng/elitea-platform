@@ -33,10 +33,8 @@
 import { useCallback, useState } from 'react';
 import type { ChangeEvent } from 'react';
 
-import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
-import Snackbar from '@mui/material/Snackbar';
 import Typography from '@mui/material/Typography';
 import type { ChipProps } from '@mui/material/Chip';
 import type { Theme } from '@mui/material/styles';
@@ -49,6 +47,7 @@ import {
   listMyProjectRequests,
 } from '@/shared/api/generated/admin/admin';
 import type { ModerationRequestRow } from '@/shared/api/generated/model';
+import { ResultToast } from '@/shared/ui/ResultToast';
 import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { BaseModal } from '@/shared/ui/BaseModal';
@@ -253,18 +252,11 @@ export function RequestProjectDialog({ open, onClose }: RequestProjectDialogProp
         actions={{ cancelText: t('features.projectRequests.close', 'Close') }}
         data-testid="request-project-dialog"
       />
-      <Snackbar
-        open={toast !== ''}
+      <ResultToast
+        toast={toast === '' ? undefined : { severity: submitMutation.isError ? 'error' : 'success', message: toast }}
         autoHideDuration={4000}
         onClose={() => setToast('')}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-      >
-        {toast !== '' ? (
-          <Alert severity={submitMutation.isError ? 'error' : 'success'} onClose={() => setToast('')} variant="filled">
-            {toast}
-          </Alert>
-        ) : undefined}
-      </Snackbar>
+      />
     </>
   );
 }

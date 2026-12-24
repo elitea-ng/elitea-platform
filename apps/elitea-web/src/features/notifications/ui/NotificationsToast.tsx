@@ -1,9 +1,7 @@
 import type { ReactNode } from 'react';
 
-import Alert from '@mui/material/Alert';
-import Snackbar from '@mui/material/Snackbar';
-
 import { t } from '@/shared/i18n';
+import { ResultToast } from '@/shared/ui/ResultToast';
 
 /** The four outcomes the notifications toolbar reports. */
 export type NotificationToastKind = 'deleted' | 'read' | 'unread' | 'error';
@@ -37,19 +35,10 @@ function toastMessage(kind: NotificationToastKind | undefined): string {
  */
 export function NotificationsToast({ kind, onClose }: NotificationsToastProps): ReactNode {
   return (
-    <Snackbar
-      open={kind !== undefined}
+    <ResultToast
+      toast={kind === undefined ? undefined : { severity: kind === 'error' ? 'error' : 'success', message: toastMessage(kind) }}
       autoHideDuration={3000}
       onClose={onClose}
-      anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-    >
-      <Alert
-        onClose={onClose}
-        severity={kind === 'error' ? 'error' : 'success'}
-        variant="filled"
-      >
-        {toastMessage(kind)}
-      </Alert>
-    </Snackbar>
+    />
   );
 }

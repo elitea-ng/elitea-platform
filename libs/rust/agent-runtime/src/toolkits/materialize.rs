@@ -1797,7 +1797,7 @@ fn materialize_ado(
         .map_err(|error| family_error(error.code()))?,
         _ => return Err(unsupported_toolkit()),
     };
-    Ok(Arc::new(toolset))
+    scoped(tool_type, settings, Arc::new(toolset))
 }
 
 fn materialize_a_to_k(
@@ -1960,7 +1960,7 @@ fn materialize_ported_saas(
         .map_err(|error| family_error(error.code()))?,
         _ => return Err(unsupported_toolkit()),
     };
-    Ok(Arc::new(toolset))
+    scoped(tool_type, settings, Arc::new(toolset))
 }
 
 fn materialize_p_to_z(
@@ -2094,7 +2094,7 @@ fn materialize_test_management(
         .map_err(|error| family_error(error.code()))?,
         _ => return Err(unsupported_toolkit()),
     };
-    Ok(Arc::new(toolset))
+    scoped(tool_type, settings, Arc::new(toolset))
 }
 
 /// The family toolset a governed adapter builds for ONE invocation (#1120):
@@ -2171,6 +2171,18 @@ fn family_config_error(
     }
 }
 
+/// The toolset of a toolkit behind its allowed-targets list (ADR-0044
+/// amendment 2). A type with no targets is returned as it is; a list the
+/// worker cannot read is the toolkit's stored settings being invalid, never
+/// "any target".
+fn scoped(
+    tool_type: &str,
+    settings: &serde_json::Map<String, serde_json::Value>,
+    toolset: Arc<dyn Toolset>,
+) -> Result<Arc<dyn Toolset>, ToolsetMaterializationError> {
+    super::target_scope::guard_toolset(tool_type, settings, toolset).map_err(|_| settings_invalid())
+}
+
 const fn unsupported_toolkit() -> ToolsetMaterializationError {
     ToolsetMaterializationError::new(ToolsetMaterializationErrorCode::UnsupportedToolkit)
 }
@@ -2226,7 +2238,7 @@ fn materialize_github(
         waits.as_ref(),
     )
     .map_err(|error| github_toolset_materialization_error(error.code()))?;
-    Ok(Arc::new(toolset))
+    scoped("github", settings, Arc::new(toolset))
 }
 
 /// The Office families (ADR-0032 P3, P4): `pptx`, `docx` and `xlsx`. Like

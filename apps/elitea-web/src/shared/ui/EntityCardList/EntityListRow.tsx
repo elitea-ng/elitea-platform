@@ -141,12 +141,25 @@ function NameCell({ item }: { readonly item: EntityListItem }): ReactNode {
   >
     <Box sx={rowIconSx}>{item.icon}</Box>
     <Box sx={nameTextSx}>
-      <Typography
-        variant="bodyMedium"
-        sx={rowNameSx}
-      >
-        {item.name}
-      </Typography>
+      {item.onClick === undefined ? (
+        <Typography
+          variant="bodyMedium"
+          sx={rowNameSx}
+        >
+          {item.name}
+        </Typography>
+      ) : (
+        // The name is the button of the row, as on the card: a keyboard user opens the row with it. A click on it
+        // reaches the row, which opens it, or selects it while a selection is running.
+        <Typography
+          component="button"
+          type="button"
+          variant="bodyMedium"
+          sx={rowNameButtonSx}
+        >
+          {item.name}
+        </Typography>
+      )}
       {item.description !== undefined && item.description !== '' && (
         <Typography
           variant="bodySmall"
@@ -261,6 +274,18 @@ const clampSx: SxProps<Theme> = {
 };
 
 const rowNameSx: SxProps<Theme> = (theme: Theme) => ({ ...clampSx, color: theme.vars.palette.text.secondary });
+
+const rowNameButtonSx: SxProps<Theme> = (theme: Theme) => ({
+  ...clampSx,
+  color: theme.vars.palette.role.text,
+  background: 'none',
+  border: 0,
+  padding: 0,
+  margin: 0,
+  textAlign: 'left',
+  cursor: 'pointer',
+  '&:focus-visible': { outline: `0.125rem solid ${theme.vars.palette.role.primary}`, outlineOffset: '0.125rem' },
+});
 
 const rowDescriptionSx: SxProps<Theme> = (theme: Theme) => ({ ...clampSx, color: theme.vars.palette.text.primary });
 

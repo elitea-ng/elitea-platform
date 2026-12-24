@@ -48,6 +48,12 @@ export interface SaveSourcesInput {
   readonly sourceIds: readonly string[];
 }
 
+/** The minimum interval as saved: a number when it is one (what the job reads), else as it was. */
+function savedMinutes(text: string): number | string {
+  const minutes = Number(text);
+  return Number.isInteger(minutes) ? minutes : text;
+}
+
 /**
  * The settings a save writes: the existing ones with a new `sources` list, and
  * `source_configs` narrowed to the sources that remain.
@@ -71,6 +77,12 @@ export function settingsWithSources(
     if (config.filePatterns !== '') entry['file_patterns'] = config.filePatterns;
     if (config.excludePatterns !== '') entry['exclude_patterns'] = config.excludePatterns;
     if (config.preset !== '') entry['preset'] = config.preset;
+    // The refresh setting survives a change to the list of sources: only the
+    // entry of a removed source goes. Saved as the JSON `true` the job reads.
+    if (config.autoRefresh) entry['auto_refresh'] = true;
+    if (config.minIntervalMinutes !== '') entry['min_interval_minutes'] = savedMinutes(config.minIntervalMinutes);
+    if (config.refreshReason !== '') entry['auto_refresh_reason'] = config.refreshReason;
+    if (config.refreshCheckedAt !== '') entry['auto_refresh_checked_at'] = config.refreshCheckedAt;
     if (Object.keys(entry).length > 0) kept[id] = entry;
   }
   return { ...settings, sources: [...sourceIds], source_configs: kept };

@@ -441,7 +441,7 @@ fn note_element(name: &[u8], info: &mut XmlInfo) {
 /// cell cap needs.
 pub(crate) fn check_xml(bytes: &[u8], l: &Limits) -> Result<XmlInfo> {
     let max_depth = l.max_xml_depth;
-    // quick-xml 0.42 refuses input that is not UTF-8, where 0.41 read it
+    // quick-xml 0.42 and later refuse input that is not UTF-8, where 0.41 read it
     // byte-wise. A part named `.xml` is always gated as XML (a binary renamed
     // `.xml` included), so read it lossily: an invalid byte becomes U+FFFD,
     // which changes no markup, and the depth, DTD and span checks still bound it.

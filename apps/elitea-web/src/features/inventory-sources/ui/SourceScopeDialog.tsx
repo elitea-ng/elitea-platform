@@ -12,8 +12,9 @@
  * source, so a dialog opened for another source starts from that source's
  * saved scope and not from the last draft.
  */
-import { useState } from 'react';
+import { useId, useState } from 'react';
 
+import FormControlLabel from '@mui/material/FormControlLabel';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
@@ -22,8 +23,9 @@ import { t } from '@/shared/i18n';
 import { BannerMessage } from '@/shared/ui/BannerMessage';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { BaseModal } from '@/shared/ui/BaseModal';
+import { BaseSwitch } from '@/shared/ui/BaseSwitch';
 
-import { invalidPatterns, type SourceScope } from '../lib/sourceScope';
+import { invalidPatterns, validInterval, type SourceScope } from '../lib/sourceScope';
 
 const hintSx = { color: 'role.textMuted' } as const;
 
@@ -49,6 +51,8 @@ export function SourceScopeDialog({
 }: SourceScopeDialogProps): React.JSX.Element {
   const [draft, setDraft] = useState<SourceScope>(initial);
   const invalid = [...invalidPatterns(draft.include), ...invalidPatterns(draft.exclude)];
+  const intervalOk = validInterval(draft.minIntervalMinutes);
+  const refreshHintId = useId();
 
   return (
     <BaseModal
@@ -96,6 +100,48 @@ export function SourceScopeDialog({
               setDraft({ ...draft, exclude: event.target.value });
             }}
           />
+          <FormControlLabel
+            label={t('inventory.scope.autoRefresh', 'Keep the graph up to date with the branch')}
+            control={
+              <BaseSwitch
+                checked={draft.autoRefresh}
+                slotProps={{ input: { 'aria-describedby': refreshHintId } }}
+                onChange={(event) => {
+                  setDraft({ ...draft, autoRefresh: event.target.checked });
+                }}
+              />
+            }
+          />
+          <Typography id={refreshHintId} variant="bodySmall" sx={hintSx} data-testid="inventory-scope-refresh-hint">
+            {t(
+              'inventory.scope.autoRefreshHint',
+              'Off by default. When on, the platform checks the branch on GitHub about every five minutes and starts one incremental ingestion when the branch moved. Updates run with the access of the person who switches this on, which is you when you save it: your project role, your permission to run Inventory and your use of the source credential, checked again at every run. If you lose any of them, updates stop and this row says why. A source that was never ingested is not started automatically. Switching it off keeps the minimum interval.',
+            )}
+          </Typography>
+          {draft.autoRefresh ? (
+            <TextField
+              label={t('inventory.scope.minInterval', 'Minimum minutes between runs')}
+              placeholder="60"
+              value={draft.minIntervalMinutes}
+              size="small"
+              error={!intervalOk}
+              helperText={
+                intervalOk
+                  ? t(
+                      'inventory.scope.minIntervalHint',
+                      'Whole minutes from 15 to 1440. Leave empty for 60. Merges that land meanwhile become one run.',
+                    )
+                  : t(
+                      'inventory.scope.minIntervalInvalid',
+                      'Enter a whole number of minutes from 15 to 1440, or leave it empty.',
+                    )
+              }
+              slotProps={{ htmlInput: { 'data-testid': 'inventory-scope-min-interval', inputMode: 'numeric' } }}
+              onChange={(event) => {
+                setDraft({ ...draft, minIntervalMinutes: event.target.value });
+              }}
+            />
+          ) : null}
           {invalid.length === 0 ? null : (
             <BannerMessage
               variant="error"
@@ -119,7 +165,7 @@ export function SourceScopeDialog({
               variant="contained"
               size="small"
               data-testid="inventory-scope-save"
-              disabled={saving || invalid.length > 0}
+              disabled={saving || invalid.length > 0 || !intervalOk}
               onClick={() => {
                 onSave(draft);
               }}

@@ -46,4 +46,11 @@ describe('DiffView', () => {
     show('', '');
     expect(screen.getByTestId('diff').querySelectorAll('[data-diff-kind]')).toHaveLength(0);
   });
+
+  it('is a named stop for the keyboard, so a long line can be scrolled', () => {
+    show('a', 'b');
+    const region = screen.getByRole('region', { name: 'Changes' });
+    expect(region).toHaveAttribute('tabindex', '0');
+    expect(region).toBe(screen.getByTestId('diff'));
+  });
 });

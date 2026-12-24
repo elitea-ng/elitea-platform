@@ -36,9 +36,9 @@ import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import LinearProgress from '@mui/material/LinearProgress';
-import Snackbar from '@mui/material/Snackbar';
 import Typography from '@mui/material/Typography';
 
+import { ResultToast } from '@/shared/ui/ResultToast';
 import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
@@ -266,22 +266,11 @@ function BrandingPage() {
         onConfirm={pkg.onConfirmPending}
       />
 
-      <Snackbar
-        open={state.toast !== undefined}
-        autoHideDuration={6000}
+      <ResultToast
+        toast={state.toast}
         onClose={state.onDismissToast}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-      >
-        {state.toast === undefined ? undefined : (
-          <Alert
-            severity={state.toast.severity}
-            onClose={state.onDismissToast}
-            data-testid={`branding-toast-${state.toast.severity}`}
-          >
-            {state.toast.message}
-          </Alert>
-        )}
-      </Snackbar>
+        testIds={{ success: 'branding-toast-success', error: 'branding-toast-error' }}
+      />
     </DrawerPage>
   );
 }

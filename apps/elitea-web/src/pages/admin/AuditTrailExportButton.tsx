@@ -27,6 +27,7 @@ import {
   type AuditExportResult,
   type AuditExportSort,
 } from './api/adminAuditExportApi';
+import { ErrorToast } from '@/shared/ui/ErrorToast';
 
 interface AuditTrailExportButtonProps {
   readonly filters: AuditQueryFilters;
@@ -77,12 +78,10 @@ export function AuditTrailExportButton({ filters, viewMode, sort }: AuditTrailEx
           {t('pages.admin.audit.export.json', 'JSON')}
         </MenuItem>
       </Menu>
-      <Snackbar
-        open={failed}
-        autoHideDuration={6000}
+      <ErrorToast
+        message={failed ? t('pages.admin.audit.export.error', 'Failed to export the audit trail.') : undefined}
         onClose={() => setFailed(false)}
-        message={t('pages.admin.audit.export.error', 'Failed to export the audit trail.')}
-        data-testid="admin-audit-export-error"
+        testId="admin-audit-export-error"
       />
       <Snackbar
         open={cut !== null}

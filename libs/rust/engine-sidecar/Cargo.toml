@@ -56,7 +56,7 @@ reqwest = { version = "0.13.5", default-features = false, features = ["rustls"],
 # ring with `telemetry-grpc` (the OTLP/gRPC exporter's), else aws-lc-rs (the
 # one reqwest's `rustls` feature links, the only one the document extractor
 # has).
-rustls = { version = "0.23.46", default-features = false, features = ["std"], optional = true }
+rustls = { version = "0.23.47", default-features = false, features = ["std"], optional = true }
 serde_json = { version = "1.0.154", features = ["preserve_order", "float_roundtrip"], optional = true }
 tokio = { version = "1.54.1", features = ["net"] }
 tokio-stream = { version = "0.1.19", features = ["net", "sync"], optional = true }
