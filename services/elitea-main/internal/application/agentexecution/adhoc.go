@@ -520,11 +520,11 @@ func validateAdhocLLMSettingField(key string, value any) (any, bool) {
 		}
 		return model, true
 	case "model_project_id":
-		integer, ok := positiveCurrentAgentJSONInteger(value)
+		project, ok := jsonAnyID[objectids.ProjectID](value)
 		if !ok {
 			return nil, false
 		}
-		return integer, true
+		return project.String(), true
 	case "max_tokens":
 		integer, ok := currentAgentJSONInteger(value)
 		if !ok || integer == 0 || integer < -1 || integer > math.MaxInt32 {
