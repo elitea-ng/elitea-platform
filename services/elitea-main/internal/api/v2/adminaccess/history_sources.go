@@ -13,10 +13,11 @@ package adminaccess
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"strconv"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -104,21 +105,21 @@ func validNumberID(id string) bool {
 // roleGrantEntry is the wire shape of one assignment change (v2.yaml
 // AdministrationRoleGrant): the fields of R0.10b, and the kind.
 type roleGrantEntry struct {
-	Kind        string    `json:"kind"`
-	ID          int64     `json:"id"`
-	UserID      int32     `json:"user_id"`
-	UserName    *string   `json:"user_name"`
-	UserEmail   *string   `json:"user_email"`
-	RoleName    string    `json:"role_name"`
-	RoleMode    string    `json:"role_mode"`
-	Action      string    `json:"action"`
-	ActorUserID *int32    `json:"actor_user_id"`
-	ActorName   *string   `json:"actor_name"`
-	ActorEmail  *string   `json:"actor_email"`
-	OccurredAt  time.Time `json:"occurred_at"`
-	Reason      *string   `json:"reason"`
-	Source      string    `json:"source"`
-	SourceRef   *string   `json:"source_ref"`
+	Kind        string            `json:"kind"`
+	ID          int64             `json:"id"`
+	UserID      objectids.UserID  `json:"user_id"`
+	UserName    *string           `json:"user_name"`
+	UserEmail   *string           `json:"user_email"`
+	RoleName    string            `json:"role_name"`
+	RoleMode    string            `json:"role_mode"`
+	Action      string            `json:"action"`
+	ActorUserID *objectids.UserID `json:"actor_user_id"`
+	ActorName   *string           `json:"actor_name"`
+	ActorEmail  *string           `json:"actor_email"`
+	OccurredAt  time.Time         `json:"occurred_at"`
+	Reason      *string           `json:"reason"`
+	Source      string            `json:"source"`
+	SourceRef   *string           `json:"source_ref"`
 }
 
 type roleGrantHistory struct{ queries *sqlcgen.Queries }
@@ -130,7 +131,7 @@ func (roleGrantHistory) ValidID(id string) bool     { return validNumberID(id) }
 func (s roleGrantHistory) Count(ctx context.Context, filter HistoryFilter) (int64, error) {
 	from, to := periodOf(filter)
 	return s.queries.CountAccessHistoryRoleGrants(ctx, sqlcgen.CountAccessHistoryRoleGrantsParams{
-		UserID: filter.UserID, RoleName: filter.Role, FromTime: from, ToTime: to,
+		UserID: objectids.PGOpt(filter.UserID), RoleName: filter.Role, FromTime: from, ToTime: to,
 	})
 }
 
@@ -138,7 +139,7 @@ func (s roleGrantHistory) Page(ctx context.Context, filter HistoryFilter, bound 
 	from, to := periodOf(filter)
 	beforeTime, beforeID := numberBound(bound)
 	rows, err := s.queries.ListAccessHistoryRoleGrants(ctx, sqlcgen.ListAccessHistoryRoleGrantsParams{
-		UserID: filter.UserID, RoleName: filter.Role, FromTime: from, ToTime: to,
+		UserID: objectids.PGOpt(filter.UserID), RoleName: filter.Role, FromTime: from, ToTime: to,
 		BeforeTime: beforeTime, BeforeID: beforeID, RowLimit: int32(limit),
 	})
 	if err != nil {
@@ -163,28 +164,28 @@ func (s roleGrantHistory) Page(ctx context.Context, filter HistoryFilter, bound 
 // AdministrationElevationHistoryEntry). Reason is null for a caller who may
 // not read it.
 type elevationEntry struct {
-	Kind           string     `json:"kind"`
-	ID             string     `json:"id"`
-	OccurredAt     time.Time  `json:"occurred_at"`
-	UserID         int64      `json:"user_id"`
-	UserName       *string    `json:"user_name"`
-	UserEmail      *string    `json:"user_email"`
-	ActorUserID    int64      `json:"actor_user_id"`
-	ActorName      *string    `json:"actor_name"`
-	ActorEmail     *string    `json:"actor_email"`
-	ApproverUserID *int64     `json:"approver_user_id"`
-	ApproverName   *string    `json:"approver_name"`
-	ApproverEmail  *string    `json:"approver_email"`
-	Level          *string    `json:"level"`
-	Path           string     `json:"path"`
-	State          string     `json:"state"`
-	ReasonCode     string     `json:"reason_code"`
-	Reason         *string    `json:"reason"`
-	RequestedAt    time.Time  `json:"requested_at"`
-	StartedAt      *time.Time `json:"started_at"`
-	EndedAt        *time.Time `json:"ended_at"`
-	EndReason      *string    `json:"end_reason"`
-	ReviewState    *string    `json:"review_state"`
+	Kind           string            `json:"kind"`
+	ID             string            `json:"id"`
+	OccurredAt     time.Time         `json:"occurred_at"`
+	UserID         objectids.UserID  `json:"user_id"`
+	UserName       *string           `json:"user_name"`
+	UserEmail      *string           `json:"user_email"`
+	ActorUserID    objectids.UserID  `json:"actor_user_id"`
+	ActorName      *string           `json:"actor_name"`
+	ActorEmail     *string           `json:"actor_email"`
+	ApproverUserID *objectids.UserID `json:"approver_user_id"`
+	ApproverName   *string           `json:"approver_name"`
+	ApproverEmail  *string           `json:"approver_email"`
+	Level          *string           `json:"level"`
+	Path           string            `json:"path"`
+	State          string            `json:"state"`
+	ReasonCode     string            `json:"reason_code"`
+	Reason         *string           `json:"reason"`
+	RequestedAt    time.Time         `json:"requested_at"`
+	StartedAt      *time.Time        `json:"started_at"`
+	EndedAt        *time.Time        `json:"ended_at"`
+	EndReason      *string           `json:"end_reason"`
+	ReviewState    *string           `json:"review_state"`
 }
 
 type elevationHistory struct {
@@ -206,7 +207,7 @@ func (elevationHistory) ValidID(id string) bool {
 func (s elevationHistory) Count(ctx context.Context, filter HistoryFilter) (int64, error) {
 	from, to := periodOf(filter)
 	return s.queries.CountAccessHistoryElevations(ctx, sqlcgen.CountAccessHistoryElevationsParams{
-		UserID: filter.UserID, FromTime: from, ToTime: to,
+		UserID: objectids.PGOpt(filter.UserID), FromTime: from, ToTime: to,
 	})
 }
 
@@ -222,7 +223,7 @@ func (s elevationHistory) Page(ctx context.Context, filter HistoryFilter, bound 
 	from, to := periodOf(filter)
 	beforeTime, beforeID := uuidBound(bound)
 	rows, err := s.queries.ListAccessHistoryElevations(ctx, sqlcgen.ListAccessHistoryElevationsParams{
-		UserID: filter.UserID, FromTime: from, ToTime: to,
+		UserID: objectids.PGOpt(filter.UserID), FromTime: from, ToTime: to,
 		BeforeTime: beforeTime, BeforeID: beforeID, RowLimit: int32(limit),
 	})
 	if err != nil {
@@ -271,7 +272,7 @@ type centralOverrideEntry struct {
 	Kind           string               `json:"kind"`
 	ID             int64                `json:"id"`
 	OccurredAt     time.Time            `json:"occurred_at"`
-	ActorUserID    *int32               `json:"actor_user_id"`
+	ActorUserID    *objectids.UserID    `json:"actor_user_id"`
 	ActorName      *string              `json:"actor_name"`
 	ActorEmail     *string              `json:"actor_email"`
 	Source         *string              `json:"source"`
@@ -296,7 +297,7 @@ func (centralOverrideHistory) Matches(filter HistoryFilter) bool { return filter
 func (s centralOverrideHistory) Count(ctx context.Context, filter HistoryFilter) (int64, error) {
 	from, to := periodOf(filter)
 	return s.queries.CountAccessHistoryCentralOverrides(ctx, sqlcgen.CountAccessHistoryCentralOverridesParams{
-		UserID: filter.UserID, FromTime: from, ToTime: to,
+		UserID: objectids.PGOpt(filter.UserID), FromTime: from, ToTime: to,
 	})
 }
 
@@ -304,7 +305,7 @@ func (s centralOverrideHistory) Page(ctx context.Context, filter HistoryFilter, 
 	from, to := periodOf(filter)
 	beforeTime, beforeID := numberBound(bound)
 	rows, err := s.queries.ListAccessHistoryCentralOverrides(ctx, sqlcgen.ListAccessHistoryCentralOverridesParams{
-		UserID: filter.UserID, FromTime: from, ToTime: to,
+		UserID: objectids.PGOpt(filter.UserID), FromTime: from, ToTime: to,
 		BeforeTime: beforeTime, BeforeID: beforeID, RowLimit: int32(limit),
 	})
 	if err != nil {
@@ -349,7 +350,7 @@ type accessReviewEntry struct {
 	Kind           string                              `json:"kind"`
 	ID             int64                               `json:"id"`
 	OccurredAt     time.Time                           `json:"occurred_at"`
-	ActorUserID    *int32                              `json:"actor_user_id"`
+	ActorUserID    *objectids.UserID                   `json:"actor_user_id"`
 	ActorName      *string                             `json:"actor_name"`
 	ActorEmail     *string                             `json:"actor_email"`
 	Source         *string                             `json:"source"`
@@ -372,7 +373,7 @@ func (accessReviewHistory) Matches(filter HistoryFilter) bool { return filter.Ro
 func (s accessReviewHistory) Count(ctx context.Context, filter HistoryFilter) (int64, error) {
 	from, to := periodOf(filter)
 	return s.queries.CountAccessHistoryAccessReviews(ctx, sqlcgen.CountAccessHistoryAccessReviewsParams{
-		UserID: filter.UserID, FromTime: from, ToTime: to,
+		UserID: objectids.PGOpt(filter.UserID), FromTime: from, ToTime: to,
 	})
 }
 
@@ -380,7 +381,7 @@ func (s accessReviewHistory) Page(ctx context.Context, filter HistoryFilter, bou
 	from, to := periodOf(filter)
 	beforeTime, beforeID := numberBound(bound)
 	rows, err := s.queries.ListAccessHistoryAccessReviews(ctx, sqlcgen.ListAccessHistoryAccessReviewsParams{
-		UserID: filter.UserID, FromTime: from, ToTime: to,
+		UserID: objectids.PGOpt(filter.UserID), FromTime: from, ToTime: to,
 		BeforeTime: beforeTime, BeforeID: beforeID, RowLimit: int32(limit),
 	})
 	if err != nil {
