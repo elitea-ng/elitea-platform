@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -184,6 +185,39 @@ func TestProcessBatch_UndecodableIsTermed(t *testing.T) {
 	}
 	if tx.upsertRan {
 		t.Error("poison message must not reach the store")
+	}
+}
+
+// A delta whose user_id is not the GUID of a person is terminated whole: it is
+// not stored under no person and not under another one.
+func TestProcessBatch_UnreadableUserIsTermed(t *testing.T) {
+	for name, user := range map[string]string{
+		"an old number": `7`,
+		"number text":   `"7"`,
+		"upper case":    `"0000000A-0000-0000-0000-000000000007"`,
+		"the nil GUID":  `"00000000-0000-0000-0000-000000000000"`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, tx := newConsumerWith(nil)
+			good := validDelta()
+			good.Usage = dims(intPtr(7), "gpt-4o", 1, 2)
+			raw, err := json.Marshal(good)
+			if err != nil {
+				t.Fatal(err)
+			}
+			body := strings.Replace(string(raw), `"user_id":"`+objectids.UserIDFromTestNumber(7).String()+`"`, `"user_id":`+user, 1)
+			if body == string(raw) {
+				t.Fatalf("the fixture has no user_id to replace: %s", raw)
+			}
+			m := rawMsg(body)
+			c.processBatch(context.Background(), []Message{m})
+			if m.term.Load() != 1 || m.acks.Load() != 0 || m.naks.Load() != 0 {
+				t.Errorf("term=%d ack=%d nak=%d, want the message terminated", m.term.Load(), m.acks.Load(), m.naks.Load())
+			}
+			if tx.upsertRan {
+				t.Error("the delta reached the store")
+			}
+		})
 	}
 }
 
