@@ -17,6 +17,16 @@ describe('KpiCard', () => {
     expect(getByText('12')).toBeInTheDocument();
   });
 
+  it('paints the value in the text role', () => {
+    const { getByText } = renderWithTheme(
+      <KpiCard
+        label="TEAM"
+        value="12"
+      />,
+    );
+    expect(getComputedStyle(getByText('12')).color).toBe('var(--el-palette-role-text)');
+  });
+
   it('renders an optional valueSuffix', () => {
     const { getByText } = renderWithTheme(
       <KpiCard

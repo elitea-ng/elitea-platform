@@ -170,6 +170,9 @@ describe('AnalyticsUserDetailed', () => {
     );
     expect(await findByText('Agent One')).toBeInTheDocument();
     expect(getByText('search')).toBeInTheDocument();
+    const count = getByText('search').nextElementSibling as HTMLElement;
+    expect(count).toHaveTextContent('2');
+    expect(getComputedStyle(count).color).toBe('var(--el-palette-role-textMuted)');
     expect(queryByText('Models Used')).not.toBeInTheDocument();
   });
 
