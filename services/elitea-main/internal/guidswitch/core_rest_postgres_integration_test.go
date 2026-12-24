@@ -2,6 +2,7 @@ package guidswitch_test
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -51,6 +52,11 @@ INSERT INTO elitea_marketplace.listing_signals_daily (listing_id, version_id, da
   (3, 0, '2026-12-01', 1, 1, 0, 0, 0), (3, 2, '2026-12-01', 1, 1, 0, 0, 0);
 INSERT INTO p_1.conversation_skills (conversation_id, listing_id, listing_version_id, pinned_by) VALUES (1, 2, 1, 1);
 UPDATE p_1.application_versions SET meta = '{"origin_listing_id": 1, "origin_version_id": 1}' WHERE id = 2;
+-- A narrowing detaches toolkits (one of them is gone), and a hire names the listing version in its evidence.
+INSERT INTO elitea_lifecycle.agent_workforce_proposals (project_id, application_id, kind, stage, source, proposed_by_user_id, rationale, narrowing, evidence, evidence_digest, applied)
+  VALUES (1, 2, 'demote', 'demote', 'person', 1, 'r', '{"remove_toolkit_ids": [1, 99]}', '{}', repeat('a', 64), '{"narrowing": {"remove_toolkit_ids": [1]}}');
+INSERT INTO elitea_lifecycle.agent_workforce_proposals (project_id, kind, source, proposer_application_id, execution_id, rationale, evidence, evidence_digest, listing_id, listing_version_id, payload)
+  VALUES (1, 'hire_listing', 'workforce_manager', 2, 'exec-1', 'r', '{"listing_id": 1, "version_id": 1}', repeat('b', 64), 1, 1, '{}');
 
 -- A decision of moderation names a key of the catalogue, and a mention an agent.
 INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at) VALUES
@@ -67,11 +73,25 @@ INSERT INTO elitea_runtime.external_condition_rate_budgets (credential_key, wind
 -- A run whose scope names a project that is gone.
 INSERT INTO elitea_runtime.execution_jobs (execution_id, generation, command_id, tenant_id, resource_project_id, projection_project_id, actor_id, principal_ref, capability_id, capability_version, input_bundle_id, request_digest, idempotency_scope, idempotency_key)
   VALUES ('exec-2', 1, 'cmd-2', '1', 2, 1, '1', 'p', 'agent.execute.application.v1', '1', 'bundle', decode(repeat('00', 32), 'hex'), '9/9/1', 'k2');
+INSERT INTO p_1.chat_message_group (conversation_id) VALUES (1);
 
+-- The ids that a chat keeps in its metadata: the participant it was started for, the editor test, the
+-- heartbeat, the fork source. And the project in the context of a message.
+UPDATE p_1.chat_conversations SET meta = '{"is_hidden": true, "heartbeat_application_id": 2,
+  "single_participant": {"entity_name": "application", "entity_meta": {"id": 2, "project_id": 1},
+                         "entity_settings": {"version_id": 2, "llm_settings": {"model_project_id": 1}}},
+  "editor_test": {"project_id": 1, "application_id": 1, "application_version_id": 2, "actor_id": "1"},
+  "forked_from": {"conversation_id": 1, "message_id": 3}}' WHERE id = 1;
+INSERT INTO p_1.chat_conversations (name, author_id, meta) VALUES
+  ('toolkit chat', 1, '{"single_participant": {"entity_name": "toolkit", "entity_meta": {"id": 1, "project_id": 1}}}');
+INSERT INTO p_1.chat_message_items (item_type, order_index) VALUES ('context', 0);
+INSERT INTO p_1.chat_messages_context (id, context_data, context_type) SELECT id, '{"user_id": 1, "project_id": 1}', 'x' FROM p_1.chat_message_items;
+
+-- The rows above wrote tombstones of their own; the test wants only the two below.
+DELETE FROM p_1.chat_sync_tombstones;
 -- Tombstones of the chat sync: a chat that is gone keeps its uuid, and a group has a number.
 INSERT INTO p_1.chat_sync_tombstones (kind, entity_id, entity_uuid) VALUES
   ('conversation', 55, '11111111-1111-4111-8111-111111111111'), ('message_group', 3, '22222222-2222-4222-8222-222222222222');
-INSERT INTO p_1.chat_message_group (conversation_id) VALUES (1);
 `
 
 // childRow is seeded on its own: its parents are not worth a chain of rows.
@@ -155,6 +175,23 @@ func TestSwitchOfTheMarketplaceAndTheRestOfTheCore(t *testing.T) {
 	require.Equal(t, []string{"1", "2"}, column(t, pool, `SELECT version_number::text FROM elitea_marketplace.listing_versions WHERE listing_id = 3 ORDER BY version_number`))
 	require.Zero(t, scalar[int](t, pool, `SELECT count(*) FROM elitea_marketplace.listing_versions WHERE listing_id <> 3 AND version_number IS NOT NULL`))
 
+	p1 := schemaOf(t, project1)
+	// The metadata of a chat names its objects by GUID, and the kind of the participant decides what an id is.
+	require.JSONEq(t, fmt.Sprintf(`{"is_hidden": true, "heartbeat_application_id": %q,
+	  "single_participant": {"entity_name": "application", "entity_meta": {"id": %[1]q, "project_id": %[2]q},
+	                         "entity_settings": {"version_id": %[3]q, "llm_settings": {"model_project_id": %[2]q}}},
+	  "editor_test": {"project_id": %[2]q, "application_id": %[4]q, "application_version_id": %[3]q, "actor_id": "1"},
+	  "forked_from": {"conversation_id": %[5]q, "message_id": 3}}`, app2p1, project1, hiredVersion, app1p1, chat1),
+		guid(`SELECT meta::text FROM `+p1+`.chat_conversations WHERE name <> 'toolkit chat'`))
+	require.JSONEq(t, fmt.Sprintf(`{"single_participant": {"entity_name": "toolkit", "entity_meta": {"id": %q, "project_id": %q}}}`, tool1p1, project1),
+		guid(`SELECT meta::text FROM `+p1+`.chat_conversations WHERE name = 'toolkit chat'`))
+	require.JSONEq(t, fmt.Sprintf(`{"user_id": 1, "project_id": %q}`, project1), guid(`SELECT context_data::text FROM `+p1+`.chat_messages_context`))
+
+	// The toolkits of a narrowing, and the listing version of a hire in its evidence.
+	require.JSONEq(t, fmt.Sprintf(`{"remove_toolkit_ids": [%q]}`, tool1p1), guid(`SELECT narrowing::text FROM elitea_lifecycle.agent_workforce_proposals WHERE kind = 'demote'`), "toolkit 99 does not exist")
+	require.JSONEq(t, fmt.Sprintf(`{"narrowing": {"remove_toolkit_ids": [%q]}}`, tool1p1), guid(`SELECT applied::text FROM elitea_lifecycle.agent_workforce_proposals WHERE kind = 'demote'`))
+	require.JSONEq(t, fmt.Sprintf(`{"listing_id": 1, "version_id": %q}`, twinAppVersion), guid(`SELECT evidence::text FROM elitea_lifecycle.agent_workforce_proposals WHERE kind = 'hire_listing'`), "the listing version keeps the GUID of its twin; the listing keeps its number")
+
 	// Installs, reviews and signals follow the version. An installed team finds its
 	// listing version, and the version number is the one people saw.
 	require.Equal(t, []string{app2p1, skill1p1, team2}, column(t, pool, `SELECT entity_id::text FROM elitea_marketplace.installs ORDER BY entity_kind`))
@@ -182,7 +219,11 @@ func TestSwitchOfTheMarketplaceAndTheRestOfTheCore(t *testing.T) {
 
 	// A chat that was deleted before the switch keeps its uuid in its tombstone.
 	// The tombstone of a message group held a number and is removed.
-	require.Equal(t, []string{"11111111-1111-4111-8111-111111111111"}, column(t, pool, `SELECT entity_id::text FROM `+schemaOf(t, project1)+`.chat_sync_tombstones`))
+	require.Equal(t, []string{"11111111-1111-4111-8111-111111111111"}, column(t, pool, `SELECT entity_id::text FROM `+schemaOf(t, project1)+`.chat_sync_tombstones WHERE kind = 'conversation'`))
+	// A chat whose participant is rewritten tells the clients to read it again: its trigger writes an
+	// access_filter tombstone, with the GUID of the chat.
+	require.Equal(t, 2, scalar[int](t, pool, `SELECT count(DISTINCT entity_id) FROM `+schemaOf(t, project1)+`.chat_sync_tombstones WHERE kind = 'access_filter' AND entity_id = entity_uuid`))
+	require.Zero(t, scalar[int](t, pool, `SELECT count(*) FROM `+schemaOf(t, project1)+`.chat_sync_tombstones WHERE kind = 'message_group'`))
 
 	// The file of old numbers has the versions of the listings, with the listing in
 	// the place of the project.

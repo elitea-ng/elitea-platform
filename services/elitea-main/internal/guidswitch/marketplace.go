@@ -86,6 +86,7 @@ func marketplaceRules() Rules {
 			"project application_versions.meta $.origin_version_id":                   version,
 			"shared elitea_lifecycle.agent_workforce_proposals.applied $..version_id": proposalKind,
 			"shared elitea_lifecycle.agent_workforce_proposals.payload $..version_id": proposalKind,
+			"shared elitea_lifecycle.agent_workforce_proposals.evidence $.version_id": proposalKind,
 			// The evidence of an automatic hire names the listing beside the version.
 			"shared elitea_lifecycle.agent_automatic_actions.evidence $.version_id": `CASE WHEN kind = 'auto_hire' THEN ` + actionKind + ` ELSE 'agent_version' END`,
 		},
@@ -104,6 +105,7 @@ func marketplaceRules() Rules {
 			"project application_versions.meta $.origin_version_id":                   jsonNumber(`meta`, `origin_listing_id`),
 			"shared elitea_lifecycle.agent_workforce_proposals.applied $..version_id": proposalScope,
 			"shared elitea_lifecycle.agent_workforce_proposals.payload $..version_id": proposalScope,
+			"shared elitea_lifecycle.agent_workforce_proposals.evidence $.version_id": proposalScope,
 			"shared elitea_lifecycle.agent_automatic_actions.evidence $.version_id":   `CASE WHEN kind = 'auto_hire' THEN ` + actionScope + ` ELSE project_id END`,
 		},
 	}
