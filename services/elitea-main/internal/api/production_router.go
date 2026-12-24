@@ -271,6 +271,9 @@ func mountReviewedAPIRoutes(r chi.Router, cfg RouterConfig) {
 	}
 	if cfg.CurrentRemoteToolkit != nil {
 		r.Method(http.MethodPost, desktopopsapi.RemoteToolkitPath, cfg.CurrentRemoteToolkit)
+		// The platform MCP server has no saved toolkit, so no toolkit id in its path. Without its
+		// own line the call would reach the toolkit route with "platform_mcp" as the id.
+		r.Method(http.MethodPost, desktopopsapi.RemotePlatformPath, cfg.CurrentRemoteToolkit)
 	}
 	if cfg.CurrentChildTurns != nil {
 		r.Method(http.MethodPost, desktopopsapi.ChildTurnStartPath, cfg.CurrentChildTurns)
