@@ -39,6 +39,9 @@ CREATE TABLE IF NOT EXISTS public.auth_core__token (
     id SERIAL PRIMARY KEY, uuid VARCHAR(36) UNIQUE, expires TIMESTAMP,
     user_id INTEGER, name TEXT
 );
+INSERT INTO public.auth_core__user (id, email, name) VALUES
+    (11, 'user11@example.test', 'User 11'), (12, 'user12@example.test', 'User 12')
+ON CONFLICT (id) DO NOTHING;
 INSERT INTO public.auth_core__token (id, uuid, expires, user_id, name) VALUES
     (501, 'b0b0b0b0-0000-4000-8000-000000000501', NULL, 11, 'ci-token'),
     (502, 'b0b0b0b0-0000-4000-8000-000000000502', NULL, 12, 'old-token');
@@ -393,7 +396,7 @@ SELECT selected_tools::text FROM p_00000000000000000000000000000001.entity_tool_
 	if _, err := pool.Exec(t.Context(), `
 INSERT INTO elitea_lifecycle.permission_trimming_observed
     (tenant_project_id, application_id, item_kind, item_key, first_seen_at, last_seen_at)
-VALUES (1, 31, 'tool', '41/51/list_products', now() - interval '60 days', now())`); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000031', 'tool', '41/51/list_products', now() - interval '60 days', now())`); err != nil {
 		t.Fatal(err)
 	}
 	later, err := NewPermissionTrimming(newCredentialReviewTestStore(t, pool, now.Add(40*24*time.Hour),

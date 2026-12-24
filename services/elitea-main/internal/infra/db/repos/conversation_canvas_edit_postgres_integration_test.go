@@ -29,11 +29,13 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // seedCanvas puts one canvas on a fresh tenant and answers its uuid, the
 // message group it belongs to, and the conversation that holds it.
-func seedCanvas(t *testing.T, pool *pgxpool.Pool) (canvasUUID string, groupID, conversationID int) {
+func seedCanvas(t *testing.T, pool *pgxpool.Pool) (canvasUUID string, groupID int, conversationID objectids.ConversationID) {
 	t.Helper()
 	const seeded = "before CANVAS BODY after"
 	const startsAt, endsAt = 7, 18
@@ -66,7 +68,7 @@ func seedCanvas(t *testing.T, pool *pgxpool.Pool) (canvasUUID string, groupID, c
 	return canvasUUID, groupID, conversationID
 }
 
-func conversationName(t *testing.T, pool *pgxpool.Pool, conversationID int) string {
+func conversationName(t *testing.T, pool *pgxpool.Pool, conversationID objectids.ConversationID) string {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
