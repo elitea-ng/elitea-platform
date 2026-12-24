@@ -31,11 +31,10 @@ package audit
 // as from a prune anchor (package chainlink decides, for every verifier).
 
 import (
+	"bytes"
 	"context"
-	"encoding/hex"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -421,25 +420,39 @@ type ChainSeries struct {
 }
 
 const (
-	chainClosedToSQL = `SELECT closed_to, last_hash FROM elitea_runtime.audit_events_chain_heads WHERE partition_key = $1`
-	// chainOpeningSQL reads the reason of the first row of the successor, where
-	// the switch wrote the hash of the closing event of the old chain.
-	chainOpeningSQL = `
-SELECT e.reason FROM elitea_runtime.audit_events_chain c
-  JOIN centry.audit_events e ON e.id = c.audit_id
- WHERE c.partition_key = $1 AND c.partition_seq = 1`
+	chainSwitchStoredSQL = `SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'elitea_runtime.audit_events_chain_heads'::regclass AND attname = 'closed_to' AND NOT attisdropped)`
+	chainClosedToSQL     = `SELECT closed_to, last_hash FROM elitea_runtime.audit_events_chain_heads WHERE partition_key = $1`
+	// chainOpeningSQL reads the previous hash of the first link of the
+	// successor: the switch starts its head at the hash of the closing event of
+	// the old chain, so the link hash covers it.
+	chainOpeningSQL = `SELECT prev_hash FROM elitea_runtime.audit_events_chain WHERE partition_key = $1 AND partition_seq = 1`
 )
 
 // VerifyChainSeries verifies the old chain and, when the switch closed it, the
 // chain it goes on in, and that the second starts at the end of the first.
 // limit applies to each partition (0: DefaultChainVerifyRows).
 func VerifyChainSeries(ctx context.Context, db ChainDB, limit int64, keys chainlink.KeySource) (ChainSeries, error) {
+	return VerifyChainSeriesFrom(ctx, db, 0, limit, keys)
+}
+
+// VerifyChainSeriesFrom is VerifyChainSeries with the walk of the old chain
+// starting at partition_seq from (0: the prune anchor), to continue a walk
+// that a limit stopped. The successor is always walked from its start.
+func VerifyChainSeriesFrom(ctx context.Context, db ChainDB, from, limit int64, keys chainlink.KeySource) (ChainSeries, error) {
 	var series ChainSeries
-	first, err := VerifyChainPartition(ctx, db, ChainPartition, 0, limit, keys)
+	first, err := VerifyChainPartition(ctx, db, ChainPartition, from, limit, keys)
 	series.Reports = append(series.Reports, first)
 	if err != nil || first.Break != nil || first.Truncated {
 		series.Break = first.Break
 		return series, err
+	}
+	// A database before shared 0432 has no closed_to: nothing was closed.
+	var switched bool
+	if err := db.QueryRow(ctx, chainSwitchStoredSQL).Scan(&switched); err != nil {
+		return series, fmt.Errorf("check the audit chain successor: %w", err)
+	}
+	if !switched {
+		return series, nil
 	}
 	var closedTo *string
 	var last []byte
@@ -457,21 +470,22 @@ func VerifyChainSeries(ctx context.Context, db ChainDB, limit int64, keys chainl
 	}
 	if next.PrunedThrough >= 1 {
 		// Retention removed the first event of the new chain, which held the
-		// name of the old one. Each chain verifies; their join is not shown.
+		// link to the old one. Each chain verifies; their join is not shown.
 		return series, nil
 	}
-	var reason *string
-	switch err := db.QueryRow(ctx, chainOpeningSQL, *closedTo).Scan(&reason); {
+	var prev []byte
+	switch err := db.QueryRow(ctx, chainOpeningSQL, *closedTo).Scan(&prev); {
 	case errors.Is(err, pgx.ErrNoRows):
 		series.Break = &securityaudit.Break{PartitionSeq: 1, Reason: "the chain that '" + ChainPartition + "' is closed to has no first event"}
 		return series, nil
 	case err != nil:
-		return series, fmt.Errorf("read the first event of the successor: %w", err)
+		return series, fmt.Errorf("read the first link of the successor: %w", err)
 	}
 	// The head of the old chain is the closing event, which was its last row
-	// before the switch wrote the first row of the new one.
-	if reason == nil || !strings.Contains(*reason, "closed_by:"+hex.EncodeToString(last)) {
-		series.Break = &securityaudit.Break{PartitionSeq: 1, Reason: "the first event of the new chain does not name the last event of the old chain"}
+	// before the switch wrote the first row of the new one. The link's hash
+	// covers prev, and the walk above checked the hash.
+	if !bytes.Equal(prev, last) {
+		series.Break = &securityaudit.Break{PartitionSeq: 1, Reason: "the first event of the new chain does not follow the last event of the old chain"}
 		return series, nil
 	}
 	series.Linked = true

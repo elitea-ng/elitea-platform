@@ -430,6 +430,25 @@ func (e SecurityEvent) InProject(project uuid.UUID) SecurityEvent {
 // (the partition is the nil GUID), where a number 0 was written before.
 func (e SecurityEvent) OnPlatform() SecurityEvent { return e.InProject(uuid.Nil) }
 
+// successorChain is the event on the chain the closed partition of a number is
+// closed to: the project's GUID, or the platform chain for partition 0. ok is
+// false for an event already on a GUID chain, for a closure that names no chain
+// (a deleted project is closed to the nil GUID) and for a key that is not a
+// GUID.
+func (e SecurityEvent) successorChain(partition, closedTo string) (SecurityEvent, bool) {
+	if e.GUIDChain {
+		return e, false
+	}
+	next, err := uuid.Parse(closedTo)
+	if err != nil || next.String() != closedTo {
+		return e, false
+	}
+	if next == uuid.Nil && partition != PartitionKeyFor(0) {
+		return e, false
+	}
+	return e.InProject(next), true
+}
+
 // PlatformPartitionGUID is the partition key of the platform chain after the
 // switch.
 const PlatformPartitionGUID = "00000000-0000-0000-0000-000000000000"

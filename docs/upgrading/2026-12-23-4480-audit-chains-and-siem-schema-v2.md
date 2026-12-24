@@ -13,4 +13,4 @@ project field. There is no period with both versions.
 **What to do.** Before the switch: wait until every audit event is delivered and every export position has caught up
 (the switch refuses to close otherwise, with no override). Change rules to read `tenant.project_id` as text and to
 accept `elitea.audit.v2`. Update `tools/audit-export-verify` (it accepts a GUID partition). After the switch: keep the
-mapping file with your evidence. Migration `0432` of this branch is renumbered at the merge.
+mapping file with your evidence.

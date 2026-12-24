@@ -169,6 +169,82 @@ VALUES ($1, '0', 2, 'link_mismatch', 'test-break') ON CONFLICT DO NOTHING`, Stre
 	}
 }
 
+// ADR-0068: across the switch the admin audit stream's checkpoint names the
+// chain the cursor's last event is in, with that chain's length and head, the
+// chain check anchors there (no false break at the join), and the receiver's
+// script over what the server sent finds both chains complete.
+func TestAdminCheckpointFollowsTheChainAcrossTheSwitch(t *testing.T) {
+	pool := newExportPool(t)
+	ctx := context.Background()
+	const nilGUID = "00000000-0000-0000-0000-000000000000"
+	signer := testCheckpointSigner()
+	published, _ := signer.PublicKeys()
+	a := &keepingSink{name: "cp_switch"}
+	relay := newRelay(t, pool, a, func(c *AuditEventsConfig) {
+		c.Sinks = []Sink{a}
+		c.FromBeginning = true
+		c.BatchSize = 50
+		c.Chain.Signer = signer
+		c.CheckpointInterval = time.Nanosecond
+	})
+	insertAudit(t, pool, 3, 0)
+	drainEach(t, relay, []recordSink{a}, 3)
+	if n, err := relay.Checkpoint(ctx); err != nil || n != 1 {
+		t.Fatalf("checkpoint before the switch: %d, %v", n, err)
+	}
+
+	// What the switch does to the chain: '0' is closed to the nil GUID, whose
+	// head starts at the hash of the last row of '0'.
+	for _, statement := range []string{
+		`UPDATE elitea_runtime.audit_events_chain_heads SET closed_to = '` + nilGUID + `' WHERE partition_key = '0'`,
+		`INSERT INTO elitea_runtime.audit_events_chain_heads (partition_key, last_hash, pruned_hash)
+SELECT '` + nilGUID + `', last_hash, last_hash FROM elitea_runtime.audit_events_chain_heads WHERE partition_key = '0'`,
+	} {
+		if _, err := pool.Exec(ctx, statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	insertAudit(t, pool, 2, 0)
+	drainEach(t, relay, []recordSink{a}, 2)
+	if n, err := relay.Checkpoint(ctx); err != nil || n != 1 {
+		t.Fatalf("checkpoint after the switch: %d, %v", n, err)
+	}
+	cps := a.checkpoints()
+	first, second := cps[0].Details.(CheckpointDetails), cps[len(cps)-1].Details.(CheckpointDetails)
+	if first.Partition != "0" || second.Partition != nilGUID || second.Length == nil || *second.Length != 2 {
+		t.Fatalf("checkpoints name %q then %q (length %v), want '0' then the nil GUID with length 2", first.Partition, second.Partition, second.Length)
+	}
+	if err := VerifyCheckpoint(published, cps[len(cps)-1], second); err != nil {
+		t.Fatalf("the checkpoint after the switch: %v", err)
+	}
+	var broken int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.audit_export_chain_state WHERE stream = $1`, StreamAdminAudit).Scan(&broken); err != nil || broken != 0 {
+		t.Fatalf("the chain check recorded %d breaks at the join: %v", broken, err)
+	}
+	for _, e := range a.all() {
+		if e.EventType != EventTypeCheckpoint && e.Chain == nil {
+			t.Fatalf("event %s has no chain", e.Ref())
+		}
+	}
+
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Log("node not on PATH: the receiver script is tested by tools/audit-export-verify/verify.test.mjs")
+		return
+	}
+	dir := t.TempDir()
+	keyFile := filepath.Join(dir, "keys.json")
+	writeJSON(t, keyFile, map[string]any{"keys": []map[string]string{{
+		"id": signer.id, "created": "2026-12-01T00:00:00Z", "public_key": publicPEM(t, published[0].Key),
+	}}})
+	script := filepath.Join("..", "..", "..", "..", "tools", "audit-export-verify", "verify.mjs")
+	file := filepath.Join(dir, "a.ndjson")
+	writeNDJSON(t, file, a.all())
+	if out, err := exec.Command(node, script, "--keys", keyFile, "--chain-links", file).CombinedOutput(); err != nil {
+		t.Fatalf("the receiver over what the server sent across the switch: %v\n%s", err, out)
+	}
+}
+
 func TestAMissingCheckpointKeyRaisesOneDropAndExportGoesOn(t *testing.T) {
 	pool := newExportPool(t)
 	ctx := context.Background()

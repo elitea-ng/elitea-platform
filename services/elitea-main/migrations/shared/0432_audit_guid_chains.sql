@@ -20,8 +20,9 @@
 --                     security_audit_heads): the partition that goes on where
 --                     this one stopped. NULL until the switch closes the chain.
 --                     The audit_events trigger writes to the partition that '0'
---                     is closed to; the appender of the security audit refuses
---                     to write to a closed partition.
+--                     is closed to; the appender of the security audit moves a write
+--                     to a closed partition to its closed_to chain, and refuses
+--                     it when closed_to is the nil GUID of a deleted project.
 --   project_guid      on centry.audit_events: the GUID of the project of a row
 --                     written after the switch. project_id keeps the old number
 --                     of the old rows, hashed as before.
@@ -35,9 +36,10 @@
 --                     match by the GUID or by the number (a number still holds
 --                     the old evidence, which carries numbers).
 --   security_signal_chain_closures
---                     one row for each ledger partition the switch closed: what
---                     the partition was called, the GUID of its project and the
---                     SHA-256 of the file of old numbers. Append-only.
+--                     one row for each ledger partition at the switch: what
+--                     the partition was called, the GUID of its project, the
+--                     SHA-256 of the file of old numbers and the position of the
+--                     chain then. A record, not a stop. Append-only.
 --
 -- LOCKS. centry.audit_events gets a nullable column without a default (the
 -- catalog only) and a partial index that holds no row yet. The heads are tiny.
@@ -94,7 +96,7 @@ BEGIN
             EXECUTE format('ALTER TABLE elitea_runtime.security_audit_heads ADD CONSTRAINT security_audit_heads_closed_to_check CHECK (closed_to IS NULL OR closed_to ~ %L)', '^' || guid_re || '$');
         END IF;
         COMMENT ON COLUMN elitea_runtime.security_audit_heads.closed_to IS
-            'ADR-0068: set once by the switch, after the closing event. The appender refuses to write to a closed partition.';
+            'ADR-0068: set once by the switch, after the closing event. The appender moves a write to its closed_to chain; for a deleted project (nil GUID) it refuses.';
     END IF;
 END
 $$;
@@ -534,7 +536,7 @@ CREATE INDEX IF NOT EXISTS legal_holds_active_guid_ix
 END
 $$;
 
--- ── The ledger of security signals: what the switch closed ─────────────────
+-- ── The ledger of security signals: the position at the switch ─────────────────
 
 CREATE TABLE IF NOT EXISTS elitea_runtime.security_signal_chain_closures (
     partition      text        PRIMARY KEY CHECK (partition ~ '^(0|[1-9][0-9]{0,18})$'),
@@ -546,7 +548,7 @@ CREATE TABLE IF NOT EXISTS elitea_runtime.security_signal_chain_closures (
     closed_at      timestamptz NOT NULL DEFAULT clock_timestamp()
 );
 COMMENT ON TABLE elitea_runtime.security_signal_chain_closures IS
-    'ADR-0068: one row for each ledger partition at the switch: its name (the old project number), the GUID the number became, and the position and hash where the chain stopped. Written once by elitea-migrate. The signed epoch links of the ledger are not written by the switch (it holds no signing key).';
+    'ADR-0068: one row for each ledger partition at the switch: its name (the old project number), the GUID the number became, and the position and hash of the chain at the switch. It is a record, not a stop: the ledger goes on under the old numbers until its writer moves to GUIDs (#4475). Written once by elitea-migrate. The signed epoch links of the ledger are not written by the switch (it holds no signing key).';
 
 CREATE OR REPLACE FUNCTION elitea_runtime.security_signal_chain_closures_frozen()
 RETURNS trigger LANGUAGE plpgsql AS $fn$

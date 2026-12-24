@@ -38,6 +38,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
 // auditTable is the one table this file reads. Qualified with the shared
@@ -110,6 +111,12 @@ func parseAuditFilters(r *http.Request) auditFilters {
 // an unknown `via` (400 audit.via_unknown).
 func parseAuditRequest(w http.ResponseWriter, r *http.Request) (auditFilters, bool) {
 	filters := parseAuditFilters(r)
+	// A project that is neither a number nor a canonical GUID selects nothing;
+	// ignoring it would show every project's rows.
+	if raw := r.URL.Query().Get("project_id"); raw != "" && filters.projectID == nil && filters.projectGUID == nil {
+		apierr.Write(w, apierr.BadRequest("project_id must be a project number or a GUID in lower case with hyphens"))
+		return auditFilters{}, false
+	}
 	if reversedDateRange(filters.dateFrom, filters.dateTo) {
 		writeInvalidDateRange(w)
 		return auditFilters{}, false

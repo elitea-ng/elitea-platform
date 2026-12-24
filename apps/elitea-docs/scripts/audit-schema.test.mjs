@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it } from 'node:test';
@@ -69,6 +69,15 @@ describe('security signal types page', () => {
       for (const r of type.default_severity) {
         assert.ok(row.includes(`\`${r.severity}\``), `${type.type}: severity ${r.severity} is not on the page`);
       }
+    }
+  });
+
+  it('names only libs/ paths that exist', () => {
+    // A path ends at a file extension or a version directory; a trailing slash is a folder.
+    const paths = [...PAGE_TEXT.matchAll(/libs\/[A-Za-z0-9_./-]+/g)].map((m) => m[0].replace(/[.,;:]+$/, ''));
+    assert.ok(paths.length >= 4, 'the page names no libs/ path any more');
+    for (const path of paths) {
+      assert.ok(existsSync(new URL(`../../../${path}`, import.meta.url)), `the page names ${path}, which does not exist`);
     }
   });
 });

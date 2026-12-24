@@ -6,15 +6,19 @@ package guidswitch_test
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/guidswitch"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -186,14 +190,32 @@ INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, reason, cre
 		}
 	}
 
-	// The old partitions take no event any more; the chain of the GUID does.
+	// A writer that still names a number (until #4475) goes on the chain its
+	// partition is closed to: the project's GUID, or the platform's. A project
+	// that no longer exists has no chain, so its event is refused.
 	appender, err := securityaudit.NewPostgresAppender("test/audit")
 	require.NoError(t, err)
-	tx, err := pool.Begin(ctx)
-	require.NoError(t, err)
-	err = appender.Append(ctx, tx, securityaudit.SecurityEvent{Type: securityaudit.TypeConfigChanged, TenantProjectID: 1, Action: "config.test", Effect: securityaudit.EffectAllow})
-	require.ErrorIs(t, err, securityaudit.ErrChainClosed)
-	require.NoError(t, tx.Rollback(ctx))
+	appendOld := func(project int64) error {
+		tx, err := pool.Begin(ctx)
+		require.NoError(t, err)
+		defer func() { _ = tx.Rollback(ctx) }()
+		if err := appender.Append(ctx, tx, securityaudit.SecurityEvent{Type: securityaudit.TypeConfigChanged, TenantProjectID: project, Action: "config.test", Effect: securityaudit.EffectAllow}); err != nil {
+			return err
+		}
+		return tx.Commit(ctx)
+	}
+	require.NoError(t, appendOld(1))
+	require.NoError(t, appendOld(0))
+	require.ErrorIs(t, appendOld(99), securityaudit.ErrChainClosed)
+	require.EqualValues(t, 2, scalar[int64](t, pool, `SELECT last_seq FROM elitea_runtime.security_audit_heads WHERE partition_key = $1`, projectGUID))
+	require.EqualValues(t, 2, scalar[int64](t, pool, `SELECT last_seq FROM elitea_runtime.security_audit_heads WHERE partition_key = $1`, guidswitch.NilGUID))
+	require.EqualValues(t, 2, scalar[int64](t, pool, `SELECT last_seq FROM elitea_runtime.security_audit_heads WHERE partition_key = '0'`), "the old chain did not move")
+	for _, partition := range []string{projectGUID, guidswitch.NilGUID} {
+		r, err := securityaudit.VerifyPartitionAcknowledging(ctx, pool, securityaudit.SourceOutbox, partition, 1, nil)
+		require.NoError(t, err)
+		require.Nil(t, r.Break)
+		require.EqualValues(t, 2, r.Checked)
+	}
 
 	// The ledger of signals: one closure row for each head. Run chains: a count.
 	require.Equal(t, scalar[int](t, pool, `SELECT count(*) FROM elitea_runtime.security_signal_heads`), scalar[int](t, pool, `SELECT count(*) FROM elitea_runtime.security_signal_chain_closures`))
@@ -365,4 +387,52 @@ func (lateWriter) Units(context.Context, *guidswitch.Env) ([]guidswitch.Unit, er
 			Type: securityaudit.TypeConfigChanged, TenantProjectID: 1, Action: "config.late", Effect: securityaudit.EffectAllow,
 		})
 	}}}, nil
+}
+
+// The route of the audit chain verification, over a database the switch has
+// run on: it walks the old chain, then the one it is closed to, and names a
+// change in either of them.
+func TestTheVerifyRouteWalksBothAdminChainsAfterTheSwitch(t *testing.T) {
+	pool, _, _, _ := runtimeDatabases(t)
+	ctx := context.Background()
+	for _, action := range []string{"GET /a", "GET /b"} {
+		exec(t, pool, `INSERT INTO centry.audit_events (event_type, action, project_id) VALUES ('api', $1, 1)`, action)
+	}
+	oldRows := scalar[int](t, pool, `SELECT count(*) FROM centry.audit_events`)
+	o, _ := auditOptions(t, pool)
+	require.NoError(t, guidswitch.Run(ctx, pool, platformmigrations.IDColumns, o))
+	exec(t, pool, `INSERT INTO centry.audit_events (event_type, action) VALUES ('api', 'GET /later')`)
+
+	router := chi.NewRouter()
+	router.Get("/elitea_core/audit_chain_verify/administration", eliteacore.NewHandler(pool).AuditChainVerify)
+	verify := func() (int, map[string]any) {
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/elitea_core/audit_chain_verify/administration", nil))
+		var body map[string]any
+		require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &body))
+		return recorder.Code, body
+	}
+
+	code, body := verify()
+	require.Equal(t, http.StatusOK, code, "%v", body)
+	require.Equal(t, true, body["ok"], "%v", body)
+	require.Equal(t, guidswitch.NilGUID, body["partition"], "the answer is for the chain the old one goes on in")
+	// The old rows and their closing row, then the opening row and the later one.
+	require.EqualValues(t, oldRows+1+2, body["checked"], "%v", body)
+
+	// A change in the old chain is found although the walk goes on after it.
+	exec(t, pool, `ALTER TABLE centry.audit_events DISABLE TRIGGER audit_events_append_only`)
+	exec(t, pool, `UPDATE centry.audit_events SET action = 'GET /forged' WHERE action = 'GET /a'`)
+	exec(t, pool, `ALTER TABLE centry.audit_events ENABLE TRIGGER audit_events_append_only`)
+	code, body = verify()
+	require.Equal(t, http.StatusOK, code)
+	require.Equal(t, false, body["ok"], "%v", body)
+	exec(t, pool, `ALTER TABLE centry.audit_events DISABLE TRIGGER audit_events_append_only`)
+	exec(t, pool, `UPDATE centry.audit_events SET action = 'GET /a' WHERE action = 'GET /forged'`)
+	exec(t, pool, `UPDATE centry.audit_events SET action = 'GET /changed' WHERE action = 'GET /later'`)
+	exec(t, pool, `ALTER TABLE centry.audit_events ENABLE TRIGGER audit_events_append_only`)
+	code, body = verify()
+	require.Equal(t, http.StatusOK, code)
+	require.Equal(t, false, body["ok"], "a change in the new chain: %v", body)
+	require.Equal(t, guidswitch.NilGUID, body["partition"])
 }

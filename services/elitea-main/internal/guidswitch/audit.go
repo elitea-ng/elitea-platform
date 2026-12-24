@@ -300,8 +300,10 @@ func sumOrNone(sum string) string {
 //  2. the closing row goes into the old chain, which verifies up to and with it;
 //  3. the old head is marked closed to the nil GUID, and the head of the new
 //     chain is created;
-//  4. the first row of the new chain names the hash of the closing row, so the
-//     two chains are one for the verifier (audit.VerifyChainSeries).
+//  4. the head of the new chain starts at the hash of the closing row, so the
+//     first link of the new chain is hashed over it and the two chains are one
+//     for the verifier (audit.VerifyChainSeries). The text of the first row
+//     (closed_by) is for people; it is not what the verifier trusts.
 func closeAdminChain(ctx context.Context, tx pgx.Tx) (map[string]any, error) {
 	exists, err := tableExists(ctx, tx, "centry.audit_events")
 	if err != nil || !exists {
@@ -342,7 +344,13 @@ UPDATE elitea_runtime.audit_events_chain_heads SET closed_to = $1, updated_at = 
 	}
 	// The head of the new chain exists before its first row, so the trigger
 	// finds it; the row itself is chained by the trigger of the table.
-	if _, err := tx.Exec(ctx, `INSERT INTO elitea_runtime.audit_events_chain_heads (partition_key) VALUES ($1) ON CONFLICT (partition_key) DO NOTHING`, NilGUID); err != nil {
+	// The head starts at the hash of the closing row (last_hash and the prune
+	// anchor), so the first link of the new chain is sha256(closing hash ||
+	// row): the join of the two chains is inside the hash chain, not in a text
+	// column.
+	if _, err := tx.Exec(ctx, `
+INSERT INTO elitea_runtime.audit_events_chain_heads (partition_key, last_hash, pruned_hash) VALUES ($1, $2, $2)
+ON CONFLICT (partition_key) DO NOTHING`, NilGUID, closingHash); err != nil {
 		return nil, fmt.Errorf("create the head of the new admin audit chain: %w", err)
 	}
 	if _, err := tx.Exec(ctx, `
@@ -364,7 +372,9 @@ VALUES ('admin_task', $1, $2, $3, $4, $5, false)`,
 //     with no override, because the rows are chained under a number and their
 //     export after the switch is not defined;
 //  2. the closing event goes into the old partition;
-//  3. the partition is marked closed, so the appender refuses a late writer;
+//  3. the partition is marked closed, so a late writer that names the number is
+//     moved by the appender to the chain the partition is closed to (refused for
+//     a project that is gone);
 //  4. the first event of the new partition names the hash of the closing event.
 //
 // A project that no longer exists has no new chain: its event says "none" and
@@ -488,12 +498,15 @@ SELECT h.partition_key, m.guid::text
 	return map[string]any{"closed": len(partitions), "opened": opened, "mapping_sha256": sumOrNone(sum)}, nil
 }
 
-// closeSignalLedger records the closing of the ledger of security signals, which
+// closeSignalLedger records the position of the ledger of security signals at
+// the switch. It is a record, not a stop: nothing refuses a later append, and the
+// ledger goes on under the old numbers until the writer moves to GUIDs (#4475).
+// The ledger of security signals
 // has one chain for each project, named by its number. The ledger is evidence
 // and is not rewritten. The switch does not append to it either: its epochs are
 // linked with a signature of the checkpoint key (ADR-0058), and the command
 // holds no key. It writes one row for each partition: what the chain was called,
-// the GUID the number became, and where it stopped. The ledger writer opens
+// the GUID the number became, and where it was at the switch. The ledger writer opens
 // the chains of the GUIDs with the signed link in the story that types the
 // project ids of the signals (#4475, internal/securitysignal/ledger.go).
 func closeSignalLedger(ctx context.Context, tx pgx.Tx) (map[string]any, error) {

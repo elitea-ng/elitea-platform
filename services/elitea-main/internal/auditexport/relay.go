@@ -224,8 +224,9 @@ type streamSpec struct {
 	prepare func(ctx context.Context, db RowQuerier, events []Event) error
 	// chain, when set, is the stream's chain continuity check (E4.8a).
 	chain *chainSource
-	// chainPartition is the one chain partition a position of a stream of
-	// one position covers (admin_audit); a partitioned stream's position
+	// chainPartition is the chain partition a position of a stream of one
+	// position covers (admin_audit: "0", or after the switch the chain "0" is
+	// closed to, see chainpartition.go); a partitioned stream's position
 	// covers its own partition.
 	chainPartition string
 	// checkpointOnly relays read no rows: they only sign checkpoints over
