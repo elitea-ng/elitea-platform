@@ -25,10 +25,6 @@
 // tagged them `ghcr.io/elitea-ng/<name>:kind-guid`. This script pulls the
 // release's published images and tags them `:kind`, which is the tag the old
 // release's own deploy/kind/values-kind.yaml and kind-stack.sh expect.
-//
-// The API checks that need the server stories of ADR-0068 (a GUID in a path,
-// the constant 401 of the old webhook address) run only with
-// GUID_UPGRADE_CONTRACT=1. Without it each is reported as "not run" and counted.
 
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -77,7 +73,6 @@ const NS = "elitea";
 const RELEASE = "elitea";
 const CTX = `kind-${CLUSTER}`;
 const NEW_TAG = process.env.GUID_UPGRADE_NEW_TAG ?? "kind-guid";
-const CONTRACT = process.env.GUID_UPGRADE_CONTRACT === "1";
 // What the documented command carries: a value that fits the window of a seeded
 // kind database with room to spare. The log of A2 prints the real estimate.
 const TIMEOUT = process.env.GUID_UPGRADE_HELM_TIMEOUT ?? "75m";
@@ -392,15 +387,8 @@ async function assertConverted(report, collector, label, before, { onlyLast = fa
 }
 
 async function assertContract(report, guid, label, seededKeys) {
-  const why = "GUID_UPGRADE_CONTRACT is not 1: a GUID in a path and the constant 401 of the old webhook address are server stories of ADR-0068 that this build may not have";
-  if (!CONTRACT) {
-    report.skip(`${label}: the objects of project 1 are listed by its GUID`, why);
-    report.skip(`${label}: an old number gets the answer of a GUID that does not exist`, why);
-    report.skip(`${label}: the old trigger address answers 401, as an unknown webhook does`, why);
-    return;
-  }
   const byGuid = await wikiKeys(guid);
-  report.check(`${label}: the objects of project 1 are listed by its GUID`, byGuid.status === 200 && byGuid.keys.length >= Math.min(1, seededKeys.length), `${byGuid.status}, ${byGuid.keys.length} keys`);
+  report.check(`${label}: the objects of project 1 are listed by its GUID`, byGuid.status === 200 && byGuid.keys.length >= seededKeys.length, `${byGuid.status}, ${byGuid.keys.length} keys, ${seededKeys.length} before the upgrade`);
   const byNumber = await wikiKeys(PROJECT);
   const unknown = await wikiKeys(randomGuid());
   report.check(`${label}: an old number gets the answer of a GUID that does not exist`, sameAnswer({ status: byNumber.status, body: byNumber.body }, { status: unknown.status, body: unknown.body }), `${byNumber.status} against ${unknown.status}`);
