@@ -4988,8 +4988,12 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				if runCaps.checker != nil {
 					tierCaps = runCaps.checker
 				}
+				tierCapsHandler := v2runcaps.NewTierCapsHandler(tierCaps)
 				r.With(projectPermission("models.applications.application.details")).
-					Get(v2runcaps.TierCapsPath, v2runcaps.NewTierCapsHandler(tierCaps).Read)
+					Get(v2runcaps.TierCapsPath, tierCapsHandler.Read)
+				// An agent that has no id yet (getNewAgentRunCaps).
+				r.With(projectPermission("models.applications.application.details")).
+					Get(v2runcaps.TierCapsNewAgentPath, tierCapsHandler.Read)
 				r.With(projectPermission(overrideCapPermission)).
 					Post(v2runcaps.ProjectPath, runCaps.override.Grant)
 				if cfg.AppsRepo != nil {

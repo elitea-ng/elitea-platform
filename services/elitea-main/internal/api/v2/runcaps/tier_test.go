@@ -70,6 +70,27 @@ func TestTierCapsReadOfANewAgentAsksForApplicationZero(t *testing.T) {
 	}
 }
 
+// getNewAgentRunCaps: an agent that has no id yet has no application segment at
+// all; the tier is the one of the nil GUID, which is a new agent.
+func TestTierCapsReadOfAnAgentWithNoIDAsksForTheNilGUID(t *testing.T) {
+	reader := &fakeTierCaps{}
+	router := chi.NewRouter()
+	router.Get("/elitea_core"+runcaps.TierCapsNewAgentPath, runcaps.NewTierCapsHandler(reader).Read)
+	for path, want := range map[string]int{
+		"/elitea_core/run_caps/prompt_lib/00000000-0000-0000-0000-000000000007": http.StatusOK,
+		"/elitea_core/run_caps/prompt_lib/7":                                    http.StatusNotFound,
+	} {
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path, nil))
+		if recorder.Code != want {
+			t.Errorf("%s = %d %s, want %d", path, recorder.Code, recorder.Body, want)
+		}
+	}
+	if reader.project != 7 || reader.application != 0 {
+		t.Errorf("the reader saw %d/%d, want project 7 and the nil agent", reader.project, reader.application)
+	}
+}
+
 func TestTierCapsReadRefusesABadIDAndReportsAFailedRead(t *testing.T) {
 	for path, want := range map[string]int{
 		"/elitea_core/run_caps/prompt_lib/x/00000000-0000-0000-0000-000000000001":  http.StatusNotFound,

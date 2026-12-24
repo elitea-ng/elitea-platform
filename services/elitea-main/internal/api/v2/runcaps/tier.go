@@ -3,6 +3,7 @@ package runcaps
 // The tier caps read (issue 3137):
 //
 //	GET /api/v2/elitea_core/run_caps/prompt_lib/{projectID}/{applicationID}
+//	GET /api/v2/elitea_core/run_caps/prompt_lib/{projectID}   (an agent not saved yet)
 //	-> {"tier": "low", "caps": {"max_tool_calls": 200, "max_model_turns": 0,
 //	    "max_records_read": 0, "max_spend": 0}}
 //
@@ -10,8 +11,9 @@ package runcaps
 // the author's own meta.run_caps, so an author sees the ceiling before a save
 // or an import refuses a cap above it (RUN_CAP_ABOVE_TIER). A cap of 0 is no
 // cap. applicationID 0 is an agent not yet saved, whose tier is low: the tier
-// the save check and the import apply to a new agent. The router gates the
-// route on the agent read permission.
+// the save check and the import apply to a new agent: it has no id, so the
+// second route above names it by having none (getNewAgentRunCaps). The router
+// gates both routes on the agent read permission.
 
 import (
 	"context"
@@ -29,6 +31,10 @@ import (
 
 // TierCapsPath is the route pattern, relative to /api/v2/elitea_core.
 const TierCapsPath = "/run_caps/prompt_lib/{projectID}/{applicationID}"
+
+// TierCapsNewAgentPath is the route of an agent that has no id yet, relative to
+// /api/v2/elitea_core. It answers the tier of a new agent.
+const TierCapsNewAgentPath = "/run_caps/prompt_lib/{projectID}"
 
 // TierCapsReader is *workerruncaps.Checker.
 type TierCapsReader interface {
@@ -73,12 +79,16 @@ func (h *TierCapsHandler) Read(w http.ResponseWriter, r *http.Request) {
 		apierr.WriteStatus(w, http.StatusNotFound, "project not found")
 		return
 	}
-	// "new" or no agent yet is the nil GUID; any other text that is no GUID is
-	// an agent nobody has.
-	applicationID, err := objectids.ParseApplicationID(chi.URLParam(r, "applicationID"))
-	if err != nil {
-		apierr.WriteStatus(w, http.StatusNotFound, "agent not found")
-		return
+	// No agent yet is the nil GUID (the route without an agent, or the nil
+	// GUID itself); any other text that is no GUID is an agent nobody has.
+	var applicationID objectids.ApplicationID
+	if text := chi.URLParam(r, "applicationID"); text != "" {
+		parsed, err := objectids.ParseApplicationID(text)
+		if err != nil {
+			apierr.WriteStatus(w, http.StatusNotFound, "agent not found")
+			return
+		}
+		applicationID = parsed
 	}
 	tier, caps, err := h.reader.TierCaps(r.Context(), projectID, applicationID)
 	if err != nil {
