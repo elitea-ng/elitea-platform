@@ -117,11 +117,11 @@ func TestEntraNeedsItsDependencies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rec := entraServe(h, fakeResolver{}, http.MethodPost, "/credential_consent/entra:start", `{"project_id":7,"authorization_reference":"car_x"}`); rec.Code != http.StatusNotFound {
+	if rec := entraServe(h, fakeResolver{}, http.MethodPost, "/credential_consent/entra:start", `{"project_id":"00000000-0000-0000-0000-000000000007","authorization_reference":"car_x"}`); rec.Code != http.StatusNotFound {
 		t.Fatalf("entra without Entra: %d", rec.Code)
 	}
 	h = entraHandler(t, &entraStore{}, &entraResumer{})
-	if rec := entraServe(h, fakeResolver{}, http.MethodPost, "/credential_consent/jira:start", `{"project_id":7,"agent_binding_id":"a","target_binding_id":"b"}`); rec.Code != http.StatusNotFound {
+	if rec := entraServe(h, fakeResolver{}, http.MethodPost, "/credential_consent/jira:start", `{"project_id":"00000000-0000-0000-0000-000000000007","agent_binding_id":"a","target_binding_id":"b"}`); rec.Code != http.StatusNotFound {
 		t.Fatalf("jira without a flow: %d", rec.Code)
 	}
 }
@@ -132,7 +132,7 @@ func TestEntraCallbackRefusals(t *testing.T) {
 	session := &http.Cookie{Name: browsersession.CookieName,
 		Value: browsersession.CookieValue(base64.RawURLEncoding.EncodeToString(make([]byte, browsersession.IDRandomBytes)))}
 	start := func(h *Handler) (*http.Cookie, string) {
-		rec := entraServe(h, fakeResolver{}, http.MethodPost, "/credential_consent/entra:start", `{"project_id":7,"authorization_reference":"`+entraRef+`"}`)
+		rec := entraServe(h, fakeResolver{}, http.MethodPost, "/credential_consent/entra:start", `{"project_id":"00000000-0000-0000-0000-000000000007","authorization_reference":"`+entraRef+`"}`)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("start: %d %s", rec.Code, rec.Body)
 		}
@@ -178,7 +178,7 @@ func TestEntraCallbackInTwoTabs(t *testing.T) {
 	resumer := &entraResumer{store: store}
 	h := entraHandler(t, store, resumer)
 	start := func() (*http.Cookie, string) {
-		rec := entraServe(h, use, http.MethodPost, "/credential_consent/entra:start", `{"project_id":7,"authorization_reference":"`+entraRef+`"}`)
+		rec := entraServe(h, use, http.MethodPost, "/credential_consent/entra:start", `{"project_id":"00000000-0000-0000-0000-000000000007","authorization_reference":"`+entraRef+`"}`)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("start: %d %s", rec.Code, rec.Body)
 		}

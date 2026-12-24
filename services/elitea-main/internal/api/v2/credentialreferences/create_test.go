@@ -34,11 +34,11 @@ func (l *fakeLocators) Versions(_ context.Context, check LocatorCheck) ([]int64,
 	return versions, versions[len(versions)-1], nil
 }
 
-const vaultLocator = "elitea/projects/7/credentials/jira-prod"
+const vaultLocator = "elitea/projects/00000000-0000-0000-0000-000000000007/credentials/jira-prod"
 
 func createRequest(fields map[string]any) string {
 	body := map[string]any{
-		"project_id": 7, "provider_type": "jira", "target_identity": "https://ACME.atlassian.net/",
+		"project_id": "00000000-0000-0000-0000-000000000007", "provider_type": "jira", "target_identity": "https://ACME.atlassian.net/",
 		"class": "static_secret", "backend": "vault", "locator": vaultLocator,
 	}
 	for key, value := range fields {
@@ -130,10 +130,10 @@ func TestCreateValidatesTheBody(t *testing.T) {
 		"unsupported class":       {"class": "oauth_service"},
 		"bad backend":             {"backend": "s3"},
 		"no locator":              {"locator": nil},
-		"other tenant's path":     {"locator": "elitea/projects/8/credentials/jira-prod"},
-		"climbs out with ..":      {"locator": "elitea/projects/7/credentials/../../8/credentials/jira-prod"},
-		"empty segment":           {"locator": "elitea/projects/7/credentials//jira-prod"},
-		"the prefix alone":        {"locator": "elitea/projects/7/credentials/"},
+		"other tenant's path":     {"locator": "elitea/projects/00000000-0000-0000-0000-000000000008/credentials/jira-prod"},
+		"climbs out with ..":      {"locator": "elitea/projects/00000000-0000-0000-0000-000000000007/credentials/../../00000000-0000-0000-0000-000000000008/credentials/jira-prod"},
+		"empty segment":           {"locator": "elitea/projects/00000000-0000-0000-0000-000000000007/credentials//jira-prod"},
+		"the prefix alone":        {"locator": "elitea/projects/00000000-0000-0000-0000-000000000007/credentials/"},
 		"negative generation":     {"generation": -1},
 		"oauth with a locator":    {"class": "oauth_delegated", "locator": "x", "backend": nil},
 		"oauth with a generation": {"class": "oauth_delegated", "locator": nil, "backend": nil, "generation": 2},

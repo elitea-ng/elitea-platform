@@ -89,7 +89,7 @@ func TestStartDecodesTheBodyAndMapsErrors(t *testing.T) {
 		flow := &fakeFlow{startErr: tc.err}
 		h, _ := New(flow, slog.New(slog.DiscardHandler))
 		rec := serve(t, h, nil, http.MethodPost, "/credential_consent/jira:start",
-			`{"project_id":7,"agent_binding_id":"a","target_binding_id":"b"}`)
+			`{"project_id":"00000000-0000-0000-0000-000000000007","agent_binding_id":"a","target_binding_id":"b"}`)
 		if rec.Code != tc.want {
 			t.Errorf("%v: status %d, want %d", tc.err, rec.Code, tc.want)
 		}
@@ -98,7 +98,7 @@ func TestStartDecodesTheBodyAndMapsErrors(t *testing.T) {
 		}
 	}
 	h, _ := New(&fakeFlow{}, nil)
-	for _, body := range []string{``, `{"project_id":0}`, `{"project_id":7,"extra":1}`, `[]`} {
+	for _, body := range []string{``, `{"project_id":"00000000-0000-0000-0000-000000000000"}`, `{"project_id":"00000000-0000-0000-0000-000000000007","extra":1}`, `[]`} {
 		if rec := serve(t, h, nil, http.MethodPost, "/credential_consent/jira:start", body); rec.Code != http.StatusBadRequest {
 			t.Errorf("body %q: status %d", body, rec.Code)
 		}
@@ -124,7 +124,7 @@ func (f *fakeReferences) Open(_ string, tenantProjectID objectids.ProjectID, use
 // caller; without a reference opener, or for a reference that does not open
 // for the caller, nothing is started.
 func TestStartResolvesAnAuthorizationReference(t *testing.T) {
-	body := `{"project_id":7,"authorization_reference":"mar_x"}`
+	body := `{"project_id":"00000000-0000-0000-0000-000000000007","authorization_reference":"mar_x"}`
 	flow := &fakeFlow{}
 	h, _ := New(flow, nil)
 	if rec := serve(t, h, nil, http.MethodPost, "/credential_consent/mcp:start", body); rec.Code != http.StatusBadRequest || flow.lastStart.UserID != 0 {
