@@ -143,6 +143,10 @@ func convertedTemplateName(ctx context.Context, admin *pgxpool.Pool) (string, er
 	return name, nil
 }
 
+// On wraps the pool of a converted database, so that the helpers of Database
+// (CreateProject, the Seed functions) work for a harness that keeps only a pool.
+func On(pool *pgxpool.Pool) *Database { return &Database{Pool: pool} }
+
 // Schema is the quoted tenant schema of a project, for the text of a statement:
 // fmt.Sprintf("INSERT INTO %s.tags ...", db.Schema(project)).
 func (d *Database) Schema(project objectids.ProjectID) string {

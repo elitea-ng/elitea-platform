@@ -8,9 +8,9 @@ package repos
 // that no longer matches what a deployment applies is worse than a slow one:
 // the suite stays green while production diverges.
 //
-// So this test builds one database the OLD way — CREATE DATABASE, then the
-// seed, then migrate.Runner replays the whole ledgered corpus — and one
-// database the NEW way, from the template. It then reads both catalogs and
+// So this test builds one database on its own — CREATE DATABASE, then the whole
+// ledgered corpus and the conversion in place (dbtest.BuildConverted) — and one
+// database from the template. It then reads both catalogs and
 // compares them line for line.
 //
 // The comparison covers the schema, not a row count: every schema, column with
@@ -36,10 +36,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 // schemaProbes read one catalog aspect each. Every probe must return one text
@@ -220,10 +217,6 @@ func TestPostgresTemplateDatabaseMatchesMigrationReplay(t *testing.T) {
 	if databaseURL == "" {
 		t.Skipf("set %s to run the PostgreSQL 16-18 service-integration test", postgresIntegrationDatabaseURL)
 	}
-	if postgresIntegrationTemplate == "" {
-		t.Fatalf("TestMain did not build the PostgreSQL integration template")
-	}
-
 	ctx, cancel := context.WithTimeout(context.Background(), postgresIntegrationDeadline)
 	defer cancel()
 
@@ -238,8 +231,14 @@ func TestPostgresTemplateDatabaseMatchesMigrationReplay(t *testing.T) {
 	}
 	t.Cleanup(adminPool.Close)
 
+	buildCtx, buildCancel := dbtest.BuildContext(context.Background())
+	template, err := dbtest.EnsureTemplate(buildCtx, adminPool, postgresIntegrationSpec())
+	buildCancel()
+	if err != nil {
+		t.Fatalf("build the PostgreSQL integration template: %v", err)
+	}
 	replayedPool := replayedEquivalencePool(t, adminPool, adminConfig)
-	copiedPool := copiedEquivalencePool(t, adminPool, adminConfig)
+	copiedPool := copiedEquivalencePool(t, adminPool, adminConfig, template)
 
 	replayed := readSchemaSnapshot(t, replayedPool)
 	copied := readSchemaSnapshot(t, copiedPool)
@@ -280,47 +279,40 @@ func TestPostgresTemplateDatabaseMatchesMigrationReplay(t *testing.T) {
 	})
 }
 
-// replayedEquivalencePool builds a database the way this package built one
-// before #425: a plain CREATE DATABASE, then the seed, then a full replay.
+// replayedEquivalencePool builds a database the way the template was built, on
+// its own: a plain CREATE DATABASE, then the migrations and the conversion in
+// place (dbtest.BuildConverted), with no template involved.
 func replayedEquivalencePool(t *testing.T, adminPool *pgxpool.Pool, adminConfig *pgxpool.Config) *pgxpool.Pool {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), postgresIntegrationDeadline)
+	ctx, cancel := dbtest.BuildContext(context.Background())
 	defer cancel()
 
 	name := fmt.Sprintf("elitea_eq_replay_%d_%d", os.Getpid(), time.Now().UnixNano())
 	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+pgx.Identifier{name}.Sanitize()); err != nil {
 		t.Fatalf("create replayed comparison database: %v", err)
 	}
-	pool := openEquivalencePool(t, adminPool, adminConfig, name)
-
-	if _, err := pool.Exec(ctx, postgresIntegrationSeedSQL); err != nil {
-		t.Fatalf("apply seed to the replayed comparison database: %v", err)
+	// The pool opens after the build, so that nothing holds the database while
+	// the command works on it; the drop is registered first.
+	t.Cleanup(func() {
+		dropCtx, dropCancel := context.WithTimeout(context.Background(), postgresIntegrationDeadline)
+		defer dropCancel()
+		_, _ = adminPool.Exec(dropCtx, "DROP DATABASE IF EXISTS "+pgx.Identifier{name}.Sanitize()+" WITH (FORCE)")
+	})
+	if err := dbtest.BuildConverted(ctx, adminPool, name); err != nil {
+		t.Fatalf("build the replayed comparison database: %v", err)
 	}
-	runner := migrate.New(pool, platformmigrations.Files)
-	if err := runner.ApplyShared(ctx); err != nil {
-		t.Fatalf("replay embedded shared migrations: %v", err)
-	}
-	if err := runner.ApplyTenant(ctx, objectids.ProjectIDFromTestNumber(uint64(postgresIntegrationTenant))); err != nil {
-		t.Fatalf("replay embedded tenant migrations: %v", err)
-	}
-	// The template build installs the naive clock probe after the corpus
-	// (dbtest.NaiveClockProbeSQL); the replay does the same, so the two
-	// still differ only where the corpus would.
-	if _, err := pool.Exec(ctx, dbtest.NaiveClockProbeSQL); err != nil {
-		t.Fatalf("install the naive clock probe on the replayed database: %v", err)
-	}
-	return pool
+	return openEquivalencePool(t, adminPool, adminConfig, name)
 }
 
 // copiedEquivalencePool builds a database the way every migrated test now
 // does: one CREATE DATABASE ... TEMPLATE.
-func copiedEquivalencePool(t *testing.T, adminPool *pgxpool.Pool, adminConfig *pgxpool.Config) *pgxpool.Pool {
+func copiedEquivalencePool(t *testing.T, adminPool *pgxpool.Pool, adminConfig *pgxpool.Config, template string) *pgxpool.Pool {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), postgresIntegrationDeadline)
 	defer cancel()
 
 	name := fmt.Sprintf("elitea_eq_copy_%d_%d", os.Getpid(), time.Now().UnixNano())
-	if err := dbtest.CreateFromTemplate(ctx, adminPool, postgresIntegrationTemplate, name); err != nil {
+	if err := dbtest.CreateFromTemplate(ctx, adminPool, template, name); err != nil {
 		t.Fatalf("copy the template into the comparison database: %v", err)
 	}
 	return openEquivalencePool(t, adminPool, adminConfig, name)

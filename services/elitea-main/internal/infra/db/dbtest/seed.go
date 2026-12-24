@@ -56,6 +56,10 @@ type AgentSeed struct {
 	// Status is the status of the version ("draft" by default).
 	Status       string
 	Instructions string
+	// Description is the description of the agent (none by default).
+	Description string
+	// LLMSettings is the JSON of the model settings of the version ("{}").
+	LLMSettings json.RawMessage
 	// AuthorID is the user that made it (DefaultUserID by default).
 	AuthorID int64
 }
@@ -84,19 +88,22 @@ func (d *Database) SeedAgent(t testing.TB, project objectids.ProjectID, seed Age
 	if seed.AuthorID == 0 {
 		seed.AuthorID = DefaultUserID
 	}
+	if len(seed.LLMSettings) == 0 {
+		seed.LLMSettings = json.RawMessage(`{}`)
+	}
 	ctx, cancel := seedContext()
 	defer cancel()
 	schema := d.Schema(project)
 	var agent Agent
 	if err := d.Pool.QueryRow(ctx, fmt.Sprintf(
-		`INSERT INTO %s.applications (id, name, owner_id, created_at, updated_at) VALUES (COALESCE($1::uuid, gen_random_uuid()), $2, $3, (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc')) RETURNING id`, schema),
-		optional(seed.ID), seed.Name, project).Scan(&agent.ID); err != nil {
+		`INSERT INTO %s.applications (id, name, description, owner_id, created_at, updated_at) VALUES (COALESCE($1::uuid, gen_random_uuid()), $2, NULLIF($4, ''), $3, (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc')) RETURNING id`, schema),
+		optional(seed.ID), seed.Name, project, seed.Description).Scan(&agent.ID); err != nil {
 		t.Fatalf("dbtest: seed agent %s: %v", seed.Name, err)
 	}
 	if err := d.Pool.QueryRow(ctx, fmt.Sprintf(
-		`INSERT INTO %s.application_versions (id, application_id, name, status, author_id, agent_type, instructions, created_at)
-VALUES (COALESCE($1::uuid, gen_random_uuid()), $2, $3, $4, $5, $6, $7, (now() AT TIME ZONE 'utc')) RETURNING id`, schema),
-		optional(seed.VersionID), agent.ID, seed.VersionName, seed.Status, seed.AuthorID, seed.Type, seed.Instructions).Scan(&agent.VersionID); err != nil {
+		`INSERT INTO %s.application_versions (id, application_id, name, status, author_id, agent_type, instructions, llm_settings, created_at)
+VALUES (COALESCE($1::uuid, gen_random_uuid()), $2, $3, $4, $5, $6, $7, $8, (now() AT TIME ZONE 'utc')) RETURNING id`, schema),
+		optional(seed.VersionID), agent.ID, seed.VersionName, seed.Status, seed.AuthorID, seed.Type, seed.Instructions, seed.LLMSettings).Scan(&agent.VersionID); err != nil {
 		t.Fatalf("dbtest: seed version of agent %s: %v", seed.Name, err)
 	}
 	return agent
@@ -106,7 +113,7 @@ VALUES (COALESCE($1::uuid, gen_random_uuid()), $2, $3, $4, $5, $6, $7, (now() AT
 type ToolkitSeed struct {
 	ID objectids.ToolkitID
 	// Name is "toolkit" and Type is "github" by default.
-	Name, Type string
+	Name, Type, Description string
 	// Settings is the JSON of the toolkit's settings ("{}" by default).
 	Settings json.RawMessage
 	AuthorID int64
@@ -131,9 +138,9 @@ func (d *Database) SeedToolkit(t testing.TB, project objectids.ProjectID, seed T
 	defer cancel()
 	var id objectids.ToolkitID
 	if err := d.Pool.QueryRow(ctx, fmt.Sprintf(
-		`INSERT INTO %s.elitea_tools (id, name, type, owner_id, author_id, settings, created_at)
-VALUES (COALESCE($1::uuid, gen_random_uuid()), $2, $3, $4, $5, $6, (now() AT TIME ZONE 'utc')) RETURNING id`, d.Schema(project)),
-		optional(seed.ID), seed.Name, seed.Type, project, seed.AuthorID, seed.Settings).Scan(&id); err != nil {
+		`INSERT INTO %s.elitea_tools (id, name, type, description, owner_id, author_id, settings, created_at)
+VALUES (COALESCE($1::uuid, gen_random_uuid()), $2, $3, NULLIF($7, ''), $4, $5, $6, (now() AT TIME ZONE 'utc')) RETURNING id`, d.Schema(project)),
+		optional(seed.ID), seed.Name, seed.Type, project, seed.AuthorID, seed.Settings, seed.Description).Scan(&id); err != nil {
 		t.Fatalf("dbtest: seed toolkit %s: %v", seed.Name, err)
 	}
 	return id
@@ -147,8 +154,10 @@ type SkillSeed struct {
 	// Instructions is "do it" by default.
 	Name, VersionName, Description, Instructions string
 	// Status is the status of the version ("draft" by default).
-	Status   string
-	AuthorID int64
+	Status string
+	// VersionMeta is the JSON of the meta of the version ("{}" by default).
+	VersionMeta json.RawMessage
+	AuthorID    int64
 }
 
 // Skill is a seeded skill with its version.
@@ -168,6 +177,9 @@ func (d *Database) SeedSkill(t testing.TB, project objectids.ProjectID, seed Ski
 	if seed.AuthorID == 0 {
 		seed.AuthorID = DefaultUserID
 	}
+	if len(seed.VersionMeta) == 0 {
+		seed.VersionMeta = json.RawMessage(`{}`)
+	}
 	ctx, cancel := seedContext()
 	defer cancel()
 	schema := d.Schema(project)
@@ -178,9 +190,9 @@ func (d *Database) SeedSkill(t testing.TB, project objectids.ProjectID, seed Ski
 		t.Fatalf("dbtest: seed skill %s: %v", seed.Name, err)
 	}
 	if err := d.Pool.QueryRow(ctx, fmt.Sprintf(
-		`INSERT INTO %s.skill_versions (id, skill_id, name, instructions, status, author_id, created_at)
-VALUES (COALESCE($1::uuid, gen_random_uuid()), $2, $3, $4, $5, $6, (now() AT TIME ZONE 'utc')) RETURNING id`, schema),
-		optional(seed.VersionID), skill.ID, seed.VersionName, seed.Instructions, seed.Status, seed.AuthorID).Scan(&skill.VersionID); err != nil {
+		`INSERT INTO %s.skill_versions (id, skill_id, name, instructions, status, author_id, meta, created_at)
+VALUES (COALESCE($1::uuid, gen_random_uuid()), $2, $3, $4, $5, $6, $7, (now() AT TIME ZONE 'utc')) RETURNING id`, schema),
+		optional(seed.VersionID), skill.ID, seed.VersionName, seed.Instructions, seed.Status, seed.AuthorID, seed.VersionMeta).Scan(&skill.VersionID); err != nil {
 		t.Fatalf("dbtest: seed version of skill %s: %v", seed.Name, err)
 	}
 	return skill
@@ -189,8 +201,12 @@ VALUES (COALESCE($1::uuid, gen_random_uuid()), $2, $3, $4, $5, $6, (now() AT TIM
 // ChatSeed describes a chat (a conversation).
 type ChatSeed struct {
 	ID objectids.ConversationID
-	// Name is "chat" by default.
-	Name string
+	// Name is "chat" and Source is "elitea" by default.
+	Name, Source string
+	// Instructions are the instructions of the chat (none by default).
+	Instructions string
+	// Meta is the JSON of the meta of the chat ("{}" by default).
+	Meta json.RawMessage
 	// Shared makes the chat visible to the project (private by default).
 	Shared   bool
 	AuthorID int64
@@ -202,6 +218,12 @@ func (d *Database) SeedChat(t testing.TB, project objectids.ProjectID, seed Chat
 	if seed.Name == "" {
 		seed.Name = "chat"
 	}
+	if seed.Source == "" {
+		seed.Source = "elitea"
+	}
+	if len(seed.Meta) == 0 {
+		seed.Meta = json.RawMessage(`{}`)
+	}
 	if seed.AuthorID == 0 {
 		seed.AuthorID = DefaultUserID
 	}
@@ -209,8 +231,9 @@ func (d *Database) SeedChat(t testing.TB, project objectids.ProjectID, seed Chat
 	defer cancel()
 	var id objectids.ConversationID
 	if err := d.Pool.QueryRow(ctx, fmt.Sprintf(
-		`INSERT INTO %s.chat_conversations (id, name, is_private, author_id, created_at) VALUES (COALESCE($1::uuid, gen_random_uuid()), $2, $3, $4, (now() AT TIME ZONE 'utc')) RETURNING id`, d.Schema(project)),
-		optional(seed.ID), seed.Name, !seed.Shared, seed.AuthorID).Scan(&id); err != nil {
+		`INSERT INTO %s.chat_conversations (id, name, is_private, author_id, source, instructions, meta, created_at)
+VALUES (COALESCE($1::uuid, gen_random_uuid()), $2, $3, $4, $5, NULLIF($6, ''), $7, (now() AT TIME ZONE 'utc')) RETURNING id`, d.Schema(project)),
+		optional(seed.ID), seed.Name, !seed.Shared, seed.AuthorID, seed.Source, seed.Instructions, seed.Meta).Scan(&id); err != nil {
 		t.Fatalf("dbtest: seed chat %s: %v", seed.Name, err)
 	}
 	return id
@@ -218,9 +241,11 @@ func (d *Database) SeedChat(t testing.TB, project objectids.ProjectID, seed Chat
 
 // ConfigurationSeed describes a configuration row of a project.
 type ConfigurationSeed struct {
+	// UUID is the uuid of the row; zero lets the database choose one.
+	UUID objectids.ObjectID
 	// Title is the unique title ("configuration" by default), Type "x", Section
-	// "credentials".
-	Title, Type, Section string
+	// "credentials". Label is shown to people (empty: none).
+	Title, Type, Section, Label string
 	// Data is the JSON of the data ("{}" by default).
 	Data     json.RawMessage
 	Shared   bool
@@ -252,9 +277,9 @@ func (d *Database) SeedConfiguration(t testing.TB, project objectids.ProjectID, 
 	defer cancel()
 	var configuration Configuration
 	if err := d.Pool.QueryRow(ctx, fmt.Sprintf(
-		`INSERT INTO %s.configuration (project_id, elitea_title, type, section, data, shared, author_id, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, (now() AT TIME ZONE 'utc')) RETURNING id, uuid`, d.Schema(project)),
-		project, seed.Title, seed.Type, seed.Section, seed.Data, seed.Shared, seed.AuthorID).Scan(&configuration.ID, &configuration.UUID); err != nil {
+		`INSERT INTO %s.configuration (uuid, project_id, elitea_title, type, section, data, shared, author_id, label, created_at)
+VALUES (COALESCE($1::uuid, gen_random_uuid()), $2, $3, $4, $5, $6, $7, $8, NULLIF($9, ''), (now() AT TIME ZONE 'utc')) RETURNING id, uuid`, d.Schema(project)),
+		optional(seed.UUID), project, seed.Title, seed.Type, seed.Section, seed.Data, seed.Shared, seed.AuthorID, seed.Label).Scan(&configuration.ID, &configuration.UUID); err != nil {
 		t.Fatalf("dbtest: seed configuration %s: %v", seed.Title, err)
 	}
 	return configuration

@@ -129,6 +129,14 @@ func convertedMaterial() (string, error) {
 	return history + "sources " + hex.EncodeToString(hash.Sum(nil)) + "\n", nil
 }
 
+// BuildConverted fills the empty database name, which exists on the server of
+// adminPool, with the converted catalog, the way EnsureTemplate does for a
+// template. A test that compares a copy of the template with an independent
+// build calls it; a test that needs a database calls New.
+func BuildConverted(ctx context.Context, adminPool *pgxpool.Pool, name string) error {
+	return applyConverted(ctx, adminPool, name, ConvertedSpec())
+}
+
 // applyConverted fills the scratch database: the command runs the migrations
 // and the conversion, then the naive clock probe goes on.
 func applyConverted(ctx context.Context, adminPool *pgxpool.Pool, scratchName string, spec Spec) error {
