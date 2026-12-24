@@ -121,11 +121,11 @@ type ResolvedToolkit struct {
 func (r *CredentialResolver) Resolve(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	toolkitID int32,
+	configurationID int32,
 	repository string,
 	branch string,
 ) (ResolvedToolkit, error) {
-	configuration, kind, err := r.repositoryRow(ctx, projectID, toolkitID)
+	configuration, kind, err := r.repositoryRow(ctx, projectID, configurationID)
 	if err != nil {
 		return ResolvedToolkit{}, err
 	}
@@ -159,9 +159,9 @@ func (r *CredentialResolver) Resolve(
 // host's RepoConfigFor). The row is still read, and must still be a
 // repository toolkit of this project.
 func (r *CredentialResolver) Describe(
-	ctx context.Context, projectID objectids.ProjectID, toolkitID int32, repository, branch string,
+	ctx context.Context, projectID objectids.ProjectID, configurationID int32, repository, branch string,
 ) (map[string]any, error) {
-	_, kind, err := r.repositoryRow(ctx, projectID, toolkitID)
+	_, kind, err := r.repositoryRow(ctx, projectID, configurationID)
 	if err != nil {
 		return nil, err
 	}
@@ -172,21 +172,21 @@ func (r *CredentialResolver) Describe(
 // and its repository kind; a row that is absent or not a repository toolkit
 // is ErrToolkitNotResolvable.
 func (r *CredentialResolver) repositoryRow(
-	ctx context.Context, projectID objectids.ProjectID, toolkitID int32,
+	ctx context.Context, projectID objectids.ProjectID, configurationID int32,
 ) (configurationapp.CurrentConfiguration, material.RepositoryKind, error) {
 	if r == nil {
 		return configurationapp.CurrentConfiguration{}, material.RepositoryKind{}, ErrCredentialsUnavailable
 	}
-	if !projectID.Valid() || toolkitID <= 0 {
+	if !projectID.Valid() || configurationID <= 0 {
 		return configurationapp.CurrentConfiguration{}, material.RepositoryKind{}, fmt.Errorf(
-			"%w: project %s toolkit %d", ErrToolkitNotResolvable, projectID, toolkitID)
+			"%w: project %s toolkit %d", ErrToolkitNotResolvable, projectID, configurationID)
 	}
-	configuration, err := r.configurations.Get(ctx, projectID, toolkitID)
+	configuration, err := r.configurations.Get(ctx, projectID, configurationID)
 	if err != nil {
 		if errors.Is(err, configurationapp.ErrCurrentConfigurationNotFound) ||
 			errors.Is(err, configurationapp.ErrInvalidCurrentConfigurationRequest) {
 			return configurationapp.CurrentConfiguration{}, material.RepositoryKind{}, fmt.Errorf(
-				"%w: configuration %d in project %s", ErrToolkitNotResolvable, toolkitID, projectID)
+				"%w: configuration %d in project %s", ErrToolkitNotResolvable, configurationID, projectID)
 		}
 		return configurationapp.CurrentConfiguration{}, material.RepositoryKind{}, fmt.Errorf("%w: %s", ErrCredentialsUnavailable, err)
 	}
@@ -196,7 +196,7 @@ func (r *CredentialResolver) repositoryRow(
 		// descriptor admits four toolkit types and this is not one of them.
 		return configurationapp.CurrentConfiguration{}, material.RepositoryKind{}, fmt.Errorf(
 			"%w: configuration %d is a %q configuration, not a repository toolkit",
-			ErrToolkitNotResolvable, toolkitID, configuration.Type)
+			ErrToolkitNotResolvable, configurationID, configuration.Type)
 	}
 	return configuration, kind, nil
 }
