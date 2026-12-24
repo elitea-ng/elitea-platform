@@ -6200,7 +6200,7 @@ async fn measure_a_64_item_saved_agent_map_at_concurrency_1() {
 }
 
 /// A saved Agent that delegates to a nested saved Agent (application 5,
-/// version 6, the tool `elitea_agent_5_v_6`).
+/// version 6, the tool `elitea_agent_ea20acc06a6ce2bf73c1a6c4`).
 fn delegating_agent() -> Value {
     let mut agent = effectful_agent();
     agent["instructions"] = json!("Delegate the topic to the helper and report its answer.");
@@ -6227,7 +6227,7 @@ fn helper_agent() -> Value {
 fn nested_agent_call_response(call_id: &str, task: &str) -> Response<Body> {
     let arguments = serde_json::to_string(&json!({"task": task})).expect("arguments");
     let raw = format!(
-        "data: {{\"choices\":[{{\"delta\":{{\"tool_calls\":[{{\"index\":0,\"id\":{call_id:?},\"type\":\"function\",\"function\":{{\"name\":\"elitea_agent_5_v_6\",\"arguments\":{arguments:?}}}}}]}},\"finish_reason\":null}}]}}\n\ndata: {{\"choices\":[{{\"delta\":{{}},\"finish_reason\":\"tool_calls\"}}]}}\n\ndata: {{\"choices\":[],\"usage\":{{\"prompt_tokens\":3,\"completion_tokens\":2}}}}\n\ndata: [DONE]\n\n"
+        "data: {{\"choices\":[{{\"delta\":{{\"tool_calls\":[{{\"index\":0,\"id\":{call_id:?},\"type\":\"function\",\"function\":{{\"name\":\"elitea_agent_ea20acc06a6ce2bf73c1a6c4\",\"arguments\":{arguments:?}}}}}]}},\"finish_reason\":null}}]}}\n\ndata: {{\"choices\":[{{\"delta\":{{}},\"finish_reason\":\"tool_calls\"}}]}}\n\ndata: {{\"choices\":[],\"usage\":{{\"prompt_tokens\":3,\"completion_tokens\":2}}}}\n\ndata: [DONE]\n\n"
     );
     test_model_gateway_response(Body::new(Full::<Bytes>::from(raw)))
 }
@@ -6345,7 +6345,7 @@ async fn postgres_map_items_of_a_saved_agent_with_a_nested_saved_agent_keep_thei
 }
 
 /// A saved Agent that delegates to a nested saved pipeline (application 5,
-/// version 6, the tool `elitea_agent_5_v_6`).
+/// version 6, the tool `elitea_agent_ea20acc06a6ce2bf73c1a6c4`).
 fn pipeline_delegating_agent() -> Value {
     let mut agent = delegating_agent();
     agent["instructions"] = json!("Delegate the topic to the helper flow and report its answer.");

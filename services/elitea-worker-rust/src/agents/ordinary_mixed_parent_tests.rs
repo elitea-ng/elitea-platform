@@ -31,9 +31,9 @@ use super::{
 use crate::protocol::node_event::encode_current_node_event_json;
 use crate::toolkits::{McpConnector, McpMaterializationError, RemoteMcpConfig};
 
-const CODER: &str = "elitea_agent_31_v_41";
-const REVIEWER: &str = "elitea_agent_32_v_42";
-const DOCS_WRITER: &str = "elitea_agent_33_v_43";
+const CODER: &str = "elitea_agent_b8da75fd4ad41254fab02070";
+const REVIEWER: &str = "elitea_agent_2fff8df93d84de7cd81251b2";
+const DOCS_WRITER: &str = "elitea_agent_9ab319ba14f3ad33742e9bd7";
 
 /// Answers runtime-context reads by route, any number of times: the token and
 /// the three nested agents' versions.
@@ -816,7 +816,7 @@ async fn an_approved_write_held_by_a_nested_question_is_not_asked_again() {
 /// the generic "Configuration type is not supported."
 #[tokio::test(flavor = "current_thread")]
 async fn a_delegation_past_the_depth_names_the_agent_and_the_tool() {
-    const STYLE_CHECKER: &str = "elitea_agent_34_v_44";
+    const STYLE_CHECKER: &str = "elitea_agent_10222bf6911ca1199b27cf35";
     let harness = Harness::new(vec![
         model_response_for(
             "fixture-model",

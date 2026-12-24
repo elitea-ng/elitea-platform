@@ -506,7 +506,7 @@ async fn the_reported_root_agent_pipeline_tool_mcp_shape_completes() {
         vec![
             TestModelGatewayOutcome::Response(tool_call_response(
                 "p1-call",
-                "elitea_agent_7_v_8",
+                "elitea_agent_0e82efb7b93bb9c8974344cc",
                 &json!({"task":"echo it"}),
             )),
             text("relayed p1"),
@@ -607,7 +607,7 @@ async fn descendant_refused_at_its_hop(mut root_tools: Vec<Value>) {
         vec![
             TestModelGatewayOutcome::Response(tool_call_response(
                 "p1-call",
-                "elitea_agent_7_v_8",
+                "elitea_agent_0e82efb7b93bb9c8974344cc",
                 &json!({"task":"echo it"}),
             )),
             text("p1 was refused"),
@@ -748,7 +748,7 @@ async fn the_delegation_depth_cap_is_unchanged() {
         vec![
             TestModelGatewayOutcome::Response(tool_call_response(
                 "p1-call",
-                "elitea_agent_7_v_8",
+                "elitea_agent_0e82efb7b93bb9c8974344cc",
                 &json!({"task":"echo it"}),
             )),
             text("too deep"),
@@ -848,7 +848,7 @@ async fn an_uncalled_pipeline_tool_with_a_refused_agent_node_does_not_fail_its_a
     let outcome = completed(&fixture, &request).await;
     assert!(outcome.says("no tool needed"), "{outcome:?}");
     assert!(
-        offered_tools(&fixture.captured, 0).contains(&"elitea_agent_7_v_8".to_owned()),
+        offered_tools(&fixture.captured, 0).contains(&"elitea_agent_0e82efb7b93bb9c8974344cc".to_owned()),
         "P2 is still offered, as its refusal"
     );
 }
@@ -861,7 +861,7 @@ async fn a_called_pipeline_tool_with_a_refused_agent_node_answers_the_refusal() 
         vec![
             TestModelGatewayOutcome::Response(tool_call_response(
                 "p2-call",
-                "elitea_agent_7_v_8",
+                "elitea_agent_0e82efb7b93bb9c8974344cc",
                 &json!({"task":"go"}),
             )),
             text("p2 was refused"),
@@ -1954,7 +1954,7 @@ async fn fu353_adhoc_ordinary_root_lends_attachments_to_nested_agent() {
         vec![
             TestModelGatewayOutcome::Response(tool_call_response(
                 "call-nested-1",
-                "elitea_agent_3_v_4",
+                "elitea_agent_51a94c5a8a50dbba37972889",
                 &json!({"task": "check files"}),
             )),
             text("nested done"),

@@ -426,7 +426,7 @@ fn ask_user_tool_call_response_with_id(call_id: &str) -> Response<Body> {
 
 fn nested_agent_call_response() -> Response<Body> {
     let raw = concat!(
-        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_child\",\"type\":\"function\",\"function\":{\"name\":\"elitea_agent_31_v_41\",\"arguments\":\"{\\\"task\\\":\\\"Summarize release risk\\\"}\"}}]},\"finish_reason\":null}]}\n\n",
+        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_child\",\"type\":\"function\",\"function\":{\"name\":\"elitea_agent_b8da75fd4ad41254fab02070\",\"arguments\":\"{\\\"task\\\":\\\"Summarize release risk\\\"}\"}}]},\"finish_reason\":null}]}\n\n",
         "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\n",
         "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":2}}\n\n",
         "data: [DONE]\n\n",
@@ -465,7 +465,7 @@ fn saved_agent_call_response_with_arguments(
 
 fn parallel_nested_agent_call_response() -> Response<Body> {
     let raw = concat!(
-        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_olivia\",\"type\":\"function\",\"function\":{\"name\":\"elitea_agent_31_v_41\",\"arguments\":\"{\\\"task\\\":\\\"Resolve Olivia Lovelace\\\"}\"}},{\"index\":1,\"id\":\"call_sasha\",\"type\":\"function\",\"function\":{\"name\":\"elitea_agent_31_v_41\",\"arguments\":\"{\\\"task\\\":\\\"Resolve Sasha Grey\\\"}\"}}]},\"finish_reason\":null}]}\n\n",
+        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_olivia\",\"type\":\"function\",\"function\":{\"name\":\"elitea_agent_b8da75fd4ad41254fab02070\",\"arguments\":\"{\\\"task\\\":\\\"Resolve Olivia Lovelace\\\"}\"}},{\"index\":1,\"id\":\"call_sasha\",\"type\":\"function\",\"function\":{\"name\":\"elitea_agent_b8da75fd4ad41254fab02070\",\"arguments\":\"{\\\"task\\\":\\\"Resolve Sasha Grey\\\"}\"}}]},\"finish_reason\":null}]}\n\n",
         "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\n",
         "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":2}}\n\n",
         "data: [DONE]\n\n",
@@ -483,7 +483,7 @@ fn parallel_variable_agent_call_response() -> Response<Body> {
     .map(|(index, (id, task, audience))| {
         serde_json::json!({
             "index":index, "id":id, "type":"function", "function": {
-                "name":"elitea_agent_31_v_41",
+                "name":"elitea_agent_b8da75fd4ad41254fab02070",
                 "arguments":serde_json::json!({"task":task,"audience":audience}).to_string()
             }
         })
@@ -498,7 +498,7 @@ fn parallel_variable_agent_call_response() -> Response<Body> {
 
 fn parallel_resolver_call_response() -> Response<Body> {
     let raw = concat!(
-        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_first\",\"type\":\"function\",\"function\":{\"name\":\"elitea_agent_32_v_42\",\"arguments\":\"{\\\"task\\\":\\\"Resolve first name\\\"}\"}},{\"index\":1,\"id\":\"call_last\",\"type\":\"function\",\"function\":{\"name\":\"elitea_agent_32_v_42\",\"arguments\":\"{\\\"task\\\":\\\"Resolve last name\\\"}\"}}]},\"finish_reason\":null}]}\n\n",
+        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_first\",\"type\":\"function\",\"function\":{\"name\":\"elitea_agent_2fff8df93d84de7cd81251b2\",\"arguments\":\"{\\\"task\\\":\\\"Resolve first name\\\"}\"}},{\"index\":1,\"id\":\"call_last\",\"type\":\"function\",\"function\":{\"name\":\"elitea_agent_2fff8df93d84de7cd81251b2\",\"arguments\":\"{\\\"task\\\":\\\"Resolve last name\\\"}\"}}]},\"finish_reason\":null}]}\n\n",
         "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\n",
         "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":2}}\n\n",
         "data: [DONE]\n\n",
@@ -530,12 +530,12 @@ fn recursive_sensitive_outcomes() -> Vec<TestModelGatewayOutcome> {
     vec![
         TestModelGatewayOutcome::Response(saved_agent_call_response(
             "call_orchestrator",
-            "elitea_agent_31_v_41",
+            "elitea_agent_b8da75fd4ad41254fab02070",
             "Resolve Olivia Lovelace",
         )),
         TestModelGatewayOutcome::Response(saved_agent_call_response(
             "call_resolver",
-            "elitea_agent_32_v_42",
+            "elitea_agent_2fff8df93d84de7cd81251b2",
             "Resolve Olivia Lovelace",
         )),
         TestModelGatewayOutcome::Response(mcp_tool_call_response()),
@@ -990,7 +990,7 @@ fn assert_nested_agent_model_requests(captured: &[CapturedModelRequest]) {
         serde_json::from_slice(&captured[0].body).expect("root tool request");
     assert_eq!(
         root_first["tools"][0]["function"]["name"],
-        "elitea_agent_31_v_41"
+        "elitea_agent_b8da75fd4ad41254fab02070"
     );
     let declaration = &root_first["tools"][0]["function"];
     assert!(
@@ -4485,7 +4485,7 @@ async fn duplicate_exact_application_identity_resolves_and_declares_once() {
     let body: serde_json::Value =
         serde_json::from_slice(&captured[0].body).expect("model request JSON");
     assert_eq!(body["tools"].as_array().map(Vec::len), Some(1));
-    assert_eq!(body["tools"][0]["function"]["name"], "elitea_agent_31_v_41");
+    assert_eq!(body["tools"][0]["function"]["name"], "elitea_agent_b8da75fd4ad41254fab02070");
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -5194,7 +5194,7 @@ async fn an_attached_pipeline_is_compiled_and_offered_to_the_model() {
         .collect::<Vec<_>>();
     assert_eq!(
         names,
-        vec!["elitea_agent_31_v_41"],
+        vec!["elitea_agent_b8da75fd4ad41254fab02070"],
         "the attached pipeline must be offered as one callable tool: {}",
         body["tools"]
     );
@@ -5329,8 +5329,8 @@ async fn an_attached_pipeline_leaves_the_agent_children_beside_it_bound() {
     assert_eq!(
         names,
         vec![
-            "elitea_agent_31_v_41".to_owned(),
-            "elitea_agent_32_v_42".to_owned()
+            "elitea_agent_b8da75fd4ad41254fab02070".to_owned(),
+            "elitea_agent_2fff8df93d84de7cd81251b2".to_owned()
         ],
         "both the sub-agent and the pipeline must reach the model: {}",
         body["tools"]
@@ -5364,13 +5364,13 @@ async fn nested_agent_variable_overrides_reach_provider_without_leaking_to_next_
         vec![
             TestModelGatewayOutcome::Response(saved_agent_call_response_with_arguments(
                 "first",
-                "elitea_agent_31_v_41",
+                "elitea_agent_b8da75fd4ad41254fab02070",
                 &serde_json::json!({"task":"First", "audience":"operators", "tone":"brief"}),
             )),
             TestModelGatewayOutcome::Response(text_response("First result.")),
             TestModelGatewayOutcome::Response(saved_agent_call_response_with_arguments(
                 "second",
-                "elitea_agent_31_v_41",
+                "elitea_agent_b8da75fd4ad41254fab02070",
                 &serde_json::json!({"task":"Second", "tone":null}),
             )),
             TestModelGatewayOutcome::Response(text_response("Second result.")),

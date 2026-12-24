@@ -431,7 +431,7 @@ async fn a_nested_agent_offers_its_saved_pipeline_child_as_a_tool_and_runs_it() 
         vec![
             TestModelGatewayOutcome::Response(tool_call_response(
                 "inner-call",
-                "elitea_agent_7_v_8",
+                "elitea_agent_0e82efb7b93bb9c8974344cc",
                 &json!({"task":"inner work"}),
             )),
             text("worker used inner"),
@@ -447,7 +447,7 @@ async fn a_nested_agent_offers_its_saved_pipeline_child_as_a_tool_and_runs_it() 
         .expect("an ordinary Agent with a saved pipeline attachment assembles");
     let browser = collect_pipeline_completion(invocation).await;
     assert!(
-        offered_tools(&captured, 0).contains(&"elitea_agent_7_v_8".to_owned()),
+        offered_tools(&captured, 0).contains(&"elitea_agent_0e82efb7b93bb9c8974344cc".to_owned()),
         "the nested Agent's saved pipeline must be offered as a tool: {:?}",
         offered_tools(&captured, 0)
     );
@@ -557,7 +557,7 @@ async fn an_ordinary_agent_offers_a_static_saved_pipeline_and_continues_it_once(
         &versions,
         vec![TestModelGatewayOutcome::Response(tool_call_response(
             "inner-call",
-            "elitea_agent_7_v_8",
+            "elitea_agent_0e82efb7b93bb9c8974344cc",
             &json!({"task":"inner work"}),
         ))],
     );
@@ -568,7 +568,7 @@ async fn an_ordinary_agent_offers_a_static_saved_pipeline_and_continues_it_once(
     // the lifecycle has no card for.
     assert!(!paused, "the static pause completes the turn: {browser:?}");
     assert!(
-        offered_tools(&captured, 0).contains(&"elitea_agent_7_v_8".to_owned()),
+        offered_tools(&captured, 0).contains(&"elitea_agent_0e82efb7b93bb9c8974344cc".to_owned()),
         "a static saved pipeline must be offered as a tool: {:?}",
         offered_tools(&captured, 0)
     );
@@ -714,7 +714,7 @@ async fn an_unbuildable_attachment_of_a_pipeline_agent_node_is_skipped_and_the_n
     assert!(
         !offered_tools(&captured, 0)
             .iter()
-            .any(|tool| tool.starts_with("elitea_agent_7")),
+            .any(|tool| tool == "elitea_agent_0e82efb7b93bb9c8974344cc"),
         "the unbuildable attachment is not offered: {:?}",
         offered_tools(&captured, 0)
     );
@@ -1531,12 +1531,12 @@ async fn a_static_pause_of_a_sub_agents_pipeline_completes_and_continues_once() 
         vec![
             TestModelGatewayOutcome::Response(tool_call_response(
                 "helper-call",
-                "elitea_agent_5_v_6",
+                "elitea_agent_ea20acc06a6ce2bf73c1a6c4",
                 &json!({"task":"help"}),
             )),
             TestModelGatewayOutcome::Response(tool_call_response(
                 "inner-call",
-                "elitea_agent_7_v_8",
+                "elitea_agent_0e82efb7b93bb9c8974344cc",
                 &json!({"task":"inner work"}),
             )),
         ],
@@ -1617,7 +1617,7 @@ async fn a_gate_pipeline_tool_under_a_graph_root_is_skipped_and_the_agent_answer
         .expect("the graph root runs without the unsupported tool");
     let browser = collect_pipeline_completion(invocation).await;
     assert!(
-        !offered_tools(&captured, 0).contains(&"elitea_agent_7_v_8".to_owned()),
+        !offered_tools(&captured, 0).contains(&"elitea_agent_0e82efb7b93bb9c8974344cc".to_owned()),
         "the gate pipeline is not offered: {:?}",
         offered_tools(&captured, 0)
     );

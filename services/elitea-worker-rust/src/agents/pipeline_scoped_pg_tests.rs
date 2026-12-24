@@ -258,7 +258,7 @@ async fn static_tool_phase(pool: &sqlx::PgPool, phase: &str, pending: &str) {
                 vec![TestModelGatewayOutcome::Response(
                     super::scoped_tests::tool_call_response(
                         "inner-call",
-                        "elitea_agent_7_v_8",
+                        "elitea_agent_0e82efb7b93bb9c8974344cc",
                         &json!({"task":"inner work"}),
                     ),
                 )],
@@ -360,12 +360,12 @@ async fn nested_gate_phase(pool: &sqlx::PgPool, phase: &str, pending: &str) {
                 vec![
                     TestModelGatewayOutcome::Response(super::scoped_tests::tool_call_response(
                         "helper-call",
-                        "elitea_agent_5_v_6",
+                        "elitea_agent_ea20acc06a6ce2bf73c1a6c4",
                         &json!({"task":"review"}),
                     )),
                     TestModelGatewayOutcome::Response(super::scoped_tests::tool_call_response(
                         "gate-call",
-                        "elitea_agent_7_v_8",
+                        "elitea_agent_0e82efb7b93bb9c8974344cc",
                         &json!({"task":"ship it"}),
                     )),
                 ],

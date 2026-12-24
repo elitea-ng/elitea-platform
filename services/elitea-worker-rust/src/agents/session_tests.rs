@@ -232,7 +232,7 @@ struct ParallelApplicationProbeTool {
 #[async_trait]
 impl Tool for ParallelApplicationProbeTool {
     fn name(&self) -> &'static str {
-        "elitea_agent_17_v_9"
+        "elitea_agent_d1cb96ca83e55dc7b5dafb61"
     }
 
     fn description(&self) -> &'static str {
@@ -332,13 +332,13 @@ fn parallel_application_call_response() -> LlmResponse {
             role: "model".to_owned(),
             parts: vec![
                 Part::FunctionCall {
-                    name: "elitea_agent_17_v_9".to_owned(),
+                    name: "elitea_agent_d1cb96ca83e55dc7b5dafb61".to_owned(),
                     args: json!({"task": "Resolve Olivia Lovelace"}),
                     id: Some("application-call-1".to_owned()),
                     thought_signature: None,
                 },
                 Part::FunctionCall {
-                    name: "elitea_agent_17_v_9".to_owned(),
+                    name: "elitea_agent_d1cb96ca83e55dc7b5dafb61".to_owned(),
                     args: json!({"task": "Resolve Sasha Grey"}),
                     id: Some("application-call-2".to_owned()),
                     thought_signature: None,
@@ -968,7 +968,7 @@ async fn application_only_agent_dispatches_repeated_participant_calls_concurrent
     let mut applications = ApplicationToolPresentationCatalog::default();
     applications
         .insert(
-            "elitea_agent_17_v_9".to_owned(),
+            "elitea_agent_d1cb96ca83e55dc7b5dafb61".to_owned(),
             "Full Name Resolver".to_owned(),
             "agent".to_owned(),
         )

@@ -88,7 +88,7 @@ fn nested_application_catalog() -> ApplicationToolPresentationCatalog {
     let mut children = ApplicationToolPresentationCatalog::default();
     children
         .insert_runtime(
-            "elitea_agent_18_v_4".to_owned(),
+            "elitea_agent_b2c8fe5fdfaa53682bc8de3e".to_owned(),
             "Name Resolver".to_owned(),
             "agent".to_owned(),
             "child-model".to_owned(),
@@ -99,7 +99,7 @@ fn nested_application_catalog() -> ApplicationToolPresentationCatalog {
     let mut applications = ApplicationToolPresentationCatalog::default();
     applications
         .insert_runtime(
-            "elitea_agent_17_v_9".to_owned(),
+            "elitea_agent_d1cb96ca83e55dc7b5dafb61".to_owned(),
             "Full Name Resolver".to_owned(),
             "agent".to_owned(),
             "orchestrator-model".to_owned(),
@@ -203,7 +203,7 @@ fn child_context_status_keeps_the_exact_parent_call_hierarchy() {
             false,
             true,
             vec![Part::FunctionCall {
-                name: "elitea_agent_17_v_9".into(),
+                name: "elitea_agent_d1cb96ca83e55dc7b5dafb61".into(),
                 args: json!({"task":"Child task"}),
                 id: Some("child-call-1".into()),
                 thought_signature: None,
@@ -212,7 +212,7 @@ fn child_context_status_keeps_the_exact_parent_call_hierarchy() {
         .unwrap();
     let mut status = context_status_event();
     status.invocation_id = "child-invocation-1".into();
-    status.author = "elitea_agent_17_v_9".into();
+    status.author = "elitea_agent_d1cb96ca83e55dc7b5dafb61".into();
     status.provider_metadata.insert(
         DESCENDANT_CONTAINER_INVOCATION_KEY.into(),
         "invocation-1".into(),
@@ -1598,7 +1598,7 @@ fn repeated_application_calls_project_distinct_stable_ui_invocations() {
     let mut applications = ApplicationToolPresentationCatalog::default();
     applications
         .insert(
-            "elitea_agent_17_v_9".to_owned(),
+            "elitea_agent_d1cb96ca83e55dc7b5dafb61".to_owned(),
             "Full Name Resolver".to_owned(),
             "agent".to_owned(),
         )
@@ -1618,13 +1618,13 @@ fn repeated_application_calls_project_distinct_stable_ui_invocations() {
             true,
             vec![
                 Part::FunctionCall {
-                    name: "elitea_agent_17_v_9".to_owned(),
+                    name: "elitea_agent_d1cb96ca83e55dc7b5dafb61".to_owned(),
                     args: json!({"task": "Resolve Olivia Lovelace"}),
                     id: Some("application-call-1".to_owned()),
                     thought_signature: None,
                 },
                 Part::FunctionCall {
-                    name: "elitea_agent_17_v_9".to_owned(),
+                    name: "elitea_agent_d1cb96ca83e55dc7b5dafb61".to_owned(),
                     args: json!({"task": "Resolve Sasha Grey"}),
                     id: Some("application-call-2".to_owned()),
                     thought_signature: None,
@@ -1641,7 +1641,7 @@ fn repeated_application_calls_project_distinct_stable_ui_invocations() {
     for (index, start) in starts.iter().enumerate() {
         let metadata = &start["response_metadata"];
         let expected_id = format!("application-call-{}", index + 1);
-        assert_eq!(metadata["tool_name"], "elitea_agent_17_v_9");
+        assert_eq!(metadata["tool_name"], "elitea_agent_d1cb96ca83e55dc7b5dafb61");
         assert_eq!(metadata["tool_run_id"], expected_id);
         assert_eq!(metadata["parent_agent_call_id"], expected_id);
         assert_eq!(metadata["parent_agent_path"], json!([]));
@@ -1672,7 +1672,7 @@ fn descendant_events_extend_the_exact_invocation_hierarchy() {
             false,
             true,
             vec![Part::FunctionCall {
-                name: "elitea_agent_17_v_9".to_owned(),
+                name: "elitea_agent_d1cb96ca83e55dc7b5dafb61".to_owned(),
                 args: json!({"task": "Resolve Olivia Lovelace"}),
                 id: Some("root-call-1".to_owned()),
                 thought_signature: None,
@@ -1683,10 +1683,10 @@ fn descendant_events_extend_the_exact_invocation_hierarchy() {
     let nested_call = descendant_model_event(
         "nested-delegation",
         "child-invocation-1",
-        "elitea_agent_17_v_9",
+        "elitea_agent_d1cb96ca83e55dc7b5dafb61",
         2,
         vec![Part::FunctionCall {
-            name: "elitea_agent_18_v_4".to_owned(),
+            name: "elitea_agent_b2c8fe5fdfaa53682bc8de3e".to_owned(),
             args: json!({"task": "Resolve Olivia"}),
             id: Some("child-call-1".to_owned()),
             thought_signature: None,
@@ -1720,7 +1720,7 @@ fn descendant_events_extend_the_exact_invocation_hierarchy() {
     let leaf = descendant_model_event(
         "leaf-answer",
         "child-invocation-2",
-        "elitea_agent_18_v_4",
+        "elitea_agent_b2c8fe5fdfaa53682bc8de3e",
         3,
         vec![Part::Text {
             text: "Olivia".to_owned(),
@@ -2607,7 +2607,7 @@ fn failed_child_retains_partial_output_only_as_incomplete_trace_evidence() {
             false,
             true,
             vec![Part::FunctionCall {
-                name: "elitea_agent_17_v_9".into(),
+                name: "elitea_agent_d1cb96ca83e55dc7b5dafb61".into(),
                 args: json!({"task":"Child task"}),
                 id: Some("child-call-1".into()),
                 thought_signature: None,
@@ -2617,7 +2617,7 @@ fn failed_child_retains_partial_output_only_as_incomplete_trace_evidence() {
     let mut child = descendant_model_event(
         "child-output",
         "child-invocation",
-        "elitea_agent_17_v_9",
+        "elitea_agent_d1cb96ca83e55dc7b5dafb61",
         2,
         vec![Part::Text {
             text: "Accepted partial answer".into(),
@@ -3158,7 +3158,7 @@ fn delegated_catalog(
     let mut applications = ApplicationToolPresentationCatalog::default();
     applications
         .insert_runtime(
-            "elitea_agent_1_v_1".to_owned(),
+            "elitea_agent_91d619eb899997b908056331".to_owned(),
             "Agent1".to_owned(),
             agent_type.to_owned(),
             "child-model".to_owned(),
@@ -3206,7 +3206,7 @@ fn delegation_frames(catalog: ApplicationToolPresentationCatalog, response: Valu
             false,
             true,
             vec![Part::FunctionCall {
-                name: "elitea_agent_1_v_1".to_owned(),
+                name: "elitea_agent_91d619eb899997b908056331".to_owned(),
                 args: json!({"task": "commit the change"}),
                 id: Some("call-1".to_owned()),
                 thought_signature: None,
@@ -3219,7 +3219,7 @@ fn delegation_frames(catalog: ApplicationToolPresentationCatalog, response: Valu
     result.llm_response.content = Some(Content {
         role: "function".to_owned(),
         parts: vec![Part::FunctionResponse {
-            function_response: adk_rust::FunctionResponseData::new("elitea_agent_1_v_1", response),
+            function_response: adk_rust::FunctionResponseData::new("elitea_agent_91d619eb899997b908056331", response),
             id: Some("call-1".to_owned()),
             annotations: None,
         }],
@@ -4439,7 +4439,7 @@ fn every_step_names_its_agent_at_each_depth() {
     projector
         .project(&delegation_call(
             "root-delegation",
-            "elitea_agent_17_v_9",
+            "elitea_agent_d1cb96ca83e55dc7b5dafb61",
             "root-call-1",
         ))
         .expect("root delegation");
@@ -4447,10 +4447,10 @@ fn every_step_names_its_agent_at_each_depth() {
         .project(&descendant_model_event(
             "nested-delegation",
             "child-invocation-1",
-            "elitea_agent_17_v_9",
+            "elitea_agent_d1cb96ca83e55dc7b5dafb61",
             2,
             vec![Part::FunctionCall {
-                name: "elitea_agent_18_v_4".to_owned(),
+                name: "elitea_agent_b2c8fe5fdfaa53682bc8de3e".to_owned(),
                 args: json!({"task": "Resolve Olivia"}),
                 id: Some("child-call-1".to_owned()),
                 thought_signature: None,
@@ -4463,7 +4463,7 @@ fn every_step_names_its_agent_at_each_depth() {
         .project(&descendant_model_event(
             "leaf-answer",
             "child-invocation-2",
-            "elitea_agent_18_v_4",
+            "elitea_agent_b2c8fe5fdfaa53682bc8de3e",
             3,
             vec![Part::Text {
                 text: "Olivia".to_owned(),
@@ -4503,7 +4503,7 @@ fn a_sub_agents_steps_name_the_delegation_step_that_started_it() {
     projector
         .project(&delegation_call(
             "root-delegation",
-            "elitea_agent_17_v_9",
+            "elitea_agent_d1cb96ca83e55dc7b5dafb61",
             "root-call-1",
         ))
         .expect("root delegation");
@@ -4511,7 +4511,7 @@ fn a_sub_agents_steps_name_the_delegation_step_that_started_it() {
         .project(&descendant_model_event(
             "child-answer",
             "child-invocation-1",
-            "elitea_agent_17_v_9",
+            "elitea_agent_d1cb96ca83e55dc7b5dafb61",
             2,
             vec![Part::Text {
                 text: "Olivia Lovelace".to_owned(),
@@ -4524,7 +4524,7 @@ fn a_sub_agents_steps_name_the_delegation_step_that_started_it() {
         "delegation-result",
         ("invocation-1", "root-agent"),
         3,
-        "elitea_agent_17_v_9",
+        "elitea_agent_d1cb96ca83e55dc7b5dafb61",
         "root-call-1",
     );
     projector.project(&result).expect("delegation result");
@@ -4590,9 +4590,9 @@ fn nested_run_events() -> Vec<Event> {
     };
     let mut nested_result = delegation_result(
         "nested-result",
-        ("child-invocation-1", "elitea_agent_17_v_9"),
+        ("child-invocation-1", "elitea_agent_d1cb96ca83e55dc7b5dafb61"),
         4,
-        "elitea_agent_18_v_4",
+        "elitea_agent_b2c8fe5fdfaa53682bc8de3e",
         "child-call-1",
     );
     for (key, value) in [
@@ -4604,14 +4604,14 @@ fn nested_run_events() -> Vec<Event> {
             .insert(key.to_owned(), value.to_owned());
     }
     vec![
-        delegation_call("root-delegation", "elitea_agent_17_v_9", "root-call-1"),
+        delegation_call("root-delegation", "elitea_agent_d1cb96ca83e55dc7b5dafb61", "root-call-1"),
         descendant_model_event(
             "nested-delegation",
             "child-invocation-1",
-            "elitea_agent_17_v_9",
+            "elitea_agent_d1cb96ca83e55dc7b5dafb61",
             2,
             vec![Part::FunctionCall {
-                name: "elitea_agent_18_v_4".to_owned(),
+                name: "elitea_agent_b2c8fe5fdfaa53682bc8de3e".to_owned(),
                 args: json!({"task": "Resolve Olivia"}),
                 id: Some("child-call-1".to_owned()),
                 thought_signature: None,
@@ -4622,7 +4622,7 @@ fn nested_run_events() -> Vec<Event> {
         descendant_model_event(
             "leaf-answer",
             "child-invocation-2",
-            "elitea_agent_18_v_4",
+            "elitea_agent_b2c8fe5fdfaa53682bc8de3e",
             3,
             answer("Olivia"),
             "child-invocation-1",
@@ -4632,7 +4632,7 @@ fn nested_run_events() -> Vec<Event> {
         descendant_model_event(
             "child-answer",
             "child-invocation-1",
-            "elitea_agent_17_v_9",
+            "elitea_agent_d1cb96ca83e55dc7b5dafb61",
             5,
             answer("Olivia Lovelace"),
             "invocation-1",
@@ -4642,7 +4642,7 @@ fn nested_run_events() -> Vec<Event> {
             "root-result",
             ("invocation-1", "root-agent"),
             6,
-            "elitea_agent_17_v_9",
+            "elitea_agent_d1cb96ca83e55dc7b5dafb61",
             "root-call-1",
         ),
         // Sent at second 7, and answered in one piece at second 9.

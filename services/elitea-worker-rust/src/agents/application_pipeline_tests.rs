@@ -39,7 +39,7 @@ use super::graph::pipeline_node_event_channel;
 use super::request::{AgentExecutionKind, AgentExecutionPayload};
 use super::sensitive_tools::SensitiveToolCatalog;
 
-const TOOL_NAME: &str = "elitea_agent_31_v_41";
+const TOOL_NAME: &str = "elitea_agent_b8da75fd4ad41254fab02070";
 const CALL_ID: &str = "call-1";
 const INVOCATION_ID: &str = "invocation-1";
 /// `AgentEventProjectionContext::fixture` names this conversation thread, and
@@ -148,7 +148,7 @@ nodes:
     transition: END
 "#;
 
-const SECOND_TOOL_NAME: &str = "elitea_agent_32_v_42";
+const SECOND_TOOL_NAME: &str = "elitea_agent_2fff8df93d84de7cd81251b2";
 const SECOND_CALL_ID: &str = "call-2";
 
 struct FixtureToolContext {

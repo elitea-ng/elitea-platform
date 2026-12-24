@@ -3705,7 +3705,7 @@ async fn static_tool_pause_lifecycle_case() {
     let frames = static_lifecycle_frames(
         crate::agents::pipeline_tests::scoped_tests::tool_call_response(
             "inner-call",
-            "elitea_agent_7_v_8",
+            "elitea_agent_0e82efb7b93bb9c8974344cc",
             &json!({"task":"inner work"}),
         ),
     )
@@ -3830,10 +3830,10 @@ async fn nested_static_tool_pause_lifecycle_case() {
         ]),
         vec![reference((5, 6), "agent", "helper")],
         vec![
-            tool_call_response("helper-call", "elitea_agent_5_v_6", &json!({"task":"help"})),
+            tool_call_response("helper-call", "elitea_agent_ea20acc06a6ce2bf73c1a6c4", &json!({"task":"help"})),
             tool_call_response(
                 "inner-call",
-                "elitea_agent_7_v_8",
+                "elitea_agent_0e82efb7b93bb9c8974344cc",
                 &json!({"task":"inner work"}),
             ),
         ],
@@ -3894,7 +3894,7 @@ fn two_call_static_and_ask_response() -> http::Response<tonic::body::Body> {
     two_call_response(
         (
             "inner-call",
-            "elitea_agent_7_v_8",
+            "elitea_agent_0e82efb7b93bb9c8974344cc",
             r#"{"task":"inner work"}"#,
         ),
         ("ask-call", "ask_user", ask),
@@ -3945,12 +3945,12 @@ async fn static_pause_beside_a_nested_card_lifecycle_case() {
         ],
         vec![
             two_call_response(
-                ("helper-call", "elitea_agent_5_v_6", r#"{"task":"help"}"#),
-                ("asker-call", "elitea_agent_9_v_10", r#"{"task":"ask"}"#),
+                ("helper-call", "elitea_agent_ea20acc06a6ce2bf73c1a6c4", r#"{"task":"help"}"#),
+                ("asker-call", "elitea_agent_fccc889093067fb1192dd0b6", r#"{"task":"ask"}"#),
             ),
             tool_call_response(
                 "inner-call",
-                "elitea_agent_7_v_8",
+                "elitea_agent_0e82efb7b93bb9c8974344cc",
                 &json!({"task":"inner work"}),
             ),
             tool_call_response(

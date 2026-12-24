@@ -76,7 +76,7 @@ fn version(kind: &str, instructions: &str, tools: Vec<Value>) -> Value {
 }
 fn tool_call_response() -> Response<Body> {
     let raw = concat!(
-        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"inner-call\",\"type\":\"function\",\"function\":{\"name\":\"elitea_agent_33_v_43\",\"arguments\":\"{\\\"task\\\":\\\"inner work\\\"}\"}}]},\"finish_reason\":null}]}\n\n",
+        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"inner-call\",\"type\":\"function\",\"function\":{\"name\":\"elitea_agent_9ab319ba14f3ad33742e9bd7\",\"arguments\":\"{\\\"task\\\":\\\"inner work\\\"}\"}}]},\"finish_reason\":null}]}\n\n",
         "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\n",
         "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":2}}\n\ndata: [DONE]\n\n"
     );
@@ -518,10 +518,10 @@ async fn saved_graph_entry_builds_descendant_catalog_and_real_nested_static_tool
     let runtime = runtime.unwrap();
     let graph = runtime
         .presentations
-        .child_tools("elitea_agent_31_v_41")
+        .child_tools("elitea_agent_b8da75fd4ad41254fab02070")
         .unwrap();
-    let agent = graph.child_tools("elitea_agent_32_v_42").unwrap();
-    assert!(agent.contains_runtime_tool("elitea_agent_33_v_43"));
+    let agent = graph.child_tools("elitea_agent_2fff8df93d84de7cd81251b2").unwrap();
+    assert!(agent.contains_runtime_tool("elitea_agent_9ab319ba14f3ad33742e9bd7"));
     let (result, events) = execute(&runtime).await;
     assert_eq!(nested_application_interrupt_ids(&result).unwrap().len(), 1);
     let leaf = events
@@ -537,7 +537,7 @@ async fn saved_graph_entry_builds_descendant_catalog_and_real_nested_static_tool
     let requests = fixture.models.lock().unwrap();
     assert_eq!(requests.len(), 1);
     let body: Value = serde_json::from_slice(&requests[0].body).unwrap();
-    assert_eq!(body["tools"][0]["function"]["name"], "elitea_agent_33_v_43");
+    assert_eq!(body["tools"][0]["function"]["name"], "elitea_agent_9ab319ba14f3ad33742e9bd7");
     assert_eq!(
         *fixture.reads.lock().unwrap(),
         vec![(31, 41), (32, 42), (33, 43)]
@@ -555,9 +555,9 @@ async fn ordinary_agent_entry_materializes_its_frozen_pipeline_attachments() {
     assert!(
         runtime
             .presentations
-            .child_tools("elitea_agent_32_v_42")
+            .child_tools("elitea_agent_2fff8df93d84de7cd81251b2")
             .unwrap()
-            .contains_runtime_tool("elitea_agent_33_v_43")
+            .contains_runtime_tool("elitea_agent_9ab319ba14f3ad33742e9bd7")
     );
     let (result, events) = execute(&runtime).await;
     assert_eq!(nested_application_interrupt_ids(&result).unwrap().len(), 1);
@@ -588,13 +588,13 @@ async fn saved_graph_entry_keeps_actual_descendant_presentations_across_graph_wr
     let runtime = runtime.unwrap();
     let catalog = runtime
         .presentations
-        .child_tools("elitea_agent_30_v_40")
+        .child_tools("elitea_agent_4b4b06847b009a26ebb78693")
         .unwrap()
         .child_tools("worker")
         .unwrap()
-        .child_tools("elitea_agent_32_v_42")
+        .child_tools("elitea_agent_2fff8df93d84de7cd81251b2")
         .unwrap();
-    assert!(catalog.contains_runtime_tool("elitea_agent_33_v_43"));
+    assert!(catalog.contains_runtime_tool("elitea_agent_9ab319ba14f3ad33742e9bd7"));
     assert!(fixture.models.lock().unwrap().is_empty());
 }
 #[tokio::test]
@@ -667,7 +667,7 @@ fn two_scope_versions() -> BTreeMap<Identity, Value> {
     input
 }
 fn final_tool_call_response() -> Response<Body> {
-    let delta = json!({"choices":[{"delta":{"tool_calls":[{"index":0,"id":"final-call","type":"function","function":{"name":"elitea_agent_35_v_45","arguments":"{\"task\":\"final work\"}"}}]},"finish_reason":null}]}).to_string();
+    let delta = json!({"choices":[{"delta":{"tool_calls":[{"index":0,"id":"final-call","type":"function","function":{"name":"elitea_agent_4bcd02bb57a2e6339352f2d6","arguments":"{\"task\":\"final work\"}"}}]},"finish_reason":null}]}).to_string();
     let raw = format!(
         "data: {delta}\n\ndata: {{\"choices\":[{{\"delta\":{{}},\"finish_reason\":\"tool_calls\"}}]}}\n\ndata: [DONE]\n\n"
     );
@@ -1636,7 +1636,7 @@ async fn delegation_past_the_administrators_depth_is_refused() {
         .presentations
         .child_tools(worker)
         .unwrap()
-        .delegation_of("elitea_agent_33_v_43")
+        .delegation_of("elitea_agent_9ab319ba14f3ad33742e9bd7")
         .expect("the refused inner agent carries its evidence");
     assert_eq!(
         inner.refusal.as_ref().map(DelegationRefusal::to_value),
@@ -1993,11 +1993,11 @@ async fn agent_diamond_isolates_differing_narrowed_grants() {
     assert_eq!(fixture.reads.lock().unwrap().len(), 3);
     let left_ev = materialized.tools[0]
         .child_tools
-        .delegation_of("elitea_agent_7_v_8")
+        .delegation_of("elitea_agent_0e82efb7b93bb9c8974344cc")
         .unwrap();
     let right_ev = materialized.tools[1]
         .child_tools
-        .delegation_of("elitea_agent_7_v_8")
+        .delegation_of("elitea_agent_0e82efb7b93bb9c8974344cc")
         .unwrap();
     assert!(left_ev.refusal.is_none());
     assert!(right_ev.refusal.is_some());

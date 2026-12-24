@@ -1161,7 +1161,7 @@ fn model_response_for(model: &'static str, response: Response<Body>) -> TestMode
 
 fn pipeline_parallel_saved_agent_call_response() -> Response<Body> {
     let raw = concat!(
-        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_first\",\"type\":\"function\",\"function\":{\"name\":\"elitea_agent_32_v_42\",\"arguments\":\"{\\\"task\\\":\\\"Resolve first release\\\"}\"}},{\"index\":1,\"id\":\"call_last\",\"type\":\"function\",\"function\":{\"name\":\"elitea_agent_32_v_42\",\"arguments\":\"{\\\"task\\\":\\\"Resolve second release\\\"}\"}}]},\"finish_reason\":null}]}\n\n",
+        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_first\",\"type\":\"function\",\"function\":{\"name\":\"elitea_agent_2fff8df93d84de7cd81251b2\",\"arguments\":\"{\\\"task\\\":\\\"Resolve first release\\\"}\"}},{\"index\":1,\"id\":\"call_last\",\"type\":\"function\",\"function\":{\"name\":\"elitea_agent_2fff8df93d84de7cd81251b2\",\"arguments\":\"{\\\"task\\\":\\\"Resolve second release\\\"}\"}}]},\"finish_reason\":null}]}\n\n",
         "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\n",
         "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":2}}\n\n",
         "data: [DONE]\n\n",
@@ -1171,7 +1171,7 @@ fn pipeline_parallel_saved_agent_call_response() -> Response<Body> {
 
 fn pipeline_mixed_saved_agent_call_response() -> Response<Body> {
     let raw = concat!(
-        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_sensitive_child\",\"type\":\"function\",\"function\":{\"name\":\"elitea_agent_32_v_42\",\"arguments\":\"{\\\"task\\\":\\\"Resolve sensitive evidence\\\"}\"}},{\"index\":1,\"id\":\"call_auth_child\",\"type\":\"function\",\"function\":{\"name\":\"elitea_agent_33_v_43\",\"arguments\":\"{\\\"task\\\":\\\"Resolve authorized evidence\\\"}\"}}]},\"finish_reason\":null}]}\n\n",
+        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_sensitive_child\",\"type\":\"function\",\"function\":{\"name\":\"elitea_agent_2fff8df93d84de7cd81251b2\",\"arguments\":\"{\\\"task\\\":\\\"Resolve sensitive evidence\\\"}\"}},{\"index\":1,\"id\":\"call_auth_child\",\"type\":\"function\",\"function\":{\"name\":\"elitea_agent_9ab319ba14f3ad33742e9bd7\",\"arguments\":\"{\\\"task\\\":\\\"Resolve authorized evidence\\\"}\"}}]},\"finish_reason\":null}]}\n\n",
         "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\n",
         "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":2}}\n\n",
         "data: [DONE]\n\n",

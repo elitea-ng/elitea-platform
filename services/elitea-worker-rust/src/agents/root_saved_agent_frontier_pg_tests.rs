@@ -740,7 +740,7 @@ async fn postgres_a_forged_root_agent_frontier_is_refused_typed() {
             "receipt names another Agent",
             format!(
                 "UPDATE elitea_runtime.agent_graph_checkpoints SET metadata = \
-                 replace(metadata, '\"name\":\"elitea_agent_3_v_4\"', '\"name\":\"elitea_agent_3_v_9\"') \
+                 replace(metadata, '\"name\":\"elitea_agent_51a94c5a8a50dbba37972889\"', '\"name\":\"elitea_agent_3f5a83b96dbaf3a0f904fb8d\"') \
                  WHERE {root}"
             ),
             elitea_faults::codes::PIPELINE_RECOVERY_AGENT_RECEIPT_MISMATCH,

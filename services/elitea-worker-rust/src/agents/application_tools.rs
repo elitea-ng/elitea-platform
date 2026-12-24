@@ -7793,20 +7793,20 @@ mod tests {
     /// the inspect step share, distinct per parent session, call and agent.
     #[test]
     fn the_child_session_is_derived_from_parent_call_and_agent() {
-        let id = child_instruction_session_id("root", "call-1", "elitea_agent_3_v_4");
+        let id = child_instruction_session_id("root", "call-1", "elitea_agent_51a94c5a8a50dbba37972889");
         assert!(id.starts_with("elitea-child-"));
         assert_eq!(
             id,
-            child_instruction_session_id("root", "call-1", "elitea_agent_3_v_4")
+            child_instruction_session_id("root", "call-1", "elitea_agent_51a94c5a8a50dbba37972889")
         );
         for other in [
-            child_instruction_session_id("other", "call-1", "elitea_agent_3_v_4"),
-            child_instruction_session_id("root", "call-2", "elitea_agent_3_v_4"),
-            child_instruction_session_id("root", "call-1", "elitea_agent_3_v_5"),
+            child_instruction_session_id("other", "call-1", "elitea_agent_51a94c5a8a50dbba37972889"),
+            child_instruction_session_id("root", "call-2", "elitea_agent_51a94c5a8a50dbba37972889"),
+            child_instruction_session_id("root", "call-1", "elitea_agent_b562d9a80db4aba3e90bd74d"),
         ] {
             assert_ne!(id, other);
         }
-        assert_eq!(application_tool_name((3, 4)), "elitea_agent_3_v_4");
+        assert_eq!(application_tool_name((3, 4)), "elitea_agent_51a94c5a8a50dbba37972889");
     }
 
     // These fixtures exercise only the retained envelope's local integrity checks.
@@ -7817,14 +7817,14 @@ mod tests {
             "parent-invocation",
             APPLICATION_BRANCH_ROOT,
             "pipeline-call",
-            "elitea_agent_41_v_51",
+            "elitea_agent_2a12439b2d7df1208ad67ed1",
         );
         RetainedPipelinePause {
             schema: APPLICATION_RETAINED_PIPELINE_KEY.to_owned(),
             batch_event_id: original_call.id.clone(),
             ordinal: 1,
             parent_call_id: "pipeline-call".to_owned(),
-            tool_name: "elitea_agent_41_v_51".to_owned(),
+            tool_name: "elitea_agent_2a12439b2d7df1208ad67ed1".to_owned(),
             arguments_digest: application_arguments_digest(original_call.tool_calls()[0].args)
                 .unwrap(),
             checkpoint_thread_id: "pipeline-thread".to_owned(),
@@ -8233,14 +8233,14 @@ mod tests {
             "root-invocation",
             APPLICATION_BRANCH_ROOT,
             "call-orchestrator",
-            "elitea_agent_31_v_41",
+            "elitea_agent_b8da75fd4ad41254fab02070",
         );
         let mut child = application_call_event(
             "child-call-event",
             "orchestrator-invocation",
             &format!("{APPLICATION_BRANCH_ROOT}.application_1"),
             "call-resolver",
-            "elitea_agent_32_v_42",
+            "elitea_agent_2fff8df93d84de7cd81251b2",
         );
         child.provider_metadata.insert(
             DESCENDANT_CONTAINER_INVOCATION_KEY.to_owned(),
@@ -8306,7 +8306,7 @@ mod tests {
             turn,
             APPLICATION_BRANCH_ROOT,
             "pipeline:override_call:0",
-            "elitea_agent_31_v_41",
+            "elitea_agent_b8da75fd4ad41254fab02070",
         );
         let mut child = Event::with_id(format!("{call_event_id}-child"), child_invocation);
         child.branch = format!("{APPLICATION_BRANCH_ROOT}.application_1");
@@ -8392,7 +8392,7 @@ mod live_nested_events_tests {
         event.llm_response.content = Some(Content {
             role: "model".to_owned(),
             parts: vec![Part::FunctionCall {
-                name: "elitea_agent_31_v_41".to_owned(),
+                name: "elitea_agent_b8da75fd4ad41254fab02070".to_owned(),
                 args: json!({}),
                 id: Some("call_child".to_owned()),
                 thought_signature: None,
@@ -8631,7 +8631,7 @@ mod pipeline_call_lineage_transport_tests {
         event.llm_response.content = Some(Content {
             role: "model".to_owned(),
             parts: vec![Part::FunctionCall {
-                name: "elitea_agent_5_v_6".to_owned(),
+                name: "elitea_agent_ea20acc06a6ce2bf73c1a6c4".to_owned(),
                 args: json!({"task": format!("topic {index}")}),
                 id: Some(format!("call-{index}")),
                 thought_signature: None,
