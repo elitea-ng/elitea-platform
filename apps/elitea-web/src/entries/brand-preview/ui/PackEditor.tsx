@@ -47,7 +47,7 @@ function HueField({ pack, basePack, updatePack }: PackEditorProps) {
             width: '2.5rem',
             height: '2.5rem',
             padding: 0,
-            border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+            border: `0.0625rem solid ${theme.vars.palette.role.border}`,
             borderRadius: theme.vars.shape.radiusSm,
             background: 'transparent',
             cursor: 'pointer',

@@ -79,12 +79,12 @@ function SwatchStrip({ swatches, scheme }: { readonly swatches: readonly Swatch[
               width: '2rem',
               height: '2rem',
               borderRadius: theme.vars.shape.radiusSm,
-              border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+              border: `0.0625rem solid ${theme.vars.palette.role.border}`,
             })}
             // A computed value, never a literal: the swatch IS the derivation's answer.
             style={{ backgroundColor: swatch.value }}
           />
-          <Typography variant="labelSmall" color="text.secondary" sx={{ textAlign: 'center' }}>
+          <Typography variant="labelSmall" sx={{ textAlign: 'center' }}>
             {swatchLabel(swatch.id)}
           </Typography>
         </Box>
@@ -97,7 +97,7 @@ function ContrastNotice({ contrast }: { readonly contrast: PrimaryContrast }) {
   const ratio = contrast.ratio === undefined ? '—' : `${contrast.ratio.toFixed(2)}:1`;
   if (contrast.meetsAA) {
     return (
-      <Typography variant="bodySmall" color="text.secondary" data-testid={`brand-preview-contrast-${contrast.scheme}`}>
+      <Typography variant="bodySmall" data-testid={`brand-preview-contrast-${contrast.scheme}`}>
         {`${t('entries.brandPreview.contrast.ok', 'Text on primary meets WCAG AA')} (${ratio})`}
       </Typography>
     );
