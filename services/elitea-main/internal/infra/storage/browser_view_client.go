@@ -179,7 +179,7 @@ func (c *BrowserViewClient) SignViewGrant(session browsersession.Session, contro
 	digest := browsersession.ViewDigest(session.Spec, control)
 	now := c.now().UTC()
 	claims := &runtimev1.SandboxJobGrantClaimsV1{
-		Revision: 1, TenantId: session.TenantID, ProjectId: session.ProjectID, ExecutionId: session.ExecutionID, //nolint:gosec // bounded above
+		Revision: 1, TenantId: session.TenantID, ProjectId: session.ProjectID.String(), ExecutionId: session.ExecutionID, //nolint:gosec // bounded above
 		ActivationId: session.SessionID, RequestDigest: digest[:], SubmitterWorkloadIdentity: c.requester,
 		Audience: session.SupervisorAudience, IssuedAtUnixMillis: now.UnixMilli(),
 		ExpiresAtUnixMillis: now.Add(browserViewGrantLifetime).UnixMilli(), Generation: session.Generation,

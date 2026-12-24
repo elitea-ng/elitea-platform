@@ -148,7 +148,7 @@ func (a httpAdmitter) Admit(ctx context.Context, inv app.Invocation) (app.Admiss
 		return app.Admission{}, app.ErrUnauthorized
 	}
 	var application struct {
-		ID             int64                          `json:"id"`
+		ID             objectids.ApplicationID        `json:"id"`
 		VersionID      objectids.ApplicationVersionID `json:"version_id"`
 		VersionDetails struct {
 			Instructions string             `json:"instructions"`

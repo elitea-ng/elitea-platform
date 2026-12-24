@@ -204,7 +204,7 @@ func NewRuntimeEntityBuilderService(
 func (service *RuntimeEntityBuilderService) authorizeProject(
 	ctx context.Context,
 	claim ContentClaim,
-) (int64, error) {
+) (objectids.ProjectID, error) {
 	authorization, err := service.authorizeBuilder(ctx, claim)
 	return authorization.ResourceProjectID, err
 }

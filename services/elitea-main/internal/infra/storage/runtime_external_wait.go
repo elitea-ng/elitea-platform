@@ -122,7 +122,7 @@ func (r *PostgresContentRepository) AuthorizeExternalWait(ctx context.Context, c
 	}
 	run := conditionwait.RunContext{ExecutionID: claim.ExecutionID, Generation: int64(claim.Generation)}
 	var actor string
-	var application *int64
+	var application *objectids.ApplicationID
 	var chainDeadline *time.Time
 	err = r.store.QueryRow(ctx, `
 SELECT j.resource_project_id, j.actor_id, COALESCE(a.client_stream_id, ''), COALESCE(a.client_message_id, ''),
