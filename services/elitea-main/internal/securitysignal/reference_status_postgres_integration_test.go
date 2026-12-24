@@ -122,7 +122,7 @@ func TestReferenceStatusUsesTheStepKey(t *testing.T) {
 	if _, err := tx.Exec(ctx, `SET LOCAL enable_seqscan = off`); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := tx.Query(ctx, `EXPLAIN `+stepStatusSQL, "run-a", int64(3), []uuid.UUID{step})
+	rows, err := tx.Query(ctx, `EXPLAIN `+stepStatusSQL, "run-a", testProjectOf(3), []uuid.UUID{step})
 	if err != nil {
 		t.Fatal(err)
 	}

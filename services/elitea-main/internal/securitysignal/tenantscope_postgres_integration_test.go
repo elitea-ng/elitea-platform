@@ -295,7 +295,7 @@ func (f *tsFixture) load(t *testing.T) {
 		ids = append(ids, in.in.EventID)
 	}
 	rows, err := f.pool.Query(ctx, `
-SELECT id, event_id::text, project_id, partition, epoch, partition_seq, signal_type, category, severity,
+SELECT id, event_id::text, partition, epoch, partition_seq, signal_type, category, severity,
        canonical, prev_hash, hash
   FROM elitea_runtime.security_signals
  WHERE event_id::text = ANY($1::text[])
@@ -307,15 +307,15 @@ SELECT id, event_id::text, project_id, partition, epoch, partition_seq, signal_t
 	for rows.Next() {
 		var (
 			row       tsRow
-			project   int64
 			partition string
 		)
-		if err := rows.Scan(&row.id, &row.eventID, &project, &partition, &row.epoch, &row.seq, &row.typ, &row.category,
+		if err := rows.Scan(&row.id, &row.eventID, &partition, &row.epoch, &row.seq, &row.typ, &row.category,
 			&row.severity, &row.canonical, &row.prevHash, &row.hash); err != nil {
 			t.Fatal(err)
 		}
+		project := numberOfTestGUID(partition)
 		row.partition = project
-		if partition != strconv.FormatInt(project, 10) {
+		if partition != objectids.ProjectIDFromTestNumber(uint64(project)).String() {
 			t.Errorf("seed %d: row %s is in chain partition %s but owned by project %d", f.seed, row.eventID, partition, project)
 		}
 		if project != want[row.eventID] {
@@ -351,7 +351,7 @@ SELECT id, event_id::text, project_id, partition, epoch, partition_seq, signal_t
 	}
 
 	refs, err := f.pool.Query(ctx, `
-SELECT replace(r.reference::text, '-', ''), coalesce(s.project_id, w.project_id)
+SELECT replace(r.reference::text, '-', ''), coalesce(s.partition, w.partition)
   FROM elitea_runtime.security_signal_references AS r
   LEFT JOIN elitea_runtime.security_signal_windows AS w ON w.id = r.window_id
   LEFT JOIN elitea_runtime.security_signals AS s
@@ -363,13 +363,13 @@ SELECT replace(r.reference::text, '-', ''), coalesce(s.project_id, w.project_id)
 	for refs.Next() {
 		var (
 			ref       string
-			partition *int64
+			partition *string
 		)
 		if err := refs.Scan(&ref, &partition); err != nil {
 			t.Fatal(err)
 		}
 		if partition != nil {
-			f.references[ref] = *partition
+			f.references[ref] = numberOfTestGUID(*partition)
 		}
 	}
 	if err := refs.Err(); err != nil {

@@ -39,7 +39,7 @@ type SecuritySignal struct {
 	// Severity is info, low, medium, high or critical.
 	Severity string
 	Time     time.Time
-	// ProjectID is the project; 0 is the platform.
+	// ProjectID is the project; the zero id is the platform.
 	ProjectID objectids.ProjectID
 }
 

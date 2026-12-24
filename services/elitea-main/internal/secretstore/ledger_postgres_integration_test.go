@@ -6,66 +6,26 @@ package secretstore
 import (
 	"context"
 	"errors"
-	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"os"
 	"sync"
 	"testing"
-	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 )
 
+// newLedgerPool is the converted catalogue (the tenant project of a ledger row is
+// a GUID) with 0182 applied a second time: it must be a no-op.
 func newLedgerPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL integration test", environment)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatal(err)
-	}
-	databaseName := fmt.Sprintf("elitea_ledger_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quoted := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quoted); err != nil {
-		adminPool.Close()
-		t.Fatal(err)
-	}
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 6
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quoted+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated database: %v", err)
-		}
-		adminPool.Close()
-	})
+	pool := dbtest.New(t).Pool
 	migration, err := os.ReadFile("../../migrations/shared/0182_secret_write_ledger.sql")
 	if err != nil {
 		t.Fatalf("the migration file must be readable: %v", err)
 	}
-	for range 2 { // applying it twice must be a no-op
-		if _, err := pool.Exec(ctx, string(migration)); err != nil {
-			t.Fatalf("apply 0182: %v", err)
-		}
+	if _, err := pool.Exec(context.Background(), string(migration)); err != nil {
+		t.Fatalf("apply 0182 again: %v", err)
 	}
 	return pool
 }
@@ -168,7 +128,7 @@ func insertStale(t *testing.T, pool *pgxpool.Pool, ref SecretRef, version int64,
 INSERT INTO elitea_identity.secret_write_ledger
     (credential_ref_id, tenant_project_id, workload_scope, policy_revision_id,
      backend, locator_mount, locator_path, intended_version, state, created_at)
-VALUES ('cref-1', 7, 'agent-runtime', '2026-10-r1', $1, $2, $3, $4, $5, clock_timestamp() - interval '1 hour')
+VALUES ('cref-1', '00000000-0000-0000-0000-000000000007', 'agent-runtime', '2026-10-r1', $1, $2, $3, $4, $5, clock_timestamp() - interval '1 hour')
 RETURNING id`, ref.Backend, ref.Mount, ref.Path, version, state).Scan(&id); err != nil {
 		t.Fatal(err)
 	}

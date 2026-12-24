@@ -713,7 +713,7 @@ func (p *Provisioner) decideDeletion(ctx context.Context, projectID objectids.Pr
 		return nil, notRemoved("bound statements", err)
 	}
 
-	var locked int64
+	var locked objectids.ProjectID
 	switch err := transaction.QueryRow(ctx,
 		`SELECT id FROM centry.project WHERE id = $1 FOR UPDATE`, projectID,
 	).Scan(&locked); {

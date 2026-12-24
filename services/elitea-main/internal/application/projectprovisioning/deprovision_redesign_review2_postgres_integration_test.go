@@ -92,7 +92,7 @@ func openJournalRow(ctx context.Context, t *testing.T, pool *pgxpool.Pool, proje
 	t.Helper()
 	if _, err := pool.Exec(ctx,
 		`INSERT INTO centry.project_deletions (project_id, cleanup) VALUES ($1, $2::jsonb)`, projectID, cleanup); err != nil {
-		t.Fatalf("open a journal row for %d: %v", projectID, err)
+		t.Fatalf("open a journal row for %s: %v", projectID, err)
 	}
 }
 
@@ -100,8 +100,8 @@ func insertBareProject(ctx context.Context, t *testing.T, pool *pgxpool.Pool, id
 	t.Helper()
 	if _, err := pool.Exec(ctx,
 		`INSERT INTO centry.project (id, name, owner_id, plugins, create_success) VALUES ($1, $2, 1, '{}', true)`,
-		id, fmt.Sprintf("Bare %d", id)); err != nil {
-		t.Fatalf("insert project %d: %v", id, err)
+		id, fmt.Sprintf("Bare %s", id)); err != nil {
+		t.Fatalf("insert project %s: %v", id, err)
 	}
 }
 

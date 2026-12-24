@@ -50,7 +50,7 @@ func setProjectOverride(t *testing.T, pool *pgxpool.Pool, projectID int64, entry
 		t.Fatal(err)
 	}
 	return pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
-		return signalconfig.SetSecuritySignalProjectOverrideTx(t.Context(), tx, nil, objectids.ProjectIDFromTestNumber(uint64(projectID)), o, 7)
+		return signalconfig.SetSecuritySignalProjectOverrideTx(t.Context(), tx, nil, objectids.V4FromTestNumber[objectids.ProjectID](uint64(projectID)), o, 7)
 	})
 }
 
@@ -89,7 +89,7 @@ func TestSecuritySignalProjectOverridesRoundTripAndOnlyRaise(t *testing.T) {
 	}
 	var got []string
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		rows, err := signalconfig.ListSecuritySignalProjectOverridesTx(ctx, tx, objectids.ProjectIDFromTestNumber(31))
+		rows, err := signalconfig.ListSecuritySignalProjectOverridesTx(ctx, tx, objectids.V4FromTestNumber[objectids.ProjectID](31))
 		for _, r := range rows {
 			got = append(got, fmt.Sprintf("%d %s by %s", r.ProjectID, r.SeverityOverride, r.UpdatedBy))
 		}
@@ -137,7 +137,7 @@ VALUES ('security_signals', 'severity_overrides', '["access.authz_denied=high"]'
 		var ok bool
 		err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 			var err error
-			ok, err = signalconfig.DeleteSecuritySignalProjectOverrideTx(ctx, tx, objectids.ProjectIDFromTestNumber(31), "access.authz_denied", "rejected", 7)
+			ok, err = signalconfig.DeleteSecuritySignalProjectOverrideTx(ctx, tx, objectids.V4FromTestNumber[objectids.ProjectID](31), "access.authz_denied", "rejected", 7)
 			return err
 		})
 		return ok, err
@@ -166,7 +166,7 @@ func TestSecuritySignalProjectOverridesAreCapped(t *testing.T) {
 	pool := newSecuritySignalSettingsPool(t)
 	if _, err := pool.Exec(t.Context(), `
 INSERT INTO elitea_runtime.security_signal_project_settings (project_id, signal_type, row_key, severity, updated_by)
-SELECT 32, 'access.fixture_' || n, '', 'high', 7 FROM generate_series(1, $1) AS n`, signalconfig.MaxSeverityOverrides); err != nil {
+SELECT $2::uuid, 'access.fixture_' || n, '', 'high', 7 FROM generate_series(1, $1) AS n`, signalconfig.MaxSeverityOverrides, testProjectOf(32)); err != nil {
 		t.Fatal(err)
 	}
 	if err := setProjectOverride(t, pool, 32, "access.authz_denied=high"); err == nil || !strings.Contains(err.Error(), "at most") {

@@ -101,7 +101,7 @@ func newVaultFixture(t *testing.T) vaultFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := handler.EnsureProjectVault(context.Background(), "7"); err != nil {
+	if err := handler.EnsureProjectVault(context.Background(), objectids.ProjectIDFromTestNumber(7).String()); err != nil {
 		t.Fatal(err)
 	}
 	return vaultFixture{pool: pool, loader: loader, writer: writer, store: store}

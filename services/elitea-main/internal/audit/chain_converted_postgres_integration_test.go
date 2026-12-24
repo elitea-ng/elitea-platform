@@ -196,9 +196,10 @@ SELECT count(*) FILTER (WHERE trace_id IS NULL),
 	}
 }
 
-// A project's row goes to the chain of the project's GUID, not to the nil GUID
-// chain.
-func TestAfterTheSwitchAProjectRowGoesToTheChainOfItsGUID(t *testing.T) {
+// The admin audit chain is one chain for the whole platform after the switch:
+// a project's row is in the nil GUID chain too, and names its project in its
+// own column, which the v5 form hashes.
+func TestAfterTheSwitchAProjectRowIsInTheNilGUIDChainAndNamesItsProject(t *testing.T) {
 	pool := newConvertedChainPool(t, 4)
 	ctx := context.Background()
 	project := objectids.V4FromTestNumber[objectids.ProjectID](11)
@@ -208,15 +209,36 @@ func TestAfterTheSwitchAProjectRowGoesToTheChainOfItsGUID(t *testing.T) {
 	if err := recorder.Close(ctx); err != nil {
 		t.Fatal(err)
 	}
-	var inProject, inPlatform int64
-	if err := pool.QueryRow(ctx, `
-SELECT count(*) FILTER (WHERE e.action = 'PUT /in-project' AND l.partition_key = $1),
-       count(*) FILTER (WHERE e.action = 'PUT /no-project' AND l.partition_key = $2)
-  FROM centry.audit_events e JOIN elitea_runtime.audit_events_chain l ON l.audit_id = e.id`,
-		project.String(), nilGUIDPartition).Scan(&inProject, &inPlatform); err != nil {
+	rows, err := pool.Query(ctx, `
+SELECT e.action, l.partition_key, e.project_guid::text
+  FROM centry.audit_events e JOIN elitea_runtime.audit_events_chain l ON l.audit_id = e.id
+ WHERE e.action IN ('PUT /in-project', 'PUT /no-project') ORDER BY e.action`)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if inProject != 1 || inPlatform != 1 {
-		t.Fatalf("project row in its chain: %d, platform row in the nil GUID chain: %d; want 1 and 1", inProject, inPlatform)
+	defer rows.Close()
+	got := map[string]string{}
+	for rows.Next() {
+		var action, partition string
+		var guid *string
+		if err := rows.Scan(&action, &partition, &guid); err != nil {
+			t.Fatal(err)
+		}
+		if partition != nilGUIDPartition {
+			t.Fatalf("%s is in chain %q, want the nil GUID chain", action, partition)
+		}
+		if guid != nil {
+			got[action] = *guid
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got["PUT /in-project"] != project.String() {
+		t.Fatalf("project_guid of the rows = %v, want only the project row naming %s", got, project)
+	}
+	series, err := VerifyChainSeries(ctx, pool, 0, nil)
+	if err != nil || series.Break != nil || !series.Linked {
+		t.Fatalf("series %+v, %v", series, err)
 	}
 }

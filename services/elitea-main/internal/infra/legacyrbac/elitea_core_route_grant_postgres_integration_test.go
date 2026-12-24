@@ -64,7 +64,7 @@ func TestEliteaCoreRouteGrantsResolveForAnEditorMember(t *testing.T) {
 	resolver := legacyrbac.NewPostgresResolver(pool)
 	member := auth.User{ID: "1", UserID: "1"}
 
-	before, err := resolver.ResolvePermissions(context.Background(), member, auth.PermissionModeDefault, "1")
+	before, err := resolver.ResolvePermissions(context.Background(), member, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +77,7 @@ func TestEliteaCoreRouteGrantsResolveForAnEditorMember(t *testing.T) {
 
 	applyEliteaCoreRouteGrant(t, pool)
 
-	after, err := resolver.ResolvePermissions(context.Background(), member, auth.PermissionModeDefault, "1")
+	after, err := resolver.ResolvePermissions(context.Background(), member, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,15 +98,15 @@ func TestEliteaCoreRouteGrantsGiveAViewerTheReadsOnly(t *testing.T) {
 	pool := newGrantPool(t)
 	seedFreshDatabaseShape(t, pool)
 	if _, err := pool.Exec(context.Background(), `
-INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (12, 1, 'viewer');
+INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (12, '00000000-0000-0000-0000-000000000001', 'viewer');
 INSERT INTO public.auth_core__user (id, email, name) VALUES (5, 'view313@example.com', 'View');
-INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES (1, 5, 12)`); err != nil {
+INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ('00000000-0000-0000-0000-000000000001', 5, 12)`); err != nil {
 		t.Fatal(err)
 	}
 	applyEliteaCoreRouteGrant(t, pool)
 
 	resolution, err := legacyrbac.NewPostgresResolver(pool).ResolvePermissions(
-		context.Background(), auth.User{ID: "5", UserID: "5"}, auth.PermissionModeDefault, "1")
+		context.Background(), auth.User{ID: "5", UserID: "5"}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestEliteaCoreRouteGrantsGiveANonMemberNothing(t *testing.T) {
 	}
 
 	resolution, err := legacyrbac.NewPostgresResolver(pool).ResolvePermissions(
-		context.Background(), auth.User{ID: "6", UserID: "6"}, auth.PermissionModeDefault, "1")
+		context.Background(), auth.User{ID: "6", UserID: "6"}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,12 +160,12 @@ func TestEliteaCoreRouteGrantsAreInertForAProjectWithItsOwnGrants(t *testing.T) 
 
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission)
-VALUES (1, 10, 'models.applications.applications.list')`); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000001', 10, 'models.applications.applications.list')`); err != nil {
 		t.Fatal(err)
 	}
 
 	resolution, err := legacyrbac.NewPostgresResolver(pool).ResolvePermissions(
-		context.Background(), auth.User{ID: "1", UserID: "1"}, auth.PermissionModeDefault, "1")
+		context.Background(), auth.User{ID: "1", UserID: "1"}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -2,7 +2,6 @@ package securitysignal_test
 
 import (
 	"strconv"
-	"strings"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
@@ -12,7 +11,7 @@ import (
 // objectids.ProjectIDFromTestNumber, so that a table of numbers can be
 // compared with the ids of a result.
 func numberOfTestProject(id objectids.ProjectID) int64 {
-	n, err := strconv.ParseInt(strings.ReplaceAll(id.String(), "-", ""), 10, 64)
+	n, err := strconv.ParseInt(id.String()[24:], 10, 64)
 	if err != nil {
 		panic("not a test project id: " + id.String())
 	}
@@ -22,3 +21,9 @@ func numberOfTestProject(id objectids.ProjectID) int64 {
 // testTenant is the tenant of an envelope event for a test project; the zero id is
 // the platform, which has no project.
 func testTenant(project objectids.ProjectID) auditexport.Tenant { return auditexport.TenantOf(project) }
+
+// testProjectOf is the project a test names by a number, for a statement that
+// binds it as a uuid.
+func testProjectOf[N ~int | ~int64](n N) objectids.ProjectID {
+	return objectids.ProjectIDFromTestNumber(uint64(n))
+}

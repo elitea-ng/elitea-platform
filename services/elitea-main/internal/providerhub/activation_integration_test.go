@@ -50,6 +50,7 @@ func overlayPool(t *testing.T) *pgxpool.Pool {
 	if _, err := pool.Exec(context.Background(), string(sql)); err != nil {
 		t.Fatalf("apply 0109: %v", err)
 	}
+	retypeProjectIDs(t, pool)
 	return pool
 }
 

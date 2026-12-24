@@ -4,28 +4,35 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"io"
-	"os"
 	"sort"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	artifactbootstrap "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/artifactbootstrap"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
-const postgresIntegrationDatabaseURL = "ELITEA_TEST_DATABASE_URL"
+// The projects of the tests: one GUID each, so that the buckets of one test
+// are never the buckets of another.
+var (
+	project9001 = objectids.ProjectIDFromTestNumber(9001)
+	project9002 = objectids.ProjectIDFromTestNumber(9002)
+	project9003 = objectids.ProjectIDFromTestNumber(9003)
+	project9004 = objectids.ProjectIDFromTestNumber(9004)
+	project9005 = objectids.ProjectIDFromTestNumber(9005)
+	project9006 = objectids.ProjectIDFromTestNumber(9006)
+	project9010 = objectids.ProjectIDFromTestNumber(9010)
+	project9011 = objectids.ProjectIDFromTestNumber(9011)
+	project9020 = objectids.ProjectIDFromTestNumber(9020)
+)
 
 // bootstrapRepoAdapter satisfies artifactbootstrap.Repository by embedding
 // both S6 repositories — they share no method names, so Go's method
@@ -36,97 +43,11 @@ type bootstrapRepoAdapter struct {
 	*repos.ArtifactObjectsRepository
 }
 
+// newPostgresIntegrationPool is a private database on the converted (GUID)
+// catalogue: the shared migrations and the conversion are done by dbtest.
 func newPostgresIntegrationPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	databaseURL := testpg.DSN(os.Getenv(postgresIntegrationDatabaseURL))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the artifact bootstrap PostgreSQL integration tests", postgresIntegrationDatabaseURL)
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", postgresIntegrationDatabaseURL, err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open PostgreSQL admin pool: %v", err)
-	}
-	if err := adminPool.Ping(ctx); err != nil {
-		adminPool.Close()
-		t.Fatalf("ping PostgreSQL: %v", err)
-	}
-
-	databaseName := fmt.Sprintf("elitea_artifactbootstrap_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quotedDatabase := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quotedDatabase); err != nil {
-		adminPool.Close()
-		t.Fatalf("create isolated PostgreSQL integration database: %v", err)
-	}
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 6
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		_, _ = adminPool.Exec(context.Background(), "DROP DATABASE "+quotedDatabase+" WITH (FORCE)")
-		adminPool.Close()
-		t.Fatalf("open isolated PostgreSQL integration database: %v", err)
-	}
-	if err := pool.Ping(ctx); err != nil {
-		pool.Close()
-		_, _ = adminPool.Exec(context.Background(), "DROP DATABASE "+quotedDatabase+" WITH (FORCE)")
-		adminPool.Close()
-		t.Fatalf("ping isolated PostgreSQL integration database: %v", err)
-	}
-
-	t.Cleanup(func() {
-		pool.Close()
-		// 120 s, not the old 20 s to 30 s. This DROP queues behind the
-		// CREATE DATABASE calls of every package that `go test ./...` runs at
-		// the same time, so the wait is server load and not a hang. Two full
-		// runs failed here with "drop isolated ... database: timeout" (#409).
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated PostgreSQL integration database: %v", err)
-		}
-		adminPool.Close()
-	})
-	return pool
-}
-
-// applySharedMigrations applies every embedded shared migration (including
-// migrations/shared/0057_artifact_storage.sql) — elitea_storage.buckets/
-// objects are shared-scope tables, not per-tenant p_N schema, so no
-// ApplyTenant call is needed here. A handful of earlier shared migrations
-// (0030, 0031, 0037, 0041, 0046, 0047) FK-reference centry.project(id) —
-// that schema/table is owned and created by something outside elitea-main
-// entirely (see docs/plans/storage-migration-plan.md S13's own point about
-// centry.project having no CREATE TABLE anywhere in this service), so a
-// bare ApplyShared fails on a real empty database; stub the minimum shape
-// those FKs need first, matching the same stub other packages'
-// integration tests already use for the same reason.
-func applySharedMigrations(t *testing.T, pool *pgxpool.Pool) {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	if _, err := pool.Exec(ctx, `
-CREATE SCHEMA centry;
-CREATE TABLE centry.project (
-    id INTEGER PRIMARY KEY,
-    create_success BOOLEAN NOT NULL DEFAULT TRUE,
-    suspended BOOLEAN NOT NULL DEFAULT FALSE
-);`); err != nil {
-		t.Fatalf("stub centry.project: %v", err)
-	}
-	runner := migrate.New(pool, platformmigrations.Files)
-	if err := runner.ApplyShared(ctx); err != nil {
-		t.Fatalf("apply embedded shared migrations: %v", err)
-	}
+	return dbtest.New(t).Pool
 }
 
 func newTestBootstrapper(t *testing.T) (*artifactbootstrap.Bootstrapper, *bootstrapRepoAdapter, *fakeObjectStore) {
@@ -138,7 +59,6 @@ func newTestBootstrapper(t *testing.T) (*artifactbootstrap.Bootstrapper, *bootst
 func newTestBootstrapperWithPool(t *testing.T) (*artifactbootstrap.Bootstrapper, *bootstrapRepoAdapter, *fakeObjectStore, *pgxpool.Pool) {
 	t.Helper()
 	pool := newPostgresIntegrationPool(t)
-	applySharedMigrations(t, pool)
 
 	bucketsRepo, err := repos.NewArtifactBucketsRepository(pool)
 	if err != nil {
@@ -155,7 +75,7 @@ func newTestBootstrapperWithPool(t *testing.T) (*artifactbootstrap.Bootstrapper,
 
 func TestArtifactBootstrapCreatesReportsAndTasksIdempotently(t *testing.T) {
 	b, repo, _ := newTestBootstrapper(t)
-	const projectID = "9001"
+	projectID := project9001.String()
 
 	if err := b.BootstrapProjectBuckets(t.Context(), projectID); err != nil {
 		t.Fatalf("first BootstrapProjectBuckets: %v", err)
@@ -164,7 +84,7 @@ func TestArtifactBootstrapCreatesReportsAndTasksIdempotently(t *testing.T) {
 		t.Fatalf("second BootstrapProjectBuckets (must be a no-op, not an error): %v", err)
 	}
 
-	rows, err := repo.ListBuckets(t.Context(), objectids.ProjectIDFromTestNumber(9001))
+	rows, err := repo.ListBuckets(t.Context(), project9001)
 	if err != nil {
 		t.Fatalf("ListBuckets: %v", err)
 	}
@@ -190,14 +110,13 @@ func TestArtifactBootstrapCreatesReportsAndTasksIdempotently(t *testing.T) {
 func TestArtifactBootstrapRejectsInvalidProjectID(t *testing.T) {
 	b, _, _ := newTestBootstrapper(t)
 
-	// "007", "+9001", and the 19-digit int64 max are all values
-	// strconv.ParseInt alone would accept, but storage.NewBucketRef's
-	// projectIDPattern rejects (no leading zero, no sign, 18-digit cap).
-	// parseProjectID must reject them too — the regression this covers: it
+	// A number, an upper-case GUID and the nil GUID are not project ids on the
+	// converted catalogue (ADR-0068); "007" and "+9001" are the old shapes that
+	// strconv.ParseInt accepted. parseProjectID must reject all of them — the regression this covers: it
 	// used to accept them, let Bootstrap create real bucket rows for them,
 	// and then Teardown could never reach those same rows again because it
 	// builds its storage.NewBucketRef from the identical (rejected) string.
-	invalid := []string{"", "0", "-1", "not-a-number", "1.5", "007", "+9001", "9223372036854775807"}
+	invalid := []string{"", "0", "-1", "not-a-number", "1.5", "007", "+9001", "9223372036854775807", "9001", "00000000-0000-0000-0000-00000000900A", "00000000-0000-0000-0000-000000000000"}
 	for _, id := range invalid {
 		if err := b.BootstrapProjectBuckets(t.Context(), id); err == nil {
 			t.Errorf("BootstrapProjectBuckets(%q): expected an error, got nil", id)
@@ -207,12 +126,12 @@ func TestArtifactBootstrapRejectsInvalidProjectID(t *testing.T) {
 
 func TestArtifactTeardownRemovesBothBucketsAndLeavesNoObjects(t *testing.T) {
 	b, repo, store := newTestBootstrapper(t)
-	const projectID = "9002"
+	projectID := project9002.String()
 
 	if err := b.BootstrapProjectBuckets(t.Context(), projectID); err != nil {
 		t.Fatalf("BootstrapProjectBuckets: %v", err)
 	}
-	reportsBucket, err := repo.GetBucket(t.Context(), objectids.ProjectIDFromTestNumber(9002), "reports")
+	reportsBucket, err := repo.GetBucket(t.Context(), project9002, "reports")
 	if err != nil {
 		t.Fatalf("GetBucket(reports): %v", err)
 	}
@@ -232,7 +151,7 @@ func TestArtifactTeardownRemovesBothBucketsAndLeavesNoObjects(t *testing.T) {
 	}
 
 	for _, name := range []string{"reports", "tasks"} {
-		if _, err := repo.GetBucket(t.Context(), objectids.ProjectIDFromTestNumber(9002), name); !errors.Is(err, storage.ErrNotFound) {
+		if _, err := repo.GetBucket(t.Context(), project9002, name); !errors.Is(err, storage.ErrNotFound) {
 			t.Errorf("GetBucket(%q) after teardown: err = %v, want ErrNotFound (soft-deleted)", name, err)
 		}
 	}
@@ -252,19 +171,19 @@ func TestArtifactTeardownIsIdempotentForMissingBuckets(t *testing.T) {
 	b, _, _ := newTestBootstrapper(t)
 
 	// Never bootstrapped — both buckets already "don't exist."
-	if err := b.TeardownProjectBuckets(t.Context(), "9003"); err != nil {
+	if err := b.TeardownProjectBuckets(t.Context(), project9003.String()); err != nil {
 		t.Fatalf("TeardownProjectBuckets on a project with no buckets: expected nil (no-op), got %v", err)
 	}
 
 	// Bootstrap, tear down once, tear down again — the second call must
 	// also be a no-op.
-	if err := b.BootstrapProjectBuckets(t.Context(), "9004"); err != nil {
+	if err := b.BootstrapProjectBuckets(t.Context(), project9004.String()); err != nil {
 		t.Fatalf("BootstrapProjectBuckets: %v", err)
 	}
-	if err := b.TeardownProjectBuckets(t.Context(), "9004"); err != nil {
+	if err := b.TeardownProjectBuckets(t.Context(), project9004.String()); err != nil {
 		t.Fatalf("first TeardownProjectBuckets: %v", err)
 	}
-	if err := b.TeardownProjectBuckets(t.Context(), "9004"); err != nil {
+	if err := b.TeardownProjectBuckets(t.Context(), project9004.String()); err != nil {
 		t.Fatalf("second TeardownProjectBuckets (must be a no-op, not an error): %v", err)
 	}
 }
@@ -277,12 +196,12 @@ func TestArtifactTeardownIsIdempotentForMissingBuckets(t *testing.T) {
 // can never rediscover a key List no longer returns).
 func TestArtifactTeardownPreservesMetadataConsistencyOnPartialDeleteFailure(t *testing.T) {
 	b, repo, store := newTestBootstrapper(t)
-	const projectID = "9005"
+	projectID := project9005.String()
 
 	if err := b.BootstrapProjectBuckets(t.Context(), projectID); err != nil {
 		t.Fatalf("BootstrapProjectBuckets: %v", err)
 	}
-	reportsBucket, err := repo.GetBucket(t.Context(), objectids.ProjectIDFromTestNumber(9005), "reports")
+	reportsBucket, err := repo.GetBucket(t.Context(), project9005, "reports")
 	if err != nil {
 		t.Fatalf("GetBucket(reports): %v", err)
 	}
@@ -316,7 +235,7 @@ func TestArtifactTeardownPreservesMetadataConsistencyOnPartialDeleteFailure(t *t
 	// The bucket must remain active (not soft-deleted) since teardown did
 	// not fully complete — a caller can retry once the transient failure
 	// clears.
-	if _, err := repo.GetBucket(t.Context(), objectids.ProjectIDFromTestNumber(9005), "reports"); err != nil {
+	if _, err := repo.GetBucket(t.Context(), project9005, "reports"); err != nil {
 		t.Fatalf("GetBucket(reports) after partial failure: expected the bucket to remain active, got %v", err)
 	}
 }
@@ -327,12 +246,12 @@ func TestArtifactTeardownPreservesMetadataConsistencyOnPartialDeleteFailure(t *t
 // uncovered.
 func TestArtifactTeardownPurgesObjectsAcrossMultiplePages(t *testing.T) {
 	b, repo, store := newTestBootstrapper(t)
-	const projectID = "9006"
+	projectID := project9006.String()
 
 	if err := b.BootstrapProjectBuckets(t.Context(), projectID); err != nil {
 		t.Fatalf("BootstrapProjectBuckets: %v", err)
 	}
-	reportsBucket, err := repo.GetBucket(t.Context(), objectids.ProjectIDFromTestNumber(9006), "reports")
+	reportsBucket, err := repo.GetBucket(t.Context(), project9006, "reports")
 	if err != nil {
 		t.Fatalf("GetBucket(reports): %v", err)
 	}
@@ -541,18 +460,18 @@ var _ artifactbootstrap.Repository = (*bootstrapRepoAdapter)(nil)
 // bucket proves the teardown is scoped.
 func TestArtifactTeardownRemovesUserBucketsToo(t *testing.T) {
 	b, repo, store := newTestBootstrapper(t)
-	const projectID = "9010"
-	const bystanderID = "9011"
+	projectID := project9010.String()
+	bystanderID := project9011.String()
 
 	if err := b.BootstrapProjectBuckets(t.Context(), projectID); err != nil {
 		t.Fatalf("BootstrapProjectBuckets: %v", err)
 	}
 	for _, seed := range []struct {
 		project string
-		id      int64
-	}{{projectID, 9010}, {bystanderID, 9011}} {
+		id      objectids.ProjectID
+	}{{projectID, project9010}, {bystanderID, project9011}} {
 		bucket, err := repo.CreateBucket(t.Context(), repos.NewBucketInput{
-			ProjectID: objectids.ProjectIDFromTestNumber(uint64(seed.id)), Name: "user-files", DisplayName: "User files", BucketType: "local",
+			ProjectID: seed.id, Name: "user-files", DisplayName: "User files", BucketType: "local",
 		})
 		if err != nil {
 			t.Fatalf("CreateBucket(%s): %v", seed.project, err)
@@ -569,7 +488,7 @@ func TestArtifactTeardownRemovesUserBucketsToo(t *testing.T) {
 		t.Fatalf("TeardownProjectBuckets: %v", err)
 	}
 
-	live, err := repo.ListBuckets(t.Context(), objectids.ProjectIDFromTestNumber(9010))
+	live, err := repo.ListBuckets(t.Context(), project9010)
 	if err != nil {
 		t.Fatalf("ListBuckets: %v", err)
 	}
@@ -579,7 +498,7 @@ func TestArtifactTeardownRemovesUserBucketsToo(t *testing.T) {
 	if store.objectCount() != 1 {
 		t.Errorf("objects left in the store = %d, want only the bystander's 1", store.objectCount())
 	}
-	bystander, err := repo.ListBuckets(t.Context(), objectids.ProjectIDFromTestNumber(9011))
+	bystander, err := repo.ListBuckets(t.Context(), project9011)
 	if err != nil || len(bystander) != 1 {
 		t.Fatalf("bystander buckets = %v (err %v), want its 1 bucket untouched", bystander, err)
 	}
@@ -589,7 +508,7 @@ func TestArtifactTeardownRemovesUserBucketsToo(t *testing.T) {
 // other (#3530).
 func TestArtifactTeardownPurgesTheHiddenWorkspaceBucket(t *testing.T) {
 	b, repo, store, pool := newTestBootstrapperWithPool(t)
-	const projectID = "9020"
+	projectID := project9020.String()
 
 	if err := b.BootstrapProjectBuckets(t.Context(), projectID); err != nil {
 		t.Fatalf("BootstrapProjectBuckets: %v", err)
@@ -598,7 +517,7 @@ func TestArtifactTeardownPurgesTheHiddenWorkspaceBucket(t *testing.T) {
 	// path may name it.
 	var bucketID int64
 	if err := pool.QueryRow(t.Context(), `INSERT INTO elitea_storage.buckets (project_id, name, display_name, bucket_type)
-		VALUES (9020, 'hidden-workspace', 'Workspace store', 'workspace') RETURNING id`).Scan(&bucketID); err != nil {
+		VALUES ($1, 'hidden-workspace', 'Workspace store', 'workspace') RETURNING id`, project9020).Scan(&bucketID); err != nil {
 		t.Fatalf("seed workspace bucket: %v", err)
 	}
 	store.seed(projectID, "hidden-workspace", "segment.bundle")
@@ -608,7 +527,7 @@ func TestArtifactTeardownPurgesTheHiddenWorkspaceBucket(t *testing.T) {
 		t.Fatalf("UpsertObject: %v", err)
 	}
 
-	listed, err := repo.ListBucketsForTeardown(t.Context(), objectids.ProjectIDFromTestNumber(9020))
+	listed, err := repo.ListBucketsForTeardown(t.Context(), project9020)
 	if err != nil {
 		t.Fatalf("ListBucketsForTeardown: %v", err)
 	}
@@ -622,7 +541,7 @@ func TestArtifactTeardownPurgesTheHiddenWorkspaceBucket(t *testing.T) {
 	if store.objectCount() != 0 {
 		t.Errorf("objects left in the store = %d, want 0", store.objectCount())
 	}
-	left, err := repo.ListBucketsForTeardown(t.Context(), objectids.ProjectIDFromTestNumber(9020))
+	left, err := repo.ListBucketsForTeardown(t.Context(), project9020)
 	if err != nil || len(left) != 0 {
 		t.Errorf("live buckets after teardown = %d (err %v), want 0", len(left), err)
 	}

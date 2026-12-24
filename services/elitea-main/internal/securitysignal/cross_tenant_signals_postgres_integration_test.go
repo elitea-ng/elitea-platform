@@ -12,7 +12,6 @@ package securitysignal
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"strings"
 	"testing"
@@ -21,7 +20,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 const (
@@ -31,17 +32,24 @@ const (
 	crossProjectC = 53
 )
 
+// crossGUID is the GUID of a project of this file's tests.
+func crossGUID(n int) string { return objectids.ProjectIDFromTestNumber(uint64(n)).String() }
+
 func seedCrossTenant(t *testing.T, pool *pgxpool.Pool) (inB, inBoth, inA string) {
 	t.Helper()
 	inB, inBoth, inA = uuid.NewString(), uuid.NewString(), uuid.NewString()
 	ctx := context.Background()
+	pa, pb, pc := crossGUID(crossProjectA), crossGUID(crossProjectB), crossGUID(crossProjectC)
+	db := dbtest.On(pool)
+	for _, n := range []int{crossProjectA, crossProjectB, crossProjectC} {
+		db.CreateProject(t, objectids.ProjectIDFromTestNumber(uint64(n)), "cross")
+	}
 	for _, q := range []string{
-		`INSERT INTO centry.project (id, name, owner_id) VALUES (51, 'a', 1), (52, 'b', 1), (53, 'c', 1) ON CONFLICT DO NOTHING`,
 		`INSERT INTO auth_core__user (id, email) VALUES (5101, NULL) ON CONFLICT DO NOTHING`,
-		`INSERT INTO auth_core__project_role (id, project_id, name) VALUES (5100, 51, 'member') ON CONFLICT DO NOTHING`,
-		`INSERT INTO auth_core__project_user_role (project_id, user_id, role_id) SELECT 51, 5101, 5100 WHERE NOT EXISTS (SELECT 1 FROM auth_core__project_user_role WHERE project_id = 51 AND user_id = 5101)`,
+		`INSERT INTO auth_core__project_role (id, project_id, name) VALUES (5100, '` + pa + `', 'member') ON CONFLICT DO NOTHING`,
+		`INSERT INTO auth_core__project_user_role (project_id, user_id, role_id) SELECT '` + pa + `', 5101, 5100 WHERE NOT EXISTS (SELECT 1 FROM auth_core__project_user_role WHERE project_id = '` + pa + `' AND user_id = 5101)`,
 		`INSERT INTO elitea_runtime.run_step_heads (run_id, project_id, conversation_uuid) VALUES
-  ('r-b', 52, $1::uuid), ('r-both-1', 52, $2::uuid), ('r-both-2', 53, $2::uuid), ('r-a', 51, $3::uuid) ON CONFLICT DO NOTHING`,
+  ('r-b', '` + pb + `', $1::uuid), ('r-both-1', '` + pb + `', $2::uuid), ('r-both-2', '` + pc + `', $2::uuid), ('r-a', '` + pa + `', $3::uuid) ON CONFLICT DO NOTHING`,
 	} {
 		var args []any
 		for n, v := range []string{inB, inBoth, inA} {
@@ -85,14 +93,14 @@ func TestCrossTenantCandidatesAreCheckedBeforeIngest(t *testing.T) {
 		refusal   accesssignal.Refusal
 		partition string // "" means no signal
 	}{
-		{"conversation of another project", entity(accesssignal.EntityConversation, inB, ""), "52"},
+		{"conversation of another project", entity(accesssignal.EntityConversation, inB, ""), crossGUID(crossProjectB)},
 		{"conversation that exists nowhere", entity(accesssignal.EntityConversation, nowhere, ""), ""},
 		{"conversation in two projects", entity(accesssignal.EntityConversation, inBoth, ""), ""},
 		{"conversation of the path's own project", entity(accesssignal.EntityConversation, inA, ""), ""},
-		{"selector naming a project of a stranger", project(accesssignal.CheckProjectNonMember, crossProjectC), "53"},
+		{"selector naming a project of a stranger", project(accesssignal.CheckProjectNonMember, crossProjectC), crossGUID(crossProjectC)},
 		{"selector naming the caller's project", project(accesssignal.CheckProjectNonMember, crossProjectA), ""},
 		{"selector naming no project", project(accesssignal.CheckProjectNonMember, 999999), ""},
-		{"binding conflict with a project of a stranger", project(accesssignal.CheckProjectNonMember, crossProjectC), "53"},
+		{"binding conflict with a project of a stranger", project(accesssignal.CheckProjectNonMember, crossProjectC), crossGUID(crossProjectC)},
 		{"binding conflict with the caller's own project", project(accesssignal.CheckProjectNonMember, crossProjectA), ""},
 		{"binding conflict with no project", project(accesssignal.CheckProjectNonMember, 999998), ""},
 	}
@@ -156,7 +164,7 @@ func TestTheBufferChecksCrossTenantCandidates(t *testing.T) {
 		}
 		partitions = append(partitions, p)
 	}
-	if len(partitions) != 1 || partitions[0] != "52" {
+	if len(partitions) != 1 || partitions[0] != crossGUID(crossProjectB) {
 		t.Fatalf("partitions = %v, want one signal in 52", partitions)
 	}
 }

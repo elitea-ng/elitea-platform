@@ -69,7 +69,39 @@ func admissionPool(t *testing.T) *pgxpool.Pool {
 			t.Fatalf("apply %s: %v", file, err)
 		}
 	}
+	retypeProjectIDs(t, pool)
 	return pool
+}
+
+// retypeProjectIDs makes the project ids of the plane GUIDs, as the switch
+// leaves them (migrations/id_columns.json: provider_hub.*.project_id moves).
+// The tables are empty here, so the retype loses nothing. The test applies a
+// chosen part of the history (0107, then 0109 or not), so it cannot use the
+// converted template.
+func retypeProjectIDs(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	if _, err := pool.Exec(context.Background(), `
+DO $$
+DECLARE c record; f record;
+BEGIN
+  CREATE TEMP TABLE saved_fks ON COMMIT DROP AS
+    SELECT conrelid::regclass::text AS tbl, conname, pg_get_constraintdef(oid) AS def
+      FROM pg_constraint
+     WHERE contype = 'f' AND connamespace = 'provider_hub'::regnamespace;
+  FOR f IN SELECT * FROM saved_fks LOOP
+    EXECUTE format('ALTER TABLE %s DROP CONSTRAINT %I', f.tbl, f.conname);
+  END LOOP;
+  FOR c IN SELECT table_name FROM information_schema.columns
+            WHERE table_schema = 'provider_hub' AND column_name = 'project_id' AND data_type = 'bigint'
+  LOOP
+    EXECUTE format('ALTER TABLE provider_hub.%I ALTER COLUMN project_id TYPE uuid USING NULL', c.table_name);
+  END LOOP;
+  FOR f IN SELECT * FROM saved_fks LOOP
+    EXECUTE format('ALTER TABLE %s ADD CONSTRAINT %I %s', f.tbl, f.conname, f.def);
+  END LOOP;
+END $$`); err != nil {
+		t.Fatalf("retype the project ids: %v", err)
+	}
 }
 
 // The facades reach their providers over gRPC, and the registrar records the

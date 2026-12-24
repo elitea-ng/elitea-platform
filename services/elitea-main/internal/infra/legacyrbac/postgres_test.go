@@ -59,7 +59,7 @@ func TestNewPostgresResolverWithNilPoolFailsClosed(t *testing.T) {
 		context.Background(),
 		auth.User{ID: "1", UserID: "1", AuthType: "token"},
 		auth.PermissionModeDefault,
-		"7",
+		"00000000-0000-0000-0000-000000000007",
 	); !errors.Is(err, ErrPermissionDenied) {
 		t.Fatalf("error = %v, want permission denied", err)
 	}
@@ -190,15 +190,15 @@ INSERT INTO public.auth_core__role_permission (id, role_id, permission) VALUES
 INSERT INTO public.auth_core__user_role (id, user_id, role_id) VALUES
     (30, 1, 11),
     (31, 1, 12);
-INSERT INTO centry.project (id, suspended) VALUES (7, false), (8, true);
+INSERT INTO centry.project (id, suspended) VALUES ('00000000-0000-0000-0000-000000000007', false), ('00000000-0000-0000-0000-000000000008', true);
 INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES
-    (40, 7, 'editor'),
-    (41, 8, 'editor');
+    (40, '00000000-0000-0000-0000-000000000007', 'editor'),
+    (41, '00000000-0000-0000-0000-000000000008', 'editor');
 INSERT INTO public.auth_core__project_user_role (id, project_id, user_id, role_id) VALUES
-    (50, 7, 1, 40),
-    (51, 8, 1, 41);
+    (50, '00000000-0000-0000-0000-000000000007', 1, 40),
+    (51, '00000000-0000-0000-0000-000000000008', 1, 41);
 INSERT INTO public.auth_core__project_role_permission (id, project_id, role_id, permission) VALUES
-    (60, 7, 40, 'project.override');`); err != nil {
+    (60, '00000000-0000-0000-0000-000000000007', 40, 'project.override');`); err != nil {
 		t.Fatal(err)
 	}
 	if err := dbtest.ApplyPATSecretHash(ctx, tx); err != nil {
@@ -206,16 +206,16 @@ INSERT INTO public.auth_core__project_role_permission (id, project_id, role_id, 
 	}
 
 	resolver := &PostgresResolver{store: tx}
-	assertResolution(t, resolver, auth.User{ID: "1", AuthType: "user"}, auth.PermissionModeDefault, "7", 1, []string{"project.override"})
+	assertResolution(t, resolver, auth.User{ID: "1", AuthType: "user"}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000007", 1, []string{"project.override"})
 
-	if _, err := tx.Exec(ctx, `DELETE FROM public.auth_core__project_role_permission WHERE project_id = 7`); err != nil {
+	if _, err := tx.Exec(ctx, `DELETE FROM public.auth_core__project_role_permission WHERE project_id = '00000000-0000-0000-0000-000000000007'`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(ctx, `SET LOCAL TIME ZONE 'Pacific/Honolulu'`); err != nil {
 		t.Fatal(err)
 	}
-	assertResolution(t, resolver, auth.User{ID: "1", AuthType: "user"}, "prompt_lib", "7", 1, []string{"fallback.details", "fallback.list"})
-	assertResolution(t, resolver, auth.User{ID: "1", UserID: "1", TokenID: "100", AuthType: "token"}, auth.PermissionModeDefault, "7", 1, []string{"fallback.details", "fallback.list"})
+	assertResolution(t, resolver, auth.User{ID: "1", AuthType: "user"}, "prompt_lib", "00000000-0000-0000-0000-000000000007", 1, []string{"fallback.details", "fallback.list"})
+	assertResolution(t, resolver, auth.User{ID: "1", UserID: "1", TokenID: "100", AuthType: "token"}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000007", 1, []string{"fallback.details", "fallback.list"})
 	var lastLogin *time.Time
 	if err := tx.QueryRow(ctx, `SELECT last_login FROM public.auth_core__user WHERE id = 1`).Scan(&lastLogin); err != nil {
 		t.Fatal(err)
@@ -230,14 +230,14 @@ INSERT INTO public.auth_core__project_role_permission (id, project_id, role_id, 
 		principal auth.User
 		projectID string
 	}{
-		{principal: auth.User{ID: "100", AuthType: "token"}, projectID: "7"},
-		{principal: auth.User{ID: "1", UserID: "1", AuthType: "token"}, projectID: "7"},
-		{principal: auth.User{ID: "1", UserID: "1", TokenID: "101", AuthType: "token"}, projectID: "7"},
-		{principal: auth.User{ID: "2", UserID: "2", TokenID: "102", AuthType: "token"}, projectID: "7"},
-		{principal: auth.User{ID: "2", AuthType: "user"}, projectID: "7"},
-		{principal: auth.User{ID: "1", UserID: "999", TokenID: "100", AuthType: "token"}, projectID: "7"},
-		{principal: auth.User{ID: "999", AuthType: "user"}, projectID: "7"},
-		{principal: auth.User{ID: "1", AuthType: "user"}, projectID: "8"},
+		{principal: auth.User{ID: "100", AuthType: "token"}, projectID: "00000000-0000-0000-0000-000000000007"},
+		{principal: auth.User{ID: "1", UserID: "1", AuthType: "token"}, projectID: "00000000-0000-0000-0000-000000000007"},
+		{principal: auth.User{ID: "1", UserID: "1", TokenID: "101", AuthType: "token"}, projectID: "00000000-0000-0000-0000-000000000007"},
+		{principal: auth.User{ID: "2", UserID: "2", TokenID: "102", AuthType: "token"}, projectID: "00000000-0000-0000-0000-000000000007"},
+		{principal: auth.User{ID: "2", AuthType: "user"}, projectID: "00000000-0000-0000-0000-000000000007"},
+		{principal: auth.User{ID: "1", UserID: "999", TokenID: "100", AuthType: "token"}, projectID: "00000000-0000-0000-0000-000000000007"},
+		{principal: auth.User{ID: "999", AuthType: "user"}, projectID: "00000000-0000-0000-0000-000000000007"},
+		{principal: auth.User{ID: "1", AuthType: "user"}, projectID: "00000000-0000-0000-0000-000000000008"},
 		{principal: auth.User{ID: "1", AuthType: "user"}, projectID: "999"},
 	} {
 		if _, err := resolver.ResolvePermissions(ctx, test.principal, auth.PermissionModeDefault, test.projectID); !errors.Is(err, ErrPermissionDenied) {

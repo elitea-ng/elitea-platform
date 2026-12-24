@@ -41,7 +41,7 @@ func TestIndexMetaGrantsResolveForAnEditorMember(t *testing.T) {
 	resolver := legacyrbac.NewPostgresResolver(pool)
 	member := auth.User{ID: "1", UserID: "1"}
 
-	before, err := resolver.ResolvePermissions(context.Background(), member, auth.PermissionModeDefault, "1")
+	before, err := resolver.ResolvePermissions(context.Background(), member, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +52,7 @@ func TestIndexMetaGrantsResolveForAnEditorMember(t *testing.T) {
 
 	applyIndexMetaGrant(t, pool)
 
-	after, err := resolver.ResolvePermissions(context.Background(), member, auth.PermissionModeDefault, "1")
+	after, err := resolver.ResolvePermissions(context.Background(), member, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,15 +71,15 @@ func TestIndexMetaGrantsGiveAViewerTheReadOnly(t *testing.T) {
 	pool := newGrantPool(t)
 	seedFreshDatabaseShape(t, pool)
 	if _, err := pool.Exec(context.Background(), `
-INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (11, 1, 'viewer');
+INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (11, '00000000-0000-0000-0000-000000000001', 'viewer');
 INSERT INTO public.auth_core__user (id, email, name) VALUES (4, 'view93@example.com', 'View');
-INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES (1, 4, 11)`); err != nil {
+INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ('00000000-0000-0000-0000-000000000001', 4, 11)`); err != nil {
 		t.Fatal(err)
 	}
 	applyIndexMetaGrant(t, pool)
 
 	resolution, err := legacyrbac.NewPostgresResolver(pool).ResolvePermissions(
-		context.Background(), auth.User{ID: "4", UserID: "4"}, auth.PermissionModeDefault, "1")
+		context.Background(), auth.User{ID: "4", UserID: "4"}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,12 +105,12 @@ func TestIndexMetaGrantsAreInertForAProjectWithItsOwnGrants(t *testing.T) {
 
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission)
-VALUES (1, 10, 'models.applications.index_meta.edit')`); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000001', 10, 'models.applications.index_meta.edit')`); err != nil {
 		t.Fatal(err)
 	}
 
 	resolution, err := legacyrbac.NewPostgresResolver(pool).ResolvePermissions(
-		context.Background(), auth.User{ID: "1", UserID: "1"}, auth.PermissionModeDefault, "1")
+		context.Background(), auth.User{ID: "1", UserID: "1"}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
 	if err != nil {
 		t.Fatal(err)
 	}

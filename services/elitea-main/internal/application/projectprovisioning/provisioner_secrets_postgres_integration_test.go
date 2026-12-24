@@ -96,7 +96,7 @@ func TestProvisionCreatesAVaultTheReaderCanOpen(t *testing.T) {
 	// orphan the data row.
 	secrets := v2secrets.NewHandler(pool)
 	before := vaultKeyBytes(ctx, t, pool, projectID)
-	if err := secrets.EnsureProjectVault(ctx, fmt.Sprintf("%d", projectID)); err != nil {
+	if err := secrets.EnsureProjectVault(ctx, projectID.String()); err != nil {
 		t.Fatalf("second EnsureProjectVault: %v", err)
 	}
 	if after := vaultKeyBytes(ctx, t, pool, projectID); string(after) != string(before) {
@@ -157,7 +157,7 @@ func TestProvisionCompensationRemovesTheVault(t *testing.T) {
 	}
 
 	if got := countVaultRows(ctx, t, pool, projectID); got != 0 {
-		t.Errorf("%d vault rows survived compensation; the next project to draw id %d would adopt them",
+		t.Errorf("%d vault rows survived compensation; the next project to draw id %s would adopt them",
 			got, projectID)
 	}
 	// And the compensation is reported, so an operator can see it ran.
@@ -434,7 +434,7 @@ func vaultKeyBytes(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projec
 		`SELECT data FROM centry.secrets_key WHERE id = $1`,
 		fmt.Sprintf("project-%s", projectID),
 	).Scan(&stored); err != nil {
-		t.Fatalf("read vault key for project %d: %v", projectID, err)
+		t.Fatalf("read vault key for project %s: %v", projectID, err)
 	}
 	return stored
 }

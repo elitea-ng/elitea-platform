@@ -32,7 +32,7 @@ func TestMembershipPermissionsSeeAProjectTheCallerIsNotAskedAbout(t *testing.T) 
 	// The single-project answer for the PUBLIC project is empty, which is what
 	// the project-list gate used to ask for and refuse on.
 	public, err := resolver.ResolvePermissions(
-		context.Background(), member, auth.PermissionModeDefault, "1")
+		context.Background(), member, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func TestMembershipPermissionsUnionSkipsSuspendedProjects(t *testing.T) {
 	// grant and not the central fallback.
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission)
-VALUES (4, 14, 'models.something.else')`); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000004', 14, 'models.something.else')`); err != nil {
 		t.Fatal(err)
 	}
 	resolver := legacyrbac.NewPostgresResolver(pool)
@@ -98,7 +98,7 @@ VALUES (4, 14, 'models.something.else')`); err != nil {
 			"project 3 — the fallback is suppressed PER PROJECT, not globally", resolution.Permissions)
 	}
 
-	if _, err := pool.Exec(ctx, `UPDATE centry.project SET suspended = true WHERE id = 4`); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE centry.project SET suspended = true WHERE id = '00000000-0000-0000-0000-000000000004'`); err != nil {
 		t.Fatal(err)
 	}
 	afterSuspension, err := resolver.ResolveMembershipPermissions(ctx, member, auth.PermissionModeDefault)
@@ -172,10 +172,10 @@ func seedMembershipShape(t *testing.T, pool *pgxpool.Pool) {
 	ctx := context.Background()
 	for _, statement := range []string{
 		`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success) VALUES
-			(1, 'promptlib_public', 5, '{}', true),
-			(3, 'team_alpha', 7, '{}', true),
-			(4, 'team_beta', 7, '{}', true),
-			(5, 'project_user_9', 9, '{}', true)`,
+			('00000000-0000-0000-0000-000000000001', 'promptlib_public', 5, '{}', true),
+			('00000000-0000-0000-0000-000000000003', 'team_alpha', 7, '{}', true),
+			('00000000-0000-0000-0000-000000000004', 'team_beta', 7, '{}', true),
+			('00000000-0000-0000-0000-000000000005', 'project_user_9', 9, '{}', true)`,
 		`INSERT INTO public.auth_core__user (id, email, name) VALUES
 			(7, 'two@example.com', 'Two'),
 			(8, 'nobody@example.com', 'Nobody'),
@@ -185,13 +185,13 @@ func seedMembershipShape(t *testing.T, pool *pgxpool.Pool) {
 		`INSERT INTO public.auth_core__role_permission (role_id, permission)
 			SELECT id, 'projects.projects.project.view' FROM public.auth_core__role WHERE mode = 'default'`,
 		`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES
-			(13, 5, 'admin'),
-			(14, 4, 'editor'),
-			(15, 3, 'editor')`,
+			(13, '00000000-0000-0000-0000-000000000005', 'admin'),
+			(14, '00000000-0000-0000-0000-000000000004', 'editor'),
+			(15, '00000000-0000-0000-0000-000000000003', 'editor')`,
 		`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES
-			(5, 9, 13),
-			(4, 7, 14),
-			(3, 7, 15)`,
+			('00000000-0000-0000-0000-000000000005', 9, 13),
+			('00000000-0000-0000-0000-000000000004', 7, 14),
+			('00000000-0000-0000-0000-000000000003', 7, 15)`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
 			t.Fatalf("seed %q: %v", statement, err)

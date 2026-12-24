@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,6 +20,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 func ingestOne(t *testing.T, pool *pgxpool.Pool, ing *Ingester, in Input) (Row, Outcome) {
@@ -65,16 +67,17 @@ func seedRun(t *testing.T, pool *pgxpool.Pool, executionID string, projectID, ap
 	t.Helper()
 	ctx := context.Background()
 	bundle := "bundle-" + executionID
+	project, application := testProjectOf(projectID), objectids.ApplicationIDFromTestNumber(uint64(applicationID))
+	dbtest.On(pool).CreateProject(t, project, "signals-"+strconv.FormatInt(projectID, 10))
 	for _, stmt := range []struct {
 		sql  string
 		args []any
 	}{
-		{`INSERT INTO centry.project (id, name, owner_id) VALUES ($1::int, 'signals-'||$1::text, 1) ON CONFLICT DO NOTHING`, []any{projectID}},
 		{`INSERT INTO elitea_runtime.input_bundles
     (input_bundle_id, immutable_version, resource_project_id, media_type,
      manifest_digest, manifest_size, manifest_bytes, created_by)
 VALUES ($1, 'admission:'||$1, $2, 'application/x-protobuf',
-        decode(repeat('61', 32), 'hex'), 1, decode('00', 'hex'), 'actor-1')`, []any{bundle, projectID}},
+        decode(repeat('61', 32), 'hex'), 1, decode('00', 'hex'), 'actor-1')`, []any{bundle, project}},
 		{`INSERT INTO elitea_runtime.execution_jobs (
     execution_id, generation, command_id, tenant_id, resource_project_id,
     projection_project_id, actor_id, principal_ref, capability_id,
@@ -84,7 +87,7 @@ VALUES ($1, 'admission:'||$1, $2, 'application/x-protobuf',
     $1, 1, 'cmd-'||$1, '1', $2, $2, 'actor-1', 'actor-1',
     'agent.execute.application.v1', 'v1', $3,
     decode(repeat('61', 32), 'hex'), 'scope-'||$1, 'key-'||$1, 'RUNNING', 'RUNNING'
-)`, []any{executionID, projectID, bundle}},
+)`, []any{executionID, project, bundle}},
 		{`INSERT INTO elitea_runtime.input_bundle_entries (
     input_bundle_id, entry_id, entry_version, semantic_role, media_type,
     content_digest, content_size, content_reference, classification,
@@ -95,9 +98,9 @@ VALUES ($1, 'admission:'||$1, $2, 'application/x-protobuf',
     execution_id, generation, capability_id, input_bundle_id, request_entry_id,
     client_stream_id, client_message_id, client_execution_generation, sio_event, application_id, release_id
 ) VALUES ($1, 1, 'agent.execute.application.v1', $2, 'request', 'stream-'||$1, 'message-'||$1, '1', 'chat_predict', $3, $4)`,
-			[]any{executionID, bundle, applicationID, releaseID}},
+			[]any{executionID, bundle, application, releaseID}},
 		{`INSERT INTO elitea_runtime.run_step_heads (run_id, project_id, application_id, conversation_uuid)
-VALUES ($1, $2, $3, $4::uuid)`, []any{executionID, projectID, applicationID, conversation}},
+VALUES ($1, $2, $3, $4::uuid)`, []any{executionID, project, application, conversation}},
 	} {
 		if _, err := pool.Exec(ctx, stmt.sql, stmt.args...); err != nil {
 			t.Fatalf("seed run: %v", err)
@@ -191,7 +194,7 @@ func TestIngestAttribution(t *testing.T) {
 		if c.Signal.Attribution != AttributionResolved {
 			t.Fatalf("attribution %q", c.Signal.Attribution)
 		}
-		if c.Target == nil || c.Target.ID != "42" || c.Target.ReleaseID != "8" {
+		if c.Target == nil || c.Target.ID != objectids.ApplicationIDFromTestNumber(42).String() || c.Target.ReleaseID != "8" {
 			t.Fatalf("target %+v, want application 42 release 8", c.Target)
 		}
 		if c.Correlation == nil || c.Correlation.ConversationID != conversation {

@@ -203,13 +203,13 @@ func waitForJournalComplete(ctx context.Context, t *testing.T, pool *pgxpool.Poo
 		if err := pool.QueryRow(ctx,
 			`SELECT completed_at IS NOT NULL FROM centry.project_deletions WHERE project_id = $1`, projectID,
 		).Scan(&completed); err != nil {
-			t.Fatalf("read the journal of project %d: %v", projectID, err)
+			t.Fatalf("read the journal of project %s: %v", projectID, err)
 		}
 		if completed {
 			return
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("the journal of project %d did not complete: %+v", projectID, readJournal(ctx, t, pool, projectID))
+			t.Fatalf("the journal of project %s did not complete: %+v", projectID, readJournal(ctx, t, pool, projectID))
 		}
 		time.Sleep(25 * time.Millisecond)
 	}
@@ -325,7 +325,7 @@ VALUES ($1, '{"apps":["inventory"],"done":{"artifact_buckets":true,"project_sche
 	// Each reconciler is inside the slow step of its own row.
 	first, second := <-entered, <-entered
 	if first == second {
-		t.Fatalf("both reconcilers entered row %d", first)
+		t.Fatalf("both reconcilers entered row %s", first)
 	}
 	// Only the two rows being worked are leased; the third waits unleased.
 	var leased int
@@ -341,10 +341,10 @@ VALUES ($1, '{"apps":["inventory"],"done":{"artifact_buckets":true,"project_sche
 
 	for _, id := range []objectids.ProjectID{objectids.ProjectIDFromTestNumber(9001), objectids.ProjectIDFromTestNumber(9002), objectids.ProjectIDFromTestNumber(9003)} {
 		if runs[id] != 1 || maxSeen[id] != 1 {
-			t.Errorf("row %d: runs=%d maxConcurrent=%d, want one run", id, runs[id], maxSeen[id])
+			t.Errorf("row %s: runs=%d maxConcurrent=%d, want one run", id, runs[id], maxSeen[id])
 		}
 		if entry := readJournal(ctx, t, pool, id); !entry.Completed || entry.Attempts != 1 {
-			t.Errorf("row %d: journal = %+v, want complete after one run", id, entry)
+			t.Errorf("row %s: journal = %+v, want complete after one run", id, entry)
 		}
 	}
 }

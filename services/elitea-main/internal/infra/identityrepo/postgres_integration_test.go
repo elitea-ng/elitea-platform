@@ -38,8 +38,8 @@ INSERT INTO public.auth_core__role (name, mode) VALUES
     ('viewer', 'administration'),
     ('viewer', 'default');
 INSERT INTO public.auth_core__project_role (project_id, name) VALUES
-    (7, 'viewer'),
-    (7, 'public_admin');`)
+    ('00000000-0000-0000-0000-000000000007', 'viewer'),
+    ('00000000-0000-0000-0000-000000000007', 'public_admin');`)
 
 	t.Run("new user, initial admin, and missing project roles", func(t *testing.T) {
 		service := newProvisionService(t, pool, identity.ProvisioningPolicy{
@@ -76,7 +76,7 @@ SELECT count(*)
 FROM public.auth_core__user_role AS ur
 JOIN public.auth_core__role AS role ON role.id = ur.role_id
 WHERE ur.user_id = $1 AND role.mode = 'administration' AND role.name = 'super_admin'`, result.UserID)
-		assertProjectRoles(t, ctx, pool, result.UserID, 7, []string{"viewer"})
+		assertProjectRoles(t, ctx, pool, result.UserID, objectids.ProjectIDFromTestNumber(7), []string{"viewer"})
 
 		// Repeated browser logins re-evaluate the project policy, remain
 		// idempotent, update last_login with the database clock, and preserve
@@ -95,7 +95,7 @@ WHERE ur.user_id = $1 AND role.mode = 'administration' AND role.name = 'super_ad
 			t.Fatalf("repeated user = %d, want %d", repeated.UserID, result.UserID)
 		}
 		assertUser(t, ctx, pool, result.UserID, "initial-admin@example.test", "Preserved", true, false)
-		assertProjectRoles(t, ctx, pool, result.UserID, 7, []string{"public_admin", "viewer"})
+		assertProjectRoles(t, ctx, pool, result.UserID, objectids.ProjectIDFromTestNumber(7), []string{"public_admin", "viewer"})
 	})
 
 	t.Run("existing exact email is linked", func(t *testing.T) {
@@ -129,7 +129,7 @@ SELECT count(*)
 FROM public.auth_core__user_role AS ur
 JOIN public.auth_core__role AS role ON role.id = ur.role_id
 WHERE ur.user_id = $1 AND role.mode = 'administration' AND role.name = 'super_admin'`, userID)
-		assertProjectRoles(t, ctx, pool, userID, 7, []string{"viewer"})
+		assertProjectRoles(t, ctx, pool, userID, objectids.ProjectIDFromTestNumber(7), []string{"viewer"})
 	})
 
 	t.Run("raw provider mapping wins over asserted email", func(t *testing.T) {
@@ -323,7 +323,7 @@ WHERE ur.user_id = $1 AND role.mode = 'administration' AND role.name = 'super_ad
 		}
 		assertCount(t, ctx, pool, 1, `SELECT count(*) FROM public.auth_core__user WHERE email = 'concurrent@example.com'`)
 		assertCount(t, ctx, pool, 1, `SELECT count(*) FROM public.auth_core__user_provider WHERE provider_ref = 'concurrent-provider'`)
-		assertProjectRoles(t, ctx, pool, userID, 7, []string{"viewer"})
+		assertProjectRoles(t, ctx, pool, userID, objectids.ProjectIDFromTestNumber(7), []string{"viewer"})
 	})
 
 	t.Run("concurrent provider references converge on the unique exact email", func(t *testing.T) {
@@ -387,7 +387,7 @@ SELECT count(*)
 FROM public.auth_core__user_role AS ur
 JOIN public.auth_core__role AS role ON role.id = ur.role_id
 WHERE ur.user_id = $1 AND role.mode = 'administration' AND role.name = 'super_admin'`, userID)
-		assertProjectRoles(t, ctx, pool, userID, 7, []string{"viewer"})
+		assertProjectRoles(t, ctx, pool, userID, objectids.ProjectIDFromTestNumber(7), []string{"viewer"})
 	})
 
 	t.Run("cancellation interrupts an in-flight provider lock wait", func(t *testing.T) {
@@ -574,7 +574,7 @@ WHERE id = $1`, userID).Scan(&email, &name, &lastLogin, &suspended); err != nil 
 	}
 }
 
-func assertProjectRoles(t *testing.T, ctx context.Context, pool *pgxpool.Pool, userID int64, projectID int32, want []string) {
+func assertProjectRoles(t *testing.T, ctx context.Context, pool *pgxpool.Pool, userID int64, projectID objectids.ProjectID, want []string) {
 	t.Helper()
 	rows, err := pool.Query(ctx, `
 SELECT role.name
