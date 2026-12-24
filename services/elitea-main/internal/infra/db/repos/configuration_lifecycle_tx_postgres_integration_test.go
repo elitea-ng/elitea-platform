@@ -138,7 +138,7 @@ INSERT INTO elitea_lifecycle.permission_trimming_observed
 VALUES ('00000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000000', 'egress_host', 'project:jira.example.com', now() - interval '40 days', now())`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := trimming.Remove(t.Context(), RemoveRequest{ProjectID: g7Project(1), Kind: TrimEgressHost,
+	if _, err := trimming.Remove(t.Context(), RemoveRequest{ProjectID: auditedProject, Kind: TrimEgressHost,
 		Key: "project:jira.example.com", ActorID: remover}); err != nil {
 		t.Fatalf("remove: %v", err)
 	}
@@ -177,7 +177,7 @@ VALUES ('00000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-0000000
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(t.Context()) }()
-	if err := removeProjectEgressEntry(t.Context(), tx, g7Project(1), "jira.example.com", 13); err != nil {
+	if err := removeProjectEgressEntry(t.Context(), tx, auditedProject, "jira.example.com", 13); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(t.Context()); err != nil {

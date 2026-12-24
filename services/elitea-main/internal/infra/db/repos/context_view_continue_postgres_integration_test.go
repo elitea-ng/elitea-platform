@@ -50,7 +50,7 @@ func TestPostgresContinuationReRecordsTheAnswersView(t *testing.T) {
 	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: auditedProject}); err != nil {
 		t.Fatal(err)
 	}
-	responsePG := insertPostgresCurrentApplicationTurn(t, sqlcgen.New(tx), mustCurrentPGUUID(t, conversationRaw), questionID,
+	responsePG := insertPostgresCurrentApplicationTurnIn(t, sqlcgen.New(tx), auditedProject, mustCurrentPGUUID(t, conversationRaw), questionID,
 		"30000000-0000-4000-8000-000000000892", "40000000-0000-4000-8000-000000000892",
 		"file two issues", pausedExecution)
 	responseID := responsePG.String()

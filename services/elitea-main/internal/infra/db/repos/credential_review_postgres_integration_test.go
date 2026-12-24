@@ -427,7 +427,7 @@ VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000
 		t.Fatalf("removing a used toolkit = %v, want %s", err, TrimRefusalUsed)
 	}
 	if _, err := trimming.Remove(t.Context(), RemoveRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: TrimToolkit,
-		Key: "41/99", ActorID: 11}); err == nil {
+		Key: "00000000-0000-0000-0000-000000000041/00000000-0000-0000-0000-000000000099", ActorID: 11}); err == nil {
 		t.Fatal("an unknown toolkit was removed")
 	}
 	// 40 days on the run is outside the window: the toolkit is a candidate.
