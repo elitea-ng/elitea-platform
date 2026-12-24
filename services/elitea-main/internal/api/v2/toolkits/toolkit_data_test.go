@@ -77,8 +77,8 @@ func TestDeleteIsRowFirstWithTheJournalInTheSameTransaction(t *testing.T) {
 	if response.Code != http.StatusNoContent {
 		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
 	}
-	if len(repo.rowFirst) != 1 || repo.rowFirst[0] != "70" {
-		t.Fatalf("row-first deletes = %v, want [70]", repo.rowFirst)
+	if len(repo.rowFirst) != 1 || repo.rowFirst[0] != "00000000-0000-0000-0000-000000000070" {
+		t.Fatalf("row-first deletes = %v, want [GUID 70]", repo.rowFirst)
 	}
 	if len(repo.rowOnly) != 0 {
 		t.Fatalf("the row-only delete ran too: %v", repo.rowOnly)

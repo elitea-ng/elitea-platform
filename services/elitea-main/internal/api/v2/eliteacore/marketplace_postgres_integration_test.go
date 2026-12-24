@@ -410,8 +410,7 @@ WHERE v.application_id = $1 AND m.tool_id = $2`, appID, toolkit).Scan(&mapped); 
 	if n := len(rowsOf(h.search("?hired_here=true"))); n != 1 {
 		t.Errorf("hired_here = %d rows, want 1", n)
 	}
-	appIDInt, _ := strconv.ParseInt(appID, 10, 64)
-	if !marketplace.IsInstalledApplication(ctx, h.pool, "p_00000000000000000000000000000002", appIDInt) {
+	if !marketplace.IsInstalledApplication(ctx, h.pool, "p_00000000000000000000000000000002", appID) {
 		t.Errorf("the application is not reported as installed")
 	}
 
@@ -468,7 +467,7 @@ func TestHireAboveLowTierNeedsApproval(t *testing.T) {
 	if body["tools_enabled"] != false || body["awaiting_approval"] != true || body["change_request_id"] == nil {
 		t.Fatalf("a write-tool hire = %v, want tools disabled and a change request", body)
 	}
-	appID, _ := strconv.ParseInt(body["application_id"].(string), 10, 64)
+	appID := mustApp(t, body["application_id"].(string))
 	changeID, _ := strconv.ParseInt(body["change_request_id"].(string), 10, 64)
 
 	ctx := context.Background()
@@ -562,8 +561,7 @@ func TestForkRecordsTheOriginVersion(t *testing.T) {
 			t.Errorf("fork meta = %s, want %s", meta, want)
 		}
 	}
-	appIDInt, _ := strconv.ParseInt(appID, 10, 64)
-	if marketplace.IsInstalledApplication(context.Background(), h.pool, "p_00000000000000000000000000000002", appIDInt) {
+	if marketplace.IsInstalledApplication(context.Background(), h.pool, "p_00000000000000000000000000000002", appID) {
 		t.Errorf("a fork is editable, but the application reads as installed")
 	}
 }

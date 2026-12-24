@@ -42,7 +42,7 @@ func TestListMessagesStampsTheViewersReviewOnDelegationNotices(t *testing.T) {
 	notice := func(id string) map[string]any {
 		return map[string]any{
 			"id": id, "kind": "refused", "reason": "no_grant",
-			"edge": map[string]any{"caller_id": float64(2), "callee_name": "Agent1", "kind": "agent_tool"},
+			"edge": map[string]any{"caller_id": "00000000-0000-0000-0000-000000000002", "callee_name": "Agent1", "kind": "agent_tool"},
 		}
 	}
 	for name, c := range map[string]struct {
@@ -65,7 +65,7 @@ func TestListMessagesStampsTheViewersReviewOnDelegationNotices(t *testing.T) {
 			}
 			reviewer := &reviewerFake{review: c.review}
 			router := newRouter(conversations.NewHandler(repo).WithDelegationReviewer(reviewer))
-			request := httptest.NewRequest(http.MethodGet, "/projects/11/conversations/conv-1/messages", nil)
+			request := httptest.NewRequest(http.MethodGet, "/projects/00000000-0000-0000-0000-000000000011/conversations/conv-1/messages", nil)
 			request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "7", UserID: "7"}))
 			response := httptest.NewRecorder()
 			router.ServeHTTP(response, request)
@@ -111,7 +111,7 @@ func TestListMessagesServesNoticesUnstampedWithoutAReviewerOrViewer(t *testing.T
 		"no viewer":   conversations.NewHandler(repo).WithDelegationReviewer(&reviewerFake{}),
 	} {
 		response := httptest.NewRecorder()
-		newRouter(handler).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/projects/11/conversations/c/messages", nil))
+		newRouter(handler).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/projects/00000000-0000-0000-0000-000000000011/conversations/c/messages", nil))
 		if response.Code != http.StatusOK {
 			t.Fatalf("%s: %d", name, response.Code)
 		}

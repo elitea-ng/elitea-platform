@@ -19,8 +19,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
@@ -161,7 +159,7 @@ func TestTheCentralMemberRoutesAppendOneMembershipEventPerChange(t *testing.T) {
 		}
 	}
 
-	report, err := securityaudit.Verify(context.Background(), pool, securityaudit.SourceOutbox, objectids.ProjectIDFromTestNumber(uint64(usersWriteProjectID)), 1)
+	report, err := securityaudit.VerifyPartitionAcknowledging(context.Background(), pool, securityaudit.SourceOutbox, projectOf(usersWriteProjectID).String(), 1, nil)
 	if err != nil || report.Break != nil || report.Checked != 4 {
 		t.Fatalf("verify = %+v, %v", report, err)
 	}

@@ -82,7 +82,7 @@ func newDownloadFixture(t *testing.T) *downloadFixture {
 }
 
 func (f *downloadFixture) do(method, name string, header http.Header) *httptest.ResponseRecorder {
-	request := httptest.NewRequest(method, "/1/attachments/"+downloadConversation+"/"+name, nil)
+	request := httptest.NewRequest(method, "/00000000-0000-0000-0000-000000000001/attachments/"+downloadConversation+"/"+name, nil)
 	for key, values := range header {
 		request.Header[key] = values
 	}
@@ -202,9 +202,9 @@ func TestDownloadAttachmentRefusesTraversalAndForeignNames(t *testing.T) {
 	}
 
 	numeric := httptest.NewRecorder()
-	f.router.ServeHTTP(numeric, httptest.NewRequest(http.MethodGet, "/1/attachments/42/photo.png", nil))
-	if numeric.Code != http.StatusBadRequest {
-		t.Errorf("a numeric conversation id: status %d, want 400", numeric.Code)
+	f.router.ServeHTTP(numeric, httptest.NewRequest(http.MethodGet, "/00000000-0000-0000-0000-000000000001/attachments/42/photo.png", nil))
+	if numeric.Code != http.StatusNotFound {
+		t.Errorf("a numeric conversation id: status %d, want 404 (it names no chat)", numeric.Code)
 	}
 }
 
@@ -227,7 +227,7 @@ func TestDownloadAttachmentWithoutStorageIs501(t *testing.T) {
 	router := chi.NewRouter()
 	router.Get("/{projectID}/attachments/{conversationID}/{name}", handler.DownloadAttachment)
 	recorder := httptest.NewRecorder()
-	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/1/attachments/"+downloadConversation+"/photo.png", nil))
+	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/00000000-0000-0000-0000-000000000001/attachments/"+downloadConversation+"/photo.png", nil))
 	if recorder.Code != http.StatusNotImplemented {
 		t.Fatalf("status %d, want 501", recorder.Code)
 	}

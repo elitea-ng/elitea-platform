@@ -104,7 +104,7 @@ func TestCurrentConfigurationUpdateAnnouncesACredentialRow(t *testing.T) {
 		}
 		route := credentialChangeRoute(t, mutator, currentMutationReader{}, handler.CurrentConfigurationUpdatePermission, changes)
 		response := httptest.NewRecorder()
-		route.ServeHTTP(response, currentMutationRequest(http.MethodPut, "/api/v2/configurations/configuration/7/9", `{"shared":true}`))
+		route.ServeHTTP(response, currentMutationRequest(http.MethodPut, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/9", `{"shared":true}`))
 		if response.Code != http.StatusOK {
 			t.Fatalf("%s: status %d body %s", tc.section, response.Code, response.Body.String())
 		}
@@ -138,14 +138,14 @@ func TestCurrentConfigurationDeleteAnnouncesACredentialRowAfterTheDelete(t *test
 	route := credentialChangeRoute(t, mutator, reader, handler.CurrentConfigurationDeletePermission, changes)
 
 	response := httptest.NewRecorder()
-	route.ServeHTTP(response, currentMutationRequest(http.MethodDelete, "/api/v2/configurations/configuration/7/9", ""))
+	route.ServeHTTP(response, currentMutationRequest(http.MethodDelete, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/9", ""))
 	if response.Code == http.StatusNoContent || len(changes.rows) != 0 {
 		t.Fatalf("a failed delete answered %d and announced %v", response.Code, changes.rows)
 	}
 
 	fail = false
 	response = httptest.NewRecorder()
-	route.ServeHTTP(response, currentMutationRequest(http.MethodDelete, "/api/v2/configurations/configuration/7/9", ""))
+	route.ServeHTTP(response, currentMutationRequest(http.MethodDelete, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/9", ""))
 	if response.Code != http.StatusNoContent {
 		t.Fatalf("status %d", response.Code)
 	}
@@ -159,7 +159,7 @@ func TestCurrentConfigurationDeleteAnnouncesACredentialRowAfterTheDelete(t *test
 	models := &recordedChanges{}
 	route = credentialChangeRoute(t, mutator, sectionReader{section: "llm"}, handler.CurrentConfigurationDeletePermission, models)
 	response = httptest.NewRecorder()
-	route.ServeHTTP(response, currentMutationRequest(http.MethodDelete, "/api/v2/configurations/configuration/7/9", ""))
+	route.ServeHTTP(response, currentMutationRequest(http.MethodDelete, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/9", ""))
 	if response.Code != http.StatusNoContent || len(models.models) != 1 || models.models[0] != objectids.ProjectIDFromTestNumber(7) || len(models.rows) != 0 {
 		t.Fatalf("model delete: status %d models %v rows %v", response.Code, models.models, models.rows)
 	}
@@ -173,7 +173,7 @@ func TestCurrentConfigurationMutationWithoutNotifier(t *testing.T) {
 	route := newCurrentConfigurationMutationRoute(t, mutator, allowCurrentMutationPermission(handler.CurrentConfigurationDeletePermission, 42))
 	route = route.WithCredentialChanges(nil)
 	response := httptest.NewRecorder()
-	route.ServeHTTP(response, currentMutationRequest(http.MethodDelete, "/api/v2/configurations/configuration/7/9", ""))
+	route.ServeHTTP(response, currentMutationRequest(http.MethodDelete, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/9", ""))
 	if response.Code != http.StatusNoContent {
 		t.Fatalf("status %d", response.Code)
 	}

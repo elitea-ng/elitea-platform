@@ -41,6 +41,10 @@ func newToolListFixture(t *testing.T) *toolListFixture {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	t.Cleanup(cancel)
 
+	for _, n := range []uint64{42, 43} {
+		dbtest.On(pool).SeedAgent(t, dbtest.DefaultProject, dbtest.AgentSeed{
+			ID: objectids.ApplicationIDFromTestNumber(n), VersionID: objectids.ApplicationVersionIDFromTestNumber(n)})
+	}
 	for _, tool := range []struct{ name, description string }{
 		{"github-primary", "the first attached tool"},
 		{"github-secondary", ""},
@@ -48,8 +52,8 @@ func newToolListFixture(t *testing.T) *toolListFixture {
 		toolID := dbtest.On(pool).SeedToolkit(t, dbtest.DefaultProject, dbtest.ToolkitSeed{
 			Name: tool.name, Description: tool.description, AuthorID: 7})
 		if _, err := pool.Exec(ctx, `
-			INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_type, tool_id, created_at)
-			VALUES ($1, 'application', $2, now() AT TIME ZONE 'UTC')`, populatedVersionID, toolID); err != nil {
+			INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, created_at)
+			VALUES ($1, $3, 'application', $2, now() AT TIME ZONE 'UTC')`, populatedVersionID, toolID, objectids.ApplicationIDFromTestNumber(42)); err != nil {
 			t.Fatalf("attach %s: %v", tool.name, err)
 		}
 	}

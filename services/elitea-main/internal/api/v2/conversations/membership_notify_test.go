@@ -34,7 +34,7 @@ func (n *recordingNotifier) NotifyUsersAddedToProject(_ context.Context, rows []
 
 func addParticipantsAs(t *testing.T, h *conversations.Handler, actor string, body string) int {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodPost, "/projects/7/conversations/conv-1/participants", bytes.NewBufferString(body))
+	req := httptest.NewRequest(http.MethodPost, "/projects/00000000-0000-0000-0000-000000000007/conversations/conv-1/participants", bytes.NewBufferString(body))
 	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: actor, UserID: actor}))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
@@ -139,7 +139,7 @@ func TestCreateTellsTheOtherUsersItWasCreatedWith(t *testing.T) {
 	h := conversations.NewHandler(repo).WithMembershipNotifier(notifier)
 	body := `{"name":"Kick-off","participants":[{"entity_name":"user","entity_meta":{"id":4}},` +
 		`{"entity_name":"user","entity_meta":{"id":1}}]}`
-	req := httptest.NewRequest(http.MethodPost, "/projects/7/conversations/", bytes.NewBufferString(body))
+	req := httptest.NewRequest(http.MethodPost, "/projects/00000000-0000-0000-0000-000000000007/conversations/", bytes.NewBufferString(body))
 	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "1", UserID: "1"}))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()

@@ -127,7 +127,7 @@ func TestMarkdownExportImportsWithoutAClientSideRename(t *testing.T) {
 SELECT agent_type, COALESCE(instructions, ''), COALESCE(llm_settings::text, '{}')
 FROM p_00000000000000000000000000000001.application_versions
 WHERE application_id = $1`, importedID).Scan(&storedType, &storedInstructions, &storedLLM); err != nil {
-		t.Fatalf("the import wrote no version for application %d: %v", importedID, err)
+		t.Fatalf("the import wrote no version for application %s: %v", importedID, err)
 	}
 	if storedType != "openai" {
 		t.Errorf("the imported version stores agent_type = %q, want %q", storedType, "openai")

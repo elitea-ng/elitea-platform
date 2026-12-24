@@ -109,7 +109,7 @@ func (f *relationFixture) storedSelectedTools(t *testing.T) string {
 // reloads from, down to the tool row's own `selected_tools`.
 func (f *relationFixture) readBackSelectedTools(t *testing.T) []any {
 	t.Helper()
-	path := "/version/prompt_lib/00000000-0000-0000-0000-000000000001/" + strconv.Quote(f.applicationID.String()) + "/" + strconv.Quote(f.versionID.String())
+	path := "/version/prompt_lib/00000000-0000-0000-0000-000000000001/" + f.applicationID.String() + "/" + f.versionID.String()
 	recorder := httptest.NewRecorder()
 	f.router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path, nil))
 	if recorder.Code != http.StatusOK {

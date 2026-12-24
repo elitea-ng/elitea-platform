@@ -18,6 +18,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkits"
 )
 
@@ -206,12 +207,12 @@ func TestARefusedBucketlessSaveLogsTheRefusalAndWhatItWasAbout(t *testing.T) {
 		t.Fatalf("refusal records = %d, want 2 (one per refused save); log:\n%s", len(records), buffer.String())
 	}
 	for index, want := range []struct{ action, toolkitID string }{
-		{"create_toolkit", ""}, {"update_toolkit", "11"},
+		{"create_toolkit", ""}, {"update_toolkit", objectids.ToolkitIDFromTestNumber(11).String()},
 	} {
 		record := records[index]
 		if record["level"] != "WARN" ||
 			record["msg"] != "toolkit save refused: a file-store toolkit needs a bucket" ||
-			record["action"] != want.action || record["project_id"] != "1" ||
+			record["action"] != want.action || record["project_id"] != objectids.ProjectIDFromTestNumber(1).String() ||
 			record["toolkit_type"] != "pptx" || record["missing_setting"] != "bucket_name" {
 			t.Fatalf("record %d = %v", index, record)
 		}

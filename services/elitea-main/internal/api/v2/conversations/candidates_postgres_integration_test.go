@@ -16,7 +16,9 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 )
 
@@ -33,17 +35,20 @@ func candidatesFixture(t *testing.T) (*pgxpool.Pool, http.Handler, string) {
 	// platform system account, a suspended member, a fourth ordinary member
 	// with no name, and a user of another project only.
 	if _, err := pool.Exec(context.Background(), `
-CREATE TABLE public.auth_core__user(id integer PRIMARY KEY, email text, name text, suspended boolean NOT NULL DEFAULT false);
-INSERT INTO public.auth_core__user VALUES
+INSERT INTO public.auth_core__user (id, email, name, suspended) VALUES
   (7, 'alice@example.com', 'Alice Smith', false),
   (8, 'bob@example.com', 'Bob Jones', false),
   (9, 'anna@example.com', 'Anna Lee', false),
   (10, 'system_1@centry.user', 'system', false),
   (11, 'gone@example.com', 'Anne Gone', true),
   (12, 'zed@example.com', '', false),
-  (13, 'other@example.com', 'Anders Other', false);
-INSERT INTO public.auth_core__project_user_role VALUES (1,10,2),(1,11,2),(1,12,2),(2,13,3);
+  (13, 'other@example.com', 'Anders Other', false)
+ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email, name = EXCLUDED.name, suspended = EXCLUDED.suspended
 `); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(context.Background(), `INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1,10,2),($1,11,2),($1,12,2),($2,13,3)`,
+		dbtest.DefaultProject, objectids.ProjectIDFromTestNumber(2)); err != nil {
 		t.Fatal(err)
 	}
 	repo := repos.NewConversationsRepo(pool)
@@ -53,7 +58,7 @@ INSERT INTO public.auth_core__project_user_role VALUES (1,10,2),(1,11,2),(1,12,2
 	router.Post("/{projectID}/conversations/{conversationID}/participants", handler.AddParticipant)
 	router.Get("/{projectID}/conversations/{conversationID}/candidates", handler.ListParticipantCandidates)
 
-	created, err := repo.Create(chatActor("7"), "1", conversations.Conversation{Name: "Candidates"})
+	created, err := repo.Create(chatActor("7"), testProject, conversations.Conversation{Name: "Candidates"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +67,7 @@ INSERT INTO public.auth_core__project_user_role VALUES (1,10,2),(1,11,2),(1,12,2
 
 func listCandidates(t *testing.T, router http.Handler, actor, conversationID string, query url.Values, want int) candidatesPage {
 	t.Helper()
-	path := fmt.Sprintf("/1/conversations/%s/candidates?%s", conversationID, query.Encode())
+	path := fmt.Sprintf("/00000000-0000-0000-0000-000000000001/conversations/%s/candidates?%s", conversationID, query.Encode())
 	recorder := callChatAuthority(t, router, actor, http.MethodGet, path, "", want)
 	var page candidatesPage
 	if want == http.StatusOK {
@@ -103,7 +108,7 @@ func TestParticipantCandidatesOfferProjectMembersOnly(t *testing.T) {
 
 	// Adding Bob flips his flag.
 	callChatAuthority(t, router, "7", http.MethodPost,
-		fmt.Sprintf("/1/conversations/%s/participants", conversationID),
+		fmt.Sprintf("/00000000-0000-0000-0000-000000000001/conversations/%s/participants", conversationID),
 		`{"entity_name":"user","entity_meta":{"id":8,"user_name":"Bob Jones"}}`, http.StatusOK)
 	page = listCandidates(t, router, "7", conversationID, url.Values{"q": {"bob"}}, http.StatusOK)
 	if len(page.Rows) != 1 || page.Rows[0].UserID != 8 || !page.Rows[0].AlreadyParticipant {
@@ -176,7 +181,7 @@ func TestParticipantCandidatesRefuseBadInputAndOutsiders(t *testing.T) {
 	listCandidates(t, router, "8", conversationID, url.Values{}, http.StatusNotFound)
 	// A user who is not a member of the project at all.
 	recorder := callChatAuthorityAnyStatus(t, router, "13", http.MethodGet,
-		fmt.Sprintf("/1/conversations/%s/candidates", conversationID))
+		fmt.Sprintf("/00000000-0000-0000-0000-000000000001/conversations/%s/candidates", conversationID))
 	if recorder != http.StatusForbidden && recorder != http.StatusNotFound {
 		t.Fatalf("a non-member answered %d, want 403 or 404", recorder)
 	}

@@ -36,6 +36,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkits"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/guardrails"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/toolkitexport"
@@ -69,7 +70,7 @@ func (r *lifecycleRepo) CreateToolkit(
 		return nil, r.failWrite
 	}
 	r.created = append(r.created, body)
-	id := fmt.Sprintf("%d", r.nextID)
+	id := objectids.ToolkitIDFromTestNumber(uint64(r.nextID)).String()
 	r.nextID++
 	row := map[string]any{"id": id}
 	for key, value := range body {

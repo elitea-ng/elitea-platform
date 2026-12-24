@@ -148,11 +148,11 @@ func TestNestedExportTooLargeMatchesTheImportLimit(t *testing.T) {
 }
 
 func TestPinnedVersionsKeepsTheReferencedVersion(t *testing.T) {
-	versions := []map[string]any{{"id": "1"}, {"id": "2"}, {"id": "3"}}
-	if got := pinnedVersions(versions, objectids.ApplicationVersionIDFromTestNumber(2), true); len(got) != 1 || got[0]["id"] != "2" {
+	versions := []map[string]any{{"id": forkVersion(1)}, {"id": forkVersion(2)}, {"id": forkVersion(3)}}
+	if got := pinnedVersions(versions, objectids.ApplicationVersionIDFromTestNumber(2), true); len(got) != 1 || got[0]["id"] != forkVersion(2) {
 		t.Errorf("pinned = %v, want version 2", got)
 	}
-	if got := pinnedVersions(versions, objectids.ApplicationVersionIDFromTestNumber(99), true); len(got) != 1 || got[0]["id"] != "3" {
+	if got := pinnedVersions(versions, objectids.ApplicationVersionIDFromTestNumber(99), true); len(got) != 1 || got[0]["id"] != forkVersion(3) {
 		t.Errorf("pinned to a gone version = %v, want the newest", got)
 	}
 	if got := pinnedVersions(versions, objectids.ApplicationVersionIDFromTestNumber(2), false); len(got) != 3 {

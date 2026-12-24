@@ -70,7 +70,7 @@ func (f *fakeAttachmentStore) RequireAttachmentBucket(_ context.Context, project
 	if f.bucketErr != nil {
 		return 0, f.bucketErr
 	}
-	key := fmt.Sprintf("%d/%s", projectID, bucketName)
+	key := fmt.Sprintf("%s/%s", projectID, bucketName)
 	if id, ok := f.buckets[key]; ok {
 		return id, nil
 	}
@@ -155,7 +155,7 @@ func (f *fakeAttachmentStore) DeleteAttachmentChunks(_ context.Context, projectI
 func (f *fakeAttachmentStore) AttachmentObject(_ context.Context, projectID objectids.ProjectID, bucketName string, key string) (conversations.AttachmentObjectInfo, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	bucketID, ok := f.buckets[fmt.Sprintf("%d/%s", projectID, bucketName)]
+	bucketID, ok := f.buckets[fmt.Sprintf("%s/%s", projectID, bucketName)]
 	if !ok {
 		return conversations.AttachmentObjectInfo{}, storage.ErrNotFound
 	}
@@ -269,7 +269,7 @@ func doAttachmentUpload(t *testing.T, h *conversations.Handler, fields map[strin
 	t.Helper()
 	body, contentType := multipartAttachmentBody(t, fields, fileName, content)
 	router := newRouter(h)
-	req := httptest.NewRequest(http.MethodPost, "/projects/1/conversations/conv-abc/attachments", body)
+	req := httptest.NewRequest(http.MethodPost, "/projects/00000000-0000-0000-0000-000000000001/conversations/00000000-0000-4000-8000-00000000abcd/attachments", body)
 	req.Header.Set("Content-Type", contentType)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -361,7 +361,7 @@ func TestArtifactAttachmentChunkedUploadReceivesThenMerges(t *testing.T) {
 		t.Fatalf("merged bytes = %q, want %q", merged, "first-half-second-half")
 	}
 
-	remaining, err := attStore.CountAttachmentChunks(context.Background(), objectids.ProjectIDFromTestNumber(1), "conv-abc", "abc123")
+	remaining, err := attStore.CountAttachmentChunks(context.Background(), objectids.ProjectIDFromTestNumber(1), "00000000-0000-4000-8000-00000000abcd", "abc123")
 	if err != nil || remaining != 0 {
 		t.Fatalf("chunks remaining after merge = %d (err=%v), want 0 (cleaned up)", remaining, err)
 	}
@@ -407,7 +407,7 @@ func TestArtifactAttachmentExcessiveTotalChunksIsRejected(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400; body=%s", rec.Code, rec.Body.String())
 	}
-	count, err := attStore.CountAttachmentChunks(context.Background(), objectids.ProjectIDFromTestNumber(1), "conv-abc", "abc123")
+	count, err := attStore.CountAttachmentChunks(context.Background(), objectids.ProjectIDFromTestNumber(1), "00000000-0000-4000-8000-00000000abcd", "abc123")
 	if err != nil || count != 0 {
 		t.Fatalf("chunk count after rejected upload = %d (err=%v), want 0 — the chunk must never be stored", count, err)
 	}
@@ -495,7 +495,7 @@ func TestArtifactAttachmentMissingFilePartIsRejected(t *testing.T) {
 	}
 
 	router := newRouter(h)
-	req := httptest.NewRequest(http.MethodPost, "/projects/1/conversations/conv-abc/attachments", &buf)
+	req := httptest.NewRequest(http.MethodPost, "/projects/00000000-0000-0000-0000-000000000001/conversations/00000000-0000-4000-8000-00000000abcd/attachments", &buf)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -564,7 +564,7 @@ func TestArtifactAttachmentJSONBodyStillUpdatesConversationMeta(t *testing.T) {
 	router := newRouter(h)
 
 	body, _ := json.Marshal(map[string]any{"files": []string{"file1.txt"}})
-	req := httptest.NewRequest(http.MethodPost, "/projects/1/conversations/conv-abc/attachments", bytes.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "/projects/00000000-0000-0000-0000-000000000001/conversations/00000000-0000-4000-8000-00000000abcd/attachments", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -634,25 +634,20 @@ func TestArtifactAttachmentUploadStampsItsOwnExpiry(t *testing.T) {
 // The refusal is asserted together with "nothing was stored": a 400 that had
 // already written the object would leave exactly the orphan this guard exists
 // to prevent, and only the store assertions can tell the two apart.
-func TestArtifactAttachmentUploadRefusesNumericConversationID(t *testing.T) {
+func TestArtifactAttachmentUploadAnswersNotFoundForANumericConversationID(t *testing.T) {
 	attStore := newFakeAttachmentStore()
 	objStore := newFakeAttachmentObjectStore()
 	h := newAttachmentTestHandler(t, attStore, objStore)
 
 	body, contentType := multipartAttachmentBody(t, nil, "notes.txt", []byte("hello attachment"))
-	req := httptest.NewRequest(http.MethodPost, "/projects/1/conversations/4242/attachments", body)
+	req := httptest.NewRequest(http.MethodPost, "/projects/00000000-0000-0000-0000-000000000001/conversations/4242/attachments", body)
 	req.Header.Set("Content-Type", contentType)
 	rec := httptest.NewRecorder()
 	newRouter(h).ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("status = %d, want 400 for a numeric conversation id; body=%s", rec.Code, rec.Body.String())
-	}
-	// The message has to name the identifier, not just say "invalid": the
-	// caller holds both and the whole defect is that they are interchangeable
-	// everywhere else on this resource.
-	if !strings.Contains(rec.Body.String(), "uuid") {
-		t.Errorf("body = %s, want a message naming the conversation uuid", rec.Body.String())
+	// A number names no chat: the answer is the one for a GUID nobody has.
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404 for a numeric conversation id; body=%s", rec.Code, rec.Body.String())
 	}
 	if len(objStore.objects) != 0 {
 		t.Errorf("object store holds %v after a refused upload, want nothing written", objStore.objects)
@@ -673,7 +668,7 @@ func TestArtifactAttachmentUploadKeysObjectByConversationUUID(t *testing.T) {
 
 	const conversationUUID = "8f14e45f-ceea-467a-9ba6-2e3a3d1e9b21"
 	body, contentType := multipartAttachmentBody(t, nil, "notes.txt", []byte("hello attachment"))
-	req := httptest.NewRequest(http.MethodPost, "/projects/1/conversations/"+conversationUUID+"/attachments", body)
+	req := httptest.NewRequest(http.MethodPost, "/projects/00000000-0000-0000-0000-000000000001/conversations/"+conversationUUID+"/attachments", body)
 	req.Header.Set("Content-Type", contentType)
 	rec := httptest.NewRecorder()
 	newRouter(h).ServeHTTP(rec, req)

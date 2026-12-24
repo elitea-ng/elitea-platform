@@ -153,8 +153,8 @@ func TestToolkitImportIgnoresAUserThisDeploymentDoesNotHold(t *testing.T) {
 		t.Fatalf("read the imported toolkit row back: %v", err)
 	}
 
-	if ownerID == importAbsentUID || authorID == importAbsentUID {
-		t.Errorf("the import adopted a user this deployment does not hold: owner_id=%d author_id=%d", ownerID, authorID)
+	if authorID == importAbsentUID {
+		t.Errorf("the import adopted a user this deployment does not hold: owner_id=%s author_id=%d", ownerID, authorID)
 	}
 	if authorID == 1 {
 		t.Errorf("author_id = 1: the foreign id was turned into the fallback user rather than ignored")

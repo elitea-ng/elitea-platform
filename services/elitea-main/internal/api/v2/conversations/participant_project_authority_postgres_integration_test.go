@@ -11,80 +11,113 @@ package conversations_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 )
+
+// pguid is the GUID text of the project, application or version of test number n.
+func pguid(n int) string { return fmt.Sprintf("00000000-0000-0000-0000-%012d", n) }
+
+// seedParticipantCatalogue builds what these tests read. Project 1 is the
+// conversation's project, project 2 the catalogue (published agent 50 with
+// version 50, draft agent 51 with version 51, and a draft version 52 of agent
+// 50) and project 3 another project, whose agent with the same GUIDs as project
+// 1's leaf closes a cycle named "Secret". Actor 8 is a member of the catalogue
+// project (role 3); actor 7 is not. With admin set, actor 9 is a platform
+// administrator: membership admits it everywhere, but a project that does not
+// exist is still not found.
+func seedParticipantCatalogue(t *testing.T, pool *pgxpool.Pool, admin bool) {
+	t.Helper()
+	ctx := context.Background()
+	db := dbtest.On(pool)
+	db.CreateProject(t, objectids.ProjectIDFromTestNumber(3), "other project")
+	if _, err := pool.Exec(ctx, `INSERT INTO public.auth_core__user (id, email, name) VALUES (10, 'u10@example.test', 'U10') ON CONFLICT (id) DO NOTHING`); err != nil {
+		t.Fatal(err)
+	}
+	if admin {
+		if _, err := pool.Exec(ctx, `
+INSERT INTO public.auth_core__role (id, name, mode) VALUES (100, 'super_admin', 'administration') ON CONFLICT DO NOTHING;
+INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES (9, 100);`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	app := func(n uint64) objectids.ApplicationID { return objectids.ApplicationIDFromTestNumber(n) }
+	version := func(n uint64) objectids.ApplicationVersionID { return objectids.ApplicationVersionIDFromTestNumber(n) }
+	db.SeedAgent(t, dbtest.DefaultProject, dbtest.AgentSeed{ID: app(1), VersionID: version(1), Name: "Leaf", Type: "agent"})
+	two := objectids.ProjectIDFromTestNumber(2)
+	db.SeedAgent(t, two, dbtest.AgentSeed{ID: app(50), VersionID: version(50), Name: "Catalogue agent", Type: "agent", Status: "published"})
+	db.SeedAgent(t, two, dbtest.AgentSeed{ID: app(51), VersionID: version(51), Name: "Catalogue draft", Type: "agent"})
+	if _, err := pool.Exec(ctx, `INSERT INTO `+schemaOf(two)+`.application_versions (id, application_id, name, status, author_id, agent_type, instructions)
+VALUES ($1, $2, 'draft', 'draft', 1, 'agent', '')`, version(52), app(50)); err != nil {
+		t.Fatal(err)
+	}
+	three := objectids.ProjectIDFromTestNumber(3)
+	db.SeedAgent(t, three, dbtest.AgentSeed{ID: app(1), VersionID: version(1), Name: "Secret", Type: "agent"})
+	tool := db.SeedToolkit(t, three, dbtest.ToolkitSeed{ID: objectids.ToolkitIDFromTestNumber(1), Name: "Secret", Type: "application",
+		Settings: json.RawMessage(`{"application_id":"` + app(1).String() + `", "application_version_id":"` + version(1).String() + `"}`)})
+	if _, err := pool.Exec(ctx, `INSERT INTO `+schemaOf(three)+`.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id) VALUES ($1, $2, 'agent', $3)`,
+		version(1), app(1), tool); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// schemaOf is the tenant schema of a project.
+func schemaOf(id objectids.ProjectID) string {
+	return "p_" + strings.ReplaceAll(id.String(), "-", "")
+}
+
+// projectField is the JSON text a body names a project with: a number is the
+// project of that test number, anything else (a quoted string) is kept.
+func projectField(project string) string {
+	if n, err := strconv.Atoi(project); err == nil {
+		return `"` + pguid(n) + `"`
+	}
+	return project
+}
 
 func TestParticipantProjectIsAuthorizedBeforeItsCompositionIsRead(t *testing.T) {
 	pool := newChatAuthorityPool(t)
 	ctx := context.Background()
 	// p_1: the conversation's project. p_2: the catalogue (ELITEA_AI_PROJECT_ID=2).
 	// p_3: another project, whose agent with the same ids closes a cycle named "Secret".
-	// The shared tables projectaccess.Membership reads. Actor 8 is a member of
-	// the catalogue project (role 3), actor 7 is not.
-	if _, err := pool.Exec(ctx, `
-CREATE TABLE IF NOT EXISTS public.auth_core__user(id integer PRIMARY KEY, name text, email text, suspended boolean NOT NULL DEFAULT false);
-INSERT INTO public.auth_core__user (id) VALUES (7), (8), (9), (10) ON CONFLICT DO NOTHING;
-CREATE TABLE IF NOT EXISTS centry.project(id integer PRIMARY KEY, suspended boolean NOT NULL DEFAULT false);
-INSERT INTO centry.project (id) VALUES (1), (2), (3) ON CONFLICT DO NOTHING;
-CREATE TABLE IF NOT EXISTS public.auth_core__role(id integer PRIMARY KEY, name text, mode text);
-CREATE TABLE IF NOT EXISTS public.auth_core__user_role(user_id integer, role_id integer);
--- Actor 9 is a platform administrator: membership admits it everywhere, but a
--- project that does not exist is still not found.
-INSERT INTO public.auth_core__role VALUES (100, 'super_admin', 'administration') ON CONFLICT DO NOTHING;
-INSERT INTO public.auth_core__user_role VALUES (9, 100);
-INSERT INTO p_1.applications (id, name) VALUES (1, 'Leaf');
-INSERT INTO p_1.application_versions (id, application_id, agent_type, instructions) VALUES (1, 1, 'agent', '');
-CREATE SCHEMA p_2;
-CREATE TABLE p_2.applications(id integer PRIMARY KEY, name text, meta jsonb);
-CREATE TABLE p_2.application_versions(id integer PRIMARY KEY, application_id integer, agent_type text, instructions text, status text);
-CREATE TABLE p_2.elitea_tools(id serial PRIMARY KEY, name text, type text, settings jsonb);
-CREATE TABLE p_2.entity_tool_mapping(id serial PRIMARY KEY, entity_version_id integer, entity_type text, tool_id integer);
-INSERT INTO p_2.applications VALUES (50, 'Catalogue agent'), (51, 'Catalogue draft');
-INSERT INTO p_2.application_versions VALUES (50, 50, 'agent', '', 'published'), (51, 51, 'agent', '', 'draft');
-CREATE SCHEMA p_3;
-CREATE TABLE p_3.applications(id integer PRIMARY KEY, name text, meta jsonb);
-CREATE TABLE p_3.application_versions(id integer PRIMARY KEY, application_id integer, agent_type text, instructions text);
-CREATE TABLE p_3.elitea_tools(id serial PRIMARY KEY, name text, type text, settings jsonb);
-CREATE TABLE p_3.entity_tool_mapping(id serial PRIMARY KEY, entity_version_id integer, entity_type text, tool_id integer);
-INSERT INTO p_3.applications VALUES (1, 'Secret');
-INSERT INTO p_3.application_versions VALUES (1, 1, 'agent', '');
-INSERT INTO p_3.elitea_tools (id, name, type, settings) VALUES (1, 'Secret', 'application', '{"application_id": 1, "application_version_id": 1}');
-INSERT INTO p_3.entity_tool_mapping (entity_version_id, entity_type, tool_id) VALUES (1, 'agent', 1);
-`); err != nil {
-		t.Fatal(err)
-	}
+	seedParticipantCatalogue(t, pool, true)
 	repo := repos.NewConversationsRepo(pool)
-	conv, err := repo.Create(chatActor("7"), "1", conversations.Conversation{Name: "Participants"})
+	conv, err := repo.Create(chatActor("7"), testProject, conversations.Conversation{Name: "Participants"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	memberConv, err := repo.Create(chatActor("8"), "1", conversations.Conversation{Name: "Member participants"})
+	memberConv, err := repo.Create(chatActor("8"), testProject, conversations.Conversation{Name: "Member participants"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	adminConv, err := repo.Create(chatActor("9"), "1", conversations.Conversation{Name: "Administrator participants"})
+	adminConv, err := repo.Create(chatActor("9"), testProject, conversations.Conversation{Name: "Administrator participants"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	router := chatAuthorityRouter(pool)
-	path := "/1/conversations/" + conv.ID + "/participants"
-	memberPath := "/1/conversations/" + memberConv.ID + "/participants"
-	adminPath := "/1/conversations/" + adminConv.ID + "/participants"
+	path := "/00000000-0000-0000-0000-000000000001/conversations/" + conv.ID + "/participants"
+	memberPath := "/00000000-0000-0000-0000-000000000001/conversations/" + memberConv.ID + "/participants"
+	adminPath := "/00000000-0000-0000-0000-000000000001/conversations/" + adminConv.ID + "/participants"
 	body := func(project string, application, version int) string {
-		meta := fmt.Sprintf(`"id": %d, "name": "agent"`, application)
+		meta := fmt.Sprintf(`"id": %q, "name": "agent"`, pguid(application))
 		if project != "" {
-			meta += `, "project_id": ` + project
+			meta += `, "project_id": ` + projectField(project)
 		}
-		return fmt.Sprintf(`{"entity_name": "application", "entity_meta": {%s}, "entity_settings": {"version_id": %d}}`, meta, version)
+		return fmt.Sprintf(`{"entity_name": "application", "entity_meta": {%s}, "entity_settings": {"version_id": %q}}`, meta, pguid(version))
 	}
 	// A token acts as its owning user (or not at all); the same answers as a session.
 	tokenPath := path
@@ -139,8 +172,8 @@ INSERT INTO p_3.entity_tool_mapping (entity_version_id, entity_type, tool_id) VA
 	}
 	// Nothing of the refused projects was mapped.
 	var mapped int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_1.chat_participants WHERE entity_name = 'application'
-		AND entity_meta->>'project_id' IN ('3', '99', 'x')`).Scan(&mapped); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_participants WHERE entity_name = 'application'
+		AND entity_meta->>'project_id' IN ($1, $2, 'x')`, pguid(3), pguid(99)).Scan(&mapped); err != nil {
 		t.Fatal(err)
 	}
 	if mapped != 0 {
@@ -168,25 +201,9 @@ func callAsChatPrincipal(t *testing.T, router http.Handler, user auth.User, meth
 func TestParticipantVersionSwitchAndCreateAuthorizeTheParticipantsProject(t *testing.T) {
 	pool := newChatAuthorityPool(t)
 	ctx := context.Background()
-	if _, err := pool.Exec(ctx, `
-CREATE TABLE IF NOT EXISTS public.auth_core__user(id integer PRIMARY KEY, name text, email text, suspended boolean NOT NULL DEFAULT false);
-INSERT INTO public.auth_core__user (id) VALUES (7), (8) ON CONFLICT DO NOTHING;
-CREATE TABLE IF NOT EXISTS centry.project(id integer PRIMARY KEY, suspended boolean NOT NULL DEFAULT false);
-INSERT INTO centry.project (id) VALUES (1), (2), (3) ON CONFLICT DO NOTHING;
-CREATE TABLE IF NOT EXISTS public.auth_core__role(id integer PRIMARY KEY, name text, mode text);
-CREATE TABLE IF NOT EXISTS public.auth_core__user_role(user_id integer, role_id integer);
-CREATE SCHEMA p_2;
-CREATE TABLE p_2.applications(id integer PRIMARY KEY, name text, meta jsonb);
-CREATE TABLE p_2.application_versions(id integer PRIMARY KEY, application_id integer, agent_type text, instructions text, status text);
-CREATE TABLE p_2.elitea_tools(id serial PRIMARY KEY, name text, type text, settings jsonb);
-CREATE TABLE p_2.entity_tool_mapping(id serial PRIMARY KEY, entity_version_id integer, entity_type text, tool_id integer);
-INSERT INTO p_2.applications VALUES (50, 'Catalogue agent');
-INSERT INTO p_2.application_versions VALUES (50, 50, 'agent', '', 'published'), (52, 50, 'agent', '', 'draft');
-`); err != nil {
-		t.Fatal(err)
-	}
+	seedParticipantCatalogue(t, pool, false)
 	repo := repos.NewConversationsRepo(pool)
-	conv, err := repo.Create(chatActor("7"), "1", conversations.Conversation{Name: "Switches"})
+	conv, err := repo.Create(chatActor("7"), testProject, conversations.Conversation{Name: "Switches"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,12 +212,12 @@ INSERT INTO p_2.application_versions VALUES (50, 50, 'agent', '', 'published'), 
 		var participant int
 		if err := pool.QueryRow(ctx, `
 WITH participant AS (
-  INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta, meta)
-  VALUES (gen_random_uuid(), 'application', jsonb_build_object('id', $1::int, 'project_id', $2::int, 'name', 'stored'), '{"name": "stored"}')
+  INSERT INTO p_00000000000000000000000000000001.chat_participants (entity_name, entity_meta, meta)
+  VALUES ('application', jsonb_build_object('id', $1::text, 'project_id', $2::text, 'name', 'stored'), '{"name": "stored"}')
   RETURNING id)
-INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, entity_settings)
-SELECT c.id, participant.id, jsonb_build_object('version_id', $3::int) FROM participant, p_1.chat_conversations c WHERE c.uuid::text = $4 OR c.id::text = $4
-RETURNING participant_id`, application, project, version, conv.ID).Scan(&participant); err != nil {
+INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
+SELECT c.id, participant.id, jsonb_build_object('version_id', $3::text), now() AT TIME ZONE 'UTC' FROM participant, p_00000000000000000000000000000001.chat_conversations c WHERE c.id = $4::uuid
+RETURNING participant_id`, pguid(application), pguid(project), pguid(version), conv.ID).Scan(&participant); err != nil {
 			t.Fatalf("store participant: %v", err)
 		}
 		return fmt.Sprint(participant)
@@ -209,34 +226,34 @@ RETURNING participant_id`, application, project, version, conv.ID).Scan(&partici
 	router := chatAuthorityRouter(pool)
 	put := func(participant string, version int, want int) {
 		t.Helper()
-		callChatAuthority(t, router, "7", "PUT", "/1/conversations/"+conv.ID+"/participants/"+participant,
-			fmt.Sprintf(`{"version_id": %d}`, version), want)
+		callChatAuthority(t, router, "7", "PUT", "/00000000-0000-0000-0000-000000000001/conversations/"+conv.ID+"/participants/"+participant,
+			fmt.Sprintf(`{"version_id": %q}`, pguid(version)), want)
 	}
 	put(foreign, 2, http.StatusNotFound)
 	put(missing, 2, http.StatusNotFound)
 	put(catalogue, 52, http.StatusNotFound) // an unpublished catalogue version, actor 7 not a member
 	put(catalogue, 50, http.StatusOK)
 	var versions []string
-	if err := pool.QueryRow(ctx, `SELECT array_agg(entity_settings->>'version_id' ORDER BY participant_id) FROM p_1.chat_participant_mapping
+	if err := pool.QueryRow(ctx, `SELECT array_agg(entity_settings->>'version_id' ORDER BY participant_id) FROM p_00000000000000000000000000000001.chat_participant_mapping
 		WHERE participant_id::text = ANY($1)`, []string{foreign, missing}).Scan(&versions); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(versions, ",") != "1,1" {
+	if strings.Join(versions, ",") != pguid(1)+","+pguid(1) {
 		t.Fatalf("a refused switch changed the stored versions: %v", versions)
 	}
 
 	create := func(name, project string, application, version int, want int) {
 		t.Helper()
-		callChatAuthority(t, router, "7", "POST", "/1/conversations", fmt.Sprintf(
-			`{"name": %q, "participants": [{"entity_name": "application", "entity_meta": {"id": %d, "name": "agent", "project_id": %s}, "entity_settings": {"version_id": %d}}]}`,
-			name, application, project, version), want)
+		callChatAuthority(t, router, "7", "POST", "/00000000-0000-0000-0000-000000000001/conversations", fmt.Sprintf(
+			`{"name": %q, "participants": [{"entity_name": "application", "entity_meta": {"id": %q, "name": "agent", "project_id": %s}, "entity_settings": {"version_id": %q}}]}`,
+			name, pguid(application), projectField(project), pguid(version)), want)
 	}
 	create("create foreign", "3", 1, 1, http.StatusNotFound)
 	create("create missing", "99", 1, 1, http.StatusNotFound)
 	create("create catalogue draft", "2", 50, 52, http.StatusNotFound)
 	create("create catalogue", "2", 50, 50, http.StatusCreated)
 	var created []string
-	if err := pool.QueryRow(ctx, `SELECT coalesce(array_agg(name ORDER BY name), '{}') FROM p_1.chat_conversations WHERE name LIKE 'create %'`).Scan(&created); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT coalesce(array_agg(name ORDER BY name), '{}') FROM p_00000000000000000000000000000001.chat_conversations WHERE name LIKE 'create %'`).Scan(&created); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Join(created, ",") != "create catalogue" {

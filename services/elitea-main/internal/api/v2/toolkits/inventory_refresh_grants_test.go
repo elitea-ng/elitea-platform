@@ -68,16 +68,16 @@ type inventoryRepo struct {
 
 func (r *inventoryRepo) CreateToolkit(_ context.Context, _ string, body map[string]any) (map[string]any, error) {
 	r.settings, _ = body["settings"].(map[string]any)
-	return map[string]any{"id": "40", "type": "inventory", "settings": r.settings}, nil
+	return map[string]any{"id": objectids.ToolkitIDFromTestNumber(40).String(), "type": "inventory", "settings": r.settings}, nil
 }
 func (r *inventoryRepo) UpdateToolkit(_ context.Context, _, _ string, body map[string]any) (map[string]any, error) {
 	if settings, ok := body["settings"].(map[string]any); ok {
 		r.settings = settings
 	}
-	return map[string]any{"id": "40", "type": "inventory", "settings": r.settings}, nil
+	return map[string]any{"id": objectids.ToolkitIDFromTestNumber(40).String(), "type": "inventory", "settings": r.settings}, nil
 }
 func (r *inventoryRepo) GetToolkit(_ context.Context, _, _ string) (map[string]any, error) {
-	return map[string]any{"id": "40", "type": "inventory", "settings": r.settings}, nil
+	return map[string]any{"id": objectids.ToolkitIDFromTestNumber(40).String(), "type": "inventory", "settings": r.settings}, nil
 }
 
 // inventorySchemas describes the Inventory type the way the provider hub does.
@@ -120,7 +120,8 @@ func send(t *testing.T, router http.Handler, method, path, user, payload string)
 }
 
 func inventoryBody(entry string) string {
-	return `{"name":"kg","type":"inventory","settings":{"sources":[41],"source_configs":{"41":` + entry + `}}}`
+	source := objectids.ToolkitIDFromTestNumber(41).String()
+	return `{"name":"kg","type":"inventory","settings":{"sources":["` + source + `"],"source_configs":{"` + source + `":` + entry + `}}}`
 }
 
 var refreshKey = refreshapp.Key{ProjectID: objectids.ProjectIDFromTestNumber(7), ToolkitID: objectids.ToolkitIDFromTestNumber(40), SourceID: objectids.ToolkitIDFromTestNumber(41)}

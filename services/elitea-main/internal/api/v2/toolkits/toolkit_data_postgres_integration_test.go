@@ -65,7 +65,7 @@ func seedOneToolkit(ctx context.Context, t *testing.T, repo *pgRepo) string {
 	var id string
 	if err := repo.pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, description, owner_id, author_id, created_at)
-VALUES ('graph', 'inventory_inventory', '', 1, 1, now() AT TIME ZONE 'UTC') RETURNING id::text`).Scan(&id); err != nil {
+VALUES ('graph', 'inventory_inventory', '', '00000000-0000-0000-0000-000000000001', 1, now() AT TIME ZONE 'UTC') RETURNING id::text`).Scan(&id); err != nil {
 		t.Fatalf("seed toolkit: %v", err)
 	}
 	return id
@@ -188,7 +188,7 @@ func TestDeleteToolkitRowFirstTombstonesTheToolkitsRegistryIndexes(t *testing.T)
 	var otherID string
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, description, owner_id, author_id, created_at)
-VALUES ('other', 'github', '', 1, 1, now() AT TIME ZONE 'UTC') RETURNING id::text`).Scan(&otherID); err != nil {
+VALUES ('other', 'github', '', '00000000-0000-0000-0000-000000000001', 1, now() AT TIME ZONE 'UTC') RETURNING id::text`).Scan(&otherID); err != nil {
 		t.Fatal(err)
 	}
 	toolkit, _ := objectids.ParseToolkitID(id)
@@ -309,7 +309,7 @@ func TestAMemoryToolkitDeleteRecordsItsIdInTheSameTransaction(t *testing.T) {
 		var id string
 		if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, description, settings, owner_id, author_id, created_at)
-VALUES ('notes', 'memory', '', $1::jsonb, 1, 1, now() AT TIME ZONE 'UTC') RETURNING id::text`, settings).Scan(&id); err != nil {
+VALUES ('notes', 'memory', '', $1::jsonb, '00000000-0000-0000-0000-000000000001', 1, now() AT TIME ZONE 'UTC') RETURNING id::text`, settings).Scan(&id); err != nil {
 			t.Fatalf("seed memory toolkit: %v", err)
 		}
 		journal := &memoryJournal{}

@@ -67,6 +67,10 @@ func newChallengeFixture(t *testing.T, toolType string, settings map[string]any)
 	return &challengeFixture{handler: handler, resolver: resolver, guard: guard, provider: provider}
 }
 
+// challengeProject and challengeToolkit are the GUID texts of the test numbers.
+func challengeProject(n uint64) string { return objectids.ProjectIDFromTestNumber(n).String() }
+func challengeToolkit(n uint64) string { return objectids.ToolkitIDFromTestNumber(n).String() }
+
 func (f *challengeFixture) post(t *testing.T, project, toolkit string, user *auth.User, target, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	request := httptest.NewRequest(http.MethodPost, target, strings.NewReader(body))
@@ -101,7 +105,7 @@ func TestAuthorizationChallengeAnswersOnlyTheStoredToolkitsPublicMetadata(t *tes
 	f := newChallengeFixture(t, "mcp", map[string]any{
 		"url": "https://good.example/mcp", "headers": map[string]any{"Authorization": "Bearer stored-header-secret"},
 	})
-	recorder := f.post(t, "7", "19", sessionUser, "/?url=https://evil.example/mcp",
+	recorder := f.post(t, challengeProject(7), challengeToolkit(19), sessionUser, "/?url=https://evil.example/mcp",
 		`{"url":"https://evil.example/mcp","server_url":"https://evil.example/mcp","resource_metadata_url":"https://evil.example/x"}`)
 
 	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
@@ -137,15 +141,15 @@ func TestAuthorizationChallengeIdentityMatrix(t *testing.T) {
 		status  int
 		code    string
 	}{
-		{"session owner", sessionUser, "7", "19", http.StatusOK, ""},
-		{"token with an owning user", &auth.User{UserID: "11", TokenID: "5", AuthType: "token"}, "7", "19", http.StatusOK, ""},
-		{"token without an owning user", &auth.User{TokenID: "5", AuthType: "token"}, "7", "19", http.StatusUnauthorized, "authentication_required"},
-		{"unauthenticated", nil, "7", "19", http.StatusUnauthorized, "authentication_required"},
-		{"another user", &auth.User{UserID: "12"}, "7", "19", http.StatusNotFound, "toolkit_not_found"},
-		{"another project's toolkit", sessionUser, "8", "19", http.StatusNotFound, "toolkit_not_found"},
-		{"unknown toolkit", sessionUser, "7", "20", http.StatusNotFound, "toolkit_not_found"},
-		{"malformed toolkit id", sessionUser, "7", "x", http.StatusBadRequest, "invalid_toolkit_id"},
-		{"malformed project id", sessionUser, "x", "19", http.StatusBadRequest, "invalid_project_id"},
+		{"session owner", sessionUser, challengeProject(7), challengeToolkit(19), http.StatusOK, ""},
+		{"token with an owning user", &auth.User{UserID: "11", TokenID: "5", AuthType: "token"}, challengeProject(7), challengeToolkit(19), http.StatusOK, ""},
+		{"token without an owning user", &auth.User{TokenID: "5", AuthType: "token"}, challengeProject(7), challengeToolkit(19), http.StatusUnauthorized, "authentication_required"},
+		{"unauthenticated", nil, challengeProject(7), challengeToolkit(19), http.StatusUnauthorized, "authentication_required"},
+		{"another user", &auth.User{UserID: "12"}, challengeProject(7), challengeToolkit(19), http.StatusNotFound, "toolkit_not_found"},
+		{"another project's toolkit", sessionUser, challengeProject(8), challengeToolkit(19), http.StatusNotFound, "toolkit_not_found"},
+		{"unknown toolkit", sessionUser, challengeProject(7), challengeToolkit(20), http.StatusNotFound, "toolkit_not_found"},
+		{"malformed toolkit id", sessionUser, challengeProject(7), "x", http.StatusBadRequest, "invalid_toolkit_id"},
+		{"malformed project id", sessionUser, "x", challengeToolkit(19), http.StatusBadRequest, "invalid_project_id"},
 	}
 	var refusals = map[string]string{}
 	for _, tc := range cases {
@@ -170,7 +174,7 @@ func TestAuthorizationChallengeIdentityMatrix(t *testing.T) {
 
 func TestAuthorizationChallengeRefusesANonMCPToolkitWithoutFetching(t *testing.T) {
 	f := newChallengeFixture(t, "openapi", map[string]any{"url": "https://good.example/api"})
-	recorder := f.post(t, "7", "19", sessionUser, "/", "")
+	recorder := f.post(t, challengeProject(7), challengeToolkit(19), sessionUser, "/", "")
 	require.Equal(t, http.StatusBadRequest, recorder.Code)
 	require.Equal(t, map[string]any{"error": "unsupported_toolkit_type"}, decodeBody(t, recorder))
 	require.Zero(t, f.fetched())
@@ -178,7 +182,7 @@ func TestAuthorizationChallengeRefusesANonMCPToolkitWithoutFetching(t *testing.T
 
 func TestAuthorizationChallengeRefusesAStoredURLThatIsNotHTTPS(t *testing.T) {
 	f := newChallengeFixture(t, "mcp", map[string]any{"url": "http://good.example/mcp"})
-	recorder := f.post(t, "7", "19", sessionUser, "/", "")
+	recorder := f.post(t, challengeProject(7), challengeToolkit(19), sessionUser, "/", "")
 	require.Equal(t, http.StatusBadRequest, recorder.Code)
 	require.Equal(t, map[string]any{"error": "invalid_toolkit_resource"}, decodeBody(t, recorder))
 	require.Zero(t, f.fetched())
@@ -186,7 +190,7 @@ func TestAuthorizationChallengeRefusesAStoredURLThatIsNotHTTPS(t *testing.T) {
 
 func TestAuthorizationChallengeRefusesAGuardedDestination(t *testing.T) {
 	f := newChallengeFixture(t, "mcp", map[string]any{"url": "https://10.0.0.5/mcp"})
-	recorder := f.post(t, "7", "19", sessionUser, "/", "")
+	recorder := f.post(t, challengeProject(7), challengeToolkit(19), sessionUser, "/", "")
 	require.Equal(t, http.StatusBadGateway, recorder.Code)
 	require.Equal(t, map[string]any{"error": "authorization_discovery_failed"}, decodeBody(t, recorder))
 	require.Positive(t, f.guard.refused.Load())
@@ -199,7 +203,7 @@ func TestAuthorizationChallengeFailureIsNeutral(t *testing.T) {
 	f.provider.metadata = func(string, string) (int, string) {
 		return http.StatusInternalServerError, `{"trace":"panic at http://internal.svc.cluster.local:8080/x"}`
 	}
-	recorder := f.post(t, "7", "19", sessionUser, "/", "")
+	recorder := f.post(t, challengeProject(7), challengeToolkit(19), sessionUser, "/", "")
 	require.Equal(t, http.StatusBadGateway, recorder.Code)
 	require.Equal(t, map[string]any{"error": "authorization_discovery_failed"}, decodeBody(t, recorder))
 }
@@ -220,7 +224,7 @@ func TestAuthorizationChallengeRefusesMetadataForAnotherResource(t *testing.T) {
 				}
 				return goodMetadata(host, path)
 			}
-			recorder := f.post(t, "7", "19", sessionUser, "/", "")
+			recorder := f.post(t, challengeProject(7), challengeToolkit(19), sessionUser, "/", "")
 			require.Equal(t, http.StatusBadGateway, recorder.Code, recorder.Body.String())
 			code := decodeBody(t, recorder)["error"]
 			require.Contains(t, []any{"authorization_discovery_failed", "authorization_resource_mismatch"}, code)
@@ -238,10 +242,10 @@ func TestAuthorizationChallengeLogsNoMetadataOrStoredSecrets(t *testing.T) {
 
 	settings := map[string]any{"url": "https://good.example/mcp", "headers": map[string]any{"Authorization": "Bearer stored-header-secret"}}
 	ok := newChallengeFixture(t, "mcp", settings)
-	require.Equal(t, http.StatusOK, ok.post(t, "7", "19", sessionUser, "/", "").Code)
+	require.Equal(t, http.StatusOK, ok.post(t, challengeProject(7), challengeToolkit(19), sessionUser, "/", "").Code)
 	failing := newChallengeFixture(t, "mcp", settings)
 	failing.provider.metadata = func(string, string) (int, string) { return http.StatusInternalServerError, `{"trace":"upstream-body"}` }
-	require.Equal(t, http.StatusBadGateway, failing.post(t, "7", "19", sessionUser, "/", "").Code)
+	require.Equal(t, http.StatusBadGateway, failing.post(t, challengeProject(7), challengeToolkit(19), sessionUser, "/", "").Code)
 
 	mu.Lock()
 	logged := buffer.String()

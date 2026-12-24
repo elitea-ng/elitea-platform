@@ -88,7 +88,7 @@ func pricedCatalogRoute(t *testing.T, prices handler.ModelPriceReader) *handler.
 
 func getCatalog(t *testing.T, route http.Handler, caller, query string) (int, []map[string]any) {
 	t.Helper()
-	request := httptest.NewRequest(http.MethodGet, "/api/v2/configurations/models/7"+query, nil)
+	request := httptest.NewRequest(http.MethodGet, "/api/v2/configurations/models/00000000-0000-0000-0000-000000000007"+query, nil)
 	authtest.SignIn(request, caller)
 	request.RemoteAddr = "10.0.0.8:43120"
 	response := httptest.NewRecorder()
@@ -184,7 +184,7 @@ func TestCurrentModelCatalogRouteServesCatalogueWhenPriceReadFails(t *testing.T)
 
 func TestCurrentModelCatalogRouteWithoutPriceReaderKeepsShape(t *testing.T) {
 	route := pricedCatalogRoute(t, nil)
-	request := httptest.NewRequest(http.MethodGet, "/api/v2/configurations/models/7", nil)
+	request := httptest.NewRequest(http.MethodGet, "/api/v2/configurations/models/00000000-0000-0000-0000-000000000007", nil)
 	authtest.SignIn(request, adminCaller)
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, request)

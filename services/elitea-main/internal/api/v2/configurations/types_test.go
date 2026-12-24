@@ -130,12 +130,12 @@ func TestCurrentConfigurationTypesRouteAuthenticatesAndAuthorizesBeforeService(t
 		allowed    bool
 		wantStatus int
 	}{
-		{name: "missing authentication", method: http.MethodGet, path: "/api/v2/configurations/types/7", remoteAddr: "10.0.0.8:43120", wantStatus: http.StatusUnauthorized},
-		{name: "forged X-Auth-* identity without a session", method: http.MethodGet, path: "/api/v2/configurations/types/7", remoteAddr: "192.0.2.9:443", allowed: true, wantStatus: http.StatusUnauthorized},
-		{name: "permission denied", method: http.MethodGet, path: "/api/v2/configurations/types/7", remoteAddr: "10.0.0.8:43120", auth: true, wantStatus: http.StatusForbidden},
+		{name: "missing authentication", method: http.MethodGet, path: "/api/v2/configurations/types/00000000-0000-0000-0000-000000000007", remoteAddr: "10.0.0.8:43120", wantStatus: http.StatusUnauthorized},
+		{name: "forged X-Auth-* identity without a session", method: http.MethodGet, path: "/api/v2/configurations/types/00000000-0000-0000-0000-000000000007", remoteAddr: "192.0.2.9:443", allowed: true, wantStatus: http.StatusUnauthorized},
+		{name: "permission denied", method: http.MethodGet, path: "/api/v2/configurations/types/00000000-0000-0000-0000-000000000007", remoteAddr: "10.0.0.8:43120", auth: true, wantStatus: http.StatusForbidden},
 		{name: "invalid project", method: http.MethodGet, path: "/api/v2/configurations/types/not-an-id", remoteAddr: "10.0.0.8:43120", auth: true, allowed: true, wantStatus: http.StatusForbidden},
-		{name: "post is not exposed", method: http.MethodPost, path: "/api/v2/configurations/types/7", remoteAddr: "10.0.0.8:43120", auth: true, allowed: true, wantStatus: http.StatusMethodNotAllowed},
-		{name: "extra path is not exposed", method: http.MethodGet, path: "/api/v2/configurations/types/7/extra", remoteAddr: "10.0.0.8:43120", auth: true, allowed: true, wantStatus: http.StatusNotFound},
+		{name: "post is not exposed", method: http.MethodPost, path: "/api/v2/configurations/types/00000000-0000-0000-0000-000000000007", remoteAddr: "10.0.0.8:43120", auth: true, allowed: true, wantStatus: http.StatusMethodNotAllowed},
+		{name: "extra path is not exposed", method: http.MethodGet, path: "/api/v2/configurations/types/00000000-0000-0000-0000-000000000007/extra", remoteAddr: "10.0.0.8:43120", auth: true, allowed: true, wantStatus: http.StatusNotFound},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -195,7 +195,7 @@ func TestCurrentConfigurationTypesRouteUsesSafeServiceErrors(t *testing.T) {
 			})
 			route := newCurrentConfigurationTypesRoute(t, reader, permissions)
 			response := httptest.NewRecorder()
-			route.ServeHTTP(response, currentReadRequest(http.MethodGet, "/api/v2/configurations/types/7", "10.0.0.8:43120"))
+			route.ServeHTTP(response, currentReadRequest(http.MethodGet, "/api/v2/configurations/types/00000000-0000-0000-0000-000000000007", "10.0.0.8:43120"))
 			if response.Code != test.wantStatus || response.Body.String() != test.wantBody ||
 				strings.Contains(response.Body.String(), "password") {
 				t.Fatalf("status=%d body=%q", response.Code, response.Body.String())

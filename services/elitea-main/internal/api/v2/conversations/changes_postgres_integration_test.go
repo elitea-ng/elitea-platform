@@ -12,10 +12,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"sort"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -24,60 +27,32 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/changesync"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 func newChangesPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	pool := newListFiltersPool(t) // private database with a hand-cut p_1
-	ctx := context.Background()
-	// Replace the hand-cut tables with the corpus's own declarations.
-	if _, err := pool.Exec(ctx, `DROP SCHEMA p_1 CASCADE; CREATE SCHEMA p_1`); err != nil {
-		t.Fatal(err)
-	}
-	for _, path := range []string{
-		"tenant/0123_agent_chat_message_tables.sql",
-		"tenant/0144_chat_sync.sql",
-		"tenant/0151_chat_conversation_archives.sql", // client contract 1.10: is_archived
-		"tenant/0153_chat_conversation_reads.sql",    // client contract 1.12: activity, unread
-	} {
-		sql, err := platformmigrations.Files.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		tx, err := pool.Begin(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := tx.Exec(ctx, `SELECT set_config('search_path', 'p_1', true)`); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := tx.Exec(ctx, string(sql)); err != nil {
-			_ = tx.Rollback(ctx)
-			t.Fatalf("apply %s: %v", path, err)
-		}
-		if err := tx.Commit(ctx); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return pool
+	return dbtest.New(t).Pool
 }
+
+// seedCounter numbers the conversations of the tests in creation order: the
+// ids are GUIDs, and nothing here may rely on the database to order them.
+var seedCounter atomic.Uint64
 
 // seedChat creates a conversation authored by `author` with each of `users` as
 // a user participant, and returns its id.
-func seedChat(t *testing.T, pool *pgxpool.Pool, name string, private bool, author int, users ...int) int {
+func seedChat(t *testing.T, pool *pgxpool.Pool, name string, private bool, author int, users ...int) objectids.ConversationID {
 	t.Helper()
 	ctx := context.Background()
-	var id int
-	if err := pool.QueryRow(ctx, `INSERT INTO p_1.chat_conversations (name, is_private, author_id, created_at)
-		VALUES ($1, $2, $3, now() AT TIME ZONE 'UTC') RETURNING id`, name, private, author).Scan(&id); err != nil {
+	id := objectids.ConversationIDFromTestNumber(1000 + seedCounter.Add(1))
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, is_private, author_id, created_at)
+		VALUES ($1, $2, $3, $4, now() AT TIME ZONE 'UTC')`, id, name, private, author); err != nil {
 		t.Fatal(err)
 	}
 	for _, user := range users {
 		if _, err := pool.Exec(ctx, `WITH participant AS (
-			INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta)
-			VALUES (gen_random_uuid(), 'user', jsonb_build_object('id', $1::integer)) RETURNING id)
-			INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, created_at)
+			INSERT INTO p_00000000000000000000000000000001.chat_participants (entity_name, entity_meta)
+			VALUES ('user', jsonb_build_object('id', $1::integer)) RETURNING id)
+			INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
 			SELECT $2, id, now() AT TIME ZONE 'UTC' FROM participant`, user, id); err != nil {
 			t.Fatal(err)
 		}
@@ -87,7 +62,7 @@ func seedChat(t *testing.T, pool *pgxpool.Pool, name string, private bool, autho
 
 // deleteChat deletes a conversation the way ConversationsRepo.Delete does:
 // mappings first, under the sync cascade, in one transaction.
-func deleteChat(t *testing.T, pool *pgxpool.Pool, id int) {
+func deleteChat(t *testing.T, pool *pgxpool.Pool, id objectids.ConversationID) {
 	t.Helper()
 	ctx := context.Background()
 	tx, err := pool.Begin(ctx)
@@ -97,9 +72,9 @@ func deleteChat(t *testing.T, pool *pgxpool.Pool, id int) {
 	defer func() { _ = tx.Rollback(ctx) }()
 	for _, statement := range []string{
 		`SELECT set_config('elitea.sync_cascade', 'conversation', true)`,
-		`DELETE FROM p_1.chat_participant_mapping WHERE conversation_id = $1`,
-		`DELETE FROM p_1.chat_message_group WHERE conversation_id = $1`,
-		`DELETE FROM p_1.chat_conversations WHERE id = $1`,
+		`DELETE FROM p_00000000000000000000000000000001.chat_participant_mapping WHERE conversation_id = $1`,
+		`DELETE FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = $1`,
+		`DELETE FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1`,
 	} {
 		args := []any{id}
 		if statement[0] == 'S' {
@@ -114,12 +89,19 @@ func deleteChat(t *testing.T, pool *pgxpool.Pool, id int) {
 	}
 }
 
+// pageTombstone is a tombstone as the wire carries it: the conversation GUID as
+// text in `id`.
+type pageTombstone struct {
+	ID     string `json:"id"`
+	Reason string `json:"reason"`
+}
+
 type changesPage struct {
-	Total      int                    `json:"total"`
-	Rows       []map[string]any       `json:"rows"`
-	Tombstones []changesync.Tombstone `json:"tombstones"`
-	NextCursor string                 `json:"next_cursor"`
-	HasMore    bool                   `json:"has_more"`
+	Total      int              `json:"total"`
+	Rows       []map[string]any `json:"rows"`
+	Tombstones []pageTombstone  `json:"tombstones"`
+	NextCursor string           `json:"next_cursor"`
+	HasMore    bool             `json:"has_more"`
 }
 
 func listRaw(t *testing.T, pool *pgxpool.Pool, query url.Values, caller string) (int, []byte) {
@@ -127,7 +109,7 @@ func listRaw(t *testing.T, pool *pgxpool.Pool, query url.Values, caller string) 
 	handler := NewHandler(nil).WithPool(pool)
 	router := chi.NewRouter()
 	router.Get("/{projectID}", handler.List)
-	request := httptest.NewRequest(http.MethodGet, "/1?"+query.Encode(), nil)
+	request := httptest.NewRequest(http.MethodGet, "/"+testProject+"?"+query.Encode(), nil)
 	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{UserID: caller}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
@@ -151,17 +133,27 @@ func listChanges(t *testing.T, pool *pgxpool.Pool, cursor string, caller string,
 	return page
 }
 
-func rowIDs(page changesPage) []int {
-	ids := []int{}
+func rowIDs(page changesPage) []string {
+	ids := []string{}
 	for _, row := range page.Rows {
-		ids = append(ids, int(row["id"].(float64)))
+		ids = append(ids, row["id"].(string))
 	}
-	sort.Ints(ids)
+	sort.Strings(ids)
 	return ids
 }
 
-func tombstonesByID(page changesPage) map[int64]string {
-	reasons := map[int64]string{}
+// idTexts is the sorted text of the given conversation ids.
+func idTexts(ids ...objectids.ConversationID) []string {
+	texts := make([]string, 0, len(ids))
+	for _, id := range ids {
+		texts = append(texts, id.String())
+	}
+	sort.Strings(texts)
+	return texts
+}
+
+func tombstonesByID(page changesPage) map[string]string {
+	reasons := map[string]string{}
 	for _, tomb := range page.Tombstones {
 		reasons[tomb.ID] = tomb.Reason
 	}
@@ -209,22 +201,22 @@ func TestConversationListCarriesTheProjectPin(t *testing.T) {
 	samePinOtherProject := seedChat(t, pool, "pinned in project 2", true, 7, 7)
 	plain := seedChat(t, pool, "plain", true, 7, 7)
 	ctx := context.Background()
-	if _, err := pool.Exec(ctx, `INSERT INTO centry.social_pins (entity, user_id, project_id, entity_id) VALUES
-		('conversation', 8, 1, $1), ('prompt', 7, 1, $2), ('conversation', 7, 2, $3)`,
-		pinned, samePinOtherType, samePinOtherProject); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO centry.social_pins (entity, user_id, project_id, entity_id, created_at, updated_at) VALUES
+		('conversation', 8, $4, $1, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'), ('prompt', 7, $4, $2, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'), ('conversation', 7, $5, $3, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`,
+		pinned, samePinOtherType, samePinOtherProject, dbtest.DefaultProject, objectids.ProjectIDFromTestNumber(2)); err != nil {
 		t.Fatal(err)
 	}
-	want := map[int]bool{pinned: true, samePinOtherType: false, samePinOtherProject: false, plain: false}
+	want := map[string]bool{pinned.String(): true, samePinOtherType.String(): false, samePinOtherProject.String(): false, plain.String(): false}
 	check := func(label string, rows []map[string]any) {
 		t.Helper()
 		if len(rows) != len(want) {
 			t.Fatalf("%s: %d rows, want %d", label, len(rows), len(want))
 		}
 		for _, row := range rows {
-			id := int(row["id"].(float64))
+			id := row["id"].(string)
 			flag, ok := row["is_pinned"].(bool)
 			if !ok || flag != want[id] {
-				t.Errorf("%s: conversation %d is_pinned = %#v, want %v", label, id, row["is_pinned"], want[id])
+				t.Errorf("%s: conversation %s is_pinned = %#v, want %v", label, id, row["is_pinned"], want[id])
 			}
 			for key := range row {
 				if key == "pinned_by" || key == "pin_user_id" || key == "user_id" {
@@ -247,7 +239,7 @@ func TestConversationListCarriesTheProjectPin(t *testing.T) {
 
 func TestConversationDeltaVisibilityParityAndPaging(t *testing.T) {
 	pool := newChangesPool(t)
-	ids := []int{
+	ids := []objectids.ConversationID{
 		seedChat(t, pool, "public", false, 8, 8),
 		seedChat(t, pool, "mine", true, 7, 7),
 		seedChat(t, pool, "theirs private", true, 8, 8),
@@ -255,12 +247,12 @@ func TestConversationDeltaVisibilityParityAndPaging(t *testing.T) {
 	}
 	// Settle every row so a one-row page can walk them.
 	if _, err := pool.Exec(context.Background(), `SET session_replication_role = replica;
-		UPDATE p_1.chat_conversations SET sync_at = clock_timestamp() - interval '1 hour' * (10 - id);
+		UPDATE p_00000000000000000000000000000001.chat_conversations c SET sync_at = clock_timestamp() - interval '1 hour' * (10 - ranked.n) FROM (SELECT id, row_number() OVER (ORDER BY id) AS n FROM p_00000000000000000000000000000001.chat_conversations) ranked WHERE ranked.id = c.id;
 		RESET session_replication_role`); err != nil {
 		t.Fatal(err)
 	}
 
-	var all []int
+	var all []string
 	cursor := ""
 	for i := 0; i < 10; i++ {
 		page := listChanges(t, pool, cursor, "7", url.Values{"limit": {"1"}})
@@ -273,8 +265,8 @@ func TestConversationDeltaVisibilityParityAndPaging(t *testing.T) {
 			break
 		}
 	}
-	sort.Ints(all)
-	want := []int{ids[0], ids[1], ids[3]}
+	sort.Strings(all)
+	want := idTexts(ids[0], ids[1], ids[3])
 	if fmt.Sprint(all) != fmt.Sprint(want) {
 		t.Fatalf("paged delta = %v, want %v (never the private conversation user 7 is not in)", all, want)
 	}
@@ -306,22 +298,22 @@ func TestConversationDeltaTombstonesArePerCaller(t *testing.T) {
 	deleteChat(t, pool, public)
 	deleteChat(t, pool, private)
 	ctx := context.Background()
-	if _, err := pool.Exec(ctx, `UPDATE p_1.chat_conversations SET is_private = true WHERE id = $1`, turnedPrivate); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_conversations SET is_private = true WHERE id = $1`, turnedPrivate); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE p_1.chat_conversations SET meta = '{"is_hidden": true}' WHERE id = $1`, hidden); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_conversations SET meta = '{"is_hidden": true}' WHERE id = $1`, hidden); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `DELETE FROM p_1.chat_participant_mapping m USING p_1.chat_participants p
+	if _, err := pool.Exec(ctx, `DELETE FROM p_00000000000000000000000000000001.chat_participant_mapping m USING p_00000000000000000000000000000001.chat_participants p
 		WHERE m.participant_id = p.id AND m.conversation_id = $1 AND p.entity_meta->>'id' = '9'`, leftBy9); err != nil {
 		t.Fatal(err)
 	}
 
 	got7 := tombstonesByID(listChanges(t, pool, start7, "7", nil))
-	want7 := map[int64]string{
-		int64(public):        changesync.ReasonDeleted,
-		int64(turnedPrivate): changesync.ReasonAccessLost,
-		int64(hidden):        changesync.ReasonAccessLost,
+	want7 := map[string]string{
+		public.String():        changesync.ReasonDeleted,
+		turnedPrivate.String(): changesync.ReasonAccessLost,
+		hidden.String():        changesync.ReasonAccessLost,
 	}
 	if fmt.Sprint(got7) != fmt.Sprint(want7) {
 		t.Fatalf("user 7 tombstones = %v, want %v (no word of the private conversation it was never in)", got7, want7)
@@ -329,11 +321,11 @@ func TestConversationDeltaTombstonesArePerCaller(t *testing.T) {
 
 	page9 := listChanges(t, pool, start9, "9", nil)
 	got9 := tombstonesByID(page9)
-	want9 := map[int64]string{
-		int64(public):        changesync.ReasonDeleted,
-		int64(private):       changesync.ReasonDeleted,
-		int64(turnedPrivate): changesync.ReasonAccessLost,
-		int64(leftBy9):       changesync.ReasonAccessLost,
+	want9 := map[string]string{
+		public.String():        changesync.ReasonDeleted,
+		private.String():       changesync.ReasonDeleted,
+		turnedPrivate.String(): changesync.ReasonAccessLost,
+		leftBy9.String():       changesync.ReasonAccessLost,
 	}
 	if fmt.Sprint(got9) != fmt.Sprint(want9) {
 		t.Fatalf("user 9 tombstones = %v, want %v", got9, want9)
@@ -342,15 +334,15 @@ func TestConversationDeltaTombstonesArePerCaller(t *testing.T) {
 	// The author of the conversation turned private still sees it as a row,
 	// and a conversation that left the default list entered `hidden=only`.
 	onlyHidden := listChanges(t, pool, startHiddenOnly, "7", url.Values{"hidden": {"only"}})
-	if ids := rowIDs(onlyHidden); fmt.Sprint(ids) != fmt.Sprint([]int{hidden}) {
+	if ids := rowIDs(onlyHidden); fmt.Sprint(ids) != fmt.Sprint(idTexts(hidden)) {
 		t.Fatalf("hidden=only delta rows = %v, want the newly hidden conversation", ids)
 	}
 	author := listChanges(t, pool, "", "8", nil)
 	found := false
 	for _, id := range rowIDs(author) {
-		found = found || id == turnedPrivate
+		found = found || id == turnedPrivate.String()
 	}
-	if !found || tombstonesByID(author)[int64(turnedPrivate)] != "" {
+	if !found || tombstonesByID(author)[turnedPrivate.String()] != "" {
 		t.Fatalf("the author of the private conversation must keep it as a row: %+v", author)
 	}
 }
@@ -371,7 +363,7 @@ func TestConversationDeltaRefusesForeignAndExpiredCursors(t *testing.T) {
 	}
 	expired := changesync.Encode(changesync.Cursor{
 		Stream: changesync.StreamConversations,
-		Scope:  conversationScope("1/"+changesync.FilterDigest(url.Values{}, conversationFilterParams...), false),
+		Scope:  conversationScope(testProject+"/"+changesync.FilterDigest(url.Values{}, conversationFilterParams...), false),
 		Tombs:  changesync.Position{At: now.Add(-changesync.TombstoneRetention - time.Minute)},
 	})
 	code, body = listRaw(t, pool, url.Values{"changes_since": {expired}}, "7")
@@ -396,19 +388,19 @@ func TestConversationDeltaPrivateThenDeletedWhileOffline(t *testing.T) {
 	neverPublic := seedChat(t, pool, "always private", true, 8, 8)
 
 	first := listChanges(t, pool, "", "7", nil)
-	if fmt.Sprint(rowIDs(first)) != fmt.Sprint([]int{withdrawn}) {
+	if fmt.Sprint(rowIDs(first)) != fmt.Sprint(idTexts(withdrawn)) {
 		t.Fatalf("member 7 first sync rows = %v, want the public conversation", rowIDs(first))
 	}
 
 	if _, err := pool.Exec(context.Background(),
-		`UPDATE p_1.chat_conversations SET is_private = true WHERE id = $1`, withdrawn); err != nil {
+		`UPDATE p_00000000000000000000000000000001.chat_conversations SET is_private = true WHERE id = $1`, withdrawn); err != nil {
 		t.Fatal(err)
 	}
 	deleteChat(t, pool, withdrawn)
 	deleteChat(t, pool, neverPublic)
 
 	got := tombstonesByID(listChanges(t, pool, first.NextCursor, "7", nil))
-	want := map[int64]string{int64(withdrawn): changesync.ReasonDeleted}
+	want := map[string]string{withdrawn.String(): changesync.ReasonDeleted}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("member 7 tombstones = %v, want %v (and no word of the never-public conversation)", got, want)
 	}
@@ -420,10 +412,13 @@ func setProjectAdmin(t *testing.T, pool *pgxpool.Pool, user int, admin bool) {
 	t.Helper()
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `
-		CREATE TABLE IF NOT EXISTS public.auth_core__project_role (id serial PRIMARY KEY, project_id integer, name text);
-		CREATE TABLE IF NOT EXISTS public.auth_core__project_user_role (project_id integer, user_id integer, role_id integer);
 		INSERT INTO public.auth_core__project_role (id, project_id, name)
-		VALUES (1, 1, 'admin') ON CONFLICT DO NOTHING`); err != nil {
+		VALUES (1, $1, 'admin') ON CONFLICT DO NOTHING`, dbtest.DefaultProject); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO public.auth_core__user (id, email, name) VALUES ($1::integer, 'user' || $1::integer::text || '@example.test', 'user')
+		ON CONFLICT (id) DO NOTHING`, user); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `DELETE FROM public.auth_core__project_user_role WHERE user_id = $1`, user); err != nil {
@@ -431,7 +426,7 @@ func setProjectAdmin(t *testing.T, pool *pgxpool.Pool, user int, admin bool) {
 	}
 	if admin {
 		if _, err := pool.Exec(ctx, `INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
-			VALUES (1, $1, 1)`, user); err != nil {
+			VALUES ($2, $1, 1)`, user, dbtest.DefaultProject); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -448,7 +443,7 @@ func TestConversationDeltaRoleChangeForcesAResync(t *testing.T) {
 	private := seedChat(t, pool, "someone else's private", true, 8, 8)
 
 	asAdmin := listChanges(t, pool, "", "5", nil)
-	if fmt.Sprint(rowIDs(asAdmin)) != fmt.Sprint([]int{private}) {
+	if fmt.Sprint(rowIDs(asAdmin)) != fmt.Sprint(idTexts(private)) {
 		t.Fatalf("admin full sync rows = %v, want the private conversation", rowIDs(asAdmin))
 	}
 
@@ -481,17 +476,17 @@ func TestConversationDeltaLastParticipantLeavingTellsAdmins(t *testing.T) {
 	orphaned := seedChat(t, pool, "nine's private", true, 8, 9)
 
 	admin := listChanges(t, pool, "", "5", nil)
-	if fmt.Sprint(rowIDs(admin)) != fmt.Sprint([]int{orphaned}) {
+	if fmt.Sprint(rowIDs(admin)) != fmt.Sprint(idTexts(orphaned)) {
 		t.Fatalf("admin full sync rows = %v, want the private conversation", rowIDs(admin))
 	}
 	member := listChanges(t, pool, "", "7", nil).NextCursor
 
-	if _, err := pool.Exec(context.Background(), `DELETE FROM p_1.chat_participant_mapping WHERE conversation_id = $1`, orphaned); err != nil {
+	if _, err := pool.Exec(context.Background(), `DELETE FROM p_00000000000000000000000000000001.chat_participant_mapping WHERE conversation_id = $1`, orphaned); err != nil {
 		t.Fatal(err)
 	}
 
 	got := tombstonesByID(listChanges(t, pool, admin.NextCursor, "5", nil))
-	if want := map[int64]string{int64(orphaned): changesync.ReasonAccessLost}; fmt.Sprint(got) != fmt.Sprint(want) {
+	if want := map[string]string{orphaned.String(): changesync.ReasonAccessLost}; fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("admin tombstones = %v, want %v", got, want)
 	}
 	if got := tombstonesByID(listChanges(t, pool, member, "7", nil)); len(got) != 0 {
