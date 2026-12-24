@@ -634,7 +634,7 @@ async fn a_pptx_toolkit_round_trips_a_deck_through_the_worker_host() {
     let authority = ArtifactToolAuthority::new(Arc::new(NoPlatform) as Arc<dyn PlatformWriter>)
         .with_office(host);
     let version = json!({"tools": [{
-        "id": 9, "type": "pptx", "toolkit_name": "deck",
+        "id": "00000000-0000-0000-0000-000000000009", "type": "pptx", "toolkit_name": "deck",
         "settings": {"bucket_name": "decks"}
     }]});
     let policy = Arc::new(ToolAdmissionPolicy::new(&[], &BTreeMap::new()).expect("policy"));
@@ -927,14 +927,14 @@ async fn a_direct_run_serves_each_office_family_reads_and_refuses_its_writes() {
     ];
     for (family, read, write, file) in cases {
         let config = serde_json::to_vec(&json!({
-            "id": 5, "type": family, "toolkit_name": "office",
+            "id": "00000000-0000-0000-0000-000000000005", "type": family, "toolkit_name": "office",
             "settings": {"bucket_name": "decks", "selected_tools": []}
         }))
         .expect("config");
         let call = |tool: &str| {
             DirectToolkitRequest::parse_call(
                 family,
-                "5",
+                "00000000-0000-0000-0000-000000000005",
                 tool,
                 &config,
                 json!({"file_name": file}).to_string().as_bytes(),

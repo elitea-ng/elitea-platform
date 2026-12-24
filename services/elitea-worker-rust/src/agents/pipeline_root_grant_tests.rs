@@ -9,7 +9,8 @@
 //! assembler (`ELITEA_TEST_DATABASE_URL`).
 
 use super::scoped_tests::{
-    BatchConnector, Saved, reference, root_yaml, saved_version, text, tool_call_response,
+    BatchConnector, Saved, application_guid, reference, root_yaml, saved_version, test_number,
+    text, tool_call_response, version_guid,
 };
 use super::*;
 use crate::protocol::output::RuntimeFailureKind;
@@ -17,8 +18,6 @@ use elitea_agent_runtime::delegation::{
     DelegationGrant, DelegationPolicy, DelegationScope, EdgeKey, EdgeKind, GrantSet, NarrowingMode,
     PrincipalBound, PrincipalToolkit,
 };
-use elitea_object_ids::ToolkitId;
-use elitea_object_ids::{ApplicationId, ApplicationVersionId};
 use std::collections::BTreeMap;
 
 const BATCH_URL: &str = "https://mcp.example.invalid/v1/mcp";
@@ -160,15 +159,15 @@ impl ContextRoutes for SavedVersions {
             let parts = call.route.split('/').collect::<Vec<_>>();
             let identity = parts
                 .get(1)
-                .and_then(|value| value.parse::<u64>().ok())
-                .zip(parts.get(3).and_then(|value| value.parse::<u64>().ok()))
+                .and_then(|value| test_number(value))
+                .zip(parts.get(3).and_then(|value| test_number(value)))
                 .filter(|_| {
                     parts.len() == 4 && parts[0] == "applications" && parts[2] == "versions"
                 })
                 .ok_or_else(unavailable)?;
             let details = self.versions.get(&identity).ok_or_else(unavailable)?;
             json!({"schema_version":"elitea.runtime.application-version.v1","project_id": "00000000-0000-0000-0000-000000000017",
-                "application_id":identity.0,"version_id":identity.1,"version_details":details,
+                "application_id":application_guid(identity.0),"version_id":version_guid(identity.1),"version_details":details,
                 "frozen_definition_sha256":format!("{:02x}", identity.0).repeat(32)})
         };
         runtime_response(&value)
@@ -668,7 +667,7 @@ async fn a_foreign_project_agent_is_refused_although_the_root_holds_its_toolkit(
     // The ad hoc reference shape, the only one that names a project.
     let foreign = json!({"id":null,"type":"application","name":"worker","toolkit_name":"worker",
         "description":"A saved application.","author_id":11,"created_at":"2026-08-21T10:00:00Z",
-        "settings":{"application_id": "00000000-0000-0000-0000-000000000003","application_version_id":4,
+        "settings":{"application_id": "00000000-0000-0000-0000-000000000003","application_version_id": "00000000-0000-0000-0000-000000000004",
             "variables":[],"selected_tools":[]},
         "project_id": "00000000-0000-0000-0000-000000000099","participant_id":7,"agent_type":"agent"});
     let request = root_request(&root_yaml("worker"), vec![mcp_toolkit(), foreign]);
@@ -684,7 +683,7 @@ async fn a_foreign_project_agent_is_refused_although_the_root_holds_its_toolkit(
             .lock()
             .expect("routes")
             .iter()
-            .any(|route| route.starts_with("applications/3/")),
+            .any(|route| route.starts_with("applications/00000000-0000-0000-0000-000000000003/")),
         "the foreign version is never read"
     );
 }

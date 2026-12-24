@@ -188,7 +188,10 @@ async fn exact_child_identity_uses_the_claim_bound_platform_call_once() {
     );
     assert_eq!(
         *captured.lock().expect("captured call"),
-        [expected_call("applications/31/versions/41", &[])]
+        [expected_call(
+            "applications/00000000-0000-0000-0000-000000000031/versions/00000000-0000-0000-0000-000000000041",
+            &[]
+        )]
     );
 }
 

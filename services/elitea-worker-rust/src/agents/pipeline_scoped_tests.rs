@@ -17,7 +17,28 @@ use crate::agents::pipeline::scoped_applications::MAX_ORDINARY_GRAPH_SCOPES;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
+/// A saved application and version by test number; the wire carries the GUIDs
+/// `ApplicationId::from_test_number` and `ApplicationVersionId::from_test_number` make of them.
 pub(crate) type Saved = (u64, u64);
+
+pub(crate) fn application_guid(number: u64) -> String {
+    ApplicationId::from_test_number(u128::from(number)).to_string()
+}
+
+pub(crate) fn version_guid(number: u64) -> String {
+    ApplicationVersionId::from_test_number(u128::from(number)).to_string()
+}
+
+/// The test number a GUID of `from_test_number` carries: its last twelve digits.
+pub(crate) fn test_number(guid: &str) -> Option<u64> {
+    if !guid
+        .parse::<ApplicationId>()
+        .is_ok_and(ApplicationId::is_valid)
+    {
+        return None;
+    }
+    guid.get(24..)?.parse::<u64>().ok()
+}
 
 pub(super) struct SavedVersions {
     versions: BTreeMap<Saved, Value>,
@@ -31,23 +52,25 @@ impl ContextRoutes for SavedVersions {
     async fn answer(&self, call: ContextCall) -> RuntimeReply {
         let unavailable = || tonic::Status::unavailable("saved version fixture");
         let value = if call.route == "elitea-client-token" {
-            json!({"schema_version":"elitea.runtime.elitea-client-token.v1","project_id":self.project_id,
+            json!({"schema_version":"elitea.runtime.elitea-client-token.v1","project_id":ProjectId::from_test_number(u128::from(self.project_id)).to_string(),
                 "token":"ephemeral-scoped-token"})
         } else {
             // `applications/{a}/versions/{v}`
             let parts = call.route.split('/').collect::<Vec<_>>();
             let identity = parts
                 .get(1)
-                .and_then(|value| value.parse::<u64>().ok())
-                .zip(parts.get(3).and_then(|value| value.parse::<u64>().ok()))
+                .and_then(|value| test_number(value))
+                .zip(parts.get(3).and_then(|value| test_number(value)))
                 .filter(|_| {
                     parts.len() == 4 && parts[0] == "applications" && parts[2] == "versions"
                 })
                 .ok_or_else(unavailable)?;
             self.reads.lock().map_err(|_| unavailable())?.push(identity);
             let details = self.versions.get(&identity).ok_or_else(unavailable)?;
-            json!({"schema_version":"elitea.runtime.application-version.v1","project_id":self.project_id,
-                "application_id":identity.0,"version_id":identity.1,"version_details":details})
+            json!({"schema_version":"elitea.runtime.application-version.v1",
+                "project_id":ProjectId::from_test_number(u128::from(self.project_id)).to_string(),
+                "application_id":application_guid(identity.0),"version_id":version_guid(identity.1),
+                "version_details":details})
         };
         runtime_response(&value)
     }
@@ -101,9 +124,9 @@ pub(crate) fn saved_runtime_for_project(
 }
 
 pub(crate) fn reference(identity: Saved, kind: &str, alias: &str) -> Value {
-    json!({"id":identity.0,"type":"application","name":alias,"toolkit_name":alias,
+    json!({"id":ToolkitId::from_test_number(u128::from(identity.0)).to_string(),"type":"application","name":alias,"toolkit_name":alias,
         "description":"A saved application.","agent_type":kind,"author_id":11,
-        "settings":{"application_id":identity.0,"application_version_id":identity.1},
+        "settings":{"application_id":application_guid(identity.0),"application_version_id":version_guid(identity.1)},
         "meta":{},"variables":[],"is_pinned":false,"created_at":"2026-08-21T10:00:00Z"})
 }
 
@@ -728,7 +751,7 @@ async fn an_unbuildable_attachment_of_a_pipeline_agent_node_is_skipped_and_the_n
 
 /// #3598: a Jira toolkit saved with no credential, as the person stores it.
 fn jira_without_credential(alias: &str) -> Value {
-    json!({"id": 41, "type": "jira", "toolkit_name": alias,
+    json!({"id": ToolkitId::from_test_number(41), "type": "jira", "toolkit_name": alias,
         "settings": {"selected_tools": ["search_using_jql"]}})
 }
 
@@ -1145,7 +1168,8 @@ async fn the_ordinary_graph_scope_budget_admits_the_limit_and_refuses_one_more()
 fn foreign_reference(identity: Saved, kind: &str, alias: &str) -> Value {
     json!({"id":null,"type":"application","name":alias,"toolkit_name":alias,
         "description":"A saved application.","author_id":11,"created_at":"2026-08-21T10:00:00Z",
-        "settings":{"application_id":identity.0,"application_version_id":identity.1,
+        "settings":{"application_id":application_guid(identity.0),
+            "application_version_id":version_guid(identity.1),
             "variables":[],"selected_tools":[]},
         "project_id": "00000000-0000-0000-0000-000000000099","participant_id":7,"agent_type":kind})
 }
@@ -1412,7 +1436,7 @@ pub(super) fn batch_agent() -> Value {
     json!({
         "agent_type": "agent", "instructions": "Run the three tools and report.",
         "meta": {}, "variables": [],
-        "tools": [{"id": 92, "type": "mcp", "toolkit_name": "batch",
+        "tools": [{"id": ToolkitId::from_test_number(92), "type": "mcp", "toolkit_name": "batch",
             "settings": {"url": "https://mcp.example.invalid/v1/mcp", "headers": null,
                 "client_id": null, "client_secret": null, "scopes": null, "timeout": 30,
                 "selected_tools": ["get_issues", "echo", "reverse"], "enable_caching": true,

@@ -3276,7 +3276,7 @@ async fn a_fresh_session_is_seeded_with_a_notice_for_every_skipped_application_c
 #[allow(clippy::too_many_lines)] // One ordered fixture: materialize, assemble, then both notices.
 async fn a_fresh_session_names_a_toolkit_refused_for_its_settings() {
     let version = serde_json::json!({"tools": [{
-        "id": 7,
+        "id": "00000000-0000-0000-0000-000000000007",
         "type": "jira",
         "toolkit_name": "tracker",
         "settings": {
@@ -3400,7 +3400,7 @@ async fn a_fresh_session_names_a_toolkit_refused_for_its_settings() {
 #[tokio::test]
 async fn a_toolkit_without_its_credential_is_named_and_the_turn_assembles() {
     let version = serde_json::json!({"tools": [{
-        "id": 7,
+        "id": "00000000-0000-0000-0000-000000000007",
         "type": "jira",
         "toolkit_name": "qa5-tk-bad",
         "settings": {"selected_tools": ["search_using_jql"]}
@@ -5103,7 +5103,7 @@ async fn wait_toolsets(
     ))
     .with_external_waits(waits.clone());
     let version = json!({"tools": [{
-        "id": 31, "type": "github", "toolkit_name": "team-github",
+        "id": "00000000-0000-0000-0000-000000000031", "type": "github", "toolkit_name": "team-github",
         "settings": {
             "github_configuration": {
                 "configuration_type": "github",

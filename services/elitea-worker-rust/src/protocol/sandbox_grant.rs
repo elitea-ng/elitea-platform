@@ -575,7 +575,7 @@ mod tests {
             revision: 1,
             cancel_only: false,
             tenant_id: "tenant".into(),
-            project_id: ProjectId::from_test_number(2),
+            project_id: ProjectId::from_test_number(2).to_string(),
             execution_id: "execution-1".into(),
             activation_id: "node/activation-1".into(),
             request_digest: job.fingerprint().unwrap().to_vec(),
@@ -765,7 +765,7 @@ mod tests {
             let mut changed = claims.clone();
             match field {
                 0 => changed.tenant_id = "different-tenant".into(),
-                1 => changed.project_id += 1,
+                1 => changed.project_id = ProjectId::from_test_number(3).to_string(),
                 2 => changed.execution_id = "different-execution".into(),
                 3 => changed.activation_id = "different-activation".into(),
                 _ => changed.request_digest = vec![8; 32],
@@ -792,7 +792,7 @@ mod tests {
             let mut invalid = claims.clone();
             match field {
                 0 => invalid.tenant_id = "tenant\0".into(),
-                1 => invalid.project_id = 0,
+                1 => invalid.project_id = String::new(),
                 2 => invalid.execution_id.clear(),
                 3 => invalid.activation_id.clear(),
                 _ => invalid.generation = 0,

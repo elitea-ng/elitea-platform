@@ -83,7 +83,7 @@ fn artifact_pipeline_request(definition: &str) -> super::super::request::AgentEx
     version.insert(
         "tools".to_owned(),
         json!([{
-            "id": 5,
+            "id": "00000000-0000-0000-0000-000000000005",
             "type": "artifact",
             "name": "test",
             "toolkit_name": "test",
@@ -399,7 +399,7 @@ fn pptx_pipeline_request() -> super::super::request::AgentExecutionRequest {
     version.insert(
         "tools".to_owned(),
         json!([{
-            "id": 6, "type": "pptx", "name": "deck", "toolkit_name": "deck",
+            "id": "00000000-0000-0000-0000-000000000006", "type": "pptx", "name": "deck", "toolkit_name": "deck",
             "settings": {"bucket_name": "decks", "selected_tools": ["to_markdown", "fill_template"]}
         }]),
     );
@@ -577,7 +577,7 @@ fn office_pipeline_request(
     version.insert(
         "tools".to_owned(),
         json!([{
-            "id": 6, "type": toolkit_type, "name": "office", "toolkit_name": "office",
+            "id": "00000000-0000-0000-0000-000000000006", "type": toolkit_type, "name": "office", "toolkit_name": "office",
             "settings": {"bucket_name": "decks", "selected_tools": [tool]}
         }]),
     );

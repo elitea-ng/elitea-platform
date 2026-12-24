@@ -452,7 +452,7 @@ mod tests {
 
     fn toolkit() -> Value {
         json!({
-            "id": 52,
+            "id": "00000000-0000-0000-0000-000000000052",
             "type": "mcp",
             "name": "documentation-mcp",
             "description": "Saved external MCP server",
@@ -482,7 +482,7 @@ mod tests {
     #[test]
     fn rejects_unredeemed_token_references_before_native_materialization() {
         let raw = serde_json::to_vec(&toolkit()).expect("toolkit");
-        let result = DirectToolkitRequest::parse_call("mcp", "52", "search_docs", &raw, b"{}",
+        let result = DirectToolkitRequest::parse_call("mcp", "00000000-0000-0000-0000-000000000052", "search_docs", &raw, b"{}",
             br#"{"toolkit_security":{},"mcp_tokens":{"https://mcp.example.invalid/events":{"access_token":"{{secret.TOKEN}}"}}}"#);
         assert!(result.is_err());
     }
@@ -490,12 +490,12 @@ mod tests {
     #[test]
     fn accepts_a_sensitive_action_approval_and_rejects_a_malformed_one() {
         let raw = serde_json::to_vec(&toolkit()).expect("toolkit");
-        assert!(DirectToolkitRequest::parse_call("mcp", "52", "search_docs", &raw, b"{}",
+        assert!(DirectToolkitRequest::parse_call("mcp", "00000000-0000-0000-0000-000000000052", "search_docs", &raw, b"{}",
             br#"{"toolkit_security":{},"sensitive_gate":"enforce","sensitive_action_approval":{"source":"user_confirmation","approved_at":"2026-10-08T12:00:00Z"}}"#).is_ok());
         assert!(
             DirectToolkitRequest::parse_call(
                 "mcp",
-                "52",
+                "00000000-0000-0000-0000-000000000052",
                 "search_docs",
                 &raw,
                 b"{}",
@@ -506,7 +506,7 @@ mod tests {
         assert!(
             DirectToolkitRequest::parse_call(
                 "mcp",
-                "52",
+                "00000000-0000-0000-0000-000000000052",
                 "search_docs",
                 &raw,
                 b"{}",
@@ -519,7 +519,7 @@ mod tests {
     #[test]
     fn keeps_supplied_model_settings_for_model_independent_tools() {
         let raw = serde_json::to_vec(&toolkit()).expect("toolkit");
-        let request = DirectToolkitRequest::parse_call("mcp", "52", "search_docs", &raw, b"{}",
+        let request = DirectToolkitRequest::parse_call("mcp", "00000000-0000-0000-0000-000000000052", "search_docs", &raw, b"{}",
             br#"{"toolkit_security":{},"llm_model":"chosen-model","llm_configuration":{"temperature":0.25,"max_tokens":256}}"#).expect("model context");
         assert_eq!(request.model_context["llm_model"], "chosen-model");
         assert_eq!(request.llm_model(), Some("chosen-model"));

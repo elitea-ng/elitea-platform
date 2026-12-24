@@ -10,6 +10,7 @@ use adk_rust::{Tool, ToolContext, Toolset};
 use async_trait::async_trait;
 use bytes::Bytes;
 use chrono::{TimeZone, Utc};
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId, ToolkitId};
 use http::Response;
 use http_body_util::Full;
 use serde_json::{Value, json};
@@ -178,7 +179,7 @@ fn llm_pipeline_request(
     version.insert(
         "tools".to_owned(),
         json!([{
-            "id": 91,
+            "id": "00000000-0000-0000-0000-000000000091",
             "type": "gitlab_org",
             "toolkit_name": "release_repository",
             "settings": {
@@ -214,7 +215,7 @@ fn toolkit_pipeline_request(
     version.insert(
         "tools".to_owned(),
         json!([{
-            "id": 91,
+            "id": "00000000-0000-0000-0000-000000000091",
             "type": "gitlab_org",
             "toolkit_name": "release_repository",
             "settings": {
@@ -250,7 +251,7 @@ fn mcp_pipeline_request(
     version.insert(
         "tools".to_owned(),
         json!([{
-            "id": 92,
+            "id": "00000000-0000-0000-0000-000000000092",
             "type": "mcp",
             "toolkit_name": "release intelligence",
             "settings": {
@@ -312,7 +313,7 @@ fn colliding_llm_mcp_pipeline_request() -> super::request::AgentExecutionRequest
         "tools".to_owned(),
         json!([
             {
-                "id": 92,
+                "id": "00000000-0000-0000-0000-000000000092",
                 "type": "mcp",
                 "toolkit_name": "release intelligence",
                 "settings": {
@@ -325,7 +326,7 @@ fn colliding_llm_mcp_pipeline_request() -> super::request::AgentExecutionRequest
                 }
             },
             {
-                "id": 93,
+                "id": "00000000-0000-0000-0000-000000000093",
                 "type": "mcp",
                 "toolkit_name": "audit intelligence",
                 "settings": {
@@ -378,12 +379,12 @@ fn agent_pipeline_request(
     version.insert(
         "tools".to_owned(),
         json!([{
-            "id": 44,
+            "id": "00000000-0000-0000-0000-000000000044",
             "type": "application",
             "name": "release-agent",
             "description": "Summarizes one release.",
             "author_id": 11,
-            "settings": {"application_id": "00000000-0000-0000-0000-000000000003", "application_version_id": 4},
+            "settings": {"application_id": "00000000-0000-0000-0000-000000000003", "application_version_id": "00000000-0000-0000-0000-000000000004"},
             "meta": {},
             "created_at": "2026-08-21T10:00:00Z",
             "toolkit_name": "release-agent",
@@ -492,7 +493,7 @@ fn sensitive_pipeline_child_runtime() -> (PipelineChildRuntime, CapturedModelReq
             "meta": {},
             "variables": [],
             "tools": [{
-                "id": 92,
+                "id": "00000000-0000-0000-0000-000000000092",
                 "type": "mcp",
                 "toolkit_name": "release intelligence",
                 "settings": {
@@ -560,7 +561,7 @@ fn sensitive_direct_agent_pipeline_runtime_with(
             "meta": {},
             "variables": [],
             "tools": [{
-                "id": 92,
+                "id": "00000000-0000-0000-0000-000000000092",
                 "type": "mcp",
                 "toolkit_name": "release intelligence",
                 "settings": {
@@ -724,7 +725,7 @@ fn recursive_pipeline_runtime_with_capture(
                         "meta": {},
                         "variables": [],
                         "tools": [{
-                            "id": 92,
+                            "id": "00000000-0000-0000-0000-000000000092",
                             "type": "mcp",
                             "toolkit_name": "release intelligence",
                             "settings": {
@@ -928,7 +929,7 @@ fn mixed_guardrail_child_version(
         "meta": {},
         "variables": [],
         "tools": [{
-            "id": 92,
+            "id": "00000000-0000-0000-0000-000000000092",
             "type": "mcp",
             "toolkit_name": toolkit_name,
             "settings": {
@@ -956,15 +957,15 @@ fn mixed_guardrail_child_version(
 }
 
 fn application_runtime_response(
-    application_id: u64,
-    version_id: u64,
+    application_number: u128,
+    version_number: u128,
     version_details: &Value,
 ) -> RuntimeReply {
     runtime_response(&json!({
         "schema_version": "elitea.runtime.application-version.v1",
         "project_id": "00000000-0000-0000-0000-000000000017",
-        "application_id": application_id,
-        "version_id": version_id,
+        "application_id": ApplicationId::from_test_number(application_number),
+        "version_id": ApplicationVersionId::from_test_number(version_number),
         "version_details": version_details
     }))
 }
@@ -1122,25 +1123,25 @@ fn pipeline_application_authorization_resume_request(
     resume
 }
 
-fn saved_application_tool(application_id: u64, version_id: u64, alias: &str) -> Value {
-    saved_application_tool_with_id(45, application_id, version_id, alias)
+fn saved_application_tool(application_number: u128, version_number: u128, alias: &str) -> Value {
+    saved_application_tool_with_id(45, application_number, version_number, alias)
 }
 
 fn saved_application_tool_with_id(
-    id: u64,
-    application_id: u64,
-    version_id: u64,
+    toolkit_number: u128,
+    application_number: u128,
+    version_number: u128,
     alias: &str,
 ) -> Value {
     json!({
-        "id": id,
+        "id": ToolkitId::from_test_number(toolkit_number),
         "type": "application",
         "name": alias,
         "description": "Resolve one release name.",
         "author_id": 11,
         "settings": {
-            "application_id": application_id,
-            "application_version_id": version_id
+            "application_id": ApplicationId::from_test_number(application_number),
+            "application_version_id": ApplicationVersionId::from_test_number(version_number)
         },
         "meta": {},
         "created_at": "2026-08-21T10:00:00Z",
@@ -1804,7 +1805,10 @@ async fn direct_saved_agent_node_streams_one_exact_pipeline_hierarchy() {
     assert_eq!(calls.load(Ordering::Acquire), 2);
     assert_eq!(
         paths.lock().expect("runtime paths").as_slice(),
-        ["elitea-client-token", "applications/3/versions/4"]
+        [
+            "elitea-client-token",
+            "applications/00000000-0000-0000-0000-000000000003/versions/00000000-0000-0000-0000-000000000004"
+        ]
     );
 }
 
@@ -2587,7 +2591,10 @@ async fn saved_pipeline_participant_loads_exact_version_and_runs_as_child_subgra
     assert_eq!(calls.load(Ordering::Acquire), 2);
     assert_eq!(
         paths.lock().expect("runtime paths").as_slice(),
-        ["applications/3/versions/4", "elitea-client-token"]
+        [
+            "applications/00000000-0000-0000-0000-000000000003/versions/00000000-0000-0000-0000-000000000004",
+            "elitea-client-token"
+        ]
     );
     assert!(
         checkpointer
@@ -5095,7 +5102,7 @@ fn a_node_selecting_a_toolkit_main_left_out_is_admitted() {
         version.insert(
             "tools".to_owned(),
             json!([{
-                "id": 91, "type": "gitlab_org", "toolkit_name": "release_repository",
+                "id": "00000000-0000-0000-0000-000000000091", "type": "gitlab_org", "toolkit_name": "release_repository",
                 "settings": {}, "unavailable_reason": "toolkit.credential_unavailable"
             }]),
         );
@@ -5533,7 +5540,7 @@ fn a_toolkit_node_calling_an_index_tool_on_a_catalog_toolkit_asks_for_the_claim_
     }]);
     let gitlab_toolkit = |indexes: Option<&Value>| {
         let mut toolkit = json!({
-            "id": 91,
+            "id": "00000000-0000-0000-0000-000000000091",
             "type": "gitlab",
             "toolkit_name": "release_repository",
             "settings": {

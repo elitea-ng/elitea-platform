@@ -142,7 +142,7 @@ impl Rig {
         let authority = ArtifactToolAuthority::new(Arc::new(NoPlatform) as Arc<dyn PlatformWriter>)
             .with_office(Arc::new(host));
         let version = json!({"tools": [{
-            "id": 9, "type": "imagegen", "toolkit_name": "pics",
+            "id": "00000000-0000-0000-0000-000000000009", "type": "imagegen", "toolkit_name": "pics",
             "settings": {"image_generation_model": "E2E-MOCK-IMAGE-MODEL", "bucket": "pics",
                          "name_prefix": "e2e-proof-"}
         }]});
@@ -466,13 +466,13 @@ async fn a_direct_call_lists_imagegen_and_refuses_its_write_tools_without_a_roun
     ) as Arc<dyn PlatformWriter>)
     .with_office(Arc::new(NoRoundTripImagesHost));
     let config = serde_json::to_vec(&json!({
-        "id": 9, "type": "imagegen", "toolkit_name": "pics",
+        "id": "00000000-0000-0000-0000-000000000009", "type": "imagegen", "toolkit_name": "pics",
         "settings": {"image_generation_model": "m", "bucket": "pics"}
     }))
     .expect("config");
     let request = DirectToolkitRequest::parse_call(
         "imagegen",
-        "9",
+        "00000000-0000-0000-0000-000000000009",
         "generate_image",
         &config,
         br#"{"prompt":"a cat"}"#,

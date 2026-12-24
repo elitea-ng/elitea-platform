@@ -59,7 +59,7 @@ fn sensitive_agent() -> Value {
     json!({
         "agent_type": "agent", "instructions": "Read the release evidence and summarize it.",
         "meta": {}, "variables": [],
-        "tools": [{"id": 92, "type": "mcp", "toolkit_name": "release intelligence",
+        "tools": [{"id": "00000000-0000-0000-0000-000000000092", "type": "mcp", "toolkit_name": "release intelligence",
             "settings": {"url": "https://mcp.example.invalid/v1/mcp", "headers": null,
                 "client_id": null, "client_secret": null, "scopes": null, "timeout": 30,
                 "selected_tools": ["lookup_release"], "enable_caching": true, "cache_ttl": 300,

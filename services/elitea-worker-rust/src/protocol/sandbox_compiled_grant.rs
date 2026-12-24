@@ -448,7 +448,7 @@ mod tests {
         let claims = RustCompiledSnapshotGrantClaimsV1 {
             revision: 4,
             tenant_id: "tenant".into(),
-            project_id: ProjectId::from_test_number(2),
+            project_id: ProjectId::from_test_number(2).to_string(),
             execution_id: "execution-1".into(),
             activation_id: "activation-1".into(),
             request_digest: control
@@ -807,7 +807,7 @@ mod tests {
             let mut changed = claims.clone();
             match altered {
                 0 => changed.tenant_id = "other".into(),
-                1 => changed.project_id = 3,
+                1 => changed.project_id = ProjectId::from_test_number(3).to_string(),
                 2 => changed.descriptor_sha256 = vec![8; 32],
                 3 => changed.base_prepared_request_sha256 = vec![8; 32],
                 4 => changed.snapshot_key_sha256 = vec![8; 32],

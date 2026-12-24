@@ -2457,7 +2457,7 @@ mod office_host_need_tests {
     }
 
     fn sharepoint(selected: &[&str]) -> serde_json::Value {
-        json!({"id": 1, "type": "sharepoint", "toolkit_name": "SP", "settings": {
+        json!({"id": "00000000-0000-0000-0000-000000000001", "type": "sharepoint", "toolkit_name": "SP", "settings": {
             "sharepoint_configuration": {
                 "client_id": "c", "client_secret": "s",
                 "site_url": "https://t.sharepoint.com/sites/x",
@@ -2491,10 +2491,10 @@ mod office_host_need_tests {
         assert!(!elitea_agent_runtime::toolkits::sharepoint_tool_uses_office_host("get_lists"));
         // The Office families always do; an unrelated toolkit never.
         assert!(carries(
-            &json!([{"id": 2, "type": "pptx", "toolkit_name": "P", "settings": {}}])
+            &json!([{"id": "00000000-0000-0000-0000-000000000002", "type": "pptx", "toolkit_name": "P", "settings": {}}])
         ));
         assert!(!carries(
-            &json!([{"id": 3, "type": "github", "toolkit_name": "G", "settings": {}}])
+            &json!([{"id": "00000000-0000-0000-0000-000000000003", "type": "github", "toolkit_name": "G", "settings": {}}])
         ));
     }
 
@@ -2503,7 +2503,7 @@ mod office_host_need_tests {
         if let Some(selected) = selected {
             settings["selected_tools"] = json!(selected);
         }
-        json!({"id": 4, "type": "artifact", "toolkit_name": "Files", "settings": settings})
+        json!({"id": "00000000-0000-0000-0000-000000000004", "type": "artifact", "toolkit_name": "Files", "settings": settings})
     }
 
     /// #3375: an Artifact-only agent that serves `create_new_bucket` builds

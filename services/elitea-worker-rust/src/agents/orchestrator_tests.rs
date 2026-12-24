@@ -294,7 +294,7 @@ fn preamble_names_the_skill_tools_and_keeps_skills_out_of_describe() {
 async fn stage3_zero_dialog_launch_uses_pinned_model_bubbles_hitl_and_enforces_delegation() {
     let pinned_details = json!({
         "llm_settings": {"model_name": "claude-3-7-sonnet", "model_project_id": "00000000-0000-0000-0000-000000000007"},
-        "tools": [{"id": 101, "type": "github", "name": "github"}]
+        "tools": [{"id": "00000000-0000-0000-0000-000000000101", "type": "github", "name": "github"}]
     });
     let unset_details = json!({"tools": []});
     assert_eq!(
@@ -389,7 +389,7 @@ async fn stage3_zero_dialog_launch_uses_pinned_model_bubbles_hitl_and_enforces_d
 async fn stage3_launch_refuses_delegation_depth_and_missing_grant() {
     let pinned_details = json!({
         "llm_settings": {"model_name": "claude-3-7-sonnet", "model_project_id": "00000000-0000-0000-0000-000000000007"},
-        "tools": [{"id": 101, "type": "github", "name": "github"}]
+        "tools": [{"id": "00000000-0000-0000-0000-000000000101", "type": "github", "name": "github"}]
     });
     let fake = FakeInternalTools::new("elmrt_tok").with_admit_launch(
         "agent",

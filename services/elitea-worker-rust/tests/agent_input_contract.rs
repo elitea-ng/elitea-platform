@@ -324,8 +324,7 @@ fn instruction_content_reaches_context_admission_without_relaxing_metadata_strin
     let text = "reference material ".repeat(30_000);
     for nested in [false, true] {
         let mut message = application_message();
-        let mut app =
-            serde_json::json!({"id": 11, "version_id": "00000000-0000-0000-0000-000000000022"});
+        let mut app = serde_json::json!({"id": "00000000-0000-0000-0000-000000000011", "version_id": "00000000-0000-0000-0000-000000000022"});
         if nested {
             app["version_details"] = serde_json::json!({"instructions": text});
         } else {
@@ -342,10 +341,10 @@ fn instruction_content_reaches_context_admission_without_relaxing_metadata_strin
         assert_eq!(actual.as_str(), Some(text.as_str()));
     }
     for app in [
-        serde_json::json!({"id":11,"version_id": "00000000-0000-0000-0000-000000000022","description":text}),
-        serde_json::json!({"id":11,"version_id": "00000000-0000-0000-0000-000000000022","meta":{"instructions":text}}),
-        serde_json::json!({"id":11,"version_id": "00000000-0000-0000-0000-000000000022","version_details":{"meta":{"instructions":text}}}),
-        serde_json::json!({"id":11,"version_id": "00000000-0000-0000-0000-000000000022","instructions":[text]}),
+        serde_json::json!({"id":"00000000-0000-0000-0000-000000000011","version_id": "00000000-0000-0000-0000-000000000022","description":text}),
+        serde_json::json!({"id":"00000000-0000-0000-0000-000000000011","version_id": "00000000-0000-0000-0000-000000000022","meta":{"instructions":text}}),
+        serde_json::json!({"id":"00000000-0000-0000-0000-000000000011","version_id": "00000000-0000-0000-0000-000000000022","version_details":{"meta":{"instructions":text}}}),
+        serde_json::json!({"id":"00000000-0000-0000-0000-000000000011","version_id": "00000000-0000-0000-0000-000000000022","instructions":[text]}),
     ] {
         let mut message = application_message();
         message.application = serde_json::to_vec(&app).unwrap();
@@ -359,14 +358,14 @@ fn instruction_content_reaches_context_admission_without_relaxing_metadata_strin
     }
     let mut message = application_message();
     message.application =
-        br#"{"id":11,"version_id": "00000000-0000-0000-0000-000000000022","instructions":"a","\u0069nstructions":"b"}"#.to_vec();
+        br#"{"id":"00000000-0000-0000-0000-000000000011","version_id": "00000000-0000-0000-0000-000000000022","instructions":"a","\u0069nstructions":"b"}"#.to_vec();
     assert!(matches!(
         request_from(message, AgentExecutionKind::Application, binding()),
         Err(AgentProtocolError::InvalidInput(_))
     ));
     let mut message = application_message();
     message.application = serde_json::to_vec(
-        &serde_json::json!({"id":11,"version_id": "00000000-0000-0000-0000-000000000022",
+        &serde_json::json!({"id":"00000000-0000-0000-0000-000000000011","version_id": "00000000-0000-0000-0000-000000000022",
         "instructions":"x".repeat(8 * 1024 * 1024)}),
     )
     .unwrap();
@@ -382,7 +381,9 @@ fn json_boundary_preserves_python_sized_integers_without_rounding() {
     message.llm =
         format!("{{\"kwargs\":{{\"model\":\"fixture-model\",\"limit\":{ARBITRARY_INTEGER}}}}}")
             .into_bytes();
-    message.application = format!("{{\"id\":{ARBITRARY_INTEGER},\"version_id\":22}}").into_bytes();
+    message.application =
+        format!("{{\"id\":{ARBITRARY_INTEGER},\"version_id\":22,\"version_details\":{{}}}}")
+            .into_bytes();
 
     let request = request_from(message, AgentExecutionKind::Application, binding())
         .expect("arbitrary precision integer contract");
