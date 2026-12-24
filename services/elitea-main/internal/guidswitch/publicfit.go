@@ -63,7 +63,7 @@ func choosePublic(given int64, found []twinCandidate) (chosen int64, tie bool, e
 			}
 		}
 		if len(found) > 0 && found[0].project != given && found[0].count > have {
-			return 0, false, fmt.Errorf("%w: the public project %d holds the twins of %d listed versions, but project %d holds %d; check ELITEA_AI_PROJECT_ID",
+			return 0, false, fmt.Errorf("%w: the public project %d holds the twins of %d listed versions, but project %d holds %d; check -public-project and ELITEA_AI_PROJECT_ID",
 				ErrBlocked, given, have, found[0].project, found[0].count)
 		}
 		return given, false, nil

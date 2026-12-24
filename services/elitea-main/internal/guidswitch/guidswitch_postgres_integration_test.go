@@ -411,6 +411,24 @@ func TestSwitchStopsAtANumberLeftAtAKnownColumn(t *testing.T) {
 	require.True(t, scalar[bool](t, pool, `SELECT to_regnamespace('p_1') IS NOT NULL`))
 }
 
+// A rule of the list that cannot settle a number without an object is found by
+// the check, before the window. A rule that removes the row or empties the value
+// is not a problem: the run applies it and counts it.
+func TestTheCheckFindsANumberWithoutAnObjectThatNoRuleSettles(t *testing.T) {
+	pool, _ := newDatabase(t, true)
+	ctx := context.Background()
+	report, err := guidswitch.Check(ctx, pool, []byte(list), guidswitch.DefaultRules())
+	require.NoError(t, err)
+	require.NotEmpty(t, report.Orphans, "the seed has numbers without an object that the rules settle")
+	require.Empty(t, report.Problems, "a settled orphan is not a problem: %v", report.Problems)
+	exec(t, pool, `INSERT INTO public.strict (project_id, application_id) VALUES (1, 5)`)
+	report, err = guidswitch.Check(ctx, pool, []byte(list), guidswitch.DefaultRules())
+	require.NoError(t, err)
+	require.Len(t, report.Problems, 1)
+	require.Equal(t, "shared public.strict.application_id", report.Problems[0].Column)
+	require.Contains(t, report.Problems[0].Problem, "a person must decide")
+}
+
 func TestSwitchStopsAtANumberLeftInJSON(t *testing.T) {
 	pool, _ := newDatabase(t, true)
 	withNone := strings.Replace(list, `"path":"$.version_id","type":"jsonb","object":"agent_version","decision":"moves","on_deleted":"set-empty"`,

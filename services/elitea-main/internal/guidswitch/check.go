@@ -41,8 +41,18 @@ func Check(ctx context.Context, pool *pgxpool.Pool, rawList []byte, rules Rules)
 		return report, err
 	}
 	add := func(c *Column, where string, n int64) {
-		if n > 0 {
-			report.Orphans = append(report.Orphans, Finding{Column: c.Key(), Problem: "numbers without an object, on_deleted=" + c.OnDeleted + where, Count: n})
+		if n == 0 {
+			return
+		}
+		// A rule that removes the row or empties the value is applied by the run and
+		// counted; it does not stop it. A column whose rule is none has no way to
+		// settle such a number, so the run would stop in the middle: it is a problem
+		// of the check, found before anything is changed.
+		report.Orphans = append(report.Orphans, Finding{Column: c.Key(), Problem: "numbers without an object, on_deleted=" + c.OnDeleted + where, Count: n})
+		switch c.OnDeleted {
+		case OnRemoveRow, OnSetEmpty, OnRemoveElement:
+		default:
+			report.Problems = append(report.Problems, Finding{Column: c.Key(), Problem: "numbers without an object, and the rule of the list (" + c.OnDeleted + ") cannot settle them: a person must decide what to do with these rows" + where, Count: n})
 		}
 	}
 	for _, t := range plan.Shared {
