@@ -88,7 +88,7 @@ const cardSx = (theme: Theme) => ({
 });
 
 const titleSx = (theme: Theme) => ({
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.text,
   marginBottom: theme.spacing(0.5),
   display: 'block',
 });
@@ -176,7 +176,7 @@ interface DailyActivityChartProps {
  */
 function DailyActivityChart({ rows }: DailyActivityChartProps): ReactNode {
   const theme = useTheme();
-  const axisStroke = theme.vars.palette.text.primary;
+  const axisStroke = theme.vars.palette.role.textMuted;
   const axisTickStyle = { fill: axisStroke, fontSize: theme.typography.labelSmall.fontSize };
   const points = useMemo(() => dailyActivityPoints(rows), [rows]);
   const present = useMemo(() => presentSeries(rows), [rows]);
@@ -286,7 +286,7 @@ function DotList({ title, subtitle, rows = [], nameField, countField, emptyText 
               </Typography>
               <Typography
                 variant="bodySmall"
-                sx={(theme: Theme) => ({ color: theme.vars.palette.text.primary })}
+                sx={(theme: Theme) => ({ color: theme.vars.palette.role.textMuted })}
               >
                 {fmtNum(numField(row, countField))}
               </Typography>

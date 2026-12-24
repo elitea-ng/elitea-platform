@@ -64,7 +64,7 @@ const cardSx = (theme: Theme) => ({
 });
 
 const titleSx = (theme: Theme) => ({
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.text,
   marginBottom: theme.spacing(0.5),
   display: 'block',
 });
@@ -78,7 +78,7 @@ const subtitleSx = (theme: Theme) => ({
 
 const cellSx = (theme: Theme) => ({
   fontSize: theme.typography.bodyMedium.fontSize,
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.text,
   overflow: 'hidden',
   textOverflow: 'ellipsis',
   whiteSpace: 'nowrap',
