@@ -94,6 +94,28 @@ func (c *converter) agentStateName(env upgrade.Env, place upgrade.Place) (string
 	return main.Physical(place), nil
 }
 
+// agentSessions opens the agent-state database that holds the sessions of the
+// agent worker, which the conversion deletes. A deployment with no agent-state
+// database has no such sessions: it gets no pool, and the log says so. A refusal
+// here would stop every deployment that has no standalone worker, and only after
+// the copy and the migrations. The close function is always safe to call.
+func (c *converter) agentSessions(ctx context.Context, env upgrade.Env, place upgrade.Place, log *slog.Logger) (*pgxpool.Pool, func(), error) {
+	name, err := c.agentStateName(env, place)
+	if err != nil {
+		return nil, func() {}, err
+	}
+	if name == "" {
+		log.WarnContext(ctx, "no agent-state database is set: there are no agent worker sessions to delete. If the worker keeps its sessions in a database of its own, set "+upgrade.EnvAgentStateURL+" and run the upgrade again; its sessions would keep the old project numbers",
+			"setting", upgrade.EnvAgentStateURL)
+		return nil, func() {}, nil
+	}
+	agent, err := c.openPool(ctx, upgrade.EnvAgentStateURL, name, "")
+	if err != nil {
+		return nil, func() {}, err
+	}
+	return agent, agent.Close, nil
+}
+
 // openPool opens a pool as the role of the URL in setting, on the named
 // database. An error never holds the URL.
 func (c *converter) openPool(ctx context.Context, setting, database string, appRole string) (*pgxpool.Pool, error) {
@@ -347,20 +369,12 @@ func (c *converter) Convert(ctx context.Context, env upgrade.Env, place upgrade.
 		return upgrade.Refuse(err)
 	}
 	runtime := guidswitch.RuntimeOptions{CancelReason: repos.UpgradeCancelReason}
-	if name, err := c.agentStateName(env, place); err != nil {
+	agent, closeAgent, err := c.agentSessions(ctx, env, place, log)
+	if err != nil {
 		return err
-	} else if name == "" {
-		// The sessions of the agent worker hold project numbers, and only the step
-		// with that database can clear them.
-		return upgrade.Refusef("%s is required: the sessions of the agent worker hold project numbers and are deleted in that database (point it at the main database when the worker has none of its own)", upgrade.EnvAgentStateURL)
-	} else {
-		agent, err := c.openPool(ctx, upgrade.EnvAgentStateURL, name, "")
-		if err != nil {
-			return err
-		}
-		defer agent.Close()
-		runtime.AgentState = agent
 	}
+	defer closeAgent()
+	runtime.AgentState = agent
 	readers, err := digestReaders(pool)
 	if err != nil {
 		return err

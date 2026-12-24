@@ -14,6 +14,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/upgrade"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/upgrade/stored"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/upgradesettings"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultring"
 )
 
@@ -98,6 +99,10 @@ func (s *surveyor) CheckInputs(ctx context.Context, env upgrade.Env) error {
 	}
 	if _, err := s.binary(); err != nil {
 		add("the check of the new server cannot be run: %v", err)
+	}
+	if names := upgradesettings.Unserved(s.env.Lookup); len(names) > 0 {
+		add("%s is set: this build of the server cannot read that project as a GUID yet, so the converted platform would not start. Remove the setting and the platform uses the default public project, or wait for the build that serves it. Nothing was changed",
+			strings.Join(names, ", "))
 	}
 	if comps[compAgentState] && s.get(upgrade.EnvAgentStateURL) == "" {
 		add("the agent-state component is enabled and %s is not set", upgrade.EnvAgentStateURL)

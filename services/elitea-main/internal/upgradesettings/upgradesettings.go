@@ -47,6 +47,11 @@ type Setting struct {
 	// The variables of one setting must agree: the old servers refused to start
 	// when they did not.
 	Names []string
+	// ServedByGUID says that the server reads this setting as a GUID after the
+	// switch. When it is false the setting is a stop of the upgrade (see
+	// Unserved): a converted platform would start with a project number that names
+	// nothing, or not start at all.
+	ServedByGUID bool
 }
 
 // Catalog lists every setting that can hold the number of a project or of
@@ -55,9 +60,14 @@ type Setting struct {
 func Catalog() []Setting {
 	public := append([]string{publicproject.Canonical}, publicproject.Deprecated...)
 	return []Setting{
+		// Not served by GUID yet: this build of elitea-main reads the public project
+		// as a number in every reader and stops at start when it is a GUID
+		// (cmd/elitea-main/public_project_config.go). Set ServedByGUID when the
+		// server story moves those readers.
 		{Key: "public_project", Kind: KindProject, Names: public},
 		// The support assistant reads this variable when its platform setting was
-		// never saved (internal/api/v2/admin/roles.go).
+		// never saved (internal/api/v2/admin/roles.go), as a number, on each
+		// request, and not through the stored translation.
 		{Key: "support_project", Kind: KindProject, Names: []string{"SUPPORT_PROJECT_ID"}},
 	}
 }
@@ -98,4 +108,23 @@ func ParseNumber(s string) (int64, bool) {
 	}
 	n, err := strconv.ParseInt(s, 10, 64)
 	return n, err == nil && n > 0
+}
+
+// Unserved returns the variables that the environment sets and that this build
+// of the server cannot read as a GUID: after the switch the platform would not
+// start with them, or would use a number that names nothing. The upgrade stops
+// on them before anything changes. An empty value is not set.
+func Unserved(lookup Lookup) []string {
+	var out []string
+	for _, st := range Catalog() {
+		if st.ServedByGUID {
+			continue
+		}
+		for _, name := range st.Names {
+			if v, ok := lookup(name); ok && strings.TrimSpace(v) != "" {
+				out = append(out, name)
+			}
+		}
+	}
+	return out
 }
