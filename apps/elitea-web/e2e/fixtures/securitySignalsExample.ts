@@ -16,7 +16,7 @@ export const SECURITY_SIGNAL_AGGREGATES_EXAMPLE = {
   ],
   top_projects: [
     { project_id: '254d24d7-d582-43db-8eba-218657890e39', count: 5 },
-    { project_id: 'd5397d9d-f2cd-4809-9f6a-aae5a39dfb61', count: 1 },
+    { project_id: null, count: 1 },
   ],
   top_agents: [{ agent_id: '66c32f2a-cf41-4b52-9e60-419965a1015e', count: 4 }],
   top_sources: [

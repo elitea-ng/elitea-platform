@@ -262,8 +262,8 @@ test('@visual chat-plus-skills-submenu', async ({ page }) => {
   await page.getByTestId('plus-menu-button').click();
   await page.getByTestId('plus-menu-skills').click();
   await expect(page.getByTestId('plus-submenu-create-new')).toHaveText('Create Skill');
-  await expect(page.locator('[data-item-key="skill-11"] input[type="checkbox"]')).toBeChecked();
-  await expect(page.locator('[data-item-key="skill-13"]')).toBeVisible();
+  await expect(page.locator(`[data-item-key="skill-${testGuid(990011)}"] input[type="checkbox"]`)).toBeChecked();
+  await expect(page.locator(`[data-item-key="skill-${testGuid(990013)}"]`)).toBeVisible();
   await settle(page);
 
   await expect(page).toHaveScreenshot('chat-plus-skills-submenu.png', {

@@ -260,7 +260,9 @@ function exampleEdit(scalar, kind, problems, where) {
     problems.push(`${where}: example ${JSON.stringify(value)} is neither a number nor a uuid`);
     return null;
   }
-  return { start: scalar.range[0], end: scalar.range[1], text: `"${guidFor(kind, number)}"` };
+  // 0 was the platform, or no object: contract 2.0 says null.
+  const text = number === 0 ? 'null' : `"${guidFor(kind, number)}"`;
+  return { start: scalar.range[0], end: scalar.range[1], text };
 }
 
 // ---------------------------------------------------------------------------

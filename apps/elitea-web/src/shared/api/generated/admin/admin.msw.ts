@@ -3083,7 +3083,7 @@ export const getListSecuritySignalsResponseMock = (): SecuritySignalList => ({
     },
     {
       signal_id: "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
-      project_id: "d5397d9d-f2cd-4809-9f6a-aae5a39dfb61",
+      project_id: null,
       time: "2026-12-07T08:02:44.118300Z",
       recorded_at: "2026-12-07T08:02:44.120911Z",
       type: "platform.control_disabled",
@@ -3234,7 +3234,7 @@ export const getGetSecuritySignalAggregatesResponseMock =
     ],
     top_projects: [
       { project_id: "254d24d7-d582-43db-8eba-218657890e39", count: 5 },
-      { project_id: "d5397d9d-f2cd-4809-9f6a-aae5a39dfb61", count: 1 },
+      { project_id: null, count: 1 },
     ],
     top_agents: [
       { agent_id: "66c32f2a-cf41-4b52-9e60-419965a1015e", count: 4 },

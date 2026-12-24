@@ -181,7 +181,7 @@ describe('the Security signals overview', () => {
     // No project list is mocked: the projects fall back to the short id, the full id stays the label.
     const projects = within(screen.getByTestId('security-top-projects'));
     expect(await projects.findByText('254d24d7…')).toHaveAttribute('aria-label', '254d24d7-d582-43db-8eba-218657890e39');
-    expect(projects.getByText('d5397d9d…')).toHaveAttribute('aria-label', 'd5397d9d-f2cd-4809-9f6a-aae5a39dfb61');
+    expect(projects.getByText('Platform')).toBeInTheDocument();
     expect(within(screen.getByTestId('security-top-agents')).getByText('66c32f2a…')).toHaveAttribute(
       'aria-label',
       '66c32f2a-cf41-4b52-9e60-419965a1015e',

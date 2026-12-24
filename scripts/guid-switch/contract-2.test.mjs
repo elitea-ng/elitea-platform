@@ -81,6 +81,12 @@ components:
         user_id: 9
         version_id: 12
         version_ids: [1, 2]
+    PlatformRow:
+      type: object
+      properties:
+        project_id: { type: [integer, 'null'] }
+      example:
+        project_id: 0
     Token:
       type: object
       properties:
@@ -156,6 +162,7 @@ test('examples follow the schema: the same number is the same GUID', () => {
   const response = doc.paths['/projects/{project_id}/agents/{application_id}'].get.responses['200'].content['application/json'].example;
   assert.equal(response.id, guidFor('agent', 7));
   assert.equal(response.user_id, 9);
+  assert.equal(doc.components.schemas.PlatformRow.example.project_id, null, '0 was the platform');
 });
 
 test('comments and the text around a change stay', () => {
