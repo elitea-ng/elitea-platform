@@ -1176,12 +1176,17 @@ WHERE project_id = 1
 -- alone) pass regardless, since the slice found the emails again from THIS
 -- block instead. Keeping every project-99 statement before the
 -- `e2e-publish-author` marker avoids the overlap entirely.
-INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success, suspended)
-SELECT 99, 'e2e-public', u.id, '{}', true, false
+-- The GUID of this project is fixed: ELITEA_AI_PROJECT_ID in the e2e compose
+-- files and in the browser tests is 00000000-0000-4000-8000-000000000099 (a v4
+-- GUID, so the checks that read the version bits accept it). The GUID of a
+-- project is its `uuid` column until the conversion to GUIDs makes it the id
+-- (ADR-0068), so the seed sets that column, and sets it again on a second run.
+INSERT INTO centry.project (id, uuid, name, owner_id, keycloak_groups, create_success, suspended)
+SELECT 99, '00000000-0000-4000-8000-000000000099'::uuid, 'e2e-public', u.id, '{}', true, false
 FROM auth_core__user u
 WHERE u.email = 'e2e-admin@autotest.local'
 ON CONFLICT (id) DO UPDATE
-    SET name = EXCLUDED.name, owner_id = EXCLUDED.owner_id, suspended = EXCLUDED.suspended;
+    SET uuid = EXCLUDED.uuid, name = EXCLUDED.name, owner_id = EXCLUDED.owner_id, suspended = EXCLUDED.suspended;
 
 INSERT INTO auth_core__project_role (project_id, name) VALUES
     (99, 'admin'), (99, 'editor'), (99, 'viewer')
