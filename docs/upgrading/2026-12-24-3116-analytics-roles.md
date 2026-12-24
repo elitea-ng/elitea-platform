@@ -1,4 +1,4 @@
-# The analytics page and the audit date fields read colour roles (#3115, ADR-0062)
+# The analytics page and the audit date fields read colour roles (#3116, ADR-0062)
 
 **What changed.** Settings → **Analytics** reads the colour roles in place of the previous ids, on every tab and on the
 pages of one agent, one tool and one user. The date fields of the **Audit Trail** page in the admin console are the same
