@@ -1,12 +1,11 @@
 package toolkits
 
-// Main's toolkit routes against a project schema the legacy runtime built and
-// the production upgrade path then migrated.
-//
-// Start: p_00000000000000000000000000000001.elitea_tools has no owner_id, env_vars or uuid, and p_1 has no
-// index_meta table (internal/infra/db/dbtest/legacyshape). The database is
-// upgraded exactly as Main starts up: Bootstrap, shared history, tenant
-// history for project 1 (tenant migration 0164 repairs the shape).
+// Main's toolkit routes on a project that holds a toolkit the legacy runtime
+// wrote: no environment variables, no index metadata. The repair of the legacy
+// shape is a migration of the history (tenant 0164), proved by the tests of
+// migrate on number-keyed tables; since ADR-0068 a database reaches Main only
+// through the upgrade, so these tests start from the converted catalog and a
+// toolkit with the legacy fields left empty.
 //
 // Asserts, through the real handlers:
 //   - the export of a legacy toolkit answers 200 with its name and env_vars;
@@ -27,7 +26,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest/legacyupgraded"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 func legacyBuiltToolkitRouter(pool *pgxpool.Pool) chi.Router {
@@ -53,11 +52,25 @@ func postLegacyBuiltJSON(t *testing.T, router chi.Router, path string, body any)
 	return recorder
 }
 
+const legacyBuiltProject = "00000000-0000-0000-0000-000000000001"
+
+// legacyBuiltDatabase is the converted catalog with the toolkit a legacy
+// runtime wrote (name, type, settings, no environment variables).
+func legacyBuiltDatabase(t *testing.T) (*pgxpool.Pool, string) {
+	t.Helper()
+	db := dbtest.New(t)
+	toolkit := db.SeedToolkit(t, dbtest.DefaultProject, dbtest.ToolkitSeed{
+		Name: "legacy toolkit one", Type: "github", Description: "from the legacy runtime",
+		Settings: json.RawMessage(`{"a": 1}`), AuthorID: 7,
+	})
+	return db.Pool, toolkit.String()
+}
+
 func TestAnUpgradedLegacyBuiltProjectExportsItsToolkits(t *testing.T) {
-	pool := legacyupgraded.NewPool(t)
+	pool, toolkit := legacyBuiltDatabase(t)
 	router := legacyBuiltToolkitRouter(pool)
 
-	recorder := doToolkitRequest(t, router, http.MethodGet, "/toolkit_export/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000001")
+	recorder := doToolkitRequest(t, router, http.MethodGet, "/toolkit_export/prompt_lib/"+legacyBuiltProject+"/"+toolkit)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("export of legacy toolkit 1 = %d %s; want 200", recorder.Code, recorder.Body.String())
 	}
@@ -75,10 +88,10 @@ func TestAnUpgradedLegacyBuiltProjectExportsItsToolkits(t *testing.T) {
 }
 
 func TestAnUpgradedLegacyBuiltProjectListsNoIndexesForALegacyToolkit(t *testing.T) {
-	pool := legacyupgraded.NewPool(t)
+	pool, toolkit := legacyBuiltDatabase(t)
 	router := legacyBuiltToolkitRouter(pool)
 
-	recorder := doToolkitRequest(t, router, http.MethodGet, "/index_meta/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000001")
+	recorder := doToolkitRequest(t, router, http.MethodGet, "/index_meta/prompt_lib/"+legacyBuiltProject+"/"+toolkit)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("index list = %d %s; want 200", recorder.Code, recorder.Body.String())
 	}
@@ -89,34 +102,34 @@ func TestAnUpgradedLegacyBuiltProjectListsNoIndexesForALegacyToolkit(t *testing.
 }
 
 func TestAnUpgradedLegacyBuiltProjectCreatesAndForksToolkitsOwnedByTheProject(t *testing.T) {
-	pool := legacyupgraded.NewPool(t)
+	pool, toolkit := legacyBuiltDatabase(t)
 	router := legacyBuiltToolkitRouter(pool)
 	ctx := context.Background()
 
-	created := postLegacyBuiltJSON(t, router, "/tools/prompt_lib/00000000-0000-0000-0000-000000000001", map[string]any{
+	created := postLegacyBuiltJSON(t, router, "/tools/prompt_lib/"+legacyBuiltProject, map[string]any{
 		"name": "created after the upgrade",
 		"type": "custom",
 	})
 	if created.Code != http.StatusOK && created.Code != http.StatusCreated {
 		t.Fatalf("create = %d %s; want success", created.Code, created.Body.String())
 	}
-	var owner int
+	var owner string
 	if err := pool.QueryRow(ctx,
-		`SELECT owner_id FROM p_00000000000000000000000000000001.elitea_tools WHERE name = 'created after the upgrade'`).Scan(&owner); err != nil || owner != 1 {
-		t.Fatalf("created toolkit owner_id = %d, %v; want project 1", owner, err)
+		`SELECT owner_id::text FROM p_00000000000000000000000000000001.elitea_tools WHERE name = 'created after the upgrade'`).Scan(&owner); err != nil || owner != legacyBuiltProject {
+		t.Fatalf("created toolkit owner_id = %s, %v; want the project", owner, err)
 	}
 
-	forked := postLegacyBuiltJSON(t, router, "/fork_toolkit/prompt_lib/00000000-0000-0000-0000-000000000001", map[string]any{"source_id": "1"})
+	forked := postLegacyBuiltJSON(t, router, "/fork_toolkit/prompt_lib/"+legacyBuiltProject, map[string]any{"source_id": toolkit})
 	if forked.Code != http.StatusOK {
 		t.Fatalf("fork = %d %s; want 200", forked.Code, forked.Body.String())
 	}
-	var forkOwner int
+	var forkOwner string
 	var forkEnv string
 	if err := pool.QueryRow(ctx,
-		`SELECT owner_id, env_vars::text FROM p_00000000000000000000000000000001.elitea_tools WHERE name = 'legacy toolkit one (copy)'`).Scan(&forkOwner, &forkEnv); err != nil {
+		`SELECT owner_id::text, env_vars::text FROM p_00000000000000000000000000000001.elitea_tools WHERE name = 'legacy toolkit one (copy)'`).Scan(&forkOwner, &forkEnv); err != nil {
 		t.Fatalf("read the fork: %v", err)
 	}
-	if forkOwner != 1 || forkEnv != "{}" {
-		t.Fatalf("fork owner_id = %d, env_vars = %s; want 1 and {}", forkOwner, forkEnv)
+	if forkOwner != legacyBuiltProject || forkEnv != "{}" {
+		t.Fatalf("fork owner_id = %s, env_vars = %s; want the project and {}", forkOwner, forkEnv)
 	}
 }
