@@ -113,6 +113,7 @@ function lint(cases) {
   rmSync(root, { recursive: true, force: true });
   const byCase = cases.map(() => []);
   for (const d of JSON.parse(run.stdout).diagnostics) {
+    if (!d.code.includes('legacy-palette-id')) continue; // the config runs every rule of the ratchet
     const i = Number(/Case(\d+)/.exec(d.filename)[1]);
     byCase[i].push({ line: d.labels[0].span.line, column: d.labels[0].span.column, text: d.message });
   }

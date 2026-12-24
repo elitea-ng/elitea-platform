@@ -10,9 +10,10 @@
   // its entry in KINDS (scripts/lib/style-ratchet-core.mjs); a finding with a
   // tag KINDS does not know stops the check.
   //
-  // Folders where .oxlintrc.json turns elitea/raw-px-spacing off are counted
-  // here on purpose (decision 3.6): the ratchet stops growth there and asks
-  // for no rewrite. Globs are anchored with ** so they hold for src/ and for
+  // Folders where .oxlintrc.json turns a style rule off are counted here on
+  // purpose (decision 3.6, Amendment 2 items 2 and 7): the ratchet stops growth
+  // there and asks for no rewrite. A disable comment does not hide a value
+  // either (item 8): check 10 lints copies with the comments taken out. Globs are anchored with ** so they hold for src/ and for
   // the self-test's fixture trees alike.
   "plugins": [],
   "jsPlugins": ["../tools/lint-rules/index.mjs"],
@@ -33,6 +34,16 @@
     // the comfortable unit at the 16 px browser default (buildTheme.ts writes
     // 8, or 0.5rem after #3093).
     "elitea/raw-px-spacing": ["error", { "units": ["px", "rem"], "unit": 8 }],
+    // Amendment 2, item 1. The same four rules run in .oxlintrc.json and, for
+    // R-T1, in theme-gate check 1; only here do they carry a kind.
+    // R-T1: raw colours. A color-mix() of theme colours is not one.
+    "elitea/no-raw-color": ["error", { "kind": "raw-color" }],
+    // R-T10: radii that are not a token.
+    "elitea/ad-hoc-radius": ["error", { "kind": "ad-hoc-radius" }],
+    // R-T6: selectors on MUI's internal classes.
+    "elitea/no-mui-internal-selector": ["error", { "kind": "mui-internal-selector" }],
+    // R-T7: theme.palette in place of theme.vars.palette.
+    "elitea/no-theme-palette": ["error", { "kind": "theme-palette" }],
     // R-T15: reads of a generic legacy palette id, the ids of
     // src/shared/brand/tokens/legacy-roles.json; the message names the role.
     "elitea/legacy-palette-id": "error",
@@ -227,17 +238,56 @@
       }
     ]
   },
+  // The legal exceptions (Amendment 2, item 6), one entry per place, each for
+  // the kinds it names and with its reason; every other kind is counted there.
+  // A new entry needs the approval of the decision owner on its PR (CODEOWNERS
+  // asks for it), except a new wrapper kind for shared/ui (decision 3.7).
+  // widgets/support-assistant/vendor is not counted at all: NOT_COUNTED in
+  // scripts/lib/style-ratchet-core.mjs.
   "overrides": [
     {
-      // The wrappers themselves.
+      // The wrappers themselves (R-T14).
       "files": ["**/shared/ui/**"],
       "rules": { "no-restricted-imports": "off", "elitea/page-h1": "off", "elitea/status-chip": "off", "elitea/search-input": "off" }
     },
     {
-      // The brand layer maps legacy ids to MUI and to the roles; it is not
-      // counted (decision 3.4).
+      // The brand layer maps legacy ids to MUI and to the roles (decision 3.4),
+      // and it builds theme.palette (R-T7).
       "files": ["**/shared/brand/**"],
-      "rules": { "elitea/legacy-palette-id": "off" }
+      "rules": { "elitea/legacy-palette-id": "off", "elitea/no-theme-palette": "off" }
+    },
+    {
+      // The token package is where the colours are written (R-T1).
+      "files": ["**/shared/brand/tokens/**"],
+      "rules": { "elitea/no-raw-color": "off" }
+    },
+    {
+      // The one package that styles MUI's internal parts (R-T6).
+      "files": ["**/shared/brand/mui-overrides/**"],
+      "rules": { "elitea/no-mui-internal-selector": "off" }
+    },
+    {
+      // Per-user avatar colours: a fixed palette that tells people and projects
+      // apart, the same in both schemes and in every brand (R-T1).
+      "files": ["**/widgets/sidebar/lib/projectAvatar.ts", "**/features/settings/lib/avatarColor.ts"],
+      "rules": { "elitea/no-raw-color": "off" }
+    },
+    {
+      // Not an exception: the desktop shell is counted against its own scale,
+      // the brand's plus 2, 6, 10 and 20 px (R-T9, Amendment 2 item 7). The
+      // folders are those of the desktop override in .oxlintrc.json.
+      "files": [
+        "**/widgets/desktop-shell/**",
+        "**/entries/desktop/**",
+        "**/pages/workspace/**",
+        "**/features/workspace/**",
+        "**/features/workspace-handoff/**",
+        "**/features/workspace-index/**",
+        "**/features/workspace-browser/**"
+      ],
+      "rules": {
+        "elitea/raw-px-spacing": ["error", { "units": ["px", "rem"], "unit": 8, "extraSteps": [0.25, 0.75, 1.25, 2.5] }]
+      }
     }
   ]
 }

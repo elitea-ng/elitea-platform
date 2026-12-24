@@ -24,7 +24,9 @@ import { REM_PX, nearestSteps, onScale, scaleFor, toUnits } from '../lib/spacing
  * `{ paperSx: {…} }`): the code names untyped sx objects so. A number in an
  * object with neither is not counted; rem and px strings are counted in any
  * object.
- * Options: `{ "units": ["px", "rem"], "unit": 8 }`. Without options the rule
+ * Options: `{ "units": ["px", "rem"], "unit": 8 }`, and `extraSteps` for a
+ * folder whose scale has more steps than the brand's (the desktop shell,
+ * ADR-0062 Amendment 2, item 7). Without options the rule
  * reports exactly what it reported before, so the main lint does not change.
  */
 const SPACING_KEYS = new Set([
@@ -108,7 +110,7 @@ function jsxRootName(name) {
 function ratchetVisitors(context, options) {
   const units = new Set(options.units ?? ['px']);
   const unit = options.unit;
-  const scale = unit ? scaleFor(unit) : null;
+  const scale = unit ? [...scaleFor(unit), ...(options.extraSteps ?? [])] : null;
   /** Local names imported from a package that is not MUI (`@xyflow/react`'s `Background`). */
   const thirdParty = new Set();
   /** Stack of style contexts: 'sx' (MUI multiplies a number), 'px' (a number is px). */
@@ -294,6 +296,7 @@ export const rawPxSpacing = {
         properties: {
           units: { type: 'array', items: { enum: ['px', 'rem'] } },
           unit: { type: 'number' },
+          extraSteps: { type: 'array', items: { type: 'number' } },
         },
         additionalProperties: false,
       },

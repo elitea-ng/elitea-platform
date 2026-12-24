@@ -255,6 +255,38 @@ describe('ratchet mode: exempt', () => {
   });
 });
 
+// ADR-0062 Amendment 2, item 7: the desktop folders have four more steps.
+describe('the desktop scale', () => {
+  const SOURCE = "export const A = () => <Box sx={{ gap: 0.25, mx: -0.75, pl: 1.25, pt: 2.5, px: 5, py: '2px' }} />;";
+  const dir = (folder) => {
+    const root = mkdtempSync(join(tmpdir(), 'desktop-scale-'));
+    mkdirSync(join(root, 'src', folder), { recursive: true });
+    writeFileSync(join(root, 'src', folder, 'A.tsx'), `${IMPORTS}${SOURCE}\n`);
+    const run = spawnSync(OXLINT, ['-c', RATCHET_CONFIG, '-f', 'json', '--no-ignore', 'src'], { cwd: root, encoding: 'utf8' });
+    rmSync(root, { recursive: true, force: true });
+    return JSON.parse(run.stdout).diagnostics.map(({ message }) => message.replace(/^R-T9 /, ''));
+  };
+
+  it.each([
+    'widgets/desktop-shell',
+    'entries/desktop',
+    'pages/workspace',
+    'features/workspace',
+    'features/workspace-handoff',
+    'features/workspace-index',
+    'features/workspace-browser',
+  ])('%s: the four steps pass, another number and a px length count', (folder) => {
+    expect(dir(folder)).toEqual([
+      expect.stringContaining('[spacing-off-scale] px: 5 is off the scale → nearest steps 4 or 6'),
+      expect.stringContaining("[spacing-px] py: '2px' → 0.25"),
+    ]);
+  });
+
+  it('the web scale has none of them', () => {
+    expect(dir('features/chat').filter((message) => message.includes('[spacing-off-scale]'))).toHaveLength(5);
+  });
+});
+
 describe('default mode (no options) is unchanged', () => {
   it('reports px strings with the old message and nothing the ratchet added', () => {
     const config = join(dir, 'default.json');

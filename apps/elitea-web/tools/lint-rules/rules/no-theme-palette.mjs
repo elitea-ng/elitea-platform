@@ -1,3 +1,5 @@
+import { KIND_SCHEMA, kindTag } from '../lib/ratchet-kind.mjs';
+
 /**
  * R-T7 (spec §4.4, enforcement listed in §3.4's no-restricted-syntax family):
  * components read `theme.vars.palette.*`; `theme.palette.*` is banned outside
@@ -8,6 +10,8 @@
  *   useTheme().palette.X       (direct call access)
  * Allows:
  *   theme.vars.palette.X       (the `.vars` hop is the point of R-T7)
+ * Does not see a destructured read (`const { palette } = theme`): review holds
+ * it (ADR-0062 Amendment 2, item 4).
  */
 export const noThemePalette = {
   meta: {
@@ -16,9 +20,10 @@ export const noThemePalette = {
       description:
         'R-T7: theme.palette.* is banned outside shared/brand/ — read theme.vars.palette.* so values stay CSS-variable-backed',
     },
-    schema: [],
+    schema: KIND_SCHEMA,
   },
   create(context) {
+    const tag = kindTag(context);
     return {
       MemberExpression(node) {
         // node = <object>.palette — flag when object is `theme` or `useTheme()`
@@ -33,7 +38,7 @@ export const noThemePalette = {
           context.report({
             node,
             message:
-              'R-T7: read theme.vars.palette.* (CSS-variable-backed), never theme.palette.* — raw palette access breaks white-labeling outside shared/brand/',
+              `${tag}R-T7: read theme.vars.palette.* (CSS-variable-backed), never theme.palette.* — raw palette access breaks white-labeling outside shared/brand/`,
           });
         }
       },

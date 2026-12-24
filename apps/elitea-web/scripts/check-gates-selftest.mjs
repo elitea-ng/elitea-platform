@@ -252,7 +252,9 @@ for (const [id, mechanism, tag] of OXLINT_CASES) {
 // @mui/material/Card* subpath), a search field and a raw MUI list row (ListItem
 // and ListItemAvatar named from @mui/material, ListItemButton and
 // ListItemSecondaryAction default from their subpaths) in one folder. Each message
-// names the fix.
+// names the fix. In features/tone it adds a raw colour, an ad-hoc radius, an
+// internal MUI selector and a theme.palette read, and in features/hidden a raw
+// colour and a radius under disable comments, which hide neither (Amendment 2).
 // The head also adds alias and relative empty-state picture imports in separate folders.
 // GREEN: the head removes one rem value and
 // adds another in the same folder, adds a step on the scale, a type-only Dialog
@@ -265,6 +267,9 @@ for (const [id, mechanism, tag] of OXLINT_CASES) {
 // inside shared/ui/card, a search field inside shared/ui/filter-bar,
 // empty-state pictures inside shared/ui/empty-state, type-only imports of the
 // four list row parts, and ListItem and ListItemButton inside shared/ui/list-row.
+// It also adds what the four kinds of Amendment 2 leave out: a mix of theme
+// colours, a mask, an inherited radius and a DOM query in features/tone, the
+// legal exceptions in shared/brand and the avatar colours, and a desktop step.
 {
   const RATCHET = join(FIXTURES, 'theme-gate-ratchet');
   const run = (dir) =>
@@ -304,6 +309,18 @@ for (const [id, mechanism, tag] of OXLINT_CASES) {
     '[search-input] a search field comes from SimpleSearchBar (shared/ui); a row of filters goes in FilterBar (shared/ui/filter-bar)',
     'src/features/foo mui-list-row: 0 → 4',
     '[mui-list-row] use ListRow from shared/ui/list-row; if it is not enough, extend ListRow in shared/ui',
+    'src/features/tone raw-color: 0 → 1',
+    '[raw-color] R-T1: raw colour literal "#c428dd" — take the colour from a colour role',
+    'src/features/tone ad-hoc-radius: 0 → 1',
+    '[ad-hoc-radius] R-T10: borderRadius: 8 — radii come from the radiusSm|Md|Lg tokens',
+    'src/features/tone mui-internal-selector: 0 → 1',
+    '[mui-internal-selector] R-T6: internal MUI/Emotion selector ".MuiDataGrid-c"',
+    'src/features/tone theme-palette: 0 → 1',
+    '[theme-palette] R-T7: read theme.vars.palette.*',
+    'src/features/hidden raw-color: 0 → 1',
+    'src/features/hidden/ui/hidden.styles.ts:3 [raw-color]',
+    'src/features/hidden ad-hoc-radius: 0 → 1',
+    'src/features/hidden/ui/hidden.styles.ts:4 [ad-hoc-radius]',
   ];
   const missing = expected.filter((line) => !badOut.includes(line));
   const greenOk = good.status === 0 && goodOut.includes('theme-gate 10-style-ratchet: PASS');

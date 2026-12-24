@@ -24,6 +24,9 @@
  * detection), so a move between two folders does not make the target folder
  * grow. The file plan is `planBaseTree` in scripts/lib/style-ratchet-core.mjs.
  *
+ * The disable comments are taken out of each file (`withoutDisableComments`),
+ * as theme-gate does for the head tree (ADR-0062 Amendment 2, item 8).
+ *
  * Next to `src/` it writes `style-ratchet-unpaired.json`: the files git did
  * not pair (`unpairedFiles`, decision 3.2). theme-gate needs it with --base,
  * so that a failing folder names its new files and the two fixes.
@@ -34,7 +37,7 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
 
-import { UNPAIRED_MANIFEST, planBaseTree, unpairedFiles } from './lib/style-ratchet-core.mjs';
+import { UNPAIRED_MANIFEST, planBaseTree, unpairedFiles, withoutDisableComments } from './lib/style-ratchet-core.mjs';
 
 const APP_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -121,7 +124,7 @@ function main() {
   plan.forEach(({ to }, i) => {
     const target = join(outDir, to);
     mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, blobs[i]);
+    writeFileSync(target, withoutDisableComments(to, blobs[i]));
   });
   mkdirSync(outDir, { recursive: true });
   writeFileSync(

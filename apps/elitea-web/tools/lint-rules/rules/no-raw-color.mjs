@@ -1,4 +1,6 @@
-import { isStringLiteral, propertyKeyName, stringVisitors } from '../lib/ast.mjs';
+import { isStringLiteral, propertyKeyName } from '../lib/ast.mjs';
+import { KIND_SCHEMA, kindTag } from '../lib/ratchet-kind.mjs';
+import { withoutThemeMixes } from '../lib/theme-color-mix.mjs';
 
 /**
  * R-T1 (spec §3.4 / §4.6 check 1): no raw colour literal outside
@@ -10,9 +12,14 @@ import { isStringLiteral, propertyKeyName, stringVisitors } from '../lib/ast.mjs
  *     so `status === 'red'` prose does not false-positive.
  * The old app carries 483 hex + 322 rgb literals; this is the fence.
  *
- * One documented exemption: an issue-tracker reference such as `issue #130` is
- * not a colour. See ISSUE_CUE_RE below for the exact, deliberately narrow
- * conditions, and for the incident that produced it (issue #189).
+ * Three documented exemptions:
+ *   - an issue-tracker reference such as `issue #130`. See ISSUE_CUE_RE below
+ *     for the exact, deliberately narrow conditions, and for the incident that
+ *     produced it (issue #189);
+ *   - a `color-mix()` of theme colours (ADR-0062 Amendment 2, item 3). See
+ *     ../lib/theme-color-mix.mjs for what counts as a theme colour;
+ *   - `#fff` as the value of a CSS mask (item 4): a mask reads only the alpha
+ *     channel, so it is geometry.
  */
 
 const HEX_RE = /#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b/g;
@@ -71,6 +78,16 @@ function isIssueReference(text, match) {
   return before === '' && /^\s/.test(after) && !CSS_CONTINUATION_RE.test(after);
 }
 
+/** Properties whose value is a CSS mask, and the opaque white that fills one. */
+const MASK_KEYS = new Set(['mask', 'WebkitMask']);
+const MASK_FILL_RE = /^#fff$/i;
+
+/** True when a string or a template is the whole value of a mask property. */
+function isMaskValue(node) {
+  const property = node.parent;
+  return property?.type === 'Property' && property.value === node && MASK_KEYS.has(propertyKeyName(property));
+}
+
 const COLOR_BEARING_KEYS = new Set([
   'color',
   'background',
@@ -110,19 +127,20 @@ export const noRawColor = {
       description:
         'R-T1: raw colour literals are banned outside shared/brand/tokens/ — use the colour roles (theme.vars.palette.role.* / --el-palette-role-*)',
     },
-    schema: [],
+    schema: KIND_SCHEMA,
   },
   create(context) {
+    const tag = kindTag(context);
     const report = (node, sample) => {
       context.report({
         node,
-        message: `R-T1: raw colour literal ${JSON.stringify(sample)} — take the colour from a colour role (theme.vars.palette.role.* / var(--el-palette-role-*)), never a literal`,
+        message: `${tag}R-T1: raw colour literal ${JSON.stringify(sample)} — take the colour from a colour role (theme.vars.palette.role.* / var(--el-palette-role-*)), never a literal`,
       });
     };
 
-    const checkText = (text, node) => {
+    const checkText = (text, node, inMask) => {
       for (const match of text.matchAll(HEX_RE)) {
-        if (isIssueReference(text, match)) continue;
+        if (isIssueReference(text, match) || (inMask && MASK_FILL_RE.test(match[0]))) continue;
         return report(node, match[0]);
       }
       const fn = text.match(FUNC_RE);
@@ -130,7 +148,15 @@ export const noRawColor = {
     };
 
     return {
-      ...stringVisitors(checkText),
+      Literal(node) {
+        if (typeof node.value === 'string') checkText(withoutThemeMixes([node.value])[0], node, isMaskValue(node));
+      },
+      // A template is read whole: the colours of a mix are its `${}` parts.
+      // Each finding still lands on the quasi that holds it.
+      TemplateLiteral(node) {
+        const quasis = node.quasis.map((quasi) => quasi.value.cooked ?? quasi.value.raw);
+        withoutThemeMixes(quasis, node.expressions).forEach((text, i) => checkText(text, node.quasis[i], isMaskValue(node)));
+      },
       Property(node) {
         const key = propertyKeyName(node);
         if (!key || !COLOR_BEARING_KEYS.has(key)) return;

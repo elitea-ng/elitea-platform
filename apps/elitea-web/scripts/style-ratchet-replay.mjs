@@ -14,7 +14,8 @@
  * HEAD^1 of the merge commit GitHub builds. Everything that decides is the
  * check's own code: the tree is written by style-ratchet-base.mjs, linted
  * with style-ratchet.oxlintrc.json of this checkout, and counted, compared,
- * paired and printed by scripts/lib/style-ratchet-core.mjs.
+ * paired and printed by scripts/lib/style-ratchet-core.mjs. Both lint paths
+ * take the disable comments out, as the check does.
  *
  * Each src/ tree is linted once, keyed by its git tree hash (the base of X is
  * usually the previous PR's head), the first one whole and each next one by
@@ -52,6 +53,7 @@ import {
   planBaseTree,
   totals,
   unpairedFiles,
+  withoutDisableComments,
 } from './lib/style-ratchet-core.mjs';
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
@@ -165,7 +167,7 @@ function lintFrom(from, sha) {
   readBlobs(write.map((path) => `${sha}:${path}`)).forEach((blob, i) => {
     const target = join(dir, write[i].slice(PREFIX.length));
     mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, blob);
+    writeFileSync(target, withoutDisableComments(write[i], blob));
   });
   stats.filesLinted += write.length;
   return [...kept, ...lintDir(dir)];

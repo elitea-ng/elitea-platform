@@ -20,6 +20,7 @@ import {
   planBaseTree,
   totals,
   unpairedFiles,
+  withoutDisableComments,
 } from './style-ratchet-core.mjs';
 
 const diag = (filename, message, line = 1, help) => ({
@@ -58,6 +59,31 @@ describe('isCounted', () => {
     ]) {
       expect(isCounted(path), path).toBe(false);
     }
+  });
+});
+
+describe('withoutDisableComments', () => {
+  const clean = (text, path = 'src/features/foo/ui/A.tsx') => withoutDisableComments(path, Buffer.from(text));
+
+  it('changes every form of a disable comment to text of the same length', () => {
+    for (const form of ['', '-next-line', '-line']) {
+      for (const tool of ['oxlint', 'eslint']) {
+        const text = `const a = 1; /* ${tool}-disable${form} elitea/no-raw-color -- é */\nconst b = 2;`;
+        expect(clean(text)).toBe(text.replace(`${tool}-disable`, `${tool}_disable`));
+        expect(clean(text)).toHaveLength(text.length);
+      }
+    }
+  });
+
+  it('changes every comment of a file and leaves the rest', () => {
+    expect(clean('// oxlint-disable-line\n// eslint-disable\n// oxlint-enable\n')).toBe(
+      '// oxlint_disable-line\n// eslint_disable\n// oxlint-enable\n',
+    );
+  });
+
+  it('gives back a file oxlint does not lint as it is', () => {
+    const content = Buffer.from('/* eslint-disable */');
+    expect(withoutDisableComments('src/shared/ui/a.css', content)).toBe(content);
   });
 });
 
@@ -231,7 +257,7 @@ describe('totals and formatting', () => {
     expect(formatCounts(counts)).toEqual([
       'src/app: mui-dialog 1',
       'src/features/foo: spacing-rem 1',
-      'total: spacing-rem 1, spacing-px 0, spacing-off-scale 0, mui-dialog 1, mui-switch 0, legacy-palette 0, page-h1 0, mui-table 0, status-chip 0, mui-drawer 0, mui-avatar 0, mui-card 0, search-input 0, empty-state-art 0, mui-list-row 0',
+      'total: spacing-rem 1, spacing-px 0, spacing-off-scale 0, mui-dialog 1, mui-switch 0, legacy-palette 0, page-h1 0, mui-table 0, status-chip 0, mui-drawer 0, mui-avatar 0, mui-card 0, search-input 0, empty-state-art 0, mui-list-row 0, raw-color 0, ad-hoc-radius 0, mui-internal-selector 0, theme-palette 0',
     ]);
   });
 
