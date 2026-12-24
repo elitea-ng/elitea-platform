@@ -584,7 +584,8 @@ func TestIngestBatchOfRedeliveriesOnly(t *testing.T) {
 // authorRecords are the tenant rows of one project that the author tests
 // name: attachments of two users, a skill version, a message of an agent.
 type authorRecords struct {
-	otherAttachment, ownAttachment, skillVersion, agentMessage int64
+	otherAttachment, ownAttachment, agentMessage int64
+	skillVersion                                 string
 }
 
 const (
@@ -633,12 +634,12 @@ func seedAuthorRecords(t *testing.T, pool *pgxpool.Pool, projectID int64) author
 	r.otherAttachment = attachment(group(uploader))
 	r.ownAttachment = attachment(group(actor))
 	r.agentMessage = group(agent)
-	var skillID int64
-	if err := pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.skills (name, description, owner_id, author_id, created_at) VALUES ('s', 'd', $1, $2, (now() AT TIME ZONE 'UTC')) RETURNING id`, schema),
+	var skillID string
+	if err := pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.skills (name, description, owner_id, author_id, created_at) VALUES ('s', 'd', $1, $2, (now() AT TIME ZONE 'UTC')) RETURNING id::text`, schema),
 		testProjectOf(projectID), authorUploaderUserID).Scan(&skillID); err != nil {
 		t.Fatalf("seed skill: %v", err)
 	}
-	if err := pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.skill_versions (skill_id, instructions, author_id, created_at) VALUES ($1, 'x', $2, (now() AT TIME ZONE 'UTC')) RETURNING id`, schema),
+	if err := pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.skill_versions (skill_id, instructions, author_id, created_at) VALUES ($1::uuid, 'x', $2, (now() AT TIME ZONE 'UTC')) RETURNING id::text`, schema),
 		skillID, authorUploaderUserID).Scan(&r.skillVersion); err != nil {
 		t.Fatalf("seed skill version: %v", err)
 	}
@@ -655,9 +656,14 @@ func surrogateOf(t *testing.T, pool *pgxpool.Pool, userID int64) string {
 }
 
 func authorInput(kind string, recordID int64) Input {
+	return authorInputOf(kind, strconv.FormatInt(recordID, 10))
+}
+
+// authorInputOf names the source record by its text: a number or a GUID.
+func authorInputOf(kind, record string) Input {
 	in := validInput()
 	in.Actor = InputActor{Type: "user", UserID: authorActorUserID, Role: "affected"}
-	in.Provenance = &InputProvenance{Kind: kind, SourceRecordID: strconv.FormatInt(recordID, 10)}
+	in.Provenance = &InputProvenance{Kind: kind, SourceRecordID: record}
 	return in
 }
 
@@ -685,7 +691,7 @@ func TestIngestResolvesTheAuthorFromMainsRecords(t *testing.T) {
 	}
 
 	// A skill version: its author.
-	row, _ = ingestOne(t, pool, ing, authorInput("skill", records.skillVersion))
+	row, _ = ingestOne(t, pool, ing, authorInputOf("skill", records.skillVersion))
 	if pv := canonicalOf(t, row).Signal.Provenance; pv.Author != surrogateOf(t, pool, authorUploaderUserID) || pv.SelfSupplied == nil || *pv.SelfSupplied {
 		t.Fatalf("skill: %+v", pv)
 	}

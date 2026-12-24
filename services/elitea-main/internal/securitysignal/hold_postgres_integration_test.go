@@ -106,7 +106,7 @@ func placeHold(t *testing.T, pool *pgxpool.Pool, scope string, projectID, agentI
 	}
 	var id int64
 	if err := pool.QueryRow(context.Background(), `
-INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, user_id, reason, created_by)
+INSERT INTO elitea_runtime.legal_holds (scope, project_guid, agent_guid, user_id, reason, created_by)
 VALUES ($1, $2, $3, $4, 'matter 17', 1) RETURNING id`, scope, project, agent, user).Scan(&id); err != nil {
 		t.Fatalf("place %s hold: %v", scope, err)
 	}
@@ -122,7 +122,13 @@ UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = 1, rele
 }
 
 func pinned(t *testing.T, pool *pgxpool.Pool, partition string, epoch int64) bool {
-	partition = part(partition)
+	t.Helper()
+	return pinnedAt(t, pool, part(partition), epoch)
+}
+
+// pinnedAt asks for the partition exactly as written, a project number of an
+// old closed chain too.
+func pinnedAt(t *testing.T, pool *pgxpool.Pool, partition string, epoch int64) bool {
 	t.Helper()
 	var p bool
 	if err := pool.QueryRow(context.Background(), `SELECT elitea_runtime.security_signal_epoch_pinned($1, $2)`, partition, epoch).Scan(&p); err != nil {
@@ -400,8 +406,9 @@ SELECT concat(partition_seq, '|', epoch, '|', actor_surrogate, '|', target_surro
 UPDATE elitea_runtime.security_signals AS s
    SET actor_surrogate = k.actor_surrogate, target_surrogate = k.target_surrogate, author_surrogate = k.author_surrogate,
        agent_guid = k.agent_guid, actor_agent_guid = k.actor_agent_guid
-  FROM elitea_runtime.security_signal_hold_keys_v2(s.canonical) AS k
- WHERE s.signal_type <> 'chain.epoch_link'`)
+  FROM (SELECT t.id, f.* FROM elitea_runtime.security_signals AS t,
+               LATERAL elitea_runtime.security_signal_hold_keys_v2(t.canonical) AS f) AS k
+ WHERE s.id = k.id AND s.signal_type <> 'chain.epoch_link'`)
 		if after := read(); strings.Join(after, "\n") != strings.Join(before, "\n") {
 			t.Fatalf("backfill:\n%s\nwant\n%s", strings.Join(after, "\n"), strings.Join(before, "\n"))
 		}

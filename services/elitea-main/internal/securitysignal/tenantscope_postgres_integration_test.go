@@ -495,7 +495,7 @@ func (c tsCall) scope() *int64 {
 		return &p
 	}
 	if raw := c.query.Get("project_id"); raw != "" {
-		if p, err := strconv.ParseInt(raw, 10, 64); err == nil {
+		if p, ok := tsProjectNumber(raw); ok {
 			return &p
 		}
 	}
@@ -960,7 +960,7 @@ func (f *tsFixture) expand(route string) ([]tsRequest, error) {
 				}
 				n := tsRequest{path: strings.Replace(r.path, m[0], url.PathEscape(v), 1), params: params, pathProject: r.pathProject}
 				if m[1] == "projectID" {
-					n.pathProject, _ = strconv.ParseInt(v, 10, 64)
+					n.pathProject, _ = tsProjectNumber(v)
 				}
 				next = append(next, n)
 			}
@@ -1279,4 +1279,15 @@ func TestTenantScopeStreamProbeSplitsEvents(t *testing.T) {
 	if len(refused) != 1 || refused[0].status != http.StatusForbidden {
 		t.Fatalf("a refused stream: %+v, want one 403 call", refused)
 	}
+}
+
+// tsProjectNumber is the number of a fixture project named by its GUID text;
+// a GUID the fixture never issued has none.
+func tsProjectNumber(raw string) (int64, bool) {
+	const prefix = "00000000-0000-0000-0000-"
+	if len(raw) != len(prefix)+12 || raw[:len(prefix)] != prefix {
+		return 0, false
+	}
+	n, err := strconv.ParseInt(raw[len(prefix):], 10, 64)
+	return n, err == nil
 }

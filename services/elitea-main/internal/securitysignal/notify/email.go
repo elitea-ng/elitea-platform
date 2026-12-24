@@ -141,16 +141,18 @@ func (r *EmailResult) add(o EmailResult) {
 // emailPayload is the stored form of mailer.SignalNotice (the delivery
 // row's payload). No name, address or user id.
 type emailPayload struct {
-	EventID        string              `json:"event_id"`
-	Type           string              `json:"type"`
-	Category       string              `json:"category"`
-	Severity       string              `json:"severity"`
-	Confidence     string              `json:"confidence,omitempty"`
-	ProjectID      objectids.ProjectID `json:"project_id"`
-	ProjectName    string              `json:"project_name,omitempty"`
-	Time           time.Time           `json:"time"`
-	ConsoleLink    bool                `json:"console_link"`
-	InvolvesPerson bool                `json:"involves_person"`
+	EventID    string `json:"event_id"`
+	Type       string `json:"type"`
+	Category   string `json:"category"`
+	Severity   string `json:"severity"`
+	Confidence string `json:"confidence,omitempty"`
+	// ProjectID is null for a platform signal: the nil GUID is not an id a
+	// payload can read back.
+	ProjectID      *objectids.ProjectID `json:"project_id"`
+	ProjectName    string               `json:"project_name,omitempty"`
+	Time           time.Time            `json:"time"`
+	ConsoleLink    bool                 `json:"console_link"`
+	InvolvesPerson bool                 `json:"involves_person"`
 }
 
 // emailPayloadFor builds the e-mail of one recipient from the bell's meta
@@ -165,15 +167,20 @@ func emailPayloadFor(meta SignalMeta, projectName string, at time.Time) emailPay
 		p.Confidence = *meta.Confidence
 	}
 	if meta.ProjectID != nil {
-		p.ProjectID = *meta.ProjectID
+		id := *meta.ProjectID
+		p.ProjectID = &id
 	}
 	return p
 }
 
 func (p emailPayload) notice() mailer.SignalNotice {
+	var project objectids.ProjectID
+	if p.ProjectID != nil {
+		project = *p.ProjectID
+	}
 	return mailer.SignalNotice{
 		EventID: p.EventID, Type: p.Type, Category: p.Category, Severity: p.Severity, Confidence: p.Confidence,
-		ProjectID: p.ProjectID, ProjectName: p.ProjectName, Time: p.Time, ConsoleLink: p.ConsoleLink,
+		ProjectID: project, ProjectName: p.ProjectName, Time: p.Time, ConsoleLink: p.ConsoleLink,
 		InvolvesPerson: p.InvolvesPerson,
 	}
 }

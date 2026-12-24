@@ -272,7 +272,7 @@ func checkNotifications(t *testing.T, f *tsFixture, recipients []tsRecipient, ro
 		if project == 0 {
 			project = tsProjectA
 		}
-		target := fmt.Sprintf("/api/v2/notifications/notifications/prompt_lib/%d?limit=1000&event_type=security_signal", project)
+		target := fmt.Sprintf("/api/v2/notifications/notifications/prompt_lib/%s?limit=1000&event_type=security_signal", tsID(project).String())
 		req := httptest.NewRequest(http.MethodGet, target, nil)
 		req.Header.Set("Authorization", "Bearer "+r.bellToken())
 		rec := httptest.NewRecorder()

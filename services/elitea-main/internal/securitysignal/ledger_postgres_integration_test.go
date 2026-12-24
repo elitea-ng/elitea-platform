@@ -201,6 +201,11 @@ func asSuperuser(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
 func rotateEpoch(t *testing.T, pool *pgxpool.Pool, partition string) {
 	partition = part(partition)
 	t.Helper()
+	// The cutover table is frozen and its partition check names project
+	// numbers only: a chain by GUID starts with links and has no cutover. A
+	// test that proves the cutover rule on a GUID partition lifts the check
+	// in its own catalog; the rule the verifier reads is the same.
+	asSuperuser(t, pool, `ALTER TABLE elitea_runtime.security_signal_link_cutover DROP CONSTRAINT IF EXISTS security_signal_link_cutover_partition_check`)
 	asSuperuser(t, pool, `
 INSERT INTO elitea_runtime.security_signal_link_cutover (partition, first_linked_epoch)
 SELECT partition, epoch + 2 FROM elitea_runtime.security_signal_heads WHERE partition = $1
