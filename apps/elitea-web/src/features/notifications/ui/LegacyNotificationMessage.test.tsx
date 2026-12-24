@@ -75,7 +75,7 @@ describe('LegacyNotificationMessage', () => {
     const link = screen.getByRole('link', { name: 'v1' });
     expect(link.getAttribute('href')).toContain('/00000007-0000-4000-8001-000000000000/agents/all/a1/v1?viewMode=owner');
     expect(link).toHaveAttribute('target', '_blank');
-    expect(screen.getByText(/from project id: '00000007-0000-4000-8001-000000000000'\. Reason: policy/)).toBeInTheDocument();
+    expect(screen.getByText(/from project id: 00000007-0000-4000-8001-000000000000\. Reason: policy/)).toBeInTheDocument();
   });
 
   it('agent_unpublished: falls back to an empty project id in the trailing text when the notification carries none', () => {

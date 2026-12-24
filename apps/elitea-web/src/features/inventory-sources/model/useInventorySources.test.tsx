@@ -31,7 +31,7 @@ const TARGET: InventoryTarget = {
   settings: {
     bucket: 'graphs',
     llm_model: 'gpt-5',
-    sources: [9010, 9011],
+    sources: ['00009010-0000-4000-8001-000000000000', '00009011-0000-4000-8001-000000000000'],
     source_configs: { '00009010-0000-4000-8001-000000000000': { branch: 'main', file_patterns: '**/*.py' } },
   },
 };
@@ -51,8 +51,8 @@ function serveTools(documents: Record<string, unknown>, failing: readonly string
     http.get(LIST_ROUTE, () =>
       HttpResponse.json({
         rows: [
-          { id: 9010, name: 'Checkout repo', type: 'github' },
-          { id: 9011, name: 'Docs space', type: 'confluence' },
+          { id: '00009010-0000-4000-8001-000000000000', name: 'Checkout repo', type: 'github' },
+          { id: '00009011-0000-4000-8001-000000000000', name: 'Docs space', type: 'confluence' },
         ],
         total: 2,
       }),

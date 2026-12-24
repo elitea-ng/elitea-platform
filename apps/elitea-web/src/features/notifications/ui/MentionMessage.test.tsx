@@ -64,7 +64,7 @@ describe('the bell row of a chat_user_mentioned notification (issue 3705)', () =
     fireEvent.click(screen.getByText(/Alice Smith mentioned you/));
     expect(close).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(router.state.location.href).toBe(
-      '/21/chat/32b97ce2-0a7d-4c3e-9b1a-2d4e6f8a0b1c?message_id=e12379d6-1c2f-4e6a-8b9d-0a1b2c3d4e5f',
+      '/00000021-0000-4000-8001-000000000000/chat/32b97ce2-0a7d-4c3e-9b1a-2d4e6f8a0b1c?message_id=e12379d6-1c2f-4e6a-8b9d-0a1b2c3d4e5f',
     ));
   });
 

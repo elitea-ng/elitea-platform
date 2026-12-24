@@ -5,10 +5,10 @@ import type { PickerToolEntry } from './toolPicker.types';
 
 describe('attachmentDiff.helpers', () => {
   it('keys applications by application_id and toolkits by id', () => {
-    expect(getAttachmentKey({ id: '00000009-0000-4000-8001-000000000000', type: 'github' })).toBe('toolkit:9');
+    expect(getAttachmentKey({ id: '00000009-0000-4000-8001-000000000000', type: 'github' })).toBe('toolkit:00000009-0000-4000-8001-000000000000');
     expect(
       getAttachmentKey({ type: 'application', settings: { application_id: '00000042-0000-4000-8001-000000000000' } }),
-    ).toBe('application:42');
+    ).toBe('application:00000042-0000-4000-8001-000000000000');
   });
 
   it('compares tool sets order-insensitively', () => {

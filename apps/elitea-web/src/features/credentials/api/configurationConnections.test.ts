@@ -92,7 +92,7 @@ describe('API-157 listModels', () => {
       ),
     );
     const result = await listModels('00000007-0000-4000-8001-000000000000');
-    expect(result.items).toEqual([{ name: 'gpt-4', project_id: '00000007-0000-4000-8001-000000000000', id: '7_gpt-4' }]);
+    expect(result.items).toEqual([{ name: 'gpt-4', project_id: '00000007-0000-4000-8001-000000000000', id: '00000007-0000-4000-8001-000000000000_gpt-4' }]);
   });
 
   it('passes include_shared and section through as query params', async () => {
@@ -130,7 +130,7 @@ describe('API-159 setProjectDefaultModel', () => {
     );
     const result = await setProjectDefaultModel({ projectId: '00000007-0000-4000-8001-000000000000', name: 'gpt-4', target_project_id: '00000009-0000-4000-8001-000000000000' });
     expect(body).toEqual({ name: 'gpt-4', target_project_id: '00000009-0000-4000-8001-000000000000', section: 'llm' });
-    expect(result.items[0]?.id).toBe('7_gpt-4');
+    expect(result.items[0]?.id).toBe('00000007-0000-4000-8001-000000000000_gpt-4');
   });
 });
 

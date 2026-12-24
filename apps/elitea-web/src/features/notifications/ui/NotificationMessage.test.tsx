@@ -68,7 +68,7 @@ describe('NotificationMessage', () => {
     );
     expect(screen.getByText(/You have been added to/)).toHaveTextContent('You have been added to QA TEAM project.');
     const link = screen.getByRole('link', { name: 'QA TEAM' });
-    expect(link.getAttribute('href')).toMatch(/\/21\/chat$/);
+    expect(link.getAttribute('href')).toMatch(/\/00000021-0000-4000-8001-000000000000\/chat$/);
   });
 
   it('renders a platform notification (no project) with a link that names no project (issue 2485)', () => {

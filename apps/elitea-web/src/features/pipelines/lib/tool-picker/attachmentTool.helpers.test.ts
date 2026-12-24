@@ -21,7 +21,7 @@ describe('attachmentTool.helpers', () => {
         name: 'GitHub',
         description: 'Repo access',
         settings: { selected_tools: ['list_issues', 'create_pr'] },
-        author: { id: '00000009-0000-4000-8001-000000000000', name: 'Alice' },
+        author: { id: 9, name: 'Alice' },
       },
       { mcp: false, toolkitName: 'gh_main' },
     );
@@ -110,7 +110,7 @@ describe('attachmentTool.helpers', () => {
 
   it('toObjectId rejects anything that is not an id', () => {
     expect(toObjectId('0F8FAD5B-D9CB-469F-A165-70867728950E')).toBe('0f8fad5b-d9cb-469f-a165-70867728950e');
-    for (const bad of ['', '0', '00000007-0000-4000-8001-000000000000', '-1', '1.5', '00000007-0000-4000-8001-000000000000', 'abc', 0, 7, -3, 1.5, null, undefined, {}]) {
+    for (const bad of ['', '0', '-1', '1.5', 'abc', 0, 7, -3, 1.5, null, undefined, {}]) {
       expect(toObjectId(bad)).toBeUndefined();
     }
   });
