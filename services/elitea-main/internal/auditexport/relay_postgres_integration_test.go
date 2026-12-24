@@ -104,7 +104,14 @@ func retypeExportProjectColumns(t *testing.T, pool *pgxpool.Pool) {
 		{"audit_export_sinks", "filter_projects", "bigint[]", "uuid[]"},
 		{"audit_export_dead_letters", "project_id", "bigint", "uuid"},
 		{"run_step_heads", "project_id", "bigint", "uuid"},
+		{"security_signal_windows", "project_id", "bigint", "uuid"},
 	} {
+		if c.table == "security_signal_windows" {
+			// The platform window of a new row has no project: NULL.
+			if _, err := pool.Exec(ctx, `ALTER TABLE elitea_runtime.security_signal_windows ALTER COLUMN project_id DROP NOT NULL`); err != nil {
+				t.Fatalf("let the window project be empty: %v", err)
+			}
+		}
 		if c.table == "run_step_heads" {
 			// The column has a check on the number, and no head is kept.
 			if _, err := pool.Exec(ctx, `ALTER TABLE elitea_runtime.run_step_heads DROP CONSTRAINT IF EXISTS run_step_heads_project_id_check`); err != nil {
@@ -547,8 +554,20 @@ VALUES (clock_timestamp(), $1, $2, 'api', 'PUT /x', false) RETURNING id`, userID
 	}
 }
 
+// switchEvents counts the admin audit events a converted catalogue starts
+// with: the switch's closing and opening events of the chain.
+func switchEvents(t *testing.T, pool *pgxpool.Pool) int {
+	t.Helper()
+	var n int
+	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM centry.audit_events`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
 func TestAuditEventsRelayFromBeginningReplaysHistory(t *testing.T) {
 	pool := newExportPool(t)
+	history := switchEvents(t, pool)
 	insertAudit(t, pool, 4, time.Hour)
 	// Rows from before migration 0196 carry export_txid 0.
 	legacy := insertAudit(t, pool, 2, time.Hour)
@@ -557,8 +576,8 @@ func TestAuditEventsRelayFromBeginningReplaysHistory(t *testing.T) {
 	}
 	sink := &flakySink{}
 	relay := newRelay(t, pool, sink, func(c *AuditEventsConfig) { c.FromBeginning = true })
-	if n := drainUntil(t, relay, 6); n != 6 {
-		t.Fatalf("drain = %d, want 6", n)
+	if n := drainUntil(t, relay, 6+history); n != 6+history {
+		t.Fatalf("drain = %d, want the 6 rows and the %d of the switch", n, history)
 	}
 	if got := sink.refs(); got[0] != ref(legacy[0]) || got[1] != ref(legacy[1]) {
 		t.Fatalf("delivered = %v; rows from before 0196 come first", got)
@@ -855,6 +874,7 @@ func TestSecurityAuditRowStaysPendingUntilTheSinkAccepts(t *testing.T) {
 
 func TestAuditEventsBacklogCountsFromTheSlowestSink(t *testing.T) {
 	pool := newExportPool(t)
+	history := switchEvents(t, pool)
 	metrics := NewMetrics()
 	monitor := Monitor{DB: pool, Metrics: metrics}
 	backlog := func() string {
@@ -877,8 +897,8 @@ func TestAuditEventsBacklogCountsFromTheSlowestSink(t *testing.T) {
 	fast, slow := &flakySink{name: "otlp"}, &flakySink{name: "webhook", down: true}
 	relay := newRelay(t, pool, fast, func(c *AuditEventsConfig) { c.Sinks = []Sink{fast, slow}; c.FromBeginning = true })
 	_, _ = relay.Drain(context.Background())
-	if got := backlog(); got != "3" {
-		t.Fatalf("backlog = %s, want the slow sink's 3", got)
+	if got, want := backlog(), strconv.Itoa(3+history); got != want {
+		t.Fatalf("backlog = %s, want the slow sink's %s (3 rows and the %d of the switch)", got, want, history)
 	}
 }
 
