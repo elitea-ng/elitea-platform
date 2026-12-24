@@ -34,12 +34,12 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api"
 	platformauth "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage/s3"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 const (
@@ -81,13 +81,15 @@ var artifactPool *pgxpool.Pool
 // upload" assertion in a later run against the same long-lived emulator
 // container. CI gets a fresh RustFS container every run regardless, but
 // this is what makes repeated local iteration against one running stack
-// safe too. Millisecond epoch time, not UnixNano: a project ID must match
-// ^[1-9][0-9]{0,17}$ (storage.NewBucketRef, at most 18 digits) — UnixNano()
-// is already 19 digits as of 2026 and would fail that check.
+// safe too. Millisecond epoch time, not UnixNano: the counter becomes the
+// decimal digits of a GUID (objectids.ProjectIDFromTestNumber), and a 19-digit
+// nanosecond count would only make the ids longer to read.
 var artifactProjectIDCounter = time.Now().UnixMilli()
 
-func nextArtifactProjectID() int64 {
-	return atomic.AddInt64(&artifactProjectIDCounter, 1)
+// nextArtifactProjectID is a project GUID no other test uses (the counter, as
+// a fixed test id: the artifact routes read the project from the path as a GUID).
+func nextArtifactProjectID() objectids.ProjectID {
+	return objectids.ProjectIDFromTestNumber(uint64(atomic.AddInt64(&artifactProjectIDCounter, 1)))
 }
 
 // requireArtifactSuite skips the calling test when the shared harness was
@@ -188,9 +190,20 @@ func newArtifactContractPool(ctx context.Context, databaseURL string) (pool *pgx
 		return nil, nil, fmt.Errorf("ping PostgreSQL: %w", err)
 	}
 
+	// The database is a copy of the converted catalogue (dbtest): a project is
+	// a GUID there, and the shared tables this suite reads are the real ones,
+	// not stubs. The template is built once and shared by every package, so
+	// its own, longer deadline applies (dbtest.BuildContext).
+	templateCtx, templateCancel := dbtest.BuildContext(context.Background())
+	defer templateCancel()
+	template, err := dbtest.EnsureTemplate(templateCtx, adminPool, dbtest.ConvertedSpec())
+	if err != nil {
+		adminPool.Close()
+		return nil, nil, fmt.Errorf("build the converted template: %w", err)
+	}
 	databaseName := fmt.Sprintf("elitea_artifact_contract_it_%d_%d", os.Getpid(), time.Now().UnixNano())
 	quotedDatabase := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quotedDatabase); err != nil {
+	if err := dbtest.CreateFromTemplate(templateCtx, adminPool, template, databaseName); err != nil {
 		adminPool.Close()
 		return nil, nil, fmt.Errorf("create isolated PostgreSQL integration database: %w", err)
 	}
@@ -221,36 +234,6 @@ func newArtifactContractPool(ctx context.Context, databaseURL string) (pool *pgx
 		drop()
 		return nil, nil, fmt.Errorf("ping isolated PostgreSQL integration database: %w", err)
 	}
-
-	if _, err := testPool.Exec(ctx, `
-CREATE SCHEMA centry;
-CREATE TABLE centry.project (
-    id INTEGER PRIMARY KEY,
-    owner_id INTEGER NOT NULL,
-    create_success BOOLEAN NOT NULL DEFAULT TRUE,
-    suspended BOOLEAN NOT NULL DEFAULT FALSE
-);
-CREATE TABLE centry.notifications (
-    id serial PRIMARY KEY,
-    uuid uuid NOT NULL UNIQUE,
-    is_seen boolean NOT NULL,
-    project_id integer,
-    user_id integer NOT NULL,
-    meta jsonb NOT NULL,
-    event_type varchar NOT NULL,
-    created_at timestamptz NOT NULL DEFAULT now(),
-    updated_at timestamptz
-);`); err != nil {
-		testPool.Close()
-		drop()
-		return nil, nil, fmt.Errorf("stub centry.project/centry.notifications: %w", err)
-	}
-	if err := migrate.New(testPool, platformmigrations.Files).ApplyShared(ctx); err != nil {
-		testPool.Close()
-		drop()
-		return nil, nil, fmt.Errorf("apply embedded shared migrations: %w", err)
-	}
-
 	return testPool, drop, nil
 }
 
