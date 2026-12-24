@@ -348,7 +348,7 @@ func TestAuthUsersDeleteRemovesTheDeadLettersThatNameTheUser(t *testing.T) {
 	other := strconv.Itoa(id + 100000)
 
 	seedDeadLetter(t, pool, "admin_audit:1", map[string]any{"source": "admin_audit",
-		"actor": map[string]any{"type": "user", "id": uid}, "tenant": map[string]any{"project_id": 3}})
+		"actor": map[string]any{"type": "user", "id": uid}, "tenant": map[string]any{"project_id": personalProjectID}})
 	seedDeadLetter(t, pool, "admin_audit:2", map[string]any{"source": "admin_audit",
 		"actor": map[string]any{"type": "user", "id": other}, "target": map[string]any{"type": "user", "id": uid}})
 	seedDeadLetter(t, pool, "security_audit:3", map[string]any{"source": "security_audit",
@@ -986,7 +986,7 @@ INSERT INTO public.auth_core__user (email, name) VALUES ('a14-editor@autotest.lo
 	for i, actor := range []int{id, id, other} {
 		if _, err := pool.Exec(context.Background(), `
 INSERT INTO elitea_runtime.approval_ledger (project_id, execution_id, interrupt_id, path, phase, outcome, actor_kind, actor_user_id, audit_event_id)
-VALUES (3, 'exec-erase', $1, 'root', 'decision', 'rejected', 'user', $2, gen_random_uuid())`, "i-"+strconv.Itoa(i), actor); err != nil {
+VALUES ($3, 'exec-erase', $1, 'root', 'decision', 'rejected', 'user', $2, gen_random_uuid())`, "i-"+strconv.Itoa(i), actor, projectOf(3)); err != nil {
 			t.Fatalf("seed ledger row: %v", err)
 		}
 	}

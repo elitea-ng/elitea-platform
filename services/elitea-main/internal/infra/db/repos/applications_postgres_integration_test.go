@@ -1176,7 +1176,7 @@ func TestApplicationsRepoPostgres_CreateVersionCopiesToolBindingsFromTheSameAppl
 	}
 	for _, version := range []applications.Version{app.Versions[0], other.Versions[0]} {
 		if _, err := pool.Exec(ctx, `
-			INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_type, tool_id, selected_tools, created_at) VALUES ($1::integer, 'application', $2, '["a","b"]'::jsonb, now() AT TIME ZONE 'UTC')`,
+			INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_type, tool_id, selected_tools, created_at) VALUES ($1::uuid, 'application', $2, '["a","b"]'::jsonb, now() AT TIME ZONE 'UTC')`,
 			version.ID, toolID); err != nil {
 			t.Fatalf("seed mapping: %v", err)
 		}
@@ -1191,7 +1191,7 @@ func TestApplicationsRepoPostgres_CreateVersionCopiesToolBindingsFromTheSameAppl
 	var count int
 	var selected string
 	if err := pool.QueryRow(ctx, `
-		SELECT count(*), coalesce(max(selected_tools::text), '') FROM p_00000000000000000000000000000001.entity_tool_mapping WHERE entity_version_id = $1::integer`,
+		SELECT count(*), coalesce(max(selected_tools::text), '') FROM p_00000000000000000000000000000001.entity_tool_mapping WHERE entity_version_id = $1::uuid`,
 		copied.ID).Scan(&count, &selected); err != nil {
 		t.Fatal(err)
 	}
@@ -1206,7 +1206,7 @@ func TestApplicationsRepoPostgres_CreateVersionCopiesToolBindingsFromTheSameAppl
 	if err != nil {
 		t.Fatalf("create version: %v", err)
 	}
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.entity_tool_mapping WHERE entity_version_id = $1::integer`, foreign.ID).Scan(&count); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.entity_tool_mapping WHERE entity_version_id = $1::uuid`, foreign.ID).Scan(&count); err != nil {
 		t.Fatal(err)
 	}
 	if count != 0 {
@@ -1247,7 +1247,7 @@ func TestApplicationsRepoPostgres_CreateVersionCopiesToolsOntoTheProductionMappi
 		t.Fatalf("seed tool: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, created_at) VALUES ($1::integer, $2::integer, 'agent', $3, '["a"]'::jsonb, now() AT TIME ZONE 'UTC')`,
+		INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, created_at) VALUES ($1::uuid, $2::integer, 'agent', $3, '["a"]'::jsonb, now() AT TIME ZONE 'UTC')`,
 		app.Versions[0].ID, app.ID, toolID); err != nil {
 		t.Fatalf("seed mapping: %v", err)
 	}
@@ -1261,7 +1261,7 @@ func TestApplicationsRepoPostgres_CreateVersionCopiesToolsOntoTheProductionMappi
 	var count int
 	var entityID string
 	if err := pool.QueryRow(ctx, `
-		SELECT count(*), coalesce(max(entity_id)::text, '') FROM p_00000000000000000000000000000001.entity_tool_mapping WHERE entity_version_id = $1::integer`,
+		SELECT count(*), coalesce(max(entity_id)::text, '') FROM p_00000000000000000000000000000001.entity_tool_mapping WHERE entity_version_id = $1::uuid`,
 		copied.ID).Scan(&count, &entityID); err != nil {
 		t.Fatal(err)
 	}
@@ -1337,7 +1337,7 @@ func TestApplicationsRepoPostgres_CreateVersionRefusesCopiedToolsPastTheNestingL
 		t.Errorf("refusal %q does not name the deepest agent", apiErr.Message)
 	}
 	var count int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.application_versions WHERE application_id = $1::integer AND name = 'as-agent'`,
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.application_versions WHERE application_id = $1::uuid AND name = 'as-agent'`,
 		pipeline.ID).Scan(&count); err != nil {
 		t.Fatal(err)
 	}

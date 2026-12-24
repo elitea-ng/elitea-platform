@@ -105,7 +105,7 @@ func seedTurn(t *testing.T, pool *pgxpool.Pool, name string, turn seededTurn) st
 
 func listTurns(t *testing.T, router http.Handler, user, query string) evaluation.CaseTurnPage {
 	t.Helper()
-	response := callAsUser(t, router, user, http.MethodGet, "/sources/1/9?"+query, "")
+	response := callAsUser(t, router, user, http.MethodGet, "/sources/00000000-0000-0000-0000-000000000001/9?"+query, "")
 	if response.Code != http.StatusOK {
 		t.Fatalf("list turns answered %d: %s", response.Code, response.Body)
 	}
@@ -126,7 +126,7 @@ func turnNames(page evaluation.CaseTurnPage) string {
 
 func promote(t *testing.T, router http.Handler, user, dataset, message string) *httptest.ResponseRecorder {
 	t.Helper()
-	return callAsUser(t, router, user, http.MethodPost, "/promote/1/"+dataset, `{"message_id":"`+message+`","confirm_private_copy":true}`)
+	return callAsUser(t, router, user, http.MethodPost, "/promote/00000000-0000-0000-0000-000000000001/"+dataset, `{"message_id":"`+message+`","confirm_private_copy":true}`)
 }
 
 // A copy of a private chat needs the confirmation in the request, and the
@@ -138,7 +138,7 @@ func TestCaseTurnCopyFollowsTheChatAsItIsNow(t *testing.T) {
 	dataset := createEvalDataset(t, router, `{"name":"d"}`)
 	message := seedTurn(t, pool, "chat", seededTurn{question: "q", answer: "a"})
 	unconfirmed := func(user string) *httptest.ResponseRecorder {
-		return callAsUser(t, router, user, http.MethodPost, "/promote/1/"+dataset.ID, `{"message_id":"`+message+`"}`)
+		return callAsUser(t, router, user, http.MethodPost, "/promote/00000000-0000-0000-0000-000000000001/"+dataset.ID, `{"message_id":"`+message+`"}`)
 	}
 	expectCases := func(want int) {
 		t.Helper()

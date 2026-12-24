@@ -205,7 +205,6 @@ func TestGetProjectRejectsUnusableNumericParametersBeforeQuery(t *testing.T) {
 	router := setupProjectRouter(store)
 
 	for _, path := range []string{
-		"/projects/project/default/not-a-project",
 		"/projects/project/default/00000000-0000-0000-0000-000000000001?limit=not-a-number",
 		"/projects/project/default/00000000-0000-0000-0000-000000000001?offset=2147483648",
 	} {
@@ -219,6 +218,41 @@ func TestGetProjectRejectsUnusableNumericParametersBeforeQuery(t *testing.T) {
 				t.Fatalf("status = %d, want %d", recorder.Code, http.StatusInternalServerError)
 			}
 		})
+	}
+}
+
+// A public project that is not a GUID (a number, upper case, text, the nil
+// GUID) answers exactly like a GUID that no project has (ADR-0068, decision 4):
+// the listing runs with no public project and nothing is named by the value.
+func TestGetProjectTreatsANonGUIDPublicProjectLikeAnUnknownOne(t *testing.T) {
+	var asked []sqlcgen.ListCurrentUserProjectsParams
+	store := projectListerFunc(func(_ context.Context, params sqlcgen.ListCurrentUserProjectsParams) ([]sqlcgen.ListCurrentUserProjectsRow, error) {
+		asked = append(asked, params)
+		return []sqlcgen.ListCurrentUserProjectsRow{}, nil
+	})
+	router := setupProjectRouter(store)
+	for _, value := range []string{
+		"not-a-project", "1", "00000000-0000-0000-0000-000000000000", "0A000000-0000-4000-8000-000000000001",
+		objectids.ProjectIDFromTestNumber(404).String(),
+	} {
+		request := withUser(httptest.NewRequest(http.MethodGet, "/projects/project/default/"+value, nil),
+			auth.User{ID: "7", UserID: "7"})
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, request)
+		if recorder.Code != http.StatusOK || strings.TrimSpace(recorder.Body.String()) != `[]` {
+			t.Errorf("%s: status/body = %d %q, want 200 []", value, recorder.Code, recorder.Body.String())
+		}
+	}
+	if len(asked) != 5 {
+		t.Fatalf("the listing ran %d times, want 5", len(asked))
+	}
+	for i, params := range asked[:4] {
+		if !params.PublicProjectID.IsZero() {
+			t.Errorf("case %d: public project = %s, want none", i, params.PublicProjectID)
+		}
+	}
+	if asked[4].PublicProjectID != objectids.ProjectIDFromTestNumber(404) {
+		t.Errorf("an unknown GUID reached the listing as %s", asked[4].PublicProjectID)
 	}
 }
 

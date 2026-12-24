@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -26,10 +25,8 @@ import (
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	console "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	migrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 var sealedListClock = time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
@@ -254,64 +251,17 @@ WHERE event -> 'data' ->> 'action' = $1 AND event::text LIKE '%"source:console"%
 	}
 }
 
-// newSealedListDatabase is an isolated database with 001_initial.sql and the
-// shared corpus applied.
+// newSealedListDatabase is a private converted (GUID) database, a copy of the
+// template of internal/infra/db/dbtest: the migrations and the conversion of a
+// fresh install, with the shared corpus applied.
 func newSealedListDatabase(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL service-integration test", environment)
-	}
-	return isolatedDatabase(t, databaseURL, "elitea_sealed_list")
+	return dbtest.New(t).Pool
 }
 
-// isolatedDatabase creates a database named after prefix, applies
-// 001_initial.sql and the shared corpus, and drops it at cleanup.
-func isolatedDatabase(t *testing.T, databaseURL, prefix string) *pgxpool.Pool {
+// isolatedDatabase is a private converted (GUID) database too; the database URL
+// and the name prefix of the earlier harness are not needed any more.
+func isolatedDatabase(t *testing.T, _, _ string) *pgxpool.Pool {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	adminPool, err := pgxpool.New(ctx, databaseURL)
-	if err != nil {
-		t.Fatalf("open admin pool: %v", err)
-	}
-	defer adminPool.Close()
-	databaseName := fmt.Sprintf("%s_%d_%d", prefix, os.Getpid(), time.Now().UnixNano())
-	quoted := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quoted); err != nil {
-		t.Fatalf("create isolated database: %v", err)
-	}
-	config, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse the database URL: %v", err)
-	}
-	config.ConnConfig.Database = databaseName
-	config.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, config)
-	if err != nil {
-		t.Fatalf("open isolated pool: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		dropPool, err := pgxpool.New(dropCtx, databaseURL)
-		if err != nil {
-			return
-		}
-		defer dropPool.Close()
-		_, _ = dropPool.Exec(dropCtx, "DROP DATABASE IF EXISTS "+quoted+" WITH (FORCE)")
-	})
-	bootstrap, err := os.ReadFile("../../../infra/db/migrations/001_initial.sql")
-	if err != nil {
-		t.Fatalf("read the bootstrap schema: %v", err)
-	}
-	if _, err := pool.Exec(ctx, string(bootstrap)); err != nil {
-		t.Fatalf("apply the bootstrap schema: %v", err)
-	}
-	if err := migrate.New(pool, migrations.Files).ApplyShared(ctx); err != nil {
-		t.Fatalf("apply the shared corpus: %v", err)
-	}
-	return pool
+	return dbtest.New(t).Pool
 }

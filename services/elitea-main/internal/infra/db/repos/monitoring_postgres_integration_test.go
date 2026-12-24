@@ -67,13 +67,20 @@ type monitoringFixture struct {
 	granted time.Time
 }
 
+// newMonitoringPool is a migrated database with the version 4 projects 1 and 2:
+// the audit mirror of a consent accepts only a version 4 project GUID.
+func newMonitoringPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	pool := newMigratedPostgresIntegrationPool(t)
+	for _, project := range []uint64{1, 2} {
+		dbtest.On(pool).CreateProject(t, objectids.V4FromTestNumber[objectids.ProjectID](project), fmt.Sprintf("project %d", project))
+	}
+	return pool
+}
+
 func newMonitoringFixture(t *testing.T) *monitoringFixture {
 	t.Helper()
-	f := &monitoringFixture{t: t, pool: newMigratedPostgresIntegrationPool(t), users: map[int]int{}}
-	// The audit mirror of a consent accepts only a version 4 project GUID.
-	for _, project := range []uint64{1, 2} {
-		dbtest.On(f.pool).CreateProject(t, objectids.V4FromTestNumber[objectids.ProjectID](project), fmt.Sprintf("project %d", project))
-	}
+	f := &monitoringFixture{t: t, pool: newMonitoringPool(t), users: map[int]int{}}
 	f.granted = time.Now().Add(-time.Hour)
 	f.agent = f.participant("application", fmt.Sprintf(`{"id": %q, "project_id": %q}`, objectids.ApplicationIDFromTestNumber(3).String(), objectids.V4FromTestNumber[objectids.ProjectID](1).String()))
 	for _, user := range []int{7, 8, 9, 10} {
@@ -342,7 +349,7 @@ func TestSeededValuesNeverReachTheJudgeTheStoredRowsOrTheLog(t *testing.T) {
 // A model answer that does not parse is stored as a status and a code (A1.4
 // (e)); no column of the monitoring tables can hold text, a raw answer, evidence.
 func TestMonitoringTablesHaveNoColumnForTurnTextOrModelAnswer(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newMonitoringPool(t)
 	rows, err := pool.Query(t.Context(), `
 SELECT table_name, column_name FROM information_schema.columns
 WHERE table_schema = 'p_00000000000040008000000000000001' AND table_name IN ('monitoring_runs', 'monitoring_turn_results')`)
@@ -418,7 +425,7 @@ func TestAdmissionRecordsTheAnsweringRelease(t *testing.T) {
 	f := newTurnFixture(t)
 	for _, id := range []uint64{40, 42} {
 		f.exec(`INSERT INTO p_00000000000000000000000000000001.application_versions (id, application_id, name, status, author_id, llm_settings, agent_type, created_at)
-VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', 'published', 'published', 7, '{"model_name":"test"}'::jsonb, 'agent', now() AT TIME ZONE 'UTC')`, objectids.ApplicationVersionIDFromTestNumber(id))
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', $2::text, 'published', 7, '{"model_name":"test"}'::jsonb, 'agent', now() AT TIME ZONE 'UTC')`, objectids.ApplicationVersionIDFromTestNumber(id), fmt.Sprintf("published-%d", id))
 	}
 	pair := func(response string) (version *objectids.ApplicationVersionID, release *int64) {
 		f.t.Helper()

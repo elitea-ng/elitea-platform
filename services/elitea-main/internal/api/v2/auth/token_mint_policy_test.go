@@ -198,7 +198,7 @@ func TestTokenMintAllowsBrowserSessions(t *testing.T) {
 func TestTokenMintRefusesTokensAndRunTokens(t *testing.T) {
 	for _, caller := range []mintCaller{patCaller, apiKeyCaller, runTokenCaller} {
 		t.Run(caller.name, func(t *testing.T) {
-			got := mint(t, caller, &mintResolverStub{}, `{"name":"ci","project_id":5}`)
+			got := mint(t, caller, &mintResolverStub{}, `{"name":"ci","project_id":"00000000-0000-0000-0000-000000000005"}`)
 			assertRefusedAndAudited(t, got, CodeBrowserSessionRequired)
 		})
 	}
@@ -278,12 +278,12 @@ func TestTokenMintFromABoundCredentialStaysInItsProject(t *testing.T) {
 	}{
 		{"unbound request", `{"name":"x"}`, http.StatusForbidden},
 		{"explicit null", `{"name":"x","project_id":null}`, http.StatusForbidden},
-		{"another project", `{"name":"x","project_id":6}`, http.StatusForbidden},
+		{"another project", `{"name":"x","project_id":"00000000-0000-0000-0000-000000000006"}`, http.StatusForbidden},
 		{"a malformed project", `{"name":"x","project_id":"5"}`, http.StatusForbidden},
 		// The scope check runs before the other fields are validated.
-		{"another project and no name", `{"project_id":6}`, http.StatusForbidden},
-		{"another project and a bad expiry", `{"name":"x","project_id":6,"expires":{"measure":"years","value":1}}`, http.StatusForbidden},
-		{"the same project", `{"name":"x","project_id":5}`, http.StatusOK},
+		{"another project and no name", `{"project_id":"00000000-0000-0000-0000-000000000006"}`, http.StatusForbidden},
+		{"another project and a bad expiry", `{"name":"x","project_id":"00000000-0000-0000-0000-000000000006","expires":{"measure":"years","value":1}}`, http.StatusForbidden},
+		{"the same project", `{"name":"x","project_id":"00000000-0000-0000-0000-000000000005"}`, http.StatusOK},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -346,7 +346,7 @@ func TestTokenMintIsNeverWiderThanTheCaller(t *testing.T) {
 		"member":        nil,
 		"administrator": {"admin.auth.users.list", "admin.auth.users.super_admin"},
 	}
-	bodies := []string{`{"name":"x"}`, `{"name":"x","project_id":5}`, `{"name":"x","project_id":6}`}
+	bodies := []string{`{"name":"x"}`, `{"name":"x","project_id":"00000000-0000-0000-0000-000000000005"}`, `{"name":"x","project_id":"00000000-0000-0000-0000-000000000006"}`}
 
 	minted := 0
 	for _, caller := range callers {

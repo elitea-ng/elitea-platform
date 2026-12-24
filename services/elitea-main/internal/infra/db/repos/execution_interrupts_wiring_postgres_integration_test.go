@@ -16,7 +16,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"net/http"
@@ -67,7 +66,7 @@ func (h *interruptHarness) pendingFrame(responseID string, card []byte, extra ma
 
 func (h *interruptHarness) ingest(frame outputapp.NodeEventFrame) error {
 	return h.repo.shared.WithinTx(h.t.Context(), interruptWriteTx, func(tx sqlExecutor) error {
-		return projectExecutionInterrupt(h.t.Context(), tx, objectids.ProjectIDFromTestNumber(1), frame, "claim-frame")
+		return projectExecutionInterrupt(h.t.Context(), tx, auditedProject, frame, "claim-frame")
 	})
 }
 
@@ -81,7 +80,7 @@ func (h *interruptHarness) count(query string, args ...any) int {
 }
 
 func TestFrameIngestRaisesTheCardInTheAcceptingTransaction(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	key, card := h.card("fanout-interrupt-card-v1.json", nil)
 	frame := h.pendingFrame(response, card, nil)
@@ -120,7 +119,7 @@ WHERE root_response_id = $1::uuid AND interrupt_key = $2`, response, key).Scan(&
 }
 
 func TestFrameIngestRefusesWhatIsNotAMemberCard(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	other := h.newResponse()
 	_, coordinator := h.card("fanout-interrupt-card-v1.coordinator.json", nil)
@@ -193,7 +192,7 @@ func resolvedMetadata(t *testing.T, row resolvedFrameRow) map[string]any {
 }
 
 func TestDecideEmitsAResolvedFrameWithoutTheValue(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	key := h.raise(response, "fanout-interrupt-card-v1.map-ask-user.json")
 	const answer = "deploy to staging-cluster-7 first"
@@ -218,7 +217,7 @@ func TestDecideEmitsAResolvedFrameWithoutTheValue(t *testing.T) {
 }
 
 func TestStopAndRegenerateCloseCardsWithResolvedFrames(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	stopped := h.newResponse()
 	first := h.raise(stopped, "fanout-interrupt-card-v1.json")
 	second := h.raise(stopped, "fanout-interrupt-card-v1.delegated-auth.json")
@@ -257,13 +256,13 @@ func TestStopAndRegenerateCloseCardsWithResolvedFrames(t *testing.T) {
 // projection's lock), then the settlement.
 func (h *interruptHarness) park(responseID string, seen int64) (ParkSettlement, error) {
 	var settlement ParkSettlement
-	err := h.repo.projects.WithinProjectTx(h.t.Context(), objectids.ProjectIDFromTestNumber(1), interruptWriteTx, func(tx sqlExecutor) error {
+	err := h.repo.projects.WithinProjectTx(h.t.Context(), auditedProject, interruptWriteTx, func(tx sqlExecutor) error {
 		var id int64
 		if err := tx.QueryRow(h.t.Context(), `SELECT id FROM chat_message_group WHERE uuid = $1::uuid FOR UPDATE`, responseID).Scan(&id); err != nil {
 			return err
 		}
 		var err error
-		settlement, err = h.repo.SettleParkedResponse(h.t.Context(), tx, objectids.ProjectIDFromTestNumber(1), responseID, h.executions[responseID], 1, seen)
+		settlement, err = h.repo.SettleParkedResponse(h.t.Context(), tx, auditedProject, responseID, h.executions[responseID], 1, seen)
 		return err
 	})
 	return settlement, err
@@ -284,7 +283,7 @@ FROM elitea_runtime.execution_interrupt_wakes WHERE root_response_id = $1::uuid 
 }
 
 func TestParkSettlementAndDecisionAdmitExactlyOneWake(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 
 	// Park first, then decide: the decision admits the wake.
 	parkedFirst := h.newResponse()
@@ -372,7 +371,7 @@ VALUES ($1::uuid, 3, 1, $2, 1, 'continue-interrupt/chosen-key', 'DONE')`, parked
 // both interleavings run under real lock contention. Whichever commits second
 // admits the wake; exactly one wake row exists every round.
 func TestDecideVersusParkExactlyOneContinuation(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	const rounds = 20
 	parkedWakes, decidedWakes := 0, 0
 	for i := range rounds {
@@ -383,7 +382,7 @@ func TestDecideVersusParkExactlyOneContinuation(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer func() { _ = holder.Rollback(context.WithoutCancel(t.Context())) }()
-		if _, err := holder.Exec(t.Context(), tq(`SELECT 1 FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid FOR UPDATE`), response); err != nil {
+		if _, err := holder.Exec(t.Context(), tq(`SELECT 1 FROM p_00000000000040008000000000000001.chat_message_group WHERE uuid = $1::uuid FOR UPDATE`), response); err != nil {
 			t.Fatal(err)
 		}
 		var wg sync.WaitGroup
@@ -522,7 +521,7 @@ func callPrivate(server *storage.ContentServer, rpc string, call privateCall) pr
 // workload identity, another execution's claim, a stale fence, a
 // NODE_RECOVERY claim, and the old claim after a takeover.
 func TestPrivateDecisionRoutesOverGRPC(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	fence := h.bindLiveClaim(response)
 	otherResponse := h.newResponse()
@@ -639,7 +638,7 @@ func TestPrivateDecisionRoutesOverGRPC(t *testing.T) {
 // fence) delivers the decision; the old claim's late ACK is refused and the
 // replacement's ACK consumes the card.
 func TestOldClaimAckRefusedAfterTakeover(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	old := h.bindLiveClaim(response)
 	key := h.raise(response, "fanout-interrupt-card-v1.json")
@@ -689,7 +688,7 @@ INSERT INTO elitea_runtime.execution_claims (
 // exist (TestFetchAndListRefuseMoreThanTheCap proves a forced 17th row is a
 // typed fault).
 func TestFetchAtSixteenEntries(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	fence := h.bindLiveClaim(response)
 	for i := range domain.MaxOpenInterrupts {
@@ -712,7 +711,7 @@ func TestFetchAtSixteenEntries(t *testing.T) {
 // TestFanoutWakeExecutionIsRecognized: the claim path's opt-in gate
 // (claims.go) recognizes exactly the executions a wake row was admitted as.
 func TestFanoutWakeExecutionIsRecognized(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	h.raise(response, "fanout-interrupt-card-v1.json")
 	wakeExecution := h.newResponse()
@@ -738,7 +737,7 @@ VALUES ($1::uuid, 1, 1, $2, 1, 'continue-interrupt/' || $1 || '/1', 'ADMITTED', 
 // TestPrivateRouteLogsCarryNoValues: a refused and a failed private call log
 // fixed reasons only, never a key, value, fence, claim header or URL.
 func TestPrivateRouteLogsCarryNoValues(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	fence := h.bindLiveClaim(response)
 	key := h.raise(response, "fanout-interrupt-card-v1.map-ask-user.json")
@@ -781,7 +780,7 @@ func TestPrivateRouteLogsCarryNoValues(t *testing.T) {
 // revision while A is still DECIDED. The park is recorded (no second wake at
 // the same revision, no fault); B's decision then admits exactly one wake.
 func TestAWakeThatParksAgainWithAHeldDecisionRecordsThePark(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	a := h.raise(response, "fanout-interrupt-card-v1.json")
 	b := h.raise(response, "fanout-interrupt-card-v1.map-ask-user.json")

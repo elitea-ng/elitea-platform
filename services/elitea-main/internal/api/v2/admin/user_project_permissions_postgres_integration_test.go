@@ -20,6 +20,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -27,7 +28,7 @@ import (
 // The roles fixture's personal project is `project_user_9` (id 3). A SECOND one
 // is added here: with only one, a write that touched just the project the GET
 // reads would pass every assertion.
-const secondPersonalProjectID = 6
+var secondPersonalProjectID = objectids.ProjectIDFromTestNumber(6)
 
 func userProjectPermissionsRouter(handler *admin.Handler) chi.Router {
 	router := chi.NewRouter()
@@ -51,29 +52,29 @@ func newUserProjectPermissionsEnvironment(t *testing.T) (*pgxpool.Pool, chi.Rout
 	ctx := context.Background()
 	for _, statement := range []string{
 		fmt.Sprintf(`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success)
-			VALUES (%d, 'project_user_10', 1, '{}', true)`, secondPersonalProjectID),
+			VALUES ('%s', 'project_user_10', 1, '{}', true)`, secondPersonalProjectID),
 		fmt.Sprintf(`INSERT INTO public.auth_core__project_role (project_id, name) VALUES
-			(%[1]d, 'admin'), (%[1]d, 'editor'), (%[1]d, 'viewer')`, secondPersonalProjectID),
+			('%[1]s', 'admin'), ('%[1]s', 'editor'), ('%[1]s', 'viewer')`, secondPersonalProjectID),
 		// The second personal project starts with its OWN overrides, different
 		// from the first, so "the write reached both" cannot be satisfied by
 		// two projects that already agreed.
 		fmt.Sprintf(`INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission)
 			SELECT role.project_id, role.id, 'models.alpha.view'
 			FROM public.auth_core__project_role role
-			WHERE role.project_id = %d AND role.name = 'editor'`, secondPersonalProjectID),
+			WHERE role.project_id = '%s' AND role.name = 'editor'`, secondPersonalProjectID),
 		// The platform's own role holds something, so a save that touched it
 		// would be visible rather than a no-op that looks like success.
 		fmt.Sprintf(`INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission)
 			SELECT role.project_id, role.id, 'models.alpha.view'
 			FROM public.auth_core__project_role role
-			WHERE role.project_id = %d AND role.name = 'system'`, personalProjectID),
+			WHERE role.project_id = '%s' AND role.name = 'system'`, personalProjectID),
 		// One member of each personal project, for the append_user_role case.
 		`INSERT INTO public.auth_core__user (id, email, name) VALUES
 			(9001, 'upp-member@autotest.local', 'UPP Member')`,
 		fmt.Sprintf(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
 			SELECT role.project_id, 9001, role.id
 			FROM public.auth_core__project_role role
-			WHERE role.project_id IN (%d, %d) AND role.name = 'viewer'`,
+			WHERE role.project_id IN ('%s', '%s') AND role.name = 'viewer'`,
 			personalProjectID, secondPersonalProjectID),
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
@@ -95,7 +96,7 @@ func readRoleMap(t *testing.T, router chi.Router) map[string][]string {
 }
 
 // storedProjectGrants reads one project's overrides straight from the table.
-func storedProjectGrants(t *testing.T, pool *pgxpool.Pool, projectID int, role string) []string {
+func storedProjectGrants(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, role string) []string {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `
 SELECT override.permission
@@ -271,10 +272,10 @@ func TestUserProjectPermissionsSaveCreatesRolesOnRequest(t *testing.T) {
 		t.Fatalf("PUT status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 	}
 
-	for _, projectID := range []int{personalProjectID, secondPersonalProjectID} {
+	for _, projectID := range []objectids.ProjectID{personalProjectID, secondPersonalProjectID} {
 		if got := storedProjectGrants(t, pool, projectID, "wizard"); !equalStrings(
 			got, []string{"models.alpha.view"}) {
-			t.Fatalf("project %d wizard = %v, want [models.alpha.view]", projectID, got)
+			t.Fatalf("project %s wizard = %v, want [models.alpha.view]", projectID, got)
 		}
 	}
 }
@@ -289,7 +290,7 @@ func TestUserProjectPermissionsSaveAppendsTheRoleToExistingMembers(t *testing.T)
 		t.Fatalf("PUT status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 	}
 
-	for _, projectID := range []int{personalProjectID, secondPersonalProjectID} {
+	for _, projectID := range []objectids.ProjectID{personalProjectID, secondPersonalProjectID} {
 		var roles int
 		if err := pool.QueryRow(context.Background(), `
 SELECT COUNT(*)
@@ -300,7 +301,7 @@ WHERE assignment.project_id = $1 AND assignment.user_id = 9001 AND role.name = '
 			t.Fatal(err)
 		}
 		if roles != 1 {
-			t.Fatalf("member holds the editor role %d times in project %d, want 1", roles, projectID)
+			t.Fatalf("member holds the editor role %d times in project %s, want 1", roles, projectID)
 		}
 	}
 
@@ -331,10 +332,10 @@ func TestUserProjectPermissionsSaveTargetsTeamProjectsOnRequest(t *testing.T) {
 
 	// The shared projects moved — including project 5, whose name matches the
 	// personal-project pattern only if `_` is read as a SQL wildcard.
-	for _, projectID := range []int{sharedProjectID, supportProjectID, wildcardNameProjectID} {
+	for _, projectID := range []objectids.ProjectID{sharedProjectID, supportProjectID, wildcardNameProjectID} {
 		if got := storedProjectGrants(t, pool, projectID, "admin"); !equalStrings(
 			got, []string{"models.beta.edit"}) {
-			t.Fatalf("shared project %d admin = %v, want [models.beta.edit]", projectID, got)
+			t.Fatalf("shared project %s admin = %v, want [models.beta.edit]", projectID, got)
 		}
 	}
 	// The public project is excluded, and so is every personal one.
@@ -423,10 +424,10 @@ func TestUserProjectPermissionsSaveRefusesARolePartOfTheEstateLacks(t *testing.T
 		t.Fatalf("PUT with ?create_role_if_not_exist = %d, want 200 (body %s)",
 			allowed.Code, allowed.Body.String())
 	}
-	for _, projectID := range []int{personalProjectID, secondPersonalProjectID} {
+	for _, projectID := range []objectids.ProjectID{personalProjectID, secondPersonalProjectID} {
 		if got := storedProjectGrants(t, pool, projectID, "editor"); !equalStrings(
 			got, []string{"models.alpha.view"}) {
-			t.Fatalf("project %d editor = %v, want [models.alpha.view]", projectID, got)
+			t.Fatalf("project %s editor = %v, want [models.alpha.view]", projectID, got)
 		}
 	}
 }
@@ -504,10 +505,10 @@ WHERE role.project_id IN ($1, $2) AND role.name = 'editor'`,
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("PUT keeping a held legacy grant = %d %s, want 200", recorder.Code, recorder.Body.String())
 	}
-	for _, project := range []int{personalProjectID, secondPersonalProjectID} {
+	for _, project := range []objectids.ProjectID{personalProjectID, secondPersonalProjectID} {
 		if got := storedProjectGrants(t, pool, project, "editor"); !equalStrings(
 			got, []string{"models.alpha.view", "runtime.plugins"}) {
-			t.Fatalf("project %d editor = %v, want the held legacy grant kept", project, got)
+			t.Fatalf("project %s editor = %v, want the held legacy grant kept", project, got)
 		}
 	}
 }

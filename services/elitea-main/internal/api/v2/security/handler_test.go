@@ -132,7 +132,7 @@ func TestProjectAdministratorReadsOnlyThatProject(t *testing.T) {
 		t.Fatalf("the project list asked the store for partition %v, want 7", store.last.ProjectID)
 	}
 	list := decodeBody[SignalList](t, rec)
-	if len(list.Signals) != 1 || list.Signals[0].SignalID != own.EventID || list.Signals[0].ProjectID != objectids.ProjectIDFromTestNumber(uint64(7)) {
+	if len(list.Signals) != 1 || list.Signals[0].SignalID != own.EventID || list.Signals[0].ProjectID == nil || *list.Signals[0].ProjectID != objectids.ProjectIDFromTestNumber(uint64(7)) {
 		t.Fatalf("project list = %+v, want only the project's signal", list.Signals)
 	}
 
@@ -191,7 +191,7 @@ func TestListFiltersAreParsedAndBounded(t *testing.T) {
 	r := router(NewHandler(store))
 	rec := get(t, r, "/admin/security_signals?since=2026-12-01T00:00:00Z&until=2026-12-08T00:00:00Z"+
 		"&category=prompt&type=prompt.injection&severity=high,critical&severity=high&min_confidence=medium"+
-		"&agent_id=31&actor_role=affected&triage_state=open&limit=2")
+		"&agent_id="+objectids.ApplicationIDFromTestNumber(31).String()+"&actor_role=affected&triage_state=open&limit=2")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("filters = %d: %s", rec.Code, rec.Body.String())
 	}

@@ -37,11 +37,11 @@ func backdate(t *testing.T, pool *pgxpool.Pool, table string, id any, ago time.D
 	defer func() { _, _ = conn.Exec(ctx, `RESET session_replication_role`) }()
 	if _, err := conn.Exec(ctx, `UPDATE `+table+` SET sync_at = clock_timestamp() - $2::interval WHERE id = $1`,
 		id, ago.String()); err != nil {
-		t.Fatalf("backdate %s %d: %v", table, id, err)
+		t.Fatalf("backdate %s %v: %v", table, id, err)
 	}
 }
 
-func syncAt(t *testing.T, pool *pgxpool.Pool, table string, id int64) time.Time {
+func syncAt(t *testing.T, pool *pgxpool.Pool, table string, id any) time.Time {
 	t.Helper()
 	var at time.Time
 	if err := pool.QueryRow(context.Background(), `SELECT sync_at FROM `+table+` WHERE id = $1`, id).Scan(&at); err != nil {

@@ -19,6 +19,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/folders"
 )
 
@@ -29,10 +30,10 @@ func localNoonUTC() time.Time {
 	return time.Date(now.Year(), now.Month(), now.Day(), 12, 0, 0, 0, now.Location()).UTC()
 }
 
-func seedMessageAt(t *testing.T, pool *pgxpool.Pool, conversationID int, at time.Time) {
+func seedMessageAt(t *testing.T, pool *pgxpool.Pool, conversationID objectids.ConversationID, at time.Time) {
 	t.Helper()
-	if _, err := pool.Exec(context.Background(), `INSERT INTO p_1.chat_message_group (conversation_id, created_at) VALUES ($1, $2)`, conversationID, at); err != nil {
-		t.Fatalf("seed a message in %d: %v", conversationID, err)
+	if _, err := pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_message_group (conversation_id, created_at) VALUES ($1, $2)`, conversationID, at); err != nil {
+		t.Fatalf("seed a message in %s: %v", conversationID, err)
 	}
 }
 
@@ -82,15 +83,15 @@ func TestGroupedListingKeepsAFolderConversationInItsFolder(t *testing.T) {
 	old := noon.AddDate(0, 0, -20)
 	first := seedPinnedListingConversationAt(t, pool, "autotest_folder_first", old.Add(time.Hour), nil)
 	second := seedPinnedListingConversationAt(t, pool, "autotest_folder_second", old, nil)
-	for _, id := range []int{first, second} {
-		if _, err := pool.Exec(context.Background(), `UPDATE p_1.chat_conversations SET folder_id = 5 WHERE id = $1`, id); err != nil {
+	for _, id := range []objectids.ConversationID{first, second} {
+		if _, err := pool.Exec(context.Background(), `UPDATE p_00000000000000000000000000000001.chat_conversations SET folder_id = 5 WHERE id = $1`, id); err != nil {
 			t.Fatal(err)
 		}
 	}
 	// A message today in the older one of the two.
 	seedMessageAt(t, pool, second, noon.Add(-time.Minute))
 
-	folders := []handler.Folder{{ID: "5", ProjectID: "1", Name: "autotest_activity_folder"}}
+	folders := []handler.Folder{{ID: "5", ProjectID: pinnedProjectPath, Name: "autotest_activity_folder"}}
 	listing := readPagedListing(t, pool, folders, "?grouped=true")
 	for _, group := range listing.DateGroups {
 		for _, conversation := range group.Conversations {

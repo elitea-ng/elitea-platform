@@ -89,7 +89,7 @@ SELECT participant_id FROM mapping`, numericID).Scan(&participantID); err != nil
 		if _, err := pool.Exec(ctx, `
 WITH grp AS (
     INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
-    VALUES (gen_random_uuid(), $4::int, $1::int,
+    VALUES (gen_random_uuid(), $4::int, $1::uuid,
             TIMESTAMP '2026-01-01 00:00:00' + ($2::int * INTERVAL '1 minute'))
     RETURNING id
 ), item AS (
@@ -126,7 +126,7 @@ func TestConversationExportMarkdownCarriesTheWholeTranscript(t *testing.T) {
 	router := newConversationExportRouter(t, pool)
 	id, _, oldestFirst := seedExportTranscript(t, pool, "autotest_export_markdown", 4)
 
-	response := callExport(t, router, "/conversation_export/prompt_lib/1/"+id+"?format=md")
+	response := callExport(t, router, "/conversation_export/prompt_lib/00000000-0000-0000-0000-000000000001/"+id+"?format=md")
 	if response.Code != http.StatusOK {
 		t.Fatalf("export answered %d: %s", response.Code, response.Body.String())
 	}
@@ -173,7 +173,7 @@ func TestConversationExportJSONCarriesTheWholeTranscript(t *testing.T) {
 	router := newConversationExportRouter(t, pool)
 	id, _, oldestFirst := seedExportTranscript(t, pool, "autotest_export_json", 3)
 
-	response := callExport(t, router, "/conversation_export/prompt_lib/1/"+id+"?format=json")
+	response := callExport(t, router, "/conversation_export/prompt_lib/00000000-0000-0000-0000-000000000001/"+id+"?format=json")
 	if response.Code != http.StatusOK {
 		t.Fatalf("export answered %d: %s", response.Code, response.Body.String())
 	}
@@ -229,7 +229,7 @@ func TestConversationExportResolvesAUUIDPath(t *testing.T) {
 	router := newConversationExportRouter(t, pool)
 	_, conversationUUID, oldestFirst := seedExportTranscript(t, pool, "autotest_export_uuid", 2)
 
-	response := callExport(t, router, "/conversation_export/prompt_lib/1/"+conversationUUID+"?format=md")
+	response := callExport(t, router, "/conversation_export/prompt_lib/00000000-0000-0000-0000-000000000001/"+conversationUUID+"?format=md")
 	if response.Code != http.StatusOK {
 		t.Fatalf("export by UUID answered %d: %s", response.Code, response.Body.String())
 	}
@@ -246,7 +246,7 @@ func TestConversationExportDefaultsToMarkdown(t *testing.T) {
 	router := newConversationExportRouter(t, pool)
 	id, _, _ := seedExportTranscript(t, pool, "autotest_export_default", 1)
 
-	response := callExport(t, router, "/conversation_export/prompt_lib/1/"+id)
+	response := callExport(t, router, "/conversation_export/prompt_lib/00000000-0000-0000-0000-000000000001/"+id)
 	if response.Code != http.StatusOK {
 		t.Fatalf("export with no format answered %d: %s", response.Code, response.Body.String())
 	}
@@ -263,7 +263,7 @@ func TestConversationExportRefusesAnUnknownFormat(t *testing.T) {
 	router := newConversationExportRouter(t, pool)
 	id, _, _ := seedExportTranscript(t, pool, "autotest_export_format", 1)
 
-	response := callExport(t, router, "/conversation_export/prompt_lib/1/"+id+"?format=pdf")
+	response := callExport(t, router, "/conversation_export/prompt_lib/00000000-0000-0000-0000-000000000001/"+id+"?format=pdf")
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("an unknown format answered %d, want 400: %s", response.Code, response.Body.String())
 	}
@@ -278,7 +278,7 @@ func TestConversationExportRefusesAnUnknownConversation(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	router := newConversationExportRouter(t, pool)
 
-	response := callExport(t, router, "/conversation_export/prompt_lib/1/99999999?format=json")
+	response := callExport(t, router, "/conversation_export/prompt_lib/00000000-0000-0000-0000-000000000001/99999999?format=json")
 	if response.Code != http.StatusNotFound {
 		t.Fatalf("an unknown conversation answered %d, want 404: %s", response.Code, response.Body.String())
 	}
@@ -294,7 +294,7 @@ func TestConversationExportPagesPastTheFirstReadWindow(t *testing.T) {
 	// twice and the second read must return the tail rather than the head.
 	id, _, oldestFirst := seedExportTranscript(t, pool, "autotest_export_long", 101)
 
-	response := callExport(t, router, "/conversation_export/prompt_lib/1/"+id+"?format=json")
+	response := callExport(t, router, "/conversation_export/prompt_lib/00000000-0000-0000-0000-000000000001/"+id+"?format=json")
 	if response.Code != http.StatusOK {
 		t.Fatalf("export answered %d: %s", response.Code, response.Body.String())
 	}

@@ -30,7 +30,13 @@ func newSuspensionRepo(t *testing.T) (*ExecutionSuspensionRepository, *pgxpool.P
 // and its binding with the application id admission records since 0194.
 func seedAgentRun(t *testing.T, pool *pgxpool.Pool, executionID string, projectID, applicationID int64) {
 	t.Helper()
-	seedExecutionJob(t, pool, executionID, "agent.execute.application.v1", "RUNNING", "RUNNING", projectID)
+	seedAgentRunFor(t, pool, executionID, objectids.ProjectIDFromTestNumber(uint64(projectID)), applicationID)
+}
+
+// seedAgentRunFor is seedAgentRun for a project given as an id.
+func seedAgentRunFor(t *testing.T, pool *pgxpool.Pool, executionID string, project objectids.ProjectID, applicationID int64) {
+	t.Helper()
+	seedExecutionJobFor(t, pool, executionID, "agent.execute.application.v1", "RUNNING", "RUNNING", project)
 	if _, err := pool.Exec(t.Context(), `
 INSERT INTO elitea_runtime.input_bundle_entries (
     input_bundle_id, entry_id, entry_version, semantic_role, media_type,

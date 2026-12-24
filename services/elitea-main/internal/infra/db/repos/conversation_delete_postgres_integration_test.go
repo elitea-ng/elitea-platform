@@ -697,7 +697,7 @@ func TestDeleteConversationRemovesItsMemoryTaint(t *testing.T) {
 	_, kept, _ := seedConversationWithParticipant(t, repo, "question")
 	for _, conversation := range []string{doomed, kept} {
 		if _, err := pool.Exec(ctx,
-			`INSERT INTO elitea_runtime.memory_conversation_taints (project_id, conversation_uuid) VALUES (1, $1::uuid)`,
+			`INSERT INTO elitea_runtime.memory_conversation_taints (project_id, conversation_uuid) VALUES ('00000000-0000-0000-0000-000000000001', $1::uuid)`,
 			conversation); err != nil {
 			t.Fatal(err)
 		}
@@ -711,7 +711,7 @@ func TestDeleteConversationRemovesItsMemoryTaint(t *testing.T) {
 	// No messages, like the MCP run's empty conversation it deletes.
 	_, raw, _ := seedConversationWithParticipant(t, repo)
 	if _, err := pool.Exec(ctx,
-		`INSERT INTO elitea_runtime.memory_conversation_taints (project_id, conversation_uuid) VALUES (1, $1::uuid)`, raw); err != nil {
+		`INSERT INTO elitea_runtime.memory_conversation_taints (project_id, conversation_uuid) VALUES ('00000000-0000-0000-0000-000000000001', $1::uuid)`, raw); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `

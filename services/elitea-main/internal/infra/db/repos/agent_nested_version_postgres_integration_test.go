@@ -39,8 +39,8 @@ func TestPostgresNestedApplicationVersionProjectsTheSameDocumentAsTheTurn(t *tes
 	// `tools` array would match between the two projections no matter how far
 	// their tool clauses had drifted.
 	if _, err := tx.Exec(t.Context(), `
-INSERT INTO applications (id, name, description, owner_id) VALUES
-    ('00000000-0000-0000-0000-000000000032', 'Full Name Resolver', 'Resolve a full name', '00000000-0000-0000-0000-000000000001');
+INSERT INTO applications (id, name, description, owner_id, created_at, updated_at) VALUES
+    ('00000000-0000-0000-0000-000000000032', 'Full Name Resolver', 'Resolve a full name', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC');
 INSERT INTO application_versions (
     id, application_id, name, status, author_id, llm_settings, instructions,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings

@@ -19,6 +19,7 @@ package admin_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -99,7 +100,7 @@ func TestAgentPublishingSectionIsWritableAndPersists(t *testing.T) {
 
 	recorder := saveSection(t, router, "agent_publishing", map[string]any{
 		"is_publish_blocked":            true,
-		"publish_whitelist_project_ids": []any{4, 9},
+		"publish_whitelist_project_ids": []any{projectOf(4).String(), projectOf(9).String()},
 		"agent_categories":              []any{"Security Review"},
 	})
 	if recorder.Code != http.StatusOK {
@@ -111,8 +112,8 @@ func TestAgentPublishingSectionIsWritableAndPersists(t *testing.T) {
 		t.Errorf("is_publish_blocked = %v", values["is_publish_blocked"])
 	}
 	raw, ok := storedValueSQL(t, pool, "agent_publishing", "publish_whitelist_project_ids")
-	if !ok || raw != "[4, 9]" {
-		t.Errorf("stored whitelist = %q (present=%v)", raw, ok)
+	if want := fmt.Sprintf(`["%s", "%s"]`, projectOf(4), projectOf(9)); !ok || raw != want {
+		t.Errorf("stored whitelist = %q (present=%v), want %q", raw, ok, want)
 	}
 	raw, ok = storedValueSQL(t, pool, "agent_publishing", "agent_categories")
 	if !ok || raw != `["Security Review"]` {
@@ -133,7 +134,7 @@ func TestSkillPublishingSectionIsWritableAndPersists(t *testing.T) {
 
 	recorder := saveSection(t, router, "skill_publishing", map[string]any{
 		"is_skill_publish_blocked":            true,
-		"skill_publish_whitelist_project_ids": []any{7},
+		"skill_publish_whitelist_project_ids": []any{projectOf(7).String()},
 		"skill_categories":                    []any{"Security"},
 	})
 	if recorder.Code != http.StatusOK {
@@ -145,8 +146,8 @@ func TestSkillPublishingSectionIsWritableAndPersists(t *testing.T) {
 		t.Errorf("is_skill_publish_blocked = %v", values["is_skill_publish_blocked"])
 	}
 	raw, ok := storedValueSQL(t, pool, "skill_publishing", "skill_publish_whitelist_project_ids")
-	if !ok || raw != "[7]" {
-		t.Errorf("stored whitelist = %q (present=%v)", raw, ok)
+	if want := fmt.Sprintf(`["%s"]`, projectOf(7)); !ok || raw != want {
+		t.Errorf("stored whitelist = %q (present=%v), want %q", raw, ok, want)
 	}
 	raw, ok = storedValueSQL(t, pool, "skill_publishing", "skill_categories")
 	if !ok || raw != `["Security"]` {
@@ -200,8 +201,12 @@ func TestArrayElementTypesAreEnforced(t *testing.T) {
 		value any
 	}{
 		{"a category that is not a string", "agent_categories", []any{map[string]any{"name": "x"}}},
-		{"a project id that is not a number", "publish_whitelist_project_ids", []any{"4"}},
+		{"a project id that is a number", "publish_whitelist_project_ids", []any{4}},
 		{"a project id that is not integral", "publish_whitelist_project_ids", []any{4.5}},
+		{"a project id that is the text of a number", "publish_whitelist_project_ids", []any{"4"}},
+		{"a project id in upper case", "publish_whitelist_project_ids",
+			[]any{strings.ToUpper(projectOf(4).String())}},
+		{"the nil GUID", "publish_whitelist_project_ids", []any{"00000000-0000-0000-0000-000000000000"}},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -219,15 +224,14 @@ func TestArrayElementTypesAreEnforced(t *testing.T) {
 	}
 }
 
-// TestAnIntegerWhitelistEntryIsAccepted — the refusal above must not have made
+// TestAGUIDWhitelistEntryIsAccepted — the refusal above must not have made
 // the field unusable. A validator that rejects everything passes every "is it
 // refused" test and none of these.
-func TestAnIntegerWhitelistEntryIsAccepted(t *testing.T) {
+func TestAGUIDWhitelistEntryIsAccepted(t *testing.T) {
 	_, router := newConfigEnvironment(t)
-	// 4.0 is what a JSON integer decodes to; it must be accepted, not caught by
-	// the integrality check.
+	// A project is named by its GUID (ADR-0068), in the canonical lower-case text.
 	recorder := saveSection(t, router, "agent_publishing", map[string]any{
-		"publish_whitelist_project_ids": []any{4.0, 0},
+		"publish_whitelist_project_ids": []any{projectOf(4).String(), projectOf(9).String()},
 	})
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("PUT = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())

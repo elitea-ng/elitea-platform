@@ -263,7 +263,7 @@ JOIN public.auth_core__role r ON r.id = ur.role_id WHERE ur.user_id = $1 AND r.m
 	platform3 := appendSignal(t, pool, signalSpec{project: 0, typ: "platform.control_disabled", severity: "high"})
 	runOnce(t, newDispatcher(t, pool, 0))
 	if rows := bellRows(t, pool, `meta->>'signal_id' = $1 AND user_id = $2`, project, member); len(rows) != 1 ||
-		rows[0].meta["link"] != "/security/signals/"+project+"?scope=project&project=9" {
+		rows[0].meta["link"] != "/security/signals/"+project+"?scope=project&project="+objectids.ProjectIDFromTestNumber(9).String() {
 		t.Fatalf("the project user's row: %+v", rows)
 	}
 	// The signal of 9 skipped before the grant is not back-filled as a

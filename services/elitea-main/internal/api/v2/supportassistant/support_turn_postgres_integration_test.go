@@ -33,7 +33,6 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -41,9 +40,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	v2artifacts "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/artifacts"
@@ -56,10 +53,9 @@ import (
 )
 
 const (
-	supportDatabaseURLVariable = "ELITEA_TEST_DATABASE_URL"
-	// supportTenant is the hidden support project every test in this file
-	// resolves. It is not 1: a project id that is also the default hides a
-	// handler that forgot to read the configured one.
+	// The hidden support project (supportTenant, below) is not the default
+	// project of the test catalogue: a project id that is also the default hides
+	// a handler that forgot to read the configured one.
 	// supportCallerID and supportOtherCallerID are two ordinary platform users.
 	// The second one exists to prove the author predicate, which is the only
 	// thing keeping one user's support transcript out of another's history.
@@ -76,233 +72,49 @@ var (
 	supportAgentVersionID = objectids.ApplicationVersionIDFromTestNumber(41)
 )
 
-var supportTemplate string
-
-func TestMain(m *testing.M) {
-	databaseURL := testpg.DSN(os.Getenv(supportDatabaseURLVariable))
-	if databaseURL == "" {
-		// Every PostgreSQL test here skips itself. Run the rest.
-		os.Exit(m.Run())
-	}
-	ctx, cancel := dbtest.BuildContext(context.Background())
-	adminPool, err := pgxpool.New(ctx, databaseURL)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "open %s: %v\n", supportDatabaseURLVariable, err)
-		cancel()
-		os.Exit(1)
-	}
-	name, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.ConvertedSpec())
-	adminPool.Close()
-	cancel()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "build the support integration template: %v\n", err)
-		os.Exit(1)
-	}
-	supportTemplate = name
-	os.Exit(m.Run())
-}
-
-// supportSeedSQL is the LEGACY-OWNED schema, the part the ledgered corpus does
-// not create because the legacy runtime created it first. It is the same
-// arrangement every other integration suite here uses: the seed provides what a
-// real deployment inherited, the corpus then runs on top of it, and the test
-// proves the corpus's tables and the inherited ones work together.
+// supportSeedSQL is what the support project needs beyond a project of the
+// converted catalog: the two ordinary users, and the role every first-time caller
+// is enrolled with. The project, its tenant schema and the agent come from the
+// dbtest helpers; nothing here builds a table.
 const supportSeedSQL = `
-CREATE SCHEMA centry;
-CREATE TABLE centry.project (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    name VARCHAR(128) NOT NULL,
-    create_success BOOLEAN NOT NULL DEFAULT TRUE,
-    suspended BOOLEAN NOT NULL DEFAULT FALSE
-);
-INSERT INTO centry.project (id, name) VALUES ('00000000-0000-0000-0000-000000000007', 'Support Assistant');
-CREATE TABLE centry.platform_config (
-    section VARCHAR(64) NOT NULL,
-    key VARCHAR(128) NOT NULL,
-    value JSONB NOT NULL,
-    updated_at TIMESTAMP NOT NULL DEFAULT now(),
-    updated_by VARCHAR(255),
-    PRIMARY KEY (section, key)
-);
-CREATE TABLE centry.social_users (
-    user_id INTEGER PRIMARY KEY,
-    avatar VARCHAR
-);
-CREATE TABLE auth_core__user (
-    id SERIAL PRIMARY KEY,
-    email VARCHAR(255) NOT NULL UNIQUE,
-    name VARCHAR(255)
-);
-INSERT INTO auth_core__user (id, email, name) VALUES
-    (11, 'caller@example.com', 'Caller'),
-    (12, 'other@example.com', 'Other');
-SELECT setval(pg_get_serial_sequence('auth_core__user', 'id'), 100);
-CREATE TABLE auth_core__project_role (
+CREATE TABLE IF NOT EXISTS public.auth_core__project_role (
     id SERIAL PRIMARY KEY,
     project_id UUID NOT NULL,
     name VARCHAR(64) NOT NULL,
     CONSTRAINT _project_role_uc UNIQUE (project_id, name)
 );
-INSERT INTO auth_core__project_role (id, project_id, name) VALUES (1, '00000000-0000-0000-0000-000000000007', 'viewer');
-CREATE TABLE auth_core__project_user_role (
+CREATE TABLE IF NOT EXISTS public.auth_core__project_user_role (
     project_id UUID NOT NULL,
     user_id INTEGER NOT NULL,
     role_id INTEGER NOT NULL,
     PRIMARY KEY (project_id, user_id, role_id)
 );
-CREATE SCHEMA p_00000000000000000000000000000007;
-CREATE TABLE p_00000000000000000000000000000007.applications (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    name VARCHAR(128) NOT NULL,
-    owner_id UUID NOT NULL DEFAULT '00000000-0000-0000-0000-000000000007',
-    meta JSONB NOT NULL DEFAULT '{}'::jsonb
-);
-CREATE TABLE p_00000000000000000000000000000007.application_versions (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    application_id UUID NOT NULL REFERENCES p_00000000000000000000000000000007.applications(id) ON DELETE CASCADE,
-    name VARCHAR(128) NOT NULL,
-    status VARCHAR NOT NULL DEFAULT 'draft',
-    author_id INTEGER NOT NULL DEFAULT 11,
-    created_at TIMESTAMP NOT NULL DEFAULT now(),
-    llm_settings JSONB NOT NULL DEFAULT '{}'::jsonb,
-    instructions VARCHAR,
-    conversation_starters JSON NOT NULL DEFAULT '[]'::json,
-    welcome_message VARCHAR NOT NULL DEFAULT '',
-    agent_type VARCHAR NOT NULL DEFAULT 'openai',
-    meta JSONB NOT NULL DEFAULT '{}'::jsonb,
-    pipeline_settings JSONB NOT NULL DEFAULT '{}'::jsonb,
-    soul JSONB,
-    CONSTRAINT _application_version_name_uc UNIQUE (application_id, name)
-);
-CREATE TABLE p_00000000000000000000000000000007.application_variables (
-    id SERIAL PRIMARY KEY,
-    application_version_id UUID NOT NULL REFERENCES p_00000000000000000000000000000007.application_versions(id) ON DELETE CASCADE,
-    name VARCHAR NOT NULL,
-    value VARCHAR,
-    created_at TIMESTAMP NOT NULL DEFAULT now(),
-    updated_at TIMESTAMP,
-    CONSTRAINT _application_version_variable_name_uc UNIQUE (application_version_id, name)
-);
-CREATE TABLE p_00000000000000000000000000000007.skills (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    name VARCHAR(128) NOT NULL,
-    description VARCHAR(2304) NOT NULL,
-    owner_id UUID NOT NULL DEFAULT '00000000-0000-0000-0000-000000000007',
-    author_id INTEGER NOT NULL DEFAULT 11,
-    meta JSONB DEFAULT '{}'::jsonb
-);
-CREATE TABLE p_00000000000000000000000000000007.skill_versions (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    skill_id UUID NOT NULL REFERENCES p_00000000000000000000000000000007.skills(id) ON DELETE CASCADE,
-    name VARCHAR(128) NOT NULL DEFAULT 'base',
-    instructions TEXT NOT NULL,
-    author_id INTEGER NOT NULL DEFAULT 11,
-    meta JSONB DEFAULT '{}'::jsonb
-);
-CREATE TABLE p_00000000000000000000000000000007.elitea_tools (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    name VARCHAR(128) NOT NULL,
-    type VARCHAR(64) NOT NULL,
-    description TEXT,
-    owner_id UUID NOT NULL DEFAULT '00000000-0000-0000-0000-000000000007',
-    author_id INTEGER NOT NULL DEFAULT 11,
-    created_at TIMESTAMP NOT NULL DEFAULT now(),
-    meta JSONB DEFAULT '{}'::jsonb,
-    settings JSONB DEFAULT '{}'::jsonb,
-    env_vars JSONB DEFAULT '{}'::jsonb
-);
-CREATE TABLE p_00000000000000000000000000000007.entity_tool_mapping (
-    id SERIAL PRIMARY KEY,
-    entity_version_id UUID NOT NULL,
-    entity_type VARCHAR(50) NOT NULL,
-    tool_id UUID NOT NULL REFERENCES p_00000000000000000000000000000007.elitea_tools(id) ON DELETE CASCADE,
-    selected_tools JSONB DEFAULT '[]'::jsonb,
-    created_at TIMESTAMP NOT NULL DEFAULT now(),
-    updated_at TIMESTAMP,
-    CONSTRAINT _entity_tool_unique UNIQUE (entity_version_id, tool_id, entity_type)
-);
-CREATE TABLE p_00000000000000000000000000000007.configuration (
-    id SERIAL PRIMARY KEY,
-    uuid UUID NOT NULL UNIQUE,
-    project_id UUID NOT NULL,
-    label VARCHAR,
-    elitea_title VARCHAR NOT NULL UNIQUE,
-    type VARCHAR NOT NULL,
-    section VARCHAR NOT NULL,
-    data JSONB NOT NULL,
-    meta JSONB NOT NULL,
-    shared BOOLEAN NOT NULL,
-    status_ok BOOLEAN NOT NULL,
-    status_logs TEXT,
-    source VARCHAR NOT NULL,
-    author_id INTEGER,
-    created_at TIMESTAMP NOT NULL DEFAULT now(),
-    updated_at TIMESTAMP
-);
-CREATE TABLE p_00000000000000000000000000000007.entity_skill_mapping (
-    id SERIAL PRIMARY KEY,
-    entity_version_id UUID NOT NULL,
-    entity_type VARCHAR(50) NOT NULL,
-    skill_id UUID NOT NULL REFERENCES p_00000000000000000000000000000007.skills(id),
-    skill_version_id UUID REFERENCES p_00000000000000000000000000000007.skill_versions(id)
-);
-INSERT INTO p_00000000000000000000000000000007.applications (id, name) VALUES ('00000000-0000-0000-0000-000000000031', 'Support Agent');
-INSERT INTO p_00000000000000000000000000000007.application_versions (id, application_id, name, agent_type, instructions, created_at)
-VALUES ('00000000-0000-0000-0000-000000000041', '00000000-0000-0000-0000-000000000031', 'latest', 'openai', 'Answer support questions', now() AT TIME ZONE 'UTC');
+INSERT INTO public.auth_core__user (id, email, name) VALUES
+    (11, 'caller@example.com', 'Caller'),
+    (12, 'other@example.com', 'Other')
+ON CONFLICT (id) DO NOTHING;
+SELECT setval(pg_get_serial_sequence('public.auth_core__user', 'id'), 100);
+INSERT INTO public.auth_core__project_role (project_id, name)
+SELECT '00000000-0000-0000-0000-000000000007', 'viewer'
+WHERE NOT EXISTS (
+    SELECT 1 FROM public.auth_core__project_role
+    WHERE project_id = '00000000-0000-0000-0000-000000000007' AND name = 'viewer');
 `
 
 /* ── the harness ───────────────────────────────────────────────────────── */
 
-// newSupportPool copies the template into a private database.
+// newSupportPool makes a private converted database with the support project
+// (GUID 7, named as the bootstrap looks it up), its two callers and its agent.
 func newSupportPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	databaseURL := testpg.DSN(os.Getenv(supportDatabaseURLVariable))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the support-assistant PostgreSQL integration test", supportDatabaseURLVariable)
-	}
-	if supportTemplate == "" {
-		t.Fatal("TestMain did not build the support integration template")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
-	defer cancel()
-
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", supportDatabaseURLVariable, err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open the admin pool: %v", err)
-	}
-	name := fmt.Sprintf("elitea_support_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	if err := dbtest.CreateFromTemplate(ctx, adminPool, supportTemplate, name); err != nil {
-		adminPool.Close()
-		t.Fatalf("copy the template: %v", err)
-	}
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = name
-	// Small on purpose. This suite runs beside every other integration package
-	// in the workspace against ONE PostgreSQL service, and a generous per-test
-	// pool exhausts `max_connections` for everybody (SQLSTATE 53300). Four is
-	// more than any test here uses at once.
-	testConfig.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		adminPool.Close()
-		t.Fatalf("open %s: %v", name, err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		quoted := pgx.Identifier{name}.Sanitize()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quoted+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop %s: %v", name, err)
-		}
-		adminPool.Close()
+	db := dbtest.New(t)
+	db.CreateProject(t, supportTenant, "Support Assistant")
+	db.Exec(t, supportSeedSQL)
+	db.SeedAgent(t, supportTenant, dbtest.AgentSeed{
+		ID: supportAgentID, VersionID: supportAgentVersionID,
+		Name: "Support Agent", VersionName: "latest", Instructions: "Answer support questions",
 	})
-	return pool
+	return db.Pool
 }
 
 // enableAssistant writes the operator's configuration, exactly as the admin
@@ -845,7 +657,7 @@ func TestSupportTurnResolvesAgainstTheRowsTheFacadeWrites(t *testing.T) {
 	// operator's agent actually has.
 	if harness.start.target.ApplicationID != supportAgentID ||
 		harness.start.target.ApplicationVersionID != supportAgentVersionID {
-		t.Fatalf("the turn resolved to application %d version %d, want %d/%d",
+		t.Fatalf("the turn resolved to application %s version %s, want %s/%s",
 			harness.start.target.ApplicationID, harness.start.target.ApplicationVersionID,
 			supportAgentID, supportAgentVersionID)
 	}
@@ -1131,7 +943,7 @@ UPDATE p_00000000000000000000000000000007.applications SET meta = '{"default_ver
 		t.Fatalf("predict status = %d, body %s", recorder.Code, recorder.Body.String())
 	}
 	if harness.start.target.ApplicationVersionID != objectids.ApplicationVersionIDFromTestNumber(42) {
-		t.Fatalf("the second turn ran version %d, want the republished 42",
+		t.Fatalf("the second turn ran version %s, want the republished 42",
 			harness.start.target.ApplicationVersionID)
 	}
 }
@@ -1538,7 +1350,8 @@ func (p *countingProvisioner) Provision(
 	p.calls++
 	p.ownerID = request.OwnerID
 	if _, err := p.pool.Exec(ctx,
-		`INSERT INTO centry.project (id, name) VALUES ($1, $2)`, p.projectID, request.Name); err != nil {
+		`INSERT INTO centry.project (id, name, owner_id, plugins, create_success, keycloak_groups)
+		 VALUES ($1, $2, $3, '{}', true, '{}')`, p.projectID, request.Name, request.OwnerID); err != nil {
 		return objectids.ProjectID{}, err
 	}
 	return p.projectID, nil

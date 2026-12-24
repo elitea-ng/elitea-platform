@@ -32,11 +32,13 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projects"
 	dbschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/schema"
 )
 
-const quotaProjectID = 31
+// The project of the tests, by its GUID (ADR-0068).
+var quotaProjectID = objectids.ProjectIDFromTestNumber(31)
 
 // quotaRouter mounts the three routes as internal/api/v2/projects/handler.go
 // does, minus the permission middleware (a router concern, covered by
@@ -86,18 +88,18 @@ func newQuotaEnvironment(t *testing.T) (*pgxpool.Pool, chi.Router) {
 	defer cancel()
 	for _, statement := range []string{
 		fmt.Sprintf(`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success)
-			VALUES (%d, 'quota-team', 1, '{}', true)`, quotaProjectID),
+			VALUES ('%s', 'quota-team', 1, '{}', true)`, quotaProjectID),
 		fmt.Sprintf(`INSERT INTO centry.project_quota
 			(project_id, data_retention_limit, dast_scans, sast_scans,
 			 vcu_hard_limit, vcu_soft_limit, vcu_limit_total_block,
 			 storage_hard_limit, storage_soft_limit, storage_limit_total_block,
 			 last_update_time)
-			VALUES (%d, 30, 5, 4, 100, 80, false, 10, 8, false, (now() AT TIME ZONE 'utc'))`,
+			VALUES ('%s', 30, 5, 4, 100, 80, false, 10, 8, false, (now() AT TIME ZONE 'utc'))`,
 			quotaProjectID),
 		fmt.Sprintf(`INSERT INTO centry.statistic
 			(project_id, vuh_used, performance_test_runs, sast_scans, dast_scans,
 			 ui_performance_test_runs, tasks_executions)
-			VALUES (%d, 7, 3, 2, 1, 6, 9)`, quotaProjectID),
+			VALUES ('%s', 7, 3, 2, 1, 6, 9)`, quotaProjectID),
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
 			t.Fatalf("seed %q: %v", statement, err)
@@ -178,7 +180,7 @@ func newQuotaPool(t *testing.T) *pgxpool.Pool {
 func TestQuotaReadReturnsTheStoredRow(t *testing.T) {
 	_, router := newQuotaEnvironment(t)
 
-	recorder := quotaDo(t, router, http.MethodGet, fmt.Sprintf("/quota/%d", quotaProjectID), nil)
+	recorder := quotaDo(t, router, http.MethodGet, fmt.Sprintf("/quota/%s", quotaProjectID), nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -198,9 +200,15 @@ func TestQuotaReadReturnsTheStoredRow(t *testing.T) {
 
 func TestQuotaReadIsA404ForAnUnknownProject(t *testing.T) {
 	_, router := newQuotaEnvironment(t)
-	recorder := quotaDo(t, router, http.MethodGet, "/quota/9999", nil)
-	if recorder.Code != http.StatusNotFound {
-		t.Fatalf("status = %d, want 404 (body %s)", recorder.Code, recorder.Body.String())
+	// A GUID nobody has, a number, upper case and the nil GUID answer alike.
+	for _, project := range []string{
+		objectids.ProjectIDFromTestNumber(9999).String(), "9999", "0A000000-0000-4000-8000-00000000001F",
+		"00000000-0000-0000-0000-000000000000",
+	} {
+		recorder := quotaDo(t, router, http.MethodGet, "/quota/"+project, nil)
+		if recorder.Code != http.StatusNotFound {
+			t.Fatalf("%s: status = %d, want 404 (body %s)", project, recorder.Code, recorder.Body.String())
+		}
 	}
 }
 
@@ -209,7 +217,7 @@ func TestQuotaCheckReportsUnderAndOverTheCeiling(t *testing.T) {
 
 	// Seeded: dast_scans used 1, ceiling 5.
 	recorder := quotaDo(t, router, http.MethodGet,
-		fmt.Sprintf("/quota/%d?quota=dast_scans", quotaProjectID), nil)
+		fmt.Sprintf("/quota/%s?quota=dast_scans", quotaProjectID), nil)
 	if recorder.Code != http.StatusOK || recorder.Body.String() != "true\n" {
 		t.Fatalf("under-ceiling check = %d %q, want 200 true", recorder.Code, recorder.Body.String())
 	}
@@ -219,7 +227,7 @@ func TestQuotaCheckReportsUnderAndOverTheCeiling(t *testing.T) {
 		t.Fatal(err)
 	}
 	recorder = quotaDo(t, router, http.MethodGet,
-		fmt.Sprintf("/quota/%d?quota=dast_scans", quotaProjectID), nil)
+		fmt.Sprintf("/quota/%s?quota=dast_scans", quotaProjectID), nil)
 	if recorder.Code != http.StatusOK || recorder.Body.String() != "false\n" {
 		t.Fatalf("at-ceiling check = %d %q, want 200 false", recorder.Code, recorder.Body.String())
 	}
@@ -230,7 +238,7 @@ func TestQuotaCheckReportsUnderAndOverTheCeiling(t *testing.T) {
 		t.Fatal(err)
 	}
 	recorder = quotaDo(t, router, http.MethodGet,
-		fmt.Sprintf("/quota/%d?quota=dast_scans", quotaProjectID), nil)
+		fmt.Sprintf("/quota/%s?quota=dast_scans", quotaProjectID), nil)
 	if recorder.Body.String() != "true\n" {
 		t.Fatalf("unlimited check = %q, want true", recorder.Body.String())
 	}
@@ -242,7 +250,7 @@ func TestQuotaCheckRejectsAMetricWithNoCounter(t *testing.T) {
 	// table. The reference raises KeyError on it; a 400 naming the two
 	// checkable metrics is the replacement.
 	recorder := quotaDo(t, router, http.MethodGet,
-		fmt.Sprintf("/quota/%d?quota=vcu_hard_limit", quotaProjectID), nil)
+		fmt.Sprintf("/quota/%s?quota=vcu_hard_limit", quotaProjectID), nil)
 	if recorder.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400 (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -271,7 +279,7 @@ WHERE project_id = $1`, quotaProjectID); err != nil {
 	// At the ceiling before the check; the rollover happens FIRST, so the
 	// answer is "under" and the counters are gone.
 	recorder := quotaDo(t, router, http.MethodGet,
-		fmt.Sprintf("/quota/%d?quota=dast_scans", quotaProjectID), nil)
+		fmt.Sprintf("/quota/%s?quota=dast_scans", quotaProjectID), nil)
 	if recorder.Body.String() != "true\n" {
 		t.Fatalf("post-rollover check = %q, want true", recorder.Body.String())
 	}
@@ -313,7 +321,7 @@ func TestQuotaCheckLeavesAFreshWindowAlone(t *testing.T) {
 		`UPDATE centry.statistic SET dast_scans = 2 WHERE project_id = $1`, quotaProjectID); err != nil {
 		t.Fatal(err)
 	}
-	quotaDo(t, router, http.MethodGet, fmt.Sprintf("/quota/%d?quota=dast_scans", quotaProjectID), nil)
+	quotaDo(t, router, http.MethodGet, fmt.Sprintf("/quota/%s?quota=dast_scans", quotaProjectID), nil)
 
 	var dast int
 	if err := pool.QueryRow(ctx,
@@ -331,7 +339,7 @@ func TestQuotaUpdateWritesOnlyItsOwnTriple(t *testing.T) {
 	pool, router := newQuotaEnvironment(t)
 
 	recorder := quotaDo(t, router, http.MethodPut,
-		fmt.Sprintf("/quota/%d?usage_type=vcu", quotaProjectID),
+		fmt.Sprintf("/quota/%s?usage_type=vcu", quotaProjectID),
 		map[string]any{"vcu_hard_limit": 250, "vcu_soft_limit": 200, "vcu_limit_total_block": true})
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
@@ -376,7 +384,7 @@ func TestQuotaUpdateStorageClearsAnOmittedLimit(t *testing.T) {
 	// CLEARS it. The form always sends all three; treating omission as "leave
 	// alone" would make a ceiling impossible to remove.
 	recorder := quotaDo(t, router, http.MethodPut,
-		fmt.Sprintf("/quota/%d?usage_type=storage", quotaProjectID),
+		fmt.Sprintf("/quota/%s?usage_type=storage", quotaProjectID),
 		map[string]any{"storage_hard_limit": 20})
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
@@ -403,8 +411,8 @@ FROM centry.project_quota WHERE project_id = $1`, quotaProjectID).Scan(&hard, &s
 func TestQuotaUpdateRefusesAMissingOrUnknownUsageType(t *testing.T) {
 	_, router := newQuotaEnvironment(t)
 	for _, target := range []string{
-		fmt.Sprintf("/quota/%d", quotaProjectID),
-		fmt.Sprintf("/quota/%d?usage_type=cpu", quotaProjectID),
+		fmt.Sprintf("/quota/%s", quotaProjectID),
+		fmt.Sprintf("/quota/%s?usage_type=cpu", quotaProjectID),
 	} {
 		recorder := quotaDo(t, router, http.MethodPut, target, map[string]any{"vcu_hard_limit": 1})
 		if recorder.Code != http.StatusBadRequest {
@@ -434,7 +442,7 @@ FROM elitea_storage.buckets WHERE project_id = $1`, quotaProjectID); err != nil 
 		t.Fatal(err)
 	}
 
-	recorder := quotaDo(t, router, http.MethodGet, fmt.Sprintf("/statistics/%d", quotaProjectID), nil)
+	recorder := quotaDo(t, router, http.MethodGet, fmt.Sprintf("/statistics/%s", quotaProjectID), nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -492,7 +500,7 @@ func TestStatisticsReportsUsageWithNoQuotaRow(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	recorder := quotaDo(t, router, http.MethodGet, fmt.Sprintf("/statistics/%d", quotaProjectID), nil)
+	recorder := quotaDo(t, router, http.MethodGet, fmt.Sprintf("/statistics/%s", quotaProjectID), nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -505,8 +513,10 @@ func TestStatisticsReportsUsageWithNoQuotaRow(t *testing.T) {
 
 func TestStatisticsIsA404ForAnUnknownProject(t *testing.T) {
 	_, router := newQuotaEnvironment(t)
-	recorder := quotaDo(t, router, http.MethodGet, "/statistics/9999", nil)
-	if recorder.Code != http.StatusNotFound {
-		t.Fatalf("status = %d, want 404 (body %s)", recorder.Code, recorder.Body.String())
+	for _, project := range []string{objectids.ProjectIDFromTestNumber(9999).String(), "9999"} {
+		recorder := quotaDo(t, router, http.MethodGet, "/statistics/"+project, nil)
+		if recorder.Code != http.StatusNotFound {
+			t.Fatalf("%s: status = %d, want 404 (body %s)", project, recorder.Code, recorder.Body.String())
+		}
 	}
 }

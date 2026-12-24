@@ -36,7 +36,7 @@ func TestLegalHoldRefusesEveryDestructivePath(t *testing.T) {
 	numericID, conversationUUID, groups := seedConversationWithParticipant(t, repo, "question", "answer")
 	seedAttachmentItem(t, repo, groups[1], "chat-attachments", "conv/held.pdf")
 	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_conversations
-		SET meta = '{"attachments": [{"name": "held.pdf"}]}'::jsonb WHERE id = $1::int`, numericID); err != nil {
+		SET meta = '{"attachments": [{"name": "held.pdf"}]}'::jsonb WHERE id = $1::uuid`, numericID); err != nil {
 		t.Fatal(err)
 	}
 	stored, err := holds.CreateHold(ctx, retention.Hold{

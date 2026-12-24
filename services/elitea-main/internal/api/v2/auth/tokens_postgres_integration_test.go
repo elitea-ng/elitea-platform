@@ -19,61 +19,19 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	identity "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
-	dbschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/schema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsvc"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 func TestPostgresTokenRepositoryLifecycle(t *testing.T) {
-	adminURL := testpg.DSN(os.Getenv("ELITEA_AUTH_TEST_DATABASE_URL"))
-	if adminURL == "" {
-		t.Skip("set ELITEA_AUTH_TEST_DATABASE_URL to an isolated PostgreSQL admin database")
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-
-	adminConfig, err := pgxpool.ParseConfig(adminURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer adminPool.Close()
-
-	databaseName := fmt.Sprintf("elitea_auth_test_%d", time.Now().UnixNano())
-	identifier := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+identifier); err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		_, _ = adminPool.Exec(context.Background(),
-			`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()`,
-			databaseName,
-		)
-		_, _ = adminPool.Exec(context.Background(), "DROP DATABASE IF EXISTS "+identifier)
-	}()
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pool.Close()
-	if _, err := pool.Exec(ctx, dbschema.AuthCoreBaselineSQLCProjection); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, dbschema.CentryProjectsBaselineSQLCProjection); err != nil {
-		t.Fatal(err)
-	}
-	// The REAL migration files, not hand-copied projections. They carry the
-	// to_regclass guard and the foreign key, so this test proves both apply
-	// against a database that already has auth_core.
-	applyTokenMigrations(ctx, t, pool, 1)
+	// A private converted (GUID) database: the catalog of a fresh install, with
+	// the token, project binding and lifecycle migrations applied.
+	pool := dbtest.New(t).Pool
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__user (id, email, suspended)
 VALUES (7, 'owner@example.test', false), (42, 'collision@example.test', false);`); err != nil {
@@ -234,99 +192,38 @@ RETURNING id`).Scan(&deviceAnchorID); err != nil {
 
 const tokenProjectBindingMigration = "shared/0071_token_project_binding.sql"
 
-// tokenLifecycleMigration creates elitea_identity.token_lifecycle, which the
-// PAT-create transaction writes the issue stamp into (tokens.go Create →
-// repos.RecordPATIssued). A fixture that builds auth_core by projection has to
-// apply it too, or every Create fails with 42P01 the way a deployment that
-// skipped the migration would.
-const tokenLifecycleMigration = "shared/0125_token_lifecycle.sql"
-
-// applyTokenMigrations runs the real migration files this package's token paths
-// depend on, `times` times each — more than once proves idempotency, which is
-// what the ledgered runner assumes of every file it re-reads.
-func applyTokenMigrations(ctx context.Context, t *testing.T, pool *pgxpool.Pool, times int) {
-	t.Helper()
-	for _, name := range []string{tokenProjectBindingMigration, tokenLifecycleMigration} {
-		statements, err := platformmigrations.Files.ReadFile(name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for range times {
-			if _, err := pool.Exec(ctx, string(statements)); err != nil {
-				t.Fatalf("apply %s: %v", name, err)
-			}
-		}
-	}
-}
-
 // TestPostgresTokenProjectBindingLifecycle is the §4 half of ADR-0018 measured
 // against a real database: the membership predicate, the refusal, the fact that
 // a refusal writes no token row, and the cascade that removes a binding with
 // its token.
 func TestPostgresTokenProjectBindingLifecycle(t *testing.T) {
-	adminURL := testpg.DSN(os.Getenv("ELITEA_AUTH_TEST_DATABASE_URL"))
-	if adminURL == "" {
-		t.Skip("set ELITEA_AUTH_TEST_DATABASE_URL to an isolated PostgreSQL admin database")
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	pool := dbtest.New(t).Pool
 
-	adminConfig, err := pgxpool.ParseConfig(adminURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer adminPool.Close()
-
-	databaseName := fmt.Sprintf("elitea_auth_binding_test_%d", time.Now().UnixNano())
-	identifier := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+identifier); err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		_, _ = adminPool.Exec(context.Background(),
-			`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()`,
-			databaseName,
-		)
-		_, _ = adminPool.Exec(context.Background(), "DROP DATABASE IF EXISTS "+identifier)
-	}()
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pool.Close()
-
-	for _, statements := range []string{
-		dbschema.AuthCoreBaselineSQLCProjection,
-		dbschema.CentryProjectsBaselineSQLCProjection,
+	// Project 5 has the owner as a member. Project 6 does not. Project 8 has an
+	// assignment but is suspended, so the predicate must refuse it as well.
+	member := objectids.ProjectIDFromTestNumber(5)
+	other := objectids.ProjectIDFromTestNumber(6)
+	suspendedProject := objectids.ProjectIDFromTestNumber(8)
+	for _, statement := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO public.auth_core__user (id, email, suspended) VALUES (7, 'owner@example.test', false)`, nil},
+		{`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success, suspended) VALUES
+    ($1, 'member-project', 7, '{}'::json, true, false),
+    ($2, 'other-project', 7, '{}'::json, true, false),
+    ($3, 'suspended-project', 7, '{}'::json, true, true)`, []any{member, other, suspendedProject}},
+		{`INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1, 'admin'), ($2, 'admin')`,
+			[]any{member, suspendedProject}},
+		{`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
+SELECT role.project_id, 7, role.id FROM public.auth_core__project_role AS role
+WHERE role.project_id IN ($1, $2) AND role.name = 'admin'`, []any{member, suspendedProject}},
 	} {
-		if _, err := pool.Exec(ctx, statements); err != nil {
+		if _, err := pool.Exec(ctx, statement.sql, statement.args...); err != nil {
 			t.Fatal(err)
 		}
-	}
-	// Applied TWICE. The migrations must be idempotent, and a second run is the
-	// only check that proves it.
-	applyTokenMigrations(ctx, t, pool, 2)
-
-	// Project 5 has the owner as a member. Project 6 does not. Project 7 has an
-	// assignment but is suspended, so the predicate must refuse it as well.
-	if _, err := pool.Exec(ctx, `
-INSERT INTO public.auth_core__user (id, email, suspended) VALUES (7, 'owner@example.test', false);
-INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success, suspended) VALUES
-    (5, 'member-project', 7, '{}'::json, true, false),
-    (6, 'other-project', 7, '{}'::json, true, false),
-    (8, 'suspended-project', 7, '{}'::json, true, true);
-INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES
-    (1, 5, 'admin'), (2, 8, 'admin');
-INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES
-    (5, 7, 1), (8, 7, 2);`); err != nil {
-		t.Fatal(err)
 	}
 
 	repository := newPostgresTokenRepository(pool)
@@ -381,7 +278,7 @@ INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) V
 	// already refused by IsCurrentUserProjectMember, which requires
 	// `suspended IS FALSE`. The validator now reports the state on the row it
 	// already reads, and the edge refuses the request.
-	if _, err := pool.Exec(ctx, `UPDATE centry.project SET suspended = true WHERE id = 5`); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE centry.project SET suspended = true WHERE id = $1`, member); err != nil {
 		t.Fatal(err)
 	}
 	suspended, err := legacyAcceptingValidator(pool, signingKey).ValidateToken(ctx, encoded)
@@ -400,7 +297,7 @@ INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) V
 
 	// Suspension is reversible, so the refusal must lift with it. A fix that
 	// deleted the binding could never restore this.
-	if _, err := pool.Exec(ctx, `UPDATE centry.project SET suspended = false WHERE id = 5`); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE centry.project SET suspended = false WHERE id = $1`, member); err != nil {
 		t.Fatal(err)
 	}
 	restored, err := legacyAcceptingValidator(pool, signingKey).ValidateToken(ctx, encoded)
@@ -600,58 +497,13 @@ func countTokens(ctx context.Context, t *testing.T, pool *pgxpool.Pool) int {
 	return total
 }
 
-// newTokenScopesDatabase is an isolated database with auth_core (whose
-// baseline projection carries admin_access and admin_scopes, shared 0265),
-// the token migrations and the security audit outbox.
+// newTokenScopesDatabase is a private converted (GUID) database: auth_core with
+// admin_access and admin_scopes (shared 0265), the token migrations and the
+// security audit outbox, and the owner of the tokens.
 func newTokenScopesDatabase(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	adminURL := testpg.DSN(os.Getenv("ELITEA_AUTH_TEST_DATABASE_URL"))
-	if adminURL == "" {
-		t.Skip("set ELITEA_AUTH_TEST_DATABASE_URL to an isolated PostgreSQL admin database")
-	}
-	ctx := t.Context()
-	adminConfig, err := pgxpool.ParseConfig(adminURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatal(err)
-	}
-	databaseName := fmt.Sprintf("elitea_auth_scopes_test_%d", time.Now().UnixNano())
-	identifier := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+identifier); err != nil {
-		adminPool.Close()
-		t.Fatal(err)
-	}
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		_, _ = adminPool.Exec(context.Background(), "DROP DATABASE IF EXISTS "+identifier+" WITH (FORCE)")
-		adminPool.Close()
-	})
-	for _, statements := range []string{
-		dbschema.AuthCoreBaselineSQLCProjection,
-		dbschema.CentryProjectsBaselineSQLCProjection,
-	} {
-		if _, err := pool.Exec(ctx, statements); err != nil {
-			t.Fatal(err)
-		}
-	}
-	applyTokenMigrations(ctx, t, pool, 1)
-	outbox, err := platformmigrations.Files.ReadFile("shared/0183_security_audit_outbox.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, string(outbox)); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx,
+	pool := dbtest.New(t).Pool
+	if _, err := pool.Exec(t.Context(),
 		`INSERT INTO public.auth_core__user (id, email, suspended) VALUES (7, 'owner@example.test', false)`); err != nil {
 		t.Fatal(err)
 	}
@@ -830,13 +682,9 @@ func TestPostgresScopedTokenRollsBackWithoutItsEvent(t *testing.T) {
 // key) does not; an expired v2 token is refused; and a legacy row created
 // before the upgrade keeps working.
 func TestPostgresV2TokenIsStoredAsAHash(t *testing.T) {
-	adminURL := testpg.DSN(os.Getenv("ELITEA_AUTH_TEST_DATABASE_URL"))
-	if adminURL == "" {
-		t.Skip("set ELITEA_AUTH_TEST_DATABASE_URL to an isolated PostgreSQL admin database")
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	pool := newV2TokenDatabase(ctx, t, adminURL)
+	pool := newV2TokenDatabase(ctx, t)
 	const signingKey = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	validator := legacyAcceptingValidator(pool, signingKey)
 
@@ -968,52 +816,9 @@ func mustDeleteToken(ctx context.Context, t *testing.T, pool *pgxpool.Pool, id i
 	}
 }
 
-func newV2TokenDatabase(ctx context.Context, t *testing.T, adminURL string) *pgxpool.Pool {
+func newV2TokenDatabase(ctx context.Context, t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	adminConfig, err := pgxpool.ParseConfig(adminURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(adminPool.Close)
-	databaseName := fmt.Sprintf("elitea_auth_v2_%d", time.Now().UnixNano())
-	identifier := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+identifier); err != nil {
-		t.Fatal(err)
-	}
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		_, _ = adminPool.Exec(context.Background(), "DROP DATABASE IF EXISTS "+identifier+" WITH (FORCE)")
-	})
-	for _, projection := range []string{dbschema.AuthCoreBaselineSQLCProjection, dbschema.CentryProjectsBaselineSQLCProjection} {
-		if _, err := pool.Exec(ctx, projection); err != nil {
-			t.Fatal(err)
-		}
-	}
-	applyTokenMigrations(ctx, t, pool, 1)
-	// The real migration files, run twice: they are idempotent, and on
-	// this projection (which already declares the columns) they add only
-	// the 0375 CHECK and index.
-	for _, name := range []string{"shared/0369_pat_secret_hash.sql", "shared/0375_pat_purpose.sql"} {
-		statements, err := platformmigrations.Files.ReadFile(name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for range 2 {
-			if _, err := pool.Exec(ctx, string(statements)); err != nil {
-				t.Fatalf("apply %s: %v", name, err)
-			}
-		}
-	}
+	pool := dbtest.New(t).Pool
 	if _, err := pool.Exec(ctx, `INSERT INTO public.auth_core__user (id, email, suspended) VALUES (7, 'owner@example.test', false)`); err != nil {
 		t.Fatal(err)
 	}

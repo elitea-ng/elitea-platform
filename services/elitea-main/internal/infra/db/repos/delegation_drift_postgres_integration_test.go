@@ -33,7 +33,7 @@ func setCalleeTools(t *testing.T, pool *pgxpool.Pool, tools ...string) {
 	}
 	list += `]`
 	if _, err := pool.Exec(t.Context(), tq(`
-UPDATE p_00000000000000000000000000000001.elitea_tools SET settings = jsonb_set(settings, '{selected_tools}', $1::jsonb) WHERE id = '00000000-0000-0000-0000-000000000051'`), list); err != nil {
+UPDATE p_00000000000040008000000000000001.elitea_tools SET settings = jsonb_set(settings, '{selected_tools}', $1::jsonb) WHERE id = '00000000-0000-0000-0000-000000000051'`), list); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -43,13 +43,13 @@ UPDATE p_00000000000000000000000000000001.elitea_tools SET settings = jsonb_set(
 func attachFixtureCallee(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	if _, err := pool.Exec(t.Context(), tq(`
-INSERT INTO p_00000000000000000000000000000001.application_versions (id, application_id, name, status, author_id, llm_settings, instructions,
+INSERT INTO p_00000000000040008000000000000001.application_versions (id, application_id, name, status, author_id, llm_settings, instructions,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at)
 VALUES ('00000000-0000-0000-0000-000000000042', '00000000-0000-0000-0000-000000000032', 'base', 'draft', 12, '{}'::jsonb, '', '[]'::json, '', 'agent',
     '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC');
-INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES ('00000000-0000-0000-0000-000000000052', 'application', 'parent', 'the parent agent', '{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}'::jsonb, '00000000-0000-0000-0000-000000000001', 12,
+INSERT INTO p_00000000000040008000000000000001.elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES ('00000000-0000-0000-0000-000000000052', 'application', 'parent', 'the parent agent', '{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}'::jsonb, '00000000-0000-4000-8000-000000000001', 12,
     '{}'::jsonb, now() AT TIME ZONE 'UTC');
-INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, created_at) VALUES ('00000000-0000-0000-0000-000000000052', '00000000-0000-0000-0000-000000000032', '00000000-0000-0000-0000-000000000042', 'agent', now() AT TIME ZONE 'UTC')`)); err != nil {
+INSERT INTO p_00000000000040008000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, created_at) VALUES ('00000000-0000-0000-0000-000000000052', '00000000-0000-0000-0000-000000000032', '00000000-0000-0000-0000-000000000042', 'agent', now() AT TIME ZONE 'UTC')`)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -100,7 +100,7 @@ func approvedFixtureGrant(t *testing.T, pool *pgxpool.Pool, store *DelegationGra
 }
 
 func TestDriftWiderCalleeMarksStaleAndNotifiesOnceAndReapprovalRestores(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	_, store := newGovernedDelegationStores(t, pool, false, holdsFixtureToolkit)
 	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
 	defer cancel()
@@ -195,7 +195,7 @@ func TestDriftWiderCalleeMarksStaleAndNotifiesOnceAndReapprovalRestores(t *testi
 }
 
 func TestDriftOfAPartialApprovalIsMeasuredAgainstWhatTheCalleeHeldNotWhatWasApproved(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	_, store := newGovernedDelegationStores(t, pool, false, holdsFixtureToolkit)
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
@@ -218,7 +218,7 @@ func TestDriftOfAPartialApprovalIsMeasuredAgainstWhatTheCalleeHeldNotWhatWasAppr
 }
 
 func TestClosureGrowthNotifiesWithoutChangingState(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	_, store := newGovernedDelegationStores(t, pool, false, holdsFixtureToolkit)
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
@@ -258,7 +258,7 @@ func TestClosureGrowthNotifiesWithoutChangingState(t *testing.T) {
 }
 
 func TestGovernedStaleGrantIsReapprovedThroughAChangeRequest(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	all := holdsFixtureToolkit
 	lifecycle, store := newGovernedDelegationStores(t, pool, true, all)
 	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
@@ -306,7 +306,7 @@ func TestGovernedStaleGrantIsReapprovedThroughAChangeRequest(t *testing.T) {
 }
 
 func TestMarketplaceChangeApprovesAndReapprovesTheInternalEdges(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	_, store := newGovernedDelegationStores(t, pool, false, holdsFixtureToolkit)
 	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
 	defer cancel()
@@ -372,7 +372,7 @@ func TestMarketplaceChangeApprovesAndReapprovesTheInternalEdges(t *testing.T) {
 	// Approvers who hold access to nothing the callee lists approve nothing: the
 	// grant stays pending, and the change itself goes on.
 	setCalleeTools(t, pool, "list_products", "list_releases", "delete_product")
-	if _, err := pool.Exec(ctx, tq(`UPDATE p_00000000000000000000000000000001.delegation_grants SET state = 'revoked', revoked_at = now() WHERE id = $1`), next.ID); err != nil {
+	if _, err := pool.Exec(ctx, tq(`UPDATE p_00000000000040008000000000000001.delegation_grants SET state = 'revoked', revoked_at = now() WHERE id = $1`), next.ID); err != nil {
 		t.Fatal(err)
 	}
 	appender, err := securityaudit.NewPostgresAppender("elitea-main-test")

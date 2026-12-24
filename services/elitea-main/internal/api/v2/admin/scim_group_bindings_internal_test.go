@@ -152,8 +152,8 @@ func TestAnUnwiredBindingSurfaceRefusesRatherThanReportingNoBindings(t *testing.
 	handler := NewHandler(nil)
 	for _, call := range []struct{ method, target, body string }{
 		{http.MethodGet, "/bindings", ""},
-		{http.MethodPost, "/bindings", `{"display_name":"Team","project_id":1,"role_name":"editor"}`},
-		{http.MethodPut, "/bindings/7", `{"display_name":"Team","project_id":1,"role_name":"editor"}`},
+		{http.MethodPost, "/bindings", `{"display_name":"Team","project_id":"00000000-0000-0000-0000-000000000001","role_name":"editor"}`},
+		{http.MethodPut, "/bindings/7", `{"display_name":"Team","project_id":"00000000-0000-0000-0000-000000000001","role_name":"editor"}`},
 		{http.MethodDelete, "/bindings/7", ""},
 	} {
 		recorder := serveBinding(t, handler, call.method, call.target, call.body)
@@ -166,9 +166,9 @@ func TestABindingIsRefusedWhenItNamesNoProjectOrNoRole(t *testing.T) {
 	handler := NewHandler(nil, WithSCIMGroupBindings(store))
 
 	for _, body := range []string{
-		`{"display_name":"","project_id":1,"role_name":"editor"}`,
+		`{"display_name":"","project_id":"00000000-0000-0000-0000-000000000001","role_name":"editor"}`,
 		`{"display_name":"Team","role_name":"editor"}`,
-		`{"display_name":"Team","project_id":1,"role_name":"  "}`,
+		`{"display_name":"Team","project_id":"00000000-0000-0000-0000-000000000001","role_name":"  "}`,
 	} {
 		recorder := serveBinding(t, handler, http.MethodPost, "/bindings", body)
 		require.Equal(t, http.StatusBadRequest, recorder.Code, body)
@@ -195,7 +195,7 @@ func TestTheStoresRefusalsAreNamedOnTheWire(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			handler := NewHandler(nil, WithSCIMGroupBindings(&stubBindingStore{err: testCase.err}))
 			recorder := serveBinding(t, handler, http.MethodPost, "/bindings",
-				`{"display_name":"Team","project_id":7,"role_name":"auditor"}`)
+				`{"display_name":"Team","project_id":"00000000-0000-0000-0000-000000000007","role_name":"auditor"}`)
 
 			require.Equal(t, testCase.status, recorder.Code)
 			require.Contains(t, bindingBody(t, recorder)["error"], testCase.contains)

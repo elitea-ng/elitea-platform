@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -25,33 +26,40 @@ import (
 // does, so a listing that is not scoped to the project returns all four.
 func prepareProjectScopeDatabase(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
-	if _, err := pool.Exec(context.Background(), `
-CREATE SCHEMA centry;
-CREATE TABLE centry.project (id integer PRIMARY KEY, create_success boolean NOT NULL DEFAULT true, suspended boolean NOT NULL DEFAULT false);
-INSERT INTO centry.project (id) VALUES (7), (8);
-CREATE TABLE public.auth_core__user (id integer PRIMARY KEY, email text UNIQUE, name text, last_login timestamp, suspended boolean NOT NULL DEFAULT false);
-INSERT INTO public.auth_core__user (id, email, name) VALUES
-    (1, 'owner@seven.example', 'Owner'),
-    (2, 'member@seven.example', 'Member'),
-    (3, 'foreign-canary@eight.example', 'Foreign'),
-    (4, 'loner-canary@nowhere.example', 'Loner'),
-    (5, 'system_user_7@centry.user', 'Project system');
-CREATE TABLE public.auth_core__role (id integer PRIMARY KEY, name text NOT NULL, mode text NOT NULL);
-CREATE TABLE public.auth_core__user_role (id serial PRIMARY KEY, user_id integer NOT NULL, role_id integer NOT NULL);
-CREATE TABLE public.auth_core__project_user_role (
-    id serial PRIMARY KEY, project_id integer NOT NULL, user_id integer NOT NULL, role_id integer NOT NULL DEFAULT 1);
-INSERT INTO public.auth_core__project_user_role (project_id, user_id) VALUES (7, 1), (7, 2), (7, 5), (8, 3);
-CREATE TABLE centry.social_users (
-    id serial PRIMARY KEY, user_id integer NOT NULL UNIQUE, avatar varchar, description varchar,
-    personalization jsonb, default_context_management jsonb, default_summarization jsonb);
-INSERT INTO centry.social_users (user_id, avatar) VALUES (1, 'a1'), (2, 'a2'), (3, 'a3'), (4, 'a4'), (5, 'a5');
-CREATE SCHEMA p_7;
-CREATE TABLE p_7.social_likes (id serial PRIMARY KEY, entity_name varchar NOT NULL, entity_id integer NOT NULL, user_id integer NOT NULL);
--- The foreign user out-likes everybody; an unscoped ranking puts them first.
-INSERT INTO p_7.social_likes (entity_name, entity_id, user_id) VALUES
-    ('application', 1, 3), ('application', 2, 3), ('application', 3, 3), ('application', 1, 4),
-    ('application', 1, 1), ('application', 2, 2);`); err != nil {
+	seven, eight := socialProject(7), socialProject(8)
+	for _, user := range []struct {
+		id          int64
+		email, name string
+	}{
+		{1, "owner@seven.example", "Owner"},
+		{2, "member@seven.example", "Member"},
+		{3, "foreign-canary@eight.example", "Foreign"},
+		{4, "loner-canary@nowhere.example", "Loner"},
+		{5, "system_user_7@centry.user", "Project system"},
+	} {
+		seedSocialUser(t, pool, user.id, user.email, user.name, false)
+	}
+	seedProjectRole(t, pool, seven, 701, "member")
+	seedProjectRole(t, pool, eight, 801, "member")
+	for _, user := range []int64{1, 2, 5} {
+		grantProjectRole(t, pool, seven, user, 701)
+	}
+	grantProjectRole(t, pool, eight, 3, 801)
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, `
+INSERT INTO centry.social_users (user_id, avatar) VALUES (1, 'a1'), (2, 'a2'), (3, 'a3'), (4, 'a4'), (5, 'a5')
+ON CONFLICT (user_id) DO UPDATE SET avatar = EXCLUDED.avatar`); err != nil {
 		t.Fatal(err)
+	}
+	// The foreign user out-likes everybody; an unscoped ranking puts them first.
+	for _, like := range []struct {
+		entity uint64
+		user   int64
+	}{{1, 3}, {2, 3}, {3, 3}, {1, 4}, {1, 1}, {2, 2}} {
+		if _, err := pool.Exec(ctx, `INSERT INTO `+tenantOf(seven)+`.social_likes (entity_name, entity_id, user_id) VALUES ('application', $1, $2)`,
+			objectids.ApplicationIDFromTestNumber(like.entity), like.user); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -77,11 +85,11 @@ func projectScopeGet(router http.Handler, actor, target string) *httptest.Respon
 }
 
 func TestSocialAuthorListingIsLimitedToTheProjectsMembers(t *testing.T) {
-	pool := newCurrentAuthorsPostgresPool(t)
+	pool := newSocialDatabase(t, 7, 8).Pool
 	prepareProjectScopeDatabase(t, pool)
 	router := projectScopeRouter(pool)
 
-	recorder := projectScopeGet(router, "1", "/api/v2/social/authors/7")
+	recorder := projectScopeGet(router, "1", "/api/v2/social/authors/00000000-0000-0000-0000-000000000007")
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d: %s", recorder.Code, recorder.Body)
 	}
@@ -105,13 +113,13 @@ func TestSocialAuthorListingIsLimitedToTheProjectsMembers(t *testing.T) {
 	// A member of another project, and a user with no project, are refused
 	// before any row is read.
 	for _, actor := range []string{"3", "4"} {
-		refused := projectScopeGet(router, actor, "/api/v2/social/authors/7")
+		refused := projectScopeGet(router, actor, "/api/v2/social/authors/00000000-0000-0000-0000-000000000007")
 		if refused.Code != http.StatusForbidden || strings.Contains(refused.Body.String(), "@") {
 			t.Fatalf("actor %s: status %d body %s, want a bare 403", actor, refused.Code, refused.Body)
 		}
 	}
 	// Project 8's own member sees only project 8's people.
-	own := projectScopeGet(router, "3", "/api/v2/social/authors/8")
+	own := projectScopeGet(router, "3", "/api/v2/social/authors/00000000-0000-0000-0000-000000000008")
 	if own.Code != http.StatusOK || !strings.Contains(own.Body.String(), "foreign-canary@eight.example") ||
 		strings.Contains(own.Body.String(), "@seven.example") {
 		t.Fatalf("project 8 listing: status %d body %s", own.Code, own.Body)
@@ -119,11 +127,11 @@ func TestSocialAuthorListingIsLimitedToTheProjectsMembers(t *testing.T) {
 }
 
 func TestSocialTrendingAuthorsRankOnlyTheProjectsMembers(t *testing.T) {
-	pool := newCurrentAuthorsPostgresPool(t)
+	pool := newSocialDatabase(t, 7, 8).Pool
 	prepareProjectScopeDatabase(t, pool)
 	router := projectScopeRouter(pool)
 
-	recorder := projectScopeGet(router, "1", "/api/v2/social/trending_authors/prompt_lib/7")
+	recorder := projectScopeGet(router, "1", "/api/v2/social/trending_authors/prompt_lib/00000000-0000-0000-0000-000000000007")
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d: %s", recorder.Code, recorder.Body)
 	}
@@ -136,7 +144,7 @@ func TestSocialTrendingAuthorsRankOnlyTheProjectsMembers(t *testing.T) {
 	if !strings.Contains(body, "owner@seven.example") || !strings.Contains(body, "member@seven.example") {
 		t.Fatalf("the ranking lost the project's own members: %s", body)
 	}
-	if refused := projectScopeGet(router, "3", "/api/v2/social/trending_authors/prompt_lib/7"); refused.Code != http.StatusForbidden {
+	if refused := projectScopeGet(router, "3", "/api/v2/social/trending_authors/prompt_lib/00000000-0000-0000-0000-000000000007"); refused.Code != http.StatusForbidden {
 		t.Fatalf("a member of another project got %d", refused.Code)
 	}
 }
@@ -144,7 +152,7 @@ func TestSocialTrendingAuthorsRankOnlyTheProjectsMembers(t *testing.T) {
 // GET /social/author is the caller's own profile whatever the table holds for
 // anybody else.
 func TestSocialGetAuthorIsAlwaysTheCallersOwnProfile(t *testing.T) {
-	pool := newCurrentAuthorsPostgresPool(t)
+	pool := newSocialDatabase(t, 7, 8).Pool
 	prepareProjectScopeDatabase(t, pool)
 	router := projectScopeRouter(pool)
 
@@ -173,16 +181,16 @@ func TestSocialGetAuthorIsAlwaysTheCallersOwnProfile(t *testing.T) {
 // the whole platform's e-mail directory. It lists the members, and only the
 // caller's own row carries an address.
 func TestSocialAuthorListingOfThePublicProjectShowsOnlyTheCallersEmail(t *testing.T) {
-	t.Setenv("PUBLIC_PROJECT_ID", "8")
-	pool := newCurrentAuthorsPostgresPool(t)
+	t.Setenv("PUBLIC_PROJECT_ID", socialProject(8).String())
+	pool := newSocialDatabase(t, 7, 8).Pool
 	prepareProjectScopeDatabase(t, pool)
 	if _, err := pool.Exec(context.Background(),
-		`INSERT INTO public.auth_core__project_user_role (project_id, user_id) VALUES (8, 2)`); err != nil {
+		`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, 2, 801)`, socialProject(8)); err != nil {
 		t.Fatal(err)
 	}
 	router := projectScopeRouter(pool)
 
-	recorder := projectScopeGet(router, "3", "/api/v2/social/authors/8")
+	recorder := projectScopeGet(router, "3", "/api/v2/social/authors/00000000-0000-0000-0000-000000000008")
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d: %s", recorder.Code, recorder.Body)
 	}

@@ -142,7 +142,7 @@ func TestWatchListNeverShowsAnotherProjectsAgents(t *testing.T) {
 	// reads as gone, not as that project's agent.
 	f.exec(`INSERT INTO elitea_lifecycle.monitored_agents (tenant_project_id, application_id, mode) VALUES ('00000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000302', 'live')`)
 	f.exec(`INSERT INTO p_00000000000040008000000000000002.monitoring_runs (application_id, application_version_id, mode, status, outcome, headline_score, finished_at)
-VALUES ('00000000-0000-0000-0000-000000000302', '00000000-0000-4000-8000-000000000005', 'history', 'finished', 'passed', 91, now())`)
+VALUES ('00000000-0000-0000-0000-000000000302', '00000000-0000-0000-0000-000000000005', 'history', 'finished', 'passed', 91, now())`)
 	for project, want := range map[int64]int64{1: 301, 2: 302} {
 		list, err := store.ListWatched(t.Context(), objectids.ProjectIDFromTestNumber(uint64(project)))
 		if err != nil {

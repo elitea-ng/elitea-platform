@@ -72,7 +72,7 @@ func archiveRoute(t *testing.T, pool *pgxpool.Pool, method, caller, conversation
 	router := chi.NewRouter()
 	router.Put("/{projectID}/{conversationID}", handler.Archive)
 	router.Delete("/{projectID}/{conversationID}", handler.Unarchive)
-	request := httptest.NewRequest(method, "/1/"+conversationID, nil)
+	request := httptest.NewRequest(method, "/00000000-0000-0000-0000-000000000001/"+conversationID, nil)
 	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{UserID: caller}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
@@ -84,10 +84,10 @@ type archiveRow struct {
 	at time.Time
 }
 
-func readArchive(t *testing.T, pool *pgxpool.Pool, id int64) []archiveRow {
+func readArchive(t *testing.T, pool *pgxpool.Pool, id string) []archiveRow {
 	t.Helper()
 	rows, err := pool.Query(context.Background(),
-		`SELECT archived_by, archived_at FROM p_00000000000000000000000000000001.chat_conversation_archives WHERE conversation_id = $1`, id)
+		`SELECT archived_by, archived_at FROM p_00000000000000000000000000000001.chat_conversation_archives WHERE conversation_id = $1::uuid`, id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,14 +120,14 @@ func archivedBy(t *testing.T, row map[string]any) (int64, string) {
 
 // seedArchiveChats makes user 7's private conversation and a public one
 // user 8 authored, both settled a minute ago. Users 7, 8 and 9 are members.
-func seedArchiveChats(t *testing.T, pool *pgxpool.Pool) (repo *ConversationsRepo, private, public int64, privateUUID string) {
+func seedArchiveChats(t *testing.T, pool *pgxpool.Pool) (repo *ConversationsRepo, private, public string, privateUUID string) {
 	t.Helper()
 	grantPinMembership(t, pool, 1, 7, 8, 9)
 	repo = NewConversationsRepo(pool)
 	numericID, conversationUUID, _ := seedConversationWithParticipant(t, repo, "hello")
-	private, _ = strconv.ParseInt(numericID, 10, 64)
+	private = numericID
 	if err := pool.QueryRow(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, is_private, source, created_at)
-		VALUES (gen_random_uuid(), 'team notes', 8, false, 'elitea', now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&public); err != nil {
+		VALUES (gen_random_uuid(), 'team notes', 8, false, 'elitea', now() AT TIME ZONE 'UTC') RETURNING id::text`).Scan(&public); err != nil {
 		t.Fatal(err)
 	}
 	backdate(t, pool, "p_00000000000000000000000000000001.chat_conversations", private, time.Minute)
@@ -139,7 +139,7 @@ func TestConversationArchiveIsSharedByTheProjectAndNamesTheArchiver(t *testing.T
 	pool := newMigratedPostgresIntegrationPool(t)
 	_, private, public, _ := seedArchiveChats(t, pool)
 	pins := NewCurrentSocialPinsRepository(pool)
-	publicID := strconv.FormatInt(public, 10)
+	publicID := public
 
 	if err := pins.Pin(asUser("8"), "00000000-0000-0000-0000-000000000001", "conversation", publicID); err != nil {
 		t.Fatalf("Pin: %v", err)
@@ -218,7 +218,7 @@ func TestConversationArchiveIsSharedByTheProjectAndNamesTheArchiver(t *testing.T
 func TestConversationArchiveIsIdempotentAndStampsOnlyAChange(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	repo, _, public, _ := seedArchiveChats(t, pool)
-	publicID := strconv.FormatInt(public, 10)
+	publicID := public
 	before := syncAt(t, pool, "p_00000000000000000000000000000001.chat_conversations", public)
 
 	if err := repo.ArchiveConversation(asUser("7"), "00000000-0000-0000-0000-000000000001", publicID); err != nil {
@@ -269,7 +269,7 @@ func TestConversationArchiveIsIdempotentAndStampsOnlyAChange(t *testing.T) {
 func TestConversationArchiveOfAnInvisibleConversationIs404(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	repo, private, _, privateUUID := seedArchiveChats(t, pool)
-	privateID := strconv.FormatInt(private, 10)
+	privateID := private
 
 	// The UUID form resolves for a caller who can see it.
 	if err := repo.ArchiveConversation(asUser("7"), "00000000-0000-0000-0000-000000000001", privateUUID); err != nil {
@@ -318,7 +318,7 @@ func TestConversationArchiveOfAnInvisibleConversationIs404(t *testing.T) {
 func TestConversationArchiveReachesEveryMemberThroughTheDelta(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	repo, private, public, _ := seedArchiveChats(t, pool)
-	publicID := strconv.FormatInt(public, 10)
+	publicID := public
 
 	// User 7's device and user 9 each finish a full sync of the default list.
 	full := mustArchiveList(t, pool, "7", url.Values{"changes_since": {""}, "archived": {"exclude"}})
@@ -336,7 +336,7 @@ func TestConversationArchiveReachesEveryMemberThroughTheDelta(t *testing.T) {
 	if err := repo.ArchiveConversation(asUser("7"), "00000000-0000-0000-0000-000000000001", publicID); err != nil {
 		t.Fatalf("Archive: %v", err)
 	}
-	if err := repo.ArchiveConversation(asUser("7"), "00000000-0000-0000-0000-000000000001", strconv.FormatInt(private, 10)); err != nil {
+	if err := repo.ArchiveConversation(asUser("7"), "00000000-0000-0000-0000-000000000001", private); err != nil {
 		t.Fatalf("Archive private: %v", err)
 	}
 	for caller, cursor := range map[string]string{"7": deviceB, "9": other} {
@@ -405,7 +405,7 @@ func TestDeletingAnArchivedConversationRemovesItsArchiveRow(t *testing.T) {
 	if err := repo.ArchiveConversation(asUser("7"), "00000000-0000-0000-0000-000000000001", privateUUID); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.ArchiveConversation(asUser("8"), "00000000-0000-0000-0000-000000000001", strconv.FormatInt(public, 10)); err != nil {
+	if err := repo.ArchiveConversation(asUser("8"), "00000000-0000-0000-0000-000000000001", public); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := repo.Delete(asUser("7"), "00000000-0000-0000-0000-000000000001", privateUUID); err != nil {
@@ -425,7 +425,7 @@ func TestDeletingAnArchivedConversationRemovesItsArchiveRow(t *testing.T) {
 func TestConversationArchiveReachesAPre110ClientAsATombstone(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	repo, private, public, _ := seedArchiveChats(t, pool)
-	publicID := strconv.FormatInt(public, 10)
+	publicID := public
 
 	legacy := mustArchiveList(t, pool, "9", url.Values{"changes_since": {""}}).NextCursor
 	stated := mustArchiveList(t, pool, "9", url.Values{"changes_since": {""}, "archived": {"exclude"}}).NextCursor
@@ -472,21 +472,21 @@ func TestConversationArchiveFullSyncNarrowsEveryPage(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	grantPinMembership(t, pool, 1, 7, 8, 9)
 	repo := NewConversationsRepo(pool)
-	var all []int64
+	var all []string
 	for i := 0; i < 7; i++ {
-		var id int64
+		var id string
 		if err := pool.QueryRow(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, is_private, source, created_at)
-			VALUES (gen_random_uuid(), $1, 8, false, 'elitea', now() AT TIME ZONE 'UTC') RETURNING id`, "c"+strconv.Itoa(i)).Scan(&id); err != nil {
+			VALUES (gen_random_uuid(), $1, 8, false, 'elitea', now() AT TIME ZONE 'UTC') RETURNING id::text`, "c"+strconv.Itoa(i)).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
 		all = append(all, id)
 	}
 	// Archive every other one, then settle all of them a minute ago in an
 	// interleaved order, so each page holds rows of both states.
-	archived := map[int64]bool{}
+	archived := map[string]bool{}
 	for i, id := range all {
 		if i%2 == 0 {
-			if err := repo.ArchiveConversation(asUser("8"), "00000000-0000-0000-0000-000000000001", strconv.FormatInt(id, 10)); err != nil {
+			if err := repo.ArchiveConversation(asUser("8"), "00000000-0000-0000-0000-000000000001", id); err != nil {
 				t.Fatal(err)
 			}
 			archived[id] = true
@@ -496,9 +496,9 @@ func TestConversationArchiveFullSyncNarrowsEveryPage(t *testing.T) {
 		backdate(t, pool, "p_00000000000000000000000000000001.chat_conversations", id, time.Minute-time.Duration(i)*time.Second)
 	}
 
-	sync := func(query url.Values) (rows map[int64]bool, tombstones int, pages int) {
+	sync := func(query url.Values) (rows map[string]bool, tombstones int, pages int) {
 		t.Helper()
-		rows = map[int64]bool{}
+		rows = map[string]bool{}
 		cursor := ""
 		for {
 			q := url.Values{"changes_since": {cursor}, "limit": {"2"}}
@@ -509,7 +509,7 @@ func TestConversationArchiveFullSyncNarrowsEveryPage(t *testing.T) {
 			pages++
 			tombstones += len(page.Tombstones)
 			for _, row := range page.Rows {
-				rows[int64(row["id"].(float64))] = row["is_archived"] == true
+				rows[row["id"].(string)] = row["is_archived"] == true
 			}
 			cursor = page.NextCursor
 			if !page.HasMore {
@@ -541,7 +541,7 @@ func TestConversationArchiveFullSyncNarrowsEveryPage(t *testing.T) {
 			if archived[id] == tc.wantArchived {
 				want++
 				if _, ok := rows[id]; !ok {
-					t.Fatalf("%s: the full sync misses %d: %v", tc.name, id, rows)
+					t.Fatalf("%s: the full sync misses %s: %v", tc.name, id, rows)
 				}
 			}
 		}
@@ -550,7 +550,7 @@ func TestConversationArchiveFullSyncNarrowsEveryPage(t *testing.T) {
 		}
 		for id, isArchived := range rows {
 			if isArchived != tc.wantArchived {
-				t.Fatalf("%s: row %d is_archived = %v leaked into the list", tc.name, id, isArchived)
+				t.Fatalf("%s: row %s is_archived = %v leaked into the list", tc.name, id, isArchived)
 			}
 		}
 	}

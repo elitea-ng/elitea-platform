@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strings"
 	"testing"
@@ -41,7 +40,7 @@ func (h *interruptHarness) settleJob(responseID, state string) {
 // SUPERSEDED, audited with the run's claim, resolved frames written), and a
 // decision afterwards is refused, never a 200 that does nothing.
 func TestARunThatEndsWithoutParkingClosesItsCards(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	for _, terminal := range []string{"SUCCEEDED", "FAILED", "CANCELLED"} {
 		response := h.newResponse()
 		fence := h.bindLiveClaim(response)
@@ -86,7 +85,7 @@ WHERE root_response_id = $1::uuid AND transition IN ('CANCELLED', 'SUPERSEDED') 
 // before the sweep: Decide itself finds the run ended, closes the cards in
 // its committed transaction and answers 409.
 func TestADecisionAfterTheRunEndedClosesTheCardsAndIsRefused(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	h.bindLiveClaim(response)
 	card := h.raise(response, "fanout-interrupt-card-v1.json")
@@ -102,7 +101,7 @@ func TestADecisionAfterTheRunEndedClosesTheCardsAndIsRefused(t *testing.T) {
 // TestAParkedOrWakingRunKeepsItsCards: a run that parked, or whose park
 // queued a wake, still has a continuation, so its cards stay open.
 func TestAParkedOrWakingRunKeepsItsCards(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	parked := h.newResponse()
 	h.bindLiveClaim(parked)
 	parkedCard := h.raise(parked, "fanout-interrupt-card-v1.json")
@@ -129,7 +128,7 @@ func TestAParkedOrWakingRunKeepsItsCards(t *testing.T) {
 }
 
 func (h *interruptHarness) wakeTurn(responseID string, revision int64) agentexecutionapp.CurrentFanoutWakeTurn {
-	return agentexecutionapp.CurrentFanoutWakeTurn{ProjectID: objectids.ProjectIDFromTestNumber(1), ResponseMessageID: responseID, DecisionRevision: revision,
+	return agentexecutionapp.CurrentFanoutWakeTurn{ProjectID: auditedProject, ResponseMessageID: responseID, DecisionRevision: revision,
 		ParkedExecutionID: h.executions[responseID], ParkedGeneration: 1}
 }
 
@@ -137,7 +136,7 @@ func (h *interruptHarness) wakeTurn(responseID string, revision int64) agentexec
 // attempt back, so a wake still admits once capacity returns, however long
 // the pressure lasted.
 func TestCapacityRefusalsNeverExhaustAWake(t *testing.T) {
-	w := newWakeHarness(t)
+	w := newWakeHarnessIn(t, auditedProject)
 	response := w.newResponse()
 	w.queueWake(response)
 	const maxAttempts = 20
@@ -166,12 +165,12 @@ WHERE root_response_id = $1::uuid`, response)
 // CANCELLED, the park is removed from the response and the response carries
 // a typed, readable error; a decision afterwards is refused.
 func TestAFailedWakeClosesTheCardsAndEndsTheResponseReadably(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	h.bindLiveClaim(response)
 	decided := h.raise(response, "fanout-interrupt-card-v1.json")
 	pending := h.raise(response, "fanout-interrupt-card-v1.map-ask-user.json")
-	h.exec(tq(`UPDATE p_00000000000000000000000000000001.chat_message_group SET meta = COALESCE(meta, '{}'::jsonb) || '{"fanout_parked_v1":{"x":1}}'::jsonb
+	h.exec(tq(`UPDATE p_00000000000040008000000000000001.chat_message_group SET meta = COALESCE(meta, '{}'::jsonb) || '{"fanout_parked_v1":{"x":1}}'::jsonb
 WHERE uuid = $1::uuid`), response)
 	if _, err := h.park(response, 0); err != nil {
 		t.Fatal(err)
@@ -192,7 +191,7 @@ WHERE uuid = $1::uuid`), response)
 	var parkedLeft bool
 	var code, message string
 	if err := h.pool.QueryRow(t.Context(), tq(`SELECT meta ? 'fanout_parked_v1', meta ->> 'error_code', meta ->> 'error'
-FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`), response).Scan(&parkedLeft, &code, &message); err != nil {
+FROM p_00000000000040008000000000000001.chat_message_group WHERE uuid = $1::uuid`), response).Scan(&parkedLeft, &code, &message); err != nil {
 		t.Fatal(err)
 	}
 	if parkedLeft || code != "graph.fanout.wake_failed.actor_not_allowed" ||
@@ -209,7 +208,7 @@ FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid
 // same time without waiting for each other, and revoking that session still
 // waits for them (the revocation race stays closed).
 func TestClaimAuthorityLetsFetchesOnOneSessionRunSideBySide(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	first, second := h.newResponse(), h.newResponse()
 	firstFence, secondFence := h.bindLiveClaim(first), h.bindLiveClaim(second)
 	session := "session-" + h.executions[first]
@@ -265,7 +264,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     projection_project_id, actor_id, principal_ref, capability_id,
     capability_version, input_bundle_id, request_digest, idempotency_scope,
     idempotency_key, state, desired_state, admitted_at
-) SELECT md5('bulk-' || i), 1, 'command-bulk-' || i, '1', 1, 1, '8', 'user:8', 'agent.execute.application.v1',
+) SELECT md5('bulk-' || i), 1, 'command-bulk-' || i, '00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000001'::uuid, '00000000-0000-4000-8000-000000000001'::uuid, '8', 'user:8', 'agent.execute.application.v1',
     '1', 'bundle-bulk', decode(repeat('ef', 32), 'hex'), 'execution-interrupts', 'idempotency-bulk-' || i,
     'RUNNING', 'RUNNING', clock_timestamp()
 FROM generate_series(1, $1) AS i`, n)
@@ -300,7 +299,7 @@ func walkPlan(node planNode, visit func(planNode)) {
 // agent_execution_jobs_client_message, never a sequential scan, and decide
 // latency stays within its budget.
 func TestRunLookupsByResponseUseTheClientMessageIndex(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	h.seedBindings(12000)
 	response := h.newResponse()
 	h.bindLiveClaim(response)
@@ -316,7 +315,7 @@ func TestRunLookupsByResponseUseTheClientMessageIndex(t *testing.T) {
 		"resolved-frame writer": {resolvedFrameBindingSQL, []any{response, int64(1)}},
 	} {
 		var raw []byte
-		err := h.repo.projects.WithinProjectTx(t.Context(), objectids.ProjectIDFromTestNumber(1), interruptWriteTx, func(tx sqlExecutor) error {
+		err := h.repo.projects.WithinProjectTx(t.Context(), auditedProject, interruptWriteTx, func(tx sqlExecutor) error {
 			return tx.QueryRow(t.Context(), `EXPLAIN (FORMAT JSON) `+query.sql, query.args...).Scan(&raw)
 		})
 		if err != nil {
@@ -357,7 +356,7 @@ func (s refusingSubmitter) Submit(context.Context, agentexecutionapp.SubmitReque
 // carries the typed readable error; it never gives its attempt back. An
 // unclassified error keeps the wake QUEUED and its attempt counted.
 func TestAWakeRefusedForGovernedCredentialsEndsReadably(t *testing.T) {
-	w := newWakeHarness(t)
+	w := newWakeHarnessIn(t, auditedProject)
 	response := w.newResponse()
 	card := w.queueWake(response)
 	admitter, err := agentexecutionapp.NewFanoutWakeAdmitter(w.repo, refusingSubmitter{err: &agentexecutionapp.GovernedCredentialAdmissionError{Code: "grant_revoked"}}, slog.New(slog.DiscardHandler))
@@ -374,7 +373,7 @@ func TestAWakeRefusedForGovernedCredentialsEndsReadably(t *testing.T) {
 		t.Fatalf("card = %s", state)
 	}
 	var code string
-	if err := w.pool.QueryRow(t.Context(), tq(`SELECT meta ->> 'error_code' FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`), response).Scan(&code); err != nil {
+	if err := w.pool.QueryRow(t.Context(), tq(`SELECT meta ->> 'error_code' FROM p_00000000000040008000000000000001.chat_message_group WHERE uuid = $1::uuid`), response).Scan(&code); err != nil {
 		t.Fatal(err)
 	}
 	if code != "graph.fanout.wake_failed.governed_credential_refused" {

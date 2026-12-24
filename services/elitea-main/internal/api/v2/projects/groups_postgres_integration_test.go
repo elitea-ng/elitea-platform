@@ -18,6 +18,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
@@ -33,9 +34,10 @@ import (
 	dbschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/schema"
 )
 
-const (
-	groupProjectID      = 11
-	groupOtherProjectID = 12
+// The two projects of the tests, by their GUIDs (ADR-0068).
+var (
+	groupProjectID      = objectids.ProjectIDFromTestNumber(11)
+	groupOtherProjectID = objectids.ProjectIDFromTestNumber(12)
 )
 
 type groupBody struct {
@@ -44,7 +46,7 @@ type groupBody struct {
 }
 
 type projectBody struct {
-	ID     int         `json:"id"`
+	ID     string      `json:"id"`
 	Name   string      `json:"name"`
 	Groups []groupBody `json:"groups"`
 }
@@ -102,7 +104,7 @@ func readGroupCatalogue(t *testing.T, router chi.Router) groupListing {
 
 // attachedGroups reads the association table — the state neither the response
 // body nor the group catalogue can prove on its own.
-func attachedGroups(t *testing.T, pool *pgxpool.Pool, projectID int) []string {
+func attachedGroups(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID) []string {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `
 SELECT grp.name
@@ -156,14 +158,14 @@ func newGroupsEnvironment(t *testing.T) (*pgxpool.Pool, chi.Router) {
 	defer cancel()
 	for _, statement := range []string{
 		fmt.Sprintf(`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success)
-			VALUES (%d, 'alpha-team', 1, '{}', true), (%d, 'beta-team', 1, '{}', true)`,
+			VALUES ('%s', 'alpha-team', 1, '{}', true), ('%s', 'beta-team', 1, '{}', true)`,
 			groupProjectID, groupOtherProjectID),
 		`INSERT INTO centry.project_group (id, name) VALUES (1, 'existing')`,
 		// The seed sets ids explicitly, so the sequence has to be moved past
 		// them or the first generated id collides with 'existing'.
 		`SELECT setval('centry.project_group_id_seq', 100, false)`,
 		fmt.Sprintf(`INSERT INTO centry.project_group_association (project_id, group_id)
-			VALUES (%d, 1)`, groupProjectID),
+			VALUES ('%s', 1)`, groupProjectID),
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
 			t.Fatalf("seed %q: %v", statement, err)
@@ -178,7 +180,7 @@ func TestGroupCreateAttachesAndIsVisibleInTheListing(t *testing.T) {
 	pool, router := newGroupsEnvironment(t)
 
 	recorder := groupsDo(t, router, http.MethodPost,
-		fmt.Sprintf("/projects/group/prompt_lib/%d", groupProjectID),
+		fmt.Sprintf("/projects/group/prompt_lib/%s", groupProjectID),
 		map[string]any{"name": "platform"})
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("POST status = %d, want 201 (body %s)", recorder.Code, recorder.Body.String())
@@ -187,8 +189,8 @@ func TestGroupCreateAttachesAndIsVisibleInTheListing(t *testing.T) {
 	// The response is the project, as the legacy runtime serializes it — so the
 	// client does not have to re-fetch to render the new chip.
 	project := decodeProject(t, recorder)
-	if project.ID != groupProjectID {
-		t.Fatalf("response project id = %d, want %d", project.ID, groupProjectID)
+	if project.ID != groupProjectID.String() {
+		t.Fatalf("response project id = %s, want %s", project.ID, groupProjectID)
 	}
 	names := []string{}
 	for _, group := range project.Groups {
@@ -218,12 +220,12 @@ func TestGroupCreateReusesAnExistingGroupRow(t *testing.T) {
 
 	// `centry.project_group.name` is UNIQUE, so a second project asking for the
 	// same group must ATTACH the existing row rather than fail or duplicate.
-	for _, projectID := range []int{groupProjectID, groupOtherProjectID} {
+	for _, projectID := range []objectids.ProjectID{groupProjectID, groupOtherProjectID} {
 		recorder := groupsDo(t, router, http.MethodPost,
-			fmt.Sprintf("/projects/group/prompt_lib/%d", projectID),
+			fmt.Sprintf("/projects/group/prompt_lib/%s", projectID),
 			map[string]any{"name": "shared-group"})
 		if recorder.Code != http.StatusCreated {
-			t.Fatalf("POST for project %d status = %d, want 201 (body %s)",
+			t.Fatalf("POST for project %s status = %d, want 201 (body %s)",
 				projectID, recorder.Code, recorder.Body.String())
 		}
 	}
@@ -236,16 +238,16 @@ func TestGroupCreateReusesAnExistingGroupRow(t *testing.T) {
 	if rows != 1 {
 		t.Fatalf("project_group rows named shared-group = %d, want 1", rows)
 	}
-	for _, projectID := range []int{groupProjectID, groupOtherProjectID} {
+	for _, projectID := range []objectids.ProjectID{groupProjectID, groupOtherProjectID} {
 		attached := attachedGroups(t, pool, projectID)
 		if len(attached) == 0 {
-			t.Fatalf("project %d has no groups", projectID)
+			t.Fatalf("project %s has no groups", projectID)
 		}
 	}
 
 	// Repeating the same attach does not add a second association row.
 	if recorder := groupsDo(t, router, http.MethodPost,
-		fmt.Sprintf("/projects/group/prompt_lib/%d", groupProjectID),
+		fmt.Sprintf("/projects/group/prompt_lib/%s", groupProjectID),
 		map[string]any{"name": "shared-group"}); recorder.Code != http.StatusCreated {
 		t.Fatalf("repeat POST status = %d, want 201", recorder.Code)
 	}
@@ -263,11 +265,11 @@ func TestGroupCreateRejectsBadInputAndWritesNothing(t *testing.T) {
 		want   int
 	}{
 		"reserved name": {
-			fmt.Sprintf("/projects/group/prompt_lib/%d", groupProjectID),
+			fmt.Sprintf("/projects/group/prompt_lib/%s", groupProjectID),
 			map[string]any{"name": "no_group"}, http.StatusBadRequest,
 		},
 		"empty name": {
-			fmt.Sprintf("/projects/group/prompt_lib/%d", groupProjectID),
+			fmt.Sprintf("/projects/group/prompt_lib/%s", groupProjectID),
 			map[string]any{"name": "   "}, http.StatusBadRequest,
 		},
 		"unknown project": {
@@ -317,7 +319,7 @@ func TestGroupDeleteDetachesWithoutDestroyingTheGroup(t *testing.T) {
 	}
 
 	recorder := groupsDo(t, router, http.MethodDelete,
-		fmt.Sprintf("/projects/group/prompt_lib/%d/1", groupProjectID), nil)
+		fmt.Sprintf("/projects/group/prompt_lib/%s/1", groupProjectID), nil)
 	if recorder.Code != http.StatusNoContent {
 		t.Fatalf("DELETE status = %d, want 204 (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -343,13 +345,13 @@ func TestGroupDeleteDetachesWithoutDestroyingTheGroup(t *testing.T) {
 	// A detach that detaches nothing says so. The legacy runtime answers 204
 	// here, having swallowed the ValueError its list.remove raises.
 	if again := groupsDo(t, router, http.MethodDelete,
-		fmt.Sprintf("/projects/group/prompt_lib/%d/1", groupProjectID), nil,
+		fmt.Sprintf("/projects/group/prompt_lib/%s/1", groupProjectID), nil,
 	); again.Code != http.StatusNotFound {
 		t.Fatalf("repeat DELETE status = %d, want 404 (body %s)", again.Code, again.Body.String())
 	}
 	// An unknown group is a 400, as it is in the reference.
 	if unknown := groupsDo(t, router, http.MethodDelete,
-		fmt.Sprintf("/projects/group/prompt_lib/%d/9999", groupProjectID), nil,
+		fmt.Sprintf("/projects/group/prompt_lib/%s/9999", groupProjectID), nil,
 	); unknown.Code != http.StatusBadRequest {
 		t.Fatalf("DELETE of an unknown group status = %d, want 400", unknown.Code)
 	}
@@ -363,7 +365,7 @@ func TestPutProjectGroupsReplacesTheSet(t *testing.T) {
 	pool, router := newGroupsEnvironment(t)
 
 	recorder := groupsDo(t, router, http.MethodPut,
-		fmt.Sprintf("/projects/groups/prompt_lib/%d", groupProjectID),
+		fmt.Sprintf("/projects/groups/prompt_lib/%s", groupProjectID),
 		map[string]any{"groups": []string{"platform", "research"}})
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("PUT status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
@@ -386,7 +388,7 @@ func TestPutProjectGroupsReplacesTheSet(t *testing.T) {
 
 	// An empty submission detaches everything.
 	if empty := groupsDo(t, router, http.MethodPut,
-		fmt.Sprintf("/projects/groups/prompt_lib/%d", groupProjectID),
+		fmt.Sprintf("/projects/groups/prompt_lib/%s", groupProjectID),
 		map[string]any{"groups": []string{}}); empty.Code != http.StatusOK {
 		t.Fatalf("PUT with an empty set status = %d, want 200 (body %s)", empty.Code, empty.Body.String())
 	}
@@ -406,8 +408,8 @@ func TestPutProjectGroupsRejectsBadInput(t *testing.T) {
 		target string
 		body   any
 	}{
-		"no groups key":   {fmt.Sprintf("/projects/groups/prompt_lib/%d", groupProjectID), map[string]any{}},
-		"reserved name":   {fmt.Sprintf("/projects/groups/prompt_lib/%d", groupProjectID), map[string]any{"groups": []string{"no_group"}}},
+		"no groups key":   {fmt.Sprintf("/projects/groups/prompt_lib/%s", groupProjectID), map[string]any{}},
+		"reserved name":   {fmt.Sprintf("/projects/groups/prompt_lib/%s", groupProjectID), map[string]any{"groups": []string{"no_group"}}},
 		"unknown project": {"/projects/groups/prompt_lib/9999", map[string]any{"groups": []string{"platform"}}},
 	} {
 		t.Run(name, func(t *testing.T) {

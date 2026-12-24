@@ -17,3 +17,12 @@ func numberOfTestProject(id objectids.ProjectID) int64 {
 	}
 	return n
 }
+
+// numberOfTestProjectOrNull is the number of a project on the wire, where null
+// (nil) is the platform partition, number 0.
+func numberOfTestProjectOrNull(id *objectids.ProjectID) int64 {
+	if id == nil {
+		return 0
+	}
+	return numberOfTestProject(*id)
+}

@@ -280,7 +280,7 @@ VALUES ($1, 'tool', 'create_or_update_skill', jsonb_build_object('name', 'qa5-ch
 	exec(`
 INSERT INTO elitea_runtime.run_chains (root_execution_id, project_id, owner_user_id, conversation_uuid, origin,
   grant_id, grant_json, max_continuations, deadline, last_execution_id)
-VALUES ($1, 1, $2, $3::uuid, 'cloud', gen_random_uuid(), '{}', 1, now() + interval '1 hour', $1)`,
+VALUES ($1, '00000000-0000-0000-0000-000000000001', $2, $3::uuid, 'cloud', gen_random_uuid(), '{}', 1, now() + interval '1 hour', $1)`,
 		root, user, conversation)
 	exec(`
 INSERT INTO elitea_runtime.run_chain_links (execution_id, root_execution_id, continuation_index, kind, response_message_id)

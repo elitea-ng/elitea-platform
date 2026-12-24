@@ -300,11 +300,19 @@ func TestUploadObject_StreamsWithoutBuffering(t *testing.T) {
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
-
-	writeTime := <-finalWriteAt
+	// The handler is done with the body. Closing the read side lets the writer
+	// goroutine end when the handler stopped early (an error answer): without
+	// it the writer blocks on the pipe and the wait below never ends.
+	_ = pr.Close()
 
 	if rr.Code != http.StatusCreated {
 		t.Fatalf("expected 201, got %d: %s", rr.Code, rr.Body.String())
+	}
+	var writeTime time.Time
+	select {
+	case writeTime = <-finalWriteAt:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the client never wrote its final chunk: the handler stopped reading the body")
 	}
 	if store.firstPutReadAt.IsZero() {
 		t.Fatal("expected the fake store's Put to have read from the body")

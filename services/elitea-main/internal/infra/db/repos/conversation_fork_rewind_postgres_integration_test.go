@@ -69,7 +69,7 @@ func TestRewindKeepsTheClientsBranchSummaryAndRefusesAnInvalidOne(t *testing.T) 
 		"a rewind without a point":  `{"mode": "rewind"}`,
 		"an unknown mode":           `{"message_id": "` + f.groups[1] + `", "mode": "branch"}`,
 	} {
-		if code, _, raw := f.do(t, http.MethodPost, "7", "/fork/1/"+f.sourceUUID, body); code != http.StatusBadRequest {
+		if code, _, raw := f.do(t, http.MethodPost, "7", "/fork/00000000-0000-0000-0000-000000000001/"+f.sourceUUID, body); code != http.StatusBadRequest {
 			t.Fatalf("%s answered %d: %s", name, code, raw)
 		}
 	}
@@ -89,7 +89,7 @@ func TestRewindKeepsTheClientsBranchSummaryAndRefusesAnInvalidOne(t *testing.T) 
 // whether the handler annotated the request as a fork.
 func (f *forkFixture) forkAudited(t *testing.T, body string) (map[string]any, bool) {
 	t.Helper()
-	request := httptest.NewRequest(http.MethodPost, "/fork/1/"+f.sourceUUID, strings.NewReader(body))
+	request := httptest.NewRequest(http.MethodPost, "/fork/00000000-0000-0000-0000-000000000001/"+f.sourceUUID, strings.NewReader(body))
 	ctx, slot := audit.ContextWithAnnotationSlot(auth.ContextWithUser(request.Context(), auth.User{UserID: "7"}))
 	recorder := httptest.NewRecorder()
 	f.router.ServeHTTP(recorder, request.WithContext(ctx))
@@ -129,7 +129,7 @@ func TestTheSameForkIDAnswersTheSameFork(t *testing.T) {
 		t.Fatalf("the fork_id index (tenant/0155) is missing (%v)", err)
 	}
 	// The key names that fork only: another fork point is a conflict.
-	code, decoded, raw := f.do(t, http.MethodPost, "7", "/fork/1/"+f.sourceUUID,
+	code, decoded, raw := f.do(t, http.MethodPost, "7", "/fork/00000000-0000-0000-0000-000000000001/"+f.sourceUUID,
 		`{"message_id": "`+f.groups[3]+`", "fork_id": "6f9619ff-8b86-d011-b42d-00c04fc964ff"}`)
 	if code != http.StatusConflict || decoded["error"] != "fork_id_conflict" {
 		t.Fatalf("a reused fork_id answered %d: %s", code, raw)
@@ -146,7 +146,7 @@ func TestAThreadTheCloudExecutorOwnsIsNotForked(t *testing.T) {
 	}
 	thread := workspacestore.Thread{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: f.sourceUUID}
 	seedHandoffRow(t, f.pool, thread, 7, workspacestore.StateCloudIdle, 1, false, "")
-	code, decoded, raw := f.do(t, http.MethodPost, "7", "/fork/1/"+f.sourceUUID, `{"message_id": "`+f.groups[1]+`", "mode": "rewind"}`)
+	code, decoded, raw := f.do(t, http.MethodPost, "7", "/fork/00000000-0000-0000-0000-000000000001/"+f.sourceUUID, `{"message_id": "`+f.groups[1]+`", "mode": "rewind"}`)
 	if code != http.StatusConflict || decoded["error"] != "thread_executor_is_cloud" {
 		t.Fatalf("a fork of a handed-off thread answered %d: %s", code, raw)
 	}
@@ -166,7 +166,7 @@ func TestAForkOfTooManyMessagesIsRefused(t *testing.T) {
 		WHERE g.uuid = $1::uuid`, f.groups[0], maxForkGroups); err != nil {
 		t.Fatal(err)
 	}
-	code, decoded, raw := f.do(t, http.MethodPost, "7", "/fork/1/"+f.sourceUUID, `{"message_id": "`+f.groups[1]+`"}`)
+	code, decoded, raw := f.do(t, http.MethodPost, "7", "/fork/00000000-0000-0000-0000-000000000001/"+f.sourceUUID, `{"message_id": "`+f.groups[1]+`"}`)
 	if code != http.StatusRequestEntityTooLarge || decoded["error"] != "fork_too_large" {
 		t.Fatalf("a fork of %d+ groups answered %d: %s", maxForkGroups, code, raw)
 	}

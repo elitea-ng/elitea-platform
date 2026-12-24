@@ -892,6 +892,14 @@ func (h *Handler) Like(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The liked entity is an agent or a skill, so its id is a GUID. A number
+	// or any other text names no entity, the same answer as an unknown GUID.
+	entity, entityOK := objectids.Param[objectids.ObjectID](entityID)
+	if !entityOK {
+		writeJSON(w, http.StatusNotFound, map[string]any{"ok": false, "error": "entity not found"})
+		return
+	}
+
 	schema, schemaOK := tenantSchema(w, projectID)
 	if !schemaOK {
 		return
@@ -901,7 +909,7 @@ func (h *Handler) Like(w http.ResponseWriter, r *http.Request) {
 		INSERT INTO %s.social_likes (entity_name, user_id, entity_id, created_at)
 		VALUES ($1, $2, $3, (NOW() AT TIME ZONE 'UTC'))
 		ON CONFLICT (entity_name, user_id, entity_id) DO NOTHING`, schema),
-		entityType, user.ID, entityID)
+		entityType, user.ID, entity)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": "failed to like"})
 		return
@@ -925,6 +933,12 @@ func (h *Handler) Unlike(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	entity, entityOK := objectids.Param[objectids.ObjectID](entityID)
+	if !entityOK {
+		writeJSON(w, http.StatusNotFound, map[string]any{"ok": false, "error": "entity not found"})
+		return
+	}
+
 	schema, schemaOK := tenantSchema(w, projectID)
 	if !schemaOK {
 		return
@@ -933,7 +947,7 @@ func (h *Handler) Unlike(w http.ResponseWriter, r *http.Request) {
 	if _, err := h.pool.Exec(ctx, fmt.Sprintf(`
 		DELETE FROM %s.social_likes
 		WHERE entity_name = $1 AND user_id = $2 AND entity_id = $3`, schema),
-		entityType, user.ID, entityID); err != nil {
+		entityType, user.ID, entity); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": "failed to unlike"})
 		return
 	}

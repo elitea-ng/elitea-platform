@@ -35,9 +35,9 @@ func (noClasses) AgentDataClasses(context.Context, objectids.ProjectID, objectid
 
 func newGovernedDelegationStores(t *testing.T, pool *pgxpool.Pool, governed bool, access dg.Access) (*AgentLifecycle, *DelegationGrants) {
 	t.Helper()
-	seedAgentReleaseFixture(t, pool)
+	seedAgentReleaseFixtureIn(t, pool, auditedProject)
 	if _, err := pool.Exec(t.Context(), tq(`
-INSERT INTO p_00000000000000000000000000000001.applications (id, name, owner_id, created_at, updated_at) VALUES ('00000000-0000-0000-0000-000000000032', 'Caller A', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'), ('00000000-0000-0000-0000-000000000033', 'Caller B', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`)); err != nil {
+INSERT INTO p_00000000000040008000000000000001.applications (id, name, owner_id, created_at, updated_at) VALUES ('00000000-0000-0000-0000-000000000032', 'Caller A', '00000000-0000-4000-8000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'), ('00000000-0000-0000-0000-000000000033', 'Caller B', '00000000-0000-4000-8000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`)); err != nil {
 		t.Fatal(err)
 	}
 	lifecycle := newLifecycleTestStore(t, pool, agentlifecycle.DefaultPolicy())
@@ -73,7 +73,7 @@ func calleeSet(t *testing.T, pool *pgxpool.Pool) dg.GrantSet {
 }
 
 func TestDelegationCalleeSnapshotReadsTheVersionsToolkits(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	_, _ = newGovernedDelegationStores(t, pool, false, holdsAccess{})
 	set := calleeSet(t, pool)
 	if len(set.Toolkits) != 1 || set.Toolkits[0].Key != toolkitKey(51) || set.Toolkits[0].Tools.Mode != dg.ToolsOnly ||
@@ -90,7 +90,7 @@ func TestDelegationCalleeSnapshotReadsTheVersionsToolkits(t *testing.T) {
 }
 
 func TestGovernedDelegationIsApprovedThroughItsChangeRequest(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	all := holdsAccess{toolkits: map[string]bool{toolkitKey(51): true}}
 	lifecycle, store := newGovernedDelegationStores(t, pool, true, all)
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
@@ -140,7 +140,7 @@ func TestGovernedDelegationIsApprovedThroughItsChangeRequest(t *testing.T) {
 }
 
 func TestGovernedDelegationApprovesOnlyWhatTheApproversHold(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	lifecycle, store := newGovernedDelegationStores(t, pool, true, holdsAccess{}) // holds no toolkit
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
@@ -157,7 +157,7 @@ func TestGovernedDelegationApprovesOnlyWhatTheApproversHold(t *testing.T) {
 }
 
 func TestRejectedDelegationRevokesItsGrant(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	lifecycle, store := newGovernedDelegationStores(t, pool, true, holdsAccess{toolkits: map[string]bool{toolkitKey(51): true}})
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
@@ -191,7 +191,7 @@ func TestRejectedDelegationRevokesItsGrant(t *testing.T) {
 }
 
 func TestRevokingAGovernedGrantClosesItsOpenChangeRequest(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	lifecycle, store := newGovernedDelegationStores(t, pool, true, holdsAccess{toolkits: map[string]bool{toolkitKey(51): true}})
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
@@ -213,7 +213,7 @@ func TestRevokingAGovernedGrantClosesItsOpenChangeRequest(t *testing.T) {
 }
 
 func TestDelegationChangeRequestMigrationKeepsOneOpenRequestPerAgent(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	_, _ = newGovernedDelegationStores(t, pool, true, holdsAccess{})
 	var open int
 	if err := pool.QueryRow(t.Context(), `
@@ -224,13 +224,13 @@ SELECT count(*) FROM pg_indexes WHERE schemaname = 'elitea_lifecycle' AND tablen
 	// A delegation request must name its grant, and no other kind may.
 	if _, err := pool.Exec(t.Context(), `
 INSERT INTO elitea_lifecycle.change_requests (tenant_project_id, application_id, kind, state, risk_tier, summary, proposed_by)
-VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000032', 'delegation', 'submitted', 'low', 's', 7)`); err == nil {
+VALUES ('00000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000032', 'delegation', 'submitted', 'low', 's', 7)`); err == nil {
 		t.Fatal("a delegation request with no grant was accepted")
 	}
 }
 
 func TestConsumableFromCallersListsApprovedAndStaleEdgesOnly(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	holds := holdsAccess{toolkits: map[string]bool{toolkitKey(51): true}}
 	_, store := newGovernedDelegationStores(t, pool, false, holds)
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
@@ -264,7 +264,7 @@ func TestConsumableFromCallersListsApprovedAndStaleEdgesOnly(t *testing.T) {
 }
 
 func TestAttachProposesAndDetachRevokesInTheRelationTransaction(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	_, store := newGovernedDelegationStores(t, pool, false, holdsAccess{})
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()

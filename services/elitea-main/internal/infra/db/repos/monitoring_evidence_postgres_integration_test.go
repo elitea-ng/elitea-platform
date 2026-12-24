@@ -28,7 +28,7 @@ func (f *monitoringFixture) resultOf(conversation objectids.ConversationID, ques
 	var run int
 	// A run is made under the consent that is the newest when it starts.
 	f.scan(&run, `INSERT INTO p_00000000000040008000000000000001.monitoring_runs (application_id, application_version_id, mode, status, judged_count, consent_id)
-VALUES ('00000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000009', 'history', 'finished', 1,
+VALUES ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000009', 'history', 'finished', 1,
         (SELECT max(id) FROM elitea_lifecycle.monitoring_consents WHERE tenant_project_id = '00000000-0000-4000-8000-000000000001')) RETURNING id`)
 	var id int
 	f.scan(&id, `INSERT INTO p_00000000000040008000000000000001.monitoring_turn_results
@@ -36,7 +36,7 @@ VALUES ('00000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-0000000
   answering_version_id, label, status, score, rationale)
 VALUES ($1, $2, $2::uuid,
         (SELECT uuid FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $3), (SELECT uuid FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $4),
-        decode(repeat('ab', 32), 'hex'), '00000000-0000-4000-8000-000000000009', 'User 1', 'ok', 80, 'The answer was on topic.') RETURNING id`, run, conversation, question, response)
+        decode(repeat('ab', 32), 'hex'), '00000000-0000-0000-0000-000000000009', 'User 1', 'ok', 80, 'The answer was on topic.') RETURNING id`, run, conversation, question, response)
 	return id
 }
 
@@ -334,7 +334,7 @@ func storingWhileDeletingAndWithdrawing(t *testing.T, withdrawing bool) {
 	grantedBeforeTheTurns(f)
 	var run int
 	f.scan(&run, `INSERT INTO p_00000000000040008000000000000001.monitoring_runs (application_id, application_version_id, mode, status, consent_id)
-VALUES ('00000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000009', 'history', 'running', (SELECT max(id) FROM elitea_lifecycle.monitoring_consents WHERE tenant_project_id = '00000000-0000-4000-8000-000000000001')) RETURNING id`)
+VALUES ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000009', 'history', 'running', (SELECT max(id) FROM elitea_lifecycle.monitoring_consents WHERE tenant_project_id = '00000000-0000-4000-8000-000000000001')) RETURNING id`)
 
 	const turns = 24
 	type source struct {

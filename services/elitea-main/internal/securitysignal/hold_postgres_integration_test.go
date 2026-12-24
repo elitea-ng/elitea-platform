@@ -570,12 +570,16 @@ SELECT actor_surrogate::text, target_surrogate::text, author_surrogate::text, ag
 		}
 		got = HoldKeys{ActorSurrogate: deref(actor), TargetSurrogate: deref(target), AuthorSurrogate: deref(author)}
 		if agent != nil {
-			got.AgentID = objectids.ApplicationIDFromTestNumber(uint64(*agent))
+			got.LegacyAgentID = *agent
 		}
 		if actorAgent != nil {
-			got.ActorAgentID = objectids.ApplicationIDFromTestNumber(uint64(*actorAgent))
+			got.LegacyActorAgentID = *actorAgent
 		}
-		if want := holdKeysOf(c.Actor, c.Target, c.Signal.Provenance); got != want {
+		// The SQL rule of 0308 is the rule of the form before the switch.
+		if want := holdKeysOf(c.Actor, c.Target, c.Signal.Provenance).forForm(LegacyCanonicalForm); got != (HoldKeys{
+			ActorSurrogate: want.ActorSurrogate, TargetSurrogate: want.TargetSurrogate, AuthorSurrogate: want.AuthorSurrogate,
+			LegacyAgentID: want.LegacyAgentID, LegacyActorAgentID: want.LegacyActorAgentID,
+		}) {
 			t.Errorf("case %d: SQL %+v, Go %+v", i, got, want)
 		}
 	}

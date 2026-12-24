@@ -194,7 +194,7 @@ ON CONFLICT DO NOTHING`, permission); err != nil {
 		}
 		expectRefusal(t, adminDo(t, router, http.MethodPut, "/p/admin/user_project_permissions/administration",
 			map[string]any{"editor": []string{permission}}), adminaccess.CodeReservedPermission)
-		if contains(projectGrantsSQL(t, env.pool, 3, "editor"), permission) {
+		if contains(projectGrantsSQL(t, env.pool, personalProjectID, "editor"), permission) {
 			t.Fatalf("the personal project editor holds %s after the refusal", permission)
 		}
 		expectRefusal(t, saveCell(t, router, "/m/admin/permissions/administration/default", permission, "editor", true),

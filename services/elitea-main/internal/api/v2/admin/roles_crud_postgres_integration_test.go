@@ -23,11 +23,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -92,7 +94,7 @@ func centralRoleExists(t *testing.T, pool *pgxpool.Pool, mode, name string) bool
 	return exists
 }
 
-func projectsWithRole(t *testing.T, pool *pgxpool.Pool, name string) []int {
+func projectsWithRole(t *testing.T, pool *pgxpool.Pool, name string) []objectids.ProjectID {
 	t.Helper()
 	rows, err := pool.Query(context.Background(),
 		`SELECT project_id FROM public.auth_core__project_role WHERE name = $1 ORDER BY project_id`, name)
@@ -100,9 +102,9 @@ func projectsWithRole(t *testing.T, pool *pgxpool.Pool, name string) []int {
 		t.Fatalf("read project roles: %v", err)
 	}
 	defer rows.Close()
-	ids := []int{}
+	ids := []objectids.ProjectID{}
 	for rows.Next() {
-		var id int
+		var id objectids.ProjectID
 		if err := rows.Scan(&id); err != nil {
 			t.Fatalf("scan: %v", err)
 		}
@@ -116,7 +118,7 @@ func projectsWithRole(t *testing.T, pool *pgxpool.Pool, name string) []int {
 
 // seedMember creates a user and assigns it one project role, so the delete
 // guard has something real to count.
-func seedMember(t *testing.T, pool *pgxpool.Pool, email string, projectID int, role string) int {
+func seedMember(t *testing.T, pool *pgxpool.Pool, email string, projectID objectids.ProjectID, role string) int {
 	t.Helper()
 	ctx := context.Background()
 	var userID int
@@ -133,7 +135,7 @@ WHERE role.project_id = $1 AND role.name = $3`, projectID, userID, role)
 		t.Fatalf("seed membership: %v", err)
 	}
 	if tag.RowsAffected() != 1 {
-		t.Fatalf("seed membership assigned %d rows: project %d has no role %q",
+		t.Fatalf("seed membership assigned %d rows: project %s has no role %q",
 			tag.RowsAffected(), projectID, role)
 	}
 	return userID
@@ -267,8 +269,8 @@ func TestANewCentralRoleReachesExistingProjectsThroughApplyToProjects(t *testing
 	// sync's own exclusion (it is the matrix the central default one already
 	// is), and project 3 is `project_user_9`.
 	got := projectsWithRole(t, pool, newRole)
-	want := []int{sharedProjectID, supportProjectID, wildcardNameProjectID}
-	if !equalInts(got, want) {
+	want := []objectids.ProjectID{sharedProjectID, supportProjectID, wildcardNameProjectID}
+	if !slices.Equal(got, want) {
 		t.Fatalf("after Apply to Projects the role is in projects %v, want %v", got, want)
 	}
 }
@@ -364,7 +366,7 @@ func TestAdminRoleRenameSkipsAProjectThatAlreadyHasTheNewName(t *testing.T) {
 	}
 
 	// The colliding project keeps BOTH rows; every other project was renamed.
-	if got := projectsWithRole(t, pool, newRole); !equalInts(got, []int{sharedProjectID}) {
+	if got := projectsWithRole(t, pool, newRole); !slices.Equal(got, []objectids.ProjectID{sharedProjectID}) {
 		t.Fatalf("the old name survives in projects %v, want only the colliding one", got)
 	}
 	var body map[string]any
@@ -647,18 +649,6 @@ func TestRoleWritesAreGatedPerPermissionAndNothingMoves(t *testing.T) {
 }
 
 /* ── small helpers ─────────────────────────────────────────────────────── */
-
-func equalInts(a, b []int) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for index := range a {
-		if a[index] != b[index] {
-			return false
-		}
-	}
-	return true
-}
 
 // The legacy runtime seeded developer-mode roles, `admin` among them, on every
 // legacy database. #6880 refuses the mode for create and rename. A DELETE must

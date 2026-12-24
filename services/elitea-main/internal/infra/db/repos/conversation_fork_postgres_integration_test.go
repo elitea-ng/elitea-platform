@@ -196,7 +196,7 @@ func (f *forkFixture) do(t *testing.T, method, caller, path, body string) (int, 
 
 func (f *forkFixture) fork(t *testing.T, caller, body string) map[string]any {
 	t.Helper()
-	code, row, raw := f.do(t, http.MethodPost, caller, "/fork/1/"+f.sourceUUID, body)
+	code, row, raw := f.do(t, http.MethodPost, caller, "/fork/00000000-0000-0000-0000-000000000001/"+f.sourceUUID, body)
 	if code != http.StatusCreated {
 		t.Fatalf("fork answered %d: %s", code, raw)
 	}
@@ -375,12 +375,12 @@ func TestForkWithoutAMessageCopiesTheWholeConversation(t *testing.T) {
 	}
 
 	// A name of the caller's, by the numeric id.
-	code, named, raw := f.do(t, http.MethodPost, "7", "/fork/1/"+f.sourceID, `{"name": "  my branch  ", "message_id": "`+f.groups[0]+`"}`)
+	code, named, raw := f.do(t, http.MethodPost, "7", "/fork/00000000-0000-0000-0000-000000000001/"+f.sourceID, `{"name": "  my branch  ", "message_id": "`+f.groups[0]+`"}`)
 	if code != http.StatusCreated || named["name"] != "my branch" {
 		t.Fatalf("named fork answered %d: %s", code, raw)
 	}
 	for _, body := range []string{`{"name": ""}`, `{"name": "a\u0007b"}`, `{"message_id": 5}`, `[]`} {
-		if code, _, raw := f.do(t, http.MethodPost, "7", "/fork/1/"+f.sourceID, body); code != http.StatusBadRequest {
+		if code, _, raw := f.do(t, http.MethodPost, "7", "/fork/00000000-0000-0000-0000-000000000001/"+f.sourceID, body); code != http.StatusBadRequest {
 			t.Errorf("body %s answered %d, want 400: %s", body, code, raw)
 		}
 	}
@@ -389,16 +389,16 @@ func TestForkWithoutAMessageCopiesTheWholeConversation(t *testing.T) {
 func TestForkOfAnInvisibleSourceOrAForeignMessageIs404(t *testing.T) {
 	f := newForkFixture(t)
 	// User 9 is a member but not a participant of the private source.
-	if code, _, raw := f.do(t, http.MethodPost, "9", "/fork/1/"+f.sourceUUID, ""); code != http.StatusNotFound {
+	if code, _, raw := f.do(t, http.MethodPost, "9", "/fork/00000000-0000-0000-0000-000000000001/"+f.sourceUUID, ""); code != http.StatusNotFound {
 		t.Fatalf("an invisible source answered %d: %s", code, raw)
 	}
 	// User 8 is a participant, so it sees the source and may fork it.
-	if code, _, raw := f.do(t, http.MethodPost, "8", "/fork/1/"+f.sourceUUID, ""); code != http.StatusCreated {
+	if code, _, raw := f.do(t, http.MethodPost, "8", "/fork/00000000-0000-0000-0000-000000000001/"+f.sourceUUID, ""); code != http.StatusCreated {
 		t.Fatalf("a participant's fork answered %d: %s", code, raw)
 	}
 	_, _, otherGroups := seedConversationWithParticipant(t, f.repo, "elsewhere")
 	for _, messageID := range []string{otherGroups[0], "999999", "not-an-id"} {
-		if code, _, raw := f.do(t, http.MethodPost, "7", "/fork/1/"+f.sourceUUID, `{"message_id": "`+messageID+`"}`); code != http.StatusNotFound {
+		if code, _, raw := f.do(t, http.MethodPost, "7", "/fork/00000000-0000-0000-0000-000000000001/"+f.sourceUUID, `{"message_id": "`+messageID+`"}`); code != http.StatusNotFound {
 			t.Errorf("message %s answered %d: %s", messageID, code, raw)
 		}
 	}
@@ -418,13 +418,13 @@ func TestForkPointMustBeSettled(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, body := range []string{`{"message_id": "` + f.groups[3] + `"}`, ""} {
-		code, decoded, raw := f.do(t, http.MethodPost, "7", "/fork/1/"+f.sourceUUID, body)
+		code, decoded, raw := f.do(t, http.MethodPost, "7", "/fork/00000000-0000-0000-0000-000000000001/"+f.sourceUUID, body)
 		if code != http.StatusConflict || decoded["error"] != "fork_point_unsettled" {
 			t.Fatalf("a streaming fork point (%s) answered %d: %s", body, code, raw)
 		}
 	}
 	// An earlier settled message still forks.
-	if code, _, raw := f.do(t, http.MethodPost, "7", "/fork/1/"+f.sourceUUID, `{"message_id": "`+f.groups[1]+`"}`); code != http.StatusCreated {
+	if code, _, raw := f.do(t, http.MethodPost, "7", "/fork/00000000-0000-0000-0000-000000000001/"+f.sourceUUID, `{"message_id": "`+f.groups[1]+`"}`); code != http.StatusCreated {
 		t.Fatalf("a settled fork point answered %d: %s", code, raw)
 	}
 	// A pending approval is unsettled too.
@@ -432,7 +432,7 @@ func TestForkPointMustBeSettled(t *testing.T) {
 		meta = '{"authorization_requests": []}'::jsonb WHERE uuid = $1::uuid`, f.groups[3]); err != nil {
 		t.Fatal(err)
 	}
-	if code, decoded, _ := f.do(t, http.MethodPost, "7", "/fork/1/"+f.sourceUUID, ""); code != http.StatusConflict || decoded["error"] != "fork_point_unsettled" {
+	if code, decoded, _ := f.do(t, http.MethodPost, "7", "/fork/00000000-0000-0000-0000-000000000001/"+f.sourceUUID, ""); code != http.StatusConflict || decoded["error"] != "fork_point_unsettled" {
 		t.Fatalf("a paused fork point answered %d %v", code, decoded)
 	}
 	// FU-284: a fan-out parked on its cards is unsettled too (its cards
@@ -441,7 +441,7 @@ func TestForkPointMustBeSettled(t *testing.T) {
 		meta = '{"thread_id": "t1", "fanout_parked_v1": {"open": 1}}'::jsonb WHERE uuid = $1::uuid`, f.groups[3]); err != nil {
 		t.Fatal(err)
 	}
-	if code, decoded, _ := f.do(t, http.MethodPost, "7", "/fork/1/"+f.sourceUUID, ""); code != http.StatusConflict || decoded["error"] != "fork_point_unsettled" {
+	if code, decoded, _ := f.do(t, http.MethodPost, "7", "/fork/00000000-0000-0000-0000-000000000001/"+f.sourceUUID, ""); code != http.StatusConflict || decoded["error"] != "fork_point_unsettled" {
 		t.Fatalf("a parked fork point answered %d %v", code, decoded)
 	}
 	var forks int
@@ -458,7 +458,7 @@ func TestForkOfAnEditorTestConversationIsRefused(t *testing.T) {
 	if _, err := f.pool.Exec(context.Background(), `UPDATE p_00000000000000000000000000000001.chat_conversations SET source = 'editor_test' WHERE id = $1::uuid`, f.sourceID); err != nil {
 		t.Fatal(err)
 	}
-	if code, decoded, raw := f.do(t, http.MethodPost, "7", "/fork/1/"+f.sourceUUID, ""); code != http.StatusConflict || decoded["error"] != "fork_not_supported" {
+	if code, decoded, raw := f.do(t, http.MethodPost, "7", "/fork/00000000-0000-0000-0000-000000000001/"+f.sourceUUID, ""); code != http.StatusConflict || decoded["error"] != "fork_not_supported" {
 		t.Fatalf("an editor Test fork answered %d: %s", code, raw)
 	}
 }
@@ -466,7 +466,7 @@ func TestForkOfAnEditorTestConversationIsRefused(t *testing.T) {
 func TestForkOfALocalWorkThreadStaysALocalWorkThread(t *testing.T) {
 	f := newForkFixture(t)
 	if _, err := f.pool.Exec(context.Background(), `UPDATE p_00000000000000000000000000000001.chat_conversations SET source = 'local_work',
-		meta = meta || '{"local_work": {"folder_name": "api"}}'::jsonb WHERE id = $1::int`, f.sourceID); err != nil {
+		meta = meta || '{"local_work": {"folder_name": "api"}}'::jsonb WHERE id = $1::uuid`, f.sourceID); err != nil {
 		t.Fatal(err)
 	}
 	row := f.fork(t, "7", "")
@@ -510,7 +510,7 @@ func TestForkKeepsAttachmentsReadableWhenTheSourceIsDeleted(t *testing.T) {
 	if code, _, raw := f.do(t, http.MethodDelete, "7", "/conversation/00000000-0000-0000-0000-000000000001/"+f.sourceUUID, ""); code != http.StatusOK && code != http.StatusNoContent {
 		t.Fatalf("delete the source answered %d: %s", code, raw)
 	}
-	request := httptest.NewRequest(http.MethodGet, "/attachments/1/"+forkUUID+"/notes.txt", nil)
+	request := httptest.NewRequest(http.MethodGet, "/attachments/00000000-0000-0000-0000-000000000001/"+forkUUID+"/notes.txt", nil)
 	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{UserID: "7"}))
 	recorder := httptest.NewRecorder()
 	f.router.ServeHTTP(recorder, request)
@@ -640,10 +640,10 @@ func TestForkAnswersTheCopiedMessagesAndAForkOfTheForkTakesThem(t *testing.T) {
 	}
 
 	// The source's answer is not a message of the fork; its copy is.
-	if code, _, raw := f.do(t, http.MethodPost, "7", "/fork/1/"+forkUUID, `{"message_id": "`+f.groups[1]+`"}`); code != http.StatusNotFound {
+	if code, _, raw := f.do(t, http.MethodPost, "7", "/fork/00000000-0000-0000-0000-000000000001/"+forkUUID, `{"message_id": "`+f.groups[1]+`"}`); code != http.StatusNotFound {
 		t.Fatalf("forking the fork at the source's answer answered %d: %s", code, raw)
 	}
-	code, second, raw := f.do(t, http.MethodPost, "7", "/fork/1/"+forkUUID, `{"message_id": "`+mapped[f.groups[1]]+`"}`)
+	code, second, raw := f.do(t, http.MethodPost, "7", "/fork/00000000-0000-0000-0000-000000000001/"+forkUUID, `{"message_id": "`+mapped[f.groups[1]]+`"}`)
 	if code != http.StatusCreated {
 		t.Fatalf("forking the fork at the copied answer answered %d: %s", code, raw)
 	}
@@ -772,7 +772,7 @@ func TestForkCopiesTheLaterRepliesAndSwarmChildrenOfTheCopiedMessages(t *testing
 	if _, err := f.pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = TRUE WHERE uuid = $1::uuid`, late); err != nil {
 		t.Fatal(err)
 	}
-	code, decoded, raw := f.do(t, http.MethodPost, "7", "/fork/1/"+f.sourceUUID, `{"message_id": "`+f.groups[1]+`"}`)
+	code, decoded, raw := f.do(t, http.MethodPost, "7", "/fork/00000000-0000-0000-0000-000000000001/"+f.sourceUUID, `{"message_id": "`+f.groups[1]+`"}`)
 	if code != http.StatusConflict || decoded["error"] != "fork_point_unsettled" {
 		t.Fatalf("a fork with a streaming later reply answered %d: %s", code, raw)
 	}
@@ -830,7 +830,7 @@ func TestAFailedForkDeletesTheObjectUnderTheKeyTheStoreWrote(t *testing.T) {
 	handler := conversations.NewHandler(f.repo).WithPool(f.pool).WithObjectStore(objects).WithAttachmentStore(failingRows{f.attachments})
 	router := chi.NewRouter()
 	router.Post("/fork/{projectID}/{conversationID}", handler.Fork)
-	request := httptest.NewRequest(http.MethodPost, "/fork/1/"+f.sourceUUID, nil)
+	request := httptest.NewRequest(http.MethodPost, "/fork/00000000-0000-0000-0000-000000000001/"+f.sourceUUID, nil)
 	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{UserID: "7"}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)

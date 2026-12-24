@@ -141,7 +141,7 @@ func TestAuthorMemorySettingsRoundTrip(t *testing.T) {
 			"enable_summarization":     false,
 			"summary_instructions":     "Keep it short",
 			"summary_model_name":       "gpt-4o-mini",
-			"summary_model_project_id": 3,
+			"summary_model_project_id": socialProject(3).String(),
 			"summary_trigger_ratio":    0.8,
 			"target_summary_tokens":    1024,
 		},
@@ -166,7 +166,7 @@ func TestAuthorMemorySettingsRoundTrip(t *testing.T) {
 		"enable_summarization":     false,
 		"summary_instructions":     "Keep it short",
 		"summary_model_name":       "gpt-4o-mini",
-		"summary_model_project_id": float64(3),
+		"summary_model_project_id": socialProject(3).String(),
 		"summary_trigger_ratio":    0.8,
 		"target_summary_tokens":    float64(1024),
 	} {

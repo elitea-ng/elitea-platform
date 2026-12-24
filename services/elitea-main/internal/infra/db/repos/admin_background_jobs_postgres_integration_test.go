@@ -36,8 +36,17 @@ func seedExecutionJob(
 	executionID, capabilityID, state, desiredState string, projectID int64,
 ) {
 	t.Helper()
+	seedExecutionJobFor(t, pool, executionID, capabilityID, state, desiredState, objectids.ProjectIDFromTestNumber(uint64(projectID)))
+}
+
+// seedExecutionJobFor is seedExecutionJob for a project given as an id (the
+// tests that audit use auditedProject).
+func seedExecutionJobFor(
+	t *testing.T, pool *pgxpool.Pool,
+	executionID, capabilityID, state, desiredState string, project objectids.ProjectID,
+) {
+	t.Helper()
 	bundleID := "bundle-" + executionID
-	project := objectids.ProjectIDFromTestNumber(uint64(projectID))
 	if _, err := pool.Exec(t.Context(), `
 INSERT INTO elitea_runtime.input_bundles (
     input_bundle_id, immutable_version, media_type, resource_project_id,

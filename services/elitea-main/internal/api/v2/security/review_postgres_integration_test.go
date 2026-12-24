@@ -56,8 +56,8 @@ func TestEachStateWritesARowAndTheNewestIsTheState(t *testing.T) {
 	}
 	var rows int
 	if err := pool.QueryRow(context.Background(),
-		`SELECT count(*) FROM elitea_runtime.security_signal_reviews WHERE signal_id = $1 AND project_id = 7 AND reviewer_user_id = 42`,
-		signal.ID).Scan(&rows); err != nil || rows != 3 {
+		`SELECT count(*) FROM elitea_runtime.security_signal_reviews WHERE signal_id = $1 AND project_id = $2 AND reviewer_user_id = 42`,
+		signal.ID, objectids.ProjectIDFromTestNumber(7)).Scan(&rows); err != nil || rows != 3 {
 		t.Fatalf("%d review rows (%v), want 3", rows, err)
 	}
 	// An action that is not a state change keeps the newest state.
@@ -156,7 +156,7 @@ func TestAFalsePositiveLeavesTheOverviewCountsAndTheOpenHighFigure(t *testing.T)
 		t.Fatalf("open high %d, want 2 (the acknowledged and the new one)", after.OpenHighSeverity)
 	}
 	for _, p := range after.TopProjects {
-		if objectids.ProjectID(p.ProjectID) == objectids.ProjectIDFromTestNumber(uint64(7)) && p.Count != 1 {
+		if p.ProjectID != nil && *p.ProjectID == objectids.ProjectIDFromTestNumber(uint64(7)) && p.Count != 1 {
 			t.Fatalf("project 7 counts %d, want 1 without its false positive", p.Count)
 		}
 	}

@@ -71,7 +71,7 @@ func monitoringRunRequest(trigger string) agentmonitoring.RunRequest {
 func TestMonitoringRunReadsOnlyUnderConsentAndStoresNoRawValue(t *testing.T) {
 	f := newMonitoringFixture(t)
 	f.legacyTables()
-	f.exec(`INSERT INTO p_00000000000040008000000000000001.applications (id, name, owner_id, created_at, updated_at) VALUES ('00000000-0000-4000-8000-000000000003', 'Triage', '00000000-0000-4000-8000-000000000001', (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc')) ON CONFLICT (id) DO NOTHING`)
+	f.exec(`INSERT INTO p_00000000000040008000000000000001.applications (id, name, owner_id, created_at, updated_at) VALUES ('00000000-0000-0000-0000-000000000003', 'Triage', '00000000-0000-4000-8000-000000000001', (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc')) ON CONFLICT (id) DO NOTHING`)
 	f.seedEligible(func(i int) string {
 		return fmt.Sprintf("Write to maria.s%d@acme-corp.io or call +1 415 555 01%02d. Key ghp_abcdefghijklmnopqrstuvwxyz012345678%d", i, i, i)
 	})
@@ -96,7 +96,7 @@ func TestMonitoringRunReadsOnlyUnderConsentAndStoresNoRawValue(t *testing.T) {
 		t.Fatalf("without consent: %d judge calls, %d runs, %d results", len(judge.prompts), count("monitoring_runs"), count("monitoring_turn_results"))
 	}
 	var reason string
-	f.scan(&reason, `SELECT not_evaluated_reason FROM elitea_lifecycle.monitored_agents WHERE tenant_project_id = '00000000-0000-4000-8000-000000000001' AND application_id = '00000000-0000-4000-8000-000000000003'`)
+	f.scan(&reason, `SELECT not_evaluated_reason FROM elitea_lifecycle.monitored_agents WHERE tenant_project_id = '00000000-0000-4000-8000-000000000001' AND application_id = '00000000-0000-0000-0000-000000000003'`)
 	if reason != agentmonitoring.ReasonConsentMissing {
 		t.Fatalf("the reason recorded on the watch row = %q", reason)
 	}
@@ -164,7 +164,7 @@ func TestMonitoringRunReadsOnlyUnderConsentAndStoresNoRawValue(t *testing.T) {
 func TestMonitoringRunStopsAtTheProjectsDailyCap(t *testing.T) {
 	f := newMonitoringFixture(t)
 	f.legacyTables()
-	f.exec(`INSERT INTO p_00000000000040008000000000000001.applications (id, name, owner_id, created_at, updated_at) VALUES ('00000000-0000-4000-8000-000000000003', 'Triage', '00000000-0000-4000-8000-000000000001', (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc')) ON CONFLICT (id) DO NOTHING`)
+	f.exec(`INSERT INTO p_00000000000040008000000000000001.applications (id, name, owner_id, created_at, updated_at) VALUES ('00000000-0000-0000-0000-000000000003', 'Triage', '00000000-0000-4000-8000-000000000001', (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc')) ON CONFLICT (id) DO NOTHING`)
 	f.seedEligible(func(i int) string { return fmt.Sprintf("A%d", i) })
 	judge := &promptJudge{}
 	runner, watch, runs := runnerOverDatabase(t, f, judge, 50)
@@ -174,7 +174,7 @@ func TestMonitoringRunStopsAtTheProjectsDailyCap(t *testing.T) {
 	grantedBeforeTheTurns(f)
 	// The project already judged 47 turns today, in another agent's run.
 	f.exec(`INSERT INTO p_00000000000040008000000000000001.monitoring_runs (application_id, application_version_id, mode, status, judged_count, finished_at)
-VALUES ('00000000-0000-4000-8000-000000000004', '00000000-0000-4000-8000-000000000009', 'history', 'finished', 47, now())`)
+VALUES ('00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000009', 'history', 'finished', 47, now())`)
 	second, err := runner.Run(t.Context(), monitoringRunRequest(agentmonitoring.TriggerScheduled))
 	if err != nil || second.Judged != 3 || second.Status != agentmonitoring.RunFinished || len(judge.prompts) != 3 {
 		t.Fatalf("three turns of room: %+v err = %v judge calls = %d", second, err, len(judge.prompts))
@@ -235,7 +235,7 @@ func (j *hookJudge) Complete(context.Context, string) (string, error) {
 func TestAFinishedRunKeepsAReasonRecordedSinceItStarted(t *testing.T) {
 	f := newMonitoringFixture(t)
 	f.legacyTables()
-	f.exec(`INSERT INTO p_00000000000040008000000000000001.applications (id, name, owner_id, created_at, updated_at) VALUES ('00000000-0000-4000-8000-000000000003', 'Triage', '00000000-0000-4000-8000-000000000001', (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc')) ON CONFLICT (id) DO NOTHING`)
+	f.exec(`INSERT INTO p_00000000000040008000000000000001.applications (id, name, owner_id, created_at, updated_at) VALUES ('00000000-0000-0000-0000-000000000003', 'Triage', '00000000-0000-4000-8000-000000000001', (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc')) ON CONFLICT (id) DO NOTHING`)
 	f.seedEligible(func(i int) string { return fmt.Sprintf("Answer %d", i) })
 	judge := &hookJudge{}
 	runner, watch, _ := runnerOverDatabase(t, f, judge, 500)
@@ -270,7 +270,7 @@ func TestAFinishedRunKeepsAReasonRecordedSinceItStarted(t *testing.T) {
 func TestStartsAtTheSameTimeSpendTheCapOnceAndRunAnAgentOnce(t *testing.T) {
 	f := newMonitoringFixture(t)
 	f.legacyTables()
-	f.exec(`INSERT INTO p_00000000000040008000000000000001.applications (id, name, owner_id, created_at, updated_at) VALUES ('00000000-0000-4000-8000-000000000003', 'A', '00000000-0000-4000-8000-000000000001', (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc')), ('00000000-0000-4000-8000-000000000004', 'B', '00000000-0000-4000-8000-000000000001', (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc')), ('00000000-0000-4000-8000-000000000005', 'C', '00000000-0000-4000-8000-000000000001', (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc')), ('00000000-0000-4000-8000-000000000006', 'D', '00000000-0000-4000-8000-000000000001', (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc')) ON CONFLICT (id) DO NOTHING`)
+	f.exec(`INSERT INTO p_00000000000040008000000000000001.applications (id, name, owner_id, created_at, updated_at) VALUES ('00000000-0000-0000-0000-000000000003', 'A', '00000000-0000-4000-8000-000000000001', (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc')), ('00000000-0000-0000-0000-000000000004', 'B', '00000000-0000-4000-8000-000000000001', (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc')), ('00000000-0000-0000-0000-000000000005', 'C', '00000000-0000-4000-8000-000000000001', (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc')), ('00000000-0000-0000-0000-000000000006', 'D', '00000000-0000-4000-8000-000000000001', (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc')) ON CONFLICT (id) DO NOTHING`)
 	runs, err := NewMonitoringRunStore(f.pool, newWatchStore(t, f))
 	if err != nil {
 		t.Fatal(err)
@@ -352,7 +352,7 @@ func TestStartsAtTheSameTimeSpendTheCapOnceAndRunAnAgentOnce(t *testing.T) {
 func TestTwoServersStartingTheSameAgentRunItOnce(t *testing.T) {
 	f := newMonitoringFixture(t)
 	f.legacyTables()
-	f.exec(`INSERT INTO p_00000000000040008000000000000001.applications (id, name, owner_id, created_at, updated_at) VALUES ('00000000-0000-4000-8000-000000000003', 'Triage', '00000000-0000-4000-8000-000000000001', (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc')) ON CONFLICT (id) DO NOTHING`)
+	f.exec(`INSERT INTO p_00000000000040008000000000000001.applications (id, name, owner_id, created_at, updated_at) VALUES ('00000000-0000-0000-0000-000000000003', 'Triage', '00000000-0000-4000-8000-000000000001', (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc')) ON CONFLICT (id) DO NOTHING`)
 	f.seedEligible(func(i int) string { return fmt.Sprintf("A%d", i) })
 	judge := &promptJudge{}
 	first, watch, runs := runnerOverDatabase(t, f, judge, 500)
@@ -388,7 +388,7 @@ func TestTwoServersStartingTheSameAgentRunItOnce(t *testing.T) {
 	f.exec(`DELETE FROM p_00000000000040008000000000000001.monitoring_runs WHERE trigger = 'on_demand'`)
 
 	// The list's last saver is the actor of every agent of the project.
-	f.exec(`INSERT INTO p_00000000000040008000000000000001.applications (id, name, owner_id, created_at, updated_at) VALUES ('00000000-0000-4000-8000-000000000004', 'Other', '00000000-0000-4000-8000-000000000001', (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc')) ON CONFLICT (id) DO NOTHING`)
+	f.exec(`INSERT INTO p_00000000000040008000000000000001.applications (id, name, owner_id, created_at, updated_at) VALUES ('00000000-0000-0000-0000-000000000004', 'Other', '00000000-0000-4000-8000-000000000001', (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc')) ON CONFLICT (id) DO NOTHING`)
 	if _, _, err := watch.SaveAgent(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(4), agentmonitoring.ModeHistory, 8, 25); err != nil {
 		t.Fatal(err)
 	}
@@ -403,7 +403,7 @@ func TestTwoServersStartingTheSameAgentRunItOnce(t *testing.T) {
 	if err != nil || len(ghost) != 1 || !reflect.DeepEqual(ghost[0], agentmonitoring.Target{ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), Mode: "history", Actor: 7}) {
 		t.Fatalf("targets with a deleted agent's row = %+v err = %v", ghost, err)
 	}
-	f.exec(`DELETE FROM elitea_lifecycle.monitored_agents WHERE application_id = '00000000-0000-4000-8000-000000000004'`)
+	f.exec(`DELETE FROM elitea_lifecycle.monitored_agents WHERE application_id = '00000000-0000-0000-0000-000000000004'`)
 	targets, err := watch.Targets(t.Context())
 	if err != nil || len(targets) != 1 || !reflect.DeepEqual(targets[0], agentmonitoring.Target{ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), Mode: "history", Actor: 7}) {
 		t.Fatalf("targets = %+v err = %v", targets, err)
@@ -422,8 +422,8 @@ func TestTwoServersStartingTheSameAgentRunItOnce(t *testing.T) {
 func TestAPipelineCannotBeWatched(t *testing.T) {
 	f := newMonitoringFixture(t)
 	watch := newWatchStore(t, f)
-	f.exec(`INSERT INTO p_00000000000040008000000000000001.applications (id, name, owner_id, created_at, updated_at) VALUES ('00000000-0000-4000-8000-000000000003', 'Agent', '00000000-0000-4000-8000-000000000001', (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc')), ('00000000-0000-4000-8000-000000000006', 'Flow', '00000000-0000-4000-8000-000000000001', (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc')) ON CONFLICT (id) DO NOTHING`)
-	f.exec(`INSERT INTO p_00000000000040008000000000000001.application_versions (application_id, agent_type, created_at) VALUES ('00000000-0000-4000-8000-000000000003', 'openai', (now() AT TIME ZONE 'utc')), ('00000000-0000-4000-8000-000000000006', 'pipeline', (now() AT TIME ZONE 'utc'))`)
+	f.exec(`INSERT INTO p_00000000000040008000000000000001.applications (id, name, owner_id, created_at, updated_at) VALUES ('00000000-0000-0000-0000-000000000003', 'Agent', '00000000-0000-4000-8000-000000000001', (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc')), ('00000000-0000-0000-0000-000000000006', 'Flow', '00000000-0000-4000-8000-000000000001', (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc')) ON CONFLICT (id) DO NOTHING`)
+	f.exec(`INSERT INTO p_00000000000040008000000000000001.application_versions (application_id, agent_type, created_at) VALUES ('00000000-0000-0000-0000-000000000003', 'openai', (now() AT TIME ZONE 'utc')), ('00000000-0000-0000-0000-000000000006', 'pipeline', (now() AT TIME ZONE 'utc'))`)
 	if _, _, err := watch.SaveAgent(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(3), agentmonitoring.ModeHistory, 7, 25); err != nil {
 		t.Fatalf("an agent: %v", err)
 	}
@@ -431,7 +431,7 @@ func TestAPipelineCannotBeWatched(t *testing.T) {
 		t.Fatalf("a pipeline: err = %v", err)
 	}
 	var n int
-	f.scan(&n, `SELECT count(*) FROM elitea_lifecycle.monitored_agents WHERE application_id = '00000000-0000-4000-8000-000000000006'`)
+	f.scan(&n, `SELECT count(*) FROM elitea_lifecycle.monitored_agents WHERE application_id = '00000000-0000-0000-0000-000000000006'`)
 	if n != 0 {
 		t.Fatalf("a pipeline row was written")
 	}
@@ -505,7 +505,7 @@ func TestRunFiguresCarryNoTextAndTheTextIsReadOnlyThroughItsOwnAgent(t *testing.
 	var turnID int64
 	f.scan(&turnID, `INSERT INTO p_00000000000040008000000000000001.monitoring_turn_results (run_id, conversation_id, conversation_uuid, question_group_uuid,
   response_group_uuid, text_digest, answering_version_id, label, status, score, rationale)
-VALUES ($1, '00000000-0000-4000-8000-000000000001', gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), decode(repeat('ab', 32), 'hex'), '00000000-0000-4000-8000-000000000009', 'User 1', 'ok', 80, $2) RETURNING id`, row.ID, text)
+VALUES ($1, '00000000-0000-0000-0000-000000000001', gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), decode(repeat('ab', 32), 'hex'), '00000000-0000-0000-0000-000000000009', 'User 1', 'ok', 80, $2) RETURNING id`, row.ID, text)
 
 	detail, err := watch.RunDetail(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(3), row.ID)
 	if err != nil || len(detail.Turns) != 1 || !detail.Turns[0].HasText || detail.Turns[0].Label != "User 1" {
@@ -627,7 +627,7 @@ func TestAnAbandonedRunIsEndedAndItsAgentCanRunAgain(t *testing.T) {
 	}
 	f.exec(`INSERT INTO p_00000000000040008000000000000001.monitoring_turn_results (run_id, conversation_id, conversation_uuid, question_group_uuid,
   response_group_uuid, text_digest, answering_version_id, label, status, score)
-VALUES ($1, '00000000-0000-4000-8000-000000000001', gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), decode(repeat('ab', 32), 'hex'), '00000000-0000-4000-8000-000000000009', 'User 1', 'ok', 80)`, started.ID)
+VALUES ($1, '00000000-0000-0000-0000-000000000001', gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), decode(repeat('ab', 32), 'hex'), '00000000-0000-0000-0000-000000000009', 'User 1', 'ok', 80)`, started.ID)
 	if _, err := runs.StartRun(t.Context(), agentmonitoring.NewRun{
 		ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(9), Mode: "history", Trigger: "on_demand", Want: 50, DailyCap: 500,
 		Day: time.Now().UTC().Truncate(24 * time.Hour), Min: 3,

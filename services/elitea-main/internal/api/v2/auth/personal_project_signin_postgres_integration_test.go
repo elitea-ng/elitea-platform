@@ -40,6 +40,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -109,7 +110,8 @@ func TestEightConcurrentFirstSignInsGetEightPersonalProjects(t *testing.T) {
 		require.NoError(t, err)
 		var owned int
 		for rows.Next() {
-			var projectID, ownerID int64
+			var projectID objectids.ProjectID
+			var ownerID int64
 			var created bool
 			require.NoError(t, rows.Scan(&projectID, &ownerID, &created))
 			require.Equal(t, userID, ownerID, "%s is owned by user %d, not by %s", name, ownerID, email)

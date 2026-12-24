@@ -37,7 +37,7 @@ func TestSkillListRowsAndReadsCarryTheTrustState(t *testing.T) {
 		}
 	}
 	// The text of 1103 changes after it was trusted: a new revision, untrusted again.
-	if _, err := pool.Exec(context.Background(), `UPDATE p_00000000000000000000000000000001.skill_versions SET instructions = 'New steps' WHERE skill_id = 1103`); err != nil {
+	if _, err := pool.Exec(context.Background(), `UPDATE p_00000000000000000000000000000001.skill_versions SET instructions = 'New steps' WHERE skill_id = '00000000-0000-0000-0000-000000001103'`); err != nil {
 		t.Fatal(err)
 	}
 	// A revoked decision trusts nothing.
@@ -101,12 +101,7 @@ func TestSkillListRowsAndReadsCarryTheTrustState(t *testing.T) {
 func seedListedSkill(t *testing.T, pool *pgxpool.Pool, id int, name, instructions, meta string) {
 	t.Helper()
 	ctx := context.Background()
-	// The seed meta names numbers; the stored forms are GUID text.
-	meta = trustMetaNumber.ReplaceAllStringFunc(meta, func(m string) string {
-		parts := trustMetaNumber.FindStringSubmatch(m)
-		n, _ := strconv.ParseUint(parts[2], 10, 64)
-		return `"` + parts[1] + `": "` + objectids.FromTestNumber[objectids.ObjectID](n).String() + `"`
-	})
+	meta = trustMetaGUIDs(meta)
 	skill := objectids.SkillIDFromTestNumber(uint64(id))
 	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, owner_id, author_id, created_at) VALUES ($1, $2, 'd', '00000000-0000-0000-0000-000000000001', 1, (now() AT TIME ZONE 'utc'))`, skill, name); err != nil {
 		t.Fatalf("seed skill %d: %v", id, err)

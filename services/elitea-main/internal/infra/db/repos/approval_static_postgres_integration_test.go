@@ -7,7 +7,6 @@ package repos
 import (
 	"context"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"strings"
 	"testing"
@@ -35,12 +34,12 @@ func (h *interruptHarness) pauseStaticResponse(responseID string) rootPauseOutco
 		h.t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(h.t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
+	if err := tenant.BindProject(h.t.Context(), tx, tenant.Project{ID: auditedProject}); err != nil {
 		h.t.Fatal(err)
 	}
 	executor := pgxExecutor{queryer: tx}
 	expected := outputapp.ExpectedAgentExecution{
-		ProjectionProjectID: "00000000-0000-0000-0000-000000000001", ExecutionID: executionID, ClientMessageID: responseID,
+		ProjectionProjectID: "00000000-0000-4000-8000-000000000001", ExecutionID: executionID, ClientMessageID: responseID,
 		ClientStreamID: h.conversationUUID(),
 	}
 	outcome, err := projectStaticApprovalPause(h.t.Context(), executor, expected, &message)
@@ -76,7 +75,7 @@ WHERE id = $1`, groupID, executionID, proof); err != nil {
 }
 
 func TestApprovalLedgerStaticPauseRecordsItsPauseRow(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	if outcome := h.pauseStaticResponse(response); outcome != rootPauseWaits {
 		t.Fatalf("outcome = %v", outcome)
@@ -92,7 +91,7 @@ func TestApprovalLedgerStaticPauseRecordsItsPauseRow(t *testing.T) {
 	if meta := h.responseMeta(response); meta["pipeline_static_v1"] == nil {
 		t.Fatalf("an attended static pause stays continuable: %v", meta)
 	}
-	assertApprovalAudit(t, h.pool, 1, rows)
+	assertApprovalAudit(t, h.pool, auditedProject, rows)
 }
 
 // A scheduled pipeline with interrupt_before used to wait forever: now it
@@ -105,7 +104,7 @@ func TestApprovalLedgerStaticPauseUnattendedFailsForFailAndSkip(t *testing.T) {
 			name = "default"
 		}
 		t.Run(name, func(t *testing.T) {
-			h := newInterruptHarness(t)
+			h := newInterruptHarnessIn(t, auditedProject)
 			response := h.newResponse()
 			h.makeUnattended(response, "schedule")
 			if policy != "" {
@@ -132,13 +131,13 @@ func TestApprovalLedgerStaticPauseUnattendedFailsForFailAndSkip(t *testing.T) {
 WHERE execution_id = $1`, h.executions[response]).Scan(&queued); err != nil || queued != 0 {
 				t.Fatalf("a failed static pause queues no intent: %d %v", queued, err)
 			}
-			assertApprovalAudit(t, h.pool, 1, rows)
+			assertApprovalAudit(t, h.pool, auditedProject, rows)
 		})
 	}
 }
 
 func TestApprovalLedgerStaticPauseUnattendedNotifyAndWaitThenContinue(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	h.makeUnattended(response, "schedule")
 	h.setRunPolicy("notify_and_wait")
@@ -152,14 +151,14 @@ func TestApprovalLedgerStaticPauseUnattendedNotifyAndWaitThenContinue(t *testing
 	// The owner continues the pause: the continuation writes the decision
 	// row and ends the wait intent.
 	turn := agentexecutionapp.CurrentContinueTurn{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 8, ConversationUUID: h.conversationUUID(), ResponseMessageID: response,
+		ProjectID: auditedProject, ActorUserID: 8, ConversationUUID: h.conversationUUID(), ResponseMessageID: response,
 	}
 	tx, err := h.pool.Begin(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: auditedProject}); err != nil {
 		t.Fatal(err)
 	}
 	executor := pgxExecutor{queryer: tx}
@@ -181,7 +180,7 @@ func TestApprovalLedgerStaticPauseUnattendedNotifyAndWaitThenContinue(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: auditedProject}); err != nil {
 		t.Fatal(err)
 	}
 	executor = pgxExecutor{queryer: tx}
@@ -209,14 +208,14 @@ WHERE execution_id = $1 AND interrupt_id = $2`, h.executions[response], staticLe
 	if state != "DONE" {
 		t.Fatalf("wait intent state = %s", state)
 	}
-	assertApprovalAudit(t, h.pool, 1, rows)
+	assertApprovalAudit(t, h.pool, auditedProject, rows)
 }
 
 // An unattended static pause with notify_and_wait that nobody continues
 // expires as a HITL pause does: the timed_out row, the typed error, and the
 // static proof removed so the pause cannot be continued.
 func TestApprovalLedgerStaticPauseUnattendedWaitTimesOut(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	h.makeUnattended(response, "schedule")
 	h.setRunPolicy("notify_and_wait")
@@ -252,11 +251,11 @@ WHERE execution_id = $1`, h.executions[response])
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: auditedProject}); err != nil {
 		t.Fatal(err)
 	}
 	turn := agentexecutionapp.CurrentContinueTurn{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 8, ConversationUUID: h.conversationUUID(), ResponseMessageID: response,
+		ProjectID: auditedProject, ActorUserID: 8, ConversationUUID: h.conversationUUID(), ResponseMessageID: response,
 	}
 	if err := recordStaticApprovalDecisions(t.Context(), pgxExecutor{queryer: tx}, turn, h.executions[response],
 		[]string{staticLedgerPauseID}); !errors.Is(err, agentexecutionapp.ErrCurrentAgentHITLAlreadyResolved) {
@@ -265,14 +264,14 @@ WHERE execution_id = $1`, h.executions[response])
 	if again, err := store.ExpireUnattendedWaits(t.Context(), 16); err != nil || again != 0 {
 		t.Fatalf("second pass expired=%d err=%v", again, err)
 	}
-	assertApprovalAudit(t, h.pool, 1, rows)
+	assertApprovalAudit(t, h.pool, auditedProject, rows)
 }
 
 // A 0157 card carries the worker's digest of the unmasked arguments in
 // display.argument_digest: the pause and decision rows record it. A card
 // from an earlier worker has none, and its rows record none.
 func TestApprovalLedgerCardRecordsTheWorkerDigest(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	digest := "sha256:" + strings.Repeat("3", 64)
 	response := h.newResponse()
 	key, raw := h.card("fanout-interrupt-card-v1.json", func(card map[string]any) {
@@ -304,5 +303,5 @@ func TestApprovalLedgerCardRecordsTheWorkerDigest(t *testing.T) {
 	if rows[0].Digest != digest || rows[1].Digest != digest {
 		t.Fatalf("card digests = %q, %q", rows[0].Digest, rows[1].Digest)
 	}
-	assertApprovalAudit(t, h.pool, 1, rows)
+	assertApprovalAudit(t, h.pool, auditedProject, rows)
 }

@@ -87,7 +87,7 @@ const goodNote = "switching on for the quarterly review"
 // Enforce to Audit only needs a second person, lowers the mode, raises the
 // weakening signal in the same transaction, and tells the replicas.
 func TestPostgresModeChangeLowerNeedsASecondPersonAndSignalsTheWeakening(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	seedMode(t, ctx, pool, profile.ModeEnforce)
@@ -144,7 +144,7 @@ WHERE event->'data'->>'action' = $1 AND event::text LIKE '%control_disabled:cred
 // Off to Audit only is applied by the proposal itself; declining and
 // cancelling end a request without moving the mode; a request expires.
 func TestPostgresModeChangeOffToAuditCancelDeclineAndExpiry(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	seedMode(t, ctx, pool, profile.ModeOff)
@@ -215,7 +215,7 @@ func TestPostgresModeChangeOffToAuditCancelDeclineAndExpiry(t *testing.T) {
 // The lock refuses a change; a blocking check refuses a rise but never a
 // move down; a rise to Enforce must acknowledge the would-deny count.
 func TestPostgresModeChangeLockPreflightAndAcknowledgement(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	seedMode(t, ctx, pool, profile.ModeAudit)
@@ -273,7 +273,7 @@ func TestPostgresModeChangeLockPreflightAndAcknowledgement(t *testing.T) {
 // Would-deny: one aggregate row per group, one audit event per group per 24
 // hours, and the list counts reasons.
 func TestPostgresWouldDenyAggregateWritesOneEventPerGroupPerDay(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	appender, err := securityaudit.NewPostgresAppender("elitea-main-test")
@@ -286,7 +286,7 @@ func TestPostgresWouldDenyAggregateWritesOneEventPerGroupPerDay(t *testing.T) {
 	}
 	now := time.Now().UTC()
 	store.now = func() time.Time { return now }
-	denied := WouldDeny{TenantProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(5), ToolkitID: objectids.ToolkitIDFromTestNumber(11), Reasons: []string{"credential_grant_missing", "toolkit_not_bound"}}
+	denied := WouldDeny{TenantProjectID: auditedProject, ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(5), ToolkitID: objectids.ToolkitIDFromTestNumber(11), Reasons: []string{"credential_grant_missing", "toolkit_not_bound"}}
 	for range 3 {
 		if err := store.Record(ctx, denied); err != nil {
 			t.Fatal(err)
@@ -310,7 +310,7 @@ func TestPostgresWouldDenyAggregateWritesOneEventPerGroupPerDay(t *testing.T) {
 	if n := events(); n != 2 {
 		t.Fatalf("events after a day: %d", n)
 	}
-	if err := store.Record(ctx, WouldDeny{TenantProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(5), ToolkitID: objectids.ToolkitIDFromTestNumber(12), Reasons: []string{"binding_not_active"}}); err != nil {
+	if err := store.Record(ctx, WouldDeny{TenantProjectID: auditedProject, ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(5), ToolkitID: objectids.ToolkitIDFromTestNumber(12), Reasons: []string{"binding_not_active"}}); err != nil {
 		t.Fatal(err)
 	}
 	page, err := store.List(ctx, WouldDenyFilter{Limit: 50})
@@ -331,7 +331,7 @@ func TestPostgresWouldDenyAggregateWritesOneEventPerGroupPerDay(t *testing.T) {
 // one-person Off to Audit only that was judged while the mode was Off must not
 // apply once the mode is Enforce: it would lower Enforce with one person.
 func TestPostgresModeChangeRefusesARequestJudgedAgainstAnOlderMode(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	seedMode(t, ctx, pool, profile.ModeEnforce)

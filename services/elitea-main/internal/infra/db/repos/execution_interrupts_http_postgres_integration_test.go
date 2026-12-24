@@ -29,7 +29,7 @@ func (interruptPrincipalValidator) ValidatePrincipal(_ context.Context, user aut
 }
 
 func TestExecutionInterruptHTTPAgainstPostgres(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	key := h.raise(response, "fanout-interrupt-card-v1.json")
 	route, err := agentexecutionapi.NewCurrentExecutionInterruptRoute(h.repo,
@@ -45,7 +45,7 @@ func TestExecutionInterruptHTTPAgainstPostgres(t *testing.T) {
 		route.ServeHTTP(w, req)
 		return w
 	}
-	base := "/api/v2/elitea_core/task/prompt_lib/1/" + response + "/interrupts"
+	base := "/api/v2/elitea_core/task/prompt_lib/00000000-0000-4000-8000-000000000001/" + response + "/interrupts"
 	decision := base + "/" + key + "/decision"
 	tabA := []byte(`{"action":"approve","expected_revision":1,"request_id":"` + strings.Repeat("a1", 32) + `","value":""}`)
 	tabB := []byte(`{"action":"block_with_comment","expected_revision":1,"request_id":"` + strings.Repeat("b2", 32) + `","value":"not now"}`)
@@ -59,7 +59,7 @@ func TestExecutionInterruptHTTPAgainstPostgres(t *testing.T) {
 		"outsider":      func() *httptest.ResponseRecorder { return call(interruptOutsider, http.MethodPost, decision, tabA) },
 		"foreign actor": func() *httptest.ResponseRecorder { return call(interruptForeigner, http.MethodPost, decision, tabA) },
 		"foreign project": func() *httptest.ResponseRecorder {
-			return call(interruptOwner, http.MethodPost, strings.Replace(decision, "/prompt_lib/1/", "/prompt_lib/2/", 1), tabA)
+			return call(interruptOwner, http.MethodPost, strings.Replace(decision, "/prompt_lib/00000000-0000-4000-8000-000000000001/", "/prompt_lib/00000000-0000-0000-0000-000000000002/", 1), tabA)
 		},
 		"outsider list": func() *httptest.ResponseRecorder { return call(interruptOutsider, http.MethodGet, base, nil) },
 	} {
@@ -116,7 +116,7 @@ func TestExecutionInterruptHTTPAgainstPostgres(t *testing.T) {
 // agent runtime (decision D3). Every refused caller leaves the card
 // unchanged; a token and a session of the same owner are treated alike.
 func TestExecutionInterruptPublicRouteAuthorizationMatrix(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	key := h.raise(response, "fanout-interrupt-card-v1.json")
 	route, err := agentexecutionapi.NewCurrentExecutionInterruptRoute(h.repo,
@@ -135,7 +135,7 @@ func TestExecutionInterruptPublicRouteAuthorizationMatrix(t *testing.T) {
 	}
 	h.exec(`INSERT INTO public.auth_core__token (id, uuid, user_id, name) VALUES
  (9007, gen_random_uuid()::text, 7, 'owner pat'), (9009, gen_random_uuid()::text, 9, 'outsider pat')`)
-	base := "/api/v2/elitea_core/task/prompt_lib/1/" + response + "/interrupts"
+	base := "/api/v2/elitea_core/task/prompt_lib/00000000-0000-4000-8000-000000000001/" + response + "/interrupts"
 	decision := base + "/" + key + "/decision"
 	call := func(authType string, actor int64, method, path string, body []byte) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, bytes.NewReader(body))
@@ -162,7 +162,7 @@ func TestExecutionInterruptPublicRouteAuthorizationMatrix(t *testing.T) {
 		path           string
 		list, decide   int
 	}
-	foreignProject := strings.Replace(base, "/prompt_lib/1/", "/prompt_lib/2/", 1)
+	foreignProject := strings.Replace(base, "/prompt_lib/00000000-0000-4000-8000-000000000001/", "/prompt_lib/00000000-0000-0000-0000-000000000002/", 1)
 	refused := []matrixCase{
 		{"unauthenticated", "", 0, base, http.StatusUnauthorized, http.StatusUnauthorized},
 		{"forged identity headers of the owner", "forged", interruptOwner, base, http.StatusUnauthorized, http.StatusUnauthorized},

@@ -21,8 +21,6 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/google/uuid"
-
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
@@ -106,12 +104,11 @@ type SeriesPoint struct {
 	Count       int64     `json:"count"`
 }
 
-// ProjectCount is one row of the top projects; the nil GUID is the platform
-// partition. The id is a plain GUID, not an object id, because an object id
-// refuses the nil GUID when it is read back.
+// ProjectCount is one row of the top projects; a null project_id is the
+// platform partition (the contract never sends the nil GUID out).
 type ProjectCount struct {
-	ProjectID uuid.UUID `json:"project_id"`
-	Count     int64     `json:"count"`
+	ProjectID *objectids.ProjectID `json:"project_id"`
+	Count     int64                `json:"count"`
 }
 
 // AgentCount is one row of the top agents (the agent's application id, as

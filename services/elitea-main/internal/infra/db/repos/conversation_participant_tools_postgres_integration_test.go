@@ -28,57 +28,43 @@ package repos
 import (
 	"context"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
-// seedToolkitTables creates the two legacy-owned tables the enrichment reads.
+// seedToolkitTables is kept for the callers: the converted tenant schema already
+// owns `elitea_tools` and `entity_tool_mapping`, so there is nothing to create.
 func seedToolkitTables(t *testing.T, repo *ConversationsRepo) {
 	t.Helper()
-	if _, err := repo.pool.Exec(context.Background(), `
-CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.elitea_tools (
-    id SERIAL PRIMARY KEY,
-    name VARCHAR(128) NOT NULL,
-    type VARCHAR(64) NOT NULL,
-    description TEXT,
-    owner_id INTEGER NOT NULL,
-    author_id INTEGER NOT NULL,
-    settings JSONB DEFAULT '{}'::jsonb
-);
-CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.entity_tool_mapping (
-    id SERIAL PRIMARY KEY,
-    entity_version_id INTEGER NOT NULL,
-    entity_id INTEGER NOT NULL DEFAULT 0,
-    entity_type VARCHAR(50) NOT NULL,
-    tool_id INTEGER NOT NULL REFERENCES p_00000000000000000000000000000001.elitea_tools(id) ON DELETE CASCADE,
-    selected_tools JSONB DEFAULT '[]'::jsonb
-)`); err != nil {
-		t.Fatalf("seed the toolkit tables: %v", err)
-	}
 }
 
+// toolVersion is the agent version with the test number n, as text.
+func toolVersion(n uint64) string { return objectids.ApplicationVersionIDFromTestNumber(n).String() }
+
 // attachToolkits attaches the named toolkits to one agent version.
-func attachToolkits(t *testing.T, repo *ConversationsRepo, versionID int, toolkits map[string]string) {
+func attachToolkits(t *testing.T, repo *ConversationsRepo, versionID string, toolkits map[string]string) {
 	t.Helper()
 	ctx := context.Background()
 	for toolkitName, toolkitType := range toolkits {
-		var toolID int
+		var toolID string
 		if err := repo.pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, description, owner_id, author_id)
-VALUES ($1, $2, '', 1, 1) RETURNING id`, toolkitName, toolkitType).Scan(&toolID); err != nil {
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, description, owner_id, author_id, created_at)
+VALUES ($1, $2, '', '00000000-0000-0000-0000-000000000001', 1, now() AT TIME ZONE 'UTC') RETURNING id::text`, toolkitName, toolkitType).Scan(&toolID); err != nil {
 			t.Fatalf("seed toolkit %s: %v", toolkitName, err)
 		}
 		if _, err := repo.pool.Exec(ctx, `
-INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, created_at) VALUES ($1, 1, 'agent', $2, '["read"]'::jsonb, now() AT TIME ZONE 'UTC')`, versionID, toolID); err != nil {
+INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, created_at) VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', 'agent', $2::uuid, '["read"]'::jsonb, now() AT TIME ZONE 'UTC')`, versionID, toolID); err != nil {
 			t.Fatalf("attach toolkit %s: %v", toolkitName, err)
 		}
 	}
 }
 
-func attachAgentParticipant(t *testing.T, repo *ConversationsRepo, conversationID, agentName string, entityID int, settings map[string]any) {
+func attachAgentParticipant(t *testing.T, repo *ConversationsRepo, conversationID, agentName string, entityID uint64, settings map[string]any) {
 	t.Helper()
 	ensureApplicationCompositionColumns(t, repo)
 	body := map[string]any{
 		"entity_name": "application",
-		"entity_meta": map[string]any{"id": entityID, "project_id": 1, "name": agentName},
+		"entity_meta": map[string]any{"id": objectids.ApplicationIDFromTestNumber(entityID).String(), "project_id": "00000000-0000-0000-0000-000000000001", "name": agentName},
 	}
 	if settings != nil {
 		body["entity_settings"] = settings
@@ -124,7 +110,7 @@ func TestAnAgentParticipantCarriesItsResolvedToolList(t *testing.T) {
 	conversationID := seedConversation(t, repo)
 	seedToolkitTables(t, repo)
 
-	const versionID = 4100
+	versionID := toolVersion(4100)
 	attachToolkits(t, repo, versionID, map[string]string{
 		"jira board":  "jira",
 		"the sources": "github",
@@ -172,10 +158,10 @@ func TestAnAgentParticipantIsEnrichedFromItsOwnVersion(t *testing.T) {
 	conversationID := seedConversation(t, repo)
 	seedToolkitTables(t, repo)
 
-	attachToolkits(t, repo, 4100, map[string]string{"jira board": "jira"})
-	attachToolkits(t, repo, 4200, map[string]string{"the sources": "github"})
-	attachAgentParticipant(t, repo, conversationID, "first agent", 42, map[string]any{"version_id": 4100})
-	attachAgentParticipant(t, repo, conversationID, "second agent", 43, map[string]any{"version_id": "4200"})
+	attachToolkits(t, repo, toolVersion(4100), map[string]string{"jira board": "jira"})
+	attachToolkits(t, repo, toolVersion(4200), map[string]string{"the sources": "github"})
+	attachAgentParticipant(t, repo, conversationID, "first agent", 42, map[string]any{"version_id": toolVersion(4100)})
+	attachAgentParticipant(t, repo, conversationID, "second agent", 43, map[string]any{"version_id": toolVersion(4200)})
 
 	byName := participantsByName(t, repo, conversationID, 2)
 	first := participantTools(t, byName["first agent"])
@@ -198,16 +184,16 @@ func TestAParticipantWithoutAVersionStillLoads(t *testing.T) {
 	conversationID := seedConversation(t, repo)
 	seedToolkitTables(t, repo)
 
-	attachToolkits(t, repo, 4100, map[string]string{"a toolkit": "github"})
+	attachToolkits(t, repo, toolVersion(4100), map[string]string{"a toolkit": "github"})
 	attachAgentParticipant(t, repo, conversationID, "healthy agent", 44,
-		map[string]any{"version_id": 4100})
+		map[string]any{"version_id": toolVersion(4100)})
 	// Settings with no version at all…
 	attachAgentParticipant(t, repo, conversationID, "settings-less agent", 45,
 		map[string]any{"chat_settings": map[string]any{"temperature": 0.1}})
 	// …and settings naming a version that has nothing attached, which is also
 	// what a version that has been deleted looks like from here.
 	attachAgentParticipant(t, repo, conversationID, "empty agent", 46,
-		map[string]any{"version_id": 99_000})
+		map[string]any{"version_id": toolVersion(99000)})
 
 	byName := participantsByName(t, repo, conversationID, 3)
 	if tools := participantTools(t, byName["healthy agent"]); len(tools) != 1 {
@@ -236,9 +222,14 @@ func TestParticipantsLoadWhereTheToolkitTablesDoNotExist(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	repo := NewConversationsRepo(pool)
 	conversationID := seedConversation(t, repo)
+	// The converted tenant owns both tables; drop them to be the deployment
+	// this test names, one with chat tables and no toolkit tables.
+	if _, err := pool.Exec(t.Context(), `DROP TABLE p_00000000000000000000000000000001.entity_tool_mapping, p_00000000000000000000000000000001.elitea_tools CASCADE`); err != nil {
+		t.Fatal(err)
+	}
 
 	attachAgentParticipant(t, repo, conversationID, "unresolvable agent", 47,
-		map[string]any{"version_id": 4100})
+		map[string]any{"version_id": toolVersion(4100)})
 
 	meta := participantsByName(t, repo, conversationID, 1)["unresolvable agent"]
 	if meta["name"] != "unresolvable agent" {
@@ -256,13 +247,5 @@ func TestParticipantsLoadWhereTheToolkitTablesDoNotExist(t *testing.T) {
 // so a fuller seed that ran first is left as it is.
 func ensureApplicationCompositionColumns(t *testing.T, repo *ConversationsRepo) {
 	t.Helper()
-	if _, err := repo.pool.Exec(context.Background(), `
-ALTER TABLE p_00000000000000000000000000000001.application_versions
-    ADD COLUMN IF NOT EXISTS application_id INTEGER,
-    ADD COLUMN IF NOT EXISTS agent_type VARCHAR,
-    ADD COLUMN IF NOT EXISTS instructions TEXT;
-CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.applications (id SERIAL PRIMARY KEY, name VARCHAR(128));
-ALTER TABLE p_00000000000000000000000000000001.applications ADD COLUMN IF NOT EXISTS meta JSONB;`); err != nil {
-		t.Fatalf("prepare the application composition columns: %v", err)
-	}
+	// The converted tenant already carries the composition columns.
 }

@@ -33,17 +33,14 @@ import (
 	"fmt"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"sort"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
@@ -67,11 +64,6 @@ import (
 var onboardingPublicProjectID = objectids.ProjectIDFromTestNumber(1)
 
 const (
-	onboardingDatabaseURLEnv = "ELITEA_TEST_DATABASE_URL"
-	// Relative to this package. The same bootstrap file
-	// provisioner_postgres_integration_test.go reads.
-	onboardingBootstrapSchema = "../../../infra/db/migrations/001_initial.sql"
-
 	// The account 001_initial.sql seeds. newOnboardingPool gives it the
 	// administration-mode `admin` role, which migration 0069 grants
 	// `projects.projects.project.create`. The role is granted by the fixture
@@ -288,7 +280,7 @@ func TestCreateProjectRouteBuildsTheReferenceTenant(t *testing.T) {
 	environment := newOnboardingEnvironment(ctx, t, pool)
 	projectID := environment.createProject(ctx, t, map[string]any{"name": "Reference Tenant"})
 
-	reference := onboardingSchemaTables(ctx, t, pool, "p_1")
+	reference := onboardingSchemaTables(ctx, t, pool, projectSchemaName(dbtest.DefaultProject))
 	if len(reference) == 0 {
 		t.Fatal("reference schema p_1 has no tables; the fixture is broken, not the code")
 	}
@@ -552,77 +544,18 @@ func (e *onboardingEnvironment) do(
 
 /* ── fixture ───────────────────────────────────────────────────────────── */
 
-// newOnboardingPool builds an isolated database holding exactly what a real
-// deployment holds: the bootstrap schema plus the embedded corpus. Same recipe
-// as provisioner_postgres_integration_test.go's newProvisioningPool, and for
-// the same reason — the shared corpus carries the grant migrations, so a
-// fixture that skipped it would answer 403 for reasons unrelated to the code.
+// newOnboardingPool is an isolated database holding exactly what a real
+// deployment holds after the switch: dbtest's converted catalogue (the
+// bootstrap schema, the embedded corpus, the conversion, the default project
+// and its tenant). Same recipe as provisioner_postgres_integration_test.go's
+// newProvisioningPool, and for the same reason: the shared corpus carries the
+// grant migrations, so a fixture that skipped it would answer 403 for reasons
+// unrelated to the code.
 func newOnboardingPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	databaseURL := testpg.DSN(os.Getenv(onboardingDatabaseURLEnv))
-	if databaseURL == "" && os.Getenv("ELITEA_TEST_USE_SERVICE_DATABASE_URL") == "1" {
-		databaseURL = testpg.DSN(os.Getenv("DATABASE_URL"))
-	}
-	if databaseURL == "" {
-		t.Skipf("set %s to run the project onboarding integration test", onboardingDatabaseURLEnv)
-	}
-
+	pool := dbtest.New(t).Pool
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
-
-	adminPool, err := pgxpool.New(ctx, databaseURL)
-	if err != nil {
-		t.Fatalf("open admin pool: %v", err)
-	}
-	defer adminPool.Close()
-
-	databaseName := fmt.Sprintf("elitea_onboarding_%d_%d", os.Getpid(), time.Now().UnixNano())
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+pgx.Identifier{databaseName}.Sanitize()); err != nil {
-		t.Fatalf("create isolated database: %v", err)
-	}
-
-	config, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", onboardingDatabaseURLEnv, err)
-	}
-	config.ConnConfig.Database = databaseName
-	config.MaxConns = 8
-	pool, err := pgxpool.NewWithConfig(ctx, config)
-	if err != nil {
-		t.Fatalf("open isolated pool: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		// 120 s, not the old 20 s to 30 s. This DROP queues behind the
-		// CREATE DATABASE calls of every package that `go test ./...` runs at
-		// the same time, so the wait is server load and not a hang. Two full
-		// runs failed here with "drop isolated ... database: timeout" (#409).
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		dropPool, dropErr := pgxpool.New(dropCtx, databaseURL)
-		if dropErr != nil {
-			return
-		}
-		defer dropPool.Close()
-		_, _ = dropPool.Exec(dropCtx,
-			"DROP DATABASE IF EXISTS "+pgx.Identifier{databaseName}.Sanitize()+" WITH (FORCE)")
-	})
-
-	bootstrap, err := os.ReadFile(onboardingBootstrapSchema)
-	if err != nil {
-		t.Fatalf("read bootstrap schema: %v", err)
-	}
-	if _, err := pool.Exec(ctx, string(bootstrap)); err != nil {
-		t.Fatalf("apply bootstrap schema: %v", err)
-	}
-
-	runner := migrate.New(pool, platformmigrations.Files)
-	if err := runner.ApplyShared(ctx); err != nil {
-		t.Fatalf("apply shared migrations: %v", err)
-	}
-	if err := runner.ApplyTenant(ctx, objectids.ProjectIDFromTestNumber(1)); err != nil {
-		t.Fatalf("apply tenant migrations to p_1: %v", err)
-	}
 
 	// THE MAKER'S ROLE IS STATED, NOT INHERITED.
 	//
@@ -643,12 +576,6 @@ FROM public.auth_core__role AS role
 WHERE role.mode = 'administration' AND role.name = 'admin'
 ON CONFLICT (user_id, role_id) DO NOTHING`, onboardingMakerID); err != nil {
 		t.Fatalf("grant the project maker its administration role: %v", err)
-	}
-	// The naive-clock probe the dbtest template installs, after the last
-	// schema statement: a writer that stores the session-local clock in a
-	// `timestamp` WITHOUT time zone column fails instead of passing unread.
-	if err := dbtest.InstallNaiveClockProbe(ctx, pool); err != nil {
-		t.Fatal(err)
 	}
 	return pool
 }

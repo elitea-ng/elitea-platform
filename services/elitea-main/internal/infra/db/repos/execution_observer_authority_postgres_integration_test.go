@@ -56,7 +56,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     capability_version, input_bundle_id, request_digest, idempotency_scope,
     idempotency_key, state, desired_state, admitted_at
 ) VALUES (
-    $1, 1, $2, '1', '00000000-0000-0000-0000-000000000001'::uuid,
+    $1, 1, $2, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001'::uuid,
     '00000000-0000-0000-0000-000000000001'::uuid, $3, 'user:' || $3, $4,
     '1', $5, decode(repeat('ef', 32), 'hex'), 'execution-observer',
     $6, 'RUNNING', 'RUNNING', clock_timestamp()

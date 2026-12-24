@@ -162,7 +162,7 @@ func TestReadAPIScopesFiltersAndPagesAgainstTheLedger(t *testing.T) {
 	if got := idsOf(list(t, r, "/elitea_core/security_signals/prompt_lib/00000000-0000-0000-0000-000000000007", nil)); !slices.Equal(got, pick(ids, 0, 1, 2)) {
 		t.Fatalf("project 7 list = %v", got)
 	}
-	if got := idsOf(list(t, r, "/admin/security_signals", url.Values{"project_id": {"0"}})); !slices.Equal(got, pick(ids, 5, 6)) {
+	if got := idsOf(list(t, r, "/admin/security_signals", url.Values{"project_id": {objectids.ProjectID{}.String()}})); !slices.Equal(got, pick(ids, 5, 6)) {
 		t.Fatalf("central list of the platform partition = %v", got)
 	}
 	for _, foreign := range []string{ids[3], ids[5]} {

@@ -205,9 +205,9 @@ func TestAddParticipantFillsAMissingToolkitName(t *testing.T) {
 
 	seedToolkitTables(t, repo)
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, owner_id, author_id)
-VALUES (3363, 'ado_boards', 'ado-board-tools', '', 7, 7),
-       (3364, 'github', 'stored-name', '', 7, 7)`); err != nil {
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, owner_id, author_id, created_at)
+VALUES ('00000000-0000-0000-0000-000000003363', 'ado_boards', 'ado-board-tools', '', '00000000-0000-0000-0000-000000000001', 7, now() AT TIME ZONE 'UTC'),
+       ('00000000-0000-0000-0000-000000003364', 'github', 'stored-name', '', '00000000-0000-0000-0000-000000000001', 7, now() AT TIME ZONE 'UTC')`); err != nil {
 		t.Fatalf("seed toolkits: %v", err)
 	}
 	for _, meta := range []map[string]any{
@@ -247,7 +247,7 @@ func TestAddParticipantBackfillsANamelessToolkitParticipant(t *testing.T) {
 	repo := NewConversationsRepo(pool)
 	seedToolkitTables(t, repo)
 	ctx := context.Background()
-	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, owner_id, author_id) VALUES (3365, 'github', 'late-name', '', 7, 7)`); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, owner_id, author_id, created_at) VALUES ('00000000-0000-0000-0000-000000003365', 'github', 'late-name', '', '00000000-0000-0000-0000-000000000001', 7, now() AT TIME ZONE 'UTC')`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta) VALUES (gen_random_uuid(), 'toolkit', '{"id":"00000000-0000-0000-0000-000000003365","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb, '{}'::json)`); err != nil {

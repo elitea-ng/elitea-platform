@@ -13,9 +13,16 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 )
+
+// projectGUID is the GUID of the project this test names by a small number.
+func projectGUID(n uint64) string { return objectids.ProjectIDFromTestNumber(n).String() }
+
+// projectGUIDs puts those GUIDs into the SQL of the fixture (@p1@ is project 1).
+var projectGUIDs = strings.NewReplacer("@p1@", projectGUID(1), "@p2@", projectGUID(2), "@p3@", projectGUID(3))
 
 // TestCurrentProjectListPostgresCompatibility crosses the real PostgreSQL
 // protocol in an isolated opt-in database. The transaction rolls back every
@@ -58,10 +65,10 @@ func TestCurrentProjectListPostgresCompatibility(t *testing.T) {
 		t.Skip("project-list integration test requires an empty isolated database")
 	}
 
-	if _, err := tx.Exec(ctx, `
+	if _, err := tx.Exec(ctx, projectGUIDs.Replace(`
 CREATE SCHEMA centry;
 CREATE TABLE centry.project (
-    id integer PRIMARY KEY,
+    id uuid PRIMARY KEY,
     name varchar(256) NOT NULL,
     owner_id integer NOT NULL,
     plugins text[],
@@ -70,33 +77,33 @@ CREATE TABLE centry.project (
     suspended boolean NOT NULL DEFAULT false
 );
 CREATE TABLE centry.project_group (id integer PRIMARY KEY, name varchar(256) NOT NULL UNIQUE);
-CREATE TABLE centry.project_group_association (project_id integer, group_id integer);
+CREATE TABLE centry.project_group_association (project_id uuid, group_id integer);
 CREATE TABLE public.auth_core__project_role (
     id integer PRIMARY KEY,
-    project_id integer NOT NULL,
+    project_id uuid NOT NULL,
     name text NOT NULL
 );
 CREATE TABLE public.auth_core__project_user_role (
     id integer PRIMARY KEY,
-    project_id integer NOT NULL,
+    project_id uuid NOT NULL,
     user_id integer,
     role_id integer
 );
 
 INSERT INTO centry.project (id, name, owner_id, plugins, keycloak_groups, create_success, suspended) VALUES
-    (1, 'promptlib_public', 1, ARRAY['configuration', 'models'], '{}', true, false),
-    (2, 'inaccessible_between_page_rows', 2, NULL, '{}', true, false),
-    (3, 'project_user_7', 7, ARRAY['configuration', 'models'], '{}', true, false);
+    ('@p1@', 'promptlib_public', 1, ARRAY['configuration', 'models'], '{}', true, false),
+    ('@p2@', 'inaccessible_between_page_rows', 2, NULL, '{}', true, false),
+    ('@p3@', 'project_user_7', 7, ARRAY['configuration', 'models'], '{}', true, false);
 INSERT INTO centry.project_group (id, name) VALUES (8, 'delivery');
-INSERT INTO centry.project_group_association (project_id, group_id) VALUES (3, 8), (3, 8);
+INSERT INTO centry.project_group_association (project_id, group_id) VALUES ('@p3@', 8), ('@p3@', 8);
 INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES
-    (10, 1, 'admin'),
-    (11, 3, 'editor'),
-    (12, 1, 'viewer');
+    (10, '@p1@', 'admin'),
+    (11, '@p3@', 'editor'),
+    (12, '@p1@', 'viewer');
 INSERT INTO public.auth_core__project_user_role (id, project_id, user_id, role_id) VALUES
-    (20, 1, 7, 10),
-    (21, 3, 7, 11),
-    (22, 1, 8, 12);`); err != nil {
+    (20, '@p1@', 7, 10),
+    (21, '@p3@', 7, 11),
+    (22, '@p1@', 8, 12);`)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -113,7 +120,7 @@ INSERT INTO public.auth_core__project_user_role (id, project_id, user_id, role_i
 			name:   "admin sees public and private with exact DTO",
 			userID: "7",
 			query:  "?check_public_role=true",
-			want:   `[{"id":1,"name":"promptlib_public","owner_id":1,"plugins":["configuration","models"],"keycloak_groups":{},"create_success":true,"suspended":false,"groups":[]},{"id":3,"name":"project_user_7","owner_id":7,"plugins":["configuration","models"],"keycloak_groups":{},"create_success":true,"suspended":false,"groups":[{"id":8,"name":"delivery"}]}]`,
+			want:   `[{"id":"` + projectGUID(1) + `","name":"promptlib_public","owner_id":1,"plugins":["configuration","models"],"keycloak_groups":{},"create_success":true,"suspended":false,"groups":[]},{"id":"` + projectGUID(3) + `","name":"project_user_7","owner_id":7,"plugins":["configuration","models"],"keycloak_groups":{},"create_success":true,"suspended":false,"groups":[{"id":8,"name":"delivery"}]}]`,
 		},
 		{
 			name:   "non-admin public membership is hidden",
@@ -125,17 +132,17 @@ INSERT INTO public.auth_core__project_user_role (id, project_id, user_id, role_i
 			name:   "pagination precedes membership filtering",
 			userID: "7",
 			query:  "?limit=2&offset=0",
-			want:   `[{"id":1,"name":"promptlib_public","owner_id":1,"plugins":["configuration","models"],"keycloak_groups":{},"create_success":true,"suspended":false,"groups":[]}]`,
+			want:   `[{"id":"` + projectGUID(1) + `","name":"promptlib_public","owner_id":1,"plugins":["configuration","models"],"keycloak_groups":{},"create_success":true,"suspended":false,"groups":[]}]`,
 		},
 		{
 			name:   "search uses current case-insensitive wildcard behavior",
 			userID: "7",
 			query:  "?search=PROJECT_USER",
-			want:   `[{"id":3,"name":"project_user_7","owner_id":7,"plugins":["configuration","models"],"keycloak_groups":{},"create_success":true,"suspended":false,"groups":[{"id":8,"name":"delivery"}]}]`,
+			want:   `[{"id":"` + projectGUID(3) + `","name":"project_user_7","owner_id":7,"plugins":["configuration","models"],"keycloak_groups":{},"create_success":true,"suspended":false,"groups":[{"id":8,"name":"delivery"}]}]`,
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			request := httptest.NewRequest(http.MethodGet, "/projects/project/default/1"+test.query, nil)
+			request := httptest.NewRequest(http.MethodGet, "/projects/project/default/"+projectGUID(1)+test.query, nil)
 			request = withUser(request, auth.User{ID: test.userID, UserID: test.userID, AuthType: "user"})
 			recorder := httptest.NewRecorder()
 

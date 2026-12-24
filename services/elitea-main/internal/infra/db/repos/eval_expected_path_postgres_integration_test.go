@@ -19,11 +19,11 @@ func TestExpectedPathIsStoredKeptClearedAndFrozenIntoARun(t *testing.T) {
 	router := chi.NewRouter()
 	router.Put("/eval_dataset_case/prompt_lib/{projectID}/{datasetID}/{caseID}", datasets.UpdateCase)
 	router.Get("/eval_dataset/prompt_lib/{projectID}/{datasetID}", datasets.Get)
-	casePath := "/eval_dataset_case/prompt_lib/1/" + f.dataset + "/" + f.caseIDs[0]
+	casePath := "/eval_dataset_case/prompt_lib/00000000-0000-0000-0000-000000000001/" + f.dataset + "/" + f.caseIDs[0]
 
 	rulesOf := func() *evaluation.ExpectedPath {
 		t.Helper()
-		response := callEvalRoute(t, router, http.MethodGet, "/eval_dataset/prompt_lib/1/"+f.dataset, "")
+		response := callEvalRoute(t, router, http.MethodGet, "/eval_dataset/prompt_lib/00000000-0000-0000-0000-000000000001/"+f.dataset, "")
 		var detail evaluation.DatasetDetail
 		if err := json.Unmarshal(response.Body.Bytes(), &detail); err != nil || response.Code != http.StatusOK {
 			t.Fatalf("read dataset: %d %v", response.Code, err)

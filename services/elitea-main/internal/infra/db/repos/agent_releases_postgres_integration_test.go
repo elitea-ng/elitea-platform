@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -35,18 +36,26 @@ var releaseTestCatalogueProject = objectids.ProjectIDFromTestNumber(99)
 // selection, and a non-private configuration its settings reference.
 func seedAgentReleaseFixture(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
-	seedCurrentAgentContinuationSchema(t, pool)
-	if _, err := pool.Exec(t.Context(), `
-ALTER TABLE p_00000000000000000000000000000001.applications
+	seedAgentReleaseFixtureIn(t, pool, postgresIntegrationTenantID)
+}
+
+// seedAgentReleaseFixtureIn is seedAgentReleaseFixture in another project
+// (auditedProject for the tests that append to the security audit chain).
+func seedAgentReleaseFixtureIn(t *testing.T, pool *pgxpool.Pool, project objectids.ProjectID) {
+	t.Helper()
+	seedCurrentAgentContinuationSchemaIn(t, pool, project)
+	schema := "p_" + strings.ReplaceAll(project.String(), "-", "")
+	if _, err := pool.Exec(t.Context(), fmt.Sprintf(`
+ALTER TABLE %[1]s.applications
     ADD COLUMN IF NOT EXISTS meta JSONB NOT NULL DEFAULT '{}'::jsonb;
-UPDATE p_00000000000000000000000000000001.elitea_tools
+UPDATE %[1]s.elitea_tools
 SET settings = '{"selected_tools":["list_products","list_features"],"aha_configuration":{"elitea_title":"team-aha","private":false},"personal":{"elitea_title":"mine","private":true}}'::jsonb
 WHERE id = '00000000-0000-0000-0000-000000000051';
-INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools, created_at)
+INSERT INTO %[1]s.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools, created_at)
 VALUES ('00000000-0000-0000-0000-000000000051', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041', 'agent', '["list_products"]'::jsonb, now() AT TIME ZONE 'UTC');
-INSERT INTO p_00000000000000000000000000000001.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, author_id, created_at)
-VALUES ('6b0f9e4c-2a1d-4c3b-9e8f-7a6b5c4d3e2f', '00000000-0000-0000-0000-000000000001', 'Aha', 'team-aha', 'aha', 'credentials',
-        '{"token":"plain-secret"}'::jsonb, '{}'::jsonb, false, true, 'user', 11, now() AT TIME ZONE 'UTC');`); err != nil {
+INSERT INTO %[1]s.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, author_id, created_at)
+VALUES ('6b0f9e4c-2a1d-4c3b-9e8f-7a6b5c4d3e2f', '%[2]s', 'Aha', 'team-aha', 'aha', 'credentials',
+        '{"token":"plain-secret"}'::jsonb, '{}'::jsonb, false, true, 'user', 11, now() AT TIME ZONE 'UTC');`, schema, project.String())); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -56,29 +65,36 @@ VALUES ('6b0f9e4c-2a1d-4c3b-9e8f-7a6b5c4d3e2f', '00000000-0000-0000-0000-0000000
 // release.
 func releaseTestPublish(t *testing.T, pool *pgxpool.Pool, store *AgentReleases, sourceID, cloneID int64, name string) agentrelease.Release {
 	t.Helper()
-	if _, err := pool.Exec(t.Context(), `
-INSERT INTO p_00000000000000000000000000000001.application_versions (
+	return releaseTestPublishIn(t, pool, store, postgresIntegrationTenantID, sourceID, cloneID, name)
+}
+
+// releaseTestPublishIn is releaseTestPublish in another project.
+func releaseTestPublishIn(t *testing.T, pool *pgxpool.Pool, store *AgentReleases, project objectids.ProjectID, sourceID, cloneID int64, name string) agentrelease.Release {
+	t.Helper()
+	schema := "p_" + strings.ReplaceAll(project.String(), "-", "")
+	if _, err := pool.Exec(t.Context(), fmt.Sprintf(`
+INSERT INTO %[1]s.application_versions (
     id, application_id, name, status, author_id, llm_settings, instructions,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at)
 SELECT $2, application_id, $3, 'published', author_id, llm_settings, instructions,
        conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at
-FROM p_00000000000000000000000000000001.application_versions WHERE id = $1`, objectids.ApplicationVersionIDFromTestNumber(uint64(sourceID)), objectids.ApplicationVersionIDFromTestNumber(uint64(cloneID)), name); err != nil {
+FROM %[1]s.application_versions WHERE id = $1`, schema), objectids.ApplicationVersionIDFromTestNumber(uint64(sourceID)), objectids.ApplicationVersionIDFromTestNumber(uint64(cloneID)), name); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(t.Context(), `
-INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools, created_at)
-SELECT tool_id, entity_id, $2, entity_type, selected_tools, now() AT TIME ZONE 'UTC' FROM p_00000000000000000000000000000001.entity_tool_mapping
-WHERE entity_version_id = $1 ORDER BY id`, objectids.ApplicationVersionIDFromTestNumber(uint64(sourceID)), objectids.ApplicationVersionIDFromTestNumber(uint64(cloneID))); err != nil {
+	if _, err := pool.Exec(t.Context(), fmt.Sprintf(`
+INSERT INTO %[1]s.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools, created_at)
+SELECT tool_id, entity_id, $2, entity_type, selected_tools, now() AT TIME ZONE 'UTC' FROM %[1]s.entity_tool_mapping
+WHERE entity_version_id = $1 ORDER BY id`, schema), objectids.ApplicationVersionIDFromTestNumber(uint64(sourceID)), objectids.ApplicationVersionIDFromTestNumber(uint64(cloneID))); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(t.Context(), `
-INSERT INTO p_00000000000000000000000000000001.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
-SELECT $2, entity_type, skill_id, skill_version_id, now() AT TIME ZONE 'UTC' FROM p_00000000000000000000000000000001.entity_skill_mapping
-WHERE entity_version_id = $1 ORDER BY id`, objectids.ApplicationVersionIDFromTestNumber(uint64(sourceID)), objectids.ApplicationVersionIDFromTestNumber(uint64(cloneID))); err != nil {
+	if _, err := pool.Exec(t.Context(), fmt.Sprintf(`
+INSERT INTO %[1]s.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
+SELECT $2, entity_type, skill_id, skill_version_id, now() AT TIME ZONE 'UTC' FROM %[1]s.entity_skill_mapping
+WHERE entity_version_id = $1 ORDER BY id`, schema), objectids.ApplicationVersionIDFromTestNumber(uint64(sourceID)), objectids.ApplicationVersionIDFromTestNumber(uint64(cloneID))); err != nil {
 		t.Fatal(err)
 	}
 	release, err := store.RecordRelease(t.Context(), RecordReleaseRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31), VersionID: objectids.ApplicationVersionIDFromTestNumber(uint64(cloneID)), SourceVersionID: objectids.ApplicationVersionIDFromTestNumber(uint64(sourceID)), Name: name, ActorID: 11,
+		ProjectID: project, ApplicationID: objectids.ApplicationIDFromTestNumber(31), VersionID: objectids.ApplicationVersionIDFromTestNumber(uint64(cloneID)), SourceVersionID: objectids.ApplicationVersionIDFromTestNumber(uint64(sourceID)), Name: name, ActorID: 11,
 	})
 	if err != nil {
 		t.Fatalf("record the release of version %d: %v", cloneID, err)

@@ -72,12 +72,12 @@ func seedProposalApplications(t *testing.T, pool *pgxpool.Pool) {
 		author  int64
 		meta    string
 	}{
-		{proposalProposer, "now()", 4, `{}`},
-		{proposalNewAgent, "now()", 4, `{}`},
-		{proposalPersonalSrc, "now()", 4, `{}`},
-		{proposalTeamCopy, "now()", 4, fmt.Sprintf(`{"parent_entity_id":"%s","parent_project_id":"%s"}`, proposalPersonalSrc, objectids.ProjectIDFromTestNumber(3))},
-		{proposalOldAgent, "(now() - interval '1 day')", 4, `{}`},
-		{proposalOthersAgent, "now()", 5, `{}`},
+		{proposalProposer, "now() AT TIME ZONE 'UTC'", 4, `{}`},
+		{proposalNewAgent, "now() AT TIME ZONE 'UTC'", 4, `{}`},
+		{proposalPersonalSrc, "now() AT TIME ZONE 'UTC'", 4, `{}`},
+		{proposalTeamCopy, "now() AT TIME ZONE 'UTC'", 4, fmt.Sprintf(`{"parent_entity_id":"%s","parent_project_id":"%s"}`, proposalPersonalSrc, objectids.ProjectIDFromTestNumber(3))},
+		{proposalOldAgent, "(now() AT TIME ZONE 'UTC' - interval '1 day')", 4, `{}`},
+		{proposalOthersAgent, "now() AT TIME ZONE 'UTC'", 5, `{}`},
 	} {
 		if _, err := pool.Exec(ctx, fmt.Sprintf(`INSERT INTO p_00000000000000000000000000000001.applications (id, name, owner_id, created_at)
 VALUES ($1, $2, '00000000-0000-0000-0000-000000000001', %s AT TIME ZONE 'UTC') ON CONFLICT (id) DO NOTHING`, agent.created),

@@ -320,7 +320,7 @@ func TestACentralMembershipWriteAppendsOneEventWithItsFacts(t *testing.T) {
 	target := env.ids[escalationTarget] // holds the administration role admin
 
 	expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/b/admin/invites_bulk/administration",
-		map[string]any{"users": []int{plain}, "projects": []int{2}, "role": "viewer"}), http.StatusOK)
+		map[string]any{"users": []int{plain}, "projects": projectsOf(2), "role": "viewer"}), http.StatusOK)
 	event := requireOneAccessEvent(t, env.pool)
 	if event.Action != "admin.access.project_membership" || event.Partition != "2" ||
 		event.Subject != fmt.Sprintf("user/%d", plain) || len(event.Access.Before) != 0 ||
@@ -333,7 +333,7 @@ func TestACentralMembershipWriteAppendsOneEventWithItsFacts(t *testing.T) {
 
 	// A new member who holds an administration role is the fact R1.6 rates.
 	expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/b/admin/invites_bulk/administration",
-		map[string]any{"users": []int{target}, "projects": []int{2}, "role": "viewer"}), http.StatusOK)
+		map[string]any{"users": []int{target}, "projects": projectsOf(2), "role": "viewer"}), http.StatusOK)
 	events := accessEvents(t, env.pool)
 	if len(events) != 2 || events[1].Access.Membership == nil || !events[1].Access.Membership.MemberHoldsAdminRole {
 		t.Fatalf("events = %+v, want the second to name an administration role holder", events)
@@ -400,7 +400,7 @@ func TestADefaultRoleDeleteRecordsTheProjectCopiesItRemoved(t *testing.T) {
 	expectStatus(t, adminDo(t, router, http.MethodPost, "/r/admin/roles/administration/default",
 		map[string]any{"name": "reviewers"}), http.StatusCreated)
 	if _, err := env.pool.Exec(context.Background(),
-		`INSERT INTO public.auth_core__project_role (project_id, name) VALUES (7, 'reviewers')`); err != nil {
+		`INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1, 'reviewers')`, projectOf(7)); err != nil {
 		t.Fatal(err)
 	}
 	expectStatus(t, adminDo(t, router, http.MethodDelete, "/r/admin/roles/administration/default",

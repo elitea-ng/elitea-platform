@@ -44,18 +44,18 @@ func TestPostgresIndexRunRecordsTheMandateAgentAndTheFrozenToolkit(t *testing.T)
 	exec(`
 INSERT INTO elitea_identity.external_agent_identities
     (id, tenant_project_id, application_id, mode, provider, provider_tenant, kind, external_id, state, created_by, last_transition_by)
-VALUES ($1::uuid, 7, 3, 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-i1', 'active', '100', '200')`, indexMandateExternal)
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000003', 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-i1', 'active', '100', '200')`, indexMandateExternal)
 	exec(`
 INSERT INTO elitea_identity.agent_identity_bindings
     (id, tenant_project_id, application_id, application_version_id, definition_digest, mode,
      external_agent_identity_id, policy_revision_id, proposed_by, approved_by, last_transition_by, state)
-VALUES ($1::uuid, 7, 3, 4, $2, 'dedicated_agent', $3::uuid, $4, '100', '200', '200', 'active')`,
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000004', $2, 'dedicated_agent', $3::uuid, $4, '100', '200', '200', 'active')`,
 		indexMandateBinding, bytes.Repeat([]byte{8}, 32), indexMandateExternal, revision.ID)
 	exec(`
 INSERT INTO elitea_identity.mandates
     (id, tenant_project_id, kind, agent_binding_id, subject_user_id, operation_scopes, not_before, expires_at,
      state, revocation_epoch, policy_revision_id, issued_by, approved_by, last_transition_by)
-VALUES ($1::uuid, 7, 'autonomous', $2::uuid, NULL, ARRAY['jira.issue.search'], $3, $4, 'active', 3, $5, '100', '200', '200')`,
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', 'autonomous', $2::uuid, NULL, ARRAY['jira.issue.search'], $3, $4, 'active', 3, $5, '100', '200', '200')`,
 		indexMandateID, indexMandateBinding, now.Add(-time.Hour), now.Add(time.Hour), revision.ID)
 
 	authority := securitycontext.RunAuthority{MandateID: indexMandateID, MandateEpoch: 3, AgentBindingID: indexMandateBinding}

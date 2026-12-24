@@ -17,6 +17,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
+
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/social"
 )
 
@@ -38,33 +41,46 @@ const (
 func prepareSuspensionMatrixDatabase(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	prepareCurrentFeedbackDatabase(t, pool)
+	seven, eight := socialProject(7), socialProject(8)
+	for _, user := range []struct {
+		id          int64
+		email, name string
+		suspended   bool
+	}{
+		{61, "owner@seven.example", "Owner", false},
+		{62, "member@seven.example", "Member", false},
+		{63, "suspended-member@seven.example", "Suspended Member", true},
+		{64, "foreign@eight.example", "Foreign", false},
+		{65, "loner@nowhere.example", "Loner", false},
+		{66, "platform-admin@elitea.example", "Platform Admin", false},
+		{67, "null-flag@seven.example", "Null Flag", false},
+	} {
+		seedSocialUser(t, pool, user.id, user.email, user.name, user.suspended)
+	}
 	if _, err := pool.Exec(context.Background(), `
-INSERT INTO public.auth_core__user (id, email, name, suspended) VALUES
-    (61, 'owner@seven.example', 'Owner', FALSE),
-    (62, 'member@seven.example', 'Member', FALSE),
-    (63, 'suspended-member@seven.example', 'Suspended Member', TRUE),
-    (64, 'foreign@eight.example', 'Foreign', FALSE),
-    (65, 'loner@nowhere.example', 'Loner', FALSE),
-    (66, 'platform-admin@elitea.example', 'Platform Admin', FALSE),
-    (67, 'null-flag@seven.example', 'Null Flag', FALSE);
-INSERT INTO public.auth_core__role (id, name, mode) VALUES
-    (900, 'super_admin', 'administration');
-INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES (66, 900);
-INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES
-    (7, 61, 101), (7, 62, 103), (7, 63, 103), (7, 67, 103), (8, 64, 201);
-CREATE TABLE centry.social_users (
-    id serial PRIMARY KEY, user_id integer NOT NULL UNIQUE, avatar varchar, description varchar,
-    personalization jsonb, default_context_management jsonb, default_summarization jsonb);
-CREATE TABLE centry.social_pins (
-    id serial PRIMARY KEY, entity varchar NOT NULL, project_id integer NOT NULL, entity_id integer NOT NULL,
-    user_id integer NOT NULL, created_at timestamp NOT NULL DEFAULT now(), updated_at timestamp NOT NULL DEFAULT now(),
-    UNIQUE (entity, project_id, entity_id));
-CREATE SCHEMA p_7;
-CREATE TABLE p_7.applications (id serial PRIMARY KEY, name varchar NOT NULL);
-INSERT INTO p_7.applications (name) VALUES ('pin-target');`); err != nil {
+INSERT INTO public.auth_core__role (name, mode)
+SELECT 'super_admin', 'administration'
+WHERE NOT EXISTS (SELECT 1 FROM public.auth_core__role WHERE name = 'super_admin' AND mode = 'administration');
+INSERT INTO public.auth_core__user_role (user_id, role_id)
+SELECT 66, id FROM public.auth_core__role WHERE name = 'super_admin' AND mode = 'administration'`); err != nil {
 		t.Fatalf("prepare suspension matrix database: %v", err)
 	}
+	for _, grant := range []struct {
+		project objectids.ProjectID
+		user    int64
+		role    int
+	}{
+		{seven, 61, 101}, {seven, 62, 103}, {seven, 63, 103}, {seven, 67, 103}, {eight, 64, 201},
+	} {
+		grantProjectRole(t, pool, grant.project, grant.user, grant.role)
+	}
+	dbtest.On(pool).SeedAgent(t, seven, dbtest.AgentSeed{
+		ID: suspensionPinTarget, VersionID: objectids.ApplicationVersionIDFromTestNumber(1), Name: "pin-target",
+	})
 }
+
+// suspensionPinTarget is the agent of project 7 that the pin route names.
+var suspensionPinTarget = objectids.ApplicationIDFromTestNumber(1)
 
 type suspensionRoute struct {
 	name   string
@@ -77,11 +93,11 @@ type suspensionRoute struct {
 }
 
 var suspensionRoutes = []suspensionRoute{
-	{"authors (gate only)", http.MethodGet, "/api/v2/social/authors/7", "", "", http.StatusOK},
-	{"pin", http.MethodPost, "/api/v2/social/pin/prompt_lib/7/application/1", "", "centry.social_pins", http.StatusOK},
-	{"feedback create", http.MethodPost, "/api/v2/social/feedbacks/default/7",
+	{"authors (gate only)", http.MethodGet, "/api/v2/social/authors/00000000-0000-0000-0000-000000000007", "", "", http.StatusOK},
+	{"pin", http.MethodPost, "/api/v2/social/pin/prompt_lib/00000000-0000-0000-0000-000000000007/application/00000000-0000-0000-0000-000000000001", "", "centry.social_pins", http.StatusOK},
+	{"feedback create", http.MethodPost, "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000007",
 		`{"description":"matrix","rating":4}`, "centry.social_feedbacks", http.StatusCreated},
-	{"feedback list", http.MethodGet, "/api/v2/social/feedbacks/default/7", "", "", http.StatusOK},
+	{"feedback list", http.MethodGet, "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000007", "", "", http.StatusOK},
 }
 
 func suspensionRowCount(t *testing.T, pool *pgxpool.Pool, table string) int {
@@ -97,7 +113,7 @@ func suspensionRowCount(t *testing.T, pool *pgxpool.Pool, table string) int {
 }
 
 func TestSocialRoutesRefuseASuspendedMemberAndASuspendedProject(t *testing.T) {
-	pool := newCurrentFeedbackPostgresPool(t)
+	pool := newSocialDatabase(t, 7, 8, 9).Pool
 	prepareSuspensionMatrixDatabase(t, pool)
 	router := feedbackRouter(pool, handler.WithPermissionResolver(feedbackGrantAll{}))
 	exec := func(statement string) {
@@ -157,7 +173,7 @@ UPDATE public.auth_core__user SET suspended = NULL WHERE id = 67`)
 	})
 
 	t.Run("suspended project refuses everyone including the administrator", func(t *testing.T) {
-		exec(`UPDATE centry.project SET suspended = TRUE WHERE id = 7`)
+		exec(`UPDATE centry.project SET suspended = TRUE WHERE id = '` + socialProject(7).String() + `'`)
 		refused := http.StatusForbidden
 		run(t, "suspended project", map[string]int{
 			suspensionOwner:         refused,
@@ -173,16 +189,16 @@ UPDATE public.auth_core__user SET suspended = NULL WHERE id = 67`)
 
 	t.Run("a NULL project flag fails closed", func(t *testing.T) {
 		exec(`ALTER TABLE centry.project ALTER COLUMN suspended DROP NOT NULL;
-UPDATE centry.project SET suspended = NULL WHERE id = 7`)
+UPDATE centry.project SET suspended = NULL WHERE id = '` + socialProject(7).String() + `'`)
 		for _, actor := range []string{suspensionOwner, suspensionAdmin} {
-			if got := feedbackDo(router, http.MethodGet, actor, "/api/v2/social/authors/7", "").Code; got != http.StatusForbidden {
+			if got := feedbackDo(router, http.MethodGet, actor, "/api/v2/social/authors/00000000-0000-0000-0000-000000000007", "").Code; got != http.StatusForbidden {
 				t.Errorf("actor %s on a project with a NULL flag = %d, want 403", actor, got)
 			}
 		}
 	})
 
 	t.Run("lifting the suspension restores access", func(t *testing.T) {
-		exec(`UPDATE centry.project SET suspended = FALSE WHERE id = 7`)
+		exec(`UPDATE centry.project SET suspended = FALSE WHERE id = '` + socialProject(7).String() + `'`)
 		run(t, "restored", map[string]int{
 			suspensionOwner:         allowed,
 			suspensionMember:        allowed,
@@ -196,17 +212,17 @@ UPDATE centry.project SET suspended = NULL WHERE id = 7`)
 		// The suspended account is admitted again once the flag is cleared.
 		exec(`UPDATE public.auth_core__user SET suspended = FALSE WHERE id IN (63, 67)`)
 		for _, actor := range []string{suspensionSuspendedUser, suspensionNullFlag} {
-			if got := feedbackDo(router, http.MethodGet, actor, "/api/v2/social/authors/7", "").Code; got != http.StatusOK {
+			if got := feedbackDo(router, http.MethodGet, actor, "/api/v2/social/authors/00000000-0000-0000-0000-000000000007", "").Code; got != http.StatusOK {
 				t.Errorf("actor %s after the flag was cleared = %d, want 200", actor, got)
 			}
 		}
 	})
 
 	t.Run("an unknown project is 404 for the administrator and 403 for everyone else", func(t *testing.T) {
-		if got := feedbackDo(router, http.MethodGet, suspensionAdmin, "/api/v2/social/authors/99", "").Code; got != http.StatusNotFound {
+		if got := feedbackDo(router, http.MethodGet, suspensionAdmin, "/api/v2/social/authors/00000000-0000-0000-0000-000000000099", "").Code; got != http.StatusNotFound {
 			t.Errorf("administrator on an unknown project = %d, want 404", got)
 		}
-		if got := feedbackDo(router, http.MethodGet, suspensionOwner, "/api/v2/social/authors/99", "").Code; got != http.StatusForbidden {
+		if got := feedbackDo(router, http.MethodGet, suspensionOwner, "/api/v2/social/authors/00000000-0000-0000-0000-000000000099", "").Code; got != http.StatusForbidden {
 			t.Errorf("member of another project on an unknown project = %d, want 403", got)
 		}
 	})

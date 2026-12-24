@@ -5,6 +5,8 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // The aggregate queries. Every filter is a bound parameter and no
@@ -133,7 +135,10 @@ func (s *PostgresStore) Aggregate(ctx context.Context, q AggregateQuery) (Aggreg
 		}
 		if out.TopProjects, err = collect(ctx, tx, aggregateTopProjectsSQL, func(row pgx.CollectableRow) (ProjectCount, error) {
 			var p ProjectCount
-			return p, row.Scan(&p.ProjectID, &p.Count)
+			var project objectids.ProjectID
+			err := row.Scan(&project, &p.Count)
+			p.ProjectID = projectOrNull(project)
+			return p, err
 		}, q.ProjectID, q.Since, q.Until, q.TopN); err != nil {
 			return fmt.Errorf("top projects: %w", err)
 		}

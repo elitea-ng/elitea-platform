@@ -27,3 +27,13 @@ func testTenant(project objectids.ProjectID) auditexport.Tenant { return auditex
 func testProjectOf[N ~int | ~int64](n N) objectids.ProjectID {
 	return objectids.ProjectIDFromTestNumber(uint64(n))
 }
+
+// numberOfTestGUID reads back the number of a project GUID text made by
+// objectids.ProjectIDFromTestNumber; the nil GUID of the platform is 0.
+func numberOfTestGUID(guid string) int64 {
+	n, err := strconv.ParseInt(guid[24:], 10, 64)
+	if err != nil {
+		panic("not a test project guid: " + guid)
+	}
+	return n
+}

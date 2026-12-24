@@ -34,14 +34,14 @@ func edgeCaller(t *testing.T, pool *pgxpool.Pool, id objectids.ApplicationID, ve
 		sql  string
 		args []any
 	}{
-		{tq(`INSERT INTO p_00000000000000000000000000000001.applications (id, name, owner_id, created_at, updated_at) VALUES ($1::uuid, 'caller ' || $1::text, '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') ON CONFLICT (id) DO NOTHING`), []any{id}},
-		{tq(`INSERT INTO p_00000000000000000000000000000001.application_versions (id, application_id, name, status, author_id, llm_settings, instructions,
+		{tq(`INSERT INTO p_00000000000040008000000000000001.applications (id, name, owner_id, created_at, updated_at) VALUES ($1::uuid, 'caller ' || $1::text, '00000000-0000-4000-8000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') ON CONFLICT (id) DO NOTHING`), []any{id}},
+		{tq(`INSERT INTO p_00000000000040008000000000000001.application_versions (id, application_id, name, status, author_id, llm_settings, instructions,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at)
 VALUES ($2, $1, 'base', 'draft', 12, '{}'::jsonb, $3, '[]'::json, '', $4,
     '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC')`), []any{id, versionID, instructions, agentType}},
-		{tq(`INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES ($1, 'application', $2, 'attached agent', '{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}'::jsonb, '00000000-0000-0000-0000-000000000001', 12,
+		{tq(`INSERT INTO p_00000000000040008000000000000001.elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES ($1, 'application', $2, 'attached agent', '{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}'::jsonb, '00000000-0000-4000-8000-000000000001', 12,
     '{}'::jsonb, now() AT TIME ZONE 'UTC')`), []any{toolID, alias}},
-		{tq(`INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, created_at) VALUES ($1, $2, $3, 'agent', now() AT TIME ZONE 'UTC')`), []any{toolID, id, versionID}},
+		{tq(`INSERT INTO p_00000000000040008000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, created_at) VALUES ($1, $2, $3, 'agent', now() AT TIME ZONE 'UTC')`), []any{toolID, id, versionID}},
 	}
 	for _, statement := range statements {
 		if _, err := pool.Exec(t.Context(), statement.sql, statement.args...); err != nil {
@@ -56,7 +56,7 @@ func seedEdgeFixture(t *testing.T, pool *pgxpool.Pool) {
 	attachFixtureCallee(t, pool)
 	// 33 holds the callee's toolkit too: its set contains the callee's.
 	edgeCaller(t, pool, na(33), nv(43), tn(53), "openai", "", "specialist")
-	if _, err := pool.Exec(t.Context(), tq(`INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, created_at) VALUES ('00000000-0000-0000-0000-000000000051', '00000000-0000-0000-0000-000000000033', '00000000-0000-0000-0000-000000000043', 'agent', now() AT TIME ZONE 'UTC')`)); err != nil {
+	if _, err := pool.Exec(t.Context(), tq(`INSERT INTO p_00000000000040008000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, created_at) VALUES ('00000000-0000-0000-0000-000000000051', '00000000-0000-0000-0000-000000000033', '00000000-0000-0000-0000-000000000043', 'agent', now() AT TIME ZONE 'UTC')`)); err != nil {
 		t.Fatal(err)
 	}
 	edgeCaller(t, pool, na(34), nv(44), tn(54), "pipeline", edgePipelineYAML, "spec")
@@ -99,14 +99,14 @@ func countNotices(t *testing.T, pool *pgxpool.Pool) map[objectids.ApplicationID]
 func approvedCount(t *testing.T, pool *pgxpool.Pool) int {
 	t.Helper()
 	var n int
-	if err := pool.QueryRow(t.Context(), tq(`SELECT count(*) FROM p_00000000000000000000000000000001.delegation_grants WHERE state IN ('approved', 'stale', 'superseded') OR approved_by IS NOT NULL`)).Scan(&n); err != nil {
+	if err := pool.QueryRow(t.Context(), tq(`SELECT count(*) FROM p_00000000000040008000000000000001.delegation_grants WHERE state IN ('approved', 'stale', 'superseded') OR approved_by IS NOT NULL`)).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	return n
 }
 
 func TestDelegationMigrationWritesPendingLegacyGrantsForExceedingEdges(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	_, store := newGovernedDelegationStores(t, pool, false, holdsFixtureToolkit)
 	ctx := t.Context()
 	seedEdgeFixture(t, pool)
@@ -176,7 +176,7 @@ func TestDelegationMigrationWritesPendingLegacyGrantsForExceedingEdges(t *testin
 
 // A rejected legacy grant stays rejected: the scan does not propose it again.
 func TestDelegationMigrationDoesNotReproposeARejectedLegacyEdge(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	_, store := newGovernedDelegationStores(t, pool, false, holdsFixtureToolkit)
 	ctx := t.Context()
 	seedEdgeFixture(t, pool)
@@ -203,7 +203,7 @@ func TestDelegationMigrationDoesNotReproposeARejectedLegacyEdge(t *testing.T) {
 // An edge whose attach grant was revoked while the attachment stayed (a path
 // the relation route does not see) is picked up by the scan as legacy.
 func TestDelegationScanFindsAnEdgeWithNoActiveGrant(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	_, store := newGovernedDelegationStores(t, pool, false, holdsFixtureToolkit)
 	ctx := t.Context()
 	seedEdgeFixture(t, pool)
@@ -242,7 +242,7 @@ func TestDelegationScanFindsAnEdgeWithNoActiveGrant(t *testing.T) {
 // proposer (the last author of the caller) and carry a change request: nothing
 // is approved, and the maker is never the checker.
 func TestDelegationMigrationRespectsTheGovernedProfile(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	lifecycle, store := newGovernedDelegationStores(t, pool, true, holdsFixtureToolkit)
 	ctx := t.Context()
 	seedEdgeFixture(t, pool)
@@ -276,7 +276,7 @@ func TestDelegationMigrationRespectsTheGovernedProfile(t *testing.T) {
 }
 
 func TestDelegationReviewQueueCountsPendingAndStalePerProject(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	_, store := newGovernedDelegationStores(t, pool, false, holdsFixtureToolkit)
 	ctx := t.Context()
 	seedEdgeFixture(t, pool)

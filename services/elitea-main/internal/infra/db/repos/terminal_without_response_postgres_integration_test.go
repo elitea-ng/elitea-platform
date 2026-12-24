@@ -142,11 +142,11 @@ func (h *terminalHarness) success(state outputapp.AgentExecutionTerminalState, k
 WITH event AS (
   INSERT INTO elitea_runtime.execution_replay_events
     (event_id, execution_id, generation, projection_project_id, event_type, event_bytes, event_digest)
-  VALUES ($2, $1, 1, 1, $5, $3, $4) RETURNING cursor)
+  VALUES ($2, $1, 1, '00000000-0000-0000-0000-000000000001'::uuid, $5, $3, $4) RETURNING cursor)
 INSERT INTO elitea_runtime.execution_replay_state
   (execution_id, generation, projection_project_id, last_node_sequence, last_node_event_id,
    last_node_event_bytes, last_node_event_digest, last_node_cursor)
-SELECT $1, 1, 1, 1, $2, $3, $4, event.cursor FROM event`,
+SELECT $1, 1, '00000000-0000-0000-0000-000000000001'::uuid, 1, $2, $3, $4, event.cursor FROM event`,
 		h.execution, terminalEventID(h.fence, 1), event, eventDigest[:], replayEventNodeEvent)
 	payload := []byte("agent-execution-result")
 	digest := runtimedomain.SHA256(payload)

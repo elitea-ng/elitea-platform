@@ -19,7 +19,7 @@ import (
 
 func (f evalRunFixture) seedWeightedHumanDimension(t *testing.T, name string, weight int) string {
 	t.Helper()
-	response := callEvalRoute(t, f.router, http.MethodPost, "/eval_dimensions/prompt_lib/1",
+	response := callEvalRoute(t, f.router, http.MethodPost, "/eval_dimensions/prompt_lib/00000000-0000-0000-0000-000000000001",
 		fmt.Sprintf(`{"name":%q,"description":"d","tier":"project","application_id":null,`+
 			`"allowed_engines":["human"],"scale_type":"ordinal","scale_min":1,"scale_max":5,`+
 			`"polarity":"higher_better","default_weight":%d,"default_target":4,"default_target_operator":">=",`+
@@ -34,9 +34,9 @@ func (f evalRunFixture) seedWeightedHumanDimension(t *testing.T, name string, we
 // cell pending, finished the way the orchestrator leaves it.
 func (f evalRunFixture) startTwoDimensionRun(t *testing.T, heavy, light string) evaluation.Run {
 	t.Helper()
-	body := fmt.Sprintf(`{"dataset_id":%q,"application_id":900,"application_version_id":%d,"dimension_ids":[%q,%q]}`,
-		f.dataset, f.version, heavy, light)
-	response := callEvalRoute(t, f.router, http.MethodPost, "/eval_runs/prompt_lib/1", body)
+	body := fmt.Sprintf(`{"dataset_id":%q,"application_id":"00000000-0000-0000-0000-000000000900","application_version_id":%q,"dimension_ids":[%q,%q]}`,
+		f.dataset, f.version.String(), heavy, light)
+	response := callEvalRoute(t, f.router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001", body)
 	require.Equal(t, http.StatusCreated, response.Code, response.Body.String())
 	var run evaluation.Run
 	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &run))
@@ -66,7 +66,7 @@ func TestEvalHumanScoreHeadlineFollowsTheRunsRule(t *testing.T) {
 	ctx := context.Background()
 
 	score := func(run evaluation.Run) *float64 {
-		path := "/eval_human_scores/prompt_lib/1/" + run.ID
+		path := "/eval_human_scores/prompt_lib/00000000-0000-0000-0000-000000000001/" + run.ID
 		for dimension, value := range map[string]float64{heavy: 5, light: 1} {
 			response := callEvalRoute(t, router, http.MethodPost, path, scoreBody(fixture.caseIDs[0], dimension, value, ""))
 			require.Equal(t, http.StatusCreated, response.Code, response.Body.String())
@@ -166,9 +166,9 @@ func TestEvalFinishRunStoresTheHeadlineByTheRunsRule(t *testing.T) {
 		return fixture.readRun(t, run.ID).HeadlineScore
 	}
 	start := func() evaluation.Run {
-		body := fmt.Sprintf(`{"dataset_id":%q,"application_id":900,"application_version_id":%d,"dimension_ids":[%q,%q]}`,
-			fixture.dataset, fixture.version, heavy, light)
-		response := callEvalRoute(t, fixture.router, http.MethodPost, "/eval_runs/prompt_lib/1", body)
+		body := fmt.Sprintf(`{"dataset_id":%q,"application_id":"00000000-0000-0000-0000-000000000900","application_version_id":%q,"dimension_ids":[%q,%q]}`,
+			fixture.dataset, fixture.version.String(), heavy, light)
+		response := callEvalRoute(t, fixture.router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001", body)
 		require.Equal(t, http.StatusCreated, response.Code, response.Body.String())
 		var run evaluation.Run
 		require.NoError(t, json.Unmarshal(response.Body.Bytes(), &run))

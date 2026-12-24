@@ -228,7 +228,7 @@ func TestTokenCreateBindsRequestedProject(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 	handler.Routes().ServeHTTP(rec, browserSessionTokenRequest(
-		"/token/", `{"name":"team-key","project_id":42}`,
+		"/token/", `{"name":"team-key","project_id":"00000000-0000-0000-0000-000000000042"}`,
 	))
 
 	if rec.Code != http.StatusOK {
@@ -297,7 +297,7 @@ func TestTokenCreateRefusesNonMemberProject(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 	handler.Routes().ServeHTTP(rec, browserSessionTokenRequest(
-		"/token/", `{"name":"team-key","project_id":42}`,
+		"/token/", `{"name":"team-key","project_id":"00000000-0000-0000-0000-000000000042"}`,
 	))
 
 	if rec.Code != http.StatusForbidden {
@@ -310,7 +310,7 @@ func TestTokenCreateRefusesNonMemberProject(t *testing.T) {
 	if response.Error.Type != "permission_error" || response.Error.Code != "project_forbidden" {
 		t.Fatalf("error envelope = %+v", response.Error)
 	}
-	if !strings.Contains(response.Error.Message, "42") {
+	if !strings.Contains(response.Error.Message, objectids.ProjectIDFromTestNumber(42).String()) {
 		t.Fatalf("message = %q, want the requested project named", response.Error.Message)
 	}
 }
@@ -324,7 +324,10 @@ func TestTokenCreateRefusesMalformedProjectID(t *testing.T) {
 		"zero":         `{"name":"k","project_id":0}`,
 		"negative":     `{"name":"k","project_id":-1}`,
 		"aboveInt32":   `{"name":"k","project_id":2147483648}`,
-		"string":       `{"name":"k","project_id":"42"}`,
+		"numberText":   `{"name":"k","project_id":"42"}`,
+		"upperCase":    `{"name":"k","project_id":"00000000-0000-0000-0000-00000000004A"}`,
+		"nilGUID":      `{"name":"k","project_id":"00000000-0000-0000-0000-000000000000"}`,
+		"integer":      `{"name":"k","project_id":42}`,
 		"float":        `{"name":"k","project_id":42.5}`,
 		"boolean":      `{"name":"k","project_id":true}`,
 		"object":       `{"name":"k","project_id":{"id":42}}`,
@@ -417,7 +420,7 @@ func TestTokenRoutesExposeNoBindingUpdatePath(t *testing.T) {
 	for _, method := range []string{http.MethodPut, http.MethodPatch} {
 		for _, target := range []string{"/token/", "/token/" + tokenUUID} {
 			rec := httptest.NewRecorder()
-			handler.Routes().ServeHTTP(rec, authenticatedTokenRequest(method, target, `{"project_id":42}`))
+			handler.Routes().ServeHTTP(rec, authenticatedTokenRequest(method, target, `{"project_id":"00000000-0000-0000-0000-000000000042"}`))
 			if rec.Code != http.StatusMethodNotAllowed {
 				t.Fatalf("%s %s status = %d, want 405", method, target, rec.Code)
 			}

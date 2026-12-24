@@ -28,7 +28,7 @@ INSERT INTO p_00000000000000000000000000000001.configuration (
     id, uuid, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source
 , created_at) VALUES (
-    2, '00000000-0000-0000-0000-000000000111', 1, 'Embedding', 'embedding_one',
+    2, '00000000-0000-0000-0000-000000000111', '00000000-0000-0000-0000-000000000001', 'Embedding', 'embedding_one',
     'embedding_model', 'embedding',
     '{"name":"text-embedding-3-small","ai_credentials":{"elitea_title":"credential-current","private":true}}'::jsonb,
     '{}'::jsonb, true, true, 'user'
@@ -53,7 +53,7 @@ INSERT INTO p_00000000000000000000000000000001.configuration (
     id, uuid, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source
 , created_at) VALUES (
-    3, '00000000-0000-0000-0000-000000000112', 1, 'Embedding duplicate', 'embedding_two',
+    3, '00000000-0000-0000-0000-000000000112', '00000000-0000-0000-0000-000000000001', 'Embedding duplicate', 'embedding_two',
     'embedding_model', 'embedding',
     '{"name":"text-embedding-3-small","ai_credentials":{"elitea_title":"credential-current","private":true}}'::jsonb,
     '{}'::jsonb, true, true, 'user'
@@ -152,7 +152,7 @@ func TestCurrentConfigurationsRepositoryPostgresParity(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 INSERT INTO centry.social_pins (
     entity, user_id, project_id, entity_id, updated_at
-, created_at) VALUES ('configuration', 77, 2, $1, (clock_timestamp() AT TIME ZONE 'UTC'), now() AT TIME ZONE 'UTC')`, companion.ID); err != nil {
+, created_at) VALUES ('configuration', 77, '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000202', (clock_timestamp() AT TIME ZONE 'UTC'), now() AT TIME ZONE 'UTC')`); err != nil {
 		t.Fatalf("pin companion configuration: %v", err)
 	}
 	pinnedCompanion, err := repository.Get(ctx, g7Project(2), companion.ID)

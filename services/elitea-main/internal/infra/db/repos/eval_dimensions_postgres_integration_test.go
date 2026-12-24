@@ -71,7 +71,7 @@ func callEvalRoute(t *testing.T, router http.Handler, method, path, body string)
 // anyone using the product is concerned.
 func listEvalDimensions(t *testing.T, router http.Handler, query string) []evaluation.Dimension {
 	t.Helper()
-	response := callEvalRoute(t, router, http.MethodGet, "/eval_dimensions/prompt_lib/1"+query, "")
+	response := callEvalRoute(t, router, http.MethodGet, "/eval_dimensions/prompt_lib/00000000-0000-0000-0000-000000000001"+query, "")
 	if response.Code != http.StatusOK {
 		t.Fatalf("list: expected 200, got %d: %s", response.Code, response.Body.String())
 	}
@@ -108,7 +108,7 @@ const evalCreateBody = `{
 func TestEvalDimensionCreatedThroughTheRouteIsReadBackThroughTheRoute(t *testing.T) {
 	router := newEvalDimensionsRouter(t)
 
-	created := callEvalRoute(t, router, http.MethodPost, "/eval_dimensions/prompt_lib/1", evalCreateBody)
+	created := callEvalRoute(t, router, http.MethodPost, "/eval_dimensions/prompt_lib/00000000-0000-0000-0000-000000000001", evalCreateBody)
 	if created.Code != http.StatusCreated {
 		t.Fatalf("create: expected 201, got %d: %s", created.Code, created.Body.String())
 	}
@@ -170,10 +170,10 @@ func TestEvalDimensionUpdateIsReadBackAndDoesNotChangeScope(t *testing.T) {
 	router := newEvalDimensionsRouter(t)
 
 	adhoc := strings.NewReplacer(
-		`"tier": "project"`, `"tier": "agent_adhoc", "application_id": 77`,
+		`"tier": "project"`, `"tier": "agent_adhoc", "application_id": "00000000-0000-0000-0000-000000000077"`,
 		`"name": "Faithfulness"`, `"name": "Tone"`,
 	).Replace(evalCreateBody)
-	created := callEvalRoute(t, router, http.MethodPost, "/eval_dimensions/prompt_lib/1", adhoc)
+	created := callEvalRoute(t, router, http.MethodPost, "/eval_dimensions/prompt_lib/00000000-0000-0000-0000-000000000001", adhoc)
 	if created.Code != http.StatusCreated {
 		t.Fatalf("create: expected 201, got %d: %s", created.Code, created.Body.String())
 	}
@@ -188,12 +188,12 @@ func TestEvalDimensionUpdateIsReadBackAndDoesNotChangeScope(t *testing.T) {
 		`"name": "Faithfulness"`, `"name": "Tone of voice"`,
 	).Replace(evalCreateBody)
 	updated := callEvalRoute(t, router, http.MethodPut,
-		"/eval_dimension/prompt_lib/1/"+createdRow.ID, renamed)
+		"/eval_dimension/prompt_lib/00000000-0000-0000-0000-000000000001/"+createdRow.ID, renamed)
 	if updated.Code != http.StatusOK {
 		t.Fatalf("update: expected 200, got %d: %s", updated.Code, updated.Body.String())
 	}
 
-	rows := listEvalDimensions(t, router, "?agent_id='00000000-0000-0000-0000-000000000077'")
+	rows := listEvalDimensions(t, router, "?agent_id=00000000-0000-0000-0000-000000000077")
 	if len(rows) != 1 {
 		t.Fatalf("expected the edited dimension to be listed for its agent, got %d rows", len(rows))
 	}
@@ -222,15 +222,15 @@ func TestEvalDimensionAdhocScopeIsPerAgent(t *testing.T) {
 
 	for _, agent := range []string{"11", "22"} {
 		body := strings.NewReplacer(
-			`"tier": "project"`, `"tier": "agent_adhoc", "application_id": `+agent,
+			`"tier": "project"`, `"tier": "agent_adhoc", "application_id": "00000000-0000-0000-0000-0000000000`+agent+`"`,
 			`"name": "Faithfulness"`, `"name": "Rubric for `+agent+`"`,
 		).Replace(evalCreateBody)
-		if code := callEvalRoute(t, router, http.MethodPost, "/eval_dimensions/prompt_lib/1", body).Code; code != http.StatusCreated {
+		if code := callEvalRoute(t, router, http.MethodPost, "/eval_dimensions/prompt_lib/00000000-0000-0000-0000-000000000001", body).Code; code != http.StatusCreated {
 			t.Fatalf("create for agent %s: expected 201, got %d", agent, code)
 		}
 	}
 
-	rows := listEvalDimensions(t, router, "?agent_id='00000000-0000-0000-0000-000000000011'")
+	rows := listEvalDimensions(t, router, "?agent_id=00000000-0000-0000-0000-000000000011")
 	if len(rows) != 1 || rows[0].Name != "Rubric for 11" {
 		t.Fatalf("agent 11 must see exactly its own rubric, got %+v", rows)
 	}
@@ -251,7 +251,7 @@ func TestEvalDimensionCodeEngineExclusivityHoldsInTheDatabaseToo(t *testing.T) {
 
 	mixed := strings.Replace(evalCreateBody, `"allowed_engines": ["ai", "human"]`,
 		`"allowed_engines": ["ai", "code"]`, 1)
-	response := callEvalRoute(t, router, http.MethodPost, "/eval_dimensions/prompt_lib/1", mixed)
+	response := callEvalRoute(t, router, http.MethodPost, "/eval_dimensions/prompt_lib/00000000-0000-0000-0000-000000000001", mixed)
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("the handler must refuse a mixed engine set with 400, got %d: %s",
 			response.Code, response.Body.String())
@@ -296,7 +296,7 @@ func TestEvalDimensionCodeEngineRoundTrips(t *testing.T) {
 		`"return_contract": ""`, `"return_contract": "bool"`,
 	).Replace(evalCreateBody)
 
-	if code := callEvalRoute(t, router, http.MethodPost, "/eval_dimensions/prompt_lib/1", body).Code; code != http.StatusCreated {
+	if code := callEvalRoute(t, router, http.MethodPost, "/eval_dimensions/prompt_lib/00000000-0000-0000-0000-000000000001", body).Code; code != http.StatusCreated {
 		t.Fatalf("create: expected 201, got %d", code)
 	}
 
@@ -321,7 +321,7 @@ func TestEvalDimensionCodeEngineRoundTrips(t *testing.T) {
 func TestEvalDimensionDeleteIsReadBackAsGone(t *testing.T) {
 	router := newEvalDimensionsRouter(t)
 
-	created := callEvalRoute(t, router, http.MethodPost, "/eval_dimensions/prompt_lib/1", evalCreateBody)
+	created := callEvalRoute(t, router, http.MethodPost, "/eval_dimensions/prompt_lib/00000000-0000-0000-0000-000000000001", evalCreateBody)
 	if created.Code != http.StatusCreated {
 		t.Fatalf("create: expected 201, got %d: %s", created.Code, created.Body.String())
 	}
@@ -330,13 +330,13 @@ func TestEvalDimensionDeleteIsReadBackAsGone(t *testing.T) {
 		t.Fatalf("decode the created dimension: %v", err)
 	}
 
-	if code := callEvalRoute(t, router, http.MethodDelete, "/eval_dimension/prompt_lib/1/"+row.ID, "").Code; code != http.StatusNoContent {
+	if code := callEvalRoute(t, router, http.MethodDelete, "/eval_dimension/prompt_lib/00000000-0000-0000-0000-000000000001/"+row.ID, "").Code; code != http.StatusNoContent {
 		t.Fatalf("delete: expected 204, got %d", code)
 	}
 	if rows := listEvalDimensions(t, router, ""); len(rows) != 0 {
 		t.Fatalf("the dimension must be gone from the library, got %d rows", len(rows))
 	}
-	if code := callEvalRoute(t, router, http.MethodDelete, "/eval_dimension/prompt_lib/1/"+row.ID, "").Code; code != http.StatusNotFound {
+	if code := callEvalRoute(t, router, http.MethodDelete, "/eval_dimension/prompt_lib/00000000-0000-0000-0000-000000000001/"+row.ID, "").Code; code != http.StatusNotFound {
 		t.Fatalf("a second delete must be 404, got %d", code)
 	}
 }
@@ -347,14 +347,14 @@ func TestEvalDimensionDeleteIsReadBackAsGone(t *testing.T) {
 func TestEvalDimensionLibraryIsPerProject(t *testing.T) {
 	router := newEvalDimensionsRouter(t)
 
-	if code := callEvalRoute(t, router, http.MethodPost, "/eval_dimensions/prompt_lib/1", evalCreateBody).Code; code != http.StatusCreated {
+	if code := callEvalRoute(t, router, http.MethodPost, "/eval_dimensions/prompt_lib/00000000-0000-0000-0000-000000000001", evalCreateBody).Code; code != http.StatusCreated {
 		t.Fatalf("create: expected 201, got %d", code)
 	}
 
 	// p_00000000000000000000000000000002 does not exist in this template, so the read must FAIL rather than
 	// answer p_00000000000000000000000000000001's rows. Failing closed is the requirement; the status is
 	// whatever the missing relation produces.
-	other := callEvalRoute(t, router, http.MethodGet, "/eval_dimensions/prompt_lib/2", "")
+	other := callEvalRoute(t, router, http.MethodGet, "/eval_dimensions/prompt_lib/00000000-0000-0000-0000-000000000002", "")
 	if other.Code == http.StatusOK && strings.Contains(other.Body.String(), "Faithfulness") {
 		t.Fatalf("project 2 was served project 1's library: %s", other.Body.String())
 	}

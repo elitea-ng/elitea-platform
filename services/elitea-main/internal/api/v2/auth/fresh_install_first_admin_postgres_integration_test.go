@@ -5,29 +5,21 @@ package auth
 // Form (username/password) sign-in is off by default (ELITEA_FORM_LOGIN_ENABLED),
 // so on a new deployment the ONLY way to obtain an administrator is an OIDC or
 // SAML login named by `initial_global_admins` / ELITEA_INITIAL_GLOBAL_ADMINS.
-// newFirstLoginPool hand-builds the handful of tables the grants write, which
-// is exactly the kind of fixture that let a write to a legacy-only table
-// (auth_core__user_group) roll back every first login on a real fresh install
-// while the suite stayed green. These tests build the schema the way
-// cmd/elitea-migrate does on an empty database (Bootstrap + ApplyShared) and
-// assert the administration role and the actor PAT ROWS.
+// A fixture that hand-builds the handful of tables the grants write is exactly
+// the kind that let a write to a legacy-only table (auth_core__user_group) roll
+// back every first login on a real fresh install while the suite stayed green.
+// These tests build the schema the way a fresh install does (cmd/elitea-migrate
+// on an empty database, then the conversion) and assert the administration role
+// and the actor PAT ROWS.
 
 import (
-	"context"
-	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	"os"
 	"testing"
-	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/identity"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
-	bootstrapschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrations"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 func TestAFreshInstallMakesItsFirstAdministratorThroughOIDCFromTheEnvironment(t *testing.T) {
@@ -64,47 +56,11 @@ func TestAFreshInstallMakesItsFirstAdministratorThroughSAML(t *testing.T) {
 	require.Empty(t, ownedTokens(t, pool, userID), "the first sign-in stored a token")
 }
 
-// newFreshInstallFirstLoginPool creates a private empty database and runs the
-// two calls cmd/elitea-migrate makes on a first install.
+// newFreshInstallFirstLoginPool is a private converted (GUID) database: a copy of
+// the template that dbtest builds the way a first install is built, with the
+// two calls cmd/elitea-migrate makes (Bootstrap and ApplyShared) and the
+// conversion that follows them.
 func newFreshInstallFirstLoginPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL integration test", environment)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
-	defer cancel()
-
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	require.NoError(t, err)
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	require.NoError(t, err)
-
-	databaseName := fmt.Sprintf("elitea_fresh_sso_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quoted := pgx.Identifier{databaseName}.Sanitize()
-	_, err = adminPool.Exec(ctx, "CREATE DATABASE "+quoted)
-	require.NoError(t, err)
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		pool.Close()
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 2*time.Minute)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quoted+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated database: %v", err)
-		}
-		adminPool.Close()
-	})
-
-	applied, err := migrate.Bootstrap(ctx, pool, bootstrapschema.Initial)
-	require.NoError(t, err)
-	require.True(t, applied, "Bootstrap reported nothing to do on an empty database")
-	require.NoError(t, migrate.New(pool, platformmigrations.Files).ApplyShared(ctx))
-	return pool
+	return dbtest.New(t).Pool
 }

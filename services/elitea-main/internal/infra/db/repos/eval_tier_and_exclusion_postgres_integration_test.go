@@ -20,8 +20,8 @@ import (
 func TestEvalDimensionPromotionToTheProjectAndRefusedDemotion(t *testing.T) {
 	router := newEvalDimensionsRouter(t)
 
-	adhoc := strings.Replace(evalCreateBody, `"tier": "project"`, `"tier": "agent_adhoc", "application_id": 77`, 1)
-	created := callEvalRoute(t, router, http.MethodPost, "/eval_dimensions/prompt_lib/1", adhoc)
+	adhoc := strings.Replace(evalCreateBody, `"tier": "project"`, `"tier": "agent_adhoc", "application_id": "00000000-0000-0000-0000-000000000077"`, 1)
+	created := callEvalRoute(t, router, http.MethodPost, "/eval_dimensions/prompt_lib/00000000-0000-0000-0000-000000000001", adhoc)
 	if created.Code != http.StatusCreated {
 		t.Fatalf("create: expected 201, got %d: %s", created.Code, created.Body.String())
 	}
@@ -31,7 +31,7 @@ func TestEvalDimensionPromotionToTheProjectAndRefusedDemotion(t *testing.T) {
 	}
 
 	promoted := callEvalRoute(t, router, http.MethodPut,
-		"/eval_dimension/prompt_lib/1/"+createdRow.ID, evalCreateBody)
+		"/eval_dimension/prompt_lib/00000000-0000-0000-0000-000000000001/"+createdRow.ID, evalCreateBody)
 	if promoted.Code != http.StatusOK {
 		t.Fatalf("promote: expected 200, got %d: %s", promoted.Code, promoted.Body.String())
 	}
@@ -40,7 +40,7 @@ func TestEvalDimensionPromotionToTheProjectAndRefusedDemotion(t *testing.T) {
 		t.Fatalf("the project library = %+v, want the promoted dimension with no agent", rows)
 	}
 
-	demote := callEvalRoute(t, router, http.MethodPut, "/eval_dimension/prompt_lib/1/"+createdRow.ID, adhoc)
+	demote := callEvalRoute(t, router, http.MethodPut, "/eval_dimension/prompt_lib/00000000-0000-0000-0000-000000000001/"+createdRow.ID, adhoc)
 	if demote.Code != http.StatusConflict {
 		t.Fatalf("demote: expected 409, got %d: %s", demote.Code, demote.Body.String())
 	}
@@ -55,8 +55,8 @@ func TestEvalDimensionPromotionToTheProjectAndRefusedDemotion(t *testing.T) {
 func TestEvalDimensionPromotionNeedsTheCreatePermission(t *testing.T) {
 	router := newEvalDimensionsRouterWith(t, false)
 
-	adhoc := strings.Replace(evalCreateBody, `"tier": "project"`, `"tier": "agent_adhoc", "application_id": 77`, 1)
-	created := callEvalRoute(t, router, http.MethodPost, "/eval_dimensions/prompt_lib/1", adhoc)
+	adhoc := strings.Replace(evalCreateBody, `"tier": "project"`, `"tier": "agent_adhoc", "application_id": "00000000-0000-0000-0000-000000000077"`, 1)
+	created := callEvalRoute(t, router, http.MethodPost, "/eval_dimensions/prompt_lib/00000000-0000-0000-0000-000000000001", adhoc)
 	if created.Code != http.StatusCreated {
 		t.Fatalf("create: expected 201, got %d: %s", created.Code, created.Body.String())
 	}
@@ -65,14 +65,14 @@ func TestEvalDimensionPromotionNeedsTheCreatePermission(t *testing.T) {
 		t.Fatalf("decode the created dimension: %v", err)
 	}
 
-	promoted := callEvalRoute(t, router, http.MethodPut, "/eval_dimension/prompt_lib/1/"+createdRow.ID, evalCreateBody)
+	promoted := callEvalRoute(t, router, http.MethodPut, "/eval_dimension/prompt_lib/00000000-0000-0000-0000-000000000001/"+createdRow.ID, evalCreateBody)
 	if promoted.Code != http.StatusForbidden {
 		t.Fatalf("promote without create: expected 403, got %d: %s", promoted.Code, promoted.Body.String())
 	}
 	if rows := listEvalDimensions(t, router, ""); len(rows) != 0 {
 		t.Fatalf("the project library = %+v, want it empty", rows)
 	}
-	agentRows := listEvalDimensions(t, router, "?agent_id='00000000-0000-0000-0000-000000000077'")
+	agentRows := listEvalDimensions(t, router, "?agent_id=00000000-0000-0000-0000-000000000077")
 	if len(agentRows) != 1 || agentRows[0].Tier != evaluation.TierAgentAdhoc || agentRows[0].ApplicationID == nil {
 		t.Fatalf("agent 77's dimensions = %+v, want the row still scoped to it", agentRows)
 	}
@@ -87,7 +87,7 @@ func TestEvalDatasetCaseExclusionRoundTrips(t *testing.T) {
 	dataset := createEvalDataset(t, router, `{"name":"Excluded","description":"","application_id":null,"is_shared":false}`)
 
 	added := callEvalRoute(t, router, http.MethodPost,
-		"/eval_dataset_cases/prompt_lib/1/"+dataset.ID, `{"input":"first","variables":{}}`)
+		"/eval_dataset_cases/prompt_lib/00000000-0000-0000-0000-000000000001/"+dataset.ID, `{"input":"first","variables":{}}`)
 	if added.Code != http.StatusCreated {
 		t.Fatalf("add case: expected 201, got %d: %s", added.Code, added.Body.String())
 	}
@@ -98,7 +98,7 @@ func TestEvalDatasetCaseExclusionRoundTrips(t *testing.T) {
 	if created.Excluded {
 		t.Fatal("a new case must be active")
 	}
-	casePath := "/eval_dataset_case/prompt_lib/1/" + dataset.ID + "/" + created.ID
+	casePath := "/eval_dataset_case/prompt_lib/00000000-0000-0000-0000-000000000001/" + dataset.ID + "/" + created.ID
 
 	if code := callEvalRoute(t, router, http.MethodPut, casePath,
 		`{"input":"first","variables":{},"excluded":true}`).Code; code != http.StatusOK {
@@ -143,7 +143,7 @@ func TestEvalDatasetCaseExclusionOnlyBodyKeepsTheText(t *testing.T) {
 	dataset := createEvalDataset(t, router, `{"name":"Flag only","description":"","application_id":null,"is_shared":false}`)
 
 	added := callEvalRoute(t, router, http.MethodPost,
-		"/eval_dataset_cases/prompt_lib/1/"+dataset.ID, `{"input":"first","expected_output":"old"}`)
+		"/eval_dataset_cases/prompt_lib/00000000-0000-0000-0000-000000000001/"+dataset.ID, `{"input":"first","expected_output":"old"}`)
 	if added.Code != http.StatusCreated {
 		t.Fatalf("add case: expected 201, got %d: %s", added.Code, added.Body.String())
 	}
@@ -151,7 +151,7 @@ func TestEvalDatasetCaseExclusionOnlyBodyKeepsTheText(t *testing.T) {
 	if err := json.Unmarshal(added.Body.Bytes(), &created); err != nil {
 		t.Fatalf("decode case: %v", err)
 	}
-	casePath := "/eval_dataset_case/prompt_lib/1/" + dataset.ID + "/" + created.ID
+	casePath := "/eval_dataset_case/prompt_lib/00000000-0000-0000-0000-000000000001/" + dataset.ID + "/" + created.ID
 
 	// Another editor corrects the expected answer.
 	if code := callEvalRoute(t, router, http.MethodPut, casePath,
@@ -175,7 +175,7 @@ func TestEvalDatasetCaseExclusionOnlyBodyKeepsTheText(t *testing.T) {
 	}
 
 	missing := callEvalRoute(t, router, http.MethodPut,
-		"/eval_dataset_case/prompt_lib/1/"+dataset.ID+"/999999", `{"excluded":false}`)
+		"/eval_dataset_case/prompt_lib/00000000-0000-0000-0000-000000000001/"+dataset.ID+"/999999", `{"excluded":false}`)
 	if missing.Code != http.StatusNotFound {
 		t.Fatalf("toggle of a missing case: expected 404, got %d", missing.Code)
 	}
@@ -193,7 +193,7 @@ func TestEvalDatasetCaseWritesAreBoundToTheirDataset(t *testing.T) {
 	datasetB := createEvalDataset(t, router, `{"name":"B","description":"","application_id":null,"is_shared":false}`)
 
 	added := callEvalRoute(t, router, http.MethodPost,
-		"/eval_dataset_cases/prompt_lib/1/"+datasetA.ID, `{"input":"A's case","expected_output":"A's answer"}`)
+		"/eval_dataset_cases/prompt_lib/00000000-0000-0000-0000-000000000001/"+datasetA.ID, `{"input":"A's case","expected_output":"A's answer"}`)
 	if added.Code != http.StatusCreated {
 		t.Fatalf("add case: expected 201, got %d: %s", added.Code, added.Body.String())
 	}
@@ -201,7 +201,7 @@ func TestEvalDatasetCaseWritesAreBoundToTheirDataset(t *testing.T) {
 	if err := json.Unmarshal(added.Body.Bytes(), &caseOfA); err != nil {
 		t.Fatalf("decode case: %v", err)
 	}
-	crossPath := "/eval_dataset_case/prompt_lib/1/" + datasetB.ID + "/" + caseOfA.ID
+	crossPath := "/eval_dataset_case/prompt_lib/00000000-0000-0000-0000-000000000001/" + datasetB.ID + "/" + caseOfA.ID
 
 	for name, body := range map[string]string{
 		"flag-only toggle": `{"excluded":true}`,
@@ -353,8 +353,8 @@ func TestEvalDatasetCaseCapWaitsForAnUncommittedWriter(t *testing.T) {
 func TestEvalDimensionUpdateCannotRebindTheAgent(t *testing.T) {
 	router := newEvalDimensionsRouter(t)
 
-	adhoc := strings.Replace(evalCreateBody, `"tier": "project"`, `"tier": "agent_adhoc", "application_id": 11`, 1)
-	created := callEvalRoute(t, router, http.MethodPost, "/eval_dimensions/prompt_lib/1", adhoc)
+	adhoc := strings.Replace(evalCreateBody, `"tier": "project"`, `"tier": "agent_adhoc", "application_id": "00000000-0000-0000-0000-000000000011"`, 1)
+	created := callEvalRoute(t, router, http.MethodPost, "/eval_dimensions/prompt_lib/00000000-0000-0000-0000-000000000001", adhoc)
 	if created.Code != http.StatusCreated {
 		t.Fatalf("create: expected 201, got %d: %s", created.Code, created.Body.String())
 	}
@@ -364,18 +364,18 @@ func TestEvalDimensionUpdateCannotRebindTheAgent(t *testing.T) {
 	}
 
 	bodies := map[string]string{
-		"no tier": strings.Replace(evalCreateBody, `"tier": "project"`, `"application_id": 22`, 1),
-		"adhoc":   strings.Replace(evalCreateBody, `"tier": "project"`, `"tier": "agent_adhoc", "application_id": 22`, 1),
+		"no tier": strings.Replace(evalCreateBody, `"tier": "project"`, `"application_id": "00000000-0000-0000-0000-000000000022"`, 1),
+		"adhoc":   strings.Replace(evalCreateBody, `"tier": "project"`, `"tier": "agent_adhoc", "application_id": "00000000-0000-0000-0000-000000000022"`, 1),
 	}
 	for name, body := range bodies {
-		response := callEvalRoute(t, router, http.MethodPut, "/eval_dimension/prompt_lib/1/"+row.ID, body)
+		response := callEvalRoute(t, router, http.MethodPut, "/eval_dimension/prompt_lib/00000000-0000-0000-0000-000000000001/"+row.ID, body)
 		if response.Code != http.StatusOK {
 			t.Fatalf("%s: expected 200, got %d: %s", name, response.Code, response.Body.String())
 		}
-		if other := listEvalDimensions(t, router, "?agent_id='00000000-0000-0000-0000-000000000022'"); len(other) != 0 {
+		if other := listEvalDimensions(t, router, "?agent_id=00000000-0000-0000-0000-000000000022"); len(other) != 0 {
 			t.Fatalf("%s: the dimension moved to agent 22: %+v", name, other)
 		}
-		own := listEvalDimensions(t, router, "?agent_id='00000000-0000-0000-0000-000000000011'")
+		own := listEvalDimensions(t, router, "?agent_id=00000000-0000-0000-0000-000000000011")
 		if len(own) != 1 || own[0].Tier != evaluation.TierAgentAdhoc || own[0].ApplicationID == nil || *own[0].ApplicationID != objectids.ApplicationIDFromTestNumber(11) {
 			t.Fatalf("%s: agent 11's listing = %+v, want the dimension still bound to 11", name, own)
 		}
