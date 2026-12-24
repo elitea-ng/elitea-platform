@@ -49,7 +49,7 @@ type GrantKey struct {
 }
 
 func (k GrantKey) valid() bool {
-	return k.TenantProjectID > 0 && providerPattern.MatchString(k.Provider) && validUUID(k.TargetBindingID) &&
+	return k.TenantProjectID.Valid() && providerPattern.MatchString(k.Provider) && validUUID(k.TargetBindingID) &&
 		k.SubjectUserID > 0 && validUUID(k.AgentBindingID)
 }
 
@@ -173,11 +173,11 @@ UPDATE elitea_identity.provider_oauth_grants
 
 func grantEvent(k GrantKey, grantID string, at time.Time, action, reason string) securityaudit.SecurityEvent {
 	return securityaudit.SecurityEvent{
-		Type: securityaudit.TypeGrantChanged, Time: at, TenantProjectID: k.TenantProjectID,
+		Type: securityaudit.TypeGrantChanged, Time: at,
 		Action: action, Effect: securityaudit.EffectAllow, Reasons: []string{reason, "provider." + k.Provider},
 		PrincipalRef: "user:" + strconv.FormatInt(k.SubjectUserID, 10), AgentBindingID: k.AgentBindingID,
 		ResourceType: "provider_oauth_grant", ResourceID: grantID,
-	}
+	}.InProject(uuid.UUID(k.TenantProjectID))
 }
 
 func nullableTime(t time.Time) *time.Time {

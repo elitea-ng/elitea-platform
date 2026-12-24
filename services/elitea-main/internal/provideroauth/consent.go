@@ -168,7 +168,7 @@ type StartResult struct {
 // Start checks the target and agent binding, stores the state server side
 // and answers the provider authorization URL.
 func (c *Consent) Start(ctx context.Context, r StartRequest) (StartResult, error) {
-	if r.UserID <= 0 || r.TenantProjectID <= 0 || !validUUID(r.AgentBindingID) || !validUUID(r.TargetBindingID) ||
+	if r.UserID <= 0 || !r.TenantProjectID.Valid() || !validUUID(r.AgentBindingID) || !validUUID(r.TargetBindingID) ||
 		!providerPattern.MatchString(r.Provider) {
 		return StartResult{}, ErrInvalid
 	}
@@ -406,6 +406,6 @@ func (c *Consent) RecordRefusal(ctx context.Context, userID int64, provider, rea
 			Type: securityaudit.TypeGrantChanged, Time: c.now().UTC(), Action: "provider_oauth_grant.consent",
 			Effect: securityaudit.EffectDeny, Reasons: []string{reason, "provider." + provider},
 			PrincipalRef: fmt.Sprintf("user:%d", userID), ResourceType: "provider_oauth_grant",
-		})
+		}.OnPlatform())
 	})
 }

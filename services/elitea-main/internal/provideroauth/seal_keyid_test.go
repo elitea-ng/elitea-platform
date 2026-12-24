@@ -2,6 +2,7 @@ package provideroauth
 
 import (
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -13,7 +14,7 @@ import (
 // id the ring does not hold is refused with the typed error.
 func TestGrantSealKeyIDs(t *testing.T) {
 	raw := vaultsealtest.Raw(0x42)
-	aad := GrantKey{TenantProjectID: 1, Provider: "jira", TargetBindingID: "t", SubjectUserID: 2, AgentBindingID: "a"}.
+	aad := GrantKey{TenantProjectID: objectids.ProjectIDFromTestNumber(1), Provider: "jira", TargetBindingID: "t", SubjectUserID: 2, AgentBindingID: "a"}.
 		aad("g").with(purposeAccess)
 	s, err := newSealer(vaultsealtest.Ring(raw))
 	if err != nil {
