@@ -69,8 +69,9 @@ func (r *ConversationsRepo) authorizeChatResource(
 		return apierr.NotFound("chat resource not found")
 	}
 	visible, args := predicate(s)
-	var id int64
-	err = r.pool.QueryRow(ctx, fmt.Sprintf(`SELECT c.id FROM %s.chat_conversations c%s WHERE %s AND %s`, s, join, identity, visible), append([]any{resourceID}, args...)...).Scan(&id)
+	// The conversation id is a GUID; the lookup only asks whether a row is visible.
+	var found int
+	err = r.pool.QueryRow(ctx, fmt.Sprintf(`SELECT 1 FROM %s.chat_conversations c%s WHERE %s AND %s LIMIT 1`, s, join, identity, visible), append([]any{resourceID}, args...)...).Scan(&found)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return apierr.NotFound("chat resource not found")
 	}

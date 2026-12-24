@@ -50,8 +50,11 @@ func seedParticipantCatalogue(t *testing.T, pool *pgxpool.Pool, admin bool) {
 	}
 	if admin {
 		if _, err := pool.Exec(ctx, `
-INSERT INTO public.auth_core__role (id, name, mode) VALUES (100, 'super_admin', 'administration') ON CONFLICT DO NOTHING;
-INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES (9, 100);`); err != nil {
+INSERT INTO public.auth_core__role (name, mode)
+SELECT 'super_admin', 'administration'
+WHERE NOT EXISTS (SELECT 1 FROM public.auth_core__role WHERE name = 'super_admin' AND mode = 'administration');
+INSERT INTO public.auth_core__user_role (user_id, role_id)
+SELECT 9, id FROM public.auth_core__role WHERE name = 'super_admin' AND mode = 'administration';`); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -61,8 +64,8 @@ INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES (9, 100);`); e
 	two := objectids.ProjectIDFromTestNumber(2)
 	db.SeedAgent(t, two, dbtest.AgentSeed{ID: app(50), VersionID: version(50), Name: "Catalogue agent", Type: "agent", Status: "published"})
 	db.SeedAgent(t, two, dbtest.AgentSeed{ID: app(51), VersionID: version(51), Name: "Catalogue draft", Type: "agent"})
-	if _, err := pool.Exec(ctx, `INSERT INTO `+schemaOf(two)+`.application_versions (id, application_id, name, status, author_id, agent_type, instructions)
-VALUES ($1, $2, 'draft', 'draft', 1, 'agent', '')`, version(52), app(50)); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO `+schemaOf(two)+`.application_versions (id, application_id, name, status, author_id, agent_type, instructions, created_at)
+VALUES ($1, $2, 'draft', 'draft', 1, 'agent', '', now() AT TIME ZONE 'utc')`, version(52), app(50)); err != nil {
 		t.Fatal(err)
 	}
 	three := objectids.ProjectIDFromTestNumber(3)
