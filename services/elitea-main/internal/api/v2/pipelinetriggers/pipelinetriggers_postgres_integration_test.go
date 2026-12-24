@@ -203,6 +203,8 @@ type harness struct {
 	recorder *recordingRecorder
 	handler  *pipelinetriggers.Handler
 	router   chi.Router
+	// versions counts the extra versions a test added, for unique names.
+	versions int
 }
 
 // newHarness builds the handler with the run permission granted to ownerUserID
@@ -269,6 +271,7 @@ func mountRoutes(handler *pipelinetriggers.Handler) *chi.Mux {
 	// The hooks route and its provider-suffixed twin, as router.go mounts them.
 	router.Post(pipelinetriggers.WebhookPath, handler.Webhook)
 	router.Post(pipelinetriggers.WebhookProviderPath, handler.Webhook)
+	mountWebhookRoutes(router, handler)
 	return router
 }
 

@@ -91,6 +91,13 @@ type triggerRow struct {
 	OnApprovalRequired string
 	// MandateID is the mandate a governed run needs; empty for none.
 	MandateID string
+	// The previous secret of a rotation in its overlap window
+	// (ADR-0069 decision 10). The digest and the end are nil/zero outside
+	// one, and the inbound path honours the previous secret only before
+	// PreviousValidUntil.
+	PreviousTokenHash  []byte
+	PreviousSecretName string
+	PreviousValidUntil *time.Time
 }
 
 // scheduleRow is one `pipeline_schedules` row.

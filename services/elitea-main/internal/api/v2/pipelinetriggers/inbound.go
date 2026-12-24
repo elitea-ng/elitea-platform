@@ -26,8 +26,6 @@ import (
 	"strings"
 	"time"
 
-	"crypto/subtle"
-
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
@@ -735,7 +733,7 @@ func (h *Handler) inboundCredentialAccepted(
 		if presented == "" {
 			return false, ""
 		}
-		return subtle.ConstantTimeCompare(secretDigest(presented), trigger.TokenHash) == 1, ""
+		return bearerAccepted(secretDigest(presented), trigger, time.Now()), ""
 	}
 
 	// A SIGNATURE CANNOT BE CHECKED AGAINST A DIGEST, so this is the one
@@ -760,10 +758,25 @@ func (h *Handler) inboundCredentialAccepted(
 	if err != nil {
 		return false, "the stored credential for this trigger could not be read"
 	}
-	if trigger.AuthMode == AuthModeStandardWebhooks {
-		return standardWebhooksSignatureMatches(r.Header, raw, secret, time.Now()), ""
+	now := time.Now()
+	signedBy := func(key string) bool {
+		if trigger.AuthMode == AuthModeStandardWebhooks {
+			return standardWebhooksSignatureMatches(r.Header, raw, key, now)
+		}
+		return signatureMatches(presented, raw, key)
 	}
-	return signatureMatches(presented, raw, secret), ""
+	if signedBy(secret) {
+		return true, ""
+	}
+	// The previous secret of a rotation is tried only inside its window, and
+	// only after the current one failed. A previous secret that cannot be
+	// read is no match: the current secret decides the 503 above.
+	if previousSecretValid(trigger, now) {
+		if previous, err := h.vault.LookupAdminHiddenSecret(r.Context(), trigger.PreviousSecretName); err == nil {
+			return signedBy(previous), ""
+		}
+	}
+	return false, ""
 }
 
 // readInboundRaw reads at most maxSignedInboundBody bytes and returns them.

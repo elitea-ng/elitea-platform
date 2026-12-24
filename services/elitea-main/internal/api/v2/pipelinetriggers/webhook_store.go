@@ -97,13 +97,22 @@ type webhookRow struct {
 	RevokedAt              *time.Time
 	LastUsedAt             *time.Time
 	LastExecutionID        *string
+	// SuspendedReason is why a suspended webhook is suspended; nil otherwise.
+	SuspendedReason *string
+	// The previous secret of a rotation that is still in its overlap window
+	// (ADR-0069 decision 10): its vault name, its digest, and when it ends.
+	// All three are nil outside a rotation.
+	PreviousSecretName *string
+	PreviousSecretHash []byte
+	PreviousValidUntil *time.Time
 }
 
 const webhookColumns = `id::text, name, description, application_id, version_id, target_kind,
 	target_conversation_uuid::text, target_prompt, target_grant, owner_id, state,
 	auth_mode, provider, signature_header, secret_name, secret_hash,
 	event_filter, allow_variable_overrides, mandate_id, on_approval_required,
-	created_by, created_at, rotated_at, revoked_at, last_used_at, last_execution_id`
+	created_by, created_at, rotated_at, revoked_at, last_used_at, last_execution_id,
+	suspended_reason, previous_secret_name, previous_secret_hash, previous_valid_until`
 
 func scanWebhook(row pgx.Row) (webhookRow, error) {
 	var hook webhookRow
@@ -115,6 +124,7 @@ func scanWebhook(row pgx.Row) (webhookRow, error) {
 		&hook.AuthMode, &hook.Provider, &hook.SignatureHeader, &hook.SecretName, &hook.SecretHash,
 		&hook.EventFilter, &hook.AllowVariableOverrides, &hook.MandateID, &hook.OnApprovalRequired,
 		&hook.CreatedBy, &hook.CreatedAt, &hook.RotatedAt, &hook.RevokedAt, &hook.LastUsedAt, &hook.LastExecutionID,
+		&hook.SuspendedReason, &hook.PreviousSecretName, &hook.PreviousSecretHash, &hook.PreviousValidUntil,
 	); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return webhookRow{}, ErrNotFound
@@ -157,6 +167,11 @@ func (hook webhookRow) asTrigger() triggerRow {
 		LastUsedAt:             hook.LastUsedAt,
 		WebhookID:              hook.ID.String(),
 		State:                  hook.State,
+		PreviousTokenHash:      hook.PreviousSecretHash,
+		PreviousValidUntil:     hook.PreviousValidUntil,
+	}
+	if hook.PreviousSecretName != nil {
+		trigger.PreviousSecretName = *hook.PreviousSecretName
 	}
 	if hook.OnApprovalRequired != nil {
 		trigger.OnApprovalRequired = *hook.OnApprovalRequired
