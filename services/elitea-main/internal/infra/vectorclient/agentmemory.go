@@ -38,6 +38,13 @@ func AgentMemoryNamespace(projectID objectids.ProjectID, applicationID objectids
 	return uuid.NewSHA1(agentMemoryNamespaceRoot, fmt.Appendf(nil, "%d/%d", projectID, applicationID)).String()
 }
 
+// LegacyAgentMemoryNamespace is AgentMemoryNamespace as it was written before the
+// switch to GUIDs, from the numbers of the project and the agent. Only the pass
+// that gives the stored points their GUID keys calls it.
+func LegacyAgentMemoryNamespace(projectNumber, applicationNumber int64) string {
+	return uuid.NewSHA1(agentMemoryNamespaceRoot, fmt.Appendf(nil, "%d/%d", projectNumber, applicationNumber)).String()
+}
+
 // maxAgentMemoryBatch is elitea-vector's cap of points per batch.
 const maxAgentMemoryBatch = 512
 

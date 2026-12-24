@@ -38,6 +38,14 @@ func InventoryGraphNamespace(projectID objectids.ProjectID, toolkitID objectids.
 	return uuid.NewSHA1(inventoryGraphNamespaceRoot, fmt.Appendf(nil, "%d/%d", projectID, toolkitID)).String()
 }
 
+// LegacyInventoryGraphNamespace is InventoryGraphNamespace as it was written
+// before the switch to GUIDs, from the numbers of the project and the toolkit.
+// Only the pass that gives the stored points their GUID keys calls it: it reads
+// points that still sit under the old name. The server never writes it.
+func LegacyInventoryGraphNamespace(projectNumber, toolkitNumber int64) string {
+	return uuid.NewSHA1(inventoryGraphNamespaceRoot, fmt.Appendf(nil, "%d/%d", projectNumber, toolkitNumber)).String()
+}
+
 // DeleteInventoryGraph removes every entity vector of one Inventory toolkit's
 // graph: Delete of its whole namespace (source INVENTORY) in every collection.
 // Idempotent: a namespace that holds nothing is a clean success. The errors

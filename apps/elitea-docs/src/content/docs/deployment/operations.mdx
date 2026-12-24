@@ -11,8 +11,8 @@ Running the platform after install: upgrading it safely, changing its master key
 <Step title="Bump the chart version">
 Point your ArgoCD `Application` (or `helm upgrade`) at the new published chart version — see [GitOps with ArgoCD](/deployment/argocd#image-tag-promotion). The published chart's `image.tag` already tracks that version.
 </Step>
-<Step title="Let the migration hook run first">
-`elitea-migrate` is a `pre-install,pre-upgrade` Helm hook. Helm applies and awaits every such hook — including the migration Job — before it touches any of the release's other resources, so new pods never roll against an un-migrated schema. A failed migration **aborts the release**, and the previously running pods keep serving; nothing is torn down until the new version proves it can start.
+<Step title="Let the upgrade job run first">
+`elitea-migrate upgrade` is the `pre-install,pre-upgrade` Helm hook (Argo CD: `PreSync`). Helm applies and awaits it before it touches any of the release's other resources, so new pods never roll against an un-migrated schema. On a database that is already converted it runs the ordinary migrations and ends, with no administrator role and no Kubernetes right. On a database that still has numeric ids it runs the **upgrade to GUIDs**: it stops the servers, converts a copy of the database and swaps the names. That needs downtime, the rights and the disk that [What the GUID upgrade does](/deployment/guid-upgrade) lists. A failed job **aborts the release**. Before the swap the old servers are started again by the job itself.
 </Step>
 <Step title="helm upgrade">
 ```bash
@@ -20,12 +20,14 @@ deploy/helm/elitea/build-deps.sh   # from a clone: the chart's dependencies
 helm upgrade elitea deploy/helm/elitea \
   -f deploy/helm/elitea/values-standalone.yaml \
   --reuse-values \
-  --set image.tag=<new-tag>
+  --set image.tag=<new-tag> \
+  --timeout 75m
 ```
+The first upgrade to GUIDs needs a `--timeout` that fits its window: the log of the job prints one. Later upgrades take the default.
 Or, under ArgoCD, let `selfHeal: true` reconcile the bumped `targetRevision`/parameter automatically.
 </Step>
 <Step title="Roll back on failure">
-`helm rollback elitea <revision>` (or the ArgoCD equivalent, `argocd app rollback elitea <history-id>`) returns to the previous release's values and image tags. The migration hook runs again on the way there — a rollback that also needs a schema rollback is a database operation this mechanism does not perform for you.
+`helm rollback elitea <revision>` (or the ArgoCD equivalent, `argocd app rollback elitea <history-id>`) returns to the previous release's values and image tags. The upgrade job runs again on the way there, and a rollback that also needs a schema rollback is a database operation this mechanism does not perform for you. **Never roll back across the upgrade to GUIDs** and do not use `--atomic`, `--rollback-on-failure` or an automatic rollback with it: an old image refuses to start on a converted database. Before the swap the job returns the platform by itself, see [After the swap](/deployment/guid-upgrade#after-the-swap).
 </Step>
 </Steps>
 
@@ -445,7 +447,7 @@ DATABASE_URL=... elitea-migrate -guid-status
 
 ## Prepare the object store for GUIDs
 
-A later release puts the GUID of a project into the names of stored objects, in place of its number. The objects can be copied to the new names before, while Elitea is in use. Do this only when you prepare that switch: the bucket needs **twice the space** until the switch is done.
+The upgrade to GUIDs puts the GUID of a project into the names of stored objects, in place of its number. It copies the objects itself, inside its window, and nothing here is needed for it. This section is for an operator who wants to copy the objects earlier, while Elitea is in use, to shorten the window. The bucket needs **twice the space** until the old names are deleted, 14 days after the upgrade.
 
 <Steps>
 <Step title="Make space">
@@ -469,17 +471,25 @@ If you stop the preparation, set `STORAGE_GUID_COPIES: "remove"`. elitea-main th
 
 A bucket with versioning or object lock keeps its own rules: a deleted copy stays as an old version until the rule of the bucket ends it, as for every other object.
 
+## The upgrade to GUIDs: budget counters, agent state and ended runs
+
+The upgrade converts the database to GUIDs in one step: `elitea-migrate upgrade`, with all servers stopped. What it does, what it needs and how to read its log are in [What the GUID upgrade does](/deployment/guid-upgrade). Three parts of it touch data outside the main tables:
+
+- **Budget counters.** The gateway keeps the spend of each project and member in the NATS stream `GATEWAY_BUDGET`, on subjects `gateway.budget.counter.<scope>.<id>.<period>`. Before the servers stop, with elitea-main still running, the job waits (up to five minutes) until every counter equals its ledger row in `gateway.llm_budget_accumulators`, because the scheduler has not written that spend before. A counter that does not settle returns the platform to the old state. After the copy of the database, the job writes each counter to the subject with the GUID of the project, as a delta that counts nothing twice when the job is repeated. The old subjects stay for the keep time. The job connects with the identity of the gateway, with the same NATS settings the gateway uses (`GATEWAY_NATS_URL` and `GATEWAY_NATS_TLS_*`; the chart gives them). With no `GATEWAY_NATS_URL` the gateway keeps no counters and the step is skipped.
+- **Agent state.** With `AGENTSTATE_DATABASE_URL` the job converts the agent-state database in the same way as the main one, on its own copy. The sessions of the agent worker are deleted (the next turn builds the session again from the chat messages) and the project columns become GUIDs. Sandbox receipts keep their rows. Rows of a project that no longer exists are removed.
+- **Open runs.** The job waits `upgrade.drain.runsSeconds` for open runs. Every run that is still open or paused is ended on the copy with the reason `platform_upgrade`. The chat shows "Run ended by an upgrade" and that the run can be started again. Open approval and question cards of these runs end with them.
+
 ## Check the GUID keys of the vector store
 
 Every point in the vector store holds the number of its project. A later release looks points up by GUID instead. For that, elitea-main adds the GUID of the project to every point, and the GUID of the toolkit (or, for agent memory, of the agent) to the points that belong to one. DeepWiki points hold the project GUID only. The vectors and texts are not touched and nothing is embedded again, so the models are not called and nothing changes for people.
 
-There is no setting and nothing to turn on. A point written from this release on has its keys at once. If elitea-vector cannot read the GUIDs from elitea-main, it retries for a moment and then fails the write with `UNAVAILABLE`, in the same way as when it cannot check a token, and the caller retries. Only an older elitea-main, which does not know the question, lets the write go on without the keys. Points that exist already get their keys from a routine that elitea-main starts when it is connected to elitea-vector. A point that a server of the previous release writes beside the new one has no keys until the next pass finds it.
+There is no setting and nothing to turn on. The upgrade to GUIDs runs this pass itself, inside its window, after the last server of the previous release has stopped, so you do not have to run it first. A point written from this release on has its keys at once. If elitea-vector cannot read the GUIDs from elitea-main, it retries for a moment and then fails the write with `UNAVAILABLE`, in the same way as when it cannot check a token, and the caller retries. Only an older elitea-main, which does not know the question, lets the write go on without the keys. Points that exist already get their keys from a routine that elitea-main starts when it is connected to elitea-vector. A point that a server of the previous release writes beside the new one has no keys until the next pass finds it.
 
 The keys are the GUIDs of the database: elitea-main reads each GUID from the row of the project, toolkit or agent, and the pass checks that a key that is present is the right one and replaces a wrong toolkit or agent GUID. A point of a project that no longer exists gets no GUID. A point of a toolkit or agent that no longer exists gets the project GUID only. A point that already holds the GUID of another project is never overwritten: that happens when a project number was used by an earlier project and its points were left behind. The pass counts such points as an error for that project, and the project is not complete until they are deleted. The same holds for a project number whose deletion has not finished.
 
 Plan for about 150 MB of space per million points in Qdrant: two short text values in the payload and their indexes. This is an estimate from the size of the values, not a measurement. The three new keys are plain keyword indexes. The first pass writes every point once, at most 2,000 points per call with a pause of 100 ms, one project after the other, and it can be stopped at any time.
 
-After that the routine is cheap. Each hour it asks the vector store once per collection which projects hold a point without a project key, and compares those projects. Every other project is compared in full once in a day. For 1,000 projects with nothing to do that is about 2 calls per hour and about 11,000 per day, in place of about 10,000 per hour. To see the progress and to know when the preparation is done:
+After that the routine is cheap. Each hour it asks the vector store once per collection which projects hold a point without a project key, and compares those projects. Every other project is compared in full once in a day. For 1,000 projects with nothing to do that is about 2 calls per hour and about 11,000 per day, in place of about 10,000 per hour. To see the progress, for example after an upgrade in which a server of the previous release still ran:
 
 ```bash
 kubectl exec deploy/elitea-main -- /elitea-main vector-guid-keys

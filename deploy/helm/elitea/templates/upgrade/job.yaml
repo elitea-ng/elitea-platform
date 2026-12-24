@@ -1,0 +1,67 @@
+{{- if include "elitea.upgrade.enabled" . }}
+{{- /*
+  The migrate job of this chart, which is the one automatic upgrade to GUIDs
+  (ADR-0068, Amendment 2): `elitea-migrate upgrade`.
+
+  A pre-install and pre-upgrade hook (Argo CD: PreSync). Helm applies and AWAITS
+  it before it touches any other object of the release, so the new pods never
+  roll against a schema they do not expect.
+
+  What it does, by the kind of database it finds:
+    * a new install: migrates the empty database and ends, in seconds;
+    * a database that is already converted: runs the ordinary migrations on it
+      and ends, with no administrator DSN and no Kubernetes right;
+    * a database of an older release: stops the old servers from outside,
+      copies the database inside PostgreSQL, migrates and converts the COPY,
+      checks it, swaps the names, and leaves the platform stopped and in
+      maintenance. The job `upgrade-open` (post-upgrade) starts it. A failed
+      check before the swap returns the platform to the old state by itself
+      (exit 6); the original database is never changed before the swap.
+
+  Exit codes: 0 finished, 1 failed before the window (may be tried again), 2
+  usage, 3 refused (a person must act), 6 returned to the old state, 7 swapped
+  and held (goes forward only). 2, 3, 6 and 7 are not tried again.
+
+  A failed Job is KEPT (no hook-failed delete) so `kubectl logs` of the failed
+  attempt works after the release aborts. The next attempt replaces it.
+
+  Time. activeDeadlineSeconds is large on purpose: the program keeps its own
+  bounds (upgrade.window.maxSeconds, the waits) and returns the platform when
+  they run out. `helm upgrade` needs `--timeout` to fit the window; the log of
+  step A2 prints a value that fits. A client that gives up early does not stop
+  the Job: the same `helm upgrade` run again finishes it from the run record.
+
+  Do not use --atomic, --rollback-on-failure or Argo CD auto-rollback with this
+  upgrade: an old image refuses to start on the converted database.
+*/ -}}
+{{- $name := include "elitea.upgrade.fullname" (dict "ctx" . "suffix" "upgrade") }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "elitea.upgrade.labels" (dict "ctx" . "component" "upgrade") | nindent 4 }}
+  annotations:
+    {{- include "elitea.upgrade.hookAnnotations" (dict "helm" "pre-install,pre-upgrade" "weight" "0" "policy" "before-hook-creation,hook-succeeded" "argo" "PreSync" "argoPolicy" "BeforeHookCreation") | nindent 4 }}
+spec:
+  backoffLimit: {{ .Values.main.migrations.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.main.migrations.activeDeadlineSeconds }}
+  # A second pod does not start while the first still terminates: two
+  # instances would fight for the run lock.
+  podReplacementPolicy: Failed
+  podFailurePolicy:
+    rules:
+      - action: FailJob
+        onExitCodes:
+          containerName: elitea-upgrade
+          operator: In
+          values: [2, 3, 6, 7]
+  template:
+    metadata:
+      labels:
+        # Deliberately NOT elitea-main.selectorLabels: the Service of elitea-main
+        # selects on name and instance, and this pod listens on nothing.
+        {{- include "elitea.upgrade.selectorLabels" (dict "ctx" . "component" "upgrade") | nindent 8 }}
+    spec:
+      {{- include "elitea.upgrade.podSpec" (dict "ctx" . "args" (list) "stored" true) | nindent 6 }}
+{{- end }}

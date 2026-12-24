@@ -5509,6 +5509,8 @@
   "chat.address.opening": "Otwieranie czatu…",
   "widgets.chatBox.toolkitDeleted": "Usunięte z projektu: {{names}}. Agenci odpowiadają bez usuniętych zestawów narzędzi. Możesz je usunąć w sekcji Uczestnicy.",
   "widgets.chatBox.toolkitDeleted.unnamed": "zestaw narzędzi bez nazwy",
+  "runtimeFailure.upgradedBody": "Platforma została zaktualizowana, gdy to uruchomienie było otwarte, więc się zakończyło. Twoje wiadomości zostały zachowane. Wyślij wiadomość ponownie, aby uruchomić je jeszcze raz.",
+  "runtimeFailure.upgradedTitle": "Uruchomienie zakończone przez aktualizację",
   "pages.admin.console.area.projectsRequests": "Projekty i prośby",
   "pages.admin.console.item.audit": "Audyt",
   "pages.admin.console.item.break-glass": "Dostęp awaryjny",

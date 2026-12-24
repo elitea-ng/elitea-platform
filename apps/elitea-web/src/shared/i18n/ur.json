@@ -5509,6 +5509,8 @@
   "chat.address.opening": "چیٹ کھل رہی ہے…",
   "widgets.chatBox.toolkitDeleted": "پروجیکٹ سے حذف شدہ: {{names}}۔ ایجنٹ حذف شدہ ٹول کٹس کے بغیر جواب دیتے ہیں۔ آپ انہیں «شرکا» میں ہٹا سکتے ہیں۔",
   "widgets.chatBox.toolkitDeleted.unnamed": "بغیر نام کی ٹول کٹ",
+  "runtimeFailure.upgradedBody": "یہ رن کھلا ہوا تھا کہ پلیٹ فارم اپ گریڈ ہو گیا، اس لیے رن ختم ہو گیا۔ آپ کے پیغامات محفوظ ہیں۔ دوبارہ شروع کرنے کے لیے اپنا پیغام دوبارہ بھیجیں۔",
+  "runtimeFailure.upgradedTitle": "اپ گریڈ کی وجہ سے رن ختم ہو گیا",
   "pages.admin.console.area.projectsRequests": "پروجیکٹس اور درخواستیں",
   "pages.admin.console.item.audit": "آڈٹ",
   "pages.admin.console.item.break-glass": "ہنگامی رسائی",

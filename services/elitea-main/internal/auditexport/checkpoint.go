@@ -27,7 +27,7 @@ package auditexport
 // length 0): source, partition, epoch, head_hash, length, delivery_seq_high,
 // chain_status, the checkpoint's own delivery_seq, time, key_id. Numbers are
 // decimal ASCII. The golden vector is
-// libs/jsonschema/audit/v1/fixtures/chain_checkpoint_signature.golden.json;
+// libs/jsonschema/audit/v2/fixtures/chain_checkpoint_signature.golden.json;
 // the Go test and the script's test both read it.
 //
 // # What each sink gets
@@ -235,11 +235,13 @@ const DefaultCheckpointInterval = time.Hour
 // position with something delivered, the sink's counter, its chain values,
 // the chain status of the partition, and what the last checkpoint vouched
 // for ($1 stream, $2 sink name).
-const checkpointPartitionSQL = `
+var checkpointPartitionSQL = `
 SELECT c.sink_id::text, k.delivery_seq_next, c.partition_key, c.delivery_seq,
        c.last_chain_sequence, c.last_chain_hash,
        s.status, s.broken_since_sequence, ` + sinkScopeColumns + `,
-       p.delivery_seq_high, p.length, coalesce(p.chain_status, ''), p.checkpoint_at
+       p.delivery_seq_high, p.length, coalesce(p.chain_status, ''), p.checkpoint_at,
+       CASE WHEN c.stream = 'admin_audit' AND c.partition_key = '' THEN
+            ` + adminChainPartitionExpr("c.last_chain_sequence", "c.last_chain_hash") + ` ELSE '' END
   FROM elitea_runtime.audit_export_cursors c
   JOIN elitea_runtime.audit_export_sinks k ON k.id = c.sink_id
   LEFT JOIN LATERAL (
@@ -253,7 +255,8 @@ SELECT c.sink_id::text, k.delivery_seq_next, c.partition_key, c.delivery_seq,
         SELECT st.status, st.broken_since_sequence
           FROM elitea_runtime.audit_export_chain_state st
          WHERE st.stream = c.stream
-           AND st.partition_key = CASE WHEN c.partition_key = '' THEN '0' ELSE c.partition_key END
+           AND st.partition_key = CASE WHEN c.partition_key = '' THEN
+                 ` + adminChainPartitionExpr("c.last_chain_sequence", "c.last_chain_hash") + ` ELSE c.partition_key END
            AND (st.status <> 'broken' OR st.acknowledged_at_sequence IS NULL
                 OR (CASE WHEN c.stream = 'security_signal' THEN c.last_txid ELSE st.acknowledged_at_epoch END,
                     coalesce(c.last_chain_sequence, 0))
@@ -377,9 +380,10 @@ func (r *AuditEventsRelay) checkpointSink(ctx context.Context, sink Sink, source
 			lastAt                            *time.Time
 			status                            *string
 			scope                             SinkScope
+			chainPart                         string
 		)
 		if err := rows.Scan(&sinkID, &counter, &position, &high, &chainSeq, &chainHash, &status, &stateSince,
-			&scope.Origin, &scope.ProjectID, &lastHigh, &lastLength, &lastStatus, &lastAt); err != nil {
+			&scope.Origin, &scope.ProjectID, &lastHigh, &lastLength, &lastStatus, &lastAt, &chainPart); err != nil {
 			rows.Close()
 			return 0, err
 		}
@@ -400,7 +404,7 @@ func (r *AuditEventsRelay) checkpointSink(ctx context.Context, sink Sink, source
 			}
 			stateStatus += strconv.FormatInt(*stateSince, 10)
 		}
-		h := checkpointHead{partition: checkpointPartition(r.spec.stream, position), status: stateStatus}
+		h := checkpointHead{partition: checkpointPartition(r.spec.stream, position, chainPart), status: stateStatus}
 		hv := high
 		h.high = &hv
 		if chainSeq != nil && len(chainHash) > 0 {
@@ -554,16 +558,21 @@ func projectSinkHead(h checkpointHead, partitioned bool, project int64) checkpoi
 }
 
 // checkpointPartition is the chain partition a position's checkpoint names:
-// admin_audit's one position covers chain partition "0"; run_steps' one
+// admin_audit's one position covers the chain its cursor's last values are in
+// (chainPart: "0", or after the switch the chain "0" is closed to; the length
+// and head hash of the checkpoint are those chain's); run_steps' one
 // position covers every run's chain, so its checkpoint is a delivery
 // checkpoint of the whole stream, "*"; a partitioned stream's position is
 // its chain partition.
-func checkpointPartition(stream, position string) string {
+func checkpointPartition(stream, position, chainPart string) string {
 	if position != "" {
 		return position
 	}
 	if stream == StreamAdminAudit {
-		return "0"
+		if chainPart == "" {
+			return "0"
+		}
+		return chainPart
 	}
 	return "*"
 }

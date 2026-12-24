@@ -168,7 +168,7 @@ func argumentDigest(d string) string {
 // event with no project or no person.
 func DeriveApprovalRejectedSignal(e securityaudit.SecurityEvent) (Input, bool) {
 	user := auditUser(e.PrincipalRef)
-	if e.ID == "" || e.TenantProjectID <= 0 || user == 0 {
+	if e.ID == "" || !e.Project().Valid() || user == 0 {
 		return Input{}, false
 	}
 	path := reasonCode(e.Reasons, "path:")
@@ -185,7 +185,7 @@ func DeriveApprovalRejectedSignal(e securityaudit.SecurityEvent) (Input, bool) {
 	in := Input{
 		EventID:     runtimeSafetyEventID(TypeApprovalRejected, e.ID),
 		Time:        eventTime(e.Time),
-		ProjectID:   e.TenantProjectID,
+		ProjectID:   e.Project(),
 		Actor:       InputActor{Type: "user", UserID: user, Role: "subject"},
 		ExecutionID: e.ExecutionID,
 		Type:        TypeApprovalRejected,
@@ -231,7 +231,7 @@ func breakerNumber(raw string) string {
 func DeriveBreakerSignals(e securityaudit.SecurityEvent) []Input {
 	rule := reasonCode(e.Reasons, "rule:")
 	app, err := strconv.ParseInt(e.ResourceID, 10, 64)
-	if e.ID == "" || rule == "" || e.TenantProjectID <= 0 || err != nil || app <= 0 {
+	if e.ID == "" || rule == "" || !e.Project().Valid() || err != nil || app <= 0 {
 		return nil
 	}
 	at := eventTime(e.Time)
@@ -246,7 +246,7 @@ func DeriveBreakerSignals(e securityaudit.SecurityEvent) []Input {
 	out := []Input{{
 		EventID:     runtimeSafetyEventID(TypeBreakerTripped, e.ID),
 		Time:        at,
-		ProjectID:   e.TenantProjectID,
+		ProjectID:   e.Project(),
 		Actor:       actor,
 		Target:      target,
 		Type:        TypeBreakerTripped,
@@ -257,7 +257,7 @@ func DeriveBreakerSignals(e securityaudit.SecurityEvent) []Input {
 		streak := Input{
 			EventID:     runtimeSafetyEventID(TypeFailureStreak, e.ID),
 			Time:        at,
-			ProjectID:   e.TenantProjectID,
+			ProjectID:   e.Project(),
 			Actor:       actor,
 			Target:      &Target{Type: target.Type, ID: target.ID},
 			ExecutionID: e.ExecutionID,

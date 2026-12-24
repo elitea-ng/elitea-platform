@@ -398,6 +398,41 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
   shards (api-core, infra-suites, db-storage) run the same packages with `-race`. ci.yml passes `no-binaries`
   ci-go's filter as `go_runs`; `ci-contract` carries `"unless": "ci-go"` in `tier-paths.json`, so the changes
   output itself says it does not run and the gates read its skip as correct. `check-tiering.mjs` holds both.
+- **GUID switch rehearsal.** `ci-guid-switch-rehearsal.yml` (ADR-0068, story 27) is the upgrade job of the
+  switch to GUIDs. It runs only for a change of the switch code (the path list is in `tier-paths.json`: the
+  command, `internal/guidswitch`, `internal/guids`, the id list, `tenantschema` and the two scripts) and only in
+  the heavy tier. `scripts/ci/guid-switch-rehearsal.mjs` makes a database with the schema of this tree (every id
+  is still a number), fills it with `scripts/ci/guid-switch-seed.mjs` (several projects with the same object
+  numbers, agents and versions, toolkits, skills, chats, triggers, schedules, webhooks, Marketplace listings,
+  open and paused runs, legal holds, audit rows, the budget ledger), takes a snapshot (a template copy), runs
+  `elitea-migrate switch -check` and `-confirm-switch`, checks the result, compares the catalog with a fresh
+  install, runs the command again (it must do nothing), and restores the snapshot. It prints the time of each
+  step and of each step of the switch itself, into the job summary and the `guid-switch-rehearsal` artifact. It
+  fails when a step or a check fails. `KNOWN_DIFFERENCES` in the script lists the differences from a fresh
+  install that are tracked (each has its reason); a difference that is not in the list fails the job, so the list
+  only shrinks. Make the data larger with the `size` input of a manual run, for example
+  `{"projects":200,"chats":50}`. The job proves the steps and the checks, not the time of a large deployment: that
+  is the rehearsal on a copy of its data (`deployment/guid-upgrade`).
+- **GUID upgrade on real stacks.** `ci-guid-upgrade.yml` (ADR-0068 Amendment 2, story 27) runs the upgrade as an
+  operator does, from a released version, once per leg. It is in the heavy tier and starts for a change of the
+  upgrade code, the chart, the kind and compose stacks or its own scripts (`tier-paths.json`). Its `plan` job
+  runs the unit tests of `scripts/ci/guid-upgrade-lib.mjs` and writes the legs (`scripts/ci/guid-upgrade-matrix.mjs`).
+  On a pull request the legs are: kind from 8.1.0 with the cases `upgrade`, `failing-check` and `killed-job`, kind
+  from 8.0.0 with `upgrade`, and compose from 8.1.0. The weekly run (Monday) and a dispatch add the nightly of 8.2
+  on kind and compose from 8.0.0. Each kind leg installs the old release with the old tree's own
+  `deploy/kind/kind-stack.sh up` and the old release's published images (`ghcr.io/elitea-ng/<image>:<version>`),
+  makes a DeepWiki fixture generation (files in the bucket), side-loads this commit's five images as `:kind-guid`,
+  and runs ONE `helm upgrade` with `--timeout`. `scripts/ci/guid-upgrade-kind.mjs` then reads the job logs, the
+  databases, the mapping table, the schemas, the bucket and the pods. The case `failing-check` plants a stored
+  secret that does not open: the upgrade must fail inside the window, go back by itself, leave the original
+  database as it was, start the old release image on it, and finish after the row is removed. The case
+  `killed-job` deletes the upgrade pod in two phases and the next pod must resume and finish. The compose leg
+  (`scripts/ci/guid-upgrade-compose.mjs`) brings up the old stack with the old tree, then `up` of this tree, and
+  checks both one-shot jobs, the databases and that every service runs. Checks that need a server story that may
+  not be in the build (a GUID in a path, the 401 of the old webhook address) run only with
+  `GUID_UPGRADE_CONTRACT=1`; otherwise they are listed as "not run" in the job summary and counted, so a skipped
+  check does not read as a passed one. The legs are hosted: kind and compose need the Docker daemon. They pull
+  this commit's images by digest from `ci-build-once.yml` and bake them only when nothing was built for the run.
 - **Handoff load gate.** `ci-handoff-loadgate.yml` gates the workspace publish path at a p99 under 50 ms
   (ADR-0034 decision 15), measured on the shared pool, whose pods have no guaranteed CPU. A stall of the pod
   must not read as a regression (#2940), so every measured window runs a stall canary: a goroutine that ticks
@@ -699,6 +734,7 @@ These jobs are routed (when `ENG_RUNNER` is on, on our own pull requests):
 | `ci-vector.yml` | `vector` |
 | `ci-inventory-engine.yml` | `engine` (with the Go host against the binary) |
 | `ci-handoff-loadgate.yml` | `loadgate` |
+| `ci-guid-switch-rehearsal.yml` | `rehearsal` |
 | `ci-governed-conformance.yml` | `unit` |
 | `ci-docs.yml`, `ci-mobile.yml` | `docs`, `check` |
 | `ci-pi-elitea.yml` | `pi-elitea` (also runs the shared client core's tests, `libs/ts/elitea-client-core`) |
@@ -737,7 +773,7 @@ job definitions, down from 59; every other job is routed):
   `nightly-image-scan.yml`, `image-matrix.yml` (`docker buildx bake --print`), the code sandbox's
   supervisor image in `ci-web-e2e.yml`, and its runner images (`code-runner-images` in `ci-build-once.yml`).
 - **Docker, compose, kind or gVisor**: the E2E suites (`ci-web-e2e.yml`, `deepwiki-real-engine.yml`,
-  `nightly-real-llm.yml`), `ci-governed-conformance.yml` `stack`, `helm-install-smoke`, `ci-browser-session.yml`
+  `nightly-real-llm.yml`), `ci-governed-conformance.yml` `stack`, `helm-install-smoke`, `ci-guid-upgrade.yml` (`kind`, `compose`), `ci-browser-session.yml`
   and `browser-bakeoff.yml` (gVisor). helm-lint's `lint` job too: a step it runs calls `docker compose config`.
 - **System packages through apt**: the Tauri host on Linux (`ci-desktop.yml` `pane-drivers`, webkit2gtk).
 - **The pool's own janitor**: `cancel-merged-pr-runs.yml` (`cancel`, `delete-caches`) cancels the runs of

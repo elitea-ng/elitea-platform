@@ -120,7 +120,7 @@ func DeriveCredentialDeniedSignal(e securityaudit.SecurityEvent) (Input, bool) {
 	in := Input{
 		EventID:     refusalEventID("audit_event:"+e.ID, TypeCredentialDenied),
 		Time:        e.Time,
-		ProjectID:   max(e.TenantProjectID, 0),
+		ProjectID:   e.Project(),
 		Actor:       userActorOf(e.PrincipalRef),
 		ExecutionID: e.ExecutionID,
 		TraceID:     traceIDOf(e.CorrelationID),

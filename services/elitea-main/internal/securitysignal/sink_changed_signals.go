@@ -13,8 +13,6 @@ package securitysignal
 // value beyond its kind.
 
 import (
-	"strconv"
-
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -62,13 +60,13 @@ func DeriveSinkChangedSignals(e securityaudit.SecurityEvent) []Input {
 		if e.ResourceType != "" && e.ResourceID != "" {
 			labels = append(labels, LabelResource+e.ResourceType+":"+e.ResourceID)
 		}
-		if (change == SinkChangeExcerptEnabled || e.ResourceType == ResourceTypeExportSink) && e.TenantProjectID > 0 {
-			labels = append(labels, LabelProject+strconv.FormatInt(e.TenantProjectID.Int64(), 10))
+		if (change == SinkChangeExcerptEnabled || e.ResourceType == ResourceTypeExportSink) && e.Project().Valid() {
+			labels = append(labels, LabelProject+e.Project().String())
 		}
 		out = append(out, Input{
 			EventID:     signalEventID(e.ID+"\x00"+change, TypeSinkChanged),
 			Time:        e.Time,
-			ProjectID:   e.TenantProjectID,
+			ProjectID:   e.Project(),
 			Actor:       configActor(e),
 			TraceID:     e.CorrelationID,
 			Type:        TypeSinkChanged,

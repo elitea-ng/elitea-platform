@@ -5509,6 +5509,8 @@
   "chat.address.opening": "채팅을 여는 중…",
   "widgets.chatBox.toolkitDeleted": "프로젝트에서 삭제됨: {{names}}. 에이전트는 삭제된 툴킷 없이 답변합니다. 참가자에서 제거할 수 있습니다.",
   "widgets.chatBox.toolkitDeleted.unnamed": "이름 없는 툴킷",
+  "runtimeFailure.upgradedBody": "이 실행이 열려 있는 동안 플랫폼이 업그레이드되어 실행이 종료되었습니다. 메시지는 그대로 유지됩니다. 메시지를 다시 보내면 다시 시작됩니다.",
+  "runtimeFailure.upgradedTitle": "업그레이드로 실행이 종료되었습니다",
   "pages.admin.console.area.projectsRequests": "프로젝트 및 요청",
   "pages.admin.console.item.audit": "감사",
   "pages.admin.console.item.break-glass": "긴급 액세스",

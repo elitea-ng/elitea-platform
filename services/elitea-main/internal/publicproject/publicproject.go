@@ -46,8 +46,12 @@ package publicproject
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"strconv"
 )
+
+// guidForm is a GUID in the text form that the database writes.
+var guidForm = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 // Default mirrors the legacy elitea_config "ai_project_id" default (1).
 const Default = 1
@@ -75,8 +79,14 @@ func names() []string {
 
 // Resolution is what Resolve found.
 type Resolution struct {
-	// ID is the resolved public project id.
+	// ID is the resolved public project id. It is 0 when the setting holds a
+	// GUID: the upgrade to GUIDs (ADR-0068, Amendment 2) replaces the number of
+	// a setting with the GUID, and a number-only caller must not read a GUID as
+	// the default project.
 	ID int
+	// Ref is the setting as text: the number, or the GUID. It is empty when
+	// nothing was set and ID is Default.
+	Ref string
 	// Source is the variable the id came from, or "" when nothing was set and
 	// ID is Default.
 	Source string
@@ -102,22 +112,28 @@ func Resolve(lookup func(string) (string, bool)) (Resolution, error) {
 		if !present || raw == "" {
 			continue
 		}
-		id, err := strconv.Atoi(raw)
-		if err != nil || id <= 0 {
-			return Resolution{}, fmt.Errorf("%s is invalid: it must be a positive project id, got %q", name, raw)
+		id, ref := 0, raw
+		if guidForm.MatchString(raw) {
+			// A GUID, as the upgrade stores it. It has no number.
+		} else {
+			n, err := strconv.Atoi(raw)
+			if err != nil || n <= 0 {
+				return Resolution{}, fmt.Errorf("%s is invalid: it must be a positive project id, got %q", name, raw)
+			}
+			id, ref = n, strconv.Itoa(n)
 		}
 		if name != Canonical {
 			res.DeprecatedNames = append(res.DeprecatedNames, name)
 		}
 		if res.Source == "" {
-			res.ID = id
+			res.ID, res.Ref = id, ref
 			res.Source = name
 			continue
 		}
-		if id != res.ID {
+		if ref != res.Ref {
 			return Resolution{}, fmt.Errorf(
-				"%s=%d and %s=%d name different public projects; they are one setting, so set only %s",
-				res.Source, res.ID, name, id, Canonical)
+				"%s=%s and %s=%s name different public projects; they are one setting, so set only %s",
+				res.Source, res.Ref, name, ref, Canonical)
 		}
 	}
 	return res, nil

@@ -126,7 +126,7 @@ func memoryIntent(intent vectorv1.MemoryIntent) repos.MemoryIntent {
 // (ADR-0068, issue 4472), from the platform database
 // (vectorguids.Resolver).
 type ObjectGUIDs interface {
-	Resolve(ctx context.Context, projectID objectids.ProjectID, source vectorv1.Source, namespaceID string, toolkitID objectids.ToolkitID) (projectGUID, ownerGUID string, err error)
+	Resolve(ctx context.Context, projectID int64, source vectorv1.Source, namespaceID string, toolkitID int64) (projectGUID, ownerGUID string, err error)
 }
 
 // Server is the introspection service.
@@ -255,7 +255,7 @@ func (s *Server) introspectClaimToken(ctx context.Context, token string, intent 
 	}
 	return &vectorv1.IntrospectTokenResponse{
 		Active:         true,
-		ProjectId:      facts.ProjectID.Int64(),
+		ProjectId:      facts.ProjectID.String(),
 		Principal:      "user:" + strconv.FormatInt(facts.ActorID, 10),
 		Kind:           vectorv1.TokenKind_TOKEN_KIND_WORKER_CLAIM,
 		ExpiresAtUnix:  facts.ExpiresAt.Unix(),
@@ -266,7 +266,7 @@ func (s *Server) introspectClaimToken(ctx context.Context, token string, intent 
 		ProjectMemoryWriteRefused: facts.ProjectMemoryWriteRefused,
 		// The memory toolkits the claim was given, all of its own project;
 		// elitea-vector refuses a memory request for any other toolkit.
-		MemoryToolkitIds: plainToolkitIDs(facts.MemoryToolkits),
+		MemoryToolkitIds: toolkitIDTexts(facts.MemoryToolkits),
 		// A token bound to no conversation needs no shared-write question;
 		// the default (false) means "ask".
 		ConversationUnbound: facts.ConversationUnbound,
@@ -318,7 +318,7 @@ func (s *Server) introspectCallbackToken(ctx context.Context, token string) (*ve
 	}
 	return &vectorv1.IntrospectTokenResponse{
 		Active:         true,
-		ProjectId:      facts.ProjectID.Int64(),
+		ProjectId:      facts.ProjectID.String(),
 		Principal:      "user:" + strconv.FormatInt(userID, 10),
 		Kind:           vectorv1.TokenKind_TOKEN_KIND_ENGINE_CALLBACK,
 		ExpiresAtUnix:  facts.ExpiresAt.Unix(),
@@ -326,30 +326,47 @@ func (s *Server) introspectCallbackToken(ctx context.Context, token string) (*ve
 	}, nil
 }
 
-// plainToolkitIDs writes toolkit ids as the numbers the wire message holds.
-func plainToolkitIDs(ids []objectids.ToolkitID) []int64 {
+// toolkitIDTexts writes toolkit ids as the canonical GUID text the wire message
+// holds.
+func toolkitIDTexts(ids []objectids.ToolkitID) []string {
 	if ids == nil {
 		return nil
 	}
-	out := make([]int64, len(ids))
+	out := make([]string, len(ids))
 	for i, id := range ids {
-		out[i] = id.Int64()
+		out[i] = id.String()
 	}
 	return out
+}
+
+// wireNumber reads the decimal number that a request of the number-to-GUID pass
+// holds in a project or toolkit field (see vectorguids). Text that is no number
+// reads as 0, which names no object.
+func wireNumber(text string) int64 {
+	number, err := strconv.ParseInt(text, 10, 64)
+	if err != nil || number < 0 {
+		return 0
+	}
+	return number
 }
 
 // ResolveObjectGuids answers the GUIDs of the project and of the owner of one
 // namespace. Only the client identities of this server may ask. An object that
 // does not exist is a normal answer with an empty GUID; only a failure to read
 // the database is an error, and elitea-vector then writes without the keys.
+//
+// The request names the project and the toolkit by their old number, as decimal
+// text: this is a question of the switch to GUIDs, asked about objects that
+// have not been converted yet. elitea-vector no longer asks it.
 func (s *Server) ResolveObjectGuids(ctx context.Context, request *vectorv1.ResolveObjectGuidsRequest) (*vectorv1.ResolveObjectGuidsResponse, error) {
 	if _, err := s.clients.Authorize(ctx); err != nil {
 		return nil, err
 	}
-	if s.guids == nil || request.GetProjectId() <= 0 {
+	projectNumber := wireNumber(request.GetProjectId())
+	if s.guids == nil || projectNumber <= 0 {
 		return &vectorv1.ResolveObjectGuidsResponse{}, nil
 	}
-	project, owner, err := s.guids.Resolve(ctx, objectids.ProjectIDFromInt64(request.GetProjectId()), request.GetSource(), request.GetNamespaceId(), objectids.ToolkitIDFromInt64(request.GetToolkitId()))
+	project, owner, err := s.guids.Resolve(ctx, projectNumber, request.GetSource(), request.GetNamespaceId(), wireNumber(request.GetToolkitId()))
 	if err != nil {
 		s.logger.WarnContext(ctx, "vector token introspection: the GUIDs of a namespace could not be read", "error", err)
 		return nil, status.Error(codes.Unavailable, "GUIDs are unavailable.")

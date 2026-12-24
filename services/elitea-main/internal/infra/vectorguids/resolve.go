@@ -38,7 +38,6 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	vectorv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/vector/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/vectorclient"
@@ -81,24 +80,24 @@ func NewResolver(pool *pgxpool.Pool) *Resolver { return &Resolver{pool: pool} }
 // is not seen before then. It is not safe for concurrent use.
 type Project struct {
 	r        *Resolver
-	ID       objectids.ProjectID
+	ID       int64
 	GUID     string
-	toolkits map[objectids.ToolkitID]string // toolkit number -> GUID
-	agents   map[objectids.ApplicationID]string
+	toolkits map[int64]string // toolkit number -> GUID
+	agents   map[int64]string
 	// namespaces maps a namespace to its toolkit or agent number.
-	inventory map[string]objectids.ToolkitID
-	agentMem  map[string]objectids.ApplicationID
-	registry  map[string]objectids.ToolkitID // index id -> toolkit number
+	inventory map[string]int64
+	agentMem  map[string]int64
+	registry  map[string]int64 // index id -> toolkit number
 }
 
 // Project reads the project's GUID. ok is false when the project does not
 // exist.
-func (r *Resolver) Project(ctx context.Context, projectID objectids.ProjectID) (p *Project, ok bool, err error) {
+func (r *Resolver) Project(ctx context.Context, projectID int64) (p *Project, ok bool, err error) {
 	if projectID <= 0 {
 		return nil, false, nil
 	}
 	var guid uuid.UUID
-	err = r.pool.QueryRow(ctx, `SELECT uuid FROM centry.project WHERE id = $1`, projectID.Int64()).Scan(&guid)
+	err = r.pool.QueryRow(ctx, `SELECT uuid FROM centry.project WHERE id = $1`, projectID).Scan(&guid)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, false, nil
 	}
@@ -117,7 +116,7 @@ func (p *Project) Refresh() {
 // Resolve answers the GUIDs for the points of one namespace (or, for memory,
 // one toolkit number). Either may be empty: the project when it does not exist,
 // the owner when there is none or it does not exist.
-func (r *Resolver) Resolve(ctx context.Context, projectID objectids.ProjectID, source vectorv1.Source, namespaceID string, toolkitID objectids.ToolkitID) (projectGUID, ownerGUID string, err error) {
+func (r *Resolver) Resolve(ctx context.Context, projectID int64, source vectorv1.Source, namespaceID string, toolkitID int64) (projectGUID, ownerGUID string, err error) {
 	project, ok, err := r.Project(ctx, projectID)
 	if err != nil || !ok {
 		return "", "", err
@@ -131,7 +130,7 @@ func (r *Resolver) Resolve(ctx context.Context, projectID objectids.ProjectID, s
 
 // Owner answers the GUID of the toolkit or agent that owns the points of a
 // namespace, or "" when there is none.
-func (p *Project) Owner(ctx context.Context, source vectorv1.Source, namespaceID string, toolkitID objectids.ToolkitID) (string, error) {
+func (p *Project) Owner(ctx context.Context, source vectorv1.Source, namespaceID string, toolkitID int64) (string, error) {
 	switch source {
 	case vectorv1.Source_SOURCE_MEMORY:
 		// The payload names the toolkit by its number; the project's own
@@ -145,13 +144,13 @@ func (p *Project) Owner(ctx context.Context, source vectorv1.Source, namespaceID
 			return "", nil
 		}
 		if p.registry == nil {
-			p.registry = map[string]objectids.ToolkitID{}
+			p.registry = map[string]int64{}
 		}
 		toolkitID, known := p.registry[namespaceID]
 		if !known {
 			err := p.r.pool.QueryRow(ctx, `
 SELECT toolkit_id FROM elitea_runtime.index_registry WHERE project_id = $1 AND index_id = $2::uuid`,
-				p.ID.Int64(), namespaceID).Scan(&toolkitID)
+				p.ID, namespaceID).Scan(&toolkitID)
 			if errors.Is(err, pgx.ErrNoRows) {
 				toolkitID = 0
 			} else if err != nil {
@@ -172,9 +171,9 @@ SELECT toolkit_id FROM elitea_runtime.index_registry WHERE project_id = $1 AND i
 			return "", err
 		}
 		if p.inventory == nil {
-			p.inventory = make(map[string]objectids.ToolkitID, len(p.toolkits))
+			p.inventory = make(map[string]int64, len(p.toolkits))
 			for id := range p.toolkits {
-				p.inventory[vectorclient.InventoryGraphNamespace(p.ID, id)] = id
+				p.inventory[vectorclient.LegacyInventoryGraphNamespace(p.ID, id)] = id
 			}
 		}
 		return p.toolkits[p.inventory[namespaceID]], nil
@@ -183,9 +182,9 @@ SELECT toolkit_id FROM elitea_runtime.index_registry WHERE project_id = $1 AND i
 			return "", err
 		}
 		if p.agentMem == nil {
-			p.agentMem = make(map[string]objectids.ApplicationID, len(p.agents))
+			p.agentMem = make(map[string]int64, len(p.agents))
 			for id := range p.agents {
-				p.agentMem[vectorclient.AgentMemoryNamespace(p.ID, id)] = id
+				p.agentMem[vectorclient.LegacyAgentMemoryNamespace(p.ID, id)] = id
 			}
 		}
 		return p.agents[p.agentMem[namespaceID]], nil
@@ -193,7 +192,7 @@ SELECT toolkit_id FROM elitea_runtime.index_registry WHERE project_id = $1 AND i
 	return "", nil
 }
 
-func (p *Project) toolkit(ctx context.Context, id objectids.ToolkitID) (string, error) {
+func (p *Project) toolkit(ctx context.Context, id int64) (string, error) {
 	if err := p.loadToolkits(ctx); err != nil {
 		return "", err
 	}
@@ -205,7 +204,7 @@ func (p *Project) loadToolkits(ctx context.Context) error {
 		return nil
 	}
 	var err error
-	p.toolkits, err = guidsOf[objectids.ToolkitID](ctx, p.r, p.ID, "elitea_tools")
+	p.toolkits, err = p.r.guidsOf(ctx, p.ID, "elitea_tools")
 	return err
 }
 
@@ -214,14 +213,14 @@ func (p *Project) loadAgents(ctx context.Context) error {
 		return nil
 	}
 	var err error
-	p.agents, err = guidsOf[objectids.ApplicationID](ctx, p.r, p.ID, "applications")
+	p.agents, err = p.r.guidsOf(ctx, p.ID, "applications")
 	return err
 }
 
 // guidsOf reads the number and the GUID of every row of one object table of the
 // project. A project whose schema or table does not exist has no objects.
-func guidsOf[ID ~int64](ctx context.Context, r *Resolver, projectID objectids.ProjectID, table string) (map[ID]string, error) {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+func (r *Resolver) guidsOf(ctx context.Context, projectID int64, table string) (map[int64]string, error) {
+	schema, err := tenantschema.LegacyQuoteInt(projectID)
 	if err != nil {
 		return nil, fmt.Errorf("vector guids: %w", err)
 	}
@@ -229,11 +228,11 @@ func guidsOf[ID ~int64](ctx context.Context, r *Resolver, projectID objectids.Pr
 	rows, err := r.pool.Query(ctx, `SELECT id::bigint, uuid::text FROM `+schema+`.`+table)
 	if err != nil {
 		if isMissing(err) {
-			return map[ID]string{}, nil
+			return map[int64]string{}, nil
 		}
 		return nil, fmt.Errorf("vector guids: read %s of project %d: %w", table, projectID, err)
 	}
-	out := map[ID]string{}
+	out := map[int64]string{}
 	for rows.Next() {
 		var id int64
 		var guid string
@@ -241,7 +240,7 @@ func guidsOf[ID ~int64](ctx context.Context, r *Resolver, projectID objectids.Pr
 			rows.Close()
 			return nil, fmt.Errorf("vector guids: read %s of project %d: %w", table, projectID, err)
 		}
-		out[ID(id)] = guid
+		out[id] = guid
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("vector guids: read %s of project %d: %w", table, projectID, err)

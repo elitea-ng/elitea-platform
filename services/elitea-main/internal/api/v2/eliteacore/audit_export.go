@@ -295,7 +295,7 @@ func (h *Handler) readAuditExport(
 	source, where = auditExportScope(request, identity, args)
 	order := orderBy(request.sortBy, request.sortOrder, spanSortColumns(identity.email), "timestamp", "e.id")
 	listSQL := fmt.Sprintf(`
-SELECT e.id, e.timestamp, e.user_id, %s AS user_email, e.project_id, e.event_type, e.action,
+SELECT e.id, e.timestamp, e.user_id, %s AS user_email, e.project_guid, e.event_type, e.action,
        e.http_method, e.http_route, e.status_code, e.duration_ms, e.is_error, e.entity_name,
        e.tool_name, e.model_name, e.trace_id, e.span_id, e.parent_span_id,
        e.via, e.mcp_client, e.tool, e.plan_id, e.approval_id, e.critical_apply
@@ -451,7 +451,7 @@ func auditFilterSummary(request auditExportRequest) string {
 		add("user_id", strconv.FormatInt(*f.userID, 10))
 	}
 	if f.projectID != nil {
-		add("project_id", strconv.FormatInt((*f.projectID).Int64(), 10))
+		add("project_id", f.projectID.String())
 	}
 	if f.durationMin != nil {
 		add("duration_min", strconv.FormatFloat(*f.durationMin, 'f', -1, 64))
@@ -583,7 +583,7 @@ func auditCSVRecord(span auditSpan) []string {
 	}
 	return []string{
 		strconv.FormatInt(span.ID, 10), timestamp, integer(span.UserID), text(span.UserEmail),
-		integer(projectNumber(span.ProjectID)), csvNeutral(span.EventType), csvNeutral(span.Action),
+		projectText(span.ProjectID), csvNeutral(span.EventType), csvNeutral(span.Action),
 		text(span.HTTPMethod), text(span.HTTPRoute), status, duration, strconv.FormatBool(span.IsError),
 		text(span.EntityName), text(span.ToolName), text(span.ModelName), text(span.TraceID),
 		text(span.SpanID), text(span.ParentSpanID),
@@ -601,11 +601,11 @@ func csvNeutral(value string) string {
 	return value
 }
 
-// projectNumber is the project of a span as the plain number the export prints.
-func projectNumber(id *objectids.ProjectID) *int64 {
+// projectText is the GUID of the project of a span as the export prints it:
+// empty for a row that has no project, or that was written before the switch.
+func projectText(id *objectids.ProjectID) string {
 	if id == nil {
-		return nil
+		return ""
 	}
-	value := id.Int64()
-	return &value
+	return id.String()
 }

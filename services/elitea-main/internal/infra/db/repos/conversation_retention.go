@@ -39,18 +39,18 @@ const conversationActivitySQL = `COALESCE(
 // agent (application participant) of it. An agent is keyed by its OWN
 // project, which may differ from the conversation's for a public agent; a
 // participant row without a project id is the conversation's project's.
-const conversationHeldSQL = `EXISTS (
+var conversationHeldSQL = `EXISTS (
 	SELECT 1 FROM elitea_runtime.legal_holds h
 	 WHERE h.released_at IS NULL
-	   AND (   (h.scope = 'project' AND h.project_id = $1)
+	   AND (   (h.scope = 'project' AND ` + holdOnProject("h", "$1::bigint::text") + `)
 	        OR (h.scope = 'user' AND h.user_id = c.author_id)
 	        OR (h.scope = 'agent' AND EXISTS (
 	               SELECT 1 FROM %[1]s.chat_participant_mapping m
 	                 JOIN %[1]s.chat_participants p ON p.id = m.participant_id
 	                WHERE m.conversation_id = c.id
 	                  AND p.entity_name = 'application'
-	                  AND p.entity_meta->>'id' = h.agent_id::text
-	                  AND COALESCE(p.entity_meta->>'project_id', $1::text) = h.project_id::text))))`
+	                  AND ` + holdOnAgent("h", "p.entity_meta->>'id'") + `
+	                  AND ` + holdOnProject("h", "COALESCE(p.entity_meta->>'project_id', $1::text)") + `))))`
 
 // holdQuerier is the read a hold check needs: a pool for a route that writes
 // in one statement, the caller's transaction otherwise.

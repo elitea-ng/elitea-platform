@@ -57,6 +57,13 @@ nats:
 dbInit:
   enabled: false
   externallyManaged: true
+# The upgrade to GUIDs needs an administrator DSN, and dbInit (which would
+# supply it) is off. The kind PostgreSQL user is a superuser, so the DSN of the
+# platform database serves.
+upgrade:
+  database:
+    adminExistingSecret: elitea-db
+    adminKey: database-url
 web:
   enabled: false
 scheduler:

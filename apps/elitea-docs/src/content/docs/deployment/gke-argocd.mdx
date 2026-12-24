@@ -364,7 +364,8 @@ Everything happens inside the one `elitea` Application, in this order:
 | Phase | What runs |
 |---|---|
 | `PreSync`, wave `-30` | the ExternalSecrets; Argo CD waits until each is Ready |
-| `PreSync` | the platform and agent-state migrations; a failed migration stops the sync |
+| `PreSync` | the upgrade job: the platform and agent-state migrations and, on a database with numeric ids, the [upgrade to GUIDs](/deployment/guid-upgrade). A failed upgrade stops the sync. The Application sets `retry.limit: 0`. With `dbInit` off, set `upgrade.database.adminExistingSecret` (see the Cloud SQL note in [Deploy on Google Cloud](/deployment/gcp)) and `upgrade.kubernetesApi.egress` when network policies are on |
+| `PostSync` | the open step: the servers start at the replica count of the new manifest and maintenance ends |
 | `PreSync`, wave `10` | the workload-session Job (the worker's row in `elitea_runtime.workload_sessions`) |
 | wave `-15` | the `certManager.issuers` CA chain and Issuers |
 | wave `-11` | the `elitea-nats-bootstrap-issuer` ServiceAccount, Role and RoleBinding, `Sync` hooks |

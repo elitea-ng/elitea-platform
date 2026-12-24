@@ -76,6 +76,23 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $
         $18, $19::text::uuid, $20, $21, $22, $23, $24, $25, $26,
         $27, $28, $29, $30, $31, $32, $33, $34)`
 
+// insertGUIDSQL is the row of a project that is named by its GUID (ADR-0068,
+// shared 0432): the statement of an agentic row with project_guid in place of
+// project_id. One statement serves every kind of row after the switch, so the
+// columns of 0375, 0399 and 0432 are all named (NULL when the row has none).
+const insertGUIDSQL = `
+INSERT INTO centry.audit_events
+    (timestamp, user_id, actor_label, project_guid, event_type, action,
+     http_method, http_route, status_code, duration_ms, is_error,
+     entity_type, entity_id, entity_name, trace_id, span_id, parent_span_id,
+     acting_roles, elevation_id, credential_kind, central_override,
+     reason_code, reason, reason_missing, elevation_flagged, credential_format,
+     via, mcp_client, tool, plan_id, approval_id, critical_apply,
+     conversation_id, turn_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
+        $18, $19::text::uuid, $20, $21, $22, $23, $24, $25, $26,
+        $27, $28, $29, $30, $31, $32, $33, $34)`
+
 // Column widths from the same migration. A value longer than its column makes
 // PostgreSQL refuse the INSERT with 22001, which would lose the row — and,
 // batched, every row batched with it. Legacy truncated for the same reason
@@ -534,6 +551,13 @@ func insertStatement(e Event) (string, []any) {
 		nullable(e.TraceID), nullable(e.SpanID), nullable(e.ParentSpanID),
 		nullableRoles(e.ActingRoles), nullable(e.ElevationID), nullable(e.CredentialKind),
 		e.CentralOverride, nullable(e.ReasonCode), nullable(e.Reason), e.ReasonMissing, e.ElevationFlagged,
+	}
+	if e.ProjectID != nil {
+		// The row names its project by GUID only: no number is written.
+		arguments[3] = [16]byte(*e.ProjectID)
+		return insertGUIDSQL, append(arguments, nullable(e.CredentialFormat),
+			nullable(e.Via), nullable(e.MCPClient), nullable(e.Tool), nullable(e.PlanID),
+			nullable(e.ApprovalID), nullable(e.CriticalApply), nullable(e.ConversationID), nullable(e.TurnID))
 	}
 	if e.agentic() {
 		return insertAgenticSQL, append(arguments, nullable(e.CredentialFormat),

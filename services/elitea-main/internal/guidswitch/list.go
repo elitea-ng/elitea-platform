@@ -1,0 +1,203 @@
+package guidswitch
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"strings"
+)
+
+// The scopes of the list.
+const (
+	ScopeShared     = "shared"
+	ScopeProject    = "project"
+	ScopeAgentState = "agentstate"
+)
+
+// The values of on_deleted.
+const (
+	OnRemoveRow     = "remove-row"
+	OnSetEmpty      = "set-empty"
+	OnRemoveElement = "remove-element"
+	OnKeepNumber    = "keep-number"
+	OnNone          = "none"
+)
+
+// Entry is one line of id_columns.json.
+type Entry struct {
+	Scope     string `json:"scope"`
+	Table     string `json:"table"`
+	Column    string `json:"column"`
+	Path      string `json:"path,omitempty"`
+	Type      string `json:"type"`
+	Object    string `json:"object"`
+	Decision  string `json:"decision"`
+	OnDeleted string `json:"on_deleted"`
+}
+
+// Key names the column the way the list does.
+func (e Entry) Key() string {
+	if e.Path != "" {
+		return e.Scope + " " + e.Table + "." + e.Column + " " + e.Path
+	}
+	return e.Scope + " " + e.Table + "." + e.Column
+}
+
+// Moves reports that the column or path becomes a GUID.
+func (e Entry) Moves() bool { return e.Decision == "moves" }
+
+// LoadList reads and validates the list.
+func LoadList(raw []byte) ([]Entry, error) {
+	var entries []Entry
+	// The list carries "note" and "unsure" for people; they are not data.
+	var loose []map[string]any
+	if err := json.Unmarshal(raw, &loose); err != nil {
+		return nil, fmt.Errorf("guidswitch: read the list: %w", err)
+	}
+	for _, line := range loose {
+		delete(line, "note")
+		delete(line, "unsure")
+	}
+	cleaned, err := json.Marshal(loose)
+	if err != nil {
+		return nil, err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(cleaned))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&entries); err != nil {
+		return nil, fmt.Errorf("guidswitch: read the list: %w", err)
+	}
+	seen := map[string]bool{}
+	for _, e := range entries {
+		switch e.Scope {
+		case ScopeShared, ScopeProject, ScopeAgentState:
+		default:
+			return nil, fmt.Errorf("guidswitch: the list has the scope %q at %s", e.Scope, e.Key())
+		}
+		if e.Decision != "moves" && e.Decision != "stays" {
+			return nil, fmt.Errorf("guidswitch: the list has the decision %q at %s", e.Decision, e.Key())
+		}
+		switch e.OnDeleted {
+		case OnRemoveRow, OnSetEmpty, OnRemoveElement, OnKeepNumber, OnNone:
+		default:
+			return nil, fmt.Errorf("guidswitch: the list has on_deleted %q at %s", e.OnDeleted, e.Key())
+		}
+		// A path that stays is only a note for people (it may say "$.*").
+		if e.Path != "" && e.Moves() {
+			if _, err := ParsePath(e.Path); err != nil {
+				return nil, fmt.Errorf("guidswitch: %s: %w", e.Key(), err)
+			}
+		}
+		if seen[e.Key()] {
+			return nil, fmt.Errorf("guidswitch: the list has %s twice", e.Key())
+		}
+		seen[e.Key()] = true
+	}
+	return entries, nil
+}
+
+// ListHash is the SHA-256 of the list as it was read.
+func ListHash(raw []byte) string {
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
+}
+
+/* ── JSON paths ────────────────────────────────────────────────────────── */
+
+// Seg is one step of a JSON path: ".name", "..name" or "[*]".
+type Seg struct {
+	Name string
+	Deep bool // "..name": the key at any depth below
+	Each bool // "[*]": every element of an array
+}
+
+// JSONPath is a path of the list. Key is set for the form "$ (key = NAME)", where
+// the row is chosen by its key column and the path starts at its value.
+type JSONPath struct {
+	Segs []Seg
+	Key  string
+}
+
+// ParsePath reads the small path language of the list.
+func ParsePath(text string) (JSONPath, error) {
+	var path JSONPath
+	rest, ok := strings.CutPrefix(text, "$")
+	if !ok {
+		return path, fmt.Errorf("the path %q does not start with $", text)
+	}
+	if head, key, found := strings.Cut(rest, " (key = "); found {
+		name, closed := strings.CutSuffix(key, ")")
+		if !closed || head != "" || name == "" {
+			return path, fmt.Errorf("the path %q is not understood", text)
+		}
+		path.Key = name
+		return path, nil
+	}
+	for rest != "" {
+		switch {
+		case strings.HasPrefix(rest, "[*]"):
+			path.Segs = append(path.Segs, Seg{Each: true})
+			rest = rest[3:]
+		case strings.HasPrefix(rest, ".."), strings.HasPrefix(rest, "."):
+			deep := strings.HasPrefix(rest, "..")
+			rest = strings.TrimPrefix(strings.TrimPrefix(rest, "."), ".")
+			end := strings.IndexAny(rest, ".[")
+			if end < 0 {
+				end = len(rest)
+			}
+			name := rest[:end]
+			if name == "" || strings.ContainsAny(name, " \"'*") {
+				return path, fmt.Errorf("the path %q is not understood", text)
+			}
+			path.Segs = append(path.Segs, Seg{Name: name, Deep: deep})
+			rest = rest[end:]
+		default:
+			return path, fmt.Errorf("the path %q is not understood", text)
+		}
+	}
+	return path, nil
+}
+
+// SQL is the path as jsonpath text, with a filter that matches the values that
+// are still numbers: a JSON number, or a string of digits. It is a second
+// reading of the path, made by PostgreSQL and not by the code that rewrites.
+func (p JSONPath) SQL() string {
+	var b strings.Builder
+	b.WriteString("$")
+	for _, seg := range p.Segs {
+		switch {
+		case seg.Each:
+			b.WriteString("[*]")
+		case seg.Deep:
+			b.WriteString(".**." + seg.Name)
+		default:
+			b.WriteString("." + seg.Name)
+		}
+	}
+	// A value that is an array of ids is read element by element; in lax mode
+	// [*] on a value that is not an array reads the value itself.
+	b.WriteString(`[*] ? (@.type() == "number" || (@.type() == "string" && @ like_regex "^[0-9]+$"))`)
+	return b.String()
+}
+
+// String is the path as the list writes it.
+func (p JSONPath) String() string {
+	if p.Key != "" {
+		return "$ (key = " + p.Key + ")"
+	}
+	var b strings.Builder
+	b.WriteString("$")
+	for _, seg := range p.Segs {
+		switch {
+		case seg.Each:
+			b.WriteString("[*]")
+		case seg.Deep:
+			b.WriteString(".." + seg.Name)
+		default:
+			b.WriteString("." + seg.Name)
+		}
+	}
+	return b.String()
+}

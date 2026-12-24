@@ -5509,6 +5509,8 @@
   "chat.address.opening": "جارٍ فتح المحادثة…",
   "widgets.chatBox.toolkitDeleted": "حُذفت من المشروع: {{names}}. يجيب الوكلاء من دون مجموعات الأدوات المحذوفة. يمكنك إزالتها من «المشاركون».",
   "widgets.chatBox.toolkitDeleted.unnamed": "مجموعة أدوات بلا اسم",
+  "runtimeFailure.upgradedBody": "تمت ترقية المنصة أثناء بقاء هذا التشغيل مفتوحًا، لذلك انتهى. رسائلك محفوظة. أرسل رسالتك مرة أخرى لبدئه من جديد.",
+  "runtimeFailure.upgradedTitle": "انتهى التشغيل بسبب ترقية",
   "pages.admin.console.area.projectsRequests": "المشاريع والطلبات",
   "pages.admin.console.item.audit": "التدقيق",
   "pages.admin.console.item.break-glass": "الوصول الطارئ",

@@ -5509,6 +5509,8 @@
   "chat.address.opening": "הצ'אט נפתח…",
   "widgets.chatBox.toolkitDeleted": "נמחקו מהפרויקט: {{names}}. הסוכנים עונים בלי ערכות הכלים שנמחקו. אפשר להסיר אותן ב„משתתפים”.",
   "widgets.chatBox.toolkitDeleted.unnamed": "ערכת כלים ללא שם",
+  "runtimeFailure.upgradedBody": "הפלטפורמה שודרגה בזמן שההרצה הייתה פתוחה, ולכן היא הסתיימה. ההודעות שלך נשמרו. שלחו את ההודעה שוב כדי להפעיל אותה מחדש.",
+  "runtimeFailure.upgradedTitle": "ההרצה הסתיימה בגלל שדרוג",
   "pages.admin.console.area.projectsRequests": "פרויקטים ובקשות",
   "pages.admin.console.item.audit": "ביקורת",
   "pages.admin.console.item.break-glass": "גישת חירום",

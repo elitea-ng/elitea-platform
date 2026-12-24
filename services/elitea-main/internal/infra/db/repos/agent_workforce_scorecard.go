@@ -275,7 +275,7 @@ func scanScorecard(row pgx.Row, now time.Time, lead ...any) (agentworkforce.Scor
 // latestScorecards answers the newest scorecard of each of the project's
 // active agents scored in the last three days (the policy pass ignores an
 // older card anyway), in one query.
-func latestScorecards(ctx context.Context, q lifecycleQuerier, projectID objectids.ProjectID, now time.Time) (map[int64]*agentworkforce.Scorecard, error) {
+func latestScorecards(ctx context.Context, q lifecycleQuerier, projectID objectids.ProjectID, now time.Time) (map[objectids.ApplicationID]*agentworkforce.Scorecard, error) {
 	rows, err := q.Query(ctx, `SELECT DISTINCT ON (application_id) application_id, `+scorecardColumns+`
 FROM elitea_lifecycle.agent_scorecards
 WHERE project_id = $1 AND day >= (($2::timestamptz AT TIME ZONE 'UTC')::date - 3)
@@ -286,14 +286,14 @@ ORDER BY application_id, day DESC`, projectID, now)
 		return nil, fmt.Errorf("agent workforce: read the scorecards: %w", err)
 	}
 	defer rows.Close()
-	out := map[int64]*agentworkforce.Scorecard{}
+	out := map[objectids.ApplicationID]*agentworkforce.Scorecard{}
 	for rows.Next() {
 		var applicationID objectids.ApplicationID
 		card, err := scanScorecard(rows, now, &applicationID)
 		if err != nil {
 			return nil, fmt.Errorf("agent workforce: read the scorecards: %w", err)
 		}
-		out[applicationID.Int64()] = &card
+		out[applicationID] = &card
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("agent workforce: read the scorecards: %w", err)

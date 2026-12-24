@@ -67,7 +67,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"hash/fnv"
 	"log/slog"
 	"strconv"
@@ -440,12 +439,10 @@ func ChainChecks(db TxBeginner, keys LinkKeySource) []ChainCheck {
 			},
 		},
 		{
-			Chain: ChainAuditTrail,
-			Partitions: func(context.Context) ([]string, error) {
-				return []string{audit.ChainPartition}, nil
-			},
-			Verify: func(ctx context.Context, _ string, full bool) (*ChainFault, error) {
-				return verifyAuditTrail(ctx, db, keys, full)
+			Chain:      ChainAuditTrail,
+			Partitions: auditTrailPartitions(db),
+			Verify: func(ctx context.Context, partition string, full bool) (*ChainFault, error) {
+				return verifyAuditTrail(ctx, db, keys, partition, full)
 			},
 		},
 	}
@@ -515,12 +512,10 @@ func verifySignalLedger(ctx context.Context, db TxBeginner, keys LinkKeySource, 
 }
 
 func verifySecurityAudit(ctx context.Context, db TxBeginner, keys LinkKeySource, partition string, full bool) (*ChainFault, error) {
-	tenant, err := strconv.ParseInt(partition, 10, 64)
-	if err != nil || tenant < 0 {
-		return nil, fmt.Errorf("security audit partition %q is not a tenant id", partition)
-	}
+	// The partition is a project number of an old chain or the GUID of one that
+	// starts at the switch (ADR-0068); the verifier checks the form.
 	var b *securityaudit.Break
-	err = readOnly(ctx, db, func(tx pgx.Tx) error {
+	err := readOnly(ctx, db, func(tx pgx.Tx) error {
 		from := int64(1)
 		if !full {
 			// The newest stored rows: the durable store trails the head
@@ -532,7 +527,7 @@ func verifySecurityAudit(ctx context.Context, db TxBeginner, keys LinkKeySource,
 			}
 			from = max(1, last-ChainTailRows+1)
 		}
-		report, err := securityaudit.VerifyAcknowledging(ctx, tx, securityaudit.SourceEvents, objectids.ProjectIDFromInt64(tenant), from, linkKeys(keys))
+		report, err := securityaudit.VerifyPartitionAcknowledging(ctx, tx, securityaudit.SourceEvents, partition, from, linkKeys(keys))
 		b = report.Break
 		return err
 	})
@@ -542,7 +537,40 @@ func verifySecurityAudit(ctx context.Context, db TxBeginner, keys LinkKeySource,
 	return &ChainFault{Sequence: b.PartitionSeq, Reason: faultReason(b.Reason)}, nil
 }
 
-func verifyAuditTrail(ctx context.Context, db TxBeginner, keys LinkKeySource, full bool) (*ChainFault, error) {
+// auditTrailPartitions are the partitions of the audit trail the verifier
+// walks: '0', and the chain it is closed to once the switch closed it
+// (ADR-0068). A database without the chain has only '0', which verifyAuditTrail
+// answers as not installed.
+func auditTrailPartitions(db TxBeginner) func(ctx context.Context) ([]string, error) {
+	return func(ctx context.Context) ([]string, error) {
+		out := []string{audit.ChainPartition}
+		err := readOnly(ctx, db, func(tx pgx.Tx) error {
+			var installed bool
+			if err := tx.QueryRow(ctx, `SELECT to_regclass('elitea_runtime.audit_events_chain_heads') IS NOT NULL`).Scan(&installed); err != nil || !installed {
+				return err
+			}
+			var switched bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'elitea_runtime.audit_events_chain_heads'::regclass AND attname = 'closed_to' AND NOT attisdropped)`).Scan(&switched); err != nil || !switched {
+				return err
+			}
+			var closedTo *string
+			err := tx.QueryRow(ctx, `SELECT closed_to FROM elitea_runtime.audit_events_chain_heads WHERE partition_key = $1`, audit.ChainPartition).Scan(&closedTo)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			if closedTo != nil {
+				out = append(out, *closedTo)
+			}
+			return nil
+		})
+		return out, err
+	}
+}
+
+func verifyAuditTrail(ctx context.Context, db TxBeginner, keys LinkKeySource, partition string, full bool) (*ChainFault, error) {
 	from := int64(0)
 	if !full {
 		err := readOnly(ctx, db, func(tx pgx.Tx) error {
@@ -552,7 +580,7 @@ func verifyAuditTrail(ctx context.Context, db TxBeginner, keys LinkKeySource, fu
 			}
 			var last int64
 			err := tx.QueryRow(ctx, `SELECT last_seq FROM elitea_runtime.audit_events_chain_heads WHERE partition_key = $1`,
-				audit.ChainPartition).Scan(&last)
+				partition).Scan(&last)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return nil
 			}
@@ -574,7 +602,7 @@ func verifyAuditTrail(ctx context.Context, db TxBeginner, keys LinkKeySource, fu
 		var report audit.ChainReport
 		err := readOnly(ctx, db, func(tx pgx.Tx) error {
 			var err error
-			report, err = audit.VerifyChainAcknowledging(ctx, tx, from, audit.MaxChainVerifyRows, linkKeys(keys))
+			report, err = audit.VerifyChainPartition(ctx, tx, partition, from, audit.MaxChainVerifyRows, linkKeys(keys))
 			return err
 		})
 		if errors.Is(err, audit.ErrChainNotInstalled) {

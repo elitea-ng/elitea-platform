@@ -3,6 +3,7 @@ package auditexport
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/google/uuid"
 	"os"
 	"strings"
 	"testing"
@@ -14,7 +15,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
-const schemaPath = "../../../../libs/jsonschema/audit/v1/event.schema.json"
+const schemaPath = "../../../../libs/jsonschema/audit/v2/event.schema.json"
 
 func compileSchema(t *testing.T) *jsonschema.Schema {
 	t.Helper()
@@ -28,10 +29,10 @@ func compileSchema(t *testing.T) *jsonschema.Schema {
 	}
 	compiler := jsonschema.NewCompiler()
 	compiler.AssertFormat()
-	if err := compiler.AddResource("https://schemas.elitea.ai/audit/v1/event.schema.json", doc); err != nil {
+	if err := compiler.AddResource("https://schemas.elitea.ai/audit/v2/event.schema.json", doc); err != nil {
 		t.Fatal(err)
 	}
-	schema, err := compiler.Compile("https://schemas.elitea.ai/audit/v1/event.schema.json")
+	schema, err := compiler.Compile("https://schemas.elitea.ai/audit/v2/event.schema.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +94,7 @@ func TestSecurityMapperOutputConformsToSchema(t *testing.T) {
 				t.Fatal(err)
 			}
 			if err := validate(t, schema, event); err != nil {
-				t.Fatalf("security audit event does not conform to elitea.audit.v1: %v", err)
+				t.Fatalf("security audit event does not conform to elitea.audit.v2: %v", err)
 			}
 		})
 	}
@@ -178,7 +179,7 @@ func TestAuditRowMapperOutputConformsToSchema(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			event := FromAuditRow(row)
 			if err := validate(t, schema, event); err != nil {
-				t.Fatalf("audit_events row does not conform to elitea.audit.v1: %v", err)
+				t.Fatalf("audit_events row does not conform to elitea.audit.v2: %v", err)
 			}
 		})
 	}
@@ -222,7 +223,7 @@ func TestSchemaRejectsMalformedEvents(t *testing.T) {
 	_ = json.Unmarshal(raw, &base)
 
 	mutations := map[string]func(map[string]any){
-		"wrong schema version": func(m map[string]any) { m["schema"] = "elitea.audit.v2" },
+		"wrong schema version": func(m map[string]any) { m["schema"] = "elitea.audit.v1" },
 		"unknown source":       func(m map[string]any) { m["source"] = "mystery" },
 		"unknown field":        func(m map[string]any) { m["extra"] = 1 },
 		"missing outcome":      func(m map[string]any) { delete(m, "outcome") },
@@ -254,10 +255,10 @@ func TestSchemaRejectsMalformedEvents(t *testing.T) {
 	}
 }
 
-// goldenDir holds the elitea.audit.v1 envelopes of admin_audit rows as a
+// goldenDir holds the elitea.audit.v2 envelopes of admin_audit rows as a
 // receiver sees them, byte for byte: the field order is part of the contract
 // (append, never reorder). Regenerate with ELITEA_UPDATE_GOLDEN=1.
-const goldenDir = "../../../../libs/jsonschema/audit/v1/testdata"
+const goldenDir = "../../../../libs/jsonschema/audit/v2/testdata"
 
 func adminAuditGoldenRows() map[string]AuditRow {
 	at := time.Date(2026, 11, 25, 9, 30, 0, 0, time.UTC)
@@ -275,7 +276,7 @@ func adminAuditGoldenRows() map[string]AuditRow {
 		}),
 		// An administration-mode write under an elevation, every field set.
 		"admin_audit_role_use": chain(AuditRow{
-			ID: 42, Timestamp: at, UserID: ptr(int64(7)), UserEmail: "a@example.com", ProjectID: ptr(int64(3)),
+			ID: 42, Timestamp: at, UserID: ptr(int64(7)), UserEmail: "a@example.com", ProjectGUID: ptr(uuid.MustParse("6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f")),
 			EventType: "api", Action: "PUT /api/v2/admin/projects/{project_id}/members",
 			HTTPMethod: "PUT", HTTPRoute: "/api/v2/admin/projects/{project_id}/members",
 			StatusCode: ptr(int32(200)), DurationMS: ptr(12.25),
@@ -339,7 +340,7 @@ func TestAdminAuditGoldenEnvelopes(t *testing.T) {
 				t.Fatal(err)
 			}
 			if err := validate(t, schema, doc); err != nil {
-				t.Fatalf("golden %s does not conform to elitea.audit.v1: %v", name, err)
+				t.Fatalf("golden %s does not conform to elitea.audit.v2: %v", name, err)
 			}
 			if bytes.Contains(want, []byte(`"reason"`)) {
 				t.Fatal("the reason text must never be exported")
@@ -455,7 +456,7 @@ func TestDeliveredGoldenEnvelopeCarriesDeliverySeq(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := validate(t, schema, doc); err != nil {
-		t.Fatalf("delivered golden does not conform to elitea.audit.v1: %v", err)
+		t.Fatalf("delivered golden does not conform to elitea.audit.v2: %v", err)
 	}
 	doc["delivery_seq"] = 0
 	if err := validate(t, schema, doc); err == nil {

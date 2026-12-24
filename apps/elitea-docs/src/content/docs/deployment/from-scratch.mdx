@@ -187,6 +187,8 @@ dbInit:
 ```
 
 Without `externallyManaged: true` the chart refuses to render. Otherwise the install would look healthy and then fail every agent turn with "The durable agent checkpoint store is unavailable".
+
+This install never runs the upgrade to GUIDs. A **later upgrade of an older deployment** does, and it needs an administrator DSN for the platform database whose role may `CREATEDB`, is a member of `elitea_v2` and may end other sessions. With `dbInit` off, give it as `upgrade.database.adminExistingSecret` and name its key in `upgrade.database.adminKey` (both are required together). The render fails without it, so you find out here and not in the window. See [What the GUID upgrade does](/deployment/guid-upgrade#what-the-job-needs).
 </Tab>
 <Tab title="The chart prepares the rest">
 Create the role and the platform database yourself as above. Then let the `dbInit` hook create the agent-state database before each install and upgrade. It needs an administrator DSN **for the platform database**, whose role has the `CREATEDB` attribute (or is a superuser) and is a member of the application role (`GRANT elitea_v2 TO postgres;`). Without `CREATEDB` the Job fails with "permission denied to create database":
@@ -949,7 +951,7 @@ helm install elitea oci://ghcr.io/elitea-ng/charts/elitea \
 
 Do not add `--wait` to this first install: the NATS bootstrap is a post-install hook, so `--wait` would wait for workloads that wait for the streams the hook creates. With Helm 4, `--atomic` is spelled `--rollback-on-failure`.
 
-The hooks run in a fixed order: the database preparation (when on), then the platform and agent-state migrations, then the workload-session row. Then the Deployments and the NATS StatefulSet roll out, and the `elitea-nats-bootstrap` Job creates the streams. elitea-main can restart a few times while cert-manager issues its NATS and gateway certificates and until the bootstrap has run; that settles by itself. Watch it with:
+The hooks run in a fixed order: the database preparation (when on), then the upgrade job (the platform and agent-state migrations, which on a first install only create the schema), then the workload-session row, and after the manifests the `upgrade-open` job, which does nothing on a first install. Then the Deployments and the NATS StatefulSet roll out, and the `elitea-nats-bootstrap` Job creates the streams. elitea-main can restart a few times while cert-manager issues its NATS and gateway certificates and until the bootstrap has run; that settles by itself. Watch it with:
 
 ```bash
 kubectl -n elitea get pods,jobs,certificates -w

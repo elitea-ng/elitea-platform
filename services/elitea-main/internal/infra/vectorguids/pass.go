@@ -5,13 +5,16 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/sync/errgroup"
 	"google.golang.org/grpc"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	vectorv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/vector/v1"
 )
 
@@ -44,6 +47,19 @@ const (
 
 // ErrPassRunning is returned when another pass holds the lock.
 var ErrPassRunning = errors.New("vector guids: another pass is running")
+
+// ErrConflict is returned for points that hold the GUID of another project. A
+// project number that another project used leaves such points; the pass never
+// overwrites them, and a person has to decide.
+var ErrConflict = errors.New("vector guids: points hold the GUID of another project")
+
+// fastPause is the pause between two writing calls that Options.Fast uses: the
+// upgrade runs in a window where the servers are stopped, so the vector store
+// has no other load to protect.
+const fastPause = 10 * time.Millisecond
+
+// fastWorkers is how many projects Options.Fast stamps at the same time.
+const fastWorkers = 8
 
 // Vectors is the part of elitea-vector the pass uses. It is the administrator
 // identity's connection (gRPC over mutual TLS).
@@ -86,6 +102,17 @@ type Options struct {
 	// whatever else is known. The switch passes the moment the last server of
 	// the previous release stopped.
 	Since time.Time
+	// Workers is how many projects are compared and stamped at the same time.
+	// Zero is one project at a time, as the background routine does.
+	Workers int
+	// Fast is for the upgrade window: it lowers the pause between calls to 10 ms
+	// and, with no Workers given, stamps 8 projects at a time.
+	Fast bool
+	// ProgressEvery is how often the pass logs the points it has written, the
+	// speed and the time that is left. Zero logs nothing.
+	ProgressEvery time.Duration
+	// ExpectedPoints is what the estimate counts against. Zero leaves it out.
+	ExpectedPoints int64
 }
 
 // Pass is PassWith with no options: what the routine runs.
@@ -176,16 +203,37 @@ SELECT p.id::bigint, p.uuid::text FROM centry.project AS p
 	if err != nil {
 		return fmt.Errorf("vector guids: list the projects: %w", err)
 	}
+	run := j.newRun(options)
+	if options.ProgressEvery > 0 {
+		stop := run.report(ctx, j.logger, options.ProgressEvery, options.ExpectedPoints)
+		defer stop()
+	}
+	var failMu sync.Mutex
+	group, groupCtx := errgroup.WithContext(ctx)
+	group.SetLimit(run.workers)
 	for _, project := range projects {
 		if err := ctx.Err(); err != nil {
+			_ = group.Wait()
 			return context.Cause(ctx)
 		}
-		if err := j.project(ctx, project); err != nil {
-			if ctx.Err() != nil {
-				return context.Cause(ctx)
+		group.Go(func() error {
+			if err := j.project(groupCtx, project, run); err != nil {
+				if ctx.Err() != nil {
+					return nil // the pass ends below, with the cause of the context
+				}
+				failMu.Lock()
+				failures = append(failures, fmt.Errorf("project %d: %w", project.id, err))
+				failMu.Unlock()
 			}
-			failures = append(failures, fmt.Errorf("project %d: %w", project.id, err))
-		}
+			return nil // a failure of one project does not stop the others
+		})
+	}
+	_ = group.Wait()
+	if err := ctx.Err(); err != nil {
+		return context.Cause(ctx)
+	}
+	if options.ProgressEvery > 0 {
+		run.logNow(ctx, j.logger, "vector guids: pass ended", options.ExpectedPoints)
 	}
 	if err := j.orphans(ctx, unstamped); err != nil {
 		if ctx.Err() != nil {
@@ -200,7 +248,7 @@ SELECT p.id::bigint, p.uuid::text FROM centry.project AS p
 }
 
 // project makes one project's points hold their keys and records the result.
-func (j *Job) project(ctx context.Context, p live) (err error) {
+func (j *Job) project(ctx context.Context, p live, run *passRun) (err error) {
 	started := time.Now()
 	var stamped, unresolved int64
 	defer func() {
@@ -230,7 +278,7 @@ ON CONFLICT (project_id) DO UPDATE
 		}
 	}()
 
-	project, ok, err := j.resolver.Project(ctx, objectids.ProjectIDFromInt64(p.id))
+	project, ok, err := j.resolver.Project(ctx, p.id)
 	if err != nil {
 		return err
 	}
@@ -273,7 +321,7 @@ ON CONFLICT (project_id) DO UPDATE
 			if check.GetRemaining() > 0 {
 				// A group that needed a write is compared again next round.
 				pending++
-				n, again, err := j.stamp(ctx, p, group, owner)
+				n, again, err := j.stamp(ctx, p, group, owner, run)
 				if err != nil {
 					return err
 				}
@@ -287,7 +335,7 @@ ON CONFLICT (project_id) DO UPDATE
 		}
 		if pending == 0 {
 			if conflicts > 0 {
-				return fmt.Errorf("%d points hold the GUID of another project; they are not overwritten", conflicts)
+				return fmt.Errorf("%w: %d points; they are not overwritten", ErrConflict, conflicts)
 			}
 			return nil
 		}
@@ -299,16 +347,31 @@ ON CONFLICT (project_id) DO UPDATE
 	return fmt.Errorf("points of the project still lack their GUID keys after %d rounds", rounds)
 }
 
+// The pass runs on a database from before the switch to GUIDs: it names a
+// project and a toolkit by the number that the points still carry. The wire
+// fields are text (ADR-0068), and for this pass they hold that number as decimal
+// text. wireText writes it and wireNumber reads it; text that is no number reads
+// as 0, which names no project.
+func wireText(number int64) string { return strconv.FormatInt(number, 10) }
+
+func wireNumber(text string) int64 {
+	number, err := strconv.ParseInt(text, 10, 64)
+	if err != nil || number < 0 {
+		return 0
+	}
+	return number
+}
+
 // owner is the GUID of the owner of a group, read from the database. A group
 // whose owner is not found is looked up once more with nothing remembered
 // before it counts as one whose owner is gone.
 func (j *Job) owner(ctx context.Context, project *Project, group *vectorv1.GuidKeyGroup) (string, error) {
-	owner, err := project.Owner(ctx, group.GetSource(), group.GetNamespaceId(), objectids.ToolkitIDFromInt64(group.GetToolkitId()))
+	owner, err := project.Owner(ctx, group.GetSource(), group.GetNamespaceId(), wireNumber(group.GetToolkitId()))
 	if err != nil || owner != "" || OwnerOf(group.GetSource()) == NoOwner {
 		return owner, err
 	}
 	project.Refresh()
-	return project.Owner(ctx, group.GetSource(), group.GetNamespaceId(), objectids.ToolkitIDFromInt64(group.GetToolkitId()))
+	return project.Owner(ctx, group.GetSource(), group.GetNamespaceId(), wireNumber(group.GetToolkitId()))
 }
 
 // deletionOwed reports that the journal of project deletions holds an
@@ -329,7 +392,7 @@ SELECT EXISTS (SELECT 1 FROM centry.project_deletions WHERE project_id = $1 AND 
 func (j *Job) list(ctx context.Context, p live) (groups []*vectorv1.GuidKeyGroup, truncated bool, err error) {
 	callCtx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
-	response, err := j.vectors.ListGuidKeyWork(callCtx, &vectorv1.ListGuidKeyWorkRequest{ProjectId: p.id, ProjectGuid: p.guid})
+	response, err := j.vectors.ListGuidKeyWork(callCtx, &vectorv1.ListGuidKeyWorkRequest{ProjectId: wireText(p.id), ProjectGuid: p.guid})
 	if err != nil {
 		return nil, false, fmt.Errorf("list the groups of points: %w", err)
 	}
@@ -341,7 +404,7 @@ func (j *Job) check(ctx context.Context, p live, group *vectorv1.GuidKeyGroup, o
 	callCtx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
 	response, err := j.vectors.StampGuidKeys(callCtx, &vectorv1.StampGuidKeysRequest{
-		ProjectId: p.id, ProjectGuid: p.guid, Group: group, OwnerGuid: owner, CheckOnly: true,
+		ProjectId: wireText(p.id), ProjectGuid: p.guid, Group: group, OwnerGuid: owner, CheckOnly: true,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("compare the GUID keys: %w", err)
@@ -351,17 +414,18 @@ func (j *Job) check(ctx context.Context, p live, group *vectorv1.GuidKeyGroup, o
 
 // stamp writes one group until the service says nothing is left, in batches
 // with a pause between them.
-func (j *Job) stamp(ctx context.Context, p live, group *vectorv1.GuidKeyGroup, owner string) (written int64, conflicts uint64, err error) {
+func (j *Job) stamp(ctx context.Context, p live, group *vectorv1.GuidKeyGroup, owner string, run *passRun) (written int64, conflicts uint64, err error) {
 	for {
 		callCtx, cancel := context.WithTimeout(ctx, callTimeout)
 		response, err := j.vectors.StampGuidKeys(callCtx, &vectorv1.StampGuidKeysRequest{
-			ProjectId: p.id, ProjectGuid: p.guid, Group: group, OwnerGuid: owner, Limit: j.batch,
+			ProjectId: wireText(p.id), ProjectGuid: p.guid, Group: group, OwnerGuid: owner, Limit: j.batch,
 		})
 		cancel()
 		if err != nil {
 			return written, 0, fmt.Errorf("write the GUID keys: %w", err)
 		}
 		written += int64(response.GetStamped())
+		run.points.Add(int64(response.GetStamped()))
 		// Stopped when the group needs nothing more, or when a call wrote
 		// nothing (a point that keeps coming back would loop for ever).
 		if response.GetRemaining() == 0 || response.GetStamped() == 0 {
@@ -370,7 +434,7 @@ func (j *Job) stamp(ctx context.Context, p live, group *vectorv1.GuidKeyGroup, o
 		select {
 		case <-ctx.Done():
 			return written, response.GetConflicts(), context.Cause(ctx)
-		case <-time.After(j.wait):
+		case <-time.After(run.wait):
 		}
 	}
 }
@@ -387,7 +451,7 @@ func (j *Job) unstamped(ctx context.Context) (points map[int64]int64, all bool, 
 	}
 	points = map[int64]int64{}
 	for _, one := range response.GetProjects() {
-		points[one.GetProjectId()] = int64(one.GetPoints())
+		points[wireNumber(one.GetProjectId())] = int64(one.GetPoints())
 	}
 	return points, response.GetTruncated(), nil
 }
@@ -419,4 +483,75 @@ func (j *Job) orphans(ctx context.Context, unstamped map[int64]int64) error {
 UPDATE elitea_runtime.vector_guid_pass SET orphan_projects = $1, orphan_points = $2, updated_at = clock_timestamp()`,
 		len(points), total)
 	return err
+}
+
+/* ── one pass: workers, pause, progress ────────────────────────────────── */
+
+// passRun is what the projects of one pass share.
+type passRun struct {
+	workers int
+	wait    time.Duration
+	started time.Time
+	points  atomic.Int64 // points written
+}
+
+func (j *Job) newRun(o Options) *passRun {
+	r := &passRun{workers: o.Workers, wait: j.wait, started: time.Now()}
+	if o.Fast {
+		r.wait = min(r.wait, fastPause)
+		if r.workers <= 0 {
+			r.workers = fastWorkers
+		}
+	}
+	if r.workers <= 0 {
+		r.workers = 1
+	}
+	return r
+}
+
+// left estimates the time that is left from the average speed so far. It is zero
+// when nothing is known.
+func left(done, expected int64, elapsed time.Duration) time.Duration {
+	if expected <= done || done <= 0 || elapsed <= 0 {
+		return 0
+	}
+	return time.Duration(float64(elapsed) * float64(expected-done) / float64(done))
+}
+
+func (r *passRun) logNow(ctx context.Context, logger *slog.Logger, message string, expected int64) {
+	elapsed := time.Since(r.started)
+	done := r.points.Load()
+	attrs := []any{"points", done, "seconds", int64(elapsed.Seconds())}
+	if elapsed > 0 {
+		attrs = append(attrs, "points_per_second", int64(float64(done)/elapsed.Seconds()))
+	}
+	if rest := left(done, expected, elapsed); rest > 0 {
+		attrs = append(attrs, "estimated_seconds_left", int64(rest.Seconds()))
+	}
+	logger.InfoContext(ctx, message, attrs...)
+}
+
+// report logs a line every interval until the returned stop is called.
+func (r *passRun) report(ctx context.Context, logger *slog.Logger, every time.Duration, expected int64) (stop func()) {
+	done := make(chan struct{})
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		ticker := time.NewTicker(every)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				r.logNow(ctx, logger, "vector guids: pass running", expected)
+			}
+		}
+	}()
+	return func() {
+		close(done)
+		<-finished
+	}
 }

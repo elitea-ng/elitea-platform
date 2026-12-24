@@ -5482,6 +5482,8 @@
   "chat.address.opening": "正在開啟聊天…",
   "widgets.chatBox.toolkitDeleted": "已從專案中刪除：{{names}}。代理會在沒有這些工具組的情況下回答。您可以在「參與者」中移除它們。",
   "widgets.chatBox.toolkitDeleted.unnamed": "未命名的工具組",
+  "runtimeFailure.upgradedBody": "此執行開啟期間平台已升級，因此執行已結束。您的訊息已保留。再次傳送訊息即可重新開始。",
+  "runtimeFailure.upgradedTitle": "執行因升級而結束",
   "pages.admin.console.area.projectsRequests": "專案與申請",
   "pages.admin.console.item.audit": "稽核",
   "pages.admin.console.item.break-glass": "緊急存取",

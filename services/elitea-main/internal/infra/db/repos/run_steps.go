@@ -915,12 +915,12 @@ VALUES (clock_timestamp(), $1, $2, 'api', 'POST resolve evidence reference', 'PO
 
 // runHeldSQL is true when an active legal hold covers run head h: a hold on
 // its project, on the user it ran for, or on its agent.
-const runHeldSQL = `EXISTS (
+var runHeldSQL = `EXISTS (
 	SELECT 1 FROM elitea_runtime.legal_holds lh
 	 WHERE lh.released_at IS NULL
-	   AND (   (lh.scope = 'project' AND lh.project_id = h.project_id)
+	   AND (   (lh.scope = 'project' AND ` + holdOnProject("lh", "h.project_id::text") + `)
 	        OR (lh.scope = 'user' AND lh.user_id = h.actor_user_id)
-	        OR (lh.scope = 'agent' AND lh.project_id = h.project_id AND lh.agent_id = h.application_id)))`
+	        OR (lh.scope = 'agent' AND ` + holdOnProject("lh", "h.project_id::text") + ` AND ` + holdOnAgent("lh", "h.application_id::text") + `)))`
 
 // EvidenceProjects implements runevidence.RetentionStore.
 func (s *RunSteps) EvidenceProjects(ctx context.Context) ([]int64, error) {

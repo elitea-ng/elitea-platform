@@ -85,3 +85,45 @@ func TestSQLExpressions(t *testing.T) {
 		}
 	}
 }
+
+func TestGUIDNameIsPrefixAndThirtyTwoLowerDigits(t *testing.T) {
+	got, err := GUIDName("0A1B2C3D-4e5f-4a6b-8c7d-9e0f1a2b3c4d")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "p_0a1b2c3d4e5f4a6b8c7d9e0f1a2b3c4d"; got != want {
+		t.Fatalf("GUIDName = %q, want %q", got, want)
+	}
+	if len(got) != 34 {
+		t.Fatalf("len = %d, want 34", len(got))
+	}
+	for _, bad := range []string{"", "7", "0a1b2c3d4e5f4a6b8c7d9e0f1a2b3c4d", "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4g", "0a1b2c3d_4e5f-4a6b-8c7d-9e0f1a2b3c4d"} {
+		if _, err := GUIDName(bad); err == nil {
+			t.Errorf("GUIDName(%q) accepted", bad)
+		}
+	}
+}
+
+func TestSQLIsAnySchemaNamesBothForms(t *testing.T) {
+	want := `n.nspname ~ '^p_([0-9]+|[0-9a-f]{32})$'`
+	if got := SQLIsAnySchema("n.nspname"); got != want {
+		t.Fatalf("SQLIsAnySchema = %q, want %q", got, want)
+	}
+}
+
+func TestNameOfKeyServesANumberAndAGUID(t *testing.T) {
+	for key, want := range map[string]string{
+		"42":                                   "p_42",
+		"0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d": "p_0a1b2c3d4e5f4a6b8c7d9e0f1a2b3c4d",
+	} {
+		got, err := NameOfKey(key)
+		if err != nil || got != want {
+			t.Errorf("NameOfKey(%q) = %q, %v; want %q", key, got, err, want)
+		}
+	}
+	for _, bad := range []string{"", "0", "007", "p_1", "1\"; DROP", "0a1b2c3d4e5f4a6b8c7d9e0f1a2b3c4d"} {
+		if _, err := NameOfKey(bad); err == nil {
+			t.Errorf("NameOfKey(%q) accepted", bad)
+		}
+	}
+}

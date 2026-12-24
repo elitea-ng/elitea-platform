@@ -5509,6 +5509,8 @@
   "chat.address.opening": "Apertura della chat…",
   "widgets.chatBox.toolkitDeleted": "Eliminati dal progetto: {{names}}. Gli agenti rispondono senza i toolkit eliminati. Puoi rimuoverli in Partecipanti.",
   "widgets.chatBox.toolkitDeleted.unnamed": "un toolkit senza nome",
+  "runtimeFailure.upgradedBody": "La piattaforma è stata aggiornata mentre questa esecuzione era aperta, quindi è terminata. I tuoi messaggi sono conservati. Invia di nuovo il messaggio per riavviarla.",
+  "runtimeFailure.upgradedTitle": "Esecuzione terminata da un aggiornamento",
   "pages.admin.console.area.projectsRequests": "Progetti e richieste",
   "pages.admin.console.item.audit": "Audit",
   "pages.admin.console.item.break-glass": "Accesso di emergenza",

@@ -17,7 +17,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	vectorv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/vector/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/vectorclient"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
@@ -84,16 +83,16 @@ func keyOf(p *point) groupKey { return groupKey{p.source, p.namespace, p.toolkit
 func (s *store) ListGuidKeyWork(_ context.Context, in *vectorv1.ListGuidKeyWorkRequest, _ ...grpc.CallOption) (*vectorv1.ListGuidKeyWorkResponse, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.lists[in.GetProjectId()]++
+	s.lists[wireNumber(in.GetProjectId())]++
 	counts := map[groupKey]uint64{}
 	for _, p := range s.points {
-		if p.project == in.GetProjectId() {
+		if p.project == wireNumber(in.GetProjectId()) {
 			counts[keyOf(p)]++
 		}
 	}
 	var groups []*vectorv1.GuidKeyGroup
 	for k, n := range counts {
-		groups = append(groups, &vectorv1.GuidKeyGroup{Source: k.source, NamespaceId: k.namespace, ToolkitId: k.toolkit, Points: n})
+		groups = append(groups, &vectorv1.GuidKeyGroup{Source: k.source, NamespaceId: k.namespace, ToolkitId: wireText(k.toolkit), Points: n})
 	}
 	sort.Slice(groups, func(i, j int) bool {
 		return fmt.Sprint(groups[i].GetSource(), groups[i].GetNamespaceId(), groups[i].GetToolkitId()) <
@@ -121,7 +120,7 @@ func (s *store) StampGuidKeys(_ context.Context, in *vectorv1.StampGuidKeysReque
 	defer s.mu.Unlock()
 	g := in.GetGroup()
 	inGroup := func(p *point) bool {
-		return p.project == in.GetProjectId() && p.source == g.GetSource() && p.namespace == g.GetNamespaceId() && p.toolkit == g.GetToolkitId()
+		return p.project == wireNumber(in.GetProjectId()) && p.source == g.GetSource() && p.namespace == g.GetNamespaceId() && p.toolkit == wireNumber(g.GetToolkitId())
 	}
 	needs := func(p *point) bool {
 		if !inGroup(p) || (p.projectGUID != "" && p.projectGUID != in.GetProjectGuid()) {
@@ -168,7 +167,7 @@ func (s *store) ListUnstampedProjects(context.Context, *vectorv1.ListUnstampedPr
 	}
 	var out []*vectorv1.UnstampedProject
 	for id, n := range counts {
-		out = append(out, &vectorv1.UnstampedProject{ProjectId: id, Points: n})
+		out = append(out, &vectorv1.UnstampedProject{ProjectId: wireText(id), Points: n})
 	}
 	return &vectorv1.ListUnstampedProjectsResponse{Projects: out, Truncated: s.truncCheap}, nil
 }
@@ -265,13 +264,13 @@ func (w *world) seed(perGroup int) {
 	for range perGroup {
 		w.store.add(point{project: 7, source: sourceIndex, namespace: w.indexID})
 		w.store.add(point{project: 7, source: sourceWiki, namespace: uuid.NewString()})
-		w.store.add(point{project: 7, source: sourceInventory, namespace: vectorclient.InventoryGraphNamespace(7, 12)})
+		w.store.add(point{project: 7, source: sourceInventory, namespace: vectorclient.LegacyInventoryGraphNamespace(7, 12)})
 		w.store.add(point{project: 7, source: sourceMemory, toolkit: 11})
-		w.store.add(point{project: 7, source: sourceAgent, namespace: vectorclient.AgentMemoryNamespace(7, 21)})
+		w.store.add(point{project: 7, source: sourceAgent, namespace: vectorclient.LegacyAgentMemoryNamespace(7, 21)})
 		// Project 8 holds points under the very same namespace of toolkit 11
 		// and agent 21: the numbers repeat in every project.
-		w.store.add(point{project: 8, source: sourceInventory, namespace: vectorclient.InventoryGraphNamespace(8, 11)})
-		w.store.add(point{project: 8, source: sourceAgent, namespace: vectorclient.AgentMemoryNamespace(8, 21)})
+		w.store.add(point{project: 8, source: sourceInventory, namespace: vectorclient.LegacyInventoryGraphNamespace(8, 11)})
+		w.store.add(point{project: 8, source: sourceAgent, namespace: vectorclient.LegacyAgentMemoryNamespace(8, 21)})
 	}
 }
 
@@ -399,7 +398,7 @@ func TestAToolkitCreatedDuringThePassIsNotCountedAsGone(t *testing.T) {
 	w := newWorld(t)
 	// Toolkit 13 does not exist when the pass starts; it is created while the
 	// pass works on its points.
-	w.store.add(point{project: 7, source: sourceInventory, namespace: vectorclient.InventoryGraphNamespace(7, 13)})
+	w.store.add(point{project: 7, source: sourceInventory, namespace: vectorclient.LegacyInventoryGraphNamespace(7, 13)})
 	toolkit := uuid.NewString()
 	var once sync.Once
 	w.store.before = func(int) {
@@ -417,7 +416,7 @@ func TestAToolkitCreatedDuringThePassIsNotCountedAsGone(t *testing.T) {
 
 func TestAnOwnerThatAppearsAfterTheLastComparisonIsFoundByTheNextOne(t *testing.T) {
 	w := newWorld(t)
-	gone := w.store.add(point{project: 7, source: sourceInventory, namespace: vectorclient.InventoryGraphNamespace(7, 13)})
+	gone := w.store.add(point{project: 7, source: sourceInventory, namespace: vectorclient.LegacyInventoryGraphNamespace(7, 13)})
 	require.NoError(t, w.job.Pass(context.Background()))
 	require.Empty(t, gone.ownerGUID)
 	require.EqualValues(t, 1, w.status(t).UnresolvedPoints)
@@ -446,7 +445,7 @@ func TestAnIdlePassMakesOneCheapCallAndComparesNothing(t *testing.T) {
 
 	// A point of an older server has no project key: the cheap call finds it,
 	// and only its project is compared.
-	w.store.add(point{project: 8, source: sourceAgent, namespace: vectorclient.AgentMemoryNamespace(8, 21)})
+	w.store.add(point{project: 8, source: sourceAgent, namespace: vectorclient.LegacyAgentMemoryNamespace(8, 21)})
 	require.NoError(t, w.job.Pass(context.Background()))
 	require.Positive(t, w.store.lists[8])
 	require.Equal(t, w.store.lists[8], total(w.store.lists)-w.store.lists[7], "project 7 was not compared again")
@@ -480,7 +479,7 @@ func TestAPointOfADeletedToolkitHoldsTheProjectGUIDAndIsCounted(t *testing.T) {
 	w := newWorld(t)
 	gone := w.store.add(point{project: 7, source: sourceMemory, toolkit: 99})
 	w.store.add(point{project: 7, source: sourceMemory, toolkit: 99})
-	goneAgent := w.store.add(point{project: 7, source: sourceAgent, namespace: vectorclient.AgentMemoryNamespace(7, 77)})
+	goneAgent := w.store.add(point{project: 7, source: sourceAgent, namespace: vectorclient.LegacyAgentMemoryNamespace(7, 77)})
 	w.seed(1)
 
 	require.NoError(t, w.job.Pass(context.Background()))
@@ -547,7 +546,7 @@ func TestADeleteAndANewPointDuringThePassAreBothSettled(t *testing.T) {
 			// A toolkit index is deleted, and a server of the previous
 			// release writes a point without keys, in the middle of the pass.
 			w.store.remove(func(p *point) bool { return p.project == 7 && p.source == sourceIndex })
-			late = w.store.add(point{project: 7, source: sourceInventory, namespace: vectorclient.InventoryGraphNamespace(7, 12)})
+			late = w.store.add(point{project: 7, source: sourceInventory, namespace: vectorclient.LegacyInventoryGraphNamespace(7, 12)})
 		})
 	}
 	require.NoError(t, w.job.Pass(context.Background()))
@@ -567,7 +566,7 @@ func TestAPointFromAnOlderServerAfterTheLastPassIsFoundByTheNextOne(t *testing.T
 	first := w.status(t)
 	require.True(t, first.Equal)
 
-	late := w.store.add(point{project: 8, source: sourceAgent, namespace: vectorclient.AgentMemoryNamespace(8, 21)})
+	late := w.store.add(point{project: 8, source: sourceAgent, namespace: vectorclient.LegacyAgentMemoryNamespace(8, 21)})
 	require.NoError(t, w.job.Pass(context.Background()))
 
 	require.Equal(t, w.guid[8], late.projectGUID)
@@ -620,7 +619,7 @@ type refusing struct {
 }
 
 func (r *refusing) StampGuidKeys(ctx context.Context, in *vectorv1.StampGuidKeysRequest, opts ...grpc.CallOption) (*vectorv1.StampGuidKeysResponse, error) {
-	if in.GetProjectId() == r.project {
+	if wireNumber(in.GetProjectId()) == r.project {
 		return nil, errors.New("the vector store is unavailable")
 	}
 	return r.store.StampGuidKeys(ctx, in, opts...)
@@ -632,25 +631,25 @@ func TestTheResolverReadsEveryOwnerFromTheDatabaseOnly(t *testing.T) {
 	ctx := context.Background()
 	for _, tc := range []struct {
 		name      string
-		project   objectids.ProjectID
+		project   int64
 		source    vectorv1.Source
 		namespace string
-		toolkit   objectids.ToolkitID
+		toolkit   int64
 		owner     string
 	}{
 		{"an index of the registry", 7, sourceIndex, w.indexID, 0, w.toolkit[[2]int64{7, 11}]},
 		{"an index of another project is not found", 8, sourceIndex, w.indexID, 0, ""},
-		{"an inventory graph", 7, sourceInventory, vectorclient.InventoryGraphNamespace(7, 12), 0, w.toolkit[[2]int64{7, 12}]},
-		{"a graph of a toolkit that is gone", 7, sourceInventory, vectorclient.InventoryGraphNamespace(7, 13), 0, ""},
+		{"an inventory graph", 7, sourceInventory, vectorclient.LegacyInventoryGraphNamespace(7, 12), 0, w.toolkit[[2]int64{7, 12}]},
+		{"a graph of a toolkit that is gone", 7, sourceInventory, vectorclient.LegacyInventoryGraphNamespace(7, 13), 0, ""},
 		{"a memory toolkit", 8, sourceMemory, "", 11, w.toolkit[[2]int64{8, 11}]},
 		{"a memory toolkit of another project", 8, sourceMemory, "", 12, ""},
-		{"an agent", 7, sourceAgent, vectorclient.AgentMemoryNamespace(7, 21), 0, w.agent[[2]int64{7, 21}]},
+		{"an agent", 7, sourceAgent, vectorclient.LegacyAgentMemoryNamespace(7, 21), 0, w.agent[[2]int64{7, 21}]},
 		{"a wiki", 7, sourceWiki, uuid.NewString(), 0, ""},
 		{"a namespace that is no UUID", 7, sourceIndex, "x", 0, ""},
 	} {
 		project, owner, err := r.Resolve(ctx, tc.project, tc.source, tc.namespace, tc.toolkit)
 		require.NoError(t, err, tc.name)
-		require.Equal(t, w.guid[tc.project.Int64()], project, tc.name)
+		require.Equal(t, w.guid[tc.project], project, tc.name)
 		require.Equal(t, tc.owner, owner, tc.name)
 	}
 	project, owner, err := r.Resolve(ctx, 99, sourceWiki, uuid.NewString(), 0)

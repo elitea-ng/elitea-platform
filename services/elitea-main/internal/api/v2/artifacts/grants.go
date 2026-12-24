@@ -28,7 +28,7 @@ const (
 	// CreateTransferGrantRequest (api/openapi/v2.yaml) has no caller-facing
 	// TTL field at all — every grant gets exactly this TTL; there is no
 	// override to cap.
-	defaultGrantTTL = 15 * time.Minute
+	defaultGrantTTL = storage.UploadGrantTTL
 
 	// grantDigestAlgorithm is the only digest algorithm this stage
 	// supports. The plan is explicit that commit verification works by

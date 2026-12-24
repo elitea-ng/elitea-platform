@@ -58,7 +58,12 @@ export const LIST_PATH = 'services/elitea-main/migrations/id_columns.json';
 const MIGRATIONS = 'services/elitea-main/migrations/';
 const FIRST_MIGRATION = 'services/elitea-main/internal/infra/db/migrations/';
 const OPENAPI = 'services/elitea-main/api/openapi/v2.yaml';
-const SCHEMA_HOMES = ['libs/go/tenantschema/', 'services/elitea-main/internal/infra/db/tenantschema/'];
+// guidswitch is the command that renames the schemas, so it reads both forms of the name.
+const SCHEMA_HOMES = [
+  'libs/go/tenantschema/',
+  'services/elitea-main/internal/infra/db/tenantschema/',
+  'services/elitea-main/internal/guidswitch/',
+];
 const DOCS = 'docs/contributing/ci.md, "Numeric ids only shrink"';
 
 // Which kinds fail a pull request; the others print a warning and exit 0. The

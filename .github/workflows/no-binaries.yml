@@ -491,7 +491,7 @@ jobs:
 
       # The receiver-side audit export verifier (ADR-0058 E4.8b, issue 2663):
       # its checks and the golden checkpoint signature vector the Go producer
-      # shares (libs/jsonschema/audit/v1/fixtures).
+      # shares (libs/jsonschema/audit/v2/fixtures).
       - name: Audit export verifier
         if: ${{ !cancelled() }}
         run: |

@@ -1,0 +1,100 @@
+{{- if and (include "elitea.upgrade.enabled" .) (dig "networkPolicy" "enabled" false (.Values.upgrade | default dict)) }}
+{{- /*
+  Egress for the pods of the upgrade (opt-in, upgrade.networkPolicy), like the
+  NATS bootstrap Job's. A cluster without an egress default-deny needs none of
+  this. Turn it on where a default-deny covers the namespace: policies add up,
+  so this one opens these destinations for the upgrade pods alone, and it makes
+  them egress-isolated, so anything else they might dial stays closed.
+
+  The pods need:
+    * cluster DNS;
+    * PostgreSQL (networkPolicies.egressPeers.postgresql): the platform
+      database and the administrator connection are on the same server;
+    * NATS, for the command streams and the budget counters;
+    * the Kubernetes API server: the fence. The chart cannot know the
+      addresses: upgrade.kubernetesApi.egress lists them (each as a /32 or
+      /128) with the port. Where the CNI does not let an ipBlock match the API
+      server (Cilium: the kube-apiserver entity), upgrade.kubernetesApi.cilium
+      adds a CiliumNetworkPolicy instead;
+    * with elitea-vector on, the Qdrant of the sidecar (the bundled one, on its
+      gRPC port; an external Qdrant needs a rule in
+      upgrade.networkPolicy.extraEgress);
+    * the object store, an external one or one in the cluster: no rule of the
+      chart can name it, so it goes in upgrade.networkPolicy.extraEgress.
+
+  Plain resource, Argo CD wave -11, so it is in place before the hook Job.
+*/ -}}
+{{- $u := .Values.upgrade | default dict }}
+{{- $np := $u.networkPolicy | default dict }}
+{{- $api := $u.kubernetesApi | default dict }}
+{{- $pg := include "elitea.netpol.postgresqlEgress" . }}
+{{- if not $pg }}
+{{- fail "upgrade.networkPolicy.enabled is true and networkPolicies.egressPeers.postgresql.to is empty (and no PgBouncer runs): the upgrade pods would be cut off from the database. Name where PostgreSQL is (networkPolicies.egressPeers.postgresql.to)." }}
+{{- end }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "elitea.upgrade.fullname" (dict "ctx" . "suffix" "upgrade") }}-egress
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "elitea.upgrade.labels" (dict "ctx" . "component" "upgrade") | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-11"
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "elitea.upgrade.appName" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  policyTypes:
+    - Egress
+  egress:
+    {{- include "elitea.netpol.clusterDnsEgress" . | nindent 4 }}
+    {{- $pg | nindent 4 }}
+    {{- include "elitea.netpol.natsEgress" . | nindent 4 }}
+    {{- if and .Values.vector.enabled (include "elitea-vector.qdrantTls" .) }}
+    # The bundled Qdrant, for the elitea-vector sidecar.
+    - to:
+        {{- include "elitea.netpol.peer" (dict "ctx" . "labels" (include "elitea-vector.qdrantSelectorLabels" .)) | nindent 8 }}
+      ports:
+        - protocol: TCP
+          port: 6334
+    {{- end }}
+    {{- if $api.egress }}
+    # The Kubernetes API server.
+    - to:
+        {{- range $api.egress }}
+        - ipBlock:
+            cidr: {{ . | quote }}
+        {{- end }}
+      ports:
+        {{- range $api.ports }}
+        - protocol: TCP
+          port: {{ . }}
+        {{- end }}
+    {{- end }}
+    {{- with $np.extraEgress }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+{{- if $api.cilium }}
+---
+# The API server on Cilium, where an ipBlock cannot match it.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: {{ include "elitea.upgrade.fullname" (dict "ctx" . "suffix" "upgrade") }}-api
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "elitea.upgrade.labels" (dict "ctx" . "component" "upgrade") | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-11"
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "elitea.upgrade.appName" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  egress:
+    - toEntities:
+        - kube-apiserver
+{{- end }}
+{{- end }}

@@ -445,9 +445,9 @@ func workforceRefusal(err error) error {
 func legalHold(ctx context.Context, q lifecycleQuerier, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (bool, error) {
 	var held bool
 	err := q.QueryRow(ctx, `
-SELECT EXISTS (SELECT 1 FROM elitea_runtime.legal_holds
-               WHERE released_at IS NULL AND project_id = $1
-                 AND (scope = 'project' OR (scope = 'agent' AND agent_id = $2)))`, projectID, applicationID).Scan(&held)
+SELECT EXISTS (SELECT 1 FROM elitea_runtime.legal_holds h
+               WHERE h.released_at IS NULL AND `+holdOnProject("h", "$1::bigint::text")+`
+                 AND (h.scope = 'project' OR (h.scope = 'agent' AND `+holdOnAgent("h", "$2::bigint::text")+`)))`, projectID, applicationID).Scan(&held)
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && (pgErr.Code == "42P01" || pgErr.Code == "3F000") {

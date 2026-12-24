@@ -1984,7 +1984,17 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// GUID keys to the vector store: elitea_runtime.vector_guid_pass and
 	// vector_guid_projects, empty after the migration (issue 4472). No
 	// permission.
-	require.EqualValues(t, 416, Head(shared))
+	//
+	// 431: shared/0431_execution_platform_upgrade_cancel_reason.sql, the
+	// cancel_reason platform_upgrade of a run that the switch to GUIDs ends
+	// (ADR-0068, issue 4481), which the cancellation projection turns into
+	// PLATFORM_UPGRADED. The number is taken on the integration branch and is
+	// renumbered when the branch merges. No table, no permission.
+	//
+	// 432: shared/0432_audit_guid_chains.sql, the hash chains of the audit under
+	// GUID partitions and what an old chain is closed to (issue 4480). No
+	// permission.
+	require.EqualValues(t, 432, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

@@ -1,0 +1,747 @@
+{{- /*
+  The one automatic upgrade to GUIDs (ADR-0068, Amendment 2): helpers for the
+  workloads that run `elitea-migrate upgrade`.
+
+  Five workloads, one pod spec:
+
+    <main>-upgrade            pre-install / pre-upgrade hook (Argo CD: PreSync)
+    <main>-upgrade-open       post-install / post-upgrade hook (Argo CD: PostSync)
+    <main>-upgrade-return     pre-rollback hook (Argo CD: SyncFail)
+    <main>-upgrade-watchdog   CronJob, every 5 minutes
+    <main>-upgrade-cleanup    CronJob, daily
+
+  Every one of them has the label app.kubernetes.io/name=elitea-upgrade and the
+  label elitea.ai/upgrade-exempt=true on its Job or CronJob and on its pods. The
+  fence of the upgrade stops "every Deployment, CronJob and running Job of the
+  release", so it leaves the workloads with the second label alone. The NetworkPolicies of NATS and Qdrant admit
+  the pods by the same name.
+
+  Hook order. The upgrade is a hook, so it runs before the release's own
+  objects exist. On a FIRST install, and on the first upgrade from a chart that
+  did not have this one, nothing that this chart renders as an ordinary object
+  is there yet: no ServiceAccount, no ConfigMap, no certificate Secret. So:
+
+    * the ServiceAccount, Role and RoleBinding are hooks too, one weight
+      before the Job (-10 against 0, and the Argo CD waves say the same);
+    * the Job reads no ConfigMap, and every Secret it mounts or reads that
+      THIS chart (or cert-manager) makes is optional. A Secret that the
+      operator must provide (the database) is not optional, as before;
+    * the Job needs the Kubernetes API and an administrator DSN only in the
+      window. A fresh or a converted database is migrated with neither.
+*/ -}}
+
+{{- /* "true" when the upgrade workloads render at all. */ -}}
+{{- define "elitea.upgrade.enabled" -}}
+{{- if and .Values.main.enabled .Values.main.migrations.enabled -}}true{{- end -}}
+{{- end }}
+
+{{- /*
+  elitea.upgrade.fullname — <elitea-main fullname>-<suffix>, short enough for a
+  CronJob (52 characters: the controller adds 11 to make a Job name).
+*/ -}}
+{{- define "elitea.upgrade.fullname" -}}
+{{- $max := sub 52 (add1 (len .suffix)) | int -}}
+{{- printf "%s-%s" (include "elitea-main.fullname" .ctx | trunc $max | trimSuffix "-") .suffix -}}
+{{- end }}
+
+{{- define "elitea.upgrade.serviceAccountName" -}}
+{{- include "elitea.upgrade.fullname" (dict "ctx" . "suffix" "upgrade") -}}
+{{- end }}
+
+{{- /* The value of the label that names every upgrade workload. */ -}}
+{{- define "elitea.upgrade.appName" -}}elitea-upgrade{{- end }}
+
+{{- define "elitea.upgrade.selectorLabels" -}}
+app.kubernetes.io/name: {{ include "elitea.upgrade.appName" .ctx }}
+app.kubernetes.io/instance: {{ .ctx.Release.Name }}
+app.kubernetes.io/component: {{ .component }}
+{{ include "elitea.upgrade.exemptLabel" . }}
+{{- end }}
+
+{{- /*
+  The label the fence of the upgrade reads (fence_k8s.go, LabelExempt): a
+  workload that carries it is never stopped and never counted as a writer. It is
+  on the Job or CronJob and on its pods, so the running upgrade does not stop
+  itself and the watchdog and the clean-up keep running in the window.
+*/ -}}
+{{- define "elitea.upgrade.exemptLabel" -}}
+elitea.ai/upgrade-exempt: "true"
+{{- end }}
+
+{{- define "elitea.upgrade.labels" -}}
+helm.sh/chart: {{ printf "%s-%s" .ctx.Chart.Name .ctx.Chart.Version | replace "+" "_" }}
+{{ include "elitea.upgrade.selectorLabels" . }}
+app.kubernetes.io/version: {{ .ctx.Chart.AppVersion | quote }}
+app.kubernetes.io/managed-by: {{ .ctx.Release.Service }}
+{{- end }}
+
+{{- /*
+  elitea.upgrade.hookAnnotations — the hook in both dialects, always together
+  (Argo CD ignores helm.sh/hook-weight when its own annotation is present).
+  Takes (dict "helm" "pre-install,pre-upgrade" "weight" "0" "policy"
+  "before-hook-creation" "argo" "PreSync" "argoPolicy" "BeforeHookCreation").
+*/ -}}
+{{- define "elitea.upgrade.hookAnnotations" -}}
+helm.sh/hook: {{ .helm }}
+helm.sh/hook-weight: {{ .weight | quote }}
+helm.sh/hook-delete-policy: {{ .policy }}
+argocd.argoproj.io/hook: {{ .argo }}
+argocd.argoproj.io/sync-wave: {{ .weight | quote }}
+{{- if .argoPolicy }}
+argocd.argoproj.io/hook-delete-policy: {{ .argoPolicy }}
+{{- end }}
+{{- end }}
+
+{{- /*
+  elitea.upgrade.admin — the administrator DSN's Secret reference, as JSON
+  {"name","key"}. The Secret of dbInit by default (it needs CREATE DATABASE, which
+  is exactly what the copy of the database needs). With dbInit off the chart
+  cannot guess it: the render stops here, not in step A1 of the job.
+*/ -}}
+{{- define "elitea.upgrade.admin" -}}
+{{- $u := .Values.upgrade | default dict -}}
+{{- $db := $u.database | default dict -}}
+{{- $name := $db.adminExistingSecret | default "" -}}
+{{- $key := $db.adminKey | default "" -}}
+{{- if and (not $name) .Values.dbInit.enabled -}}
+{{- $name = .Values.dbInit.database.existingSecret -}}
+{{- $key = $key | default .Values.dbInit.database.key -}}
+{{- end -}}
+{{- if not $name -}}
+{{- fail "upgrade.database.adminExistingSecret is required when dbInit.enabled is false. The upgrade to GUIDs copies the database inside PostgreSQL (CREATE DATABASE ... TEMPLATE), and that needs a role with the CREATEDB right and membership in the owner role of the database. Name the Secret that holds its DSN, and the key in it (upgrade.database.adminKey). The DSN is read only when a conversion is needed; a database that is already converted, and a new install, use none." -}}
+{{- end -}}
+{{- if not $key -}}
+{{- fail "upgrade.database.adminKey is required with upgrade.database.adminExistingSecret: the key of the administrator DSN in that Secret." -}}
+{{- end -}}
+{{- dict "name" $name "key" $key | toJson -}}
+{{- end }}
+
+{{- /* The image: the elitea-main image (it carries /elitea-migrate), or the pin of main.migrations.image. */ -}}
+{{- define "elitea.upgrade.image" -}}
+{{ .Values.main.migrations.image.repository | default .Values.main.image.repository }}:{{ .Values.main.migrations.image.tag | default .Values.image.tag }}
+{{- end }}
+
+{{- /*
+  elitea.upgrade.replicas — JSON {"deployments": {<name>: <replicas>}, "exempt":
+  [<name>]}: what each Deployment of this chart has when the upgrade is open, which is what the NEW
+  manifest renders. The open step scales to these numbers; the saved counts
+  serve only the return. With an autoscaler the Deployment renders no
+  `replicas`, so the floor of the autoscaler is the number: the autoscaler takes
+  over once the target is above zero.
+  "exempt" lists the Deployments of the subcharts (KEDA, the metrics adapter):
+  they carry the instance label, and the fence leaves them running.
+  A test (render-upgrade.sh) checks that every Deployment of the chart is here.
+*/ -}}
+{{- define "elitea.upgrade.replicas" -}}
+{{- $v := .Values -}}
+{{- $d := dict -}}
+{{- if $v.main.enabled }}{{- $_ := set $d (include "elitea-main.fullname" .) (include "elitea.scaling.minReplicas" $v.main | int) }}{{- end -}}
+{{- if $v.web.enabled }}{{- $_ := set $d (include "elitea-web.fullname" .) (include "elitea.scaling.minReplicas" $v.web | int) }}{{- end -}}
+{{- if $v.scheduler.enabled }}{{- $_ := set $d (include "elitea-scheduler.fullname" .) (include "elitea.integer" (dict "field" "scheduler.replicaCount" "value" $v.scheduler.replicaCount "min" 1) | int) }}{{- end -}}
+{{- if $v.llmGateway.enabled }}{{- $_ := set $d (include "elitea-llm-gateway.fullname" .) (include "elitea.scaling.minReplicas" $v.llmGateway | int) }}{{- end -}}
+{{- if $v.worker.enabled }}{{- $_ := set $d (include "elitea-worker.fullname" .) (include "elitea.scaling.minReplicas" $v.worker | int) }}{{- end -}}
+{{- if $v.deepwiki.enabled }}{{- $_ := set $d (include "elitea-deepwiki.fullname" .) (include "elitea.scaling.minReplicas" $v.deepwiki | int) }}{{- end -}}
+{{- if $v.inventory.enabled }}{{- $_ := set $d (include "elitea-inventory.fullname" .) (include "elitea.scaling.minReplicas" $v.inventory | int) }}{{- end -}}
+{{- if $v.vector.enabled }}{{- $_ := set $d (include "elitea-vector.fullname" .) (include "elitea.scaling.minReplicas" $v.vector | int) }}{{- end -}}
+{{- if $v.egressProxy.enabled }}{{- $_ := set $d (include "elitea-egress-proxy.fullname" .) (include "elitea.scaling.minReplicas" $v.egressProxy | int) }}{{- end -}}
+{{- if $v.otelCollector.enabled }}{{- $_ := set $d (include "otel-collector.fullname" .) (include "elitea.scaling.minReplicas" $v.otelCollector | int) }}{{- end -}}
+{{- if $v.pgbouncer.enabled }}{{- $_ := set $d (include "elitea-pgbouncer.fullname" .) 1 }}{{- end -}}
+{{- if and $v.sandboxKubernetes.enabled $v.sandboxKubernetes.supervisor.enabled }}{{- $_ := set $d "elitea-sandbox-supervisor" 1 }}{{- end -}}
+{{- /* The Deployments of the subcharts carry the instance label of the release, and the fence selects on it. Scaling KEDA's operator to zero would stop the pause of the ScaledObjects from working, and the metrics adapters answer the HPAs: they are not part of the platform that the conversion must stop. */ -}}
+{{- $x := list -}}
+{{- if $v.keda.enabled }}{{- $x = concat $x (list "keda-admission-webhooks" "keda-operator" "keda-operator-metrics-apiserver") }}{{- end -}}
+{{- if $v.prometheusAdapter.enabled }}{{- $x = append $x (ternary .Release.Name (printf "%s-prometheus-adapter" .Release.Name) (contains "prometheus-adapter" .Release.Name)) }}{{- end -}}
+{{- dict "deployments" $d "exempt" $x | toJson -}}
+{{- end }}
+
+{{- /*
+  elitea.upgrade.components — the components this release runs, comma separated,
+  for ELITEA_UPGRADE_COMPONENTS. A component that is listed and has no input is a
+  refusal in step A1; a component that is not listed is skipped. Words:
+    runtime    the command bus of elitea-main (ELITEA_RUNTIME_NATS_*)
+    gateway    the budget counters of the LLM gateway (GATEWAY_NATS_*)
+    agentstate the separate agent-state database
+    vector     elitea-vector with its store
+    deepwiki, inventory   the two sub-application hosts
+*/ -}}
+{{- define "elitea.upgrade.components" -}}
+{{- $c := list -}}
+{{- if (.Values.main.runtime | default dict).enabled }}{{- $c = append $c "runtime" }}{{- end -}}
+{{- if .Values.llmGateway.enabled }}{{- $c = append $c "gateway" }}{{- end -}}
+{{- if include "elitea.upgrade.agentState" . }}{{- $c = append $c "agentstate" }}{{- end -}}
+{{- if .Values.vector.enabled }}{{- $c = append $c "vector" }}{{- end -}}
+{{- if .Values.deepwiki.enabled }}{{- $c = append $c "deepwiki" }}{{- end -}}
+{{- if .Values.inventory.enabled }}{{- $c = append $c "inventory" }}{{- end -}}
+{{- join "," $c -}}
+{{- end }}
+
+{{- /*
+  elitea.upgrade.agentState — "true" when the agent-state database is in scope:
+  agentStateMigrations.enabled with a database Secret (the same condition the
+  agent-state migrate Job had; the Job is gone, the upgrade job migrates that
+  database).
+*/ -}}
+{{- define "elitea.upgrade.agentState" -}}
+{{- if .Values.agentStateMigrations.enabled -}}
+{{- if not .Values.agentStateMigrations.databaseSecret.name -}}
+{{- fail "agentStateMigrations.enabled=true needs agentStateMigrations.databaseSecret.name" -}}
+{{- end -}}
+{{- if not .Values.agentStateMigrations.databaseSecret.key -}}
+{{- fail "agentStateMigrations.enabled=true needs agentStateMigrations.databaseSecret.key" -}}
+{{- end -}}
+true
+{{- end -}}
+{{- end }}
+
+{{- /*
+  elitea.upgrade.mainEnv — the plain environment of elitea-main as the migrate
+  Job always had it (main.env, with the vector client entries that are empty
+  left out and the public project filled), as JSON.
+*/ -}}
+{{- define "elitea.upgrade.mainEnv" -}}
+{{- $env := .Values.main.env | default dict -}}
+{{- range $key := list "ELITEA_VECTOR_GRPC_TARGET" "ELITEA_VECTOR_GRPC_CLIENT_CERT_FILE" "ELITEA_VECTOR_GRPC_CLIENT_KEY_FILE" "ELITEA_VECTOR_GRPC_CA_FILE" "ELITEA_VECTOR_GRPC_SERVER_NAME" "ELITEA_VECTOR_CLEANUP_ABANDON" -}}
+{{- if and (hasKey $env $key) (eq (get $env $key | toString) "") }}{{- $env = omit $env $key }}{{- end -}}
+{{- end -}}
+{{- $aiProjectId := include "elitea.aiProjectId" . -}}
+{{- if and $aiProjectId (not (get $env "ELITEA_AI_PROJECT_ID")) }}{{- $env = merge (deepCopy $env) (dict "ELITEA_AI_PROJECT_ID" $aiProjectId) }}{{- end -}}
+{{- $env | toJson -}}
+{{- end }}
+
+{{- /*
+  elitea.upgrade.mainSecrets — the Secret references of the job, as JSON. What the
+  migrate Job read, and the vault master key (not with a key ring: that is a
+  file mount): the upgrade opens sealed secrets to check them and to convert
+  their digests.
+
+  With the pooler on, main.secrets.DATABASE_URL points elitea-main at it, and
+  that entry must NOT reach the job: the pool is sized for requests, and the
+  upgrade copies and renames databases, which no pooled session can do. The job
+  keeps the direct DSN of postgresql.existingSecret.
+*/ -}}
+{{- define "elitea.upgrade.mainSecrets" -}}
+{{- $secrets := .Values.main.secrets | default dict -}}
+{{- $pg := .Values.postgresql | default dict -}}
+{{- if and (.Values.pgbouncer | default dict).enabled $pg.existingSecret }}
+{{- $secrets = omit $secrets "DATABASE_URL" }}
+{{- end }}
+{{- /* Two roles (issue 2965): the job connects as the OWNER, which creates and owns every object, and reads the app role's user to grant it DML. */ -}}
+{{- $ownerRef := include "elitea-main.ownerDatabaseRef" . }}
+{{- if $ownerRef }}
+{{- $secrets = merge (omit $secrets "DATABASE_URL" "DATABASE_OWNER_URL") (dict "DATABASE_URL" (fromJson $ownerRef)) }}
+{{- if $pg.existingSecret }}
+{{- $secrets = merge (deepCopy $secrets) (dict "ELITEA_APP_DATABASE_URL" (dict "secretName" $pg.existingSecret "key" (required "postgresql.key is required when postgresql.existingSecret is set" $pg.key))) }}
+{{- end }}
+{{- end }}
+{{- if and $pg.existingSecret (not (hasKey $secrets "DATABASE_URL")) }}
+{{- $secrets = merge (deepCopy $secrets) (dict "DATABASE_URL" (dict "secretName" $pg.existingSecret "key" (required "postgresql.key is required when postgresql.existingSecret is set" $pg.key))) }}
+{{- end }}
+{{- $secrets = omit $secrets "DATABASE_OWNER_URL" }}
+{{- /* The gateway's and the scheduler's narrow roles (issues 2966, 3579): only the user of each DSN is read, to grant the role its tables. */ -}}
+{{- with include "elitea.databaseRoles.gatewayRef" . }}
+{{- $secrets = merge (omit $secrets "ELITEA_GATEWAY_DATABASE_URL") (dict "ELITEA_GATEWAY_DATABASE_URL" (fromJson .)) }}
+{{- end }}
+{{- with include "elitea.databaseRoles.schedulerRef" . }}
+{{- $secrets = merge (omit $secrets "ELITEA_SCHEDULER_DATABASE_URL") (dict "ELITEA_SCHEDULER_DATABASE_URL" (fromJson .)) }}
+{{- end }}
+{{- /* The vault master key. optional: a deployment with no key reads none, and step A1 of a conversion refuses the missing input. */ -}}
+{{- $masterKeyRef := include "elitea-main.masterKeyRef" . }}
+{{- if and $masterKeyRef (not (hasKey $secrets "SECRETS_MASTER_KEY")) }}
+{{- $master := fromJson $masterKeyRef }}
+{{- $_ := set $master "optional" true }}
+{{- $secrets = merge (deepCopy $secrets) (dict "SECRETS_MASTER_KEY" $master) }}
+{{- end }}
+{{- $secrets | toJson -}}
+{{- end }}
+
+{{- /*
+  elitea.upgrade.env — the container's env list. Takes (dict "ctx" $ "stored"
+  <bool>): with stored true (the upgrade itself) the vector client dials the
+  elitea-vector sidecar of the pod on localhost; without it, the Service.
+*/ -}}
+{{- define "elitea.upgrade.env" -}}
+{{- $ctx := .ctx -}}
+{{- $v := $ctx.Values -}}
+{{- $env := include "elitea.upgrade.mainEnv" $ctx | fromJson -}}
+{{- $secrets := include "elitea.upgrade.mainSecrets" $ctx | fromJson -}}
+{{- /* What this template sets itself: a main.env or main.secrets entry of the same name would be a second writer. */ -}}
+{{- range $key := list "ELITEA_UPGRADE_ADMIN_DATABASE_URL" "ELITEA_UPGRADE_NAMESPACE" "ELITEA_UPGRADE_RELEASE" "ELITEA_UPGRADE_POD_NAME" "ELITEA_UPGRADE_COMPONENTS" "ELITEA_UPGRADE_OPEN_REPLICAS" "ELITEA_UPGRADE_EXEMPT" "ELITEA_UPGRADE_WINDOW_MAX_SECONDS" "ELITEA_UPGRADE_DRAIN_RUNS_SECONDS" "ELITEA_UPGRADE_KEEP_DAYS" "AGENTSTATE_DATABASE_URL" "ELITEA_WORKER_DATABASE_URL" "ELITEA_DEEPWIKI_DATABASE_URL" "ELITEA_INVENTORY_DATABASE_URL" "GATEWAY_NATS_URL" "ELITEA_RUNTIME_NATS_URL" "ELITEA_VAULT_KEYRING_FILE" "ELITEA_KEYS_FILE" }}
+{{- $env = omit $env $key }}
+{{- $secrets = omit $secrets $key }}
+{{- end }}
+{{- range $key := list "GATEWAY_NATS_TLS_CA_FILE" "GATEWAY_NATS_TLS_CERT_FILE" "GATEWAY_NATS_TLS_KEY_FILE" "ELITEA_RUNTIME_NATS_TLS_CA_FILE" "ELITEA_RUNTIME_NATS_TLS_CERT_FILE" "ELITEA_RUNTIME_NATS_TLS_KEY_FILE" }}
+{{- $env = omit $env $key }}
+{{- $secrets = omit $secrets $key }}
+{{- end }}
+{{- $vectorClient := or (include "elitea-vector.mainClientEnabled" $ctx) (get $env "ELITEA_VECTOR_GRPC_TARGET") }}
+{{- if include "elitea-vector.mainClientEnabled" $ctx }}
+{{- range $key := list "ELITEA_VECTOR_GRPC_TARGET" "ELITEA_VECTOR_GRPC_CLIENT_CERT_FILE" "ELITEA_VECTOR_GRPC_CLIENT_KEY_FILE" "ELITEA_VECTOR_GRPC_CA_FILE" "ELITEA_VECTOR_GRPC_SERVER_NAME" }}
+{{- $env = omit $env $key }}
+{{- end }}
+{{- end }}
+{{- range $key, $value := $env }}
+{{- if not (hasKey $secrets $key) }}
+- name: {{ $key }}
+  value: {{ $value | toString | quote }}
+{{- end }}
+{{- end }}
+{{- range $name, $ref := $secrets }}
+- name: {{ $name }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ $ref.secretName }}
+      key: {{ $ref.key }}
+      optional: {{ $ref.optional | default false }}
+{{- end }}
+{{- /* ── Where the job runs, for the fence and the open step ── */}}
+- name: ELITEA_UPGRADE_NAMESPACE
+  valueFrom:
+    fieldRef:
+      fieldPath: metadata.namespace
+- name: ELITEA_UPGRADE_POD_NAME
+  valueFrom:
+    fieldRef:
+      fieldPath: metadata.name
+- name: ELITEA_UPGRADE_RELEASE
+  value: {{ $ctx.Release.Name | quote }}
+- name: ELITEA_UPGRADE_COMPONENTS
+  value: {{ include "elitea.upgrade.components" $ctx | quote }}
+# What the fence reads (fence_k8s.go): the replica counts of the new manifest, and the
+# Deployments of the subcharts that it must leave running.
+- name: ELITEA_UPGRADE_OPEN_REPLICAS
+  value: {{ (include "elitea.upgrade.replicas" $ctx | fromJson).deployments | toJson | quote }}
+- name: ELITEA_UPGRADE_EXEMPT
+  value: {{ (include "elitea.upgrade.replicas" $ctx | fromJson).exempt | join "," | quote }}
+- name: ELITEA_UPGRADE_WINDOW_MAX_SECONDS
+  value: {{ include "elitea.integer" (dict "field" "upgrade.window.maxSeconds" "value" (dig "window" "maxSeconds" 14400 ($v.upgrade | default dict)) "min" 600 "max" 604800) | quote }}
+- name: ELITEA_UPGRADE_DRAIN_RUNS_SECONDS
+  value: {{ include "elitea.integer" (dict "field" "upgrade.drain.runsSeconds" "value" (dig "drain" "runsSeconds" 600 ($v.upgrade | default dict)) "min" 0 "max" 86400) | quote }}
+- name: ELITEA_UPGRADE_KEEP_DAYS
+  value: {{ include "elitea.integer" (dict "field" "upgrade.keepDays" "value" (dig "keepDays" 14 ($v.upgrade | default dict)) "min" 1 "max" 3650) | quote }}
+{{- /* ── The administrator DSN. optional: a converted or a new database needs none. ── */}}
+{{- $admin := include "elitea.upgrade.admin" $ctx | fromJson }}
+- name: ELITEA_UPGRADE_ADMIN_DATABASE_URL
+  valueFrom:
+    secretKeyRef:
+      name: {{ $admin.name }}
+      key: {{ $admin.key }}
+      optional: true
+{{- /* ── The agent-state database, as the retired agent-state Job read it ── */}}
+{{- if include "elitea.upgrade.agentState" $ctx }}
+{{- $ownerRef := include "elitea.databaseRoles.agentStateOwnerRef" $ctx }}
+{{- $state := $v.agentStateMigrations.databaseSecret }}
+{{- if $ownerRef }}
+{{- $owner := fromJson $ownerRef }}
+- name: AGENTSTATE_DATABASE_URL
+  valueFrom:
+    secretKeyRef:
+      name: {{ $owner.name }}
+      key: {{ $owner.key }}
+      optional: false
+# Only its user is read: the role the job grants (issue 2966).
+- name: ELITEA_WORKER_DATABASE_URL
+  valueFrom:
+    secretKeyRef:
+      name: {{ $state.name }}
+      key: {{ $state.key }}
+      optional: false
+{{- else }}
+- name: AGENTSTATE_DATABASE_URL
+  valueFrom:
+    secretKeyRef:
+      name: {{ $state.name }}
+      key: {{ $state.key }}
+      optional: false
+{{- end }}
+{{- end }}
+{{- /* ── The sub-application hosts that keep their own database ── */}}
+{{- range $p := list (dict "provider" "deepwiki" "urlKey" "ELITEA_DEEPWIKI_DATABASE_URL") (dict "provider" "inventory" "urlKey" "ELITEA_INVENTORY_DATABASE_URL") }}
+{{- if (index $v $p.provider).enabled }}
+{{- $ref := get (fromJson (include "elitea.provider.migrateDatabaseSecret" (dict "ctx" $ctx "provider" $p.provider "urlKey" $p.urlKey))) $p.urlKey }}
+{{- if $ref }}
+- name: {{ $p.urlKey }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ $ref.secretName }}
+      key: {{ $ref.key }}
+      optional: true
+{{- end }}
+{{- end }}
+{{- end }}
+{{- /* ── The vault key ring and the signing keys: read-only file mounts ── */}}
+{{- if include "elitea-main.vaultKeyringEnabled" $ctx }}
+- name: ELITEA_VAULT_KEYRING_FILE
+  value: {{ include "elitea-main.vaultKeyringFile" $ctx | quote }}
+{{- end }}
+{{- if include "elitea-main.signingKeysEnabled" $ctx }}
+- name: ELITEA_KEYS_FILE
+  value: {{ include "elitea-main.signingKeysFile" $ctx | quote }}
+{{- end }}
+{{- /* ── NATS: the two identities (the gateway's, for the budget counters; the runtime's, for the command streams) ── */}}
+{{- if $v.llmGateway.enabled }}
+{{- $gwRef := get ($v.llmGateway.secrets | default dict) "GATEWAY_NATS_URL" }}
+- name: GATEWAY_NATS_URL
+  {{- if $gwRef }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ $gwRef.secretName }}
+      key: {{ $gwRef.key }}
+      optional: true
+  {{- else }}
+  value: {{ get ($v.llmGateway.env | default dict) "GATEWAY_NATS_URL" | default (include "elitea.natsUrl" $ctx) | quote }}
+  {{- end }}
+{{- if $v.natsClient.tls.enabled }}
+- name: GATEWAY_NATS_TLS_CA_FILE
+  value: {{ include "elitea.natsClientFile" (dict "file" "ca.crt" "ctx" $ctx) }}
+- name: GATEWAY_NATS_TLS_CERT_FILE
+  value: {{ include "elitea.natsClientFile" (dict "file" "tls.crt" "ctx" $ctx) }}
+- name: GATEWAY_NATS_TLS_KEY_FILE
+  value: {{ include "elitea.natsClientFile" (dict "file" "tls.key" "ctx" $ctx) }}
+{{- end }}
+{{- end }}
+{{- if ($v.main.runtime | default dict).enabled }}
+- name: ELITEA_RUNTIME_NATS_URL
+  value: {{ include "elitea-main.runtimeNatsUrl" $ctx | quote }}
+{{- if $v.natsClient.tls.enabled }}
+- name: ELITEA_RUNTIME_NATS_TLS_CA_FILE
+  value: {{ printf "%s/ca.crt" (include "elitea-main.runtimeNatsMountPath" $ctx) | quote }}
+- name: ELITEA_RUNTIME_NATS_TLS_CERT_FILE
+  value: {{ printf "%s/tls.crt" (include "elitea-main.runtimeNatsMountPath" $ctx) | quote }}
+- name: ELITEA_RUNTIME_NATS_TLS_KEY_FILE
+  value: {{ printf "%s/tls.key" (include "elitea-main.runtimeNatsMountPath" $ctx) | quote }}
+{{- end }}
+{{- end }}
+{{- /* ── elitea-vector: the administrator client of elitea-main (ADR-0031 decision 4) ── */}}
+{{- if include "elitea-vector.mainClientEnabled" $ctx }}
+{{- $mount := $v.vector.mainClient.mountPath }}
+- name: ELITEA_VECTOR_GRPC_TARGET
+  {{- if .stored }}
+  # The elitea-vector sidecar of this pod, the NEW image: the old Deployment has no stamp call.
+  value: {{ printf "127.0.0.1:%v" $v.vector.service.port | quote }}
+  {{- else }}
+  value: {{ include "elitea-vector.grpcTarget" $ctx | quote }}
+  {{- end }}
+- name: ELITEA_VECTOR_GRPC_CLIENT_CERT_FILE
+  value: {{ printf "%s/tls.crt" $mount | quote }}
+- name: ELITEA_VECTOR_GRPC_CLIENT_KEY_FILE
+  value: {{ printf "%s/tls.key" $mount | quote }}
+- name: ELITEA_VECTOR_GRPC_CA_FILE
+  value: {{ printf "%s/ca.crt" $mount | quote }}
+# The certificate names the Service, not the address the job dials.
+- name: ELITEA_VECTOR_GRPC_SERVER_NAME
+  value: {{ $v.vector.service.name | quote }}
+{{- end }}
+{{- end }}
+
+{{- /*
+  elitea.upgrade.volumeMounts / elitea.upgrade.volumes — the files of the job.
+  Every Secret that this chart or cert-manager makes is optional (see the top of
+  this file). Takes (dict "ctx" $ "stored" <bool>).
+*/ -}}
+{{- define "elitea.upgrade.volumeMounts" -}}
+{{- $ctx := .ctx -}}
+{{- $v := $ctx.Values -}}
+- name: tmp
+  mountPath: /tmp
+{{- if include "elitea-main.vaultKeyringEnabled" $ctx }}
+- name: vault-keyring
+  mountPath: {{ $v.vault.keyring.mountPath | default "/etc/elitea/vault-keyring" }}
+  readOnly: true
+{{- end }}
+{{- if include "elitea-main.signingKeysEnabled" $ctx }}
+- name: signing-keys
+  mountPath: {{ ($v.main.keys.mountPath | default "/etc/elitea/signing-keys") }}
+  readOnly: true
+{{- end }}
+{{- if and $v.natsClient.tls.enabled $v.llmGateway.enabled }}
+{{- include "elitea.natsClientVolumeMount" $ctx | nindent 0 }}
+{{- end }}
+{{- if and $v.natsClient.tls.enabled ($v.main.runtime | default dict).enabled }}
+- name: runtime-nats-client-tls
+  mountPath: {{ include "elitea-main.runtimeNatsMountPath" $ctx }}
+  readOnly: true
+{{- end }}
+{{- if include "elitea-vector.mainClientEnabled" $ctx }}
+- name: vector-client-material
+  mountPath: {{ $v.vector.mainClient.mountPath }}
+  readOnly: true
+{{- else if $v.main.fileConfig.vectorClientMaterial.enabled }}
+- name: vector-client-material
+  mountPath: {{ $v.main.fileConfig.vectorClientMaterial.mountPath }}
+  readOnly: true
+{{- end }}
+{{- end }}
+
+{{- define "elitea.upgrade.volumes" -}}
+{{- $ctx := .ctx -}}
+{{- $v := $ctx.Values -}}
+- name: tmp
+  emptyDir: {}
+{{- if include "elitea-main.vaultKeyringEnabled" $ctx }}
+- name: vault-keyring
+  secret:
+    secretName: {{ $v.vault.keyring.existingSecret }}
+    optional: true
+    defaultMode: {{ include "elitea-main.secretMode" (dict "ctx" $ctx "field" "vault.keyring.defaultMode" "value" ($v.vault.keyring.defaultMode | default 288)) }}
+    items:
+      - key: {{ $v.vault.keyring.key | default "keyring.json" }}
+        path: {{ $v.vault.keyring.key | default "keyring.json" }}
+{{- end }}
+{{- if include "elitea-main.signingKeysEnabled" $ctx }}
+- name: signing-keys
+  secret:
+    secretName: {{ $v.main.keys.existingSecret }}
+    optional: true
+    defaultMode: {{ include "elitea-main.secretMode" (dict "ctx" $ctx "field" "main.keys.defaultMode" "value" ($v.main.keys.defaultMode | default 288)) }}
+    items:
+      - key: {{ $v.main.keys.key | default "keys.json" }}
+        path: {{ $v.main.keys.key | default "keys.json" }}
+{{- end }}
+{{- if and $v.natsClient.tls.enabled $v.llmGateway.enabled }}
+- name: nats-client-tls
+  secret:
+    secretName: {{ printf "%s-nats-client-tls" (include "elitea-llm-gateway.fullname" $ctx) }}
+    optional: true
+{{- end }}
+{{- if and $v.natsClient.tls.enabled ($v.main.runtime | default dict).enabled }}
+- name: runtime-nats-client-tls
+  secret:
+    secretName: {{ printf "%s-runtime-nats-client-tls" (include "elitea-main.fullname" $ctx) }}
+    optional: true
+{{- end }}
+{{- if include "elitea-vector.mainClientEnabled" $ctx }}
+- name: vector-client-material
+  secret:
+    secretName: {{ $v.vector.mainClient.secretName }}
+    optional: true
+    defaultMode: {{ include "elitea-main.secretMode" (dict "ctx" $ctx "field" "vector.mainClient.defaultMode" "value" $v.vector.mainClient.defaultMode) }}
+{{- else if $v.main.fileConfig.vectorClientMaterial.enabled }}
+- name: vector-client-material
+  {{- with $v.main.fileConfig.vectorClientMaterial.volume }}
+  {{- toYaml . | nindent 2 }}
+  {{- else }}
+  secret:
+    secretName: {{ required "fileConfig.vectorClientMaterial.enabled=true needs secretName or volume" $v.main.fileConfig.vectorClientMaterial.secretName }}
+    optional: true
+    defaultMode: {{ include "elitea-main.secretMode" (dict "ctx" $ctx "field" "main.fileConfig.vectorClientMaterial.defaultMode" "value" $v.main.fileConfig.vectorClientMaterial.defaultMode) }}
+  {{- end }}
+{{- end }}
+{{- if and .stored $v.vector.enabled }}
+- name: vector-server-tls
+  secret:
+    secretName: {{ $v.vector.mtls.serverSecretName }}
+    optional: true
+    defaultMode: 0440
+- name: vector-client-tls
+  secret:
+    secretName: {{ $v.vector.mtls.clientSecretName }}
+    optional: true
+    defaultMode: 0440
+- name: vector-qdrant-api-key
+  secret:
+    secretName: {{ $v.vector.qdrant.apiKeySecret.name }}
+    optional: true
+    defaultMode: 0440
+    items:
+      - key: {{ $v.vector.qdrant.apiKeySecret.key }}
+        path: api-key
+{{- if and (not (include "elitea-vector.qdrantTls" $ctx)) $v.vector.qdrant.external.caSecretName }}
+- name: vector-qdrant-ca
+  secret:
+    secretName: {{ $v.vector.qdrant.external.caSecretName }}
+    optional: true
+    items:
+      - key: ca.crt
+        path: ca.crt
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{- /*
+  elitea.upgrade.sidecar — the NEW elitea-vector, as a native sidecar
+  (initContainers with restartPolicy Always, Kubernetes 1.29), for the pass that
+  stamps the GUID keys on the vector points. The old elitea-vector Deployment
+  has no stamp call and runs while the window needs it, so the pod brings its
+  own, on localhost, against the same Qdrant. It mirrors containers[0] of
+  templates/vector/deployment.yaml; render-upgrade.sh fails when the two
+  environments differ in anything but the listen addresses.
+
+  No startup probe, on purpose: on a new install or on a converted database the
+  Secrets here do not exist (they are optional) and the sidecar cannot start.
+  A sidecar with a startup probe that never passes would hold the pod in Init
+  for good. The job waits for the sidecar itself, and only when it needs it.
+*/ -}}
+{{- define "elitea.upgrade.sidecar" -}}
+{{- $ctx := . -}}
+{{- $v := $ctx.Values -}}
+{{- $external := not (include "elitea-vector.qdrantTls" $ctx) }}
+- name: elitea-vector
+  image: "{{ $v.vector.image.repository }}:{{ $v.vector.image.tag | default $v.image.tag }}"
+  imagePullPolicy: {{ $v.vector.image.pullPolicy }}
+  restartPolicy: Always
+  {{- with $v.vector.securityContext }}
+  securityContext:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  env:
+    # The traces of the platform are not this pod's business.
+    - name: OTEL_SDK_DISABLED
+      value: "true"
+    # Loopback only: nothing but the job of this pod dials it. The health port
+    # is plain HTTP, as in the Deployment.
+    - name: ELITEA_VECTOR_GRPC_ADDR
+      value: {{ printf "127.0.0.1:%v" $v.vector.service.port | quote }}
+    - name: ELITEA_VECTOR_HEALTH_ADDR
+      value: {{ printf "0.0.0.0:%v" $v.vector.healthPort | quote }}
+    - name: ELITEA_VECTOR_TLS_CERT_FILE
+      value: {{ $v.vector.mtls.mountPath }}/tls.crt
+    - name: ELITEA_VECTOR_TLS_KEY_FILE
+      value: {{ $v.vector.mtls.mountPath }}/tls.key
+    - name: ELITEA_VECTOR_TLS_CLIENT_CA_FILE
+      value: {{ $v.vector.mtls.mountPath }}/ca.crt
+    - name: ELITEA_VECTOR_CLIENT_CERT_FILE
+      value: {{ $v.vector.mtls.clientMountPath }}/tls.crt
+    - name: ELITEA_VECTOR_CLIENT_KEY_FILE
+      value: {{ $v.vector.mtls.clientMountPath }}/tls.key
+    - name: ELITEA_VECTOR_ADMIN_IDENTITIES
+      value: {{ include "elitea-vector.adminIdentities" $ctx | quote }}
+    - name: ELITEA_VECTOR_INTROSPECTION_URL
+      value: {{ include "elitea-vector.introspectionUrl" $ctx | quote }}
+    - name: ELITEA_VECTOR_INTROSPECTION_CA_FILE
+      value: {{ $v.vector.mtls.clientMountPath }}/ca.crt
+    {{- with $v.vector.introspection.serverName }}
+    - name: ELITEA_VECTOR_INTROSPECTION_SERVER_NAME
+      value: {{ . | quote }}
+    {{- end }}
+    - name: ELITEA_VECTOR_INTROSPECTION_TIMEOUT_MS
+      value: {{ $v.vector.introspection.timeoutMs | toString | quote }}
+    - name: ELITEA_VECTOR_QDRANT_URL
+      value: {{ include "elitea-vector.qdrantUrl" $ctx | quote }}
+    - name: ELITEA_VECTOR_QDRANT_API_KEY_FILE
+      value: /etc/elitea-vector/qdrant/api-key
+    - name: ELITEA_VECTOR_COLLECTION_REPLICATION_FACTOR
+      value: {{ $v.vector.collection.replicationFactor | toString | quote }}
+    - name: ELITEA_VECTOR_COLLECTION_SHARD_NUMBER
+      value: {{ $v.vector.collection.shardNumber | toString | quote }}
+    - name: ELITEA_VECTOR_ALLOWED_SPACES
+      value: {{ join "," ($v.vector.allowedSpaces | default list) | quote }}
+    {{- if and $external $v.vector.qdrant.external.caSecretName }}
+    - name: SSL_CERT_FILE
+      value: /etc/elitea-vector/qdrant-ca/ca.crt
+    {{- else if include "elitea-vector.qdrantTls" $ctx }}
+    - name: SSL_CERT_FILE
+      value: {{ $v.vector.mtls.mountPath }}/ca.crt
+    {{- end }}
+  volumeMounts:
+    - name: vector-server-tls
+      mountPath: {{ $v.vector.mtls.mountPath }}
+      readOnly: true
+    - name: vector-client-tls
+      mountPath: {{ $v.vector.mtls.clientMountPath }}
+      readOnly: true
+    - name: vector-qdrant-api-key
+      mountPath: /etc/elitea-vector/qdrant
+      readOnly: true
+    {{- if and $external $v.vector.qdrant.external.caSecretName }}
+    - name: vector-qdrant-ca
+      mountPath: /etc/elitea-vector/qdrant-ca
+      readOnly: true
+    {{- end }}
+  {{- with $v.vector.resources }}
+  resources:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+{{- end }}
+
+{{- /*
+  elitea.upgrade.podSpec — the pod spec shared by every upgrade workload, from
+  restartPolicy on. Takes (dict "ctx" $ "args" <list> "stored" <bool>).
+  `stored` is true for the upgrade job itself, which carries the vector sidecar.
+*/ -}}
+{{- define "elitea.upgrade.podSpec" -}}
+{{- $ctx := .ctx -}}
+{{- $v := $ctx.Values -}}
+{{- $own := include "elitea.upgrade.serviceAccountName" $ctx -}}
+restartPolicy: Never
+# Time to write the run record after SIGTERM. The program does not start a
+# return on SIGTERM (a repeated `helm upgrade` or a drained node sends it): the
+# next instance resumes from the record.
+terminationGracePeriodSeconds: 180
+{{- if .noApi }}
+# The cleanup only talks to the databases and the stores: no token (#2953).
+automountServiceAccountToken: false
+{{- else }}
+# The fence scales workloads and reads pods through the Kubernetes API (the
+# Role in rbac.yaml), so this pod keeps its token. This is a deliberate
+# exception to #2953, and it is listed in render-service-account-tokens.sh.
+automountServiceAccountToken: true
+{{- end }}
+{{- /* main.migrations.serviceAccountName is for a cloud identity (the bucket, IAM database login): the job runs as it, and the Role is bound to it as well. */}}
+serviceAccountName: {{ $v.main.migrations.serviceAccountName | default $own }}
+{{- include "elitea.imagePullSecrets" (dict "local" $v.main.imagePullSecrets "global" $v.image.pullSecrets) | nindent 0 }}
+{{- with $v.main.podSecurityContext }}
+securityContext:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- if and .stored $v.vector.enabled }}
+initContainers:
+  {{- include "elitea.upgrade.sidecar" $ctx | nindent 2 }}
+{{- end }}
+containers:
+  - name: elitea-upgrade
+    # The same image as elitea-main by default: the one image carries
+    # /elitea-main and /elitea-migrate.
+    image: {{ include "elitea.upgrade.image" $ctx | quote }}
+    imagePullPolicy: {{ $v.main.image.pullPolicy }}
+    {{- with $v.main.securityContext }}
+    securityContext:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+    command: ["/elitea-migrate"]
+    args:
+      {{- range (concat (list "upgrade") .args) }}
+      - {{ . | quote }}
+      {{- end }}
+    # Rendered from main.env and the Secrets, not from the ConfigMap: this is
+    # a hook, and the ConfigMap of the release does not exist before it runs.
+    env:
+      {{- include "elitea.upgrade.env" (dict "ctx" $ctx "stored" .stored) | nindent 6 }}
+    resources:
+      {{- toYaml $v.main.migrations.resources | nindent 6 }}
+    volumeMounts:
+      {{- include "elitea.upgrade.volumeMounts" (dict "ctx" $ctx "stored" .stored) | nindent 6 }}
+volumes:
+  {{- include "elitea.upgrade.volumes" (dict "ctx" $ctx "stored" .stored) | nindent 2 }}
+{{- with $v.main.nodeSelector }}
+nodeSelector:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- with $v.main.tolerations }}
+tolerations:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- end }}
+
+{{- /*
+  elitea.upgrade.validate — render-time refusals, run from rbac.yaml (which
+  renders whenever the upgrade does).
+*/ -}}
+{{- define "elitea.upgrade.validate" -}}
+{{- $u := .Values.upgrade | default dict -}}
+{{- $np := $u.networkPolicy | default dict -}}
+{{- $api := $u.kubernetesApi | default dict -}}
+{{- include "elitea.upgrade.admin" . -}}
+{{- if $np.enabled -}}
+{{- if and (not $api.egress) (not $api.cilium) -}}
+{{- fail "upgrade.networkPolicy.enabled is true and upgrade.kubernetesApi.egress is empty. The upgrade pods call the Kubernetes API server to stop and start the servers of the release, and this policy would block it. List the API server's endpoint addresses (kubectl get endpointslice -n default -l kubernetes.io/service-name=kubernetes), each as a /32 (or /128), and the port in upgrade.kubernetesApi.ports; or, on Cilium, set upgrade.kubernetesApi.cilium=true." -}}
+{{- end -}}
+{{- range ($api.egress | default list) -}}
+{{- if not (regexMatch "^([0-9]{1,3}\\.){3}[0-9]{1,3}/[0-9]{1,2}$|^[0-9A-Fa-f:]+/[0-9]{1,3}$" (toString .)) -}}
+{{- fail (printf "upgrade.kubernetesApi.egress holds %q, which is not a CIDR: write each API server endpoint address with its prefix, e.g. 10.0.0.2/32 (or /128)." (toString .)) -}}
+{{- end -}}
+{{- end -}}
+{{- if and $api.egress (not $api.ports) -}}
+{{- fail "upgrade.kubernetesApi.ports is empty: name the API server endpoints' port (6443 on many clusters, 443 on others)." -}}
+{{- end -}}
+{{- end -}}
+{{- end }}

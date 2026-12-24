@@ -178,3 +178,40 @@ func TestID(t *testing.T) {
 		}
 	})
 }
+
+func TestResolveReadsAGUIDWithoutReadingItAsTheDefaultProject(t *testing.T) {
+	t.Parallel()
+
+	const guid = "0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10"
+	res, err := Resolve(lookupFrom(map[string]string{Canonical: guid}))
+	if err != nil {
+		t.Fatalf("a GUID is a public project: %v", err)
+	}
+	if res.ID != 0 || res.Ref != guid || res.Source != Canonical {
+		t.Fatalf("a GUID has no number, so ID must not be the default: %+v", res)
+	}
+
+	// A number keeps its text form, so a caller can compare either kind.
+	res, err = Resolve(lookupFrom(map[string]string{Canonical: "007"}))
+	if err != nil || res.ID != 7 || res.Ref != "7" {
+		t.Fatalf("number: %+v, %v", res, err)
+	}
+
+	// A GUID and a number are two projects. So are two GUIDs.
+	for _, env := range []map[string]string{
+		{Canonical: guid, "PUBLIC_PROJECT_ID": "7"},
+		{Canonical: guid, "PUBLIC_PROJECT_ID": "11111111-2222-4333-8444-555555555555"},
+	} {
+		if _, err := Resolve(lookupFrom(env)); err == nil || !strings.Contains(err.Error(), "different public projects") {
+			t.Fatalf("%v: %v", env, err)
+		}
+	}
+	// The same GUID under two names is one project.
+	if res, err := Resolve(lookupFrom(map[string]string{Canonical: guid, "PUBLIC_PROJECT_ID": guid})); err != nil || res.Ref != guid {
+		t.Fatalf("same GUID twice: %+v, %v", res, err)
+	}
+	// Upper case is not the form that the database writes.
+	if _, err := Resolve(lookupFrom(map[string]string{Canonical: strings.ToUpper(guid)})); err == nil {
+		t.Fatal("an upper-case GUID is not accepted")
+	}
+}

@@ -60,10 +60,10 @@ package audit
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -87,7 +87,11 @@ type Event struct {
 	// when UserID is nil. A person is never named by a stored email: the
 	// readers resolve the current email of the account UserID names.
 	ActorLabel string
-	ProjectID  *objectids.ProjectID
+	// ProjectID is the GUID of the project of the row (ADR-0068). A row with a
+	// project is written to project_guid and leaves the old number column empty;
+	// the chain hashes it in form v5. Rows written before the switch keep their
+	// number and are read only through the platform-wide export.
+	ProjectID *objectids.ProjectID
 
 	// EventType is one of EventTypes (the EventType* constants).
 	EventType string

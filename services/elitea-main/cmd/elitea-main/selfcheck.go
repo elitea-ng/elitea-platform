@@ -1,0 +1,267 @@
+package main
+
+// selfcheck: the check of the upgrade to GUIDs (ADR-0068, amendment 2). The
+// upgrade job runs it against the converted COPY of the database, before the
+// names are swapped. It starts the real composition root of this build, the
+// same run() as the service, up to the moment the router exists, and calls a
+// fixed list of routes through that router, in process. It never listens on a
+// port. Nothing outside the copy is changed: the job gives it the copy's DSN and
+// no address of any other service.
+//
+// It exists because a unit suite does not build the composition root. A server
+// that cannot start on the converted database, or that answers a route wrongly
+// on it, must stop the upgrade while the old database is still the live one.
+//
+// The test identity is a personal access token of an existing active account. It
+// has a random secret that only this process holds, it expires after ten
+// minutes, and its row is deleted when the check ends. A token that a killed
+// check leaves behind names no secret that anybody holds, and the next check
+// removes it. No request carries an identity in any other way: the middleware
+// has no bypass, and this file adds none.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/signal"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsvc"
+)
+
+const (
+	selfCheckCommand = "selfcheck"
+	// selfCheckTokenName names the token of the check. The name is how the next
+	// check finds a token that a killed one left.
+	selfCheckTokenName = "upgrade self-check"
+	selfCheckTokenTTL  = 10 * time.Minute
+	selfCheckTimeout   = 2 * time.Minute
+)
+
+// selfCheckTarget is what run() hands to the check once the router exists.
+type selfCheckTarget struct {
+	Handler         http.Handler
+	Pool            *pgxpool.Pool
+	Log             *slog.Logger
+	PublicProjectID int
+}
+
+// selfCheckHook is set by the selfcheck command and by nothing else. When it is
+// set, run() calls it where the service would start to listen, and returns its
+// answer instead of serving.
+var selfCheckHook func(ctx context.Context, target selfCheckTarget) error
+
+// runSelfCheckCommand is "elitea-main selfcheck". The log goes to the error
+// output and one JSON line for each check to the standard output. It ends 0
+// when every check passed and 1 when one failed or the service could not be
+// composed.
+func runSelfCheckCommand(ctx context.Context, stdout, stderr io.Writer) int {
+	logger := newLogger(stderr)
+	slog.SetDefault(logger)
+	ctx, cancel := context.WithTimeout(ctx, selfCheckTimeout)
+	defer cancel()
+
+	selfCheckHook = func(ctx context.Context, target selfCheckTarget) error {
+		return runSelfCheck(ctx, target, stdout)
+	}
+	defer func() { selfCheckHook = nil }()
+
+	if err := run(ctx, logger); err != nil {
+		_ = writeSelfCheckLine(stdout, selfCheckLine{Check: "composition", OK: false, Detail: err.Error()})
+		logger.Error("the self-check failed", "err", err)
+		return 1
+	}
+	return 0
+}
+
+// selfCheckLine is one line of the output.
+type selfCheckLine struct {
+	Check  string `json:"check"`
+	OK     bool   `json:"ok"`
+	Detail string `json:"detail,omitempty"`
+}
+
+func writeSelfCheckLine(w io.Writer, line selfCheckLine) error {
+	return json.NewEncoder(w).Encode(line)
+}
+
+// selfCheckCall is one request of the fixed list.
+type selfCheckCall struct {
+	name string
+	path func(target selfCheckTarget) string
+	// loopback marks a probe that only a caller inside the container may make.
+	loopback bool
+	// token is whether the request carries the test identity.
+	token bool
+	want  int
+	// array is whether the body must be a JSON array.
+	array bool
+}
+
+// selfCheckCalls is the fixed list. It is the same for every deployment. It
+// grows with the routes that matter for a converted database: a call that
+// names the public project reads it in the form this build uses.
+var selfCheckCalls = []selfCheckCall{
+	{name: "liveness", path: constPath("/healthz"), want: http.StatusOK},
+	{name: "readiness reads the database", path: constPath("/readyz"), loopback: true, want: http.StatusOK},
+	{name: "a route that needs a credential refuses a request without one", path: projectListPath, want: http.StatusUnauthorized},
+	{name: "the test identity lists its projects", path: projectListPath, token: true, want: http.StatusOK, array: true},
+}
+
+func constPath(p string) func(selfCheckTarget) string {
+	return func(selfCheckTarget) string { return p }
+}
+
+// projectListPath is the route that lists the projects a caller can reach
+// (listProjects in v2.yaml).
+func projectListPath(t selfCheckTarget) string {
+	return "/api/v2/projects/project/default/" + strconv.Itoa(t.PublicProjectID)
+}
+
+// runSelfCheck makes the test identity, calls the list and removes the identity.
+func runSelfCheck(ctx context.Context, target selfCheckTarget, out io.Writer) (err error) {
+	if target.Handler == nil || target.Pool == nil {
+		return errors.New("the self-check was given no router or no database")
+	}
+	var bearer string
+	if needsIdentity() {
+		var cleanup func()
+		bearer, cleanup, err = mintSelfCheckToken(ctx, target)
+		if err != nil {
+			return err
+		}
+		defer cleanup()
+	}
+	var failed []string
+	for _, call := range selfCheckCalls {
+		detail := runSelfCheckCall(target, call, bearer)
+		line := selfCheckLine{Check: call.name, OK: detail == "", Detail: detail}
+		if werr := writeSelfCheckLine(out, line); werr != nil {
+			return werr
+		}
+		if detail != "" {
+			target.Log.Error("self-check call failed", "check", call.name, "detail", detail)
+			failed = append(failed, call.name)
+		}
+	}
+	if len(failed) > 0 {
+		return fmt.Errorf("%d of %d checks failed: %s", len(failed), len(selfCheckCalls), strings.Join(failed, "; "))
+	}
+	return nil
+}
+
+func needsIdentity() bool {
+	for _, c := range selfCheckCalls {
+		if c.token {
+			return true
+		}
+	}
+	return false
+}
+
+// runSelfCheckCall makes one request through the router. It answers "" when the
+// call is as it should be, and the reason when it is not.
+func runSelfCheckCall(target selfCheckTarget, call selfCheckCall, bearer string) string {
+	req := httptest.NewRequest(http.MethodGet, call.path(target), nil)
+	if call.loopback {
+		req.RemoteAddr = "127.0.0.1:1"
+	}
+	if call.token {
+		req.Header.Set("Authorization", "Bearer "+bearer)
+	}
+	rec := httptest.NewRecorder()
+	target.Handler.ServeHTTP(rec, req)
+	if rec.Code != call.want {
+		return fmt.Sprintf("answered %d, want %d%s", rec.Code, call.want, bodyHint(rec.Body.Bytes()))
+	}
+	if call.array {
+		var items []json.RawMessage
+		if err := json.Unmarshal(rec.Body.Bytes(), &items); err != nil {
+			return "the body is not a JSON array"
+		}
+	}
+	return ""
+}
+
+// bodyHint is the start of an error body, without anything that looks like a
+// credential. The body of a refusal is a short JSON error.
+func bodyHint(body []byte) string {
+	text := strings.TrimSpace(string(body))
+	if len(text) > 120 {
+		text = text[:120] + "..."
+	}
+	if text == "" || strings.Contains(strings.ToLower(text), "elitea_pat_") {
+		return ""
+	}
+	return ": " + text
+}
+
+// selfCheckUserSQL picks the test identity's owner: the lowest-numbered active
+// account that is a person (not the reserved break-glass or system accounts).
+const selfCheckUserSQL = `
+SELECT id FROM public.auth_core__user
+ WHERE suspended = false
+   AND lower(email) NOT IN ('break-glass@centry.user', 'system@centry.user')
+   AND lower(email) !~ '^system_user_[0-9a-f-]+@centry[.]user$'
+ ORDER BY id
+ LIMIT 1`
+
+// mintSelfCheckToken makes the test identity and returns the bearer value and a
+// function that removes the row. The secret is never logged.
+func mintSelfCheckToken(ctx context.Context, target selfCheckTarget) (string, func(), error) {
+	// A token that an earlier check left behind has a secret that nobody holds.
+	// It is removed all the same.
+	if _, err := target.Pool.Exec(ctx, `DELETE FROM public.auth_core__token WHERE name = $1`, selfCheckTokenName); err != nil {
+		return "", nil, fmt.Errorf("remove an earlier self-check token: %w", err)
+	}
+	var userID int32
+	if err := target.Pool.QueryRow(ctx, selfCheckUserSQL).Scan(&userID); err != nil {
+		return "", nil, fmt.Errorf("the self-check needs an active account to act as, and found none: %w", err)
+	}
+	secret, err := authsvc.NewPATv2Secret()
+	if err != nil {
+		return "", nil, err
+	}
+	name := selfCheckTokenName
+	row, err := sqlcgen.New(target.Pool).CreatePATForActiveUser(ctx, sqlcgen.CreatePATForActiveUserParams{
+		Uuid:       uuid.NewString(),
+		Expires:    pgtype.Timestamp{Time: time.Now().UTC().Add(selfCheckTokenTTL), Valid: true},
+		Name:       &name,
+		SecretHash: secret.Hash(),
+		UserID:     userID,
+	})
+	if err != nil {
+		return "", nil, fmt.Errorf("make the self-check token: %w", err)
+	}
+	cleanup := func() {
+		// The context of the check may be over: the row is removed anyway.
+		cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		if _, err := target.Pool.Exec(cctx, `DELETE FROM public.auth_core__token WHERE id = $1`, row.ID); err != nil {
+			target.Log.Error("the self-check token could not be removed; it expires by itself and its secret is not kept", "err", err)
+		}
+	}
+	return secret.Bearer(int64(row.ID)), cleanup, nil
+}
+
+// runSelfCheckMain is the entry from main(): it runs the command and exits.
+func runSelfCheckMain() {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	code := runSelfCheckCommand(ctx, os.Stdout, os.Stderr)
+	stop()
+	os.Exit(code)
+}

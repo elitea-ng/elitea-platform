@@ -45,15 +45,15 @@ func DeriveControlDisabledSignals(e securityaudit.SecurityEvent) []Input {
 		if e.ResourceType != "" && e.ResourceID != "" {
 			labels = append(labels, LabelResource+e.ResourceType+":"+e.ResourceID)
 		}
-		if e.ResourceType == ResourceTypeExportSink && e.TenantProjectID > 0 {
+		if e.ResourceType == ResourceTypeExportSink && e.Project().Valid() {
 			// A project sink narrowed or deleted (E4.13a): the signal is in
 			// the platform partition and names the project.
-			labels = append(labels, LabelProject+strconv.FormatInt(e.TenantProjectID.Int64(), 10))
+			labels = append(labels, LabelProject+e.Project().String())
 		}
 		out = append(out, Input{
 			EventID:        signalEventID(e.ID+"\x00"+change, TypeControlDisabled),
 			Time:           e.Time,
-			ProjectID:      e.TenantProjectID,
+			ProjectID:      e.Project(),
 			Actor:          configActor(e),
 			TraceID:        e.CorrelationID,
 			Type:           TypeControlDisabled,

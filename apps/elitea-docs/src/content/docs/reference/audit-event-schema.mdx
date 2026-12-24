@@ -1,15 +1,15 @@
 ---
 title: "Audit event schema"
-description: "The elitea.audit.v1 envelope Elitea sends to your SIEM: fields, an example, webhook signature verification and an OTLP collector configuration."
+description: "The elitea.audit.v2 envelope Elitea sends to your SIEM: fields, an example, webhook signature verification and an OTLP collector configuration."
 ---
 
-Every audit event Elitea exports, whatever its source and whichever transport carries it, is one JSON document in the `elitea.audit.v1` envelope. The machine-readable definition is a JSON Schema (draft 2020-12), `libs/jsonschema/audit/v1/event.schema.json` in the platform repository. Field names follow [OCSF](https://schema.ocsf.io) where a class fits.
+Every audit event Elitea exports, whatever its source and whichever transport carries it, is one JSON document in the `elitea.audit.v2` envelope. The machine-readable definition is a JSON Schema (draft 2020-12), `libs/jsonschema/audit/v2/event.schema.json` in the platform repository. Field names follow [OCSF](https://schema.ocsf.io) where a class fits.
 
 How to turn the export on is in [Post-install configuration](/deployment/configuration#export-audit-evidence-to-a-siem); what it guarantees is in [Audit trail](/admin/audit-trail#export-to-your-siem).
 
 ## Versioning
 
-`schema` is always `elitea.audit.v1`. Adding an optional field is not a version change. Renaming, removing or retyping a field, or making one required, is a new version (`elitea.audit.v2`); a consumer should quarantine a version it does not recognise rather than guess. A field with no value is omitted, never `null`, except `tenant.project_id`.
+`schema` is always `elitea.audit.v2`. Version 2 is the only version Elitea sends after the switch to GUIDs: version 1 carried project numbers, and nothing sends both. A rule that reads `tenant.project_id` as a number must read it as text (a GUID). Adding an optional field is not a version change. Renaming, removing or retyping a field, or making one required, is a new version (`elitea.audit.v2`); a consumer should quarantine a version it does not recognise rather than guess. A field with no value is omitted, never `null`, except `tenant.project_id`.
 
 **A receiver ignores fields it does not know.** The schema stays strict for producers so that a producer typo fails CI; a receiver that encounters a field it does not know ignores it rather than rejecting the event.
 
@@ -17,14 +17,14 @@ How to turn the export on is in [Post-install configuration](/deployment/configu
 
 | Field | Type | Meaning |
 |---|---|---|
-| `schema` | string | `elitea.audit.v1`. |
+| `schema` | string | `elitea.audit.v2`. |
 | `event_id` | string | Stable identifier. Delivery is at least once, so **deduplicate on it**. A security audit event keeps its UUID; an audit trail row has a name-based UUID derived from its row id, so a replay carries the same id. |
 | `time` | RFC 3339 string | When the audited operation happened (UTC). |
 | `source` | enum | `security_audit` (the security audit outbox), `admin_audit` (`centry.audit_events`, the Audit Trail), `run_step` (the [step records](/admin/enterprise-controls/audit-evidence-and-retention#run-step-records) of agent runs), `security_signal` (the security signal ledger, ADR-0058). `approval` and `suspension` are reserved sources that no exporter emits: a rejected approval and a suspension start or end reach a SIEM as the security signals `tool.approval_rejected` and `resource.suspended` (source `security_signal`). |
 | `event_type` | string | The producer's type: a CloudEvents type such as `ai.elitea.security.v1.decision`, or one of the [Audit Trail event types](#audit-trail-event-types) (`api`, `agent`, `tool`, `chat`, `session`, `retention`, `legal_hold`, `schedule`, `admin_task`) for the Audit Trail, or `security_signal.<type>` for the signal stream. `chain.checkpoint` is the event_type of a chain checkpoint. |
 | `delivery_seq` | integer, optional | The sink's delivery order: one monotonic, gap-free value per sink, from 1, across all streams with positions and all partitions. `admin_audit`, `run_step` and `security_audit` events carry it. See [`delivery_seq` and finding a gap](#delivery_seq-and-finding-a-gap). |
 | `ocsf` | object, optional | `class_uid` and `category_uid` when an OCSF class fits: 2004 Detection Finding, 3002 Authentication, 3003 Authorize Session, 3004 Entity Management, 3005 User Access Management, 4001 Network Activity, 6003 API Activity. The OCSF version is 1.1.0, exported as `metadata.version` ([OCSF classes](#ocsf-classes)). |
-| `tenant.project_id` | integer or null | The tenant project. `0` is the platform partition of the security audit chain. |
+| `tenant.project_id` | GUID string or null | The tenant project, as a lower-case GUID. `null` means the event belongs to no project (the platform), or comes from an old chain that was named by a project number: Elitea sends no project number. |
 | `actor` | object | `type` (`user`, `principal`, `agent`, `system`, `unknown`), `id`, and optionally `email`, `chain` (the RFC 8693 actor chain, outermost first), `fidelity` (`native_act`, `configured_act`, `azp_only`, `attributed`, `none`) and `actor.role` (`subject` or `affected`, only on the signal stream). |
 | `action` | string | The governed operation (`credential.use`, `grant.revoke`) or, for the Audit Trail, `METHOD /route`. |
 | `target` | object, optional | `type`, `id`, `name` and optionally `target.release_id` (the agent release next to the application id) of what the action acted on. |
@@ -260,7 +260,7 @@ The signal stream is off until `ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED` is `true
 
 - **Per-sink switch.** For the OTLP and webhook sinks, `ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED` decides when it is set; otherwise the sink record's `signals_enabled` decides when it is set; otherwise signals are on for a fresh install and **off after an upgrade**, so a receiver that already takes the audit trail gets no new event type until an operator turns it on. A sink with its switch off receives no `security_signal` event and has no signal stream position; switched on, it starts at the newest signal. See [Security signals on the audit export](/deployment/operations#security-signals-on-the-audit-export).
 
-- **Order.** Each chain partition (the platform partition `0` and one per project) has its own position per sink. Inside a partition, events go out in chain order (`chain.sequence`), at least once; a receiver reorders on `chain.sequence` and deduplicates on `event_id`. Partitions are served in turn, one batch each, so a busy project cannot hold back the platform partition.
+- **Order.** Each chain partition (the platform partition and one per project: after the switch the platform partition is the nil GUID `00000000-0000-0000-0000-000000000000` and a project partition is the project GUID; the old partitions `0` and `<number>` end at the switch and their events are not sent again) has its own position per sink. Inside a partition, events go out in chain order (`chain.sequence`), at least once; a receiver reorders on `chain.sequence` and deduplicates on `event_id`. Partitions are served in turn, one batch each, so a busy project cannot hold back the platform partition.
 - **Chain fields.** `chain.partition`, `chain.sequence`, `chain.prev_hash` and `chain.hash` are those of the ledger row, so a receiver can check the chain it received. The epoch link rows are chain records and are not sent.
 - **`delivery_seq`.** A signal event takes the next `delivery_seq` of the sink, shared with the other streams, so a gap means a lost event whichever partition it came from.
 - **Actor.** On an identified sink (the default) a person actor (`user`, `principal`) is exported as the user id. On a pseudonymous sink it is a pseudonym; see [Pseudonymous identity mode](#pseudonymous-identity-mode). A person whose data was erased, or whose erasure is pending, is exported as `unknown`. Other actor types (an agent, a system component) are exported as stored.
@@ -268,7 +268,7 @@ The signal stream is off until `ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED` is `true
 - **A refused event.** An event the receiver refuses as malformed on repeated passes is dead-lettered under the stream `security_signal`, like the other streams, and the next events go on. An outage is retried without limit.
 - **First start.** A sink starts each existing partition at its current end; a partition that appears afterwards is sent from its first row.
 
-`tenant.project_id` is the project of the partition (`0` for the platform partition), and `outcome` follows `signal.disposition`: `deny` for `blocked`, `rejected`, `throttled`, `suspended`, `error_closed` and `approval_required`; `allow` for `masked`, `flagged`, `warned` and `error_open`; `unknown` for `observed`.
+`tenant.project_id` is the project of the partition (`null` for the platform partition), and `outcome` follows `signal.disposition`: `deny` for `blocked`, `rejected`, `throttled`, `suspended`, `error_closed` and `approval_required`; `allow` for `masked`, `flagged`, `warned` and `error_open`; `unknown` for `observed`.
 
 `platform.sink_test` is one of the type registry: it is the event of "Send test event". It is sent to the one sink under test with that sink's next `delivery_seq`, is not written to the ledger and carries no `chain` object.
 
@@ -280,14 +280,14 @@ Once an hour the export sends each receiver one `chain.checkpoint` per chain par
 
 | Field | Meaning |
 |---|---|
-| `partition` | `0` on `admin_audit`; the tenant project on `security_audit`; the ledger partition on `security_signal`; `*` on `run_step`, whose one position covers every run's chain (a delivery checkpoint: no `head_hash`, no `length`). |
+| `partition` | `0` on `admin_audit` before the switch and the nil GUID after it (the checkpoint names the chain of the last event delivered to the sink, with that chain's `length` and `head_hash`, so the first checkpoint after the switch is for the new chain); the tenant project on `security_audit` (a GUID after the switch, a number before); the ledger partition on `security_signal`; `*` on `run_step`, whose one position covers every run's chain (a delivery checkpoint: no `head_hash`, no `length`). |
 | `epoch` | The signal ledger epoch, when known; absent otherwise. |
 | `head_hash`, `length` | The chain hash (hex SHA-256) and chain sequence of the last row of the partition this receiver was sent. |
 | `delivery_seq_high` | The `delivery_seq` of the last event of the partition (on `admin_audit` and `run_step`, of the stream) this receiver was sent. |
 | `chain_status` | `broken_since=<sequence>` or `unverifiable_since=<sequence>` while the partition carries that status; `deleted` on the final checkpoint of a deleted project's signal partition (see below); absent otherwise. |
 | `key_id`, `signature` | The signing key's id and the base64 Ed25519 signature. |
 
-**The signed bytes.** The signature covers the domain label `elitea.audit.v1/chain.checkpoint` followed by ten fields, in this order: `source`, `details.partition`, `details.epoch`, `details.head_hash`, `details.length`, `details.delivery_seq_high`, `details.chain_status`, the checkpoint's own `delivery_seq`, `time` (as sent) and `details.key_id`. Each of the eleven is written as a 4-byte big-endian length and then its UTF-8 bytes; a number is its decimal digits and an absent field has length 0. A golden vector (key, event, bytes, signature) is in the repository at `libs/jsonschema/audit/v1/fixtures/chain_checkpoint_signature.golden.json`.
+**The signed bytes.** The signature covers the domain label `elitea.audit.v1/chain.checkpoint` (the label names the signed message and did not change with the envelope version) followed by ten fields, in this order: `source`, `details.partition`, `details.epoch`, `details.head_hash`, `details.length`, `details.delivery_seq_high`, `details.chain_status`, the checkpoint's own `delivery_seq`, `time` (as sent) and `details.key_id`. Each of the eleven is written as a 4-byte big-endian length and then its UTF-8 bytes; a number is its decimal digits and an absent field has length 0. A golden vector (key, event, bytes, signature) is in the repository at `libs/jsonschema/audit/v2/fixtures/chain_checkpoint_signature.golden.json`.
 
 **The public keys.** `elitea-main checkpoint-public-keys`, run in the elitea-main image with the signing key mounted, prints the public key file (`{"keys":[{"id","public_key","created"}]}`, PEM public keys) to give your SIEM team. During a key rotation both keys are listed and both verify.
 
@@ -325,7 +325,7 @@ After a break, an administrator can acknowledge it at a position between the bre
 | `acknowledged_by` | The administrator, as the export names a person on that sink (a pseudonym on a pseudonymous sink). Not covered by the signature. |
 | `key_id`, `signature` | The signing key's id and the base64 Ed25519 signature. |
 
-**The signed bytes.** The signature covers the domain label `elitea.audit.v1/chain.link` followed by nine fields, in this order: `source`, `details.partition`, `details.epoch`, `details.break_sequence`, `details.acknowledged_epoch`, `details.acknowledged_at_sequence`, `details.reason`, `time` (as sent) and `details.key_id`, each written as for a checkpoint (4-byte big-endian length, then the UTF-8 bytes). The key is the checkpoint key, so the same public key file verifies it. A golden vector is at `libs/jsonschema/audit/v1/fixtures/chain_link_signature.golden.json`. The script reports a **bad link** when a link does not verify; such a link acknowledges nothing. A break that a verified link names (its `break_sequence`: a `broken_since=<sequence>` status, or with `--chain-links` the first position of a link break, or the next received row after a gap when the receiver also holds the `platform.chain_broken` signal of that row with `reason:row_missing`) is reported as **acknowledged**, not as a finding, and the `--chain-links` check resumes at the row of `acknowledged_at_sequence`; a later break is still a finding. On `security_signal`, whose sequence restarts every epoch, a link names a break by epoch and sequence: a checkpoint's `chain_status` is matched on its `epoch`, and a ledger break seen only on the events (which carry no epoch) is not acknowledged. A `broken_since` status with no verified link is noted as not acknowledged. The platform's verifiers apply the same rule (see [Re-anchoring a broken export chain](/admin/audit-trail#re-anchoring-a-broken-export-chain)).
+**The signed bytes.** The signature covers the domain label `elitea.audit.v1/chain.link` (unchanged, as for checkpoints) followed by nine fields, in this order: `source`, `details.partition`, `details.epoch`, `details.break_sequence`, `details.acknowledged_epoch`, `details.acknowledged_at_sequence`, `details.reason`, `time` (as sent) and `details.key_id`, each written as for a checkpoint (4-byte big-endian length, then the UTF-8 bytes). The key is the checkpoint key, so the same public key file verifies it. A golden vector is at `libs/jsonschema/audit/v2/fixtures/chain_link_signature.golden.json`. The script reports a **bad link** when a link does not verify; such a link acknowledges nothing. A break that a verified link names (its `break_sequence`: a `broken_since=<sequence>` status, or with `--chain-links` the first position of a link break, or the next received row after a gap when the receiver also holds the `platform.chain_broken` signal of that row with `reason:row_missing`) is reported as **acknowledged**, not as a finding, and the `--chain-links` check resumes at the row of `acknowledged_at_sequence`; a later break is still a finding. On `security_signal`, whose sequence restarts every epoch, a link names a break by epoch and sequence: a checkpoint's `chain_status` is matched on its `epoch`, and a ledger break seen only on the events (which carry no epoch) is not acknowledged. A `broken_since` status with no verified link is noted as not acknowledged. The platform's verifiers apply the same rule (see [Re-anchoring a broken export chain](/admin/audit-trail#re-anchoring-a-broken-export-chain)).
 
 The ledger also holds one row per epoch that is not a signal: the signed epoch link (reserved type `chain.epoch_link`, chained form `elitea.security_signal.epoch_link.v1`) that opens every epoch after the first and records the previous epoch's number, last hash (`prev_head_hash`, hex SHA-256) and length (`prev_length`), a `status` (`signed` or `unsigned`, the latter written while the signing key is missing), and for a signed link the `key_id` and the base64 Ed25519 `signature`. The signature covers the domain prefix `elitea.security_signal.epoch_link.v1` and a NUL byte, then one `name=value` line each for `partition`, `prev_epoch`, `epoch`, `prev_head_hash`, `prev_length` and `key_id`, in that order. A link row is a chain record: it is not sent as a `security_signal` event and never carries a `signal` object. See [Signal chain epochs](/admin/enterprise-controls/audit-evidence-and-retention#signal-chain-epochs).
 
@@ -420,13 +420,13 @@ A security audit decision, as a webhook batch carries it:
 
 ```json
 {
-  "schema": "elitea.audit.v1",
+  "schema": "elitea.audit.v2",
   "event_id": "0192f0c1-7b6e-7c3a-8f00-000000000001",
   "time": "2026-10-28T09:30:00.123Z",
   "source": "security_audit",
   "event_type": "ai.elitea.security.v1.decision",
   "ocsf": { "class_uid": 3003, "category_uid": 3 },
-  "tenant": { "project_id": 42 },
+  "tenant": { "project_id": "6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f" },
   "actor": {
     "type": "principal",
     "id": "user:7",
@@ -438,7 +438,7 @@ A security audit decision, as a webhook batch carries it:
   "outcome": "deny",
   "correlation": { "correlation_id": "corr-1" },
   "chain": {
-    "partition": "42",
+    "partition": "6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f",
     "sequence": 5,
     "prev_hash": "0100000000000000000000000000000000000000000000000000000000000000",
     "hash": "9f2c0b6e5d1a4c7e8b3d2f1a0c9e8d7b6a5f4e3d2c1b0a99887766554433221f"
@@ -461,13 +461,13 @@ An Audit Trail event is the same envelope with its own `details` (shown without 
 
 ```json
 {
-  "schema": "elitea.audit.v1",
+  "schema": "elitea.audit.v2",
   "event_id": "6b1c8c2e-3f0a-5d57-9a4e-2f4d1c6a7b90",
   "time": "2026-10-28T09:31:12.5Z",
   "source": "admin_audit",
   "event_type": "api",
   "ocsf": { "class_uid": 6003, "category_uid": 6 },
-  "tenant": { "project_id": 3 },
+  "tenant": { "project_id": "6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f" },
   "actor": { "type": "user", "id": "7", "email": "alice@example.com" },
   "action": "POST /api/v2/applications",
   "target": { "type": "application", "id": "9", "name": "support-bot" },
@@ -489,7 +489,7 @@ An Audit Trail event is the same envelope with its own `details` (shown without 
 Elitea POSTs a batch of up to 100 events and at most the sink's byte limit (512 KiB by default; a larger batch is split into more requests, in order). The default body, framing `envelope`, is one object:
 
 ```json
-{ "schema": "elitea.audit.v1", "batch_id": "5d1c0f3a9b7e2a64c8f01d3e7b9a2c40", "events": [ { "...": "..." } ] }
+{ "schema": "elitea.audit.v2", "batch_id": "5d1c0f3a9b7e2a64c8f01d3e7b9a2c40", "events": [ { "...": "..." } ] }
 ```
 
 An operator sink can instead send framing `json_array`, a bare array of the same events (`Content-Type: application/json`), or `ndjson`, one event per line with each line ended by a line feed (`Content-Type: application/x-ndjson`). These two carry the batch id in the header `X-Elitea-Batch-Id`. With format `elitea` (the default) each event is the same `elitea.audit.v1` envelope in every framing. With format `ocsf` each event is its [OCSF 1.1.0 form](#ocsf-classes), in `json_array` (the default for `ocsf`) or `ndjson`; `ocsf` never takes `envelope`, whose object names the `elitea.audit.v1` schema. An OCSF event has no `event_id`: match it on `metadata.uid`, which is the same value. The signature covers the exact body bytes in every format and framing. A pseudonymous `ocsf` sink holds the pseudonym in `actor.user.uid` and `user.uid` and no email: the identity transform runs before the projection. See [Webhook body framing and the byte limit](/admin/audit-trail#webhook-body-framing-and-the-byte-limit).
@@ -500,7 +500,7 @@ An operator sink can instead send framing `json_array`, a bare array of the same
 | `X-Elitea-Key-Id` | The `id` of the key that signed. |
 | `X-Elitea-Delivery` | The batch id. Stable across retries of one batch. A batch re-sent with new `delivery_seq` values gets a new id. |
 | `X-Elitea-Batch-Id` | The batch id again, for the `json_array` and `ndjson` framings only. |
-| `X-Elitea-Schema` | `elitea.audit.v1`. |
+| `X-Elitea-Schema` | `elitea.audit.v2`. |
 
 The signature headers are sent when the sink's authentication mode is `hmac` (the default) or `static_header_hmac`; see [Webhook authentication](/admin/audit-trail#webhook-authentication). The HMAC is computed over the ASCII timestamp, a dot, and the **exact request body bytes** in every framing, with the key named by `X-Elitea-Key-Id`. Verify before you decode the body, compare in constant time, and reject a timestamp more than five minutes from your clock. During a rotation your receiver holds both keys and picks one by the key id.
 
@@ -568,7 +568,7 @@ processors:
   filter/elitea-audit:
     logs:
       log_record:
-        - 'attributes["elitea.audit.schema"] != "elitea.audit.v1"'
+        - 'attributes["elitea.audit.schema"] != "elitea.audit.v2"'
   batch: {}
 
 exporters:
@@ -603,7 +603,7 @@ A `syslog` sink sends each event as one RFC 5424 message over TLS (RFC 5425), fr
 
 ### CEF mapping
 
-The header is `CEF:0|Elitea|Elitea AI|elitea.audit.v1|<event_type>|<name>|<severity>|`. The name is the signal type of a signal, and the `action` of any other event. The severity is 10 for `critical`, 8 `high`, 5 `medium`, 3 `low` and 1 `info`; an event of another source is 1, or 4 when its outcome is `deny` or `failure`. In a header field, `\` and `|` take a backslash, and a line break or another control character becomes a space.
+The header is `CEF:0|Elitea|Elitea AI|elitea.audit.v2|<event_type>|<name>|<severity>|`. The name is the signal type of a signal, and the `action` of any other event. The severity is 10 for `critical`, 8 `high`, 5 `medium`, 3 `low` and 1 `info`; an event of another source is 1, or 4 when its outcome is `deny` or `failure`. In a header field, `\` and `|` take a backslash, and a line break or another control character becomes a space.
 
 The extensions follow, in this order. A key with no value is left out, with its label. In a value, `\` and `=` take a backslash, a line feed is written `\n` and a carriage return `\r`, and any other control character is removed. A value an outsider chose (a route, an account identifier, a host name) therefore cannot end a field or start one, and cannot start a second record.
 
@@ -622,7 +622,7 @@ The extensions follow, in this order. A key with no value is left out, with its 
 | `src` | the client address of an `access.*` signal, when it is a single address (`address_truncation` `full`) |
 | `cs4Label`, `cs4` | `clientNetwork`: the client address as its /24 or /48 prefix (the default truncation) |
 | `cs2Label`, `cs2` | `target`: `target.type`, `target.id` and `target.name`, joined by `:` |
-| `cn1Label`, `cn1` | `projectId`: `tenant.project_id` |
+| `eliteaProjectId` | `tenant.project_id`, the project GUID (a vendor key, with no label) |
 | `cn2Label`, `cn2` | `deliverySeq`: `delivery_seq` |
 | `cs3Label`, `cs3` | `chainPartition`: `chain.partition` |
 | `cn3Label`, `cn3` | `chainSequence`: `chain.sequence` |

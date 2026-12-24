@@ -74,18 +74,29 @@ func TokensTable() vaultseal.Table {
 		Columns: []string{"encrypted_token"},
 		Fields:  []string{"id", "project_id", "actor_id", "toolkit_id", "resource", "expires_at"},
 		AAD: func(_ string, f []any) ([]byte, error) {
-			id, err1 := vaultseal.String(f, 0)
-			project, err2 := vaultseal.Int64(f, 1)
-			actor, err3 := vaultseal.Int64(f, 2)
-			toolkit, err4 := vaultseal.Int64(f, 3)
-			resource, err5 := vaultseal.String(f, 4)
-			expires, err6 := vaultseal.Time(f, 5)
-			if err := errors.Join(err1, err2, err3, err4, err5, err6); err != nil {
-				return nil, err
-			}
-			return tokenAAD(id, TokenBinding{ProjectID: int32(project), ActorID: int32(actor), ToolkitID: toolkit, Resource: resource}, expires), nil
+			return tokensAAD(f, vaultseal.IntegerID)
 		},
 	}
+}
+
+// TokensAADAfterSwitch is the additional data of a delegated grant after the
+// switch to GUIDs: the layout of the table's own, with the project and the
+// toolkit as GUID text.
+func TokensAADAfterSwitch(_ string, f []any) ([]byte, error) {
+	return tokensAAD(f, vaultseal.GUIDText)
+}
+
+func tokensAAD(f []any, idOf vaultseal.IDField) ([]byte, error) {
+	id, err1 := vaultseal.String(f, 0)
+	project, err2 := idOf(f, 1)
+	actor, err3 := vaultseal.Int64(f, 2)
+	toolkit, err4 := idOf(f, 3)
+	resource, err5 := vaultseal.String(f, 4)
+	expires, err6 := vaultseal.Time(f, 5)
+	if err := errors.Join(err1, err2, err3, err4, err5, err6); err != nil {
+		return nil, err
+	}
+	return tokenAADFor(id, project, toolkit, TokenBinding{ActorID: int32(actor), Resource: resource}, expires), nil
 }
 
 func validTokenBinding(b TokenBinding) bool {
@@ -97,12 +108,26 @@ func validTokenBinding(b TokenBinding) bool {
 }
 
 func tokenAAD(reference string, binding TokenBinding, expires time.Time) []byte {
+	return tokenAADFor(reference, binding.ProjectID, binding.ToolkitID, binding, expires)
+}
+
+// tokenAADFor lays the additional data out with the given values for the
+// project and the toolkit: their numbers now, their GUIDs after the switch to
+// GUIDs (ADR-0068). The fields are those of TokenBinding, in its order; a test
+// pins that the two forms agree.
+func tokenAADFor(reference string, project, toolkit any, binding TokenBinding, expires time.Time) []byte {
+	type bound struct {
+		ProjectID any
+		ActorID   int32
+		ToolkitID any
+		Resource  string
+	}
 	data, _ := json.Marshal(struct {
 		Reference string
 		Revision  int64
-		Binding   TokenBinding
+		Binding   bound
 		Expires   int64
-	}{reference, 1, binding, expires.UnixMicro()})
+	}{reference, 1, bound{project, binding.ActorID, toolkit, binding.Resource}, expires.UnixMicro()})
 	return data
 }
 

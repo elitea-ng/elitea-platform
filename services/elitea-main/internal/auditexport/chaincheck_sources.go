@@ -13,6 +13,8 @@ package auditexport
 // anchor is its recorded hash (pruned_hash); one below the anchor is pruned.
 var adminAuditChainSource = chainSource{
 	cursorAnchor: true,
+	// The chain after the switch starts at the hash of the last row of '0'.
+	joinSQL: `SELECT last_hash FROM elitea_runtime.audit_events_chain_heads WHERE partition_key = '0' AND closed_to = $1`,
 	lookupSQL: `
 SELECT k.p, k.e, k.s,
        coalesce(c.hash, CASE WHEN h.pruned_seq = k.s AND k.s > 0 THEN h.pruned_hash END),

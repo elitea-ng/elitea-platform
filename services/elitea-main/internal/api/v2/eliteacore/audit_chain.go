@@ -87,7 +87,7 @@ func (h *Handler) AuditChainVerify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	report, err := audit.VerifyChainAcknowledging(ctx, tx, from, limit, h.chainLinkKeys)
+	series, err := audit.VerifyChainSeriesFrom(ctx, tx, from, limit, h.chainLinkKeys)
 	if errors.Is(err, audit.ErrChainNotInstalled) {
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "the audit_events chain is not installed (shared migration 0206)")
 		return
@@ -97,16 +97,17 @@ func (h *Handler) AuditChainVerify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	report := seriesReport(series)
 	view := auditChainReport{
-		OK: report.Break == nil, Partition: report.Partition, From: report.From, Checked: report.Checked,
+		OK: series.Break == nil, Partition: report.Partition, From: report.From, Checked: report.Checked,
 		HeadSeq: report.HeadSeq, PrunedThrough: report.PrunedThrough, Truncated: report.Truncated,
 		Unchained: report.Unchained, Erased: report.Erased, AcknowledgedBreaks: chainlink.Views(report.Acknowledged),
 	}
-	if report.Truncated {
+	if report.Truncated && len(series.Reports) == 1 {
 		next := report.NextFrom
 		view.NextFrom = &next
 	}
-	if b := report.Break; b != nil {
+	if b := series.Break; b != nil {
 		view.Break = &auditChainBreak{PartitionSeq: b.PartitionSeq, Reason: b.Reason}
 		if b.Seq > 0 {
 			rowID := b.Seq
@@ -114,4 +115,24 @@ func (h *Handler) AuditChainVerify(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, view)
+}
+
+// seriesReport folds the walk of the chain across the switch into one report
+// in the shape of the contract: the fields are those of the last partition
+// walked (the old chain '0', or the chain it is closed to once the old one
+// verified to its end), `checked`, `erased` and the acknowledged
+// breaks add up over both, and `ok` is false for a break in either chain or in
+// their join. When the new chain is longer than `limit` the report is
+// truncated without a next_from: the new chain is walked from its start.
+func seriesReport(series audit.ChainSeries) audit.ChainReport {
+	if len(series.Reports) == 0 {
+		return audit.ChainReport{Partition: audit.ChainPartition}
+	}
+	out := series.Reports[len(series.Reports)-1]
+	for _, r := range series.Reports[:len(series.Reports)-1] {
+		out.Checked += r.Checked
+		out.Erased += r.Erased
+		out.Acknowledged = append(append([]chainlink.Acknowledgement{}, r.Acknowledged...), out.Acknowledged...)
+	}
+	return out
 }

@@ -8,11 +8,11 @@ package securitysignal
 import (
 	"context"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -119,6 +119,16 @@ SELECT count(*) FROM elitea_runtime.security_signals
 // them in the durable store, as the relay does.
 func appendSecurityAudit(t *testing.T, pool *pgxpool.Pool, tenant int64, n int) {
 	t.Helper()
+	appendSecurityAuditOn(t, pool, n, func(e securityaudit.SecurityEvent) securityaudit.SecurityEvent {
+		e.TenantProjectID = tenant
+		return e
+	})
+}
+
+// appendSecurityAuditOn is appendSecurityAudit with the chain of the event set
+// by place: a number, or InProject(guid) for a chain that starts at the switch.
+func appendSecurityAuditOn(t *testing.T, pool *pgxpool.Pool, n int, place func(securityaudit.SecurityEvent) securityaudit.SecurityEvent) {
+	t.Helper()
 	ctx := context.Background()
 	appender, err := securityaudit.NewPostgresAppender("elitea-main/integration")
 	if err != nil {
@@ -128,7 +138,7 @@ func appendSecurityAudit(t *testing.T, pool *pgxpool.Pool, tenant int64, n int) 
 		// The fields of securityaudit's own sample event, without an id and
 		// a time: the appender gives them.
 		event := securityaudit.SecurityEvent{
-			Type: securityaudit.TypeDecision, Source: "elitea-main/integration", TenantProjectID: objectids.ProjectIDFromInt64(tenant),
+			Type: securityaudit.TypeDecision, Source: "elitea-main/integration",
 			Action: "credential.use", Effect: securityaudit.EffectDeny, Reasons: []string{"grant.missing"},
 			PrincipalRef: "user:7", ActorChain: []string{"agent:binding-1", "user:7"},
 			ActorFidelity: securityaudit.FidelityConfiguredAct, CallingApplicationID: "client-abc",
@@ -139,6 +149,7 @@ func appendSecurityAudit(t *testing.T, pool *pgxpool.Pool, tenant int64, n int) 
 			AuthorizationEpoch: 4, RevocationEpoch: 2, Arrangement: securityaudit.ArrangementC,
 			CorrelationID: "trace-1",
 		}
+		event = place(event)
 		if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return appender.Append(ctx, tx, event) }); err != nil {
 			t.Fatalf("append security audit event: %v", err)
 		}
@@ -178,6 +189,87 @@ ALTER TABLE elitea_identity.security_audit_events ENABLE TRIGGER security_audit_
 	}
 	if n := chainBreakSignals(t, pool, "chain:security_audit", "partition:5", "sequence:4", "reason:verify_failed"); n == 0 {
 		t.Fatal("no platform.chain_broken for the changed security audit row")
+	}
+}
+
+// ADR-0068: the partitions the scheduled verifier lists after the switch
+// include the GUID chains. A pass must verify them, and a change in one raises
+// chain_broken; it must not fail for the form of the key.
+func TestTheVerifierWalksGUIDPartitionsOfTheSecurityAudit(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	ctx := context.Background()
+	project := uuid.MustParse("7f1d3a52-2b6e-4c1a-9a58-0d3c5f6b7e21")
+	appendSecurityAuditOn(t, pool, 5, func(e securityaudit.SecurityEvent) securityaudit.SecurityEvent { return e.InProject(project) })
+	for _, p := range everyHour(t, pool) {
+		if p.Broken != 0 || p.Errors != 0 {
+			t.Fatalf("intact GUID chain: %s", p)
+		}
+	}
+	tamper := pgx.Identifier{"elitea_identity", "security_audit_events"}.Sanitize()
+	for _, statement := range []string{
+		`ALTER TABLE ` + tamper + ` DISABLE TRIGGER security_audit_events_append_only`,
+		`UPDATE ` + tamper + ` SET event = jsonb_set(event, '{data,effect}', '"allow"') WHERE partition_key = '` + project.String() + `' AND partition_seq = 3`,
+		`ALTER TABLE ` + tamper + ` ENABLE TRIGGER security_audit_events_append_only`,
+	} {
+		if _, err := pool.Exec(ctx, statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for hour, p := range everyHour(t, pool) {
+		if p.Broken != 1 || p.Raised != 1 {
+			t.Fatalf("pass at hour %d after the change: %s, want one break raised", hour, p)
+		}
+	}
+}
+
+// ADR-0068: the audit trail has two partitions after the switch, and the
+// verifier lists both and walks the new chain from its own head.
+func TestTheVerifierListsAndWalksTheChainTheAuditTrailIsClosedTo(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	ctx := context.Background()
+	const nilGUID = "00000000-0000-0000-0000-000000000000"
+	for i := range 2 {
+		if _, err := pool.Exec(ctx, `INSERT INTO centry.audit_events (event_type, action) VALUES ('api', $1)`, fmt.Sprintf("POST /old/%d", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, statement := range []string{
+		`UPDATE elitea_runtime.audit_events_chain_heads SET closed_to = '` + nilGUID + `' WHERE partition_key = '0'`,
+		`INSERT INTO elitea_runtime.audit_events_chain_heads (partition_key, last_hash, pruned_hash)
+SELECT '` + nilGUID + `', last_hash, last_hash FROM elitea_runtime.audit_events_chain_heads WHERE partition_key = '0'`,
+	} {
+		if _, err := pool.Exec(ctx, statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var ids []int64
+	for i := range 3 {
+		var id int64
+		if err := pool.QueryRow(ctx, `INSERT INTO centry.audit_events (event_type, action) VALUES ('api', $1) RETURNING id`, fmt.Sprintf("POST /new/%d", i)).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, id)
+	}
+	parts, err := auditTrailPartitions(pool)(ctx)
+	if err != nil || len(parts) != 2 || parts[0] != "0" || parts[1] != nilGUID {
+		t.Fatalf("partitions %v, %v", parts, err)
+	}
+	for _, p := range everyHour(t, pool) {
+		if p.Broken != 0 {
+			t.Fatalf("intact chains: %s", p)
+		}
+	}
+	for _, statement := range []string{
+		`ALTER TABLE centry.audit_events DISABLE TRIGGER audit_events_append_only`,
+		fmt.Sprintf(`UPDATE centry.audit_events SET action = 'POST /forged' WHERE id = %d`, ids[2]),
+		`ALTER TABLE centry.audit_events ENABLE TRIGGER audit_events_append_only`,
+	} {
+		if _, err := pool.Exec(ctx, statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if p := passAt(t, pool, time.Date(2026, 12, 9, 3, 0, 0, 0, time.UTC)); p.Broken != 1 {
+		t.Fatalf("pass after the change in the new chain: %s", p)
 	}
 }
 

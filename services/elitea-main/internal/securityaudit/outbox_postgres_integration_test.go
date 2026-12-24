@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"os"
@@ -125,7 +124,7 @@ func appendOne(ctx context.Context, pool *pgxpool.Pool, appender *PostgresAppend
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		event := sampleEvent()
 		event.ID, event.Time = "", time.Time{}
-		event.TenantProjectID, event.Action = objectids.ProjectIDFromInt64(tenant), action
+		event.TenantProjectID, event.Action = tenant, action
 		return appender.Append(ctx, tx, event)
 	})
 }
@@ -221,7 +220,7 @@ func TestIntegrationTenThousandConcurrentEventsLoseNothing(t *testing.T) {
 	}
 	var checked int64
 	for _, tenant := range tenants {
-		report, err := Verify(ctx, pool, SourceEvents, objectids.ProjectIDFromInt64(tenant), 1)
+		report, err := Verify(ctx, pool, SourceEvents, tenant, 1)
 		if err != nil {
 			t.Fatal(err)
 		}

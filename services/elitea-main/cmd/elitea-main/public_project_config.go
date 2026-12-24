@@ -34,6 +34,13 @@ func resolvePublicProject(logger *slog.Logger, lookup func(string) (string, bool
 	if err != nil {
 		return 0, fmt.Errorf("resolve the public project id: %w", err)
 	}
+	if resolution.ID == 0 && resolution.Ref != "" {
+		// The upgrade to GUIDs stored the GUID of the public project (see
+		// applyStoredSettings). This build holds the public project as a number in
+		// every reader, so it cannot serve that GUID, and the default project 1 is
+		// the wrong answer. It stops here, with the reason.
+		return 0, fmt.Errorf("the public project is the GUID %s (from %s), but this build of elitea-main holds the public project as a number only", resolution.Ref, resolution.Source)
+	}
 	if logger == nil {
 		logger = slog.Default()
 	}

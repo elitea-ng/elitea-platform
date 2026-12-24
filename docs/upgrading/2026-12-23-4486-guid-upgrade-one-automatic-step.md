@@ -1,0 +1,65 @@
+# The upgrade to GUIDs: one automatic step, and what outside systems must change (#4486, #4487, #4459, #4479, #4480)
+
+This note replaces three notes of the same change that were never released: "what stops working" (#4486), "budget counters, agent state and ended runs" (#4479) and "audit chains and SIEM schema v2" (#4480). It also makes the preparation steps of the two earlier notes on GUIDs (#4471: `STORAGE_GUID_COPIES`, #4472: `vector-guid-keys --run --since`) unnecessary. Those notes are not changed: they are history, and you may still follow them to shorten the window.
+
+## What changes
+
+Every project, chat, agent, pipeline, toolkit, MCP toolkit, skill, agent team and the versions of agents and skills get a GUID as their only identifier, inside and outside the platform. After the upgrade **an old number works nowhere**: not in an address, an API call, a file or a setting. The API is client contract 2.0. A number gets the same answer as a GUID that does not exist, with no hint, redirect or alias.
+
+It happens in **one upgrade**. You run the normal upgrade of your platform (`helm upgrade`, an Argo CD sync, `compose up -d`). The job `elitea-migrate upgrade` takes a deployment from any running version straight to GUIDs. There is no preparation release, no snapshot to take, no mapping file to name, no flag and no question. It converts a copy of each database and swaps the names when every check passed. Before the swap, any failure puts the old servers back by itself. After the swap it only goes forward.
+
+## Who is affected
+
+Every operator, and every person or system that holds an address, an id or a client of the platform. A fresh install and a database that is already converted are not affected.
+
+## What the operator must do
+
+The platform is **down** from the first server stop to the end of the open step. The window grows with the database, the stored files and the vector points. The job prints an estimate before it stops anything, and a table of the real times at the end. [What the GUID upgrade does and how to read its log](https://github.com/elitea-ng/elitea-platform/blob/main/apps/elitea-docs/src/content/docs/deployment/guid-upgrade.mdx) has every step, the log, the exit codes and what to do when it stops (it is the page `deployment/guid-upgrade` of the documentation).
+
+| What | Rule |
+| --- | --- |
+| Downtime | Plan it. Announce it after a rehearsal on a copy of your largest database and bucket: the estimate uses plan values, not measurements. |
+| Time limit | Give `helm upgrade` a `--timeout` that fits the window. The log of the first step prints one (`helm_timeout`). A client that gives up early does not stop the job: run the same command again and it continues from its record. The job keeps its own limits: `upgrade.window.maxSeconds` (default 14400) and `upgrade.drain.runsSeconds` (default 600). |
+| Disk | About 2.5 times the size of the database during the window. The job logs the size first. Free disk cannot be read through SQL on most services, so check it yourself: a full disk can stop the database server. The bucket needs room for the old and the new names until the clean-up. |
+| Database rights | An administrator DSN whose role may `CREATE DATABASE`, is a member of the owner role and may end other sessions. With `dbInit` on it is the `dbInit` Secret. With `dbInit.enabled: false` set `upgrade.database.adminExistingSecret` and `upgrade.database.adminKey`: the render fails without them. |
+| Kubernetes | Version 1.29 or later (a native sidecar runs `elitea-vector`). A Role in the release namespace is created by the chart: it scales Deployments, patches CronJobs and KEDA ScaledObjects, reads and deletes Jobs, reads Pods. With network policies on, set `upgrade.kubernetesApi.egress`. |
+| compose and podman | The job stops containers through the container socket, which is **root on the host**. Prefer a socket proxy that allows only list, stop and start. With podman set `ELITEA_CONTAINER_SOCKET_HOST` and run `podman system service`. |
+| Rollback | **Never** use `--atomic`, `--rollback-on-failure`, `helm rollback` or an automatic rollback of Argo CD across this upgrade. An old image refuses to start on the converted database. Before the swap the job returns the platform by itself. The Argo CD Applications of this repository set `retry.limit: 0`. |
+| After the swap | There is **no automatic return**: a new server may already have written. If the open step fails, the platform stays in maintenance, the old database is kept as `<name>_pre_guid`, and the exit code is `7`. Fix the cause and run the open step again. |
+| Clean-up | For `upgrade.keepDays` (default 14) the old database, the old file names, the numeric vector keys and the old counters stay. A daily job then removes them. Keep your own backups: the old database is not one. |
+| Keep the mapping | The mapping of old numbers to GUIDs is the table `elitea_audit.guid_number_map` in the converted database. Only the owner role can read it, and it is in every backup. Its SHA-256 is in the closing events of the old audit chains. `elitea-migrate upgrade mapping-export` writes it as a file. Keep it as long as the audit evidence and as long as an outside system may hold an old number. |
+
+## Decided by rule, not by a question
+
+- **The public project:** the configured one, else the project that holds the most published copies, else the one with the lowest number. The choice is logged.
+- **An old number in a setting** (`ELITEA_AI_PROJECT_ID` and its aliases, `SUPPORT_PROJECT_ID`): the upgrade translates it with the mapping and stores the GUID in the database. The new server uses that and logs that the variable can be removed. You do not have to edit a setting for the upgrade to work.
+- **A reference to an object that no longer exists:** the rule that the list of id columns gives for that column.
+
+## When the upgrade stops
+
+A stop is a clear log line before the swap, and everything is as it was. Only these cases need a person, because no rule can settle them without losing data: a stored secret that does not open; two objects that store the same GUID elsewhere; a required reference to an object that does not exist where no rule is given; an audit export that stays behind because its receiver is dead; a valid definition digest (a governed agent) until the server query for it is in your build; DeepWiki or Inventory with a database of their own.
+
+## What each outside person must do
+
+The platform cannot tell these systems. Send this part of the note to them **before** the upgrade is announced.
+
+| What | What stops working | What to do |
+| --- | --- | --- |
+| Addresses of pipeline triggers made before the webhook resource | The old address `/api/v2/pipeline_trigger/<project>/<token>` always answers `401`. Calls are refused, and their events are **lost and cannot be recovered**. Old triggers are not copied to a new address. | Before the upgrade: create a webhook for each trigger, copy its address (`/api/v2/hooks/<GUID>`) into the calling system, and check that it works. The webhook list shows when each old address was last called. Webhooks made with the resource need no step. |
+| MCP addresses, and tokens bound to them | The address with a project number answers like an unknown project. A token that was bound to it is no longer valid. | Enter the new address in each MCP client and sign in again. |
+| Receivers of webhooks that the platform sends | The `project_id` in the event is a GUID, not a number. | Change the receiver to accept a GUID. |
+| SIEM receivers | Events have schema `elitea.audit.v2`. Project, agent and other ids are GUIDs under the same names; `tenant.project_id` is a GUID or null, `chain.partition` of a new chain is a GUID, and the CEF line carries the project as `eliteaProjectId`. There is no period with both versions. Older events keep their numbers. | Read version 2. Change every rule and dashboard that filters on a project or agent number. An index that stored a number may need a new mapping. Update `tools/audit-export-verify`. Wait until every audit event is delivered before the upgrade: the job waits too, and stops when an export stays behind. |
+| Audit chains and pages | The admin chain and every security chain end at the upgrade and new chains start (partition: the nil GUID for the platform, the project GUID for a project). Old evidence is not changed and still verifies. The audit pages of a project start empty. | Use the platform-wide export for events before the upgrade. The mapping joins the old numbers in those events to the GUIDs. Legal holds keep the old number next to the GUID, so an old hold still protects old evidence. |
+| SCIM and access reviews | The entitlement values contain the project and agent id, so every entitlement has a new value. | Read all entitlements again after the upgrade. An access review shows new entries for old ones. |
+| Python SDK and your own scripts | Calls with a number fail with `403` or `404`. A personal token gets no `426`, only these errors. | Update the SDK. Pass ids as strings. Read the new ids from the API. |
+| CLI and Pi | The binding file holds a project number. | Update both, then choose the project again. |
+| Desktop and mobile apps | An app accepts one contract version. The old version asks for the update or says it does not support the server. The new version starts with an empty local cache and no selected project. | Send local drafts before the upgrade. Update the app on the day of the upgrade. The new mobile version is approved in both stores and released that day. |
+| Bookmarks, links in mails and chats, chat links, tickets | A link with a number opens nothing. | Open the object from the app and save the new link. Use the mapping to find the new id of an old link. |
+| Agent export files that hold numbers | They name objects by their old numbers. | Export again after the upgrade. |
+| Paused and running runs | The job waits `upgrade.drain.runsSeconds` for open runs. Every run that is still open or paused is ended with the reason `platform_upgrade`. A paused run is not resumed. Open approvals and waits end with it. In the chat it reads "Run ended by an upgrade" and the person can start it again. | Finish runs before the upgrade. |
+| Budget counters | The job moves every counter of the gateway (`GATEWAY_BUDGET`) to the subject with the GUID of the project, after it waited until each counter equals its ledger row. The old subjects stay for the keep time. | Nothing. A counter that does not settle returns the platform to the old state, and the log names it. |
+| Rules of the security signals | The counters of the rules start from zero, because their keys were made of numbers. A rule that counts over a long time has fewer events to count at first. | Nothing to change. Expect a short period with fewer alerts of the counting rules. |
+| Agent worker sessions and the agent-state database | The sessions of the agent worker are deleted, and the project columns of the agent-state database become GUIDs. | Nothing. The next turn builds the session again from the chat messages. Set `AGENTSTATE_DATABASE_URL` if you use one. |
+| Database operators | The names of project schemas change from `p_7` to `p_` and 32 hexadecimal digits. The platform database is a copy that was renamed. | The schema of a project is `p_` and its GUID without hyphens. Look up a number in the mapping. Update your own queries and monitors. The new database has the grants and the settings of the original. |
+
+Nothing in the part for outside people needs action until the upgrade is announced.

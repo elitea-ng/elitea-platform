@@ -13,6 +13,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/idforms"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -129,7 +130,7 @@ func (r *CurrentConfigurationMutationRepository) withinCurrentConfigurationMutat
 		if err != nil {
 			return ErrCurrentConfigurationMutationUnavailable
 		}
-		vaultID := "project-" + strconv.FormatInt(int64(projectID), 10)
+		vaultID := idforms.ProjectVaultRowID(strconv.FormatInt(int64(projectID), 10))
 		vault, err := lockCurrentSecretVault(ctx, tx, vaultID)
 		if secretFree && errors.Is(err, errCurrentVaultAbsent) {
 			// No vault to lock and nothing to write to one: the store

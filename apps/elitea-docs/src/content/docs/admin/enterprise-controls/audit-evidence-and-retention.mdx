@@ -72,11 +72,11 @@ A step record as the audit export sends it (`details` abridged):
 
 ```json
 {
-  "schema": "elitea.audit.v1",
+  "schema": "elitea.audit.v2",
   "source": "run_step",
   "event_type": "run_step.retrieval",
   "time": "2026-10-29T09:14:02.117Z",
-  "tenant": { "project_id": 31 },
+  "tenant": { "project_id": "6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f" },
   "actor": { "type": "user", "id": "1187" },
   "action": "retrieval",
   "target": { "type": "retrieval", "id": "412", "name": "search_index" },
@@ -132,6 +132,20 @@ Chaining serialises audit inserts: one transaction writes an audit row at a time
 **No email in the chain.** Rows chained since the upgrade that adds chain form `elitea.audit_events.v3` store no email: a person is named by account id, and the trail shows the account's current email. A caller that is not a person (a SCIM client) is named in `actor_label`, which the hash covers. The email stored on older rows is covered by their v1 or v2 hash; deleting the person's account erases it through a recorded exception (below). The same upgrade widens the row ids to 64-bit integers. It rewrites `centry.audit_events` once, under a table lock: audit inserts and the Audit Trail wait for it (about 100 MB per million rows, seconds on ordinary storage). The upgrade note in `docs/upgrading/` has the details.
 
 **The cut-over to form v4.** Rows chained since the upgrade that adds chain form `elitea.audit_events.v4` also hash eight fields that record that an agent made a step and through which client, plan and approval: `via`, `mcp_client`, `tool`, `plan_id`, `approval_id`, `critical_apply`, `conversation_id` and `turn_id`. The new form starts at exactly one chain position, the head's next, and every earlier row keeps its v1, v2 or v3 hash and verifies as before: a chain that spans the cut-over verifies end to end. The migration adds eight nullable columns, which does not rewrite the table. The fields are empty until the administration MCP endpoint and the assistant write them, and none is ever a secret. The upgrade note in `docs/upgrading/` has the details.
+
+### The chains at the switch to GUIDs
+
+When Elitea moves every project, agent, version, toolkit, skill, chat and team to GUIDs, the evidence written before it is not changed. Nothing is rewritten and no old row is read as something else.
+
+- **The old chains end.** The last row of the admin audit chain and the last event of each security audit chain (the platform chain and one per project) are closing rows. Each names the hash of the mapping file that joins the old numbers to the GUIDs. The old chain stays in the database and verifies as before, with its old hash form.
+- **New chains start.** Rows written after the switch start a new chain. The admin audit chain is the partition with the nil GUID (`00000000-0000-0000-0000-000000000000`), hashed in form `elitea.audit_events.v5`, which also covers the project GUID. A security audit chain is named by the project GUID. The new admin audit chain starts at the hash of the old chain's closing row, so its first link is hashed over it and a verifier checks the two chains as one series. The first event of each new security audit chain names the hash of the old chain's last event in its signed reasons. The `closed_by:` text on the first admin audit row is a note for people; it is not what the verifier trusts. A project that was already deleted gets no new chain.
+- **A chain that is closed takes no more events.** The security audit writes an event that still names an old project number on the chain its partition is closed to (the project's GUID chain, or the platform chain); it refuses the event only for a project that no longer exists. The admin audit does not refuse it: a row aimed at the old partition `0` is written to the new chain. A closed partition of a deleted project and the new platform partition both show `closed_to` as the nil GUID, so read the partition to tell them apart.
+- **A late row stops the closing.** The closing is refused, with nothing closed, while any audit event still waits to be delivered or an export position is behind. This has no override. The state is the same on a retry.
+- **Retention follows the order.** The old admin audit chain is pruned to its end first; then the new chain is pruned.
+- **Verify both.** `GET /api/v2/elitea_core/audit_chain_verify/administration` walks the old chain, then the new one, and checks that the new one starts where the old one ended. The answer has the fields of the last chain walked (`partition`, `head_seq`, `from`), the sum of `checked`, and `ok` is false for a break in either chain or in the join. If the new chain is longer than `limit`, the answer is `truncated` without `next_from`. The scheduled chain check lists both chains of the admin audit. The command line verifier of the security audit takes `--partition <number or GUID>`.
+- **The security signal ledger** gets one marker row per partition in `elitea_runtime.security_signal_chain_closures`: the position and hash of the chain at the switch, the project GUID and the mapping file hash. It is a record of the position at the switch, not a stop. The ledger is not rewritten, and it keeps growing under the old project numbers until the signal writers move to GUIDs (#4475).
+- **Run step chains** are not closed. A run that ended is anchored, and a run is found by its run id. The switch reports how many run chains it found that were not anchored.
+- **Keep the mapping file.** The product never reads it. It is the only record that joins an old number in old evidence to a GUID; keep it with the evidence for as long as you keep the evidence.
 
 ### Erasure of a deleted person's e-mail
 
@@ -1144,10 +1158,12 @@ You need the `legal_hold.manage` permission (`super_admin` and `admin`).
 1. Open **Data retention**, then **Legal holds**, and select **New hold**.
 2. Select the scope and give the ids it needs:
    - **Project**: every conversation in the project.
-   - **Agent**: every conversation in which the agent takes part. Give the agent's own project id and the agent id.
+   - **Agent**: every conversation in which the agent takes part. Give the agent's own project and the agent.
    - **User**: every conversation the user owns.
 3. Enter the reason, for example the matter reference. The reason is required.
 4. To release the hold, select **Release** and add an optional reason. Deletion of what the hold covered resumes on the next sweep. A released hold stays in the list as a record.
+
+**Holds and the switch to GUIDs.** A hold names its project and agent by GUID. A hold placed before the switch keeps the old number next to the GUID, and the retention jobs compare that number with the old evidence only, so an old hold still protects the old evidence after the switch. A hold never matches the other form: a number does not match a GUID.
 
 **Security signals under a hold.** The [security signal ledger](#security-signal-ledger) is kept and deleted by whole epochs, so a hold pins every epoch that holds at least one signal it covers, and only those:
 

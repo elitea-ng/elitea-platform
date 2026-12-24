@@ -84,3 +84,19 @@ func TestResolvePublicProject(t *testing.T) {
 		}
 	})
 }
+
+// The upgrade to GUIDs stores the GUID of the public project. This build holds
+// the public project as a number in every reader, so a GUID must stop the start
+// with the reason, and must never read as the default project 1.
+func TestResolvePublicProjectStopsOnAGUID(t *testing.T) {
+	t.Parallel()
+	id, err := resolvePublicProject(slog.Default(), envLookup(map[string]string{
+		publicproject.Canonical: "0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10",
+	}))
+	if err == nil {
+		t.Fatalf("a GUID was read as project %d", id)
+	}
+	if !strings.Contains(err.Error(), "GUID") || !strings.Contains(err.Error(), publicproject.Canonical) {
+		t.Errorf("the error does not say what is wrong: %v", err)
+	}
+}
