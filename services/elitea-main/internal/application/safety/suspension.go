@@ -22,9 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"math"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -126,10 +124,10 @@ const (
 // Target names what a new suspension covers.
 type Target struct {
 	Scope Scope
-	// ProjectID is the project of a project or agent scope; 0 otherwise.
+	// ProjectID is the project of a project or agent scope; the zero id otherwise.
 	ProjectID objectids.ProjectID
-	// ApplicationID is the agent of an agent scope; 0 otherwise. The
-	// self-test's synthetic agent is project 0, application 0.
+	// ApplicationID is the agent of an agent scope; the zero id otherwise. The
+	// self-test's synthetic agent has the zero project and the zero agent.
 	ApplicationID objectids.ApplicationID
 	// ToolkitType is the toolkit type of a toolkit_type scope, raw or
 	// canonical; Normalize canonicalises it.
@@ -139,33 +137,23 @@ type Target struct {
 // ErrInvalidTarget is a malformed scope, key or reason.
 var ErrInvalidTarget = errors.New("invalid suspension target")
 
-// MaxTargetID is the largest project or application id a target may name:
-// both are PostgreSQL integers (execution_suspensions.project_id, the tenant
-// application ids), so a larger id names nothing and must not be narrowed
-// into one that does.
-const MaxTargetID = math.MaxInt32
-
 // Normalize validates t and returns it with the canonical toolkit key.
 func (t Target) Normalize() (Target, error) {
-	if t.ProjectID > MaxTargetID || t.ApplicationID > MaxTargetID {
-		return Target{}, fmt.Errorf("%w: project_id and application_id are at most %d", ErrInvalidTarget, MaxTargetID)
-	}
 	switch t.Scope {
 	case ScopePlatform:
-		if t.ProjectID != 0 || t.ApplicationID != 0 || t.ToolkitType != "" {
+		if !t.ProjectID.IsZero() || !t.ApplicationID.IsZero() || t.ToolkitType != "" {
 			return Target{}, fmt.Errorf("%w: a platform suspension names no key", ErrInvalidTarget)
 		}
 	case ScopeProject:
-		if t.ProjectID <= 0 || t.ApplicationID != 0 || t.ToolkitType != "" {
+		if !t.ProjectID.Valid() || !t.ApplicationID.IsZero() || t.ToolkitType != "" {
 			return Target{}, fmt.Errorf("%w: a project suspension names one project", ErrInvalidTarget)
 		}
 	case ScopeAgent:
-		if t.ProjectID < 0 || t.ApplicationID < 0 || t.ToolkitType != "" ||
-			(t.ProjectID == 0) != (t.ApplicationID == 0) {
+		if t.ToolkitType != "" || t.ProjectID.IsZero() != t.ApplicationID.IsZero() {
 			return Target{}, fmt.Errorf("%w: an agent suspension names a project and an agent", ErrInvalidTarget)
 		}
 	case ScopeToolkitType:
-		if t.ProjectID != 0 || t.ApplicationID != 0 {
+		if !t.ProjectID.IsZero() || !t.ApplicationID.IsZero() {
 			return Target{}, fmt.Errorf("%w: a toolkit type suspension names one type", ErrInvalidTarget)
 		}
 		key := guardrails.CanonicalKey(t.ToolkitType)
@@ -184,9 +172,9 @@ func (t Target) Normalize() (Target, error) {
 func (t Target) Key() string {
 	switch t.Scope {
 	case ScopeProject:
-		return strconv.FormatInt(t.ProjectID.Int64(), 10)
+		return t.ProjectID.String()
 	case ScopeAgent:
-		return strconv.FormatInt(t.ApplicationID.Int64(), 10)
+		return t.ApplicationID.String()
 	case ScopeToolkitType:
 		return t.ToolkitType
 	}
@@ -246,10 +234,10 @@ func (s Suspension) Covers(subject Subject) bool {
 	case ScopePlatform:
 		return true
 	case ScopeProject:
-		return subject.ProjectID > 0 && subject.ProjectID == t.ProjectID
+		return subject.ProjectID.Valid() && subject.ProjectID == t.ProjectID
 	case ScopeAgent:
 		return subject.ApplicationID == t.ApplicationID && subject.ProjectID == t.ProjectID &&
-			(subject.ApplicationID > 0 || t.ApplicationID == 0)
+			(subject.ApplicationID.Valid() || t.ApplicationID.IsZero())
 	case ScopeToolkitType:
 		return subject.ToolkitType != "" && guardrails.CanonicalKey(subject.ToolkitType) == t.ToolkitType
 	}

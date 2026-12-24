@@ -137,7 +137,7 @@ func (s *Service) Create(ctx context.Context, actor Actor, request CreateRequest
 		return Suspension{}, err
 	}
 	if !actor.PlatformAdmin {
-		if !target.Scope.ProjectScoped() || actor.ProjectID <= 0 || target.ProjectID != actor.ProjectID {
+		if !target.Scope.ProjectScoped() || !actor.ProjectID.Valid() || target.ProjectID != actor.ProjectID {
 			return Suspension{}, ErrScopeForbidden
 		}
 	}
@@ -182,7 +182,7 @@ func (s *Service) Create(ctx context.Context, actor Actor, request CreateRequest
 // routes, the UI hint and the tests share.
 func MayResume(actor Actor, s Suspension) error {
 	if !actor.PlatformAdmin {
-		if !s.Target.Scope.ProjectScoped() || actor.ProjectID <= 0 || s.Target.ProjectID != actor.ProjectID {
+		if !s.Target.Scope.ProjectScoped() || !actor.ProjectID.Valid() || s.Target.ProjectID != actor.ProjectID {
 			return ErrNotFound
 		}
 	}
@@ -253,7 +253,7 @@ func (s *Service) Resume(ctx context.Context, actor Actor, request ResumeRequest
 // List lists suspensions the actor's surface reaches.
 func (s *Service) List(ctx context.Context, actor Actor, filter ListFilter) ([]Suspension, error) {
 	if !actor.PlatformAdmin {
-		if actor.ProjectID <= 0 {
+		if !actor.ProjectID.Valid() {
 			return nil, ErrScopeForbidden
 		}
 		filter.ProjectID = actor.ProjectID
