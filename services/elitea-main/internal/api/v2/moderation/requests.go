@@ -311,11 +311,11 @@ func queueFilters(params queueParams) (where string, args []any) {
 		add(`m.entity_id = %[1]s`, params.entityID)
 	}
 	if params.projectID != "" {
-		// A non-numeric project_id filters to NOTHING rather than being dropped:
+		// A project_id that is no GUID filters to NOTHING rather than being dropped:
 		// silently ignoring an unparseable filter returns the whole queue to a
 		// caller who asked for one project's slice of it.
-		id, err := strconv.Atoi(params.projectID)
-		if err != nil {
+		id, ok := objectids.Param[objectids.ProjectID](params.projectID)
+		if !ok {
 			return " WHERE FALSE", nil
 		}
 		add(`m.project_id = %[1]s`, id)

@@ -289,9 +289,9 @@ func annotateSuite(r *http.Request, projectID objectids.ProjectID, applicationID
 	dataset := datasetID
 	audit.Annotate(r.Context(), audit.Annotation{
 		Action: AuditActionSuiteUpdated, EntityType: "release_gate_suite", EntityID: &dataset,
-		EntityName: "application:" + applicationID.String() + " dataset:" +
-			strconv.FormatInt(datasetID, 10) + " " + change,
-		ProjectID: &projectID,
+		EntityGUID: audit.GUID(applicationID),
+		EntityName: "dataset:" + strconv.FormatInt(datasetID, 10) + " " + change,
+		ProjectID:  &projectID,
 	})
 }
 
