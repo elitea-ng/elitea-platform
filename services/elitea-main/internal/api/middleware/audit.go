@@ -184,6 +184,11 @@ var auditedSurfaces = []string{
 	// amendment 1, A1.6): granting or revoking changes how that text reaches the
 	// model, so each change is recorded. The read is a GET.
 	"/api/v2/elitea_core/skill_trust/",
+	// A skill import (client contract 1.151): a replace overwrites the text
+	// agents and chats read under the same skill id, so each import is
+	// recorded, a replace with the skill and the version that holds its old
+	// text. The name check before it (skill_name_check/) is a read and is not.
+	"/api/v2/elitea_core/skill_import/",
 	// Delegation grants (ADR-0044 amendment 1): a grant lets a callee use what
 	// its caller does not hold, so each proposal, approval and revoke is
 	// recorded, with the grant. The reads are GETs.

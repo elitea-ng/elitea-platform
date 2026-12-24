@@ -234,27 +234,53 @@ export interface SkillImportPreview {
   /** The Instructions the file carries (a SKILL.md body); undefined for a plugin, which holds several skills. */
   readonly instructions?: string;
   readonly pluginSkills?: readonly string[];
+  /** The names the import would create, for asking which already exist (one for a skill, one for each skill of a plugin). */
+  readonly names: readonly string[];
 }
 
 function isMacLitter(name: string): boolean {
   return name.startsWith('__MACOSX/') || name === '__MACOSX' || name.endsWith('/.DS_Store') || name === '.DS_Store';
 }
 
-function findPluginSkillNames(entries: readonly JSZip.JSZipObject[]): readonly string[] {
-  const names: string[] = [];
+interface PluginEntry {
+  readonly entry: JSZip.JSZipObject;
+  /** The folder (a skill) or file name (a command) the entry sits in: the name when its header gives none. */
+  readonly fallback: string;
+}
+
+function findPluginSkillEntries(entries: readonly JSZip.JSZipObject[]): readonly PluginEntry[] {
+  const found: PluginEntry[] = [];
   for (const entry of entries) {
     if (entry.dir) continue;
     if (/^(?:[^/]+\/)?skills\/[^/]+\/SKILL\.md$/i.test(entry.name)) {
       const parts = entry.name.split('/');
       const idx = parts.findIndex((part) => part === 'skills');
       const folder = idx >= 0 ? parts[idx + 1] : undefined;
-      if (folder) names.push(folder);
+      if (folder) found.push({ entry, fallback: folder });
     } else if (/^(?:[^/]+\/)?commands\/[^/]+\.md$/i.test(entry.name)) {
       const base = entry.name.split('/').pop() ?? '';
-      names.push(base.replace(/\.md$/i, ''));
+      found.push({ entry, fallback: base.replace(/\.md$/i, '') });
     }
   }
-  return names;
+  return found;
+}
+
+/**
+ * The names the server will store for a plugin's skills: each SKILL.md's own
+ * `name` (its display name when the export wrote a slug), not its folder, so the
+ * name check asks about what the import would create (#4508). A header that
+ * cannot be read keeps the folder or file name.
+ */
+async function pluginSkillNames(found: readonly PluginEntry[]): Promise<readonly string[]> {
+  return Promise.all(
+    found.map(async ({ entry, fallback }) => {
+      try {
+        return parseSkillMarkdown(await entry.async('string')).name;
+      } catch {
+        return fallback;
+      }
+    }),
+  );
 }
 
 export async function inspectSkillImportFile(file: File): Promise<SkillImportPreview> {
@@ -270,6 +296,7 @@ export async function inspectSkillImportFile(file: File): Promise<SkillImportPre
       description: draft.description,
       fileCount: 0,
       instructions: draft.instructions,
+      names: [draft.name],
     };
   }
   if (!lower.endsWith('.zip') && !lower.endsWith('.skill')) {
@@ -281,7 +308,7 @@ export async function inspectSkillImportFile(file: File): Promise<SkillImportPre
 
   const pluginJson = entries.find((item) => /^(?:[^/]+\/)?\.claude-plugin\/plugin\.json$/i.test(item.name));
   if (pluginJson) {
-    const pluginSkills = findPluginSkillNames(entries);
+    const pluginSkills = await pluginSkillNames(findPluginSkillEntries(entries));
     if (pluginSkills.length === 0) {
       throw new Error('This plugin archive does not contain any skills or commands.');
     }
@@ -291,6 +318,7 @@ export async function inspectSkillImportFile(file: File): Promise<SkillImportPre
       description: `Claude plugin package (${String(pluginSkills.length)} skills/commands)`,
       fileCount: entries.length,
       pluginSkills,
+      names: pluginSkills,
     };
   }
 
@@ -314,5 +342,6 @@ export async function inspectSkillImportFile(file: File): Promise<SkillImportPre
     description: draft.description,
     fileCount: packageFiles.length,
     instructions: draft.instructions,
+    names: [draft.name],
   };
 }

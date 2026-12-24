@@ -5,6 +5,7 @@ import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/gen
 import { server } from '@/test/setup';
 
 import {
+  checkSkillNameMatches,
   createSkill,
   createSkillVersion,
   deleteSkill,
@@ -171,7 +172,7 @@ describe('skills API', () => {
     );
     await expect(generateSkillDraft('project-1', 'Make a reviewer')).resolves.toMatchObject({ name: 'Draft' });
     const file = new File(['---\nname: A\n---'], 'skill.md', { type: 'text/markdown' });
-    await importSkill('project-1', file);
+    await importSkill('project-1', { file, onConflict: 'ask' });
     expect(importContentType).toContain('multipart/form-data');
   });
 
@@ -228,5 +229,43 @@ describe('skills API', () => {
     await renameSkillFile('project-1', 'skill-1', 'v1', 'references/a.md', 'references/b.md');
     await deleteSkillFile('project-1', 'skill-1', 'v1', 'references/b.md');
     expect(calls[0]).toContain('application/json');
+  });
+
+  it('sends the choice fields of an import, and none that were not given (#4508)', async () => {
+    const fields: Record<string, string> = {};
+    server.use(
+      http.post(`${BASE}/elitea_core/skill_import/prompt_lib/:projectId`, async ({ request }) => {
+        const body = await request.text();
+        for (const key of ['on_conflict', 'target_id', 'expected_base', 'expected_bases']) {
+          const found = new RegExp(`name="${key}"\\r\\n\\r\\n([^\\r]*)`).exec(body);
+          if (found?.[1] !== undefined) fields[key] = found[1];
+        }
+        return HttpResponse.json(skill);
+      }),
+    );
+    const file = new File(['x'], 'skill.md', { type: 'text/markdown' });
+    await importSkill('project-1', { file, onConflict: 'ask' });
+    expect(fields).toEqual({ on_conflict: 'ask' });
+    await importSkill('project-1', { file, onConflict: 'replace', targetId: 's-9', expectedBase: 'base-token' });
+    expect(fields).toEqual({ on_conflict: 'replace', target_id: 's-9', expected_base: 'base-token' });
+    await importSkill('project-1', { file, onConflict: 'replace', targetId: 's-9', expectedBase: 'base-token', expectedBases: { 's-10': 'other-token' } });
+    expect(fields.expected_bases).toBe('{"s-10":"other-token"}');
+  });
+
+  it('asks which skills hold the names, and keys the duplicate names by the checked name (#4508)', async () => {
+    let sent: unknown;
+    server.use(
+      http.post(`${BASE}/elitea_core/skill_name_check/prompt_lib/:projectId`, async ({ request }) => {
+        sent = await request.json();
+        return HttpResponse.json({
+          matches: [{ name: 'Review', existing_name: 'review', id: 's-1', created_at: '2026-01-01T00:00:00Z', exact: false, package_file_count: 2, base_version_id: 'v1', base_state: 'tok', can_replace: true }],
+          suggested_names: [{ name: 'Review', suggested_name: 'Review-2' }],
+        });
+      }),
+    );
+    const check = await checkSkillNameMatches('project-1', ['Review']);
+    expect(sent).toEqual({ names: ['Review'] });
+    expect(check.matches).toHaveLength(1);
+    expect(check.suggestedNames).toEqual({ Review: 'Review-2' });
   });
 });

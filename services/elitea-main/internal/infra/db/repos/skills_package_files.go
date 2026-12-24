@@ -918,39 +918,9 @@ func (r *SkillsRepo) ImportPluginPackages(ctx context.Context, projectID string,
 
 	createdIDs := make([]string, 0, len(pkgs))
 	for _, pkg := range pkgs {
-		var skID string
-		var createdAt time.Time
-		if err := tx.QueryRow(ctx, createSkillSQL(s), pkg.Name, pkg.Description, ownerID.Int64(), authorID).
-			Scan(&skID, &pkg.Name, &pkg.Description, &createdAt); err != nil {
-			return nil, fmt.Errorf("skills: import create skill: %w", err)
-		}
-
-		version, err := upsertBaseSkillVersionWithSpec(
-			ctx, tx, s, skID, pkg.Instructions, pkg.Tags, authorID,
-			pkg.ManifestSHA256, pkg.Frontmatter, pkg.RunSettings,
-		)
+		skID, err := insertImportedSkillInTx(ctx, tx, s, ownerID.Int64(), authorID, pid, pkg)
 		if err != nil {
 			return nil, err
-		}
-
-		if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s.skills SET meta = jsonb_build_object('default_version_id', $1::bigint) WHERE id = $2`, s), version.ID, skID); err != nil {
-			return nil, fmt.Errorf("skills: import set default version: %w", err)
-		}
-
-		if len(pkg.Files) > 0 {
-			refCounts := make(map[string]int64, len(pkg.Files))
-			for _, f := range pkg.Files {
-				if _, err := tx.Exec(ctx, fmt.Sprintf(`
-					INSERT INTO %s.skill_version_files (skill_version_id, path, path_lower, size_bytes, sha256, content_type, is_text)
-					VALUES ($1, $2, $3, $4, $5, $6, $7)`, s),
-					version.ID, f.Entry.Path, f.Entry.PathLower, f.Entry.Size, f.Entry.SHA256, f.Entry.ContentType, f.Entry.IsText); err != nil {
-					return nil, fmt.Errorf("skills: import insert file: %w", err)
-				}
-				refCounts[f.Entry.SHA256]++
-			}
-			if err := incrementSortedContentRefsInTx(ctx, tx, s, pid, refCounts); err != nil {
-				return nil, err
-			}
 		}
 		createdIDs = append(createdIDs, skID)
 	}
@@ -969,6 +939,56 @@ func (r *SkillsRepo) ImportPluginPackages(ctx context.Context, projectID string,
 		result = append(result, sk)
 	}
 	return result, nil
+}
+
+// insertImportedSkillInTx writes one imported skill as a new row with its base
+// version, tags and package files, and answers the new skill id. The name the
+// row stores is the one createSkillSQL answers (pkg.Name as written).
+func insertImportedSkillInTx(
+	ctx context.Context, tx pgx.Tx, s string, ownerID, authorID, pid int64, pkg skills.SkillPackageImport,
+) (string, error) {
+	var skID string
+	var createdAt time.Time
+	if err := tx.QueryRow(ctx, createSkillSQL(s), pkg.Name, pkg.Description, ownerID, authorID).
+		Scan(&skID, &pkg.Name, &pkg.Description, &createdAt); err != nil {
+		return "", fmt.Errorf("skills: import create skill: %w", err)
+	}
+
+	version, err := upsertBaseSkillVersionWithSpec(
+		ctx, tx, s, skID, pkg.Instructions, pkg.Tags, authorID,
+		pkg.ManifestSHA256, pkg.Frontmatter, pkg.RunSettings,
+	)
+	if err != nil {
+		return "", err
+	}
+
+	if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s.skills SET meta = jsonb_build_object('default_version_id', $1::bigint) WHERE id = $2`, s), version.ID, skID); err != nil {
+		return "", fmt.Errorf("skills: import set default version: %w", err)
+	}
+
+	if err := insertVersionFilesInTx(ctx, tx, s, pid, version.ID, pkg.Files); err != nil {
+		return "", err
+	}
+	return skID, nil
+}
+
+// insertVersionFilesInTx stores the package files of one version and counts
+// their blobs.
+func insertVersionFilesInTx(ctx context.Context, tx pgx.Tx, s string, pid int64, versionID string, files []skills.SkillPackageFileData) error {
+	if len(files) == 0 {
+		return nil
+	}
+	refCounts := make(map[string]int64, len(files))
+	for _, f := range files {
+		if _, err := tx.Exec(ctx, fmt.Sprintf(`
+			INSERT INTO %s.skill_version_files (skill_version_id, path, path_lower, size_bytes, sha256, content_type, is_text)
+			VALUES ($1, $2, $3, $4, $5, $6, $7)`, s),
+			versionID, f.Entry.Path, f.Entry.PathLower, f.Entry.Size, f.Entry.SHA256, f.Entry.ContentType, f.Entry.IsText); err != nil {
+			return fmt.Errorf("skills: import insert file: %w", err)
+		}
+		refCounts[f.Entry.SHA256]++
+	}
+	return incrementSortedContentRefsInTx(ctx, tx, s, pid, refCounts)
 }
 
 func (r *SkillsRepo) ExportVersionPackage(ctx context.Context, projectID, skillID, versionID string) (skills.SkillExportPackage, error) {

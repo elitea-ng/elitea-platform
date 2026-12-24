@@ -40,9 +40,11 @@ export interface EntityImportButtonProps {
   readonly label?: string;
   /** Draws each agent's avatar in the preview (the page's shared renderer, issue 3142). */
   readonly renderAvatar?: ImportDialogProps['renderAvatar'];
+  /** The project the file imports into: its toolkits are checked against it (#4509). */
+  readonly projectId?: string | undefined;
 }
 
-export function EntityImportButton({ isImporting, onImport, testIdPrefix, acceptsTeams = true, label, renderAvatar }: EntityImportButtonProps): ReactNode {
+export function EntityImportButton({ isImporting, onImport, testIdPrefix, acceptsTeams = true, label, renderAvatar, projectId }: EntityImportButtonProps): ReactNode {
   const inputRef = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<ReadImportResult>();
   const [error, setError] = useState<string>();
@@ -111,6 +113,7 @@ export function EntityImportButton({ isImporting, onImport, testIdPrefix, accept
         onClose={() => setPending(undefined)}
         testIdPrefix={testIdPrefix}
         renderAvatar={renderAvatar}
+        projectId={projectId}
       />
     </>
   );
