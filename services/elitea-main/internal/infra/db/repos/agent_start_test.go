@@ -89,8 +89,10 @@ type localWorkRegenerationExecutorStub struct {
 	project    int64
 }
 
-func (stub *localWorkRegenerationExecutorStub) LocalWorkThreadFence(_ context.Context, projectID int64, conversation pgtype.UUID) (bool, string, error) {
-	stub.asked, stub.project = conversation, projectID
+var _ localWorkThreadQuerier = (*localWorkRegenerationExecutorStub)(nil)
+
+func (stub *localWorkRegenerationExecutorStub) LocalWorkThreadFence(_ context.Context, projectID objectids.ProjectID, conversation pgtype.UUID) (bool, string, error) {
+	stub.asked, stub.project = conversation, projectID.Int64()
 	return stub.localWork, stub.cloudState, nil
 }
 

@@ -81,7 +81,7 @@ func (f *fakeOrchTx) QueryRow(_ context.Context, sql string, _ ...any) sqlRow {
 				return pgx.ErrNoRows
 			}
 			*dest[0].(*string) = f.parentActor
-			*dest[1].(*int64) = f.parentProject
+			*dest[1].(*objectids.ProjectID) = objectids.ProjectIDFromInt64(f.parentProject)
 			*dest[2].(*string) = f.parentState
 			*dest[3].(*string) = f.parentDesired
 			*dest[4].(*string) = "exec-root-1"
@@ -97,7 +97,7 @@ func (f *fakeOrchTx) QueryRow(_ context.Context, sql string, _ ...any) sqlRow {
 			if f.budgetMissing {
 				return pgx.ErrNoRows
 			}
-			*dest[0].(*int64) = 7
+			*dest[0].(*objectids.ProjectID) = 7
 			*dest[1].(*int32) = f.budgetSpawns
 			*dest[2].(*int32) = f.usedSpawns
 			*dest[3].(*int32) = f.budgetDepth
@@ -133,10 +133,10 @@ func (f *fakeOrchTx) Query(_ context.Context, sql string, _ ...any) (sqlRows, er
 			row := g
 			items = append(items, func(dest ...any) error {
 				*dest[0].(*int64) = row[0].(int64)
-				*dest[1].(*int32) = row[1].(int32)
-				*dest[2].(*int32) = row[2].(int32)
+				*dest[1].(*objectids.ApplicationID) = objectids.ApplicationIDFromInt64(int64(row[1].(int32)))
+				*dest[2].(*objectids.ApplicationID) = objectids.ApplicationIDFromInt64(int64(row[2].(int32)))
 				*dest[3].(*string) = row[3].(string)
-				*dest[4].(*int32) = row[4].(int32)
+				*dest[4].(*objectids.ApplicationVersionID) = objectids.ApplicationVersionIDFromInt64(int64(row[4].(int32)))
 				*dest[5].(*json.RawMessage) = row[5].(json.RawMessage)
 				*dest[6].(*string) = row[6].(string)
 				*dest[7].(*string) = row[7].(string)
@@ -386,8 +386,8 @@ func (c *captureSkillQueryTx) QueryRow(ctx context.Context, sql string, args ...
 	}
 	if strings.Contains(sql, ".skills AS s") {
 		return fakeOrchRow{scan: func(dest ...any) error {
-			*dest[0].(*int64) = 55
-			*dest[1].(*int64) = 66
+			*dest[0].(*objectids.SkillID) = 55
+			*dest[1].(*objectids.SkillVersionID) = 66
 			*dest[2].(*string) = "foreign-skill"
 			*dest[3].(*string) = "desc"
 			*dest[4].(*string) = "do work"
