@@ -64,10 +64,13 @@ UPDATE elitea_marketplace.listing_versions
 		t.Fatalf("the policy pass hired %v (%v)", summary, err)
 	}
 	_, _, _, applied := j.proposalRow(id)
-	app, _ := applied["application_id"].(float64)
+	app, ok := applied["application_id"].(string)
+	if !ok {
+		t.Fatalf("the applied record has no application id: %v", applied)
+	}
 
 	var pack string
-	if err := j.pool.QueryRow(ctx, `SELECT COALESCE(avatar_pack::text, '') FROM p_00000000000000000000000000000003.application_versions WHERE application_id = $1`, int64(app)).Scan(&pack); err != nil {
+	if err := j.pool.QueryRow(ctx, `SELECT COALESCE(avatar_pack::text, '') FROM p_00000000000000000000000000000003.application_versions WHERE application_id = $1::uuid`, app).Scan(&pack); err != nil {
 		t.Fatal(err)
 	}
 	if pack == "" {

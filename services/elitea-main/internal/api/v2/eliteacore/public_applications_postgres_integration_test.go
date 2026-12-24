@@ -23,11 +23,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
+
+// publicCatalogueSeeded counts the agents seeded, so that each gets a higher id.
+var publicCatalogueSeeded uint64
 
 type publicCatalogueResponse struct {
 	Rows  []map[string]any `json:"rows"`
@@ -38,15 +43,17 @@ type publicCatalogueResponse struct {
 // into the given schema, and returns the application id.
 func seedPublicCatalogueAgent(
 	t *testing.T, pool *pgxpool.Pool, schema, name, description, category, agentType string,
-) int {
+) objectids.ApplicationID {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
-	var appID int
+	// The ids rise with the order of the seeds: the sort by id has a known order.
+	publicCatalogueSeeded++
+	appID := objectids.ApplicationIDFromTestNumber(publicCatalogueSeeded)
 	if err := pool.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.applications (name, description, owner_id, created_at, updated_at) VALUES ($1, $2, '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`, schema),
-		name, description).Scan(&appID); err != nil {
+INSERT INTO %s.applications (id, name, description, owner_id, created_at, updated_at) VALUES ($3, $1, $2, '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`, schema),
+		name, description, appID).Scan(&appID); err != nil {
 		t.Fatalf("seed application %q: %v", name, err)
 	}
 	meta := map[string]any{}
@@ -65,7 +72,7 @@ VALUES ($1, 'latest', 'published', 1, $2, $3::jsonb, now() AT TIME ZONE 'UTC')`,
 	return appID
 }
 
-func tagPublicCatalogueAgent(t *testing.T, pool *pgxpool.Pool, schema string, appID int, tagName string) {
+func tagPublicCatalogueAgent(t *testing.T, pool *pgxpool.Pool, schema string, appID objectids.ApplicationID, tagName string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -83,7 +90,7 @@ SELECT id, $2 FROM %s.application_versions WHERE application_id = $1`, schema, s
 	}
 }
 
-func likePublicCatalogueAgent(t *testing.T, pool *pgxpool.Pool, schema string, appID, userID int) {
+func likePublicCatalogueAgent(t *testing.T, pool *pgxpool.Pool, schema string, appID objectids.ApplicationID, userID int) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -123,14 +130,14 @@ func rowNames(response publicCatalogueResponse) []string {
 
 // newPublicCatalogueFixture seeds a small, deterministic catalogue in p_00000000000000000000000000000001 and
 // one published agent in p_00000000000000000000000000000002 that must never appear.
-func newPublicCatalogueFixture(t *testing.T) (chi.Router, *pgxpool.Pool, map[string]int) {
+func newPublicCatalogueFixture(t *testing.T) (chi.Router, *pgxpool.Pool, map[string]objectids.ApplicationID) {
 	t.Helper()
 	pool := newCatalogMirrorPool(t)
 	handler := eliteacore.NewHandler(pool)
 	router := chi.NewRouter()
 	router.Get("/elitea_core/public_applications/prompt_lib", handler.PublicApplications)
 
-	ids := map[string]int{}
+	ids := map[string]objectids.ApplicationID{}
 	// Seeded in a fixed order so the id ordering is known.
 	ids["alpha"] = seedPublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", "Alpha release notes", "writes release notes", "Development", "openai")
 	ids["bravo"] = seedPublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", "Bravo triage", "sorts the release backlog", "Development", "pipeline")

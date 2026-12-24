@@ -73,7 +73,7 @@ func TestPublishResponseNamesTheSourceDraft(t *testing.T) {
 		t.Fatalf("decode publish response %q: %v", recorder.Body.String(), err)
 	}
 
-	want := fmt.Sprintf("%d", fixture.versionID)
+	want := fixture.versionID.String()
 	if response.SourceVersionID != want {
 		t.Errorf("source_version_id = %q, want the draft %q", response.SourceVersionID, want)
 	}
