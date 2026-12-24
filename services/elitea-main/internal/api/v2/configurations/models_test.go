@@ -114,7 +114,7 @@ func TestCurrentModelCatalogRoutePreservesSelectionAndResponse(t *testing.T) {
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, currentReadRequest(
 		http.MethodGet,
-		"/api/v2/configurations/models/007?section=EmBeDdInG&include_shared=TrUe",
+		"/api/v2/configurations/models/00000000-0000-0000-0000-000000000007?section=EmBeDdInG&include_shared=TrUe",
 		"10.0.0.8:43120",
 	))
 
@@ -122,7 +122,7 @@ func TestCurrentModelCatalogRoutePreservesSelectionAndResponse(t *testing.T) {
 		t.Fatalf("status=%d reader_calls=%d permission_calls=%d body=%s", response.Code, reader.calls, permissionCalls, response.Body.String())
 	}
 	for _, fragment := range []string{
-		`"total":1`, `"name":"embed-current"`, `"project_id":7`,
+		`"total":1`, `"name":"embed-current"`, `"project_id":"00000000-0000-0000-0000-000000000007"`,
 		`"shared":false`, `"default":true`, `"default_model_name":"embed-current"`,
 	} {
 		if !strings.Contains(response.Body.String(), fragment) {

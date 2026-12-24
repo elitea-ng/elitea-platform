@@ -246,6 +246,20 @@ func parseQuery(w http.ResponseWriter, r *http.Request, central bool) (Query, bo
 			q.ProjectID = &id
 		}
 	}
+	if raw := values.Get("include_platform"); raw != "" {
+		if !central {
+			return fail("include_platform is not a filter of a project's signals")
+		}
+		include, err := strconv.ParseBool(raw)
+		if err != nil {
+			return fail("include_platform must be true or false")
+		}
+		q.IncludePlatform = include
+		// An id that is no GUID matches no project, but the platform it is asked with still answers.
+		if include {
+			q.NoMatch = false
+		}
+	}
 	for name, target := range map[string]**time.Time{"since": &q.Since, "until": &q.Until} {
 		if raw := values.Get(name); raw != "" {
 			at, err := time.Parse(time.RFC3339Nano, raw)

@@ -1,11 +1,11 @@
 package conversations
 
 import (
-	"encoding/json"
 	"reflect"
 	"strconv"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
@@ -72,7 +72,7 @@ func EditorTestIdentity(conv Conversation, actorID int64, projectID string) (Edi
 	fail := func() (EditorTestContext, error) {
 		return EditorTestContext{}, apierr.BadRequest("invalid editor Test identity")
 	}
-	if actorID <= 0 || positiveID(projectID) == "" || len(conv.Participants) != 1 {
+	if actorID <= 0 || guidID(projectID) == "" || len(conv.Participants) != 1 {
 		return fail()
 	}
 	if _, supplied := conv.Meta[EditorTestSource]; supplied {
@@ -82,36 +82,25 @@ func EditorTestIdentity(conv Conversation, actorID int64, projectID string) (Edi
 	if participant.EntityName != "application" {
 		return fail()
 	}
-	applicationID := positiveID(participant.EntityMeta["id"])
-	participantProject := positiveID(participant.EntityMeta["project_id"])
-	versionID := positiveID(participant.EntitySettings["version_id"])
+	applicationID := guidID(participant.EntityMeta["id"])
+	participantProject := guidID(participant.EntityMeta["project_id"])
+	versionID := guidID(participant.EntitySettings["version_id"])
 	if applicationID == "" || participantProject != projectID || versionID == "" {
 		return fail()
 	}
 	return EditorTestContext{Revision: 1, ActorID: strconv.FormatInt(actorID, 10), ProjectID: projectID, ApplicationID: applicationID, ApplicationVersionID: versionID}, nil
 }
 
-func positiveID(raw any) string {
-	var value string
-	switch n := raw.(type) {
-	case string:
-		value = n
-	case int:
-		value = strconv.Itoa(n)
-	case int64:
-		value = strconv.FormatInt(n, 10)
-	case float64:
-		if n != float64(int64(n)) {
-			return ""
-		}
-		value = strconv.FormatInt(int64(n), 10)
-	case json.Number:
-		value = string(n)
-	default:
+// guidID is the id text when it is the canonical lower-case GUID of an object
+// (not the nil GUID) and "" otherwise: the project, application and version
+// of a Test conversation are GUIDs (ADR-0068), and a number in any form is
+// not an identity.
+func guidID(raw any) string {
+	value, ok := raw.(string)
+	if !ok {
 		return ""
 	}
-	n, err := strconv.ParseInt(value, 10, 64)
-	if err != nil || n <= 0 || strconv.FormatInt(n, 10) != value {
+	if _, ok := objectids.Param[objectids.ObjectID](value); !ok {
 		return ""
 	}
 	return value

@@ -240,11 +240,11 @@ rows for one project and binding share one call.
 elitea-main also announces each committed credential change (issue #3515).
 It publishes a content-free event on the core NATS subject
 `elitea.credentials.v1.changed` after an `ai_credentials` row is updated or
-deleted (`{"v":1,"owner_project_id":N,"configuration_id":"ID"}`), and after a
-project vault changes or is removed (`{"v":1,"owner_project_id":N}`; a
+deleted (`{"v":1,"owner_project_id":"<project GUID>","configuration_id":"ID"}`), and after a
+project vault changes or is removed (`{"v":1,"owner_project_id":"<project GUID>"}`; a
 project delete announces its vault after the commit). A change or delete of
 a model row, and every governance write (a routing rule), is a models event
-(`{"v":1,"owner_project_id":N,"models":true}`): the gateway drops every row
+(`{"v":1,"owner_project_id":"<project GUID>","models":true}`): the gateway drops every row
 entry cached for a model scope, of every project, because the rows a model
 may use are decided from them. The event never holds a secret value or a
 secret name. A drop moves a cache generation, and a fetch that read the

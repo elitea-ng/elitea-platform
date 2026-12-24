@@ -25,7 +25,7 @@ func TestTheCleanUpListsAndDropsDatabasesByNamePrefix(t *testing.T) {
 	names := []string{base, base + "_failed_r1", base + "_failed_r2", base + "xfailed_r3", "other_" + base + "_failed_r4"}
 	admin, err := pgx.Connect(ctx, dsn)
 	require.NoError(t, err)
-	defer admin.Close(ctx)
+	defer func() { _ = admin.Close(ctx) }()
 	for _, name := range names {
 		_, err = admin.Exec(ctx, "CREATE DATABASE "+pgx.Identifier{name}.Sanitize())
 		require.NoError(t, err)
@@ -56,7 +56,7 @@ func TestTheCleanUpListsAndDropsDatabasesByNamePrefix(t *testing.T) {
 	require.NoError(t, err)
 	open, err := pgx.ConnectConfig(ctx, cfg)
 	require.NoError(t, err)
-	defer open.Close(ctx)
+	defer func() { _ = open.Close(ctx) }()
 	require.NoError(t, a.Drop(ctx, base+"_failed_r1"))
 	ok, err = a.Exists(ctx, base+"_failed_r1")
 	require.NoError(t, err)

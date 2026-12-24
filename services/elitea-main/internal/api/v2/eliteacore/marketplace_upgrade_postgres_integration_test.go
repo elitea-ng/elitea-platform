@@ -522,13 +522,13 @@ func TestForkWithNoOriginVersionGetsATwoWayDiff(t *testing.T) {
 		t.Fatal(err)
 	}
 	var forkApp int64
-	if err := h.pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000002.applications (name, description, owner_id) VALUES ('Old fork', 'd', 2) RETURNING id`).Scan(&forkApp); err != nil {
+	if err := h.pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000002.applications (name, description, owner_id, created_at) VALUES ('Old fork', 'd', 2, now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&forkApp); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.pool.Exec(ctx, `
-INSERT INTO p_00000000000000000000000000000002.application_versions (application_id, name, status, author_id, instructions, agent_type, welcome_message, meta)
+INSERT INTO p_00000000000000000000000000000002.application_versions (application_id, name, status, author_id, instructions, agent_type, welcome_message, meta, created_at)
 VALUES ($1, 'base', 'draft', 7, 'our own instructions', 'agent', 'hello',
-        jsonb_build_object('parent_entity_id', $2::text, 'parent_project_id', $3::text))`,
+        jsonb_build_object('parent_entity_id', $2::text, 'parent_project_id', $3::text), now() AT TIME ZONE 'UTC')`,
 		forkApp, strconv.FormatInt(catalogueAgent, 10), "1"); err != nil {
 		t.Fatal(err)
 	}

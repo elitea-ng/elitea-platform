@@ -186,6 +186,61 @@ func TestCentralSurfaceReadsEveryPartitionAndNarrows(t *testing.T) {
 	}
 }
 
+func TestIncludePlatformWidensTheCentralListAndIsRefusedOnTheProjectSurface(t *testing.T) {
+	store, _, _, _ := threePartitions(t)
+	r := router(NewHandler(store))
+	project := "00000000-0000-0000-0000-000000000007"
+	for _, tc := range []struct {
+		query    string
+		project  string
+		platform bool
+		noMatch  bool
+	}{
+		{"", "", false, false},
+		{"?include_platform=false", "", false, false},
+		{"?include_platform=true", "", true, false},
+		{"?project_id=" + project, project, false, false},
+		{"?project_id=" + project + "&include_platform=true", project, true, false},
+		{"?project_id=7&include_platform=true", "", true, false},
+	} {
+		if rec := get(t, r, "/admin/security_signals"+tc.query); rec.Code != http.StatusOK {
+			t.Fatalf("%q = %d", tc.query, rec.Code)
+		}
+		q := store.last
+		if got := q.ProjectID != nil; got != (tc.project != "") || got && q.ProjectID.String() != tc.project {
+			t.Fatalf("%q: project filter %v, want %q", tc.query, q.ProjectID, tc.project)
+		}
+		if q.IncludePlatform != tc.platform || q.NoMatch != tc.noMatch {
+			t.Fatalf("%q: include_platform %v no_match %v, want %v %v", tc.query, q.IncludePlatform, q.NoMatch, tc.platform, tc.noMatch)
+		}
+	}
+	if rec := get(t, r, "/admin/security_signals?include_platform=maybe"); rec.Code != http.StatusBadRequest {
+		t.Fatalf("include_platform=maybe = %d, want 400", rec.Code)
+	}
+	if rec := get(t, r, "/elitea_core/security_signals/prompt_lib/"+project+"?include_platform=true"); rec.Code != http.StatusBadRequest {
+		t.Fatalf("include_platform on a project's list = %d, want 400", rec.Code)
+	}
+}
+
+func TestPartitionTextsCoverTheThreeShapes(t *testing.T) {
+	nilGUID := objectids.ProjectID{}.String()
+	p := objectids.ProjectIDFromTestNumber(7)
+	for name, tc := range map[string]struct {
+		project  *objectids.ProjectID
+		platform bool
+		want     []string
+	}{
+		"every partition":      {nil, false, []string{}},
+		"platform only":        {nil, true, []string{nilGUID}},
+		"one project":          {&p, false, []string{p.String()}},
+		"project and platform": {&p, true, []string{p.String(), nilGUID}},
+	} {
+		if got := partitionTexts(tc.project, tc.platform); !slices.Equal(got, tc.want) {
+			t.Fatalf("%s: %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
 func TestListFiltersAreParsedAndBounded(t *testing.T) {
 	store, _, _, _ := threePartitions(t)
 	r := router(NewHandler(store))

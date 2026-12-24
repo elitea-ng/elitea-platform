@@ -534,7 +534,7 @@ func (s *stack) modelProject(userID int64) int64 {
 	id := 2000 + userID
 	if _, err := s.pool.Exec(context.Background(), `
 		INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success)
-		VALUES ($1::uuid, 'model_project_' || $2::text, 1, '{}', true) ON CONFLICT DO NOTHING`, gid(id), id); err != nil {
+		VALUES ($1::uuid, 'model_project_' || ($2::bigint)::text, 1, '{}', true) ON CONFLICT DO NOTHING`, gid(id), id); err != nil {
 		s.t.Fatalf("seed the model project: %v", err)
 	}
 	s.role(id, userID, "editor")

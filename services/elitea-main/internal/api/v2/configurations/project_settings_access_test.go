@@ -20,19 +20,19 @@ func TestCloudExecutorSettingNeedsTheProjectSettingsPermission(t *testing.T) {
 	ctx := auth.ContextWithUser(context.Background(), auth.User{UserID: "3", AuthType: "token"})
 	editor := &Handler{permissionResolver: grantedPermissions{"configurations.configuration.create"}}
 	admin := &Handler{permissionResolver: grantedPermissions{"configurations.configuration.create", ProjectSettingsEditPermission}}
-	if !editor.projectSettingsWriteForbidden(ctx, "7", "cloud_executor") {
+	if !editor.projectSettingsWriteForbidden(ctx, "00000000-0000-0000-0000-000000000007", "cloud_executor") {
 		t.Fatalf("an editor without models.project_settings.edit may write the cloud executor setting")
 	}
-	if editor.projectSettingsWriteForbidden(ctx, "7", "github") {
+	if editor.projectSettingsWriteForbidden(ctx, "00000000-0000-0000-0000-000000000007", "github") {
 		t.Fatalf("an ordinary type was gated")
 	}
-	if !editor.projectSettingsWriteForbidden(ctx, "7", "github", "cloud_executor") {
+	if !editor.projectSettingsWriteForbidden(ctx, "00000000-0000-0000-0000-000000000007", "github", "cloud_executor") {
 		t.Fatalf("an update that changes a row INTO cloud_executor was not gated")
 	}
-	if admin.projectSettingsWriteForbidden(ctx, "7", "cloud_executor") {
+	if admin.projectSettingsWriteForbidden(ctx, "00000000-0000-0000-0000-000000000007", "cloud_executor") {
 		t.Fatalf("a project admin was refused")
 	}
-	if !(&Handler{}).projectSettingsWriteForbidden(context.Background(), "7", "cloud_executor") {
+	if !(&Handler{}).projectSettingsWriteForbidden(context.Background(), "00000000-0000-0000-0000-000000000007", "cloud_executor") {
 		t.Fatalf("a caller with no principal was allowed")
 	}
 }
@@ -43,19 +43,19 @@ func TestWorkerEgressSettingNeedsTheProjectSettingsPermission(t *testing.T) {
 	ctx := auth.ContextWithUser(context.Background(), auth.User{UserID: "3", AuthType: "token"})
 	editor := &Handler{permissionResolver: grantedPermissions{"configurations.configuration.create"}}
 	admin := &Handler{permissionResolver: grantedPermissions{"configurations.configuration.create", ProjectSettingsEditPermission}}
-	if !editor.projectSettingsWriteForbidden(ctx, "7", "worker_egress") {
+	if !editor.projectSettingsWriteForbidden(ctx, "00000000-0000-0000-0000-000000000007", "worker_egress") {
 		t.Fatalf("an editor without models.project_settings.edit may write the worker egress setting")
 	}
-	if admin.projectSettingsWriteForbidden(ctx, "7", "worker_egress") {
+	if admin.projectSettingsWriteForbidden(ctx, "00000000-0000-0000-0000-000000000007", "worker_egress") {
 		t.Fatalf("a project admin was refused")
 	}
-	if !editor.projectSettingsWriteForbidden(ctx, "7", "browser") {
+	if !editor.projectSettingsWriteForbidden(ctx, "00000000-0000-0000-0000-000000000007", "browser") {
 		t.Fatalf("an editor without models.project_settings.edit may write the browser setting")
 	}
-	if !editor.projectSettingsWriteForbidden(ctx, "7", "computer_use") {
+	if !editor.projectSettingsWriteForbidden(ctx, "00000000-0000-0000-0000-000000000007", "computer_use") {
 		t.Fatalf("an editor without models.project_settings.edit may write the computer_use setting")
 	}
-	if admin.projectSettingsWriteForbidden(ctx, "7", "browser") {
+	if admin.projectSettingsWriteForbidden(ctx, "00000000-0000-0000-0000-000000000007", "browser") {
 		t.Fatalf("a project admin was refused the browser setting")
 	}
 }
@@ -69,14 +69,14 @@ func TestACentrallyAdmittedWriteIsHeldToTheGuardedTypes(t *testing.T) {
 	ctx = context.WithValue(ctx, centralSettingsAdmittedKey{}, true)
 	central := &Handler{permissionResolver: grantedPermissions{"projects.settings.manage"}}
 	for _, typeName := range []string{"github", "open_ai", "jira", ""} {
-		if !central.projectSettingsWriteForbidden(ctx, "7", typeName) {
+		if !central.projectSettingsWriteForbidden(ctx, "00000000-0000-0000-0000-000000000007", typeName) {
 			t.Errorf("a centrally admitted write of %q is allowed", typeName)
 		}
 	}
-	if central.projectSettingsWriteForbidden(ctx, "7", "cloud_executor") {
+	if central.projectSettingsWriteForbidden(ctx, "00000000-0000-0000-0000-000000000007", "cloud_executor") {
 		t.Error("a centrally admitted write of cloud_executor is refused")
 	}
-	if !central.projectSettingsWriteForbidden(ctx, "7", "cloud_executor", "github") {
+	if !central.projectSettingsWriteForbidden(ctx, "00000000-0000-0000-0000-000000000007", "cloud_executor", "github") {
 		t.Error("a centrally admitted change of cloud_executor into github is allowed")
 	}
 }

@@ -248,7 +248,7 @@ func allowCurrentModelDefaultPermission() auth.PermissionResolver {
 func currentModelDefaultRequest(body string) *http.Request {
 	request := httptest.NewRequest(
 		http.MethodPost,
-		"/api/v2/configurations/models/007",
+		"/api/v2/configurations/models/00000000-0000-0000-0000-000000000007",
 		bytes.NewBufferString(body),
 	)
 	request.Header.Set("Content-Type", "application/json")

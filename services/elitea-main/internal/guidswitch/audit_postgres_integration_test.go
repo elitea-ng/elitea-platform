@@ -337,10 +337,11 @@ func TestARowThatAppearsInTheOutboxAfterTheStartRefusesTheClosing(t *testing.T) 
 	o.Last = append([]guidswitch.Step{lateWriter{pool: pool}}, o.Last...)
 	err := guidswitch.Run(ctx, pool, platformmigrations.IDColumns, o)
 	require.ErrorIs(t, err, guidswitch.ErrAuditOutboxPending)
-	require.Zero(t, scalar[int](t, pool, `SELECT count(*) FROM centry.audit_events WHERE action = $1`, guidswitch.ClosingAction),
-		"nothing was closed; the error of the run: %v; audit rows (id, action, project): %v; chain heads (partition, last_seq, closed_to): %v",
+	// The admin chain is its own unit and closes before the security chains are
+	// asked; the security chains close in one transaction, so nothing of them was.
+	require.Zero(t, scalar[int](t, pool, `SELECT count(*) FROM elitea_runtime.security_audit_outbox WHERE event::text LIKE '%' || $1 || '%'`, guidswitch.ClosingAction),
+		"no security chain was closed; the error of the run: %v; chain heads (partition, last_seq, closed_to): %v",
 		err,
-		column(t, pool, `SELECT id::text || ' ' || action || ' ' || coalesce(project_guid::text, '-') FROM centry.audit_events ORDER BY id`),
 		column(t, pool, `SELECT partition_key || ' ' || last_seq::text || ' ' || coalesce(closed_to, '-') FROM elitea_runtime.audit_events_chain_heads ORDER BY partition_key`))
 	require.Zero(t, scalar[int](t, pool, `SELECT count(*) FROM elitea_runtime.security_audit_heads WHERE closed_to IS NOT NULL`))
 

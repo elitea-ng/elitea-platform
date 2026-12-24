@@ -84,8 +84,8 @@ func TestHostsParameters(t *testing.T) {
 	}
 	var body struct {
 		ProjectID *string `json:"project_id"`
-		Reached   []any  `json:"reached"`
-		Refused   []any  `json:"refused"`
+		Reached   []any   `json:"reached"`
+		Refused   []any   `json:"refused"`
 	}
 	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)

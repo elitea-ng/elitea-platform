@@ -60,7 +60,7 @@ func requireSignal(t *testing.T, pool *pgxpool.Pool, signalType string, severity
 
 func TestAdminRoutesDeriveAdminAccessSignals(t *testing.T) {
 	env := newEscalationEnvironment(t)
-	signaltest.ApplyLedger(t, env.pool)
+	applySignalLedger(t, env.pool)
 	signaltest.Install(t)
 	plain, target := env.ids[escalationPlainTarget], env.ids[escalationTarget]
 	router := env.as(escalationSuper)
@@ -100,7 +100,7 @@ SELECT id, $1 FROM public.auth_core__role WHERE mode = 'administration' AND name
 func TestAProvisionalGrantDerivesACriticalSignal(t *testing.T) {
 	provisionalgrants.EnableForTest(t)
 	env := elevatedAdminEnvironment(t)
-	signaltest.ApplyLedger(t, env.pool)
+	applySignalLedger(t, env.pool)
 	signaltest.Install(t)
 	router := env.asSession(escalationAdmin, elevatedSessionRef)
 	plain := env.ids[escalationPlainTarget]
@@ -121,7 +121,7 @@ func TestAProvisionalGrantDerivesACriticalSignal(t *testing.T) {
 // answers 200 and its change and event commit.
 func TestARefusedSignalNeverFailsTheAdminRoute(t *testing.T) {
 	env := newEscalationEnvironment(t)
-	signaltest.ApplyLedger(t, env.pool)
+	applySignalLedger(t, env.pool)
 	signaltest.InstallWith(t, securitysignal.NewIngester(securitysignal.IngesterConfig{}))
 	plain := env.ids[escalationPlainTarget]
 	expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, usersAction,

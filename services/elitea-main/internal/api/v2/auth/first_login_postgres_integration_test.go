@@ -382,7 +382,7 @@ WHERE event_type = 'ai.elitea.security.v1.admin.access.changed' ORDER BY seq`)
 	require.NoError(t, rows.Err())
 	require.Len(t, events, 1, "the first sign-in of an initial administrator appended %d events", len(events))
 	require.Equal(t, event{
-		partition: "0",
+		partition: securityaudit.PlatformPartitionGUID,
 		subject:   "user/" + strconv.Itoa(userID),
 		action:    "admin.access.role_assignment",
 		principal: "",
@@ -392,7 +392,7 @@ WHERE event_type = 'ai.elitea.security.v1.admin.access.changed' ORDER BY seq`)
 		after:     `["` + identity.InitialAdministrationRole + `"]`,
 	}, events[0])
 
-	report, err := securityaudit.Verify(context.Background(), pool, securityaudit.SourceOutbox, 0, 1)
+	report, err := securityaudit.VerifyPartitionAcknowledging(context.Background(), pool, securityaudit.SourceOutbox, securityaudit.PlatformPartitionGUID, 1, nil)
 	require.NoError(t, err)
 	require.Nil(t, report.Break)
 	require.EqualValues(t, 1, report.Checked)
@@ -415,7 +415,8 @@ func TestABootstrapAccessEventNamesTheLockedRoleItAssigned(t *testing.T) {
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `
 INSERT INTO elitea_auth.admin_role_seeds (role_id, name, mode, marker, seeded_by)
-SELECT id, name, mode, 'declared', 'test' FROM auth_core__role WHERE mode = 'administration' AND name = $1`,
+SELECT id, name, mode, 'declared', 'test' FROM auth_core__role WHERE mode = 'administration' AND name = $1
+ON CONFLICT DO NOTHING`,
 		identity.InitialAdministrationRole)
 	require.NoError(t, err)
 
@@ -430,7 +431,7 @@ FROM elitea_runtime.security_audit_outbox
 WHERE event_type = 'ai.elitea.security.v1.admin.access.changed'`).Scan(&locked))
 	require.Equal(t, `["`+identity.InitialAdministrationRole+`"]`, locked)
 
-	report, err := securityaudit.Verify(ctx, pool, securityaudit.SourceOutbox, 0, 1)
+	report, err := securityaudit.VerifyPartitionAcknowledging(ctx, pool, securityaudit.SourceOutbox, securityaudit.PlatformPartitionGUID, 1, nil)
 	require.NoError(t, err)
 	require.Nil(t, report.Break)
 }

@@ -165,6 +165,19 @@ func TestReadAPIScopesFiltersAndPagesAgainstTheLedger(t *testing.T) {
 	if got := idsOf(list(t, r, "/admin/security_signals", url.Values{"project_id": {objectids.ProjectID{}.String()}})); !slices.Equal(got, pick(ids, 5, 6)) {
 		t.Fatalf("central list of the platform partition = %v", got)
 	}
+	// include_platform: alone it is the platform only; with a project it is the project and the platform.
+	if got := idsOf(list(t, r, "/admin/security_signals", url.Values{"include_platform": {"true"}})); !slices.Equal(got, pick(ids, 5, 6)) {
+		t.Fatalf("central list with include_platform alone = %v, want the platform only", got)
+	}
+	if got := idsOf(list(t, r, "/admin/security_signals", url.Values{"project_id": {"00000000-0000-0000-0000-000000000007"}, "include_platform": {"true"}})); !slices.Equal(got, pick(ids, 0, 1, 2, 5, 6)) {
+		t.Fatalf("central list of project 7 with include_platform = %v", got)
+	}
+	if got := idsOf(list(t, r, "/admin/security_signals", url.Values{"project_id": {"00000000-0000-0000-0000-000000000007"}, "include_platform": {"false"}})); !slices.Equal(got, pick(ids, 0, 1, 2)) {
+		t.Fatalf("central list of project 7 with include_platform=false = %v", got)
+	}
+	if got := idsOf(list(t, r, "/admin/security_signals", url.Values{"project_id": {"7"}, "include_platform": {"true"}})); !slices.Equal(got, pick(ids, 5, 6)) {
+		t.Fatalf("a project id that is no GUID with include_platform = %v, want the platform only", got)
+	}
 	for _, foreign := range []string{ids[3], ids[5]} {
 		rec := httptest.NewRecorder()
 		r.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet,

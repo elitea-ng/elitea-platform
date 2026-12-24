@@ -476,7 +476,7 @@ func TestTheViewHalfReadsAndWritesNothing(t *testing.T) {
 		"/identity_providers/administration",
 		"/scim_clients/administration",
 		"/scim_group_bindings/administration",
-		"/scim_group_bindings/administration/project_roles/1",
+		"/scim_group_bindings/administration/project_roles/" + projectOf(1).String(),
 	} {
 		recorder := splitDo(router, http.MethodGet, target, "")
 		if recorder.Code != http.StatusOK {

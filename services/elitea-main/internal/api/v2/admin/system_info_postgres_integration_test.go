@@ -32,7 +32,6 @@ import (
 )
 
 const systemInfoDatabaseURLEnv = "ELITEA_TEST_DATABASE_URL"
-const systemInfoBootstrapSchema = "../../../infra/db/migrations/001_initial.sql"
 
 var systemInfoTemplate string
 

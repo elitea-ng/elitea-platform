@@ -91,8 +91,8 @@ CREATE TABLE IF NOT EXISTS public.auth_core__project_role_permission (id serial 
 		t.Fatal(err)
 	}
 	ref := wire.Reference()
-	w.exec(`INSERT INTO elitea_runtime.execution_captured_definitions(resource_project_id,application_id,version_id,definition_sha256,definition_bytes,byte_length) VALUES($1,17,19,$2,$3,$4)`, project, ref.SourceDefinitionSHA256, version, len(version))
-	w.exec(`INSERT INTO elitea_runtime.execution_definition_source_refs(source_id,revision,digest_sha256,resource_project_id,actor_id,application_id,version_id,definition_sha256,canonical_wire) VALUES($1,$2,$3,$4,$5,17,19,$6,$7)`, ref.SourceID, int64(ref.Revision), ref.DigestSHA256, project, realPathActor, ref.SourceDefinitionSHA256, wire.CanonicalBytes())
+	w.exec(`INSERT INTO elitea_runtime.execution_captured_definitions(resource_project_id,application_id,version_id,definition_sha256,definition_bytes,byte_length) VALUES($1,'00000000-0000-0000-0000-000000000017','00000000-0000-0000-0000-000000000019',$2,$3,$4)`, project, ref.SourceDefinitionSHA256, version, len(version))
+	w.exec(`INSERT INTO elitea_runtime.execution_definition_source_refs(source_id,revision,digest_sha256,resource_project_id,actor_id,application_id,version_id,definition_sha256,canonical_wire) VALUES($1,$2,$3,$4,$5,'00000000-0000-0000-0000-000000000017','00000000-0000-0000-0000-000000000019',$6,$7)`, ref.SourceID, int64(ref.Revision), ref.DigestSHA256, project, realPathActor, ref.SourceDefinitionSHA256, wire.CanonicalBytes())
 
 	// The execution, its admitted request (the protobuf input naming that
 	// source), the command and a live claim.

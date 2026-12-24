@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signaltest"
 	migrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
@@ -48,5 +49,25 @@ func applySecurityAuditOutbox(t *testing.T, ctx context.Context, pool *pgxpool.P
 	}
 	if _, err := pool.Exec(ctx, text[start:start+end+len("\n$$;")]); err != nil {
 		t.Fatalf("apply the partition key statement of %s: %v", securityAuditGUIDMigration, err)
+	}
+}
+
+// securityLedgerGUIDMigration is the migration of the switch for the signal
+// ledger (ADR-0068): it adds the head column closed_to that a signal append
+// locks, and the GUID columns. signaltest.ApplyLedger applies the ledger as it
+// was before the switch.
+const securityLedgerGUIDMigration = "shared/0433_ledger_guid_chains.sql"
+
+// applySignalLedger builds the signal ledger of a deployment after the switch
+// in the fixture database.
+func applySignalLedger(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	signaltest.ApplyLedger(t, pool)
+	body, err := fs.ReadFile(migrations.Files, securityLedgerGUIDMigration)
+	if err != nil {
+		t.Fatalf("read %s: %v", securityLedgerGUIDMigration, err)
+	}
+	if _, err := pool.Exec(context.Background(), string(body)); err != nil {
+		t.Fatalf("apply %s: %v", securityLedgerGUIDMigration, err)
 	}
 }

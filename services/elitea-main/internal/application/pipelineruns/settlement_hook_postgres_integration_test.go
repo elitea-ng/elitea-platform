@@ -55,7 +55,6 @@ import (
 )
 
 const pipelineRunsDatabaseURLEnv = "ELITEA_TEST_DATABASE_URL"
-const pipelineRunsBootstrapSchema = "../../infra/db/migrations/001_initial.sql"
 
 var pipelineRunsTemplate string
 

@@ -35,13 +35,13 @@ func seedComposed(t *testing.T, pool *pgxpool.Pool, name, agentType, instruction
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	var saved savedVersion
-	if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.applications (name, description, owner_id) VALUES ($1, 'seeded', '00000000-0000-0000-0000-000000000001') RETURNING id`, name).
+	if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.applications (name, description, owner_id, created_at) VALUES ($1, 'seeded', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC') RETURNING id`, name).
 		Scan(&saved.appID); err != nil {
 		t.Fatalf("seed application %s: %v", name, err)
 	}
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, status, author_id, instructions, agent_type)
-VALUES ($1, 'latest', 'draft', 1, $2, $3) RETURNING id`, saved.appID, instructions, agentType).
+INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, status, author_id, instructions, agent_type, created_at)
+VALUES ($1, 'latest', 'draft', 1, $2, $3, now() AT TIME ZONE 'UTC') RETURNING id`, saved.appID, instructions, agentType).
 		Scan(&saved.versionID); err != nil {
 		t.Fatalf("seed version %s: %v", name, err)
 	}

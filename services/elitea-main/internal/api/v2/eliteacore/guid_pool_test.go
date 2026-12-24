@@ -22,14 +22,6 @@ func schemaOf(n int) string {
 	return "p_" + strings.ReplaceAll(projectOf(n).String(), "-", "")
 }
 
-// schemaIDOf is schemaOf for a typed id.
-func schemaIDOf(id objectids.ProjectID) string {
-	return "p_" + strings.ReplaceAll(id.String(), "-", "")
-}
-
-// guidText is the text of an object id the way a route or a column takes it.
-func guidText(id fmt.Stringer) string { return id.String() }
-
 // newConvertedPool is a private database cloned from the converted (GUID)
 // catalog. Project 1 (dbtest.DefaultProject) exists and is the public project;
 // every number in extra is made as a further project.
@@ -45,5 +37,3 @@ func newConvertedPool(t *testing.T, extra ...int) *pgxpool.Pool {
 
 // app is the application id of test number n; appText is its text, for SQL.
 func app(n uint64) objectids.ApplicationID { return objectids.ApplicationIDFromTestNumber(n) }
-
-func appText(n uint64) string { return app(n).String() }

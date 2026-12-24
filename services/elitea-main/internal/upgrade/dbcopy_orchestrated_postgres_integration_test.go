@@ -80,7 +80,7 @@ func (pw *pgWorld) requireOriginal(t *testing.T, orig map[string]string) {
 	var columns int
 	require.NoError(t, app.QueryRow(ctx, `SELECT count(*) FROM information_schema.columns WHERE table_name = 'items' AND column_name = 'converted'`).Scan(&columns))
 	require.Zero(t, columns, "the original has no trace of the conversion")
-	app.Close(ctx)
+	_ = app.Close(ctx)
 }
 
 func (pw *pgWorld) signatures() map[string]string {

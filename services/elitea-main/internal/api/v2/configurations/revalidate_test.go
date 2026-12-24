@@ -82,7 +82,7 @@ func revalidateRequest(t *testing.T, handler *Handler, target string) *httptest.
 func TestRevalidateRefusesWhenNoAdmissionIsComposed(t *testing.T) {
 	handler := NewHandler(revalidateClosedPool(t))
 
-	recorder := revalidateRequest(t, handler, "/revalidate/7/11")
+	recorder := revalidateRequest(t, handler, "/revalidate/00000000-0000-0000-0000-000000000007/11")
 
 	if recorder.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want %d. A build that cannot revalidate must say so.",
@@ -94,7 +94,7 @@ func TestRevalidateRefusesWhenNoAdmissionIsComposed(t *testing.T) {
 func TestRevalidateRefusesWithoutADatabase(t *testing.T) {
 	handler := NewHandler(nil, WithProviderAdmission(&recordingAdmission{}))
 
-	recorder := revalidateRequest(t, handler, "/revalidate/7/11")
+	recorder := revalidateRequest(t, handler, "/revalidate/00000000-0000-0000-0000-000000000007/11")
 
 	if recorder.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusServiceUnavailable)
@@ -120,7 +120,7 @@ func TestRevalidateRefusesAProjectIDThatIsNotAProjectID(t *testing.T) {
 func TestRevalidateDoesNotReportAFailedReadAsAMissingRow(t *testing.T) {
 	handler := NewHandler(revalidateClosedPool(t), WithProviderAdmission(&recordingAdmission{}))
 
-	recorder := revalidateRequest(t, handler, "/revalidate/7/11")
+	recorder := revalidateRequest(t, handler, "/revalidate/00000000-0000-0000-0000-000000000007/11")
 
 	if recorder.Code == http.StatusNotFound {
 		t.Fatal("a failed statement answered 404; absence and failure must not be the same answer")

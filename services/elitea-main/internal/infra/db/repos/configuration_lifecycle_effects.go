@@ -314,9 +314,7 @@ func (r *CurrentConfigurationLifecycleEffectsRepository) ListActiveCurrentProjec
 		}
 	}
 	result := make([]objectids.ProjectID, len(projectIDs))
-	for index, projectID := range projectIDs {
-		result[index] = projectID
-	}
+	copy(result, projectIDs)
 	return result, nil
 }
 

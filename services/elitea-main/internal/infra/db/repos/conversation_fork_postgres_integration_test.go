@@ -13,7 +13,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -343,15 +342,6 @@ func TestForkFromAMessageCopiesTheHistoryUpToAndIncludingIt(t *testing.T) {
 	if pinned || archived {
 		t.Fatalf("pin copied %v, archive copied %v", pinned, archived)
 	}
-}
-
-func mustInt(t *testing.T, text string) int64 {
-	t.Helper()
-	value, err := strconv.ParseInt(text, 10, 64)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return value
 }
 
 func TestForkWithoutAMessageCopiesTheWholeConversation(t *testing.T) {

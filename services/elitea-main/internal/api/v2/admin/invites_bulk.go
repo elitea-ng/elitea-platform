@@ -70,13 +70,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"log/slog"
 	"net/http"
 	"slices"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 )
@@ -315,6 +316,7 @@ func (h *Handler) bulkInvitePair(
 	result.Provisional = provisional != nil && err == nil && added
 	switch {
 	case err != nil:
+		slog.ErrorContext(r.Context(), "admin: a bulk invite pair could not be written", "project", projectID.String(), "user", userID, "err", err)
 		return refuse(bulkInviteOutcomeFailed,
 			fmt.Sprintf("failed to add %s to %s", user.label(), project.name))
 	case added:

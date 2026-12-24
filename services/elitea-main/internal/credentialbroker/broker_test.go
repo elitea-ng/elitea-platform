@@ -559,7 +559,9 @@ func TestBindingAndToolkitDriftAfterAdmissionDenies(t *testing.T) {
 		"binding moved to another version": {func(w *world) {
 			w.bindings.binding.ApplicationVersionID = objectids.V4FromTestNumber[objectids.ApplicationVersionID](5)
 		}, "binding_scope_mismatch"},
-		"binding of another application": {func(w *world) { w.bindings.binding.ApplicationID = objectids.V4FromTestNumber[objectids.ApplicationID](9) }, "binding_scope_mismatch"},
+		"binding of another application": {func(w *world) {
+			w.bindings.binding.ApplicationID = objectids.V4FromTestNumber[objectids.ApplicationID](9)
+		}, "binding_scope_mismatch"},
 		"run of no application": {func(w *world) {
 			w.context.ApplicationID, w.context.ApplicationVersionID = objectids.ApplicationID{}, objectids.ApplicationVersionID{}
 		}, "agent_missing"},

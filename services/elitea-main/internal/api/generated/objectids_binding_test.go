@@ -39,7 +39,7 @@ func TestPathIDsBindWithoutErrorAndNumbersAreUnknown(t *testing.T) {
 func TestQueryIDsBind(t *testing.T) {
 	values := url.Values{"project_id": {"7"}, "ids": {bindGUID, "7"}}
 	var one *objectids.Ref[objectids.ProjectID]
-	if err := runtime.BindQueryParameter("form", true, false, "project_id", values, &one); err != nil {
+	if err := runtime.BindQueryParameterWithOptions("form", true, false, "project_id", values, &one, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"}); err != nil {
 		t.Fatalf("optional: %v", err)
 	}
 	if one == nil {
@@ -49,11 +49,11 @@ func TestQueryIDsBind(t *testing.T) {
 		t.Fatal("a number was a GUID")
 	}
 	var absent *objectids.Ref[objectids.ProjectID]
-	if err := runtime.BindQueryParameter("form", true, false, "missing", values, &absent); err != nil || absent != nil {
+	if err := runtime.BindQueryParameterWithOptions("form", true, false, "missing", values, &absent, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"}); err != nil || absent != nil {
 		t.Fatalf("absent: %v %v", absent, err)
 	}
 	var list []objectids.Ref[objectids.ToolkitID]
-	if err := runtime.BindQueryParameter("form", true, false, "ids", values, &list); err != nil {
+	if err := runtime.BindQueryParameterWithOptions("form", true, false, "ids", values, &list, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"}); err != nil {
 		t.Fatalf("list: %v", err)
 	}
 	if len(list) != 2 {
@@ -71,7 +71,7 @@ func TestQueryIDsBind(t *testing.T) {
 func TestQueryIDsBindNotExploded(t *testing.T) {
 	values := url.Values{"ids": {bindGUID + ",7"}}
 	var list []objectids.Ref[objectids.ToolkitID]
-	if err := runtime.BindQueryParameter("form", false, false, "ids", values, &list); err != nil {
+	if err := runtime.BindQueryParameterWithOptions("form", false, false, "ids", values, &list, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"}); err != nil {
 		t.Fatalf("list: %v", err)
 	}
 	if len(list) != 2 {

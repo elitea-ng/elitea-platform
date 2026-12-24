@@ -457,7 +457,7 @@ WHERE execution_id = $1`, executionID, conversationUUID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(t.Context(), `
-UPDATE chat_conversations SET author_id = $1 WHERE uuid = $2::uuid`,
+UPDATE chat_conversations SET author_id = $1 WHERE id = $2::uuid`,
 		authorID, conversationUUID); err != nil {
 		t.Fatal(err)
 	}
@@ -692,7 +692,7 @@ WHERE execution_id = $1`, executionID, jobActor); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := tx.Exec(t.Context(), `
-UPDATE chat_conversations SET author_id = $1 WHERE uuid = $2::uuid`,
+UPDATE chat_conversations SET author_id = $1 WHERE id = $2::uuid`,
 			ownerID, conversationUUID); err != nil {
 			t.Fatal(err)
 		}

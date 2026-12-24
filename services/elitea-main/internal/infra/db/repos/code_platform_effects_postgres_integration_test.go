@@ -118,7 +118,7 @@ VALUES ($1, 1, 'agent.execute.application.v1', 'bundle-'||$1, 'request', gen_ran
 func (w *effectsWorld) registration(execution, activation, prepared string, project objectids.ProjectID) {
 	w.t.Helper()
 	w.exec(`INSERT INTO elitea_runtime.code_platform_jobs (tenant_id, execution_id, original_generation, activation_sha256, prepared_sha256, policy_sha256, retained_runtime_id, project_id, actor_id, max_calls, max_total_bytes)
-VALUES (($1::uuid)::text, $2, 1, decode($3,'hex'), decode($4,'hex'), decode($5,'hex'), 'runtime-1', $1::int, 11, 8, 65536)`, project, execution, activation, prepared, effectsHex("9"))
+VALUES (($1::uuid)::text, $2, 1, decode($3,'hex'), decode($4,'hex'), decode($5,'hex'), 'runtime-1', $1::uuid, 11, 8, 65536)`, project, execution, activation, prepared, effectsHex("9"))
 }
 
 // call inserts one journal row. Prepared rows carry no dispatch authority.

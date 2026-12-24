@@ -124,6 +124,40 @@ func TestTheCentralAggregateIncludesThePlatformPartition(t *testing.T) {
 	}
 }
 
+func TestTheAggregateTakesIncludePlatform(t *testing.T) {
+	base, _, _, _ := threePartitions(t)
+	store := &aggregateStore{fakeStore: base}
+	r := aggregateRouter(NewHandler(store))
+	window := "?since=" + fixtureTime.Add(-time.Hour).Format(time.RFC3339) + "&until=" + fixtureTime.Add(time.Minute).Format(time.RFC3339)
+	project := "00000000-0000-0000-0000-000000000007"
+	for _, tc := range []struct {
+		query    string
+		hasProj  bool
+		platform bool
+		noMatch  bool
+	}{
+		{"", false, false, false},
+		{"&include_platform=true", false, true, false},
+		{"&project_id=" + project, true, false, false},
+		{"&project_id=" + project + "&include_platform=true", true, true, false},
+		{"&project_id=7&include_platform=true", false, true, false},
+	} {
+		if rec := get(t, r, "/admin/security_signals/aggregates"+window+tc.query); rec.Code != http.StatusOK {
+			t.Fatalf("%q = %d", tc.query, rec.Code)
+		}
+		if len(store.queries) == 0 {
+			t.Fatalf("%q: the store was not asked", tc.query)
+		}
+		last := store.queries[len(store.queries)-1]
+		if (last.ProjectID != nil) != tc.hasProj || last.IncludePlatform != tc.platform || last.NoMatch != tc.noMatch {
+			t.Fatalf("%q: project %v include_platform %v no_match %v", tc.query, last.ProjectID, last.IncludePlatform, last.NoMatch)
+		}
+	}
+	if rec := get(t, r, "/admin/security_signals/aggregates"+window+"&include_platform=maybe"); rec.Code != http.StatusBadRequest {
+		t.Fatalf("include_platform=maybe = %d, want 400", rec.Code)
+	}
+}
+
 func TestTheBucketIsAllowListed(t *testing.T) {
 	base, _, _, _ := threePartitions(t)
 	store := &aggregateStore{fakeStore: base}

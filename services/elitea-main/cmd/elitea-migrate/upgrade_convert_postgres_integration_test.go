@@ -39,7 +39,7 @@ func newConvertFixture(t *testing.T) *convertFixture {
 	ctx := context.Background()
 	admin, err := pgx.Connect(ctx, url)
 	require.NoError(t, err)
-	defer admin.Close(ctx)
+	defer func() { _ = admin.Close(ctx) }()
 	main := upgrade.Database{Role: upgrade.RoleMain, Name: name}
 	_, err = admin.Exec(ctx, `CREATE DATABASE `+pgx.Identifier{main.CopyName()}.Sanitize())
 	require.NoError(t, err)
@@ -199,7 +199,7 @@ func TestAServiceDatabaseOfItsOwnIsConvertedWithTheMap(t *testing.T) {
 	require.NoError(t, err)
 	admin, err := pgx.Connect(ctx, f.dsn)
 	require.NoError(t, err)
-	defer admin.Close(ctx)
+	defer func() { _ = admin.Close(ctx) }()
 	lookup := map[string]string{upgrade.EnvMainDatabaseURL: f.dsn, envUpgradeAdminURL: f.dsn, upgrade.EnvAgentStateURL: f.dsn}
 	pools := map[string]*pgxpool.Pool{}
 	for i, svc := range services {

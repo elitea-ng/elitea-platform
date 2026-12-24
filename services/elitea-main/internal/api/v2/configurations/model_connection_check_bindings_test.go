@@ -23,7 +23,7 @@ import (
 
 func postModelCheckAs(t *testing.T, handler *Handler, user *auth.User, body string) (*httptest.ResponseRecorder, map[string]any) {
 	t.Helper()
-	request := httptest.NewRequest(http.MethodPost, "/check_connection/7/llm_model", strings.NewReader(body))
+	request := httptest.NewRequest(http.MethodPost, "/check_connection/00000000-0000-0000-0000-000000000007/llm_model", strings.NewReader(body))
 	routeContext := chi.NewRouteContext()
 	routeContext.URLParams.Add("projectID", "00000000-0000-0000-0000-000000000007")
 	routeContext.URLParams.Add("configType", "llm_model")
@@ -234,9 +234,9 @@ func TestLLMModelCheck_KeylessPlatformCredentialIsSignedAsThePublicProject(t *te
 		resolved map[string]any
 		want     string
 	}{
-		{"keyless platform credential", keyless, "1"},
-		{"keyed platform credential", platformCredential(), "7"},
-		{"project credential", resolvedOpenAICredential(), "7"},
+		{"keyless platform credential", keyless, "00000000-0000-0000-0000-000000000001"},
+		{"keyed platform credential", platformCredential(), "00000000-0000-0000-0000-000000000007"},
+		{"project credential", resolvedOpenAICredential(), "00000000-0000-0000-0000-000000000007"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

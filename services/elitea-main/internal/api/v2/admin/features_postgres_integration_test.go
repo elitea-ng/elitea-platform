@@ -205,7 +205,7 @@ func TestArrayElementTypesAreEnforced(t *testing.T) {
 		{"a project id that is not integral", "publish_whitelist_project_ids", []any{4.5}},
 		{"a project id that is the text of a number", "publish_whitelist_project_ids", []any{"4"}},
 		{"a project id in upper case", "publish_whitelist_project_ids",
-			[]any{strings.ToUpper(projectOf(4).String())}},
+			[]any{"00000000-0000-4000-8000-00000000ABCD"}},
 		{"the nil GUID", "publish_whitelist_project_ids", []any{"00000000-0000-0000-0000-000000000000"}},
 	}
 	for _, testCase := range cases {

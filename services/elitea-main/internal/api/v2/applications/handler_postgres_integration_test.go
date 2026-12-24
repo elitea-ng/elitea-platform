@@ -35,8 +35,6 @@ import (
 // homeProjectText is the GUID text of the project every test starts with.
 var homeProjectText = dbtest.DefaultProject.String()
 
-const postgresIntegrationDatabaseURL = "ELITEA_TEST_DATABASE_URL"
-
 func newHandlerTestPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pool := dbtest.New(t).Pool

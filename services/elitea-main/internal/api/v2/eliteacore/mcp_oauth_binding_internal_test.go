@@ -176,7 +176,7 @@ func (f *bindingFixture) exchange(t *testing.T, body string) *httptest.ResponseR
 
 func exchangeBody(tokenEndpoint string, extra string) string {
 	return `{"token_endpoint":"` + tokenEndpoint + `","code":"c","redirect_uri":"https://elitea.example/cb",` +
-		`"client_secret":"********","toolkit_id":"19"` + extra + `}`
+		`"client_secret":"********","toolkit_id":"00000000-0000-0000-0000-000000000019"` + extra + `}`
 }
 
 func catalogueEntry(serverURL string) *mcpregistry.PrebuiltServer {

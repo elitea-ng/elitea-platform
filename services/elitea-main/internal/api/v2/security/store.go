@@ -20,15 +20,18 @@ type Query struct {
 	// NoMatch is set when a filter names an id that cannot be a GUID (a number,
 	// say): it answers like an unknown GUID, an empty list, and the store is
 	// not asked.
-	NoMatch       bool
-	ProjectID     *objectids.ProjectID
-	Since, Until  *time.Time
-	Category      string
-	Type          string
-	Severities    []string
-	MinConfidence *int
-	AgentID       *objectids.ApplicationID
-	ActorRole     string
+	NoMatch   bool
+	ProjectID *objectids.ProjectID
+	// IncludePlatform adds the platform partition (the nil GUID) to ProjectID;
+	// with no ProjectID it narrows the read to the platform partition alone.
+	IncludePlatform bool
+	Since, Until    *time.Time
+	Category        string
+	Type            string
+	Severities      []string
+	MinConfidence   *int
+	AgentID         *objectids.ApplicationID
+	ActorRole       string
 	// TriageState is open (new or acknowledged), new, acknowledged,
 	// resolved or false_positive; empty for every state.
 	TriageState string
@@ -119,7 +122,7 @@ SELECT s.id, s.event_id::text, ` + rowProjectSQL + `, s.occurred_at, s.recorded_
  CROSS JOIN LATERAL (SELECT convert_from(s.canonical, 'UTF8')::jsonb AS d) AS c
  CROSS JOIN LATERAL (SELECT ` + triageStateSQL + ` AS state) AS t
  WHERE s.signal_type <> 'chain.epoch_link'
-   AND ($1::uuid IS NULL OR ` + rowProjectSQL + ` = $1)
+   AND (cardinality($1::text[]) = 0 OR ` + rowProjectSQL + `::text = ANY($1::text[]))
    AND ($2::timestamptz IS NULL OR s.occurred_at >= $2)
    AND ($3::timestamptz IS NULL OR s.occurred_at < $3)
    AND ($4::text = '' OR s.category = $4)
@@ -153,7 +156,7 @@ func (s *PostgresStore) List(ctx context.Context, q Query) ([]Record, error) {
 	if severities == nil {
 		severities = []string{}
 	}
-	rows, err := s.pool.Query(ctx, listSQL, q.ProjectID, q.Since, q.Until, q.Category, q.Type,
+	rows, err := s.pool.Query(ctx, listSQL, partitionTexts(q.ProjectID, q.IncludePlatform), q.Since, q.Until, q.Category, q.Type,
 		severities, q.MinConfidence, q.AgentID, q.ActorRole, afterTime, afterID, q.Limit, q.TriageState)
 	if err != nil {
 		return nil, fmt.Errorf("list security signals: %w", err)
@@ -320,4 +323,19 @@ func (s *PostgresStore) AppendReview(ctx context.Context, review NewReview) (Rev
 	}
 	out.CreatedAt = created.UTC().Format(time.RFC3339Nano)
 	return out, nil
+}
+
+// partitionTexts is the partitions a central read covers, as GUID text (the
+// nil GUID is the platform). Empty means every partition: no project and no
+// include_platform. A project reads alone; with include_platform it reads
+// together with the platform; include_platform alone reads the platform only.
+func partitionTexts(project *objectids.ProjectID, includePlatform bool) []string {
+	out := []string{}
+	if project != nil {
+		out = append(out, project.String())
+	}
+	if includePlatform && (project == nil || project.Valid()) {
+		out = append(out, objectids.ProjectID{}.String())
+	}
+	return out
 }

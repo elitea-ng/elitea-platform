@@ -40,7 +40,7 @@ func newWaitHarness(t *testing.T) *waitHarness {
 		t.Fatal(err)
 	}
 	var conversation string
-	if err := h.pool.QueryRow(t.Context(), tq(`SELECT uuid::text FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1`),
+	if err := h.pool.QueryRow(t.Context(), tq(`SELECT id::text FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid`),
 		h.conversationID).Scan(&conversation); err != nil {
 		t.Fatal(err)
 	}

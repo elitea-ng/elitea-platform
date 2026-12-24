@@ -44,7 +44,7 @@ func TestARoleRenameAppendsOneRoleRenamedEvent(t *testing.T) {
 	}
 	event := renamed[0]
 	if event.Action != "admin.access.role_renamed" || event.Subject != "role/administration:reviewers" ||
-		event.Partition != "0" || event.Principal != fmt.Sprintf("user:%d", env.ids[escalationSuper]) ||
+		event.Partition != securityaudit.PlatformPartitionGUID || event.Principal != fmt.Sprintf("user:%d", env.ids[escalationSuper]) ||
 		setOf(event.Access.Before...) != "auditors" || setOf(event.Access.After...) != "reviewers" ||
 		event.Access.Mode != "administration" || len(event.Access.Fields) != 0 {
 		t.Fatalf("event = %+v", event)
@@ -56,7 +56,7 @@ func TestARoleRenameAppendsOneRoleRenamedEvent(t *testing.T) {
 	if got := eventsOfKind(accessEvents(t, env.pool), "role_renamed"); len(got) != 1 {
 		t.Fatalf("role_renamed events = %+v after a same-name rename, want still one", got)
 	}
-	requireChainsVerify(t, env.pool, 0)
+	requireChainsVerify(t, env.pool, securityaudit.PlatformPartitionGUID)
 }
 
 // A central `default` role is renamed with its project copies; the event
@@ -80,7 +80,7 @@ func TestADefaultRoleRenameRecordsTheProjectCopies(t *testing.T) {
 		strings.Join(renamed[0].Access.Fields, ",") != "project_role_copies" {
 		t.Fatalf("role_renamed events = %+v, want one naming the project copies", renamed)
 	}
-	requireChainsVerify(t, pool, 0)
+	requireChainsVerify(t, pool, securityaudit.PlatformPartitionGUID)
 }
 
 // Apply to Projects appends one summary event per role whose project grants
@@ -103,7 +103,7 @@ func TestApplyToProjectsAppendsOneSummaryEventPerRole(t *testing.T) {
 	pushed := eventsOfKind(accessEvents(t, pool), "project_permissions_pushed")
 	var ours []accessEventRow
 	for _, event := range pushed {
-		if event.Partition != "0" || event.Access.Mode != "default" || !strings.HasPrefix(event.Subject, "project_roles/team:") {
+		if event.Partition != securityaudit.PlatformPartitionGUID || event.Access.Mode != "default" || !strings.HasPrefix(event.Subject, "project_roles/team:") {
 			t.Fatalf("push event = %+v, want the platform partition, mode default and a team subject", event)
 		}
 		if event.Subject == "project_roles/team:"+newRole {
@@ -122,7 +122,7 @@ func TestApplyToProjectsAppendsOneSummaryEventPerRole(t *testing.T) {
 	if got := eventsOfKind(accessEvents(t, pool), "project_permissions_pushed"); len(got) != count {
 		t.Fatalf("a sync that changed nothing appended %d events", len(got)-count)
 	}
-	requireChainsVerify(t, pool, 0)
+	requireChainsVerify(t, pool, securityaudit.PlatformPartitionGUID)
 }
 
 // The personal-project matrix save appends one summary event per role it
@@ -141,12 +141,12 @@ func TestAPersonalProjectPushAppendsOneSummaryEventPerRole(t *testing.T) {
 	event := pushed[0]
 	// The second personal project's editor held models.alpha.view, which the
 	// role-map body replaces.
-	if event.Subject != "project_roles/personal:editor" || event.Partition != "0" || event.Access.Mode != "" ||
+	if event.Subject != "project_roles/personal:editor" || event.Partition != securityaudit.PlatformPartitionGUID || event.Access.Mode != "" ||
 		setOf(event.Access.Before...) != "models.alpha.view" || setOf(event.Access.After...) != "models.beta.view" ||
 		strings.Join(event.Access.Fields, ",") != "roles_assigned" {
 		t.Fatalf("event = %+v", event)
 	}
-	requireChainsVerify(t, pool, 0)
+	requireChainsVerify(t, pool, securityaudit.PlatformPartitionGUID)
 }
 
 // A failed append fails the push and the rename: nothing moves.

@@ -39,7 +39,7 @@ func TestDeletingAUserJournalsTheirMemoryCleanupForEveryProject(t *testing.T) {
 	prepareAdminUsersFixture(t, pool)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	if _, err := pool.Exec(ctx, `CREATE TABLE memory_cleanup_probe (project_id bigint, user_id bigint)`); err != nil {
+	if _, err := pool.Exec(ctx, `CREATE TABLE memory_cleanup_probe (project_id uuid, user_id bigint)`); err != nil {
 		t.Fatal(err)
 	}
 	router := adminUsersRouter(admin.NewHandler(pool, admin.WithMemoryUserJournal(probeJournal{})), &auth.User{ID: "1", UserID: "1"})
@@ -52,11 +52,11 @@ func TestDeletingAUserJournalsTheirMemoryCleanupForEveryProject(t *testing.T) {
 		t.Fatalf("POST delete status = %d (body %s)", recorder.Code, recorder.Body.String())
 	}
 	var got string
-	if err := pool.QueryRow(ctx, `SELECT project_id || ':' || user_id FROM memory_cleanup_probe`).Scan(&got); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT project_id::text || ':' || user_id FROM memory_cleanup_probe`).Scan(&got); err != nil {
 		t.Fatalf("no journal row: %v", err)
 	}
-	if want := fmt.Sprintf("0:%d", id); got != want {
-		t.Fatalf("journaled %s, want %s (project 0: every project)", got, want)
+	if want := fmt.Sprintf("%s:%d", objectids.ProjectID{}, id); got != want {
+		t.Fatalf("journaled %s, want %s (the zero project: every project)", got, want)
 	}
 }
 

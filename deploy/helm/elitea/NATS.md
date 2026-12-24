@@ -283,7 +283,7 @@ took `ELITEA_RT_V1_VALIDATE` from 0 to 4 messages.
   `GATEWAY` imports it unmapped. elitea-main publishes one event after it
   commits a change of an `ai_credentials` row or of a project vault; the
   gateway drops the credential cache entries the event names. The payload is
-  JSON of at most 256 bytes, `{"v":1,"owner_project_id":N}` with an optional
+  JSON of at most 256 bytes, `{"v":1,"owner_project_id":"<project GUID>"}` with an optional
   `"configuration_id"`; it never carries a secret value or a secret name.
   Core NATS, at most once: a lost event costs at most one
   `GATEWAY_CREDENTIAL_CACHE_TTL`, and the gateway drops its whole cache when

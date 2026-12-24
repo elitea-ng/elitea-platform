@@ -46,10 +46,10 @@ func TestPublisherWritesContentFreeEvents(t *testing.T) {
 	p.ModelsChanged(ctx, objectids.ProjectIDFromTestNumber(1))
 
 	want := []string{
-		`{"v":1,"owner_project_id":7,"configuration_id":"6f1c2d4e-0000-4000-8000-000000000001"}`,
-		`{"v":1,"owner_project_id":1}`,
-		`{"v":1,"owner_project_id":9}`,
-		`{"v":1,"owner_project_id":1,"models":true}`,
+		`{"v":1,"owner_project_id":"00000000-0000-0000-0000-000000000007","configuration_id":"6f1c2d4e-0000-4000-8000-000000000001"}`,
+		`{"v":1,"owner_project_id":"00000000-0000-0000-0000-000000000001"}`,
+		`{"v":1,"owner_project_id":"00000000-0000-0000-0000-000000000009"}`,
+		`{"v":1,"owner_project_id":"00000000-0000-0000-0000-000000000001","models":true}`,
 	}
 	if len(conn.data) != len(want) {
 		t.Fatalf("published %d events, want %d", len(conn.data), len(want))

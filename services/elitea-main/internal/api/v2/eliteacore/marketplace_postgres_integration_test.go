@@ -121,13 +121,13 @@ func (h *marketplaceHarness) seedAgent(projectID int, name string, tools map[str
 	schema := schemaOf(projectID)
 	agent := seededAgent{projectID: projectID}
 	if err := h.pool.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.applications (name, description, owner_id) VALUES ($1, 'seeded for the marketplace', $2) RETURNING id`, schema),
+INSERT INTO %s.applications (name, description, owner_id, created_at) VALUES ($1, 'seeded for the marketplace', $2, now() AT TIME ZONE 'UTC') RETURNING id`, schema),
 		name, projectOf(projectID)).Scan(&agent.appID); err != nil {
 		h.t.Fatalf("seed application: %v", err)
 	}
 	if err := h.pool.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.application_versions (application_id, name, status, author_id, instructions, agent_type, welcome_message, meta)
-VALUES ($1, 'latest', 'draft', $2, 'summarise the release', 'agent', 'hello', '{"category":"Development"}'::jsonb)
+INSERT INTO %s.application_versions (application_id, name, status, author_id, instructions, agent_type, welcome_message, meta, created_at)
+VALUES ($1, 'latest', 'draft', $2, 'summarise the release', 'agent', 'hello', '{"category":"Development"}'::jsonb, now() AT TIME ZONE 'UTC')
 RETURNING id`, schema), agent.appID, marketplacePublisher).Scan(&agent.versionID); err != nil {
 		h.t.Fatalf("seed application version: %v", err)
 	}

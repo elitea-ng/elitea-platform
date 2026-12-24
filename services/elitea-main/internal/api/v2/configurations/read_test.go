@@ -159,7 +159,7 @@ func TestCurrentConfigurationListRoutePreservesQueryAndResponseContract(t *testi
 
 	request := currentReadRequest(
 		http.MethodGet,
-		"/api/v2/configurations/configurations/007?ids=9,8,9&type=github&type=confluence&section=integration&section=toolkit&offset=not-an-int&limit=25&include_shared=TrUe&shared_offset=-3&shared_limit=bad&query=docs&sort_by=label&sort_order=asc",
+		"/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007?ids=9,8,9&type=github&type=confluence&section=integration&section=toolkit&offset=not-an-int&limit=25&include_shared=TrUe&shared_offset=-3&shared_limit=bad&query=docs&sort_by=label&sort_order=asc",
 		"10.0.0.8:43120",
 	)
 	response := httptest.NewRecorder()

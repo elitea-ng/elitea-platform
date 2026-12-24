@@ -585,32 +585,6 @@ WHERE attrelid = 'p_00000000000000000000000000000001.entity_tool_mapping'::regcl
 	}
 }
 
-// relaxImportLinkToolkitOwner brings the corpus-built toolkit table to the
-// deployed shape in the one respect that blocks this path. See the file header:
-// the bootstrap declares `owner_id INTEGER NOT NULL`, the deployed legacy table
-// has no such column, and the import's toolkit INSERT names no value for it. It
-// is written to tolerate a future migration that removes the divergence, so that
-// the repair of that separate defect does not fail these tests.
-func relaxImportLinkToolkitOwner(t *testing.T, pool *pgxpool.Pool) {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	var notNull bool
-	err := pool.QueryRow(ctx, `
-SELECT attnotnull FROM pg_attribute
-WHERE attrelid = 'p_00000000000000000000000000000001.elitea_tools'::regclass AND attname = 'owner_id' AND NOT attisdropped`).Scan(&notNull)
-	if err != nil {
-		t.Logf("p_00000000000000000000000000000001.elitea_tools has no owner_id column; the corpus now matches the deployed shape (%v)", err)
-		return
-	}
-	if !notNull {
-		return
-	}
-	if _, err := pool.Exec(ctx, `ALTER TABLE p_00000000000000000000000000000001.elitea_tools ALTER COLUMN owner_id DROP NOT NULL`); err != nil {
-		t.Fatalf("relax p_00000000000000000000000000000001.elitea_tools.owner_id: %v", err)
-	}
-}
-
 // assertImportedToolkitReachesTheRun reads the imported version through the
 // projection a run resolves its definition from (ResolveCurrentApplication
 // VersionDetails, the copy of the turn's version block) and requires the

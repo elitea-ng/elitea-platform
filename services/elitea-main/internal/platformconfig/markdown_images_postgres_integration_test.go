@@ -44,33 +44,6 @@ const (
 	markdownImagesBootstrap      = "../infra/db/migrations/001_initial.sql"
 )
 
-// corpusWithout is the migration corpus without the file under test.
-type corpusWithout struct {
-	fs.FS
-	skip string
-}
-
-func (c corpusWithout) Open(name string) (fs.File, error) {
-	if name == c.skip {
-		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrNotExist}
-	}
-	return c.FS.Open(name)
-}
-
-func (c corpusWithout) ReadDir(name string) ([]fs.DirEntry, error) {
-	entries, err := fs.ReadDir(c.FS, name)
-	if err != nil {
-		return nil, err
-	}
-	kept := entries[:0:0]
-	for _, entry := range entries {
-		if name+"/"+entry.Name() != c.skip {
-			kept = append(kept, entry)
-		}
-	}
-	return kept, nil
-}
-
 var (
 	preMarkdownImagesOnce     sync.Once
 	preMarkdownImagesTemplate string

@@ -355,11 +355,15 @@ func TestBucketVerbs_BlockedMemberCannotReadUpdateOrDeleteTheBucket(t *testing.T
 		name    string
 		request func() *http.Request
 	}{
-		{"get", func() *http.Request { return httptest.NewRequest(http.MethodGet, "/buckets/00000000-0000-0000-0000-000000000001/reports", nil) }},
+		{"get", func() *http.Request {
+			return httptest.NewRequest(http.MethodGet, "/buckets/00000000-0000-0000-0000-000000000001/reports", nil)
+		}},
 		{"patch", func() *http.Request {
 			return httptest.NewRequest(http.MethodPatch, "/buckets/00000000-0000-0000-0000-000000000001/reports", bytes.NewBufferString(`{"is_pinned":true}`))
 		}},
-		{"delete", func() *http.Request { return httptest.NewRequest(http.MethodDelete, "/buckets/00000000-0000-0000-0000-000000000001/reports", nil) }},
+		{"delete", func() *http.Request {
+			return httptest.NewRequest(http.MethodDelete, "/buckets/00000000-0000-0000-0000-000000000001/reports", nil)
+		}},
 	}
 	for _, verb := range cases {
 		t.Run(verb.name, func(t *testing.T) {

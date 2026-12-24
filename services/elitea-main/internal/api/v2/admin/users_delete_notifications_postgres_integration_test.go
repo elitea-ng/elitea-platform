@@ -75,11 +75,11 @@ func TestAuthUsersDeleteRemovesTheUsersNotifications(t *testing.T) {
 	other := createPerson(t, pool, "notify-other@autotest.local")
 	third := createPerson(t, pool, "notify-third@autotest.local")
 
-	seen := seedNotification(t, pool, 3, victim, true, `{"message": "seen"}`)
+	seen := seedNotification(t, pool, projectOf(3), victim, true, `{"message": "seen"}`)
 	unseen := seedNotification(t, pool, nil, victim, false, `{"message": "unseen"}`)
-	mention := seedNotification(t, pool, 3, other, false,
+	mention := seedNotification(t, pool, projectOf(3), other, false,
 		`{"sender_user_id": `+strconv.Itoa(victim)+`, "sender": {"id": `+strconv.Itoa(victim)+`, "name": "Victim"}, "conversation_id": "c-1"}`)
-	unrelated := seedNotification(t, pool, 3, other, false,
+	unrelated := seedNotification(t, pool, projectOf(3), other, false,
 		`{"sender_user_id": `+strconv.Itoa(third)+`, "sender": {"id": `+strconv.Itoa(third)+`, "name": "Third"}}`)
 
 	mentionSyncedAt := notificationSyncAt(t, pool, mention)
@@ -129,17 +129,17 @@ func TestAuthUsersDeleteKeepsHeldNotifications(t *testing.T) {
 	projectHeld := createPerson(t, pool, "notify-project@autotest.local")
 	other := createPerson(t, pool, "notify-other2@autotest.local")
 
-	seedNotification(t, pool, 5, held, true, `{}`)
-	seedNotification(t, pool, 3, other, false, `{"sender_user_id": `+strconv.Itoa(held)+`, "sender": {"id": `+strconv.Itoa(held)+`}}`)
-	inHeldProject := seedNotification(t, pool, 7, projectHeld, true, `{}`)
-	elsewhere := seedNotification(t, pool, 8, projectHeld, true, `{}`)
+	seedNotification(t, pool, projectOf(5), held, true, `{}`)
+	seedNotification(t, pool, projectOf(3), other, false, `{"sender_user_id": `+strconv.Itoa(held)+`, "sender": {"id": `+strconv.Itoa(held)+`}}`)
+	inHeldProject := seedNotification(t, pool, projectOf(7), projectHeld, true, `{}`)
+	elsewhere := seedNotification(t, pool, projectOf(8), projectHeld, true, `{}`)
 	// One statement per Exec: pgx prepares a statement that carries arguments.
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALUES ('user', $1, 'case 1', 1)`, held); err != nil {
 		t.Fatalf("place the user hold: %v", err)
 	}
 	if _, err := pool.Exec(context.Background(), `
-INSERT INTO elitea_runtime.legal_holds (scope, project_id, reason, created_by) VALUES ('project', 7, 'case 2', 1)`); err != nil {
+INSERT INTO elitea_runtime.legal_holds (scope, project_guid, reason, created_by) VALUES ('project', $1, 'case 2', 1)`, projectOf(7)); err != nil {
 		t.Fatalf("place the project hold: %v", err)
 	}
 

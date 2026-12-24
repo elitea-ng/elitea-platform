@@ -461,16 +461,16 @@ func seedRoundTripAgent(t *testing.T, pool *pgxpool.Pool) roundTripSeed {
 	// which the statement below writes.
 	var seed roundTripSeed
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.applications (name, description, owner_id)
-VALUES ('round trip agent', 'seeded', '00000000-0000-0000-0000-000000000001') RETURNING id`).Scan(&seed.applicationID); err != nil {
+INSERT INTO p_00000000000000000000000000000001.applications (name, description, owner_id, created_at)
+VALUES ('round trip agent', 'seeded', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&seed.applicationID); err != nil {
 		t.Fatalf("seed application: %v", err)
 	}
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.application_versions
 	(application_id, name, status, agent_type, instructions, welcome_message,
-	 llm_settings, conversation_starters, author_id, meta, pipeline_settings)
+	 llm_settings, conversation_starters, author_id, meta, pipeline_settings, created_at)
 VALUES ($1, 'latest', 'draft', 'openai', 'do the thing', 'hello',
-	'{"model_name": "gpt-4o"}'::jsonb, '["start here"]'::jsonb, $2, '{}'::jsonb, '{}'::jsonb)
+	'{"model_name": "gpt-4o"}'::jsonb, '["start here"]'::jsonb, $2, '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC')
 RETURNING id`, seed.applicationID, importLinkPrincipal).Scan(&seed.versionID); err != nil {
 		t.Fatalf("seed application version: %v", err)
 	}

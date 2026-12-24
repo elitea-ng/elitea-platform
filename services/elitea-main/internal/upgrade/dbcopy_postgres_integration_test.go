@@ -49,7 +49,7 @@ func newPGWorld(t *testing.T) *pgWorld {
 		main: "main_" + id, agent: "agent_" + id, control: "ctl_" + id}
 	ctx := context.Background()
 	conn := w.connect(ctx, "postgres")
-	defer conn.Close(ctx)
+	defer func() { _ = conn.Close(ctx) }()
 	for _, sql := range []string{
 		fmt.Sprintf("CREATE ROLE %s NOLOGIN", w.owner),
 		fmt.Sprintf("CREATE ROLE %s LOGIN PASSWORD '%s'", w.app, pgWorldPassword),
@@ -98,7 +98,7 @@ func (w *pgWorld) exec(database, sql string, args ...any) {
 	w.t.Helper()
 	ctx := context.Background()
 	conn := w.connect(ctx, database)
-	defer conn.Close(ctx)
+	defer func() { _ = conn.Close(ctx) }()
 	_, err := conn.Exec(ctx, sql, args...)
 	require.NoError(w.t, err, sql)
 }
@@ -116,7 +116,7 @@ func (w *pgWorld) signature(database string) string {
 	w.t.Helper()
 	ctx := context.Background()
 	conn := w.connect(ctx, database)
-	defer conn.Close(ctx)
+	defer func() { _ = conn.Close(ctx) }()
 	var sig string
 	require.NoError(w.t, conn.QueryRow(ctx,
 		`SELECT count(*)::text || ':' || coalesce(md5(string_agg(id::text || name, ',' ORDER BY id)), '') FROM items`).Scan(&sig))
@@ -129,7 +129,7 @@ func (w *pgWorld) drop() {
 	if err != nil {
 		return
 	}
-	defer conn.Close(ctx)
+	defer func() { _ = conn.Close(ctx) }()
 	rows, err := conn.Query(ctx, `SELECT datname FROM pg_database WHERE datname LIKE $1`, "%"+w.id+"%")
 	if err == nil {
 		var names []string
@@ -153,7 +153,7 @@ func (w *pgWorld) exists(name string) bool {
 	w.t.Helper()
 	ctx := context.Background()
 	conn := w.connect(ctx, "postgres")
-	defer conn.Close(ctx)
+	defer func() { _ = conn.Close(ctx) }()
 	var has bool
 	require.NoError(w.t, conn.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = $1)`, name).Scan(&has))
 	return has
@@ -164,7 +164,7 @@ func (w *pgWorld) allows(name string) bool {
 	w.t.Helper()
 	ctx := context.Background()
 	conn := w.connect(ctx, "postgres")
-	defer conn.Close(ctx)
+	defer func() { _ = conn.Close(ctx) }()
 	var allow bool
 	require.NoError(w.t, conn.QueryRow(ctx, `SELECT datallowconn FROM pg_database WHERE datname = $1`, name).Scan(&allow))
 	return allow
@@ -225,7 +225,7 @@ func TestProbeLeavesNothingBehindAndTestsTheRights(t *testing.T) {
 		require.False(t, w.exists(name), "a scratch database of a killed probe is dropped")
 	}
 	ctl := w.connect(ctx, "postgres")
-	defer ctl.Close(ctx)
+	defer func() { _ = ctl.Close(ctx) }()
 	var left int
 	require.NoError(t, ctl.QueryRow(ctx, `SELECT count(*) FROM pg_database WHERE datname LIKE 'elitea_upg_probe_%'`).Scan(&left))
 	require.Zero(t, left, "the probe drops its own scratch databases")
@@ -251,7 +251,7 @@ func TestProbeRefusesWhenTheAdminRoleCannotEndTheSessionsThatHoldTheDatabaseNow(
 	// The old servers run: the app role holds a session.
 	session, err := pgx.Connect(ctx, w.dsnAs(w.app, w.main))
 	require.NoError(t, err)
-	defer session.Close(ctx)
+	defer func() { _ = session.Close(ctx) }()
 
 	require.NoError(t, w.copier().Probe(ctx, env()), "with pg_signal_backend the admin role can end it")
 
@@ -306,7 +306,7 @@ func TestGuardRefusesConnectionsAndEndsSessions(t *testing.T) {
 	// An old server holds a session as the app role.
 	session, err := pgx.Connect(ctx, w.dsnAs(w.app, w.main))
 	require.NoError(t, err)
-	defer session.Close(ctx)
+	defer func() { _ = session.Close(ctx) }()
 
 	require.Error(t, c.ProveGuard(ctx, env()), "before the guard the originals accept connections")
 	require.NoError(t, c.Guard(ctx, env()))
@@ -335,7 +335,7 @@ func TestGuardRefusesWhenTheAdminRoleCannotEndTheSessionsOfTheAppRole(t *testing
 
 	session, err := pgx.Connect(ctx, w.dsnAs(w.app, w.main))
 	require.NoError(t, err)
-	defer session.Close(ctx)
+	defer func() { _ = session.Close(ctx) }()
 
 	err = w.copier().Guard(ctx, env())
 	require.ErrorIs(t, err, upgrade.ErrRefused)
@@ -360,7 +360,7 @@ func TestCopyIsAFullCopyWithTheAclAndTheSettings(t *testing.T) {
 		require.True(t, w.allows(d.CopyName()), "the copy accepts connections: the conversion works on it")
 	}
 	conn := w.connect(ctx, "postgres")
-	defer conn.Close(ctx)
+	defer func() { _ = conn.Close(ctx) }()
 	for _, d := range w.databases() {
 		var origACL, copyACL, origOwner, copyOwner, origLimit, copyLimit, origComment, copyComment any
 		q := func(name string, acl, owner, limit, comment *any) {
@@ -388,7 +388,7 @@ SELECT coalesce(string_agg(array_to_string(s.setconfig, ';'), '|' ORDER BY s.set
 	// The app role can connect to the copy as it can to the original.
 	app, err := pgx.Connect(ctx, w.dsnAs(w.app, w.main+"_guid_new"))
 	require.NoError(t, err)
-	app.Close(ctx)
+	_ = app.Close(ctx)
 	// A role that the ACL does not name cannot connect to the original, and so
 	// not to the copy: the revoke of PUBLIC came with it.
 	w.exec("postgres", fmt.Sprintf("CREATE ROLE oth_%s LOGIN PASSWORD '%s'", w.id, pgWorldPassword))
@@ -445,7 +445,7 @@ func TestReturnLeavesTheOriginalAsItWas(t *testing.T) {
 	before := map[string]string{w.main: w.signature(w.main), w.agent: w.signature(w.agent)}
 	connLimit := func(name string) int {
 		conn := w.connect(ctx, "postgres")
-		defer conn.Close(ctx)
+		defer func() { _ = conn.Close(ctx) }()
 		var n int
 		require.NoError(t, conn.QueryRow(ctx, `SELECT datconnlimit FROM pg_database WHERE datname = $1`, name).Scan(&n))
 		return n
@@ -471,7 +471,7 @@ func TestReturnLeavesTheOriginalAsItWas(t *testing.T) {
 	// The app role connects again, as it did.
 	app, err := pgx.Connect(ctx, w.dsnAs(w.app, w.main))
 	require.NoError(t, err)
-	app.Close(ctx)
+	_ = app.Close(ctx)
 
 	// A second return does the same and fails on nothing.
 	require.NoError(t, c.Allow(ctx, env()))
@@ -490,10 +490,10 @@ func TestReturnEndsACopyThatIsStillBeingMade(t *testing.T) {
 	// A session on the original keeps CREATE DATABASE waiting (PostgreSQL waits a
 	// few seconds for other sessions on the template before it gives up).
 	blocker := w.connect(ctx, w.main)
-	defer blocker.Close(ctx)
+	defer func() { _ = blocker.Close(ctx) }()
 	admin, err := pgx.Connect(ctx, w.dsnAs(w.admin, w.control))
 	require.NoError(t, err)
-	defer admin.Close(ctx)
+	defer func() { _ = admin.Close(ctx) }()
 	created := make(chan error, 1)
 	go func() {
 		_, err := admin.Exec(ctx, fmt.Sprintf("CREATE DATABASE %s TEMPLATE %s OWNER %s", pgx.Identifier{w.main + "_guid_new"}.Sanitize(), pgx.Identifier{w.main}.Sanitize(), w.owner))
@@ -625,7 +625,7 @@ func TestSwapRenamesTheOriginalsAndTheCopiesAndOpensTheNewDatabases(t *testing.T
 	require.Equal(t, origAgent, w.signatureOfPre(w.agent))
 	app, err := pgx.Connect(ctx, w.dsnAs(w.app, w.main))
 	require.NoError(t, err, "the ACL came with the copy: the app role connects to the new database")
-	app.Close(ctx)
+	_ = app.Close(ctx)
 
 	// Again, as after a kill: nothing is left to do and nothing fails.
 	require.NoError(t, c.Swap(ctx, env()))

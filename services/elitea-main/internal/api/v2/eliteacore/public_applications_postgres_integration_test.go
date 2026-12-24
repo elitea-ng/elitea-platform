@@ -45,7 +45,7 @@ func seedPublicCatalogueAgent(
 
 	var appID int
 	if err := pool.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.applications (name, description, owner_id) VALUES ($1, $2, '00000000-0000-0000-0000-000000000001') RETURNING id`, schema),
+INSERT INTO %s.applications (name, description, owner_id, created_at) VALUES ($1, $2, '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC') RETURNING id`, schema),
 		name, description).Scan(&appID); err != nil {
 		t.Fatalf("seed application %q: %v", name, err)
 	}
@@ -58,8 +58,8 @@ INSERT INTO %s.applications (name, description, owner_id) VALUES ($1, $2, '00000
 		t.Fatalf("marshal meta: %v", err)
 	}
 	if _, err := pool.Exec(ctx, fmt.Sprintf(`
-INSERT INTO %s.application_versions (application_id, name, status, author_id, agent_type, meta)
-VALUES ($1, 'latest', 'published', 1, $2, $3::jsonb)`, schema), appID, agentType, string(encodedMeta)); err != nil {
+INSERT INTO %s.application_versions (application_id, name, status, author_id, agent_type, meta, created_at)
+VALUES ($1, 'latest', 'published', 1, $2, $3::jsonb, now() AT TIME ZONE 'UTC')`, schema), appID, agentType, string(encodedMeta)); err != nil {
 		t.Fatalf("seed published version for %q: %v", name, err)
 	}
 	return appID

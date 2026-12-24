@@ -501,7 +501,7 @@ func TestMarkConversationReadRoute(t *testing.T) {
 	router.Put("/{projectID}/{conversationID}", handler.MarkRead)
 	call := func(caller, conversation, body string) (int, map[string]any) {
 		t.Helper()
-		request := httptest.NewRequest(http.MethodPut, "/1/"+conversation, strings.NewReader(body))
+		request := httptest.NewRequest(http.MethodPut, "/00000000-0000-0000-0000-000000000001/"+conversation, strings.NewReader(body))
 		request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{UserID: caller}))
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, request)

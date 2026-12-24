@@ -122,7 +122,7 @@ func convertedMaterial() (string, error) {
 				return "", fmt.Errorf("dbtest: read %s: %w", path, err)
 			}
 			rel, _ := filepath.Rel(module, path)
-			fmt.Fprintf(hash, "%s %d\n", filepath.ToSlash(rel), len(content))
+			_, _ = fmt.Fprintf(hash, "%s %d\n", filepath.ToSlash(rel), len(content))
 			hash.Write(content)
 		}
 	}

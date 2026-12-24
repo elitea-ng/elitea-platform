@@ -63,7 +63,7 @@ func TestAStoredToolkitCredentialIsCheckedWithTheRedeemedSecret(t *testing.T) {
 		WithToolkitConnectionChecker(checker),
 	)
 
-	result, status := handler.checkStoredRow(context.Background(), "7", sealedToolkitCredentialRow())
+	result, status := handler.checkStoredRow(context.Background(), "00000000-0000-0000-0000-000000000007", sealedToolkitCredentialRow())
 
 	if status != http.StatusOK || !result.Success {
 		t.Fatalf("status = %d success = %v, want %d and true", status, result.Success, http.StatusOK)
@@ -97,7 +97,7 @@ func TestAStoredToolkitCredentialTheProviderRefusesIsReportedAsAuthFailed(t *tes
 		WithToolkitConnectionChecker(checker),
 	)
 
-	result, status := handler.checkStoredRow(context.Background(), "7", sealedToolkitCredentialRow())
+	result, status := handler.checkStoredRow(context.Background(), "00000000-0000-0000-0000-000000000007", sealedToolkitCredentialRow())
 
 	if status != http.StatusBadRequest || result.Success {
 		t.Fatalf("a refusal must be 400 with success false, got %d %+v", status, result)
@@ -121,7 +121,7 @@ func TestAStoredToolkitCredentialThatDoesNotResolveIsNeverProbed(t *testing.T) {
 		WithToolkitConnectionChecker(checker),
 	)
 
-	result, status := handler.checkStoredRow(context.Background(), "7", sealedToolkitCredentialRow())
+	result, status := handler.checkStoredRow(context.Background(), "00000000-0000-0000-0000-000000000007", sealedToolkitCredentialRow())
 
 	if status != http.StatusBadRequest || result.Success {
 		t.Fatalf("an unresolvable row must refuse, got %d %+v", status, result)
@@ -145,7 +145,7 @@ func TestAStoredToolkitCheckWithoutItsDependenciesRefusesAndDoesNotPanic(t *test
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
 			handler := storedCheckHandler(testCase.opts...)
-			result, status := handler.checkStoredRow(context.Background(), "7", sealedToolkitCredentialRow())
+			result, status := handler.checkStoredRow(context.Background(), "00000000-0000-0000-0000-000000000007", sealedToolkitCredentialRow())
 			if result.Success || status != http.StatusBadRequest {
 				t.Fatalf("an uncomposed check must refuse, got %d %+v", status, result)
 			}

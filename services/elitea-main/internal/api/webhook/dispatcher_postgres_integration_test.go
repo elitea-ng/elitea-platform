@@ -38,7 +38,6 @@ import (
 )
 
 const webhookDatabaseURLEnv = "ELITEA_TEST_DATABASE_URL"
-const webhookBootstrapSchema = "../../infra/db/migrations/001_initial.sql"
 
 var webhookTemplate string
 

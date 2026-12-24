@@ -5,13 +5,15 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	bootstrapschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrations"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
@@ -20,6 +22,20 @@ import (
 
 const editorLifecycleFixtureDatabase = "elitea_it_editor_lifecycle_20261002"
 const editorLifecycleFixtureURL = "ELITEA_EDITOR_TEST_DATABASE_URL"
+
+// editorProjectID is the project of the fixture. It is a version 4 GUID, as a
+// project of a deployment is: the security audit refuses an event of any other
+// project, and an approval writes one. The default project of the converted
+// catalog is not one, so the fixture makes this project beside it.
+var editorProjectID = objectids.V4FromTestNumber[objectids.ProjectID](1)
+
+// editorProject is the project in the canonical text the repositories take, and
+// editorSchema is its tenant schema.
+var (
+	editorProject = editorProjectID.String()
+	editorSchema  = "p_" + strings.ReplaceAll(editorProject, "-", "")
+)
+
 const editorLifecycleFixtureRequired = "ELITEA_REQUIRE_EDITOR_POSTGRES_TEST"
 
 // This fixture never uses the package-wide template or creates/deletes a database.
@@ -114,6 +130,13 @@ func editorLifecyclePostgresPool(t *testing.T) *pgxpool.Pool {
 		if objects != 0 {
 			t.Fatal("refuse a nonempty database without exact private fixture provenance")
 		}
+		// The empty database gets the catalog of a fresh install: the schema, every
+		// migration and the conversion to GUIDs (ADR-0068), built by the command
+		// of dbtest. The marker table is created after it, because the command
+		// takes an empty database.
+		if err := dbtest.BuildConverted(ctx, pool, name); err != nil {
+			t.Fatalf("build the converted catalog: %v", err)
+		}
 		if _, err := pool.Exec(ctx, `CREATE TABLE public.elitea_editor_lifecycle_fixture (id boolean PRIMARY KEY CHECK(id), fingerprint text NOT NULL)`); err != nil {
 			t.Fatal(err)
 		}
@@ -126,20 +149,12 @@ func editorLifecyclePostgresPool(t *testing.T) *pgxpool.Pool {
 			t.Fatal("refuse a different fixture migration/source fingerprint")
 		}
 	}
-	if _, err := migrate.Bootstrap(ctx, pool, bootstrapschema.Initial); err != nil {
-		t.Fatalf("normal bootstrap: %v", err)
-	}
+	dbtest.On(pool).CreateProject(t, editorProjectID, "editor lifecycle")
 	runner := migrate.New(pool, platformmigrations.Files)
-	if err := runner.ApplyShared(ctx); err != nil {
-		t.Fatalf("normal shared migrations: %v", err)
-	}
-	if err := runner.ApplyTenant(ctx, objectids.ProjectIDFromTestNumber(1)); err != nil {
-		t.Fatalf("normal tenant migrations: %v", err)
-	}
 	if err := runner.CheckHead(ctx, migrate.ScopeShared, "platform"); err != nil {
 		t.Fatal(err)
 	}
-	if err := runner.CheckHead(ctx, migrate.ScopeTenant, "1"); err != nil {
+	if err := runner.CheckHead(ctx, migrate.ScopeTenant, editorProject); err != nil {
 		t.Fatal(err)
 	}
 	t.Logf("verified disposable fixture %s PostgreSQL %d; normal migration heads checked", name, version)

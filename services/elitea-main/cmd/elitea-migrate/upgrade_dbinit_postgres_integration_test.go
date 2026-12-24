@@ -34,7 +34,7 @@ func newDbInitDatabase(t *testing.T, baseSchema bool, more ...string) (string, s
 	ctx := context.Background()
 	conn, err := pgx.Connect(ctx, url)
 	require.NoError(t, err)
-	defer conn.Close(ctx)
+	defer func() { _ = conn.Close(ctx) }()
 	for _, stmt := range append(statements, more...) {
 		_, err = conn.Exec(ctx, stmt)
 		require.NoError(t, err)

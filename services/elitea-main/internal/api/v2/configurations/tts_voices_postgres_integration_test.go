@@ -52,7 +52,7 @@ func newTTSVoicesFixture(t *testing.T, lister *fakeVoiceLister) (chi.Router, *pg
 	t.Helper()
 	pool := newGlobalScopePool(t)
 	ctx := context.Background()
-	schema := fmt.Sprintf("%s", schemaOf(globalScopeProject))
+	schema := schemaOf(globalScopeProject)
 
 	credentialData := `{"api_base":"https://example.invalid","api_key":"{{secret.k}}"}`
 	if _, err := pool.Exec(ctx, fmt.Sprintf(`
