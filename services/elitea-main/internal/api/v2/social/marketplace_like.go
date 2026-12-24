@@ -102,8 +102,8 @@ func (h *Handler) admitsMarketplaceLike(r *http.Request) bool {
 	if !ok {
 		return false
 	}
-	id, err := strconv.ParseInt(entityID, 10, 64)
-	if err != nil || id <= 0 {
+	id, ok := objectids.Param[objectids.ObjectID](entityID)
+	if !ok {
 		return false
 	}
 	var admitted bool
