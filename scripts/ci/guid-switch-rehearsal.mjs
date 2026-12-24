@@ -199,6 +199,16 @@ export function renderReport(report) {
   return lines.join("\n");
 }
 
+/** The first agent-state migration of the GUID release: it gives empty project columns the type uuid. */
+export const AGENT_GUID_MIGRATION = 20;
+
+const AGENT_MIGRATIONS = fileURLToPath(new URL("../../services/elitea-main/migrations/agentstate/", import.meta.url));
+
+/** The agent-state files of the release before the GUIDs, in their order. */
+export function oldAgentStateFiles(names) {
+  return names.filter((name) => /^\d{4}_.+\.sql$/.test(name) && Number(name.slice(0, 4)) < AGENT_GUID_MIGRATION).sort();
+}
+
 // ---------------------------------------------------------------------------
 // The run
 
@@ -208,8 +218,9 @@ function run(command, args, options = {}) {
   return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "", started, error: result.error };
 }
 
-function psql(url, { sql, file }) {
-  const args = ["-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", url];
+/** `single` runs a file as one transaction, as the migrate command does (some files lock a table). */
+function psql(url, { sql, file, single }) {
+  const args = ["-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", ...(single ? ["--single-transaction"] : []), url];
   if (file) args.push("-f", file);
   else args.push("-c", sql);
   const r = run("psql", args);
@@ -289,7 +300,18 @@ export async function main(env = process.env) {
     mustRun([]);
     psql(url("prep"), { sql: projectsSql(size) });
     mustRun(["-all-tenants"]);
+  });
+
+  // The agent-state history of this tree makes GUID columns on an empty database.
+  // An older release has numbers there and rows in them, so the tables are made
+  // again from the files before that migration, and the record says the same.
+  step("agent-state schema of the older release", () => {
     mustRun(["-agentstate"]);
+    psql(url("agent"), {
+      sql: `ALTER TABLE elitea_runtime.schema_migrations SET SCHEMA public; DROP SCHEMA elitea_runtime CASCADE; DELETE FROM public.schema_migrations WHERE version >= ${AGENT_GUID_MIGRATION}`,
+    });
+    for (const name of oldAgentStateFiles(fs.readdirSync(AGENT_MIGRATIONS))) psql(url("agent"), { file: path.join(AGENT_MIGRATIONS, name), single: true });
+    psql(url("agent"), { sql: "ALTER TABLE public.schema_migrations SET SCHEMA elitea_runtime" });
   });
 
   step("test data", () => {
@@ -311,6 +333,13 @@ export async function main(env = process.env) {
   step("snapshot (copy of the database)", () => {
     psql(admin, { sql: `CREATE DATABASE ${names.snap} TEMPLATE ${names.prep}` });
     psql(admin, { sql: `CREATE DATABASE ${names.agentSnap} TEMPLATE ${names.agent}` });
+  });
+
+  // As in the upgrade: the history of this release first, then the switch.
+  step("agent-state history of this release", () => {
+    mustRun(["-agentstate"]);
+    const kept = psql(url("agent"), { sql: "SELECT count(*) || ' ' || min(pg_typeof(project_id)::text) FROM elitea_runtime.sandbox_jobs" });
+    check("the history keeps the sandbox receipts, with their numbers", kept === `${size.projects} integer`, kept);
   });
 
   const switchFlags = ["-no-budget-counters", "-public-project", "1"];
@@ -387,6 +416,10 @@ export async function main(env = process.env) {
     check("an outbound webhook names its project by GUID", UUID_V4.test(q(`SELECT project_id FROM public.webhooks LIMIT 1`)), "");
     check("the vault rows are named after the GUID of the project", q(`SELECT count(*) FROM centry.secrets_key WHERE id ~ '^project-[0-9]+$'`) === "0", "a vault row is still named after a number");
     check("the agent worker's sessions are gone", psql(url("agent"), { sql: `SELECT count(*) FROM elitea_runtime.agent_sessions` }) === "0", "");
+    check("the sandbox receipts are kept and name their project by GUID", (() => {
+      const receipts = psql(url("agent"), { sql: `SELECT string_agg(tenant_id, ',' ORDER BY job_key) FROM elitea_runtime.sandbox_jobs WHERE tenant_id = project_id::text` });
+      return receipts === Array.from({ length: size.projects }, (_, i) => projectGuid[String(i + 1)]).join(",");
+    })(), "a receipt is missing or names another project");
     check("the helper tables are gone and the record of the run stays", q(`SELECT (to_regclass('elitea_switch.guid_map') IS NULL) AND (to_regclass('elitea_switch.run') IS NOT NULL)`) === "t", "");
   });
 

@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
+import { readdirSync } from "node:fs";
 import { test } from "node:test";
 
 import {
   KNOWN_DIFFERENCES,
   formatSeconds,
   mappingProblems,
+  oldAgentStateFiles,
   parseMapping,
   parseStepLog,
   renderReport,
@@ -14,6 +16,13 @@ import {
   unknownDifferences,
   withDatabase,
 } from "./guid-switch-rehearsal.mjs";
+
+test("the older agent-state history stops before the migration that makes GUID columns", () => {
+  const files = oldAgentStateFiles(readdirSync(new URL("../../services/elitea-main/migrations/agentstate/", import.meta.url)));
+  assert.equal(files.length, 19);
+  assert.match(files[0], /^0001_/);
+  assert.ok(!files.some((name) => name.includes("project_guid_columns")));
+});
 
 const G1 = "0e9b5fce-0b65-4fcd-a2c7-b0c63990a542";
 const G2 = "ae970a4c-5609-45e6-9e3f-110c347e87cc";

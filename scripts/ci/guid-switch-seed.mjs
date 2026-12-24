@@ -296,7 +296,7 @@ export function projectsSql(size) {
   );
 }
 
-/** Rows for the agent-state database: one session and its writer per project, as numbers. */
+/** Rows for the agent-state database: one session, its writer and one sandbox receipt per project, as numbers. */
 export function agentStateSql(size) {
   const s = normalize(size);
   const key = `p::text, p, p, 'agent.execute.application.v1', 'adk-session.2.0.0.v1', ${ZERO32}, 't' || p, 'a', 'u', 's'`;
@@ -304,7 +304,9 @@ export function agentStateSql(size) {
     `INSERT INTO elitea_runtime.agent_session_writers (tenant_id, resource_project_id, projection_project_id, capability_id, session_family, definition_digest, thread_id, app_name, user_id, session_id, writer_claim_id, writer_execution_id, writer_generation, writer_claim_attempt, writer_lease_epoch, writer_claimed_at)\n` +
     `SELECT ${key}, 'c', 'e', 1, 1, 1, now() FROM generate_series(1, ${s.projects}) p;\n` +
     `INSERT INTO elitea_runtime.agent_sessions (tenant_id, resource_project_id, projection_project_id, capability_id, session_family, definition_digest, thread_id, app_name, user_id, session_id)\n` +
-    `SELECT ${key} FROM generate_series(1, ${s.projects}) p;\n`
+    `SELECT ${key} FROM generate_series(1, ${s.projects}) p;\n` +
+    `INSERT INTO elitea_runtime.sandbox_jobs (tenant_id, project_id, job_key, request_digest)\n` +
+    `SELECT p::text, p, decode(lpad(to_hex(p), 64, '0'), 'hex'), ${ZERO32} FROM generate_series(1, ${s.projects}) p;\n`
   );
 }
 

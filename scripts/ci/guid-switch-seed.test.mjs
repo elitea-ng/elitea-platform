@@ -64,9 +64,10 @@ test("projects are added from 2 on, with their tenant schemas", () => {
   assert.match(sql, /create_tenant_schema\('p_' \|\| g\)/);
 });
 
-test("the agent worker's rows are numbers, one writer and one session for every project", () => {
+test("the agent worker's rows are numbers, one writer, one session and one sandbox receipt for every project", () => {
   const sql = agentStateSql({ projects: 3 });
   assert.match(sql, /agent_session_writers/);
   assert.match(sql, /INTO elitea_runtime\.agent_sessions/);
-  assert.equal(sql.match(/generate_series\(1, 3\)/g).length, 2);
+  assert.match(sql, /INTO elitea_runtime\.sandbox_jobs/);
+  assert.equal(sql.match(/generate_series\(1, 3\)/g).length, 3);
 });

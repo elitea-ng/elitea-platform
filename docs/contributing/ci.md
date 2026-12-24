@@ -407,7 +407,7 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
   switch to GUIDs. It runs only for a change of the switch code (the path list is in `tier-paths.json`: the
   command, `internal/guidswitch`, `internal/guids`, the id list, `tenantschema` and the two scripts) and only in
   the heavy tier. `scripts/ci/guid-switch-rehearsal.mjs` makes a database with the schema of this tree (every id
-  is still a number), fills it with `scripts/ci/guid-switch-seed.mjs` (several projects with the same object
+  is still a number) and an agent-state database of the release before the GUIDs, fills them with `scripts/ci/guid-switch-seed.mjs` (several projects with the same object
   numbers, agents and versions, toolkits, skills, chats, triggers, schedules, webhooks, Marketplace listings,
   open and paused runs, legal holds, audit rows, the budget ledger), takes a snapshot (a template copy), runs
   `elitea-migrate switch -check` and `-confirm-switch`, checks the result, compares the catalog with a fresh
