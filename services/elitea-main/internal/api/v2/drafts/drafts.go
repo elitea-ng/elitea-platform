@@ -75,12 +75,12 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2predict "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/predict"
 	v2skills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -141,7 +141,7 @@ type SkillsReader interface {
 
 // SkillVersionReader reads one version within its owning project and skill.
 type SkillVersionReader interface {
-	GetVersion(context.Context, string, string, string) (v2skills.Skill, error)
+	GetVersion(ctx context.Context, projectID string, skillID objectids.SkillID, versionID objectids.SkillVersionID) (v2skills.Skill, error)
 }
 
 // WithSkillVersions enables skill edit drafts.
@@ -222,8 +222,10 @@ type skillDraftRequest struct {
 	UserDescription string       `json:"user_description"`
 	LLMSettings     *llmSettings `json:"llm_settings"`
 	// SkillID and VersionID select one stored skill version together.
-	SkillID   json.RawMessage `json:"skill_id"`
-	VersionID json.RawMessage `json:"version_id"`
+	// SkillID and VersionID select an existing skill version to revise. A number
+	// or other text fails to decode, like any malformed body.
+	SkillID   objectids.SkillID        `json:"skill_id"`
+	VersionID objectids.SkillVersionID `json:"version_id"`
 }
 
 type applicationDraftRequest struct {
@@ -310,17 +312,12 @@ func (h *Handler) GenerateSkillDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	prompt := skillDraftSystemPrompt
-	if present(body.SkillID) != present(body.VersionID) {
+	if body.SkillID.IsZero() != body.VersionID.IsZero() {
 		writeError(w, http.StatusBadRequest, "skill_id and version_id must be supplied together")
 		return
 	}
-	if present(body.SkillID) {
-		skillID, skillErr := draftID(body.SkillID)
-		versionID, versionErr := draftID(body.VersionID)
-		if skillErr != nil || versionErr != nil {
-			writeError(w, http.StatusBadRequest, "skill_id and version_id must be positive integers")
-			return
-		}
+	if !body.SkillID.IsZero() {
+		skillID, versionID := body.SkillID, body.VersionID
 		if h.skillVersions == nil {
 			writeError(w, http.StatusServiceUnavailable, "skill version reader is not configured")
 			return
@@ -784,21 +781,6 @@ func callerUserID(ctx context.Context) string {
 		return user.UserID
 	}
 	return user.ID
-}
-
-// draftID accepts numeric and string IDs without float conversion.
-func draftID(raw json.RawMessage) (string, error) {
-	value := strings.TrimSpace(string(raw))
-	if strings.HasPrefix(value, "\"") {
-		if err := json.Unmarshal(raw, &value); err != nil {
-			return "", err
-		}
-	}
-	id, err := strconv.ParseInt(value, 10, 32)
-	if err != nil || id <= 0 {
-		return "", errors.New("invalid ID")
-	}
-	return strconv.FormatInt(id, 10), nil
 }
 
 // WithPermissions enables the detail permission check before stored skill reads.

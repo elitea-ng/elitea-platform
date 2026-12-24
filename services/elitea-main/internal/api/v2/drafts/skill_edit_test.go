@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	draftsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/drafts"
 	skillsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -17,12 +18,14 @@ import (
 )
 
 type draftVersionReader struct {
-	project, skill, version string
-	calls                   int
-	err                     error
+	project string
+	skill   objectids.SkillID
+	version objectids.SkillVersionID
+	calls   int
+	err     error
 }
 
-func (r *draftVersionReader) GetVersion(_ context.Context, project, skill, version string) (skillsapi.Skill, error) {
+func (r *draftVersionReader) GetVersion(_ context.Context, project string, skill objectids.SkillID, version objectids.SkillVersionID) (skillsapi.Skill, error) {
 	r.project, r.skill, r.version = project, skill, version
 	r.calls++
 	return skillsapi.Skill{Name: "stored-name", Description: "Stored description", Instructions: "Selected version rules", Tags: []string{"selected"}}, r.err
@@ -36,8 +39,8 @@ func TestSkillEditUsesScopedSelectedVersionAndSourceContract(t *testing.T) {
 	mux.Use(draftActor)
 	mux.Post("/draft/{projectID}", h.GenerateSkillDraft)
 	response := httptest.NewRecorder()
-	mux.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/draft/7", strings.NewReader(`{"user_description":"Improve clarity", "skill_id":3,"version_id":"12"}`)))
-	if response.Code != http.StatusOK || reader.project != "7" || reader.skill != "3" || reader.version != "12" {
+	mux.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/draft/7", strings.NewReader(`{"user_description":"Improve clarity", "skill_id":"00000000-0000-0000-0000-000000000003","version_id":"00000000-0000-0000-0000-000000000012"}`)))
+	if response.Code != http.StatusOK || reader.project != "7" || reader.skill != objectids.SkillIDFromTestNumber(3) || reader.version != objectids.SkillVersionIDFromTestNumber(12) {
 		t.Fatalf("response=%d reader=%+v", response.Code, reader)
 	}
 	prompt := completer.got.Messages[0].Content
@@ -57,13 +60,14 @@ func TestSkillEditValidationAndSafeReadFailures(t *testing.T) {
 		err           error
 		status, reads int
 	}{
-		{"half pair", `"skill_id":3`, nil, 400, 0},
-		{"zero", `"skill_id":0,"version_id":2`, nil, 400, 0},
-		{"fraction", `"skill_id":3.5,"version_id":2`, nil, 400, 0},
-		{"bool", `"skill_id":true,"version_id":2`, nil, 400, 0},
-		{"overflow", `"skill_id":2147483648,"version_id":2`, nil, 400, 0},
-		{"missing", `"skill_id":3,"version_id":2`, apierr.NotFound("private stored name"), 404, 1},
-		{"database", `"skill_id":3,"version_id":2`, errors.New("password=private"), 500, 1},
+		{"half pair", `"skill_id":"00000000-0000-0000-0000-000000000003"`, nil, 400, 0},
+		{"a number", `"skill_id":3,"version_id":"00000000-0000-0000-0000-000000000002"`, nil, 400, 0},
+		{"a number as text", `"skill_id":"3","version_id":"00000000-0000-0000-0000-000000000002"`, nil, 400, 0},
+		{"upper case", `"skill_id":"00000000-0000-0000-0000-00000000000A","version_id":"00000000-0000-0000-0000-000000000002"`, nil, 400, 0},
+		{"the nil GUID", `"skill_id":"00000000-0000-0000-0000-000000000000","version_id":"00000000-0000-0000-0000-000000000002"`, nil, 400, 0},
+		{"bool", `"skill_id":true,"version_id":"00000000-0000-0000-0000-000000000002"`, nil, 400, 0},
+		{"missing", `"skill_id":"00000000-0000-0000-0000-000000000003","version_id":"00000000-0000-0000-0000-000000000002"`, apierr.NotFound("private stored name"), 404, 1},
+		{"database", `"skill_id":"00000000-0000-0000-0000-000000000003","version_id":"00000000-0000-0000-0000-000000000002"`, errors.New("password=private"), 500, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reader := &draftVersionReader{err: tc.err}

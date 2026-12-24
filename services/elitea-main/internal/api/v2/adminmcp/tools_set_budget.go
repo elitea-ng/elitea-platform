@@ -126,7 +126,7 @@ type BudgetDeps struct {
 }
 
 const budgetInputSchema = `{"type":"object","properties":{` +
-	`"project_id":{"type":"integer","minimum":1,"description":"The project whose budget to set."},` +
+	`"project_id":{"type":"string","format":"uuid","description":"The GUID of the project whose budget to set."},` +
 	`"user_id":{"type":"integer","minimum":1,"description":"Set the budget of this member inside the project, not the project's own. Needs project_id."},` +
 	`"monthly_limit":{"type":["number","null"],"minimum":0,"description":"The ceiling in USD a month, at most two decimals. null removes the ceiling. Left out, the stored limit stays."},` +
 	`"enabled":{"type":"boolean","description":"false exempts the scope from its limit on purpose. Left out, the stored value stays."},` +
@@ -182,6 +182,24 @@ var limitPattern = regexp.MustCompile(`^[0-9]{1,10}(\.[0-9]{1,2})?$`)
 
 const maxID = 2147483647
 
+// badProjectID says that project_id is given and is not the GUID of a project:
+// a number, other text, the nil GUID. The decoder refuses all of them, and the
+// refusal names the argument instead of the whole call.
+func badProjectID(arguments json.RawMessage) bool {
+	var probe struct {
+		ProjectID json.RawMessage `json:"project_id"`
+	}
+	if json.Unmarshal(arguments, &probe) != nil {
+		return false
+	}
+	given := bytes.TrimSpace(probe.ProjectID)
+	if len(given) == 0 || string(given) == "null" {
+		return false
+	}
+	var id objectids.ProjectID
+	return json.Unmarshal(given, &id) != nil
+}
+
 // parseBudgetInput reads and checks the arguments. The error names the argument
 // that is refused, from a closed set, never a value.
 func parseBudgetInput(arguments json.RawMessage) (budgetInput, error) {
@@ -189,11 +207,12 @@ func parseBudgetInput(arguments json.RawMessage) (budgetInput, error) {
 	decoder := json.NewDecoder(bytes.NewReader(arguments))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&in); err != nil {
+		if badProjectID(arguments) {
+			return in, &ArgumentError{Argument: "project_id"}
+		}
 		return in, &ArgumentError{}
 	}
 	switch {
-	case in.ProjectID != nil && (*in.ProjectID < 1 || *in.ProjectID > maxID):
-		return in, &ArgumentError{Argument: "project_id"}
 	case in.UserID != nil && (*in.UserID < 1 || *in.UserID > maxID || in.ProjectID == nil):
 		return in, &ArgumentError{Argument: "user_id"}
 	case in.SoftAlertPct != nil && (*in.SoftAlertPct < 1 || *in.SoftAlertPct > 100):
@@ -245,7 +264,7 @@ func (d BudgetDeps) plan(ctx context.Context, user auth.User, arguments json.Raw
 	if invalid != nil {
 		return d.Runner.Run(ctx, person, steprunner.Step{
 			Tool: ToolPlanSetBudget, View: "arguments", Route: projectBudgetRoute, Method: http.MethodPut, Plan: true,
-			Entries: planEntries(in)[:1], Arguments: arguments, ProjectID: objectids.ProjectIDFromInt64(projectArg(in)),
+			Entries: planEntries(in)[:1], Arguments: arguments, ProjectID: projectArg(in),
 		}, func(context.Context, steprunner.Facts) (steprunner.Outcome, error) {
 			return steprunner.Outcome{}, invalid
 		})
@@ -257,7 +276,7 @@ func (d BudgetDeps) plan(ctx context.Context, user auth.User, arguments json.Raw
 	// by the same function inside the step, before anything is read.
 	return d.Runner.Run(ctx, person, steprunner.Step{
 		Tool: ToolPlanSetBudget, View: "plan", Route: entries[0].Pattern, Method: http.MethodPut, Plan: true,
-		Entries: entries[:1], Arguments: arguments, Ref: ref, ProjectID: objectids.ProjectIDFromInt64(projectArg(in)),
+		Entries: entries[:1], Arguments: arguments, Ref: ref, ProjectID: projectArg(in),
 	}, func(ctx context.Context, facts steprunner.Facts) (steprunner.Outcome, error) {
 		if !d.writes(ctx) {
 			return steprunner.Outcome{}, writesOff()
@@ -277,11 +296,11 @@ func (d BudgetDeps) plan(ctx context.Context, user auth.User, arguments json.Raw
 }
 
 // projectArg is the project the call names, for the audit row.
-func projectArg(in budgetInput) int64 {
+func projectArg(in budgetInput) objectids.ProjectID {
 	if in.ProjectID == nil {
-		return 0
+		return objectids.ProjectID{}
 	}
-	return (*in.ProjectID).Int64()
+	return *in.ProjectID
 }
 
 // admitPlanEntry runs the admission function, as a plan of the entry, for an
@@ -331,7 +350,7 @@ func planEntries(in budgetInput) []adminaccess.Action {
 // budgetParams is what a step keeps while its plan is open: the target and the
 // body the PUT will be given, which names no secret.
 type budgetParams struct {
-	ProjectID objectids.ProjectID `json:"project_id,omitempty"`
+	ProjectID objectids.ProjectID `json:"project_id,omitzero"`
 	UserID    int64               `json:"user_id,omitempty"`
 	Body      json.RawMessage     `json:"body,omitempty"`
 	// Base is the state hash of the row the plan was built from (the row the
@@ -400,7 +419,7 @@ func budgetTarget(in budgetInput) plans.Target {
 	if in.ProjectID == nil {
 		return plans.Target{Name: "budget alert defaults"}
 	}
-	target := plans.Target{Name: fmt.Sprintf("project %d", *in.ProjectID)}
+	target := plans.Target{Name: fmt.Sprintf("project %s", *in.ProjectID)}
 	if in.AlertDefaults == nil {
 		one := 1
 		target.Projects = &one
@@ -604,11 +623,11 @@ func authoredParts(row budgets.Authored) []string {
 }
 
 func projectHash(projectID objectids.ProjectID, row budgets.Authored) string {
-	return stateHash(KindBudgetProject, append([]string{strconv.FormatInt(projectID.Int64(), 10)}, authoredParts(row)...)...)
+	return stateHash(KindBudgetProject, append([]string{projectID.String()}, authoredParts(row)...)...)
 }
 
 func memberHash(projectID objectids.ProjectID, userID int64, row budgets.Authored) string {
-	return stateHash(KindBudgetMember, append([]string{strconv.FormatInt(projectID.Int64(), 10), strconv.FormatInt(userID, 10)}, authoredParts(row)...)...)
+	return stateHash(KindBudgetMember, append([]string{projectID.String(), strconv.FormatInt(userID, 10)}, authoredParts(row)...)...)
 }
 
 func alertHash(row gateway.BudgetAlertConfig) string {
@@ -681,12 +700,12 @@ func changedMeanwhile(err error) error {
 }
 
 // projectOf is the project a step touches, for the audit row.
-func projectOf(raw json.RawMessage) int64 {
+func projectOf(raw json.RawMessage) objectids.ProjectID {
 	params, err := readParams(raw)
 	if err != nil {
-		return 0
+		return objectids.ProjectID{}
 	}
-	return params.ProjectID.Int64()
+	return params.ProjectID
 }
 
 func (d BudgetDeps) runProject(ctx context.Context, _ steprunner.Facts, raw json.RawMessage) (plans.StepResult, error) {
@@ -702,7 +721,7 @@ func (d BudgetDeps) runProject(ctx context.Context, _ steprunner.Facts, raw json
 	if err := d.Budgets.SaveProjectIf(ctx, params.ProjectID, write, same); err != nil {
 		return plans.StepResult{}, changedMeanwhile(err)
 	}
-	return plans.StepResult{ID: "project:" + strconv.FormatInt(params.ProjectID.Int64(), 10)}, nil
+	return plans.StepResult{ID: "project:" + params.ProjectID.String()}, nil
 }
 
 func (d BudgetDeps) runMember(ctx context.Context, _ steprunner.Facts, raw json.RawMessage) (plans.StepResult, error) {
@@ -723,7 +742,7 @@ func (d BudgetDeps) runMember(ctx context.Context, _ steprunner.Facts, raw json.
 	if err := d.Budgets.SaveMemberIf(ctx, params.ProjectID, params.UserID, write, same); err != nil {
 		return plans.StepResult{}, changedMeanwhile(err)
 	}
-	return plans.StepResult{ID: fmt.Sprintf("member:%d:%d", params.ProjectID, params.UserID)}, nil
+	return plans.StepResult{ID: fmt.Sprintf("member:%s:%d", params.ProjectID, params.UserID)}, nil
 }
 
 func (d BudgetDeps) runAlerts(ctx context.Context, _ steprunner.Facts, raw json.RawMessage) (plans.StepResult, error) {
