@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"os"
 	"path/filepath"
@@ -198,9 +199,9 @@ func TestSandboxBundlePublicationAndReplacement(t *testing.T) {
 	}
 }
 
-func mustSandboxScope(t *testing.T, tenant string, project int32) SandboxBundleScope {
+func mustSandboxScope(t *testing.T, tenant string, project objectids.ProjectID) SandboxBundleScope {
 	t.Helper()
-	scope, err := NewSandboxBundleScope(tenant, project)
+	scope, err := NewSandboxBundleScope(tenant, int32(project.Int64()))
 	require.NoError(t, err)
 	return scope
 }
@@ -287,9 +288,9 @@ func TestSandboxBundleRejectsInvalidScopeAndZeroMetadata(t *testing.T) {
 	store, _, scope, bundle, _ := sandboxTestStore(t)
 	for _, invalid := range []struct {
 		tenant  string
-		project int32
+		project objectids.ProjectID
 	}{{"", 2}, {"tenant", 0}, {"tenant\x00", 2}, {string([]byte{0xff}), 2}} {
-		_, err := NewSandboxBundleScope(invalid.tenant, invalid.project)
+		_, err := NewSandboxBundleScope(invalid.tenant, int32(invalid.project.Int64()))
 		require.ErrorIs(t, err, ErrContentUnauthorized)
 	}
 	require.ErrorIs(t, store.Publish(context.Background(), SandboxBundleScope{}, bundle), ErrContentUnauthorized)

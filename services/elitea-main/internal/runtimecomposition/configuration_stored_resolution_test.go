@@ -12,6 +12,7 @@ package runtimecomposition
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"testing"
 
@@ -23,7 +24,7 @@ func TestCurrentStoredConfigurationResolutionUnsecretsTheOwnerThenExpands(t *tes
 	callOrder := []string{}
 	unsecreter := currentLifecycleUnsecreterStub{unsecret: func(
 		_ context.Context,
-		projectID int32,
+		projectID objectids.ProjectID,
 		data map[string]any,
 	) (map[string]any, error) {
 		callOrder = append(callOrder, "unsecret")
@@ -79,7 +80,7 @@ func TestCurrentStoredConfigurationResolutionReportsOneOpaqueFailure(t *testing.
 	for name, resolution := range map[string]*CurrentStoredConfigurationResolution{
 		"unsecret fails": {
 			unsecreter: currentLifecycleUnsecreterStub{unsecret: func(
-				context.Context, int32, map[string]any,
+				context.Context, objectids.ProjectID, map[string]any,
 			) (map[string]any, error) {
 				return nil, errors.New("vault project-7 could not open")
 			}},
@@ -92,7 +93,7 @@ func TestCurrentStoredConfigurationResolutionReportsOneOpaqueFailure(t *testing.
 		},
 		"expansion fails": {
 			unsecreter: currentLifecycleUnsecreterStub{unsecret: func(
-				_ context.Context, _ int32, data map[string]any,
+				_ context.Context, _ objectids.ProjectID, data map[string]any,
 			) (map[string]any, error) {
 				return data, nil
 			}},
@@ -104,7 +105,7 @@ func TestCurrentStoredConfigurationResolutionReportsOneOpaqueFailure(t *testing.
 		},
 		"expansion returns nothing": {
 			unsecreter: currentLifecycleUnsecreterStub{unsecret: func(
-				_ context.Context, _ int32, data map[string]any,
+				_ context.Context, _ objectids.ProjectID, data map[string]any,
 			) (map[string]any, error) {
 				return data, nil
 			}},
@@ -140,7 +141,7 @@ func TestCurrentStoredConfigurationResolutionReturnsContextFailuresUnchanged(t *
 	cancel()
 	resolution := &CurrentStoredConfigurationResolution{
 		unsecreter: currentLifecycleUnsecreterStub{unsecret: func(
-			context.Context, int32, map[string]any,
+			context.Context, objectids.ProjectID, map[string]any,
 		) (map[string]any, error) {
 			t.Fatal("the walk started on a cancelled context")
 			return nil, nil

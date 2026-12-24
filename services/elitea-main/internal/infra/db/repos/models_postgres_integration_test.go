@@ -2,6 +2,7 @@ package repos
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -194,7 +195,10 @@ INSERT INTO p_2.configuration (
 type emptyModelDefaults struct{}
 
 func (emptyModelDefaults) Load(
-	context.Context, int32, int32, configurationapp.CurrentModelSection,
+	context.Context,
+	objectids.ProjectID,
+	objectids.ProjectID,
+	configurationapp.CurrentModelSection,
 ) (configurationapp.CurrentModelCatalogDefaults, error) {
 	return configurationapp.CurrentModelCatalogDefaults{}, nil
 }

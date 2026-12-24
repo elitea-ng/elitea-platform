@@ -13,6 +13,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -30,9 +31,9 @@ type fakeToolkits struct {
 	asked [][2]int32
 }
 
-func (f *fakeToolkits) Get(_ context.Context, projectID, toolkitID int32) (repos.CurrentToolkit, error) {
-	f.asked = append(f.asked, [2]int32{projectID, toolkitID})
-	row, ok := f.rows[toolkitID]
+func (f *fakeToolkits) Get(_ context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) (repos.CurrentToolkit, error) {
+	f.asked = append(f.asked, [2]int32{int32(projectID.Int64()), int32(toolkitID.Int64())})
+	row, ok := f.rows[int32(toolkitID.Int64())]
 	if !ok {
 		return repos.CurrentToolkit{}, repos.ErrCurrentToolkitNotFound
 	}

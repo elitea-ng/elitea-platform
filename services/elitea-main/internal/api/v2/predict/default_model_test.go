@@ -3,6 +3,7 @@ package predict
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"testing"
 
@@ -24,12 +25,12 @@ func (s *defaultCatalogStub) Get(_ context.Context, query configurationapp.Curre
 
 func TestDefaultModelCompleter(t *testing.T) {
 	name := "configured-model"
-	local, public := int32(2), int32(1)
+	local, public := objectids.ProjectID(2), objectids.ProjectID(1)
 	for _, tc := range []struct {
 		name      string
 		explicit  string
 		project   string
-		owner     *int32
+		owner     *objectids.ProjectID
 		items     []configurationapp.CurrentModelCatalogItem
 		lookupErr error
 		wantErr   error

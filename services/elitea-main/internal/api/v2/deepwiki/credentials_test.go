@@ -13,6 +13,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 	"sync"
@@ -33,7 +34,9 @@ type fakeConfigurations struct {
 }
 
 func (f *fakeConfigurations) Get(
-	_ context.Context, projectID, configurationID int32,
+	_ context.Context,
+	projectID objectids.ProjectID,
+	configurationID int32,
 ) (configurationapp.CurrentConfiguration, error) {
 	f.calls++
 	row, ok := f.rows[configurationID]
@@ -52,7 +55,9 @@ type countingUnsecreter struct {
 }
 
 func (u *countingUnsecreter) Unsecret(
-	_ context.Context, _ int32, data map[string]any,
+	_ context.Context,
+	_ objectids.ProjectID,
+	data map[string]any,
 ) (map[string]any, error) {
 	u.opens++
 	if u.err != nil {
@@ -111,7 +116,7 @@ func (m *recordingMinter) snapshot() (minted, revoked []string) {
 
 // githubToolkit is a repository configuration whose token is still a
 // placeholder — the shape a real row has before the vault is opened.
-func githubToolkit(id, projectID int32, baseURL string) configurationapp.CurrentConfiguration {
+func githubToolkit(id int32, projectID objectids.ProjectID, baseURL string) configurationapp.CurrentConfiguration {
 	return configurationapp.CurrentConfiguration{
 		ID:        id,
 		ProjectID: projectID,

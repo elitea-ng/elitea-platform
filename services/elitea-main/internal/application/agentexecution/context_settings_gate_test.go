@@ -188,7 +188,7 @@ func TestContinuationRevalidatesRetiredSummaryAndAllowsRetiredAdhocModelFallback
 	models := currentAgentModelCatalogForTest(true)
 	lowTier := true
 	defaultName := "model"
-	defaultProject := int32(7)
+	defaultProject := objectids.ProjectID(7)
 	models.response.DefaultModelName = &defaultName
 	models.response.DefaultModelProjectID = &defaultProject
 	models.response.Items = append(models.response.Items, configurationapp.CurrentModelCatalogItem{

@@ -587,12 +587,12 @@ func TestProductionRouterMountsOnlyExactCurrentSocialAuthorsPaths(t *testing.T) 
 
 type productionProjectInfoReader struct {
 	calls     int
-	projectID int32
+	projectID objectids.ProjectID
 }
 
 func (reader *productionProjectInfoReader) GetCurrentProjectInfo(_ context.Context, projectID objectids.ProjectID) (projectinfoapi.CurrentProjectInfo, error) {
 	reader.calls++
-	reader.projectID = int32(projectID.Int64())
+	reader.projectID = projectID
 	return projectinfoapi.CurrentProjectInfo{
 		TeammatesCount: 2,
 		IconMeta:       []byte(`{"url":"/project-icons/seven.svg"}`),
@@ -708,12 +708,12 @@ func TestProductionRouterMountsOnlyExactCurrentProjectInfoPathWhenComposed(t *te
 
 type productionIndexTypesReader struct {
 	calls     int
-	projectID int32
+	projectID objectids.ProjectID
 }
 
 func (reader *productionIndexTypesReader) GetCurrentIndexTypes(_ context.Context, projectID objectids.ProjectID) (indextypesapi.CurrentIndexTypes, error) {
 	reader.calls++
-	reader.projectID = int32(projectID.Int64())
+	reader.projectID = projectID
 	return indextypesapi.CurrentIndexTypes{
 		DocumentTypes: map[string]string{".txt": "text/plain"},
 		ImageTypes:    map[string]string{".png": "image/png"},
@@ -848,13 +848,13 @@ func TestProductionRouterMountsOnlyExactCurrentIndexTypesPathWhenComposed(t *tes
 
 type productionApplicationSkillsReader struct {
 	calls        int
-	projectID    int32
+	projectID    objectids.ProjectID
 	appVersionID int32
 }
 
 func (reader *productionApplicationSkillsReader) ListCurrentApplicationSkills(_ context.Context, projectID objectids.ProjectID, appVersionID objectids.ApplicationVersionID) ([]applicationskillsapi.CurrentApplicationSkill, error) {
 	reader.calls++
-	reader.projectID = int32(projectID.Int64())
+	reader.projectID = projectID
 	reader.appVersionID = int32(appVersionID.Int64())
 	versionID := int32(19)
 	return []applicationskillsapi.CurrentApplicationSkill{

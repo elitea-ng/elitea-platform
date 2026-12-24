@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -15,7 +16,7 @@ import (
 )
 
 type recordedRelease struct {
-	owner   int32
+	owner   objectids.ProjectID
 	section configurationapp.CurrentModelSection
 	name    string
 }
@@ -109,7 +110,7 @@ func TestPlatformDefaultModelRoutesAnswer503WithoutAService(t *testing.T) {
 }
 
 func TestGetPlatformDefaultModelReportsTheView(t *testing.T) {
-	projectID := int32(1)
+	projectID := objectids.ProjectID(1)
 	manager := &fakeModelDefaults{view: configurationapp.PlatformModelDefaultView{
 		Section: "llm", ModelName: "gpt-all", ModelProjectID: &projectID, Available: true,
 		Candidates: []configurationapp.PlatformModelDefaultCandidate{{Name: "gpt-all", DisplayName: "GPT"}},

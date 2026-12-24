@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"testing"
 	"time"
@@ -45,7 +46,7 @@ func TestCurrentIndexScheduleCatalogUsesGeneratedQueryInterfaces(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(projectIDs, []int64{2, 7}) {
+	if !reflect.DeepEqual(projectIDs, []objectids.ProjectID{2, 7}) {
 		t.Fatalf("project IDs=%v", projectIDs)
 	}
 	if !reflect.DeepEqual(

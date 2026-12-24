@@ -103,7 +103,7 @@ func TestCurrentIndexTypesSnapshotReturnsDetachedConcurrentResponses(
 	var wait sync.WaitGroup
 	for index := 0; index < 64; index++ {
 		wait.Add(1)
-		go func(projectID int32) {
+		go func(projectID objectids.ProjectID) {
 			defer wait.Done()
 			result, getErr := snapshot.GetCurrentIndexTypes(
 				context.Background(),
@@ -114,7 +114,7 @@ func TestCurrentIndexTypesSnapshotReturnsDetachedConcurrentResponses(
 				return
 			}
 			result.CodeTypes[".go"] = "caller/local"
-		}(int32(index + 1))
+		}(objectids.ProjectIDFromInt64(int64(index + 1)))
 	}
 	wait.Wait()
 }
@@ -246,7 +246,7 @@ func TestCurrentIndexTypesSnapshotRejectsInvalidOrCanceledRequests(t *testing.T)
 	}
 	for _, request := range []struct {
 		ctx       context.Context
-		projectID int32
+		projectID objectids.ProjectID
 	}{
 		{ctx: nil, projectID: 1},
 		{ctx: context.Background(), projectID: 0},

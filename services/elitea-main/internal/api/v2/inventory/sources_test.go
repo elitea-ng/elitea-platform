@@ -57,12 +57,12 @@ type fakeToolkits struct {
 }
 
 func (f *fakeToolkits) Get(
-	_ context.Context, projectID, toolkitID int32,
+	_ context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID,
 ) (repos.CurrentToolkit, error) {
-	if projectID != testProject {
+	if projectID != objectids.ProjectIDFromInt64(int64(testProject)) {
 		return repos.CurrentToolkit{}, repos.ErrCurrentToolkitNotFound
 	}
-	row, ok := f.rows[toolkitID]
+	row, ok := f.rows[int32(toolkitID.Int64())]
 	if !ok {
 		return repos.CurrentToolkit{}, repos.ErrCurrentToolkitNotFound
 	}

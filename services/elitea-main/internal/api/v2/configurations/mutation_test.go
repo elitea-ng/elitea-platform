@@ -3,6 +3,7 @@ package configurations_test
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -28,7 +29,7 @@ func (currentMutationReader) List(
 	return configurationapp.CurrentConfigurationListResult{}, nil
 }
 
-func (r currentMutationReader) Get(_ context.Context, projectID, id int32) (configurationapp.CurrentConfiguration, error) {
+func (r currentMutationReader) Get(_ context.Context, projectID objectids.ProjectID, id int32) (configurationapp.CurrentConfiguration, error) {
 	typeName, ok := r.types[id]
 	if !ok {
 		return configurationapp.CurrentConfiguration{}, configurationapp.ErrCurrentConfigurationNotFound

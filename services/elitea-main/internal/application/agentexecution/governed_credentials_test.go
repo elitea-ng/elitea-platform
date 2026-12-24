@@ -109,11 +109,11 @@ func (f *fakeGovernedResolver) Resolve(ctx context.Context, _ objectids.ProjectI
 	case binding != frozenBinding || f.revoked:
 		return configurationapp.GovernedResolution{}, configurationapp.ErrGovernedGrantMissing
 	}
-	return configurationapp.GovernedResolution{ToolkitID: toolkit.Int64(), CredentialReferenceID: ref.CredentialReferenceID,
+	return configurationapp.GovernedResolution{ToolkitID: toolkit, CredentialReferenceID: ref.CredentialReferenceID,
 		TargetBindingID: frozenTarget, Generation: 2}, nil
 }
 
-func (f *fakeGovernedResolver) BindToolkit(_ context.Context, _ int64, _ string, toolkit objectids.ToolkitID, digest [32]byte) (bool, error) {
+func (f *fakeGovernedResolver) BindToolkit(_ context.Context, _ objectids.ProjectID, _ string, toolkit objectids.ToolkitID, digest [32]byte) (bool, error) {
 	if !f.bound[toolkit.Int64()] {
 		return false, nil
 	}

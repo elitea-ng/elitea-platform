@@ -14,6 +14,7 @@ package eliteacore_test
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"testing"
@@ -60,11 +61,11 @@ type importedModelAnswer struct {
 		Agents []struct {
 			Name  string `json:"name"`
 			Model *struct {
-				Name          string `json:"name"`
-				ProjectID     int32  `json:"project_id"`
-				ContextWindow *int   `json:"context_window"`
-				Defaulted     bool   `json:"defaulted"`
-				Requested     string `json:"requested"`
+				Name          string              `json:"name"`
+				ProjectID     objectids.ProjectID `json:"project_id"`
+				ContextWindow *int                `json:"context_window"`
+				Defaulted     bool                `json:"defaulted"`
+				Requested     string              `json:"requested"`
 			} `json:"model"`
 		} `json:"agents"`
 	} `json:"result"`
@@ -116,7 +117,7 @@ func TestTeamImportPinsEachAgentToAModelOfThisInstall(t *testing.T) {
 	}
 	want := map[string]struct {
 		model     string
-		project   int32
+		project   objectids.ProjectID
 		window    int
 		defaulted bool
 		requested string

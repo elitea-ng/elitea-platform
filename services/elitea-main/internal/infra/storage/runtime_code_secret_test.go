@@ -40,8 +40,8 @@ func (p codeSecretPermissions) ResolvePermissions(_ context.Context, u auth.User
 
 type codeSecretScope struct{ err error }
 
-func (s codeSecretScope) PersonalProjectID(_ context.Context, actor int32) (int32, error) {
-	return actor + 100, s.err
+func (s codeSecretScope) PersonalProjectID(_ context.Context, actor int32) (objectids.ProjectID, error) {
+	return objectids.ProjectID(actor) + 100, s.err
 }
 
 type codeSecretVault struct {

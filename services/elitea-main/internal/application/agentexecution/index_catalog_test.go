@@ -18,7 +18,7 @@ type indexCatalogStub struct {
 	seen [][]int32
 }
 
-func (s *indexCatalogStub) ToolkitIndexCatalogs(_ context.Context, projectID objectids.ProjectID, toolkitIDs []objectids.ToolkitID) (map[int32][]map[string]any, error) {
+func (s *indexCatalogStub) ToolkitIndexCatalogs(_ context.Context, projectID objectids.ProjectID, toolkitIDs []objectids.ToolkitID) (map[objectids.ToolkitID][]map[string]any, error) {
 	seen := []int32{int32(projectID.Int64())}
 	for _, id := range toolkitIDs {
 		seen = append(seen, int32(id.Int64()))
@@ -27,9 +27,9 @@ func (s *indexCatalogStub) ToolkitIndexCatalogs(_ context.Context, projectID obj
 	if s.err != nil {
 		return nil, s.err
 	}
-	result := make(map[int32][]map[string]any, len(toolkitIDs))
+	result := make(map[objectids.ToolkitID][]map[string]any, len(toolkitIDs))
 	for _, toolkitID := range toolkitIDs {
-		result[int32(toolkitID.Int64())] = s.catalog
+		result[toolkitID] = s.catalog
 	}
 	return result, nil
 }

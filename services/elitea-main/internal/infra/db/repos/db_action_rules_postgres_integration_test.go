@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"sync"
 	"testing"
@@ -294,7 +295,7 @@ type stubDBUnsecreter struct {
 	secrets map[string]string
 }
 
-func (s stubDBUnsecreter) Unsecret(_ context.Context, _ int32, data map[string]any) (map[string]any, error) {
+func (s stubDBUnsecreter) Unsecret(_ context.Context, _ objectids.ProjectID, data map[string]any) (map[string]any, error) {
 	out := make(map[string]any, len(data))
 	for k, v := range data {
 		if str, ok := v.(string); ok {

@@ -3,6 +3,7 @@ package configurations_test
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -152,7 +153,7 @@ func TestReviewedConfigurationReadByIDHidesATracingRow(t *testing.T) {
 		t.Run(map[bool]string{false: "tracing not managed", true: "tracing managed"}[allowed], func(t *testing.T) {
 			reader := &currentConfigurationReaderStub{
 				get: func(_ context.Context, projectID, id int32) (configurationapp.CurrentConfiguration, error) {
-					return configurationapp.CurrentConfiguration{ID: id, ProjectID: projectID, Type: "langfuse", Shared: true}, nil
+					return configurationapp.CurrentConfiguration{ID: id, ProjectID: objectids.ProjectIDFromInt64(int64(projectID)), Type: "langfuse", Shared: true}, nil
 				},
 			}
 			route, err := handler.NewCurrentConfigurationReadRoute(reader, 1, currentReadAuth(t),

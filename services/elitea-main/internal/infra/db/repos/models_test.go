@@ -80,7 +80,7 @@ func TestCurrentModelsRepositoryPreservesSectionShapesAndPublicSharedFilter(t *t
 		t.Run(test.name, func(t *testing.T) {
 			queries := &currentModelQueriesStub{rows: []sqlcgen.ListCurrentModelConfigurationsRow{test.row}}
 			repository := newCurrentModelsRepositoryForTest(t, &currentModelProjectStore{}, queries)
-			items, err := repository.List(context.Background(), test.row.ProjectID, test.section, test.sharedOnly)
+			items, err := repository.List(context.Background(), objectids.ProjectIDFromInt64(int64(test.row.ProjectID)), test.section, test.sharedOnly)
 			if err != nil || len(items) != 1 {
 				t.Fatalf("items=%#v err=%v", items, err)
 			}
@@ -371,7 +371,7 @@ func TestCurrentModelsRepositoryValidatesRequestAndBoundsCatalog(t *testing.T) {
 		{ctx: context.Background(), projectID: 7, section: configurationapp.CurrentModelSection("unknown")},
 	}
 	for _, request := range requests {
-		_, err := repository.List(request.ctx, request.projectID, request.section, false)
+		_, err := repository.List(request.ctx, objectids.ProjectIDFromInt64(int64(request.projectID)), request.section, false)
 		if !errors.Is(err, configurationapp.ErrInvalidCurrentConfigurationRequest) {
 			t.Fatalf("invalid request error=%v", err)
 		}

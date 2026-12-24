@@ -19,6 +19,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -327,11 +328,11 @@ func TestAFacadeKeyIsResolvedForAProjectWithNoCredentialOfItsOwn(t *testing.T) {
 	if err != nil {
 		t.Fatalf("compose the toolkit settings resolver: %v", err)
 	}
-	providersOf := func(project int32) map[string]map[string]any {
+	providersOf := func(project objectids.ProjectID) map[string]map[string]any {
 		t.Helper()
 		settings, err := resolver.Resolve(ctx, configurationapp.CurrentToolkitSettingsRequest{
 			ToolkitType: configurationapp.WebToolkitType, Settings: map[string]any{},
-			ProjectID: project, UserID: 1, Mode: configurationapp.CurrentToolkitSettingsReferenceMode,
+			ProjectID: objectids.ProjectIDFromInt64(int64(project)), UserID: 1, Mode: configurationapp.CurrentToolkitSettingsReferenceMode,
 		})
 		if err != nil {
 			t.Fatalf("resolve the web toolkit of project %d: %v", project, err)

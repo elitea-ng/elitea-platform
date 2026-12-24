@@ -264,16 +264,16 @@ func TestReadOnlyRulesMatchTheEngineAsset(t *testing.T) {
 
 type countingToolkits struct{ gets int }
 
-func (c *countingToolkits) Get(_ context.Context, _, id int32) (repos.CurrentToolkit, error) {
+func (c *countingToolkits) Get(_ context.Context, _ objectids.ProjectID, id objectids.ToolkitID) (repos.CurrentToolkit, error) {
 	c.gets++
 	if id == 101 {
 		sources := make([]any, 0, 200)
 		for source := 1; source <= 200; source++ {
 			sources = append(sources, float64(1000+source))
 		}
-		return repos.CurrentToolkit{ID: id, Type: "inventory", Settings: map[string]any{"sources": sources}}, nil
+		return repos.CurrentToolkit{ID: int32(id.Int64()), Type: "inventory", Settings: map[string]any{"sources": sources}}, nil
 	}
-	return repos.CurrentToolkit{ID: id, Type: "github"}, nil
+	return repos.CurrentToolkit{ID: int32(id.Int64()), Type: "github"}, nil
 }
 
 type fakeMinter struct{}

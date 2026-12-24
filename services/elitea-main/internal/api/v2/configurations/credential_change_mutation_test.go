@@ -56,9 +56,9 @@ func (sectionReader) List(
 	return configurationapp.CurrentConfigurationListResult{}, nil
 }
 
-func (r sectionReader) Get(_ context.Context, projectID, id int32) (configurationapp.CurrentConfiguration, error) {
+func (r sectionReader) Get(_ context.Context, projectID objectids.ProjectID, id int32) (configurationapp.CurrentConfiguration, error) {
 	return configurationapp.CurrentConfiguration{
-		ID: id, ProjectID: projectID, Type: "open_ai", Section: r.section, UUID: r.uuid,
+		ID: id, ProjectID: objectids.ProjectIDFromInt64(int64(projectID)), Type: "open_ai", Section: r.section, UUID: r.uuid,
 	}, nil
 }
 

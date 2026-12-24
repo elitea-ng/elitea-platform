@@ -36,12 +36,12 @@ func scopeFixtures() []notificationapp.Notification {
 }
 
 type scopedRow struct {
-	ID        int32   `json:"id"`
-	ProjectID *int32  `json:"project_id"`
-	Scope     *string `json:"scope"`
+	ID        int32                `json:"id"`
+	ProjectID *objectids.ProjectID `json:"project_id"`
+	Scope     *string              `json:"scope"`
 }
 
-func assertScope(t *testing.T, row scopedRow, project int32, scope string) {
+func assertScope(t *testing.T, row scopedRow, project objectids.ProjectID, scope string) {
 	t.Helper()
 	if row.ProjectID == nil || *row.ProjectID != project {
 		t.Fatalf("row %d: project_id = %v, want %d (always present)", row.ID, row.ProjectID, project)
@@ -122,7 +122,7 @@ func TestPlatformNotificationEventCarriesProjectZeroAndScope(t *testing.T) {
 		if fixture.ProjectID == nil {
 			assertScope(t, row, 0, NotificationScopePlatform)
 		} else {
-			assertScope(t, row, int32(fixture.ProjectID.Int64()), NotificationScopeProject)
+			assertScope(t, row, objectids.ProjectIDFromInt64(fixture.ProjectID.Int64()), NotificationScopeProject)
 		}
 	}
 }

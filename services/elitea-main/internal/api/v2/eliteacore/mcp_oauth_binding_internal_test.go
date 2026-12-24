@@ -486,7 +486,7 @@ func TestCatalogueAndOwnBindingsDoNotEvictEachOther(t *testing.T) {
 
 	// Churn the own-secret cache far past its capacity.
 	now := time.Now()
-	for toolkit := int32(100); toolkit < 110; toolkit++ {
+	for toolkit := objectids.ToolkitID(100); toolkit < 110; toolkit++ {
 		f.handler.mcpBindings.store(mcpBindingKey{projectID: 7, toolkitID: objectids.ToolkitIDFromInt64(int64(toolkit)), startURL: "https://t.example/mcp"},
 			[]string{"https://i.example/token"}, now)
 	}
@@ -535,7 +535,7 @@ func TestBindingCacheIsAnLRUNotAWipeAll(t *testing.T) {
 	now := time.Now()
 	endpoint, err := url.Parse("https://idp.example/token")
 	require.NoError(t, err)
-	key := func(toolkit int32) mcpBindingKey {
+	key := func(toolkit objectids.ToolkitID) mcpBindingKey {
 		return mcpBindingKey{projectID: 1, toolkitID: objectids.ToolkitIDFromInt64(int64(toolkit)), startURL: "https://t.example/mcp"}
 	}
 	cache.store(key(1), []string{endpoint.String()}, now)

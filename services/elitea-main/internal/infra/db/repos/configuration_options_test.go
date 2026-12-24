@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"strings"
 	"testing"
@@ -328,7 +329,7 @@ func withCurrentOptionProjectID(
 	query configurationapp.CurrentConfigurationOptionCandidatesQuery,
 	projectID int32,
 ) configurationapp.CurrentConfigurationOptionCandidatesQuery {
-	query.ProjectID = projectID
+	query.ProjectID = objectids.ProjectIDFromInt64(int64(projectID))
 	return query
 }
 
@@ -336,7 +337,7 @@ func withCurrentOptionPublicProjectID(
 	query configurationapp.CurrentConfigurationOptionCandidatesQuery,
 	projectID int32,
 ) configurationapp.CurrentConfigurationOptionCandidatesQuery {
-	query.PublicProjectID = projectID
+	query.PublicProjectID = objectids.ProjectIDFromInt64(int64(projectID))
 	return query
 }
 

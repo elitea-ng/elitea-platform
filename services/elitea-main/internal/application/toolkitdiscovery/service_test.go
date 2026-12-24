@@ -24,9 +24,9 @@ type savedReader struct {
 	seen  Request
 }
 
-func (r *savedReader) GetCurrentToolkit(_ context.Context, p, a, k int32) (indexing.CurrentToolkitSnapshot, bool, error) {
+func (r *savedReader) GetCurrentToolkit(_ context.Context, p objectids.ProjectID, a int32, k objectids.ToolkitID) (indexing.CurrentToolkitSnapshot, bool, error) {
 	r.seen = Request{ProjectID: objectids.ProjectIDFromInt64(int64(p)), ActorUserID: int64(a), ToolkitID: objectids.ToolkitIDFromInt64(int64(k))}
-	return indexing.CurrentToolkitSnapshot{ID: k, Type: "github", Name: "saved", Settings: map[string]any{"project": "saved-project"}}, r.found, nil
+	return indexing.CurrentToolkitSnapshot{ID: objectids.ToolkitIDFromInt64(int64(k)), Type: "github", Name: "saved", Settings: map[string]any{"project": "saved-project"}}, r.found, nil
 }
 
 type referenceSettings struct{ calls int }

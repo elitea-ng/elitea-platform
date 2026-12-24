@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"testing"
 
@@ -13,7 +14,10 @@ import (
 type noModelDefaults struct{}
 
 func (noModelDefaults) Load(
-	context.Context, int32, int32, configurationapp.CurrentModelSection,
+	context.Context,
+	objectids.ProjectID,
+	objectids.ProjectID,
+	configurationapp.CurrentModelSection,
 ) (configurationapp.CurrentModelCatalogDefaults, error) {
 	return configurationapp.CurrentModelCatalogDefaults{}, nil
 }

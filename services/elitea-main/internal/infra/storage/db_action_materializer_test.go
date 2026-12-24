@@ -100,7 +100,7 @@ func TestCurrentConfigurationsMaterializerUnsecretsDBActionSnapshot(t *testing.T
 	t.Parallel()
 
 	const sentinelPassword = "claimed-worker-only-sql-password"
-	unsecreter := &currentMaterializationUnsecreterStub{values: map[int32]map[string]string{
+	unsecreter := &currentMaterializationUnsecreterStub{values: map[objectids.ProjectID]map[string]string{
 		1: {"WH_PASS": sentinelPassword},
 		2: {"FOREIGN_SECRET": "do-not-leak"},
 	}}
@@ -248,7 +248,7 @@ func (l *stubDBActionRuleLoader) LoadFrozenRule(_ context.Context, projectID obj
 func TestCurrentConfigurationsMaterializerApplicationVersionDBSnapshot(t *testing.T) {
 	t.Parallel()
 	const sentinelPassword = "child-pipeline-only-sql-password"
-	unsecreter := &currentMaterializationUnsecreterStub{values: map[int32]map[string]string{
+	unsecreter := &currentMaterializationUnsecreterStub{values: map[objectids.ProjectID]map[string]string{
 		1: {"WH_PASS": sentinelPassword},
 		2: {"FOREIGN_SECRET": "must-never-leak"},
 	}}
@@ -323,7 +323,7 @@ nodes:
 		t.Fatal(err)
 	}
 
-	unsecreter := &currentMaterializationUnsecreterStub{values: map[int32]map[string]string{
+	unsecreter := &currentMaterializationUnsecreterStub{values: map[objectids.ProjectID]map[string]string{
 		1: {"WH_PASS": sentinelPassword},
 	}}
 	materializer := newCurrentConfigurationsMaterializerForTest(t, unsecreter)

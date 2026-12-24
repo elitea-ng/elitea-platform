@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -76,7 +77,7 @@ func assertCurrentPersonalProject(
 ) {
 	t.Helper()
 	projectID, err := scope.PersonalProjectID(ctx, userID)
-	if err != nil || projectID != want {
+	if err != nil || projectID != objectids.ProjectIDFromInt64(int64(want)) {
 		t.Fatalf("user %d personal project=%d want=%d err=%v", userID, projectID, want, err)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strings"
 	"sync"
@@ -271,7 +272,7 @@ func TestIndexRegistryCatalogEntriesAreListedScopedAndCapped(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	rows, err := repo.CatalogEntries(ctx, 1, []int32{19, 21})
+	rows, err := repo.CatalogEntries(ctx, 1, []objectids.ToolkitID{19, 21})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -284,11 +285,11 @@ func TestIndexRegistryCatalogEntriesAreListedScopedAndCapped(t *testing.T) {
 	if never := rows[2]; never.Name != "never-ran" || never.Stamped() || never.State == "" || never.IndexID == "" {
 		t.Fatalf("the never-run row = %+v", never)
 	}
-	both, err := repo.CatalogEntries(ctx, 1, []int32{20, 19})
+	both, err := repo.CatalogEntries(ctx, 1, []objectids.ToolkitID{20, 19})
 	if err != nil || len(both) != 4 || both[0].ToolkitID != 19 || both[3].ToolkitID != 20 || both[3].Name != "elsewhere" {
 		t.Fatalf("two toolkits = %+v err=%v", both, err)
 	}
-	if none, err := repo.CatalogEntries(ctx, 2, []int32{19}); err != nil || none == nil || len(none) != 0 {
+	if none, err := repo.CatalogEntries(ctx, 2, []objectids.ToolkitID{19}); err != nil || none == nil || len(none) != 0 {
 		t.Fatalf("another project's catalog = %#v err=%v", none, err)
 	}
 	if none, err := repo.CatalogEntries(ctx, 1, nil); err != nil || none == nil || len(none) != 0 {
@@ -305,7 +306,7 @@ SELECT 1, 22, 'bulk-' || lpad(n::text, 5, '0'), 'completed', 'm', 8, 'emb_m_8',
 FROM generate_series(1, $1) AS n`, indexcatalog.MaxEntries+5); err != nil {
 		t.Fatal(err)
 	}
-	capped, err := repo.CatalogEntries(ctx, 1, []int32{22, 19})
+	capped, err := repo.CatalogEntries(ctx, 1, []objectids.ToolkitID{22, 19})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
@@ -24,7 +25,7 @@ func vaultWithModelDefault(t *testing.T, name string, targetProjectID int64) []b
 		t.Fatal(err)
 	}
 	if err := repository.SetCurrentModelDefault(context.Background(), configurationapp.CurrentModelDefaultSelection{
-		ProjectID: 7, Name: name, TargetProjectID: targetProjectID, Section: "llm",
+		ProjectID: 7, Name: name, TargetProjectID: objectids.ProjectIDFromInt64(targetProjectID), Section: "llm",
 	}); err != nil {
 		t.Fatal(err)
 	}

@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -63,7 +64,7 @@ INSERT INTO p_1.configuration (
 		binding.ConfigurationDigest.IsZero() {
 		t.Fatalf("binding=%#v", binding)
 	}
-	preferredPublicProject := int32(1)
+	preferredPublicProject := objectids.ProjectID(1)
 	if _, err := resolver.Resolve(ctx, 2, "private-embedding", &preferredPublicProject); !errors.Is(
 		err,
 		indexingapp.ErrCurrentEmbeddingBindingUnavailable,

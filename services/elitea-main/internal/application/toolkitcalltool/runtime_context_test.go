@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurations "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	indexing "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexing"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/guardrails"
@@ -12,7 +13,7 @@ import (
 
 type contextToolkitReader struct{}
 
-func (contextToolkitReader) GetCurrentToolkit(_ context.Context, project, actor, toolkit int32) (indexing.CurrentToolkitSnapshot, bool, error) {
+func (contextToolkitReader) GetCurrentToolkit(_ context.Context, project objectids.ProjectID, actor int32, toolkit objectids.ToolkitID) (indexing.CurrentToolkitSnapshot, bool, error) {
 	if project != 7 || actor != 42 || toolkit != 19 {
 		return indexing.CurrentToolkitSnapshot{}, false, errors.New("unexpected scope")
 	}

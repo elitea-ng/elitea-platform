@@ -158,7 +158,7 @@ func TestCreateProjectRouteGivesTheNewProjectAUsableSecretsVault(t *testing.T) {
 	// to the public project's vault and the admin vault — and that fallback is
 	// only reached when the PROJECT vault opened first.
 	defaults, err := environment.modelDefaults.Load(
-		ctx, int32(projectID), onboardingPublicProjectID, configurationapp.CurrentModelSectionLLM)
+		ctx, objectids.ProjectIDFromInt64(int64(projectID)), onboardingPublicProjectID, configurationapp.CurrentModelSectionLLM)
 	if err != nil {
 		t.Fatalf("the model defaults of the new project do not resolve: %v", err)
 	}
@@ -170,7 +170,7 @@ func TestCreateProjectRouteGivesTheNewProjectAUsableSecretsVault(t *testing.T) {
 	// And the catalogue the model picker actually calls.
 	catalogue, err := environment.models.Get(ctx, configurationapp.CurrentModelCatalogQuery{
 		Section:         configurationapp.CurrentModelSectionLLM,
-		ProjectID:       int32(projectID),
+		ProjectID:       objectids.ProjectIDFromInt64(int64(projectID)),
 		PublicProjectID: onboardingPublicProjectID,
 		IncludeShared:   true,
 	})
