@@ -25,6 +25,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use elitea_object_ids::UserId;
 use serde_json::{Value, json};
 
 use crate::protocol::{
@@ -50,7 +51,7 @@ pub(crate) struct UnattendedGrant {
     grant_id: Arc<str>,
     /// The person who gave the grant. Main checks it; the worker keeps it
     /// only as part of the admitted value.
-    owner_user_id: i64,
+    owner_user_id: UserId,
     sensitive_tools: BTreeSet<(Box<str>, Box<str>)>,
     continue_step_limit: bool,
     /// Lowercase host names, at most `MAX_SUBMIT_HOSTS`.
@@ -94,7 +95,7 @@ impl UnattendedGrant {
     pub(crate) fn fixture(tools: &[(&str, &str)], continue_step_limit: bool) -> Self {
         Self {
             grant_id: Arc::from("0b9e3f4c-1d2a-4b5c-8d6e-7f8091a2b3c4"),
-            owner_user_id: 42,
+            owner_user_id: UserId::from_test_number(42),
             sensitive_tools: tools
                 .iter()
                 .map(|(toolkit, tool)| (Box::from(*toolkit), Box::from(*tool)))
@@ -117,7 +118,7 @@ impl UnattendedGrant {
 /// # Errors
 ///
 /// Returns [`AgentProtocolError::InvalidInput`] for a malformed grant: an id
-/// that is not a lowercase canonical UUID, an owner that is not positive,
+/// that is not a lowercase canonical UUID, an owner that is not the canonical GUID of a user,
 /// more than [`MAX_GRANTED_TOOLS`] tools, an empty, long or control-character
 /// name, or a pair named twice.
 pub(crate) fn grant_from_input(
@@ -132,8 +133,13 @@ pub(crate) fn grant_from_input(
 
 fn grant_from(grant: &UnattendedGrantV1) -> Result<UnattendedGrant, AgentProtocolError> {
     let malformed = || AgentProtocolError::InvalidInput("the unattended grant is malformed");
+    let owner_user_id = grant
+        .owner_user_id
+        .parse::<UserId>()
+        .ok()
+        .filter(|id| id.is_valid())
+        .ok_or_else(malformed)?;
     if !canonical_uuid(&grant.grant_id)
-        || grant.owner_user_id <= 0
         || grant.sensitive_tools.len() > MAX_GRANTED_TOOLS
         || grant.browser_submits.len() > elitea_agent_runtime::toolkits::MAX_SUBMIT_HOSTS
         || !grant.browser_submits.iter().all(|host| valid_host(host))
@@ -163,7 +169,7 @@ fn grant_from(grant: &UnattendedGrantV1) -> Result<UnattendedGrant, AgentProtoco
     }
     Ok(UnattendedGrant {
         grant_id: Arc::from(grant.grant_id.as_str()),
-        owner_user_id: grant.owner_user_id,
+        owner_user_id,
         sensitive_tools,
         continue_step_limit: grant.continue_step_limit,
         browser_submits,
@@ -288,7 +294,7 @@ mod tests {
     fn valid() -> UnattendedGrantV1 {
         UnattendedGrantV1 {
             grant_id: "0b9e3f4c-1d2a-4b5c-8d6e-7f8091a2b3c4".to_owned(),
-            owner_user_id: 7,
+            owner_user_id: "00000000-0000-0000-0000-000000000007".to_owned(),
             sensitive_tools: vec![tool("files", "delete_file")],
             continue_step_limit: true,
             ..UnattendedGrantV1::default()
@@ -308,7 +314,7 @@ mod tests {
         let grant = grant_from_input(&input(valid()))
             .expect("valid")
             .expect("present");
-        assert_eq!(grant.owner_user_id, 7);
+        assert_eq!(grant.owner_user_id, UserId::from_test_number(7));
         assert!(grant.names_tool("files", "delete_file"));
         assert!(!grant.names_tool("files", "read_file"));
         assert!(!grant.names_tool("other", "delete_file"));
@@ -349,7 +355,14 @@ mod tests {
         let cases: Vec<Change> = vec![
             Box::new(|grant| grant.grant_id = "0B9E3F4C-1D2A-4B5C-8D6E-7F8091A2B3C4".to_owned()),
             Box::new(|grant| grant.grant_id = "not-a-uuid".to_owned()),
-            Box::new(|grant| grant.owner_user_id = 0),
+            Box::new(|grant| grant.owner_user_id = String::new()),
+            Box::new(|grant| grant.owner_user_id = "7".to_owned()),
+            Box::new(|grant| {
+                grant.owner_user_id = "0000000A-0000-0000-0000-000000000007".to_owned();
+            }),
+            Box::new(|grant| {
+                grant.owner_user_id = "00000000-0000-0000-0000-000000000000".to_owned();
+            }),
             Box::new(|grant| grant.sensitive_tools.push(tool("files", "delete_file"))),
             Box::new(|grant| grant.sensitive_tools.push(tool("", "x"))),
             Box::new(|grant| grant.sensitive_tools.push(tool("kit", "a\nb"))),

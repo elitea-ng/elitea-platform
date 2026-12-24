@@ -85,7 +85,7 @@ const TOKEN_ALICE_RUN2: &str = "token-alice-run2";
 const TOKEN_ALICE_SHARED: &str = "token-alice-shared";
 const TOKEN_NO_USER: &str = "token-no-user";
 const TOKEN_ALICE_IN_B: &str = "token-alice-in-b";
-const ALICE: i64 = 11;
+const ALICE: &str = "00000000-0000-0000-0000-000000000011";
 const NAMESPACE_M: &str = "3a1f8c1e-6c1a-4d8e-9b1a-2f6d1c3e4a5c";
 const NAMESPACE_M2: &str = "4b2f8c1e-6c1a-4d8e-9b1a-2f6d1c3e4a5d";
 const NAMESPACE_M3: &str = "5c308c1e-6c1a-4d8e-9b1a-2f6d1c3e4a5e";
@@ -219,7 +219,7 @@ impl Introspector for Tokens {
 fn grant(project_id: i64, expires_at_unix: i64) -> TokenGrant {
     TokenGrant {
         project_id: ProjectId::from_uuid(guid_uuid(project_id)),
-        principal: format!("user:{project_id}"),
+        principal: format!("user:{}", guid_uuid(project_id)),
         kind: pb::TokenKind::WorkerClaim,
         expires_at_unix,
         sources: vec![pb::Source::ToolkitIndex],
@@ -307,23 +307,48 @@ fn oracle_with_clock(clock: Arc<dyn Fn() -> i64 + Send + Sync>) -> Arc<dyn Intro
         ),
         (
             TOKEN_ALICE.to_owned(),
-            memory_grant(PROJECT_A, "user:11", true, now + 3600),
+            memory_grant(
+                PROJECT_A,
+                "user:00000000-0000-0000-0000-000000000011",
+                true,
+                now + 3600,
+            ),
         ),
         (
             TOKEN_BOB.to_owned(),
-            memory_grant(PROJECT_A, "user:12", true, now + 3600),
+            memory_grant(
+                PROJECT_A,
+                "user:00000000-0000-0000-0000-000000000012",
+                true,
+                now + 3600,
+            ),
         ),
         (
             TOKEN_BOB_RUN2.to_owned(),
-            memory_grant(PROJECT_A, "user:12", true, now + 3600),
+            memory_grant(
+                PROJECT_A,
+                "user:00000000-0000-0000-0000-000000000012",
+                true,
+                now + 3600,
+            ),
         ),
         (
             TOKEN_ALICE_RUN2.to_owned(),
-            memory_grant(PROJECT_A, "user:11", true, now + 3600),
+            memory_grant(
+                PROJECT_A,
+                "user:00000000-0000-0000-0000-000000000011",
+                true,
+                now + 3600,
+            ),
         ),
         (
             TOKEN_ALICE_SHARED.to_owned(),
-            memory_grant(PROJECT_A, "user:11", false, now + 3600),
+            memory_grant(
+                PROJECT_A,
+                "user:00000000-0000-0000-0000-000000000011",
+                false,
+                now + 3600,
+            ),
         ),
         (
             TOKEN_NO_USER.to_owned(),
@@ -331,11 +356,21 @@ fn oracle_with_clock(clock: Arc<dyn Fn() -> i64 + Send + Sync>) -> Arc<dyn Intro
         ),
         (
             TOKEN_ALICE_IN_B.to_owned(),
-            memory_grant(PROJECT_B, "user:11", true, now + 3600),
+            memory_grant(
+                PROJECT_B,
+                "user:00000000-0000-0000-0000-000000000011",
+                true,
+                now + 3600,
+            ),
         ),
         (
             TOKEN_COUNTED.to_owned(),
-            memory_grant(PROJECT_A, "user:13", true, now + 3600),
+            memory_grant(
+                PROJECT_A,
+                "user:00000000-0000-0000-0000-000000000013",
+                true,
+                now + 3600,
+            ),
         ),
         (
             TOKEN_COUNTED_INGEST.to_owned(),
@@ -346,21 +381,41 @@ fn oracle_with_clock(clock: Arc<dyn Fn() -> i64 + Send + Sync>) -> Arc<dyn Intro
         ),
         (
             TOKEN_RUN_ONE.to_owned(),
-            memory_grant(PROJECT_A, "user:14", true, now + 3600),
+            memory_grant(
+                PROJECT_A,
+                "user:00000000-0000-0000-0000-000000000014",
+                true,
+                now + 3600,
+            ),
         ),
         (
             TOKEN_RUN_TWO.to_owned(),
-            memory_grant(PROJECT_A, "user:14", true, now + 3600),
+            memory_grant(
+                PROJECT_A,
+                "user:00000000-0000-0000-0000-000000000014",
+                true,
+                now + 3600,
+            ),
         ),
         (
             TOKEN_TURN_TWO.to_owned(),
-            memory_grant(PROJECT_A, "user:14", true, now + 3600),
+            memory_grant(
+                PROJECT_A,
+                "user:00000000-0000-0000-0000-000000000014",
+                true,
+                now + 3600,
+            ),
         ),
         (
             TOKEN_OTHER_TOOLKIT_ONLY.to_owned(),
             TokenGrant {
                 memory_toolkit_ids: vec![ToolkitId::from_uuid(guid_uuid(TOOLKIT_OTHER))],
-                ..memory_grant(PROJECT_A, "user:15", true, now + 3600)
+                ..memory_grant(
+                    PROJECT_A,
+                    "user:00000000-0000-0000-0000-000000000015",
+                    true,
+                    now + 3600,
+                )
             },
         ),
     ]);
@@ -3076,7 +3131,7 @@ fn memory_point(key: &str, version: u32, text: &str, vector: [f32; 4]) -> pb::Po
         chunk_type: "memory".to_owned(),
         text: text.to_owned(),
         // A client that tries to claim an owner through the metadata.
-        metadata_json: "{\"m\":{\"owner\":\"user:999\"},\"t\":{\"version\":1}}".to_owned(),
+        metadata_json: "{\"m\":{\"owner\":\"user:00000000-0000-0000-0000-000000000999\"},\"t\":{\"version\":1}}".to_owned(),
         vector: vector.to_vec(),
         ..pb::Point::default()
     }
@@ -3329,11 +3384,23 @@ async fn the_service_stamps_the_owner_from_the_token_and_gives_each_owner_its_ow
     // Three points for one (project, namespace, key, chunk): the owner is part
     // of the point id, so Bob's write did not overwrite Alice's.
     assert_eq!(h.truth_memory(PROJECT_A, None).await, 3);
-    assert_eq!(h.truth_memory(PROJECT_A, Some("user:11")).await, 1);
-    assert_eq!(h.truth_memory(PROJECT_A, Some("user:12")).await, 1);
+    assert_eq!(
+        h.truth_memory(PROJECT_A, Some("user:00000000-0000-0000-0000-000000000011"))
+            .await,
+        1
+    );
+    assert_eq!(
+        h.truth_memory(PROJECT_A, Some("user:00000000-0000-0000-0000-000000000012"))
+            .await,
+        1
+    );
     assert_eq!(h.truth_memory(PROJECT_A, Some("project")).await, 1);
     // The owner the client tried to smuggle through metadata is only metadata.
-    assert_eq!(h.truth_memory(PROJECT_A, Some("user:999")).await, 0);
+    assert_eq!(
+        h.truth_memory(PROJECT_A, Some("user:00000000-0000-0000-0000-000000000999"))
+            .await,
+        0
+    );
     // Each reads its own back.
     for (token, scope, text) in [
         (TOKEN_ALICE, PERSONAL, "alice private pasta"),
@@ -3369,7 +3436,11 @@ async fn user_b_cannot_read_count_list_or_delete_user_as_personal_memories_even_
     )
     .await
     .expect("alice writes");
-    assert_eq!(h.truth_memory(PROJECT_A, Some("user:11")).await, 1);
+    assert_eq!(
+        h.truth_memory(PROJECT_A, Some("user:00000000-0000-0000-0000-000000000011"))
+            .await,
+        1
+    );
 
     // Search, hybrid search, read, count and list: nothing, in either scope.
     for scope in [PERSONAL, PROJECT] {
@@ -3458,7 +3529,11 @@ async fn user_b_cannot_read_count_list_or_delete_user_as_personal_memories_even_
             .await
             .expect("delete");
     }
-    assert_eq!(h.truth_memory(PROJECT_A, Some("user:11")).await, 1);
+    assert_eq!(
+        h.truth_memory(PROJECT_A, Some("user:00000000-0000-0000-0000-000000000011"))
+            .await,
+        1
+    );
 
     // Bob cannot rewrite Alice's metadata either.
     h.worker
@@ -3484,7 +3559,9 @@ async fn user_b_cannot_read_count_list_or_delete_user_as_personal_memories_even_
     let by_owner = pb::Filter {
         must: vec![pb::Condition {
             key: "owner".to_owned(),
-            r#match: Some(pb::condition::Match::Keyword("user:11".to_owned())),
+            r#match: Some(pb::condition::Match::Keyword(
+                "user:00000000-0000-0000-0000-000000000011".to_owned(),
+            )),
         }],
         ..pb::Filter::default()
     };
@@ -3563,8 +3640,16 @@ async fn project_memory_is_shared_inside_a_project_and_never_across_projects() {
     )
     .await
     .expect("write in B");
-    assert_eq!(h.truth_memory(PROJECT_B, Some("user:11")).await, 1);
-    assert_eq!(h.truth_memory(PROJECT_A, Some("user:11")).await, 0);
+    assert_eq!(
+        h.truth_memory(PROJECT_B, Some("user:00000000-0000-0000-0000-000000000011"))
+            .await,
+        1
+    );
+    assert_eq!(
+        h.truth_memory(PROJECT_A, Some("user:00000000-0000-0000-0000-000000000011"))
+            .await,
+        0
+    );
 }
 
 #[tokio::test]
@@ -3626,7 +3711,11 @@ async fn personal_memory_is_refused_for_a_token_without_a_user_or_in_a_shared_co
         .expect("project write");
     }
     assert_eq!(h.truth_memory(PROJECT_A, Some("project")).await, 2);
-    assert_eq!(h.truth_memory(PROJECT_A, Some("user:11")).await, 0);
+    assert_eq!(
+        h.truth_memory(PROJECT_A, Some("user:00000000-0000-0000-0000-000000000011"))
+            .await,
+        0
+    );
 }
 
 #[tokio::test]
@@ -3856,7 +3945,7 @@ async fn only_an_administrator_deletes_a_users_personal_memories_or_a_toolkit() 
                 token,
                 pb::DeleteMemoryUserRequest {
                     project_id: String::new(),
-                    user_id: ALICE,
+                    user_id: ALICE.to_owned(),
                 },
             ))
             .await
@@ -3881,13 +3970,18 @@ async fn only_an_administrator_deletes_a_users_personal_memories_or_a_toolkit() 
     h.admin
         .delete_memory_user(tonic::Request::new(pb::DeleteMemoryUserRequest {
             project_id: guid(PROJECT_A),
-            user_id: ALICE,
+            user_id: ALICE.to_owned(),
         }))
         .await
         .expect("delete user");
-    assert_eq!(h.truth_memory(PROJECT_A, Some("user:11")).await, 0);
     assert_eq!(
-        h.truth_memory(PROJECT_A, Some("user:12")).await,
+        h.truth_memory(PROJECT_A, Some("user:00000000-0000-0000-0000-000000000011"))
+            .await,
+        0
+    );
+    assert_eq!(
+        h.truth_memory(PROJECT_A, Some("user:00000000-0000-0000-0000-000000000012"))
+            .await,
         1,
         "Bob's stay"
     );
@@ -3897,22 +3991,31 @@ async fn only_an_administrator_deletes_a_users_personal_memories_or_a_toolkit() 
         "the project's stay"
     );
     assert_eq!(
-        h.truth_memory(PROJECT_B, Some("user:11")).await,
+        h.truth_memory(PROJECT_B, Some("user:00000000-0000-0000-0000-000000000011"))
+            .await,
         1,
         "another project's stay"
     );
-    // Not a positive user id.
-    assert_eq!(
-        h.admin
-            .delete_memory_user(tonic::Request::new(pb::DeleteMemoryUserRequest {
-                project_id: guid(PROJECT_A),
-                user_id: 0,
-            }))
-            .await
-            .expect_err("invalid")
-            .code(),
-        Code::InvalidArgument
-    );
+    // Not the GUID of a user: empty, an old number, upper case, the nil GUID.
+    for user_id in [
+        "",
+        "11",
+        "0000000A-0000-0000-0000-000000000011",
+        "00000000-0000-0000-0000-000000000000",
+    ] {
+        assert_eq!(
+            h.admin
+                .delete_memory_user(tonic::Request::new(pb::DeleteMemoryUserRequest {
+                    project_id: guid(PROJECT_A),
+                    user_id: user_id.to_owned(),
+                }))
+                .await
+                .expect_err("invalid")
+                .code(),
+            Code::InvalidArgument,
+            "{user_id:?}"
+        );
+    }
 
     // The toolkit delete removes every owner's points of that toolkit, every
     // namespace of it.
@@ -3934,7 +4037,7 @@ async fn only_an_administrator_deletes_a_users_personal_memories_or_a_toolkit() 
     h.admin
         .delete_memory_user(tonic::Request::new(pb::DeleteMemoryUserRequest {
             project_id: String::new(),
-            user_id: ALICE,
+            user_id: ALICE.to_owned(),
         }))
         .await
         .expect("delete user everywhere");

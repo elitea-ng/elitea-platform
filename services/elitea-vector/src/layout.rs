@@ -436,12 +436,12 @@ mod tests {
             )
         };
         assert_ne!(
-            args("user:1"),
-            args("user:2"),
+            args("user:00000000-0000-0000-0000-000000000001"),
+            args("user:00000000-0000-0000-0000-000000000002"),
             "two users never share an id"
         );
-        assert_ne!(args("user:1"), args("project"));
-        assert_eq!(args("user:1"), args("user:1"));
+        assert_ne!(args("user:00000000-0000-0000-0000-000000000001"), args("project"));
+        assert_eq!(args("user:00000000-0000-0000-0000-000000000001"), args("user:00000000-0000-0000-0000-000000000001"));
         // No owner: the id every other source has always had.
         assert_eq!(
             point_id(
