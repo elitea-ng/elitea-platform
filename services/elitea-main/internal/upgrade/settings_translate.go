@@ -77,7 +77,7 @@ func (t *SettingsTranslatorPg) Translate(ctx context.Context, env Env) error {
 			log.Warn("a setting names a number that is no object of the platform; it never worked and the server will ignore it",
 				"setting", h.setting.Key, "variable", h.names[0], "number", h.old)
 		} else {
-			log.Info("a setting is translated to its GUID and stored in the database; the server uses the stored value, and the variable can be removed",
+			log.Info("a setting is translated to its GUID and stored in the database; the server uses the stored value, and the variable should be set to the GUID",
 				"setting", h.setting.Key, "variable", h.names[0], "number", h.old, "guid", guid)
 		}
 		if err := upgradesettings.Save(ctx, tx, h.setting.Key, entry); err != nil {

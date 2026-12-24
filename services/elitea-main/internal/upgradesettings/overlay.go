@@ -59,7 +59,7 @@ func Overlay(base Lookup, stored map[string]Entry) (Lookup, []Note, error) {
 		}
 		if !anySet && e.GUID != "" {
 			over[s.Names[0]] = overlaid{value: e.GUID, set: true}
-			notes = append(notes, Note{Setting: s.Key, Message: "the setting " + s.Names[0] + " is not set; the server uses the value that the upgrade stored"})
+			notes = append(notes, Note{Setting: s.Key, Message: "the setting " + s.Names[0] + " is not set; the server uses the GUID " + e.GUID + " that the upgrade stored. Set " + s.Names[0] + " to it: the LLM gateway and the web app read the setting themselves"})
 		}
 	}
 	return func(name string) (string, bool) {
@@ -79,5 +79,5 @@ func noteFor(name string, e Entry) string {
 	if e.GUID == "" {
 		return fmt.Sprintf("%s holds the number %s, which named no object when the platform was upgraded. The server ignores it. Remove %s", name, e.Old, name)
 	}
-	return fmt.Sprintf("%s holds the old number %s. The upgrade stored its GUID in the database and the server uses that. The setting can be removed: remove %s", name, e.Old, name)
+	return fmt.Sprintf("%s holds the old number %s. The upgrade stored its GUID %s in the database and this server uses that. Set %s to the GUID: the LLM gateway and the web app read the setting themselves and cannot use a number", name, e.Old, e.GUID, name)
 }

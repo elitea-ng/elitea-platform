@@ -57,7 +57,8 @@ func TestAnOverlayReadsATranslatedNumberAsItsGUIDAndSaysSo(t *testing.T) {
 	require.Equal(t, "x", other, "a variable that is not a setting is not touched")
 	require.Len(t, notes, 1)
 	require.Equal(t, "ELITEA_AI_PROJECT_ID", notes[0].Name)
-	require.Contains(t, notes[0].Message, "can be removed")
+	require.Contains(t, notes[0].Message, projectGUID, "the note names the GUID the operator must set")
+	require.Contains(t, notes[0].Message, "Set ELITEA_AI_PROJECT_ID")
 }
 
 func TestAnOverlayUsesTheStoredValueWhenTheVariableWasRemoved(t *testing.T) {
