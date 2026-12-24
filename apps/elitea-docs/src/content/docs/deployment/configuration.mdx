@@ -442,7 +442,7 @@ By default JavaScript and TypeScript Code runs in Deno. On Kubernetes you can sw
 
 - TypeScript is run by removing the types only. Enums, namespaces and constructor parameter properties do not work; use plain objects and fields. Write `import type` for imports that are only types, and write the `.ts` extension in relative imports.
 - JSX is not supported.
-- Packages are named as before (`npm:name@version`, `jsr:` is mapped to npm). A dynamic `import("...")` works when its argument is one literal text. A computed argument and `require(` are refused when the node is prepared.
+- Packages are named as before (`npm:name@version`). A dynamic `import("...")` works when its argument is one literal text. A computed argument and `require(` are refused when the node is prepared.
 - Anything the code or a package prints goes to the node's log; it cannot change the result.
 
 ## Object storage and artifacts

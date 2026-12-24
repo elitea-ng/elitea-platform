@@ -1458,9 +1458,11 @@ type SubmitSandboxJobRequestV1 struct {
 	// dependency_bundle_sha256: 64 lowercase hexadecimal characters, for Python
 	// only. Its SHA-256 covers the resolved bundle record and file identities.
 	// Revision 1 has no bundle field. Revision 3 binds native_dependencies:
-	// kind, platform, preparation_sha256, source_sha256; Cargo also binds
-	// literal dependencies_toml. Native bundle revision 2 binds the language,
-	// platform, execution image and policy, preparation request, and payload.
+	// kind (deno, node or cargo), platform, preparation_sha256, source_sha256;
+	// Cargo also binds literal dependencies_toml; Node also binds the
+	// dependencies_manifest of its npm requirements. Native bundle revision 2
+	// binds the language, platform, execution image and policy, preparation
+	// request, and payload.
 	// Its root hashes recursively sorted UTF-8 JSON without its digest field.
 	// Native records remain bounded to 128 KiB. No package bytes enter this RPC.
 	// The request digest includes the revision and dependency bundle identity.
