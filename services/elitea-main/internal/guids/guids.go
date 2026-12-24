@@ -92,8 +92,12 @@ func (r Report) Complete() bool {
 //
 // Every project must have the current history. The search for shared GUIDs reads
 // every object once, so it runs until it has found nothing left to settle, and
-// is then not repeated on later upgrades.
+// is then not repeated on later upgrades. After the switch to GUIDs there is
+// nothing to complete: the id of every object is its GUID.
 func Finish(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger) error {
+	if done, err := converted(ctx, pool); err != nil || done {
+		return err
+	}
 	tables, err := objectTables(ctx, pool)
 	if err != nil {
 		return err
@@ -161,6 +165,9 @@ ON CONFLICT (only_row) DO UPDATE SET checked_at = EXCLUDED.checked_at, missing =
 
 // Check reads the GUIDs of every object. It changes nothing.
 func Check(ctx context.Context, pool *pgxpool.Pool) (Report, error) {
+	if done, err := converted(ctx, pool); err != nil || done {
+		return Report{Objects: map[string]int64{}, Duplicates: []Duplicate{}, Unenforced: []string{}}, err
+	}
 	tables, err := objectTables(ctx, pool)
 	if err != nil {
 		return Report{}, err
@@ -178,6 +185,18 @@ func Check(ctx context.Context, pool *pgxpool.Pool) (Report, error) {
 		}
 	}
 	return report, nil
+}
+
+// converted reports that the switch to GUIDs ran: the project id is a GUID, and
+// the primary keys keep every id present and unique.
+func converted(ctx context.Context, pool *pgxpool.Pool) (bool, error) {
+	var kind string
+	if err := pool.QueryRow(ctx, `
+SELECT format_type(atttypid, atttypmod) FROM pg_attribute
+ WHERE attrelid = 'centry.project'::regclass AND attname = 'id' AND NOT attisdropped`).Scan(&kind); err != nil {
+		return false, fmt.Errorf("guids: read the type of the project id: %w", err)
+	}
+	return kind == "uuid", nil
 }
 
 /* ── tables ────────────────────────────────────────────────────────────── */

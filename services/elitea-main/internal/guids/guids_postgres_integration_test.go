@@ -368,3 +368,15 @@ INSERT INTO p_%[1]d.chat_conversations (id, name, author_id) SELECT 1000000 + i,
 	t.Logf("Check: %s, objects %v", time.Since(begun), report.Objects)
 	require.True(t, report.Complete(), "%+v", report.Unenforced)
 }
+
+// After the switch the id of an object is its GUID, so nothing is listed,
+// scanned or recorded.
+func TestAConvertedDatabaseHasNothingToFinish(t *testing.T) {
+	pool := newDatabase(t)
+	exec(t, pool, `CREATE SCHEMA centry; CREATE TABLE centry.project (id uuid PRIMARY KEY, create_success boolean NOT NULL)`)
+	exec(t, pool, `INSERT INTO centry.project VALUES (gen_random_uuid(), true)`)
+	require.NoError(t, guids.Finish(context.Background(), pool, slog.New(slog.DiscardHandler)))
+	report, err := guids.Check(context.Background(), pool)
+	require.NoError(t, err)
+	require.True(t, report.Complete())
+}
