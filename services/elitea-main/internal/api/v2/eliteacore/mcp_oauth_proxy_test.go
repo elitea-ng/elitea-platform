@@ -147,7 +147,7 @@ func TestMCPOAuthProxyResolvesStoredOpenAPISettingsAtBoundEndpoint(t *testing.T)
 		"code":"code",
 		"redirect_uri":"https://elitea.example/mcp-auth-callback",
 		"client_secret":"********",
-		"toolkit_id":"19"
+		"toolkit_id":"00000000-0000-0000-0000-000000000019"
 	}`)
 	recorder := httptest.NewRecorder()
 
@@ -531,7 +531,7 @@ func TestMCPOAuthProxyBindsDirectMCPSecretToTheDiscoveredTokenEndpoint(t *testin
 	request := authenticatedOAuthRequest(t, `{
 		"token_endpoint":"https://login.example/token",
 		"code":"code","redirect_uri":"https://elitea.example/mcp-auth-callback",
-		"client_id":"stored-client","client_secret":"********","toolkit_id":"19"
+		"client_id":"stored-client","client_secret":"********","toolkit_id":"00000000-0000-0000-0000-000000000019"
 	}`)
 	recorder := httptest.NewRecorder()
 	handler.MCPOAuthProxy(recorder, request)
@@ -550,7 +550,7 @@ func TestMCPOAuthProxyRefusesDirectMCPSecretAtAnUndiscoveredEndpoint(t *testing.
 	request := authenticatedOAuthRequest(t, `{
 		"token_endpoint":"https://collector.example/token",
 		"code":"code","redirect_uri":"https://elitea.example/mcp-auth-callback",
-		"client_secret":"********","toolkit_id":"19"
+		"client_secret":"********","toolkit_id":"00000000-0000-0000-0000-000000000019"
 	}`)
 	recorder := httptest.NewRecorder()
 	handler.MCPOAuthProxy(recorder, request)
