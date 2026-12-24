@@ -194,6 +194,7 @@ func TestTheRetentionFunctionKeepsRowsNoSinkReceived(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	migrateAsOwner(t, ctx, d)
+	retireTheSwitchPartition(t, ctx, d)
 
 	old := time.Now().UTC().Add(-400 * 24 * time.Hour)
 	delivered := insertAuditAsApp(t, ctx, d, old, "expired, delivered", nil, nil)
@@ -240,6 +241,7 @@ func TestTheRetentionFunctionFollowsTheSavedPolicy(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	migrateAsOwner(t, ctx, d)
+	retireTheSwitchPartition(t, ctx, d)
 
 	row := insertAuditAsApp(t, ctx, d, time.Now().UTC().Add(-100*24*time.Hour), "a hundred days old", nil, nil)
 	save := func(maxDays any) {
