@@ -54,7 +54,7 @@ func linksOf(sink *keepingSink) []Event {
 
 func TestReanchorSignsALinkAndStopsMarkingAfterTheAcknowledgedPosition(t *testing.T) {
 	signaltest.Install(t)
-	pool := newExportPool(t)
+	pool := newPreSwitchExportPool(t)
 	ctx := context.Background()
 	user := reanchorUser(t, pool)
 

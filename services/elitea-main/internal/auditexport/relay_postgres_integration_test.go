@@ -25,6 +25,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
+	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 const (
@@ -34,7 +35,13 @@ const (
 
 var (
 	exportTemplate string
-	exportDBSeq    atomic.Uint64
+	// preSwitchExportTemplate is the catalog before the switch to GUIDs: the
+	// admin audit chain '0' is open and holds only what a test writes. The
+	// tests of that chain (its export, checkpoints, breaks and re-anchor) run
+	// on it; on the converted catalog '0' is closed and the switch's two
+	// events lead the chain of the nil GUID.
+	preSwitchExportTemplate string
+	exportDBSeq             atomic.Uint64
 )
 
 func TestMain(m *testing.M) {
@@ -49,7 +56,16 @@ func TestMain(m *testing.M) {
 		cancel()
 		os.Exit(1)
 	}
+	bootstrap, err := os.ReadFile(bootstrapSchema)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "read bootstrap schema: %v\n", err)
+		cancel()
+		os.Exit(1)
+	}
 	templateName, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.ConvertedSpec())
+	if err == nil {
+		preSwitchExportTemplate, err = dbtest.EnsureTemplate(ctx, adminPool, dbtest.Spec{Files: platformmigrations.Files, Seed: string(bootstrap)})
+	}
 	adminPool.Close()
 	cancel()
 	if err != nil {
@@ -63,6 +79,13 @@ func TestMain(m *testing.M) {
 func newExportPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	return newExportPoolFrom(t, exportTemplate)
+}
+
+// newPreSwitchExportPool is a database before the switch (see
+// preSwitchExportTemplate).
+func newPreSwitchExportPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	return newExportPoolFrom(t, preSwitchExportTemplate)
 }
 
 // newExportPoolFrom copies one template database into an isolated database.
@@ -320,7 +343,7 @@ func drainEach(t *testing.T, relay *AuditEventsRelay, sinks []recordSink, want i
 }
 
 func TestAuditEventsRelayStartsAtNewestRowAndDeliversNewOnes(t *testing.T) {
-	pool := newExportPool(t)
+	pool := newPreSwitchExportPool(t)
 	// A transaction open elsewhere, with an xid, holds the snapshot xmin
 	// below the history rows. A start position taken from xmin alone would
 	// then replay them; CI hit exactly this through other packages' tests.

@@ -78,7 +78,7 @@ func testCheckpointSigner() fixedSigner {
 }
 
 func TestChainCheckpointsVouchForEachSinksDelivery(t *testing.T) {
-	pool := newExportPool(t)
+	pool := newPreSwitchExportPool(t)
 	ctx := context.Background()
 	signer := testCheckpointSigner()
 	published, _ := signer.PublicKeys()
@@ -176,7 +176,7 @@ VALUES ($1, '0', 2, 'link_mismatch', 'test-break') ON CONFLICT DO NOTHING`, Stre
 // chain check anchors there (no false break at the join), and the receiver's
 // script over what the server sent finds both chains complete.
 func TestAdminCheckpointFollowsTheChainAcrossTheSwitch(t *testing.T) {
-	pool := newExportPool(t)
+	pool := newPreSwitchExportPool(t)
 	ctx := context.Background()
 	const nilGUID = "00000000-0000-0000-0000-000000000000"
 	signer := testCheckpointSigner()
