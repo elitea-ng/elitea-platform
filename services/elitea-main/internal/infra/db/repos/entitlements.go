@@ -522,14 +522,14 @@ func (s *Entitlements) attachGrants(ctx context.Context, users []entitlements.Us
 const groupsSQL = `
 WITH grp AS (
     SELECT ('platform-role-' || r.id)::text AS id, r.id::bigint AS role_id, 'platform'::text AS scope_type,
-           r.mode::text AS scope_id, ('Platform (' || r.mode || ')')::text AS scope_name, 0::bigint AS project_id,
+           r.mode::text AS scope_id, ('Platform (' || r.mode || ')')::text AS scope_name, '00000000-0000-0000-0000-000000000000'::uuid AS project_id,
            true AS scope_active, r.name::text AS role,
            ('Platform (' || r.mode || ') / ' || r.name)::text AS display_name, 1 AS kind
     FROM public.auth_core__role AS r
     WHERE r.mode <> 'default'
     UNION ALL
     SELECT ('project-role-' || pr.id)::text, pr.id::bigint, 'project', pr.project_id::text,
-           COALESCE(p.name, '')::text, pr.project_id::bigint, COALESCE(NOT p.suspended, false), pr.name::text,
+           COALESCE(p.name, '')::text, pr.project_id, COALESCE(NOT p.suspended, false), pr.name::text,
            (COALESCE(NULLIF(p.name, ''), 'Project ' || pr.project_id) || ' / ' || pr.name)::text, 2
     FROM public.auth_core__project_role AS pr
     LEFT JOIN centry.project AS p ON p.id = pr.project_id

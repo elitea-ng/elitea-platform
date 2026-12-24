@@ -429,7 +429,7 @@ func (h *Handler) Cancel(w http.ResponseWriter, r *http.Request) {
 type WouldDeny struct {
 	TenantProjectID      objectids.ProjectID            `json:"project_id"`
 	ApplicationVersionID objectids.ApplicationVersionID `json:"application_version_id"`
-	ToolkitID            objectids.ToolkitID            `json:"toolkit_id,omitempty"`
+	ToolkitID            objectids.ToolkitID            `json:"toolkit_id,omitzero"`
 	Reasons              []string                       `json:"reasons"`
 	FirstSeen            time.Time                      `json:"first_seen"`
 	LastSeen             time.Time                      `json:"last_seen"`
