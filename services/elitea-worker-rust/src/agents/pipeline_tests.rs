@@ -10,7 +10,7 @@ use adk_rust::{Tool, ToolContext, Toolset};
 use async_trait::async_trait;
 use bytes::Bytes;
 use chrono::{TimeZone, Utc};
-use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId, ToolkitId};
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ToolkitId};
 use http::Response;
 use http_body_util::Full;
 use serde_json::{Value, json};

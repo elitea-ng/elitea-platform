@@ -3276,7 +3276,7 @@ fn a_refused_delegation_projects_a_notice_and_the_model_keeps_its_error() {
     );
     assert_eq!(
         notice["edge"],
-        json!({"caller_id": 2, "caller_name": "root-agent", "callee_id": 1, "callee_name": "Agent1", "kind": "agent_tool"})
+        json!({"caller_id": ApplicationId::from_test_number(2), "caller_name": "root-agent", "callee_id": ApplicationId::from_test_number(1), "callee_name": "Agent1", "kind": "agent_tool"})
     );
     assert!(
         frames[0].to_string().contains("DELEGATION_GRANT_MISSING"),
@@ -3353,7 +3353,7 @@ fn a_refused_pipeline_node_carries_a_pipeline_node_notice() {
     );
     assert_eq!(
         notice.value["edge"],
-        json!({"caller_id": 2, "callee_id": 1, "callee_name": "lint", "kind": "pipeline_node"})
+        json!({"caller_id": ApplicationId::from_test_number(2), "callee_id": ApplicationId::from_test_number(1), "callee_name": "lint", "kind": "pipeline_node"})
     );
 }
 
