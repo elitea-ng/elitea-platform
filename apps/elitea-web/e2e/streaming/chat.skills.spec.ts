@@ -162,7 +162,7 @@ test('a skill is liked, tried, added, trusted, pinned and sent with /skill, and 
       data: { version_name: `rel${String(Date.now()).slice(-6)}`, release_notes: 'Published by the skills journey.' },
     });
     expect(published.status(), `the skill must be publishable: ${(await published.text()).slice(0, 400)}`).toBe(200);
-    const publication = (await published.json()) as { public_skill_id?: string; public_version_id?: number; source_version_id?: number };
+    const publication = (await published.json()) as { public_skill_id?: string; public_version_id?: string; source_version_id?: string };
     const publicSkillId = String(publication.public_skill_id ?? '');
     const publicVersionId = String(publication.public_version_id ?? '');
     expect(publicSkillId, `the publish wrote no catalogue twin: ${JSON.stringify(publication)}`).not.toBe('');

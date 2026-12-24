@@ -227,8 +227,8 @@ test('a pipeline runs from a webhook, from its schedule and from chat, and each 
     const admitted = (await posted.json()) as {
       execution_id?: string;
       conversation_id?: string;
-      project_id?: number;
-      version_id?: number;
+      project_id?: string;
+      version_id?: string;
       events_url?: string;
     };
     expect(admitted.execution_id, 'the admission names the execution').toBeTruthy();

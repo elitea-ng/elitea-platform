@@ -170,7 +170,7 @@ test('a parent agent with a different child agent attached completes a turn', as
       tools?: readonly {
         type?: string;
         name?: string;
-        config?: { application_id?: number; application_version_id?: number };
+        config?: { application_id?: string; application_version_id?: string };
       }[];
     };
   };

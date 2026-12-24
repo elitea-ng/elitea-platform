@@ -2331,9 +2331,9 @@ export async function createMcpConnection(
   }
   const body = (await response.json()) as { id?: string | number; settings?: Record<string, unknown> };
   const id = String(body.id ?? '');
-  if (!/^\d+$/.test(id)) {
+  if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) {
     throw new Error(
-      `createMcpConnection: POST ${path} answered without a numeric id: ${JSON.stringify(body).slice(0, 300)}`,
+      `createMcpConnection: POST ${path} answered without a GUID id: ${JSON.stringify(body).slice(0, 300)}`,
     );
   }
   return { id, settings: body.settings ?? {} };

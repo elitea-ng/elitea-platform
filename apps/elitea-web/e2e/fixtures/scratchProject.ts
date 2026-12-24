@@ -125,8 +125,8 @@ export async function createScratchProject(label: string): Promise<ScratchProjec
         if (attempt < ATTEMPTS) await sleep(500);
         continue;
       }
-      const body = (await created.json()) as { id?: number };
-      if (typeof body.id !== 'number') {
+      const body = (await created.json()) as { id?: string };
+      if (typeof body.id !== 'string' || body.id === '') {
         throw new Error(
           `createScratchProject(${name}): the create answered no id: ${JSON.stringify(body).slice(0, 400)}`,
         );
