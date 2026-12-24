@@ -1,3 +1,4 @@
+import type { ObjectId } from '@/api/ids';
 import { useMemo, useState, type ReactElement } from 'react';
 import { FlatList, Pressable, StyleSheet, type LayoutChangeEvent, type RefreshControlProps } from 'react-native';
 
@@ -12,7 +13,7 @@ import { CHAT_SECTION_TITLE, groupChatsByDate, type ChatSection } from '@/featur
 import { ListSection, Text, uiPlatform } from '@/ui';
 
 export interface ChatListItem {
-  id: number;
+  id: ObjectId;
   name: string | null | undefined;
   updated_at: string;
   /** The row's age text ("5m", "2d", "2026-09-28"). */
@@ -115,12 +116,12 @@ export function ConversationList({
   refreshControl?: ReactElement<RefreshControlProps>;
   onEndReached?: () => void;
   /** The chat open beside the list (regular width, issue #15): its row is highlighted. */
-  selectedId?: number | null;
+  selectedId?: ObjectId | null;
   /** A tap opens the chat beside the list rather than navigating: no disclosure chevrons. */
   opensInPlace?: boolean;
   onLayout?: (event: LayoutChangeEvent) => void;
   /** The row an action is running on (a fork waiting on the server): drawn and read as busy. */
-  busyId?: number | null;
+  busyId?: ObjectId | null;
   /** What the busy row says instead of its age ("Forking…"). */
   busyText?: string;
 }) {

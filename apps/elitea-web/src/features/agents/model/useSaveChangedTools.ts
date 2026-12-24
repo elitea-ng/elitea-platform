@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from 'react';
 
 import type { AgentToolAssociation } from '../lib/types';
+import type { ToolkitId } from '@elitea/client-core/ids';
 
 /**
  * Port of `apps/elitea-ui/src/hooks/application/useSaveChangedTools.js`.
@@ -71,7 +72,7 @@ import type { AgentToolAssociation } from '../lib/types';
 
 export interface ChangedTool {
   readonly index: number;
-  readonly toolId: string | number | undefined;
+  readonly toolId: ToolkitId | undefined;
   readonly currentSelectedTools: readonly string[];
   readonly originalSelectedTools: readonly string[];
   readonly toolData: AgentToolAssociation;

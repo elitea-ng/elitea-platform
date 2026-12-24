@@ -21,6 +21,7 @@ import { useValidateAgentVersion } from '../lib/useValidateAgentVersion';
 import { AgentEditorSaveButton } from './AgentEditorSaveButton';
 import { CreateAgentForm } from './CreateAgentForm';
 import { GenerateAgentButton } from './generate-agent-modal/GenerateAgentButton';
+import type { AgentId, ProjectId, VersionId } from '@elitea/client-core/ids';
 
 /**
  * Ported from `apps/elitea-ui/src/pages/NewChat/AgentEditor.jsx`.
@@ -96,9 +97,9 @@ export interface AgentEditorShellProps {
 }
 
 export interface AgentConfigurationFormSlotProps {
-  readonly applicationId: string | number | undefined;
+  readonly applicationId: AgentId | undefined;
   readonly viewMode: 'Owner' | 'Public';
-  readonly entityProjectId: string | number | undefined;
+  readonly entityProjectId: ProjectId | undefined;
   readonly onAttachmentToolChange: (() => void) | undefined;
 }
 
@@ -147,7 +148,7 @@ export interface AgentEditorProps {
   readonly onAgentDirtyStateChange?: (isDirty: boolean) => void;
   readonly onConversationStartersChange?: (starters: readonly string[]) => void;
   /** Baseline: `AgentEditor.jsx:297-303`'s `handleAttachmentToolChange`, which forwards the agent id (`agent?.id`) to this callback. */
-  readonly onAttachmentToolChange?: (agentId: string | number | undefined) => void;
+  readonly onAttachmentToolChange?: (agentId: AgentId | undefined) => void;
   readonly onAssociationWarning?: (message: string) => void;
   /**
    * Baseline: `onConversationLlmOverride` (`AgentEditor.jsx:121`) — enables
@@ -180,16 +181,16 @@ function whenCreateMode<T>(isCreateMode: boolean, value: T, fallback: T): T {
 /** The derived agent/view state `AgentEditorBody` needs — grouped into one prop to stay under the §3.5 12-prop budget. */
 export interface EditorBodyAgentState {
   readonly isCreateMode: boolean;
-  readonly theAgentId: string | number | undefined;
+  readonly theAgentId: AgentId | undefined;
   readonly validateProjectId: string | undefined;
-  readonly versionId: string | number | undefined;
+  readonly versionId: VersionId | undefined;
   readonly canEditIt: boolean;
   /** `canEditIt || (isPublic && onConversationLlmOverride is supplied)` — baseline's `canEditModel`, `AgentEditor.jsx:62`. */
   readonly canEditModel: boolean;
   readonly isPublic: boolean;
   readonly viewMode: 'Owner' | 'Public';
   readonly projectId: string | undefined;
-  readonly entityProjectId: string | number | undefined;
+  readonly entityProjectId: ProjectId | undefined;
 }
 
 interface EditorBodyProps {

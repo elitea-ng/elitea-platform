@@ -19,6 +19,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { UseQueryResult } from '@tanstack/react-query';
 
 import { eliteaFetch } from '@/shared/api/generated/mutator';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 async function fetchData<T>(url: string, options?: RequestInit): Promise<T> {
   const envelope = await eliteaFetch<{ data: T }>(url, options);
@@ -40,7 +41,7 @@ interface TtsVoicesWire {
   readonly voices?: readonly TtsVoice[];
 }
 
-export async function getTtsVoices(projectId: string | number, modelName: string | undefined, signal?: AbortSignal): Promise<TtsVoicesResult> {
+export async function getTtsVoices(projectId: ProjectId, modelName: string | undefined, signal?: AbortSignal): Promise<TtsVoicesResult> {
   const search = new URLSearchParams();
   if (modelName !== undefined) search.append('model_name', modelName);
   const response = await fetchData<TtsVoicesWire>(`/configurations/tts_voices/${projectId}?${search.toString()}`, signal ? { signal } : {});
@@ -48,7 +49,7 @@ export async function getTtsVoices(projectId: string | number, modelName: string
 }
 
 export interface UseTtsVoicesParams {
-  readonly projectId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
   readonly modelName: string | undefined;
 }
 

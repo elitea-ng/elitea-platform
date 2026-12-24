@@ -39,6 +39,7 @@ import type { MessageGroupWire, MessageItemWire, MessageParticipantWire } from '
 
 import type { ChatMessage } from '../lib/convertMessagesToChatHistory';
 import { isUserMessage } from '../lib/convertMessagesToChatHistory';
+import type { ChatId } from '@elitea/client-core/ids';
 
 /**
  * The `chat_message_sync` payload — a persisted `message_group` as pushed by
@@ -66,7 +67,7 @@ export interface UseSyncChatMessageParams {
   /** Updates the active conversation in-place (baseline: `setActiveConversation`). */
   readonly setActiveConversation: (updater: (prev: ChatConversationForSync) => ChatConversationForSync) => void;
   /** Updates the conversation's `updated_at` timestamp on the backend (baseline: `useUpdateConversationTimestamp`). */
-  readonly timestampUpdate?: (conversationId: string | number) => void;
+  readonly timestampUpdate?: (conversationId: ChatId) => void;
 }
 
 /** @public Result of `useSyncChatMessage`. */

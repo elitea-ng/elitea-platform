@@ -13,6 +13,7 @@ import { reportActionFailure } from '@/sync/actionFailures';
 import { syncManager } from '@/sync/appSync';
 import { patchConversationPages } from '@/sync/conversationPages';
 import { ConversationOpsDrainer, enqueueOp, listOps, overlayOf, settledPagePatch, type ConversationOp, type ConversationOverlay } from '@/sync/conversationOps';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * The app's Chats-list actions (rename, pin, archive, delete): queued in the encrypted store and
@@ -47,7 +48,7 @@ export const conversationOpsDrainer = new ConversationOpsDrainer({
 });
 
 /** Actions sent directly (no store), shown as pending until they settle. */
-const inFlight = new Map<number, ConversationOp[]>();
+const inFlight = new Map<ObjectId, ConversationOp[]>();
 const inFlightListeners = new Set<() => void>();
 const notifyInFlight = () => {
   for (const listener of [...inFlightListeners]) listener();
@@ -59,7 +60,7 @@ export type ActionResult = 'queued' | 'done' | 'failed';
  * Runs a list action: queued (and drained right away) when the store is open, else sent now.
  * `queued` means the device has it and the list already shows it.
  */
-export async function runConversationAction(projectId: number, conversationId: number, action: ConversationAction): Promise<ActionResult> {
+export async function runConversationAction(projectId: ObjectId, conversationId: ObjectId, action: ConversationAction): Promise<ActionResult> {
   const db = offlineStore.get();
   if (db !== null) {
     await enqueueOp(db, projectId, conversationId, action);
@@ -92,7 +93,7 @@ export async function runConversationAction(projectId: number, conversationId: n
 }
 
 /** The queued and in-flight state of a project's conversations, live. */
-export function useConversationOverlay(projectId: number | null): Map<number, ConversationOverlay> {
+export function useConversationOverlay(projectId: ObjectId | null): Map<ObjectId, ConversationOverlay> {
   const [queued, setQueued] = useState<ConversationOp[]>([]);
   const [direct, setDirect] = useState<ConversationOp[]>([]);
   useEffect(() => {

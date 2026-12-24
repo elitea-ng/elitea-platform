@@ -30,6 +30,7 @@
  * `LLM_GATEWAY_URL` still has no LLM to reach.
  */
 import { eliteaFetch } from '@/shared/api/generated/mutator';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** Envelope-unwrap, matching every hand-registered endpoint in this codebase. */
 async function fetchData<T>(url: string, options?: RequestInit): Promise<T> {
@@ -105,7 +106,7 @@ export interface AiEditConfigurationPageWire {
 
 const SERVICE_PROMPT_PAGE_SIZE = 100;
 
-function buildServicePromptsUrl(projectId: string | number): string {
+function buildServicePromptsUrl(projectId: ProjectId): string {
   const search = new URLSearchParams();
   search.append('include_shared', 'true');
   search.append('shared_offset', '0');
@@ -120,7 +121,7 @@ function buildServicePromptsUrl(projectId: string | number): string {
 }
 
 export async function getServicePrompts(
-  projectId: string | number,
+  projectId: ProjectId,
   signal?: AbortSignal,
 ): Promise<AiEditConfigurationPageWire> {
   return fetchData<AiEditConfigurationPageWire>(buildServicePromptsUrl(projectId), signal ? { signal } : {});
@@ -161,7 +162,7 @@ interface AiEditModelCatalogueWire {
  * changes the project default.
  */
 export async function getProjectModelCatalogue(
-  projectId: string | number,
+  projectId: ProjectId,
   signal?: AbortSignal,
 ): Promise<AiEditModelCatalogueWire> {
   const params = new URLSearchParams({ section: 'llm', include_shared: 'true' });
@@ -225,7 +226,7 @@ export interface GenerateContentBlockingResult {
 const AWAIT_TASK_TIMEOUT_SECONDS = 60;
 
 export async function generateContentBlocking(
-  projectId: string | number,
+  projectId: ProjectId,
   body: GenerateContentBlockingBody,
   signal?: AbortSignal,
 ): Promise<GenerateContentBlockingResult> {

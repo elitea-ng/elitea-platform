@@ -1,4 +1,5 @@
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
+import type { AgentId, VersionId } from '@elitea/client-core/ids';
 
 /**
  * Port of `apps/elitea-ui/src/slices/applications.js` — the baseline's
@@ -99,8 +100,8 @@ export const useApplicationsStore = Object.assign(useApplicationsStoreHook, {
  */
 export function buildVersionValidationKey(
   projectId: string | undefined,
-  applicationId: number | string | undefined,
-  versionId: number | string | undefined,
+  applicationId: AgentId | string | undefined,
+  versionId: VersionId | string | undefined,
 ): string {
   return `${String(projectId)}_${String(applicationId)}_${String(versionId)}`;
 }

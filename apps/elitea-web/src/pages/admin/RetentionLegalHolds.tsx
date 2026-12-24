@@ -39,6 +39,7 @@ import {
   useLegalHolds,
   useReleaseLegalHold,
 } from './api/adminRetentionApi';
+import { parseObjectId, wireId } from '@elitea/client-core/ids';
 
 type HoldScope = 'project' | 'agent' | 'user';
 
@@ -60,11 +61,17 @@ function subject(hold: LegalHold): string {
   }
 }
 
-function positiveId(value: string): number | undefined {
+/** A project or agent id as typed: digits or a GUID. */
+function objectIdOf(value: string): number | undefined {
+  const id = parseObjectId(value.trim());
+  return id === null ? undefined : wireId(id);
+}
+
+/** A user id as typed: a number above zero. */
+function userNumberOf(value: string): number | undefined {
   const trimmed = value.trim();
-  if (!/^\d+$/.test(trimmed)) return undefined;
-  const id = Number(trimmed);
-  return id > 0 ? id : undefined;
+  if (!/^[1-9]\d*$/.test(trimmed)) return undefined;
+  return Number(trimmed);
 }
 
 function CreateHoldDialog({ open, onClose }: { readonly open: boolean; readonly onClose: () => void }) {
@@ -85,9 +92,9 @@ function CreateHoldDialog({ open, onClose }: { readonly open: boolean; readonly 
 
   const onSubmit = () => {
     const body: LegalHoldCreate = { scope, reason: reason.trim() };
-    const project = positiveId(projectId);
-    const agent = positiveId(agentId);
-    const user = positiveId(userId);
+    const project = objectIdOf(projectId);
+    const agent = objectIdOf(agentId);
+    const user = userNumberOf(userId);
     if (scope === 'project' || scope === 'agent') {
       if (project === undefined) {
         setError(t('pages.admin.retention.holds.error.project', 'Enter a project id.'));

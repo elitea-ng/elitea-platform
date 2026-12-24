@@ -17,6 +17,7 @@ import { useEntityProject } from '@/shared/lib/hooks/useEntityProject';
 import ParticipantActions from '../ParticipantActions/ParticipantActions';
 import ParticipantWarning from './ParticipantWarning';
 import type { participantItemStyles } from './ParticipantItem.styles';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 // ---------------------------------------------------------------------------
 // Props
@@ -126,7 +127,7 @@ export function renderNormalCard({
 }
 
 /** "Viewing..." for a public entity (read-only there), "Editing..." otherwise; the public project is the server's answer, compared as strings (issue 3962). */
-function EditingLabel({ projectId }: { readonly projectId: string | number | undefined }): React.ReactElement {
+function EditingLabel({ projectId }: { readonly projectId: ProjectId | undefined }): React.ReactElement {
   const { isPublic } = useEntityProject(projectId);
   return <>{isPublic ? t('chat-participants.participant.viewing', 'Viewing...') : t('chat-participants.participant.editing', 'Editing...')}</>;
 }

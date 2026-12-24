@@ -31,6 +31,7 @@ import { Markdown } from '@/features/markdown/Markdown';
 import { outboxDrainer } from '@/sync/appOutbox';
 import { outboxStatus, type OutboxItem } from '@/sync/outbox';
 import { Button, Icon, Text } from '@/ui';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * The rows of a conversation (docs/design-system.md §4.6, screens.md §4), shared by the thread
@@ -98,7 +99,7 @@ export function PersistedMessage({
   /** The answer's action row (finished answers only). */
   actions?: ReactNode;
   /** The project, for a stored failed answer's notices read (ADR-0058 E6.6). */
-  projectId?: number | null;
+  projectId?: ObjectId | null;
   /** Show a stored failed answer's blocked notices here (false for the turn just watched: its own row shows them). */
   showNotices?: boolean;
   /** Online: a stored answer's Inventory citations may be read (#4016). */

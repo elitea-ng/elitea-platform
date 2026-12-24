@@ -1,3 +1,5 @@
+import { parseObjectId, type ObjectId } from '@elitea/client-core/ids';
+
 /**
  * What a builder tool call changed, read from its result (#3743, #3744).
  *
@@ -20,7 +22,7 @@ export type BuilderEntityType = 'agent' | 'pipeline' | 'skill';
 
 export interface BuilderEntity {
   readonly type: BuilderEntityType;
-  readonly id: number;
+  readonly id: ObjectId;
   readonly name: string;
   readonly op: 'created' | 'updated' | undefined;
 }
@@ -35,7 +37,7 @@ export type BuilderEntityOpener = (entity: BuilderEntity) => Promise<boolean>;
 const BUILDER_TOOL_NAMES = ['builder_apply', 'create_or_update_skill'] as const;
 
 const SEGMENT_TYPE: Readonly<Record<string, BuilderEntityType>> = { agents: 'agent', pipelines: 'pipeline', skills: 'skill' };
-const LINK = /\[([^\]]{1,200})\]\((?:\/[\w-]+)?\/(agents|pipelines|skills)\/all\/([1-9]\d{0,14})\)/;
+const LINK = /\[([^\]]{1,200})\]\((?:\/[\w-]+)?\/(agents|pipelines|skills)\/all\/([0-9a-fA-F-]{1,36})\)/;
 
 /** Whether a tool name is a builder write (the MCP server may prefix it). */
 export function isBuilderToolName(name: unknown): boolean {
@@ -71,8 +73,8 @@ function envelopeText(value: unknown): unknown {
   return texts.length === 0 ? value : texts.join('\n');
 }
 
-function positiveId(raw: unknown): number | undefined {
-  return (typeof raw === 'string' || typeof raw === 'number') && /^[1-9]\d{0,14}$/.test(String(raw)) ? Number(raw) : undefined;
+function readEntityId(raw: unknown): ObjectId | undefined {
+  return parseObjectId(raw) ?? undefined;
 }
 
 function isEntityType(raw: unknown): raw is BuilderEntityType {
@@ -81,7 +83,7 @@ function isEntityType(raw: unknown): raw is BuilderEntityType {
 
 function fromObject(value: Record<string, unknown>): BuilderEntity | undefined {
   const type = value['entity_type'];
-  const id = positiveId(value['entity_id']);
+  const id = readEntityId(value['entity_id']);
   if (!isEntityType(type) || id === undefined) return undefined;
   const name = typeof value['name'] === 'string' ? value['name'].trim() : '';
   const op = value['op'] === 'create' ? 'created' : value['op'] === 'update' ? 'updated' : undefined;
@@ -91,7 +93,7 @@ function fromObject(value: Record<string, unknown>): BuilderEntity | undefined {
 function fromText(text: string): BuilderEntity | undefined {
   const match = LINK.exec(text);
   const type = match?.[2] === undefined ? undefined : SEGMENT_TYPE[match[2]];
-  const id = positiveId(match?.[3]);
+  const id = readEntityId(match?.[3]);
   if (match === null || type === undefined || id === undefined) return undefined;
   const lead = /^\s*(Created|Updated)\b/.exec(text)?.[1];
   return { type, id, name: (match[1] ?? '').trim(), op: lead === 'Created' ? 'created' : lead === 'Updated' ? 'updated' : undefined };

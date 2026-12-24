@@ -17,11 +17,11 @@
  */
 import { skillVersionKey, type SkillVersion } from '@/features/skills';
 import type { AgentPipelineVersionOption } from '@/features/agents';
+import { wireIdOrNone } from '@elitea/client-core/ids';
 
 /** The numeric handle one skill version is known by INSIDE the selector. */
 export function versionOptionId(version: SkillVersion, index: number): number {
-  const numeric = Number(version.id);
-  return version.id !== undefined && Number.isFinite(numeric) ? numeric : -(index + 1);
+  return wireIdOrNone(version.id) ?? -(index + 1);
 }
 
 export function toSkillVersionOptions(versions: readonly SkillVersion[]): readonly AgentPipelineVersionOption[] {

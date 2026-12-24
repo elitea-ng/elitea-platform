@@ -15,6 +15,7 @@ import { grantView, grantViewLabel } from '../lib/delegationReview';
 import type { GrantView } from '../lib/delegationReview';
 
 import { DelegationReviewDialog } from './DelegationReviewDialog';
+import type { AgentId } from '@elitea/client-core/ids';
 
 /**
  * The grant state of one attached agent or pipeline, on its row, with the
@@ -34,7 +35,7 @@ import { DelegationReviewDialog } from './DelegationReviewDialog';
 export interface DelegationGrantStatusProps {
   readonly projectId: string;
   /** The caller: the agent or pipeline whose Tools panel this is. */
-  readonly applicationId: number;
+  readonly applicationId: AgentId;
   readonly grant: DelegationGrant;
   /** A read-only viewer, or a locked version, may look but not approve. */
   readonly readOnly: boolean;
@@ -77,7 +78,7 @@ function approveBlockedText(grant: DelegationGrant): string | undefined {
   return t('agents.delegation.secondApprover', 'This deployment requires a second approver for this delegation. You proposed it, so a different person with the right to approve must approve it.');
 }
 
-async function loadReview(queryClient: ReturnType<typeof useQueryClient>, projectId: string, applicationId: number, grant: DelegationGrant, canAct: boolean): Promise<Review> {
+async function loadReview(queryClient: ReturnType<typeof useQueryClient>, projectId: string, applicationId: AgentId, grant: DelegationGrant, canAct: boolean): Promise<Review> {
   // A stale grant is re-approved against the version the drift was read from.
   const driftVersion = grant.drift === undefined ? undefined : grant.drift.callee_version_id;
   const calleeVersionId = grant.state === 'stale' && canAct && driftVersion !== undefined ? driftVersion : grant.callee_version_id;

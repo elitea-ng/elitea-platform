@@ -35,6 +35,7 @@ import { t } from '@/shared/i18n';
 import type { ShellAction } from '../lib/shellActions';
 import { useDesktopLayout } from './desktopLayout.store';
 import type { ContextAction } from './useContextMenu';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 const FOLDER_LIST_KEY = ['folder', 'list'] as const;
 
@@ -43,7 +44,7 @@ export interface LocalThreadTarget {
   workspaceId: string;
   /** The folder whose new thread opens when this one leaves the screen. */
   folderId: string;
-  projectId: number | null;
+  projectId: ProjectId | null;
   conversationId: string;
   title: string;
   /** Its task worktree, when it works in one. */

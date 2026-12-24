@@ -8,6 +8,7 @@ import type { NodeRecoveryBinding } from '@/shared/lib/nodeRecovery';
 import type { StaticPauseBinding } from './staticPipelinePause.types';
 import type { MessageItemWire } from '@/entities/message/lib/wire';
 import type { SubAgentGroupable } from '@/entities/message/lib/subAgentGrouping';
+import type { AgentId } from '@elitea/client-core/ids';
 
 /**
  * Unified chat message returned by `convertMessagesToChatHistory`.
@@ -56,7 +57,7 @@ export interface ChatMessage {
   /** The author's avatar pack (ADR-0050 decision 6), when the participant carries one. */
   readonly authorAvatarPack?: unknown;
   /** The answering agent's application id, for its memory routes (ADR-0050 decision 1b). */
-  readonly authorApplicationId?: number | undefined;
+  readonly authorApplicationId?: AgentId | undefined;
   readonly name: string;
   readonly avatar?: string | undefined;
   readonly content: string;

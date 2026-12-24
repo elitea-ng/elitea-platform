@@ -2,12 +2,13 @@ import type { QueryClient } from '@tanstack/react-query';
 
 import type { PipelineGraphDraft } from '@/features/pipelines';
 import { getUpdateApplicationVersionQueryOptions } from '@/shared/api/generated/applications/applications';
+import { wireId, type AgentId, type VersionId } from '@elitea/client-core/ids';
 
 export interface CarryPipelineGraphArgs {
   readonly projectId: string;
-  readonly applicationId: number;
+  readonly applicationId: AgentId;
   /** The version the "Save As Version" POST just minted. */
-  readonly versionId: number;
+  readonly versionId: VersionId;
   /** The LIVE flow-editor graph, read at click time via `usePipelineGraphDraft`. */
   readonly graph: PipelineGraphDraft;
 }
@@ -44,7 +45,7 @@ export async function carryPipelineGraphToVersion(
   queryClient: QueryClient,
   { projectId, applicationId, versionId, graph }: CarryPipelineGraphArgs,
 ): Promise<void> {
-  const options = getUpdateApplicationVersionQueryOptions(projectId, applicationId, versionId, {
+  const options = getUpdateApplicationVersionQueryOptions(projectId, wireId(applicationId), wireId(versionId), {
     instructions: graph.instructions,
     pipeline_settings: { ...graph.pipelineSettings },
   });

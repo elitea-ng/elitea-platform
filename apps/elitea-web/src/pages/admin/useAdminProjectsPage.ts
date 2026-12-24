@@ -34,6 +34,7 @@ import {
   useAdminProjectProvisioning,
   type AdminProjectProvisioningState,
 } from './useAdminProjectProvisioning';
+import { wireId } from '@elitea/client-core/ids';
 
 /** Tab index → the `project_type` the server filters on. */
 const PROJECT_TYPES: readonly ProjectType[] = ['team', 'personal'];
@@ -153,7 +154,7 @@ export function useAdminProjectsPage(): AdminProjectsPageState {
   const pendingIds = useMemo(() => {
     const pending = new Set<number>();
     if (suspendProject.isPending && suspendProject.variables) {
-      pending.add(suspendProject.variables.projectId);
+      pending.add(wireId(suspendProject.variables.projectId));
     }
     return pending;
   }, [suspendProject.isPending, suspendProject.variables]);

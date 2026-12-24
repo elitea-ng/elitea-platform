@@ -1,5 +1,6 @@
 import type { AppStateStatus } from 'react-native';
 
+import { parseObjectId } from '@/api/ids';
 import type { LiveTurn } from '@/features/chat/turnController';
 import { surfaceUrl } from '@/features/surfaces/surfaceLinks';
 import {
@@ -256,11 +257,11 @@ export class TurnActivityController {
     const split = key.indexOf(':');
     const uuid = key.slice(split + 1);
     // The key's project: a tap after a project change must not open the thread under another project.
-    const projectId = split > 0 ? Number(key.slice(0, split)) : Number.NaN;
+    const projectId = split > 0 ? parseObjectId(key.slice(0, split)) : null;
     try {
       t.activity = factory.start(
         props,
-        surfaceUrl({ kind: 'conversation', ref: uuid, projectId: Number.isSafeInteger(projectId) ? projectId : null }, workspaceId),
+        surfaceUrl({ kind: 'conversation', ref: uuid, projectId }, workspaceId),
       );
       t.shown = JSON.stringify(props);
     } catch (error) {

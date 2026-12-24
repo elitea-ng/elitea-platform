@@ -6,6 +6,7 @@ import { createApiClient, type ApiClient } from '@/api/client';
 import { isApiError, supportRefLine, supportRefOf } from '@/api/errors';
 import { getSession } from '@/state/session';
 import { identity } from '@/config/identity';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * Chat attachment upload (`uploadConversationAttachment`), through the
@@ -173,7 +174,7 @@ function classify(status: number, body: unknown, supportRef: string | undefined)
 
 async function post(
   client: ApiClient,
-  projectId: number,
+  projectId: ObjectId,
   conversationUuid: string,
   form: FormData,
   signal: AbortSignal | undefined,
@@ -210,7 +211,7 @@ async function post(
  * resolves to its `filepath`. Throws `UploadError`.
  */
 export async function uploadAttachment(
-  projectId: number,
+  projectId: ObjectId,
   conversationUuid: string,
   source: UploadSource,
   chunkBytes: number,

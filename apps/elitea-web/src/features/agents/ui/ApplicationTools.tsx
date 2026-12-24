@@ -19,6 +19,7 @@ import { useIsMcpVisible } from '../api/useIsMcpVisible';
 
 import { AgentInternalToolSwitch } from './AgentInternalToolSwitch';
 import { ToolMenu } from './ToolMenu';
+import type { AgentId, VersionId } from '@elitea/client-core/ids';
 
 /**
  * Ported from `apps/elitea-ui/src/[fsd]/features/agent/ui/agent-details/
@@ -78,9 +79,9 @@ export interface ApplicationToolsProps {
   readonly tools: readonly AgentToolAssociation[];
   readonly internalTools: readonly string[];
   readonly onInternalToolsChange: (next: readonly string[]) => void;
-  readonly applicationId?: number | string | undefined;
+  readonly applicationId?: AgentId | string | undefined;
   /** The version being edited; the toolkit menu attaches to it, not to the default version (#2130). */
-  readonly versionId?: number | string | undefined;
+  readonly versionId?: VersionId | string | undefined;
   /** Renders one `markedDuplicateTools` entry — see the module doc comment for why this is injected rather than a direct `ToolCard` render. */
   readonly renderToolCard: (tool: AgentToolAssociation, index: number, isDuplicate: boolean) => ReactNode;
   /**

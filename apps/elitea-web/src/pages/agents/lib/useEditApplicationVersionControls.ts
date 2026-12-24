@@ -15,10 +15,11 @@ import type {
 
 import { toVersionOptions, toVersionWriteBody, type EditApplicationVersionOption } from './editApplicationMappers';
 import type { EditApplicationVersionFields } from './useEditApplicationVersionFields';
+import { wireId, type AgentId, type VersionId, parseObjectId } from '@elitea/client-core/ids';
 
 export interface EditApplicationVersionControlsArgs {
   readonly projectId: string | undefined;
-  readonly applicationId: number | undefined;
+  readonly applicationId: AgentId | undefined;
   readonly tab: string | undefined;
   readonly versions: readonly ApplicationVersionSummary[];
   readonly activeVersion: ApplicationVersionDetail | undefined;
@@ -50,7 +51,7 @@ export interface EditApplicationVersionControlsState {
   /** The agent id in the string form `SaveNewVersionButton` takes. `''` only while `showVersionControls` is `false`, i.e. never rendered. */
   readonly applicationIdText: string;
   readonly versionOptions: readonly EditApplicationVersionOption[];
-  readonly activeVersionId: number | undefined;
+  readonly activeVersionId: VersionId | undefined;
   readonly versionBody: Omit<VersionWriteRequest, 'name'>;
   readonly canSaveNewVersion: boolean;
   readonly handleSelectVersion: (version: EditApplicationVersionOption) => void;
@@ -136,7 +137,7 @@ export function useEditApplicationVersionControls(
   }, [activeVersion, watchedStarters, versionFields]);
 
   const goToVersion = useCallback(
-    (versionId: number) => {
+    (versionId: VersionId) => {
       if (applicationId === undefined) return;
       void navigate({
         to: '/agents/$tab/$agentId/$version',
@@ -154,7 +155,7 @@ export function useEditApplicationVersionControls(
   const handleNewVersionSaved = useCallback(
     (created: ApplicationVersionDetail) => {
       if (projectId !== undefined && applicationId !== undefined) {
-        void queryClient.invalidateQueries({ queryKey: getGetApplicationQueryKey(projectId, applicationId) });
+        void queryClient.invalidateQueries({ queryKey: getGetApplicationQueryKey(projectId, wireId(applicationId)) });
       }
       /*
        * #133 — `EditApplication.tsx` arms the app-wide unsaved-changes guard
@@ -170,7 +171,8 @@ export function useEditApplicationVersionControls(
        * same pair of calls for the same reason.
        */
       disarmUnsavedChangesNavBlocker();
-      goToVersion(Number(created.id));
+      const createdId = parseObjectId(created.id);
+      if (createdId !== null) goToVersion(createdId);
     },
     [queryClient, projectId, applicationId, goToVersion],
   );
@@ -184,7 +186,7 @@ export function useEditApplicationVersionControls(
    */
   const handleVersionDeleted = useCallback(() => {
     if (projectId !== undefined && applicationId !== undefined) {
-      void queryClient.invalidateQueries({ queryKey: getGetApplicationQueryKey(projectId, applicationId) });
+      void queryClient.invalidateQueries({ queryKey: getGetApplicationQueryKey(projectId, wireId(applicationId)) });
     }
     if (applicationId === undefined) return;
     /*
@@ -209,7 +211,7 @@ export function useEditApplicationVersionControls(
     showVersionControls: !isFetching && applicationId !== undefined,
     applicationIdText: applicationId === undefined ? '' : String(applicationId),
     versionOptions,
-    activeVersionId: activeVersion === undefined ? undefined : Number(activeVersion.id),
+    activeVersionId: activeVersion === undefined ? undefined : wireId(activeVersion.id),
     versionBody,
     canSaveNewVersion: !isReadOnly && activeVersion !== undefined,
     handleSelectVersion,

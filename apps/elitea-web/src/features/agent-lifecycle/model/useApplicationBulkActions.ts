@@ -7,6 +7,7 @@ import { serverErrorOf } from '@/shared/api/serverErrorMessage';
 import { t } from '@/shared/i18n';
 
 import { fetchExportDocument } from '../api/lifecycleApi';
+import { wireId } from '@elitea/client-core/ids';
 
 /**
  * The actions of the Workshop's selection section (ADR-0051) for agents and
@@ -53,7 +54,7 @@ async function eachId(ids: readonly string[], run: (id: string) => Promise<void>
 }
 
 async function deleteOne(projectId: string, id: string): Promise<void> {
-  await deleteApplication(projectId, Number(id));
+  await deleteApplication(projectId, wireId(id));
 }
 
 /**
@@ -83,12 +84,12 @@ function downloadJson(document: unknown, filename: string): void {
 
 /** Adds `tag` to the version the list shows for one application, keeping the tags it already has. */
 async function addTagTo(projectId: string, id: string, tag: string): Promise<void> {
-  const envelope = await getApplication(projectId, Number(id));
+  const envelope = await getApplication(projectId, wireId(id));
   const detail = (envelope as unknown as { readonly data: { readonly version_details?: VersionDetail } }).data.version_details;
   if (detail?.id === undefined) throw new Error('no version to tag');
   const existing = (detail.tags ?? []).flatMap((entry) => (entry.name === undefined || entry.name === null ? [] : [{ name: entry.name }]));
   if (existing.some((entry) => entry.name === tag)) return;
-  await updateApplicationVersion(projectId, Number(id), Number(detail.id), { tags: [...existing, { name: tag }] });
+  await updateApplicationVersion(projectId, wireId(id), wireId(detail.id), { tags: [...existing, { name: tag }] });
 }
 
 export function useApplicationBulkActions(projectId: string | undefined, kind: 'agent' | 'pipeline'): ApplicationBulkActions {
@@ -130,7 +131,7 @@ export function useApplicationBulkActions(projectId: string | undefined, kind: '
       run(
         () =>
           eachId(ids, async (id) => {
-            downloadJson(await fetchExportDocument(projectId ?? '', Number(id)), `${kind}-${id}.json`);
+            downloadJson(await fetchExportDocument(projectId ?? '', wireId(id)), `${kind}-${id}.json`);
           }),
         (count) => t('features.agentLifecycle.bulk.exportFailed', '{{count}} {{noun}} could not be exported.', { count, noun }),
         false,

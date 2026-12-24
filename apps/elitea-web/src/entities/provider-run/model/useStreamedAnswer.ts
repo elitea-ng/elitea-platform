@@ -11,6 +11,7 @@ import { useCallback, useRef, useState } from 'react';
 
 import { createAnswerMerge } from './answerMerge';
 import { useProviderTokenStream } from './useProviderTokenStream';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 interface StreamedAnswer {
   /** The answer so far; '' before the first fragment. */
@@ -24,7 +25,7 @@ interface StreamedAnswer {
 }
 
 export function useStreamedAnswer(
-  projectId: string | number | null | undefined,
+  projectId: ProjectId | null | undefined,
   active: boolean,
   invocationId: string | null,
 ): StreamedAnswer {

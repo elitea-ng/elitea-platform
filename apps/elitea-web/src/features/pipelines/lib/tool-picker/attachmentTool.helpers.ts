@@ -1,5 +1,6 @@
 import { APPLICATION_TOOL_TYPE } from './toolPicker.constants';
 import type { ApplicationListRow, PickerToolEntry, ToolkitListRow } from './toolPicker.types';
+import { parseObjectId, type ObjectId, type VersionId } from '@elitea/client-core/ids';
 
 const SAFE_SEGMENT_RE = /^[A-Za-z0-9_-]+$/;
 
@@ -50,20 +51,20 @@ export function buildToolkitAttachment(
 }
 
 /**
- * A positive integer id from the wire. The v2 contract serves ids as numeric strings
- * (`ApplicationVersionDetail.id`), while the relation write and the node reads need numbers (#4077).
+ * An id from the wire. The v2 contract serves ids as numeric strings
+ * (`ApplicationVersionDetail.id`), while the relation write and the node reads need one form (#4077):
+ * digit text becomes the number, a GUID stays a GUID, anything else is not an id.
  */
-export function toPositiveInt(value: unknown): number | undefined {
-  const parsed = typeof value === 'string' && /^[1-9][0-9]*$/.test(value) ? Number(value) : value;
-  return typeof parsed === 'number' && Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined;
+export function toObjectId(value: unknown): ObjectId | undefined {
+  return parseObjectId(value) ?? undefined;
 }
 
 function resolveApplicationSettings(
   id: number | string | undefined,
-  versionId: number | undefined,
+  versionId: VersionId | undefined,
 ): PickerToolEntry['settings'] {
   return {
-    application_id: toPositiveInt(id),
+    application_id: toObjectId(id),
     application_version_id: versionId,
   };
 }
@@ -87,7 +88,7 @@ export function buildApplicationAttachment(
     description: application.description ?? '',
     agent_type: details?.agent_type ?? application.agent_type,
     icon_meta: details?.icon_meta ?? {},
-    settings: resolveApplicationSettings(application.id, toPositiveInt(details?.id)),
+    settings: resolveApplicationSettings(application.id, toObjectId(details?.id)),
     author,
     author_id: author.id,
     variables: resolveVersionVariables(details?.variables),
@@ -96,7 +97,7 @@ export function buildApplicationAttachment(
 
 export function withApplicationVersion(
   tool: PickerToolEntry,
-  versionDetails: { readonly id?: number | undefined; readonly icon_meta?: Readonly<Record<string, unknown>> | undefined } | undefined,
+  versionDetails: { readonly id?: VersionId | undefined; readonly icon_meta?: Readonly<Record<string, unknown>> | undefined } | undefined,
 ): PickerToolEntry {
   return {
     ...tool,

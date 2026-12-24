@@ -38,6 +38,7 @@ import type { LegalHold, LegalHoldCreate, RetentionPolicy } from '@/shared/api/g
 
 import { reasonFields, reasonHeaders, type AdminReason } from '../adminDangerousAction';
 import { unwrapBody } from '@/shared/api/unwrap';
+import { wireId, type ProjectId } from '@elitea/client-core/ids';
 
 const retentionKeys = {
   all: ['admin', 'retention'] as const,
@@ -123,7 +124,7 @@ export function useSetPlatformPolicy(): UseMutationResult<
 /** What a project override's Set sends. */
 export interface OverrideDraft {
   readonly dataClass: string;
-  readonly projectId: number;
+  readonly projectId: ProjectId;
   readonly maxAgeDays: number | null;
 }
 
@@ -136,7 +137,7 @@ export function useSetProjectOverride(): UseMutationResult<
   const invalidate = useInvalidateRetention();
   return useMutation({
     mutationFn: async ({ draft, reason }) => {
-      await setProjectRetentionOverride(encodeURIComponent(draft.dataClass), draft.projectId, {
+      await setProjectRetentionOverride(encodeURIComponent(draft.dataClass), wireId(draft.projectId), {
         max_age_days: draft.maxAgeDays,
         ...reasonFields('PUT /api/v2/admin/retention/policies/{dataClass}/projects/{projectID} shorten', reason),
       });
@@ -149,7 +150,7 @@ export function useSetProjectOverride(): UseMutationResult<
 export function useDeleteProjectOverride(): UseMutationResult<
   void,
   Error,
-  { readonly dataClass: string; readonly projectId: number; readonly reason: AdminReason }
+  { readonly dataClass: string; readonly projectId: ProjectId; readonly reason: AdminReason }
 > {
   const invalidate = useInvalidateRetention();
   return useMutation({
@@ -157,7 +158,7 @@ export function useDeleteProjectOverride(): UseMutationResult<
       // Falling back to the platform maximum can shorten the retention.
       await deleteProjectRetentionOverride(
         encodeURIComponent(dataClass),
-        projectId,
+        wireId(projectId),
         reasonHeaders('DELETE /api/v2/admin/retention/policies/{dataClass}/projects/{projectID} shorten', reason),
       );
     },

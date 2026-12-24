@@ -8,10 +8,11 @@
 import type { ApiClient } from "./api.ts";
 import { asRecord, parsePause, type Pause } from "./pause.ts";
 import { plainId } from "./safe-text.ts";
+import type { ObjectId } from "./ids.ts";
 
 /** One running (or finished) answer of a conversation. */
 export interface TurnRef {
-  projectId: number;
+  projectId: ObjectId;
   conversationUuid: string;
   /** The conversation's numeric id, when known (web links). */
   conversationId?: string;

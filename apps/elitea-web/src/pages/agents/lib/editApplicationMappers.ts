@@ -8,6 +8,7 @@ import { soulWriteField } from '@/shared/lib/agentSoulDraft';
 import { metaBlocksWriteField } from './agentMetaBlocks';
 import { avatarPackWriteField } from './avatarPackDraft';
 import type { EditApplicationVersionFields } from './useEditApplicationVersionFields';
+import { wireId } from '@elitea/client-core/ids';
 
 /**
  * Pure mapping helpers for `EditApplication.tsx` (this unit, A1g), split
@@ -102,11 +103,11 @@ export function toVersionOptions(versions: readonly ApplicationVersionSummary[])
     // `ApplicationVersionSummary.id` is "numeric id serialized as string
     // (strconv.Itoa)" per the generated schema's own description, while the
     // selector's option id (and its `applicationVersionId` comparison) is a
-    // number — the same `Number(version.id)` narrowing `useEditApplicationForm`
+    // number — the same `wireId(version.id)` narrowing `useEditApplicationForm`
     // already applies to `activeVersion.id`. Both sides of the "is this the
     // selected version" check must be the same primitive or the tick never
     // renders and the trigger falls back to the first option's label.
-    id: Number(version.id),
+    id: wireId(version.id),
     name: version.name,
     created_at: version.created_at,
     status: version.status,

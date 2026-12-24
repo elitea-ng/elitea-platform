@@ -20,6 +20,7 @@ import {
   useAutoResetTriggerOnInteractive,
   useTriggerActions,
 } from './triggerTypeSelector.lib';
+import type { VersionId } from '@elitea/client-core/ids';
 
 /**
  * Everything `TriggerTypeSelector` renders, resolved in one place.
@@ -32,7 +33,7 @@ import {
  */
 export interface TriggerSurfaceInput {
   readonly projectId?: string | undefined;
-  readonly versionId?: number | undefined;
+  readonly versionId?: VersionId | undefined;
   readonly versionInstructions?: string | undefined;
   readonly onNotifySuccess?: ((message: string) => void) | undefined;
   readonly onNotifyError?: ((message: string) => void) | undefined;

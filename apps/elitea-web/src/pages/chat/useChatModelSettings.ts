@@ -13,6 +13,7 @@ import { serverErrorMessage } from '@/shared/api/serverErrorMessage';
 import { DEFAULT_MAX_TOKENS, DEFAULT_STEPS_LIMIT, DEFAULT_TEMPERATURE } from '@/shared/lib/constants';
 import { isSamplingRestrictedModel } from '@/shared/lib/prompt-payload';
 import type { ChatBoxProps } from '@/widgets/chat-box';
+import { type ProjectId, parseObjectId } from '@elitea/client-core/ids';
 
 type ActiveConversation = NonNullable<ChatBoxProps['conversation']>['active'];
 
@@ -27,7 +28,7 @@ const EMPTY_MODEL_SETTINGS: Readonly<Record<string, unknown>> = Object.freeze({}
 
 export interface UseChatModelSettingsParams {
   readonly activeConversation: ActiveConversation;
-  readonly projectId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
   readonly userId: string | undefined;
   readonly onError?: (message: string) => void;
 }
@@ -64,9 +65,8 @@ function savedModelSettings(conversation: ActiveConversation, userId: string | u
     : EMPTY_MODEL_SETTINGS;
 }
 
-function positiveProjectId(value: unknown): number | undefined {
-  const parsed = Number(value);
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
+function projectIdOrNone(value: unknown): ProjectId | undefined {
+  return parseObjectId(value) ?? undefined;
 }
 
 /**
@@ -88,7 +88,7 @@ interface ResolvedCatalogModel {
 function resolveCatalogModel(
   items: readonly ConfigModel[],
   persisted: Readonly<Record<string, unknown>>,
-  projectId: string | number | undefined,
+  projectId: ProjectId | undefined,
 ): ResolvedCatalogModel {
   if (items.length === 0) return { resolved: undefined, retired: false };
   const configuredName = persisted['model_name'];
@@ -127,7 +127,7 @@ function applyRetiredModelFallback(
   catalogLookup: ResolvedCatalogModel,
 ): Record<string, unknown> {
   if (!catalogLookup.retired || !catalogLookup.resolved) return { ...persisted };
-  const fallbackProject = positiveProjectId(catalogLookup.resolved.project_id);
+  const fallbackProject = projectIdOrNone(catalogLookup.resolved.project_id);
   const fallbackRestrictsTemperature =
     Boolean(catalogLookup.resolved['supports_reasoning']) || isSamplingRestrictedModel(catalogLookup.resolved.name);
   const effective = withoutKeys(persisted, [
@@ -186,7 +186,7 @@ function initialSettings(
   const base = !catalogLookup.retired && isReasoning && effective['temperature'] == null
     ? withoutKeys(effective, ['temperature'])
     : effective;
-  const modelProjectId = positiveProjectId(base['model_project_id']);
+  const modelProjectId = projectIdOrNone(base['model_project_id']);
   const stepsLimit = conversationMeta?.['steps_limit'];
   return reconcileTemperature({
     ...base,

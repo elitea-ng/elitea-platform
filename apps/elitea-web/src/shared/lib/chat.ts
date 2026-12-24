@@ -1,3 +1,4 @@
+import type { ProjectId } from '@elitea/client-core/ids';
 /**
  * Chat-domain constants and pure selectors ported from
  * apps/elitea-ui/src/common/{utils.jsx,constants.js} (unit S3, spec §9.3).
@@ -29,7 +30,7 @@ export interface RawParticipantLike {
   readonly model_name?: string;
   readonly integration_uid?: string;
   readonly id?: string | number;
-  readonly project_id?: string | number;
+  readonly project_id?: ProjectId;
 }
 
 /**

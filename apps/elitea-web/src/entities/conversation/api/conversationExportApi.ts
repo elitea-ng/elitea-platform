@@ -23,6 +23,7 @@
 import { getConfig } from '@/shared/config';
 import { downloadFromApi, type ApiDownloadResult } from '@/shared/lib/download';
 import { getExportConversationUrl } from '@/shared/api/generated/chat/chat';
+import type { ChatId, ProjectId } from '@elitea/client-core/ids';
 
 /**
  * The two formats the server serves, which are the two menu entries.
@@ -35,8 +36,8 @@ import { getExportConversationUrl } from '@/shared/api/generated/chat/chat';
 type ConversationExportFormat = 'md' | 'json' | 'zip';
 
 export interface DownloadConversationExportParams {
-  readonly projectId: string | number;
-  readonly conversationId: string | number;
+  readonly projectId: ProjectId;
+  readonly conversationId: ChatId;
   /**
    * Only used to name the saved file when the server sends no
    * `Content-Disposition` filename. The server normally does send one, and it
@@ -67,7 +68,7 @@ function apiBaseUrl(): string {
  * `Content-Disposition`. Sanitised the same way the server sanitises its own,
  * because a name with a path separator in it is not a filename.
  */
-function fallbackExportFilename(conversationName: string | undefined, conversationId: string | number, format: ConversationExportFormat): string {
+function fallbackExportFilename(conversationName: string | undefined, conversationId: ChatId, format: ConversationExportFormat): string {
   const stem = (conversationName ?? '').replaceAll(/[^A-Za-z0-9\-_]+/gu, '_').replaceAll(/^_+|_+$/gu, '');
   return `${stem === '' ? `conversation_${String(conversationId)}` : stem}.${format}`;
 }

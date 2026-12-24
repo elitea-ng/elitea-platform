@@ -20,6 +20,7 @@ import { controlPathReason, isGlob, matchFiles, resolveSource, type Source } fro
 import { safeLine } from "./core/safe-text.ts";
 import type { EliteaSession } from "./tools.ts";
 import { getToken } from "./credential.ts";
+import type { ObjectId } from "./core/ids.ts";
 
 const MAX_FILES = 25;
 
@@ -55,7 +56,7 @@ export function registerArtifacts(pi: ExtensionAPI, session: EliteaSession): voi
   /** Calls that the person agreed to, by tool call id, and the outside files that were part of what they saw. */
   const agreed = new Map<string, Set<string>>();
   /** Projects of a binding file that the person agreed to send to in this session. */
-  const bindingAgreed = new Set<number>();
+  const bindingAgreed = new Set<ObjectId>();
   /** Downloads that the person agreed to, by tool call id. */
   const agreedDownloads = new Set<string>();
   pi.on("session_start", () => { agreed.clear(); bindingAgreed.clear(); agreedDownloads.clear(); });
@@ -88,7 +89,7 @@ export function registerArtifacts(pi: ExtensionAPI, session: EliteaSession): voi
   });
 
   /** Why a put needs the person's say, or an empty list. */
-  async function reasons(ctx: ExtensionContext, made: Plan, signal?: AbortSignal): Promise<{ reasons: string[]; projectName: string; projectId: number; bindingProject: boolean }> {
+  async function reasons(ctx: ExtensionContext, made: Plan, signal?: AbortSignal): Promise<{ reasons: string[]; projectName: string; projectId: ObjectId; bindingProject: boolean }> {
     const resolution = await session.resolution(ctx, signal);
     const list: string[] = [];
     if (made.sources.some((s) => s.outside)) list.push("a file is outside the working directory");

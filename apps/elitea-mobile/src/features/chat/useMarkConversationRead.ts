@@ -7,6 +7,7 @@ import { offlineStore } from '@/db/offlineStore';
 import type { ChatMessage } from '@/features/chat/messageModel';
 import { appActivity as realAppActivity } from '@/lib/appActivity';
 import { network as realNetwork } from '@/lib/network';
+import { type ObjectId, isObjectId } from '@/api/ids';
 
 /** How long the thread settles (opening, a burst of answers) before its read is sent. */
 export const MARK_READ_SETTLE_MS = 600;
@@ -64,9 +65,9 @@ export function useMarkConversationRead({
   enabled,
   environment = APP_ENVIRONMENT,
 }: {
-  projectId: number | null;
+  projectId: ObjectId | null;
   /** The conversation's numeric id; null while unknown. */
-  conversationId: number | null;
+  conversationId: ObjectId | null;
   /** Changes when the open conversation gets a new answer. */
   revision?: unknown;
   enabled: boolean;
@@ -79,7 +80,7 @@ export function useMarkConversationRead({
   const refused = useRef(new Set<string>());
 
   useEffect(() => {
-    if (!enabled || projectId === null || conversationId === null || !Number.isSafeInteger(conversationId) || conversationId <= 0) return undefined;
+    if (!enabled || projectId === null || conversationId === null || !isObjectId(conversationId)) return undefined;
     const key = `${projectId}:${conversationId}`;
     let live = true;
     let timer: ReturnType<typeof setTimeout> | null = null;

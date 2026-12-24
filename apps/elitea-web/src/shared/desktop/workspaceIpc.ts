@@ -22,6 +22,8 @@ import { threadForkCommands, threadSkillCommands, type ThreadForkCommands, type 
 import type { FloorDoneFields, UnattendedEvent, UnattendedStatusFields } from './unattendedIpc';
 import type { UsagePayload, UsageTotalPayload } from './turnUsage';
 import type { Workspace } from './workspace';
+import { idsOnTheWire, startWire } from './ipcIds';
+import { wireId, type AgentId, type ProjectId, type VersionId } from '@elitea/client-core/ids';
 
 export type { ContextMeter } from './contextMeter';
 export type { AttachedImage, CustomCommand, TurnCommand, TurnImagePick, TurnMode, TurnModeChoice, TurnStartRequest } from './turnStart';
@@ -33,9 +35,9 @@ export { openedFolders, type Workspace } from './workspace';
 
 /** `agent_prewarm`: the agent version (and thread) the composer is about to send to. */
 export interface TurnPrewarmRequest {
-  project_id: number;
-  application_id: number;
-  version_id: number;
+  project_id: ProjectId;
+  application_id: AgentId;
+  version_id: VersionId;
   /** The thread's conversation, when it has one. */
   conversation_id?: string;
 }
@@ -260,7 +262,7 @@ export interface WorkspaceIpc extends ThreadForkCommands, ThreadSkillCommands, S
   open(): Promise<Workspace | null>;
   list(): Promise<Workspace[]>;
   remove(id: string): Promise<void>;
-  bindProject(id: string, projectId: number): Promise<void>;
+  bindProject(id: string, projectId: ProjectId): Promise<void>;
   /** The "@" picker: the workspace's files and folders matching `query`, best first. */
   files(workspaceId: string, query: string, limit?: number): Promise<WorkspaceFile[]>;
   /** The "/" menu's custom commands of the workspace and of the person's own folder, by name. */
@@ -317,17 +319,17 @@ export function createWorkspaceIpc(hostInvoke: HostInvoke, listen: ListenFn): Wo
     open: () => invoke<Workspace | null>('workspace_open'),
     list: () => invoke<Workspace[]>('workspace_list'),
     remove: (id) => invoke<void>('workspace_remove', { id }),
-    bindProject: (id, projectId) => invoke<void>('workspace_bind_project', { id, project_id: projectId }),
+    bindProject: (id, projectId) => invoke<void>('workspace_bind_project', { id, project_id: wireId(projectId) }),
     files: (workspaceId, query, limit) =>
       invoke<WorkspaceFile[]>('workspace_files', limit === undefined ? { workspace_id: workspaceId, query } : { workspace_id: workspaceId, query, limit }),
     commands: (workspaceId) => invoke<CustomCommand[]>('commands_list', { workspace_id: workspaceId }),
-    startTurn: (request) => invoke<TurnStarted>('agent_turn_start', { ...request }),
+    startTurn: (request) => invoke<TurnStarted>('agent_turn_start', { ...startWire(request) }),
     resumeTurn: (turnId) => invoke<TurnStarted>('agent_turn_resume', { turn_id: turnId }),
     attachFile: (workspaceId, path) => invoke<AttachedImage>('attachment_add', { workspace_id: workspaceId, path }),
     attachBytes: (workspaceId, mime, data, name) =>
       invoke<AttachedImage>('attachment_add_bytes', { workspace_id: workspaceId, mime, data, ...(name === undefined ? {} : { name }) }),
     removeAttachment: (workspaceId, token) => invoke<void>('attachment_remove', { workspace_id: workspaceId, token }),
-    prewarm: (request) => invoke<TurnPrewarmed>('agent_prewarm', { ...request }),
+    prewarm: (request) => invoke<TurnPrewarmed>('agent_prewarm', { ...idsOnTheWire(request) }),
     retryCommit: (executionId) => invoke<void>('turn_commit_retry', { execution_id: executionId }),
     cancelTurn: (turnId) => invoke<void>('agent_turn_cancel', { turn_id: turnId }),
     turnStatus: (turnId) => invoke<TurnStatus>('agent_turn_status', { turn_id: turnId }),

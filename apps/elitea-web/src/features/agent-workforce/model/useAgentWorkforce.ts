@@ -34,20 +34,21 @@ import {
   reinstate,
   type WorkforceDecision,
 } from '../api/agentWorkforceApi';
+import { hasId, wireId, type AgentId } from '@elitea/client-core/ids';
 
 /** The trend the panel shows: the last 30 daily scorecards. */
 const SCORECARD_DAYS = 30;
 const PROPOSAL_PAGE_SIZE = 20;
 
-function enabledFor(projectId: string | undefined, applicationId: number | undefined): boolean {
-  return projectId !== undefined && projectId !== '' && applicationId !== undefined && applicationId > 0;
+function enabledFor(projectId: string | undefined, applicationId: AgentId | undefined): boolean {
+  return projectId !== undefined && projectId !== '' && hasId(applicationId);
 }
 
-function agentKey(projectId: string, applicationId: number): readonly unknown[] {
-  return getGetAgentWorkforceQueryKey(projectId, applicationId);
+function agentKey(projectId: string, applicationId: AgentId): readonly unknown[] {
+  return getGetAgentWorkforceQueryKey(projectId, wireId(applicationId));
 }
 
-export function useWorkforceAgent(projectId: string | undefined, applicationId: number | undefined) {
+export function useWorkforceAgent(projectId: string | undefined, applicationId: AgentId | undefined) {
   return useQuery<AgentWorkforceAgent>({
     queryKey: agentKey(projectId ?? '', applicationId ?? 0),
     queryFn: () => fetchWorkforceAgent(projectId ?? '', applicationId ?? 0),
@@ -57,7 +58,7 @@ export function useWorkforceAgent(projectId: string | undefined, applicationId: 
 }
 
 /** The 30-day trend; only an agent manager or the owner may read it (ADR-0050 5h). */
-export function useScorecards(projectId: string | undefined, applicationId: number | undefined, allowed: boolean) {
+export function useScorecards(projectId: string | undefined, applicationId: AgentId | undefined, allowed: boolean) {
   return useQuery<ListAgentScorecards200>({
     queryKey: [...agentKey(projectId ?? '', applicationId ?? 0), 'scorecards', SCORECARD_DAYS],
     queryFn: () => fetchScorecards(projectId ?? '', applicationId ?? 0, SCORECARD_DAYS),
@@ -67,7 +68,7 @@ export function useScorecards(projectId: string | undefined, applicationId: numb
 }
 
 /** The impact preview, read only while a decision dialog is open. */
-export function useImpact(projectId: string | undefined, applicationId: number | undefined, enabled: boolean) {
+export function useImpact(projectId: string | undefined, applicationId: AgentId | undefined, enabled: boolean) {
   return useQuery<AgentWorkforceImpact>({
     queryKey: [...agentKey(projectId ?? '', applicationId ?? 0), 'impact'],
     queryFn: () => fetchImpact(projectId ?? '', applicationId ?? 0),
@@ -78,17 +79,17 @@ export function useImpact(projectId: string | undefined, applicationId: number |
 }
 
 /** Every proposal for this agent, newest first; an agent manager or the owner reads them. */
-export function useAgentProposals(projectId: string | undefined, applicationId: number | undefined, allowed: boolean) {
+export function useAgentProposals(projectId: string | undefined, applicationId: AgentId | undefined, allowed: boolean) {
   return useQuery<ListAgentWorkforceProposals200>({
     queryKey: [...getListAgentWorkforceProposalsQueryKey(projectId ?? ''), 'agent', applicationId],
-    queryFn: () => fetchProposals(projectId ?? '', { status: 'all', application_id: applicationId ?? 0, limit: PROPOSAL_PAGE_SIZE }),
+    queryFn: () => fetchProposals(projectId ?? '', { status: 'all', application_id: wireId(applicationId ?? 0), limit: PROPOSAL_PAGE_SIZE }),
     enabled: allowed && enabledFor(projectId, applicationId),
     retry: false,
   });
 }
 
 /** The writes. Each answers the server's row; errors surface to the caller. */
-export function useWorkforceActions(projectId: string | undefined, applicationId: number | undefined) {
+export function useWorkforceActions(projectId: string | undefined, applicationId: AgentId | undefined) {
   const client = useQueryClient();
   const project = projectId ?? '';
   const agent = applicationId ?? 0;
@@ -100,7 +101,7 @@ export function useWorkforceActions(projectId: string | undefined, applicationId
   }, [client, project, agent]);
 
   const proposeMutation = useMutation<AgentWorkforceProposal, Error, Omit<ProposeAgentWorkforceStageBody, 'application_id'>>({
-    mutationFn: (body) => propose(project, { ...body, application_id: agent }),
+    mutationFn: (body) => propose(project, { ...body, application_id: wireId(agent) }),
     onSuccess: invalidate,
   });
   const decideMutation = useMutation<

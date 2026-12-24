@@ -17,6 +17,7 @@
 import { authorDisplayName } from '@/entities/author';
 
 import type { AgentPipelineVersionOption } from '../lib/types';
+import type { VersionId } from '@elitea/client-core/ids';
 
 /** `apps/elitea-ui/src/pages/Applications/Components/Tools/AgentPipelineVersionSelector.jsx`'s own literal — the version whose `name` marks it as the always-latest/unnamed one. */
 export const LATEST_VERSION_NAME = 'base';
@@ -34,7 +35,7 @@ export interface DisplayVersion extends AgentPipelineVersionOption {
  */
 export function toDisplayVersions(
   versions: readonly AgentPipelineVersionOption[],
-  defaultVersionId?: number,
+  defaultVersionId?: VersionId,
 ): readonly DisplayVersion[] {
   const rank = (v: DisplayVersion): number => {
     if (defaultVersionId !== undefined && v.id === defaultVersionId) return 0;

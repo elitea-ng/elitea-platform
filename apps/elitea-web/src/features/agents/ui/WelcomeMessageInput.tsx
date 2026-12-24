@@ -11,6 +11,7 @@ import { BasicAccordion } from '@/shared/ui/BasicAccordion';
 import { StyledInputEnhancer } from '@/shared/ui/StyledInputEnhancer';
 
 import { useFieldFocus } from '../lib/useFieldFocus';
+import type { VersionId } from '@elitea/client-core/ids';
 
 const WELCOME_MESSAGE_FOCUS_KEY = 'welcome_message';
 
@@ -51,7 +52,7 @@ const WELCOME_MESSAGE_FOCUS_KEY = 'welcome_message';
 export interface WelcomeMessageInputProps {
   readonly welcomeMessage: string | undefined;
   readonly onWelcomeMessageChange: (value: string) => void;
-  readonly versionId: number | undefined;
+  readonly versionId: VersionId | undefined;
   readonly disabled?: boolean | undefined;
   readonly sx?: SxProps<Theme> | undefined;
 }

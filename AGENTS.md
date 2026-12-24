@@ -273,7 +273,10 @@ and a place in `ci-gate`. `scripts/ci/check-tiering.mjs` checks this.
 from numbers to GUIDs (#4459). `scripts/ci/check-numeric-ids.mjs` fails a pull
 request that adds an integer id column without a line in
 `services/elitea-main/migrations/id_columns.json`, or a tenant schema name built
-outside `tenantschema`. It warns about a new integer-typed id of these objects.
+outside `tenantschema`, a number type for such an id in TypeScript, or `Number()`,
+`parseInt()` or arithmetic on one in the TypeScript clients (read ids with
+`parseObjectId` / `idOrNone` from `@elitea/client-core/ids`). It warns about a
+new integer-typed id of these objects in Go, Rust, proto and `v2.yaml`.
 What to do: `docs/contributing/ci.md`, "Numeric ids only shrink".
 
 **Ids of these objects have a Go type.** `libs/go/objectids` holds `ProjectID`,

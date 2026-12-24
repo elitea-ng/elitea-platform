@@ -13,6 +13,7 @@ import { CompareVersionsButton } from './compare-versions/CompareVersionsButton'
 import { DeleteVersionDialog } from './DeleteVersionDialog';
 import { SaveNewVersionButton } from './SaveNewVersionButton';
 import { SetDefaultVersionDialog } from './SetDefaultVersionDialog';
+import { wireId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * The agent editor's version bar: the version dropdown plus "Save As
@@ -78,7 +79,7 @@ export interface AgentVersionControlsProps {
   readonly applicationId: string;
   readonly projectId: string | undefined;
   readonly versions: readonly AgentPipelineVersionOption[];
-  readonly activeVersionId: number | undefined;
+  readonly activeVersionId: VersionId | undefined;
   readonly onSelectVersion: (version: AgentPipelineVersionOption) => void;
   /**
    * The current version's fields, cloned onto the new one. `name` is supplied
@@ -173,7 +174,7 @@ export function AgentVersionControls({
           permission. */}
       <CompareVersionsButton
         projectId={projectId}
-        applicationId={Number(applicationId)}
+        applicationId={wireId(applicationId)}
         versions={commands.visibleVersions}
         activeVersionId={activeVersionId}
       />

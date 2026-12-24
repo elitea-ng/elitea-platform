@@ -17,11 +17,12 @@ import type { MessageGroupWire, MessageParticipantWire } from '@/entities/messag
 
 import type { ChatMessage } from '../lib/convertMessagesToChatHistory';
 import { convertMessagesToChatHistory } from '../lib/convertMessagesToChatHistory';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** @public Params for `useLoadPlaybackMessages`. */
 export interface UseLoadPlaybackMessagesParams {
   /** The project ID. */
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   /** The conversation ID. */
   readonly conversationId: string;
   /** Optional participant list for message conversion. */

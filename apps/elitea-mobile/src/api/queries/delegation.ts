@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { sessionApiClient, type ApiClient } from '@/api/client';
 import { isApiError } from '@/api/errors';
 import { queryKeys } from '@/api/queries/keys';
+import { type ObjectId, wireId } from '@/api/ids';
 
 /**
  * Delegation grants (ADR-0044 amendment 1, delegation epic 2156, client contract 1.59:
@@ -31,7 +32,7 @@ export interface DelegationItem {
 
 export interface DelegationGrantView {
   id: number;
-  calleeApplicationId: number;
+  calleeApplicationId: ObjectId;
   edgeKind: string;
   /** pending, approved, stale, superseded or revoked. */
   state: string;
@@ -193,14 +194,14 @@ const ONE = '/elitea_core/delegation_grant/prompt_lib/{project_id}/{application_
 const APPROVE = '/elitea_core/delegation_grant/prompt_lib/{project_id}/{application_id}/{grant_id}/approve' as const;
 
 export async function fetchDelegationGrants(
-  projectId: number,
-  applicationId: number,
+  projectId: ObjectId,
+  applicationId: ObjectId,
   client: ApiClient = sessionApiClient(),
   signal?: AbortSignal,
 ): Promise<DelegationGrantView[]> {
   try {
     const { data, error, response } = await client.GET(LIST, {
-      params: { path: { project_id: String(projectId), application_id: applicationId } },
+      params: { path: { project_id: String(projectId), application_id: wireId(applicationId) } },
       signal,
     });
     if (!response.ok) {
@@ -221,15 +222,15 @@ export async function fetchDelegationGrants(
  * access to and leaves the rest out; a list keeps only those items (as listed on the grant).
  */
 export async function approveDelegationGrant(
-  projectId: number,
-  applicationId: number,
+  projectId: ObjectId,
+  applicationId: ObjectId,
   grantId: number,
   items?: readonly DelegationItem[],
   client: ApiClient = sessionApiClient(),
 ): Promise<DelegationGrantView> {
   try {
     const { data, error, response } = await client.POST(APPROVE, {
-      params: { path: { project_id: String(projectId), application_id: applicationId, grant_id: grantId } },
+      params: { path: { project_id: String(projectId), application_id: wireId(applicationId), grant_id: grantId } },
       ...(items ? { body: { items: items.map((i) => ({ kind: i.kind, name: i.name, ...(i.toolkit ? { toolkit: i.toolkit } : {}) })) } } : {}),
     });
     if (!response.ok) throw httpFailure(response, error, DELEGATION_COPY.approve);
@@ -243,14 +244,14 @@ export async function approveDelegationGrant(
 
 /** Ends an active grant: the edge is refused again where the caller does not hold what the callee does. */
 export async function revokeDelegationGrant(
-  projectId: number,
-  applicationId: number,
+  projectId: ObjectId,
+  applicationId: ObjectId,
   grantId: number,
   client: ApiClient = sessionApiClient(),
 ): Promise<void> {
   try {
     const { error, response } = await client.DELETE(ONE, {
-      params: { path: { project_id: String(projectId), application_id: applicationId, grant_id: grantId } },
+      params: { path: { project_id: String(projectId), application_id: wireId(applicationId), grant_id: grantId } },
     });
     if (!response.ok) throw httpFailure(response, error, DELEGATION_COPY.revoke);
   } catch (error) {
@@ -258,7 +259,7 @@ export async function revokeDelegationGrant(
   }
 }
 
-export function useDelegationGrants(projectId: number | null, applicationId: number | null, enabled: boolean) {
+export function useDelegationGrants(projectId: ObjectId | null, applicationId: ObjectId | null, enabled: boolean) {
   return useQuery({
     queryKey: queryKeys.delegationGrants(projectId ?? 0, applicationId ?? 0),
     enabled: enabled && projectId !== null && applicationId !== null,
@@ -269,7 +270,7 @@ export function useDelegationGrants(projectId: number | null, applicationId: num
 }
 
 /** Re-reads the list after an approve or a revoke. */
-export function useDelegationRefresh(projectId: number | null, applicationId: number | null) {
+export function useDelegationRefresh(projectId: ObjectId | null, applicationId: ObjectId | null) {
   const queryClient = useQueryClient();
   return () => queryClient.invalidateQueries({ queryKey: queryKeys.delegationGrants(projectId ?? 0, applicationId ?? 0) });
 }

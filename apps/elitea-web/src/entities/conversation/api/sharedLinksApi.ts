@@ -15,6 +15,7 @@ import { useMutation, useQuery, type UseMutationResult, type UseQueryResult } fr
 import { useGetPlatformSettings } from '@/shared/api/generated/admin/admin';
 import type { PlatformSettings } from '@/shared/api/generated/model';
 import { eliteaFetch } from '@/shared/api/generated/mutator';
+import type { ChatId, ProjectId } from '@elitea/client-core/ids';
 
 async function fetchData<T>(url: string, options?: RequestInit): Promise<T> {
   const envelope = await eliteaFetch<{ data: T }>(url, options);
@@ -54,8 +55,8 @@ export interface SharedChatLinkCreated extends SharedChatLink {
 export const SHARED_CHAT_LINKS_QUERY_KEY = 'shared-chat-links';
 
 export interface ListShareLinksParams {
-  readonly projectId: string | number;
-  readonly conversationId: string | number;
+  readonly projectId: ProjectId;
+  readonly conversationId: ChatId;
 }
 
 // The three raw fetchers are module-private on purpose: the HOOKS below are
@@ -108,8 +109,8 @@ export function useShareLinkMaxLifetime(enabled: boolean): ShareLinkMaxLifetime 
 }
 
 export interface CreateShareLinkParams {
-  readonly projectId: string | number;
-  readonly conversationId: string | number;
+  readonly projectId: ProjectId;
+  readonly conversationId: ChatId;
   readonly expiry: ShareLinkExpiry;
   readonly scope?: 'all' | 'partial';
   readonly password?: string;
@@ -130,8 +131,8 @@ export function useCreateShareLinkMutation(): UseMutationResult<SharedChatLinkCr
 }
 
 export interface RevokeShareLinkParams {
-  readonly projectId: string | number;
-  readonly conversationId: string | number;
+  readonly projectId: ProjectId;
+  readonly conversationId: ChatId;
   readonly linkId: number;
 }
 

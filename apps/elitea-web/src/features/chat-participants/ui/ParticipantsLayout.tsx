@@ -47,6 +47,7 @@ import { ParticipantMcpConnection } from './ExpandedParticipants/ParticipantMcpC
 import { UsersRow } from './ExpandedParticipants/UsersRow';
 import { CollapsedParticipantsStrip } from './ParticipantsLayout.CollapsedStrip';
 import type { ParticipantsProps } from './Participants.types';
+import type { ChatId } from '@elitea/client-core/ids';
 
 // Grouped prop interfaces (§3.5 component-props budget)
 
@@ -112,7 +113,7 @@ export interface ParticipantsLayoutProps {
    * passed. Nothing supplied `renderContextBudget` at the time, so the defect
    * was invisible: the slot was dead, and the value it fed was wrong.
    */
-  conversationId?: string | number | undefined;
+  conversationId?: ChatId | undefined;
 }
 
 /**

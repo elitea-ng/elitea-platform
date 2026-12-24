@@ -10,6 +10,7 @@
  * returns only the cache directories whose files are unchanged and, for a skill
  * from another project, still trusted.
  */
+import type { ObjectId } from "./core/ids.ts";
 import { readFile, readdir, realpath, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -132,7 +133,7 @@ async function askHiddenConflict(ctx: ExtensionCommandContext, name: string): Pr
 }
 
 /** The name check, or undefined when it could not be made: the import then asks on its own. */
-async function tryCheck(client: ApiClient, projectId: number, name: string, signal?: AbortSignal): Promise<SkillConflict | undefined> {
+async function tryCheck(client: ApiClient, projectId: ObjectId, name: string, signal?: AbortSignal): Promise<SkillConflict | undefined> {
   try { return await checkSkillName(client, projectId, name, signal); } catch { return undefined; }
 }
 

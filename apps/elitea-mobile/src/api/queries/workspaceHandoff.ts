@@ -6,6 +6,7 @@ import type { components } from '@/api/generated/elitea.gen';
 import { queryKeys } from '@/api/queries/keys';
 import { useHasProjectPermission } from '@/api/queries/permissions';
 import { PROJECT_SETTINGS_EDIT } from '@/features/localWork/model';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * The cloud handoff of a Local work thread (ADR-0034, client contract 1.8), as the web app's
@@ -31,7 +32,7 @@ export const FORGES: readonly ForgeType[] = ['github', 'gitlab'];
 export const HANDOFF_POLL_MS = 10_000;
 
 /** The route's path parameters (the thread's uuid, lowercase canonical). */
-function handoffPath(projectId: number, conversationUuid: string) {
+function handoffPath(projectId: ObjectId, conversationUuid: string) {
   return { params: { path: { project_id: String(projectId), conversation_uuid: conversationUuid.toLowerCase() } } };
 }
 
@@ -46,7 +47,7 @@ export function mergeHandoff(previous: HandoffInfo | undefined, next: HandoffInf
   return previous.epoch > next.epoch ? previous : next;
 }
 
-export function fetchHandoff(projectId: number, conversationUuid: string, client: ApiClient = sessionApiClient(), signal?: AbortSignal): Promise<HandoffInfo> {
+export function fetchHandoff(projectId: ObjectId, conversationUuid: string, client: ApiClient = sessionApiClient(), signal?: AbortSignal): Promise<HandoffInfo> {
   return unwrap(
     client.GET('/elitea_core/workspace_handoff/prompt_lib/{project_id}/{conversation_uuid}', {
       ...handoffPath(projectId, conversationUuid),
@@ -55,7 +56,7 @@ export function fetchHandoff(projectId: number, conversationUuid: string, client
   );
 }
 
-export async function requestReclaim(projectId: number, conversationUuid: string, client: ApiClient = sessionApiClient()): Promise<void> {
+export async function requestReclaim(projectId: ObjectId, conversationUuid: string, client: ApiClient = sessionApiClient()): Promise<void> {
   await unwrap(
     client.POST('/elitea_core/workspace_handoff_reclaim_request/prompt_lib/{project_id}/{conversation_uuid}', {
       ...handoffPath(projectId, conversationUuid),
@@ -63,7 +64,7 @@ export async function requestReclaim(projectId: number, conversationUuid: string
   );
 }
 
-export async function eraseCloudCopy(projectId: number, conversationUuid: string, client: ApiClient = sessionApiClient()): Promise<void> {
+export async function eraseCloudCopy(projectId: ObjectId, conversationUuid: string, client: ApiClient = sessionApiClient()): Promise<void> {
   await unwrap(
     client.DELETE('/elitea_core/workspace_handoff/prompt_lib/{project_id}/{conversation_uuid}', {
       ...handoffPath(projectId, conversationUuid),
@@ -72,7 +73,7 @@ export async function eraseCloudCopy(projectId: number, conversationUuid: string
 }
 
 export async function setPullRequestCredential(
-  projectId: number,
+  projectId: ObjectId,
   conversationUuid: string,
   credential: ForgeCredential | null,
   client: ApiClient = sessionApiClient(),
@@ -87,7 +88,7 @@ export async function setPullRequestCredential(
 
 /** The titles of one project's configurations of one forge (with the shared ones when asked). */
 export async function listForgeTitles(
-  projectId: number,
+  projectId: ObjectId,
   type: ForgeType,
   includeShared: boolean,
   client: ApiClient = sessionApiClient(),
@@ -108,7 +109,7 @@ export async function listForgeTitles(
  * A read that left before a newer one landed never moves the thread backwards (the web's epoch
  * rule). `enabled` is false for an ordinary chat, an offline copy and a server older than 1.8.
  */
-export function useHandoffInfo(projectId: number | null, conversationUuid: string | null, enabled: boolean) {
+export function useHandoffInfo(projectId: ObjectId | null, conversationUuid: string | null, enabled: boolean) {
   const on = enabled && projectId !== null && conversationUuid !== null;
   return useQuery({
     queryKey: queryKeys.handoff(projectId ?? 0, conversationUuid ?? ''),
@@ -122,6 +123,6 @@ export function useHandoffInfo(projectId: number | null, conversationUuid: strin
 }
 
 /** True when the caller may edit the project's settings (`models.project_settings.edit`); false while unknown or unreadable. */
-export function usePermissionToEditProjectSettings(projectId: number | null, enabled: boolean): boolean {
+export function usePermissionToEditProjectSettings(projectId: ObjectId | null, enabled: boolean): boolean {
   return useHasProjectPermission(projectId, PROJECT_SETTINGS_EDIT, enabled);
 }

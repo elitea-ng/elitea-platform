@@ -14,6 +14,7 @@ import { SingleSelect, type SingleSelectOption } from '@/shared/ui/SingleSelect'
 import { useSelectedProjectId } from '../../lib/flow-editor/hooks/useSelectedProjectId';
 import type { PickerToolEntry } from '../../lib/tool-picker/toolPicker.types';
 import { useIsVersionLocked } from '../../lib/tool-picker/useIsVersionLocked';
+import { hasId, wireId, type AgentId, type VersionId, sameId } from '@elitea/client-core/ids';
 
 interface ApplicationVersionEntry {
   readonly id?: number | string | undefined;
@@ -33,9 +34,9 @@ export interface AgentVersionSelectProps {
   readonly projectId?: string | undefined;
   readonly disabled?: boolean | undefined;
   readonly onVersionChange?: (
-    applicationId: number,
+    applicationId: AgentId,
     versionDetails: {
-      readonly id: number;
+      readonly id: VersionId;
       readonly icon_meta?: Readonly<Record<string, unknown>> | undefined;
     },
   ) => void;
@@ -55,7 +56,7 @@ function sortValidVersions(
   versions: readonly ApplicationVersionEntry[] | undefined,
 ): ApplicationVersionEntry[] {
   return [...(versions ?? [])]
-    .filter((version) => Number(version.id) > 0)
+    .filter((version) => hasId(version.id))
     .sort((a, b) => {
       if (a.name === LATEST_VERSION_NAME) return -1;
       if (b.name === LATEST_VERSION_NAME) return 1;
@@ -72,13 +73,13 @@ const rootSx: SxProps<Theme> = (theme: Theme) => ({
 
 function buildVersionOptions(entries: readonly ApplicationVersionEntry[]): SingleSelectOption[] {
   return entries.map((version) => ({
-    value: String(Number(version.id)),
+    value: String(wireId(version.id)),
     label: formatVersionLabel(version),
   }));
 }
 
 function resolveMissingVersionError(
-  versionId: number | undefined,
+  versionId: VersionId | undefined,
   options: readonly SingleSelectOption[],
   stringVersionId: string,
 ): string | undefined {
@@ -101,8 +102,8 @@ function resolveOptionalSelectProps(
 }
 
 function resolveVersionIds(tool: PickerToolEntry | null | undefined): {
-  readonly applicationId: number | undefined;
-  readonly versionId: number | undefined;
+  readonly applicationId: AgentId | undefined;
+  readonly versionId: VersionId | undefined;
   readonly stringVersionId: string;
 } {
   const settings = tool?.settings;
@@ -130,7 +131,7 @@ export const AgentVersionSelect = memo(function AgentVersionSelect({
   const isVersionLocked = useIsVersionLocked(versionStatus);
   const { applicationId, versionId, stringVersionId } = resolveVersionIds(tool);
 
-  const query = useGetApplication(projectId, applicationId ?? 0, {
+  const query = useGetApplication(projectId, wireId(applicationId ?? 0), {
     query: { enabled: Boolean(projectId && applicationId) },
   });
 
@@ -142,10 +143,9 @@ export const AgentVersionSelect = memo(function AgentVersionSelect({
   const handleChange = useCallback(
     (newVersionValue: string) => {
       if (!applicationId) return;
-      const numericId = Number(newVersionValue);
-      const matched = versionEntries.find((entry) => Number(entry.id) === numericId);
-      if (matched) {
-        onVersionChange?.(applicationId, { id: numericId, icon_meta: matched.icon_meta });
+      const matched = versionEntries.find((entry) => sameId(entry.id, newVersionValue));
+      if (matched && hasId(matched.id)) {
+        onVersionChange?.(applicationId, { id: matched.id, icon_meta: matched.icon_meta });
       }
     },
     [applicationId, onVersionChange, versionEntries],

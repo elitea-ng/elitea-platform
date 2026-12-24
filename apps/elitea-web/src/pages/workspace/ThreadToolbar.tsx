@@ -32,11 +32,12 @@ import { chatRoute } from '@/shared/lib/chatAddress';
 import { ActivityIsland, conversationLink, copyText as copy, selectInspectorShown, ShowSidebarButton, TitleBarSpacer, useAppIpc, useDesktopLayout } from '@/widgets/desktop-shell';
 
 import { PanelToggle } from './sessionParts';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 export interface ThreadToolbarProps {
   workspace: Workspace;
   conversationId: string;
-  projectId: number;
+  projectId: ProjectId;
   /** A turn runs. */
   busy: boolean;
   /** Items the inspector's badge counts. */

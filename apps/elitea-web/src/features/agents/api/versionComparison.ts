@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { getApplicationVersionDetail } from '@/shared/api/generated/applications/applications';
 import type { ApplicationVersionDetail } from '@/shared/api/generated/model';
+import { wireId, type AgentId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * The two version reads the compare-versions modal makes.
@@ -20,24 +21,24 @@ import type { ApplicationVersionDetail } from '@/shared/api/generated/model';
  */
 
 const versionComparisonQueryKeys = {
-  detail: (projectId: string, applicationId: number, versionId: number) =>
+  detail: (projectId: string, applicationId: AgentId, versionId: VersionId) =>
     ['agents', 'versionComparison', projectId, applicationId, versionId] as const,
 };
 
 async function fetchVersionDetail(
   projectId: string,
-  applicationId: number,
-  versionId: number,
+  applicationId: AgentId,
+  versionId: VersionId,
   signal?: AbortSignal,
 ): Promise<ApplicationVersionDetail> {
-  const response = await getApplicationVersionDetail(projectId, applicationId, versionId, signal ? { signal } : {});
+  const response = await getApplicationVersionDetail(projectId, wireId(applicationId), wireId(versionId), signal ? { signal } : {});
   return response.data as ApplicationVersionDetail;
 }
 
 export interface UseVersionDetailOptions {
   readonly projectId: string | undefined;
-  readonly applicationId: number;
-  readonly versionId: number | undefined;
+  readonly applicationId: AgentId;
+  readonly versionId: VersionId | undefined;
   readonly enabled: boolean;
 }
 

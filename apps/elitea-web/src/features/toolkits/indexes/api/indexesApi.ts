@@ -34,6 +34,7 @@ import type { MessageGroupWire } from '@/entities/message';
 import type { ConversationParticipantWire } from '../lib/helpers/conversationHistory.local';
 import type { IndexRow, ScheduleEntry } from '../model/indexesStore';
 import { useIndexesStore } from '../model/indexesStore';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /**
  * `fetchData<T>` resolves to orval's enveloped shape (`{data: T, status,
@@ -52,7 +53,7 @@ const INDEX_SCHEDULE_QUERY_ROOT = ['toolkits', 'indexSchedule'] as const;
 
 export interface GetIndexesListParams {
   readonly toolkitId: string | undefined;
-  readonly projectId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
 }
 
 export async function getIndexesList(params: GetIndexesListParams, signal?: AbortSignal): Promise<IndexRow[]> {
@@ -90,7 +91,7 @@ export function useIndexesListQuery(params: GetIndexesListParams): UseQueryResul
 /* ── deleteIndexItem — DELETE elitea_core/index_meta/prompt_lib/{projectId}/{toolkitId}/{indexId} ── */
 
 export interface DeleteIndexItemParams {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly toolkitId: string;
   readonly indexId: string;
   readonly indexName: string;
@@ -120,7 +121,7 @@ export function useDeleteIndexItemMutation(): UseMutationResult<unknown, Error, 
 /* ── stopIndexingItem — DELETE elitea_core/index_cancel/prompt_lib/{projectId}/{toolkitId}/{indexName}/{taskId} ── */
 
 export interface StopIndexingItemParams {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly toolkitId: string;
   readonly indexName: string;
   readonly taskId: string;
@@ -148,7 +149,7 @@ export function useStopIndexingItemMutation(): UseMutationResult<unknown, Error,
 const INDEX_INGEST_EXECUTION_CONTRACT = 'index.ingest.v1';
 
 export interface StartIndexExecutionParams {
-  readonly projectId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
   /** Resolved into the REQUIRED `toolkit_config.toolkit_id` — the Go handler 422s without a positive one. */
   readonly toolkitId: string;
   readonly toolParams: Readonly<Record<string, unknown>>;
@@ -236,7 +237,7 @@ export async function startIndexExecution(params: StartIndexExecutionParams): Pr
 /* ── updateIndexSchedule — PATCH elitea_core/index_meta/prompt_lib/{projectId}/{toolkitId}/{indexName} ── */
 
 export interface UpdateIndexScheduleParams {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly toolkitId: string;
   readonly indexName: string;
   readonly timezone: string;
@@ -285,7 +286,7 @@ export function useUpdateIndexScheduleMutation(): UseMutationResult<unknown, Err
  * back.
  */
 export interface SaveIndexConfigurationParams {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly toolkitId: string;
   /** The index's `metadata.collection` — the key this route addresses, exactly as the schedule PATCH does. */
   readonly indexName: string;
@@ -318,7 +319,7 @@ export function useSaveIndexConfigurationMutation(): UseMutationResult<unknown, 
 /* ── getIndexSchedule — GET elitea_core/tool/prompt_lib/{projectId}/{toolkitId} ── */
 
 export interface GetIndexScheduleParams {
-  readonly projectId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
   readonly toolkitId: string | undefined;
 }
 
@@ -352,7 +353,7 @@ export function useIndexScheduleQuery(params: GetIndexScheduleParams): UseQueryR
 /* Local duplicate of entities/run-history's getRunHistoryDetails — see file header. */
 
 export interface GetIndexHistoryConversationDetailsParams {
-  readonly projectId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
   readonly conversationId: string | undefined;
 }
 

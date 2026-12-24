@@ -31,6 +31,7 @@ import {
   replaceApplicationIcon as replaceApplicationIconRequest,
   uploadApplicationIcon as uploadApplicationIconRequest,
 } from '@/shared/api/generated/applications/applications';
+import { wireId, type AgentId } from '@elitea/client-core/ids';
 
 /** The stored shape of `application_versions.meta.icon_meta`. */
 export interface ApplicationIconMeta {
@@ -72,7 +73,7 @@ export function useUploadApplicationIconMutation(
 /* ── bind — PUT /upload_icon/prompt_lib/{projectId}/{versionId} ──────────── */
 
 export interface BindApplicationIconParams {
-  readonly applicationId: number;
+  readonly applicationId: AgentId;
   readonly versionId: string;
   /** `null` resets the version to its per-type fallback glyph — an empty object clears every key `UpdateIcon` merged in previously. */
   readonly iconMeta: ApplicationIconMeta | null;
@@ -80,7 +81,7 @@ export interface BindApplicationIconParams {
 
 export async function bindApplicationIcon(projectId: string, params: BindApplicationIconParams): Promise<void> {
   const body: Record<string, unknown> = params.iconMeta ? { ...params.iconMeta } : {};
-  await replaceApplicationIconRequest(projectId, Number(params.versionId), body);
+  await replaceApplicationIconRequest(projectId, wireId(params.versionId), body);
 }
 
 export function useBindApplicationIconMutation(
@@ -94,7 +95,7 @@ export function useBindApplicationIconMutation(
     // `getApplication` query, so invalidating anything else would leave the
     // header/list card showing the old icon until an unrelated refetch.
     onSuccess: (_data, params) => {
-      void queryClient.invalidateQueries({ queryKey: getGetApplicationQueryKey(projectId, params.applicationId) });
+      void queryClient.invalidateQueries({ queryKey: getGetApplicationQueryKey(projectId, wireId(params.applicationId)) });
       // #1995: the agents list card shows this icon too, and its query is
       // cached; without this the dashboard kept the old glyph for 30 s.
       void queryClient.invalidateQueries({ queryKey: getListApplicationsQueryKey(projectId) });

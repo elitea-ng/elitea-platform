@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 import { findPriorityRun, type ExecutionRunNode } from '../lib/transcriptRuns';
 import type { HitlResumePayload } from '../ui/chat-hitl-actions/ChatHitlActions';
 import type { ApplicationAnswerStaticPause } from '../ui/chat-box/ApplicationAnswer.types';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 type TranscriptViewerMode = 'closed' | 'split' | 'full';
 
@@ -26,7 +27,7 @@ export interface TranscriptViewerContextValue {
   readonly onHitlResume?: ((payload: HitlResumePayload) => void) | undefined;
   readonly staticPause?: ApplicationAnswerStaticPause | undefined;
   readonly staticPauseMessageId?: string | undefined;
-  readonly projectId?: string | number | undefined;
+  readonly projectId?: ProjectId | undefined;
 }
 
 const TranscriptViewerContext = createContext<TranscriptViewerContextValue | undefined>(undefined);
@@ -44,7 +45,7 @@ export interface TranscriptViewerProviderProps {
   readonly onHitlResume?: ((payload: HitlResumePayload) => void) | undefined;
   readonly staticPause?: ApplicationAnswerStaticPause | undefined;
   readonly staticPauseMessageId?: string | undefined;
-  readonly projectId?: string | number | undefined;
+  readonly projectId?: ProjectId | undefined;
   readonly children: ReactNode;
 }
 

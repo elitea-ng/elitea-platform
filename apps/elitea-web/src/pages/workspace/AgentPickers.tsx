@@ -22,6 +22,7 @@ import { t } from '@/shared/i18n';
 
 import type { ProjectChoice } from './useBindableProjects';
 import { defaultLocalAgent, type LocalAgentKind, type LocalCodingAgent } from './useLocalCodingAgent';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 interface NoAgentsProps {
   /** The "Local coding agent" / "Local documents agent" offer for the bound project. */
@@ -32,7 +33,7 @@ interface NoAgentsProps {
   onCreate: () => void;
   /** The projects the folder may move to (not the bound one), and the move. */
   otherProjects: readonly ProjectChoice[];
-  onMoveTo: (projectId: number) => void;
+  onMoveTo: (projectId: ProjectId) => void;
   busy: boolean;
 }
 

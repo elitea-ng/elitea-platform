@@ -5,6 +5,7 @@ import type { ReceivePayloadOf } from '@/shared/api/socket/events';
 import { useSocketRoom } from '@/shared/api/socket/rooms';
 
 import type { ChatHistoryMessage } from './pipelineChat.types';
+import type { ChatId } from '@elitea/client-core/ids';
 
 /**
  * Socket wiring slice of `usePipelineChat` — the conversation room
@@ -29,7 +30,7 @@ import type { ChatHistoryMessage } from './pipelineChat.types';
  * the leak rather than reproducing it.
  */
 export interface UsePipelineChatSocketsParams {
-  readonly conversationId: string | number | undefined;
+  readonly conversationId: ChatId | undefined;
   readonly conversationUuid: string | undefined;
   readonly projectId: string | undefined;
   readonly onRemoteChatMessageSync?: ((messageGroup: Readonly<Record<string, unknown>>) => void) | undefined;

@@ -29,6 +29,7 @@ import { stopChatGeneration } from './useEditorTestTransport';
 import { useClearAttachmentsWhenGated } from './useHeldEditorTestSend';
 import { useReattachSeededTurn } from './useReattachSeededTurn';
 import { useStableRef } from './useStableRef';
+import type { ChatId, ProjectId } from '@elitea/client-core/ids';
 
 type NewChatInputHandle = ComponentRef<typeof NewChatInput>;
 type EditorTest = Parameters<typeof useStaticPauseCards>[0]['editorTest'];
@@ -63,15 +64,15 @@ interface UseChatBoxComposerParams {
   readonly isStreaming: boolean;
   readonly isStopping?: boolean | undefined;
   readonly isPipelineTarget?: boolean | undefined;
-  readonly projectId: string | number | undefined;
-  readonly conversationId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
+  readonly conversationId: ChatId | undefined;
   readonly conversationUuid: string | undefined;
   readonly editorTest: EditorTest;
   readonly readAloud: { readonly stop: () => void };
   readonly onConversationCreated: UseChatBoxActionsParams['onConversationCreated'];
   readonly onSkillsUnavailable: (message: string) => void;
   readonly send: Pick<UseChatBoxSendResult, 'continueStreamedExecution' | 'reattachStreamedExecution' | 'stopStreamedExecution' | 'streamTarget'>;
-  readonly stopTask?: ((vars: { readonly projectId: string | number; readonly messageGroupUuid: string }) => Promise<unknown>) | undefined;
+  readonly stopTask?: ((vars: { readonly projectId: ProjectId; readonly messageGroupUuid: string }) => Promise<unknown>) | undefined;
   readonly unattended: Pick<ChatBoxUnattended, 'wire'>;
 }
 

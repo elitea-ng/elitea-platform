@@ -1,3 +1,4 @@
+import type { ObjectId } from '@/api/ids';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert } from 'react-native';
@@ -30,7 +31,7 @@ export default function DesignChatsPreview() {
   const params = useLocalSearchParams<{ q?: string; undo?: string }>();
   const [query, setQuery] = useState(typeof params.q === 'string' ? params.q : '');
   const [now] = useState(() => Date.now());
-  const [pins, setPins] = useState<ReadonlyMap<number, boolean>>(new Map());
+  const [pins, setPins] = useState<ReadonlyMap<ObjectId, boolean>>(new Map());
   const [found, setFound] = useState<{ query: string; hits: SearchHit[] } | null>(null);
   const search = useRef<SearchBarCommands>(null);
   const removal = usePendingDelete<ChatListItem, null>(null, () => {});

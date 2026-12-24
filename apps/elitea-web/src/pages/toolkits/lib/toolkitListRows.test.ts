@@ -34,6 +34,12 @@ describe('pinnedFirst (issue 3957)', () => {
     expect(pinnedFirst(rows, undefined)).toBe(rows);
   });
 
+  it('reads the pins and the rows as text, so a GUID id and a number as text both match', () => {
+    const guid = '0f8fad5b-d9cb-469f-a165-70867728950e';
+    expect(pinnedFirst([{ id: '11' }, { id: guid }], [guid]).map((row) => row.id)).toEqual([guid, '11']);
+    expect(pinnedFirst(rows, ['14']).map((row) => row.id)).toEqual(['14', '11', '12', '13']);
+  });
+
   it('ignores a pin of a row that is not loaded', () => {
     expect(pinnedFirst(rows, [99]).map((row) => row.id)).toEqual(['11', '12', '13', '14']);
   });

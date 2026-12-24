@@ -22,6 +22,7 @@
 import { invocationIdFrom, terminalOutcome, type InvocationPoll } from '@/entities/provider-run';
 import { getDeepWikiInvocation, invokeDeepWikiTool } from '@/shared/api/generated/deepwiki/deepwiki';
 import { unwrapBody } from '@/shared/api/unwrap';
+import { wireId } from '@elitea/client-core/ids';
 
 /** The wiki a query runs against: its toolkit, and the models its settings name. */
 export interface WikiQueryTarget {
@@ -62,7 +63,7 @@ function wait(ms: number, signal: AbortSignal | undefined): Promise<void> {
 /** The configuration an invocation names its wiki by; the facade expands the reference. */
 function configurationOf(target: WikiQueryTarget): Record<string, unknown> {
   return {
-    wikis_toolkit: Number(target.toolkitId),
+    wikis_toolkit: wireId(target.toolkitId),
     ...(target.llmModel === '' ? {} : { llm_model: target.llmModel }),
     ...(target.embeddingModel === undefined || target.embeddingModel === '' ? {} : { embedding_model: target.embeddingModel }),
   };
@@ -94,7 +95,7 @@ export async function runWikiQueryTool(
   parameters: Record<string, unknown>,
   signal?: AbortSignal,
 ): Promise<string> {
-  const projectId = Number(target.projectId);
+  const projectId = wireId(target.projectId);
   const response = await invokeDeepWikiTool(
     projectId,
     QUERY_TOOLKIT,

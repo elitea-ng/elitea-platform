@@ -24,6 +24,7 @@ import { useEffect, useId, useMemo, useRef } from 'react';
 
 import { useSharedEventSource } from '@/shared/api/sse';
 import { getConfig } from '@/shared/config';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** The SSE event name of one batch of answer fragments. */
 const PROVIDER_TOKEN_EVENT = 'provider_token';
@@ -97,7 +98,7 @@ function parseFrame(kind: Frame['kind'], data: string): Frame | null {
 
 /** Follow the answer of the run `invocationId` in `projectId` while `active`. */
 export function useProviderTokenStream(
-  projectId: string | number | null | undefined,
+  projectId: ProjectId | null | undefined,
   active: boolean,
   invocationId: string | null,
   handlers: ProviderTokenHandlers,

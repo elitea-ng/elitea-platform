@@ -9,6 +9,7 @@
 import { avatarPackOf, classifyMessage, participantKindOf, type AvatarPack, type MessageClass } from '@elitea/client-core/conversation';
 
 import type { MessageGroupWire, MessageParticipantWire } from '@/entities/message/lib/wire';
+import type { AgentId } from '@elitea/client-core/ids';
 
 export interface AnswerAuthor {
   readonly authorParticipantId?: number;
@@ -19,7 +20,7 @@ export interface AnswerAuthor {
   /** The author's avatar pack (ADR-0050 decision 6); its slots win over `authorIconUrl`. */
   readonly authorAvatarPack?: AvatarPack;
   /** The answering agent's application id (`entity_meta.id` of an `application` participant): its memory's key (ADR-0050 1b). */
-  readonly authorApplicationId?: number;
+  readonly authorApplicationId?: AgentId;
   /** The names of the participants the row is addressed to (`addressed_to`), for a side-talk label (ADR-0050 7e). */
   readonly addresseeNames?: readonly string[];
 }
@@ -90,7 +91,7 @@ export interface ParticipantAuthorFields {
   readonly authorRole?: string;
   readonly authorIconUrl?: string;
   readonly authorAvatarPack?: AvatarPack;
-  readonly authorApplicationId?: number;
+  readonly authorApplicationId?: AgentId;
 }
 
 /**

@@ -29,12 +29,13 @@ import { ComposerPicker } from '@/shared/ui/native-composer';
 import type { AgentModels } from './agentModels';
 import StepLimitMenu, { StepLimitValue } from './StepLimitMenu';
 import { useAgentModelOptions } from './useTurnModel';
+import type { AgentId, ProjectId, VersionId } from '@elitea/client-core/ids';
 
 /** One agent whose model the thread may choose: joined, or joining with the next message. */
 export interface ModelAgent {
-  readonly applicationId: number;
+  readonly applicationId: AgentId;
   /** The version it runs; 0: its default one (its own model is then not shown). */
-  readonly versionId: number;
+  readonly versionId: VersionId;
   readonly name: string;
   readonly cloud: boolean;
 }
@@ -79,7 +80,7 @@ interface AgentModelRowProps {
   readonly agent: ModelAgent;
   readonly models: AgentModels;
   readonly workspaceId: string;
-  readonly projectId: number;
+  readonly projectId: ProjectId;
 }
 
 /**
@@ -125,7 +126,7 @@ function AgentModelRow({ agent, models, workspaceId, projectId }: AgentModelRowP
 
 export interface ThreadSettingsProps {
   readonly workspaceId: string;
-  readonly projectId: number;
+  readonly projectId: ProjectId;
   /** A thread that runs here (not the cloud copy, not a pipeline): the folder's settings apply. */
   readonly local: boolean;
   /** "Work in" (a new thread of a repository's top folder) and where the thread runs. */

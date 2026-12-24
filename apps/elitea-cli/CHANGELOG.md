@@ -4,6 +4,10 @@ Each release of the `elitea` command line has one entry. The newest entry must b
 for the version in `package.json` (`scripts/ci/check-pi-elitea-release.mjs`, run
 for this package, fails the pull request otherwise).
 
+## 0.2.0-beta.3 - 2026-12-23
+
+- No change in what the commands do. The shared client core treats the ids of projects, chats and agents as opaque values, so it also takes the GUIDs of a later Elitea release.
+
 ## 0.2.0-beta.2 - 2026-12-22
 
 - No change in what the commands do. The shared client core removes the trailing slashes of the deployment address in one pass.

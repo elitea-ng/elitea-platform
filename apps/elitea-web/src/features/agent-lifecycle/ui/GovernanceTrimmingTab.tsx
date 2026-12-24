@@ -12,6 +12,7 @@ import { t } from '@/shared/i18n';
 
 import { credentialReviewErrorMessage, useAgentPermissionTrimming, useRemoveAgentPermission } from '../api/trimmingApi';
 import { PermissionTrimmingTable, trimmingItemKey } from './PermissionTrimmingTable';
+import type { AgentId } from '@elitea/client-core/ids';
 
 /**
  * The Permission trimming tab (ADR-0044 decision 5, #1501): what this agent
@@ -22,7 +23,7 @@ import { PermissionTrimmingTable, trimmingItemKey } from './PermissionTrimmingTa
  */
 export interface GovernanceTrimmingTabProps {
   readonly projectId: string | undefined;
-  readonly applicationId: number | undefined;
+  readonly applicationId: AgentId | undefined;
 }
 
 export function GovernanceTrimmingTab({ projectId, applicationId }: GovernanceTrimmingTabProps): ReactNode {

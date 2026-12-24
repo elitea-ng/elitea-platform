@@ -42,6 +42,7 @@
  * flat response body its own callers already expect.
  */
 import { eliteaFetch } from '@/shared/api/generated/mutator';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 const MCP_OAUTH_PROXY_PATH = '/elitea_core/mcp_oauth_proxy';
 const MCP_DCR_PROXY_PATH = '/elitea_core/mcp_dcr_proxy';
@@ -57,7 +58,7 @@ function withoutNullish<T extends Record<string, unknown>>(body: T): Partial<T> 
   return filtered;
 }
 
-async function postOAuthProxy<T>(path: string, projectId: string | number, body: Record<string, unknown>): Promise<T> {
+async function postOAuthProxy<T>(path: string, projectId: ProjectId, body: Record<string, unknown>): Promise<T> {
   const envelope = await eliteaFetch<{ data: T }>(`${path}/${projectId}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -90,7 +91,7 @@ export interface ExchangeMcpOAuthTokenParams {
   authorization_reference_only?: boolean | undefined;
   client_reference?: string | undefined;
   resource?: string | undefined;
-  projectId: string | number;
+  projectId: ProjectId;
   token_endpoint?: string | undefined;
   code: string;
   redirect_uri: string;
@@ -122,7 +123,7 @@ export function exchangeMcpOAuthToken({ projectId, ...body }: ExchangeMcpOAuthTo
 export interface RefreshMcpOAuthTokenParams {
   client_reference?: string | undefined;
   resource?: string | undefined;
-  projectId: string | number;
+  projectId: ProjectId;
   token_endpoint?: string | undefined;
   refresh_token: string;
   client_id?: string | undefined;
@@ -155,7 +156,7 @@ export function refreshMcpOAuthToken({ projectId, ...body }: RefreshMcpOAuthToke
 export interface RegisterMcpDynamicClientParams {
   token_endpoint?: string | undefined;
   resource?: string | undefined;
-  projectId: string | number;
+  projectId: ProjectId;
   registration_endpoint: string;
   redirect_uris: readonly string[];
   client_name: string;

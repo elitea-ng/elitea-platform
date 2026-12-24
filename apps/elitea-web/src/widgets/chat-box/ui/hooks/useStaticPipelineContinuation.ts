@@ -13,16 +13,17 @@ import {
 import type { EditorTestRun } from "@/shared/api/generated/model";
 import { blockedNoticeHeadline } from "@/shared/ui/BlockedNotice";
 import type { UseChatBoxSendResult } from "./useChatBoxSend";
+import { wireIdOrNone, type ProjectId } from '@elitea/client-core/ids';
 export interface StaticContinuationParams {
   readonly messages: readonly ChatMessage[];
   readonly setChatHistory: Dispatch<SetStateAction<readonly ChatMessage[]>>;
-  readonly projectId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
   readonly conversationUuid: string | undefined;
   readonly continueExecution: UseChatBoxSendResult["continueStreamedExecution"];
   readonly restoredRun?:
     | {
         readonly run: EditorTestRun;
-        readonly projectId: string | number;
+        readonly projectId: ProjectId;
         readonly conversationUuid: string;
       }
     | undefined;
@@ -45,8 +46,8 @@ function submissionIdentity(
     ]) !== key
   )
     return;
-  const projectId = Number(params.projectId);
-  if (!Number.isSafeInteger(projectId) || projectId < 1) return;
+  const projectId = wireIdOrNone(params.projectId);
+  if (projectId === undefined) return;
   return { pause, projectId, conversationUuid: params.conversationUuid };
 }
 /**

@@ -30,6 +30,7 @@ import { estimateRequest } from '../lib/runEstimate';
 import type { ExecutionMode } from '../lib/suiteForm';
 import type { EvalDimension } from '../model/types';
 import { RunEstimatePanel } from './RunEstimatePanel';
+import { wireId, type AgentId, type VersionId } from '@elitea/client-core/ids';
 
 const formSx: SxProps<Theme> = {
   display: 'flex',
@@ -53,8 +54,8 @@ export interface RunStartFormProps {
   readonly dimensions: readonly EvalDimension[];
   /** Saved run limits. Empty hides the picker. */
   readonly suites: readonly EvalSuite[];
-  readonly applicationId: number | undefined;
-  readonly applicationVersionId: number | undefined;
+  readonly applicationId: AgentId | undefined;
+  readonly applicationVersionId: VersionId | undefined;
   readonly isStarting: boolean;
   readonly error: unknown;
   readonly onStart: (input: EvalRunStartRequest) => void;
@@ -72,7 +73,7 @@ function runStartBlockedReason(props: {
   readonly datasetId: string;
   readonly dimensionIds: readonly string[];
   readonly datasets: readonly EvalDataset[];
-  readonly applicationVersionId: number | undefined;
+  readonly applicationVersionId: VersionId | undefined;
 }): string | undefined {
   if (props.applicationVersionId === undefined) {
     return t(
@@ -223,8 +224,8 @@ export function RunStartForm(props: RunStartFormProps): ReactNode {
           if (blockedReason !== undefined || applicationVersionId === undefined) return;
           onStart({
             dataset_id: datasetId,
-            application_id: applicationId ?? null,
-            application_version_id: applicationVersionId,
+            application_id: wireId(applicationId ?? null),
+            application_version_id: wireId(applicationVersionId),
             dimension_ids: dimensionIds,
             trigger_type: 'on_demand',
             ...(suiteId === '' ? {} : { suite_id: suiteId }),

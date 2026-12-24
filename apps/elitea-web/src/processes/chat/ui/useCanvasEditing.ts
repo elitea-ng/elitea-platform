@@ -53,6 +53,7 @@ import { useEditorStateStore } from '@/shared/lib/editorState';
 import { useSelectedProject } from '@/widgets/app-shell';
 
 import type { CanvasEditPayload } from '../model/useEditorMutex';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** What `CanvasEditor` needs about the block being edited — `CanvasEditPayload`, narrowed from `unknown`. */
 export interface SelectedCodeBlockInfo {
@@ -76,7 +77,7 @@ export interface UseCanvasEditingResult {
    */
   readonly onCloseCanvasEditor: (hasChange?: boolean, finalResult?: string, language?: string) => void;
   /** The project-scoped save the editor's language picker calls directly. */
-  readonly editCanvas: (params: { projectId: string | number; canvasUUID: string; name?: string; canvas_type?: string; code_language?: string }) => Promise<unknown>;
+  readonly editCanvas: (params: { projectId: ProjectId; canvasUUID: string; name?: string; canvas_type?: string; code_language?: string }) => Promise<unknown>;
   /** The project the save writes into; `undefined` until one is selected. */
   readonly projectId: string | undefined;
   /** True while the closing save is in flight; the drawer stays open until it lands. */
@@ -178,7 +179,7 @@ export function useCanvasEditing(): UseCanvasEditingResult {
   projectIdRef.current = projectId;
 
   const editCanvas = useCallback(
-    async (params: { projectId: string | number; canvasUUID: string; name?: string; canvas_type?: string; code_language?: string }) =>
+    async (params: { projectId: ProjectId; canvasUUID: string; name?: string; canvas_type?: string; code_language?: string }) =>
       saveCanvas(params),
     [saveCanvas],
   );

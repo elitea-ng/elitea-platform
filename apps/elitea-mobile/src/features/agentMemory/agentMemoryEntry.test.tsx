@@ -1,3 +1,4 @@
+import type { ObjectId } from '@/api/ids';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
@@ -40,7 +41,7 @@ it("reads an agent participant's application id, digit string or number; not a p
   expect(participantAgentId(me as never)).toBeNull();
 });
 
-const sheet = (onAgentMemory?: (id: number, name: string) => void) => (
+const sheet = (onAgentMemory?: (id: ObjectId, name: string) => void) => (
   <ParticipantsSheet
     visible
     onClose={() => {}}

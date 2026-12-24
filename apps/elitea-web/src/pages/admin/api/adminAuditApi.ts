@@ -45,6 +45,7 @@ import { unwrapBody, unwrapListPage } from '@/shared/api/unwrap';
 
 import { viewerTimeZone } from '../auditTimeZone';
 import type { AuditViaFilter } from '../auditVia';
+import { parseObjectId, wireId } from '@elitea/client-core/ids';
 
 type AuditTabName = 'user' | 'system';
 
@@ -154,10 +155,16 @@ export interface AuditSpanPageView extends AuditPage<AuditSpanRow> {
  * an integer (`optionalInt` in audit_query.go), so a value that is not one is
  * left off the wire here too: the same answer, without a malformed parameter.
  */
-function wireId(raw: string | undefined): number | undefined {
+function numberFilter(raw: string | undefined): number | undefined {
   if (raw === undefined || raw.trim() === '') return undefined;
   const value = Number(raw);
   return Number.isSafeInteger(value) ? value : undefined;
+}
+
+/** The project filter: digits become the number the server takes today; a GUID goes as typed. */
+function projectFilter(raw: string | undefined): number | undefined {
+  const id = parseObjectId(raw?.trim());
+  return id === null ? undefined : wireId(id);
 }
 
 /** The filter set as the operations' query parameters; unset keys stay off the wire. */
@@ -169,8 +176,8 @@ function wireFilters(filters: AuditQueryFilters): GetAuditSpanHeatmapParams {
     // Only ever sent as `true`: the server reads it as "errors only", so sending
     // `false` would have to mean "successes only", which it does not.
     is_error: filters.onlyErrors ? 'true' : undefined,
-    user_id: wireId(filters.userId),
-    project_id: wireId(filters.projectId),
+    user_id: numberFilter(filters.userId),
+    project_id: projectFilter(filters.projectId),
     trace_id: filters.traceId || undefined,
     via: filters.via,
     date_from: filters.dateFrom || undefined,

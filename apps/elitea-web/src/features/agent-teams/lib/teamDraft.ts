@@ -8,6 +8,7 @@
  */
 import { defaultRunVersionId } from '@/entities/version';
 import type { AgentTeam, AgentTeamMember, AgentTeamWrite, ApplicationVersionSummary } from '@/shared/api/generated/model';
+import type { AgentId, ProjectId } from '@elitea/client-core/ids';
 
 export const MAX_TEAM_MEMBERS = 16;
 export const MAX_TEAM_NAME = 128;
@@ -75,7 +76,7 @@ export function withMemberMoved(draft: TeamDraft, index: number, delta: number):
   return { ...draft, members, lead: leadMember === undefined ? 0 : members.indexOf(leadMember) + 1 };
 }
 
-export function hasMember(draft: TeamDraft, applicationId: number, projectId: number): boolean {
+export function hasMember(draft: TeamDraft, applicationId: AgentId, projectId: ProjectId): boolean {
   return draft.members.some((member) => member.application_id === applicationId && member.project_id === projectId);
 }
 

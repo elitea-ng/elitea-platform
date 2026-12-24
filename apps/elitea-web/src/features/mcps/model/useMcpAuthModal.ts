@@ -29,6 +29,7 @@ import type { McpAuthMetadataSource, ConfigAuthMetadataSource } from '../lib/dis
 import { extractConfigAuthMetadata, extractMcpAuthMetadata } from '../lib/discoveryMetadata';
 import { isPrebuildMcpType } from '../lib/storage';
 import type { McpAuthMetadata } from '../lib/types';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 export interface McpAuthModalValues {
   id?: string | undefined;
@@ -39,7 +40,7 @@ export interface McpAuthModalValues {
 export interface UseMcpAuthModalOptions {
   onSuccess?: (() => void) | undefined;
   values?: McpAuthModalValues | undefined;
-  projectId?: string | number | undefined;
+  projectId?: ProjectId | undefined;
 }
 
 export interface McpAuthModalRenderProps {
@@ -50,7 +51,7 @@ export interface McpAuthModalRenderProps {
   formClientId: string | undefined;
   formClientSecret: string | undefined;
   formScopes: string | readonly string[] | undefined;
-  projectId: string | number | undefined;
+  projectId: ProjectId | undefined;
   toolkitId: string | undefined;
   toolkitType: string | undefined;
   onClose: (success?: boolean) => void;
@@ -169,7 +170,7 @@ export interface UseConfigOAuthModalOptions {
   onSuccess?: (() => void) | undefined;
   credentials?: { client_id?: string | undefined; client_secret?: string | undefined; scopes?: string | readonly string[] | undefined } | undefined;
   toolkitId?: string | undefined;
-  projectId?: string | number | undefined;
+  projectId?: ProjectId | undefined;
 }
 
 export interface UseConfigOAuthModalResult {

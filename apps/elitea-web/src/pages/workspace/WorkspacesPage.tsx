@@ -28,6 +28,7 @@ import { folderContextActions, ProjectPickerSheet, ShowSidebarButton, TitleBarSp
 
 import { useBindableProjects } from './useBindableProjects';
 import { useOpenThreadFromSearch } from './useOpenThreadFromSearch';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 const LIST_KEY = ['workspace', 'list'] as const;
 
@@ -41,7 +42,7 @@ function OpenFolderButton({ variant, pending, onOpen }: { variant: 'contained' |
 }
 
 /** The project picker sheet for the folder whose context menu asked for "More projects…". */
-function PickerFor({ workspace, projects, onPick, onClose }: { workspace: Workspace | null; projects: ReturnType<typeof useBindableProjects>; onPick: (workspace: Workspace, projectId: number) => void; onClose: () => void }): React.JSX.Element {
+function PickerFor({ workspace, projects, onPick, onClose }: { workspace: Workspace | null; projects: ReturnType<typeof useBindableProjects>; onPick: (workspace: Workspace, projectId: ProjectId) => void; onClose: () => void }): React.JSX.Element {
   return <ProjectPickerSheet open={workspace !== null} projects={projects} currentId={workspace?.project_id ?? null} onPick={(projectId) => workspace !== null && onPick(workspace, projectId)} onClose={onClose} />;
 }
 
@@ -60,7 +61,7 @@ export default function WorkspacesPage(): React.JSX.Element {
   const open = useMutation({ mutationFn: () => ipc?.open() ?? Promise.resolve(null), onSuccess: refresh });
   const remove = useMutation({ mutationFn: (workspace: Workspace) => ipc?.remove(workspace.id) ?? Promise.resolve(), onSuccess: refresh });
   const bind = useMutation({
-    mutationFn: (args: { workspace: Workspace; projectId: number }) => ipc?.bindProject(args.workspace.id, args.projectId) ?? Promise.resolve(),
+    mutationFn: (args: { workspace: Workspace; projectId: ProjectId }) => ipc?.bindProject(args.workspace.id, args.projectId) ?? Promise.resolve(),
     onSuccess: refresh,
   });
 

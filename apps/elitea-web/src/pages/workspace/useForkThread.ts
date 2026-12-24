@@ -43,6 +43,7 @@ import { EliteaApiError } from '@/shared/api/generated/mutator';
 import { forkConversation, getListConversationsQueryKey } from '@/shared/api/generated/chat/chat';
 import type { WorkspaceIpc } from '@/shared/desktop/workspaceIpc';
 import { t } from '@/shared/i18n';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** A plain fork, or a rewind (the abandoned turns are summarised on the new conversation). */
 export type ForkMode = 'fork' | 'rewind';
@@ -80,7 +81,7 @@ function useForkNotice(conversationId: string): [ForkNotice | null, () => void] 
 export interface ForkThreadInput {
   ipc: WorkspaceIpc;
   workspaceId: string;
-  projectId: number;
+  projectId: ProjectId;
   /** The thread on screen ('' = a new one, which cannot be forked). */
   conversationId: string;
 }
@@ -129,7 +130,7 @@ interface Created {
  * The server half: the new conversation, or a throw. `forkId` makes a resent request answer the same fork: the
  * caller keeps one per fork the person asked for, so trying again after a lost answer makes no second fork.
  */
-async function forkOnServer(projectId: number, conversationId: string, point: ForkPoint | undefined, mode: ForkMode, forkId: string): Promise<Created> {
+async function forkOnServer(projectId: ProjectId, conversationId: string, point: ForkPoint | undefined, mode: ForkMode, forkId: string): Promise<Created> {
   const body = point === undefined ? { fork_id: forkId } : { message_id: point.messageId, ...(mode === 'rewind' ? { mode } : {}), fork_id: forkId };
   const response = await forkConversation(String(projectId), conversationId, body);
   if (response.status !== 201) throw new Error(`the fork answered ${String(response.status)}`);
@@ -159,7 +160,7 @@ async function copyLocalTurns(ipc: WorkspaceIpc, workspaceId: string, conversati
 /** The fork_id of the fork asked for: the one held while that same fork is asked for again, else a new one. */
 function intendedForkId(
   intent: { current: { key: string; forkId: string } | null },
-  [projectId, conversationId, point, mode]: [number, string, ForkPoint | undefined, ForkMode],
+  [projectId, conversationId, point, mode]: [ProjectId, string, ForkPoint | undefined, ForkMode],
 ): string {
   const key = JSON.stringify([projectId, conversationId, point?.messageId ?? null, mode]);
   if (intent.current?.key !== key) intent.current = { key, forkId: crypto.randomUUID() };

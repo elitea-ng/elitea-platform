@@ -32,6 +32,7 @@ import { resolveContextBudgetMode, type ContextBudgetMode } from '@/shared/lib/c
 import { DEFAULT_CONTEXT_STRATEGY } from '@/features/settings/lib/profile/context-budget/constants';
 
 import { DEFAULT_PERSONA, emptyPersonalityInstructions } from './personaOptions';
+import { parseObjectId, wireId } from '@elitea/client-core/ids';
 
 /** `enable_context_editing`'s default — baseline `context-budget/lib/constants.js:22`. */
 const DEFAULT_ENABLE_CONTEXT_EDITING = false;
@@ -222,9 +223,8 @@ function numberField(name: string, value: NumericFieldValue): Record<string, num
  * absent key, which is the closest honest answer.
  */
 function projectIdField(value: string | null): Record<string, number> {
-  if (value === null || value === '') return {};
-  const id = Number(value);
-  return Number.isInteger(id) ? { summary_model_project_id: id } : {};
+  const id = parseObjectId(value);
+  return id === null ? {} : { summary_model_project_id: wireId(id) };
 }
 
 /**

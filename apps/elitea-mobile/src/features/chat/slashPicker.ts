@@ -1,3 +1,4 @@
+import type { ObjectId } from '@/api/ids';
 /**
  * The "/" picker of a model chat, in two phases over one token:
  *
@@ -17,7 +18,7 @@
 
 export interface ToolkitOption {
   /** The toolkit's id (`entity_meta.id`), for listToolkitAvailableTools. */
-  toolkitId: number;
+  toolkitId: ObjectId;
   name: string;
 }
 
@@ -77,7 +78,7 @@ export function skillsEntryMatches(filter: string): boolean {
 }
 
 export interface SkillChoice {
-  id: number;
+  id: ObjectId;
   name: string;
   description: string;
   /** The skill's `argument-hint` frontmatter (client contract 1.134): what to write after `~name`. */
@@ -90,7 +91,7 @@ export interface SkillChoice {
 
 export interface SkillPinState {
   /** The project skill's id (a listing pin has none and is not offered here). */
-  skillId: number;
+  skillId: ObjectId;
   untrusted: boolean;
 }
 

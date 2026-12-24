@@ -25,12 +25,13 @@ import { BaseModal } from '@/shared/ui/BaseModal/BaseModal';
 import { fetchDefinitionDigest } from './api/credentialGovernanceApi';
 import { choiceLimitNote } from './AgentGovernanceParts';
 import { IDENTITY_MODES, externalIdentityName, identityModeLabel } from './agentGovernanceCopy';
-import { definitionDigest, positiveId } from './agentGovernanceModel';
+import { definitionDigest, objectIdText } from './agentGovernanceModel';
 import {
   useExternalIdentityChoices,
   type AgentIdentityBindingCreate,
   type ExternalAgentIdentity,
 } from './api/adminAgentGovernanceApi';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 interface IdentityForm {
   readonly project: string;
@@ -48,9 +49,9 @@ function isUsable(row: ExternalAgentIdentity, mode: string): boolean {
 }
 
 function identityBody(form: IdentityForm): AgentIdentityBindingCreate | undefined {
-  const project = positiveId(form.project);
-  const agent = positiveId(form.agent);
-  const version = positiveId(form.version);
+  const project = objectIdText(form.project);
+  const agent = objectIdText(form.agent);
+  const version = objectIdText(form.version);
   const digest = definitionDigest(form.digest);
   if (project === undefined || agent === undefined || version === undefined || digest === undefined) return undefined;
   // An approval needs one in every mode, and it cannot be added to a stored record.
@@ -86,7 +87,7 @@ function Field({ value, label, testId, helper, numeric = false, onChange }: Fiel
       value={value}
       label={label}
       helperText={helper}
-      error={numeric && value.trim() !== '' && positiveId(value) === undefined}
+      error={numeric && value.trim() !== '' && objectIdText(value) === undefined}
       onChange={(event) => onChange(event.target.value)}
       slotProps={{ htmlInput: { inputMode: numeric ? 'numeric' : 'text', 'data-testid': testId } }}
     />
@@ -95,7 +96,7 @@ function Field({ value, label, testId, helper, numeric = false, onChange }: Fiel
 
 export interface AgentIdentityCreateDialogProps {
   /** The project the list is narrowed to, as the form's start value. */
-  readonly projectId: number | undefined;
+  readonly projectId: ProjectId | undefined;
   readonly busy: boolean;
   readonly error: Error | null;
   readonly onClose: () => void;
@@ -103,7 +104,7 @@ export interface AgentIdentityCreateDialogProps {
 }
 
 function ExternalIdentityField({ form, onChange }: { readonly form: IdentityForm; readonly onChange: (external: string) => void }): ReactNode {
-  const choices = useExternalIdentityChoices(positiveId(form.project), positiveId(form.agent));
+  const choices = useExternalIdentityChoices(objectIdText(form.project), objectIdText(form.agent));
   const usable = (choices.data ?? []).filter((row) => isUsable(row, form.mode));
   const helper = (): string => {
     if (choices.error !== null) return t('pages.admin.agentIdentities.field.externalError', 'The external identities could not be loaded.');
@@ -140,9 +141,9 @@ function ExternalIdentityField({ form, onChange }: { readonly form: IdentityForm
 /** The button that reads the digest of the typed version, and says when it cannot. */
 function FillDigest({ form, onFilled }: { readonly form: IdentityForm; readonly onFilled: (digest: string) => void }): ReactNode {
   const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle');
-  const project = positiveId(form.project);
-  const agent = positiveId(form.agent);
-  const version = positiveId(form.version);
+  const project = objectIdText(form.project);
+  const agent = objectIdText(form.agent);
+  const version = objectIdText(form.version);
   const ready = project !== undefined && agent !== undefined && version !== undefined;
   return (
     <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>

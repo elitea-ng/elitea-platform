@@ -169,6 +169,8 @@ describe('toWriteInput', () => {
   it('sends the agent id only for the agent tier', () => {
     expect(toWriteInput(validForm({ tier: EVAL_TIER.project }), 42).application_id).toBeNull();
     expect(toWriteInput(validForm({ tier: EVAL_TIER.agentAdhoc }), 42).application_id).toBe(42);
+    // An agent id held as text goes out as the number the server reads.
+    expect(toWriteInput(validForm({ tier: EVAL_TIER.agentAdhoc }), '42').application_id).toBe(42);
   });
 
   it('coerces the numeric fields exactly once, at save', () => {

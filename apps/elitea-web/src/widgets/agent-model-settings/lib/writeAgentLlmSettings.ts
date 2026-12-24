@@ -23,6 +23,7 @@ import {
   toAgentReasoningEffort,
   type AgentLlmSettings,
 } from '@/shared/api/agentLlmSettings';
+import { wireIdOrNone, type ProjectId } from '@elitea/client-core/ids';
 
 /** The three facts about the chosen catalogue row that decide the profile. */
 export interface ChosenCatalogueModel {
@@ -34,7 +35,7 @@ export interface ChosenCatalogueModel {
    * field with `positive_u32` — which hard-fails on a string. `Number(...)`
    * below is the single conversion point, so no caller has to know that.
    */
-  readonly projectId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
   readonly supportsReasoning: boolean;
 }
 
@@ -112,8 +113,8 @@ export function writeAgentLlmSettings(
   model: ChosenCatalogueModel,
   tunables: AgentLlmTunables | undefined,
 ): AgentLlmSettings | undefined {
-  const projectId = Number(model.projectId);
-  if (model.name === '' || !Number.isFinite(projectId) || projectId <= 0) return undefined;
+  const projectId = wireIdOrNone(model.projectId);
+  if (model.name === '' || projectId === undefined) return undefined;
   return {
     model_name: model.name,
     model_project_id: projectId,
