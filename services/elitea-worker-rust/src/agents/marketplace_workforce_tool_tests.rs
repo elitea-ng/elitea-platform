@@ -178,33 +178,38 @@ async fn a_malformed_call_is_answered_locally() {
         ),
         (
             SUGGEST_FEEDBACK,
-            json!({"hired_agent_id": 9, "outcome": "dismissed"}),
+            json!({"hired_agent_id": "00000000-0000-0000-0000-000000000009", "outcome": "dismissed"}),
         ),
         (
             SUGGEST_FEEDBACK,
-            json!({"hired_agent_id": 0, "outcome": "dismissed", "text": "t"}),
+            json!({"hired_agent_id": "00000000-0000-0000-0000-000000000000", "outcome": "dismissed", "text": "t"}),
+        ),
+        // An old number is no id (ADR-0068).
+        (
+            SUGGEST_FEEDBACK,
+            json!({"hired_agent_id": 9, "outcome": "dismissed", "text": "t"}),
         ),
         (
             SUGGEST_FEEDBACK,
-            json!({"hired_agent_id": 9, "outcome": "fired", "text": "t"}),
+            json!({"hired_agent_id": "00000000-0000-0000-0000-000000000009", "outcome": "fired", "text": "t"}),
         ),
         (
             SUGGEST_FEEDBACK,
-            json!({"hired_agent_id": 9, "outcome": "dismissed", "text": " "}),
+            json!({"hired_agent_id": "00000000-0000-0000-0000-000000000009", "outcome": "dismissed", "text": " "}),
         ),
         (
             SUGGEST_FEEDBACK,
-            json!({"hired_agent_id": 9, "outcome": "dismissed", "text": "x".repeat(501)}),
+            json!({"hired_agent_id": "00000000-0000-0000-0000-000000000009", "outcome": "dismissed", "text": "x".repeat(501)}),
         ),
         // Reviews are people's: there is no rating to write.
         (
             SUGGEST_FEEDBACK,
-            json!({"hired_agent_id": 9, "outcome": "dismissed", "text": "t", "rating": 5}),
+            json!({"hired_agent_id": "00000000-0000-0000-0000-000000000009", "outcome": "dismissed", "text": "t", "rating": 5}),
         ),
         // The scorecard summary is the platform's, never the agent's.
         (
             SUGGEST_FEEDBACK,
-            json!({"hired_agent_id": 9, "outcome": "dismissed", "text": "t", "scorecard": {"failure_rate": 0}}),
+            json!({"hired_agent_id": "00000000-0000-0000-0000-000000000009", "outcome": "dismissed", "text": "t", "scorecard": {"failure_rate": 0}}),
         ),
     ];
     for (name, arguments) in cases {
@@ -332,7 +337,7 @@ async fn mains_guard_refusal_of_a_report_is_passed_to_the_model() {
     let result = tool
         .execute(
             context(),
-            json!({"hired_agent_id": 9, "outcome": "dismissed", "text": " Unreliable on large repositories. "}),
+            json!({"hired_agent_id": "00000000-0000-0000-0000-000000000009", "outcome": "dismissed", "text": " Unreliable on large repositories. "}),
         )
         .await
         .expect("a tool result");
@@ -344,7 +349,7 @@ async fn mains_guard_refusal_of_a_report_is_passed_to_the_model() {
         json!({
             "tool": "suggest_feedback",
             "arguments": {
-                "hired_agent_id": 9,
+                "hired_agent_id": "00000000-0000-0000-0000-000000000009",
                 "outcome": "dismissed",
                 "text": "Unreliable on large repositories."
             }

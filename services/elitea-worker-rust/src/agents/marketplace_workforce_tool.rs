@@ -27,7 +27,7 @@ use adk_rust::tool::BasicToolset;
 use adk_rust::{Tool, ToolContext, Toolset};
 use async_trait::async_trait;
 use elitea_agent_runtime::host::HostErrorCode;
-use elitea_object_ids::ToolkitId;
+use elitea_object_ids::{ApplicationId, ToolkitId};
 use serde_json::{Map, Value, json};
 
 use crate::protocol::control::ClaimBoundRuntimeContextAuthority;
@@ -150,7 +150,7 @@ impl Kind {
             Self::SuggestFeedback => json!({
                 "type": "object",
                 "properties": {
-                    "hired_agent_id": {"type": "integer", "minimum": 1, "description": "The installed or forked agent of this project the report is about."},
+                    "hired_agent_id": {"type": "string", "description": "The GUID of the installed or forked agent of this project the report is about."},
                     "outcome": {"type": "string", "enum": OUTCOMES},
                     "text": {"type": "string", "minLength": 1, "maxLength": MAX_REPORT_CHARS, "description": "What the listing's readers should know. No transcripts, prompts, tool arguments or memory."}
                 },
@@ -422,8 +422,9 @@ fn validate_suggest_feedback(object: &Map<String, Value>) -> Result<Value, Value
     }
     let hired = object
         .get("hired_agent_id")
-        .and_then(Value::as_i64)
-        .filter(|id| *id > 0 && *id <= i64::from(i32::MAX))
+        .and_then(Value::as_str)
+        .and_then(|text| text.parse::<ApplicationId>().ok())
+        .filter(|id| id.is_valid())
         .ok_or_else(bad)?;
     let outcome = object
         .get("outcome")
@@ -441,7 +442,7 @@ fn validate_suggest_feedback(object: &Map<String, Value>) -> Result<Value, Value
             "text says what the listing's readers should know, in at most 500 characters.",
         ));
     }
-    Ok(json!({"hired_agent_id": hired, "outcome": outcome, "text": text}))
+    Ok(json!({"hired_agent_id": hired.to_string(), "outcome": outcome, "text": text}))
 }
 
 fn validate(kind: Kind, arguments: &Value) -> Result<Value, Value> {
