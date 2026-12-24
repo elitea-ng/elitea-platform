@@ -39,7 +39,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api"
 	agentexecutionapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentexecution"
 	deepwikiapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/deepwiki"
@@ -48,11 +47,10 @@ import (
 	v2projects "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projects"
 	notificationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsvc"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/facade"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 const (
@@ -78,54 +76,54 @@ const (
 type piNativeRoute struct{ story, method, path, permission string }
 
 const (
-	piTask  = "/api/v2/elitea_core/task/prompt_lib/1/" + piUUID
+	piTask  = "/api/v2/elitea_core/task/prompt_lib/00000000-0000-0000-0000-000000000001/" + piUUID
 	piCore  = "/api/v2/elitea_core"
-	piGrant = "/api/v2/artifacts/grants/1/" + piUUID
+	piGrant = "/api/v2/artifacts/grants/00000000-0000-0000-0000-000000000001/" + piUUID
 	piDeep  = "/api/v2/deepwiki"
 	piInv   = "/api/v2/inventory"
 	piKey   = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 )
 
 var piNativeRoutes = []piNativeRoute{
-	{"A1", "POST", "/app/1/mcp", piMembership},
-	{"A1", "GET", "/app/1/mcp", piMembership},
-	{"A1", "GET", piDeep + "/slots/1", deepwikiapi.ReadPermission},
-	{"A1", "POST", piDeep + "/tools/1/wikis_query/ask/invoke", deepwikiapi.GeneratePermission},
-	{"A1", "GET", piDeep + "/invocations/1/wikis_query/ask/" + piUUID, deepwikiapi.ReadPermission},
-	{"A1", "DELETE", piDeep + "/invocations/1/wikis_query/ask/" + piUUID, deepwikiapi.GeneratePermission},
-	{"A1", "GET", piInv + "/slots/1", inventoryapi.ReadPermission},
-	{"A1", "POST", piInv + "/tools/1/inventory_search/search/invoke", inventoryapi.InvokePermission},
-	{"A1", "GET", piInv + "/invocations/1/inventory_search/search/" + piUUID, inventoryapi.ReadPermission},
-	{"A1", "DELETE", piInv + "/invocations/1/inventory_search/search/" + piUUID, inventoryapi.InvokePermission},
+	{"A1", "POST", "/app/00000000-0000-0000-0000-000000000001/mcp", piMembership},
+	{"A1", "GET", "/app/00000000-0000-0000-0000-000000000001/mcp", piMembership},
+	{"A1", "GET", piDeep + "/slots/00000000-0000-0000-0000-000000000001", deepwikiapi.ReadPermission},
+	{"A1", "POST", piDeep + "/tools/00000000-0000-0000-0000-000000000001/wikis_query/ask/invoke", deepwikiapi.GeneratePermission},
+	{"A1", "GET", piDeep + "/invocations/00000000-0000-0000-0000-000000000001/wikis_query/ask/" + piUUID, deepwikiapi.ReadPermission},
+	{"A1", "DELETE", piDeep + "/invocations/00000000-0000-0000-0000-000000000001/wikis_query/ask/" + piUUID, deepwikiapi.GeneratePermission},
+	{"A1", "GET", piInv + "/slots/00000000-0000-0000-0000-000000000001", inventoryapi.ReadPermission},
+	{"A1", "POST", piInv + "/tools/00000000-0000-0000-0000-000000000001/inventory_search/search/invoke", inventoryapi.InvokePermission},
+	{"A1", "GET", piInv + "/invocations/00000000-0000-0000-0000-000000000001/inventory_search/search/" + piUUID, inventoryapi.ReadPermission},
+	{"A1", "DELETE", piInv + "/invocations/00000000-0000-0000-0000-000000000001/inventory_search/search/" + piUUID, inventoryapi.InvokePermission},
 
 	{"B1", "GET", piTask + "/interrupts", piTaskGet},
 	{"B1", "POST", piTask + "/interrupts/" + piKey + "/decision", piMessageCreate},
 	{"B1", "GET", piTask + "/external-waits", piTaskGet},
 	{"B1", "POST", piTask + "/external-waits/" + piUUID + "/check", piTaskGet},
 	{"B1", "POST", piTask + "/external-waits/" + piUUID + "/continue", piMessageCreate},
-	{"B1", "POST", piCore + "/mcp_authorization_challenge/prompt_lib/1/2", piAgentRun},
-	{"B1", "POST", piCore + "/mcp_oauth_proxy/1", piAgentRun},
-	{"B1", "POST", piCore + "/mcp_dcr_proxy/1", piAgentRun},
-	{"B1", "POST", piCore + "/continue_predict/prompt_lib/1/" + piUUID, agentexecutionapi.CurrentApplicationStartPermission},
+	{"B1", "POST", piCore + "/mcp_authorization_challenge/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002", piAgentRun},
+	{"B1", "POST", piCore + "/mcp_oauth_proxy/00000000-0000-0000-0000-000000000001", piAgentRun},
+	{"B1", "POST", piCore + "/mcp_dcr_proxy/00000000-0000-0000-0000-000000000001", piAgentRun},
+	{"B1", "POST", piCore + "/continue_predict/prompt_lib/00000000-0000-0000-0000-000000000001/" + piUUID, agentexecutionapi.CurrentApplicationStartPermission},
 
-	{"B2", "GET", piCore + "/conversations/prompt_lib/1", "models.chat.conversations.list"},
-	{"B2", "POST", piCore + "/conversations/prompt_lib/1", "models.chat.conversations.create"},
-	{"B2", "GET", piCore + "/conversation/prompt_lib/1/" + piUUID, piConversation},
-	{"B2", "GET", piCore + "/messages/prompt_lib/1/" + piUUID, "models.chat.messages.list"},
-	{"B2", "GET", piCore + "/conversation_export/prompt_lib/1/" + piUUID, "models.chat.messages.list"},
+	{"B2", "GET", piCore + "/conversations/prompt_lib/00000000-0000-0000-0000-000000000001", "models.chat.conversations.list"},
+	{"B2", "POST", piCore + "/conversations/prompt_lib/00000000-0000-0000-0000-000000000001", "models.chat.conversations.create"},
+	{"B2", "GET", piCore + "/conversation/prompt_lib/00000000-0000-0000-0000-000000000001/" + piUUID, piConversation},
+	{"B2", "GET", piCore + "/messages/prompt_lib/00000000-0000-0000-0000-000000000001/" + piUUID, "models.chat.messages.list"},
+	{"B2", "GET", piCore + "/conversation_export/prompt_lib/00000000-0000-0000-0000-000000000001/" + piUUID, "models.chat.messages.list"},
 
-	{"B3", "POST", piCore + "/messages/prompt_lib/1/" + piUUID, agentexecutionapi.CurrentApplicationStartPermission},
+	{"B3", "POST", piCore + "/messages/prompt_lib/00000000-0000-0000-0000-000000000001/" + piUUID, agentexecutionapi.CurrentApplicationStartPermission},
 	{"B3", "DELETE", piTask, agentexecutionapi.CurrentAgentCancelPermission},
-	{"B3", "GET", piCore + "/conversation_runs/prompt_lib/1/" + piUUID, "runs.evidence.read"},
-	{"B3", "GET", "/api/v2/notifications/notifications/prompt_lib/1", notificationsapi.CurrentNotificationsListPermission},
-	{"B3", "GET", "/api/v2/notifications/events/prompt_lib/1", notificationsapi.CurrentNotificationEventsPermission},
-	{"B3", "PUT", "/api/v2/notifications/notification/prompt_lib/1/7", notificationsapi.CurrentNotificationUpdatePermission},
+	{"B3", "GET", piCore + "/conversation_runs/prompt_lib/00000000-0000-0000-0000-000000000001/" + piUUID, "runs.evidence.read"},
+	{"B3", "GET", "/api/v2/notifications/notifications/prompt_lib/00000000-0000-0000-0000-000000000001", notificationsapi.CurrentNotificationsListPermission},
+	{"B3", "GET", "/api/v2/notifications/events/prompt_lib/00000000-0000-0000-0000-000000000001", notificationsapi.CurrentNotificationEventsPermission},
+	{"B3", "PUT", "/api/v2/notifications/notification/prompt_lib/00000000-0000-0000-0000-000000000001/7", notificationsapi.CurrentNotificationUpdatePermission},
 
-	{"C1", "GET", "/api/v2/artifacts/buckets/1", piArtifactView},
-	{"C1", "GET", "/api/v2/artifacts/objects/1/logs", piArtifactView},
-	{"C1", "GET", "/api/v2/artifacts/objects/1/logs/build.log", piArtifactView},
-	{"C1", "HEAD", "/api/v2/artifacts/objects/1/logs/build.log", piArtifactView},
-	{"C1", "POST", "/api/v2/artifacts/grants/1/logs", piArtifactCreate},
+	{"C1", "GET", "/api/v2/artifacts/buckets/00000000-0000-0000-0000-000000000001", piArtifactView},
+	{"C1", "GET", "/api/v2/artifacts/objects/00000000-0000-0000-0000-000000000001/logs", piArtifactView},
+	{"C1", "GET", "/api/v2/artifacts/objects/00000000-0000-0000-0000-000000000001/logs/build.log", piArtifactView},
+	{"C1", "HEAD", "/api/v2/artifacts/objects/00000000-0000-0000-0000-000000000001/logs/build.log", piArtifactView},
+	{"C1", "POST", "/api/v2/artifacts/grants/00000000-0000-0000-0000-000000000001/logs", piArtifactCreate},
 	{"C1", "POST", piGrant + "/parts/1", piArtifactCreate},
 	{"C1", "POST", piGrant + ":commit", piArtifactCreate},
 	{"C1", "POST", piGrant + ":completeMultipart", piArtifactCreate},
@@ -133,17 +131,17 @@ var piNativeRoutes = []piNativeRoute{
 
 	{"C2", "GET", v2projects.CurrentProjectListPath, v2projects.CurrentProjectListPermission},
 
-	{"C3", "GET", piCore + "/skills/prompt_lib/1", "models.applications.skills.list"},
-	{"C3", "GET", piCore + "/skill/prompt_lib/1/5", piSkillDetails},
-	{"C3", "GET", piCore + "/skill/prompt_lib/1/5/6", piSkillDetails},
-	{"C3", "GET", piCore + "/skill_files/prompt_lib/1/5/6", piSkillDetails},
-	{"C3", "GET", piCore + "/skill_file/prompt_lib/1/5/6/scripts/run.sh", piSkillDetails},
-	{"C3", "GET", piCore + "/skill_export/prompt_lib/1/5", piSkillExport},
-	{"C3", "GET", piCore + "/skill_export/prompt_lib/1/5/6", piSkillExport},
-	{"C3", "POST", piCore + "/skill_import/prompt_lib/1", piSkillCreate},
-	{"C3", "GET", piCore + "/skill_trust/prompt_lib/1/5", piSkillDetails},
-	{"C3", "POST", piCore + "/publish_skill_validate/prompt_lib/1/5/6", piSkillPublish},
-	{"C3", "POST", piCore + "/publish_skill/prompt_lib/1/5/6", piSkillPublish},
+	{"C3", "GET", piCore + "/skills/prompt_lib/00000000-0000-0000-0000-000000000001", "models.applications.skills.list"},
+	{"C3", "GET", piCore + "/skill/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000005", piSkillDetails},
+	{"C3", "GET", piCore + "/skill/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000005/00000000-0000-0000-0000-000000000006", piSkillDetails},
+	{"C3", "GET", piCore + "/skill_files/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000005/00000000-0000-0000-0000-000000000006", piSkillDetails},
+	{"C3", "GET", piCore + "/skill_file/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000005/00000000-0000-0000-0000-000000000006/scripts/run.sh", piSkillDetails},
+	{"C3", "GET", piCore + "/skill_export/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000005", piSkillExport},
+	{"C3", "GET", piCore + "/skill_export/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000005/00000000-0000-0000-0000-000000000006", piSkillExport},
+	{"C3", "POST", piCore + "/skill_import/prompt_lib/00000000-0000-0000-0000-000000000001", piSkillCreate},
+	{"C3", "GET", piCore + "/skill_trust/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000005", piSkillDetails},
+	{"C3", "POST", piCore + "/publish_skill_validate/prompt_lib/00000000-0000-0000-0000-000000000001/5/6", piSkillPublish},
+	{"C3", "POST", piCore + "/publish_skill/prompt_lib/00000000-0000-0000-0000-000000000001/5/6", piSkillPublish},
 }
 
 // piAdministrationRoutes are refused to a native device whoever holds it.
@@ -217,7 +215,7 @@ func TestPiRoutesAdmitANativeDeviceAsABrowserSession(t *testing.T) {
 // in front of it (api.NewProductionRuntimeRoutes).
 func TestThePiStreamAcceptsANativeDevice(t *testing.T) {
 	fixture := newPiNativeFixture(t)
-	stream := piNativeRoute{method: http.MethodGet, path: "/api/v2/executions/1/" + strings.Repeat("a", 32) + "/events"}
+	stream := piNativeRoute{method: http.MethodGet, path: "/api/v2/executions/00000000-0000-0000-0000-000000000001/" + strings.Repeat("a", 32) + "/events"}
 	for name, row := range map[string]struct {
 		credential piCredential
 		want       int
@@ -265,9 +263,9 @@ func (f *piNativeFixture) call(route piNativeRoute, credential piCredential) *ht
 // grant leaves the member's role with these permissions only.
 func (f *piNativeFixture) grant(t *testing.T, permissions ...string) {
 	t.Helper()
-	f.exec(t, `DELETE FROM public.auth_core__project_role_permission WHERE project_id = 1 AND role_id = 900`)
+	f.exec(t, `DELETE FROM public.auth_core__project_role_permission WHERE project_id = $1 AND role_id = 900`, dbtest.DefaultProject)
 	f.exec(t, `INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission)
-SELECT 1, 900, unnest($1::text[])`, permissions)
+SELECT $2::uuid, 900, unnest($1::text[])`, permissions, dbtest.DefaultProject)
 }
 
 func (f *piNativeFixture) grantEveryPermissionBut(t *testing.T, left string) {
@@ -319,16 +317,12 @@ func newPiNativeFixture(t *testing.T) *piNativeFixture {
 	t.Helper()
 	pool, _ := newMigrateTestDatabase(t)
 	f := &piNativeFixture{pool: pool}
-	f.exec(t, `INSERT INTO centry.project (id, name, owner_id, create_success) VALUES (1, 'pi', 901, true)
-ON CONFLICT (id) DO UPDATE SET create_success = true, suspended = false`)
-	f.exec(t, `SELECT create_tenant_schema('p_1')`)
-	if err := migrate.New(pool, platformmigrations.Files).ApplyTenant(t.Context(), objectids.ProjectIDFromTestNumber(1)); err != nil {
-		t.Fatalf("apply the tenant migrations: %v", err)
-	}
+	// The default project of the converted catalog is the project of the test.
+	f.exec(t, `UPDATE centry.project SET create_success = true, suspended = false WHERE id = $1`, dbtest.DefaultProject)
 	f.exec(t, `INSERT INTO public.auth_core__user (id, email, name) VALUES
     (901, 'member@example.test', 'Member'), (902, 'outsider@example.test', 'Outsider'), (903, 'admin@example.test', 'Admin')`)
-	f.exec(t, `INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (900, 1, 'pi_test')`)
-	f.exec(t, `INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES (1, 901, 900)`)
+	f.exec(t, `INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (900, $1, 'pi_test')`, dbtest.DefaultProject)
+	f.exec(t, `INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, 901, 900)`, dbtest.DefaultProject)
 	f.exec(t, `INSERT INTO public.auth_core__user_role (user_id, role_id)
 SELECT 903, id FROM public.auth_core__role WHERE mode = 'administration' AND name = 'super_admin'`)
 

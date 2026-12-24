@@ -60,7 +60,7 @@ func TestPlanToolkitStagesBasicAuthAsAKeyMap(t *testing.T) {
 		{name: "sealed username", data: `{"base_url":"https://a.atlassian.net","username":"{{secret.user1}}","api_key":"{{secret.key1}}"}`,
 			wantLocator: "governed_55555555555545558555555555555555", wantMaterial: "token+username", wantSealedUser: "user1"},
 		{name: "vault copy", copyToVault: true, data: `{"base_url":"https://a.atlassian.net","username":"bot","api_key":"{{secret.key1}}"}`,
-			wantLocator: "elitea/projects/7/credentials/" + uuid, wantMaterial: "token+username", wantUsername: "bot"},
+			wantLocator: "elitea/projects/" + objectids.ProjectIDFromTestNumber(7).String() + "/credentials/" + uuid, wantMaterial: "token+username", wantUsername: "bot"},
 		{name: "token wins", data: `{"base_url":"https://a.atlassian.net","username":"bot","token":"{{secret.pat1}}","api_key":"{{secret.key1}}"}`,
 			wantLocator: "pat1", wantGeneration: 1, wantMaterial: "token"},
 		{name: "api key without username", data: `{"base_url":"https://a.atlassian.net","api_key":"{{secret.key1}}"}`,

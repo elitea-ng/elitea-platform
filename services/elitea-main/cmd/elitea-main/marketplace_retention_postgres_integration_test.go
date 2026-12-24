@@ -6,66 +6,28 @@ import (
 	"log/slog"
 	"os"
 	"testing"
-	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/routines"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
+// newMarketplaceRetentionPool returns a private converted database (GUID keyed)
+// with the source project 2 and the installing project 3 created.
 func newMarketplaceRetentionPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	databaseURL := testpg.DSN(os.Getenv("ELITEA_TEST_DATABASE_URL"))
-	if databaseURL == "" {
-		t.Skip("set ELITEA_TEST_DATABASE_URL to run the PostgreSQL service-integration test")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-	defer cancel()
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatal(err)
-	}
-	name := fmt.Sprintf("elitea_mkt_retention_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quoted := pgx.Identifier{name}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quoted); err != nil {
-		adminPool.Close()
-		t.Fatal(err)
-	}
-	config := adminConfig.Copy()
-	config.ConnConfig.Database = name
-	config.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, config)
-	if err != nil {
-		adminPool.Close()
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quoted+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated database: %v", err)
-		}
-		adminPool.Close()
-	})
-	if err := db.RunMigrations(ctx, pool); err != nil {
-		t.Fatalf("baseline migrations: %v", err)
-	}
-	if err := migrate.New(pool, platformmigrations.Files).ApplyShared(ctx); err != nil {
-		t.Fatalf("shared migrations: %v", err)
-	}
-	return pool
+	database := dbtest.New(t)
+	database.CreateProject(t, marketplaceSourceProject, "source")
+	database.CreateProject(t, marketplaceInstallProject, "installer")
+	return database.Pool
 }
+
+var (
+	marketplaceSourceProject  = objectids.V4FromTestNumber[objectids.ProjectID](2)
+	marketplaceInstallProject = objectids.V4FromTestNumber[objectids.ProjectID](3)
+)
 
 // TestMarketplaceRetentionRoutinePurgesWithdrawnSnapshotsNobodyHolds runs the
 // routine's own function: a withdrawn snapshot past retention that no project
@@ -79,18 +41,18 @@ func TestMarketplaceRetentionRoutinePurgesWithdrawnSnapshotsNobodyHolds(t *testi
 		var listing int64
 		if err := pool.QueryRow(ctx, `
 INSERT INTO elitea_marketplace.listings (kind, source_project_id, source_entity_id, name, state)
-VALUES ('agent', 2, $1, 'L', 'delisted') RETURNING id`, entity).Scan(&listing); err != nil {
+VALUES ('agent', $2, $1, 'L', 'delisted') RETURNING id`, objectids.ObjectIDFromTestNumber(uint64(entity)), marketplaceSourceProject).Scan(&listing); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_marketplace.listing_versions (listing_id, version_id, name, digest, definition, withdrawn_at)
-VALUES ($1, $2, 'v1', decode(repeat('ab', 32), 'hex'), '{}'::jsonb, now() - interval '60 days')`, listing, 100+entity); err != nil {
+VALUES ($1, $2, 'v1', decode(repeat('ab', 32), 'hex'), '{}'::jsonb, now() - interval '60 days')`, listing, objectids.ObjectIDFromTestNumber(uint64(100+entity))); err != nil {
 			t.Fatal(err)
 		}
 		if held {
 			if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_marketplace.installs (project_id, entity_kind, entity_id, listing_id, version_id, digest, mode, installed_by)
-VALUES (3, 'agent', 9, $1, $2, decode(repeat('ab', 32), 'hex'), 'install', 1)`, listing, 100+entity); err != nil {
+VALUES ($3, 'agent', $4, $1, $2, decode(repeat('ab', 32), 'hex'), 'install', 1)`, listing, objectids.ObjectIDFromTestNumber(uint64(100+entity)), marketplaceInstallProject, objectids.ObjectIDFromTestNumber(9)); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -142,24 +104,24 @@ func TestMarketplaceSignalsRoutineWritesTheDailyRows(t *testing.T) {
 	var listing int64
 	if err := pool.QueryRow(ctx, `
 INSERT INTO elitea_marketplace.listings (kind, source_project_id, source_entity_id, name)
-VALUES ('agent', 2, 1, 'L') RETURNING id`).Scan(&listing); err != nil {
+VALUES ('agent', $1, $2, 'L') RETURNING id`, marketplaceSourceProject, objectids.ObjectIDFromTestNumber(1)).Scan(&listing); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_marketplace.listing_versions (listing_id, version_id, name, digest, definition)
-VALUES ($1, 100, 'v1', decode(repeat('ab', 32), 'hex'), '{}'::jsonb)`, listing); err != nil {
+VALUES ($1, $2, 'v1', decode(repeat('ab', 32), 'hex'), '{}'::jsonb)`, listing, objectids.ObjectIDFromTestNumber(100)); err != nil {
 		t.Fatal(err)
 	}
-	for entity, dismissed := range map[int]string{9: "NULL", 10: "now()"} {
+	for entity, dismissed := range map[uint64]string{9: "NULL", 10: "now()"} {
 		if _, err := pool.Exec(ctx, fmt.Sprintf(`
 INSERT INTO elitea_marketplace.installs (project_id, entity_kind, entity_id, listing_id, version_id, digest, mode, installed_by, dismissed_at)
-VALUES (3, 'agent', $1, $2, 100, decode(repeat('ab', 32), 'hex'), 'install', 1, %s)`, dismissed), entity, listing); err != nil {
+VALUES ($3, 'agent', $1, $2, $4, decode(repeat('ab', 32), 'hex'), 'install', 1, %s)`, dismissed), objectids.ObjectIDFromTestNumber(entity), listing, marketplaceInstallProject, objectids.ObjectIDFromTestNumber(100)); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_marketplace.listing_feedback (listing_id, version_id, kind, rating, author_kind, author_user_id, project_id)
-VALUES ($1, 100, 'review', 4, 'person', 5, 3)`, listing); err != nil {
+VALUES ($1, $2, 'review', 4, 'person', 5, $3)`, listing, objectids.ObjectIDFromTestNumber(100), marketplaceInstallProject); err != nil {
 		t.Fatal(err)
 	}
 
@@ -170,7 +132,7 @@ VALUES ($1, 100, 'review', 4, 'person', 5, 3)`, listing); err != nil {
 	var active, total, dismissed int
 	if err := pool.QueryRow(ctx, `
 SELECT active_hires, hires_total, dismissed FROM elitea_marketplace.listing_signals_daily
-WHERE listing_id = $1 AND version_id = 0`, listing).Scan(&active, &total, &dismissed); err != nil {
+WHERE listing_id = $1 AND version_id = $2`, listing, objectids.ObjectID{}).Scan(&active, &total, &dismissed); err != nil {
 		t.Fatal(err)
 	}
 	if active != 1 || total != 2 || dismissed != 1 {

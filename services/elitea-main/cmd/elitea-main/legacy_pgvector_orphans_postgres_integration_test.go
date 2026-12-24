@@ -22,6 +22,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacypgvector"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 )
@@ -85,11 +86,22 @@ func TestLegacyPgvectorOrphansListsThenDropsOnlyOrphans(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = platform.Close(context.Background()) }()
+	// The platform database after the upgrade: projects are GUIDs, and the
+	// table of old numbers tells which project had which legacy number. The
+	// orphan number has no row there: nothing ever owned it.
 	mustExec(platform, `CREATE SCHEMA centry`)
-	mustExec(platform, `CREATE TABLE centry.project (id integer PRIMARY KEY)`)
-	mustExec(platform, `CREATE TABLE centry.project_deletions (project_id integer PRIMARY KEY, completed_at timestamptz)`)
-	mustExec(platform, `INSERT INTO centry.project (id) VALUES ($1)`, live)
-	mustExec(platform, `INSERT INTO centry.project_deletions (project_id, completed_at) VALUES ($1, NULL), ($2, now())`, pending, finished)
+	mustExec(platform, `CREATE SCHEMA elitea_audit`)
+	mustExec(platform, `CREATE TABLE centry.project (id uuid PRIMARY KEY)`)
+	mustExec(platform, `CREATE TABLE centry.project_deletions (project_id uuid PRIMARY KEY, completed_at timestamptz)`)
+	mustExec(platform, `CREATE TABLE elitea_audit.guid_number_map (kind text NOT NULL, old_project_number bigint NOT NULL, old_number bigint NOT NULL, guid uuid NOT NULL)`)
+	liveProject := objectids.V4FromTestNumber[objectids.ProjectID](2)
+	pendingProject := objectids.V4FromTestNumber[objectids.ProjectID](3)
+	finishedProject := objectids.V4FromTestNumber[objectids.ProjectID](4)
+	mustExec(platform, `INSERT INTO centry.project (id) VALUES ($1)`, liveProject)
+	mustExec(platform, `INSERT INTO centry.project_deletions (project_id, completed_at) VALUES ($1, NULL), ($2, now())`, pendingProject, finishedProject)
+	mustExec(platform, `INSERT INTO elitea_audit.guid_number_map (kind, old_project_number, old_number, guid) VALUES
+		('project', $1, $1, $4), ('project', $2, $2, $5), ('project', $3, $3, $6)`,
+		live, pending, finished, liveProject, pendingProject, finishedProject)
 
 	env := map[string]string{legacyPgvectorAdminURLEnv: root, "DATABASE_URL": platformURL}
 	lookup := func(key string) (string, bool) { value, ok := env[key]; return value, ok }
@@ -110,16 +122,16 @@ func TestLegacyPgvectorOrphansListsThenDropsOnlyOrphans(t *testing.T) {
 
 	// Dry run: the two orphans are listed, nothing is dropped.
 	code, stdout, stderr := run()
-	if code != legacyOrphansExitOK || !strings.Contains(stdout, "4 project id(s) with a legacy database or role, 2 orphaned") {
+	if code != legacyOrphansExitOK || !strings.Contains(stdout, "4 legacy project number(s) with a database or role, 2 orphaned") {
 		t.Fatalf("dry run: code %d\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
 	}
 	for _, id := range []int64{orphan, finished} {
-		if !strings.Contains(stdout, "project "+strconv.FormatInt(id, 10)+":") {
+		if !strings.Contains(stdout, "legacy project number "+strconv.FormatInt(id, 10)+":") {
 			t.Fatalf("dry run does not list orphan %d:\n%s", id, stdout)
 		}
 	}
 	for _, id := range []int64{live, pending} {
-		if strings.Contains(stdout, "project "+strconv.FormatInt(id, 10)+":") {
+		if strings.Contains(stdout, "legacy project number "+strconv.FormatInt(id, 10)+":") {
 			t.Fatalf("dry run lists owned id %d:\n%s", id, stdout)
 		}
 	}

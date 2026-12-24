@@ -19,7 +19,7 @@ var entraAgentIDEnv = map[string]string{
 	"ELITEA_ENTRA_AGENT_ID_BLUEPRINT_APP_ID":        "22222222-2222-2222-2222-222222222222",
 	"ELITEA_ENTRA_AGENT_ID_FEDERATED_TOKEN_FILE":    "/var/run/secrets/azure/tokens/azure-identity-token",
 	"ELITEA_ENTRA_AGENT_ID_ALLOWED_RESOURCE_SCOPES": "https://graph.microsoft.com/.default, https://graph.microsoft.com/Sites.Selected",
-	"ELITEA_ENTRA_AGENT_ID_SPONSOR_GROUPS":          "default=dddddddd-0000-4000-8000-000000000004,7=dddddddd-0000-4000-8000-000000000005",
+	"ELITEA_ENTRA_AGENT_ID_SPONSOR_GROUPS":          "default=dddddddd-0000-4000-8000-000000000004,00000000-0000-0000-0000-000000000007=dddddddd-0000-4000-8000-000000000005",
 	"ELITEA_ENTRA_AGENT_ID_IDENTITY_LIMIT":          "200",
 }
 

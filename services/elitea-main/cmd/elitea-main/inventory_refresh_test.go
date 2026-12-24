@@ -74,14 +74,14 @@ func TestRefreshInventoryCallsTheFacadeAsTheConfirmingPersonAndNeverConfirms(t *
 	if err != nil || id != "inv-1" {
 		t.Fatalf("admit = %q %v", id, err)
 	}
-	if seen[0] != "POST /api/v2/inventory/tools/7/inventory/run_ingestion/invoke" {
+	if seen[0] != "POST /api/v2/inventory/tools/00000000-0000-0000-0000-000000000007/inventory/run_ingestion/invoke" {
 		t.Fatalf("path = %q", seen[0])
 	}
 	params := bodies[0]["parameters"].(map[string]any)
-	if _, forced := params["confirm"]; forced || params["full_rebuild"] != nil || params["toolkit_id"] != float64(41) {
+	if _, forced := params["confirm"]; forced || params["full_rebuild"] != nil || params["toolkit_id"] != objectids.ToolkitIDFromTestNumber(41).String() {
 		t.Fatalf("parameters = %v: an automatic run must be incremental, for the one source, and never confirmed", params)
 	}
-	if bodies[0]["configuration"].(map[string]any)["application_id"] != float64(40) {
+	if bodies[0]["configuration"].(map[string]any)["application_id"] != objectids.ToolkitIDFromTestNumber(40).String() {
 		t.Fatalf("configuration = %v", bodies[0]["configuration"])
 	}
 	if len(events.events) != 1 || events.events[0].Action != "inventory.refresh.admitted" ||
@@ -162,8 +162,8 @@ func TestRefreshPollClassifiesBusyAndSizeRefusals(t *testing.T) {
 
 func TestIndexStatusReadsTheCommitOfTheSourceAndNotOfAnother(t *testing.T) {
 	document := `{"sources":[
-	  {"toolkit_id":"41","running":false,"commit_sha":"0123456789abcdef0123456789abcdef01234567"},
-	  {"toolkit_id":"42","running":true,"commit_sha":null}]}`
+	  {"toolkit_id":"00000000-0000-0000-0000-000000000041","running":false,"commit_sha":"0123456789abcdef0123456789abcdef01234567"},
+	  {"toolkit_id":"00000000-0000-0000-0000-000000000042","running":true,"commit_sha":null}]}`
 	got, err := indexStatusOf(document, objectids.ToolkitIDFromTestNumber(41))
 	if err != nil || got.Commit != "0123456789abcdef0123456789abcdef01234567" || got.Running {
 		t.Fatalf("source 41 = %+v %v", got, err)

@@ -107,7 +107,7 @@ func TestCurrentProjectInfoFormAuthAcceptsABrowserSession(t *testing.T) {
 
 			recorder := httptest.NewRecorder()
 			route.ServeHTTP(recorder, browserSessionRequest(
-				t, "/api/v2/elitea_core/project_info/prompt_lib/1/project-info",
+				t, "/api/v2/elitea_core/project_info/prompt_lib/00000000-0000-0000-0000-000000000001/project-info",
 			))
 
 			if recorder.Code != testCase.wantStatus {
@@ -141,8 +141,8 @@ func (r *socialAuthorsReaderStub) ListCurrentProjectAuthors(context.Context, obj
 // credential the route accepts.
 func TestCurrentSocialAuthorsFormAuthAcceptsABrowserSession(t *testing.T) {
 	for _, path := range []string{
-		"/api/v2/social/authors/1",
-		"/api/v2/social/authors/default/1",
+		"/api/v2/social/authors/00000000-0000-0000-0000-000000000001",
+		"/api/v2/social/authors/default/00000000-0000-0000-0000-000000000001",
 	} {
 		t.Run(path, func(t *testing.T) {
 			principals := &countingPrincipals{inner: activePrincipals{}}
@@ -192,7 +192,7 @@ func TestCurrentSocialAuthorsFormAuthStillRefusesADeactivatedSession(t *testing.
 	}
 
 	recorder := httptest.NewRecorder()
-	route.ServeHTTP(recorder, browserSessionRequest(t, "/api/v2/social/authors/1"))
+	route.ServeHTTP(recorder, browserSessionRequest(t, "/api/v2/social/authors/00000000-0000-0000-0000-000000000001"))
 
 	if recorder.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want 401 (body %q)", recorder.Code, recorder.Body.String())
@@ -255,7 +255,7 @@ func TestCurrentSocialAvatarFormAuthAcceptsABrowserSession(t *testing.T) {
 			}
 
 			recorder := httptest.NewRecorder()
-			route.ServeHTTP(recorder, browserSessionRequest(t, "/api/v2/social/avatar/1"))
+			route.ServeHTTP(recorder, browserSessionRequest(t, "/api/v2/social/avatar/00000000-0000-0000-0000-000000000001"))
 
 			if recorder.Code != testCase.wantStatus {
 				t.Fatalf("status = %d, want %d (body %q)",

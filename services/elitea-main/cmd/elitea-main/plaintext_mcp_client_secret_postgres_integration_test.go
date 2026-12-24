@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
@@ -23,9 +24,9 @@ import (
 func insertMCPSecretTestToolkit(t *testing.T, ctx context.Context, pool *pgxpool.Pool, id int, toolkitType string, settings map[string]any) {
 	t.Helper()
 	encoded, _ := json.Marshal(settings)
-	if _, err := pool.Exec(ctx, `INSERT INTO p_1.elitea_tools (id, name, type, description, owner_id, author_id, meta, settings, created_at)
-		VALUES ($1, $2, $3, '', 1, 1, '{}'::jsonb, $4::jsonb, now() AT TIME ZONE 'UTC')`,
-		id, toolkitType, toolkitType, string(encoded)); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO `+sealSchema1+`.elitea_tools (id, name, type, description, owner_id, author_id, meta, settings, created_at)
+		VALUES ($1, $2, $3, '', $5, 1, '{}'::jsonb, $4::jsonb, now() AT TIME ZONE 'UTC')`,
+		objectids.ToolkitIDFromTestNumber(uint64(id)), toolkitType, toolkitType, string(encoded), sealProject1); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -33,7 +34,7 @@ func insertMCPSecretTestToolkit(t *testing.T, ctx context.Context, pool *pgxpool
 func readMCPSecretTestToolkit(t *testing.T, pool *pgxpool.Pool, id int) map[string]any {
 	t.Helper()
 	var raw string
-	if err := pool.QueryRow(context.Background(), `SELECT settings::text FROM p_1.elitea_tools WHERE id = $1`, id).Scan(&raw); err != nil {
+	if err := pool.QueryRow(context.Background(), `SELECT settings::text FROM `+sealSchema1+`.elitea_tools WHERE id = $1`, objectids.ToolkitIDFromTestNumber(uint64(id))).Scan(&raw); err != nil {
 		t.Fatal(err)
 	}
 	var settings map[string]any
@@ -101,7 +102,7 @@ func TestStartupMoveSealsMCPClientSecretsOnce(t *testing.T) {
 			t.Fatalf("row %d client_secret = %q, want a {{secret.NAME}} reference", id, reference)
 		}
 		// Still works: the vault gives back the value the row held.
-		if got, err := v2secrets.NewHandler(pool).ResolveSecretValue(ctx, "1", reference); err != nil || got != plaintextMCPTestSecret {
+		if got, err := v2secrets.NewHandler(pool).ResolveSecretValue(ctx, sealProject1.String(), reference); err != nil || got != plaintextMCPTestSecret {
 			t.Fatalf("row %d: the vault does not give back the original value (%v)", id, err)
 		}
 	}
