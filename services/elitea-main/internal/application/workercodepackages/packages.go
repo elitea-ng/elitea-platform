@@ -94,7 +94,8 @@ func Policy(settings platformconfig.CodePackageSettings, governed bool) *runtime
 			NpmRegistry:    settings.NpmRegistry,
 			JsrRegistry:    settings.JsrRegistry,
 			CratesRegistry: settings.CratesRegistry,
-			// #3666: the Python mirrors, both or neither.
+			// #3666: Python mirrors (pypi_registry alone serves native CPython;
+			// Pyodide profiles still require pyodide_registry alongside it).
 			PyodideRegistry: settings.PyodideRegistry,
 			PypiRegistry:    settings.PypiRegistry,
 		}

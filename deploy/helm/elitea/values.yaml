@@ -10140,6 +10140,16 @@ sandboxKubernetes:
     # Required when any preparation profile is enabled (or set
     # supervisor.contentStagingInitImage). Must be pinned by @sha256: digest.
     contentStagingInitImage: ""
+    # Python Code runtime: `pyodide` (default, upgrade safety #4387) or
+    # `cpython` (native CPython 3.12: python-native-v1 and
+    # python-native-preparation-v1). With cpython the Deno permission layer no
+    # longer applies to Python: the container, the no-egress network policy and
+    # the runtime class are what protect the node, and the kubelet must set
+    # podPidsLimit (Kubernetes has no per-pod process limit in its API). Upgrade
+    # the Worker before elitea-main; see the deployment docs, "Native Python".
+    # The Worker's Python entries in worker.runtime.sandboxRuntimes follow this
+    # setting; a hand-written revision that disagrees fails the render.
+    pythonRuntime: pyodide
     material:
       ca: client-ca.pem
       keyring: command-signing-keyring.json

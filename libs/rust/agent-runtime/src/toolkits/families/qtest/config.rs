@@ -93,16 +93,21 @@ impl QtestToolkitConfig {
             return Err(invalid_configuration());
         }
         // `settings.get('qtest_project_id', settings.get('project_id'))`.
-        let project_id = settings
+        // A toolkit may have no default project: every call then names one.
+        let project_id = match settings
             .get("qtest_project_id")
             .or_else(|| settings.get("project_id"))
-            .and_then(|value| match value {
+        {
+            None | Some(Value::Null) => 0,
+            Some(Value::String(text)) if text.trim().is_empty() => 0,
+            Some(value) => match value {
                 Value::Number(number) => number.as_u64(),
                 Value::String(text) => text.trim().parse::<u64>().ok(),
                 _ => None,
-            })
+            }
             .filter(|project| *project > 0)
-            .ok_or_else(invalid_configuration)?;
+            .ok_or_else(invalid_configuration)?,
+        };
         let shown_results = match settings.get("no_of_tests_shown_in_dql_search") {
             None | Some(Value::Null) => DEFAULT_SHOWN_RESULTS,
             Some(value) => value
@@ -130,6 +135,7 @@ impl QtestToolkitConfig {
         &self.token
     }
 
+    /// The toolkit's own project; `0` when it has none.
     pub(super) const fn project_id(&self) -> u64 {
         self.project_id
     }

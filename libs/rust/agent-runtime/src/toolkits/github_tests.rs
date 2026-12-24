@@ -2234,9 +2234,9 @@ async fn an_empty_selection_serves_every_ported_tool_and_a_wholly_unported_one_i
     let mut expected = super::families::github::tools::test_served_names();
     expected.sort();
     assert_eq!(names, expected);
-    // The SDK's 38 served tools, the four CI feedback reads (#3871) and the
-    // three milestone tools.
-    assert_eq!(names.len(), 45);
+    // The SDK's 38 served tools, the four CI feedback reads (#3871), the
+    // three milestone tools and the list of repositories.
+    assert_eq!(names.len(), 46);
 
     // generic_github_api_call (a PyGithub method dispatcher) and the index
     // tools are not served by this family.
@@ -2912,6 +2912,14 @@ impl GitHubApi for FixtureGitHubApi {
         Ok(json!({"milestones": []}))
     }
 
+    async fn list_repositories(&self) -> Result<Value, GitHubClientError> {
+        self.check_calls
+            .lock()
+            .expect("check calls")
+            .push("repositories".to_owned());
+        Ok(json!([{"target": "acme/app", "name": "acme/app"}]))
+    }
+
     async fn search_project_issues(
         &self,
         board_repository: &str,
@@ -2989,7 +2997,7 @@ async fn every_tool_keeps_the_sdk_contract() {
     .expect("native GitHub toolset");
     let readonly: Arc<dyn ReadonlyContext> = context();
     let tools = toolset.tools(readonly).await.expect("native GitHub tools");
-    assert_eq!(tools.len(), 45);
+    assert_eq!(tools.len(), 46);
     super::sdk_conformance::assert_sdk_conformance("github", &tools);
 }
 

@@ -337,3 +337,32 @@ func TestSandboxBundleMetadataReadBoundsAndClosure(t *testing.T) {
 type sandboxErrorReader struct{}
 
 func (sandboxErrorReader) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
+
+func TestSandboxBundleSkillWheelsRuntimeRoundTripAndStrictFields(t *testing.T) {
+	lockBytes := []byte(`{"dependency_bundle_sha256":"` + strings.Repeat("a", 64) + `","files":[],"platform":{"abi":"gnu","arch":"amd64","os":"linux"},"requirements":[],"resolved_packages":[],"revision":1,"runtime":"cpython-3.12-skill-wheels"}`)
+	tarBytes := []byte("deterministic-wheels-tar")
+	lockSum := sha256.Sum256(lockBytes)
+	tarSum := sha256.Sum256(tarBytes)
+	record := sandboxBundleRecord{
+		sandboxBundleContent: sandboxBundleContent{
+			Revision:     1,
+			Runtime:      sandboxSkillWheelsRuntime,
+			Requirements: []string{"pyyaml==6.0.2"},
+			Files: []sandboxBundleFile{
+				{Name: sandboxBundleLock, Bytes: int64(len(lockBytes)), SHA256: hex.EncodeToString(lockSum[:])},
+				{Name: sandboxSkillWheelsTar, Bytes: int64(len(tarBytes)), SHA256: hex.EncodeToString(tarSum[:])},
+			},
+		},
+	}
+	raw, root := sandboxTestRecord(t, record)
+	bundle, err := ParsePythonSandboxBundle(raw, root)
+	require.NoError(t, err)
+	require.Equal(t, []string{sandboxBundleLock, sandboxSkillWheelsTar}, bundle.FileNames())
+
+	// source_sha256 / preparation_sha256 must never enter the bundle metadata.
+	for _, forbidden := range []string{"source_sha256", "preparation_sha256"} {
+		tampered := strings.Replace(string(raw), `"revision":1`, `"`+forbidden+`":"`+strings.Repeat("b", 64)+`","revision":1`, 1)
+		_, err := ParsePythonSandboxBundle([]byte(tampered), root)
+		require.ErrorIs(t, err, ErrContentRejected)
+	}
+}

@@ -39,7 +39,7 @@ Name the toolkit and select **Create**. It's now available to attach to agents, 
 
 ## Available tools
 
-<Accordion title="Available tools (19)">
+<Accordion title="Available tools (20)">
 
 The category of a tool decides when a run needs human approval to call it. See [Runtime safety](/admin/enterprise-controls/runtime-safety#tool-categories-and-approval-policy).
 
@@ -57,6 +57,7 @@ The category of a tool decides when a run needs human approval to call it. See [
 | Link work items | `write` |
 | Link work items to wiki page | `write` |
 | List indexes | `read` |
+| List projects | `read` |
 | Remove index | `delete` |
 | Search index | `read` |
 | Search work items | `read` |
@@ -69,9 +70,13 @@ The category of a tool decides when a run needs human approval to call it. See [
 
 ## Limit the toolkit to some projects
 
-In the setting **Allowed Targets**, list the projects the toolkit may use. Leave the list empty for no limit.
+In the setting **Allowed Targets**, list the projects the toolkit may use. Leave the list empty for no limit. The list checks the project a call names. Work item ids, queries and attachment links are not tied to a project in Azure DevOps, and the list does not check them. For a hard limit, give the toolkit a credential that reaches only those projects.
 
-When the list is not empty, the toolkit's **Project** must be on it, or the toolkit is not saved. The tools of this toolkit use the project of the toolkit, so a call is refused with `toolkit.target_not_allowed` only when that project is outside the list, and with `toolkit.target_required` when the toolkit has no project.
+When the list is not empty, the toolkit's **Project** (if it has one) must be on it, or the toolkit is not saved.
+
+Every tool takes an optional **project**: the Azure DevOps project of that call. Leave it empty to use the toolkit's project. A call that names a project outside the list is refused with `toolkit.target_not_allowed`, and nothing is sent to Azure DevOps. A toolkit may have no **Project**: then every call must name one, and a call that names none is refused with `toolkit.target_required`.
+
+**List projects** is a read-only tool that takes no argument. It answers with the projects the credential can see, as a list of `{target, name, ...}` entries, and **target** is the project name to pass to another tool. When **Allowed Targets** is not empty, the answer holds only the projects on the list. At most 1,000 projects are read before the list is applied, so on a very large organisation a listed project may be missing from the answer; name it in the call instead.
 
 The list does not change what the credential can do. It limits where this toolkit sends calls. A toolkit with no list works as it did before.
 

@@ -237,14 +237,30 @@ fn python_mirrors_admit_python_packages_and_name_their_hosts() {
             .admit(&[declared(Ecosystem::Pypi, "humanize")])
             .is_err()
     );
+    // Native CPython accepts pypi_registry without pyodide_registry;
+    // Pyodide still sees has_python() == false.
+    let pypi_only = CodePackagePolicy::from_proto(Some(&python_mirror(
+        "",
+        "https://pypi.mirror.example/simple/",
+    )))
+    .unwrap();
+    let pypi_mirrors = pypi_only.mirrors().unwrap();
+    assert!(!pypi_mirrors.has_python());
+    assert!(pypi_mirrors.has_native_python());
+    assert_eq!(pypi_mirrors.python_hosts(), ["pypi.mirror.example"]);
+    assert_eq!(pypi_mirrors.for_native_python(), pypi_mirrors.clone());
+    assert!(
+        pypi_only
+            .admit(&[declared(Ecosystem::Pypi, "humanize")])
+            .is_ok()
+    );
 }
 
 #[test]
 fn malformed_python_mirrors_fail_closed() {
     for policy in [
-        // Set together or not at all.
+        // `pyodide` without `pypi` cannot serve either Python runtime.
         python_mirror("https://pyodide.mirror.example/", ""),
-        python_mirror("", "https://pypi.mirror.example/simple/"),
         python_mirror(
             "http://pyodide.mirror.example/",
             "https://pypi.mirror.example/simple/",

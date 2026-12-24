@@ -75,8 +75,15 @@ impl DockerSupervisor {
                 return Ok(true);
             }
             let manifest = request.manifest().map_err(|_| SupervisorError::Invalid)?;
+            let is_skill_wheels = bundle.is_skill_wheels();
             let identity = match self
-                .provision_inert(scope, lease, &manifest, None, None)
+                .provision_inert(
+                    scope,
+                    lease,
+                    &manifest,
+                    is_skill_wheels.then_some(request),
+                    is_skill_wheels.then_some(delivery),
+                )
                 .await?
             {
                 InertJob::Ready(identity) => identity,
@@ -91,6 +98,11 @@ impl DockerSupervisor {
                 .await?
                 .is_some()
             {
+                return Ok(true);
+            }
+            if is_skill_wheels {
+                // Verified `skill-wheels.tar` is unpacked and mounted read-only
+                // atomically during `provision_inert`; no index-by-index upload applies.
                 return Ok(true);
             }
             self.hydrate_index_owned(&identity, bundle, index, delivery)

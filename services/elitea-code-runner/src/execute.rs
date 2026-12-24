@@ -15,6 +15,31 @@ mod workspace_lifecycle;
 
 const REQUEST: &str = "/workspace/.elitea-code.json";
 const LIMIT: u64 = 1024 * 1024;
+const PYTHON_NATIVE_POLICY: &str = "python-native-v1";
+const NATIVE_PYTHON_BIN: &str = "/usr/local/bin/python3";
+const NATIVE_PYTHON_ADAPTER: &str = "/opt/elitea-code/python_native.py";
+const WORKSPACE_WHEELS_DIR: &str = "/workspace/wheels";
+const WORKSPACE_TMP_DIR: &str = "/workspace/tmp";
+
+fn is_native_python_policy(policy_revision: &str) -> bool {
+    policy_revision == PYTHON_NATIVE_POLICY
+}
+
+fn native_python_command(wheels_dir: Option<&std::path::Path>) -> Command {
+    let mut command = Command::new(NATIVE_PYTHON_BIN);
+    command
+        .env_clear()
+        .env("PYTHONDONTWRITEBYTECODE", "1")
+        .env("PYTHONNOUSERSITE", "1")
+        .env("PYTHONUNBUFFERED", "1")
+        .env("HOME", WORKSPACE_TMP_DIR)
+        .env("TMPDIR", WORKSPACE_TMP_DIR)
+        .args([NATIVE_PYTHON_ADAPTER, REQUEST]);
+    if let Some(wheels) = wheels_dir {
+        command.env("PYTHONPATH", wheels);
+    }
+    command
+}
 
 fn adapter(language: &str) -> Result<&'static str, &'static str> {
     match language {
@@ -201,6 +226,42 @@ fn prepare()
         .get("language")
         .and_then(serde_json::Value::as_str)
         .ok_or("Code request has no language")?;
+    let native_python = language == "python"
+        && request
+            .get("policy_revision")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(is_native_python_policy);
+    if native_python {
+        std::fs::create_dir_all(WORKSPACE_TMP_DIR)?;
+        let wheels_dir = if prepared_dependencies {
+            let dir = std::path::Path::new(WORKSPACE_WHEELS_DIR);
+            // The bundle on disk must be the one this request names.
+            let expected = request
+                .get("dependency_bundle_sha256")
+                .and_then(serde_json::Value::as_str)
+                .ok_or("Code request has no dependency bundle digest")?;
+            skill_script_exec::verify_wheels_bundle_dir(dir, Some(expected))?;
+            Some(dir)
+        } else {
+            None
+        };
+        let command = native_python_command(wheels_dir);
+        let binding = if request["revision"] == 5 {
+            Some(code_platform_launch::capture(
+                &bytes,
+                &request,
+                std::time::Duration::from_secs(
+                    request["timeout_seconds"]
+                        .as_u64()
+                        .ok_or("Code timeout is invalid")?,
+                ),
+                None,
+            )?)
+        } else {
+            None
+        };
+        return Ok((command, binding));
+    }
     let mut command = command(language)?;
     if request.get("native_dependencies").is_some()
         && matches!(language, "javascript" | "typescript")
@@ -457,5 +518,58 @@ mod tests {
         ] {
             assert!(uses_dependency_bundle(&request).is_err());
         }
+    }
+
+    #[test]
+    fn native_python_policy_clears_env_and_wires_verified_wheels() {
+        assert!(is_native_python_policy("python-native-v1"));
+        assert!(!is_native_python_policy("python-js-v1"));
+        assert!(!is_native_python_policy("python-native-v2"));
+        assert!(!is_native_python_policy(""));
+
+        let base = native_python_command(None);
+        assert_eq!(base.get_program(), NATIVE_PYTHON_BIN);
+        let args: Vec<_> = base.get_args().map(|a| a.to_str().unwrap()).collect();
+        assert_eq!(args, [NATIVE_PYTHON_ADAPTER, REQUEST]);
+        let envs: std::collections::BTreeMap<_, _> = base
+            .get_envs()
+            .map(|(k, v)| {
+                (
+                    k.to_str().unwrap().to_owned(),
+                    v.and_then(|s| s.to_str()).unwrap_or("").to_owned(),
+                )
+            })
+            .collect();
+        assert_eq!(envs.len(), 5);
+        assert_eq!(
+            envs.get("PYTHONDONTWRITEBYTECODE").map(String::as_str),
+            Some("1")
+        );
+        assert_eq!(envs.get("PYTHONNOUSERSITE").map(String::as_str), Some("1"));
+        assert_eq!(envs.get("PYTHONUNBUFFERED").map(String::as_str), Some("1"));
+        assert_eq!(
+            envs.get("HOME").map(String::as_str),
+            Some(WORKSPACE_TMP_DIR)
+        );
+        assert_eq!(
+            envs.get("TMPDIR").map(String::as_str),
+            Some(WORKSPACE_TMP_DIR)
+        );
+        assert!(!envs.contains_key("PYTHONPATH"));
+
+        let bundled = native_python_command(Some(std::path::Path::new(WORKSPACE_WHEELS_DIR)));
+        let envs2: std::collections::BTreeMap<_, _> = bundled
+            .get_envs()
+            .map(|(k, v)| {
+                (
+                    k.to_str().unwrap().to_owned(),
+                    v.and_then(|s| s.to_str()).unwrap_or("").to_owned(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            envs2.get("PYTHONPATH").map(String::as_str),
+            Some(WORKSPACE_WHEELS_DIR)
+        );
     }
 }
