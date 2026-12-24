@@ -179,7 +179,7 @@ mod tests {
         for field in 0..6 {
             let mut changed = base.clone();
             match field {
-                0 => changed.project_id = 8,
+                0 => changed.project_id = ProjectId::from_test_number(8),
                 1 => changed.job_key = "e".repeat(64),
                 2 => changed.request_digest = "f".repeat(64),
                 3 => changed.volume_name = "foreign-volume".into(),

@@ -304,7 +304,7 @@ fn host_with_lazy_model(
     )
 }
 
-const TOOLKIT_ID: u64 = 41;
+const TOOLKIT_ID: ToolkitId = ToolkitId::from_test_number(41);
 
 /// One call over a fresh copy of [`catalog`].
 async fn call(host: &ClaimIndexToolHost, tool: IndexToolName, arguments: Value) -> Value {
@@ -584,10 +584,7 @@ async fn the_five_tools_answer_in_the_sdk_shapes_over_the_fake_store() {
     );
     let requests = removal.requests();
     assert_eq!(requests.len(), 1);
-    assert_eq!(
-        requests[0].toolkit_id,
-        ToolkitId::from_test_number(41).to_string()
-    );
+    assert_eq!(requests[0].toolkit_id, TOOLKIT_ID.to_string());
     assert_eq!(requests[0].index_name, "docs");
     assert_eq!(requests[0].index_id, NS);
     assert_eq!(requests[0].claim_id, "claim-1");

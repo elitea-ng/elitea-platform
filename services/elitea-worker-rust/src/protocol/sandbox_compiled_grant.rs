@@ -425,7 +425,7 @@ mod tests {
         .unwrap();
         let binding = SnapshotProfile::new(template.binding)
             .unwrap()
-            .binding(&job, "tenant", 2)
+            .binding(&job, "tenant", ProjectId::from_test_number(2))
             .unwrap();
         let control = Control {
             revision: 1,
@@ -550,7 +550,7 @@ mod tests {
         let job = job.with_workspace(workspace.binding().unwrap()).unwrap();
         control.binding = crate::sandbox::compiled_snapshot::SnapshotProfile::new(control.binding)
             .unwrap()
-            .binding(&job, "tenant", 2)
+            .binding(&job, "tenant", ProjectId::from_test_number(2))
             .unwrap();
         control.snapshot_key_sha256 = control.binding.key().unwrap();
         claims.execution_id = "1".repeat(32);
@@ -686,7 +686,7 @@ mod tests {
         control.binding.policy_revision = "cargo-broker-execute-v1".into();
         control.binding = SnapshotProfile::new(control.binding)
             .unwrap()
-            .binding(&job, "tenant", 2)
+            .binding(&job, "tenant", ProjectId::from_test_number(2))
             .unwrap();
         control.snapshot_key_sha256 = control.binding.key().unwrap();
         claims.execution_id = "1".repeat(32);

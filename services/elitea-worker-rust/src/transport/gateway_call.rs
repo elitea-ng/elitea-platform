@@ -210,7 +210,7 @@ mod tests {
             ROUTE,
             "application/json",
             Bytes::from_static(b"{}"),
-            7,
+            ProjectId::from_test_number(7),
             &token,
             "exec-1",
         )

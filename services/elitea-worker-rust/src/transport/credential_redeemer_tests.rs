@@ -204,7 +204,7 @@ async fn a_governed_toolkit_call_redeems_once_and_never_asks_for_the_client_toke
         .toolset(&GovernedToolkitSpec::new(
             "tracker",
             "jira",
-            Some(31),
+            Some(ToolkitId::from_test_number(31)),
             &settings,
             &policy,
         ))

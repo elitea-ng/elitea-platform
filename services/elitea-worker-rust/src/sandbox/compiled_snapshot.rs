@@ -534,7 +534,9 @@ mod tests {
             30,
         )
         .unwrap();
-        let binding = profile.binding(&job, "tenant", 2).unwrap();
+        let binding = profile
+            .binding(&job, "tenant", ProjectId::from_test_number(2))
+            .unwrap();
         assert!(binding.validate_job(&job).is_ok());
         let mut state = BTreeMap::new();
         state.insert("input".into(), serde_json::json!(2));
@@ -551,14 +553,18 @@ mod tests {
         assert_ne!(
             binding.key().unwrap(),
             profile
-                .binding(&changed, "tenant", 2)
+                .binding(&changed, "tenant", ProjectId::from_test_number(2))
                 .unwrap()
                 .key()
                 .unwrap()
         );
         assert_ne!(
             binding.key().unwrap(),
-            profile.binding(&job, "tenant", 3).unwrap().key().unwrap()
+            profile
+                .binding(&job, "tenant", ProjectId::from_test_number(3))
+                .unwrap()
+                .key()
+                .unwrap()
         );
         let source = PreparedJob::new(
             Language::Rust,
@@ -579,7 +585,11 @@ mod tests {
             30,
         )
         .unwrap();
-        assert!(profile.binding(&image, "tenant", 2).is_err());
+        assert!(
+            profile
+                .binding(&image, "tenant", ProjectId::from_test_number(2))
+                .is_err()
+        );
     }
     #[test]
     fn empty_bundle_profile_matches_only_dependency_free_jobs() {

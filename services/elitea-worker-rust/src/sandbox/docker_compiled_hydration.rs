@@ -377,7 +377,7 @@ mod tests {
             .clone_from(&native.record.execution_policy_revision);
         let binding = SnapshotProfile::new(template)
             .unwrap()
-            .binding(&job, "tenant", 2)
+            .binding(&job, "tenant", ProjectId::from_test_number(2))
             .unwrap();
         let control = Control {
             revision: 1,
@@ -401,7 +401,7 @@ mod tests {
         let execute = RustCompiledSnapshotGrantClaimsV1 {
             revision: 4,
             tenant_id: "tenant".into(),
-            project_id: ProjectId::from_test_number(2),
+            project_id: ProjectId::from_test_number(2).to_string(),
             execution_id: "execution".into(),
             activation_id: "original-native-execute".into(),
             request_digest: control.intent_digest(Purpose::Execute).unwrap().to_vec(),

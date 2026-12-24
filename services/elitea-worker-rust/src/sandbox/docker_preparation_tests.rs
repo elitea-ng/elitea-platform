@@ -82,7 +82,7 @@ fn signed_digest(
         revision: if cancel { 2 } else { 1 },
         cancel_only: cancel,
         tenant_id: "tenant".into(),
-        project_id: ProjectId::from_test_number(2),
+        project_id: ProjectId::from_test_number(2).to_string(),
         execution_id: "execution".into(),
         activation_id: "preparation-1".into(),
         request_digest: fingerprint.to_vec(),
@@ -1039,7 +1039,9 @@ async fn indexed_execution_provisioning_remains_reserved_and_retains_its_origina
     .unwrap()
     .with_python_dependency_bundle(bundle().root().into())
     .unwrap();
-    let scope = request.scope("tenant".into(), 2, [3; 32]).unwrap();
+    let scope = request
+        .scope("tenant".into(), ProjectId::from_test_number(2), [3; 32])
+        .unwrap();
     let executor = DockerSupervisor::new(
         JobLedger::new(database.pool.clone()),
         runtime.clone(),

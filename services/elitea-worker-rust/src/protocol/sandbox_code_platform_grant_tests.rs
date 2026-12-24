@@ -122,7 +122,7 @@ fn compiled_platform_owner_uses_exact_original_execute_selector_and_final_prepar
     })).unwrap();
     let binding = SnapshotProfile::new(template)
         .unwrap()
-        .binding(&job, "code-owner-fixture", 1)
+        .binding(&job, "code-owner-fixture", ProjectId::from_test_number(1))
         .unwrap();
     let descriptor = Descriptor {
         revision: 1,

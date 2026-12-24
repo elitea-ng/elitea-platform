@@ -89,7 +89,11 @@ fn request() -> PreparedJob {
 
 fn scope(request: &PreparedJob, key: u8) -> JobScope {
     request
-        .scope("hydration-tenant".into(), 2, [key; 32])
+        .scope(
+            "hydration-tenant".into(),
+            ProjectId::from_test_number(2),
+            [key; 32],
+        )
         .unwrap()
 }
 
@@ -351,7 +355,7 @@ impl DeliveryFixture {
             revision: 1,
             cancel_only: false,
             tenant_id: "hydration-tenant".into(),
-            project_id: ProjectId::from_test_number(2),
+            project_id: ProjectId::from_test_number(2).to_string(),
             execution_id: "execution".into(),
             activation_id: "hydration-1".into(),
             request_digest: request.fingerprint().unwrap().to_vec(),
