@@ -334,7 +334,7 @@ describe('PipelineWebhookModal', () => {
 const THREAD = '6f1c2d3e-4a5b-4c6d-8e7f-901234567890';
 const LISTING = {
   total: 1,
-  rows: [{ id: '00000011-0000-4000-8001-000000000000', uuid: THREAD, name: 'Alert triage', source: 'local_work', workspace_executor: 'cloud', created_at: '2026-11-04T09:00:00Z', updated_at: '2026-11-04T09:00:00Z', duration: -1, message_groups_count: 2, is_pinned: false, is_archived: false }],
+  rows: [{ id: THREAD, name: 'Alert triage', source: 'local_work', workspace_executor: 'cloud', created_at: '2026-11-04T09:00:00Z', updated_at: '2026-11-04T09:00:00Z', duration: -1, message_groups_count: 2, is_pinned: false, is_archived: false }],
 };
 
 function renderTargeted(target: PipelineWebhookModalProps['target']) {

@@ -390,13 +390,13 @@ describe('usePipelineEditorHandle', () => {
       ({ activeParticipantId }: { activeParticipantId: string | number | undefined }) =>
         usePipelineEditorHandle({ editorPanelRef, pipelineId: '00000005-0000-4000-8001-000000000000', activeParticipantId, stopRunOnNodeStop: vi.fn() }),
       undefined,
-      { initialProps: { activeParticipantId: 9 } },
+      { initialProps: { activeParticipantId: '00000009-0000-4000-8001-000000000000' } },
     );
 
     result.current.onRcvAgentEvent({ type: 'x' });
     expect(editorPanelRef.current.onRcvAgentEvent).not.toHaveBeenCalled();
 
-    rerender({ activeParticipantId: 5 });
+    rerender({ activeParticipantId: '00000005-0000-4000-8001-000000000000' });
     result.current.onRcvAgentEvent({ type: 'x' });
     expect(editorPanelRef.current.onRcvAgentEvent).toHaveBeenCalledWith({ type: 'x' });
   });

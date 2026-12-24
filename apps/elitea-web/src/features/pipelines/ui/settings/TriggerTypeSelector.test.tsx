@@ -264,7 +264,7 @@ describe('TriggerTypeSelector', () => {
     server.use(
       http.get(SCHEDULE_URL, () => HttpResponse.json(getGetPipelineScheduleResponseMock())),
       http.get(TRIGGER_URL, () => HttpResponse.json({ configured: false })),
-      getGetConversationMockHandler(getGetConversationResponseMock({ uuid: thread, name: 'Nightly checks' })),
+      getGetConversationMockHandler(getGetConversationResponseMock({ id: thread, name: 'Nightly checks' })),
     );
     const { findByTestId } = renderWithRouterAndProject(
       <TriggerTypeSelector
@@ -297,7 +297,7 @@ describe('TriggerTypeSelector', () => {
       }),
       getListConversationsMockHandler({
         total: 1,
-        rows: [{ id: '00000011-0000-4000-8001-000000000000', uuid: thread, name: 'Alert triage', source: 'local_work', workspace_executor: 'cloud', created_at: '2026-11-04T09:00:00Z', updated_at: '2026-11-04T09:00:00Z', duration: -1, message_groups_count: 2, is_pinned: false, is_archived: false }],
+        rows: [{ id: thread, name: 'Alert triage', source: 'local_work', workspace_executor: 'cloud', created_at: '2026-11-04T09:00:00Z', updated_at: '2026-11-04T09:00:00Z', duration: -1, message_groups_count: 2, is_pinned: false, is_archived: false }],
       }),
     );
     const user = userEvent.setup();

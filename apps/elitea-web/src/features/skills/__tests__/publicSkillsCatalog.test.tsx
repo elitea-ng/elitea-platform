@@ -48,13 +48,13 @@ beforeEach(() => {
         total: 1,
         rows: [
           {
-            id: 42,
+            id: '00000042-0000-4000-8001-000000000000',
             name: 'PR Reviewer',
             description: 'Reviews pull requests',
             tags: ['review', 'Development'],
             versions: [
-              { id: 5, name: 'base', status: 'draft' },
-              { id: 6, name: 'v1.0', status: 'published' },
+              { id: '00000005-0000-4000-8001-000000000000', name: 'base', status: 'draft' },
+              { id: '00000006-0000-4000-8001-000000000000', name: 'v1.0', status: 'published' },
             ],
             has_published_version: true,
           },
@@ -65,7 +65,7 @@ beforeEach(() => {
       HttpResponse.json({ total: 1, rows: [{ id: '00000003-0000-4000-8001-000000000000', name: 'Helper' }] }),
     ),
     http.get(`${BASE}/elitea_core/application/prompt_lib/:projectId/:applicationId`, () =>
-      HttpResponse.json({ id: '00000003-0000-4000-8001-000000000000', name: 'Helper', versions: [{ id: 77, name: 'latest' }] }),
+      HttpResponse.json({ id: '00000003-0000-4000-8001-000000000000', name: 'Helper', versions: [{ id: '00000077-0000-4000-8001-000000000000', name: 'latest' }] }),
     ),
     // Empty by default — most tests are not about this endpoint. The
     // "already attached" tests below override it per-case.
@@ -74,7 +74,7 @@ beforeEach(() => {
     ),
     http.post(`${BASE}/elitea_core/attach_public_skill/prompt_lib/:projectId`, async ({ request }) => {
       attachBodies.push(await request.json());
-      return HttpResponse.json({ results: [{ agent_version_id: 77, ok: true }] });
+      return HttpResponse.json({ results: [{ agent_version_id: '00000077-0000-4000-8001-000000000000', ok: true }] });
     }),
   );
 });
@@ -107,8 +107,8 @@ describe('attachRequestOf', () => {
     expect(attachRequestOf('00000042-0000-4000-8001-000000000000', '00000006-0000-4000-8001-000000000000', '')).toBeUndefined();
     expect(attachRequestOf(undefined, '00000006-0000-4000-8001-000000000000', '00000077-0000-4000-8001-000000000000')).toBeUndefined();
     expect(attachRequestOf('00000042-0000-4000-8001-000000000000', '00000006-0000-4000-8001-000000000000', '00000077-0000-4000-8001-000000000000')).toEqual({
-      publicSkillId: 42,
-      publicVersionId: 6,
+      publicSkillId: '00000042-0000-4000-8001-000000000000',
+      publicVersionId: '00000006-0000-4000-8001-000000000000',
       agentVersionIds: ['00000077-0000-4000-8001-000000000000'],
     });
   });
@@ -183,8 +183,8 @@ describe('PublicSkillsCatalog', () => {
     await waitFor(() => expect(attachBodies).toHaveLength(1));
     // The PUBLISHED version id (6), not the draft (5) the row also carries.
     expect(attachBodies[0]).toEqual({
-      public_skill_id: 42,
-      public_version_id: 6,
+      public_skill_id: '00000042-0000-4000-8001-000000000000',
+      public_version_id: '00000006-0000-4000-8001-000000000000',
       agent_version_ids: ['00000077-0000-4000-8001-000000000000'],
       entity_type: 'agent',
     });

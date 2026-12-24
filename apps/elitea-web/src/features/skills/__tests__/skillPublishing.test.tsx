@@ -224,7 +224,7 @@ describe('useSkillPublishing', () => {
   it('blocks publishing for a project outside the whitelist, but still shows the control', async () => {
     stubPlatform({
       is_skill_publish_blocked: true,
-      skill_publish_whitelist_project_ids: [99],
+      skill_publish_whitelist_project_ids: ['00000099-0000-4000-8001-000000000000'],
     });
     const { result } = renderHookWithProviders(() =>
       useSkillPublishing(PROJECT, draftTarget, publishPermissions),
@@ -240,7 +240,7 @@ describe('useSkillPublishing', () => {
   it('leaves publishing allowed for a whitelisted project', async () => {
     stubPlatform({
       is_skill_publish_blocked: true,
-      skill_publish_whitelist_project_ids: [Number(PROJECT)],
+      skill_publish_whitelist_project_ids: [PROJECT],
     });
     const { result } = renderHookWithProviders(() =>
       useSkillPublishing(PROJECT, draftTarget, publishPermissions),

@@ -143,7 +143,7 @@ describe('Tool picker UI primitives', () => {
       />,
     );
     expect(getByTestId('row-1-in-use')).toHaveTextContent('In use');
-    await user.click(getByTestId('row-00000001-0000-4000-8001-000000000000'));
+    await user.click(getByTestId('row-1'));
     expect(onSelect).toHaveBeenCalledWith(baseItem);
 
     const disabledItem: PickerItem = {
