@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	code "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codesandbox"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
@@ -50,8 +51,8 @@ func TestWorkspaceBrokerCompiledLifecycleUsesRoleSpecificAuthority(t *testing.T)
 			lease.Fence.ExecutionID = "0123456789abcdef0123456789abcdef"
 			identity := identityForFence(lease.Fence)
 			identity.TenantId = "tenant"
-			identity.ResourceProjectId = "2"
-			command := &runtimev1.WorkerCommandV1{CommandId: lease.Fence.CommandID, ExecutionId: lease.Fence.ExecutionID, Generation: lease.Fence.Generation, TenantId: "tenant", ResourceProjectId: "2", CommandType: runtimev1.WorkerCommandTypeV1_WORKER_COMMAND_TYPE_V1_AGENT_EXECUTE_APPLICATION}
+			identity.ResourceProjectId = "00000000-0000-0000-0000-000000000002"
+			command := &runtimev1.WorkerCommandV1{CommandId: lease.Fence.CommandID, ExecutionId: lease.Fence.ExecutionID, Generation: lease.Fence.Generation, TenantId: "tenant", ResourceProjectId: "00000000-0000-0000-0000-000000000002", CommandType: runtimev1.WorkerCommandTypeV1_WORKER_COMMAND_TYPE_V1_AGENT_EXECUTE_APPLICATION}
 			raw, err := os.ReadFile("testdata/compiled-snapshot-v1/binding.json")
 			if err != nil {
 				t.Fatal(err)
@@ -61,7 +62,7 @@ func TestWorkspaceBrokerCompiledLifecycleUsesRoleSpecificAuthority(t *testing.T)
 				t.Fatal(err)
 			}
 			binding.TenantID = "tenant"
-			binding.ProjectID = 2
+			binding.ProjectID = objectids.ProjectIDFromTestNumber(2)
 			binding.PolicyRevision = "cargo-broker-execute-v1"
 			source := "fn main(){}"
 			binding.SourceSHA256 = code.Digest([]byte(source))
@@ -86,7 +87,7 @@ func TestWorkspaceBrokerCompiledLifecycleUsesRoleSpecificAuthority(t *testing.T)
 			root := code.Digest(descriptor)
 			compileDigest, _ := domain.SnapshotJobDigest("compile", binding, "")
 			activation := "node/compile"
-			index := &compiledIndexStub{candidate: domain.SnapshotCandidate{Scope: domain.SnapshotScope{TenantID: "tenant", ProjectID: 2}, Key: key, Root: root, DescriptorJSON: descriptor, CompilationJobKey: domain.SnapshotActivationKey(lease.Fence.ExecutionID, activation), CompilationRequestDigest: compileDigest, CompilationRuntimeID: "original-runtime", CompilationLeaseEpoch: 3, ReceiptSHA256: code.Digest([]byte("receipt"))}}
+			index := &compiledIndexStub{candidate: domain.SnapshotCandidate{Scope: domain.SnapshotScope{TenantID: "tenant", ProjectID: objectids.ProjectIDFromTestNumber(2)}, Key: key, Root: root, DescriptorJSON: descriptor, CompilationJobKey: domain.SnapshotActivationKey(lease.Fence.ExecutionID, activation), CompilationRequestDigest: compileDigest, CompilationRuntimeID: "original-runtime", CompilationLeaseEpoch: 3, ReceiptSHA256: code.Digest([]byte("receipt"))}}
 			profiles, err := domain.NewRustSnapshotProfiles([]domain.RustSnapshotProfile{{Binding: binding, DependencyBundleSHA256: job.DependencyBundleSHA256}})
 			if err != nil {
 				t.Fatal(err)

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
 	"google.golang.org/grpc/codes"
@@ -54,10 +55,10 @@ func TestCompiledSnapshotIssuerRolesMissAndPin(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			calls := []string{}
 			lease := validLease()
-			command := &runtimev1.WorkerCommandV1{CommandId: lease.Fence.CommandID, ExecutionId: lease.Fence.ExecutionID, Generation: lease.Fence.Generation, TenantId: "tenant", ResourceProjectId: "2", CommandType: runtimev1.WorkerCommandTypeV1_WORKER_COMMAND_TYPE_V1_AGENT_EXECUTE_APPLICATION}
+			command := &runtimev1.WorkerCommandV1{CommandId: lease.Fence.CommandID, ExecutionId: lease.Fence.ExecutionID, Generation: lease.Fence.Generation, TenantId: "tenant", ResourceProjectId: "00000000-0000-0000-0000-000000000002", CommandType: runtimev1.WorkerCommandTypeV1_WORKER_COMMAND_TYPE_V1_AGENT_EXECUTE_APPLICATION}
 			identity := identityForFence(lease.Fence)
 			identity.TenantId = "tenant"
-			identity.ResourceProjectId = "2"
+			identity.ResourceProjectId = "00000000-0000-0000-0000-000000000002"
 			raw, err := os.ReadFile("testdata/compiled-snapshot-v1/binding.json")
 			if err != nil {
 				t.Fatal(err)
@@ -67,7 +68,7 @@ func TestCompiledSnapshotIssuerRolesMissAndPin(t *testing.T) {
 				t.Fatal(err)
 			}
 			binding.TenantID = "tenant"
-			binding.ProjectID = 2
+			binding.ProjectID = objectids.ProjectIDFromTestNumber(2)
 			source := "fn main(){}"
 			binding.SourceSHA256 = domain.SnapshotContentSHA256([]byte(source))
 			prepared, _ := domain.SnapshotJSON(map[string]any{"revision": 1, "language": "rust", "source": source, "input": map[string]any{}, "image_digest": binding.ExecutionImageDigest, "policy_revision": binding.PolicyRevision, "timeout_seconds": 10})
@@ -78,7 +79,7 @@ func TestCompiledSnapshotIssuerRolesMissAndPin(t *testing.T) {
 			root := domain.SnapshotContentSHA256(descriptor)
 			digest, _ := domain.SnapshotJobDigest("compile", binding, "")
 			activation := "node/compile"
-			candidate := domain.SnapshotCandidate{Scope: domain.SnapshotScope{TenantID: "tenant", ProjectID: 2}, Key: key, Root: root, DescriptorJSON: descriptor, CompilationJobKey: domain.SnapshotActivationKey(lease.Fence.ExecutionID, activation), CompilationRequestDigest: digest, CompilationRuntimeID: "original-runtime", CompilationLeaseEpoch: 3, ReceiptSHA256: domain.SnapshotContentSHA256([]byte("receipt"))}
+			candidate := domain.SnapshotCandidate{Scope: domain.SnapshotScope{TenantID: "tenant", ProjectID: objectids.ProjectIDFromTestNumber(2)}, Key: key, Root: root, DescriptorJSON: descriptor, CompilationJobKey: domain.SnapshotActivationKey(lease.Fence.ExecutionID, activation), CompilationRequestDigest: digest, CompilationRuntimeID: "original-runtime", CompilationLeaseEpoch: 3, ReceiptSHA256: domain.SnapshotContentSHA256([]byte("receipt"))}
 			index := &compiledIndexStub{candidate: candidate}
 			profiles, _ := domain.NewRustSnapshotProfiles([]domain.RustSnapshotProfile{{Binding: binding}})
 			signer := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{7}, 32))
