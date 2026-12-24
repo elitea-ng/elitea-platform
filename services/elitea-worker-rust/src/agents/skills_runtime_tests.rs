@@ -27,7 +27,7 @@ fn manifest_entry(path: &str, bytes: &[u8], is_text: bool) -> SkillFileManifestE
 fn build_skill(
     name: &str,
     untrusted: bool,
-    publisher_project_id: Option<i64>,
+    publisher_project_id: Option<u128>,
     manifest_sha256: &str,
     files: Vec<SkillFileManifestEntry>,
 ) -> ResolvedSkillSnapshot {
@@ -36,7 +36,7 @@ fn build_skill(
         name: name.to_owned(),
         skill_id: Some(SkillId::from_test_number(77)),
         skill_version_id: Some(SkillVersionId::from_test_number(901)),
-        publisher_project_id: publisher_project_id.map(ProjectId::from_i64),
+        publisher_project_id: publisher_project_id.map(ProjectId::from_test_number),
         source_scope: "project".to_owned(),
         untrusted,
         disable_model_invocation: false,
