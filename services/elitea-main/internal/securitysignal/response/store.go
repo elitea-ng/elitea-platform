@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
@@ -95,12 +96,12 @@ UPDATE elitea_runtime.security_signal_responses SET end_failures = end_failures 
 
 func scanResponse(row pgx.Row) (Response, error) {
 	var r Response
-	// NULL is the platform: the column holds no project then.
-	var cause *objectids.ProjectID
+	// The nil GUID is the platform: the column is NOT NULL.
+	var cause *uuid.UUID
 	err := row.Scan(&r.ID, &r.Kind, &r.TargetUserID, &r.Cause, &r.RuleID, &r.CauseEventID, &cause,
 		&r.RequestsPerMin, &r.StartedAt, &r.ExpiresAt, &r.EndedAt, &r.EndedBy, &r.GovernanceID, &r.EndFailures)
-	if cause != nil {
-		r.CauseProjectID = *cause
+	if cause != nil && *cause != uuid.Nil {
+		r.CauseProjectID = objectids.ProjectID(*cause)
 	}
 	return r, err
 }
@@ -149,10 +150,10 @@ func insert(ctx context.Context, tx pgx.Tx, s start) (Response, bool, error) {
 	if s.operatorID > 0 {
 		operator = &s.operatorID
 	}
-	// The platform is NULL, never the nil GUID.
-	var causeProject *objectids.ProjectID
+	// The platform is the nil GUID: the column cannot be NULL.
+	causeProject := uuid.Nil
 	if s.causeProjectID.Valid() {
-		causeProject = &s.causeProjectID
+		causeProject = uuid.UUID(s.causeProjectID)
 	}
 	var id int64
 	err := tx.QueryRow(ctx, insertResponseSQL, s.kind, s.userID, s.cause, s.ruleID, s.causeEventID, causeProject,
