@@ -35,6 +35,9 @@ import (
 
 const (
 	RemoteToolkitPath = "/api/v2/elitea_core/remote_toolkit_call/prompt_lib/{projectID}/{toolkitID}"
+	// RemotePlatformPath is the same call for a platform MCP server (client
+	// contract 2.0): no saved toolkit, so no toolkit id in the path.
+	RemotePlatformPath = "/api/v2/elitea_core/remote_toolkit_call/prompt_lib/{projectID}/platform_mcp"
 	// RemoteToolkitPermission is the execute permission ADR-0029 decision 5b
 	// asks for. It is NOT `models.applications.tool.patch` (what test_tool
 	// takes): running a tool an agent may run is a chat-time action, granted
@@ -176,6 +179,7 @@ func NewRemoteToolkitRoute(
 	h := newRemoteToolkitHandler(deps)
 	router := chi.NewRouter()
 	router.Method(http.MethodPost, RemoteToolkitPath, gate(authConfig, permissions, RemoteToolkitPermission, h.serve))
+	router.Method(http.MethodPost, RemotePlatformPath, gate(authConfig, permissions, RemoteToolkitPermission, h.serve))
 	return router, nil
 }
 
@@ -248,23 +252,40 @@ type remoteToolkitBody struct {
 
 // remoteCall is what one call's audit event records.
 type remoteCall struct {
-	actor, project, toolkit int64
-	executionID, toolName   string
-	toolkitType             string
-	confirmedAt             string
-	argumentsSHA256         string
-	outcome                 string
+	actor                 int64
+	project               objectids.ProjectID
+	toolkit               objectids.ToolkitID
+	executionID, toolName string
+	toolkitType           string
+	confirmedAt           string
+	argumentsSHA256       string
+	outcome               string
+}
+
+// platformPlaceholderToolkit stands in for the toolkit of a platform MCP
+// call where RunRequest.Validate checks the bounds of the call: a platform
+// server is no saved toolkit, so the call carries no toolkit id of its own.
+var platformPlaceholderToolkit = objectids.ToolkitID{6: 0x40, 8: 0x80, 15: 1}
+
+// toolkitField is the toolkit_id of a response: the toolkit the call named, or
+// null for a platform MCP server, which names none.
+func toolkitField(id objectids.ToolkitID) any {
+	if id.IsZero() {
+		return nil
+	}
+	return id
 }
 
 func (h *remoteToolkitHandler) serve(writer http.ResponseWriter, request *http.Request) {
 	started := h.now()
-	projectID, okProject := desktopwire.PositiveID(chi.URLParam(request, "projectID"))
-	toolkitID, okToolkit := desktopwire.PositiveID(chi.URLParam(request, "toolkitID"))
-	// Toolkit id 0 is a platform MCP server (a `platform_mcp` tool's
-	// toolkit_ref): no saved row, Main's own internal builder.
-	platform := chi.URLParam(request, "toolkitID") == "0"
-	if platform {
-		toolkitID, okToolkit = 0, true
+	projectID, okProject := objectids.Param[objectids.ProjectID](chi.URLParam(request, "projectID"))
+	// A platform MCP server (a `platform_mcp` tool's toolkit_ref) is no saved
+	// row, Main's own internal builder: it has its own path, with no toolkit id.
+	platform := strings.HasSuffix(request.URL.Path, "/platform_mcp")
+	var toolkitID objectids.ToolkitID
+	okToolkit := true
+	if !platform {
+		toolkitID, okToolkit = objectids.Param[objectids.ToolkitID](chi.URLParam(request, "toolkitID"))
 	}
 	if !okProject || !okToolkit {
 		desktopwire.WriteError(writer, http.StatusBadRequest, "invalid_remote_toolkit_call", "Invalid project or toolkit id.")
@@ -328,9 +349,9 @@ func (h *remoteToolkitHandler) serve(writer http.ResponseWriter, request *http.R
 	runRequest := toolkitcalltoolapp.RunRequest{
 		RequestID:                 body.RequestID,
 		IdempotencyKey:            request.Header.Get("Idempotency-Key"),
-		ProjectID:                 objectids.ProjectIDFromInt64(projectID),
+		ProjectID:                 projectID,
 		ActorUserID:               actor,
-		ToolkitID:                 objectids.ToolkitIDFromInt64(toolkitID),
+		ToolkitID:                 toolkitID,
 		ToolName:                  call.toolName,
 		Arguments:                 arguments,
 		MCPAuthorizationReference: body.MCPAuthorizationReference,
@@ -345,10 +366,10 @@ func (h *remoteToolkitHandler) serve(writer http.ResponseWriter, request *http.R
 	// placeholder toolkit. A platform server has no MCP authorisation.
 	bounds := runRequest
 	if platform {
-		bounds.ToolkitID = math.MaxInt32
+		bounds.ToolkitID = platformPlaceholderToolkit
 	}
 	if err := bounds.Validate(); err != nil || (platform && body.MCPAuthorizationReference != "") || !localturn.ValidExecutionID(body.ExecutionID) ||
-		!positiveInt32(body.ApplicationID.Int64()) || !positiveInt32(body.VersionID.Int64()) ||
+		!body.ApplicationID.Valid() || !body.VersionID.Valid() ||
 		!validToolkitRef(body.ToolkitRef) || !confirmationOK {
 		call.outcome = "invalid"
 		desktopwire.WriteError(writer, http.StatusBadRequest, "invalid_remote_toolkit_call",
@@ -358,7 +379,7 @@ func (h *remoteToolkitHandler) serve(writer http.ResponseWriter, request *http.R
 		return
 	}
 
-	turn, err := h.turns.Live(request.Context(), objectids.ProjectIDFromInt64(projectID), actor,
+	turn, err := h.turns.Live(request.Context(), projectID, actor,
 		localturn.Credential{TokenID: user.TokenID, NativeClientID: user.NativeClientID}, body.ExecutionID)
 	if err != nil {
 		call.outcome = "turn_refused"
@@ -374,10 +395,10 @@ func (h *remoteToolkitHandler) serve(writer http.ResponseWriter, request *http.R
 		return
 	}
 	grant, err := h.authorizer.AuthorizeRemoteTool(request.Context(), storage.RemoteToolAuthorization{
-		ProjectID: objectids.ProjectIDFromInt64(projectID), ActorID: actor,
+		ProjectID: projectID, ActorID: actor,
 		TurnApplicationID: turn.ApplicationID, TurnVersionID: turn.VersionID,
 		ApplicationID: body.ApplicationID, VersionID: body.VersionID,
-		ToolkitID: objectids.ToolkitIDFromInt64(toolkitID), ToolkitRef: body.ToolkitRef, ToolName: call.toolName,
+		ToolkitID: toolkitID, ToolkitRef: body.ToolkitRef, ToolName: call.toolName,
 	})
 	if err != nil {
 		call.outcome = "refused"
@@ -413,7 +434,7 @@ func (h *remoteToolkitHandler) serve(writer http.ResponseWriter, request *http.R
 			confirmationTool = grant.ToolkitType + "." + call.toolName
 		}
 		confirmationCall := localturn.ConfirmationCall{
-			ExecutionID: body.ExecutionID, ToolkitID: objectids.ToolkitIDFromInt64(toolkitID),
+			ExecutionID: body.ExecutionID, ToolkitID: toolkitID,
 			ApplicationID: body.ApplicationID, VersionID: body.VersionID,
 			ToolName: confirmationTool, ArgumentsSHA256: call.argumentsSHA256,
 		}.Digest()
@@ -458,7 +479,7 @@ func (h *remoteToolkitHandler) serve(writer http.ResponseWriter, request *http.R
 				}
 			}
 			call.outcome = "confirmation_required"
-			writeConfirmationRequired(writer, objectids.ToolkitIDFromInt64(toolkitID), call.toolName, next, grant)
+			writeConfirmationRequired(writer, toolkitID, call.toolName, next, grant)
 			return
 		}
 		call.confirmedAt = confirmedAt
@@ -502,11 +523,11 @@ func (h *remoteToolkitHandler) serve(writer http.ResponseWriter, request *http.R
 	}
 	if err != nil {
 		call.outcome = "run_error"
-		h.writeRunError(request.Context(), writer, objectids.ToolkitIDFromInt64(toolkitID), err)
+		h.writeRunError(request.Context(), writer, toolkitID, err)
 		return
 	}
 	call.outcome = string(outcome.Status)
-	h.writeOutcome(writer, objectids.ToolkitIDFromInt64(toolkitID), outcome)
+	h.writeOutcome(writer, toolkitID, outcome)
 }
 
 // validConfirmation answers the normalized approved_at of a confirmation and
@@ -530,8 +551,6 @@ func (h *remoteToolkitHandler) validConfirmation(confirmation *remoteToolkitConf
 	fresh := !approvedAt.After(now.Add(confirmationMaxSkew)) && !approvedAt.Before(now.Add(-confirmationMaxAge))
 	return approvedAt.UTC().Format(time.RFC3339Nano), fresh, true
 }
-
-func positiveInt32(id int64) bool { return id > 0 && id <= math.MaxInt32 }
 
 func validToolkitRef(ref string) bool {
 	if len(ref) != len(storage.ClientToolkitRefPrefix)+32 || !strings.HasPrefix(ref, storage.ClientToolkitRefPrefix) {
@@ -573,7 +592,7 @@ func writeConfirmationRequired(writer http.ResponseWriter, toolkitID objectids.T
 		"tool_args":         nil,
 	}
 	desktopwire.WriteJSON(writer, http.StatusConflict, map[string]any{
-		"ok": false, "error": "confirmation_required", "toolkit_id": toolkitID,
+		"ok": false, "error": "confirmation_required", "toolkit_id": toolkitField(toolkitID),
 		"message": grant.Sensitive.PolicyMessage, "hitl_interrupt": interrupt,
 	})
 }
@@ -660,11 +679,11 @@ func (h *remoteToolkitHandler) record(ctx context.Context, call *remoteCall, sta
 	if !utf8.ValidString(action) {
 		action = strings.ToValidUTF8(action, "")
 	}
-	toolkitID := call.toolkit
+	project := call.project
 	h.audit.Record(context.WithoutCancel(ctx), audit.Event{
 		Timestamp:  h.now().UTC(),
 		UserID:     audit.ID(call.actor),
-		ProjectID:  audit.ID(objectids.ProjectIDFromInt64(call.project)),
+		ProjectID:  &project,
 		EventType:  audit.EventTypeAgent,
 		Action:     action,
 		HTTPMethod: http.MethodPost,
@@ -673,7 +692,7 @@ func (h *remoteToolkitHandler) record(ctx context.Context, call *remoteCall, sta
 		DurationMS: &duration,
 		IsError:    status >= http.StatusBadRequest,
 		EntityType: remoteToolkitAuditEntity,
-		EntityID:   &toolkitID,
+		EntityGUID: audit.GUID(call.toolkit),
 		EntityName: call.toolName,
 	})
 }
@@ -727,7 +746,7 @@ func (h *remoteToolkitHandler) writeOutcome(writer http.ResponseWriter, toolkitI
 	body := map[string]any{
 		"ok":         outcome.Status == toolkitcalltoolapp.RunStatusOK,
 		"task_id":    outcome.ExecutionID,
-		"toolkit_id": toolkitID,
+		"toolkit_id": toolkitField(toolkitID),
 		"tool_name":  outcome.ToolName,
 	}
 	if outcome.ToolkitType != "" {
@@ -827,13 +846,13 @@ func (h *remoteToolkitHandler) writeRunError(ctx context.Context, writer http.Re
 		// A retry of a key whose run another attempt admitted and is still
 		// running: nothing was started again.
 		desktopwire.WriteJSON(writer, http.StatusConflict, map[string]any{
-			"ok": false, "error": "remote_toolkit_in_progress", "task_id": pending.ExecutionID, "toolkit_id": toolkitID,
+			"ok": false, "error": "remote_toolkit_in_progress", "task_id": pending.ExecutionID, "toolkit_id": toolkitField(toolkitID),
 			"message": "The call with this Idempotency-Key is still running. Retry later with the same key and body; " +
 				"the retry answers its result once it finishes. It never runs the tool again.",
 		})
 	case errors.As(err, &pending):
 		desktopwire.WriteJSON(writer, http.StatusGatewayTimeout, map[string]any{
-			"ok": false, "error": "remote_toolkit_timeout", "task_id": pending.ExecutionID, "toolkit_id": toolkitID,
+			"ok": false, "error": "remote_toolkit_timeout", "task_id": pending.ExecutionID, "toolkit_id": toolkitField(toolkitID),
 			"message": "The tool did not finish within the bounded wait and is still running. Replay this request " +
 				"with the SAME Idempotency-Key and body to receive its result; a new key would run the tool again.",
 		})
@@ -842,7 +861,7 @@ func (h *remoteToolkitHandler) writeRunError(ctx context.Context, writer http.Re
 		// worker egress allowlist that cannot be assembled.
 		refusal, _ := executionapp.AsDispatchRefusal(err)
 		desktopwire.WriteJSON(writer, http.StatusUnprocessableEntity, map[string]any{
-			"ok": false, "error": strings.ToLower(refusal.Code), "toolkit_id": toolkitID, "message": refusal.Message,
+			"ok": false, "error": strings.ToLower(refusal.Code), "toolkit_id": toolkitField(toolkitID), "message": refusal.Message,
 		})
 	case errors.Is(err, toolkitcalltoolapp.ErrToolkitNotVisible):
 		desktopwire.WriteError(writer, http.StatusNotFound, "toolkit_not_found", "The toolkit was not found in this project.")
@@ -853,7 +872,7 @@ func (h *remoteToolkitHandler) writeRunError(ctx context.Context, writer http.Re
 		// The pre-admission verdict (the worker capability snapshot): nothing
 		// was written and nothing ran.
 		desktopwire.WriteJSON(writer, http.StatusUnprocessableEntity, map[string]any{
-			"ok": false, "error": "remote_tool_unsupported", "reason": "unsupported_toolkit", "toolkit_id": toolkitID,
+			"ok": false, "error": "remote_tool_unsupported", "reason": "unsupported_toolkit", "toolkit_id": toolkitField(toolkitID),
 			"message": toolkitcalltoolapp.UnsupportedToolkitTypeSentence(err),
 		})
 	case errors.Is(err, toolkitcalltoolapp.ErrInvalidToolRun),
