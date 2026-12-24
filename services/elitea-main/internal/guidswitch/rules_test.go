@@ -175,6 +175,7 @@ func TestTheGovernanceListsOfTheGatewayHaveTheirRules(t *testing.T) {
 		"shared gateway.governance_config.data $.scope.team_ids[*]",
 		"shared gateway.governance_config.data $.team_ids[*]",
 	} {
-		require.NotEmpty(t, rules.Scope[key], key)
+		_, viaProject := rules.Via[key]
+		require.True(t, viaProject || rules.Scope[key] != "", "no rule finds the project of %s", key)
 	}
 }

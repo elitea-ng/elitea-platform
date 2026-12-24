@@ -41,8 +41,21 @@ func (convertStep) Units(ctx context.Context, env *Env) ([]Unit, error) {
 
 // sqlCtx says how to find the project of a row, in SQL.
 type sqlCtx struct {
-	project int64 // the project of a project table, else 0
+	project int64  // the project of a project table, else 0
+	schema  string // the schema of a project table, else ""
 	shared  bool
+}
+
+// expand puts the project and the schema of the table being converted into a
+// rule of Rules.Scope: $project is the number of the project of the schema (the
+// fallback of a row that names no other project), $schema is the quoted name of
+// the schema (a rule that reads another table of the same project).
+func (ctx sqlCtx) expand(expr string) string {
+	if ctx.shared {
+		return expr
+	}
+	expr = strings.ReplaceAll(expr, "$project", strconv.FormatInt(ctx.project, 10))
+	return strings.ReplaceAll(expr, "$schema", pgx.Identifier{ctx.schema}.Sanitize())
 }
 
 func (c *Column) kindSQL() string {
@@ -68,7 +81,7 @@ func (c *Column) baseScopeSQL(ctx sqlCtx, self string) string {
 	case c.Kind == KindProject:
 		return self
 	case c.ScopeExpr != "":
-		return "(" + c.ScopeExpr + ")"
+		return "(" + ctx.expand(c.ScopeExpr) + ")"
 	case !ctx.shared:
 		return strconv.FormatInt(ctx.project, 10)
 	case c.ScopeVia != nil:
@@ -77,12 +90,49 @@ func (c *Column) baseScopeSQL(ctx sqlCtx, self string) string {
 	return pgx.Identifier{c.ScopeCol}.Sanitize()
 }
 
+// convertTable converts the columns of one table. The sync triggers of a chat
+// table (chat_sync_*) are off while it runs: they call functions that still
+// expect the number types of the old schema, and a rewrite of a JSON key in a
+// message group would fire them against a chat table that is a uuid by then. The
+// clients read all chats again after the switch, so nothing is lost by it.
 func convertTable(ctx context.Context, tx pgx.Tx, env *Env, t *Table, schema string, project int64) (map[string]any, error) {
 	qualified := t.Qualified(schema)
 	if exists, err := tableExists(ctx, tx, qualified); err != nil || !exists {
 		return nil, err
 	}
-	sc := sqlCtx{project: project, shared: t.Scope == ScopeShared}
+	rows, err := tx.Query(ctx, `
+SELECT tgname FROM pg_trigger
+ WHERE tgrelid = $1::regclass AND NOT tgisinternal AND tgenabled = 'O' AND tgname LIKE 'chat\_sync\_%'`, qualified)
+	if err != nil {
+		return nil, err
+	}
+	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range names {
+		if _, err := tx.Exec(ctx, fmt.Sprintf(`ALTER TABLE %s DISABLE TRIGGER %s`, qualified, pgx.Identifier{name}.Sanitize())); err != nil {
+			return nil, err
+		}
+	}
+	detail, err := convertTableColumns(ctx, tx, env, t, schema, project)
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range names {
+		if _, err := tx.Exec(ctx, fmt.Sprintf(`ALTER TABLE %s ENABLE TRIGGER %s`, qualified, pgx.Identifier{name}.Sanitize())); err != nil {
+			return nil, err
+		}
+	}
+	return detail, nil
+}
+
+func convertTableColumns(ctx context.Context, tx pgx.Tx, env *Env, t *Table, schema string, project int64) (map[string]any, error) {
+	qualified := t.Qualified(schema)
+	if exists, err := tableExists(ctx, tx, qualified); err != nil || !exists {
+		return nil, err
+	}
+	sc := sqlCtx{project: project, schema: schema, shared: t.Scope == ScopeShared}
 	detail := map[string]any{}
 	var alters, sequences, identities []string
 	var own *Column
