@@ -125,8 +125,8 @@ func TestNestedApplicationVersionServesTheFrozenClaimScopedDefinition(t *testing
 		require.EqualValues(t, 1, applicationID)
 		require.EqualValues(t, 2, versionID)
 		return CurrentApplicationVersionRecord{
-			ApplicationID:  1,
-			VersionID:      2,
+			ApplicationID:  objectids.ApplicationIDFromTestNumber(1),
+			VersionID:      objectids.ApplicationVersionIDFromTestNumber(2),
 			VersionDetails: json.RawMessage(nestedVersionStoredDetails),
 		}, nil
 	})
@@ -244,7 +244,7 @@ func TestNestedApplicationVersionRefusesAClaimItCannotAuthorize(t *testing.T) {
 	require.NoError(t, err)
 	response := serve(anonymous, func(server *ContentServer) contentResult {
 		response, err := server.GetApplicationVersion(context.Background(), &runtimev1.GetApplicationVersionRequestV1{
-			Scope: contentScope("execution-1", 1), ApplicationId: 1, VersionId: 2,
+			Scope: contentScope("execution-1", 1), ApplicationId: objectids.ApplicationIDFromTestNumber(1).String(), VersionId: objectids.ApplicationVersionIDFromTestNumber(2).String(),
 		})
 		return resultOf(response.GetVersionJson(), err)
 	})
@@ -306,8 +306,8 @@ func TestNestedApplicationVersionRefusesAnIdentityItCannotServe(t *testing.T) {
 		t,
 		currentApplicationVersionSourceFunc(func(context.Context, objectids.ProjectID, objectids.ApplicationID, objectids.ApplicationVersionID) (CurrentApplicationVersionRecord, error) {
 			return CurrentApplicationVersionRecord{
-				ApplicationID:  9,
-				VersionID:      2,
+				ApplicationID:  objectids.ApplicationIDFromTestNumber(9),
+				VersionID:      objectids.ApplicationVersionIDFromTestNumber(2),
 				VersionDetails: json.RawMessage(nestedVersionStoredDetails),
 			}, nil
 		}),
@@ -341,22 +341,23 @@ func TestNestedApplicationVersionRefusesAnIdentityItCannotServe(t *testing.T) {
 		}),
 		freezer,
 	)
-	for _, identity := range [][2]uint64{
-		{0, 2},
-		{1, 0},
+	// A number, a nil GUID, upper case and an empty text are malformed. None
+	// of them reaches the tenant schema.
+	nilGUID := objectids.ApplicationID{}.String()
+	upper := strings.ToUpper(objectids.ApplicationIDFromTestNumber(0xabc).String())
+	for _, identity := range [][2]string{
+		{nilGUID, objectids.ApplicationVersionIDFromTestNumber(2).String()},
+		{objectids.ApplicationIDFromTestNumber(1).String(), nilGUID},
+		{"1", objectids.ApplicationVersionIDFromTestNumber(2).String()},
+		{objectids.ApplicationIDFromTestNumber(1).String(), "2147483648"},
+		{upper, objectids.ApplicationVersionIDFromTestNumber(2).String()},
+		{"", ""},
 	} {
-		response = serve(unreachable, nestedApplicationVersionRequest(
+		response = serve(unreachable, nestedApplicationVersionRawRequest(
 			t, &x509.Certificate{}, bytes.Repeat([]byte{4}, sha256.Size), identity[0], identity[1],
 		))
 		require.Equal(t, codes.InvalidArgument, response.Code, identity)
 	}
-
-	// An identity that is canonical but larger than the tenant schema's own
-	// integer columns is a miss, not a malformed request.
-	response = serve(unreachable, nestedApplicationVersionRequest(
-		t, &x509.Certificate{}, bytes.Repeat([]byte{4}, sha256.Size), 1, 2147483648,
-	))
-	require.Equal(t, codes.NotFound, response.Code)
 }
 
 func TestNestedApplicationVersionRefusesRatherThanTruncateAnOversizeDefinition(t *testing.T) {
@@ -370,8 +371,8 @@ func TestNestedApplicationVersionRefusesRatherThanTruncateAnOversizeDefinition(t
 		t,
 		currentApplicationVersionSourceFunc(func(context.Context, objectids.ProjectID, objectids.ApplicationID, objectids.ApplicationVersionID) (CurrentApplicationVersionRecord, error) {
 			return CurrentApplicationVersionRecord{
-				ApplicationID:  1,
-				VersionID:      2,
+				ApplicationID:  objectids.ApplicationIDFromTestNumber(1),
+				VersionID:      objectids.ApplicationVersionIDFromTestNumber(2),
 				VersionDetails: json.RawMessage(nestedVersionStoredDetails),
 			}, nil
 		}),
@@ -497,7 +498,7 @@ func newNestedVersionFreezer(t *testing.T) agentexecutionapp.CurrentApplicationV
 		nestedVersionToolkitNameStub{result: "toolkit"},
 		&nestedVersionModelCatalogStub{},
 		nestedVersionGuardrailStub{}, nestedVersionProjectContextStub{},
-		1,
+		objectids.ProjectIDFromTestNumber(1),
 	)
 	require.NoError(t, err)
 	return freezer
@@ -515,7 +516,7 @@ func newNestedApplicationVersionTestServer(
 			context.Context, ContentClaim,
 		) (RuntimeContextAuthorization, error) {
 			return RuntimeContextAuthorization{
-				ResourceProjectID: 90106,
+				ResourceProjectID: objectids.ProjectIDFromTestNumber(90106),
 				ActorID:           "11",
 				Initiator:         runtimeContextInitiatorUser,
 			}, nil
@@ -576,6 +577,18 @@ func nestedApplicationVersionRequest(
 	versionID uint64,
 ) contentCall {
 	t.Helper()
+	return nestedApplicationVersionRawRequest(t, certificate, fence,
+		objectids.ApplicationIDFromTestNumber(applicationID).String(), objectids.ApplicationVersionIDFromTestNumber(versionID).String())
+}
+
+func nestedApplicationVersionRawRequest(
+	t *testing.T,
+	certificate *x509.Certificate,
+	fence []byte,
+	applicationID string,
+	versionID string,
+) contentCall {
+	t.Helper()
 	ctx := contentClaimContext(context.Background(), certificate, "claim-1", fence)
 	return func(server *ContentServer) contentResult {
 		response, err := server.GetApplicationVersion(ctx, &runtimev1.GetApplicationVersionRequestV1{
@@ -632,7 +645,7 @@ func TestNestedApplicationVersionServesASavedPipelineWithItsFullContentDigest(t 
 			require.EqualValues(t, 90106, projectID)
 			require.EqualValues(t, 5, applicationID)
 			require.EqualValues(t, 6, versionID)
-			return CurrentApplicationVersionRecord{ApplicationID: 5, VersionID: 6, VersionDetails: details}, nil
+			return CurrentApplicationVersionRecord{ApplicationID: objectids.ApplicationIDFromTestNumber(5), VersionID: objectids.ApplicationVersionIDFromTestNumber(6), VersionDetails: details}, nil
 		})
 		server := newNestedApplicationVersionTestServer(t, source, newNestedVersionFreezer(t))
 		response := serve(server, nestedApplicationVersionRequest(

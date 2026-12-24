@@ -273,9 +273,9 @@ func sumForBackend(t *testing.T, sum metricdata.Sum[int64], backend string) int6
 
 func TestArtifactObservabilityProjectByteUsageGaugeUpdatesOnlyOnExplicitCallNotOnUnrelatedOperations(t *testing.T) {
 	reader := setupTestMeterProvider(t)
-	const projectID int64 = 918_273_645 // unique to this test: a gauge holds one latest value per attribute set, so a shared project_id across tests would make assertions order-dependent.
+	projectID := objectids.ProjectIDFromTestNumber(918_273_645) // unique to this test: a gauge holds one latest value per attribute set, so a shared project_id across tests would make assertions order-dependent.
 
-	RecordProjectByteUsage(context.Background(), objectids.ProjectID(projectID), 12_345)
+	RecordProjectByteUsage(context.Background(), projectID, 12_345)
 	if got := gaugeValueForProject(t, reader, projectID); got != 12_345 {
 		t.Fatalf("project_bytes_used after first record = %d, want 12345", got)
 	}
@@ -296,13 +296,13 @@ func TestArtifactObservabilityProjectByteUsageGaugeUpdatesOnlyOnExplicitCallNotO
 	}
 
 	// A second explicit call (standing in for the next sweeper tick) does move it.
-	RecordProjectByteUsage(context.Background(), objectids.ProjectID(projectID), 99_999)
+	RecordProjectByteUsage(context.Background(), projectID, 99_999)
 	if got := gaugeValueForProject(t, reader, projectID); got != 99_999 {
 		t.Fatalf("project_bytes_used after second record = %d, want 99999", got)
 	}
 }
 
-func gaugeValueForProject(t *testing.T, reader *sdkmetric.ManualReader, projectID int64) int64 {
+func gaugeValueForProject(t *testing.T, reader *sdkmetric.ManualReader, projectID objectids.ProjectID) int64 {
 	t.Helper()
 	m, ok := collectMetric(t, reader, "artifact.storage.project_bytes_used")
 	if !ok {
@@ -314,11 +314,11 @@ func gaugeValueForProject(t *testing.T, reader *sdkmetric.ManualReader, projectI
 	}
 	for _, dp := range gauge.DataPoints {
 		pid, _ := dp.Attributes.Value("project_id")
-		if pid.AsInt64() == projectID {
+		if pid.AsString() == projectID.String() {
 			return dp.Value
 		}
 	}
-	t.Fatalf("artifact.storage.project_bytes_used: no data point for project_id %d", projectID)
+	t.Fatalf("artifact.storage.project_bytes_used: no data point for project_id %s", projectID)
 	return 0
 }
 

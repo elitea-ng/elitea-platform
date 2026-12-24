@@ -79,7 +79,7 @@ func newClientVersionFreezer(t *testing.T) agentexecutionapp.CurrentApplicationV
 		nestedVersionToolkitNameStub{result: "gh"},
 		&nestedVersionModelCatalogStub{},
 		nestedVersionGuardrailStub{}, nestedVersionProjectContextStub{},
-		1,
+		objectids.ProjectIDFromTestNumber(1),
 	)
 	require.NoError(t, err)
 	return freezer
@@ -87,11 +87,11 @@ func newClientVersionFreezer(t *testing.T) agentexecutionapp.CurrentApplicationV
 
 func clientVersionSource(details string) CurrentApplicationVersionSource {
 	return currentApplicationVersionSourceFunc(func(_ context.Context, _ objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) (CurrentApplicationVersionRecord, error) {
-		if applicationID != 1 || versionID != 2 {
+		if applicationID != objectids.ApplicationIDFromTestNumber(1) || versionID != objectids.ApplicationVersionIDFromTestNumber(2) {
 			return CurrentApplicationVersionRecord{}, ErrContentNotFound
 		}
 		return CurrentApplicationVersionRecord{
-			ApplicationID: 1, VersionID: 2, VersionDetails: json.RawMessage(details),
+			ApplicationID: objectids.ApplicationIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(2), VersionDetails: json.RawMessage(details),
 		}, nil
 	})
 }
@@ -104,7 +104,7 @@ func TestClientApplicationVersionCarriesNoSecretMaterial(t *testing.T) {
 	// the document it hands both routes.
 	frozen, err := freezer.FreezeCurrentApplicationVersion(t.Context(),
 		agentexecutionapp.CurrentApplicationVersionFreezeRequest{
-			ProjectID: 90106, ActorUserID: 11, VersionDetails: json.RawMessage(clientVersionStoredDetails),
+			ProjectID: objectids.ProjectIDFromTestNumber(90106), ActorUserID: 11, VersionDetails: json.RawMessage(clientVersionStoredDetails),
 		})
 	require.NoError(t, err)
 	for _, canary := range []string{
@@ -116,7 +116,7 @@ func TestClientApplicationVersionCarriesNoSecretMaterial(t *testing.T) {
 
 	service, err := NewClientApplicationVersionService(clientVersionSource(clientVersionStoredDetails), freezer)
 	require.NoError(t, err)
-	resolved, err := service.Resolve(t.Context(), 90106, 11, 1, 2)
+	resolved, err := service.Resolve(t.Context(), objectids.ProjectIDFromTestNumber(90106), 11, objectids.ApplicationIDFromTestNumber(1), objectids.ApplicationVersionIDFromTestNumber(2))
 	require.NoError(t, err)
 	encoded, err := json.Marshal(resolved)
 	require.NoError(t, err)
@@ -155,7 +155,7 @@ func TestClientApplicationVersionCarriesNoSecretMaterial(t *testing.T) {
 	ref := toolkit["toolkit_ref"].(map[string]any)
 	require.EqualValues(t, 7, ref["toolkit_id"])
 	require.EqualValues(t, 90106, ref["project_id"])
-	require.Equal(t, ClientToolkitRef(ClientVersionIdentity{ProjectID: 90106, ApplicationID: 1, VersionID: 2}, 7, "github"), ref["ref"])
+	require.Equal(t, ClientToolkitRef(ClientVersionIdentity{ProjectID: objectids.ProjectIDFromTestNumber(90106), ApplicationID: objectids.ApplicationIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(2)}, objectids.ToolkitIDFromTestNumber(7), "github"), ref["ref"])
 
 	child := kinds[ClientToolKindApplication]
 	require.NotNil(t, child)
@@ -169,17 +169,17 @@ func TestClientApplicationVersionCarriesNoSecretMaterial(t *testing.T) {
 
 func TestClientToolkitRefIsStableAndScoped(t *testing.T) {
 	t.Parallel()
-	at := func(project, application, version int64) ClientVersionIdentity {
-		return ClientVersionIdentity{ProjectID: objectids.ProjectID(project), ApplicationID: objectids.ApplicationID(application), VersionID: objectids.ApplicationVersionID(version)}
+	at := func(project, application, version uint64) ClientVersionIdentity {
+		return ClientVersionIdentity{ProjectID: objectids.ProjectIDFromTestNumber(project), ApplicationID: objectids.ApplicationIDFromTestNumber(application), VersionID: objectids.ApplicationVersionIDFromTestNumber(version)}
 	}
-	ref := ClientToolkitRef(at(1, 2, 3), 7, "github")
+	ref := ClientToolkitRef(at(1, 2, 3), objectids.ToolkitIDFromTestNumber(7), "github")
 	require.Regexp(t, `^tkr1_[0-9a-f]{32}$`, ref)
-	require.Equal(t, ref, ClientToolkitRef(at(1, 2, 3), 7, "github"))
-	require.NotEqual(t, ref, ClientToolkitRef(at(2, 2, 3), 7, "github"))
-	require.NotEqual(t, ref, ClientToolkitRef(at(1, 9, 3), 7, "github"), "the agent is part of the binding")
-	require.NotEqual(t, ref, ClientToolkitRef(at(1, 2, 9), 7, "github"), "the version is part of the binding")
-	require.NotEqual(t, ref, ClientToolkitRef(at(1, 2, 3), 8, "github"))
-	require.NotEqual(t, ref, ClientToolkitRef(at(1, 2, 3), 7, "gitlab"))
+	require.Equal(t, ref, ClientToolkitRef(at(1, 2, 3), objectids.ToolkitIDFromTestNumber(7), "github"))
+	require.NotEqual(t, ref, ClientToolkitRef(at(2, 2, 3), objectids.ToolkitIDFromTestNumber(7), "github"))
+	require.NotEqual(t, ref, ClientToolkitRef(at(1, 9, 3), objectids.ToolkitIDFromTestNumber(7), "github"), "the agent is part of the binding")
+	require.NotEqual(t, ref, ClientToolkitRef(at(1, 2, 9), objectids.ToolkitIDFromTestNumber(7), "github"), "the version is part of the binding")
+	require.NotEqual(t, ref, ClientToolkitRef(at(1, 2, 3), objectids.ToolkitIDFromTestNumber(8), "github"))
+	require.NotEqual(t, ref, ClientToolkitRef(at(1, 2, 3), objectids.ToolkitIDFromTestNumber(7), "gitlab"))
 }
 
 type clientVersionFailingFreezer struct{ err error }
@@ -196,15 +196,15 @@ func TestClientApplicationVersionErrorTaxonomy(t *testing.T) {
 
 	service, err := NewClientApplicationVersionService(source, newClientVersionFreezer(t))
 	require.NoError(t, err)
-	_, err = service.Resolve(t.Context(), 90106, 11, 1, 99)
+	_, err = service.Resolve(t.Context(), objectids.ProjectIDFromTestNumber(90106), 11, objectids.ApplicationIDFromTestNumber(1), objectids.ApplicationVersionIDFromTestNumber(99))
 	require.ErrorIs(t, err, ErrContentNotFound)
-	_, err = service.Resolve(t.Context(), 90106, 11, 0, 2)
+	_, err = service.Resolve(t.Context(), objectids.ProjectIDFromTestNumber(90106), 11, objectids.ApplicationIDFromTestNumber(0), objectids.ApplicationVersionIDFromTestNumber(2))
 	require.ErrorIs(t, err, ErrContentNotFound)
 
 	refused := agentexecutionapp.UnsupportedCurrentAgentStart("a tool entry has no settings object")
 	service, err = NewClientApplicationVersionService(source, clientVersionFailingFreezer{err: refused})
 	require.NoError(t, err)
-	_, err = service.Resolve(t.Context(), 90106, 11, 1, 2)
+	_, err = service.Resolve(t.Context(), objectids.ProjectIDFromTestNumber(90106), 11, objectids.ApplicationIDFromTestNumber(1), objectids.ApplicationVersionIDFromTestNumber(2))
 	require.ErrorIs(t, err, ErrClientApplicationVersionUnresolvable)
 
 	// A refusal whose cause is a dependency fault is a 503, not a 422: the
@@ -212,12 +212,12 @@ func TestClientApplicationVersionErrorTaxonomy(t *testing.T) {
 	dependency := errors.Join(agentexecutionapp.ErrUnsupportedCurrentAgentStart, configurationapp.ErrCurrentToolkitSettingsDependency)
 	service, err = NewClientApplicationVersionService(source, clientVersionFailingFreezer{err: dependency})
 	require.NoError(t, err)
-	_, err = service.Resolve(t.Context(), 90106, 11, 1, 2)
+	_, err = service.Resolve(t.Context(), objectids.ProjectIDFromTestNumber(90106), 11, objectids.ApplicationIDFromTestNumber(1), objectids.ApplicationVersionIDFromTestNumber(2))
 	require.ErrorIs(t, err, ErrContentUnavailable)
 
 	service, err = NewClientApplicationVersionService(source, clientVersionFailingFreezer{err: errors.New("catalogue down")})
 	require.NoError(t, err)
-	_, err = service.Resolve(t.Context(), 90106, 11, 1, 2)
+	_, err = service.Resolve(t.Context(), objectids.ProjectIDFromTestNumber(90106), 11, objectids.ApplicationIDFromTestNumber(1), objectids.ApplicationVersionIDFromTestNumber(2))
 	require.ErrorIs(t, err, ErrContentUnavailable)
 
 	_, err = NewClientApplicationVersionService(nil, newClientVersionFreezer(t))
@@ -228,7 +228,7 @@ func TestClientApplicationVersionErrorTaxonomy(t *testing.T) {
 
 func TestProjectClientApplicationVersionRefusesAToolItCannotName(t *testing.T) {
 	t.Parallel()
-	identity := ClientVersionIdentity{ProjectID: 1, ApplicationID: 2, VersionID: 3}
+	identity := ClientVersionIdentity{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(2), VersionID: objectids.ApplicationVersionIDFromTestNumber(3)}
 	_, _, err := ProjectClientApplicationVersion(identity, json.RawMessage(`{"tools":[{"type":"github","settings":{}}]}`), nil)
 	require.Error(t, err, "a toolkit with no id has no reference to give")
 	_, _, err = ProjectClientApplicationVersion(identity, json.RawMessage(`{"tools":{}}`), nil)
@@ -239,11 +239,11 @@ func TestProjectClientApplicationVersionRefusesAToolItCannotName(t *testing.T) {
 
 func TestProjectClientApplicationVersionNamesEveryWithheldSecret(t *testing.T) {
 	t.Parallel()
-	_, withheld, err := ProjectClientApplicationVersion(ClientVersionIdentity{ProjectID: 1, ApplicationID: 2, VersionID: 3},
+	_, withheld, err := ProjectClientApplicationVersion(ClientVersionIdentity{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(2), VersionID: objectids.ApplicationVersionIDFromTestNumber(3)},
 		json.RawMessage(`{"tools":[],"instructions":"plain","meta":{"a/b":"{{ secret.x }}","list":["{{secret.y}}","ok"]}}`), nil)
 	require.NoError(t, err)
 	require.Equal(t, []string{"/meta/a~1b", "/meta/list/0"}, withheld)
-	_, withheld, err = ProjectClientApplicationVersion(ClientVersionIdentity{ProjectID: 1, ApplicationID: 2, VersionID: 3},
+	_, withheld, err = ProjectClientApplicationVersion(ClientVersionIdentity{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(2), VersionID: objectids.ApplicationVersionIDFromTestNumber(3)},
 		json.RawMessage(`{"tools":[]}`), nil)
 	require.NoError(t, err)
 	require.NotNil(t, withheld, "never null on the wire")
@@ -258,11 +258,11 @@ func TestClientApplicationVersionAddressesPlatformMCPThroughARef(t *testing.T) {
 	t.Parallel()
 	service, err := NewClientApplicationVersionService(clientVersionSource(clientVersionStoredDetails), newClientVersionFreezer(t))
 	require.NoError(t, err)
-	resolved, err := service.Resolve(t.Context(), 90106, 11, 1, 2)
+	resolved, err := service.Resolve(t.Context(), objectids.ProjectIDFromTestNumber(90106), 11, objectids.ApplicationIDFromTestNumber(1), objectids.ApplicationVersionIDFromTestNumber(2))
 	require.NoError(t, err)
 	var details map[string]any
 	require.NoError(t, json.Unmarshal(resolved.VersionDetails, &details))
-	identity := ClientVersionIdentity{ProjectID: 90106, ApplicationID: 1, VersionID: 2}
+	identity := ClientVersionIdentity{ProjectID: objectids.ProjectIDFromTestNumber(90106), ApplicationID: objectids.ApplicationIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(2)}
 	refs := map[string]bool{}
 	platforms := 0
 	for _, raw := range details["tools"].([]any) {
@@ -275,7 +275,7 @@ func TestClientApplicationVersionAddressesPlatformMCPThroughARef(t *testing.T) {
 			ref := tool["toolkit_ref"].(map[string]any)
 			require.EqualValues(t, 0, ref["toolkit_id"])
 			require.EqualValues(t, 90106, ref["project_id"])
-			require.Equal(t, ClientToolkitRef(identity, 0, serverName), ref["ref"])
+			require.Equal(t, ClientToolkitRef(identity, objectids.ToolkitIDFromTestNumber(0), serverName), ref["ref"])
 			require.Equal(t, []any{}, tool["selected_tools"])
 			require.Equal(t, true, tool["all_tools"], "a cloud turn's internal MCP has every tool of the category")
 			require.False(t, refs[ref["ref"].(string)], "each server has its own reference")
@@ -287,5 +287,5 @@ func TestClientApplicationVersionAddressesPlatformMCPThroughARef(t *testing.T) {
 		}
 	}
 	require.Equal(t, 1, platforms, "internal_mcp selects the unified Elitea Builder server")
-	require.True(t, refs[ClientToolkitRef(identity, 0, "mcp_elitea_internal_builder")])
+	require.True(t, refs[ClientToolkitRef(identity, objectids.ToolkitIDFromTestNumber(0), "mcp_elitea_internal_builder")])
 }

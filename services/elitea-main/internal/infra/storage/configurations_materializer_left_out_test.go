@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -24,7 +25,7 @@ func TestCurrentConfigurationsMaterializerPassesLeftOutToolkitThrough(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	materialized, err := materializer.MaterializeCurrentApplicationVersion(context.Background(), 1, 7, 31, 41, source)
+	materialized, err := materializer.MaterializeCurrentApplicationVersion(context.Background(), objectids.ProjectIDFromTestNumber(1), 7, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), source)
 	if err != nil {
 		t.Fatalf("MaterializeCurrentApplicationVersion: %v", err)
 	}

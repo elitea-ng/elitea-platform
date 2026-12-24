@@ -53,7 +53,7 @@ func TestPostgresRuntimeContextRequiresExactActiveClaimSessionAndFence(t *testin
 		require.Equal(t, []any{"claim-1", "execution-1", uint64(3), identity.String(), fence}, args)
 		return contentRowFunc(func(dest ...any) error {
 			require.Len(t, dest, 5)
-			*dest[0].(*objectids.ProjectID) = 42
+			*dest[0].(*objectids.ProjectID) = objectids.ProjectIDFromTestNumber(42)
 			*dest[1].(*string) = "17"
 			*dest[2].(*string) = runtimeContextInitiatorUser
 			*dest[3].(*string) = ""
@@ -102,7 +102,7 @@ func TestPostgresRuntimeContextAuthorizesAgentClaimAsInteractiveActor(t *testing
 		require.Equal(t, []any{"claim-agent", "execution-agent", uint64(5), identity.String(), fence}, args)
 		return contentRowFunc(func(dest ...any) error {
 			require.Len(t, dest, 5)
-			*dest[0].(*objectids.ProjectID) = 84
+			*dest[0].(*objectids.ProjectID) = objectids.ProjectIDFromTestNumber(84)
 			*dest[1].(*string) = "19"
 			*dest[2].(*string) = runtimeContextInitiatorUser
 			*dest[3].(*string) = "5f5a1ad4-2b30-4a54-9b7f-2d05a0d3f6c1"
@@ -354,7 +354,7 @@ VALUES ($1, $1, 1, 'session-1', $2, 'producer-1', $3, clock_timestamp() + interv
 	scope, err := repository.ResolvePublicRuntimeClaim(ctx, "execution-agent", 1, "claim-agent", fence)
 	require.NoError(t, err)
 	require.Equal(t, PublicRuntimeClaimScope{
-		ProjectID: 42, ActorID: 17, ConversationID: "5f5a1ad4-2b30-4a54-9b7f-2d05a0d3f6c1",
+		ProjectID: objectids.ProjectIDFromTestNumber(42), ActorID: 17, ConversationID: "5f5a1ad4-2b30-4a54-9b7f-2d05a0d3f6c1",
 	}, scope)
 	for _, refused := range []struct {
 		execution, claim string
