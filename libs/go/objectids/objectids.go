@@ -26,9 +26,17 @@
 //   - JSON. A quoted canonical string. A number, other text and the nil GUID
 //     are refused by UnmarshalJSON; null changes nothing. The same holds for
 //     UnmarshalText, so a GUID works as a map key and in a query value.
-//   - Database. Value writes the canonical text and Scan reads a uuid column
-//     (text or 16 bytes). NULL is refused; use a pointer for a column that may
-//     be NULL.
+//   - Database. pgx writes and reads a uuid column and a uuid[] column through
+//     UUIDValue and ScanUUID, in the binary form; database/sql uses Value and
+//     Scan. The zero value is written as the nil GUID, which is how the switch
+//     stores "no object" in a column that cannot be NULL. A column that may be
+//     NULL is a pointer (*ProjectID): nil is NULL, and pgx scans NULL to nil.
+//     NULL read into a plain id is an error, never a silent zero.
+//   - Edges. An id in an address or a query value is read with Param, which
+//     says "not a GUID" for a number exactly as for a GUID nobody has: the handler
+//     answers both the same way. Ref is the same rule as a type, which the
+//     generated server types use so that the generated binder cannot answer
+//     differently for a number.
 //   - Logging and text. String gives the canonical text, and %s, %v and
 //     log/slog print it. An id is never a metric label.
 //   - Comparison. == works, and so does use as a map key or in a set. Compare
@@ -38,9 +46,15 @@
 //   - Digests, signatures and cache keys that contain an id use String, the one
 //     canonical text, and the Rust side writes the same text.
 //
+// ObjectID is the id of an object whose kind a column next to it tells (a pin, a
+// mapping, an entity reference). Use the typed ids wherever the kind is known.
+//
 // <Type>FromTestNumber builds a fixed id from a small number for tests and
-// fixtures. Production code never calls it.
+// fixtures; V4FromTestNumber builds one that is a valid version 4 GUID. Production
+// code never calls them. The id types are written by gen.go ("go generate").
 package objectids
+
+//go:generate go run gen.go
 
 import (
 	"errors"
@@ -50,6 +64,9 @@ import (
 
 // ErrNotGUID is returned when text is not a canonical GUID.
 var ErrNotGUID = errors.New("not a canonical GUID")
+
+// errNull is returned when a database NULL is read into an id that is not a pointer.
+var errNull = errors.New("objectids: NULL read into an id; scan into a pointer for a column that may be NULL")
 
 const hexDigits = "0123456789abcdef"
 
