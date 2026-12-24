@@ -456,9 +456,9 @@ func loadConversationChanges(ctx context.Context, pool *pgxpool.Pool, q conversa
 	tombsStart := cursor.TombstonesStart(bound)
 	tombArgs := append(append([]any{}, q.args...), tombsStart.At, tombsStart.ID, limit+1, q.admin)
 	tombRows, err := pool.Query(ctx, fmt.Sprintf(`
-		SELECT t.id, t.kind, t.entity_uuid, t.deleted_at
+		SELECT t.id, t.kind, t.entity_id, t.deleted_at
 		FROM %[1]s.chat_sync_tombstones t
-		LEFT JOIN %[1]s.chat_conversations c ON c.id = t.entity_uuid AND t.kind <> 'conversation'
+		LEFT JOIN %[1]s.chat_conversations c ON c.id = t.entity_id AND t.kind <> 'conversation'
 		WHERE t.kind <> 'message_group'
 		  AND (t.deleted_at, t.id) > ($%[2]d::timestamptz, $%[3]d::bigint)
 		  AND (
@@ -467,7 +467,7 @@ func loadConversationChanges(ctx context.Context, pool *pgxpool.Pool, q conversa
 		           OR t.author_id::text = $1::text
 		           OR $%[5]d::boolean
 		           OR EXISTS (SELECT 1 FROM %[1]s.chat_sync_tombstones a
-		                      WHERE a.entity_uuid = t.entity_uuid
+		                      WHERE a.entity_id = t.entity_id
 		                        AND ((a.kind = 'access_participant' AND a.user_id = $1::text)
 		                             OR a.kind = 'access_private'))))
 		   OR (t.kind = 'access_private' AND c.id IS NOT NULL AND NOT COALESCE(%[6]s, false))

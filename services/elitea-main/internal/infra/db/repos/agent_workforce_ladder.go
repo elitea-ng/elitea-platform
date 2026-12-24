@@ -216,7 +216,7 @@ func (s *AgentWorkforce) publishNarrowing(ctx context.Context, tx pgx.Tx, agent 
 	if err := collect(ctx, tx, fmt.Sprintf(`
 SELECT id, name, COALESCE(meta, '{}'::jsonb)::text::bytea FROM %s.application_versions
 WHERE application_id = $1 AND status = 'published'
-ORDER BY id FOR UPDATE`, schema), []any{agent.ApplicationID}, func(r pgx.Rows) error {
+ORDER BY created_at, id FOR UPDATE`, schema), []any{agent.ApplicationID}, func(r pgx.Rows) error {
 		var row versionRow
 		if err := r.Scan(&row.id, &row.name, &row.meta); err != nil {
 			return err

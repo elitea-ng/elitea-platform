@@ -11,6 +11,12 @@ func DefaultReplacements() map[string]string {
 		"index:execution_suspensions:execution_suspensions_one_active": `CREATE UNIQUE INDEX execution_suspensions_one_active
     ON {schema}.execution_suspensions (scope, COALESCE(project_id, ` + nilGUID + `), COALESCE(scope_key, ''))
     WHERE resumed_at IS NULL`,
+		// The key of an agent suspension is the agent GUID as text.
+		"check:execution_suspensions:execution_suspensions_scope_key": `ALTER TABLE {schema}.execution_suspensions ADD CONSTRAINT execution_suspensions_scope_key CHECK (
+    (scope = 'platform' AND project_id IS NULL AND scope_key IS NULL)
+    OR (scope = 'project' AND project_id IS NOT NULL AND scope_key = project_id::text)
+    OR (scope = 'agent' AND project_id IS NOT NULL AND scope_key ~ ` + guidTextPattern + `)
+    OR (scope = 'toolkit_type' AND project_id IS NULL AND scope_key ~ '^[a-z0-9]+$'))`,
 	}
 	// The ids of the poller of Inventory sources are text, and a check tests them for
 	// digits. After the switch they are GUIDs; the cursor of the scan is a GUID or

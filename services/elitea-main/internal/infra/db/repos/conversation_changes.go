@@ -67,7 +67,7 @@ func (r *ConversationsRepo) ListMessageChanges(ctx context.Context, projectID, c
 
 	tombsStart := cursor.TombstonesStart(bound)
 	tombRows, err := r.pool.Query(ctx, fmt.Sprintf(`
-		SELECT id, entity_id, entity_uuid::text, deleted_at
+		SELECT id, COALESCE(entity_uuid, entity_id)::text, deleted_at
 		FROM %s.chat_sync_tombstones
 		WHERE kind = 'message_group' AND conversation_id = $1
 		  AND (deleted_at, id) > ($2::timestamptz, $3::bigint)
@@ -79,14 +79,16 @@ func (r *ConversationsRepo) ListMessageChanges(ctx context.Context, projectID, c
 	defer tombRows.Close()
 	tombPositions := []changesync.Position{}
 	for tombRows.Next() {
-		var tombID, groupID int64
+		// The trigger writes the group's uuid into entity_id; the group's old
+		// number is not kept, so the wire id is 0 and clients match by uuid.
+		var tombID int64
 		var uuid *string
 		var deletedAt time.Time
-		if err := tombRows.Scan(&tombID, &groupID, &uuid, &deletedAt); err != nil {
+		if err := tombRows.Scan(&tombID, &uuid, &deletedAt); err != nil {
 			return conversations.MessageChanges{}, fmt.Errorf("conversations: scan message tombstone: %w", err)
 		}
 		page.Tombstones = append(page.Tombstones, changesync.Tombstone{
-			ID: groupID, UUID: uuid, Reason: changesync.ReasonDeleted, DeletedAt: changesync.FormatTime(deletedAt),
+			UUID: uuid, Reason: changesync.ReasonDeleted, DeletedAt: changesync.FormatTime(deletedAt),
 		})
 		tombPositions = append(tombPositions, changesync.Position{At: deletedAt, ID: tombID})
 	}

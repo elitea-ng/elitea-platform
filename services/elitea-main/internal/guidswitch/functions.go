@@ -242,6 +242,11 @@ func rewriteSharedFunctions(ctx context.Context, tx pgx.Tx) (map[string]any, err
 		}
 		detail[deadLetterProject] = "returns a uuid"
 	}
+	if retyped, err := retypeApprovalLedgerFunctions(ctx, tx); err != nil {
+		return nil, err
+	} else if retyped {
+		detail["approval ledger functions"] = "take a uuid"
+	}
 	return detail, nil
 }
 
