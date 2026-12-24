@@ -21,21 +21,14 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
-	"time"
-
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 // TestCreateEchoesTheStoredLabel is the acceptance test.
@@ -183,80 +176,16 @@ func createEchoRead(t *testing.T, router chi.Router, id int) map[string]any {
 	return body
 }
 
-// newCreateEchoPool opens an isolated database and applies the PRODUCTION
-// migration chain to tenant 1.
+// newCreateEchoPool opens an isolated converted database: the PRODUCTION
+// migration chain, run to the end, with tenant 1 provisioned.
 //
 // Not this package's `newGlobalScopePool`, which builds the table from
-// internal/db/schema/configuration_baseline.sql — the sqlc projection. That
+// internal/db/schema/configuration_baseline.sql, the sqlc projection. That
 // projection declares `uuid uuid NOT NULL` with no default, while the shipped
 // table declares `DEFAULT gen_random_uuid()`, and the CREATE statement names
 // no uuid. A create therefore cannot run at all against the projection, so a
 // harness built on it can only ever test the routes that read.
 func newCreateEchoPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL configuration create-echo test", environment)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-	defer cancel()
-
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", environment, err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open PostgreSQL admin pool: %v", err)
-	}
-	if err := adminPool.Ping(ctx); err != nil {
-		adminPool.Close()
-		t.Fatalf("ping PostgreSQL: %v", err)
-	}
-
-	databaseName := fmt.Sprintf("elitea_cfglabel_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quotedDatabase := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quotedDatabase); err != nil {
-		adminPool.Close()
-		t.Fatalf("create isolated PostgreSQL integration database: %v", err)
-	}
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		if _, dropErr := adminPool.Exec(context.Background(),
-			"DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); dropErr != nil {
-			t.Errorf("drop database after pool open failure: %v", dropErr)
-		}
-		adminPool.Close()
-		t.Fatalf("open isolated PostgreSQL integration database: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		// 120 s, for the reason the sibling harnesses give: this DROP queues
-		// behind the CREATE DATABASE of every package `go test ./...` runs at
-		// once, so the wait is server load rather than a hang.
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated PostgreSQL integration database: %v", err)
-		}
-		adminPool.Close()
-	})
-
-	if err := db.RunMigrations(ctx, pool); err != nil {
-		t.Fatalf("apply bootstrap migrations: %v", err)
-	}
-	runner := migrate.New(pool, platformmigrations.Files)
-	if err := runner.ApplyShared(ctx); err != nil {
-		t.Fatalf("apply embedded shared migrations: %v", err)
-	}
-	if err := runner.ApplyTenant(ctx, globalScopeProject); err != nil {
-		t.Fatalf("apply embedded tenant migrations: %v", err)
-	}
-	return pool
+	return dbtest.New(t).Pool
 }
