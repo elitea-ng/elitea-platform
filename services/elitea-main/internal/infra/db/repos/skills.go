@@ -690,7 +690,7 @@ func scanSkillVersionRow(row pgx.Row) (skills.SkillVersion, error) {
 func (r *SkillsRepo) GetByName(ctx context.Context, projectID, name string) (skills.Skill, bool, error) {
 	s := schema(projectID)
 	var id string
-	err := r.pool.QueryRow(ctx, fmt.Sprintf(`SELECT id::text FROM %s.skills WHERE name = $1 ORDER BY id LIMIT 1`, s), name).Scan(&id)
+	err := r.pool.QueryRow(ctx, fmt.Sprintf(`SELECT id::text FROM %s.skills WHERE name = $1 ORDER BY created_at, id LIMIT 1`, s), name).Scan(&id)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return skills.Skill{}, false, nil

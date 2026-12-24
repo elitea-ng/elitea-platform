@@ -18,10 +18,10 @@ package social_test
 // Requires a PostgreSQL service (ELITEA_TEST_DATABASE_URL).
 
 import (
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"

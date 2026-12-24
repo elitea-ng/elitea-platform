@@ -142,11 +142,11 @@ func parseSupportAttachments(entries []PredictAttachment) ([]agentexecutionapp.C
 type AssistantContext struct {
 	AssistantName     string              `json:"assistant_name,omitempty"`
 	AssistantVersion  string              `json:"assistant_version,omitempty"`
-	ProjectID         objectids.ProjectID `json:"project_id,omitempty"`
+	ProjectID         objectids.ProjectID `json:"project_id,omitzero"`
 	ProjectName       string              `json:"project_name,omitempty"`
 	CurrentPage       string              `json:"current_page,omitempty"`
 	CurrentEntityType string              `json:"current_entity_type,omitempty"`
-	CurrentEntityID   int64               `json:"current_entity_id,omitempty"`
+	CurrentEntityID   objectids.ObjectID  `json:"current_entity_id,omitzero"`
 	CurrentEntityName string              `json:"current_entity_name,omitempty"`
 	SelectedProvider  string              `json:"selected_provider,omitempty"`
 	SelectedModel     string              `json:"selected_model,omitempty"`

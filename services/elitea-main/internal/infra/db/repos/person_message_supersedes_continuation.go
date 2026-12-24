@@ -97,7 +97,7 @@ LEFT JOIN elitea_runtime.agent_execution_jobs AS binding
 LEFT JOIN elitea_runtime.execution_jobs AS job
   ON job.execution_id = binding.execution_id AND job.generation = binding.generation
  AND job.capability_id = binding.capability_id
-WHERE conversation.uuid = $1::uuid AND response.is_streaming
+WHERE conversation.id = $1::uuid AND response.is_streaming
   AND NOT EXISTS (
       SELECT 1 FROM chat_message_group AS newer
       WHERE newer.conversation_id = response.conversation_id AND newer.reply_to_id IS NOT NULL

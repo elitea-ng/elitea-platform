@@ -4,13 +4,13 @@ import (
 	"context"
 	"reflect"
 	"sort"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/entityfolders"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -190,14 +190,14 @@ func TestSkillsRepoPostgres_ListPutsTheCallersPinsFirst(t *testing.T) {
 	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 20*time.Second)
 	defer cancel()
 
-	var gammaID int
+	var gammaID objectids.ObjectID
 	for _, name := range []string{"Alpha", "Beta", "Gamma"} {
 		created, err := repo.Create(ctx, "1", skills.Skill{AuthorID: 1, Name: name})
 		if err != nil {
 			t.Fatalf("create %q: %v", name, err)
 		}
 		if name == "Gamma" {
-			if gammaID, err = strconv.Atoi(created.ID); err != nil {
+			if gammaID, err = objectids.ParseObjectID(created.ID); err != nil {
 				t.Fatal(err)
 			}
 		}
