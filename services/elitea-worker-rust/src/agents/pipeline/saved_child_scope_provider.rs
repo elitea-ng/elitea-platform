@@ -1185,7 +1185,12 @@ mod tests {
             version_id: ApplicationVersionId::from_test_number(20),
             frozen_definition_sha256: "11".repeat(32),
         };
-        let mut agent_owner = SavedChildHttpOwner::new(30, 40, &[0x33; 32], BTreeSet::new());
+        let mut agent_owner = SavedChildHttpOwner::new(
+            ApplicationId::from_test_number(30),
+            ApplicationVersionId::from_test_number(40),
+            &[0x33; 32],
+            BTreeSet::new(),
+        );
         agent_owner.push_saved_agent_member("helper_agent".to_owned(), &[0x77; 32]);
         let parent_provider: Arc<dyn SavedChildScopeProvider> = Arc::new(
             RegisteredSavedChildScopeProvider::for_fanout_saved_child_pipeline(
@@ -1205,8 +1210,8 @@ mod tests {
         );
 
         let tool_owner = SavedChildHttpOwner::new(
-            50,
-            60,
+            ApplicationId::from_test_number(50),
+            ApplicationVersionId::from_test_number(60),
             &[0x44; 32],
             BTreeSet::from(["enrich_fx".to_owned()]),
         );
@@ -1415,21 +1420,31 @@ mod tests {
 
     #[test]
     fn saved_child_http_owner_requested_purposes_matches_action_kinds() {
-        let http_only = SavedChildHttpOwner::new(10, 20, &[0x11; 32], BTreeSet::from(["h".into()]))
-            .with_action_kinds(true, false);
+        let http_only = SavedChildHttpOwner::new(
+            ApplicationId::from_test_number(10),
+            ApplicationVersionId::from_test_number(20),
+            &[0x11; 32],
+            BTreeSet::from(["h".into()]),
+        )
+        .with_action_kinds(true, false);
         assert_eq!(
             http_only.requested_purposes(),
             vec![SavedChildPurpose::NestedHttp]
         );
-        let db_only = SavedChildHttpOwner::new(10, 20, &[0x11; 32], BTreeSet::from(["d".into()]))
-            .with_action_kinds(false, true);
+        let db_only = SavedChildHttpOwner::new(
+            ApplicationId::from_test_number(10),
+            ApplicationVersionId::from_test_number(20),
+            &[0x11; 32],
+            BTreeSet::from(["d".into()]),
+        )
+        .with_action_kinds(false, true);
         assert_eq!(
             db_only.requested_purposes(),
             vec![SavedChildPurpose::NestedDb]
         );
         let both = SavedChildHttpOwner::new(
-            10,
-            20,
+            ApplicationId::from_test_number(10),
+            ApplicationVersionId::from_test_number(20),
             &[0x11; 32],
             BTreeSet::from(["h".into(), "d".into()]),
         )
@@ -1443,8 +1458,13 @@ mod tests {
     #[test]
     fn saved_child_http_owner_requested_purposes_covers_all_six_purposes_minimal_privilege() {
         let base = || {
-            SavedChildHttpOwner::new(10, 20, &[0x11; 32], BTreeSet::new())
-                .with_action_kinds(false, false)
+            SavedChildHttpOwner::new(
+                ApplicationId::from_test_number(10),
+                ApplicationVersionId::from_test_number(20),
+                &[0x11; 32],
+                BTreeSet::new(),
+            )
+            .with_action_kinds(false, false)
         };
         assert_eq!(
             base().requested_purposes(),
@@ -1495,10 +1515,14 @@ mod tests {
     #[tokio::test]
     async fn root_agent_provider_picks_longest_matching_member_path_for_same_named_nested_agents() {
         let registrar = Arc::new(RecordingRegistrar::new(0x77));
-        let mut owner =
-            SavedChildHttpOwner::new(10, 20, &[0x11; 32], BTreeSet::from(["step_a".to_owned()]))
-                .with_action_kinds(false, false)
-                .with_code_capabilities(true, false, false, false);
+        let mut owner = SavedChildHttpOwner::new(
+            ApplicationId::from_test_number(10),
+            ApplicationVersionId::from_test_number(20),
+            &[0x11; 32],
+            BTreeSet::from(["step_a".to_owned()]),
+        )
+        .with_action_kinds(false, false)
+        .with_code_capabilities(true, false, false, false);
         owner.push_member_spec(SavedChildMemberSpec {
             member_path: "delegate".to_owned(),
             frozen_definition_sha256: "22".repeat(32),
@@ -1532,8 +1556,8 @@ mod tests {
     async fn masked_fanout_member_denies_visit_while_unmasked_parent_allows_registration() {
         let registrar = Arc::new(RecordingRegistrar::new(0x88));
         let mut owner = SavedChildHttpOwner::new(
-            10,
-            20,
+            ApplicationId::from_test_number(10),
+            ApplicationVersionId::from_test_number(20),
             &[0x11; 32],
             BTreeSet::from(["per_batch".to_owned()]),
         )

@@ -153,7 +153,13 @@ mod tests {
     use super::*;
     #[test]
     fn provenance_cannot_cross_scope_or_accept_forged_runtime_and_volume() {
-        let scope = JobScope::new("tenant".into(), 7, [1; 32], [2; 32]).unwrap();
+        let scope = JobScope::new(
+            "tenant".into(),
+            ProjectId::from_test_number(7),
+            [1; 32],
+            [2; 32],
+        )
+        .unwrap();
         let job = scope.runtime_identity().unwrap();
         let base = WorkspaceRuntimeReceipt {
             revision: 1,

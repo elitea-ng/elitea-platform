@@ -17,13 +17,15 @@ use elitea_agent_runtime::delegation::{
     DelegationGrant, DelegationPolicy, DelegationScope, EdgeKey, EdgeKind, GrantSet, NarrowingMode,
     PrincipalBound, PrincipalToolkit,
 };
+use elitea_object_ids::ToolkitId;
+use elitea_object_ids::{ApplicationId, ApplicationVersionId};
 use std::collections::BTreeMap;
 
 const BATCH_URL: &str = "https://mcp.example.invalid/v1/mcp";
 const UNUSED_URL: &str = "https://unused.mcp.example.invalid/mcp";
 
 fn mcp_toolkit_at(id: u64, name: &str, url: &str) -> Value {
-    json!({"id": id, "type": "mcp", "toolkit_name": name,
+    json!({"id": ToolkitId::from_test_number(u128::from(id)), "type": "mcp", "toolkit_name": name,
         "settings": {"url": url, "headers": null,
             "client_id": null, "client_secret": null, "scopes": null, "timeout": 30,
             "selected_tools": ["get_issues", "echo", "reverse"], "enable_caching": true,
@@ -431,9 +433,9 @@ fn assert_refused_with_notice_from(
         .unwrap_or_else(|| panic!("no delegation notice: {}", describe(error)));
     let node = graph_path.rsplit('/').next().unwrap_or_default();
     assert_eq!(notice.event, "delegation_refused", "{}", describe(error));
-    let mut edge = json!({"callee_name": node, "kind": "pipeline_node", "callee_id": 3});
+    let mut edge = json!({"callee_name": node, "kind": "pipeline_node", "callee_id": ApplicationId::from_test_number(3)});
     if let Some(caller) = caller {
-        edge["caller_id"] = json!(caller);
+        edge["caller_id"] = json!(ApplicationId::from_test_number(u128::from(caller)));
     }
     assert_eq!(
         notice.value,
@@ -1069,8 +1071,8 @@ fn grant_of(callee: u64, tools: &[&str]) -> (EdgeKey, DelegationGrant) {
     let set = GrantSet::from_tools(&[batch_with(tools)]);
     let grant = DelegationGrant::new(41, set.digest(), set).expect("an approved grant");
     let edge = EdgeKey {
-        caller: ROOT_ID,
-        callee,
+        caller: ApplicationId::from_test_number(u128::from(ROOT_ID)),
+        callee: ApplicationId::from_test_number(u128::from(callee)),
         kind: EdgeKind::PipelineChild,
     };
     (edge, grant)
@@ -1080,7 +1082,10 @@ fn grant_of(callee: u64, tools: &[&str]) -> (EdgeKey, DelegationGrant) {
 fn granted(mode: NarrowingMode, grants: Vec<(EdgeKey, DelegationGrant)>) -> DelegationPolicy {
     DelegationPolicy::new(DEFAULT_DEPTH, mode, [])
         .expect("policy")
-        .with_grants(ROOT_ID, grants)
+        .with_grants(
+            Some(ApplicationId::from_test_number(u128::from(ROOT_ID))),
+            grants,
+        )
         .expect("grants")
 }
 
@@ -1089,11 +1094,11 @@ fn principal() -> PrincipalBound {
     PrincipalBound::new(
         [
             PrincipalToolkit {
-                id: 92,
+                id: ToolkitId::from_test_number(92),
                 tools: None,
             },
             PrincipalToolkit {
-                id: 93,
+                id: ToolkitId::from_test_number(93),
                 tools: None,
             },
         ],
@@ -1166,7 +1171,10 @@ async fn with_only_pending_grants_pipeline_root_refusals_name_the_root_caller() 
     );
     let policy = granted(NarrowingMode::Enforce, Vec::new());
     assert!(policy.grants_enforced());
-    assert_eq!(policy.root_application_id(), ROOT_ID);
+    assert_eq!(
+        policy.root_application_id(),
+        Some(ApplicationId::from_test_number(u128::from(ROOT_ID)))
+    );
     let Err(agent_error) = agent_fixture
         .assembler
         .assemble(under(&agent_request, policy.clone()))
@@ -1397,7 +1405,7 @@ fn delegated(scope: &DelegationScope, callee: &[Value]) -> (Result<String, Strin
     let mut tools = callee.to_vec();
     let outcome = scope
         .delegate_edge(
-            Some(3),
+            Some(ApplicationId::from_test_number(3)),
             &mut tools,
             &std::collections::BTreeSet::new(),
             &elitea_agent_runtime::egress::PublicPolicy::Open,
@@ -1544,13 +1552,13 @@ fn a_pipeline_roots_own_credentials_stay_within_the_principal() {
 #[test]
 fn fu353_delegation_refuses_ungranted_or_hidden_nested_artifact_and_memory_toolkits() {
     let artifact_kit = json!({
-        "id": 50,
+        "id": ToolkitId::from_test_number(50),
         "type": "artifact",
         "toolkit_name": "docs_kit",
         "settings": {"bucket": "docs", "selected_tools": ["list_files", "read_file"]}
     });
     let memory_kit = json!({
-        "id": 51,
+        "id": ToolkitId::from_test_number(51),
         "type": "memory",
         "toolkit_name": "notes_mem",
         "settings": {"namespace": "notes", "selected_tools": ["manage_memory", "search_memory"]}
@@ -1558,11 +1566,11 @@ fn fu353_delegation_refuses_ungranted_or_hidden_nested_artifact_and_memory_toolk
     let principal_with_both = PrincipalBound::new(
         [
             PrincipalToolkit {
-                id: 50,
+                id: ToolkitId::from_test_number(50),
                 tools: None,
             },
             PrincipalToolkit {
-                id: 51,
+                id: ToolkitId::from_test_number(51),
                 tools: None,
             },
         ],
@@ -1627,7 +1635,7 @@ fn fu353_delegation_refuses_ungranted_or_hidden_nested_artifact_and_memory_toolk
 #[tokio::test(flavor = "current_thread")]
 async fn fu353_nested_saved_pipeline_runs_pinned_artifact_toolkit_node() {
     let artifact_kit = json!({
-        "id": 50,
+        "id": ToolkitId::from_test_number(50),
         "type": "artifact",
         "toolkit_name": "docs_kit",
         "settings": {"bucket": "docs", "selected_tools": ["list_files"]}
@@ -1792,8 +1800,14 @@ async fn fu353_nested_agent_memory_binds_target_scoped_tools_and_excludes_builde
     let calls = fix.memory_calls.lock().expect("memory calls").clone();
     assert_eq!(calls.len(), 1, "{calls:?}");
     assert_eq!(calls[0].0, "agent-memory/remember");
-    assert_eq!(calls[0].1["target_application_id"], 3);
-    assert_eq!(calls[0].1["target_version_id"], 4);
+    assert_eq!(
+        calls[0].1["target_application_id"],
+        ApplicationId::from_test_number(3).to_string()
+    );
+    assert_eq!(
+        calls[0].1["target_version_id"],
+        ApplicationVersionId::from_test_number(4).to_string()
+    );
 
     // `write: "off"` binds `recall` only.
     let ro_versions = BTreeMap::from([(
@@ -1857,7 +1871,7 @@ impl McpConnector for ShadowConnector {
 
 fn shadow_mcp_kit(toolkit_name: &str, tool_name: &str) -> Value {
     json!({
-        "id": 92,
+        "id": ToolkitId::from_test_number(92),
         "type": "mcp",
         "toolkit_name": toolkit_name,
         "settings": {
@@ -2040,8 +2054,14 @@ async fn fu353_nested_attachment_read_taints_subsequent_remember_write() {
     let calls = fix.memory_calls.lock().expect("memory calls").clone();
     assert_eq!(calls.len(), 1, "{calls:?}");
     assert_eq!(calls[0].0, "agent-memory/remember");
-    assert_eq!(calls[0].1["target_application_id"], 3);
-    assert_eq!(calls[0].1["target_version_id"], 4);
+    assert_eq!(
+        calls[0].1["target_application_id"],
+        ApplicationId::from_test_number(3).to_string()
+    );
+    assert_eq!(
+        calls[0].1["target_version_id"],
+        ApplicationVersionId::from_test_number(4).to_string()
+    );
     assert_eq!(
         calls[0].1["from_tool_output"], true,
         "read_attachment must record untrusted-read taint before remember"

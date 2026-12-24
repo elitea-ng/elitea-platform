@@ -2,6 +2,7 @@
 //! disposable PG18 fixture, like the workspace receipt tests.
 use super::*;
 use crate::state::postgres_session_tests::IsolatedPostgres;
+use elitea_object_ids::ProjectId;
 use std::time::Duration;
 
 async fn database(with_column: bool) -> IsolatedPostgres {
@@ -55,7 +56,13 @@ async fn database(with_column: bool) -> IsolatedPostgres {
 }
 
 async fn dispatched(ledger: &JobLedger, tag: u8) -> (JobScope, JobLease) {
-    let scope = JobScope::new("detail-fixture".into(), 7, [tag; 32], [tag + 1; 32]).unwrap();
+    let scope = JobScope::new(
+        "detail-fixture".into(),
+        ProjectId::from_test_number(7),
+        [tag; 32],
+        [tag + 1; 32],
+    )
+    .unwrap();
     ledger.reserve(&scope).await.unwrap();
     let lease = ledger
         .claim(&scope, "owner".into(), 60)

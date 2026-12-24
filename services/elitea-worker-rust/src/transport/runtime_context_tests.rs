@@ -1062,8 +1062,8 @@ async fn nested_agent_memory_requests_carry_target_and_handle_old_main_skew() {
                 content: "Nested note.".to_owned(),
                 about_user: false,
                 from_tool_output: false,
-                target_application_id: Some(77),
-                target_version_id: Some(88),
+                target_application_id: Some(ApplicationId::from_test_number(77)),
+                target_version_id: Some(ApplicationVersionId::from_test_number(88)),
             },
         )
         .await
@@ -1071,8 +1071,14 @@ async fn nested_agent_memory_requests_carry_target_and_handle_old_main_skew() {
     {
         let captured = captured.lock().expect("captured");
         let body: serde_json::Value = serde_json::from_slice(&captured[0].body).unwrap();
-        assert_eq!(body["target_application_id"], 77);
-        assert_eq!(body["target_version_id"], 88);
+        assert_eq!(
+            body["target_application_id"],
+            ApplicationId::from_test_number(77).to_string()
+        );
+        assert_eq!(
+            body["target_version_id"],
+            ApplicationVersionId::from_test_number(88).to_string()
+        );
     }
 
     // Old Main with DisallowUnknownFields answers InvalidArgument; client
@@ -1091,8 +1097,8 @@ async fn nested_agent_memory_requests_carry_target_and_handle_old_main_skew() {
             &AgentMemoryRecallRequest {
                 query: "note".to_owned(),
                 limit: 5,
-                target_application_id: Some(77),
-                target_version_id: Some(88),
+                target_application_id: Some(ApplicationId::from_test_number(77)),
+                target_version_id: Some(ApplicationVersionId::from_test_number(88)),
             },
         )
         .await

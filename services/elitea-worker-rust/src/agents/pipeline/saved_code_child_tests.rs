@@ -5,8 +5,8 @@ use super::*;
 
 fn owner() -> Arc<SavedCodeOwner> {
     Arc::new(SavedCodeOwner::new(
-        23,
-        29,
+        ApplicationId::from_test_number(23),
+        ApplicationVersionId::from_test_number(29),
         &[0xab; 32],
         BTreeSet::from(["validate".to_owned(), "normalize".to_owned()]),
     ))

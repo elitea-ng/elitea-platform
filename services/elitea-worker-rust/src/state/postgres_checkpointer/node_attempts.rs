@@ -544,6 +544,7 @@ pub(in crate::state) fn session_db_session_journal(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use elitea_object_ids::ProjectId;
 
     #[test]
     fn validate_pipeline_tool_call_threads_enforces_owner_prefix_traversal_and_bounds() {
@@ -646,8 +647,8 @@ mod tests {
     fn fanout_sibling_journals_are_isolated_per_child_thread() {
         let auth = CheckpointWriterAuthority::new(
             "tenant-1".to_owned(),
-            7,
-            7,
+            ProjectId::from_test_number(7),
+            ProjectId::from_test_number(7),
             crate::state::postgres_checkpointer::APPLICATION_CAPABILITY_ID,
             [0x11; 32],
             "p1:Z8y5h_dA4WoUJhoL5KeWzytJ6KsEHvKFo9OBSMzxW6Q".to_owned(),
@@ -710,8 +711,8 @@ mod tests {
     fn db_session_journal_thread_id_isolates_siblings_and_loop_visits() {
         let auth = CheckpointWriterAuthority::new(
             "tenant-1".to_owned(),
-            7,
-            7,
+            ProjectId::from_test_number(7),
+            ProjectId::from_test_number(7),
             crate::state::postgres_checkpointer::APPLICATION_CAPABILITY_ID,
             [0x11; 32],
             "p1:Z8y5h_dA4WoUJhoL5KeWzytJ6KsEHvKFo9OBSMzxW6Q".to_owned(),

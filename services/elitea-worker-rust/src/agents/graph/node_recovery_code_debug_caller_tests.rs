@@ -285,7 +285,7 @@ async fn real_remote_changed_dispatch_or_config_is_denied_before_visit_or_debug_
 async fn workspace_activation_preserves_visit_debug_and_typed_preparation_refusal() {
     for recovering in [false, true] {
         let yaml = format!(
-            "entry_point: code\nstate:\n  count: int\n  value: int\n  private: str\nnodes:\n  - id: code\n    type: code\n    language: rust\n    code: 'pub fn main(){{}}'\n    dependencies: |\n      [dependencies]\n      itoa = '1'\n    input: [value]\n    output: [count]\n    debug: true\n    workspace:\n      toolkit_id: 12\n      toolkit_reference_sha256: '{}'\n      repository_id: '123'\n      commit: '{}'\n      mode: read\n      include: [src]\n    transition: END\n",
+            "entry_point: code\nstate:\n  count: int\n  value: int\n  private: str\nnodes:\n  - id: code\n    type: code\n    language: rust\n    code: 'pub fn main(){{}}'\n    dependencies: |\n      [dependencies]\n      itoa = '1'\n    input: [value]\n    output: [count]\n    debug: true\n    workspace:\n      toolkit_id: '00000000-0000-0000-0000-000000000012'\n      toolkit_reference_sha256: '{}'\n      repository_id: '123'\n      commit: '{}'\n      mode: read\n      include: [src]\n    transition: END\n",
             "1".repeat(64),
             "2".repeat(40),
         );

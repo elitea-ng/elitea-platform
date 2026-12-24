@@ -1,5 +1,6 @@
 //! Contract tests for the native Anthropic adapter on the Elitea channel.
 use super::anthropic_facade::anthropic_message_for_test;
+use elitea_object_ids::ProjectId;
 
 use adk_rust::{
     Content, ErrorCategory, FunctionResponseData, GenerateContentConfig, LlmRequest, Part,
@@ -58,7 +59,11 @@ async fn native_auto_adapts_output_and_preserves_thinking_floor_before_compactio
         )
         .unwrap();
         let bound = client
-            .bind_anthropic_ordinary(&ClaimScopedEliteaContext::fixture(17, TOKEN), 17, settings)
+            .bind_anthropic_ordinary(
+                &ClaimScopedEliteaContext::fixture(17, TOKEN),
+                ProjectId::from_test_number(17),
+                settings,
+            )
             .unwrap();
         let mut input = request(model, effort.is_none().then_some(0.7));
         input.config.as_mut().unwrap().max_output_tokens = None;
@@ -126,8 +131,11 @@ fn native_anthropic_rejects_an_unresolved_automatic_limit() {
     let mut settings = invocation(MODEL, None);
     settings.max_tokens = None;
     assert!(matches!(
-        client
-            .bind_anthropic_ordinary(&ClaimScopedEliteaContext::fixture(17, TOKEN), 17, settings,),
+        client.bind_anthropic_ordinary(
+            &ClaimScopedEliteaContext::fixture(17, TOKEN),
+            ProjectId::from_test_number(17),
+            settings,
+        ),
         Err(super::openai_compatible_facade::ModelFacadeError::InvalidInvocation)
     ));
 }
@@ -233,7 +241,7 @@ fn only_contract_execution_ids_are_bound() {
     let bind = |execution_id: &str| {
         client.bind_anthropic_ordinary(
             &ClaimScopedEliteaContext::fixture_with_execution_id(17, TOKEN, execution_id),
-            23,
+            ProjectId::from_test_number(23),
             invocation(MODEL, None),
         )
     };
@@ -259,7 +267,7 @@ async fn distinct_execution_ids_produce_distinct_execution_id_headers() {
                 TOKEN,
                 "callback-6f1c2d4e-8a7b-4c3d-9e2f-1a2b3c4d5e6f",
             ),
-            23,
+            ProjectId::from_test_number(23),
             invocation(MODEL, Some(ModelReasoningEffort::Medium)),
         )
         .expect("native Anthropic model with a distinct execution id");
@@ -296,7 +304,7 @@ async fn native_messages_request_preserves_cache_thinking_identity_and_completio
     let bound = client
         .bind_anthropic_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            23,
+            ProjectId::from_test_number(23),
             invocation(MODEL, Some(ModelReasoningEffort::Medium)),
         )
         .expect("native Anthropic model");
@@ -423,7 +431,7 @@ async fn empty_system_instruction_is_omitted_from_anthropic_request() {
     let bound = client
         .bind_anthropic_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             invocation,
         )
         .expect("bound model without a system instruction");
@@ -474,7 +482,7 @@ async fn native_tool_history_round_trip(retire_tool: bool) {
     let bound = client
         .bind_anthropic_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             invocation(MODEL, None),
         )
         .expect("native model");
@@ -538,7 +546,7 @@ async fn native_tool_history_round_trip(retire_tool: bool) {
         let bound = client
             .bind_anthropic_ordinary(
                 &ClaimScopedEliteaContext::fixture(17, TOKEN),
-                17,
+                ProjectId::from_test_number(17),
                 invocation(MODEL, None),
             )
             .unwrap();
@@ -594,7 +602,7 @@ async fn current_anthropic_models_reject_explicit_sampling_before_network_io() {
         let bound = client
             .bind_anthropic_ordinary(
                 &ClaimScopedEliteaContext::fixture(17, TOKEN),
-                17,
+                ProjectId::from_test_number(17),
                 invocation(model, None),
             )
             .expect("bound native Anthropic model");
@@ -672,7 +680,11 @@ async fn adaptive_and_disabled_reasoning_follow_provider_contracts() {
         let mut settings = invocation(model, effort);
         settings.temperature = temperature;
         let bound = client
-            .bind_anthropic_ordinary(&ClaimScopedEliteaContext::fixture(17, TOKEN), 17, settings)
+            .bind_anthropic_ordinary(
+                &ClaimScopedEliteaContext::fixture(17, TOKEN),
+                ProjectId::from_test_number(17),
+                settings,
+            )
             .expect("native model");
         drain(
             bound
@@ -742,7 +754,7 @@ async fn event_name_order_tool_and_citation_surfaces_fail_closed() {
         let bound = client
             .bind_anthropic_ordinary(
                 &ClaimScopedEliteaContext::fixture(17, TOKEN),
-                17,
+                ProjectId::from_test_number(17),
                 invocation(MODEL, None),
             )
             .expect("bound native model");
@@ -787,7 +799,7 @@ async fn terminal_is_withheld_until_message_stop_and_clean_body_end() {
         let bound = client
             .bind_anthropic_ordinary(
                 &ClaimScopedEliteaContext::fixture(17, TOKEN),
-                17,
+                ProjectId::from_test_number(17),
                 invocation(MODEL, None),
             )
             .expect("bound native model");
@@ -818,7 +830,11 @@ async fn native_credential_and_completion_are_single_use() {
     let mut one_turn = invocation(MODEL, None);
     one_turn.max_model_turns = 1;
     let bound = client
-        .bind_anthropic_ordinary(&ClaimScopedEliteaContext::fixture(17, TOKEN), 17, one_turn)
+        .bind_anthropic_ordinary(
+            &ClaimScopedEliteaContext::fixture(17, TOKEN),
+            ProjectId::from_test_number(17),
+            one_turn,
+        )
         .expect("bound native model");
     drain(
         bound
@@ -851,7 +867,7 @@ async fn authoritative_instruction_content_joins_anthropic_system_blocks() {
     let bound = client
         .bind_anthropic_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             invocation(MODEL, None),
         )
         .unwrap();
@@ -896,7 +912,7 @@ async fn a_left_out_tool_notice_joins_anthropic_system_blocks() {
     let bound = client
         .bind_anthropic_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             invocation(MODEL, None),
         )
         .unwrap();
@@ -945,7 +961,7 @@ async fn a_blank_or_mixed_context_note_is_never_an_anthropic_message_block() {
     let bound = client
         .bind_anthropic_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             invocation(MODEL, None),
         )
         .unwrap();
@@ -1045,7 +1061,7 @@ async fn full_request_context_budget_refuses_each_input_component_before_network
         let bound = client
             .bind_anthropic_ordinary(
                 &ClaimScopedEliteaContext::fixture(17, TOKEN),
-                17,
+                ProjectId::from_test_number(17),
                 invocation,
             )
             .unwrap();
@@ -1092,7 +1108,7 @@ async fn context_measurement_matches_dispatched_body_without_spending_turns() {
     let bound = client
         .bind_anthropic_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             invocation,
         )
         .unwrap();
@@ -1166,7 +1182,11 @@ async fn context_reservation_matches_native_reasoning_output_on_the_wire() {
         )
         .unwrap();
         let bound = client
-            .bind_anthropic_ordinary(&ClaimScopedEliteaContext::fixture(17, TOKEN), 17, settings)
+            .bind_anthropic_ordinary(
+                &ClaimScopedEliteaContext::fixture(17, TOKEN),
+                ProjectId::from_test_number(17),
+                settings,
+            )
             .unwrap();
         let mut input = request(model, effort.is_none().then_some(0.7));
         input.config.as_mut().unwrap().max_output_tokens =
@@ -1211,7 +1231,11 @@ async fn reasoning_output_cannot_exceed_model_or_combined_capacity() {
         )
         .unwrap();
         let bound = client
-            .bind_anthropic_ordinary(&ClaimScopedEliteaContext::fixture(17, TOKEN), 17, settings)
+            .bind_anthropic_ordinary(
+                &ClaimScopedEliteaContext::fixture(17, TOKEN),
+                ProjectId::from_test_number(17),
+                settings,
+            )
             .unwrap();
         let mut input = request(MODEL, None);
         if text_bytes > 0 {
@@ -1251,7 +1275,7 @@ async fn adk_summaries_are_complete_and_isolated_from_the_chat_binding() {
     let bound = client
         .bind_anthropic_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             invocation,
         )
         .unwrap();
@@ -1361,7 +1385,11 @@ async fn summary_reserves_its_own_output_without_changing_chat_controls() {
         )
         .unwrap();
         let bound = client
-            .bind_anthropic_ordinary(&ClaimScopedEliteaContext::fixture(17, TOKEN), 17, settings)
+            .bind_anthropic_ordinary(
+                &ClaimScopedEliteaContext::fixture(17, TOKEN),
+                ProjectId::from_test_number(17),
+                settings,
+            )
             .unwrap();
         let summarizer = LlmEventSummarizer::new(bound.summarization_model().unwrap());
         let mut event = Event::new("summary-budget");
@@ -1422,7 +1450,11 @@ async fn oversized_summary_refuses_dispatch_without_spending_a_chat_turn() {
     )
     .unwrap();
     let bound = client
-        .bind_anthropic_ordinary(&ClaimScopedEliteaContext::fixture(17, TOKEN), 17, settings)
+        .bind_anthropic_ordinary(
+            &ClaimScopedEliteaContext::fixture(17, TOKEN),
+            ProjectId::from_test_number(17),
+            settings,
+        )
         .unwrap();
     let summarizer = LlmEventSummarizer::new(bound.summarization_model().unwrap());
     let mut event = Event::new("summary-budget");
@@ -1462,7 +1494,7 @@ async fn adk_summary_rejects_truncation_and_stream_failure_after_text() {
         let bound = client
             .bind_anthropic_ordinary(
                 &ClaimScopedEliteaContext::fixture(17, TOKEN),
-                17,
+                ProjectId::from_test_number(17),
                 invocation(MODEL, None),
             )
             .unwrap();
@@ -1495,7 +1527,7 @@ async fn native_summary_evidence_repair_uses_constrained_schema() {
     let bound = client
         .bind_anthropic_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             invocation(MODEL, None),
         )
         .unwrap();
@@ -1544,7 +1576,7 @@ async fn output_limited_completion_allows_next_segment_but_not_duplicate_final()
     let bound = client
         .bind_anthropic_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            23,
+            ProjectId::from_test_number(23),
             invocation(MODEL, Some(ModelReasoningEffort::Medium)),
         )
         .unwrap();
@@ -1582,7 +1614,7 @@ async fn discarded_unaccepted_completion_can_be_replaced_but_consumed_cannot() {
     let bound = client
         .bind_anthropic_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            23,
+            ProjectId::from_test_number(23),
             invocation(MODEL, Some(ModelReasoningEffort::Medium)),
         )
         .unwrap();
@@ -1689,7 +1721,7 @@ async fn native_budget_refusal_names_the_refusing_scope() {
         let bound = client
             .bind_anthropic_ordinary(
                 &ClaimScopedEliteaContext::fixture(17, TOKEN),
-                17,
+                ProjectId::from_test_number(17),
                 invocation(MODEL, None),
             )
             .expect("native Anthropic model");
@@ -1765,7 +1797,7 @@ async fn an_earlier_turns_thinking_is_not_replayed_but_the_loops_is() {
     let bound = client
         .bind_anthropic_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             invocation(MODEL, None),
         )
         .expect("native Anthropic model");
@@ -1852,7 +1884,7 @@ async fn a_steering_message_keeps_the_loops_signed_thinking() {
     let bound = client
         .bind_anthropic_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             invocation(MODEL, None),
         )
         .expect("native Anthropic model");
@@ -1973,7 +2005,7 @@ async fn an_unadmitted_tool_use_after_streamed_text_ends_the_turn_cleanly() {
     let bound = client
         .bind_anthropic_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             invocation(MODEL, None),
         )
         .expect("bound native model");
@@ -2023,7 +2055,11 @@ async fn claude_opus_4_6_adaptive_thinking_defaults_display_summarized() {
     let mut inv = invocation("claude-opus-4-6", Some(ModelReasoningEffort::Auto));
     inv.reasoning = crate::agents::request::ModelReasoning::parse("budget", true);
     let bound = client
-        .bind_anthropic_ordinary(&ClaimScopedEliteaContext::fixture(17, TOKEN), 17, inv)
+        .bind_anthropic_ordinary(
+            &ClaimScopedEliteaContext::fixture(17, TOKEN),
+            ProjectId::from_test_number(17),
+            inv,
+        )
         .expect("bound opus-4-6");
     let _responses = drain(
         bound
@@ -2066,7 +2102,11 @@ async fn expanded_efforts_map_cleanly_for_adaptive_and_bounded_budget_models() {
         let mut inv = invocation("claude-opus-4-6", Some(effort));
         inv.reasoning = crate::agents::request::ModelReasoning::parse("budget", true);
         let bound = client
-            .bind_anthropic_ordinary(&ClaimScopedEliteaContext::fixture(17, TOKEN), 17, inv)
+            .bind_anthropic_ordinary(
+                &ClaimScopedEliteaContext::fixture(17, TOKEN),
+                ProjectId::from_test_number(17),
+                inv,
+            )
             .expect("bound");
         drain(
             bound
@@ -2103,7 +2143,11 @@ async fn expanded_efforts_map_cleanly_for_adaptive_and_bounded_budget_models() {
         inv.max_tokens = Some(1_000);
         inv.reasoning = crate::agents::request::ModelReasoning::parse("budget", false);
         let bound = client
-            .bind_anthropic_ordinary(&ClaimScopedEliteaContext::fixture(17, TOKEN), 17, inv)
+            .bind_anthropic_ordinary(
+                &ClaimScopedEliteaContext::fixture(17, TOKEN),
+                ProjectId::from_test_number(17),
+                inv,
+            )
             .expect("bound");
         let mut req = request("claude-3-7-sonnet", None);
         req.config.as_mut().unwrap().max_output_tokens = Some(1_000);
@@ -2146,7 +2190,11 @@ async fn expanded_efforts_map_cleanly_for_adaptive_and_bounded_budget_models() {
     .expect("context budget");
     clamp_inv.reasoning = crate::agents::request::ModelReasoning::parse("budget", false);
     let clamp_bound = clamp_client
-        .bind_anthropic_ordinary(&ClaimScopedEliteaContext::fixture(17, TOKEN), 17, clamp_inv)
+        .bind_anthropic_ordinary(
+            &ClaimScopedEliteaContext::fixture(17, TOKEN),
+            ProjectId::from_test_number(17),
+            clamp_inv,
+        )
         .expect("bound clamped");
     let mut clamp_req = request("claude-3-7-sonnet", None);
     clamp_req.config.as_mut().unwrap().max_output_tokens = None;
@@ -2185,7 +2233,7 @@ async fn a_stream_under_another_model_id_is_read() {
         let bound = client
             .bind_anthropic_ordinary(
                 &ClaimScopedEliteaContext::fixture(17, TOKEN),
-                17,
+                ProjectId::from_test_number(17),
                 invocation(MODEL, None),
             )
             .expect("bound native model");

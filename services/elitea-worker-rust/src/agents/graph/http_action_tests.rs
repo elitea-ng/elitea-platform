@@ -2181,8 +2181,8 @@ async fn saved_http_owner_forces_require_scope_ref_fail_closed_even_without_tool
         panic!("saved pipeline tool must never dispatch HTTP with scope_ref: None")
     });
     let owner = crate::agents::pipeline::saved_child_scope_provider::SavedChildHttpOwner::new(
-        31,
-        41,
+        ApplicationId::from_test_number(31),
+        ApplicationVersionId::from_test_number(41),
         &[0x44; 32],
         BTreeSet::from(["fetch_fx".to_owned()]),
     );
@@ -2264,8 +2264,8 @@ nodes:
     };
     let child_owner =
         crate::agents::pipeline::saved_child_scope_provider::SavedChildHttpOwner::new(
-            30,
-            40,
+            ApplicationId::from_test_number(30),
+            ApplicationVersionId::from_test_number(40),
             &[0x33; 32],
             BTreeSet::new(),
         )

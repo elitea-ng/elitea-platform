@@ -1,5 +1,6 @@
 //! Contract tests for the OpenAI-compatible facade and shared Elitea gateway transport.
 
+use elitea_object_ids::ProjectId;
 use std::convert::Infallible;
 use std::fmt::Write as _;
 use std::time::Duration;
@@ -69,7 +70,7 @@ async fn invalid_or_absent_usage_does_not_invent_counts_or_fail_the_answer() {
         let bound = client
             .bind_ordinary(
                 &ClaimScopedEliteaContext::fixture(17, TOKEN),
-                23,
+                ProjectId::from_test_number(23),
                 test_model_facade_invocation(),
             )
             .unwrap();
@@ -124,7 +125,7 @@ async fn provider_usage_survives_terminal_stream_without_adding_cached_tokens() 
         let bound = client
             .bind_ordinary(
                 &ClaimScopedEliteaContext::fixture(17, TOKEN),
-                23,
+                ProjectId::from_test_number(23),
                 test_model_facade_invocation(),
             )
             .unwrap();
@@ -189,7 +190,7 @@ async fn auto_output_uses_remaining_window_and_explicit_caps_stay_fixed() {
         let bound = client
             .bind_ordinary(
                 &ClaimScopedEliteaContext::fixture(17, TOKEN),
-                23,
+                ProjectId::from_test_number(23),
                 invocation,
             )
             .unwrap();
@@ -315,7 +316,7 @@ fn assert_exact_captured_request(request: &CapturedModelRequest) {
             .headers
             .get("x-project-id")
             .expect("billing project header"),
-        "17"
+        "00000000-0000-0000-0000-000000000017"
     );
     assert_eq!(
         request
@@ -375,7 +376,7 @@ async fn exact_sdk_request_and_fragmented_sse_are_preserved() {
     let bound = client
         .bind_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            23,
+            ProjectId::from_test_number(23),
             test_model_facade_invocation(),
         )
         .expect("bound model");
@@ -441,7 +442,7 @@ async fn matching_reasoning_aliases_are_consumed_once_and_conflicts_fail() {
         let bound = client
             .bind_ordinary(
                 &ClaimScopedEliteaContext::fixture(17, TOKEN),
-                23,
+                ProjectId::from_test_number(23),
                 test_model_facade_invocation(),
             )
             .unwrap();
@@ -485,7 +486,7 @@ async fn automatic_max_tokens_omits_the_openai_wire_limit() {
     let bound = client
         .bind_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             invocation,
         )
         .expect("bound automatic-limit model");
@@ -535,7 +536,7 @@ fn only_contract_execution_ids_are_bound() {
     let bind = |execution_id: &str| {
         client.bind_ordinary(
             &ClaimScopedEliteaContext::fixture_with_execution_id(17, TOKEN, execution_id),
-            17,
+            ProjectId::from_test_number(17),
             test_model_facade_invocation(),
         )
     };
@@ -572,7 +573,7 @@ async fn distinct_execution_ids_produce_distinct_execution_id_headers() {
                 TOKEN,
                 "callback-6f1c2d4e-8a7b-4c3d-9e2f-1a2b3c4d5e6f",
             ),
-            17,
+            ProjectId::from_test_number(17),
             test_model_facade_invocation(),
         )
         .expect("bound model with a distinct execution id");
@@ -613,7 +614,7 @@ async fn empty_system_instruction_is_omitted_from_openai_messages() {
     let bound = client
         .bind_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             invocation,
         )
         .expect("bound model without a system instruction");
@@ -650,7 +651,7 @@ async fn large_system_instruction_reaches_openai_messages_intact() {
     let bound = client
         .bind_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             invocation,
         )
         .expect("bound model with large instructions");
@@ -688,7 +689,7 @@ async fn a_streamed_answer_in_history_reaches_the_provider_as_one_string() {
     let bound = client
         .bind_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             test_model_facade_invocation(),
         )
         .expect("bound model");
@@ -746,7 +747,7 @@ async fn every_system_content_merges_into_one_leading_instruction_message() {
         let bound = client
             .bind_ordinary(
                 &ClaimScopedEliteaContext::fixture(17, TOKEN),
-                17,
+                ProjectId::from_test_number(17),
                 invocation,
             )
             .expect("bound model");
@@ -844,7 +845,7 @@ async fn tool_history_round_trip(retire_tool: bool) {
     let bound = client
         .bind_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             test_model_facade_invocation(),
         )
         .expect("bound model");
@@ -911,7 +912,7 @@ async fn tool_history_round_trip(retire_tool: bool) {
         let bound = client
             .bind_ordinary(
                 &ClaimScopedEliteaContext::fixture(17, TOKEN),
-                17,
+                ProjectId::from_test_number(17),
                 test_model_facade_invocation(),
             )
             .unwrap();
@@ -961,7 +962,7 @@ async fn a_left_out_tool_notice_reaches_the_provider_as_instruction_text() {
     let bound = client
         .bind_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             test_model_facade_invocation(),
         )
         .expect("bound model");
@@ -1172,7 +1173,7 @@ async fn thinking_bodies(
     let bound = client
         .bind_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             invocation,
         )
         .expect("bound model");
@@ -1376,7 +1377,7 @@ async fn model_credential_and_completion_are_single_use() {
     let bound = client
         .bind_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             invocation,
         )
         .expect("bound model");
@@ -1412,7 +1413,7 @@ async fn request_profile_and_local_bounds_fail_before_network() {
         let bound = client
             .bind_ordinary(
                 &ClaimScopedEliteaContext::fixture(17, TOKEN),
-                17,
+                ProjectId::from_test_number(17),
                 test_model_facade_invocation(),
             )
             .expect("bound model");
@@ -1447,7 +1448,7 @@ async fn request_profile_and_local_bounds_fail_before_network() {
     let bound = client
         .bind_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             test_model_facade_invocation(),
         )
         .expect("bound model");
@@ -1498,7 +1499,7 @@ async fn provider_rejection_detail_is_bounded_and_stays_out_of_the_error() {
     let bound = client
         .bind_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             test_model_facade_invocation(),
         )
         .expect("bound model");
@@ -1575,7 +1576,7 @@ async fn status_metadata_and_transport_errors_are_stable_and_secret_safe() {
         let bound = client
             .bind_ordinary(
                 &ClaimScopedEliteaContext::fixture(17, TOKEN),
-                17,
+                ProjectId::from_test_number(17),
                 test_model_facade_invocation(),
             )
             .expect("bound model");
@@ -1597,7 +1598,7 @@ async fn status_metadata_and_transport_errors_are_stable_and_secret_safe() {
     let bound = client
         .bind_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             test_model_facade_invocation(),
         )
         .expect("bound model");
@@ -1635,7 +1636,7 @@ async fn response_metadata_and_header_timeout_are_dependency_failures() {
         let bound = client
             .bind_ordinary(
                 &ClaimScopedEliteaContext::fixture(17, TOKEN),
-                17,
+                ProjectId::from_test_number(17),
                 test_model_facade_invocation(),
             )
             .expect("bound model");
@@ -1653,7 +1654,7 @@ async fn response_metadata_and_header_timeout_are_dependency_failures() {
     let bound = client
         .bind_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             test_model_facade_invocation(),
         )
         .expect("bound model");
@@ -1695,7 +1696,7 @@ async fn sse_protocol_resource_and_tool_shapes_fail_closed() {
         let bound = client
             .bind_ordinary(
                 &ClaimScopedEliteaContext::fixture(17, TOKEN),
-                17,
+                ProjectId::from_test_number(17),
                 test_model_facade_invocation(),
             )
             .expect("bound model");
@@ -1732,7 +1733,7 @@ async fn sse_completion_event_count_and_stream_size_are_bounded() {
     let bound = client
         .bind_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             test_model_facade_invocation(),
         )
         .expect("bound model");
@@ -1757,7 +1758,7 @@ async fn sse_completion_event_count_and_stream_size_are_bounded() {
     let bound = client
         .bind_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             test_model_facade_invocation(),
         )
         .expect("bound model");
@@ -1783,7 +1784,7 @@ async fn sse_completion_event_count_and_stream_size_are_bounded() {
     let bound = client
         .bind_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             test_model_facade_invocation(),
         )
         .expect("bound model");
@@ -1809,7 +1810,7 @@ async fn idle_stream_and_trailers_fail_without_exposing_payloads() {
     let bound = client
         .bind_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             test_model_facade_invocation(),
         )
         .expect("bound model");
@@ -1836,7 +1837,7 @@ async fn idle_stream_and_trailers_fail_without_exposing_payloads() {
     let bound = client
         .bind_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             test_model_facade_invocation(),
         )
         .expect("bound model");
@@ -1865,7 +1866,7 @@ async fn o_series_role_and_configuration_boundaries_are_explicit() {
     let bound = client
         .bind_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             invocation,
         )
         .expect("o-series model");
@@ -1897,7 +1898,7 @@ async fn o_series_role_and_configuration_boundaries_are_explicit() {
     let bound = client
         .bind_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             disabled_reasoning,
         )
         .expect("disabled reasoning with temperature");
@@ -1926,7 +1927,7 @@ async fn o_series_role_and_configuration_boundaries_are_explicit() {
     assert!(matches!(
         client.bind_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             invalid_invocation,
         ),
         Err(ModelFacadeError::InvalidInvocation)
@@ -1934,7 +1935,7 @@ async fn o_series_role_and_configuration_boundaries_are_explicit() {
     assert!(matches!(
         client.bind_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            0,
+            ProjectId::default(),
             test_model_facade_invocation(),
         ),
         // #1292 round 4: a claim-side failure, not the model's.
@@ -1995,7 +1996,7 @@ async fn full_request_context_budget_refuses_each_input_component_before_network
         let bound = client
             .bind_ordinary(
                 &ClaimScopedEliteaContext::fixture(17, TOKEN),
-                17,
+                ProjectId::from_test_number(17),
                 invocation,
             )
             .unwrap();
@@ -2042,7 +2043,7 @@ async fn context_measurement_matches_dispatched_body_without_spending_turns() {
     let bound = client
         .bind_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             invocation,
         )
         .unwrap();
@@ -2093,7 +2094,7 @@ async fn adk_summaries_are_complete_and_isolated_from_the_chat_binding() {
     let bound = client
         .bind_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             invocation,
         )
         .unwrap();
@@ -2197,7 +2198,11 @@ async fn summary_reserves_its_own_output_without_changing_chat_controls() {
         )
         .unwrap();
         let bound = client
-            .bind_ordinary(&ClaimScopedEliteaContext::fixture(17, TOKEN), 17, settings)
+            .bind_ordinary(
+                &ClaimScopedEliteaContext::fixture(17, TOKEN),
+                ProjectId::from_test_number(17),
+                settings,
+            )
             .unwrap();
         let summarizer = LlmEventSummarizer::new(bound.summarization_model().unwrap());
         let mut event = Event::new("summary-budget");
@@ -2263,7 +2268,11 @@ async fn oversized_summary_refuses_dispatch_without_spending_a_chat_turn() {
         )
         .unwrap();
         let bound = client
-            .bind_ordinary(&ClaimScopedEliteaContext::fixture(17, TOKEN), 17, settings)
+            .bind_ordinary(
+                &ClaimScopedEliteaContext::fixture(17, TOKEN),
+                ProjectId::from_test_number(17),
+                settings,
+            )
             .unwrap();
         let summarizer = LlmEventSummarizer::new(bound.summarization_model().unwrap());
         let mut event = Event::new("summary-budget");
@@ -2299,7 +2308,7 @@ async fn adk_summary_rejects_truncation_and_stream_failure_after_text() {
         let bound = client
             .bind_ordinary(
                 &ClaimScopedEliteaContext::fixture(17, TOKEN),
-                17,
+                ProjectId::from_test_number(17),
                 test_model_facade_invocation(),
             )
             .unwrap();
@@ -2354,7 +2363,7 @@ async fn summary_evidence_repair_uses_native_enum_and_rejects_other_overrides() 
     let bound = client
         .bind_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             invocation,
         )
         .unwrap();
@@ -2401,7 +2410,7 @@ async fn output_limited_completion_allows_next_segment_but_not_duplicate_final()
     let bound = client
         .bind_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            23,
+            ProjectId::from_test_number(23),
             test_model_facade_invocation(),
         )
         .unwrap();
@@ -2449,7 +2458,7 @@ async fn discarded_unaccepted_completion_can_be_replaced_but_consumed_cannot() {
     let bound = client
         .bind_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            23,
+            ProjectId::from_test_number(23),
             test_model_facade_invocation(),
         )
         .unwrap();
@@ -2492,7 +2501,7 @@ async fn an_attached_image_is_sent_as_an_openai_image_part() {
     let bound = client
         .bind_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             test_model_facade_invocation(),
         )
         .expect("bound model");
@@ -2562,7 +2571,7 @@ async fn an_image_part_this_runtime_will_not_send_refuses_the_request() {
     let bound = client
         .bind_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             test_model_facade_invocation(),
         )
         .expect("bound model");
@@ -2610,7 +2619,7 @@ async fn every_contract_refusal_has_the_contract_code_and_retry_hint() {
         let bound = client
             .bind_ordinary(
                 &ClaimScopedEliteaContext::fixture(17, TOKEN),
-                17,
+                ProjectId::from_test_number(17),
                 test_model_facade_invocation(),
             )
             .expect("bound model");
@@ -2672,7 +2681,7 @@ async fn budget_refusal_names_the_refusing_scope_without_leaking_the_body() {
         let bound = client
             .bind_ordinary(
                 &ClaimScopedEliteaContext::fixture(17, TOKEN),
-                17,
+                ProjectId::from_test_number(17),
                 test_model_facade_invocation(),
             )
             .expect("bound model");
@@ -2716,7 +2725,7 @@ async fn oversized_budget_refusal_body_keeps_the_unscoped_refusal() {
     let bound = client
         .bind_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             test_model_facade_invocation(),
         )
         .expect("bound model");
@@ -2740,7 +2749,7 @@ async fn never_ending_budget_refusal_body_returns_the_unscoped_refusal_in_time()
     let bound = client
         .bind_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             test_model_facade_invocation(),
         )
         .expect("bound model");
@@ -2771,9 +2780,15 @@ async fn a_single_turn_binding_serves_one_request_and_leaves_agent_turns_alone()
     let context = ClaimScopedEliteaContext::fixture(17, TOKEN);
     let mut single = test_model_facade_invocation();
     single.max_model_turns = 1;
-    let internal = client.bind_ordinary(&context, 23, single).unwrap();
+    let internal = client
+        .bind_ordinary(&context, ProjectId::from_test_number(23), single)
+        .unwrap();
     let agent = client
-        .bind_ordinary(&context, 23, test_model_facade_invocation())
+        .bind_ordinary(
+            &context,
+            ProjectId::from_test_number(23),
+            test_model_facade_invocation(),
+        )
         .unwrap();
     let first = internal.generate_for_test(test_model_request("hi")).await;
     assert!(first.is_ok());
@@ -2807,7 +2822,7 @@ async fn pre_send_refusals_are_marked_by_the_facade_and_sent_calls_are_not() {
         let bound = client
             .bind_ordinary(
                 &ClaimScopedEliteaContext::fixture(17, TOKEN),
-                17,
+                ProjectId::from_test_number(17),
                 invocation,
             )
             .expect("bound model");
@@ -2948,7 +2963,7 @@ async fn a_chat_turn_streams_over_the_model_service() {
     let bound = client
         .bind_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            23,
+            ProjectId::from_test_number(23),
             test_model_facade_invocation(),
         )
         .expect("bound model");
@@ -2992,7 +3007,7 @@ async fn a_budget_refusal_over_the_model_service_reads_as_the_http_refusal() {
     let bound = client
         .bind_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             test_model_facade_invocation(),
         )
         .expect("bound model");
@@ -3017,7 +3032,7 @@ async fn an_earlier_turns_reasoning_is_not_replayed_but_the_loops_is() {
     let bound = client
         .bind_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            23,
+            ProjectId::from_test_number(23),
             test_model_facade_invocation(),
         )
         .expect("bound model");
@@ -3260,7 +3275,7 @@ async fn unadmitted_turn(
     let bound = client
         .bind_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             test_model_facade_invocation(),
         )
         .expect("bound model");
@@ -3401,7 +3416,7 @@ async fn gpt5_tool_turn_uses_responses_endpoint_and_emits_reasoning_summary_with
     let bound = client
         .bind_ordinary(
             &crate::transport::runtime_context::ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             invocation,
         )
         .expect("bound gpt-5.2");
@@ -3517,7 +3532,7 @@ async fn responses_tool_arguments_returned_as_json_text_reach_ask_user_typed() {
     let bound = client
         .bind_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             invocation,
         )
         .expect("bound gpt-5.6");
@@ -3583,7 +3598,7 @@ async fn gpt6_dot_prefixed_and_toolless_turns_route_to_responses_with_summary_an
     let bound = client
         .bind_ordinary(
             &crate::transport::runtime_context::ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             invocation,
         )
         .expect("bound gpt-6-luna");
@@ -3640,7 +3655,7 @@ async fn gpt6_dot_prefixed_and_toolless_turns_route_to_responses_with_summary_an
     let bound_chat = chat_client
         .bind_ordinary(
             &crate::transport::runtime_context::ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             chat_inv,
         )
         .expect("bound gpt-6-chat");
@@ -3725,7 +3740,7 @@ async fn gpt5_unset_effort_routes_to_responses_with_summary_auto_and_dedups_fall
         let bound = client
             .bind_ordinary(
                 &crate::transport::runtime_context::ClaimScopedEliteaContext::fixture(17, TOKEN),
-                17,
+                ProjectId::from_test_number(17),
                 invocation,
             )
             .expect("bound gpt-5.4");
@@ -3772,7 +3787,7 @@ async fn gpt5_unset_effort_routes_to_responses_with_summary_auto_and_dedups_fall
     let bound_fixed_off = fixed_off_client
         .bind_ordinary(
             &crate::transport::runtime_context::ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             fixed_off_inv,
         )
         .expect("bound fixed_off");
@@ -3856,7 +3871,7 @@ async fn gpt5_responses_thinking_before_and_after_tool_calls_across_levels_and_a
         let bound = client
             .bind_ordinary(
                 &crate::transport::runtime_context::ClaimScopedEliteaContext::fixture(17, TOKEN),
-                17,
+                ProjectId::from_test_number(17),
                 inv,
             )
             .expect("bound");
@@ -3945,7 +3960,7 @@ async fn gpt5_responses_thinking_before_and_after_tool_calls_across_levels_and_a
     let bound_on = client_on
         .bind_ordinary(
             &crate::transport::runtime_context::ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             auto_on,
         )
         .expect("bound auto_on");
@@ -4012,7 +4027,7 @@ async fn gpt5_responses_thinking_before_and_after_tool_calls_across_levels_and_a
     let bound_off = client_off
         .bind_ordinary(
             &crate::transport::runtime_context::ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             auto_off.clone(),
         )
         .expect("bound auto_off");
@@ -4040,7 +4055,7 @@ async fn gpt5_responses_thinking_before_and_after_tool_calls_across_levels_and_a
     let bound_off_recovery = client_off
         .bind_ordinary(
             &crate::transport::runtime_context::ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             auto_off,
         )
         .expect("bound auto_off_recovery");
@@ -4107,7 +4122,7 @@ async fn gpt5_unset_effort_omits_temperature_while_explicit_none_keeps_it() {
     let bound_unset = client
         .bind_ordinary(
             &crate::transport::runtime_context::ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             unset_inv,
         )
         .expect("bound unset");
@@ -4133,7 +4148,7 @@ async fn gpt5_unset_effort_omits_temperature_while_explicit_none_keeps_it() {
     let bound_none = client
         .bind_ordinary(
             &crate::transport::runtime_context::ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             none_inv,
         )
         .expect("bound none");
@@ -4196,7 +4211,7 @@ async fn gpt5_responses_deduplicates_multipart_summary_done_and_output_item_done
     let bound = client
         .bind_ordinary(
             &crate::transport::runtime_context::ClaimScopedEliteaContext::fixture(17, TOKEN),
-            17,
+            ProjectId::from_test_number(17),
             inv,
         )
         .expect("bound");
@@ -4248,7 +4263,7 @@ async fn malformed_tool_arguments_are_not_an_unreadable_provider_answer() {
         let bound = client
             .bind_ordinary(
                 &ClaimScopedEliteaContext::fixture(17, TOKEN),
-                17,
+                ProjectId::from_test_number(17),
                 test_model_facade_invocation(),
             )
             .expect("bound model");

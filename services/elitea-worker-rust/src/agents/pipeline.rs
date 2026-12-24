@@ -2932,7 +2932,7 @@ pub(super) async fn materialize_saved_pipeline_tool(
     tool_policy: Arc<ToolAdmissionPolicy>,
     fallback: &OrdinaryNoToolProfile,
     node_events: PipelineNodeEventSender,
-    identity: (u64, u64),
+    identity: (ApplicationId, ApplicationVersionId),
     project_id: Option<ProjectId>,
     model_scopes: ModelScopeSessions,
     code: Option<Arc<dyn super::graph::CodeSandboxRuntime>>,
@@ -3211,7 +3211,7 @@ fn composition_refusal(
     caller: &DelegationScope,
     admitted: &AdmittedSavedPipeline,
     egress: &elitea_agent_runtime::egress::RunEgress,
-    target_id: Option<u64>,
+    target_id: Option<ApplicationId>,
 ) -> Result<Option<RefusedDelegation>, NativeAgentAssemblyError> {
     let mut version = admitted.version.clone();
     match super::application_tools::narrow_version(
@@ -3264,7 +3264,7 @@ async fn admit_saved_pipeline_child(
     runtime_context: &ClaimBoundRuntimeContextAuthority,
     runtime: &PipelineApplicationRuntime<'_>,
     fallback: &OrdinaryNoToolProfile,
-    identity: (u64, u64),
+    identity: (ApplicationId, ApplicationVersionId),
     project_id: Option<ProjectId>,
 ) -> Result<
     Result<(PipelineDefinition, BoundSavedPipeline, Option<[u8; 32]>), RefusedDelegation>,
@@ -3765,7 +3765,7 @@ async fn bind_saved_pipeline_runtimes(
     snapshot: AdmittedToolSnapshot<'_>,
     runtime: &PipelineApplicationRuntime<'_>,
     application: Option<Arc<dyn PipelineApplicationResolver>>,
-    expected_identity: Option<(u64, u64)>,
+    expected_identity: Option<(ApplicationId, ApplicationVersionId)>,
 ) -> Result<BoundSavedPipeline, NativeAgentAssemblyError> {
     let SavedPipelineToolsets {
         toolsets,
@@ -3895,7 +3895,7 @@ fn bind_saved_pipeline_actions(
     mut runtimes: PipelineNodeRuntimes,
     profile: &PipelineExecutionProfile,
     runtime: &PipelineApplicationRuntime<'_>,
-    expected_identity: Option<(u64, u64)>,
+    expected_identity: Option<(ApplicationId, ApplicationVersionId)>,
 ) -> Result<PipelineNodeRuntimes, NativeAgentAssemblyError> {
     if profile.definition().has_http_nodes() {
         let executor = runtime
@@ -4192,7 +4192,7 @@ fn validate_application_selection(
     selection: &PipelineApplicationSelection,
     snapshot: &FrozenToolSnapshot<'_>,
     policy: &ToolAdmissionPolicy,
-) -> Result<(u64, u64), NativeAgentAssemblyError> {
+) -> Result<(ApplicationId, ApplicationVersionId), NativeAgentAssemblyError> {
     let mut matches = snapshot
         .iter()
         .filter(|reference| reference.toolkit_name() == selection.alias());

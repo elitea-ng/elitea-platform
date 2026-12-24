@@ -1,6 +1,7 @@
 //! A graph checkpoint write behind a stalled writer-row holder fails readably
 //! within the shared lock bound instead of waiting forever.
 
+use elitea_object_ids::ProjectId;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -31,8 +32,8 @@ const CHECKPOINT_MIGRATION: &str = concat!(
 fn authority() -> CheckpointWriterAuthority {
     CheckpointWriterAuthority::new(
         "tenant-1".to_owned(),
-        1,
-        1,
+        ProjectId::from_test_number(1),
+        ProjectId::from_test_number(1),
         APPLICATION_CAPABILITY_ID,
         [0x42; 32],
         "thread-1".to_owned(),

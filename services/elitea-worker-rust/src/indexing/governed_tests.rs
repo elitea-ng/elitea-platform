@@ -1,6 +1,7 @@
 //! A governed index run redeems its toolkit credential once and reads the
 //! source with that credential only (#1473); a legacy run is unchanged.
 
+use elitea_object_ids::ToolkitId;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
@@ -103,7 +104,7 @@ async fn a_governed_run_reads_the_source_with_the_redeemed_credential_only() {
     );
     let calls = recording.calls.lock().expect("calls").clone();
     assert_eq!(calls.len(), 1);
-    assert_eq!(calls[0].toolkit_id, 21);
+    assert_eq!(calls[0].toolkit_id, ToolkitId::from_test_number(21));
     assert_eq!(calls[0].operation_id, "confluence.page.search");
 }
 

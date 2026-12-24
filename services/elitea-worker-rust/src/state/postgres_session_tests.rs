@@ -1,3 +1,4 @@
+use elitea_object_ids::ProjectId;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -153,8 +154,8 @@ fn authority_for_at(
 ) -> SessionWriterAuthority {
     SessionWriterAuthority::new(
         "tenant-1".to_owned(),
-        1,
-        2,
+        ProjectId::from_test_number(1),
+        ProjectId::from_test_number(2),
         APPLICATION_CAPABILITY_ID,
         [0x11; 32],
         "thread-1".to_owned(),
@@ -177,8 +178,8 @@ fn authority_for_at(
 fn authority() -> SessionWriterAuthority {
     SessionWriterAuthority::new(
         "tenant-1".to_owned(),
-        1,
-        2,
+        ProjectId::from_test_number(1),
+        ProjectId::from_test_number(2),
         APPLICATION_CAPABILITY_ID,
         [0x11; 32],
         "thread-1".to_owned(),
@@ -206,8 +207,8 @@ fn authority_and_limits_fail_closed_without_debugging_secrets() {
     assert!(
         SessionWriterAuthority::new(
             "tenant-1".to_owned(),
-            1,
-            2,
+            ProjectId::from_test_number(1),
+            ProjectId::from_test_number(2),
             APPLICATION_CAPABILITY_ID,
             [0; 32],
             "thread-1".to_owned(),

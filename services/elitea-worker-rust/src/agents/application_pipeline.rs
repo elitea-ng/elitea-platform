@@ -2993,10 +2993,16 @@ mod family_tests {
             node_name: "child".to_owned(),
             checkpoint: root,
             catalog: PipelineCheckpointCatalog {
-                root: Some(revision(1)),
+                root: Some(revision(ApplicationId::from_test_number(1))),
                 descendants: BTreeMap::from([
-                    ("child".to_owned(), revision(2)),
-                    ("completed".to_owned(), revision(3)),
+                    (
+                        "child".to_owned(),
+                        revision(ApplicationId::from_test_number(2)),
+                    ),
+                    (
+                        "completed".to_owned(),
+                        revision(ApplicationId::from_test_number(3)),
+                    ),
                 ]),
             },
             descendant_checkpoints: vec![leaf, completed],

@@ -1,6 +1,7 @@
 //! Pure diagnostic checks. No transport, database, runtime, or clock I/O occurs.
 use super::*;
 use crate::sandbox::ledger::{JobRecord, JobScope};
+use elitea_object_ids::ProjectId;
 use std::sync::{Arc, Mutex};
 
 const CANARY: &str = "SENSITIVE_CAUSE_GRANT_SOURCE_PATH_PRIVATE_URL_DSN";
@@ -30,7 +31,13 @@ fn capture_events(emit: impl FnOnce()) -> String {
 }
 
 fn scope() -> JobScope {
-    JobScope::new(CANARY.to_owned(), 7, [17; 32], [19; 32]).unwrap()
+    JobScope::new(
+        CANARY.to_owned(),
+        ProjectId::from_test_number(7),
+        [17; 32],
+        [19; 32],
+    )
+    .unwrap()
 }
 
 #[test]

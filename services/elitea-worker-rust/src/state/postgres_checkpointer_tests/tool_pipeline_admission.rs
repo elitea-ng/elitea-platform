@@ -714,8 +714,8 @@ async fn the_bound_is_read_through_an_index_condition_on_one_thread() {
             database.pool.clone(),
             CheckpointWriterAuthority::new(
                 "tenant-1".to_owned(),
-                1,
-                1,
+                ProjectId::from_test_number(1),
+                ProjectId::from_test_number(1),
                 APPLICATION_CAPABILITY_ID,
                 [0x41; 32],
                 format!("thread-{execution}"),

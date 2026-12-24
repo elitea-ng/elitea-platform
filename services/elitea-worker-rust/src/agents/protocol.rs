@@ -112,7 +112,7 @@ mod credential_reference_tests {
             resource: "https://mcp.example.invalid/".to_owned(),
             reference: "a".repeat(43),
             revision: 1,
-            toolkit_id: ToolkitId::from_test_number(7),
+            toolkit_id: ToolkitId::from_test_number(7).to_string(),
         });
         let error = parse_agent_execution_input(&message.encode_to_vec())
             .expect_err("an unresolved reference is refused");

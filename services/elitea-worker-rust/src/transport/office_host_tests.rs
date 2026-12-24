@@ -1154,7 +1154,7 @@ async fn a_bind_failure_names_whether_the_claim_or_the_model_is_at_fault() {
     assert!(matches!(
         client.bind_ordinary(
             &super::runtime_context::ClaimScopedEliteaContext::fixture(17, ""),
-            17,
+            ProjectId::from_test_number(17),
             super::openai_compatible_facade::test_model_facade_invocation(),
         ),
         Err(E::InvalidClaimContext)

@@ -141,7 +141,7 @@ fn compiled_platform_owner_uses_exact_original_execute_selector_and_final_prepar
     intent.input_sha256 = sha256(b"{}");
     let scope = JobScope::new(
         intent.tenant_id.clone(),
-        1,
+        ProjectId::from_test_number(1),
         decode32(&intent.job_key).unwrap(),
         request,
     )

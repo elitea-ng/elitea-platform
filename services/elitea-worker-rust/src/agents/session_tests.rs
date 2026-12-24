@@ -1,3 +1,4 @@
+use elitea_object_ids::ToolkitId;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -423,8 +424,14 @@ async fn invocation_local_session_runs_one_real_adk_turn_and_projects_the_exact_
             assert_eq!(value["content"], "native response");
             assert_eq!(value["stream_id"], "conversation-1");
             assert_eq!(value["message_id"], "message-1");
-            assert_eq!(value["response_metadata"]["project_id"], 17);
-            assert_eq!(value["response_metadata"]["chat_project_id"], 9);
+            assert_eq!(
+                value["response_metadata"]["project_id"],
+                "00000000-0000-0000-0000-000000000017"
+            );
+            assert_eq!(
+                value["response_metadata"]["chat_project_id"],
+                "00000000-0000-0000-0000-000000000009"
+            );
         }
     }
     assert_eq!(
@@ -5253,7 +5260,7 @@ async fn an_admitted_wait_pauses_after_the_other_calls_and_resumes_with_its_resu
     let interrupt_id = assert_wait_card(&frames);
     let asked = host.asked.lock().expect("asked").clone();
     assert_eq!(asked.len(), 1);
-    assert_eq!(asked[0].toolkit_id, 31);
+    assert_eq!(asked[0].toolkit_id, ToolkitId::from_test_number(31));
     assert_eq!(asked[0].tool_call_id, "call-wait");
     Box::pin(resume_wait(request, profile, sessions, &interrupt_id)).await;
 }

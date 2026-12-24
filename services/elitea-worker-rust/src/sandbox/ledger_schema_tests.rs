@@ -1,5 +1,6 @@
 //! SQLSTATE classification checks. No database connection occurs.
 use super::{LedgerError, SchemaMigrationRequired};
+use elitea_object_ids::ProjectId;
 use sqlx::error::{DatabaseError, ErrorKind};
 use std::{borrow::Cow, error::Error};
 
@@ -104,7 +105,13 @@ async fn stage_skill_outputs_rejects_bad_manifest_or_path_before_db_tx() {
         .connect_lazy("postgres://user:pass@127.0.0.1:5432/elitea_test")
         .expect("lazy pool");
     let ledger = JobLedger::new(pool);
-    let scope = JobScope::new("tenant-1".into(), 7, [1_u8; 32], [2_u8; 32]).unwrap();
+    let scope = JobScope::new(
+        "tenant-1".into(),
+        ProjectId::from_test_number(7),
+        [1_u8; 32],
+        [2_u8; 32],
+    )
+    .unwrap();
     let lease = JobLease {
         scope,
         owner: "worker-a".into(),

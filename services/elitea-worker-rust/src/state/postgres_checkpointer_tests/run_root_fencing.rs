@@ -568,8 +568,8 @@ async fn ordinary_session_pipeline_tool_journals_enforce_session_root_fence_and_
         async move {
             let auth = SessionWriterAuthority::new(
                 "tenant-1".to_owned(),
-                11,
-                11,
+                ProjectId::from_test_number(11),
+                ProjectId::from_test_number(11),
                 APPLICATION_CAPABILITY_ID,
                 [0x41; 32],
                 "thread-1".to_owned(),

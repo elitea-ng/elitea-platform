@@ -2,6 +2,7 @@
 //! always carries the Map identity and derives main's `m1:` child ids; a
 //! Parallel source never carries it and keeps its `p1:` ids and bytes.
 
+use elitea_object_ids::ProjectId;
 use std::collections::HashMap;
 
 use adk_rust::graph::{ExecutionConfig, NodeContext};
@@ -18,8 +19,8 @@ const WORKER_DIGEST: [u8; 32] = [0x5a; 32];
 fn writer() -> CheckpointWriterAuthority {
     CheckpointWriterAuthority::new(
         "tenant-1".to_owned(),
-        7,
-        8,
+        ProjectId::from_test_number(7),
+        ProjectId::from_test_number(8),
         "agent.execute.application.v1",
         [0x11; 32],
         "root-thread".to_owned(),
