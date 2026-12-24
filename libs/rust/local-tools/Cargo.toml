@@ -51,7 +51,7 @@ rmcp = { version = "3.8.0", default-features = false, features = ["client", "tra
 portable-pty = "0.9.0"
 # run_tests' junit reports (pytest, Surefire, Gradle). No default features:
 # no serde, no encoding; it expands no DTD entity.
-quick-xml = { version = "0.42.0", default-features = false }
+quick-xml = { version = "0.43.0", default-features = false }
 # The handoff's secret rules (shipped as data, `src/handoff/secret_rules.json`)
 # and the token formats redacted from host-command output (`redact`, ADR-0061).
 regex = "1.13.1"
