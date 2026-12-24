@@ -499,7 +499,7 @@ func preflight(ctx context.Context, pool *pgxpool.Pool) error {
 // the next test starts it, and it stops inside the unit that the next test names,
 // after that unit did its work and before it commits.
 func TestSwitchChild(t *testing.T) {
-	dsn := os.Getenv(childEnv)
+	dsn := testpg.DSN(os.Getenv(childEnv))
 	if dsn == "" {
 		t.Skip("started by TestSwitchIsKilledInTheMiddleAndContinues")
 	}

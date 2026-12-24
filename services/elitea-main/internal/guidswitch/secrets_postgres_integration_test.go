@@ -22,6 +22,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/guidswitch"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 )
@@ -298,7 +299,7 @@ const (
 // unit that the next test names, after the rows were written and before the
 // commit.
 func TestSealChild(t *testing.T) {
-	dsn := os.Getenv(sealChildEnv)
+	dsn := testpg.DSN(os.Getenv(sealChildEnv))
 	if dsn == "" {
 		t.Skip("started by TestSecretsSurviveAKillInTheMiddle")
 	}

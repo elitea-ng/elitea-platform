@@ -24,6 +24,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentidentity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/guidswitch"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 )
 
 const digestList = `[
@@ -262,7 +263,7 @@ const digestKillEnv = "GUIDSWITCH_DIGEST_CHILD_KILL_AT"
 // TestDigestChild is the command that the next test kills, inside a unit, after
 // its work and before its commit.
 func TestDigestChild(t *testing.T) {
-	dsn, killAt := os.Getenv(childEnv), os.Getenv(digestKillEnv)
+	dsn, killAt := testpg.DSN(os.Getenv(childEnv)), os.Getenv(digestKillEnv)
 	if dsn == "" || killAt == "" {
 		t.Skip("started by TestTheDigestStepsAreKilledInTheMiddleAndContinue")
 	}
