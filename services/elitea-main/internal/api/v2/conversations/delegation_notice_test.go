@@ -15,11 +15,17 @@ import (
 
 type reviewerFake struct {
 	review delegationnotice.Review
-	asked  [][3]int64
+	asked  []reviewAsk
 }
 
-func (r *reviewerFake) DelegationReview(_ context.Context, project objectids.ProjectID, user int64, caller int64) (delegationnotice.Review, error) {
-	r.asked = append(r.asked, [3]int64{project.Int64(), user, caller})
+type reviewAsk struct {
+	project objectids.ProjectID
+	user    int64
+	caller  objectids.ApplicationID
+}
+
+func (r *reviewerFake) DelegationReview(_ context.Context, project objectids.ProjectID, user int64, caller objectids.ApplicationID) (delegationnotice.Review, error) {
+	r.asked = append(r.asked, reviewAsk{project, user, caller})
 	return r.review, nil
 }
 
@@ -81,7 +87,7 @@ func TestListMessagesStampsTheViewersReviewOnDelegationNotices(t *testing.T) {
 					t.Fatalf("notice = %v", got)
 				}
 			}
-			if len(reviewer.asked) != 1 || reviewer.asked[0] != [3]int64{11, 7, 2} {
+			if len(reviewer.asked) != 1 || reviewer.asked[0] != (reviewAsk{objectids.ProjectIDFromTestNumber(11), 7, objectids.ApplicationIDFromTestNumber(2)}) {
 				t.Fatalf("asked = %v", reviewer.asked)
 			}
 			if body.Items[1].Metadata["grounding"] != true || body.Items[2].Metadata != nil {

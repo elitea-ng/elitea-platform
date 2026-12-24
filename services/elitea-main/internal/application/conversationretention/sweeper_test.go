@@ -14,14 +14,14 @@ import (
 
 type fakePolicies struct {
 	platform  retention.Policy
-	overrides map[int64]retention.Policy
+	overrides map[objectids.ProjectID]retention.Policy
 }
 
 func (f *fakePolicies) PlatformPolicy(context.Context, retention.DataClass) (retention.Policy, error) {
 	return f.platform, nil
 }
 
-func (f *fakePolicies) ProjectOverrides(context.Context, retention.DataClass) (map[int64]retention.Policy, error) {
+func (f *fakePolicies) ProjectOverrides(context.Context, retention.DataClass) (map[objectids.ProjectID]retention.Policy, error) {
 	return f.overrides, nil
 }
 
@@ -45,14 +45,14 @@ type fakeStore struct {
 	nextJournalID int64
 }
 
-func (f *fakeStore) RetentionTenantProjects(context.Context) ([]int64, error) {
+func (f *fakeStore) RetentionTenantProjects(context.Context) ([]objectids.ProjectID, error) {
 	f.tenantsListed++
 	seen := map[int64]bool{}
-	var out []int64
+	var out []objectids.ProjectID
 	for _, c := range f.conversations {
 		if !seen[c.project] {
 			seen[c.project] = true
-			out = append(out, c.project)
+			out = append(out, objectids.ProjectIDFromTestNumber(uint64(c.project)))
 		}
 	}
 	return out, nil
@@ -66,7 +66,7 @@ func (f *fakeStore) ExpiredConversations(_ context.Context, projectID objectids.
 			continue
 		}
 		if len(out) < limit {
-			out = append(out, Candidate{ID: c.id, LastActivity: c.lastActivity})
+			out = append(out, Candidate{ID: objectids.ConversationIDFromTestNumber(uint64(c.id)), LastActivity: c.lastActivity})
 		}
 	}
 	return out, nil
@@ -131,7 +131,7 @@ func (f *fakeStore) FailAttachmentCleanup(context.Context, int64, string, time.T
 }
 
 type purged struct {
-	project int64
+	project objectids.ProjectID
 	refs    []AttachmentRef
 }
 
@@ -141,7 +141,7 @@ func newSweeper(t *testing.T, policies *fakePolicies, store *fakeStore, gate Gat
 		if purgeErr != nil {
 			return purgeErr
 		}
-		*purges = append(*purges, purged{projectID.Int64(), refs})
+		*purges = append(*purges, purged{projectID, refs})
 		return nil
 	}
 	s, err := New(policies, store, purge, gate, Config{Meter: noop.NewMeterProvider().Meter("test")}, nil)
@@ -207,7 +207,7 @@ func TestConversationPastMaxIsDeletedWithAttachmentsJournalled(t *testing.T) {
 	if len(store.conversations) != 1 || store.conversations[0].id != 11 {
 		t.Fatalf("survivors = %+v, want only the recent conversation 11", store.conversations)
 	}
-	if len(purges) != 1 || purges[0].project != 1 || purges[0].refs[0].Name != "a.pdf" {
+	if len(purges) != 1 || purges[0].project != objectids.ProjectIDFromTestNumber(1) || purges[0].refs[0].Name != "a.pdf" {
 		t.Fatalf("purges = %+v", purges)
 	}
 	if len(store.journal) != 0 {
@@ -268,8 +268,8 @@ func TestOverrideAppliesOnlyToItsProject(t *testing.T) {
 	var purges []purged
 	s := newSweeper(t, &fakePolicies{
 		platform: retention.Policy{Class: retention.ClassConversation, AllowProjectOverride: true},
-		overrides: map[int64]retention.Policy{
-			2: {Class: retention.ClassConversation, ProjectID: ptr(objectids.ProjectIDFromTestNumber(uint64(2))), MaxAgeDays: ptr(30)},
+		overrides: map[objectids.ProjectID]retention.Policy{
+			objectids.ProjectIDFromTestNumber(2): {Class: retention.ClassConversation, ProjectID: ptr(objectids.ProjectIDFromTestNumber(uint64(2))), MaxAgeDays: ptr(30)},
 		},
 	}, store, open, &purges, nil)
 

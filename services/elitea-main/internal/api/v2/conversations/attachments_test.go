@@ -106,14 +106,14 @@ func (f *fakeAttachmentStore) RecordAttachmentObject(_ context.Context, bucketID
 	return nil
 }
 
-func chunkKey(projectID int64, conversationID, fileID string) string {
-	return fmt.Sprintf("%d/%s/%s", projectID, conversationID, fileID)
+func chunkKey(projectID objectids.ProjectID, conversationID, fileID string) string {
+	return fmt.Sprintf("%s/%s/%s", projectID, conversationID, fileID)
 }
 
 func (f *fakeAttachmentStore) UpsertAttachmentChunk(_ context.Context, projectID objectids.ProjectID, conversationID string, fileID string, chunkIndex int32, _ int32, _ string, _ string, body []byte) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	key := chunkKey(projectID.Int64(), conversationID, fileID)
+	key := chunkKey(projectID, conversationID, fileID)
 	stored := append([]byte(nil), body...)
 	for i, c := range f.chunks[key] {
 		if c.ChunkIndex == chunkIndex {
@@ -128,13 +128,13 @@ func (f *fakeAttachmentStore) UpsertAttachmentChunk(_ context.Context, projectID
 func (f *fakeAttachmentStore) CountAttachmentChunks(_ context.Context, projectID objectids.ProjectID, conversationID string, fileID string) (int64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return int64(len(f.chunks[chunkKey(projectID.Int64(), conversationID, fileID)])), nil
+	return int64(len(f.chunks[chunkKey(projectID, conversationID, fileID)])), nil
 }
 
 func (f *fakeAttachmentStore) ListAttachmentChunksOrdered(_ context.Context, projectID objectids.ProjectID, conversationID string, fileID string) ([]conversations.AttachmentChunk, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	chunks := append([]conversations.AttachmentChunk(nil), f.chunks[chunkKey(projectID.Int64(), conversationID, fileID)]...)
+	chunks := append([]conversations.AttachmentChunk(nil), f.chunks[chunkKey(projectID, conversationID, fileID)]...)
 	for i := 0; i < len(chunks); i++ {
 		for j := i + 1; j < len(chunks); j++ {
 			if chunks[j].ChunkIndex < chunks[i].ChunkIndex {
@@ -148,7 +148,7 @@ func (f *fakeAttachmentStore) ListAttachmentChunksOrdered(_ context.Context, pro
 func (f *fakeAttachmentStore) DeleteAttachmentChunks(_ context.Context, projectID objectids.ProjectID, conversationID string, fileID string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	delete(f.chunks, chunkKey(projectID.Int64(), conversationID, fileID))
+	delete(f.chunks, chunkKey(projectID, conversationID, fileID))
 	return nil
 }
 

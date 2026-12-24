@@ -30,6 +30,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
@@ -40,12 +41,15 @@ import (
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
+var (
+	e2eProjectA = objectids.ProjectIDFromTestNumber(1) // the bootstrap project, with its tenant history
+	e2eProjectB = objectids.ProjectIDFromTestNumber(2) // another project: only the record of its runs is read
+)
+
 const (
-	e2eProjectA = 1    // the bootstrap project, with its tenant history
-	e2eProjectB = 2    // another project: only the record of its runs is read
-	e2eProber   = 9101 // a member of project A only: asks for both
-	e2eFetcher  = 9103 // a member of project A only: asks for the attachment
-	e2eBMember  = 9102 // a member of project B
+	e2eProber  = 9101 // a member of project A only: asks for both
+	e2eFetcher = 9103 // a member of project A only: asks for the attachment
+	e2eBMember = 9102 // a member of project B
 )
 
 const e2eBootstrapSchema = "../../../infra/db/migrations/001_initial.sql"
@@ -85,7 +89,7 @@ func newCorpusPool(t *testing.T) *pgxpool.Pool {
 		buildCtx, buildCancel := dbtest.BuildContext(context.Background())
 		defer buildCancel()
 		e2eTemplate, e2eTemplateErr = dbtest.EnsureTemplate(buildCtx, adminPool, dbtest.Spec{
-			Files: platformmigrations.Files, Seed: string(bootstrap), Tenants: []int64{e2eProjectA},
+			Files: platformmigrations.Files, Seed: string(bootstrap), Tenants: []objectids.ProjectID{e2eProjectA},
 		})
 	})
 	if e2eTemplateErr != nil {
@@ -261,7 +265,9 @@ func TestACrossTenantProbeLandsInTheReachedProjectAndLeavesTheAuditTrailAlone(t 
 		served.ServeHTTP(response, request)
 		return response, recorder.take()
 	}
-	attachmentOf := func(conversation string) string { return "/1/attachments/" + conversation + "/report.pdf" }
+	attachmentOf := func(conversation string) string {
+		return "/" + e2eProjectA.String() + "/attachments/" + conversation + "/report.pdf"
+	}
 	for _, probe := range []struct {
 		name           string
 		caller         int64
@@ -269,8 +275,8 @@ func TestACrossTenantProbeLandsInTheReachedProjectAndLeavesTheAuditTrailAlone(t 
 		entity         string
 		unknown        string
 	}{
-		{"B's conversation", e2eProber, "/1/conversations/" + conversationOfB, e2eConversationRoute,
-			conversationOfB, "/1/conversations/" + uuid.NewString()},
+		{"B's conversation", e2eProber, "/" + e2eProjectA.String() + "/conversations/" + conversationOfB, e2eConversationRoute,
+			conversationOfB, "/" + e2eProjectA.String() + "/conversations/" + uuid.NewString()},
 		{"an attachment of B, by the same caller", e2eProber, attachmentOf(attachmentConversationOfB), e2eAttachmentRoute,
 			attachmentConversationOfB, attachmentOf(uuid.NewString())},
 		{"an attachment of B, by another caller", e2eFetcher, attachmentOf(attachmentConversationOfB), e2eAttachmentRoute,
@@ -340,7 +346,7 @@ func TestACrossTenantProbeLandsInTheReachedProjectAndLeavesTheAuditTrailAlone(t 
 		t.Fatal(err)
 	}
 	prober, fetcher := surrogateOf(t, pool, e2eProber), surrogateOf(t, pool, e2eFetcher)
-	partitionB := strconv.Itoa(e2eProjectB)
+	partitionB := e2eProjectB.String()
 	// Two foreign items of one caller inside one window are two rows
 	// (taxonomy 1.18.0: the entity is in the dedup key); the same item twice
 	// is one row with the repeat counted on it.
