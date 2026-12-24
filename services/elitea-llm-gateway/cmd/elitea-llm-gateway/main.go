@@ -140,6 +140,10 @@ func main() {
 	// ELITEA_AI_PROJECT_ID means what the upgrade stored, which only elitea-main
 	// may read). It comes before everything that reads cfg.PublicProjectID.
 	if err := settlePublicProject(ctx, &cfg, logger); err != nil {
+		if errors.Is(err, context.Canceled) {
+			logger.Info("stopped while waiting for elitea-main to name the public project")
+			return
+		}
 		slog.Error("FATAL: refusing to start", "err", err)
 		os.Exit(1)
 	}
