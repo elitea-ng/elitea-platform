@@ -12,6 +12,7 @@ use elitea_agent_runtime::delegation::{
     DEFAULT_MAX_DEPTH, DelegationGrant, DelegationPolicy, DelegationPolicyError, EdgeKey, EdgeKind,
     GrantSet, NarrowingMode, PrincipalBound, PrincipalToolkit,
 };
+use elitea_object_ids::{ApplicationId, ToolkitId};
 
 use super::ProtocolError;
 use super::elitea::runtime::v1::{WorkerCommandV1, WorkerDelegationModeV1, WorkerPrincipalBoundV1};
@@ -74,26 +75,55 @@ pub fn policy_from_command(command: &WorkerCommandV1) -> Result<DelegationPolicy
             .map_err(policy_error)?;
         edges.push((
             EdgeKey {
-                caller: grant.caller_application_id,
-                callee: grant.callee_application_id,
+                caller: application_guid(&grant.caller_application_id)?,
+                callee: application_guid(&grant.callee_application_id)?,
                 kind,
             },
             approved,
         ));
     }
-    delegation
-        .with_grants(policy.root_application_id, edges)
-        .map_err(policy_error)
+    // Empty is "no root application"; anything else must be a canonical GUID.
+    let root = if policy.root_application_id.is_empty() {
+        None
+    } else {
+        Some(application_guid(&policy.root_application_id)?)
+    };
+    delegation.with_grants(root, edges).map_err(policy_error)
+}
+
+const NOT_A_GUID: &str =
+    "the worker delegation policy holds an id that is not a canonical GUID";
+
+/// An application id of the command: canonical GUID text, never the all-zero GUID.
+fn application_guid(text: &str) -> Result<ApplicationId, ProtocolError> {
+    text.parse::<ApplicationId>()
+        .ok()
+        .filter(|id| id.is_valid())
+        .ok_or(ProtocolError::InvalidInput(NOT_A_GUID))
+}
+
+/// A toolkit id of the command: canonical GUID text, never the all-zero GUID.
+fn toolkit_guid(text: &str) -> Result<ToolkitId, ProtocolError> {
+    text.parse::<ToolkitId>()
+        .ok()
+        .filter(|id| id.is_valid())
+        .ok_or(ProtocolError::InvalidInput(NOT_A_GUID))
 }
 
 /// The run principal's bound (ADR-0044 Amendment 1, #2157). A message that is
 /// present and not `bounded` is no bound; one that is `bounded` is the whole
 /// bound, so an empty list allows nothing.
 fn principal_bound(bound: &WorkerPrincipalBoundV1) -> Result<PrincipalBound, ProtocolError> {
-    let toolkits = bound.toolkits.iter().map(|toolkit| PrincipalToolkit {
-        id: toolkit.toolkit_id,
-        tools: (!toolkit.all_tools).then(|| toolkit.tool_names.iter().cloned().collect()),
-    });
+    let toolkits = bound
+        .toolkits
+        .iter()
+        .map(|toolkit| {
+            Ok(PrincipalToolkit {
+                id: toolkit_guid(&toolkit.toolkit_id)?,
+                tools: (!toolkit.all_tools).then(|| toolkit.tool_names.iter().cloned().collect()),
+            })
+        })
+        .collect::<Result<Vec<_>, ProtocolError>>()?;
     let credentials = bound
         .credentials_bounded
         .then(|| bound.credential_reference_ids.clone());
@@ -127,6 +157,14 @@ mod tests {
         WorkerDelegationGrantV1, WorkerDelegationPolicyV1, WorkerPrincipalToolkitV1,
     };
     use super::*;
+
+    fn toolkit_text(number: u32) -> String {
+        ToolkitId::from_test_number(u128::from(number)).to_string()
+    }
+
+    fn application_text(number: u32) -> String {
+        ApplicationId::from_test_number(u128::from(number)).to_string()
+    }
 
     fn command(policy: Option<WorkerDelegationPolicyV1>) -> WorkerCommandV1 {
         WorkerCommandV1 {
@@ -194,12 +232,12 @@ mod tests {
             bounded: true,
             toolkits: vec![
                 WorkerPrincipalToolkitV1 {
-                    toolkit_id: 7,
+                    toolkit_id: toolkit_text(7),
                     all_tools: true,
                     tool_names: Vec::new(),
                 },
                 WorkerPrincipalToolkitV1 {
-                    toolkit_id: 8,
+                    toolkit_id: toolkit_text(8),
                     all_tools: false,
                     tool_names: vec!["search".to_owned()],
                 },
@@ -221,9 +259,9 @@ mod tests {
     fn the_policy_carries_the_principal_bound() {
         let policy = policy_from_command(&with_bound(bound())).expect("policy");
         let principal = policy.principal().expect("a bound");
-        assert!(principal.admits_toolkit(Some(7)));
-        assert!(principal.admits_toolkit(Some(8)));
-        assert!(!principal.admits_toolkit(Some(9)));
+        assert!(principal.admits_toolkit(Some(ToolkitId::from_test_number(7))));
+        assert!(principal.admits_toolkit(Some(ToolkitId::from_test_number(8))));
+        assert!(!principal.admits_toolkit(Some(ToolkitId::from_test_number(9))));
         assert!(principal.admits_toolkit(None));
         assert!(principal.admits_credential("ref-a"));
         assert!(!principal.admits_credential("ref-b"));
@@ -254,7 +292,7 @@ mod tests {
         }))
         .expect("policy");
         let principal = policy.principal().expect("a bound");
-        assert!(!principal.admits_toolkit(Some(7)));
+        assert!(!principal.admits_toolkit(Some(ToolkitId::from_test_number(7))));
         assert!(
             principal.admits_credential("anything"),
             "no credential bound"
@@ -265,9 +303,9 @@ mod tests {
     fn an_oversize_or_malformed_bound_fails_closed() {
         let too_many = WorkerPrincipalBoundV1 {
             bounded: true,
-            toolkits: (0..513)
+            toolkits: (1..=513)
                 .map(|id| WorkerPrincipalToolkitV1 {
-                    toolkit_id: id,
+                    toolkit_id: toolkit_text(id),
                     all_tools: true,
                     tool_names: Vec::new(),
                 })
@@ -291,8 +329,8 @@ mod tests {
 
     fn grant_message(set: &str, digest: &str) -> WorkerDelegationGrantV1 {
         WorkerDelegationGrantV1 {
-            caller_application_id: 5,
-            callee_application_id: 6,
+            caller_application_id: application_text(5),
+            callee_application_id: application_text(6),
             edge_kind: "agent_tool".to_owned(),
             grant_id: 9,
             digest: digest.to_owned(),
@@ -313,23 +351,23 @@ mod tests {
         let message = grant_message(EMPTY_SET, &empty_digest());
         let off = policy_from_command(&command(Some(WorkerDelegationPolicyV1 {
             grants: vec![message.clone()],
-            root_application_id: 5,
+            root_application_id: application_text(5),
             ..WorkerDelegationPolicyV1::default()
         })))
         .expect("policy");
         assert!(!off.grants_enforced(), "no switch, no grants");
         let on = policy_from_command(&command(Some(WorkerDelegationPolicyV1 {
             grants: vec![message],
-            root_application_id: 5,
+            root_application_id: application_text(5),
             grants_enforced: true,
             ..WorkerDelegationPolicyV1::default()
         })))
         .expect("policy");
         assert!(on.grants_enforced());
-        assert_eq!(on.root_application_id(), 5);
+        assert_eq!(on.root_application_id(), Some(ApplicationId::from_test_number(5)));
         let edge = EdgeKey {
-            caller: 5,
-            callee: 6,
+            caller: ApplicationId::from_test_number(5),
+            callee: ApplicationId::from_test_number(6),
             kind: EdgeKind::AgentTool,
         };
         assert_eq!(on.grant(&edge).map(DelegationGrant::id), Some(9));
@@ -338,22 +376,22 @@ mod tests {
     #[test]
     fn grants_enforced_with_only_pending_grants_keeps_root_application_id() {
         let on = policy_from_command(&command(Some(WorkerDelegationPolicyV1 {
-            root_application_id: 174,
+            root_application_id: application_text(174),
             grants_enforced: true,
             ..WorkerDelegationPolicyV1::default()
         })))
         .expect("policy");
         assert!(on.grants_enforced());
-        assert_eq!(on.root_application_id(), 174);
+        assert_eq!(on.root_application_id(), Some(ApplicationId::from_test_number(174)));
 
         let off = policy_from_command(&command(Some(WorkerDelegationPolicyV1 {
-            root_application_id: 174,
+            root_application_id: application_text(174),
             grants_enforced: false,
             ..WorkerDelegationPolicyV1::default()
         })))
         .expect("policy");
         assert!(!off.grants_enforced());
-        assert_eq!(off.root_application_id(), 0);
+        assert_eq!(off.root_application_id(), None);
     }
 
     #[test]
