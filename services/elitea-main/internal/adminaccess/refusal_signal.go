@@ -35,7 +35,7 @@ func signalEscalationRefused(r *http.Request, refusal *Refusal) {
 	}
 	out := accesssignal.Refusal{
 		Kind:        accesssignal.KindEscalationRefused,
-		ProjectID:   max(refusal.PlaneProjectID, 0),
+		ProjectID:   refusal.PlaneProjectID,
 		Code:        refusal.Code,
 		Role:        refusal.Role,
 		Permissions: signalPermissions(refusal.Permissions),

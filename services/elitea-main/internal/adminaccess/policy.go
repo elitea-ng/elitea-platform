@@ -89,6 +89,7 @@ package adminaccess
 
 import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -392,17 +393,17 @@ type ProjectGain struct {
 }
 
 // Widened compares the caller's per-project sets before and after a write. It
-// returns the first project (lowest id) where the caller gained a permission.
-func Widened(before, after map[int64]Set) (ProjectGain, bool) {
-	ids := make([]int64, 0, len(after))
+// returns the first project (first in GUID order) where the caller gained a permission.
+func Widened(before, after map[objectids.ProjectID]Set) (ProjectGain, bool) {
+	ids := make([]objectids.ProjectID, 0, len(after))
 	for id := range after {
 		ids = append(ids, id)
 	}
-	sort.Slice(ids, func(a, b int) bool { return ids[a] < ids[b] })
+	slices.SortFunc(ids, objectids.Compare[objectids.ProjectID])
 	for _, id := range ids {
 		gained := Missing(before[id], after[id].Names())
 		if len(gained) > 0 {
-			return ProjectGain{ProjectID: objectids.ProjectIDFromInt64(id), Permissions: gained}, true
+			return ProjectGain{ProjectID: id, Permissions: gained}, true
 		}
 	}
 	return ProjectGain{}, false

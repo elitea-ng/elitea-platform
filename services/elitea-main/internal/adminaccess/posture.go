@@ -25,7 +25,6 @@ package adminaccess
 // access.roles.view, which is what may see who holds a role (decision 6).
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -648,13 +647,13 @@ func checkPlaintextProviderCredentials(ctx context.Context, s PostureSources) (P
 	if len(counts) == 0 {
 		return PostureFinding{Pass: true, Text: "No AI provider credential is stored in plain text."}, nil
 	}
-	slices.SortFunc(counts, func(a, b PlaintextCredentialCount) int { return cmp.Compare(a.ProjectID, b.ProjectID) })
+	slices.SortFunc(counts, func(a, b PlaintextCredentialCount) int { return a.ProjectID.Compare(b.ProjectID) })
 	total := 0
 	listed := make([]string, 0, min(len(counts), plaintextProjectsListed))
 	for i, c := range counts {
 		total += c.Rows
 		if i < plaintextProjectsListed {
-			listed = append(listed, fmt.Sprintf("project %d: %d", c.ProjectID, c.Rows))
+			listed = append(listed, fmt.Sprintf("project %s: %d", c.ProjectID, c.Rows))
 		}
 	}
 	text := counted(total, "AI provider credential row holds", "AI provider credential rows hold") +

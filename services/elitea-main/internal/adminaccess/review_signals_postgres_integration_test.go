@@ -35,7 +35,7 @@ func TestAReviewConfirmationDerivesSignalsRatedWithoutTheElevation(t *testing.T)
 		adminaccess.ModeAdministration, []string{adminaccess.RoleAdmin}, now); err != nil {
 		t.Fatalf("give the role: %v", err)
 	}
-	if err := adminaccess.GiveProvisionalMembership(t.Context(), pool, holderOf(elevation), objectids.ProjectIDFromInt64(project), grantee, []int{role}, now); err != nil {
+	if err := adminaccess.GiveProvisionalMembership(t.Context(), pool, holderOf(elevation), project, grantee, []int{role}, now); err != nil {
 		t.Fatalf("give the membership: %v", err)
 	}
 	ended, _ := endElevation(t, pool, adminaccess.ElevationEnd{ID: elevation.ID, Reason: adminaccess.ElevationEndHolder, At: now})
