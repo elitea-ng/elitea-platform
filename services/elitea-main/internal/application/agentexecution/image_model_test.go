@@ -53,6 +53,10 @@ func TestAdmissionStampsTheProjectsImageModelOnARunThatHasTheTool(t *testing.T) 
 	}
 }
 
+// imageProjectWithLetters has hex letters, so that its upper-case form differs from the canonical text
+// (the all-digit test ids do not).
+var imageProjectWithLetters, _ = objectids.ParseProjectID("0000000a-0000-4000-8000-00000000000b")
+
 func TestAdmissionStampsNoImageModelWhereItWouldNotBeUsed(t *testing.T) {
 	t.Parallel()
 
@@ -66,14 +70,14 @@ func TestAdmissionStampsNoImageModelWhereItWouldNotBeUsed(t *testing.T) {
 		{"no tool list", "", objectids.ProjectIDFromTestNumber(7).String(), ``},
 		{"the deployment names a model", "gpt-image-1", objectids.ProjectIDFromTestNumber(7).String(), `["image_generation"]`},
 		{"the project has none", "", objectids.ProjectIDFromTestNumber(8).String(), `["image_generation"]`},
-		{"an upper-case (non-canonical) project id", "", strings.ToUpper(objectids.ProjectIDFromTestNumber(7).String()), `["image_generation"]`},
+		{"an upper-case (non-canonical) project id", "", strings.ToUpper(imageProjectWithLetters.String()), `["image_generation"]`},
 		{"a name too long for the worker", "", objectids.ProjectIDFromTestNumber(9).String(), `["image_generation"]`},
 		{"an unparsable tool list", "", objectids.ProjectIDFromTestNumber(7).String(), `{"image_generation":true}`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			source := &projectImageModelStub{byProject: map[objectids.ProjectID]string{objectids.ProjectIDFromTestNumber(7): "team-images", objectids.ProjectIDFromTestNumber(9): strings.Repeat("m", 257)}}
+			source := &projectImageModelStub{byProject: map[objectids.ProjectID]string{objectids.ProjectIDFromTestNumber(7): "team-images", imageProjectWithLetters: "team-images", objectids.ProjectIDFromTestNumber(9): strings.Repeat("m", 257)}}
 			stamped := stampOn(t, tc.deployment, source, tc.project, imageInput(tc.tools))
 			if stamped.ImageGenerationModel != nil {
 				t.Errorf("image_generation_model=%q, want none", stamped.GetImageGenerationModel())

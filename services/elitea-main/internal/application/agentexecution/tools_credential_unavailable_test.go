@@ -84,7 +84,7 @@ func TestCurrentApplicationToolSnapshotLeavesOutToolkitWithUnavailableCredential
 				entry["name"] != "broken github" || settings == nil || len(settings) != 0 {
 				t.Fatalf("entry=%#v", entry)
 			}
-			if id, _ := entry["id"].(json.Number); id.String() != "19" {
+			if id, _ := entry["id"].(string); id != objectids.ToolkitIDFromTestNumber(19).String() {
 				t.Fatalf("id=%#v", entry["id"])
 			}
 			if len(names.requests) != 1 || names.requests[0].ToolkitType != "github" {
@@ -157,7 +157,7 @@ func TestCurrentApplicationToolSnapshotNamesAnUnnamedLeftOutToolkitByTypeAndID(t
 		t.Fatal(err)
 	}
 	tools := version["tools"].([]any)
-	if len(tools) != 2 || tools[0].(map[string]any)["toolkit_name"] != "github_19" || tools[1].(map[string]any)["toolkit_name"] != "github_20" {
+	if len(tools) != 2 || tools[0].(map[string]any)["toolkit_name"] != "github_"+objectids.ToolkitIDFromTestNumber(19).String() || tools[1].(map[string]any)["toolkit_name"] != "github_"+objectids.ToolkitIDFromTestNumber(20).String() {
 		t.Fatalf("tools=%#v", tools)
 	}
 }

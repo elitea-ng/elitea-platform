@@ -118,14 +118,14 @@ func TestCurrentApplicationToolSnapshotFreezesGenericToolkitReferences(t *testin
 	}
 	tool := version["tools"].([]any)[0].(map[string]any)
 	llmSettings := version["llm_settings"].(map[string]any)
-	toolID, validToolID := positiveCurrentAgentJSONInteger(tool["id"])
-	if !validToolID || toolID != 19 || tool["type"] != "sharepoint" ||
+	toolID, validToolID := jsonAnyID[objectids.ToolkitID](tool["id"])
+	if !validToolID || toolID != objectids.ToolkitIDFromTestNumber(19) || tool["type"] != "sharepoint" ||
 		tool["description"] != "Current toolkit" || tool["toolkit_name"] != "team_docs" ||
 		!reflect.DeepEqual(tool["settings"], settings.result) {
 		t.Fatalf("frozen tool=%#v", tool)
 	}
-	modelProjectID, validModelProjectID := positiveCurrentAgentJSONInteger(llmSettings["model_project_id"])
-	if llmSettings["openai_compatible"] != true || !validModelProjectID || modelProjectID != 7 ||
+	modelProjectID, validModelProjectID := currentAgentJSONProjectID(llmSettings["model_project_id"])
+	if llmSettings["openai_compatible"] != true || !validModelProjectID || modelProjectID != objectids.ProjectIDFromTestNumber(7) ||
 		len(models.queries) != 1 || models.queries[0].Section != configurationapp.CurrentModelSectionLLM ||
 		models.queries[0].ProjectID != objectids.ProjectIDFromTestNumber(7) || models.queries[0].PublicProjectID != objectids.ProjectIDFromTestNumber(1) ||
 		!models.queries[0].IncludeShared {
@@ -183,8 +183,8 @@ func TestCurrentApplicationToolSnapshotFreezesSavedMCPReferenceWithoutSpecialCas
 		t.Fatal(err)
 	}
 	tool := version["tools"].([]any)[0].(map[string]any)
-	toolID, validToolID := positiveCurrentAgentJSONInteger(tool["id"])
-	if !validToolID || toolID != 52 || tool["type"] != "mcp" ||
+	toolID, validToolID := jsonAnyID[objectids.ToolkitID](tool["id"])
+	if !validToolID || toolID != objectids.ToolkitIDFromTestNumber(52) || tool["type"] != "mcp" ||
 		tool["toolkit_name"] != "documentation-mcp" ||
 		!reflect.DeepEqual(tool["settings"], settings.result) ||
 		len(settings.requests) != 1 || settings.requests[0].ToolkitType != "mcp" ||
@@ -312,9 +312,9 @@ func TestCurrentApplicationToolSnapshotPreservesSameProjectLeafApplicationRefere
 	}
 	tool := version["tools"].([]any)[0].(map[string]any)
 	toolSettings := tool["settings"].(map[string]any)
-	toolProjectID, validProjectID := positiveCurrentAgentJSONInteger(tool["project_id"])
-	applicationID, validApplicationID := positiveCurrentAgentJSONInteger(toolSettings["application_id"])
-	versionID, validVersionID := positiveCurrentAgentJSONInteger(toolSettings["application_version_id"])
+	toolProjectID, validProjectID := currentAgentJSONProjectID(tool["project_id"])
+	applicationID, validApplicationID := jsonAnyID[objectids.ApplicationID](toolSettings["application_id"])
+	versionID, validVersionID := jsonAnyID[objectids.ApplicationVersionID](toolSettings["application_version_id"])
 	// `agent`, not the authored `openai`: normalizeCurrentAgentRuntimeProfile
 	// rewrites the stored direct-agent name to the one the runtime matches on,
 	// for nested references as well as the top level — the runtime applies the
@@ -323,8 +323,8 @@ func TestCurrentApplicationToolSnapshotPreservesSameProjectLeafApplicationRefere
 	// leaving the child alone would refuse every agent that calls another agent.
 	if tool["type"] != "application" || tool["id"] != nil ||
 		tool["name"] != "release-notes" || tool["toolkit_name"] != "release-notes" ||
-		tool["agent_type"] != "agent" || !validProjectID || toolProjectID != 7 ||
-		!validApplicationID || applicationID != 3 || !validVersionID || versionID != 4 ||
+		tool["agent_type"] != "agent" || !validProjectID || toolProjectID != objectids.ProjectIDFromTestNumber(7) ||
+		!validApplicationID || applicationID != objectids.ApplicationIDFromTestNumber(3) || !validVersionID || versionID != objectids.ApplicationVersionIDFromTestNumber(4) ||
 		len(settings.requests) != 0 || len(names.requests) != 0 {
 		t.Fatalf("tool=%#v settings=%+v names=%+v", tool, settings.requests, names.requests)
 	}
@@ -431,11 +431,11 @@ func TestCurrentApplicationToolSnapshotPreservesStoredApplicationReference(t *te
 	}
 	tool := version["tools"].([]any)[0].(map[string]any)
 	toolSettings := tool["settings"].(map[string]any)
-	toolID, validToolID := positiveCurrentAgentJSONInteger(tool["id"])
-	applicationID, validApplicationID := positiveCurrentAgentJSONInteger(toolSettings["application_id"])
-	versionID, validVersionID := positiveCurrentAgentJSONInteger(toolSettings["application_version_id"])
-	if !validToolID || toolID != 44 || !validApplicationID || applicationID != 3 ||
-		!validVersionID || versionID != 4 || tool["agent_type"] != "agent" ||
+	toolID, validToolID := jsonAnyID[objectids.ApplicationID](tool["id"])
+	applicationID, validApplicationID := jsonAnyID[objectids.ApplicationID](toolSettings["application_id"])
+	versionID, validVersionID := jsonAnyID[objectids.ApplicationVersionID](toolSettings["application_version_id"])
+	if !validToolID || toolID != objectids.ApplicationIDFromTestNumber(44) || !validApplicationID || applicationID != objectids.ApplicationIDFromTestNumber(3) ||
+		!validVersionID || versionID != objectids.ApplicationVersionIDFromTestNumber(4) || tool["agent_type"] != "agent" ||
 		len(settings.requests) != 0 || len(names.requests) != 0 {
 		t.Fatalf("tool=%#v settings=%+v names=%+v", tool, settings.requests, names.requests)
 	}
