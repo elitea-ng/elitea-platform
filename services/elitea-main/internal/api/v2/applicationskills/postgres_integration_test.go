@@ -25,6 +25,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+var (
+	pathProject1   = objectids.ProjectIDFromTestNumber(1).String()
+	pathProject2   = objectids.ProjectIDFromTestNumber(2).String()
+	pathVersion301 = objectids.ApplicationVersionIDFromTestNumber(301).String()
+)
+
 func TestCurrentApplicationSkillsRoutePostgresContractAndTenantIsolation(t *testing.T) {
 	pool := newCurrentApplicationSkillsPostgresPool(t)
 	prepareCurrentApplicationSkillsProjects(t, pool)
@@ -55,7 +61,7 @@ func TestCurrentApplicationSkillsRoutePostgresContractAndTenantIsolation(t *test
 	projectOne := httptest.NewRecorder()
 	route.ServeHTTP(projectOne, currentApplicationSkillsRequest(
 		http.MethodGet,
-		"/api/v2/elitea_core/application_skills/prompt_lib/1/301",
+		"/api/v2/elitea_core/application_skills/prompt_lib/"+pathProject1+"/"+pathVersion301,
 		true,
 		"10.0.0.8:43120",
 	))
@@ -94,7 +100,7 @@ func TestCurrentApplicationSkillsRoutePostgresContractAndTenantIsolation(t *test
 		t.Fatalf("project one published half=%+v", projectOneBody)
 	}
 	for _, item := range projectOneBody.Items {
-		if item.ProjectID != "1" || item.Type != "skill" || item.ID == "" ||
+		if item.ProjectID != pathProject1 || item.Type != "skill" || item.ID == "" ||
 			item.Name == "" || item.CreatedAt == "" ||
 			strings.HasPrefix(item.CreatedAt, "0001-01-01") {
 			t.Fatalf("published item=%+v", item)
@@ -115,11 +121,11 @@ func TestCurrentApplicationSkillsRoutePostgresContractAndTenantIsolation(t *test
 			}
 		}
 	}
-	byID := make(map[int32]handler.CurrentApplicationSkill, len(projectOneBody.Skills))
+	byID := make(map[objectids.SkillID]handler.CurrentApplicationSkill, len(projectOneBody.Skills))
 	for _, skill := range projectOneBody.Skills {
-		byID[int32(skill.SkillID.Int64())] = skill
+		byID[skill.SkillID] = skill
 	}
-	present := byID[101]
+	present := byID[objectids.SkillIDFromTestNumber(101)]
 	if present.Name != "deploy" || present.Description != "Deploy safely" ||
 		present.VersionID == nil || *present.VersionID != objectids.SkillVersionIDFromTestNumber(201) ||
 		present.VersionName != "release" || present.VersionMissing {
@@ -131,7 +137,7 @@ func TestCurrentApplicationSkillsRoutePostgresContractAndTenantIsolation(t *test
 		icon["type"] != "image/svg+xml" {
 		t.Fatalf("present icon=%s err=%v", present.IconMeta, err)
 	}
-	review := byID[102]
+	review := byID[objectids.SkillIDFromTestNumber(102)]
 	if review.Name != "review" || review.VersionID == nil ||
 		*review.VersionID != objectids.SkillVersionIDFromTestNumber(202) ||
 		review.VersionName != "base" || review.VersionMissing ||
@@ -145,7 +151,7 @@ func TestCurrentApplicationSkillsRoutePostgresContractAndTenantIsolation(t *test
 	projectTwo := httptest.NewRecorder()
 	route.ServeHTTP(projectTwo, currentApplicationSkillsRequest(
 		http.MethodGet,
-		"/api/v2/elitea_core/application_skills/prompt_lib/2/301",
+		"/api/v2/elitea_core/application_skills/prompt_lib/"+pathProject2+"/"+pathVersion301,
 		true,
 		"10.0.0.8:43120",
 	))
@@ -170,7 +176,7 @@ func assertCurrentApplicationSkillsSchema(t *testing.T, pool *pgxpool.Pool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	for _, schema := range []string{"p_1", "p_2"} {
+	for _, schema := range []string{"p_00000000000000000000000000000001", "p_00000000000000000000000000000002"} {
 		var nonNullable bool
 		if err := pool.QueryRow(ctx, `
 SELECT is_nullable = 'NO'
@@ -254,8 +260,8 @@ func TestCurrentApplicationSkillsHTTPPostgresRBACAndTenantMatrix(t *testing.T) {
 	}{
 		{
 			name:       "project viewer",
-			projectID:  "1",
-			appVersion: "301",
+			projectID:  "00000000-0000-0000-0000-000000000001",
+			appVersion: "00000000-0000-0000-0000-000000000301",
 			userID:     "11",
 			wantStatus: http.StatusOK,
 			wantBody:   `"name":"deploy"`,
@@ -263,8 +269,8 @@ func TestCurrentApplicationSkillsHTTPPostgresRBACAndTenantMatrix(t *testing.T) {
 		},
 		{
 			name:       "project editor",
-			projectID:  "1",
-			appVersion: "301",
+			projectID:  "00000000-0000-0000-0000-000000000001",
+			appVersion: "00000000-0000-0000-0000-000000000301",
 			userID:     "16",
 			wantStatus: http.StatusOK,
 			wantBody:   `"name":"review"`,
@@ -272,8 +278,8 @@ func TestCurrentApplicationSkillsHTTPPostgresRBACAndTenantMatrix(t *testing.T) {
 		},
 		{
 			name:       "other project viewer",
-			projectID:  "2",
-			appVersion: "301",
+			projectID:  "00000000-0000-0000-0000-000000000002",
+			appVersion: "00000000-0000-0000-0000-000000000301",
 			userID:     "12",
 			wantStatus: http.StatusOK,
 			wantBody:   `"name":"private-project-skill"`,
@@ -281,15 +287,15 @@ func TestCurrentApplicationSkillsHTTPPostgresRBACAndTenantMatrix(t *testing.T) {
 		},
 		{
 			name:       "missing positive version remains empty",
-			projectID:  "1",
-			appVersion: "999999",
+			projectID:  "00000000-0000-0000-0000-000000000001",
+			appVersion: "00000000-0000-0000-0000-000000999999",
 			userID:     "11",
 			wantStatus: http.StatusOK,
 			exactBody:  "{\"items\":[],\"total\":0,\"page\":1,\"page_size\":0,\"total_pages\":0,\"skills\":[],\"max_skills\":50}\n",
 		},
 		{
 			name:       "zero version remains empty",
-			projectID:  "1",
+			projectID:  "00000000-0000-0000-0000-000000000001",
 			appVersion: "0",
 			userID:     "11",
 			wantStatus: http.StatusOK,
@@ -297,7 +303,7 @@ func TestCurrentApplicationSkillsHTTPPostgresRBACAndTenantMatrix(t *testing.T) {
 		},
 		{
 			name:       "version beyond PostgreSQL integer remains empty",
-			projectID:  "1",
+			projectID:  "00000000-0000-0000-0000-000000000001",
 			appVersion: "9999999999999999999999999999999999999999",
 			userID:     "11",
 			wantStatus: http.StatusOK,
@@ -305,7 +311,7 @@ func TestCurrentApplicationSkillsHTTPPostgresRBACAndTenantMatrix(t *testing.T) {
 		},
 		{
 			name:       "nonnumeric version follows current routing 404",
-			projectID:  "1",
+			projectID:  "00000000-0000-0000-0000-000000000001",
 			appVersion: "not-an-id",
 			userID:     "11",
 			wantStatus: http.StatusNotFound,
@@ -313,50 +319,50 @@ func TestCurrentApplicationSkillsHTTPPostgresRBACAndTenantMatrix(t *testing.T) {
 		},
 		{
 			name:       "cross-project membership",
-			projectID:  "2",
-			appVersion: "301",
+			projectID:  "00000000-0000-0000-0000-000000000002",
+			appVersion: "00000000-0000-0000-0000-000000000301",
 			userID:     "11",
 			wantStatus: http.StatusForbidden,
 		},
 		{
 			name:       "zero project fails current RBAC closed",
-			projectID:  "0",
-			appVersion: "301",
+			projectID:  "00000000-0000-0000-0000-000000000000",
+			appVersion: "00000000-0000-0000-0000-000000000301",
 			userID:     "11",
 			wantStatus: http.StatusForbidden,
 		},
 		{
 			name:       "project beyond PostgreSQL integer fails current RBAC closed",
 			projectID:  "9999999999999999999999999999999999999999",
-			appVersion: "301",
+			appVersion: "00000000-0000-0000-0000-000000000301",
 			userID:     "11",
 			wantStatus: http.StatusForbidden,
 		},
 		{
 			name:       "project role without permission",
-			projectID:  "1",
-			appVersion: "301",
+			projectID:  "00000000-0000-0000-0000-000000000001",
+			appVersion: "00000000-0000-0000-0000-000000000301",
 			userID:     "13",
 			wantStatus: http.StatusForbidden,
 		},
 		{
 			name:       "suspended principal",
-			projectID:  "1",
-			appVersion: "301",
+			projectID:  "00000000-0000-0000-0000-000000000001",
+			appVersion: "00000000-0000-0000-0000-000000000301",
 			userID:     "14",
 			wantStatus: http.StatusUnauthorized,
 		},
 		{
 			name:       "platform admin does not inherit project access",
-			projectID:  "1",
-			appVersion: "301",
+			projectID:  "00000000-0000-0000-0000-000000000001",
+			appVersion: "00000000-0000-0000-0000-000000000301",
 			userID:     "15",
 			wantStatus: http.StatusForbidden,
 		},
 		{
 			name:       "suspended project",
-			projectID:  "3",
-			appVersion: "301",
+			projectID:  "00000000-0000-0000-0000-000000000003",
+			appVersion: "00000000-0000-0000-0000-000000000301",
 			userID:     "11",
 			wantStatus: http.StatusForbidden,
 		},
@@ -524,114 +530,114 @@ INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES (15, 1);
 
 CREATE TABLE public.auth_core__project_role (
     id INTEGER PRIMARY KEY,
-    project_id INTEGER NOT NULL,
+    project_id UUID NOT NULL,
     name TEXT NOT NULL
 );
 CREATE TABLE public.auth_core__project_role_permission (
-    project_id INTEGER NOT NULL,
+    project_id UUID NOT NULL,
     role_id INTEGER NOT NULL,
     permission TEXT NOT NULL
 );
 CREATE TABLE public.auth_core__project_user_role (
-    project_id INTEGER NOT NULL,
+    project_id UUID NOT NULL,
     user_id INTEGER NOT NULL,
     role_id INTEGER NOT NULL
 );
 INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES
-    (101, 1, 'viewer'),
-    (102, 1, 'editor'),
-    (103, 1, 'restricted'),
-    (201, 2, 'viewer'),
-    (301, 3, 'viewer');
+    (101, '00000000-0000-0000-0000-000000000001', 'viewer'),
+    (102, '00000000-0000-0000-0000-000000000001', 'editor'),
+    (103, '00000000-0000-0000-0000-000000000001', 'restricted'),
+    (201, '00000000-0000-0000-0000-000000000002', 'viewer'),
+    (301, '00000000-0000-0000-0000-000000000003', 'viewer');
 INSERT INTO public.auth_core__project_role_permission (
     project_id, role_id, permission
 ) VALUES
-    (1, 101, 'models.applications.applications.details'),
-    (1, 102, 'models.applications.applications.details'),
-    (1, 103, 'models.applications.skills.list'),
-    (2, 201, 'models.applications.applications.details'),
-    (3, 301, 'models.applications.applications.details');
+    ('00000000-0000-0000-0000-000000000001', 101, 'models.applications.applications.details'),
+    ('00000000-0000-0000-0000-000000000001', 102, 'models.applications.applications.details'),
+    ('00000000-0000-0000-0000-000000000001', 103, 'models.applications.skills.list'),
+    ('00000000-0000-0000-0000-000000000002', 201, 'models.applications.applications.details'),
+    ('00000000-0000-0000-0000-000000000003', 301, 'models.applications.applications.details');
 INSERT INTO public.auth_core__project_user_role (
     project_id, user_id, role_id
 ) VALUES
-    (1, 11, 101),
-    (1, 13, 103),
-    (1, 14, 101),
-    (1, 16, 102),
-    (2, 12, 201),
-    (3, 11, 301);
+    ('00000000-0000-0000-0000-000000000001', 11, 101),
+    ('00000000-0000-0000-0000-000000000001', 13, 103),
+    ('00000000-0000-0000-0000-000000000001', 14, 101),
+    ('00000000-0000-0000-0000-000000000001', 16, 102),
+    ('00000000-0000-0000-0000-000000000002', 12, 201),
+    ('00000000-0000-0000-0000-000000000003', 11, 301);
 
-CREATE SCHEMA p_1;
-CREATE SCHEMA p_2;
+CREATE SCHEMA p_00000000000000000000000000000001;
+CREATE SCHEMA p_00000000000000000000000000000002;
 
-CREATE TABLE p_1.skills (
-    id INTEGER PRIMARY KEY,
+CREATE TABLE p_00000000000000000000000000000001.skills (
+    id UUID PRIMARY KEY,
     name VARCHAR(128) NOT NULL,
     description VARCHAR(2304) NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT now()
 );
-CREATE TABLE p_1.skill_versions (
-    id INTEGER PRIMARY KEY,
-    skill_id INTEGER NOT NULL REFERENCES p_1.skills(id) ON DELETE CASCADE,
+CREATE TABLE p_00000000000000000000000000000001.skill_versions (
+    id UUID PRIMARY KEY,
+    skill_id UUID NOT NULL REFERENCES p_00000000000000000000000000000001.skills(id) ON DELETE CASCADE,
     name VARCHAR(128) NOT NULL,
     instructions TEXT NOT NULL DEFAULT '',
     meta JSONB DEFAULT '{}'::jsonb,
     frontmatter_json JSONB
 );
-CREATE TABLE p_1.entity_skill_mapping (
+CREATE TABLE p_00000000000000000000000000000001.entity_skill_mapping (
     id INTEGER PRIMARY KEY,
-    entity_version_id INTEGER NOT NULL,
+    entity_version_id UUID NOT NULL,
     entity_type VARCHAR(50) NOT NULL,
-    skill_id INTEGER NOT NULL REFERENCES p_1.skills(id) ON DELETE CASCADE,
-    skill_version_id INTEGER NOT NULL REFERENCES p_1.skill_versions(id),
+    skill_id UUID NOT NULL REFERENCES p_00000000000000000000000000000001.skills(id) ON DELETE CASCADE,
+    skill_version_id UUID NOT NULL REFERENCES p_00000000000000000000000000000001.skill_versions(id),
     UNIQUE (entity_version_id, skill_id, entity_type)
 );
-INSERT INTO p_1.skills (id, name, description, created_at) VALUES
-    (101, 'deploy', 'Deploy safely', now() AT TIME ZONE 'UTC'),
-    (102, 'review', 'Review changes', now() AT TIME ZONE 'UTC'),
-    (103, 'pipeline-only', 'Not an agent skill', now() AT TIME ZONE 'UTC');
-INSERT INTO p_1.skill_versions (id, skill_id, name, meta, frontmatter_json) VALUES
-    (201, 101, 'release', '{"icon_meta":{"url":"/icons/deploy.svg","type":"image/svg+xml"}}',
+INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, created_at) VALUES
+    ('00000000-0000-0000-0000-000000000101', 'deploy', 'Deploy safely', now() AT TIME ZONE 'UTC'),
+    ('00000000-0000-0000-0000-000000000102', 'review', 'Review changes', now() AT TIME ZONE 'UTC'),
+    ('00000000-0000-0000-0000-000000000103', 'pipeline-only', 'Not an agent skill', now() AT TIME ZONE 'UTC');
+INSERT INTO p_00000000000000000000000000000001.skill_versions (id, skill_id, name, meta, frontmatter_json) VALUES
+    ('00000000-0000-0000-0000-000000000201', '00000000-0000-0000-0000-000000000101', 'release', '{"icon_meta":{"url":"/icons/deploy.svg","type":"image/svg+xml"}}',
      '{"user-invocable": false, "argument-hint": "  [environment]\n"}'),
-    (202, 102, 'base', '{}', NULL),
-    (203, 103, 'base', '{}', NULL);
-INSERT INTO p_1.entity_skill_mapping (
+    ('00000000-0000-0000-0000-000000000202', '00000000-0000-0000-0000-000000000102', 'base', '{}', NULL),
+    ('00000000-0000-0000-0000-000000000203', '00000000-0000-0000-0000-000000000103', 'base', '{}', NULL);
+INSERT INTO p_00000000000000000000000000000001.entity_skill_mapping (
     id, entity_version_id, entity_type, skill_id, skill_version_id
 ) VALUES
-    (1, 301, 'agent', 101, 201),
-    (2, 301, 'agent', 102, 202),
-    (3, 301, 'pipeline', 103, 203),
-    (4, 302, 'agent', 103, 203);
+    (1, '00000000-0000-0000-0000-000000000301', 'agent', '00000000-0000-0000-0000-000000000101', '00000000-0000-0000-0000-000000000201'),
+    (2, '00000000-0000-0000-0000-000000000301', 'agent', '00000000-0000-0000-0000-000000000102', '00000000-0000-0000-0000-000000000202'),
+    (3, '00000000-0000-0000-0000-000000000301', 'pipeline', '00000000-0000-0000-0000-000000000103', '00000000-0000-0000-0000-000000000203'),
+    (4, '00000000-0000-0000-0000-000000000302', 'agent', '00000000-0000-0000-0000-000000000103', '00000000-0000-0000-0000-000000000203');
 
-CREATE TABLE p_2.skills (
-    id INTEGER PRIMARY KEY,
+CREATE TABLE p_00000000000000000000000000000002.skills (
+    id UUID PRIMARY KEY,
     name VARCHAR(128) NOT NULL,
     description VARCHAR(2304) NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT now()
 );
-CREATE TABLE p_2.skill_versions (
-    id INTEGER PRIMARY KEY,
-    skill_id INTEGER NOT NULL REFERENCES p_2.skills(id) ON DELETE CASCADE,
+CREATE TABLE p_00000000000000000000000000000002.skill_versions (
+    id UUID PRIMARY KEY,
+    skill_id UUID NOT NULL REFERENCES p_00000000000000000000000000000002.skills(id) ON DELETE CASCADE,
     name VARCHAR(128) NOT NULL,
     instructions TEXT NOT NULL DEFAULT '',
     meta JSONB DEFAULT '{}'::jsonb,
     frontmatter_json JSONB
 );
-CREATE TABLE p_2.entity_skill_mapping (
+CREATE TABLE p_00000000000000000000000000000002.entity_skill_mapping (
     id INTEGER PRIMARY KEY,
-    entity_version_id INTEGER NOT NULL,
+    entity_version_id UUID NOT NULL,
     entity_type VARCHAR(50) NOT NULL,
-    skill_id INTEGER NOT NULL REFERENCES p_2.skills(id) ON DELETE CASCADE,
-    skill_version_id INTEGER NOT NULL REFERENCES p_2.skill_versions(id),
+    skill_id UUID NOT NULL REFERENCES p_00000000000000000000000000000002.skills(id) ON DELETE CASCADE,
+    skill_version_id UUID NOT NULL REFERENCES p_00000000000000000000000000000002.skill_versions(id),
     UNIQUE (entity_version_id, skill_id, entity_type)
 );
-INSERT INTO p_2.skills (id, name, description, created_at)
-VALUES (101, 'private-project-skill', 'Tenant two only', now() AT TIME ZONE 'UTC');
-INSERT INTO p_2.skill_versions (id, skill_id, name, meta)
-VALUES (201, 101, 'base', '{}');
-INSERT INTO p_2.entity_skill_mapping (
+INSERT INTO p_00000000000000000000000000000002.skills (id, name, description, created_at)
+VALUES ('00000000-0000-0000-0000-000000000101', 'private-project-skill', 'Tenant two only', now() AT TIME ZONE 'UTC');
+INSERT INTO p_00000000000000000000000000000002.skill_versions (id, skill_id, name, meta)
+VALUES ('00000000-0000-0000-0000-000000000201', '00000000-0000-0000-0000-000000000101', 'base', '{}');
+INSERT INTO p_00000000000000000000000000000002.entity_skill_mapping (
     id, entity_version_id, entity_type, skill_id, skill_version_id
-) VALUES (1, 301, 'agent', 101, 201);`); err != nil {
+) VALUES (1, '00000000-0000-0000-0000-000000000301', 'agent', '00000000-0000-0000-0000-000000000101', '00000000-0000-0000-0000-000000000201');`); err != nil {
 		t.Fatalf("prepare current application-skills projects: %v", err)
 	}
 }

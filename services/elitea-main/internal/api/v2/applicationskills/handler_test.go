@@ -18,18 +18,26 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
+// The test ids, as the canonical text a path and a body carry.
+var (
+	project7    = objectids.ProjectIDFromTestNumber(7)
+	version31   = objectids.ApplicationVersionIDFromTestNumber(31)
+	pathProject = project7.String()
+	pathVersion = version31.String()
+)
+
 type currentApplicationSkillsReaderStub struct {
 	skills       []handler.CurrentApplicationSkill
 	err          error
-	projectID    int32
-	appVersionID int32
+	projectID    objectids.ProjectID
+	appVersionID objectids.ApplicationVersionID
 	calls        int
 }
 
 func (stub *currentApplicationSkillsReaderStub) ListCurrentApplicationSkills(_ context.Context, projectID objectids.ProjectID, appVersionID objectids.ApplicationVersionID) ([]handler.CurrentApplicationSkill, error) {
 	stub.calls++
-	stub.projectID = int32(projectID.Int64())
-	stub.appVersionID = int32(appVersionID.Int64())
+	stub.projectID = projectID
+	stub.appVersionID = appVersionID
 	return stub.skills, stub.err
 }
 
@@ -49,15 +57,15 @@ func TestCurrentApplicationSkillsRoutePreservesExactCurrentContract(t *testing.T
 		)
 	}
 
-	versionID := int32(19)
-	missingVersionID := int32(29)
+	versionID := uint64(19)
+	missingVersionID := uint64(29)
 	reader := &currentApplicationSkillsReaderStub{
 		skills: []handler.CurrentApplicationSkill{
 			{
 				Name:           "deploy",
 				Description:    "Deploy safely",
 				SkillID:        objectids.SkillIDFromTestNumber(17),
-				VersionID:      new(objectids.SkillVersionIDFromTestNumber(uint64(versionID))),
+				VersionID:      new(objectids.SkillVersionIDFromTestNumber(versionID)),
 				VersionName:    "release",
 				VersionMissing: false,
 				IconMeta:       json.RawMessage(`{"url":"/icons/deploy.svg","type":"image/svg+xml"}`),
@@ -74,7 +82,7 @@ func TestCurrentApplicationSkillsRoutePreservesExactCurrentContract(t *testing.T
 				Name:           "review",
 				Description:    "Review changes",
 				SkillID:        objectids.SkillIDFromTestNumber(18),
-				VersionID:      new(objectids.SkillVersionIDFromTestNumber(uint64(missingVersionID))),
+				VersionID:      new(objectids.SkillVersionIDFromTestNumber(missingVersionID)),
 				VersionName:    "unknown",
 				VersionMissing: true,
 				IconMeta:       json.RawMessage(`null`),
@@ -94,7 +102,7 @@ func TestCurrentApplicationSkillsRoutePreservesExactCurrentContract(t *testing.T
 			) (auth.PermissionResolution, error) {
 				permissionCalls++
 				if user.UserID != "11" || mode != auth.PermissionModeDefault ||
-					projectID != "7" {
+					projectID != pathProject {
 					t.Fatalf(
 						"permission input user=%+v mode=%q project=%q",
 						user,
@@ -113,7 +121,7 @@ func TestCurrentApplicationSkillsRoutePreservesExactCurrentContract(t *testing.T
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, currentApplicationSkillsRequest(
 		http.MethodGet,
-		"/api/v2/elitea_core/application_skills/prompt_lib/007/0031",
+		"/api/v2/elitea_core/application_skills/prompt_lib/"+pathProject+"/"+pathVersion,
 		true,
 		"10.0.0.8:43120",
 	))
@@ -122,26 +130,26 @@ func TestCurrentApplicationSkillsRoutePreservesExactCurrentContract(t *testing.T
 	// published SkillsList contract that apps/elitea-web reads; `skills` and
 	// `max_skills` are the legacy keys apps/elitea-ui reads, unchanged.
 	want := "{\"items\":[" +
-		"{\"id\":\"17\",\"project_id\":\"7\",\"name\":\"deploy\"," +
+		"{\"id\":\"00000000-0000-0000-0000-000000000017\",\"project_id\":\"00000000-0000-0000-0000-000000000007\",\"name\":\"deploy\"," +
 		"\"description\":\"Deploy safely\",\"type\":\"skill\",\"is_default\":false," +
 		"\"user_invocable\":false,\"argument_hint\":\"[environment]\"," +
 		"\"created_at\":\"2026-03-04T05:06:07Z\"," +
 		"\"updated_at\":\"0001-01-01T00:00:00Z\"}," +
-		"{\"id\":\"18\",\"project_id\":\"7\",\"name\":\"review\"," +
+		"{\"id\":\"00000000-0000-0000-0000-000000000018\",\"project_id\":\"00000000-0000-0000-0000-000000000007\",\"name\":\"review\"," +
 		"\"description\":\"Review changes\",\"type\":\"skill\",\"is_default\":false," +
 		"\"user_invocable\":true," +
 		"\"created_at\":\"0001-01-01T00:00:00Z\"," +
 		"\"updated_at\":\"0001-01-01T00:00:00Z\"}]," +
 		"\"total\":2,\"page\":1,\"page_size\":2,\"total_pages\":1," +
 		"\"skills\":[" +
-		"{\"name\":\"deploy\",\"description\":\"Deploy safely\",\"skill_id\":17," +
-		"\"version_id\":19,\"version_name\":\"release\",\"version_missing\":false," +
+		"{\"name\":\"deploy\",\"description\":\"Deploy safely\",\"skill_id\":\"00000000-0000-0000-0000-000000000017\"," +
+		"\"version_id\":\"00000000-0000-0000-0000-000000000019\",\"version_name\":\"release\",\"version_missing\":false," +
 		"\"icon_meta\":{\"url\":\"/icons/deploy.svg\",\"type\":\"image/svg+xml\"}}," +
-		"{\"name\":\"review\",\"description\":\"Review changes\",\"skill_id\":18," +
-		"\"version_id\":29,\"version_name\":\"unknown\",\"version_missing\":true," +
+		"{\"name\":\"review\",\"description\":\"Review changes\",\"skill_id\":\"00000000-0000-0000-0000-000000000018\"," +
+		"\"version_id\":\"00000000-0000-0000-0000-000000000029\",\"version_name\":\"unknown\",\"version_missing\":true," +
 		"\"icon_meta\":null}],\"max_skills\":50}\n"
 	if response.Code != http.StatusOK || response.Body.String() != want ||
-		reader.calls != 1 || reader.projectID != 7 || reader.appVersionID != 31 ||
+		reader.calls != 1 || reader.projectID != project7 || reader.appVersionID != version31 ||
 		permissionCalls != 1 {
 		t.Fatalf(
 			"status=%d reader=%d project=%d version=%d permissions=%d body=%q",
@@ -170,14 +178,14 @@ func TestCurrentApplicationSkillsRouteAuthenticatesAndAuthorizesBeforeTenantRead
 		{
 			name:       "missing authentication",
 			method:     http.MethodGet,
-			path:       "/api/v2/elitea_core/application_skills/prompt_lib/7/31",
+			path:       "/api/v2/elitea_core/application_skills/prompt_lib/" + pathProject + "/" + pathVersion,
 			remoteAddr: "10.0.0.8:43120",
 			wantStatus: http.StatusUnauthorized,
 		},
 		{
 			name:       "forged X-Auth-* identity without a session",
 			method:     http.MethodGet,
-			path:       "/api/v2/elitea_core/application_skills/prompt_lib/7/31",
+			path:       "/api/v2/elitea_core/application_skills/prompt_lib/" + pathProject + "/" + pathVersion,
 			remoteAddr: "192.0.2.9:443",
 			allowed:    true,
 			wantStatus: http.StatusUnauthorized,
@@ -185,7 +193,7 @@ func TestCurrentApplicationSkillsRouteAuthenticatesAndAuthorizesBeforeTenantRead
 		{
 			name:       "permission denied",
 			method:     http.MethodGet,
-			path:       "/api/v2/elitea_core/application_skills/prompt_lib/7/31",
+			path:       "/api/v2/elitea_core/application_skills/prompt_lib/" + pathProject + "/" + pathVersion,
 			remoteAddr: "10.0.0.8:43120",
 			auth:       true,
 			wantStatus: http.StatusForbidden,
@@ -193,7 +201,7 @@ func TestCurrentApplicationSkillsRouteAuthenticatesAndAuthorizesBeforeTenantRead
 		{
 			name:       "invalid project",
 			method:     http.MethodGet,
-			path:       "/api/v2/elitea_core/application_skills/prompt_lib/not-an-id/31",
+			path:       "/api/v2/elitea_core/application_skills/prompt_lib/not-an-id/" + pathVersion,
 			remoteAddr: "10.0.0.8:43120",
 			auth:       true,
 			allowed:    true,
@@ -202,7 +210,7 @@ func TestCurrentApplicationSkillsRouteAuthenticatesAndAuthorizesBeforeTenantRead
 		{
 			name:       "invalid application version",
 			method:     http.MethodGet,
-			path:       "/api/v2/elitea_core/application_skills/prompt_lib/7/not-an-id",
+			path:       "/api/v2/elitea_core/application_skills/prompt_lib/" + pathProject + "/not-an-id",
 			remoteAddr: "10.0.0.8:43120",
 			auth:       true,
 			allowed:    true,
@@ -211,7 +219,7 @@ func TestCurrentApplicationSkillsRouteAuthenticatesAndAuthorizesBeforeTenantRead
 		{
 			name:       "wrong mode is not exposed",
 			method:     http.MethodGet,
-			path:       "/api/v2/elitea_core/application_skills/default/7/31",
+			path:       "/api/v2/elitea_core/application_skills/default/" + pathProject + "/" + pathVersion,
 			remoteAddr: "10.0.0.8:43120",
 			auth:       true,
 			allowed:    true,
@@ -220,7 +228,7 @@ func TestCurrentApplicationSkillsRouteAuthenticatesAndAuthorizesBeforeTenantRead
 		{
 			name:       "post is not exposed",
 			method:     http.MethodPost,
-			path:       "/api/v2/elitea_core/application_skills/prompt_lib/7/31",
+			path:       "/api/v2/elitea_core/application_skills/prompt_lib/" + pathProject + "/" + pathVersion,
 			remoteAddr: "10.0.0.8:43120",
 			auth:       true,
 			allowed:    true,
@@ -290,7 +298,7 @@ func TestCurrentApplicationSkillsRoutePreservesEmptyListAndSafeGenericFailure(
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, currentApplicationSkillsRequest(
 		http.MethodGet,
-		"/api/v2/elitea_core/application_skills/prompt_lib/7/31",
+		"/api/v2/elitea_core/application_skills/prompt_lib/"+pathProject+"/"+pathVersion,
 		true,
 		"10.0.0.8:43120",
 	))
@@ -306,7 +314,7 @@ func TestCurrentApplicationSkillsRoutePreservesEmptyListAndSafeGenericFailure(
 	response = httptest.NewRecorder()
 	route.ServeHTTP(response, currentApplicationSkillsRequest(
 		http.MethodGet,
-		"/api/v2/elitea_core/application_skills/prompt_lib/7/31",
+		"/api/v2/elitea_core/application_skills/prompt_lib/"+pathProject+"/"+pathVersion,
 		true,
 		"10.0.0.8:43120",
 	))
@@ -318,67 +326,30 @@ func TestCurrentApplicationSkillsRoutePreservesEmptyListAndSafeGenericFailure(
 	}
 }
 
-func TestCurrentApplicationSkillsRouteAcceptsFlaskIntegerDomainAndBoundsPostgresIDs(
+func TestCurrentApplicationSkillsRouteReadsOnlyGUIDs(
 	t *testing.T,
 ) {
 	const tooLarge = "9999999999999999999999999999999999999999"
+	upper := strings.ToUpper(pathProject)
+	nilGUID := "00000000-0000-0000-0000-000000000000"
 	tests := []struct {
 		name              string
 		projectID         string
 		appVersionID      string
 		wantRBACProject   string
 		wantReaderCalls   int
-		wantReaderProject int32
-		wantReaderVersion int32
+		wantReaderProject objectids.ProjectID
+		wantReaderVersion objectids.ApplicationVersionID
 	}{
-		{
-			name:            "zero application version is absent",
-			projectID:       "7",
-			appVersionID:    "0",
-			wantRBACProject: "7",
-		},
-		{
-			name:            "arbitrarily large application version is absent",
-			projectID:       "7",
-			appVersionID:    tooLarge,
-			wantRBACProject: "7",
-		},
-		{
-			name:            "zero project is accepted by routing",
-			projectID:       "0",
-			appVersionID:    "31",
-			wantRBACProject: "0",
-		},
-		{
-			name:            "arbitrarily large project is accepted by routing",
-			projectID:       tooLarge,
-			appVersionID:    "31",
-			wantRBACProject: tooLarge,
-		},
-		{
-			name:              "leading zeroes normalize like Flask integers",
-			projectID:         "0007",
-			appVersionID:      "00000000000031",
-			wantRBACProject:   "7",
-			wantReaderCalls:   1,
-			wantReaderProject: 7,
-			wantReaderVersion: 31,
-		},
-		{
-			name:              "maximum PostgreSQL integer is queried",
-			projectID:         "7",
-			appVersionID:      "2147483647",
-			wantRBACProject:   "7",
-			wantReaderCalls:   1,
-			wantReaderProject: 7,
-			wantReaderVersion: 2147483647,
-		},
-		{
-			name:            "one above PostgreSQL integer is absent",
-			projectID:       "7",
-			appVersionID:    "2147483648",
-			wantRBACProject: "7",
-		},
+		{name: "a project and a version that are GUIDs are read", projectID: pathProject, appVersionID: pathVersion,
+			wantRBACProject: pathProject, wantReaderCalls: 1, wantReaderProject: project7, wantReaderVersion: version31},
+		{name: "a number as the version is absent", projectID: pathProject, appVersionID: "31", wantRBACProject: pathProject},
+		{name: "a very large number as the version is absent", projectID: pathProject, appVersionID: tooLarge, wantRBACProject: pathProject},
+		{name: "the nil GUID as the version is absent", projectID: pathProject, appVersionID: nilGUID, wantRBACProject: pathProject},
+		{name: "a number as the project is absent", projectID: "7", appVersionID: pathVersion},
+		{name: "a very large number as the project is absent", projectID: tooLarge, appVersionID: pathVersion},
+		{name: "the nil GUID as the project is absent", projectID: nilGUID, appVersionID: pathVersion},
+		{name: "upper case is not a GUID", projectID: upper, appVersionID: pathVersion},
 	}
 
 	for _, test := range tests {
@@ -391,23 +362,15 @@ func TestCurrentApplicationSkillsRouteAcceptsFlaskIntegerDomainAndBoundsPostgres
 					func(
 						_ context.Context,
 						_ auth.User,
-						mode string,
+						_ string,
 						projectID string,
 					) (auth.PermissionResolution, error) {
-						if mode != auth.PermissionModeDefault ||
-							projectID != test.wantRBACProject {
-							t.Fatalf(
-								"mode=%q project=%q want_project=%q",
-								mode,
-								projectID,
-								test.wantRBACProject,
-							)
+						if projectID != test.wantRBACProject {
+							t.Fatalf("project=%q want_project=%q", projectID, test.wantRBACProject)
 						}
 						return auth.PermissionResolution{
-							UserID: 11,
-							Permissions: []string{
-								handler.CurrentApplicationSkillsPermission,
-							},
+							UserID:      11,
+							Permissions: []string{handler.CurrentApplicationSkillsPermission},
 						}, nil
 					},
 				),
@@ -420,13 +383,21 @@ func TestCurrentApplicationSkillsRouteAcceptsFlaskIntegerDomainAndBoundsPostgres
 				true,
 				"10.0.0.8:43120",
 			))
+			// A project that is not a GUID never reaches the permission
+			// check; the answer is the one for a project nobody has.
+			if test.wantRBACProject == "" {
+				if response.Code != http.StatusNotFound || reader.calls != 0 {
+					t.Fatalf("status=%d reader_calls=%d", response.Code, reader.calls)
+				}
+				return
+			}
 			if response.Code != http.StatusOK ||
 				response.Body.String() != "{\"items\":[],\"total\":0,\"page\":1,\"page_size\":0,\"total_pages\":0,\"skills\":[],\"max_skills\":50}\n" ||
 				reader.calls != test.wantReaderCalls ||
 				reader.projectID != test.wantReaderProject ||
 				reader.appVersionID != test.wantReaderVersion {
 				t.Fatalf(
-					"status=%d body=%q reader_calls=%d project=%d version=%d",
+					"status=%d body=%q reader_calls=%d project=%s version=%s",
 					response.Code,
 					response.Body.String(),
 					reader.calls,
@@ -507,7 +478,7 @@ func TestCurrentApplicationSkillsRouteRejectsIncompleteComposition(t *testing.T)
 		response,
 		httptest.NewRequest(
 			http.MethodGet,
-			"/api/v2/elitea_core/application_skills/prompt_lib/7/31",
+			"/api/v2/elitea_core/application_skills/prompt_lib/"+pathProject+"/"+pathVersion,
 			nil,
 		),
 	)
@@ -630,7 +601,7 @@ func TestCurrentApplicationSkillsRouteAnswersThePublishedSkillsListContract(
 				Name:           "deploy",
 				Description:    "Deploy safely",
 				SkillID:        objectids.SkillIDFromTestNumber(17),
-				VersionID:      new(objectids.SkillVersionIDFromTestNumber(uint64(versionID))),
+				VersionID:      new(objectids.SkillVersionIDFromTestNumber(versionID)),
 				VersionName:    "release",
 				VersionMissing: false,
 				IconMeta:       json.RawMessage(`null`),
@@ -659,7 +630,7 @@ func TestCurrentApplicationSkillsRouteAnswersThePublishedSkillsListContract(
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, currentApplicationSkillsRequest(
 		http.MethodGet,
-		"/api/v2/elitea_core/application_skills/prompt_lib/7/31",
+		"/api/v2/elitea_core/application_skills/prompt_lib/"+pathProject+"/"+pathVersion,
 		true,
 		"10.0.0.8:43120",
 	))
@@ -703,7 +674,7 @@ func TestCurrentApplicationSkillsRouteAnswersThePublishedSkillsListContract(
 		PageSize   int `json:"page_size"`
 		TotalPages int `json:"total_pages"`
 		Skills     []struct {
-			SkillID int32 `json:"skill_id"`
+			SkillID string `json:"skill_id"`
 		} `json:"skills"`
 		MaxSkills int `json:"max_skills"`
 	}
@@ -715,10 +686,11 @@ func TestCurrentApplicationSkillsRouteAnswersThePublishedSkillsListContract(
 	}
 	item := envelope.Items[0]
 	// The two halves project the same row, so the ids must agree.
-	if item.ID != "17" || envelope.Skills[0].SkillID != 17 {
-		t.Fatalf("item id=%q skills[0].skill_id=%d", item.ID, envelope.Skills[0].SkillID)
+	want17 := objectids.SkillIDFromTestNumber(17).String()
+	if item.ID != want17 || envelope.Skills[0].SkillID != want17 {
+		t.Fatalf("item id=%q skills[0].skill_id=%q", item.ID, envelope.Skills[0].SkillID)
 	}
-	if item.ProjectID != "7" || item.Name != "deploy" ||
+	if item.ProjectID != pathProject || item.Name != "deploy" ||
 		item.Description != "Deploy safely" || item.Type != "skill" ||
 		item.CreatedAt != "2026-03-04T05:06:07Z" {
 		t.Fatalf("item=%+v", item)

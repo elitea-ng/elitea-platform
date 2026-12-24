@@ -27,7 +27,7 @@ type fakeRepo struct {
 	workspaceCalls int
 	nextID         int64
 	buckets        map[int64]repos.BucketRow
-	policies       map[int64]repos.ProjectStoragePolicy
+	policies       map[objectids.ProjectID]repos.ProjectStoragePolicy
 	sizes          map[int64]int64
 	counts         map[int64]int64
 	// objects backs UpsertObject/DeleteObjects/SumProjectBytes (S12) with
@@ -60,7 +60,7 @@ type fakeRepo struct {
 // than a formatted string, so no test can accidentally collide two members
 // through the separator.
 type fakeMemberKey struct {
-	projectID int64
+	projectID objectids.ProjectID
 	userID    int64
 }
 
@@ -79,7 +79,7 @@ func fakeObjectKey(bucketID int64, key string) string {
 func newFakeRepo() *fakeRepo {
 	return &fakeRepo{
 		buckets:  make(map[int64]repos.BucketRow),
-		policies: make(map[int64]repos.ProjectStoragePolicy),
+		policies: make(map[objectids.ProjectID]repos.ProjectStoragePolicy),
 		sizes:    make(map[int64]int64),
 		counts:   make(map[int64]int64),
 		objects:  make(map[string]fakeObjectRecord),
@@ -119,7 +119,7 @@ func (r *fakeRepo) objectKeys(bucketID int64) []string {
 func (r *fakeRepo) setPolicy(policy repos.ProjectStoragePolicy) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.policies[policy.ProjectID.Int64()] = policy
+	r.policies[policy.ProjectID] = policy
 }
 
 func (r *fakeRepo) ListBuckets(_ context.Context, projectID objectids.ProjectID) ([]repos.BucketRow, error) {
@@ -256,7 +256,7 @@ func (r *fakeRepo) CountBucketObjects(_ context.Context, bucketID int64) (int64,
 func (r *fakeRepo) GetProjectStoragePolicy(_ context.Context, projectID objectids.ProjectID) (repos.ProjectStoragePolicy, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if p, ok := r.policies[projectID.Int64()]; ok {
+	if p, ok := r.policies[projectID]; ok {
 		return p, nil
 	}
 	return repos.ProjectStoragePolicy{ProjectID: projectID}, nil
@@ -490,7 +490,7 @@ func (r *fakeRepo) ListBucketPermissions(_ context.Context, projectID objectids.
 func (r *fakeRepo) GetBucketPermission(_ context.Context, projectID objectids.ProjectID, userID int64, bucket string) ([]string, bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	buckets, ok := r.exceptions[fakeMemberKey{projectID.Int64(), userID}]
+	buckets, ok := r.exceptions[fakeMemberKey{projectID, userID}]
 	if !ok {
 		return nil, false, nil
 	}
@@ -505,7 +505,7 @@ func (r *fakeRepo) ListUserBucketPermissions(_ context.Context, projectID object
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	out := map[string][]string{}
-	for bucket, permissions := range r.exceptions[fakeMemberKey{projectID.Int64(), userID}] {
+	for bucket, permissions := range r.exceptions[fakeMemberKey{projectID, userID}] {
 		out[bucket] = append([]string{}, permissions...)
 	}
 	return out, nil
@@ -521,14 +521,14 @@ func (r *fakeRepo) ReplaceUserBucketPermissions(_ context.Context, projectID obj
 		}
 		replacement[bucket] = append([]string{}, verbs...)
 	}
-	r.exceptions[fakeMemberKey{projectID.Int64(), userID}] = replacement
+	r.exceptions[fakeMemberKey{projectID, userID}] = replacement
 	return nil
 }
 
 func (r *fakeRepo) DeleteUserBucketPermission(_ context.Context, projectID objectids.ProjectID, userID int64, bucket string) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	buckets, ok := r.exceptions[fakeMemberKey{projectID.Int64(), userID}]
+	buckets, ok := r.exceptions[fakeMemberKey{projectID, userID}]
 	if !ok {
 		return false, nil
 	}
@@ -542,7 +542,7 @@ func (r *fakeRepo) DeleteUserBucketPermission(_ context.Context, projectID objec
 func (r *fakeRepo) IsProjectAdmin(_ context.Context, projectID objectids.ProjectID, userID int64) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.admins[fakeMemberKey{projectID.Int64(), userID}], nil
+	return r.admins[fakeMemberKey{projectID, userID}], nil
 }
 
 var _ artifacts.Repository = (*fakeRepo)(nil)
@@ -552,14 +552,14 @@ func (f *fakeRepo) IsWorkspaceBucket(ctx context.Context, projectID objectids.Pr
 	f.mu.Lock()
 	f.workspaceCalls++
 	f.mu.Unlock()
-	return f.isWorkspaceBucket(ctx, projectID.Int64(), name)
+	return f.isWorkspaceBucket(ctx, projectID, name)
 }
 
-func (f *fakeRepo) isWorkspaceBucket(_ context.Context, projectID int64, name string) (bool, error) {
+func (f *fakeRepo) isWorkspaceBucket(_ context.Context, projectID objectids.ProjectID, name string) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, row := range f.buckets {
-		if row.ProjectID.Int64() == projectID && row.Name == name &&
+		if row.ProjectID == projectID && row.Name == name &&
 			(row.BucketType == "workspace" || (row.BucketType == "system" && row.Name == "index-artifacts")) {
 			return true, nil
 		}
@@ -573,7 +573,7 @@ func (f *fakeRepo) BucketGate(ctx context.Context, projectID objectids.ProjectID
 	f.mu.Lock()
 	f.gateCalls++
 	f.mu.Unlock()
-	hidden, err := f.isWorkspaceBucket(ctx, projectID.Int64(), bucket)
+	hidden, err := f.isWorkspaceBucket(ctx, projectID, bucket)
 	if err != nil || hidden {
 		return repos.BucketGate{Workspace: hidden}, err
 	}
