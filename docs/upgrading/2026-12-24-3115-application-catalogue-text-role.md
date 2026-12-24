@@ -1,11 +1,12 @@
 # The application catalogue reads the text role (#3115, ADR-0062)
 
 **What changed.** The **App Catalog** tab of the Applications page reads `role.text` for the three descriptions on a
-card, for the hover colour of the **Documentation** link, and for the text of the **Request Access** dialog.
+card, for the hover colour of the **Documentation** link, and for the description in the **Request Access** dialog.
 The previous id is `text.secondary`.
 The default pack colours stay the same in both schemes.
 
-**Which ids read what.** The places above read `role.text`. `text.secondary` still paints the screens that read it.
+**Which ids read what.** The places above read `role.text`. The name of an application on its card
+keeps `text.secondary`, which its text style reads. `text.secondary` still paints the screens that read it.
 
 **Who is affected.** If a deployment states `role.text` with a different colour from `text.secondary`, these texts now
 follow `role.text`.
