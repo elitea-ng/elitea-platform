@@ -289,6 +289,9 @@ import type {
   TeamImportRefusal,
   TeamImportRequest,
   TeamImportResponse,
+  ToolkitImportCheckRequest,
+  ToolkitImportCheckResponse,
+  ToolkitReuseRefusal,
   TrendingAuthor,
   UnpublishRequest,
   UnpublishResponse,
@@ -36089,6 +36092,11 @@ export type importWizardResponse403 = {
   status: 403;
 };
 
+export type importWizardResponse409 = {
+  data: ToolkitReuseRefusal;
+  status: 409;
+};
+
 export type importWizardResponse422 = {
   data: ImportRefusal;
   status: 422;
@@ -36108,6 +36116,7 @@ export type importWizardResponseError = (
   | importWizardResponse400
   | importWizardResponse401
   | importWizardResponse403
+  | importWizardResponse409
   | importWizardResponse422
   | importWizardResponse500
 ) & {
@@ -36128,6 +36137,16 @@ export const getImportWizardUrl = (projectId: string) => {
  * each envelope always carries all three entity channels (:2907-2910).
  * An entity with entity "skills" routes to the skill import, which had
  * no branch of its own until issue #611 (:2444-2446).
+ *
+ * Client contract 1.151. A toolkit entry may carry
+ * `use_existing_toolkit_id`: the file's toolkit then is the existing
+ * toolkit of the project, which checkToolkitImport offered. The server
+ * checks again before it writes anything (the toolkit exists, has the
+ * same type and name, the caller may see it and may edit it) and answers
+ * 409 `toolkit_reuse_unavailable` or `toolkit_reuse_forbidden`, never a
+ * silent fallback. The existing toolkit row is never written. A reused
+ * toolkit's `result.toolkits` entry has `reused: true`. An absent field
+ * imports as before.
  * @summary Guided multi-step import flow for applications, toolkits and skills
  */
 export const importWizard = async (
@@ -36184,6 +36203,7 @@ export const getImportWizardQueryOptions = <
     | ImportWizardResponse
     | N401Response
     | N403Response
+    | ToolkitReuseRefusal
     | ImportRefusal
     | ErrorResponse,
 >(
@@ -36226,6 +36246,7 @@ export type ImportWizardQueryError =
   | ImportWizardResponse
   | N401Response
   | N403Response
+  | ToolkitReuseRefusal
   | ImportRefusal
   | ErrorResponse;
 
@@ -36235,6 +36256,7 @@ export function useImportWizard<
     | ImportWizardResponse
     | N401Response
     | N403Response
+    | ToolkitReuseRefusal
     | ImportRefusal
     | ErrorResponse,
 >(
@@ -36264,6 +36286,7 @@ export function useImportWizard<
     | ImportWizardResponse
     | N401Response
     | N403Response
+    | ToolkitReuseRefusal
     | ImportRefusal
     | ErrorResponse,
 >(
@@ -36293,6 +36316,7 @@ export function useImportWizard<
     | ImportWizardResponse
     | N401Response
     | N403Response
+    | ToolkitReuseRefusal
     | ImportRefusal
     | ErrorResponse,
 >(
@@ -36318,6 +36342,7 @@ export function useImportWizard<
     | ImportWizardResponse
     | N401Response
     | N403Response
+    | ToolkitReuseRefusal
     | ImportRefusal
     | ErrorResponse,
 >(
@@ -36336,6 +36361,288 @@ export function useImportWizard<
   const queryOptions = getImportWizardQueryOptions(
     projectId,
     importWizardRequest,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type checkToolkitImportResponse200 = {
+  data: ToolkitImportCheckResponse;
+  status: 200;
+};
+
+export type checkToolkitImportResponse400 = {
+  data: N400Response;
+  status: 400;
+};
+
+export type checkToolkitImportResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type checkToolkitImportResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type checkToolkitImportResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
+export type checkToolkitImportResponseSuccess =
+  checkToolkitImportResponse200 & {
+    headers: Headers;
+  };
+export type checkToolkitImportResponseError = (
+  | checkToolkitImportResponse400
+  | checkToolkitImportResponse401
+  | checkToolkitImportResponse403
+  | checkToolkitImportResponse426
+) & {
+  headers: Headers;
+};
+
+export type checkToolkitImportResponse =
+  checkToolkitImportResponseSuccess | checkToolkitImportResponseError;
+
+export const getCheckToolkitImportUrl = (projectId: string) => {
+  return `/elitea_core/toolkit_import_check/prompt_lib/${projectId}`;
+};
+
+/**
+ * Client contract 1.151. A read for the import preview: nothing is
+ * written. Needs `models.applications.export_import.import`. The browser
+ * sends, for each toolkit of the file, its type, name, the identifying
+ * settings that are not secrets and the names of the tools the file
+ * selects; never a secret. A match is a toolkit of the project with the
+ * same type and the same name (exact), under the folder rule of
+ * listToolkitInstances. The answer never returns the value of an
+ * existing setting that the caller could not read otherwise:
+ * `differences` names setting keys only. `can_use` needs the permission
+ * that attaching a toolkit by hand needs
+ * (`models.applications.application_relation.patch`) and visibility of
+ * the toolkit; without it the import creates a new toolkit. A toolkit of
+ * type `application` is never matched. Candidates are only rows that
+ * existed before the import: two entries of one file never match each
+ * other.
+ * @summary Ask which existing toolkits an import could use instead of creating new ones
+ */
+export const checkToolkitImport = async (
+  projectId: string,
+  toolkitImportCheckRequest: ToolkitImportCheckRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<checkToolkitImportResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<checkToolkitImportResponse>(
+    getCheckToolkitImportUrl(projectId),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(toolkitImportCheckRequest),
+    },
+  );
+};
+
+export const getCheckToolkitImportQueryKey = (
+  projectId: string,
+  toolkitImportCheckRequest?: ToolkitImportCheckRequest,
+) => {
+  return [
+    "POST",
+    `/elitea_core/toolkit_import_check/prompt_lib/${projectId}`,
+    toolkitImportCheckRequest,
+  ] as const;
+};
+
+export const getCheckToolkitImportQueryOptions = <
+  TData = Awaited<ReturnType<typeof checkToolkitImport>>,
+  TError =
+    N400Response | N401Response | N403Response | ClientUpgradeRequiredResponse,
+>(
+  projectId: string,
+  toolkitImportCheckRequest: ToolkitImportCheckRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof checkToolkitImport>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getCheckToolkitImportQueryKey(projectId, toolkitImportCheckRequest);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof checkToolkitImport>>
+  > = ({ signal }) =>
+    checkToolkitImport(projectId, toolkitImportCheckRequest, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: projectId !== null && projectId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof checkToolkitImport>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type CheckToolkitImportQueryResult = NonNullable<
+  Awaited<ReturnType<typeof checkToolkitImport>>
+>;
+export type CheckToolkitImportQueryError =
+  N400Response | N401Response | N403Response | ClientUpgradeRequiredResponse;
+
+export function useCheckToolkitImport<
+  TData = Awaited<ReturnType<typeof checkToolkitImport>>,
+  TError =
+    N400Response | N401Response | N403Response | ClientUpgradeRequiredResponse,
+>(
+  projectId: string,
+  toolkitImportCheckRequest: ToolkitImportCheckRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof checkToolkitImport>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof checkToolkitImport>>,
+          TError,
+          Awaited<ReturnType<typeof checkToolkitImport>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useCheckToolkitImport<
+  TData = Awaited<ReturnType<typeof checkToolkitImport>>,
+  TError =
+    N400Response | N401Response | N403Response | ClientUpgradeRequiredResponse,
+>(
+  projectId: string,
+  toolkitImportCheckRequest: ToolkitImportCheckRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof checkToolkitImport>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof checkToolkitImport>>,
+          TError,
+          Awaited<ReturnType<typeof checkToolkitImport>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useCheckToolkitImport<
+  TData = Awaited<ReturnType<typeof checkToolkitImport>>,
+  TError =
+    N400Response | N401Response | N403Response | ClientUpgradeRequiredResponse,
+>(
+  projectId: string,
+  toolkitImportCheckRequest: ToolkitImportCheckRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof checkToolkitImport>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Ask which existing toolkits an import could use instead of creating new ones
+ */
+
+export function useCheckToolkitImport<
+  TData = Awaited<ReturnType<typeof checkToolkitImport>>,
+  TError =
+    N400Response | N401Response | N403Response | ClientUpgradeRequiredResponse,
+>(
+  projectId: string,
+  toolkitImportCheckRequest: ToolkitImportCheckRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof checkToolkitImport>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getCheckToolkitImportQueryOptions(
+    projectId,
+    toolkitImportCheckRequest,
     options,
   );
 
@@ -36404,6 +36711,10 @@ export const getImportTeamUrl = (projectId: string) => {
  * (ADR-0050 decision 8); any failure keeps nothing. Each member is
  * pinned to the first version of its agent. Gated by
  * `models.applications.export_import.import` AND `models.teams.create`.
+ * Since client contract 1.151 a toolkit entry may carry
+ * `use_existing_toolkit_id`, as importWizard documents; a choice that
+ * cannot be honoured answers 409 with code `toolkit_reuse_unavailable`
+ * or `toolkit_reuse_forbidden` and nothing is created.
  * @summary Import a set of agents as one saved team, all or nothing
  */
 export const importTeam = async (

@@ -77,6 +77,7 @@ function AgentListActions({ projectId, canCreate, canImport }: { readonly projec
           isImporting={entityImport.run.isPending}
           onImport={(request) => entityImport.run.mutateAsync(request)}
           renderAvatar={renderMemberAvatar}
+          projectId={projectId}
         />
       )}
       {canCreate && <BlueprintGalleryButton projectId={projectId} initialTab="agents" testIdPrefix="agents" onAgentCreated={(agentId) => void navigate({ to: '/agents/$tab/$agentId', params: { tab: AGENTS_MODE, agentId } })} />}
@@ -191,6 +192,7 @@ function TeamImportButton({ projectId, testIdPrefix, permissions }: { readonly p
           isImporting={entityImport.run.isPending}
           onImport={(request) => entityImport.run.mutateAsync(request)}
           renderAvatar={renderMemberAvatar}
+          projectId={projectId}
         />
       )}
       {canHire && <BlueprintGalleryButton projectId={projectId} initialTab="teams" testIdPrefix={testIdPrefix} onAgentCreated={(agentId) => void navigate({ to: '/agents/$tab/$agentId', params: { tab: AGENTS_MODE, agentId } })} />}

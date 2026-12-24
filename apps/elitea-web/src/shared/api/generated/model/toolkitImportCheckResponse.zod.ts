@@ -41,10 +41,15 @@
  * OpenAPI spec version: 2.0.0
  */
 import * as zod from "zod";
+import { ToolkitImportCheckResult } from "./toolkitImportCheckResult.zod";
 
-export const ImportSkillBody = zod.object({
-  file: zod.instanceof(Blob).optional(),
+export const ToolkitImportCheckResponse = zod.object({
+  results: zod.array(ToolkitImportCheckResult),
 });
 
-export type ImportSkillBody = zod.input<typeof ImportSkillBody>;
-export type ImportSkillBodyOutput = zod.output<typeof ImportSkillBody>;
+export type ToolkitImportCheckResponse = zod.input<
+  typeof ToolkitImportCheckResponse
+>;
+export type ToolkitImportCheckResponseOutput = zod.output<
+  typeof ToolkitImportCheckResponse
+>;
