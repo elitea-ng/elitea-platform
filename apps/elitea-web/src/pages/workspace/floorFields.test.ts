@@ -86,13 +86,13 @@ describe('routedRequest', () => {
 describe('threadAgentsOf', () => {
   it('reads a reopened thread’s agents from its participants, a cloud one marked', () => {
     const agents = threadAgentsOf([
-      { id: '00000070-0000-4000-8001-000000000000', entity_name: 'user', entity_meta: { id: 1 } },
-      { id: '00000077-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000', name: 'Coder' }, entity_settings: { version_id: '00000009-0000-4000-8001-000000000000' } },
-      { id: '00000088-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000006-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000', executor: 'cloud' }, meta: { name: 'Reviewer' } },
+      { id: 70, entity_name: 'user', entity_meta: { id: 1 } },
+      { id: 77, entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000', name: 'Coder' }, entity_settings: { version_id: '00000009-0000-4000-8001-000000000000' } },
+      { id: 88, entity_name: 'application', entity_meta: { id: '00000006-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000', executor: 'cloud' }, meta: { name: 'Reviewer' } },
       // No version pin: an agent of the thread too, on its default version (#1926).
-      { id: '00000099-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000007-0000-4000-8001-000000000000', name: 'Lead' } },
+      { id: 99, entity_name: 'application', entity_meta: { id: '00000007-0000-4000-8001-000000000000', name: 'Lead' } },
       // A pin this client cannot read: not an agent a turn can start on.
-      { id: '00000100-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000008-0000-4000-8001-000000000000', name: 'Broken' }, entity_settings: { version_id: 'x' } },
+      { id: 100, entity_name: 'application', entity_meta: { id: '00000008-0000-4000-8001-000000000000', name: 'Broken' }, entity_settings: { version_id: 'x' } },
     ]);
     expect(agents).toEqual([
       { participantId: 77, applicationId: '00000005-0000-4000-8001-000000000000', name: 'Coder', versionId: '00000009-0000-4000-8001-000000000000', cloud: false },
@@ -106,8 +106,8 @@ describe('threadAgentsOf', () => {
 describe('executorFixes', () => {
   const agent = (participantId: number, cloud: boolean): ThreadAgent => ({ participantId, applicationId: `${String(participantId).padStart(8, '0')}-0000-4000-8001-000000000000`, name: `A${participantId}`, versionId: '00000001-0000-4000-8001-000000000000', cloud });
   const participants = [
-    { id: '00000077-0000-4000-8001-000000000000', entity_name: 'application', entity_settings: { version_id: '00000001-0000-4000-8001-000000000000', agent_type: 'openai' } },
-    { id: '00000088-0000-4000-8001-000000000000', entity_name: 'application', entity_settings: { version_id: '00000001-0000-4000-8001-000000000000', executor: 'cloud' } },
+    { id: 77, entity_name: 'application', entity_settings: { version_id: '00000001-0000-4000-8001-000000000000', agent_type: 'openai' } },
+    { id: 88, entity_name: 'application', entity_settings: { version_id: '00000001-0000-4000-8001-000000000000', executor: 'cloud' } },
   ];
 
   it('rewrites a kept mapping whose executor the person changed, keeping its other settings', () => {
@@ -125,7 +125,7 @@ describe('executorFixes', () => {
 describe('an unpinned agent (#1926)', () => {
   const unpinned: ThreadAgent = { ...reviewer, versionId: null };
 
-  it('starts on the unpinned lead with version 0, for withVersion to resolve', () => {
+  it('starts on the unpinned lead with no version, for withVersion to resolve', () => {
     expect(floorFields('fix it', [coder, unpinned], { floor: { policy: 'lead', lead_participant_id: 88 } })).toEqual({
       application_id: '00000006-0000-4000-8001-000000000000',
       version_id: null,
@@ -135,12 +135,12 @@ describe('an unpinned agent (#1926)', () => {
   });
 
   it('reads the default version as the host does: meta.default_version_id, base, first (not is_default)', () => {
-    expect(defaultVersionOf({ meta: { default_version_id: '00000003-0000-4000-8001-000000000000' }, versions: [{ id: '00000003-0000-4000-8001-000000000000', name: 'base' }, { id: 4, name: 'v2', is_default: true }] })).toBe('00000003-0000-4000-8001-000000000000');
+    expect(defaultVersionOf({ meta: { default_version_id: '00000003-0000-4000-8001-000000000000' }, versions: [{ id: '00000003-0000-4000-8001-000000000000', name: 'base' }, { id: '00000004-0000-4000-8001-000000000000', name: 'v2', is_default: true }] })).toBe('00000003-0000-4000-8001-000000000000');
     expect(defaultVersionOf({ meta: { default_version_id: '00000005-0000-4000-8001-000000000000' }, versions: [{ id: '00000003-0000-4000-8001-000000000000', name: 'base' }, { id: '00000005-0000-4000-8001-000000000000', name: 'v5' }] })).toBe('00000005-0000-4000-8001-000000000000');
-    expect(defaultVersionOf({ versions: [{ id: 2, name: 'draft' }, { id: 3, name: 'base' }] })).toBe(3);
-    expect(defaultVersionOf({ versions: [{ id: 0, name: 'base' }, { id: 7, name: 'x' }] })).toBe(7);
-    expect(defaultVersionOf({ versions: [] })).toBe(0);
-    expect(defaultVersionOf(undefined)).toBe(0);
+    expect(defaultVersionOf({ versions: [{ id: '00000002-0000-4000-8001-000000000000', name: 'draft' }, { id: '00000003-0000-4000-8001-000000000000', name: 'base' }] })).toBe('00000003-0000-4000-8001-000000000000');
+    expect(defaultVersionOf({ versions: [{ id: '00000007-0000-4000-8001-000000000000', name: 'x' }] })).toBe('00000007-0000-4000-8001-000000000000');
+    expect(defaultVersionOf({ versions: [] })).toBeUndefined();
+    expect(defaultVersionOf(undefined)).toBeUndefined();
   });
 });
 

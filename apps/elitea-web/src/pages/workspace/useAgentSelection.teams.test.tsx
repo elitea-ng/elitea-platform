@@ -20,11 +20,11 @@ import { useEnsureConversation, type EnsureConversationInput, type EnsuredConver
 const BASE = '/api/v2';
 const globals = globalThis as unknown as Record<string, unknown>;
 
-const member = (applicationId: string, versionId: string, name: string, projectId = 42) => ({ application_id: applicationId, project_id: projectId, version_id: versionId, name });
+const member = (applicationId: string, versionId: string, name: string, projectId = '00000042-0000-4000-8001-000000000000') => ({ application_id: applicationId, project_id: projectId, version_id: versionId, name });
 const TEAMS = {
   rows: [
-    { id: 3, project_id: '00000042-0000-4000-8001-000000000000', name: 'Review crew', description: '', floor_policy: 'lead', lead_position: 2, members: [member('00000005-0000-4000-8001-000000000000', '00000009-0000-4000-8001-000000000000', 'Coder'), member('00000006-0000-4000-8001-000000000000', '00000010-0000-4000-8001-000000000000', 'Reviewer')], created_by: 3, created_at: '2026-11-20T08:00:00Z', updated_at: '2026-11-20T08:00:00Z' },
-    { id: 4, project_id: '00000042-0000-4000-8001-000000000000', name: 'Mixed crew', description: '', floor_policy: 'addressed', lead_position: null, members: [member('00000005-0000-4000-8001-000000000000', '00000009-0000-4000-8001-000000000000', 'Coder'), member('00000900-0000-4000-8001-000000000000', '00000901-0000-4000-8001-000000000000', 'Helper', 1)], created_by: 3, created_at: '2026-11-20T08:00:00Z', updated_at: '2026-11-20T08:00:00Z' },
+    { id: '00000003-0000-4000-8001-000000000000', project_id: '00000042-0000-4000-8001-000000000000', name: 'Review crew', description: '', floor_policy: 'lead', lead_position: 2, members: [member('00000005-0000-4000-8001-000000000000', '00000009-0000-4000-8001-000000000000', 'Coder'), member('00000006-0000-4000-8001-000000000000', '00000010-0000-4000-8001-000000000000', 'Reviewer')], created_by: 3, created_at: '2026-11-20T08:00:00Z', updated_at: '2026-11-20T08:00:00Z' },
+    { id: '00000004-0000-4000-8001-000000000000', project_id: '00000042-0000-4000-8001-000000000000', name: 'Mixed crew', description: '', floor_policy: 'addressed', lead_position: null, members: [member('00000005-0000-4000-8001-000000000000', '00000009-0000-4000-8001-000000000000', 'Coder'), member('00000900-0000-4000-8001-000000000000', '00000901-0000-4000-8001-000000000000', 'Helper', '00000001-0000-4000-8001-000000000000')], created_by: 3, created_at: '2026-11-20T08:00:00Z', updated_at: '2026-11-20T08:00:00Z' },
   ],
   total: 2,
 };
@@ -38,7 +38,7 @@ function serveProject(permissions: readonly string[]): void {
     http.get(`${BASE}/elitea_core/application/prompt_lib/00000042-0000-4000-8001-000000000000/:id`, ({ params }) =>
       HttpResponse.json(
         String(params['id']) === '00000006-0000-4000-8001-000000000000'
-          ? { id: '00000006-0000-4000-8001-000000000000', name: 'Reviewer', versions: [{ id: '12', name: 'draft', agent_type: 'openai' }, { id: '00000010-0000-4000-8001-000000000000', name: 'base', agent_type: 'openai' }] }
+          ? { id: '00000006-0000-4000-8001-000000000000', name: 'Reviewer', versions: [{ id: '00000012-0000-4000-8001-000000000000', name: 'draft', agent_type: 'openai' }, { id: '00000010-0000-4000-8001-000000000000', name: 'base', agent_type: 'openai' }] }
           : { id: '00000005-0000-4000-8001-000000000000', name: 'Coder', versions: [{ id: '00000009-0000-4000-8001-000000000000', name: 'base', agent_type: 'openai' }] },
       ),
     ),
@@ -78,7 +78,7 @@ describe('useAgentSelection teams (#3053)', () => {
     serveProject(['models.teams.list']);
     const hook = mountSelection();
     await waitFor(() => expect(hook.current().teams).toHaveLength(2));
-    expect(hook.current().teams?.[1]).toEqual({ id: 4, name: 'Mixed crew', unavailable: 'other_project' });
+    expect(hook.current().teams?.[1]).toEqual({ id: '00000004-0000-4000-8001-000000000000', name: 'Mixed crew', unavailable: 'other_project' });
     await waitFor(() => expect(hook.current().agentId).toBe('00000005-0000-4000-8001-000000000000'));
 
     act(() => hook.current().selectTeam?.('00000003-0000-4000-8001-000000000000'));
@@ -86,7 +86,7 @@ describe('useAgentSelection teams (#3053)', () => {
     await waitFor(() => expect(hook.current().versionId).toBe('00000010-0000-4000-8001-000000000000'));
     expect(hook.current().agentId).toBe('00000006-0000-4000-8001-000000000000');
     expect(hook.current().conversationId).toBe('');
-    expect(hook.current().team).toMatchObject({ id: 3, lead: true });
+    expect(hook.current().team).toMatchObject({ id: '00000003-0000-4000-8001-000000000000', lead: true });
     expect(hook.current().companions).toEqual([{ agentId: '00000005-0000-4000-8001-000000000000', name: 'Coder', versionId: '00000009-0000-4000-8001-000000000000', agentType: '', cloud: false }]);
 
     // Another agent: the thread is no longer the team's.
@@ -116,7 +116,7 @@ describe('useAgentSelection teams (#3053)', () => {
     await pick();
     act(() => hook.current().markCreated?.('22222222-2222-4222-8222-222222222222'));
     act(() => hook.current().selectConversation('22222222-2222-4222-8222-222222222222'));
-    expect(hook.current().team).toMatchObject({ id: 3 });
+    expect(hook.current().team).toMatchObject({ id: '00000003-0000-4000-8001-000000000000' });
     expect(hook.current().companions).toHaveLength(1);
 
     // Another lead agent: the team's other members go with the team.
@@ -143,7 +143,7 @@ describe('useAgentSelection teams (#3053)', () => {
     await waitFor(() => expect(hook.current().versionId).toBe('00000009-0000-4000-8001-000000000000'));
     expect(hook.current().agentId).toBe('00000005-0000-4000-8001-000000000000');
     expect(hook.current().companions).toEqual([{ agentId: '00000006-0000-4000-8001-000000000000', name: 'Reviewer', versionId: '00000010-0000-4000-8001-000000000000', agentType: 'openai', cloud: false, versionName: 'base' }]);
-    expect(hook.current().team).toMatchObject({ id: 3, name: 'Review crew', lead: true, primary: { applicationId: '00000005-0000-4000-8001-000000000000' }, others: [{ applicationId: '00000006-0000-4000-8001-000000000000' }] });
+    expect(hook.current().team).toMatchObject({ id: '00000003-0000-4000-8001-000000000000', name: 'Review crew', lead: true, primary: { applicationId: '00000005-0000-4000-8001-000000000000' }, others: [{ applicationId: '00000006-0000-4000-8001-000000000000' }] });
 
     // A cloud agent is not made lead: the composer's agent runs on this computer.
     act(() => hook.current().addCompanion?.('00000006-0000-4000-8001-000000000000', true));
@@ -172,7 +172,7 @@ describe('useAgentSelection teams (#3053)', () => {
     await waitFor(() => expect(worktree.current().versions).toHaveLength(2));
     // The team's version of its lead, not the lead's first version (nor the default agent, Coder).
     expect(worktree.current().versionId).toBe('00000010-0000-4000-8001-000000000000');
-    expect(worktree.current().team).toMatchObject({ id: 3, lead: true });
+    expect(worktree.current().team).toMatchObject({ id: '00000003-0000-4000-8001-000000000000', lead: true });
     expect(worktree.current().companions).toEqual([{ agentId: '00000005-0000-4000-8001-000000000000', name: 'Coder', versionId: '00000009-0000-4000-8001-000000000000', agentType: '', cloud: false }]);
     expect(worktree.current().conversationId).toBe('');
   });

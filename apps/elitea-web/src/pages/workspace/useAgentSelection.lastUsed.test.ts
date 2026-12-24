@@ -8,8 +8,9 @@ describe('isLastUsed', () => {
     expect(isLastUsed({ projectId, agentId: 'a', versionId: 'v' })).toEqual({ projectId, agentId: 'a', versionId: 'v' });
   });
 
-  it('keeps a numeric project id and drops junk', () => {
-    expect(isLastUsed({ projectId: '00000007-0000-4000-8001-000000000000', agentId: 'a', versionId: 'v' })?.projectId).toBe(7);
+  it('keeps the project id as the GUID text and drops junk, an old number too', () => {
+    expect(isLastUsed({ projectId: '00000007-0000-4000-8001-000000000000', agentId: 'a', versionId: 'v' })?.projectId).toBe('00000007-0000-4000-8001-000000000000');
+    expect(isLastUsed({ projectId: 7, agentId: 'a', versionId: 'v' })).toBeUndefined();
     expect(isLastUsed({ projectId: 'abc', agentId: 'a', versionId: 'v' })).toBeUndefined();
   });
 });

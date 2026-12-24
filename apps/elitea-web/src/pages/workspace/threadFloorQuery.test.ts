@@ -15,7 +15,7 @@ const globals = globalThis as unknown as Record<string, unknown>;
 
 const coder = { id: 77, entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000', name: 'Coder' }, entity_settings: { version_id: '00000009-0000-4000-8001-000000000000' } };
 const reviewer = { id: 88, entity_name: 'application', entity_meta: { id: '00000006-0000-4000-8001-000000000000', name: 'Reviewer' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000', executor: 'cloud' } };
-const detail = { id: 77, uuid: 'c0ffee00-0000-4000-8000-000000000077', name: 'fix it', meta: { floor: { policy: 'lead', lead_participant_id: 88 } }, participants: [coder, reviewer] };
+const detail = { id: '00000077-0000-4000-8001-000000000000', uuid: '00000077-0000-4000-8001-000000000000', name: 'fix it', meta: { floor: { policy: 'lead', lead_participant_id: 88 } }, participants: [coder, reviewer] };
 
 /** Answers the thread's detail (`body`) and counts the reads, per conversation id. */
 function serveThread(body: (id: string) => Record<string, unknown>): Record<string, number> {
@@ -63,7 +63,7 @@ describe('threadFloorQuery (#1928)', () => {
     const first = await client.query(query);
     await client.query(query);
     expect(reads['00000077-0000-4000-8001-000000000000']).toBe(1);
-    expect(first.agents.map((agent) => agent.participantId)).toEqual(['00000077-0000-4000-8001-000000000000', 88]);
+    expect(first.agents.map((agent) => agent.participantId)).toEqual([77, 88]);
     expect(first.meta).toEqual(detail.meta);
     expect(query.staleTime).toBe(THREAD_FLOOR_STALE_MS);
 
@@ -75,8 +75,8 @@ describe('threadFloorQuery (#1928)', () => {
     const reads = serveThread(() => detail);
     const client = new QueryClient();
     await client.query(threadFloorQuery('00000042-0000-4000-8001-000000000000', '00000077-0000-4000-8001-000000000000'));
-    await client.query(threadFloorQuery('00000042-0000-4000-8001-000000000000', '78'));
-    expect(reads).toEqual({ '00000077-0000-4000-8001-000000000000': 1, '78': 1 });
+    await client.query(threadFloorQuery('00000042-0000-4000-8001-000000000000', '00000078-0000-4000-8001-000000000000'));
+    expect(reads).toEqual({ '00000077-0000-4000-8001-000000000000': 1, '00000078-0000-4000-8001-000000000000': 1 });
   });
 });
 
@@ -84,20 +84,20 @@ describe('withVersion (#1926)', () => {
   const unpinned = { addressed_to: [88], application_id: '00000006-0000-4000-8001-000000000000', version_id: null, participant_id: 88 };
 
   it('runs an unpinned agent on its default version', async () => {
-    serveApplication(() => HttpResponse.json({ id: 6, name: 'Reviewer', versions: [{ id: 3, name: 'base' }] }));
+    serveApplication(() => HttpResponse.json({ id: '00000006-0000-4000-8001-000000000000', name: 'Reviewer', versions: [{ id: '00000003-0000-4000-8001-000000000000', name: 'base' }] }));
     await expect(withVersion('00000042-0000-4000-8001-000000000000', unpinned)).resolves.toEqual({ ...unpinned, version_id: '00000003-0000-4000-8001-000000000000' });
   });
 
   it('keeps the address when the default version cannot be read, so the agent named still answers', async () => {
     serveApplication(() => HttpResponse.json({ error: 'down' }, { status: 503 }));
     await expect(withVersion('00000042-0000-4000-8001-000000000000', unpinned)).resolves.toEqual({ addressed_to: [88] });
-    serveApplication(() => HttpResponse.json({ id: 6, name: 'Reviewer', versions: [] }));
+    serveApplication(() => HttpResponse.json({ id: '00000006-0000-4000-8001-000000000000', name: 'Reviewer', versions: [] }));
     await expect(withVersion('00000042-0000-4000-8001-000000000000', unpinned)).resolves.toEqual({ addressed_to: [88] });
     await expect(withVersion('00000042-0000-4000-8001-000000000000', { application_id: '00000006-0000-4000-8001-000000000000', version_id: null, participant_id: 88 })).resolves.toEqual({});
   });
 
   it('leaves a pinned agent alone', async () => {
-    const seen = serveApplication(() => HttpResponse.json({ id: 6, versions: [{ id: 3, name: 'base' }] }));
+    const seen = serveApplication(() => HttpResponse.json({ id: '00000006-0000-4000-8001-000000000000', versions: [{ id: '00000003-0000-4000-8001-000000000000', name: 'base' }] }));
     await expect(withVersion('00000042-0000-4000-8001-000000000000', { ...unpinned, version_id: '00000010-0000-4000-8001-000000000000' })).resolves.toEqual({ ...unpinned, version_id: '00000010-0000-4000-8001-000000000000' });
     expect(seen.reads).toBe(0);
   });

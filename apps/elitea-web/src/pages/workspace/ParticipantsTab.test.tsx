@@ -139,7 +139,7 @@ describe("a Local work thread's Participants tab (issue 3055)", () => {
     const avatarOf = (id: number) => within(tab).getAllByTestId('participant-avatar').find((node) => node.getAttribute('data-participant-id') === String(id));
     // On the deployment's origin (#3132): the page is served from another one here.
     expect(avatarOf(11)?.querySelector('img')?.getAttribute('src')).toBe(`https://elitea.example${media('ab', 'png')}`);
-    expect(avatarOf(12)?.querySelector('img')?.getAttribute('src')).toBe('https://elitea.example/icons/42/reviewer.png');
+    expect(avatarOf(12)?.querySelector('img')?.getAttribute('src')).toBe('https://elitea.example/icons/00000042-0000-4000-8001-000000000000/reviewer.png');
     // The agent with neither has the shared avatar too (its brand mark), so its live state animates (#3145).
     expect(avatarOf(14)?.querySelector('[data-testid="chat-message-avatar"]')).not.toBeNull();
     expect(avatarOf(14)?.querySelector('img')).toBeNull();
@@ -182,7 +182,7 @@ describe("a Local work thread's Participants tab (issue 3055)", () => {
     mount();
     await openMenu(11);
     fireEvent.click(await screen.findByTestId('participant-run-cloud'));
-    await waitFor(() => expect(calls.settings).toEqual([{ id: '00000011-0000-4000-8001-000000000000', body: { version_id: '00000009-0000-4000-8001-000000000000', executor: 'cloud' } }]));
+    await waitFor(() => expect(calls.settings).toEqual([{ id: '11', body: { version_id: '00000009-0000-4000-8001-000000000000', executor: 'cloud' } }]));
   });
 
   it('clears the lead before it removes the lead from the thread', async () => {
@@ -190,7 +190,7 @@ describe("a Local work thread's Participants tab (issue 3055)", () => {
     mount();
     await openMenu(11);
     fireEvent.click(await screen.findByTestId('participant-remove'));
-    await waitFor(() => expect(calls.deleted).toEqual(['00000011-0000-4000-8001-000000000000']));
+    await waitFor(() => expect(calls.deleted).toEqual(['11']));
     expect(calls.order).toEqual(['meta', 'delete']);
     expect(calls.meta[0]).toEqual({ meta: { local_work: { folder_name: 'repo' }, steps_limit: 25 } });
   });
