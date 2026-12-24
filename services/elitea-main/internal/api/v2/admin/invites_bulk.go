@@ -301,7 +301,7 @@ func (h *Handler) bulkInvitePair(
 		return refuse(bulkInviteOutcomeSystemUser,
 			fmt.Sprintf("%s is a service account and is not invited", user.label()))
 	case project == nil:
-		return refuse(bulkInviteOutcomeUnknownProject, fmt.Sprintf("no project with id %d", projectID))
+		return refuse(bulkInviteOutcomeUnknownProject, fmt.Sprintf("no project with id %s", projectID))
 	case project.isPersonal:
 		return refuse(bulkInviteOutcomePersonalProject,
 			fmt.Sprintf("%s is a personal project and takes no invited members", project.name))

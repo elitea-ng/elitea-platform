@@ -180,17 +180,17 @@ WHERE project_role.project_id = $4 AND project_role.id = $5
 ON CONFLICT (elevation_id, user_id, project_id, project_role_id) WHERE kind = '`+ProvisionalKindMembership+`' DO NOTHING`,
 			elevation, userID, caller.UserID, projectID, roleID, at.UTC())
 		if err != nil {
-			return fmt.Errorf("provisional membership: record role %d of project %d: %w", roleID, projectID, err)
+			return fmt.Errorf("provisional membership: record role %d of project %s: %w", roleID, projectID, err)
 		}
 		if tag.RowsAffected() == 0 {
 			var known bool
 			if err := q.QueryRow(ctx, `
 SELECT EXISTS (SELECT 1 FROM public.auth_core__project_role WHERE project_id = $1 AND id = $2)`,
 				projectID, roleID).Scan(&known); err != nil {
-				return fmt.Errorf("provisional membership: read role %d of project %d: %w", roleID, projectID, err)
+				return fmt.Errorf("provisional membership: read role %d of project %s: %w", roleID, projectID, err)
 			}
 			if !known {
-				return fmt.Errorf("provisional membership: project %d defines no role %d", projectID, roleID)
+				return fmt.Errorf("provisional membership: project %s defines no role %d", projectID, roleID)
 			}
 		}
 	}
@@ -198,7 +198,7 @@ SELECT EXISTS (SELECT 1 FROM public.auth_core__project_role WHERE project_id = $
 }
 
 const provisionalGrantColumns = `grant_row.id, grant_row.elevation_id, grant_row.kind, grant_row.user_id, grant_row.granted_by,
-       COALESCE(grant_row.role_name, ''), COALESCE(grant_row.project_id, 0), COALESCE(grant_row.project_role_id, 0),
+       COALESCE(grant_row.role_name, ''), COALESCE(grant_row.project_id, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(grant_row.project_role_id, 0),
        COALESCE(grant_row.project_role_name, ''), grant_row.created_at, grant_row.confirmed_at,
        COALESCE(grant_row.confirmed_by, 0)`
 
@@ -328,7 +328,7 @@ FOR UPDATE`, elevation, ids)
 SELECT project_role.id FROM public.auth_core__project_role AS project_role
 WHERE project_role.project_id = $1 AND project_role.id = $2`, grant.ProjectID, grant.ProjectRoleID).Scan(&role)
 			if errors.Is(err, pgx.ErrNoRows) {
-				return 0, fmt.Errorf("%w: project %d no longer defines the role of grant %s",
+				return 0, fmt.Errorf("%w: project %s no longer defines the role of grant %s",
 					ErrElevationInvalid, grant.ProjectID, grant.ID)
 			}
 			if err != nil {
@@ -338,7 +338,7 @@ WHERE project_role.project_id = $1 AND project_role.id = $2`, grant.ProjectID, g
 INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
 VALUES ($1, $2, $3)
 ON CONFLICT (project_id, user_id, role_id) DO NOTHING`, grant.ProjectID, grant.UserID, role); err != nil {
-				return 0, fmt.Errorf("confirm the provisional membership of user %d in project %d: %w",
+				return 0, fmt.Errorf("confirm the provisional membership of user %d in project %s: %w",
 					grant.UserID, grant.ProjectID, err)
 			}
 		}
