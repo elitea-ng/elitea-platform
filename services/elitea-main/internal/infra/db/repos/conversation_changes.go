@@ -93,7 +93,7 @@ func (r *ConversationsRepo) ListMessageChanges(ctx context.Context, projectID, c
 			groupID = *group
 		}
 		page.Tombstones = append(page.Tombstones, changesync.Tombstone{
-			UUID: uuid, Reason: changesync.ReasonDeleted, DeletedAt: changesync.FormatTime(deletedAt),
+			ID: groupID, UUID: uuid, Reason: changesync.ReasonDeleted, DeletedAt: changesync.FormatTime(deletedAt),
 		})
 		tombPositions = append(tombPositions, changesync.Position{At: deletedAt, ID: tombID})
 	}

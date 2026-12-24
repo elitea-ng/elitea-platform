@@ -54,11 +54,12 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 
@@ -200,14 +201,10 @@ func signalRowID(e Event) (int64, bool) {
 // projectOf is the project of an event: the zero value for the platform and for
 // an event that names none.
 func projectOf(e Event) objectids.ProjectID {
-	if e.Tenant.ProjectGUID == nil {
+	if e.Tenant.ProjectID == nil {
 		return objectids.ProjectID{}
 	}
-	id, err := objectids.ParseProjectID(*e.Tenant.ProjectGUID)
-	if err != nil {
-		return objectids.ProjectID{}
-	}
-	return id
+	return *e.Tenant.ProjectID
 }
 
 // dropReference removes any ref from a signal: a reference is the export's

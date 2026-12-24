@@ -43,7 +43,6 @@ package securitysignal
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 
 	"github.com/jackc/pgx/v5"

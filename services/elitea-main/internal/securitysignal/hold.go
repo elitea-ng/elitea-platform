@@ -13,6 +13,9 @@ package securitysignal
 // chained form, so a row cannot hide from a hold by its columns alone.
 
 import (
+	"regexp"
+	"strconv"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
@@ -53,7 +56,8 @@ func holdLegacyAgentID(id string) int64 {
 	if !agentIDPattern.MatchString(id) {
 		return 0
 	}
-	return agent
+	n, _ := strconv.ParseInt(id, 10, 64)
+	return n
 }
 
 // holdAgentGUID is the agent of a hold key written as a GUID: canonical text

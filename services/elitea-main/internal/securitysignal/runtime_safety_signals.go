@@ -35,7 +35,6 @@ package securitysignal
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"slices"
 	"strconv"
