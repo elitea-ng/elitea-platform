@@ -79,7 +79,9 @@ test("a listing version may share the GUID of its twin", () => {
 test("only the tracked differences from a fresh install pass", () => {
   const known = "column elitea_runtime.legal_holds.project_guid: only in the converted database";
   const other = "column public.x.y: type uuid, want integer";
-  assert.deepEqual(unknownDifferences([known, "", other]), [other]);
+  const tracked = [{ pattern: /legal_holds\.project_guid: only in the converted database$/, why: "an example for this test" }];
+  assert.deepEqual(unknownDifferences([known, "", other], tracked), [other]);
+  assert.deepEqual(unknownDifferences([known, "", other]), [known, other], "nothing is tracked now");
   assert.ok(KNOWN_DIFFERENCES.every((k) => k.why.length > 20), "every known difference says why");
 });
 
@@ -87,7 +89,7 @@ test("rows lost in a table are found, also in a tenant schema that was renamed",
   const before = { "p_1.chats": 5, "p_2.chats": 5, "centry.project": 2, "elitea_runtime.security_signal_counters": 2, "centry.audit_events": 10 };
   const guid = { 1: G1, 2: G2 };
   const key = (n) => `p_${guid[n].replaceAll("-", "")}.chats`;
-  const good = { [key(1)]: 5, [key(2)]: 5, "centry.project": 2, "elitea_runtime.security_signal_counters": 0, "centry.audit_events": 11 };
+  const good = { [key(1)]: 5, [key(2)]: 5, "centry.project": 2, "elitea_runtime.security_signal_counters": 0, "centry.audit_events": 12 };
   assert.deepEqual(rowCountProblems(before, good, guid), []);
   assert.match(rowCountProblems(before, { ...good, [key(2)]: 4 }, guid)[0], /was?|4 rows, were 5/);
   assert.match(rowCountProblems(before, { ...good, "centry.project": 1 }, guid)[0], /centry\.project: 1 rows, were 2/);

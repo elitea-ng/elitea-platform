@@ -1980,7 +1980,11 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// (ADR-0068, issue 4481), which the cancellation projection turns into
 	// PLATFORM_UPGRADED. The number is taken on the integration branch and is
 	// renumbered when the branch merges. No table, no permission.
-	require.EqualValues(t, 431, Head(shared))
+	//
+	// 432: shared/0432_audit_guid_chains.sql, the hash chains of the audit under
+	// GUID partitions and what an old chain is closed to (issue 4480). No
+	// permission.
+	require.EqualValues(t, 432, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

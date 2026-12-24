@@ -29,16 +29,9 @@ import { agentStateSql, expectedCounts, normalize, projectsSql, seedSql } from "
 
 /**
  * Differences between the converted database and a fresh install that are known
- * and tracked. The fresh install gets these columns in the story that changes the
- * migrations (#4480, audit); until then the comparison names them. A difference
- * that is not in this list fails the job.
+ * and tracked, each with the reason. None is left: any difference fails the job.
  */
-export const KNOWN_DIFFERENCES = Object.freeze([
-  {
-    pattern: /^column elitea_runtime\.legal_holds\.(project_guid|agent_guid): only in the converted database$/,
-    why: "a legal hold keeps the old number and gets the GUID beside it (ADR-0068 decision 10); the migration that gives a fresh install the column belongs to the audit story (#4480)",
-  },
-]);
+export const KNOWN_DIFFERENCES = Object.freeze([]);
 
 /**
  * What `elitea-migrate -all-tenants` (the chart's migrate hook and the compose
@@ -56,14 +49,15 @@ export const KNOWN_CHECK_KEYS = Object.freeze(["ready", "started", "check", "gui
 export const EXPECTED_ROW_CHANGES = Object.freeze({
   // The counters of the security rules start again (their key is a digest of numbers).
   "elitea_runtime.security_signal_counters": { after: 0, why: "the counters of the security rules start again" },
-  // Closing events of the old chains (decision 10).
-  "centry.audit_events": { delta: 1, why: "the closing event of the old admin chain" },
-  "elitea_runtime.audit_events_chain": { delta: 1, why: "the chain row of that closing event" },
+  // The old admin chain is closed and the new one is opened (decision 10).
+  "centry.audit_events": { delta: 2, why: "the closing event of the old admin chain and the opening event of the new one" },
+  "elitea_runtime.audit_events_chain": { delta: 2, why: "the chain rows of those two events" },
+  "elitea_runtime.audit_events_chain_heads": { delta: 1, why: "the head of the new admin chain" },
 });
 
 /** Tables whose row count may change by a number that depends on the data, and why. */
 export const OPEN_ROW_CHANGES = Object.freeze({
-  "elitea_identity.security_audit_events": "one closing event for each old partition of the security audit",
+  "elitea_identity.security_audit_events": "one closing event for each old partition of the security audit and one opening event for each new one",
 });
 
 // ---------------------------------------------------------------------------
