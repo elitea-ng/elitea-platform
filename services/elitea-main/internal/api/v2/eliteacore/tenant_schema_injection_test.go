@@ -48,13 +48,9 @@ func schemaFirstHandlers(h *eliteacore.Handler) map[string]http.HandlerFunc {
 }
 
 // refusalStatus is what each handler answers to a project id that is no GUID
-// (guide 14.4: such an id answers like an unknown project, 404). The search
-// options read answers its own 400 for it. Either way the id reaches no
-// statement, which is what the test below measures.
+// (guide 14.4: such an id answers like an unknown project, 404). Either way the
+// id reaches no statement, which is what the test below measures.
 func refusalStatus(handler string) int {
-	if handler == "SearchOptions" {
-		return http.StatusBadRequest
-	}
 	// The category taxonomy is global (ADR-0068): the handler reads no schema
 	// from the path, so the id reaches no statement and the answer is the same
 	// for every id. The body checks below still apply.
