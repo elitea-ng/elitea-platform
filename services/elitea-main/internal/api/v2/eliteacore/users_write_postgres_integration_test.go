@@ -881,3 +881,26 @@ func applyFirstBlock(t *testing.T, pool *pgxpool.Pool, file string) {
 		t.Fatalf("apply the first block of %s: %v", file, err)
 	}
 }
+
+// applyTable applies the CREATE TABLE statement of a shared migration that
+// starts with prefix: the one table a harness needs from a file whose other
+// statements reach tables it lacks.
+func applyTable(t *testing.T, pool *pgxpool.Pool, file, prefix string) {
+	t.Helper()
+	body, err := fs.ReadFile(migrations.Files, file)
+	if err != nil {
+		t.Fatalf("read %s: %v", file, err)
+	}
+	text := string(body)
+	first := strings.Index(text, prefix)
+	if first < 0 {
+		t.Fatalf("%s no longer creates %s", file, prefix)
+	}
+	length := strings.Index(text[first:], "\n);")
+	if length < 0 {
+		t.Fatalf("%s: the statement of %s does not end", file, prefix)
+	}
+	if _, err := pool.Exec(context.Background(), text[first:first+length+len("\n);")]); err != nil {
+		t.Fatalf("apply %s of %s: %v", prefix, file, err)
+	}
+}

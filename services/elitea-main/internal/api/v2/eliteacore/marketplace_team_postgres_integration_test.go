@@ -193,8 +193,8 @@ func TestMarketplaceTeamPublishAndHire(t *testing.T) {
 
 	// A republish adds version 2.
 	status, body = h.do(router, http.MethodPost, publishURL, map[string]any{"version_name": "spring"})
-	if status != http.StatusCreated || body["version_id"] != "2" || body["version_name"] != "spring" {
-		t.Errorf("republish = %d %v, want version 2 named spring", status, body)
+	if status != http.StatusCreated || !isGUIDText(body["version_id"]) || body["version_id"] == teamVersion || body["version_name"] != "spring" {
+		t.Errorf("republish = %d %v, want a new version GUID named spring", status, body)
 	}
 
 	// The daily reconcile reads a hired team from elitea_chat.agent_teams, not
