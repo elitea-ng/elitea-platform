@@ -4574,7 +4574,7 @@ export const getListAgentWorkforceProposalsResponseMock = (
       null,
     ]),
     listing_id: faker.helpers.arrayElement([faker.number.int(), null]),
-    listing_version_id: faker.helpers.arrayElement([faker.number.int(), null]),
+    listing_version_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
     payload: {},
   })),
   total: faker.number.int(),
@@ -4690,7 +4690,7 @@ export const getProposeAgentWorkforceStageResponseMock = (
     null,
   ]),
   listing_id: faker.helpers.arrayElement([faker.number.int(), null]),
-  listing_version_id: faker.helpers.arrayElement([faker.number.int(), null]),
+  listing_version_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   payload: {},
   ...overrideResponse,
 });
@@ -4804,7 +4804,7 @@ export const getGetAgentWorkforceProposalResponseMock = (
     null,
   ]),
   listing_id: faker.helpers.arrayElement([faker.number.int(), null]),
-  listing_version_id: faker.helpers.arrayElement([faker.number.int(), null]),
+  listing_version_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   payload: {},
   ...overrideResponse,
 });
@@ -4918,7 +4918,7 @@ export const getApproveAgentWorkforceProposalResponseMock = (
     null,
   ]),
   listing_id: faker.helpers.arrayElement([faker.number.int(), null]),
-  listing_version_id: faker.helpers.arrayElement([faker.number.int(), null]),
+  listing_version_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   payload: {},
   ...overrideResponse,
 });
@@ -5032,7 +5032,7 @@ export const getRejectAgentWorkforceProposalResponseMock = (
     null,
   ]),
   listing_id: faker.helpers.arrayElement([faker.number.int(), null]),
-  listing_version_id: faker.helpers.arrayElement([faker.number.int(), null]),
+  listing_version_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   payload: {},
   ...overrideResponse,
 });
@@ -5146,7 +5146,7 @@ export const getAskOwnerAgentWorkforceProposalResponseMock = (
     null,
   ]),
   listing_id: faker.helpers.arrayElement([faker.number.int(), null]),
-  listing_version_id: faker.helpers.arrayElement([faker.number.int(), null]),
+  listing_version_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   payload: {},
   ...overrideResponse,
 });
@@ -5260,7 +5260,7 @@ export const getCommentAgentWorkforceProposalResponseMock = (
     null,
   ]),
   listing_id: faker.helpers.arrayElement([faker.number.int(), null]),
-  listing_version_id: faker.helpers.arrayElement([faker.number.int(), null]),
+  listing_version_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   payload: {},
   ...overrideResponse,
 });
@@ -5374,7 +5374,7 @@ export const getAppealAgentWorkforceProposalResponseMock = (
     null,
   ]),
   listing_id: faker.helpers.arrayElement([faker.number.int(), null]),
-  listing_version_id: faker.helpers.arrayElement([faker.number.int(), null]),
+  listing_version_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   payload: {},
   ...overrideResponse,
 });
@@ -5488,7 +5488,7 @@ export const getDecideAgentWorkforceAppealResponseMock = (
     null,
   ]),
   listing_id: faker.helpers.arrayElement([faker.number.int(), null]),
-  listing_version_id: faker.helpers.arrayElement([faker.number.int(), null]),
+  listing_version_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   payload: {},
   ...overrideResponse,
 });

@@ -44,7 +44,7 @@ import { ListingLike } from './ListingLike';
 import { ListingBlock, ListingShell } from './ListingShell';
 import { ListingVersions } from './ListingVersions';
 import { hasId, idOrNone, type SkillId } from '@elitea/client-core/ids';
-import { listingNumber } from '../listingNumber';
+import { listingNumber, listingVersionGuid } from '../listingNumber';
 
 interface SkillListingViewProps {
   readonly detail: MarketplaceListingDetail;
@@ -165,14 +165,14 @@ function useSkillAdd(detail: MarketplaceListingDetail, projectId: string | undef
     instructions: skill?.version_details?.instructions ?? '',
     delisted: listing.state === 'delisted',
     canFork: permissions.has(PERMISSIONS.applications.fork),
-    attachable: versionId !== '' && listingNumber(versionId) !== undefined,
+    attachable: versionId !== '' && listingVersionGuid(versionId) !== undefined,
   };
 }
 
 /** The listing version the actions work on, as the ids a pin by reference carries; null while the page has no valid pair. */
 function listingPinOf(detail: MarketplaceListingDetail, versionId: string): PinConversationSkillRequest | null {
   const listingId = listingNumber(detail.listing.id);
-  const version = listingNumber(versionId);
+  const version = listingVersionGuid(versionId);
   return listingId !== undefined && version !== undefined ? { listing_id: listingId, listing_version_id: version } : null;
 }
 

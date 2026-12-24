@@ -111,7 +111,7 @@ export const AgentWorkforceProposal = zod.object({
     .nullable()
     .describe("The Marketplace listing of a hire_listing or feedback_report."),
   listing_version_id: zod
-    .int()
+    .uuid()
     .nullable()
     .describe(
       "The listing version to hire, or the version the hired agent was installed from.",

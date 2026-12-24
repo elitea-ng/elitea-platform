@@ -52,7 +52,7 @@ function proposal(overrides: Partial<AgentWorkforceProposal>): AgentWorkforcePro
     created_at: '2026-11-16T10:00:00Z',
     policy_rule: null,
     listing_id: 5,
-    listing_version_id: 51,
+    listing_version_id: '00000033-0000-4000-8000-000000000051',
     payload: {
       mode: 'install',
       listing_name: 'PR Reader',

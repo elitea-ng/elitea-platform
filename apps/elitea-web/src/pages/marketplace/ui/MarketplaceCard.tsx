@@ -30,7 +30,7 @@ import type { ListingCardData } from '../types';
 import { useTrySkill } from '../useTrySkill';
 
 import { ListingLike, hasLikeTarget } from './ListingLike';
-import { listingNumber } from '../listingNumber';
+import { listingNumber, listingVersionGuid } from '../listingNumber';
 
 const LISTING_ROUTE = '/marketplace/$kind/$listingId' as const;
 
@@ -55,7 +55,7 @@ function CardAvatar({ card }: { readonly card: ListingCardData }): React.JSX.Ele
 function CardTry({ card }: { readonly card: ListingCardData }): React.JSX.Element | null {
   const trySkill = useTrySkill();
   const listingId = listingNumber(card.id);
-  const version = listingNumber(card.versionId);
+  const version = listingVersionGuid(card.versionId);
   if (listingId === undefined || version === undefined) return null;
   return (
     <>

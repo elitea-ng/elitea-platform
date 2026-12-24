@@ -107,7 +107,7 @@ const EMPTY_FEEDBACK = {
   total: 0,
   versions: [],
   overall: {
-    version_id: '0',
+    version_id: null,
     version_name: '',
     rating_avg: null,
     rating_count: 0,
@@ -572,7 +572,7 @@ describe('a skill listing', () => {
       detailOf({
         listing: skill,
         versions: [
-          version('6', 'v1.1', 'current', { requirements: NO_REQUIREMENTS }),
+          version('00000006-0000-4000-8001-000000000000', 'v1.1', 'current', { requirements: NO_REQUIREMENTS }),
           version('5', 'v1.0', 'yanked', { requirements: NO_REQUIREMENTS }),
         ],
       }),
@@ -631,7 +631,7 @@ describe('a skill listing', () => {
           likes: 3,
           is_liked: false,
         },
-        versions: [version('6', 'v1.1', 'current', { requirements: NO_REQUIREMENTS })],
+        versions: [version('00000006-0000-4000-8001-000000000000', 'v1.1', 'current', { requirements: NO_REQUIREMENTS })],
       }),
       ['models.applications.fork.post'],
     );
@@ -660,7 +660,7 @@ describe('Try on a skill listing (skills epic 2169)', () => {
     mockListing(
       detailOf({
         listing: { ...LISTING, id: '7', kind: 'skill', entity_id: '00000041-0000-4000-8001-000000000000', name: 'PR Reviewer' },
-        versions: [version('6', 'v1.1', 'current', { requirements: NO_REQUIREMENTS })],
+        versions: [version('00000006-0000-4000-8001-000000000000', 'v1.1', 'current', { requirements: NO_REQUIREMENTS })],
       }),
       ['models.applications.fork.post'],
     );
@@ -701,7 +701,7 @@ describe('Try on a skill listing (skills epic 2169)', () => {
       meta: { origin: 'skill_try' },
     });
     expect(calls[1]?.url).toMatch(/conversation_skills\/prompt_lib\/[^/]+\/00000055-0000-4000-8001-000000000000$/);
-    expect(calls[1]?.body).toEqual({ listing_id: 7, listing_version_id: 6 });
+    expect(calls[1]?.body).toEqual({ listing_id: 7, listing_version_id: '00000006-0000-4000-8001-000000000000' });
     expect(calls.some((call) => call.url === 'attach')).toBe(false);
   });
 });
@@ -729,7 +729,7 @@ describe('Try on a skill listing when the project has no model (issue 3360)', ()
     mockListing(
       detailOf({
         listing: { ...LISTING, id: '7', kind: 'skill', entity_id: '00000041-0000-4000-8001-000000000000', name: 'PR Reviewer' },
-        versions: [version('6', 'v1.1', 'current', { requirements: NO_REQUIREMENTS })],
+        versions: [version('00000006-0000-4000-8001-000000000000', 'v1.1', 'current', { requirements: NO_REQUIREMENTS })],
       }),
       ['models.applications.fork.post'],
     );
@@ -763,7 +763,7 @@ describe('Use in a chat and Add to a conversation on a skill listing (A1.4)', ()
     mockListing(
       detailOf({
         listing: { ...LISTING, id: '7', kind: 'skill', entity_id: '00000041-0000-4000-8001-000000000000', name: 'PR Reviewer' },
-        versions: [version('6', 'v1.1', 'current', { requirements: NO_REQUIREMENTS })],
+        versions: [version('00000006-0000-4000-8001-000000000000', 'v1.1', 'current', { requirements: NO_REQUIREMENTS })],
       }),
       permissions,
     );
@@ -778,7 +778,7 @@ describe('Use in a chat and Add to a conversation on a skill listing (A1.4)', ()
       }),
       http.post('/api/v2/elitea_core/attach_public_skill/prompt_lib/:projectId', async ({ request }) => {
         calls.push({ url: 'attach', body: await request.json() });
-        return HttpResponse.json({ results: [], skill_id: '00000904-0000-4000-8001-000000000000', skill_version_id: 905 });
+        return HttpResponse.json({ results: [], skill_id: '00000904-0000-4000-8001-000000000000', skill_version_id: '00000905-0000-4000-8001-000000000000' });
       }),
       http.get('/api/v2/elitea_core/public_skill/prompt_lib/00000041-0000-4000-8001-000000000000', () =>
         HttpResponse.json({ id: '00000041-0000-4000-8001-000000000000', name: 'PR Reviewer', description: 'd', versions: [], version_details: null }),
@@ -809,7 +809,7 @@ describe('Use in a chat and Add to a conversation on a skill listing (A1.4)', ()
     await userEvent.setup().click(await screen.findByTestId('marketplace-use-skill'));
     await pickConversation('Standup', 'Use');
 
-    await waitFor(() => expect(calls).toEqual([{ url: 'pin:32', body: { listing_id: 7, listing_version_id: 6 } }]));
+    await waitFor(() => expect(calls).toEqual([{ url: 'pin:32', body: { listing_id: 7, listing_version_id: '00000006-0000-4000-8001-000000000000' } }]));
     expect(await screen.findByTestId('chat-page')).toBeInTheDocument();
   });
 
@@ -822,7 +822,7 @@ describe('Use in a chat and Add to a conversation on a skill listing (A1.4)', ()
     await pickConversation('Release chat', 'Add');
 
     await waitFor(() => expect(calls).toHaveLength(2));
-    expect(calls[0]).toEqual({ url: 'attach', body: { public_skill_id: '00000041-0000-4000-8001-000000000000', public_version_id: '6', fork_only: true } });
+    expect(calls[0]).toEqual({ url: 'attach', body: { public_skill_id: '00000041-0000-4000-8001-000000000000', public_version_id: '00000006-0000-4000-8001-000000000000', fork_only: true } });
     expect(calls[1]).toEqual({ url: 'pin:31', body: { skill_id: '00000904-0000-4000-8001-000000000000' } });
   });
 
@@ -838,7 +838,7 @@ describe('Use in a chat and Add to a conversation on a skill listing (A1.4)', ()
 
     await waitFor(() => expect(hostPin).toHaveBeenCalledWith('00000904-0000-4000-8001-000000000000'));
     // Forked (the fork-only Add), and the server's own pin was not written.
-    expect(calls).toEqual([{ url: 'attach', body: { public_skill_id: '00000041-0000-4000-8001-000000000000', public_version_id: '6', fork_only: true } }]);
+    expect(calls).toEqual([{ url: 'attach', body: { public_skill_id: '00000041-0000-4000-8001-000000000000', public_version_id: '00000006-0000-4000-8001-000000000000', fork_only: true } }]);
   });
 
   it('on a local thread, says why the host refused the pin', async () => {
@@ -906,7 +906,7 @@ describe('Try on a skill listing that was yanked meanwhile', () => {
     mockListing(
       detailOf({
         listing: { ...LISTING, id: '7', kind: 'skill', entity_id: '00000041-0000-4000-8001-000000000000', name: 'PR Reviewer' },
-        versions: [version('6', 'v1.1', 'current', { requirements: NO_REQUIREMENTS })],
+        versions: [version('00000006-0000-4000-8001-000000000000', 'v1.1', 'current', { requirements: NO_REQUIREMENTS })],
       }),
       ['models.applications.fork.post'],
     );

@@ -367,7 +367,7 @@ export const getListConversationSkillsResponseMock = (
     skill_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
     listing_id: faker.helpers.arrayElement([faker.number.int(), undefined]),
     listing_version_id: faker.helpers.arrayElement([
-      faker.number.int(),
+      faker.string.uuid(),
       undefined,
     ]),
     name: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -403,7 +403,7 @@ export const getPinConversationSkillResponseMock = (
       skill_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
       listing_id: faker.helpers.arrayElement([faker.number.int(), undefined]),
       listing_version_id: faker.helpers.arrayElement([
-        faker.number.int(),
+        faker.string.uuid(),
         undefined,
       ]),
       name: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -430,7 +430,7 @@ export const getPinConversationSkillResponseMock = (
       skill_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
       listing_id: faker.helpers.arrayElement([faker.number.int(), undefined]),
       listing_version_id: faker.helpers.arrayElement([
-        faker.number.int(),
+        faker.string.uuid(),
         undefined,
       ]),
       name: faker.string.alpha({ length: { min: 10, max: 20 } }),

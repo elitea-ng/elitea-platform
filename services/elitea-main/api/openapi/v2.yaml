@@ -4800,8 +4800,8 @@ components:
           format: int64
           description: The listing, for kind `listing`.
         listing_version_id:
-          type: integer
-          format: int64
+          type: string
+          format: uuid
           description: The pinned version of the listing, for kind `listing`.
         name:
           type: string
@@ -4913,9 +4913,8 @@ components:
           format: int64
           minimum: 1
         listing_version_id:
-          type: integer
-          format: int64
-          minimum: 1
+          type: string
+          format: uuid
 
     SkillTrustState:
       type: object
@@ -13245,7 +13244,7 @@ components:
           nullable: true
           description: The rule of a stage the workforce policy applied or noticed (source policy).
         listing_id: { type: integer, format: int64, nullable: true, description: The Marketplace listing of a hire_listing or feedback_report. }
-        listing_version_id: { type: integer, format: int64, nullable: true, description: 'The listing version to hire, or the version the hired agent was installed from.' }
+        listing_version_id: { type: string, format: uuid, nullable: true, description: 'The listing version to hire, or the version the hired agent was installed from.' }
         payload:
           type: object
           additionalProperties: true
@@ -21157,7 +21156,7 @@ components:
       type: object
       required: [id, name, published_at]
       properties:
-        id: { type: string, description: The catalogue version id. }
+        id: { type: string, format: uuid, description: The catalogue version id. }
         name: { type: string }
         published_at: { type: string, format: date-time }
       description: >
@@ -21170,7 +21169,7 @@ components:
       properties:
         application_id: { type: string, format: uuid, description: The project agent or skill. }
         mode: { type: string, description: '`install` or `fork`.' }
-        version_id: { type: string }
+        version_id: { type: string, format: uuid }
         version_name: { type: string }
       description: >
         One hire of the listing in the project in the path
@@ -21280,7 +21279,7 @@ components:
       type: object
       required: [id, name, state, release_notes, digest, published_at, requirements]
       properties:
-        id: { type: string }
+        id: { type: string, format: uuid }
         name: { type: string }
         state:
           type: string
@@ -21331,7 +21330,7 @@ components:
       properties:
         position: { type: integer, minimum: 1, maximum: 16, description: The member's place in the roster. }
         listing_id: { type: string, description: The member's agent listing. }
-        version_id: { type: string, description: The member listing version the team pins. }
+        version_id: { type: string, format: uuid, description: The member listing version the team pins. }
         name: { type: string }
         description: { type: string }
         icon_url: { type: string, nullable: true }
@@ -21354,7 +21353,7 @@ components:
       type: object
       required: [version_id, floor_policy, lead_position, members]
       properties:
-        version_id: { type: string, description: The team listing version these members belong to. }
+        version_id: { type: string, format: uuid, description: The team listing version these members belong to. }
         floor_policy: { type: string, description: '`addressed` or `lead`.' }
         lead_position:
           type: integer
@@ -21386,7 +21385,7 @@ components:
       required: [listing_id, version_id, version_name, digest]
       properties:
         listing_id: { type: string }
-        version_id: { type: string }
+        version_id: { type: string, format: uuid }
         version_name: { type: string }
         digest: { type: string, description: 'The SHA-256 of the team snapshot, in hex.' }
       description: >
@@ -21410,7 +21409,7 @@ components:
       required: [listing_id, version_id, mode]
       properties:
         listing_id: { type: string }
-        version_id: { type: string }
+        version_id: { type: string, format: uuid }
         mode: { type: string, description: '`install` or `fork`.' }
         name: { type: string, maxLength: 128, description: The saved team's name; the listing's when absent. }
         members:
@@ -21504,7 +21503,7 @@ components:
       required: [listing_id, version_id, mode]
       properties:
         listing_id: { type: string }
-        version_id: { type: string }
+        version_id: { type: string, format: uuid }
         mode: { type: string, description: '`install` or `fork`.' }
         name: { type: string, maxLength: 255, description: A name override. }
         bindings:
@@ -21568,7 +21567,7 @@ components:
         listing_id: { type: string }
         listing_name: { type: string }
         listing_state: { type: string, description: '`listed` or `delisted`; delisted shows the withdrawn banner.' }
-        version_id: { type: string }
+        version_id: { type: string, format: uuid }
         version_name: { type: string }
         version_state: { type: string, description: '`available`, `deprecated` or `yanked`.' }
         digest: { type: string }
@@ -21634,7 +21633,7 @@ components:
       properties:
         id: { type: string }
         kind: { type: string, description: '`review`, `workforce_report` or `signal`.' }
-        version_id: { type: string }
+        version_id: { type: string, format: uuid }
         version_name: { type: string }
         rating:
           type: integer
@@ -21666,7 +21665,7 @@ components:
       type: object
       required: [version_id, version_name, rating_avg, rating_count, distribution, report_count]
       properties:
-        version_id: { type: string, description: '`0` for every version together.' }
+        version_id: { type: string, format: uuid, nullable: true, description: 'The listing version of the bucket; null on the overall bucket, which sums every version.' }
         version_name: { type: string }
         rating_avg: { type: number, nullable: true }
         rating_count: { type: integer }
@@ -21717,7 +21716,7 @@ components:
       type: object
       required: [id, name]
       properties:
-        id: { type: string }
+        id: { type: string, format: uuid }
         name: { type: string }
       description: >
         A version the caller's project hired (internal/marketplace/feedback.go ReviewableVersions).
@@ -21755,7 +21754,7 @@ components:
       type: object
       required: [rating]
       properties:
-        version_id: { type: string, description: A version the project hired. Omitted means the newest one it hired. }
+        version_id: { type: string, format: uuid, description: A version the project hired. Omitted means the newest one it hired. }
         rating: { type: integer, minimum: 1, maximum: 5 }
         body: { type: string, maxLength: 2000 }
       description: >
@@ -21821,7 +21820,7 @@ components:
       type: object
       required: [id, name, state, state_reason, release_notes, published_at]
       properties:
-        id: { type: string }
+        id: { type: string, format: uuid }
         name: { type: string }
         state: { type: string, description: '`available`, `deprecated` or `yanked`.' }
         state_reason: { type: string }
@@ -21880,7 +21879,7 @@ components:
       type: object
       required: [version_id]
       properties:
-        version_id: { type: string }
+        version_id: { type: string, format: uuid }
         bindings:
           type: array
           items: { $ref: '#/components/schemas/MarketplaceBinding' }
@@ -21894,7 +21893,7 @@ components:
       required: [application_id, version_id, applied, awaiting_approval]
       properties:
         application_id: { type: string, format: uuid }
-        version_id: { type: string }
+        version_id: { type: string, format: uuid }
         applied: { type: boolean }
         awaiting_approval:
           type: boolean
@@ -21990,7 +21989,7 @@ components:
     MarketplaceUpstreamRequest:
       type: object
       properties:
-        version_id: { type: string, description: The listing version to merge; the newest by default. }
+        version_id: { type: string, format: uuid, description: The listing version to merge; the newest by default. }
         resolutions:
           type: object
           additionalProperties: { $ref: '#/components/schemas/MarketplaceMergeResolution' }
@@ -27275,7 +27274,11 @@ components:
       type: object
       required: [id, name]
       properties:
-        id: { type: integer }
+        id:
+          oneOf:
+            - { type: string, format: uuid }
+            - { type: integer, format: int64 }
+          description: The GUID of an agent, pipeline, skill or toolkit; the number of a credential (a configuration row).
         name: { type: string, nullable: true }
         type: { type: string }
 
@@ -58588,7 +58591,7 @@ paths:
                     tags: [github, release]
                     publisher: { id: "3", name: Dana Owner }
                     tier: medium
-                    current_version: { id: "311", name: v2.3, published_at: "2026-10-30T09:00:00Z" }
+                    current_version: { id: "a62696f1-c4a4-457d-8cc0-e55fe1d0962b", name: v2.3, published_at: "2026-10-30T09:00:00Z" }
                     hires: 120
                     rating_avg: null
                     rating_count: 0
@@ -58675,7 +58678,7 @@ paths:
       - name: version_id
         in: path
         required: true
-        schema: { type: string }
+        schema: { type: string, format: uuid }
     post:
       operationId: setMarketplaceVersionState
       summary: Deprecate, yank or restore a listing version
@@ -58940,7 +58943,7 @@ paths:
         - $ref: '#/components/parameters/XClientVersion'
         - name: version_id
           in: query
-          schema: { type: string }
+          schema: { type: string, format: uuid }
         - name: kind
           in: query
           schema: { type: string }
@@ -59108,7 +59111,7 @@ paths:
         - name: version_id
           in: query
           required: false
-          schema: { type: integer }
+          schema: { type: string, format: uuid }
       responses:
         '200':
           description: The plan
@@ -59216,7 +59219,7 @@ paths:
         - name: version_id
           in: query
           required: false
-          schema: { type: integer }
+          schema: { type: string, format: uuid }
       responses:
         '200':
           description: The review

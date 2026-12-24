@@ -3211,10 +3211,10 @@ export interface components {
              */
             listing_id: number | null;
             /**
-             * Format: int64
+             * Format: uuid
              * @description The listing version to hire, or the version the hired agent was installed from.
              */
-            listing_version_id: number | null;
+            listing_version_id: string | null;
             narrowing: components["schemas"]["AgentWorkforceNarrowing"];
             owner_comment: string | null;
             /** @description What a Marketplace kind carries. A hire_listing has mode (install or fork), bindings_hint ([{requirement_key, toolkit_id}]), listing_name, version_name, tier, has_write_tools and required_types. A feedback_report has outcome, reason_code, scorecard (the platform-filled summary), listing_name and hired_agent_id; its text is the rationale. Empty for the ladder. */
@@ -4612,10 +4612,10 @@ export interface components {
              */
             listing_id?: number;
             /**
-             * Format: int64
+             * Format: uuid
              * @description The pinned version of the listing, for kind `listing`.
              */
-            listing_version_id?: number;
+            listing_version_id?: string;
             /** @description The skill's name; for a listing, the listing's. Empty when the listing is gone, so the pin can still be removed. */
             name: string;
             /** Format: date-time */
@@ -5300,6 +5300,7 @@ export interface components {
             state: string;
             /** Format: date-time */
             updated_at: string;
+            /** Format: uuid */
             version_id: string;
             version_name: string;
         };
@@ -5325,6 +5326,7 @@ export interface components {
             application_id: string;
             /** @description `install` or `fork`. */
             mode: string;
+            /** Format: uuid */
             version_id: string;
             version_name: string;
         };
@@ -5383,12 +5385,16 @@ export interface components {
             rating_count: number;
             /** @description Visible workforce reports. */
             report_count: number;
-            /** @description `0` for every version together. */
-            version_id: string;
+            /**
+             * Format: uuid
+             * @description The listing version of the bucket; null on the overall bucket, which sums every version.
+             */
+            version_id: string | null;
             version_name: string;
         };
         /** @description A version the caller's project hired (internal/marketplace/feedback.go ReviewableVersions). */
         MarketplaceReviewVersion: {
+            /** Format: uuid */
             id: string;
             name: string;
         };
@@ -5421,7 +5427,10 @@ export interface components {
         };
         /** @description A listing version by name (internal/marketplace/search.go). */
         MarketplaceVersionRef: {
-            /** @description The catalogue version id. */
+            /**
+             * Format: uuid
+             * @description The catalogue version id.
+             */
             id: string;
             name: string;
             /** Format: date-time */
@@ -5906,8 +5915,8 @@ export interface components {
         PinConversationSkillRequest: {
             /** Format: int64 */
             listing_id?: number;
-            /** Format: int64 */
-            listing_version_id?: number;
+            /** Format: uuid */
+            listing_version_id?: string;
             /** Format: uuid */
             skill_id?: string;
         };
@@ -9501,7 +9510,7 @@ export interface operations {
                      *           },
                      *           "tier": "medium",
                      *           "current_version": {
-                     *             "id": "311",
+                     *             "id": "a62696f1-c4a4-457d-8cc0-e55fe1d0962b",
                      *             "name": "v2.3",
                      *             "published_at": "2026-10-30T09:00:00Z"
                      *           },

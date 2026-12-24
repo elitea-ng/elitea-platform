@@ -118,7 +118,7 @@ function feedbackOf(overrides: Partial<MarketplaceFeedback> = {}): MarketplaceFe
       },
     ],
     overall: {
-      version_id: '0',
+      version_id: null,
       version_name: '',
       rating_avg: 3.5,
       rating_count: 2,
@@ -355,7 +355,7 @@ describe('ListingFeedback', () => {
         total: 0,
         versions: [],
         overall: {
-          version_id: '0',
+          version_id: null,
           version_name: '',
           rating_avg: null,
           rating_count: 0,
