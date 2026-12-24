@@ -178,9 +178,9 @@ class AdmitDelegatedLaunchRequestV1(_message.Message):
     kind: str
     id: str
     version_id: str
-    active_ancestor_ids: _containers.RepeatedScalarFieldContainer[int]
+    active_ancestor_ids: _containers.RepeatedScalarFieldContainer[str]
     current_depth: int
-    def __init__(self, project_id: _Optional[str] = ..., parent_execution_id: _Optional[str] = ..., parent_generation: _Optional[int] = ..., kind: _Optional[str] = ..., id: _Optional[str] = ..., version_id: _Optional[str] = ..., active_ancestor_ids: _Optional[_Iterable[int]] = ..., current_depth: _Optional[int] = ...) -> None: ...
+    def __init__(self, project_id: _Optional[str] = ..., parent_execution_id: _Optional[str] = ..., parent_generation: _Optional[int] = ..., kind: _Optional[str] = ..., id: _Optional[str] = ..., version_id: _Optional[str] = ..., active_ancestor_ids: _Optional[_Iterable[str]] = ..., current_depth: _Optional[int] = ...) -> None: ...
 
 class AdmitDelegatedLaunchResponseV1(_message.Message):
     __slots__ = ("admitted", "refusal_code", "refusal_message", "application_id", "version_id", "kind", "name", "frozen_application_json", "grant_json", "required_toolkit_types", "required_data_classes")

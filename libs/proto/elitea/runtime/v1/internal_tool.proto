@@ -218,10 +218,10 @@ message AdmitDelegatedLaunchRequestV1 {
   string kind = 4;
   string id = 17;
   string version_id = 18;
-  repeated int64 active_ancestor_ids = 7;
+  repeated string active_ancestor_ids = 19;
   uint32 current_depth = 8;
   reserved 9 to 15;
-  reserved 1, 5, 6;
+  reserved 1, 5, 6, 7;
 }
 
 message AdmitDelegatedLaunchResponseV1 {

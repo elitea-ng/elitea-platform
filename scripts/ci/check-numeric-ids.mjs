@@ -152,7 +152,9 @@ export const CLOSED_RUST = [
 // column, so no single type fits until the repositories resolve them (#4466).
 export const EXCEPTIONS = [];
 
-const OBJECT = '(?:project|conversation|chat|application|agent|version|toolkit|skill|tool|entity|team)';
+// `ancestor` is the chain of agents that launched a delegated run (active_ancestor_ids): a list of agent ids.
+// `owner`, `parent`, `source`, `target` stay out: they name users, rows and counts as often as objects.
+const OBJECT = '(?:project|conversation|chat|application|agent|version|toolkit|skill|tool|entity|team|ancestor)';
 // A number that belongs to another product is not one of our ids. Its name must
 // say so, which is also the way out for a contributor who needs one.
 const OTHER_PRODUCT =
