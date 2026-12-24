@@ -676,3 +676,38 @@ func TestTheWatchdogLeavesARunThatChangedNothing(t *testing.T) {
 	require.Equal(t, upgrade.StateFailed, h.latest().State)
 	require.Equal(t, original(), fencedReplicas(h.w))
 }
+
+// The watcher proves every few seconds. The proof just before the swap is the
+// last one, and it must not be skipped.
+func TestTheProofBeforeTheSwapCatchesAWriterTheWatcherMissed(t *testing.T) {
+	h := newHarness(t)
+	h.w.WatchEvery = time.Hour
+	h.w.OnCall = func(call string) {
+		if call == "Check.Run" {
+			h.w.With(func() { h.w.Replicas["worker"] = 1 })
+		}
+	}
+	exitOf(t, h.upgrade(), upgrade.ExitReturned)
+	require.Equal(t, "fence_broken", h.latest().Cause)
+	require.False(t, h.w.Called("DB.Swap"), "no rename with a writer running")
+	h.w.OnCall = nil
+	h.requireOriginalWorld()
+}
+
+// After the first rename the original has another name. A return would start
+// old servers on a database that is not there.
+func TestTheReturnCommandRefusesInTheMiddleOfTheSwap(t *testing.T) {
+	h := newHarness(t)
+	h.w.PanicAfterRenames = 1
+	wasKilled, _ := h.try(func(o *upgrade.Orchestrator) error { return o.Upgrade(ctxT(t)) })
+	require.True(t, wasKilled)
+	h.w.PanicAfterRenames = 0
+	h.w.Reset()
+	_, err := h.try(func(o *upgrade.Orchestrator) error { return o.Return(ctxT(t)) })
+	exitOf(t, err, upgrade.ExitHeld)
+	require.False(t, h.w.Called("DB.Allow"))
+	require.Equal(t, upgrade.StateHeld, h.latest().State)
+	// The upgrade itself finishes the swap.
+	require.NoError(t, h.upgrade())
+	h.requireSwappedWorld()
+}

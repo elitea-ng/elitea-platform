@@ -19,6 +19,11 @@ import (
 )
 
 func main() {
+	// "upgrade" is the one automatic upgrade to GUIDs, the migrate job of every
+	// platform (ADR-0068, Amendment 2).
+	if len(os.Args) > 1 && os.Args[1] == "upgrade" {
+		os.Exit(runUpgrade(os.Args[2:], os.Stdout, os.Stderr))
+	}
 	// "switch" is a command of its own with its own flags (ADR-0068, story 14).
 	if len(os.Args) > 1 && os.Args[1] == "switch" {
 		os.Exit(runSwitch(os.Args[2:], os.Stdout, os.Stderr))

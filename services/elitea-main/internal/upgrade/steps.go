@@ -93,8 +93,10 @@ func (r *runner) runStep(def stepDef) error {
 	}
 	if def.windowed {
 		if end := r.windowEnd(); !end.IsZero() {
+			// Counted on the clock of the run, so that the bound and the checks
+			// between parts agree.
 			var cancel context.CancelFunc
-			ctx, cancel = context.WithDeadline(ctx, end)
+			ctx, cancel = context.WithTimeout(ctx, end.Sub(d.Clock.Now()))
 			defer cancel()
 		}
 	}

@@ -1,0 +1,149 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/stretchr/testify/require"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/upgrade"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/upgrade/upgradetest"
+)
+
+func upgradeTestDSN(t *testing.T) string {
+	t.Helper()
+	dsn := testpg.DSN(os.Getenv("ELITEA_TEST_DATABASE_URL"))
+	if dsn == "" {
+		t.Skip("set ELITEA_TEST_DATABASE_URL to run the upgrade tests")
+	}
+	return dsn
+}
+
+// newUpgradeDatabase makes a database, and returns its URL and its name.
+func newUpgradeDatabase(t *testing.T, seed ...string) (string, string) {
+	t.Helper()
+	dsn := upgradeTestDSN(t)
+	ctx := context.Background()
+	name := fmt.Sprintf("elitea_upg_%d_%d", os.Getpid(), time.Now().UnixNano())
+	admin, err := pgx.Connect(ctx, dsn)
+	require.NoError(t, err)
+	defer admin.Close(ctx)
+	_, err = admin.Exec(ctx, "CREATE DATABASE "+name)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		c, err := pgx.Connect(ctx, dsn)
+		if err == nil {
+			_, _ = c.Exec(ctx, "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)")
+			_ = c.Close(ctx)
+		}
+	})
+	cfg, err := pgx.ParseConfig(dsn)
+	require.NoError(t, err)
+	cfg.Database = name
+	conn, err := pgx.ConnectConfig(ctx, cfg)
+	require.NoError(t, err)
+	defer conn.Close(ctx)
+	for _, stmt := range seed {
+		_, err = conn.Exec(ctx, stmt)
+		require.NoError(t, err, stmt)
+	}
+	return withDatabase(t, dsn, name), name
+}
+
+func withDatabase(t *testing.T, dsn, name string) string {
+	t.Helper()
+	cfg, err := pgx.ParseConfig(dsn)
+	require.NoError(t, err)
+	return fmt.Sprintf("postgres://%s@%s:%d/%s?sslmode=disable", cfg.User, cfg.Host, cfg.Port, name)
+}
+
+func TestModeIsReadFromTheDatabase(t *testing.T) {
+	ctx := context.Background()
+	detect := func(url string) upgrade.Mode {
+		mode, err := pgMode{dsn: url}.Detect(ctx)
+		require.NoError(t, err)
+		return mode
+	}
+	empty, _ := newUpgradeDatabase(t)
+	require.Equal(t, upgrade.ModeFresh, detect(empty), "no history and no legacy-era schema")
+
+	legacyEra, _ := newUpgradeDatabase(t, `CREATE SCHEMA centry; CREATE TABLE centry.project (id bigserial PRIMARY KEY)`)
+	require.Equal(t, upgrade.ModeLegacy, detect(legacyEra), "a legacy-era schema with no ledger is an old database")
+
+	withLedger, _ := newUpgradeDatabase(t,
+		`CREATE SCHEMA elitea_runtime; CREATE TABLE elitea_runtime.schema_migrations (version bigint)`,
+		`INSERT INTO elitea_runtime.schema_migrations VALUES (1)`)
+	require.Equal(t, upgrade.ModeLegacy, detect(withLedger))
+
+	emptyLedger, _ := newUpgradeDatabase(t, `CREATE SCHEMA elitea_runtime; CREATE TABLE elitea_runtime.schema_migrations (version bigint)`)
+	require.Equal(t, upgrade.ModeFresh, detect(emptyLedger), "a ledger with no row is no history")
+
+	converted, _ := newUpgradeDatabase(t,
+		`CREATE SCHEMA centry; CREATE TABLE centry.project (id bigserial PRIMARY KEY)`,
+		`CREATE SCHEMA elitea_switch; CREATE TABLE elitea_switch.progress (step text, unit text, finished_at timestamptz DEFAULT now(), detail jsonb DEFAULT '{}')`,
+		`INSERT INTO elitea_switch.progress (step, unit) VALUES ('cleanup', 'helpers')`)
+	require.Equal(t, upgrade.ModeConverted, detect(converted), "the finished marker of the switch")
+
+	started, _ := newUpgradeDatabase(t,
+		`CREATE SCHEMA centry; CREATE TABLE centry.project (id bigserial PRIMARY KEY)`,
+		`CREATE SCHEMA elitea_switch; CREATE TABLE elitea_switch.progress (step text, unit text, finished_at timestamptz DEFAULT now(), detail jsonb DEFAULT '{}')`,
+		`INSERT INTO elitea_switch.progress (step, unit) VALUES ('convert', 'p_1')`)
+	require.Equal(t, upgrade.ModeLegacy, detect(started), "a switch that started and did not finish is not converted")
+
+	missing := withDatabase(t, upgradeTestDSN(t), "elitea_upg_does_not_exist")
+	require.Equal(t, upgrade.ModeMissing, detect(missing), "the middle of a swap")
+}
+
+// The command on a real PostgreSQL: the real mode detection, the real state
+// store with the admin DSN from the environment, and fakes for the parts that
+// other work packages write.
+func TestUpgradeCommandOnAPostgresqlStateStore(t *testing.T) {
+	adminDSN := upgradeTestDSN(t)
+	mainURL, mainName := newUpgradeDatabase(t, `CREATE SCHEMA centry; CREATE TABLE centry.project (id bigserial PRIMARY KEY)`)
+	agentURL, agentName := newUpgradeDatabase(t)
+	ctx := context.Background()
+	t.Cleanup(func() {
+		c, err := pgx.Connect(ctx, adminDSN)
+		if err == nil {
+			_, _ = c.Exec(ctx, "DROP DATABASE IF EXISTS "+upgrade.StateDatabase+" WITH (FORCE)")
+			_ = c.Close(ctx)
+		}
+	})
+
+	w := upgradetest.NewWorld()
+	w.Names = map[string]bool{mainName: true, agentName: true}
+	w.Allow = map[string]bool{mainName: true, agentName: true}
+	saved, savedStore := factories, newUpgradeStore
+	t.Cleanup(func() { factories, newUpgradeStore = saved, savedStore })
+	withFakes(t, w, nil)
+	newUpgradeStore = savedStore // the real store
+	factories.Mode = saved.Mode  // the real mode detection
+	env := map[string]string{
+		"DATABASE_URL": mainURL, "AGENTSTATE_DATABASE_URL": agentURL,
+		envUpgradeAdminURL: adminDSN,
+	}
+	err := runUpgradeWith(ctx, "upgrade", quiet, discard{}, lookupOf(env))
+	require.NoError(t, err)
+	require.True(t, w.Called("DB.Swap"))
+	require.Equal(t, 1, w.Count("Fence.Stop:2"))
+
+	// The record is in the state database, and a second call finds nothing to open
+	// before the pre step ... it is finished, so open runs.
+	err = runUpgradeWith(ctx, "open", quiet, discard{}, lookupOf(env))
+	require.NoError(t, err)
+	require.True(t, w.Called("Opener.Open"))
+
+	// No admin DSN: a converted deployment needs none, and an unconverted one is refused.
+	delete(env, envUpgradeAdminURL)
+	err = runUpgradeWith(ctx, "upgrade", quiet, discard{}, lookupOf(env))
+	require.Equal(t, upgrade.ExitRefused, upgrade.ExitCode(err), "%v", err)
+}
+
+type discard struct{}
+
+func (discard) Write(p []byte) (int, error) { return len(p), nil }

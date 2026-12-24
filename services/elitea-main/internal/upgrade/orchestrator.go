@@ -37,6 +37,10 @@ type Deps struct {
 	Settings  SettingsTranslator
 	Check     SelfCheck
 	Opener    Opener
+	// Cleaner and Exporter are the parts of "upgrade cleanup" and "upgrade
+	// mapping-export"; the upgrade itself does not use them.
+	Cleaner  Cleaner
+	Exporter MappingExporter
 
 	// Databases are the databases in scope, the main one first.
 	Databases []Database
@@ -111,6 +115,7 @@ func (o *Orchestrator) require(parts ...string) error {
 		"fence": o.d.Fence != nil, "db": o.d.DB != nil, "drain": o.d.Drain != nil,
 		"converter": o.d.Converter != nil, "stored": o.d.Stored != nil,
 		"settings": o.d.Settings != nil, "check": o.d.Check != nil, "opener": o.d.Opener != nil,
+		"cleaner": o.d.Cleaner != nil, "exporter": o.d.Exporter != nil,
 	}
 	var missing []string
 	for _, p := range parts {
@@ -128,6 +133,7 @@ var (
 	upgradeParts = []string{"store", "mode", "surveyor", "fence", "db", "drain", "converter", "stored", "settings", "check", "opener"}
 	returnParts  = []string{"store", "fence", "db", "drain"}
 	openParts    = []string{"store", "opener", "drain"}
+	cleanParts   = []string{"store", "cleaner"}
 )
 
 // Upgrade is "elitea-migrate upgrade". It returns nil for exit 0, else an

@@ -43,11 +43,20 @@ CREATE TABLE IF NOT EXISTS saved (
 // may CREATE DATABASE (the secret of dbInit). It never appears in a message.
 type PgStore struct {
 	adminDSN string
+	database string
 }
 
 // NewPgStore makes the store. An empty DSN is allowed: Peek then says "no run"
 // and Acquire refuses, so a converted database needs no admin DSN.
-func NewPgStore(adminDSN string) *PgStore { return &PgStore{adminDSN: adminDSN} }
+func NewPgStore(adminDSN string) *PgStore {
+	return &PgStore{adminDSN: adminDSN, database: StateDatabase}
+}
+
+// NewPgStoreIn keeps the state in a database of another name. Tests use it, so
+// that two of them never share one.
+func NewPgStoreIn(adminDSN, database string) *PgStore {
+	return &PgStore{adminDSN: adminDSN, database: database}
+}
 
 // Close does nothing: every session owns its connection.
 func (s *PgStore) Close() error { return nil }
@@ -68,7 +77,7 @@ func (s *PgStore) connect(ctx context.Context, create bool) (*pgx.Conn, error) {
 		return nil, fmt.Errorf("%w: the admin DSN is not a valid PostgreSQL URL", ErrUsage)
 	}
 	stateCfg := cfg.Copy()
-	stateCfg.Database = StateDatabase
+	stateCfg.Database = s.database
 	conn, err := pgx.ConnectConfig(ctx, stateCfg)
 	if err == nil {
 		return conn, nil
@@ -83,7 +92,7 @@ func (s *PgStore) connect(ctx context.Context, create bool) (*pgx.Conn, error) {
 	if err != nil {
 		return nil, fmt.Errorf("connect with the admin DSN: %w", err)
 	}
-	_, err = admin.Exec(ctx, "CREATE DATABASE "+pgx.Identifier{StateDatabase}.Sanitize())
+	_, err = admin.Exec(ctx, "CREATE DATABASE "+pgx.Identifier{s.database}.Sanitize())
 	_ = admin.Close(ctx)
 	if err != nil && !isCode(err, "42P04") { // duplicate_database: another instance was first
 		return nil, fmt.Errorf("create the state database: %w", err)
