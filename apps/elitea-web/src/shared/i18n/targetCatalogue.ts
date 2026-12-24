@@ -36,10 +36,20 @@ export function omitPrefixes(
   );
 }
 
+/** A line that is only a comment, or the inside of a block comment. */
+const COMMENT_LINE = /^\s*(?:\/\/|\/\*|\*)/;
+
 /**
  * The first of `prefixes` that `code` names in a string: `'features.agents.x'`,
  * a template that starts with it, or the bare prefix a key is built from.
+ * Comment lines do not count: they often quote a key of another page.
  */
 export function omittedPrefixIn(code: string, prefixes: readonly string[]): string | undefined {
-  return prefixes.find((prefix) => new RegExp(`['"\`]${prefix.replaceAll('.', '\\.')}(?![A-Za-z0-9_])`).test(code));
+  const named = prefixes.filter((prefix) => code.includes(prefix));
+  if (named.length === 0) return undefined;
+  const statements = code
+    .split('\n')
+    .filter((line) => !COMMENT_LINE.test(line))
+    .join('\n');
+  return named.find((prefix) => new RegExp(`['"\`]${prefix.replaceAll('.', '\\.')}(?![A-Za-z0-9_])`).test(statements));
 }

@@ -31,10 +31,18 @@ describe('omittedPrefixIn', () => {
     expect(omittedPrefixIn(code, prefixes)).toBe('features.agents');
   });
 
-  it.each([["t('features.agentsList.title', 'Title')"], ['// see features.agents.title'], ["from '@/features/agents'"]])(
-    'lets %s pass',
-    (code) => {
-      expect(omittedPrefixIn(code, prefixes)).toBeUndefined();
-    },
-  );
+  it.each([
+    ["t('features.agentsList.title', 'Title')"],
+    ["from '@/features/agents'"],
+    ["// see 'features.agents.title'"],
+    ['/**\n * the source strings (`features.agents.\n * title`)\n */'],
+  ])('lets %s pass', (code) => {
+    expect(omittedPrefixIn(code, prefixes)).toBeUndefined();
+  });
+
+  it('finds the group in code below a comment that names it', () => {
+    expect(omittedPrefixIn("// 'features.agents.title'\nt('features.agents.title', 'Title')", prefixes)).toBe(
+      'features.agents',
+    );
+  });
 });
