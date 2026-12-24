@@ -104,7 +104,7 @@ func TestProviderCredentialsResolveAgainstPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	grant, _, err := minter.Mint(caller, 3, time.Time{})
+	grant, _, err := minter.Mint(caller, objectids.UserIDFromTestNumber(3), time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +201,7 @@ func TestProviderCredentialsResolveAgainstPostgres(t *testing.T) {
 	type scopedGrant struct{ grant, scope string }
 	modelGrant := func(model string) scopedGrant {
 		t.Helper()
-		g, _, err := minter.Mint(caller, 3, time.Time{})
+		g, _, err := minter.Mint(caller, objectids.UserIDFromTestNumber(3), time.Time{})
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -19,7 +19,7 @@ func scopedFixture(t *testing.T, scope gatewaygrant.Scope, model string) fixture
 	t.Helper()
 	f := newFixture(t)
 	f.server.grants = fixedGrants{claims: gatewaygrant.Claims{
-		ProjectID: callerProject, UserID: 3, CallID: "abc123", NotAfter: time.Now().Add(time.Minute),
+		ProjectID: callerProject, UserID: objectids.UserIDFromTestNumber(3), CallID: "abc123", NotAfter: time.Now().Add(time.Minute),
 		Scope: scope, Model: model,
 	}}
 	return f

@@ -212,7 +212,7 @@ func newFixture(t *testing.T) fixture {
 	}
 	server, err := NewServer(Config{
 		Rows: rows, Vaults: vaults, Clients: clients, PublicProjectID: publicProject,
-		Grants: fixedGrants{claims: gatewaygrant.Claims{ProjectID: callerProject, UserID: 3, CallID: "abc123", NotAfter: time.Now().Add(time.Minute), Scope: gatewaygrant.ScopeProject}},
+		Grants: fixedGrants{claims: gatewaygrant.Claims{ProjectID: callerProject, UserID: objectids.UserIDFromTestNumber(3), CallID: "abc123", NotAfter: time.Now().Add(time.Minute), Scope: gatewaygrant.ScopeProject}},
 		Logger: slog.New(slog.NewTextHandler(logs, nil)),
 		Meter:  provider.Meter("t"),
 	})
