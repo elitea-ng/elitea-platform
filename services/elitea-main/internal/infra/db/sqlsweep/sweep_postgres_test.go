@@ -73,6 +73,7 @@ var knownFindings = map[string]string{
 	"internal/api/v2/applications/legacy_tools.go|relation \"<tenant>.application_tools\" does not exist":           "a table of old tenants only; the code asks to_regclass first",
 	"internal/api/v2/mcp/internal_applications_version.go|relation \"<tenant>.application_tools\" does not exist":   "a table of old tenants only; the code asks to_regclass first",
 	"internal/infra/db/repos/applications.go|relation \"<tenant>.application_tools\" does not exist":                "a table of old tenants only; the code asks to_regclass first",
+	"internal/freshdb/mode.go|operator does not exist: uuid = integer":                                              "reads a database that is not converted yet: the converted one is told apart before",
 	"internal/api/v2/eliteacore/author_lookup.go|relation \"<tenant>.prompt_collections\" does not exist":           "a table of old tenants only; a failed read answers an empty list",
 	"internal/api/v2/eliteacore/collection_owner.go|relation \"<tenant>.prompt_collections\" does not exist":        "a table of old tenants only; a failed read answers an empty list",
 	"internal/api/v2/eliteacore/handler.go|relation \"<tenant>.prompt_collections\" does not exist":                 "a table of old tenants only; a failed read answers an empty list",
