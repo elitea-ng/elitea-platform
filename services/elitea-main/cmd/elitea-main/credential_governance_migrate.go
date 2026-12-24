@@ -6,8 +6,8 @@ package main
 //
 // Usage:
 //
-//	elitea-main credential-governance migrate-references [--project N] [--json]          # dry run (default)
-//	elitea-main credential-governance migrate-references --apply --operator USER_ID [--project N] [--json]
+//	elitea-main credential-governance migrate-references [--project GUID] [--json]          # dry run (default)
+//	elitea-main credential-governance migrate-references --apply --operator USER_ID [--project GUID] [--json]
 //	elitea-main credential-governance migrate-references --apply --operator USER_ID --copy-to vault [--policy-revision ID]
 //
 // It reads DATABASE_URL (and, for --copy-to vault, SECRETS_MASTER_KEY and the
@@ -249,7 +249,7 @@ func migrateSecretsFromEnv(lookup func(string) (string, bool), pool *pgxpool.Poo
 // runCredentialGovernance dispatches `elitea-main credential-governance`.
 func runCredentialGovernance(ctx context.Context, args []string, lookup func(string) (string, bool), stdout, stderr io.Writer) int {
 	if len(args) == 0 || args[0] != migrateReferencesSubcommand {
-		_, _ = fmt.Fprintln(stderr, "usage: elitea-main credential-governance migrate-references [--apply --operator USER_ID] [--project N] [--copy-to vault] [--json]")
+		_, _ = fmt.Fprintln(stderr, "usage: elitea-main credential-governance migrate-references [--apply --operator USER_ID] [--project GUID] [--copy-to vault] [--json]")
 		return 2
 	}
 	return runMigrateReferences(ctx, args[1:], lookup, stdout, stderr, defaultMigrateDeps())

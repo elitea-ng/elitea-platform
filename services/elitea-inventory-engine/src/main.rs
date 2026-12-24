@@ -22,8 +22,8 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 const USAGE: &str = "usage: elitea-inventory-engine [serve | healthcheck | migrate | --version]
-       elitea-inventory-engine import-graph --project-id N --application-id N [--file PATH | -] [--replace-ingestion-state]
-       elitea-inventory-engine export-graph --project-id N --application-id N [--file PATH | -]
+       elitea-inventory-engine import-graph --project-id GUID --application-id GUID [--file PATH | -] [--replace-ingestion-state]
+       elitea-inventory-engine export-graph --project-id GUID --application-id GUID [--file PATH | -]
        elitea-inventory-engine orphans --existing-projects FILE|- [--existing-toolkits FILE] [--listed-at RFC3339] [--delete --listed-at RFC3339 [--allow-stale-list] [--max-orphan-fraction F] [--force-fraction]]";
 
 /// The OTLP `service.name` of this engine's spans.
