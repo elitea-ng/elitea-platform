@@ -198,15 +198,15 @@ test('a partial update answers the whole conversation, not just the keys it was 
   }
 });
 
-/* ── a conversation create answers both identifiers ───────────────────────── */
+/* ── a conversation create answers its GUID ───────────────────────────────── */
 
 /**
- * Both keys, because the product addresses one conversation by two of them: the
- * serial `id` is what every conversation route takes in its path, and the
- * `uuid` is what the message route takes. A create that answered only one would
- * leave a client unable to start a turn in the conversation it just made.
+ * `id` and `uuid` both hold the conversation's one GUID (ADR-0068): clients
+ * read either of them, so a create that answered only one, or two different
+ * values, would leave a client unable to start a turn in the conversation it
+ * just made.
  */
-test('a conversation create answers a serial id and a uuid, and starts empty', async ({ request }) => {
+test('a conversation create answers its GUID as id and uuid, and starts empty', async ({ request }) => {
   const caller = await readCallerIdentity(request);
   const name = autotestName('identity');
   const response = await request.post(CONVERSATIONS_PATH, { data: { name } });
@@ -214,15 +214,12 @@ test('a conversation create answers a serial id and a uuid, and starts empty', a
   const created = (await response.json()) as Record<string, unknown>;
   const conversationId = String(created['id'] ?? '');
   try {
-    expect(conversationId).toMatch(/^\d+$/);
-    expect(String(created['uuid'] ?? '')).toMatch(
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
-    );
+    expect(conversationId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+    expect(String(created['uuid'] ?? '')).toBe(conversationId);
     expect(created['name']).toBe(name);
     expect(created['message_count'], 'a new conversation holds no messages').toBe(0);
 
-    // The details route must resolve the SAME conversation from either
-    // identifier — the uuid path used to be a 500.
+    // The details route resolves the same conversation.
     const byUuid = await readConversation(request, String(created['uuid']));
     expect(String(byUuid['id'] ?? '')).toBe(conversationId);
     const participants = (byUuid['participants'] as readonly Record<string, unknown>[]) ?? [];

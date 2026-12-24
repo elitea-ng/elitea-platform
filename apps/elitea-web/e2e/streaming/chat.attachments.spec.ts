@@ -302,19 +302,12 @@ test('an attachment rides a real turn: the composer sends it, the platform store
       Buffer.byteLength(contents),
     );
 
-    // THE FIX, named against both identifiers rather than against a shape. The
-    // composer must key the object by the conversation's UUID; keying it by the
-    // numeric id stores bytes admission will refuse, and used to lose the whole
-    // turn with them.
+    // The composer must key the object by the conversation's GUID: bytes stored
+    // under any other key are refused at admission, and the turn is lost.
     expect(
       uploadTarget,
       'the composer must upload keyed by the conversation uuid (resolveUploadConversationId)',
     ).toBe(conversationUuid);
-    expect(
-      uploadTarget,
-      'the composer has regressed to uploading by the conversation’s NUMERIC id: admission will refuse ' +
-        'every attachment keyed this way, and the question is lost with it',
-    ).not.toBe(conversationId);
 
     // BYTE IDENTITY, one hop further out than the request body: read the object
     // back through the artifacts route and compare. `file_size` pins the

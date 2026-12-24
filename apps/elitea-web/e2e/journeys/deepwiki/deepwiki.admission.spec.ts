@@ -27,7 +27,7 @@ adminTest.use({ storageState: STORAGE_STATE.admin });
 const DESCRIPTORS_ENDPOINT = '/api/v2/elitea_core/admin/administration';
 
 /** The register/revoke route: POST and DELETE on the same path (router.go). */
-const REGISTER_ENDPOINT = (projectId: number) => `/api/v2/elitea_core/register_descriptor/${projectId}`;
+const REGISTER_ENDPOINT = (projectId: string) => `/api/v2/elitea_core/register_descriptor/${projectId}`;
 
 /** The tool DWIKI-005 starts a generation with (WikiGenerationPanel.tsx). */
 const INVOKE_PATH = `/api/v2/deepwiki/tools/${SEEDED.projectId}/wikis/generate_wiki/invoke`;
@@ -69,7 +69,7 @@ function wikisDescriptor(): Record<string, unknown> {
 }
 
 interface DescriptorRow {
-  project_id?: number;
+  project_id?: string;
   provider_name?: string;
   service_location_url?: string;
   healthy?: boolean | null;
@@ -171,9 +171,9 @@ adminTest('DWIKI-013b: revoking the provider refuses invokes, and re-registering
       { timeout: 90_000, intervals: [2_000] },
     )
     .toBe('inactive');
-  const publicProjectId = registered?.project_id as number;
+  const publicProjectId = registered?.project_id ?? '';
   const origin = registered?.service_location_url;
-  expect(publicProjectId, 'the registered row names its project').toBeGreaterThan(0);
+  expect(publicProjectId, 'the registered row names its project').toMatch(/^[0-9a-f-]{36}$/);
   expect(origin, 'the registered row names its origin').toBeTruthy();
 
   // A member is who actually invokes: the gate sits BEHIND the permission
