@@ -264,7 +264,8 @@ func TestPostgresPGVaultSweeperNeverPurgesAPreExistingSecret(t *testing.T) {
 	}
 	// Without the failure, the cas-0 create of an existing name is refused.
 	if _, err := store.Write(ctx, sc(), ref("API_KEY"), secretstore.NewRuntimeSecret([]byte("governed")), 0); !errors.Is(err, secretstore.ErrVersionConflict) {
-		t.Fatalf("create over an existing name = %v", err)
+		_, loadErr := f.loader.LoadProjectVault(ctx, objectids.ProjectIDFromTestNumber(7))
+		t.Fatalf("create over an existing name = %v (the loader itself says: %v; failures left to spend: %d)", err, loadErr, loader.fail.Load())
 	}
 	// The trigger keeps created_at immutable; age the row with it disabled.
 	if _, err := f.pool.Exec(ctx, `

@@ -4,20 +4,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"sort"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/identity"
-	dbschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/schema"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 func TestNewPostgresRepositoryRequiresPool(t *testing.T) {
@@ -453,61 +450,9 @@ func newProvisionService(t *testing.T, pool *pgxpool.Pool, policy identity.Provi
 	return service
 }
 
-func newIdentityTestDatabase(t *testing.T, ctx context.Context) *pgxpool.Pool {
+func newIdentityTestDatabase(t *testing.T, _ context.Context) *pgxpool.Pool {
 	t.Helper()
-	adminURL := testpg.DSN(os.Getenv("ELITEA_AUTH_TEST_DATABASE_URL"))
-	if adminURL == "" {
-		t.Skip("set ELITEA_AUTH_TEST_DATABASE_URL to an isolated PostgreSQL admin database")
-	}
-	adminConfig, err := pgxpool.ParseConfig(adminURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(adminPool.Close)
-
-	databaseName := fmt.Sprintf("elitea_identity_test_%d", time.Now().UnixNano())
-	identifier := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+identifier); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		_, _ = adminPool.Exec(cleanupCtx,
-			`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()`,
-			databaseName,
-		)
-		_, _ = adminPool.Exec(cleanupCtx, "DROP DATABASE IF EXISTS "+identifier)
-	})
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	if _, err := pool.Exec(ctx, dbschema.AuthCoreBaselineSQLCProjection); err != nil {
-		t.Fatal(err)
-	}
-	// The SCIM side table the shared adoption guard reads (adoption.go), and
-	// the security audit outbox the initial-admin grant appends its
-	// admin.access.changed event to (ADR-0059 R1.5), from the migrations' own
-	// files.
-	for _, name := range []string{"0096_scim_provisioning.sql", "0183_security_audit_outbox.sql"} {
-		migration, err := os.ReadFile("../../../migrations/shared/" + name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := pool.Exec(ctx, string(migration)); err != nil {
-			t.Fatalf("apply %s: %v", name, err)
-		}
-	}
-	return pool
+	return dbtest.New(t).Pool
 }
 
 // failProvisioningAfterUserWrite makes every UPDATE of auth_core__user raise,

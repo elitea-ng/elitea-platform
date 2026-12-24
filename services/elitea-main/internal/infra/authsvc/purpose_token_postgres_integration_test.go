@@ -3,21 +3,15 @@ package authsvc
 import (
 	"context"
 	"errors"
-	"fmt"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
-	"github.com/jackc/pgx/v5"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/jackc/pgx/v5/pgxpool"
-
-	dbschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/schema"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 // The runtime's tokens are minted NEW, in the v2 format, with a purpose and
@@ -198,72 +192,5 @@ SELECT purpose, expires, secret_hash IS NOT NULL FROM public.auth_core__token WH
 
 func newProjectSystemPATTestDatabase(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	adminURL := testpg.DSN(os.Getenv("ELITEA_AUTH_TEST_DATABASE_URL"))
-	if adminURL == "" {
-		t.Skip("set ELITEA_AUTH_TEST_DATABASE_URL to an isolated PostgreSQL admin database")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	t.Cleanup(cancel)
-
-	adminConfig, err := pgxpool.ParseConfig(adminURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(adminPool.Close)
-
-	databaseName := fmt.Sprintf("elitea_index_identity_test_%d", time.Now().UnixNano())
-	identifier := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+identifier); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cleanupCancel()
-		_, _ = adminPool.Exec(cleanupCtx,
-			`SELECT pg_terminate_backend(pid)
-			 FROM pg_stat_activity
-			 WHERE datname = $1 AND pid <> pg_backend_pid()`,
-			databaseName,
-		)
-		_, _ = adminPool.Exec(cleanupCtx, "DROP DATABASE IF EXISTS "+identifier)
-	})
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	if _, err := pool.Exec(ctx, dbschema.AuthCoreBaselineSQLCProjection); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, dbschema.CentryProjectsBaselineSQLCProjection); err != nil {
-		t.Fatal(err)
-	}
-	// GetActivePATPrincipalByUUID LEFT JOINs elitea_identity.token_project_binding
-	// on every credential validation (ADR-0018). A database without that table
-	// answers every token with 42P01, so the harness applies the REAL migration
-	// rather than a hand-copied projection.
-	bindingMigration, err := platformmigrations.Files.ReadFile("shared/0071_token_project_binding.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, string(bindingMigration)); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"shared/0369_pat_secret_hash.sql", "shared/0375_pat_purpose.sql"} {
-		body, err := platformmigrations.Files.ReadFile(name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := pool.Exec(ctx, string(body)); err != nil {
-			t.Fatalf("apply %s: %v", name, err)
-		}
-	}
-	return pool
+	return dbtest.New(t).Pool
 }

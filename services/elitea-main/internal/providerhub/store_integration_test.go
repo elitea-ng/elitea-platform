@@ -117,7 +117,7 @@ func TestRegisterAdmitsTheGRPCListenerOriginAndStillRefusesAPath(t *testing.T) {
 		t.Fatalf("a grpcs origin was refused: %v", err)
 	}
 	var origin string
-	_ = pool.QueryRow(ctx, `SELECT origin FROM provider_hub.provider_origin_registration WHERE project_id = 1 AND provider_id = 'wikis'`).Scan(&origin)
+	_ = pool.QueryRow(ctx, `SELECT origin FROM provider_hub.provider_origin_registration WHERE project_id = '00000000-0000-0000-0000-000000000001' AND provider_id = 'wikis'`).Scan(&origin)
 	if origin != "grpcs://elitea-deepwiki:9443" {
 		t.Fatalf("origin = %q", origin)
 	}
@@ -173,7 +173,7 @@ func TestRegisterFilesOriginManifestAndAnInactiveRevisionOnce(t *testing.T) {
 	var origin, registeredBy string
 	_ = pool.QueryRow(ctx, `SELECT count(*) FROM provider_hub.provider_published_manifest`).Scan(&manifests)
 	_ = pool.QueryRow(ctx, `SELECT count(*) FROM provider_hub.provider_admitted_revision`).Scan(&revisions)
-	_ = pool.QueryRow(ctx, `SELECT origin, registered_by FROM provider_hub.provider_origin_registration WHERE project_id = 1 AND provider_id = 'deepwiki'`).Scan(&origin, &registeredBy)
+	_ = pool.QueryRow(ctx, `SELECT origin, registered_by FROM provider_hub.provider_origin_registration WHERE project_id = '00000000-0000-0000-0000-000000000001' AND provider_id = 'deepwiki'`).Scan(&origin, &registeredBy)
 	if manifests != 1 || revisions != 1 || origin != "https://elitea-deepwiki-svc:9443" || registeredBy != "operator@autotest.local" {
 		t.Fatalf("manifests=%d revisions=%d origin=%s by=%s", manifests, revisions, origin, registeredBy)
 	}
@@ -232,7 +232,7 @@ func TestLatestAdmissionIsWhatTheRequestPathObeys(t *testing.T) {
 UPDATE provider_hub.provider_admitted_revision
    SET status = 'revoked', reason = 'turned off for the incident',
        revoked_at = clock_timestamp(), revoked_by = 'operator@autotest.local'
- WHERE project_id = 1 AND provider_id = 'wikis'`); err != nil {
+ WHERE project_id = '00000000-0000-0000-0000-000000000001' AND provider_id = 'wikis'`); err != nil {
 		t.Fatal(err)
 	}
 	latest, found, err = providerhub.LatestAdmission(ctx, pool, objectids.ProjectIDFromTestNumber(1), "wikis")
@@ -263,7 +263,7 @@ UPDATE provider_hub.provider_admitted_revision
 	}
 	var revisions int
 	_ = pool.QueryRow(ctx, `SELECT count(*) FROM provider_hub.provider_admitted_revision
-                             WHERE project_id = 1 AND provider_id = 'wikis'`).Scan(&revisions)
+                             WHERE project_id = '00000000-0000-0000-0000-000000000001' AND provider_id = 'wikis'`).Scan(&revisions)
 	if revisions != 2 {
 		t.Fatalf("%d revisions for project 1; the revoked one must survive as audit", revisions)
 	}
@@ -273,7 +273,7 @@ UPDATE provider_hub.provider_admitted_revision
 	// closed answer rather than to whichever row the planner returns.
 	if _, err := pool.Exec(ctx, `
 UPDATE provider_hub.provider_admitted_revision SET admitted_at = TIMESTAMPTZ '2026-01-01 00:00:00Z'
- WHERE project_id = 1 AND provider_id = 'wikis'`); err != nil {
+ WHERE project_id = '00000000-0000-0000-0000-000000000001' AND provider_id = 'wikis'`); err != nil {
 		t.Fatal(err)
 	}
 	if tied, _, _ := providerhub.LatestAdmission(ctx, pool, objectids.ProjectIDFromTestNumber(1), "wikis"); tied.Status != "revoked" {
@@ -300,7 +300,7 @@ func TestRecordHealthOverwritesTheProjectionAndNeedsARegistration(t *testing.T) 
 	var healthy bool
 	var detail string
 	_ = pool.QueryRow(ctx, `SELECT count(*) FROM provider_hub.provider_health_projection`).Scan(&rows)
-	_ = pool.QueryRow(ctx, `SELECT healthy, detail FROM provider_hub.provider_health_projection WHERE project_id = 1 AND provider_id = 'deepwiki'`).Scan(&healthy, &detail)
+	_ = pool.QueryRow(ctx, `SELECT healthy, detail FROM provider_hub.provider_health_projection WHERE project_id = '00000000-0000-0000-0000-000000000001' AND provider_id = 'deepwiki'`).Scan(&healthy, &detail)
 	if rows != 1 || !healthy || detail != "health UP in 3ms" {
 		t.Fatalf("rows=%d healthy=%v detail=%q", rows, healthy, detail)
 	}
