@@ -423,7 +423,7 @@ func TestAPipelineCannotBeWatched(t *testing.T) {
 	f := newMonitoringFixture(t)
 	watch := newWatchStore(t, f)
 	f.exec(`INSERT INTO p_00000000000040008000000000000001.applications (id, name, owner_id, created_at, updated_at) VALUES ('00000000-0000-0000-0000-000000000003', 'Agent', '00000000-0000-4000-8000-000000000001', (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc')), ('00000000-0000-0000-0000-000000000006', 'Flow', '00000000-0000-4000-8000-000000000001', (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc')) ON CONFLICT (id) DO NOTHING`)
-	f.exec(`INSERT INTO p_00000000000040008000000000000001.application_versions (application_id, name, agent_type, created_at) VALUES ('00000000-0000-0000-0000-000000000003', 'base', 'openai', (now() AT TIME ZONE 'utc')), ('00000000-0000-0000-0000-000000000006', 'base', 'pipeline', (now() AT TIME ZONE 'utc'))`)
+	f.exec(`INSERT INTO p_00000000000040008000000000000001.application_versions (application_id, name, author_id, agent_type, created_at) VALUES ('00000000-0000-0000-0000-000000000003', 'base', 7, 'openai', (now() AT TIME ZONE 'utc')), ('00000000-0000-0000-0000-000000000006', 'base', 7, 'pipeline', (now() AT TIME ZONE 'utc'))`)
 	if _, _, err := watch.SaveAgent(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(3), agentmonitoring.ModeHistory, 7, 25); err != nil {
 		t.Fatalf("an agent: %v", err)
 	}
@@ -587,7 +587,7 @@ func TestAResultForATurnDeletedMidRunIsStoredWithoutItsText(t *testing.T) {
 		score := 80.0
 		results = append(results, agentmonitoring.TurnResult{
 			ConversationID: conversation, ConversationUUID: cUUID, QuestionGroupUUID: qUUID, ResponseGroupUUID: rUUID,
-			Digest: digestsNow(t, f.pool, qUUID, rUUID), AnsweringVersionID: objectids.ApplicationVersionIDFromTestNumber(9), Label: "User 1", Status: agentmonitoring.StatusOK, Score: &score,
+			Digest: digestsNow(t, f.pool, "p_00000000000040008000000000000001", qUUID, rUUID), AnsweringVersionID: objectids.ApplicationVersionIDFromTestNumber(9), Label: "User 1", Status: agentmonitoring.StatusOK, Score: &score,
 			DimensionScores: map[string]float64{"5": 80}, Rationale: "The answer named a person.",
 		})
 		ids = append(ids, conversation)

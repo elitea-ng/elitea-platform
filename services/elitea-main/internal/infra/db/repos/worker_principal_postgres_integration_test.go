@@ -72,7 +72,7 @@ func TestPostgresPrincipalSourcesReadRealAccess(t *testing.T) {
 	}
 	mapping := func(tool, entity, version uint64) {
 		t.Helper()
-		exec(fmt.Sprintf(`INSERT INTO %s.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type) VALUES ($1, $2, $3, 'agent')`, db.Schema(project7)),
+		exec(fmt.Sprintf(`INSERT INTO %s.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, created_at) VALUES ($1, $2, $3, 'agent', (now() AT TIME ZONE 'utc'))`, db.Schema(project7)),
 			g7Toolkit(tool), g7App(entity), g7Version(version))
 	}
 	mapping(7, 5, 9)

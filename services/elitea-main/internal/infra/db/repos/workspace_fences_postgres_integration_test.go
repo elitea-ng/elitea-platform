@@ -102,7 +102,7 @@ func TestPostgresLocalWorkFenceAndRegenerationCheckSQL(t *testing.T) {
 		if _, err := tx.Exec(ctx, `
 INSERT INTO elitea_runtime.workspace_handoffs (project_id, conversation_uuid, handoff_id, state, epoch, owner_user_id,
     running_execution_id, reclaim_pending)
-VALUES (1, $1::uuid, gen_random_uuid(), $2, 2, $3, $4, $5)
+VALUES ('00000000-0000-0000-0000-000000000001', $1::uuid, gen_random_uuid(), $2, 2, $3, $4, $5)
 ON CONFLICT (project_id, conversation_uuid) DO UPDATE
 SET state = EXCLUDED.state, running_execution_id = EXCLUDED.running_execution_id, reclaim_pending = EXCLUDED.reclaim_pending`,
 			local.thread.ConversationUUID, string(state), owner, runningValue, pending); err != nil {

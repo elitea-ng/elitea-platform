@@ -851,7 +851,7 @@ CREATE TABLE IF NOT EXISTS centry.audit_events (
 	if err := recorder.Flush(ctx); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := pool.Query(ctx, `SELECT action, entity_name, project_id FROM centry.audit_events
+	rows, err := pool.Query(ctx, `SELECT action, entity_name, project_guid FROM centry.audit_events
 WHERE action LIKE 'handoff.scan_blocked%' OR action LIKE 'pull_request.opened%' OR action LIKE 'branch.pushed%' ORDER BY id`)
 	if err != nil {
 		t.Fatal(err)
@@ -860,12 +860,12 @@ WHERE action LIKE 'handoff.scan_blocked%' OR action LIKE 'pull_request.opened%' 
 	actions := []string{}
 	for rows.Next() {
 		var action, entity string
-		var project int64
+		var project objectids.ProjectID
 		if err := rows.Scan(&action, &entity, &project); err != nil {
 			t.Fatal(err)
 		}
-		if entity != executorConversation || project != 1 {
-			t.Fatalf("audit row of %s/%d", entity, project)
+		if entity != executorConversation || project != objectids.ProjectIDFromTestNumber(1) {
+			t.Fatalf("audit row of %s/%s", entity, project)
 		}
 		actions = append(actions, action)
 	}

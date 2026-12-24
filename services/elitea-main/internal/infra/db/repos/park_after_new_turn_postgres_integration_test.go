@@ -225,7 +225,7 @@ func TestAWokenRunThatParksOnAClosedCardEndsItsWake(t *testing.T) {
 	f.askNext()
 	f.exec(`INSERT INTO elitea_runtime.execution_interrupt_wakes
   (root_response_id, project_id, decision_revision, parked_execution_id, parked_generation, idempotency_key, state, wake_execution_id)
-VALUES ($1::uuid, 1, 1, $2, 1, 'continue-interrupt/' || $1::text || '/1', 'ADMITTED', $2)`, f.response, f.execution)
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', 1, $2, 1, 'continue-interrupt/' || $1::text || '/1', 'ADMITTED', $2)`, f.response, f.execution)
 	if _, err := f.projectSuccess(f.parkedFrame(f.key)); err != nil {
 		t.Fatal(err)
 	}

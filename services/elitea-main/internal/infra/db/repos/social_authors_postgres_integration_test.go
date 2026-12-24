@@ -148,10 +148,10 @@ JOIN public.auth_core__user AS user_account
     ON user_account.id = assignment.user_id
 LEFT JOIN centry.social_users AS social_user
     ON social_user.user_id = user_account.id
-WHERE assignment.project_id = $1::integer
+WHERE assignment.project_id = $1::uuid
   AND user_account.email IS DISTINCT FROM
-      ('system_user_' || $1::integer::text || '@centry.user')
-ORDER BY user_account.id`, int32(7))
+      ('system_user_' || $1::uuid::text || '@centry.user')
+ORDER BY user_account.id`, objectids.ProjectIDFromTestNumber(7))
 	if err != nil {
 		t.Fatal(err)
 	}

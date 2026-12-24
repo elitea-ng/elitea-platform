@@ -60,8 +60,8 @@ func newReleaseGateFixture(t *testing.T) releaseGateFixture {
 		instructions string
 	}{{&fixture.draft, "draft instructions"}, {&fixture.released, "released instructions"}} {
 		if err := pool.QueryRow(ctx, `
-			INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, instructions, llm_settings, created_at)
-			VALUES ('00000000-0000-0000-0000-000000000003', $1, '{"model_name":"qwen"}'::jsonb, (now() AT TIME ZONE 'utc')) RETURNING id`, target.instructions).Scan(target.id); err != nil {
+			INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, author_id, instructions, llm_settings, created_at)
+			VALUES ('00000000-0000-0000-0000-000000000003', substr(md5(random()::text), 1, 12), 1, $1, '{"model_name":"qwen"}'::jsonb, (now() AT TIME ZONE 'utc')) RETURNING id`, target.instructions).Scan(target.id); err != nil {
 			t.Fatalf("seed version: %v", err)
 		}
 	}

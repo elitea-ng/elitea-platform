@@ -43,7 +43,7 @@ func TestSkillListRowsAndReadsCarryTheTrustState(t *testing.T) {
 	}
 	// A revoked decision trusts nothing.
 	seedListedSkill(t, pool, 1104, "Forked, revoked", "Revoked steps", `{"parent_project_id": 2}`)
-	if _, err := pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.skill_trust (skill_id, revision, publisher_project_id, trusted_by, source, revoked_at, revoked_by) VALUES (1104, $1, 2, 7, 'user', now(), 7)`,
+	if _, err := pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.skill_trust (skill_id, revision, publisher_project_id, trusted_by, source, revoked_at, revoked_by) VALUES ('00000000-0000-0000-0000-000000001104', $1, '00000000-0000-0000-0000-000000000002', 7, 'user', now(), 7)`,
 		skilltrust.Revision("Revoked steps")); err != nil {
 		t.Fatal(err)
 	}

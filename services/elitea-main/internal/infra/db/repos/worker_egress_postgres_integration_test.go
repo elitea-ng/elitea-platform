@@ -290,7 +290,7 @@ INSERT INTO centry.platform_config (section, key, value, updated_at) VALUES
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000001.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
-VALUES (gen_random_uuid(), 1, 'Worker egress', 'worker_egress', 'worker_egress', 'project_settings',
+VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', 'Worker egress', 'worker_egress', 'worker_egress', 'project_settings',
         '{"allowlist": ["registry.npmjs.org", "example.com:8443"]}'::jsonb, '{}'::jsonb, false, true, 'user', now() AT TIME ZONE 'UTC')`); err != nil {
 		t.Fatalf("seed the project row: %v", err)
 	}
