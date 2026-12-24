@@ -32,6 +32,7 @@ type internalSkillExecutor interface {
 
 type repositoryInternalSkillExecutor struct {
 	repo     skillsapi.Repository
+	files    skillsapi.PackageFileRepository
 	attached applicationskillsapi.CurrentApplicationSkillsReader
 }
 
@@ -41,11 +42,23 @@ func newPostgresInternalSkillExecutor(pool *pgxpool.Pool) internalSkillExecutor 
 	if pool == nil {
 		return nil
 	}
-	attached, err := applicationskillsapi.NewCurrentApplicationSkillsRepository(pool)
-	if err != nil {
+	return newRepositoryInternalSkillExecutor(pool, repos.NewSkillsRepo(pool))
+}
+
+func newRepositoryInternalSkillExecutor(pool *pgxpool.Pool, repo skillsapi.Repository) internalSkillExecutor {
+	if repo == nil {
 		return nil
 	}
-	return &repositoryInternalSkillExecutor{repo: repos.NewSkillsRepo(pool), attached: attached}
+	var attached applicationskillsapi.CurrentApplicationSkillsReader
+	if pool != nil {
+		r, err := applicationskillsapi.NewCurrentApplicationSkillsRepository(pool)
+		if err != nil {
+			return nil
+		}
+		attached = r
+	}
+	files, _ := repo.(skillsapi.PackageFileRepository)
+	return &repositoryInternalSkillExecutor{repo: repo, files: files, attached: attached}
 }
 
 func (executor *repositoryInternalSkillExecutor) Execute(
@@ -82,6 +95,16 @@ func (executor *repositoryInternalSkillExecutor) Execute(
 		return executor.updateRelation(ctx, project, arguments)
 	case internalListAttachedSkills:
 		return executor.listAttached(ctx, project, arguments)
+	case internalListSkillFiles:
+		return executor.listFiles(ctx, project, arguments)
+	case internalGetSkillFile:
+		return executor.getFile(ctx, project, arguments)
+	case internalPutSkillFile:
+		return executor.putFile(ctx, project, arguments)
+	case internalRenameSkillFile:
+		return executor.renameFile(ctx, project, arguments)
+	case internalDeleteSkillFile:
+		return executor.deleteFile(ctx, project, arguments)
 	default:
 		return internalApplicationExecution{}, errors.New("unknown internal skill operation")
 	}

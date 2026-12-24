@@ -88,8 +88,8 @@ func TestInternalSkillListPropagatesRepositoryFailure(t *testing.T) {
 
 func TestInternalSkillCatalogIncludesVersionSelectorsWithoutCreateVersion(t *testing.T) {
 	tools := internalSkillTools()
-	if len(tools) != 6 {
-		t.Fatalf("skill tool count=%d", len(tools))
+	if len(tools) != 11 {
+		t.Fatalf("skill tool count=%d, want 11", len(tools))
 	}
 	for _, tool := range tools {
 		if tool.Name == "post_elitea_core_skill" {

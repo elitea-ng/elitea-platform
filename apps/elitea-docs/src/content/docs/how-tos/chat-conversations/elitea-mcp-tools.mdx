@@ -29,6 +29,30 @@ The applications category lists ten tools. Two of them serve pipeline authoring 
 
 `put_elitea_core_version` takes `tools`, a list of `{"toolkit_id": 12, "selected_tools": ["name"]}` entries. The list adds: each toolkit of the project is linked to the version and every toolkit already linked stays. Giving `selected_tools` replaces the selection of that toolkit only. To unlink a toolkit use `patch_elitea_core_tool` with `has_relation` false. The call needs the permission to link toolkits as well as the permission to update the version, and a toolkit that is not in the project refuses the whole update before anything is written.
 
+## Skill files
+
+A skill version can hold files next to its instructions, in `references/` (documents), `assets/` (data and templates) and `scripts/` (Python helpers named `scripts/<name>.py`). The skills category has five tools for them:
+
+| Tool | What it does | Permission |
+| --- | --- | --- |
+| `get_elitea_core_skill_files` | Lists the files of a version and its `manifest_sha256`. | View skill details |
+| `get_elitea_core_skill_file` | Reads up to 64 KiB of one text file. A binary file is refused and described instead. | View skill details |
+| `put_elitea_core_skill_file` | Creates a text file or replaces one. | Update skills |
+| `patch_elitea_core_skill_file` | Renames a file. | Update skills |
+| `delete_elitea_core_skill_file` | Deletes a file. | Update skills |
+
+Only a draft version can change; a published or embedded version answers with a conflict. Each tool works in the project of the call and only on a skill of that project. Limits: 256 files and 16 MiB in one version, 512 KiB and 256 bytes of path for one file, and no raw secrets in a file (write `{{secret.NAME}}` instead). Only `scripts/<name>.py` can be run by the agent.
+
+The direct delete tool deletes at once and asks for no confirmation. This is on purpose for a caller who signs in with their own credentials, such as a personal token. An agent run that acts for a person cannot use it and deletes through a proposal, which needs your confirmation.
+
+### Change many files at once
+
+`builder_propose` takes `files` (create or replace), `rename_files` and `delete_files` for a skill, up to 32 files and 2 MiB in one proposal. The proposal lists each file with its size and digest. A file that replaces an existing one with other content is marked **replaces_existing** and shows the old size and digest next to the new ones. A proposal that deletes files needs your confirmation; one that only creates or replaces files does not.
+
+When the proposal changes an existing skill, every step checks that the files are still as the proposal saw them, and the next step checks the result of the step before it. If someone saved a file in between, that step is refused with a conflict and nothing of theirs is overwritten. Read the skill again and propose again.
+
+If a step fails after others were done, the answer is a partial failure. It lists what was done (`deleted_files`, `renamed_files`, `succeeded_files`), the failed file, and under `remaining` what is left. The proposal is closed, so read the skill with `builder_read` and propose an update with the remaining files. A skill created with files that failed half way exists with the files that were written.
+
 ## Enable it
 
 <Steps>

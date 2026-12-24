@@ -189,6 +189,17 @@ func TestValidatePackageEntries_LimitBoundaries(t *testing.T) {
 	if err := handler.ValidatePackageEntries([]handler.SkillPackageFileData{c1, c2, c3, c4}); err == nil {
 		t.Fatal("30 MiB + 1 package should fail")
 	}
+
+	// Custom tighter caps (used atomically by MCP BoundedPackageFileWriter).
+	if err := handler.ValidatePackageLimitsWithCaps([]handler.SkillFileEntry{c1.Entry, c2.Entry}, "assets/exact.bin", 1, 3, 20*1024*1024+1); err != nil {
+		t.Fatalf("within custom caps should pass: %v", err)
+	}
+	if err := handler.ValidatePackageLimitsWithCaps([]handler.SkillFileEntry{c1.Entry, c2.Entry}, "assets/over.bin", 1, 2, 30*1024*1024); err == nil {
+		t.Fatal("custom maxFiles+1 should fail")
+	}
+	if err := handler.ValidatePackageLimitsWithCaps([]handler.SkillFileEntry{c1.Entry, c2.Entry}, "assets/over.bin", 1, 256, 20*1024*1024); err == nil {
+		t.Fatal("custom maxPackageBytes+1 should fail")
+	}
 }
 
 func TestZIPSecurityAndPackaging(t *testing.T) {
@@ -998,5 +1009,35 @@ func TestHTTP_CreateAndCreateVersionBodyCapAndExportRowID(t *testing.T) {
 		if rec.Code != http.StatusBadRequest {
 			t.Fatalf("%s invalid rowID status=%d, want 400; body=%s", badExport, rec.Code, rec.Body.String())
 		}
+	}
+}
+
+func TestCheckExpectedManifestComparesTheFilesOfTheVersion(t *testing.T) {
+	built, err := handler.BuildSkillFileEntry("references/a.md", []byte("a"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := []handler.SkillFileEntry{built.Entry}
+	manifest := handler.ComputeManifestSHA256(files)
+
+	ctx := handler.WithExpectedManifest(context.Background(), manifest)
+	expected, guarded := handler.ExpectedManifest(ctx)
+	if !guarded || expected != manifest {
+		t.Fatalf("expected manifest not carried: %q %v", expected, guarded)
+	}
+	if err := handler.CheckExpectedManifest(expected, files); err != nil {
+		t.Fatalf("same files must pass: %v", err)
+	}
+	if err := handler.CheckExpectedManifest(expected, nil); !errors.Is(err, handler.ErrSkillManifestChanged) {
+		t.Fatalf("other files must refuse: %v", err)
+	}
+	if err := handler.CheckExpectedManifest("", files); !errors.Is(err, handler.ErrSkillManifestChanged) {
+		t.Fatalf("an empty expectation means no files: %v", err)
+	}
+	if err := handler.CheckExpectedManifest("", nil); err != nil {
+		t.Fatalf("no files and no expectation must pass: %v", err)
+	}
+	if _, guarded := handler.ExpectedManifest(context.Background()); guarded {
+		t.Fatal("a plain context must not be guarded")
 	}
 }

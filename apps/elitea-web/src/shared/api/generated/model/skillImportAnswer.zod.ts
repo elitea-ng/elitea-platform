@@ -42,12 +42,11 @@
  */
 import * as zod from "zod";
 import { Skill } from "./skill.zod";
+import { SkillImportExtras } from "./skillImportExtras.zod";
 
-export const ImportSkill200 = Skill.and(
-  zod.object({
-    notice: zod.string().optional(),
-  }),
+export const SkillImportAnswer = Skill.and(SkillImportExtras).describe(
+  "A skill the import wrote or reused: the Skill, and the import fields below. A plugin archive answers `skills` (its skills) and `results` instead of the Skill fields, which the contract of the earlier releases already promised for this answer; a client reads `skills` first. `notice` is present only on the reuse a single `.md` file answers without `on_conflict`.\n",
 );
 
-export type ImportSkill200 = zod.input<typeof ImportSkill200>;
-export type ImportSkill200Output = zod.output<typeof ImportSkill200>;
+export type SkillImportAnswer = zod.input<typeof SkillImportAnswer>;
+export type SkillImportAnswerOutput = zod.output<typeof SkillImportAnswer>;

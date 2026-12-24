@@ -71,6 +71,7 @@ function PipelineListActions({ projectId, canImport }: { readonly projectId: str
     <EntityImportButton
       testIdPrefix="pipelines"
       acceptsTeams={false}
+      projectId={projectId}
       isImporting={entityImport.run.isPending}
       onImport={async (request) => {
         await entityImport.run.mutateAsync(request);
