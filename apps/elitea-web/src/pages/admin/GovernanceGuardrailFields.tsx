@@ -36,7 +36,7 @@ export function GuardrailScopeFields({ draft, errors, onChange }: GuardrailField
         errors.scopeAgentIds ??
         t(
           'pages.admin.governance.field.guardrailAgentIdsHelp',
-          'Comma-separated agent ids of the ONE project in Projects. Empty means every caller of the selected scope.',
+          'Comma-separated agent GUIDs of the ONE project in Projects. Empty means every caller of the selected scope.',
         )
       }
       value={draft.scopeAgentIds}
