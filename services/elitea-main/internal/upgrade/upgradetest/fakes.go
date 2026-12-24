@@ -230,17 +230,17 @@ func (f FakeDB) Swap(_ context.Context, env upgrade.Env) error {
 func (f FakeDB) SwapState(_ context.Context, env upgrade.Env) (upgrade.SwapState, error) {
 	f.W.mu.Lock()
 	defer f.W.mu.Unlock()
-	state := upgrade.SwapNotStarted
+	var states []upgrade.SwapState
 	for _, d := range env.Run.Databases {
 		plan, err := upgrade.PlanSwap(d, f.names(d), env.Run.Intent != nil, false)
 		if err != nil {
 			return 0, err
 		}
-		if plan.State > state {
-			state = plan.State
-		}
+		states = append(states, plan.State)
 	}
-	return state, nil
+	// The same fold as the real copier: a swap that is done for one database and
+	// not for another is partial, never done.
+	return upgrade.FoldSwapStates(states), nil
 }
 
 func (f FakeDB) Allow(_ context.Context, env upgrade.Env) error {

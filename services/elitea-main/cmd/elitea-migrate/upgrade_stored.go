@@ -58,6 +58,12 @@ func (s *storedPart) Run(ctx context.Context, env upgrade.Env, in upgrade.Stored
 	}
 	defer res.close()
 	r := &stored.Runner{Objects: res.objectPass(), Vectors: res.vectorPass()}
+	if !artifactsEnabled(s.env.Lookup) {
+		// No object store means no upload address that an old server gave out, so
+		// there is nothing to wait for.
+		env.Log.InfoContext(ctx, "stored objects: the deployment has no object store; the wait for upload addresses is skipped")
+		r.Wait = func(context.Context, time.Time) error { return nil }
+	}
 	return r.Run(ctx, env, in)
 }
 
@@ -89,7 +95,7 @@ func openStored(ctx context.Context, lookup func(string) (string, bool), log *sl
 	}
 	r.pool = pool
 	r.closers = append(r.closers, pool.Close)
-	if copies {
+	if copies && artifactsEnabled(lookup) {
 		cfg, err := storage.ConfigFromEnv(lookup)
 		if err != nil {
 			r.close()
@@ -114,6 +120,14 @@ func openStored(ctx context.Context, lookup func(string) (string, bool), log *sl
 		r.job = vectorguids.New(pool, client.Vectors(), log)
 	}
 	return r, nil
+}
+
+// artifactsEnabled is the rule of elitea-main for its object store: it is on
+// unless ELITEA_ARTIFACTS_ENABLED is "false". A deployment without it has no
+// stored object to copy.
+func artifactsEnabled(lookup func(string) (string, bool)) bool {
+	v, _ := lookup("ELITEA_ARTIFACTS_ENABLED")
+	return strings.TrimSpace(v) != "false"
 }
 
 // openPool opens a pool on the named database with the role of DATABASE_URL.
@@ -196,10 +210,20 @@ func (o objectsPass) DBTime(ctx context.Context) (time.Time, error) {
 }
 
 func (o objectsPass) Pass(ctx context.Context, opts guidnames.PassOptions) error {
+	if o.set == nil {
+		return nil // no object store: nothing to copy
+	}
 	return o.set.PassWith(ctx, opts)
 }
 
 func (o objectsPass) Status(ctx context.Context) (guidnames.Status, error) {
+	if o.set == nil {
+		// No object store: there is nothing to compare, and the proof is that
+		// there is no store. It holds from the moment it is asked, which is after
+		// the wait for the upload addresses.
+		verified := time.Now()
+		return guidnames.Status{Equal: true, VerifiedSince: &verified}, nil
+	}
 	return guidnames.ReadStatus(ctx, o.pool)
 }
 
@@ -232,11 +256,15 @@ func storedCounts(ctx context.Context, lookup func(string) (string, bool), log *
 	if err != nil {
 		return 0, 0, err
 	}
-	cfg, err := storage.ConfigFromEnv(lookup)
-	if err != nil {
-		return 0, 0, fmt.Errorf("stored objects: the storage settings: %w", err)
+	var physicals []storage.Config
+	if artifactsEnabled(lookup) {
+		cfg, err := storage.ConfigFromEnv(lookup)
+		if err != nil {
+			return 0, 0, fmt.Errorf("stored objects: the storage settings: %w", err)
+		}
+		physicals = storagefactory.Physical(cfg, lookup)
 	}
-	for _, physical := range storagefactory.Physical(cfg, lookup) {
+	for _, physical := range physicals {
 		raw, err := storagefactory.New(ctx, physical, nil)
 		if err != nil {
 			return 0, 0, fmt.Errorf("stored objects: open the object store %q: %w", physical.Container, err)

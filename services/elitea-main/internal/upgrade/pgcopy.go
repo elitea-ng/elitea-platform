@@ -127,11 +127,11 @@ func namesOf(ctx context.Context, conn *pgx.Conn, d Database) (Names, error) {
 	return n, rows.Err()
 }
 
-// foldStates folds the state of every database into one. Only "all not started"
+// FoldSwapStates folds the state of every database into one. Only "all not started"
 // and "all done" are those states; anything between is partial, so that a kill
 // after the first database and before the last is never read as a finished
 // swap.
-func foldStates(states []SwapState) SwapState {
+func FoldSwapStates(states []SwapState) SwapState {
 	if len(states) == 0 {
 		return SwapNotStarted
 	}

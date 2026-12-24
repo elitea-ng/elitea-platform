@@ -36,7 +36,7 @@ func (c *PgCopier) swapState(ctx context.Context, conn *pgx.Conn, env Env) (Swap
 	for _, d := range env.Run.Databases {
 		states = append(states, plans[d.Name].State)
 	}
-	return foldStates(states), nil
+	return FoldSwapStates(states), nil
 }
 
 // SwapState says what the names look like now: not started when every original
