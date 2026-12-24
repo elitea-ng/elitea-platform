@@ -284,7 +284,7 @@ SELECT n.nspname || '.' || p.proname || '(' || pg_get_function_identity_argument
  WHERE n.nspname NOT LIKE 'pg\_%' AND n.nspname NOT IN ('information_schema', 'elitea_switch')
    AND p.prolang IN (SELECT oid FROM pg_language WHERE lanname IN ('plpgsql', 'sql'))
    AND NOT EXISTS (SELECT 1 FROM pg_depend AS d WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')
-   AND (code.text ~ '\mp_[0-9]+\s*\.' OR code.text ~ '''p_[0-9]+''' OR code.text ~ '\^p_\[[0-9]' AND code.text !~ '\^p_\[0-9a-f\]\{32\}')
+   AND (code.text ~ '\mp_[0-9]{1,18}\s*\.' OR code.text ~ '''p_[0-9]{1,18}''' OR code.text ~ '\^p_\[[0-9]' AND code.text !~ '\^p_\[0-9a-f\]\{32\}')
  ORDER BY 1`)
 	if err != nil {
 		return nil, err
