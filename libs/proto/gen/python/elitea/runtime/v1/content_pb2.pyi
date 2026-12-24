@@ -692,6 +692,44 @@ class UploadSandboxBundleFileResponseV1(_message.Message):
     __slots__ = ()
     def __init__(self) -> None: ...
 
+class LookupSandboxDependencyCacheRequestV1(_message.Message):
+    __slots__ = ("scope", "kind", "cache_key")
+    SCOPE_FIELD_NUMBER: _ClassVar[int]
+    KIND_FIELD_NUMBER: _ClassVar[int]
+    CACHE_KEY_FIELD_NUMBER: _ClassVar[int]
+    scope: RuntimeContentScopeV1
+    kind: SandboxBundleKindV1
+    cache_key: bytes
+    def __init__(self, scope: _Optional[_Union[RuntimeContentScopeV1, _Mapping]] = ..., kind: _Optional[_Union[SandboxBundleKindV1, str]] = ..., cache_key: _Optional[bytes] = ...) -> None: ...
+
+class LookupSandboxDependencyCacheResponseV1(_message.Message):
+    __slots__ = ("hit", "bundle_root", "bundle_json")
+    HIT_FIELD_NUMBER: _ClassVar[int]
+    BUNDLE_ROOT_FIELD_NUMBER: _ClassVar[int]
+    BUNDLE_JSON_FIELD_NUMBER: _ClassVar[int]
+    hit: bool
+    bundle_root: str
+    bundle_json: bytes
+    def __init__(self, hit: _Optional[bool] = ..., bundle_root: _Optional[str] = ..., bundle_json: _Optional[bytes] = ...) -> None: ...
+
+class RecordSandboxDependencyCacheRequestV1(_message.Message):
+    __slots__ = ("scope", "kind", "cache_key", "bundle_root")
+    SCOPE_FIELD_NUMBER: _ClassVar[int]
+    KIND_FIELD_NUMBER: _ClassVar[int]
+    CACHE_KEY_FIELD_NUMBER: _ClassVar[int]
+    BUNDLE_ROOT_FIELD_NUMBER: _ClassVar[int]
+    scope: RuntimeContentScopeV1
+    kind: SandboxBundleKindV1
+    cache_key: bytes
+    bundle_root: str
+    def __init__(self, scope: _Optional[_Union[RuntimeContentScopeV1, _Mapping]] = ..., kind: _Optional[_Union[SandboxBundleKindV1, str]] = ..., cache_key: _Optional[bytes] = ..., bundle_root: _Optional[str] = ...) -> None: ...
+
+class RecordSandboxDependencyCacheResponseV1(_message.Message):
+    __slots__ = ("recorded",)
+    RECORDED_FIELD_NUMBER: _ClassVar[int]
+    recorded: bool
+    def __init__(self, recorded: _Optional[bool] = ...) -> None: ...
+
 class GetCompiledSnapshotRequestV1(_message.Message):
     __slots__ = ("root", "signed_grant")
     ROOT_FIELD_NUMBER: _ClassVar[int]

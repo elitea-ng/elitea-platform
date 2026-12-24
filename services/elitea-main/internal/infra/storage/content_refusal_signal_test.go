@@ -70,6 +70,7 @@ func contentRefusalServer(t *testing.T, sink runtimesignal.Sink) *ContentServer 
 	server.runtimeProposeDismissal = &RuntimeProposeDismissalService{}
 	server.runtimeMarketplaceWorkforce = &RuntimeMarketplaceWorkforceService{}
 	server.runtimeArtifacts = &RuntimeArtifactObjectService{}
+	server.sandboxDepCache = &SandboxDependencyCacheService{}
 	server.codeWorkspaces = &CodeWorkspaceService{}
 	server.codeWorkspaceReads = &CodeWorkspaceReadServer{}
 	server.runtimeHTTPActions = &RuntimeHTTPActionService{}
@@ -146,6 +147,14 @@ func TestEveryContentPlaneAuthenticationRefusalRaisesItsSignal(t *testing.T) {
 		},
 		"GetToolkitDiscoveryResult": func(s *ContentServer, ctx context.Context) error {
 			_, err := s.GetToolkitDiscoveryResult(ctx, &runtimev1.GetToolkitDiscoveryResultRequestV1{Scope: scope, ContentId: "c", ImmutableVersion: "v"})
+			return err
+		},
+		"LookupSandboxDependencyCache": func(s *ContentServer, ctx context.Context) error {
+			_, err := s.LookupSandboxDependencyCache(ctx, &runtimev1.LookupSandboxDependencyCacheRequestV1{Scope: scope, Kind: runtimev1.SandboxBundleKindV1_SANDBOX_BUNDLE_KIND_V1_PYTHON, CacheKey: make([]byte, 32)})
+			return err
+		},
+		"RecordSandboxDependencyCache": func(s *ContentServer, ctx context.Context) error {
+			_, err := s.RecordSandboxDependencyCache(ctx, &runtimev1.RecordSandboxDependencyCacheRequestV1{Scope: scope, Kind: runtimev1.SandboxBundleKindV1_SANDBOX_BUNDLE_KIND_V1_PYTHON, CacheKey: make([]byte, 32), BundleRoot: strings.Repeat("a", 64)})
 			return err
 		},
 	}
