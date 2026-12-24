@@ -24,6 +24,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
@@ -154,7 +155,7 @@ func TestKeyRingRowStaysReadableAcrossAnActiveKidChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer repository.Destroy()
-	if err := repository.MutateProject(ctx, project, []centrysecrets.Mutation{
+	if err := repository.MutateProject(ctx, objectids.ProjectID(project), []centrysecrets.Mutation{
 		{Collection: centrysecrets.HiddenSecrets, Name: "second", Value: "written-with-b-active"},
 	}); err != nil {
 		t.Fatalf("rewrite the vault with b active: %v", err)
@@ -197,7 +198,7 @@ WHERE k.id = 'project-41'`).Scan(&keyRow, &keyID, &dataRow); err != nil {
 		t.Fatal(err)
 	}
 	defer repositoryB.Destroy()
-	err = repositoryB.MutateProject(ctx, project, []centrysecrets.Mutation{
+	err = repositoryB.MutateProject(ctx, objectids.ProjectID(project), []centrysecrets.Mutation{
 		{Collection: centrysecrets.HiddenSecrets, Name: "third", Value: "never-written"},
 	})
 	assertUnknownKid(t, "the current-vault repository", err, "a")

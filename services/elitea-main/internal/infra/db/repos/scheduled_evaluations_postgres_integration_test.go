@@ -74,12 +74,12 @@ func newScheduledEvaluationFixture(t *testing.T) *scheduledEvaluationFixture {
 func (f *scheduledEvaluationFixture) suite(t *testing.T, project, application, dataset int64, days int) {
 	t.Helper()
 	actor, score := int64(11), 50.0
-	config := releasegate.SuiteConfig{ApplicationID: application, DatasetID: dataset, UpdatedBy: &actor,
+	config := releasegate.SuiteConfig{ApplicationID: objectids.ApplicationID(application), DatasetID: dataset, UpdatedBy: &actor,
 		Criteria: []releasegate.Criterion{{DimensionID: f.dimension, Kind: releasegate.CriterionThreshold, MinScore: &score}}}
 	if days > 0 {
 		config.ReevaluateEveryDays = &days
 	}
-	if _, err := f.store.PutSuite(t.Context(), project, config); err != nil {
+	if _, err := f.store.PutSuite(t.Context(), objectids.ProjectID(project), config); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -87,7 +87,7 @@ func (f *scheduledEvaluationFixture) suite(t *testing.T, project, application, d
 func (f *scheduledEvaluationFixture) scheduler(t *testing.T, store scheduledeval.Store) *scheduledeval.Scheduler {
 	t.Helper()
 	scheduler, err := scheduledeval.New(clockedStore{store, f}, f.starter, f.runs,
-		func(context.Context, int64, int64) (bool, error) { return true, nil },
+		func(context.Context, objectids.ProjectID, int64) (bool, error) { return true, nil },
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
@@ -260,7 +260,7 @@ func TestScheduledEvaluationIsNoReleaseEvidencePostgres(t *testing.T) {
 	// A change gate that passed, then a scheduled score of the draft in which
 	// every case fails its target.
 	releaseID := f.releaseID
-	gateID, err := f.gate.StartGate(t.Context(), 1, 3, f.draft, &releaseID)
+	gateID, err := f.gate.StartGate(t.Context(), 1, 3, objectids.ApplicationVersionID(f.draft), &releaseID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -445,7 +445,7 @@ func TestScheduledEvaluationClockIsTheDatabasePostgres(t *testing.T) {
 	f := newScheduledEvaluationFixture(t)
 	f.suite(t, 1, 4, f.dataset4, 7)
 	scheduler, err := scheduledeval.New(f.scheduled, f.starter, f.runs,
-		func(context.Context, int64, int64) (bool, error) { return true, nil },
+		func(context.Context, objectids.ProjectID, int64) (bool, error) { return true, nil },
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
@@ -514,7 +514,7 @@ func TestScheduledEvaluationSlotsAreSharedPostgres(t *testing.T) {
 			switch {
 			case err == nil:
 				claimed = append(claimed, candidate)
-				served = append(served, candidate.TenantProjectID)
+				served = append(served, candidate.TenantProjectID.Int64())
 			case !errors.Is(err, scheduledeval.ErrFull) && !errors.Is(err, scheduledeval.ErrProjectFull):
 				t.Fatal(err)
 			}
@@ -549,7 +549,7 @@ func TestScheduledEvaluationSlotsAreSharedPostgres(t *testing.T) {
 	}
 	projects := map[int64]bool{}
 	for _, candidate := range due {
-		projects[candidate.TenantProjectID] = true
+		projects[candidate.TenantProjectID.Int64()] = true
 	}
 	if len(projects) != len(due) {
 		t.Fatalf("a bounded look holds one project twice: %+v", due)

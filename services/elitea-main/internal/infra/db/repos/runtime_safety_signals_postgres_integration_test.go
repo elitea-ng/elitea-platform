@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/breaker"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
@@ -382,7 +383,7 @@ func TestPostgresBreakerTripGivesOneSignalPerRule(t *testing.T) {
 		{Rule: breaker.RuleRunsPerHour, Unit: breaker.UnitRuns, Observed: 301, Threshold: 300, WindowSeconds: 3600},
 	}
 	for i, trip := range trips {
-		trip.Key = breaker.AgentKey{ProjectID: 1, ApplicationID: int64(41 + i)}
+		trip.Key = breaker.AgentKey{ProjectID: 1, ApplicationID: objectids.ApplicationID(int64(41 + i))}
 		trip.Tier, trip.ResumeRequires = agentlifecycle.TierLow, safety.ResumeAnyAdmin
 		if _, err := store.Trip(t.Context(), trip); err != nil {
 			t.Fatalf("%s: %v", trip.Rule, err)
@@ -494,7 +495,7 @@ func TestPostgresSuspensionStartAndEndGiveOneSignalEach(t *testing.T) {
 		start, end := signals[2*i], signals[2*i+1]
 		for phase, s := range map[string]securitysignal.Canonical{"start": start, "end": end} {
 			if label(s, securitysignal.LabelPhase) != phase || label(s, securitysignal.LabelScope) != string(c.target.Scope) ||
-				label(s, securitysignal.LabelSource) != string(c.source) || s.ProjectID != c.project {
+				label(s, securitysignal.LabelSource) != string(c.source) || s.ProjectID.Int64() != c.project {
 				t.Errorf("case %d %s: %+v", i, phase, s)
 			}
 		}

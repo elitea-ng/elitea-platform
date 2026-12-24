@@ -11,6 +11,8 @@ import (
 	"io"
 	"sort"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // These limits are operator policy. Model input cannot change them.
@@ -73,12 +75,12 @@ const (
 
 // Selection has no project, URL, branch, or credential fields.
 type CodeWorkspaceSelection struct {
-	ToolkitID              int32             `json:"toolkit_id"`
-	ToolkitReferenceSHA256 string            `json:"toolkit_reference_sha256"`
-	RepositoryID           string            `json:"repository_id"`
-	Commit                 string            `json:"commit"`
-	Mode                   CodeWorkspaceMode `json:"mode"`
-	Include                []string          `json:"include"`
+	ToolkitID              objectids.ToolkitID `json:"toolkit_id"`
+	ToolkitReferenceSHA256 string              `json:"toolkit_reference_sha256"`
+	RepositoryID           string              `json:"repository_id"`
+	Commit                 string              `json:"commit"`
+	Mode                   CodeWorkspaceMode   `json:"mode"`
+	Include                []string            `json:"include"`
 }
 
 func workspaceHex(value string, lengths ...int) bool {

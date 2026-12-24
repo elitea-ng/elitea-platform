@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/contextsettings"
@@ -29,7 +30,7 @@ func NewCurrentAgentContextPolicyRepository(pool *pgxpool.Pool) *CurrentAgentCon
 	return &CurrentAgentContextPolicyRepository{pool: pool, conversations: NewConversationsRepo(pool), defaults: NewUserContextDefaultsRepo(pool)}
 }
 
-func (r *CurrentAgentContextPolicyRepository) ContextStrategy(ctx context.Context, projectID, actorID int64, conversationID string) (contextsettings.Strategy, error) {
+func (r *CurrentAgentContextPolicyRepository) ContextStrategy(ctx context.Context, projectID objectids.ProjectID, actorID int64, conversationID string) (contextsettings.Strategy, error) {
 	strategy, _, err := r.ContextStrategyWithUserSummary(ctx, projectID, actorID, conversationID)
 	return strategy, err
 }
@@ -39,12 +40,12 @@ func (r *CurrentAgentContextPolicyRepository) ContextStrategy(ctx context.Contex
 // one read pair so retired conversation summary models can fall back to the
 // user's current preference before the low-tier shared default.
 func (r *CurrentAgentContextPolicyRepository) ContextStrategyWithUserSummary(
-	ctx context.Context, projectID, actorID int64, conversationID string,
+	ctx context.Context, projectID objectids.ProjectID, actorID int64, conversationID string,
 ) (contextsettings.Strategy, map[string]any, error) {
 	if !validContextPolicyIdentity(projectID, actorID, conversationID) {
 		return contextsettings.Strategy{}, nil, agentexecutionapp.ErrInvalidCurrentAgentStart
 	}
-	state, err := r.conversations.GetContextState(ctx, strconv.FormatInt(projectID, 10), conversationID)
+	state, err := r.conversations.GetContextState(ctx, strconv.FormatInt(projectID.Int64(), 10), conversationID)
 	if err != nil {
 		return contextsettings.Strategy{}, nil, err
 	}
@@ -86,13 +87,13 @@ ORDER BY j.admitted_at DESC, j.generation DESC
 LIMIT 1`
 
 func (r *CurrentAgentContextPolicyRepository) ContinuationContextPolicy(
-	ctx context.Context, projectID, actorID int64, conversationID, responseID, generation string,
+	ctx context.Context, projectID objectids.ProjectID, actorID int64, conversationID, responseID, generation string,
 ) (agentexecutionapp.FrozenContextPolicy, error) {
 	if !validContextPolicyIdentity(projectID, actorID, conversationID) || uuid.Validate(responseID) != nil || uuid.Validate(generation) != nil {
 		return agentexecutionapp.FrozenContextPolicy{}, agentexecutionapp.ErrInvalidCurrentAgentStart
 	}
 	var encoded, storedDigest []byte
-	err := r.pool.QueryRow(ctx, continuationContextPolicySQL, strconv.FormatInt(projectID, 10), strconv.FormatInt(actorID, 10), conversationID, responseID, generation).Scan(&encoded, &storedDigest)
+	err := r.pool.QueryRow(ctx, continuationContextPolicySQL, strconv.FormatInt(projectID.Int64(), 10), strconv.FormatInt(actorID, 10), conversationID, responseID, generation).Scan(&encoded, &storedDigest)
 	if err != nil {
 		return agentexecutionapp.FrozenContextPolicy{}, fmt.Errorf("read admitted context policy: %w", err)
 	}
@@ -116,7 +117,7 @@ func decodeFrozenContextPolicy(encoded, storedDigest []byte, conversationID, gen
 	return agentexecutionapp.FrozenContextPolicy{Settings: input.ContextSettings, SummaryModel: input.SummaryModel, TaskLLM: bytes.Clone(input.Llm)}, nil
 }
 
-func validContextPolicyIdentity(projectID, actorID int64, conversationID string) bool {
+func validContextPolicyIdentity(projectID objectids.ProjectID, actorID int64, conversationID string) bool {
 	const maxRowID = 1<<31 - 1
 	return projectID > 0 && projectID <= maxRowID && actorID > 0 && actorID <= maxRowID && uuid.Validate(conversationID) == nil
 }

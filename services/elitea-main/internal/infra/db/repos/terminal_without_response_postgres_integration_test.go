@@ -15,6 +15,8 @@ import (
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // #4124: a run whose chat answer was deleted while it ran could never end.
@@ -235,7 +237,7 @@ var answerDeletes = map[string]func(*terminalHarness) error{
 			h.conversation).Scan(&id); err != nil {
 			return err
 		}
-		outcome, _, err := h.conversations.DeleteExpiredConversation(h.t.Context(), 1, id, time.Now().Add(24*time.Hour))
+		outcome, _, err := h.conversations.DeleteExpiredConversation(h.t.Context(), 1, objectids.ConversationID(id), time.Now().Add(24*time.Hour))
 		if err == nil && outcome != retentionapp.Deleted {
 			err = errors.New("the sweep kept the conversation: " + string(outcome))
 		}
@@ -490,7 +492,7 @@ func TestARetentionSweepThatKeepsTheConversationKeepsItsRun(t *testing.T) {
 		h.conversation).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
-	outcome, _, err := h.conversations.DeleteExpiredConversation(t.Context(), 1, id, time.Now().Add(-24*time.Hour))
+	outcome, _, err := h.conversations.DeleteExpiredConversation(t.Context(), 1, objectids.ConversationID(id), time.Now().Add(-24*time.Hour))
 	if err != nil || outcome != retentionapp.Active {
 		t.Fatalf("sweep of an active conversation = %q %v", outcome, err)
 	}

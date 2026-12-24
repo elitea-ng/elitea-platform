@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"gopkg.in/yaml.v3"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/foldervisibility"
@@ -87,7 +88,7 @@ WHERE root_execution_id = $1`, rootID).Scan(
 type OrchestratorCapabilitiesRepository struct {
 	pool           *pgxpool.Pool
 	projects       projectStore
-	retiredLookup  func(context.Context, lifecycleQuerier, int64, []int64) (map[int64]bool, error)
+	retiredLookup  func(context.Context, lifecycleQuerier, objectids.ProjectID, []objectids.ApplicationID) (map[int64]bool, error)
 	accessResolver func(context.Context, string, int64) (foldervisibility.Access, error)
 	clock          func() time.Time
 }
@@ -165,8 +166,8 @@ func (r *OrchestratorCapabilitiesRepository) resolveAccessOrPropagate(
 
 func (r *OrchestratorCapabilitiesRepository) checkRetired(
 	ctx context.Context,
-	projectID int64,
-	appIDs []int64,
+	projectID objectids.ProjectID,
+	appIDs []objectids.ApplicationID,
 ) (map[int64]bool, error) {
 	if r.retiredLookup != nil {
 		return r.retiredLookup(ctx, r.pool, projectID, appIDs)
@@ -185,12 +186,13 @@ func (r *OrchestratorCapabilitiesRepository) nowUTC() time.Time {
 // skills (excluding disable-model-invocation), and toolkits in projectID.
 func (r *OrchestratorCapabilitiesRepository) ListActorVisibleCapabilities(
 	ctx context.Context,
-	projectID, actorUserID int64,
+	projectID objectids.ProjectID,
+	actorUserID int64,
 ) ([]agentexecutionapp.CapabilityEntry, error) {
 	if projectID <= 0 || actorUserID <= 0 {
 		return nil, foldervisibility.ErrIdentity
 	}
-	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		return nil, err
 	}
@@ -204,13 +206,13 @@ func (r *OrchestratorCapabilitiesRepository) ListActorVisibleCapabilities(
 		projectID,
 		pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadOnly},
 		func(tx sqlExecutor) error {
-			apps, err := listVisibleApplicationCapabilities(ctx, tx, schema, projectID, access)
+			apps, err := listVisibleApplicationCapabilities(ctx, tx, schema, projectID.Int64(), access)
 			if err != nil {
 				return err
 			}
 			entries = append(entries, apps...)
 
-			skills, err := listVisibleSkillCapabilities(ctx, tx, schema, projectID, access)
+			skills, err := listVisibleSkillCapabilities(ctx, tx, schema, projectID.Int64(), access)
 			if err != nil {
 				return err
 			}
@@ -252,7 +254,7 @@ func (r *OrchestratorCapabilitiesRepository) DescribeCapability(
 	ctx context.Context,
 	req agentexecutionapp.DescribeCapabilityRequest,
 ) (agentexecutionapp.DescribeCapabilityOutcome, error) {
-	schema, err := tenantSchema(strconv.FormatInt(req.ProjectID, 10))
+	schema, err := tenantSchema(strconv.FormatInt(req.ProjectID.Int64(), 10))
 	if err != nil {
 		return agentexecutionapp.DescribeCapabilityOutcome{}, agentexecutionapp.ErrCapabilityNotFound
 	}
@@ -299,7 +301,7 @@ func (r *OrchestratorCapabilitiesRepository) AdmitDelegatedLaunch(
 	ctx context.Context,
 	req agentexecutionapp.AdmitDelegatedLaunchRequest,
 ) (agentexecutionapp.AdmitDelegatedLaunchOutcome, error) {
-	schema, err := tenantSchema(strconv.FormatInt(req.ProjectID, 10))
+	schema, err := tenantSchema(strconv.FormatInt(req.ProjectID.Int64(), 10))
 	if err != nil {
 		return agentexecutionapp.AdmitDelegatedLaunchOutcome{}, agentexecutionapp.ErrCapabilityNotFound
 	}
@@ -322,8 +324,8 @@ func (r *OrchestratorCapabilitiesRepository) AdmitDelegatedLaunch(
 				return nil
 			}
 			var (
-				appID     int64
-				versionID int64
+				appID     objectids.ApplicationID
+				versionID objectids.ApplicationVersionID
 				name      string
 				agentType string
 				metaJSON  []byte
@@ -372,11 +374,11 @@ WHERE a.id = $1
 				return nil
 			}
 			// Check retired state in elitea_lifecycle.agent_registry (fail closed on DB errors).
-			retired, retErr := r.checkRetired(ctx, req.ProjectID, []int64{appID})
+			retired, retErr := r.checkRetired(ctx, req.ProjectID, []objectids.ApplicationID{appID})
 			if retErr != nil {
 				return fmt.Errorf("check retired status for capability %d: %w", appID, retErr)
 			}
-			if retired[appID] {
+			if retired[appID.Int64()] {
 				outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
 					Admitted:       false,
 					RefusalCode:    agentexecutionapp.LaunchRefusalRetired,
@@ -465,7 +467,7 @@ WHERE item.entity IN ('toolkit', 'mcp')
 			for k := range toolkitTypeSet {
 				requiredTypes = append(requiredTypes, k)
 			}
-			grantJSON, err := loadCalleeDelegationGrantsJSON(ctx, tx, schema, req.ProjectID, appID)
+			grantJSON, err := loadCalleeDelegationGrantsJSON(ctx, tx, schema, req.ProjectID.Int64(), appID.Int64())
 			if err != nil {
 				return err
 			}
@@ -555,7 +557,7 @@ LIMIT 1`, parentID, int64(req.ParentGeneration)).Scan(&actorID, &projectID, &sta
 	if err != nil {
 		return "", nil, fmt.Errorf("verify parent execution: %w", err)
 	}
-	if projectID != req.ProjectID || actorID != strconv.FormatInt(req.ActorUserID, 10) ||
+	if objectids.ProjectIDFromInt64(projectID) != req.ProjectID || actorID != strconv.FormatInt(req.ActorUserID, 10) ||
 		desiredState == "CANCELLED" ||
 		state == "SUCCEEDED" || state == "FAILED" || state == "CANCELLED" || state == "QUARANTINED" {
 		return "", &agentexecutionapp.AdmitDelegatedLaunchOutcome{
@@ -586,7 +588,7 @@ FOR UPDATE`, rootExecID).Scan(&budgetProjectID, &maxChildSpawns, &usedChildSpawn
 		}
 		return "", nil, fmt.Errorf("read execution root budget: %w", budgetErr)
 	}
-	if budgetProjectID != req.ProjectID {
+	if objectids.ProjectIDFromInt64(budgetProjectID) != req.ProjectID {
 		return "", &agentexecutionapp.AdmitDelegatedLaunchOutcome{
 			Admitted:       false,
 			RefusalCode:    agentexecutionapp.LaunchRefusalDelegationMissing,
@@ -715,11 +717,12 @@ ORDER BY a.id, (CASE WHEN av.name = 'latest' THEN 0 ELSE 1 END), av.id DESC`
 	var out []agentexecutionapp.CapabilityEntry
 	for rows.Next() {
 		var (
-			id, versionID int64
-			kind, name    string
-			summary       string
-			tags          []string
-			isForeign     bool
+			id         objectids.ApplicationID
+			versionID  objectids.ApplicationVersionID
+			kind, name string
+			summary    string
+			tags       []string
+			isForeign  bool
 		)
 		if err := rows.Scan(&id, &versionID, &kind, &name, &summary, &tags, &isForeign); err != nil {
 			return nil, err
@@ -729,7 +732,7 @@ ORDER BY a.id, (CASE WHEN av.name = 'latest' THEN 0 ELSE 1 END), av.id DESC`
 			trust = "untrusted"
 		}
 		out = append(out, agentexecutionapp.CapabilityEntry{
-			ID: id, VersionID: versionID, Kind: kind, Name: name, Tags: tags, Summary: summary, Trust: trust,
+			ID: id.Int64(), VersionID: versionID, Kind: kind, Name: name, Tags: tags, Summary: summary, Trust: trust,
 		})
 	}
 	return out, rows.Err()
@@ -821,7 +824,7 @@ ORDER BY s.id, (CASE WHEN sv.name = 'base' THEN 0 ELSE 1 END), sv.id DESC`
 			return nil, err
 		}
 		out = append(out, agentexecutionapp.CapabilityEntry{
-			ID: id, VersionID: versionID, Kind: "skill", Name: name, Tags: tags, Summary: summary, Trust: tr,
+			ID: id, VersionID: objectids.ApplicationVersionIDFromInt64(versionID), Kind: "skill", Name: name, Tags: tags, Summary: summary, Trust: tr,
 		})
 	}
 	return out, rows.Err()
@@ -1021,7 +1024,7 @@ ORDER BY id`, schema), versionID)
 		trust = "untrusted"
 	}
 	return agentexecutionapp.DescribeCapabilityOutcome{
-		ID: appID, VersionID: versionID, Kind: kind, Name: name, Trust: trust, SpecJSON: specJSON,
+		ID: appID, VersionID: objectids.ApplicationVersionIDFromInt64(versionID), Kind: kind, Name: name, Trust: trust, SpecJSON: specJSON,
 	}, nil
 }
 
@@ -1069,7 +1072,7 @@ WHERE s.id = $1
 	var meta map[string]any
 	_ = json.Unmarshal(metaJSON, &meta)
 	trust := "trusted"
-	if parentProj, ok := meta["parent_project_id"]; ok && parentProj != nil && fmt.Sprint(parentProj) != "" && fmt.Sprint(parentProj) != strconv.FormatInt(req.ProjectID, 10) {
+	if parentProj, ok := meta["parent_project_id"]; ok && parentProj != nil && fmt.Sprint(parentProj) != "" && fmt.Sprint(parentProj) != strconv.FormatInt(req.ProjectID.Int64(), 10) {
 		var hasTrust bool
 		if err := tx.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, schema+".skill_trust").Scan(&hasTrust); err != nil {
 			return agentexecutionapp.DescribeCapabilityOutcome{}, err
@@ -1106,7 +1109,7 @@ SELECT COUNT(*) FROM %s.skill_trust WHERE skill_id = $1 AND revision = $2 AND re
 		return agentexecutionapp.DescribeCapabilityOutcome{}, err
 	}
 	return agentexecutionapp.DescribeCapabilityOutcome{
-		ID: skillID, VersionID: versionID, Kind: "skill", Name: name, Trust: trust, SpecJSON: specJSON,
+		ID: skillID, VersionID: objectids.ApplicationVersionIDFromInt64(versionID), Kind: "skill", Name: name, Trust: trust, SpecJSON: specJSON,
 	}, nil
 }
 

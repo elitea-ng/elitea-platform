@@ -50,6 +50,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/toolrelation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -178,7 +179,7 @@ func (t *PermissionTrimming) Report(ctx context.Context, filter TrimmingFilter) 
 		return TrimmingReport{}, err
 	}
 	for _, projectID := range projects {
-		items, err := t.projectItems(ctx, projectID, filter.ApplicationID, since)
+		items, err := t.projectItems(ctx, objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(filter.ApplicationID), since)
 		if err != nil {
 			return TrimmingReport{}, err
 		}
@@ -242,9 +243,9 @@ func (t *PermissionTrimming) requireCandidate(ctx context.Context, request Remov
 		if schema, err = tenantSchema(strconv.FormatInt(request.ProjectID, 10)); err != nil {
 			return &TrimRefusal{Code: TrimRefusalUnknown, Reason: "the project is not valid"}
 		}
-		items, err = t.projectEgressItems(ctx, request.ProjectID, schema, since)
+		items, err = t.projectEgressItems(ctx, objectids.ProjectIDFromInt64(request.ProjectID), schema, since)
 	default:
-		items, err = t.projectItems(ctx, request.ProjectID, request.ApplicationID, since)
+		items, err = t.projectItems(ctx, objectids.ProjectIDFromInt64(request.ProjectID), objectids.ApplicationIDFromInt64(request.ApplicationID), since)
 	}
 	if err != nil {
 		return err
@@ -437,8 +438,8 @@ func decodeStrings(raw []byte) []string {
 	return out
 }
 
-func (t *PermissionTrimming) projectItems(ctx context.Context, projectID, applicationID int64, since time.Time) ([]TrimmingItem, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+func (t *PermissionTrimming) projectItems(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, since time.Time) ([]TrimmingItem, error) {
+	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		return nil, err
 	}
@@ -472,7 +473,7 @@ ORDER BY a.id, v.id, m.tool_id`, schema), applicationID)
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	used, err := t.stepUsage(ctx, projectID, applicationID, since)
+	used, err := t.stepUsage(ctx, projectID.Int64(), applicationID.Int64(), since)
 	if err != nil {
 		return nil, err
 	}
@@ -489,7 +490,7 @@ ORDER BY a.id, v.id, m.tool_id`, schema), applicationID)
 		}
 		versionID, toolkitID := g.versionID, g.toolkitID
 		base := TrimmingItem{
-			ProjectID: projectID, ApplicationID: g.applicationID, ApplicationName: g.applicationName,
+			ProjectID: projectID.Int64(), ApplicationID: g.applicationID, ApplicationName: g.applicationName,
 			VersionID: &versionID, VersionName: g.versionName, ToolkitID: &toolkitID, ToolkitName: g.toolkitName,
 			Scopes: []string{}, UnusedScopes: []string{},
 		}
@@ -526,7 +527,7 @@ ORDER BY a.id, v.id, m.tool_id`, schema), applicationID)
 		}
 	}
 
-	grants, err := t.grantItems(ctx, projectID, applicationID, since)
+	grants, err := t.grantItems(ctx, projectID.Int64(), applicationID.Int64(), since)
 	if err != nil {
 		return nil, err
 	}
@@ -685,16 +686,16 @@ func entryUsed(entry string, reached []string) bool {
 	return false
 }
 
-func (t *PermissionTrimming) projectEgressItems(ctx context.Context, projectID int64, schema string, since time.Time) ([]TrimmingItem, error) {
+func (t *PermissionTrimming) projectEgressItems(ctx context.Context, projectID objectids.ProjectID, schema string, since time.Time) ([]TrimmingItem, error) {
 	entries, err := (&WorkerEgressSources{pool: t.review.pool}).WorkerEgressProjectEntries(ctx, projectID)
 	if err != nil || len(entries) == 0 {
 		return nil, err
 	}
-	reached, err := t.reachedHosts(ctx, projectID, since)
+	reached, err := t.reachedHosts(ctx, projectID.Int64(), since)
 	if err != nil {
 		return nil, err
 	}
-	return egressItems(entries, reached, projectID, "project"), nil
+	return egressItems(entries, reached, projectID.Int64(), "project"), nil
 }
 
 func (t *PermissionTrimming) platformEgressItems(ctx context.Context, since time.Time) ([]TrimmingItem, error) {
@@ -1039,7 +1040,7 @@ WHERE g.tenant_project_id = $1 AND g.agent_binding_id::text = $2 AND g.toolkit_i
 	if request.ActorID > 0 {
 		actor = strconv.FormatInt(request.ActorID, 10)
 	}
-	if err := t.review.grants(ctx, request.ProjectID, grantID, actor); err != nil {
+	if err := t.review.grants(ctx, objectids.ProjectIDFromInt64(request.ProjectID), grantID, actor); err != nil {
 		return RemoveResult{}, fmt.Errorf("permission trimming: revoke the use grant: %w", err)
 	}
 	var result RemoveResult
@@ -1235,7 +1236,7 @@ WHERE tenant_project_id = $1 AND application_id = $2 AND item_kind = $3 AND item
 		return at, err
 	}
 	err := t.review.audit.Append(ctx, tx, securityaudit.SecurityEvent{
-		Type: securityaudit.TypeCredentialReview, TenantProjectID: request.ProjectID,
+		Type: securityaudit.TypeCredentialReview, TenantProjectID: objectids.ProjectIDFromInt64(request.ProjectID),
 		Action: "permission.trimmed", Reasons: []string{"kind:" + request.Kind},
 		PrincipalRef: principalRef(request.ActorID, "permission_trimming"),
 		ResourceType: "agent." + request.Kind, ResourceID: trimResourceID(request),

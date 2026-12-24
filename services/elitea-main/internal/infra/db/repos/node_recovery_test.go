@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/noderecovery"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/noderecovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
@@ -25,8 +26,8 @@ type recoveryTxStore struct {
 	project            int64
 }
 
-func (s *recoveryTxStore) WithinProjectTx(ctx context.Context, project int64, _ pgx.TxOptions, fn func(sqlExecutor) error) error {
-	s.project = project
+func (s *recoveryTxStore) WithinProjectTx(ctx context.Context, project objectids.ProjectID, _ pgx.TxOptions, fn func(sqlExecutor) error) error {
+	s.project = project.Int64()
 	return s.WithinTx(ctx, pgx.TxOptions{}, fn)
 }
 func (s *recoveryTxStore) WithinTx(ctx context.Context, _ pgx.TxOptions, fn func(sqlExecutor) error) error {

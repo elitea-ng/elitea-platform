@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -32,7 +33,7 @@ func (oboTestValidator) ValidateToken(context.Context, string) (auth.User, error
 
 type oboTestSecretsHeader struct{}
 
-func (oboTestSecretsHeader) ResolveProjectSecretsHeaderValue(context.Context, int64) (string, error) {
+func (oboTestSecretsHeader) ResolveProjectSecretsHeaderValue(context.Context, objectids.ProjectID) (string, error) {
 	return "", nil
 }
 
@@ -45,10 +46,10 @@ type recordingOBOIssuer struct {
 	lastLease time.Time
 }
 
-func (r *recordingOBOIssuer) MintForClaim(_ context.Context, actorUserID, projectID int64, executionID string, generation uint64, leaseExp time.Time) (string, error) {
+func (r *recordingOBOIssuer) MintForClaim(_ context.Context, actorUserID int64, projectID objectids.ProjectID, executionID string, generation uint64, leaseExp time.Time) (string, error) {
 	r.calls++
 	r.lastActor = actorUserID
-	r.lastProj = projectID
+	r.lastProj = projectID.Int64()
 	r.lastExec = executionID
 	r.lastGen = generation
 	r.lastLease = leaseExp

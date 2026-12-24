@@ -12,6 +12,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 	"github.com/jackc/pgx/v5"
@@ -389,7 +390,7 @@ func filterCurrentAdhocApplicationNesting(
 		if validApplication && validVersion {
 			candidateOf[index] = len(candidates)
 			candidates = append(candidates, applicationcomposition.Identity{
-				ApplicationID: int64(applicationID), VersionID: int64(versionID),
+				ApplicationID: objectids.ApplicationIDFromInt64(int64(applicationID)), VersionID: objectids.ApplicationVersionIDFromInt64(int64(versionID)),
 			})
 		}
 	}

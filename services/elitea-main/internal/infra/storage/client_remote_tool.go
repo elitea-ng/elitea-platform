@@ -10,6 +10,7 @@ import (
 	"math"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/guardrails"
@@ -56,17 +57,17 @@ func (service *ClientApplicationVersionService) WithGuardrails(policy ClientGuar
 
 // RemoteToolAuthorization is one remote toolkit call to authorize.
 type RemoteToolAuthorization struct {
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	ActorID   int64
 	// TurnApplicationID and TurnVersionID are the live local turn's agent: the
 	// version its answering participant is mapped to (0 for a model turn).
-	TurnApplicationID int64
-	TurnVersionID     int64
+	TurnApplicationID objectids.ApplicationID
+	TurnVersionID     objectids.ApplicationVersionID
 	// ApplicationID and VersionID are the version the desktop says it is
 	// running: the turn's agent, or a nested agent reachable from it.
-	ApplicationID int64
-	VersionID     int64
-	ToolkitID     int64
+	ApplicationID objectids.ApplicationID
+	VersionID     objectids.ApplicationVersionID
+	ToolkitID     objectids.ToolkitID
 	ToolkitRef    string
 	ToolName      string
 }
@@ -298,7 +299,10 @@ func frozenPlatformEntry(document json.RawMessage, toolkitType string) (clientTo
 // reachableFromTurn walks the turn's agent and its nested `application`
 // tools, breadth first and bounded, over the SAVED versions.
 func (service *ClientApplicationVersionService) reachableFromTurn(ctx context.Context, request RemoteToolAuthorization) (bool, error) {
-	type node struct{ applicationID, versionID int64 }
+	type node struct {
+		applicationID objectids.ApplicationID
+		versionID     objectids.ApplicationVersionID
+	}
 	target := node{request.ApplicationID, request.VersionID}
 	frontier := []node{{request.TurnApplicationID, request.TurnVersionID}}
 	seen := map[node]bool{}
@@ -335,7 +339,7 @@ func (service *ClientApplicationVersionService) reachableFromTurn(ctx context.Co
 				continue
 			}
 			for _, child := range children {
-				next = append(next, node{child[0], child[1]})
+				next = append(next, node{objectids.ApplicationIDFromInt64(child[0]), objectids.ApplicationVersionIDFromInt64(child[1])})
 			}
 		}
 		frontier = next
@@ -379,17 +383,17 @@ func decodeClientTools(document json.RawMessage) ([]map[string]any, error) {
 
 // savedToolkitEntry finds a toolkit (not an agent, not a platform MCP) by id
 // in a SAVED version's tools.
-func savedToolkitEntry(document json.RawMessage, toolkitID int64) (clientToolkitEntry, bool, error) {
+func savedToolkitEntry(document json.RawMessage, toolkitID objectids.ToolkitID) (clientToolkitEntry, bool, error) {
 	return findClientToolkit(document, toolkitID)
 }
 
 // frozenToolkitEntry finds the same toolkit in the FROZEN version, whose
 // settings carry the selection the freeze kept.
-func frozenToolkitEntry(document json.RawMessage, toolkitID int64) (clientToolkitEntry, bool, error) {
+func frozenToolkitEntry(document json.RawMessage, toolkitID objectids.ToolkitID) (clientToolkitEntry, bool, error) {
 	return findClientToolkit(document, toolkitID)
 }
 
-func findClientToolkit(document json.RawMessage, toolkitID int64) (clientToolkitEntry, bool, error) {
+func findClientToolkit(document json.RawMessage, toolkitID objectids.ToolkitID) (clientToolkitEntry, bool, error) {
 	tools, err := decodeClientTools(document)
 	if err != nil {
 		return clientToolkitEntry{}, false, err
@@ -403,7 +407,7 @@ func findClientToolkit(document json.RawMessage, toolkitID int64) (clientToolkit
 			continue
 		}
 		id, ok := positiveClientJSONInteger(tool["id"])
-		if !ok || id != toolkitID {
+		if !ok || objectids.ToolkitIDFromInt64(id) != toolkitID {
 			continue
 		}
 		entry := clientToolkitEntry{toolkitType: toolType}

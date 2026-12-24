@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentworkforce"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
@@ -36,7 +37,7 @@ func (s *AgentWorkforce) applyStage(ctx context.Context, tx pgx.Tx, agent Workfo
 		}
 		return map[string]any{"suspension_id": id}, []int64{id}, nil
 	case agentworkforce.StageRetire:
-		impact, err := impactOf(ctx, tx, agent.ProjectID, agent.ApplicationID)
+		impact, err := impactOf(ctx, tx, agent.ProjectID.Int64(), agent.ApplicationID.Int64())
 		if err != nil {
 			return nil, nil, err
 		}
@@ -108,7 +109,7 @@ WHERE tenant_project_id = $1 AND application_id = $2`, agent.ProjectID, agent.Ap
 // A narrowing that changes nothing in a version (the toolkit is not
 // attached, the capability is absent) records no release for it.
 func (s *AgentWorkforce) demote(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, narrowing agentworkforce.Narrowing, actorID, proposalID int64) (map[string]any, error) {
-	schema, err := tenantschema.QuoteInt(agent.ProjectID)
+	schema, err := tenantschema.QuoteInt(agent.ProjectID.Int64())
 	if err != nil {
 		return nil, agentworkforce.Refuse(agentworkforce.InvalidCode, "The project id is invalid.")
 	}
@@ -157,14 +158,14 @@ ORDER BY id DESC LIMIT 1 FOR UPDATE`, schema), agent.ApplicationID).Scan(&draftI
 		}
 	}
 	if narrowing.ProactivityOff {
-		stopped, err := stopHeartbeat(ctx, tx, schema, agent.ApplicationID)
+		stopped, err := stopHeartbeat(ctx, tx, schema, agent.ApplicationID.Int64())
 		if err != nil {
 			return nil, err
 		}
 		applied["heartbeat_stopped"] = stopped
 	}
 	if narrowing.RemoveLead {
-		leads, err := dropLeads(ctx, tx, schema, agent.ApplicationID, agent.ProjectID)
+		leads, err := dropLeads(ctx, tx, schema, agent.ApplicationID.Int64(), agent.ProjectID.Int64())
 		if err != nil {
 			return nil, err
 		}
@@ -263,10 +264,10 @@ FOR UPDATE OF h`, agent.ProjectID, agent.ApplicationID).Scan(&headVersionID)
 		if !versionChanged {
 			continue
 		}
-		if err := narrowPublicTwins(ctx, tx, agent.ProjectID, row.id, narrowing); err != nil {
+		if err := narrowPublicTwins(ctx, tx, agent.ProjectID.Int64(), row.id, narrowing); err != nil {
 			return out, err
 		}
-		if err := withdrawVersions(ctx, pgxExecutor{queryer: tx}, agent.ProjectID, []int64{row.id}, actorID); err != nil {
+		if err := withdrawVersions(ctx, pgxExecutor{queryer: tx}, agent.ProjectID, []objectids.ApplicationVersionID{objectids.ApplicationVersionIDFromInt64(row.id)}, actorID); err != nil {
 			return out, err
 		}
 	}
@@ -285,7 +286,7 @@ FOR UPDATE OF h`, agent.ProjectID, agent.ApplicationID).Scan(&headVersionID)
 		}
 		return out, nil
 	}
-	releases := &AgentReleases{publicProjectID: func() int64 { return int64(publicproject.ID()) }}
+	releases := &AgentReleases{publicProjectID: func() objectids.ProjectID { return objectids.ProjectIDFromInt64(int64(publicproject.ID())) }}
 	recorded := []int64{}
 	for i, row := range rows {
 		if !changed[i] {
@@ -295,7 +296,7 @@ FOR UPDATE OF h`, agent.ProjectID, agent.ApplicationID).Scan(&headVersionID)
 		// version is its own source. RecordPublishedTx is the publish
 		// path's release recorder: definition, digest, toolkit pins and
 		// the head pointer.
-		releaseID, err := releases.RecordPublishedTx(ctx, tx, agent.ProjectID, agent.ApplicationID, row.id, row.id, row.name, actorID)
+		releaseID, err := releases.RecordPublishedTx(ctx, tx, agent.ProjectID, agent.ApplicationID, objectids.ApplicationVersionIDFromInt64(row.id), objectids.ApplicationVersionIDFromInt64(row.id), row.name, actorID)
 		if err != nil {
 			return out, fmt.Errorf("agent workforce: record the narrowed release: %w", err)
 		}
@@ -315,7 +316,7 @@ WHERE tenant_project_id = $1 AND application_id = $2 AND release_id = $4`,
 // appendDemotionPublished records, in the decision's transaction, that a
 // demotion narrowed the published versions and the releases it recorded.
 func (s *AgentWorkforce) appendDemotionPublished(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, actorID, proposalID int64, recorded []int64) error {
-	reasons := []string{"agent:" + strconv.FormatInt(agent.ApplicationID, 10)}
+	reasons := []string{"agent:" + strconv.FormatInt(agent.ApplicationID.Int64(), 10)}
 	for _, id := range recorded {
 		reasons = append(reasons, "release:"+strconv.FormatInt(id, 10))
 	}
@@ -523,7 +524,7 @@ func resumeDismissalSuspension(ctx context.Context, tx pgx.Tx, agent WorkforceAg
 UPDATE elitea_runtime.execution_suspensions
 SET resumed_at = greatest(clock_timestamp(), created_at), resumed_by = $3, resume_reason = $4
 WHERE scope = 'agent' AND project_id = $1 AND scope_key = $2 AND resumed_at IS NULL AND source = 'dismissal'
-RETURNING id`, agent.ProjectID, strconv.FormatInt(agent.ApplicationID, 10), actorID, reason)
+RETURNING id`, agent.ProjectID, strconv.FormatInt(agent.ApplicationID.Int64(), 10), actorID, reason)
 	if err != nil {
 		return nil, fmt.Errorf("agent workforce: resume the dismissal suspension: %w", err)
 	}
@@ -552,7 +553,7 @@ func resumeSuspensionByID(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, 
 UPDATE elitea_runtime.execution_suspensions
 SET resumed_at = greatest(clock_timestamp(), created_at), resumed_by = $4, resume_reason = $5
 WHERE id = $3 AND scope = 'agent' AND project_id = $1 AND scope_key = $2 AND resumed_at IS NULL AND source = 'dismissal'`,
-		agent.ProjectID, strconv.FormatInt(agent.ApplicationID, 10), id, actorID, reason)
+		agent.ProjectID, strconv.FormatInt(agent.ApplicationID.Int64(), 10), id, actorID, reason)
 	if err != nil {
 		return nil, fmt.Errorf("agent workforce: resume the dismissal suspension: %w", err)
 	}
@@ -619,12 +620,12 @@ type snapshotTeam struct {
 // and schedules, records all of it in the retire snapshot, and moves the
 // registry to retired.
 func (s *AgentWorkforce) retire(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, actorID int64) (map[string]any, error) {
-	schema, err := tenantschema.QuoteInt(agent.ProjectID)
+	schema, err := tenantschema.QuoteInt(agent.ProjectID.Int64())
 	if err != nil {
 		return nil, agentworkforce.Refuse(agentworkforce.InvalidCode, "The project id is invalid.")
 	}
-	app := strconv.FormatInt(agent.ApplicationID, 10)
-	project := strconv.FormatInt(agent.ProjectID, 10)
+	app := strconv.FormatInt(agent.ApplicationID.Int64(), 10)
+	project := strconv.FormatInt(agent.ProjectID.Int64(), 10)
 	var snap retireSnapshot
 
 	// Published versions: back to draft, their catalogue twins gone, their
@@ -643,9 +644,9 @@ RETURNING old.id, old.status`, schema, schema), []any{agent.ApplicationID}, func
 	}); err != nil {
 		return nil, fmt.Errorf("agent workforce: unpublish: %w", err)
 	}
-	versionIDs := make([]int64, 0, len(snap.PublishedVersions))
+	versionIDs := make([]objectids.ApplicationVersionID, 0, len(snap.PublishedVersions))
 	for _, version := range snap.PublishedVersions {
-		versionIDs = append(versionIDs, version.ID)
+		versionIDs = append(versionIDs, objectids.ApplicationVersionIDFromInt64(version.ID))
 	}
 	if err := tx.QueryRow(ctx, `
 SELECT COALESCE((SELECT release_id FROM elitea_lifecycle.application_release_heads
@@ -758,7 +759,7 @@ RETURNING mapping.conversation_id, mapping.participant_id, mapping.entity_settin
 		}
 	}
 
-	if snap.Heartbeat, err = stopHeartbeat(ctx, tx, schema, agent.ApplicationID); err != nil {
+	if snap.Heartbeat, err = stopHeartbeat(ctx, tx, schema, agent.ApplicationID.Int64()); err != nil {
 		return nil, err
 	}
 	// Runs in flight end now, the way an agent suspension ends them (the
@@ -814,17 +815,17 @@ func collect(ctx context.Context, tx pgx.Tx, statement string, args []any, scan 
 // removePublicTwins deletes the catalogue twins of the versions in the
 // public project's schema (eliteacore's removeCatalogTwins) and answers the
 // rows it deleted, so a reinstatement puts the catalogue entry back.
-func removePublicTwins(ctx context.Context, tx pgx.Tx, projectID int64, versionIDs []int64) (snapshotTwins, error) {
+func removePublicTwins(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, versionIDs []objectids.ApplicationVersionID) (snapshotTwins, error) {
 	none := snapshotTwins{}
-	public := int64(publicproject.ID())
+	public := objectids.ProjectIDFromInt64(int64(publicproject.ID()))
 	if projectID == public {
 		return none, nil
 	}
-	schema, err := tenantschema.QuoteInt(public)
+	schema, err := tenantschema.QuoteInt(public.Int64())
 	if err != nil {
 		return none, nil
 	}
-	schemaName, err := tenantschema.NameInt(public)
+	schemaName, err := tenantschema.NameInt(public.Int64())
 	if err != nil {
 		return none, nil
 	}
@@ -952,7 +953,7 @@ WHERE id = $1`, team.TeamID); err != nil {
 // Reinstate brings a retired agent back within the reinstate window: what
 // retirement changed is restored from the snapshot, a dismissal suspension
 // is resumed and the watch flag is cleared.
-func (s *AgentWorkforce) Reinstate(ctx context.Context, projectID, applicationID int64, actor WorkforceActor, reason string) (WorkforceAgent, error) {
+func (s *AgentWorkforce) Reinstate(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, actor WorkforceActor, reason string) (WorkforceAgent, error) {
 	if !actor.Manager {
 		return WorkforceAgent{}, agentworkforce.Refuse(agentworkforce.ForbiddenCode, "Only an agent manager reinstates an agent.")
 	}
@@ -982,7 +983,7 @@ func (s *AgentWorkforce) reinstate(ctx context.Context, tx pgx.Tx, agent Workfor
 	if agent.ReinstateUntil == nil || s.now().After(*agent.ReinstateUntil) {
 		return nil, agentworkforce.Refuse(agentworkforce.ReinstateClosedCode, "The 30-day reinstate window has closed.")
 	}
-	schema, err := tenantschema.QuoteInt(agent.ProjectID)
+	schema, err := tenantschema.QuoteInt(agent.ProjectID.Int64())
 	if err != nil {
 		return nil, agentworkforce.Refuse(agentworkforce.InvalidCode, "The project id is invalid.")
 	}
@@ -1125,7 +1126,7 @@ WHERE project_id = $1 AND application_id = $2 AND kind = 'auto_hire' AND status 
 		}
 	}
 	if err := s.append(ctx, tx, agent.ProjectID, "agent.workforce.reinstated", personRef(actorID),
-		strconv.FormatInt(agent.ApplicationID, 10), "", "via:"+via,
+		strconv.FormatInt(agent.ApplicationID.Int64(), 10), "", "via:"+via,
 		fmt.Sprintf("restored_versions:%d", len(snap.PublishedVersions)), fmt.Sprintf("restored_rosters:%d", len(snap.Rosters)),
 		fmt.Sprintf("restored_schedules:%d", len(snap.Schedules))); err != nil {
 		return nil, err
@@ -1147,7 +1148,7 @@ func (s *AgentWorkforce) purge(ctx context.Context, tx pgx.Tx, agent WorkforceAg
 			Message: "The agent can be deleted once its reinstate window has passed.",
 			Detail:  map[string]any{"purge_after": agent.PurgeAfter}}
 	}
-	schema, err := tenantschema.QuoteInt(agent.ProjectID)
+	schema, err := tenantschema.QuoteInt(agent.ProjectID.Int64())
 	if err != nil {
 		return nil, agentworkforce.Refuse(agentworkforce.InvalidCode, "The project id is invalid.")
 	}
@@ -1193,7 +1194,7 @@ func (s *AgentWorkforce) purge(ctx context.Context, tx pgx.Tx, agent WorkforceAg
 		return nil, fmt.Errorf("agent workforce: purge the versions: %w", err)
 	}
 	versions := tag.RowsAffected()
-	if err := PurgeUnreferencedFrozenSkillVersionsTx(ctx, tx, schema, strconv.FormatInt(agent.ProjectID, 10)); err != nil {
+	if err := PurgeUnreferencedFrozenSkillVersionsTx(ctx, tx, schema, strconv.FormatInt(agent.ProjectID.Int64(), 10)); err != nil {
 		return nil, fmt.Errorf("agent workforce: purge the frozen skill versions: %w", err)
 	}
 	// The applications row stays (its name labels the evidence) with no
@@ -1243,12 +1244,12 @@ type ImpactSuspended struct {
 }
 
 // Impact answers the impact preview of the agent.
-func (s *AgentWorkforce) Impact(ctx context.Context, projectID, applicationID int64) (WorkforceImpact, error) {
+func (s *AgentWorkforce) Impact(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (WorkforceImpact, error) {
 	agent, err := readWorkforceAgent(ctx, s.pool, projectID, applicationID, false)
 	if err != nil {
 		return WorkforceImpact{}, err
 	}
-	impact, err := impactOf(ctx, s.pool, projectID, applicationID)
+	impact, err := impactOf(ctx, s.pool, projectID.Int64(), applicationID.Int64())
 	if err != nil {
 		return WorkforceImpact{}, err
 	}

@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentmonitoring"
 )
 
@@ -50,7 +51,7 @@ func runnerOverDatabase(t *testing.T, f *monitoringFixture, judge agentmonitorin
 		t.Fatal(err)
 	}
 	runner, err := agentmonitoring.NewRunner(gate, runs, judge, evidence,
-		func(context.Context, int64, int64) (bool, error) { return true, nil })
+		func(context.Context, objectids.ProjectID, int64) (bool, error) { return true, nil })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,7 +278,7 @@ func TestStartsAtTheSameTimeSpendTheCapOnceAndRunAnAgentOnce(t *testing.T) {
 	day := time.Now().UTC().Truncate(24 * time.Hour)
 	start := func(application int64) (agentmonitoring.StartedRun, error) {
 		return runs.StartRun(t.Context(), agentmonitoring.NewRun{
-			ProjectID: 1, ApplicationID: application, VersionID: 9, Mode: "history", Trigger: "scheduled", Actor: 7,
+			ProjectID: 1, ApplicationID: objectids.ApplicationID(application), VersionID: 9, Mode: "history", Trigger: "scheduled", Actor: 7,
 			Want: 40, DailyCap: 100, Day: day,
 		})
 	}
@@ -570,7 +571,7 @@ func TestAResultForATurnDeletedMidRunIsStoredWithoutItsText(t *testing.T) {
 		f.scan(&rUUID, `SELECT uuid::text FROM p_1.chat_message_group WHERE id = $1`, response)
 		score := 80.0
 		results = append(results, agentmonitoring.TurnResult{
-			ConversationID: int64(conversation), ConversationUUID: cUUID, QuestionGroupUUID: qUUID, ResponseGroupUUID: rUUID,
+			ConversationID: objectids.ConversationID(int64(conversation)), ConversationUUID: cUUID, QuestionGroupUUID: qUUID, ResponseGroupUUID: rUUID,
 			Digest: digestsNow(t, f.pool, qUUID, rUUID), AnsweringVersionID: 9, Label: "User 1", Status: agentmonitoring.StatusOK, Score: &score,
 			DimensionScores: map[string]float64{"5": 80}, Rationale: "The answer named a person.",
 		})

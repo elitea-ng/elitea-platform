@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentworkforce"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
@@ -22,12 +23,12 @@ import (
 
 // ResolveProposeDismissalRun reads the claimed run. The caller has
 // authorized the claim; projectID is the project it resolved.
-func (s *AgentWorkforce) ResolveProposeDismissalRun(ctx context.Context, projectID int64, executionID string, generation uint64) (storage.ProposeDismissalRun, error) {
+func (s *AgentWorkforce) ResolveProposeDismissalRun(ctx context.Context, projectID objectids.ProjectID, executionID string, generation uint64) (storage.ProposeDismissalRun, error) {
 	if generation == 0 || generation > 1<<63-1 {
 		return storage.ProposeDismissalRun{}, storage.ErrContentUnauthorized
 	}
 	var (
-		applicationID int64
+		applicationID objectids.ApplicationID
 		actor, stream string
 		input         []byte
 	)
@@ -83,7 +84,7 @@ func (s *AgentWorkforce) ProposeDismissal(ctx context.Context, run storage.Propo
 		if err != nil {
 			return err
 		}
-		hired, err := hiredBy(ctx, tx, run.ProjectID, target.ApplicationID, run.ApplicationID)
+		hired, err := hiredBy(ctx, tx, run.ProjectID, target.ApplicationID.Int64(), run.ApplicationID.Int64())
 		if err != nil {
 			return err
 		}
@@ -105,12 +106,12 @@ func (s *AgentWorkforce) ProposeDismissal(ctx context.Context, run storage.Propo
 		if errors.As(guard, &refusal) {
 			outcome = storage.DismissalOutcome{Status: refusal.Code, Message: refusal.Message}
 			return s.append(ctx, tx, run.ProjectID, "agent.workforce.guard_refused",
-				"agent:"+strconv.FormatInt(run.ApplicationID, 10), strconv.FormatInt(target.ApplicationID, 10),
+				"agent:"+strconv.FormatInt(run.ApplicationID.Int64(), 10), strconv.FormatInt(target.ApplicationID.Int64(), 10),
 				run.ExecutionID, "stage:"+string(input.Stage), "outcome:"+refusal.Code)
 		}
 		proposal, err := s.insertProposal(ctx, tx, target, input, insertSource{
-			workforceManager: run.ApplicationID, executionID: run.ExecutionID,
-			principalHint: "agent:" + strconv.FormatInt(run.ApplicationID, 10),
+			workforceManager: run.ApplicationID.Int64(), executionID: run.ExecutionID,
+			principalHint: "agent:" + strconv.FormatInt(run.ApplicationID.Int64(), 10),
 		})
 		if errors.As(err, &refusal) && refusal.Code == agentworkforce.OpenProposalCode {
 			outcome = storage.DismissalOutcome{Status: agentworkforce.OutcomeAlreadyOpen, Message: refusal.Message}
@@ -142,7 +143,7 @@ var errOpenProposal = errors.New("agent workforce: an open proposal exists")
 
 // hiredBy reports whether target proposed (hired) the proposer: an
 // agent_proposals row of target that became the proposer.
-func hiredBy(ctx context.Context, tx pgx.Tx, projectID, target, proposer int64) (bool, error) {
+func hiredBy(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, target, proposer int64) (bool, error) {
 	exists, err := relationExists(ctx, tx, "elitea_lifecycle.agent_proposals")
 	if err != nil || !exists {
 		return false, err
@@ -172,18 +173,26 @@ func (s *AgentWorkforce) notifyManagers(ctx context.Context, proposal WorkforceP
 			"stage": proposal.Stage, "event": "proposed",
 		}
 		_ = insertReviewNotification(ctx, s.pool, fmt.Sprintf("workforce-%d-proposed-%d", proposal.ID, id),
-			proposal.ProjectID, id, WorkforceNotificationEventType, meta)
+			proposal.ProjectID.Int64(), id, WorkforceNotificationEventType, meta)
 	}
 }
 
 // RetiredAgents answers which of the agents are not active (retired or
 // deleted): the admission's check. A database without the column answers
 // none.
-func (s *AgentWorkforce) RetiredAgents(ctx context.Context, projectID int64, applicationIDs []int64) (map[int64]bool, error) {
-	return retiredAgents(ctx, s.pool, projectID, applicationIDs)
+func (s *AgentWorkforce) RetiredAgents(ctx context.Context, projectID objectids.ProjectID, applicationIDs []objectids.ApplicationID) (map[objectids.ApplicationID]bool, error) {
+	retired, err := retiredAgents(ctx, s.pool, projectID, applicationIDs)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[objectids.ApplicationID]bool, len(retired))
+	for id := range retired {
+		out[objectids.ApplicationIDFromInt64(id)] = true
+	}
+	return out, nil
 }
 
-func retiredAgents(ctx context.Context, q lifecycleQuerier, projectID int64, applicationIDs []int64) (map[int64]bool, error) {
+func retiredAgents(ctx context.Context, q lifecycleQuerier, projectID objectids.ProjectID, applicationIDs []objectids.ApplicationID) (map[int64]bool, error) {
 	out := map[int64]bool{}
 	if projectID <= 0 || len(applicationIDs) == 0 {
 		return out, nil
@@ -208,8 +217,8 @@ WHERE tenant_project_id = $1 AND application_id = ANY($2::bigint[]) AND lifecycl
 
 // publishedVersionIsWorkforceManager reports whether a published version of the agent
 // sets capabilities.can_review_agents.
-func publishedVersionIsWorkforceManager(ctx context.Context, q lifecycleQuerier, projectID, applicationID int64) (bool, error) {
-	schema, err := tenantschema.QuoteInt(projectID)
+func publishedVersionIsWorkforceManager(ctx context.Context, q lifecycleQuerier, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (bool, error) {
+	schema, err := tenantschema.QuoteInt(projectID.Int64())
 	if err != nil {
 		return false, nil
 	}

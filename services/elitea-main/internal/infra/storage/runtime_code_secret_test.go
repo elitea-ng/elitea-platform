@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
 )
@@ -17,7 +18,7 @@ type codeSecretAuthorizer struct {
 }
 
 func (a *codeSecretAuthorizer) AuthorizeAgentRuntimeContext(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
-	return RuntimeContextAuthorization{ResourceProjectID: a.project, ActorID: strconv.FormatInt(a.actor, 10)}, a.err
+	return RuntimeContextAuthorization{ResourceProjectID: objectids.ProjectID(a.project), ActorID: strconv.FormatInt(a.actor, 10)}, a.err
 }
 
 type codeSecretPermissions struct {

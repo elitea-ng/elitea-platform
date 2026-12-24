@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/unattended"
 )
@@ -20,7 +21,7 @@ import (
 // the link for a continuation. A continuation marks its messages with
 // meta.continued_automatically.
 func admitAgentChain(
-	ctx context.Context, tx pgx.Tx, admission agentexecutionapp.Admission, projectionProject int64,
+	ctx context.Context, tx pgx.Tx, admission agentexecutionapp.Admission, projectionProject objectids.ProjectID,
 ) error {
 	chain := admission.Unattended
 	if chain == nil {
@@ -70,12 +71,12 @@ func admitAgentChain(
 // markContinuedMessages adds continued_automatically and the chain position
 // to the meta of a continuation's messages.
 func markContinuedMessages(
-	ctx context.Context, tx pgx.Tx, projectID int64, messageIDs []string, index int, root, grantID string,
+	ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, messageIDs []string, index int, root, grantID string,
 ) error {
 	if len(messageIDs) == 0 {
 		return nil
 	}
-	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		return err
 	}

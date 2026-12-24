@@ -26,6 +26,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
@@ -221,7 +222,7 @@ func TestAnUnpinRacingTheConversationDeleteIsNotADeadlock(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 
-	if err := deleteConversationPin(ctx, deleting, "1", id); err != nil {
+	if err := deleteConversationPin(ctx, deleting, "1", objectids.ConversationID(id)); err != nil {
 		t.Fatalf("Delete's pin removal behind a waiting Unpin: %v", err)
 	}
 	if err := deleting.Commit(ctx); err != nil {

@@ -57,6 +57,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialuse"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
@@ -149,7 +150,7 @@ type InventoryFilter struct {
 // the grant's own transition rules, epoch bump, security audit event and
 // broker cache invalidation apply (credentialgrant.Service.TransitionGrant
 // with ActionRevoke).
-type GrantRevoker func(ctx context.Context, tenantProjectID int64, grantID, actor string) error
+type GrantRevoker func(ctx context.Context, tenantProjectID objectids.ProjectID, grantID, actor string) error
 
 // CredentialReview is the inventory, revoke and staleness store.
 type CredentialReview struct {
@@ -213,7 +214,7 @@ func WriteCredentialLastUse(ctx context.Context, pool *pgxpool.Pool, uses []cred
 		kinds = append(kinds, string(use.Kind))
 		ids = append(ids, use.CredentialID)
 		if use.ProjectID > 0 {
-			project := use.ProjectID
+			project := use.ProjectID.Int64()
 			projects = append(projects, &project)
 		} else {
 			projects = append(projects, nil)
@@ -1072,7 +1073,7 @@ func (s *CredentialReview) revokeGrant(ctx context.Context, request RevokeReques
 		return RevokeResult{}, ErrCredentialNotFound
 	}
 	var grantID, proposedBy string
-	var project int64
+	var project objectids.ProjectID
 	err := s.pool.QueryRow(ctx, `
 SELECT id::text, tenant_project_id, proposed_by FROM elitea_identity.credential_use_grants
 WHERE agent_binding_id::text = $1 AND toolkit_id::text = $2 AND credential_reference_id::text = $3
@@ -1092,7 +1093,7 @@ WHERE agent_binding_id::text = $1 AND toolkit_id::text = $2 AND credential_refer
 	if err := s.grants(ctx, project, grantID, grantActor); err != nil {
 		return RevokeResult{}, fmt.Errorf("credential review: revoke the use grant: %w", err)
 	}
-	result := RevokeResult{Kind: credentialuse.KindCredentialGrant, CredentialID: request.CredentialID, ProjectID: int64Ptr(project)}
+	result := RevokeResult{Kind: credentialuse.KindCredentialGrant, CredentialID: request.CredentialID, ProjectID: int64Ptr(project.Int64())}
 	if owner, err := strconv.ParseInt(proposedBy, 10, 64); err == nil {
 		result.OwnerID = int64Ptr(owner)
 	}
@@ -1124,7 +1125,7 @@ RETURNING revoked_at`, string(request.Kind), request.CredentialID, result.Projec
 		return fmt.Errorf("credential review: record the revoke: %w", err)
 	}
 	event := securityaudit.SecurityEvent{
-		Type: securityaudit.TypeCredentialReview, TenantProjectID: derefInt(result.ProjectID),
+		Type: securityaudit.TypeCredentialReview, TenantProjectID: objectids.ProjectIDFromInt64(derefInt(result.ProjectID)),
 		Action: "credential.revoked", Reasons: reviewReasons(request),
 		PrincipalRef: principalRef(request.ActorID, "credential_staleness"),
 		ResourceType: "credential." + string(request.Kind), ResourceID: request.CredentialID,
@@ -1141,7 +1142,7 @@ RETURNING revoked_at`, string(request.Kind), request.CredentialID, result.Projec
 // the grant's own security audit event in its transaction.
 func directGrantRevoker(pool *pgxpool.Pool, audit securityaudit.Appender) GrantRevoker {
 	store := NewCredentialGrants(pool, audit)
-	return func(ctx context.Context, tenantProjectID int64, grantID, actor string) error {
+	return func(ctx context.Context, tenantProjectID objectids.ProjectID, grantID, actor string) error {
 		_, err := store.TransitionGrant(ctx, tenantProjectID, grantID, revokeTransition(actor, time.Now().UTC()))
 		return err
 	}
@@ -1305,7 +1306,7 @@ RETURNING flagged_at`, string(credential.Kind), credential.CredentialID).Scan(&f
 			return err
 		}
 		return s.audit.Append(ctx, tx, securityaudit.SecurityEvent{
-			Type: securityaudit.TypeCredentialReview, TenantProjectID: derefInt(credential.ProjectID),
+			Type: securityaudit.TypeCredentialReview, TenantProjectID: objectids.ProjectIDFromInt64(derefInt(credential.ProjectID)),
 			Action: "credential.stale.flagged", PrincipalRef: "system:credential_staleness",
 			Reasons:      []string{"kind:" + string(credential.Kind), "stale_after_days:" + strconv.Itoa(policy.StaleAfterDays)},
 			ResourceType: "credential." + string(credential.Kind), ResourceID: credential.CredentialID,

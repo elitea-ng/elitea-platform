@@ -12,6 +12,8 @@ import (
 	"google.golang.org/grpc/codes"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // artifactSourceStub records what the four routes ask for, so a test can prove
@@ -36,7 +38,7 @@ type artifactSourceStub struct {
 	systemBuckets []string
 }
 
-func (stub *artifactSourceStub) RuntimeBucketIsSystem(_ context.Context, _ int64, bucket string) (bool, error) {
+func (stub *artifactSourceStub) RuntimeBucketIsSystem(_ context.Context, _ objectids.ProjectID, bucket string) (bool, error) {
 	for _, system := range stub.systemBuckets {
 		if system == bucket {
 			return true, nil
@@ -45,33 +47,25 @@ func (stub *artifactSourceStub) RuntimeBucketIsSystem(_ context.Context, _ int64
 	return false, nil
 }
 
-func (stub *artifactSourceStub) ListRuntimeArtifacts(
-	_ context.Context, projectID, actorID int64, bucket, prefix string, recursive bool, _ int32,
-) ([]RuntimeArtifactRecord, bool, error) {
-	stub.projectID, stub.actorID, stub.bucket = projectID, actorID, bucket
+func (stub *artifactSourceStub) ListRuntimeArtifacts(_ context.Context, projectID objectids.ProjectID, actorID int64, bucket string, prefix string, recursive bool, _ int32) ([]RuntimeArtifactRecord, bool, error) {
+	stub.projectID, stub.actorID, stub.bucket = projectID.Int64(), actorID, bucket
 	stub.prefix, stub.recursive = prefix, recursive
 	return stub.listRecords, false, stub.err
 }
 
-func (stub *artifactSourceStub) ReadRuntimeArtifact(
-	_ context.Context, projectID, actorID int64, bucket, name string, _ int64,
-) (RuntimeArtifactContentRecord, error) {
-	stub.projectID, stub.actorID, stub.bucket, stub.name = projectID, actorID, bucket, name
+func (stub *artifactSourceStub) ReadRuntimeArtifact(_ context.Context, projectID objectids.ProjectID, actorID int64, bucket string, name string, _ int64) (RuntimeArtifactContentRecord, error) {
+	stub.projectID, stub.actorID, stub.bucket, stub.name = projectID.Int64(), actorID, bucket, name
 	return stub.readRecord, stub.err
 }
 
-func (stub *artifactSourceStub) WriteRuntimeArtifact(
-	_ context.Context, projectID, actorID int64, bucket, name string, content []byte,
-) (RuntimeArtifactRecord, error) {
-	stub.projectID, stub.actorID, stub.bucket, stub.name = projectID, actorID, bucket, name
+func (stub *artifactSourceStub) WriteRuntimeArtifact(_ context.Context, projectID objectids.ProjectID, actorID int64, bucket string, name string, content []byte) (RuntimeArtifactRecord, error) {
+	stub.projectID, stub.actorID, stub.bucket, stub.name = projectID.Int64(), actorID, bucket, name
 	stub.content = content
 	return stub.writeRecord, stub.err
 }
 
-func (stub *artifactSourceStub) DeleteRuntimeArtifact(
-	_ context.Context, projectID, actorID int64, bucket, name string,
-) (bool, error) {
-	stub.projectID, stub.actorID, stub.bucket, stub.name = projectID, actorID, bucket, name
+func (stub *artifactSourceStub) DeleteRuntimeArtifact(_ context.Context, projectID objectids.ProjectID, actorID int64, bucket string, name string) (bool, error) {
+	stub.projectID, stub.actorID, stub.bucket, stub.name = projectID.Int64(), actorID, bucket, name
 	return !stub.missing, stub.err
 }
 
@@ -112,7 +106,7 @@ func TestArtifactRoutesActOnTheClaimsProjectAndActor(t *testing.T) {
 		t, server, "list", `{"bucket":"agent-artifacts","prefix":"reports/","recursive":true}`,
 	)
 	require.Equal(t, RuntimeArtifactListSchemaVersion, listed.SchemaVersion)
-	require.Equal(t, int64(7), listed.ProjectID)
+	require.Equal(t, objectids.ProjectID(7), listed.ProjectID)
 	require.Len(t, listed.Files, 1)
 	require.Equal(t, "2026-09-20T10:00:00Z", listed.Files[0].ModifiedAt)
 	require.Equal(t, int64(11), source.actorID)
@@ -332,14 +326,14 @@ type attachmentArtifactSourceStub struct {
 	listed       int
 }
 
-func (stub *attachmentArtifactSourceStub) AttachmentBucket(context.Context, int64) (string, error) {
+func (stub *attachmentArtifactSourceStub) AttachmentBucket(context.Context, objectids.ProjectID) (string, error) {
 	return stub.policyBucket, nil
 }
 
 func (stub *attachmentArtifactSourceStub) ListAttachmentsNewestFirst(
-	_ context.Context, projectID, actorID int64, bucket, prefix string, limit int32,
+	_ context.Context, projectID objectids.ProjectID, actorID int64, bucket, prefix string, limit int32,
 ) ([]RuntimeArtifactRecord, bool, error) {
-	stub.projectID, stub.actorID, stub.bucket, stub.prefix, stub.limit = projectID, actorID, bucket, prefix, limit
+	stub.projectID, stub.actorID, stub.bucket, stub.prefix, stub.limit = projectID.Int64(), actorID, bucket, prefix, limit
 	stub.listed++
 	return stub.records, stub.truncated, nil
 }
@@ -441,7 +435,7 @@ func TestArtifactListBucketOnlyResolvesTheBucketWithoutListing(t *testing.T) {
 			t, server, "list", `{"bucket":"","prefix":"","recursive":false,"limit":1,"bucket_only":true}`,
 		)
 		require.Equal(t, tc.want, listed.Bucket)
-		require.Equal(t, int64(7), listed.ProjectID)
+		require.Equal(t, objectids.ProjectID(7), listed.ProjectID)
 		require.Empty(t, listed.Files)
 		require.False(t, listed.Truncated)
 		require.Zero(t, source.listed, "no listing is read for a bucket-only answer")
@@ -599,3 +593,10 @@ func TestArtifactRoutesRefuseSystemBucketsByName(t *testing.T) {
 	}
 	require.Equal(t, codes.OK, status(agent, "write", `{"bucket":"reports","name":"q3.txt","content":"x"}`))
 }
+
+// The source stubs implement the optional interfaces the service asks for by
+// type assertion; a drifted signature would turn the route off silently.
+var (
+	_ RuntimeSystemBucketSource = (*artifactSourceStub)(nil)
+	_ AttachmentListingSource   = (*attachmentArtifactSourceStub)(nil)
+)

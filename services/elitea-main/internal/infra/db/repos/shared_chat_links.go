@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/sharedchat"
 )
 
@@ -82,7 +83,7 @@ func (r *SharedChatLinksRepo) Create(ctx context.Context, in sharedchat.CreateIn
 	return link, nil
 }
 
-func (r *SharedChatLinksRepo) ListByConversation(ctx context.Context, projectIDStr string, conversationID int64) ([]sharedchat.Link, error) {
+func (r *SharedChatLinksRepo) ListByConversation(ctx context.Context, projectIDStr string, conversationID objectids.ConversationID) ([]sharedchat.Link, error) {
 	projectID, err := projectRowID(projectIDStr)
 	if err != nil {
 		return []sharedchat.Link{}, nil
@@ -124,7 +125,7 @@ func (r *SharedChatLinksRepo) ListByConversation(ctx context.Context, projectIDS
 	return links, nil
 }
 
-func (r *SharedChatLinksRepo) Revoke(ctx context.Context, projectIDStr string, conversationID, linkID int64) error {
+func (r *SharedChatLinksRepo) Revoke(ctx context.Context, projectIDStr string, conversationID objectids.ConversationID, linkID int64) error {
 	projectID, err := projectRowID(projectIDStr)
 	if err != nil {
 		return sharedchat.ErrNoLink
@@ -172,7 +173,7 @@ func (r *SharedChatLinksRepo) ResolveByTokenHash(ctx context.Context, tokenHash 
 			AND (expires_at IS NULL OR expires_at > now())`
 
 	var out sharedchat.Resolved
-	var projectID int64
+	var projectID objectids.ProjectID
 	err := r.pool.QueryRow(ctx, q, tokenHash).Scan(
 		&out.ID, &projectID, &out.ConversationID, &out.Scope, &out.MessageGroupIDs,
 		&out.PasswordHash, &out.PasswordSalt, &out.ExpiresAt,
@@ -183,7 +184,7 @@ func (r *SharedChatLinksRepo) ResolveByTokenHash(ctx context.Context, tokenHash 
 		}
 		return sharedchat.Resolved{}, fmt.Errorf("shared chat links: resolve: %w", err)
 	}
-	out.ProjectID = strconv.FormatInt(projectID, 10)
+	out.ProjectID = strconv.FormatInt(projectID.Int64(), 10)
 	if out.Scope != "partial" {
 		// An 'all' link exposes the whole conversation regardless of what the
 		// column happens to hold. Normalising here means a reader can treat
@@ -213,7 +214,7 @@ func (r *SharedChatLinksRepo) RecordAccess(ctx context.Context, linkID int64) er
 // it is one forgotten field away from leaking all of them. This selects only
 // the columns the anonymous response is allowed to contain, so the SQL itself
 // is the allow-list.
-func (r *SharedChatLinksRepo) SharedTranscript(ctx context.Context, projectID string, conversationID int64, groupIDs []int64) (string, []sharedchat.SharedMessage, error) {
+func (r *SharedChatLinksRepo) SharedTranscript(ctx context.Context, projectID string, conversationID objectids.ConversationID, groupIDs []int64) (string, []sharedchat.SharedMessage, error) {
 	s, err := tenantSchema(projectID)
 	if err != nil {
 		return "", nil, fmt.Errorf("shared chat links: transcript: %w", err)

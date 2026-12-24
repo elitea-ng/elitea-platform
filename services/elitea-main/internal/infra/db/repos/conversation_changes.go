@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/changesync"
 )
@@ -24,7 +23,7 @@ func (r *ConversationsRepo) ListMessageChanges(ctx context.Context, projectID, c
 	if err != nil {
 		return conversations.MessageChanges{}, err
 	}
-	cursor, err := changesync.Decode(changesSince, changesync.StreamMessages, conversations.MessageScope(projectID, objectids.ConversationIDFromInt64(id)))
+	cursor, err := changesync.Decode(changesSince, changesync.StreamMessages, conversations.MessageScope(projectID, id))
 	if err != nil {
 		return conversations.MessageChanges{}, err
 	}

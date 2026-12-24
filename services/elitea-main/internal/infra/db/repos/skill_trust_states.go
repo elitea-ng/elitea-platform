@@ -55,12 +55,12 @@ FROM %s.skill_versions WHERE skill_id = ANY($1::bigint[]) AND name = 'base'`, sc
 		if err := rows.Scan(&id, &parent, &instructions); err != nil {
 			return nil, fmt.Errorf("skill trust states: scan lineage: %w", err)
 		}
-		publisher, foreign := domain.Foreign(parent, project)
+		publisher, foreign := domain.Foreign(parent, objectids.ProjectIDFromInt64(project))
 		state := skills.SkillTrust{Foreign: foreign, State: "not_required"}
 		if foreign {
 			state.State = "untrusted"
 			if publisher > 0 {
-				state.PublisherProjectID = typedRef[objectids.ProjectID](publisher)
+				state.PublisherProjectID = typedRef[objectids.ProjectID](publisher.Int64())
 			}
 			if domain.PublisherTrusted(publisher, publishers) {
 				// An administrator trusts this publisher: no per-project review is asked for.

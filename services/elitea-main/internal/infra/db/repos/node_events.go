@@ -8,6 +8,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
@@ -250,7 +251,7 @@ func (r *NodeEventsRepository) ProjectNodeEvent(ctx context.Context, frame outpu
 					// An idle compaction writes nothing on the transcript:
 					// its frames stay in the replay log, and its root
 					// measurement goes to its row.
-					if err := projectIdleCompactionContext(ctx, tx, projectionProjectID, frame); err != nil {
+					if err := projectIdleCompactionContext(ctx, tx, objectids.ProjectIDFromInt64(projectionProjectID), frame); err != nil {
 						return err
 					}
 					outcome = outputapp.ProjectionOutcome{Inserted: true, Cursor: uint64(cursor), CommittedSequence: frame.Sequence}
@@ -261,7 +262,7 @@ func (r *NodeEventsRepository) ProjectNodeEvent(ctx context.Context, frame outpu
 				if err := r.activity.projectNodeEvent(
 					ctx,
 					tx,
-					projectionProjectID,
+					objectids.ProjectIDFromInt64(projectionProjectID),
 					frame,
 				); err != nil {
 					return err
@@ -270,43 +271,43 @@ func (r *NodeEventsRepository) ProjectNodeEvent(ctx context.Context, frame outpu
 			if err := r.agentTrace.projectAgentTraceDelta(
 				ctx,
 				tx,
-				projectionProjectID,
+				objectids.ProjectIDFromInt64(projectionProjectID),
 				frame,
 			); err != nil {
 				return err
 			}
 			if capabilityID == executiondomain.AgentApplicationCapability ||
 				capabilityID == executiondomain.AgentAdhocCapability {
-				if err := r.agentContext.projectAgentContext(ctx, tx, projectionProjectID, frame); err != nil {
+				if err := r.agentContext.projectAgentContext(ctx, tx, objectids.ProjectIDFromInt64(projectionProjectID), frame); err != nil {
 					return err
 				}
 				if err := r.agentText.projectAgentTextDelta(
 					ctx,
 					tx,
-					projectionProjectID,
+					objectids.ProjectIDFromInt64(projectionProjectID),
 					frame,
 				); err != nil {
 					return err
 				}
 			}
 			if capabilityID == executiondomain.AgentApplicationCapability || capabilityID == executiondomain.AgentAdhocCapability {
-				if err := projectNodeRecovery(ctx, tx, projectionProjectID, frame, authorityClaimID); err != nil {
+				if err := projectNodeRecovery(ctx, tx, objectids.ProjectIDFromInt64(projectionProjectID), frame, authorityClaimID); err != nil {
 					return err
 				}
 				// fanout-interrupt-decisions v1.1 §4.1: the card commits with
 				// the frame that carries it.
-				if err := projectExecutionInterrupt(ctx, tx, projectionProjectID, frame, authorityClaimID); err != nil {
+				if err := projectExecutionInterrupt(ctx, tx, objectids.ProjectIDFromInt64(projectionProjectID), frame, authorityClaimID); err != nil {
 					return err
 				}
-				if err := projectUnattendedApproval(ctx, tx, projectionProjectID, frame); err != nil {
+				if err := projectUnattendedApproval(ctx, tx, objectids.ProjectIDFromInt64(projectionProjectID), frame); err != nil {
 					return err
 				}
 				// #1823: a cloud sub-agent's lane, kept on its answer for a reload.
-				if err := projectSubAgentLane(ctx, tx, projectionProjectID, frame); err != nil {
+				if err := projectSubAgentLane(ctx, tx, objectids.ProjectIDFromInt64(projectionProjectID), frame); err != nil {
 					return err
 				}
 				// #2161: a refused or narrowed delegation, kept on its answer.
-				if err := projectDelegationNotice(ctx, tx, projectionProjectID, frame); err != nil {
+				if err := projectDelegationNotice(ctx, tx, objectids.ProjectIDFromInt64(projectionProjectID), frame); err != nil {
 					return err
 				}
 			}

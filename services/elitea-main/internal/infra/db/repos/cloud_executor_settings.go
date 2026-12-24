@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacehandoff"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -60,8 +61,8 @@ func (r *CloudExecutorSettingsRepository) CloudExecutorSettings(ctx context.Cont
 // must not get it back through a malformed save. It is on the handoff's hot
 // path, so a project with no tenant table is told by the SELECT's own
 // undefined_table error, with no lookup before it.
-func (r *CloudExecutorSettingsRepository) CloudExecutorSetting(ctx context.Context, projectID int64) (workspacehandoff.ProjectSetting, bool, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+func (r *CloudExecutorSettingsRepository) CloudExecutorSetting(ctx context.Context, projectID objectids.ProjectID) (workspacehandoff.ProjectSetting, bool, error) {
+	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		return workspacehandoff.ProjectSetting{}, false, err
 	}
@@ -115,8 +116,8 @@ const cloudExecutorTitleAttempts = 3
 // row gets a generated title, `cloud_executor_<12 hex>`, because elitea_title
 // is UNIQUE across the table and any row of another type may already hold a
 // plain `cloud_executor`; a collision retries with a new title.
-func (r *CloudExecutorSettingsRepository) SetCloudExecutorProjectEnabled(ctx context.Context, projectID, actorID int64, enabled *bool) error {
-	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+func (r *CloudExecutorSettingsRepository) SetCloudExecutorProjectEnabled(ctx context.Context, projectID objectids.ProjectID, actorID int64, enabled *bool) error {
+	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil || projectID > math.MaxInt32 {
 		return workspacehandoff.ErrProjectNotFound
 	}
@@ -124,9 +125,9 @@ func (r *CloudExecutorSettingsRepository) SetCloudExecutorProjectEnabled(ctx con
 		return errors.New("cloud executor: the write needs the acting user")
 	}
 	for attempt := 1; ; attempt++ {
-		err = r.mutations.WithinSecretFreeConfigurationMutation(ctx, int32(projectID),
+		err = r.mutations.WithinSecretFreeConfigurationMutation(ctx, objectids.ProjectIDFromInt64(int64(int32(projectID))),
 			func(store configurationapp.CurrentConfigurationMutationStore) error {
-				return writeCloudExecutorEnabled(ctx, store, schema, int32(projectID), int32(actorID), enabled)
+				return writeCloudExecutorEnabled(ctx, store, schema, objectids.ProjectIDFromInt64(int64(int32(projectID))), int32(actorID), enabled)
 			})
 		switch {
 		case err == nil, errors.Is(err, errCloudExecutorSwitchUnchanged):
@@ -150,7 +151,7 @@ func writeCloudExecutorEnabled(
 	ctx context.Context,
 	store configurationapp.CurrentConfigurationMutationStore,
 	schema string,
-	projectID, actorID int32,
+	projectID objectids.ProjectID, actorID int32,
 	enabled *bool,
 ) error {
 	mutation, ok := store.(*currentConfigurationMutationStore)
@@ -187,7 +188,7 @@ func writeCloudExecutorEnabled(
 		label := "Cloud executor"
 		author := actorID
 		created, err := store.InsertConfiguration(ctx, configurationapp.CurrentConfigurationCreate{
-			UUID: rowUUID.String(), ProjectID: projectID, Label: &label,
+			UUID: rowUUID.String(), ProjectID: int32(projectID.Int64()), Label: &label,
 			EliteaTitle: configurationapp.CloudExecutorConfigurationType + "_" +
 				strings.ReplaceAll(rowUUID.String(), "-", "")[:12],
 			Type: configurationapp.CloudExecutorConfigurationType, Section: configurationapp.CloudExecutorSection,
@@ -214,7 +215,7 @@ func writeCloudExecutorEnabled(
 			data["enabled"] = *enabled
 		}
 		updated, err := store.ReplaceConfiguration(ctx, configurationapp.CurrentConfigurationReplace{
-			ProjectID: projectID, ConfigurationID: id, Label: existing.Label, EliteaTitle: existing.EliteaTitle,
+			ProjectID: int32(projectID.Int64()), ConfigurationID: id, Label: existing.Label, EliteaTitle: existing.EliteaTitle,
 			Data: data, Meta: existing.Meta, Shared: existing.Shared, StatusOK: existing.StatusOK,
 			StatusLogs: existing.StatusLogs,
 		})

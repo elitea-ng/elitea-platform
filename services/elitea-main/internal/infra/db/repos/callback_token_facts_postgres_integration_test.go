@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
@@ -48,7 +49,7 @@ INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES 
 	}
 	record := func(uuid string) {
 		require.NoError(t, grants.Record(ctx, CallbackTokenGrant{
-			TokenUUID: uuid, OwnerID: owner, ProjectID: project,
+			TokenUUID: uuid, OwnerID: owner, ProjectID: objectids.ProjectID(project),
 			Provider: "deepwiki", Tool: "ask", OwnerToolkitID: 7,
 		}))
 	}
@@ -63,7 +64,7 @@ INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES 
 	facts, err := grants.Facts(ctx, live)
 	require.NoError(t, err)
 	require.Equal(t, CallbackTokenFacts{
-		UserID: owner, ProjectID: project, ExpiresAt: later, Provider: "deepwiki",
+		UserID: owner, ProjectID: objectids.ProjectID(project), ExpiresAt: later, Provider: "deepwiki",
 	}, facts)
 
 	for name, id := range map[string]int64{"expired": expired, "a PAT": pat, "absent": 999999, "malformed": 0} {
@@ -112,33 +113,33 @@ INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES 
 	wiki := "c1111111-1111-4111-8111-111111111111"
 	wikiID := token(wiki)
 	require.NoError(t, grants.RecordInvocation(ctx, CallbackInvocationGrant{
-		TokenUUID: wiki, OwnerID: owner, ProjectID: project, Provider: "deepwiki", Tool: "generate_wiki",
+		TokenUUID: wiki, OwnerID: owner, ProjectID: objectids.ProjectID(project), Provider: "deepwiki", Tool: "generate_wiki",
 	}))
 	facts, err := grants.Facts(ctx, wikiID)
 	require.NoError(t, err)
-	require.Equal(t, CallbackTokenFacts{UserID: owner, ProjectID: project, ExpiresAt: later, Provider: "deepwiki"}, facts)
+	require.Equal(t, CallbackTokenFacts{UserID: owner, ProjectID: objectids.ProjectID(project), ExpiresAt: later, Provider: "deepwiki"}, facts)
 	// One grant per token.
 	require.ErrorIs(t, grants.RecordInvocation(ctx, CallbackInvocationGrant{
-		TokenUUID: wiki, OwnerID: owner, ProjectID: project, Provider: "deepwiki", Tool: "generate_wiki",
+		TokenUUID: wiki, OwnerID: owner, ProjectID: objectids.ProjectID(project), Provider: "deepwiki", Tool: "generate_wiki",
 	}), ErrCallbackGrantNotRecorded)
 	// Not rewritten for another provider.
 	require.ErrorIs(t, grants.Record(ctx, CallbackTokenGrant{
-		TokenUUID: wiki, OwnerID: owner, ProjectID: project, Provider: "inventory", Tool: "investigate", OwnerToolkitID: 7,
+		TokenUUID: wiki, OwnerID: owner, ProjectID: objectids.ProjectID(project), Provider: "inventory", Tool: "investigate", OwnerToolkitID: 7,
 	}), ErrCallbackGrantNotRecorded)
 
 	inventory := "c2222222-2222-4222-8222-222222222222"
 	inventoryID := token(inventory)
 	require.NoError(t, grants.RecordInvocation(ctx, CallbackInvocationGrant{
-		TokenUUID: inventory, OwnerID: owner, ProjectID: project, Provider: "inventory", Tool: "investigate",
+		TokenUUID: inventory, OwnerID: owner, ProjectID: objectids.ProjectID(project), Provider: "inventory", Tool: "investigate",
 	}))
-	admitted, err := grants.AdmitsSourceTool(ctx, project, owner, inventoryID, 101, "inventory", "investigate")
+	admitted, err := grants.AdmitsSourceTool(ctx, objectids.ProjectID(project), owner, inventoryID, 101, "inventory", "investigate")
 	require.NoError(t, err)
 	require.False(t, admitted, "an invocation grant admits no source tool")
 	require.NoError(t, grants.Record(ctx, CallbackTokenGrant{
-		TokenUUID: inventory, OwnerID: owner, ProjectID: project, Provider: "inventory", Tool: "investigate",
-		OwnerToolkitID: 7, SourceToolkitIDs: []int32{101},
+		TokenUUID: inventory, OwnerID: owner, ProjectID: objectids.ProjectID(project), Provider: "inventory", Tool: "investigate",
+		OwnerToolkitID: 7, SourceToolkitIDs: []objectids.ToolkitID{101},
 	}))
-	admitted, err = grants.AdmitsSourceTool(ctx, project, owner, inventoryID, 101, "inventory", "investigate")
+	admitted, err = grants.AdmitsSourceTool(ctx, objectids.ProjectID(project), owner, inventoryID, 101, "inventory", "investigate")
 	require.NoError(t, err)
 	require.True(t, admitted, "the investigate grant upgraded the invocation grant")
 	facts, err = grants.Facts(ctx, inventoryID)
@@ -147,9 +148,9 @@ INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES 
 
 	// Incomplete or foreign invocation grants record nothing.
 	for name, grant := range map[string]CallbackInvocationGrant{
-		"no provider":   {TokenUUID: "c3333333-3333-4333-8333-333333333333", OwnerID: owner, ProjectID: project, Tool: "t"},
-		"no such token": {TokenUUID: "c9999999-9999-4999-8999-999999999999", OwnerID: owner, ProjectID: project, Provider: "deepwiki", Tool: "t"},
-		"other project": {TokenUUID: wiki, OwnerID: owner, ProjectID: project + 1, Provider: "deepwiki", Tool: "t"},
+		"no provider":   {TokenUUID: "c3333333-3333-4333-8333-333333333333", OwnerID: owner, ProjectID: objectids.ProjectID(project), Tool: "t"},
+		"no such token": {TokenUUID: "c9999999-9999-4999-8999-999999999999", OwnerID: owner, ProjectID: objectids.ProjectID(project), Provider: "deepwiki", Tool: "t"},
+		"other project": {TokenUUID: wiki, OwnerID: owner, ProjectID: objectids.ProjectID(project + 1), Provider: "deepwiki", Tool: "t"},
 	} {
 		require.ErrorIs(t, grants.RecordInvocation(ctx, grant), ErrCallbackGrantNotRecorded, name)
 	}

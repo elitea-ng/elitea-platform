@@ -17,6 +17,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc/nodeevent"
@@ -79,7 +80,7 @@ var currentAgentTransientInputKeys = map[string]struct{}{
 }
 
 type currentAgentTraceProjector interface {
-	projectAgentTraceDelta(context.Context, sqlExecutor, int64, outputapp.NodeEventFrame) error
+	projectAgentTraceDelta(context.Context, sqlExecutor, objectids.ProjectID, outputapp.NodeEventFrame) error
 }
 
 type noopCurrentAgentTraceProjector struct{}
@@ -87,7 +88,7 @@ type noopCurrentAgentTraceProjector struct{}
 func (noopCurrentAgentTraceProjector) projectAgentTraceDelta(
 	context.Context,
 	sqlExecutor,
-	int64,
+	objectids.ProjectID,
 	outputapp.NodeEventFrame,
 ) error {
 	return nil
@@ -168,7 +169,7 @@ type currentAgentTraceBindingQuerier interface {
 func (p *postgresCurrentAgentTraceProjector) projectAgentTraceDelta(
 	ctx context.Context,
 	tx sqlExecutor,
-	projectID int64,
+	projectID objectids.ProjectID,
 	frame outputapp.NodeEventFrame,
 ) error {
 	delta, recognized, err := decodeCurrentAgentTraceDelta(frame.BrowserData)
@@ -187,7 +188,7 @@ func (p *postgresCurrentAgentTraceProjector) projectAgentTraceDelta(
 	if err := validateCurrentAgentPipelineTraceDelta(delta); err != nil {
 		return err
 	}
-	projectDatabaseID, ok := currentAgentDatabaseID(projectID)
+	projectDatabaseID, ok := currentAgentDatabaseID(projectID.Int64())
 	if !ok {
 		return outputapp.ErrInvalidNodeEventOutput
 	}
@@ -196,7 +197,7 @@ func (p *postgresCurrentAgentTraceProjector) projectAgentTraceDelta(
 		tx,
 		frame.Fence.ExecutionID,
 		frame.Fence.Generation,
-		projectDatabaseID,
+		objectids.ProjectIDFromInt64(int64(projectDatabaseID)),
 	)
 	if err != nil {
 		return err
@@ -274,7 +275,7 @@ func (p *postgresCurrentAgentTraceProjector) projectAgentTraceDelta(
 func (p *postgresCurrentAgentTraceProjector) currentSchemaReady(
 	ctx context.Context,
 	tx sqlExecutor,
-	projectID int64,
+	projectID objectids.ProjectID,
 ) (string, bool, error) {
 	if tx == nil || projectID <= 0 {
 		return "", false, errors.New("invalid current agent trace schema binding")
@@ -448,7 +449,7 @@ func loadCurrentAgentTraceBinding(
 	tx sqlExecutor,
 	executionID string,
 	generation uint64,
-	projectID int32,
+	projectID objectids.ProjectID,
 ) (currentAgentTraceBinding, bool, error) {
 	querier, ok := tx.(currentAgentTraceBindingQuerier)
 	if !ok {
@@ -457,7 +458,7 @@ func loadCurrentAgentTraceBinding(
 	row, err := querier.GetCurrentAgentTraceBinding(ctx, sqlcgen.GetCurrentAgentTraceBindingParams{
 		ExecutionID: executionID,
 		Generation:  int64(generation),
-		ProjectID:   projectID,
+		ProjectID:   int32(projectID.Int64()),
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return currentAgentTraceBinding{}, false, nil
@@ -1952,7 +1953,7 @@ func extractCurrentAgentDisplayTarget(toolName string, entry map[string]any) (ta
 func (p *postgresCurrentAgentTraceProjector) recordAgentToolCalls(
 	ctx context.Context,
 	tx sqlExecutor,
-	projectID int64,
+	projectID objectids.ProjectID,
 	messageGroupID int64,
 	executionID string,
 	changed []currentAgentTraceRow,
@@ -1974,14 +1975,14 @@ func (p *postgresCurrentAgentTraceProjector) recordAgentToolCalls(
 			started = time.Now().UTC()
 		}
 		record := ToolCallRecord{
-			ProjectID: projectID,
+			ProjectID: projectID.Int64(),
 			Source:    ToolCallSourceAgentTurn,
 			SourceRef: strconv.FormatInt(messageGroupID, 10) + ":" + row.runID,
 			// The toolkit id is the WORKER's: the native worker names the
 			// frozen toolkit row it bound the tool from (demo issue 6). A
 			// frame without one stores NULL. Resolving the name back to a row
 			// here would store a guess as a fact, so it is never done.
-			ToolkitID:   currentAgentToolkitIDAttr(row.attrs),
+			ToolkitID:   objectids.ToolkitIDFromInt64(currentAgentToolkitIDAttr(row.attrs)).Int64(),
 			ToolkitName: currentAgentToolkitAttr(row.attrs, "toolkit_name"),
 			ToolkitType: currentAgentToolkitAttr(row.attrs, "toolkit_type"),
 			ToolName:    row.toolName,

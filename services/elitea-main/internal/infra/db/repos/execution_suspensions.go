@@ -32,6 +32,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 
@@ -241,7 +242,7 @@ func fenceSuspendedAdmission(ctx context.Context, tx sqlExecutor) error {
 		toolkitKey = guardrails.CanonicalKey(subject.ToolkitType)
 	}
 	rows, err := tx.Query(ctx, coveringSuspensionsSQL,
-		subject.ProjectID, strconv.FormatInt(subject.ApplicationID, 10), toolkitKey)
+		subject.ProjectID, strconv.FormatInt(subject.ApplicationID.Int64(), 10), toolkitKey)
 	if err != nil {
 		return fmt.Errorf("%w: read the covering suspensions: %v", safety.ErrStateUnavailable, err)
 	}
@@ -303,7 +304,7 @@ func (r *ExecutionSuspensionRepository) CreateSuspensionTx(
 
 	// int64 end to end: an id past the integer column is refused by the
 	// column's own cast, never narrowed into another project's id.
-	var projectID *int64
+	var projectID *objectids.ProjectID
 	if s.Target.Scope == safety.ScopeProject || s.Target.Scope == safety.ScopeAgent {
 		id := s.Target.ProjectID
 		projectID = &id
@@ -382,7 +383,7 @@ func (r *ExecutionSuspensionRepository) activeFor(
 ) (safety.Suspension, error) {
 	projectID := int64(-1)
 	if target.Scope == safety.ScopeProject || target.Scope == safety.ScopeAgent {
-		projectID = target.ProjectID
+		projectID = target.ProjectID.Int64()
 	}
 	found, err := scanSuspension(q.QueryRow(ctx, `
 SELECT `+suspensionColumns+` FROM elitea_runtime.execution_suspensions
@@ -530,7 +531,7 @@ func (r *ExecutionSuspensionRepository) ListSuspensions(
 	if limit <= 0 {
 		limit = 200
 	}
-	var projectID *int64
+	var projectID *objectids.ProjectID
 	if filter.ProjectID > 0 {
 		id := filter.ProjectID
 		projectID = &id
@@ -601,12 +602,13 @@ func scanSuspension(row pgx.Row) (safety.Suspension, error) {
 	}
 	s.Target.Scope = safety.Scope(scope)
 	if projectID != nil {
-		s.Target.ProjectID = int64(*projectID)
+		s.Target.ProjectID = objectids.ProjectIDFromInt64(int64(*projectID))
 	}
 	if key != nil {
 		switch s.Target.Scope {
 		case safety.ScopeAgent:
-			s.Target.ApplicationID, _ = strconv.ParseInt(*key, 10, 64)
+			application, _ := strconv.ParseInt(*key, 10, 64)
+			s.Target.ApplicationID = objectids.ApplicationIDFromInt64(application)
 		case safety.ScopeToolkitType:
 			s.Target.ToolkitType = *key
 		}

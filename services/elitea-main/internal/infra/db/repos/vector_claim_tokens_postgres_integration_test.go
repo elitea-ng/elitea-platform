@@ -14,6 +14,8 @@ import (
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // The per-claim worker token for elitea-vector (ADR-0031 decision 1,
@@ -813,7 +815,7 @@ FROM elitea_runtime.execution_jobs WHERE execution_id = $1`,
 		t.Fatalf("an admitted memory toolkit: sources %v", got)
 	}
 	facts, err := f.store.Facts(ctx, sha256.Sum256([]byte("bearer-memory")), MemoryIntentNone)
-	if err != nil || !slices.Equal(facts.MemoryToolkits, []int64{9}) {
+	if err != nil || !slices.Equal(facts.MemoryToolkits, []objectids.ToolkitID{9}) {
 		t.Fatalf("memory toolkits = %v, %v; want [9]", facts.MemoryToolkits, err)
 	}
 	// A re-mint decodes nothing: an unreadable bundle entry does not matter.

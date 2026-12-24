@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -107,7 +108,7 @@ func TestCurrentSocialAuthorsRepositoryRejectsBeforeQueryAndPreservesErrors(t *t
 		{name: "invalid project", ctx: context.Background(), want: ErrInvalidCurrentSocialAuthorsRequest},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			if _, gotErr := repository.ListCurrentProjectAuthors(test.ctx, test.projectID); !errors.Is(gotErr, test.want) {
+			if _, gotErr := repository.ListCurrentProjectAuthors(test.ctx, objectids.ProjectID(test.projectID)); !errors.Is(gotErr, test.want) {
 				t.Fatalf("error=%v want=%v", gotErr, test.want)
 			}
 		})

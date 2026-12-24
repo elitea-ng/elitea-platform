@@ -27,6 +27,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 )
@@ -34,7 +35,7 @@ import (
 // ReleaseDriftChecker reports whether a recorded release drifted.
 // *AgentReleases satisfies it.
 type ReleaseDriftChecker interface {
-	ReleaseDrifted(ctx context.Context, projectID, applicationID, releaseID int64) (bool, error)
+	ReleaseDrifted(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, releaseID int64) (bool, error)
 }
 
 // CertificationSuspender writes the kill switch rows of lapsed agents, in
@@ -66,7 +67,10 @@ func (s RecertificationSummary) String() string {
 		s.Due, s.Lapsed, s.Suspended, s.Unsuspended, s.DriftChecked)
 }
 
-type registryKey struct{ projectID, applicationID int64 }
+type registryKey struct {
+	projectID     objectids.ProjectID
+	applicationID objectids.ApplicationID
+}
 
 // RecertificationPass runs one pass.
 func (s *AgentLifecycle) RecertificationPass(ctx context.Context, deps RecertificationDeps) (RecertificationSummary, error) {

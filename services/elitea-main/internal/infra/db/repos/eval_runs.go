@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -854,14 +855,14 @@ func (r *EvalRunsRepo) evalProjects(ctx context.Context) ([]int64, error) {
 func (r *EvalRunsRepo) AgentVersion(
 	ctx context.Context,
 	projectID string,
-	versionID int,
+	versionID objectids.ApplicationVersionID,
 ) (evaluation.AgentVersion, error) {
 	schema, err := tenantSchema(projectID)
 	if err != nil {
 		return evaluation.AgentVersion{}, err
 	}
 
-	version := evaluation.AgentVersion{ID: versionID}
+	version := evaluation.AgentVersion{ID: int(versionID.Int64())}
 	err = r.pool.QueryRow(ctx, fmt.Sprintf(`
 		SELECT COALESCE(instructions, ''),
 		       COALESCE(llm_settings ->> 'model_name', '')

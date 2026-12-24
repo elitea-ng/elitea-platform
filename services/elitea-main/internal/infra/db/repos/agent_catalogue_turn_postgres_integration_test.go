@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -204,7 +205,7 @@ const (
 
 func catalogueTurnRequest(participantID int64) agentexecutionapp.CurrentApplicationStartRequest {
 	return agentexecutionapp.CurrentApplicationStartRequest{
-		ProjectID:           catalogueTurnProject,
+		ProjectID:           objectids.ProjectID(catalogueTurnProject),
 		ActorUserID:         11,
 		ConversationUUID:    "10000000-0000-4000-8000-000000000031",
 		TargetParticipantID: participantID,
@@ -390,7 +391,7 @@ func TestPostgresCurrentApplicationTurnInsertAdmitsTheCatalogueParticipant(t *te
 	queries := sqlcgen.New(tx)
 
 	turn := agentexecutionapp.CurrentApplicationTurn{
-		ProjectID: catalogueTurnProject, ActorUserID: 11,
+		ProjectID: objectids.ProjectID(catalogueTurnProject), ActorUserID: 11,
 		TargetParticipantID: catalogueTurnPublishedParticipant,
 		ApplicationID:       131, ApplicationVersionID: 141,
 		ConversationUUID:  "10000000-0000-4000-8000-000000000031",
@@ -417,7 +418,7 @@ func TestPostgresCurrentApplicationTurnInsertRefusesAMismatchedCatalogueVersion(
 	// which is the shape a caller could send if the two ids were taken on trust
 	// once the version join could no longer make the comparison.
 	turn := agentexecutionapp.CurrentApplicationTurn{
-		ProjectID: catalogueTurnProject, ActorUserID: 11,
+		ProjectID: objectids.ProjectID(catalogueTurnProject), ActorUserID: 11,
 		TargetParticipantID: catalogueTurnPublishedParticipant,
 		ApplicationID:       131, ApplicationVersionID: 142,
 		ConversationUUID:  "10000000-0000-4000-8000-000000000031",
@@ -445,7 +446,7 @@ func TestPostgresCurrentApplicationTurnInsertStillRefusesAStrangersProject(t *te
 	queries := sqlcgen.New(tx)
 
 	turn := agentexecutionapp.CurrentApplicationTurn{
-		ProjectID: catalogueTurnProject, ActorUserID: 11,
+		ProjectID: objectids.ProjectID(catalogueTurnProject), ActorUserID: 11,
 		TargetParticipantID: catalogueTurnStrangerParticipant,
 		ApplicationID:       231, ApplicationVersionID: 241,
 		ConversationUUID:  "10000000-0000-4000-8000-000000000031",

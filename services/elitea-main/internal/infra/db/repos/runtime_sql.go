@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenant"
 	"github.com/jackc/pgx/v5"
@@ -439,7 +440,7 @@ func (s *postgresSharedStore) WithinTx(ctx context.Context, opts pgx.TxOptions, 
 }
 
 type projectStore interface {
-	WithinProjectTx(ctx context.Context, projectID int64, opts pgx.TxOptions, fn func(sqlExecutor) error) error
+	WithinProjectTx(ctx context.Context, projectID objectids.ProjectID, opts pgx.TxOptions, fn func(sqlExecutor) error) error
 }
 
 type postgresProjectStore struct {
@@ -453,11 +454,11 @@ func newPostgresProjectStore(pool *pgxpool.Pool) (*postgresProjectStore, error) 
 	return &postgresProjectStore{executor: tenant.NewExecutor(pool)}, nil
 }
 
-func (s *postgresProjectStore) WithinProjectTx(ctx context.Context, projectID int64, opts pgx.TxOptions, fn func(sqlExecutor) error) error {
+func (s *postgresProjectStore) WithinProjectTx(ctx context.Context, projectID objectids.ProjectID, opts pgx.TxOptions, fn func(sqlExecutor) error) error {
 	if fn == nil {
 		return errors.New("project transaction callback is required")
 	}
-	return s.executor.WithinTx(ctx, tenant.Project{ID: projectID}, opts, func(ctx context.Context, tx pgx.Tx) error {
+	return s.executor.WithinTx(ctx, tenant.Project{ID: projectID.Int64()}, opts, func(ctx context.Context, tx pgx.Tx) error {
 		return fn(pgxExecutor{queryer: tx})
 	})
 }

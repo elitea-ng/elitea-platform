@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
@@ -372,7 +373,7 @@ func (r *AgentExecutionJobsRepository) RetireNoAuthorityAgentExecution(ctx conte
 			OutboxID:            row.OutboxID,
 			ExecutionID:         row.ExecutionID,
 			Generation:          row.Generation,
-			ProjectionProjectID: int64(row.ProjectionProjectID),
+			ProjectionProjectID: objectids.ProjectIDFromInt64(int64(row.ProjectionProjectID)),
 			DesiredState:        row.DesiredState,
 		})
 		if err != nil {
@@ -399,7 +400,7 @@ func (r *AgentExecutionJobsRepository) RetireNoAuthorityAgentExecution(ctx conte
 				OutboxID:            row.OutboxID,
 				ExecutionID:         row.ExecutionID,
 				Generation:          row.Generation,
-				ProjectionProjectID: int64(row.ProjectionProjectID),
+				ProjectionProjectID: objectids.ProjectIDFromInt64(int64(row.ProjectionProjectID)),
 				DesiredState:        row.DesiredState,
 			})
 			if err != nil {

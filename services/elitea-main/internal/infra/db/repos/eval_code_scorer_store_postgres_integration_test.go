@@ -163,15 +163,15 @@ func TestTheScorerApplicationIsNobodysToListEditRunOrDelete(t *testing.T) {
 	require.Equal(t, 404, apiStatus(err), "an evaluation run of the scorer: %v", err)
 
 	source := NewCompositionSource(repo.pool, "p_1")
-	prefetchID := applicationcomposition.Identity{ApplicationID: appID, VersionID: versionID}
+	prefetchID := applicationcomposition.Identity{ApplicationID: objectids.ApplicationID(appID), VersionID: objectids.ApplicationVersionID(versionID)}
 	_, found, err := source.Version(ctx, prefetchID)
 	require.NoError(t, err)
 	require.False(t, found, "attaching the scorer must find nothing")
 
 	callees := &DelegationCallees{pool: repo.pool}
-	_, err = callees.ApplicationName(ctx, 1, appID)
+	_, err = callees.ApplicationName(ctx, 1, objectids.ApplicationID(appID))
 	require.ErrorIs(t, err, dg.ErrCalleeNotFound)
-	_, err = callees.Snapshot(ctx, 1, appID, versionID)
+	_, err = callees.Snapshot(ctx, 1, objectids.ApplicationID(appID), objectids.ApplicationVersionID(versionID))
 	require.ErrorIs(t, err, dg.ErrCalleeNotFound)
 
 	checker := NewSystemApplications(repo.pool)
@@ -225,7 +225,7 @@ func TestEvaluationConversationsAreHiddenAndAValidationsIsDeleted(t *testing.T) 
 
 	runtime, err := NewEvalRuntimeStore(repo.pool, nil)
 	require.NoError(t, err)
-	conversation, _, err := runtime.PrepareConversation(ctx, 1, 7, appID, versionID, "Evaluation run 1, case 2, dimension 3")
+	conversation, _, err := runtime.PrepareConversation(ctx, 1, 7, objectids.ApplicationID(appID), objectids.ApplicationVersionID(versionID), "Evaluation run 1, case 2, dimension 3")
 	require.NoError(t, err)
 
 	var source string

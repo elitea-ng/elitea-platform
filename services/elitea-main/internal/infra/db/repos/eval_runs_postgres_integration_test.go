@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/predict"
 )
@@ -631,7 +632,7 @@ func TestEvalRunAgentVersionIsPerProject(t *testing.T) {
 	fixture := newEvalRunFixture(t)
 	ctx := context.Background()
 
-	version, err := fixture.repo.AgentVersion(ctx, "1", fixture.version)
+	version, err := fixture.repo.AgentVersion(ctx, "1", objectids.ApplicationVersionID(fixture.version))
 	if err != nil {
 		t.Fatalf("agent version: %v", err)
 	}
@@ -641,7 +642,7 @@ func TestEvalRunAgentVersionIsPerProject(t *testing.T) {
 
 	// p_2 does not exist in this template, so the read must FAIL rather than
 	// answer p_1's row. Failing closed is the requirement.
-	if _, err := fixture.repo.AgentVersion(ctx, "2", fixture.version); err == nil {
+	if _, err := fixture.repo.AgentVersion(ctx, "2", objectids.ApplicationVersionID(fixture.version)); err == nil {
 		t.Fatal("project 2 was served project 1's agent version")
 	}
 }

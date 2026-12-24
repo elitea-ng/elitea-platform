@@ -7,6 +7,8 @@ import (
 	"strconv"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // Frozen skill versions (#3714).
@@ -40,7 +42,7 @@ const FrozenSkillVersionStatus = "embedded"
 // not a version of the attached skill. Nothing can be frozen for it, and the
 // author can fix it by attaching the skill again.
 type BrokenSkillAttachmentError struct {
-	SkillID   int
+	SkillID   objectids.SkillID
 	SkillName string
 }
 
@@ -65,7 +67,7 @@ SELECT EXISTS (SELECT 1 FROM pg_attribute
 // FrozenSkill is one skill text a publish froze: the text the published
 // version runs, for the publish checks to judge.
 type FrozenSkill struct {
-	SkillID      int
+	SkillID      objectids.SkillID
 	Name         string
 	Instructions string
 }
@@ -77,11 +79,11 @@ type FrozenSkill struct {
 // the frozen texts in attachment order.
 //
 // schema is the quoted tenant schema of projectID.
-func FreezeSkillAttachmentsTx(ctx context.Context, tx pgx.Tx, schema, projectID string, sourceVersionID, targetVersionID int) ([]FrozenSkill, error) {
+func FreezeSkillAttachmentsTx(ctx context.Context, tx pgx.Tx, schema, projectID string, sourceVersionID, targetVersionID objectids.SkillVersionID) ([]FrozenSkill, error) {
 	type attachment struct {
 		entityType     string
-		skillID        int
-		skillVersionID *int
+		skillID        objectids.SkillID
+		skillVersionID *objectids.SkillVersionID
 		skillName      string
 	}
 	rows, err := tx.Query(ctx, fmt.Sprintf(`
@@ -124,7 +126,7 @@ func FreezeSkillAttachmentsTx(ctx context.Context, tx pgx.Tx, schema, projectID 
 		// schema; every migrated tenant has it): the attachment is copied as
 		// it is, as before #3714.
 		if a.skillVersionID != nil && hasStatus {
-			var copyID int
+			var copyID objectids.SkillVersionID
 			var instructions string
 			// FOR SHARE: a concurrent edit of the source version waits for the
 			// publish, so the copy is the text of one moment. The name is a
@@ -151,7 +153,7 @@ func FreezeSkillAttachmentsTx(ctx context.Context, tx pgx.Tx, schema, projectID 
 				return nil, fmt.Errorf("skills: freeze: copy skill version %d: %w", *a.skillVersionID, err)
 			}
 			if hasFiles {
-				if err := copyVersionFilesInTx(ctx, tx, schema, projectID, strconv.Itoa(a.skillID), *a.skillVersionID, copyID); err != nil {
+				if err := copyVersionFilesInTx(ctx, tx, schema, projectID, strconv.Itoa(int(a.skillID.Int64())), *a.skillVersionID, objectids.SkillVersionIDFromInt64(int64(copyID))); err != nil {
 					return nil, fmt.Errorf("skills: freeze: copy the files of skill version %d: %w", *a.skillVersionID, err)
 				}
 			}
@@ -174,7 +176,7 @@ func FreezeSkillAttachmentsTx(ctx context.Context, tx pgx.Tx, schema, projectID 
 // version. A skill with no live version keeps the copy. It is for a version
 // that is (again) a draft: an unpublished version, or a new version copied
 // from a published one.
-func ThawSkillAttachmentsTx(ctx context.Context, tx pgx.Tx, schema string, versionID int64) error {
+func ThawSkillAttachmentsTx(ctx context.Context, tx pgx.Tx, schema string, versionID objectids.SkillVersionID) error {
 	var present bool
 	if err := tx.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL AND to_regclass($2) IS NOT NULL`,
 		schema+".skill_versions", schema+".entity_skill_mapping").Scan(&present); err != nil {

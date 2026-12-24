@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpregistry"
@@ -58,12 +59,12 @@ var (
 
 // ClientApplicationVersion is the wire document of resolveApplicationVersion.
 type ClientApplicationVersion struct {
-	SchemaVersion    string          `json:"schema_version"`
-	ProjectID        int64           `json:"project_id"`
-	ApplicationID    int64           `json:"application_id"`
-	VersionID        int64           `json:"version_id"`
-	VersionDetails   json.RawMessage `json:"version_details"`
-	DefinitionSHA256 string          `json:"definition_sha256"`
+	SchemaVersion    string                         `json:"schema_version"`
+	ProjectID        objectids.ProjectID            `json:"project_id"`
+	ApplicationID    objectids.ApplicationID        `json:"application_id"`
+	VersionID        objectids.ApplicationVersionID `json:"version_id"`
+	VersionDetails   json.RawMessage                `json:"version_details"`
+	DefinitionSHA256 string                         `json:"definition_sha256"`
 	// WithheldSecrets are the JSON Pointers (RFC 6901, into version_details)
 	// of every string whose `{{secret.*}}` reference was replaced with
 	// "[secret withheld]". Never null. A desktop that finds one here knows the
@@ -152,7 +153,7 @@ func NewClientApplicationVersionService(
 // ErrContentUnavailable for a dependency fault, or the context's error.
 func (service *ClientApplicationVersionService) Resolve(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	actorID int64,
 	applicationID uint64,
 	versionID uint64,
@@ -184,7 +185,7 @@ func (service *ClientApplicationVersionService) Resolve(
 		}
 		return ClientApplicationVersion{}, ErrContentUnavailable
 	}
-	identity := ClientVersionIdentity{ProjectID: projectID, ApplicationID: int64(applicationID), VersionID: int64(versionID)}
+	identity := ClientVersionIdentity{ProjectID: projectID, ApplicationID: objectids.ApplicationIDFromInt64(int64(applicationID)), VersionID: objectids.ApplicationVersionIDFromInt64(int64(versionID))}
 	platform, err := service.clientPlatformProjectionFor(ctx, projectID, frozen)
 	if err != nil {
 		clearContentBytes(frozen)
@@ -201,8 +202,8 @@ func (service *ClientApplicationVersionService) Resolve(
 	return ClientApplicationVersion{
 		SchemaVersion:    ClientApplicationVersionSchemaVersion,
 		ProjectID:        projectID,
-		ApplicationID:    int64(applicationID),
-		VersionID:        int64(versionID),
+		ApplicationID:    objectids.ApplicationIDFromInt64(int64(applicationID)),
+		VersionID:        objectids.ApplicationVersionIDFromInt64(int64(versionID)),
 		VersionDetails:   projected,
 		DefinitionSHA256: clientApplicationVersionSHA256(projectID, applicationID, versionID, projected),
 		WithheldSecrets:  withheld,
@@ -282,13 +283,13 @@ func projectClientApplicationVersion(
 
 // ClientVersionIdentity names one agent version in one project.
 type ClientVersionIdentity struct {
-	ProjectID     int64
-	ApplicationID int64
-	VersionID     int64
+	ProjectID     objectids.ProjectID
+	ApplicationID objectids.ApplicationID
+	VersionID     objectids.ApplicationVersionID
 }
 
 func (identity ClientVersionIdentity) valid() bool {
-	for _, id := range []int64{identity.ProjectID, identity.ApplicationID, identity.VersionID} {
+	for _, id := range []int64{identity.ProjectID.Int64(), identity.ApplicationID.Int64(), identity.VersionID.Int64()} {
 		if id <= 0 || id > math.MaxInt32 {
 			return false
 		}
@@ -302,7 +303,7 @@ func (identity ClientVersionIdentity) valid() bool {
 // nothing; executeRemoteToolkitTool recomputes it from the version the call
 // names and refuses a mismatch, so a reference copied from another version,
 // project or toolkit type cannot be replayed against this one.
-func ClientToolkitRef(identity ClientVersionIdentity, toolkitID int64, toolkitType string) string {
+func ClientToolkitRef(identity ClientVersionIdentity, toolkitID objectids.ToolkitID, toolkitType string) string {
 	var identities [32]byte
 	binary.BigEndian.PutUint64(identities[0:8], uint64(identity.ProjectID))
 	binary.BigEndian.PutUint64(identities[8:16], uint64(identity.ApplicationID))
@@ -398,7 +399,7 @@ func projectClientTool(
 	projected["toolkit_ref"] = map[string]any{
 		"toolkit_id": toolkitID,
 		"project_id": identity.ProjectID,
-		"ref":        ClientToolkitRef(identity, toolkitID, toolType),
+		"ref":        ClientToolkitRef(identity, objectids.ToolkitIDFromInt64(toolkitID), toolType),
 	}
 	return projected, true
 }
@@ -470,7 +471,7 @@ func positiveClientJSONInteger(value any) (int64, bool) {
 	return parsed, true
 }
 
-func clientApplicationVersionSHA256(projectID int64, applicationID, versionID uint64, document []byte) string {
+func clientApplicationVersionSHA256(projectID objectids.ProjectID, applicationID, versionID uint64, document []byte) string {
 	var identities [32]byte
 	binary.BigEndian.PutUint64(identities[0:8], uint64(projectID))
 	binary.BigEndian.PutUint64(identities[8:16], applicationID)

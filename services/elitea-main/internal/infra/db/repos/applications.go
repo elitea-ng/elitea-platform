@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/foldervisibility"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
@@ -777,7 +778,7 @@ func createApplicationTx(ctx context.Context, tx pgx.Tx, req applications.Create
 	// creation, tier low, its author as the owner.
 	if projectID, perr := strconv.ParseInt(req.ProjectID, 10, 64); perr == nil {
 		if applicationID, aerr := strconv.ParseInt(app.ID, 10, 64); aerr == nil {
-			if err := EnsureRegistryTx(ctx, tx, projectID, applicationID, req.AuthorID.Int64()); err != nil {
+			if err := EnsureRegistryTx(ctx, tx, objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), req.AuthorID.Int64()); err != nil {
 				return applications.Application{}, err
 			}
 		}
@@ -1168,7 +1169,7 @@ func (r *ApplicationsRepo) CreateVersion(ctx context.Context, projectID, applica
 		}
 		if v.CopySkillsFromVersionID > 0 {
 			if _, err = sqlcgen.New(tx).CopyApplicationVersionSkills(ctx, sqlcgen.CopyApplicationVersionSkillsParams{
-				SourceVersionID: v.CopySkillsFromVersionID,
+				SourceVersionID: int32(v.CopySkillsFromVersionID.Int64()),
 				TargetVersionID: created.ID,
 			}); err != nil {
 				return err
@@ -1179,7 +1180,7 @@ func (r *ApplicationsRepo) CreateVersion(ctx context.Context, projectID, applica
 			if convErr != nil {
 				return fmt.Errorf("applications: create version: id %q: %w", created.ID, convErr)
 			}
-			if err := ThawSkillAttachmentsTx(ctx, tx, s, targetID); err != nil {
+			if err := ThawSkillAttachmentsTx(ctx, tx, s, objectids.SkillVersionIDFromInt64(targetID)); err != nil {
 				return err
 			}
 		}
@@ -1215,7 +1216,7 @@ func checkCreatedVersionComposition(ctx context.Context, tx pgx.Tx, schema, appl
 	if appErr != nil || verErr != nil {
 		return apierr.NotFound("version not found")
 	}
-	root := applicationcomposition.Identity{ApplicationID: appID, VersionID: verID}
+	root := applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromInt64(appID), VersionID: objectids.ApplicationVersionIDFromInt64(verID)}
 	err := applicationcomposition.Check(ctx, NewCompositionSource(tx, schema), root, nil)
 	if refusal := applicationcomposition.Refusal(err); refusal != nil {
 		return refusal
@@ -1234,7 +1235,7 @@ func checkCreatedVersionComposition(ctx context.Context, tx pgx.Tx, schema, appl
 // (internal/api/v2/eliteacore/publish_core.go). entity_id arrives with tenant
 // migration 0125, which an older tenant may not have run yet — the same shape
 // check the MCP version backup makes (internal/api/v2/mcp/internal_applications_version.go).
-func (r *ApplicationsRepo) copyVersionTools(ctx context.Context, tx pgx.Tx, schema string, sourceVersionID int32, targetVersionID string) error {
+func (r *ApplicationsRepo) copyVersionTools(ctx context.Context, tx pgx.Tx, schema string, sourceVersionID objectids.ApplicationVersionID, targetVersionID string) error {
 	hasEntityID, err := r.hasEntityToolID(ctx, pgxExecutor{queryer: tx}, schema)
 	if err != nil {
 		return err
@@ -1572,7 +1573,7 @@ func (r *ApplicationsRepo) updateVersion(ctx context.Context, q relationReader, 
 	project, _ := parseProjectID(projectID)
 	application, _ := strconv.ParseInt(applicationID, 10, 64)
 	version, _ := strconv.ParseInt(versionID, 10, 64)
-	if err := appendVersionRevision(ctx, q, project, application, version, before, after, v.EditorID); err != nil {
+	if err := appendVersionRevision(ctx, q, objectids.ProjectIDFromInt64(project), objectids.ApplicationIDFromInt64(application), objectids.ApplicationVersionIDFromInt64(version), before, after, v.EditorID); err != nil {
 		return applications.Version{}, fmt.Errorf("applications: update version: %w", err)
 	}
 	return ver, nil
@@ -1627,7 +1628,7 @@ func checkPipelineInstructions(ctx context.Context, q querier, schema, applicati
 // CheckHTTPActionOperations verifies that every `type: http` node in a
 // pipeline references an existing, enabled rule in the owning project.
 // Pipelines without HTTP nodes make zero database queries.
-func CheckHTTPActionOperations(ctx context.Context, q querier, projectID int64, instructions string) error {
+func CheckHTTPActionOperations(ctx context.Context, q querier, projectID objectids.ProjectID, instructions string) error {
 	ops, err := pipelinelimits.HTTPNodeOperations(instructions)
 	if err != nil || len(ops) == 0 {
 		return err
@@ -1648,10 +1649,10 @@ func checkHTTPActionOperationRefs(ctx context.Context, q querier, schema string,
 	if !ok {
 		return apierr.BadRequest("invalid project id")
 	}
-	return checkHTTPActionOperationRefsForProject(ctx, q, projectID, ops)
+	return checkHTTPActionOperationRefsForProject(ctx, q, objectids.ProjectIDFromInt64(projectID), ops)
 }
 
-func checkHTTPActionOperationRefsForProject(ctx context.Context, q querier, projectID int64, ops []pipelinelimits.HTTPNodeOperation) error {
+func checkHTTPActionOperationRefsForProject(ctx context.Context, q querier, projectID objectids.ProjectID, ops []pipelinelimits.HTTPNodeOperation) error {
 	seen := make(map[string]bool, len(ops))
 	for _, ref := range ops {
 		if seen[ref.Operation] {
@@ -1680,7 +1681,7 @@ func checkHTTPActionOperationRefsForProject(ctx context.Context, q querier, proj
 // references an existing, enabled DB action rule in the owning project, obeys
 // the rule's mode ceiling, and passes dialect-aware SQL admission.
 // Pipelines without DB nodes make zero database queries.
-func CheckDBActionOperations(ctx context.Context, q querier, projectID int64, instructions string) error {
+func CheckDBActionOperations(ctx context.Context, q querier, projectID objectids.ProjectID, instructions string) error {
 	ops, err := pipelinelimits.DBNodeOperations(instructions)
 	if err != nil || len(ops) == 0 {
 		return err
@@ -1701,10 +1702,10 @@ func checkDBActionOperationRefs(ctx context.Context, q querier, schema string, o
 	if !ok {
 		return apierr.BadRequest("invalid project id")
 	}
-	return checkDBActionOperationRefsForProject(ctx, q, projectID, ops)
+	return checkDBActionOperationRefsForProject(ctx, q, objectids.ProjectIDFromInt64(projectID), ops)
 }
 
-func checkDBActionOperationRefsForProject(ctx context.Context, q querier, projectID int64, ops []pipelinelimits.DBNodeOperation) error {
+func checkDBActionOperationRefsForProject(ctx context.Context, q querier, projectID objectids.ProjectID, ops []pipelinelimits.DBNodeOperation) error {
 	type cachedRule struct {
 		dialect string
 		mode    string
@@ -1739,8 +1740,8 @@ func checkDBActionOperationRefsForProject(ctx context.Context, q querier, projec
 // CheckVersionComposition is checkVersionComposition for the other writers of
 // a version (the internal MCP update and instruction patch), inside their
 // transaction: a refusal is an *apierr.APIError (applicationcomposition.Refusal).
-func CheckVersionComposition(ctx context.Context, q relationReader, schema string, applicationID, versionID int64, agentType, instructions string, instructionsWritten bool) error {
-	return checkVersionComposition(ctx, q, schema, strconv.FormatInt(applicationID, 10), strconv.FormatInt(versionID, 10),
+func CheckVersionComposition(ctx context.Context, q relationReader, schema string, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, agentType, instructions string, instructionsWritten bool) error {
+	return checkVersionComposition(ctx, q, schema, strconv.FormatInt(applicationID.Int64(), 10), strconv.FormatInt(versionID.Int64(), 10),
 		agentType, instructions, instructionsWritten)
 }
 
@@ -1758,7 +1759,7 @@ func checkVersionComposition(ctx context.Context, q relationReader, schema, appl
 		return apierr.NotFound("version not found")
 	}
 	source := NewCompositionSource(q, schema)
-	id := applicationcomposition.Identity{ApplicationID: appID, VersionID: verID}
+	id := applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromInt64(appID), VersionID: objectids.ApplicationVersionIDFromInt64(verID)}
 	stored, ok, err := source.Version(ctx, id)
 	if err != nil {
 		return fmt.Errorf("applications: update version: %w", err)
@@ -2006,7 +2007,7 @@ func (r *ApplicationsRepo) fillNestingTiers(ctx context.Context, schema string, 
 		if err != nil || items[i].DefaultVersionID <= 0 {
 			continue
 		}
-		ids = append(ids, applicationcomposition.Identity{ApplicationID: appID, VersionID: items[i].DefaultVersionID})
+		ids = append(ids, applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromInt64(appID), VersionID: items[i].DefaultVersionID})
 		indexes = append(indexes, i)
 	}
 	if len(ids) == 0 {

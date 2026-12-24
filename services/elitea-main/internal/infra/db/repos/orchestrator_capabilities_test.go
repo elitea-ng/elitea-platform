@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/foldervisibility"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
@@ -106,8 +107,8 @@ func (f *fakeOrchTx) QueryRow(_ context.Context, sql string, _ ...any) sqlRow {
 			if f.appMissing {
 				return pgx.ErrNoRows
 			}
-			*dest[0].(*int64) = 15
-			*dest[1].(*int64) = 25
+			*dest[0].(*objectids.ApplicationID) = 15
+			*dest[1].(*objectids.ApplicationVersionID) = 25
 			*dest[2].(*string) = "Helper"
 			*dest[3].(*string) = "agent"
 			*dest[4].(*[]byte) = []byte(`{}`)
@@ -152,7 +153,7 @@ type fakeOrchProjects struct {
 	tx sqlExecutor
 }
 
-func (p fakeOrchProjects) WithinProjectTx(_ context.Context, _ int64, _ pgx.TxOptions, fn func(sqlExecutor) error) error {
+func (p fakeOrchProjects) WithinProjectTx(_ context.Context, _ objectids.ProjectID, _ pgx.TxOptions, fn func(sqlExecutor) error) error {
 	return fn(p.tx)
 }
 
@@ -200,7 +201,7 @@ func TestOrchestratorCapabilitiesRepositoryGovernanceAndErrors(t *testing.T) {
 		accessResolver: func(context.Context, string, int64) (foldervisibility.Access, error) {
 			return foldervisibility.Access{ActorID: 11}, nil
 		},
-		retiredLookup: func(context.Context, lifecycleQuerier, int64, []int64) (map[int64]bool, error) {
+		retiredLookup: func(context.Context, lifecycleQuerier, objectids.ProjectID, []objectids.ApplicationID) (map[int64]bool, error) {
 			return nil, errors.New("lifecycle registry unavailable")
 		},
 		clock: func() time.Time { return now },
@@ -266,7 +267,7 @@ func TestOrchestratorCapabilitiesRepositoryGovernanceAndErrors(t *testing.T) {
 		accessResolver: func(context.Context, string, int64) (foldervisibility.Access, error) {
 			return foldervisibility.Access{ActorID: 11}, nil
 		},
-		retiredLookup: func(context.Context, lifecycleQuerier, int64, []int64) (map[int64]bool, error) {
+		retiredLookup: func(context.Context, lifecycleQuerier, objectids.ProjectID, []objectids.ApplicationID) (map[int64]bool, error) {
 			return map[int64]bool{}, nil
 		},
 		clock: func() time.Time { return now },
@@ -313,7 +314,7 @@ func TestOrchestratorCapabilitiesRepositoryGovernanceAndErrors(t *testing.T) {
 		accessResolver: func(context.Context, string, int64) (foldervisibility.Access, error) {
 			return foldervisibility.Access{ActorID: 11}, nil
 		},
-		retiredLookup: func(context.Context, lifecycleQuerier, int64, []int64) (map[int64]bool, error) {
+		retiredLookup: func(context.Context, lifecycleQuerier, objectids.ProjectID, []objectids.ApplicationID) (map[int64]bool, error) {
 			if isRetired {
 				return map[int64]bool{15: true}, nil
 			}
@@ -336,13 +337,13 @@ func TestOrchestratorCapabilitiesRepositoryGovernanceAndErrors(t *testing.T) {
 
 	// B3-BUDGET: 4) ActiveAncestorIDs cycle & depth bounds fail closed even if CurrentDepth == 0.
 	cycleReq := baseReq
-	cycleReq.ActiveAncestorIDs = []int64{15}
+	cycleReq.ActiveAncestorIDs = []objectids.ApplicationID{15}
 	if out, err := repoBudget.AdmitDelegatedLaunch(context.Background(), cycleReq); err != nil || out.Admitted || out.RefusalCode != agentexecutionapp.LaunchRefusalCompositionInvalid || txBudget.usedSpawns != 0 {
 		t.Fatalf("expected cycle refusal with 0 spawns consumed, got out=%+v err=%v used=%d", out, err, txBudget.usedSpawns)
 	}
 	deepReq := baseReq
 	deepReq.CurrentDepth = 0
-	deepReq.ActiveAncestorIDs = []int64{901, 902, 903}
+	deepReq.ActiveAncestorIDs = []objectids.ApplicationID{901, 902, 903}
 	if out, err := repoBudget.AdmitDelegatedLaunch(context.Background(), deepReq); err != nil || out.Admitted || out.RefusalCode != agentexecutionapp.LaunchRefusalCompositionInvalid || txBudget.usedSpawns != 0 {
 		t.Fatalf("expected depth refusal when len(ActiveAncestorIDs) >= max_delegation_depth, got out=%+v err=%v used=%d", out, err, txBudget.usedSpawns)
 	}

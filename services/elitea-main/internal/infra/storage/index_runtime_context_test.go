@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
@@ -48,18 +49,15 @@ func (f projectSystemTokenIssuerFunc) MintProjectSystemToken(
 	return f(ctx, projectID)
 }
 
-type projectSecretsHeaderReaderFunc func(context.Context, int64) (string, error)
+type projectSecretsHeaderReaderFunc func(context.Context, objectids.ProjectID) (string, error)
 
-func (f projectSecretsHeaderReaderFunc) ResolveProjectSecretsHeaderValue(
-	ctx context.Context,
-	projectID int64,
-) (string, error) {
+func (f projectSecretsHeaderReaderFunc) ResolveProjectSecretsHeaderValue(ctx context.Context, projectID objectids.ProjectID) (string, error) {
 	return f(ctx, projectID)
 }
 
 // stubProjectSecretsHeader answers every project with one value (#408).
 func stubProjectSecretsHeader(value string) projectSecretsHeaderReaderFunc {
-	return func(context.Context, int64) (string, error) { return value, nil }
+	return func(context.Context, objectids.ProjectID) (string, error) { return value, nil }
 }
 
 func TestIndexRuntimeContextReturnsOnlyClaimActorToken(t *testing.T) {

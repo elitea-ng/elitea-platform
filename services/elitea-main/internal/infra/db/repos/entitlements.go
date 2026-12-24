@@ -37,6 +37,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/entitlements"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
@@ -48,7 +49,7 @@ var ErrEntitlementNotFound = errors.New("entitlements: not found")
 // EntitlementFilter narrows the admin export. Zero fields match everything.
 type EntitlementFilter struct {
 	UserID    int64
-	ProjectID int64
+	ProjectID objectids.ProjectID
 }
 
 // EntitlementExportAudit is the audit_events row of one export.
@@ -265,7 +266,7 @@ func nameAgent(g *entitlements.Grant, names map[[2]int64]string) {
 	}
 	var id int64
 	_, _ = fmt.Sscan(g.ScopeID, &id)
-	g.ScopeName = names[[2]int64{g.ProjectID, id}]
+	g.ScopeName = names[[2]int64{g.ProjectID.Int64(), id}]
 }
 
 func (s *Entitlements) ready() error {

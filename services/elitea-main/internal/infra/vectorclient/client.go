@@ -65,6 +65,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/observability/grpctrace"
 	vectorv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/vector/v1"
 	indexingapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexing"
@@ -291,7 +292,7 @@ func (c *Client) classifyIndexDelete(namespace indexingapp.IndexVectorNamespace,
 // and for every source (toolkit indexes, wikis). Idempotent on the server's
 // side. The summary names the collections the drop was applied to; the errors
 // are platformops's classes (see the package comment).
-func (c *Client) DeleteProjectData(ctx context.Context, projectID int64) (string, error) {
+func (c *Client) DeleteProjectData(ctx context.Context, projectID objectids.ProjectID) (string, error) {
 	if c == nil {
 		return "", fmt.Errorf("%w: no elitea-vector client", platformops.ErrConfig)
 	}
@@ -300,7 +301,7 @@ func (c *Client) DeleteProjectData(ctx context.Context, projectID int64) (string
 	}
 	callCtx, cancel := context.WithTimeout(ctx, c.dropTimeout)
 	defer cancel()
-	response, err := c.vectors.DropProject(callCtx, &vectorv1.DropProjectRequest{ProjectId: projectID})
+	response, err := c.vectors.DropProject(callCtx, &vectorv1.DropProjectRequest{ProjectId: projectID.Int64()})
 	if err != nil {
 		if ctxErr := callerEnded(ctx); ctxErr != nil {
 			// The caller's context ended (a shutdown, the run's bound): the
@@ -318,7 +319,7 @@ func (c *Client) DeleteProjectData(ctx context.Context, projectID int64) (string
 // errors (see the package comment). The status message is kept: elitea-vector
 // writes it without statements or credentials. The caller's own cancellation
 // never reaches here (DeleteProjectData returns ctx.Err() first).
-func (c *Client) classifyProjectDrop(projectID int64, err error) error {
+func (c *Client) classifyProjectDrop(projectID objectids.ProjectID, err error) error {
 	code := status.Code(err)
 	message := status.Convert(err).Message()
 	switch code {
@@ -340,7 +341,7 @@ func (c *Client) classifyProjectDrop(projectID int64, err error) error {
 // personal ones) and whatever namespace label it used, in every collection. It
 // is the toolkit cleanup journal's call when a memory toolkit is deleted.
 // Idempotent. The errors are platformops's classes, like DeleteProjectData.
-func (c *Client) DeleteMemoryToolkit(ctx context.Context, projectID, toolkitID int64) error {
+func (c *Client) DeleteMemoryToolkit(ctx context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) error {
 	if c == nil {
 		return fmt.Errorf("%w: no elitea-vector client", platformops.ErrConfig)
 	}
@@ -350,8 +351,8 @@ func (c *Client) DeleteMemoryToolkit(ctx context.Context, projectID, toolkitID i
 	callCtx, cancel := context.WithTimeout(ctx, c.indexTimeout)
 	defer cancel()
 	response, err := c.vectors.DeleteMemoryToolkit(callCtx, &vectorv1.DeleteMemoryToolkitRequest{
-		ProjectId: projectID,
-		ToolkitId: toolkitID,
+		ProjectId: projectID.Int64(),
+		ToolkitId: toolkitID.Int64(),
 	})
 	if err != nil {
 		if ctxErr := callerEnded(ctx); ctxErr != nil {
@@ -367,7 +368,7 @@ func (c *Client) DeleteMemoryToolkit(ctx context.Context, projectID, toolkitID i
 // project, or (projectID 0) in every project, in every collection: what a
 // user's removal from a project (or the user's deletion) owes. Idempotent. The
 // errors are platformops's classes.
-func (c *Client) DeleteMemoryUser(ctx context.Context, projectID, userID int64) error {
+func (c *Client) DeleteMemoryUser(ctx context.Context, projectID objectids.ProjectID, userID int64) error {
 	if c == nil {
 		return fmt.Errorf("%w: no elitea-vector client", platformops.ErrConfig)
 	}
@@ -377,7 +378,7 @@ func (c *Client) DeleteMemoryUser(ctx context.Context, projectID, userID int64) 
 	callCtx, cancel := context.WithTimeout(ctx, c.indexTimeout)
 	defer cancel()
 	response, err := c.vectors.DeleteMemoryUser(callCtx, &vectorv1.DeleteMemoryUserRequest{
-		ProjectId: projectID,
+		ProjectId: projectID.Int64(),
 		UserId:    userID,
 	})
 	if err != nil {
@@ -393,7 +394,7 @@ func (c *Client) DeleteMemoryUser(ctx context.Context, projectID, userID int64) 
 // classifyMemoryDelete turns a failed memory delete into one of platformops's
 // errors, as classifyProjectDrop does; a refused certificate is logged with
 // what to fix.
-func (c *Client) classifyMemoryDelete(operation string, projectID int64, err error) error {
+func (c *Client) classifyMemoryDelete(operation string, projectID objectids.ProjectID, err error) error {
 	code := status.Code(err)
 	message := status.Convert(err).Message()
 	switch code {

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacechanges"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacehandoff"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacestore"
@@ -97,7 +98,7 @@ delete_after = clock_timestamp() - interval '1 second' WHERE project_id = $1 AND
 
 type allowAllPolicy struct{}
 
-func (allowAllPolicy) EffectivePolicy(context.Context, int64) (workspacehandoff.Policy, error) {
+func (allowAllPolicy) EffectivePolicy(context.Context, objectids.ProjectID) (workspacehandoff.Policy, error) {
 	return workspacehandoff.Policy{}, nil
 }
 

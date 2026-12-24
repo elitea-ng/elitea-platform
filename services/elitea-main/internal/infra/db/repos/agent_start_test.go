@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5"
@@ -32,13 +33,8 @@ type currentRegenerationProjectStoreStub struct {
 	options   pgx.TxOptions
 }
 
-func (stub *currentRegenerationProjectStoreStub) WithinProjectTx(
-	ctx context.Context,
-	projectID int64,
-	options pgx.TxOptions,
-	fn func(sqlExecutor) error,
-) error {
-	stub.projectID = projectID
+func (stub *currentRegenerationProjectStoreStub) WithinProjectTx(ctx context.Context, projectID objectids.ProjectID, options pgx.TxOptions, fn func(sqlExecutor) error) error {
+	stub.projectID = projectID.Int64()
 	stub.options = options
 	return fn(stub.executor)
 }
@@ -104,7 +100,7 @@ func (stub *localWorkRegenerationExecutorStub) CloudRegenerationCheck(context.Co
 
 type localWorkProjectStoreStub struct{ executor sqlExecutor }
 
-func (stub localWorkProjectStoreStub) WithinProjectTx(_ context.Context, _ int64, _ pgx.TxOptions, fn func(sqlExecutor) error) error {
+func (stub localWorkProjectStoreStub) WithinProjectTx(_ context.Context, _ objectids.ProjectID, _ pgx.TxOptions, fn func(sqlExecutor) error) error {
 	return fn(stub.executor)
 }
 

@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/skilltrust"
@@ -89,7 +90,7 @@ func TestSkillListRowsAndReadsCarryTheTrustState(t *testing.T) {
 	route := NewSkillTrustRepo(pool)
 	for id, expected := range want {
 		n, _ := strconv.ParseInt(id, 10, 64)
-		status, err := route.Get(ctx, "1", n)
+		status, err := route.Get(ctx, "1", objectids.SkillID(n))
 		if err != nil || status.State != expected.State {
 			t.Errorf("trust route %s: %+v err=%v, want %s", id, status, err, expected.State)
 		}

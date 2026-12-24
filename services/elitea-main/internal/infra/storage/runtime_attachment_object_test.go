@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"google.golang.org/grpc/codes"
 
@@ -25,21 +26,9 @@ import (
 // tests differ only in which key they ASK for.
 const attachmentTestConversation = "5f5a1ad4-2b30-4a54-9b7f-2d05a0d3f6c1"
 
-type attachmentObjectSourceFunc func(
-	context.Context,
-	int64,
-	string,
-	string,
-	int64,
-) (AttachmentObjectRecord, error)
+type attachmentObjectSourceFunc func(context.Context, objectids.ProjectID, string, string, int64) (AttachmentObjectRecord, error)
 
-func (f attachmentObjectSourceFunc) ReadAttachmentObject(
-	ctx context.Context,
-	projectID int64,
-	bucket string,
-	name string,
-	maxBytes int64,
-) (AttachmentObjectRecord, error) {
+func (f attachmentObjectSourceFunc) ReadAttachmentObject(ctx context.Context, projectID objectids.ProjectID, bucket string, name string, maxBytes int64) (AttachmentObjectRecord, error) {
 	return f(ctx, projectID, bucket, name, maxBytes)
 }
 
@@ -60,10 +49,8 @@ func TestAttachmentObjectRouteServesTheClaimedConversationsFile(t *testing.T) {
 	server := newAttachmentObjectTestServer(
 		t,
 		attachmentTestAuthorizer(t, 4242, attachmentTestConversation),
-		attachmentObjectSourceFunc(func(
-			_ context.Context, projectID int64, bucket, name string, maxBytes int64,
-		) (AttachmentObjectRecord, error) {
-			sawProject, sawBucket, sawName, sawMaxBytes = projectID, bucket, name, maxBytes
+		attachmentObjectSourceFunc(func(_ context.Context, projectID objectids.ProjectID, bucket string, name string, maxBytes int64) (AttachmentObjectRecord, error) {
+			sawProject, sawBucket, sawName, sawMaxBytes = projectID.Int64(), bucket, name, maxBytes
 			return AttachmentObjectRecord{
 				Bucket:     bucket,
 				Name:       name,
@@ -130,9 +117,7 @@ func TestAttachmentObjectRouteRefusesAnIndexClaim(t *testing.T) {
 	server := newAttachmentObjectTestServer(
 		t,
 		repository,
-		attachmentObjectSourceFunc(func(
-			context.Context, int64, string, string, int64,
-		) (AttachmentObjectRecord, error) {
+		attachmentObjectSourceFunc(func(context.Context, objectids.ProjectID, string, string, int64) (AttachmentObjectRecord, error) {
 			t.Fatal("an index claim must not reach object storage")
 			return AttachmentObjectRecord{}, nil
 		}),
@@ -178,9 +163,7 @@ func TestAttachmentObjectRouteRefusesACrossConversationObject(t *testing.T) {
 		server := newAttachmentObjectTestServer(
 			t,
 			attachmentTestAuthorizer(t, 4242, attachmentTestConversation),
-			attachmentObjectSourceFunc(func(
-				context.Context, int64, string, string, int64,
-			) (AttachmentObjectRecord, error) {
+			attachmentObjectSourceFunc(func(context.Context, objectids.ProjectID, string, string, int64) (AttachmentObjectRecord, error) {
 				t.Fatalf("a key outside the claim's conversation must not be opened: %q", key)
 				return AttachmentObjectRecord{}, nil
 			}),
@@ -264,9 +247,7 @@ func TestAttachmentObjectRouteRefusesWhatItCannotServeAsText(t *testing.T) {
 			server := newAttachmentObjectTestServer(
 				t,
 				attachmentTestAuthorizer(t, 4242, attachmentTestConversation),
-				attachmentObjectSourceFunc(func(
-					context.Context, int64, string, string, int64,
-				) (AttachmentObjectRecord, error) {
+				attachmentObjectSourceFunc(func(context.Context, objectids.ProjectID, string, string, int64) (AttachmentObjectRecord, error) {
 					return testCase.record, nil
 				}),
 			)
@@ -294,9 +275,7 @@ func TestAttachmentObjectRouteMapsSourceFailuresToDistinctStatuses(t *testing.T)
 		server := newAttachmentObjectTestServer(
 			t,
 			attachmentTestAuthorizer(t, 4242, attachmentTestConversation),
-			attachmentObjectSourceFunc(func(
-				context.Context, int64, string, string, int64,
-			) (AttachmentObjectRecord, error) {
+			attachmentObjectSourceFunc(func(context.Context, objectids.ProjectID, string, string, int64) (AttachmentObjectRecord, error) {
 				return AttachmentObjectRecord{}, failure
 			}),
 		)
@@ -320,9 +299,7 @@ func TestAttachmentObjectRouteRequiresTheClaimBeforeAnythingElse(t *testing.T) {
 	server := newAttachmentObjectTestServer(
 		t,
 		attachmentTestAuthorizer(t, 4242, attachmentTestConversation),
-		attachmentObjectSourceFunc(func(
-			context.Context, int64, string, string, int64,
-		) (AttachmentObjectRecord, error) {
+		attachmentObjectSourceFunc(func(context.Context, objectids.ProjectID, string, string, int64) (AttachmentObjectRecord, error) {
 			t.Fatal("an unauthenticated request must not reach object storage")
 			return AttachmentObjectRecord{}, nil
 		}),
@@ -349,9 +326,7 @@ func TestAttachmentObjectRouteRefusesAConversationlessClaim(t *testing.T) {
 		server := newAttachmentObjectTestServer(
 			t,
 			attachmentTestAuthorizer(t, 4242, conversation),
-			attachmentObjectSourceFunc(func(
-				context.Context, int64, string, string, int64,
-			) (AttachmentObjectRecord, error) {
+			attachmentObjectSourceFunc(func(context.Context, objectids.ProjectID, string, string, int64) (AttachmentObjectRecord, error) {
 				t.Fatal("a claim with no canonical conversation must not open an object")
 				return AttachmentObjectRecord{}, nil
 			}),
@@ -443,7 +418,7 @@ func attachmentTestAuthorizer(
 		require.Equal(t, "execution-1", claim.ExecutionID)
 		require.EqualValues(t, 1, claim.Generation)
 		return RuntimeContextAuthorization{
-			ResourceProjectID: projectID,
+			ResourceProjectID: objectids.ProjectID(projectID),
 			ActorID:           "17",
 			Initiator:         runtimeContextInitiatorUser,
 			ConversationID:    conversationID,

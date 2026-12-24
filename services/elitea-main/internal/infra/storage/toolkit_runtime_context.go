@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitcalltool"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialuse"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpoauth"
@@ -89,7 +90,7 @@ func (m *CurrentConfigurationsMaterializer) resolveMCPTokenReference(
 		return nil, err
 	}
 	// The credential inventory's last use (ADR-0044 decision 5).
-	credentialuse.Default().Touch(credentialuse.KindMCPOAuthToken, reference, int64(binding.ProjectID))
+	credentialuse.Default().Touch(credentialuse.KindMCPOAuthToken, reference, objectids.ProjectIDFromInt64(int64(binding.ProjectID)))
 	if !strings.EqualFold(token.TokenType, "Bearer") {
 		return nil, mcpoauth.ErrTokenUnavailable
 	}

@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/localturn"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/unattended"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacestore"
@@ -93,7 +94,7 @@ LIMIT 1`, schema), conversationUUID, actorUserID, participantID).
 // StartLocalTurn opens the execution, or replays the one this caller already
 // opened for the same question.
 func (r *LocalTurnsRepo) StartLocalTurn(ctx context.Context, record localturn.StartRecord) (localturn.StartedTurn, error) {
-	schema, err := tenantSchema(strconv.FormatInt(record.ProjectID, 10))
+	schema, err := tenantSchema(strconv.FormatInt(record.ProjectID.Int64(), 10))
 	if err != nil {
 		return localturn.StartedTurn{}, localturn.ErrInvalid
 	}
@@ -123,13 +124,13 @@ func (r *LocalTurnsRepo) StartLocalTurn(ctx context.Context, record localturn.St
 	if err := refuseLocalTurnWhileHandedOff(ctx, tx, record.ProjectID, record.ConversationUUID); err != nil {
 		return localturn.StartedTurn{}, err
 	}
-	applicationID, versionID, err := readLocalTurnAgent(ctx, tx, schema, target.conversationID, target.targetID, record.ProjectID)
+	applicationID, versionID, err := readLocalTurnAgent(ctx, tx, schema, target.conversationID, target.targetID, record.ProjectID.Int64())
 	if err != nil {
 		return localturn.StartedTurn{}, err
 	}
 	actor := strconv.FormatInt(record.ActorUserID, 10)
 	// Where the agent runs, pinned like its version (ADR-0050 decision 7f).
-	executor, err := localTurnExecutor(ctx, tx, schema, target.conversationID, target.targetID)
+	executor, err := localTurnExecutor(ctx, tx, schema, objectids.ConversationIDFromInt64(target.conversationID), target.targetID)
 	if err != nil {
 		return localturn.StartedTurn{}, err
 	}
@@ -288,7 +289,7 @@ UPDATE elitea_runtime.local_turn_executions SET memories_used = $2 WHERE executi
 
 // CommitLocalTurn writes the finished turn, once per execution.
 func (r *LocalTurnsRepo) CommitLocalTurn(ctx context.Context, record localturn.CommitRecord) (localturn.CommittedTurn, error) {
-	schema, err := tenantSchema(strconv.FormatInt(record.ProjectID, 10))
+	schema, err := tenantSchema(strconv.FormatInt(record.ProjectID.Int64(), 10))
 	if err != nil {
 		return localturn.CommittedTurn{}, localturn.ErrInvalid
 	}
@@ -523,7 +524,7 @@ RETURNING committed_at`, record.ExecutionID, record.Digest[:]).Scan(&turn.Commit
 	// The turn's answered questions in the approval ledger, and the chain's
 	// end (ADR-0045 decisions 3 and 4), with the commit.
 	if err := recordLocalTurnExchanges(ctx, tx, record, localTurnLedgerScope{
-		projectID: record.ProjectID, actorID: strconv.FormatInt(record.ActorUserID, 10),
+		projectID: record.ProjectID.Int64(), actorID: strconv.FormatInt(record.ActorUserID, 10),
 		conversationUUID: turn.ConversationUUID, responseMessageID: turn.ResponseMessageID,
 	}); err != nil {
 		return localturn.CommittedTurn{}, err
@@ -687,9 +688,12 @@ var _ localturn.BindingStore = (*LocalTurnsRepo)(nil)
 // PINNED at start (readLocalTurnAgent). A model turn, or one whose
 // participant was an agent of another project, answers 0/0.
 func (r *LocalTurnsRepo) ReadLocalTurnBinding(
-	ctx context.Context, projectID, actorUserID int64, executionID string,
+	ctx context.Context,
+	projectID objectids.ProjectID,
+	actorUserID int64,
+	executionID string,
 ) (localturn.StoredBinding, error) {
-	if _, err := tenantSchema(strconv.FormatInt(projectID, 10)); err != nil {
+	if _, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10)); err != nil {
 		return localturn.StoredBinding{}, localturn.ErrInvalid
 	}
 	var (
@@ -711,7 +715,7 @@ WHERE execution_id = $1 AND project_id = $2 AND actor_id = $3`,
 		return localturn.StoredBinding{}, fmt.Errorf("local turn: read binding: %w", err)
 	}
 	if applicationID != nil && versionID != nil {
-		binding.ApplicationID, binding.VersionID = *applicationID, *versionID
+		binding.ApplicationID, binding.VersionID = objectids.ApplicationIDFromInt64(*applicationID), objectids.ApplicationVersionIDFromInt64(*versionID)
 	}
 	return binding, nil
 }
@@ -810,7 +814,7 @@ VALUES ($1, $2, $3, $4, $5)`,
 
 // refuseLocalTurnWhileHandedOff answers ErrThreadExecutorIsCloud unless the
 // desktop owns the thread (state LOCAL, or no handoff row).
-func refuseLocalTurnWhileHandedOff(ctx context.Context, tx pgx.Tx, projectID int64, conversationUUID string) error {
+func refuseLocalTurnWhileHandedOff(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, conversationUUID string) error {
 	state, err := workspaceThreadState(ctx, tx, projectID, conversationUUID)
 	if err != nil {
 		return err
@@ -890,7 +894,7 @@ func recordLocalTurnApprovalEntry(
 		digest = "sha256:" + call.ArgumentsSHA256
 	}
 	entry := approvalEntry{
-		ProjectID: turn.projectID, ExecutionID: executionID, ResponseMessageID: turn.responseMessageID,
+		ProjectID: objectids.ProjectIDFromInt64(turn.projectID), ExecutionID: executionID, ResponseMessageID: turn.responseMessageID,
 		ConversationUUID: turn.conversationUUID, InterruptID: interruptID, Path: approvalPathDesktop,
 		Phase: phase, Outcome: outcome, TriggerOrigin: "manual",
 		Call: approvalCall{GuardrailType: "sensitive_tool", ToolName: call.ToolName, ToolkitName: call.ToolkitName,

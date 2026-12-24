@@ -8,6 +8,7 @@ import (
 	"math"
 	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codeplatform"
 	code "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codesandbox"
 	runtime "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
@@ -67,7 +68,7 @@ WHERE execution_id=$1 AND activation_sha256=$2 FOR UPDATE`, j.ExecutionID, j.Act
 	if err != nil {
 		return 0, 0, domain.ErrUnavailable
 	}
-	if tenant != j.TenantID || uint64(original) != j.OriginalGeneration || !bytes.Equal(prepared, j.PreparedRequest[:]) || !bytes.Equal(policy, j.Policy[:]) || runtime != j.RuntimeID || project != j.ProjectID || actor != j.ActorID || uint64(maxCalls) != j.MaxCalls || uint64(maxBytes) != j.MaxTotalBytes || last < 0 || total < 0 || uint64(last) > j.MaxCalls || uint64(total) > j.MaxTotalBytes {
+	if tenant != j.TenantID || uint64(original) != j.OriginalGeneration || !bytes.Equal(prepared, j.PreparedRequest[:]) || !bytes.Equal(policy, j.Policy[:]) || runtime != j.RuntimeID || objectids.ProjectIDFromInt64(project) != j.ProjectID || actor != j.ActorID || uint64(maxCalls) != j.MaxCalls || uint64(maxBytes) != j.MaxTotalBytes || last < 0 || total < 0 || uint64(last) > j.MaxCalls || uint64(total) > j.MaxTotalBytes {
 		return 0, 0, domain.ErrConflict
 	}
 	return uint64(last), uint64(total), nil
@@ -407,7 +408,7 @@ FOR SHARE OF i,v,b,j`, execution, int64(generation), dispatch).Scan(&result.Orig
 		}
 		result.CompiledExecute = &storage.OriginalCompiledCodeExecute{Binding: selected, DescriptorSHA256: *saved[1], SnapshotKeySHA256: key, DependencyBundleSHA256: selectedBundle}
 	}
-	registered := storage.RegisteredCodeIntent{Binding: result.Binding, PreparedFingerprint: result.PreparedFingerprint, Compiled: compiled, CompiledExecute: result.CompiledExecute, Original: storage.OriginalCodeVisit{TenantID: original.Tenant, ResourceProjectID: original.Project, SourceSHA256: original.PreWorkspace.SourceSHA256, ImageDigest: original.PreWorkspace.ImageDigest, PolicyRevision: original.PreWorkspace.PolicyRevision}}
+	registered := storage.RegisteredCodeIntent{Binding: result.Binding, PreparedFingerprint: result.PreparedFingerprint, Compiled: compiled, CompiledExecute: result.CompiledExecute, Original: storage.OriginalCodeVisit{TenantID: original.Tenant, ResourceProjectID: objectids.ProjectIDFromInt64(original.Project), SourceSHA256: original.PreWorkspace.SourceSHA256, ImageDigest: original.PreWorkspace.ImageDigest, PolicyRevision: original.PreWorkspace.PolicyRevision}}
 	brokerBinding := storage.RegisteredCodeBrokerBinding{PreparedSHA256: rawSHA, PreparedFingerprint: result.PreparedFingerprint, DependencyBundleSHA256: bundle, Broker: result.Broker}
 	if storage.VerifyCodeBrokerRequestIdentity(registered, brokerBinding, result.CompiledExecute) != nil {
 		return storage.CodeCallOriginalIntent{}, domain.ErrConflict

@@ -26,6 +26,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialbroker/epoch"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentidentity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/mandate"
@@ -214,7 +215,7 @@ WHERE id = $1::uuid`, id)
 // ActiveForDefinition reads the active binding of one agent version. A
 // binding whose external identity is missing or not active answers with
 // State BindingSuspended (agentidentity.BindingReader, #1151).
-func (s *AgentIdentityBindings) ActiveForDefinition(ctx context.Context, tenantProjectID, versionID int64, digest [32]byte) (agentidentity.AgentIdentityBinding, error) {
+func (s *AgentIdentityBindings) ActiveForDefinition(ctx context.Context, tenantProjectID objectids.ProjectID, versionID objectids.ApplicationVersionID, digest [32]byte) (agentidentity.AgentIdentityBinding, error) {
 	if err := s.ready(); err != nil {
 		return agentidentity.AgentIdentityBinding{}, err
 	}

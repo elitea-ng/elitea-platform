@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 	"github.com/jackc/pgx/v5"
@@ -295,7 +296,7 @@ func TestValidateCurrentApplicationNestingPropagatesQueryFailure(t *testing.T) {
 type compositionFixture map[int64]applicationcomposition.Version
 
 func (f compositionFixture) Version(_ context.Context, id applicationcomposition.Identity) (applicationcomposition.Version, bool, error) {
-	version, ok := f[id.VersionID]
+	version, ok := f[id.VersionID.Int64()]
 	return version, ok, nil
 }
 
@@ -306,7 +307,7 @@ func TestFilterCurrentAdhocApplicationNestingOffersOnlyWhatFitsBelowTheChatModel
 		version := applicationcomposition.Version{Kind: applicationcomposition.KindAgent, Name: name}
 		for _, n := range attached {
 			version.Attachments = append(version.Attachments, applicationcomposition.Attachment{
-				Identity: applicationcomposition.Identity{ApplicationID: 100 + n, VersionID: n},
+				Identity: applicationcomposition.Identity{ApplicationID: objectids.ApplicationID(100 + n), VersionID: objectids.ApplicationVersionID(n)},
 			})
 		}
 		return version
@@ -337,3 +338,6 @@ func TestFilterCurrentAdhocApplicationNestingOffersOnlyWhatFitsBelowTheChatModel
 		t.Fatalf("filtered=%s", filtered)
 	}
 }
+
+var _ currentApplicationNestingQuerier = pgxExecutor{}
+var _ currentApplicationNestingQuerier = (*sqlcgen.Queries)(nil)

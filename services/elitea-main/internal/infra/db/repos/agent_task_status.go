@@ -48,7 +48,7 @@ func (repository *CurrentAgentTaskStatusRepository) ReadCurrentAgentTaskState(
 	if repository == nil || repository.projects == nil || request.Validate() != nil {
 		return agentexecutionapp.CurrentAgentTaskState{}, agentexecutionapp.ErrInvalidCurrentAgentTaskStatus
 	}
-	projectID, valid := currentAgentDatabaseID(request.ProjectID)
+	projectID, valid := currentAgentDatabaseID(request.ProjectID.Int64())
 	if !valid {
 		return agentexecutionapp.CurrentAgentTaskState{}, agentexecutionapp.ErrInvalidCurrentAgentTaskStatus
 	}

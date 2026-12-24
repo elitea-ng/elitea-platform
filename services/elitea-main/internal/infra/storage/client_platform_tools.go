@@ -55,7 +55,7 @@ type clientPlatformProjection struct {
 // platform servers of one frozen version; it reads nothing when the version
 // has none.
 func (service *ClientApplicationVersionService) clientPlatformProjectionFor(
-	ctx context.Context, projectID int64, frozen json.RawMessage,
+	ctx context.Context, projectID objectids.ProjectID, frozen json.RawMessage,
 ) (clientPlatformProjection, error) {
 	tools, err := decodeClientTools(frozen)
 	if err != nil {
@@ -82,7 +82,7 @@ func (service *ClientApplicationVersionService) clientPlatformProjectionFor(
 	if service.platformTools != nil {
 		projection.tools = make(map[string][]ClientPlatformTool, len(types))
 		for _, toolType := range types {
-			listed, err := service.platformTools.PlatformTools(ctx, objectids.ProjectIDFromInt64(projectID), toolType)
+			listed, err := service.platformTools.PlatformTools(ctx, projectID, toolType)
 			if err != nil {
 				return clientPlatformProjection{}, err
 			}

@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func TestCurrentSocialFeedbacksRepositoryInsertsIntoSharedCentryTable(t *testing.T) {
@@ -45,7 +47,7 @@ func TestCurrentSocialFeedbacksRepositoryInsertsIntoSharedCentryTable(t *testing
 		strings.Contains(normalizedSQL, "p_") {
 		t.Fatalf("unexpected feedback SQL: %s", normalizedSQL)
 	}
-	if len(call.args) != 6 || call.args[5] != int64(7) ||
+	if len(call.args) != 6 || call.args[5] != objectids.ProjectID(7) ||
 		call.args[0] != int64(41) ||
 		call.args[1] != &referrer ||
 		call.args[2] != "current feedback" ||
@@ -119,7 +121,7 @@ func TestCurrentSocialFeedbacksRepositoryRejectsInvalidInputsBeforeSQL(t *testin
 			if _, err := repository.CreateCurrentFeedback(
 				test.ctx,
 				test.userID,
-				test.projectID,
+				objectids.ProjectID(test.projectID),
 				"feedback",
 				test.rating,
 				nil,
@@ -188,7 +190,7 @@ func TestCurrentSocialFeedbacksRepositoryListUsesOneConstantOrderedStatement(t *
 			!strings.Contains(normalized, "project_id = $1 AND user_id = $2") {
 			t.Fatalf("unexpected list SQL: %s", normalized)
 		}
-		if len(call.args) != 5 || call.args[0] != int64(7) || call.args[1] != int64(41) ||
+		if len(call.args) != 5 || call.args[0] != objectids.ProjectID(7) || call.args[1] != int64(41) ||
 			call.args[2] != true || call.args[3] != 10 || call.args[4] != 0 {
 			t.Fatalf("list args=%#v", call.args)
 		}

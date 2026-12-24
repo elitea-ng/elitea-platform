@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/jackc/pgx/v5"
@@ -22,7 +23,7 @@ import (
 // type per query — this is the one place that model is mapped from.
 type BucketRow struct {
 	ID            int64
-	ProjectID     int64
+	ProjectID     objectids.ProjectID
 	Name          string
 	DisplayName   string
 	BucketType    string
@@ -38,7 +39,7 @@ type BucketRow struct {
 func bucketRowFromModel(row sqlcgen.EliteaStorageBucket) BucketRow {
 	return BucketRow{
 		ID:            row.ID,
-		ProjectID:     row.ProjectID,
+		ProjectID:     objectids.ProjectIDFromInt64(row.ProjectID),
 		Name:          row.Name,
 		DisplayName:   row.DisplayName,
 		BucketType:    row.BucketType,
@@ -69,7 +70,7 @@ func fromTimestamptz(t pgtype.Timestamptz) *time.Time {
 
 // NewBucketInput is the set of caller-supplied fields for CreateBucket.
 type NewBucketInput struct {
-	ProjectID     int64
+	ProjectID     objectids.ProjectID
 	Name          string
 	DisplayName   string
 	BucketType    string
@@ -122,8 +123,8 @@ func newArtifactBucketsRepository(queries artifactBucketQueries) (*ArtifactBucke
 	return &ArtifactBucketsRepository{queries: queries}, nil
 }
 
-func (r *ArtifactBucketsRepository) ListBuckets(ctx context.Context, projectID int64) ([]BucketRow, error) {
-	rows, err := r.queries.ListArtifactBuckets(ctx, projectID)
+func (r *ArtifactBucketsRepository) ListBuckets(ctx context.Context, projectID objectids.ProjectID) ([]BucketRow, error) {
+	rows, err := r.queries.ListArtifactBuckets(ctx, projectID.Int64())
 	if err != nil {
 		return nil, fmt.Errorf("list artifact buckets: %w", err)
 	}
@@ -138,8 +139,8 @@ func (r *ArtifactBucketsRepository) ListBuckets(ctx context.Context, projectID i
 // unlike ListBuckets it includes the hidden workspace bucket (#3530), so the
 // objects in it are purged with the rest and the step that counts what is left
 // (CountProjectBucketsForTeardown) agrees with what was purged.
-func (r *ArtifactBucketsRepository) ListBucketsForTeardown(ctx context.Context, projectID int64) ([]BucketRow, error) {
-	rows, err := r.queries.ListProjectBucketsForTeardown(ctx, projectID)
+func (r *ArtifactBucketsRepository) ListBucketsForTeardown(ctx context.Context, projectID objectids.ProjectID) ([]BucketRow, error) {
+	rows, err := r.queries.ListProjectBucketsForTeardown(ctx, projectID.Int64())
 	if err != nil {
 		return nil, fmt.Errorf("list project buckets for teardown: %w", err)
 	}
@@ -150,9 +151,9 @@ func (r *ArtifactBucketsRepository) ListBucketsForTeardown(ctx context.Context, 
 	return result, nil
 }
 
-func (r *ArtifactBucketsRepository) GetBucket(ctx context.Context, projectID int64, name string) (BucketRow, error) {
+func (r *ArtifactBucketsRepository) GetBucket(ctx context.Context, projectID objectids.ProjectID, name string) (BucketRow, error) {
 	row, err := r.queries.GetArtifactBucket(ctx, sqlcgen.GetArtifactBucketParams{
-		ProjectID: projectID,
+		ProjectID: projectID.Int64(),
 		Name:      name,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -191,7 +192,7 @@ func (r *ArtifactBucketsRepository) CreateBucket(ctx context.Context, input NewB
 		return BucketRow{}, fmt.Errorf("%w: reserved bucket name", storage.ErrInvalidKey)
 	}
 	row, err := r.queries.CreateArtifactBucket(ctx, sqlcgen.CreateArtifactBucketParams{
-		ProjectID:     input.ProjectID,
+		ProjectID:     input.ProjectID.Int64(),
 		Name:          input.Name,
 		DisplayName:   input.DisplayName,
 		BucketType:    input.BucketType,
@@ -339,7 +340,7 @@ const hiddenBucketSQL = `(bucket_type = 'workspace' OR (bucket_type = 'system' A
 // workspace bucket (ADR-0034 decision 3) or the internal index result bucket
 // (#2167). Every artifact gate asks it before the access list, so a hidden
 // bucket answers 404 whatever it is called.
-func (r *ArtifactBucketsRepository) IsWorkspaceBucket(ctx context.Context, projectID int64, name string) (bool, error) {
+func (r *ArtifactBucketsRepository) IsWorkspaceBucket(ctx context.Context, projectID objectids.ProjectID, name string) (bool, error) {
 	if r.pool == nil {
 		return false, nil
 	}

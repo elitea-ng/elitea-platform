@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
@@ -159,7 +160,7 @@ func (r *AgentExecutionJobsRepository) AdmitAgentExecution(
 			turn.ProjectID > math.MaxInt32 ||
 			turn.TargetParticipantID > math.MaxInt32 ||
 			turn.ApplicationID > math.MaxInt32 || turn.ApplicationVersionID > math.MaxInt32 ||
-			turn.ProjectID != resourceProjectIDUnchecked(admission.Record.Job.ResourceProjectID) ||
+			turn.ProjectID != objectids.ProjectIDFromInt64(resourceProjectIDUnchecked(admission.Record.Job.ResourceProjectID)) ||
 			turn.ResponseMessageID != admission.Binding.ClientMessageID ||
 			turn.ConversationUUID != admission.Binding.ClientStreamID {
 			return executionapp.AdmissionOutcome{}, executionapp.ErrInvalidAdmission
@@ -171,7 +172,7 @@ func (r *AgentExecutionJobsRepository) AdmitAgentExecution(
 			admission.Record.Job.CapabilityID != executiondomain.AgentAdhocCapability ||
 			turn.Validate() != nil || turn.ProjectID > math.MaxInt32 ||
 			turn.TargetParticipantID > math.MaxInt32 ||
-			turn.ProjectID != resourceProjectIDUnchecked(admission.Record.Job.ResourceProjectID) ||
+			turn.ProjectID != objectids.ProjectIDFromInt64(resourceProjectIDUnchecked(admission.Record.Job.ResourceProjectID)) ||
 			turn.ResponseMessageID != admission.Binding.ClientMessageID ||
 			turn.ConversationUUID != admission.Binding.ClientStreamID {
 			return executionapp.AdmissionOutcome{}, executionapp.ErrInvalidAdmission
@@ -182,7 +183,7 @@ func (r *AgentExecutionJobsRepository) AdmitAgentExecution(
 		if admission.CurrentContinueTurn != nil || turn.Validate() != nil || turn.ProjectID > math.MaxInt32 ||
 			turn.TargetParticipantID > math.MaxInt32 ||
 			turn.ApplicationID > math.MaxInt32 || turn.ApplicationVersionID > math.MaxInt32 ||
-			turn.ProjectID != resourceProjectIDUnchecked(admission.Record.Job.ResourceProjectID) ||
+			turn.ProjectID != objectids.ProjectIDFromInt64(resourceProjectIDUnchecked(admission.Record.Job.ResourceProjectID)) ||
 			turn.ResponseMessageID != admission.Binding.ClientMessageID ||
 			turn.ConversationUUID != admission.Binding.ClientStreamID ||
 			turn.ExecutionGeneration != admission.Binding.ClientExecutionGeneration ||
@@ -196,7 +197,7 @@ func (r *AgentExecutionJobsRepository) AdmitAgentExecution(
 		if turn.Validate() != nil || turn.ProjectID > math.MaxInt32 ||
 			turn.TargetParticipantID > math.MaxInt32 ||
 			turn.ApplicationID > math.MaxInt32 || turn.ApplicationVersionID > math.MaxInt32 ||
-			turn.ProjectID != resourceProjectIDUnchecked(admission.Record.Job.ResourceProjectID) ||
+			turn.ProjectID != objectids.ProjectIDFromInt64(resourceProjectIDUnchecked(admission.Record.Job.ResourceProjectID)) ||
 			turn.ProjectionResponseID() != admission.Binding.ClientMessageID ||
 			turn.ConversationUUID != admission.Binding.ClientStreamID ||
 			turn.ExecutionGeneration != admission.Binding.ClientExecutionGeneration ||
@@ -210,7 +211,7 @@ func (r *AgentExecutionJobsRepository) AdmitAgentExecution(
 		turn := admission.CurrentFanoutWakeTurn
 		if admission.CurrentTurn != nil || admission.CurrentAdhocTurn != nil || admission.CurrentRegenerateTurn != nil ||
 			admission.CurrentContinueTurn != nil || turn.Validate() != nil || turn.ProjectID > math.MaxInt32 ||
-			turn.ProjectID != resourceProjectIDUnchecked(admission.Record.Job.ResourceProjectID) ||
+			turn.ProjectID != objectids.ProjectIDFromInt64(resourceProjectIDUnchecked(admission.Record.Job.ResourceProjectID)) ||
 			admission.Record.IdempotencyKey != agentexecutionapp.FanoutWakeIdempotencyKey(turn.ResponseMessageID, turn.DecisionRevision) ||
 			turn.ResponseMessageID != admission.Binding.ClientMessageID ||
 			turn.ConversationUUID != admission.Binding.ClientStreamID ||
@@ -225,7 +226,7 @@ func (r *AgentExecutionJobsRepository) AdmitAgentExecution(
 			admission.CurrentContinueTurn != nil || admission.CurrentFanoutWakeTurn != nil ||
 			admission.HandoffCompletion != nil || admission.CloudThread || admission.Unattended != nil ||
 			turn.Validate() != nil || turn.ProjectID > math.MaxInt32 ||
-			turn.ProjectID != resourceProjectIDUnchecked(admission.Record.Job.ResourceProjectID) ||
+			turn.ProjectID != objectids.ProjectIDFromInt64(resourceProjectIDUnchecked(admission.Record.Job.ResourceProjectID)) ||
 			admission.Record.IdempotencyKey != agentexecutionapp.IdleCompactionIdempotencyKey(turn.SourceExecutionID) ||
 			turn.ResponseMessageID != admission.Binding.ClientMessageID ||
 			turn.ConversationUUID != admission.Binding.ClientStreamID ||
@@ -492,7 +493,7 @@ func (r *AgentExecutionJobsRepository) materializeAgentAdmission(
 	txQueries := sqlcgen.New(tx)
 	// The send a continue turn completed in this transaction.
 	var completedHandoff *workspacehandoff.Handoff
-	currentProjectID := int64(0)
+	currentProjectID := objectids.ProjectID(0)
 	if admission.CurrentTurn != nil {
 		currentProjectID = admission.CurrentTurn.ProjectID
 	} else if admission.CurrentAdhocTurn != nil {
@@ -510,7 +511,7 @@ func (r *AgentExecutionJobsRepository) materializeAgentAdmission(
 		if err := tenant.BindProject(
 			ctx,
 			tx,
-			tenant.Project{ID: currentProjectID},
+			tenant.Project{ID: currentProjectID.Int64()},
 		); err != nil {
 			return executionapp.AdmissionOutcome{}, nil, fmt.Errorf("bind current agent project: %w", err)
 		}
@@ -619,7 +620,7 @@ func (r *AgentExecutionJobsRepository) materializeAgentAdmission(
 	if err := insertRuntimeInputBundle(
 		ctx,
 		txQueries,
-		int32(resourceProject),
+		objectids.ProjectIDFromInt64(int64(int32(resourceProject))),
 		admission.Record,
 		timing.AdmittedAt,
 	); err != nil {
@@ -646,7 +647,7 @@ func (r *AgentExecutionJobsRepository) materializeAgentAdmission(
 			AdmittedAt:          timestamp(timing.AdmittedAt),
 			TriggerOrigin:       admission.Record.Job.TriggerOrigin.Stored(),
 			// A nil list is NULL, which the statement's COALESCE stores as '{}'.
-			MemoryToolkitIds: admission.MemoryToolkitIDs,
+			MemoryToolkitIds: rawIDs(admission.MemoryToolkitIDs),
 		},
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -942,7 +943,7 @@ ON CONFLICT (root_execution_id) DO NOTHING`,
 	// The unattended chain (ADR-0045 decision 4): the chain's first run, or
 	// the continuation's chain check, in this transaction. A refused
 	// continuation admits nothing.
-	if err := admitAgentChain(ctx, tx, admission, projectionProject); err != nil {
+	if err := admitAgentChain(ctx, tx, admission, objectids.ProjectIDFromInt64(projectionProject)); err != nil {
 		return executionapp.AdmissionOutcome{}, nil, err
 	}
 	// The send's continue turn runs from here: CLOUD_IDLE -> CLOUD_RUNNING
@@ -976,7 +977,7 @@ ON CONFLICT (root_execution_id) DO NOTHING`,
 	); err != nil {
 		return executionapp.AdmissionOutcome{}, nil, fmt.Errorf("insert agent command outbox: %w", err)
 	}
-	facts := recordFacts(admission.Record, timing.AdmittedAt, agentApplicationVersionID(admission))
+	facts := recordFacts(admission.Record, timing.AdmittedAt, objectids.ApplicationVersionIDFromInt64(agentApplicationVersionID(admission)))
 	facts.applicationID, facts.governed = admission.ApplicationID(), admission.GovernedCredentials
 	if facts.applicationVersionID > 0 {
 		facts.bindingVersionID = admission.BindingVersionID
@@ -1055,15 +1056,15 @@ func resetCurrentAgentResponse(
 	if !ok {
 		return executionapp.ErrInvalidAdmission
 	}
-	applicationID, ok := narrowRowID(turn.ApplicationID)
+	applicationID, ok := narrowRowID(turn.ApplicationID.Int64())
 	if !ok {
 		return executionapp.ErrInvalidAdmission
 	}
-	applicationVersionID, ok := narrowRowID(turn.ApplicationVersionID)
+	applicationVersionID, ok := narrowRowID(turn.ApplicationVersionID.Int64())
 	if !ok {
 		return executionapp.ErrInvalidAdmission
 	}
-	projectID, ok := narrowRowID(turn.ProjectID)
+	projectID, ok := narrowRowID(turn.ProjectID.Int64())
 	if !ok {
 		return executionapp.ErrInvalidAdmission
 	}
@@ -1249,7 +1250,7 @@ func resumeCurrentAgentHITLRow(
 	fail := func(err error) (sqlcgen.ResumeCurrentAgentHITLRow, error) {
 		return sqlcgen.ResumeCurrentAgentHITLRow{}, err
 	}
-	projectID, projectIDValid := currentAgentDatabaseID(turn.ProjectID)
+	projectID, projectIDValid := currentAgentDatabaseID(turn.ProjectID.Int64())
 	targetParticipantID, targetParticipantIDValid := currentAgentDatabaseID(turn.TargetParticipantID)
 	if !projectIDValid || !targetParticipantIDValid {
 		return fail(executionapp.ErrInvalidAdmission)
@@ -1257,8 +1258,8 @@ func resumeCurrentAgentHITLRow(
 	var applicationID, applicationVersionID int32
 	if turn.Kind == agentexecutionapp.CurrentRegenerationApplication {
 		var applicationIDValid, applicationVersionIDValid bool
-		applicationID, applicationIDValid = currentAgentDatabaseID(turn.ApplicationID)
-		applicationVersionID, applicationVersionIDValid = currentAgentDatabaseID(turn.ApplicationVersionID)
+		applicationID, applicationIDValid = currentAgentDatabaseID(turn.ApplicationID.Int64())
+		applicationVersionID, applicationVersionIDValid = currentAgentDatabaseID(turn.ApplicationVersionID.Int64())
 		if !applicationIDValid || !applicationVersionIDValid {
 			return fail(executionapp.ErrInvalidAdmission)
 		}
@@ -1278,13 +1279,13 @@ func resumeCurrentAgentHITLRow(
 	row, err := queries.ResumeCurrentAgentHITL(
 		ctx,
 		sqlcgen.ResumeCurrentAgentHITLParams{
-			ActorUserID: turn.ActorUserID, TargetParticipantID: targetParticipantID,
+			ActorUserID: turn.ActorUserID, TargetParticipantID: int32(targetParticipantID),
 			ConversationUuid: conversationUUID, QuestionID: questionID,
 			ResponseMessageID: responseMessageID, ContinuationKind: string(turn.Kind),
 			ApplicationID: applicationID, ApplicationVersionID: applicationVersionID,
 			ExecutionGeneration: turn.ExecutionGeneration, ThreadID: turn.ThreadID,
 			HitlDecisions: []byte(turn.HITLDecisions),
-			ExecutionID:   executionID, ProjectID: projectID,
+			ExecutionID:   executionID, ProjectID: int32(projectID),
 		},
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -1308,7 +1309,7 @@ func resumeCurrentAgentOutputLimit(
 	executionID string,
 	turn agentexecutionapp.CurrentContinueTurn,
 ) error {
-	projectID, projectIDValid := currentAgentDatabaseID(turn.ProjectID)
+	projectID, projectIDValid := currentAgentDatabaseID(turn.ProjectID.Int64())
 	targetParticipantID, targetParticipantIDValid := currentAgentDatabaseID(turn.TargetParticipantID)
 	if !projectIDValid || !targetParticipantIDValid {
 		return executionapp.ErrInvalidAdmission
@@ -1316,8 +1317,8 @@ func resumeCurrentAgentOutputLimit(
 	var applicationID, applicationVersionID int32
 	if turn.Kind == agentexecutionapp.CurrentRegenerationApplication {
 		var applicationIDValid, applicationVersionIDValid bool
-		applicationID, applicationIDValid = currentAgentDatabaseID(turn.ApplicationID)
-		applicationVersionID, applicationVersionIDValid = currentAgentDatabaseID(turn.ApplicationVersionID)
+		applicationID, applicationIDValid = currentAgentDatabaseID(turn.ApplicationID.Int64())
+		applicationVersionID, applicationVersionIDValid = currentAgentDatabaseID(turn.ApplicationVersionID.Int64())
 		if !applicationIDValid || !applicationVersionIDValid {
 			return executionapp.ErrInvalidAdmission
 		}
@@ -1337,13 +1338,13 @@ func resumeCurrentAgentOutputLimit(
 	row, err := queries.ResumeCurrentAgentOutputLimit(
 		ctx,
 		sqlcgen.ResumeCurrentAgentOutputLimitParams{
-			ActorUserID: turn.ActorUserID, TargetParticipantID: targetParticipantID,
+			ActorUserID: turn.ActorUserID, TargetParticipantID: int32(targetParticipantID),
 			ConversationUuid: conversationUUID, QuestionID: questionID,
 			ResponseMessageID: responseMessageID, ContinuationKind: string(turn.Kind),
 			ApplicationID: applicationID, ApplicationVersionID: applicationVersionID,
 			ExecutionGeneration: turn.ExecutionGeneration, ThreadID: turn.ThreadID,
 			OutputLimitSequence: turn.OutputLimitSequence,
-			ExecutionID:         executionID, ProjectID: projectID,
+			ExecutionID:         executionID, ProjectID: int32(projectID),
 		},
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -1364,7 +1365,7 @@ func resumeCurrentAgentAuthorization(
 	executionID string,
 	turn agentexecutionapp.CurrentContinueTurn,
 ) error {
-	projectID, projectIDValid := currentAgentDatabaseID(turn.ProjectID)
+	projectID, projectIDValid := currentAgentDatabaseID(turn.ProjectID.Int64())
 	targetParticipantID, targetParticipantIDValid := currentAgentDatabaseID(turn.TargetParticipantID)
 	if !projectIDValid || !targetParticipantIDValid {
 		return executionapp.ErrInvalidAdmission
@@ -1372,8 +1373,8 @@ func resumeCurrentAgentAuthorization(
 	var applicationID, applicationVersionID int32
 	if turn.Kind == agentexecutionapp.CurrentRegenerationApplication {
 		var applicationIDValid, applicationVersionIDValid bool
-		applicationID, applicationIDValid = currentAgentDatabaseID(turn.ApplicationID)
-		applicationVersionID, applicationVersionIDValid = currentAgentDatabaseID(turn.ApplicationVersionID)
+		applicationID, applicationIDValid = currentAgentDatabaseID(turn.ApplicationID.Int64())
+		applicationVersionID, applicationVersionIDValid = currentAgentDatabaseID(turn.ApplicationVersionID.Int64())
 		if !applicationIDValid || !applicationVersionIDValid {
 			return executionapp.ErrInvalidAdmission
 		}
@@ -1393,13 +1394,13 @@ func resumeCurrentAgentAuthorization(
 	row, err := queries.ResumeCurrentAgentAuthorization(
 		ctx,
 		sqlcgen.ResumeCurrentAgentAuthorizationParams{
-			ActorUserID: turn.ActorUserID, TargetParticipantID: targetParticipantID,
+			ActorUserID: turn.ActorUserID, TargetParticipantID: int32(targetParticipantID),
 			ConversationUuid: conversationUUID, QuestionID: questionID,
 			ResponseMessageID: responseMessageID, ContinuationKind: string(turn.Kind),
 			ApplicationID: applicationID, ApplicationVersionID: applicationVersionID,
 			ExecutionGeneration: turn.ExecutionGeneration, ThreadID: turn.ThreadID,
 			HitlDecisions: []byte(turn.HITLDecisions),
-			ExecutionID:   executionID, ProjectID: projectID,
+			ExecutionID:   executionID, ProjectID: int32(projectID),
 		},
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -1447,15 +1448,15 @@ func insertCurrentApplicationTurn(
 	if !ok {
 		return executionapp.ErrInvalidAdmission
 	}
-	applicationVersionID, ok := narrowRowID(turn.ApplicationVersionID)
+	applicationVersionID, ok := narrowRowID(turn.ApplicationVersionID.Int64())
 	if !ok {
 		return executionapp.ErrInvalidAdmission
 	}
-	applicationID, ok := narrowRowID(turn.ApplicationID)
+	applicationID, ok := narrowRowID(turn.ApplicationID.Int64())
 	if !ok {
 		return executionapp.ErrInvalidAdmission
 	}
-	projectID, ok := narrowRowID(turn.ProjectID)
+	projectID, ok := narrowRowID(turn.ProjectID.Int64())
 	if !ok {
 		return executionapp.ErrInvalidAdmission
 	}
@@ -1570,7 +1571,7 @@ func insertCurrentAdhocTurn(
 	if !ok {
 		return executionapp.ErrInvalidAdmission
 	}
-	adhocProjectID, ok := narrowRowID(turn.ProjectID)
+	adhocProjectID, ok := narrowRowID(turn.ProjectID.Int64())
 	if !ok {
 		return executionapp.ErrInvalidAdmission
 	}
@@ -1806,7 +1807,7 @@ func resumeCurrentAgentStatic(ctx context.Context, queries *sqlcgen.Queries, exe
 	if turn.Validate() != nil || turn.PipelineStaticPause == nil {
 		return executionapp.ErrInvalidAdmission
 	}
-	project, ok := currentAgentDatabaseID(turn.ProjectID)
+	project, ok := currentAgentDatabaseID(turn.ProjectID.Int64())
 	if !ok {
 		return executionapp.ErrInvalidAdmission
 	}
@@ -1814,11 +1815,11 @@ func resumeCurrentAgentStatic(ctx context.Context, queries *sqlcgen.Queries, exe
 	if !ok {
 		return executionapp.ErrInvalidAdmission
 	}
-	application, ok := currentAgentDatabaseID(turn.ApplicationID)
+	application, ok := currentAgentDatabaseID(turn.ApplicationID.Int64())
 	if !ok {
 		return executionapp.ErrInvalidAdmission
 	}
-	version, ok := currentAgentDatabaseID(turn.ApplicationVersionID)
+	version, ok := currentAgentDatabaseID(turn.ApplicationVersionID.Int64())
 	if !ok {
 		return executionapp.ErrInvalidAdmission
 	}
@@ -1839,7 +1840,7 @@ func resumeCurrentAgentStatic(ctx context.Context, queries *sqlcgen.Queries, exe
 		return executionapp.ErrInvalidAdmission
 	}
 	row, err := queries.ResumeCurrentAgentStatic(ctx, sqlcgen.ResumeCurrentAgentStaticParams{
-		ActorUserID: turn.ActorUserID, ProjectID: project, TargetParticipantID: participant, ApplicationID: application, ApplicationVersionID: version,
+		ActorUserID: turn.ActorUserID, ProjectID: int32(project), TargetParticipantID: int32(participant), ApplicationID: application, ApplicationVersionID: version,
 		ConversationUuid: conversation, QuestionID: question, ResponseMessageID: response, ExecutionGeneration: turn.ExecutionGeneration, ThreadID: turn.ThreadID,
 		StaticPauseJson: proof, InputDigest: turn.PipelineStaticPause.InputDigest, ExecutionID: executionID,
 	})
@@ -1859,7 +1860,7 @@ func resumeCurrentAgentStaticTools(ctx context.Context, queries *sqlcgen.Queries
 	if turn.Validate() != nil || turn.PipelineStaticTools == nil {
 		return executionapp.ErrInvalidAdmission
 	}
-	project, ok := currentAgentDatabaseID(turn.ProjectID)
+	project, ok := currentAgentDatabaseID(turn.ProjectID.Int64())
 	if !ok {
 		return executionapp.ErrInvalidAdmission
 	}
@@ -1867,11 +1868,11 @@ func resumeCurrentAgentStaticTools(ctx context.Context, queries *sqlcgen.Queries
 	if !ok {
 		return executionapp.ErrInvalidAdmission
 	}
-	application, ok := currentAgentDatabaseID(turn.ApplicationID)
+	application, ok := currentAgentDatabaseID(turn.ApplicationID.Int64())
 	if !ok {
 		return executionapp.ErrInvalidAdmission
 	}
-	version, ok := currentAgentDatabaseID(turn.ApplicationVersionID)
+	version, ok := currentAgentDatabaseID(turn.ApplicationVersionID.Int64())
 	if !ok {
 		return executionapp.ErrInvalidAdmission
 	}
@@ -1921,15 +1922,15 @@ func resumeCurrentAgentStaticTools(ctx context.Context, queries *sqlcgen.Queries
 func agentApplicationVersionID(admission agentexecutionapp.Admission) int64 {
 	switch {
 	case admission.CurrentTurn != nil:
-		return admission.CurrentTurn.ApplicationVersionID
+		return admission.CurrentTurn.ApplicationVersionID.Int64()
 	case admission.CurrentRegenerateTurn != nil:
-		return admission.CurrentRegenerateTurn.ApplicationVersionID
+		return admission.CurrentRegenerateTurn.ApplicationVersionID.Int64()
 	case admission.CurrentContinueTurn != nil:
-		return admission.CurrentContinueTurn.ApplicationVersionID
+		return admission.CurrentContinueTurn.ApplicationVersionID.Int64()
 	case admission.CurrentIdleCompactionTurn != nil:
 		// The source's version, so the idle run binds the source's agent
 		// identity (ADR-0039, issue 1776).
-		return admission.CurrentIdleCompactionTurn.ApplicationVersionID
+		return admission.CurrentIdleCompactionTurn.ApplicationVersionID.Int64()
 	}
 	return 0
 }

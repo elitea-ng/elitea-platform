@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/changesync"
 	notificationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
@@ -430,10 +431,10 @@ var (
 // wrote with project 0 (the PAT expiry notice's last resort before 0316)
 // names no project either, so it reads as a platform notification instead
 // of failing the whole page.
-func notificationProject(projectID *int32) *int32 {
+func notificationProject(projectID *int32) *objectids.ProjectID {
 	if projectID == nil || *projectID <= 0 {
 		return nil
 	}
-	value := *projectID
+	value := objectids.ProjectIDFromInt64(int64(*projectID))
 	return &value
 }

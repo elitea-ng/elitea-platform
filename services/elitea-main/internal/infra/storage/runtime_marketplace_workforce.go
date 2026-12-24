@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentworkforce"
 )
 
@@ -54,7 +55,7 @@ type MarketplaceWorkforceRequest struct {
 
 // MarketplaceWorkforceSink is the shared side (repos.AgentWorkforce).
 type MarketplaceWorkforceSink interface {
-	ResolveProposeDismissalRun(ctx context.Context, projectID int64, executionID string, generation uint64) (ProposeDismissalRun, error)
+	ResolveProposeDismissalRun(ctx context.Context, projectID objectids.ProjectID, executionID string, generation uint64) (ProposeDismissalRun, error)
 	// MarketplaceWorkforce runs one tool for the claimed run. The answer holds
 	// a status and a message, and the tool's data.
 	MarketplaceWorkforce(ctx context.Context, run ProposeDismissalRun, tool string, arguments json.RawMessage) (map[string]any, error)

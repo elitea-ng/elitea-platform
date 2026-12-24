@@ -6,6 +6,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentworkforce"
 )
 
@@ -15,7 +16,7 @@ type fakeMarketplaceSink struct {
 	calls  []string
 }
 
-func (f *fakeMarketplaceSink) ResolveProposeDismissalRun(context.Context, int64, string, uint64) (ProposeDismissalRun, error) {
+func (f *fakeMarketplaceSink) ResolveProposeDismissalRun(context.Context, objectids.ProjectID, string, uint64) (ProposeDismissalRun, error) {
 	return f.run, f.runErr
 }
 

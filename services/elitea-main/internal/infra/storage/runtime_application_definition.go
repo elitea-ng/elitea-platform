@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // The final zero byte separates this identity from other SHA-256 uses.
@@ -17,7 +19,7 @@ const runtimeApplicationDefinitionDigestDomain = "elitea.runtime.application-def
 // The caller supplies only claim-authorized and resolved identities.
 // Materialized credentials and caller-selected digest fields are not inputs.
 func runtimeApplicationDefinitionSHA256(
-	projectID int64,
+	projectID objectids.ProjectID,
 	applicationID uint64,
 	versionID uint64,
 	frozen json.RawMessage,

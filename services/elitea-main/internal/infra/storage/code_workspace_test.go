@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	code "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codesandbox"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -155,7 +156,7 @@ type workspaceTestToolkit struct {
 	calls int
 }
 
-func (r *workspaceTestToolkit) GetCurrentMCPToolkit(_ context.Context, p, a, id int32) (toolkitexecution.CurrentMCPToolkitSnapshot, bool, error) {
+func (r *workspaceTestToolkit) GetCurrentMCPToolkit(_ context.Context, p objectids.ProjectID, a int32, id objectids.ToolkitID) (toolkitexecution.CurrentMCPToolkitSnapshot, bool, error) {
 	r.calls++
 	if p != 7 || a != 9 || id != 12 {
 		return toolkitexecution.CurrentMCPToolkitSnapshot{}, false, nil

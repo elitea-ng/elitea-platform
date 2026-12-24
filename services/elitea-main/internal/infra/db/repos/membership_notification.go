@@ -96,7 +96,7 @@ func (repo *MembershipNotificationRepo) NotifyChatUsersAdded(
 	projectIDs := make([]int64, 0, len(rows))
 	for _, row := range rows {
 		userIDs = append(userIDs, row.ActorUserID)
-		projectIDs = append(projectIDs, row.ProjectID)
+		projectIDs = append(projectIDs, row.ProjectID.Int64())
 	}
 	users := repo.userNames(ctx, userIDs)
 	projects := repo.projectNames(ctx, projectIDs)
@@ -105,11 +105,11 @@ func (repo *MembershipNotificationRepo) NotifyChatUsersAdded(
 	metas := make([]string, 0, len(rows))
 	for _, row := range rows {
 		actor := users[row.ActorUserID]
-		project := projects[row.ProjectID]
+		project := projects[row.ProjectID.Int64()]
 		encoded, err := json.Marshal(chatUserAddedMeta{
 			ConversationID:   row.ConversationUUID,
 			ConversationName: row.ConversationName,
-			ProjectID:        row.ProjectID,
+			ProjectID:        row.ProjectID.Int64(),
 			ProjectName:      project,
 			Actor:            membershipActor{ID: row.ActorUserID, Name: actor},
 			InitiatorName:    actor,
@@ -137,7 +137,7 @@ func (repo *MembershipNotificationRepo) NotifyUsersAddedToProject(
 	projectIDs := make([]int64, 0, len(rows))
 	for _, row := range rows {
 		userIDs = append(userIDs, row.ActorUserID)
-		projectIDs = append(projectIDs, row.ProjectID)
+		projectIDs = append(projectIDs, row.ProjectID.Int64())
 	}
 	users := repo.userNames(ctx, userIDs)
 	projects := repo.projectNames(ctx, projectIDs)
@@ -146,9 +146,9 @@ func (repo *MembershipNotificationRepo) NotifyUsersAddedToProject(
 	metas := make([]string, 0, len(rows))
 	for _, row := range rows {
 		actor := users[row.ActorUserID]
-		project := projects[row.ProjectID]
+		project := projects[row.ProjectID.Int64()]
 		encoded, err := json.Marshal(userAddedToProjectMeta{
-			ProjectID:     row.ProjectID,
+			ProjectID:     row.ProjectID.Int64(),
 			ProjectName:   project,
 			Actor:         membershipActor{ID: row.ActorUserID, Name: actor},
 			InitiatorName: actor,

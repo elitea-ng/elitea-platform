@@ -26,6 +26,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentmedia"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentmemory"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentproposal"
@@ -40,7 +41,7 @@ import (
 // WorkforcePolicy is a project's policy as the settings page reads it.
 type WorkforcePolicy struct {
 	agentworkforce.Policy
-	ProjectID int64 `json:"project_id"`
+	ProjectID objectids.ProjectID `json:"project_id"`
 	// Saved: an agent manager saved a policy for the project (false: the
 	// defaults, everything off).
 	Saved     bool       `json:"saved"`
@@ -60,7 +61,7 @@ type WorkforcePolicy struct {
 	OpenAutoHired int `json:"open_auto_hired"`
 }
 
-func readPolicy(ctx context.Context, q lifecycleQuerier, projectID int64) (WorkforcePolicy, error) {
+func readPolicy(ctx context.Context, q lifecycleQuerier, projectID objectids.ProjectID) (WorkforcePolicy, error) {
 	policy := WorkforcePolicy{Policy: agentworkforce.DefaultPolicy(), ProjectID: projectID, DefaultRules: agentworkforce.DefaultRules()}
 	var rules []byte
 	err := q.QueryRow(ctx, `
@@ -96,7 +97,7 @@ WHERE tenant_project_id = $1 AND auto_hired_at IS NOT NULL AND probation_reviewe
   AND lifecycle_state = 'active'`
 
 // Policy answers the project's policy, the defaults when none was saved.
-func (s *AgentWorkforce) Policy(ctx context.Context, projectID int64) (WorkforcePolicy, error) {
+func (s *AgentWorkforce) Policy(ctx context.Context, projectID objectids.ProjectID) (WorkforcePolicy, error) {
 	return readPolicy(ctx, s.pool, projectID)
 }
 
@@ -104,7 +105,7 @@ func (s *AgentWorkforce) Policy(ctx context.Context, projectID int64) (Workforce
 // automatic dismissal off cancels its pending retire notices and orphan
 // flags (and closes their notices), so nothing waits to apply under a policy
 // that is off.
-func (s *AgentWorkforce) SetPolicy(ctx context.Context, projectID int64, actor WorkforceActor, input agentworkforce.Policy) (WorkforcePolicy, error) {
+func (s *AgentWorkforce) SetPolicy(ctx context.Context, projectID objectids.ProjectID, actor WorkforceActor, input agentworkforce.Policy) (WorkforcePolicy, error) {
 	if !actor.Manager || actor.UserID <= 0 {
 		return WorkforcePolicy{}, agentworkforce.Refuse(agentworkforce.ForbiddenCode, "Only an agent manager sets the workforce policy.")
 	}
@@ -155,7 +156,7 @@ ON CONFLICT (project_id) DO UPDATE SET
 				return err
 			}
 		}
-		return s.append(ctx, tx, projectID, "agent.workforce.policy_changed", personRef(actor.UserID), strconv.FormatInt(projectID, 10), "",
+		return s.append(ctx, tx, projectID, "agent.workforce.policy_changed", personRef(actor.UserID), strconv.FormatInt(projectID.Int64(), 10), "",
 			fmt.Sprintf("auto_hire:%t", policy.AutoHireEnabled), fmt.Sprintf("auto_dismiss:%t", policy.AutoDismissEnabled),
 			fmt.Sprintf("auto_feedback:%t", policy.AutoFeedbackEnabled),
 			fmt.Sprintf("rules:%d", len(policy.Rules)), fmt.Sprintf("grace_days:%d", policy.GraceDays),
@@ -171,7 +172,7 @@ ON CONFLICT (project_id) DO UPDATE SET
 // held), closes their open policy notices (rejected, decided by nobody: the
 // policy that raised them is off) and clears the orphan flag of the agents
 // whose orphan action it cancels, so a later pass can flag them again.
-func (s *AgentWorkforce) cancelOpenActions(ctx context.Context, tx pgx.Tx, projectID int64, note string) error {
+func (s *AgentWorkforce) cancelOpenActions(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, note string) error {
 	if _, err := tx.Exec(ctx, `
 UPDATE elitea_lifecycle.agent_workforce_proposals AS p
 SET status = 'rejected', decided_at = clock_timestamp(), decision_note = $2, updated_at = clock_timestamp()
@@ -198,7 +199,7 @@ WHERE project_id = $1 AND status IN ('pending', 'flagged', 'held')`, projectID, 
 	return nil
 }
 
-func lockPolicyProject(ctx context.Context, tx pgx.Tx, projectID int64) error {
+func lockPolicyProject(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID) error {
 	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))`,
 		fmt.Sprintf("elitea_workforce_policy:%d", projectID))
 	return err
@@ -208,23 +209,23 @@ func lockPolicyProject(ctx context.Context, tx pgx.Tx, projectID int64) error {
 
 // AutomaticAction is one thing the policy did or noticed.
 type AutomaticAction struct {
-	ID              int64          `json:"id"`
-	ProjectID       int64          `json:"project_id"`
-	ApplicationID   int64          `json:"application_id"`
-	ApplicationName string         `json:"application_name"`
-	Kind            string         `json:"kind"`
-	Rule            string         `json:"rule"`
-	Stage           *string        `json:"stage"`
-	ProposalID      *int64         `json:"proposal_id"`
-	Status          string         `json:"status"`
-	DueAt           *time.Time     `json:"due_at"`
-	Evidence        map[string]any `json:"evidence"`
-	EvidenceDigest  string         `json:"evidence_digest"`
-	Note            *string        `json:"note"`
-	DecidedByUserID *int64         `json:"decided_by_user_id"`
-	DecidedAt       *time.Time     `json:"decided_at"`
-	AppliedAt       *time.Time     `json:"applied_at"`
-	CreatedAt       time.Time      `json:"created_at"`
+	ID              int64                   `json:"id"`
+	ProjectID       objectids.ProjectID     `json:"project_id"`
+	ApplicationID   objectids.ApplicationID `json:"application_id"`
+	ApplicationName string                  `json:"application_name"`
+	Kind            string                  `json:"kind"`
+	Rule            string                  `json:"rule"`
+	Stage           *string                 `json:"stage"`
+	ProposalID      *int64                  `json:"proposal_id"`
+	Status          string                  `json:"status"`
+	DueAt           *time.Time              `json:"due_at"`
+	Evidence        map[string]any          `json:"evidence"`
+	EvidenceDigest  string                  `json:"evidence_digest"`
+	Note            *string                 `json:"note"`
+	DecidedByUserID *int64                  `json:"decided_by_user_id"`
+	DecidedAt       *time.Time              `json:"decided_at"`
+	AppliedAt       *time.Time              `json:"applied_at"`
+	CreatedAt       time.Time               `json:"created_at"`
 	// CanUndo: an automatic hire still in its 14-day undo window.
 	CanUndo bool `json:"can_undo"`
 	// CanObject: a retire notice still in its grace period.
@@ -258,13 +259,13 @@ func scanAction(row pgx.Row, now time.Time) (AutomaticAction, error) {
 type ActionFilter struct {
 	// Status: "" is every status; open is pending and flagged.
 	Status        string
-	ApplicationID int64
+	ApplicationID objectids.ApplicationID
 	Limit, Offset int
 }
 
 // ListAutomaticActions answers the project's automatic actions, newest
 // first, and the total.
-func (s *AgentWorkforce) ListAutomaticActions(ctx context.Context, projectID int64, filter ActionFilter) ([]AutomaticAction, int, error) {
+func (s *AgentWorkforce) ListAutomaticActions(ctx context.Context, projectID objectids.ProjectID, filter ActionFilter) ([]AutomaticAction, int, error) {
 	limit := filter.Limit
 	if limit <= 0 || limit > 100 {
 		limit = 50
@@ -296,17 +297,17 @@ LIMIT $4 OFFSET $5`, projectID, filter.ApplicationID, filter.Status, limit, max(
 	if len(out) > 0 {
 		ids := make([]int64, 0, len(out))
 		for _, action := range out {
-			ids = append(ids, action.ApplicationID)
+			ids = append(ids, action.ApplicationID.Int64())
 		}
 		names := applicationNames(ctx, s.pool, projectID, ids)
 		for i := range out {
-			out[i].ApplicationName = names[out[i].ApplicationID]
+			out[i].ApplicationName = names[out[i].ApplicationID.Int64()]
 		}
 	}
 	return out, total, nil
 }
 
-func (s *AgentWorkforce) readAction(ctx context.Context, q lifecycleQuerier, projectID, actionID int64, lock bool) (AutomaticAction, error) {
+func (s *AgentWorkforce) readAction(ctx context.Context, q lifecycleQuerier, projectID objectids.ProjectID, actionID int64, lock bool) (AutomaticAction, error) {
 	statement := `SELECT ` + actionColumns + ` FROM elitea_lifecycle.agent_automatic_actions AS a WHERE a.project_id = $1 AND a.id = $2`
 	if lock {
 		statement += ` FOR UPDATE`
@@ -318,12 +319,12 @@ func (s *AgentWorkforce) readAction(ctx context.Context, q lifecycleQuerier, pro
 	if err != nil {
 		return AutomaticAction{}, fmt.Errorf("agent workforce: read the automatic action: %w", err)
 	}
-	action.ApplicationName = applicationNames(ctx, q, projectID, []int64{action.ApplicationID})[action.ApplicationID]
+	action.ApplicationName = applicationNames(ctx, q, projectID, []int64{action.ApplicationID.Int64()})[action.ApplicationID.Int64()]
 	return action, nil
 }
 
 // GetAutomaticAction answers one action.
-func (s *AgentWorkforce) GetAutomaticAction(ctx context.Context, projectID, actionID int64) (AutomaticAction, error) {
+func (s *AgentWorkforce) GetAutomaticAction(ctx context.Context, projectID objectids.ProjectID, actionID int64) (AutomaticAction, error) {
 	return s.readAction(ctx, s.pool, projectID, actionID, false)
 }
 
@@ -341,17 +342,17 @@ WHERE project_id = $1 AND id = $2`, action.ProjectID, action.ID, status, nullabl
 // retired by the ladder (so it can still be reinstated for 30 days and
 // nothing about it is deleted), its probation ends, and the same spec is not
 // hired automatically again for 30 days. Only an agent manager may.
-func (s *AgentWorkforce) UndoAutoHire(ctx context.Context, projectID, actionID int64, actor WorkforceActor, note string, confirmNested bool) (AutomaticAction, error) {
+func (s *AgentWorkforce) UndoAutoHire(ctx context.Context, projectID objectids.ProjectID, actionID int64, actor WorkforceActor, note string, confirmNested bool) (AutomaticAction, error) {
 	return s.decideHire(ctx, projectID, actionID, actor, note, true, confirmNested)
 }
 
 // KeepAutoHire ends an automatic hire's probation: an agent manager reviewed
 // it and keeps it. It stops counting against max_auto_hired.
-func (s *AgentWorkforce) KeepAutoHire(ctx context.Context, projectID, actionID int64, actor WorkforceActor, note string) (AutomaticAction, error) {
+func (s *AgentWorkforce) KeepAutoHire(ctx context.Context, projectID objectids.ProjectID, actionID int64, actor WorkforceActor, note string) (AutomaticAction, error) {
 	return s.decideHire(ctx, projectID, actionID, actor, note, false, false)
 }
 
-func (s *AgentWorkforce) decideHire(ctx context.Context, projectID, actionID int64, actor WorkforceActor, note string, undo, confirmNested bool) (AutomaticAction, error) {
+func (s *AgentWorkforce) decideHire(ctx context.Context, projectID objectids.ProjectID, actionID int64, actor WorkforceActor, note string, undo, confirmNested bool) (AutomaticAction, error) {
 	if !actor.Manager || actor.UserID <= 0 {
 		return AutomaticAction{}, agentworkforce.Refuse(agentworkforce.ForbiddenCode, "Only an agent manager undoes or keeps an automatic hire.")
 	}
@@ -396,7 +397,7 @@ WHERE tenant_project_id = $1 AND application_id = $2`, projectID, action.Applica
 			return err
 		}
 		return s.append(ctx, tx, projectID, "agent.workforce.auto_hire_"+verb, personRef(actor.UserID), actionRef(action.ID), "",
-			"agent:"+strconv.FormatInt(action.ApplicationID, 10), "evidence:"+action.EvidenceDigest)
+			"agent:"+strconv.FormatInt(action.ApplicationID.Int64(), 10), "evidence:"+action.EvidenceDigest)
 	})
 	if err != nil {
 		return AutomaticAction{}, err
@@ -407,7 +408,7 @@ WHERE tenant_project_id = $1 AND application_id = $2`, projectID, action.Applica
 // ObjectToAction is the owner's or an agent manager's objection to a retire
 // notice in its grace period: the notice is rejected, the agent stays, and
 // the rule stays quiet for this agent for 30 days.
-func (s *AgentWorkforce) ObjectToAction(ctx context.Context, projectID, actionID int64, actor WorkforceActor, note string) (AutomaticAction, error) {
+func (s *AgentWorkforce) ObjectToAction(ctx context.Context, projectID objectids.ProjectID, actionID int64, actor WorkforceActor, note string) (AutomaticAction, error) {
 	note, err := agentworkforce.CheckNote(note, agentworkforce.MaxNoteBytes)
 	if err != nil {
 		return AutomaticAction{}, err
@@ -441,7 +442,7 @@ WHERE project_id = $1 AND id = $2 AND status IN ('proposed', 'asked_owner')`,
 			return err
 		}
 		return s.append(ctx, tx, projectID, "agent.workforce.policy_objected", personRef(actor.UserID), actionRef(action.ID), "",
-			"rule:"+action.Rule, "agent:"+strconv.FormatInt(action.ApplicationID, 10), "evidence:"+action.EvidenceDigest)
+			"rule:"+action.Rule, "agent:"+strconv.FormatInt(action.ApplicationID.Int64(), 10), "evidence:"+action.EvidenceDigest)
 	})
 	if err != nil {
 		return AutomaticAction{}, err
@@ -496,14 +497,14 @@ WHERE auto_hire_enabled OR auto_dismiss_enabled ORDER BY project_id`)
 			return summary, err
 		}
 		summary.Projects++
-		if err := s.projectPass(ctx, projectID, &summary); err != nil {
+		if err := s.projectPass(ctx, objectids.ProjectIDFromInt64(projectID), &summary); err != nil {
 			failed = append(failed, fmt.Errorf("project %d: %w", projectID, err))
 		}
 	}
 	return summary, errors.Join(failed...)
 }
 
-func (s *AgentWorkforce) projectPass(ctx context.Context, projectID int64, summary *PolicySummary) error {
+func (s *AgentWorkforce) projectPass(ctx context.Context, projectID objectids.ProjectID, summary *PolicySummary) error {
 	policy, err := readPolicy(ctx, s.pool, projectID)
 	if err != nil {
 		return err
@@ -681,13 +682,13 @@ WHERE project_id = $1 AND id = $2 AND status = 'proposed'`, policy.ProjectID, ca
 			"suggested_tier": agentworkforce.SuggestedTier(evidence.ToolCategories), "owner_id": candidate.forUser,
 			"probation_until": until, "unpublished": true, "tools_bound": 0,
 		}
-		action, err := s.insertAction(ctx, tx, policy.ProjectID, applicationID, agentworkforce.ActionAutoHire, agentworkforce.RuleAutoHire,
+		action, err := s.insertAction(ctx, tx, policy.ProjectID, objectids.ApplicationIDFromInt64(applicationID), agentworkforce.ActionAutoHire, agentworkforce.RuleAutoHire,
 			"", candidate.id, agentworkforce.ActionApplied, &until, record, true)
 		if err != nil {
 			return err
 		}
 		action.ApplicationName = stringOf(candidate.draft["name"])
-		if err := (&AgentProposals{audit: s.audit}).append(ctx, tx, policy.ProjectID, "agent.proposal.auto_hired",
+		if err := (&AgentProposals{audit: s.audit}).append(ctx, tx, policy.ProjectID.Int64(), "agent.proposal.auto_hired",
 			policyRef(agentworkforce.RuleAutoHire), strconv.FormatInt(candidate.id, 10), ""); err != nil {
 			return err
 		}
@@ -719,8 +720,8 @@ WHERE project_id = $1 AND id = $2 AND status = 'proposed'`, policy.ProjectID, ca
 // version's avatar pack when it names a default avatar
 // (agentmedia.PackForAvatarKey, #1949, the same mapping the person's create
 // from the same proposal applies); any other key leaves the default look.
-func (s *AgentWorkforce) createHiredAgent(ctx context.Context, tx pgx.Tx, projectID int64, candidate hireCandidate) (int64, error) {
-	if _, err := tenantschema.QuoteInt(projectID); err != nil {
+func (s *AgentWorkforce) createHiredAgent(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, candidate hireCandidate) (int64, error) {
+	if _, err := tenantschema.QuoteInt(projectID.Int64()); err != nil {
 		return 0, agentworkforce.Refuse(agentworkforce.InvalidCode, "The project id is invalid.")
 	}
 	author, err := ownership.NewUserID(candidate.forUser)
@@ -756,7 +757,7 @@ func (s *AgentWorkforce) createHiredAgent(ctx context.Context, tx pgx.Tx, projec
 	memory := agentmemory.DefaultNew
 	memory.Write = agentmemory.WriteReview
 	created, err := createApplicationTx(ctx, tx, applications.CreateRequest{
-		ProjectID:   strconv.FormatInt(projectID, 10),
+		ProjectID:   strconv.FormatInt(projectID.Int64(), 10),
 		Name:        name,
 		Description: description,
 		AuthorID:    author,
@@ -881,7 +882,7 @@ func alreadyAt(agent WorkforceAgent, stage agentworkforce.Stage) bool {
 // when older than two days: the policy never acts on a stale card) and the
 // legal holds. The application name and the HR flag are not read: the pass
 // does not use them, and applyRule reads the full agent under its lock.
-func (s *AgentWorkforce) policyAgents(ctx context.Context, projectID int64, now time.Time) ([]policyAgent, error) {
+func (s *AgentWorkforce) policyAgents(ctx context.Context, projectID objectids.ProjectID, now time.Time) ([]policyAgent, error) {
 	rows, err := s.pool.Query(ctx, `
 SELECT registry.tenant_project_id, registry.application_id, registry.risk_tier,
        COALESCE(registry.business_owner_id, 0), COALESCE(registry.technical_owner_id, 0),
@@ -929,8 +930,8 @@ ORDER BY registry.application_id`, projectID)
 	}
 	for i := range agents {
 		agent := &agents[i]
-		agent.LegalHold = projectHeld || heldAgents[agent.ApplicationID]
-		if card, ok := cards[agent.ApplicationID]; ok {
+		agent.LegalHold = projectHeld || heldAgents[agent.ApplicationID.Int64()]
+		if card, ok := cards[agent.ApplicationID.Int64()]; ok {
 			if day, err := time.Parse("2006-01-02", card.Day[:min(len(card.Day), 10)]); err == nil && now.Sub(day) <= 48*time.Hour {
 				agent.card = card
 			}
@@ -941,7 +942,7 @@ ORDER BY registry.application_id`, projectID)
 
 // legalHolds answers whether an active legal hold covers the whole project
 // and which of its agents one covers (legalHold for every agent at once).
-func legalHolds(ctx context.Context, q lifecycleQuerier, projectID int64) (bool, map[int64]bool, error) {
+func legalHolds(ctx context.Context, q lifecycleQuerier, projectID objectids.ProjectID) (bool, map[int64]bool, error) {
 	agents := map[int64]bool{}
 	project := false
 	rows, err := q.Query(ctx, `
@@ -977,13 +978,13 @@ WHERE released_at IS NULL AND project_id = $1 AND scope IN ('project', 'agent')`
 }
 
 type suppressionKey struct {
-	applicationID int64
+	applicationID objectids.ApplicationID
 	rule          string
 }
 
 // suppressedRules answers each (agent, rule) a person objected to, or
 // undid, in the last 30 days.
-func (s *AgentWorkforce) suppressedRules(ctx context.Context, projectID int64, now time.Time) (map[suppressionKey]bool, error) {
+func (s *AgentWorkforce) suppressedRules(ctx context.Context, projectID objectids.ProjectID, now time.Time) (map[suppressionKey]bool, error) {
 	rows, err := s.pool.Query(ctx, `
 SELECT DISTINCT application_id, rule FROM elitea_lifecycle.agent_automatic_actions
 WHERE project_id = $1 AND status IN ('objected', 'undone') AND decided_at > $2`,
@@ -1008,7 +1009,7 @@ WHERE project_id = $1 AND status IN ('objected', 'undone') AND decided_at > $2`,
 
 // applyRule takes one stage under one rule: watch and suspend at once,
 // retire as a notice that applies after grace_days.
-func (s *AgentWorkforce) applyRule(ctx context.Context, policy WorkforcePolicy, applicationID int64, rule string, stage agentworkforce.Stage, evidence map[string]any, summary *PolicySummary) error {
+func (s *AgentWorkforce) applyRule(ctx context.Context, policy WorkforcePolicy, applicationID objectids.ApplicationID, rule string, stage agentworkforce.Stage, evidence map[string]any, summary *PolicySummary) error {
 	if !agentworkforce.AutomaticStage(stage) {
 		return agentworkforce.Refuse(agentworkforce.GuardCode, "The policy never demotes or deletes.")
 	}
@@ -1102,13 +1103,13 @@ WHERE project_id = $1 AND id = $2`, agent.ProjectID, proposal.ID, "Applied by th
 		return nil, fmt.Errorf("agent workforce: record the policy decision: %w", err)
 	}
 	if err := s.append(ctx, tx, agent.ProjectID, "agent.workforce.policy_applied", policyRef(rule), proposalRef(proposal.ID), "",
-		"stage:"+proposal.Stage, "evidence:"+proposal.EvidenceDigest, "agent:"+strconv.FormatInt(agent.ApplicationID, 10)); err != nil {
+		"stage:"+proposal.Stage, "evidence:"+proposal.EvidenceDigest, "agent:"+strconv.FormatInt(agent.ApplicationID.Int64(), 10)); err != nil {
 		return nil, err
 	}
 	return suspensions, nil
 }
 
-func (s *AgentWorkforce) insertAction(ctx context.Context, tx pgx.Tx, projectID, applicationID int64, kind, rule, stage string, proposalID int64, status string, due *time.Time, evidence map[string]any, applied bool) (AutomaticAction, error) {
+func (s *AgentWorkforce) insertAction(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, applicationID objectids.ApplicationID, kind, rule, stage string, proposalID int64, status string, due *time.Time, evidence map[string]any, applied bool) (AutomaticAction, error) {
 	digest := agentworkforce.EvidenceDigest(evidence)
 	encoded, err := json.Marshal(evidence)
 	if err != nil {
@@ -1223,7 +1224,7 @@ WHERE project_id = $1 AND id = $2`, action.ProjectID, action.ID)
 			summary.Held++
 			return s.holdAction(ctx, tx, action, "The agent became exempt (critical tier or legal hold); the notice waits for a person.")
 		}
-		impact, err := impactOf(ctx, tx, agent.ProjectID, agent.ApplicationID)
+		impact, err := impactOf(ctx, tx, agent.ProjectID.Int64(), agent.ApplicationID.Int64())
 		if err != nil {
 			return err
 		}
@@ -1267,7 +1268,7 @@ WHERE project_id = $1 AND id = $2`, action.ProjectID, action.ID, note); err != n
 		return fmt.Errorf("agent workforce: hold the action: %w", err)
 	}
 	return s.append(ctx, tx, action.ProjectID, "agent.workforce.policy_held", policyRef(action.Rule), actionRef(action.ID), "",
-		"agent:"+strconv.FormatInt(action.ApplicationID, 10))
+		"agent:"+strconv.FormatInt(action.ApplicationID.Int64(), 10))
 }
 
 /* ── orphans ───────────────────────────────────────────────────────────── */
@@ -1296,7 +1297,7 @@ func (s *AgentWorkforce) orphanPass(ctx context.Context, policy WorkforcePolicy,
 		var action AutomaticAction
 		flagged := false
 		err := s.inTx(ctx, func(tx pgx.Tx) error {
-			agent, err := readWorkforceAgent(ctx, tx, policy.ProjectID, applicationID, true)
+			agent, err := readWorkforceAgent(ctx, tx, policy.ProjectID, objectids.ApplicationIDFromInt64(applicationID), true)
 			if err != nil {
 				return err
 			}
@@ -1313,7 +1314,7 @@ WHERE tenant_project_id = $1 AND application_id = $2`, policy.ProjectID, applica
 			evidence := map[string]any{
 				"business_owner_id": agent.BusinessOwnerID, "technical_owner_id": agent.TechnicalOwnerID, "watch_on": due,
 			}
-			if action, err = s.insertAction(ctx, tx, policy.ProjectID, applicationID, agentworkforce.ActionOrphan, agentworkforce.RuleOrphan,
+			if action, err = s.insertAction(ctx, tx, policy.ProjectID, objectids.ApplicationIDFromInt64(applicationID), agentworkforce.ActionOrphan, agentworkforce.RuleOrphan,
 				string(agentworkforce.StageWatch), 0, agentworkforce.ActionFlagged, &due, evidence, false); err != nil {
 				return err
 			}
@@ -1457,6 +1458,6 @@ func (s *AgentWorkforce) notifyPolicy(ctx context.Context, action AutomaticActio
 			"automatic_action_id": action.ID, "kind": action.Kind, "rule": action.Rule, "event": "policy_" + action.Status,
 		}
 		key := fmt.Sprintf("workforce-policy-%d-%s-%d", action.ID, action.Status, id)
-		_ = insertReviewNotification(ctx, s.pool, key, action.ProjectID, id, WorkforceNotificationEventType, meta)
+		_ = insertReviewNotification(ctx, s.pool, key, action.ProjectID.Int64(), id, WorkforceNotificationEventType, meta)
 	}
 }

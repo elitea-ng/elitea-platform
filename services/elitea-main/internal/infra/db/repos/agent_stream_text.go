@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 	"github.com/jackc/pgx/v5"
 )
@@ -15,7 +16,7 @@ import (
 const currentAgentProvisionalTextMaxBytes = defaultMaxProgressBytes
 
 type currentAgentTextProjector interface {
-	projectAgentTextDelta(context.Context, sqlExecutor, int64, outputapp.NodeEventFrame) error
+	projectAgentTextDelta(context.Context, sqlExecutor, objectids.ProjectID, outputapp.NodeEventFrame) error
 }
 
 type noopCurrentAgentTextProjector struct{}
@@ -23,7 +24,7 @@ type noopCurrentAgentTextProjector struct{}
 func (noopCurrentAgentTextProjector) projectAgentTextDelta(
 	context.Context,
 	sqlExecutor,
-	int64,
+	objectids.ProjectID,
 	outputapp.NodeEventFrame,
 ) error {
 	return nil
@@ -55,14 +56,14 @@ func (owner currentAgentTextOwner) isChild() bool {
 func (postgresCurrentAgentTextProjector) projectAgentTextDelta(
 	ctx context.Context,
 	tx sqlExecutor,
-	projectID int64,
+	projectID objectids.ProjectID,
 	frame outputapp.NodeEventFrame,
 ) error {
 	delta, recognized, err := decodeCurrentAgentTextDelta(frame.BrowserData)
 	if err != nil || !recognized || (delta.content == "" && !delta.resetProvisional) {
 		return err
 	}
-	projectDatabaseID, ok := currentAgentDatabaseID(projectID)
+	projectDatabaseID, ok := currentAgentDatabaseID(projectID.Int64())
 	if !ok {
 		return outputapp.ErrInvalidNodeEventOutput
 	}
@@ -71,7 +72,7 @@ func (postgresCurrentAgentTextProjector) projectAgentTextDelta(
 		tx,
 		frame.Fence.ExecutionID,
 		frame.Fence.Generation,
-		projectDatabaseID,
+		objectids.ProjectIDFromInt64(int64(projectDatabaseID)),
 	)
 	if err != nil {
 		return err

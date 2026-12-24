@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"unicode/utf8"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
 )
@@ -67,7 +68,7 @@ func (s *RuntimeCodeSecretService) authorizedVault(ctx context.Context, claim Co
 	if err != nil || actor <= 0 || strconv.FormatInt(actor, 10) != principal.ActorID || principal.ResourceProjectID <= 0 || principal.ResourceProjectID > math.MaxInt32 {
 		return nil, ErrContentUnauthorized
 	}
-	permission, err := s.permissions.ResolvePermissions(ctx, auth.User{ID: principal.ActorID, UserID: principal.ActorID}, auth.PermissionModeDefault, strconv.FormatInt(principal.ResourceProjectID, 10))
+	permission, err := s.permissions.ResolvePermissions(ctx, auth.User{ID: principal.ActorID, UserID: principal.ActorID}, auth.PermissionModeDefault, strconv.FormatInt(principal.ResourceProjectID.Int64(), 10))
 	if err != nil {
 		return nil, err
 	}
@@ -97,9 +98,9 @@ func (s *RuntimeCodeSecretService) authorizedVault(ctx context.Context, claim Co
 		if personal <= 0 {
 			return nil, ErrContentUnauthorized
 		}
-		project = int64(personal)
+		project = objectids.ProjectIDFromInt64(int64(personal))
 	}
-	vault, err := s.vaults.LoadProjectVault(ctx, project)
+	vault, err := s.vaults.LoadProjectVault(ctx, project.Int64())
 	if err != nil {
 		return nil, err
 	}

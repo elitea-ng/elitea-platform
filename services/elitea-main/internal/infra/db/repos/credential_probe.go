@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/credentialgrant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -21,7 +22,7 @@ const maxProbeGrants = 64
 // ActiveGrantsWithCapability lists the active, unexpired grants of a
 // credential reference in a tenant project that list capability.
 func (s *CredentialGrants) ActiveGrantsWithCapability(
-	ctx context.Context, tenantProjectID int64, referenceID string, capability credentialgrant.Capability,
+	ctx context.Context, tenantProjectID objectids.ProjectID, referenceID string, capability credentialgrant.Capability,
 ) ([]credentialgrant.CredentialUseGrant, error) {
 	if err := s.readReady(); err != nil {
 		return nil, err

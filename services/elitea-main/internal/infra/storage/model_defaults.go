@@ -26,7 +26,8 @@ func NewCurrentModelDefaultsReader(vaults SecretVaultLoader) (*CurrentModelDefau
 
 func (r *CurrentModelDefaultsReader) Load(
 	ctx context.Context,
-	projectID, publicProjectID int32,
+	projectID int32,
+	publicProjectID int32,
 	section configurationapp.CurrentModelSection,
 ) (configurationapp.CurrentModelCatalogDefaults, error) {
 	if ctx == nil || projectID <= 0 || publicProjectID <= 0 || !configurationapp.IsSupportedCurrentModelSection(section) {

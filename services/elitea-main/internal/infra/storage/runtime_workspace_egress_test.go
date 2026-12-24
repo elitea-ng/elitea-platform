@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib/runtoken"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/egresstoken"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspaceruntime"
 )
@@ -69,7 +70,7 @@ func TestWorkspaceEgressProxyModeCarriesATokenTheProxyVerifies(t *testing.T) {
 	require.NoError(t, err)
 	claims := verified.Claims
 	require.Equal(t, "execution-1", claims.ExecutionID)
-	require.Equal(t, int64(42), claims.ProjectID)
+	require.Equal(t, objectids.ProjectID(42), claims.ProjectID)
 	// The allowlist is the normalised, de-duplicated, sorted policy list.
 	require.Equal(t, []string{"github.com", "pypi.org"}, claims.Allowlist)
 	// ttl = the turn's wall time plus the grace for hydration.
@@ -117,6 +118,6 @@ func TestWorkspaceEgressAllowlistWithoutProxyOrKeyIsUnavailable(t *testing.T) {
 
 type failingMinter struct{}
 
-func (failingMinter) Mint(string, int64, []string, time.Duration) (string, error) {
+func (failingMinter) Mint(string, objectids.ProjectID, []string, time.Duration) (string, error) {
 	return "", errors.New("signing failed")
 }

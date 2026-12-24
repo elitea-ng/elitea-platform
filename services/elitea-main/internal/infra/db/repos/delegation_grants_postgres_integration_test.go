@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 
 	dg "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/delegationgrant"
@@ -42,7 +43,7 @@ func newDelegationGrantStore(t *testing.T, pool *pgxpool.Pool) *DelegationGrants
 
 type noChangeRecorder struct{}
 
-func (noChangeRecorder) WithdrawDelegationChangeTx(context.Context, pgx.Tx, int64, int64, int64) error {
+func (noChangeRecorder) WithdrawDelegationChangeTx(context.Context, pgx.Tx, objectids.ProjectID, int64, int64) error {
 	return nil
 }
 

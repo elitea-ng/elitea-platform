@@ -5,6 +5,8 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 const (
@@ -15,7 +17,7 @@ const (
 type replayPruneCandidate struct {
 	executionID         string
 	generation          int64
-	projectionProjectID int64
+	projectionProjectID objectids.ProjectID
 }
 
 // PruneExpiredReplayProgress performs one bounded maintenance pass. It deletes
@@ -65,7 +67,7 @@ ORDER BY execution_id, generation, projection_project_id`,
 				tx,
 				candidate.executionID,
 				candidate.generation,
-				candidate.projectionProjectID,
+				candidate.projectionProjectID.Int64(),
 			); err != nil {
 				return err
 			}

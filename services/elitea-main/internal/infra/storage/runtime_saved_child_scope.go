@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	httpapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/httpaction"
 	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
@@ -149,7 +150,7 @@ func (service *RuntimeApplicationVersionService) WithFrozenSavedChildVersionCapt
 // FreezeHTTPChildVersion overwrites any editable receipt before the existing
 // Main definition hash and before materialization. Non-HTTP saved bytes retain
 // their existing representation; there is no semantic numeric conversion.
-func FreezeHTTPChildVersion(applicationID, versionID int64, raw []byte) ([]byte, error) {
+func FreezeHTTPChildVersion(applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, raw []byte) ([]byte, error) {
 	var fields map[string]json.RawMessage
 	var instructions string
 	if len(raw) == 0 || len(raw) > scope.MaxDefinitionBytes || json.Unmarshal(raw, &fields) != nil {
@@ -192,7 +193,7 @@ func (source *RuntimeSavedChildCatalogSource) CaptureSavedChildCatalog(ctx conte
 	if source == nil || source.captures == nil || request.Validate() != nil || parent.ResourceProjectID != input.ProjectID || parent.ActorID != input.ActorID {
 		return CapturedSavedChildCatalog{}, scope.ErrDenied
 	}
-	selected, err := savedChildEdge(parent.PreRedemptionVersion, request.Family, input.ProjectID)
+	selected, err := savedChildEdge(parent.PreRedemptionVersion, request.Family, input.ProjectID.Int64())
 	owned := request.Family.Kind == "map_item" || request.Family.Kind == "parallel_branch"
 	rootID := selected
 	if owned {
@@ -278,7 +279,7 @@ func (capture *catalogCapture) saved(ctx context.Context, id [2]uint64, path str
 		if err != nil {
 			return err
 		}
-		if scope.FrozenDefinitionDigest(capture.input.ProjectID, id[0], id[1], raw) != expected {
+		if scope.FrozenDefinitionDigest(capture.input.ProjectID.Int64(), id[0], id[1], raw) != expected {
 			return scope.ErrDenied
 		}
 		if len(raw) > scope.MaxDefinitionBytes || capture.total+len(raw) > scope.MaxCatalogBytes {
@@ -287,7 +288,7 @@ func (capture *catalogCapture) saved(ctx context.Context, id [2]uint64, path str
 		capture.total += len(raw)
 		capture.cache[id] = bytes.Clone(raw)
 	}
-	if scope.FrozenDefinitionDigest(capture.input.ProjectID, id[0], id[1], raw) != capture.expected[path] {
+	if scope.FrozenDefinitionDigest(capture.input.ProjectID.Int64(), id[0], id[1], raw) != capture.expected[path] {
 		return scope.ErrDenied
 	}
 	var version struct {
@@ -297,7 +298,7 @@ func (capture *catalogCapture) saved(ctx context.Context, id [2]uint64, path str
 	if json.Unmarshal(raw, &version) != nil {
 		return scope.ErrDenied
 	}
-	digest := scope.FrozenDefinitionDigest(capture.input.ProjectID, id[0], id[1], raw)
+	digest := scope.FrozenDefinitionDigest(capture.input.ProjectID.Int64(), id[0], id[1], raw)
 	capture.definitions[digest] = bytes.Clone(raw)
 	if _, exists := capture.members[path]; exists {
 		return scope.ErrDenied
@@ -335,7 +336,7 @@ func (capture *catalogCapture) saved(ctx context.Context, id [2]uint64, path str
 		if scalar(node["type"]) != "agent" {
 			continue
 		}
-		child, err := savedToolSelection(raw, scalar(node["tool"]), capture.input.ProjectID)
+		child, err := savedToolSelection(raw, scalar(node["tool"]), capture.input.ProjectID.Int64())
 		if err != nil {
 			return err
 		}
@@ -375,9 +376,9 @@ func savedToolSelectionBy(raw []byte, alias string, project int64, native bool) 
 			Kind     string `json:"type"`
 			Alias    string `json:"toolkit_name"`
 			Settings struct {
-				ApplicationID uint64 `json:"application_id"`
-				VersionID     uint64 `json:"application_version_id"`
-				ProjectID     *int64 `json:"application_project_id"`
+				ApplicationID uint64               `json:"application_id"`
+				VersionID     uint64               `json:"application_version_id"`
+				ProjectID     *objectids.ProjectID `json:"application_project_id"`
 			} `json:"settings"`
 		} `json:"tools"`
 	}
@@ -394,7 +395,7 @@ func savedToolSelectionBy(raw []byte, alias string, project int64, native bool) 
 		if name != alias {
 			continue
 		}
-		if found || tool.Kind != "application" || tool.Settings.ApplicationID == 0 || tool.Settings.VersionID == 0 || tool.Settings.ApplicationID > 2147483647 || tool.Settings.VersionID > 2147483647 || tool.Settings.ProjectID != nil && *tool.Settings.ProjectID != project {
+		if found || tool.Kind != "application" || tool.Settings.ApplicationID == 0 || tool.Settings.VersionID == 0 || tool.Settings.ApplicationID > 2147483647 || tool.Settings.VersionID > 2147483647 || tool.Settings.ProjectID != nil && *tool.Settings.ProjectID != objectids.ProjectIDFromInt64(project) {
 			return [2]uint64{}, scope.ErrDenied
 		}
 		found = true

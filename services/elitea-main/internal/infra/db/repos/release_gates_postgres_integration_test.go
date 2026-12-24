@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/releasegate"
 )
@@ -170,7 +171,7 @@ func TestReleaseGateStorePostgres(t *testing.T) {
 	// The change gate: the regression suite runs against the candidate and
 	// against the current release, each with its agent frozen.
 	releaseID := fixture.releaseID
-	gateID, err := gate.StartGate(ctx, 1, 3, fixture.draft, &releaseID)
+	gateID, err := gate.StartGate(ctx, 1, 3, objectids.ApplicationVersionID(fixture.draft), &releaseID)
 	if err != nil {
 		t.Fatalf("start gate: %v", err)
 	}
@@ -268,7 +269,7 @@ func TestReleaseGateStorePostgres(t *testing.T) {
 	}
 	scheduledGate, _ := gate.Result(ctx, 1, scheduled[0])
 	if scheduledGate.Kind != releasegate.KindScheduled || len(scheduledGate.Runs) != 1 ||
-		scheduledGate.CandidateVersionID != fixture.released {
+		scheduledGate.CandidateVersionID.Int64() != fixture.released {
 		t.Fatalf("scheduled gate = %+v", scheduledGate)
 	}
 	fixture.finish(t, scheduledGate.Runs[0].EvalRunID, map[string]float64{fixture.cases[0]: 1, fixture.cases[1]: 1})
@@ -298,7 +299,7 @@ func TestReleaseGateStartingPostgres(t *testing.T) {
 	ctx := t.Context()
 	store := fixture.store
 	id, err := store.CreateGate(ctx, releasegate.GateResult{
-		TenantProjectID: 1, ApplicationID: 3, Kind: releasegate.KindChange, CandidateVersionID: fixture.draft,
+		TenantProjectID: 1, ApplicationID: 3, Kind: releasegate.KindChange, CandidateVersionID: objectids.ApplicationVersionID(fixture.draft),
 		State: releasegate.StatePending, Starting: true,
 	})
 	if err != nil {
@@ -308,7 +309,7 @@ func TestReleaseGateStartingPostgres(t *testing.T) {
 	if err != nil || !gate.Starting || len(gate.Runs) != 0 {
 		t.Fatalf("starting gate = %+v, %v", gate, err)
 	}
-	version := fixture.draft
+	version := objectids.ApplicationVersionID(fixture.draft)
 	if err := store.AddGateRuns(ctx, 1, id, []releasegate.GateRun{{DatasetID: fixture.datasetA,
 		Role: releasegate.RoleCandidate, ApplicationVersionID: &version, EvalRunID: 901}}); err != nil {
 		t.Fatal(err)

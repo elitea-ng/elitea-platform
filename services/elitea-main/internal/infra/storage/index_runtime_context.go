@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserruntime"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspaceruntime"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -85,7 +86,7 @@ func runtimeContextUnavailableStage(err error) string {
 // RuntimeContextAuthorization is derived only from an active durable claim.
 // The request cannot select a project or capability independently.
 type RuntimeContextAuthorization struct {
-	ResourceProjectID int64
+	ResourceProjectID objectids.ProjectID
 	ActorID           string
 	Initiator         string
 	// ConversationID is the claimed AGENT execution's own conversation —
@@ -137,20 +138,20 @@ type ActorTokenIssuer interface {
 // system identity, used by a scheduled execution. The schedule's created_by remains the
 // attribution actor; it is intentionally not the bearer principal.
 type ProjectSystemToken struct {
-	projectID int64
+	projectID objectids.ProjectID
 	userID    int64
 	token     string
 }
 
-func NewProjectSystemToken(projectID, userID int64, token string) ProjectSystemToken {
+func NewProjectSystemToken(projectID objectids.ProjectID, userID int64, token string) ProjectSystemToken {
 	return ProjectSystemToken{projectID: projectID, userID: userID, token: token}
 }
 
-func (t ProjectSystemToken) ProjectID() int64 { return t.projectID }
-func (t ProjectSystemToken) UserID() int64    { return t.userID }
-func (t ProjectSystemToken) Token() string    { return t.token }
-func (t ProjectSystemToken) String() string   { return "storage.ProjectSystemToken{redacted}" }
-func (t ProjectSystemToken) GoString() string { return t.String() }
+func (t ProjectSystemToken) ProjectID() objectids.ProjectID { return t.projectID }
+func (t ProjectSystemToken) UserID() int64                  { return t.userID }
+func (t ProjectSystemToken) Token() string                  { return t.token }
+func (t ProjectSystemToken) String() string                 { return "storage.ProjectSystemToken{redacted}" }
+func (t ProjectSystemToken) GoString() string               { return t.String() }
 
 // ProjectSystemTokenIssuer mints a NEW short-lived token for the
 // already-provisioned project system identity (purpose `project_system`,
@@ -201,9 +202,9 @@ func (service *ProjectSystemIdentityService) CheckProjectSystemIdentity(
 }
 
 type EliteaClientTokenContext struct {
-	SchemaVersion string `json:"schema_version"`
-	ProjectID     int64  `json:"project_id"`
-	Token         string `json:"token"`
+	SchemaVersion string              `json:"schema_version"`
+	ProjectID     objectids.ProjectID `json:"project_id"`
+	Token         string              `json:"token"`
 	// SecretsHeaderValue is the project's own `X-SECRET` value, which the SDK
 	// client puts on every call it makes back to this service (#408).
 	//
@@ -243,7 +244,7 @@ type EliteaClientTokenContext struct {
 // The vault holds it under a per-project Fernet key, so this is a real read
 // against the secrets handler and not a lookup the runtime can do itself.
 type ProjectSecretsHeaderReader interface {
-	ResolveProjectSecretsHeaderValue(ctx context.Context, projectID int64) (string, error)
+	ResolveProjectSecretsHeaderValue(ctx context.Context, projectID objectids.ProjectID) (string, error)
 }
 
 // EliteaClientTokenService materializes the exact bearer identity selected by
@@ -265,7 +266,7 @@ type EliteaClientTokenService struct {
 
 // InternalOBOIssuer mints signed eio1. internal OBO run tokens bound to an active claim.
 type InternalOBOIssuer interface {
-	MintForClaim(ctx context.Context, actorUserID, projectID int64, executionID string, generation uint64, leaseExp time.Time) (string, error)
+	MintForClaim(ctx context.Context, actorUserID int64, projectID objectids.ProjectID, executionID string, generation uint64, leaseExp time.Time) (string, error)
 }
 
 // WithInternalOBO attaches an eio1. internal OBO token issuer to runtime context redemption.
@@ -524,7 +525,7 @@ func (s *EliteaClientTokenService) resolveTokenValue(
 // sends the wrong one.
 func (s *EliteaClientTokenService) projectSecretsHeaderValue(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 ) string {
 	value, err := s.secretsHeader.ResolveProjectSecretsHeaderValue(ctx, projectID)
 	if err != nil || value == "" {
@@ -541,13 +542,13 @@ func (s *EliteaClientTokenService) projectSecretsHeaderValue(
 func issueProjectSystemToken(
 	ctx context.Context,
 	issuer ProjectSystemTokenIssuer,
-	projectID int64,
+	projectID objectids.ProjectID,
 ) (string, int64, error) {
-	projectToken, err := issuer.MintProjectSystemToken(ctx, projectID)
+	projectToken, err := issuer.MintProjectSystemToken(ctx, projectID.Int64())
 	token := projectToken.Token()
 	principalID := projectToken.UserID()
 	if err != nil ||
-		projectToken.ProjectID() != projectID ||
+		objectids.ProjectIDFromInt64(projectToken.ProjectID().Int64()) != projectID ||
 		principalID <= 0 ||
 		len(token) == 0 ||
 		len(token) > maxEliteaClientTokenBytes {

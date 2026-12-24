@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 )
 
@@ -43,7 +44,7 @@ func recordContextView(ctx context.Context, tx pgx.Tx, responseMessageID string,
 		return fmt.Errorf("encode context view entries: %w", err)
 	}
 
-	var conversationID *int64
+	var conversationID *objectids.ConversationID
 	err = tx.QueryRow(ctx, `SELECT conversation_id FROM chat_message_group WHERE uuid = $1::uuid`,
 		responseMessageID).Scan(&conversationID)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -120,7 +121,7 @@ type contextViewBaseFrame struct {
 // (by answer time, this answer's own excluded) moved into a keyframe, so the
 // pre-upgrade row is the base and reads exactly as before. Nil means a
 // keyframe.
-func contextViewBase(ctx context.Context, tx pgx.Tx, conversationID, readerParticipantID int64, responseMessageID string) (*contextViewBaseFrame, error) {
+func contextViewBase(ctx context.Context, tx pgx.Tx, conversationID objectids.ConversationID, readerParticipantID int64, responseMessageID string) (*contextViewBaseFrame, error) {
 	var base contextViewBaseFrame
 	err := tx.QueryRow(ctx, `
 SELECT frame.id, frame.depth FROM chat_message_context_view_frames frame
