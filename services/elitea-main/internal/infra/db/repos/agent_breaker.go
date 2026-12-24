@@ -512,7 +512,11 @@ WHERE tenant_project_id = $1 AND application_id = $2`, trip.Key.ProjectID, trip.
 	if schema, err := tenantSchema(trip.Key.ProjectID.String()); err == nil {
 		var owner *int64
 		var appName *string
-		if err := b.pool.QueryRow(ctx, fmt.Sprintf(`SELECT owner_id::bigint, name FROM %s.applications WHERE id = $1`, schema),
+		// owner_id of an agent names its project, not a person: the author is the
+		// author of its first version.
+		if err := b.pool.QueryRow(ctx, fmt.Sprintf(`
+SELECT (SELECT v.author_id FROM %[1]s.application_versions v WHERE v.application_id = a.id ORDER BY v.created_at, v.id LIMIT 1), a.name
+FROM %[1]s.applications a WHERE a.id = $1`, schema),
 			trip.Key.ApplicationID).Scan(&owner, &appName); err == nil {
 			if len(order) == 0 && owner != nil {
 				add(*owner)
