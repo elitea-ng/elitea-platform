@@ -280,13 +280,13 @@ INSERT INTO gateway.gateway_models (model_name, provider, input_cost_per_1m_toke
 VALUES ('m-test', 'p-test', 1, 10);
 -- 2000 in at $1/M + 1000 out at $10/M = $0.012, past $0.01.
 INSERT INTO gateway.llm_request_logs (project_id, provider, model, prompt_tokens, completion_tokens, execution_id)
-VALUES (1, 'p-test', 'm-test', 2000, 1000, 'spend-over'),
-       (1, 'p-test', 'm-test', 1000, 100, 'spend-under'),
-       (1, 'p-test', 'm-test', 900000, 900000, 'spend-uncapped'),
+VALUES ('00000000-0000-0000-0000-000000000001', 'p-test', 'm-test', 2000, 1000, 'spend-over'),
+       ('00000000-0000-0000-0000-000000000001', 'p-test', 'm-test', 1000, 100, 'spend-under'),
+       ('00000000-0000-0000-0000-000000000001', 'p-test', 'm-test', 900000, 900000, 'spend-uncapped'),
        -- Another project's row never counts.
-       (2, 'p-test', 'm-test', 900000, 900000, 'spend-under');
+       ('00000000-0000-0000-0000-000000000002', 'p-test', 'm-test', 900000, 900000, 'spend-under');
 INSERT INTO gateway.llm_request_logs (project_id, provider, model, operation, cost_usd, execution_id)
-VALUES (1, 'search', 'web', 'tool', 0.02, 'spend-tool')`); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000001', 'search', 'web', 'tool', 0.02, 'spend-tool')`); err != nil {
 		t.Fatal(err)
 	}
 	cancelled, err := repo.EnforceSpendCaps(t.Context())

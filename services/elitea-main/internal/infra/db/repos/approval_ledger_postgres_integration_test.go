@@ -196,7 +196,7 @@ func (h *interruptHarness) setRunPolicy(action string) {
 	h.exec(`
 INSERT INTO elitea_runtime.unattended_run_policies
     (project_id, conversation_uuid, trigger_origin, version_id, owner_user_id, on_approval_required)
-VALUES (1, $1::uuid, 'schedule', 41, 8, $2)`, h.conversationUUID(), action)
+VALUES ('00000000-0000-0000-0000-000000000001', $1::uuid, 'schedule', '00000000-0000-0000-0000-000000000041', 8, $2)`, h.conversationUUID(), action)
 }
 
 func TestApprovalLedgerInterruptApproveIsOneRowAndOneChainedEvent(t *testing.T) {

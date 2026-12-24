@@ -146,7 +146,7 @@ func TestPostgresRunFinishedHandedOffCloudChain(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.workspace_handoffs (project_id, conversation_uuid, handoff_id, state, epoch, owner_user_id,
     has_upstream)
-VALUES (1, '7c1e2d3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f', gen_random_uuid(), 'CLOUD_IDLE', 1, 4702, false)`); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000001', '7c1e2d3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f', gen_random_uuid(), 'CLOUD_IDLE', 1, 4702, false)`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := NewRunChainsRepository(pool).EndChain(ctx, root, unattended.EndCompleted, ""); err != nil {
@@ -287,7 +287,7 @@ func TestPostgresRunFinishedScheduleRun(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.unattended_run_policies
     (project_id, conversation_uuid, trigger_origin, version_id, owner_user_id, on_approval_required)
-VALUES (1, $1::uuid, 'schedule', 41, 4706, 'fail')`, conversation); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000001', $1::uuid, 'schedule', '00000000-0000-0000-0000-000000000041', 4706, 'fail')`, conversation); err != nil {
 		t.Fatal(err)
 	}
 	scheduled := strings.Repeat("5", 32)
@@ -330,7 +330,7 @@ func TestPostgresRunFinishedSkipsAMarkedIdleRun(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.unattended_run_policies
     (project_id, conversation_uuid, trigger_origin, version_id, owner_user_id, on_approval_required)
-VALUES (1, $1::uuid, 'schedule', 41, 4706, 'fail')`, conversation); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000001', $1::uuid, 'schedule', '00000000-0000-0000-0000-000000000041', 4706, 'fail')`, conversation); err != nil {
 		t.Fatal(err)
 	}
 	idle := strings.Repeat("7", 32)
@@ -394,7 +394,7 @@ func TestPostgresRunFinishedApprovalWaitNotifiedOnce(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.unattended_run_policies
     (project_id, conversation_uuid, trigger_origin, version_id, owner_user_id, on_approval_required)
-VALUES (1, $1::uuid, 'schedule', 41, 4709, 'notify_and_wait')`, conversation); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000001', $1::uuid, 'schedule', '00000000-0000-0000-0000-000000000041', 4709, 'notify_and_wait')`, conversation); err != nil {
 		t.Fatal(err)
 	}
 	paused := func(execution, message string) {
