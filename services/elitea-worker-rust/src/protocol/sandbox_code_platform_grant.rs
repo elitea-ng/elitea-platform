@@ -18,7 +18,7 @@ pub(crate) struct CodePlatformOwnerGrantClaims {
     pub(crate) schema: String,
     pub(crate) purpose: String,
     pub(crate) tenant_id: String,
-    pub(crate) project_id: i32,
+    pub(crate) project_id: ProjectId,
     pub(crate) execution_id: String,
     pub(crate) original_generation: u64,
     pub(crate) claim_id: String,

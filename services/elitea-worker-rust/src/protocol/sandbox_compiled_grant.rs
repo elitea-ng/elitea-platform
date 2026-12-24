@@ -1,5 +1,6 @@
 //! Revision 4 purpose authority. Auxiliary JSON never substitutes for a signed role.
-use super::{DOMAIN, GrantRejected, GrantVerifier, identity};
+use super::{DOMAIN, GrantRejected, GrantVerifier, grant_project, identity};
+use elitea_object_ids::ProjectId;
 use crate::{
     protocol::{
         command::Ed25519PublicKeyResolver,
@@ -20,7 +21,7 @@ use ring::{digest, signature};
 struct Authority {
     scope: JobScope,
     tenant: String,
-    project: i32,
+    project: ProjectId,
     expires: i64,
     request: [u8; 32],
     base: [u8; 32],
@@ -294,6 +295,7 @@ impl<R: Ed25519PublicKeyResolver> GrantVerifier<R> {
             }
             None => None,
         };
+        let project = grant_project(&claims.project_id);
         let lifetime = claims
             .expires_at_unix_millis
             .checked_sub(claims.issued_at_unix_millis)
@@ -331,7 +333,7 @@ impl<R: Ed25519PublicKeyResolver> GrantVerifier<R> {
             || claims.purpose != purpose as i32
             || claims.generation == 0
             || !identity(&claims.tenant_id)
-            || claims.project_id <= 0
+            || project.is_none()
             || !identity(&claims.execution_id)
             || !identity(&claims.activation_id)
             || claims.submitter_workload_identity != peer
@@ -347,6 +349,7 @@ impl<R: Ed25519PublicKeyResolver> GrantVerifier<R> {
         {
             return Err(GrantRejected);
         }
+        let project = project.ok_or(GrantRejected)?;
         let mut hash = digest::Context::new(&digest::SHA256);
         hash.update(b"elitea.sandbox.activation.v1\0");
         for part in [&claims.execution_id, &claims.activation_id] {
@@ -357,7 +360,7 @@ impl<R: Ed25519PublicKeyResolver> GrantVerifier<R> {
         activation.copy_from_slice(hash.finish().as_ref());
         let scope = JobScope::new(
             claims.tenant_id.clone(),
-            claims.project_id,
+            project,
             activation,
             request,
         )
@@ -366,7 +369,7 @@ impl<R: Ed25519PublicKeyResolver> GrantVerifier<R> {
             Authority {
                 scope,
                 tenant: claims.tenant_id.clone(),
-                project: claims.project_id,
+                project,
                 expires: claims.expires_at_unix_millis,
                 request,
                 base,

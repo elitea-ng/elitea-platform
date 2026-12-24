@@ -1,4 +1,5 @@
 //! Terminal cleanup authority is distinct from every executable job lease.
+use elitea_object_ids::ProjectId;
 use super::{JobLedger, JobScope, LedgerError};
 use crate::sandbox::code_recovery::{
     NO_EFFECT_FAILURE_CODE, WholeCodeBinding, WholeCodeRecoveryReceipt,
@@ -53,7 +54,7 @@ impl JobLedger {
                 let digest: Vec<u8> = row.try_get("request_digest")?;
                 JobScope::new(
                     row.try_get("tenant_id")?,
-                    row.try_get("project_id")?,
+                    ProjectId::from_uuid(row.try_get::<uuid::Uuid, _>("project_id")?),
                     key.try_into().map_err(|_| LedgerError::Invalid)?,
                     digest.try_into().map_err(|_| LedgerError::Invalid)?,
                 )
@@ -76,7 +77,7 @@ impl JobLedger {
             let (scope, owner) = (&scope, owner.as_str());
             let mut tx = pool.begin().await?;
             let row = sqlx::query("SELECT code_recovery_binding_json,code_recovery_receipt_json,runtime_id FROM elitea_runtime.sandbox_jobs WHERE tenant_id=$1 AND project_id=$2 AND job_key=$3 AND request_digest=$4 AND owner_id=$5 AND phase='failed' AND failure_code=$6 AND dispatched_at IS NULL AND NOT cancellation_requested AND code_recovery_cleanup_at IS NULL AND runtime_id IS NOT NULL AND (lease_until IS NULL OR lease_until <= clock_timestamp()) FOR UPDATE")
-                .bind(&scope.tenant).bind(scope.project).bind(scope.key.as_slice()).bind(scope.digest.as_slice()).bind(owner).bind(NO_EFFECT_FAILURE_CODE).fetch_optional(&mut *tx).await?;
+                .bind(&scope.tenant).bind(scope.project.as_uuid()).bind(scope.key.as_slice()).bind(scope.digest.as_slice()).bind(owner).bind(NO_EFFECT_FAILURE_CODE).fetch_optional(&mut *tx).await?;
             let Some(row) = row else {
                 return Ok(None);
             };
@@ -95,7 +96,7 @@ impl JobLedger {
             }
             let runtime_id: String = row.try_get("runtime_id")?;
             let epoch: Option<i64> = sqlx::query_scalar("UPDATE elitea_runtime.sandbox_jobs SET lease_epoch=lease_epoch+1,lease_until=clock_timestamp()+make_interval(secs => $7),updated_at=clock_timestamp() WHERE tenant_id=$1 AND project_id=$2 AND job_key=$3 AND request_digest=$4 AND owner_id=$5 AND phase='failed' AND failure_code=$6 AND dispatched_at IS NULL AND NOT cancellation_requested AND code_recovery_cleanup_at IS NULL AND lease_epoch < 9223372036854775807 AND (lease_until IS NULL OR lease_until <= clock_timestamp()) RETURNING lease_epoch")
-                .bind(&scope.tenant).bind(scope.project).bind(scope.key.as_slice()).bind(scope.digest.as_slice()).bind(owner).bind(NO_EFFECT_FAILURE_CODE).bind(f64::from(seconds)).fetch_optional(&mut *tx).await?;
+                .bind(&scope.tenant).bind(scope.project.as_uuid()).bind(scope.key.as_slice()).bind(scope.digest.as_slice()).bind(owner).bind(NO_EFFECT_FAILURE_CODE).bind(f64::from(seconds)).fetch_optional(&mut *tx).await?;
             let Some(epoch) = epoch else {
                 return Ok(None);
             };
@@ -116,7 +117,7 @@ impl JobLedger {
         lease: &CodeNoEffectCleanupLease,
     ) -> Result<(), LedgerError> {
         let valid: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM elitea_runtime.sandbox_jobs WHERE tenant_id=$1 AND project_id=$2 AND job_key=$3 AND request_digest=$4 AND owner_id=$5 AND lease_epoch=$6 AND runtime_id=$7 AND phase='failed' AND failure_code=$8 AND dispatched_at IS NULL AND NOT cancellation_requested AND code_recovery_cleanup_at IS NULL AND lease_until > clock_timestamp())")
-            .bind(&lease.scope.tenant).bind(lease.scope.project).bind(lease.scope.key.as_slice()).bind(lease.scope.digest.as_slice()).bind(&lease.owner).bind(lease.epoch).bind(&lease.runtime_id).bind(NO_EFFECT_FAILURE_CODE).fetch_one(&self.pool).await?;
+            .bind(&lease.scope.tenant).bind(lease.scope.project.as_uuid()).bind(lease.scope.key.as_slice()).bind(lease.scope.digest.as_slice()).bind(&lease.owner).bind(lease.epoch).bind(&lease.runtime_id).bind(NO_EFFECT_FAILURE_CODE).fetch_one(&self.pool).await?;
         if valid {
             Ok(())
         } else {
@@ -129,7 +130,7 @@ impl JobLedger {
         failure: Option<CodeCleanupFailure>,
     ) -> Result<(), LedgerError> {
         let count = sqlx::query("UPDATE elitea_runtime.sandbox_jobs SET code_recovery_cleanup_at=CASE WHEN $9::text IS NULL THEN clock_timestamp() ELSE NULL END,code_recovery_cleanup_failure=$9,lease_until=clock_timestamp(),updated_at=clock_timestamp() WHERE tenant_id=$1 AND project_id=$2 AND job_key=$3 AND request_digest=$4 AND owner_id=$5 AND lease_epoch=$6 AND runtime_id=$7 AND phase='failed' AND failure_code=$8 AND dispatched_at IS NULL AND NOT cancellation_requested AND code_recovery_cleanup_at IS NULL AND lease_until > clock_timestamp()")
-            .bind(&lease.scope.tenant).bind(lease.scope.project).bind(lease.scope.key.as_slice()).bind(lease.scope.digest.as_slice()).bind(&lease.owner).bind(lease.epoch).bind(&lease.runtime_id).bind(NO_EFFECT_FAILURE_CODE).bind(failure.map(CodeCleanupFailure::code)).execute(&self.pool).await?.rows_affected();
+            .bind(&lease.scope.tenant).bind(lease.scope.project.as_uuid()).bind(lease.scope.key.as_slice()).bind(lease.scope.digest.as_slice()).bind(&lease.owner).bind(lease.epoch).bind(&lease.runtime_id).bind(NO_EFFECT_FAILURE_CODE).bind(failure.map(CodeCleanupFailure::code)).execute(&self.pool).await?.rows_affected();
         super::changed(count)
     }
 }

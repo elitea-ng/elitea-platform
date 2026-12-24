@@ -1,4 +1,5 @@
 //! Verify Main's job-scoped delegation before sandbox admission.
+use elitea_object_ids::ProjectId;
 use prost::Message;
 use ring::{digest, signature};
 
@@ -151,6 +152,12 @@ pub(super) fn identity(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 256
         && !value.bytes().any(|b| matches!(b, b'\r' | b'\n' | b'\0'))
+}
+
+/// The project of a signed claim: canonical GUID text and not the all-zero GUID.
+/// A number, upper case text or any other form is no project.
+pub(super) fn grant_project(text: &str) -> Option<ProjectId> {
+    text.parse::<ProjectId>().ok().filter(|id| id.is_valid())
 }
 
 impl<R: Ed25519PublicKeyResolver> GrantVerifier<R> {
@@ -419,6 +426,7 @@ impl<R: Ed25519PublicKeyResolver> GrantVerifier<R> {
         expected_skill_script: Option<[u8; 32]>,
     ) -> Result<VerifiedAuthority, GrantRejected> {
         let claims = self.decode_and_verify_grant(grant, peer)?;
+        let project = grant_project(&claims.project_id);
         let lifetime = claims
             .expires_at_unix_millis
             .checked_sub(claims.issued_at_unix_millis)
@@ -460,7 +468,7 @@ impl<R: Ed25519PublicKeyResolver> GrantVerifier<R> {
             || claims.revision != revision
             || claims.generation == 0
             || !identity(&claims.tenant_id)
-            || claims.project_id <= 0
+            || project.is_none()
             || !identity(&claims.execution_id)
             || !identity(&claims.activation_id)
             || claims.submitter_workload_identity != peer
@@ -472,6 +480,7 @@ impl<R: Ed25519PublicKeyResolver> GrantVerifier<R> {
         {
             return Err(GrantRejected);
         }
+        let project = project.ok_or(GrantRejected)?;
         // Activation identity survives a worker lease/generation replacement.
         // The runtime name additionally binds tenant and project in JobScope.
         let mut hash = digest::Context::new(&digest::SHA256);
@@ -486,12 +495,12 @@ impl<R: Ed25519PublicKeyResolver> GrantVerifier<R> {
         run_hash.update(b"elitea.sandbox.run.v1\0");
         run_hash.update(&(claims.tenant_id.len() as u64).to_be_bytes());
         run_hash.update(claims.tenant_id.as_bytes());
-        run_hash.update(&claims.project_id.to_be_bytes());
+        run_hash.update(project.to_string().as_bytes());
         run_hash.update(&(claims.execution_id.len() as u64).to_be_bytes());
         run_hash.update(claims.execution_id.as_bytes());
         let mut run = [0; 32];
         run.copy_from_slice(run_hash.finish().as_ref());
-        let scope = JobScope::new(claims.tenant_id, claims.project_id, activation, fingerprint)
+        let scope = JobScope::new(claims.tenant_id, project, activation, fingerprint)
             .map_err(|_| GrantRejected)?;
         Ok(VerifiedAuthority {
             scope,

@@ -1,3 +1,4 @@
+use elitea_object_ids::ProjectId;
 use sqlx::{PgPool, Row};
 
 use super::dependency_content::DependencyBundle;
@@ -19,7 +20,7 @@ pub(crate) use code_recovery_cleanup::CodeCleanupFailure;
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub struct JobScope {
     pub(super) tenant: String,
-    pub(super) project: i32,
+    pub(super) project: ProjectId,
     pub(super) key: [u8; 32],
     pub(super) digest: [u8; 32],
 }
@@ -29,11 +30,11 @@ impl JobScope {
     /// Returns `Invalid` for an invalid tenant or project identity.
     pub fn new(
         tenant: String,
-        project: i32,
+        project: ProjectId,
         key: [u8; 32],
         digest: [u8; 32],
     ) -> Result<Self, LedgerError> {
-        if tenant.is_empty() || tenant.len() > 256 || tenant.contains('\0') || project <= 0 {
+        if tenant.is_empty() || tenant.len() > 256 || tenant.contains('\0') || !project.is_valid() {
             return Err(LedgerError::Invalid);
         }
         Ok(Self {
@@ -55,7 +56,7 @@ impl JobScope {
         hash.update(b"elitea.sandbox.runtime-job.v1\0");
         hash.update(&(self.tenant.len() as u64).to_be_bytes());
         hash.update(self.tenant.as_bytes());
-        hash.update(&self.project.to_be_bytes());
+        hash.update(self.project.to_string().as_bytes());
         hash.update(&self.key);
         adk_sandbox::workspace::docker::CodeJobIdentity::new(
             hex(hash.finish().as_ref()),
@@ -201,7 +202,7 @@ impl JobLedger {
     /// Returns a database error or a conflict with an existing request digest.
     pub async fn reserve(&self, scope: &JobScope) -> Result<JobRecord, LedgerError> {
         sqlx::query("INSERT INTO elitea_runtime.sandbox_jobs (tenant_id,project_id,job_key,request_digest) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING")
-            .bind(&scope.tenant).bind(scope.project).bind(scope.key.as_slice()).bind(scope.digest.as_slice())
+            .bind(&scope.tenant).bind(scope.project.as_uuid()).bind(scope.key.as_slice()).bind(scope.digest.as_slice())
             .execute(&self.pool).await?;
         self.read(scope).await
     }
@@ -210,7 +211,7 @@ impl JobLedger {
     /// Returns `Missing`, `Conflict`, or a database/record decoding error.
     pub async fn read(&self, scope: &JobScope) -> Result<JobRecord, LedgerError> {
         let row = sqlx::query("SELECT request_digest,phase,result_json,failure_code,runtime_id FROM elitea_runtime.sandbox_jobs WHERE tenant_id=$1 AND project_id=$2 AND job_key=$3")
-            .bind(&scope.tenant).bind(scope.project).bind(scope.key.as_slice())
+            .bind(&scope.tenant).bind(scope.project.as_uuid()).bind(scope.key.as_slice())
             .fetch_optional(&self.pool).await?.ok_or(LedgerError::Missing)?;
         let digest: Vec<u8> = row.try_get("request_digest")?;
         if digest.as_slice() != scope.digest {
@@ -237,7 +238,7 @@ impl JobLedger {
     /// (the migration has not run yet) has none, which is not an error.
     async fn read_failure_detail(&self, scope: &JobScope) -> Result<Option<String>, LedgerError> {
         match sqlx::query_scalar::<_, Option<String>>("SELECT failure_detail FROM elitea_runtime.sandbox_jobs WHERE tenant_id=$1 AND project_id=$2 AND job_key=$3")
-            .bind(&scope.tenant).bind(scope.project).bind(scope.key.as_slice())
+            .bind(&scope.tenant).bind(scope.project.as_uuid()).bind(scope.key.as_slice())
             .fetch_optional(&self.pool).await.map_err(LedgerError::from)
         {
             Ok(row) => Ok(row.flatten()),
@@ -257,7 +258,7 @@ impl JobLedger {
         scope: &JobScope,
     ) -> Result<Option<DependencyBundle>, LedgerError> {
         let row = sqlx::query("SELECT request_digest,preparation_bundle_json FROM elitea_runtime.sandbox_jobs WHERE tenant_id=$1 AND project_id=$2 AND job_key=$3")
-            .bind(&scope.tenant).bind(scope.project).bind(scope.key.as_slice())
+            .bind(&scope.tenant).bind(scope.project.as_uuid()).bind(scope.key.as_slice())
             .fetch_optional(&self.pool).await?.ok_or(LedgerError::Missing)?;
         let digest: Vec<u8> = row.try_get("request_digest")?;
         if digest.as_slice() != scope.digest {
@@ -295,7 +296,7 @@ impl JobLedger {
             let mut transaction = pool.begin().await?;
             // Check database time after locking. A lock wait can outlive the lease.
             let row = sqlx::query("WITH owned AS MATERIALIZED (SELECT preparation_bundle_json,lease_until FROM elitea_runtime.sandbox_jobs WHERE tenant_id=$1 AND project_id=$2 AND job_key=$3 AND request_digest=$4 AND owner_id=$5 AND lease_epoch=$6 AND phase='dispatched' AND NOT cancellation_requested FOR UPDATE) SELECT preparation_bundle_json FROM owned WHERE lease_until > clock_timestamp()")
-                .bind(&lease.scope.tenant).bind(lease.scope.project).bind(lease.scope.key.as_slice()).bind(lease.scope.digest.as_slice())
+                .bind(&lease.scope.tenant).bind(lease.scope.project.as_uuid()).bind(lease.scope.key.as_slice()).bind(lease.scope.digest.as_slice())
                 .bind(&lease.owner).bind(lease.epoch).fetch_optional(&mut *transaction).await?
                 .ok_or(LedgerError::Fenced)?;
             let recorded: Option<String> = row.try_get("preparation_bundle_json")?;
@@ -305,7 +306,7 @@ impl JobLedger {
                 }
             } else {
                 let count = sqlx::query("UPDATE elitea_runtime.sandbox_jobs SET preparation_bundle_json=$7,updated_at=clock_timestamp() WHERE tenant_id=$1 AND project_id=$2 AND job_key=$3 AND request_digest=$4 AND owner_id=$5 AND lease_epoch=$6 AND lease_until > clock_timestamp() AND phase='dispatched' AND NOT cancellation_requested AND preparation_bundle_json IS NULL")
-                    .bind(&lease.scope.tenant).bind(lease.scope.project).bind(lease.scope.key.as_slice()).bind(lease.scope.digest.as_slice())
+                    .bind(&lease.scope.tenant).bind(lease.scope.project.as_uuid()).bind(lease.scope.key.as_slice()).bind(lease.scope.digest.as_slice())
                     .bind(&lease.owner).bind(lease.epoch).bind(record).execute(&mut *transaction).await?.rows_affected();
                 changed(count)?;
             }
@@ -320,7 +321,7 @@ impl JobLedger {
     /// Returns `Missing` for an unknown request identity or a database error.
     pub async fn readiness_age_seconds(&self, scope: &JobScope) -> Result<i64, LedgerError> {
         sqlx::query_scalar("SELECT GREATEST(0, EXTRACT(EPOCH FROM (clock_timestamp()-COALESCE(runtime_bound_at,created_at)))::bigint) FROM elitea_runtime.sandbox_jobs WHERE tenant_id=$1 AND project_id=$2 AND job_key=$3 AND request_digest=$4")
-            .bind(&scope.tenant).bind(scope.project).bind(scope.key.as_slice()).bind(scope.digest.as_slice())
+            .bind(&scope.tenant).bind(scope.project.as_uuid()).bind(scope.key.as_slice()).bind(scope.digest.as_slice())
             .fetch_optional(&self.pool).await?.ok_or(LedgerError::Missing)
     }
 
@@ -337,7 +338,7 @@ impl JobLedger {
     /// Returns `Missing` for an unknown request identity or a database error.
     pub async fn execution_age_seconds(&self, scope: &JobScope) -> Result<i64, LedgerError> {
         sqlx::query_scalar("SELECT GREATEST(0, EXTRACT(EPOCH FROM (clock_timestamp()-COALESCE(dispatched_at,created_at)))::bigint) FROM elitea_runtime.sandbox_jobs WHERE tenant_id=$1 AND project_id=$2 AND job_key=$3 AND request_digest=$4")
-            .bind(&scope.tenant).bind(scope.project).bind(scope.key.as_slice()).bind(scope.digest.as_slice())
+            .bind(&scope.tenant).bind(scope.project.as_uuid()).bind(scope.key.as_slice()).bind(scope.digest.as_slice())
             .fetch_optional(&self.pool).await?.ok_or(LedgerError::Missing)
     }
 
@@ -359,7 +360,7 @@ impl JobLedger {
         }
         self.reserve(scope).await?;
         sqlx::query("UPDATE elitea_runtime.sandbox_jobs SET cancellation_requested=TRUE,cancellation_owner=COALESCE(cancellation_owner,$5),updated_at=clock_timestamp() WHERE tenant_id=$1 AND project_id=$2 AND job_key=$3 AND request_digest=$4 AND phase IN ('reserved','dispatched') AND (NOT cancellation_requested OR cancellation_owner IS NULL)")
-            .bind(&scope.tenant).bind(scope.project).bind(scope.key.as_slice()).bind(scope.digest.as_slice()).bind(cancellation_owner)
+            .bind(&scope.tenant).bind(scope.project.as_uuid()).bind(scope.key.as_slice()).bind(scope.digest.as_slice()).bind(cancellation_owner)
             .execute(&self.pool).await?;
         self.read(scope).await
     }
@@ -368,7 +369,7 @@ impl JobLedger {
     /// Returns `Missing` for an unknown scope or a database error.
     pub async fn cancellation_requested(&self, scope: &JobScope) -> Result<bool, LedgerError> {
         sqlx::query_scalar("SELECT cancellation_requested FROM elitea_runtime.sandbox_jobs WHERE tenant_id=$1 AND project_id=$2 AND job_key=$3 AND request_digest=$4")
-            .bind(&scope.tenant).bind(scope.project).bind(scope.key.as_slice()).bind(scope.digest.as_slice())
+            .bind(&scope.tenant).bind(scope.project.as_uuid()).bind(scope.key.as_slice()).bind(scope.digest.as_slice())
             .fetch_optional(&self.pool).await?.ok_or(LedgerError::Missing)
     }
 
@@ -396,7 +397,7 @@ impl JobLedger {
                 let digest: Vec<u8> = row.try_get("request_digest")?;
                 JobScope::new(
                     row.try_get("tenant_id")?,
-                    row.try_get("project_id")?,
+                    ProjectId::from_uuid(row.try_get::<uuid::Uuid, _>("project_id")?),
                     key.try_into().map_err(|_| LedgerError::Invalid)?,
                     digest.try_into().map_err(|_| LedgerError::Invalid)?,
                 )
@@ -430,7 +431,7 @@ impl JobLedger {
                 let digest: Vec<u8> = row.try_get("request_digest")?;
                 JobScope::new(
                     row.try_get("tenant_id")?,
-                    row.try_get("project_id")?,
+                    ProjectId::from_uuid(row.try_get::<uuid::Uuid, _>("project_id")?),
                     key.try_into().map_err(|_| LedgerError::Invalid)?,
                     digest.try_into().map_err(|_| LedgerError::Invalid)?,
                 )
@@ -454,7 +455,7 @@ impl JobLedger {
         }
         self.read(scope).await?;
         let row = sqlx::query("UPDATE elitea_runtime.sandbox_jobs SET owner_id=$5,lease_epoch=lease_epoch+1,lease_until=clock_timestamp()+make_interval(secs => $6),updated_at=clock_timestamp() WHERE tenant_id=$1 AND project_id=$2 AND job_key=$3 AND request_digest=$4 AND phase IN ('reserved','dispatched') AND (lease_until IS NULL OR lease_until <= clock_timestamp()) RETURNING lease_epoch,phase")
-            .bind(&scope.tenant).bind(scope.project).bind(scope.key.as_slice()).bind(scope.digest.as_slice())
+            .bind(&scope.tenant).bind(scope.project.as_uuid()).bind(scope.key.as_slice()).bind(scope.digest.as_slice())
             .bind(&owner).bind(f64::from(ttl_seconds)).fetch_optional(&self.pool).await?;
         row.map(|row| {
             Ok(JobLease {
@@ -484,7 +485,7 @@ impl JobLedger {
         }
         self.read(scope).await?;
         let row = sqlx::query("UPDATE elitea_runtime.sandbox_jobs SET owner_id=$5,lease_epoch=lease_epoch+1,lease_until=clock_timestamp()+make_interval(secs => $6),updated_at=clock_timestamp() WHERE tenant_id=$1 AND project_id=$2 AND job_key=$3 AND request_digest=$4 AND cancellation_requested AND phase IN ('reserved','dispatched') AND (phase='dispatched' OR lease_until IS NULL OR lease_until <= clock_timestamp()) RETURNING lease_epoch,phase")
-            .bind(&scope.tenant).bind(scope.project).bind(scope.key.as_slice()).bind(scope.digest.as_slice())
+            .bind(&scope.tenant).bind(scope.project.as_uuid()).bind(scope.key.as_slice()).bind(scope.digest.as_slice())
             .bind(owner).bind(f64::from(ttl_seconds)).fetch_optional(&self.pool).await?;
         row.map(|row| {
             Ok(JobLease {
@@ -502,7 +503,7 @@ impl JobLedger {
     pub async fn renew(&self, lease: &JobLease, ttl_seconds: i32) -> Result<(), LedgerError> {
         validate_ttl(ttl_seconds)?;
         let count = sqlx::query("UPDATE elitea_runtime.sandbox_jobs SET lease_until=clock_timestamp()+make_interval(secs => $7),updated_at=clock_timestamp() WHERE tenant_id=$1 AND project_id=$2 AND job_key=$3 AND request_digest=$4 AND owner_id=$5 AND lease_epoch=$6 AND lease_until > clock_timestamp() AND phase IN ('reserved','dispatched')")
-            .bind(&lease.scope.tenant).bind(lease.scope.project).bind(lease.scope.key.as_slice()).bind(lease.scope.digest.as_slice())
+            .bind(&lease.scope.tenant).bind(lease.scope.project.as_uuid()).bind(lease.scope.key.as_slice()).bind(lease.scope.digest.as_slice())
             .bind(&lease.owner).bind(lease.epoch).bind(f64::from(ttl_seconds)).execute(&self.pool).await?.rows_affected();
         changed(count)
     }
@@ -513,7 +514,7 @@ impl JobLedger {
     /// Returns `Fenced` for expired ownership or an advanced state, or a database error.
     pub(crate) async fn release(&self, lease: &JobLease) -> Result<(), LedgerError> {
         let count = sqlx::query("UPDATE elitea_runtime.sandbox_jobs SET lease_until=clock_timestamp(),updated_at=clock_timestamp() WHERE tenant_id=$1 AND project_id=$2 AND job_key=$3 AND request_digest=$4 AND owner_id=$5 AND lease_epoch=$6 AND lease_until > clock_timestamp() AND phase IN ('reserved','dispatched')")
-            .bind(&lease.scope.tenant).bind(lease.scope.project).bind(lease.scope.key.as_slice()).bind(lease.scope.digest.as_slice())
+            .bind(&lease.scope.tenant).bind(lease.scope.project.as_uuid()).bind(lease.scope.key.as_slice()).bind(lease.scope.digest.as_slice())
             .bind(&lease.owner).bind(lease.epoch).execute(&self.pool).await?.rows_affected();
         changed(count)
     }
@@ -537,7 +538,7 @@ impl JobLedger {
             return Err(LedgerError::Invalid);
         }
         let count = sqlx::query("UPDATE elitea_runtime.sandbox_jobs SET runtime_id=$7,runtime_bound_at=COALESCE(runtime_bound_at,CASE WHEN runtime_id IS NULL THEN clock_timestamp() ELSE created_at END),updated_at=clock_timestamp() WHERE tenant_id=$1 AND project_id=$2 AND job_key=$3 AND request_digest=$4 AND owner_id=$5 AND lease_epoch=$6 AND lease_until > clock_timestamp() AND phase='reserved' AND (runtime_id IS NULL OR runtime_id=$7)")
-            .bind(&lease.scope.tenant).bind(lease.scope.project).bind(lease.scope.key.as_slice()).bind(lease.scope.digest.as_slice())
+            .bind(&lease.scope.tenant).bind(lease.scope.project.as_uuid()).bind(lease.scope.key.as_slice()).bind(lease.scope.digest.as_slice())
             .bind(&lease.owner).bind(lease.epoch).bind(runtime_id).execute(&self.pool).await?.rows_affected();
         changed(count)
     }
@@ -548,7 +549,7 @@ impl JobLedger {
     /// Returns `Fenced` if ownership or phase changed, or a database error.
     pub async fn mark_dispatched(&self, lease: &JobLease) -> Result<(), LedgerError> {
         let count = sqlx::query("UPDATE elitea_runtime.sandbox_jobs SET phase='dispatched',dispatched_at=COALESCE(dispatched_at,clock_timestamp()),updated_at=clock_timestamp() WHERE tenant_id=$1 AND project_id=$2 AND job_key=$3 AND request_digest=$4 AND owner_id=$5 AND lease_epoch=$6 AND lease_until > clock_timestamp() AND phase='reserved' AND NOT cancellation_requested")
-            .bind(&lease.scope.tenant).bind(lease.scope.project).bind(lease.scope.key.as_slice()).bind(lease.scope.digest.as_slice())
+            .bind(&lease.scope.tenant).bind(lease.scope.project.as_uuid()).bind(lease.scope.key.as_slice()).bind(lease.scope.digest.as_slice())
             .bind(&lease.owner).bind(lease.epoch).execute(&self.pool).await?.rows_affected();
         changed(count)
     }
@@ -631,7 +632,7 @@ impl JobLedger {
                 "UPDATE elitea_runtime.sandbox_jobs SET phase=$7,result_json=$8,failure_code=$9,failure_detail=$10,updated_at=clock_timestamp()",
                 finish_fence!()
             ))
-            .bind(&lease.scope.tenant).bind(lease.scope.project).bind(lease.scope.key.as_slice()).bind(lease.scope.digest.as_slice())
+            .bind(&lease.scope.tenant).bind(lease.scope.project.as_uuid()).bind(lease.scope.key.as_slice()).bind(lease.scope.digest.as_slice())
             .bind(&lease.owner).bind(lease.epoch).bind(phase).bind(result).bind(failure).bind(detail)
             .execute(&self.pool).await.map_err(LedgerError::from);
             match kept {
@@ -646,7 +647,7 @@ impl JobLedger {
             "UPDATE elitea_runtime.sandbox_jobs SET phase=$7,result_json=$8,failure_code=$9,updated_at=clock_timestamp()",
             finish_fence!()
         ))
-        .bind(&lease.scope.tenant).bind(lease.scope.project).bind(lease.scope.key.as_slice()).bind(lease.scope.digest.as_slice())
+        .bind(&lease.scope.tenant).bind(lease.scope.project.as_uuid()).bind(lease.scope.key.as_slice()).bind(lease.scope.digest.as_slice())
         .bind(&lease.owner).bind(lease.epoch).bind(phase).bind(result).bind(failure).execute(&self.pool).await?.rows_affected();
         changed(count)
     }
@@ -700,7 +701,7 @@ impl JobLedger {
             "SELECT 1 FROM elitea_runtime.sandbox_jobs WHERE tenant_id=$1 AND project_id=$2 AND job_key=$3 AND request_digest=$4 AND owner_id=$5 AND lease_epoch=$6 AND lease_until > clock_timestamp() AND phase IN ('reserved','dispatched') AND NOT cancellation_requested FOR UPDATE",
         )
         .bind(&lease.scope.tenant)
-        .bind(lease.scope.project)
+        .bind(lease.scope.project.as_uuid())
         .bind(lease.scope.key.as_slice())
         .bind(lease.scope.digest.as_slice())
         .bind(&lease.owner)
@@ -714,7 +715,7 @@ impl JobLedger {
             "DELETE FROM elitea_runtime.sandbox_skill_outputs WHERE tenant_id=$1 AND project_id=$2 AND job_key=$3",
         )
         .bind(&lease.scope.tenant)
-        .bind(lease.scope.project)
+        .bind(lease.scope.project.as_uuid())
         .bind(lease.scope.key.as_slice())
         .execute(&mut *tx)
         .await?;
@@ -726,7 +727,7 @@ impl JobLedger {
                 "INSERT INTO elitea_runtime.sandbox_skill_outputs (tenant_id,project_id,job_key,request_digest,output_manifest_sha256,file_index,path,sha256,size_bytes,content) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
             )
             .bind(&lease.scope.tenant)
-            .bind(lease.scope.project)
+            .bind(lease.scope.project.as_uuid())
             .bind(lease.scope.key.as_slice())
             .bind(lease.scope.digest.as_slice())
             .bind(manifest_sha256)
@@ -764,7 +765,7 @@ impl JobLedger {
             "SELECT output_manifest_sha256,path,sha256,size_bytes,content FROM elitea_runtime.sandbox_skill_outputs WHERE tenant_id=$1 AND project_id=$2 AND job_key=$3 AND request_digest=$4 ORDER BY file_index ASC",
         )
         .bind(&scope.tenant)
-        .bind(scope.project)
+        .bind(scope.project.as_uuid())
         .bind(scope.key.as_slice())
         .bind(scope.digest.as_slice())
         .fetch_all(&self.pool)

@@ -1,4 +1,5 @@
 //! Exact runner snapshot JSON. Content identity does not grant execution authority.
+use elitea_object_ids::ProjectId;
 use ring::digest;
 use serde::{Deserialize, Serialize};
 use std::io;
@@ -42,7 +43,7 @@ pub(crate) struct Binding {
     pub(crate) revision: u8,
     pub(crate) reuse_policy: String,
     pub(crate) tenant_id: String,
-    pub(crate) project_id: i32,
+    pub(crate) project_id: ProjectId,
     pub(crate) base_prepared_request_sha256: ContentSha256,
     pub(crate) source_sha256: ContentSha256,
     pub(crate) compilation_image_digest: String,
@@ -75,7 +76,7 @@ impl Binding {
             || self.reuse_policy != "snapshot_v1"
             || !platform_target
             || self.compilation_image_digest != self.execution_image_digest
-            || self.project_id <= 0
+            || !self.project_id.is_valid()
             || self.tenant_id.is_empty()
             || self.tenant_id.len() > 128
             || !self
@@ -296,7 +297,7 @@ impl SnapshotProfile {
         &self,
         job: &super::request::PreparedJob,
         tenant: &str,
-        project: i32,
+        project: ProjectId,
     ) -> io::Result<Binding> {
         let bytes = job.to_transport().map_err(|_| invalid())?;
         let value: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| invalid())?;

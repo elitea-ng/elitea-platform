@@ -23,6 +23,8 @@ pub struct NativeDependencies {
 
 #[cfg(feature = "sandbox-supervisor")]
 use super::ledger::{JobScope, LedgerError};
+#[cfg(feature = "sandbox-supervisor")]
+use elitea_object_ids::ProjectId;
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -450,7 +452,7 @@ impl PreparedJob {
     pub fn scope(
         &self,
         tenant: String,
-        project: i32,
+        project: ProjectId,
         activation_key: [u8; 32],
     ) -> Result<JobScope, LedgerError> {
         JobScope::new(
