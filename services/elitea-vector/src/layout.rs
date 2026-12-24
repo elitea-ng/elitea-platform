@@ -42,10 +42,45 @@ pub mod key {
     /// (the token binds a run, not a toolkit); stamped on every point and
     /// narrowed by on every memory operation; never a caller's filter key.
     pub const TOOLKIT_ID: &str = "toolkit_id";
+    /// The GUID of the point's project (ADR-0068). Stamped by the service
+    /// from what elitea-main answers for the verified project, or by the
+    /// GUID job; no request can set, filter on or read it. A tenant index, as
+    /// `project_id` is: the switch to GUIDs filters on it alone.
+    pub const PROJECT_GUID: &str = "project_guid";
+    /// The GUID of the toolkit that owns a `toolkit_index`, `inventory` or
+    /// `memory` point. Same rules as `project_guid`.
+    pub const TOOLKIT_GUID: &str = "toolkit_guid";
+    /// The GUID of the agent that owns an `agent_memory` point. Same rules as
+    /// `project_guid`.
+    pub const AGENT_GUID: &str = "agent_guid";
 }
 
-/// The keyword-indexed payload keys, `project_id` (the tenant) excluded.
-pub const KEYWORD_INDEXES: [&str; 10] = [
+/// The tenant key: the project's number. `project_guid` is a plain keyword
+/// index for now: Qdrant's documentation does not say what two tenant indexes
+/// on one collection do to the order of storage (its source keeps a set of
+/// them for defragmentation, without saying which one wins). The switch to
+/// GUIDs (#4474) drops the number's index first and may make this one the
+/// tenant index.
+pub const TENANT_KEYS: [&str; 1] = [key::PROJECT_ID];
+
+/// The payload key of the GUID of the object that owns the points of a source,
+/// or `None` for a source whose points belong to the project alone (`DeepWiki`:
+/// a wiki is no object that moves to a GUID).
+#[must_use]
+pub const fn owner_guid_key(source: pb::Source) -> Option<&'static str> {
+    match source {
+        pb::Source::ToolkitIndex | pb::Source::Inventory | pb::Source::Memory => {
+            Some(key::TOOLKIT_GUID)
+        }
+        pb::Source::AgentMemory => Some(key::AGENT_GUID),
+        pb::Source::Deepwiki | pb::Source::Unspecified => None,
+    }
+}
+
+/// The keyword-indexed payload keys, the tenant keys ([`TENANT_KEYS`])
+/// excluded.
+pub const KEYWORD_INDEXES: [&str; 13] = [
+    key::PROJECT_GUID,
     key::SOURCE,
     key::NAMESPACE_ID,
     key::GENERATION,
@@ -56,6 +91,8 @@ pub const KEYWORD_INDEXES: [&str; 10] = [
     key::ACL,
     key::OWNER,
     key::TOOLKIT_ID,
+    key::TOOLKIT_GUID,
+    key::AGENT_GUID,
 ];
 
 /// The storage format of a collection's dense vectors.
@@ -301,6 +338,21 @@ pub fn namespace_uuid(namespace_id: &str) -> Result<Uuid, Status> {
         .ok_or_else(|| Status::invalid_argument("namespace_id must be a canonical lower-case UUID"))
 }
 
+/// Validates a GUID given by the administrator caller: a UUID in canonical,
+/// lower-case text form.
+///
+/// # Errors
+/// `INVALID_ARGUMENT` for anything else.
+pub fn guid(value: &str, name: &str) -> Result<String, Status> {
+    Uuid::parse_str(value)
+        .ok()
+        .filter(|uuid| uuid.hyphenated().to_string() == value && !uuid.is_nil())
+        .map(|_| value.to_owned())
+        .ok_or_else(|| {
+            Status::invalid_argument(format!("{name} must be a canonical lower-case UUID"))
+        })
+}
+
 /// Validates a generation. Empty means "no generation".
 ///
 /// # Errors
@@ -506,6 +558,34 @@ mod tests {
         assert!(Space::new("a", 0).is_err());
         assert!(Space::new("a", MAX_DIMENSION + 1).is_err());
         assert!(Space::new("qwen3-embedding-4b", 2560).is_ok());
+    }
+
+    #[test]
+    fn the_owner_key_follows_the_source() {
+        assert_eq!(
+            owner_guid_key(pb::Source::ToolkitIndex),
+            Some("toolkit_guid")
+        );
+        assert_eq!(owner_guid_key(pb::Source::Inventory), Some("toolkit_guid"));
+        assert_eq!(owner_guid_key(pb::Source::Memory), Some("toolkit_guid"));
+        assert_eq!(owner_guid_key(pb::Source::AgentMemory), Some("agent_guid"));
+        assert_eq!(owner_guid_key(pb::Source::Deepwiki), None);
+        assert_eq!(owner_guid_key(pb::Source::Unspecified), None);
+    }
+
+    #[test]
+    fn guids_must_be_canonical_and_not_nil() {
+        let ok = "0b0f8c1e-6c1a-4d8e-9b1a-2f6d1c3e4a5b";
+        assert_eq!(guid(ok, "g").expect("valid"), ok);
+        for bad in [
+            "",
+            "0B0F8C1E-6C1A-4D8E-9B1A-2F6D1C3E4A5B",
+            "0b0f8c1e6c1a4d8e9b1a2f6d1c3e4a5b",
+            "00000000-0000-0000-0000-000000000000",
+            "x",
+        ] {
+            assert!(guid(bad, "g").is_err(), "{bad}");
+        }
     }
 
     #[test]

@@ -1979,7 +1979,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// Inventory auto-refresh poller (issue 4213): elitea_runtime.
 	// inventory_refresh_sources and inventory_refresh_scan, empty after the
 	// migration (the default is off). No permission.
-	require.EqualValues(t, 415, Head(shared))
+	//
+	// 416: shared/0416_vector_guid_keys.sql, the state of the pass that adds the
+	// GUID keys to the vector store: elitea_runtime.vector_guid_pass and
+	// vector_guid_projects, empty after the migration (issue 4472). No
+	// permission.
+	require.EqualValues(t, 416, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

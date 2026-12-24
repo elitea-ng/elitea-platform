@@ -111,11 +111,10 @@ func TestCodePackagePythonMirrorSettings(t *testing.T) {
 		got.PypiRegistry != "https://pypi.mirror.example/simple/" {
 		t.Fatalf("Python mirror settings = %+v", got)
 	}
-	// Half a pair, or one that is not valid, is not used: mirror mode with
-	// nothing else narrows to the allowlist.
+	// `pyodide_registry` without valid `pypi_registry` cannot serve either
+	// runtime and narrows to the allowlist.
 	for _, values := range []Values{
 		{"mode": "mirror", "pyodide_registry": "https://pyodide.mirror.example/"},
-		{"mode": "mirror", "pypi_registry": "https://pypi.mirror.example/simple/"},
 		{"mode": "mirror", "pyodide_registry": "https://pyodide.mirror.example/", "pypi_registry": "http://pypi.mirror.example/"},
 	} {
 		got := CodePackageSettingsFromValues(values)
@@ -123,10 +122,18 @@ func TestCodePackagePythonMirrorSettings(t *testing.T) {
 			t.Errorf("%v = %+v", values, got)
 		}
 	}
-	// A save whose result leaves half a pair is refused, in any mode.
+	// `pypi_registry` alone serves native CPython mirror mode.
+	pypiOnly := CodePackageSettingsFromValues(Values{
+		"mode":          "mirror",
+		"pypi_registry": "https://pypi.mirror.example/simple/",
+	})
+	if pypiOnly.Mode != CodePackagesMirror || !pypiOnly.HasRegistry() ||
+		pypiOnly.PyodideRegistry != "" || pypiOnly.PypiRegistry != "https://pypi.mirror.example/simple/" {
+		t.Fatalf("pypi-only mirror settings = %+v", pypiOnly)
+	}
+	// A save whose result leaves `pyodide_registry` without `pypi_registry` is refused.
 	for _, refused := range []struct{ stored, save map[string]any }{
 		{map[string]any{}, map[string]any{"pyodide_registry": "https://pyodide.mirror.example/"}},
-		{map[string]any{"mode": "allowlist"}, map[string]any{"pypi_registry": "https://pypi.mirror.example/simple/"}},
 		{python, map[string]any{"pypi_registry": ""}},
 		{map[string]any{}, map[string]any{"mode": "mirror", "npm_registry": "", "pyodide_registry": "", "pypi_registry": ""}},
 	} {
@@ -134,19 +141,23 @@ func TestCodePackagePythonMirrorSettings(t *testing.T) {
 			t.Errorf("%v over %v was accepted", refused.save, refused.stored)
 		}
 	}
+	// `pypi_registry` alone is accepted for native CPython mirror mode.
+	if reason := ValidateCodePackageMirrorResult(map[string]any{"mode": "allowlist"}, map[string]any{"pypi_registry": "https://pypi.mirror.example/simple/"}); reason != "" {
+		t.Fatalf("pypi-only save refused: %s", reason)
+	}
 	if reason := ValidateCodePackageMirrorResult(map[string]any{}, python); reason != "" {
 		t.Fatalf("a complete Python pair was refused: %s", reason)
 	}
 	if reason := ValidateCodePackageMirrorResult(python, map[string]any{"pyodide_registry": "", "pypi_registry": "", "npm_registry": "https://npm.mirror.example/"}); reason != "" {
 		t.Fatalf("clearing the pair beside another mirror was refused: %s", reason)
 	}
-	// A half pair already stored does not block a save that leaves it alone.
-	half := map[string]any{"mode": "allowlist", "pypi_registry": "https://pypi.mirror.example/simple/"}
+	// A half pair already stored does not block an unrelated save.
+	half := map[string]any{"mode": "allowlist", "pyodide_registry": "https://pyodide.mirror.example/"}
 	if reason := ValidateCodePackageMirrorResult(half, map[string]any{"allow": []any{"pypi:humanize"}}); reason != "" {
 		t.Fatalf("an unrelated save over a stored half pair was refused: %s", reason)
 	}
-	if ValidateCodePackageMirrorResult(half, map[string]any{"pypi_registry": "https://pypi2.mirror.example/simple/"}) == "" {
-		t.Fatal("a save that writes half a pair was accepted")
+	if ValidateCodePackageMirrorResult(half, map[string]any{"pyodide_registry": "https://pyodide2.mirror.example/"}) == "" {
+		t.Fatal("a save that writes pyodide_registry without pypi_registry was accepted")
 	}
 }
 

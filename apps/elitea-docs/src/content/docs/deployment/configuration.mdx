@@ -397,6 +397,29 @@ Changing a mirror URL prepares affected nodes again on their next run.
 
 A save reaches new runs within about five seconds. The check runs on every run of a Code node that prepares dependencies, before an earlier prepared copy is looked up, so a package that the list no longer names is refused even when the node was prepared before.
 
+### Native Python (opt-in)
+
+By default Python Code runs in Pyodide, inside Deno. On Kubernetes you can switch it to native CPython 3.12 with `sandboxKubernetes.code.pythonRuntime: cpython` (default `pyodide`). Native Python starts faster and runs packages that have compiled parts. It also works with a PyPI mirror only: `mirror` mode needs `pypi_registry` and no `pyodide_registry`. Docker Compose and the native install have no switch; they stay on Pyodide.
+
+**What changes for protection.** Pyodide runs under Deno's permission layer: it can read only the runner's own folders, and it cannot start processes, load native code or open the network. Native Python has no such layer. Its code can read any file in its container, start processes and load native code. What still protects the node:
+
+- the container itself: no network (the `elitea-code-deny-network` policy on Kubernetes, `network_mode: none` on Docker), a read-only root file system, no added capabilities, a cleared environment with no tokens, and the CPU, memory and time limits;
+- the runtime class (gVisor by default), which keeps the container away from the node's kernel;
+- the same platform bridge as before: a Code node reaches platform tools only through the signed bridge, with its call and size limits;
+- the same package allowlist, mirror and package lock checks at preparation.
+
+The adapter itself is not a boundary. Treat Code on native Python like any other code that runs in the container.
+
+**Process limit.** Docker limits a Code container to 128 processes. Kubernetes has no process limit per pod in its API, and no setting of the pod or the runner gives one that is safe on a shared node. Set `podPidsLimit` in the kubelet configuration of the nodes that run Code pods (128 matches Docker) before you turn native Python on. Without it, code that starts processes in a loop is stopped only by the pod's memory limit and time limit.
+
+**One setting for both sides.** `pythonRuntime` sets the policy revision of the Code supervisor (`python-native-v1`) and of the Python preparation supervisor (`python-native-preparation-v1`). The Worker sends its own revision in `worker.runtime.sandboxRuntimes` and must send the same one. With `cpython`, the chart sets the Worker's Python entry and its `preparation` entry for you when `policy_revision` is empty or the default; a different value, in the entry or in the `deno` or `preparation.python` profile, stops the render with a message that names both values.
+
+**Order.** Upgrade the Worker, elitea-main and the runner images first, with `pythonRuntime: pyodide`. Then set `pypi_registry` if you use `mirror` mode without a Pyodide mirror. Turn on `cpython` last. An older Worker refuses a mirror policy that has no `pyodide_registry`.
+
+**Going back.** Set `pythonRuntime: pyodide` (or remove the setting) and upgrade the release. Prepared copies of nodes are bound to their runtime, so affected nodes prepare again on their next run. Nothing in the database changes.
+
+**Small differences from Pyodide.** A last expression that ends with a semicolon gives no result, as in Pyodide (`df.describe();` returns nothing; a semicolon inside a string or a comment does not count). `sys.exit()` ends the node without a result and is a failure. An error in the node's code shows its Python traceback. Numbers in the node's input keep their type: `1.0` stays a float and a large integer stays exact, where Pyodide turned them into JavaScript numbers.
+
 ## Object storage and artifacts
 
 `main.env.STORAGE_BACKEND` / `STORAGE_CONTAINER` point at an S3-compatible bucket. It must **exist before the first sync** — the readiness probe tolerates a missing bucket, but the very next boot step (setting the bucket's retention lifecycle) does not, so a missing bucket looks like a green install that then crash-loops. `objectInit.enabled: true` creates it for a self-hosted S3-compatible endpoint you administer directly (RustFS, MinIO); a managed cloud object store almost always withholds `CreateBucket` from an application-scoped credential, so create it out of band there.

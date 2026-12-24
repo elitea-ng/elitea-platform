@@ -15,7 +15,7 @@ use qdrant_client::qdrant::{
 use tonic::{Code, Status};
 
 use crate::layout::{
-    BM25_VECTOR, DENSE_VECTOR, DenseDatatype, Family, KEYWORD_INDEXES, Space, key,
+    BM25_VECTOR, DENSE_VECTOR, DenseDatatype, Family, KEYWORD_INDEXES, Space, TENANT_KEYS, key,
 };
 
 /// Collection settings that come from the deployment.
@@ -260,7 +260,7 @@ impl Store {
                 continue;
             }
             let builder = match field.kind {
-                FieldType::Keyword if field.name == key::PROJECT_ID => {
+                FieldType::Keyword if TENANT_KEYS.contains(&field.name) => {
                     CreateFieldIndexCollectionBuilder::new(
                         collection,
                         field.name,
@@ -367,6 +367,23 @@ impl Store {
         }
     }
 
+    /// The collections of `family`, each verified (dimension, datatype and
+    /// every payload index, the GUID indexes included) before it is returned.
+    /// What a read or write that filters on the GUID keys needs: a filter on a
+    /// key without an index would scan the collection.
+    ///
+    /// # Errors
+    /// As [`Store::existing`] and [`Store::collections`].
+    pub async fn ready_targets(&self, family: Family) -> Result<Vec<String>, Status> {
+        let mut ready = Vec::new();
+        for (_, owner, space) in self.collections().await? {
+            if owner == family {
+                ready.extend(self.existing(family, &space).await?);
+            }
+        }
+        Ok(ready)
+    }
+
     /// Every collection of every family: what a whole-project drop spans.
     ///
     /// # Errors
@@ -394,12 +411,17 @@ struct RequiredIndex {
     kind: FieldType,
 }
 
-/// Every payload index of ADR-0031 decision 2: the tenant key first.
+/// Every payload index of ADR-0031 decision 2: the tenant keys first. The
+/// GUID keys (ADR-0068) are indexed before any point holds them, so the index
+/// is made in no time and every later write keeps it current.
 fn required_indexes() -> Vec<RequiredIndex> {
-    let mut indexes = vec![RequiredIndex {
-        name: key::PROJECT_ID,
-        kind: FieldType::Keyword,
-    }];
+    let mut indexes: Vec<RequiredIndex> = TENANT_KEYS
+        .iter()
+        .map(|name| RequiredIndex {
+            name,
+            kind: FieldType::Keyword,
+        })
+        .collect();
     indexes.extend(KEYWORD_INDEXES.iter().map(|name| RequiredIndex {
         name,
         kind: FieldType::Keyword,
@@ -597,6 +619,9 @@ mod tests {
         let names: HashSet<_> = indexes.iter().map(|index| index.name).collect();
         assert_eq!(names.len(), indexes.len());
         assert_eq!(indexes[0].name, key::PROJECT_ID);
+        for name in [key::PROJECT_GUID, key::TOOLKIT_GUID, key::AGENT_GUID] {
+            assert!(names.contains(name), "{name} is indexed");
+        }
         assert!(names.contains(key::TEXT));
         assert!(KEYWORD_INDEXES.iter().all(|name| names.contains(name)));
     }

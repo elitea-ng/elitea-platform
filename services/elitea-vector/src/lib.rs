@@ -10,6 +10,7 @@
 pub mod auth;
 pub mod config;
 pub mod fanout;
+pub mod guid_keys;
 pub mod health;
 pub mod identity;
 pub mod layout;

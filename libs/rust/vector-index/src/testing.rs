@@ -1038,6 +1038,36 @@ impl VectorService for FakeVector {
             "only an administrator can delete a memory toolkit",
         ))
     }
+
+    async fn list_guid_key_work(
+        &self,
+        request: Request<pb::ListGuidKeyWorkRequest>,
+    ) -> Result<Response<pb::ListGuidKeyWorkResponse>, Status> {
+        self.authenticate("list_guid_key_work", &request)?;
+        Err(Status::permission_denied(
+            "only an administrator can list the GUID key work",
+        ))
+    }
+
+    async fn stamp_guid_keys(
+        &self,
+        request: Request<pb::StampGuidKeysRequest>,
+    ) -> Result<Response<pb::StampGuidKeysResponse>, Status> {
+        self.authenticate("stamp_guid_keys", &request)?;
+        Err(Status::permission_denied(
+            "only an administrator can write the GUID keys",
+        ))
+    }
+
+    async fn list_unstamped_projects(
+        &self,
+        request: Request<pb::ListUnstampedProjectsRequest>,
+    ) -> Result<Response<pb::ListUnstampedProjectsResponse>, Status> {
+        self.authenticate("list_unstamped_projects", &request)?;
+        Err(Status::permission_denied(
+            "only an administrator can list the unstamped projects",
+        ))
+    }
 }
 
 /// A status with this code, for [`FakeVector::fail_next`].
