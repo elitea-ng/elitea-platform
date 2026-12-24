@@ -59,13 +59,13 @@ type Purge struct {
 // Policies is where a pass reads the policy (repos.RetentionPolicyRepo).
 type Policies interface {
 	PlatformPolicy(ctx context.Context, class retention.DataClass) (retention.Policy, error)
-	ProjectOverrides(ctx context.Context, class retention.DataClass) (map[int64]retention.Policy, error)
+	ProjectOverrides(ctx context.Context, class retention.DataClass) (map[objectids.ProjectID]retention.Policy, error)
 }
 
 // RetentionStore is the run_steps side of the sweeps (repos.RunSteps).
 type RetentionStore interface {
 	// EvidenceProjects lists the projects that have runs, in id order.
-	EvidenceProjects(ctx context.Context) ([]int64, error)
+	EvidenceProjects(ctx context.Context) ([]objectids.ProjectID, error)
 	// ExpireContent marks up to limit of the project's steps recorded
 	// before cutoff whose content is stored and that no active legal hold
 	// covers as expired under policy (row first). It returns how many.
@@ -237,7 +237,7 @@ type Sweeper struct {
 	// pass; nil when the AgentState database is not composed.
 	sandbox SandboxStateStore
 	// backfilled is when each project's memory backfill last finished.
-	backfilled map[int64]time.Time
+	backfilled map[objectids.ProjectID]time.Time
 
 	expired     metric.Int64Counter
 	purged      metric.Int64Counter
@@ -322,20 +322,20 @@ func (s *Sweeper) sweepDeletedProjectApprovals(ctx context.Context, stats *Reten
 	deleted, err := purger.PurgeDeletedProjectApprovals(ctx, s.cfg.MaxPerPass)
 	stats.ApprovalRows += int64(deleted)
 	if err != nil {
-		s.fail(ctx, stats, attribute.String("class", string(retention.ClassStepRecord)), "approval_ledger", 0, err)
+		s.fail(ctx, stats, attribute.String("class", string(retention.ClassStepRecord)), "approval_ledger", objectids.ProjectID{}, err)
 	}
 	if eraser, ok := s.store.(ReleasedApprovalActorEraser); ok {
 		erased, err := eraser.EraseReleasedApprovalActors(ctx, s.cfg.MaxPerPass)
 		stats.ApprovalErased += int64(erased)
 		if err != nil {
-			s.fail(ctx, stats, attribute.String("class", string(retention.ClassStepRecord)), "approval_ledger_erasure", 0, err)
+			s.fail(ctx, stats, attribute.String("class", string(retention.ClassStepRecord)), "approval_ledger_erasure", objectids.ProjectID{}, err)
 		}
 	}
 }
 
 // sweepSandboxState clears, per project, the sandbox rows of runs past the
 // step_record cutoff, within its own budget like the memory purge.
-func (s *Sweeper) sweepSandboxState(ctx context.Context, maxima map[int64]int, stats *RetentionStats) {
+func (s *Sweeper) sweepSandboxState(ctx context.Context, maxima map[objectids.ProjectID]int, stats *RetentionStats) {
 	if s.sandbox == nil {
 		return
 	}
@@ -348,18 +348,18 @@ func (s *Sweeper) sweepSandboxState(ctx context.Context, maxima map[int64]int, s
 	budget := s.cfg.MaxPerPass
 	for _, projectID := range sortedKeys(maxima) {
 		cutoff := now.Add(-time.Duration(maxima[projectID]) * 24 * time.Hour)
-		held, err := holds.HeldRunIDs(ctx, objectids.ProjectIDFromInt64(projectID), cutoff)
+		held, err := holds.HeldRunIDs(ctx, projectID, cutoff)
 		if err != nil {
-			s.fail(ctx, stats, class, "sandbox_state", objectids.ProjectIDFromInt64(projectID), err)
+			s.fail(ctx, stats, class, "sandbox_state", projectID, err)
 			continue
 		}
 		for budget > 0 && ctx.Err() == nil {
 			limit := min(s.cfg.BatchSize, budget)
-			cleared, err := s.sandbox.PurgeSettledRuns(ctx, objectids.ProjectIDFromInt64(projectID), cutoff, held, limit)
+			cleared, err := s.sandbox.PurgeSettledRuns(ctx, projectID, cutoff, held, limit)
 			budget -= cleared
 			stats.SandboxRuns += int64(cleared)
 			if err != nil {
-				s.fail(ctx, stats, class, "sandbox_state", objectids.ProjectIDFromInt64(projectID), err)
+				s.fail(ctx, stats, class, "sandbox_state", projectID, err)
 				break
 			}
 			if cleared < limit {
@@ -375,7 +375,7 @@ func (s *Sweeper) sweepSandboxState(ctx context.Context, maxima map[int64]int, s
 // agents deleted before the orphan record runs once a day per project (and
 // at the first pass after a start), bounded by the batch size; a batch that
 // came back full is repeated on the next pass.
-func (s *Sweeper) sweepAgentMemory(ctx context.Context, maxima map[int64]int, stats *RetentionStats) {
+func (s *Sweeper) sweepAgentMemory(ctx context.Context, maxima map[objectids.ProjectID]int, stats *RetentionStats) {
 	if s.memory == nil {
 		return
 	}
@@ -387,22 +387,22 @@ func (s *Sweeper) sweepAgentMemory(ctx context.Context, maxima map[int64]int, st
 			return
 		}
 		if last, ok := s.backfilled[projectID]; !ok || now.Sub(last) >= memoryBackfillEvery {
-			recorded, err := s.memory.BackfillDeletedAgents(ctx, objectids.ProjectIDFromInt64(projectID), s.cfg.BatchSize)
+			recorded, err := s.memory.BackfillDeletedAgents(ctx, projectID, s.cfg.BatchSize)
 			if err != nil {
-				s.fail(ctx, stats, class, "agent_memory", objectids.ProjectIDFromInt64(projectID), err)
+				s.fail(ctx, stats, class, "agent_memory", projectID, err)
 			} else if recorded < s.cfg.BatchSize {
 				if s.backfilled == nil {
-					s.backfilled = map[int64]time.Time{}
+					s.backfilled = map[objectids.ProjectID]time.Time{}
 				}
 				s.backfilled[projectID] = now
 			}
 		}
 		cutoff := now.Add(-time.Duration(maxima[projectID]) * 24 * time.Hour)
-		cleared, err := s.memory.PurgeDeletedAgents(ctx, objectids.ProjectIDFromInt64(projectID), cutoff, min(s.cfg.BatchSize, budget))
+		cleared, err := s.memory.PurgeDeletedAgents(ctx, projectID, cutoff, min(s.cfg.BatchSize, budget))
 		budget -= cleared
 		stats.MemoryAgents += int64(cleared)
 		if err != nil {
-			s.fail(ctx, stats, class, "agent_memory", objectids.ProjectIDFromInt64(projectID), err)
+			s.fail(ctx, stats, class, "agent_memory", projectID, err)
 		}
 	}
 }
@@ -460,27 +460,27 @@ func (s *Sweeper) pass(ctx context.Context, class retention.DataClass, sweep fun
 
 // projectMaxima resolves each project's effective maximum for class; nil
 // when nothing can expire.
-func (s *Sweeper) projectMaxima(ctx context.Context, class retention.DataClass) (map[int64]int, error) {
+func (s *Sweeper) projectMaxima(ctx context.Context, class retention.DataClass) (map[objectids.ProjectID]int, error) {
 	platform, err := s.policies.PlatformPolicy(ctx, class)
 	if err != nil {
 		return nil, fmt.Errorf("read %s policy: %w", class, err)
 	}
-	var overrides map[int64]retention.Policy
+	var overrides map[objectids.ProjectID]retention.Policy
 	if platform.AllowProjectOverride {
 		if overrides, err = s.policies.ProjectOverrides(ctx, class); err != nil {
 			return nil, fmt.Errorf("read %s overrides: %w", class, err)
 		}
 	}
-	var projects []int64
+	var projects []objectids.ProjectID
 	if platform.MaxAgeDays == nil {
 		for id := range overrides {
 			projects = append(projects, id)
 		}
-		slices.Sort(projects)
+		slices.SortFunc(projects, objectids.ProjectID.Compare)
 	} else if projects, err = s.store.EvidenceProjects(ctx); err != nil {
 		return nil, fmt.Errorf("list projects: %w", err)
 	}
-	maxima := make(map[int64]int, len(projects))
+	maxima := make(map[objectids.ProjectID]int, len(projects))
 	for _, id := range projects {
 		var override *retention.Policy
 		if o, ok := overrides[id]; ok {
@@ -524,17 +524,17 @@ func (s *Sweeper) SweepContent(ctx context.Context) (RetentionStats, error) {
 		days := maxima[projectID]
 		stats.Projects++
 		cutoff := now.Add(-time.Duration(days) * 24 * time.Hour)
-		if held, err := s.store.HeldContent(ctx, objectids.ProjectIDFromInt64(projectID), cutoff); err == nil {
+		if held, err := s.store.HeldContent(ctx, projectID, cutoff); err == nil {
 			stats.SkippedHold += held
 			s.skippedHold.Add(ctx, held, metric.WithAttributes(class))
 		} else {
-			s.fail(ctx, &stats, class, "select", objectids.ProjectIDFromInt64(projectID), err)
+			s.fail(ctx, &stats, class, "select", projectID, err)
 		}
 		for budget > 0 {
 			limit := min(s.cfg.BatchSize, budget)
-			n, err := s.store.ExpireContent(ctx, objectids.ProjectIDFromInt64(projectID), cutoff, ExpiryPolicy(retention.ClassStepContent, days), limit)
+			n, err := s.store.ExpireContent(ctx, projectID, cutoff, ExpiryPolicy(retention.ClassStepContent, days), limit)
 			if err != nil {
-				s.fail(ctx, &stats, class, "expire", objectids.ProjectIDFromInt64(projectID), err)
+				s.fail(ctx, &stats, class, "expire", projectID, err)
 				break
 			}
 			budget -= n
@@ -591,7 +591,7 @@ func (s *Sweeper) SweepRecords(ctx context.Context) (RetentionStats, error) {
 	}
 	class := attribute.String("class", string(retention.ClassStepRecord))
 	if anchored, err := s.store.AnchorPending(ctx, DefaultAnchorBatch); err != nil {
-		s.fail(ctx, &stats, class, "anchor", 0, err)
+		s.fail(ctx, &stats, class, "anchor", objectids.ProjectID{}, err)
 	} else {
 		stats.Anchored = int64(anchored)
 	}
@@ -618,37 +618,37 @@ func (s *Sweeper) SweepRecords(ctx context.Context) (RetentionStats, error) {
 		if s.cfg.ExportGrace > 0 {
 			wait.Until = cutoff.Add(-s.cfg.ExportGrace)
 		}
-		if held, err := s.store.HeldRuns(ctx, objectids.ProjectIDFromInt64(projectID), cutoff); err == nil {
+		if held, err := s.store.HeldRuns(ctx, projectID, cutoff); err == nil {
 			stats.SkippedHold += held
 			s.skippedHold.Add(ctx, held, metric.WithAttributes(class))
 		} else {
-			s.fail(ctx, &stats, class, "select", objectids.ProjectIDFromInt64(projectID), err)
+			s.fail(ctx, &stats, class, "select", projectID, err)
 		}
 		for budget > 0 {
 			limit := min(s.cfg.BatchSize, budget)
-			runs, err := s.store.ExpiredRuns(ctx, objectids.ProjectIDFromInt64(projectID), cutoff, wait, limit)
+			runs, err := s.store.ExpiredRuns(ctx, projectID, cutoff, wait, limit)
 			if err != nil {
-				s.fail(ctx, &stats, class, "select", objectids.ProjectIDFromInt64(projectID), err)
+				s.fail(ctx, &stats, class, "select", projectID, err)
 				break
 			}
 			budget -= len(runs)
 			expired := make([]string, 0, len(runs))
 			for _, runID := range runs {
 				if err := s.store.ExpireRunContent(ctx, runID, ExpiryPolicy(retention.ClassStepRecord, days)); err != nil {
-					s.fail(ctx, &stats, class, "expire", objectids.ProjectIDFromInt64(projectID), err)
+					s.fail(ctx, &stats, class, "expire", projectID, err)
 					continue
 				}
 				expired = append(expired, runID)
 			}
 			if err := s.drain(ctx, &stats); err != nil {
-				s.fail(ctx, &stats, class, "purge", objectids.ProjectIDFromInt64(projectID), err)
+				s.fail(ctx, &stats, class, "purge", projectID, err)
 				break
 			}
 			progressed := false
 			for _, runID := range expired {
 				deleted, err := s.store.DeleteRun(ctx, runID, cutoff, wait)
 				if err != nil {
-					s.fail(ctx, &stats, class, "delete", objectids.ProjectIDFromInt64(projectID), err)
+					s.fail(ctx, &stats, class, "delete", projectID, err)
 					continue
 				}
 				if deleted {
@@ -707,14 +707,18 @@ func (s *Sweeper) drain(ctx context.Context, stats *RetentionStats) error {
 func (s *Sweeper) fail(ctx context.Context, stats *RetentionStats, class attribute.KeyValue, stage string, projectID objectids.ProjectID, err error) {
 	stats.Errors++
 	s.errors.Add(ctx, 1, metric.WithAttributes(class, attribute.String("stage", stage)))
-	s.logger.Error("step retention: "+stage+" failed", "class", class.Value.AsString(), "project_id", projectID, "err", err)
+	project := "" // a pass that is not about one project names none
+	if projectID.Valid() {
+		project = projectID.String()
+	}
+	s.logger.Error("step retention: "+stage+" failed", "class", class.Value.AsString(), "project_id", project, "err", err)
 }
 
-func sortedKeys(m map[int64]int) []int64 {
-	keys := make([]int64, 0, len(m))
+func sortedKeys(m map[objectids.ProjectID]int) []objectids.ProjectID {
+	keys := make([]objectids.ProjectID, 0, len(m))
 	for k := range m {
 		keys = append(keys, k)
 	}
-	slices.Sort(keys)
+	slices.SortFunc(keys, objectids.ProjectID.Compare)
 	return keys
 }

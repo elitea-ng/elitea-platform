@@ -37,7 +37,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math/big"
 	"sort"
 	"strconv"
@@ -45,6 +44,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -100,15 +100,25 @@ type ContentMeta struct {
 	ObjectKey    string
 }
 
+// LegacyIDs are the two numbers that a step hashed before ids became GUIDs.
+type LegacyIDs struct {
+	ProjectID     int64
+	ApplicationID *int64
+}
+
 // Record is one run_steps row.
 type Record struct {
-	ID               int64
-	RunID            string
-	Seq              int64
-	StepID           string
-	Generation       int64
-	ProjectID        objectids.ProjectID
-	ApplicationID    *objectids.ApplicationID
+	ID            int64
+	RunID         string
+	Seq           int64
+	StepID        string
+	Generation    int64
+	ProjectID     objectids.ProjectID
+	ApplicationID *objectids.ApplicationID
+	// Legacy is set on a row written before the GUID switch (ADR-0068): its
+	// hash was made over the numbers, and a hash is never recomputed, so the row
+	// verifies over the same numbers. Nil on every row written after.
+	Legacy           *LegacyIDs
 	ReleaseID        *int64
 	DefinitionDigest []byte
 	Kind             Kind
@@ -192,16 +202,15 @@ func Canonical(r Record) ([]byte, error) {
 			return nil, fmt.Errorf("retrieval: %w", err)
 		}
 	}
+	version, project, application := idFields(r)
 	tree := []field{
-		{"v", "1"},
+		{"v", version},
 		{"run_id", r.RunID},
 		{"seq", r.Seq},
 		{"step_id", r.StepID},
 		{"generation", r.Generation},
-		// Plain numbers: the chain hashes these bytes, so a typed id must not
-		// reach writeValue (it would be written as a string).
-		{"project_id", r.ProjectID.Int64()},
-		{"application_id", applicationIDOrNil(r.ApplicationID)},
+		{"project_id", project},
+		{"application_id", application},
 		{"release_id", r.ReleaseID},
 		{"definition_digest", hexOrNil(r.DefinitionDigest)},
 		{"kind", string(r.Kind)},
@@ -342,14 +351,24 @@ func contentFields(m ContentMeta) []field {
 	}
 }
 
-// applicationIDOrNil is the application id as the chain has always hashed it:
-// a number, or null.
-func applicationIDOrNil(id *objectids.ApplicationID) *int64 {
-	if id == nil {
-		return nil
+// idFields are the version of the canonical form and the project and the
+// application as the chain hashes them. A row of the new form (v "2") writes the
+// GUID text of both, the application null when the step has none. A row that
+// was hashed before the switch (v "1") writes the numbers it was hashed with.
+// The two forms never encode alike, and a number and a string never do either.
+func idFields(r Record) (version string, project, application any) {
+	if r.Legacy != nil {
+		var number *int64
+		if r.Legacy.ApplicationID != nil {
+			value := *r.Legacy.ApplicationID
+			number = &value
+		}
+		return "1", r.Legacy.ProjectID, number
 	}
-	v := id.Int64()
-	return &v
+	if r.ApplicationID == nil {
+		return "2", r.ProjectID.String(), nil
+	}
+	return "2", r.ProjectID.String(), r.ApplicationID.String()
 }
 
 func hexOrNil(b []byte) any {
