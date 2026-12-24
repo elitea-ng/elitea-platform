@@ -413,73 +413,6 @@ services:
   # The admin DSN needs CREATEDB: it makes the copy, the scratch databases of the
   # probe and the small state database (elitea_upgrade_<main database>). Disk: the copy needs
   # about the size of the database again, and the conversion about as much on top.
-  elitea-upgrade:
-    image: ghcr.io/elitea-ng/elitea-main:standalone
-    build:
-      context: ..
-      dockerfile: services/elitea-main/Containerfile
-      target: e2e
-    entrypoint: ["/elitea-migrate"]
-    command: ["upgrade"]
-    user: "0:0"
-    labels:
-      elitea.upgrade.writer: "false"
-    environment:
-      # Direct to postgres, as the owner: never through the pooler.
-      DATABASE_URL: "postgres://elitea:elitea@postgres:5432/elitea?sslmode=disable"
-      AGENTSTATE_DATABASE_URL: "postgres://elitea:elitea@postgres:5432/agentstate?sslmode=disable"
-      ELITEA_UPGRADE_ADMIN_DATABASE_URL: "postgres://elitea:elitea@postgres:5432/postgres?sslmode=disable"
-      ELITEA_APP_ROLE: "elitea_app"
-      ELITEA_SCHEDULER_ROLE: "elitea_scheduler"
-      ELITEA_UPGRADE_WINDOW_MAX_SECONDS: "${ELITEA_UPGRADE_WINDOW_MAX_SECONDS:-14400}"
-      ELITEA_UPGRADE_DRAIN_RUNS_SECONDS: "${ELITEA_UPGRADE_DRAIN_RUNS_SECONDS:-600}"
-      ELITEA_UPGRADE_KEEP_DAYS: "${ELITEA_UPGRADE_KEEP_DAYS:-14}"
-      ELITEA_CONTAINER_SOCKET: /run/container.sock
-      # The public project, as elitea-main and the gateway hold it. On a NEW
-      # installation the first project takes this GUID; on an upgrade a number
-      # here is translated and a GUID is left alone (a setting never renames a
-      # project). Empty: the first project of a new installation gets a random
-      # GUID, which the log of this job names.
-      ELITEA_AI_PROJECT_ID: "${ELITEA_AI_PROJECT_ID:-}"
-      # The vault key opens every stored secret before it is moved.
-      SECRETS_MASTER_KEY: "${SECRETS_MASTER_KEY:-}"
-      STORAGE_BACKEND: "s3"
-      STORAGE_CONTAINER: "elitea-artifacts"
-      S3_ENDPOINT_URL: "http://rustfs:9000"
-      S3_ACCESS_KEY: "elitea"
-      S3_SECRET_KEY: "elitea-dev-secret"
-      S3_REGION: "us-east-1"
-      S3_FORCE_PATH_STYLE: "true"
-      ELITEA_RUNTIME_NATS_URL: "nats://nats:4222"
-      ELITEA_VECTOR_GRPC_TARGET: "elitea-vector:9470"
-      ELITEA_VECTOR_GRPC_CLIENT_CERT_FILE: /run/elitea-vector-client/main-client.crt
-      ELITEA_VECTOR_GRPC_CLIENT_KEY_FILE: /run/elitea-vector-client/main-client.key
-      ELITEA_VECTOR_GRPC_CA_FILE: /run/elitea-vector-client/runtime-ca.crt
-    volumes:
-      - ${ELITEA_CONTAINER_SOCKET_HOST:-/var/run/docker.sock}:/run/container.sock
-      - ./certs/vector/main-client.crt:/run/elitea-vector-client/main-client.crt:ro
-      - ./certs/vector/main-client.key:/run/elitea-vector-client/main-client.key:ro
-      - ./certs/vector/runtime-ca.crt:/run/elitea-vector-client/runtime-ca.crt:ro
-    depends_on:
-      db-init:
-        condition: service_completed_successfully
-      postgres:
-        condition: service_healthy
-      nats-health:
-        condition: service_healthy
-      nats-bootstrap:
-        condition: service_completed_successfully
-      rustfs-bucket-init:
-        condition: service_completed_successfully
-      # The new image, and up before the window: the vector stamp pass calls it.
-      # It writes only when a stopped writer asks.
-      elitea-vector:
-        condition: service_healthy
-    # The job writes its record in the time that a stop gives it (the record of a
-    # run is what the next instance resumes from).
-    stop_grace_period: 3m
-    restart: "no"
-
   elitea-migrate:
     image: ghcr.io/elitea-ng/elitea-main:standalone
     build:
@@ -1053,7 +986,7 @@ services:
     # deleted Traefik published, now maps straight to its :8080 listener.
     ports:
       - "${STANDALONE_PORT:-8084}:8080"
-    environment:
+    environment: &elitea-main-environment
       # Relay /app and /docs to elitea-web and redirect `/` to /app/
       # (internal/api/webedge). Compose only; the chart never sets it.
       ELITEA_WEB_UPSTREAM: "http://elitea-web:8080"
@@ -1599,6 +1532,95 @@ services:
   #
   # Direct to postgres, not through pgbouncer, like the migration jobs: its
   # sweeps are short batched statements, and the pooler budget is main's.
+  elitea-upgrade:
+    image: ghcr.io/elitea-ng/elitea-main:standalone
+    build:
+      context: ..
+      dockerfile: services/elitea-main/Containerfile
+      target: e2e
+    entrypoint: ["/elitea-migrate"]
+    command: ["upgrade"]
+    user: "0:0"
+    labels:
+      elitea.upgrade.writer: "false"
+    environment:
+      # The environment of elitea-main, as it is in the line above: the self-check
+      # (B6) starts that server against the copy, and it must read what the
+      # real one reads (the authentication document, the keys, the settings).
+      # What follows is the job's own and wins over it. The self-check's child
+      # drops what would reach outside the copy (cmd/elitea-migrate,
+      # upgrade_selfcheck.go). scripts/ci/check-compose-upgrade-parity.mjs holds
+      # the volumes and the ordering together.
+      <<: *elitea-main-environment
+      # Direct to postgres, as the owner: never through the pooler.
+      DATABASE_URL: "postgres://elitea:elitea@postgres:5432/elitea?sslmode=disable"
+      AGENTSTATE_DATABASE_URL: "postgres://elitea:elitea@postgres:5432/agentstate?sslmode=disable"
+      ELITEA_UPGRADE_ADMIN_DATABASE_URL: "postgres://elitea:elitea@postgres:5432/postgres?sslmode=disable"
+      ELITEA_APP_ROLE: "elitea_app"
+      ELITEA_SCHEDULER_ROLE: "elitea_scheduler"
+      ELITEA_UPGRADE_WINDOW_MAX_SECONDS: "${ELITEA_UPGRADE_WINDOW_MAX_SECONDS:-14400}"
+      ELITEA_UPGRADE_DRAIN_RUNS_SECONDS: "${ELITEA_UPGRADE_DRAIN_RUNS_SECONDS:-600}"
+      ELITEA_UPGRADE_KEEP_DAYS: "${ELITEA_UPGRADE_KEEP_DAYS:-14}"
+      ELITEA_CONTAINER_SOCKET: /run/container.sock
+      # The public project, as elitea-main and the gateway hold it. On a NEW
+      # installation the first project takes this GUID; on an upgrade a number
+      # here is translated and a GUID is left alone (a setting never renames a
+      # project). Empty: the first project of a new installation gets a random
+      # GUID, which the log of this job names.
+      ELITEA_AI_PROJECT_ID: "${ELITEA_AI_PROJECT_ID:-}"
+      # The vault key opens every stored secret before it is moved.
+      SECRETS_MASTER_KEY: "${SECRETS_MASTER_KEY:-}"
+      STORAGE_BACKEND: "s3"
+      STORAGE_CONTAINER: "elitea-artifacts"
+      S3_ENDPOINT_URL: "http://rustfs:9000"
+      S3_ACCESS_KEY: "elitea"
+      S3_SECRET_KEY: "elitea-dev-secret"
+      S3_REGION: "us-east-1"
+      S3_FORCE_PATH_STYLE: "true"
+      ELITEA_RUNTIME_NATS_URL: "nats://nats:4222"
+      ELITEA_VECTOR_GRPC_TARGET: "elitea-vector:9470"
+      ELITEA_VECTOR_GRPC_CLIENT_CERT_FILE: /run/elitea-vector-client/main-client.crt
+      ELITEA_VECTOR_GRPC_CLIENT_KEY_FILE: /run/elitea-vector-client/main-client.key
+      ELITEA_VECTOR_GRPC_CA_FILE: /run/elitea-vector-client/runtime-ca.crt
+    volumes:
+      - ${ELITEA_CONTAINER_SOCKET_HOST:-/var/run/docker.sock}:/run/container.sock
+      # The files elitea-main has (see its volumes): the gateway-client keypair
+      # and CA, the runtime material that runtime-material installs, and the
+      # authentication document. The self-check reads them as the server does.
+      - ./certs/client.crt:/run/certs/client.crt:ro
+      - ./certs/client.key:/run/certs/client.key:ro
+      - ./certs/ca.crt:/run/certs/ca.crt:ro
+      - standalone_runtime_main:/run/elitea-runtime:ro
+      - ./runtime/auth.form.yml:/etc/elitea/auth.form.yml:ro
+      - ./certs/vector/main-client.crt:/run/elitea-vector-client/main-client.crt:ro
+      - ./certs/vector/main-client.key:/run/elitea-vector-client/main-client.key:ro
+      - ./certs/vector/runtime-ca.crt:/run/elitea-vector-client/runtime-ca.crt:ro
+    depends_on:
+      # The runtime material is installed into standalone_runtime_main before the
+      # server may read it, for the self-check as for the server.
+      runtime-material:
+        condition: service_completed_successfully
+      oidc-mock:
+        condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      nats-health:
+        condition: service_healthy
+      nats-bootstrap:
+        condition: service_completed_successfully
+      rustfs-bucket-init:
+        condition: service_completed_successfully
+      # The new image, and up before the window: the vector stamp pass calls it.
+      # It writes only when a stopped writer asks.
+      elitea-vector:
+        condition: service_healthy
+    # The job writes its record in the time that a stop gives it (the record of a
+    # run is what the next instance resumes from).
+    stop_grace_period: 3m
+    restart: "no"
+
   elitea-scheduler:
     labels:
       elitea.upgrade.writer: "true"
@@ -2347,6 +2369,7 @@ services:
       # scripts/ci/check-native-stack-parity.mjs keeps these equal.
       STORAGE_BACKEND: "s3"
       STORAGE_CONTAINER: "elitea-artifacts"
+      STORAGE_GUID_COPIES: "${STORAGE_GUID_COPIES:-}"
       S3_ENDPOINT_URL: "http://rustfs:9000"
       S3_ACCESS_KEY: "elitea"
       S3_SECRET_KEY: "elitea-dev-secret"

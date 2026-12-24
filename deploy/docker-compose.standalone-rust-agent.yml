@@ -24,6 +24,15 @@ services:
       # per-project vector database.
       ELITEA_INDEXING_RUNTIME: "rust"
 
+  # The self-check of the upgrade starts elitea-main against the copy and must
+  # read what elitea-main reads (scripts/ci/check-native-stack-parity.mjs holds
+  # the two together), so what this file adds to elitea-main it adds here too.
+  elitea-upgrade:
+    environment:
+      ELITEA_RUNTIME_INDEX_INGEST_DISPATCH_ENABLED: "true"
+      ELITEA_RUNTIME_INDEX_INGEST_COMMAND_STREAM: "ELITEA_RT_V1_AGENT"
+      ELITEA_INDEXING_RUNTIME: "rust"
+
   elitea-worker:
     image: ghcr.io/elitea-ng/elitea-worker-rust:standalone
     build:
