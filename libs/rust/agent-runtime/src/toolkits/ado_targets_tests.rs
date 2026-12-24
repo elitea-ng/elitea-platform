@@ -595,3 +595,75 @@ async fn a_project_that_is_not_a_name_is_refused_before_anything_is_sent() {
         assert!(result.is_err(), "{project}");
     }
 }
+
+/// A project or repository is one name: a separator would shift the target the
+/// list is read against (the project `P` covers `P/x`), so a name that holds
+/// one, or differs only in case from an unlisted one, is outside the list.
+#[tokio::test]
+async fn a_name_with_a_separator_or_another_case_is_outside_the_list() {
+    for tool_type in families() {
+        let transport = silent();
+        let list = if tool_type == "ado_repos" {
+            json!(["Allowed/web"])
+        } else {
+            json!(["Allowed"])
+        };
+        let built = build(
+            tool_type,
+            &json!({"project":"Allowed","repository_id":"web","allowed_targets":list}),
+            &transport,
+        );
+        let tools = guarded(&built).await;
+        let name = *built
+            .names
+            .iter()
+            .find(|name| **name != built.list)
+            .expect("a tool of the family");
+        let mut attempts = vec![
+            json!({"project":"Allowed/x","repository_id":"web"}),
+            json!({"project":"Allowed/../Outside","repository_id":"web"}),
+            json!({"project":"Allowed\\x","repository_id":"web"}),
+            json!({"project":"OUTSIDE","repository_id":"web"}),
+        ];
+        if tool_type == "ado_repos" {
+            attempts.push(json!({"project":"Allowed","repository_id":"web/x"}));
+        }
+        for arguments in attempts {
+            let error = tool(&tools, name)
+                .execute(context(), arguments.clone())
+                .await
+                .expect_err("outside the list");
+            assert_eq!(error.code, TARGET_NOT_ALLOWED, "{tool_type} {arguments}");
+        }
+    }
+}
+
+/// A repository id resolves in whatever project holds it: a call that names a
+/// listed project and the id of a repository of another project is refused,
+/// and nothing but the lookup of the repository is sent.
+#[tokio::test]
+async fn a_repository_id_of_another_project_is_refused() {
+    let transport = FixtureTransport::new(|request, _| {
+        if request.path.ends_with("/_apis/git/repositories/0f0f0f0f") {
+            return ok(json!({
+                "name":"web","defaultBranch":"refs/heads/main",
+                "project":{"id":"p-2","name":"Outside"}
+            }));
+        }
+        ok(json!({"value":[],"count":0}))
+    });
+    let built = build(
+        "ado_repos",
+        &json!({"allowed_targets":["Allowed"]}),
+        &transport,
+    );
+    let tools = guarded(&built).await;
+    let result = tool(&tools, "list_branches_in_repo")
+        .execute(
+            context(),
+            json!({"project":"Allowed","repository_id":"0f0f0f0f"}),
+        )
+        .await;
+    assert!(result.is_err());
+    assert_eq!(transport.requests().len(), 1);
+}

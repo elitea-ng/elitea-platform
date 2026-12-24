@@ -1215,6 +1215,7 @@ pub(in crate::toolkits) fn milestone_schemas() -> Vec<(&'static str, Value)> {
 
 /// The tool that lists the repositories of the toolkit's credential (#4594):
 /// this family's own, not the SDK's.
+#[cfg(all(test, feature = "toolkit-office"))]
 pub(in crate::toolkits) const REPOSITORY_LIST_TOOL: &str = LIST_REPOSITORIES;
 
 /// The argument schema of `list_repositories`: what the model is given, and

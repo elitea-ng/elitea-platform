@@ -859,10 +859,11 @@ fn every_family_has_one_list_tool_and_it_names_no_target() {
         ("qtest", "list_projects"),
     ] {
         assert_eq!(list_tool_name(tool_type), Some(list), "{tool_type}");
-        let listed = if tool_type == "qtest" {
-            json!([1])
-        } else {
-            json!(["only/this"])
+        // A project-only family takes one segment, a repository family two.
+        let listed = match tool_type {
+            "qtest" => json!([1]),
+            "ado_boards" | "ado_plans" | "ado_wiki" => json!(["OnlyThis"]),
+            _ => json!(["only/this"]),
         };
         let scope = scope(tool_type, &json!({}), Some(listed));
         // Whatever it is given, it is judged by no target.

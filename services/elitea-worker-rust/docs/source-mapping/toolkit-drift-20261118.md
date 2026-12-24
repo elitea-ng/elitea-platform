@@ -21,7 +21,7 @@ against the snapshot entry of the same type. Index tools (`index_data`, `list_in
 | `github` | `get_workflow_runs` | ported (S10-c) |
 | `sharepoint` | `read_file_from_url` | open (S10-d) |
 | `ado_boards` | `search_work_items_by_text` | open (S10-e): needs the Azure DevOps Search service host, an egress decision for the owner |
-| `ado_repos` | `list_repositories` | ported (S10-e, #2282): reads the repositories of one project, or of the organisation when the toolkit has none |
+| `ado_repos` | `list_repositories` | ported (S10-e, #2282): reads the repositories of one project; a toolkit with no project must name one in the call |
 | `ado_repos` | `search_code` | open (S10-e): needs the Azure DevOps Search service host, an egress decision for the owner |
 
 No other served family (`ado_wiki`, `confluence`, `jira`, `qtest`, `testrail`, `xray_cloud`, `figma`,

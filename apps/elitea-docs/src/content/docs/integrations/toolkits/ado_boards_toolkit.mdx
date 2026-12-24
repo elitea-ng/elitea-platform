@@ -70,7 +70,7 @@ The category of a tool decides when a run needs human approval to call it. See [
 
 ## Limit the toolkit to some projects
 
-In the setting **Allowed Targets**, list the projects the toolkit may use. Leave the list empty for no limit.
+In the setting **Allowed Targets**, list the projects the toolkit may use. Leave the list empty for no limit. The list checks the project a call names. Work item ids, queries and attachment links are not tied to a project in Azure DevOps, and the list does not check them. For a hard limit, give the toolkit a credential that reaches only those projects.
 
 When the list is not empty, the toolkit's **Project** (if it has one) must be on it, or the toolkit is not saved.
 

@@ -566,14 +566,14 @@ impl IndexSource {
     }
 }
 
-/// The toolkit types whose documents are repository files: the SDK's
-/// `CodeIndexerToolkit` family.
 /// An Azure DevOps toolkit saved with no project (or, for repositories, no
 /// repository) takes both from each call; an index needs them in the settings.
 const NO_ADO_PROJECT: &str = "no project configured: set a project on the toolkit to index it";
 const NO_ADO_REPOSITORY: &str =
     "no repository configured: set a project and a repository on the toolkit to index it";
 
+/// The toolkit types whose documents are repository files: the SDK's
+/// `CodeIndexerToolkit` family.
 const GIT_FAMILIES: [&str; 4] = ["github", "gitlab", "bitbucket", "ado_repos"];
 
 /// The SDK's code metadata on a repository file: `file_path` and `filename`
@@ -1034,7 +1034,7 @@ mod tests {
             bearer: "pat",
             project_id: "1",
         };
-        let build = |kind: &str, settings: Value| {
+        let build = |kind: &str, settings: Value, arguments: Value| {
             let configuration = ToolkitConfiguration {
                 toolkit_type: kind.to_owned(),
                 toolkit_name: "kit".to_owned(),
@@ -1048,7 +1048,7 @@ mod tests {
                 branch: None,
                 whitelist: Vec::new(),
                 blacklist: Vec::new(),
-                arguments: serde_json::Map::new(),
+                arguments: arguments.as_object().cloned().unwrap_or_default(),
             };
             IndexSource::build(
                 &configuration,
@@ -1065,12 +1065,17 @@ mod tests {
         });
         for kind in ["ado_wiki", "ado_boards", "ado_plans"] {
             let named = serde_json::json!({"ado_configuration": credential, "project": "Fabrikam"});
-            assert!(build(kind, named).is_ok(), "{kind}");
+            // Boards and Test Plans need their own index arguments.
+            let arguments =
+                serde_json::json!({"wiql": "SELECT [System.Id] FROM WorkItems", "plan_id": 1});
+            assert!(build(kind, named, arguments).is_ok(), "{kind}");
             for settings in [
                 serde_json::json!({"ado_configuration": credential}),
                 serde_json::json!({"ado_configuration": credential, "project": " "}),
             ] {
-                let error = build(kind, settings).err().expect("refused");
+                let error = build(kind, settings, serde_json::json!({}))
+                    .err()
+                    .expect("refused");
                 assert!(
                     error
                         .0
@@ -1084,14 +1089,16 @@ mod tests {
             "ado_configuration": credential, "project": "Fabrikam", "repository_id": "web",
         });
         assert!(matches!(
-            build("ado_repos", whole),
+            build("ado_repos", whole, serde_json::json!({})),
             Ok(IndexSource::AdoRepos(_))
         ));
         for settings in [
             serde_json::json!({"ado_configuration": credential, "repository_id": "web"}),
             serde_json::json!({"ado_configuration": credential, "project": "Fabrikam"}),
         ] {
-            let error = build("ado_repos", settings).err().expect("refused");
+            let error = build("ado_repos", settings, serde_json::json!({}))
+                .err()
+                .expect("refused");
             assert!(error.0.contains("no repository configured"), "{error}");
         }
     }

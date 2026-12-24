@@ -370,15 +370,17 @@ impl BitbucketClient {
         Ok(client)
     }
 
-    /// The repositories of `project`, one provider page at a time, up to
-    /// `MAX_PAGES` pages and `MAX_ITEMS` entries.
+    /// The repositories of `project`, one provider page at a time. A server
+    /// goes on from the `nextPageStart` it answered, so a page cap below the
+    /// asked size loses no entry; more than `MAX_PAGES` pages is refused, not
+    /// cut.
     async fn repositories_of(&self, project: &str) -> Result<Vec<Value>, BitbucketClientError> {
         let url = self.rest.repositories_url(project)?;
+        let size = LIST_PAGE_SIZE.to_string();
         let mut output: Vec<Value> = Vec::new();
+        let mut start = String::from("0");
         for page in 0..MAX_PAGES {
             let number = (page + 1).to_string();
-            let start = (page * LIST_PAGE_SIZE).to_string();
-            let size = LIST_PAGE_SIZE.to_string();
             let query: Vec<(&str, &str)> = if self.rest.cloud() {
                 vec![("pagelen", size.as_str()), ("page", number.as_str())]
             } else {
@@ -386,16 +388,22 @@ impl BitbucketClient {
             };
             let body = self.rest.get_json(url.clone(), &query).await?;
             push_values(&mut output, &body)?;
-            let last = if self.rest.cloud() {
-                body.get("next").is_none_or(Value::is_null)
+            if self.rest.cloud() {
+                if body.get("next").is_none_or(Value::is_null) {
+                    return Ok(output);
+                }
             } else {
-                body.get("isLastPage").and_then(Value::as_bool) != Some(false)
-            };
-            if last {
-                break;
+                if body.get("isLastPage").and_then(Value::as_bool) != Some(false) {
+                    return Ok(output);
+                }
+                let next = body
+                    .get("nextPageStart")
+                    .and_then(Value::as_u64)
+                    .ok_or_else(invalid_response)?;
+                start = next.to_string();
             }
         }
-        Ok(output)
+        Err(resource_exhausted())
     }
 
     /// `default_branch()` of the SDK's client.

@@ -98,6 +98,7 @@ impl Family {
 
 /// The name of the tool that lists the repositories or projects of a toolkit
 /// type, for the types that have targets.
+#[cfg(test)]
 pub(crate) fn list_tool_name(tool_type: &str) -> Option<&'static str> {
     Family::of(tool_type).map(Family::list_tool)
 }
@@ -240,6 +241,11 @@ pub(crate) fn covers(entry: &str, target: &str) -> bool {
     target
         .strip_prefix(entry.as_str())
         .is_some_and(|rest| rest.starts_with('/'))
+}
+
+/// Whether a name holds a path separator.
+fn has_separator(text: &str) -> bool {
+    text.contains(['/', '\\'])
 }
 
 /// Whether a list allows a target. The empty list allows every target.
@@ -550,6 +556,9 @@ impl TargetScope {
             Family::AdoRepos => self.extract_pair(arguments, ["project", "repository_id"]),
             Family::AdoProject => match arguments.get("project") {
                 None | Some(Value::Null) => Extracted::Unnamed,
+                // A project name is one segment: `P/x` would be covered by a
+                // list entry `P`, so a name with a separator is not one.
+                Some(Value::String(text)) if has_separator(text) => Extracted::Unreadable,
                 Some(Value::String(text)) => normalize_target(Some(text.as_str()))
                     .map_or(Extracted::Unnamed, Extracted::Target),
                 Some(_) => Extracted::Unreadable,
@@ -572,6 +581,14 @@ impl TargetScope {
         for (slot, key) in named.iter_mut().zip(keys) {
             match arguments.get(key) {
                 None | Some(Value::Null) => {}
+                Some(Value::String(text))
+                    if self.family == Family::AdoRepos && has_separator(text) =>
+                {
+                    // Neither a project nor a repository of Azure DevOps
+                    // holds a separator: it would shift the target the list
+                    // is read against.
+                    return Extracted::Unreadable;
+                }
                 Some(Value::String(text)) => *slot = normalize_target(Some(text.as_str())),
                 Some(_) => return Extracted::Unreadable,
             }

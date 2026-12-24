@@ -11,7 +11,7 @@ use tokio::sync::Mutex;
 
 use crate::toolkits::families::ado::client::{
     AdoBody, AdoClient, AdoClientError, AdoClientErrorCode, AdoRequest, AdoScope, bounded_output,
-    invalid_response, resource_exhausted, response_shape_failure,
+    invalid_input, invalid_response, resource_exhausted, response_shape_failure,
 };
 use crate::toolkits::families::ado::config::AdoConnection;
 use crate::toolkits::families::ado::toolset::AdoRetarget;
@@ -1156,6 +1156,20 @@ impl AdoRetarget for AdoReposClient {
         };
         let segments = ["git", "repositories", repository];
         let details = ado.json(Self::repository_request(&segments), false).await?;
+        // A repository id (a GUID) resolves in whatever project holds it: a
+        // repository of another project than the one the call named is not
+        // this call's target.
+        if let Some(owner) = details.get("project").filter(|owner| owner.is_object()) {
+            let same = ["name", "id"].iter().any(|key| {
+                owner
+                    .get(*key)
+                    .and_then(Value::as_str)
+                    .is_some_and(|known| known.eq_ignore_ascii_case(project))
+            });
+            if !same {
+                return Err(invalid_input());
+            }
+        }
         let branch: Box<str> = details
             .get("defaultBranch")
             .and_then(Value::as_str)

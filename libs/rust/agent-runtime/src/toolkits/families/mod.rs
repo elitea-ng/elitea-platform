@@ -448,21 +448,11 @@ fn optional_project(label: &str) -> serde_json::Value {
     })
 }
 
-/// The settings forms the pinned catalogue changes for the rust-only
-/// catalogue:
-///
-/// - Bitbucket's `project` and `repository`, which upstream made optional
-///   (S10-f, #2283). A call then names its own repository; the toolkit's own
-///   `BitbucketToolkitConfig` accepts both left out.
-/// - The default project (and repository) of the Azure DevOps families and the
-///   default project of qTest, which are optional too (#2282, #4584): a call
-///   then names its own.
-/// - The optional `allowed_targets` list of every family that has targets
-///   (ADR-0044 amendment 2, #4582): the repositories or projects a toolkit may
-///   reach. An empty list is no restriction; `toolkits::target_scope` reads it.
+/// The settings of the families whose default project or repository is
+/// optional (#2282, #4584): the form stops asking for them.
 #[cfg(all(test, feature = "toolkit-office"))]
-fn rust_only_settings_overrides() -> serde_json::Value {
-    let mut overrides = serde_json::json!({
+fn optional_default_overrides() -> serde_json::Value {
+    serde_json::json!({
         "bitbucket": {
             "properties": {
                 "project": {
@@ -518,7 +508,24 @@ fn rust_only_settings_overrides() -> serde_json::Value {
             },
             "required": ["qtest_configuration"]
         }
-    });
+    })
+}
+
+/// The settings forms the pinned catalogue changes for the rust-only
+/// catalogue:
+///
+/// - Bitbucket's `project` and `repository`, which upstream made optional
+///   (S10-f, #2283). A call then names its own repository; the toolkit's own
+///   `BitbucketToolkitConfig` accepts both left out.
+/// - The default project (and repository) of the Azure DevOps families and the
+///   default project of qTest, which are optional too (#2282, #4584): a call
+///   then names its own.
+/// - The optional `allowed_targets` list of every family that has targets
+///   (ADR-0044 amendment 2, #4582): the repositories or projects a toolkit may
+///   reach. An empty list is no restriction; `toolkits::target_scope` reads it.
+#[cfg(all(test, feature = "toolkit-office"))]
+fn rust_only_settings_overrides() -> serde_json::Value {
+    let mut overrides = optional_default_overrides();
     let object = overrides
         .as_object_mut()
         .expect("the settings overrides are an object");
