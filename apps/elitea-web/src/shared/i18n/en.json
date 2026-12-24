@@ -10942,5 +10942,6 @@
   "processes.chat.templateSkipped": "The chat template could not add: {{names}}. The chat opened without them.",
   "features.pipelines.definitionError.title": "This pipeline cannot start",
   "features.pipelines.definitionError.showNode": "Show node",
-  "features.pipelines.testPanel.blockReason.definition": "This pipeline cannot start: {{message}}"
+  "features.pipelines.testPanel.blockReason.definition": "This pipeline cannot start: {{message}}",
+  "pages.admin.configuration.form": "Section settings"
 }
