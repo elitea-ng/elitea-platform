@@ -255,7 +255,7 @@ type Ensurer struct {
 	// real Ensure would need a tenant migration corpus and would turn a
 	// deterministic test into a timing race against it. The postgres suite
 	// beside this file covers Ensure itself.
-	attempt func(ctx context.Context, userID int64) (int64, error)
+	attempt func(ctx context.Context, userID int64) (objectids.ProjectID, error)
 }
 
 // pendingProvision is one account waiting for, or holding, a slot.
@@ -499,22 +499,22 @@ func (e *Ensurer) provision(job pendingProvision) {
 // Ensure returns the id of the user's personal project, creating it if there is
 // none.
 //
-// It answers 0 with a nil error for an identity that must NOT have a personal
+// It answers the zero id with a nil error for an identity that must NOT have a personal
 // project — a missing, suspended, or system account. That is not a failure: it
 // is the same answer resolvePersonalProjectID gives, and the same skip
 // private_projects.py's process_visitor makes.
-func (e *Ensurer) Ensure(ctx context.Context, userID int64) (int64, error) {
+func (e *Ensurer) Ensure(ctx context.Context, userID int64) (objectids.ProjectID, error) {
 	if e == nil || e.pool == nil || e.provisioner == nil || e.concurrency <= 0 {
-		return 0, ErrNotConfigured
+		return objectids.ProjectID{}, ErrNotConfigured
 	}
 	if userID <= 0 {
-		return 0, fmt.Errorf("personalproject: user id must be positive, got %d", userID)
+		return objectids.ProjectID{}, fmt.Errorf("personalproject: user id must be positive, got %d", userID)
 	}
 	// `auth_core__user.id` is an `integer`, and an advisory lock key is an
 	// int4. An id outside that range names no account, so it is refused here
 	// rather than silently truncated into somebody else's lock.
 	if userID > math.MaxInt32 {
-		return 0, fmt.Errorf("personalproject: user id %d is out of range", userID)
+		return objectids.ProjectID{}, fmt.Errorf("personalproject: user id %d is out of range", userID)
 	}
 	// Narrowed ONCE, immediately after the bound check, and passed on as an
 	// int32 from here. The deferred unlock below closes over this value: a
@@ -525,10 +525,10 @@ func (e *Ensurer) Ensure(ctx context.Context, userID int64) (int64, error) {
 
 	eligible, err := e.eligible(ctx, accountKey)
 	if err != nil {
-		return 0, err
+		return objectids.ProjectID{}, err
 	}
 	if !eligible {
-		return 0, nil
+		return objectids.ProjectID{}, nil
 	}
 
 	// The lock is held for the whole check-and-create. It is a transaction
@@ -546,13 +546,13 @@ func (e *Ensurer) Ensure(ctx context.Context, userID int64) (int64, error) {
 	// each creating a `project_user_<uid>` row.
 	lockConnection, err := e.pool.Acquire(ctx)
 	if err != nil {
-		return 0, fmt.Errorf("personalproject: acquire connection: %w", err)
+		return objectids.ProjectID{}, fmt.Errorf("personalproject: acquire connection: %w", err)
 	}
 	defer lockConnection.Release()
 
 	lockTx, err := lockConnection.Begin(ctx)
 	if err != nil {
-		return 0, fmt.Errorf("personalproject: begin lock transaction: %w", err)
+		return objectids.ProjectID{}, fmt.Errorf("personalproject: begin lock transaction: %w", err)
 	}
 	var locked bool
 	if err := lockTx.QueryRow(ctx,
@@ -563,7 +563,7 @@ func (e *Ensurer) Ensure(ctx context.Context, userID int64) (int64, error) {
 			e.logger.WarnContext(ctx, "personal project lock transaction was not ended",
 				"user_id", userID, "err", rollErr)
 		}
-		return 0, fmt.Errorf("personalproject: lock user %d: %w", userID, err)
+		return objectids.ProjectID{}, fmt.Errorf("personalproject: lock user %d: %w", userID, err)
 	}
 	if !locked {
 		// Another process is provisioning this user's project right now.
@@ -574,7 +574,7 @@ func (e *Ensurer) Ensure(ctx context.Context, userID int64) (int64, error) {
 			e.logger.WarnContext(ctx, "personal project lock transaction was not ended",
 				"user_id", userID, "err", rollErr)
 		}
-		return 0, nil
+		return objectids.ProjectID{}, nil
 	}
 	defer func() {
 		// context.WithoutCancel: the lock must end even when ctx has expired,
@@ -599,10 +599,10 @@ func (e *Ensurer) Ensure(ctx context.Context, userID int64) (int64, error) {
 // does not dominate, which is the shape CodeQL's
 // go/incorrect-integer-conversion flagged in the deferred unlock. `userID` is
 // what the provisioner's own int64 fields and the project name are built from.
-func (e *Ensurer) ensureLocked(ctx context.Context, userID int64, accountKey int32) (int64, error) {
+func (e *Ensurer) ensureLocked(ctx context.Context, userID int64, accountKey int32) (objectids.ProjectID, error) {
 	candidates, err := e.existingProjects(ctx, userID, accountKey)
 	if err != nil {
-		return 0, err
+		return objectids.ProjectID{}, err
 	}
 
 	// THE ONLY ROW THAT COUNTS IS THE ONE THE RESOLVER WOULD RETURN.
@@ -649,7 +649,7 @@ func (e *Ensurer) ensureLocked(ctx context.Context, userID int64, accountKey int
 			// artifact bytes, the schema and the application data are the
 			// journal's, which the reconciler finishes. A login must not wait on
 			// an object store or a vector server.
-			if _, err := e.provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(candidate.id),
+			if _, err := e.provisioner.Deprovision(ctx, candidate.id,
 				projectprovisioning.SkipActiveWorkCheck(), projectprovisioning.HandOffCleanup()); err != nil {
 				switch {
 				case errors.Is(err, projectprovisioning.ErrProjectNotFound):
@@ -659,7 +659,7 @@ func (e *Ensurer) ensureLocked(ctx context.Context, userID int64, accountKey int
 					e.logger.InfoContext(ctx, "unfinished personal project was already removed by another delete",
 						"user_id", userID, "project_id", candidate.id)
 				default:
-					return 0, fmt.Errorf("personalproject: remove unfinished project %d: %w", candidate.id, err)
+					return objectids.ProjectID{}, fmt.Errorf("personalproject: remove unfinished project %s: %w", candidate.id, err)
 				}
 			}
 			continue
@@ -692,17 +692,17 @@ func (e *Ensurer) ensureLocked(ctx context.Context, userID int64, accountKey int
 		Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
-		return 0, fmt.Errorf("personalproject: provision for user %d: %w", userID, err)
+		return objectids.ProjectID{}, fmt.Errorf("personalproject: provision for user %d: %w", userID, err)
 	}
 	e.logger.InfoContext(ctx, "personal project created",
 		"user_id", userID, "project_id", result.ProjectID)
-	return result.ProjectID.Int64(), nil
+	return result.ProjectID, nil
 }
 
 // existingCandidate is one row already carrying this user's personal-project
 // name, with the two facts that decide what may be done with it.
 type existingCandidate struct {
-	id      int64
+	id      objectids.ProjectID
 	created bool
 	// owned reports `owner_id = <this user>`. Only an owned row may be deleted.
 	owned bool
@@ -763,7 +763,7 @@ ORDER BY project.id`, Name(userID), accountKey)
 func candidateIDs(candidates []existingCandidate) string {
 	ids := make([]string, 0, len(candidates))
 	for _, candidate := range candidates {
-		ids = append(ids, strconv.FormatInt(candidate.id, 10))
+		ids = append(ids, candidate.id.String())
 	}
 	return strings.Join(ids, ",")
 }

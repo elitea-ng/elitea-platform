@@ -74,7 +74,7 @@ func TestCommandGateRequiresDigestPinsOnADirectCall(t *testing.T) {
 		return errors.As(err, &refusal)
 	}
 
-	pinned, err := PinDirectSettings(context.Background(), gate, 1, "mcp", map[string]any{"url": url})
+	pinned, err := PinDirectSettings(context.Background(), gate, objectids.ProjectIDFromTestNumber(1), "mcp", map[string]any{"url": url})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,10 +99,10 @@ func TestCommandGateRequiresDigestPinsOnADirectCall(t *testing.T) {
 	}
 
 	// Open mode, and a toolkit that is not a custom MCP server: unchanged.
-	if settings, err := PinDirectSettings(context.Background(), nil, 1, "mcp", map[string]any{"url": url}); err != nil || settings[PinnedToolsSetting] != nil {
+	if settings, err := PinDirectSettings(context.Background(), nil, objectids.ProjectIDFromTestNumber(1), "mcp", map[string]any{"url": url}); err != nil || settings[PinnedToolsSetting] != nil {
 		t.Fatalf("open mode pinned: %#v %v", settings, err)
 	}
-	if settings, err := PinDirectSettings(context.Background(), gate, 1, "jira", map[string]any{"base_url": "x"}); err != nil || settings[PinnedToolsSetting] != nil {
+	if settings, err := PinDirectSettings(context.Background(), gate, objectids.ProjectIDFromTestNumber(1), "jira", map[string]any{"base_url": "x"}); err != nil || settings[PinnedToolsSetting] != nil {
 		t.Fatalf("a toolkit type was pinned: %#v %v", settings, err)
 	}
 }
