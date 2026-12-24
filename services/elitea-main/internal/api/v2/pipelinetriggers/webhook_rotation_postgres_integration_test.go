@@ -190,6 +190,27 @@ func TestAfterTheWindowTheSweepRemovesTheVaultEntry(t *testing.T) {
 	h.rotate(t, id, ":rotate", `{}`)
 }
 
+// A sweep that listed a webhook before a new rotation started must not delete
+// the previous secret that rotation wrote under the same vault name.
+func TestASweepWithAStaleListLeavesANewRotationAlone(t *testing.T) {
+	h := newWebhookHarness(t)
+	version := seedPipeline(t, h.pool, homeSchema, "Reports", ownerUserID)
+	id := h.createHook(t, version, `{"name":"Alerts"}`)["id"].(string)
+	h.rotate(t, id, ":rotate", `{}`)
+	h.endOverlap(t, id)
+	h.rotate(t, id, ":rotate", `{}`) // the window of the first rotation had ended
+	if h.vault.size() != 2 {
+		t.Fatalf("vault entries = %d, want the current and the new previous one", h.vault.size())
+	}
+	cleared, err := h.handler.EndOneOverlapForTest(context.Background(), homeSchema, id)
+	if err != nil || cleared {
+		t.Fatalf("a stale sweep cleared = %v, err %v; want it to leave the new window alone", cleared, err)
+	}
+	if h.vault.size() != 2 {
+		t.Fatalf("the stale sweep deleted a vault entry: %d left", h.vault.size())
+	}
+}
+
 func TestARevokeEndsARunningRotationAndRemovesBothSecrets(t *testing.T) {
 	h := newWebhookHarness(t)
 	version := seedPipeline(t, h.pool, homeSchema, "Reports", ownerUserID)

@@ -416,7 +416,7 @@ func (h *Handler) sweepProjectOverlaps(ctx context.Context, projectID int64) (in
 		return 0, err
 	}
 	rows, err := h.pool.Query(ctx, fmt.Sprintf(`
-SELECT id::text, previous_secret_name FROM %s.inbound_webhooks
+SELECT id::text FROM %s.inbound_webhooks
  WHERE previous_valid_until IS NOT NULL AND previous_valid_until <= now()
  ORDER BY previous_valid_until LIMIT %d`, schema, sweepBatch))
 	if err != nil {
@@ -425,11 +425,11 @@ SELECT id::text, previous_secret_name FROM %s.inbound_webhooks
 		}
 		return 0, err
 	}
-	type due struct{ id, name string }
+	type due struct{ id string }
 	var found []due
 	for rows.Next() {
 		var item due
-		if err := rows.Scan(&item.id, &item.name); err != nil {
+		if err := rows.Scan(&item.id); err != nil {
 			rows.Close()
 			return 0, err
 		}
@@ -441,20 +441,52 @@ SELECT id::text, previous_secret_name FROM %s.inbound_webhooks
 	}
 	ended := 0
 	for _, item := range found {
-		if err := h.vault.DeleteAdminHiddenSecret(ctx, item.name); err != nil {
-			h.log().Warn("pipelinetriggers: could not remove an ended previous secret", "err", err)
-			continue
-		}
-		tag, err := h.pool.Exec(ctx, fmt.Sprintf(`
-UPDATE %s.inbound_webhooks
-   SET previous_secret_name = NULL, previous_secret_hash = NULL, previous_valid_until = NULL
- WHERE id = $1::uuid AND previous_valid_until IS NOT NULL AND previous_valid_until <= now()`, schema), item.id)
+		cleared, err := h.endOneOverlap(ctx, schema, item.id)
 		if err != nil {
 			return ended, err
 		}
-		ended += int(tag.RowsAffected())
+		if cleared {
+			ended++
+		}
 	}
 	return ended, nil
+}
+
+// endOneOverlap ends the overlap of one webhook under the row's lock, the lock
+// a rotation takes too. A rotation that starts after the window has ended
+// writes the same vault name, so the sweep must not delete it from a stale
+// list: it locks the row, reads the window again, and only then deletes the
+// entry. It reports whether it cleared the row.
+func (h *Handler) endOneOverlap(ctx context.Context, schema, id string) (bool, error) {
+	cleared := false
+	err := pgx.BeginFunc(ctx, h.pool, func(tx pgx.Tx) error {
+		var name *string
+		err := tx.QueryRow(ctx, fmt.Sprintf(`
+SELECT previous_secret_name FROM %s.inbound_webhooks
+ WHERE id = $1::uuid AND previous_valid_until IS NOT NULL AND previous_valid_until <= now()
+   FOR UPDATE`, schema), id).Scan(&name)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil // a rotation or another sweep got there first
+		}
+		if err != nil {
+			return err
+		}
+		if name != nil {
+			if err := h.vault.DeleteAdminHiddenSecret(ctx, *name); err != nil {
+				h.log().Warn("pipelinetriggers: could not remove an ended previous secret", "err", err)
+				return nil // the columns stay, the next pass tries again
+			}
+		}
+		if _, err := tx.Exec(ctx, fmt.Sprintf(`
+UPDATE %s.inbound_webhooks
+   SET previous_secret_name = NULL, previous_secret_hash = NULL, previous_valid_until = NULL
+ WHERE id = $1::uuid`, schema), id); err != nil {
+			return err
+		}
+		cleared = true
+		return nil
+	})
+	return cleared, err
 }
 
 // WebhookSecretSweepJob is the handler the platform scheduler registers.

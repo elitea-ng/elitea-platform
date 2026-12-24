@@ -99,3 +99,8 @@ func (h *Handler) RecordDeliveriesForTest(ctx context.Context, project int64, we
 	}
 	return nil
 }
+
+// EndOneOverlapForTest runs the sweep step for one webhook of a tenant schema.
+func (h *Handler) EndOneOverlapForTest(ctx context.Context, schema, id string) (bool, error) {
+	return h.endOneOverlap(ctx, schema, id)
+}

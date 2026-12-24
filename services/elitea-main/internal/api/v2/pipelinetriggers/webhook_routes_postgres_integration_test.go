@@ -332,8 +332,18 @@ func TestOnlyTheOwnerChangesAWebhookAndAnotherProjectSeesNothing(t *testing.T) {
 	if len(items) != 0 {
 		t.Fatalf("the project list shows %d webhooks of other owners", len(items))
 	}
+	// Nor in the version list, and not readable by id.
+	versionItems := decode(t, h.do(t, http.MethodGet, versionHooksPath(theirs.version), "", nil))["items"].([]any)
+	if len(versionItems) != 0 {
+		t.Fatalf("the version list shows %d webhooks of other owners", len(versionItems))
+	}
+	// A version that is not in this project is not found, not an empty list.
+	if code := h.do(t, http.MethodGet, versionHooksPath(987654), "", nil).Code; code != http.StatusNotFound {
+		t.Errorf("the list of an unknown version = %d, want 404", code)
+	}
 	// The same id named under another project, and a malformed id: not found.
 	for _, target := range []string{
+		hookPath(theirs.id),
 		fmt.Sprintf("/api/v2/projects/2/inbound_webhooks/%s", theirs.id),
 		hookPath("not-a-uuid"),
 		hookPath("6ba7b810-9dad-41d1-80b4-00c04fd430c8"),

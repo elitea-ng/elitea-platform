@@ -23,7 +23,7 @@ package pipelinetriggers
 // webhook is the member who made it, and only they change it. A change of
 // owner and the rights of an administrator are separate stories (ADR-0069
 // decisions 7a and 12) and are not here. A member sees the webhooks of a
-// project that are their own.
+// project that are their own, in both lists and on a single read.
 //
 // WHAT IS NOT HERE. The version of a webhook changes only through
 // move_to_version. The mode, the provider and the owner never change: a
@@ -180,7 +180,7 @@ func (h *Handler) ListProjectWebhooks(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	h.writeWebhookList(w, r, route, 0, actorID)
+	h.writeWebhookList(w, r, route, 0, actorID, false)
 }
 
 // ListVersionWebhooks lists the webhooks of one version.
@@ -193,13 +193,29 @@ func (h *Handler) ListVersionWebhooks(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	h.writeWebhookList(w, r, route, versionID, 0)
+	actorID, ok := h.actorID(w, r)
+	if !ok {
+		return
+	}
+	_, err := h.resolveRunTarget(r.Context(), route.schema, versionID, pipelinesAndAgents)
+	switch {
+	case errors.Is(err, ErrVersionNotRunnable) || (err != nil && undefinedSchemaOrTable(err)):
+		writeError(w, http.StatusNotFound, "no such pipeline or agent version in this project")
+		return
+	case err != nil:
+		h.log().Error("pipelinetriggers: resolve version", "err", err)
+		writeError(w, http.StatusInternalServerError, "the version could not be read")
+		return
+	}
+	h.writeWebhookList(w, r, route, versionID, actorID, true)
 }
 
 func (h *Handler) writeWebhookList(
-	w http.ResponseWriter, r *http.Request, route webhookRoute, versionID, ownerID int64,
+	w http.ResponseWriter, r *http.Request, route webhookRoute, versionID, ownerID int64, mayIncludeRevoked bool,
 ) {
-	includeRevoked := r.URL.Query().Get("include_revoked") == "true"
+	// Only the version list declares include_revoked; the project list never
+	// shows a revoked webhook, as its contract says.
+	includeRevoked := mayIncludeRevoked && r.URL.Query().Get("include_revoked") == "true"
 	hooks, err := h.listWebhooks(r.Context(), route.schema, versionID, ownerID, includeRevoked)
 	if err != nil {
 		h.log().Error("pipelinetriggers: list webhooks", "err", err)
@@ -218,6 +234,16 @@ func (h *Handler) writeWebhookList(
 func (h *Handler) GetWebhook(w http.ResponseWriter, r *http.Request) {
 	_, hook, ok := h.loadWebhook(w, r)
 	if !ok {
+		return
+	}
+	// A member reads their own webhooks only, as in the lists: the address is
+	// half of the credential.
+	actorID, ok := h.actorID(w, r)
+	if !ok {
+		return
+	}
+	if hook.OwnerID != actorID {
+		writeError(w, http.StatusNotFound, "no such webhook in this project")
 		return
 	}
 	h.writeWebhook(w, r, http.StatusOK, hook)
