@@ -2055,8 +2055,10 @@ jobs:
           # Wait for the earlier background pull, and retry with a bounded
           # backoff if it failed or is still running.
           bash "${GITHUB_WORKSPACE}/scripts/ci/pull-third-party-images.sh" --image mcr.microsoft.com/playwright:v1.62.1-noble
+          # The repository root is mounted: docs-seed.ts imports the id helpers
+          # of libs/ts/client-core.
           docker run --rm --network host \
-            -v "$PWD":/work -w /work \
+            -v "$GITHUB_WORKSPACE":/repo -w /repo/apps/elitea-web \
             -e CI=true \
             -e E2E_REUSE_STACK=1 \
             -e E2E_PORT=8080 \

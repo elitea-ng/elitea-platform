@@ -43,6 +43,9 @@ function formatLastRun(row: AdminRoutineRow): string {
   return `${when} (${row.last_outcome})`;
 }
 
+/** A cron text such as `* * * * *` has spaces; it still reads as one line. */
+export const SCHEDULE_TEXT_SX = { fontFamily: monoFontFamily, whiteSpace: 'nowrap' } as const;
+
 function ScheduleCell({
   row,
   onScheduleChange,
@@ -85,7 +88,7 @@ function ScheduleCell({
     : t('pages.admin.schedules.usingDefault', 'Default');
 
   const value = !onScheduleChange ? (
-    <Typography variant="bodySmall" sx={{ fontFamily: monoFontFamily }}>
+    <Typography variant="bodySmall" sx={SCHEDULE_TEXT_SX}>
       {row.schedule}
     </Typography>
   ) : draft === null ? (
@@ -94,7 +97,7 @@ function ScheduleCell({
       type="button"
       underline="hover"
       onClick={() => open(row.schedule)}
-      sx={{ fontFamily: monoFontFamily }}
+      sx={SCHEDULE_TEXT_SX}
     >
       {row.schedule}
     </Link>

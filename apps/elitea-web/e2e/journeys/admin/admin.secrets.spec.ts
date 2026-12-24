@@ -90,13 +90,14 @@ adminTest('J32: the page lists the global vault, which is not any project vault'
   await expect(page.getByText(SEEDED_GLOBAL_SECRET, { exact: true })).toBeVisible();
 
   // The listing is masked. The plaintext must not be on screen until asked for.
-  await expect(page.getByText('4', { exact: true })).toHaveCount(0);
+  // Read in the row: the menu shows page counts, which are plain digits too.
+  const row = page.getByRole('row').filter({ hasText: SEEDED_GLOBAL_SECRET });
+  await expect(row.getByText('4', { exact: true })).toHaveCount(0);
 
   // Reveal it — the one place a value is fetched — and check it is the SEEDED
   // value, not a default. `chat_max_upload_count` is seeded to 4; the
   // application's built-in default is 10, so a page reading anything other than
   // this vault would show the wrong number here.
-  const row = page.getByRole('row').filter({ hasText: SEEDED_GLOBAL_SECRET });
   const [revealed] = await Promise.all([
     page.waitForResponse(
       (r) =>

@@ -148,6 +148,7 @@ import {
   useMovedSectionReach,
 } from './ConfigurationMovedSection';
 import { ConfigurationSectionActions } from './ConfigurationSectionActions';
+import { ConfigurationLayout } from './ConfigurationLayout';
 import { ConfigurationSectionNav } from './ConfigurationSectionNav';
 import { ConfigurationSectionPanel } from './ConfigurationSectionPanel';
 import { useAdminConfigurationPage, type AdminConfigurationPageState } from './useAdminConfigurationPage';
@@ -316,26 +317,28 @@ function ConfigurationPage() {
         </Alert>
       ) : null}
 
-      <Box sx={{ display: 'flex', gap: '1.5rem', alignItems: 'flex-start', flexWrap: 'wrap' }}>
-        <ConfigurationSectionNav
-          sections={state.sections}
-          activeId={state.activeSection?.id}
-          // A moved section's row is the old anchor: it opens the page (R3.6).
-          rowProps={(section) => movedSectionRow(movedSectionPath(section), () => state.onSelectSection(section.id), reaches)}
-          // Which sections this deployment serves, before a click. A section
-          // with its own editor or page is available, not marked.
-          secondary={(section) =>
-            section.unavailable_reason === undefined ||
-            managedEditorFor(section) !== undefined ||
-            movedSectionPath(section) !== undefined
-              ? undefined
-              : t('pages.admin.configuration.sectionUnavailable', 'Not available here')
-          }
-        />
-        <Box sx={{ flex: '1 1 24rem', minWidth: '18rem' }}>
-          <SectionBody state={state} />
-        </Box>
-      </Box>
+      <ConfigurationLayout
+        activeId={state.activeSection?.id}
+        nav={
+          <ConfigurationSectionNav
+            sections={state.sections}
+            activeId={state.activeSection?.id}
+            // A moved section's row is the old anchor: it opens the page (R3.6).
+            rowProps={(section) => movedSectionRow(movedSectionPath(section), () => state.onSelectSection(section.id), reaches)}
+            // Which sections this deployment serves, before a click. A section
+            // with its own editor or page is available, not marked.
+            secondary={(section) =>
+              section.unavailable_reason === undefined ||
+              managedEditorFor(section) !== undefined ||
+              movedSectionPath(section) !== undefined
+                ? undefined
+                : t('pages.admin.configuration.sectionUnavailable', 'Not available here')
+            }
+          />
+        }
+      >
+        <SectionBody state={state} />
+      </ConfigurationLayout>
     </DrawerPage>
   );
 }

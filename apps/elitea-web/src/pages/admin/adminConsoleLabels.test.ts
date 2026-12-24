@@ -13,6 +13,7 @@ import { i18n } from '@/shared/i18n';
 
 import { adminConsoleNavAreas, adminConsoleNavItems } from './adminConsoleAreas';
 import { pageSynonymLines, pageSynonyms } from './adminPageSynonyms';
+import { adminWorkViews } from './adminWorkViews';
 
 const I18N_DIR = join(process.cwd(), 'src/shared/i18n');
 /** The language catalogues: `de.json`, `fr-CA.json`; not `en.json` and not a route catalogue (`de.desktop.json`). */
@@ -33,6 +34,7 @@ function pageKeys(): string[] {
   }) as never);
   try {
     adminConsoleNavAreas();
+    adminWorkViews();
     pageSynonymLines();
   } finally {
     spy.mockRestore();

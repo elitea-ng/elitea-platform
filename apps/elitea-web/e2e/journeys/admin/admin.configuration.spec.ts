@@ -40,6 +40,7 @@
  */
 import { test as adminTest, expect, type Page } from '@playwright/test';
 
+import { clickNavItem } from '../../fixtures/adminNavViews';
 import { checkA11y } from '../../fixtures/axe';
 import { openMuiSelect } from '../../fixtures/muiSelect';
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
@@ -68,6 +69,20 @@ async function openGatewayPage(page: Page, path: string): Promise<void> {
   expect(response?.status(), `the admin SPA must serve ${path}, not 404`).toBeLessThan(400);
   await expect(page.getByTestId('admin-nav')).toBeVisible({ timeout: 20_000 });
 }
+
+adminTest('J34: a section low in the list opens with the start of its form in view (#4652)', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openConfiguration(page);
+
+  const banner = page.getByTestId('admin-configuration-nav-pane').getByRole('button', { name: /^Banner/ });
+  await banner.click();
+
+  const form = page.getByTestId('admin-configuration-form-pane');
+  await expect(form).toBeFocused();
+  await expect(form.getByText('Banner').first()).toBeInViewport({ ratio: 1 });
+  // The list keeps its place: the row that was chosen is still on screen.
+  await expect(banner).toBeInViewport({ ratio: 1 });
+});
 
 adminTest('J34: the sidebar marks what this deployment cannot configure', async ({ page }) => {
   await openConfiguration(page);
@@ -228,7 +243,7 @@ adminTest('J34f: the Authentication row opens the Identity providers page, and S
 
   // SCIM group provisioning is a page of its own in People and access. Its
   // read is authorised and answered too; no group is bound on this stack.
-  await page.getByTestId('admin-nav-item-scim').click();
+  await clickNavItem(page, 'scim');
   await expect(page).toHaveURL(/\/admin\/app\/scim$/);
   await expect(page.getByTestId('admin-scim-group-bindings-add')).toBeVisible();
   await expect(page.getByTestId('admin-scim-group-bindings-empty')).toBeVisible();
@@ -274,7 +289,7 @@ adminTest('J34d2: /features redirects to Configuration, and Agent rules has its 
   await page.waitForURL((url) => url.pathname === '/admin/app/configuration', { timeout: 20_000 });
   await expect(page.getByRole('heading', { level: 1, name: 'Configuration' })).toBeVisible({ timeout: 20_000 });
 
-  await page.getByTestId('admin-nav-item-agent-policies').click();
+  await clickNavItem(page, 'agent-policies');
   await expect(page).toHaveURL(/\/admin\/app\/agent-policies$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Agent rules' })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('admin-agent-policies-group-limits')).toBeVisible();

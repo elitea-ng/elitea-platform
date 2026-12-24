@@ -41,7 +41,7 @@ type ExternalIdentityStates interface {
 type FailClosedExternalIdentities struct{}
 
 // ExternalIdentityState always refuses.
-func (FailClosedExternalIdentities) ExternalIdentityState(context.Context, int64, string) (ExternalIdentityState, error) {
+func (FailClosedExternalIdentities) ExternalIdentityState(context.Context, objectids.ProjectID, string) (ExternalIdentityState, error) {
 	return "", ErrExternalIdentityNotActive
 }
 

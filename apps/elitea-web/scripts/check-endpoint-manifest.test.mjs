@@ -1116,7 +1116,9 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // reads and writes have no manifest entry, so MANIFEST_ENTRY_COUNT is unchanged.
 // 722 -> 724 (contract 1.151, 2026-12-23): checkSkillNames and checkToolkitImport, the reads behind
 // the import dialogs. No caller yet, so MANIFEST_ENTRY_COUNT is unchanged until the dialogs land.
-const GENERATED_OPERATION_COUNT = 724;
+// 724 -> 728 (contract 1.152, 2026-12-23): listChatTemplates, createChatTemplate, updateChatTemplate and
+// deleteChatTemplate (issue 4237), called through the entity's own hooks, not through the manifest.
+const GENERATED_OPERATION_COUNT = 728;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the
