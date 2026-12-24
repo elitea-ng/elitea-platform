@@ -72,8 +72,12 @@ func TestModeIsReadFromTheDatabase(t *testing.T) {
 	empty, _ := newUpgradeDatabase(t)
 	require.Equal(t, upgrade.ModeFresh, detect(empty), "no history and no legacy-era schema")
 
-	legacyEra, _ := newUpgradeDatabase(t, `CREATE SCHEMA centry; CREATE TABLE centry.project (id bigserial PRIMARY KEY)`)
-	require.Equal(t, upgrade.ModeLegacy, detect(legacyEra), "a legacy-era schema with no ledger is an old database")
+	bootstrap, _ := newUpgradeDatabase(t, `CREATE SCHEMA centry; CREATE TABLE centry.project (id bigserial PRIMARY KEY)`)
+	require.Equal(t, upgrade.ModeFresh, detect(bootstrap), "the compose bootstrap makes an empty centry.project before the first migration")
+
+	legacyEra, _ := newUpgradeDatabase(t, `CREATE SCHEMA centry; CREATE TABLE centry.project (id bigserial PRIMARY KEY)`,
+		`INSERT INTO centry.project DEFAULT VALUES`)
+	require.Equal(t, upgrade.ModeLegacy, detect(legacyEra), "a project with no ledger is an old database")
 
 	withLedger, _ := newUpgradeDatabase(t,
 		`CREATE SCHEMA elitea_runtime; CREATE TABLE elitea_runtime.schema_migrations (version bigint)`,
@@ -91,6 +95,7 @@ func TestModeIsReadFromTheDatabase(t *testing.T) {
 
 	started, _ := newUpgradeDatabase(t,
 		`CREATE SCHEMA centry; CREATE TABLE centry.project (id bigserial PRIMARY KEY)`,
+		`INSERT INTO centry.project DEFAULT VALUES`,
 		`CREATE SCHEMA elitea_switch; CREATE TABLE elitea_switch.progress (step text, unit text, finished_at timestamptz DEFAULT now(), detail jsonb DEFAULT '{}')`,
 		`INSERT INTO elitea_switch.progress (step, unit) VALUES ('convert', 'p_1')`)
 	require.Equal(t, upgrade.ModeLegacy, detect(started), "a switch that started and did not finish is not converted")
@@ -104,7 +109,8 @@ func TestModeIsReadFromTheDatabase(t *testing.T) {
 // other work packages write.
 func TestUpgradeCommandOnAPostgresqlStateStore(t *testing.T) {
 	adminDSN := upgradeTestDSN(t)
-	mainURL, mainName := newUpgradeDatabase(t, `CREATE SCHEMA centry; CREATE TABLE centry.project (id bigserial PRIMARY KEY)`)
+	mainURL, mainName := newUpgradeDatabase(t, `CREATE SCHEMA centry; CREATE TABLE centry.project (id bigserial PRIMARY KEY)`,
+		`INSERT INTO centry.project DEFAULT VALUES`)
 	agentURL, agentName := newUpgradeDatabase(t)
 	ctx := context.Background()
 	t.Cleanup(func() {

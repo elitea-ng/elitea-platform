@@ -28,7 +28,10 @@ type pgMode struct{ dsn string }
 // Detect:
 //   - the database does not exist: ModeMissing (the middle of a swap);
 //   - the finished marker of the switch is there: ModeConverted;
-//   - no migration history and no legacy-era schema: ModeFresh;
+//   - no migration history and no project: ModeFresh. The compose bootstrap and
+//     the legacy-era base schema make an empty centry.project before the first
+//     migration, so an empty table is no data;
+//   - no migration history but a project: an unmigrated old database, ModeLegacy;
 //   - anything else: ModeLegacy, which needs the window.
 func (m pgMode) Detect(ctx context.Context) (upgrade.Mode, error) {
 	pool, err := pgxpool.New(ctx, m.dsn)
@@ -59,7 +62,13 @@ func (m pgMode) Detect(ctx context.Context) (upgrade.Mode, error) {
 			return "", fmt.Errorf("read the migration history: %w", err)
 		}
 	}
-	if !hasHistory && !hasProject {
+	hasProjectRow := false
+	if hasProject {
+		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM centry.project)`).Scan(&hasProjectRow); err != nil {
+			return "", fmt.Errorf("read the projects: %w", err)
+		}
+	}
+	if !hasHistory && !hasProjectRow {
 		return upgrade.ModeFresh, nil
 	}
 	return upgrade.ModeLegacy, nil
