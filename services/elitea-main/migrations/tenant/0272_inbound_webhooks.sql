@@ -171,3 +171,22 @@ COMMENT ON COLUMN inbound_webhooks.secret_hash IS
     'SHA-256 of the current secret. Compared in constant time so the inbound path never opens the vault.';
 COMMENT ON TABLE inbound_webhook_deliveries IS
     'Metadata of the deliveries that passed authentication. No body, and no header but the sender''s own delivery id. The last 100 per webhook, kept 30 days.';
+
+-- What the owner column holds, in the form of the table of meanings of 0128:
+-- migrations/owner_column_meanings_test.go reads the (table, column) pairs.
+DO $$
+DECLARE
+    entry record;
+BEGIN
+    FOR entry IN
+        SELECT *
+          FROM (VALUES
+            ('inbound_webhooks', 'owner_id',
+             'USER id. The member whose authority and credentials a run of the webhook uses. The run permission of this user is read on every delivery (ADR-0069).')
+          ) AS meanings (table_name, column_name, meaning)
+    LOOP
+        EXECUTE format('COMMENT ON COLUMN %I.%I IS %L',
+                       entry.table_name, entry.column_name, entry.meaning);
+    END LOOP;
+END
+$$;

@@ -93,7 +93,7 @@ type secretChange struct {
 // platformMakesSecret reports whether the platform can make the secret of the
 // webhook. A GitLab signing token is made by GitLab.
 func platformMakesSecret(hook webhookRow) bool {
-	return !(hook.Provider == ProviderGitLab && hook.AuthMode == AuthModeStandardWebhooks)
+	return hook.Provider != ProviderGitLab || hook.AuthMode != AuthModeStandardWebhooks
 }
 
 // RotateWebhook makes a new secret current and keeps the old one for the
