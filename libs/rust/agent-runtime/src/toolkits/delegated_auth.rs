@@ -919,7 +919,8 @@ mod tests {
     /// identity. It must not move with the metadata's member order (parse
     /// order, or `configured_metadata`'s removal, which is a `swap_remove`
     /// under `preserve_order`); `test-preserve-order` runs it with that
-    /// feature on. The pinned name is the worker's pre-move output.
+    /// feature on. The pinned name is SHA-256 over the compact JSON with sorted
+    /// members; it changed once, when the toolkit id became a GUID (ADR-0068).
     #[test]
     fn authorization_tool_name_is_order_explicit() {
         let metadata: Value = serde_json::from_str(
@@ -938,7 +939,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             requirement.authorization_tool_name(),
-            "mcp_authorize_d2569f23d52138e99023daf0cb592474"
+            "mcp_authorize_1c673f61c833a44da367eb6d0703d61e"
         );
     }
 

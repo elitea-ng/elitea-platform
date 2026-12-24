@@ -643,7 +643,7 @@ async fn one_local_turn_runs_end_to_end_and_commits() {
     // The model: the /llm contract headers, the memory splice, the skills.
     let llm = seen(&h.server, "/llm/v1/chat/completions");
     assert_eq!(llm.len(), 3);
-    assert_eq!(llm[0].headers["x-project-id"], "1");
+    assert_eq!(llm[0].headers["x-project-id"], guid_text(1));
     assert_eq!(llm[0].headers["x-elitea-execution-id"], EXECUTION);
     assert_eq!(llm[0].headers["authorization"], "Bearer elnat_test_token");
     assert!(!llm[0].headers.contains_key("openai-project"));

@@ -17,6 +17,8 @@ use crate::agents::pipeline::scoped_applications::MAX_ORDINARY_GRAPH_SCOPES;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
+use elitea_object_ids::ProjectId;
+
 /// A saved application and version by test number; the wire carries the GUIDs
 /// `ApplicationId::from_test_number` and `ApplicationVersionId::from_test_number` make of them.
 pub(crate) type Saved = (u64, u64);
