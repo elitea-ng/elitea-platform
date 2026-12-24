@@ -11,6 +11,7 @@ import { t } from '@/shared/i18n';
 import type { AgentPipelineVersionOption } from '../lib/types';
 
 import { defaultPinSx, rowPinSx } from './AgentPipelineVersionSelector.styles';
+import type { VersionId } from '@elitea/client-core/ids';
 
 /**
  * The pin on a version row (#3894, as v1 has it): a filled pin marks the
@@ -37,7 +38,7 @@ export function DefaultVersionPin(): ReactNode {
 
 export interface SetDefaultRowPinProps {
   readonly version: AgentPipelineVersionOption;
-  readonly defaultVersionId: number | undefined;
+  readonly defaultVersionId: VersionId | undefined;
   readonly onSetDefaultVersion: (version: AgentPipelineVersionOption) => void;
 }
 

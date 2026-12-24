@@ -6,6 +6,7 @@ import { PrepareError, readyFile } from '@/features/chat/attachments/imagePipeli
 import { discardPickerCopy } from '@/features/chat/attachments/pickers';
 import type { AttachmentLimits } from '@/features/chat/attachments/prepare';
 import { AttachmentTray } from '@/features/chat/attachments/tray';
+import type { ObjectId } from '@/api/ids';
 
 function discard(uri: string) {
   try {
@@ -25,7 +26,7 @@ function exists(uri: string): boolean {
 }
 
 /** The composer's attachment tray for one conversation (cleared when the thread goes). */
-export function useAttachmentTray(projectId: number | null, conversationUuid: string | null, limits: AttachmentLimits) {
+export function useAttachmentTray(projectId: ObjectId | null, conversationUuid: string | null, limits: AttachmentLimits) {
   const [tray] = useState(
     () =>
       new AttachmentTray({

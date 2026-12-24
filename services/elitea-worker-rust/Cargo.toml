@@ -156,7 +156,7 @@ sqlx = { version = "=0.9.0", default-features = false, features = ["runtime-toki
 subtle = "=2.6.1"
 tempfile = "=3.27.0"
 thiserror = "=2.0.21"
-tokio = { version = "=1.54.2", features = ["fs", "io-util", "macros", "net", "rt", "rt-multi-thread", "signal", "sync", "time"] }
+tokio = { version = "=1.55.0", features = ["fs", "io-util", "macros", "net", "rt", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-stream = { version = "=0.1.19", features = ["net"] }
 tonic = { version = "=0.14.11", features = ["tls-ring"] }
 tonic-prost = "=0.14.11"
@@ -201,7 +201,7 @@ elitea-platform-rpc = { path = "../../libs/rust/platform-rpc", features = ["test
 # A throwaway runtime CA and workload certificates for the content-listener
 # and sandbox code-owner TLS tests (#1359 U4).
 rcgen = { version = "=0.14.12", default-features = false, features = ["ring", "pem"] }
-tokio = { version = "=1.54.2", features = ["test-util"] }
+tokio = { version = "=1.55.0", features = ["test-util"] }
 # The OTLP trace collector the gRPC exporter's mutual TLS test stands up
 # (src/diagnostics/otlp_tests.rs, ADR-0058 E8.6b3). Already locked through
 # opentelemetry-otlp.

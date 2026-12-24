@@ -9,6 +9,7 @@ import type { ApplicationAnswerStaticPause } from './ApplicationAnswer.types';
 import { ExecutionTreeRail } from './ExecutionTreeRail';
 import { RunsStatusPill } from './RunsStatusPill';
 import { TranscriptViewerPane } from './TranscriptViewerPane';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 function WorkbenchBody({
   footer,
@@ -72,7 +73,7 @@ export interface TranscriptWorkbenchShellProps {
   readonly onHitlResume?: ((payload: HitlResumePayload) => void) | undefined;
   readonly staticPause?: ApplicationAnswerStaticPause | undefined;
   readonly staticPauseMessageId?: string | undefined;
-  readonly projectId?: string | number | undefined;
+  readonly projectId?: ProjectId | undefined;
   readonly footer?: ReactNode;
   readonly centered?: boolean;
   readonly children: ReactNode;

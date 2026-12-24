@@ -8,9 +8,10 @@ import { useMemo } from 'react';
 
 import { ChatParticipantType } from '../model/constants';
 import type { TransformedParticipant } from '../model/types';
+import type { ChatId } from '@elitea/client-core/ids';
 
 /** The page's meter: the conversation the budget may query and the agent. */
-export type AgentContextRenderer = (props: { conversationId: string | number; participantId: number }) => ReactNode;
+export type AgentContextRenderer = (props: { conversationId: ChatId; participantId: number }) => ReactNode;
 
 /** The chat participant row id of an agent row, for its meter; undefined for every other row. */
 export function agentParticipantId(participant: TransformedParticipant): number | undefined {
@@ -51,7 +52,7 @@ export function agentAvatarOf(
 export function useAgentRowSlots(
   lead: AgentContextRenderer | undefined,
   avatar: AgentContextRenderer | undefined,
-  conversationId: string | number | undefined,
+  conversationId: ChatId | undefined,
 ): { renderAgentLead?: (props: { participantId: number }) => ReactNode; renderAgentAvatar?: (props: { participantId: number }) => ReactNode } {
   const renderAgentLead = useAgentContextSlot(lead, conversationId).renderAgentContext;
   const renderAgentAvatar = useAgentContextSlot(avatar, conversationId).renderAgentContext;
@@ -61,7 +62,7 @@ export function useAgentRowSlots(
 /** Binds the meter to the conversation the budget may query (none for a new or replayed one). */
 export function useAgentContextSlot(
   render: AgentContextRenderer | undefined,
-  conversationId: string | number | undefined,
+  conversationId: ChatId | undefined,
 ): { renderAgentContext?: (props: { participantId: number }) => ReactNode } {
   return useMemo(
     () => (render && conversationId !== undefined

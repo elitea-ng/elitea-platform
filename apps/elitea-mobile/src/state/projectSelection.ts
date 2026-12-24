@@ -4,6 +4,7 @@ import { abortScope, projectScope } from '@/lib/abortRegistry';
 import { log } from '@/lib/log';
 import { SECURE_KEYS, setSecureItem } from '@/security/secureStorage';
 import { getSession, setSession } from '@/state/session';
+import { type ObjectId, isObjectId } from '@/api/ids';
 
 /**
  * Makes `projectId` the selected project. Switching away from a project stops
@@ -11,8 +12,8 @@ import { getSession, setSession } from '@/state/session';
  * project can render or arrive late into the new one. The choice is persisted
  * in secure storage and restored at launch (`hydrateSession`).
  */
-export async function selectProject(projectId: number): Promise<void> {
-  if (!Number.isSafeInteger(projectId) || projectId <= 0) throw new Error('invalid project id');
+export async function selectProject(projectId: ObjectId): Promise<void> {
+  if (!isObjectId(projectId)) throw new Error('invalid project id');
   const previous = getSession().projectId;
   if (previous === projectId) return;
   setSession({ projectId });

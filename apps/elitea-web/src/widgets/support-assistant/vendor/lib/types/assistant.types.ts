@@ -2,11 +2,11 @@
 export type TSupportAssistantContext = {
   assistant_name?: string;
   assistant_version?: string;
-  project_id?: number;
+  project_id?: string | number;
   project_name?: string;
   current_page?: string;
   current_entity_type?: string;
-  current_entity_id?: number;
+  current_entity_id?: string | number;
   current_entity_name?: string;
   selected_provider?: string;
   selected_model?: string;

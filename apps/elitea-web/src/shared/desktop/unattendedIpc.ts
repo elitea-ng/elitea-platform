@@ -6,6 +6,7 @@
  * the host's (snake_case); the brief and the check are Main's (contract #1564).
  */
 import type { TeamTalkEvent } from './teamTalkIpc';
+import type { ChatId } from '@elitea/client-core/ids';
 
 /** The chain limits of a grant. An absent field takes the platform default (20 continuations, the per-run cap x10, 12 h). */
 export interface UnattendedChain {
@@ -144,7 +145,7 @@ export type UnattendedEvent =
   /** On the checked turn, before its `turn_continued` (`not_met`) or `chain_ended` (the other outcomes). */
   | { kind: 'goal_checked'; payload: GoalCheckResult & { turn_id: string } }
   /** On a turn that ran when the app stopped, after the next start, when the host does not continue it by itself: offer Continue. */
-  | { kind: 'resume_offered'; payload: { workspace_id: string; conversation_id: string | number } }
+  | { kind: 'resume_offered'; payload: { workspace_id: string; conversation_id: ChatId } }
   /** On a turn whose `done` named a `floor_next` (ADR-0050 decision 7f): that agent does not answer (`floor_turn_superseded`: a newer message took the floor). */
   | { kind: 'floor_stopped'; payload: FloorStoppedPayload }
   /** The answering agent's avatar state changed (ADR-0061 decision 4b): the `agent_state` frame's shape, derived by the host. */

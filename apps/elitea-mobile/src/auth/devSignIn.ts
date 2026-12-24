@@ -6,6 +6,7 @@ import { log } from '@/lib/log';
 import { SECURE_KEYS, boundWorkspace, deleteSecureItemIn, setSecureItemIn } from '@/security/secureStorage';
 import { activateSignedInWorkspace } from '@/security/workspaceRegistry';
 import { getSession, setCredential, setSession } from '@/state/session';
+import { isObjectId, type ObjectId } from '@/api/ids';
 
 /**
  * Developer sign-in: paste a personal access token.
@@ -24,13 +25,13 @@ export function devSignInEnabled(isDev: boolean = __DEV__): boolean {
 export type DevSignInError = 'empty' | 'disabled' | 'not_connected' | 'rejected' | 'unreachable' | 'no_project' | 'storage' | 'unexpected';
 
 /** `supportRef`: the support reference of the workspace's refusal, when it named one (issue 3320). */
-export type DevSignInResult = { ok: true; projectId: number } | { ok: false; error: DevSignInError; supportRef?: string };
+export type DevSignInResult = { ok: true; projectId: ObjectId } | { ok: false; error: DevSignInError; supportRef?: string };
 
 /** First project that is not suspended, or null. */
-export function pickDefaultProject(projects: readonly { id: number; suspended?: boolean }[]): number | null {
+export function pickDefaultProject(projects: readonly { id: ObjectId; suspended?: boolean }[]): ObjectId | null {
   return resolveProjectSelection(
     projects
-      .filter((p) => Number.isSafeInteger(p.id) && p.id > 0)
+      .filter((p) => isObjectId(p.id))
       .map((p) => ({ id: p.id, name: '', suspended: p.suspended === true })),
     null,
   );
@@ -60,7 +61,7 @@ export async function signInWithPat(rawToken: string, options: DevSignInOptions 
     getSession().serverOrigin === origin && boundWorkspace() === workspaceId && getSession().workspaceId === sessionWorkspace;
 
   const client = createApiClient({ origin, auth: { kind: 'token', token }, fetch: options.fetch });
-  let projectId: number | null;
+  let projectId: ObjectId | null;
   try {
     projectId = pickDefaultProject(await fetchProjects(client));
   } catch (error) {

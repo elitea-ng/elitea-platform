@@ -21,6 +21,7 @@ import { useChangeRequests, useRequestChange } from '../api/governanceApi';
 import { lifecycleErrorMessage } from '../model/useEntityLifecycle';
 import { ChangeRequestDetail } from './ChangeRequestDetail';
 import { changeRequestKindLabel, changeRequestStateLabel, formatUser, formatWhen } from './governanceLabels';
+import type { AgentId } from '@elitea/client-core/ids';
 
 /**
  * The Change requests tab: every release and recertification request of the
@@ -30,7 +31,7 @@ import { changeRequestKindLabel, changeRequestStateLabel, formatUser, formatWhen
  */
 export interface GovernanceChangeRequestsTabProps {
   readonly projectId: string | undefined;
-  readonly applicationId: number | undefined;
+  readonly applicationId: AgentId | undefined;
 }
 
 export function GovernanceChangeRequestsTab({ projectId, applicationId }: GovernanceChangeRequestsTabProps): ReactNode {
@@ -144,7 +145,7 @@ function StartRecertification({
   onStarted,
 }: {
   readonly projectId: string;
-  readonly applicationId: number;
+  readonly applicationId: AgentId;
   readonly onStarted: (id: number) => void;
 }): ReactNode {
   const [open, setOpen] = useState(false);

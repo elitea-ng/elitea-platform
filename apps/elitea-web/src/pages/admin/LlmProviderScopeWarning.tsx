@@ -13,6 +13,7 @@ import Alert from '@mui/material/Alert';
 import { t } from '@/shared/i18n';
 
 import { useGatewayStatus } from './api/adminLlmProxyApi';
+import { hasId, type ProjectId } from '@elitea/client-core/ids';
 
 /**
  * Whether the gateway will actually read what this screen publishes.
@@ -38,7 +39,7 @@ import { useGatewayStatus } from './api/adminLlmProxyApi';
 export function SharedScopeWarning({
   publicProjectID,
 }: {
-  readonly publicProjectID: number;
+  readonly publicProjectID: ProjectId;
 }): ReactNode {
   const status = useGatewayStatus();
   const gatewayScope = status.data?.gateway?.shared_project_id;
@@ -46,7 +47,7 @@ export function SharedScopeWarning({
   // `undefined` is not "off". A gateway that did not answer, or one older than
   // the field, must not produce a warning about a mismatch nobody can see.
   if (status.data?.reachable !== true || gatewayScope === undefined) return null;
-  if (publicProjectID <= 0) return null;
+  if (!hasId(publicProjectID)) return null;
   if (gatewayScope === String(publicProjectID)) return null;
 
   return (

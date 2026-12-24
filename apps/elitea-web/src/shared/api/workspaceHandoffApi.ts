@@ -16,6 +16,7 @@
  * returns `.data` through one helper (the #132 defect shape).
  */
 import { eliteaFetch } from '@/shared/api/generated/mutator';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 async function fetchData<T>(url: string, options?: RequestInit): Promise<T> {
   const envelope = await eliteaFetch<{ data: T }>(url, options);
@@ -48,20 +49,20 @@ export interface WorkspaceHandoffInfo {
   readonly pull_request_credential?: { readonly type: 'github' | 'gitlab'; readonly elitea_title: string; readonly private: boolean } | null;
 }
 
-const handoffUrl = (projectId: string | number, conversationUuid: string): string =>
+const handoffUrl = (projectId: ProjectId, conversationUuid: string): string =>
   `/elitea_core/workspace_handoff/prompt_lib/${String(projectId)}/${encodeURIComponent(conversationUuid)}`;
 
-export function getWorkspaceHandoff(projectId: string | number, conversationUuid: string): Promise<WorkspaceHandoffInfo> {
+export function getWorkspaceHandoff(projectId: ProjectId, conversationUuid: string): Promise<WorkspaceHandoffInfo> {
   return fetchData<WorkspaceHandoffInfo>(handoffUrl(projectId, conversationUuid));
 }
 
 /** Owner, or `models.project_settings.edit`. Cancels a running cloud turn; the thread goes back to `LOCAL`. */
-export function eraseWorkspaceHandoff(projectId: string | number, conversationUuid: string): Promise<{ state: WorkspaceHandoffState; epoch: number }> {
+export function eraseWorkspaceHandoff(projectId: ProjectId, conversationUuid: string): Promise<{ state: WorkspaceHandoffState; epoch: number }> {
   return fetchData<{ state: WorkspaceHandoffState; epoch: number }>(handoffUrl(projectId, conversationUuid), { method: 'DELETE' });
 }
 
 /** Owner only. Notifies the owner's desktop (`workspace_reclaim_requested`); the thread's state does not change. */
-export function requestWorkspaceReclaim(projectId: string | number, conversationUuid: string): Promise<unknown> {
+export function requestWorkspaceReclaim(projectId: ProjectId, conversationUuid: string): Promise<unknown> {
   return fetchData<unknown>(
     `/elitea_core/workspace_handoff_reclaim_request/prompt_lib/${String(projectId)}/${encodeURIComponent(conversationUuid)}`,
     { method: 'POST', body: JSON.stringify({}), headers: { 'Content-Type': 'application/json' } },

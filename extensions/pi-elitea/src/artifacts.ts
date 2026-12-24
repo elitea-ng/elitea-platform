@@ -20,6 +20,7 @@ import { Readable } from "node:stream";
 import { extname, posix } from "node:path";
 import { ApiClient, ApiError, TRANSFER_TIMEOUT_MS, withTimeout } from "./core/api.ts";
 import { prepareDestination, writeStreamTo } from "./core/safe-fs.ts";
+import type { ObjectId } from "./core/ids.ts";
 
 /** The largest file the tools move. A bigger file belongs in the web app. */
 export const MAX_ARTIFACT_BYTES = 256 * 1024 * 1024;
@@ -75,7 +76,7 @@ export interface PutRequest {
   client: ApiClient;
   /** The deployment origin: a relative upload address is read against it, and a credential is sent nowhere else. */
   origin: string;
-  projectId: number;
+  projectId: ObjectId;
   bucket: string;
   /** The real file. */
   file: string;
@@ -171,7 +172,7 @@ export async function putArtifact(request: PutRequest): Promise<Uploaded> {
   return uploaded(await client.raw(`${base}/${grantId}:commit`, { method: "POST", signal }).then((r) => r.json()));
 }
 
-async function abort(client: ApiClient, projectId: number, grantId: string): Promise<void> {
+async function abort(client: ApiClient, projectId: ObjectId, grantId: string): Promise<void> {
   await client.raw(`/artifacts/grants/${projectId}/${grantId}:abortMultipart`, { method: "POST", timeoutMs: 15_000 }).catch(() => undefined);
 }
 
@@ -198,7 +199,7 @@ async function putParts(request: PutRequest, grantId: string, blob: Blob): Promi
 
 export interface GetRequest {
   client: ApiClient;
-  projectId: number;
+  projectId: ObjectId;
   bucket: string;
   key: string;
   /** The real working directory. */

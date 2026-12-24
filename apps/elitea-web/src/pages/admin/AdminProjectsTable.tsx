@@ -47,6 +47,7 @@ import { PROJECT_STATUS_COLOUR, projectStatusLabel } from './adminProjectsStatus
 import { ADMIN_ACTION } from './adminItemIds';
 import { useAdminActionControl } from './adminWriteAccess';
 import type { AdminProjectRow } from './api/adminProjectsApi';
+import { wireId } from '@elitea/client-core/ids';
 
 export interface AdminProjectsTableProps {
   projects: readonly AdminProjectRow[];
@@ -305,7 +306,7 @@ export const AdminProjectsTable = memo(function AdminProjectsTable({
       isRowSelectable={() => !deleteDisabled}
       rowSelectionModel={selectionModel}
       onRowSelectionModelChange={(model: GridRowSelectionModel) => {
-        onSelectionChange?.(Array.from(model.ids).map((id) => Number(id)));
+        onSelectionChange?.(Array.from(model.ids).map((id) => wireId(id)));
       }}
       sortingMode="server"
       sortModel={sortModel}

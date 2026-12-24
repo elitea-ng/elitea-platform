@@ -3,6 +3,7 @@ import { useCallback, useRef } from 'react';
 import { usePipelineAttachmentsStore } from '../../model/pipelineAttachmentsStore';
 import type { ApplicationListRow, PickerItem, PickerToolEntry, ToolkitListRow } from './toolPicker.types';
 import { usePipelineToolAttachments } from './usePipelineToolAttachments';
+import type { AgentId, VersionId } from '@elitea/client-core/ids';
 
 export interface NodeAttachments {
   /**
@@ -24,7 +25,7 @@ export interface NodeAttachments {
     writeNode: (attached: PickerToolEntry) => void,
   ) => Promise<void>;
   /** The Agent node's version select: records the version Save attaches. */
-  readonly setApplicationVersion: (applicationId: number, versionDetails: { readonly id: number; readonly icon_meta?: Readonly<Record<string, unknown>> | undefined }) => void;
+  readonly setApplicationVersion: (applicationId: AgentId, versionDetails: { readonly id: VersionId; readonly icon_meta?: Readonly<Record<string, unknown>> | undefined }) => void;
 }
 
 const EMPTY: readonly PickerToolEntry[] = [];

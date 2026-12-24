@@ -32,8 +32,9 @@ import {
   versionHeaderTitleSx,
   versionMetaLineSx,
 } from './AgentPipelineVersionSelector.styles';
+import type { VersionId } from '@elitea/client-core/ids';
 
-function isDefaultRow(version: DisplayVersion, defaultVersionId: number | undefined): boolean {
+function isDefaultRow(version: DisplayVersion, defaultVersionId: VersionId | undefined): boolean {
   return defaultVersionId === undefined ? version.is_default === true : version.id === defaultVersionId;
 }
 
@@ -57,7 +58,7 @@ export function renderMenu(params: {
   onSearchChange: (value: string) => void;
   selectedVersion: DisplayVersion | undefined;
   onVersionClick: (version: DisplayVersion) => () => void;
-  defaultVersionId: number | undefined;
+  defaultVersionId: VersionId | undefined;
   onSetDefaultVersion: ((version: AgentPipelineVersionOption) => void) | undefined;
   onDeleteVersion: ((version: AgentPipelineVersionOption) => void) | undefined;
 }): ReactNode {

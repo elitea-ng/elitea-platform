@@ -21,6 +21,7 @@ import { PublishVersionDialog } from './PublishVersionDialog';
 import { ReleaseHistoryDialog } from './ReleaseHistoryDialog';
 import { RequestPublishDialog } from './RequestPublishDialog';
 import { UnpublishVersionDialog } from './UnpublishVersionDialog';
+import { wireId, type VersionId, idOrNone } from '@elitea/client-core/ids';
 
 /**
  * The lifecycle controls, mounted on BOTH editors.
@@ -93,13 +94,13 @@ export function EntityLifecycleControls({
   // publishes directly, medium and above request approval. An unread tier
   // falls back to the direct wizard, whose 409 change_request_required
   // reopens the request dialog anyway.
-  const registry = useAgentRegistry(projectId, numericId(entityId), entity === 'agents');
+  const registry = useAgentRegistry(projectId, idOrNone(entityId), entity === 'agents');
   const riskTier = registry.data?.risk_tier;
   const grants = useLifecycleGrants(projectId);
   const publishPolicy = useAgentPublishPolicy(projectId);
 
   const share = useCallback(
-    (versionId: number | undefined) => {
+    (versionId: VersionId | undefined) => {
       if (entityId === undefined) return;
       const link = buildEntityShareLink({
         origin: window.location.origin,
@@ -121,7 +122,7 @@ export function EntityLifecycleControls({
   // One conversion, at this boundary. Every lifecycle route takes the version
   // id as a path integer; an unparseable id disables the whole version group
   // rather than sending `NaN` into a URL.
-  const versionId = parseVersionId(activeVersionId);
+  const versionId = idOrNone(activeVersionId);
   const hasVersionActions = entity === 'agents' && versionId !== undefined;
   const isPublished = activeVersionStatus === 'published';
 
@@ -227,7 +228,7 @@ export function EntityLifecycleControls({
       <RequestPublishDialog
         open={requestOpen}
         projectId={projectId}
-        applicationId={numericId(entityId)}
+        applicationId={idOrNone(entityId)}
         versionId={versionId}
         riskTier={riskTier}
         onClose={() => setRequestOpen(false)}
@@ -235,13 +236,13 @@ export function EntityLifecycleControls({
       <GovernanceDialog
         open={governanceOpen}
         projectId={projectId}
-        applicationId={numericId(entityId)}
+        applicationId={idOrNone(entityId)}
         onClose={() => setGovernanceOpen(false)}
       />
       <ReleaseHistoryDialog
         open={historyOpen}
         projectId={projectId}
-        applicationId={numericId(entityId)}
+        applicationId={idOrNone(entityId)}
         versionId={versionId}
         onClose={() => setHistoryOpen(false)}
       />
@@ -258,7 +259,7 @@ export function EntityLifecycleControls({
         onFork={(targetProjectId) => {
           if (entityId === undefined) return;
           lifecycle.fork.mutate(
-            { entityId: Number(entityId), targetProjectId, versionId },
+            { entityId: wireId(entityId), targetProjectId, versionId },
             {
               onSuccess: (outcome) => {
                 setForkOpen(false);
@@ -348,16 +349,6 @@ function LifecycleMessages({
   );
 }
 
-/** The version id as the path integer every lifecycle route takes; `undefined` when absent or unparseable. */
-function parseVersionId(id: string | undefined): number | undefined {
-  if (id === undefined) return undefined;
-  const parsed = Number(id);
-  return Number.isFinite(parsed) ? parsed : undefined;
-}
-
-function numericId(id: string | undefined): number | undefined {
-  return id === undefined ? undefined : Number(id);
-}
 
 /**
  * The first of two mutations that failed, as text.

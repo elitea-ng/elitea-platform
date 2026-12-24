@@ -29,6 +29,7 @@ import { COUNT_NOISE, LATENCY_NOISE, enoughCases, judgeChange, notComparable, ty
 import { headlineRuleOf } from './scorecardSummary';
 import { costOf, isSettling } from './settledCost';
 import { summarizeTrajectory } from './trajectory';
+import type { VersionId } from '@elitea/client-core/ids';
 
 export type MetricKey = 'p50' | 'p95' | 'finalAnswer' | 'tokens' | 'cost' | 'toolCalls';
 
@@ -66,7 +67,7 @@ export interface RunComparison {
   readonly previousRunId: string;
   /** What the delta is against: the run's mode, agent version and start, for the card to name. */
   readonly previousMode: EvalRun['execution_mode'];
-  readonly previousVersionId: number | undefined;
+  readonly previousVersionId: VersionId | undefined;
   readonly previousStartedAt: string | undefined;
   readonly headline: number | undefined;
   /** Both runs ran exactly the same cases, so the overall score is comparable. */

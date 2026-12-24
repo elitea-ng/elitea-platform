@@ -6,11 +6,12 @@
 import type { ReactNode } from 'react';
 
 import { RequestPublishDialog, useAgentRegistry } from '@/features/agent-lifecycle';
+import type { AgentId, VersionId } from '@elitea/client-core/ids';
 
 interface EvaluationRequestPublishProps {
   readonly projectId: string | undefined;
-  readonly applicationId: number | undefined;
-  readonly versionId: number;
+  readonly applicationId: AgentId | undefined;
+  readonly versionId: VersionId;
   readonly onClose: () => void;
 }
 

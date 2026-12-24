@@ -16,7 +16,7 @@ import { TOKEN, type FakeElitea } from "./elitea.ts";
 import { json, type StubRequest } from "./stub.ts";
 
 export interface FakeSkill {
-  id: number;
+  id: number | string;
   name: string;
   description: string;
   body: string;
@@ -46,7 +46,7 @@ export interface FakeSkills {
   /** The caller may create skills but not list them: the check and the 409 name no skill. */
   noList: boolean;
   /** Skills of the project that changed after the check: an import with their old state answers skill_target_changed. */
-  changedSince: Set<number>;
+  changedSince: Set<number | string>;
   published: Array<Record<string, unknown>>;
   validation: "PASS" | "FAIL" | "NOICON";
   /** Lists package files as unavailable (503), as a deployment without package storage does. */
@@ -84,16 +84,17 @@ export function makeZip(entries: Record<string, string | Buffer>, deflate = fals
 }
 
 export function mountSkills(elitea: FakeElitea, project: number, skills: FakeSkill[]): FakeSkills {
-  const fake: FakeSkills = { skills, trustDown: false, imported: [], checked: [], checkDown: false, noList: false, changedSince: new Set(), published: [], validation: "PASS", noPackageStorage: false };
+  const fake: FakeSkills = { skills, trustDown: false, imported: [], checked: [], checkDown: false, noList: false, changedSince: new Set<number | string>(), published: [], validation: "PASS", noPackageStorage: false };
+  const versionOf = (s: FakeSkill) => (typeof s.id === "number" ? String(s.id * 10) : s.id.replace(/.$/, "f"));
   const row = (s: FakeSkill) => ({
     id: String(s.id), project_id: String(project), name: s.name, description: s.description, type: "skill", is_default: false, created_at: "2026-12-22T00:00:00Z", updated_at: "2026-12-22T00:00:00Z",
-    instructions: s.body, tags: [], versions: [{ id: String(s.id * 10), name: "base", instructions: s.body, tags: [] }], version_details: { id: String(s.id * 10), name: "base", instructions: s.body, tags: [] },
+    instructions: s.body, tags: [], versions: [{ id: versionOf(s), name: "base", instructions: s.body, tags: [] }], version_details: { id: versionOf(s), name: "base", instructions: s.body, tags: [] },
     trust: { foreign: s.foreign, state: !s.foreign ? "not_required" : s.trusted ? "trusted" : "untrusted" },
   });
   const stateOf = (s: FakeSkill) => `state-${s.id}-${fake.changedSince.has(s.id) ? "later" : "now"}`;
   const matchesOf = (name: string) => fake.skills.filter((s) => s.name.trim().toLowerCase() === name.trim().toLowerCase()).map((s) => ({
     name, existing_name: s.name, id: String(s.id), created_at: "2026-11-02T08:00:00Z", exact: s.name === name, package_file_count: Object.keys(s.files).length,
-    base_version_id: String(s.id * 10), base_state: stateOf(s), can_replace: !s.basePublished && !s.noUpdate,
+    base_version_id: versionOf(s), base_state: stateOf(s), can_replace: !s.basePublished && !s.noUpdate,
     ...(s.noUpdate ? { blocked_reason: "no_update_permission" } : s.basePublished ? { blocked_reason: "base_not_draft" } : {}),
   }));
   const freeName = (name: string) => { for (let n = 2; ; n++) if (!fake.skills.some((s) => s.name === `${name}-${n}`)) return `${name}-${n}`; };
@@ -195,7 +196,7 @@ export function mountSkills(elitea: FakeElitea, project: number, skills: FakeSki
         if (!/^[a-zA-Z0-9._-]{1,50}$/.test(String(body.version_name))) return done(res, 400, { error: [{ loc: ["body", "version_name"], msg: "invalid", type: "value_error" }] });
         if (body.validation_token !== `token-${skill.id}`) return done(res, 400, { error: "validation_token_invalid" });
         fake.published.push(body);
-        return done(res, 200, { msg: "ok", public_skill_id: 900 + skill.id, public_version_id: 1, version_name: body.version_name, source_version_id: Number(vid) });
+        return done(res, 200, { msg: "ok", public_skill_id: 900 + Number(skill.id), public_version_id: 1, version_name: body.version_name, source_version_id: Number(vid) });
       }
       default:
         return false;

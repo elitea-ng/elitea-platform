@@ -39,6 +39,7 @@ import { Participants } from './Participants';
 import type { ParticipantsProps } from './Participants.types';
 import { MIN_LARGE_WINDOW_WIDTH } from '@/shared/lib/layout';
 import { useResponsiveSizes, wrapperSx } from './ParticipantsWrapper.styles';
+import type { ChatId } from '@elitea/client-core/ids';
 
 /**
  * Inlined local duplicate of `useCheckPermission` — mirrors the same
@@ -378,7 +379,7 @@ function useParticipantsDerived(
 
 function useContextBudgetSlot(
   renderContextBudget: ParticipantsWrapperProps['renderContextBudget'],
-  _conversationId: string | number | undefined,
+  _conversationId: ChatId | undefined,
   contextStrategy: Record<string, unknown> | undefined,
   conversationInstructions: string | undefined,
   persona: unknown,

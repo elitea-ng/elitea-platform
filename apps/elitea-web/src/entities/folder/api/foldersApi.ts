@@ -7,7 +7,6 @@
  * `entities/conversation/api/conversationApi.ts`'s module doc: no OpenAPI
  * schema documents any `/elitea_core/folder/...` path, so every route below
  * is a new `source:"handwritten"` manifest entry.
- *
  * ── wire → domain normalisation, disclosed ──
  * `entities/folder/model/types.ts`'s `GroupedFoldersResponse`/`Folder`/
  * `FolderConversationRef` are already-camelCase domain shapes (`dateGroups`,
@@ -38,6 +37,7 @@ import { eliteaFetch } from '@/shared/api/generated/mutator';
 import { parseActivityWire } from '@/shared/lib/conversationActivity';
 
 import type { Folder, FolderConversationRef, GroupedFoldersResponse } from '../model/types';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 async function fetchData<T>(url: string, options?: RequestInit): Promise<T> {
   const envelope = await eliteaFetch<{ data: T }>(url, options);
@@ -195,7 +195,7 @@ function normaliseFolderConversationsPage(wire: FolderConversationsPageWire): Fo
 /* manifest: folder.create */
 
 export interface FolderCreateParams {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly name: string;
   readonly [key: string]: unknown;
 }
@@ -223,7 +223,7 @@ export function useFolderCreateMutation(): UseMutationResult<Folder, unknown, Fo
 /* manifest: folder.list */
 
 export interface FoldersListParams {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly params?: Readonly<Record<string, string | number | boolean | undefined>>;
 }
 
@@ -256,7 +256,7 @@ export function useFoldersListQuery(params: FoldersListParams, options: { enable
 /* Plain async fetcher, no useQuery hook — the old app only ever triggered this imperatively (`useLazyFolderConversationsQuery`, `Conversations.jsx:97,204-211`), same on-demand-pagination precedent as `conversationApi.ts`'s `messageList`. */
 
 export interface FolderConversationsParams {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly folderId: string | number;
   readonly limit?: number;
   readonly offset?: number;
@@ -292,7 +292,7 @@ export async function folderConversations(params: FolderConversationsParams, sig
 /* Same shape as folderConversations, keyed by date_group instead of folder_id — also a plain async fetcher, no hook (`useLazyDateGroupConversationsQuery`, `Conversations.jsx:97,141-148`). */
 
 export interface DateGroupConversationsParams {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly dateGroup: string;
   readonly limit?: number;
   readonly offset?: number;
@@ -327,7 +327,7 @@ export async function dateGroupConversations(params: DateGroupConversationsParam
 /* manifest: folder.update */
 
 export interface FolderUpdateParams {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly id: string | number;
   readonly [key: string]: unknown;
 }
@@ -354,7 +354,7 @@ export function useFolderUpdateMutation(): UseMutationResult<unknown, unknown, F
 /* manifest: folder.delete */
 
 export interface DeleteFolderParams {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly id: string | number;
 }
 
@@ -375,7 +375,7 @@ export function useDeleteFolderMutation(): UseMutationResult<unknown, unknown, D
 /* manifest: folder.pinUpdate */
 
 export interface FolderPinUpdateParams {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly id: string | number;
   readonly is_pinned: boolean;
 }

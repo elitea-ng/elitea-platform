@@ -24,12 +24,13 @@ import { useBindingTargets } from '../hire/useBindingTargets';
 
 import { upgradeErrorMessage, wideningText } from './upgradeModel';
 import { useUpgradeFlow, type UpgradeFlow } from './useUpgradeFlow';
+import type { AgentId } from '@elitea/client-core/ids';
 
 export interface UpgradeDialogProps {
   readonly open: boolean;
   readonly onClose: () => void;
   readonly projectId: string | undefined;
-  readonly applicationId: number;
+  readonly applicationId: AgentId;
   readonly listingId: string;
   /** The version the agent is pinned to: it is not offered. */
   readonly pinnedVersionId: string;

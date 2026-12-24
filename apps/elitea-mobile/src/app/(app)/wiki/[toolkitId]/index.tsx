@@ -6,12 +6,13 @@ import { useDesign } from '@/design/DesignProvider';
 import { WikiTreeView } from '@/features/wiki/WikiViews';
 import { useWikiReader } from '@/features/wiki/useWikiReader';
 import { useSession } from '@/state/session';
+import { parseObjectId } from '@/api/ids';
 
 /** One wiki (#3994 L9): its version picker and page tree. A tap opens the page in this version. */
 export default function WikiScreen() {
   const { colors } = useDesign();
   const params = useLocalSearchParams<{ toolkitId: string }>();
-  const toolkitId = /^\d{1,15}$/.test(params.toolkitId ?? '') ? Number(params.toolkitId) : null;
+  const toolkitId = parseObjectId(params.toolkitId);
   const projectId = useSession((s) => s.projectId);
   const [chosen, setChosen] = useState<string | null>(null);
   const reader = useWikiReader(projectId, toolkitId, chosen);

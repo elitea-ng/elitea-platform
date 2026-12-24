@@ -25,6 +25,7 @@ import {
   type ExternalWaitCardState,
   type WaitCardRef,
 } from '../lib/externalWait';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** The SSE `event:` name Main publishes on the project plane after each poll of a wait. */
 export const EXTERNAL_WAIT_UPDATED_EVENT = 'agent_external_wait_updated';
@@ -37,7 +38,7 @@ export interface ExternalWaitsModel {
 }
 
 export interface UseExternalWaitsParams {
-  readonly projectId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
   readonly messageId: string;
   readonly cards: readonly (WaitCardRef & { readonly interrupt_key: string })[];
 }

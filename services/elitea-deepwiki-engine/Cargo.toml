@@ -74,7 +74,7 @@ serde_json = { version = "=1.0.157", features = ["preserve_order", "float_roundt
 # provider the tree already carries for gix/reqwest.
 sqlx = { version = "=0.9.1", default-features = false, features = ["json", "postgres", "runtime-tokio", "tls-rustls-aws-lc-rs"] }
 thiserror = "=2.0.21"
-tokio = { version = "=1.54.2", features = ["fs", "io-std", "io-util", "macros", "net", "process", "rt", "rt-multi-thread", "signal", "sync", "time"] }
+tokio = { version = "=1.55.0", features = ["fs", "io-std", "io-util", "macros", "net", "process", "rt", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-stream = { version = "=0.1.19", features = ["sync"] }
 tracing = "=0.1.45"
 # The DeepWiki namespace id: UUIDv5 of (project, wiki id)
@@ -85,7 +85,7 @@ uuid = { version = "1", default-features = false, features = ["v5"] }
 unicode-normalization = "=0.1.26"
 
 [dev-dependencies]
-tokio = { version = "=1.54.2", features = ["test-util"] }
+tokio = { version = "=1.55.0", features = ["test-util"] }
 # The model fakes served as elitea.llm.v1.ModelService over real gRPC
 # (`testing::with_model_service`): the engine's model calls are gRPC.
 elitea-model-rpc = { path = "../../libs/rust/model-rpc", features = ["testing"] }

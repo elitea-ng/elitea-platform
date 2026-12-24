@@ -7,6 +7,7 @@ import { setRowJsonField } from '@/db/repo';
 import type { Db } from '@/db/sql';
 import { log } from '@/lib/log';
 import { patchConversationPages } from '@/sync/conversationPages';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * Read markers (client contract 1.12, `markConversationRead`): the CALLER's marker of a
@@ -20,7 +21,7 @@ import { patchConversationPages } from '@/sync/conversationPages';
  */
 
 /** Moves the caller's marker up to now; resolves the row's `unread` after it. Throws `ApiError`. */
-export async function markConversationRead(projectId: number, conversationId: number, client: ApiClient = sessionApiClient()): Promise<{ unread: boolean }> {
+export async function markConversationRead(projectId: ObjectId, conversationId: ObjectId, client: ApiClient = sessionApiClient()): Promise<{ unread: boolean }> {
   const state = await unwrap(
     client.PUT('/elitea_core/conversation_read/prompt_lib/{project_id}/{conversation_id}', {
       params: { path: { project_id: String(projectId), conversation_id: String(conversationId) } },
@@ -64,11 +65,11 @@ function refetchAfter(error: unknown): boolean {
 /** How long failed reads wait before the lists are read again, so a burst of failures reads them once. */
 export const MARK_READ_REFETCH_DEBOUNCE_MS = 2000;
 
-const pendingRefetch = new WeakMap<QueryClient, Set<number>>();
+const pendingRefetch = new WeakMap<QueryClient, Set<ObjectId>>();
 
 /** Reads the Chats and Local work lists again, once for every failure within the debounce. */
-function refetchListsSoon(client: QueryClient, projectId: number): void {
-  const pending = pendingRefetch.get(client) ?? new Set<number>();
+function refetchListsSoon(client: QueryClient, projectId: ObjectId): void {
+  const pending = pendingRefetch.get(client) ?? new Set<ObjectId>();
   pendingRefetch.set(client, pending);
   if (pending.has(projectId)) return;
   pending.add(projectId);
@@ -92,7 +93,7 @@ export interface MarkReadDeps {
  * list read is sent again. A transient failure reads the lists again (once per burst), so the
  * row shows the workspace's truth; a refusal does not (nothing changed). Never throws.
  */
-export async function runMarkConversationRead(projectId: number, conversationId: number, deps: MarkReadDeps): Promise<MarkReadOutcome> {
+export async function runMarkConversationRead(projectId: ObjectId, conversationId: ObjectId, deps: MarkReadDeps): Promise<MarkReadOutcome> {
   const { queryClient } = deps;
   const lists = [queryKeys.conversations(projectId), queryKeys.localWork(projectId)];
   const cancelled = lists.filter((queryKey) => queryClient.isFetching({ queryKey }) > 0);

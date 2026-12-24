@@ -21,6 +21,7 @@ import { t } from '@/shared/i18n';
 
 import type { ThreadAgent } from './useEnsureConversation';
 import { threadFloorQuery, type ThreadFloor } from './useSendPrompt';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 const FILE_LIMIT = 50;
 /** At most this many agents lead the menu. */
@@ -29,7 +30,7 @@ const AGENT_LIMIT = 8;
 type FileEntry = Awaited<ReturnType<WorkspaceIpc['files']>>[number];
 
 /** The thread's agents and meta (the kept read); empty before its first turn. */
-export function useThreadFloor(projectId: number, conversationId: string): ThreadFloor | undefined {
+export function useThreadFloor(projectId: ProjectId, conversationId: string): ThreadFloor | undefined {
   const floor = useQuery({ ...threadFloorQuery(projectId, conversationId), enabled: conversationId !== '' });
   return conversationId === '' ? undefined : floor.data;
 }

@@ -8,6 +8,7 @@
  */
 import type { TransformedParticipant } from '../model/types';
 import { ChatParticipantType } from '../model/constants';
+import type { ChatId } from '@elitea/client-core/ids';
 
 /**
  * Order in which non-user participant types appear as sections below the
@@ -89,7 +90,7 @@ export interface ParticipantsProps {
    * used to hand that slot a literal `undefined`, so the budget could never
    * fetch — see that file's own note.
    */
-  readonly conversationId?: string | number | undefined;
+  readonly conversationId?: ChatId | undefined;
   /**
    * Slot for one agent's own context meter in its row (ADR-0050 decision
    * 9b2, issue 1610), filled by the page with `widgets/context-budget`'s
@@ -105,7 +106,7 @@ export interface ParticipantsProps {
    */
   readonly renderAgentAvatar?: (props: { participantId: number }) => ReactNode;
   readonly renderContextBudget?: (props: {
-    conversationId: string | number | undefined;
+    conversationId: ChatId | undefined;
     /**
      * True while the rail is showing its 3.25rem collapsed strip. The widget
      * must render its MINIMAL form there — baseline

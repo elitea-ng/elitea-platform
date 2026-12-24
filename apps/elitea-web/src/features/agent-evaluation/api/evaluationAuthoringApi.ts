@@ -17,6 +17,7 @@ import type {
   EvalDatasetImportResult,
   EvalDimensionDrafts,
 } from '@/shared/api/generated/model';
+import { wireId, type AgentId, type VersionId } from '@elitea/client-core/ids';
 
 function body<T>(envelope: unknown): T {
   return (envelope as { readonly data: T }).data;
@@ -38,11 +39,11 @@ export async function importCases(projectId: string, datasetId: string, file: Fi
 
 export async function fetchCaseSources(
   projectId: string,
-  applicationId: number,
+  applicationId: AgentId,
   { kind, query, offset }: CaseSourceQuery,
 ): Promise<EvalCaseSourceList> {
   const params = { kind, limit: CASE_SOURCE_PAGE_SIZE, offset, ...(query === '' ? {} : { query }) };
-  return body<EvalCaseSourceList>(await listEvalCaseSources(projectId, applicationId, params));
+  return body<EvalCaseSourceList>(await listEvalCaseSources(projectId, wireId(applicationId), params));
 }
 
 /** No text is sent: the server reads the turn itself. A private chat needs the person's confirmation. */
@@ -56,11 +57,11 @@ export async function addCaseFromTurn(
 
 export async function draftDimensions(
   projectId: string,
-  applicationVersionId: number,
+  applicationVersionId: VersionId,
   description: string,
 ): Promise<EvalDimensionDrafts> {
   const request = {
-    application_version_id: applicationVersionId,
+    application_version_id: wireId(applicationVersionId),
     ...(description === '' ? {} : { user_description: description }),
   };
   return body<EvalDimensionDrafts>(await generateEvalDimensions(projectId, request));

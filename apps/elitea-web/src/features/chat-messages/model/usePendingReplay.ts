@@ -15,6 +15,7 @@ import type { AgentExecutionStart } from '@/entities/conversation/api/conversati
 import { executionEventsPath } from '../lib/chatStreamReattach';
 
 import type { ChatStreamReattachParams } from './useChatStreamTransport.types';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 interface PendingReplay {
   /** Replay the next frame into this seeded message. */
@@ -51,7 +52,7 @@ export function usePendingReplay(): PendingReplay {
 type SubscribeToRun = (
   accepted: AgentExecutionStart,
   runConversationUuid: string,
-  projectId: string | number,
+  projectId: ProjectId,
   questionId?: string,
 ) => boolean;
 

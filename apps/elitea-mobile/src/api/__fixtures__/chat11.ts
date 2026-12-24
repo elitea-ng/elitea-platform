@@ -1,3 +1,4 @@
+import { wireId, type ObjectId } from '@/api/ids';
 /**
  * Wire fixtures for the client contract 1.1 chat reads, shaped after the
  * schemas of services/elitea-main/api/openapi/v2.yaml (as of 06a490427):
@@ -28,12 +29,12 @@ export function applicationDetail(id = 31, versionId = 310, internalTools: strin
 }
 
 /** One addConversationParticipants row for an agent. */
-export function agentParticipantRow(rowId: number, agentId: number, versionId: number, projectId = 7) {
+export function agentParticipantRow(rowId: number, agentId: ObjectId, versionId: ObjectId, projectId = 7) {
   return {
     id: rowId,
     entity_name: 'application',
-    entity_meta: { id: agentId, project_id: projectId },
-    entity_settings: { version_id: versionId },
+    entity_meta: { id: wireId(agentId), project_id: projectId },
+    entity_settings: { version_id: wireId(versionId) },
     meta: { name: 'Approver' },
   };
 }

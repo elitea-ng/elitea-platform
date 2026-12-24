@@ -33,12 +33,13 @@ import {
   type SteeringOffer,
   type StopOptions,
 } from '@/features/chat/turnController';
+import type { ObjectId } from '@/api/ids';
 
 const noopSubscribe = () => () => {};
 const nullSnapshot = () => null;
 
 export interface UseTurnArgs {
-  projectId: number | null;
+  projectId: ObjectId | null;
   /** Route reference the conversation query is keyed by. */
   conversationRef: string;
   /** The conversation's uuid (from the read), needed for sending. */
@@ -212,7 +213,7 @@ export interface RegenerateTarget {
  * to the group the paused answer already had, so without this the answer
  * keeps showing the calls read while it was paused.
  */
-export async function refreshTranscript(queryClient: QueryClient, projectId: number, conversationRef: string): Promise<void> {
+export async function refreshTranscript(queryClient: QueryClient, projectId: ObjectId, conversationRef: string): Promise<void> {
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: queryKeys.conversation(projectId, conversationRef) }),
     queryClient.invalidateQueries({ queryKey: queryKeys.traces(projectId) }),
@@ -228,7 +229,7 @@ export async function refreshTranscript(queryClient: QueryClient, projectId: num
  * question", "the answer was not replaced") must come from this, never from
  * whatever happens to be cached.
  */
-export function freshConversation<T>(queryClient: QueryClient, projectId: number, conversationRef: string, since: number): T | null {
+export function freshConversation<T>(queryClient: QueryClient, projectId: ObjectId, conversationRef: string, since: number): T | null {
   const state = queryClient.getQueryState(queryKeys.conversation(projectId, conversationRef));
   if (!state || state.status !== 'success' || state.dataUpdatedAt < since) return null;
   if (state.data === undefined || state.data === null || isOfflineCopy(state.data)) return null;

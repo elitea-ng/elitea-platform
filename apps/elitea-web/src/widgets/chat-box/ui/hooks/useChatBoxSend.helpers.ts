@@ -6,6 +6,7 @@ import { markGrantsTurnedOff } from '@/features/unattended';
 
 import type { StreamStartOutcome } from './useChatBoxHandlers.helpers';
 import { addressedField, type ResolvedTarget } from './useChatBoxSend.floor';
+import { wireId, wireIdOrNone, type ProjectId } from '@elitea/client-core/ids';
 
 // Derive these types through the public entity API; avoid a cross-slice deep import.
 type UploadAttachments = ReturnType<typeof useUploadAttachments>['uploadAttachments'];
@@ -62,8 +63,8 @@ function modelRequestSettings(
   return modelSettings;
 }
 
-export interface SendModelCandidate { readonly name: string; readonly project_id?: string | number; readonly supports_reasoning?: boolean }
-export interface SendSelectedModel { readonly name?: string | undefined; readonly projectId?: string | number | undefined; readonly supportsReasoning?: boolean | undefined }
+export interface SendModelCandidate { readonly name: string; readonly project_id?: ProjectId; readonly supports_reasoning?: boolean }
+export interface SendSelectedModel { readonly name?: string | undefined; readonly projectId?: ProjectId | undefined; readonly supportsReasoning?: boolean | undefined }
 
 function stripIncompatibleModelParams(settings: Readonly<Record<string, unknown>> | undefined, supportsReasoning: boolean | undefined): Readonly<Record<string, unknown>> | undefined {
   if (settings === undefined || supportsReasoning === undefined) return settings;
@@ -103,10 +104,10 @@ function fallbackRetiredSendSettings(settings: Readonly<Record<string, unknown>>
   const cleaned = stripIncompatibleModelParams(settings, model?.supportsReasoning);
   if (model?.name === undefined) return cleaned;
   const { model_project_id: _staleProject, integration_uid: _uid, ...rest } = cleaned ?? {};
-  return withModelProject({ ...rest, model_name: model.name }, Number(model.projectId));
+  return withModelProject({ ...rest, model_name: model.name }, wireId(model.projectId));
 }
 
-function resolveConfiguredSendLlmSettings(settings: Readonly<Record<string, unknown>>, configuredName: string, model: SendSelectedModel | null | undefined, configuredModelProjectId: number | undefined, availableModels: readonly SendModelCandidate[]): Readonly<Record<string, unknown>> | undefined {
+function resolveConfiguredSendLlmSettings(settings: Readonly<Record<string, unknown>>, configuredName: string, model: SendSelectedModel | null | undefined, configuredModelProjectId: ProjectId | undefined, availableModels: readonly SendModelCandidate[]): Readonly<Record<string, unknown>> | undefined {
   if (availableModels.length === 0) return settings['model_project_id'] == null ? withModelProject(settings, configuredModelProjectId) : settings;
   const configuredProject = settings['model_project_id'];
   const matched = configuredProject != null
@@ -116,26 +117,28 @@ function resolveConfiguredSendLlmSettings(settings: Readonly<Record<string, unkn
     return hasCrossProjectModel(availableModels, configuredName, configuredProject) ? settings : fallbackRetiredSendSettings(settings, model);
   }
   const cleaned = stripIncompatibleModelParams(settings, matched.supports_reasoning);
-  return cleaned?.['model_project_id'] == null ? withModelProject(cleaned, configuredModelProjectId ?? Number(matched.project_id)) : cleaned;
+  return cleaned?.['model_project_id'] == null ? withModelProject(cleaned, configuredModelProjectId ?? wireId(matched.project_id)) : cleaned;
 }
 
-export function resolveSendLlmSettings(settings: Readonly<Record<string, unknown>> | undefined, model: SendSelectedModel | null | undefined, configuredModelProjectId?: number, availableModels?: readonly SendModelCandidate[]): Readonly<Record<string, unknown>> | undefined {
+export function resolveSendLlmSettings(settings: Readonly<Record<string, unknown>> | undefined, model: SendSelectedModel | null | undefined, configuredModelProjectId?: ProjectId, availableModels?: readonly SendModelCandidate[]): Readonly<Record<string, unknown>> | undefined {
   const configuredName = settings?.['model_name'];
   if (settings !== undefined && typeof configuredName === 'string' && configuredName !== '') {
     if (availableModels !== undefined) return resolveConfiguredSendLlmSettings(settings, configuredName, model, configuredModelProjectId, availableModels);
     return settings['model_project_id'] == null ? withModelProject(settings, configuredModelProjectId) : settings;
   }
   const cleaned = stripIncompatibleModelParams(settings, model?.supportsReasoning);
-  return model?.name === undefined ? cleaned : withModelProject(cleaned, Number(model.projectId));
+  return model?.name === undefined ? cleaned : withModelProject(cleaned, wireId(model.projectId));
 }
 
-/** `settings` naming `projectId` as the model's project, when it is a positive integer. */
+/** `settings` naming `projectId` as the model's project, when it is set. */
 function withModelProject(
   settings: Readonly<Record<string, unknown>> | undefined,
-  projectId: number | undefined,
+  projectId: ProjectId | undefined,
 ): Readonly<Record<string, unknown>> | undefined {
-  if (projectId === undefined || !Number.isInteger(projectId) || projectId <= 0) return settings;
-  return { ...settings, model_project_id: projectId };
+  // The server still reads a number here: text that is not a whole number above zero never goes out.
+  const id = wireIdOrNone(projectId);
+  if (id === undefined) return settings;
+  return { ...settings, model_project_id: id };
 }
 
 /** Returns the validated loop bound that belongs in conversation metadata. */
@@ -257,7 +260,7 @@ export function buildStartBody(params: StartBodyBaseParams & {
 function startBodyBase(params: StartBodyBaseParams): Record<string, unknown> {
   const { payload } = params;
   const question = typeof payload['question'] === 'string' ? payload['question'] : '';
-  const numericProjectID = Number(params.projectId);
+  const numericProjectID = wireId(params.projectId);
   // THE @MENTIONS, which used to stop here.
   //
   // The composer resolves an `@` into `isSendingToUser`/`userIds` and puts
@@ -279,7 +282,7 @@ function startBodyBase(params: StartBodyBaseParams): Record<string, unknown> {
     ...(mentionsEveryone ? { is_mentioning_everyone: true } : {}),
   };
   const base = {
-    project_id: Number.isFinite(numericProjectID) ? numericProjectID : params.projectId,
+    project_id: numericProjectID,
     conversation_uuid: params.conversationUuid,
     question_id: payload['question_id'],
     interaction_uuid: crypto.randomUUID(),
@@ -308,8 +311,8 @@ export function buildRegenerateBody(params: { readonly mcpTokens?: Readonly<Reco
   const edited = editedQuestionText(params.updatedItems);
   const userInput = edited ?? params.question;
   if (userInput === '' || params.questionId === '' || params.responseMessageId === '') return undefined;
-  const numericProjectID = Number(params.projectId);
-  if (!Number.isFinite(numericProjectID)) return undefined;
+  const numericProjectID = wireIdOrNone(params.projectId);
+  if (numericProjectID === undefined) return undefined;
   return {
     payload: {
       user_input: userInput,

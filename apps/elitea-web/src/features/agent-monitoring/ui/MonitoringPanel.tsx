@@ -27,12 +27,13 @@ import { MonitoringManageDialog, type WatchListChange } from './MonitoringManage
 import { MonitoringRunDetailDialog } from './MonitoringRunDetailDialog';
 import { MonitoringRunDialog } from './MonitoringRunDialog';
 import { MonitoringTiles } from './MonitoringTiles';
+import { wireId, type AgentId } from '@elitea/client-core/ids';
 
 export interface MonitoringPanelProps {
   readonly projectId: string;
   /** May open the masked reading of a judged turn (the analyze permission). */
   readonly canReadTurns?: boolean;
-  readonly onOpenAgent?: ((applicationId: number) => void) | undefined;
+  readonly onOpenAgent?: ((applicationId: AgentId) => void) | undefined;
 }
 
 const DEFAULT_MODE: MonitoringMode = 'live';
@@ -90,13 +91,13 @@ function useWatchList(projectId: string, onRunStarted: () => void) {
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
   const [started, setStarted] = useState<string | undefined>(undefined);
   const settle = (error: unknown): void => setRefusal(monitoringError(error));
-  const setMode = (applicationId: number, mode: MonitoringMode): void => {
+  const setMode = (applicationId: AgentId, mode: MonitoringMode): void => {
     setRefusal(undefined);
     watch.mutate({ applicationId, body: { mode } }, { onError: settle });
   };
-  const remove = (applicationId: number): void => {
+  const remove = (applicationId: AgentId): void => {
     setRefusal(undefined);
-    unwatch.mutate(applicationId, { onError: settle });
+    unwatch.mutate(wireId(applicationId), { onError: settle });
   };
   /** Removes first, so that a full list has room for what is added. Stops at the first refusal. */
   const save = async (change: WatchListChange): Promise<void> => {

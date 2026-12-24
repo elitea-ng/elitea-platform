@@ -29,12 +29,13 @@ import type { CaseSourceKind } from '../api/evaluationAuthoringApi';
 import { evaluationErrorSentence } from '../lib/evaluationError';
 import { useCaseSourceMutations, useCaseSources } from '../model/useEvalAuthoring';
 import { ChatTurnList } from './ChatTurnList';
+import type { AgentId } from '@elitea/client-core/ids';
 
 const columnSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 2 };
 
 export interface ChatTurnsDialogProps {
   readonly projectId: string | undefined;
-  readonly applicationId: number;
+  readonly applicationId: AgentId;
   readonly datasetId: string;
   readonly onClose: () => void;
 }

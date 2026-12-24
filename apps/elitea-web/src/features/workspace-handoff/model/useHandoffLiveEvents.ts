@@ -23,6 +23,7 @@ import { CONVERSATION_ACTIVITY_EVENT, onActivityEvent } from '@/shared/lib/conve
 import type { WorkspaceHandoffState } from '@/shared/api/workspaceHandoffApi';
 
 import { handoffStatusKey, handoffStatusManyKey } from './useHandoffStatus';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** The SSE event name of a handoff state change. */
 export const HANDOFF_EVENT = 'workspace.handoff';
@@ -80,7 +81,7 @@ function applyHandoffEvent(queryClient: QueryClient, projectId: string, event: H
  * the native token; in the browser, the cookie. The project stream is one
  * connection per tab, shared with the conversation lists.
  */
-export function useHandoffLiveEvents(projectId: string | number | null | undefined): void {
+export function useHandoffLiveEvents(projectId: ProjectId | null | undefined): void {
   const queryClient = useQueryClient();
   const config = getConfig();
   const serverUrl = config.status === 'ok' ? config.config.vite_server_url : null;

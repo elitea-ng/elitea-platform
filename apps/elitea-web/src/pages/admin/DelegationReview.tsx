@@ -36,9 +36,10 @@ import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
 import { ADMIN_ITEM } from './adminItemIds';
 import { useAdminWritable } from './adminWriteAccess';
 import { useDelegationReview, useScanDelegations } from './api/adminDelegationReviewApi';
+import type { AgentId, ProjectId } from '@elitea/client-core/ids';
 
 /** The calling agent's page in the main app: the Tools panel carries the banner and the review. */
-function agentHref(projectId: number, applicationId: number): string {
+function agentHref(projectId: ProjectId, applicationId: AgentId): string {
   return `/app/${projectId}/agents/all/${applicationId}`;
 }
 

@@ -313,3 +313,11 @@ test("describeOutcome: server text cannot carry terminal control sequences", () 
 test("webLink: names the project, so the web app opens the right one", () => {
   assert.equal(webLink("https://elitea.example.com/", { projectId: 3, conversationUuid: CONVERSATION }), `https://elitea.example.com/app/3/chat/${CONVERSATION}`);
 });
+
+test("requireAgent takes a whole number or a GUID and refuses the rest", async () => {
+  const { requireAgent } = await import("../src/ask-tools.ts");
+  const guid = "3f2b8c1e-5a47-4d6b-9e0f-1c2d3e4f5a6b";
+  assert.equal(requireAgent(7), 7);
+  assert.equal(requireAgent(guid.toUpperCase()), guid);
+  for (const bad of [0, -1, 1.5, "", "abc", null, undefined, {}]) assert.throws(() => requireAgent(bad));
+});

@@ -12,12 +12,13 @@ import { BasicAccordion } from '@/shared/ui/BasicAccordion';
 import { usePipelineTriggerSettings } from '../lib/usePipelineTriggerSettings';
 import { EditPipelineScheduleCard } from './EditPipelineScheduleCard';
 import { EditPipelineTriggerCard } from './EditPipelineTriggerCard';
+import type { VersionId } from '@elitea/client-core/ids';
 
 const sectionSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '1.5rem' };
 
 export interface EditPipelineTriggersPanelProps {
   readonly projectId: string | undefined;
-  readonly versionId: number | undefined;
+  readonly versionId: VersionId | undefined;
   readonly isReadOnly: boolean;
   /** The version's pipeline YAML: a schedule on a graph that needs a person mid-run is warned about. */
   readonly versionInstructions?: string | undefined;

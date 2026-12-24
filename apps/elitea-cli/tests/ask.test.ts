@@ -40,7 +40,7 @@ test("ask: the question can come from standard input, and a missing one or a nam
     assert.equal((await run(w.setup({ stdinIsTTY: true }), "ask", "5")).code, 2);
     const named = await run(w.setup(), "ask", "release-helper", "hi");
     assert.equal(named.code, 2);
-    assert.match(named.err, /numeric id/);
+    assert.match(named.err, /the agent is its id/);
     assert.equal((await run(w.setup({ stdin: ["  "] }), "ask", "5", "-")).code, 2);
     assert.equal((await run(w.setup(), "ask", "5", "q", "--timeout", "0")).code, 2);
   });

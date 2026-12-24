@@ -1,6 +1,7 @@
 import type { Db } from '@/db/sql';
 import { pauseFromGroup } from '@/features/chat/pauses/continueBodies';
 import type { PendingConversation } from '@/features/surfaces/surfaceSnapshot';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * Conversations of a project whose NEWEST answer waits for the user (an
@@ -17,7 +18,7 @@ import type { PendingConversation } from '@/features/surfaces/surfaceSnapshot';
 /** Conversations examined, newest first: enough for a count, bounded for a read on every sync. */
 export const PENDING_SCAN_LIMIT = 200;
 
-export async function readPendingApprovals(db: Db, projectId: number): Promise<PendingConversation[]> {
+export async function readPendingApprovals(db: Db, projectId: ObjectId): Promise<PendingConversation[]> {
   const rows = await db.all<{ id: number; uuid: string | null; name: string; row_json: string }>(
     `SELECT c.id AS id, c.uuid AS uuid, c.name AS name, m.row_json AS row_json
        FROM conversations c

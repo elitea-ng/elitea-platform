@@ -64,11 +64,12 @@ import { TestToolResultPanel } from './TestToolResultPanel';
 import { TestToolSettings } from './TestToolSettings';
 import { mcpToolOptionsFromSettings, useGetSelectedToolSchema } from './useGetSelectedToolSchema';
 import { useToolkitTestToolRun } from './useToolkitTestToolRun';
+import type { ProjectId, ToolkitId } from '@elitea/client-core/ids';
 
 export interface TestToolPaneProps {
   readonly renderAuthorization?: ToolkitTestAuthorizationRenderer | undefined;
-  readonly projectId: string | number | undefined;
-  readonly toolkitId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
+  readonly toolkitId: ToolkitId | undefined;
   /** The toolkit being edited, as the form currently holds it — its `type` picks the tool catalogue and its `settings` the explicit tool list. */
   readonly values: ToolkitConversationValues;
 }

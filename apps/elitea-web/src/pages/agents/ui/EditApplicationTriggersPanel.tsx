@@ -26,6 +26,7 @@ import {
   type AgentWebhookMode,
   type AgentWebhookTrigger,
 } from '../lib/useAgentWebhookTrigger';
+import type { VersionId } from '@elitea/client-core/ids';
 
 const sectionSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.75rem' };
 const actionsSx: SxProps<Theme> = { display: 'flex', flexWrap: 'wrap', gap: '0.5rem' };
@@ -326,7 +327,7 @@ function TriggerBody({ projectId, settings, isReadOnly }: TriggerBodyProps): Rea
 
 export interface EditApplicationTriggersPanelProps {
   readonly projectId: string | undefined;
-  readonly versionId: number | undefined;
+  readonly versionId: VersionId | undefined;
   readonly isReadOnly: boolean;
 }
 

@@ -23,6 +23,7 @@ import {
   useLayoutMargin,
   type UiPlatform,
 } from '@/ui';
+import type { ObjectId } from '@/api/ids';
 
 export interface RecentChat {
   id: number;
@@ -135,7 +136,7 @@ export interface HomeViewProps {
   recents: readonly RecentChat[] | null;
   recentsFailed: boolean;
   onRetry: () => void;
-  onOpenChat: (id: number) => void;
+  onOpenChat: (id: ObjectId) => void;
   onSeeAll: () => void;
   onNewChat: () => void;
   onDiscover: () => void;

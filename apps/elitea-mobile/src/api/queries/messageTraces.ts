@@ -6,6 +6,7 @@ import { sessionApiClient, type ApiClient } from '@/api/client';
 import type { components } from '@/api/generated/elitea.gen';
 import { queryKeys } from '@/api/queries/keys';
 import { capText, displayValue, providerFields, toolkitFields, waitOf, type ToolStep } from '@/features/chat/toolActivity';
+import { type ObjectId, wireId } from '@/api/ids';
 
 /**
  * Tool history of a reloaded conversation (client contract 1.1):
@@ -90,8 +91,8 @@ function unavailable(status: number): boolean {
  * permission): the thread then shows no tool row for persisted answers.
  */
 export async function fetchMessageTraces(
-  projectId: number,
-  conversationId: number,
+  projectId: ObjectId,
+  conversationId: ObjectId,
   groupIds: readonly number[],
   client: ApiClient = sessionApiClient(),
   signal?: AbortSignal,
@@ -104,7 +105,7 @@ export async function fetchMessageTraces(
   for (let page = 0; page < MAX_TRACE_PAGES; page++) {
     const { data, response } = await client.GET('/elitea_core/message_traces/prompt_lib/{project_id}/{conversation_id}', {
       params: {
-        path: { project_id: String(projectId), conversation_id: conversationId },
+        path: { project_id: String(projectId), conversation_id: wireId(conversationId) },
         query: { kind: 'tool_call', message_group_ids: ids.join(','), limit: TRACE_PAGE, offset: page * TRACE_PAGE },
       },
       signal,
@@ -137,7 +138,7 @@ export interface TraceDetail {
 
 /** One step's inputs and output, capped like a live step's. */
 export async function fetchMessageTraceDetail(
-  projectId: number,
+  projectId: ObjectId,
   stepId: number,
   messageGroupId: number,
   client: ApiClient = sessionApiClient(),
@@ -164,8 +165,8 @@ export async function fetchMessageTraceDetail(
 }
 
 export function useMessageTraces(
-  projectId: number | null,
-  conversationId: number | null,
+  projectId: ObjectId | null,
+  conversationId: ObjectId | null,
   groupIds: readonly number[],
   enabled: boolean,
 ) {
@@ -179,7 +180,7 @@ export function useMessageTraces(
   });
 }
 
-export function useMessageTraceDetail(projectId: number | null, step: Pick<PersistedToolStep, 'traceId' | 'messageGroupId'> | null) {
+export function useMessageTraceDetail(projectId: ObjectId | null, step: Pick<PersistedToolStep, 'traceId' | 'messageGroupId'> | null) {
   return useQuery({
     queryKey: [...queryKeys.projectRoot(projectId ?? 0), 'trace', step?.traceId ?? 0],
     enabled: projectId !== null && step !== null,
@@ -200,7 +201,7 @@ const MAX_CITATION_STEPS = 4;
  * getMessageTrace and only the entity names are kept (never the output).
  */
 export async function fetchCitedEntities(
-  projectId: number,
+  projectId: ObjectId,
   steps: readonly Pick<PersistedToolStep, 'traceId' | 'messageGroupId' | 'toolkitType'>[],
   client: ApiClient = sessionApiClient(),
   signal?: AbortSignal,
@@ -220,7 +221,7 @@ export async function fetchCitedEntities(
   return out;
 }
 
-export function useCitedEntities(projectId: number | null, steps: readonly PersistedToolStep[], enabled: boolean) {
+export function useCitedEntities(projectId: ObjectId | null, steps: readonly PersistedToolStep[], enabled: boolean) {
   const inventory = steps.filter((step) => step.toolkitType === INVENTORY_SEARCH_TOOLKIT_TYPE);
   return useQuery({
     queryKey: [...queryKeys.projectRoot(projectId ?? 0), 'cited-entities', inventory.map((step) => step.traceId).join(',')],

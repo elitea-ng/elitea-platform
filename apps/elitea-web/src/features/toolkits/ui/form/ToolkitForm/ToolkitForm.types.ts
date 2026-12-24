@@ -7,6 +7,7 @@ import type { UseCreateConfigurationInput } from '../../../model/useCreateConfig
 import type { ToolBaseSlots } from '../ToolBase/ToolBase.types';
 
 import type { SaveToolkitPayload } from './ToolkitsOperationButtons';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /**
  * `ToolkitForm.tsx`'s own prop/state types — split out of that file purely
@@ -80,7 +81,7 @@ export interface ToolkitFormProps {
   readonly revertCredentialsRef?: { current: (() => void) | undefined } | undefined;
 
   readonly projectId: string | undefined;
-  readonly personalProjectId?: string | number | undefined;
+  readonly personalProjectId?: ProjectId | undefined;
   readonly routeToolkitType?: string | undefined;
   readonly forceCustomView?: boolean | undefined;
   readonly formValues: Readonly<Record<string, unknown>>;

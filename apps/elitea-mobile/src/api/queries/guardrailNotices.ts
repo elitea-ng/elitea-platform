@@ -2,6 +2,7 @@ import { blockedNoticesOf, type BlockedNotice } from '@elitea/client-core/stream
 
 import { sessionApiClient, type ApiClient } from '@/api/client';
 import type { components } from '@/api/generated/elitea.gen';
+import { type ObjectId, isObjectId } from '@/api/ids';
 
 /**
  * What the content guardrails did to one run (ADR-0043 decision 1, issue 2012),
@@ -51,13 +52,13 @@ function pause(ms: number, signal: AbortSignal | undefined): Promise<void> {
 }
 
 export async function fetchGuardrailNotices(
-  projectId: number,
+  projectId: ObjectId,
   runId: string,
   client: ApiClient = sessionApiClient(),
   signal?: AbortSignal,
   settleMs: number = NOTICE_SETTLE_MS,
 ): Promise<RunNotices> {
-  if (!Number.isSafeInteger(projectId) || projectId <= 0 || !RUN_ID.test(runId)) return NO_RUN_NOTICES;
+  if (!isObjectId(projectId) || !RUN_ID.test(runId)) return NO_RUN_NOTICES;
   if (settleMs > 0) await pause(settleMs, signal);
   if (signal?.aborted) return NO_RUN_NOTICES;
   try {

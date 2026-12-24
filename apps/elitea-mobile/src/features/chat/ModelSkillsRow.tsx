@@ -3,6 +3,7 @@ import { Switch } from 'react-native';
 import { skillPinErrorText, useSetConversationModelSkills } from '@/api/queries/conversationSkills';
 import { useDesign } from '@/design/DesignProvider';
 import { ListRow } from '@/ui';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * "Let the model use project skills" (ADR-0050 amendment 3, decision 3), in the conversation
@@ -19,7 +20,7 @@ export function ModelSkillsRow({
   disabled,
   onError,
 }: {
-  projectId: number;
+  projectId: ObjectId;
   conversationId: string;
   /** "Let the model use project skills" as the server holds it; null when it is not known. */
   value: boolean | null;

@@ -29,6 +29,7 @@ import { t } from '@/shared/i18n';
 import { formatMoney } from '@/shared/lib/money';
 
 import { WARN_PERCENT } from './contextBreakdown';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 export type TurnUsage = NonNullable<WorkspaceTurn['view']['usage']>;
 
@@ -137,7 +138,7 @@ export function describeUsage(turn: TurnUsage, thread: ThreadUsage | undefined, 
 export interface UsageChipProps {
   /** The thread's turns that reported usage, oldest first: the last is the one shown. */
   turns: readonly TurnUsage[];
-  projectId: number;
+  projectId: ProjectId;
   /** The share of the model's window in use, 0 to 100; `undefined` before the host measured it. */
   contextPercent?: number | undefined;
   /** Opens the Context tab. */

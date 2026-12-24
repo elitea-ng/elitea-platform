@@ -55,6 +55,7 @@ import { eliteaFetch } from '@/shared/api/generated/mutator';
 import { unwrapBody } from '@/shared/api/unwrap';
 
 import { configFailureReason, configFailureStatus } from './adminConfigurationApi';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /**
  * Only `administration` reads this, server-side and in the legacy runtime
@@ -83,7 +84,7 @@ const DESCRIPTORS_URL = `/elitea_core/admin/${ADMIN_MODE}`;
  * `services/elitea-main/internal/api/v2/eliteacore/provider_admission.go`.
  */
 export interface AdminServiceDescriptor {
-  readonly project_id: number;
+  readonly project_id: ProjectId;
   readonly provider_name: string;
   readonly service_location_url: string;
   readonly healthy: boolean | null;
@@ -200,7 +201,7 @@ export function useAdminServiceDescriptors(): UseQueryResult<
  * time would assert nothing at all.
  */
 export interface ActivateServiceDescriptor {
-  readonly projectId: number;
+  readonly projectId: ProjectId;
   readonly providerName: string;
   readonly expectedDigest: string;
   readonly reason: string;
@@ -209,12 +210,12 @@ export interface ActivateServiceDescriptor {
 }
 
 export interface DeactivateServiceDescriptor {
-  readonly projectId: number;
+  readonly projectId: ProjectId;
   readonly providerName: string;
   readonly reason: string;
 }
 
-function registerDescriptorUrl(projectId: number, verb: string, providerName: string): string {
+function registerDescriptorUrl(projectId: ProjectId, verb: string, providerName: string): string {
   return (
     `/elitea_core/register_descriptor/${projectId}/${verb}` +
     `?provider_name=${encodeURIComponent(providerName)}`

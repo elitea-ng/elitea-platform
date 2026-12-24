@@ -13,6 +13,7 @@ import type { ReactNode } from 'react';
 import { CopyToProjectButton, type CopyTargetProject } from '@/features/agent-proposals';
 import { t } from '@/shared/i18n';
 import { useRailViewer } from '@/shared/ui/EntityRail';
+import { wireIdOrNone } from '@elitea/client-core/ids';
 
 export interface PersonalAgentCopyButtonProps {
   readonly projectId: string | undefined;
@@ -31,13 +32,12 @@ export function PersonalAgentCopyButton({
   onNotice,
 }: PersonalAgentCopyButtonProps): ReactNode {
   const { personalProjectId } = useRailViewer();
-  const id = Number(applicationId);
+  const id = wireIdOrNone(applicationId);
   if (
     projectId === undefined ||
     personalProjectId === undefined ||
     projectId !== personalProjectId ||
-    !Number.isInteger(id) ||
-    id <= 0
+    id === undefined
   )
     return null;
   return (

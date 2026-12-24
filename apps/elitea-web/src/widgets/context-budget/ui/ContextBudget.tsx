@@ -20,13 +20,14 @@ import {
 import { toContextBudgetStats } from '../lib/contextStatus';
 import { ContextBudgetEditDialog } from './ContextBudgetEditDialog';
 import { ContextBudgetCollapsed, ContextBudgetPanel } from './ContextBudgetPanel';
+import type { ChatId, ProjectId } from '@elitea/client-core/ids';
 
 /** @public */
 export interface ContextBudgetProps {
   /** The conversation to report on. Absent for a new/playback conversation — the widget then renders nothing. */
-  readonly conversationId?: string | number | undefined;
+  readonly conversationId?: ChatId | undefined;
   /** The project the conversation belongs to. Supplied by the page, which already resolves it. */
-  readonly projectId?: string | number | undefined;
+  readonly projectId?: ProjectId | undefined;
   /**
    * Render the minimal collapsed form (a percentage over a 2.25rem status
    * line) instead of the full card — the rail is 3.25rem wide there and the

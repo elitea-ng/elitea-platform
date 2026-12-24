@@ -4,6 +4,7 @@ import type { PlusChatButtonEntitySubmenus } from '@/widgets/chat';
 import type { ChatBoxEditorCallbacks } from './ChatBox.helpers';
 import type { ChatBoxAgentEventSink, ChatBoxConversationProp } from './ChatBox.props';
 import type { ConversationStarter } from './hooks/useChatBoxState';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /**
  * `ChatBox`'s imperative handle type — its own file purely to stay under the
@@ -39,7 +40,7 @@ export interface ChatBoxProps {
   readonly conversation?: ChatBoxConversationProp;
   readonly hidden?: boolean;
   readonly fromTheChat?: boolean;
-  readonly projectId?: string | number;
+  readonly projectId?: ProjectId;
   /** Bundled to stay under the §3.5 component-props budget (one slot instead of three). */
   readonly user?: { readonly id?: string; readonly name?: string; readonly avatar?: string };
   /** Bundled to stay under the §3.5 component-props budget (one slot instead of two). */
@@ -54,7 +55,7 @@ export interface ChatBoxProps {
   /** Host-supplied composer extension points, bundled to stay under the §3.5 component-props budget (one slot instead of two, as `onDelete` above); both pass straight through. */
   readonly extensions?: {
     readonly editorTest?: {
-      readonly restoredRun?: { readonly conversationUuid: string; readonly projectId: string | number; readonly run: EditorTestRun } | undefined;
+      readonly restoredRun?: { readonly conversationUuid: string; readonly projectId: ProjectId; readonly run: EditorTestRun } | undefined;
       /** The SAVED version's Attachments switch is off (issue 3506): the attach button, drop and paste are closed. The editor surface computes this itself, so ChatBox's own participant gate stands down there. */
       readonly attachmentsDisabled?: boolean | undefined;
       /** Enter pressed while the test conversation is still being set up is held and sent once it exists, instead of being dropped without a word (issue 3568). */

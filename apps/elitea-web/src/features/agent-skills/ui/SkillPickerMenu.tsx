@@ -11,6 +11,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import { t } from '@/shared/i18n';
 
 import type { AgentSkill } from '../api/agentSkillsApi';
+import type { SkillId, VersionId } from '@elitea/client-core/ids';
 
 /**
  * The "+ Skill" picker, as production renders it: a search box, then the
@@ -27,11 +28,11 @@ export interface SkillPickerMenuProps {
   readonly options: readonly AgentSkill[];
   readonly isLoading: boolean;
   /** Already-attached skills are shown and disabled, not hidden. */
-  readonly attachedIds: ReadonlySet<number>;
+  readonly attachedIds: ReadonlySet<SkillId>;
   readonly onClose: () => void;
   /** Offers a "Create new" item above the list when given (issue 2051). */
   readonly onCreateNew?: (() => void) | undefined;
-  readonly onPick: (skillId: number, skillVersionId: number) => void;
+  readonly onPick: (skillId: SkillId, skillVersionId: VersionId) => void;
 }
 
 /**
@@ -43,7 +44,7 @@ export interface SkillPickerMenuProps {
  * it does not, the first entry of `versions` is the `base` version every skill
  * has.
  */
-function pickVersionId(skill: AgentSkill): number | undefined {
+function pickVersionId(skill: AgentSkill): VersionId | undefined {
   return skill.version_id ?? skill.versions?.[0]?.id;
 }
 

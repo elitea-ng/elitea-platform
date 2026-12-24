@@ -4,6 +4,7 @@ import { buildWikiTree, openVersion, versionId, versionOptions, type WikiManifes
 import { useWiki } from '@/api/queries/wikis';
 import type { ViewStatus } from '@/features/wiki/WikiViews';
 import { useOnline } from '@/lib/network';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * One wiki as the reader shows it (#3994 L9): its versions newest first, the
@@ -13,7 +14,7 @@ import { useOnline } from '@/lib/network';
  * and marks a failed page; a version-2 one lists keys, titled from their file
  * names, with an empty object read as a failed page.
  */
-export function useWikiReader(projectId: number | null, toolkitId: number | null, chosenVersion: string | null) {
+export function useWikiReader(projectId: ObjectId | null, toolkitId: ObjectId | null, chosenVersion: string | null) {
   const online = useOnline();
   const query = useWiki(projectId, toolkitId, online);
   const data = query.data ?? null;

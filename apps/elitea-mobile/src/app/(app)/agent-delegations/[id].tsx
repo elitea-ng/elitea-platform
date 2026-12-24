@@ -19,6 +19,7 @@ import { useDelegationAvailable } from '@/features/delegation/useDelegationAvail
 import { useShareOut } from '@/security/policy';
 import { getSession, useSession } from '@/state/session';
 import { useWorkspaceInfo } from '@/state/workspaceInfo';
+import { parseObjectId } from '@/api/ids';
 
 /** The agent's name as passed in the route, cut to something a title can hold. */
 function nameParam(value: unknown): string {
@@ -35,8 +36,8 @@ function nameParam(value: unknown): string {
 export default function AgentDelegationsScreen() {
   const { colors } = useDesign();
   const { id, name, callee } = useLocalSearchParams<{ id: string; name?: string; callee?: string }>();
-  const focusCalleeId = typeof callee === 'string' && /^[1-9]\d{0,14}$/.test(callee) ? Number(callee) : null;
-  const applicationId = typeof id === 'string' && /^[1-9]\d{0,14}$/.test(id) ? Number(id) : null;
+  const focusCalleeId = parseObjectId(callee);
+  const applicationId = parseObjectId(id);
   const agentName = nameParam(name);
   // The agent id means something only in the project it was opened from: pin it at mount.
   const [opened] = useState(() => ({ workspaceId: getSession().workspaceId, projectId: getSession().projectId }));

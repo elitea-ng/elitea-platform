@@ -28,6 +28,7 @@ import { useThreadFloor } from './useComposerMentions';
 import type { ThreadAgent } from './useEnsureConversation';
 import type { AgentModelEntry, ThreadFloor } from './useSendPrompt';
 import type { ThreadHistory } from './useThreadHistory';
+import { hasId, wireId, type AgentId, type ProjectId } from '@elitea/client-core/ids';
 
 /** A choice made here, and the agent's own model when it was made (choosing that one shows no badge). */
 interface PendingChoice {
@@ -48,16 +49,16 @@ export interface TurnModelRecord {
  * The choices the host keeps, by agent (application id), from the thread's turns oldest first. A turn without an agent
  * ran the thread's one agent, else the lead (`leadApplicationId`), else the composer's agent.
  */
-export function keptModels(turns: readonly TurnModelRecord[], agents: readonly ThreadAgent[], leadApplicationId: number): Map<number, TurnModelChoice> {
+export function keptModels(turns: readonly TurnModelRecord[], agents: readonly ThreadAgent[], leadApplicationId: AgentId): Map<number, TurnModelChoice> {
   const kept = new Map<number, TurnModelChoice>();
   for (const turn of turns) {
     if (turn.model === undefined) continue;
     const applicationId = turn.participantId === undefined ? leadApplicationId : agents.find((agent) => agent.participantId === turn.participantId)?.applicationId;
-    if (applicationId === undefined || applicationId <= 0) continue;
+    if (!hasId(applicationId)) continue;
     if (turn.model.chosen) {
       const effort = toReasoningEffort(turn.model.reasoning_effort);
-      kept.set(applicationId, effort === undefined ? { name: turn.model.name } : { name: turn.model.name, reasoning_effort: effort });
-    } else kept.delete(applicationId);
+      kept.set(wireId(applicationId), effort === undefined ? { name: turn.model.name } : { name: turn.model.name, reasoning_effort: effort });
+    } else kept.delete(wireId(applicationId));
   }
   return kept;
 }
@@ -80,23 +81,23 @@ function recordedModels(history: ThreadHistory): ({ turnId: string } & TurnModel
 
 export interface AgentModels {
   /** The agent's choice in this thread (application id); `undefined`: it runs on its own model. */
-  overrideOf: (applicationId: number) => TurnModelChoice | undefined;
+  overrideOf: (applicationId: AgentId) => TurnModelChoice | undefined;
   /** Chooses `choice` for the agent; `own` is its configured model (choosing it puts the agent back on it). */
-  choose: (applicationId: number, choice: TurnModelChoice, own: string | null) => void;
+  choose: (applicationId: AgentId, choice: TurnModelChoice, own: string | null) => void;
   /** What a send carries (`agent_models`): the choices made here (the host keeps and applies the earlier ones). */
   entries: () => AgentModelEntry[];
   /** The choices made here, to hand to a new worktree's thread with the first message. */
   handed: () => HandedAgentModels;
   /** The agent whose model menu is to open (a row's "Model in this thread…", `/model`); `null`: none. */
-  editing: number | null;
-  edit: (applicationId: number | null) => void;
+  editing: AgentId | null;
+  edit: (applicationId: AgentId | null) => void;
   /** The host refused a start `model_unavailable`: the choices made here go, so the next send does not carry them again. */
   dropPending: () => void;
 }
 
 interface Store {
   pending: Map<number, PendingChoice>;
-  editing: number | null;
+  editing: AgentId | null;
   version: number;
   listeners: Set<() => void>;
 }
@@ -126,13 +127,13 @@ const isOwn = (pending: PendingChoice): boolean => pending.own !== null && pendi
 export function agentModelsOf(store: Store, kept: ReadonlyMap<number, TurnModelChoice>): AgentModels {
   return {
     overrideOf: (applicationId) => {
-      const pending = store.pending.get(applicationId);
-      if (pending === undefined) return kept.get(applicationId);
+      const pending = store.pending.get(wireId(applicationId));
+      if (pending === undefined) return kept.get(wireId(applicationId));
       return isOwn(pending) ? undefined : pending.choice;
     },
     choose: (applicationId, choice, own) => {
-      if (applicationId <= 0) return;
-      store.pending.set(applicationId, { choice, own });
+      if (!hasId(applicationId)) return;
+      store.pending.set(wireId(applicationId), { choice, own });
       changed(store);
     },
     entries: () =>
@@ -159,7 +160,7 @@ export function agentModelsOf(store: Store, kept: ReadonlyMap<number, TurnModelC
  * The thread's agent models: `agents` are the thread's (none before its first message), `leadApplicationId` the agent a
  * turn without `floor` ran (the lead, else the single or composer's agent).
  */
-function useThreadAgentModels(store: Store, turn: Pick<WorkspaceTurn, 'turnId' | 'view' | 'earlier'>, history: ThreadHistory, agents: readonly ThreadAgent[], leadApplicationId: number): AgentModels {
+function useThreadAgentModels(store: Store, turn: Pick<WorkspaceTurn, 'turnId' | 'view' | 'earlier'>, history: ThreadHistory, agents: readonly ThreadAgent[], leadApplicationId: AgentId): AgentModels {
   const recorded = useMemo(() => recordedModels(history), [history]);
   const records = turnModelRecords(turn, recorded);
   const kept = keptModels(records, agents, leadApplicationId);
@@ -173,15 +174,15 @@ const NO_AGENTS: readonly ThreadAgent[] = [];
  * The agent a turn without `floor` ran: the thread's one agent, else its lead, else the composer's agent. A thread-wide
  * model chosen before each agent had its own is read as that agent's.
  */
-function threadAgentOf(floor: ThreadFloor | undefined, composerAgentId: string): number {
+function threadAgentOf(floor: ThreadFloor | undefined, composerAgentId: string): AgentId {
   const agents = floor?.agents ?? [];
   if (agents.length === 1) return agents[0]?.applicationId ?? 0;
   const lead = floor === undefined ? 0 : floorOf(floor.meta).leadParticipantId;
-  return agents.find((agent) => agent.participantId === lead)?.applicationId ?? (Number(composerAgentId) || 0);
+  return agents.find((agent) => agent.participantId === lead)?.applicationId ?? (hasId(composerAgentId) ? composerAgentId : 0);
 }
 
 /** The session page's agent models: the store, the thread's agents and the turns it read. */
-export function useSessionAgentModels(projectId: number, conversationId: string, turn: Pick<WorkspaceTurn, 'turnId' | 'view' | 'earlier'>, history: ThreadHistory, composerAgentId: string, handed?: { readonly agentModels?: HandedAgentModels | undefined }): AgentModels {
+export function useSessionAgentModels(projectId: ProjectId, conversationId: string, turn: Pick<WorkspaceTurn, 'turnId' | 'view' | 'earlier'>, history: ThreadHistory, composerAgentId: string, handed?: { readonly agentModels?: HandedAgentModels | undefined }): AgentModels {
   const store = useAgentModelStore(handed?.agentModels);
   const floor = useThreadFloor(projectId, conversationId);
   return useThreadAgentModels(store, turn, history, floor?.agents ?? NO_AGENTS, threadAgentOf(floor, composerAgentId));

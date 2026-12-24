@@ -9,6 +9,7 @@ import {
   unselectConversation as unselectConversationRequest,
   type ConversationWire,
 } from '../../api/conversationApi';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /**
  * Ported from `apps/elitea-ui/src/hooks/chat/{useCreateConversation,
@@ -121,7 +122,7 @@ function useAsyncAction<A extends unknown[], R>(action: (...args: A) => Promise<
   return { run, isRunning, error };
 }
 
-export function useConversationLifecycle(projectId: string | number | undefined): UseConversationLifecycleResult {
+export function useConversationLifecycle(projectId: ProjectId | undefined): UseConversationLifecycleResult {
   const create = useAsyncAction(async (input: NewConversationInput): Promise<ConversationWire | undefined> => {
     if (projectId === undefined) return undefined;
     return conversationCreate({ projectId, name: input.name, is_private: input.isPrivate, participants: input.participants ?? [], meta: input.meta ?? {} });

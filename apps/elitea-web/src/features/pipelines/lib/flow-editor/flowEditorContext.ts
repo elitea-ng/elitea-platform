@@ -29,6 +29,7 @@ import { createContext } from 'react';
 
 import type { YamlPipelineDocument } from './helpers/pipelineFlow.types';
 import type { SetFlowEdges, SetFlowNodes, SetYamlJsonObject } from './reactFlowTypes';
+import type { VersionId } from '@elitea/client-core/ids';
 
 /** `FlowEditorProvider.jsx:10-22` -- every field the Provider passes down, none invented. */
 export interface FlowEditorContextValue {
@@ -52,7 +53,7 @@ export interface FlowEditorContextValue {
  */
 export interface PipelineTriggerScope {
   readonly projectId?: string | undefined;
-  readonly versionId?: number | undefined;
+  readonly versionId?: VersionId | undefined;
   /** The SAVED version's YAML — an interactive graph may hold neither facility. */
   readonly versionInstructions?: string | undefined;
 }

@@ -14,6 +14,7 @@ import { t } from '@/shared/i18n';
 import type { SecuritySignalAggregates } from './api/adminSecuritySignalsApi';
 import { SIGNAL_SEVERITIES, severityTotals, signalTotal } from './securityOverviewModel';
 import { SecurityPanel } from './SecurityPanel';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 function severityLabel(severity: string): string {
   switch (severity) {
@@ -94,7 +95,7 @@ function TopList({ title, rows, testId }: { readonly title: string; readonly row
   );
 }
 
-function projectLabel(projectId: number): string {
+function projectLabel(projectId: ProjectId): string {
   return projectId === 0
     ? t('pages.admin.securitySignals.top.platform', 'Platform')
     : t('pages.admin.securitySignals.top.project', 'Project {{id}}', { id: projectId });

@@ -27,6 +27,7 @@ import { BaseBtn } from '@/shared/ui/BaseBtn';
 
 import type { SaveNewVersionInput } from '../model/useSaveNewVersion';
 import { useSaveNewVersion } from '../model/useSaveNewVersion';
+import { wireId, type VersionId } from '@elitea/client-core/ids';
 
 /** @public Imperative escape hatch matching the baseline's `ref.current.onSaveVersion()` (`SaveNewVersionButton.jsx:34-36`), used by a caller that triggers "save as version" from elsewhere (e.g. a keyboard shortcut). */
 export interface SaveNewVersionButtonHandle {
@@ -42,7 +43,7 @@ export interface SaveNewVersionButtonProps {
   /** The current version's fields, cloned onto the new one (old app: `version_details` with `id: undefined`). */
   version: Omit<VersionWriteRequest, 'name'>;
   /** Copy skill bindings from the selected version, not the default version. */
-  sourceVersionId?: number;
+  sourceVersionId?: VersionId;
   disabled?: boolean;
   onClickHandler?: () => void;
   onSuccess?: (newVersion: ApplicationVersionDetail) => void;
@@ -163,7 +164,7 @@ export const SaveNewVersionButton = forwardRef<SaveNewVersionButtonHandle, SaveN
       if (projectId === undefined) return;
       const input: SaveNewVersionInput = {
         projectId,
-        applicationId: Number(applicationId),
+        applicationId: wireId(applicationId),
         name: trimmed,
         version,
         ...(sourceVersionId === undefined ? {} : { sourceVersionId }),

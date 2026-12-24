@@ -16,6 +16,7 @@ import { useDeleteParticipantMutation, useUpdateParticipantSettingsMutation } fr
 import { useConversationLead } from '@/pages/chat/ChatAgentLead';
 
 import { threadAgentsOf, type ThreadAgent } from './useEnsureConversation';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 export interface ThreadTeam {
   /** The conversation (`undefined` before its first turn, or while it loads). */
@@ -32,7 +33,7 @@ export interface ThreadTeam {
 }
 
 export interface UseThreadTeamInput {
-  readonly projectId: number;
+  readonly projectId: ProjectId;
   /** The thread; `''` before its first turn. */
   readonly conversationId: string;
 }

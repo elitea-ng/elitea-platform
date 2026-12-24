@@ -30,6 +30,7 @@ import type { ListingCardData } from '../types';
 import { useTrySkill } from '../useTrySkill';
 
 import { ListingLike, hasLikeTarget } from './ListingLike';
+import { wireIdOrNone } from '@elitea/client-core/ids';
 
 const LISTING_ROUTE = '/marketplace/$kind/$listingId' as const;
 
@@ -53,10 +54,9 @@ function CardAvatar({ card }: { readonly card: ListingCardData }): React.JSX.Ele
 /** Try on a skill card (ADR-0051 amendment 1, A1.3): a new chat on the default model with this version pinned by reference. */
 function CardTry({ card }: { readonly card: ListingCardData }): React.JSX.Element | null {
   const trySkill = useTrySkill();
-  const listingId = Number(card.id);
-  const version = Number(card.versionId);
-  const valid = Number.isInteger(listingId) && listingId > 0 && Number.isInteger(version) && version > 0;
-  if (!valid) return null;
+  const listingId = wireIdOrNone(card.id);
+  const version = wireIdOrNone(card.versionId);
+  if (listingId === undefined || version === undefined) return null;
   return (
     <>
       <Button

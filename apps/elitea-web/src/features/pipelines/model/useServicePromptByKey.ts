@@ -5,6 +5,7 @@ import type { UseQueryResult } from '@tanstack/react-query';
 
 import { getConfigurationsList } from '../api/aiAssistantConfigurations';
 import type { AiAssistantConfigurationPageWire, AiAssistantConfigurationWire } from '../api/aiAssistantConfigurations';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /**
  * Local port of `apps/elitea-ui/src/hooks/useServicePromptByKey.js`
@@ -69,7 +70,7 @@ function findServicePromptConfig(
  * rather than hardcoding it in the UI.
  */
 export function useServicePromptByKey(
-  projectId: string | number | undefined,
+  projectId: ProjectId | undefined,
   key: string | null,
 ): UseServicePromptByKeyResult {
   const query: UseQueryResult<AiAssistantConfigurationPageWire> = useQuery({

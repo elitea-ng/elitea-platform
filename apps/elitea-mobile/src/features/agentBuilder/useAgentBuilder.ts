@@ -18,6 +18,7 @@ import {
 } from '@elitea/client-core/agent-builder';
 
 import { streamAgentDraft } from './streamDraft';
+import { parseObjectId, wireId, type ObjectId } from '@/api/ids';
 
 /**
  * The mobile agent builder (ADR-0037, the Elitea branch only: a phone has no
@@ -33,23 +34,23 @@ export type EditableDraft = AgentCreateInput;
 type CreateApplicationRequest = components['schemas']['ApplicationCreateRequest'];
 
 /** Creates the agent; returns its id. */
-export async function createAgent(projectId: number, draft: EditableDraft, client: ApiClient = sessionApiClient()): Promise<number> {
+export async function createAgent(projectId: ObjectId, draft: EditableDraft, client: ApiClient = sessionApiClient()): Promise<ObjectId> {
   const created = await unwrap(
     client.POST('/elitea_core/applications/prompt_lib/{project_id}', {
       params: { path: { project_id: String(projectId) } },
       body: agentCreateBody(draft) as CreateApplicationRequest,
     }),
   );
-  const id = Number(created?.id);
-  if (!Number.isSafeInteger(id) || id <= 0) throw new Error('the create route answered without an id');
+  const id = parseObjectId(created?.id);
+  if (id === null) throw new Error('the create route answered without an id');
   return id;
 }
 
 /** Deletes an agent (the copy a re-save replaces). */
-export async function deleteAgent(projectId: number, id: number, client: ApiClient = sessionApiClient()): Promise<void> {
+export async function deleteAgent(projectId: ObjectId, id: ObjectId, client: ApiClient = sessionApiClient()): Promise<void> {
   await unwrap(
     client.DELETE('/elitea_core/application/prompt_lib/{project_id}/{application_id}', {
-      params: { path: { project_id: String(projectId), application_id: id } },
+      params: { path: { project_id: String(projectId), application_id: wireId(id) } },
     }),
   );
 }
@@ -59,7 +60,7 @@ export interface AgentBuilder {
   generate: (request: string) => void;
   refine: (request: string, current: EditableDraft) => void;
   /** Saves the draft and starts a chat with it; resolves to the new conversation's id, or null on failure (see `saveError`). */
-  save: (draft: EditableDraft) => Promise<number | null>;
+  save: (draft: EditableDraft) => Promise<ObjectId | null>;
   saving: boolean;
   saveError: string | null;
   reset: () => void;
@@ -68,7 +69,7 @@ export interface AgentBuilder {
 /** The edit-sensitive fields of a draft: what a save sent. */
 const fingerprint = (draft: EditableDraft): string => JSON.stringify(agentCreateBody(draft));
 
-export function useAgentBuilder(projectId: number | null): AgentBuilder {
+export function useAgentBuilder(projectId: ObjectId | null): AgentBuilder {
   const queryClient = useQueryClient();
   const [state, dispatch] = useReducer(draftReducer, INITIAL_DRAFT_STATE);
   const controller = useRef<AbortController | null>(null);
@@ -76,7 +77,7 @@ export function useAgentBuilder(projectId: number | null): AgentBuilder {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   // The agent a save already created: a retry after a failed chat start must not create it twice.
-  const savedId = useRef<number | null>(null);
+  const savedId = useRef<ObjectId | null>(null);
   // What that save sent, so a retry with an edited draft is not answered with the stale agent.
   const savedFingerprint = useRef<string | null>(null);
 
@@ -125,7 +126,7 @@ export function useAgentBuilder(projectId: number | null): AgentBuilder {
   );
 
   const save = useCallback(
-    async (draft: EditableDraft): Promise<number | null> => {
+    async (draft: EditableDraft): Promise<ObjectId | null> => {
       if (projectId === null || saving) return null;
       setSaving(true);
       setSaveError(null);

@@ -194,7 +194,9 @@ describe('tokenMintRefusal', () => {
       code: 'token_mint_wider_than_caller',
       projectId: 5,
     });
-    expect(tokenMintRefusal(nested('token_mint_wider_than_caller', { project_id: '5' }))?.projectId).toBeNull();
+    expect(tokenMintRefusal(nested('token_mint_wider_than_caller', { project_id: 0 }))?.projectId).toBeNull();
+    const guid = '0b9f6a52-3c1e-4f0a-9d57-2a6c8e1b7d44';
+    expect(tokenMintRefusal(nested('token_mint_wider_than_caller', { project_id: guid }))?.projectId).toBe(guid);
   });
 
   it('ignores the project codes, unknown codes and the flat envelope', () => {

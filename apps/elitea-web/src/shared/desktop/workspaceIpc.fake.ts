@@ -23,6 +23,7 @@ import type {
 } from './workspaceIpc';
 import type { ListedThreadSkill } from './threadSkillsIpc';
 import { WorkspaceIpcError } from './workspaceIpc';
+import type { SkillId } from '@elitea/client-core/ids';
 
 type FailableCommand =
   | 'remove'
@@ -67,7 +68,7 @@ export interface FakeWorkspaceIpc extends WorkspaceIpc {
     fileQueries: { workspaceId: string; query: string; limit?: number }[];
     forks: ThreadForkRequest[];
     /** `thread_skill_pin` and `thread_skill_unpin` calls, in order. */
-    pins: { workspaceId: string; conversationId: string; skillId: number; pinned: boolean }[];
+    pins: { workspaceId: string; conversationId: string; skillId: SkillId; pinned: boolean }[];
     /** `thread_respect_agents_md_set` calls, in order (issue 3130). */
     respects: { workspaceId: string; conversationId: string; respect: boolean }[];
     /** `attachFile` paths, and `attachBytes` calls (mime, base64 length), in order. */
@@ -88,7 +89,7 @@ export interface FakeWorkspaceIpc extends WorkspaceIpc {
   /** What `checkpoint_after` answers for `turnId` (default: `null`, no later turn changed the folder). */
   setRestorePoint(turnId: string, next: string | null): void;
   /** Make a pinned skill unreadable (`thread_skills_list` then says `available: false`). */
-  setPinAvailable(workspaceId: string, conversationId: string, skillId: number, available: boolean): void;
+  setPinAvailable(workspaceId: string, conversationId: string, skillId: SkillId, available: boolean): void;
   /** The project instruction files `thread_instructions_status` finds in a workspace's folder (default: none). */
   setInstructionFiles(workspaceId: string, files: string[]): void;
   /** What `thread_history` answers for one thread (default: nothing recorded). */

@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { useListApplications } from '@/shared/api/generated/applications/applications';
 import type { Application } from '@/shared/api/generated/model';
 import { unwrapListPage } from '@/shared/api/unwrap';
+import type { AgentId, ProjectId } from '@elitea/client-core/ids';
 
 /** What a member's avatar draws through the live-avatar renderer: the uploaded icon and the avatar pack. */
 export interface MemberAvatar {
@@ -25,7 +26,7 @@ export function memberAvatarOf(application: Application): MemberAvatar | undefin
 }
 
 /** A member's key in the avatar map: application ids are per project, so the project is part of it. */
-export function memberAvatarKey(projectId: string | number, applicationId: string | number): string {
+export function memberAvatarKey(projectId: ProjectId, applicationId: AgentId): string {
   return `${String(projectId)}:${String(applicationId)}`;
 }
 

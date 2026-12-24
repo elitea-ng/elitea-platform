@@ -1,3 +1,4 @@
+import type { ProjectId } from '@elitea/client-core/ids';
 /** What a workspace's folder mostly holds: `git` inside a git work tree, else from a sample of its names. */
 export type FolderKind = 'git' | 'code' | 'documents' | 'mixed';
 
@@ -6,7 +7,7 @@ export interface Workspace {
   id: string;
   path: string;
   name: string;
-  project_id: number | null;
+  project_id: ProjectId | null;
   is_git: boolean;
   /** What the folder mostly holds (IPC.md, "Workspaces"); absent from an older host. */
   kind?: FolderKind;
