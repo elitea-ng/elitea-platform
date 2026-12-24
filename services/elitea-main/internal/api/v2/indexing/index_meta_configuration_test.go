@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/indexing"
@@ -98,7 +99,7 @@ func TestCurrentIndexConfigurationRouteSavesTheConfiguration(t *testing.T) {
 	saver := &currentIndexConfigurationStub{}
 	route := newCurrentIndexConfigurationRoute(t, saver, permissionResolverFunc(
 		func(_ context.Context, user auth.User, mode, projectID string) (auth.PermissionResolution, error) {
-			if user.UserID != "11" || mode != auth.PermissionModeDefault || projectID != "7" {
+			if user.UserID != "11" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 				t.Fatalf("user=%+v mode=%q project=%q", user, mode, projectID)
 			}
 			return auth.PermissionResolution{
@@ -109,15 +110,15 @@ func TestCurrentIndexConfigurationRouteSavesTheConfiguration(t *testing.T) {
 
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, currentIndexConfigurationRequest(
-		"/api/v2/elitea_core/index_meta/prompt_lib/007/009/docs/configuration",
+		"/api/v2/elitea_core/index_meta/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009/docs/configuration",
 		`{"index_configuration":{"index_name":"docs","progress_step":75}}`,
 	))
 
 	if response.Code != http.StatusOK || response.Body.String() != "{\"ok\":true}\n" {
 		t.Fatalf("status=%d body=%q", response.Code, response.Body.String())
 	}
-	if saver.calls != 1 || saver.request.ProjectID != 7 || saver.request.ActorUserID != 11 ||
-		saver.request.ToolkitID != 9 || saver.request.IndexName != "docs" {
+	if saver.calls != 1 || saver.request.ProjectID != objectids.ProjectIDFromTestNumber(7) || saver.request.ActorUserID != 11 ||
+		saver.request.ToolkitID != objectids.ToolkitIDFromTestNumber(9) || saver.request.IndexName != "docs" {
 		t.Fatalf("calls=%d request=%+v", saver.calls, saver.request)
 	}
 	// The configuration reaches the application byte for byte: re-encoding it
@@ -168,7 +169,7 @@ func TestCurrentIndexConfigurationRouteAuthorizesBeforeSaving(t *testing.T) {
 					return auth.PermissionResolution{UserID: 11, Permissions: test.permissions}, nil
 				}))
 			request := currentIndexConfigurationRequest(
-				"/api/v2/elitea_core/index_meta/prompt_lib/7/9/docs/configuration",
+				"/api/v2/elitea_core/index_meta/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009/docs/configuration",
 				`{"index_configuration":{}}`,
 			)
 			request.RemoteAddr = test.remote
@@ -214,7 +215,7 @@ func TestCurrentIndexConfigurationRouteRefusesAMalformedBody(t *testing.T) {
 				grantingResolver(handler.CurrentIndexConfigurationPermission))
 			response := httptest.NewRecorder()
 			route.ServeHTTP(response, currentIndexConfigurationRequest(
-				"/api/v2/elitea_core/index_meta/prompt_lib/7/9/docs/configuration", test.body))
+				"/api/v2/elitea_core/index_meta/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009/docs/configuration", test.body))
 			if response.Code != http.StatusBadRequest {
 				t.Fatalf("status=%d body=%q", response.Code, response.Body.String())
 			}
@@ -246,11 +247,11 @@ func TestCurrentIndexConfigurationRouteMapsApplicationRefusals(t *testing.T) {
 	}{
 		"toolkit missing": {
 			err: indexmetaapp.ErrCurrentIndexMetaToolkitMissing, wantStatus: http.StatusBadRequest,
-			wantBody: "Toolkit id is missing for toolkit 9",
+			wantBody: "Toolkit id is missing for toolkit 00000000-0000-0000-0000-000000000009",
 		},
 		"no index storage": {
 			err: indexmetaapp.ErrCurrentIndexMetaTargetMissing, wantStatus: http.StatusBadRequest,
-			wantBody: "Index storage is not available for toolkit 9",
+			wantBody: "Index storage is not available for toolkit 00000000-0000-0000-0000-000000000009",
 		},
 		"index missing": {
 			err: indexmetaapp.ErrCurrentIndexMetaNotFound, wantStatus: http.StatusNotFound,
@@ -272,7 +273,7 @@ func TestCurrentIndexConfigurationRouteMapsApplicationRefusals(t *testing.T) {
 				grantingResolver(handler.CurrentIndexConfigurationPermission))
 			response := httptest.NewRecorder()
 			route.ServeHTTP(response, currentIndexConfigurationRequest(
-				"/api/v2/elitea_core/index_meta/prompt_lib/7/9/docs/configuration",
+				"/api/v2/elitea_core/index_meta/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009/docs/configuration",
 				`{"index_configuration":{"progress_step":75}}`,
 			))
 			if response.Code != test.wantStatus || !strings.Contains(response.Body.String(), test.wantBody) {

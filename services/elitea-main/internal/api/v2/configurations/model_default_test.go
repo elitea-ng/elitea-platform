@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
@@ -18,9 +19,9 @@ import (
 )
 
 type currentModelDefaultWrite struct {
-	ProjectID       int64
+	ProjectID       objectids.ProjectID
 	Name            string
-	TargetProjectID int64
+	TargetProjectID objectids.ProjectID
 	Section         string
 }
 
@@ -37,9 +38,9 @@ func (stub *currentModelDefaultWriterStub) SetCurrentModelDefault(
 	stub.mu.Lock()
 	defer stub.mu.Unlock()
 	stub.writes = append(stub.writes, currentModelDefaultWrite{
-		ProjectID:       int64(selection.ProjectID),
+		ProjectID:       selection.ProjectID,
 		Name:            selection.Name,
-		TargetProjectID: selection.TargetProjectID.Int64(),
+		TargetProjectID: selection.TargetProjectID,
 		Section:         selection.Section,
 	})
 	return stub.err
@@ -97,7 +98,7 @@ func TestCurrentModelDefaultRoutePreservesBodyAndResponseContract(t *testing.T) 
 	permissionCalls := 0
 	permissions := permissionResolverFunc(func(_ context.Context, user auth.User, mode, projectID string) (auth.PermissionResolution, error) {
 		permissionCalls++
-		if user.UserID != "11" || mode != auth.PermissionModeDefault || projectID != "7" {
+		if user.UserID != "11" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 			t.Fatalf("permission input user=%+v mode=%q project=%q", user, mode, projectID)
 		}
 		return auth.PermissionResolution{UserID: 11, Permissions: []string{handler.CurrentModelDefaultPermission}}, nil
@@ -106,14 +107,14 @@ func TestCurrentModelDefaultRoutePreservesBodyAndResponseContract(t *testing.T) 
 
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, currentModelDefaultRequest(
-		`{"name":"gpt-5.1","target_project_id":"2.0","extra":"ignored"}`,
+		`{"name":"gpt-5.1","target_project_id":"00000000-0000-0000-0000-000000000002","extra":"ignored"}`,
 	))
 	if response.Code != http.StatusOK || response.Body.String() != "{\"result\":\"success\"}\n" || permissionCalls != 1 {
 		t.Fatalf("status=%d permission_calls=%d body=%q", response.Code, permissionCalls, response.Body.String())
 	}
 	writes := writer.snapshot()
 	if len(writes) != 1 || writes[0] != (currentModelDefaultWrite{
-		ProjectID: 7, Name: "gpt-5.1", TargetProjectID: 2, Section: "llm",
+		ProjectID: objectids.ProjectIDFromTestNumber(7), Name: "gpt-5.1", TargetProjectID: objectids.ProjectIDFromTestNumber(2), Section: "llm",
 	}) {
 		t.Fatalf("writes=%+v", writes)
 	}
@@ -125,8 +126,8 @@ func TestCurrentModelDefaultRoutePreservesOptionalSectionWithoutVisibilityLookup
 	route := newCurrentModelDefaultRoute(t, writer, permissions)
 
 	for _, body := range []string{
-		`{"name":"not-in-catalog","target_project_id":-3,"section":"embedding"}`,
-		`{"name":"nullable-section","target_project_id":true,"section":null}`,
+		`{"name":"not-in-catalog","target_project_id":"00000000-0000-0000-0000-000000000003","section":"embedding"}`,
+		`{"name":"nullable-section","target_project_id":"00000000-0000-0000-0000-000000000001","section":null}`,
 	} {
 		response := httptest.NewRecorder()
 		route.ServeHTTP(response, currentModelDefaultRequest(body))
@@ -137,20 +138,24 @@ func TestCurrentModelDefaultRoutePreservesOptionalSectionWithoutVisibilityLookup
 
 	writes := writer.snapshot()
 	if len(writes) != 2 ||
-		writes[0].Name != "not-in-catalog" || writes[0].TargetProjectID != -3 || writes[0].Section != "embedding" ||
-		writes[1].Name != "nullable-section" || writes[1].TargetProjectID != 1 || writes[1].Section != "None" {
+		writes[0].Name != "not-in-catalog" || writes[0].TargetProjectID != objectids.ProjectIDFromTestNumber(3) || writes[0].Section != "embedding" ||
+		writes[1].Name != "nullable-section" || writes[1].TargetProjectID != objectids.ProjectIDFromTestNumber(1) || writes[1].Section != "None" {
 		t.Fatalf("writes=%+v", writes)
 	}
 }
 
 func TestCurrentModelDefaultRouteRejectsInvalidInputAndPermissionBeforeWrite(t *testing.T) {
 	for name, body := range map[string]string{
-		"missing name":      `{"target_project_id":2}`,
-		"numeric name":      `{"name":2,"target_project_id":2}`,
+		"missing name":      `{"target_project_id":"00000000-0000-0000-0000-000000000002"}`,
+		"numeric name":      `{"name":2,"target_project_id":"00000000-0000-0000-0000-000000000002"}`,
 		"missing target":    `{"name":"gpt"}`,
+		"number as target":  `{"name":"gpt","target_project_id":"00000000-0000-0000-0000-000000000002"}`,
+		"number as text":    `{"name":"gpt","target_project_id":"2"}`,
 		"fractional target": `{"name":"gpt","target_project_id":2.1}`,
 		"exponent string":   `{"name":"gpt","target_project_id":"2e0"}`,
-		"numeric section":   `{"name":"gpt","target_project_id":2,"section":3}`,
+		"upper-case GUID":   `{"name":"gpt","target_project_id":"00000000-0000-0000-0000-00000000000A"}`,
+		"nil GUID":          `{"name":"gpt","target_project_id":"00000000-0000-0000-0000-000000000000"}`,
+		"numeric section":   `{"name":"gpt","target_project_id":"00000000-0000-0000-0000-000000000002","section":3}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			writer := &currentModelDefaultWriterStub{}
@@ -172,7 +177,7 @@ func TestCurrentModelDefaultRouteRejectsInvalidInputAndPermissionBeforeWrite(t *
 		},
 	))
 	response := httptest.NewRecorder()
-	denied.ServeHTTP(response, currentModelDefaultRequest(`{"name":"gpt","target_project_id":2}`))
+	denied.ServeHTTP(response, currentModelDefaultRequest(`{"name":"gpt","target_project_id":"00000000-0000-0000-0000-000000000002"}`))
 	if response.Code != http.StatusForbidden || len(deniedWriter.snapshot()) != 0 {
 		t.Fatalf("status=%d writes=%+v body=%s", response.Code, deniedWriter.snapshot(), response.Body.String())
 	}
@@ -182,7 +187,7 @@ func TestCurrentModelDefaultRouteMapsVaultFailureWithoutLeak(t *testing.T) {
 	writer := &currentModelDefaultWriterStub{err: errors.New("vault-database-password-canary")}
 	route := newCurrentModelDefaultRoute(t, writer, allowCurrentModelDefaultPermission())
 	response := httptest.NewRecorder()
-	route.ServeHTTP(response, currentModelDefaultRequest(`{"name":"secret-name-canary","target_project_id":2}`))
+	route.ServeHTTP(response, currentModelDefaultRequest(`{"name":"secret-name-canary","target_project_id":"00000000-0000-0000-0000-000000000002"}`))
 	if response.Code != http.StatusBadRequest || response.Body.String() != "{\"result\":\"error\"}\n" ||
 		strings.Contains(response.Body.String(), "canary") {
 		t.Fatalf("status=%d body=%q", response.Code, response.Body.String())
@@ -200,7 +205,7 @@ func TestCurrentModelDefaultRouteIsSafeForConcurrentRequests(t *testing.T) {
 		go func() {
 			defer group.Done()
 			response := httptest.NewRecorder()
-			route.ServeHTTP(response, currentModelDefaultRequest(`{"name":"gpt","target_project_id":2}`))
+			route.ServeHTTP(response, currentModelDefaultRequest(`{"name":"gpt","target_project_id":"00000000-0000-0000-0000-000000000002"}`))
 			statuses <- response.Code
 		}()
 	}

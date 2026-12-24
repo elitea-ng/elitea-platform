@@ -19,13 +19,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -80,7 +81,7 @@ func TestCreateEchoesTheStoredLabel(t *testing.T) {
 	var stored string
 	if err := pool.QueryRow(context.Background(), fmt.Sprintf(
 		`SELECT COALESCE(label, '') FROM %q.configuration WHERE id = $1`,
-		fmt.Sprintf("p_%d", globalScopeProject)), int(id)).Scan(&stored); err != nil {
+		fmt.Sprintf("%s", schemaOf(globalScopeProject))), int(id)).Scan(&stored); err != nil {
 		t.Fatalf("read back the created row: %v", err)
 	}
 	if stored != label {
@@ -129,7 +130,7 @@ func TestCreateWithoutALabelIsRefused(t *testing.T) {
 
 	var rows int
 	if err := pool.QueryRow(context.Background(),
-		fmt.Sprintf("SELECT count(*) FROM p_%d.configuration WHERE elitea_title = $1", globalScopeProject),
+		fmt.Sprintf("SELECT count(*) FROM %s.configuration WHERE elitea_title = $1", schemaOf(globalScopeProject)),
 		title).Scan(&rows); err != nil {
 		t.Fatalf("count the rows the refusal must not have written: %v", err)
 	}
@@ -159,7 +160,7 @@ func createEchoDo(t *testing.T, router chi.Router, body any) *httptest.ResponseR
 	if err != nil {
 		t.Fatalf("marshal body: %v", err)
 	}
-	target := fmt.Sprintf("/configurations/configurations/%d", globalScopeProject)
+	target := fmt.Sprintf("/configurations/configurations/%s", globalScopeProject.String())
 	request := httptest.NewRequest(http.MethodPost, target, bytes.NewReader(encoded))
 	request.Header.Set("Content-Type", "application/json")
 	recorder := httptest.NewRecorder()
@@ -169,7 +170,7 @@ func createEchoDo(t *testing.T, router chi.Router, body any) *httptest.ResponseR
 
 func createEchoRead(t *testing.T, router chi.Router, id int) map[string]any {
 	t.Helper()
-	target := fmt.Sprintf("/configurations/configuration/%d/%d", globalScopeProject, id)
+	target := fmt.Sprintf("/configurations/configuration/%s/%d", globalScopeProject.String(), id)
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, target, nil))
 	if recorder.Code != http.StatusOK {

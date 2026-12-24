@@ -62,7 +62,7 @@ func storedProviderData(t *testing.T, pool *pgxpool.Pool, id int) map[string]any
 	t.Helper()
 	var raw []byte
 	if err := pool.QueryRow(context.Background(), fmt.Sprintf(
-		`SELECT data FROM p_%d.configuration WHERE id = $1`, storedCheckProject), id).Scan(&raw); err != nil {
+		`SELECT data FROM %s.configuration WHERE id = $1`, schemaOf(storedCheckProject)), id).Scan(&raw); err != nil {
 		t.Fatalf("read the stored provider: %v", err)
 	}
 	var data map[string]any
@@ -211,9 +211,9 @@ func TestAnAdminProviderSwitchToWorkloadIdentityClearsAStoredKeyOfAnyForm(t *tes
 	})
 	// A legacy row: plaintext api_key, an object-shaped api_token.
 	if _, err := pool.Exec(context.Background(), fmt.Sprintf(
-		`UPDATE p_%d.configuration
+		`UPDATE %s.configuration
 		    SET data = data || '{"api_key":"legacy-plaintext-key","api_token":{"value":"x"}}'::jsonb
-		  WHERE id = $1`, storedCheckProject), id); err != nil {
+		  WHERE id = $1`, schemaOf(storedCheckProject)), id); err != nil {
 		t.Fatalf("seed the legacy key: %v", err)
 	}
 

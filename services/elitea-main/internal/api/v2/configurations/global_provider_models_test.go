@@ -18,6 +18,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy/gatewaytest"
 )
@@ -105,8 +106,8 @@ func TestAStoredSealedCredentialListsModelsWithTheRedeemedSecret(t *testing.T) {
 		t.Fatalf("the resolver was called %d times, want 1", len(resolver.requests))
 	}
 	request := resolver.requests[0]
-	if request.ProjectID != 7 {
-		t.Fatalf("resolved against project %d, want 7", request.ProjectID)
+	if request.ProjectID != objectids.ProjectIDFromTestNumber(7) {
+		t.Fatalf("resolved against project %v, want 7", request.ProjectID)
 	}
 	if request.AuthorID == nil || *request.AuthorID != 4964 {
 		t.Fatalf("resolved with author %v, want the row's author", request.AuthorID)

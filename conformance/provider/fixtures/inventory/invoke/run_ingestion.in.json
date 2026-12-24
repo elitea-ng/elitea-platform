@@ -1,23 +1,23 @@
 {
   "configuration": {
-    "application_id": 7,
-    "project_id": 42,
+    "application_id": "00000000-0000-0000-0000-000000000007",
+    "project_id": "00000000-0000-0000-0000-000000000042",
     "parameters": {
       "bucket": "kg",
       "llm_model": "gpt-4o",
       "embedding_model": "text-embedding-3-small",
       "sources": [
-        999
+        "00000000-0000-0000-0000-000000000999"
       ],
       "source_configs": {
-        "999": {
+        "00000000-0000-0000-0000-000000000999": {
           "branch": "attacker-chosen"
         }
       }
     }
   },
   "parameters": {
-    "toolkit_id": 101,
+    "toolkit_id": "00000000-0000-0000-0000-000000000101",
     "full_rebuild": false,
     "llm_settings": {
       "max_tokens": 32000,

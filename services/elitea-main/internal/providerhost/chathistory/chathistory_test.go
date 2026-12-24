@@ -21,6 +21,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/providerchat"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/chathistory"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/material"
@@ -147,8 +148,8 @@ func TestObserveRecordsTheQuestionOfAnAcceptedInvoke(t *testing.T) {
 	store := newRecordingStore()
 	history := quietHistory(store)
 
-	serveInvoke(history, invokeRequest("chat-1", "42", askBody), material.Served{
-		ProjectID: 7, UserID: 3, ToolkitName: "Wikis", ToolName: "ask",
+	serveInvoke(history, invokeRequest("chat-1", "00000000-0000-0000-0000-000000000042", askBody), material.Served{
+		ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 3, ToolkitName: "Wikis", ToolName: "ask",
 		Request:  []byte(askBody),
 		Response: []byte(`{"invocation_id":"inv-1","status":"Started"}`),
 		Status:   http.StatusOK,
@@ -165,11 +166,11 @@ func TestObserveRecordsTheQuestionOfAnAcceptedInvoke(t *testing.T) {
 	if got.Question != "Where do the pages live?" {
 		t.Errorf("question = %q", got.Question)
 	}
-	if got.ChatKey != "chat-1" || got.ToolkitID != 42 {
-		t.Errorf("conversation = %q toolkit = %d, want chat-1 and 42", got.ChatKey, got.ToolkitID)
+	if got.ChatKey != "chat-1" || got.ToolkitID != objectids.ToolkitIDFromTestNumber(42) {
+		t.Errorf("conversation = %q toolkit = %v, want chat-1 and 42", got.ChatKey, got.ToolkitID)
 	}
-	if got.ProjectID != 7 || got.UserID != 3 {
-		t.Errorf("project = %d user = %d, want 7 and 3", got.ProjectID, got.UserID)
+	if got.ProjectID != objectids.ProjectIDFromTestNumber(7) || got.UserID != 3 {
+		t.Errorf("project = %v user = %d, want 7 and 3", got.ProjectID, got.UserID)
 	}
 	if got.Capability != "ask" {
 		t.Errorf("capability = %q, want ask", got.Capability)
@@ -180,8 +181,8 @@ func TestObserveRecordsTheQuestionOfAnAcceptedInvoke(t *testing.T) {
 // while a question is in flight.
 func TestObserveLabelsResearchByItsTool(t *testing.T) {
 	store := newRecordingStore()
-	serveInvoke(quietHistory(store), invokeRequest("chat-1", "42", askBody), material.Served{
-		ProjectID: 7, UserID: 3, ToolkitName: "Wikis", ToolName: "deep_research",
+	serveInvoke(quietHistory(store), invokeRequest("chat-1", "00000000-0000-0000-0000-000000000042", askBody), material.Served{
+		ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 3, ToolkitName: "Wikis", ToolName: "deep_research",
 		Request:  []byte(askBody),
 		Response: []byte(`{"invocation_id":"inv-9"}`),
 		Status:   http.StatusOK,
@@ -196,7 +197,7 @@ func TestObserveLabelsResearchByItsTool(t *testing.T) {
 // would be handed a conversation id it has no idea what to do with.
 func TestWrapInvokeStripsTheDrawersHeadersBeforeTheHop(t *testing.T) {
 	seen := serveInvoke(quietHistory(newRecordingStore()),
-		invokeRequest("chat-1", "42", askBody), material.Served{Status: http.StatusOK})
+		invokeRequest("chat-1", "00000000-0000-0000-0000-000000000042", askBody), material.Served{Status: http.StatusOK})
 	if value := seen.Get(ChatKeyHeader); value != "" {
 		t.Errorf("%s survived the wrapper as %q", ChatKeyHeader, value)
 	}
@@ -209,8 +210,8 @@ func TestWrapInvokeStripsTheDrawersHeadersBeforeTheHop(t *testing.T) {
 // Recording one would put a wiki build into somebody's chat drawer.
 func TestObserveRecordsNothingWithoutAConversationKey(t *testing.T) {
 	store := newRecordingStore()
-	serveInvoke(quietHistory(store), invokeRequest("", "42", askBody), material.Served{
-		ProjectID: 7, UserID: 3, ToolName: "ask",
+	serveInvoke(quietHistory(store), invokeRequest("", "00000000-0000-0000-0000-000000000042", askBody), material.Served{
+		ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 3, ToolName: "ask",
 		Request:  []byte(askBody),
 		Response: []byte(`{"invocation_id":"inv-1"}`),
 		Status:   http.StatusOK,
@@ -223,25 +224,25 @@ func TestObserveRecordsNothingWithoutAConversationKey(t *testing.T) {
 func TestObserveRecordsNothingForARefusedOrUnfollowableInvoke(t *testing.T) {
 	for name, served := range map[string]material.Served{
 		"refused by the provider": {
-			ProjectID: 7, UserID: 3, ToolName: "ask", Request: []byte(askBody),
+			ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 3, ToolName: "ask", Request: []byte(askBody),
 			Response: []byte(`{"error":"nope"}`), Status: http.StatusBadRequest,
 		},
 		"accepted with no invocation id": {
-			ProjectID: 7, UserID: 3, ToolName: "ask", Request: []byte(askBody),
+			ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 3, ToolName: "ask", Request: []byte(askBody),
 			Response: []byte(`{"status":"Started"}`), Status: http.StatusOK,
 		},
 		"a body carrying no question": {
-			ProjectID: 7, UserID: 3, ToolName: "ask", Request: []byte(`{"parameters":{}}`),
+			ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 3, ToolName: "ask", Request: []byte(`{"parameters":{}}`),
 			Response: []byte(`{"invocation_id":"inv-1"}`), Status: http.StatusOK,
 		},
 		"a body too large to capture": {
-			ProjectID: 7, UserID: 3, ToolName: "ask", Request: nil,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 3, ToolName: "ask", Request: nil,
 			Response: []byte(`{"invocation_id":"inv-1"}`), Status: http.StatusOK,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			store := newRecordingStore()
-			serveInvoke(quietHistory(store), invokeRequest("chat-1", "42", askBody), served)
+			serveInvoke(quietHistory(store), invokeRequest("chat-1", "00000000-0000-0000-0000-000000000042", askBody), served)
 			if questions, _ := store.recorded(); len(questions) != 0 {
 				t.Fatalf("recorded %d questions, want none", len(questions))
 			}
@@ -261,7 +262,7 @@ func TestANilHistoryObservesNothingAndStillServes(t *testing.T) {
 		if material.ObserverFrom(r.Context()) != nil {
 			t.Error("a facade that records nothing asked for body capture")
 		}
-	})(httptest.NewRecorder(), invokeRequest("chat-1", "42", askBody))
+	})(httptest.NewRecorder(), invokeRequest("chat-1", "00000000-0000-0000-0000-000000000042", askBody))
 	if !served {
 		t.Fatal("a nil History did not serve the invoke")
 	}
@@ -279,7 +280,7 @@ func pollThroughFor(
 ) *httptest.ResponseRecorder {
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet,
-		"/api/v2/x/invocations/7/"+toolkitName+"/"+toolName+"/inv-1", nil)
+		"/api/v2/x/invocations/00000000-0000-0000-0000-000000000007/"+toolkitName+"/"+toolName+"/inv-1", nil)
 	routeContext := chi.NewRouteContext()
 	routeContext.URLParams.Add("toolkit_name", toolkitName)
 	routeContext.URLParams.Add("tool_name", toolName)
@@ -300,7 +301,7 @@ func pollThroughFor(
 		w.WriteHeader(status)
 		_, _ = w.Write([]byte(body))
 	})
-	forward(recorder, request, "/tools/Wikis/ask/invocations/inv-1", "7", "3")
+	forward(recorder, request, "/tools/Wikis/ask/invocations/inv-1", objectids.ProjectIDFromTestNumber(7).String(), "3")
 	return recorder
 }
 
@@ -327,8 +328,8 @@ func TestPollRecordsTheAnswerOfATerminalPoll(t *testing.T) {
 	if answers[0].IsError {
 		t.Error("a completed answer was recorded as an error")
 	}
-	if answers[0].ProjectID != 7 || answers[0].UserID != 3 {
-		t.Errorf("project = %d user = %d, want 7 and 3", answers[0].ProjectID, answers[0].UserID)
+	if answers[0].ProjectID != objectids.ProjectIDFromTestNumber(7) || answers[0].UserID != 3 {
+		t.Errorf("project = %v user = %d, want 7 and 3", answers[0].ProjectID, answers[0].UserID)
 	}
 }
 
@@ -424,8 +425,8 @@ func TestARecordingFailureDoesNotChangeWhatTheCallerReceives(t *testing.T) {
 	store.answerErr = errors.New("the database is still down")
 	history := quietHistory(store)
 
-	serveInvoke(history, invokeRequest("chat-1", "42", askBody), material.Served{
-		ProjectID: 7, UserID: 3, ToolName: "ask",
+	serveInvoke(history, invokeRequest("chat-1", "00000000-0000-0000-0000-000000000042", askBody), material.Served{
+		ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 3, ToolName: "ask",
 		Request: []byte(askBody), Response: []byte(`{"invocation_id":"inv-1"}`),
 		Status: http.StatusOK,
 	})
@@ -439,12 +440,12 @@ func TestARecordingFailureDoesNotChangeWhatTheCallerReceives(t *testing.T) {
 
 // ---- An Inventory-shaped chat (issue 3973) ---------------------------------
 
-const investigateBody = `{"configuration":{"application_id":42,"parameters":{}},` +
+const investigateBody = `{"configuration":{"application_id":"00000000-0000-0000-0000-000000000042","parameters":{}},` +
 	`"parameters":{"question":"Which services call billing?","llm_model":"gpt-5","output_format":"json"}}`
 
 func investigate(history *chathistory.History, toolkitName, toolName, toolkit, body string) http.Header {
 	return serveInvoke(history, invokeRequestFor(toolkitName, toolName, "ask-1", toolkit, body), material.Served{
-		ProjectID: 7, UserID: 3, ToolkitName: toolkitName, ToolName: toolName,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 3, ToolkitName: toolkitName, ToolName: toolName,
 		Request:  []byte(body),
 		Response: []byte(`{"invocation_id":"inv-7","status":"Started"}`),
 		Status:   http.StatusOK,
@@ -454,14 +455,14 @@ func investigate(history *chathistory.History, toolkitName, toolName, toolkit, b
 func TestAnInventoryQuestionIsRecordedUnderItsSourceWithItsModel(t *testing.T) {
 	store := newRecordingStore()
 	seen := investigate(chathistory.New(inventorySpec, store, quiet()),
-		"inventory_search", "investigate", "42", investigateBody)
+		"inventory_search", "investigate", "00000000-0000-0000-0000-000000000042", investigateBody)
 
 	questions, _ := store.recorded()
 	if len(questions) != 1 {
 		t.Fatalf("recorded %d questions, want 1", len(questions))
 	}
 	got := questions[0]
-	if got.Source != providerchat.InventorySource || got.ToolkitID != 42 || got.ChatKey != "ask-1" {
+	if got.Source != providerchat.InventorySource || got.ToolkitID != objectids.ToolkitIDFromTestNumber(42) || got.ChatKey != "ask-1" {
 		t.Errorf("question = %+v, want source inventory, toolkit 42, key ask-1", got)
 	}
 	if got.Question != "Which services call billing?" || got.Model != "gpt-5" {
@@ -481,7 +482,7 @@ func TestAToolThatIsNotAChatIgnoresTheHeadersButStillStripsThem(t *testing.T) {
 	for _, pair := range [][2]string{{"inventory", "run_ingestion"}, {"inventory", "investigate"}, {"inventory_search", "search_graph"}} {
 		t.Run(pair[0]+"/"+pair[1], func(t *testing.T) {
 			store := newRecordingStore()
-			seen := investigate(chathistory.New(inventorySpec, store, quiet()), pair[0], pair[1], "42", investigateBody)
+			seen := investigate(chathistory.New(inventorySpec, store, quiet()), pair[0], pair[1], "00000000-0000-0000-0000-000000000042", investigateBody)
 			if questions, _ := store.recorded(); len(questions) != 0 {
 				t.Fatalf("recorded %d questions for %s/%s", len(questions), pair[0], pair[1])
 			}
@@ -497,7 +498,7 @@ func TestAToolThatIsNotAChatIgnoresTheHeadersButStillStripsThem(t *testing.T) {
 func TestAToolkitHeaderThatIsNotTheInvokedToolkitIsNotRecorded(t *testing.T) {
 	store := newRecordingStore()
 	investigate(chathistory.New(inventorySpec, store, quiet()),
-		"inventory_search", "investigate", "99", investigateBody)
+		"inventory_search", "investigate", "00000000-0000-0000-0000-000000000099", investigateBody)
 	if questions, _ := store.recorded(); len(questions) != 0 {
 		t.Fatalf("recorded %d questions under a toolkit the request did not invoke", len(questions))
 	}
@@ -585,8 +586,8 @@ func TestAPollOfAToolThatIsNotAChatIsNotTeed(t *testing.T) {
 func TestAMistypedFieldDoesNotLoseTheQuestion(t *testing.T) {
 	store := newRecordingStore()
 	body := `{"configuration":{"application_id":"seven"},"parameters":{"question":"Still here?","llm_model":{"x":1}}}`
-	serveInvoke(quietHistory(store), invokeRequest("chat-1", "42", body), material.Served{
-		ProjectID: 7, UserID: 3, ToolkitName: "Wikis", ToolName: "ask",
+	serveInvoke(quietHistory(store), invokeRequest("chat-1", "00000000-0000-0000-0000-000000000042", body), material.Served{
+		ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 3, ToolkitName: "Wikis", ToolName: "ask",
 		Request: []byte(body), Response: []byte(`{"invocation_id":"inv-1"}`), Status: http.StatusOK,
 	})
 	questions, _ := store.recorded()

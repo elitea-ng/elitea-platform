@@ -7,13 +7,14 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
 type fixedTracingAccess bool
 
-func (allowed fixedTracingAccess) CanManageTracing(context.Context, int64, int64) (bool, error) {
+func (allowed fixedTracingAccess) CanManageTracing(context.Context, objectids.ProjectID, int64) (bool, error) {
 	return bool(allowed), nil
 }
 

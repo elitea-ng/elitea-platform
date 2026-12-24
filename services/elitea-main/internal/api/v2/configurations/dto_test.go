@@ -13,13 +13,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 )
 
 func TestCurrentConfigurationDTOUsesExactCurrentNamesAndNulls(t *testing.T) {
 	createdAt := time.Date(2026, time.July, 22, 10, 0, 0, 0, time.UTC)
 	dto := newCurrentConfigurationDTO(configurationapp.CurrentConfiguration{
-		ID: 9, UUID: "00000000-0000-4000-8000-000000000009", ProjectID: 7,
+		ID: 9, UUID: "00000000-0000-4000-8000-000000000009", ProjectID: objectids.ProjectIDFromTestNumber(7),
 		EliteaTitle: "elitea-pgvector", Type: "pgvector", Section: "vectorstorage",
 		CreatedAt: createdAt, Source: "system",
 	})
@@ -89,13 +90,13 @@ func TestConfigurationProjectIDAgreesBetweenListAndSingleRow(t *testing.T) {
 	const projectID = 2
 
 	reviewed, err := json.Marshal(newCurrentConfigurationDTO(configurationapp.CurrentConfiguration{
-		ID: 9, ProjectID: projectID, EliteaTitle: "vllm_creds", Type: "vllm", Section: "ai_credentials",
+		ID: 9, ProjectID: objectids.ProjectIDFromTestNumber(projectID), EliteaTitle: "vllm_creds", Type: "vllm", Section: "ai_credentials",
 	}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	compatibility, err := json.Marshal(Configuration{
-		ID: 9, ProjectID: projectID, Name: "vllm_creds", Type: "vllm", Section: "ai_credentials",
+		ID: 9, ProjectID: objectids.ProjectIDFromTestNumber(projectID), Name: "vllm_creds", Type: "vllm", Section: "ai_credentials",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -177,12 +178,12 @@ func TestConfigurationsDTOsMarshalProjectIDAsANumber(t *testing.T) {
 	const projectID = 4
 
 	dtos := map[string]any{
-		"api.Configuration":                         Configuration{ProjectID: projectID},
-		"api.Model":                                 Model{ProjectID: projectID},
-		"api.CurrentConfigurationDTO":               CurrentConfigurationDTO{ProjectID: projectID},
-		"app.CurrentModelCatalogItem":               configurationapp.CurrentModelCatalogItem{ProjectID: projectID},
-		"app.CurrentConfigurationOption":            configurationapp.CurrentConfigurationOption{ProjectID: projectID},
-		"app.CurrentConfigurationLifecycleSnapshot": configurationapp.CurrentConfigurationLifecycleSnapshot{ProjectID: projectID},
+		"api.Configuration":                         Configuration{ProjectID: objectids.ProjectIDFromTestNumber(projectID)},
+		"api.Model":                                 Model{ProjectID: objectids.ProjectIDFromTestNumber(projectID)},
+		"api.CurrentConfigurationDTO":               CurrentConfigurationDTO{ProjectID: objectids.ProjectIDFromTestNumber(projectID)},
+		"app.CurrentModelCatalogItem":               configurationapp.CurrentModelCatalogItem{ProjectID: objectids.ProjectIDFromTestNumber(projectID)},
+		"app.CurrentConfigurationOption":            configurationapp.CurrentConfigurationOption{ProjectID: objectids.ProjectIDFromTestNumber(projectID)},
+		"app.CurrentConfigurationLifecycleSnapshot": configurationapp.CurrentConfigurationLifecycleSnapshot{ProjectID: objectids.ProjectIDFromTestNumber(projectID)},
 	}
 
 	for name, dto := range dtos {

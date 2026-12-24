@@ -155,7 +155,7 @@ func TestAFailedAppendRollsTheGlobalProviderWriteBack(t *testing.T) {
 	}
 	var rows int
 	if err := pool.QueryRow(context.Background(), fmt.Sprintf(
-		"SELECT count(*) FROM p_%d.configuration WHERE elitea_title = $1", globalScopeProject),
+		"SELECT count(*) FROM %s.configuration WHERE elitea_title = $1", schemaOf(globalScopeProject)),
 		"autotest_provider_rollback").Scan(&rows); err != nil {
 		t.Fatal(err)
 	}

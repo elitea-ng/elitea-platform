@@ -5,11 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -97,7 +98,7 @@ func servePlatformDefault(t *testing.T, router chi.Router, method, target, body 
 }
 
 func TestPlatformDefaultModelRoutesAnswer503WithoutAService(t *testing.T) {
-	router := platformDefaultRouter(NewHandler(nil, WithPublicProjectID(1)))
+	router := platformDefaultRouter(NewHandler(nil, WithPublicProjectID(objectids.ProjectIDFromTestNumber(1))))
 	for _, method := range []string{http.MethodGet, http.MethodPut, http.MethodDelete} {
 		recorder := servePlatformDefault(t, router, method, "/gateway/default_model/", `{"model_name":"x"}`)
 		if recorder.Code != http.StatusServiceUnavailable {
@@ -111,12 +112,12 @@ func TestPlatformDefaultModelRoutesAnswer503WithoutAService(t *testing.T) {
 }
 
 func TestGetPlatformDefaultModelReportsTheView(t *testing.T) {
-	projectID := objectids.ProjectID(1)
+	projectID := objectids.ProjectIDFromTestNumber(1)
 	manager := &fakeModelDefaults{view: configurationapp.PlatformModelDefaultView{
 		Section: "llm", ModelName: "gpt-all", ModelProjectID: &projectID, Available: true,
 		Candidates: []configurationapp.PlatformModelDefaultCandidate{{Name: "gpt-all", DisplayName: "GPT"}},
 	}}
-	router := platformDefaultRouter(NewHandler(nil, WithPublicProjectID(1), WithModelDefaults(manager)))
+	router := platformDefaultRouter(NewHandler(nil, WithPublicProjectID(objectids.ProjectIDFromTestNumber(1)), WithModelDefaults(manager)))
 
 	recorder := servePlatformDefault(t, router, http.MethodGet, "/gateway/default_model/", "")
 	if recorder.Code != http.StatusOK {
@@ -202,10 +203,10 @@ func TestGlobalModelDefaultUsageCountsThePlatformModel(t *testing.T) {
 	manager := &fakeModelDefaults{usage: configurationapp.PlatformModelDefaultUsage{
 		ModelName: "gpt-all", PlatformDefault: true, Projects: 3,
 	}}
-	handler := NewHandler(nil, WithPublicProjectID(1), WithModelDefaults(manager))
-	handler.modelRowLookup = func(_ context.Context, projectID int, configID string) (deletedModelRow, bool, error) {
-		if projectID != 1 {
-			t.Fatalf("the usage read project %d, want the public project", projectID)
+	handler := NewHandler(nil, WithPublicProjectID(objectids.ProjectIDFromTestNumber(1)), WithModelDefaults(manager))
+	handler.modelRowLookup = func(_ context.Context, projectID objectids.ProjectID, configID string) (deletedModelRow, bool, error) {
+		if projectID != objectids.ProjectIDFromTestNumber(1) {
+			t.Fatalf("the usage read project %v, want the public project", projectID)
 		}
 		switch configID {
 		case "5":
@@ -230,7 +231,7 @@ func TestGlobalModelDefaultUsageCountsThePlatformModel(t *testing.T) {
 		t.Fatalf("usage body = %+v", body)
 	}
 	wantRow := configurationapp.PlatformModelDefaultModelRow{
-		OwnerProjectID: 1, RowID: 5, Section: configurationapp.CurrentModelSectionLLM, Name: "gpt-all", Shared: true,
+		OwnerProjectID: objectids.ProjectIDFromTestNumber(1), RowID: 5, Section: configurationapp.CurrentModelSectionLLM, Name: "gpt-all", Shared: true,
 	}
 	if len(manager.usages) != 1 || manager.usages[0] != wantRow {
 		t.Fatalf("usage request = %+v; it must count the provider model name, not the title", manager.usages)
@@ -246,7 +247,7 @@ func TestGlobalModelDefaultUsageCountsThePlatformModel(t *testing.T) {
 
 func TestReleaseDeletedModelDefaultCallsTheServiceForModelRows(t *testing.T) {
 	manager := &fakeModelDefaults{}
-	handler := NewHandler(nil, WithPublicProjectID(1), WithModelDefaults(manager))
+	handler := NewHandler(nil, WithPublicProjectID(objectids.ProjectIDFromTestNumber(1)), WithModelDefaults(manager))
 	admin := withPlatformModelDelete(context.Background())
 
 	handler.releaseDeletedModelDefault(context.Background(), "7", deletedModelRowFrom(3, "llm", "Title", "gpt-own", false))
@@ -257,8 +258,8 @@ func TestReleaseDeletedModelDefaultCallsTheServiceForModelRows(t *testing.T) {
 	handler.releaseDeletedModelDefault(context.Background(), "x", deletedModelRowFrom(7, "llm", "Title", "gpt", false))
 
 	want := []configurationapp.PlatformModelDefaultModelRow{
-		{OwnerProjectID: 7, Section: configurationapp.CurrentModelSectionLLM, Name: "gpt-own"},
-		{OwnerProjectID: 1, Section: configurationapp.CurrentModelSectionVectorStorage, Name: "pgvector", Shared: true},
+		{OwnerProjectID: objectids.ProjectIDFromTestNumber(7), Section: configurationapp.CurrentModelSectionLLM, Name: "gpt-own"},
+		{OwnerProjectID: objectids.ProjectIDFromTestNumber(1), Section: configurationapp.CurrentModelSectionVectorStorage, Name: "pgvector", Shared: true},
 	}
 	if len(manager.releases) != len(want) {
 		t.Fatalf("releases = %+v, want %+v", manager.releases, want)
@@ -276,7 +277,7 @@ func TestReleaseDeletedModelDefaultCallsTheServiceForModelRows(t *testing.T) {
 
 func TestReleaseDeletedModelDefaultRunsTheFanOutAfterThePlatformStep(t *testing.T) {
 	manager := &fakeModelDefaults{fanOut: true}
-	handler := NewHandler(nil, WithPublicProjectID(1), WithModelDefaults(manager))
+	handler := NewHandler(nil, WithPublicProjectID(objectids.ProjectIDFromTestNumber(1)), WithModelDefaults(manager))
 	var deferred []func()
 	handler.modelDefaultRelease = func(release func()) { deferred = append(deferred, release) }
 
@@ -287,20 +288,20 @@ func TestReleaseDeletedModelDefaultRunsTheFanOutAfterThePlatformStep(t *testing.
 			len(manager.releases), len(manager.fanOuts), len(deferred))
 	}
 	deferred[0]()
-	if len(manager.fanOuts) != 1 || recordedFrom(manager.fanOuts[0]) != (recordedRelease{1, configurationapp.CurrentModelSectionLLM, "gpt-all"}) {
+	if len(manager.fanOuts) != 1 || recordedFrom(manager.fanOuts[0]) != (recordedRelease{objectids.ProjectIDFromTestNumber(1), configurationapp.CurrentModelSectionLLM, "gpt-all"}) {
 		t.Fatalf("fanOuts = %+v", manager.fanOuts)
 	}
 
 	// No fan-out is scheduled when the first step says there is none.
 	manager = &fakeModelDefaults{}
-	handler = NewHandler(nil, WithPublicProjectID(1), WithModelDefaults(manager))
+	handler = NewHandler(nil, WithPublicProjectID(objectids.ProjectIDFromTestNumber(1)), WithModelDefaults(manager))
 	handler.modelDefaultRelease = func(func()) { t.Fatal("a fan-out was scheduled") }
 	handler.releaseDeletedModelDefault(context.Background(), "7", deletedModelRowFrom(9, "llm", "GPT", "own", false))
 }
 
 func TestProjectRouteDeleteOfAPublicRowReleasesNoPlatformDefault(t *testing.T) {
 	manager := &fakeModelDefaults{fanOut: true}
-	handler := NewHandler(nil, WithPublicProjectID(1), WithModelDefaults(manager))
+	handler := NewHandler(nil, WithPublicProjectID(objectids.ProjectIDFromTestNumber(1)), WithModelDefaults(manager))
 	handler.modelDefaultRelease = func(func()) { t.Fatal("a fan-out was scheduled") }
 
 	// The project-scoped DELETE /configuration/{public}/{id} carries no mark:
@@ -313,8 +314,8 @@ func TestProjectRouteDeleteOfAPublicRowReleasesNoPlatformDefault(t *testing.T) {
 
 func TestGlobalModelDefaultUsageAnswers404ForAnOutOfRangeID(t *testing.T) {
 	manager := &fakeModelDefaults{}
-	handler := NewHandler(nil, WithPublicProjectID(1), WithModelDefaults(manager))
-	handler.modelRowLookup = func(_ context.Context, _ int, configID string) (deletedModelRow, bool, error) {
+	handler := NewHandler(nil, WithPublicProjectID(objectids.ProjectIDFromTestNumber(1)), WithModelDefaults(manager))
+	handler.modelRowLookup = func(_ context.Context, _ objectids.ProjectID, configID string) (deletedModelRow, bool, error) {
 		if configurationIDColumn(configID) != "uuid::text" {
 			t.Fatalf("an out-of-range id %q was bound to the integer id column", configID)
 		}

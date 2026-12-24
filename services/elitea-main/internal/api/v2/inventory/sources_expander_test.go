@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2inventory "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/inventory"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -40,7 +41,7 @@ func TestTheFacadeExpanderIsFailClosedBeforeTheVault(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			err = cfg.Expander(nil, settings).Admit(context.Background(), 1, 2, 3, row)
+			err = cfg.Expander(nil, settings).Admit(context.Background(), objectids.ProjectIDFromTestNumber(1), 2, objectids.ToolkitIDFromTestNumber(3), row)
 			if tc.refused != (errors.Is(err, material.ErrEgressRefused) || errors.Is(err, material.ErrSourceRefused)) {
 				t.Fatalf("Admit = %v, refused want %v", err, tc.refused)
 			}

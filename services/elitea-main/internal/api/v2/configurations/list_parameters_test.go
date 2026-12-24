@@ -31,6 +31,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
@@ -169,14 +170,14 @@ func TestSharedBlockReadsThePublicProjectOnly(t *testing.T) {
 		t.Fatal("with no public project id the block must stay empty, not read the caller's schema")
 	}
 
-	wired := &Handler{publicProjectID: 1}
+	wired := &Handler{publicProjectID: objectids.ProjectIDFromTestNumber(1)}
 	schema, ok := wired.sharedConfigurationSchema("7", shared)
 	// The block reads the PUBLIC project's schema, as a quoted identifier
 	// ready to interpolate with %s. The expected value is built the same way
 	// the handlers build theirs, so the test cannot drift from the quoting.
-	wantSchema, err := tenantschema.QuoteInt(1)
+	wantSchema, err := tenantschema.Quote(objectids.ProjectIDFromTestNumber(1).String())
 	if err != nil {
-		t.Fatalf("QuoteInt(1) failed: %v", err)
+		t.Fatalf("Quote failed: %v", err)
 	}
 	if !ok || schema != wantSchema {
 		t.Fatalf("schema = %q ok = %v, want %q, the public project's schema", schema, ok, wantSchema)

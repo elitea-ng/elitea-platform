@@ -22,6 +22,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 )
 
@@ -169,7 +170,7 @@ func TestRevalidationLeavesTheStoredStatusAloneWhenTheDecisionDoesNotOwnIt(t *te
 		t.Run(name, func(t *testing.T) {
 			handler := NewHandler(revalidateClosedPool(t), WithProviderAdmission(testCase.admission))
 			snapshot, ok := configurationAdmissionSnapshot(
-				11, "11111111-1111-4111-8111-111111111111", 7, "OpenAI", "open_ai", "ai_credentials",
+				11, "11111111-1111-4111-8111-111111111111", objectids.ProjectIDFromTestNumber(7), "OpenAI", "open_ai", "ai_credentials",
 				map[string]any{}, nil,
 			)
 			if !ok {
@@ -194,7 +195,7 @@ func TestRevalidationReportsWhyARowIsNotUsable(t *testing.T) {
 	}}
 	handler := NewHandler(revalidateClosedPool(t), WithProviderAdmission(admission))
 	snapshot, ok := configurationAdmissionSnapshot(
-		11, "11111111-1111-4111-8111-111111111111", 7, "OpenAI", "open_ai", "ai_credentials",
+		11, "11111111-1111-4111-8111-111111111111", objectids.ProjectIDFromTestNumber(7), "OpenAI", "open_ai", "ai_credentials",
 		map[string]any{}, nil,
 	)
 	if !ok {
@@ -213,7 +214,7 @@ func TestRevalidationReportsWhyARowIsNotUsable(t *testing.T) {
 func TestRevalidationSurvivesATypedNilAdmission(t *testing.T) {
 	handler := NewHandler(revalidateClosedPool(t), WithProviderAdmission((*recordingAdmission)(nil)))
 	snapshot, ok := configurationAdmissionSnapshot(
-		11, "11111111-1111-4111-8111-111111111111", 7, "OpenAI", "open_ai", "ai_credentials",
+		11, "11111111-1111-4111-8111-111111111111", objectids.ProjectIDFromTestNumber(7), "OpenAI", "open_ai", "ai_credentials",
 		map[string]any{}, nil,
 	)
 	if !ok {

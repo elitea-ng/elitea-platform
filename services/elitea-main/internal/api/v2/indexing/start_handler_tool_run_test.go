@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	indexingapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexing"
 	toolkitcalltoolapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitcalltool"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -38,14 +39,14 @@ func (u *unusedStartUseCase) StartIndexData(
 	return indexingapp.StartOutcome{TaskID: "task-1"}, nil
 }
 
-const toolRunStartBody = `{"toolkit_config":{"toolkit_id":19},"tool_name":"list_issues","tool_params":{"repo":"a"}}`
+const toolRunStartBody = `{"toolkit_config":{"toolkit_id":"00000000-0000-0000-0000-000000000019"},"tool_name":"list_issues","tool_params":{"repo":"a"}}`
 
 func newStartRequest(t *testing.T, query, body string, authenticated bool) *http.Request {
 	t.Helper()
 	request := httptest.NewRequest(http.MethodPost, "/x"+query, strings.NewReader(body))
 	request.Header.Set("Content-Type", "application/json")
 	routeContext := chi.NewRouteContext()
-	routeContext.URLParams.Add("projectID", "1")
+	routeContext.URLParams.Add("projectID", "00000000-0000-0000-0000-000000000001")
 	ctx := context.WithValue(request.Context(), chi.RouteCtxKey, routeContext)
 	if authenticated {
 		ctx = auth.ContextWithUser(ctx, auth.User{ID: "7", UserID: "7", AuthType: "user"})
@@ -77,7 +78,7 @@ func TestStartRunsAToolWhenAwaitResponseIsNotFalse(t *testing.T) {
 	if runs.calls != 3 {
 		t.Fatalf("the tool ran %d times, want 3", runs.calls)
 	}
-	if runs.captured.ToolkitID != 19 || runs.captured.ProjectID != 1 || runs.captured.ActorUserID != 7 {
+	if runs.captured.ToolkitID != objectids.ToolkitIDFromTestNumber(19) || runs.captured.ProjectID != objectids.ProjectIDFromTestNumber(1) || runs.captured.ActorUserID != 7 {
 		t.Fatalf("request %+v", runs.captured)
 	}
 	if start.calls != 0 {
@@ -96,7 +97,7 @@ func TestStartKeepsTheAsynchronousIndexBranch(t *testing.T) {
 	}
 	recorder := httptest.NewRecorder()
 	handler.Start(recorder, newStartRequest(t, "?await_response=false",
-		`{"toolkit_config":{"toolkit_id":19},"tool_name":"index_data","tool_params":{"index_name":"docs"}}`, true))
+		`{"toolkit_config":{"toolkit_id":"00000000-0000-0000-0000-000000000019"},"tool_name":"index_data","tool_params":{"index_name":"docs"}}`, true))
 
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", recorder.Code, recorder.Body.String())

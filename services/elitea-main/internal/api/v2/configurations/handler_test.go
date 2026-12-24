@@ -253,7 +253,7 @@ func TestEveryConfigurationRouteIsGated(t *testing.T) {
 		if mode == auth.PermissionModeAdministration && projectID == "" {
 			return auth.PermissionResolution{UserID: 1, Permissions: []string{}}, nil
 		}
-		if mode != auth.PermissionModeDefault || projectID != "7" {
+		if mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 			t.Errorf("resolver called with mode=%q project=%q, want %q and \"7\"",
 				mode, projectID, auth.PermissionModeDefault)
 		}
@@ -436,7 +436,7 @@ func TestTheLLMModelConnectionTestNeedsCreateAndUpdate(t *testing.T) {
 	resolver := permissionResolverFunc(func(
 		_ context.Context, _ auth.User, _ string, projectID string,
 	) (auth.PermissionResolution, error) {
-		if projectID != "8" {
+		if projectID != "00000000-0000-0000-0000-000000000008" {
 			return auth.PermissionResolution{UserID: 1, Permissions: []string{}}, nil
 		}
 		return auth.PermissionResolution{UserID: 1, Permissions: allConfigurationPermissions}, nil

@@ -4,10 +4,11 @@ import (
 	"context"
 	"errors"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
@@ -18,14 +19,19 @@ import (
 
 // tracingAccessStub answers CanManageTracing with allowed and records the
 // (project, user) pairs it was asked about.
+type tracingAsk struct {
+	project objectids.ProjectID
+	user    int64
+}
+
 type tracingAccessStub struct {
 	allowed bool
 	err     error
-	asked   [][2]int64
+	asked   []tracingAsk
 }
 
-func (stub *tracingAccessStub) CanManageTracing(_ context.Context, projectID, userID int64) (bool, error) {
-	stub.asked = append(stub.asked, [2]int64{projectID, userID})
+func (stub *tracingAccessStub) CanManageTracing(_ context.Context, projectID objectids.ProjectID, userID int64) (bool, error) {
+	stub.asked = append(stub.asked, tracingAsk{projectID, userID})
 	return stub.allowed, stub.err
 }
 
@@ -65,7 +71,7 @@ func TestNewTracingRuleRequiresTheCatalogueAndTheAccessCheck(t *testing.T) {
 // the handler's rules decide.
 func allowEveryCurrentMutationPermission() auth.PermissionResolver {
 	return permissionResolverFunc(func(_ context.Context, _ auth.User, mode, projectID string) (auth.PermissionResolution, error) {
-		if mode != auth.PermissionModeDefault || projectID != "7" {
+		if mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 			return auth.PermissionResolution{}, errors.New("unexpected permission scope")
 		}
 		return auth.PermissionResolution{UserID: 11, Permissions: []string{
@@ -114,7 +120,7 @@ func TestReviewedConfigurationWritesApplyTheTracingRule(t *testing.T) {
 					t.Fatalf("status = %d (want %d), mutator calls = %d, body = %s",
 						response.Code, write.success, mutator.calls, response.Body.String())
 				}
-				if len(access.asked) != 1 || access.asked[0] != [2]int64{7, 11} {
+				if len(access.asked) != 1 || access.asked[0] != (tracingAsk{objectids.ProjectIDFromTestNumber(7), 11}) {
 					t.Fatalf("tracing access asked %v, want once about project 7 and user 11", access.asked)
 				}
 			})
@@ -153,11 +159,11 @@ func TestReviewedConfigurationReadByIDHidesATracingRow(t *testing.T) {
 	for _, allowed := range []bool{false, true} {
 		t.Run(map[bool]string{false: "tracing not managed", true: "tracing managed"}[allowed], func(t *testing.T) {
 			reader := &currentConfigurationReaderStub{
-				get: func(_ context.Context, projectID, id int32) (configurationapp.CurrentConfiguration, error) {
-					return configurationapp.CurrentConfiguration{ID: id, ProjectID: objectids.ProjectIDFromInt64(int64(projectID)), Type: "langfuse", Shared: true}, nil
+				get: func(_ context.Context, projectID objectids.ProjectID, id int32) (configurationapp.CurrentConfiguration, error) {
+					return configurationapp.CurrentConfiguration{ID: id, ProjectID: projectID, Type: "langfuse", Shared: true}, nil
 				},
 			}
-			route, err := handler.NewCurrentConfigurationReadRoute(reader, 1, currentReadAuth(t),
+			route, err := handler.NewCurrentConfigurationReadRoute(reader, objectids.ProjectIDFromTestNumber(1), currentReadAuth(t),
 				allowEveryCurrentMutationPermission(), testTracingRuleWith(t, &tracingAccessStub{allowed: allowed}))
 			if err != nil {
 				t.Fatal(err)

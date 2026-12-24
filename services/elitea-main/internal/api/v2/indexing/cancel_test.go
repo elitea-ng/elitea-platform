@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/indexing"
@@ -37,7 +38,7 @@ func TestCurrentIndexCancelRouteBindsCurrentContractAndSecurityBeforeUseCase(t *
 		canceller,
 		func(_ context.Context, user auth.User, mode, projectID string) (auth.PermissionResolution, error) {
 			permissionCalls++
-			if user.UserID != "11" || mode != auth.PermissionModeDefault || projectID != "7" {
+			if user.UserID != "11" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 				t.Fatalf("permission input user=%+v mode=%q project=%q", user, mode, projectID)
 			}
 			return auth.PermissionResolution{
@@ -50,7 +51,7 @@ func TestCurrentIndexCancelRouteBindsCurrentContractAndSecurityBeforeUseCase(t *
 	response := serveCurrentIndexCancel(
 		route,
 		http.MethodDelete,
-		"/api/v2/elitea_core/index_cancel/prompt_lib/007/9/documents/"+currentGoIndexExecutionID,
+		"/api/v2/elitea_core/index_cancel/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009/documents/"+currentGoIndexExecutionID,
 		"10.0.0.8:43120",
 	)
 	if response.Code != http.StatusNoContent || response.Body.Len() != 0 ||
@@ -64,8 +65,8 @@ func TestCurrentIndexCancelRouteBindsCurrentContractAndSecurityBeforeUseCase(t *
 		)
 	}
 	want := indexingapp.CurrentIndexCancelRequest{
-		ProjectID:   7,
-		ToolkitID:   9,
+		ProjectID:   objectids.ProjectIDFromTestNumber(7),
+		ToolkitID:   objectids.ToolkitIDFromTestNumber(9),
 		IndexName:   "documents",
 		ExecutionID: currentGoIndexExecutionID,
 	}
@@ -86,30 +87,30 @@ func TestCurrentIndexCancelRouteRejectsUntrustedUnauthorizedAndInvalidRequests(t
 		"forged X-Auth-* identity without a session": {
 			remoteAddress: forgedIdentityAddress,
 			permissions:   []string{"models.applications.task.delete"},
-			path:          "/api/v2/elitea_core/index_cancel/prompt_lib/7/9/documents/" + currentGoIndexExecutionID,
+			path:          "/api/v2/elitea_core/index_cancel/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009/documents/" + currentGoIndexExecutionID,
 			wantStatus:    http.StatusUnauthorized,
 		},
 		"permission denied": {
 			remoteAddress: "10.0.0.8:43120",
-			path:          "/api/v2/elitea_core/index_cancel/prompt_lib/7/9/documents/" + currentGoIndexExecutionID,
+			path:          "/api/v2/elitea_core/index_cancel/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009/documents/" + currentGoIndexExecutionID,
 			wantStatus:    http.StatusForbidden,
 		},
 		"arbiter UUID": {
 			remoteAddress: "10.0.0.8:43120",
 			permissions:   []string{"models.applications.task.delete"},
-			path:          "/api/v2/elitea_core/index_cancel/prompt_lib/7/9/documents/01234567-89ab-cdef-0123-456789abcdef",
+			path:          "/api/v2/elitea_core/index_cancel/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009/documents/01234567-89ab-cdef-0123-456789abcdef",
 			wantStatus:    http.StatusBadRequest,
 		},
 		"wrong execution case": {
 			remoteAddress: "10.0.0.8:43120",
 			permissions:   []string{"models.applications.task.delete"},
-			path:          "/api/v2/elitea_core/index_cancel/prompt_lib/7/9/documents/0123456789ABCDEF0123456789abcdef",
+			path:          "/api/v2/elitea_core/index_cancel/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009/documents/0123456789ABCDEF0123456789abcdef",
 			wantStatus:    http.StatusBadRequest,
 		},
 		"invalid toolkit": {
 			remoteAddress: "10.0.0.8:43120",
 			permissions:   []string{"models.applications.task.delete"},
-			path:          "/api/v2/elitea_core/index_cancel/prompt_lib/7/no/documents/" + currentGoIndexExecutionID,
+			path:          "/api/v2/elitea_core/index_cancel/prompt_lib/00000000-0000-0000-0000-000000000007/no/documents/" + currentGoIndexExecutionID,
 			wantStatus:    http.StatusBadRequest,
 		},
 	} {
@@ -152,7 +153,7 @@ func TestCurrentIndexCancelRouteReturns204ForNoTransition(t *testing.T) {
 	response := serveCurrentIndexCancel(
 		route,
 		http.MethodDelete,
-		"/api/v2/elitea_core/index_cancel/prompt_lib/7/9/documents/"+currentGoIndexExecutionID,
+		"/api/v2/elitea_core/index_cancel/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009/documents/"+currentGoIndexExecutionID,
 		"10.0.0.8:43120",
 	)
 	if response.Code != http.StatusNoContent || response.Body.Len() != 0 || canceller.calls != 1 {
@@ -202,7 +203,7 @@ func TestCurrentIndexCancelRouteRejectsIncompleteCompositionAndOtherMethods(t *t
 	response := serveCurrentIndexCancel(
 		route,
 		http.MethodGet,
-		"/api/v2/elitea_core/index_cancel/prompt_lib/7/9/documents/"+currentGoIndexExecutionID,
+		"/api/v2/elitea_core/index_cancel/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009/documents/"+currentGoIndexExecutionID,
 		"10.0.0.8:43120",
 	)
 	if response.Code != http.StatusMethodNotAllowed || canceller.calls != 0 {

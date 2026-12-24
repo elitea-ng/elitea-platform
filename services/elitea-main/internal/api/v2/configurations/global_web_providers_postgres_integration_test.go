@@ -20,12 +20,13 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -131,10 +132,10 @@ func webProviderList(t *testing.T, router chi.Router) map[string]webProviderItem
 	return out
 }
 
-func sharedRows(t *testing.T, pool *pgxpool.Pool, project int, configType string) (count int, shared bool, data string) {
+func sharedRows(t *testing.T, pool *pgxpool.Pool, project objectids.ProjectID, configType string) (count int, shared bool, data string) {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), fmt.Sprintf(
-		`SELECT shared, data::text FROM p_%d.configuration WHERE type = $1 ORDER BY id`, project), configType)
+		`SELECT shared, data::text FROM %s.configuration WHERE type = $1 ORDER BY id`, schemaOf(project)), configType)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -333,10 +334,10 @@ func TestAFacadeKeyIsResolvedForAProjectWithNoCredentialOfItsOwn(t *testing.T) {
 		t.Helper()
 		settings, err := resolver.Resolve(ctx, configurationapp.CurrentToolkitSettingsRequest{
 			ToolkitType: configurationapp.WebToolkitType, Settings: map[string]any{},
-			ProjectID: objectids.ProjectIDFromInt64(int64(project)), UserID: 1, Mode: configurationapp.CurrentToolkitSettingsReferenceMode,
+			ProjectID: project, UserID: 1, Mode: configurationapp.CurrentToolkitSettingsReferenceMode,
 		})
 		if err != nil {
-			t.Fatalf("resolve the web toolkit of project %d: %v", project, err)
+			t.Fatalf("resolve the web toolkit of project %v: %v", project, err)
 		}
 		out := map[string]map[string]any{}
 		providers, _ := settings["providers"].(map[string]any)
@@ -355,7 +356,7 @@ func TestAFacadeKeyIsResolvedForAProjectWithNoCredentialOfItsOwn(t *testing.T) {
 	got := providersOf(storedCheckOther)
 	tavily, found := got["tavily"]
 	if !found || fmt.Sprint(tavily["configuration_project_id"]) != fmt.Sprint(storedCheckProject) {
-		t.Fatalf("project %d resolves %v, want tavily from the public project %d", storedCheckOther, got, storedCheckProject)
+		t.Fatalf("project %v resolves %v, want tavily from the public project %v", storedCheckOther, got, storedCheckProject)
 	}
 	if _, found := got["firecrawl"]; found {
 		t.Fatalf("firecrawl is enabled and has no key, yet it resolves: %v", got)
@@ -363,11 +364,11 @@ func TestAFacadeKeyIsResolvedForAProjectWithNoCredentialOfItsOwn(t *testing.T) {
 
 	// The project's own credential wins over the platform key.
 	if _, err := pool.Exec(ctx, fmt.Sprintf(`
-		INSERT INTO p_%d.configuration (uuid, project_id, elitea_title, label, type, section, data, meta, shared,
+		INSERT INTO %s.configuration (uuid, project_id, elitea_title, label, type, section, data, meta, shared,
 			status_ok, source, created_at, updated_at)
 		VALUES (gen_random_uuid(), $1, 'own_tavily', 'Own', 'tavily', 'credentials',
 			'{"api_key":"literal-own"}'::jsonb, '{}'::jsonb, false, true, 'user',
-			(now() AT TIME ZONE 'UTC'), (now() AT TIME ZONE 'UTC'))`, storedCheckOther), storedCheckOther); err != nil {
+			(now() AT TIME ZONE 'UTC'), (now() AT TIME ZONE 'UTC'))`, schemaOf(storedCheckOther)), storedCheckOther); err != nil {
 		t.Fatalf("seed the project's own credential: %v", err)
 	}
 	own := providersOf(storedCheckOther)["tavily"]
@@ -381,11 +382,11 @@ func TestAFacadeKeyIsResolvedForAProjectWithNoCredentialOfItsOwn(t *testing.T) {
 func seedSharedWebRow(t *testing.T, pool *pgxpool.Pool, configType, title string, shared bool) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), fmt.Sprintf(`
-		INSERT INTO p_%d.configuration (uuid, project_id, elitea_title, label, type, section, data, meta, shared,
+		INSERT INTO %s.configuration (uuid, project_id, elitea_title, label, type, section, data, meta, shared,
 			status_ok, source, created_at, updated_at)
 		VALUES (gen_random_uuid(), $1, $2, $2, $3, 'credentials',
 			'{"api_key":"literal-hand-made"}'::jsonb, '{}'::jsonb, $4, true, 'user',
-			(now() AT TIME ZONE 'UTC'), (now() AT TIME ZONE 'UTC'))`, storedCheckProject),
+			(now() AT TIME ZONE 'UTC'), (now() AT TIME ZONE 'UTC'))`, schemaOf(storedCheckProject)),
 		storedCheckProject, title, configType, shared); err != nil {
 		t.Fatalf("seed %s: %v", title, err)
 	}
@@ -412,7 +413,7 @@ func TestRemovingAWebProviderKeyRemovesEveryDuplicateSharedRow(t *testing.T) {
 	var shared, unshared int
 	if err := pool.QueryRow(context.Background(), fmt.Sprintf(
 		`SELECT count(*) FILTER (WHERE shared), count(*) FILTER (WHERE NOT shared)
-		   FROM p_%d.configuration WHERE type = 'tavily'`, storedCheckProject)).Scan(&shared, &unshared); err != nil {
+		   FROM %s.configuration WHERE type = 'tavily'`, schemaOf(storedCheckProject))).Scan(&shared, &unshared); err != nil {
 		t.Fatal(err)
 	}
 	if shared != 0 || unshared != 1 {
@@ -453,18 +454,18 @@ func TestRemovingAWebProviderKeyIsAllOrNothing(t *testing.T) {
 	seedSharedWebRow(t, pool, "brave_search", "hand_brave_fails", true)
 
 	for _, statement := range []string{
-		fmt.Sprintf(`CREATE FUNCTION p_%d.refuse_web_row_delete() RETURNS trigger LANGUAGE plpgsql AS
-			$$ BEGIN IF OLD.elitea_title = 'hand_brave_fails' THEN RAISE EXCEPTION 'refused by the test'; END IF; RETURN OLD; END $$`, storedCheckProject),
-		fmt.Sprintf(`CREATE TRIGGER refuse_web_row_delete BEFORE DELETE ON p_%d.configuration
-			FOR EACH ROW EXECUTE FUNCTION p_%d.refuse_web_row_delete()`, storedCheckProject, storedCheckProject),
+		fmt.Sprintf(`CREATE FUNCTION %s.refuse_web_row_delete() RETURNS trigger LANGUAGE plpgsql AS
+			$$ BEGIN IF OLD.elitea_title = 'hand_brave_fails' THEN RAISE EXCEPTION 'refused by the test'; END IF; RETURN OLD; END $$`, schemaOf(storedCheckProject)),
+		fmt.Sprintf(`CREATE TRIGGER refuse_web_row_delete BEFORE DELETE ON %s.configuration
+			FOR EACH ROW EXECUTE FUNCTION %s.refuse_web_row_delete()`, schemaOf(storedCheckProject), schemaOf(storedCheckProject)),
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
 			t.Fatalf("install the failing trigger: %v", err)
 		}
 	}
 	t.Cleanup(func() {
-		_, _ = pool.Exec(ctx, fmt.Sprintf(`DROP TRIGGER IF EXISTS refuse_web_row_delete ON p_%d.configuration`, storedCheckProject))
-		_, _ = pool.Exec(ctx, fmt.Sprintf(`DROP FUNCTION IF EXISTS p_%d.refuse_web_row_delete()`, storedCheckProject))
+		_, _ = pool.Exec(ctx, fmt.Sprintf(`DROP TRIGGER IF EXISTS refuse_web_row_delete ON %s.configuration`, schemaOf(storedCheckProject)))
+		_, _ = pool.Exec(ctx, fmt.Sprintf(`DROP FUNCTION IF EXISTS %s.refuse_web_row_delete()`, schemaOf(storedCheckProject)))
 	})
 
 	recorder := webProviderDo(t, router, http.MethodDelete, "/brave_search", "")

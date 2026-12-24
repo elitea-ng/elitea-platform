@@ -157,7 +157,7 @@ func storedLabel(t *testing.T, pool *pgxpool.Pool, title string) string {
 	t.Helper()
 	var label *string
 	statement := fmt.Sprintf(
-		"SELECT label FROM p_%d.configuration WHERE elitea_title = $1", globalScopeProject)
+		"SELECT label FROM %s.configuration WHERE elitea_title = $1", schemaOf(globalScopeProject))
 	if err := pool.QueryRow(context.Background(), statement, title).Scan(&label); err != nil {
 		t.Fatalf("read the stored label for %q: %v", title, err)
 	}

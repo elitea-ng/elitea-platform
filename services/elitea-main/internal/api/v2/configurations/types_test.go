@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
@@ -88,7 +89,7 @@ func TestCurrentConfigurationTypesRoutePreservesSectionSelectionAndExactDTO(t *t
 		t.Run(test.name, func(t *testing.T) {
 			reader := &currentConfigurationTypesReaderStub{
 				list: func(_ context.Context, query configurationapp.CurrentConfigurationTypesQuery) (configurationapp.CurrentConfigurationTypesResult, error) {
-					if query.ProjectID != 7 || query.Section != test.wantSection {
+					if query.ProjectID != objectids.ProjectIDFromTestNumber(7) || query.Section != test.wantSection {
 						t.Fatalf("query=%+v, want project 7 section %q", query, test.wantSection)
 					}
 					return configurationapp.CurrentConfigurationTypesResult{
@@ -99,7 +100,7 @@ func TestCurrentConfigurationTypesRoutePreservesSectionSelectionAndExactDTO(t *t
 			permissionCalls := 0
 			permissions := permissionResolverFunc(func(_ context.Context, user auth.User, mode, projectID string) (auth.PermissionResolution, error) {
 				permissionCalls++
-				if user.UserID != "11" || mode != auth.PermissionModeDefault || projectID != "7" {
+				if user.UserID != "11" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 					t.Fatalf("permission input user=%+v mode=%q project=%q", user, mode, projectID)
 				}
 				return auth.PermissionResolution{UserID: 11, Permissions: []string{handler.CurrentConfigurationTypesPermission}}, nil

@@ -97,7 +97,7 @@ func settingsDo(t *testing.T, router http.Handler, method, path string, body any
 }
 
 var (
-	settingsList   = fmt.Sprintf("/api/v2/configurations/configurations/%d", globalScopeProject)
+	settingsList   = fmt.Sprintf("/api/v2/configurations/configurations/%s", globalScopeProject.String())
 	settingsRowFmt = "/api/v2/configurations/configuration/%d/%d"
 )
 
@@ -176,8 +176,8 @@ func TestTheOverrideNeedsATypeAndAnAllowlistedRoute(t *testing.T) {
 	router, _ := settingsRouter(closedPool(t), projectAdministrator(t))
 	for _, path := range []string{
 		settingsList,
-		fmt.Sprintf("/api/v2/configurations/models/%d", globalScopeProject),
-		fmt.Sprintf("/api/v2/configurations/types/%d", globalScopeProject),
+		fmt.Sprintf("/api/v2/configurations/models/%s", globalScopeProject.String()),
+		fmt.Sprintf("/api/v2/configurations/types/%s", globalScopeProject.String()),
 	} {
 		if got := settingsDo(t, router, http.MethodGet, path, nil).Code; got != http.StatusForbidden {
 			t.Errorf("GET %s = %d, want 403", path, got)
@@ -258,7 +258,7 @@ func TestTheProjectAdministratorChangesAGuardedSettingOfAnyProject(t *testing.T)
 	}
 	var enabled bool
 	if err := pool.QueryRow(context.Background(), fmt.Sprintf(
-		`SELECT (data->>'enabled')::boolean FROM p_%d.configuration WHERE id = $1`, globalScopeProject), id).
+		`SELECT (data->>'enabled')::boolean FROM %s.configuration WHERE id = $1`, schemaOf(globalScopeProject)), id).
 		Scan(&enabled); err != nil {
 		t.Fatal(err)
 	}
@@ -267,7 +267,7 @@ func TestTheProjectAdministratorChangesAGuardedSettingOfAnyProject(t *testing.T)
 	}
 	var author *int64
 	if err := pool.QueryRow(context.Background(), fmt.Sprintf(
-		`SELECT author_id FROM p_%d.configuration WHERE id = $1`, globalScopeProject), id).Scan(&author); err != nil {
+		`SELECT author_id FROM %s.configuration WHERE id = $1`, schemaOf(globalScopeProject)), id).Scan(&author); err != nil {
 		t.Fatal(err)
 	}
 	if author == nil || *author != 1 {
@@ -284,7 +284,7 @@ func TestTheProjectAdministratorChangesAGuardedSettingOfAnyProject(t *testing.T)
 	}
 	var stored string
 	if err := pool.QueryRow(context.Background(), fmt.Sprintf(
-		`SELECT type FROM p_%d.configuration WHERE id = $1`, globalScopeProject), id).Scan(&stored); err != nil {
+		`SELECT type FROM %s.configuration WHERE id = $1`, schemaOf(globalScopeProject)), id).Scan(&stored); err != nil {
 		t.Fatal(err)
 	}
 	if stored != "cloud_executor" {

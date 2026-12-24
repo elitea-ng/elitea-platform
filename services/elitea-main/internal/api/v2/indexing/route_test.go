@@ -43,7 +43,7 @@ func TestCurrentIndexStartRouteBindsExactPathPermissionAndSecurityBeforeBody(t *
 	permissionCalls := 0
 	permissions := permissionResolverFunc(func(_ context.Context, user auth.User, mode, projectID string) (auth.PermissionResolution, error) {
 		permissionCalls++
-		if user.UserID != "11" || mode != auth.PermissionModeDefault || projectID != "7" {
+		if user.UserID != "11" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 			t.Fatalf("permission input user=%+v mode=%q project=%q", user, mode, projectID)
 		}
 		return auth.PermissionResolution{UserID: 11, Permissions: []string{"models.applications.tool.patch"}}, nil
@@ -56,8 +56,8 @@ func TestCurrentIndexStartRouteBindsExactPathPermissionAndSecurityBeforeBody(t *
 		t.Fatal(err)
 	}
 
-	body := &trackingBody{Reader: strings.NewReader(`{"toolkit_config":{"toolkit_id":9},"tool_name":"index_data","tool_params":{"index_name":"docs"}}`)}
-	request := httptest.NewRequest(http.MethodPost, "/api/v2/elitea_core/test_toolkit_tool/prompt_lib/7?await_response=false", nil)
+	body := &trackingBody{Reader: strings.NewReader(`{"toolkit_config":{"toolkit_id":"00000000-0000-0000-0000-000000000009"},"tool_name":"index_data","tool_params":{"index_name":"docs"}}`)}
+	request := httptest.NewRequest(http.MethodPost, "/api/v2/elitea_core/test_toolkit_tool/prompt_lib/00000000-0000-0000-0000-000000000007?await_response=false", nil)
 	request.Body = body
 	request.Header.Set("Content-Type", "application/json")
 	authtest.SignIn(request, "11")
@@ -89,8 +89,8 @@ func TestCurrentIndexStartRouteRejectsUntrustedOrUnauthorizedRequestsWithoutRead
 		"permission denied":                          false,
 	} {
 		t.Run(name, func(t *testing.T) {
-			body := &trackingBody{Reader: strings.NewReader(`{"toolkit_config":{"toolkit_id":9},"tool_name":"index_data"}`)}
-			request := httptest.NewRequest(http.MethodPost, "/api/v2/elitea_core/test_toolkit_tool/prompt_lib/7?await_response=false", nil)
+			body := &trackingBody{Reader: strings.NewReader(`{"toolkit_config":{"toolkit_id":"00000000-0000-0000-0000-000000000009"},"tool_name":"index_data"}`)}
+			request := httptest.NewRequest(http.MethodPost, "/api/v2/elitea_core/test_toolkit_tool/prompt_lib/00000000-0000-0000-0000-000000000007?await_response=false", nil)
 			request.Body = body
 			request.Header.Set("Content-Type", "application/json")
 			if forged {
@@ -144,7 +144,7 @@ func TestCurrentIndexStartRouteRejectsIncompleteCompositionAndOtherMethods(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	request := httptest.NewRequest(http.MethodGet, "/api/v2/elitea_core/test_toolkit_tool/prompt_lib/7?await_response=false", nil)
+	request := httptest.NewRequest(http.MethodGet, "/api/v2/elitea_core/test_toolkit_tool/prompt_lib/00000000-0000-0000-0000-000000000007?await_response=false", nil)
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, request)
 	if response.Code != http.StatusMethodNotAllowed {

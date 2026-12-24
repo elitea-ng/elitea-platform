@@ -62,7 +62,7 @@ func TestEveryRouteForwardsToItsProviderPath(t *testing.T) {
 		if w := do(h, c.method, c.path, "all"); w.Code != http.StatusOK {
 			t.Fatalf("%s %s: %d %s", c.method, c.path, w.Code, w.Body.String())
 		}
-		if len(got) != 1 || got[0].path != c.want || got[0].project != "1" || got[0].user != "7" {
+		if len(got) != 1 || got[0].path != c.want || got[0].project != "00000000-0000-0000-0000-000000000001" || got[0].user != "7" {
 			t.Fatalf("%s %s forwarded %+v, want %s for project 1 user 7", c.method, c.path, got, c.want)
 		}
 	}

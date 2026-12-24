@@ -98,7 +98,7 @@ func TestSettleNamesTheModelTheEngineAnswersWith(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			minter := &countingMinter{}
 			rewrite := CallbackOnly("inventory", minter, tc.catalogue, PlatformRouteBase, time.Minute)
-			rewritten, _, err := rewrite(context.Background(), strings.NewReader(configured+tc.tool+"}"), 7, 3)
+			rewritten, _, err := rewrite(context.Background(), strings.NewReader(configured+tc.tool+"}"), objectids.ProjectIDFromTestNumber(7), 3)
 			if tc.wantErr != nil {
 				if !errors.Is(err, tc.wantErr) {
 					t.Fatalf("err = %v, want %v", err, tc.wantErr)
@@ -146,7 +146,7 @@ func TestTheSecondModelKeyIsCheckedToo(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			catalogue := &availabilityStub{models: map[string]bool{"chosen": true}}
 			rewrite := CallbackOnly("inventory", &countingMinter{}, catalogue, PlatformRouteBase, time.Minute)
-			rewritten, _, err := rewrite(context.Background(), strings.NewReader(tc.body), 7, 3)
+			rewritten, _, err := rewrite(context.Background(), strings.NewReader(tc.body), objectids.ProjectIDFromTestNumber(7), 3)
 			switch {
 			case tc.wantErr != nil:
 				if !errors.Is(err, tc.wantErr) {
@@ -177,11 +177,11 @@ func TestNoCatalogueAdmitsNoChosenModel(t *testing.T) {
 	minter := &countingMinter{}
 	rewrite := CallbackOnly("inventory", minter, nil, PlatformRouteBase, time.Minute)
 	body := `{"configuration":{"parameters":{"llm_model":"toolkit-model"}},"parameters":{"llm_model":"chosen"}}`
-	if _, _, err := rewrite(context.Background(), strings.NewReader(body), 7, 3); !errors.Is(err, ErrSourceUnavailable) {
+	if _, _, err := rewrite(context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), 3); !errors.Is(err, ErrSourceUnavailable) {
 		t.Fatalf("err = %v, want ErrSourceUnavailable", err)
 	}
 	body = `{"configuration":{"parameters":{"llm_model":"toolkit-model"}},"parameters":{}}`
-	rewritten, _, err := rewrite(context.Background(), strings.NewReader(body), 7, 3)
+	rewritten, _, err := rewrite(context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), 3)
 	if err != nil || settledModel(t, rewritten) != "toolkit-model" || minter.mints != 1 {
 		t.Fatalf("(%s, %v), mints %d", rewritten, err, minter.mints)
 	}
@@ -190,15 +190,15 @@ func TestNoCatalogueAdmitsNoChosenModel(t *testing.T) {
 // The composition root's minter carries the catalogue; CatalogueReasoning
 // answers availability from the same resolution as the reasoning control.
 func TestTheCarriedCatalogueChecksTheChosenModel(t *testing.T) {
-	reader := CatalogueReasoning{PublicProjectID: 1, Models: catalogueStub{items: []configurationapp.CurrentModelCatalogItem{
-		{Name: "shared", ProjectID: 1},
-		{Name: "own", ProjectID: 7},
+	reader := CatalogueReasoning{PublicProjectID: objectids.ProjectIDFromTestNumber(1), Models: catalogueStub{items: []configurationapp.CurrentModelCatalogItem{
+		{Name: "shared", ProjectID: objectids.ProjectIDFromTestNumber(1)},
+		{Name: "own", ProjectID: objectids.ProjectIDFromTestNumber(7)},
 	}}}
 	minter := WithModelReasoning(&countingMinter{}, reader)
 	rewrite := CallbackOnly("inventory", minter, nil, PlatformRouteBase, time.Minute)
 	for model, admitted := range map[string]bool{"shared": true, "own": true, "missing": false} {
 		body := `{"configuration":{"parameters":{"llm_model":"toolkit-model"}},"parameters":{"llm_model":"` + model + `"}}`
-		rewritten, _, err := rewrite(context.Background(), strings.NewReader(body), 7, 3)
+		rewritten, _, err := rewrite(context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), 3)
 		switch {
 		case admitted && (err != nil || settledModel(t, rewritten) != model):
 			t.Errorf("%s: (%s, %v), want it admitted", model, rewritten, err)
@@ -209,7 +209,7 @@ func TestTheCarriedCatalogueChecksTheChosenModel(t *testing.T) {
 	// A reader without availability is no catalogue.
 	rewrite = CallbackOnly("inventory", WithModelReasoning(&countingMinter{}, &reasoningStub{}), nil, PlatformRouteBase, time.Minute)
 	body := `{"configuration":{"parameters":{"llm_model":"toolkit-model"}},"parameters":{"llm_model":"chosen"}}`
-	if _, _, err := rewrite(context.Background(), strings.NewReader(body), 7, 3); !errors.Is(err, ErrSourceUnavailable) {
+	if _, _, err := rewrite(context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), 3); !errors.Is(err, ErrSourceUnavailable) {
 		t.Fatalf("err = %v, want ErrSourceUnavailable", err)
 	}
 }

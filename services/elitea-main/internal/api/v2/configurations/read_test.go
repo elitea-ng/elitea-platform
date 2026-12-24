@@ -19,7 +19,7 @@ import (
 
 type currentConfigurationReaderStub struct {
 	list  func(context.Context, configurationapp.CurrentConfigurationListRequest) (configurationapp.CurrentConfigurationListResult, error)
-	get   func(context.Context, int32, int32) (configurationapp.CurrentConfiguration, error)
+	get   func(context.Context, objectids.ProjectID, int32) (configurationapp.CurrentConfiguration, error)
 	calls int
 }
 
@@ -43,7 +43,7 @@ func (stub *currentConfigurationReaderStub) Get(
 	if stub.get == nil {
 		return configurationapp.CurrentConfiguration{}, nil
 	}
-	return stub.get(ctx, int32(projectID.Int64()), configurationID)
+	return stub.get(ctx, projectID, configurationID)
 }
 
 type currentReadPrincipalValidatorFunc func(context.Context, auth.User) (auth.User, error)
@@ -84,19 +84,19 @@ func TestCurrentConfigurationReadRouteBindsExactCurrentPathsAndPermissions(t *te
 		permissions     auth.PermissionResolver
 		noTracing       bool
 	}{
-		"missing reader":         {publicProjectID: 1, authConfig: authConfig, permissions: permissions},
+		"missing reader":         {publicProjectID: objectids.ProjectIDFromTestNumber(1), authConfig: authConfig, permissions: permissions},
 		"missing public project": {reader: reader, authConfig: authConfig, permissions: permissions},
 		"missing principal": {
-			reader: reader, publicProjectID: 1,
+			reader: reader, publicProjectID: objectids.ProjectIDFromTestNumber(1),
 			authConfig: apimw.AuthConfig{FormSessions: authtest.FormSessions{}}, permissions: permissions,
 		},
 		"no credential reader": {
-			reader: reader, publicProjectID: 1,
+			reader: reader, publicProjectID: objectids.ProjectIDFromTestNumber(1),
 			authConfig: apimw.AuthConfig{PrincipalValidator: principal}, permissions: permissions,
 		},
-		"missing permissions": {reader: reader, publicProjectID: 1, authConfig: authConfig},
+		"missing permissions": {reader: reader, publicProjectID: objectids.ProjectIDFromTestNumber(1), authConfig: authConfig},
 		"missing tracing rule": {
-			reader: reader, publicProjectID: 1, authConfig: authConfig, permissions: permissions, noTracing: true,
+			reader: reader, publicProjectID: objectids.ProjectIDFromTestNumber(1), authConfig: authConfig, permissions: permissions, noTracing: true,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -106,7 +106,7 @@ func TestCurrentConfigurationReadRouteBindsExactCurrentPathsAndPermissions(t *te
 			}
 			if _, err := handler.NewCurrentConfigurationReadRoute(
 				test.reader,
-				objectids.ProjectIDFromInt64(int64(test.publicProjectID)),
+				test.publicProjectID,
 				test.authConfig,
 				test.permissions,
 				tracing,
@@ -122,7 +122,7 @@ func TestCurrentConfigurationListRoutePreservesQueryAndResponseContract(t *testi
 	options := map[string]any{}
 	reader := &currentConfigurationReaderStub{
 		list: func(_ context.Context, request configurationapp.CurrentConfigurationListRequest) (configurationapp.CurrentConfigurationListResult, error) {
-			if request.ProjectID != 7 || request.PublicProjectID != 1 ||
+			if request.ProjectID != objectids.ProjectIDFromTestNumber(7) || request.PublicProjectID != objectids.ProjectIDFromTestNumber(1) ||
 				len(request.IDs) != 2 || request.IDs[0] != 9 || request.IDs[1] != 8 ||
 				request.Offset != 0 || request.Limit != 25 ||
 				!request.IncludeShared || request.SharedOffset != -3 || request.SharedLimit != 0 ||
@@ -137,7 +137,7 @@ func TestCurrentConfigurationListRoutePreservesQueryAndResponseContract(t *testi
 				CurrentConfigurationPage: configurationapp.CurrentConfigurationPage{
 					Total: 1, Offset: 0, Limit: 25,
 					Items: []configurationapp.CurrentConfiguration{{
-						ID: 9, UUID: "00000000-0000-4000-8000-000000000009", ProjectID: 7,
+						ID: 9, UUID: "00000000-0000-4000-8000-000000000009", ProjectID: objectids.ProjectIDFromTestNumber(7),
 						EliteaTitle: "team_docs", Type: "confluence", Section: "integration",
 						Data: map[string]any{"url": "https://example.invalid"}, Meta: map[string]any{},
 						Source: "user", CreatedAt: createdAt, Options: &options,
@@ -150,7 +150,7 @@ func TestCurrentConfigurationListRoutePreservesQueryAndResponseContract(t *testi
 	permissionCalls := 0
 	permissions := permissionResolverFunc(func(_ context.Context, user auth.User, mode, projectID string) (auth.PermissionResolution, error) {
 		permissionCalls++
-		if user.UserID != "11" || mode != auth.PermissionModeDefault || projectID != "7" {
+		if user.UserID != "11" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 			t.Fatalf("permission input user=%+v mode=%q project=%q", user, mode, projectID)
 		}
 		return auth.PermissionResolution{UserID: 11, Permissions: []string{handler.CurrentConfigurationListPermission}}, nil
@@ -186,8 +186,8 @@ func TestCurrentConfigurationDetailsRouteMapsNotFoundAndExactDTO(t *testing.T) {
 	createdAt := time.Date(2026, time.July, 22, 12, 0, 0, 0, time.UTC)
 	options := map[string]any{"embedding_model": []any{}}
 	reader := &currentConfigurationReaderStub{
-		get: func(_ context.Context, projectID, configurationID int32) (configurationapp.CurrentConfiguration, error) {
-			if projectID != 7 {
+		get: func(_ context.Context, projectID objectids.ProjectID, configurationID int32) (configurationapp.CurrentConfiguration, error) {
+			if projectID != objectids.ProjectIDFromTestNumber(7) {
 				t.Fatalf("project id = %d, want 7", projectID)
 			}
 			if configurationID == 404 {
@@ -197,7 +197,7 @@ func TestCurrentConfigurationDetailsRouteMapsNotFoundAndExactDTO(t *testing.T) {
 				t.Fatalf("configuration id = %d, want 9", configurationID)
 			}
 			return configurationapp.CurrentConfiguration{
-				ID: 9, UUID: "00000000-0000-4000-8000-000000000009", ProjectID: 7,
+				ID: 9, UUID: "00000000-0000-4000-8000-000000000009", ProjectID: objectids.ProjectIDFromTestNumber(7),
 				EliteaTitle: "team_docs", Type: "confluence", Section: "integration",
 				Data: map[string]any{}, Meta: map[string]any{}, Source: "user",
 				CreatedAt: createdAt, Options: &options,
@@ -205,7 +205,7 @@ func TestCurrentConfigurationDetailsRouteMapsNotFoundAndExactDTO(t *testing.T) {
 		},
 	}
 	permissions := permissionResolverFunc(func(_ context.Context, _ auth.User, mode, projectID string) (auth.PermissionResolution, error) {
-		if mode != auth.PermissionModeDefault || projectID != "7" {
+		if mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 			t.Fatalf("permission mode=%q project=%q", mode, projectID)
 		}
 		return auth.PermissionResolution{UserID: 11, Permissions: []string{handler.CurrentConfigurationGetPermission}}, nil
@@ -298,7 +298,7 @@ func newCurrentConfigurationReadRoute(
 	})
 	route, err := handler.NewCurrentConfigurationReadRoute(
 		reader,
-		1,
+		objectids.ProjectIDFromTestNumber(1),
 		apimw.AuthConfig{PrincipalValidator: principal, FormSessions: authtest.FormSessions{}},
 		permissions,
 		testTracingRule(t, true),
@@ -332,20 +332,20 @@ func TestCurrentConfigurationReadRouteWithholdsAnotherMembersUnsharedRow(t *test
 	var listViewer *int32
 	rows := map[int32]configurationapp.CurrentConfiguration{
 		// Another member's private row.
-		9: {ID: 9, ProjectID: 7, EliteaTitle: "member_private", Type: "aha", Section: "credentials", AuthorID: &other},
+		9: {ID: 9, ProjectID: objectids.ProjectIDFromTestNumber(7), EliteaTitle: "member_private", Type: "aha", Section: "credentials", AuthorID: &other},
 		// Another member's SHARED row: a project credential, visible to all.
-		10: {ID: 10, ProjectID: 7, EliteaTitle: "team_shared", Type: "aha", Section: "credentials", AuthorID: &other, Shared: true},
+		10: {ID: 10, ProjectID: objectids.ProjectIDFromTestNumber(7), EliteaTitle: "team_shared", Type: "aha", Section: "credentials", AuthorID: &other, Shared: true},
 		// The viewer's own private row.
-		11: {ID: 11, ProjectID: 7, EliteaTitle: "my_private", Type: "aha", Section: "credentials", AuthorID: &own},
+		11: {ID: 11, ProjectID: objectids.ProjectIDFromTestNumber(7), EliteaTitle: "my_private", Type: "aha", Section: "credentials", AuthorID: &own},
 		// A row nobody authored — the shape the seeds write.
-		12: {ID: 12, ProjectID: 7, EliteaTitle: "seeded", Type: "aha", Section: "credentials"},
+		12: {ID: 12, ProjectID: objectids.ProjectIDFromTestNumber(7), EliteaTitle: "seeded", Type: "aha", Section: "credentials"},
 	}
 	reader := &currentConfigurationReaderStub{
 		list: func(_ context.Context, request configurationapp.CurrentConfigurationListRequest) (configurationapp.CurrentConfigurationListResult, error) {
 			listViewer = request.ViewerID
 			return configurationapp.CurrentConfigurationListResult{}, nil
 		},
-		get: func(_ context.Context, _, configurationID int32) (configurationapp.CurrentConfiguration, error) {
+		get: func(_ context.Context, _ objectids.ProjectID, configurationID int32) (configurationapp.CurrentConfiguration, error) {
 			row, ok := rows[configurationID]
 			if !ok {
 				return configurationapp.CurrentConfiguration{}, configurationapp.ErrCurrentConfigurationNotFound

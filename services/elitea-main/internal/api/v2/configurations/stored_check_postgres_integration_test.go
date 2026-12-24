@@ -40,7 +40,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -49,6 +48,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -63,9 +65,9 @@ import (
 
 // The public project the harness composes with, and the second project used to
 // prove that a configID from another tenant is not addressable.
-const (
-	storedCheckProject = 1
-	storedCheckOther   = 2
+var (
+	storedCheckProject = objectids.ProjectIDFromTestNumber(1)
+	storedCheckOther   = objectids.ProjectIDFromTestNumber(2)
 )
 
 const storedCheckDeadline = 120 * time.Second
@@ -149,11 +151,11 @@ func newStoredCheckPool(t *testing.T) *pgxpool.Pool {
 	}
 	if _, err := pool.Exec(ctx, fmt.Sprintf(`
 INSERT INTO centry.project (id, name, owner_id, create_success)
-VALUES (%d, 'public', 1, true), (%d, 'other-tenant', 1, true)
+VALUES (%s, 'public', 1, true), (%s, 'other-tenant', 1, true)
 ON CONFLICT (id) DO NOTHING;
-SELECT create_tenant_schema('p_%d');
-SELECT create_tenant_schema('p_%d');`,
-		storedCheckProject, storedCheckOther, storedCheckProject, storedCheckOther)); err != nil {
+SELECT create_tenant_schema('%s');
+SELECT create_tenant_schema('%s');`,
+		storedCheckProject.String(), storedCheckOther.String(), schemaOf(storedCheckProject), schemaOf(storedCheckOther))); err != nil {
 		t.Fatalf("create the tenant schemas: %v", err)
 	}
 	applySecurityAuditOutbox(t, ctx, pool)
@@ -243,7 +245,7 @@ func saveCredential(t *testing.T, pool *pgxpool.Pool, router chi.Router, title, 
 		t.Fatalf("encode the credential: %v", err)
 	}
 	request := httptest.NewRequest(http.MethodPost,
-		fmt.Sprintf("/api/v2/configurations/configurations/%d", storedCheckProject),
+		fmt.Sprintf("/api/v2/configurations/configurations/%s", storedCheckProject.String()),
 		strings.NewReader(string(body)))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
@@ -264,7 +266,7 @@ func saveCredential(t *testing.T, pool *pgxpool.Pool, router chi.Router, title, 
 	// could be satisfied by a row that still held the plaintext.
 	var stored string
 	if err := pool.QueryRow(context.Background(), fmt.Sprintf(
-		`SELECT data::text FROM p_%d.configuration WHERE id = $1`, storedCheckProject), int(id)).
+		`SELECT data::text FROM %s.configuration WHERE id = $1`, schemaOf(storedCheckProject)), int(id)).
 		Scan(&stored); err != nil {
 		t.Fatalf("read the stored credential: %v", err)
 	}
@@ -288,12 +290,12 @@ func seedModel(t *testing.T, pool *pgxpool.Pool, title string, data map[string]a
 	}
 	var id int
 	if err := pool.QueryRow(context.Background(), fmt.Sprintf(`
-		INSERT INTO p_%d.configuration
+		INSERT INTO %s.configuration
 			(uuid, project_id, elitea_title, type, section, data, meta, shared,
 			 status_ok, source, created_at, updated_at)
 		VALUES (gen_random_uuid(), $1, $2, 'llm_model', 'llm', $3::jsonb, '{}'::jsonb, false,
 			 $4, 'user', (now() AT TIME ZONE 'UTC'), (now() AT TIME ZONE 'UTC'))
-		RETURNING id`, storedCheckProject),
+		RETURNING id`, schemaOf(storedCheckProject)),
 		storedCheckProject, title, string(encoded), statusOK).Scan(&id); err != nil {
 		t.Fatalf("seed the model row: %v", err)
 	}
@@ -304,7 +306,7 @@ func storedStatusOK(t *testing.T, pool *pgxpool.Pool, id int) bool {
 	t.Helper()
 	var statusOK bool
 	if err := pool.QueryRow(context.Background(), fmt.Sprintf(
-		`SELECT status_ok FROM p_%d.configuration WHERE id = $1`, storedCheckProject), id).
+		`SELECT status_ok FROM %s.configuration WHERE id = $1`, schemaOf(storedCheckProject)), id).
 		Scan(&statusOK); err != nil {
 		t.Fatalf("read status_ok of row %d: %v", id, err)
 	}
@@ -324,7 +326,7 @@ func TestAStoredCredentialIsCheckedWithoutTheClientResendingTheSecret(t *testing
 	id := saveCredential(t, pool, router, "OpenAI", "sk-only-the-vault-has-this")
 
 	recorder := storedCheckDo(t, router, fmt.Sprintf(
-		"/api/v2/configurations/check_stored_connection/%d/%d", storedCheckProject, id))
+		"/api/v2/configurations/check_stored_connection/%s/%d", storedCheckProject.String(), id))
 
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d. Body: %s", recorder.Code, http.StatusOK, recorder.Body.String())
@@ -355,13 +357,13 @@ func TestAStoredCheckWritesNothing(t *testing.T) {
 	// A successful check first, then a rejecting one: neither direction may
 	// move the column.
 	if recorder := storedCheckDo(t, router, fmt.Sprintf(
-		"/api/v2/configurations/check_stored_connection/%d/%d", storedCheckProject, id,
+		"/api/v2/configurations/check_stored_connection/%s/%d", storedCheckProject.String(), id,
 	)); recorder.Code != http.StatusOK {
 		t.Fatalf("the successful check answered %d: %s", recorder.Code, recorder.Body.String())
 	}
 	checker.result = handler.ConnectionCheckResult{Success: false, Message: "The provider rejected the credential."}
 	if recorder := storedCheckDo(t, router, fmt.Sprintf(
-		"/api/v2/configurations/check_stored_connection/%d/%d", storedCheckProject, id,
+		"/api/v2/configurations/check_stored_connection/%s/%d", storedCheckProject.String(), id,
 	)); recorder.Code != http.StatusBadRequest {
 		t.Fatalf("the rejected check answered %d, want %d", recorder.Code, http.StatusBadRequest)
 	}
@@ -386,11 +388,11 @@ func TestAStoredCheckOfAnotherProjectsConfigurationIsNotFound(t *testing.T) {
 	id := saveCredential(t, pool, router, "OpenAI", "sk-only-the-vault-has-this")
 
 	recorder := storedCheckDo(t, router, fmt.Sprintf(
-		"/api/v2/configurations/check_stored_connection/%d/%d", storedCheckOther, id))
+		"/api/v2/configurations/check_stored_connection/%s/%d", storedCheckOther.String(), id))
 
 	if recorder.Code != http.StatusNotFound {
-		t.Fatalf("status = %d, want %d. A credential of project %d must not be checkable "+
-			"through project %d's path.", recorder.Code, http.StatusNotFound,
+		t.Fatalf("status = %d, want %d. A credential of project %v must not be checkable "+
+			"through project %v's path.", recorder.Code, http.StatusNotFound,
 			storedCheckProject, storedCheckOther)
 	}
 	if len(checker.calls) != 0 {
@@ -415,7 +417,7 @@ func TestTheStoredBatchCheckAnswersOneRowPerRequestedIDInOrder(t *testing.T) {
 	second := saveCredential(t, pool, router, "OpenAI Two", "sk-second")
 	var secondUUID string
 	if err := pool.QueryRow(context.Background(), fmt.Sprintf(
-		`SELECT uuid::text FROM p_%d.configuration WHERE id = $1`, storedCheckProject), second).
+		`SELECT uuid::text FROM %s.configuration WHERE id = $1`, schemaOf(storedCheckProject)), second).
 		Scan(&secondUUID); err != nil {
 		t.Fatalf("read the second credential's uuid: %v", err)
 	}
@@ -432,7 +434,7 @@ func TestTheStoredBatchCheckAnswersOneRowPerRequestedIDInOrder(t *testing.T) {
 		t.Fatalf("encode the batch request: %v", err)
 	}
 	request := httptest.NewRequest(http.MethodPost, fmt.Sprintf(
-		"/api/v2/configurations/check_stored_connections/%d", storedCheckProject),
+		"/api/v2/configurations/check_stored_connections/%s", storedCheckProject.String()),
 		strings.NewReader(string(body)))
 	request.Header.Set("Content-Type", "application/json")
 	recorder := httptest.NewRecorder()
@@ -481,7 +483,7 @@ func TestRevalidateFlipsStatusOKWhenTheReferencedCredentialIsDeleted(t *testing.
 	// Direction one. The credential is there, so the row resolves and the
 	// revalidation must say so. Without this half, a route that always
 	// answered false would pass the half below.
-	target := fmt.Sprintf("/api/v2/configurations/revalidate/%d/%d", storedCheckProject, model)
+	target := fmt.Sprintf("/api/v2/configurations/revalidate/%s/%d", storedCheckProject.String(), model)
 	if recorder := storedCheckDo(t, router, target); recorder.Code != http.StatusOK {
 		t.Fatalf("the first revalidation answered %d: %s", recorder.Code, recorder.Body.String())
 	}
@@ -493,7 +495,7 @@ func TestRevalidateFlipsStatusOKWhenTheReferencedCredentialIsDeleted(t *testing.
 	// Direction two. The credential goes away, and nothing re-runs admission
 	// on its own — which is the gap this route fills.
 	if _, err := pool.Exec(context.Background(), fmt.Sprintf(
-		`DELETE FROM p_%d.configuration WHERE elitea_title = 'OpenAI'`, storedCheckProject)); err != nil {
+		`DELETE FROM %s.configuration WHERE elitea_title = 'OpenAI'`, schemaOf(storedCheckProject))); err != nil {
 		t.Fatalf("delete the referenced credential: %v", err)
 	}
 
@@ -529,7 +531,7 @@ func TestRevalidateLeavesAnUnmanagedRowUntouched(t *testing.T) {
 	before := storedRowSnapshot(t, pool, imported)
 
 	recorder := storedCheckDo(t, router, fmt.Sprintf(
-		"/api/v2/configurations/revalidate/%d/%d", storedCheckProject, imported))
+		"/api/v2/configurations/revalidate/%s/%d", storedCheckProject.String(), imported))
 
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d: %s", recorder.Code, recorder.Body.String())
@@ -557,7 +559,7 @@ func TestRevalidateWritesNoFieldOfTheRow(t *testing.T) {
 
 	before := storedRowFields(t, pool, model)
 	if recorder := storedCheckDo(t, router, fmt.Sprintf(
-		"/api/v2/configurations/revalidate/%d/%d", storedCheckProject, model,
+		"/api/v2/configurations/revalidate/%s/%d", storedCheckProject.String(), model,
 	)); recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d: %s", recorder.Code, recorder.Body.String())
 	}
@@ -579,7 +581,7 @@ func TestRevalidateOfAnotherProjectsConfigurationIsNotFound(t *testing.T) {
 	imported := seedModel(t, pool, "imported-model", map[string]any{"name": "imported-model"}, true)
 
 	recorder := storedCheckDo(t, router, fmt.Sprintf(
-		"/api/v2/configurations/revalidate/%d/%d", storedCheckOther, imported))
+		"/api/v2/configurations/revalidate/%s/%d", storedCheckOther.String(), imported))
 
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusNotFound)
@@ -600,7 +602,7 @@ func storedRowSnapshot(t *testing.T, pool *pgxpool.Pool, id int) string {
 		SELECT concat_ws('|', elitea_title, type, section, data::text, meta::text,
 			shared::text, status_ok::text, coalesce(status_logs, ''), source,
 			coalesce(updated_at::text, ''))
-		FROM p_%d.configuration WHERE id = $1`, storedCheckProject), id).Scan(&snapshot); err != nil {
+		FROM %s.configuration WHERE id = $1`, schemaOf(storedCheckProject)), id).Scan(&snapshot); err != nil {
 		t.Fatalf("snapshot row %d: %v", id, err)
 	}
 	return snapshot
@@ -615,7 +617,7 @@ func storedRowFields(t *testing.T, pool *pgxpool.Pool, id int) string {
 		SELECT concat_ws('|', elitea_title, type, section, data::text, meta::text,
 			shared::text, source, coalesce(author_id::text, ''),
 			created_at::text, coalesce(updated_at::text, ''))
-		FROM p_%d.configuration WHERE id = $1`, storedCheckProject), id).Scan(&fields); err != nil {
+		FROM %s.configuration WHERE id = $1`, schemaOf(storedCheckProject)), id).Scan(&fields); err != nil {
 		t.Fatalf("read the fields of row %d: %v", id, err)
 	}
 	return fields
@@ -715,9 +717,9 @@ func TestAPlatformRevalidationWritesStatusOKOnThePublicProjectsRow(t *testing.T)
 	// Direction two: the reference stops redeeming, and nothing re-runs
 	// admission on its own.
 	if _, err := pool.Exec(context.Background(), fmt.Sprintf(
-		`UPDATE p_%d.configuration
+		`UPDATE %s.configuration
 		    SET data = jsonb_set(data, '{api_key}', '"{{secret.0000000000000000000000000000dead}}"')
-		  WHERE id = $1`, storedCheckProject), id); err != nil {
+		  WHERE id = $1`, schemaOf(storedCheckProject)), id); err != nil {
 		t.Fatalf("break the stored secret reference: %v", err)
 	}
 
@@ -774,11 +776,11 @@ func TestThePlatformStoredRoutesRefuseARowThisSurfaceDoesNotOwn(t *testing.T) {
 	// A credential of the OTHER tenant, at an id p_1 does not hold.
 	const foreignID = 777777
 	if _, err := pool.Exec(context.Background(), fmt.Sprintf(`
-		INSERT INTO p_%d.configuration
+		INSERT INTO %s.configuration
 			(id, uuid, project_id, elitea_title, type, section, data, meta, shared,
 			 status_ok, source, created_at, updated_at)
 		VALUES ($1, gen_random_uuid(), $2, 'Tenant OpenAI', 'open_ai', 'ai_credentials',
-			'{}'::jsonb, '{}'::jsonb, true, true, 'user', (now() AT TIME ZONE 'UTC'), (now() AT TIME ZONE 'UTC'))`, storedCheckOther),
+			'{}'::jsonb, '{}'::jsonb, true, true, 'user', (now() AT TIME ZONE 'UTC'), (now() AT TIME ZONE 'UTC'))`, schemaOf(storedCheckOther)),
 		foreignID, storedCheckOther); err != nil {
 		t.Fatalf("seed the other tenant's credential: %v", err)
 	}

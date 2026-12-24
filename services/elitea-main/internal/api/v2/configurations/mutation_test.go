@@ -4,13 +4,14 @@ import (
 	"context"
 	"errors"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
@@ -144,7 +145,7 @@ func TestCurrentConfigurationCreateUsesAuthenticatedAuthorAndReturnsSealedDTO(t 
 	authorID := int32(42)
 	mutator := &currentConfigurationMutatorStub{
 		create: func(_ context.Context, request configurationapp.CurrentConfigurationCreateRequest) (configurationapp.CurrentConfiguration, error) {
-			if request.ProjectID != 7 || request.AuthorID != authorID || request.EliteaTitle != "team_github" ||
+			if request.ProjectID != objectids.ProjectIDFromTestNumber(7) || request.AuthorID != authorID || request.EliteaTitle != "team_github" ||
 				request.Label == nil || *request.Label != label || request.Type != "github" || !request.Shared {
 				t.Fatalf("unexpected create request: %+v", request)
 			}
@@ -152,7 +153,7 @@ func TestCurrentConfigurationCreateUsesAuthenticatedAuthorAndReturnsSealedDTO(t 
 				t.Fatalf("create data was not preserved for the mutation service: %#v", request.Data)
 			}
 			return configurationapp.CurrentConfiguration{
-				ID: 9, UUID: "00000000-0000-4000-8000-000000000009", ProjectID: 7,
+				ID: 9, UUID: "00000000-0000-4000-8000-000000000009", ProjectID: objectids.ProjectIDFromTestNumber(7),
 				EliteaTitle: "team_github", Label: &label, Type: "github", Section: "credentials",
 				Data: map[string]any{"username": "octocat", "password": "{{secret.configuration.9.password}}"},
 				Meta: map[string]any{}, Shared: true, StatusOK: true, Source: "user",
@@ -163,7 +164,7 @@ func TestCurrentConfigurationCreateUsesAuthenticatedAuthorAndReturnsSealedDTO(t 
 	permissionCalls := 0
 	permissions := permissionResolverFunc(func(_ context.Context, user auth.User, mode, projectID string) (auth.PermissionResolution, error) {
 		permissionCalls++
-		if user.UserID != "11" || mode != auth.PermissionModeDefault || projectID != "7" {
+		if user.UserID != "11" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 			t.Fatalf("permission input user=%+v mode=%q project=%q", user, mode, projectID)
 		}
 		return auth.PermissionResolution{UserID: int64(authorID), Permissions: []string{handler.CurrentConfigurationCreatePermission}}, nil
@@ -210,7 +211,7 @@ func TestCurrentConfigurationCreatePreservesCurrentNullableLabel(t *testing.T) {
 						t.Fatalf("label = %q, want nil", *request.Label)
 					}
 					return configurationapp.CurrentConfiguration{
-						ID: 9, UUID: "00000000-0000-4000-8000-000000000009", ProjectID: 7,
+						ID: 9, UUID: "00000000-0000-4000-8000-000000000009", ProjectID: objectids.ProjectIDFromTestNumber(7),
 						EliteaTitle: "team_github", Type: "github", Section: "credentials",
 						Data: map[string]any{}, Meta: map[string]any{}, Source: "user",
 						CreatedAt: time.Date(2026, time.July, 22, 12, 0, 0, 0, time.UTC),
@@ -237,7 +238,7 @@ func TestCurrentConfigurationCreatePreservesCurrentNullableLabel(t *testing.T) {
 func TestCurrentConfigurationUpdatePreservesPublicFieldPresence(t *testing.T) {
 	mutator := &currentConfigurationMutatorStub{
 		update: func(_ context.Context, request configurationapp.CurrentConfigurationUpdateRequest) (configurationapp.CurrentConfiguration, error) {
-			if request.ProjectID != 7 || request.ConfigurationID != 9 || request.AuthorID != 42 {
+			if request.ProjectID != objectids.ProjectIDFromTestNumber(7) || request.ConfigurationID != 9 || request.AuthorID != 42 {
 				t.Fatalf("unexpected trusted identities: %+v", request)
 			}
 			if request.EliteaTitle != nil || !request.LabelSet || request.Label != nil ||
@@ -246,7 +247,7 @@ func TestCurrentConfigurationUpdatePreservesPublicFieldPresence(t *testing.T) {
 				t.Fatalf("PUT presence was not preserved: %+v", request)
 			}
 			return configurationapp.CurrentConfiguration{
-				ID: 9, UUID: "00000000-0000-4000-8000-000000000009", ProjectID: 7,
+				ID: 9, UUID: "00000000-0000-4000-8000-000000000009", ProjectID: objectids.ProjectIDFromTestNumber(7),
 				EliteaTitle: "team_github", Type: "github", Section: "credentials",
 				Data: map[string]any{"password": "{{secret.configuration.9.password}}"},
 				Meta: map[string]any{}, Source: "user", CreatedAt: time.Date(2026, time.July, 22, 12, 0, 0, 0, time.UTC),
@@ -276,7 +277,7 @@ func TestCurrentConfigurationUpdatePreservesPublicFieldPresence(t *testing.T) {
 func TestCurrentConfigurationDeleteReturnsExactNoContentContract(t *testing.T) {
 	mutator := &currentConfigurationMutatorStub{
 		delete: func(_ context.Context, request configurationapp.CurrentConfigurationDeleteRequest) error {
-			if request.ProjectID != 7 || request.ConfigurationID != 9 || request.AuthorID != 42 {
+			if request.ProjectID != objectids.ProjectIDFromTestNumber(7) || request.ConfigurationID != 9 || request.AuthorID != 42 {
 				t.Fatalf("unexpected delete request: %+v", request)
 			}
 			return nil
@@ -504,7 +505,7 @@ func newCurrentConfigurationMutationRoute(
 
 func allowCurrentMutationPermission(permission string, userID int64) auth.PermissionResolver {
 	return permissionResolverFunc(func(_ context.Context, _ auth.User, mode, projectID string) (auth.PermissionResolution, error) {
-		if mode != auth.PermissionModeDefault || projectID != "7" {
+		if mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 			return auth.PermissionResolution{}, errors.New("unexpected permission scope")
 		}
 		return auth.PermissionResolution{UserID: userID, Permissions: []string{permission}}, nil

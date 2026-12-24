@@ -26,6 +26,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -34,7 +35,7 @@ import (
 // providerHandler builds a handler carrying the REAL pinned catalogue, because
 // the catalogue is what decides which types this surface admits.
 func providerHandler() *Handler {
-	return NewHandler(nil, WithPublicProjectID(1))
+	return NewHandler(nil, WithPublicProjectID(objectids.ProjectIDFromTestNumber(1)))
 }
 
 // providerRequest builds a request carrying a chi route context, as the router
@@ -488,7 +489,7 @@ func TestANonStringSecretIsNotStringifiedOnItsWayOut(t *testing.T) {
 // discriminate exactly what this test is about — 404 means the path never
 // reached the handler, 503 means it did.
 func TestTheMountedSurfaceAnswersThePathsTheClientCalls(t *testing.T) {
-	handler := &Handler{publicProjectID: 1}
+	handler := &Handler{publicProjectID: objectids.ProjectIDFromTestNumber(1)}
 
 	root := chi.NewRouter()
 	root.Route("/gateway", func(r chi.Router) {
@@ -709,7 +710,7 @@ func TestTheStoredProviderRoutesTakeTheManageGate(t *testing.T) {
 		} {
 			t.Run(target+" "+name, func(t *testing.T) {
 				router := gatedProviderRouter(t,
-					&Handler{publicProjectID: 1}, governanceResolver(t, test.granted...))
+					&Handler{publicProjectID: objectids.ProjectIDFromTestNumber(1)}, governanceResolver(t, test.granted...))
 
 				recorder := httptest.NewRecorder()
 				router.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, target, nil))
@@ -766,7 +767,7 @@ func TestTheStoredProviderRoutesRefuseWithNoPublicProject(t *testing.T) {
 func TestAFailedSectionReadIsNotReportedAsADeletedCredential(t *testing.T) {
 	// A closed pool fails every statement, which is what a saturated one looks
 	// like from the fence.
-	handler := NewHandler(revalidateClosedPool(t), WithPublicProjectID(1))
+	handler := NewHandler(revalidateClosedPool(t), WithPublicProjectID(objectids.ProjectIDFromTestNumber(1)))
 	router := chi.NewRouter()
 	router.Route("/gateway", func(r chi.Router) {
 		r.Mount("/providers", handler.GlobalProviderRoutes(openCatalogueGates))

@@ -21,6 +21,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 /* ── fakes ─────────────────────────────────────────────────────────────── */
@@ -132,8 +134,8 @@ func TestAStoredSealedCredentialIsCheckedWithTheRedeemedSecret(t *testing.T) {
 		t.Fatalf("the resolver was called %d times, want 1", len(resolver.requests))
 	}
 	request := resolver.requests[0]
-	if request.ProjectID != 7 {
-		t.Fatalf("resolved against project %d, want 7 (the {projectID} the schema was built from)",
+	if request.ProjectID != objectids.ProjectIDFromTestNumber(7) {
+		t.Fatalf("resolved against project %v, want 7 (the {projectID} the schema was built from)",
 			request.ProjectID)
 	}
 	if request.AuthorID == nil || *request.AuthorID != 4964 {

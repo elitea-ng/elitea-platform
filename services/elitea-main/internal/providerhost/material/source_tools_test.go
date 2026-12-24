@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -35,7 +36,7 @@ func (f *fakeGrants) AdmitsSourceTool(_ context.Context, projectID objectids.Pro
 	if f.err != nil {
 		return false, f.err
 	}
-	return projectID == 42 && userID == 11 && tokenID == 900 && toolkitID == 101 &&
+	return projectID == objectids.ProjectIDFromTestNumber(42) && userID == 11 && tokenID == 900 && toolkitID == objectids.ToolkitIDFromTestNumber(101) &&
 		provider == "inventory" && tool == "investigate", nil
 }
 
@@ -74,7 +75,7 @@ const engineBody = `{"request_id":"investigate-101-get_issue","tool_name":"get_i
 
 func callbackUser() auth.User {
 	bound := int64(42)
-	return auth.User{ID: "11", UserID: "11", TokenID: "900", AuthType: "token", TokenProjectID: new(objectids.ProjectIDFromInt64(bound))}
+	return auth.User{ID: "11", UserID: "11", TokenID: "900", AuthType: "token", TokenProjectID: new(objectids.ProjectIDFromTestNumber(uint64(bound)))}
 }
 
 func serve(t *testing.T, handler http.Handler, path, body string, user *auth.User) *httptest.ResponseRecorder {
@@ -92,7 +93,7 @@ func TestTheInvestigateGrantPassesWithExecuteAndKeepsTheBody(t *testing.T) {
 	grants := &fakeGrants{}
 	user := callbackUser()
 	response := serve(t, gate(grants, "tool.execute"),
-		"/test_tool/prompt_lib/42/101", engineBody, &user)
+		"/test_tool/prompt_lib/00000000-0000-0000-0000-000000000042/00000000-0000-0000-0000-000000000101", engineBody, &user)
 	if response.Code != http.StatusOK || response.Header().Get("X-Gate") != "tool.execute" {
 		t.Fatalf("want the execute gate to admit, got %d %q: %s",
 			response.Code, response.Header().Get("X-Gate"), response.Body.String())
@@ -107,7 +108,7 @@ func TestTheInvestigateGrantPassesWithExecuteAndKeepsTheBody(t *testing.T) {
 
 func TestTheInvestigateGrantStillNeedsExecute(t *testing.T) {
 	user := callbackUser()
-	response := serve(t, gate(&fakeGrants{}), "/test_tool/prompt_lib/42/101", engineBody, &user)
+	response := serve(t, gate(&fakeGrants{}), "/test_tool/prompt_lib/00000000-0000-0000-0000-000000000042/00000000-0000-0000-0000-000000000101", engineBody, &user)
 	if response.Code != http.StatusForbidden || response.Body.String() != "denied by tool.execute" {
 		t.Fatalf("a grant without execute must be refused by execute, got %d: %s",
 			response.Code, response.Body.String())
@@ -123,7 +124,7 @@ func TestEverythingElseTakesThePatchGate(t *testing.T) {
 	native.NativeClientID = "desktop"
 	boundElsewhere := callbackUser()
 	other := int64(43)
-	boundElsewhere.TokenProjectID = new(objectids.ProjectIDFromInt64(other))
+	boundElsewhere.TokenProjectID = new(objectids.ProjectIDFromTestNumber(uint64(other)))
 	write := strings.Replace(engineBody, `"get_issue"`, `"create_issue"`, 1)
 	branchy := strings.Replace(engineBody, `"get_issue"`, `"list_branches_in_repo"`, 1)
 	padded := strings.Replace(engineBody, `"get_issue"`, `"  delete_file  "`, 1)
@@ -151,30 +152,30 @@ func TestEverythingElseTakesThePatchGate(t *testing.T) {
 		path string
 		body string
 	}{
-		"a session":                          {&session, "/test_tool/prompt_lib/42/101", engineBody},
-		"a plain PAT":                        {&pat, "/test_tool/prompt_lib/42/101", engineBody},
-		"a native client credential":         {&native, "/test_tool/prompt_lib/42/101", engineBody},
-		"a token bound to another project":   {&boundElsewhere, "/test_tool/prompt_lib/42/101", engineBody},
-		"the callback for another project":   {&callback, "/test_tool/prompt_lib/43/101", engineBody},
-		"a toolkit the grant does not name":  {&callback, "/test_tool/prompt_lib/42/102", engineBody},
-		"a write tool":                       {&callback, "/test_tool/prompt_lib/42/101", write},
-		"a read prefix with a write pattern": {&callback, "/test_tool/prompt_lib/42/101", branchy},
-		"a write tool behind whitespace":     {&callback, "/test_tool/prompt_lib/42/101", padded},
-		"caller-supplied llm_settings":       {&callback, "/test_tool/prompt_lib/42/101", withSettings},
-		"an MCP authorization reference":     {&callback, "/test_tool/prompt_lib/42/101", withMCP},
-		"a case-folded duplicate tool name":  {&callback, "/test_tool/prompt_lib/42/101", shadowed},
-		"a case-folded tool name last":       {&callback, "/test_tool/prompt_lib/42/101", shadowedAfter},
-		"a caller-chosen llm_model":          {&callback, "/test_tool/prompt_lib/42/101", withModel},
-		"a case-folded llm_model":            {&callback, "/test_tool/prompt_lib/42/101", withFoldedModel},
-		"an inline llm_configuration":        {&callback, "/test_tool/prompt_lib/42/101", withConfiguration},
-		"inline mcp_tokens":                  {&callback, "/test_tool/prompt_lib/42/101", withTokens},
-		"a key the engine never sends":       {&callback, "/test_tool/prompt_lib/42/101", withUnknown},
-		"toolkit_config beyond toolkit_id":   {&callback, "/test_tool/prompt_lib/42/101", configExtra},
-		"toolkit_config that is no object":   {&callback, "/test_tool/prompt_lib/42/101", configNotObject},
-		"a body that is an array":            {&callback, "/test_tool/prompt_lib/42/101", `[]`},
-		"a body with no tool_name":           {&callback, "/test_tool/prompt_lib/42/101", `{"request_id":"x"}`},
-		"a body that is not JSON":            {&callback, "/test_tool/prompt_lib/42/101", `{"tool_name":`},
-		"no principal":                       {nil, "/test_tool/prompt_lib/42/101", engineBody},
+		"a session":                          {&session, "/test_tool/prompt_lib/00000000-0000-0000-0000-000000000042/00000000-0000-0000-0000-000000000101", engineBody},
+		"a plain PAT":                        {&pat, "/test_tool/prompt_lib/00000000-0000-0000-0000-000000000042/00000000-0000-0000-0000-000000000101", engineBody},
+		"a native client credential":         {&native, "/test_tool/prompt_lib/00000000-0000-0000-0000-000000000042/00000000-0000-0000-0000-000000000101", engineBody},
+		"a token bound to another project":   {&boundElsewhere, "/test_tool/prompt_lib/00000000-0000-0000-0000-000000000042/00000000-0000-0000-0000-000000000101", engineBody},
+		"the callback for another project":   {&callback, "/test_tool/prompt_lib/00000000-0000-0000-0000-000000000043/00000000-0000-0000-0000-000000000101", engineBody},
+		"a toolkit the grant does not name":  {&callback, "/test_tool/prompt_lib/00000000-0000-0000-0000-000000000042/00000000-0000-0000-0000-000000000102", engineBody},
+		"a write tool":                       {&callback, "/test_tool/prompt_lib/00000000-0000-0000-0000-000000000042/00000000-0000-0000-0000-000000000101", write},
+		"a read prefix with a write pattern": {&callback, "/test_tool/prompt_lib/00000000-0000-0000-0000-000000000042/00000000-0000-0000-0000-000000000101", branchy},
+		"a write tool behind whitespace":     {&callback, "/test_tool/prompt_lib/00000000-0000-0000-0000-000000000042/00000000-0000-0000-0000-000000000101", padded},
+		"caller-supplied llm_settings":       {&callback, "/test_tool/prompt_lib/00000000-0000-0000-0000-000000000042/00000000-0000-0000-0000-000000000101", withSettings},
+		"an MCP authorization reference":     {&callback, "/test_tool/prompt_lib/00000000-0000-0000-0000-000000000042/00000000-0000-0000-0000-000000000101", withMCP},
+		"a case-folded duplicate tool name":  {&callback, "/test_tool/prompt_lib/00000000-0000-0000-0000-000000000042/00000000-0000-0000-0000-000000000101", shadowed},
+		"a case-folded tool name last":       {&callback, "/test_tool/prompt_lib/00000000-0000-0000-0000-000000000042/00000000-0000-0000-0000-000000000101", shadowedAfter},
+		"a caller-chosen llm_model":          {&callback, "/test_tool/prompt_lib/00000000-0000-0000-0000-000000000042/00000000-0000-0000-0000-000000000101", withModel},
+		"a case-folded llm_model":            {&callback, "/test_tool/prompt_lib/00000000-0000-0000-0000-000000000042/00000000-0000-0000-0000-000000000101", withFoldedModel},
+		"an inline llm_configuration":        {&callback, "/test_tool/prompt_lib/00000000-0000-0000-0000-000000000042/00000000-0000-0000-0000-000000000101", withConfiguration},
+		"inline mcp_tokens":                  {&callback, "/test_tool/prompt_lib/00000000-0000-0000-0000-000000000042/00000000-0000-0000-0000-000000000101", withTokens},
+		"a key the engine never sends":       {&callback, "/test_tool/prompt_lib/00000000-0000-0000-0000-000000000042/00000000-0000-0000-0000-000000000101", withUnknown},
+		"toolkit_config beyond toolkit_id":   {&callback, "/test_tool/prompt_lib/00000000-0000-0000-0000-000000000042/00000000-0000-0000-0000-000000000101", configExtra},
+		"toolkit_config that is no object":   {&callback, "/test_tool/prompt_lib/00000000-0000-0000-0000-000000000042/00000000-0000-0000-0000-000000000101", configNotObject},
+		"a body that is an array":            {&callback, "/test_tool/prompt_lib/00000000-0000-0000-0000-000000000042/00000000-0000-0000-0000-000000000101", `[]`},
+		"a body with no tool_name":           {&callback, "/test_tool/prompt_lib/00000000-0000-0000-0000-000000000042/00000000-0000-0000-0000-000000000101", `{"request_id":"x"}`},
+		"a body that is not JSON":            {&callback, "/test_tool/prompt_lib/00000000-0000-0000-0000-000000000042/00000000-0000-0000-0000-000000000101", `{"tool_name":`},
+		"no principal":                       {nil, "/test_tool/prompt_lib/00000000-0000-0000-0000-000000000042/00000000-0000-0000-0000-000000000101", engineBody},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -192,13 +193,13 @@ func TestEverythingElseTakesThePatchGate(t *testing.T) {
 func TestAnExpiredOrUnrecordedGrantAndALookupFailureTakeThePatchGate(t *testing.T) {
 	user := callbackUser()
 	user.TokenID = "902" // a token the store does not admit (expired, another tool, a PAT)
-	response := serve(t, gate(&fakeGrants{}, "tool.execute"), "/test_tool/prompt_lib/42/101", engineBody, &user)
+	response := serve(t, gate(&fakeGrants{}, "tool.execute"), "/test_tool/prompt_lib/00000000-0000-0000-0000-000000000042/00000000-0000-0000-0000-000000000101", engineBody, &user)
 	if response.Code != http.StatusForbidden || response.Body.String() != "denied by tool.patch" {
 		t.Fatalf("an unrecorded token was admitted: %d %s", response.Code, response.Body.String())
 	}
 	failing := &fakeGrants{err: errors.New("database down")}
 	user = callbackUser()
-	response = serve(t, gate(failing, "tool.execute"), "/test_tool/prompt_lib/42/101", engineBody, &user)
+	response = serve(t, gate(failing, "tool.execute"), "/test_tool/prompt_lib/00000000-0000-0000-0000-000000000042/00000000-0000-0000-0000-000000000101", engineBody, &user)
 	if response.Code != http.StatusForbidden || failing.lookups != 1 {
 		t.Fatalf("a failed lookup must fall back to patch: %d (lookups %d)", response.Code, failing.lookups)
 	}
@@ -209,7 +210,7 @@ func TestAnExpiredOrUnrecordedGrantAndALookupFailureTakeThePatchGate(t *testing.
 func TestACallerWithPatchIsUnchanged(t *testing.T) {
 	pat := auth.User{ID: "11", UserID: "11", TokenID: "901", AuthType: "token"}
 	write := strings.Replace(engineBody, `"get_issue"`, `"create_issue"`, 1)
-	response := serve(t, gate(&fakeGrants{}, "tool.patch"), "/test_tool/prompt_lib/42/101", write, &pat)
+	response := serve(t, gate(&fakeGrants{}, "tool.patch"), "/test_tool/prompt_lib/00000000-0000-0000-0000-000000000042/00000000-0000-0000-0000-000000000101", write, &pat)
 	if response.Code != http.StatusOK || response.Header().Get("X-Gate") != "tool.patch" ||
 		response.Body.String() != write {
 		t.Fatalf("a patch holder was disturbed: %d %q %s",
@@ -267,14 +268,14 @@ type countingToolkits struct{ gets int }
 
 func (c *countingToolkits) Get(_ context.Context, _ objectids.ProjectID, id objectids.ToolkitID) (repos.CurrentToolkit, error) {
 	c.gets++
-	if id == 101 {
+	if id == objectids.ToolkitIDFromTestNumber(101) {
 		sources := make([]any, 0, 200)
 		for source := 1; source <= 200; source++ {
-			sources = append(sources, float64(1000+source))
+			sources = append(sources, objectids.ToolkitIDFromTestNumber(uint64(1000+source)).String())
 		}
-		return repos.CurrentToolkit{ID: int32(id.Int64()), Type: "inventory", Settings: map[string]any{"sources": sources}}, nil
+		return repos.CurrentToolkit{ID: id, Type: "inventory", Settings: map[string]any{"sources": sources}}, nil
 	}
-	return repos.CurrentToolkit{ID: int32(id.Int64()), Type: "github"}, nil
+	return repos.CurrentToolkit{ID: id, Type: "github"}, nil
 }
 
 type fakeMinter struct{}
@@ -305,8 +306,8 @@ func TestAGrantReadsAtMostTheCapOfSourceToolkits(t *testing.T) {
 		},
 	}
 	rewrite := rewriter.GrantRewriteFor("investigate", "investigate")("", "investigate")
-	body := `{"configuration":{"application_id":101,"parameters":{}}}`
-	if _, _, err := rewrite(context.Background(), strings.NewReader(body), 42, 11); err != nil {
+	body := `{"configuration":{"application_id":"` + objectids.ToolkitIDFromTestNumber(101).String() + `","parameters":{}}}`
+	if _, _, err := rewrite(context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(42), 11); err != nil {
 		t.Fatalf("rewrite: %v", err)
 	}
 	if toolkits.gets > 65 {
@@ -352,8 +353,8 @@ func TestTheInvestigateGrantSettlesTheChosenModel(t *testing.T) {
 				},
 			}
 			rewrite := rewriter.GrantRewriteFor("investigate", "investigate")("", "investigate")
-			body := `{"configuration":{"application_id":101,"parameters":{"llm_model":"toolkit-model"}},"parameters":` + tc.tool + `}`
-			rewritten, _, err := rewrite(context.Background(), strings.NewReader(body), 42, 11)
+			body := `{"configuration":{"application_id":"00000000-0000-0000-0000-000000000101","parameters":{"llm_model":"toolkit-model"}},"parameters":` + tc.tool + `}`
+			rewritten, _, err := rewrite(context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(42), 11)
 			if tc.wantErr != nil {
 				if !errors.Is(err, tc.wantErr) || grants.grant.TokenUUID != "" {
 					t.Fatalf("err = %v, grant %+v; want %v and no grant", err, grants.grant, tc.wantErr)
@@ -394,9 +395,9 @@ func TestTheInvestigateGrantReadsTheCatalogueOnce(t *testing.T) {
 		},
 	}
 	rewrite := rewriter.GrantRewriteFor("investigate", "investigate")("", "investigate")
-	body := `{"configuration":{"application_id":101,"parameters":{"llm_model":"toolkit-model"}},` +
+	body := `{"configuration":{"application_id":"00000000-0000-0000-0000-000000000101","parameters":{"llm_model":"toolkit-model"}},` +
 		`"parameters":{"llm_model":"chosen"}}`
-	rewritten, _, err := rewrite(context.Background(), strings.NewReader(body), 42, 11)
+	rewritten, _, err := rewrite(context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(42), 11)
 	if err != nil {
 		t.Fatal(err)
 	}

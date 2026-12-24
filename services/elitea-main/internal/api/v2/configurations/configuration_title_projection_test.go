@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // The compat projection must serve the stored title under `elitea_title` as
@@ -18,7 +20,7 @@ import (
 // from the display label.
 func TestConfigurationJSONCarriesEliteaTitleAndName(t *testing.T) {
 	payload, err := json.Marshal(Configuration{
-		ID: 11, ProjectID: 7, Label: "My Prod Key", Name: "internal-key-v1",
+		ID: 11, ProjectID: objectids.ProjectIDFromTestNumber(7), Label: "My Prod Key", Name: "internal-key-v1",
 		Type: "github", Section: "credentials",
 	})
 	if err != nil {

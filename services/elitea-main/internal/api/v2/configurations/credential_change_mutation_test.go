@@ -3,12 +3,12 @@ package configurations_test
 import (
 	"context"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"sync"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
@@ -21,30 +21,30 @@ import (
 type recordedChanges struct {
 	mu     sync.Mutex
 	rows   []string
-	vaults []int64
-	models []int64
+	vaults []objectids.ProjectID
+	models []objectids.ProjectID
 }
 
 func (r *recordedChanges) RowChanged(_ context.Context, owner objectids.ProjectID, configurationID string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.rows = append(r.rows, configurationIDOf(owner.Int64(), configurationID))
+	r.rows = append(r.rows, configurationIDOf(owner, configurationID))
 }
 
 func (r *recordedChanges) VaultChanged(_ context.Context, owner objectids.ProjectID) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.vaults = append(r.vaults, owner.Int64())
+	r.vaults = append(r.vaults, owner)
 }
 
 func (r *recordedChanges) ModelsChanged(_ context.Context, owner objectids.ProjectID) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.models = append(r.models, owner.Int64())
+	r.models = append(r.models, owner)
 }
 
-func configurationIDOf(owner int64, configurationID string) string {
-	return strconv.FormatInt(owner, 10) + "/" + configurationID
+func configurationIDOf(owner objectids.ProjectID, configurationID string) string {
+	return owner.String() + "/" + configurationID
 }
 
 // sectionReader answers one row of a fixed section, so the delete path can
@@ -59,7 +59,7 @@ func (sectionReader) List(
 
 func (r sectionReader) Get(_ context.Context, projectID objectids.ProjectID, id int32) (configurationapp.CurrentConfiguration, error) {
 	return configurationapp.CurrentConfiguration{
-		ID: id, ProjectID: objectids.ProjectIDFromInt64(int64(projectID)), Type: "open_ai", Section: r.section, UUID: r.uuid,
+		ID: id, ProjectID: projectID, Type: "open_ai", Section: r.section, UUID: r.uuid,
 	}, nil
 }
 
@@ -96,7 +96,7 @@ func TestCurrentConfigurationUpdateAnnouncesACredentialRow(t *testing.T) {
 		mutator := &currentConfigurationMutatorStub{
 			update: func(context.Context, configurationapp.CurrentConfigurationUpdateRequest) (configurationapp.CurrentConfiguration, error) {
 				return configurationapp.CurrentConfiguration{
-					ID: 9, UUID: "00000000-0000-4000-8000-000000000009", ProjectID: 7,
+					ID: 9, UUID: "00000000-0000-4000-8000-000000000009", ProjectID: objectids.ProjectIDFromTestNumber(7),
 					EliteaTitle: "openai", Type: "open_ai", Section: tc.section,
 					Data: map[string]any{}, Meta: map[string]any{}, Source: "user",
 				}, nil
@@ -112,10 +112,10 @@ func TestCurrentConfigurationUpdateAnnouncesACredentialRow(t *testing.T) {
 			t.Fatalf("%s: announced rows %v vaults %v models %v, want %d row and %d models",
 				tc.section, changes.rows, changes.vaults, changes.models, tc.want, tc.models)
 		}
-		if tc.models == 1 && changes.models[0] != 7 {
+		if tc.models == 1 && changes.models[0] != objectids.ProjectIDFromTestNumber(7) {
 			t.Fatalf("%s: models change of %v, want project 7", tc.section, changes.models)
 		}
-		if tc.want == 1 && changes.rows[0] != "7/00000000-0000-4000-8000-000000000009" {
+		if tc.want == 1 && changes.rows[0] != objectids.ProjectIDFromTestNumber(7).String()+"/00000000-0000-4000-8000-000000000009" {
 			t.Fatalf("announced %q", changes.rows[0])
 		}
 	}
@@ -151,8 +151,8 @@ func TestCurrentConfigurationDeleteAnnouncesACredentialRowAfterTheDelete(t *test
 	}
 	// A row without a uuid is named by its numeric id, the gateway's
 	// COALESCE(uuid::text, id::text).
-	if len(changes.rows) != 1 || changes.rows[0] != "7/9" {
-		t.Fatalf("announced %v, want 7/9", changes.rows)
+	if len(changes.rows) != 1 || changes.rows[0] != objectids.ProjectIDFromTestNumber(7).String()+"/9" {
+		t.Fatalf("announced %v, want project 7 and row 9", changes.rows)
 	}
 
 	// The delete of a model row announces a models change (issue #3501).
@@ -160,7 +160,7 @@ func TestCurrentConfigurationDeleteAnnouncesACredentialRowAfterTheDelete(t *test
 	route = credentialChangeRoute(t, mutator, sectionReader{section: "llm"}, handler.CurrentConfigurationDeletePermission, models)
 	response = httptest.NewRecorder()
 	route.ServeHTTP(response, currentMutationRequest(http.MethodDelete, "/api/v2/configurations/configuration/7/9", ""))
-	if response.Code != http.StatusNoContent || len(models.models) != 1 || models.models[0] != 7 || len(models.rows) != 0 {
+	if response.Code != http.StatusNoContent || len(models.models) != 1 || models.models[0] != objectids.ProjectIDFromTestNumber(7) || len(models.rows) != 0 {
 		t.Fatalf("model delete: status %d models %v rows %v", response.Code, models.models, models.rows)
 	}
 }

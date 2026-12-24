@@ -34,7 +34,7 @@ func TestPollReplacesTheHopOnGetInvocationOnly(t *testing.T) {
 	if len(polled) != 1 || polled[0].path != "/tools/Wikis/ask/invocations/inv-1" {
 		t.Fatalf("the poll hook saw %+v", polled)
 	}
-	if len(polled) != 1 || polled[0].project != "1" || polled[0].user != "7" {
+	if len(polled) != 1 || polled[0].project != "00000000-0000-0000-0000-000000000001" || polled[0].user != "7" {
 		t.Fatalf("the poll hook was handed %+v, want project 1 user 7", polled)
 	}
 	if len(plain) != 0 {

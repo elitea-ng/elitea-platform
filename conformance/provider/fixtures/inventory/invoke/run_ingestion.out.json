@@ -1,6 +1,6 @@
 {
   "configuration": {
-    "application_id": 7,
+    "application_id": "00000000-0000-0000-0000-000000000007",
     "parameters": {
       "bucket": "kg",
       "embedding_model": "text-embedding-3-small",
@@ -11,7 +11,7 @@
         "execution_id": "callback-token-a",
         "max_tokens": 32000,
         "model_name": "gpt-4o",
-        "organization": "42"
+        "organization": "00000000-0000-0000-0000-000000000042"
       },
       "source": {
         "active_branch": "develop",
@@ -24,22 +24,22 @@
         },
         "name": "acme-widgets",
         "repository": "acme/widgets",
-        "toolkit_id": 101,
+        "toolkit_id": "00000000-0000-0000-0000-000000000101",
         "type": "github"
       },
       "source_configs": {
-        "999": {
+        "00000000-0000-0000-0000-000000000999": {
           "branch": "attacker-chosen"
         }
       },
       "sources": [
-        999
+        "00000000-0000-0000-0000-000000000999"
       ]
     },
-    "project_id": 42
+    "project_id": "00000000-0000-0000-0000-000000000042"
   },
   "parameters": {
     "full_rebuild": false,
-    "toolkit_id": 101
+    "toolkit_id": "00000000-0000-0000-0000-000000000101"
   }
 }

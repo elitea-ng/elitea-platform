@@ -11,13 +11,14 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
@@ -253,16 +254,16 @@ func (f *registryFixture) do(method, path, body string) *httptest.ResponseRecord
 	return response
 }
 
-const listPath = "/api/v2/elitea_core/index_meta/prompt_lib/7/9"
+const listPath = "/api/v2/elitea_core/index_meta/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009"
 
 // The index list: a bare JSON array of {id, metadata, stale}. The client's
 // shape guard (indexesApi.ts getIndexesList) turns anything else into an empty
 // list, which would hide every index.
 func TestRegistryIndexListKeepsTheShapeTheClientReads(t *testing.T) {
 	f := newRegistryFixture(t, registryToolkits{})
-	done := f.store.add(t, 7, 9, "docs", 1, true)
-	running := f.store.add(t, 7, 9, "code", 2, false)
-	f.store.add(t, 7, 8, "other-toolkit", 3, true)
+	done := f.store.add(t, objectids.ProjectIDFromTestNumber(7), objectids.ToolkitIDFromTestNumber(9), "docs", 1, true)
+	running := f.store.add(t, objectids.ProjectIDFromTestNumber(7), objectids.ToolkitIDFromTestNumber(9), "code", 2, false)
+	f.store.add(t, objectids.ProjectIDFromTestNumber(7), objectids.ToolkitIDFromTestNumber(8), "other-toolkit", 3, true)
 
 	response := f.do(http.MethodGet, listPath, "")
 	if response.Code != http.StatusOK {
@@ -290,7 +291,7 @@ func TestRegistryIndexListKeepsTheShapeTheClientReads(t *testing.T) {
 		for key, kind := range map[string]string{
 			"collection": "string", "type": "string", "state": "string",
 			"indexed": "number", "updated": "number", "created_on": "number", "updated_on": "number",
-			"index_configuration": "object", "history": "array", "toolkit_id": "number",
+			"index_configuration": "object", "history": "array", "toolkit_id": "string",
 			"index_generation": "number", "execution_generation": "number",
 			"execution_id": "string", "index_meta_id": "string", "correlation_id": "string",
 		} {
@@ -379,7 +380,7 @@ func TestRegistryIndexListShowsADeadRunWithTheOutcomeItsJobReached(t *testing.T)
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newRegistryFixture(t, registryToolkits{})
-			row := f.store.add(t, 7, 9, "old", 1, false)
+			row := f.store.add(t, objectids.ProjectIDFromTestNumber(7), objectids.ToolkitIDFromTestNumber(9), "old", 1, false)
 			f.store.rows[0].Job = tc.job
 			response := f.do(http.MethodGet, listPath, "")
 			var list []struct {
@@ -402,9 +403,9 @@ func TestRegistryIndexListShowsADeadRunWithTheOutcomeItsJobReached(t *testing.T)
 // dead run lets the schedule start the next one.
 func TestRegistryExactReadGivesTheSchedulerTheEffectiveState(t *testing.T) {
 	f := newRegistryFixture(t, registryToolkits{})
-	f.store.add(t, 7, 9, "nightly", 1, false)
-	request := indexmetaapp.Request{ProjectID: 7, ActorUserID: 11, ToolkitID: 9}
-	toolkit := indexingapp.CurrentToolkitSnapshot{ID: 9, Type: "github", Settings: map[string]any{}}
+	f.store.add(t, objectids.ProjectIDFromTestNumber(7), objectids.ToolkitIDFromTestNumber(9), "nightly", 1, false)
+	request := indexmetaapp.Request{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ToolkitID: objectids.ToolkitIDFromTestNumber(9)}
+	toolkit := indexingapp.CurrentToolkitSnapshot{ID: objectids.ToolkitIDFromTestNumber(9), Type: "github", Settings: map[string]any{}}
 	read := func() string {
 		t.Helper()
 		item, found, err := f.service.FindSnapshot(context.Background(), request, "nightly", toolkit)
@@ -431,7 +432,7 @@ func TestRegistryExactReadGivesTheSchedulerTheEffectiveState(t *testing.T) {
 // not stale no matter how old updated_at is.
 func TestRegistryIndexListShowsALongHealthyRunAsInProgressNotStale(t *testing.T) {
 	f := newRegistryFixture(t, registryToolkits{})
-	f.store.add(t, 7, 9, "long", 1, false)
+	f.store.add(t, objectids.ProjectIDFromTestNumber(7), objectids.ToolkitIDFromTestNumber(9), "long", 1, false)
 	f.store.rows[0].UpdatedAt = time.Now().Add(-48 * time.Hour)
 	response := f.do(http.MethodGet, listPath, "")
 	var list []struct {
@@ -451,7 +452,7 @@ func TestRegistryIndexListOfAMissingToolkitAnswersLikeThePythonPath(t *testing.T
 	response := f.do(http.MethodGet, listPath, "")
 	var body map[string]any
 	if response.Code != http.StatusBadRequest || json.Unmarshal(response.Body.Bytes(), &body) != nil ||
-		!strings.Contains(body["error"].(string), "Toolkit id is missing for toolkit 9") {
+		!strings.Contains(body["error"].(string), "Toolkit id is missing for toolkit 00000000-0000-0000-0000-000000000009") {
 		t.Fatalf("status=%d body=%s", response.Code, response.Body)
 	}
 }
@@ -460,7 +461,7 @@ func TestRegistryIndexListNeverFailsForWantOfAPgvectorConfiguration(t *testing.T
 	// The retired python path answered 400 "PGVector configuration is missing"
 	// for a toolkit without one. The registry's toolkits need none.
 	f := newRegistryFixture(t, registryToolkits{})
-	f.store.add(t, 7, 9, "docs", 1, true)
+	f.store.add(t, objectids.ProjectIDFromTestNumber(7), objectids.ToolkitIDFromTestNumber(9), "docs", 1, true)
 	if response := f.do(http.MethodGet, listPath, ""); response.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", response.Code, response.Body)
 	}
@@ -468,7 +469,7 @@ func TestRegistryIndexListNeverFailsForWantOfAPgvectorConfiguration(t *testing.T
 
 func TestRegistryIndexDeleteTombstonesFreesTheNameAndRemovesTheSchedule(t *testing.T) {
 	f := newRegistryFixture(t, registryToolkits{})
-	row := f.store.add(t, 7, 9, "docs", 1, true)
+	row := f.store.add(t, objectids.ProjectIDFromTestNumber(7), objectids.ToolkitIDFromTestNumber(9), "docs", 1, true)
 
 	response := f.do(http.MethodDelete, listPath+"/"+row.IndexID, `{"is_hidden":true}`)
 	if response.Code != http.StatusOK || strings.TrimSpace(response.Body.String()) != `{"ok":true}` {
@@ -479,7 +480,7 @@ func TestRegistryIndexDeleteTombstonesFreesTheNameAndRemovesTheSchedule(t *testi
 	}
 	// The vector deletion was asked for, with the index's namespace; the hook
 	// deferred, so the tombstone is kept for the sweeper rather than purged.
-	if len(f.vectors.deleted) != 1 || f.vectors.deleted[0] != (indexingapp.IndexVectorNamespace{ProjectID: 7, IndexID: row.IndexID}) {
+	if len(f.vectors.deleted) != 1 || f.vectors.deleted[0] != (indexingapp.IndexVectorNamespace{ProjectID: objectids.ProjectIDFromTestNumber(7), IndexID: row.IndexID}) {
 		t.Fatalf("vector deletions = %+v", f.vectors.deleted)
 	}
 	if len(f.store.dead) != 1 {
@@ -493,7 +494,7 @@ func TestRegistryIndexDeleteTombstonesFreesTheNameAndRemovesTheSchedule(t *testi
 func TestRegistryIndexDeletePurgesTheTombstoneOnceVectorsAreGone(t *testing.T) {
 	f := newRegistryFixture(t, registryToolkits{})
 	f.vectors.err = nil
-	row := f.store.add(t, 7, 9, "docs", 1, true)
+	row := f.store.add(t, objectids.ProjectIDFromTestNumber(7), objectids.ToolkitIDFromTestNumber(9), "docs", 1, true)
 	if response := f.do(http.MethodDelete, listPath+"/"+row.IndexID, ""); response.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", response.Code, response.Body)
 	}
@@ -516,7 +517,7 @@ func TestRegistryIndexDeleteUnknownAndMalformedIdsAre404(t *testing.T) {
 
 func TestRegistryIndexDeleteRefusesARunStillWriting(t *testing.T) {
 	f := newRegistryFixture(t, registryToolkits{})
-	row := f.store.add(t, 7, 9, "busy", 1, false)
+	row := f.store.add(t, objectids.ProjectIDFromTestNumber(7), objectids.ToolkitIDFromTestNumber(9), "busy", 1, false)
 	response := f.do(http.MethodDelete, listPath+"/"+row.IndexID, "")
 	var body map[string]any
 	if response.Code != http.StatusConflict || json.Unmarshal(response.Body.Bytes(), &body) != nil || body["ok"] != false {
@@ -529,7 +530,7 @@ func TestRegistryIndexDeleteRefusesARunStillWriting(t *testing.T) {
 
 func TestRegistryIndexDeleteRefusesALongHealthyRunButClearsADeadOne(t *testing.T) {
 	f := newRegistryFixture(t, registryToolkits{})
-	long := f.store.add(t, 7, 9, "long", 1, false)
+	long := f.store.add(t, objectids.ProjectIDFromTestNumber(7), objectids.ToolkitIDFromTestNumber(9), "long", 1, false)
 	f.store.rows[0].UpdatedAt = time.Now().Add(-48 * time.Hour)
 	if got := f.do(http.MethodDelete, listPath+"/"+long.IndexID, "").Code; got != http.StatusConflict {
 		t.Fatalf("a healthy run with an old updated_at: status = %d, want 409", got)
@@ -545,7 +546,7 @@ func TestRegistryIndexDeleteRefusesALongHealthyRunButClearsADeadOne(t *testing.T
 // settling grace runs out, after which the run is abandoned).
 func TestRegistryIndexDeleteRefusesARunThatIsSettling(t *testing.T) {
 	f := newRegistryFixture(t, registryToolkits{})
-	row := f.store.add(t, 7, 9, "settling", 1, false)
+	row := f.store.add(t, objectids.ProjectIDFromTestNumber(7), objectids.ToolkitIDFromTestNumber(9), "settling", 1, false)
 	now := time.Now().UTC()
 	f.store.rows[0].Job = indexregistryapp.RunJob{Found: true, State: executiondomain.JobSucceeded, DesiredState: "RUNNING", SettledAt: now}
 	f.store.rows[0].ObservedAt = now.Add(time.Minute)
@@ -560,7 +561,7 @@ func TestRegistryIndexDeleteRefusesARunThatIsSettling(t *testing.T) {
 
 func TestRegistryIndexConfigurationSave(t *testing.T) {
 	f := newRegistryFixture(t, registryToolkits{})
-	row := f.store.add(t, 7, 9, "docs", 1, true)
+	row := f.store.add(t, objectids.ProjectIDFromTestNumber(7), objectids.ToolkitIDFromTestNumber(9), "docs", 1, true)
 	path := listPath + "/docs/configuration"
 
 	response := f.do(http.MethodPut, path, `{"index_configuration":{"index_name":"docs","progress_step":50,"fetch_limit":null}}`)

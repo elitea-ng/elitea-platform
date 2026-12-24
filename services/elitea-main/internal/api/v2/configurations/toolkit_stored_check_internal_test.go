@@ -16,6 +16,8 @@ import (
 	"errors"
 	"net/http"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // recordingToolkitChecker records what it was handed and answers a canned
@@ -80,7 +82,7 @@ func TestAStoredToolkitCredentialIsCheckedWithTheRedeemedSecret(t *testing.T) {
 	if checker.types[0] != "github" {
 		t.Fatalf("the checker was called for type %q, want the STORED type", checker.types[0])
 	}
-	if len(resolver.requests) != 1 || resolver.requests[0].ProjectID != 7 {
+	if len(resolver.requests) != 1 || resolver.requests[0].ProjectID != objectids.ProjectIDFromTestNumber(7) {
 		t.Fatalf("the row must be resolved once, against the project the schema was built from: %+v", resolver.requests)
 	}
 }

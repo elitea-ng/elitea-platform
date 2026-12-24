@@ -15,6 +15,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 )
 
@@ -37,7 +38,7 @@ func webProviderUnitDo(t *testing.T, router chi.Router, method, target, body str
 // before any store is read: the handler has no pool here, so a refusal that
 // came after the store would answer 503 instead.
 func TestAShodanWriteIsRefusedWithItsFaultCode(t *testing.T) {
-	router := webProviderUnitRouter(configurations.WithPublicProjectID(1))
+	router := webProviderUnitRouter(configurations.WithPublicProjectID(objectids.ProjectIDFromTestNumber(1)))
 	for _, call := range []struct{ method, target, body string }{
 		{http.MethodPut, "/admin/web-providers/shodan", `{"api_key":"sk-shodan-secret"}`},
 		{http.MethodDelete, "/admin/web-providers/shodan", ""},
@@ -61,7 +62,7 @@ func TestAShodanWriteIsRefusedWithItsFaultCode(t *testing.T) {
 }
 
 func TestAnUnknownWebProviderIsNotFound(t *testing.T) {
-	router := webProviderUnitRouter(configurations.WithPublicProjectID(1))
+	router := webProviderUnitRouter(configurations.WithPublicProjectID(objectids.ProjectIDFromTestNumber(1)))
 	for _, name := range []string{"duckduckgo_instant", "github", "open_ai", "TAVILY"} {
 		recorder := webProviderUnitDo(t, router, http.MethodPut, "/admin/web-providers/"+name, `{"api_key":"k"}`)
 		if recorder.Code != http.StatusNotFound {
@@ -73,7 +74,7 @@ func TestAnUnknownWebProviderIsNotFound(t *testing.T) {
 // A body that is not one literal key is refused before the store, and the
 // refusal does not repeat what was sent.
 func TestAWebProviderKeyMustBeOneLiteralToken(t *testing.T) {
-	router := webProviderUnitRouter(configurations.WithPublicProjectID(1))
+	router := webProviderUnitRouter(configurations.WithPublicProjectID(objectids.ProjectIDFromTestNumber(1)))
 	for name, body := range map[string]string{
 		"empty":            `{"api_key":""}`,
 		"blank":            `{"api_key":"   "}`,
@@ -119,7 +120,7 @@ func TestWebProviderRoutesTakeTheirGates(t *testing.T) {
 		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusForbidden) })
 	}
 	pass := func(next http.Handler) http.Handler { return next }
-	handler := configurations.NewHandler(nil, configurations.WithPublicProjectID(1))
+	handler := configurations.NewHandler(nil, configurations.WithPublicProjectID(objectids.ProjectIDFromTestNumber(1)))
 	r := chi.NewRouter()
 	r.Mount("/w", handler.WebProviderRoutes(configurations.CatalogueGates{View: pass, Manage: deny}))
 

@@ -9,10 +9,11 @@ package configurations_test
 import (
 	"context"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
@@ -42,7 +43,7 @@ func (g grants) resolver() auth.PermissionResolver {
 		switch {
 		case mode == auth.PermissionModeAdministration && projectID == "":
 			return auth.PermissionResolution{UserID: 11, Permissions: g.central}, nil
-		case mode == auth.PermissionModeDefault && projectID == "7" && g.project != nil:
+		case mode == auth.PermissionModeDefault && projectID == "00000000-0000-0000-0000-000000000007" && g.project != nil:
 			return auth.PermissionResolution{UserID: 11, Permissions: g.project}, nil
 		}
 		return auth.PermissionResolution{}, auth.ErrPermissionDenied
@@ -68,7 +69,7 @@ func centralMutationRoute(t *testing.T, g grants, mutator handler.CurrentConfigu
 
 func centralReadRoute(t *testing.T, g grants) http.Handler {
 	t.Helper()
-	route, err := handler.NewCurrentConfigurationReadRoute(centralRows, 1, centralAuth(), g.resolver(),
+	route, err := handler.NewCurrentConfigurationReadRoute(centralRows, objectids.ProjectIDFromTestNumber(1), centralAuth(), g.resolver(),
 		testTracingRule(t, true))
 	if err != nil {
 		t.Fatal(err)
@@ -226,7 +227,7 @@ func (authoredRows) Get(_ context.Context, projectID objectids.ProjectID, id int
 		return configurationapp.CurrentConfiguration{}, configurationapp.ErrCurrentConfigurationNotFound
 	}
 	author := int32(99)
-	return configurationapp.CurrentConfiguration{ID: id, ProjectID: objectids.ProjectIDFromInt64(int64(projectID)),
+	return configurationapp.CurrentConfiguration{ID: id, ProjectID: projectID,
 		Type: configurationapp.CloudExecutorConfigurationType, AuthorID: &author}, nil
 }
 
@@ -236,7 +237,7 @@ func (authoredRows) Get(_ context.Context, projectID objectids.ProjectID, id int
 func TestCentralSettingsReadsSeeUnsharedGuardedRows(t *testing.T) {
 	viewerSeen := new(int32)
 	rows := authoredRows{listViewer: &viewerSeen}
-	route, err := handler.NewCurrentConfigurationReadRoute(rows, 1, centralAuth(),
+	route, err := handler.NewCurrentConfigurationReadRoute(rows, objectids.ProjectIDFromTestNumber(1), centralAuth(),
 		grants{central: []string{adminaccess.ProjectsSettingsManage}}.resolver(), testTracingRule(t, true))
 	if err != nil {
 		t.Fatal(err)

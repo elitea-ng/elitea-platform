@@ -12,6 +12,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -24,7 +25,7 @@ func postModelCheckAs(t *testing.T, handler *Handler, user *auth.User, body stri
 	t.Helper()
 	request := httptest.NewRequest(http.MethodPost, "/check_connection/7/llm_model", strings.NewReader(body))
 	routeContext := chi.NewRouteContext()
-	routeContext.URLParams.Add("projectID", "7")
+	routeContext.URLParams.Add("projectID", "00000000-0000-0000-0000-000000000007")
 	routeContext.URLParams.Add("configType", "llm_model")
 	ctx := context.WithValue(request.Context(), chi.RouteCtxKey, routeContext)
 	if user != nil {
@@ -57,7 +58,7 @@ func savedRow(model string, private bool) storedConfigurationRow {
 
 func withRow(handler *Handler, row storedConfigurationRow, found bool) *Handler {
 	handler.llmModelRow = func(_ context.Context, projectID, configID string) (storedConfigurationRow, bool, error) {
-		if projectID != "7" || configID != "11" {
+		if projectID != "00000000-0000-0000-0000-000000000007" || configID != "11" {
 			return storedConfigurationRow{}, false, nil
 		}
 		return row, found, nil
@@ -185,7 +186,7 @@ func platformCredential() map[string]any {
 func TestLLMModelCheck_PlatformCredentialTestsOnlyAPublishedModel(t *testing.T) {
 	stub := okGateway(t)
 	handler := modelCheckHandler(stub, &recordingStoredResolver{resolved: platformCredential()})
-	handler.publicProjectID = 1
+	handler.publicProjectID = objectids.ProjectIDFromTestNumber(1)
 	var asked []string
 	handler.platformModelExposed = func(_ context.Context, model, title string) (bool, error) {
 		asked = append(asked, model+"|"+title)
@@ -241,7 +242,7 @@ func TestLLMModelCheck_KeylessPlatformCredentialIsSignedAsThePublicProject(t *te
 		t.Run(tc.name, func(t *testing.T) {
 			stub := okGateway(t)
 			handler := modelCheckHandler(stub, &recordingStoredResolver{resolved: tc.resolved})
-			handler.publicProjectID = 1
+			handler.publicProjectID = objectids.ProjectIDFromTestNumber(1)
 			handler.platformModelExposed = func(context.Context, string, string) (bool, error) { return true, nil }
 			if recorder, body := postModelCheck(t, handler, modelCheckForm); recorder.Code != http.StatusOK {
 				t.Fatalf("status %d body %v", recorder.Code, body)
@@ -254,7 +255,7 @@ func TestLLMModelCheck_KeylessPlatformCredentialIsSignedAsThePublicProject(t *te
 	// The unpublished-model refusal still runs first for the keyless row.
 	stub := okGateway(t)
 	handler := modelCheckHandler(stub, &recordingStoredResolver{resolved: keyless})
-	handler.publicProjectID = 1
+	handler.publicProjectID = objectids.ProjectIDFromTestNumber(1)
 	handler.platformModelExposed = func(context.Context, string, string) (bool, error) { return false, nil }
 	if recorder, _ := postModelCheck(t, handler, modelCheckForm); recorder.Code != http.StatusBadRequest || stub.hits.Load() != 0 {
 		t.Fatalf("status %d, gateway hits %d: an unpublished model reached the keyless probe", recorder.Code, stub.hits.Load())
@@ -263,7 +264,7 @@ func TestLLMModelCheck_KeylessPlatformCredentialIsSignedAsThePublicProject(t *te
 
 func TestLLMModelCheck_ProjectCredentialIsNotAPlatformCredential(t *testing.T) {
 	handler := modelCheckHandler(okGateway(t), &recordingStoredResolver{resolved: resolvedOpenAICredential()})
-	handler.publicProjectID = 1
+	handler.publicProjectID = objectids.ProjectIDFromTestNumber(1)
 	handler.platformModelExposed = func(context.Context, string, string) (bool, error) {
 		t.Fatal("a project credential must not be checked against the platform models")
 		return false, nil
