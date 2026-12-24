@@ -376,10 +376,10 @@ type Config struct {
 	// caller's own rows, so a platform-published model and its credential
 	// resolve for every project (issue #316).
 	//
-	// The zero value means UNSET, and unset disables the second scope completely: the gateway
-	// then reads p_{caller} only, exactly as it did before. This default is
-	// deliberate — an id naming a schema that does not exist would make every
-	// credential read fail, so an operator opts in.
+	// The zero value means UNSET. The gateway then asks elitea-main for the
+	// public project at its start (ResolvePublicProject): the first project,
+	// unless elitea-main names another one. Both services read one meaning of
+	// an empty setting.
 	//
 	// This is operator configuration, NOT request data. It must never come from
 	// a header: the value selects a second schema to read, so a request-supplied

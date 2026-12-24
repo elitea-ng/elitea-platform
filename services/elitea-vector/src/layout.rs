@@ -302,7 +302,7 @@ pub fn source_from_keyword(keyword: &str) -> pb::Source {
 pub fn namespace_uuid(namespace_id: &str) -> Result<Uuid, Status> {
     Uuid::parse_str(namespace_id)
         .ok()
-        .filter(|uuid| uuid.hyphenated().to_string() == namespace_id)
+        .filter(|uuid| uuid.hyphenated().to_string() == namespace_id && !uuid.is_nil())
         .ok_or_else(|| Status::invalid_argument("namespace_id must be a canonical lower-case UUID"))
 }
 
@@ -549,6 +549,7 @@ mod tests {
         assert!(namespace_uuid("0B0F8C1E-6C1A-4D8E-9B1A-2F6D1C3E4A5B").is_err());
         assert!(namespace_uuid("0b0f8c1e6c1a4d8e9b1a2f6d1c3e4a5b").is_err());
         assert!(namespace_uuid("x").is_err());
+        assert!(namespace_uuid("00000000-0000-0000-0000-000000000000").is_err());
     }
 
     #[test]

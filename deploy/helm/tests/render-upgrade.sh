@@ -410,6 +410,14 @@ PY
 refuse "an administrator key without its Secret" "adminExistingSecret is not" --set dbInit.enabled=false --set dbInit.externallyManaged=true --set upgrade.database.adminKey=admin-url
 refuse "an administrator Secret without its key" "upgrade.database.adminKey is required" --set dbInit.enabled=false --set dbInit.externallyManaged=true --set upgrade.database.adminExistingSecret=admin-db
 refuse "network policy on, no API server address" "upgrade.kubernetesApi" --set upgrade.networkPolicy.enabled=true
+# A Job that Kubernetes ends inside its own window leaves the platform stopped.
+if render long_window --set upgrade.window.maxSeconds=200000; then
+  if grep -Eq 'activeDeadlineSeconds: 20[0-9]{4}$' "$WORK/long_window.yaml"; then
+    pass "a long window gives the upgrade Job a longer deadline"
+  else
+    fail "a window of 200000 s does not give the upgrade Job a longer deadline"
+  fi
+fi
 refuse "a window below the floor" "/upgrade/window/maxSeconds" --set upgrade.window.maxSeconds=60
 refuse "keepDays above the ceiling" "/upgrade/keepDays" --set upgrade.keepDays=99999
 refuse "a misspelled upgrade key" "additional properties" --set upgrade.windwo.maxSeconds=7200

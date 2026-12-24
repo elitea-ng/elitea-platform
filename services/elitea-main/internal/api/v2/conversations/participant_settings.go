@@ -196,6 +196,13 @@ func (p Participant) Validate() error {
 	}
 	switch p.EntityName {
 	case "dummy":
+		// The model participant names no object. The reads of a chat take these
+		// two keys as GUIDs, so a value here could break the chat for everyone.
+		for _, key := range []string{"id", "project_id"} {
+			if _, named := p.EntityMeta[key]; named {
+				return fmt.Errorf("dummy participant takes no %s", key)
+			}
+		}
 		return nil
 	case "user":
 		_, err := participantPositiveID(p.EntityMeta["id"])

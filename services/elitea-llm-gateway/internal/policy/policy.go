@@ -114,7 +114,8 @@ func ValidRatePolicy(s string) bool {
 // as matching or as not matching. elitea-main rejects new ones on write.
 type Subject struct {
 	// ProjectID is the Elitea project GUID from X-Elitea-Project-Id. It is
-	// negative when the request carries no resolvable project.
+	// the zero id, which no scope names, when the request carries no
+	// resolvable project.
 	ProjectID objectids.ProjectID
 	// TenantID is the forwarded X-Elitea-Tenant-Id. It is the CEL
 	// `customer_id`. Empty when the edge resolved no tenant.

@@ -139,9 +139,16 @@ func (o *Orchestrator) window(ctx context.Context) error {
 		// A new run would start. It must not when the world changed while this
 		// instance waited: the first window of an upgrade is not repeated by
 		// itself (a returned run is a stop for a person), and a converted
-		// database has no window at all.
-		if latest != nil && (before == nil || before.ID != latest.ID) {
-			return exit(ExitFailed, fmt.Errorf("another instance ran the upgrade while this one waited for the lock (run %s is %s): this one starts nothing; read that run's log, and run the upgrade again if it should be repeated", latest.ID, latest.State))
+		// database has no window at all. A run that was still open when this
+		// instance began to wait, and is over now, was ended by the instance
+		// that held the lock: that is the same stop.
+		if latest != nil && (before == nil || before.ID != latest.ID || before.State.Resumable()) {
+			code := ExitFailed
+			if latest.State == StateReturned {
+				// The code of a returned platform: a Job does not try it again by itself.
+				code = ExitReturned
+			}
+			return exit(code, fmt.Errorf("another instance ran the upgrade while this one waited for the lock (run %s is %s): this one starts nothing; read that run's log, and run the upgrade again if it should be repeated", latest.ID, latest.State))
 		}
 		mode, err := o.d.Mode.Detect(ctx)
 		if err != nil {
@@ -245,8 +252,11 @@ func (r *runner) phaseA() error {
 		"helm_timeout", est.HelmTimeout, "disk_bytes_needed", est.DiskBytes,
 		"copy_stops_at_bytes", est.CopyLimitBytes, "fits_the_bound", est.Window <= d.Bounds.Window)
 	if est.Window > d.Bounds.Window {
-		r.log.Warn("the estimate is longer than the window bound; the run returns if the work does not fit",
-			"estimate", est.Window.Round(time.Second).String(), "bound", d.Bounds.Window.String())
+		// A window that cannot hold the work would stop the platform for its
+		// whole length and then return with nothing done.
+		endSurvey("error")
+		return r.failBeforeWindow("survey", Refusef("the work is estimated at %s and the longest window is %s (upgrade.window.maxSeconds, ELITEA_UPGRADE_WINDOW_MAX_SECONDS). Nothing was stopped. Set it to at least %d, give helm upgrade --timeout %s, and run the upgrade again",
+			est.Window.Round(time.Second), d.Bounds.Window, int64(est.Window/time.Second)+1, est.HelmTimeout))
 	}
 	endSurvey("ok")
 	r.hook(d.Hooks.AfterStep, "survey")

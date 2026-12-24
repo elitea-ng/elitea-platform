@@ -6005,7 +6005,8 @@ main:
     # upgrade.drain) and returns the platform when they run out; a short
     # deadline here would kill the Job in the middle of a window. Give
     # `helm upgrade` a --timeout that fits (the log of the survey step prints
-    # one).
+    # one). The Job gets a longer deadline by itself when upgrade.window and
+    # upgrade.drain need one.
     activeDeadlineSeconds: 86400
     resources:
       requests:

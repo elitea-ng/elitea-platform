@@ -35,10 +35,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	v2projects "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projects"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsvc"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -155,15 +157,30 @@ func runSelfCheck(ctx context.Context, target selfCheckTarget, out io.Writer) (e
 	}
 	var bearer string
 	if needsIdentity() {
-		var cleanup func()
-		bearer, cleanup, err = mintSelfCheckToken(ctx, target)
+		userID, found, err := selfCheckUser(ctx, target.Pool)
 		if err != nil {
 			return err
 		}
-		defer cleanup()
+		if found {
+			token, cleanup, err := mintSelfCheckToken(ctx, target, userID)
+			if err != nil {
+				return err
+			}
+			defer cleanup()
+			bearer = token
+		}
 	}
 	var failed []string
 	for _, call := range selfCheckCalls {
+		if call.token && bearer == "" {
+			// A deployment that nobody has signed in to yet: there is no account
+			// whose answer could be checked, and that is no reason to refuse it.
+			target.Log.Info("self-check call left out: no active account may view a project of its own", "check", call.name)
+			if werr := writeSelfCheckLine(out, selfCheckLine{Check: call.name, OK: true, Detail: "left out: no active account may view a project of its own"}); werr != nil {
+				return werr
+			}
+			continue
+		}
 		detail := runSelfCheckCall(target, call, bearer)
 		line := selfCheckLine{Check: call.name, OK: detail == "", Detail: detail}
 		if werr := writeSelfCheckLine(out, line); werr != nil {
@@ -227,26 +244,78 @@ func bodyHint(body []byte) string {
 }
 
 // selfCheckUserSQL picks the test identity's owner: the lowest-numbered active
-// account that is a person (not the reserved break-glass or system accounts).
+// account that is a person (not the reserved break-glass or system accounts)
+// and may view a project it belongs to. The project list is gated on exactly
+// that (legacyrbac membershipPermissions): an account without a membership is
+// refused with 403 on a healthy server, so it cannot be the test identity. The
+// roles of a project decide by the project's own grants, and by the central
+// grants of the same role name when the project has none.
 const selfCheckUserSQL = `
-SELECT id FROM public.auth_core__user
- WHERE suspended = false
-   AND lower(email) NOT IN ('break-glass@centry.user', 'system@centry.user')
-   AND lower(email) !~ '^system_user_[0-9a-f-]+@centry[.]user$'
- ORDER BY id
+SELECT account.id
+  FROM public.auth_core__user AS account
+ WHERE account.suspended = false
+   AND lower(account.email) NOT IN ('break-glass@centry.user', 'system@centry.user')
+   AND lower(account.email) !~ '^system_user_[0-9a-f-]+@centry[.]user$'
+   AND EXISTS (
+       SELECT 1
+         FROM public.auth_core__project_user_role AS assignment
+         JOIN public.auth_core__project_role AS project_role
+           ON project_role.id = assignment.role_id
+          AND project_role.project_id = assignment.project_id
+         JOIN centry.project AS project
+           ON project.id = assignment.project_id
+          AND project.suspended = false
+        WHERE assignment.user_id = account.id
+          AND (
+              EXISTS (
+                  SELECT 1 FROM public.auth_core__project_role_permission AS own
+                   WHERE own.project_id = project_role.project_id
+                     AND own.role_id = project_role.id
+                     AND own.permission = $1)
+              OR (
+                  NOT EXISTS (
+                      SELECT 1
+                        FROM public.auth_core__project_user_role AS held
+                        JOIN public.auth_core__project_role_permission AS any_grant
+                          ON any_grant.project_id = held.project_id
+                         AND any_grant.role_id = held.role_id
+                       WHERE held.user_id = account.id
+                         AND held.project_id = project_role.project_id)
+                  AND EXISTS (
+                      SELECT 1
+                        FROM public.auth_core__role AS central_role
+                        JOIN public.auth_core__role_permission AS central_grant
+                          ON central_grant.role_id = central_role.id
+                       WHERE central_role.name = project_role.name
+                         AND central_role.mode = 'default'
+                         AND central_grant.permission = $1)
+              )
+          )
+   )
+ ORDER BY account.id
  LIMIT 1`
+
+// selfCheckUser finds the test identity's owner. It answers false when no
+// account qualifies.
+func selfCheckUser(ctx context.Context, pool *pgxpool.Pool) (int32, bool, error) {
+	var userID int32
+	err := pool.QueryRow(ctx, selfCheckUserSQL, v2projects.CurrentProjectListPermission).Scan(&userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, fmt.Errorf("find an account for the self-check: %w", err)
+	}
+	return userID, true, nil
+}
 
 // mintSelfCheckToken makes the test identity and returns the bearer value and a
 // function that removes the row. The secret is never logged.
-func mintSelfCheckToken(ctx context.Context, target selfCheckTarget) (string, func(), error) {
+func mintSelfCheckToken(ctx context.Context, target selfCheckTarget, userID int32) (string, func(), error) {
 	// A token that an earlier check left behind has a secret that nobody holds.
 	// It is removed all the same.
 	if _, err := target.Pool.Exec(ctx, `DELETE FROM public.auth_core__token WHERE name = $1`, selfCheckTokenName); err != nil {
 		return "", nil, fmt.Errorf("remove an earlier self-check token: %w", err)
-	}
-	var userID int32
-	if err := target.Pool.QueryRow(ctx, selfCheckUserSQL).Scan(&userID); err != nil {
-		return "", nil, fmt.Errorf("the self-check needs an active account to act as, and found none: %w", err)
 	}
 	secret, err := authsvc.NewPATv2Secret()
 	if err != nil {

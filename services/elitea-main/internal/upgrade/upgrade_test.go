@@ -729,6 +729,19 @@ func TestAResumeAfterThePurgeDoesNotPurgeAgain(t *testing.T) {
 	require.NoError(t, h.open())
 }
 
+// A window that cannot hold the work would stop the platform for its whole
+// length and return with nothing done: the job refuses before it stops anything.
+func TestAnEstimateLongerThanTheWindowIsRefusedBeforeAnythingStops(t *testing.T) {
+	h := newHarness(t)
+	h.mutate = func(d *upgrade.Deps) { d.Bounds.Window = 5 * time.Minute }
+	err := h.upgrade()
+	exitOf(t, err, upgrade.ExitRefused)
+	require.ErrorContains(t, err, "upgrade.window.maxSeconds")
+	require.ErrorContains(t, err, "Nothing was stopped")
+	require.False(t, h.w.Called("Drain.EnterMaintenance"))
+	require.False(t, h.w.Called("Fence.Stop:1"))
+}
+
 // An instance that waits for the lock must look again when it gets it.
 func TestAnInstanceThatWaitedDoesNotRepeatTheWindowAnotherOneRan(t *testing.T) {
 	h := newHarness(t)
@@ -747,7 +760,29 @@ func TestAnInstanceThatWaitedDoesNotRepeatTheWindowAnotherOneRan(t *testing.T) {
 		_ = holder.Release(context.Background())
 	}()
 	err = h.upgrade()
-	exitOf(t, err, upgrade.ExitFailed)
+	exitOf(t, err, upgrade.ExitReturned)
+	require.ErrorContains(t, err, "another instance")
+	require.False(t, h.w.Called("Fence.Stop:1"), "a second window started by itself")
+	require.Len(t, h.store.Runs(), 1)
+}
+
+// The run was open already when this instance began to wait (two jobs of one
+// upgrade): its end is seen by the state, because the run is the same one.
+func TestAnInstanceThatWaitedOnAnOpenRunDoesNotRepeatItsWindow(t *testing.T) {
+	h := newHarness(t)
+	holder, err := h.store.Acquire(ctxT(t), 0)
+	require.NoError(t, err)
+	_, err = holder.Begin(ctxT(t), "aaaaaaaaaaaa", h.deps().Databases, h.clock.Now())
+	require.NoError(t, err)
+	go func() {
+		time.Sleep(60 * time.Millisecond)
+		if err := holder.Update(context.Background(), func(r *upgrade.Run) { r.State, r.Phase, r.Cause = upgrade.StateReturned, upgrade.PhaseDone, "failed" }); err != nil {
+			t.Error(err)
+		}
+		_ = holder.Release(context.Background())
+	}()
+	err = h.upgrade()
+	exitOf(t, err, upgrade.ExitReturned)
 	require.ErrorContains(t, err, "another instance")
 	require.False(t, h.w.Called("Fence.Stop:1"), "a second window started by itself")
 	require.Len(t, h.store.Runs(), 1)

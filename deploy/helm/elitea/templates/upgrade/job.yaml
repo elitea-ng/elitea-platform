@@ -45,7 +45,11 @@ metadata:
     {{- include "elitea.upgrade.hookAnnotations" (dict "helm" "pre-install,pre-upgrade" "weight" "0" "policy" "before-hook-creation,hook-succeeded" "argo" "PreSync" "argoPolicy" "BeforeHookCreation") | nindent 4 }}
 spec:
   backoffLimit: {{ .Values.main.migrations.backoffLimit }}
-  activeDeadlineSeconds: {{ .Values.main.migrations.activeDeadlineSeconds }}
+  {{- /* The Job must outlive its own bounds: a Job that is killed in the window leaves the platform stopped. */}}
+  {{- $u := .Values.upgrade | default dict }}
+  {{- $window := include "elitea.integer" (dict "field" "upgrade.window.maxSeconds" "value" (dig "window" "maxSeconds" 14400 $u) "min" 600 "max" 604800) | int64 }}
+  {{- $drain := include "elitea.integer" (dict "field" "upgrade.drain.runsSeconds" "value" (dig "drain" "runsSeconds" 600 $u) "min" 0 "max" 86400) | int64 }}
+  activeDeadlineSeconds: {{ max (.Values.main.migrations.activeDeadlineSeconds | int64) (add $window $drain 7200) }}
   # A second pod does not start while the first still terminates: two
   # instances would fight for the run lock.
   podReplacementPolicy: Failed

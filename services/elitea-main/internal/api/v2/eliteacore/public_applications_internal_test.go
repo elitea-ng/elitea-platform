@@ -207,7 +207,7 @@ func TestPublicApplicationsOrderBy(t *testing.T) {
 		"created_at desc": {publicApplicationsFilter{SortBy: "created_at", SortOrder: "desc"}, " ORDER BY a.created_at DESC, a.id DESC"},
 		"name asc":        {publicApplicationsFilter{SortBy: "name", SortOrder: "asc"}, " ORDER BY a.name ASC, a.id DESC"},
 		"likes desc":      {publicApplicationsFilter{SortBy: "likes", SortOrder: "desc"}, " ORDER BY likes DESC, a.id DESC"},
-		"id asc":          {publicApplicationsFilter{SortBy: "id", SortOrder: "asc"}, " ORDER BY a.id ASC, a.id DESC"},
+		"id asc":          {publicApplicationsFilter{SortBy: "id", SortOrder: "asc"}, " ORDER BY a.created_at ASC, a.id DESC"},
 		"unknown key":     {publicApplicationsFilter{SortBy: "nonsense", SortOrder: "desc"}, " ORDER BY a.id DESC, a.id DESC"},
 	}
 	for name, testCase := range cases {

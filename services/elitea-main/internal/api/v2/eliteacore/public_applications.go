@@ -40,7 +40,9 @@ import (
 // that orders by it. The map is the allowlist: a key that is not here is
 // refused. `likes` orders by the output column of the like-count subquery.
 var publicApplicationsSortColumns = map[string]string{
-	"id":         "a.id",
+	// An id is a GUID and has no order of its own: the key keeps its old
+	// meaning, the order in which the agents were made.
+	"id":         "a.created_at",
 	"name":       "a.name",
 	"created_at": "a.created_at",
 	"likes":      "likes",

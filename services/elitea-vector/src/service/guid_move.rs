@@ -462,8 +462,12 @@ fn cursor_of(text: &str) -> Result<Option<PointId>, Status> {
         return Ok(None);
     }
     Uuid::parse_str(text)
+        .ok()
+        .filter(|uuid| uuid.hyphenated().to_string() == text)
         .map(|_| Some(PointId::from(text.to_owned())))
-        .map_err(|_| Status::invalid_argument("cursor must be the next_cursor of an earlier call"))
+        .ok_or_else(|| {
+            Status::invalid_argument("cursor must be the next_cursor of an earlier call")
+        })
 }
 
 #[cfg(test)]
@@ -476,7 +480,12 @@ mod tests {
         let id = "3e3f8c1e-6c1a-4d8e-9b1a-2f6d1c3e4a5e";
         let cursor = cursor_of(id).expect("a point id").expect("some");
         assert_eq!(point_id_text(Some(cursor)), id);
-        for bad in ["x", "12", "3e3f8c1e-6c1a-4d8e-9b1a"] {
+        for bad in [
+            "x",
+            "12",
+            "3e3f8c1e-6c1a-4d8e-9b1a",
+            "3E3F8C1E-6C1A-4D8E-9B1A-2F6D1C3E4A5E",
+        ] {
             assert_eq!(
                 cursor_of(bad).expect_err("not an id").code(),
                 tonic::Code::InvalidArgument,
