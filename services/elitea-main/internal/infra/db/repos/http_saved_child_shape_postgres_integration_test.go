@@ -167,7 +167,7 @@ nodes:
 		ClaimID:         httpWorldClaim,
 		FenceToken:      bytes.Repeat([]byte{0x11}, 32),
 	}
-	rootThread := app.RootGraphThread("1", objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(1), "root-thread")
+	rootThread := app.RootGraphThread(g7Project(1).String(), g7Project(1), g7Project(1), "root-thread")
 	childThread := "m1:item-0"
 	reg := scope.Registration{
 		SchemaVersion: scope.Schema,
@@ -362,7 +362,7 @@ nodes:
 		ClaimID:         httpWorldClaim,
 		FenceToken:      bytes.Repeat([]byte{0x11}, 32),
 	}
-	rootThread := app.RootGraphThread("1", objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(1), "root-thread")
+	rootThread := app.RootGraphThread(g7Project(1).String(), g7Project(1), g7Project(1), "root-thread")
 
 	const concurrency = 8
 	start := make(chan struct{})
@@ -568,7 +568,7 @@ nodes:
 		ClaimID:         httpWorldClaim,
 		FenceToken:      bytes.Repeat([]byte{0x11}, 32),
 	}
-	rootThread := app.RootGraphThread("1", objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(1), "root-thread")
+	rootThread := app.RootGraphThread(g7Project(1).String(), g7Project(1), g7Project(1), "root-thread")
 
 	const iterations = 50
 	var wg sync.WaitGroup

@@ -75,7 +75,7 @@ func (h *terminalHarness) transitions(key, transition string) (n int) {
 func forEachFrameAndDecision(t *testing.T, run func(*testing.T, *terminalHarness, finalFrame, cardDecision)) {
 	for _, frame := range finalFrames {
 		for _, d := range cardDecisions {
-			t.Run(frame.name+"/"+d.name, func(t *testing.T) { run(t, newTerminalHarnessIn(t, auditedProject), frame, d) })
+			t.Run(frame.name+"/"+d.name, func(t *testing.T) { run(t, newTerminalHarness(t), frame, d) })
 		}
 	}
 }
@@ -165,7 +165,7 @@ WHERE execution_id = $1`, h.execution)
 func TestAFinalFrameThatOverlapsAnApprovalTimeoutIsCancelled(t *testing.T) {
 	for _, frame := range finalFrames {
 		t.Run(frame.name, func(t *testing.T) {
-			h := newTerminalHarnessIn(t, auditedProject)
+			h := newTerminalHarness(t)
 			key, expire := h.expiredApproval()
 			project, _ := frame.prepare(h, key)
 			timeoutErr, frameErr := h.overlapResults("elitea_runtime.unattended_approval_actions", expire, project)
@@ -188,7 +188,7 @@ func TestAFinalFrameThatOverlapsAnApprovalTimeoutIsCancelled(t *testing.T) {
 func TestAnApprovalTimeoutAfterTheFinalFrameKeepsTheAnswer(t *testing.T) {
 	for _, frame := range finalFrames {
 		t.Run(frame.name, func(t *testing.T) {
-			h := newTerminalHarnessIn(t, auditedProject)
+			h := newTerminalHarness(t)
 			key, expire := h.expiredApproval()
 			project, settlement := frame.prepare(h, key)
 			h.overlap("p_00000000000000000000000000000001.chat_message_group", project, expire)
@@ -215,7 +215,7 @@ func TestAnApprovalTimeoutAfterTheFinalFrameKeepsTheAnswer(t *testing.T) {
 // A progress frame takes the same locks as a final frame: the second card of
 // a fan-out run can arrive while the person decides the first.
 func TestADecisionAndAProgressFrameThatOverlapBothFinish(t *testing.T) {
-	h := newTerminalHarnessIn(t, auditedProject)
+	h := newTerminalHarness(t)
 	first := h.raise(h.response, "fanout-interrupt-card-v1.json")
 	second, raw := h.card("fanout-interrupt-card-v1.map-ask-user.json", nil)
 	h.overlap("elitea_runtime.execution_interrupts", h.decision(first, cardDecisions[0]), func() error {
@@ -236,7 +236,7 @@ func TestADecisionAndAProgressFrameThatOverlapBothFinish(t *testing.T) {
 // The worker's acknowledgement locks the job and then the card. A new turn
 // closes the same card and then references the job.
 func TestAnAcknowledgementAndANewTurnThatOverlapBothFinish(t *testing.T) {
-	h := newTerminalHarnessIn(t, auditedProject)
+	h := newTerminalHarness(t)
 	key := h.raise(h.response, "fanout-interrupt-card-v1.json")
 	if err := h.decision(key, cardDecisions[0])(); err != nil {
 		t.Fatal(err)
@@ -274,7 +274,7 @@ func TestAnAcknowledgementAndANewTurnThatOverlapBothFinish(t *testing.T) {
 
 // A recovery read locks the job and the answer in one statement.
 func TestADecisionAndARecoveryReadThatOverlapBothFinish(t *testing.T) {
-	h := newTerminalHarnessIn(t, auditedProject)
+	h := newTerminalHarness(t)
 	key := h.raise(h.response, "fanout-interrupt-card-v1.json")
 	h.overlap("elitea_runtime.execution_interrupts", h.decision(key, cardDecisions[0]), func() error {
 		return h.repo.projects.WithinProjectTx(t.Context(), h.project, interruptWriteTx, func(tx sqlExecutor) error {
@@ -306,7 +306,7 @@ WHERE answer.uuid = $1::uuid`, next); err != nil {
 // The worker's steering call locks the job, and its injected message then
 // locks the conversation. A new turn takes the two in the other order.
 func TestASteeringMessageAndANewTurnThatOverlapBothFinish(t *testing.T) {
-	h := newTerminalHarnessIn(t, auditedProject)
+	h := newTerminalHarness(t)
 	key := h.raise(h.response, "fanout-interrupt-card-v1.json")
 	next := h.newResponse()
 	const steering = "22222222-3333-4444-8555-666666666666"
@@ -334,7 +334,7 @@ WHERE steering_id = $1::uuid AND state = 'injected'`, steering)
 // read their decision. The decision gets one answer, before the settlement and
 // after it, and the root pause stays on the answer.
 func TestARootPauseKeepsItsPauseAndRefusesACard(t *testing.T) {
-	h := newTerminalHarnessIn(t, auditedProject)
+	h := newTerminalHarness(t)
 	key := h.raise(h.response, "fanout-interrupt-card-v1.json")
 	frame := h.success(outputapp.AgentExecutionTerminalPausedHITL, "agent_hitl_interrupt", hitlPauseMetadata)
 	if _, err := h.projectSuccess(frame); err != nil {
