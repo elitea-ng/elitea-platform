@@ -89,7 +89,7 @@ func NewStartHandlerWithToolRuns(useCase StartUseCase, toolRuns toolkitrun.UseCa
 func (h *StartHandler) Start(w http.ResponseWriter, r *http.Request) {
 	projectID, ok := positiveCanonicalProject(chi.URLParam(r, "projectID"))
 	if !ok {
-		writeValidationError(w, "project_id", "Input should be a valid integer")
+		writeValidationError(w, "project_id", "Input should be a valid UUID")
 		return
 	}
 	if !strings.EqualFold(r.URL.Query().Get("await_response"), "false") {
