@@ -183,12 +183,12 @@ func (s *CurrentReadToolExecutionService) Wait(
 }
 
 func validExecutionRequest(request ExecuteCurrentReadToolRequest) bool {
-	if request.ProjectID <= 0 || request.ActorID <= 0 || request.ToolkitID <= 0 ||
+	if !request.ProjectID.Valid() || request.ActorID <= 0 || !request.ToolkitID.Valid() ||
 		!validIdentity(request.ToolName) || request.Arguments == nil ||
 		request.IdempotencyKey == "" {
 		return false
 	}
-	projectID := strconv.FormatInt(int64(request.ProjectID), 10)
+	projectID := request.ProjectID.String()
 	actorID := strconv.FormatInt(int64(request.ActorID), 10)
 	return request.Identity.TenantID == projectID &&
 		request.Identity.ResourceProjectID == projectID &&
