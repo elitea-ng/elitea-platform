@@ -38,7 +38,9 @@ export function parseFindings(text) {
     if (!value.path || !value.type || !value.message) {
       throw new Error(`buf finding without path, type or message: ${line.slice(0, 200)}`);
     }
-    findings.push(value);
+    // buf names the file from its working directory: the repository root in CI
+    // (libs/proto/elitea/...), the module root elsewhere (elitea/...).
+    findings.push({ ...value, path: value.path.replace(/^(?:\.\/)?libs\/proto\//, "") });
   }
   return findings;
 }

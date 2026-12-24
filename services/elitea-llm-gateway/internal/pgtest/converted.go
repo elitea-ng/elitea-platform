@@ -105,7 +105,8 @@ func buildTemplateCommand(ctx context.Context) (string, error) {
 		defer func() { _ = os.Remove(partial) }()
 		goTool, err := exec.LookPath("go")
 		if err != nil {
-			goTool = filepath.Join(runtime.GOROOT(), "bin", "go")
+			commandErr = fmt.Errorf("the go command is not on PATH: %w", err)
+			return
 		}
 		command := exec.CommandContext(ctx, goTool, "build", "-o", partial, templateCommand)
 		command.Dir = main

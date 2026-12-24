@@ -78,7 +78,7 @@ func wantCEF(e auditexport.Event) map[string]string {
 		"Signature ID": e.EventType, "Name": e.Signal.Type, "Severity": sev[e.Signal.Severity],
 		"externalId": e.EventID, "cat": e.Signal.Category, "act": e.Action, "outcome": e.Outcome, "suid": e.Actor.ID,
 		"reason": e.Signal.Disposition, "request": e.Signal.API,
-		"cn1": e.Tenant.ProjectID.String(), "cn2": strconv.FormatInt(*e.DeliverySeq, 10), "cs3": e.Chain.Partition,
+		"eliteaProjectId": e.Tenant.ProjectID.String(), "cn2": strconv.FormatInt(*e.DeliverySeq, 10), "cs3": e.Chain.Partition,
 	}
 }
 
@@ -124,7 +124,7 @@ func TestSyslogNGParsesTheSentinelCEFMapping(t *testing.T) {
 				t.Errorf("event %s: %s (%s) parsed as %q, want %q", e.EventID, key, field, g, w)
 			}
 		}
-		for _, label := range [][2]string{{"cn1Label", "projectId"}, {"cn2Label", "deliverySeq"}, {"cs3Label", "chainPartition"}} {
+		for _, label := range [][2]string{{"cn2Label", "deliverySeq"}, {"cs3Label", "chainPartition"}} {
 			if rec["cef.ext."+label[0]] != label[1] {
 				t.Errorf("event %s: %s is %q, want %q", e.EventID, label[0], rec["cef.ext."+label[0]], label[1])
 			}

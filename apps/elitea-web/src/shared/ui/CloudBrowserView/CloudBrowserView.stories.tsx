@@ -11,7 +11,7 @@ const WIDTH = 1280;
 const HEIGHT = 720;
 
 /** A JPEG of a simple page, in the two colours of the theme. */
-async function pagePicture(): Promise<Blob> {
+function pagePicture(): Blob {
   const canvas = document.createElement('canvas');
   canvas.width = WIDTH;
   canvas.height = HEIGHT;
@@ -26,17 +26,14 @@ async function pagePicture(): Promise<Blob> {
   context.font = `28px ${fontFamily}`;
   context.fillText('2 items', 80, 190);
   context.fillRect(80, 240, 360, 72);
-  return new Promise((resolve, reject) => {
-    canvas.toBlob((blob) => {
-      if (blob === null) reject(new Error('no picture'));
-      else resolve(blob);
-    }, 'image/jpeg');
-  });
+  // Not toBlob: the browser encodes that in idle time, which a busy machine may not have for seconds.
+  const base64 = canvas.toDataURL('image/jpeg').split(',')[1] ?? '';
+  return new Blob([Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))], { type: 'image/jpeg' });
 }
 
 /** One frame, as the server sends it: the header, then the picture. */
-async function sendFrame(socket: FakeBrowserViewSocket, seq: number, control: 'agent' | 'user'): Promise<void> {
-  const jpeg = await pagePicture();
+function sendFrame(socket: FakeBrowserViewSocket, seq: number, control: 'agent' | 'user'): void {
+  const jpeg = pagePicture();
   socket.text({
     type: 'frame',
     seq,
@@ -188,9 +185,9 @@ export const WatchingOnly: Story = {
   },
 };
 
-const revoked = fakeStream(async (socket) => {
+const revoked = fakeStream((socket) => {
   socket.hello(true);
-  await sendFrame(socket, 1, 'agent');
+  sendFrame(socket, 1, 'agent');
   socket.text({ type: 'notice', code: 'control_revoked' });
 });
 
@@ -223,9 +220,9 @@ export const AfterTheRun: Story = {
 };
 
 export const Ended: Story = {
-  args: fakeStream(async (socket) => {
+  args: fakeStream((socket) => {
     socket.hello(true);
-    await sendFrame(socket, 1, 'agent');
+    sendFrame(socket, 1, 'agent');
     socket.text({ type: 'end', code: 'wall' });
   }).args,
   play: async ({ canvasElement }) => {

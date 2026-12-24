@@ -50,3 +50,9 @@ test("a listed finding that is gone is stale, not a failure", () => {
 test("buf output that is not JSON is an error", () => {
   assert.throws(() => parseFindings("not json\n"));
 });
+
+test("a finding of a run from the repository root names the same file", () => {
+  const f = dropped(10, "Outer");
+  const line = JSON.stringify({ ...f, path: `libs/proto/${f.path}` });
+  assert.deepEqual(evaluate(parseFindings(line), [f], read), { problems: [], stale: [] });
+});

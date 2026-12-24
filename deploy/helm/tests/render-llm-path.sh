@@ -486,10 +486,14 @@ fi
 helm template --api-versions cert-manager.io/v1 test-release "$MAIN" "${FULL_RENDER[@]}" \
   --set-string platform.aiProjectId=7 >"$WORK/old-number.yaml"
 number_copies="$(distinctProjectIds "$WORK/old-number.yaml")"
-if [ "$number_copies" = "7" ] && [ "$(configValue ELITEA_AI_PROJECT_ID "$WORK/old-number.yaml")" = "7" ]; then
+# Every Deployment is in this render, so read the ConfigMaps (elitea-main) and
+# the containers (the gateway and the SPA) apart.
+number_config="$(yq eval-all 'select(.kind == "ConfigMap") | .data.ELITEA_AI_PROJECT_ID // ""' "$WORK/old-number.yaml" | { grep -xc 7 || true; })"
+number_inline="$(yq eval-all 'select(.kind == "Deployment") | .spec.template.spec.containers[].env[] | select(.name == "ELITEA_AI_PROJECT_ID" or .name == "VITE_PUBLIC_PROJECT_ID") | .value // ""' "$WORK/old-number.yaml" | { grep -xc 7 || true; })"
+if [ "$number_copies" = "7" ] && [ "$number_config" -ge 1 ] && [ "$number_inline" = 0 ]; then
   pass "an old number reaches elitea-main only: the gateway and the SPA get none"
 else
-  fail "an old number rendered these ids: \"$number_copies\" (expected only elitea-main's copy)"
+  fail "an old number rendered these ids: \"$number_copies\" in $number_config ConfigMap(s) and $number_inline container(s) (expected only elitea-main's copy)"
 fi
 
 # The refusals. Each pair below is a deployment that installs cleanly, reports
