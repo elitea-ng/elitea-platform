@@ -290,13 +290,12 @@ describe('EditApplicationTriggersPanel', () => {
 
 /** ADR-0045 decision 9: the agent's trigger can start turns on a handed-off thread instead. */
 describe('EditApplicationTriggersPanel — Runs on a handed-off workspace thread', () => {
-  const THREAD = '6f1c2d3e-4a5b-4c6d-8e7f-901234567890';
+  const THREAD = '00000011-0000-4000-8001-000000000000';
   const LISTING = {
     total: 1,
     rows: [
       {
-        id: '00000011-0000-4000-8001-000000000000',
-        uuid: THREAD,
+        id: THREAD,
         name: 'Alert triage',
         source: 'local_work',
         workspace_executor: 'cloud',

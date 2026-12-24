@@ -76,7 +76,7 @@ function Probe({ starters, isReadOnly, isFetching, applicationId, version, edits
       <button data-testid="select" onClick={() => state.handleSelectVersion({ id: '00000002-0000-4000-8001-000000000000', name: 'v1' })}>
         select
       </button>
-      <button data-testid="saved" onClick={() => state.handleNewVersionSaved({ id: '7' } as ApplicationVersionDetail)}>
+      <button data-testid="saved" onClick={() => state.handleNewVersionSaved({ id: '00000007-0000-4000-8001-000000000000' } as ApplicationVersionDetail)}>
         saved
       </button>
       <button data-testid="deleted" onClick={() => state.versionDelete?.onVersionDeleted()}>
@@ -157,7 +157,7 @@ describe('useEditApplicationVersionControls', () => {
     await userEvent.click(await findByTestId('saved'));
 
     expect(invalidate).toHaveBeenCalledWith({ queryKey: getGetApplicationQueryKey('00000009-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000') });
-    await waitFor(() => expect(router.state.location.pathname).toBe('/agents/my/00000042-0000-4000-8001-000000000000/7'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/agents/my/00000042-0000-4000-8001-000000000000/00000007-0000-4000-8001-000000000000'));
   });
 
   it('withholds "Save As Version" from a read-only viewer', async () => {
@@ -206,7 +206,7 @@ describe('useEditApplicationVersionControls', () => {
 
     await userEvent.click(await findByTestId('saved'));
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/agents/my/00000042-0000-4000-8001-000000000000/7'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/agents/my/00000042-0000-4000-8001-000000000000/00000007-0000-4000-8001-000000000000'));
   });
 
   /** Same disarm on the escape path, where a block strands the user on a version that no longer exists. */

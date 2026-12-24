@@ -20,16 +20,18 @@ import {
   toVersionWriteBody,
 } from './editApplicationMappers';
 
+const G = (n: number): string => `${String(n).padStart(8, '0')}-0000-4000-8001-000000000000`;
+
 describe('toVersionOptions', () => {
-  it("narrows the wire's string ids to numbers so the selector can match the active version", () => {
+  it("keeps the wire's GUID ids as they are so the selector can match the active version", () => {
     const wire: readonly ApplicationVersionSummary[] = [
-      { id: '7', name: 'base', status: 'draft', agent_type: 'classic', created_at: '2026-01-01T00:00:00Z' },
+      { id: G(7), name: 'base', status: 'draft', agent_type: 'classic', created_at: '2026-01-01T00:00:00Z' },
     ];
     expect(toVersionOptions(wire)).toEqual([
       // `is_default` is false, not absent: the wire row above carries no such
       // key, and "this list cannot say" must read as "not the default" rather
       // than leaving the version bar with an undefined to interpret.
-      { id: 7, name: 'base', status: 'draft', created_at: '2026-01-01T00:00:00Z', is_default: false },
+      { id: G(7), name: 'base', status: 'draft', created_at: '2026-01-01T00:00:00Z', is_default: false },
     ]);
   });
 

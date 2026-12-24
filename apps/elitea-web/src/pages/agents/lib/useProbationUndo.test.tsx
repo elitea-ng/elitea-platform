@@ -18,8 +18,8 @@ function wrapper({ children }: { children: ReactNode }) {
   return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
 }
 
-const hired = { id: '7', name: 'Hired', meta: { on_probation: true } } as unknown as Application;
-const own = { id: '8', name: 'Own', meta: {} } as unknown as Application;
+const hired = { id: '00000007-0000-4000-8001-000000000000', name: 'Hired', meta: { on_probation: true } } as unknown as Application;
+const own = { id: '00000008-0000-4000-8001-000000000000', name: 'Own', meta: {} } as unknown as Application;
 
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: '/api/v2' });
@@ -41,7 +41,7 @@ describe('useProbationUndo (#2091)', () => {
         return HttpResponse.json({ id: 41, status: 'undone' });
       }),
     );
-    const { result } = renderHook(() => useProbationUndo('3', [hired, own]), { wrapper });
+    const { result } = renderHook(() => useProbationUndo('00000003-0000-4000-8001-000000000000', [hired, own]), { wrapper });
     await waitFor(() => expect(result.current(hired)).toBeDefined());
     expect(result.current(own)).toBeUndefined();
     result.current(hired)?.();
@@ -56,7 +56,7 @@ describe('useProbationUndo (#2091)', () => {
         return HttpResponse.json({ error: 'forbidden' }, { status: 403 });
       }),
     );
-    const { result } = renderHook(() => useProbationUndo('3', [hired]), { wrapper });
+    const { result } = renderHook(() => useProbationUndo('00000003-0000-4000-8001-000000000000', [hired]), { wrapper });
     await waitFor(() => expect(reads).toBe(1));
     expect(result.current(hired)).toBeUndefined();
   });
@@ -69,7 +69,7 @@ describe('useProbationUndo (#2091)', () => {
         return HttpResponse.json({ rows: [], total: 0 });
       }),
     );
-    const { result } = renderHook(() => useProbationUndo('3', [own]), { wrapper });
+    const { result } = renderHook(() => useProbationUndo('00000003-0000-4000-8001-000000000000', [own]), { wrapper });
     expect(result.current(own)).toBeUndefined();
     expect(reads).toBe(0);
   });

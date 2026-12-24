@@ -100,13 +100,10 @@ function readAuthor(version: ApplicationVersionSummary): EditApplicationVersionO
 
 export function toVersionOptions(versions: readonly ApplicationVersionSummary[]): EditApplicationVersionOption[] {
   return versions.map((version) => ({
-    // `ApplicationVersionSummary.id` is "numeric id serialized as string
-    // (strconv.Itoa)" per the generated schema's own description, while the
-    // selector's option id (and its `applicationVersionId` comparison) is a
-    // number — the same `version.id` narrowing `useEditApplicationForm`
-    // already applies to `activeVersion.id`. Both sides of the "is this the
-    // selected version" check must be the same primitive or the tick never
-    // renders and the trigger falls back to the first option's label.
+    // The id is a GUID in its written form, kept as it is: both sides of the
+    // "is this the selected version" check are the same text (compare with
+    // `sameId`), or the tick never renders and the trigger falls back to the
+    // first option's label.
     id: version.id,
     name: version.name,
     created_at: version.created_at,
