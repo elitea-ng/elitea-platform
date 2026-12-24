@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
+use async_trait::async_trait;
 use reqwest::Method;
 use serde_json::{Map, Value, json};
 use tokio::sync::Mutex;
@@ -16,6 +17,8 @@ use crate::toolkits::families::ado::config::AdoToolkitConfig;
 use crate::toolkits::families::ado::format::{as_dict, python_json_string};
 use crate::toolkits::families::ado::image_defaults::AdoImageDefaults;
 use crate::toolkits::families::ado::inline_images::bounded_described;
+use crate::toolkits::families::ado::projects::list_projects;
+use crate::toolkits::families::ado::toolset::AdoRetarget;
 use crate::toolkits::families::ado::work_items::{
     DEFAULT_SEARCH_FIELDS, FieldDefinition, WORK_ITEMS_API, create_work_item,
     format_work_item_type_fields, get_work_item, id_text, transform_work_item, update_work_item,
@@ -23,6 +26,8 @@ use crate::toolkits::families::ado::work_items::{
 };
 use crate::toolkits::families::attachment_host::AttachmentHost;
 use crate::toolkits::families::python_repr::repr as python_repr;
+
+use super::tools::TOOLKIT_TYPE;
 
 const WIQL_API: &str = "7.1-preview.2";
 const RELATION_TYPES_API: &str = "7.1-preview.2";
@@ -103,6 +108,11 @@ impl AdoBoardsClient {
     pub(crate) fn with_attachments(mut self, attachments: Option<AttachmentHost>) -> Self {
         self.attachments = attachments;
         self
+    }
+
+    /// `list_projects`: the projects of the organization.
+    pub(crate) async fn list_projects(&self) -> Result<Value, AdoClientError> {
+        list_projects(&self.ado).await
     }
 
     /// `search_work_items`: WIQL, then each matched item with the requested
@@ -653,6 +663,33 @@ impl AdoBoardsClient {
             work_item_type,
             &definitions,
         )))
+    }
+}
+
+#[async_trait]
+impl AdoRetarget for AdoBoardsClient {
+    const TOOL_TYPE: &'static str = TOOLKIT_TYPE;
+
+    fn project(&self) -> &str {
+        self.ado.project()
+    }
+
+    /// The same client for another project: the relation types and the field
+    /// definitions of a work item type belong to a project, so the caches
+    /// start empty.
+    async fn retarget(
+        &self,
+        project: &str,
+        _repository: Option<&str>,
+    ) -> Result<Self, AdoClientError> {
+        Ok(Self {
+            ado: self.ado.for_project(project),
+            limit: self.limit,
+            attachments: self.attachments.clone(),
+            images: self.images.clone(),
+            relation_types: Mutex::new(None),
+            type_fields: Mutex::new(BTreeMap::new()),
+        })
     }
 }
 

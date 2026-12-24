@@ -34,7 +34,7 @@ Name the toolkit and select **Create**. It's now available to attach to agents, 
 
 ## Available tools
 
-<Accordion title="Available tools (25)">
+<Accordion title="Available tools (26)">
 
 The category of a tool decides when a run needs human approval to call it. See [Runtime safety](/admin/enterprise-controls/runtime-safety#tool-categories-and-approval-policy).
 
@@ -56,6 +56,7 @@ The category of a tool decides when a run needs human approval to call it. See [
 | Link tests to jira requirement | `write` |
 | Link tests to qtest requirement | `write` |
 | List indexes | `read` |
+| List projects | `read` |
 | Remove index | `delete` |
 | Search by dql | `read` |
 | Search entities by dql | `read` |
@@ -72,7 +73,9 @@ The category of a tool decides when a run needs human approval to call it. See [
 
 In the setting **Allowed Targets**, list the numbers of the qTest projects the toolkit may use. Leave the list empty for no limit.
 
-When the list is not empty, the toolkit's **Project ID** must be on it, or the toolkit is not saved. A call that names another **project_id** is refused with `toolkit.target_not_allowed`; the answer names the default and the list. A call that names no project, on a toolkit with none, is refused with `toolkit.target_required`.
+When the list is not empty, the toolkit's **Project ID** must be on it, or the toolkit is not saved. A call that names another **project_id** is refused with `toolkit.target_not_allowed`; the answer names the default and the list. A call that names no project, on a toolkit with none, is refused with `toolkit.target_required`. A toolkit may be saved with no **Project ID**: every call must then name a **project_id**. Such a toolkit cannot be indexed, because an index reads one project.
+
+**List projects** is a read-only tool that takes no argument. It answers with the projects the credential can see, as `{target, id, name, ...}` entries, and **target** is the project id as text. When **Allowed Targets** is not empty, the answer holds only the projects on the list. At most 1,000 projects are read before the list is applied, so on a very large QTest a listed project may be missing from the answer; name it in the call instead.
 
 The list does not change what the credential can do. It limits where this toolkit sends calls. A toolkit with no list works as it did before.
 

@@ -446,6 +446,23 @@ impl AdoClient {
         self.connection.project()
     }
 
+    /// Whether the client has a project: a request scoped to the project is
+    /// refused without one.
+    #[must_use]
+    pub fn has_project(&self) -> bool {
+        self.connection.has_project()
+    }
+
+    /// The same client for another project of the organization: the same
+    /// transport and credential, the project of a call that names its own.
+    #[must_use]
+    pub fn for_project(&self, project: &str) -> Self {
+        Self {
+            connection: self.connection.with_project(project),
+            transport: Arc::clone(&self.transport),
+        }
+    }
+
     fn url(&self, request: &AdoRequest<'_>) -> Result<Url, AdoClientError> {
         let mut url = self.connection.organization_url().clone();
         {
@@ -454,6 +471,11 @@ impl AdoClient {
                 .map_err(|()| invalid_configuration())?;
             path.pop_if_empty();
             if request.scope == AdoScope::Project {
+                // A toolkit with no project only reaches the organization; a
+                // call names its project before a project route is built.
+                if !self.connection.has_project() {
+                    return Err(invalid_configuration());
+                }
                 path.push(self.connection.project());
             }
             path.push("_apis");

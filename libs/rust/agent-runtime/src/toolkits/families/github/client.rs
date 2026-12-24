@@ -391,6 +391,8 @@ pub(crate) trait GitHubApi: Send + Sync {
         repository: Option<&str>,
         page: GitHubPage,
     ) -> Result<Value, GitHubClientError>;
+
+    async fn list_repositories(&self) -> Result<Value, GitHubClientError>;
 }
 
 /// Selects one of the two immutable branches admitted with the toolkit.
@@ -1042,6 +1044,10 @@ impl GitHubApi for GitHubClient {
         page: GitHubPage,
     ) -> Result<Value, GitHubClientError> {
         self.milestones_page(state, repository, page).await
+    }
+
+    async fn list_repositories(&self) -> Result<Value, GitHubClientError> {
+        self.reachable_repositories().await
     }
 
     async fn list_project_issues(

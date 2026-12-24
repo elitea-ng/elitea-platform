@@ -4,7 +4,7 @@
   "commit": "b3f1d7413019b2ba0d59c44bbcd2b03c0d83abeb",
   "captured": "2026-11-18",
   "method": "args_schema.model_json_schema() of each tool the wrapper's get_available_tools declares (not commented out), imported from the commit's source tree",
-  "why": "Tools the SDK declares that the pinned snapshot (revision b5113a12, 2026-08-07) lacks. S10 #2265. Read by sdk_conformance.rs (merged into the snapshot) and by rust_only_toolkit_tools.json (types), which the Go catalogue merges into the type's argument schemas."
+  "why": "Tools the SDK declares that the pinned snapshot (revision b5113a12, 2026-08-07) lacks. S10 #2265. Read by sdk_conformance.rs (merged into the snapshot) and by rust_only_toolkit_tools.json (types), which the Go catalogue merges into the type's argument schemas. The ado_boards, ado_plans, ado_repos and ado_wiki overrides add the per-call project (and the repository_id of ado_repos) that upstream declares on every tool (#2282, #4584); ado_repos/list_repositories is the SDK's own tool. ado_repos/list_pull_request_files is not listed: the family's native override carries it."
  },
  "types": {
   "bitbucket": {
@@ -347,6 +347,27 @@
      }
     },
     "title": "ListMergeRequestsModel",
+    "type": "object"
+   }
+  },
+  "ado_repos": {
+   "list_repositories": {
+    "properties": {
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "title": "NoInput",
     "type": "object"
    }
   }
@@ -1989,6 +2010,2476 @@
      "pr_number"
     ],
     "title": "GitLabGetPRChanges",
+    "type": "object"
+   }
+  },
+  "ado_boards": {
+   "attach_file_to_work_item": {
+    "properties": {
+     "add_as_comment": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": false,
+      "description": "If True, also add a work item comment containing the inline image/link reference. Default is False.",
+      "title": "Add As Comment"
+     },
+     "comment": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Optional 'comment' attribute stored on the AttachedFile relation itself (a short caption/description of the attachment).",
+      "title": "Comment"
+     },
+     "filename": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Filename to use for the ADO attachment, e.g. 'diagram.png'. If not provided, uses the original filename from the artifact. Should include file extension.",
+      "title": "Filename"
+     },
+     "filepath": {
+      "description": "File path in format /{bucket}/{filename} pointing to the artifact to attach. Any file type is supported (image, PDF, document, etc.). Get this from a file/image generation or upload tool response.",
+      "title": "Filepath",
+      "type": "string"
+     },
+     "inline_field": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Optional HTML-typed work item field reference name (e.g. 'System.Description', 'Microsoft.VSTS.TCM.ReproSteps'). If provided, an <img> tag (for images) or <a> link (for other file types) is appended to that field's current value so the attachment renders inline. Requires the field to accept HTML.",
+      "title": "Inline Field"
+     },
+     "work_item_id": {
+      "description": "ID of the work item to attach the file to",
+      "title": "Work Item Id",
+      "type": "integer"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "required": [
+     "work_item_id",
+     "filepath"
+    ],
+    "title": "ADOAttachFileToWorkItem",
+    "type": "object"
+   },
+   "create_work_item": {
+    "properties": {
+     "wi_type": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": "Task",
+      "description": "Work item type, e.g. 'Task', 'Issue' or  'EPIC'",
+      "title": "Wi Type"
+     },
+     "work_item_json": {
+      "description": "JSON of the work item fields to create in Azure DevOps, i.e.\n                    {\n                       \"fields\":{\n                          \"System.Title\":\"Implement Registration Form Validation\",\n                          \"field2\":\"Value 2\",\n                       }\n                    }\n                    ",
+      "title": "Work Item Json",
+      "type": "string"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "required": [
+     "work_item_json"
+    ],
+    "title": "AzureDevOpsCreateWorkItemModel",
+    "type": "object"
+   },
+   "delete_work_item": {
+    "properties": {
+     "id": {
+      "description": "ID of work item to be deleted",
+      "title": "Id",
+      "type": "integer"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "title": "AzureDevOpsDeleteWorkItemModel",
+    "type": "object"
+   },
+   "get_comments": {
+    "properties": {
+     "expand": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": "none",
+      "description": "The expand parameters for comments. Possible options are { all, none, reactions, renderedText, renderedTextOnly }.",
+      "title": "Expand"
+     },
+     "image_description_prompt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Prompt which is used for image description",
+      "title": "Image Description Prompt"
+     },
+     "include_deleted": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": false,
+      "description": "Specify if the deleted comments should be retrieved",
+      "title": "Include Deleted"
+     },
+     "limit_total": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Max number of total comments to return",
+      "title": "Limit Total"
+     },
+     "order": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Order in which the comments should be returned. Possible options are { asc, desc }",
+      "title": "Order"
+     },
+     "process_images": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": false,
+      "description": "Whether to fetch and analyze images embedded in comment text. When True, each embedded ADO attachment image is described by the configured LLM and the description is inserted next to the image reference in the returned comment content.",
+      "title": "Process Images"
+     },
+     "work_item_id": {
+      "description": "The work item id",
+      "title": "Work Item Id",
+      "type": "integer"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "required": [
+     "work_item_id"
+    ],
+    "title": "ADOGetComments",
+    "type": "object"
+   },
+   "get_image_by_url": {
+    "properties": {
+     "attachment_url": {
+      "description": "Full Azure DevOps work item attachment URL, e.g. https://dev.azure.com/{org}/{project}/_apis/wit/attachments/{guid}?fileName=screen.png — typically the src of an <img> tag or markdown image found in work item fields or comments. Both dev.azure.com and {org}.visualstudio.com URL forms are accepted.",
+      "title": "Attachment Url",
+      "type": "string"
+     },
+     "file_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "File name with extension (e.g. 'screen.png'). Overrides or supplies the fileName query parameter; required when the URL does not contain one.",
+      "title": "File Name"
+     },
+     "prompt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Custom instruction for the image analysis. Defaults to the standard detailed image description prompt.",
+      "title": "Prompt"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "required": [
+     "attachment_url"
+    ],
+    "title": "ADOGetImageByUrl",
+    "type": "object"
+   },
+   "get_relation_types": {
+    "properties": {
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "title": "ADOGetLinkType",
+    "type": "object"
+   },
+   "get_work_item": {
+    "properties": {
+     "as_of": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "AsOf UTC date time string",
+      "title": "As Of"
+     },
+     "expand": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The expand parameters for work item attributes. Possible options are { None, Relations, Fields, Links, All }.",
+      "title": "Expand"
+     },
+     "fields": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Comma-separated list of requested fields",
+      "title": "Fields"
+     },
+     "id": {
+      "description": "The work item id",
+      "title": "Id",
+      "type": "integer"
+     },
+     "image_description_prompt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Prompt which is used for image description",
+      "title": "Image Description Prompt"
+     },
+     "parse_attachments": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": false,
+      "description": "Value that defines is attachment should be parsed.",
+      "title": "Parse Attachments"
+     },
+     "process_images": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": true,
+      "description": "Whether to process images in work item fields and attachments. Set to False to skip image description processing and return raw content.",
+      "title": "Process Images"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "title": "AzureDevOpsGetWorkItemModel",
+    "type": "object"
+   },
+   "get_work_item_type_fields": {
+    "properties": {
+     "force_refresh": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": false,
+      "description": "If True, reload field definitions from Azure DevOps. Use this if project configuration has changed.",
+      "title": "Force Refresh"
+     },
+     "work_item_type": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": "Task",
+      "description": "Work item type to get fields for (e.g., 'Task', 'Bug', 'Test Case', 'Epic'). Default is 'Task'.",
+      "title": "Work Item Type"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "title": "ADOGetWorkItemTypeFields",
+    "type": "object"
+   },
+   "link_work_items": {
+    "properties": {
+     "attributes": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Dict with attributes used for work items linking. Example: `comment`, etc. and syntax 'comment': 'Some linking comment'",
+      "title": "Attributes"
+     },
+     "link_type": {
+      "description": "Link type: System.LinkTypes.Dependency-forward, etc.",
+      "title": "Link Type",
+      "type": "string"
+     },
+     "source_id": {
+      "description": "ID of the work item you plan to add link to",
+      "title": "Source Id",
+      "type": "integer"
+     },
+     "target_id": {
+      "description": "ID of the work item linked to source one",
+      "title": "Target Id",
+      "type": "integer"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "required": [
+     "source_id",
+     "target_id",
+     "link_type"
+    ],
+    "title": "ADOLinkWorkItem",
+    "type": "object"
+   },
+   "link_work_items_to_wiki_page": {
+    "properties": {
+     "page_name": {
+      "description": "Wiki page path to link the work items to",
+      "examples": [
+       "/TargetPage"
+      ],
+      "title": "Page Name",
+      "type": "string"
+     },
+     "wiki_identified": {
+      "description": "Wiki ID or wiki name",
+      "title": "Wiki Identified",
+      "type": "string"
+     },
+     "work_item_ids": {
+      "description": "List of work item IDs to link to the wiki page",
+      "items": {
+       "type": "integer"
+      },
+      "title": "Work Item Ids",
+      "type": "array"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "required": [
+     "work_item_ids",
+     "wiki_identified",
+     "page_name"
+    ],
+    "title": "ADOLinkWorkItemsToWikiPage",
+    "type": "object"
+   },
+   "search_work_items": {
+    "properties": {
+     "fields": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Comma-separated list of requested fields",
+      "title": "Fields"
+     },
+     "limit": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Number of items to return. IMPORTANT: Tool returns all items if limit=-1. If parameter is not provided then the value will be taken from tool configuration.",
+      "title": "Limit"
+     },
+     "query": {
+      "description": "WIQL query for searching Azure DevOps work items",
+      "title": "Query",
+      "type": "string"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "required": [
+     "query"
+    ],
+    "title": "AzureDevOpsSearchModel",
+    "type": "object"
+   },
+   "unlink_work_items_from_wiki_page": {
+    "properties": {
+     "page_name": {
+      "description": "Wiki page path to unlink the work items from",
+      "examples": [
+       "/TargetPage"
+      ],
+      "title": "Page Name",
+      "type": "string"
+     },
+     "wiki_identified": {
+      "description": "Wiki ID or wiki name",
+      "title": "Wiki Identified",
+      "type": "string"
+     },
+     "work_item_ids": {
+      "description": "List of work item IDs to unlink from the wiki page",
+      "items": {
+       "type": "integer"
+      },
+      "title": "Work Item Ids",
+      "type": "array"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "required": [
+     "work_item_ids",
+     "wiki_identified",
+     "page_name"
+    ],
+    "title": "ADOUnlinkWorkItemsFromWikiPage",
+    "type": "object"
+   },
+   "update_work_item": {
+    "properties": {
+     "id": {
+      "description": "ID of work item required to be updated",
+      "title": "Id",
+      "type": "string"
+     },
+     "work_item_json": {
+      "description": "JSON of the work item fields to create in Azure DevOps, i.e.\n                    {\n                       \"fields\":{\n                          \"System.Title\":\"Implement Registration Form Validation\",\n                          \"field2\":\"Value 2\",\n                       }\n                    }\n                    ",
+      "title": "Work Item Json",
+      "type": "string"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "required": [
+     "id",
+     "work_item_json"
+    ],
+    "title": "AzureDevOpsUpdateWorkItemModel",
+    "type": "object"
+   }
+  },
+  "ado_plans": {
+   "add_test_case": {
+    "properties": {
+     "plan_id": {
+      "description": "ID of the test plan to which test cases are to be added",
+      "title": "Plan Id",
+      "type": "integer"
+     },
+     "suite_id": {
+      "description": "ID of the test suite to which test cases are to be added",
+      "title": "Suite Id",
+      "type": "integer"
+     },
+     "suite_test_case_create_update_parameters": {
+      "description": "JSON array of the suite test case create update parameters. Example: \"[{\"work_item\":{\"id\":\"23\"}}]\"",
+      "title": "Suite Test Case Create Update Parameters",
+      "type": "string"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "required": [
+     "suite_test_case_create_update_parameters",
+     "plan_id",
+     "suite_id"
+    ],
+    "title": "TestCaseAddModel",
+    "type": "object"
+   },
+   "create_test_case": {
+    "properties": {
+     "additional_fields": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "JSON string of additional custom fields as key-value pairs. Example: '{\"SDLC\": \"Development\", \"Priority\": \"High\"}'. Use get_all_test_case_fields_for_project to discover required fields.",
+      "title": "Additional Fields"
+     },
+     "description": {
+      "description": "Test case description",
+      "title": "Description",
+      "type": "string"
+     },
+     "plan_id": {
+      "description": "ID of the test plan to which test cases are to be added",
+      "title": "Plan Id",
+      "type": "integer"
+     },
+     "suite_id": {
+      "description": "ID of the test suite to which test cases are to be added",
+      "title": "Suite Id",
+      "type": "integer"
+     },
+     "test_steps": {
+      "description": "Json or XML array string with test steps. \n    Json example: [{\"stepNumber\": 1, \"action\": \"Some action\", \"expectedResult\": \"Some expectation\"},...]\n    XML example: \n    <Steps>\n    <Step>\n      <StepNumber>1</StepNumber>\n      <Action>Some action</Action>\n      <ExpectedResult>Some expectation</ExpectedResult>\n    </Step>\n    ...\n    </Steps>\n    ",
+      "title": "Test Steps",
+      "type": "string"
+     },
+     "test_steps_format": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": "json",
+      "description": "Format of provided test steps. Possible values: json, xml",
+      "title": "Test Steps Format"
+     },
+     "title": {
+      "description": "Test case title",
+      "title": "Title",
+      "type": "string"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "required": [
+     "plan_id",
+     "suite_id",
+     "title",
+     "description",
+     "test_steps"
+    ],
+    "title": "TestCaseCreateModel",
+    "type": "object"
+   },
+   "create_test_cases": {
+    "properties": {
+     "create_test_cases_parameters": {
+      "description": "Json array where each object is separate test case to be created.\n    Input format:\n    [\n        {\n            plan_id: str\n            suite_id: str\n            title: str\n            description: str\n            test_steps: str\n            test_steps_format: str\n            additional_fields: str (optional)\n        }\n        ...\n    ]\n    Where:\n    plan_id - ID of the test plan to which test cases are to be added;\n    suite_id - ID of the test suite to which test cases are to be added\n    title - Test case title;\n    description - Test case description;\n    test_steps - Json or XML array string with test steps. \n    Json example: [{\"stepNumber\": 1, \"action\": \"Some action\", \"expectedResult\": \"Some expectation\"},...]\n    XML example: \n    <Steps>\n    <Step>\n      <StepNumber>1</StepNumber>\n      <Action>Some action</Action>\n      <ExpectedResult>Some expectation</ExpectedResult>\n    </Step>\n    ...\n    </Steps>\n    \n    test_steps_format - Format of provided test steps. Possible values: json, xml\n    additional_fields - (Optional) JSON string of additional custom fields as key-value pairs. Example: '{\"SDLC\": \"Development\", \"Priority\": \"High\"}'\n    ",
+      "title": "Create Test Cases Parameters",
+      "type": "string"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "required": [
+     "create_test_cases_parameters"
+    ],
+    "title": "TestCasesCreateModel",
+    "type": "object"
+   },
+   "create_test_plan": {
+    "properties": {
+     "test_plan_create_params": {
+      "description": "JSON of the test plan create parameters",
+      "title": "Test Plan Create Params",
+      "type": "string"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "required": [
+     "test_plan_create_params"
+    ],
+    "title": "TestPlanCreateModel",
+    "type": "object"
+   },
+   "create_test_suite": {
+    "properties": {
+     "plan_id": {
+      "description": "ID of the test plan that contains the suites",
+      "title": "Plan Id",
+      "type": "integer"
+     },
+     "test_suite_create_params": {
+      "description": "JSON of the test suite create parameters.\n    test_suite_create_params model:\n    {\n        'default_configurations': '[TestConfigurationReference]',\n        'default_testers': '[IdentityRef]',\n        'inherit_default_configurations': 'bool',\n        'name': 'str',\n        'parent_suite': '[TestSuiteReference]',\n        'query_string':'str',\n        'requirement_id':'int',\n        'suite_type': 'object'\n    }\n    default_configurations model:\n    {\n        'id':'int',\n        'name':'str'\n    }\n    default_testers model:\n    {\n        '_links':'dict',\n        'descriptor':'str',\n        'display_name':'str',\n        'url':'str',\n        'directory_alias':'str',\n        'id':'str',\n        'image_url':'str',\n        'inactive':'bool',\n        'is_aad_identity':'bool',\n        'is_container':'bool',\n        'is_deleted_in_origin':'bool',\n        'profile_url':'str',\n        'unique_name':'str'\n    }\n    parent_suite model:\n    {\n        'id':'int',\n        'name':'str'\n    }\n    ",
+      "title": "Test Suite Create Params",
+      "type": "string"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "required": [
+     "test_suite_create_params",
+     "plan_id"
+    ],
+    "title": "TestSuiteCreateModel",
+    "type": "object"
+   },
+   "delete_test_plan": {
+    "properties": {
+     "plan_id": {
+      "description": "ID of the test plan to be deleted",
+      "title": "Plan Id",
+      "type": "integer"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "required": [
+     "plan_id"
+    ],
+    "title": "TestPlanDeleteModel",
+    "type": "object"
+   },
+   "delete_test_suite": {
+    "properties": {
+     "plan_id": {
+      "description": "ID of the test plan that contains the suite",
+      "title": "Plan Id",
+      "type": "integer"
+     },
+     "suite_id": {
+      "description": "ID of the test suite to delete",
+      "title": "Suite Id",
+      "type": "integer"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "required": [
+     "plan_id",
+     "suite_id"
+    ],
+    "title": "TestSuiteDeleteModel",
+    "type": "object"
+   },
+   "get_all_test_case_fields_for_project": {
+    "properties": {
+     "force_refresh": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": false,
+      "description": "If True, reload field definitions from Azure DevOps API. Use this if project configuration has changed.",
+      "title": "Force Refresh"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "title": "GetAllTestCaseFieldsModel",
+    "type": "object"
+   },
+   "get_test_case": {
+    "properties": {
+     "fields": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "List of specific work item field names to return. If not provided, all fields are returned. Example: ['System.Title', 'System.State', 'Custom.SDLC']",
+      "title": "Fields"
+     },
+     "plan_id": {
+      "description": "ID of the test plan for which test cases are requested",
+      "title": "Plan Id",
+      "type": "integer"
+     },
+     "suite_id": {
+      "description": "ID of the test suite for which test cases are requested",
+      "title": "Suite Id",
+      "type": "integer"
+     },
+     "test_case_id": {
+      "description": "Test Case Id to be fetched",
+      "title": "Test Case Id",
+      "type": "string"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "required": [
+     "plan_id",
+     "suite_id",
+     "test_case_id"
+    ],
+    "title": "TestCaseGetModel",
+    "type": "object"
+   },
+   "get_test_cases": {
+    "properties": {
+     "fields": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "List of specific work item field names to return. If not provided, all fields are returned. Example: ['System.Title', 'System.State', 'Custom.SDLC']",
+      "title": "Fields"
+     },
+     "plan_id": {
+      "description": "ID of the test plan for which test cases are requested",
+      "title": "Plan Id",
+      "type": "integer"
+     },
+     "suite_id": {
+      "description": "ID of the test suite for which test cases are requested",
+      "title": "Suite Id",
+      "type": "integer"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "required": [
+     "plan_id",
+     "suite_id"
+    ],
+    "title": "TestCasesGetModel",
+    "type": "object"
+   },
+   "get_test_plan": {
+    "properties": {
+     "plan_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "ID of the test plan to get",
+      "title": "Plan Id"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "title": "TestPlanGetModel",
+    "type": "object"
+   },
+   "get_test_suite": {
+    "properties": {
+     "plan_id": {
+      "description": "ID of the test plan that contains the suites",
+      "title": "Plan Id",
+      "type": "integer"
+     },
+     "suite_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "ID of the suite to get",
+      "title": "Suite Id"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "required": [
+     "plan_id"
+    ],
+    "title": "TestSuiteGetModel",
+    "type": "object"
+   }
+  },
+  "ado_repos": {
+   "comment_on_pull_request": {
+    "properties": {
+     "comment_query": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Follow the required formatting. Example: '1\n\nThis is a test comment' (PR number and comment)",
+      "examples": [
+       "1\n\nThis is a test comment"
+      ],
+      "title": "Comment Query"
+     },
+     "inline_comments": {
+      "anyOf": [
+       {
+        "items": {},
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "List of comments, where each comment is a dictionary specifying details about the comment,\n                e.g. [{'file_path': 'src/main.py', 'comment_text': 'Logic needs improvement', 'right_line': 20}]",
+      "examples": [
+       {
+        "comment_text": "This logic needs improvement.",
+        "file_path": "src/main.py",
+        "left_line": 20,
+        "left_range": null,
+        "right_line": null,
+        "right_range": [
+         35,
+         37
+        ]
+       },
+       {
+        "comment_text": "Please review this addition.",
+        "file_path": "src/utils.py",
+        "left_line": null,
+        "left_range": null,
+        "right_line": 45,
+        "right_range": null
+       }
+      ],
+      "title": "Inline Comments"
+     },
+     "pull_request_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "ID of pull request as integer.",
+      "title": "Pull Request Id"
+     },
+     "repository_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Target repository ID or name. Defaults to the first repository of the toolkit, and is required when the toolkit configures none.",
+      "title": "Repository Id"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "required": [
+     "comment_query",
+     "pull_request_id"
+    ],
+    "title": "CommentOnPullRequest",
+    "type": "object"
+   },
+   "create_branch": {
+    "properties": {
+     "branch_name": {
+      "description": "The name of the branch, e.g. `my_branch`.",
+      "title": "Branch Name",
+      "type": "string"
+     },
+     "repository_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Target repository ID or name. Defaults to the first repository of the toolkit, and is required when the toolkit configures none.",
+      "title": "Repository Id"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "required": [
+     "branch_name"
+    ],
+    "title": "BranchName",
+    "type": "object"
+   },
+   "create_file": {
+    "properties": {
+     "branch_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The name of the branch, e.g. `my_branch`.",
+      "title": "Branch Name"
+     },
+     "file_contents": {
+      "description": "Content of a file to be put into chat.",
+      "title": "File Contents",
+      "type": "string"
+     },
+     "file_path": {
+      "description": "Path of a file to be created.",
+      "title": "File Path",
+      "type": "string"
+     },
+     "repository_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Target repository ID or name. Defaults to the first repository of the toolkit, and is required when the toolkit configures none.",
+      "title": "Repository Id"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "required": [
+     "file_path",
+     "file_contents"
+    ],
+    "title": "CreateFile",
+    "type": "object"
+   },
+   "create_pull_request": {
+    "properties": {
+     "pull_request_body": {
+      "description": "Body of the pull request",
+      "title": "Pull Request Body",
+      "type": "string"
+     },
+     "pull_request_title": {
+      "description": "Title of the pull request",
+      "title": "Pull Request Title",
+      "type": "string"
+     },
+     "source_branch": {
+      "description": "The name of the source branch, e.g. `feature_branch`.",
+      "title": "Source Branch",
+      "type": "string"
+     },
+     "target_branch": {
+      "description": "The name of the target branch, e.g. `my_branch`.",
+      "title": "Target Branch",
+      "type": "string"
+     },
+     "repository_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Target repository ID or name. Defaults to the first repository of the toolkit, and is required when the toolkit configures none.",
+      "title": "Repository Id"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "required": [
+     "pull_request_title",
+     "pull_request_body",
+     "target_branch",
+     "source_branch"
+    ],
+    "title": "CreatePullRequest",
+    "type": "object"
+   },
+   "delete_file": {
+    "properties": {
+     "branch_name": {
+      "description": "The name of the branch, e.g. `my_branch`.",
+      "title": "Branch Name",
+      "type": "string"
+     },
+     "file_path": {
+      "description": "The full file path of the file you would like to delete where the path must NOT start with a slash, e.g. `some_dir/my_file.py`. Only input a string, not the param name.",
+      "title": "File Path",
+      "type": "string"
+     },
+     "repository_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Target repository ID or name. Defaults to the first repository of the toolkit, and is required when the toolkit configures none.",
+      "title": "Repository Id"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "required": [
+     "branch_name",
+     "file_path"
+    ],
+    "title": "DeleteFile",
+    "type": "object"
+   },
+   "get_commits": {
+    "properties": {
+     "author": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The author of the commits. Can be a username (string)",
+      "title": "Author"
+     },
+     "path": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The file path to filter commits by. Only commits affecting this path will be returned.",
+      "title": "Path"
+     },
+     "sha": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The commit SHA to start listing commits from. If not provided, the default branch is used.",
+      "title": "Sha"
+     },
+     "since": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Only commits after this date will be returned. Use ISO 8601 format (e.g., '2023-01-01T00:00:00Z').",
+      "title": "Since"
+     },
+     "until": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Only commits before this date will be returned. Use ISO 8601 format (e.g., '2023-12-31T23:59:59Z').",
+      "title": "Until"
+     },
+     "repository_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Target repository ID or name. Defaults to the first repository of the toolkit, and is required when the toolkit configures none.",
+      "title": "Repository Id"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "title": "GetCommits",
+    "type": "object"
+   },
+   "get_pull_request": {
+    "properties": {
+     "pull_request_id": {
+      "description": "The PR number as a string, e.g. `12`",
+      "title": "Pull Request Id",
+      "type": "string"
+     },
+     "repository_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Target repository ID or name. Defaults to the first repository of the toolkit, and is required when the toolkit configures none.",
+      "title": "Repository Id"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "required": [
+     "pull_request_id"
+    ],
+    "title": "GetPR",
+    "type": "object"
+   },
+   "get_work_items": {
+    "properties": {
+     "pull_request_id": {
+      "description": "The PR number as an integer, e.g. `12`",
+      "title": "Pull Request Id",
+      "type": "integer"
+     },
+     "repository_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Target repository ID or name. Defaults to the first repository of the toolkit, and is required when the toolkit configures none.",
+      "title": "Repository Id"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "required": [
+     "pull_request_id"
+    ],
+    "title": "GetWorkItems",
+    "type": "object"
+   },
+   "list_branches_in_repo": {
+    "properties": {
+     "repository_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Target repository ID or name. Defaults to the first repository of the toolkit, and is required when the toolkit configures none.",
+      "title": "Repository Id"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "title": "NoInput",
+    "type": "object"
+   },
+   "list_files": {
+    "properties": {
+     "branch_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Repository branch. If None then active branch will be selected.",
+      "title": "Branch Name"
+     },
+     "directory_path": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": "",
+      "description": "The path of the directory, e.g. `some_dir/inner_dir`. Only input a string, do not include the parameter name.",
+      "title": "Directory Path"
+     },
+     "repository_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Target repository ID or name. Defaults to the first repository of the toolkit, and is required when the toolkit configures none.",
+      "title": "Repository Id"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "title": "ListFilesModel",
+    "type": "object"
+   },
+   "list_open_pull_requests": {
+    "properties": {
+     "repository_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Target repository ID or name. Defaults to the first repository of the toolkit, and is required when the toolkit configures none.",
+      "title": "Repository Id"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "title": "NoInput",
+    "type": "object"
+   },
+   "read_file": {
+    "properties": {
+     "branch": {
+      "description": "Branch to be used for read file operation.",
+      "title": "Branch",
+      "type": "string"
+     },
+     "file_path": {
+      "description": "The full file path of the file you would like to read where the path must NOT start with a slash, e.g. `some_dir/my_file.py`.",
+      "title": "File Path",
+      "type": "string"
+     },
+     "limit": {
+      "anyOf": [
+       {
+        "minimum": 1,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Maximum number of lines to return from the offset. If not provided, returns all lines from offset to end of file.",
+      "title": "Limit"
+     },
+     "offset": {
+      "anyOf": [
+       {
+        "minimum": 1,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Starting line number (1-indexed, inclusive). When provided, reading starts from this line. Use together with 'limit' to read a specific range.",
+      "title": "Offset"
+     },
+     "repository_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Target repository ID or name. Defaults to the first repository of the toolkit, and is required when the toolkit configures none.",
+      "title": "Repository Id"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "required": [
+     "file_path",
+     "branch"
+    ],
+    "title": "ReadFile",
+    "type": "object"
+   },
+   "set_active_branch": {
+    "properties": {
+     "branch_name": {
+      "description": "The name of the branch, e.g. `my_branch`.",
+      "title": "Branch Name",
+      "type": "string"
+     },
+     "repository_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Target repository ID or name. Defaults to the first repository of the toolkit, and is required when the toolkit configures none.",
+      "title": "Repository Id"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "required": [
+     "branch_name"
+    ],
+    "title": "BranchName",
+    "type": "object"
+   },
+   "update_file": {
+    "properties": {
+     "branch_name": {
+      "description": "The name of the branch, e.g. `my_branch`.",
+      "title": "Branch Name",
+      "type": "string"
+     },
+     "file_path": {
+      "description": "Path of a file to be updated.",
+      "title": "File Path",
+      "type": "string"
+     },
+     "update_query": {
+      "description": "Updates a file using OLD/NEW markers.\n\n**Marker format:**\n- OLD block: starts with `OLD <<<<` and ends with `>>>> OLD`\n- NEW block: starts with `NEW <<<<` and ends with `>>>> NEW`\n- **IMPORTANT:** Markers must be on their own dedicated line (not inline with other content)\n- Content must be on separate lines between opening and closing markers\n- Leading/trailing whitespace in content is stripped\n- Multiple OLD/NEW pairs are supported for multiple edits in a single request\n\n**Examples:**\n\nExample 1 - Replace single line:\n```\nOLD <<<<\nold contents\n>>>> OLD\nNEW <<<<\nnew contents\n>>>> NEW\n```\n\nExample 2 - Add new lines:\n```\nOLD <<<<\nexisting line\n>>>> OLD\nNEW <<<<\nexisting line\nadded line\n>>>> NEW\n```\n\nExample 3 - Replace multiple lines:\n```\nOLD <<<<\nold line 1\nold line 2\n>>>> OLD\nNEW <<<<\nnew line 1\nnew line 2\nnew line 3\n>>>> NEW\n```\n\nExample 4 - Multiple edits in one request:\n```\nOLD <<<<\nfirst old content\n>>>> OLD\nNEW <<<<\nfirst new content\n>>>> NEW\nOLD <<<<\nsecond old content\n>>>> OLD\nNEW <<<<\nsecond new content\n>>>> NEW\n```",
+      "multiline": true,
+      "title": "Update Query",
+      "type": "string"
+     },
+     "repository_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Target repository ID or name. Defaults to the first repository of the toolkit, and is required when the toolkit configures none.",
+      "title": "Repository Id"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "required": [
+     "branch_name",
+     "file_path",
+     "update_query"
+    ],
+    "title": "UpdateFile",
+    "type": "object"
+   }
+  },
+  "ado_wiki": {
+   "delete_page_by_id": {
+    "properties": {
+     "page_id": {
+      "description": "Wiki page ID",
+      "title": "Page Id",
+      "type": "integer"
+     },
+     "wiki_identified": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Wiki ID or wiki name. If not provided, uses the default wiki identifier from toolkit configuration.",
+      "title": "Wiki Identified"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "required": [
+     "page_id"
+    ],
+    "title": "DeletePageByIdInput",
+    "type": "object"
+   },
+   "delete_page_by_path": {
+    "properties": {
+     "page_name": {
+      "description": "Wiki page path",
+      "title": "Page Name",
+      "type": "string"
+     },
+     "wiki_identified": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Wiki ID or wiki name. If not provided, uses the default wiki identifier from toolkit configuration.",
+      "title": "Wiki Identified"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "required": [
+     "page_name"
+    ],
+    "title": "DeletePageByPathInput",
+    "type": "object"
+   },
+   "get_wiki": {
+    "properties": {
+     "wiki_identified": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Wiki ID or wiki name. If not provided, uses the default wiki identifier from toolkit configuration.",
+      "title": "Wiki Identified"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "title": "GetWikiInput",
+    "type": "object"
+   },
+   "get_wiki_page": {
+    "description": "Input schema for get_wiki_page tool with validation.",
+    "properties": {
+     "image_description_prompt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Prompt which is used for image description when include_content is True",
+      "title": "Image Description Prompt"
+     },
+     "include_content": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": false,
+      "description": "Whether to include page content in the response. If True, content will be processed for image descriptions.",
+      "title": "Include Content"
+     },
+     "page_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Wiki page ID",
+      "title": "Page Id"
+     },
+     "page_path": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Wiki page path (e.g., '/MB_Heading/MB_2')",
+      "title": "Page Path"
+     },
+     "process_images": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": true,
+      "description": "Whether to process images in page content. Set to False to get raw content without image description processing.",
+      "title": "Process Images"
+     },
+     "recursion_level": {
+      "anyOf": [
+       {
+        "enum": [
+         "none",
+         "oneLevel",
+         "oneLevelPlusNestedEmptyFolders",
+         "full"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": "oneLevel",
+      "description": "Controls how many levels of sub-pages are retrieved along with the main page. Options: 'none' (No subpages retrieved - only the requested page metadata), 'oneLevel' (Direct children only - immediate sub-pages) [default], 'oneLevelPlusNestedEmptyFolders' (Direct children plus recursive chains of nested child folders that only contain a single folder), 'full' (All descendants - entire page hierarchy).",
+      "title": "Recursion Level"
+     },
+     "wiki_identified": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Wiki ID or wiki name. If not provided, uses the default wiki identifier from toolkit configuration.",
+      "title": "Wiki Identified"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "title": "GetPageInput",
+    "type": "object"
+   },
+   "get_wiki_page_by_id": {
+    "properties": {
+     "image_description_prompt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Prompt which is used for image description",
+      "title": "Image Description Prompt"
+     },
+     "page_id": {
+      "description": "Wiki page ID",
+      "title": "Page Id",
+      "type": "integer"
+     },
+     "process_images": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": true,
+      "description": "Whether to process images in page content. Set to False to get raw content without image description processing.",
+      "title": "Process Images"
+     },
+     "wiki_identified": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Wiki ID or wiki name. If not provided, uses the default wiki identifier from toolkit configuration.",
+      "title": "Wiki Identified"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "required": [
+     "page_id"
+    ],
+    "title": "GetPageByIdInput",
+    "type": "object"
+   },
+   "get_wiki_page_by_path": {
+    "properties": {
+     "image_description_prompt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Prompt which is used for image description",
+      "title": "Image Description Prompt"
+     },
+     "page_name": {
+      "description": "Wiki page path",
+      "title": "Page Name",
+      "type": "string"
+     },
+     "process_images": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": true,
+      "description": "Whether to process images in page content. Set to False to get raw content without image description processing.",
+      "title": "Process Images"
+     },
+     "wiki_identified": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Wiki ID or wiki name. If not provided, uses the default wiki identifier from toolkit configuration.",
+      "title": "Wiki Identified"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "required": [
+     "page_name"
+    ],
+    "title": "GetPageByPathInput",
+    "type": "object"
+   },
+   "modify_wiki_page": {
+    "properties": {
+     "expanded": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": false,
+      "description": "Whether to return the full page object or just its simplified version.",
+      "title": "Expanded"
+     },
+     "page_content": {
+      "description": "Wiki page content",
+      "title": "Page Content",
+      "type": "string"
+     },
+     "page_name": {
+      "description": "Wiki page name",
+      "title": "Page Name",
+      "type": "string"
+     },
+     "version_identifier": {
+      "description": "Version string identifier (name of tag/branch, SHA1 of commit). Usually for wiki the branch is 'wikiMaster'",
+      "title": "Version Identifier",
+      "type": "string"
+     },
+     "version_type": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": "branch",
+      "description": "Version type (branch, tag, or commit). Determines how Id is interpreted",
+      "title": "Version Type"
+     },
+     "wiki_identified": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Wiki ID or wiki name. If not provided, uses the default wiki identifier from toolkit configuration.",
+      "title": "Wiki Identified"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "required": [
+     "page_name",
+     "page_content",
+     "version_identifier"
+    ],
+    "title": "ModifyPageInput",
+    "type": "object"
+   },
+   "rename_wiki_page": {
+    "properties": {
+     "new_page_name": {
+      "description": "New Wiki page name",
+      "examples": [
+       "/RenamedName"
+      ],
+      "title": "New Page Name",
+      "type": "string"
+     },
+     "old_page_name": {
+      "description": "Old Wiki page name to be renamed",
+      "examples": [
+       "/TestPageName"
+      ],
+      "title": "Old Page Name",
+      "type": "string"
+     },
+     "version_identifier": {
+      "description": "Version string identifier (name of tag/branch, SHA1 of commit)",
+      "title": "Version Identifier",
+      "type": "string"
+     },
+     "version_type": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": "branch",
+      "description": "Version type (branch, tag, or commit). Determines how Id is interpreted",
+      "title": "Version Type"
+     },
+     "wiki_identified": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Wiki ID or wiki name. If not provided, uses the default wiki identifier from toolkit configuration.",
+      "title": "Wiki Identified"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "required": [
+     "old_page_name",
+     "new_page_name",
+     "version_identifier"
+    ],
+    "title": "RenamePageInput",
     "type": "object"
    }
   }

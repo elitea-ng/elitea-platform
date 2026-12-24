@@ -412,9 +412,9 @@ async fn the_effects_are_not_read_only_and_the_reads_are() {
             assert!(!tool.is_concurrency_safe(), "{}", tool.name());
         }
     }
-    // The SDK's 38 served tools, the four CI feedback reads (#3871) and the
-    // three milestone tools.
-    assert_eq!(rig.tools.len(), 45);
+    // The SDK's 38 served tools, the four CI feedback reads (#3871), the
+    // three milestone tools and the list of repositories.
+    assert_eq!(rig.tools.len(), 46);
     assert!(script.hits().is_empty(), "building tools sends nothing");
 }
 

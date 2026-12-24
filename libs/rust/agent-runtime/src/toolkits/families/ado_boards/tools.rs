@@ -8,7 +8,7 @@ use crate::toolkits::families::ado::client::{AdoClientError, IntoAdk};
 use crate::toolkits::families::ado::inline_images::bounded_described;
 use crate::toolkits::families::ado::toolset::{
     AdoToolExecutor, AdoToolKind, AdoToolsetError, MAX_IDENTIFIER_BYTES, MAX_TEXT_BYTES,
-    build_toolset, invalid_arguments, optional_bool, optional_i64, optional_str,
+    Retargeting, build_toolset, invalid_arguments, optional_bool, optional_i64, optional_str,
     optional_string_list, reject_unknown_keys, required_id, required_id_list, required_id_text,
     required_str, schema,
 };
@@ -43,10 +43,12 @@ pub(crate) enum AdoBoardsToolKind {
     GetWorkItemTypeFields,
     AttachFileToWorkItem,
     GetImageByUrl,
+    ListProjects,
 }
 
 impl AdoBoardsToolKind {
-    pub(crate) const ALL: [Self; 11] = [
+    pub(crate) const ALL: [Self; 12] = [
+        Self::ListProjects,
         Self::SearchWorkItems,
         Self::CreateWorkItem,
         Self::UpdateWorkItem,
@@ -77,6 +79,7 @@ impl AdoBoardsToolKind {
 impl AdoToolKind for AdoBoardsToolKind {
     fn name(self) -> &'static str {
         match self {
+            Self::ListProjects => "list_projects",
             Self::SearchWorkItems => "search_work_items",
             Self::CreateWorkItem => "create_work_item",
             Self::UpdateWorkItem => "update_work_item",
@@ -95,6 +98,9 @@ impl AdoToolKind for AdoBoardsToolKind {
 
     fn description(self) -> &'static str {
         match self {
+            Self::ListProjects => {
+                "List the projects of the organization that the credential reaches. Use it to find the value for the `project` argument of the other tools. Each entry has a `target`, the name to pass; a toolkit with an allowed list shows only the projects on it."
+            }
             Self::SearchWorkItems => {
                 "Search for work items using a WIQL query and dynamically fetch fields based on the query. Returns id, the work item URL and each requested field (\"N/A\" when absent); without fields: Title, State, AssignedTo, CreatedDate and ChangedDate."
             }
@@ -318,7 +324,7 @@ impl AdoToolKind for AdoBoardsToolKind {
                 ],
                 &["source_id", "target_id", "link_type"],
             ),
-            Self::GetRelationTypes => schema::object(&[], &[]),
+            Self::ListProjects | Self::GetRelationTypes => schema::object(&[], &[]),
             Self::GetComments => schema::object(
                 &[
                     ("work_item_id", schema::integer("The work item id")),
@@ -405,12 +411,17 @@ impl AdoToolKind for AdoBoardsToolKind {
         matches!(
             self,
             Self::GetImageByUrl
+                | Self::ListProjects
                 | Self::SearchWorkItems
                 | Self::GetWorkItem
                 | Self::GetRelationTypes
                 | Self::GetComments
                 | Self::GetWorkItemTypeFields
         )
+    }
+
+    fn takes_project(self) -> bool {
+        self != Self::ListProjects
     }
 }
 
@@ -446,7 +457,8 @@ pub(in crate::toolkits) fn build_with_client(
     client: Arc<AdoBoardsClient>,
 ) -> Result<BasicToolset, AdoToolsetError> {
     let served = AdoBoardsToolKind::served(client.attachments.is_some());
-    let executor: Arc<dyn AdoToolExecutor<AdoBoardsToolKind>> = client;
+    let executor: Arc<dyn AdoToolExecutor<AdoBoardsToolKind>> =
+        Arc::new(Retargeting::<AdoBoardsToolKind, _>::new(client));
     build_toolset(
         toolkit_name,
         TOOLKIT_TYPE,
@@ -482,6 +494,10 @@ async fn dispatch(
     arguments: &Map<String, Value>,
 ) -> adk_core::Result<Result<Value, AdoClientError>> {
     Ok(match kind {
+        AdoBoardsToolKind::ListProjects => {
+            reject_unknown_keys(arguments, &[])?;
+            client.list_projects().await
+        }
         AdoBoardsToolKind::AttachFileToWorkItem => {
             reject_unknown_keys(
                 arguments,
@@ -697,4 +713,11 @@ pub(crate) fn tool_catalog() -> Vec<(&'static str, bool)> {
                 .map(|kind| (kind.name(), true)),
         )
         .collect()
+}
+
+/// The argument schema of `list_projects` (#4594), this family's own tool:
+/// what the model is given, and what the toolkit editor lists.
+#[cfg(all(test, feature = "toolkit-office"))]
+pub(in crate::toolkits) fn list_projects_schema() -> Value {
+    AdoBoardsToolKind::ListProjects.schema()
 }

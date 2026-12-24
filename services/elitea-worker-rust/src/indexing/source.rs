@@ -204,6 +204,9 @@ impl IndexSource {
             }
             "ado_repos" => {
                 let config = AdoReposToolkitConfig::parse(settings).map_err(|e| refused(&e))?;
+                if !config.has_repository() {
+                    return Err(refused(&NO_ADO_REPOSITORY));
+                }
                 let mut source = AdoReposSource::new(config, allowlist.clone(), transport)
                     .map_err(|e| refused(&e))?;
                 if let Some(branch) = &parameters.branch {
@@ -257,6 +260,9 @@ impl IndexSource {
             }
             "ado_wiki" => {
                 let config = AdoToolkitConfig::parse(settings).map_err(|e| refused(&e))?;
+                if !config.connection().has_project() {
+                    return Err(refused(&NO_ADO_PROJECT));
+                }
                 let params = AdoWikiIndexParams::from_arguments(&parameters.arguments)
                     .map_err(|e| refused(&e))?;
                 let source = AdoWikiSource::new(config, params, allowlist.clone(), transport)
@@ -265,6 +271,9 @@ impl IndexSource {
             }
             "ado_boards" => {
                 let config = AdoToolkitConfig::parse(settings).map_err(|e| refused(&e))?;
+                if !config.connection().has_project() {
+                    return Err(refused(&NO_ADO_PROJECT));
+                }
                 let params = AdoBoardsIndexParams::from_arguments(&parameters.arguments)
                     .map_err(|e| refused(&e))?;
                 let source = AdoBoardsSource::new(config, params, allowlist.clone(), transport)
@@ -273,6 +282,9 @@ impl IndexSource {
             }
             "ado_plans" => {
                 let config = AdoToolkitConfig::parse(settings).map_err(|e| refused(&e))?;
+                if !config.connection().has_project() {
+                    return Err(refused(&NO_ADO_PROJECT));
+                }
                 let params = AdoPlansIndexParams::from_arguments(&parameters.arguments)
                     .map_err(|e| refused(&e))?;
                 let source = AdoPlansSource::new(config, params, allowlist.clone(), transport)
@@ -553,6 +565,12 @@ impl IndexSource {
         }
     }
 }
+
+/// An Azure DevOps toolkit saved with no project (or, for repositories, no
+/// repository) takes both from each call; an index needs them in the settings.
+const NO_ADO_PROJECT: &str = "no project configured: set a project on the toolkit to index it";
+const NO_ADO_REPOSITORY: &str =
+    "no repository configured: set a project and a repository on the toolkit to index it";
 
 /// The toolkit types whose documents are repository files: the SDK's
 /// `CodeIndexerToolkit` family.
@@ -995,6 +1013,92 @@ mod tests {
                     .starts_with("the bitbucket toolkit cannot be indexed:"),
                 "{error}"
             );
+            assert!(error.0.contains("no repository configured"), "{error}");
+        }
+    }
+
+    /// An Azure DevOps toolkit saved with no project, or a repository toolkit
+    /// with no repository, cannot be indexed: the run is refused with a plain
+    /// reason before any request (#2282).
+    #[test]
+    fn an_azure_devops_toolkit_with_no_project_or_repository_is_refused_for_indexing() {
+        let transport: Arc<dyn Transport> = Arc::new(
+            elitea_connectors::reqwest012::ReqwestTransport::hardened(
+                &elitea_connectors::github::client::CLIENT_POLICY,
+            )
+            .expect("client"),
+        );
+        let (_runtime, artifacts) = unreachable_artifacts();
+        let platform = PlatformAccess {
+            artifacts: &artifacts,
+            bearer: "pat",
+            project_id: "1",
+        };
+        let build = |kind: &str, settings: Value, arguments: Value| {
+            let configuration = ToolkitConfiguration {
+                toolkit_type: kind.to_owned(),
+                toolkit_name: "kit".to_owned(),
+                settings: settings.as_object().cloned().unwrap_or_default(),
+            };
+            let parameters = IndexParameters {
+                index_name: "x".to_owned(),
+                clean_index: false,
+                chunking_tool: None,
+                chunking_config: Value::Null,
+                branch: None,
+                whitelist: Vec::new(),
+                blacklist: Vec::new(),
+                arguments: arguments.as_object().cloned().unwrap_or_default(),
+            };
+            IndexSource::build(
+                &configuration,
+                &parameters,
+                &PathFilter::for_run(kind, &parameters).expect("a valid filter"),
+                &platform,
+                &HostAllowlist::parse(Some("*")),
+                Arc::clone(&transport),
+                IndexRunLimits::default(),
+            )
+        };
+        let credential = serde_json::json!({
+            "organization_url": "https://dev.azure.com/contoso", "token": "x",
+        });
+        for kind in ["ado_wiki", "ado_boards", "ado_plans"] {
+            let named = serde_json::json!({"ado_configuration": credential, "project": "Fabrikam"});
+            // Boards and Test Plans need their own index arguments.
+            let arguments =
+                serde_json::json!({"wiql": "SELECT [System.Id] FROM WorkItems", "plan_id": 1});
+            assert!(build(kind, named, arguments).is_ok(), "{kind}");
+            for settings in [
+                serde_json::json!({"ado_configuration": credential}),
+                serde_json::json!({"ado_configuration": credential, "project": " "}),
+            ] {
+                let error = build(kind, settings, serde_json::json!({}))
+                    .err()
+                    .expect("refused");
+                assert!(
+                    error
+                        .0
+                        .starts_with(&format!("the {kind} toolkit cannot be indexed:")),
+                    "{error}"
+                );
+                assert!(error.0.contains("no project configured"), "{error}");
+            }
+        }
+        let whole = serde_json::json!({
+            "ado_configuration": credential, "project": "Fabrikam", "repository_id": "web",
+        });
+        assert!(matches!(
+            build("ado_repos", whole, serde_json::json!({})),
+            Ok(IndexSource::AdoRepos(_))
+        ));
+        for settings in [
+            serde_json::json!({"ado_configuration": credential, "repository_id": "web"}),
+            serde_json::json!({"ado_configuration": credential, "project": "Fabrikam"}),
+        ] {
+            let error = build("ado_repos", settings, serde_json::json!({}))
+                .err()
+                .expect("refused");
             assert!(error.0.contains("no repository configured"), "{error}");
         }
     }
