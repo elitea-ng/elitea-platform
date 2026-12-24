@@ -9,10 +9,8 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
-	"math"
 	"mime"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
@@ -122,7 +120,7 @@ func NewCurrentApplicationStartRoute(
 		CurrentApplicationStartMode,
 		func(request *http.Request) (string, bool) {
 			projectID := chi.URLParam(request, "projectID")
-			_, valid := positiveCanonicalID(projectID)
+			_, valid := positiveProjectID(projectID)
 			return projectID, valid
 		},
 		CurrentApplicationStartPermission,
@@ -134,7 +132,7 @@ func NewCurrentApplicationStartRoute(
 		CurrentApplicationStartMode,
 		func(request *http.Request) (string, bool) {
 			projectID := chi.URLParam(request, "projectID")
-			_, valid := positiveCanonicalID(projectID)
+			_, valid := positiveProjectID(projectID)
 			return projectID, valid
 		},
 		CurrentRegenerationPermission,
@@ -146,7 +144,7 @@ func NewCurrentApplicationStartRoute(
 		CurrentApplicationStartMode,
 		func(request *http.Request) (string, bool) {
 			projectID := chi.URLParam(request, "projectID")
-			_, valid := positiveCanonicalID(projectID)
+			_, valid := positiveProjectID(projectID)
 			return projectID, valid
 		},
 		CurrentApplicationStartPermission,
@@ -1309,31 +1307,6 @@ func currentAuthorizationDecisions(raw json.RawMessage) ([]agentexecutionapp.Cur
 	return decisions, true
 }
 
-// positiveCanonicalID parses a path/body id and rejects anything that cannot
-// address a real row.
-//
-// The upper bound is not cosmetic and not merely a CodeQL appeasement. Every id
-// parsed here is eventually narrowed to int32 for sqlc (the underlying columns
-// are Postgres `integer` — see sqlcgen's ProjectID/ActorUserID/ApplicationID
-// int32 fields), and in Go that narrowing is a silent truncation. Without this
-// bound, `4294967301` truncates to `5`, so a caller could address a DIFFERENT,
-// VALID row by sending an out-of-range id — an aliasing bug, not just a lossy
-// conversion. CodeQL flagged the five int32() sites downstream
-// (go/incorrect-integer-conversion, alerts 74-78); fixing it here fixes the
-// cause rather than each symptom, because this is the only ParseInt in the
-// agentexecution request path.
-//
-// Rejecting is correct rather than clamping: an id above MaxInt32 cannot
-// correspond to any row in an `integer` column, so the honest answer to the
-// caller is "no such id", which is what the false return produces.
-//
-// The FormatInt round-trip additionally rejects non-canonical spellings
-// ("007", "+5"), so two different strings can never denote the same entity.
-func positiveCanonicalID(raw string) (int64, bool) {
-	id, err := strconv.ParseInt(raw, 10, 64)
-	return id, err == nil && id > 0 && id <= math.MaxInt32 && strconv.FormatInt(id, 10) == raw
-}
-
 func writeRequestFault(writer http.ResponseWriter, request *http.Request, status int, code faults.Code, err error, attrs ...slog.Attr) {
 	httperr.Write(writer, request, slog.Default(), status, faults.New(code, err, attrs...))
 }
@@ -1476,7 +1449,8 @@ func validStartAddressedTo(ids []int64) bool {
 	return true
 }
 
-// positiveProjectID is positiveCanonicalID for a project id.
+// positiveProjectID reads a project id of a path. A number or any other text
+// is not an id and answers like an unknown project.
 func positiveProjectID(raw string) (objectids.ProjectID, bool) {
 	return objectids.Param[objectids.ProjectID](raw)
 }

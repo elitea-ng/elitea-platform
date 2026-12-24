@@ -96,7 +96,7 @@ func newOrchestratorCapabilitiesRoute(
 			CurrentApplicationStartMode,
 			func(request *http.Request) (string, bool) {
 				projectID := chi.URLParam(request, "projectID")
-				_, valid := positiveCanonicalID(projectID)
+				_, valid := positiveProjectID(projectID)
 				return projectID, valid
 			},
 			CurrentApplicationStartPermission,

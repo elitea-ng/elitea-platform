@@ -155,7 +155,7 @@ func NewCurrentExecutionInterruptRoute(useCase ExecutionInterruptUseCase, authCo
 	})
 	resolveProject := func(r *http.Request) (string, bool) {
 		id := chi.URLParam(r, "projectID")
-		_, ok := positiveCanonicalID(id)
+		_, ok := positiveProjectID(id)
 		return id, ok
 	}
 	router := chi.NewRouter()
