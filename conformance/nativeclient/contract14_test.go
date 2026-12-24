@@ -81,7 +81,7 @@ func (s *suite) contract14(t *testing.T) {
 	}
 
 	// Pin and unpin: the shared project pin the web app sets.
-	pin := fmt.Sprintf("/api/v2/social/pin/prompt_lib/%d/conversation/%s", project, id)
+	pin := fmt.Sprintf("/api/v2/social/pin/prompt_lib/%s/conversation/%s", project, id)
 	mustJSON(t, need(t)(api.Do(ctx, http.MethodPost, pin, nil, nil)), http.StatusOK)
 	if got := current("pin"); got["is_pinned"] != true {
 		t.Errorf("the delta after a pin carries is_pinned %#v", got["is_pinned"])
@@ -102,7 +102,7 @@ func (s *suite) contract14(t *testing.T) {
 		t.Errorf("the delta after an unpin carries is_pinned %#v", got["is_pinned"])
 	}
 	// A pin of a conversation that does not exist is refused, not stored.
-	if missing := need(t)(api.Do(ctx, http.MethodPost, fmt.Sprintf("/api/v2/social/pin/prompt_lib/%d/conversation/2147483000", project), nil, nil)); missing.Status != http.StatusNotFound {
+	if missing := need(t)(api.Do(ctx, http.MethodPost, fmt.Sprintf("/api/v2/social/pin/prompt_lib/%s/conversation/2147483000", project), nil, nil)); missing.Status != http.StatusNotFound {
 		t.Errorf("pinning a missing conversation: %s, want 404", missing)
 	}
 
