@@ -27,7 +27,7 @@
 # and no revision, which is the documented operator order.
 #
 # THE SEED. `seed-governed` adds what the E2E seed does not have, in rows an
-# operator would create through the admin console: project 90700
+# operator would create through the admin console: project (test number 90700)
 # (e2e-governed) with admin/editor/member roles, a second global admin (the
 # approver: every two-person step is proposed by one admin and approved by
 # the other) and a member persona without models.credentials.governed.use.
@@ -54,7 +54,10 @@ export STANDALONE_PORT="${STANDALONE_PORT:-8094}"
 export STANDALONE_GATEWAY_PORT="${STANDALONE_GATEWAY_PORT:-8095}"
 export E2E_OIDC_PORT="${E2E_OIDC_PORT:-9400}"
 export STANDALONE_OVERLAY="${REPO_ROOT}/deploy/docker-compose.governed.yml${STANDALONE_OVERLAY:+ ${STANDALONE_OVERLAY}}"
-GOVERNED_PROJECT_ID="${GOVERNED_PROJECT_ID:-90700}"
+. "${REPO_ROOT}/deploy/scripts/lib/test-guids.sh"
+SEED_PRELUDE="${REPO_ROOT}/apps/elitea-web/scripts/lib/e2e-seed-prelude.sql"
+# The GUID of the governed fixture project: the test GUID of number 90700.
+GOVERNED_PROJECT_ID="${GOVERNED_PROJECT_ID:-$(test_guid 90700)}"
 POLICY_REVISION="${GOVERNED_POLICY_REVISION:-gov-conformance-r1}"
 EVIDENCE="${ELITEA_GOVERNED_EVIDENCE_DIR:-${REPO_ROOT}/.governed-evidence}"
 SUITE="${REPO_ROOT}/conformance/governed"
@@ -105,9 +108,12 @@ recreate() {
 
 seed_governed() {
   echo "→ Seeding the governed fixture project ${GOVERNED_PROJECT_ID} and its personas…"
-  stack compose exec -T postgres \
-    psql -v ON_ERROR_STOP=1 -v project="$GOVERNED_PROJECT_ID" -U elitea -d elitea <<'SQL'
+  # The prelude gives the SQL pg_temp.e2e_guid and :'default_project' (the project
+  # the install created, found by its name); ids are GUIDs (ADR-0068).
+  cat "$SEED_PRELUDE" - <<'SQL' | stack compose exec -T postgres \
+    psql -v ON_ERROR_STOP=1 -v project="$GOVERNED_PROJECT_ID" -U elitea -d elitea
 SELECT set_config('gov.project', :'project', false);
+SELECT 'project-' || :'default_project' AS default_vault \gset
 
 -- Two personas the E2E seed does not have. The approver is a second global
 -- admin (it gets every global role the E2E admin holds); the member is a
@@ -133,34 +139,34 @@ ON CONFLICT (user_id) DO NOTHING;
 -- die before the gate under test is reached. Same shape as the chat
 -- driver's (90100 + id, its admin permission list).
 INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success, suspended)
-SELECT 90100 + u.id, 'project_user_' || u.id, u.id, '{}', true, false
+SELECT pg_temp.e2e_guid(90100 + u.id), 'project_user_' || u.id, u.id, '{}', true, false
 FROM auth_core__user u WHERE u.email = 'e2e-gov-member@autotest.local'
 ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, owner_id = EXCLUDED.owner_id, suspended = false;
 INSERT INTO auth_core__project_role (project_id, name)
-SELECT 90100 + u.id, 'admin' FROM auth_core__user u WHERE u.email = 'e2e-gov-member@autotest.local'
+SELECT pg_temp.e2e_guid(90100 + u.id), 'admin' FROM auth_core__user u WHERE u.email = 'e2e-gov-member@autotest.local'
 ON CONFLICT (project_id, name) DO NOTHING;
 INSERT INTO auth_core__project_user_role (project_id, user_id, role_id)
 SELECT r.project_id, u.id, r.id FROM auth_core__user u
-JOIN auth_core__project_role r ON r.project_id = 90100 + u.id AND r.name = 'admin'
+JOIN auth_core__project_role r ON r.project_id = pg_temp.e2e_guid(90100 + u.id) AND r.name = 'admin'
 WHERE u.email = 'e2e-gov-member@autotest.local'
 ON CONFLICT (project_id, user_id, role_id) DO NOTHING;
 INSERT INTO auth_core__project_role_permission (project_id, role_id, permission)
 SELECT target.project_id, target.id, source.permission
 FROM auth_core__user chat
-JOIN auth_core__project_role origin ON origin.project_id = 90100 + chat.id AND origin.name = 'admin'
+JOIN auth_core__project_role origin ON origin.project_id = pg_temp.e2e_guid(90100 + chat.id) AND origin.name = 'admin'
 JOIN auth_core__project_role_permission source ON source.role_id = origin.id AND source.project_id = origin.project_id
 JOIN auth_core__user member ON member.email = 'e2e-gov-member@autotest.local'
-JOIN auth_core__project_role target ON target.project_id = 90100 + member.id AND target.name = 'admin'
+JOIN auth_core__project_role target ON target.project_id = pg_temp.e2e_guid(90100 + member.id) AND target.name = 'admin'
 WHERE chat.email = 'e2e-chat@autotest.local'
 ON CONFLICT (project_id, role_id, permission) DO NOTHING;
 
 -- The governed fixture project.
 INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success, suspended)
-SELECT current_setting('gov.project')::int, 'e2e-governed', u.id, '{}', true, false
+SELECT current_setting('gov.project')::uuid, 'e2e-governed', u.id, '{}', true, false
 FROM auth_core__user u WHERE u.email = 'e2e-admin@autotest.local'
 ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, suspended = false;
 INSERT INTO auth_core__project_role (project_id, name)
-SELECT current_setting('gov.project')::int, role_name FROM (VALUES ('admin'), ('editor'), ('member')) AS v(role_name)
+SELECT current_setting('gov.project')::uuid, role_name FROM (VALUES ('admin'), ('editor'), ('member')) AS v(role_name)
 ON CONFLICT (project_id, name) DO NOTHING;
 
 -- Every role gets project 1's admin or editor list (copied, never restated,
@@ -169,16 +175,16 @@ INSERT INTO auth_core__project_role_permission (project_id, role_id, permission)
 SELECT target.project_id, target.id, source.permission
 FROM auth_core__project_role target
 JOIN auth_core__project_role origin
-  ON origin.project_id = 1 AND origin.name = CASE target.name WHEN 'admin' THEN 'admin' ELSE 'editor' END
-JOIN auth_core__project_role_permission source ON source.role_id = origin.id AND source.project_id = 1
-WHERE target.project_id = current_setting('gov.project')::int
+  ON origin.project_id = :'default_project'::uuid AND origin.name = CASE target.name WHEN 'admin' THEN 'admin' ELSE 'editor' END
+JOIN auth_core__project_role_permission source ON source.role_id = origin.id AND source.project_id = :'default_project'::uuid
+WHERE target.project_id = current_setting('gov.project')::uuid
 ON CONFLICT (project_id, role_id, permission) DO NOTHING;
 INSERT INTO auth_core__project_role_permission (project_id, role_id, permission)
 SELECT target.project_id, target.id, source.permission
 FROM auth_core__user chat
-JOIN auth_core__project_role origin ON origin.project_id = 90100 + chat.id AND origin.name = 'admin'
+JOIN auth_core__project_role origin ON origin.project_id = pg_temp.e2e_guid(90100 + chat.id) AND origin.name = 'admin'
 JOIN auth_core__project_role_permission source ON source.role_id = origin.id AND source.project_id = origin.project_id
-JOIN auth_core__project_role target ON target.project_id = current_setting('gov.project')::int
+JOIN auth_core__project_role target ON target.project_id = current_setting('gov.project')::uuid
 WHERE chat.email = 'e2e-chat@autotest.local'
 ON CONFLICT (project_id, role_id, permission) DO NOTHING;
 
@@ -194,11 +200,11 @@ JOIN (VALUES
     ('admin', 'models.credentials.governed.probe'),
     ('editor', 'models.credentials.governed.use')
 ) AS p(role_name, permission) ON p.role_name = r.name
-WHERE r.project_id = current_setting('gov.project')::int
+WHERE r.project_id = current_setting('gov.project')::uuid
 ON CONFLICT (project_id, role_id, permission) DO NOTHING;
 DELETE FROM auth_core__project_role_permission prp
 USING auth_core__project_role r
-WHERE prp.role_id = r.id AND r.project_id = current_setting('gov.project')::int
+WHERE prp.role_id = r.id AND r.project_id = current_setting('gov.project')::uuid
   AND r.name = 'member' AND prp.permission LIKE 'models.credentials.governed.%';
 
 INSERT INTO auth_core__project_user_role (project_id, user_id, role_id)
@@ -210,34 +216,34 @@ JOIN (VALUES
     ('e2e-chat@autotest.local', 'editor'),
     ('e2e-gov-member@autotest.local', 'member')
 ) AS m(email, role_name) ON m.email = u.email
-JOIN auth_core__project_role r ON r.project_id = current_setting('gov.project')::int AND r.name = m.role_name
+JOIN auth_core__project_role r ON r.project_id = current_setting('gov.project')::uuid AND r.name = m.role_name
 ON CONFLICT (project_id, user_id, role_id) DO NOTHING;
 
 -- The empty vault pair every seeded project copies from project 1.
 INSERT INTO centry.secrets_key (id, data)
-SELECT 'project-' || current_setting('gov.project'), data FROM centry.secrets_key WHERE id = 'project-1'
+SELECT 'project-' || current_setting('gov.project'), data FROM centry.secrets_key WHERE id = :'default_vault'
 ON CONFLICT (id) DO NOTHING;
 INSERT INTO centry.secrets_data (id, data)
-SELECT 'project-' || current_setting('gov.project'), data FROM centry.secrets_data WHERE id = 'project-1'
+SELECT 'project-' || current_setting('gov.project'), data FROM centry.secrets_data WHERE id = :'default_vault'
 ON CONFLICT (id) DO NOTHING;
 INSERT INTO centry.secrets_key (id, data)
-SELECT 'project-' || (90100 + u.id), k.data
-FROM auth_core__user u JOIN centry.secrets_key k ON k.id = 'project-1'
+SELECT 'project-' || pg_temp.e2e_guid(90100 + u.id)::text, k.data
+FROM auth_core__user u JOIN centry.secrets_key k ON k.id = :'default_vault'
 WHERE u.email = 'e2e-gov-member@autotest.local'
 ON CONFLICT (id) DO NOTHING;
 INSERT INTO centry.secrets_data (id, data)
-SELECT 'project-' || (90100 + u.id), d.data
-FROM auth_core__user u JOIN centry.secrets_data d ON d.id = 'project-1'
+SELECT 'project-' || pg_temp.e2e_guid(90100 + u.id)::text, d.data
+FROM auth_core__user u JOIN centry.secrets_data d ON d.id = :'default_vault'
 WHERE u.email = 'e2e-gov-member@autotest.local'
 ON CONFLICT (id) DO NOTHING;
 -- The tenant schemas, as the E2E seeder builds them (apps/elitea-web/scripts/
 -- e2e-stack.sh): elitea-migrate -all-tenants refuses a create-successful
 -- project with no schema, and a bare CREATE SCHEMA is not enough because the
 -- tenant history alters tables the baseline creates. Idempotent.
-SELECT create_tenant_schema('p_' || p.id::text)
+SELECT create_tenant_schema('p_' || replace(p.id::text, '-', ''))
 FROM centry.project p
-WHERE p.id = current_setting('gov.project')::int
-   OR p.id IN (SELECT 90100 + u.id FROM auth_core__user u WHERE u.email = 'e2e-gov-member@autotest.local');
+WHERE p.id = current_setting('gov.project')::uuid
+   OR p.id IN (SELECT pg_temp.e2e_guid(90100 + u.id) FROM auth_core__user u WHERE u.email = 'e2e-gov-member@autotest.local');
 SQL
   echo "→ Applying tenant migrations for the governed projects…"
   stack compose run --rm --no-deps elitea-migrate -all-tenants
