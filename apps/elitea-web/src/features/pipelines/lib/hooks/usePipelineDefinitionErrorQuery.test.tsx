@@ -17,7 +17,7 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 const URL = '*/elitea_core/version_validator/prompt_lib/:projectId/:applicationId/:versionId';
-const scope = { projectId: 'p1', applicationId: 1, versionId: 2 };
+const scope = { projectId: '00000001-0000-4000-8001-000000000000', applicationId: '00000002-0000-4000-8001-000000000000', versionId: '00000003-0000-4000-8001-000000000000' };
 const refusal = {
   code: 'pipeline.definition_invalid',
   message: 'Node "echo": input "not_declared" is not declared in state.',

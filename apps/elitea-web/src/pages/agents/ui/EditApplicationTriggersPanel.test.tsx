@@ -49,15 +49,15 @@ describe('EditApplicationTriggersPanel', () => {
   it('renders nothing until the agent version is resolved', () => {
     serve();
     renderAgentsRoute(<EditApplicationTriggersPanel projectId="9" versionId={undefined} isReadOnly={false} />, '/agents/all/42', {
-      projectId: '9',
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
     expect(screen.queryByTestId('edit-application-triggers-panel')).not.toBeInTheDocument();
   });
 
   it('shows the webhooks of the version, read from the webhook list route', async () => {
     const served = serve();
-    renderAgentsRoute(<EditApplicationTriggersPanel projectId="9" versionId={1} isReadOnly={false} />, '/agents/all/42', {
-      projectId: '9',
+    renderAgentsRoute(<EditApplicationTriggersPanel projectId="00000009-0000-4000-8001-000000000000" versionId="00000001-0000-4000-8001-000000000000" isReadOnly={false} />, '/agents/all/42', {
+      projectId: '00000009-0000-4000-8001-000000000000',
     });
     expect(await screen.findByText('Webhooks')).toBeInTheDocument();
     expect(await screen.findByText('You have no webhooks on this version yet.')).toBeInTheDocument();
@@ -67,7 +67,7 @@ describe('EditApplicationTriggersPanel', () => {
 
   it('offers no way to make a webhook to a person who may only read', async () => {
     serve();
-    renderAgentsRoute(<EditApplicationTriggersPanel projectId="9" versionId={1} isReadOnly />, '/agents/all/42', { projectId: '9' });
+    renderAgentsRoute(<EditApplicationTriggersPanel projectId="00000009-0000-4000-8001-000000000000" versionId="00000001-0000-4000-8001-000000000000" isReadOnly />, '/agents/all/42', { projectId: '00000009-0000-4000-8001-000000000000' });
     expect(await screen.findByTestId('inbound-webhook-create')).toBeDisabled();
   });
 });

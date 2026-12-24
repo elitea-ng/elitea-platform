@@ -5,26 +5,23 @@ import {
   useListVersionInboundWebhooks,
 } from '@/shared/api/generated/applications/applications';
 import type { InboundWebhook, PipelineInboundTrigger } from '@/shared/api/generated/model';
-import { wireId, wireIdOrNone, type VersionId } from '@elitea/client-core/ids';
+import { parseObjectId, type VersionId } from '@elitea/client-core/ids';
 
 /** The project and the version a webhook list belongs to, as the calls spell them. */
 export interface WebhookScope {
-  /** The project, as the new routes take it. */
+  /** The project GUID. */
   readonly project: string;
-  /** The version, as the new routes take it. */
+  /** The version GUID. */
   readonly version: string;
-  /** Both again as numbers, for the old trigger route that the list still reads. */
-  readonly projectNumber: number;
-  readonly versionNumber: number;
 }
 
 /** Undefined until both ids are known: the section offers nothing for a version the page does not have yet. */
 export function toWebhookScope(projectId: string | undefined, versionId: VersionId | undefined): WebhookScope | undefined {
   if (projectId === undefined || versionId === undefined) return undefined;
-  const projectNumber = wireIdOrNone(projectId);
-  const versionNumber = wireIdOrNone(wireId(versionId));
-  if (projectNumber === undefined || versionNumber === undefined) return undefined;
-  return { project: String(projectNumber), version: String(versionNumber), projectNumber, versionNumber };
+  const project = parseObjectId(projectId);
+  const version = parseObjectId(versionId);
+  if (project === null || version === null) return undefined;
+  return { project, version };
 }
 
 function okBody<T>(answer: { readonly status: number; readonly data: unknown } | undefined): T | undefined {
@@ -54,7 +51,7 @@ export function useVersionWebhooks(scope: WebhookScope | undefined): VersionWebh
   const list = useListVersionInboundWebhooks(scope?.project ?? '', scope?.version ?? '', undefined, {
     query: { enabled, retry: false },
   });
-  const legacy = useGetPipelineInboundTrigger(scope?.projectNumber ?? 0, scope?.versionNumber ?? 0, {
+  const legacy = useGetPipelineInboundTrigger(scope?.project ?? '', scope?.version ?? '', {
     query: { enabled, retry: false },
   });
   const body = okBody<{ readonly items: readonly InboundWebhook[]; readonly truncated?: boolean }>(list.data);

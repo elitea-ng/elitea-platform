@@ -7,6 +7,8 @@
  */
 import { useQuery } from '@tanstack/react-query';
 
+import { parseObjectId } from '@elitea/client-core/ids';
+
 import type { ParticipantEntityItem } from '@/entities/participant';
 import { useParticipants } from '@/entities/participant';
 import type { ChatTemplateParticipant } from '@/entities/chat-template';
@@ -19,7 +21,7 @@ export type TemplateKind = ChatTemplateParticipant['kind'];
 /** One row of the picker. */
 export interface TemplateCandidate {
   readonly kind: TemplateKind;
-  readonly id: number;
+  readonly id: string;
   readonly name: string;
 }
 
@@ -36,8 +38,8 @@ function isMcp(row: WireRow): boolean {
 }
 
 function toCandidate(kind: TemplateKind, row: WireRow, label: string): TemplateCandidate | undefined {
-  const id = typeof row.id === 'number' ? row.id : Number(row.id);
-  return Number.isInteger(id) && id > 0 ? { kind, id, name: label } : undefined;
+  const id = parseObjectId(row.id);
+  return id === null ? undefined : { kind, id, name: label };
 }
 
 function fromParticipants(kind: TemplateKind, items: readonly ParticipantEntityItem[]): readonly TemplateCandidate[] {

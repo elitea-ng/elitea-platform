@@ -13,8 +13,8 @@ import { renderWithRouterAndProject } from '../../__tests__/testUtils';
 import { TriggerTypeSelector } from './TriggerTypeSelector';
 
 const BASE = '/api/v2';
-const PROJECT_ID = '1';
-const VERSION_ID = 7;
+const PROJECT_ID = '00000001-0000-4000-8001-000000000000';
+const VERSION_ID = '00000007-0000-4000-8001-000000000000';
 const SCHEDULE_URL = `${BASE}/pipeline_schedules/prompt_lib/${PROJECT_ID}/${VERSION_ID}`;
 const TRIGGER_URL = `${BASE}/pipeline_triggers/prompt_lib/${PROJECT_ID}/${VERSION_ID}`;
 const LIST_URL = `${BASE}/projects/${PROJECT_ID}/application_versions/${VERSION_ID}/inbound_webhooks`;

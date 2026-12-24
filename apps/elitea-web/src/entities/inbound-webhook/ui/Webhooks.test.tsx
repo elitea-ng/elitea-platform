@@ -17,14 +17,18 @@ import { Webhooks } from './Webhooks';
  */
 
 const ADDRESS = '/api/v2/hooks/4b0e0c1a-6f2d-4c0e-9a57-2f3d1e8b7c10';
+const PROJECT = '00000009-0000-4000-8001-000000000000';
+const AGENT = '00000007-0000-4000-8001-000000000000';
+const VERSION = '00000012-0000-4000-8001-000000000000';
+const OTHER_VERSION = '00000013-0000-4000-8001-000000000000';
 
 function hook(over: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     id: '4b0e0c1a-6f2d-4c0e-9a57-2f3d1e8b7c10',
     name: 'Alerts',
     description: 'Runs when the monitor fires.',
-    application_id: 7,
-    version_id: 12,
+    application_id: AGENT,
+    version_id: VERSION,
     target_kind: 'agent',
     state: 'active',
     owner_id: 41,
@@ -80,7 +84,7 @@ function serve(fixtures: Fixtures = {}): Served {
       answer('regenerate', request, hook({ secret: 'whsec_regenerated' })),
     ),
     http.post('*/projects/:projectId/inbound_webhooks/:id\\:move_to_version', ({ request }) =>
-      answer('move', request, hook({ version_id: 13 })),
+      answer('move', request, hook({ version_id: OTHER_VERSION })),
     ),
     http.delete('*/projects/:projectId/inbound_webhooks/:id', ({ request }) => answer('revoke', request, hook({ state: 'revoked' }))),
     http.get('*/pipeline_triggers/prompt_lib/:projectId/:versionId', () => HttpResponse.json(fixtures.legacy ?? { configured: false })),
@@ -90,11 +94,11 @@ function serve(fixtures: Fixtures = {}): Served {
     http.post('*/pipeline_triggers/prompt_lib/:projectId/:versionId', ({ request }) => answer('legacy-create', request, {}, 409)),
     http.get('*/elitea_core/application/prompt_lib/:projectId/:applicationId', () =>
       HttpResponse.json({
-        id: 7,
+        id: AGENT,
         name: 'Agent',
         versions: [
-          { id: '12', name: 'base', status: 'draft', agent_type: 'openai', created_at: '2026-12-01T00:00:00Z' },
-          { id: '13', name: 'v2', status: 'published', agent_type: 'openai', created_at: '2026-12-02T00:00:00Z' },
+          { id: VERSION, name: 'base', status: 'draft', agent_type: 'openai', created_at: '2026-12-01T00:00:00Z' },
+          { id: OTHER_VERSION, name: 'v2', status: 'published', agent_type: 'openai', created_at: '2026-12-02T00:00:00Z' },
         ],
       }),
     ),
@@ -103,7 +107,7 @@ function serve(fixtures: Fixtures = {}): Served {
 }
 
 function renderSection(isReadOnly = false): void {
-  renderWithQueryAndTheme(<Webhooks projectId="9" versionId={12} kind="agent" isReadOnly={isReadOnly} />);
+  renderWithQueryAndTheme(<Webhooks projectId={PROJECT} versionId={VERSION} kind="agent" isReadOnly={isReadOnly} />);
 }
 
 async function openRowMenu(name: string, item: string): Promise<void> {
@@ -159,7 +163,7 @@ describe('Webhooks list', () => {
 
   it('draws nothing until the version is known', () => {
     serve();
-    renderWithQueryAndTheme(<Webhooks projectId="9" versionId={undefined} kind="agent" isReadOnly={false} />);
+    renderWithQueryAndTheme(<Webhooks projectId={PROJECT} versionId={undefined} kind="agent" isReadOnly={false} />);
     expect(screen.queryByTestId('inbound-webhooks')).not.toBeInTheDocument();
   });
 
@@ -357,7 +361,7 @@ describe('actions', () => {
     expect(screen.queryByRole('option', { name: 'base' })).not.toBeInTheDocument();
     await userEvent.click(await screen.findByRole('option', { name: 'v2' }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Move' }));
-    await waitFor(() => expect(served.calls.find((call) => call.path === 'move')?.body).toEqual({ version_id: 13 }));
+    await waitFor(() => expect(served.calls.find((call) => call.path === 'move')?.body).toEqual({ version_id: OTHER_VERSION }));
   });
 
   it('revokes only after the person confirms', async () => {
@@ -384,7 +388,7 @@ describe('actions', () => {
 describe('the old trigger', () => {
   const LEGACY = {
     configured: true,
-    url: '/api/v2/pipeline_trigger/9/ab12cd34',
+    url: `/api/v2/pipeline_trigger/${PROJECT}/ab12cd34`,
     auth_mode: 'token',
     provider: 'custom',
     created_at: '2026-02-01T10:00:00Z',
