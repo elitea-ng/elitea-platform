@@ -120,8 +120,8 @@ func TestActivatingAProviderWritesAnAuditRow(t *testing.T) {
 	if row.StatusCode == nil || *row.StatusCode != http.StatusOK {
 		t.Errorf("status_code = %v, want 200", row.StatusCode)
 	}
-	if row.ProjectID == nil || *row.ProjectID != 17 {
-		t.Errorf("project_id = %v, want 17 from the {projectID} parameter", row.ProjectID)
+	if row.ProjectID == nil || *row.ProjectID != projectOf(17).String() {
+		t.Errorf("project_id = %v, want the GUID of project 17 from the {projectID} parameter", row.ProjectID)
 	}
 	if row.IsError {
 		t.Error("is_error = true on a successful activation")

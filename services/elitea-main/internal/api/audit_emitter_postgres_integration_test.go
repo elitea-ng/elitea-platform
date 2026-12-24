@@ -53,7 +53,7 @@ type emittedSpan struct {
 	Timestamp  *string  `json:"timestamp"`
 	UserID     *int64   `json:"user_id"`
 	UserEmail  *string  `json:"user_email"`
-	ProjectID  *int64   `json:"project_id"`
+	ProjectID  *string  `json:"project_id"`
 	EventType  string   `json:"event_type"`
 	Action     string   `json:"action"`
 	HTTPMethod *string  `json:"http_method"`
