@@ -34,9 +34,9 @@ describe('usePipelineCreation', () => {
     });
 
     const expectedParticipant = {
-      id: 42,
+      id: '00000042-0000-4000-8001-000000000000',
       name: 'My Pipeline',
-      version_details: { id: 7 },
+      version_details: { id: '00000007-0000-4000-8001-000000000000' },
       participantType: 'pipeline',
       entity_name: 'application',
       entity_meta: { id: '00000042-0000-4000-8001-000000000000' },

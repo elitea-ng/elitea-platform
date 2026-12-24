@@ -207,7 +207,7 @@ describe('startMcpAuthFlow', () => {
 
     let exchangeBody: unknown;
     server.use(
-      http.post('*/api/v2/elitea_core/mcp_oauth_proxy/00000001-0000-4000-8001-000000000000', async ({ request }) => {
+      http.post('*/api/v2/elitea_core/mcp_oauth_proxy/00000007-0000-4000-8001-000000000000', async ({ request }) => {
         exchangeBody = await request.json();
         return HttpResponse.json({ access_token: 'manual-flow-token' });
       }),
@@ -252,7 +252,7 @@ describe('startMcpAuthFlow', () => {
 
     let exchangeBody: Record<string, unknown> | undefined;
     server.use(
-      http.post('*/api/v2/elitea_core/mcp_oauth_proxy/00000001-0000-4000-8001-000000000000', async ({ request }) => {
+      http.post('*/api/v2/elitea_core/mcp_oauth_proxy/00000007-0000-4000-8001-000000000000', async ({ request }) => {
         exchangeBody = (await request.json()) as Record<string, unknown>;
         return HttpResponse.json({ access_token: 'redirect-uri-token' });
       }),
@@ -327,7 +327,7 @@ describe('startMcpAuthFlow', () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
     const { popup } = stubPopup();
     server.use(
-      http.post('*/api/v2/elitea_core/mcp_oauth_proxy/00000001-0000-4000-8001-000000000000', () =>
+      http.post('*/api/v2/elitea_core/mcp_oauth_proxy/00000007-0000-4000-8001-000000000000', () =>
         HttpResponse.json({ error: 'invalid_grant', error_description: 'authorization code already used' }, { status: 400 }),
       ),
     );
@@ -354,7 +354,7 @@ describe('startMcpAuthFlow', () => {
   it('falls back to a generic "Token exchange failed" message when the exchange failure carries no OAuth error body', async () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
     const { popup } = stubPopup();
-    server.use(http.post('*/api/v2/elitea_core/mcp_oauth_proxy/00000001-0000-4000-8001-000000000000', () => HttpResponse.text('Internal Server Error', { status: 500 })));
+    server.use(http.post('*/api/v2/elitea_core/mcp_oauth_proxy/00000007-0000-4000-8001-000000000000', () => HttpResponse.text('Internal Server Error', { status: 500 })));
 
     const flowPromise = startMcpAuthFlow({ projectId: '00000007-0000-4000-8001-000000000000',
       serverUrl: 'https://exchange-fails-no-body.example.com',
@@ -559,7 +559,7 @@ describe('startMcpAuthFlow', () => {
 
     let exchangeBody: unknown;
     server.use(
-      http.post('*/api/v2/elitea_core/mcp_oauth_proxy/00000001-0000-4000-8001-000000000000', async ({ request }) => {
+      http.post('*/api/v2/elitea_core/mcp_oauth_proxy/00000007-0000-4000-8001-000000000000', async ({ request }) => {
         exchangeBody = await request.json();
         return HttpResponse.json({ access_token: 'prebuild-token' });
       }),
@@ -588,7 +588,7 @@ describe('startMcpAuthFlow', () => {
   it('reuses a caller-provided authWindow instead of opening a new popup', async () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
     const { popup, openSpy } = stubPopup();
-    server.use(http.post('*/api/v2/elitea_core/mcp_oauth_proxy/00000001-0000-4000-8001-000000000000', () => HttpResponse.json({ access_token: 'reused-token' })));
+    server.use(http.post('*/api/v2/elitea_core/mcp_oauth_proxy/00000007-0000-4000-8001-000000000000', () => HttpResponse.json({ access_token: 'reused-token' })));
 
     const flowPromise = startMcpAuthFlow({ projectId: '00000007-0000-4000-8001-000000000000',
       serverUrl: 'https://reused.example.com',

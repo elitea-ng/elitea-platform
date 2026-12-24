@@ -78,6 +78,7 @@ afterEach(() => {
 function baseProps(overrides: Partial<Parameters<typeof McpAuthModal>[0]> = {}) {
   return {
     serverUrl: 'https://mcp.example.com',
+    projectId: '00000001-0000-4000-8001-000000000000',
     mcpAuthMetadata: {
       authServers: ['https://as.example.com'],
       oauthAuthorizationServer: { authorization_endpoint: 'https://as.example.com/authorize', token_endpoint: 'https://as.example.com/token', registration_endpoint: 'https://as.example.com/register' },
