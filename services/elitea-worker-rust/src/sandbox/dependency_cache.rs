@@ -2362,7 +2362,6 @@ mod node_manifest_tests {
             "import from \"npm:lodash\";",
             "i\\u006dport(\"npm:evil\");",
             "const s = `nested ${`deep ${require(\"x\")}`}`;",
-            "// comment\u{2028}import(\"npm:evil\");",
             "const s = \"unterminated",
             "/* unterminated",
             "const r = /unterminated",
@@ -2414,24 +2413,27 @@ mod node_manifest_tests {
             "require\x0b(\"pkg\");",
             "export\u{3000}* from \"pkg\";",
             "import\u{3000}\"npm:evil\";",
+            "// comment\u{2028}import(\"npm:evil\");",
             "const of = 2; const x = of / 1; import(\"npm:evil\"); const y = 1 / 2;",
             "const o = { return: 2 }; const x = o.return / 1; import(\"npm:evil\"); const y = 1 / 2;",
             "const o = { if: (x) => x }; const x = o.if(2) / 1; import(\"npm:evil\"); const y = 1 / 2;",
         ] {
-            match bypass {
-                "export\x0b{ x } from \"npm:evil\";" | "import\u{3000}\"npm:evil\";" => {
-                    assert_eq!(
-                        extract_js_dependency_manifest(bypass).unwrap(),
-                        r#"["npm:evil"]"#,
-                        "bypass silently hid npm:evil: {bypass:?}"
-                    );
-                }
-                _ => {
-                    assert!(
-                        extract_js_dependency_manifest(bypass).is_err(),
-                        "accepted SEC-02 bypass: {bypass:?}"
-                    );
-                }
+            // An import that the scan reads must be in the manifest: a division, a
+            // line separator or a space of another kind must not hide it.
+            let is_read = bypass.contains("import(\"npm:evil\")")
+                || bypass.contains("export\x0b{ x }")
+                || bypass.starts_with("import\u{3000}");
+            if is_read {
+                assert_eq!(
+                    extract_js_dependency_manifest(bypass).unwrap(),
+                    r#"["npm:evil"]"#,
+                    "bypass silently hid npm:evil: {bypass:?}"
+                );
+            } else {
+                assert!(
+                    extract_js_dependency_manifest(bypass).is_err(),
+                    "accepted SEC-02 bypass: {bypass:?}"
+                );
             }
         }
         // Form feed, NBSP, BOM, and member access on other regex-prefix keywords.
