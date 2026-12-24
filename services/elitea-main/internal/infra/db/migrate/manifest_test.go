@@ -2440,7 +2440,10 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 19: agentstate/0019_sandbox_skill_outputs.sql, durable cross-replica
 	// staging for inspected /workspace/out skill-script artifacts before
 	// committing Phase::Completed and reaping containers/Pods.
+	// 20: agentstate/0020_project_guid_columns.sql, the project columns become
+	// uuid: the session tables are emptied, the sandbox tables keep their rows
+	// for the upgrade to convert (ADR-0068).
 	agentState, err := LoadManifest(platformmigrations.Files, ScopeAgentState)
 	require.NoError(t, err)
-	require.EqualValues(t, 19, Head(agentState))
+	require.EqualValues(t, 20, Head(agentState))
 }

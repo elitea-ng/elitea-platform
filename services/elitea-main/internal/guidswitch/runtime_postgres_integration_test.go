@@ -56,7 +56,7 @@ VALUES ('r', repeat('a', 64), 'm1', 1, now(), now(), gen_random_uuid()), ('r', r
 	exec(t, main, `UPDATE elitea_runtime.execution_jobs SET state = 'SUCCEEDED' WHERE execution_id = 'exec-done'`)
 
 	agent, agentName = newEmptyDatabase(t)
-	require.NoError(t, migrate.New(agent, platformmigrations.Files).ApplyAgentState(ctx))
+	require.NoError(t, migrate.New(agent, oldAgentStateFiles(t)).ApplyAgentState(ctx))
 	exec(t, agent, `
 INSERT INTO elitea_runtime.agent_session_writers (tenant_id, resource_project_id, projection_project_id, capability_id, session_family, definition_digest, thread_id, app_name, user_id, session_id, writer_claim_id, writer_execution_id, writer_generation, writer_claim_attempt, writer_lease_epoch, writer_claimed_at)
 VALUES ('1', 1, 1, 'agent.execute.application.v1', 'adk-session.2.0.0.v1', decode(repeat('00', 32), 'hex'), 't', 'a', 'u', 's', 'c', 'e', 1, 1, 1, now());
