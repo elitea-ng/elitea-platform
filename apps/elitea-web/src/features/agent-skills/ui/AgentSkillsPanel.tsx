@@ -16,7 +16,7 @@ import { useAgentSkills, useSkillPicker } from '../model/useAgentSkills';
 import { useReturnedSkill, type ReturnedSkillProblem } from '../model/useReturnedSkill';
 import { AttachedSkillList } from './AttachedSkillList';
 import { SkillPickerMenu } from './SkillPickerMenu';
-import { wireId, type SkillId, type VersionId, hasId } from '@elitea/client-core/ids';
+import { wireId, parseObjectId, type SkillId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * The agent editor's SKILLS section.
@@ -151,7 +151,8 @@ export function AgentSkillsPanel({
   const [query, setQuery] = useState('');
   // An unparseable id is treated as no id at all: the section then says the
   // agent must be saved first, rather than issuing a request for version NaN.
-  const versionId = hasId(appVersionId) ? appVersionId : undefined;
+  // An unsaved version can carry a placeholder text for an id: only a number or a GUID counts.
+  const versionId = parseObjectId(appVersionId) ?? undefined;
   const skills = useAgentSkills(projectId, versionId);
   const picker = useSkillPicker(projectId, query, anchorEl !== null);
   const returnedProblem = useReturnedSkill({ projectId, versionId, skills, skillId: returnedSkillId, readOnly: disabled, onHandled: onReturnedSkillHandled });
