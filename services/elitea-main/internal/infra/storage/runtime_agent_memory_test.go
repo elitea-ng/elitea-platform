@@ -245,7 +245,7 @@ func TestRuntimeAgentMemoryNestedTargetValidationAndSkew(t *testing.T) {
 	// unknown extra field fails closed.
 	for _, body := range []string{
 		`{"kind":"fact","content":"root note","about_user":false,"from_tool_output":false}`,
-		`{"kind":"fact","content":"nested note","about_user":false,"from_tool_output":false,"target_application_id":42,"target_version_id":9}`,
+		`{"kind":"fact","content":"nested note","about_user":false,"from_tool_output":false,"target_application_id":"00000000-0000-0000-0000-000000000042","target_version_id":"00000000-0000-0000-0000-000000000009"}`,
 	} {
 		var req RuntimeAgentMemoryRememberRequest
 		dec := json.NewDecoder(bytes.NewReader([]byte(body)))
@@ -253,6 +253,11 @@ func TestRuntimeAgentMemoryNestedTargetValidationAndSkew(t *testing.T) {
 		if err := dec.Decode(&req); err != nil {
 			t.Fatalf("strict decode %s: %v", body, err)
 		}
+	}
+	// An id that is a number (the form before the switch) is a malformed body.
+	var numeric RuntimeAgentMemoryRememberRequest
+	if err := json.Unmarshal([]byte(`{"kind":"fact","content":"x","target_application_id":42}`), &numeric); err == nil {
+		t.Fatal("a number was accepted as the target agent id")
 	}
 	var unknown RuntimeAgentMemoryRememberRequest
 	dec := json.NewDecoder(bytes.NewReader([]byte(`{"kind":"fact","content":"x","unexpected":1}`)))

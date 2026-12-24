@@ -101,7 +101,7 @@ func TestContentServerReturnsOnlyAuthorizedVerifiedBytes(t *testing.T) {
 			}, nil
 		}),
 		contentStoreFunc(func(_ context.Context, projectID, inputBundleID, contentID, version string) (io.ReadCloser, error) {
-			require.Equal(t, "42", projectID)
+			require.Equal(t, "00000000-0000-0000-0000-000000000042", projectID)
 			require.Equal(t, "bundle-1", inputBundleID)
 			require.Equal(t, "settings", contentID)
 			require.Equal(t, "v1", version)
@@ -192,7 +192,7 @@ func TestContentServerDecodesEscapedClaimPathParts(t *testing.T) {
 			}, nil
 		}),
 		contentStoreFunc(func(_ context.Context, projectID, inputBundleID, contentID, version string) (io.ReadCloser, error) {
-			require.Equal(t, "42", projectID)
+			require.Equal(t, "00000000-0000-0000-0000-000000000042", projectID)
 			require.Equal(t, "bundle-1", inputBundleID)
 			require.Equal(t, "settings:id", contentID)
 			require.Equal(t, immutableVersion, version)

@@ -991,7 +991,7 @@ func (m *CurrentConfigurationsMaterializer) MaterializeCurrentApplicationVersion
 	if err := m.materializeDBActionSnapshot(
 		ctx,
 		projectID,
-		map[string]any{"id": applicationID, "version_id": versionID},
+		map[string]any{"id": applicationID.String(), "version_id": versionID.String()},
 		version,
 		&walker,
 	); err != nil {

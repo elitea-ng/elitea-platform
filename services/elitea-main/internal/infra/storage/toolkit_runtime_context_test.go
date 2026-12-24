@@ -49,7 +49,7 @@ func TestToolkitContextRedeemsOnlyExactClaimAuthorization(t *testing.T) {
 			loader := &toolkitTokenLoader{want: mcpoauth.TokenBinding{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 42, ToolkitID: objectids.ToolkitIDFromTestNumber(19), Resource: "https://mcp.example.test/"}, revision: 1}
 			materializer := newCurrentConfigurationsMaterializerForTest(t, &currentMaterializationUnsecreterStub{})
 			materializer.toolkitTokens = loader
-			source := []byte(`{"toolkit_security":{"blocked_toolkits":[],"blocked_tools":{},"sensitive_tools":{}},"mcp_token_reference":{"reference":"` + strings.Repeat("a", 43) + `","revision":1,"toolkit_id":19,"resource":"https://mcp.example.test/"}}`)
+			source := []byte(`{"toolkit_security":{"blocked_toolkits":[],"blocked_tools":{},"sensitive_tools":{}},"mcp_token_reference":{"reference":"` + strings.Repeat("a", 43) + `","revision":1,"toolkit_id":"00000000-0000-0000-0000-000000000019","resource":"https://mcp.example.test/"}}`)
 			authorization := ContentAuthorization{ResourceProjectID: "00000000-0000-0000-0000-000000000007", ActorID: "42", CapabilityID: scope.capability, SemanticRole: scope.role}
 			for i := 0; i < 2; i++ {
 				result, err := materializer.MaterializeContent(context.Background(), authorization, source, 256*1024)

@@ -93,8 +93,8 @@ func (nestedVersionGuardrailStub) ResolveCurrentAgentGuardrails(
 }
 
 const nestedVersionStoredDetails = `{
-  "id": 2,
-  "application_id": 1,
+  "id": "00000000-0000-0000-0000-000000000002",
+  "application_id": "00000000-0000-0000-0000-000000000001",
   "name": "RustProbe",
   "status": "all",
   "agent_type": "openai",
@@ -121,9 +121,9 @@ func TestNestedApplicationVersionServesTheFrozenClaimScopedDefinition(t *testing
 		readCalls++
 		// The project comes from the claim, never from the request; the two
 		// identity arguments are the only thing the caller selects.
-		require.EqualValues(t, 90106, projectID)
-		require.EqualValues(t, 1, applicationID)
-		require.EqualValues(t, 2, versionID)
+		require.Equal(t, objectids.ProjectIDFromTestNumber(90106), projectID)
+		require.Equal(t, objectids.ApplicationIDFromTestNumber(1), applicationID)
+		require.Equal(t, objectids.ApplicationVersionIDFromTestNumber(2), versionID)
 		return CurrentApplicationVersionRecord{
 			ApplicationID:  objectids.ApplicationIDFromTestNumber(1),
 			VersionID:      objectids.ApplicationVersionIDFromTestNumber(2),
@@ -152,9 +152,9 @@ func TestNestedApplicationVersionServesTheFrozenClaimScopedDefinition(t *testing
 	var value RuntimeApplicationVersionContext
 	require.NoError(t, json.Unmarshal(response.Body, &value))
 	require.Equal(t, RuntimeApplicationVersionSchemaVersion, value.SchemaVersion)
-	require.EqualValues(t, 90106, value.ProjectID)
-	require.EqualValues(t, 1, value.ApplicationID)
-	require.EqualValues(t, 2, value.VersionID)
+	require.Equal(t, objectids.ProjectIDFromTestNumber(90106), value.ProjectID)
+	require.Equal(t, objectids.ApplicationIDFromTestNumber(1), value.ApplicationID)
+	require.Equal(t, objectids.ApplicationVersionIDFromTestNumber(2), value.VersionID)
 	require.Regexp(t, `^[0-9a-f]{64}$`, value.FrozenDefinitionSHA256)
 
 	var frozen map[string]any
@@ -191,7 +191,7 @@ func TestNestedApplicationVersionServesTheFrozenClaimScopedDefinition(t *testing
 	llmSettings, ok := frozen["llm_settings"].(map[string]any)
 	require.True(t, ok)
 	require.Equal(t, "model", llmSettings["model_name"])
-	require.EqualValues(t, 90106, llmSettings["model_project_id"])
+	require.Equal(t, objectids.ProjectIDFromTestNumber(90106).String(), llmSettings["model_project_id"])
 	require.Equal(t, true, llmSettings["openai_compatible"])
 }
 
@@ -331,8 +331,7 @@ func TestNestedApplicationVersionRefusesAnIdentityItCannotServe(t *testing.T) {
 	))
 	require.Equal(t, codes.NotFound, response.Code)
 
-	// A zero identity never reaches the schema. (Non-canonical spellings such
-	// as "01" or "+1" were a path concern; the RPC carries typed integers.)
+	// A malformed identity never reaches the schema.
 	unreachable := newNestedApplicationVersionTestServer(
 		t,
 		currentApplicationVersionSourceFunc(func(context.Context, objectids.ProjectID, objectids.ApplicationID, objectids.ApplicationVersionID) (CurrentApplicationVersionRecord, error) {
@@ -344,12 +343,13 @@ func TestNestedApplicationVersionRefusesAnIdentityItCannotServe(t *testing.T) {
 	// A number, a nil GUID, upper case and an empty text are malformed. None
 	// of them reaches the tenant schema.
 	nilGUID := objectids.ApplicationID{}.String()
-	upper := strings.ToUpper(objectids.ApplicationIDFromTestNumber(0xabc).String())
+	// the test ids are all digits, so the upper-case form needs an id with letters
+	upper := strings.ToUpper("0000000a-0000-4000-8000-00000000000b")
 	for _, identity := range [][2]string{
 		{nilGUID, objectids.ApplicationVersionIDFromTestNumber(2).String()},
 		{objectids.ApplicationIDFromTestNumber(1).String(), nilGUID},
 		{"1", objectids.ApplicationVersionIDFromTestNumber(2).String()},
-		{objectids.ApplicationIDFromTestNumber(1).String(), "2147483648"},
+		{objectids.ApplicationIDFromTestNumber(1).String(), "2"},
 		{upper, objectids.ApplicationVersionIDFromTestNumber(2).String()},
 		{"", ""},
 	} {
@@ -625,7 +625,7 @@ func TestNestedApplicationVersionServesASavedPipelineWithItsFullContentDigest(t 
 	const instructions = "state:\n  input: str\n  messages: list\n  answer: str\nentry_point: answer\nnodes:\n  - id: answer\n    type: llm\n    input: [input]\n    input_mapping:\n      system: {type: fixed, value: 'Answer the topic you are given.'}\n      task: {type: variable, value: input}\n    output: [answer]\n    transition: END\n"
 	pipeline := func(edit func(map[string]any)) json.RawMessage {
 		details := map[string]any{
-			"id": 6, "application_id": 5, "name": "helper-flow", "status": "all",
+			"id": "00000000-0000-0000-0000-000000000006", "application_id": "00000000-0000-0000-0000-000000000005", "name": "helper-flow", "status": "all",
 			"agent_type": "pipeline", "instructions": instructions, "welcome_message": "",
 			"llm_settings":          map[string]any{"model_name": "model", "temperature": 0.2},
 			"meta":                  map[string]any{},
@@ -642,9 +642,9 @@ func TestNestedApplicationVersionServesASavedPipelineWithItsFullContentDigest(t 
 	digestOf := func(details json.RawMessage) string {
 		t.Helper()
 		source := currentApplicationVersionSourceFunc(func(_ context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) (CurrentApplicationVersionRecord, error) {
-			require.EqualValues(t, 90106, projectID)
-			require.EqualValues(t, 5, applicationID)
-			require.EqualValues(t, 6, versionID)
+			require.Equal(t, objectids.ProjectIDFromTestNumber(90106), projectID)
+			require.Equal(t, objectids.ApplicationIDFromTestNumber(5), applicationID)
+			require.Equal(t, objectids.ApplicationVersionIDFromTestNumber(6), versionID)
 			return CurrentApplicationVersionRecord{ApplicationID: objectids.ApplicationIDFromTestNumber(5), VersionID: objectids.ApplicationVersionIDFromTestNumber(6), VersionDetails: details}, nil
 		})
 		server := newNestedApplicationVersionTestServer(t, source, newNestedVersionFreezer(t))
@@ -675,8 +675,8 @@ func TestNestedApplicationVersionServesASavedPipelineWithItsFullContentDigest(t 
 		},
 		"tools": func(details map[string]any) {
 			details["tools"] = []any{map[string]any{
-				"id": 92, "type": "pipeline", "name": "other-flow", "toolkit_name": "other-flow",
-				"agent_type": "pipeline", "settings": map[string]any{"application_id": 7, "application_version_id": 8},
+				"id": "00000000-0000-0000-0000-000000000092", "type": "pipeline", "name": "other-flow", "toolkit_name": "other-flow",
+				"agent_type": "pipeline", "settings": map[string]any{"application_id": "00000000-0000-0000-0000-000000000007", "application_version_id": "00000000-0000-0000-0000-000000000008"},
 			}}
 		},
 	} {

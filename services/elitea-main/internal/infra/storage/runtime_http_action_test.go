@@ -632,8 +632,8 @@ nodes:
 		t.Fatal(err)
 	}
 	rootAppJSON, err := json.Marshal(map[string]any{
-		"id":              11,
-		"version_id":      12,
+		"id":              "00000000-0000-0000-0000-000000000011",
+		"version_id":      "00000000-0000-0000-0000-000000000012",
 		"version_details": json.RawMessage(rootVersionDetails),
 	})
 	if err != nil {

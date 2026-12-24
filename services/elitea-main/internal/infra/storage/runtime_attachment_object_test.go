@@ -76,7 +76,7 @@ func TestAttachmentObjectRouteServesTheClaimedConversationsFile(t *testing.T) {
 	var document RuntimeAttachmentObjectContext
 	require.NoError(t, json.Unmarshal(response.Body, &document))
 	require.Equal(t, RuntimeAttachmentObjectSchemaVersion, document.SchemaVersion)
-	require.EqualValues(t, 4242, document.ProjectID)
+	require.Equal(t, objectids.ProjectIDFromTestNumber(4242), document.ProjectID)
 	require.Equal(t, "chat-attachments", document.Bucket)
 	require.Equal(t, key, document.Name)
 	require.Equal(t, "text/plain", document.MediaType)

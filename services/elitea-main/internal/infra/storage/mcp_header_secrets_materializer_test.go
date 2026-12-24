@@ -53,7 +53,7 @@ func TestMCPHeaderSecretReferencesResolveForTheRunAndItsDiscovery(t *testing.T) 
 	call := ContentAuthorization{ResourceProjectID: "00000000-0000-0000-0000-000000000007", ActorID: "42",
 		CapabilityID: executiondomain.ToolkitCallToolCapability, SemanticRole: executiondomain.ToolkitCallToolSettingsRole}
 	result, err := materializer.MaterializeContent(context.Background(), call,
-		[]byte(`{"id":19,"type":"mcp","toolkit_name":"remote","settings":`+settings+`}`), 256*1024)
+		[]byte(`{"id":"00000000-0000-0000-0000-000000000019","type":"mcp","toolkit_name":"remote","settings":`+settings+`}`), 256*1024)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,11 +84,11 @@ func TestMCPHeaderSecretReferencesFailClosedWithoutAProjectOnlyReader(t *testing
 	call := ContentAuthorization{ResourceProjectID: "00000000-0000-0000-0000-000000000007", ActorID: "42",
 		CapabilityID: executiondomain.ToolkitCallToolCapability, SemanticRole: executiondomain.ToolkitCallToolSettingsRole}
 	if _, err := materializer.MaterializeContent(context.Background(), call,
-		[]byte(`{"id":19,"type":"mcp","settings":{"headers":{"Authorization":"{{secret.TOKEN}}"}}}`), 256*1024); err == nil {
+		[]byte(`{"id":"00000000-0000-0000-0000-000000000019","type":"mcp","settings":{"headers":{"Authorization":"{{secret.TOKEN}}"}}}`), 256*1024); err == nil {
 		t.Fatal("a header reference was redeemed without a project-only reader")
 	}
 	result, err := materializer.MaterializeContent(context.Background(), call,
-		[]byte(`{"id":19,"type":"mcp","settings":{"headers":{"X-Plain":"kept"}}}`), 256*1024)
+		[]byte(`{"id":"00000000-0000-0000-0000-000000000019","type":"mcp","settings":{"headers":{"X-Plain":"kept"}}}`), 256*1024)
 	if err != nil || !strings.Contains(string(result), `"X-Plain":"kept"`) {
 		t.Fatalf("plain headers: err=%v result=%s", err, result)
 	}

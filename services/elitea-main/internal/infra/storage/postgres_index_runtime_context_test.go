@@ -72,7 +72,7 @@ func TestPostgresRuntimeContextRequiresExactActiveClaimSessionAndFence(t *testin
 		FenceToken:      fence,
 	})
 	require.NoError(t, err)
-	require.EqualValues(t, 42, authorization.ResourceProjectID)
+	require.Equal(t, objectids.ProjectIDFromTestNumber(42), authorization.ResourceProjectID)
 	require.Equal(t, "17", authorization.ActorID)
 	require.Equal(t, runtimeContextInitiatorUser, authorization.Initiator)
 }
@@ -121,7 +121,7 @@ func TestPostgresRuntimeContextAuthorizesAgentClaimAsInteractiveActor(t *testing
 		FenceToken:      fence,
 	})
 	require.NoError(t, err)
-	require.EqualValues(t, 84, authorization.ResourceProjectID)
+	require.Equal(t, objectids.ProjectIDFromTestNumber(84), authorization.ResourceProjectID)
 	require.Equal(t, "19", authorization.ActorID)
 	require.Equal(t, runtimeContextInitiatorUser, authorization.Initiator)
 	require.Equal(t, "5f5a1ad4-2b30-4a54-9b7f-2d05a0d3f6c1", authorization.ConversationID)
@@ -377,7 +377,7 @@ VALUES ($1, $1, 1, 'session-1', $2, 'producer-1', $3, clock_timestamp() + interv
 	}
 	authorization, err := repository.AuthorizeRuntimeContext(ctx, claim)
 	require.NoError(t, err)
-	require.EqualValues(t, 42, authorization.ResourceProjectID)
+	require.Equal(t, objectids.ProjectIDFromTestNumber(42), authorization.ResourceProjectID)
 	require.Equal(t, "17", authorization.ActorID)
 	require.Equal(t, runtimeContextInitiatorUser, authorization.Initiator)
 	// An index claim joins no agent row: the conversation is empty, which is

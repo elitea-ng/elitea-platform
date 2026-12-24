@@ -107,7 +107,7 @@ func TestIndexRuntimeContextReturnsOnlyClaimActorToken(t *testing.T) {
 	var value EliteaClientTokenContext
 	require.NoError(t, json.Unmarshal(response.Body, &value))
 	require.Equal(t, EliteaClientTokenSchemaVersion, value.SchemaVersion)
-	require.EqualValues(t, 42, value.ProjectID)
+	require.Equal(t, objectids.ProjectIDFromTestNumber(42), value.ProjectID)
 	require.Equal(t, token, value.Token)
 	require.Equal(t, 1, issueCalls)
 }
@@ -132,7 +132,7 @@ func TestIndexRuntimeContextUsesProjectSystemPATForScheduledExecution(t *testing
 		}),
 		projectSystemTokenIssuerFunc(func(_ context.Context, projectID objectids.ProjectID) (ProjectSystemToken, error) {
 			projectIssueCalls++
-			require.EqualValues(t, 42, projectID)
+			require.Equal(t, objectids.ProjectIDFromTestNumber(42), projectID)
 			return ProjectSystemToken{projectID: objectids.ProjectIDFromTestNumber(42), userID: 777, token: token}, nil
 		}),
 		projectTokenValidatorFunc(func(_ context.Context, got string) (auth.User, error) {
@@ -148,7 +148,7 @@ func TestIndexRuntimeContextUsesProjectSystemPATForScheduledExecution(t *testing
 
 	value, err := service.Resolve(context.Background(), ContentClaim{})
 	require.NoError(t, err)
-	require.EqualValues(t, 42, value.ProjectID)
+	require.Equal(t, objectids.ProjectIDFromTestNumber(42), value.ProjectID)
 	require.Equal(t, token, value.Token)
 	require.Zero(t, actorIssueCalls)
 	require.Equal(t, 1, projectIssueCalls)
@@ -171,7 +171,7 @@ func TestProjectSystemIdentityPreflightChecksWithoutMinting(t *testing.T) {
 		projectID objectids.ProjectID,
 	) (int64, error) {
 		calls++
-		require.EqualValues(t, 42, projectID)
+		require.Equal(t, objectids.ProjectIDFromTestNumber(42), projectID)
 		return 777, nil
 	}))
 	require.NoError(t, err)

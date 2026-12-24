@@ -34,7 +34,7 @@ func buildValidDBActionSnapshot() dbaction.FrozenSnapshot {
 		SQLConfiguration: map[string]any{
 			configurationapp.CurrentFrozenConfigurationMarker: true,
 			"configuration_uuid":                              "60000000-0000-4000-8000-000000000721",
-			"configuration_project_id":                        int32(1),
+			"configuration_project_id":                        objectids.ProjectIDFromTestNumber(1).String(),
 			"configuration_type":                              "sql",
 			"host":                                            "warehouse.example.com",
 			"port":                                            5432,
@@ -46,8 +46,8 @@ func buildValidDBActionSnapshot() dbaction.FrozenSnapshot {
 	snapshot := dbaction.FrozenSnapshot{
 		SchemaVersion: dbaction.SnapshotSchema,
 		ProjectID:     objectids.ProjectIDFromTestNumber(1),
-		ApplicationID: "31",
-		VersionID:     "41",
+		ApplicationID: objectids.ApplicationIDFromTestNumber(31).String(),
+		VersionID:     objectids.ApplicationVersionIDFromTestNumber(41).String(),
 		Rules:         []dbaction.FrozenRule{frozen},
 	}
 	snapshot.Rules[0].BindingDigest = dbaction.FrozenRuleBindingDigest(snapshot, snapshot.Rules[0])
@@ -57,10 +57,10 @@ func buildValidDBActionSnapshot() dbaction.FrozenSnapshot {
 func marshalAgentExecutionWithDBSnapshot(t *testing.T, appID, versionID int64, snap any) []byte {
 	t.Helper()
 	applicationJSON, err := json.Marshal(map[string]any{
-		"id":         appID,
-		"version_id": versionID,
+		"id":         objectids.ApplicationIDFromTestNumber(uint64(appID)).String(),
+		"version_id": objectids.ApplicationVersionIDFromTestNumber(uint64(versionID)).String(),
 		"version_details": map[string]any{
-			"id":                 versionID,
+			"id":                 objectids.ApplicationVersionIDFromTestNumber(uint64(versionID)).String(),
 			"agent_type":         "pipeline",
 			"tools":              []any{},
 			"db_action_snapshot": snap,
@@ -256,7 +256,7 @@ func TestCurrentConfigurationsMaterializerApplicationVersionDBSnapshot(t *testin
 
 	snapshot := buildValidDBActionSnapshot()
 	source, err := json.Marshal(map[string]any{
-		"id":                 41,
+		"id":                 objectids.ApplicationVersionIDFromTestNumber(41).String(),
 		"agent_type":         "pipeline",
 		"tools":              []any{},
 		"db_action_snapshot": snapshot,
@@ -312,7 +312,7 @@ nodes:
 `
 	validSnap := buildValidDBActionSnapshot()
 	forgedDoc, err := json.Marshal(map[string]any{
-		"id":                   41,
+		"id":                   objectids.ApplicationVersionIDFromTestNumber(41).String(),
 		"agent_type":           "pipeline",
 		"instructions":         childDBYAML,
 		"tools":                []any{},

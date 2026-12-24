@@ -209,7 +209,7 @@ func TestRuntimeApplicationDefinitionSchemaRejectsMalformedIdentity(t *testing.T
 		{"extra", false, nil, true, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			envelope := map[string]any{"schema_version": RuntimeApplicationVersionSchemaVersion, "project_id": float64(17), "application_id": float64(31), "version_id": float64(41), "version_details": map[string]any{"tools": []any{}}}
+			envelope := map[string]any{"schema_version": RuntimeApplicationVersionSchemaVersion, "project_id": objectids.ProjectIDFromTestNumber(17).String(), "application_id": objectids.ApplicationIDFromTestNumber(31).String(), "version_id": objectids.ApplicationVersionIDFromTestNumber(41).String(), "version_details": map[string]any{"tools": []any{}}}
 			if test.present {
 				envelope["frozen_definition_sha256"] = test.digest
 			}
@@ -256,8 +256,8 @@ func TestRuntimeApplicationDefinitionSchemaBoundsDataClasses(t *testing.T) {
 		{"null", nil, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			envelope := map[string]any{"schema_version": RuntimeApplicationVersionSchemaVersion, "project_id": float64(17),
-				"application_id": float64(31), "version_id": float64(41), "version_details": map[string]any{"tools": []any{}},
+			envelope := map[string]any{"schema_version": RuntimeApplicationVersionSchemaVersion, "project_id": objectids.ProjectIDFromTestNumber(17).String(),
+				"application_id": objectids.ApplicationIDFromTestNumber(31).String(), "version_id": objectids.ApplicationVersionIDFromTestNumber(41).String(), "version_details": map[string]any{"tools": []any{}},
 				"data_classes": test.classes}
 			if err := schema.Validate(envelope); test.valid {
 				require.NoError(t, err)
