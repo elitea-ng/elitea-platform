@@ -95,6 +95,20 @@ func GUIDName(guid string) (string, error) {
 	return prefix + string(digits), nil
 }
 
+// NameOfKey returns the UNQUOTED schema name of a project that is named by its
+// key as text: the decimal number before the switch to GUIDs, the GUID after
+// it. It is for the migrate command, which reads centry.project.id as text and
+// so serves a database of either form. A key of neither form is refused.
+func NameOfKey(key string) (string, error) {
+	if Valid(key) {
+		return Name(key)
+	}
+	if name, err := GUIDName(key); err == nil {
+		return name, nil
+	}
+	return "", ErrInvalidProjectID
+}
+
 // NameInt is Name for a project id that is already an integer.
 func NameInt(projectID int64) (string, error) {
 	return Name(strconv.FormatInt(projectID, 10))

@@ -114,9 +114,9 @@ func main() {
 	// install. The shared history is what creates that table, so the list has
 	// to be taken once it has run. Reading it later cannot lose a project
 	// either: nothing between these two statements creates one.
-	var projectIDs []int64
+	var projectKeys []string
 	if allTenants {
-		projectIDs, err = migrate.TenantProjects(ctx, pool)
+		projectKeys, err = migrate.TenantProjects(ctx, pool)
 		if err != nil {
 			exitError(err)
 		}
@@ -128,12 +128,12 @@ func main() {
 	}
 	tenantCount := 0
 	if allTenants {
-		for _, id := range projectIDs {
-			if err := runner.ApplyTenant(ctx, id); err != nil {
+		for _, key := range projectKeys {
+			if err := runner.ApplyTenantProject(ctx, key); err != nil {
 				exitError(err)
 			}
 		}
-		tenantCount = len(projectIDs)
+		tenantCount = len(projectKeys)
 	}
 	// What the histories leave for a step outside their transactions: NOT NULL
 	// on large tables and GUIDs that two objects share (issue 4470).

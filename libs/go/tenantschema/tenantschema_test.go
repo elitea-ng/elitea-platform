@@ -100,3 +100,20 @@ func TestSQLIsAnySchemaNamesBothForms(t *testing.T) {
 		t.Fatalf("SQLIsAnySchema = %q, want %q", got, want)
 	}
 }
+
+func TestNameOfKeyServesANumberAndAGUID(t *testing.T) {
+	for key, want := range map[string]string{
+		"42":                                   "p_42",
+		"0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d": "p_0a1b2c3d4e5f4a6b8c7d9e0f1a2b3c4d",
+	} {
+		got, err := NameOfKey(key)
+		if err != nil || got != want {
+			t.Errorf("NameOfKey(%q) = %q, %v; want %q", key, got, err, want)
+		}
+	}
+	for _, bad := range []string{"", "0", "007", "p_1", "1\"; DROP", "0a1b2c3d4e5f4a6b8c7d9e0f1a2b3c4d"} {
+		if _, err := NameOfKey(bad); err == nil {
+			t.Errorf("NameOfKey(%q) accepted", bad)
+		}
+	}
+}

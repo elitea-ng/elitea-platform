@@ -44,27 +44,34 @@ func (r *Runner) ApplyTenant(ctx context.Context, projectID int64) error {
 	if projectID <= 0 {
 		return fmt.Errorf("migrate: project ID must be positive")
 	}
-	schema, err := tenantschema.NameInt(projectID)
+	return r.ApplyTenantProject(ctx, strconv.FormatInt(projectID, 10))
+}
+
+// ApplyTenantProject is ApplyTenant for a project named by its key as text: its
+// number, or its GUID on a database that the switch command converted (see
+// TenantProjects). The schema name comes from tenantschema.
+func (r *Runner) ApplyTenantProject(ctx context.Context, projectKey string) error {
+	schema, err := tenantschema.NameOfKey(projectKey)
 	if err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}
 	var projectExists, schemaExists bool
 	if err := r.pool.QueryRow(ctx, `
 SELECT
-    EXISTS (SELECT 1 FROM centry.project WHERE id = $1),
+    EXISTS (SELECT 1 FROM centry.project WHERE id::text = $1),
     EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = $2)`,
-		projectID,
+		projectKey,
 		schema,
 	).Scan(&projectExists, &schemaExists); err != nil {
-		return fmt.Errorf("migrate: resolve project %d: %w", projectID, err)
+		return fmt.Errorf("migrate: resolve project %s: %w", projectKey, err)
 	}
 	if !projectExists {
-		return fmt.Errorf("migrate: project %d does not exist", projectID)
+		return fmt.Errorf("migrate: project %s does not exist", projectKey)
 	}
 	if !schemaExists {
 		return fmt.Errorf("migrate: tenant schema %s does not exist", schema)
 	}
-	return r.apply(ctx, ScopeTenant, strconv.FormatInt(projectID, 10), schema)
+	return r.apply(ctx, ScopeTenant, projectKey, schema)
 }
 
 // Deadlock retry. A history is applied in ONE transaction, so by the time the

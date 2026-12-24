@@ -102,8 +102,8 @@ func upgrade(t *testing.T, pool *pgxpool.Pool) {
 	require.NoError(t, runner.ApplyShared(ctx))
 	projects, err := migrate.TenantProjects(ctx, pool)
 	require.NoError(t, err)
-	for _, id := range projects {
-		require.NoError(t, runner.ApplyTenant(ctx, id))
+	for _, key := range projects {
+		require.NoError(t, runner.ApplyTenantProject(ctx, key))
 	}
 	require.NoError(t, guids.Finish(ctx, pool, slog.New(slog.DiscardHandler)))
 }

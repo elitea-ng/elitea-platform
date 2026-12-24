@@ -63,6 +63,10 @@ func Valid(projectID string) bool { return shared.Valid(projectID) }
 // .schema_name. Bind the result as a parameter. Do not interpolate it.
 func Name(projectID string) (string, error) { return refuse(shared.Name(projectID)) }
 
+// NameOfKey is the shared NameOfKey: the number of a project, or its GUID after
+// the switch.
+func NameOfKey(projectKey string) (string, error) { return refuse(shared.NameOfKey(projectKey)) }
+
 // NameInt is Name for a project id that is already an integer.
 func NameInt(projectID int64) (string, error) { return refuse(shared.NameInt(projectID)) }
 
@@ -85,6 +89,11 @@ func ProjectID(schema string) (int64, bool) { return shared.ProjectID(schema) }
 // SQLIsSchema is the SQL predicate "column holds a tenant schema name".
 // column is program text, never input.
 func SQLIsSchema(column string) string { return shared.SQLIsSchema(column) }
+
+// SQLIsAnySchema is the shared predicate for both forms of the name: the number
+// of the project and, after the switch to GUIDs, the 32 hexadecimal digits of
+// its GUID.
+func SQLIsAnySchema(column string) string { return shared.SQLIsAnySchema(column) }
 
 // SQLProjectID is the SQL expression for the project id in column, which must
 // hold a name that SQLIsSchema accepts. column is program text, never input.

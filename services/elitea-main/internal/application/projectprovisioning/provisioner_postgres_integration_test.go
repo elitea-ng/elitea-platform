@@ -29,6 +29,7 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"strconv"
 	"testing"
 	"time"
 
@@ -1412,9 +1413,9 @@ func executionGraphRowCounts(
 	return counts
 }
 
-func containsID(values []int64, want int64) bool {
+func containsID(values []string, want int64) bool {
 	for _, value := range values {
-		if value == want {
+		if value == strconv.FormatInt(want, 10) {
 			return true
 		}
 	}
