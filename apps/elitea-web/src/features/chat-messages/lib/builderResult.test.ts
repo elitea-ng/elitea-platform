@@ -6,8 +6,8 @@ describe('builderEntityOf', () => {
   it('reads the entity a builder_apply created', () => {
     const output = { entity_type: 'agent', entity_id: '00000102-0000-4000-8001-000000000000', name: 'Reviewer', op: 'create', link: '/app/agents/all/00000102-0000-4000-8001-000000000000' };
     expect(builderEntityOf(output)).toEqual({ type: 'agent', id: '00000102-0000-4000-8001-000000000000', name: 'Reviewer', op: 'created' });
-    expect(builderEntityOf(JSON.stringify(output))).toEqual({ type: 'agent', id: 102, name: 'Reviewer', op: 'created' });
-    expect(builderEntityOf(JSON.stringify(JSON.stringify(output)))?.id).toBe(102);
+    expect(builderEntityOf(JSON.stringify(output))).toEqual({ type: 'agent', id: '00000102-0000-4000-8001-000000000000', name: 'Reviewer', op: 'created' });
+    expect(builderEntityOf(JSON.stringify(JSON.stringify(output)))?.id).toBe('00000102-0000-4000-8001-000000000000');
   });
 
   it('reads a pipeline update through an MCP envelope', () => {

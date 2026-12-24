@@ -2,7 +2,7 @@
  * Which project a beside-chat entity (an agent or pipeline participant) lives in, and whether that is the public one.
  *
  * Project ids are per project: an entity's id means something only together with its own project
- * (`entity_meta.project_id`), which is a NUMBER in real data and may differ from the project the person has
+ * (`entity_meta.project_id`), which is a GUID and may differ from the project the person has
  * selected. Everything the editors read or write for such an entity addresses `ownProjectId`, never the selected
  * project with a foreign id (issue 3962). The public project is the server's answer (`usePublicProjectScope`),
  * compared as strings; `known` is false while that answer is in flight or when there is none, and a caller must not
@@ -11,7 +11,7 @@
 import { useApplicationPermissionState } from '../applicationEditAccess';
 import { PERMISSIONS } from '../permissions';
 import { usePublicProjectScope } from './usePublicProjectId';
-import type { ProjectId } from '@elitea/client-core/ids';
+import { parseObjectId, type ProjectId } from '@elitea/client-core/ids';
 
 export interface EntityProject {
   /** The entity's own project as a string; undefined when the participant carries none (nothing is then read or written for it). */
@@ -23,13 +23,10 @@ export interface EntityProject {
 }
 
 /**
- * `entity_meta.project_id` as a string when it is a project id (a positive integer); undefined when it is missing,
- * blank or not a number.
+ * `entity_meta.project_id` when it is a project GUID; undefined when it is missing, blank or an old number.
  */
 function ownProjectIdOf(entityProjectId: ProjectId | null | undefined): string | undefined {
-  if (entityProjectId === undefined || entityProjectId === null) return undefined;
-  const text = String(entityProjectId).trim();
-  return /^[1-9][0-9]*$/.test(text) ? text : undefined;
+  return parseObjectId(entityProjectId) ?? undefined;
 }
 
 /**

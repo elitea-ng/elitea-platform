@@ -177,7 +177,7 @@ beforeEach(() => {
   server.use(getListApplicationsMockHandler({ rows: [], total: 0, page: 0, page_size: 20, total_pages: 0 }));
   server.use(toolkitAttachMockHandler());
   // An agent that brings nothing needs no review, so these attach tests see no delegation dialog (ToolMenu.delegation.test.tsx covers it).
-  server.use(getPreviewDelegationGrantMockHandler({ callee_application_id: null, callee_version_id: null, callee_name: '', digest: '', items: [], approvable: [], withheld: [], closure: [], governed: false }));
+  server.use(getPreviewDelegationGrantMockHandler({ callee_application_id: '00000009-0000-4000-8001-000000000000', callee_version_id: '00000010-0000-4000-8001-000000000000', callee_name: '', digest: '', items: [], approvable: [], withheld: [], closure: [], governed: false }));
 });
 
 afterEach(() => {

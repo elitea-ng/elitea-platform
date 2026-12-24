@@ -189,7 +189,7 @@ describe('useAskSessions', () => {
       { question: 'And approvals?', answer: 'The model refused.', citations: [], failed: true },
     ]);
     expect(result.current.ask.chatKey).toBe('key-a');
-    expect(result.current.sessions.currentId).toBe('100');
+    expect(result.current.sessions.currentId).toBe('00000100-0000-4000-8001-000000000000');
 
     act(() => {
       result.current.ask.ask('And who approves them?');

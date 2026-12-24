@@ -53,7 +53,7 @@ function mockDataset(): { cases: unknown[] } {
 function storedCase(source: string) {
   return {
     id: '11',
-    dataset_id: '5',
+    dataset_id: '00000005-0000-4000-8001-000000000000',
     input: 'Capital of Italy?',
     variables: {},
     expected_output: 'Rome',
@@ -65,7 +65,7 @@ function storedCase(source: string) {
 
 async function openDataset(): Promise<void> {
   renderWithEvaluationProviders(<EvaluationDatasetsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} />);
-  await userEvent.click(await screen.findByTestId('evaluation-dataset-row-5'));
+  await userEvent.click(await screen.findByTestId('evaluation-dataset-row-00000005-0000-4000-8001-000000000000'));
 }
 
 beforeEach(() => configureGeneratedClient({ baseUrl: BASE }));

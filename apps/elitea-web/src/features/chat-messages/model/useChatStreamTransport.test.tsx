@@ -1912,9 +1912,9 @@ it('refreshes root occupancy on admission, root measurement and terminal failure
   await act(() => registry.emit('execution.node_event', nodeEvent({type:'agent_context_status', response_metadata:{model_scope:'agent', parent_agent_call_id:'child', context_status:{version:1,phase:'compacting'}}})));
   expect(contextRefreshes).toEqual(['00000007-0000-4000-8001-000000000000']);
   await act(() => registry.emit('execution.node_event', nodeEvent({type:'agent_context_status', response_metadata:{model_scope:'agent', context_status:{version:1,phase:'measured'}}})));
-  expect(contextRefreshes).toEqual([7,7]);
+  expect(contextRefreshes).toEqual(['00000007-0000-4000-8001-000000000000','00000007-0000-4000-8001-000000000000']);
   await act(() => registry.emit('execution.failed', JSON.stringify({safe_message:'The runtime operation failed.'})));
-  expect(contextRefreshes).toEqual([7,7,7]);
+  expect(contextRefreshes).toEqual(['00000007-0000-4000-8001-000000000000','00000007-0000-4000-8001-000000000000','00000007-0000-4000-8001-000000000000']);
 });
 
 

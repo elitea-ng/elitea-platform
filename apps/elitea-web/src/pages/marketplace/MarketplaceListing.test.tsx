@@ -107,7 +107,7 @@ const EMPTY_FEEDBACK = {
   total: 0,
   versions: [],
   overall: {
-    version_id: null,
+    version_id: '0',
     version_name: '',
     rating_avg: null,
     rating_count: 0,

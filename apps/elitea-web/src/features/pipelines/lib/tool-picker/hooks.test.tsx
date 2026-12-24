@@ -306,7 +306,7 @@ describe('tool-picker hooks', () => {
         applicationId: '00000100-0000-4000-8001-000000000000',
         versionId: '00000001-0000-4000-8001-000000000000',
         initialTools: [],
-        tools: [{ type: 'application', name: 'BadApp', settings: { application_id: null, application_version_id: '00000001-0000-4000-8001-000000000000' } }],
+        tools: [{ type: 'application', name: 'BadApp', settings: { application_id: '', application_version_id: '00000001-0000-4000-8001-000000000000' } }],
       }),
     );
     expect(invalidAppIdOutcome).toBe(false);

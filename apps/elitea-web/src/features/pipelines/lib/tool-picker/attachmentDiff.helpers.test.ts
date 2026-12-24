@@ -35,8 +35,8 @@ describe('attachmentDiff.helpers', () => {
     expect(diff.removed.map((t) => t.id)).toEqual(['00000002-0000-4000-8001-000000000000']);
     expect(diff.selectedToolsChanged.map((t) => t.id)).toEqual(['00000001-0000-4000-8001-000000000000']);
     expect(diff.versionChanged).toHaveLength(1);
-    expect(diff.versionChanged[0]?.tool.settings?.application_version_id).toBe(2);
-    expect(diff.versionChanged[0]?.initialTool.settings?.application_version_id).toBe(1);
+    expect(diff.versionChanged[0]?.tool.settings?.application_version_id).toBe('00000002-0000-4000-8001-000000000000');
+    expect(diff.versionChanged[0]?.initialTool.settings?.application_version_id).toBe('00000001-0000-4000-8001-000000000000');
   });
 
   it('reports hasChanges=false when nothing changed', () => {

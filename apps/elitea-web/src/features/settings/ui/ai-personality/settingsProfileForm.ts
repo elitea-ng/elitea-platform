@@ -130,7 +130,7 @@ function serializeSummarization(
     summary_llm_settings: {
       instructions: asString(s.summary_instructions, ''),
       model_name: asString(s.summary_model_name, ''),
-      model_project_id: typeof projectId === 'number' || typeof projectId === 'string' ? String(projectId) : fallbackProjectId,
+      model_project_id: parseObjectId(projectId) ?? fallbackProjectId,
       max_tokens: asNumber(s.target_summary_tokens, DEFAULT_TARGET_SUMMARY_TOKENS),
     },
   };

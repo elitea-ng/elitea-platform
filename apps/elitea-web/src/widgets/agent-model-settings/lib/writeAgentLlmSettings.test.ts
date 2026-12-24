@@ -114,7 +114,6 @@ describe('writeAgentLlmSettings', () => {
   it('refuses to build a profile with no usable project id', () => {
     expect(writeAgentLlmSettings({ ...GPT, projectId: undefined }, {})).toBeUndefined();
     expect(writeAgentLlmSettings({ ...GPT, projectId: 'public' }, {})).toBeUndefined();
-    expect(writeAgentLlmSettings({ ...GPT, projectId: null }, {})).toBeUndefined();
   });
 
   it('refuses to build a profile with no model name', () => {

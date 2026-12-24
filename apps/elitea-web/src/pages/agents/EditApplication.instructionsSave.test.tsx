@@ -45,7 +45,7 @@ const DETAIL: ApplicationDetail = {
   name: 'Builder Agent',
   description: 'Edited by the Builder',
   icon: '',
-  owner_id: '00000009-0000-4000-8001-000000000000',
+  owner_id: '9',
   created_at: '2026-01-01T00:00:00Z',
   versions: [
     { id: '1', name: 'base', status: 'draft', agent_type: 'classic', created_at: '2026-01-01T00:00:00Z' },

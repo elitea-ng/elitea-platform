@@ -4,7 +4,7 @@ import { calculateNewLikesCount, filterAppsByQuery } from './selectors';
 import type { App } from './types';
 
 const app = (overrides: Partial<App> = {}): App => ({
-  projectId: null,
+  projectId: '00000001-0000-4000-8001-000000000000',
   id: '1',
   name: 'My App',
   description: 'desc',

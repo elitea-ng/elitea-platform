@@ -123,7 +123,7 @@ describe('useChatSkillMention', () => {
       id: 'part-4',
       entityName: 'application',
       entityMeta: { id: 'app-1', projectId: 'proj-1' },
-      entitySettings: { versionId: null },
+      entitySettings: {},
       meta: { name: 'Agent' },
     };
     const { result } = renderHookWithProviders(() =>
