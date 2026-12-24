@@ -347,11 +347,11 @@ async function expectOneColumn(canvasElement: HTMLElement): Promise<void> {
   }
 }
 
-/** The input is at the bottom of the window. */
+/** The input is at the bottom of the window: under its last row, the model picker, there is only its own space and the page's. */
 async function expectInputAtBottom(canvasElement: HTMLElement): Promise<void> {
-  const { bottom } = input(canvasElement).getBoundingClientRect();
+  const { bottom } = within(canvasElement).getByText(MODEL.display_name).getBoundingClientRect();
   await expect(bottom).toBeLessThanOrEqual(window.innerHeight);
-  await expect(bottom).toBeGreaterThan(window.innerHeight * 0.75);
+  await expect(bottom).toBeGreaterThan(window.innerHeight - 64);
 }
 
 /** The greeting and the input are one block, with the same space above it and under it, down to `bottom`. */
@@ -394,9 +394,8 @@ const SHOWN: Record<StateName, (canvasElement: HTMLElement) => Promise<void>> = 
   },
   footnote: async (canvasElement) => {
     const line = within(canvasElement).getByText(FOOTNOTE).getBoundingClientRect();
-    // At the bottom of the page, under its own space (2 steps) and the line's (1 step).
-    await expect(line.bottom).toBeLessThanOrEqual(window.innerHeight);
-    await expect(line.bottom).toBeGreaterThanOrEqual(window.innerHeight - 3 * 8 - 1);
+    // The line ends the page: under it there is only the page's own space, 2 steps.
+    await expect(Math.abs(window.innerHeight - 2 * 8 - line.bottom)).toBeLessThanOrEqual(1);
     await expectNewChatInMiddle(canvasElement, line.top);
   },
   sidePanelOpen: async (canvasElement) => {
