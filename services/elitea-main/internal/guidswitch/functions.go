@@ -88,14 +88,14 @@ var retypedFunctions = map[string]string{
 const deadLetterProject = `elitea_runtime.audit_export_dead_letter_project`
 
 // deadLetterProjectUUID is the project of a stored envelope after the switch:
-// tenant.project_id when it is a GUID, NULL otherwise. The column that it fills
+// tenant.project_id when it is a GUID, NULL otherwise and for the platform. The column that it fills
 // is a uuid.
 const deadLetterProjectUUID = `CREATE FUNCTION ` + deadLetterProject + `(event jsonb) RETURNS uuid
     LANGUAGE sql IMMUTABLE
 AS $fn$
     SELECT CASE WHEN jsonb_typeof(event #> '{tenant,project_id}') = 'string'
                  AND (event #>> '{tenant,project_id}') ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-                THEN (event #>> '{tenant,project_id}')::uuid END
+                THEN nullif((event #>> '{tenant,project_id}')::uuid, '00000000-0000-0000-0000-000000000000'::uuid) END
 $fn$`
 
 type functionsStep struct{}
