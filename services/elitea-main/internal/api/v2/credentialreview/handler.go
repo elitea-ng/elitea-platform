@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pathproject"
 	"io"
 	"log/slog"
 	"net/http"
@@ -152,10 +153,8 @@ func queryID[T ~[16]byte](r *http.Request, name string) T {
 	if id, ok := objectids.Param[T](raw); ok {
 		return id
 	}
-	// Version 0: the database makes version 4, so no object has it.
-	var none T
-	none[15] = 1
-	return none
+	// All 0xff (version nibble 15): no database generates it, so no object has it.
+	return T(pathproject.None)
 }
 
 // pathProject reads {projectID}. A number or other text is a project that does
@@ -165,7 +164,7 @@ func pathProject(r *http.Request) objectids.ProjectID {
 	if id, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID")); ok {
 		return id
 	}
-	return objectids.ProjectID{15: 1}
+	return pathproject.None
 }
 
 func queryBool(r *http.Request, name string) (*bool, bool) {

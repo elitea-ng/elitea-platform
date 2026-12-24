@@ -18,6 +18,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pathproject"
 	"io"
 	"net/http"
 	"strconv"
@@ -167,30 +168,26 @@ func (h *Handler) target(w http.ResponseWriter, r *http.Request, a repos.Mandate
 // authenticated context; nothing in the body selects either.
 func routeAttachment(w http.ResponseWriter, r *http.Request, origin runmandate.Origin) (repos.MandateAttachment, bool) {
 	a := repos.MandateAttachment{Origin: origin}
-	project, err := objectids.ParseProjectID(chi.URLParam(r, "projectID"))
-	if err != nil || !project.Valid() {
-		writeError(w, http.StatusBadRequest, "invalid project id", "")
-		return a, false
-	}
-	a.ProjectID = project
+	// A malformed id is an id nobody has: the target lookup answers as for any
+	// unknown GUID (ADR-0068), never with a separate 400.
+	a.ProjectID = pathproject.Of(chi.URLParam(r, "projectID"))
 	if origin == runmandate.OriginIndexSchedule {
-		toolkit, err := objectids.ParseToolkitID(chi.URLParam(r, "toolkitID"))
-		if err != nil || !toolkit.Valid() {
-			writeError(w, http.StatusBadRequest, "invalid toolkit id", "")
-			return a, false
+		a.ToolkitID = objectids.ToolkitID(pathproject.None)
+		if id, ok := objectids.Param[objectids.ToolkitID](chi.URLParam(r, "toolkitID")); ok {
+			a.ToolkitID = id
 		}
-		a.ToolkitID = toolkit
 		a.IndexName = chi.URLParam(r, "indexName")
 		if a.IndexName == "" || len(a.IndexName) > maxIndexNameSize || strings.ContainsAny(a.IndexName, "\x00\r\n") {
 			writeError(w, http.StatusBadRequest, "invalid index name", "")
 			return a, false
 		}
-	} else if version, err := objectids.ParseApplicationVersionID(chi.URLParam(r, "versionID")); err != nil || !version.Valid() {
-		writeError(w, http.StatusBadRequest, "invalid version id", "")
-		return a, false
 	} else {
-		a.VersionID = version
+		a.VersionID = objectids.ApplicationVersionID(pathproject.None)
+		if id, ok := objectids.Param[objectids.ApplicationVersionID](chi.URLParam(r, "versionID")); ok {
+			a.VersionID = id
+		}
 	}
+	var err error
 	user, ok := auth.UserFromContext(r.Context())
 	raw := user.UserID
 	if raw == "" {

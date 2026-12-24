@@ -1379,16 +1379,16 @@ func insertReviewNotification(ctx context.Context, pool *pgxpool.Pool, key strin
 	if err != nil {
 		return err
 	}
-	if !projectID.Valid() {
-		// notifications.project_id is NOT NULL; the owner's own project
-		// answers it, as the PAT expiry notice does.
-		_ = pool.QueryRow(ctx, `
-SELECT COALESCE((SELECT id FROM centry.project WHERE owner_id = $1 ORDER BY id LIMIT 1), '00000000-0000-0000-0000-000000000000'::uuid)`, userID).Scan(&projectID)
+	// No project: a platform notification with a NULL project_id (shared
+	// 0316), as the PAT expiry notice does. No project is guessed.
+	var project any
+	if projectID.Valid() {
+		project = projectID
 	}
 	_, err = pool.Exec(ctx, `
 INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
 VALUES ($1::uuid, FALSE, $2, $3, $4::jsonb, $5, now(), now())
-ON CONFLICT (uuid) DO NOTHING`, reviewNotificationUUID(key), projectID, userID, encoded, string(eventType))
+ON CONFLICT (uuid) DO NOTHING`, reviewNotificationUUID(key), project, userID, encoded, string(eventType))
 	return err
 }
 

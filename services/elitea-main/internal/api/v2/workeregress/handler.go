@@ -13,6 +13,7 @@ package workeregress
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pathproject"
 	"net/http"
 	"strconv"
 	"time"
@@ -101,11 +102,8 @@ func (h *Handler) Hosts(w http.ResponseWriter, r *http.Request) {
 	}
 	var projectID *objectids.ProjectID
 	if raw := query.Get("project_id"); raw != "" {
-		parsed, err := objectids.ParseProjectID(raw)
-		if err != nil || !parsed.Valid() {
-			apierr.Write(w, apierr.BadRequest("project_id must be a positive integer"))
-			return
-		}
+		// A number or other text is a project nobody has.
+		parsed := pathproject.Of(raw)
 		projectID = &parsed
 	}
 	now := time.Now

@@ -18,6 +18,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pathproject"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -105,12 +106,6 @@ func positiveUserID(raw string) (int64, bool) {
 	return value, err == nil && value > 0
 }
 
-// noSuchProject is the project filter for text that is not a project GUID. It
-// is a GUID that no project has (version 0; the database makes version 4), so
-// the export is empty, exactly as for a GUID that names nobody. The zero id
-// would mean "no filter".
-var noSuchProject = objectids.ProjectID{15: 1}
-
 var errNotRecorded = errors.New("entitlements: the export could not be recorded")
 
 // Export answers GET /admin/entitlements.
@@ -145,11 +140,7 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 	}
 	if raw := query.Get("project_id"); raw != "" {
 		// A number or other text answers as a GUID that names no project.
-		project, ok := objectids.Param[objectids.ProjectID](raw)
-		if !ok {
-			project = noSuchProject
-		}
-		filter.ProjectID = project
+		filter.ProjectID = pathproject.Of(raw)
 	}
 	route := chi.RouteContext(r.Context()).RoutePattern()
 	record := func(rows int) error {
