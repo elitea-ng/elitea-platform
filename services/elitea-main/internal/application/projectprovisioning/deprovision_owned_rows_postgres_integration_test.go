@@ -23,6 +23,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentmonitoring"
@@ -607,5 +608,75 @@ VALUES (5, 9, 'history', 'running') RETURNING id`).Scan(&run); err != nil {
 		if n := countRows(ctx, t, pool, `SELECT count(*) FROM elitea_lifecycle.monitoring_consents WHERE tenant_project_id = $1 AND state = 'granted'`, projectID); n != 0 {
 			t.Errorf("round %d: a grant outlived the project", round)
 		}
+	}
+}
+
+// The drop of the schema loses a deadlock against a writer of the project and
+// is tried again. The writer holds one table of the schema; when the drop waits
+// for it, the writer asks for a table the drop already holds. Its own deadlock
+// check is set far away, so PostgreSQL ends the drop.
+func TestDeprovisionTriesTheSchemaDropAgainAfterADeadlock(t *testing.T) {
+	pool := newProvisioningPool(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	provisioner := newPurgingProvisioner(t, pool, newPurgeStore())
+	created, err := provisioner.Provision(ctx, projectprovisioning.Request{
+		Name: "Deadlock", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+	})
+	if err != nil {
+		t.Fatalf("provision: %v", err)
+	}
+	schema := fmt.Sprintf("p_%d", created.ProjectID)
+
+	writer, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = writer.Rollback(context.Background()) }()
+	if _, err := writer.Exec(ctx, `SET LOCAL deadlock_timeout = '50s'`); err != nil {
+		t.Fatalf("set the deadlock timeout: %v", err)
+	}
+	if _, err := writer.Exec(ctx, `LOCK TABLE `+schema+`.monitoring_runs IN ROW EXCLUSIVE MODE`); err != nil {
+		t.Fatalf("hold a table: %v", err)
+	}
+	deleted := make(chan error, 1)
+	go func() {
+		_, err := provisioner.Deprovision(ctx, created.ProjectID)
+		deleted <- err
+	}()
+
+	// A table of the schema that the waiting drop already holds.
+	var held string
+	for held == "" {
+		err := pool.QueryRow(ctx, `
+SELECT c.relname FROM pg_locks l
+JOIN pg_class c ON c.oid = l.relation AND c.relkind = 'r'
+JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = $1
+WHERE l.granted AND l.mode = 'AccessExclusiveLock'
+  AND l.pid IN (SELECT pid FROM pg_locks WHERE NOT granted AND mode = 'AccessExclusiveLock'
+                AND relation = $2::regclass)
+LIMIT 1`, schema, schema+".monitoring_runs").Scan(&held)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			t.Fatalf("look for the waiting drop: %v", err)
+		}
+		if held == "" {
+			select {
+			case err := <-deleted:
+				t.Fatalf("the delete ended before it met the writer: %v", err)
+			case <-time.After(5 * time.Millisecond):
+			}
+		}
+	}
+	if _, err := writer.Exec(ctx, `LOCK TABLE `+schema+`.`+pgx.Identifier{held}.Sanitize()+` IN ROW EXCLUSIVE MODE`); err != nil {
+		t.Fatalf("the writer was ended instead of the drop: %v", err)
+	}
+	if err := writer.Commit(ctx); err != nil {
+		t.Fatalf("commit the writer: %v", err)
+	}
+	if err := <-deleted; err != nil {
+		t.Fatalf("deprovision: %v", err)
+	}
+	if countRows(ctx, t, pool, `SELECT count(*) FROM pg_namespace WHERE nspname = $1`, schema) != 0 {
+		t.Error("the schema of the deleted project is still there")
 	}
 }

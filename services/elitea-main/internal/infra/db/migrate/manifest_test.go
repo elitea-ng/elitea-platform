@@ -1980,11 +1980,21 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// inventory_refresh_sources and inventory_refresh_scan, empty after the
 	// migration (the default is off). No permission.
 	//
+	// 416: shared/0416_vector_guid_keys.sql, the state of the pass that adds the
+	// GUID keys to the vector store: elitea_runtime.vector_guid_pass and
+	// vector_guid_projects, empty after the migration (issue 4472). No
+	// permission.
+	//
+	// 417: shared/0417_chat_templates.sql, a project's chat templates (issue
+	// 4237): elitea_chat.chat_templates (the slot column and its unique key
+	// are the limit of five, a partial unique index the one default) and
+	// chat_template_participants, which store ids, not names. No permission:
+	// the project settings write and the project read already exist.
+	//
 	// 418: shared/0418_inbound_webhook_directory.sql, which project owns an
 	// inbound webhook (ADR-0069, issue 4550): elitea_runtime
 	// .inbound_webhook_directory, written with the webhook row of tenant 0272.
-	// No permission. 0416 and 0417 are taken by open pull requests, and a gap
-	// costs nothing: Head reads the last entry.
+	// No permission.
 	require.EqualValues(t, 418, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)

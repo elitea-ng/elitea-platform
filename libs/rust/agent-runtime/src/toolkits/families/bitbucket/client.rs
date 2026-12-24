@@ -14,8 +14,9 @@ use serde_json::{Map, Value, json};
 use tokio::sync::Mutex;
 
 use elitea_connectors::bitbucket::client::{
-    BitbucketRest, Body, CLIENT_POLICY, NO_REPOSITORY_MESSAGE, invalid_configuration,
-    invalid_input, invalid_response, map_http_status, resource_exhausted, unknown_outcome,
+    BitbucketRest, Body, CLIENT_POLICY, MAX_PAGES, NO_REPOSITORY_MESSAGE, invalid_configuration,
+    invalid_input, invalid_response, map_http_status, push_values, resource_exhausted,
+    unknown_outcome,
 };
 // The suites build fixtures from these; the ledger itself uses a subset.
 #[allow(unused_imports)]
@@ -231,10 +232,18 @@ pub(in crate::toolkits) trait BitbucketApi: Send + Sync {
         let _ = target;
         self.execute(operation).await
     }
+
+    /// The repositories of `project` (the toolkit's own when none is named),
+    /// each with its `target` (`project/slug`): the answer of
+    /// `list_repositories`.
+    async fn list_repositories(&self, project: Option<&str>)
+    -> Result<Value, BitbucketClientError>;
 }
 
 /// The SDK keeps at most this many other repositories' clients.
 const FOREIGN_CLIENT_CACHE_SIZE: usize = 32;
+/// The page size `list_repositories` asks for.
+const LIST_PAGE_SIZE: usize = 100;
 /// Values pipelines and LLMs send when they mean "no value".
 const EMPTY_TARGET_PLACEHOLDERS: [&str; 5] = ["null", "none", "nil", "undefined", "n/a"];
 
@@ -359,6 +368,42 @@ impl BitbucketClient {
         }
         cache.push((key, Arc::clone(&client)));
         Ok(client)
+    }
+
+    /// The repositories of `project`, one provider page at a time. A server
+    /// goes on from the `nextPageStart` it answered, so a page cap below the
+    /// asked size loses no entry; more than `MAX_PAGES` pages is refused, not
+    /// cut.
+    async fn repositories_of(&self, project: &str) -> Result<Vec<Value>, BitbucketClientError> {
+        let url = self.rest.repositories_url(project)?;
+        let size = LIST_PAGE_SIZE.to_string();
+        let mut output: Vec<Value> = Vec::new();
+        let mut start = String::from("0");
+        for page in 0..MAX_PAGES {
+            let number = (page + 1).to_string();
+            let query: Vec<(&str, &str)> = if self.rest.cloud() {
+                vec![("pagelen", size.as_str()), ("page", number.as_str())]
+            } else {
+                vec![("limit", size.as_str()), ("start", start.as_str())]
+            };
+            let body = self.rest.get_json(url.clone(), &query).await?;
+            push_values(&mut output, &body)?;
+            if self.rest.cloud() {
+                if body.get("next").is_none_or(Value::is_null) {
+                    return Ok(output);
+                }
+            } else {
+                if body.get("isLastPage").and_then(Value::as_bool) != Some(false) {
+                    return Ok(output);
+                }
+                let next = body
+                    .get("nextPageStart")
+                    .and_then(Value::as_u64)
+                    .ok_or_else(invalid_response)?;
+                start = next.to_string();
+            }
+        }
+        Err(resource_exhausted())
     }
 
     /// `default_branch()` of the SDK's client.
@@ -604,6 +649,41 @@ impl BitbucketApi for BitbucketClient {
                 client.execute(operation).await
             }
         }
+    }
+
+    async fn list_repositories(
+        &self,
+        project: Option<&str>,
+    ) -> Result<Value, BitbucketClientError> {
+        let named = normalize_target(project);
+        let project = match named {
+            Some(name) if valid_target_segment(&name) => name,
+            Some(_) => return Err(invalid_input()),
+            None => {
+                let configured = self.rest.config().project();
+                if configured.is_empty() {
+                    return Err(no_repository());
+                }
+                configured.to_owned()
+            }
+        };
+        let listed = self
+            .repositories_of(&project)
+            .await?
+            .iter()
+            .filter_map(|value| {
+                let slug = value.get("slug").and_then(Value::as_str)?;
+                let default_branch = value.pointer("/mainbranch/name").and_then(Value::as_str);
+                Some(json!({
+                    "target": format!("{project}/{slug}"),
+                    "project": project,
+                    "repository": slug,
+                    "name": value.get("name").and_then(Value::as_str),
+                    "default_branch": default_branch,
+                }))
+            })
+            .collect();
+        Ok(Value::Array(listed))
     }
 
     #[allow(clippy::too_many_lines)] // One source-ordered provider ledger is easier to audit.

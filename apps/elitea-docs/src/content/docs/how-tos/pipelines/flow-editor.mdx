@@ -36,6 +36,12 @@ Code and Custom node types are not offered in the Add-node menu — the runtime 
 
 The left-side toolbar zooms in and out, fits the whole pipeline to view, locks the canvas against accidental edits, collapses or expands all node cards at once, and auto-arranges the layout.
 
+## When the pipeline cannot start
+
+If the stored version holds something a run would refuse, for example an `input` or `output` that is not declared in `state`, a state default that does not match its type, or a fixed mapping with no value, a red alert above the canvas says so in the words a run would use. When the message names a node, **Show node** selects that node and centres it, and the node card carries the reason. **Test Pipeline** stays dimmed and shows the same message on hover.
+
+The alert is only a notice. You can still save a draft. It is checked again when you save, and it goes away once the saved version is valid. Some refusals are known only when the run starts, such as a toolkit argument the tool does not have; those are named in the run.
+
 ## Guides and references
 
 - [Pipeline structure: entry point, states and connections](/how-tos/pipelines/structure)

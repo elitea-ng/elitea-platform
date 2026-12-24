@@ -351,3 +351,31 @@ func TestRuntimeCapabilitiesProjectModelReadFailureKeepsTheDeploymentAnswer(t *t
 		t.Error("an unreadable project catalogue must not turn the module on")
 	}
 }
+
+// The project-own-LLM policy (issues 4234, 4235): the field is the deployment's
+// setting when the composition root states one, and absent otherwise, so a
+// client that finds no field keeps offering "Add model".
+func TestRuntimeCapabilitiesReportsTheProjectOwnLLMPolicy(t *testing.T) {
+	t.Parallel()
+
+	rawBody := func(opts ...toolkits.Option) map[string]any {
+		t.Helper()
+		handler := toolkits.NewHandlerWithRepo(&mockRepo{}, opts...)
+		response := httptest.NewRecorder()
+		handler.RuntimeCapabilities(response, httptest.NewRequest(http.MethodGet, "/runtime_capabilities", nil))
+		var body map[string]any
+		if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+			t.Fatalf("decode response: %v (%s)", err, response.Body.String())
+		}
+		return body
+	}
+
+	if _, present := rawBody()["allow_project_own_llms"]; present {
+		t.Fatal("allow_project_own_llms is present although the deployment stated no policy; a client would read it as a decision")
+	}
+	for _, allowed := range []bool{false, true} {
+		if got := rawBody(toolkits.WithAllowProjectOwnLLMs(allowed))["allow_project_own_llms"]; got != allowed {
+			t.Fatalf("allow_project_own_llms = %v, want %v", got, allowed)
+		}
+	}
+}

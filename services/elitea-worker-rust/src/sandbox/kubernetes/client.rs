@@ -307,17 +307,88 @@ impl KubernetesClient {
             .map_err(|_| ControlError::Timeout)?
     }
 
+    /// Create a standard Code Pod with a read-only `/workspace/wheels` volume
+    /// populated by `wheels-hydrator` before `code` starts.
+    /// # Errors
+    /// Rejects policy/runtime/API errors without falling back to standard Pods.
+    pub async fn create_with_wheels(
+        &self,
+        policy: &PodPolicy,
+        identity: &PodIdentity,
+    ) -> Result<Pod, ControlError> {
+        if policy.namespace != self.namespace {
+            return Err(ControlError::Identity);
+        }
+        let workload = policy.workload_with_wheels(identity)?;
+        let pod: Pod = serde_json::from_value(workload).map_err(|_| ControlError::Identity)?;
+        let result =
+            tokio::time::timeout(API_TIMEOUT, self.pods.create(&PostParams::default(), &pod))
+                .await
+                .map_err(|_| ControlError::Timeout)?;
+        let created = match result {
+            Ok(pod) => pod,
+            Err(kube::Error::Api(error)) if error.code == 409 => self
+                .observe(identity, None)
+                .await?
+                .ok_or(ControlError::Identity)?,
+            Err(_) => return Err(ControlError::Api),
+        };
+        validate(&created, identity, &self.namespace, None)?;
+        if created
+            .spec
+            .as_ref()
+            .and_then(|s| s.runtime_class_name.as_deref())
+            != Some(policy.runtime_class.as_str())
+        {
+            return Err(ControlError::Isolation);
+        }
+        Ok(created)
+    }
+
+    async fn wait_for_hydrator_init(
+        &self,
+        identity: &PodIdentity,
+        uid: &str,
+        container: &str,
+    ) -> Result<bool, ControlError> {
+        loop {
+            let pod = self
+                .observe(identity, Some(uid))
+                .await?
+                .ok_or(ControlError::Identity)?;
+            let statuses = pod
+                .status
+                .as_ref()
+                .and_then(|s| s.init_container_statuses.as_ref());
+            if let Some(st) =
+                statuses.and_then(|states| states.iter().find(|s| s.name == container))
+            {
+                if let Some(terminated) = st.state.as_ref().and_then(|s| s.terminated.as_ref()) {
+                    if terminated.exit_code == 0 {
+                        return Ok(true);
+                    }
+                    return Err(ControlError::Helper);
+                }
+                if st.state.as_ref().is_some_and(|s| s.running.is_some()) {
+                    return Ok(false);
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
+    }
+
     async fn exec_hydrator_tar(
         &self,
         identity: &PodIdentity,
         uid: &str,
+        container: &str,
         tar_bytes: &[u8],
         dest_dir: &str,
     ) -> Result<(), ControlError> {
         self.exec_stream(
             identity,
             uid,
-            "skill-hydrator",
+            container,
             &[
                 "tar",
                 "--no-same-owner",
@@ -335,6 +406,48 @@ impl KubernetesClient {
         .map(|_| ())
     }
 
+    /// Hydrate read-only `/workspace/wheels` inside `wheels-hydrator` before
+    /// a native `CPython` Code container starts.
+    /// # Errors
+    /// Fails closed on timeout, Pod replacement, or helper failure.
+    pub async fn hydrate_wheels(
+        &self,
+        identity: &PodIdentity,
+        uid: &str,
+        wheels_tar: &[u8],
+        startup_timeout: Duration,
+    ) -> Result<(), ControlError> {
+        let operation = async {
+            if self
+                .wait_for_hydrator_init(identity, uid, "wheels-hydrator")
+                .await?
+            {
+                return Ok(());
+            }
+            self.exec_hydrator_tar(
+                identity,
+                uid,
+                "wheels-hydrator",
+                wheels_tar,
+                "/workspace/wheels",
+            )
+            .await?;
+            self.exec_stream(
+                identity,
+                uid,
+                "wheels-hydrator",
+                &["sh", "-c", ": > /workspace/.elitea-hydrated"],
+                None,
+                8192,
+            )
+            .await?;
+            Ok(())
+        };
+        tokio::time::timeout(startup_timeout, operation)
+            .await
+            .map_err(|_| ControlError::Timeout)?
+    }
+
     /// Hydrate read-only `/workspace/skill` and `/workspace/in` mounts inside the
     /// `skill-hydrator` init container before `code` starts.
     /// # Errors
@@ -349,42 +462,31 @@ impl KubernetesClient {
         startup_timeout: Duration,
     ) -> Result<(), ControlError> {
         let operation = async {
-            loop {
-                let pod = self
-                    .observe(identity, Some(uid))
-                    .await?
-                    .ok_or(ControlError::Identity)?;
-                let statuses = pod
-                    .status
-                    .as_ref()
-                    .and_then(|s| s.init_container_statuses.as_ref());
-                let init_running = statuses.is_some_and(|states| {
-                    states.iter().any(|st| {
-                        st.name == "skill-hydrator"
-                            && st.state.as_ref().is_some_and(|s| s.running.is_some())
-                    })
-                });
-                let init_done = statuses.is_some_and(|states| {
-                    states.iter().any(|st| {
-                        st.name == "skill-hydrator"
-                            && st.state.as_ref().is_some_and(|s| s.terminated.is_some())
-                    })
-                });
-                if init_done {
-                    return Ok(());
-                }
-                if init_running {
-                    break;
-                }
-                tokio::time::sleep(Duration::from_millis(250)).await;
+            if self
+                .wait_for_hydrator_init(identity, uid, "skill-hydrator")
+                .await?
+            {
+                return Ok(());
             }
-            self.exec_hydrator_tar(identity, uid, skill_tar, "/workspace/skill")
-                .await?;
-            self.exec_hydrator_tar(identity, uid, input_tar, "/workspace/in")
+            self.exec_hydrator_tar(
+                identity,
+                uid,
+                "skill-hydrator",
+                skill_tar,
+                "/workspace/skill",
+            )
+            .await?;
+            self.exec_hydrator_tar(identity, uid, "skill-hydrator", input_tar, "/workspace/in")
                 .await?;
             if let Some(wheels_bytes) = wheels_tar {
-                self.exec_hydrator_tar(identity, uid, wheels_bytes, "/workspace/wheels")
-                    .await?;
+                self.exec_hydrator_tar(
+                    identity,
+                    uid,
+                    "skill-hydrator",
+                    wheels_bytes,
+                    "/workspace/wheels",
+                )
+                .await?;
             }
             self.exec_stream(
                 identity,
@@ -1734,6 +1836,57 @@ mod tests {
                 .await
                 .is_err()
         );
+    }
+
+    #[tokio::test]
+    async fn wait_for_hydrator_init_requires_zero_exit_code() {
+        for (state, expected) in [
+            (
+                json!({"terminated":{"exitCode":1}}),
+                Err(ControlError::Helper),
+            ),
+            (json!({"terminated":{"exitCode":0}}), Ok(true)),
+            (json!({"running":{}}), Ok(false)),
+        ] {
+            let identity = PodIdentity::new(&[3; 32], &[4; 32]);
+            let pod = json!({
+                "apiVersion":"v1",
+                "kind":"Pod",
+                "metadata":{
+                    "name":identity.name,
+                    "namespace":"execution",
+                    "uid":"hydrator-uid",
+                    "annotations":{
+                        "sandbox.elitea.ai/job":identity.job,
+                        "sandbox.elitea.ai/request":identity.request
+                    }
+                },
+                "status":{
+                    "initContainerStatuses":[{"name":"wheels-hydrator","state":state}]
+                }
+            });
+            let hits = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+            let hits_cb = hits.clone();
+            let client = Client::new(
+                tower::service_fn(move |request: http::Request<kube::client::Body>| {
+                    assert_eq!(request.method(), http::Method::GET);
+                    hits_cb.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    let pod = pod.clone();
+                    async move { Ok::<_, std::convert::Infallible>(response(200, &pod)) }
+                }),
+                "execution",
+            );
+            let control = KubernetesClient::new(client, "execution".into());
+            let actual = control
+                .wait_for_hydrator_init(&identity, "hydrator-uid", "wheels-hydrator")
+                .await;
+            assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 1);
+            match (expected, actual) {
+                (Ok(exp), Ok(act)) => assert_eq!(act, exp),
+                (Err(ControlError::Helper), Err(ControlError::Helper)) => {}
+                other => panic!("unexpected result: {other:?}"),
+            }
+        }
     }
 }
 

@@ -345,6 +345,36 @@ impl PodPolicy {
         }))
     }
 
+    /// Build a standard Code Pod with a read-only `/workspace/wheels` volume
+    /// hydrated offline from `skill-wheels.tar` by an unprivileged init container.
+    ///
+    /// # Errors
+    /// Rejects mutable images, missing isolation placement, and unbounded resources.
+    pub fn workload_with_wheels(&self, identity: &PodIdentity) -> Result<Value, InvalidWorkload> {
+        let mut base = self.workload(identity)?;
+        let hydrator_mounts = vec![
+            json!({"name": "workspace", "mountPath": "/workspace", "readOnly": false}),
+            json!({"name": "wheels", "mountPath": "/workspace/wheels", "readOnly": false}),
+        ];
+        if let Some(mounts) = base["spec"]["containers"][0]["volumeMounts"].as_array_mut() {
+            mounts.push(
+                json!({"name": "wheels", "mountPath": "/workspace/wheels", "readOnly": true}),
+            );
+        }
+        if let Some(volumes) = base["spec"]["volumes"].as_array_mut() {
+            volumes.push(
+                json!({"name": "wheels", "emptyDir": {"medium": "Memory", "sizeLimit": "256Mi"}}),
+            );
+        }
+        base["spec"]["initContainers"] = json!([hydrator_container(
+            "wheels-hydrator",
+            &self.image,
+            self.image_pull_policy.as_str(),
+            &hydrator_mounts,
+        )]);
+        Ok(base)
+    }
+
     /// Build an air-gapped `RuntimeClass: gvisor` Pod for `run_skill_script`.
     ///
     /// # Errors
@@ -390,10 +420,11 @@ impl PodPolicy {
             skill_script_volumes(spec.dependency_bundle_sha256.is_some());
         base["spec"]["containers"][0]["volumeMounts"] = Value::Array(code_mounts);
         let pull_policy = self.image_pull_policy.as_str();
-        base["spec"]["initContainers"] = json!([skill_hydrator_container(
+        base["spec"]["initContainers"] = json!([hydrator_container(
+            "skill-hydrator",
             &self.image,
             pull_policy,
-            &hydrator_mounts
+            &hydrator_mounts,
         )]);
         if let Some(containers) = base["spec"]["containers"].as_array_mut() {
             containers.push(skill_harvester_container(
@@ -521,13 +552,14 @@ fn skill_script_volumes(with_wheels: bool) -> (Vec<Value>, Vec<Value>, Vec<Value
     (code_mounts, hydrator_mounts, volumes)
 }
 
-fn skill_hydrator_container(
+fn hydrator_container(
+    name: &str,
     image: &str,
     image_pull_policy: &str,
     volume_mounts: &[Value],
 ) -> Value {
     json!({
-        "name": "skill-hydrator",
+        "name": name,
         "image": image,
         "imagePullPolicy": image_pull_policy,
         "env": [],
@@ -676,6 +708,35 @@ mod tests {
             json!([{"name":"registry-creds"}])
         );
         assert_eq!(pod["spec"]["activeDeadlineSeconds"], 120 + 240 + 60);
+    }
+    #[test]
+    fn workload_with_wheels_mounts_readonly_and_hydrates_unprivileged() {
+        let id = PodIdentity::new(&[1; 32], &[2; 32]);
+        let pod = policy().workload_with_wheels(&id).unwrap();
+        let code_mounts = pod["spec"]["containers"][0]["volumeMounts"]
+            .as_array()
+            .unwrap();
+        assert!(code_mounts.iter().any(|m| {
+            m["name"] == "wheels" && m["mountPath"] == "/workspace/wheels" && m["readOnly"] == true
+        }));
+        let init = &pod["spec"]["initContainers"][0];
+        assert_eq!(init["name"], "wheels-hydrator");
+        assert_eq!(init["securityContext"]["allowPrivilegeEscalation"], false);
+        assert_eq!(init["securityContext"]["readOnlyRootFilesystem"], true);
+        assert_eq!(
+            init["securityContext"]["capabilities"]["drop"],
+            json!(["ALL"])
+        );
+        let init_mounts = init["volumeMounts"].as_array().unwrap();
+        assert!(init_mounts.iter().any(|m| {
+            m["name"] == "wheels" && m["mountPath"] == "/workspace/wheels" && m["readOnly"] == false
+        }));
+        let volumes = pod["spec"]["volumes"].as_array().unwrap();
+        assert!(
+            volumes
+                .iter()
+                .any(|v| { v["name"] == "wheels" && v["emptyDir"]["sizeLimit"] == "256Mi" })
+        );
     }
     #[test]
     fn rejects_invalid_pull_policy_placement_mutable_image_and_unbounded_resources() {

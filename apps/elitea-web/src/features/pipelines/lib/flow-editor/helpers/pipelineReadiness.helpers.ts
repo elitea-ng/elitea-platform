@@ -28,6 +28,11 @@ export function getNoPathToEndTestReason(): string {
   return t('features.pipelines.testPanel.blockReason.noPathToEnd', 'Connect the entry point to End to test the pipeline.');
 }
 
+/** Issue 4245: the version validator says a run would be refused; the Test button gives the server's sentence. */
+export function getDefinitionTestReason(message: string): string {
+  return t('features.pipelines.testPanel.blockReason.definition', 'This pipeline cannot start: {{message}}', { message });
+}
+
 export function getNodeNotConfiguredReason(nodeId: string, issue: string): string {
   return t('features.pipelines.testPanel.blockReason.nodeNotConfigured', 'Configure node "{{nodeId}}": {{issue}}', {
     nodeId,

@@ -224,6 +224,8 @@ impl DockerClient {
                 .write()
                 .await
                 .remove(&identity.container_name());
+            // Remove any leftover wheels volume idempotently (404 is ignored).
+            self.remove_code_wheels_volume(identity).await?;
             return Ok(());
         };
         if job.running {
@@ -270,6 +272,8 @@ impl DockerClient {
                 if is_skill_script {
                     self.remove_skill_script_volumes(identity).await?;
                 }
+                // Always attempt wheels volume cleanup regardless of inspect outcome.
+                self.remove_code_wheels_volume(identity).await?;
                 Ok(())
             }
             Err(_) => Err(SandboxError::ExecutionFailed(
@@ -536,6 +540,43 @@ fn skill_script_volume_names(identity: &CodeJobIdentity) -> [String; 4] {
     ]
 }
 
+fn code_wheels_volume_name(identity: &CodeJobIdentity) -> String {
+    format!("elitea-code-wheels-{}", identity.job_key)
+}
+
+fn code_wheels_execution_mount(wheels_vol: String) -> bollard::models::Mount {
+    bollard::models::Mount {
+        target: Some("/workspace/wheels".into()),
+        source: Some(wheels_vol),
+        typ: Some(bollard::models::MountTypeEnum::VOLUME),
+        read_only: Some(true),
+        ..Default::default()
+    }
+}
+
+fn code_wheels_hydrator_host_config(
+    mut hydrator_host: bollard::models::HostConfig,
+    wheels_vol: &str,
+) -> bollard::models::HostConfig {
+    hydrator_host.network_mode = Some("none".into());
+    hydrator_host.readonly_rootfs = Some(true);
+    hydrator_host.cap_drop = Some(vec!["ALL".into()]);
+    hydrator_host.cap_add = Some(vec!["CHOWN".into()]);
+    hydrator_host.security_opt = Some(vec!["no-new-privileges:true".into()]);
+    hydrator_host.tmpfs = Some(HashMap::from([(
+        "/workspace".into(),
+        "rw,noexec,nosuid,nodev,size=1m,uid=0,gid=0,mode=0700".into(),
+    )]));
+    hydrator_host.mounts = Some(vec![bollard::models::Mount {
+        target: Some("/workspace/wheels".into()),
+        source: Some(wheels_vol.to_owned()),
+        typ: Some(bollard::models::MountTypeEnum::VOLUME),
+        read_only: Some(false),
+        ..Default::default()
+    }]);
+    hydrator_host
+}
+
 fn skill_script_execution_mounts(
     skill_vol: String,
     in_vol: String,
@@ -646,6 +687,345 @@ fn skill_script_hydrator_host_config(
 }
 
 impl DockerClient {
+    async fn remove_code_wheels_volume(
+        &self,
+        identity: &CodeJobIdentity,
+    ) -> Result<(), SandboxError> {
+        let vol = code_wheels_volume_name(identity);
+        match self
+            .client
+            .remove_volume(
+                &vol,
+                Some(bollard::volume::RemoveVolumeOptions { force: false }),
+            )
+            .await
+        {
+            Ok(())
+            | Err(bollard::errors::Error::DockerResponseServerError {
+                status_code: 404, ..
+            }) => Ok(()),
+            Err(_) => Err(SandboxError::ExecutionFailed(
+                "Code wheels volume cleanup failed; retry cleanup".into(),
+            )),
+        }
+    }
+
+    /// Provision a standard Code execution container with a verified read-only
+    /// `/workspace/wheels` volume hydrated offline from `skill-wheels.tar`.
+    pub async fn provision_code_job_with_wheels(
+        &self,
+        identity: &CodeJobIdentity,
+        manifest: &Manifest,
+        wheels_tar: &[u8],
+    ) -> Result<SessionHandle, SandboxError> {
+        for entry in &manifest.entries {
+            let path = match entry {
+                ManifestEntry::File { path, .. }
+                | ManifestEntry::Directory { path }
+                | ManifestEntry::GitRepo { path, .. } => path,
+            };
+            if path
+                .split('/')
+                .any(|part| matches!(part, ".elitea-dispatch" | ".elitea-ready"))
+            {
+                return Err(SandboxError::ExecutionFailed(
+                    "Code manifest contains a reserved lifecycle path".into(),
+                ));
+            }
+        }
+        if !self.code_job_policy || identity.runtime_id().is_some() {
+            return Err(SandboxError::ExecutionFailed(
+                "Code jobs with wheels require isolated resource policy and unbound runtime".into(),
+            ));
+        }
+        self.validate_code_job_policy()?;
+        let image = self.check_code_image_ready().await?;
+        if self.observe_code_job(identity).await?.is_some() {
+            return Err(SandboxError::ExecutionFailed(
+                "Code job already exists; reconcile its durable receipt before continuing".into(),
+            ));
+        }
+
+        let wheels_vol = code_wheels_volume_name(identity);
+        let volume_labels = HashMap::from([
+            ("io.elitea.code.job".into(), identity.job_key.clone()),
+            (
+                "io.elitea.code.request".into(),
+                identity.request_digest.clone(),
+            ),
+            ("io.elitea.code.volume".into(), "wheels".into()),
+        ]);
+        self.client
+            .create_volume(bollard::volume::CreateVolumeOptions {
+                name: wheels_vol.clone(),
+                driver: "local".into(),
+                labels: volume_labels,
+                ..Default::default()
+            })
+            .await
+            .map_err(|e| {
+                SandboxError::ExecutionFailed(format!("Code wheels volume creation failed: {e}"))
+            })?;
+
+        let hydrator_name = format!("elitea-code-wheels-hydrate-{}", identity.job_key);
+        let _ = self
+            .client
+            .remove_container(
+                &hydrator_name,
+                Some(RemoveContainerOptions {
+                    force: true,
+                    ..Default::default()
+                }),
+            )
+            .await;
+
+        let hydrator_host = code_wheels_hydrator_host_config(self.build_host_config(), &wheels_vol);
+        let hydrator = match self
+            .client
+            .create_container(
+                Some(CreateContainerOptions {
+                    name: hydrator_name.clone(),
+                    platform: None,
+                }),
+                Config {
+                    image: Some(image.clone()),
+                    user: Some("0:0".into()),
+                    env: Some(Vec::new()),
+                    entrypoint: Some(Vec::new()),
+                    cmd: Some(vec!["sleep".into(), "60".into()]),
+                    host_config: Some(hydrator_host),
+                    ..Default::default()
+                },
+            )
+            .await
+        {
+            Ok(hydrator) => hydrator,
+            Err(e) => {
+                if let Err(cleanup_err) = self.remove_code_wheels_volume(identity).await {
+                    tracing::warn!(
+                        volume = %wheels_vol,
+                        error = %cleanup_err,
+                        "failed to remove code wheels volume after hydrator create error"
+                    );
+                    return Err(SandboxError::ExecutionFailed(format!(
+                        "Code wheels hydrator creation failed: {e}; volume cleanup also failed"
+                    )));
+                }
+                return Err(SandboxError::ExecutionFailed(format!(
+                    "Code wheels hydrator creation failed: {e}"
+                )));
+            }
+        };
+        let hydrator_id = hydrator.id;
+        let hydrate_res = tokio::time::timeout(self.command_timeout, async {
+            self.client
+                .start_container::<String>(&hydrator_id, None)
+                .await
+                .map_err(|e| {
+                    SandboxError::ExecutionFailed(format!(
+                        "Code wheels hydrator start failed: {e}"
+                    ))
+                })?;
+            let (_, _, chmod_exit) = self
+                .exec_in_container(
+                    &hydrator_id,
+                    vec!["chmod", "0755", "/workspace/wheels"],
+                    None,
+                    None,
+                )
+                .await?;
+            if chmod_exit != 0 {
+                return Err(SandboxError::ExecutionFailed(
+                    "Code wheels dir mode init failed".into(),
+                ));
+            }
+            self.client
+                .upload_to_container(
+                    &hydrator_id,
+                    Some(bollard::container::UploadToContainerOptions {
+                        path: "/workspace/wheels",
+                        ..Default::default()
+                    }),
+                    wheels_tar.to_vec().into(),
+                )
+                .await
+                .map_err(|e| {
+                    SandboxError::ExecutionFailed(format!("Code wheels upload failed: {e}"))
+                })?;
+            let (_, _, chown_exit) = self
+                .exec_in_container(
+                    &hydrator_id,
+                    vec!["chown", "-R", "10001:10001", "/workspace/wheels"],
+                    None,
+                    None,
+                )
+                .await?;
+            if chown_exit != 0 {
+                return Err(SandboxError::ExecutionFailed(
+                    "Code wheels dir ownership init failed".into(),
+                ));
+            }
+            Ok::<(), SandboxError>(())
+        })
+        .await
+        .unwrap_or_else(|_| {
+            Err(SandboxError::ExecutionFailed(
+                "Code wheels hydration timed out".into(),
+            ))
+        });
+        if let Err(rm_err) = self
+            .client
+            .remove_container(
+                &hydrator_id,
+                Some(RemoveContainerOptions {
+                    force: true,
+                    ..Default::default()
+                }),
+            )
+            .await
+            && !matches!(
+                rm_err,
+                bollard::errors::Error::DockerResponseServerError {
+                    status_code: 404,
+                    ..
+                }
+            )
+        {
+            tracing::warn!(
+                hydrator = %hydrator_name,
+                error = %rm_err,
+                "failed to remove code wheels hydrator container"
+            );
+        }
+        if let Err(err) = hydrate_res {
+            if let Err(cleanup_err) = self.remove_code_wheels_volume(identity).await {
+                tracing::warn!(
+                    volume = %wheels_vol,
+                    error = %cleanup_err,
+                    "failed to remove code wheels volume after hydration failure"
+                );
+                return Err(SandboxError::ExecutionFailed(format!(
+                    "{err}; volume cleanup also failed"
+                )));
+            }
+            return Err(err);
+        }
+
+        let mut host_config = self.build_host_config();
+        host_config.mounts = Some(vec![code_wheels_execution_mount(wheels_vol.clone())]);
+        host_config.log_config = Some(bollard::models::HostConfigLogConfig {
+            typ: Some("local".into()),
+            config: Some(HashMap::from([
+                ("max-size".into(), "8m".into()),
+                ("max-file".into(), "1".into()),
+                ("compress".into(), "false".into()),
+            ])),
+        });
+
+        let labels = HashMap::from([
+            ("io.elitea.code.job".into(), identity.job_key.clone()),
+            (
+                "io.elitea.code.request".into(),
+                identity.request_digest.clone(),
+            ),
+            ("io.elitea.code.wheels".into(), "true".into()),
+        ]);
+        let container = match self
+            .client
+            .create_container(
+                Some(CreateContainerOptions {
+                    name: identity.container_name(),
+                    platform: None,
+                }),
+                Config {
+                    image: Some(image),
+                    labels: Some(labels),
+                    user: Some("10001:10001".into()),
+                    entrypoint: Some(Vec::new()),
+                    cmd: Some(vec![
+                        "sh".into(),
+                        "-c".into(),
+                        "while [ ! -f /workspace/.elitea-dispatch ]; do sleep 0.1; done; exec /usr/local/bin/elitea-code-runner".into(),
+                    ]),
+                    host_config: Some(host_config),
+                    ..Default::default()
+                },
+            )
+            .await
+        {
+            Ok(container) => container,
+            Err(e) => {
+                if let Err(cleanup_err) = self.remove_code_wheels_volume(identity).await {
+                    tracing::warn!(
+                        volume = %wheels_vol,
+                        error = %cleanup_err,
+                        "failed to remove code wheels volume after container create error"
+                    );
+                    return Err(SandboxError::ExecutionFailed(format!(
+                        "Code container creation failed: {e}; volume cleanup also failed"
+                    )));
+                }
+                return Err(SandboxError::ExecutionFailed(format!(
+                    "Code container creation failed: {e}"
+                )));
+            }
+        };
+        let container_id = container.id;
+        let provision = async {
+            self.client
+                .start_container::<String>(&container_id, None)
+                .await
+                .map_err(|e| {
+                    SandboxError::ExecutionFailed(format!("Code container start failed: {e}"))
+                })?;
+            for entry in &manifest.entries {
+                self.provision_entry(&container_id, entry).await?;
+            }
+            let (_, _, status) = self
+                .exec_in_container(
+                    &container_id,
+                    vec![
+                        "sh",
+                        "-c",
+                        "printf '%s' \"$1\" > /workspace/.elitea-ready",
+                        "sandbox-ready",
+                        &identity.request_digest,
+                    ],
+                    None,
+                    None,
+                )
+                .await?;
+            if status != 0 {
+                return Err(SandboxError::ExecutionFailed(
+                    "Code readiness marker could not be recorded".into(),
+                ));
+            }
+            Ok::<(), SandboxError>(())
+        };
+        let failure = match tokio::time::timeout(self.command_timeout, provision).await {
+            Ok(Ok(())) => None,
+            Ok(Err(error)) => Some(error),
+            Err(_) => Some(SandboxError::ExecutionFailed(
+                "Code preparation timed out".into(),
+            )),
+        };
+        if let Some(error) = failure {
+            DockerSession {
+                container_id,
+                client: self.client.clone(),
+                command_timeout: self.command_timeout,
+            }
+            .kill_workload()
+            .await?;
+            return Err(error);
+        }
+
+        let session_id = identity.container_name();
+        let handle = SessionHandle::new(&session_id);
+        self.sessions.write().await.insert(session_id, container_id);
+        Ok(handle)
+    }
+
     async fn remove_skill_script_volumes(
         &self,
         identity: &CodeJobIdentity,
@@ -1132,5 +1512,31 @@ mod tests {
                 (Some("/workspace/wheels"), Some(true)),
             ]
         );
+    }
+
+    #[test]
+    fn code_wheels_mounts_readonly_and_isolates_hydrator() {
+        let id = CodeJobIdentity::new("a".repeat(64), "b".repeat(64)).unwrap();
+        let vol = code_wheels_volume_name(&id);
+        assert_eq!(vol, format!("elitea-code-wheels-{}", "a".repeat(64)));
+
+        let exec_mount = code_wheels_execution_mount(vol.clone());
+        assert_eq!(exec_mount.target.as_deref(), Some("/workspace/wheels"));
+        assert_eq!(exec_mount.source.as_deref(), Some(vol.as_str()));
+        assert_eq!(exec_mount.read_only, Some(true));
+
+        let host = code_wheels_hydrator_host_config(bollard::models::HostConfig::default(), &vol);
+        assert_eq!(host.network_mode.as_deref(), Some("none"));
+        assert_eq!(host.readonly_rootfs, Some(true));
+        assert_eq!(host.cap_drop.as_deref(), Some(&["ALL".to_owned()][..]));
+        assert_eq!(host.cap_add.as_deref(), Some(&["CHOWN".to_owned()][..]));
+        assert_eq!(
+            host.security_opt.as_deref(),
+            Some(&["no-new-privileges:true".to_owned()][..])
+        );
+        let hmounts = host.mounts.unwrap();
+        assert_eq!(hmounts.len(), 1);
+        assert_eq!(hmounts[0].target.as_deref(), Some("/workspace/wheels"));
+        assert_eq!(hmounts[0].read_only, Some(false));
     }
 }

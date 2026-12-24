@@ -12,6 +12,7 @@ import { FlowIcon } from '@/shared/ui/icons/flow-icon';
 import { GearIcon } from '@/shared/ui/icons/gear-icon';
 
 import { EditorPanel, type EditorPanelHandle } from './EditorPanel';
+import { PipelineDefinitionErrorScope } from './PipelineDefinitionErrorScope';
 import { PipelineTriggerScopeContext, type PipelineTriggerScope } from '../lib/flow-editor/flowEditorContext';
 import { useFlowEditorVersionInputs } from '../lib/hooks/useFlowEditorVersionInputs';
 import { useLivePipelineGraphAdmission } from '../lib/livePipelineGraphAdmission';
@@ -336,14 +337,16 @@ export function PipelineEditorBody({
       {!isCreateMode && activeTab === 1 && (
         <PipelineTriggerScopeContext.Provider value={triggerScope}>
           <PipelineReadOnlyNotice disabled={viewMode !== 'Owner'} isPublished={isPublic} />
-          <EditorPanel
-            ref={editorPanelRef}
-            setYamlDirty={setIsYamlDirty}
-            disabled={viewMode !== 'Owner'}
-            stopRun={() => onStopRun(true)}
-            versionTools={versionTools}
-            llmSettings={llmSettings}
-          />
+          <PipelineDefinitionErrorScope applicationId={pipelineId}>
+            <EditorPanel
+              ref={editorPanelRef}
+              setYamlDirty={setIsYamlDirty}
+              disabled={viewMode !== 'Owner'}
+              stopRun={() => onStopRun(true)}
+              versionTools={versionTools}
+              llmSettings={llmSettings}
+            />
+          </PipelineDefinitionErrorScope>
         </PipelineTriggerScopeContext.Provider>
       )}
 

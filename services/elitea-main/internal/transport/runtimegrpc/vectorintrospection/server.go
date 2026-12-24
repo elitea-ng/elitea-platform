@@ -121,6 +121,13 @@ func memoryIntent(intent vectorv1.MemoryIntent) repos.MemoryIntent {
 	return repos.MemoryIntentNone
 }
 
+// ObjectGUIDs answers the GUIDs that elitea-vector writes onto new points
+// (ADR-0068, issue 4472), from the platform database
+// (vectorguids.Resolver).
+type ObjectGUIDs interface {
+	Resolve(ctx context.Context, projectID int64, source vectorv1.Source, namespaceID string, toolkitID int64) (projectGUID, ownerGUID string, err error)
+}
+
 // Server is the introspection service.
 type Server struct {
 	vectorv1.UnimplementedTokenIntrospectionServiceServer
@@ -131,6 +138,15 @@ type Server struct {
 	clients     grpcauth.Allowlist
 	logger      *slog.Logger
 	platform    *PlatformTokens
+	guids       ObjectGUIDs
+}
+
+// WithObjectGUIDs makes the server answer ResolveObjectGuids. Without it every
+// answer is empty: new points are written without GUID keys, and the GUID pass
+// adds them. It returns the server for chaining.
+func (s *Server) WithObjectGUIDs(guids ObjectGUIDs) *Server {
+	s.guids = guids
+	return s
 }
 
 // WithPlatformTokens makes the server answer elitea-main's own platform
@@ -307,4 +323,23 @@ func (s *Server) introspectCallbackToken(ctx context.Context, token string) (*ve
 		ExpiresAtUnix:  facts.ExpiresAt.Unix(),
 		AllowedSources: []vectorv1.Source{source},
 	}, nil
+}
+
+// ResolveObjectGuids answers the GUIDs of the project and of the owner of one
+// namespace. Only the client identities of this server may ask. An object that
+// does not exist is a normal answer with an empty GUID; only a failure to read
+// the database is an error, and elitea-vector then writes without the keys.
+func (s *Server) ResolveObjectGuids(ctx context.Context, request *vectorv1.ResolveObjectGuidsRequest) (*vectorv1.ResolveObjectGuidsResponse, error) {
+	if _, err := s.clients.Authorize(ctx); err != nil {
+		return nil, err
+	}
+	if s.guids == nil || request.GetProjectId() <= 0 {
+		return &vectorv1.ResolveObjectGuidsResponse{}, nil
+	}
+	project, owner, err := s.guids.Resolve(ctx, request.GetProjectId(), request.GetSource(), request.GetNamespaceId(), request.GetToolkitId())
+	if err != nil {
+		s.logger.WarnContext(ctx, "vector token introspection: the GUIDs of a namespace could not be read", "error", err)
+		return nil, status.Error(codes.Unavailable, "GUIDs are unavailable.")
+	}
+	return &vectorv1.ResolveObjectGuidsResponse{ProjectGuid: project, OwnerGuid: owner}, nil
 }

@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 
+use async_trait::async_trait;
 use reqwest::Method;
 use serde_json::{Map, Value, json};
 use tokio::sync::Mutex;
@@ -13,12 +14,15 @@ use crate::toolkits::families::ado::client::{
 };
 use crate::toolkits::families::ado::config::AdoToolkitConfig;
 use crate::toolkits::families::ado::format::{as_dict, camel_case};
+use crate::toolkits::families::ado::projects::list_projects;
+use crate::toolkits::families::ado::toolset::AdoRetarget;
 use crate::toolkits::families::ado::work_items::{
     FieldDefinition, create_work_item, format_work_item_type_fields, get_work_item, id_text,
     transform_work_item, work_item_result, work_item_type_fields,
 };
 
 use super::steps::{steps_from_json, steps_from_xml};
+use super::tools::TOOLKIT_TYPE;
 
 const TEST_PLAN_API: &str = "7.0";
 /// `get_test_cases` reads every case's work item; this bounds that loop.
@@ -100,6 +104,11 @@ impl AdoPlansClient {
     /// The credential this client sends, for redaction only.
     pub(super) fn credential(&self) -> &str {
         self.ado.credential_for_redaction()
+    }
+
+    /// `list_projects`: the projects of the organization.
+    pub(crate) async fn list_projects(&self) -> Result<Value, AdoClientError> {
+        list_projects(&self.ado).await
     }
 
     pub(crate) fn new(config: AdoToolkitConfig) -> Result<Self, AdoClientError> {
@@ -569,6 +578,28 @@ fn model_object(
         body.insert(camel_case(name), value);
     }
     Ok(body)
+}
+
+#[async_trait]
+impl AdoRetarget for AdoPlansClient {
+    const TOOL_TYPE: &'static str = TOOLKIT_TYPE;
+
+    fn project(&self) -> &str {
+        self.ado.project()
+    }
+
+    /// The same client for another project; the field definitions of the
+    /// test case type belong to a project, so the cache starts empty.
+    async fn retarget(
+        &self,
+        project: &str,
+        _repository: Option<&str>,
+    ) -> Result<Self, AdoClientError> {
+        Ok(Self {
+            ado: self.ado.for_project(project),
+            type_fields: Mutex::new(BTreeMap::new()),
+        })
+    }
 }
 
 /// `SuiteTestCaseCreateUpdateParameters(**param)` for each array entry;

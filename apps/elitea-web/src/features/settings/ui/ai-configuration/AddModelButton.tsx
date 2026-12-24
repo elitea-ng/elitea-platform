@@ -12,7 +12,12 @@ import { useNavigate } from '@tanstack/react-router';
 
 import { t } from '@/shared/i18n';
 
-export default function AddModelButton() {
+export interface AddModelButtonProps {
+  /** Why the button is off (this deployment keeps models at the platform level). Absent keeps it on. */
+  readonly disabledReason?: string | undefined;
+}
+
+export default function AddModelButton({ disabledReason }: AddModelButtonProps = {}) {
   const navigate = useNavigate();
 
   const handleAdd = useCallback(() => {
@@ -36,11 +41,14 @@ export default function AddModelButton() {
 
   return (
     <Tooltip
-      title={t('ai-configuration.addModelTooltip', 'Create configuration')}
+      title={disabledReason ?? t('ai-configuration.addModelTooltip', 'Create configuration')}
       placement="top"
     >
+      {/* A span: a disabled button takes no pointer events, so the reason would never show on hover. */}
+      <span data-testid="add-model-wrapper">
       <IconButton
         onClick={handleAdd}
+        disabled={disabledReason !== undefined}
         size="small"
         aria-label={t('ai-configuration.addModelTooltip', 'Create configuration')}
         sx={(theme) => ({
@@ -56,6 +64,7 @@ export default function AddModelButton() {
       >
         <AddIcon fontSize="small" />
       </IconButton>
+      </span>
     </Tooltip>
   );
 }
