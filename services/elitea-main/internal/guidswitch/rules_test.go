@@ -162,3 +162,19 @@ func TestTheEntityOfANotificationIsACatalogueKeyAndStays(t *testing.T) {
 	}
 	t.Fatal("the list has no line for the entity of a notification")
 }
+
+// The test databases (dbtest/templateconv) convert with DefaultRules and add
+// nothing to them. A list of the gateway's governance rows that lost its rule
+// would stop the conversion there as it stops the real upgrade; this test names
+// the four lists, so the reason is plain.
+func TestTheGovernanceListsOfTheGatewayHaveTheirRules(t *testing.T) {
+	rules := DefaultRules()
+	for _, key := range []string{
+		"shared gateway.governance_config.data $.agent_ids[*]",
+		"shared gateway.governance_config.data $.scope.agent_ids[*]",
+		"shared gateway.governance_config.data $.scope.team_ids[*]",
+		"shared gateway.governance_config.data $.team_ids[*]",
+	} {
+		require.NotEmpty(t, rules.Scope[key], key)
+	}
+}
