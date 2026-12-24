@@ -381,7 +381,7 @@ INSERT INTO elitea_runtime.configuration_lifecycle_outbox (
     available_at, last_attempt_at, lease_owner, lease_expires_at, dead_at,
     last_error_code, created_at, updated_at
 ) VALUES (
-    $1, 1, $2, $3, 'configuration_updated', 42, $4::json, $5, $6, $7,
+    $1, '00000000-0000-0000-0000-000000000001', $2, $3, 'configuration_updated', 42, $4::json, $5, $6, $7,
     $8, $9, $10, $11, $12, $13, $14, $15
 )`,
 		fixture.eventID,

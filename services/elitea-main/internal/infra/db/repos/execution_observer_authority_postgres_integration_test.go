@@ -83,7 +83,7 @@ WITH participant AS (
     VALUES (gen_random_uuid(), 'user', jsonb_build_object('id', $2::int)) RETURNING id
 )
 INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
-SELECT c.id, participant.id, now() AT TIME ZONE 'UTC' FROM p_00000000000000000000000000000001.chat_conversations c, participant WHERE c.uuid::text = $1`),
+SELECT c.id, participant.id, now() AT TIME ZONE 'UTC' FROM p_00000000000000000000000000000001.chat_conversations c, participant WHERE c.id::text = $1`),
 		conversationUUID, userID); err != nil {
 		t.Fatalf("add participant %d: %v", userID, err)
 	}
@@ -99,7 +99,7 @@ func TestExecutionObserverAuthorityBindsAgentEventsToTheExecution(t *testing.T) 
 	// A private conversation of user 7. seedConversationWithParticipant makes
 	// user 7 its only participant.
 	_, conversationUUID, _ := seedConversationWithParticipant(t, repo, "question", "answer")
-	if _, err := pool.Exec(t.Context(), tq(`UPDATE p_00000000000000000000000000000001.chat_conversations SET is_private = true WHERE uuid::text = $1`), conversationUUID); err != nil {
+	if _, err := pool.Exec(t.Context(), tq(`UPDATE p_00000000000000000000000000000001.chat_conversations SET is_private = true WHERE id::text = $1`), conversationUUID); err != nil {
 		t.Fatal(err)
 	}
 	seedObservedAgentExecution(t, pool, "exec-private-chat", "7", conversationUUID)
@@ -141,7 +141,7 @@ func TestExecutionObserverAuthorityBindsAgentEventsToTheExecution(t *testing.T) 
 
 	// A shared (not private) conversation is readable by the project, so its
 	// executions are too.
-	if _, err := pool.Exec(t.Context(), tq(`UPDATE p_00000000000000000000000000000001.chat_conversations SET is_private = false WHERE uuid::text = $1`), conversationUUID); err != nil {
+	if _, err := pool.Exec(t.Context(), tq(`UPDATE p_00000000000000000000000000000001.chat_conversations SET is_private = false WHERE id::text = $1`), conversationUUID); err != nil {
 		t.Fatal(err)
 	}
 	if !may("exec-private-chat", 1, "9") {

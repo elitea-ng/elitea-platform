@@ -110,8 +110,8 @@ func TestCostEstimateAttributesSpendToTheAgent(t *testing.T) {
 	byAgent := costAttributionRows(t, estimate, "by_agent")
 	require.Len(t, byAgent, 1)
 	row := byAgent[0]
-	if row["application_id"] != "501" {
-		t.Fatalf("application_id = %v, want 501", row["application_id"])
+	if row["application_id"] != "00000000-0000-0000-0000-000000000501" {
+		t.Fatalf("application_id = %v, want 00000000-0000-0000-0000-000000000501", row["application_id"])
 	}
 	if row["name"] != "Support Bot" {
 		t.Fatalf("name = %v, want the resolved agent name", row["name"])

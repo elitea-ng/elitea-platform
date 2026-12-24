@@ -30,11 +30,9 @@ func seedCredentialReviewFixture(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	seedAgentReleaseFixture(t, pool)
 	if _, err := pool.Exec(t.Context(), `
-ALTER TABLE centry.project ADD COLUMN owner_id INTEGER NOT NULL DEFAULT 11;
--- The real tenant mapping's timestamps and upsert key (001_initial.sql).
-ALTER TABLE p_00000000000000000000000000000001.entity_tool_mapping
-    ADD COLUMN created_at TIMESTAMP, ADD COLUMN updated_at TIMESTAMP,
-    ADD CONSTRAINT _entity_tool_unique UNIQUE (entity_version_id, tool_id, entity_type);
+-- The converted catalogue has the project owner and the mapping's timestamps
+-- and upsert key; the review reads project 1 as owned by user 11.
+UPDATE centry.project SET owner_id = 11;
 -- Toolkit 51 was attached 60 days ago, longer than the 30-day window.
 UPDATE p_00000000000000000000000000000001.entity_tool_mapping SET created_at = (now() - interval '60 days') AT TIME ZONE 'UTC';
 CREATE TABLE IF NOT EXISTS public.auth_core__token (
@@ -483,9 +481,9 @@ SELECT count(*) FROM centry.notifications WHERE event_type = $1`, PermissionTrim
 	// A second toolkit attached today and unused: too new to judge, so no
 	// candidate and no notice.
 	if _, err := pool.Exec(t.Context(), `
-INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES (52, 'github', 'repo', 'GitHub', '{}'::jsonb, '00000000-0000-0000-0000-000000000001', 11, '{}'::jsonb, now() AT TIME ZONE 'UTC');
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES ('00000000-0000-0000-0000-000000000052', 'github', 'repo', 'GitHub', '{}'::jsonb, '00000000-0000-0000-0000-000000000001', 11, '{}'::jsonb, now() AT TIME ZONE 'UTC');
 INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, created_at)
-VALUES (52, 31, 41, 'agent', now() AT TIME ZONE 'UTC');`); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000052', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041', 'agent', now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatal(err)
 	}
 	young, err := trimming.TrimmingPass(t.Context())

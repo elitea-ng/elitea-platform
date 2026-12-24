@@ -24,12 +24,10 @@ import (
 	"sort"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
 
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 )
@@ -144,21 +142,12 @@ func TestChatMentionNotificationsWriteNothingForAnEmptyAudience(t *testing.T) {
 // for exactly the right reason: a skip is an assertion that stopped running,
 // and this one would have stopped running on the only machine that matters.
 //
-// `db.RunMigrations` over an EMPTY database is how every other test that needs
-// a user row gets one — the skills author join
-// (`newSkillsTestPool`, skills_postgres_integration_test.go) and the
-// applications `getVersions` author cases both do it, and both pass on CI. It
-// replays `internal/infra/db/migrations/001_initial.sql`, which declares the
-// two auth tables (:956, :1028) and `centry.notifications` alongside them.
+// The migrated pool (the converted catalogue the package builds once) carries
+// the two auth tables and `centry.notifications` with GUID project columns, so
+// the seeds below run on it the same on every machine.
 func newMembershipTestPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	pool := newPostgresIntegrationPool(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	if err := db.RunMigrations(ctx, pool); err != nil {
-		t.Fatalf("run baseline migrations: %v", err)
-	}
-	return pool
+	return newMigratedPostgresIntegrationPool(t)
 }
 
 func TestProjectMemberUserIDsExcludesSystemAccounts(t *testing.T) {

@@ -204,16 +204,16 @@ func TestCorpusOnlySchemaSupportsFoldersAndSelectedConversations(t *testing.T) {
 		}
 
 		var rows int
-		var selected int64
+		var selected string
 		if err := pool.QueryRow(ctx, `
-SELECT count(*), max(conversation_id) FROM p_00000000000000000000000000000001.chat_selected_conversations WHERE user_id = $1`, userID).
+SELECT count(*), max(conversation_id::text) FROM p_00000000000000000000000000000001.chat_selected_conversations WHERE user_id = $1`, userID).
 			Scan(&rows, &selected); err != nil {
 			t.Fatalf("read selected conversations: %v", err)
 		}
 		if rows != 1 {
 			t.Fatalf("user %s holds %d selections, want exactly 1", userID, rows)
 		}
-		if got := strconv.FormatInt(selected, 10); got != second.ID {
+		if got := selected; got != second.ID {
 			t.Fatalf("selected conversation = %s, want %s", got, second.ID)
 		}
 
@@ -292,7 +292,7 @@ func TestChatFolderDeleteUnfilesAndPinRoundTrips(t *testing.T) {
 	}
 	fileUnder := func(t *testing.T, conversationID, folderID string) {
 		t.Helper()
-		if _, err := pool.Exec(t.Context(), `UPDATE p_00000000000000000000000000000001.chat_conversations SET folder_id = $1::uuid WHERE id = $2::uuid`, folderID, conversationID); err != nil {
+		if _, err := pool.Exec(t.Context(), `UPDATE p_00000000000000000000000000000001.chat_conversations SET folder_id = $1::int WHERE id = $2::uuid`, folderID, conversationID); err != nil {
 			t.Fatal(err)
 		}
 	}

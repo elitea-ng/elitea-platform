@@ -252,7 +252,7 @@ UPDATE chat_message_group AS message
 SET is_streaming = FALSE
 FROM chat_conversations AS conversation
 WHERE conversation.id = message.conversation_id
-  AND conversation.uuid = $1::uuid
+  AND conversation.id = $1::uuid
   AND message.is_streaming`, "10000000-0000-4000-8000-000000000031"); err != nil {
 		t.Fatal(err)
 	}
