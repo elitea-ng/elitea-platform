@@ -228,7 +228,7 @@ func prepareCurrentAuthorsDatabase(t *testing.T, pool *pgxpool.Pool) {
 		{13, "viewer@elitea.example", "Viewer", false},
 		{14, "wrong-permission@elitea.example", "Wrong Permission", false},
 		{15, "suspended@elitea.example", "Suspended Member", true},
-		{16, "system_user_7@centry.user", "Project System", false},
+		{16, "system_user_" + seven.String() + "@centry.user", "Project System", false},
 		{17, nil, nil, false},
 		{18, "tenant-eight-canary@elitea.example", "Tenant Eight", false},
 		{19, "suspended-project-canary@elitea.example", "Suspended Project", false},

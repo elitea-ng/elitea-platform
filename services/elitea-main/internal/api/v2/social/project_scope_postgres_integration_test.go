@@ -35,7 +35,7 @@ func prepareProjectScopeDatabase(t *testing.T, pool *pgxpool.Pool) {
 		{2, "member@seven.example", "Member"},
 		{3, "foreign-canary@eight.example", "Foreign"},
 		{4, "loner-canary@nowhere.example", "Loner"},
-		{5, "system_user_7@centry.user", "Project system"},
+		{5, "system_user_" + socialProject(7).String() + "@centry.user", "Project system"},
 	} {
 		seedSocialUser(t, pool, user.id, user.email, user.name, false)
 	}
@@ -56,7 +56,7 @@ ON CONFLICT (user_id) DO UPDATE SET avatar = EXCLUDED.avatar`); err != nil {
 		entity uint64
 		user   int64
 	}{{1, 3}, {2, 3}, {3, 3}, {1, 4}, {1, 1}, {2, 2}} {
-		if _, err := pool.Exec(ctx, `INSERT INTO `+tenantOf(seven)+`.social_likes (entity_name, entity_id, user_id) VALUES ('application', $1, $2)`,
+		if _, err := pool.Exec(ctx, `INSERT INTO `+tenantOf(seven)+`.social_likes (entity_name, entity_id, user_id, created_at) VALUES ('application', $1, $2, now() AT TIME ZONE 'utc')`,
 			objectids.ApplicationIDFromTestNumber(like.entity), like.user); err != nil {
 			t.Fatal(err)
 		}
@@ -136,7 +136,7 @@ func TestSocialTrendingAuthorsRankOnlyTheProjectsMembers(t *testing.T) {
 		t.Fatalf("status = %d: %s", recorder.Code, recorder.Body)
 	}
 	body := recorder.Body.String()
-	for _, canary := range []string{"foreign-canary@eight.example", "loner-canary@nowhere.example", "system_user_7@centry.user"} {
+	for _, canary := range []string{"foreign-canary@eight.example", "loner-canary@nowhere.example", "system_user_" + socialProject(7).String() + "@centry.user"} {
 		if strings.Contains(body, canary) {
 			t.Fatalf("the ranking leaked %s: %s", canary, body)
 		}

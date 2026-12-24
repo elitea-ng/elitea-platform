@@ -198,7 +198,7 @@ func TestMarketplaceUnlikeOfADelistedListing(t *testing.T) {
 	prepareMarketplaceLikeDatabase(t, pool)
 	router := projectScopeRouter(pool)
 	if _, err := pool.Exec(context.Background(),
-		`INSERT INTO `+tenantOf(socialProject(1))+`.social_likes (entity_name, entity_id, user_id) VALUES ('application', $1, 12)`,
+		`INSERT INTO `+tenantOf(socialProject(1))+`.social_likes (entity_name, entity_id, user_id, created_at) VALUES ('application', $1, 12, now() AT TIME ZONE 'utc')`,
 		objectids.ObjectIDFromTestNumber(602)); err != nil {
 		t.Fatal(err)
 	}
