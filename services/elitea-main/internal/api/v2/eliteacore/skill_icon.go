@@ -55,6 +55,7 @@ import (
 	_ "golang.org/x/image/bmp"
 	_ "golang.org/x/image/webp"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
@@ -573,8 +574,9 @@ func (h *Handler) bindSkillIcon(r *http.Request, projectID, versionID string, ic
 	if err != nil {
 		return false, err
 	}
-	if _, err := strconv.Atoi(versionID); err != nil {
-		// skill_versions.id is a SERIAL. A non-numeric segment cannot match a
+	version, versionOK := objectids.Param[objectids.SkillVersionID](versionID)
+	if !versionOK {
+		// skill_versions.id is a GUID. A segment that is not one cannot match a
 		// row, and reaches the statement as a parameter regardless; refusing
 		// it here keeps the answer a 404 rather than a driver type error.
 		return false, nil
@@ -583,7 +585,7 @@ func (h *Handler) bindSkillIcon(r *http.Request, projectID, versionID string, ic
 	tag, err := h.pool.Exec(r.Context(), fmt.Sprintf(
 		`UPDATE %s.skill_versions
 		 SET meta = COALESCE(meta, '{}'::jsonb) || jsonb_build_object('icon_meta', $2::jsonb)
-		 WHERE id = $1 AND COALESCE(status, '') <> 'embedded'`, schema), versionID, mustJSON(iconMeta))
+		 WHERE id = $1 AND COALESCE(status, '') <> 'embedded'`, schema), version, mustJSON(iconMeta))
 	if err != nil {
 		return false, err
 	}
