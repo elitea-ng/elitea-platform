@@ -2404,6 +2404,12 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		// the suffixes this service hands out resolve here; see
 		// InboundProviderPath for why the segment decides nothing.
 		r.Post(v2pipelinetriggers.InboundProviderPath, cfg.PipelineTriggers.Trigger)
+		// The inbound WEBHOOK (ADR-0069): the same mount and the same rule,
+		// but the address is the id of the webhook alone. It names no project;
+		// the directory says which one (webhook_inbound.go). The provider
+		// suffix is a second registration here too, for the reason above.
+		r.Post(v2pipelinetriggers.WebhookPath, cfg.PipelineTriggers.Webhook)
+		r.Post(v2pipelinetriggers.WebhookProviderPath, cfg.PipelineTriggers.Webhook)
 	}
 
 	// Served API docs (S251): the legacy shared plugin's openapi/swagger-ui

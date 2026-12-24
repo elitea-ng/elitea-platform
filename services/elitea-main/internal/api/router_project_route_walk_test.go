@@ -93,6 +93,10 @@ var projectRouteAllowlist = map[string]string{
 	// Inbound pipeline triggers, authenticated by the secret in the request.
 	"POST /api/v2/pipeline_trigger/{projectID}/{tokenID}":            "inbound trigger mounted above the session auth group; its credential is the per-pipeline secret, checked by the handler against the named project",
 	"POST /api/v2/pipeline_trigger/{projectID}/{tokenID}/{provider}": "inbound provider trigger, same credential as above",
+
+	// Inbound webhooks (ADR-0069). The address names no project: the directory finds it.
+	"POST /api/v2/hooks/{webhookID}":            "inbound webhook mounted above the session auth group; its credential is the secret of the webhook, and the project comes from the platform's own directory, never from the request",
+	"POST /api/v2/hooks/{webhookID}/{provider}": "inbound provider webhook, same credential as above",
 }
 
 const (

@@ -3304,6 +3304,13 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			v2pipelinetriggers.WithGovernedRuns(governedTriggers.Runs),
 		)
 	}
+	// Every inbound webhook has its directory row and every directory row has
+	// its webhook (ADR-0069 decision 3). They are written and removed together,
+	// so a disagreement is a fault that would answer a sender's call with the
+	// single refusal and no word of why: the process does not start with it.
+	if err := pipelineTriggers.CheckWebhookDirectory(ctx); err != nil {
+		return fmt.Errorf("check the inbound webhook directory: %w", err)
+	}
 
 	// BF0.9c: the browser /llm surface over that client.
 	var gatewayProxy http.Handler

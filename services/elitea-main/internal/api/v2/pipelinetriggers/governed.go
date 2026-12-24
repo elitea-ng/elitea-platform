@@ -136,9 +136,13 @@ const releaseRolledBackAdvice = "the agent was rolled back to an earlier release
 
 // triggerMandateTarget is what a trigger's mandate must cover.
 func triggerMandateTarget(projectID int64, trigger triggerRow) runmandate.Target {
+	resource := strconv.FormatInt(trigger.ID, 10)
+	if trigger.WebhookID != "" {
+		resource = trigger.WebhookID
+	}
 	return runmandate.Target{
 		Origin: runmandate.OriginPipelineTrigger, TenantProjectID: projectID,
-		ResourceID: strconv.FormatInt(trigger.ID, 10), ApplicationVersionID: trigger.VersionID,
+		ResourceID: resource, ApplicationVersionID: trigger.VersionID,
 	}
 }
 
@@ -148,7 +152,11 @@ func (h *Handler) triggerAuthority(
 	w http.ResponseWriter, r *http.Request, schema string, projectID int64, trigger triggerRow,
 	record func(status int, projectID, userID, versionID int64, reason string),
 ) (runmandate.Admitted, bool) {
-	mandateID, err := h.attachedMandate(r.Context(), schema, "pipeline_triggers", trigger.ID)
+	// A webhook holds its mandate on its own row, already read.
+	mandateID, err := trigger.MandateID, error(nil)
+	if trigger.WebhookID == "" {
+		mandateID, err = h.attachedMandate(r.Context(), schema, "pipeline_triggers", trigger.ID)
+	}
 	if err != nil {
 		h.log().Error("pipelinetriggers: read the trigger mandate", "err", err)
 		record(http.StatusServiceUnavailable, projectID, trigger.CreatedBy, trigger.VersionID, "the mandate could not be read")
@@ -176,9 +184,13 @@ func (h *Handler) triggerAuthority(
 		return runmandate.Admitted{}, false
 	}
 	// The inbound credential proved the caller; it is recorded, not trusted.
+	caller := "pipeline_trigger:" + strconv.FormatInt(trigger.ID, 10)
+	if trigger.WebhookID != "" {
+		caller = "inbound_webhook:" + trigger.WebhookID
+	}
 	admitted.Authority.Caller = securitycontext.Caller{
 		AuthenticationSource: "pipeline_trigger." + trigger.AuthMode,
-		CallingApplicationID: "pipeline_trigger:" + strconv.FormatInt(trigger.ID, 10),
+		CallingApplicationID: caller,
 	}
 	return admitted, true
 }

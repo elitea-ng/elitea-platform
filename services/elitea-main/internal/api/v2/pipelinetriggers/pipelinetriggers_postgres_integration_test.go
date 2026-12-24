@@ -74,6 +74,7 @@ var tenantMigrations = []string{
 	"tenant/0159_workspace_thread_targets.sql",
 	"tenant/0261_pipeline_schedule_timezone.sql",
 	"tenant/0263_pipeline_trigger_external_condition_recheck.sql",
+	"tenant/0272_inbound_webhooks.sql",
 }
 
 /* ── doubles ───────────────────────────────────────────────────────────── */
@@ -265,6 +266,9 @@ func mountRoutes(handler *pipelinetriggers.Handler) *chi.Mux {
 	// them: the provider-suffixed url is the ONE a preset hands a sender, so a
 	// harness without it would test a url nobody is given (#970).
 	router.Post(pipelinetriggers.InboundProviderPath, handler.Trigger)
+	// The hooks route and its provider-suffixed twin, as router.go mounts them.
+	router.Post(pipelinetriggers.WebhookPath, handler.Webhook)
+	router.Post(pipelinetriggers.WebhookProviderPath, handler.Webhook)
 	return router
 }
 

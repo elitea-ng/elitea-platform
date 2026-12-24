@@ -302,6 +302,14 @@ type runRequest struct {
 	// zero for a schedule. It is stamped on the conversation, and it is what
 	// the agent run limit counts (agentTriggerAdmissible).
 	TriggerID int64
+	// WebhookID is the id of the inbound webhook that admitted this run, and
+	// is empty for a legacy trigger and for a schedule. It takes the place of
+	// TriggerID in the conversation meta and in the run limit.
+	WebhookID string
+	// OnApprovalRequired is the webhook's own action at an approval; empty
+	// takes the platform default. A legacy trigger and a schedule leave it
+	// empty and are read from elitea_runtime.unattended_approval_settings.
+	OnApprovalRequired string
 	// TriggerKind is the kind the inbound trigger was issued for. When it is
 	// set, a version of another kind is refused with ErrTriggerKindChanged.
 	TriggerKind string
@@ -322,6 +330,19 @@ type runRequest struct {
 	// Resolution is the credential governance mode the mandate check was
 	// made under; nil with credential governance off.
 	Resolution *profile.Resolution
+}
+
+// triggerRef is what the conversation of the run and the run limit know the
+// trigger by: the number of a legacy trigger, or the uuid of a webhook. Empty
+// for a schedule.
+func (r runRequest) triggerRef() string {
+	if r.WebhookID != "" {
+		return r.WebhookID
+	}
+	if r.TriggerID > 0 {
+		return strconv.FormatInt(r.TriggerID, 10)
+	}
+	return ""
 }
 
 // checkRunInput is the check of a run's caller or stored input, before
@@ -373,8 +394,8 @@ func (h *Handler) admit(ctx context.Context, schema string, request runRequest) 
 			inputSource = inputSourcePayload
 		}
 		variables = agentVariables(target.DeclaredVariables, request.Variables)
-		if request.TriggerID != 0 {
-			if err := h.agentTriggerAdmissible(ctx, schema, request.TriggerID); err != nil {
+		if ref := request.triggerRef(); ref != "" {
+			if err := h.agentTriggerAdmissible(ctx, schema, ref); err != nil {
 				return runOutcome{}, err
 			}
 		}
@@ -527,10 +548,10 @@ func (h *Handler) prepareRunConversation(
 		// match, so every scheduled run would look like the first one.
 		metaFields["schedule_id"] = strconv.FormatInt(request.ScheduleID, 10)
 	}
-	if request.TriggerID > 0 {
+	if ref := request.triggerRef(); ref != "" {
 		// A STRING, for the same reason as `schedule_id`: the agent run
-		// limit compares it with `->>`.
-		metaFields["trigger_id"] = strconv.FormatInt(request.TriggerID, 10)
+		// limit compares it with `->>`. For a webhook it is the uuid.
+		metaFields["trigger_id"] = ref
 	}
 	if inputSource != "" {
 		// A person opening the transcript can tell a sender's payload (data
@@ -636,7 +657,7 @@ const (
 // UTC wall clock, so the window is cut from now() AT TIME ZONE 'UTC'. A bare
 // now() would be cast through the session time zone and, west of UTC, count
 // no run at all.
-func (h *Handler) agentTriggerAdmissible(ctx context.Context, schema string, triggerID int64) error {
+func (h *Handler) agentTriggerAdmissible(ctx context.Context, schema, triggerRef string) error {
 	var recent, inFlight int
 	err := h.pool.QueryRow(ctx, fmt.Sprintf(`
 SELECT
@@ -650,7 +671,7 @@ SELECT
  WHERE conversation.source = $1
    AND conversation.meta ->> 'trigger_id' = $2
    AND conversation.created_at > (now() AT TIME ZONE 'UTC') - GREATEST($3::interval, $4::interval)`, schema),
-		TriggerConversationSource, strconv.FormatInt(triggerID, 10),
+		TriggerConversationSource, triggerRef,
 		agentTriggerWindow, agentTriggerInFlightHorizon,
 	).Scan(&recent, &inFlight)
 	if err != nil {

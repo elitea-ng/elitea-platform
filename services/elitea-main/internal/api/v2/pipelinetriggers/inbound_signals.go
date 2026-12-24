@@ -62,6 +62,25 @@ const (
 	// SignalReasonThreadGone: the credential matched; the workspace thread
 	// is gone or no longer handed off.
 	SignalReasonThreadGone = "thread_gone"
+
+	// The reasons below belong to the hooks route (ADR-0069). Every one of
+	// them is answered with the same single refusal.
+	//
+	// SignalReasonWebhookIDMalformed: the id of the address is not the
+	// canonical text of a version 4 uuid.
+	SignalReasonWebhookIDMalformed = "webhook_id_malformed"
+	// SignalReasonWebhookUnknown: no directory row names the id.
+	SignalReasonWebhookUnknown = "webhook_unknown"
+	// SignalReasonWebhookDirectoryOrphan: the directory names a project and
+	// that project has no such webhook. The two are written together, so this
+	// is a fault of the deployment and not of the sender.
+	SignalReasonWebhookDirectoryOrphan = "webhook_directory_orphan"
+	// SignalReasonWebhookNotRunning: the credential matched; the webhook is
+	// paused, suspended or waiting for its new owner to accept.
+	SignalReasonWebhookNotRunning = "webhook_not_running"
+	// SignalReasonOwnerAccessLost: the credential matched; the owner no
+	// longer holds the run permission in the project.
+	SignalReasonOwnerAccessLost = "owner_access_lost"
 )
 
 // SignalReasons is the closed reason set, for the tests and the docs.
@@ -69,7 +88,8 @@ var SignalReasons = []string{
 	SignalReasonProjectIDMalformed, SignalReasonTriggerUnknown, SignalReasonProviderMismatch,
 	SignalReasonSecretInvalid, SignalReasonTriggerRevoked, SignalReasonCreatorNotParticipant,
 	SignalReasonCreatorPermissionRevoked, SignalReasonVersionGone, SignalReasonKindChanged,
-	SignalReasonThreadGone,
+	SignalReasonThreadGone, SignalReasonWebhookIDMalformed, SignalReasonWebhookUnknown,
+	SignalReasonWebhookDirectoryOrphan, SignalReasonWebhookNotRunning, SignalReasonOwnerAccessLost,
 }
 
 // signalRefusal hands one refusal to the request's signal sink. projectID is
