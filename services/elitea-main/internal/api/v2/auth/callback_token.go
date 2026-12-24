@@ -32,8 +32,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -85,7 +86,7 @@ type CallbackToken struct {
 // were removed from between the check and the insert.
 func (m *CallbackTokenMinter) Mint(
 	ctx context.Context,
-	ownerID int64,
+	ownerID objectids.UserID,
 	projectID objectids.ProjectID,
 	name string,
 	lifetime time.Duration,
@@ -93,9 +94,9 @@ func (m *CallbackTokenMinter) Mint(
 	if m == nil {
 		return CallbackToken{}, ErrCallbackTokenRefused
 	}
-	if ownerID <= 0 || !projectID.Valid() {
+	if !ownerID.Valid() || !projectID.Valid() {
 		return CallbackToken{}, fmt.Errorf(
-			"%w: owner %d project %s", ErrCallbackTokenRefused, ownerID, projectID)
+			"%w: owner %s project %s", ErrCallbackTokenRefused, ownerID, projectID)
 	}
 	if lifetime < MinimumCallbackTokenLifetime {
 		return CallbackToken{}, fmt.Errorf(
@@ -120,7 +121,7 @@ func (m *CallbackTokenMinter) Mint(
 	if err != nil {
 		if errors.Is(err, errTokenProjectForbidden) || errors.Is(err, errTokenForbidden) {
 			return CallbackToken{}, fmt.Errorf(
-				"%w: user %d may not act in project %s", ErrCallbackTokenRefused, ownerID, projectID)
+				"%w: user %s may not act in project %s", ErrCallbackTokenRefused, ownerID, projectID)
 		}
 		return CallbackToken{}, fmt.Errorf("mint callback token: %w", err)
 	}
@@ -141,9 +142,10 @@ func (m *CallbackTokenMinter) Mint(
 // credential nobody is using, which is the state this whole design exists to
 // avoid. It is best-effort by nature: the token expires on its own, so a
 // failure here is a short-lived leftover and not an open-ended one.
-func (m *CallbackTokenMinter) Revoke(ctx context.Context, ownerID int64, tokenUUID string) error {
-	if m == nil || tokenUUID == "" || ownerID <= 0 {
+func (m *CallbackTokenMinter) Revoke(ctx context.Context, ownerID objectids.UserID, tokenUUID string) error {
+	tokenID, parsed := objectids.Param[objectids.TokenID](tokenUUID)
+	if m == nil || !parsed || !ownerID.Valid() {
 		return ErrCallbackTokenRefused
 	}
-	return m.tokens.DeleteOwned(ctx, ownerID, tokenUUID)
+	return m.tokens.DeleteOwned(ctx, ownerID, tokenID)
 }

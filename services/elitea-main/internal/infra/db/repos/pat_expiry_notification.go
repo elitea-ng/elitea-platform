@@ -33,6 +33,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/patexpiry"
 )
@@ -242,13 +243,13 @@ VALUES (FALSE, NULL, $1, $2::jsonb, $3, now(), now())`,
 // It is what makes ELITEA-0755 answerable at all: auth_core__token carries no
 // creation timestamp and this corpus does not add columns to a legacy-owned
 // table (0071's header, 0125's header).
-func RecordPATIssued(ctx context.Context, executor PATLifecycleExecutor, tokenID int64, issuedAt time.Time) error {
+func RecordPATIssued(ctx context.Context, executor PATLifecycleExecutor, tokenID objectids.TokenID, issuedAt time.Time) error {
 	if _, err := executor.Exec(ctx, `
 INSERT INTO elitea_identity.token_lifecycle (token_id, issued_at)
 VALUES ($1, $2)
 ON CONFLICT (token_id) DO UPDATE SET issued_at = EXCLUDED.issued_at`,
 		tokenID, issuedAt.UTC()); err != nil {
-		return fmt.Errorf("record token %d issue time: %w", tokenID, err)
+		return fmt.Errorf("record token %s issue time: %w", tokenID, err)
 	}
 	return nil
 }

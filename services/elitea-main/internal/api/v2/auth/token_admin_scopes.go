@@ -57,7 +57,6 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/go-chi/chi/v5"
@@ -131,7 +130,7 @@ func (a tokenAdminAccess) normalized() tokenAdminAccess {
 
 // tokenAdminAccessChange is one change of a token's access, for its event.
 type tokenAdminAccessChange struct {
-	TokenID int64
+	TokenID objectids.TokenID
 	Before  tokenAdminAccess
 	After   tokenAdminAccess
 	Created bool
@@ -139,8 +138,8 @@ type tokenAdminAccessChange struct {
 
 // tokenAdminAccessUpdate is the input of SetAdminAccess.
 type tokenAdminAccessUpdate struct {
-	OwnerID  int64
-	UUID     string
+	OwnerID  objectids.UserID
+	TokenID  objectids.TokenID
 	Admin    tokenAdminAccess
 	OnChange tokenAdminAccessHook
 }
@@ -348,7 +347,7 @@ func writeTokenScopeRefusal(w http.ResponseWriter, r *http.Request, action strin
 // tokenAdminAccessEvent is the hook that appends the admin.access.changed
 // event of a change, in its transaction. ownerID is the actor: only the owner
 // changes a token's access.
-func (h *Handler) tokenAdminAccessEvent(r *http.Request, ownerID int64) tokenAdminAccessHook {
+func (h *Handler) tokenAdminAccessEvent(r *http.Request, ownerID objectids.UserID) tokenAdminAccessHook {
 	requestContext := r.Context()
 	return func(ctx context.Context, tx pgx.Tx, change tokenAdminAccessChange) error {
 		if h.accessAudit == nil {
@@ -364,7 +363,7 @@ func (h *Handler) tokenAdminAccessEvent(r *http.Request, ownerID int64) tokenAdm
 		event := accessevent.FromRequest(requestContext, securityaudit.AdminAccessChanged{
 			ActorUserID: ownerID,
 			SubjectType: "token",
-			SubjectID:   strconv.FormatInt(change.TokenID, 10),
+			SubjectID:   change.TokenID.String(),
 			Change: securityaudit.AccessChange{
 				Kind:   securityaudit.AccessTokenScopes,
 				Before: change.Before.normalized().Scopes,
@@ -461,8 +460,8 @@ func (h *Handler) TokenSetAdminScopes(w http.ResponseWriter, r *http.Request) {
 	if !h.tokenServiceAvailable(w) {
 		return
 	}
-	tokenUUID := chi.URLParam(r, "tokenUUID")
-	if !validTokenUUID(tokenUUID) {
+	tokenID, parsed := objectids.Param[objectids.TokenID](chi.URLParam(r, "tokenUUID"))
+	if !parsed {
 		apierr.Write(w, apierr.BadRequest("invalid token UUID"))
 		return
 	}
@@ -487,7 +486,7 @@ func (h *Handler) TokenSetAdminScopes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	record, err := h.tokens.SetAdminAccess(r.Context(), tokenAdminAccessUpdate{
-		OwnerID: ownerID, UUID: tokenUUID, Admin: admin, OnChange: h.tokenAdminAccessEvent(r, ownerID),
+		OwnerID: ownerID, TokenID: tokenID, Admin: admin, OnChange: h.tokenAdminAccessEvent(r, ownerID),
 	})
 	switch {
 	case errors.Is(err, errTokenNotFound), errors.Is(err, errTokenForbidden):
@@ -511,21 +510,21 @@ func (h *Handler) TokenSetAdminScopes(w http.ResponseWriter, r *http.Request) {
 // A row that is absent reads as the zero value, which presents as none.
 func readTokenAdminAccess(ctx context.Context, q interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
-}, ids []int32) (map[int32]tokenAdminAccess, error) {
-	out := make(map[int32]tokenAdminAccess, len(ids))
+}, ids []objectids.TokenID) (map[objectids.TokenID]tokenAdminAccess, error) {
+	out := make(map[objectids.TokenID]tokenAdminAccess, len(ids))
 	if len(ids) == 0 {
 		return out, nil
 	}
 	rows, err := q.Query(ctx, `
 SELECT token.id, token.admin_access, token.admin_scopes
 FROM public.auth_core__token AS token
-WHERE token.id = ANY($1::integer[])`, ids)
+WHERE token.id::text = ANY($1::text[])`, tokenIDTexts(ids))
 	if err != nil {
 		return nil, fmt.Errorf("read token administration access: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var id int32
+		var id objectids.TokenID
 		var access tokenAdminAccess
 		if err := rows.Scan(&id, &access.Access, &access.Scopes); err != nil {
 			return nil, fmt.Errorf("scan token administration access: %w", err)
@@ -545,12 +544,12 @@ WHERE token.id = ANY($1::integer[])`, ids)
 }
 
 // writeTokenAdminAccess stores admin on the token row id, in tx.
-func writeTokenAdminAccess(ctx context.Context, tx pgx.Tx, id int32, admin tokenAdminAccess) error {
+func writeTokenAdminAccess(ctx context.Context, tx pgx.Tx, id objectids.TokenID, admin tokenAdminAccess) error {
 	admin = admin.normalized()
 	tag, err := tx.Exec(ctx, `
 UPDATE public.auth_core__token
 SET admin_access = $2, admin_scopes = $3::text[]
-WHERE id = $1`, id, admin.Access, admin.Scopes)
+WHERE id = $1::uuid`, id, admin.Access, admin.Scopes)
 	if err != nil {
 		return fmt.Errorf("write token administration access: %w", err)
 	}
@@ -565,9 +564,8 @@ WHERE id = $1`, id, admin.Access, admin.Scopes)
 // appended in one transaction; an unchanged access writes nothing and appends
 // no event.
 func (r *postgresTokenRepository) SetAdminAccess(ctx context.Context, update tokenAdminAccessUpdate) (tokenRecord, error) {
-	databaseUserID, err := patDatabaseID(update.OwnerID)
-	if err != nil {
-		return tokenRecord{}, err
+	if !update.OwnerID.Valid() {
+		return tokenRecord{}, errPATOwnerInvalid
 	}
 	if update.OnChange == nil {
 		return tokenRecord{}, errNoAdminAccessHook
@@ -578,17 +576,17 @@ func (r *postgresTokenRepository) SetAdminAccess(ctx context.Context, update tok
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	queries := r.queries.WithTx(tx)
-	locked, err := queries.LockPATByUUID(ctx, update.UUID)
+	locked, err := queries.LockPATByID(ctx, update.TokenID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return tokenRecord{}, errTokenNotFound
 	}
 	if err != nil {
 		return tokenRecord{}, err
 	}
-	if locked.UserID != databaseUserID {
+	if locked.UserID == nil || *locked.UserID != update.OwnerID {
 		return tokenRecord{}, errTokenForbidden
 	}
-	current, err := readTokenAdminAccess(ctx, tx, []int32{locked.ID})
+	current, err := readTokenAdminAccess(ctx, tx, []objectids.TokenID{locked.ID})
 	if err != nil {
 		return tokenRecord{}, err
 	}
@@ -599,16 +597,16 @@ func (r *postgresTokenRepository) SetAdminAccess(ctx context.Context, update tok
 			return tokenRecord{}, err
 		}
 		if err := update.OnChange(ctx, tx, tokenAdminAccessChange{
-			TokenID: int64(locked.ID), Before: before, After: after,
+			TokenID: locked.ID, Before: before, After: after,
 		}); err != nil {
 			return tokenRecord{}, err
 		}
 	}
-	row, err := queries.GetOwnedPAT(ctx, sqlcgen.GetOwnedPATParams{Uuid: update.UUID, UserID: databaseUserID})
+	row, err := queries.GetOwnedPAT(ctx, sqlcgen.GetOwnedPATParams{ID: update.TokenID, UserID: &update.OwnerID})
 	if err != nil {
 		return tokenRecord{}, err
 	}
-	record, err := patRecord(row.ID, row.Uuid, row.Expires, row.UserID, row.Name, objectids.FromPGOpt[objectids.ProjectID](row.ProjectID))
+	record, err := patRecord(row.ID, row.LookupNo, row.Uuid, row.Expires, row.UserID, row.Name, objectids.FromPGOpt[objectids.ProjectID](row.ProjectID))
 	if err != nil {
 		return tokenRecord{}, err
 	}
@@ -637,4 +635,13 @@ func WithAccessAuditAppender(appender securityaudit.Appender) Option {
 			handler.accessAudit = appender
 		}
 	}
+}
+
+// tokenIDTexts is the canonical text of each token id, for a text[] argument.
+func tokenIDTexts(ids []objectids.TokenID) []string {
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		out[i] = id.String()
+	}
+	return out
 }
