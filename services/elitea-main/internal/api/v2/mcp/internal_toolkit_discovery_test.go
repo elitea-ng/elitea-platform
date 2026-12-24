@@ -33,7 +33,7 @@ func TestInternalToolkitDiscoveryUsesSameHandlerAndPermission(t *testing.T) {
 				permissions.resolution.Permissions = []string{permission}
 			}
 			router := internalToolkitRouter(t, internalToolkitTool(internalAvailableTools, permission), executor, permissions)
-			response := post(t, router, "/app/7/mcp/elitea_core/toolkits", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"internal_toolkit_test","arguments":{"project_id":7,"toolkit_id":19}}}`)
+			response := post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/toolkits", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"internal_toolkit_test","arguments":{"project_id":"00000000-0000-0000-0000-000000000007","toolkit_id":"00000000-0000-0000-0000-000000000019"}}}`)
 			if response.Code != http.StatusOK {
 				t.Fatalf("HTTP %d", response.Code)
 			}

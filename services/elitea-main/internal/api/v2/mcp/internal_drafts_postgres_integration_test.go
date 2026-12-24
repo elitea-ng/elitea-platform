@@ -35,7 +35,7 @@ func TestInternalSkillDraftReadsSelectedVersionWithoutSaving(t *testing.T) {
 	router := draftRouter(t, internalDraftSkill, draftsapi.NewHandler(completer, draftsapi.WithSkillVersions(repo), draftsapi.WithPermissions(permissions)), permissions)
 	invoke := func(skillID, versionID string) map[string]any {
 		arguments, _ := json.Marshal(map[string]any{"user_description": "Revise", "skill_id": skillID, "version_id": versionID})
-		return resultOf(t, post(t, router, "/app/1/mcp/elitea_core/skills", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"post_prompt_lib_generate_skill_draft","arguments":`+string(arguments)+`}}`))
+		return resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000001/mcp/elitea_core/skills", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"post_prompt_lib_generate_skill_draft","arguments":`+string(arguments)+`}}`))
 	}
 	result := invoke(skill.ID, selected.VersionDetails.ID)
 	if result["isError"] == true || completer.calls != 1 {

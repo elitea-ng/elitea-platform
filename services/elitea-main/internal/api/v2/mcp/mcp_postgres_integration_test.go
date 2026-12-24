@@ -767,7 +767,7 @@ func TestPATStatusRecognisesTheInternalEndpointInBothURLForms(t *testing.T) {
 	seedMCPToolkitWithURL(t, pool, homeSchema, "mcp_elitea_internal",
 		"http://legacy-main:8080/app/{project_id}/mcp/elitea_core/applications")
 	seedMCPToolkitWithURL(t, pool, homeSchema, "mcp_elitea_resolved",
-		"http://legacy-main:8080/app/1/mcp/elitea_core/applications")
+		"http://legacy-main:8080/app/00000000-0000-0000-0000-000000000001/mcp/elitea_core/applications")
 	seedMCPToolkitWithURL(t, pool, homeSchema, "mcp_external", "https://mcp.example.com/sse")
 	seedMCPToolkitWithURL(t, pool, homeSchema, "github", "http://legacy-main:8080/app/{project_id}/mcp/toolkits")
 

@@ -48,7 +48,7 @@ func TestInternalSecretListUsesPathProjectAndAuthenticatedActor(t *testing.T) {
 		handler.operation != "list" || handler.request.Method != http.MethodGet {
 		t.Fatalf("status=%d error=%v calls=%d operation=%q", result.status, err, handler.calls, handler.operation)
 	}
-	if got := chi.URLParam(handler.request, "projectID"); got != "7" {
+	if got := chi.URLParam(handler.request, "projectID"); got != guidText(7) {
 		t.Fatalf("project path ID = %q, want 7", got)
 	}
 	user, ok := auth.UserFromContext(handler.request.Context())
@@ -71,15 +71,15 @@ func TestInternalSecretCreateAndUpdateReturnSecureEntryLinkAndStoreNothing(t *te
 		{
 			name: "create", operation: internalCreateSecret,
 			arguments: map[string]any{"name": "API_TOKEN"}, listed: `[{"name":"OTHER"}]`,
-			link:  "/app/settings/secrets?createSecret=1&name=API_TOKEN&project_id=7",
-			label: "[Create secret API_TOKEN](/app/settings/secrets?createSecret=1&name=API_TOKEN&project_id=7)",
+			link:  "/app/settings/secrets?createSecret=1&name=API_TOKEN&project_id=00000000-0000-0000-0000-000000000007",
+			label: "[Create secret API_TOKEN](/app/settings/secrets?createSecret=1&name=API_TOKEN&project_id=00000000-0000-0000-0000-000000000007)",
 		},
 		{
 			name: "update", operation: internalUpdateSecret,
 			arguments: map[string]any{"secret": "API_TOKEN", "name": "RENAMED"},
 			listed:    `[{"name":"API_TOKEN","secret_name":"{{secret.API_TOKEN}}"}]`,
-			link:      "/app/settings/secrets?name=API_TOKEN&project_id=7",
-			label:     "[Replace secret API_TOKEN](/app/settings/secrets?name=API_TOKEN&project_id=7)",
+			link:      "/app/settings/secrets?name=API_TOKEN&project_id=00000000-0000-0000-0000-000000000007",
+			label:     "[Replace secret API_TOKEN](/app/settings/secrets?name=API_TOKEN&project_id=00000000-0000-0000-0000-000000000007)",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -96,7 +96,7 @@ func TestInternalSecretCreateAndUpdateReturnSecureEntryLinkAndStoreNothing(t *te
 			}
 			if body["status"] != "needs_user_input" || body["stored"] != false ||
 				body["name"] != "API_TOKEN" || body["secret_name"] != "{{secret.API_TOKEN}}" ||
-				body["link"] != test.link || body["project_id"] != float64(7) {
+				body["link"] != test.link || body["project_id"] != guidText(7) {
 				t.Fatalf("entry body = %#v", body)
 			}
 			tell, _ := body["tell_user"].(string)
@@ -124,9 +124,9 @@ func TestInternalSecretEntryChecksTheNameAgainstTheProject(t *testing.T) {
 		link      string
 	}{
 		{"create existing", internalCreateSecret, map[string]any{"name": "API_TOKEN"}, `[{"name":"API_TOKEN"}]`,
-			http.StatusConflict, "exists", "/app/settings/secrets?name=API_TOKEN&project_id=7"},
+			http.StatusConflict, "exists", "/app/settings/secrets?name=API_TOKEN&project_id=00000000-0000-0000-0000-000000000007"},
 		{"update missing", internalUpdateSecret, map[string]any{"secret": "API_TOKEN"}, `[{"name":"API_TOKEN_2"}]`,
-			http.StatusNotFound, "not_found", "/app/settings/secrets?createSecret=1&name=API_TOKEN&project_id=7"},
+			http.StatusNotFound, "not_found", "/app/settings/secrets?createSecret=1&name=API_TOKEN&project_id=00000000-0000-0000-0000-000000000007"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			handler := &recordingInternalSecretHandler{listBody: test.listed}
@@ -153,15 +153,15 @@ func TestInternalSecretValueArgumentIsRefusedNotStoredNotEchoed(t *testing.T) {
 		link      string
 	}{
 		{"create", internalCreateSecret, map[string]any{"name": "API_TOKEN", "value": marker},
-			"/app/settings/secrets?createSecret=1&name=API_TOKEN&project_id=7"},
+			"/app/settings/secrets?createSecret=1&name=API_TOKEN&project_id=00000000-0000-0000-0000-000000000007"},
 		{"update", internalUpdateSecret, map[string]any{"secret": "API_TOKEN", "value": marker},
-			"/app/settings/secrets?name=API_TOKEN&project_id=7"},
+			"/app/settings/secrets?name=API_TOKEN&project_id=00000000-0000-0000-0000-000000000007"},
 		{"create null value", internalCreateSecret, map[string]any{"name": "API_TOKEN", "value": nil},
-			"/app/settings/secrets?createSecret=1&name=API_TOKEN&project_id=7"},
+			"/app/settings/secrets?createSecret=1&name=API_TOKEN&project_id=00000000-0000-0000-0000-000000000007"},
 		{"create invalid name", internalCreateSecret, map[string]any{"name": "bad-name", "value": marker},
-			"/app/settings/secrets?project_id=7"},
+			"/app/settings/secrets?project_id=00000000-0000-0000-0000-000000000007"},
 		{"update nested value", internalUpdateSecret, map[string]any{"secret": "API_TOKEN", "value": map[string]any{"v": marker}},
-			"/app/settings/secrets?name=API_TOKEN&project_id=7"},
+			"/app/settings/secrets?name=API_TOKEN&project_id=00000000-0000-0000-0000-000000000007"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			handler := &recordingInternalSecretHandler{}

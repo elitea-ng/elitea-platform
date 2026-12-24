@@ -49,7 +49,7 @@ func TestInternalTypedConfigurationCatalogueRequiresComposition(t *testing.T) {
 	f := &typedConfigurationFixture{}
 	typed := configapi.NewCurrentConfigurationToolHandler(f, f, f, objectids.ProjectIDFromTestNumber(1))
 	h := NewHandler(nil, nil, nil, nil, WithInternalConfigurationHandler(configapi.NewHandler(nil), typed))
-	tools, err := (postgresToolSource{handler: h}).tools(context.Background(), `"p_7"`, scope{kind: scopeCategory, category: internalConfigurationsCategory})
+	tools, err := (postgresToolSource{handler: h}).tools(context.Background(), `"p_00000000000000000000000000000007"`, scope{kind: scopeCategory, category: internalConfigurationsCategory})
 	if err != nil || len(tools) != 8 {
 		t.Fatalf("composed catalogue: %d tools, %v", len(tools), err)
 	}
@@ -75,12 +75,12 @@ func TestInternalTypedConfigurationCatalogueRequiresComposition(t *testing.T) {
 		}
 	}
 	h = NewHandler(nil, nil, nil, nil, WithInternalConfigurationHandler(configapi.NewHandler(nil), nil))
-	tools, err = (postgresToolSource{handler: h}).tools(context.Background(), `"p_7"`, scope{kind: scopeCategory, category: internalConfigurationsCategory})
+	tools, err = (postgresToolSource{handler: h}).tools(context.Background(), `"p_00000000000000000000000000000007"`, scope{kind: scopeCategory, category: internalConfigurationsCategory})
 	if err != nil || len(tools) != 5 {
 		t.Fatalf("unavailable catalogue: %d tools, %v", len(tools), err)
 	}
 	h = NewHandler(nil, nil, nil, nil, WithInternalConfigurationHandler(nil, typed))
-	tools, err = (postgresToolSource{handler: h}).tools(context.Background(), `"p_7"`, scope{kind: scopeCategory, category: internalConfigurationsCategory})
+	tools, err = (postgresToolSource{handler: h}).tools(context.Background(), `"p_00000000000000000000000000000007"`, scope{kind: scopeCategory, category: internalConfigurationsCategory})
 	if err != nil || len(tools) != 5 {
 		t.Fatalf("unavailable executor catalogue: %d tools, %v", len(tools), err)
 	}
@@ -94,7 +94,7 @@ func TestInternalTypedConfigurationTypesPreserveSectionSemantics(t *testing.T) {
 	}{
 		{"default", map[string]any{}, "credentials"},
 		{"all", map[string]any{"section": ""}, ""},
-		{"selected", map[string]any{"section": "llm", "project_id": 999, "author_id": 999}, "llm"},
+		{"selected", map[string]any{"section": "llm", "project_id": guidText(999), "author_id": 999}, "llm"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			f := &typedConfigurationFixture{}
@@ -112,7 +112,7 @@ func TestInternalTypedConfigurationTypesPreserveSectionSemantics(t *testing.T) {
 func TestInternalTypedConfigurationModelsUsePublicScopeAndDefaults(t *testing.T) {
 	for _, shared := range []bool{false, true} {
 		f := &typedConfigurationFixture{}
-		result, err := typedConfigurationExecutor(f).Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, internalListConfigurationModels, map[string]any{"section": "EMBEDDING", "include_shared": shared, "public_project_id": 999})
+		result, err := typedConfigurationExecutor(f).Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, internalListConfigurationModels, map[string]any{"section": "EMBEDDING", "include_shared": shared, "public_project_id": guidText(999)})
 		if err != nil || result.status != 200 {
 			t.Fatalf("result: %s, %v", result.body, err)
 		}
@@ -120,7 +120,7 @@ func TestInternalTypedConfigurationModelsUsePublicScopeAndDefaults(t *testing.T)
 			t.Fatalf("query: %#v", f.models)
 		}
 		var value map[string]any
-		if json.Unmarshal(result.body, &value) != nil || value["default_model_name"] != "selected-model" || value["default_model_project_id"] != float64(7) {
+		if json.Unmarshal(result.body, &value) != nil || value["default_model_name"] != "selected-model" || value["default_model_project_id"] != guidText(7) {
 			t.Fatalf("defaults: %s", result.body)
 		}
 	}
@@ -145,8 +145,8 @@ func TestInternalTypedConfigurationDefaultWritesOnlyEndpointProject(t *testing.T
 	} {
 		f := &typedConfigurationFixture{}
 		test.args["name"] = "selected-model"
-		test.args["target_project_id"] = json.Number("1")
-		test.args["project_id"] = 999
+		test.args["target_project_id"] = guidText(1)
+		test.args["project_id"] = guidText(999)
 		test.args["author_id"] = 999
 		result, err := typedConfigurationExecutor(f).Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, internalSetDefaultConfigurationModel, test.args)
 		if err != nil || result.status != 200 || string(result.body) != `{"result":"success"}` {
@@ -162,7 +162,7 @@ func TestInternalTypedConfigurationDefaultWritesOnlyEndpointProject(t *testing.T
 func TestInternalTypedConfigurationFailuresAreBoundedAndRedacted(t *testing.T) {
 	for _, operation := range []internalConfigurationOperation{internalListStoredConfigurationTypes, internalListConfigurationModels, internalSetDefaultConfigurationModel} {
 		f := &typedConfigurationFixture{err: errors.New("credential-secret-canary")}
-		args := map[string]any{"name": "model", "target_project_id": json.Number("1")}
+		args := map[string]any{"name": "model", "target_project_id": guidText(1)}
 		result, err := typedConfigurationExecutor(f).Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, operation, args)
 		if err != nil || result.status < 400 || strings.Contains(string(result.body), "canary") {
 			t.Fatalf("failure: %s, %v", result.body, err)
@@ -187,7 +187,10 @@ func TestInternalTypedConfigurationFailuresAreBoundedAndRedacted(t *testing.T) {
 		{internalListStoredConfigurationTypes, map[string]any{"section": strings.Repeat("x", 129)}},
 		{internalListConfigurationModels, map[string]any{"include_shared": "true"}},
 		{internalSetDefaultConfigurationModel, map[string]any{"name": "model", "target_project_id": 0}},
-		{internalSetDefaultConfigurationModel, map[string]any{"name": strings.Repeat("x", 1025), "target_project_id": 1}},
+		{internalSetDefaultConfigurationModel, map[string]any{"name": "model", "target_project_id": "00000000-0000-0000-0000-000000000000"}},
+		{internalSetDefaultConfigurationModel, map[string]any{"name": "model", "target_project_id": "00000000-0000-0000-0000-00000000000A"}},
+		{internalSetDefaultConfigurationModel, map[string]any{"name": "model", "target_project_id": "1"}},
+		{internalSetDefaultConfigurationModel, map[string]any{"name": strings.Repeat("x", 1025), "target_project_id": guidText(1)}},
 	} {
 		f := &typedConfigurationFixture{}
 		result, err := typedConfigurationExecutor(f).Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, test.op, test.args)
@@ -207,15 +210,15 @@ func TestInternalTypedConfigurationMCPEnforcesEachPermissionAndProject(t *testin
 					permissions.resolution.Permissions = nil
 				}
 				router := internalConfigurationRouter(t, tool, typedConfigurationExecutor(f), permissions)
-				args := map[string]any{"project_id": 7, "name": "model", "target_project_id": 1}
+				args := map[string]any{"project_id": guidText(7), "name": "model", "target_project_id": guidText(1)}
 				if scenario == "foreign-project" {
-					args["project_id"] = 8
+					args["project_id"] = guidText(8)
 				}
 				body, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": tool.Name, "arguments": args}})
 				if err != nil {
 					t.Fatal(err)
 				}
-				response := post(t, router, "/app/7/mcp/configurations", string(body))
+				response := post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp/configurations", string(body))
 				calls := len(f.types) + len(f.models) + len(f.writes)
 				if scenario == "allowed" {
 					if calls != 1 || response.Code != http.StatusOK {

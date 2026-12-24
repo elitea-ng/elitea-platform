@@ -57,7 +57,7 @@ type stubPipelineAppExecutor struct {
 	newVersions  []map[string]any
 	relations    []map[string]any
 	instructions string
-	agentTypes   map[int64]string
+	agentTypes   map[string]string
 }
 
 func (s *stubPipelineAppExecutor) Execute(_ context.Context, _ objectids.ProjectID, _ int64, op internalApplicationOperation, args map[string]any) (internalApplicationExecution, error) {
@@ -71,9 +71,9 @@ func (s *stubPipelineAppExecutor) Execute(_ context.Context, _ objectids.Project
 		if instr == "" {
 			instr = "entry_point: step1\nstate:\n  query: str\n  out: str\nnodes:\n  - id: step1\n    type: state_modifier\n    template: \"{{ query }}\"\n    output: [out]\n    transition: END\n"
 		}
-		appID := int64(501)
-		if idArg, ok := integerArg(args["application_id"]); ok && idArg > 0 {
-			appID = idArg
+		appID := guidText(501)
+		if given, ok := args["application_id"].(string); ok && given != "" {
+			appID = given
 		}
 		agentType := "pipeline"
 		if s.agentTypes != nil {
@@ -86,7 +86,7 @@ func (s *stubPipelineAppExecutor) Execute(_ context.Context, _ objectids.Project
 			"name":        "ExistingPipe",
 			"description": "Existing pipeline",
 			"version_details": map[string]any{
-				"id":                  int64(601),
+				"id":                  guidText(601),
 				"name":                "base",
 				"agent_type":          agentType,
 				"instructions":        instr,
@@ -96,11 +96,11 @@ func (s *stubPipelineAppExecutor) Execute(_ context.Context, _ objectids.Project
 	case internalCreateApplication:
 		s.created = append(s.created, args)
 		return jsonExecution(http.StatusCreated, map[string]any{
-			"id":                 int64(701),
-			"default_version_id": int64(801),
+			"id":                 guidText(701),
+			"default_version_id": guidText(801),
 			"name":               args["name"],
 			"version_details": map[string]any{
-				"id":         int64(801),
+				"id":         guidText(801),
 				"agent_type": "pipeline",
 			},
 		})
@@ -111,13 +111,13 @@ func (s *stubPipelineAppExecutor) Execute(_ context.Context, _ objectids.Project
 		}
 		return jsonExecution(http.StatusCreated, map[string]any{
 			"id":                args["version_id"],
-			"backup_version_id": int64(602),
+			"backup_version_id": guidText(602),
 			"instructions":      s.instructions,
 		})
 	case internalCreateVersion:
 		s.newVersions = append(s.newVersions, args)
 		return jsonExecution(http.StatusCreated, map[string]any{
-			"id":         int64(802),
+			"id":         guidText(802),
 			"name":       args["name"],
 			"agent_type": "pipeline",
 		})
@@ -151,12 +151,12 @@ func TestMultiStepPipelineAuthoringWorkflowAndAuditTrail(t *testing.T) {
 	auditRec := &recordingBuilderAudit{}
 	apps := &stubPipelineAppExecutor{
 		apps: []map[string]any{
-			{"id": 501, "name": "ExistingPipe", "description": "helper", "default_version_id": 601},
+			{"id": guidText(501), "name": "ExistingPipe", "description": "helper", "default_version_id": guidText(601)},
 		},
 	}
 	toolkits := &stubPipelineToolkitExecutor{
 		toolkits: []map[string]any{
-			{"id": 11, "name": "orders_toolkit", "type": "openapi"},
+			{"id": guidText(11), "name": "orders_toolkit", "type": "openapi"},
 		},
 	}
 	perms := &rolePermissionResolver{permsByUser: map[string][]string{
@@ -198,7 +198,7 @@ func TestMultiStepPipelineAuthoringWorkflowAndAuditTrail(t *testing.T) {
 				"arguments": args,
 			},
 		})
-		return decodeBuilderResultText(t, resultOf(t, post(t, r, "/app/7/mcp/elitea_core/builder", string(payload))))
+		return decodeBuilderResultText(t, resultOf(t, post(t, r, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder", string(payload))))
 	}
 
 	// 1. draft_pipeline_init
@@ -331,7 +331,7 @@ func TestMultiStepPipelineAuthoringWorkflowAndAuditTrail(t *testing.T) {
 		"expected_revision": 4,
 		"mode":              "create",
 	})
-	if isErr || saveRes["status"] != "saved" || saveRes["application_id"] != float64(701) || saveRes["version_id"] != float64(801) {
+	if isErr || saveRes["status"] != "saved" || saveRes["application_id"] != guidText(701) || saveRes["version_id"] != guidText(801) {
 		t.Fatalf("save_pipeline create failed: isErr=%v res=%+v", isErr, saveRes)
 	}
 	savedSess, err := draftStore.Get(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, draftID, time.Now().UTC())
@@ -360,18 +360,18 @@ func TestMultiStepPipelineAuthoringWorkflowAndAuditTrail(t *testing.T) {
 		"draft_id": draftID,
 		"task":     "Run created draft",
 	})
-	if isErrDraftRun || draftRunRes["application_id"] != float64(701) || draftRunRes["version_id"] != float64(801) || draftRunRes["output"] != "ETL batch completed" {
+	if isErrDraftRun || draftRunRes["application_id"] != guidText(701) || draftRunRes["version_id"] != guidText(801) || draftRunRes["output"] != "ETL batch completed" {
 		t.Fatalf("expected run_pipeline(draft_id) to resolve (701, 801) and return output, got isErr=%v res=%+v", isErrDraftRun, draftRunRes)
 	}
 	if observedTool.applicationID != objectids.ApplicationIDFromTestNumber(701) || observedTool.applicationVersionID != objectids.ApplicationVersionIDFromTestNumber(801) {
-		t.Fatalf("expected runner to receive (701, 801), got (%d, %d)", observedTool.applicationID, observedTool.applicationVersionID)
+		t.Fatalf("expected runner to receive (701, 801), got (%s, %s)", observedTool.applicationID, observedTool.applicationVersionID)
 	}
 	h.pipelineRunHook = nil
 
 	// 7. Clone existing pipeline into a draft -> modify -> save_pipeline update_draft (creates backup version)
 	isErr, cloneRes := call("draft_pipeline_init", map[string]any{
-		"application_id": 501,
-		"version_id":     601,
+		"application_id": guidText(501),
+		"version_id":     guidText(601),
 	})
 	if isErr || cloneRes["node_count"] != float64(1) {
 		t.Fatalf("clone draft_pipeline_init failed: isErr=%v res=%+v", isErr, cloneRes)
@@ -382,13 +382,13 @@ func TestMultiStepPipelineAuthoringWorkflowAndAuditTrail(t *testing.T) {
 		"expected_revision": 1,
 		"mode":              "update_draft",
 	})
-	if isErr || updSave["backup_version_id"] != float64(602) {
+	if isErr || updSave["backup_version_id"] != guidText(602) {
 		t.Fatalf("save_pipeline update_draft failed: isErr=%v res=%+v", isErr, updSave)
 	}
 
 	// 8. run_pipeline dispatches via StartCurrentApplication (here stub returns ErrUnsupportedCurrentAgentStart -> error status)
 	isErrRun, runRes := call("run_pipeline", map[string]any{
-		"application_id": 501,
+		"application_id": guidText(501),
 		"task":           "Run ETL",
 		"input_state":    map[string]any{"query": "orders"},
 	})
@@ -401,11 +401,11 @@ func TestPipelineDraftBoundsAtomicityAmplificationSecretsAndAuthzMatrix(t *testi
 	draftStore := NewMemoryPipelineDraftStore()
 	csStore := NewMemoryBuilderChangesetStore()
 	apps := &stubPipelineAppExecutor{
-		apps:       []map[string]any{{"id": 501, "name": "RealAgent"}},
-		agentTypes: map[int64]string{901: "classic"},
+		apps:       []map[string]any{{"id": guidText(501), "name": "RealAgent"}},
+		agentTypes: map[string]string{guidText(901): "classic"},
 	}
 	toolkits := &stubPipelineToolkitExecutor{
-		toolkits: []map[string]any{{"id": 11, "name": "real_jira"}},
+		toolkits: []map[string]any{{"id": guidText(11), "name": "real_jira"}},
 	}
 	perms := &rolePermissionResolver{permsByUser: map[string][]string{
 		"41": {
@@ -472,7 +472,7 @@ func TestPipelineDraftBoundsAtomicityAmplificationSecretsAndAuthzMatrix(t *testi
 			"method":  "tools/call",
 			"params":  map[string]any{"name": toolName, "arguments": args},
 		})
-		return decodeBuilderResultText(t, resultOf(t, post(t, makeRouter(userID, oboOps), "/app/7/mcp/elitea_core/builder", string(payload))))
+		return decodeBuilderResultText(t, resultOf(t, post(t, makeRouter(userID, oboOps), "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder", string(payload))))
 	}
 
 	// Owner creates a draft.
@@ -622,7 +622,7 @@ func TestPipelineDraftBoundsAtomicityAmplificationSecretsAndAuthzMatrix(t *testi
 		t.Fatal("OBO read token must refuse draft_pipeline_init")
 	}
 	// OBO Build token refuses run_pipeline (needs run):
-	if bErr, _ := callAs("41", []string{OBOOpBuild}, "run_pipeline", map[string]any{"application_id": 501, "task": "go"}); !bErr {
+	if bErr, _ := callAs("41", []string{OBOOpBuild}, "run_pipeline", map[string]any{"application_id": guidText(501), "task": "go"}); !bErr {
 		t.Fatal("OBO build-only token must refuse run_pipeline")
 	}
 	// OBO Run-only token refuses save_pipeline (needs build):
@@ -671,7 +671,7 @@ nodes:
 	})
 	for _, saveMode := range []string{"update_draft", "new_version"} {
 		clErr, clRes := callAs("41", nil, "save_pipeline", map[string]any{
-			"draft_id": cDraftID, "expected_revision": 3, "mode": saveMode, "application_id": 901, "version_id": 601,
+			"draft_id": cDraftID, "expected_revision": 3, "mode": saveMode, "application_id": guidText(901), "version_id": guidText(601),
 		})
 		if !clErr || clRes["status"] != "invalid" || !strings.Contains(fmt.Sprint(clRes["message"]), "not pipeline") {
 			t.Fatalf("expected save_pipeline(%s) on classic agent 901 to be refused, got isErr=%v %+v", saveMode, clErr, clRes)
@@ -692,7 +692,7 @@ func TestSavePipelineConcurrentRaceAndW4C04BoundsAndPagination(t *testing.T) {
 	draftStore := NewMemoryPipelineDraftStore()
 	csStore := NewMemoryBuilderChangesetStore()
 	apps := &stubPipelineAppExecutor{
-		apps: []map[string]any{{"id": 501, "name": "RealAgent"}},
+		apps: []map[string]any{{"id": guidText(501), "name": "RealAgent"}},
 	}
 	// Create 150 toolkits so target toolkit #145 sits beyond limit=100!
 	manyToolkits := make([]map[string]any, 150)
@@ -739,7 +739,7 @@ func TestSavePipelineConcurrentRaceAndW4C04BoundsAndPagination(t *testing.T) {
 			"jsonrpc": "2.0", "id": 1, "method": "tools/call",
 			"params": map[string]any{"name": toolName, "arguments": args},
 		})
-		return decodeBuilderResultText(t, resultOf(t, post(t, r, "/app/7/mcp/elitea_core/builder", string(payload))))
+		return decodeBuilderResultText(t, resultOf(t, post(t, r, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder", string(payload))))
 	}
 
 	_, initRes := call("draft_pipeline_init", map[string]any{"name": "RacePipe", "state": map[string]any{"query": "str"}})
@@ -876,7 +876,7 @@ func TestSavePipelineParsesStringApplicationAndVersionIDs(t *testing.T) {
 			"method":  "tools/call",
 			"params":  map[string]any{"name": name, "arguments": args},
 		})
-		return decodeBuilderResultText(t, resultOf(t, post(t, r, "/app/7/mcp/elitea_core/builder", string(b))))
+		return decodeBuilderResultText(t, resultOf(t, post(t, r, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder", string(b))))
 	}
 
 	_, initRes := call("draft_pipeline_init", map[string]any{"name": "StringIDPipe", "state": map[string]any{"query": "str"}})
@@ -890,7 +890,7 @@ func TestSavePipelineParsesStringApplicationAndVersionIDs(t *testing.T) {
 	if isErr || saveRes["status"] != "saved" {
 		t.Fatalf("save_pipeline failed: isErr=%v res=%+v", isErr, saveRes)
 	}
-	if saveRes["application_id"] != float64(701) || saveRes["version_id"] != float64(801) {
+	if saveRes["application_id"] != guidText(701) || saveRes["version_id"] != guidText(801) {
 		t.Fatalf("expected numeric application_id=701 and version_id=801 from string IDs, got %+v", saveRes)
 	}
 }
@@ -1042,7 +1042,7 @@ func TestSavePipelineAutoLinksReferencedAgentTools(t *testing.T) {
 		draftStore := NewMemoryPipelineDraftStore()
 		csStore := NewMemoryBuilderChangesetStore()
 		apps := &stubPipelineAppExecutor{
-			apps: []map[string]any{{"id": int64(1), "name": "w3a-saved-analyst", "agent_type": "agent"}},
+			apps: []map[string]any{{"id": guidText(1), "name": "w3a-saved-analyst", "agent_type": "agent"}},
 		}
 		actorPerms := []string{
 			"models.applications.applications.list",
@@ -1080,7 +1080,7 @@ func TestSavePipelineAutoLinksReferencedAgentTools(t *testing.T) {
 				"jsonrpc": "2.0", "id": 1, "method": "tools/call",
 				"params": map[string]any{"name": name, "arguments": args},
 			})
-			return decodeBuilderResultText(t, resultOf(t, post(t, r, "/app/7/mcp/elitea_core/builder", string(b))))
+			return decodeBuilderResultText(t, resultOf(t, post(t, r, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder", string(b))))
 		}
 
 		_, initRes := call("draft_pipeline_init", map[string]any{
@@ -1117,8 +1117,8 @@ func TestSavePipelineAutoLinksReferencedAgentTools(t *testing.T) {
 		t.Fatalf("expected 1 internalUpdateAgentRelation call, got %+v", appsWithPerm.relations)
 	}
 	rel := appsWithPerm.relations[0]
-	if rel["application_id"] != int64(11) || rel["version_id"] != int64(22) ||
-		rel["entity_id"] != int64(701) || rel["entity_version_id"] != int64(801) || rel["has_relation"] != true {
+	if rel["application_id"] != guidText(11) || rel["version_id"] != guidText(22) ||
+		rel["entity_id"] != guidText(701) || rel["entity_version_id"] != guidText(801) || rel["has_relation"] != true {
 		t.Fatalf("unexpected relation args: %+v", rel)
 	}
 	linked, _ := resWithPerm["linked_agents"].([]any)
@@ -1147,10 +1147,10 @@ func (s *stringIDPipelineAppExecutor) Execute(ctx context.Context, projectID obj
 	if operation == internalCreateApplication {
 		s.created = append(s.created, args)
 		return jsonExecution(http.StatusCreated, map[string]any{
-			"id":   "701",
+			"id":   guidText(701),
 			"name": args["name"],
 			"version_details": map[string]any{
-				"id":         "801",
+				"id":         guidText(801),
 				"agent_type": "pipeline",
 			},
 		})

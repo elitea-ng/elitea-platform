@@ -72,7 +72,7 @@ func TestInternalProjectContextOperationsUsePathProjectAndAuthenticatedActor(t *
 			result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, test.operation, map[string]any{
 				"content": "rules", "enabled": false,
 				"activation_description": "when billing is discussed",
-				"project_id":             json.Number("999"),
+				"project_id":             guidText(999),
 				"author_id":              json.Number("999"),
 				"unexpected":             "must-not-cross",
 			})
@@ -81,7 +81,7 @@ func TestInternalProjectContextOperationsUsePathProjectAndAuthenticatedActor(t *
 				t.Fatalf("status=%d error=%v calls=%d operation=%q method=%q",
 					result.status, err, handler.calls, handler.operation, handler.request.Method)
 			}
-			if got := chi.URLParam(handler.request, "projectID"); got != "7" {
+			if got := chi.URLParam(handler.request, "projectID"); got != guidText(7) {
 				t.Fatalf("project path ID = %q, want 7", got)
 			}
 			user, ok := auth.UserFromContext(handler.request.Context())

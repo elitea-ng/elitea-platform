@@ -28,7 +28,7 @@ func scopeFixtureTools() *funcSource {
 func callAs(t *testing.T, user *auth.User, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	router := newTestRouter(newTestHandler(t, scopeFixtureTools()))
-	request := httptest.NewRequest(http.MethodPost, "/app/7/mcp", strings.NewReader(body))
+	request := httptest.NewRequest(http.MethodPost, "/app/00000000-0000-0000-0000-000000000007/mcp", strings.NewReader(body))
 	request.Header.Set("Content-Type", "application/json")
 	if user != nil {
 		request = request.WithContext(auth.ContextWithAuthenticatedUser(request.Context(), *user, auth.AuthenticationSourceToken))

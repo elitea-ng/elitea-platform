@@ -31,14 +31,14 @@ func TestInternalDiscoveryAuthorityPrecedesDataAccess(t *testing.T) {
 		permissions []string
 		wantCalls   int
 	}{
-		{"foreign project", float64(2), []string{tool.permission}, 0},
-		{"no permission", float64(1), nil, 1},
-		{"authorized unavailable", float64(1), []string{tool.permission}, 1},
+		{"foreign project", guidText(2), []string{tool.permission}, 0},
+		{"no permission", guidText(1), nil, 1},
+		{"authorized unavailable", guidText(1), []string{tool.permission}, 1},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			resolver := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: 41, Permissions: test.permissions}}
 			h := NewHandler(nil, nil, nil, resolver)
-			req, _ := http.NewRequest(http.MethodPost, "/app/1/mcp/elitea_core/discovery", nil)
+			req, _ := http.NewRequest(http.MethodPost, "/app/00000000-0000-0000-0000-000000000001/mcp/elitea_core/discovery", nil)
 			req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "41", UserID: "41"}))
 			result := h.callInternalDiscoveryTool(req, objectids.ProjectIDFromTestNumber(1), tool, map[string]any{"project_id": test.project})
 			if result["isError"] != true || resolver.calls != test.wantCalls {

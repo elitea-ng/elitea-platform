@@ -73,7 +73,7 @@ func internalSecretTool(operation internalSecretOperation, permission string) To
 
 func TestInternalSecretsCategoryPublishesExactlyCurrentSafeMCPOptIns(t *testing.T) {
 	tools, err := (postgresToolSource{}).tools(
-		context.Background(), `"p_7"`, scope{kind: scopeCategory, category: internalSecretsCategory},
+		context.Background(), `"p_00000000000000000000000000000007"`, scope{kind: scopeCategory, category: internalSecretsCategory},
 	)
 	if err != nil {
 		t.Fatalf("list internal secret tools: %v", err)
@@ -147,7 +147,7 @@ func TestInternalSecretCallUsesExactPermissionActorAndEndpointProject(t *testing
 	router := internalSecretRouter(
 		t, internalSecretTool(internalCreateSecret, permission), executor, permissions,
 	)
-	result := resultOf(t, post(t, router, "/app/7/mcp/secrets",
+	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp/secrets",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"internal_secret_test","arguments":{"name":"TOKEN"}}}`))
 
 	if executor.calls != 1 || executor.projectID != objectids.ProjectIDFromTestNumber(7) || executor.actorID != 41 ||
@@ -155,10 +155,10 @@ func TestInternalSecretCallUsesExactPermissionActorAndEndpointProject(t *testing
 		t.Fatalf("executor = calls:%d project:%s actor:%d operation:%q",
 			executor.calls, executor.projectID, executor.actorID, executor.operation)
 	}
-	if got := scalarArgument(executor.arguments["project_id"]); got != "7" {
+	if got := scalarArgument(executor.arguments["project_id"]); got != guidText(7) {
 		t.Fatalf("injected project_id = %q, want 7", got)
 	}
-	if permissions.mode != auth.PermissionModeDefault || permissions.projectID != "7" {
+	if permissions.mode != auth.PermissionModeDefault || permissions.projectID != guidText(7) {
 		t.Fatalf("permission request = mode:%q project:%q", permissions.mode, permissions.projectID)
 	}
 	text := textOf(t, result)
@@ -176,8 +176,8 @@ func TestInternalSecretCallRefusesForeignProjectBeforeAuthorization(t *testing.T
 	router := internalSecretRouter(
 		t, internalSecretTool(internalUpdateSecret, permission), executor, permissions,
 	)
-	result := resultOf(t, post(t, router, "/app/7/mcp/secrets",
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"internal_secret_test","arguments":{"project_id":8,"secret":"TOKEN"}}}`))
+	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp/secrets",
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"internal_secret_test","arguments":{"project_id":"00000000-0000-0000-0000-000000000008","secret":"TOKEN"}}}`))
 
 	if result["isError"] != true || executor.calls != 0 || permissions.calls != 0 {
 		t.Fatalf("result=%v executor calls=%d permission calls=%d", result, executor.calls, permissions.calls)
@@ -202,7 +202,7 @@ func TestInternalSecretUnavailableAndInfrastructureFailuresAreSafe(t *testing.T)
 			router := internalSecretRouter(
 				t, internalSecretTool(internalListSecrets, permission), test.executor, permissions,
 			)
-			result := resultOf(t, post(t, router, "/app/7/mcp/secrets",
+			result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp/secrets",
 				`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"internal_secret_test","arguments":{}}}`))
 			text := textOf(t, result)
 			if result["isError"] != true || strings.Contains(text, "private-marker") || strings.Contains(text, "token=") {
@@ -233,7 +233,7 @@ func TestInternalSecretEndpointRefusesValueWithoutStoringOrEchoingIt(t *testing.
 			router := internalSecretRouter(
 				t, internalSecretTool(test.operation, test.permission), newHandlerInternalSecretExecutor(vault), permissions,
 			)
-			result := resultOf(t, post(t, router, "/app/7/mcp/secrets",
+			result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp/secrets",
 				`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"internal_secret_test","arguments":`+
 					test.arguments+`}}`))
 			text := textOf(t, result)

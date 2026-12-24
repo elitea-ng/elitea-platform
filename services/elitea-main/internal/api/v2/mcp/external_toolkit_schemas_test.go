@@ -51,15 +51,15 @@ func TestExternalLiveSchemaUsesSavedInstanceIdentityAndPropagatesCancellation(t 
 				return discovery.Result{}, ctx.Err()
 			})}
 			source := postgresToolSource{handler: h}
-			_, _, live, err := source.toolkitInstanceSchemas(context.Background(), `"p_7"`, 41, objectids.ToolkitIDFromTestNumber(19), family)
+			_, _, live, err := source.toolkitInstanceSchemas(context.Background(), `"p_00000000000000000000000000000007"`, 41, objectids.ToolkitIDFromTestNumber(19), family)
 			require.NoError(t, err)
 			require.True(t, live)
 			require.Equal(t, 1, calls)
 			ctx, cancel := context.WithCancel(context.Background())
 			cancel()
-			_, _, _, err = source.toolkitInstanceSchemas(ctx, `"p_7"`, 41, objectids.ToolkitIDFromTestNumber(19), family)
+			_, _, _, err = source.toolkitInstanceSchemas(ctx, `"p_00000000000000000000000000000007"`, 41, objectids.ToolkitIDFromTestNumber(19), family)
 			require.ErrorIs(t, err, context.Canceled)
-			_, _, _, err = source.toolkitInstanceSchemas(ctx, `"p_7";SELECT`, 41, objectids.ToolkitIDFromTestNumber(19), family)
+			_, _, _, err = source.toolkitInstanceSchemas(ctx, `"p_00000000000000000000000000000007";SELECT`, 41, objectids.ToolkitIDFromTestNumber(19), family)
 			require.True(t, errors.Is(err, errExternalCatalogIdentity))
 		})
 	}

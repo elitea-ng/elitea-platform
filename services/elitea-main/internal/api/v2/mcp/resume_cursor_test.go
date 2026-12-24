@@ -75,12 +75,12 @@ func TestResumeGETChecksCallerScopeAndCurrentExportWithoutStartingWork(t *testin
 		removed      bool
 		want         int
 	}{
-		{"completed", 7, "/app/2/mcp", "text/event-stream", false, 204},
-		{"different actor", 8, "/app/2/mcp", "text/event-stream", false, 403},
-		{"different project", 7, "/app/3/mcp", "text/event-stream", false, 404},
-		{"different scope", 7, "/app/2/mcp/applications", "text/event-stream", false, 404},
-		{"removed export", 7, "/app/2/mcp", "text/event-stream", true, 403},
-		{"wrong accept", 7, "/app/2/mcp", "application/json", false, 406},
+		{"completed", 7, "/app/00000000-0000-0000-0000-000000000002/mcp", "text/event-stream", false, 204},
+		{"different actor", 8, "/app/00000000-0000-0000-0000-000000000002/mcp", "text/event-stream", false, 403},
+		{"different project", 7, "/app/00000000-0000-0000-0000-000000000003/mcp", "text/event-stream", false, 404},
+		{"different scope", 7, "/app/00000000-0000-0000-0000-000000000002/mcp/applications", "text/event-stream", false, 404},
+		{"removed export", 7, "/app/00000000-0000-0000-0000-000000000002/mcp", "text/event-stream", true, 403},
+		{"wrong accept", 7, "/app/00000000-0000-0000-0000-000000000002/mcp", "application/json", false, 406},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			cursor := testResumeCursor(time.Now())
@@ -199,7 +199,7 @@ func TestToolkitResumeGETUsesOnlyOriginalResultReference(t *testing.T) {
 			handler.source = &funcSource{fn: func(string, scope) ([]Tool, error) {
 				return []Tool{{Name: cursor.ToolName, toolkitID: objectids.ToolkitIDFromTestNumber(31), toolkitToolName: "echo_marker"}}, nil
 			}}
-			request := httptest.NewRequest(http.MethodGet, "/app/2/mcp", nil)
+			request := httptest.NewRequest(http.MethodGet, "/app/00000000-0000-0000-0000-000000000002/mcp", nil)
 			request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "7", UserID: "7"}))
 			request.Header.Set("Accept", "text/event-stream")
 			request.Header.Set("Last-Event-ID", encoded)
@@ -242,7 +242,7 @@ func TestResumeStreamKeepsAnIdleWaitAlive(t *testing.T) {
 	handler.source = &funcSource{fn: func(string, scope) ([]Tool, error) {
 		return []Tool{{Name: cursor.ToolName, toolkitID: objectids.ToolkitIDFromTestNumber(31), toolkitToolName: "echo_marker"}}, nil
 	}}
-	request := httptest.NewRequest(http.MethodGet, "/app/2/mcp", nil)
+	request := httptest.NewRequest(http.MethodGet, "/app/00000000-0000-0000-0000-000000000002/mcp", nil)
 	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "7", UserID: "7"}))
 	request.Header.Set("Accept", "text/event-stream")
 	request.Header.Set("Last-Event-ID", encoded)

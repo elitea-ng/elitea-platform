@@ -42,11 +42,11 @@ func (s *stubBuilderAppExecutor) Execute(_ context.Context, _ objectids.ProjectI
 	s.mu.Lock()
 	s.calls = append(s.calls, op)
 	app := map[string]any{
-		"id":          int64(101),
+		"id":          guidText(101),
 		"name":        "Test Agent",
 		"description": "Helpful agent",
 		"version_details": map[string]any{
-			"id":                    int64(202),
+			"id":                    guidText(202),
 			"name":                  "base",
 			"agent_type":            "react",
 			"instructions":          "You are helpful.",
@@ -65,19 +65,19 @@ func (s *stubBuilderAppExecutor) Execute(_ context.Context, _ objectids.ProjectI
 	switch op {
 	case internalListApplications:
 		return jsonExecution(http.StatusOK, map[string]any{
-			"rows": []any{map[string]any{"id": 101, "name": app["name"], "description": app["description"], "default_version_id": 202}},
+			"rows": []any{map[string]any{"id": guidText(101), "name": app["name"], "description": app["description"], "default_version_id": guidText(202)}},
 		})
 	case internalGetApplication:
 		return jsonExecution(http.StatusOK, app)
 	case internalCreateApplication:
 		s.createCount.Add(1)
-		return jsonExecution(http.StatusCreated, map[string]any{"id": 102, "name": args["name"], "description": args["description"]})
+		return jsonExecution(http.StatusCreated, map[string]any{"id": guidText(102), "name": args["name"], "description": args["description"]})
 	case internalPatchInstructions:
 		s.updateCount.Add(1)
-		return jsonExecution(http.StatusCreated, map[string]any{"id": 202, "backup_version_id": 203, "instructions": args["replacement"]})
+		return jsonExecution(http.StatusCreated, map[string]any{"id": guidText(202), "backup_version_id": guidText(203), "instructions": args["replacement"]})
 	case internalUpdateVersion:
 		s.updateCount.Add(1)
-		return jsonExecution(http.StatusOK, map[string]any{"id": 202, "backup_version_id": 204})
+		return jsonExecution(http.StatusOK, map[string]any{"id": guidText(202), "backup_version_id": guidText(204)})
 	default:
 		return jsonExecution(http.StatusOK, map[string]any{"ok": true})
 	}
@@ -88,7 +88,7 @@ type rolePermissionResolver struct {
 }
 
 func (r *rolePermissionResolver) ResolvePermissions(_ context.Context, user auth.User, _ string, projectID string) (auth.PermissionResolution, error) {
-	if projectID != "7" && user.ID != "77" {
+	if projectID != guidText(7) && user.ID != "77" {
 		return auth.PermissionResolution{UserID: 99, Permissions: nil}, nil
 	}
 	var uid int64 = 41
@@ -123,7 +123,7 @@ func decodeBuilderResultText(t *testing.T, result map[string]any) (bool, map[str
 }
 
 func TestUnifiedBuilderSchemasAndCatalog(t *testing.T) {
-	tools, err := (postgresToolSource{}).tools(context.Background(), `"p_7"`, scope{kind: scopeCategory, category: internalBuilderCategory})
+	tools, err := (postgresToolSource{}).tools(context.Background(), `"p_00000000000000000000000000000007"`, scope{kind: scopeCategory, category: internalBuilderCategory})
 	if err != nil {
 		t.Fatalf("list builder tools: %v", err)
 	}
@@ -215,7 +215,7 @@ func TestBuilderProposeRefusesRawSecretsAndCyclesAndPreservesVaultRefs(t *testin
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			res := resultOf(t, post(t, r, "/app/7/mcp/elitea_core/builder", tc.body))
+			res := resultOf(t, post(t, r, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder", tc.body))
 			isErr, decoded := decodeBuilderResultText(t, res)
 			if !isErr || decoded["code"] != ErrCodeCredentialsViaForm {
 				t.Fatalf("expected CREDENTIALS_VIA_FORM refusal, got isErr=%v body=%+v", isErr, decoded)
@@ -228,19 +228,19 @@ func TestBuilderProposeRefusesRawSecretsAndCyclesAndPreservesVaultRefs(t *testin
 
 	// 2. Recursive pipeline self-cycle must fail before storing changeset.
 	cycleBody := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"pipeline","op":"create","changes":{"name":"LoopPipe","instructions":"state: {}\nnodes:\n  - id: self\n    type: agent\n    tool: LoopPipe\nentry_point: self\n"}}}}`
-	cycleRes := resultOf(t, post(t, r, "/app/7/mcp/elitea_core/builder", cycleBody))
+	cycleRes := resultOf(t, post(t, r, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder", cycleBody))
 	if cycleErr, cycleBodyMap := decodeBuilderResultText(t, cycleRes); !cycleErr || !strings.Contains(strings.ToLower(cycleBodyMap["message"].(string)), "cycle") {
 		t.Fatalf("expected pipeline cycle rejection, got isErr=%v body=%+v", cycleErr, cycleBodyMap)
 	}
 
 	// 3. Valid proposal with {{secret.MY_KEY}} and max_tokens=512 succeeds and deduplicates by fingerprint.
 	validBody := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"agent","op":"create","changes":{"name":"SafeAgent","description":"Safe agent","llm_settings":{"max_tokens":512},"meta":{"token_ref":"{{secret.MY_KEY}}"}}}}}`
-	p1 := resultOf(t, post(t, r, "/app/7/mcp/elitea_core/builder", validBody))
+	p1 := resultOf(t, post(t, r, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder", validBody))
 	isErr1, d1 := decodeBuilderResultText(t, p1)
 	if isErr1 || d1["status"] != "ready" {
 		t.Fatalf("expected ready changeset, got isErr=%v %+v", isErr1, d1)
 	}
-	p2 := resultOf(t, post(t, r, "/app/7/mcp/elitea_core/builder", validBody))
+	p2 := resultOf(t, post(t, r, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder", validBody))
 	_, d2 := decodeBuilderResultText(t, p2)
 	if d1["changeset_id"] != d2["changeset_id"] {
 		t.Fatalf("expected fingerprint deduplication to reuse changeset_id (%v != %v)", d1["changeset_id"], d2["changeset_id"])
@@ -249,7 +249,7 @@ func TestBuilderProposeRefusesRawSecretsAndCyclesAndPreservesVaultRefs(t *testin
 	// 4. Ordinary prose mentioning "Basic" / "bearer" must pass builder_propose, whereas
 	// explicit headers or plausible token payloads must still be rejected.
 	proseBody := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"agent","op":"create","changes":{"name":"DocsAgent","description":"Basic authentication overview for bearer token flow","instructions":"Basic usage guide:\nExplain bearer access and Authorization: Bearer {{secret.API_TOKEN}}."}}}}`
-	proseRes := resultOf(t, post(t, r, "/app/7/mcp/elitea_core/builder", proseBody))
+	proseRes := resultOf(t, post(t, r, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder", proseBody))
 	isErrProse, dProse := decodeBuilderResultText(t, proseRes)
 	if isErrProse || dProse["status"] != "ready" {
 		t.Fatalf("ordinary Bearer/Basic prose must pass builder_propose, got isErr=%v %+v", isErrProse, dProse)
@@ -268,7 +268,7 @@ func TestBuilderProposeRefusesRawSecretsAndCyclesAndPreservesVaultRefs(t *testin
 		},
 	} {
 		t.Run(secretCase.name, func(t *testing.T) {
-			res := resultOf(t, post(t, r, "/app/7/mcp/elitea_core/builder", secretCase.body))
+			res := resultOf(t, post(t, r, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder", secretCase.body))
 			isErr, decoded := decodeBuilderResultText(t, res)
 			if !isErr || decoded["code"] != ErrCodeCredentialsViaForm {
 				t.Fatalf("expected CREDENTIALS_VIA_FORM for %s, got isErr=%v %+v", secretCase.name, isErr, decoded)
@@ -328,31 +328,31 @@ func TestBuilderApplyConcurrentDoubleClaimAndAuthzMatrix(t *testing.T) {
 
 	// Authz matrix on builder_find & builder_propose:
 	// - unauthenticated refused
-	unauthRes := resultOf(t, post(t, makeRouter(""), "/app/7/mcp/elitea_core/builder",
+	unauthRes := resultOf(t, post(t, makeRouter(""), "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_find","arguments":{"entity_type":"agent"}}}`))
 	if unauthRes["isError"] != true {
 		t.Fatalf("expected unauthenticated builder_find refusal, got %+v", unauthRes)
 	}
 	// - viewer (42) allowed builder_find, refused builder_propose
-	viewerFind := resultOf(t, post(t, makeRouter("42"), "/app/7/mcp/elitea_core/builder",
+	viewerFind := resultOf(t, post(t, makeRouter("42"), "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_find","arguments":{"entity_type":"agent"}}}`))
 	if viewerFind["isError"] == true {
 		t.Fatalf("expected viewer builder_find allowed, got %+v", viewerFind)
 	}
-	viewerPropose := resultOf(t, post(t, makeRouter("42"), "/app/7/mcp/elitea_core/builder",
+	viewerPropose := resultOf(t, post(t, makeRouter("42"), "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"agent","op":"create","changes":{"name":"X","description":"Y"}}}}`))
 	if viewerPropose["isError"] != true {
 		t.Fatalf("expected viewer builder_propose refused, got %+v", viewerPropose)
 	}
 	// - foreign-project actor (77) refused builder_find on project 7
-	foreignFind := resultOf(t, post(t, makeRouter("77"), "/app/7/mcp/elitea_core/builder",
+	foreignFind := resultOf(t, post(t, makeRouter("77"), "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_find","arguments":{"entity_type":"agent"}}}`))
 	if foreignFind["isError"] != true {
 		t.Fatalf("expected foreign actor refusal, got %+v", foreignFind)
 	}
 
 	// Owner proposes a creation changeset.
-	prop := resultOf(t, post(t, ownerRouter, "/app/7/mcp/elitea_core/builder",
+	prop := resultOf(t, post(t, ownerRouter, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"agent","op":"create","changes":{"name":"ConcurrentAgent","description":"Created once"}}}}`))
 	isErr, propMap := decodeBuilderResultText(t, prop)
 	if isErr {
@@ -361,7 +361,7 @@ func TestBuilderApplyConcurrentDoubleClaimAndAuthzMatrix(t *testing.T) {
 	csID := propMap["changeset_id"].(string)
 
 	// Other user (43) CANNOT apply owner's (41) changeset.
-	otherApply := resultOf(t, post(t, makeRouter("43"), "/app/7/mcp/elitea_core/builder",
+	otherApply := resultOf(t, post(t, makeRouter("43"), "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_apply","arguments":{"changeset_id":"`+csID+`"}}}`))
 	if otherApply["isError"] != true || apps.createCount.Load() != 0 {
 		t.Fatalf("other user must not apply owner changeset: %+v", otherApply)
@@ -377,7 +377,7 @@ func TestBuilderApplyConcurrentDoubleClaimAndAuthzMatrix(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			res := resultOf(t, post(t, ownerRouter, "/app/7/mcp/elitea_core/builder",
+			res := resultOf(t, post(t, ownerRouter, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 				`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_apply","arguments":{"changeset_id":"`+csID+`"}}}`))
 			if res["isError"] == true {
 				failures.Add(1)
@@ -391,7 +391,7 @@ func TestBuilderApplyConcurrentDoubleClaimAndAuthzMatrix(t *testing.T) {
 	// #3743: the success names the created agent and where to open it.
 	if res, _ := applied.Load().(map[string]any); res != nil {
 		_, body := decodeBuilderResultText(t, res)
-		if body["link"] != "/app/agents/all/102" || body["entity_type"] != "agent" || body["entity_id"] != float64(102) {
+		if body["link"] != "/app/agents/all/"+guidText(102) || body["entity_type"] != "agent" || body["entity_id"] != guidText(102) {
 			t.Fatalf("apply result lacks the entity link: %+v", body)
 		}
 	}
@@ -407,14 +407,14 @@ func TestBuilderApplyConcurrentDoubleClaimAndAuthzMatrix(t *testing.T) {
 	}
 
 	// Destructive changeset requires confirmed_by = actorID before ClaimApply succeeds.
-	delProp := resultOf(t, post(t, ownerRouter, "/app/7/mcp/elitea_core/builder",
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"agent","op":"delete","entity_id":101}}}`))
+	delProp := resultOf(t, post(t, ownerRouter, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"agent","op":"delete","entity_id":"00000000-0000-0000-0000-000000000101"}}}`))
 	_, delMap := decodeBuilderResultText(t, delProp)
 	if delMap["status"] != "needs_confirmation" {
 		t.Fatalf("expected destructive delete to require confirmation, got %+v", delMap)
 	}
 	delID := delMap["changeset_id"].(string)
-	unconfirmedApply := resultOf(t, post(t, ownerRouter, "/app/7/mcp/elitea_core/builder",
+	unconfirmedApply := resultOf(t, post(t, ownerRouter, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_apply","arguments":{"changeset_id":"`+delID+`"}}}`))
 	if unconfirmedApply["isError"] != true {
 		t.Fatalf("expected unconfirmed destructive changeset to be refused: %+v", unconfirmedApply)
@@ -478,7 +478,7 @@ func TestBuilderUpdateOptimisticLockPlaybookAndOBO(t *testing.T) {
 
 	// One-time playbook on first builder_find per session, omitted on second.
 	postWithSession := func(body string, extra map[string]string) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(http.MethodPost, "/app/7/mcp/elitea_core/builder", strings.NewReader(body))
+		req := httptest.NewRequest(http.MethodPost, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder", strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Mcp-Session-Id", "sess-playbook-1")
 		for k, v := range extra {
@@ -502,14 +502,14 @@ func TestBuilderUpdateOptimisticLockPlaybookAndOBO(t *testing.T) {
 
 	// Read entity -> obtain SHA-256 revision -> stale base_revision must conflict -> matching revision updates with backup.
 	_, readMap := decodeBuilderResultText(t, resultOf(t, postWithSession(
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_read","arguments":{"entity_type":"agent","entity_id":101}}}`, nil)))
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_read","arguments":{"entity_type":"agent","entity_id":"00000000-0000-0000-0000-000000000101"}}}`, nil)))
 	rev, _ := readMap["revision"].(string)
 	if len(rev) != 64 {
 		t.Fatalf("expected 64-hex revision, got %q", rev)
 	}
 
 	staleProp := resultOf(t, postWithSession(
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"agent","op":"update","entity_id":101,"base_revision":"`+strings.Repeat("0", 64)+`","changes":{"instructions":"Updated instructions"}}}}`, nil))
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"agent","op":"update","entity_id":"00000000-0000-0000-0000-000000000101","base_revision":"`+strings.Repeat("0", 64)+`","changes":{"instructions":"Updated instructions"}}}}`, nil))
 	isErrStale, staleMap := decodeBuilderResultText(t, staleProp)
 	if !isErrStale || staleMap["status"] != "conflict" {
 		t.Fatalf("expected conflict on stale base_revision, got %+v", staleMap)
@@ -517,14 +517,14 @@ func TestBuilderUpdateOptimisticLockPlaybookAndOBO(t *testing.T) {
 
 	// Read-only OBO token allows builder_read/builder_find but blocks builder_propose.
 	roProp := resultOf(t, postWithSession(
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"agent","op":"update","entity_id":101,"base_revision":"`+rev+`","changes":{"instructions":"Updated instructions"}}}}`,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"agent","op":"update","entity_id":"00000000-0000-0000-0000-000000000101","base_revision":"`+rev+`","changes":{"instructions":"Updated instructions"}}}}`,
 		map[string]string{"X-Test-OBO-ReadOnly": "1"}))
 	if roProp["isError"] != true {
 		t.Fatalf("expected read-only OBO token to block builder_propose, got %+v", roProp)
 	}
 
 	goodProp := resultOf(t, postWithSession(
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"agent","op":"update","entity_id":101,"base_revision":"`+rev+`","changes":{"instructions":"Updated instructions"}}}}`, nil))
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"agent","op":"update","entity_id":"00000000-0000-0000-0000-000000000101","base_revision":"`+rev+`","changes":{"instructions":"Updated instructions"}}}}`, nil))
 	isErrProp, goodMap := decodeBuilderResultText(t, goodProp)
 	if isErrProp || goodMap["status"] != "ready" {
 		t.Fatalf("expected ready update proposal, got %+v", goodMap)
@@ -551,18 +551,18 @@ func (s *failingThenSucceedingSkillExecutor) Execute(_ context.Context, _ object
 	switch op {
 	case internalListSkills:
 		return jsonExecution(http.StatusOK, map[string]any{
-			"rows": []any{map[string]any{"id": 55, "name": "deploy-skill", "description": s.description}},
+			"rows": []any{map[string]any{"id": guidText(55), "name": "deploy-skill", "description": s.description}},
 		})
 	case internalGetSkill:
 		return jsonExecution(http.StatusOK, map[string]any{
-			"id":                 55,
+			"id":                 guidText(55),
 			"name":               "deploy-skill",
 			"description":        s.description,
 			"version_id":         66,
-			"default_version_id": 66,
+			"default_version_id": guidText(66),
 			"instructions":       s.instructions,
 			"version_details": map[string]any{
-				"id":           66,
+				"id":           guidText(66),
 				"name":         "base",
 				"status":       "draft",
 				"instructions": s.instructions,
@@ -595,7 +595,7 @@ func (s *failingThenSucceedingSkillExecutor) Execute(_ context.Context, _ object
 				s.instructions = instr
 			}
 		}
-		return jsonExecution(http.StatusOK, map[string]any{"id": 55, "description": s.description})
+		return jsonExecution(http.StatusOK, map[string]any{"id": guidText(55), "description": s.description})
 	default:
 		return jsonExecution(http.StatusOK, map[string]any{"ok": true})
 	}
@@ -693,15 +693,15 @@ func TestBuilderTwoPhaseLeaseConfirmSkillUpdateAndProjectContextLock(t *testing.
 	}
 
 	// 1. Unknown schema field rejected at MCP boundary (jsonschema additionalProperties: false).
-	schemaErrRes := resultOf(t, post(t, makeRouter("42", false), "/app/7/mcp/elitea_core/builder",
+	schemaErrRes := resultOf(t, post(t, makeRouter("42", false), "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_find","arguments":{"entity_type":"skill","unexpected_extra":true}}}`))
 	if schemaErrRes["isError"] != true {
 		t.Fatalf("expected schema validation refusal for unknown field, got %+v", schemaErrRes)
 	}
 
 	// 2. Unsupported (entity_type, op) rejected upfront in builder_propose instead of failing in builder_apply.
-	badOpRes := resultOf(t, post(t, makeRouter("41", false), "/app/7/mcp/elitea_core/builder",
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"toolkit","op":"update","entity_id":1,"changes":{"name":"x"}}}}`))
+	badOpRes := resultOf(t, post(t, makeRouter("41", false), "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"toolkit","op":"update","entity_id":"00000000-0000-0000-0000-000000000001","changes":{"name":"x"}}}}`))
 	if badOpRes["isError"] != true {
 		t.Fatalf("expected unsupported (toolkit, update) rejected upfront in propose, got %+v", badOpRes)
 	}
@@ -709,24 +709,24 @@ func TestBuilderTwoPhaseLeaseConfirmSkillUpdateAndProjectContextLock(t *testing.
 	// 3. Skill-only author (42) succeeds on skill find/read/propose/apply, updating BOTH description and instructions;
 	// pre-mutation 503 releases lease so retry succeeds cleanly (no permanent 409 bricking!).
 	skillRouter := makeRouter("42", false)
-	if res := resultOf(t, post(t, skillRouter, "/app/7/mcp/elitea_core/builder",
+	if res := resultOf(t, post(t, skillRouter, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_find","arguments":{"entity_type":"skill"}}}`)); res["isError"] == true {
 		t.Fatalf("skill-only author must be allowed builder_find(skill): %+v", res)
 	}
-	_, skillProp := decodeBuilderResultText(t, resultOf(t, post(t, skillRouter, "/app/7/mcp/elitea_core/builder",
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"skill","op":"update","entity_id":55,"changes":{"description":"new skill desc","instructions":"new skill instr"}}}}`)))
+	_, skillProp := decodeBuilderResultText(t, resultOf(t, post(t, skillRouter, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"skill","op":"update","entity_id":"00000000-0000-0000-0000-000000000055","changes":{"description":"new skill desc","instructions":"new skill instr"}}}}`)))
 	skillCSID, _ := skillProp["changeset_id"].(string)
 	if skillCSID == "" {
 		t.Fatalf("expected skill changeset_id, got %+v", skillProp)
 	}
 
-	firstTry := resultOf(t, post(t, skillRouter, "/app/7/mcp/elitea_core/builder",
+	firstTry := resultOf(t, post(t, skillRouter, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_apply","arguments":{"changeset_id":"`+skillCSID+`"}}}`))
 	if firstTry["isError"] != true {
 		t.Fatalf("expected transient 503 failure on first apply, got %+v", firstTry)
 	}
 	// Lease was released cleanly so retry succeeds and sets Applied=true.
-	secondTry := resultOf(t, post(t, skillRouter, "/app/7/mcp/elitea_core/builder",
+	secondTry := resultOf(t, post(t, skillRouter, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_apply","arguments":{"changeset_id":"`+skillCSID+`"}}}`))
 	isErrRetry, _ := decodeBuilderResultText(t, secondTry)
 	if isErrRetry || skills.description != "new skill desc" || skills.instructions != "new skill instr" {
@@ -735,31 +735,31 @@ func TestBuilderTwoPhaseLeaseConfirmSkillUpdateAndProjectContextLock(t *testing.
 	}
 
 	// 4. Changing agent name/description requires models.applications.application.update.
-	appRenameDenied := resultOf(t, post(t, makeRouter("43", false), "/app/7/mcp/elitea_core/builder",
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"agent","op":"update","entity_id":101,"changes":{"name":"Renamed"}}}}`))
+	appRenameDenied := resultOf(t, post(t, makeRouter("43", false), "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"agent","op":"update","entity_id":"00000000-0000-0000-0000-000000000101","changes":{"name":"Renamed"}}}}`))
 	if appRenameDenied["isError"] != true {
 		t.Fatalf("expected rename without application.update permission to be refused, got %+v", appRenameDenied)
 	}
 
 	// 5. project_context optimistic lock inside builder_apply catches concurrent external changes.
-	_, pcProp := decodeBuilderResultText(t, resultOf(t, post(t, makeRouter("41", false), "/app/7/mcp/elitea_core/builder",
+	_, pcProp := decodeBuilderResultText(t, resultOf(t, post(t, makeRouter("41", false), "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"project_context","op":"update","changes":{"content":"my new context"}}}}`)))
 	pcCSID := pcProp["changeset_id"].(string)
 	pc.mu.Lock()
 	pc.content = "externally modified context"
 	pc.mu.Unlock()
-	isErrPC, pcApply := decodeBuilderResultText(t, resultOf(t, post(t, makeRouter("41", false), "/app/7/mcp/elitea_core/builder",
+	isErrPC, pcApply := decodeBuilderResultText(t, resultOf(t, post(t, makeRouter("41", false), "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_apply","arguments":{"changeset_id":"`+pcCSID+`"}}}`)))
 	if !isErrPC || pcApply["status"] != "conflict" {
 		t.Fatalf("expected 409 conflict on modified project_context before apply, got %+v", pcApply)
 	}
 
 	// 6. ConfirmChangeset REST route isolation & authorization matrix.
-	_, delProp := decodeBuilderResultText(t, resultOf(t, post(t, makeRouter("41", false), "/app/7/mcp/elitea_core/builder",
+	_, delProp := decodeBuilderResultText(t, resultOf(t, post(t, makeRouter("41", false), "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"project_context","op":"delete"}}}`)))
 	delID := delProp["changeset_id"].(string)
 
-	confirmPath := "/api/v2/elitea_core/builder/changesets/7/" + delID + "/confirm"
+	confirmPath := "/api/v2/elitea_core/builder/changesets/00000000-0000-0000-0000-000000000007/" + delID + "/confirm"
 	if rec := post(t, makeRouter("", false), confirmPath, `{}`); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("unauthenticated confirm must be 401, got %d", rec.Code)
 	}
@@ -772,7 +772,7 @@ func TestBuilderTwoPhaseLeaseConfirmSkillUpdateAndProjectContextLock(t *testing.
 	if rec := post(t, makeRouter("41", false), confirmPath, `{}`); rec.Code != http.StatusOK {
 		t.Fatalf("owning user confirm expected 200, got %d: %s", rec.Code, rec.Body.String())
 	}
-	delApply := resultOf(t, post(t, makeRouter("41", false), "/app/7/mcp/elitea_core/builder",
+	delApply := resultOf(t, post(t, makeRouter("41", false), "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_apply","arguments":{"changeset_id":"`+delID+`"}}}`))
 	if delApply["isError"] == true {
 		t.Fatalf("confirmed destructive delete apply failed: %+v", delApply)

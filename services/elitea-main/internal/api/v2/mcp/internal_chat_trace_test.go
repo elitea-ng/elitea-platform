@@ -95,7 +95,7 @@ func TestGetChatTraceStepsRedactsSecretsAndEnforcesBounds(t *testing.T) {
 		}
 	}
 
-	probe := &traceVisibilityProbe{statusByConv: map[string]int{"12": http.StatusOK}}
+	probe := &traceVisibilityProbe{statusByConv: map[string]int{guidText(12): http.StatusOK}}
 	reader := &recordingChatTraceReader{rows: manyRows}
 	executor := &handlerInternalChatExecutor{
 		conversations: probe,
@@ -105,7 +105,7 @@ func TestGetChatTraceStepsRedactsSecretsAndEnforcesBounds(t *testing.T) {
 
 	ctx := auth.ContextWithUser(context.Background(), auth.User{ID: "41", UserID: "41", AuthType: "token"})
 	res, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, internalChatTraceSteps, map[string]any{
-		"conversation_id": 12,
+		"conversation_id": guidText(12),
 		"include_details": true,
 	})
 	if err != nil {
@@ -157,7 +157,7 @@ func TestGetChatTraceStepsRedactsSecretsAndEnforcesBounds(t *testing.T) {
 	}
 	reader.rows = heavyRows
 	res, err = executor.Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, internalChatTraceSteps, map[string]any{
-		"conversation_id": 12,
+		"conversation_id": guidText(12),
 		"limit":           50,
 		"include_details": true,
 	})
@@ -176,7 +176,7 @@ func TestGetChatTraceStepsRedactsSecretsAndEnforcesBounds(t *testing.T) {
 
 	// UTF-8 multi-byte boundary + invalid kind + deep nesting fail-closed tests.
 	badKindRes, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, internalChatTraceSteps, map[string]any{
-		"conversation_id": 12,
+		"conversation_id": guidText(12),
 		"kind":            "unknown_kind",
 	})
 	if err != nil || badKindRes.status != http.StatusBadRequest {
@@ -235,15 +235,15 @@ func TestGetChatTraceStepsAuthorizationMatrixAndUniform404(t *testing.T) {
 		convID string
 		status int
 	}{
-		{"missing", "999", http.StatusNotFound},
-		{"foreign_or_forbidden", "888", http.StatusForbidden},
+		{"missing", guidText(999), http.StatusNotFound},
+		{"foreign_or_forbidden", guidText(888), http.StatusForbidden},
 	} {
 		t.Run("uniform_404_"+tc.name, func(t *testing.T) {
 			probe := &traceVisibilityProbe{statusByConv: map[string]int{tc.convID: tc.status}}
 			reader := &recordingChatTraceReader{}
 			executor := &handlerInternalChatExecutor{conversations: probe, folders: probe, traces: reader}
 			ctx := auth.ContextWithUser(context.Background(), auth.User{ID: "41", UserID: "41"})
-			res, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, internalChatTraceSteps, map[string]any{"conversation_id": mustParseInt64(t, tc.convID)})
+			res, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, internalChatTraceSteps, map[string]any{"conversation_id": tc.convID})
 			if err != nil {
 				t.Fatalf("unexpected err: %v", err)
 			}
@@ -273,7 +273,7 @@ func TestGetChatTraceStepsAuthorizationMatrixAndUniform404(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			probe := &traceVisibilityProbe{statusByConv: map[string]int{"12": http.StatusOK}}
+			probe := &traceVisibilityProbe{statusByConv: map[string]int{guidText(12): http.StatusOK}}
 			reader := &recordingChatTraceReader{rows: []map[string]any{{"id": int64(1), "message_group_id": int64(1), "kind": "tool_call"}}}
 			permissions := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: 41, Permissions: tc.perms}}
 			h := NewHandler(nil, nil, nil, permissions)
@@ -291,8 +291,8 @@ func TestGetChatTraceStepsAuthorizationMatrixAndUniform404(t *testing.T) {
 			})
 			router.Post("/app/{projectID}/mcp/*", h.Endpoint)
 
-			body := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_chat_trace_steps","arguments":{"conversation_id":12,"limit":%d}}}`, tc.limit)
-			resp := post(t, router, "/app/7/mcp/elitea_core/chat", body)
+			body := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_chat_trace_steps","arguments":{"conversation_id":"`+guidText(12)+`","limit":%d}}}`, tc.limit)
+			resp := post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/chat", body)
 			if resp.Code == http.StatusUnauthorized || resp.Code == http.StatusForbidden {
 				if !tc.wantErr || reader.calls != 0 {
 					t.Fatalf("unexpected HTTP denial %d for %s", resp.Code, tc.name)
@@ -309,13 +309,4 @@ func TestGetChatTraceStepsAuthorizationMatrixAndUniform404(t *testing.T) {
 			}
 		})
 	}
-}
-
-func mustParseInt64(t *testing.T, s string) int64 {
-	t.Helper()
-	var n int64
-	if _, err := fmt.Sscan(s, &n); err != nil {
-		t.Fatal(err)
-	}
-	return n
 }

@@ -56,18 +56,18 @@ func TestInternalDraftProtocolUsesSharedHandlerAndAuthorizedIdentity(t *testing.
 			permissions := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{permission}}}
 			router := draftRouter(t, tc.operation, draftsapi.NewHandler(completer), permissions)
 			wire := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"post_prompt_lib_` + string(tc.operation) + `","arguments":{"user_description":"Refine this", "author_id":999,"llm_settings":{"model_name":"test-model","model_project_id":999,"max_tokens":4096,"temperature":0}` + tc.extra + `}}}`
-			result := resultOf(t, post(t, router, "/app/7/mcp/elitea_core/skills", wire))
+			result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/skills", wire))
 			if result["isError"] == true || !json.Valid([]byte(textOf(t, result))) || completer.calls != 1 {
 				t.Fatalf("result=%v calls=%d", result, completer.calls)
 			}
 			req := completer.request
-			if req.ProjectID != "7" || req.UserID != "41" || req.Model != "test-model" || req.MaxTokens == nil || *req.MaxTokens != 4096 || req.Temperature == nil || *req.Temperature != 0 {
+			if req.ProjectID != guidText(7) || req.UserID != "41" || req.Model != "test-model" || req.MaxTokens == nil || *req.MaxTokens != 4096 || req.Temperature == nil || *req.Temperature != 0 {
 				t.Fatalf("completion scope or settings=%+v", req)
 			}
 			if req.Messages[1].Content != "Refine this" || !strings.Contains(req.Messages[0].Content, "ONE JSON object") || !strings.Contains(req.Messages[0].Content, tc.prior) {
 				t.Fatalf("source prompt or prior context missing")
 			}
-			if permissions.projectID != "7" || permissions.mode != auth.PermissionModeDefault {
+			if permissions.projectID != guidText(7) || permissions.mode != auth.PermissionModeDefault {
 				t.Fatalf("permission scope=%+v", permissions)
 			}
 		})
@@ -83,7 +83,7 @@ func TestInternalDraftProtocolRefusesUnauthorizedAndUnsafeRequests(t *testing.T)
 			calls                   int
 		}{
 			{"denied", `{"user_description":"Generate"}`, ``, false, nil, 0},
-			{"foreign project", `{"user_description":"Generate","project_id":8}`, ``, true, nil, 0},
+			{"foreign project", `{"user_description":"Generate","project_id":"00000000-0000-0000-0000-000000000008"}`, ``, true, nil, 0},
 			{"missing description", `{}`, ``, true, nil, 0},
 			{"wrong description type", `{"user_description":42}`, ``, true, nil, 0},
 			{"invalid output", `{"user_description":"Generate"}`, `{"private":"secret"}`, true, nil, 1},
@@ -96,7 +96,7 @@ func TestInternalDraftProtocolRefusesUnauthorizedAndUnsafeRequests(t *testing.T)
 					permissions.resolution.Permissions = []string{internalDraftTool(op).permission}
 				}
 				router := draftRouter(t, op, draftsapi.NewHandler(completer), permissions)
-				result := resultOf(t, post(t, router, "/app/7/mcp/elitea_core/skills", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"post_prompt_lib_`+string(op)+`","arguments":`+tc.arguments+`}}`))
+				result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/skills", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"post_prompt_lib_`+string(op)+`","arguments":`+tc.arguments+`}}`))
 				if result["isError"] != true || completer.calls != tc.calls {
 					t.Fatalf("result=%v calls=%d", result, completer.calls)
 				}
@@ -113,7 +113,7 @@ func TestInternalDraftMissingGatewayIsToolError(t *testing.T) {
 		permission := internalDraftTool(internalDraftSkill).permission
 		permissions := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{permission}}}
 		router := draftRouter(t, internalDraftSkill, draft, permissions)
-		result := resultOf(t, post(t, router, "/app/7/mcp/elitea_core/skills", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"post_prompt_lib_generate_skill_draft","arguments":{"user_description":"Generate"}}}`))
+		result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/skills", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"post_prompt_lib_generate_skill_draft","arguments":{"user_description":"Generate"}}}`))
 		if result["isError"] != true {
 			t.Fatalf("missing gateway result=%v", result)
 		}
@@ -149,7 +149,7 @@ func TestInternalDraftEditPreservesTokenPermissionScope(t *testing.T) {
 		})
 	})
 	router.Post("/app/{projectID}/mcp/*", handler.Endpoint)
-	result := resultOf(t, post(t, router, "/app/7/mcp/elitea_core/skills", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"post_prompt_lib_generate_skill_draft","arguments":{"user_description":"Read protected rules","skill_id":3,"version_id":12}}}`))
+	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/skills", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"post_prompt_lib_generate_skill_draft","arguments":{"user_description":"Read protected rules","skill_id":"00000000-0000-0000-0000-000000000003","version_id":"00000000-0000-0000-0000-000000000012"}}}`))
 	if result["isError"] != true || reader.calls != 0 || completer.calls != 0 {
 		t.Fatalf("token scope bypass: result=%v reads=%d calls=%d", result, reader.calls, completer.calls)
 	}

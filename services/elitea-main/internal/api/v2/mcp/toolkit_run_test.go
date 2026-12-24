@@ -61,7 +61,7 @@ func newToolkitRunRouter(
 
 func callGetIssue(t *testing.T, router chi.Router, arguments string) map[string]any {
 	t.Helper()
-	return resultOf(t, post(t, router, "/app/7/mcp",
+	return resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"github_get_issue","arguments":`+
 			arguments+`}}`))
 }
@@ -134,7 +134,7 @@ func TestToolkitCallWithNoArgumentsSendsAnEmptyObject(t *testing.T) {
 		ExecutionID: "exec-1", Status: toolkitcalltoolapp.RunStatusOK, ResultJSON: `"done"`,
 	}}
 	router := newToolkitRunRouter(t, &recordingStart{}, runs)
-	resultOf(t, post(t, router, "/app/7/mcp",
+	resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"github_get_issue"}}`))
 
 	if string(runs.captured.Arguments) != `{}` {

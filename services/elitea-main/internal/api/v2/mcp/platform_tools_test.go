@@ -36,15 +36,15 @@ func TestCallPlatformToolRunsTheCategoryOperationAsTheCaller(t *testing.T) {
 		t.Fatalf("listed scope = %+v", asked)
 	}
 	if executor.calls != 1 || executor.projectID != objectids.ProjectIDFromTestNumber(7) || executor.actorID != 41 ||
-		executor.arguments["project_id"] != json.Number("7") || executor.arguments["limit"] != json.Number("3") {
+		executor.arguments["project_id"] != guidText(7) || executor.arguments["limit"] != json.Number("3") {
 		t.Fatalf("executor = %+v", executor)
 	}
-	if permissions.projectID != "7" {
+	if permissions.projectID != guidText(7) {
 		t.Fatalf("permissions resolved for project %q", permissions.projectID)
 	}
 
 	// Another project in the arguments is refused, as on the endpoint.
-	outcome, err = handler.CallPlatformTool(request, objectids.ProjectIDFromTestNumber(7), "mcp_elitea_internal_notifications", "internal_notification_test", json.RawMessage(`{"project_id":8}`))
+	outcome, err = handler.CallPlatformTool(request, objectids.ProjectIDFromTestNumber(7), "mcp_elitea_internal_notifications", "internal_notification_test", json.RawMessage(`{"project_id":"00000000-0000-0000-0000-000000000008"}`))
 	if err != nil || !outcome.IsError || executor.calls != 1 {
 		t.Fatalf("cross-project outcome = %+v, %v (calls %d)", outcome, err, executor.calls)
 	}

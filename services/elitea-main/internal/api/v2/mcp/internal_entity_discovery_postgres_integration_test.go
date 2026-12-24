@@ -100,7 +100,7 @@ func TestInternalDiscoveryPostgresCountsVisibilityFiltersAndEnvelopes(t *testing
 	// MCP invokes the same read only after permission and project checks.
 	resolver := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{"models.promptlib_shared.search"}}}
 	mcpHandler := NewHandler(pool, nil, nil, resolver)
-	mcpRequest := httptest.NewRequest(http.MethodPost, "/app/1/mcp/elitea_core/discovery", nil).WithContext(ctx)
+	mcpRequest := httptest.NewRequest(http.MethodPost, "/app/00000000-0000-0000-0000-000000000001/mcp/elitea_core/discovery", nil).WithContext(ctx)
 	mcpResult := mcpHandler.callInternalDiscoveryTool(mcpRequest, objectids.ProjectIDFromTestNumber(1), internalDiscoveryTools()[1], map[string]any{"entities": []any{"application", "pipeline", "toolkit", "credential", "skill", "tag"}})
 	if mcpResult["isError"] == true || textOf(t, mcpResult) != string(raw) || resolver.calls != 1 {
 		t.Fatalf("MCP result=%v permission calls=%d", mcpResult, resolver.calls)

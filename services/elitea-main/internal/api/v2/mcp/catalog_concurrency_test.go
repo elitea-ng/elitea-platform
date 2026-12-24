@@ -53,7 +53,7 @@ func TestAssembleToolkitToolsBoundsConcurrencyAtEightAndPreservesOrder(t *testin
 		}, map[string]bool{"op": true}, true, nil
 	}
 
-	tools, err := assembleToolkitTools(context.Background(), `"p_7"`, 41, instances, resolve)
+	tools, err := assembleToolkitTools(context.Background(), `"p_00000000000000000000000000000007"`, 41, instances, resolve)
 	require.NoError(t, err)
 	require.Len(t, tools, totalToolkits)
 	require.Greater(t, maxInFlight.Load(), int32(1), "discovery should run concurrently")
@@ -90,7 +90,7 @@ func TestAssembleToolkitToolsFailsClosedAndCancelsSiblings(t *testing.T) {
 		}
 	}
 
-	tools, err := assembleToolkitTools(context.Background(), `"p_7"`, 41, instances, resolve)
+	tools, err := assembleToolkitTools(context.Background(), `"p_00000000000000000000000000000007"`, 41, instances, resolve)
 	require.ErrorIs(t, err, sentinelErr)
 	require.Nil(t, tools)
 	require.GreaterOrEqual(t, canceledCount.Load(), int32(1), "sibling discovery must observe cancellation on fail-closed error")
@@ -121,7 +121,7 @@ func TestAssembleToolkitToolsEnforcesToolLimitDeterministically(t *testing.T) {
 	resolve := func(_ context.Context, _ string, _ int64, _ objectids.ToolkitID, _ string) (map[string]map[string]any, map[string]bool, bool, error) {
 		return nil, nil, false, nil
 	}
-	_, err := assembleToolkitTools(context.Background(), `"p_7"`, 41, instances, resolve)
+	_, err := assembleToolkitTools(context.Background(), `"p_00000000000000000000000000000007"`, 41, instances, resolve)
 	require.ErrorIs(t, err, errExternalCatalogLimit)
 }
 
@@ -140,7 +140,7 @@ func BenchmarkAssembleToolkitTools32Bounded8(b *testing.B) {
 	}
 	b.ReportAllocs()
 	for range b.N {
-		tools, err := assembleToolkitTools(b.Context(), `"p_7"`, 41, instances, resolve)
+		tools, err := assembleToolkitTools(b.Context(), `"p_00000000000000000000000000000007"`, 41, instances, resolve)
 		if err != nil || len(tools) != 32 {
 			b.Fatalf("tools=%d err=%v", len(tools), err)
 		}

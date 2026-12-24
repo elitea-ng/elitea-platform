@@ -1821,7 +1821,7 @@ func (h *Handler) applyApplicationChangeset(
 					expectedSHA = instructionsSHA256(instrBefore)
 				}
 				patchRes, err := h.internalApplications.Execute(ctx, projectID, actorID, internalPatchInstructions, map[string]any{
-					"application_id":               appID,
+					"application_id":               appID.String(),
 					"version_id":                   verID.String(),
 					"expected_instructions_sha256": expectedSHA,
 					"replacement":                  instrAfter,
@@ -1834,7 +1834,7 @@ func (h *Handler) applyApplicationChangeset(
 				lastRes = patchRes
 			}
 
-			verUpdate := map[string]any{"application_id": appID, "version_id": verID.String()}
+			verUpdate := map[string]any{"application_id": appID.String(), "version_id": verID.String()}
 			verFieldsChanged := false
 			for k := range agentVersionLevelFields {
 				if k == "instructions" {
@@ -2062,7 +2062,7 @@ func (h *Handler) applySkillChangeset(ctx context.Context, projectID objectids.P
 		writtenFiles := make([]string, 0, len(fileOps.Files))
 
 		if scalarChanged || fileOps.empty() {
-			args := map[string]any{"skill_id": *cs.EntityID}
+			args := map[string]any{"skill_id": cs.EntityID.String()}
 			for k := range skillAppLevelFields {
 				if v, ok := after[k]; ok {
 					args[k] = v
@@ -2143,7 +2143,7 @@ func (h *Handler) applySkillChangeset(ctx context.Context, projectID objectids.P
 		}
 
 		for di, delPath := range fileOps.DeleteFiles {
-			delArgs := map[string]any{"skill_id": *cs.EntityID, "path": delPath}
+			delArgs := map[string]any{"skill_id": cs.EntityID.String(), "path": delPath}
 			if cs.VersionID != nil {
 				delArgs["version_id"] = cs.VersionID.String()
 			}
@@ -2162,7 +2162,7 @@ func (h *Handler) applySkillChangeset(ctx context.Context, projectID objectids.P
 		}
 
 		for ri, ren := range fileOps.RenameFiles {
-			renArgs := map[string]any{"skill_id": *cs.EntityID, "path": ren.From, "new_path": ren.To}
+			renArgs := map[string]any{"skill_id": cs.EntityID.String(), "path": ren.From, "new_path": ren.To}
 			if cs.VersionID != nil {
 				renArgs["version_id"] = cs.VersionID.String()
 			}
@@ -2181,7 +2181,7 @@ func (h *Handler) applySkillChangeset(ctx context.Context, projectID objectids.P
 		}
 
 		for pi, f := range fileOps.Files {
-			putArgs := map[string]any{"skill_id": *cs.EntityID, "path": f.Path, "content": f.Content}
+			putArgs := map[string]any{"skill_id": cs.EntityID.String(), "path": f.Path, "content": f.Content}
 			if cs.VersionID != nil {
 				putArgs["version_id"] = cs.VersionID.String()
 			}
@@ -2240,7 +2240,7 @@ func (h *Handler) applySkillChangeset(ctx context.Context, projectID objectids.P
 		if err := repoExec.repo.Delete(ctx, projectID.String(), cs.EntityID.String()); err != nil {
 			return internalApplicationExecution{}, "", false, err
 		}
-		res, err := jsonExecution(http.StatusOK, map[string]any{"status": "deleted", "skill_id": *cs.EntityID})
+		res, err := jsonExecution(http.StatusOK, map[string]any{"status": "deleted", "skill_id": cs.EntityID.String()})
 		return res, "", true, err
 	}
 	res, err := internalNotificationBadRequest("unsupported skill op")

@@ -73,7 +73,7 @@ func internalProjectContextTool(operation internalProjectContextOperation, permi
 
 func TestInternalProjectContextCategoryPublishesExactlyCurrentBuilderOperations(t *testing.T) {
 	tools, err := (postgresToolSource{}).tools(
-		context.Background(), `"p_7"`, scope{kind: scopeCategory, category: internalProjectContextCategory},
+		context.Background(), `"p_00000000000000000000000000000007"`, scope{kind: scopeCategory, category: internalProjectContextCategory},
 	)
 	if err != nil {
 		t.Fatalf("list internal project-context tools: %v", err)
@@ -136,7 +136,7 @@ func TestInternalProjectContextCallUsesExactPermissionActorAndEndpointProject(t 
 	router := internalProjectContextRouter(
 		t, internalProjectContextTool(internalGetProjectContext, permission), executor, permissions,
 	)
-	result := resultOf(t, post(t, router, "/app/7/mcp/elitea_core/project_context",
+	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/project_context",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"internal_project_context_test","arguments":{}}}`))
 
 	if executor.calls != 1 || executor.projectID != objectids.ProjectIDFromTestNumber(7) || executor.actorID != 41 ||
@@ -144,10 +144,10 @@ func TestInternalProjectContextCallUsesExactPermissionActorAndEndpointProject(t 
 		t.Fatalf("executor = calls:%d project:%s actor:%d operation:%q",
 			executor.calls, executor.projectID, executor.actorID, executor.operation)
 	}
-	if got := scalarArgument(executor.arguments["project_id"]); got != "7" {
+	if got := scalarArgument(executor.arguments["project_id"]); got != guidText(7) {
 		t.Fatalf("injected project_id = %q, want 7", got)
 	}
-	if permissions.mode != auth.PermissionModeDefault || permissions.projectID != "7" {
+	if permissions.mode != auth.PermissionModeDefault || permissions.projectID != guidText(7) {
 		t.Fatalf("permission request = mode:%q project:%q", permissions.mode, permissions.projectID)
 	}
 	if text := textOf(t, result); text != `{"enabled":true}` {
@@ -164,8 +164,8 @@ func TestInternalProjectContextCallRefusesForeignProjectBeforeAuthorization(t *t
 	router := internalProjectContextRouter(
 		t, internalProjectContextTool(internalUpdateProjectContext, permission), executor, permissions,
 	)
-	result := resultOf(t, post(t, router, "/app/7/mcp/elitea_core/project_context",
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"internal_project_context_test","arguments":{"project_id":8}}}`))
+	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/project_context",
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"internal_project_context_test","arguments":{"project_id":"00000000-0000-0000-0000-000000000008"}}}`))
 
 	if result["isError"] != true || executor.calls != 0 || permissions.calls != 0 {
 		t.Fatalf("result=%v executor calls=%d permission calls=%d", result, executor.calls, permissions.calls)
@@ -181,7 +181,7 @@ func TestInternalProjectContextInfrastructureFailureIsRedacted(t *testing.T) {
 	router := internalProjectContextRouter(
 		t, internalProjectContextTool(internalDeleteProjectContext, permission), executor, permissions,
 	)
-	result := resultOf(t, post(t, router, "/app/7/mcp/elitea_core/project_context",
+	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/project_context",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"internal_project_context_test","arguments":{}}}`))
 
 	text := textOf(t, result)

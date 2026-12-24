@@ -67,7 +67,7 @@ func oauthContext() context.Context {
 func serveInbound(inbound *RemoteAgentInbound, ctx context.Context, header string) (*httptest.ResponseRecorder, *http.Request) {
 	var seen *http.Request
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { seen = r; w.WriteHeader(http.StatusNoContent) })
-	request := httptest.NewRequest(http.MethodPost, "/app/9/mcp", nil).WithContext(ctx)
+	request := httptest.NewRequest(http.MethodPost, "/app/00000000-0000-0000-0000-000000000009/mcp", nil).WithContext(ctx)
 	if header != "" {
 		request.Header.Set(remoteagent.HeaderName, header)
 	}
@@ -92,10 +92,10 @@ func TestRemoteAgentInboundAcceptsAVerifiedAssertion(t *testing.T) {
 	if got, ok := remoteagent.VerifiedFromContext(seen.Context()); !ok || got.JTI != "j-1" {
 		t.Fatalf("verified = %+v, %v", got, ok)
 	}
-	if verifier.audiences[0] != "https://elitea.example.com/app/9/mcp" || verifier.presenter[0] != "token:7" {
+	if verifier.audiences[0] != "https://elitea.example.com/app/00000000-0000-0000-0000-000000000009/mcp" || verifier.presenter[0] != "token:7" {
 		t.Fatalf("audience=%v presenter=%v", verifier.audiences, verifier.presenter)
 	}
-	if len(audit.events) != 1 || audit.events[0].Action != remoteagent.ActionAccepted || audit.events[0].TenantProjectID != 9 ||
+	if len(audit.events) != 1 || audit.events[0].Action != remoteagent.ActionAccepted || !audit.events[0].GUIDChain || audit.events[0].ProjectGUID.String() != objectids.ProjectIDFromTestNumber(9).String() ||
 		audit.events[0].AuthorityID != "https://a.example/agent-issuer" {
 		t.Fatalf("audit = %+v", audit.events)
 	}

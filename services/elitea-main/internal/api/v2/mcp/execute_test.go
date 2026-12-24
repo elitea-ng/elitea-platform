@@ -200,7 +200,7 @@ func TestToolWireShapeExcludesTargetDiscriminator(t *testing.T) {
 // guarantee holds through the handler and not only through json.Marshal.
 func TestToolsListStillServesExactlyThreeKeys(t *testing.T) {
 	router := newTestRouter(newTestHandler(t, staticSource(agentTool("my_agent", 41, 99))))
-	result := resultOf(t, post(t, router, "/app/7/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
 
 	tools, ok := result["tools"].([]any)
 	if !ok || len(tools) != 1 {
@@ -226,7 +226,7 @@ func TestToolsListStillServesExactlyThreeKeys(t *testing.T) {
 // regression would break first.
 func TestCallWithoutRuntimeReturnsTheOriginalRefusalVerbatim(t *testing.T) {
 	router := newTestRouter(newTestHandler(t, staticSource(agentTool("my_agent", 41, 99))))
-	result := resultOf(t, post(t, router, "/app/7/mcp",
+	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"my_agent","arguments":{"task":"hi"}}}`))
 
 	if result["isError"] != true {
@@ -242,7 +242,7 @@ func TestCallWithoutRuntimeReturnsTheOriginalRefusalVerbatim(t *testing.T) {
 // run there.
 func TestCallOfAToolkitToolWithoutRuntimeReturnsTheOriginalRefusal(t *testing.T) {
 	router := newTestRouter(newTestHandler(t, staticSource(Tool{Name: "github_get_issue"})))
-	result := resultOf(t, post(t, router, "/app/7/mcp",
+	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"github_get_issue","arguments":{}}}`))
 
 	if got := textOf(t, result); got != ToolExecutionUnavailableReason {
@@ -258,7 +258,7 @@ func TestCallOfAToolkitToolWithoutRuntimeReturnsTheOriginalRefusal(t *testing.T)
 func TestCallOfAToolkitToolWithRuntimeRefusesOnlyTheToolkitHalf(t *testing.T) {
 	start := &recordingStart{}
 	router := newRunnableRouter(t, staticSource(Tool{Name: "github_get_issue"}), start)
-	result := resultOf(t, post(t, router, "/app/7/mcp",
+	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"github_get_issue","arguments":{}}}`))
 
 	if result["isError"] != true {
@@ -286,7 +286,7 @@ func TestCallOfAToolkitToolRunsTheExactCatalogTarget(t *testing.T) {
 	router := newRunnableRouter(
 		t, staticSource(tool), nil, WithToolkitExecuteRead(executor),
 	)
-	result := resultOf(t, post(t, router, "/app/17/mcp",
+	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000017/mcp",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"repo_get_issue","arguments":{"issue":"EL-42"}}}`))
 
 	if result["isError"] == true || textOf(t, result) != `{"issue":"EL-42"}` {
@@ -295,8 +295,8 @@ func TestCallOfAToolkitToolRunsTheExactCatalogTarget(t *testing.T) {
 	request := executor.request
 	if executor.calls != 1 || request.ProjectID != objectids.ProjectIDFromTestNumber(17) || request.ActorID != 7 ||
 		request.ToolkitID != objectids.ToolkitIDFromTestNumber(73) || request.ToolName != "get_issue" ||
-		request.Arguments["issue"] != "EL-42" || request.Identity.TenantID != "17" ||
-		request.Identity.ResourceProjectID != "17" || request.Identity.ProjectionProjectID != "17" ||
+		request.Arguments["issue"] != "EL-42" || request.Identity.TenantID != guidText(17) ||
+		request.Identity.ResourceProjectID != guidText(17) || request.Identity.ProjectionProjectID != guidText(17) ||
 		request.Identity.ActorID != "7" || request.IdempotencyKey == "" {
 		t.Fatalf("request = %#v calls = %d", request, executor.calls)
 	}
@@ -349,7 +349,7 @@ func TestCallOfAToolkitToolPreservesStringResultAndSafeAdmissionFailure(t *testi
 	}}
 	tool := Tool{Name: "repo_get_issue", toolkitID: objectids.ToolkitIDFromTestNumber(73), toolkitToolName: "get_issue"}
 	router := newRunnableRouter(t, staticSource(tool), nil, WithToolkitExecuteRead(executor))
-	result := resultOf(t, post(t, router, "/app/17/mcp",
+	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000017/mcp",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"repo_get_issue","arguments":{}}}`))
 	if textOf(t, result) != "plain text" {
 		t.Fatalf("result = %#v", result)
@@ -357,7 +357,7 @@ func TestCallOfAToolkitToolPreservesStringResultAndSafeAdmissionFailure(t *testi
 
 	executor.err = toolkitexecutionapp.ErrCurrentReadToolNotSelected
 	executor.outcome = toolkitexecutionapp.CurrentReadToolExecutionOutcome{}
-	result = resultOf(t, post(t, router, "/app/17/mcp",
+	result = resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000017/mcp",
 		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"repo_get_issue","arguments":{}}}`))
 	if result["isError"] != true || !strings.Contains(textOf(t, result), "no longer exposed") {
 		t.Fatalf("stale selection result = %#v", result)
@@ -374,7 +374,7 @@ func TestCallOfAToolkitToolNeverReturnsAnEmptySuccess(t *testing.T) {
 	}}
 	tool := Tool{Name: "repo_get_issue", toolkitID: objectids.ToolkitIDFromTestNumber(73), toolkitToolName: "get_issue"}
 	router := newRunnableRouter(t, staticSource(tool), nil, WithToolkitExecuteRead(executor))
-	result := resultOf(t, post(t, router, "/app/17/mcp",
+	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000017/mcp",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"repo_get_issue","arguments":{}}}`))
 
 	if result["isError"] != true || !strings.Contains(textOf(t, result), "without producing any content") {
@@ -389,7 +389,7 @@ func TestCallOfAToolkitToolReportsClientCancellationWithoutClaimingTimeout(t *te
 	}
 	tool := Tool{Name: "repo_get_issue", toolkitID: objectids.ToolkitIDFromTestNumber(73), toolkitToolName: "get_issue"}
 	router := newRunnableRouter(t, staticSource(tool), nil, WithToolkitExecuteRead(executor))
-	result := resultOf(t, post(t, router, "/app/17/mcp",
+	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000017/mcp",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"repo_get_issue","arguments":{}}}`))
 	text := textOf(t, result)
 
@@ -414,7 +414,7 @@ func TestCallOfAToolkitToolFailsClosedBeforeExecutionWithoutPermission(t *testin
 		})
 	})
 	router.Post("/app/{projectID}/mcp", handler.Endpoint)
-	result := resultOf(t, post(t, router, "/app/17/mcp",
+	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000017/mcp",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"repo_get_issue","arguments":{}}}`))
 	if result["isError"] != true || !strings.Contains(textOf(t, result), runPermission) || executor.calls != 0 {
 		t.Fatalf("result=%#v calls=%d", result, executor.calls)
@@ -426,7 +426,7 @@ func TestCallOfAToolkitToolFailsClosedBeforeExecutionWithoutPermission(t *testin
 func TestCallOfAnAgentWithoutATaskIsInvalidParams(t *testing.T) {
 	start := &recordingStart{}
 	router := newRunnableRouter(t, staticSource(agentTool("my_agent", 41, 99)), start)
-	rpcError := errorOf(t, post(t, router, "/app/7/mcp",
+	rpcError := errorOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"my_agent","arguments":{"task":"   "}}}`))
 
 	if rpcError["code"] != float64(codeInvalidParams) {
@@ -458,7 +458,7 @@ func routerWithPermissions(t *testing.T, start AgentStartUseCase, permissions au
 
 func callMyAgent(t *testing.T, router chi.Router) map[string]any {
 	t.Helper()
-	return resultOf(t, post(t, router, "/app/7/mcp",
+	return resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"my_agent","arguments":{"task":"hi"}}}`))
 }
 
@@ -544,7 +544,7 @@ func TestCallOfAnAgentWithNoResolvedUserRefuses(t *testing.T) {
 func TestToolsListIsNotGatedByTheRunPermission(t *testing.T) {
 	permissions := &fakePermissions{granted: nil, userID: 7}
 	router := routerWithPermissions(t, &recordingStart{}, permissions)
-	result := resultOf(t, post(t, router, "/app/7/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
 
 	tools, ok := result["tools"].([]any)
 	if !ok || len(tools) != 1 {

@@ -43,7 +43,7 @@ func callCreateVersion(t *testing.T, router chi.Router, args map[string]any) map
 	if err != nil {
 		t.Fatal(err)
 	}
-	return resultOf(t, post(t, router, "/app/1/mcp/elitea_core/applications", string(wire)))
+	return resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000001/mcp/elitea_core/applications", string(wire)))
 }
 
 func createdVersionID(t *testing.T, result map[string]any) string {

@@ -73,7 +73,7 @@ func TestInternalNotificationListProjectsBoundedQueryAndAuthenticatedActor(t *te
 	if !ok || user.UserID != "41" {
 		t.Fatalf("request actor = %+v/%v, want user 41", user, ok)
 	}
-	if got := chi.URLParam(handler.request, "projectID"); got != "7" {
+	if got := chi.URLParam(handler.request, "projectID"); got != guidText(7) {
 		t.Fatalf("request project = %q, want 7", got)
 	}
 }
