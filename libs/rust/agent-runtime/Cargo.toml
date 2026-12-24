@@ -134,7 +134,7 @@ ring = "0.17.14"
 # Named for its `auth` feature (the MCP OAuth challenge types adk-tool
 # re-exports); the code reaches it through `adk_tool::mcp::rmcp`.
 rmcp = { version = "3.8.0", default-features = false, features = ["auth"] }
-rustls = { version = "0.23.46", default-features = false, features = ["ring", "std"] }
+rustls = { version = "0.23.47", default-features = false, features = ["ring", "std"] }
 rustls-native-certs = "0.8.4"
 serde = { version = "1.0.228", features = ["derive"] }
 # `raw_value` only (context_summary walks a batch without parsing it). The
