@@ -71,7 +71,7 @@ An older version is refused, and the answer names the three supported versions.
 
 ### Discovery documents
 
-A client finds the sign-in service in `/.well-known/oauth-protected-resource/mcp/admin` and `/.well-known/oauth-authorization-server`. Both are public. They hold addresses and scope names only. The authorization server document lists the scopes of every endpoint that is open to this sign-in. The project MCP server and the model endpoint have a document of their own, `/.well-known/oauth-protected-resource/app/<project id>/mcp` and `/.well-known/oauth-protected-resource/llm`; each answers `404` until that endpoint accepts these sign-ins (a deployment with governed inbound MCP keeps the document of its external issuer on the project path), and a project number that does not exist gets the same answer as one that does. There is no dynamic registration: an administrator registers each client.
+A client finds the sign-in service in `/.well-known/oauth-protected-resource/mcp/admin` and `/.well-known/oauth-authorization-server`. Both are public. They hold addresses and scope names only. The authorization server document lists the scopes of every endpoint that is open to this sign-in. The project MCP server and the model endpoint have a document of their own, `/.well-known/oauth-protected-resource/app/<project GUID>/mcp` and `/.well-known/oauth-protected-resource/llm`; each answers `404` until that endpoint accepts these sign-ins (a deployment with governed inbound MCP keeps the document of its external issuer on the project path), and a project GUID that does not exist, or an old project number, gets the same answer as a project that does exist. There is no dynamic registration: an administrator registers each client.
 
 ## MCP clients and how long they stay signed in
 
@@ -91,7 +91,7 @@ An MCP client signs in for one protected resource, which it names with the `reso
 | Resource | Address | Sign-in lasts |
 | --- | --- | --- |
 | Administration MCP endpoint | `/mcp/admin` | Access token 10 minutes, session 8 hours |
-| Project MCP server of one project | `/app/{project}/mcp`, with the numeric project id | Access token 15 minutes, 14 days without use, 30 days at most |
+| Project MCP server of one project | `/app/{project}/mcp`, with the project GUID | Access token 15 minutes, 14 days without use, 30 days at most |
 | Model endpoint | `/llm` | Access token 15 minutes, 14 days without use, 30 days at most |
 
 The lifetimes of the two coding endpoints in this table are the defaults of the Configuration section *Coding clients*. The section caps what you may ask for: at most 90 days for the time without use and for the session, never a time without use longer than the session, and a value above a cap is refused with a message instead of being shortened. The administration endpoint has no setting. The sessions of an application (kind `app`) are not part of this table and do not change.
