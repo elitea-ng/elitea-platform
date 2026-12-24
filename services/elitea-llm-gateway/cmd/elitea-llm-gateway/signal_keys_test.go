@@ -106,6 +106,9 @@ func newMTLSPair(t *testing.T) mtlsPair {
 			"GATEWAY_GRPC_CLIENTS=dns:elitea-main",
 			// The credential service client is required at start-up (#2974).
 			"GATEWAY_CREDENTIAL_TLS_CA_FILE=" + filepath.Join(dir, "ca.crt"),
+			// A GUID names the public project, so the start does not wait for an
+			// elitea-main that these tests do not run (an empty setting asks it).
+			"ELITEA_AI_PROJECT_ID=0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
 			"GATEWAY_CREDENTIAL_TLS_CERT_FILE=" + filepath.Join(dir, "tls.crt"),
 			"GATEWAY_CREDENTIAL_TLS_KEY_FILE=" + filepath.Join(dir, "tls.key"),
 		},
