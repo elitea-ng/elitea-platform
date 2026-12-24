@@ -8,6 +8,8 @@ import (
 	"time"
 
 	indexingapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type sweepStore struct {
@@ -103,14 +105,14 @@ func newSweeper(t *testing.T, store *sweepStore, vectors indexingapp.IndexVector
 }
 
 func TestSweeperPurgesATombstoneWhoseVectorsAreDeleted(t *testing.T) {
-	store := &sweepStore{tombstones: []Tombstone{{IndexID: "a", ProjectID: 7}}}
+	store := &sweepStore{tombstones: []Tombstone{{IndexID: "a", ProjectID: objectids.ProjectIDFromTestNumber(7)}}}
 	vectors := &sweepVectors{}
 	var reported []error
 	worked, err := newSweeper(t, store, vectors, &reported).RunOnce(context.Background())
 	if err != nil || worked != 1 {
 		t.Fatalf("worked=%d err=%v", worked, err)
 	}
-	if len(vectors.calls) != 1 || vectors.calls[0] != (indexingapp.IndexVectorNamespace{ProjectID: 7, IndexID: "a"}) {
+	if len(vectors.calls) != 1 || vectors.calls[0] != (indexingapp.IndexVectorNamespace{ProjectID: objectids.ProjectIDFromTestNumber(7), IndexID: "a"}) {
 		t.Fatalf("deletions = %+v", vectors.calls)
 	}
 	if len(store.purged) != 1 || store.purged[0] != "a" || len(store.rescheduled) != 0 || len(reported) != 0 {
@@ -119,7 +121,7 @@ func TestSweeperPurgesATombstoneWhoseVectorsAreDeleted(t *testing.T) {
 }
 
 func TestSweeperBacksOffATransientFailureAndKeepsTheTombstone(t *testing.T) {
-	store := &sweepStore{tombstones: []Tombstone{{IndexID: "a", ProjectID: 7, Attempts: 2}, {IndexID: "b", ProjectID: 7}}}
+	store := &sweepStore{tombstones: []Tombstone{{IndexID: "a", ProjectID: objectids.ProjectIDFromTestNumber(7), Attempts: 2}, {IndexID: "b", ProjectID: objectids.ProjectIDFromTestNumber(7)}}}
 	vectors := &sweepVectors{errs: map[string]error{"a": errors.New("vector store unavailable")}}
 	var reported []error
 	worked, err := newSweeper(t, store, vectors, &reported).RunOnce(context.Background())
@@ -286,7 +288,7 @@ func TestSweeperLeavesATombstoneWhoseLeaseExpired(t *testing.T) {
 // longest pause at once, so the store is not polled every 30s with a request
 // it will refuse until an operator acts.
 func TestSweeperBacksARefusedIdentityOffToTheLongestPauseAtOnce(t *testing.T) {
-	store := &sweepStore{tombstones: []Tombstone{{IndexID: "a", ProjectID: 7}}}
+	store := &sweepStore{tombstones: []Tombstone{{IndexID: "a", ProjectID: objectids.ProjectIDFromTestNumber(7)}}}
 	vectors := &sweepVectors{errs: map[string]error{"a": fmt.Errorf("%w: as told", indexingapp.ErrIndexVectorDeletionRefused)}}
 	var reported []error
 	if _, err := newSweeper(t, store, vectors, &reported).RunOnce(context.Background()); err != nil {
@@ -308,7 +310,7 @@ func TestSweeperBacksARefusedIdentityOffToTheLongestPauseAtOnce(t *testing.T) {
 // the lease's share either way.
 func TestSweeperMeasuresTheLeaseAsADurationNotAgainstTheStoresClock(t *testing.T) {
 	for _, skew := range []time.Duration{-5 * time.Hour, 5 * time.Hour} {
-		store := &sweepStore{skew: skew, tombstones: []Tombstone{{IndexID: "a", ProjectID: 7}}}
+		store := &sweepStore{skew: skew, tombstones: []Tombstone{{IndexID: "a", ProjectID: objectids.ProjectIDFromTestNumber(7)}}}
 		vectors := &sweepVectors{}
 		var reported []error
 		worked, err := newSweeper(t, store, vectors, &reported).RunOnce(context.Background())

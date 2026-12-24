@@ -78,7 +78,7 @@ func TestDiscoveryKeepsOnlyPinnedToolsUnderApprovedOnly(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			result, err := service.WithConnectorGate(gate).AvailableTools(context.Background(), Request{ProjectID: 7, ActorUserID: 42, ToolkitID: 19})
+			result, err := service.WithConnectorGate(gate).AvailableTools(context.Background(), Request{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 42, ToolkitID: objectids.ToolkitIDFromTestNumber(19)})
 			if err != nil {
 				t.Fatal(err)
 			}

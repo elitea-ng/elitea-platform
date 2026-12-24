@@ -15,10 +15,10 @@ import (
 type contextToolkitReader struct{}
 
 func (contextToolkitReader) GetCurrentToolkit(_ context.Context, project objectids.ProjectID, actor int32, toolkit objectids.ToolkitID) (indexing.CurrentToolkitSnapshot, bool, error) {
-	if project != 7 || actor != 42 || toolkit != 19 {
+	if project != objectids.ProjectIDFromTestNumber(7) || actor != 42 || toolkit != objectids.ToolkitIDFromTestNumber(19) {
 		return indexing.CurrentToolkitSnapshot{}, false, errors.New("unexpected scope")
 	}
-	return indexing.CurrentToolkitSnapshot{ID: 19, Type: "github", Name: "saved", Settings: map[string]any{"url": "https://example.test"}}, true, nil
+	return indexing.CurrentToolkitSnapshot{ID: objectids.ToolkitIDFromTestNumber(19), Type: "github", Name: "saved", Settings: map[string]any{"url": "https://example.test"}}, true, nil
 }
 
 type contextSettings struct{ t *testing.T }
@@ -41,7 +41,7 @@ func TestResolverFreezesActualPolicyAndRefusesPolicyFailure(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		request := RunRequest{RequestID: "context-retry", ProjectID: 7, ActorUserID: 42, ToolkitID: 19, ToolName: "list_issues", Arguments: json.RawMessage(`{"number":9007199254740993,"nested":{"empty":[]}}`)}
+		request := RunRequest{RequestID: "context-retry", ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 42, ToolkitID: objectids.ToolkitIDFromTestNumber(19), ToolName: "list_issues", Arguments: json.RawMessage(`{"number":9007199254740993,"nested":{"empty":[]}}`)}
 		inputs, err := resolver.Resolve(context.Background(), request)
 		if failure != nil {
 			if err == nil {
@@ -97,10 +97,10 @@ func TestRuntimeContextCarriesAnApprovalOnlyWithTheGate(t *testing.T) {
 		}
 	}
 	approval := &SensitiveActionApproval{Source: ApprovalSourceUserConfirmation, ApprovedAt: "2026-10-08T12:00:00Z"}
-	if (RunRequest{ProjectID: 1, ActorUserID: 1, ToolkitID: 1, ToolName: "t", SensitiveApproval: approval}).Validate() == nil {
+	if (RunRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 1, ToolkitID: objectids.ToolkitIDFromTestNumber(1), ToolName: "t", SensitiveApproval: approval}).Validate() == nil {
 		t.Fatal("an approval without the gate must not validate")
 	}
-	if (RunRequest{ProjectID: 1, ActorUserID: 1, ToolkitID: 1, ToolName: "t", EnforceSensitiveGate: true,
+	if (RunRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 1, ToolkitID: objectids.ToolkitIDFromTestNumber(1), ToolName: "t", EnforceSensitiveGate: true,
 		SensitiveApproval: &SensitiveActionApproval{Source: "anyone"}}).Validate() == nil {
 		t.Fatal("an unknown approval source must not validate")
 	}
@@ -125,7 +125,7 @@ func TestRuntimeContextIsUnchangedForRunsWithoutTheGate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	request := RunRequest{RequestID: "pin", ProjectID: 7, ActorUserID: 42, ToolkitID: 19, ToolName: "list_issues",
+	request := RunRequest{RequestID: "pin", ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 42, ToolkitID: objectids.ToolkitIDFromTestNumber(19), ToolName: "list_issues",
 		Arguments: json.RawMessage(`{}`), LLMModel: "gpt-x", LLMSettings: json.RawMessage(`{"temperature":0.5}`)}
 	inputs, err := resolver.Resolve(context.Background(), request)
 	if err != nil {
@@ -164,7 +164,7 @@ func TestContextSnapshotIsIndependentAndChangesIdempotency(t *testing.T) {
 		t.Fatal("clone aliases runtime context")
 	}
 	service := &RunService{}
-	request := RunRequest{RequestID: "context-retry", ProjectID: 7, ActorUserID: 42, ToolkitID: 19, ToolName: "list_issues", Arguments: json.RawMessage(`{}`)}
+	request := RunRequest{RequestID: "context-retry", ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 42, ToolkitID: objectids.ToolkitIDFromTestNumber(19), ToolName: "list_issues", Arguments: json.RawMessage(`{}`)}
 	before, err := service.idempotencyKey(request, original)
 	if err != nil {
 		t.Fatal(err)

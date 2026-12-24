@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type deleteStoreStub struct {
@@ -43,7 +45,7 @@ func TestDeleteServicePreservesDefaultTeamAndOtherUserTargets(t *testing.T) {
 				t.Fatal(err)
 			}
 			_, err = service.Delete(context.Background(), DeleteRequest{
-				ProjectID: 7, ActorUserID: 11, ToolkitID: 9,
+				ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ToolkitID: objectids.ToolkitIDFromTestNumber(9),
 				IndexMetaID: "docs", TargetUserID: test.target,
 			})
 			if err != nil || store.mutation.TargetKey != test.want {
@@ -59,7 +61,7 @@ func TestDeleteServicePreservesExplicitEmptyTargetAsNotFound(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = service.Delete(context.Background(), DeleteRequest{
-		ProjectID: 7, ActorUserID: 11, ToolkitID: 9,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ToolkitID: objectids.ToolkitIDFromTestNumber(9),
 		IndexMetaID: "docs", TargetUserID: stringPointer(""),
 	})
 	if !errors.Is(err, ErrScheduleUserNotFound) {
@@ -73,7 +75,7 @@ func TestDeleteServiceRejectsInvalidIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = service.Delete(context.Background(), DeleteRequest{
-		ProjectID: 7, ToolkitID: 9, IndexMetaID: "docs",
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ToolkitID: objectids.ToolkitIDFromTestNumber(9), IndexMetaID: "docs",
 	})
 	if !errors.Is(err, ErrInvalidRequest) {
 		t.Fatalf("error=%v", err)

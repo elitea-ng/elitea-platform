@@ -16,10 +16,10 @@ import (
 type scheduleCatalogStub struct {
 	mu           sync.Mutex
 	projects     []objectids.ProjectID
-	toolkits     map[int64][]ToolkitSchedules
-	projectCalls []int64
-	toolkitCalls map[int64][]int64
-	toolkitErrs  map[int64]error
+	toolkits     map[objectids.ProjectID][]ToolkitSchedules
+	projectCalls []objectids.ProjectID
+	toolkitCalls map[objectids.ProjectID][]objectids.ToolkitID
+	toolkitErrs  map[objectids.ProjectID]error
 	marked       []Candidate
 	markedAt     []time.Time
 	markChanged  bool
@@ -40,10 +40,10 @@ func (stub *scheduleCatalogStub) ListProjectPage(
 	}
 	stub.mu.Lock()
 	defer stub.mu.Unlock()
-	stub.projectCalls = append(stub.projectCalls, after.Int64())
+	stub.projectCalls = append(stub.projectCalls, after)
 	page := make([]objectids.ProjectID, 0, limit)
 	for _, projectID := range stub.projects {
-		if projectID > after && len(page) < limit {
+		if bytes.Compare(projectID[:], after[:]) > 0 && len(page) < limit {
 			page = append(page, projectID)
 		}
 	}
@@ -54,15 +54,15 @@ func (stub *scheduleCatalogStub) ListToolkitSchedulePage(_ context.Context, proj
 	stub.mu.Lock()
 	defer stub.mu.Unlock()
 	if stub.toolkitCalls == nil {
-		stub.toolkitCalls = map[int64][]int64{}
+		stub.toolkitCalls = map[objectids.ProjectID][]objectids.ToolkitID{}
 	}
-	stub.toolkitCalls[projectID.Int64()] = append(stub.toolkitCalls[projectID.Int64()], after.Int64())
-	if err := stub.toolkitErrs[projectID.Int64()]; err != nil {
+	stub.toolkitCalls[projectID] = append(stub.toolkitCalls[projectID], after)
+	if err := stub.toolkitErrs[projectID]; err != nil {
 		return nil, err
 	}
 	page := make([]ToolkitSchedules, 0, limit)
-	for _, toolkit := range stub.toolkits[projectID.Int64()] {
-		if objectids.ToolkitIDFromInt64(int64(toolkit.ToolkitID.Int64())) > after && len(page) < limit {
+	for _, toolkit := range stub.toolkits[projectID] {
+		if bytes.Compare(toolkit.ToolkitID[:], after[:]) > 0 && len(page) < limit {
 			page = append(page, toolkit)
 		}
 	}
@@ -81,10 +81,10 @@ func (stub *scheduleCatalogStub) MarkLastRun(
 	return stub.markChanged, nil
 }
 
-func (stub *scheduleCatalogStub) projectCallsSnapshot() []int64 {
+func (stub *scheduleCatalogStub) projectCallsSnapshot() []objectids.ProjectID {
 	stub.mu.Lock()
 	defer stub.mu.Unlock()
-	return append([]int64(nil), stub.projectCalls...)
+	return append([]objectids.ProjectID(nil), stub.projectCalls...)
 }
 
 type scheduleAvailabilityStub struct {
@@ -148,9 +148,9 @@ func TestRunnerTickPagesAndPreservesDispositionSemantics(t *testing.T) {
 		dueCandidate(1, 1, "dependency"),
 	}
 	catalog := &scheduleCatalogStub{
-		projects: []objectids.ProjectID{1},
-		toolkits: map[int64][]ToolkitSchedules{
-			1: {{ProjectID: 1, ToolkitID: 1, Candidates: candidates}},
+		projects: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1)},
+		toolkits: map[objectids.ProjectID][]ToolkitSchedules{
+			objectids.ProjectIDFromTestNumber(1): {{ProjectID: objectids.ProjectIDFromTestNumber(1), ToolkitID: objectids.ToolkitIDFromTestNumber(1), Candidates: candidates}},
 		},
 		markChanged: true,
 	}
@@ -206,10 +206,10 @@ func TestRunnerTickPagesAndPreservesDispositionSemantics(t *testing.T) {
 func TestRunnerScansTheProjectsAfterABrokenOne(t *testing.T) {
 	now := time.Date(2026, 7, 28, 4, 0, 0, 0, time.UTC)
 	catalog := &scheduleCatalogStub{
-		projects:    []objectids.ProjectID{1, 2},
-		toolkitErrs: map[int64]error{1: ErrScheduleDependency},
-		toolkits: map[int64][]ToolkitSchedules{
-			2: {{ProjectID: 2, ToolkitID: 1, Candidates: []Candidate{dueCandidate(2, 1, "docs")}}},
+		projects:    []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(2)},
+		toolkitErrs: map[objectids.ProjectID]error{objectids.ProjectIDFromTestNumber(1): ErrScheduleDependency},
+		toolkits: map[objectids.ProjectID][]ToolkitSchedules{
+			objectids.ProjectIDFromTestNumber(2): {{ProjectID: objectids.ProjectIDFromTestNumber(2), ToolkitID: objectids.ToolkitIDFromTestNumber(1), Candidates: []Candidate{dueCandidate(2, 1, "docs")}}},
 		},
 		markChanged: true,
 	}
@@ -227,7 +227,7 @@ func TestRunnerScansTheProjectsAfterABrokenOne(t *testing.T) {
 	if result.Admitted != 1 || result.DependencyErrors != 1 {
 		t.Fatalf("the project after the broken one was not scanned: %+v", result)
 	}
-	if !strings.Contains(logged.String(), "project_id=1") {
+	if !strings.Contains(logged.String(), "project_id="+objectids.ProjectIDFromTestNumber(1).String()) {
 		t.Fatalf("the broken project is not named in the log: %q", logged.String())
 	}
 }
@@ -255,11 +255,11 @@ func TestRunnerMarksLastRunAtSuccessfulAdmissionCompletion(t *testing.T) {
 	scanTime := time.Date(2026, 7, 28, 4, 0, 0, 0, time.UTC)
 	completedAt := scanTime.Add(9 * time.Second)
 	catalog := &scheduleCatalogStub{
-		projects: []objectids.ProjectID{1},
-		toolkits: map[int64][]ToolkitSchedules{
-			1: {{
-				ProjectID: 1,
-				ToolkitID: 1,
+		projects: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1)},
+		toolkits: map[objectids.ProjectID][]ToolkitSchedules{
+			objectids.ProjectIDFromTestNumber(1): {{
+				ProjectID: objectids.ProjectIDFromTestNumber(1),
+				ToolkitID: objectids.ToolkitIDFromTestNumber(1),
 				Candidates: []Candidate{
 					dueCandidate(1, 1, "docs"),
 				},
@@ -320,11 +320,11 @@ func TestRunnerTickDoesNotOverlap(t *testing.T) {
 
 func TestRunnerTickPropagatesCancellationFromCandidateExecution(t *testing.T) {
 	catalog := &scheduleCatalogStub{
-		projects: []objectids.ProjectID{1},
-		toolkits: map[int64][]ToolkitSchedules{
-			1: {{
-				ProjectID: 1,
-				ToolkitID: 1,
+		projects: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1)},
+		toolkits: map[objectids.ProjectID][]ToolkitSchedules{
+			objectids.ProjectIDFromTestNumber(1): {{
+				ProjectID: objectids.ProjectIDFromTestNumber(1),
+				ToolkitID: objectids.ToolkitIDFromTestNumber(1),
 				Candidates: []Candidate{
 					dueCandidate(1, 1, "cancelled"),
 					dueCandidate(1, 1, "must-not-run"),
@@ -433,9 +433,9 @@ func TestValidCandidateRejectsAnotherUsersPersonalScope(t *testing.T) {
 
 const sha256HexBytes = 64
 
-func dueCandidate(projectID, toolkitID int64, index string) Candidate {
+func dueCandidate(projectID, toolkitID uint64, index string) Candidate {
 	return Candidate{
-		ProjectID: objectids.ProjectIDFromInt64(projectID), ToolkitID: objectids.ToolkitIDFromInt64(toolkitID), ToolkitType: "github",
+		ProjectID: objectids.ProjectIDFromTestNumber(projectID), ToolkitID: objectids.ToolkitIDFromTestNumber(toolkitID), ToolkitType: "github",
 		IndexMetaID: index, ScheduleUserID: -1,
 		Schedule: Schedule{
 			Cron: "0 3 * * *", Enabled: true, CreatedBy: 11,
@@ -466,8 +466,8 @@ func TestRunnerDoesNotCatchUpWhatWasDueBeforeSchedulingStarted(t *testing.T) {
 			candidate.Schedule.Timezone = "UTC"
 			candidate.Schedule.LastRun = test.lastRun
 			catalog := &scheduleCatalogStub{
-				projects:    []objectids.ProjectID{1},
-				toolkits:    map[int64][]ToolkitSchedules{1: {{ProjectID: 1, ToolkitID: 1, Candidates: []Candidate{candidate}}}},
+				projects:    []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1)},
+				toolkits:    map[objectids.ProjectID][]ToolkitSchedules{objectids.ProjectIDFromTestNumber(1): {{ProjectID: objectids.ProjectIDFromTestNumber(1), ToolkitID: objectids.ToolkitIDFromTestNumber(1), Candidates: []Candidate{candidate}}}},
 				markChanged: true,
 			}
 			executor := &scheduleExecutorStub{}
@@ -489,7 +489,7 @@ func TestRunnerDoesNotCatchUpWhatWasDueBeforeSchedulingStarted(t *testing.T) {
 }
 
 func TestRunnerStartsNothingWhenTheSchedulingStartCannotBeRead(t *testing.T) {
-	catalog := &scheduleCatalogStub{projects: []objectids.ProjectID{1}}
+	catalog := &scheduleCatalogStub{projects: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1)}}
 	runner, err := newRunner(catalog, scheduleAvailabilityStub{available: true}, &scheduleExecutorStub{},
 		&scheduleFailureStub{}, time.Now)
 	if err != nil {
@@ -510,8 +510,8 @@ func TestRunnerLogsAScheduleThatCannotStartOnce(t *testing.T) {
 	now := time.Date(2026, 7, 28, 4, 0, 0, 0, time.UTC)
 	candidate := dueCandidate(1, 1, "docs")
 	catalog := &scheduleCatalogStub{
-		projects: []objectids.ProjectID{1},
-		toolkits: map[int64][]ToolkitSchedules{1: {{ProjectID: 1, ToolkitID: 1, Candidates: []Candidate{candidate}}}},
+		projects: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1)},
+		toolkits: map[objectids.ProjectID][]ToolkitSchedules{objectids.ProjectIDFromTestNumber(1): {{ProjectID: objectids.ProjectIDFromTestNumber(1), ToolkitID: objectids.ToolkitIDFromTestNumber(1), Candidates: []Candidate{candidate}}}},
 	}
 	executor := &scheduleExecutorStub{outcomes: map[string]ExecutionOutcome{
 		candidate.IndexMetaID: {Disposition: ExecutionSkippedUnavailable},

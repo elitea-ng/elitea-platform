@@ -37,7 +37,7 @@ func TestResolverWritesConnectorPinsIntoTheToolRunSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	inputs, err := resolver.Resolve(context.Background(), RunRequest{
-		RequestID: "pinned", ProjectID: 7, ActorUserID: 42, ToolkitID: 19, ToolName: "list", Arguments: json.RawMessage(`{}`),
+		RequestID: "pinned", ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 42, ToolkitID: objectids.ToolkitIDFromTestNumber(19), ToolName: "list", Arguments: json.RawMessage(`{}`),
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -11,6 +11,8 @@ import (
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	"google.golang.org/protobuf/proto"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type stubResolver struct {
@@ -75,9 +77,9 @@ func testInputs() AuthoritativeInputs {
 		ToolkitType:    "github",
 		ToolkitName:    "gh",
 		RuntimeContext: json.RawMessage(`{"toolkit_security":{"blocked_toolkits":[],"blocked_tools":{},"sensitive_tools":{},"sensitive_action_company_name":"Company","sensitive_action_message_template":"Approval required"}}`),
-		ToolkitID:      19,
+		ToolkitID:      objectids.ToolkitIDFromTestNumber(19),
 		ToolName:       "list_issues",
-		Settings:       json.RawMessage(`{"id":19,"type":"github","toolkit_name":"gh","settings":{}}`),
+		Settings:       json.RawMessage(`{"id":"00000000-0000-0000-0000-000000000019","type":"github","toolkit_name":"gh","settings":{}}`),
 		Arguments:      json.RawMessage(`{}`),
 	}
 }
@@ -175,9 +177,9 @@ func settledPayload(t *testing.T, status runtimev1.ToolkitCallToolStatusV1, body
 func validRequest() RunRequest {
 	return RunRequest{
 		RequestID:   "test-request",
-		ProjectID:   1,
+		ProjectID:   objectids.ProjectIDFromTestNumber(1),
 		ActorUserID: 7,
-		ToolkitID:   19,
+		ToolkitID:   objectids.ToolkitIDFromTestNumber(19),
 		ToolName:    "list_issues",
 		Arguments:   json.RawMessage(`{"repo":"a"}`),
 	}
@@ -192,12 +194,12 @@ func TestRunToolRefusesAnInvalidRequestBeforeResolving(t *testing.T) {
 		&stubDispatcher{}, &stubSettlements{}, time.Second)
 
 	for name, request := range map[string]RunRequest{
-		"no project": {ActorUserID: 7, ToolkitID: 19, ToolName: "x"},
-		"no actor":   {ProjectID: 1, ToolkitID: 19, ToolName: "x"},
-		"no toolkit": {ProjectID: 1, ActorUserID: 7, ToolName: "x"},
-		"no tool":    {ProjectID: 1, ActorUserID: 7, ToolkitID: 19},
+		"no project": {ActorUserID: 7, ToolkitID: objectids.ToolkitIDFromTestNumber(19), ToolName: "x"},
+		"no actor":   {ProjectID: objectids.ProjectIDFromTestNumber(1), ToolkitID: objectids.ToolkitIDFromTestNumber(19), ToolName: "x"},
+		"no toolkit": {ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 7, ToolName: "x"},
+		"no tool":    {ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 7, ToolkitID: objectids.ToolkitIDFromTestNumber(19)},
 		"arguments are not an object": {
-			ProjectID: 1, ActorUserID: 7, ToolkitID: 19, ToolName: "x",
+			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 7, ToolkitID: objectids.ToolkitIDFromTestNumber(19), ToolName: "x",
 			Arguments: json.RawMessage(`["a"]`),
 		},
 	} {
@@ -313,7 +315,7 @@ func TestRunToolDispatchesTheAdmittedBundleReferences(t *testing.T) {
 			t.Fatalf("dispatch names entry %q, which the admitted bundle does not carry", reference.id)
 		}
 	}
-	if dispatch.ToolkitType != "github" || dispatch.ToolName != "list_issues" || dispatch.ToolkitID != "19" {
+	if dispatch.ToolkitType != "github" || dispatch.ToolName != "list_issues" || dispatch.ToolkitID != objectids.ToolkitIDFromTestNumber(19).String() {
 		t.Fatalf("dispatch identity is wrong: %+v", dispatch)
 	}
 	if dispatch.CapabilityID != executiondomain.ToolkitCallToolCapability {
@@ -556,7 +558,7 @@ func TestRunToolRecordsASettledRunForAnalytics(t *testing.T) {
 		t.Fatalf("expected one record, got %d", len(recorder.records))
 	}
 	record := recorder.records[0]
-	if record.ProjectID != 1 || record.ActorUserID != 7 || record.ToolkitID != 19 ||
+	if record.ProjectID != objectids.ProjectIDFromTestNumber(1) || record.ActorUserID != 7 || record.ToolkitID != objectids.ToolkitIDFromTestNumber(19) ||
 		record.ToolName != "list_issues" || record.ToolkitType != "github" {
 		t.Fatalf("record identity: %+v", record)
 	}

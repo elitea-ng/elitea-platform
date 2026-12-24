@@ -14,14 +14,16 @@ import (
 	indexingapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexing"
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 var t0 = time.Date(2026, 10, 10, 12, 0, 0, 0, time.UTC)
 
 func runFor(n int) indexingapp.RegistryInitialRun {
 	return indexingapp.RegistryInitialRun{
-		ProjectID:       7,
-		ToolkitID:       11,
+		ProjectID:       objectids.ProjectIDFromTestNumber(7),
+		ToolkitID:       objectids.ToolkitIDFromTestNumber(11),
 		IndexName:       "docs",
 		MetaID:          fmt.Sprintf("meta-%d", n),
 		ExecutionID:     fmt.Sprintf("exec-%d", n),
@@ -345,10 +347,10 @@ func TestApplyResultIsFencedAndFirstTerminalWins(t *testing.T) {
 
 func terminalFor(n int, state indexingapp.CurrentIndexMetaTerminalState, safeError string) indexingapp.RegistryTerminal {
 	return indexingapp.RegistryTerminal{
-		ProjectID: 7,
+		ProjectID: objectids.ProjectIDFromTestNumber(7),
 		CurrentTerminalIndexMeta: indexingapp.CurrentTerminalIndexMeta{
 			MetaID: fmt.Sprintf("meta-%d", n), ExecutionID: fmt.Sprintf("exec-%d", n),
-			Generation: uint64(n), IndexGeneration: uint64(n), IndexName: "docs", ToolkitID: 11,
+			Generation: uint64(n), IndexGeneration: uint64(n), IndexName: "docs", ToolkitID: objectids.ToolkitIDFromTestNumber(11),
 			State: state, OccurredAt: t0.Add(time.Duration(n)*time.Minute + time.Minute), SafeError: safeError,
 		},
 	}
@@ -391,9 +393,9 @@ func TestApplyTerminalFences(t *testing.T) {
 func TestVerifyManualStop(t *testing.T) {
 	row := started(t, nil, 1)
 	stop := indexingapp.RegistryManualStop{
-		ProjectID: 7,
+		ProjectID: objectids.ProjectIDFromTestNumber(7),
 		CurrentManualStopCleanup: indexingapp.CurrentManualStopCleanup{
-			MetaID: "meta-1", ExecutionID: "exec-1", Generation: 1, IndexGeneration: 1, IndexName: "docs", ToolkitID: 11,
+			MetaID: "meta-1", ExecutionID: "exec-1", Generation: 1, IndexGeneration: 1, IndexName: "docs", ToolkitID: objectids.ToolkitIDFromTestNumber(11),
 		},
 	}
 	if err := VerifyManualStop(row, stop); !errors.Is(err, indexingapp.ErrCurrentIndexMetaConflict) {

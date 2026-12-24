@@ -64,13 +64,13 @@ func TestToolkitIndexCatalogAppliesTheWorkersEntryRuleAndCap(t *testing.T) {
 type catalogStoreStub struct {
 	rows []CatalogRow
 	err  error
-	seen [][]int64
+	seen [][]string
 }
 
 func (s *catalogStoreStub) CatalogEntries(_ context.Context, projectID objectids.ProjectID, toolkitIDs []objectids.ToolkitID) ([]CatalogRow, error) {
-	ids := []int64{projectID.Int64()}
+	ids := []string{projectID.String()}
 	for _, toolkitID := range toolkitIDs {
-		ids = append(ids, toolkitID.Int64())
+		ids = append(ids, toolkitID.String())
 	}
 	s.seen = append(s.seen, ids)
 	if s.err != nil {
@@ -81,7 +81,7 @@ func (s *catalogStoreStub) CatalogEntries(_ context.Context, projectID objectids
 	rows := make([]CatalogRow, 0, len(s.rows))
 	for _, row := range s.rows {
 		for _, toolkitID := range toolkitIDs {
-			if row.ToolkitID == objectids.ToolkitIDFromInt64(int64(toolkitID)) || row.ToolkitID == 99 {
+			if row.ToolkitID == toolkitID || row.ToolkitID == objectids.ToolkitIDFromTestNumber(99) {
 				rows = append(rows, row)
 				break
 			}
@@ -96,8 +96,8 @@ func TestCatalogResolverAsksOnceForEveryToolkitAndRefusesBadIdentities(t *testin
 		t.Fatal("a nil store must be refused")
 	}
 	store := &catalogStoreStub{rows: []CatalogRow{
-		{ToolkitID: 41, Name: "docs", IndexID: "a1", Model: "m", Dimension: 8},
-		{ToolkitID: 43, Name: "code", IndexID: "a2", Model: "m", Dimension: 8},
+		{ToolkitID: objectids.ToolkitIDFromTestNumber(41), Name: "docs", IndexID: "a1", Model: "m", Dimension: 8},
+		{ToolkitID: objectids.ToolkitIDFromTestNumber(43), Name: "code", IndexID: "a2", Model: "m", Dimension: 8},
 	}}
 	resolver, err := NewCatalogResolver(store)
 	if err != nil {
@@ -105,40 +105,40 @@ func TestCatalogResolverAsksOnceForEveryToolkitAndRefusesBadIdentities(t *testin
 	}
 	// Three toolkits, one repeated: one query naming each once, every one a
 	// key of the answer, the toolkit without rows an empty catalog.
-	catalogs, err := resolver.ToolkitIndexCatalogs(context.Background(), 7, []objectids.ToolkitID{41, 42, 43, 41})
+	catalogs, err := resolver.ToolkitIndexCatalogs(context.Background(), objectids.ProjectIDFromTestNumber(7), []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(41), objectids.ToolkitIDFromTestNumber(42), objectids.ToolkitIDFromTestNumber(43), objectids.ToolkitIDFromTestNumber(41)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(store.seen, [][]int64{{7, 41, 42, 43}}) {
+	if !reflect.DeepEqual(store.seen, [][]string{{objectids.ProjectIDFromTestNumber(7).String(), objectids.ToolkitIDFromTestNumber(41).String(), objectids.ToolkitIDFromTestNumber(42).String(), objectids.ToolkitIDFromTestNumber(43).String()}}) {
 		t.Fatalf("store asked %v, want one query for the distinct toolkits", store.seen)
 	}
-	if len(catalogs) != 3 || len(catalogs[41]) != 1 || catalogs[41][0]["name"] != "docs" ||
-		catalogs[42] == nil || len(catalogs[42]) != 0 || len(catalogs[43]) != 1 || catalogs[43][0]["name"] != "code" {
+	if len(catalogs) != 3 || len(catalogs[objectids.ToolkitIDFromTestNumber(41)]) != 1 || catalogs[objectids.ToolkitIDFromTestNumber(41)][0]["name"] != "docs" ||
+		catalogs[objectids.ToolkitIDFromTestNumber(42)] == nil || len(catalogs[objectids.ToolkitIDFromTestNumber(42)]) != 0 || len(catalogs[objectids.ToolkitIDFromTestNumber(43)]) != 1 || catalogs[objectids.ToolkitIDFromTestNumber(43)][0]["name"] != "code" {
 		t.Fatalf("catalogs = %#v", catalogs)
 	}
 	// The single-toolkit read is the same query.
-	catalog, err := resolver.ToolkitIndexCatalog(context.Background(), 7, 41)
+	catalog, err := resolver.ToolkitIndexCatalog(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.ToolkitIDFromTestNumber(41))
 	if err != nil || len(catalog) != 1 || catalog[0]["name"] != "docs" {
 		t.Fatalf("catalog = %#v err=%v", catalog, err)
 	}
 	// No toolkits: nothing asked.
 	before := len(store.seen)
-	if none, err := resolver.ToolkitIndexCatalogs(context.Background(), 7, nil); err != nil || len(none) != 0 || len(store.seen) != before {
+	if none, err := resolver.ToolkitIndexCatalogs(context.Background(), objectids.ProjectIDFromTestNumber(7), nil); err != nil || len(none) != 0 || len(store.seen) != before {
 		t.Fatalf("none = %#v err=%v seen=%v", none, err, store.seen)
 	}
-	if _, err := resolver.ToolkitIndexCatalogs(context.Background(), 0, []objectids.ToolkitID{41}); !errors.Is(err, ErrInvalid) {
+	if _, err := resolver.ToolkitIndexCatalogs(context.Background(), objectids.ProjectID{}, []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(41)}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("project 0 must be refused, got %v", err)
 	}
-	if _, err := resolver.ToolkitIndexCatalogs(context.Background(), 7, []objectids.ToolkitID{41, 0}); !errors.Is(err, ErrInvalid) {
+	if _, err := resolver.ToolkitIndexCatalogs(context.Background(), objectids.ProjectIDFromTestNumber(7), []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(41), objectids.ToolkitID{}}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("toolkit 0 must be refused, got %v", err)
 	}
 	// A row for a toolkit that was not asked is a store defect, not a catalog.
-	store.rows = []CatalogRow{{ToolkitID: 99, Name: "x", IndexID: "ab", Model: "m", Dimension: 1}}
-	if _, err := resolver.ToolkitIndexCatalogs(context.Background(), 7, []objectids.ToolkitID{41}); err == nil {
+	store.rows = []CatalogRow{{ToolkitID: objectids.ToolkitIDFromTestNumber(99), Name: "x", IndexID: "ab", Model: "m", Dimension: 1}}
+	if _, err := resolver.ToolkitIndexCatalogs(context.Background(), objectids.ProjectIDFromTestNumber(7), []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(41)}); err == nil {
 		t.Fatal("an unasked toolkit's rows must surface")
 	}
 	store.err = errors.New("db down")
-	if _, err := resolver.ToolkitIndexCatalogs(context.Background(), 7, []objectids.ToolkitID{41}); err == nil {
+	if _, err := resolver.ToolkitIndexCatalogs(context.Background(), objectids.ProjectIDFromTestNumber(7), []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(41)}); err == nil {
 		t.Fatal("a store failure must surface")
 	}
 }
