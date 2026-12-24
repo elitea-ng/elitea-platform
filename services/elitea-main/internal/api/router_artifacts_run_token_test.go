@@ -41,7 +41,7 @@ func runTokenArtifactRouter(t *testing.T, live *bool) (http.Handler, string) {
 	// Project 1: the project every artifactSuccessCases path names.
 	token, err := signer.Issue(runtoken.Binding{
 		ExecutionID: "exec-1", Generation: 1, ClaimID: "claim-1",
-		FenceToken: bytes.Repeat([]byte{1}, 32), ProjectID: 1, UserID: 1, TokenID: 11,
+		FenceToken: bytes.Repeat([]byte{1}, 32), ProjectID: testProject1, UserID: 1, TokenID: 11,
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -26,7 +26,7 @@ func TestRouterScopesARunTokenToItsRouteGroups(t *testing.T) {
 	}
 	token, err := signer.Issue(runtoken.Binding{
 		ExecutionID: "exec-1", Generation: 1, ClaimID: "claim-1",
-		FenceToken: bytes.Repeat([]byte{1}, 32), ProjectID: 42, UserID: 9, TokenID: 11,
+		FenceToken: bytes.Repeat([]byte{1}, 32), ProjectID: extProject(42), UserID: 9, TokenID: 11,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -40,7 +40,7 @@ func TestRouterScopesARunTokenToItsRouteGroups(t *testing.T) {
 	// audience, not a bad credential.
 	cfg := buildGatewayRouterConfig(t, &stubTokenValidator{user: auth.User{
 		ID: "9", UserID: "9", TokenID: "11", AuthType: "token",
-	}}, &stubProjectResolver{id: 42}, proxy)
+	}}, &stubProjectResolver{id: extProject(42)}, proxy)
 	cfg.RunTokens = validator
 	router := api.NewRouter(cfg)
 
@@ -48,8 +48,8 @@ func TestRouterScopesARunTokenToItsRouteGroups(t *testing.T) {
 	request.Header.Set("Authorization", "Bearer "+token)
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, request)
-	if response.Code != http.StatusOK || !proxy.reached || proxy.project.ProjectID != 42 {
-		t.Fatalf("/llm: status = %d reached = %v project = %d body = %s, want the proxy for project 42",
+	if response.Code != http.StatusOK || !proxy.reached || proxy.project.ProjectID != extProject(42) {
+		t.Fatalf("/llm: status = %d reached = %v project = %s body = %s, want the proxy for project 42",
 			response.Code, proxy.reached, proxy.project.ProjectID, response.Body.String())
 	}
 

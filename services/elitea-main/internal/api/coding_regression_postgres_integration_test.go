@@ -19,6 +19,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/runtoken"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
@@ -131,7 +132,7 @@ type probe struct {
 }
 
 func projectHeader() map[string]string {
-	return map[string]string{"X-Project-Id": strconv.Itoa(codingProjectA)}
+	return map[string]string{"X-Project-Id": codingProject(codingProjectA).String()}
 }
 
 func (f *codingRig) send(apply func(*http.Request), p probe) *httptest.ResponseRecorder {
@@ -193,7 +194,7 @@ func newRegressionRig(t *testing.T) *codingRig {
 		rig.pats.inner = cfg.AuthValidator
 		cfg.AuthValidator = rig.pats
 		cfg.GatewayProxy = proxy
-		cfg.GatewayProjectResolver = personalProject{id: codingProjectA}
+		cfg.GatewayProjectResolver = personalProject{id: codingProject(codingProjectA)}
 		cfg.RunTokens = runValidator
 	})
 	return rig
@@ -201,14 +202,14 @@ func newRegressionRig(t *testing.T) *codingRig {
 
 func TestPersonalAccessTokensAPIKeysAndRunTokensKeepWorkingOnBothRoutes(t *testing.T) {
 	f := newRegressionRig(t)
-	project := strconv.Itoa(codingProjectA)
+	project := codingProject(codingProjectA).String()
 	f.exec(`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success) VALUES (7, 'project_7', 1, '{}', true)`)
 	f.exec(`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (700, 7, 'admin')`)
 	f.exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES (7, $1, 700)`, f.person)
 	pat, anchor := f.pat("regression", "none")
 	run, err := f.signer.Issue(runtoken.Binding{
 		ExecutionID: "exec-1", Generation: 1, ClaimID: "claim-1", FenceToken: bytes.Repeat([]byte{1}, 32),
-		ProjectID: codingProjectA, UserID: f.person, TokenID: anchor,
+		ProjectID: codingProject(codingProjectA), UserID: f.person, TokenID: anchor,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -254,6 +255,12 @@ func TestPersonalAccessTokensAPIKeysAndRunTokensKeepWorkingOnBothRoutes(t *testi
 }
 
 // personalProject is the caller's own project, for a call that names none.
-type personalProject struct{ id int }
+// codingProject is the project with test number n, named by its GUID. The rig keeps
+// its numbers (7 and 8) as the names of the two projects.
+func codingProject(n int) objectids.ProjectID { return objectids.ProjectIDFromTestNumber(uint64(n)) }
 
-func (p personalProject) PersonalProjectID(context.Context, string) (int, error) { return p.id, nil }
+type personalProject struct{ id objectids.ProjectID }
+
+func (p personalProject) PersonalProjectID(context.Context, string) (objectids.ProjectID, error) {
+	return p.id, nil
+}

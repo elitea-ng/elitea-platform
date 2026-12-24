@@ -23,7 +23,6 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -75,7 +74,7 @@ func newCodingRig(t *testing.T, open bool) *codingRig {
 		rig.pats.inner = cfg.AuthValidator
 		cfg.AuthValidator = rig.pats
 		cfg.GatewayProxy = proxy
-		cfg.GatewayProjectResolver = personalProject{id: codingProjectB}
+		cfg.GatewayProjectResolver = personalProject{id: codingProject(codingProjectB)}
 		cfg.RunTokens = runValidator
 	})
 	rig.seed()
@@ -93,7 +92,7 @@ func (f *codingRig) seed() {
 }
 
 func (f *codingRig) projectResource(project int) string {
-	return adminMCPOrigin + nativeauth.ProjectMCPPath(objectids.ProjectIDFromInt64(int64(project)))
+	return adminMCPOrigin + nativeauth.ProjectMCPPath(codingProject(project))
 }
 
 func (f *codingRig) coding(resource string, scopes ...string) string {
@@ -118,7 +117,7 @@ func (f *codingRig) credentials() map[string]func(*http.Request) {
 	patScoped, _ := f.pat("scoped", "scoped")
 	run, err := f.signer.Issue(runtoken.Binding{
 		ExecutionID: "exec-1", Generation: 1, ClaimID: "claim-1", FenceToken: bytes.Repeat([]byte{1}, 32),
-		ProjectID: codingProjectA, UserID: f.person, TokenID: anchor,
+		ProjectID: codingProject(codingProjectA), UserID: f.person, TokenID: anchor,
 	})
 	if err != nil {
 		f.t.Fatal(err)

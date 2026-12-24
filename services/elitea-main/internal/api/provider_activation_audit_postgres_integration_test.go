@@ -72,7 +72,7 @@ func TestActivatingAProviderWritesAnAuditRow(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), auditEmitterDeadline)
 	defer cancel()
 	admitted, err := providerhub.Register(ctx, pool, providerhub.Registration{
-		ProjectID:  17,
+		ProjectID:  testProject17,
 		ProviderID: "deepwiki",
 		Origin:     "https://elitea-deepwiki:8443",
 		Manifest:   []byte(`{"name":"deepwiki","provided_toolkits":[{"name":"wikis"}]}`),

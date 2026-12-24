@@ -69,8 +69,7 @@ func TestDimensionPromotionRequiresCreateInTheRouter(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			agent := 11
-			repo := &promotionRepo{stored: v2evaluation.Dimension{ID: "1", Tier: v2evaluation.TierAgentAdhoc, ApplicationID: new(objectids.ApplicationIDFromInt64(int64(agent)))}}
+			repo := &promotionRepo{stored: v2evaluation.Dimension{ID: "1", Tier: v2evaluation.TierAgentAdhoc, ApplicationID: new(objectids.ApplicationIDFromTestNumber(11))}}
 			request := httptest.NewRequest(http.MethodPut,
 				"/api/v2/elitea_core/eval_dimension/prompt_lib/7/1", strings.NewReader(promotionBody))
 			request.Header.Set("Content-Type", "application/json")

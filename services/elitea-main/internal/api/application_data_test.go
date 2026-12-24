@@ -17,20 +17,20 @@ import (
 
 type fakeApplicationClient struct {
 	app      string
-	toolkits [][2]int64
-	projects []int64
+	toolkits [][2]string
+	projects []string
 	err      error
 }
 
 func (f *fakeApplicationClient) App() string { return f.app }
 
 func (f *fakeApplicationClient) DeleteProjectData(_ context.Context, projectID objectids.ProjectID) (string, error) {
-	f.projects = append(f.projects, projectID.Int64())
+	f.projects = append(f.projects, projectID.String())
 	return "nothing to delete", f.err
 }
 
 func (f *fakeApplicationClient) DeleteToolkitData(_ context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) (platformops.ToolkitDeletion, error) {
-	f.toolkits = append(f.toolkits, [2]int64{projectID.Int64(), toolkitID.Int64()})
+	f.toolkits = append(f.toolkits, [2]string{projectID.String(), toolkitID.String()})
 	return platformops.ToolkitDeletion{Deleted: f.err == nil}, f.err
 }
 
@@ -78,7 +78,7 @@ func TestTheToolkitJournalKnowsTheWiredEnginesAndTheTypesThatOweARow(t *testing.
 	}
 	// It still records the obligation: Enqueue reaches for the transaction
 	// rather than skipping the row.
-	if _, err := unwired.Enqueue(context.Background(), nil, 7, 70, "inventory"); err == nil {
+	if _, err := unwired.Enqueue(context.Background(), nil, testProject7, testToolkit70, "inventory"); err == nil {
 		t.Fatal("a replica without the Inventory client skipped the journal row")
 	}
 }

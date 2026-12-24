@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy/gatewaytest"
@@ -44,11 +45,11 @@ func audioSessionCookie(t *testing.T, uid int) *http.Cookie {
 }
 
 type fixedPersonalProject struct {
-	id  int
+	id  objectids.ProjectID
 	err error
 }
 
-func (f fixedPersonalProject) PersonalProjectID(context.Context, string) (int, error) {
+func (f fixedPersonalProject) PersonalProjectID(context.Context, string) (objectids.ProjectID, error) {
 	return f.id, f.err
 }
 
@@ -97,7 +98,7 @@ var audioPaths = []string{"/llm/v1/audio/speech", "/llm/v1/audio/transcriptions"
 // (a) No credential: 401, and the gateway is never called.
 func TestLLMAudio_NoCredentialIsRefusedBeforeTheProxy(t *testing.T) {
 	gateway := newAudioGateway(t)
-	router := audioRouter(t, gateway, fixedPersonalProject{id: 5})
+	router := audioRouter(t, gateway, fixedPersonalProject{id: extProject(5)})
 	for _, path := range audioPaths {
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, audioPost(path, `{"model":"m","input":"hi"}`))
@@ -117,7 +118,7 @@ func TestLLMAudio_NoCredentialIsRefusedBeforeTheProxy(t *testing.T) {
 func TestLLMAudio_NonMemberSelectorNeverReachesTheNamedProject(t *testing.T) {
 	t.Run("falls back to the caller's own project", func(t *testing.T) {
 		gateway := newAudioGateway(t)
-		router := audioRouter(t, gateway, fixedPersonalProject{id: 5})
+		router := audioRouter(t, gateway, fixedPersonalProject{id: extProject(5)})
 		for _, path := range audioPaths {
 			req := audioPost(path, `{"model":"m","input":"hi"}`)
 			req.AddCookie(audioSessionCookie(t, 11))
@@ -155,7 +156,7 @@ func TestLLMAudio_NonMemberSelectorNeverReachesTheNamedProject(t *testing.T) {
 // a 413: authentication runs before the edge's audio body ceiling.
 func TestLLMAudio_AuthRunsBeforeTheBodyCeiling(t *testing.T) {
 	gateway := newAudioGateway(t)
-	router := audioRouter(t, gateway, fixedPersonalProject{id: 5})
+	router := audioRouter(t, gateway, fixedPersonalProject{id: extProject(5)})
 	req := audioPost("/llm/v1/audio/transcriptions", "x")
 	req.ContentLength = 1 << 30
 	rec := httptest.NewRecorder()
@@ -185,7 +186,7 @@ func TestLLMAudio_AuthRunsBeforeTheBodyCeiling(t *testing.T) {
 // selector header, which a form cannot set, passes.
 func TestLLMAudio_CookiePostFromAForeignOriginIsRefused(t *testing.T) {
 	gateway := newAudioGateway(t)
-	router := audioRouter(t, gateway, fixedPersonalProject{id: 5})
+	router := audioRouter(t, gateway, fixedPersonalProject{id: extProject(5)})
 	for _, path := range audioPaths {
 		req := audioPost(path, `{"model":"m","input":"hi"}`)
 		req.Header.Set("Content-Type", "multipart/form-data; boundary=x")

@@ -452,7 +452,7 @@ SELECT create_tenant_schema('p_2');`); err != nil {
 		t.Fatalf("apply the shared migrations: %v", err)
 	}
 	for _, projectID := range []int64{1, 2} {
-		if err := runner.ApplyTenant(ctx, objectids.ProjectIDFromInt64(projectID)); err != nil {
+		if err := runner.ApplyTenant(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID))); err != nil {
 			t.Fatalf("apply the tenant migrations to p_%d: %v", projectID, err)
 		}
 	}

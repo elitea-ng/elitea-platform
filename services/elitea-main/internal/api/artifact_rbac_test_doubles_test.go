@@ -186,7 +186,7 @@ func (alwaysSucceedsArtifactRepo) SumProjectBytes(context.Context, objectids.Pro
 func (alwaysSucceedsArtifactRepo) GetBucketByID(_ context.Context, id int64) (repos.BucketRow, error) {
 	now := time.Now()
 	return repos.BucketRow{
-		ID: id, ProjectID: 1, Name: "reports", DisplayName: "reports", BucketType: "local",
+		ID: id, ProjectID: testProject1, Name: "reports", DisplayName: "reports", BucketType: "local",
 		Tags: json.RawMessage(`{}`), CreatedAt: now, UpdatedAt: now,
 	}, nil
 }
@@ -242,7 +242,7 @@ func (alwaysSucceedsArtifactRepo) ReleaseTransferGrantClaim(context.Context, str
 // this to reach a genuine 200 through the real handler chain.
 func (alwaysSucceedsArtifactRepo) GetTransferGrantByID(_ context.Context, id string) (repos.TransferGrantRow, error) {
 	return repos.TransferGrantRow{
-		ID: id, ProjectID: 1, BucketID: 1, Key: id, Method: "PUT",
+		ID: id, ProjectID: testProject1, BucketID: 1, Key: id, Method: "PUT",
 		ContentType: "application/octet-stream", MaxBytes: 1 << 20,
 		UploadID:  &fixedMultipartUploadID,
 		ExpiresAt: time.Now().Add(time.Hour), CreatedAt: time.Now(),

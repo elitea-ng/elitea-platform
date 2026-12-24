@@ -587,12 +587,12 @@ func TestProductionRouterMountsOnlyExactCurrentSocialAuthorsPaths(t *testing.T) 
 
 type productionProjectInfoReader struct {
 	calls     int
-	projectID int32
+	projectID objectids.ProjectID
 }
 
 func (reader *productionProjectInfoReader) GetCurrentProjectInfo(_ context.Context, projectID objectids.ProjectID) (projectinfoapi.CurrentProjectInfo, error) {
 	reader.calls++
-	reader.projectID = int32(projectID.Int64())
+	reader.projectID = projectID
 	return projectinfoapi.CurrentProjectInfo{
 		TeammatesCount: 2,
 		IconMeta:       []byte(`{"url":"/project-icons/seven.svg"}`),
@@ -687,8 +687,8 @@ func TestProductionRouterMountsOnlyExactCurrentProjectInfoPathWhenComposed(t *te
 			}
 		})
 	}
-	if reader.calls != 1 || reader.projectID != 7 {
-		t.Fatalf("reader calls=%d project=%d", reader.calls, reader.projectID)
+	if reader.calls != 1 || reader.projectID != testProject7 {
+		t.Fatalf("reader calls=%d project=%s", reader.calls, reader.projectID)
 	}
 
 	uncomposed := reviewedRoutesRouter(RouterConfig{})
@@ -708,12 +708,12 @@ func TestProductionRouterMountsOnlyExactCurrentProjectInfoPathWhenComposed(t *te
 
 type productionIndexTypesReader struct {
 	calls     int
-	projectID int32
+	projectID objectids.ProjectID
 }
 
 func (reader *productionIndexTypesReader) GetCurrentIndexTypes(_ context.Context, projectID objectids.ProjectID) (indextypesapi.CurrentIndexTypes, error) {
 	reader.calls++
-	reader.projectID = int32(projectID.Int64())
+	reader.projectID = projectID
 	return indextypesapi.CurrentIndexTypes{
 		DocumentTypes: map[string]string{".txt": "text/plain"},
 		ImageTypes:    map[string]string{".png": "image/png"},
@@ -827,8 +827,8 @@ func TestProductionRouterMountsOnlyExactCurrentIndexTypesPathWhenComposed(t *tes
 			}
 		})
 	}
-	if reader.calls != 1 || reader.projectID != 7 {
-		t.Fatalf("reader calls=%d project=%d", reader.calls, reader.projectID)
+	if reader.calls != 1 || reader.projectID != testProject7 {
+		t.Fatalf("reader calls=%d project=%s", reader.calls, reader.projectID)
 	}
 
 	uncomposed := reviewedRoutesRouter(RouterConfig{})
@@ -848,21 +848,20 @@ func TestProductionRouterMountsOnlyExactCurrentIndexTypesPathWhenComposed(t *tes
 
 type productionApplicationSkillsReader struct {
 	calls        int
-	projectID    int32
-	appVersionID int32
+	projectID    objectids.ProjectID
+	appVersionID objectids.ApplicationVersionID
 }
 
 func (reader *productionApplicationSkillsReader) ListCurrentApplicationSkills(_ context.Context, projectID objectids.ProjectID, appVersionID objectids.ApplicationVersionID) ([]applicationskillsapi.CurrentApplicationSkill, error) {
 	reader.calls++
-	reader.projectID = int32(projectID.Int64())
-	reader.appVersionID = int32(appVersionID.Int64())
-	versionID := int32(19)
+	reader.projectID = projectID
+	reader.appVersionID = appVersionID
 	return []applicationskillsapi.CurrentApplicationSkill{
 		{
 			Name:           "deploy",
 			Description:    "Deploy safely",
-			SkillID:        17,
-			VersionID:      new(objectids.SkillVersionIDFromInt64(int64(versionID))),
+			SkillID:        objectids.SkillIDFromTestNumber(17),
+			VersionID:      new(objectids.SkillVersionIDFromTestNumber(19)),
 			VersionName:    "release",
 			VersionMissing: false,
 		},
@@ -1001,9 +1000,9 @@ func TestProductionRouterMountsOnlyExactCurrentApplicationSkillsPathWhenComposed
 			}
 		})
 	}
-	if reader.calls != 1 || reader.projectID != 7 || reader.appVersionID != 31 {
+	if reader.calls != 1 || reader.projectID != testProject7 || reader.appVersionID != objectids.ApplicationVersionIDFromTestNumber(31) {
 		t.Fatalf(
-			"reader calls=%d project=%d app_version=%d",
+			"reader calls=%d project=%s app_version=%s",
 			reader.calls,
 			reader.projectID,
 			reader.appVersionID,

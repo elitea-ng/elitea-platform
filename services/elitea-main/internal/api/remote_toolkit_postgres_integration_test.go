@@ -26,7 +26,7 @@ import (
 type remoteGateTurns struct{}
 
 func (remoteGateTurns) Live(_ context.Context, _ objectids.ProjectID, _ int64, _ localturn.Credential, executionID string) (localturn.LiveTurn, error) {
-	return localturn.LiveTurn{ExecutionID: executionID, ApplicationID: 11, VersionID: 12}, nil
+	return localturn.LiveTurn{ExecutionID: executionID, ApplicationID: objectids.ApplicationIDFromTestNumber(11), VersionID: objectids.ApplicationVersionIDFromTestNumber(12)}, nil
 }
 
 type remoteGateLedger struct{}
@@ -138,7 +138,7 @@ INSERT INTO public.auth_core__token (id, uuid, user_id, name) VALUES (%[1]d, 're
 type remoteGatePlatformAuthorizer struct{}
 
 func (remoteGatePlatformAuthorizer) AuthorizeRemoteTool(_ context.Context, request storage.RemoteToolAuthorization) (storage.RemoteToolGrant, error) {
-	if request.ToolkitID != 0 {
+	if request.ToolkitID.Valid() {
 		return storage.RemoteToolGrant{}, storage.ErrRemoteToolNotInAgent
 	}
 	return storage.RemoteToolGrant{ToolkitType: "mcp_elitea_internal_applications", ToolkitName: "Elitea Applications", PlatformMCP: true}, nil

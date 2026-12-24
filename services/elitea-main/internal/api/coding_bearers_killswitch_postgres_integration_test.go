@@ -102,15 +102,15 @@ func TestTheModelEndpointNamesThePersonAndTheProjectToTheGateway(t *testing.T) {
 		t.Fatalf("status = %d %s", response.Code, response.Body.String())
 	}
 	calls, project, user := f.gateway.take()
-	if calls != 1 || project != strconv.Itoa(codingProjectA) || user != person {
-		t.Fatalf("gateway saw %d calls, project %q user %q; want 1, %d, %s", calls, project, user, codingProjectA, person)
+	if calls != 1 || project != codingProject(codingProjectA).String() || user != person {
+		t.Fatalf("gateway saw %d calls, project %q user %q; want 1, %s, %s", calls, project, user, codingProject(codingProjectA), person)
 	}
 
 	// A project the person does not belong to is never the project of the call.
 	f.exec(`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success) VALUES (9, 'project_9', 1, '{}', true)`)
 	other := probe{method: http.MethodPost, path: "/llm/v1/chat/completions", headers: map[string]string{"X-Project-Id": "9"}, body: `{"model":"m"}`}
 	f.send(bearer(token), other)
-	if _, project, _ := f.gateway.take(); project != strconv.Itoa(codingProjectA) {
+	if _, project, _ := f.gateway.take(); project != codingProject(codingProjectA).String() {
 		t.Fatalf("the gateway was told project %q, want the project of the sign-in", project)
 	}
 
@@ -118,7 +118,7 @@ func TestTheModelEndpointNamesThePersonAndTheProjectToTheGateway(t *testing.T) {
 	// the same person.
 	pat, _ := f.pat("identity", "none")
 	f.send(bearer(pat), request)
-	if calls, project, user := f.gateway.take(); calls != 1 || project != strconv.Itoa(codingProjectA) || user != person {
+	if calls, project, user := f.gateway.take(); calls != 1 || project != codingProject(codingProjectA).String() || user != person {
 		t.Fatalf("personal access token: %d calls, project %q user %q", calls, project, user)
 	}
 }

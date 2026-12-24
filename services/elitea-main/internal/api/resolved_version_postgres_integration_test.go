@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	desktopopsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/desktopops"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
@@ -41,7 +42,7 @@ func TestResolvedVersionCarriesNoSecretOverTheRealFreeze(t *testing.T) {
 	seedCredentialJourneyMember(t, pool)
 	seedResolvedVersionFixture(t, pool)
 
-	configurations, err := runtimecomposition.NewCurrentConfigurationsRuntime(pool, 1, nil)
+	configurations, err := runtimecomposition.NewCurrentConfigurationsRuntime(pool, testProject1, nil)
 	if err != nil {
 		t.Fatalf("compose the Configurations runtime: %v", err)
 	}
@@ -114,8 +115,12 @@ func TestResolvedVersionCarriesNoSecretOverTheRealFreeze(t *testing.T) {
 		t.Fatalf("the seeded toolkit is not in the resolved version: %s", body)
 	}
 	ref, _ := toolkit["toolkit_ref"].(map[string]any)
-	if ref["toolkit_id"] != float64(61) || ref["project_id"] != float64(1) ||
-		ref["ref"] != storage.ClientToolkitRef(storage.ClientVersionIdentity{ProjectID: 1, ApplicationID: 71, VersionID: 81}, 61, "github") {
+	toolkitID := objectids.ToolkitIDFromTestNumber(61)
+	if ref["toolkit_id"] != toolkitID.String() || ref["project_id"] != testProject1.String() ||
+		ref["ref"] != storage.ClientToolkitRef(storage.ClientVersionIdentity{
+			ProjectID: testProject1, ApplicationID: objectids.ApplicationIDFromTestNumber(71),
+			VersionID: objectids.ApplicationVersionIDFromTestNumber(81),
+		}, toolkitID, "github") {
 		t.Fatalf("toolkit_ref = %v", ref)
 	}
 

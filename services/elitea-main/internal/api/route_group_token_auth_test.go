@@ -41,6 +41,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
@@ -50,8 +51,8 @@ import (
 
 type routeGroupProjectResolver struct{}
 
-func (routeGroupProjectResolver) PersonalProjectID(context.Context, string) (int, error) {
-	return 1, nil
+func (routeGroupProjectResolver) PersonalProjectID(context.Context, string) (objectids.ProjectID, error) {
+	return testProject1, nil
 }
 
 func TestEveryRouteGroupAcceptsABearerToken(t *testing.T) {
