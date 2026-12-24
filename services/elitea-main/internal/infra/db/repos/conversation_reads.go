@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 
 	"github.com/google/uuid"
@@ -71,9 +72,9 @@ func (r *ConversationsRepo) MarkConversationRead(ctx context.Context, projectID,
 	var state conversations.ReadState
 	err = pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		// FOR KEY SHARE: a concurrent delete waits, then cascades the marker.
-		var id int64
+		var id objectids.ConversationID
 		var uuid string
-		err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT c.id, COALESCE(c.uuid::text, '') FROM %s.chat_conversations c
+		err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT c.id, c.id::text FROM %s.chat_conversations c
 			WHERE %s AND %s FOR KEY SHARE OF c`, s, identity, visible),
 			append([]any{conversationID}, args...)...).Scan(&id, &uuid)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -117,7 +118,7 @@ func (r *ConversationsRepo) MarkConversationRead(ctx context.Context, projectID,
 			return fmt.Errorf("conversations: read marker: write: %w", err)
 		}
 
-		activity, err := chatactivity.Load(ctx, tx, s, access.ActorID, []int64{id})
+		activity, err := chatactivity.Load(ctx, tx, s, access.ActorID, []objectids.ConversationID{id})
 		if err != nil {
 			return err
 		}

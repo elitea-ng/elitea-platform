@@ -2,6 +2,7 @@ package conversations
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -23,10 +24,10 @@ func annotateActivity(ctx context.Context, pool *pgxpool.Pool, s string, reader 
 	if len(rows) == 0 {
 		return nil
 	}
-	ids := make([]int64, 0, len(rows))
+	ids := make([]objectids.ConversationID, 0, len(rows))
 	for _, row := range rows {
-		if id, ok := row["id"].(int); ok {
-			ids = append(ids, int64(id))
+		if id, ok := row["id"].(objectids.ConversationID); ok {
+			ids = append(ids, id)
 		}
 	}
 	activity, err := chatactivity.Load(ctx, pool, s, reader, ids)
@@ -34,11 +35,11 @@ func annotateActivity(ctx context.Context, pool *pgxpool.Pool, s string, reader 
 		return err
 	}
 	for _, row := range rows {
-		id, ok := row["id"].(int)
+		id, ok := row["id"].(objectids.ConversationID)
 		if !ok {
 			continue
 		}
-		if a, found := activity[int64(id)]; found {
+		if a, found := activity[id]; found {
 			a.Annotate(row)
 		}
 	}

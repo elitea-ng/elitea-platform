@@ -306,16 +306,11 @@ func (h *Handler) writeAttachmentBytes(w http.ResponseWriter, r *http.Request) {
 	// resolveUploadConversationId in
 	// apps/elitea-web/src/widgets/chat-box/ui/hooks/useChatBoxHandlers.helpers.ts).
 	//
-	// A DECIMAL INTEGER IS THE WHOLE TEST, deliberately, rather than "must
-	// parse as a UUID". This route is the only writer of these keys but it is
-	// not the only reader of the parameter — DeleteAttachments derives a key
-	// PREFIX from the same value — and a stricter shape check here would refuse
-	// identifiers that are wrong in some other way with a message about UUIDs
-	// that may not be true. A numeric id is the one wrong value a client
-	// plausibly holds and sends, because it is the identifier every sibling
-	// conversation route accepts.
-	if _, numeric := strconv.ParseUint(conversationID, 10, 64); numeric == nil {
-		apierr.Write(w, apierr.BadRequest("conversation id must be the conversation uuid: a chat attachment is stored as {conversationUUID}/{filename}, and an object keyed by the numeric id cannot be attached to a message"))
+	// A chat attachment is stored as {conversationGUID}/{filename}. Text that is
+	// not a chat GUID (a number, upper case, the nil GUID) names no chat: the
+	// same answer as for a GUID nobody has.
+	if _, ok := objectids.Param[objectids.ConversationID](conversationID); !ok {
+		apierr.Write(w, apierr.NotFound("chat resource not found"))
 		return
 	}
 

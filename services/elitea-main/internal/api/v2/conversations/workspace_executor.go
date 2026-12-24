@@ -46,7 +46,7 @@ func (h *Handler) workspaceExecutor(ctx context.Context, projectID, conversation
 	}
 	var state string
 	err := pool.QueryRow(ctx, `
-SELECT state FROM elitea_runtime.workspace_handoffs WHERE project_id = $1 AND conversation_uuid::text = $2`,
+SELECT state FROM elitea_runtime.workspace_handoffs WHERE project_id = $1 AND conversation_uuid = $2::uuid`,
 		project, conversationUUID).Scan(&state)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		slog.WarnContext(ctx, "conversation: workspace executor unreadable", "project_id", projectID, "err", err)
@@ -56,15 +56,15 @@ SELECT state FROM elitea_runtime.workspace_handoffs WHERE project_id = $1 AND co
 }
 
 // annotateWorkspaceExecutors sets `workspace_executor` on conversation-list
-// rows (each row's "id" is the numeric conversation id). A database without
+// rows (each row's "id" is the conversation GUID). A database without
 // the handoff table, or a failed read, leaves every row `local`: the listing
 // must not fail on the badge.
 func annotateWorkspaceExecutors(ctx context.Context, pool *pgxpool.Pool, schema, projectID string, rows []map[string]any) {
-	ids := make([]int64, 0, len(rows))
+	ids := make([]objectids.ConversationID, 0, len(rows))
 	for _, row := range rows {
 		row["workspace_executor"] = WorkspaceExecutorLocal
-		if id, ok := row["id"].(int); ok {
-			ids = append(ids, int64(id))
+		if id, ok := row["id"].(objectids.ConversationID); ok {
+			ids = append(ids, id)
 		}
 	}
 	project, ok := objectids.Param[objectids.ProjectID](projectID)
@@ -77,16 +77,16 @@ func annotateWorkspaceExecutors(ctx context.Context, pool *pgxpool.Pool, schema,
 	}
 	result, err := pool.Query(ctx, `
 SELECT c.id, h.state FROM `+schema+`.chat_conversations AS c
-JOIN elitea_runtime.workspace_handoffs AS h ON h.project_id = $1 AND h.conversation_uuid = c.uuid
-WHERE c.id = ANY($2::bigint[])`, project, ids)
+JOIN elitea_runtime.workspace_handoffs AS h ON h.project_id = $1 AND h.conversation_uuid = c.id
+WHERE c.id = ANY($2::uuid[])`, project, ids)
 	if err != nil {
 		slog.WarnContext(ctx, "conversations: workspace executors unreadable", "project_id", projectID, "err", err)
 		return
 	}
 	defer result.Close()
-	states := map[int64]string{}
+	states := map[objectids.ConversationID]string{}
 	for result.Next() {
-		var id int64
+		var id objectids.ConversationID
 		var state string
 		if err := result.Scan(&id, &state); err != nil {
 			return
@@ -94,8 +94,8 @@ WHERE c.id = ANY($2::bigint[])`, project, ids)
 		states[id] = state
 	}
 	for _, row := range rows {
-		if id, ok := row["id"].(int); ok {
-			row["workspace_executor"] = WorkspaceExecutorOf(states[int64(id)])
+		if id, ok := row["id"].(objectids.ConversationID); ok {
+			row["workspace_executor"] = WorkspaceExecutorOf(states[id])
 		}
 	}
 }

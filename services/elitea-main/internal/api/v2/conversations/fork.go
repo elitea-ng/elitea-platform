@@ -97,7 +97,7 @@ type ForkRequest struct {
 // ForkResult names the new conversation. MessageUUIDs maps each copied
 // message group's source UUID to its copy's UUID.
 type ForkResult struct {
-	ID           int64
+	ID           objectids.ConversationID
 	UUID         string
 	MessageUUIDs map[string]string
 	// Replayed: the ForkID made this fork before; nothing was copied now
@@ -117,7 +117,7 @@ type ConversationForker interface {
 	ForkConversation(ctx context.Context, projectID, conversationID string, request ForkRequest) (ForkResult, error)
 	// ForkSourceName is the source conversation's name when the caller can
 	// see it under the detail rule; found is false otherwise.
-	ForkSourceName(ctx context.Context, projectID string, sourceID int64) (name string, found bool, err error)
+	ForkSourceName(ctx context.Context, projectID string, sourceID objectids.ConversationID) (name string, found bool, err error)
 }
 
 // forkBodyLimit bounds the request body: short strings and a branch
@@ -194,7 +194,6 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, err)
 		return
 	}
-	forkRowID := result.ID
 	action := "conversation.fork"
 	if request.Mode == ForkModeRewind {
 		action = "conversation.rewind"
@@ -202,10 +201,10 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 	// A replay made nothing: the request is in the trail as a plain API
 	// call, not as a second fork.
 	if !result.Replayed {
-		audit.Annotate(r.Context(), audit.Annotation{Action: action, EntityType: "conversation", EntityID: &forkRowID})
+		audit.Annotate(r.Context(), audit.Annotation{Action: action, EntityType: "conversation", EntityName: result.ID.String()})
 	}
 	if h.events != nil && !result.Replayed {
-		payload := map[string]any{"conversation_id": strconv.FormatInt(result.ID, 10), "name": row["name"], "forked_from": row["forked_from"]}
+		payload := map[string]any{"conversation_id": result.ID.String(), "name": row["name"], "forked_from": row["forked_from"]}
 		if created, ok := row["source"].(string); ok && created == LocalWorkSource {
 			payload["source"] = LocalWorkSource
 		}
@@ -336,7 +335,7 @@ func (h *Handler) copyForkAttachments(ctx context.Context, projectIDText string,
 
 // conversationRow reads one conversation in the listConversations row
 // shape. The caller has already authorized the read.
-func conversationRow(ctx context.Context, pool *pgxpool.Pool, s, projectID string, id int64) (map[string]any, error) {
+func conversationRow(ctx context.Context, pool *pgxpool.Pool, s, projectID string, id objectids.ConversationID) (map[string]any, error) {
 	rows, err := pool.Query(ctx, conversationSelectSQL(s, projectID, false)+` WHERE c.id = $1`, id)
 	if err != nil {
 		return nil, err
@@ -374,14 +373,14 @@ func forkedFrom(meta map[string]any) map[string]any {
 	if !ok {
 		return nil
 	}
-	conversationID, ok := forkID(value["conversation_id"])
+	// The source is named by its GUID; a marker written with a number (an old
+	// fork) names no chat any more and is not shown.
+	conversationID, ok := guidFrom[objectids.ConversationID](value["conversation_id"])
 	if !ok {
 		return nil
 	}
 	out := map[string]any{"conversation_id": conversationID}
-	if text, ok := value["conversation_uuid"].(string); ok && validUUID(text) {
-		out["conversation_uuid"] = text
-	}
+	out["conversation_uuid"] = conversationID.String()
 	if messageID, ok := forkID(value["message_id"]); ok {
 		out["message_id"] = messageID
 		if text, ok := value["message_uuid"].(string); ok && validUUID(text) {
@@ -407,6 +406,16 @@ func forkID(value any) (int64, bool) {
 		return n, err == nil && n > 0
 	}
 	return 0, false
+}
+
+// guidFrom reads a JSON id: the canonical text of a GUID.
+func guidFrom[T ~[16]byte](value any) (T, bool) {
+	text, ok := value.(string)
+	if !ok {
+		var zero T
+		return zero, false
+	}
+	return objectids.Param[T](text)
 }
 
 func validUUID(text string) bool {
@@ -458,7 +467,7 @@ func (h *Handler) annotateForkSource(ctx context.Context, projectID string, ff m
 	if !ok {
 		return
 	}
-	id, _ := ff["conversation_id"].(int64)
+	id, _ := ff["conversation_id"].(objectids.ConversationID)
 	name, found, err := forker.ForkSourceName(ctx, projectID, id)
 	if err == nil && found {
 		ff["name"] = name

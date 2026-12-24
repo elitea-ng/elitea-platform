@@ -1628,8 +1628,8 @@ func defaultEntityProjectID(body map[string]any, projectID string) {
 	if existing, present := entityMeta["project_id"]; present && existing != nil {
 		return
 	}
-	if numeric, err := strconv.Atoi(projectID); err == nil {
-		entityMeta["project_id"] = numeric
+	if project, ok := objectids.Param[objectids.ProjectID](projectID); ok {
+		entityMeta["project_id"] = project.String()
 	}
 }
 

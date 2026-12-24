@@ -8,7 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 
@@ -29,10 +29,10 @@ const abandonedTurnsRead = 64
 // plan's source, fork point and mode, else ErrForkIDReused. The lookup is
 // tenant/0155's partial index.
 func replayFork(ctx context.Context, q forkQuerier, s string, actorID int64, request conversations.ForkRequest, plan forkPlan) (conversations.ForkResult, bool, error) {
-	var id int64
+	var id objectids.ConversationID
 	var forkUUID string
 	var markerBytes []byte
-	err := q.QueryRow(ctx, fmt.Sprintf(`SELECT c.id, c.uuid::text, c.meta->'%[2]s'
+	err := q.QueryRow(ctx, fmt.Sprintf(`SELECT c.id, c.id::text, c.meta->'%[2]s'
 		FROM %[1]s.chat_conversations c
 		WHERE c.author_id = $1 AND (c.meta->'%[2]s'->>'fork_id') IS NOT NULL
 		  AND (c.meta->'%[2]s'->>'fork_id') = $2
@@ -69,7 +69,7 @@ func replayFork(ctx context.Context, q forkQuerier, s string, actorID int64, req
 // the source's transcript order, so the n-th source group of one (created_at,
 // author) pairs with the n-th copy of it. A group added to either side since
 // pairs with nothing and is left out; so is one deleted since.
-func replayedMessageUUIDs(ctx context.Context, q forkQuerier, s string, forkID int64, groups []int64) (map[string]string, error) {
+func replayedMessageUUIDs(ctx context.Context, q forkQuerier, s string, forkID objectids.ConversationID, groups []int64) (map[string]string, error) {
 	out := map[string]string{}
 	if len(groups) == 0 {
 		return out, nil
@@ -112,9 +112,9 @@ func refuseForkWhileHandedOff(ctx context.Context, tx pgx.Tx, projectID string, 
 	if src.source != conversations.LocalWorkSource {
 		return nil
 	}
-	project, err := strconv.ParseInt(projectID, 10, 64)
-	if err != nil {
-		return fmt.Errorf("conversations: fork: project id: %w", err)
+	project, ok := objectids.Param[objectids.ProjectID](projectID)
+	if !ok {
+		return fmt.Errorf("conversations: fork: project id %q is not a GUID", projectID)
 	}
 	var present bool
 	if err := tx.QueryRow(ctx, `SELECT to_regclass('elitea_runtime.workspace_handoffs') IS NOT NULL`).Scan(&present); err != nil {

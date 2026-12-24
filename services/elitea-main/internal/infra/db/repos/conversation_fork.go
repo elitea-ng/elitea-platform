@@ -72,6 +72,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"strings"
 	"time"
@@ -103,7 +104,9 @@ var forkLeafTables = []string{"chat_messages_text", "chat_messages_context", "ch
 
 // forkSource is the source conversation.
 type forkSource struct {
-	id                      int64
+	id objectids.ConversationID
+	// uuid is the same id as text: the chat has one identifier, and the
+	// attachment objects are named by it.
 	uuid                    string
 	name                    string
 	source                  string
@@ -151,6 +154,8 @@ func (r *ConversationsRepo) ForkConversation(ctx context.Context, projectID, con
 	newUUID := request.NewUUID
 	if newUUID == "" {
 		newUUID = uuid.NewString()
+	} else if _, ok := objectids.Param[objectids.ConversationID](newUUID); !ok {
+		return conversations.ForkResult{}, apierr.BadRequest("the new conversation id must be a GUID")
 	}
 	ctx, cancel := context.WithTimeout(ctx, conversationForkTimeout)
 	defer cancel()
@@ -261,9 +266,9 @@ func (r *ConversationsRepo) ForkConversation(ctx context.Context, projectID, con
 	if name == "" {
 		name = defaultForkName(src.name)
 	}
-	var newID int64
+	var newID objectids.ConversationID
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %[1]s.chat_conversations
-		(uuid, name, author_id, is_private, meta, source, instructions, folder_id, attachment_participant_id, created_at)
+		(id, name, author_id, is_private, meta, source, instructions, folder_id, attachment_participant_id, created_at)
 		VALUES ($1::uuid, $2, $3, TRUE, $4::jsonb, $5, $6,
 		        (SELECT f.id FROM %[1]s.chat_conversation_folders f WHERE f.id = $7 AND f.owner_id = $3),
 		        $8, now() AT TIME ZONE 'UTC')
@@ -317,7 +322,7 @@ func readForkPlan(ctx context.Context, q forkQuerier, s, identity string, access
 	visible, args := access.Predicate(s, "c", 2, chatauthority.Detail)
 	var plan forkPlan
 	src := &plan.src
-	err := q.QueryRow(ctx, fmt.Sprintf(`SELECT c.id, c.uuid::text, c.name, COALESCE(c.source, 'elitea'), c.meta,
+	err := q.QueryRow(ctx, fmt.Sprintf(`SELECT c.id, c.id::text, c.name, COALESCE(c.source, 'elitea'), c.meta,
 		c.instructions, c.folder_id, c.attachment_participant_id
 		FROM %s.chat_conversations c WHERE %s AND %s%s`, s, identity, visible, locking),
 		append([]any{conversationID}, args...)...).
@@ -347,7 +352,7 @@ func readForkPlan(ctx context.Context, q forkQuerier, s, identity string, access
 
 // markForkRead writes the forker's read marker of the new conversation, up to
 // its newest copied message group.
-func markForkRead(ctx context.Context, tx pgx.Tx, s string, newID, actorID int64) error {
+func markForkRead(ctx context.Context, tx pgx.Tx, s string, newID objectids.ConversationID, actorID int64) error {
 	var exists bool
 	if err := tx.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, s+".chat_conversation_reads").Scan(&exists); err != nil {
 		return fmt.Errorf("conversations: fork: probe reads: %w", err)
@@ -371,7 +376,7 @@ func markForkRead(ctx context.Context, tx pgx.Tx, s string, newID, actorID int64
 // messages). A group that is streaming or holds a pending pause is
 // ErrForkPointUnsettled. With lock, it is locked FOR KEY SHARE against a
 // delete.
-func resolveForkPoint(ctx context.Context, q forkQuerier, s string, sourceID int64, messageID string, lock bool) (*forkPoint, error) {
+func resolveForkPoint(ctx context.Context, q forkQuerier, s string, sourceID objectids.ConversationID, messageID string, lock bool) (*forkPoint, error) {
 	where := "TRUE ORDER BY g.created_at DESC, g.id DESC LIMIT 1"
 	args := []any{sourceID}
 	if messageID != "" {
@@ -414,7 +419,7 @@ func resolveForkPoint(ctx context.Context, q forkQuerier, s string, sourceID int
 // replies to a copied group or is a swarm child of one, whenever it was
 // written. Such a later group that is still streaming or paused makes the
 // fork point ErrForkPointUnsettled: its answer is not finished.
-func forkGroups(ctx context.Context, q forkQuerier, s string, sourceID int64, point *forkPoint) ([]int64, error) {
+func forkGroups(ctx context.Context, q forkQuerier, s string, sourceID objectids.ConversationID, point *forkPoint) ([]int64, error) {
 	var groups []int64
 	var unsettled bool
 	if err := q.QueryRow(ctx, fmt.Sprintf(`WITH RECURSIVE copied AS (
@@ -534,7 +539,7 @@ func defaultForkName(source string) string {
 // default dummy participant are then made sure of, as Create does. Another
 // member is not mapped (a mapping is access, chatauthority.Predicate); the
 // groups they wrote keep their participant row as the author.
-func forkParticipants(ctx context.Context, tx pgx.Tx, s string, sourceID, newID, actorID int64) error {
+func forkParticipants(ctx context.Context, tx pgx.Tx, s string, sourceID, newID objectids.ConversationID, actorID int64) error {
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`INSERT INTO %[1]s.chat_participant_mapping
 		(conversation_id, participant_id, entity_settings, created_at)
 		SELECT $1, m.participant_id, m.entity_settings, m.created_at
@@ -557,7 +562,7 @@ func forkParticipants(ctx context.Context, tx pgx.Tx, s string, sourceID, newID,
 
 // forkMessages copies the groups, their items, the item payloads and the
 // trace steps. It returns the groups' source-to-copy UUID map.
-func forkMessages(ctx context.Context, tx pgx.Tx, s string, tables map[string][]string, groups []int64, newID int64, sourceUUID, newUUID string) (map[string]string, error) {
+func forkMessages(ctx context.Context, tx pgx.Tx, s string, tables map[string][]string, groups []int64, newID objectids.ConversationID, sourceUUID, newUUID string) (map[string]string, error) {
 	rows, err := tx.Query(ctx, fmt.Sprintf(`WITH src AS MATERIALIZED (
 		  SELECT o.id AS old_id, gen_random_uuid() AS new_uuid, o.ord
 		  FROM unnest($2::integer[]) WITH ORDINALITY AS o(id, ord)
@@ -724,8 +729,8 @@ func scanIDPairs(rows pgx.Rows, err error) ([]int64, []int64, error) {
 
 // ForkSourceName reads the source conversation's name when the caller can
 // see it under the detail rule.
-func (r *ConversationsRepo) ForkSourceName(ctx context.Context, projectID string, sourceID int64) (string, bool, error) {
-	if r.pool == nil || sourceID <= 0 {
+func (r *ConversationsRepo) ForkSourceName(ctx context.Context, projectID string, sourceID objectids.ConversationID) (string, bool, error) {
+	if r.pool == nil || sourceID.IsZero() {
 		return "", false, nil
 	}
 	s, err := tenantSchema(projectID)
