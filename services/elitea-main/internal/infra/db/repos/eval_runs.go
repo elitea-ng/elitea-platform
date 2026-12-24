@@ -822,7 +822,7 @@ func (r *EvalRunsRepo) PendingRuns(ctx context.Context, limit int) ([]evaluation
 // that has no eval_runs table produces a 42P01 per project on every sweep,
 // which is a log full of errors that mean nothing — and during a rolling
 // migration that is EVERY project.
-func (r *EvalRunsRepo) evalProjects(ctx context.Context) ([]int64, error) {
+func (r *EvalRunsRepo) evalProjects(ctx context.Context) ([]objectids.ProjectID, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT schema_name
 		FROM information_schema.schemata
@@ -834,14 +834,16 @@ func (r *EvalRunsRepo) evalProjects(ctx context.Context) ([]int64, error) {
 	}
 	defer rows.Close()
 
-	projects := []int64{}
+	projects := []objectids.ProjectID{}
 	for rows.Next() {
 		var name string
 		if err := rows.Scan(&name); err != nil {
 			return nil, fmt.Errorf("eval runs: project schema scan: %w", err)
 		}
 		if projectID, ok := tenantschema.ProjectID(name); ok {
-			projects = append(projects, projectID)
+			if parsed, ok := objectids.Param[objectids.ProjectID](projectID); ok {
+				projects = append(projects, parsed)
+			}
 		}
 	}
 	return projects, rows.Err()

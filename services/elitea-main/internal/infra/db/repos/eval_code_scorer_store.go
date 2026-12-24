@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -106,16 +105,16 @@ func (s *EvalCodeScorerStore) EnsureScorer(
 		if len(created.Versions) != 1 {
 			return objectids.ApplicationID{}, objectids.ApplicationVersionID{}, errors.New("evaluation: the scorer was created without its version")
 		}
-		createdApp, parseErr := strconv.ParseInt(created.ID, 10, 64)
-		if parseErr == nil {
+		createdApp, okApp := objectids.Param[objectids.ApplicationID](created.ID)
+		if okApp {
 			if _, markErr := tx.Exec(ctx, fmt.Sprintf(
 				`UPDATE %s.applications SET meta = COALESCE(meta, '{}'::jsonb) || jsonb_build_object('system', $1::text) WHERE id = $2`, schema),
 				evalCodeScorerMarker, createdApp); markErr != nil {
 				return objectids.ApplicationID{}, objectids.ApplicationVersionID{}, fmt.Errorf("evaluation: mark the scorer: %w", markErr)
 			}
 		}
-		createdVersion, versionErr := strconv.ParseInt(created.Versions[0].ID, 10, 64)
-		if parseErr != nil || versionErr != nil {
+		createdVersion, okVersion := objectids.Param[objectids.ApplicationVersionID](created.Versions[0].ID)
+		if !okApp || !okVersion {
 			return objectids.ApplicationID{}, objectids.ApplicationVersionID{}, errors.New("evaluation: the scorer's ids could not be read")
 		}
 		if err := tx.Commit(ctx); err != nil {
@@ -141,8 +140,8 @@ func (s *EvalCodeScorerStore) EnsureScorer(
 		if insertErr != nil {
 			return objectids.ApplicationID{}, objectids.ApplicationVersionID{}, fmt.Errorf("evaluation: create the scorer version: %w", insertErr)
 		}
-		parsed, parseErr := strconv.ParseInt(inserted.ID, 10, 64)
-		if parseErr != nil {
+		parsed, okParsed := objectids.Param[objectids.ApplicationVersionID](inserted.ID)
+		if !okParsed {
 			return objectids.ApplicationID{}, objectids.ApplicationVersionID{}, errors.New("evaluation: the scorer version's id could not be read")
 		}
 		versionID = parsed

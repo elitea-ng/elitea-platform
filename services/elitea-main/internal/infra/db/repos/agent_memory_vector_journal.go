@@ -118,7 +118,7 @@ func (j *AgentMemoryVectorJournal) Complete(ctx context.Context, jobs []agentmem
 	projects, entries, generations := splitJobs(jobs)
 	_, err := j.pool.Exec(ctx, `
 DELETE FROM centry.agent_memory_vector_journal AS journal
-USING unnest($1::bigint[], $2::bigint[], $3::bigint[]) AS done(project_id, entry_id, generation)
+USING unnest($1::uuid[], $2::bigint[], $3::bigint[]) AS done(project_id, entry_id, generation)
 WHERE journal.project_id = done.project_id AND journal.entry_id = done.entry_id
   AND journal.generation = done.generation`, projects, entries, generations)
 	if err != nil {
@@ -137,7 +137,7 @@ func (j *AgentMemoryVectorJournal) Fail(ctx context.Context, jobs []agentmemoryv
 	_, err := j.pool.Exec(ctx, `
 UPDATE centry.agent_memory_vector_journal AS journal
 SET last_error = $4, claimed_until = NULL, next_attempt_at = now() + make_interval(secs => $5)
-FROM unnest($1::bigint[], $2::bigint[], $3::bigint[]) AS failed(project_id, entry_id, generation)
+FROM unnest($1::uuid[], $2::bigint[], $3::bigint[]) AS failed(project_id, entry_id, generation)
 WHERE journal.project_id = failed.project_id AND journal.entry_id = failed.entry_id
   AND journal.generation = failed.generation`, projects, entries, generations, class, backoff.Seconds())
 	if err != nil {
@@ -189,8 +189,8 @@ SET generation = journal.generation + 1, attempts = 0, last_error = NULL,
 	return nil
 }
 
-func splitJobs(jobs []agentmemoryvector.Job) (projects, entries, generations []int64) {
-	projects = make([]int64, len(jobs))
+func splitJobs(jobs []agentmemoryvector.Job) (projects []objectids.ProjectID, entries, generations []int64) {
+	projects = make([]objectids.ProjectID, len(jobs))
 	entries = make([]int64, len(jobs))
 	generations = make([]int64, len(jobs))
 	for i, job := range jobs {

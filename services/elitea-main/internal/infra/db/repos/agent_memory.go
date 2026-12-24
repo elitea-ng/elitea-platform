@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"math"
 	"slices"
 	"strconv"
 	"time"
@@ -85,7 +84,7 @@ func (s *AgentMemory) WithActiveLimit(limit int) *AgentMemory {
 // project is personal and whether the conversation is tainted, and the
 // frozen input (for the version's memory block).
 const agentMemoryRunSQL = `
-SELECT COALESCE(a.application_id, 0), j.actor_id, a.client_stream_id, a.client_message_id,
+SELECT COALESCE(a.application_id, '00000000-0000-0000-0000-000000000000'::uuid), j.actor_id, a.client_stream_id, a.client_message_id,
        j.trigger_origin,
        EXISTS (SELECT 1 FROM elitea_runtime.run_chain_links AS link
                WHERE link.execution_id = j.execution_id AND link.kind <> 'root')
@@ -355,7 +354,7 @@ func resolveReachableNestedVersion(
 		for id := range appIDSet {
 			appIDs = append(appIDs, id)
 		}
-		slices.Sort(appIDs)
+		slices.SortFunc(appIDs, objectids.ApplicationID.Compare)
 		var retired map[objectids.ApplicationID]bool
 		if deps.retiredIDs != nil {
 			retired, err = deps.retiredIDs(ctx, projectID, appIDs)
@@ -430,8 +429,8 @@ func (s *AgentMemory) readNestedMemoryVersionsBatch(
 	if err != nil {
 		return nil, err
 	}
-	appIDs := make([]int32, 0, len(pairs))
-	verIDs := make([]int32, 0, len(pairs))
+	appIDs := make([]objectids.ApplicationID, 0, len(pairs))
+	verIDs := make([]objectids.ApplicationVersionID, 0, len(pairs))
 	for _, pair := range pairs {
 		appKey, okApp := currentAgentDatabaseID(pair.ApplicationID)
 		verKey, okVer := currentAgentDatabaseID(pair.VersionID)
@@ -445,8 +444,8 @@ func (s *AgentMemory) readNestedMemoryVersionsBatch(
 		return nil, nil
 	}
 	rows, err := s.pool.Query(ctx, fmt.Sprintf(`
-SELECT av.application_id::bigint,
-       av.id::bigint,
+SELECT av.application_id,
+       av.id,
        COALESCE(av.agent_type, ''),
        COALESCE(NULLIF(av.meta::jsonb, 'null'::jsonb), '{}'::jsonb)::text,
        COALESCE((
@@ -465,7 +464,7 @@ SELECT av.application_id::bigint,
              AND tool.type = 'application'
        ), '[]'::jsonb)::text
 FROM %[1]s.application_versions AS av
-JOIN unnest($1::integer[], $2::integer[]) AS req(application_id, version_id)
+JOIN unnest($1::uuid[], $2::uuid[]) AS req(application_id, version_id)
   ON av.application_id = req.application_id
  AND av.id = req.version_id`, schema), appIDs, verIDs)
 	if err != nil {
@@ -518,20 +517,20 @@ func nestedApplicationChildren(rawTools json.RawMessage, projectID objectids.Pro
 			continue
 		}
 		if rawTopProject, hasTop := entry["project_id"]; hasTop && rawTopProject != nil {
-			topProject, ok := canonicalPositiveJSONInt64(rawTopProject)
+			topProject, ok := canonicalJSONID[objectids.ProjectID](rawTopProject)
 			if !ok || topProject != projectID {
 				continue
 			}
 		}
 		if rawSettingsProject, hasSettings := settings["project_id"]; hasSettings && rawSettingsProject != nil {
-			settingsProject, ok := canonicalPositiveJSONInt64(rawSettingsProject)
+			settingsProject, ok := canonicalJSONID[objectids.ProjectID](rawSettingsProject)
 			if !ok || settingsProject != projectID {
 				continue
 			}
 		}
-		appID, okApp := canonicalPositiveJSONInt64(settings["application_id"])
-		verID, okVer := canonicalPositiveJSONInt64(settings["application_version_id"])
-		if !okApp || !okVer || appID > math.MaxInt32 || verID > math.MaxInt32 {
+		appID, okApp := canonicalJSONID[objectids.ApplicationID](settings["application_id"])
+		verID, okVer := canonicalJSONID[objectids.ApplicationVersionID](settings["application_version_id"])
+		if !okApp || !okVer {
 			continue
 		}
 		out = append(out, nestedPair{ApplicationID: appID, VersionID: verID})
@@ -539,26 +538,16 @@ func nestedApplicationChildren(rawTools json.RawMessage, projectID objectids.Pro
 	return out
 }
 
-// canonicalPositiveJSONInt64 accepts only canonical base-10 positive JSON
-// integers (`^[1-9][0-9]{0,18}$`), matching Rust's `Value::as_u64` positive
-// integer check (snapshot.rs) and rejecting floats, leading zeros, whitespace,
-// strings, and non-positive values (FU-353-01).
-func canonicalPositiveJSONInt64(raw any) (int64, bool) {
-	num, ok := raw.(json.Number)
+// canonicalJSONID accepts only a JSON string that is the canonical GUID of an
+// object (lower case, 36 characters, not the nil GUID) and rejects numbers and
+// every other form, so a mismatched id fails closed (FU-353-01).
+func canonicalJSONID[T ~[16]byte](raw any) (T, bool) {
+	text, ok := raw.(string)
 	if !ok {
-		return 0, false
+		var none T
+		return none, false
 	}
-	s := num.String()
-	if len(s) == 0 || len(s) > 19 || s[0] < '1' || s[0] > '9' {
-		return 0, false
-	}
-	for i := 1; i < len(s); i++ {
-		if s[i] < '0' || s[i] > '9' {
-			return 0, false
-		}
-	}
-	parsed, err := strconv.ParseInt(s, 10, 64)
-	return parsed, err == nil && parsed > 0
+	return objectids.Param[T](text)
 }
 
 // validateNestedMemoryTargetActor enforces fail-closed preconditions before
@@ -670,7 +659,7 @@ func (s *AgentMemory) personalRecallInConversation(ctx context.Context, projectI
 SELECT EXISTS (
     SELECT 1 FROM %[1]s.chat_message_group AS message
     JOIN %[1]s.chat_conversations AS conversation ON conversation.id = message.conversation_id
-    WHERE conversation.uuid = $1::uuid
+    WHERE conversation.id = $1::uuid
       AND COALESCE((message.meta ->> 'memories_used') ~ '^[1-9][0-9]*$', false))`, schema), conversationUUID).Scan(&recalled)
 	if err != nil {
 		return false, fmt.Errorf("agent memory: read the conversation's personal recall: %w", err)
@@ -776,7 +765,7 @@ FROM %[1]s.chat_conversations AS conversation
 JOIN %[1]s.chat_participant_mapping AS mapping ON mapping.conversation_id = conversation.id
 JOIN %[1]s.chat_participants AS participant
   ON participant.id = mapping.participant_id AND participant.entity_name = 'user'
-WHERE conversation.uuid = $1::uuid
+WHERE conversation.id = $1::uuid
   AND participant.entity_meta ->> 'id' ~ '^[1-9][0-9]{0,9}$'`, schema), conversationUUID)
 	if err != nil {
 		return nil, fmt.Errorf("agent memory: read the conversation's people: %w", err)

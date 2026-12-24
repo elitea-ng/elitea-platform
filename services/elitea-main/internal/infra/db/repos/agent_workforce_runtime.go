@@ -143,7 +143,7 @@ var errOpenProposal = errors.New("agent workforce: an open proposal exists")
 
 // hiredBy reports whether target proposed (hired) the proposer: an
 // agent_proposals row of target that became the proposer.
-func hiredBy(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, target, proposer int64) (bool, error) {
+func hiredBy(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, target, proposer objectids.ApplicationID) (bool, error) {
 	exists, err := relationExists(ctx, tx, "elitea_lifecycle.agent_proposals")
 	if err != nil || !exists {
 		return false, err
@@ -191,7 +191,7 @@ func retiredAgents(ctx context.Context, q lifecycleQuerier, projectID objectids.
 	}
 	rows, err := q.Query(ctx, `
 SELECT application_id FROM elitea_lifecycle.agent_registry
-WHERE tenant_project_id = $1 AND application_id = ANY($2::bigint[]) AND lifecycle_state <> 'active'`,
+WHERE tenant_project_id = $1 AND application_id = ANY($2) AND lifecycle_state <> 'active'`,
 		projectID, applicationIDs)
 	if err != nil {
 		return nil, fmt.Errorf("agent workforce: read the retired agents: %w", err)

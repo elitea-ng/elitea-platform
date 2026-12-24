@@ -162,14 +162,14 @@ func (s *ReleaseGates) DeleteSuite(ctx context.Context, tenantProjectID objectid
 
 // DatasetApplication answers the agent of a dataset (nil for a
 // project-wide dataset).
-func (s *ReleaseGates) DatasetApplication(ctx context.Context, tenantProjectID objectids.ProjectID, datasetID int64) (*int64, error) {
+func (s *ReleaseGates) DatasetApplication(ctx context.Context, tenantProjectID objectids.ProjectID, datasetID int64) (*objectids.ApplicationID, error) {
 	schema, err := tenantSchema(tenantProjectID.String())
 	if err != nil {
 		return nil, err
 	}
-	var owner *int64
+	var owner *objectids.ApplicationID
 	err = s.pool.QueryRow(ctx, fmt.Sprintf(
-		`SELECT application_id::bigint FROM %s.eval_datasets WHERE id = $1`, schema), datasetID).Scan(&owner)
+		`SELECT application_id FROM %s.eval_datasets WHERE id = $1`, schema), datasetID).Scan(&owner)
 	if errors.Is(err, pgx.ErrNoRows) || missingRelation(err) {
 		return nil, releasegate.ErrDatasetNotFound
 	}
@@ -180,19 +180,19 @@ func (s *ReleaseGates) DatasetApplication(ctx context.Context, tenantProjectID o
 }
 
 // VersionApplication answers the agent of a version.
-func (s *ReleaseGates) VersionApplication(ctx context.Context, tenantProjectID objectids.ProjectID, versionID objectids.ApplicationVersionID) (int64, error) {
+func (s *ReleaseGates) VersionApplication(ctx context.Context, tenantProjectID objectids.ProjectID, versionID objectids.ApplicationVersionID) (objectids.ApplicationID, error) {
 	schema, err := tenantSchema(tenantProjectID.String())
 	if err != nil {
-		return 0, err
+		return objectids.ApplicationID{}, err
 	}
-	var owner int64
+	var owner objectids.ApplicationID
 	err = s.pool.QueryRow(ctx, fmt.Sprintf(
-		`SELECT application_id::bigint FROM %s.application_versions WHERE id = $1`, schema), versionID).Scan(&owner)
+		`SELECT application_id FROM %s.application_versions WHERE id = $1`, schema), versionID).Scan(&owner)
 	if errors.Is(err, pgx.ErrNoRows) || missingRelation(err) {
-		return 0, releasegate.ErrVersionNotFound
+		return objectids.ApplicationID{}, releasegate.ErrVersionNotFound
 	}
 	if err != nil {
-		return 0, fmt.Errorf("release gates: read version: %w", err)
+		return objectids.ApplicationID{}, fmt.Errorf("release gates: read version: %w", err)
 	}
 	return owner, nil
 }
@@ -297,7 +297,7 @@ func (s *ReleaseGates) CreateGate(ctx context.Context, gate releasegate.GateResu
 // than 23 hours is never a due one.
 func refuseSecondScheduledGate(ctx context.Context, tx pgx.Tx, gate releasegate.GateResult) error {
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended(
-		format('elitea_lifecycle.release_gates:%s:%s', $1::bigint, $2::bigint), 0))`,
+		format('elitea_lifecycle.release_gates:%s:%s', $1::uuid, $2::uuid), 0))`,
 		gate.TenantProjectID, gate.ApplicationID); err != nil {
 		return err
 	}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -266,7 +265,7 @@ func (r *EvalDatasetsRepo) AddCaseFromTurn(
 				evalConversationKind(evaluation.CaseTurnKindRuns, 3, 4) + ")",
 		}
 		if applicationID != nil {
-			args = append(args, strconv.FormatInt(applicationID.Int64(), 10))
+			args = append(args, applicationID.String())
 			where = append(where, fmt.Sprintf(`agent.entity_meta ->> 'id' = $%d`, len(args)))
 		}
 		var question, answer string

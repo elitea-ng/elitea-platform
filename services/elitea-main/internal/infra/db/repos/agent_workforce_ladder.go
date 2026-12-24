@@ -453,7 +453,7 @@ DELETE FROM %[1]s.entity_tool_mapping AS mapping
 USING %[1]s.elitea_tools AS tool
 WHERE tool.id = mapping.tool_id AND mapping.entity_version_id = $1 AND mapping.entity_type IN ('agent', 'application')
   AND tool.type <> 'application'
-  AND (mapping.tool_id = ANY($2::bigint[])
+  AND (mapping.tool_id = ANY($2)
        OR (cardinality($3::text[]) > 0 AND NOT (lower(tool.type) = ANY($3::text[]))))
 RETURNING mapping.tool_id`, schema), versionID, narrowing.RemoveToolkitIDs, ceiling)
 	if err != nil {
@@ -468,7 +468,7 @@ RETURNING mapping.tool_id`, schema), versionID, narrowing.RemoveToolkitIDs, ceil
 		}
 		detached = append(detached, id)
 	}
-	slices.Sort(detached)
+	slices.SortFunc(detached, objectids.ToolkitID.Compare)
 	return slices.Compact(detached), rows.Err()
 }
 
@@ -591,8 +591,8 @@ type snapshotTwins struct {
 }
 
 type snapshotVersion struct {
-	ID     int64  `json:"id"`
-	Status string `json:"status"`
+	ID     objectids.ApplicationVersionID `json:"id"`
+	Status string                         `json:"status"`
 }
 
 type snapshotRoster struct {
@@ -657,7 +657,7 @@ SELECT COALESCE((SELECT release_id FROM elitea_lifecycle.application_release_hea
 	}
 	if err := collect(ctx, tx, `
 SELECT id FROM elitea_lifecycle.application_releases
-WHERE tenant_project_id = $1 AND application_version_id = ANY($2::bigint[]) AND state = 'published'`,
+WHERE tenant_project_id = $1 AND application_version_id = ANY($2) AND state = 'published'`,
 		[]any{agent.ProjectID, versionIDs}, func(rows pgx.Rows) error {
 			var id int64
 			if err := rows.Scan(&id); err != nil {
@@ -842,7 +842,7 @@ SELECT EXISTS (SELECT 1 FROM information_schema.columns
 	}
 	var twins snapshotTwins
 	if err := collect(ctx, tx, fmt.Sprintf(`
-DELETE FROM %s.application_versions AS v WHERE v.shared_owner_id = $1 AND v.shared_id = ANY($2::bigint[])
+DELETE FROM %s.application_versions AS v WHERE v.shared_owner_id = $1 AND v.shared_id = ANY($2)
 RETURNING to_jsonb(v)::text`, schema), []any{projectID, versionIDs}, func(rows pgx.Rows) error {
 		var row string
 		if err := rows.Scan(&row); err != nil {
@@ -1296,7 +1296,7 @@ JOIN %[1]s.entity_tool_mapping AS mapping ON mapping.tool_id = tool.id AND mappi
 JOIN %[1]s.application_versions AS version ON version.id = mapping.entity_version_id
 JOIN %[1]s.applications AS parent ON parent.id = version.application_id
 WHERE tool.type = 'application' AND tool.settings ->> 'application_id' = $1 AND parent.id <> $2
-ORDER BY parent.id`, schema), app, applicationID)
+ORDER BY parent.name, parent.id`, schema), app, applicationID)
 	if err != nil {
 		return WorkforceImpact{}, fmt.Errorf("agent workforce: read the nesting agents: %w", err)
 	}
@@ -1321,7 +1321,7 @@ SELECT team.id, team.name, COALESCE(team.lead_position = member.position, false)
 FROM elitea_chat.agent_team_members AS member
 JOIN elitea_chat.agent_teams AS team ON team.id = member.team_id
 WHERE member.agent_project_id = $1 AND member.application_id = $2
-ORDER BY team.id`, projectID, applicationID)
+ORDER BY team.name, team.id`, projectID, applicationID)
 	if err != nil {
 		return WorkforceImpact{}, fmt.Errorf("agent workforce: read the saved teams: %w", err)
 	}

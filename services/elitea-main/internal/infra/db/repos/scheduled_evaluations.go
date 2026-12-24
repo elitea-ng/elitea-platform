@@ -107,7 +107,7 @@ func (s *ScheduledEvaluations) Candidates(ctx context.Context, attemptedBefore t
 func scanScheduledCandidate(row pgx.CollectableRow) (scheduledeval.Candidate, error) {
 	var candidate scheduledeval.Candidate
 	var seenVersion, scoredVersion *objectids.ApplicationVersionID
-	var releaseVersion *int64
+	var releaseVersion *objectids.ApplicationVersionID
 	var seenDigest, scoredDigest []byte
 	var seenAt *time.Time
 	var release scheduledeval.Version

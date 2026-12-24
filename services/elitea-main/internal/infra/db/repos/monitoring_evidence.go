@@ -29,8 +29,9 @@ const (
 // first). groupColumn is "conversation_id" (ids are conversations) or "id"
 // (ids are message groups, a question and the response that answers it). The
 // score and the references stay. A project without the monitoring tables has
-// nothing to erase.
-func eraseMonitoringText(ctx context.Context, tx pgx.Tx, projectID, groupColumn string, ids []int64) error {
+// nothing to erase. ids is the bind value of ANY($1): a []objectids.ConversationID
+// for "conversation_id", the message group numbers for "id".
+func eraseMonitoringText(ctx context.Context, tx pgx.Tx, projectID, groupColumn string, ids any) error {
 	s := schema(projectID)
 	var present bool
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT to_regclass('%s.monitoring_turn_results') IS NOT NULL`, s)).Scan(&present); err != nil {
@@ -102,7 +103,7 @@ var (
 
 // Projects lists the projects whose tenant schema holds the monitoring result
 // table, in id order.
-func (m *MonitoringEvidence) Projects(ctx context.Context) ([]int64, error) {
+func (m *MonitoringEvidence) Projects(ctx context.Context) ([]objectids.ProjectID, error) {
 	rows, err := m.pool.Query(ctx, `
 SELECT `+tenantschema.SQLProjectID("namespace.nspname")+`
 FROM pg_class AS relation
@@ -114,9 +115,9 @@ ORDER BY 1`)
 		return nil, err
 	}
 	defer rows.Close()
-	var out []int64
+	var out []objectids.ProjectID
 	for rows.Next() {
-		var id int64
+		var id objectids.ProjectID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}

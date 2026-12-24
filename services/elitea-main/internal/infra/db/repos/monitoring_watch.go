@@ -474,8 +474,8 @@ ORDER BY tenant_project_id, updated_at DESC, application_id DESC`)
 	}
 	defer rows.Close()
 	// Rows come newest first within a project.
-	byProject := map[int64][]agentmonitoring.Target{}
-	var order []int64
+	byProject := map[objectids.ProjectID][]agentmonitoring.Target{}
+	var order []objectids.ProjectID
 	for rows.Next() {
 		var t agentmonitoring.Target
 		if err := rows.Scan(&t.ProjectID, &t.ApplicationID, &t.Mode, &t.Actor); err != nil {
@@ -493,7 +493,7 @@ ORDER BY tenant_project_id, updated_at DESC, application_id DESC`)
 	var out []agentmonitoring.Target
 	for _, project := range order {
 		saved := byProject[project]
-		ids := make([]int64, 0, len(saved))
+		ids := make([]objectids.ApplicationID, 0, len(saved))
 		for _, t := range saved {
 			ids = append(ids, t.ApplicationID)
 		}
@@ -526,7 +526,7 @@ ORDER BY tenant_project_id, updated_at DESC, application_id DESC`)
 			live[i].Actor = actor
 			live[i].Fallbacks = fallbacks
 		}
-		sort.Slice(live, func(i, j int) bool { return live[i].ApplicationID < live[j].ApplicationID })
+		sort.Slice(live, func(i, j int) bool { return live[i].ApplicationID.Compare(live[j].ApplicationID) < 0 })
 		out = append(out, live...)
 	}
 	return out, nil
@@ -536,7 +536,7 @@ ORDER BY tenant_project_id, updated_at DESC, application_id DESC`)
 // the person: the rule of ListWatchedFor and the rest of the platform
 // (foldervisibility), asked once for the whole project. A project with no
 // folder access projection, or without the tables, hides nothing.
-func (m *MonitoringWatch) HiddenAgents(ctx context.Context, projectID objectids.ProjectID, userID int64) (map[int64]bool, error) {
+func (m *MonitoringWatch) HiddenAgents(ctx context.Context, projectID objectids.ProjectID, userID int64) (map[objectids.ApplicationID]bool, error) {
 	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return nil, err
@@ -545,11 +545,11 @@ func (m *MonitoringWatch) HiddenAgents(ctx context.Context, projectID objectids.
 	if err != nil {
 		return nil, fmt.Errorf("monitoring watch: folder access: %w", err)
 	}
-	hidden := map[int64]bool{}
+	hidden := map[objectids.ApplicationID]bool{}
 	if !access.FolderRestrictions {
 		return hidden, nil
 	}
-	rows, err := m.pool.Query(ctx, fmt.Sprintf(`SELECT a.id::bigint FROM %[1]s.applications AS a
+	rows, err := m.pool.Query(ctx, fmt.Sprintf(`SELECT a.id FROM %[1]s.applications AS a
 WHERE a.id IN (SELECT application_id FROM elitea_lifecycle.monitored_agents WHERE tenant_project_id = $1)
   AND NOT (%[2]s)`, schema, foldervisibility.ExclusionSQL(schema, "a.id", "$2", "$3")),
 		projectID, []string{"agent", "pipeline"}, userID)
@@ -558,7 +558,7 @@ WHERE a.id IN (SELECT application_id FROM elitea_lifecycle.monitored_agents WHER
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var id int64
+		var id objectids.ApplicationID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
@@ -569,13 +569,13 @@ WHERE a.id IN (SELECT application_id FROM elitea_lifecycle.monitored_agents WHER
 
 // existingApplications answers which of the ids are applications of the project.
 // A project whose schema or table is gone has none.
-func (m *MonitoringWatch) existingApplications(ctx context.Context, projectID objectids.ProjectID, ids []int64) (map[int64]bool, error) {
+func (m *MonitoringWatch) existingApplications(ctx context.Context, projectID objectids.ProjectID, ids []objectids.ApplicationID) (map[objectids.ApplicationID]bool, error) {
 	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return nil, err
 	}
-	found := map[int64]bool{}
-	rows, err := m.pool.Query(ctx, fmt.Sprintf(`SELECT id::bigint FROM %s.applications WHERE id = ANY($1::int[])`, schema), ids)
+	found := map[objectids.ApplicationID]bool{}
+	rows, err := m.pool.Query(ctx, fmt.Sprintf(`SELECT id FROM %s.applications WHERE id = ANY($1)`, schema), ids)
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if undefinedTable(err) || (errors.As(err, &pgErr) && pgErr.Code == "3F000") {
@@ -585,7 +585,7 @@ func (m *MonitoringWatch) existingApplications(ctx context.Context, projectID ob
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var id int64
+		var id objectids.ApplicationID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
@@ -599,8 +599,8 @@ var _ agentmonitoring.Roster = (*MonitoringWatch)(nil)
 // RecentRuns returns, per agent, its newest monitoring runs (at most limit),
 // newest first. Figures and codes only. A project without the monitoring
 // tables has no runs.
-func (m *MonitoringWatch) RecentRuns(ctx context.Context, tenantProjectID objectids.ProjectID, applicationIDs []objectids.ApplicationID, limit int) (map[int64][]agentmonitoring.RunSummary, error) {
-	out := map[int64][]agentmonitoring.RunSummary{}
+func (m *MonitoringWatch) RecentRuns(ctx context.Context, tenantProjectID objectids.ProjectID, applicationIDs []objectids.ApplicationID, limit int) (map[objectids.ApplicationID][]agentmonitoring.RunSummary, error) {
+	out := map[objectids.ApplicationID][]agentmonitoring.RunSummary{}
 	if len(applicationIDs) == 0 {
 		return out, nil
 	}
@@ -613,7 +613,7 @@ SELECT application_id, id, mode, trigger, status, outcome, headline_score, judge
        fallback, reason, error_code, finished_at, created_at
 FROM (SELECT r.*, row_number() OVER (PARTITION BY r.application_id ORDER BY r.id DESC) AS rn
       FROM %s.monitoring_runs AS r
-      WHERE r.application_id = ANY($1::int[])) AS ranked
+      WHERE r.application_id = ANY($1)) AS ranked
 WHERE rn <= $2
 ORDER BY application_id, id DESC`, schema), applicationIDs, limit)
 	if err != nil {

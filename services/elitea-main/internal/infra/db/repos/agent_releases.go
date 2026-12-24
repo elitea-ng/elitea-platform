@@ -228,7 +228,7 @@ INSERT INTO elitea_lifecycle.application_releases
 VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9)
 ON CONFLICT (tenant_project_id, definition_digest) DO NOTHING
 RETURNING id`,
-			request.ProjectID, request.ApplicationID, request.VersionID, nullablePositive(request.SourceVersionID),
+			request.ProjectID, request.ApplicationID, request.VersionID, nullableID(request.SourceVersionID),
 			request.Name, digest[:], string(encodedDefinition), string(encodedPins), nullablePositive(request.ActorID),
 		).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -500,7 +500,7 @@ ORDER BY elitea_title`, schemaName), projectID, titles, sharedOnly)
 // releaseColumns is the projection of one release row; `r` is the release,
 // `h` the application's head row (LEFT JOIN).
 const releaseColumns = `r.id, r.tenant_project_id, r.application_id, r.application_version_id,
-	COALESCE(r.source_version_id, 0), r.name, r.definition_digest, r.state,
+	COALESCE(r.source_version_id, '00000000-0000-0000-0000-000000000000'::uuid), r.name, r.definition_digest, r.state,
 	COALESCE(r.published_by, 0), r.created_at, r.withdrawn_at, COALESCE(r.withdrawn_by, 0),
 	(h.release_id IS NOT NULL)`
 
@@ -622,12 +622,12 @@ func withdrawVersions(ctx context.Context, tx sqlExecutor, projectID objectids.P
 	rows, err := tx.Query(ctx, `
 UPDATE elitea_lifecycle.application_releases
 SET state = 'withdrawn', withdrawn_at = clock_timestamp(), withdrawn_by = $3
-WHERE tenant_project_id = $1 AND application_version_id = ANY($2::bigint[]) AND state = 'published'
+WHERE tenant_project_id = $1 AND application_version_id = ANY($2) AND state = 'published'
 RETURNING application_id`, projectID, versionIDs, nullablePositive(actorID))
 	if err != nil {
 		return fmt.Errorf("agent releases: withdraw: %w", err)
 	}
-	applications := map[int64]bool{}
+	applications := map[objectids.ApplicationID]bool{}
 	for rows.Next() {
 		var application objectids.ApplicationID
 		if err := rows.Scan(&application); err != nil {
@@ -1079,7 +1079,7 @@ func verifyReleasePins(ctx context.Context, tx sqlExecutor, publicProjectID func
 	if err != nil {
 		return err
 	}
-	ids := make([]int64, 0, len(pins))
+	ids := make([]objectids.ToolkitID, 0, len(pins))
 	var titles []string
 	for _, pin := range pins {
 		ids = append(ids, pin.ToolkitID)
@@ -1139,17 +1139,17 @@ func verifyReleasePins(ctx context.Context, tx sqlExecutor, publicProjectID func
 
 // readToolkitSettings reads the stored settings of the toolkit rows ids
 // name, in one statement. A row that is gone is absent from the answer.
-func readToolkitSettings(ctx context.Context, tx sqlExecutor, schemaName string, ids []int64) (map[int64]string, error) {
+func readToolkitSettings(ctx context.Context, tx sqlExecutor, schemaName string, ids []objectids.ToolkitID) (map[objectids.ToolkitID]string, error) {
 	rows, err := tx.Query(ctx, fmt.Sprintf(`
-SELECT id, COALESCE(settings::text, 'null') FROM %s.elitea_tools WHERE id = ANY($1::bigint[])`, schemaName), ids)
+SELECT id, COALESCE(settings::text, 'null') FROM %s.elitea_tools WHERE id = ANY($1)`, schemaName), ids)
 	if err != nil {
 		return nil, fmt.Errorf("agent releases: read the pinned toolkits: %w", err)
 	}
 	defer rows.Close()
-	settings := make(map[int64]string, len(ids))
+	settings := make(map[objectids.ToolkitID]string, len(ids))
 	for rows.Next() {
 		var (
-			id    int64
+			id    objectids.ToolkitID
 			value string
 		)
 		if err := rows.Scan(&id, &value); err != nil {
@@ -1171,6 +1171,14 @@ func projectStoredSettings(stored []byte, selected json.RawMessage) (any, error)
 		return decodeNumbersValue(stored)
 	}
 	return agentrelease.ProjectSettings(object, selected)
+}
+
+// nullableID is the id as a statement argument: the zero id is NULL.
+func nullableID[T interface{ Valid() bool }](value T) any {
+	if !value.Valid() {
+		return nil
+	}
+	return value
 }
 
 func nullablePositive(value int64) any {

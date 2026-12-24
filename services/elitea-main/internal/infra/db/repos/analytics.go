@@ -127,6 +127,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/analytics"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
@@ -670,7 +671,7 @@ WITH attributed AS (
       ON author.id = g.author_participant_id
      AND author.entity_name = 'application'
     WHERE g.task_id IN (SELECT execution_id FROM attributed)
-      AND author.entity_meta ->> 'id' ~ '^[1-9][0-9]*$'
+      AND author.entity_meta ->> 'id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
     ORDER BY g.task_id, g.id
 )
 SELECT agent.application_id,
@@ -686,7 +687,7 @@ SELECT agent.application_id,
 FROM agent
 JOIN attributed ON attributed.execution_id = agent.execution_id
 LEFT JOIN ` + schema + `.applications AS app
-       ON app.id = agent.application_id::integer
+       ON app.id = agent.application_id::uuid
 GROUP BY agent.application_id, coalesce(app.name, '')
 ORDER BY sum(attributed.requests) DESC, agent.application_id ASC
 LIMIT $4`
