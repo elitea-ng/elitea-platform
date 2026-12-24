@@ -8,11 +8,11 @@ import (
 )
 
 // Watch proves the fence every Bounds.WatchEvery until stop is called or ctx
-// ends. A writer that is found, or a proof that the extra function fails, goes
-// to alarm at once and ends the watch. A proof that cannot be made (the API of
-// the platform does not answer) is tolerated a few times in a row, because a
-// blink must not return a platform; it is not tolerated for long, because an
-// unproven fence is an open fence.
+// ends. A writer that is found, or an extra proof that reads a broken guard
+// (ErrGuardBroken), goes to alarm at once and ends the watch. A proof that cannot
+// be made (the API of the platform does not answer, the database blinks) is
+// tolerated a few times in a row, because a blink must not return a platform; it
+// is not tolerated for long, because an unproven fence is an open fence.
 func (f *fence) Watch(ctx context.Context, env Env, extra ProofFunc, alarm func(error)) (stop func()) {
 	wctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
@@ -49,16 +49,29 @@ func (f *fence) Watch(ctx context.Context, env Env, extra ProofFunc, alarm func(
 				}
 				continue
 			}
-			blind = 0
 			if extra != nil {
 				if err := extra(wctx); err != nil {
 					if wctx.Err() != nil {
 						return
 					}
-					alarm(err)
-					return
+					// A guard that was read and is broken is an alarm at once. A guard
+					// that could not be read (the database blinked, a failover) is
+					// counted like an API that does not answer: the cause is not a
+					// writer, and a return would throw away every hour of work.
+					if errors.Is(err, ErrGuardBroken) {
+						alarm(err)
+						return
+					}
+					blind++
+					env.Log.WarnContext(wctx, "the guard of the databases could not be proven", "in_a_row", blind, "err", err)
+					if blind >= f.transientLimit {
+						alarm(fmt.Errorf("the guard of the databases could not be proven %d times in a row: %w", blind, err))
+						return
+					}
+					continue
 				}
 			}
+			blind = 0
 		}
 	}()
 	return func() {

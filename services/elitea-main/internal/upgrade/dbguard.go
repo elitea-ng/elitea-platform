@@ -72,17 +72,17 @@ func (c *PgCopier) ProveGuard(ctx context.Context, env Env) error {
 			return err
 		}
 		if !exists {
-			return fmt.Errorf("the database %q does not exist", d.Name)
+			return fmt.Errorf("%w: the database %q does not exist", ErrGuardBroken, d.Name)
 		}
 		if i.AllowConn {
-			return fmt.Errorf("the database %q accepts connections", d.Name)
+			return fmt.Errorf("%w: the database %q accepts connections", ErrGuardBroken, d.Name)
 		}
 		n, err := sessionCount(ctx, conn, d.Name)
 		if err != nil {
 			return err
 		}
 		if n > 0 {
-			return fmt.Errorf("the database %q has %d sessions", d.Name, n)
+			return fmt.Errorf("%w: the database %q has %d sessions", ErrGuardBroken, d.Name, n)
 		}
 	}
 	return nil

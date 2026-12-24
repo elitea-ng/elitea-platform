@@ -163,10 +163,10 @@ func (f FakeDB) ProveGuard(_ context.Context, env upgrade.Env) error {
 	defer f.W.mu.Unlock()
 	for _, d := range env.Run.Databases {
 		if f.W.Allow[d.Name] {
-			return fmt.Errorf("database %s accepts connections", d.Name)
+			return fmt.Errorf("%w: database %s accepts connections", upgrade.ErrGuardBroken, d.Name)
 		}
 		if f.W.Sessions[d.Name] > 0 {
-			return fmt.Errorf("database %s has %d sessions", d.Name, f.W.Sessions[d.Name])
+			return fmt.Errorf("%w: database %s has %d sessions", upgrade.ErrGuardBroken, d.Name, f.W.Sessions[d.Name])
 		}
 	}
 	return nil

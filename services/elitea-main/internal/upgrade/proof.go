@@ -2,6 +2,7 @@ package upgrade
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -9,6 +10,13 @@ import (
 
 // The proof of the fence: no writer exists, and a writer that only terminates is
 // one. It is made once by Prove, and repeated by the watcher (watcher.go).
+
+// ErrGuardBroken marks a database proof that READ the databases and found that
+// an original accepts connections or has a session. DBCopier.ProveGuard wraps it
+// for those findings only. Any other error of the proof (the admin connection
+// failed, a query failed) means the proof could not be made, which the watcher
+// tolerates a few times in a row, as it does for the platform API.
+var ErrGuardBroken = errors.New("upgrade: an original database is not guarded")
 
 // errWriter is a proof that found a writer.
 type errWriter struct{ left string }
