@@ -21,6 +21,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/analytics"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 // backdateAttributionBoundary moves the ledger rows of the migrations that
@@ -429,6 +430,15 @@ func seedEvalRun(t *testing.T, pool *pgxpool.Pool, runID int, applicationID int,
 	t.Helper()
 	backdateAttributionBoundary(t, pool)
 	ctx := context.Background()
+	// The run names an agent and a version of the project (foreign keys).
+	var seeded bool
+	require.NoError(t, pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM p_00000000000000000000000000000001.applications WHERE id = $1)`,
+		objectids.ApplicationIDFromTestNumber(uint64(applicationID))).Scan(&seeded))
+	if !seeded {
+		dbtest.On(pool).SeedAgent(t, dbtest.DefaultProject, dbtest.AgentSeed{
+			ID: objectids.ApplicationIDFromTestNumber(uint64(applicationID)), VersionID: objectids.ApplicationVersionIDFromTestNumber(uint64(applicationID) + 1),
+			Name: "evaluated agent", Type: "agent"})
+	}
 	_, err := pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000001.eval_datasets (id, name) VALUES (900, 'dataset') ON CONFLICT (id) DO NOTHING`)
 	require.NoError(t, err, "seed dataset")
