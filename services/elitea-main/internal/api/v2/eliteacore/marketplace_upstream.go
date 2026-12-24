@@ -590,7 +590,7 @@ func (h *Handler) writeMerge(ctx context.Context, req mergeRequest) (map[string]
 		slog.ErrorContext(ctx, "marketplace upstream: thaw the skill links failed", "application_id", req.ApplicationID, "error", err)
 		return internal()
 	}
-	payload, err := json.Marshal(marketplace.MergePayload{DraftVersionID: draftID, Resolutions: req.Resolutions})
+	payload, err := json.Marshal(marketplace.MergePayload{DraftVersionID: objectids.ApplicationVersionIDFromInt64(draftID), Resolutions: req.Resolutions})
 	if err != nil {
 		return internal()
 	}

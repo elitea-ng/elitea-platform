@@ -256,8 +256,8 @@ type UpgradePayload struct {
 // MergePayload is what an upstream merge change request carries: the draft the
 // merge wrote and how each field was resolved.
 type MergePayload struct {
-	DraftVersionID int64             `json:"draft_version_id"`
-	Resolutions    map[string]string `json:"resolutions"`
+	DraftVersionID objectids.ApplicationVersionID `json:"draft_version_id"`
+	Resolutions    map[string]string              `json:"resolutions"`
 }
 
 // Holder is a project agent that holds a listing version, installed or forked.
