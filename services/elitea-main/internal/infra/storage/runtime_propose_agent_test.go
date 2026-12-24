@@ -81,7 +81,7 @@ func TestRuntimeProposeAgentStoresADraftAtTierLowWithTheRuntimeDigest(t *testing
 	if write.Draft["risk_tier"] != "low" || write.SpecDigest != agentproposal.SpecDigest(write.Request.Profile) {
 		t.Fatalf("write %+v", write)
 	}
-	if len(permissions.asked) != 1 || permissions.asked[0] != "3@7" {
+	if len(permissions.asked) != 1 || permissions.asked[0] != "3@"+objectids.ProjectIDFromTestNumber(7).String() {
 		t.Fatalf("the person the run served is resolved in the run's project: %v", permissions.asked)
 	}
 }

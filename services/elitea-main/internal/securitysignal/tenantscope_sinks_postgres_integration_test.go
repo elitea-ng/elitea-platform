@@ -94,8 +94,8 @@ func relayAdmits(stored auditexport.StoredFilter, scope auditexport.SinkScope, e
 var tsSinkScopes = []auditexport.SinkScope{
 	{Origin: auditexport.SinkOriginOperator},
 	{Origin: auditexport.SinkOriginAdministrator},
-	{Origin: auditexport.SinkOriginProject, ProjectID: objectids.ProjectIDFromInt64(tsProjectA)},
-	{Origin: auditexport.SinkOriginProject, ProjectID: objectids.ProjectIDFromInt64(tsProjectB)},
+	{Origin: auditexport.SinkOriginProject, ProjectID: objectids.ProjectIDFromTestNumber(uint64(tsProjectA))},
+	{Origin: auditexport.SinkOriginProject, ProjectID: objectids.ProjectIDFromTestNumber(uint64(tsProjectB))},
 }
 
 // subsets is every subset of values, the empty one first.

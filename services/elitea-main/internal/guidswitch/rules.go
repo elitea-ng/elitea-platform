@@ -211,6 +211,7 @@ UNION ALL SELECT credential_id, project_id FROM elitea_identity.credential_revie
 	}
 	rules = rules.Merge(marketplaceRules())
 	rules = rules.Merge(chatSyncRules())
+	rules = rules.Merge(otherProjectRules())
 	return rules
 }
 

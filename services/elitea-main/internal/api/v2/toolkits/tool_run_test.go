@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	toolkitcalltoolapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitcalltool"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/go-chi/chi/v5"
@@ -41,7 +42,7 @@ func newToolRunRequest(t *testing.T, path, projectID, toolID, body string) *http
 	return request.WithContext(ctx)
 }
 
-const toolRunBody = `{"toolkit_config":{"toolkit_id":19},"tool_name":"list_issues","tool_params":{"repo":"a"}}`
+const toolRunBody = `{"toolkit_config":{"toolkit_id":"00000000-0000-0000-0000-000000000019"},"tool_name":"list_issues","tool_params":{"repo":"a"}}`
 
 // The 503 is the honest answer where no runtime is composed, and its body is
 // unchanged from what every deployment returned before this capability existed.
@@ -86,7 +87,7 @@ func TestTestToolRunsTheToolAndAnswersTheResult(t *testing.T) {
 		t.Fatalf("the use case ran %d times", runs.calls)
 	}
 	// The ROUTE's toolkit id wins: it is what the permission gate resolved.
-	if runs.captured.ToolkitID != 19 || runs.captured.ProjectID != 1 ||
+	if runs.captured.ToolkitID != objectids.ToolkitIDFromTestNumber(19) || runs.captured.ProjectID != objectids.ProjectIDFromTestNumber(1) ||
 		runs.captured.ActorUserID != 7 || runs.captured.ToolName != "list_issues" {
 		t.Fatalf("request %+v", runs.captured)
 	}
@@ -111,7 +112,7 @@ func TestTestToolkitToolTakesTheToolkitFromTheBody(t *testing.T) {
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", recorder.Code, recorder.Body.String())
 	}
-	if runs.captured.ToolkitID != 19 {
+	if runs.captured.ToolkitID != objectids.ToolkitIDFromTestNumber(19) {
 		t.Fatalf("toolkit id %d", runs.captured.ToolkitID)
 	}
 }
@@ -141,7 +142,7 @@ func TestTestToolRefusesAnUnauthenticatedCaller(t *testing.T) {
 	handler := NewHandlerWithRepo(nil, WithToolRuns(runs))
 	request := httptest.NewRequest(http.MethodPost, "/x", strings.NewReader(toolRunBody))
 	routeContext := chi.NewRouteContext()
-	routeContext.URLParams.Add("projectID", "1")
+	routeContext.URLParams.Add("projectID", "00000000-0000-0000-0000-000000000001")
 	routeContext.URLParams.Add("toolID", "19")
 	request = request.WithContext(context.WithValue(request.Context(), chi.RouteCtxKey, routeContext))
 

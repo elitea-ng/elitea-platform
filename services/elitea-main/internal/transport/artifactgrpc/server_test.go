@@ -67,7 +67,7 @@ const (
 func newFake() *fakeArtifacts {
 	return &fakeArtifacts{
 		objects:  map[string]stored{},
-		buckets:  map[string]bool{"7/docs": true},
+		buckets:  map[string]bool{project7 + "/docs": true},
 		started:  make(chan struct{}, 1),
 		canceled: make(chan struct{}, 1),
 		aborted:  make(chan struct{}, 1),
@@ -117,7 +117,7 @@ func (f *fakeArtifacts) handler() http.Handler {
 			defer f.mu.Unlock()
 			buckets := []map[string]any{}
 			for name := range f.buckets {
-				buckets = append(buckets, map[string]any{"name": strings.TrimPrefix(name, "7/"), "retention_days": nil, "size_bytes": 0, "object_count": 0})
+				buckets = append(buckets, map[string]any{"name": strings.TrimPrefix(name, project7+"/"), "retention_days": nil, "size_bytes": 0, "object_count": 0})
 			}
 			writeJSON(w, http.StatusOK, map[string]any{"buckets": buckets})
 		}))
@@ -128,7 +128,7 @@ func (f *fakeArtifacts) handler() http.Handler {
 			}
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			f.mu.Lock()
-			f.buckets["7/"+body.Name] = true
+			f.buckets[project7+"/"+body.Name] = true
 			f.mu.Unlock()
 			writeJSON(w, http.StatusOK, map[string]any{"name": body.Name, "retention_days": body.RetentionDays, "size_bytes": 0, "object_count": 0})
 		}))
@@ -149,7 +149,7 @@ func objectName(r *http.Request) string {
 func (f *fakeArtifacts) list(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	prefix := "7/" + chi.URLParam(r, "bucket") + "/" + r.URL.Query().Get("prefix")
+	prefix := project7 + "/" + chi.URLParam(r, "bucket") + "/" + r.URL.Query().Get("prefix")
 	var keys []string
 	for name := range f.objects {
 		if strings.HasPrefix(name, prefix) {
@@ -286,7 +286,7 @@ func (f *fakeArtifacts) batchDelete(w http.ResponseWriter, r *http.Request) {
 	deleted, failed := []string{}, []map[string]string{}
 	f.mu.Lock()
 	for _, key := range body.Keys {
-		name := "7/" + chi.URLParam(r, "bucket") + "/" + key
+		name := project7 + "/" + chi.URLParam(r, "bucket") + "/" + key
 		if _, ok := f.objects[name]; ok {
 			delete(f.objects, name)
 			deleted = append(deleted, key)
@@ -650,7 +650,7 @@ func TestCancellation(t *testing.T) {
 			t.Fatal("a cancelled upload did not break the handler's body")
 		}
 		fake.mu.Lock()
-		_, kept := fake.objects["7/docs/half.bin"]
+		_, kept := fake.objects[project7+"/docs/half.bin"]
 		fake.mu.Unlock()
 		if kept {
 			t.Fatal("a cancelled upload stored an object")

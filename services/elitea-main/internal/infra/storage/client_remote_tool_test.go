@@ -22,11 +22,11 @@ func (stub clientPolicyStub) ResolveCurrentAgentGuardrails(context.Context) (gua
 // The nested agent (3, 4) holds toolkit 9; the parent (1, 2) holds toolkit 7
 // and the child.
 const clientChildVersionDetails = `{
-  "id": 4, "application_id": 3, "name": "Child", "status": "all", "agent_type": "agent",
+  "id": "00000000-0000-0000-0000-000000000004", "application_id": "00000000-0000-0000-0000-000000000003", "name": "Child", "status": "all", "agent_type": "agent",
   "instructions": "", "welcome_message": "", "llm_settings": {"model_name": "model"},
   "meta": {}, "conversation_starters": [], "pipeline_settings": {}, "author_id": 11,
   "tools": [
-    {"id": 9, "type": "jira", "name": "jr", "toolkit_name": "jr", "description": "Jira",
+    {"id": "00000000-0000-0000-0000-000000000009", "type": "jira", "name": "jr", "toolkit_name": "jr", "description": "Jira",
      "author_id": 11, "settings": {"selected_tools": ["read_file"]},
      "meta": {}, "created_at": "2026-01-01T00:00:00Z",
      "author": null, "agent_type": null, "online": null, "icon_meta": null,
@@ -180,7 +180,7 @@ func resolvedGithubSelection(t *testing.T, service *ClientApplicationVersionServ
 	}
 	require.NoError(t, json.Unmarshal(document.VersionDetails, &details))
 	for _, tool := range details.Tools {
-		if tool["kind"] == ClientToolKindRemoteToolkit && tool["id"] == float64(7) {
+		if tool["kind"] == ClientToolKindRemoteToolkit && tool["id"] == objectids.ToolkitIDFromTestNumber(7).String() {
 			selected, _ := tool["selected_tools"].([]any)
 			return selected, tool["all_tools"]
 		}
@@ -250,7 +250,7 @@ func TestAuthorizeRemoteToolNeedsThePolicy(t *testing.T) {
 func TestFrozenRunModelKeepsOnlyTheRunsModelSettings(t *testing.T) {
 	t.Parallel()
 	model, settings := frozenRunModel(json.RawMessage(
-		`{"llm_settings":{"model_name":"gpt-x","model_project_id":1,"temperature":0.3,"max_tokens":512,` +
+		`{"llm_settings":{"model_name":"gpt-x","model_project_id":"00000000-0000-0000-0000-000000000001","temperature":0.3,"max_tokens":512,` +
 			`"reasoning_effort":"low","openai_compatible":true,"max_tokens_auto":true}}`))
 	require.Equal(t, "gpt-x", model)
 	require.JSONEq(t, `{"temperature":0.3,"max_tokens":512,"reasoning_effort":"low"}`, string(settings))

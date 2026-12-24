@@ -501,8 +501,8 @@ func compiledSnapshotFixture(t *testing.T) snapshotFixture {
 	lease := signalLease()
 	identity := identityForFence(lease.Fence)
 	identity.TenantId = "tenant"
-	identity.ResourceProjectId = "2"
-	command := &runtimev1.WorkerCommandV1{CommandId: lease.Fence.CommandID, ExecutionId: lease.Fence.ExecutionID, Generation: lease.Fence.Generation, TenantId: "tenant", ResourceProjectId: "2", CommandType: runtimev1.WorkerCommandTypeV1_WORKER_COMMAND_TYPE_V1_AGENT_EXECUTE_APPLICATION}
+	identity.ResourceProjectId = "00000000-0000-0000-0000-000000000002"
+	command := &runtimev1.WorkerCommandV1{CommandId: lease.Fence.CommandID, ExecutionId: lease.Fence.ExecutionID, Generation: lease.Fence.Generation, TenantId: "tenant", ResourceProjectId: "00000000-0000-0000-0000-000000000002", CommandType: runtimev1.WorkerCommandTypeV1_WORKER_COMMAND_TYPE_V1_AGENT_EXECUTE_APPLICATION}
 	raw, err := os.ReadFile("testdata/compiled-snapshot-v1/binding.json")
 	if err != nil {
 		t.Fatal(err)

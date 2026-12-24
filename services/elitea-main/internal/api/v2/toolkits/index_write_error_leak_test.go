@@ -26,15 +26,19 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/go-chi/chi/v5"
 )
 
 // leakingSubstrings are the fragments a raw pgx error carries and a safe body
 // must not.
-var leakingSubstrings = []string{"SQLSTATE", "database=", "does not exist", "p_9999"}
+var absentProject = objectids.ProjectIDFromTestNumber(9999).String()
+
+var leakingSubstrings = []string{"SQLSTATE", "database=", "does not exist", "p_" + strings.ReplaceAll(absentProject, "-", "")}
 
 func assertNoDriverDetail(t *testing.T, route, body string, wantMessage string) {
 	t.Helper()
@@ -62,13 +66,12 @@ func assertNoDriverDetail(t *testing.T, route, body string, wantMessage string) 
 func TestIndexWriteHandlersHideTheDriverErrorFromTheCaller(t *testing.T) {
 	fixture := newIndexWriteFixture(t)
 
-	// p_9999 is never created, so every statement against it fails inside the
+	// the schema of this project is never created, so every statement against it fails inside the
 	// transaction with a pgconn.PgError.
-	const absentProject = "9999"
 
 	t.Run("DELETE index_meta", func(t *testing.T) {
 		recorder := fixture.do(t, http.MethodDelete,
-			"/index_meta/prompt_lib/"+absentProject+"/"+itoa(fixture.toolkitID)+"/"+itoa(fixture.indexID), "")
+			"/index_meta/prompt_lib/"+absentProject+"/"+itoa(fixture.toolkitID)+"/"+strconv.FormatInt(fixture.indexID, 10), "")
 		if recorder.Code != http.StatusInternalServerError {
 			t.Fatalf("status = %d, want 500 (body %s)", recorder.Code, recorder.Body.String())
 		}
@@ -104,7 +107,7 @@ func TestIndexMetaListHidesTheDriverErrorFromTheCaller(t *testing.T) {
 	router.Get("/index_meta/prompt_lib/{projectID}/{toolkitID}", NewHandler(fixture.pool).IndexMeta)
 
 	request := httptest.NewRequest(http.MethodGet,
-		"/index_meta/prompt_lib/9999/"+itoa(fixture.toolkitID), nil)
+		"/index_meta/prompt_lib/"+absentProject+"/"+itoa(fixture.toolkitID), nil)
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 

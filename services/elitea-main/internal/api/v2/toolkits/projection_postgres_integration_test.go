@@ -21,7 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/guardrails"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpregistry"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhub"
@@ -47,9 +47,6 @@ func projectionPool(t *testing.T) *pgxpool.Pool {
 	// The baseline first: shared/0030 references `centry`, which the bootstrap
 	// schema creates. This is the same order every other integration fixture in
 	// this package uses, and the fresh-install bootstrap gap it records.
-	if err := db.RunMigrations(ctx, pool); err != nil {
-		t.Fatalf("run baseline migrations: %v", err)
-	}
 	runner := migrate.New(pool, platformmigrations.Files)
 	if err := runner.ApplyShared(ctx); err != nil {
 		t.Fatalf("apply shared migrations: %v", err)
@@ -61,7 +58,7 @@ func servedCatalogue(t *testing.T, handler *Handler) map[string]map[string]any {
 	t.Helper()
 	recorder := httptest.NewRecorder()
 	handler.ListTypeSchemas(recorder, httptest.NewRequest(http.MethodGet,
-		"/elitea_core/toolkits/prompt_lib/1", nil))
+		"/elitea_core/toolkits/prompt_lib/00000000-0000-0000-0000-000000000001", nil))
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("ListTypeSchemas answered %d: %s", recorder.Code, recorder.Body.String())
 	}
@@ -152,7 +149,7 @@ func TestAnAdmittedProvidersToolkitsAreServedAsCreatableTypes(t *testing.T) {
 	// publicproject.ID() defaults to 1 when no variable is set, which is the
 	// project a facade registers under on a default deployment.
 	if _, err := providerhub.Register(ctx, pool, providerhub.Registration{
-		ProjectID: 1, ProviderID: "inventory", Origin: "https://elitea-inventory:8080",
+		ProjectID: dbtest.DefaultProject, ProviderID: "inventory", Origin: "https://elitea-inventory:8080",
 		Manifest: manifest, Actor: "facade:inventory",
 	}); err != nil {
 		t.Fatalf("register the provider: %v", err)

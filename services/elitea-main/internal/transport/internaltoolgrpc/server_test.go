@@ -315,7 +315,7 @@ func TestInvokeToolkitStreamsProgressThenTheAnswer(t *testing.T) {
 	if len(stages) == 0 || stages[0] != internaltoolgrpc.StageAdmitted {
 		t.Errorf("stages %v", stages)
 	}
-	if string(result) != `{"ok":true,"result":"rows of toolkit 42","truncated":false}` {
+	if string(result) != `{"ok":true,"result":"rows of toolkit 00000000-0000-0000-0000-000000000042","truncated":false}` {
 		t.Errorf("result %s", result)
 	}
 	fake.mu.Lock()

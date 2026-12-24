@@ -282,7 +282,7 @@ func TestCurrentNotificationEventsOIDCOnlyAuthRejectsADeactivatedSession(t *test
 			defer closeStream()
 			request := httptest.NewRequest(
 				http.MethodGet,
-				"/api/v2/notifications/events/prompt_lib/1",
+				"/api/v2/notifications/events/prompt_lib/00000000-0000-0000-0000-000000000001",
 				nil,
 			).WithContext(streamContext)
 			request.AddCookie(&http.Cookie{
@@ -320,7 +320,7 @@ func TestCurrentNotificationEventsOIDCOnlyAuthRejectsADeactivatedSession(t *test
 // only a FormGraph supplied one. An OIDC-only deployment has no FormGraph, so
 // the constructor returned ErrInvalidCurrentNotificationAPIRoute, main.go left
 // CurrentNotifications nil, and production_router.go registered no path. GET
-// /api/v2/notifications/notifications/prompt_lib/1 then answered chi's 404.
+// /api/v2/notifications/notifications/prompt_lib/00000000-0000-0000-0000-000000000001 then answered chi's 404.
 //
 // The refused row keeps the #314 guarantee on the same route: a deactivated
 // user's unexpired cookie must not read notifications.
@@ -361,7 +361,7 @@ func TestCurrentNotificationListOIDCOnlyAuthServesASessionCookie(t *testing.T) {
 
 			request := httptest.NewRequest(
 				http.MethodGet,
-				"/api/v2/notifications/notifications/prompt_lib/1?only_new=false&limit=20&offset=0",
+				"/api/v2/notifications/notifications/prompt_lib/00000000-0000-0000-0000-000000000001?only_new=false&limit=20&offset=0",
 				nil,
 			)
 			request.AddCookie(&http.Cookie{

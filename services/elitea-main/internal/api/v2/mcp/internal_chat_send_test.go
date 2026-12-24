@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"testing"
 
@@ -28,13 +29,13 @@ func (p *chatStartProbe) StartCurrentAdhoc(_ context.Context, r agentapp.Current
 }
 func chatSendFixture(p *chatStartProbe) *internalChatSendRuntime {
 	return &internalChatSendRuntime{start: p, conversationGet: func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{"uuid":"11111111-1111-4111-8111-111111111111","project_id":"2","participants":[{"id":7,"entity_name":"application"},{"id":8,"entity_name":"dummy"}]}`))
+		_, _ = w.Write([]byte(`{"uuid":"11111111-1111-4111-8111-111111111111","project_id":"00000000-0000-0000-0000-000000000002","participants":[{"id":7,"entity_name":"application"},{"id":8,"entity_name":"dummy"}]}`))
 	}, read: func(context.Context, string, string) (turnState, error) {
 		return turnState{settled: true, text: "answer"}, nil
 	}}
 }
 func chatSendArguments() map[string]any {
-	return map[string]any{"project_id": 2, "conversation_uuid": "11111111-1111-4111-8111-111111111111", "question_id": "22222222-2222-4222-8222-222222222222", "user_input": "hello", "participant_id": 7}
+	return map[string]any{"project_id": guidText(2), "conversation_uuid": "11111111-1111-4111-8111-111111111111", "question_id": "22222222-2222-4222-8222-222222222222", "user_input": "hello", "participant_id": 7}
 }
 func chatSendContext() context.Context {
 	return auth.ContextWithUser(context.Background(), auth.User{ID: "token", UserID: "3"})
@@ -52,12 +53,12 @@ func TestInternalChatSendUsesOneSharedAdmissionAndBoundResponse(t *testing.T) {
 		reads := 0
 		runtime.read = func(_ context.Context, schema, response string) (turnState, error) {
 			reads++
-			if schema != "p_2" || response != "response" {
+			if schema != "p_00000000000000000000000000000002" || response != "response" {
 				t.Fatal("read lost scope")
 			}
 			return turnState{settled: true, text: "answer"}, nil
 		}
-		result, err := runtime.execute(chatSendContext(), 2, 3, args)
+		result, err := runtime.execute(chatSendContext(), objectids.ProjectIDFromTestNumber(2), 3, args)
 		if err != nil || result.status != 200 || reads != 1 {
 			t.Fatalf("%+v %v", result, err)
 		}
@@ -90,7 +91,7 @@ func TestInternalChatSendStampsTheAPITriggerOrigin(t *testing.T) {
 			delete(args, "participant_id")
 			args["llm_settings"] = map[string]any{"model_name": "chosen"}
 		}
-		if _, err := runtime.execute(chatSendContext(), 2, 3, args); err != nil {
+		if _, err := runtime.execute(chatSendContext(), objectids.ProjectIDFromTestNumber(2), 3, args); err != nil {
 			t.Fatal(err)
 		}
 		if ordinary {
@@ -115,7 +116,7 @@ func TestInternalChatSendPauseIsNotSuccessAndAsyncDoesNotObserve(t *testing.T) {
 			}
 			return turnState{settled: true, hitlPause: true, authorizationPause: true, text: "partial"}, nil
 		}
-		result, err := runtime.execute(chatSendContext(), 2, 3, args)
+		result, err := runtime.execute(chatSendContext(), objectids.ProjectIDFromTestNumber(2), 3, args)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -131,7 +132,7 @@ func TestInternalChatSendPauseIsNotSuccessAndAsyncDoesNotObserve(t *testing.T) {
 func TestInternalChatSendFailureNeverTriesAnotherAdmission(t *testing.T) {
 	p := &chatStartProbe{err: errors.New("uncertain")}
 	runtime := chatSendFixture(p)
-	result, err := runtime.execute(chatSendContext(), 2, 3, chatSendArguments())
+	result, err := runtime.execute(chatSendContext(), objectids.ProjectIDFromTestNumber(2), 3, chatSendArguments())
 	if err != nil || result.status != 400 || p.app == nil || p.adhoc != nil {
 		t.Fatalf("%+v %v", result, err)
 	}
@@ -142,7 +143,7 @@ func TestInternalChatSendRejectsDecisionAndAuthorityArguments(t *testing.T) {
 		runtime := chatSendFixture(p)
 		args := chatSendArguments()
 		args[field] = "forged"
-		result, err := runtime.execute(chatSendContext(), 2, 3, args)
+		result, err := runtime.execute(chatSendContext(), objectids.ProjectIDFromTestNumber(2), 3, args)
 		if err != nil || result.status != 400 || p.app != nil || p.adhoc != nil {
 			t.Fatalf("accepted %s", field)
 		}

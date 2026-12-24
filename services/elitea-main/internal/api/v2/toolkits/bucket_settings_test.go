@@ -40,7 +40,7 @@ func TestAFileStoreToolkitIsNotSavedWithoutABucket(t *testing.T) {
 		assertMissingBucket(t, created, tc.toolkitType+" create", tc.field)
 
 		// An update restating no type is judged by the stored row's type.
-		request := httptest.NewRequest(http.MethodPut, "/tool/prompt_lib/1/11",
+		request := httptest.NewRequest(http.MethodPut, "/tool/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000011",
 			bytes.NewBufferString(`{"settings": `+tc.settings+`}`))
 		request.Header.Set("Content-Type", "application/json")
 		updated := httptest.NewRecorder()
@@ -84,7 +84,7 @@ func TestAFileStoreToolkitWithABucketSaves(t *testing.T) {
 		t.Fatalf("status = %d, want 201; body=%s", recorder.Code, recorder.Body.String())
 	}
 	// A rename carries no settings and is never judged by them.
-	request := httptest.NewRequest(http.MethodPut, "/tool/prompt_lib/1/11",
+	request := httptest.NewRequest(http.MethodPut, "/tool/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000011",
 		bytes.NewBufferString(`{"name": "renamed"}`))
 	request.Header.Set("Content-Type", "application/json")
 	recorder := httptest.NewRecorder()
@@ -125,7 +125,7 @@ func TestATypeOnlyUpdateToAFileStoreTypeIsJudgedOnTheStoredSettings(t *testing.T
 	t.Parallel()
 
 	put := func(repo *defaultsRecordingRepo, body string) *httptest.ResponseRecorder {
-		request := httptest.NewRequest(http.MethodPut, "/tool/prompt_lib/1/11", bytes.NewBufferString(body))
+		request := httptest.NewRequest(http.MethodPut, "/tool/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000011", bytes.NewBufferString(body))
 		request.Header.Set("Content-Type", "application/json")
 		recorder := httptest.NewRecorder()
 		newDefaultsRouter(t, repo).ServeHTTP(recorder, request)
@@ -187,7 +187,7 @@ func TestARefusedBucketlessSaveLogsTheRefusalAndWhatItWasAbout(t *testing.T) {
 	router := newDefaultsRouter(t, repo)
 	assertMissingBucket(t, postToolkit(t, router,
 		`{"name": "refusal-log-kit", "type": "pptx", "settings": {}}`), "create", "bucket_name")
-	request := httptest.NewRequest(http.MethodPut, "/tool/prompt_lib/1/11",
+	request := httptest.NewRequest(http.MethodPut, "/tool/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000011",
 		bytes.NewBufferString(`{"name": "refusal-log-kit", "settings": {"bucket_name": ""}}`))
 	request.Header.Set("Content-Type", "application/json")
 	updated := httptest.NewRecorder()

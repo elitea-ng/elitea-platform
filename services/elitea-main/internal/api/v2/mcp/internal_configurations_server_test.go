@@ -15,7 +15,7 @@ import (
 )
 
 type recordingInternalConfigurationExecutor struct {
-	projectID int64
+	projectID objectids.ProjectID
 	actorID   int64
 	operation internalConfigurationOperation
 	arguments map[string]any
@@ -32,7 +32,7 @@ func (executor *recordingInternalConfigurationExecutor) Execute(
 	arguments map[string]any,
 ) (internalApplicationExecution, error) {
 	executor.calls++
-	executor.projectID = projectID.Int64()
+	executor.projectID = projectID
 	executor.actorID = actorID
 	executor.operation = operation
 	executor.arguments = arguments
@@ -73,7 +73,7 @@ func internalConfigurationTool(operation internalConfigurationOperation, permiss
 
 func TestInternalConfigurationsCategoryPublishesOnlyTruthfulMainOwnedOperations(t *testing.T) {
 	tools, err := (postgresToolSource{}).tools(
-		context.Background(), `"p_7"`, scope{kind: scopeCategory, category: internalConfigurationsCategory},
+		context.Background(), `"p_00000000000000000000000000000007"`, scope{kind: scopeCategory, category: internalConfigurationsCategory},
 	)
 	if err != nil {
 		t.Fatalf("list internal configuration tools: %v", err)
@@ -137,16 +137,16 @@ func TestInternalConfigurationCallUsesExactPermissionAndEndpointProject(t *testi
 	router := internalConfigurationRouter(
 		t, internalConfigurationTool(internalListConfigurations, permission), executor, permissions,
 	)
-	result := resultOf(t, post(t, router, "/app/7/mcp/configurations",
+	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp/configurations",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"internal_configuration_test","arguments":{}}}`))
 
-	if executor.calls != 1 || executor.projectID != 7 || executor.actorID != 41 {
-		t.Fatalf("executor = calls:%d project:%d actor:%d", executor.calls, executor.projectID, executor.actorID)
+	if executor.calls != 1 || executor.projectID != objectids.ProjectIDFromTestNumber(7) || executor.actorID != 41 {
+		t.Fatalf("executor = calls:%d project:%s actor:%d", executor.calls, executor.projectID, executor.actorID)
 	}
-	if got := scalarArgument(executor.arguments["project_id"]); got != "7" {
+	if got := scalarArgument(executor.arguments["project_id"]); got != guidText(7) {
 		t.Fatalf("injected project_id = %q, want 7", got)
 	}
-	if permissions.mode != auth.PermissionModeDefault || permissions.projectID != "7" {
+	if permissions.mode != auth.PermissionModeDefault || permissions.projectID != guidText(7) {
 		t.Fatalf("permission request = mode:%q project:%q", permissions.mode, permissions.projectID)
 	}
 	if text := textOf(t, result); text != `{"items":[],"total":0}` {
@@ -163,8 +163,8 @@ func TestInternalConfigurationCallRefusesForeignProjectBeforeAuthorization(t *te
 	router := internalConfigurationRouter(
 		t, internalConfigurationTool(internalUpdateConfiguration, permission), executor, permissions,
 	)
-	result := resultOf(t, post(t, router, "/app/7/mcp/configurations",
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"internal_configuration_test","arguments":{"project_id":8}}}`))
+	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp/configurations",
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"internal_configuration_test","arguments":{"project_id":"00000000-0000-0000-0000-000000000008"}}}`))
 
 	if result["isError"] != true || executor.calls != 0 || permissions.calls != 0 {
 		t.Fatalf("result=%v executor calls=%d permission calls=%d", result, executor.calls, permissions.calls)
@@ -180,7 +180,7 @@ func TestInternalConfigurationInfrastructureFailureIsRedacted(t *testing.T) {
 	router := internalConfigurationRouter(
 		t, internalConfigurationTool(internalGetConfiguration, permission), executor, permissions,
 	)
-	result := resultOf(t, post(t, router, "/app/7/mcp/configurations",
+	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp/configurations",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"internal_configuration_test","arguments":{}}}`))
 
 	text := textOf(t, result)

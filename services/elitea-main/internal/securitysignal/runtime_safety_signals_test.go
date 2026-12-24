@@ -95,7 +95,7 @@ func TestSuspensionSignal(t *testing.T) {
 		Detail: map[string]any{"tool_name": planted},
 	}
 	start, ok := DeriveSuspensionSignal(safety.SuspensionChange{Phase: safety.SuspensionStart, Suspension: agent})
-	if !ok || start.Disposition != DispositionSuspended || start.ProjectID != objectids.ProjectIDFromTestNumber(uint64(2)) || start.Target == nil || start.Target.ID != "9" ||
+	if !ok || start.Disposition != DispositionSuspended || start.ProjectID != objectids.ProjectIDFromTestNumber(uint64(2)) || start.Target == nil || start.Target.ID != objectids.ApplicationIDFromTestNumber(9).String() ||
 		start.Actor.Type != "system" || start.AttributeValue != "breaker" {
 		t.Fatalf("start = %+v", start)
 	}

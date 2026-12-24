@@ -14,12 +14,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"sort"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkits"
 )
@@ -258,14 +259,14 @@ func TestRuntimeCapabilitiesWorkerUnsetReportsEmpty(t *testing.T) {
 // fakeProjectImageModels names an image model per project, as the project's
 // catalogue would, and records which projects were asked.
 type fakeProjectImageModels struct {
-	byProject map[int32]string
+	byProject map[objectids.ProjectID]string
 	err       error
-	asked     []int32
+	asked     []objectids.ProjectID
 }
 
 func (f *fakeProjectImageModels) ProjectImageModel(_ context.Context, projectID objectids.ProjectID) (string, error) {
-	f.asked = append(f.asked, int32(projectID.Int64()))
-	return f.byProject[int32(projectID.Int64())], f.err
+	f.asked = append(f.asked, projectID)
+	return f.byProject[projectID], f.err
 }
 
 func getProjectCapabilities(t *testing.T, target string, opts ...toolkits.Option) toolkits.RuntimeCapabilitiesResponse {
@@ -283,6 +284,15 @@ func getProjectCapabilities(t *testing.T, target string, opts ...toolkits.Option
 	return body
 }
 
+var (
+	seven = objectids.ProjectIDFromTestNumber(7)
+	eight = objectids.ProjectIDFromTestNumber(8)
+)
+
+func capabilitiesOf(project objectids.ProjectID) string {
+	return "/runtime_capabilities?project_id=" + project.String()
+}
+
 // Issue 4233: an image model added only to a project turns the project's
 // image_generation module on. With no deployment model the answer depends on
 // the project the request names; the deployment's own answer (no project_id)
@@ -290,15 +300,17 @@ func getProjectCapabilities(t *testing.T, target string, opts ...toolkits.Option
 func TestRuntimeCapabilitiesImageGenerationFollowsTheProjectsOwnModel(t *testing.T) {
 	t.Parallel()
 
-	projects := &fakeProjectImageModels{byProject: map[int32]string{7: "team-images"}}
+	projects := &fakeProjectImageModels{byProject: map[objectids.ProjectID]string{seven: "team-images"}}
 	options := []toolkits.Option{
 		toolkits.WithWorkerImplementation("rust"),
 		toolkits.WithProjectImageModels(projects),
 	}
+	// A number is no project id: it answers like the deployment (off).
 	cases := map[string]bool{
 		"/runtime_capabilities":                false,
-		"/runtime_capabilities?project_id=7":   true,
-		"/runtime_capabilities?project_id=8":   false,
+		capabilitiesOf(seven):                  true,
+		capabilitiesOf(eight):                  false,
+		"/runtime_capabilities?project_id=7":   false,
 		"/runtime_capabilities?project_id=abc": false,
 	}
 	for target, want := range cases {
@@ -308,14 +320,14 @@ func TestRuntimeCapabilitiesImageGenerationFollowsTheProjectsOwnModel(t *testing
 		}
 	}
 	without := getProjectCapabilities(t, "/runtime_capabilities", options...)
-	with := getProjectCapabilities(t, "/runtime_capabilities?project_id=7", options...)
+	with := getProjectCapabilities(t, capabilitiesOf(seven), options...)
 	with.InternalTools["image_generation"] = without.InternalTools["image_generation"]
 	if !reflect.DeepEqual(without, with) {
 		t.Errorf("the project changed more than image_generation:\n%+v\n%+v", without, with)
 	}
 	for _, id := range projects.asked {
-		if id != 7 && id != 8 {
-			t.Errorf("asked for project %d, a project the request did not name", id)
+		if id != seven && id != eight {
+			t.Errorf("asked for project %s, a project the request did not name", id)
 		}
 	}
 }
@@ -326,7 +338,7 @@ func TestRuntimeCapabilitiesDeploymentImageModelDoesNotAskTheProject(t *testing.
 	t.Parallel()
 
 	projects := &fakeProjectImageModels{}
-	body := getProjectCapabilities(t, "/runtime_capabilities?project_id=7",
+	body := getProjectCapabilities(t, capabilitiesOf(seven),
 		toolkits.WithWorkerImplementation("rust"),
 		toolkits.WithImageGenerationModel("gpt-image-1"),
 		toolkits.WithProjectImageModels(projects),
@@ -344,7 +356,7 @@ func TestRuntimeCapabilitiesDeploymentImageModelDoesNotAskTheProject(t *testing.
 func TestRuntimeCapabilitiesProjectModelReadFailureKeepsTheDeploymentAnswer(t *testing.T) {
 	t.Parallel()
 
-	body := getProjectCapabilities(t, "/runtime_capabilities?project_id=7",
+	body := getProjectCapabilities(t, capabilitiesOf(seven),
 		toolkits.WithWorkerImplementation("rust"),
 		toolkits.WithProjectImageModels(&fakeProjectImageModels{err: errors.New("catalogue down")}),
 	)

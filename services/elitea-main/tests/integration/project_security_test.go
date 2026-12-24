@@ -1,70 +1,36 @@
 package integration
 
 import (
-	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
-	"os"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	v2toolkits "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkits"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/savedvalue"
 )
 
-func integrationPool(t *testing.T) *pgxpool.Pool {
+func seedProjectMember(t *testing.T, db *dbtest.Database, projectID objectids.ProjectID, userID int64) {
 	t.Helper()
-	dsn := testpg.DSN(os.Getenv("INTEGRATION_DATABASE_URL"))
-	if dsn == "" {
-		t.Skip("INTEGRATION_DATABASE_URL is not set")
-	}
-	pool, err := pgxpool.New(t.Context(), dsn)
-	if err != nil {
-		t.Fatalf("open integration database: %v", err)
-	}
-	t.Cleanup(pool.Close)
-	if err := db.RunMigrations(t.Context(), pool); err != nil {
-		t.Fatalf("run migrations: %v", err)
-	}
-	return pool
-}
-
-func seedProjectMember(t *testing.T, pool *pgxpool.Pool, projectID, userID int) {
-	t.Helper()
-	ctx := context.Background()
-	if _, err := pool.Exec(ctx, `
-		INSERT INTO auth_core__user (id, email, name) VALUES ($1, $2, $3)
-		ON CONFLICT (id) DO NOTHING`, userID, "integration@example.test", "Integration User"); err != nil {
-		t.Fatalf("seed user: %v", err)
-	}
-	if _, err := pool.Exec(ctx, `
-		INSERT INTO centry.project (id, name, owner_id, create_success)
-		VALUES ($1, $2, $3, true) ON CONFLICT (id) DO NOTHING`, projectID, "integration-project", userID); err != nil {
-		t.Fatalf("seed project: %v", err)
-	}
-	if _, err := pool.Exec(ctx, "SELECT create_tenant_schema($1)", "p_2"); err != nil {
-		t.Fatalf("create tenant schema: %v", err)
-	}
+	db.CreateProject(t, projectID, "integration-project")
 	var roleID int
-	if err := pool.QueryRow(ctx, `
+	if err := db.Pool.QueryRow(t.Context(), `
 		INSERT INTO auth_core__project_role (project_id, name) VALUES ($1, 'editor')
 		ON CONFLICT (project_id, name) DO UPDATE SET name = EXCLUDED.name
 		RETURNING id`, projectID).Scan(&roleID); err != nil {
 		t.Fatalf("seed project role: %v", err)
 	}
-	if _, err := pool.Exec(ctx, `
+	db.Exec(t, `
 		INSERT INTO auth_core__project_user_role (project_id, user_id, role_id)
-		VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, projectID, userID, roleID); err != nil {
-		t.Fatalf("seed project membership: %v", err)
-	}
+		VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, projectID, userID, roleID)
 }
 
 func requestWithUser(method, path, userID string) *http.Request {
@@ -73,8 +39,12 @@ func requestWithUser(method, path, userID string) *http.Request {
 }
 
 func TestProjectAuthorizationAndToolkitRedaction(t *testing.T) {
-	pool := integrationPool(t)
-	seedProjectMember(t, pool, 2, 2)
+	db := dbtest.New(t)
+	pool := db.Pool
+	project := objectids.ProjectIDFromTestNumber(2)
+	member := db.SeedUser(t, "integration@example.test", "Integration User")
+	memberID := strconv.FormatInt(member, 10)
+	seedProjectMember(t, db, project, member)
 
 	r := chi.NewRouter()
 	r.With(apimw.RequireProjectAccess(pool)).Get("/projects/{projectID}", func(w http.ResponseWriter, _ *http.Request) {
@@ -82,27 +52,27 @@ func TestProjectAuthorizationAndToolkitRedaction(t *testing.T) {
 	})
 
 	allowed := httptest.NewRecorder()
-	r.ServeHTTP(allowed, requestWithUser(http.MethodGet, "/projects/2", "2"))
+	r.ServeHTTP(allowed, requestWithUser(http.MethodGet, "/projects/"+project.String(), memberID))
 	if allowed.Code != http.StatusNoContent {
 		t.Fatalf("member status = %d, want %d", allowed.Code, http.StatusNoContent)
 	}
 
 	denied := httptest.NewRecorder()
-	r.ServeHTTP(denied, requestWithUser(http.MethodGet, "/projects/1", "2"))
+	r.ServeHTTP(denied, requestWithUser(http.MethodGet, "/projects/"+dbtest.DefaultProject.String(), memberID))
 	if denied.Code != http.StatusForbidden {
 		t.Fatalf("cross-project status = %d, want %d", denied.Code, http.StatusForbidden)
 	}
 
-	if _, err := pool.Exec(t.Context(), `
-		INSERT INTO p_2.elitea_tools (name, type, description, owner_id, author_id, settings, created_at)
-		VALUES ('private-toolkit', 'github', '', 2, 2, '{"repository":"EliteaAI/elitea-platform","access_token":"must-not-leak"}', now() AT TIME ZONE 'UTC')`); err != nil {
-		t.Fatalf("seed toolkit: %v", err)
-	}
+	db.SeedToolkit(t, project, dbtest.ToolkitSeed{
+		Name:     "private-toolkit",
+		Settings: json.RawMessage(`{"repository":"EliteaAI/elitea-platform","access_token":"must-not-leak"}`),
+		AuthorID: member,
+	})
 	h := v2toolkits.NewHandler(pool)
 	toolkitRouter := chi.NewRouter()
 	toolkitRouter.Get("/tools/{projectID}", h.List)
 	result := httptest.NewRecorder()
-	toolkitRouter.ServeHTTP(result, httptest.NewRequest(http.MethodGet, "/tools/2", nil))
+	toolkitRouter.ServeHTTP(result, httptest.NewRequest(http.MethodGet, "/tools/"+project.String(), nil))
 	if result.Code != http.StatusOK {
 		t.Fatalf("toolkit listing status = %d, want %d", result.Code, http.StatusOK)
 	}

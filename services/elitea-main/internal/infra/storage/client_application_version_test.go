@@ -27,8 +27,8 @@ const (
 )
 
 const clientVersionStoredDetails = `{
-  "id": 2,
-  "application_id": 1,
+  "id": "00000000-0000-0000-0000-000000000002",
+  "application_id": "00000000-0000-0000-0000-000000000001",
   "name": "Desktop",
   "status": "all",
   "agent_type": "agent",
@@ -40,17 +40,17 @@ const clientVersionStoredDetails = `{
   "pipeline_settings": {},
   "author_id": 11,
   "tools": [
-    {"id": 7, "type": "github", "name": "gh", "toolkit_name": "gh", "description": "GitHub",
+    {"id": "00000000-0000-0000-0000-000000000007", "type": "github", "name": "gh", "toolkit_name": "gh", "description": "GitHub",
      "author_id": 11, "settings": {"selected_tools": ["read_file"]},
      "meta": {"oauth": "` + clientCanaryPlaintext + `"}, "created_at": "2026-01-01T00:00:00Z",
      "author": null, "agent_type": null, "online": null, "icon_meta": null,
      "variables": [], "is_pinned": false, "indexes_count": null},
-    {"id": 8, "type": "application", "name": "Child", "toolkit_name": "Child", "description": "child",
-     "author_id": 11, "settings": {"application_id": 3, "application_version_id": 4},
+    {"id": "00000000-0000-0000-0000-000000000008", "type": "application", "name": "Child", "toolkit_name": "Child", "description": "child",
+     "author_id": 11, "settings": {"application_id": "00000000-0000-0000-0000-000000000003", "application_version_id": "00000000-0000-0000-0000-000000000004"},
      "meta": {}, "created_at": "2026-01-01T00:00:00Z", "author": null, "agent_type": "agent",
      "online": null, "icon_meta": null, "variables": [], "is_pinned": false, "indexes_count": null}
   ],
-  "skills": [{"skill_id": 1, "skill_version_id": 2, "name": "s", "description": "d", "version_name": "base", "icon_meta": null, "instructions": "skill text"}],
+  "skills": [{"skill_id": "00000000-0000-0000-0000-000000000001", "skill_version_id": "00000000-0000-0000-0000-000000000002", "name": "s", "description": "d", "version_name": "base", "icon_meta": null, "instructions": "skill text"}],
   "tags": [],
   "variables": [{"name": "token", "value": "{{secret.` + clientCanaryVariableSecret + `}}"}]
 }`
@@ -129,7 +129,7 @@ func TestClientApplicationVersionCarriesNoSecretMaterial(t *testing.T) {
 	}
 
 	require.Equal(t, ClientApplicationVersionSchemaVersion, resolved.SchemaVersion)
-	require.EqualValues(t, 90106, resolved.ProjectID)
+	require.Equal(t, objectids.ProjectIDFromTestNumber(90106), resolved.ProjectID)
 	require.Regexp(t, `^[0-9a-f]{64}$`, resolved.DefinitionSHA256)
 	var details map[string]any
 	require.NoError(t, json.Unmarshal(resolved.VersionDetails, &details))
@@ -150,17 +150,17 @@ func TestClientApplicationVersionCarriesNoSecretMaterial(t *testing.T) {
 	}
 	toolkit := kinds[ClientToolKindRemoteToolkit]
 	require.NotNil(t, toolkit)
-	require.EqualValues(t, 7, toolkit["id"])
+	require.Equal(t, objectids.ToolkitIDFromTestNumber(7).String(), toolkit["id"])
 	require.Equal(t, []any{"read_file"}, toolkit["selected_tools"])
 	ref := toolkit["toolkit_ref"].(map[string]any)
-	require.EqualValues(t, 7, ref["toolkit_id"])
-	require.EqualValues(t, 90106, ref["project_id"])
+	require.Equal(t, objectids.ToolkitIDFromTestNumber(7).String(), ref["toolkit_id"])
+	require.Equal(t, objectids.ProjectIDFromTestNumber(90106).String(), ref["project_id"])
 	require.Equal(t, ClientToolkitRef(ClientVersionIdentity{ProjectID: objectids.ProjectIDFromTestNumber(90106), ApplicationID: objectids.ApplicationIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(2)}, objectids.ToolkitIDFromTestNumber(7), "github"), ref["ref"])
 
 	child := kinds[ClientToolKindApplication]
 	require.NotNil(t, child)
-	require.EqualValues(t, 3, child["application_id"])
-	require.EqualValues(t, 4, child["application_version_id"])
+	require.Equal(t, objectids.ApplicationIDFromTestNumber(3).String(), child["application_id"])
+	require.Equal(t, objectids.ApplicationVersionIDFromTestNumber(4).String(), child["application_version_id"])
 
 	platform := kinds[ClientToolKindPlatformMCP]
 	require.NotNil(t, platform, "the internal MCP the version selects is named, not materialized")
@@ -273,8 +273,8 @@ func TestClientApplicationVersionAddressesPlatformMCPThroughARef(t *testing.T) {
 			serverName := tool["server_name"].(string)
 			require.Equal(t, tool["type"], serverName)
 			ref := tool["toolkit_ref"].(map[string]any)
-			require.EqualValues(t, 0, ref["toolkit_id"])
-			require.EqualValues(t, 90106, ref["project_id"])
+			require.Nil(t, ref["toolkit_id"])
+			require.Equal(t, objectids.ProjectIDFromTestNumber(90106).String(), ref["project_id"])
 			require.Equal(t, ClientToolkitRef(identity, objectids.ToolkitIDFromTestNumber(0), serverName), ref["ref"])
 			require.Equal(t, []any{}, tool["selected_tools"])
 			require.Equal(t, true, tool["all_tools"], "a cloud turn's internal MCP has every tool of the category")
@@ -283,7 +283,7 @@ func TestClientApplicationVersionAddressesPlatformMCPThroughARef(t *testing.T) {
 		case ClientToolKindRemoteToolkit:
 			require.Equal(t, []any{"read_file"}, tool["selected_tools"])
 			require.Equal(t, false, tool["all_tools"])
-			require.EqualValues(t, 7, tool["toolkit_ref"].(map[string]any)["toolkit_id"])
+			require.Equal(t, objectids.ToolkitIDFromTestNumber(7).String(), tool["toolkit_ref"].(map[string]any)["toolkit_id"])
 		}
 	}
 	require.Equal(t, 1, platforms, "internal_mcp selects the unified Elitea Builder server")

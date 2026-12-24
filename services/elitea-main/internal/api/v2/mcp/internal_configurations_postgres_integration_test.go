@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"testing"
 
@@ -18,7 +19,7 @@ func TestInternalConfigurationLifecyclePersistsWithActorAndPartialUpdate(t *test
 	executor := newHandlerInternalConfigurationExecutor(configurationsapi.NewHandler(pool), nil)
 	ctx := context.Background()
 
-	created, err := executor.Execute(ctx, 1, 73, internalCreateConfiguration, map[string]any{
+	created, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalCreateConfiguration, map[string]any{
 		"elitea_title": "internal_prompt",
 		"label":        "Internal prompt",
 		"type":         "service_prompt",
@@ -42,7 +43,7 @@ func TestInternalConfigurationLifecyclePersistsWithActorAndPartialUpdate(t *test
 	var storedAuthor int64
 	var storedSection string
 	if err := pool.QueryRow(ctx, `
-		SELECT author_id, section FROM p_1.configuration WHERE id = $1`, configurationID).
+		SELECT author_id, section FROM p_00000000000000000000000000000001.configuration WHERE id = $1`, configurationID).
 		Scan(&storedAuthor, &storedSection); err != nil {
 		t.Fatalf("read created configuration: %v", err)
 	}
@@ -50,7 +51,7 @@ func TestInternalConfigurationLifecyclePersistsWithActorAndPartialUpdate(t *test
 		t.Fatalf("stored actor/section = %d/%q, want 73/service_prompts", storedAuthor, storedSection)
 	}
 
-	updated, err := executor.Execute(ctx, 1, 73, internalUpdateConfiguration, map[string]any{
+	updated, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalUpdateConfiguration, map[string]any{
 		"config_id": configurationID,
 		"label":     "Renamed prompt",
 		"shared":    true,
@@ -62,7 +63,7 @@ func TestInternalConfigurationLifecyclePersistsWithActorAndPartialUpdate(t *test
 	var storedShared bool
 	var storedData []byte
 	if err := pool.QueryRow(ctx, `
-		SELECT label, shared, data FROM p_1.configuration WHERE id = $1`, configurationID).
+		SELECT label, shared, data FROM p_00000000000000000000000000000001.configuration WHERE id = $1`, configurationID).
 		Scan(&storedLabel, &storedShared, &storedData); err != nil {
 		t.Fatalf("read updated configuration: %v", err)
 	}
@@ -72,14 +73,14 @@ func TestInternalConfigurationLifecyclePersistsWithActorAndPartialUpdate(t *test
 			storedLabel, storedShared, storedData)
 	}
 
-	read, err := executor.Execute(ctx, 1, 73, internalGetConfiguration, map[string]any{
+	read, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalGetConfiguration, map[string]any{
 		"config_id": configurationID,
 	})
 	if err != nil || read.status != http.StatusOK || !json.Valid(read.body) {
 		t.Fatalf("get configuration: status=%d error=%v body=%s", read.status, err, read.body)
 	}
 
-	listed, err := executor.Execute(ctx, 1, 73, internalListConfigurations, map[string]any{
+	listed, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalListConfigurations, map[string]any{
 		"type": []any{"service_prompt"}, "limit": json.Number("10"),
 	})
 	if err != nil || listed.status != http.StatusOK || !json.Valid(listed.body) ||
@@ -115,18 +116,18 @@ func TestInternalConfigurationTracingContainmentMatchesCurrentPlatform(t *testin
 			"public_key": "fixture-public-key", "secret_key": "fixture-secret-key",
 		},
 	}
-	refused, err := executor.Execute(ctx, 1, 73, internalCreateConfiguration, createArguments)
+	refused, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalCreateConfiguration, createArguments)
 	if err != nil || refused.status != http.StatusForbidden {
 		t.Fatalf("editor tracing create: status=%d error=%v body=%s", refused.status, err, refused.body)
 	}
 	var rows int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_1.configuration WHERE elitea_title = 'internal_tracing'`).
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.configuration WHERE elitea_title = 'internal_tracing'`).
 		Scan(&rows); err != nil || rows != 0 {
 		t.Fatalf("refused create persisted rows=%d error=%v", rows, err)
 	}
 
 	assignConfigurationRole(t, pool, 73, "admin")
-	created, err := executor.Execute(ctx, 1, 73, internalCreateConfiguration, createArguments)
+	created, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalCreateConfiguration, createArguments)
 	if err != nil || created.status != http.StatusCreated {
 		t.Fatalf("admin tracing create: status=%d error=%v body=%s", created.status, err, created.body)
 	}
@@ -137,13 +138,13 @@ func TestInternalConfigurationTracingContainmentMatchesCurrentPlatform(t *testin
 	configurationID := scalarArgument(createdBody["id"])
 
 	assignConfigurationRole(t, pool, 73, "editor")
-	read, err := executor.Execute(ctx, 1, 73, internalGetConfiguration, map[string]any{
+	read, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalGetConfiguration, map[string]any{
 		"config_id": configurationID,
 	})
 	if err != nil || read.status != http.StatusNotFound {
 		t.Fatalf("editor tracing read: status=%d error=%v body=%s", read.status, err, read.body)
 	}
-	updated, err := executor.Execute(ctx, 1, 73, internalUpdateConfiguration, map[string]any{
+	updated, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalUpdateConfiguration, map[string]any{
 		"config_id": configurationID, "label": "must not update",
 	})
 	if err != nil || updated.status != http.StatusForbidden {
@@ -156,13 +157,13 @@ func TestInternalConfigurationTracingContainmentMatchesCurrentPlatform(t *testin
 	if _, err := pool.Exec(ctx, `DELETE FROM public.auth_core__project_user_role WHERE project_id = 1 AND user_id = 73`); err != nil {
 		t.Fatalf("remove personal-project role assignment: %v", err)
 	}
-	read, err = executor.Execute(ctx, 1, 73, internalGetConfiguration, map[string]any{
+	read, err = executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalGetConfiguration, map[string]any{
 		"config_id": configurationID,
 	})
 	if err != nil || read.status != http.StatusOK {
 		t.Fatalf("personal-project tracing read: status=%d error=%v body=%s", read.status, err, read.body)
 	}
-	updated, err = executor.Execute(ctx, 1, 73, internalUpdateConfiguration, map[string]any{
+	updated, err = executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalUpdateConfiguration, map[string]any{
 		"config_id": configurationID, "label": "Personal tracing",
 	})
 	if err != nil || updated.status != http.StatusOK {

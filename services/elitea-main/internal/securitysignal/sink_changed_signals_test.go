@@ -62,7 +62,7 @@ func TestProjectSinkChangeSignalsNameTheProject(t *testing.T) {
 		}
 	}
 	// An administrator sink's (no tenant) names none.
-	e.TenantProjectID = 0
+	e = e.OnPlatform()
 	for _, in := range append(DeriveSinkChangedSignals(e), DeriveControlDisabledSignals(e)...) {
 		for _, l := range in.Labels {
 			if strings.HasPrefix(l, LabelProject) {

@@ -14,7 +14,7 @@ import (
 func TestTheAdmissionOpensNoResourceButTheAdministrationEndpoint(t *testing.T) {
 	resources := nativeauth.NewResources("https://elitea.example.test")
 	for _, uri := range []string{
-		"https://elitea.example.test/app/7/mcp", "https://elitea.example.test/app/1/mcp", "https://elitea.example.test/llm",
+		"https://elitea.example.test/app/00000000-0000-0000-0000-000000000007/mcp", "https://elitea.example.test/app/00000000-0000-0000-0000-000000000001/mcp", "https://elitea.example.test/llm",
 	} {
 		resource, ok := resources.Lookup(uri)
 		if !ok {

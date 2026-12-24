@@ -10,19 +10,17 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	indexingapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexing"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 // txJournal records what the repository hands it and whether it came with the
@@ -41,7 +39,7 @@ func (j *txJournal) Enqueue(ctx context.Context, tx pgx.Tx, _ objectids.ProjectI
 	}
 	// Prove the transaction is the delete's: the row is already gone inside it.
 	var left int
-	if err := tx.QueryRow(ctx, `SELECT count(*) FROM p_1.elitea_tools`).Scan(&left); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.elitea_tools`).Scan(&left); err != nil {
 		return "", err
 	}
 	if left != 0 {
@@ -59,12 +57,6 @@ func migratedToolkitsPool(t *testing.T) (*pgxpool.Pool, context.Context) {
 	pool := newToolkitsIntegrationPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	t.Cleanup(cancel)
-	if err := db.RunMigrations(ctx, pool); err != nil {
-		t.Fatalf("run baseline migrations: %v", err)
-	}
-	if err := migrate.New(pool, platformmigrations.Files).ApplyShared(ctx); err != nil {
-		t.Fatalf("run shared migrations: %v", err)
-	}
 	return pool, ctx
 }
 
@@ -72,7 +64,7 @@ func seedOneToolkit(ctx context.Context, t *testing.T, repo *pgRepo) string {
 	t.Helper()
 	var id string
 	if err := repo.pool.QueryRow(ctx, `
-INSERT INTO p_1.elitea_tools (name, type, description, owner_id, author_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, description, owner_id, author_id, created_at)
 VALUES ('graph', 'inventory_inventory', '', 1, 1, now() AT TIME ZONE 'UTC') RETURNING id::text`).Scan(&id); err != nil {
 		t.Fatalf("seed toolkit: %v", err)
 	}
@@ -82,7 +74,7 @@ VALUES ('graph', 'inventory_inventory', '', 1, 1, now() AT TIME ZONE 'UTC') RETU
 func countToolkits(ctx context.Context, t *testing.T, repo *pgRepo) int {
 	t.Helper()
 	var n int
-	if err := repo.pool.QueryRow(ctx, `SELECT count(*) FROM p_1.elitea_tools`).Scan(&n); err != nil {
+	if err := repo.pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.elitea_tools`).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	return n
@@ -94,7 +86,7 @@ func TestDeleteToolkitRowFirstJournalsInTheSameTransaction(t *testing.T) {
 	id := seedOneToolkit(ctx, t, repo)
 
 	journal := &txJournal{}
-	if err := repo.DeleteToolkitRowFirst(ctx, "1", id, journal); err != nil {
+	if err := repo.DeleteToolkitRowFirst(ctx, testProject, id, journal); err != nil {
 		t.Fatalf("delete: %v", err)
 	}
 	if countToolkits(ctx, t, repo) != 0 {
@@ -105,7 +97,7 @@ func TestDeleteToolkitRowFirstJournalsInTheSameTransaction(t *testing.T) {
 	}
 
 	// A row that does not exist: no error, nothing journaled.
-	if err := repo.DeleteToolkitRowFirst(ctx, "1", id, journal); err != nil {
+	if err := repo.DeleteToolkitRowFirst(ctx, testProject, id, journal); err != nil {
 		t.Fatalf("delete of a missing row: %v", err)
 	}
 	if len(journal.types) != 1 {
@@ -119,7 +111,7 @@ func TestAJournalFailureRollsTheRowDeleteBack(t *testing.T) {
 	id := seedOneToolkit(ctx, t, repo)
 
 	cause := errors.New("write cleanup journal: connection refused")
-	err := repo.DeleteToolkitRowFirst(ctx, "1", id, &txJournal{err: cause})
+	err := repo.DeleteToolkitRowFirst(ctx, testProject, id, &txJournal{err: cause})
 	if !errors.Is(err, cause) {
 		t.Fatalf("delete = %v, want the journal's failure", err)
 	}
@@ -133,7 +125,7 @@ func TestDeleteToolkitRowFirstWithoutAJournalDeletesTheRow(t *testing.T) {
 	pool, ctx := migratedToolkitsPool(t)
 	repo := &pgRepo{pool: pool}
 	id := seedOneToolkit(ctx, t, repo)
-	if err := repo.DeleteToolkitRowFirst(ctx, "1", id, nil); err != nil {
+	if err := repo.DeleteToolkitRowFirst(ctx, testProject, id, nil); err != nil {
 		t.Fatalf("delete: %v", err)
 	}
 	if countToolkits(ctx, t, repo) != 0 {
@@ -157,14 +149,14 @@ func seedRegistryIndex(ctx context.Context, t *testing.T, repo *pgRepo, toolkitI
 		t.Fatal(err)
 	}
 	if err := registry.InitializeRegistryRun(ctx, indexingapp.RegistryInitialRun{
-		ProjectID: 1, ToolkitID: toolkitID, IndexName: name,
+		ProjectID: dbtest.DefaultProject, ToolkitID: toolkitID, IndexName: name,
 		MetaID: name + "-meta", ExecutionID: name + "-exec", CorrelationID: name + "-corr",
 		Generation: 1, IndexGeneration: 1,
 		Configuration: []byte(`{"index_name":"` + name + `"}`), AdmittedAt: time.Now().UTC(),
 	}); err != nil {
 		t.Fatalf("seed index %s: %v", name, err)
 	}
-	row, found, err := registry.FindByName(ctx, 1, toolkitID, name)
+	row, found, err := registry.FindByName(ctx, dbtest.DefaultProject, toolkitID, name)
 	if err != nil || !found {
 		t.Fatalf("find %s: found=%v err=%v", name, found, err)
 	}
@@ -195,18 +187,18 @@ func TestDeleteToolkitRowFirstTombstonesTheToolkitsRegistryIndexes(t *testing.T)
 	id := seedOneToolkit(ctx, t, repo)
 	var otherID string
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.elitea_tools (name, type, description, owner_id, author_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, description, owner_id, author_id, created_at)
 VALUES ('other', 'github', '', 1, 1, now() AT TIME ZONE 'UTC') RETURNING id::text`).Scan(&otherID); err != nil {
 		t.Fatal(err)
 	}
-	toolkit, _ := strconv.ParseInt(id, 10, 32)
-	other, _ := strconv.ParseInt(otherID, 10, 32)
-	docs := seedRegistryIndex(ctx, t, repo, objectids.ToolkitIDFromInt64(int64(toolkit)), "docs")
-	code := seedRegistryIndex(ctx, t, repo, objectids.ToolkitIDFromInt64(int64(toolkit)), "code")
-	kept := seedRegistryIndex(ctx, t, repo, objectids.ToolkitIDFromInt64(int64(other)), "kept")
+	toolkit, _ := objectids.ParseToolkitID(id)
+	other, _ := objectids.ParseToolkitID(otherID)
+	docs := seedRegistryIndex(ctx, t, repo, toolkit, "docs")
+	code := seedRegistryIndex(ctx, t, repo, toolkit, "code")
+	kept := seedRegistryIndex(ctx, t, repo, other, "kept")
 
 	// A journal failure rolls everything back: the row and the tombstones.
-	if err := repo.DeleteToolkitRowFirst(ctx, "1", id, &txJournal{err: errors.New("journal down")}); err == nil {
+	if err := repo.DeleteToolkitRowFirst(ctx, testProject, id, &txJournal{err: errors.New("journal down")}); err == nil {
 		t.Fatal("the journal failure was swallowed")
 	}
 	for _, indexID := range []string{docs, code, kept} {
@@ -218,7 +210,7 @@ VALUES ('other', 'github', '', 1, 1, now() AT TIME ZONE 'UTC') RETURNING id::tex
 	// A journal that only records (txJournal asserts an EMPTY table, and the
 	// other toolkit is meant to survive).
 	journal := &countingJournal{}
-	if err := repo.DeleteToolkitRowFirst(ctx, "1", id, journal); err != nil {
+	if err := repo.DeleteToolkitRowFirst(ctx, testProject, id, journal); err != nil {
 		t.Fatalf("delete: %v", err)
 	}
 	if journal.calls != 1 {
@@ -239,13 +231,13 @@ VALUES ('other', 'github', '', 1, 1, now() AT TIME ZONE 'UTC') RETURNING id::tex
 		t.Fatalf("claimed %+v err=%v, want the two tombstones", claimed, err)
 	}
 	for _, tombstone := range claimed {
-		if tombstone.ToolkitID != objectids.ToolkitIDFromInt64(int64(int32(toolkit))) || tombstone.ProjectID != 1 {
+		if tombstone.ToolkitID != toolkit || tombstone.ProjectID != dbtest.DefaultProject {
 			t.Fatalf("tombstone %+v names another toolkit", tombstone)
 		}
 	}
 
 	// The journal-less delete tombstones too.
-	if err := repo.DeleteToolkit(ctx, "1", otherID); err != nil {
+	if err := repo.DeleteToolkit(ctx, testProject, otherID); err != nil {
 		t.Fatalf("plain delete: %v", err)
 	}
 	if exists, tombstoned := registryState(ctx, t, repo, kept); !exists || !tombstoned {
@@ -264,17 +256,19 @@ func TestDeleteToolkitRowFirstOnADatabaseWithoutTheIndexRegistryTable(t *testing
 	pool := newToolkitsIntegrationPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	t.Cleanup(cancel)
-	if err := db.RunMigrations(ctx, pool); err != nil {
-		t.Fatalf("run baseline migrations: %v", err)
+	// The converted catalog always has the shared migrations; drop the registry
+	// table to get the state this test is about.
+	if _, err := pool.Exec(ctx, `DROP TABLE elitea_runtime.index_registry CASCADE`); err != nil {
+		t.Fatalf("drop the registry table: %v", err)
 	}
 	var present bool
 	if err := pool.QueryRow(ctx, `SELECT to_regclass('elitea_runtime.index_registry') IS NOT NULL`).Scan(&present); err != nil || present {
-		t.Fatalf("the baseline must not have the registry table (present=%v err=%v)", present, err)
+		t.Fatalf("the registry table must be absent (present=%v err=%v)", present, err)
 	}
 	repo := &pgRepo{pool: pool}
 	id := seedOneToolkit(ctx, t, repo)
 	journal := &txJournal{}
-	if err := repo.DeleteToolkitRowFirst(ctx, "1", id, journal); err != nil {
+	if err := repo.DeleteToolkitRowFirst(ctx, testProject, id, journal); err != nil {
 		t.Fatalf("delete on a baseline-only database: %v", err)
 	}
 	if countToolkits(ctx, t, repo) != 0 || len(journal.types) != 1 {
@@ -282,7 +276,7 @@ func TestDeleteToolkitRowFirstOnADatabaseWithoutTheIndexRegistryTable(t *testing
 	}
 	// The journal-less path too.
 	id = seedOneToolkit(ctx, t, repo)
-	if err := repo.DeleteToolkit(ctx, "1", id); err != nil || countToolkits(ctx, t, repo) != 0 {
+	if err := repo.DeleteToolkit(ctx, testProject, id); err != nil || countToolkits(ctx, t, repo) != 0 {
 		t.Fatalf("DeleteToolkit on a baseline-only database: err=%v left=%d", err, countToolkits(ctx, t, repo))
 	}
 }
@@ -294,7 +288,7 @@ type memoryJournal struct {
 }
 
 func (j *memoryJournal) EnqueueMemory(_ context.Context, tx pgx.Tx, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) (string, error) {
-	if tx == nil || projectID != 1 || toolkitID <= 0 {
+	if tx == nil || projectID != dbtest.DefaultProject || !toolkitID.Valid() {
 		return "", errors.New("unexpected memory enqueue")
 	}
 	j.toolkits = append(j.toolkits, toolkitID)
@@ -314,12 +308,12 @@ func TestAMemoryToolkitDeleteRecordsItsIdInTheSameTransaction(t *testing.T) {
 	} {
 		var id string
 		if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.elitea_tools (name, type, description, settings, owner_id, author_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, description, settings, owner_id, author_id, created_at)
 VALUES ('notes', 'memory', '', $1::jsonb, 1, 1, now() AT TIME ZONE 'UTC') RETURNING id::text`, settings).Scan(&id); err != nil {
 			t.Fatalf("seed memory toolkit: %v", err)
 		}
 		journal := &memoryJournal{}
-		if err := repo.DeleteToolkitRowFirst(ctx, "1", id, journal); err != nil {
+		if err := repo.DeleteToolkitRowFirst(ctx, testProject, id, journal); err != nil {
 			t.Fatalf("delete: %v", err)
 		}
 		if want := id; len(journal.toolkits) != 1 || fmt.Sprint(journal.toolkits[0]) != want {
@@ -329,7 +323,7 @@ VALUES ('notes', 'memory', '', $1::jsonb, 1, 1, now() AT TIME ZONE 'UTC') RETURN
 	// Another type is never offered the memory enqueue.
 	other := seedOneToolkit(ctx, t, repo)
 	journal := &memoryJournal{}
-	if err := repo.DeleteToolkitRowFirst(ctx, "1", other, journal); err != nil {
+	if err := repo.DeleteToolkitRowFirst(ctx, testProject, other, journal); err != nil {
 		t.Fatal(err)
 	}
 	if len(journal.toolkits) != 0 {

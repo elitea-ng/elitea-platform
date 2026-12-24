@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -29,10 +30,10 @@ func TestInternalToolResultPreservesNoContentSuccess(t *testing.T) {
 			permission := "models.chat.participant.delete"
 			resolver := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{permission}}}
 			handler := NewHandler(nil, nil, nil, resolver)
-			request := httptest.NewRequest(http.MethodPost, "/app/7/mcp/elitea_core/chat", nil)
+			request := httptest.NewRequest(http.MethodPost, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/chat", nil)
 			request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "41", UserID: "41"}))
 			calls := 0
-			result := handler.callInternalTool(request, 7, Tool{Name: "delete_elitea_core_participant", permission: permission}, nil, "chat", func(int64) (internalApplicationExecution, error) {
+			result := handler.callInternalTool(request, objectids.ProjectIDFromTestNumber(7), Tool{Name: "delete_elitea_core_participant", permission: permission}, nil, "chat", func(int64) (internalApplicationExecution, error) {
 				calls++
 				return internalApplicationExecution{status: test.status, body: []byte(test.body)}, nil
 			})

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"reflect"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -48,18 +47,17 @@ func (repo *fakeInternalSkillsRepo) List(
 }
 
 func (repo *fakeInternalSkillsRepo) ListCurrentApplicationSkills(_ context.Context, projectID objectids.ProjectID, applicationVersion objectids.ApplicationVersionID) ([]applicationskillsapi.CurrentApplicationSkill, error) {
-	repo.projectID = strconv.FormatInt(int64(projectID), 10)
-	repo.applicationVersion = strconv.FormatInt(int64(applicationVersion), 10)
+	repo.projectID = projectID.String()
+	repo.applicationVersion = applicationVersion.String()
 	var result []applicationskillsapi.CurrentApplicationSkill
 	for _, skill := range repo.attachedResult.Items {
-		id, _ := strconv.ParseInt(skill.ID, 10, 32)
+		id, _ := objectids.ParseSkillID(skill.ID)
 		item := applicationskillsapi.CurrentApplicationSkill{
-			SkillID: objectids.SkillIDFromInt64(int64(int32(id))), Name: skill.Name, Description: skill.Description,
+			SkillID: id, Name: skill.Name, Description: skill.Description,
 		}
 		if skill.VersionDetails != nil {
-			versionID, _ := strconv.ParseInt(skill.VersionDetails.ID, 10, 32)
-			version := int32(versionID)
-			item.VersionID = new(objectids.SkillVersionIDFromInt64(int64(version)))
+			version, _ := objectids.ParseSkillVersionID(skill.VersionDetails.ID)
+			item.VersionID = &version
 			item.VersionName = skill.VersionDetails.Name
 			item.Instructions = skill.VersionDetails.Instructions
 		}
@@ -142,11 +140,11 @@ func (repo *fakeInternalSkillsRepo) Delete(context.Context, string, string) erro
 
 func TestInternalSkillListUsesBoundedMainFiltersAndCurrentEnvelope(t *testing.T) {
 	repo := &fakeInternalSkillsRepo{listResult: skillsapi.ListResponse{
-		Items: []skillsapi.Skill{{ID: "7", Name: "search-skill"}},
+		Items: []skillsapi.Skill{{ID: guidText(7), Name: "search-skill"}},
 		Total: 1,
 	}}
 	executor := &repositoryInternalSkillExecutor{repo: repo}
-	result, err := executor.Execute(context.Background(), 9, 41, internalListSkills, map[string]any{
+	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), 41, internalListSkills, map[string]any{
 		"query":      "  durable  ",
 		"page":       json.Number("3"),
 		"page_size":  json.Number("25"),
@@ -156,7 +154,7 @@ func TestInternalSkillListUsesBoundedMainFiltersAndCurrentEnvelope(t *testing.T)
 	if err != nil {
 		t.Fatalf("list skills: %v", err)
 	}
-	if result.status != http.StatusOK || repo.projectID != "9" {
+	if result.status != http.StatusOK || repo.projectID != guidText(9) {
 		t.Fatalf("result status=%d project=%q body=%s", result.status, repo.projectID, result.body)
 	}
 	wantParams := skillsapi.ListParams{
@@ -173,12 +171,12 @@ func TestInternalSkillListUsesBoundedMainFiltersAndCurrentEnvelope(t *testing.T)
 }
 
 func TestInternalSkillCreateMapsCurrentNestedVersionShape(t *testing.T) {
-	version := skillsapi.SkillVersion{ID: "51", Name: "base", Instructions: "Use the source.", Tags: []string{"rust"}}
+	version := skillsapi.SkillVersion{ID: guidText(51), Name: "base", Instructions: "Use the source.", Tags: []string{"rust"}}
 	repo := &fakeInternalSkillsRepo{createResult: skillsapi.Skill{
-		ID: "17", Name: "durable-worker", Description: "Worker guidance.", VersionDetails: &version,
+		ID: guidText(17), Name: "durable-worker", Description: "Worker guidance.", VersionDetails: &version,
 	}}
 	executor := &repositoryInternalSkillExecutor{repo: repo}
-	result, err := executor.Execute(context.Background(), 9, 41, internalCreateSkill, map[string]any{
+	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), 41, internalCreateSkill, map[string]any{
 		"name":        "durable-worker",
 		"description": "Worker guidance.",
 		"versions": []any{map[string]any{
@@ -193,7 +191,7 @@ func TestInternalSkillCreateMapsCurrentNestedVersionShape(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create skill: %v", err)
 	}
-	if result.status != http.StatusCreated || repo.createCalls != 1 || repo.projectID != "9" {
+	if result.status != http.StatusCreated || repo.createCalls != 1 || repo.projectID != guidText(9) {
 		t.Fatalf("result status=%d calls=%d project=%q body=%s",
 			result.status, repo.createCalls, repo.projectID, result.body)
 	}
@@ -203,7 +201,7 @@ func TestInternalSkillCreateMapsCurrentNestedVersionShape(t *testing.T) {
 	}
 	var body map[string]any
 	decodeInternalSkillResult(t, result, &body)
-	if body["default_version_id"] != "51" || body["version_id"] != "51" {
+	if body["default_version_id"] != guidText(51) || body["version_id"] != guidText(51) {
 		t.Fatalf("create body = %v", body)
 	}
 }
@@ -213,7 +211,7 @@ func TestInternalSkillCreateRejectsReservedOrMalformedNamesBeforeMutation(t *tes
 		t.Run(name, func(t *testing.T) {
 			repo := &fakeInternalSkillsRepo{}
 			executor := &repositoryInternalSkillExecutor{repo: repo}
-			result, err := executor.Execute(context.Background(), 9, 41, internalCreateSkill, map[string]any{
+			result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), 41, internalCreateSkill, map[string]any{
 				"name":        name,
 				"description": "description",
 				"versions": []any{map[string]any{
@@ -265,9 +263,9 @@ func independentCurrentSkillName(name string) bool {
 }
 
 func TestInternalSkillUpdateMergesPartialBodyAndChecksVersionOwnership(t *testing.T) {
-	version := skillsapi.SkillVersion{ID: "51", Name: "base", Instructions: "Old instructions.", Tags: []string{"old"}}
+	version := skillsapi.SkillVersion{ID: guidText(51), Name: "base", Instructions: "Old instructions.", Tags: []string{"old"}}
 	current := skillsapi.Skill{
-		ID: "17", Name: "old-name", Description: "Keep this.", Instructions: version.Instructions,
+		ID: guidText(17), Name: "old-name", Description: "Keep this.", Instructions: version.Instructions,
 		Tags: version.Tags, VersionDetails: &version,
 	}
 	updatedVersion := version
@@ -276,15 +274,15 @@ func TestInternalSkillUpdateMergesPartialBodyAndChecksVersionOwnership(t *testin
 	repo := &fakeInternalSkillsRepo{
 		getResult: current,
 		updateResult: skillsapi.Skill{
-			ID: "17", Name: "new-name", Description: "Keep this.", VersionDetails: &updatedVersion,
+			ID: guidText(17), Name: "new-name", Description: "Keep this.", VersionDetails: &updatedVersion,
 		},
 	}
 	executor := &repositoryInternalSkillExecutor{repo: repo}
-	result, err := executor.Execute(context.Background(), 9, 41, internalUpdateSkill, map[string]any{
-		"skill_id": json.Number("17"),
+	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), 41, internalUpdateSkill, map[string]any{
+		"skill_id": guidText(17),
 		"name":     "new-name",
 		"version": map[string]any{
-			"id":           json.Number("51"),
+			"id":           guidText(51),
 			"instructions": "New instructions.",
 			"tags":         []any{map[string]any{"name": "new"}},
 		},
@@ -301,10 +299,10 @@ func TestInternalSkillUpdateMergesPartialBodyAndChecksVersionOwnership(t *testin
 	}
 
 	repo.updateCalls = 0
-	foreign, err := executor.Execute(context.Background(), 9, 41, internalUpdateSkill, map[string]any{
-		"skill_id": json.Number("17"),
+	foreign, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), 41, internalUpdateSkill, map[string]any{
+		"skill_id": guidText(17),
 		"version": map[string]any{
-			"id": json.Number("99"), "instructions": "Wrong version.",
+			"id": guidText(99), "instructions": "Wrong version.",
 		},
 	})
 	if err != nil {
@@ -316,44 +314,44 @@ func TestInternalSkillUpdateMergesPartialBodyAndChecksVersionOwnership(t *testin
 }
 
 func TestInternalSkillRelationAndAttachedListUseAgentVersionKeys(t *testing.T) {
-	version := skillsapi.SkillVersion{ID: "51", Name: "base", Instructions: "Use this skill."}
+	version := skillsapi.SkillVersion{ID: guidText(51), Name: "base", Instructions: "Use this skill."}
 	repo := &fakeInternalSkillsRepo{
 		attachmentResult: skillsapi.SkillAttachment{
-			SkillID: 17, SkillVersionID: 51, SkillName: "durable-worker", VersionName: "base",
+			SkillID: objectids.SkillIDFromTestNumber(17), SkillVersionID: objectids.SkillVersionIDFromTestNumber(51), SkillName: "durable-worker", VersionName: "base",
 		},
 		attachedResult: skillsapi.ListResponse{Items: []skillsapi.Skill{{
-			ID: "17", Name: "durable-worker", Description: "Worker guidance.", VersionDetails: &version,
+			ID: guidText(17), Name: "durable-worker", Description: "Worker guidance.", VersionDetails: &version,
 		}}},
 	}
 	executor := &repositoryInternalSkillExecutor{repo: repo, attached: repo}
-	attached, err := executor.Execute(context.Background(), 9, 41, internalUpdateSkillRelation, map[string]any{
-		"skill_id": json.Number("17"), "entity_version_id": json.Number("33"),
-		"has_relation": true, "skill_version_id": json.Number("51"),
+	attached, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), 41, internalUpdateSkillRelation, map[string]any{
+		"skill_id": guidText(17), "entity_version_id": guidText(33),
+		"has_relation": true, "skill_version_id": guidText(51),
 	})
 	if err != nil {
 		t.Fatalf("attach skill: %v", err)
 	}
 	if attached.status != http.StatusCreated || repo.attachCalls != 1 ||
-		repo.relation.EntityVersionID != "33" || repo.relation.SkillVersionID != "51" ||
+		repo.relation.EntityVersionID != guidText(33) || repo.relation.SkillVersionID != guidText(51) ||
 		repo.relation.EntityType != skillsapi.SkillEntityTypeAgent {
 		t.Fatalf("attach result=%s relation=%#v calls=%d", attached.body, repo.relation, repo.attachCalls)
 	}
 
-	listed, err := executor.Execute(context.Background(), 9, 41, internalListAttachedSkills, map[string]any{
-		"app_version_id": json.Number("33"),
+	listed, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), 41, internalListAttachedSkills, map[string]any{
+		"app_version_id": guidText(33),
 	})
 	if err != nil {
 		t.Fatalf("list attached skills: %v", err)
 	}
 	var body map[string]any
 	decodeInternalSkillResult(t, listed, &body)
-	if repo.applicationVersion != "33" || body["max_skills"] != float64(skillsapi.MaxSkillsPerEntityVersion) ||
+	if repo.applicationVersion != guidText(33) || body["max_skills"] != float64(skillsapi.MaxSkillsPerEntityVersion) ||
 		len(body["skills"].([]any)) != 1 {
 		t.Fatalf("attached list project=%q version=%q body=%v", repo.projectID, repo.applicationVersion, body)
 	}
 
-	detached, err := executor.Execute(context.Background(), 9, 41, internalUpdateSkillRelation, map[string]any{
-		"skill_id": json.Number("17"), "entity_version_id": json.Number("33"), "has_relation": false,
+	detached, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), 41, internalUpdateSkillRelation, map[string]any{
+		"skill_id": guidText(17), "entity_version_id": guidText(33), "has_relation": false,
 	})
 	if err != nil {
 		t.Fatalf("detach skill: %v", err)

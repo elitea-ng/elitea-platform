@@ -28,7 +28,7 @@ const migrateTestSecretName = "0123456789abcdef0123456789abcdef"
 // migrateProject is the tenant project the tests migrate; migrateSchema is
 // its schema.
 var (
-	migrateProject = objectids.ProjectIDFromTestNumber(7)
+	migrateProject = objectids.V4FromTestNumber[objectids.ProjectID](7)
 	migrateSchema  = "p_" + strings.ReplaceAll(migrateProject.String(), "-", "")
 )
 

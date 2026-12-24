@@ -33,15 +33,17 @@ CREATE TABLE centry.secrets_data (id TEXT PRIMARY KEY, data BYTEA)`); err != nil
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO centry.secrets_key (id, data) VALUES ('project-2', $1), ('admin', $2)`,
+INSERT INTO centry.secrets_key (id, data) VALUES ($3, $1), ('admin', $2)`,
 		[]byte(storagePythonProjectKey),
 		[]byte(storagePythonWrappedKey),
+		"project-"+objectids.ProjectIDFromTestNumber(2).String(),
 	); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO centry.secrets_data (id, data) VALUES ('project-2', $1), ('admin', $1)`,
+INSERT INTO centry.secrets_data (id, data) VALUES ($2, $1), ('admin', $1)`,
 		[]byte(storagePythonVaultToken),
+		"project-"+objectids.ProjectIDFromTestNumber(2).String(),
 	); err != nil {
 		t.Fatal(err)
 	}

@@ -6,6 +6,7 @@ package mcp
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 )
@@ -17,7 +18,7 @@ func TestInternalInstructionPatchRefusesOverBudgetPipelineExpansion(t *testing.T
 	current := "First rule.\nSecond rule."
 	bomb := "a: &x [" + strings.Repeat("0,", 1_000) + "0]\nb: [" + strings.Repeat("*x,", 2_000) + "*x]\n"
 
-	result, err := executor.Execute(context.Background(), 1, 73, internalPatchInstructions, map[string]any{
+	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(1), 73, internalPatchInstructions, map[string]any{
 		"application_id": applicationID, "version_id": versionID,
 		"expected_instructions_sha256": instructionsSHA256(current),
 		"replace_all":                  true, "replacement": bomb,
@@ -31,10 +32,10 @@ func TestInternalInstructionPatchRefusesOverBudgetPipelineExpansion(t *testing.T
 	}
 	var stored string
 	var backups int
-	if err := pool.QueryRow(context.Background(), `SELECT instructions FROM p_1.application_versions WHERE id = $1`, versionID).Scan(&stored); err != nil {
+	if err := pool.QueryRow(context.Background(), `SELECT instructions FROM p_00000000000000000000000000000001.application_versions WHERE id = $1`, versionID).Scan(&stored); err != nil {
 		t.Fatal(err)
 	}
-	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM p_1.application_versions WHERE application_id = $1 AND name LIKE 'mcp-backup-%'`, applicationID).Scan(&backups); err != nil {
+	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM p_00000000000000000000000000000001.application_versions WHERE application_id = $1 AND name LIKE 'mcp-backup-%'`, applicationID).Scan(&backups); err != nil {
 		t.Fatal(err)
 	}
 	if stored != current || backups != 0 {

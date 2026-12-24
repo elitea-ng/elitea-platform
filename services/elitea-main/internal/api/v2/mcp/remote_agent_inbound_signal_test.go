@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 	"sync"
@@ -47,7 +48,7 @@ func requireOneRefusal(t *testing.T, signals *refusalSignalsStub, audit *remoteA
 		t.Fatalf("signals %+v, audit events %d: want one of each", signals.got, len(audit.events))
 	}
 	r := signals.got[0]
-	if r.Code != code || r.Operation != operation || r.UserID != userID || r.ProjectID != 9 {
+	if r.Code != code || r.Operation != operation || r.UserID != userID || r.ProjectID != objectids.ProjectIDFromTestNumber(9) {
 		t.Fatalf("refusal %+v", r)
 	}
 	if r.RefusalID == "" || r.RefusalID != audit.events[0].ID {
@@ -127,7 +128,7 @@ func TestInvocationRefusalHandsOneSignal(t *testing.T) {
 	audit := &remoteAuditStub{}
 	inbound, signals := newSignalledInbound(t, &assertionVerifierStub{}, audit, true)
 	h := &Handler{remoteAgents: inbound}
-	refused := h.admitAgentInvocation(patContext(), 9, Tool{Name: "researcher"}, "do it")
+	refused := h.admitAgentInvocation(patContext(), objectids.ProjectIDFromTestNumber(9), Tool{Name: "researcher"}, "do it")
 	if refused.refusal == nil || !strings.Contains(fmt.Sprint(refused.refusal), remoteagent.CodeAgentCallerNeeded) {
 		t.Fatalf("refusal = %+v", refused)
 	}
@@ -139,7 +140,7 @@ func TestScopeRefusalHandsOneSignal(t *testing.T) {
 	inbound, signals := newSignalledInbound(t, &assertionVerifierStub{}, audit, true)
 	h := &Handler{remoteAgents: inbound}
 	err := fmt.Errorf("admit: %w", &agentexecutionapp.AssertedScopeError{ToolkitType: "jira"})
-	result, ok := h.scopeRefusal(patContext(), 9, Tool{Name: "researcher"}, err)
+	result, ok := h.scopeRefusal(patContext(), objectids.ProjectIDFromTestNumber(9), Tool{Name: "researcher"}, err)
 	if !ok || !strings.Contains(fmt.Sprint(result), remoteagent.CodeScopeExceeded) {
 		t.Fatalf("result = %v", result)
 	}

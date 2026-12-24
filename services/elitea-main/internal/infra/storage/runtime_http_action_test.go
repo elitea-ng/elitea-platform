@@ -72,7 +72,7 @@ func newPoolServer(t *testing.T, source HTTPActionSource) *ContentServer {
 	digest := sha256.Sum256(data)
 	server, err := NewContentServer(
 		contentAuthorizerFunc(func(context.Context, ContentClaim) (ContentAuthorization, error) {
-			return ContentAuthorization{ResourceProjectID: "42", ActorID: "17", InputBundleID: "bundle-1", CapabilityID: executiondomain.AgentApplicationCapability, SemanticRole: executiondomain.AgentExecutionRequestRole, ExpectedMediaType: executiondomain.AgentExecutionInputMediaType, ExpectedDigest: digest, ExpectedLength: int64(len(data))}, nil
+			return ContentAuthorization{ResourceProjectID: "00000000-0000-0000-0000-000000000042", ActorID: "17", InputBundleID: "bundle-1", CapabilityID: executiondomain.AgentApplicationCapability, SemanticRole: executiondomain.AgentExecutionRequestRole, ExpectedMediaType: executiondomain.AgentExecutionInputMediaType, ExpectedDigest: digest, ExpectedLength: int64(len(data))}, nil
 		}),
 		contentStoreFunc(func(context.Context, string, string, string, string) (io.ReadCloser, error) {
 			return io.NopCloser(bytes.NewReader(data)), nil
@@ -632,8 +632,8 @@ nodes:
 		t.Fatal(err)
 	}
 	rootAppJSON, err := json.Marshal(map[string]any{
-		"id":              11,
-		"version_id":      12,
+		"id":              "00000000-0000-0000-0000-000000000011",
+		"version_id":      "00000000-0000-0000-0000-000000000012",
 		"version_details": json.RawMessage(rootVersionDetails),
 	})
 	if err != nil {

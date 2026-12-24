@@ -33,12 +33,12 @@ func (r *reviewerStub) DelegationReview(_ context.Context, projectID objectids.P
 	return r.review, nil
 }
 
-const delegationFrame = `{"type":"delegation_refused","stream_id":"s","message_id":"m","response_metadata":{"delegation_v1":{"id":"call-1","kind":"refused","reason":"no_grant","code":"DELEGATION_GRANT_MISSING","edge":{"caller_id":2,"callee_id":1,"callee_name":"Agent1","kind":"agent_tool"},"missing":[{"kind":"toolkit","name":"Git"}]}}}`
+const delegationFrame = `{"type":"delegation_refused","stream_id":"s","message_id":"m","response_metadata":{"delegation_v1":{"id":"call-1","kind":"refused","reason":"no_grant","code":"DELEGATION_GRANT_MISSING","edge":{"caller_id":"00000000-0000-0000-0000-000000000002","callee_id":"00000000-0000-0000-0000-000000000001","callee_name":"Agent1","kind":"agent_tool"},"missing":[{"kind":"toolkit","name":"Git"}]}}}`
 
 func delegationRequest() *http.Request {
 	request := httptest.NewRequest(http.MethodGet, "/", nil)
 	routeContext := chi.NewRouteContext()
-	routeContext.URLParams.Add("projectID", "11")
+	routeContext.URLParams.Add("projectID", "00000000-0000-0000-0000-000000000011")
 	routeContext.URLParams.Add("executionID", "execution-1")
 	ctx := context.WithValue(request.Context(), chi.RouteCtxKey, routeContext)
 	return request.WithContext(auth.ContextWithAuthenticatedUser(
@@ -137,7 +137,7 @@ func TestEventHandlerServesADelegationNoticeUnstampedWithoutAReviewer(t *testing
 // with can_review and the calling pipeline's name BEFORE execution.failed.
 func TestEventHandlerStreamsAssemblyPipelineNodeRefusalBeforeExecutionFailed(t *testing.T) {
 	const (
-		agentNodeFrame = `{"type":"delegation_refused","stream_id":"s","message_id":"m","execution_generation":"g1","response_metadata":{"delegation_v1":{"id":"pipeline_node:delegate","kind":"refused","reason":"no_grant","code":"DELEGATION_GRANT_MISSING","edge":{"caller_id":174,"callee_id":171,"callee_name":"delegate","kind":"pipeline_node"},"missing":[{"kind":"toolkit","name":"c1mockmcp"}]}}}`
+		agentNodeFrame = `{"type":"delegation_refused","stream_id":"s","message_id":"m","execution_generation":"g1","response_metadata":{"delegation_v1":{"id":"pipeline_node:delegate","kind":"refused","reason":"no_grant","code":"DELEGATION_GRANT_MISSING","edge":{"caller_id":"00000000-0000-0000-0000-000000000174","callee_id":"00000000-0000-0000-0000-000000000171","callee_name":"delegate","kind":"pipeline_node"},"missing":[{"kind":"toolkit","name":"c1mockmcp"}]}}}`
 		failedFrame    = `{"code":"AUTHORIZATION_FAILED","safe_message":"Execution authorization failed.","retryable":false}`
 	)
 	repository := &eventRepositoryStub{events: map[uint64][]DurableEvent{

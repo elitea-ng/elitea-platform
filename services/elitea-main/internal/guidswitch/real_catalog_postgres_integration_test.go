@@ -97,7 +97,7 @@ INSERT INTO p_1.configuration (id, uuid, project_id, elitea_title, type, section
 INSERT INTO p_1.social_likes (entity_name, entity_id, user_id) VALUES ('application', 1, 1);
 INSERT INTO p_1.project_entity_pins (user_id, entity_kind, entity_id) VALUES (1, 'skill', 1), (1, 'agent', 99);
 INSERT INTO p_1.chat_participants (entity_name, entity_meta) VALUES
-  ('application', '{"id": 2, "project_id": 2}'), ('user', '{"id": 2}');
+  ('application', '{"id": 1, "project_id": 2}'), ('user', '{"id": 2}');
 INSERT INTO centry.social_pins (entity, user_id, entity_id, project_id) VALUES
   ('application', 1, 2, 1), ('conversation', 1, 1, 1), ('configuration', 1, 3, 1);
 INSERT INTO centry.platform_config (section, key, value) VALUES
@@ -227,8 +227,10 @@ VALUES (gen_random_uuid(), 1, '0b0d9d3e-5a53-4a52-9a43-0e7f6c1d8a01', 1, '9c2f3b
 	require.Equal(t, 2, scalar[int](t, pool, q(`SELECT count(*) FROM $S.configuration`)), "the configurations keep their numbers and uuids")
 	require.Equal(t, skill1p1, guid(q(`SELECT entity_id::text FROM $S.project_entity_pins`)))
 	require.Equal(t, 1, scalar[int](t, pool, q(`SELECT count(*) FROM $S.project_entity_pins`)))
-	// The participant of an agent has the GUID in its metadata; the user keeps its number.
-	require.JSONEq(t, fmt.Sprintf(`{"id": %q, "project_id": %q}`, app2p1, project2), guid(q(`SELECT entity_meta::text FROM $S.chat_participants WHERE entity_name = 'application'`)))
+	// The participant of an agent has the GUID in its metadata; the user keeps its
+	// number. Agent 1 exists in both projects: the participant names project 2, so
+	// it is the agent 1 of project 2, and not the agent 1 of the project of the chat.
+	require.JSONEq(t, fmt.Sprintf(`{"id": %q, "project_id": %q}`, app1p2, project2), guid(q(`SELECT entity_meta::text FROM $S.chat_participants WHERE entity_name = 'application'`)))
 	require.JSONEq(t, `{"id": 2}`, guid(q(`SELECT entity_meta::text FROM $S.chat_participants WHERE entity_name = 'user'`)))
 
 	// The shared pins: a conversation is a chat.

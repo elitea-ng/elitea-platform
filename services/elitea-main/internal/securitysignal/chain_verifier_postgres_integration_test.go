@@ -40,7 +40,7 @@ func chainBreakSignals(t *testing.T, pool *pgxpool.Pool, labels ...string) int {
 	var n int
 	if err := pool.QueryRow(context.Background(), `
 SELECT count(*) FROM elitea_runtime.security_signals
- WHERE signal_type = 'platform.chain_broken' AND partition = '0'
+ WHERE signal_type = 'platform.chain_broken' AND partition = '00000000-0000-0000-0000-000000000000'
    AND (SELECT bool_and(position(l IN convert_from(canonical, 'UTF8')) > 0) FROM unnest($1::text[]) AS l)`,
 		labels).Scan(&n); err != nil {
 		t.Fatal(err)

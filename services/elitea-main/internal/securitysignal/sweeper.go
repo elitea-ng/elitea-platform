@@ -254,7 +254,8 @@ SELECT id, partition FROM elitea_runtime.security_signal_windows
 
 // claimSQL claims one window still open and expired, with its first row.
 const claimSQL = `
-SELECT w.id, w.window_key, w.window_start, w.partition, w.project_id, w.signal_type,
+SELECT w.id, w.window_key, w.window_start, w.partition,
+       coalesce(w.project_id, '00000000-0000-0000-0000-000000000000'::uuid), w.signal_type,
        w.first_event_id::text, w.first_seen, w.last_seen, w.count, w.folded_event_ids::text[],
        s.canonical, s.client_key
   FROM elitea_runtime.security_signal_windows w

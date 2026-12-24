@@ -183,7 +183,7 @@ func TestTheWorkersRunStepsReachTheStoredCaseResult(t *testing.T) {
 	repo := &oneCaseRun{}
 	evaluation.NewOrchestrator(repo, fixedJudge{}, nil, nil).
 		WithAgentRunner(runtimeplane.New(completedTurn{}, completedTurn{}, nil, store, nil, nil)).
-		Execute(context.Background(), evaluation.RunRef{ProjectID: "1", RunID: "8"})
+		Execute(context.Background(), evaluation.RunRef{ProjectID: "00000000-0000-0000-0000-000000000001", RunID: "8"})
 	if len(repo.results) != 1 {
 		t.Fatalf("stored results: %+v", repo.results)
 	}

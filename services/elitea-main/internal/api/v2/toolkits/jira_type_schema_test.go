@@ -82,7 +82,7 @@ func TestJiraToolkitSavedWithInlineFieldsStillLoadsAndSaves(t *testing.T) {
 	}
 	router := lifecycleRouter(repo, catalogueOptions(t, "rust")...)
 
-	read := doJSON(t, router, http.MethodGet, "/tool/prompt_lib/1/7", nil)
+	read := doJSON(t, router, http.MethodGet, "/tool/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000007", nil)
 	if read.Code != http.StatusOK {
 		t.Fatalf("read legacy Jira toolkit: status=%d body=%s", read.Code, read.Body.String())
 	}
@@ -101,7 +101,7 @@ func TestJiraToolkitSavedWithInlineFieldsStillLoadsAndSaves(t *testing.T) {
 	edited := legacyJiraSettings()
 	edited["api_version"] = "2"
 	edited["labels"] = "elitea"
-	update := doJSON(t, router, http.MethodPut, "/tool/prompt_lib/1/7", map[string]any{
+	update := doJSON(t, router, http.MethodPut, "/tool/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000007", map[string]any{
 		"name": "legacy-jira", "type": "jira", "settings": edited,
 	})
 	if update.Code != http.StatusOK {
@@ -125,7 +125,7 @@ func TestJiraToolkitSavedWithInlineFieldsStillLoadsAndSaves(t *testing.T) {
 	}
 
 	// A create through an old client is accepted the same way.
-	created := doJSON(t, router, http.MethodPost, "/tools/prompt_lib/1", map[string]any{
+	created := doJSON(t, router, http.MethodPost, "/tools/prompt_lib/00000000-0000-0000-0000-000000000001", map[string]any{
 		"name": "legacy-jira-create", "type": "jira", "settings": legacyJiraSettings(),
 	})
 	if created.Code != http.StatusCreated {
@@ -145,7 +145,7 @@ func TestJiraCustomHeadersRefuseAPlaintextCredential(t *testing.T) {
 	router := lifecycleRouter(newLifecycleRepo(), catalogueOptions(t, "rust")...)
 	save := func(headers map[string]any) *httptest.ResponseRecorder {
 		t.Helper()
-		return doJSON(t, router, http.MethodPost, "/tools/prompt_lib/1", map[string]any{
+		return doJSON(t, router, http.MethodPost, "/tools/prompt_lib/00000000-0000-0000-0000-000000000001", map[string]any{
 			"name": "jira-headers", "type": "jira",
 			"settings": map[string]any{
 				"jira_configuration": map[string]any{"id": 1, "name": "autotest-credential"},

@@ -201,7 +201,7 @@ func TestListTypes_DBError(t *testing.T) {
 func TestAvailableToolsRejectsAttachmentFallback(t *testing.T) {
 	repo := &mockRepo{tools: []toolkits.Tool{{ID: "1", Name: "attachment", Type: "github"}}}
 	rec := httptest.NewRecorder()
-	setupRouter(repo).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/toolkit_available_tools/prompt_lib/1/42", nil))
+	setupRouter(repo).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/toolkit_available_tools/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000042", nil))
 	assertDiscoveryUnavailable(t, rec)
 	if repo.availableCalls != 0 {
 		t.Fatalf("runtime discovery read %d attachment lists", repo.availableCalls)
@@ -211,7 +211,7 @@ func TestAvailableToolsRejectsAttachmentFallback(t *testing.T) {
 func TestAvailableToolsRejectsEmptyAttachmentFallback(t *testing.T) {
 	repo := &mockRepo{tools: []toolkits.Tool{}}
 	rec := httptest.NewRecorder()
-	setupRouter(repo).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/toolkit_available_tools/prompt_lib/1/42", nil))
+	setupRouter(repo).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/toolkit_available_tools/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000042", nil))
 	assertDiscoveryUnavailable(t, rec)
 	if repo.availableCalls != 0 {
 		t.Fatalf("runtime discovery read %d attachment lists", repo.availableCalls)
@@ -311,7 +311,7 @@ func assertReadFaultResponse(t *testing.T, rec *httptest.ResponseRecorder, wantR
 func TestAvailableToolsDoesNotReadFailedAttachmentRepository(t *testing.T) {
 	repo := &mockRepo{err: errors.New("connection refused")}
 	rec := httptest.NewRecorder()
-	setupRouter(repo).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/toolkit_available_tools/prompt_lib/1/42", nil))
+	setupRouter(repo).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/toolkit_available_tools/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000042", nil))
 	assertDiscoveryUnavailable(t, rec)
 	if repo.availableCalls != 0 {
 		t.Fatalf("runtime discovery read %d attachment lists", repo.availableCalls)
@@ -332,9 +332,9 @@ func TestDiscoverTools_ReadFaultIsNotAnEmptyList(t *testing.T) {
 // Legacy type discovery preserves distinct empty and failed repository responses.
 func TestToolListEmptyAndFailedReadDoNotShareAResponse(t *testing.T) {
 	empty := httptest.NewRecorder()
-	setupRouter(&mockRepo{tools: []toolkits.Tool{}}).ServeHTTP(empty, httptest.NewRequest(http.MethodPost, "/toolkit_discover_tools/prompt_lib/1/github", nil))
+	setupRouter(&mockRepo{tools: []toolkits.Tool{}}).ServeHTTP(empty, httptest.NewRequest(http.MethodPost, "/toolkit_discover_tools/prompt_lib/00000000-0000-0000-0000-000000000001/github", nil))
 	failed := httptest.NewRecorder()
-	setupRouter(&mockRepo{err: errors.New("connection refused")}).ServeHTTP(failed, httptest.NewRequest(http.MethodPost, "/toolkit_discover_tools/prompt_lib/1/github", nil))
+	setupRouter(&mockRepo{err: errors.New("connection refused")}).ServeHTTP(failed, httptest.NewRequest(http.MethodPost, "/toolkit_discover_tools/prompt_lib/00000000-0000-0000-0000-000000000001/github", nil))
 	if empty.Code != http.StatusOK {
 		t.Fatalf("empty read: %d %s", empty.Code, empty.Body.String())
 	}

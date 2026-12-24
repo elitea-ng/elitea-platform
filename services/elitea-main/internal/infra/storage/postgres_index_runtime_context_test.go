@@ -72,7 +72,7 @@ func TestPostgresRuntimeContextRequiresExactActiveClaimSessionAndFence(t *testin
 		FenceToken:      fence,
 	})
 	require.NoError(t, err)
-	require.EqualValues(t, 42, authorization.ResourceProjectID)
+	require.Equal(t, objectids.ProjectIDFromTestNumber(42), authorization.ResourceProjectID)
 	require.Equal(t, "17", authorization.ActorID)
 	require.Equal(t, runtimeContextInitiatorUser, authorization.Initiator)
 }
@@ -121,7 +121,7 @@ func TestPostgresRuntimeContextAuthorizesAgentClaimAsInteractiveActor(t *testing
 		FenceToken:      fence,
 	})
 	require.NoError(t, err)
-	require.EqualValues(t, 84, authorization.ResourceProjectID)
+	require.Equal(t, objectids.ProjectIDFromTestNumber(84), authorization.ResourceProjectID)
 	require.Equal(t, "19", authorization.ActorID)
 	require.Equal(t, runtimeContextInitiatorUser, authorization.Initiator)
 	require.Equal(t, "5f5a1ad4-2b30-4a54-9b7f-2d05a0d3f6c1", authorization.ConversationID)
@@ -168,7 +168,7 @@ func TestPostgresRuntimeContextAuthorizationIntegration(t *testing.T) {
 		`CREATE TABLE elitea_runtime.execution_jobs (
     execution_id TEXT NOT NULL,
     generation BIGINT NOT NULL,
-    resource_project_id INTEGER NOT NULL,
+    resource_project_id UUID NOT NULL,
     actor_id TEXT NOT NULL,
     principal_ref TEXT NOT NULL DEFAULT '',
     input_bundle_id TEXT NOT NULL DEFAULT '',
@@ -224,7 +224,7 @@ func TestPostgresRuntimeContextAuthorizationIntegration(t *testing.T) {
 	fence := bytes.Repeat([]byte{8}, sha256.Size)
 	if _, err := pool.Exec(ctx, `INSERT INTO elitea_runtime.execution_jobs
     (execution_id, generation, resource_project_id, actor_id, desired_state, capability_id)
-VALUES ('execution-1', 1, 42, '17', 'RUNNING', 'index.ingest.v1')`); err != nil {
+VALUES ('execution-1', 1, '00000000-0000-0000-0000-000000000042', '17', 'RUNNING', 'index.ingest.v1')`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `INSERT INTO elitea_runtime.index_ingest_jobs
@@ -234,7 +234,7 @@ VALUES ('execution-1', 1, 'index.ingest.v1', 'user')`); err != nil {
 	}
 	if _, err := pool.Exec(ctx, `INSERT INTO elitea_runtime.execution_jobs
     (execution_id, generation, resource_project_id, actor_id, desired_state, capability_id)
-VALUES ('execution-agent', 1, 42, '17', 'RUNNING', 'agent.execute.application.v1')`); err != nil {
+VALUES ('execution-agent', 1, '00000000-0000-0000-0000-000000000042', '17', 'RUNNING', 'agent.execute.application.v1')`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `INSERT INTO elitea_runtime.agent_execution_jobs
@@ -269,27 +269,27 @@ VALUES ('claim-agent', 'execution-agent', 1, 'session-1', $1, 'producer-1', $2, 
     semantic_role TEXT NOT NULL,
     content_bytes BYTEA NOT NULL
 )`,
-		`CREATE SCHEMA p_42`,
-		`CREATE TABLE p_42.elitea_tools (id BIGINT PRIMARY KEY, type TEXT NOT NULL)`,
-		`INSERT INTO p_42.elitea_tools VALUES (5, 'artifact'), (6, 'github')`,
+		`CREATE SCHEMA p_00000000000000000000000000000042`,
+		`CREATE TABLE p_00000000000000000000000000000042.elitea_tools (id UUID PRIMARY KEY, type TEXT NOT NULL)`,
+		`INSERT INTO p_00000000000000000000000000000042.elitea_tools VALUES ('00000000-0000-0000-0000-000000000005', 'artifact'), ('00000000-0000-0000-0000-000000000006', 'github')`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
 			t.Fatal(err)
 		}
 	}
 	for _, job := range []struct{ id, actor, principal, frozen string }{
-		{"execution-tool", "17", "17", `{"id": 5, "type": "artifact"}`},
-		{"execution-tool-system", "system", "system", `{"id": 5, "type": "artifact"}`},
-		{"execution-tool-mismatch", "17", "18", `{"id": 5, "type": "artifact"}`},
-		{"execution-tool-zero", "0", "0", `{"id": 5, "type": "artifact"}`},
+		{"execution-tool", "17", "17", `{"id": "00000000-0000-0000-0000-000000000005", "type": "artifact"}`},
+		{"execution-tool-system", "system", "system", `{"id": "00000000-0000-0000-0000-000000000005", "type": "artifact"}`},
+		{"execution-tool-mismatch", "17", "18", `{"id": "00000000-0000-0000-0000-000000000005", "type": "artifact"}`},
+		{"execution-tool-zero", "0", "0", `{"id": "00000000-0000-0000-0000-000000000005", "type": "artifact"}`},
 		// A tool run of a non-artifact toolkit, and one whose frozen entry
 		// claims artifact for a toolkit the project holds as github.
-		{"execution-tool-github", "17", "17", `{"id": 6, "type": "github"}`},
-		{"execution-tool-forged", "17", "17", `{"id": 6, "type": "artifact"}`},
+		{"execution-tool-github", "17", "17", `{"id": "00000000-0000-0000-0000-000000000006", "type": "github"}`},
+		{"execution-tool-forged", "17", "17", `{"id": "00000000-0000-0000-0000-000000000006", "type": "artifact"}`},
 	} {
 		if _, err := pool.Exec(ctx, `INSERT INTO elitea_runtime.execution_jobs
     (execution_id, generation, resource_project_id, actor_id, principal_ref, desired_state, capability_id, input_bundle_id)
-VALUES ($1, 1, 42, $2, $3, 'RUNNING', 'toolkit.call_tool.v1', 'bundle-' || $1)`, job.id, job.actor, job.principal); err != nil {
+VALUES ($1, 1, '00000000-0000-0000-0000-000000000042', $2, $3, 'RUNNING', 'toolkit.call_tool.v1', 'bundle-' || $1)`, job.id, job.actor, job.principal); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := pool.Exec(ctx, `INSERT INTO elitea_runtime.input_bundle_entries
@@ -310,7 +310,7 @@ VALUES ($1, $1, 1, 'session-1', $2, 'producer-1', $3, clock_timestamp() + interv
 	}
 	toolAuthorization, err := repository.AuthorizeRuntimeContext(ctx, toolClaim("execution-tool"))
 	require.NoError(t, err)
-	require.EqualValues(t, 42, toolAuthorization.ResourceProjectID)
+	require.Equal(t, objectids.ProjectIDFromTestNumber(42), toolAuthorization.ResourceProjectID)
 	require.Equal(t, "17", toolAuthorization.ActorID)
 	require.Equal(t, runtimeContextInitiatorUser, toolAuthorization.Initiator)
 	for _, id := range []string{"execution-tool-system", "execution-tool-mismatch", "execution-tool-zero"} {
@@ -324,7 +324,7 @@ VALUES ($1, $1, 1, 'session-1', $2, 'producer-1', $3, clock_timestamp() + interv
 	// the agent routes refuse besides it.
 	readAuthorization, err := repository.AuthorizeArtifactReadRuntimeContext(ctx, toolClaim("execution-tool"))
 	require.NoError(t, err)
-	require.EqualValues(t, 42, readAuthorization.ResourceProjectID)
+	require.Equal(t, objectids.ProjectIDFromTestNumber(42), readAuthorization.ResourceProjectID)
 	require.Equal(t, "17", readAuthorization.ActorID)
 	for _, id := range []string{"execution-tool-system", "execution-tool-mismatch", "execution-tool-zero"} {
 		_, err := repository.AuthorizeArtifactReadRuntimeContext(ctx, toolClaim(id))
@@ -377,7 +377,7 @@ VALUES ($1, $1, 1, 'session-1', $2, 'producer-1', $3, clock_timestamp() + interv
 	}
 	authorization, err := repository.AuthorizeRuntimeContext(ctx, claim)
 	require.NoError(t, err)
-	require.EqualValues(t, 42, authorization.ResourceProjectID)
+	require.Equal(t, objectids.ProjectIDFromTestNumber(42), authorization.ResourceProjectID)
 	require.Equal(t, "17", authorization.ActorID)
 	require.Equal(t, runtimeContextInitiatorUser, authorization.Initiator)
 	// An index claim joins no agent row: the conversation is empty, which is
@@ -392,7 +392,7 @@ VALUES ($1, $1, 1, 'session-1', $2, 'producer-1', $3, clock_timestamp() + interv
 		FenceToken:      fence,
 	})
 	require.NoError(t, err)
-	require.EqualValues(t, 42, agentAuthorization.ResourceProjectID)
+	require.Equal(t, objectids.ProjectIDFromTestNumber(42), agentAuthorization.ResourceProjectID)
 	require.Equal(t, "17", agentAuthorization.ActorID)
 	require.Equal(t, runtimeContextInitiatorUser, agentAuthorization.Initiator)
 	require.Equal(t,

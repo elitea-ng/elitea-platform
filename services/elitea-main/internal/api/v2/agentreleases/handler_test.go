@@ -33,7 +33,7 @@ func (f *fakeStore) GetRelease(_ context.Context, _ objectids.ProjectID, _ objec
 	if f.getErr != nil {
 		return repos.ReleaseDetail{}, f.getErr
 	}
-	return repos.ReleaseDetail{Release: agentrelease.Release{ID: releaseID, Definition: json.RawMessage(`{"instructions":"x"}`)}}, nil
+	return repos.ReleaseDetail{Release: agentrelease.Release{ID: releaseID, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), Definition: json.RawMessage(`{"instructions":"x"}`)}}, nil
 }
 
 func (f *fakeStore) Rollback(_ context.Context, _ objectids.ProjectID, _ objectids.ApplicationID, releaseID int64, actorID int64, reason string) (repos.RollbackOutcome, error) {
@@ -41,7 +41,7 @@ func (f *fakeStore) Rollback(_ context.Context, _ objectids.ProjectID, _ objecti
 	if f.rollbackErr != nil {
 		return repos.RollbackOutcome{}, f.rollbackErr
 	}
-	return repos.RollbackOutcome{From: agentrelease.Release{ID: 9}, To: agentrelease.Release{ID: releaseID, IsHead: true}}, nil
+	return repos.RollbackOutcome{From: agentrelease.Release{ID: 9, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(40)}, To: agentrelease.Release{ID: releaseID, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), IsHead: true}}, nil
 }
 
 func (f *fakeStore) ListRevisions(context.Context, objectids.ProjectID, objectids.ApplicationID, objectids.ApplicationVersionID) ([]agentrelease.Revision, error) {
@@ -153,13 +153,16 @@ func TestReadsAndUnavailableStore(t *testing.T) {
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("missing release %d", recorder.Code)
 	}
-	recorder, _ = serve(t, NewHandler(&fakeStore{}), http.MethodGet, "/version_revisions/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000031/41", "", true)
+	recorder, _ = serve(t, NewHandler(&fakeStore{}), http.MethodGet, "/version_revisions/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000031/00000000-0000-0000-0000-000000000041", "", true)
 	if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), `"rows":[]`) {
 		t.Fatalf("revisions %d %s", recorder.Code, recorder.Body)
 	}
-	recorder, _ = serve(t, NewHandler(&fakeStore{}), http.MethodGet, "/application_releases/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000000", "", true)
-	if recorder.Code != http.StatusBadRequest {
-		t.Fatalf("bad id %d", recorder.Code)
+	// A number, upper case and the nil GUID answer like a GUID nobody has.
+	for _, bad := range []string{"31", "00000000-0000-0000-0000-00000000000A", "00000000-0000-0000-0000-000000000000"} {
+		recorder, _ = serve(t, NewHandler(&fakeStore{}), http.MethodGet, "/application_releases/prompt_lib/00000000-0000-0000-0000-000000000007/"+bad, "", true)
+		if recorder.Code != http.StatusNotFound {
+			t.Fatalf("bad id %q: %d", bad, recorder.Code)
+		}
 	}
 	var none *repos.AgentReleases
 	recorder, _ = serve(t, NewHandler(none), http.MethodGet, "/application_releases/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000031", "", true)

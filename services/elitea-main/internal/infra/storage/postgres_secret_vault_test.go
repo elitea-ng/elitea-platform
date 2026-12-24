@@ -22,7 +22,7 @@ const (
 )
 
 func TestPostgresSecretVaultLoaderReadsCurrentUnwrappedProjectShape(t *testing.T) {
-	loader, err := newPostgresSecretVaultLoader(secretVaultQueryFixture(t, "project-2", storagePythonProjectKey), nil)
+	loader, err := newPostgresSecretVaultLoader(secretVaultQueryFixture(t, "project-"+objectids.ProjectIDFromTestNumber(2).String(), storagePythonProjectKey), nil)
 	require.NoError(t, err)
 
 	vault, err := loader.LoadProjectVault(context.Background(), objectids.ProjectIDFromTestNumber(2))
@@ -120,7 +120,7 @@ func TestPostgresSecretVaultLoaderReportsAnAbsentVaultDistinctly(t *testing.T) {
 
 	// A vault that exists and will not open is NOT absent.
 	unreadable, err := newPostgresSecretVaultLoader(
-		secretVaultQueryFixture(t, "project-2", storagePythonProjectKey),
+		secretVaultQueryFixture(t, "project-"+objectids.ProjectIDFromTestNumber(2).String(), storagePythonProjectKey),
 		storageTestRing(t, storagePythonMasterKey),
 	)
 	require.NoError(t, err)
@@ -144,7 +144,7 @@ func TestPostgresSecretVaultLoaderReportsOneFailurePerVaultUntilItLoadsAgain(t *
 	t.Cleanup(func() { slog.SetDefault(previous) })
 
 	broken := true
-	working := secretVaultQueryFixture(t, "project-2", storagePythonProjectKey)
+	working := secretVaultQueryFixture(t, "project-"+objectids.ProjectIDFromTestNumber(2).String(), storagePythonProjectKey)
 	loader, err := newPostgresSecretVaultLoader(contentQueryerFunc(
 		func(ctx context.Context, sql string, args ...any) pgx.Row {
 			if broken {

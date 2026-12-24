@@ -10,10 +10,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -28,11 +29,11 @@ type policySourceStub struct {
 	err      error
 	// projects records every project id the catalogue asked about, so a test
 	// can show the filter was built for the project in the URL.
-	projects []int64
+	projects []objectids.ProjectID
 }
 
 func (stub *policySourceStub) ProjectFilter(_ context.Context, projectID objectids.ProjectID) (toolkitcatalogue.Filter, error) {
-	stub.projects = append(stub.projects, projectID.Int64())
+	stub.projects = append(stub.projects, projectID)
 	if stub.err != nil {
 		return toolkitcatalogue.EmptyFilter(), stub.err
 	}
@@ -96,7 +97,7 @@ func TestAnUnwiredPolicyServesEveryType(t *testing.T) {
 	t.Parallel()
 
 	router := policyRouter(&mockRepo{})
-	keys := catalogueKeys(t, router, "/toolkits/prompt_lib/1")
+	keys := catalogueKeys(t, router, "/toolkits/prompt_lib/00000000-0000-0000-0000-000000000001")
 	if len(keys) == 0 {
 		t.Fatal("the catalogue served nothing with no policy source wired")
 	}
@@ -115,7 +116,7 @@ func TestAnUnreadablePolicyServesEveryType(t *testing.T) {
 	source := &policySourceStub{err: errors.New("pool is closed")}
 	router := policyRouter(&mockRepo{}, toolkits.WithTypePolicy(source))
 
-	keys := catalogueKeys(t, router, "/toolkits/prompt_lib/1")
+	keys := catalogueKeys(t, router, "/toolkits/prompt_lib/00000000-0000-0000-0000-000000000001")
 	if !keys["github"] {
 		t.Fatalf("an unreadable policy withheld a type: %v", keys)
 	}
@@ -130,7 +131,7 @@ func TestNoPolicyRowsServesEveryType(t *testing.T) {
 	t.Parallel()
 
 	router := policyRouter(&mockRepo{}, toolkits.WithTypePolicy(&policySourceStub{}))
-	keys := catalogueKeys(t, router, "/toolkits/prompt_lib/1")
+	keys := catalogueKeys(t, router, "/toolkits/prompt_lib/00000000-0000-0000-0000-000000000001")
 	if !keys["github"] || !keys["artifact"] {
 		t.Fatalf("an empty policy table withheld a type: %v", keys)
 	}
@@ -146,7 +147,7 @@ func TestDisabledTypesLeaveBothServedSurfaces(t *testing.T) {
 	router := policyRouter(&mockRepo{types: []string{"datasource"}},
 		toolkits.WithTypePolicy(source))
 
-	keys := catalogueKeys(t, router, "/toolkits/prompt_lib/1")
+	keys := catalogueKeys(t, router, "/toolkits/prompt_lib/00000000-0000-0000-0000-000000000001")
 	if keys["github"] {
 		t.Fatalf("a disabled type stayed in the schema catalogue: %v", keys)
 	}
@@ -157,7 +158,7 @@ func TestDisabledTypesLeaveBothServedSurfaces(t *testing.T) {
 	// The two surfaces must agree. A type withheld from the schema catalogue
 	// but still named by the type list is a tile the client offers and cannot
 	// configure, which reads as a broken form rather than as a policy.
-	for _, row := range typeList(t, router, "/toolkit_types/prompt_lib/1") {
+	for _, row := range typeList(t, router, "/toolkit_types/prompt_lib/00000000-0000-0000-0000-000000000001") {
 		if row == "datasource" {
 			t.Fatalf("a disabled type survived the type list: %v", row)
 		}
@@ -173,20 +174,20 @@ func TestARestrictedTypeReachesOnlyTheGrantedProject(t *testing.T) {
 	source := &policySourceStub{
 		policies: []toolkitcatalogue.Policy{decision("github", toolkitcatalogue.AvailabilityRestricted)},
 		grants: []toolkitcatalogue.Grant{{
-			ToolkitType: "github", ProjectID: 7,
+			ToolkitType: "github", ProjectID: objectids.ProjectIDFromTestNumber(7),
 			Availability: toolkitcatalogue.AvailabilityEnabled,
 			Reason:       "contract 4471", GrantedBy: "operator@example.com",
 		}},
 	}
 	router := policyRouter(&mockRepo{}, toolkits.WithTypePolicy(source))
 
-	if !catalogueKeys(t, router, "/toolkits/prompt_lib/7")["github"] {
+	if !catalogueKeys(t, router, "/toolkits/prompt_lib/00000000-0000-0000-0000-000000000007")["github"] {
 		t.Fatal("the granted project did not get the restricted type")
 	}
-	if catalogueKeys(t, router, "/toolkits/prompt_lib/8")["github"] {
+	if catalogueKeys(t, router, "/toolkits/prompt_lib/00000000-0000-0000-0000-000000000008")["github"] {
 		t.Fatal("an ungranted project got a restricted type")
 	}
-	if len(source.projects) != 2 || source.projects[0] != 7 || source.projects[1] != 8 {
+	if len(source.projects) != 2 || source.projects[0] != objectids.ProjectIDFromTestNumber(7) || source.projects[1] != objectids.ProjectIDFromTestNumber(8) {
 		t.Fatalf("the filter was built for %v, not for the projects in the URLs", source.projects)
 	}
 }
@@ -225,7 +226,7 @@ func TestGuardrailsStayTerminalOverAnEnabledPolicy(t *testing.T) {
 	router := policyRouter(&mockRepo{},
 		toolkits.WithTypePolicy(source), toolkits.WithGuardrails(guardrailSource))
 
-	keys := catalogueKeys(t, router, "/toolkits/prompt_lib/1")
+	keys := catalogueKeys(t, router, "/toolkits/prompt_lib/00000000-0000-0000-0000-000000000001")
 	if keys["artifact"] {
 		t.Fatalf("an enabled policy row re-admitted a guardrail-blocked type: %v", keys)
 	}
@@ -234,7 +235,7 @@ func TestGuardrailsStayTerminalOverAnEnabledPolicy(t *testing.T) {
 	}
 
 	// And the same on the bare type list.
-	for _, row := range typeList(t, router, "/toolkit_types/prompt_lib/1") {
+	for _, row := range typeList(t, router, "/toolkit_types/prompt_lib/00000000-0000-0000-0000-000000000001") {
 		if row == "artifact" {
 			t.Fatal("an enabled policy row re-admitted a blocked type on the type list")
 		}
@@ -254,7 +255,7 @@ func TestPolicyAndGuardrailsBothSubtract(t *testing.T) {
 	router := policyRouter(&mockRepo{},
 		toolkits.WithTypePolicy(source), toolkits.WithGuardrails(guardrailSource))
 
-	keys := catalogueKeys(t, router, "/toolkits/prompt_lib/1")
+	keys := catalogueKeys(t, router, "/toolkits/prompt_lib/00000000-0000-0000-0000-000000000001")
 	if keys["github"] || keys["artifact"] {
 		t.Fatalf("a filtered type survived: %v", keys)
 	}
@@ -274,14 +275,14 @@ func TestFilteringOneRequestDoesNotChangeTheNext(t *testing.T) {
 	}}
 	router := policyRouter(&mockRepo{}, toolkits.WithTypePolicy(source))
 
-	if catalogueKeys(t, router, "/toolkits/prompt_lib/8")["github"] {
+	if catalogueKeys(t, router, "/toolkits/prompt_lib/00000000-0000-0000-0000-000000000008")["github"] {
 		t.Fatal("the ungranted project got a restricted type")
 	}
 
 	// A second handler with NO policy must see the full catalogue. If the first
 	// request had mutated the shared map, github would be gone here.
 	plain := policyRouter(&mockRepo{})
-	if !catalogueKeys(t, plain, "/toolkits/prompt_lib/8")["github"] {
+	if !catalogueKeys(t, plain, "/toolkits/prompt_lib/00000000-0000-0000-0000-000000000008")["github"] {
 		t.Fatal("a filtered request mutated the package-level catalogue")
 	}
 }

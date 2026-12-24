@@ -615,6 +615,15 @@ func scanStep(row pgx.Row) (runevidence.Record, error) {
 	switch {
 	case projectGUID != nil:
 		r.ProjectID, r.ApplicationID = *projectGUID, applicationGUID
+		switch {
+		case projectNumber != nil || applicationNumber != nil:
+			r.Conflict = "the step holds the ids of both forms"
+		case headProject == nil || *headProject != *projectGUID:
+			r.Conflict = "the step's project is not the project of its run"
+		case (applicationGUID == nil) != (headApplication == nil) ||
+			(applicationGUID != nil && *applicationGUID != *headApplication):
+			r.Conflict = "the step's application is not the application of its run"
+		}
 	case projectNumber != nil:
 		// A step of the old form keeps the numbers it was hashed with; its
 		// project and agent are those of the run's head.
@@ -623,6 +632,11 @@ func scanStep(row pgx.Row) (runevidence.Record, error) {
 			r.ProjectID = *headProject
 		}
 		r.ApplicationID = headApplication
+		if applicationGUID != nil {
+			r.Conflict = "the step holds the ids of both forms"
+		}
+	case applicationGUID != nil || applicationNumber != nil:
+		return runevidence.Record{}, errors.New("run steps: a step holds an application but no project")
 	default:
 		return runevidence.Record{}, errors.New("run steps: a step holds neither a project number nor a project GUID")
 	}

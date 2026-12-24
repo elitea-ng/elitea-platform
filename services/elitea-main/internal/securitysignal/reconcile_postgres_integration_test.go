@@ -354,11 +354,11 @@ func TestReconcileRespectsDeletedProjectsAndUsers(t *testing.T) {
 	if round.Backfilled != 2 {
 		t.Fatalf("round %+v, want the two rows of live projects backfilled", round)
 	}
-	if n := countSignals(t, pool, `partition = '140'`); n != 0 {
+	if n := countSignals(t, pool, `partition = '00000000-0000-0000-0000-000000000140'`); n != 0 {
 		t.Fatalf("%d signals in the deleted project's partition", n)
 	}
 	var heads int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.security_signal_heads WHERE partition = '140'`).Scan(&heads); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.security_signal_heads WHERE partition = '00000000-0000-0000-0000-000000000140'`).Scan(&heads); err != nil {
 		t.Fatal(err)
 	}
 	if heads != 0 {

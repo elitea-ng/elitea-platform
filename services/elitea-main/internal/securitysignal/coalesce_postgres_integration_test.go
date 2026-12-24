@@ -359,7 +359,7 @@ func TestCoalesceNoticeReferenceOfTheFiftiethSignalResolvesToTheWindow(t *testin
 	if err != nil || !ok {
 		t.Fatalf("resolve the 50th reference: %v %v", ok, err)
 	}
-	if ref.WindowID != windowID || ref.SignalID != 0 || ref.Partition != "7" {
+	if ref.WindowID != windowID || ref.SignalID != 0 || ref.Partition != "00000000-0000-0000-0000-000000000007" {
 		t.Fatalf("the 50th reference resolved to %+v, want window %d", ref, windowID)
 	}
 	ref, ok, err = ResolveReference(context.Background(), pool, references[0])

@@ -37,7 +37,7 @@ func TestInternalToolPropertyNamesFitModelSchemaContract(t *testing.T) {
 	}
 	count := 0
 	for _, builder := range mcpregistry.InternalBuilders() {
-		tools, err := (postgresToolSource{}).tools(context.Background(), `"p_1"`, scope{kind: scopeCategory, category: builder.Category})
+		tools, err := (postgresToolSource{}).tools(context.Background(), `"p_00000000000000000000000000000001"`, scope{kind: scopeCategory, category: builder.Category})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -61,7 +61,7 @@ func TestInternalToolPropertyNamesFitModelSchemaContract(t *testing.T) {
 
 func TestInternalModelSchemasUseEndpointProjectWithoutMutatingCatalog(t *testing.T) {
 	for _, builder := range mcpregistry.InternalBuilders() {
-		tools, err := (postgresToolSource{}).tools(context.Background(), `"p_1"`, scope{kind: scopeCategory, category: builder.Category})
+		tools, err := (postgresToolSource{}).tools(context.Background(), `"p_00000000000000000000000000000001"`, scope{kind: scopeCategory, category: builder.Category})
 		if err != nil {
 			t.Fatal(err)
 		}

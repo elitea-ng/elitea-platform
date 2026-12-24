@@ -25,7 +25,7 @@ import (
 const (
 	tOrigin   = "https://elitea.example.com"
 	tIssuer   = "https://idp.example.com"
-	tResource = tOrigin + "/app/7/mcp"
+	tResource = tOrigin + "/app/00000000-0000-0000-0000-000000000007/mcp"
 )
 
 type inboundHarness struct {
@@ -155,8 +155,8 @@ func TestProtectedResourceMetadataIsAValidRFC9728Document(t *testing.T) {
 	h := newInboundHarness(t, false)
 	router := h.router(true)
 	for path, resource := range map[string]string{
-		ProtectedResourceMetadataPrefix + "/app/7/mcp":          tResource,
-		ProtectedResourceMetadataPrefix + "/app/7/mcp/toolkits": tResource + "/toolkits",
+		ProtectedResourceMetadataPrefix + "/app/00000000-0000-0000-0000-000000000007/mcp":          tResource,
+		ProtectedResourceMetadataPrefix + "/app/00000000-0000-0000-0000-000000000007/mcp/toolkits": tResource + "/toolkits",
 	} {
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path, nil))
@@ -217,18 +217,18 @@ func TestProtectedResourceMetadataIsAValidRFC9728Document(t *testing.T) {
 func TestGovernedMCP401CarriesResourceMetadata(t *testing.T) {
 	h := newInboundHarness(t, false)
 	router := h.router(true)
-	want := `resource_metadata="` + tOrigin + ProtectedResourceMetadataPrefix + "/app/7/mcp" + `"`
+	want := `resource_metadata="` + tOrigin + ProtectedResourceMetadataPrefix + "/app/00000000-0000-0000-0000-000000000007/mcp" + `"`
 	for name, bearer := range map[string]string{"none": "", "bad PAT": "pat-bad", "foreign audience": h.token(t, map[string]any{"aud": "https://other.example.com/mcp"})} {
-		recorder := call(router, "/app/7/mcp", bearer)
+		recorder := call(router, "/app/00000000-0000-0000-0000-000000000007/mcp", bearer)
 		if recorder.Code != http.StatusUnauthorized || !strings.Contains(recorder.Header().Get("WWW-Authenticate"), want) {
 			t.Errorf("%s: %d %q", name, recorder.Code, recorder.Header().Get("WWW-Authenticate"))
 		}
 	}
-	sub := call(router, "/app/7/mcp/toolkits", "")
-	if !strings.Contains(sub.Header().Get("WWW-Authenticate"), ProtectedResourceMetadataPrefix+"/app/7/mcp/toolkits") {
+	sub := call(router, "/app/00000000-0000-0000-0000-000000000007/mcp/toolkits", "")
+	if !strings.Contains(sub.Header().Get("WWW-Authenticate"), ProtectedResourceMetadataPrefix+"/app/00000000-0000-0000-0000-000000000007/mcp/toolkits") {
 		t.Fatalf("subpath challenge %q", sub.Header().Get("WWW-Authenticate"))
 	}
-	if ok := call(router, "/app/7/mcp", "pat-ok"); ok.Code != http.StatusOK {
+	if ok := call(router, "/app/00000000-0000-0000-0000-000000000007/mcp", "pat-ok"); ok.Code != http.StatusOK {
 		t.Fatalf("a platform PAT is refused in governed mode: %d", ok.Code)
 	}
 }
@@ -237,7 +237,7 @@ func TestGovernedMCP401CarriesResourceMetadata(t *testing.T) {
 // challenge and no metadata route exists.
 func TestUngovernedMCP401HasNoResourceMetadata(t *testing.T) {
 	h := newInboundHarness(t, false)
-	recorder := call(h.router(false), "/app/7/mcp", "")
+	recorder := call(h.router(false), "/app/00000000-0000-0000-0000-000000000007/mcp", "")
 	if recorder.Code != http.StatusUnauthorized || recorder.Header().Get("WWW-Authenticate") != "" {
 		t.Fatalf("flag off: %d %q", recorder.Code, recorder.Header().Get("WWW-Authenticate"))
 	}
@@ -252,7 +252,7 @@ func TestInboundTokenWithAnotherAudienceIs401(t *testing.T) {
 	for name, claims := range map[string]map[string]any{
 		"another resource":      {"aud": "https://other.example.com/mcp"},
 		"the platform audience": {"aud": tOrigin},
-		"another project":       {"aud": tOrigin + "/app/8/mcp"},
+		"another project":       {"aud": tOrigin + "/app/00000000-0000-0000-0000-000000000008/mcp"},
 		"two audiences":         {"aud": []string{tResource, "https://other.example.com/mcp"}},
 		"no audience":           {"aud": nil},
 		"expired":               {"exp": time.Now().Add(-time.Hour).Unix()},
@@ -262,17 +262,17 @@ func TestInboundTokenWithAnotherAudienceIs401(t *testing.T) {
 		"not yet valid":         {"nbf": time.Now().Add(time.Hour).Unix()},
 	} {
 		h.reached = nil
-		recorder := call(router, "/app/7/mcp", h.token(t, claims))
+		recorder := call(router, "/app/00000000-0000-0000-0000-000000000007/mcp", h.token(t, claims))
 		if recorder.Code != http.StatusUnauthorized || len(h.reached) != 0 {
 			t.Errorf("%s: %d, reached %d", name, recorder.Code, len(h.reached))
 		}
 	}
 	forged := h.token(t, nil)
 	forged = forged[:len(forged)-4] + "AAAA"
-	if recorder := call(router, "/app/7/mcp", forged); recorder.Code != http.StatusUnauthorized {
+	if recorder := call(router, "/app/00000000-0000-0000-0000-000000000007/mcp", forged); recorder.Code != http.StatusUnauthorized {
 		t.Fatalf("a forged signature: %d", recorder.Code)
 	}
-	if recorder := call(router, "/app/7/mcp", h.token(t, nil)); recorder.Code != http.StatusOK {
+	if recorder := call(router, "/app/00000000-0000-0000-0000-000000000007/mcp", h.token(t, nil)); recorder.Code != http.StatusOK {
 		t.Fatalf("a valid token: %d %s", recorder.Code, recorder.Body.String())
 	}
 }
@@ -284,7 +284,7 @@ func TestInboundTokenIsNeverForwarded(t *testing.T) {
 	h := newInboundHarness(t, false)
 	router := h.router(true)
 	token := h.token(t, nil)
-	recorder := call(router, "/app/7/mcp", token)
+	recorder := call(router, "/app/00000000-0000-0000-0000-000000000007/mcp", token)
 	if recorder.Code != http.StatusOK || len(h.reached) != 1 {
 		t.Fatalf("%d, reached %d", recorder.Code, len(h.reached))
 	}
@@ -315,11 +315,11 @@ func TestInboundTokenIsNeverForwarded(t *testing.T) {
 func TestOAuthOnlyRefusesPlatformCredentials(t *testing.T) {
 	h := newInboundHarness(t, true)
 	router := h.router(true)
-	if recorder := call(router, "/app/7/mcp", "pat-ok"); recorder.Code != http.StatusUnauthorized ||
+	if recorder := call(router, "/app/00000000-0000-0000-0000-000000000007/mcp", "pat-ok"); recorder.Code != http.StatusUnauthorized ||
 		!strings.Contains(recorder.Header().Get("WWW-Authenticate"), "resource_metadata=") {
 		t.Fatalf("PAT under OAuth only: %d", recorder.Code)
 	}
-	if recorder := call(router, "/app/7/mcp", h.token(t, nil)); recorder.Code != http.StatusOK {
+	if recorder := call(router, "/app/00000000-0000-0000-0000-000000000007/mcp", h.token(t, nil)); recorder.Code != http.StatusOK {
 		t.Fatalf("OAuth under OAuth only: %d", recorder.Code)
 	}
 }

@@ -33,7 +33,7 @@ func TestTheJudgeChargesTheWatchedProjectAndNeverCallsWithoutOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := completer.requests[0]
-	if got.ProjectID != "12" || got.UserID != "7" || got.Messages[0].Content != "score this" || got.Model != "" {
+	if got.ProjectID != objectids.ProjectIDFromTestNumber(12).String() || got.UserID != "7" || got.Messages[0].Content != "score this" || got.Model != "" {
 		t.Fatalf("request = %+v", got)
 	}
 	// The gateway's request log keeps the attribution id and no content: the id

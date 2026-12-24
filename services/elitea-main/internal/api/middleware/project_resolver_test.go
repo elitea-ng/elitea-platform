@@ -134,7 +134,7 @@ func TestPersonalProjectID_NoNamedProject_EmailFallback(t *testing.T) {
 func TestPersonalProjectID_NoNamedProject_OldNumberEmailIsNoProject(t *testing.T) {
 	for _, email := range []string{
 		"system_user_42@centry.user",
-		"system_user_" + strings.ToUpper(pid(42).String()) + "@centry.user",
+		"system_user_00000000-0000-0000-0000-00000000004A@centry.user",
 		"system_user_00000000-0000-0000-0000-000000000000@centry.user",
 	} {
 		r := newResolver(func(sql string, args ...any) pgx.Row {

@@ -579,8 +579,11 @@ func projectPath(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, b
 }
 
 func agentPath(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, objectids.ApplicationID, bool) {
-	projectID, ok := projectPath(w, r)
+	// Text that is not a GUID answers like a GUID no object has: the project
+	// of an agent route is never named in the answer.
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
 	if !ok {
+		writeError(w, r, agentworkforce.Refuse(agentworkforce.NotFoundCode, "The agent does not exist."))
 		return objectids.ProjectID{}, objectids.ApplicationID{}, false
 	}
 	applicationID, ok := objectids.Param[objectids.ApplicationID](chi.URLParam(r, "applicationID"))

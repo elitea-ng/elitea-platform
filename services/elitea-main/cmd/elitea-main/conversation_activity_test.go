@@ -25,7 +25,7 @@ func TestConversationActivityFramesCarryTheirAudience(t *testing.T) {
 			LastActivityAt: "2026-10-20T00:00:00Z", UnreadHint: &unread}); err != nil {
 		t.Fatal(err)
 	}
-	if bus.channel != "project:7:conversations" || bus.eventType != conversationactivity.EventType {
+	if bus.channel != "project:"+objectids.ProjectIDFromTestNumber(7).String()+":conversations" || bus.eventType != conversationactivity.EventType {
 		t.Fatalf("published on %q as %q", bus.channel, bus.eventType)
 	}
 	var fields map[string]any
@@ -33,7 +33,7 @@ func TestConversationActivityFramesCarryTheirAudience(t *testing.T) {
 		t.Fatal(err)
 	}
 	if fields["audience_project"] != true || fields["audience"] != nil || fields["state"] != "idle" ||
-		fields["unread_hint"] != true || fields["conversation_id"] != float64(3) {
+		fields["unread_hint"] != true || fields["conversation_id"] != objectids.ConversationIDFromTestNumber(3).String() {
 		t.Fatalf("payload = %s", bus.payload)
 	}
 

@@ -74,7 +74,7 @@ func TestThrottleScopeShapeIsValidated(t *testing.T) {
 		{"agent ids with two projects", "rate_limit", map[string]any{"project_ids": []any{govProject1.String(), govProject2.String()}, "agent_ids": []any{govAgent3.String()}}, "exactly one entry"},
 		{"an agent by number", "rate_limit", map[string]any{"project_ids": []any{govProject7.String()}, "agent_ids": []any{3}}, "is not the GUID of an agent"},
 		{"an agent by old number text", "rate_limit", map[string]any{"project_ids": []any{govProject7.String()}, "agent_ids": []any{"3"}}, "is not the GUID of an agent"},
-		{"an agent in upper case", "rate_limit", map[string]any{"project_ids": []any{govProject7.String()}, "agent_ids": []any{strings.ToUpper(govAgent3.String())}}, "is not the GUID of an agent"},
+		{"an agent in upper case", "rate_limit", map[string]any{"project_ids": []any{govProject7.String()}, "agent_ids": []any{"00000000-0000-0000-0000-00000000000A"}}, "is not the GUID of an agent"},
 		{"an agent that is the nil GUID", "rate_limit", map[string]any{"project_ids": []any{govProject7.String()}, "agent_ids": []any{"00000000-0000-0000-0000-000000000000"}}, "is not the GUID of an agent"},
 		{"a project by number", "rate_limit", map[string]any{"project_ids": []any{7}}, "is not the GUID of a project"},
 		{"a project by number on a budget", "budget", map[string]any{"project_ids": []any{7}}, "is not the GUID of a project"},
