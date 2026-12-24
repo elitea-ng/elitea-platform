@@ -156,7 +156,7 @@ func TestWatchListNeverShowsAnotherProjectsAgents(t *testing.T) {
 	f.exec(`INSERT INTO p_00000000000000000000000000000002.monitoring_runs (application_id, application_version_id, mode, status, outcome, headline_score, finished_at)
 VALUES ('00000000-0000-0000-0000-000000000302', '00000000-0000-0000-0000-000000000005', 'history', 'finished', 'passed', 91, now())`)
 	for project, want := range map[int64]int64{1: 301, 2: 302} {
-		list, err := store.ListWatched(t.Context(), project)
+		list, err := store.ListWatched(t.Context(), objectids.ProjectIDFromTestNumber(uint64(project)))
 		if err != nil {
 			t.Fatal(err)
 		}

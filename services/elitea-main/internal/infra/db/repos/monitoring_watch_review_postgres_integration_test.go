@@ -109,7 +109,7 @@ func TestConsentRowsAreDeletedOnlyWithTheProjectTheTransactionNames(t *testing.T
 	f := newMonitoringFixture(t)
 	store := newWatchStore(t, f)
 	for _, project := range []int64{1, 2} {
-		if _, _, err := store.AppendConsent(t.Context(), project, "granted", 7, "", time.Time{}); err != nil {
+		if _, _, err := store.AppendConsent(t.Context(), objectids.ProjectIDFromTestNumber(uint64(project)), "granted", 7, "", time.Time{}); err != nil {
 			t.Fatal(err)
 		}
 	}
