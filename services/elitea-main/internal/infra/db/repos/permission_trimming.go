@@ -326,14 +326,14 @@ func (t *PermissionTrimming) stepUsage(ctx context.Context, projectID objectids.
 	// run_step_heads (project_id, updated_at) narrows to the project's runs
 	// touched in the window; a head's updated_at moves with every append.
 	rows, err := t.review.pool.Query(ctx, `
-SELECT s.application_id, s.toolkit_id, s.name, COALESCE(s.summary->>'tool_name', ''), count(*), max(s.started_at)
+SELECT COALESCE(s.application_guid, h.application_id), s.toolkit_id, s.name, COALESCE(s.summary->>'tool_name', ''), count(*), max(s.started_at)
 FROM elitea_runtime.run_step_heads AS h
 JOIN elitea_runtime.run_steps AS s ON s.run_id = h.run_id
 WHERE h.project_id = $1 AND h.updated_at >= $2
   AND s.started_at >= $2
-  AND s.application_id IS NOT NULL
+  AND COALESCE(s.application_guid, h.application_id) IS NOT NULL
   AND s.kind IN ('tool_call', 'retrieval', 'delegation')
-  AND ($3::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR s.application_id = $3::uuid)
+  AND ($3::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR COALESCE(s.application_guid, h.application_id) = $3::uuid)
 GROUP BY 1, 2, 3, 4`, projectID, since, applicationID)
 	if err != nil {
 		return nil, fmt.Errorf("permission trimming: read the step records: %w", err)

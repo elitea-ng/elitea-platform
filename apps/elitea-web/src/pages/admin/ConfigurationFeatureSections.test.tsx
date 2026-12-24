@@ -41,6 +41,9 @@ interface RecordedRequest {
 
 let recorded: RecordedRequest[] = [];
 
+const PROJECT_MARKETING = '00000000-0000-4000-8000-000000000004';
+const PROJECT_FINANCE = '00000000-0000-4000-8000-000000000009';
+const PROJECT_PERSONAL = '00000000-0000-4000-8000-000000000007';
 const VALIDATION_REASON =
   'publish validation in this service is deterministic (name collisions, sub-agent cycles and depth); ' +
   'there is no AI evaluator for custom criteria to reach.';
@@ -97,7 +100,7 @@ const SECTIONS = [
       {
         key: 'publish_whitelist_project_ids',
         type: 'array',
-        items: { type: 'integer' },
+        items: { type: 'string', format: 'guid' },
         title: 'Publishing Allowed Projects',
         default: [],
         visible_when: { field: 'is_publish_blocked', value: true },
@@ -132,7 +135,7 @@ const SECTIONS = [
       {
         key: 'skill_publish_whitelist_project_ids',
         type: 'array',
-        items: { type: 'integer' },
+        items: { type: 'string', format: 'guid' },
         title: 'Skill Publishing Allowed Projects',
         default: [],
         visible_when: { field: 'is_skill_publish_blocked', value: true },
@@ -237,7 +240,7 @@ function useFeatureHandlers(): void {
 }
 
 /** A1 (ELITEA-0016): the org-wide listing `ProjectListEditor`'s picker reads — same fixture shape `PlatformModelsPanel.test.tsx`'s own `useProjects` helper uses for the identical endpoint. */
-function useAdminProjectsHandler(rows: readonly { id: number; name: string; is_personal?: boolean }[]): void {
+function useAdminProjectsHandler(rows: readonly { id: string; name: string; is_personal?: boolean }[]): void {
   server.use(
     http.get('*/admin/projects/administration', () =>
       HttpResponse.json({
@@ -473,10 +476,10 @@ describe('AdminConfiguration (the sections of the retired Features page) — the
     expect(lastWriteValues()).toEqual({ agent_categories: ['Security Review'] });
   });
 
-  it('A1 (ELITEA-0016): the whitelist is a project-NAME picker — picking one by name sends its id as a NUMBER on the wire', async () => {
+  it('A1 (ELITEA-0016): the whitelist is a project-NAME picker — picking one by name sends its GUID text on the wire', async () => {
     useAdminProjectsHandler([
-      { id: 4, name: 'Marketing Team' },
-      { id: 9, name: 'Finance Team' },
+      { id: PROJECT_MARKETING, name: 'Marketing Team' },
+      { id: PROJECT_FINANCE, name: 'Finance Team' },
     ]);
     renderAdminRoute(<AdminConfiguration />);
     await waitForMcpSection();
@@ -494,15 +497,15 @@ describe('AdminConfiguration (the sections of the retired Features page) — the
     await userEvent.click(await screen.findByRole('option', { name: 'Marketing Team' }));
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-    // The NAME was picked; the wire still carries the plain project id, a
-    // NUMBER — not the string a hand-typed row could have sent.
-    expect(lastWriteValues().publish_whitelist_project_ids).toEqual([4]);
+    // The NAME was picked; the wire carries the project's GUID text, the
+    // only form the server accepts for this field.
+    expect(lastWriteValues().publish_whitelist_project_ids).toEqual([PROJECT_MARKETING]);
   });
 
   it('A1 (ELITEA-0016): the Team/Private/Public filter narrows which projects the picker offers', async () => {
     useAdminProjectsHandler([
-      { id: 4, name: 'Marketing Team', is_personal: false },
-      { id: 7, name: 'project_user_7', is_personal: true },
+      { id: PROJECT_MARKETING, name: 'Marketing Team', is_personal: false },
+      { id: PROJECT_PERSONAL, name: 'project_user_7', is_personal: true },
     ]);
     renderAdminRoute(<AdminConfiguration />);
     await waitForMcpSection();
@@ -558,7 +561,7 @@ describe('the list editor helpers', () => {
     expect(toConfigListRows('nope')).toEqual([]);
   });
 
-  it('flags only a non-integral integer row, and never a blank one', () => {
+  it('flags only a non-integral integer row or a malformed GUID row, and never a blank one', () => {
     expect(listRowError('', 'integer')).toBeUndefined();
     expect(listRowError('   ', 'integer')).toBeUndefined();
     expect(listRowError('4', 'integer')).toBeUndefined();
@@ -567,6 +570,13 @@ describe('the list editor helpers', () => {
     expect(listRowError('12a', 'integer')).toBeDefined();
     // A string list accepts anything, including something that looks numeric.
     expect(listRowError('4.5', 'string')).toBeUndefined();
+    // A GUID row accepts only the lower-case canonical form; a number, upper
+    // case and the empty row (dropped on save) are told apart.
+    expect(listRowError('', 'guid')).toBeUndefined();
+    expect(listRowError(PROJECT_MARKETING, 'guid')).toBeUndefined();
+    expect(listRowError('abcdef00-0000-4000-8000-000000000004', 'guid')).toBeUndefined();
+    expect(listRowError('42', 'guid')).toBeDefined();
+    expect(listRowError('ABCDEF00-0000-4000-8000-000000000004', 'guid')).toBeDefined();
   });
 
   it('converts valid integer rows and keeps invalid ones as typed', () => {

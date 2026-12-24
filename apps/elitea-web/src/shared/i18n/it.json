@@ -1122,6 +1122,7 @@
   "pages.admin.features.error.save": "Impossibile salvare questa sezione.",
   "pages.admin.features.error.sections": "Impossibile caricare le sezioni di funzionalità.",
   "pages.admin.features.list.add": "Aggiungi voce",
+  "pages.admin.features.list.guid": "Inserisci un ID nel formato 00000000-0000-4000-8000-000000000001 (minuscolo, con trattini).",
   "pages.admin.features.list.integer": "Inserisci un numero intero — è un ID progetto, e un valore diverso viene ignorato dal guardrail.",
   "pages.admin.features.list.remove": "Rimuovi voce",
   "pages.admin.features.loading": "Caricamento delle impostazioni delle funzionalità…",

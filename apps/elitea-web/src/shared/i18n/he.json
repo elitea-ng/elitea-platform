@@ -1122,6 +1122,7 @@
   "pages.admin.features.error.save": "שמירת הקטע הזה נכשלה.",
   "pages.admin.features.error.sections": "טעינת קטעי התכונות נכשלה.",
   "pages.admin.features.list.add": "הוספת רשומה",
+  "pages.admin.features.list.guid": "הזינו מזהה בצורה 00000000-0000-4000-8000-000000000001 (אותיות קטנות, עם מקפים).",
   "pages.admin.features.list.integer": "הזן מספר שלם — זה מזהה פרויקט, וערך שאינו כזה מתעלמים ממנו במעקה ההגנה.",
   "pages.admin.features.list.remove": "הסרת רשומה",
   "pages.admin.features.loading": "טוען הגדרות תכונות…",

@@ -2006,7 +2006,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 432: shared/0432_audit_guid_chains.sql, the hash chains of the audit under
 	// GUID partitions and what an old chain is closed to (issue 4480). No
 	// permission.
-	require.EqualValues(t, 432, Head(shared))
+	//
+	// 433: shared/0433_ledger_guid_chains.sql, the same for the security
+	// signal ledger and the step records of a run: GUID columns, a partition
+	// that may be a GUID, what an old partition is closed to (issue 4480). No
+	// permission.
+	require.EqualValues(t, 433, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
@@ -2430,7 +2435,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 271: tenant/0271_monitoring_run_reservation.sql, monitoring_runs
 	// .reserved_count and one running run per agent (issue 4131). No
 	// permission.
-	require.EqualValues(t, 271, Head(tenant))
+	//
+	// 272: tenant/0272_chat_tombstone_group_number.sql,
+	// chat_sync_tombstones.group_id, the number of a deleted message group, so
+	// the tombstone keeps it when entity_id becomes a uuid (ADR-0068). No
+	// permission.
+	require.EqualValues(t, 272, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own

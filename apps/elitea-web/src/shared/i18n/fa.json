@@ -1122,6 +1122,7 @@
   "pages.admin.features.error.save": "ذخیره این بخش ناموفق بود.",
   "pages.admin.features.error.sections": "بارگذاری بخش‌های قابلیت ناموفق بود.",
   "pages.admin.features.list.add": "افزودن مورد",
+  "pages.admin.features.list.guid": "یک شناسه به شکل 00000000-0000-4000-8000-000000000001 وارد کنید (حروف کوچک، با خط تیره).",
   "pages.admin.features.list.integer": "یک عدد صحیح وارد کنید — این یک شناسه پروژه است و مقداری که چنین نباشد توسط محافظ نادیده گرفته می‌شود.",
   "pages.admin.features.list.remove": "حذف مورد",
   "pages.admin.features.loading": "در حال بارگذاری تنظیمات قابلیت…",

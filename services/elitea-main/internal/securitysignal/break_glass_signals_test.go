@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -90,7 +91,7 @@ func TestDeriveBreakGlassSignals(t *testing.T) {
 			if !ok {
 				t.Fatal("no signal")
 			}
-			if in.Type != tc.typ || in.AttributeValue != tc.rating || in.Disposition != DispositionObserved || in.ProjectID != 0 {
+			if in.Type != tc.typ || in.AttributeValue != tc.rating || in.Disposition != DispositionObserved || in.ProjectID != objectids.ProjectIDFromTestNumber(uint64(0)) {
 				t.Fatalf("signal %+v", in)
 			}
 			if s := severityOf(t, in); s != tc.severity {

@@ -210,9 +210,8 @@ func (h *Handler) detail(w http.ResponseWriter, r *http.Request, projectID *obje
 
 func pathProject(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, bool) {
 	projectID, err := objectids.ParseProjectID(chi.URLParam(r, "projectID"))
-	if err != nil || !projectID.Valid() {
-		// A malformed id answers like an unknown project (ADR-0068).
-		apierr.WriteStatus(w, http.StatusNotFound, "project not found")
+	if err != nil || projectID.IsZero() {
+		apierr.WriteStatus(w, http.StatusBadRequest, "invalid project id")
 		return objectids.ProjectID{}, false
 	}
 	return projectID, true
@@ -237,7 +236,7 @@ func parseQuery(w http.ResponseWriter, r *http.Request, central bool) (Query, bo
 		}
 		id, err := objectids.ParseProjectID(raw)
 		if err != nil {
-			return fail("project_id must be a project id (a GUID), or the nil GUID for the platform partition")
+			return fail("project_id must be a project id, or the nil GUID for the platform partition")
 		}
 		q.ProjectID = &id
 	}
@@ -278,7 +277,7 @@ func parseQuery(w http.ResponseWriter, r *http.Request, central bool) (Query, bo
 	}
 	if raw := values.Get("agent_id"); raw != "" {
 		id, err := objectids.ParseApplicationID(raw)
-		if err != nil || !id.Valid() {
+		if err != nil || id.IsZero() {
 			return fail("agent_id must be an agent id")
 		}
 		q.AgentID = &id

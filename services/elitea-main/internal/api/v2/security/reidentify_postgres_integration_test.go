@@ -27,6 +27,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/security"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
@@ -65,7 +66,7 @@ func ingestNaming(t *testing.T, pool *pgxpool.Pool, actor, target int64) string 
 	ctx := context.Background()
 	ing := securitysignal.NewIngester(securitysignal.IngesterConfig{Keys: signaltest.Keys(), Now: time.Now})
 	in := securitysignal.Input{
-		EventID: uuid.NewString(), Time: time.Now().UTC(), ProjectID: 7,
+		EventID: uuid.NewString(), Time: time.Now().UTC(), ProjectID: objectids.ProjectIDFromTestNumber(uint64(7)),
 		Actor: securitysignal.InputActor{Type: "user", UserID: actor, Role: "subject"},
 		Type:  securitysignal.TypeAdminMembershipGranted, Disposition: securitysignal.DispositionObserved,
 		AttributeValue: securitysignal.RatingDefault, TargetUserID: target,

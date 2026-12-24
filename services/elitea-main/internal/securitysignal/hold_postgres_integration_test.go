@@ -62,7 +62,7 @@ func appendEntry(t *testing.T, pool *pgxpool.Pool, e Entry, now time.Time) Row {
 // epoch by 500 days, so each would be expired under the 400-day seed.
 func fillEpochs(t *testing.T, pool *pgxpool.Pool, projectID int64, epochs [][]func(*Entry)) {
 	t.Helper()
-	partition := PartitionFor(objectids.ProjectIDFromInt64(projectID))
+	partition := PartitionFor(objectids.ProjectIDFromTestNumber(uint64(projectID)))
 	now := time.Now()
 	n := 0
 	for i, edits := range epochs {
@@ -570,10 +570,10 @@ SELECT actor_surrogate::text, target_surrogate::text, author_surrogate::text, ag
 		}
 		got = HoldKeys{ActorSurrogate: deref(actor), TargetSurrogate: deref(target), AuthorSurrogate: deref(author)}
 		if agent != nil {
-			got.AgentID = objectids.ApplicationIDFromInt64(*agent)
+			got.AgentID = objectids.ApplicationIDFromTestNumber(uint64(*agent))
 		}
 		if actorAgent != nil {
-			got.ActorAgentID = objectids.ApplicationIDFromInt64(*actorAgent)
+			got.ActorAgentID = objectids.ApplicationIDFromTestNumber(uint64(*actorAgent))
 		}
 		if want := holdKeysOf(c.Actor, c.Target, c.Signal.Provenance); got != want {
 			t.Errorf("case %d: SQL %+v, Go %+v", i, got, want)

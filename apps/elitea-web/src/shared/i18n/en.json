@@ -1204,6 +1204,7 @@
   "pages.admin.features.error.save": "Failed to save this section.",
   "pages.admin.features.error.sections": "Failed to load the feature sections.",
   "pages.admin.features.list.add": "Add entry",
+  "pages.admin.features.list.guid": "Enter an ID in the form 00000000-0000-4000-8000-000000000001 (lower case, with dashes).",
   "pages.admin.features.list.integer": "Enter a whole number — this is a project id, and a value that is not one is ignored by the guardrail.",
   "pages.admin.features.list.remove": "Remove entry",
   "pages.admin.features.loading": "Loading feature settings…",

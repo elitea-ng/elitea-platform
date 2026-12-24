@@ -97,14 +97,14 @@ func signalEnvelope(typ securitysignal.Type, row securitysignal.SeverityRow, n i
 		Schema: auditexport.SchemaVersion, EventID: eventID(n),
 		Time:   time.Date(2026, 12, 3, 9, 30, 0, 0, time.UTC).Format(time.RFC3339Nano),
 		Source: auditexport.SourceSecuritySignal, EventType: "security_signal." + typ.Name,
-		Signal: signal, Tenant: auditexport.Tenant{ProjectID: &project},
+		Signal: signal, Tenant: testTenant(project),
 		Actor:  auditexport.Actor{Type: "user", ID: surrogate, Role: "subject"},
 		Action: typ.Name, Outcome: auditexport.OutcomeDeny, Details: map[string]any{},
 		Correlation: &auditexport.Correlation{TraceID: "4bf92f3577b34da6a3ce929d0e0e4736"},
 	}
 	if typ.Name != "platform.sink_test" {
 		e.Chain = &auditexport.Chain{
-			Partition: securitysignal.PartitionFor(project), Sequence: int64(n),
+			Partition: securitysignal.PartitionFor(objectids.ProjectIDFromTestNumber(uint64(project))), Sequence: int64(n),
 			PrevHash: strings.Repeat("0", 64), Hash: strings.Repeat("2", 64),
 		}
 	}
@@ -465,7 +465,7 @@ func TestAdminAccessProducerFillsItsClass(t *testing.T) {
 	s := loadSchema(t)
 	for _, tc := range cases {
 		event := securityaudit.NewAdminAccessChanged(securityaudit.AdminAccessChanged{
-			ActorUserID: 7, SubjectType: tc.subjectType, SubjectID: tc.subjectID, TenantProjectID: tc.project, Change: tc.change,
+			ActorUserID: 7, SubjectType: tc.subjectType, SubjectID: tc.subjectID, TenantProjectID: objectids.ProjectIDFromTestNumber(uint64(tc.project)), Change: tc.change,
 		})
 		event.ID, event.Time = "0193a3f1-7c2e-7b6a-9d10-3c4e5f6a7b8c", time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
 		in, ok := securitysignal.DeriveAdminAccessSignal(event)
@@ -637,4 +637,14 @@ func TestAgentAdministrationTypesMapToTheirClass(t *testing.T) {
 	if !slices.Equal(out.Privileges, []string{"admin:read", "admin:write"}) || out.User == nil {
 		t.Errorf("an authorized client: user %v privileges %v", out.User, out.Privileges)
 	}
+}
+
+// testTenant is the tenant of an envelope event for a test project number; 0 is
+// the platform, which has no project.
+func testTenant(project int64) auditexport.Tenant {
+	if project == 0 {
+		return auditexport.Tenant{}
+	}
+	text := objectids.ProjectIDFromTestNumber(uint64(project)).String()
+	return auditexport.Tenant{ProjectGUID: &text}
 }

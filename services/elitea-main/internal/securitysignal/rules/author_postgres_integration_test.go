@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
 )
@@ -68,7 +69,7 @@ func attachmentSignal(t *testing.T, c *clock, run string, reader int64, record s
 		"v": 1, "event_id": uuid.NewString(), "disposition": guardrailoutcome.DispositionBlocked,
 		"confidence": guardrailoutcome.ConfidenceMedium,
 		"detector":   map[string]string{"component": guardrailoutcome.SignalComponent, "name": guardrailoutcome.DetectorClassifier, "type": guardrailoutcome.DetectorTypeHTTP},
-		"project_id": authorPID, "user_id": reader, "execution_id": run, "stage": "input", "time": c.Now(),
+		"project_id": objectids.ProjectIDFromTestNumber(uint64(authorPID)), "user_id": reader, "execution_id": run, "stage": "input", "time": c.Now(),
 		"origin": guardrailoutcome.OriginServer,
 	}
 	prov := map[string]any{"kind": "attachment", "document_id": record, "source_record_id": record, "digest": gatewayDigest(text)}

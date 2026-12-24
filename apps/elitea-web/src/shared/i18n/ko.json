@@ -1122,6 +1122,7 @@
   "pages.admin.features.error.save": "이 섹션을 저장하지 못했습니다.",
   "pages.admin.features.error.sections": "기능 섹션을 불러오지 못했습니다.",
   "pages.admin.features.list.add": "항목 추가",
+  "pages.admin.features.list.guid": "00000000-0000-4000-8000-000000000001 형식의 ID를 입력하세요 (소문자, 하이픈 포함).",
   "pages.admin.features.list.integer": "정수를 입력하세요. 이 값은 프로젝트 ID이며, 정수가 아닌 값은 가드레일에서 무시됩니다.",
   "pages.admin.features.list.remove": "항목 제거",
   "pages.admin.features.loading": "기능 설정을 불러오는 중…",

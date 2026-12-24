@@ -57,6 +57,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/natsconn"
 	"github.com/elitea-ng/elitea-platform/libs/go/natsconn/natstest"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/observability"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport/exporttest"
@@ -573,7 +574,7 @@ func directInput(t securitysignal.Type, n int, m signaltest.Markers) securitysig
 	}
 	content := []byte(strings.Join(m.Texts(), "\n") + "\n" + m.Secret)
 	return securitysignal.Input{
-		EventID: uuid.NewString(), Time: time.Now().UTC(), ProjectID: directProject,
+		EventID: uuid.NewString(), Time: time.Now().UTC(), ProjectID: objectids.ProjectIDFromTestNumber(uint64(directProject)),
 		Actor:       securitysignal.InputActor{Type: "unknown", Role: "subject"},
 		Target:      &securitysignal.Target{Type: m.PromptText(), ID: m.ToolResultText(), ReleaseID: m.SecretText()},
 		ExecutionID: fmt.Sprintf("exec-nocontent-%d", n),

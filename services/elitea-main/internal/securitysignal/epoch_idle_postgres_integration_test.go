@@ -60,7 +60,7 @@ func TestIdleRotationAtTheBoundary(t *testing.T) {
 	}{{"platform, a week", 0}, {"project, a month", 51}} {
 		t.Run(c.name, func(t *testing.T) {
 			pool := newLedgerPool(t, 4)
-			partition := PartitionFor(objectids.ProjectIDFromInt64(c.projectID))
+			partition := PartitionFor(objectids.ProjectIDFromTestNumber(uint64(c.projectID)))
 			first := linkedAppend(t, pool, linkKey, c.projectID, 0, time.Now())
 			linkedAppend(t, pool, linkKey, c.projectID, 1, time.Now())
 			boundary := EpochBoundary(partition, first.RecordedAt)
@@ -132,7 +132,7 @@ func TestIdleRotationTwoReplicasRotateOnce(t *testing.T) {
 		t.Fatalf("rotated %d epochs across the replicas, want %d: %+v", total, len(projects), results)
 	}
 	for _, p := range projects {
-		partition := PartitionFor(objectids.ProjectIDFromInt64(p))
+		partition := PartitionFor(objectids.ProjectIDFromTestNumber(uint64(p)))
 		if n := countLinks(t, pool, partition, 2); n != 1 {
 			t.Fatalf("partition %s: %d links", partition, n)
 		}

@@ -60,7 +60,7 @@ var fixtureTime = time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
 
 func record(t *testing.T, id int64, project int64, c securitysignal.Canonical) Record {
 	t.Helper()
-	c.Form, c.Partition, c.ProjectID = securitysignal.CanonicalForm, securitysignal.PartitionFor(objectids.ProjectIDFromInt64(project)), objectids.ProjectIDFromInt64(project)
+	c.Form, c.Partition, c.ProjectGUID = securitysignal.CanonicalForm, securitysignal.PartitionFor(objectids.ProjectIDFromTestNumber(uint64(project))), objectids.ProjectIDFromTestNumber(uint64(project)).String()
 	if c.EventID == "" {
 		c.EventID = uuid.NewString()
 	}
@@ -73,7 +73,7 @@ func record(t *testing.T, id int64, project int64, c securitysignal.Canonical) R
 	if err != nil {
 		t.Fatal(err)
 	}
-	return Record{ID: id, EventID: c.EventID, ProjectID: objectids.ProjectIDFromInt64(project), OccurredAt: at, RecordedAt: at, Canonical: raw}
+	return Record{ID: id, EventID: c.EventID, ProjectID: objectids.ProjectIDFromTestNumber(uint64(project)), OccurredAt: at, RecordedAt: at, Canonical: raw}
 }
 
 func signal(typ string, severity securitysignal.Severity) securitysignal.Signal {
@@ -128,11 +128,11 @@ func TestProjectAdministratorReadsOnlyThatProject(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("project list = %d: %s", rec.Code, rec.Body.String())
 	}
-	if store.last.ProjectID == nil || *store.last.ProjectID != 7 {
+	if store.last.ProjectID == nil || *store.last.ProjectID != objectids.ProjectIDFromTestNumber(uint64(7)) {
 		t.Fatalf("the project list asked the store for partition %v, want 7", store.last.ProjectID)
 	}
 	list := decodeBody[SignalList](t, rec)
-	if len(list.Signals) != 1 || list.Signals[0].SignalID != own.EventID || list.Signals[0].ProjectID != 7 {
+	if len(list.Signals) != 1 || list.Signals[0].SignalID != own.EventID || list.Signals[0].ProjectID != objectids.ProjectIDFromTestNumber(uint64(7)) {
 		t.Fatalf("project list = %+v, want only the project's signal", list.Signals)
 	}
 
@@ -195,7 +195,7 @@ func TestListFiltersAreParsedAndBounded(t *testing.T) {
 	q := store.last
 	if q.Since == nil || q.Until == nil || q.Category != "prompt" || q.Type != "prompt.injection" ||
 		!slices.Equal(q.Severities, []string{"high", "critical"}) || q.MinConfidence == nil || *q.MinConfidence != 1 ||
-		q.AgentID == nil || *q.AgentID != 31 || q.ActorRole != ActorRoleAffected || q.TriageState != TriageOpen || q.Limit != 3 {
+		q.AgentID == nil || *q.AgentID != objectids.ApplicationIDFromTestNumber(uint64(31)) || q.ActorRole != ActorRoleAffected || q.TriageState != TriageOpen || q.Limit != 3 {
 		t.Fatalf("query = %+v", q)
 	}
 	for _, bad := range []string{
@@ -401,7 +401,7 @@ func TestAnEmptyStoredTargetReadsAsNull(t *testing.T) {
 // and the cursor past it still come back.
 func TestAnUndecodableRowIsLeftOutOfTheList(t *testing.T) {
 	good := record(t, 1, 7, securitysignal.Canonical{Signal: signal("prompt.injection", "high")})
-	bad := Record{ID: 2, EventID: uuid.NewString(), ProjectID: 7, OccurredAt: fixtureTime.Add(-2 * time.Minute),
+	bad := Record{ID: 2, EventID: uuid.NewString(), ProjectID: objectids.ProjectIDFromTestNumber(uint64(7)), OccurredAt: fixtureTime.Add(-2 * time.Minute),
 		RecordedAt: fixtureTime, Canonical: []byte("not json")}
 	older := record(t, 3, 7, securitysignal.Canonical{Signal: signal("prompt.injection", "low")})
 	r := router(NewHandler(&fakeStore{records: []Record{good, bad, older}}))
@@ -436,11 +436,11 @@ func (s *referenceStore) ResolveReference(_ context.Context, reference string, p
 	}
 	owner := int64(0)
 	if got.Signal != nil {
-		owner = got.Signal.ProjectID.Int64()
+		owner = numberOfTestProject(got.Signal.ProjectID)
 	} else if got.Window != nil {
-		owner = got.Window.ProjectID.Int64()
+		owner = numberOfTestProject(got.Window.ProjectID)
 	}
-	if projectID != nil && objectids.ProjectIDFromInt64(owner) != *projectID {
+	if projectID != nil && objectids.ProjectIDFromTestNumber(uint64(owner)) != *projectID {
 		return ResolvedReference{}, ErrNotFound
 	}
 	return got, nil
@@ -605,7 +605,7 @@ func refersToReference(expr ast.Expr) bool {
 func TestTheReferenceResolutionNamesWhatItResolvedTo(t *testing.T) {
 	base, own, _, _ := threePartitions(t)
 	summary := record(t, 9, 7, securitysignal.Canonical{Signal: signal("prompt.injection", "high")})
-	window := &WindowSummary{ProjectID: 7, Type: "prompt.injection", Count: 49,
+	window := &WindowSummary{ProjectID: objectids.ProjectIDFromTestNumber(uint64(7)), Type: "prompt.injection", Count: 49,
 		WindowStart: fixtureTime.Truncate(time.Minute), WindowEnd: fixtureTime.Truncate(time.Minute).Add(time.Minute)}
 	closed := *window
 	at := fixtureTime
@@ -647,6 +647,6 @@ func projectOrNil(id *objectids.ProjectID) *int64 {
 	if id == nil {
 		return nil
 	}
-	value := id.Int64()
+	value := numberOfTestProject(*id)
 	return &value
 }

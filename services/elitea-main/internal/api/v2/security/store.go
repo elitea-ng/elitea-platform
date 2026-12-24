@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -92,20 +93,24 @@ const confidenceRankSQL = `CASE c.d #>> '{signal,confidence}'
 const triageStateSQL = `coalesce((SELECT r.state FROM elitea_runtime.security_signal_reviews AS r
                   WHERE r.signal_id = s.id ORDER BY r.id DESC LIMIT 1), 'new')`
 
-const listSQL = `
-SELECT s.id, s.event_id::text, s.project_id, s.occurred_at, s.recorded_at, s.canonical, t.state
+// rowProjectSQL is the project GUID a stored row belongs to: its own column
+// after the switch, the project the switch closed its old partition to before.
+var rowProjectSQL = securitysignal.RowProjectSQL("s")
+
+var listSQL = `
+SELECT s.id, s.event_id::text, ` + rowProjectSQL + `, s.occurred_at, s.recorded_at, s.canonical, t.state
   FROM elitea_runtime.security_signals AS s
  CROSS JOIN LATERAL (SELECT convert_from(s.canonical, 'UTF8')::jsonb AS d) AS c
  CROSS JOIN LATERAL (SELECT ` + triageStateSQL + ` AS state) AS t
  WHERE s.signal_type <> 'chain.epoch_link'
-   AND ($1::bigint IS NULL OR s.project_id = $1)
+   AND ($1::uuid IS NULL OR ` + rowProjectSQL + ` = $1)
    AND ($2::timestamptz IS NULL OR s.occurred_at >= $2)
    AND ($3::timestamptz IS NULL OR s.occurred_at < $3)
    AND ($4::text = '' OR s.category = $4)
    AND ($5::text = '' OR s.signal_type = $5)
    AND (cardinality($6::text[]) = 0 OR s.severity = ANY($6::text[]))
    AND ($7::int IS NULL OR ` + confidenceRankSQL + ` >= $7)
-   AND ($8::bigint IS NULL OR s.agent_id = $8 OR s.actor_agent_id = $8)
+   AND ($8::uuid IS NULL OR s.agent_guid = $8 OR s.actor_agent_guid = $8)
    AND ($9::text = '' OR coalesce(nullif(c.d #>> '{actor,role}', ''), 'subject') = $9)
    AND ($10::timestamptz IS NULL OR (s.occurred_at, s.id) < ($10, $11::bigint))
    AND ($13::text = '' OR t.state = $13
@@ -113,12 +118,12 @@ SELECT s.id, s.event_id::text, s.project_id, s.occurred_at, s.recorded_at, s.can
  ORDER BY s.occurred_at DESC, s.id DESC
  LIMIT $12`
 
-const getSQL = `
-SELECT s.id, s.event_id::text, s.project_id, s.occurred_at, s.recorded_at, s.canonical, ` + triageStateSQL + `
+var getSQL = `
+SELECT s.id, s.event_id::text, ` + rowProjectSQL + `, s.occurred_at, s.recorded_at, s.canonical, ` + triageStateSQL + `
   FROM elitea_runtime.security_signals AS s
  WHERE s.event_id = $1::uuid
    AND s.signal_type <> 'chain.epoch_link'
-   AND ($2::bigint IS NULL OR s.project_id = $2)`
+   AND ($2::uuid IS NULL OR ` + rowProjectSQL + ` = $2)`
 
 // List reads one page.
 func (s *PostgresStore) List(ctx context.Context, q Query) ([]Record, error) {
@@ -171,8 +176,8 @@ func scanRecord(row pgx.CollectableRow) (Record, error) {
 // signal, or the window's summary), filtered by the caller's partition in
 // SQL. An unknown reference, an expired one and one of another partition
 // all return no row from this one statement.
-const resolveReferenceSQL = `
-SELECT t.id, t.event_id::text, t.project_id, t.occurred_at, t.recorded_at, t.canonical,
+var resolveReferenceSQL = `
+SELECT t.id, t.event_id::text, ` + securitysignal.RowProjectSQL("t") + `, t.occurred_at, t.recorded_at, t.canonical,
        w.id, w.project_id, w.signal_type, w.window_start, w.window_end, w.first_seen,
        w.last_seen, w.count, w.closed_at
   FROM elitea_runtime.security_signal_references AS r
@@ -181,7 +186,7 @@ SELECT t.id, t.event_id::text, t.project_id, t.occurred_at, t.recorded_at, t.can
          ON t.id = coalesce(r.signal_id, w.summary_signal_id)
         AND t.signal_type <> 'chain.epoch_link'
  WHERE r.reference = $1::uuid
-   AND ($2::bigint IS NULL OR coalesce(t.project_id, w.project_id) = $2)`
+   AND ($2::uuid IS NULL OR coalesce(` + securitysignal.RowProjectSQL("t") + `, w.project_id) = $2)`
 
 // ResolveReference looks a notice reference up in the caller's partition.
 func (s *PostgresStore) ResolveReference(ctx context.Context, reference string, projectID *objectids.ProjectID) (ResolvedReference, error) {
@@ -239,8 +244,8 @@ func deref[T any](p *T) T {
 	return *p
 }
 
-const reviewedSignalSQL = `
-SELECT s.id, s.event_id::text, s.project_id, coalesce(s.agent_id, s.actor_agent_id, 0),
+var reviewedSignalSQL = `
+SELECT s.id, s.event_id::text, ` + rowProjectSQL + `, coalesce(s.agent_guid, s.actor_agent_guid, ` + securitysignal.NilGUIDSQL + `),
        (s.actor_surrogate IS NOT NULL OR s.target_surrogate IS NOT NULL)
   FROM elitea_runtime.security_signals AS s
  WHERE s.event_id = $1::uuid
@@ -277,8 +282,8 @@ RETURNING state, reason_code, note, action, suspension_id, response_id, created_
 
 // AppendReview appends one review row.
 func (s *PostgresStore) AppendReview(ctx context.Context, review NewReview) (Review, error) {
-	var project *objectids.ProjectID
 	var suspension, responseID *int64
+	var project *objectids.ProjectID
 	if review.Signal.ProjectID.Valid() {
 		p := review.Signal.ProjectID
 		project = &p

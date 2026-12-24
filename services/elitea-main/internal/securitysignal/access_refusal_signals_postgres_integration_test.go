@@ -16,6 +16,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 )
 
@@ -41,12 +42,12 @@ func TestAccessRefusalsLandInTheirPlanesPartition(t *testing.T) {
 		{"central gate", accesssignal.Refusal{Kind: accesssignal.KindAuthzDenied, UserID: userID,
 			Route: "/api/v2/admin/auth_users/{mode}", Mode: "administration",
 			Permissions: []string{"admin.auth.users.view"}, Code: "permission_not_held"}, PlatformPartition, SeverityLow},
-		{"project route", accesssignal.Refusal{Kind: accesssignal.KindAuthzDenied, UserID: userID, ProjectID: 77,
+		{"project route", accesssignal.Refusal{Kind: accesssignal.KindAuthzDenied, UserID: userID, ProjectID: objectids.ProjectIDFromTestNumber(uint64(77)),
 			Route: "/api/v2/projects/{projectID}/apps", Mode: "default",
 			Permissions: []string{"models.applications.edit"}, Code: "permission_not_held"}, "77", SeverityLow},
 		{"administration plane escalation", accesssignal.Refusal{Kind: accesssignal.KindEscalationRefused, UserID: userID,
 			Code: "role_self_escalation", Role: "editor", Permissions: []string{"admin.auth.users"}}, PlatformPartition, SeverityHigh},
-		{"project plane escalation", accesssignal.Refusal{Kind: accesssignal.KindEscalationRefused, UserID: userID, ProjectID: 78,
+		{"project plane escalation", accesssignal.Refusal{Kind: accesssignal.KindEscalationRefused, UserID: userID, ProjectID: objectids.ProjectIDFromTestNumber(uint64(78)),
 			Code: "role_permission_not_held", Role: "admin", Permissions: []string{"projects.members.manage"}}, "78", SeverityMedium},
 	}
 	for _, tc := range cases {

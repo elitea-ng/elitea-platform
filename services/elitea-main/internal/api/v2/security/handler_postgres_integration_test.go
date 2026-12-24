@@ -113,7 +113,7 @@ func appendSignals(t *testing.T, pool *pgxpool.Pool, seeds []seed) []string {
 			}
 			ids[i] = uuid.NewString()
 			if _, err := appender.Append(ctx, tx, securitysignal.Entry{
-				EventID: ids[i], Time: base.Add(s.at), ProjectID: objectids.ProjectIDFromInt64(s.project), Actor: actor,
+				EventID: ids[i], Time: base.Add(s.at), ProjectID: objectids.ProjectIDFromTestNumber(uint64(s.project)), Actor: actor,
 				Signal: securitysignal.Signal{
 					Type: s.typ, TaxonomyVersion: securitysignal.TaxonomyVersion, Category: category,
 					Severity: s.severity, Confidence: s.confidence, Detector: detector, Origin: securitysignal.OriginServer,

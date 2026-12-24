@@ -167,7 +167,7 @@ const tsKindCount = 7
 // the platform partition for a platform.* type and for a signal with no
 // project, else the project.
 func tsBuild(k int, project int64, p *tsPerson, r *rand.Rand) tsInput {
-	in := securitysignal.Input{EventID: uuid.NewString(), ProjectID: objectids.ProjectIDFromInt64(project)}
+	in := securitysignal.Input{EventID: uuid.NewString(), ProjectID: objectids.ProjectIDFromTestNumber(uint64(project))}
 	user := securitysignal.InputActor{Type: "user", UserID: p.userID, Role: "subject"}
 	switch k {
 	case 0:
@@ -198,7 +198,7 @@ func tsBuild(k int, project int64, p *tsPerson, r *rand.Rand) tsInput {
 	default:
 		// A failed sign-in: no project, the platform partition. The typed
 		// login names the person, as the actor or as the target.
-		in.ProjectID = 0
+		in.ProjectID = objectids.ProjectIDFromTestNumber(uint64(0))
 		in.Type, in.Disposition = "access.authn_failed", securitysignal.DispositionRejected
 		in.Actor = securitysignal.InputActor{Type: "unknown", Role: "subject"}
 		in.AccountIdentifier, in.AccountIsTarget = p.email, r.IntN(2) == 0
@@ -876,7 +876,7 @@ SELECT count(*) FROM elitea_runtime.security_signals
 			out = append(out, fmt.Sprintf("%s: counts %d signals, the partition holds %d", c, total, want))
 		}
 		for _, p := range agg.TopProjects {
-			if p.ProjectID.Int64() != *scope {
+			if numberOfTestProject(p.ProjectID) != *scope {
 				out = append(out, fmt.Sprintf("%s: top projects name partition %d", c, p.ProjectID))
 			}
 		}

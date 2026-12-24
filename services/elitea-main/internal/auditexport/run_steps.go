@@ -3,6 +3,8 @@ package auditexport
 import (
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -11,13 +13,17 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runevidence"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
 // runStepColumns are what a run_step event carries: metadata, digests,
 // object references and the chain, never content.
-const runStepColumns = `s.id, s.run_id, s.seq, s.step_id::text, s.generation, s.project_id, s.project_guid, s.application_id, s.application_guid, s.release_id,
+const runStepColumns = `s.id, s.run_id, s.seq, s.step_id::text, s.generation, s.project_id, s.project_guid, s.application_id, s.application_guid,
+       (SELECT h.project_id FROM elitea_runtime.run_step_heads h WHERE h.run_id = s.run_id),
+       (SELECT h.application_id FROM elitea_runtime.run_step_heads h WHERE h.run_id = s.run_id),
+       s.release_id,
        s.definition_digest, s.kind, s.actor, s.node_id, s.name, s.toolkit_id, s.started_at, s.ended_at,
        s.summary::text, s.retrieval::text, s.cited_step_ids, s.cited_document_ids,
        s.inputs_digest, s.inputs_size, s.inputs_original_size, s.inputs_truncated, s.inputs_filtered, s.inputs_media_type, s.inputs_object_key,
@@ -54,12 +60,16 @@ func scanRunStepRows(rows pgx.Rows) ([]Event, []position, error) {
 			summary               string
 			retrieval             *string
 			inputsKey, outputsKey *string
-			legacyProject         *int64
-			projectGUID           *objectids.ProjectID
-			legacyApplication     *int64
-			applicationGUID       *objectids.ApplicationID
+			// A step of the old form holds numbers, a step of the new form
+			// GUIDs; the run's head holds the GUIDs of both.
+			projectNumber, applicationNumber *int64
+			projectGUID                      *objectids.ProjectID
+			applicationGUID                  *objectids.ApplicationID
+			headProject                      *objectids.ProjectID
+			headApplication                  *objectids.ApplicationID
 		)
-		if err := rows.Scan(&txid, &r.ID, &r.RunID, &r.Seq, &r.StepID, &r.Generation, &legacyProject, &projectGUID, &legacyApplication, &applicationGUID, &r.ReleaseID,
+		if err := rows.Scan(&txid, &r.ID, &r.RunID, &r.Seq, &r.StepID, &r.Generation, &projectNumber, &projectGUID, &applicationNumber, &applicationGUID,
+			&headProject, &headApplication, &r.ReleaseID,
 			&r.DefinitionDigest, &kind, &r.Actor, &r.NodeID, &r.Name, &r.ToolkitID, &r.StartedAt, &r.EndedAt,
 			&summary, &retrieval, &r.CitedStepIDs, &r.CitedDocumentIDs,
 			&r.Inputs.Digest, &r.Inputs.Size, &r.Inputs.OriginalSize, &r.Inputs.Truncated, &r.Inputs.Filtered, &r.Inputs.MediaType, &inputsKey,
@@ -67,14 +77,17 @@ func scanRunStepRows(rows pgx.Rows) ([]Event, []position, error) {
 			&r.PrevHash, &r.Hash); err != nil {
 			return nil, nil, err
 		}
-		// A row is of one form: the GUIDs of a row written after the switch,
-		// or the numbers it was hashed over before it. A number is never
-		// exported (the envelope names ids by GUID), so an old row has no
-		// project and no application in the envelope.
-		if projectGUID != nil {
+		switch {
+		case projectGUID != nil:
 			r.ProjectID, r.ApplicationID = *projectGUID, applicationGUID
-		} else if legacyProject != nil {
-			r.Legacy = &runevidence.LegacyIDs{ProjectID: *legacyProject, ApplicationID: legacyApplication}
+		case projectNumber != nil:
+			r.Legacy = &runevidence.LegacyIDs{ProjectID: *projectNumber, ApplicationID: applicationNumber}
+			if headProject != nil {
+				r.ProjectID = *headProject
+			}
+			r.ApplicationID = headApplication
+		default:
+			return nil, nil, fmt.Errorf("run step row %d holds neither a project number nor a project GUID", r.ID)
 		}
 		r.Kind, r.Summary = runevidence.Kind(kind), []byte(summary)
 		if retrieval != nil {
@@ -89,26 +102,26 @@ func scanRunStepRows(rows pgx.Rows) ([]Event, []position, error) {
 
 // RunStepDetails is details for source run_step.
 type RunStepDetails struct {
-	RowID            int64                    `json:"row_id"`
-	RunID            string                   `json:"run_id"`
-	StepID           string                   `json:"step_id"`
-	Seq              int64                    `json:"seq"`
-	Generation       int64                    `json:"generation"`
-	Kind             string                   `json:"kind"`
-	ApplicationID    *objectids.ApplicationID `json:"application_id,omitempty"`
-	ReleaseID        *int64                   `json:"release_id,omitempty"`
-	DefinitionDigest string                   `json:"definition_digest,omitempty"`
-	NodeID           string                   `json:"node_id,omitempty"`
-	Name             string                   `json:"name,omitempty"`
-	ToolkitID        string                   `json:"toolkit_id,omitempty"`
-	StartedAt        string                   `json:"started_at"`
-	EndedAt          string                   `json:"ended_at"`
-	Summary          json.RawMessage          `json:"summary"`
-	Retrieval        json.RawMessage          `json:"retrieval,omitempty"`
-	CitedStepIDs     []string                 `json:"cited_step_ids"`
-	CitedDocumentIDs []string                 `json:"cited_document_ids"`
-	Inputs           RunStepContentRef        `json:"inputs"`
-	Outputs          RunStepContentRef        `json:"outputs"`
+	RowID            int64             `json:"row_id"`
+	RunID            string            `json:"run_id"`
+	StepID           string            `json:"step_id"`
+	Seq              int64             `json:"seq"`
+	Generation       int64             `json:"generation"`
+	Kind             string            `json:"kind"`
+	ApplicationID    *string           `json:"application_id,omitempty"`
+	ReleaseID        *int64            `json:"release_id,omitempty"`
+	DefinitionDigest string            `json:"definition_digest,omitempty"`
+	NodeID           string            `json:"node_id,omitempty"`
+	Name             string            `json:"name,omitempty"`
+	ToolkitID        string            `json:"toolkit_id,omitempty"`
+	StartedAt        string            `json:"started_at"`
+	EndedAt          string            `json:"ended_at"`
+	Summary          json.RawMessage   `json:"summary"`
+	Retrieval        json.RawMessage   `json:"retrieval,omitempty"`
+	CitedStepIDs     []string          `json:"cited_step_ids"`
+	CitedDocumentIDs []string          `json:"cited_document_ids"`
+	Inputs           RunStepContentRef `json:"inputs"`
+	Outputs          RunStepContentRef `json:"outputs"`
 }
 
 // RunStepContentRef is one content side by digest and reference.
@@ -152,9 +165,15 @@ func FromRunStep(r runevidence.Record) Event {
 	if r.Kind == runevidence.KindError {
 		outcome = OutcomeFailure
 	}
+	toolkit := r.ToolkitID
+	if r.Legacy != nil && oldNumber.MatchString(toolkit) {
+		// A step written before the switch holds the toolkit's number, which a
+		// receiver is not given and which names no GUID.
+		toolkit = ""
+	}
 	var target *Target
-	if r.Name != "" || r.ToolkitID != "" {
-		target = &Target{Type: string(r.Kind), ID: r.ToolkitID, Name: r.Name}
+	if r.Name != "" || toolkit != "" {
+		target = &Target{Type: string(r.Kind), ID: toolkit, Name: r.Name}
 	}
 	project := r.ProjectID
 	summary := json.RawMessage(r.Summary)
@@ -170,7 +189,7 @@ func FromRunStep(r runevidence.Record) Event {
 	}
 	details := RunStepDetails{
 		RowID: r.ID, RunID: r.RunID, StepID: r.StepID, Seq: r.Seq, Generation: r.Generation, Kind: string(r.Kind),
-		ApplicationID: r.ApplicationID, ReleaseID: r.ReleaseID, NodeID: r.NodeID, Name: r.Name, ToolkitID: r.ToolkitID,
+		ApplicationID: applicationText(r.ApplicationID), ReleaseID: r.ReleaseID, NodeID: r.NodeID, Name: r.Name, ToolkitID: toolkit,
 		StartedAt: r.StartedAt.UTC().Format(time.RFC3339Nano), EndedAt: r.EndedAt.UTC().Format(time.RFC3339Nano),
 		Summary: summary, CitedStepIDs: cited, CitedDocumentIDs: documents,
 		Inputs: contentRef(r.Inputs), Outputs: contentRef(r.Outputs),
@@ -188,7 +207,7 @@ func FromRunStep(r runevidence.Record) Event {
 		Source:    SourceRunStep,
 		EventType: "run_step." + string(r.Kind),
 		OCSF:      &OCSF{ClassUID: securityaudit.OCSFClassAPIActivity, CategoryUID: securityaudit.OCSFCategoryApplicationActivity},
-		Tenant:    TenantOf(project),
+		Tenant:    TenantOfGUID(uuid.UUID(project)),
 		Actor:     actor,
 		Action:    string(r.Kind),
 		Target:    target,
@@ -218,4 +237,16 @@ func contentRef(m runevidence.ContentMeta) RunStepContentRef {
 		ref.Ref = runevidence.ContentBucket + "/" + m.ObjectKey
 	}
 	return ref
+}
+
+// oldNumber is a toolkit id written as a number, before the switch.
+var oldNumber = regexp.MustCompile(`^[0-9]+$`)
+
+// applicationText is the GUID text of an optional agent.
+func applicationText(id *objectids.ApplicationID) *string {
+	if id == nil || id.IsZero() {
+		return nil
+	}
+	text := id.String()
+	return &text
 }

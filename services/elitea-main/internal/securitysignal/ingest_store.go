@@ -433,7 +433,7 @@ func (i *Ingester) authorOf(ctx context.Context, tx pgx.Tx, p prepared) (ref aut
 	}
 	record, ok := ParseSourceRecord(pv.SourceRecordID)
 	resolver := i.authors[pv.Kind]
-	if !ok || resolver == nil || !p.projectID.Valid() {
+	if !ok || resolver == nil || p.projectID.IsZero() {
 		// A kind with no author record (a tool result, a sub-agent brief)
 		// or a platform-partition signal: no author.
 		return authorRef{named: true}, false

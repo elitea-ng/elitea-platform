@@ -1122,6 +1122,7 @@
   "pages.admin.features.error.save": "Falha ao salvar esta seção.",
   "pages.admin.features.error.sections": "Falha ao carregar as seções de recursos.",
   "pages.admin.features.list.add": "Adicionar entrada",
+  "pages.admin.features.list.guid": "Informe um ID no formato 00000000-0000-4000-8000-000000000001 (minúsculas, com hifens).",
   "pages.admin.features.list.integer": "Digite um número inteiro — este é um ID de projeto, e um valor que não seja um é ignorado pelo guardrail.",
   "pages.admin.features.list.remove": "Remover entrada",
   "pages.admin.features.loading": "Carregando configurações de recursos…",

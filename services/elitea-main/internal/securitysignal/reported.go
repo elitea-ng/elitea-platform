@@ -23,6 +23,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 
@@ -63,7 +64,7 @@ func (i *Ingester) IngestReported(ctx context.Context, tx pgx.Tx, inputs []Input
 	known := map[objectids.ProjectID]bool{}
 	var refused error
 	for _, in := range inputs {
-		if !in.ProjectID.Valid() {
+		if in.ProjectID.IsZero() {
 			continue
 		}
 		exists, checked := known[in.ProjectID]

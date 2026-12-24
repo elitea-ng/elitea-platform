@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/google/uuid"
 	"strconv"
 
 	"github.com/google/uuid"
@@ -41,8 +42,8 @@ func NewReidentifyPostgresStore(pool *pgxpool.Pool, appender securityaudit.Appen
 
 // signalSubjectsSQL reads a row's hold key surrogates (shared 0308), which
 // Main fills from the chained form at insert and the verifier checks.
-const signalSubjectsSQL = `
-SELECT s.id, s.event_id::text, s.project_id,
+var signalSubjectsSQL = `
+SELECT s.id, s.event_id::text, ` + securitysignal.RowProjectSQL("s") + `,
        coalesce(s.actor_surrogate::text, ''), coalesce(s.target_surrogate::text, ''),
        coalesce(s.author_surrogate::text, '')
   FROM elitea_runtime.security_signals AS s
@@ -135,7 +136,7 @@ func ReidentificationEvent(rec Reidentification) securityaudit.SecurityEvent {
 	if rec.Signal.ID > 0 {
 		resource = strconv.FormatInt(rec.Signal.ID, 10)
 	}
-	event := securityaudit.SecurityEvent{
+	return securityaudit.SecurityEvent{
 		Type:         securityaudit.TypeSubjectReidentified,
 		Action:       ActionReidentifyResolve,
 		Effect:       effect,
@@ -143,8 +144,5 @@ func ReidentificationEvent(rec Reidentification) securityaudit.SecurityEvent {
 		PrincipalRef: "user:" + strconv.FormatInt(rec.ResolverID, 10),
 		ResourceType: "security_signal",
 		ResourceID:   resource,
-	}
-	// The chain is the project of the signal; an unknown signal or a platform
-	// signal names the nil GUID, the platform chain.
-	return event.InProject(uuid.UUID(rec.Signal.ProjectID))
+	}.InProject(uuid.UUID(rec.Signal.ProjectID))
 }

@@ -5,13 +5,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"slices"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenant"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -2100,135 +2103,96 @@ func insertPostgresCurrentAdhocTurn(
 	return row.ResponseMessageID
 }
 
-// createCurrentAgentContinuationTables creates the legacy-owned tables an agent
-// turn's admission reads, without rows.
+// createCurrentAgentContinuationTables used to create the legacy-owned tables
+// that the agent seeds need. The converted catalog has every one of them, so it
+// only proves that the database is converted. A caller that still runs it can
+// drop the call.
 func createCurrentAgentContinuationTables(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
-	if _, err := pool.Exec(t.Context(), `
-CREATE TABLE p_1.applications (
-    id SERIAL PRIMARY KEY, name VARCHAR(128) NOT NULL,
-    description VARCHAR(2304), owner_id INTEGER NOT NULL,
-    meta JSONB NOT NULL DEFAULT '{}'::jsonb
-);
-ALTER TABLE p_1.application_versions
-    ADD COLUMN application_id INTEGER NOT NULL,
-    ADD COLUMN name VARCHAR(128) NOT NULL,
-    ADD COLUMN status VARCHAR NOT NULL,
-    ADD COLUMN author_id INTEGER NOT NULL,
-    ADD COLUMN IF NOT EXISTS uuid UUID NOT NULL UNIQUE,
-    ADD COLUMN created_at TIMESTAMP NOT NULL DEFAULT now(),
-    ADD COLUMN instructions VARCHAR,
-    ADD COLUMN conversation_starters JSON NOT NULL DEFAULT '[]'::json,
-    ADD COLUMN welcome_message VARCHAR NOT NULL DEFAULT '',
-    ADD COLUMN agent_type VARCHAR NOT NULL,
-    ADD COLUMN meta JSONB NOT NULL DEFAULT '{}'::jsonb,
-    ADD COLUMN pipeline_settings JSONB NOT NULL DEFAULT '{}'::jsonb;
-CREATE TABLE p_1.elitea_tools (
-    id SERIAL PRIMARY KEY, created_at TIMESTAMP NOT NULL DEFAULT now(), updated_at TIMESTAMP,
-    type VARCHAR NOT NULL, name VARCHAR(128), description VARCHAR(1024),
-    settings JSONB NOT NULL, author_id INTEGER NOT NULL, meta JSONB NOT NULL
-);
-CREATE TABLE p_1.entity_tool_mapping (
-    id SERIAL PRIMARY KEY, tool_id INTEGER NOT NULL, entity_id INTEGER NOT NULL,
-    entity_version_id INTEGER NOT NULL, entity_type VARCHAR NOT NULL,
-    selected_tools JSONB
-);
--- The version's AUTHORED variables. This is the store the shared
--- application_version_details_json projection reads its variables key from, so
--- a seed without it makes every query that carries that projection fail with
--- 42P01 rather than answer a wrong list. Same shape as
--- internal/infra/db/migrations/001_initial.sql, which is where the real tenant
--- schema gets it.
-CREATE TABLE p_1.application_variables (
-    id SERIAL PRIMARY KEY,
-    application_version_id INTEGER NOT NULL REFERENCES p_1.application_versions(id) ON DELETE CASCADE,
-    name VARCHAR NOT NULL,
-    value VARCHAR,
-    created_at TIMESTAMP NOT NULL DEFAULT now(),
-    updated_at TIMESTAMP,
-    CONSTRAINT _application_version_variable_name_uc UNIQUE (application_version_id, name)
-);
--- skills / skill_versions are created by newMigratedPostgresIntegrationPool,
--- which every caller of this seed runs first (#249 put them there so the
--- tenant migration history has something to alter). Re-creating them here
--- would be a duplicate relation.
-CREATE TABLE p_1.entity_skill_mapping (
-    id SERIAL PRIMARY KEY, entity_version_id INTEGER NOT NULL,
-    entity_type VARCHAR(50) NOT NULL, skill_id INTEGER NOT NULL REFERENCES p_1.skills(id),
-    skill_version_id INTEGER REFERENCES p_1.skill_versions(id)
-);
--- The eight chat tables are created by newMigratedPostgresIntegrationPool, for
--- the same reason skills / skill_versions above are: tenant/0123 took ownership
--- of them (#287) so a fresh deployment has them at all, and this seed's
--- callers run that migration first. Re-creating them here would be a duplicate
--- relation.
-`); err != nil {
-		t.Fatal(err)
+	var kind string
+	if err := pool.QueryRow(t.Context(), `
+SELECT data_type FROM information_schema.columns
+WHERE table_schema = $1 AND table_name = 'applications' AND column_name = 'id'`, postgresIntegrationSchema).Scan(&kind); err != nil || kind != "uuid" {
+		t.Fatalf("the agent tables are missing or not converted (applications.id is %q): %v", kind, err)
 	}
 }
 
+// The ids that seedCurrentAgentContinuationSchema writes. The other tests of the
+// package name the same objects by their test numbers.
+var (
+	continuationAgentID          = objectids.ApplicationIDFromTestNumber(31)
+	continuationVersionID        = objectids.ApplicationVersionIDFromTestNumber(41)
+	continuationToolkitID        = objectids.ToolkitIDFromTestNumber(51)
+	continuationSkillID          = objectids.SkillIDFromTestNumber(61)
+	continuationSkillVersionID   = objectids.SkillVersionIDFromTestNumber(71)
+	continuationConversationID   = objectids.ConversationID(uuid.MustParse("10000000-0000-4000-8000-000000000031"))
+	continuationAdhocChatID      = objectids.ConversationID(uuid.MustParse("10000000-0000-4000-8000-000000000032"))
+	continuationAuthorUserNumber = int64(11)
+)
+
+// seedCurrentAgentContinuationSchema puts the agent fixtures of the
+// continuation tests into the default project of a converted database
+// (newMigratedPostgresIntegrationPool): a parent agent with a version, a toolkit,
+// a skill with a version and the link of the skill to the agent version, and two
+// chats with their participants. The tables are the product's own; nothing is
+// created here. Ids are typed GUIDs (continuationAgentID and the others above).
 func seedCurrentAgentContinuationSchema(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	createCurrentAgentContinuationTables(t, pool)
-	if _, err := pool.Exec(t.Context(), `
-INSERT INTO p_1.applications (id, name, description, owner_id) VALUES
-    (31, 'Parent Agent', 'Parent agent fixture', 11);
-INSERT INTO p_1.application_versions (
-    id, application_id, name, status, author_id, uuid, llm_settings, instructions,
-    conversation_starters, welcome_message, agent_type, meta, pipeline_settings
-, created_at) VALUES (
-    41, 31, 'base', 'draft', 11, '80000000-0000-4000-8000-000000000031',
-    '{"model_name":"test"}'::jsonb, 'Be concise', '[]'::json, '', 'agent',
-    '{}'::jsonb, '{}'::jsonb
-, now() AT TIME ZONE 'UTC');
-INSERT INTO p_1.chat_conversations (
-    id, uuid, name, author_id, source, meta
-, created_at) VALUES (
-    1, '10000000-0000-4000-8000-000000000031', 'continuation', 11, 'agent',
-    '{}'::jsonb
-, now() AT TIME ZONE 'UTC');
-INSERT INTO p_1.chat_participants (id, uuid, entity_name, entity_meta) VALUES
+	db := dbtest.On(pool)
+	project := postgresIntegrationTenantID
+	db.SeedAgent(t, project, dbtest.AgentSeed{
+		ID: continuationAgentID, VersionID: continuationVersionID, Name: "Parent Agent", Description: "Parent agent fixture",
+		VersionName: "base", Type: "agent", Instructions: "Be concise", AuthorID: continuationAuthorUserNumber,
+		LLMSettings: json.RawMessage(`{"model_name":"test"}`),
+	})
+	db.SeedChat(t, project, dbtest.ChatSeed{ID: continuationConversationID, Name: "continuation", Source: "agent", AuthorID: continuationAuthorUserNumber})
+	db.SeedToolkit(t, project, dbtest.ToolkitSeed{
+		ID: continuationToolkitID, Name: "product", Type: "aha", Description: "Aha product access",
+		Settings: json.RawMessage(`{"selected_tools":["list_products"]}`), AuthorID: continuationAuthorUserNumber,
+	})
+	db.SeedSkill(t, project, dbtest.SkillSeed{
+		ID: continuationSkillID, VersionID: continuationSkillVersionID, Name: "release-proof", Description: "Release proof skill",
+		Instructions: "Return RELEASE-PROOF", VersionMeta: json.RawMessage(`{"icon_meta":{"icon":"proof"}}`),
+	})
+	db.SeedChat(t, project, dbtest.ChatSeed{
+		ID: continuationAdhocChatID, Name: "ad-hoc continuation", Source: "elitea", AuthorID: continuationAuthorUserNumber,
+		Instructions: "Conversation instructions",
+		Meta:         json.RawMessage(`{"default_instructions":"User defaults","persona":"qa","steps_limit":12,"internal_tools":["internal_mcp"]}`),
+	})
+	schema := db.Schema(project)
+	agent, projectText, version := continuationAgentID.String(), project.String(), continuationVersionID.String()
+	for _, statement := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO %[1]s.chat_participants (id, uuid, entity_name, entity_meta) VALUES
     (20, '90000000-0000-4000-8000-000000000031', 'user', '{"id":11}'::jsonb),
-    (21, 'a0000000-0000-4000-8000-000000000031', 'application', '{"id":31,"project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb);
-INSERT INTO p_1.chat_participant_mapping (
-    conversation_id, participant_id, entity_settings
-, created_at) VALUES
-    (1, 20, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    (1, 21, '{"version_id":"00000000-0000-0000-0000-000000000041","variables":[]}'::jsonb, now() AT TIME ZONE 'UTC');
-INSERT INTO p_1.elitea_tools (
-    id, type, name, description, settings, author_id, meta
-, created_at) VALUES (
-    51, 'aha', 'product', 'Aha product access',
-    '{"selected_tools":["list_products"]}'::jsonb, 11, '{}'::jsonb
-, now() AT TIME ZONE 'UTC');
-INSERT INTO p_1.skills (id, name, description) VALUES
-    (61, 'release-proof', 'Release proof skill');
-INSERT INTO p_1.skill_versions (id, skill_id, name, instructions, meta) VALUES
-    (71, 61, 'base', 'Return RELEASE-PROOF', '{"icon_meta":{"icon":"proof"}}'::jsonb);
-INSERT INTO p_1.entity_skill_mapping (
-    id, entity_version_id, entity_type, skill_id, skill_version_id
-) VALUES
-    (81, 41, 'agent', 61, 71);
-INSERT INTO p_1.chat_conversations (
-    id, uuid, name, author_id, source, instructions, meta
-, created_at) VALUES (
-    2, '10000000-0000-4000-8000-000000000032', 'ad-hoc continuation', 11, 'elitea',
-    'Conversation instructions',
-    '{"default_instructions":"User defaults","persona":"qa","steps_limit":12,"internal_tools":["internal_mcp"]}'::jsonb
-, now() AT TIME ZONE 'UTC');
-INSERT INTO p_1.chat_participants (id, uuid, entity_name, entity_meta, meta) VALUES
-    (23, 'a0000000-0000-4000-8000-000000000032', 'dummy', '{}'::jsonb, '{"name":"EliteA"}'::json),
-    (24, 'b0000000-0000-4000-8000-000000000032', 'toolkit', '{"id":51,"project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb, '{"name":"product"}'::json),
-    (30, 'c0000000-0000-4000-8000-000000000032', 'application', '{"id":31,"project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb,
-     '{"name":"leaf-agent","description":"Read-only child agent","agent_type":"agent"}'::json);
-INSERT INTO p_1.chat_participant_mapping (
-    conversation_id, participant_id, entity_settings
-, created_at) VALUES
-    (2, 20, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    (2, 23, '{"llm_settings":{"model_name":"saved","model_project_id":"00000000-0000-0000-0000-000000000001","max_tokens":1024}}'::jsonb, now() AT TIME ZONE 'UTC'),
-    (2, 24, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    (2, 30, '{"version_id":"00000000-0000-0000-0000-000000000041","variables":[],"agent_type":"agent"}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
-		t.Fatal(err)
+    (21, 'a0000000-0000-4000-8000-000000000031', 'application', jsonb_build_object('id', $1::text, 'project_id', $2::text))`,
+			[]any{agent, projectText}},
+		{`INSERT INTO %[1]s.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at) VALUES
+    ($1, 20, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+    ($1, 21, jsonb_build_object('version_id', $2::text, 'variables', '[]'::jsonb), now() AT TIME ZONE 'UTC')`,
+			[]any{continuationConversationID, version}},
+		{`INSERT INTO %[1]s.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
+    VALUES ($1, 'agent', $2, $3, now() AT TIME ZONE 'UTC')`,
+			[]any{continuationVersionID, continuationSkillID, continuationSkillVersionID}},
+		{`INSERT INTO %[1]s.chat_participants (id, uuid, entity_name, entity_meta, meta) VALUES
+    (23, 'a0000000-0000-4000-8000-000000000032', 'dummy', '{}'::jsonb, '{"name":"EliteA"}'),
+    (24, 'b0000000-0000-4000-8000-000000000032', 'toolkit', jsonb_build_object('id', $1::text, 'project_id', $2::text), '{"name":"product"}'),
+    (30, 'c0000000-0000-4000-8000-000000000032', 'application', jsonb_build_object('id', $3::text, 'project_id', $2::text),
+     '{"name":"leaf-agent","description":"Read-only child agent","agent_type":"agent"}')`,
+			[]any{continuationToolkitID.String(), projectText, agent}},
+		{`INSERT INTO %[1]s.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at) VALUES
+    ($1, 20, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+    ($1, 23, jsonb_build_object('llm_settings', jsonb_build_object('model_name', 'saved', 'model_project_id', $2::text, 'max_tokens', 1024)), now() AT TIME ZONE 'UTC'),
+    ($1, 24, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+    ($1, 30, jsonb_build_object('version_id', $3::text, 'variables', '[]'::jsonb, 'agent_type', 'agent'), now() AT TIME ZONE 'UTC')`,
+			[]any{continuationAdhocChatID, projectText, version}},
+	} {
+		if _, err := pool.Exec(t.Context(), fmt.Sprintf(statement.sql, schema), statement.args...); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

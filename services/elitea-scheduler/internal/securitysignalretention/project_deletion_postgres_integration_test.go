@@ -33,7 +33,11 @@ func newProjectDB(t *testing.T, skip ...string) *pgxpool.Pool {
 	_, pool := newLedgerDB(t)
 	if _, err := pool.Exec(context.Background(), `
 CREATE SCHEMA IF NOT EXISTS centry;
-CREATE TABLE IF NOT EXISTS centry.project (id bigint PRIMARY KEY)`); err != nil {
+CREATE TABLE IF NOT EXISTS centry.project (id bigint PRIMARY KEY);
+-- The column shared 0433 adds to the heads (the full migration also changes
+-- run_steps, which these tests do not build): it names the project GUID an
+-- old number partition was closed to.
+ALTER TABLE elitea_runtime.security_signal_heads ADD COLUMN IF NOT EXISTS closed_to text`); err != nil {
 		t.Fatalf("project stand-in: %v", err)
 	}
 	for _, name := range projectDeletionFiles {

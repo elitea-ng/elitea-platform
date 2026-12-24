@@ -52,7 +52,7 @@ func triggerSandboxSignals(ctx context.Context, env Env) ([]string, error) {
 	}
 	inputs := make([]securitysignal.Input, 0, len(frames)+1)
 	for _, s := range frames {
-		in, err := securitysignal.DeriveWorkerSignal(s, fixtureProject, securitysignal.AttributionStaleLease)
+		in, err := securitysignal.DeriveWorkerSignal(s, Project, securitysignal.AttributionStaleLease)
 		if err != nil {
 			return nil, err
 		}

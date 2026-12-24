@@ -197,11 +197,17 @@ func signalRowID(e Event) (int64, bool) {
 	return id, err == nil && id > 0
 }
 
+// projectOf is the project of an event: the zero value for the platform and for
+// an event that names none.
 func projectOf(e Event) objectids.ProjectID {
-	if e.Tenant.ProjectID == nil {
+	if e.Tenant.ProjectGUID == nil {
 		return objectids.ProjectID{}
 	}
-	return *e.Tenant.ProjectID
+	id, err := objectids.ParseProjectID(*e.Tenant.ProjectGUID)
+	if err != nil {
+		return objectids.ProjectID{}
+	}
+	return id
 }
 
 // dropReference removes any ref from a signal: a reference is the export's

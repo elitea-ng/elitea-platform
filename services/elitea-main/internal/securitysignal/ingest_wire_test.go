@@ -20,10 +20,10 @@ const (
 	recordedWireSubject = "gateway.security.signal.v1.content_secret"
 	recordedWireRef     = "2b7e151628aed2a6abf7158809cf4f3c"
 	// recordedOldGateway is a gateway's message before E6.8.
-	recordedOldGateway = `{"v":1,"event_id":"` + recordedWireEventID + `","type":"content.secret","disposition":"blocked","confidence":"high","detector":{"component":"gateway-guardrail","name":"secret-validated","type":"secrets"},"labels":["confidence:high"],"project_id":42,"user_id":7,"stage":"input","route":"/llm/v1/chat/completions","time":"2026-12-06T09:00:00Z","origin":"server"}`
+	recordedOldGateway = `{"v":1,"event_id":"` + recordedWireEventID + `","type":"content.secret","disposition":"blocked","confidence":"high","detector":{"component":"gateway-guardrail","name":"secret-validated","type":"secrets"},"labels":["confidence:high"],"project_id":"00000000-0000-0000-0000-000000000042","user_id":7,"stage":"input","route":"/llm/v1/chat/completions","time":"2026-12-06T09:00:00Z","origin":"server"}`
 	// recordedNewGateway is the same refusal from a gateway that minted its
 	// reference.
-	recordedNewGateway = `{"v":1,"event_id":"` + recordedWireEventID + `","type":"content.secret","disposition":"blocked","confidence":"high","detector":{"component":"gateway-guardrail","name":"secret-validated","type":"secrets"},"labels":["confidence:high"],"project_id":42,"user_id":7,"stage":"input","route":"/llm/v1/chat/completions","time":"2026-12-06T09:00:00Z","origin":"server","notice_reference":"` + recordedWireRef + `"}`
+	recordedNewGateway = `{"v":1,"event_id":"` + recordedWireEventID + `","type":"content.secret","disposition":"blocked","confidence":"high","detector":{"component":"gateway-guardrail","name":"secret-validated","type":"secrets"},"labels":["confidence:high"],"project_id":"00000000-0000-0000-0000-000000000042","user_id":7,"stage":"input","route":"/llm/v1/chat/completions","time":"2026-12-06T09:00:00Z","origin":"server","notice_reference":"` + recordedWireRef + `"}`
 )
 
 func prepareWire(t *testing.T, body string) prepared {

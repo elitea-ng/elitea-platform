@@ -108,7 +108,7 @@ func (q *derivedQueue) WriteDerived(_ context.Context, _ pgx.Tx, d Derived) (Row
 
 // derivedProject is the owning project of a derived signal.
 func derivedProject(d Derived) objectids.ProjectID {
-	if d.SpansProjects || !d.ProjectID.Valid() {
+	if d.SpansProjects {
 		return objectids.ProjectID{}
 	}
 	return d.ProjectID

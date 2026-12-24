@@ -105,7 +105,7 @@ func goldenEvent(t *testing.T, typ securitysignal.Type, row securitysignal.Sever
 		Source:    auditexport.SourceSecuritySignal,
 		EventType: "security_signal." + typ.Name,
 		Signal:    toEnvelopeSignal(t, signal),
-		Tenant:    auditexport.Tenant{ProjectID: &project},
+		Tenant:    testTenant(project),
 		Actor:     auditexport.Actor{Type: "user", ID: "7f9b1a2c-3e4f-5a6b-7c8d-9e0f1a2b3c4d", Role: "affected"},
 		Action:    typ.Name,
 		Outcome:   auditexport.OutcomeDeny,
@@ -114,7 +114,7 @@ func goldenEvent(t *testing.T, typ securitysignal.Type, row securitysignal.Sever
 	if typ.Name != "platform.sink_test" {
 		// The sink test event is in no chain (ADR-0058 decision 1).
 		event.Chain = &auditexport.Chain{
-			Partition: securitysignal.PartitionFor(project), Sequence: int64(n),
+			Partition: securitysignal.PartitionFor(objectids.ProjectIDFromTestNumber(uint64(project))), Sequence: int64(n),
 			PrevHash: "0000000000000000000000000000000000000000000000000000000000000000",
 			Hash:     "2222222222222222222222222222222222222222222222222222222222222222",
 		}
@@ -170,10 +170,10 @@ func TestEveryLedgerSignalFieldIsAnEnvelopeField(t *testing.T) {
 		Schema: auditexport.SchemaVersion, EventID: "0192f0c1-7b6e-7c3a-8f00-000000000010",
 		Time: "2026-12-02T09:30:00Z", Source: auditexport.SourceSecuritySignal,
 		EventType: "security_signal.content.prompt_injection", Signal: toEnvelopeSignal(t, full),
-		Tenant: auditexport.Tenant{ProjectID: &project},
+		Tenant: testTenant(project),
 		Actor:  auditexport.Actor{Type: "user", ID: "7f9b1a2c-3e4f-5a6b-7c8d-9e0f1a2b3c4d", Role: "affected"},
 		Action: "content.prompt_injection", Outcome: auditexport.OutcomeDeny,
-		Chain: &auditexport.Chain{Partition: "3", Sequence: 1,
+		Chain: &auditexport.Chain{Partition: securitysignal.PartitionFor(objectids.ProjectIDFromTestNumber(3)), Sequence: 1,
 			PrevHash: "0000000000000000000000000000000000000000000000000000000000000000",
 			Hash:     "2222222222222222222222222222222222222222222222222222222222222222"},
 		Details: map[string]any{},

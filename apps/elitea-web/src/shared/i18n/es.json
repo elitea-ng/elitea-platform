@@ -1122,6 +1122,7 @@
   "pages.admin.features.error.save": "No se pudo guardar esta sección.",
   "pages.admin.features.error.sections": "No se pudieron cargar las secciones de funciones.",
   "pages.admin.features.list.add": "Agregar entrada",
+  "pages.admin.features.list.guid": "Introduzca un ID con el formato 00000000-0000-4000-8000-000000000001 (minúsculas, con guiones).",
   "pages.admin.features.list.integer": "Escribe un número entero: es un ID de proyecto, y la barrera de protección ignora cualquier valor que no lo sea.",
   "pages.admin.features.list.remove": "Quitar entrada",
   "pages.admin.features.loading": "Cargando configuración de funciones…",

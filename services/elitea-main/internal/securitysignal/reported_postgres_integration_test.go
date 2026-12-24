@@ -12,6 +12,8 @@ import (
 	"time"
 
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func TestIngestReportedRefusesTheWholeBatchAndCountsNoOutcome(t *testing.T) {
@@ -28,7 +30,7 @@ func TestIngestReportedRefusesTheWholeBatchAndCountsNoOutcome(t *testing.T) {
 	good, bad := validInput(), validInput()
 	bad.Actor = InputActor{Type: "user", Role: "subject"} // a person with no user id
 	unknown := validInput()
-	unknown.ProjectID = 999_999
+	unknown.ProjectID = objectids.ProjectIDFromTestNumber(uint64(999_999))
 
 	for _, c := range []struct {
 		name   string

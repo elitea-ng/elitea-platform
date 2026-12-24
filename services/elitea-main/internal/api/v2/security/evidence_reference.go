@@ -119,7 +119,7 @@ func (h *Handler) mayFollow(r *http.Request, projectID *objectids.ProjectID) boo
 	case projectID == nil && h.refs.CentralRead != nil:
 		check = h.refs.CentralRead
 	case projectID != nil && h.refs.ProjectRead != nil:
-		check, project = h.refs.ProjectRead, projectID.String()
+		check, project = h.refs.ProjectRead, (*projectID).String()
 	}
 	if check == nil {
 		return false

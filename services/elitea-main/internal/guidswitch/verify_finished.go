@@ -73,7 +73,7 @@ SELECT want.scope, want.tbl, want.col, format_type(a.atttypid, a.atttypmod), cou
 	}
 
 	// The schemas.
-	rows, err = tx.Query(ctx, `SELECT nspname FROM pg_namespace WHERE nspname ~ '^p_[0-9]+$' ORDER BY 1`)
+	rows, err = tx.Query(ctx, `SELECT nspname FROM pg_namespace WHERE nspname ~ '^p_[0-9]{1,18}$' ORDER BY 1`)
 	if err != nil {
 		return nil, err
 	}

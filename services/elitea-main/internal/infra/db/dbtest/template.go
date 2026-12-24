@@ -103,6 +103,12 @@ type Spec struct {
 	// Tenants lists the project IDs whose tenant history must be applied. The
 	// seed must create the matching centry.project rows and p_<32 hex digits> schemas.
 	Tenants []objectids.ProjectID
+	// Converted asks for the catalog of a converted (GUID) database: the
+	// migrations on an empty database and the conversion in place, as a fresh
+	// install of the upgrade program does it (see converted.go). Files, Seed and
+	// Tenants are not read. A test that checks an older history of its own
+	// leaves this off.
+	Converted bool
 	// WithoutNaiveClockProbe leaves out NaiveClockProbeSQL, the trigger that
 	// refuses a naive timestamp written in the session's local time. Every
 	// template has it unless a test needs to write such a value on purpose.
@@ -127,6 +133,19 @@ func (s Spec) fingerprintMaterial() (string, error) {
 	write := func(format string, args ...any) {
 		_, _ = fmt.Fprintf(&material, format, args...)
 	}
+	if s.Converted {
+		converted, err := convertedMaterial()
+		if err != nil {
+			return "", err
+		}
+		write("elitea-dbtest-template-v2\nconverted\n")
+		write("naive clock probe %t %d\n", !s.WithoutNaiveClockProbe, len(NaiveClockProbeSQL))
+		if !s.WithoutNaiveClockProbe {
+			material.WriteString(NaiveClockProbeSQL)
+		}
+		material.WriteString(converted)
+		return material.String(), nil
+	}
 
 	// A version tag lets a later change to the build steps invalidate every
 	// template that an older revision left on a developer machine.
@@ -136,18 +155,11 @@ func (s Spec) fingerprintMaterial() (string, error) {
 		material.WriteString(NaiveClockProbeSQL)
 	}
 
-	for _, scope := range []migrate.Scope{migrate.ScopeShared, migrate.ScopeTenant} {
-		manifest, err := migrate.LoadManifest(s.Files, scope)
-		if err != nil {
-			return "", fmt.Errorf("dbtest: fingerprint %s history: %w", scope, err)
-		}
-		write("scope %s count %d\n", scope, len(manifest))
-		for _, migration := range manifest {
-			write("%s\t%d\t%s\t%s\n",
-				migration.Scope, migration.Version, migration.Path,
-				hex.EncodeToString(migration.Checksum[:]))
-		}
+	history, err := s.historyMaterial()
+	if err != nil {
+		return "", err
 	}
+	material.WriteString(history)
 
 	tenants := append([]objectids.ProjectID(nil), s.Tenants...)
 	sort.Slice(tenants, func(i, j int) bool { return objectids.Compare(tenants[i], tenants[j]) < 0 })
@@ -158,6 +170,25 @@ func (s Spec) fingerprintMaterial() (string, error) {
 
 	write("seed %d\n", len(s.Seed))
 	material.WriteString(s.Seed)
+	return material.String(), nil
+}
+
+// historyMaterial writes the scope, version, path and checksum of every
+// migration of the spec's corpus.
+func (s Spec) historyMaterial() (string, error) {
+	var material strings.Builder
+	for _, scope := range []migrate.Scope{migrate.ScopeShared, migrate.ScopeTenant} {
+		manifest, err := migrate.LoadManifest(s.Files, scope)
+		if err != nil {
+			return "", fmt.Errorf("dbtest: fingerprint %s history: %w", scope, err)
+		}
+		_, _ = fmt.Fprintf(&material, "scope %s count %d\n", scope, len(manifest))
+		for _, migration := range manifest {
+			_, _ = fmt.Fprintf(&material, "%s\t%d\t%s\t%s\n",
+				migration.Scope, migration.Version, migration.Path,
+				hex.EncodeToString(migration.Checksum[:]))
+		}
+	}
 	return material.String(), nil
 }
 
@@ -282,6 +313,9 @@ func buildTemplate(ctx context.Context, adminPool *pgxpool.Pool, spec Spec, temp
 // applySchema opens a pool on the scratch database, applies the seed and the
 // ledgered migrations, then closes the pool.
 func applySchema(ctx context.Context, adminPool *pgxpool.Pool, scratchName string, spec Spec) error {
+	if spec.Converted {
+		return applyConverted(ctx, adminPool, scratchName, spec)
+	}
 	config := adminPool.Config().Copy()
 	config.ConnConfig.Database = scratchName
 	config.MinConns = 0

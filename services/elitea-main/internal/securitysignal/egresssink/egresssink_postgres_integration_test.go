@@ -45,6 +45,8 @@ const (
 	bootstrapSchema = "../../infra/db/migrations/001_initial.sql"
 	proxyIdentity   = "elitea-egress-proxy"
 	egressProject   = 62
+	// egressProjectGUID is the GUID of that project, as the proxy and the ledger write it.
+	egressProjectGUID = "00000000-0000-0000-0000-000000000062"
 )
 
 var (
@@ -191,7 +193,7 @@ func TestEgressSignalsReachTheLedgerOnce(t *testing.T) {
 	first := time.Now().Add(-time.Minute).Truncate(time.Millisecond)
 	refused := &runtimev1.EgressSignalV1{
 		EventId: uuid.NewString(), Type: runtimev1.EgressSignalTypeV1_EGRESS_SIGNAL_TYPE_V1_HOST_REFUSED,
-		Reason: "host-not-allowed", Host: "evil.example", Port: 443, ExecutionId: "exec-egress-1", ProjectId: egressProject,
+		Reason: "host-not-allowed", Host: "evil.example", Port: 443, ExecutionId: "exec-egress-1", ProjectId: egressProjectGUID,
 		Count: 1000, FirstSeenUnixMs: first.UnixMilli(), LastSeenUnixMs: first.Add(30 * time.Second).UnixMilli(),
 	}
 	tokenless := &runtimev1.EgressSignalV1{
@@ -212,7 +214,7 @@ func TestEgressSignalsReachTheLedgerOnce(t *testing.T) {
 	if n != 1 {
 		t.Fatalf("the host refusal gave %d rows", n)
 	}
-	if c.ProjectID != egressProject || c.Partition != strconv.Itoa(egressProject) || c.Signal.Type != "egress.host_refused" ||
+	if c.ProjectGUID != egressProjectGUID || c.Partition != egressProjectGUID || c.Signal.Type != "egress.host_refused" ||
 		c.Signal.Disposition != securitysignal.DispositionBlocked || c.Signal.Count != 1000 ||
 		c.Signal.Provenance == nil || c.Signal.Provenance.Kind != securitysignal.ProvenanceKindEgress ||
 		c.Signal.Provenance.URLHost != "evil.example:443" || !slices.Contains(c.Signal.Labels, "reason:host-not-allowed") ||
@@ -224,7 +226,7 @@ func TestEgressSignalsReachTheLedgerOnce(t *testing.T) {
 	if n != 1 {
 		t.Fatalf("the token refusal gave %d rows", n)
 	}
-	if c.ProjectID != 0 || c.Partition != securitysignal.PlatformPartition || c.Signal.Type != "egress.token_invalid" ||
+	if c.ProjectGUID != securitysignal.PlatformPartition || c.Partition != securitysignal.PlatformPartition || c.Signal.Type != "egress.token_invalid" ||
 		c.Signal.Severity != securitysignal.SeverityHigh || c.Signal.Disposition != securitysignal.DispositionRejected ||
 		c.ClientKeyDigest == "" || c.Correlation != nil && c.Correlation.CorrelationID != "" {
 		t.Fatalf("token refusal row: %+v signal %+v", c, c.Signal)

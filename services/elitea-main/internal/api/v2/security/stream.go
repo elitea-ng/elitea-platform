@@ -401,7 +401,7 @@ func validFrame(f securitysignal.FeedFrame) bool {
 	if _, err := uuid.Parse(f.SignalID); err != nil || len(f.SignalID) != 36 {
 		return false
 	}
-	if f.ProjectID != nil && !f.ProjectID.Valid() {
+	if f.ProjectID != nil && f.ProjectID.IsZero() {
 		return false
 	}
 	if f.Type == "" || len(f.Type) > maxFrameType || !utf8.ValidString(f.Type) {

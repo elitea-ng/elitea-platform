@@ -1122,6 +1122,7 @@
   "pages.admin.features.error.save": "Dieser Abschnitt konnte nicht gespeichert werden.",
   "pages.admin.features.error.sections": "Die Funktionsabschnitte konnten nicht geladen werden.",
   "pages.admin.features.list.add": "Eintrag hinzufügen",
+  "pages.admin.features.list.guid": "Geben Sie eine ID in der Form 00000000-0000-4000-8000-000000000001 ein (Kleinbuchstaben, mit Bindestrichen).",
   "pages.admin.features.list.integer": "Geben Sie eine ganze Zahl ein — dies ist eine Projekt-ID, und ein Wert, der keine ist, wird vom Guardrail ignoriert.",
   "pages.admin.features.list.remove": "Eintrag entfernen",
   "pages.admin.features.loading": "Funktionseinstellungen werden geladen…",

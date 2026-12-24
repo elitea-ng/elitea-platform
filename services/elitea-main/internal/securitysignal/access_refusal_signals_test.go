@@ -20,7 +20,7 @@ import (
 
 func TestDeriveAuthzDeniedSignal(t *testing.T) {
 	in, ok := DeriveAccessRefusalSignal(accesssignal.Refusal{
-		Kind: accesssignal.KindAuthzDenied, ProjectID: 0, UserID: 42,
+		Kind: accesssignal.KindAuthzDenied, ProjectID: objectids.ProjectIDFromTestNumber(uint64(0)), UserID: 42,
 		Route: "/api/v2/admin/auth_users/{mode}", Mode: "administration",
 		Permissions: []string{"admin.auth.users.view"}, Code: "permission_not_held",
 		TraceID: "4bf92f3577b34da6a3ce929d0e0e4736", ClientKey: "203.0.113.7",
@@ -28,7 +28,7 @@ func TestDeriveAuthzDeniedSignal(t *testing.T) {
 	if !ok {
 		t.Fatal("not derived")
 	}
-	if in.Type != TypeAuthzDenied || in.Disposition != DispositionRejected || in.ProjectID != 0 ||
+	if in.Type != TypeAuthzDenied || in.Disposition != DispositionRejected || in.ProjectID != objectids.ProjectIDFromTestNumber(uint64(0)) ||
 		in.Actor != (InputActor{Type: "user", UserID: 42, Role: "subject"}) || in.EventID == "" ||
 		in.API != "/api/v2/admin/auth_users/{mode}" || in.TraceID != "4bf92f3577b34da6a3ce929d0e0e4736" ||
 		in.ClientKey != "203.0.113.7" {
@@ -52,11 +52,11 @@ func withoutAPI(in Input) Input { in.API = ""; return in }
 
 func TestDeriveEscalationRefusedSignal(t *testing.T) {
 	in, ok := DeriveAccessRefusalSignal(accesssignal.Refusal{
-		Kind: accesssignal.KindEscalationRefused, ProjectID: 7, UserID: 3,
+		Kind: accesssignal.KindEscalationRefused, ProjectID: objectids.ProjectIDFromTestNumber(uint64(7)), UserID: 3,
 		Code: "role_permission_not_held", Role: "auditor",
 		Permissions: []string{"security.signals.reidentify"},
 	})
-	if !ok || in.Type != TypeEscalationRefused || in.AttributeValue != "role_permission_not_held" || in.ProjectID != 7 {
+	if !ok || in.Type != TypeEscalationRefused || in.AttributeValue != "role_permission_not_held" || in.ProjectID != objectids.ProjectIDFromTestNumber(uint64(7)) {
 		t.Fatalf("input = %+v", in)
 	}
 	want := []string{"code:role_permission_not_held", "role:auditor", "permission:security.signals.reidentify"}
@@ -250,7 +250,7 @@ func TestCrossTenantRefusalsNeverWaitForAStuckIngester(t *testing.T) {
 
 func TestDeriveCrossTenant(t *testing.T) {
 	conv := "0193a1b2-c3d4-7e5f-8a9b-000000000001"
-	in, ok := DeriveAccessRefusalSignal(accesssignal.Refusal{Kind: accesssignal.KindCrossTenant, UserID: 7, ProjectID: 5,
+	in, ok := DeriveAccessRefusalSignal(accesssignal.Refusal{Kind: accesssignal.KindCrossTenant, UserID: 7, ProjectID: objectids.ProjectIDFromTestNumber(uint64(5)),
 		Check: accesssignal.CheckEntityOwner, Reason: "foreign_entity", EntityKind: accesssignal.EntityConversation,
 		EntityID: conv, ClientKey: "203.0.113.7"})
 	if !ok || in.Type != TypeCrossTenant || in.crossTenant == nil || in.crossTenant.key != conv ||
@@ -261,15 +261,15 @@ func TestDeriveCrossTenant(t *testing.T) {
 		t.Fatalf("labels %v", in.Labels)
 	}
 	// CheckNone needs no check: its partition is final.
-	in, ok = DeriveAccessRefusalSignal(accesssignal.Refusal{Kind: accesssignal.KindCrossTenant, UserID: 7, ProjectID: 9, Reason: "non_member"})
-	if !ok || in.crossTenant != nil || in.ProjectID != 9 {
+	in, ok = DeriveAccessRefusalSignal(accesssignal.Refusal{Kind: accesssignal.KindCrossTenant, UserID: 7, ProjectID: objectids.ProjectIDFromTestNumber(uint64(9)), Reason: "non_member"})
+	if !ok || in.crossTenant != nil || in.ProjectID != objectids.ProjectIDFromTestNumber(uint64(9)) {
 		t.Fatalf("input %+v", in)
 	}
 	for name, r := range map[string]accesssignal.Refusal{
-		"no user":         {Kind: accesssignal.KindCrossTenant, ProjectID: 9},
+		"no user":         {Kind: accesssignal.KindCrossTenant, ProjectID: objectids.ProjectIDFromTestNumber(uint64(9))},
 		"no project":      {Kind: accesssignal.KindCrossTenant, UserID: 7},
-		"entity not uuid": {Kind: accesssignal.KindCrossTenant, UserID: 7, ProjectID: 9, Check: accesssignal.CheckEntityOwner, EntityKind: accesssignal.EntityConversation, EntityID: "42"},
-		"unknown kind":    {Kind: accesssignal.KindCrossTenant, UserID: 7, ProjectID: 9, Check: accesssignal.CheckEntityOwner, EntityKind: "attachment", EntityID: conv},
+		"entity not uuid": {Kind: accesssignal.KindCrossTenant, UserID: 7, ProjectID: objectids.ProjectIDFromTestNumber(uint64(9)), Check: accesssignal.CheckEntityOwner, EntityKind: accesssignal.EntityConversation, EntityID: "42"},
+		"unknown kind":    {Kind: accesssignal.KindCrossTenant, UserID: 7, ProjectID: objectids.ProjectIDFromTestNumber(uint64(9)), Check: accesssignal.CheckEntityOwner, EntityKind: "attachment", EntityID: conv},
 	} {
 		if _, ok := DeriveAccessRefusalSignal(r); ok {
 			t.Errorf("%s: derived a signal", name)
@@ -280,8 +280,8 @@ func TestDeriveCrossTenant(t *testing.T) {
 // project_inactive from a token with no resolvable user still raises its
 // access.authz_denied, with an unknown actor.
 func TestAnAuthzDenialWithNoUserIsStillASignal(t *testing.T) {
-	in, ok := DeriveAccessRefusalSignal(accesssignal.Refusal{Kind: accesssignal.KindAuthzDenied, ProjectID: 4, Code: "project_inactive"})
-	if !ok || in.Actor.Type != "unknown" || in.ProjectID != 4 || !slices.Contains(in.Labels, LabelReason+"project_inactive") {
+	in, ok := DeriveAccessRefusalSignal(accesssignal.Refusal{Kind: accesssignal.KindAuthzDenied, ProjectID: objectids.ProjectIDFromTestNumber(uint64(4)), Code: "project_inactive"})
+	if !ok || in.Actor.Type != "unknown" || in.ProjectID != objectids.ProjectIDFromTestNumber(uint64(4)) || !slices.Contains(in.Labels, LabelReason+"project_inactive") {
 		t.Fatalf("input %+v %v", in, ok)
 	}
 }
@@ -291,7 +291,7 @@ func TestRepeatedCandidatesAreOfferedOncePerWindow(t *testing.T) {
 	r := newCandidateRepeats()
 	r.now = func() time.Time { return now }
 	candidate := func(project int64) Input {
-		in, ok := DeriveAccessRefusalSignal(accesssignal.Refusal{Kind: accesssignal.KindCrossTenant, UserID: 7, ProjectID: objectids.ProjectIDFromInt64(project),
+		in, ok := DeriveAccessRefusalSignal(accesssignal.Refusal{Kind: accesssignal.KindCrossTenant, UserID: 7, ProjectID: objectids.ProjectIDFromTestNumber(uint64(project)),
 			Check: accesssignal.CheckProjectNonMember, Reason: "selector_not_entitled"})
 		if !ok {
 			t.Fatal("not derived")

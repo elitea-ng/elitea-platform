@@ -35,6 +35,7 @@ package securitysignal
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"slices"
 	"strconv"
@@ -314,7 +315,7 @@ func DeriveCapReachedSignal(stop safety.CapStop) (Input, bool) {
 // source on any other target is rated as a manual one.
 func syntheticSelfTest(s safety.Suspension) bool {
 	return s.Source == safety.SourceSelfTest && s.Target.Scope == safety.ScopeAgent &&
-		!s.Target.ProjectID.Valid() && !s.Target.ApplicationID.Valid()
+		s.Target.ProjectID.IsZero() && s.Target.ApplicationID.IsZero()
 }
 
 // suspensionSourceValue is the severity attribute's value of a suspension.

@@ -204,7 +204,7 @@ func TestIngestAttribution(t *testing.T) {
 	})
 	t.Run("a run of another project is not attached", func(t *testing.T) {
 		in := validInput()
-		in.ProjectID, in.ExecutionID = 9, "exec-known"
+		in.ProjectID, in.ExecutionID = objectids.ProjectIDFromTestNumber(uint64(9)), "exec-known"
 		row, _ := ingestOne(t, pool, ing, in)
 		c := canonicalOf(t, row)
 		if c.Signal.Attribution != AttributionUnresolved || c.Target != nil || c.Correlation.ConversationID != "" {
@@ -235,7 +235,7 @@ func TestIngestOwnership(t *testing.T) {
 		spans     bool
 		partition string
 	}{
-		{"a control in project B for an actor of project A", "access.authz_denied", DispositionRejected, 31, false, "31"},
+		{"a control in project B for an actor of project A", "access.authz_denied", DispositionRejected, 31, false, "00000000-0000-0000-0000-000000000031"},
 		{"no project (a failed sign-in)", "access.authn_failed", DispositionRejected, 0, false, PlatformPartition},
 		{"a platform signal", "platform.signal_dropped", DispositionObserved, 31, false, PlatformPartition},
 		{"a derived signal across projects", "access.authz_denied", DispositionRejected, 31, true, PlatformPartition},
@@ -244,12 +244,12 @@ func TestIngestOwnership(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			in := validInput()
-			in.Type, in.Disposition, in.ProjectID, in.SpansProjects = c.typ, c.d, objectids.ProjectIDFromInt64(c.project), c.spans
+			in.Type, in.Disposition, in.ProjectID, in.SpansProjects = c.typ, c.d, objectids.ProjectIDFromTestNumber(uint64(c.project)), c.spans
 			in.Actor = InputActor{Type: "user", UserID: actorOfProjectA, Role: "subject"}
 			row, _ := ingestOne(t, pool, ing, in)
 			cf := canonicalOf(t, row)
-			if row.Partition != c.partition || strconv.FormatInt(cf.ProjectID.Int64(), 10) != c.partition {
-				t.Fatalf("partition %s project %d, want %s", row.Partition, cf.ProjectID, c.partition)
+			if row.Partition != c.partition || cf.ProjectGUID != c.partition {
+				t.Fatalf("partition %s project %s, want %s", row.Partition, cf.ProjectGUID, c.partition)
 			}
 			if !surrogateForm(cf.Actor.ID) || cf.Actor.Type != "user" {
 				t.Fatalf("actor %+v is not a pseudonym", cf.Actor)
@@ -282,7 +282,7 @@ func TestIngestErasurePendingWithholdsThePerson(t *testing.T) {
 		t.Fatal(err)
 	}
 	in := validInput()
-	in.ProjectID, in.ClientKey = 12, "203.0.113.9"
+	in.ProjectID, in.ClientKey = objectids.ProjectIDFromTestNumber(uint64(12)), "203.0.113.9"
 	in.Actor = InputActor{Type: "user", UserID: pendingUser, Role: "affected"}
 	in.Provenance = &InputProvenance{Kind: "attachment", AuthorUserID: pendingUser, Content: []byte("untrusted part")}
 	row, out := ingestOne(t, pool, ing, in)
@@ -297,7 +297,7 @@ func TestIngestErasurePendingWithholdsThePerson(t *testing.T) {
 		t.Fatalf("provenance %+v", c.Signal.Provenance)
 	}
 	want, err := DedupKey(testKeys(), DedupFields{
-		Type: in.Type, ProjectID: 12, Disposition: in.Disposition, ClientKey: in.ClientKey,
+		Type: in.Type, ProjectID: objectids.ProjectIDFromTestNumber(uint64(12)), Disposition: in.Disposition, ClientKey: in.ClientKey,
 	})
 	if err != nil || c.Signal.DedupKey != want {
 		t.Fatalf("dedup key %q, want the key with no subject %q (%v)", c.Signal.DedupKey, want, err)
@@ -398,7 +398,7 @@ func TestIngestChainVerifiesAfterMixedIngests(t *testing.T) {
 	projects := []int64{0, 51, 52}
 	inputFor := func(n int) Input {
 		in := validInput()
-		in.ProjectID = objectids.ProjectIDFromInt64(projects[n%3])
+		in.ProjectID = objectids.ProjectIDFromTestNumber(uint64(projects[n%3]))
 		switch n % 5 {
 		case 0:
 			in.Type, in.Disposition = "access.authz_denied", DispositionRejected
@@ -458,7 +458,7 @@ func TestIngestChainVerifiesAfterMixedIngests(t *testing.T) {
 		t.Fatalf("%d rows, want %d", n, stored)
 	}
 	for _, p := range projects {
-		partition := PartitionFor(objectids.ProjectIDFromInt64(p))
+		partition := PartitionFor(objectids.ProjectIDFromTestNumber(uint64(p)))
 		report := verifyEpoch(t, pool, partition, 1)
 		if report.Break != nil || report.Checked == 0 {
 			t.Fatalf("partition %s: %+v", partition, report)
@@ -704,10 +704,14 @@ func TestIngestResolvesTheAuthorFromMainsRecords(t *testing.T) {
 	// author and self_supplied do not survive a named record.
 	self := true
 	for name, in := range map[string]Input{
-		"unknown attachment":       authorInput("attachment", 999999),
-		"agent message":            authorInput("participant_message", records.agentMessage),
-		"sub-agent brief":          authorInput("subagent_brief", records.otherAttachment),
-		"project without a schema": func() Input { in := authorInput("attachment", records.otherAttachment); in.ProjectID = 8; return in }(),
+		"unknown attachment": authorInput("attachment", 999999),
+		"agent message":      authorInput("participant_message", records.agentMessage),
+		"sub-agent brief":    authorInput("subagent_brief", records.otherAttachment),
+		"project without a schema": func() Input {
+			in := authorInput("attachment", records.otherAttachment)
+			in.ProjectID = objectids.ProjectIDFromTestNumber(uint64(8))
+			return in
+		}(),
 		"producer's author overruled": func() Input {
 			in := authorInput("attachment", 999998)
 			in.Provenance.AuthorUserID, in.Provenance.SelfSupplied = authorUploaderUserID, &self
@@ -804,7 +808,7 @@ func TestIngestKeepsOnlyAnAccountThatMatched(t *testing.T) {
 	ing := newTestIngester()
 	signIn := func(identifier string) Input {
 		in := validInput()
-		in.Type, in.Disposition, in.ProjectID = "access.authn_failed", DispositionRejected, 0
+		in.Type, in.Disposition, in.ProjectID = "access.authn_failed", DispositionRejected, objectids.ProjectIDFromTestNumber(uint64(0))
 		in.Actor = InputActor{Type: "unknown", Role: "subject"}
 		in.AccountIdentifier = identifier
 		return in
@@ -841,7 +845,7 @@ func TestAFailedSignInNamesAKnownAccountAsItsTarget(t *testing.T) {
 	ing := newTestIngester()
 	signIn := func(identifier string) Input {
 		in := validInput()
-		in.Type, in.Disposition, in.ProjectID = "access.authn_failed", DispositionRejected, 0
+		in.Type, in.Disposition, in.ProjectID = "access.authn_failed", DispositionRejected, objectids.ProjectIDFromTestNumber(uint64(0))
 		in.Actor = InputActor{Type: "unknown", Role: "subject"}
 		in.AccountIdentifier, in.AccountIsTarget = identifier, true
 		in.ClientKey = "203.0.113.7"
@@ -872,7 +876,7 @@ func TestTwoPeopleWhoAddEachOtherNeverDeadlock(t *testing.T) {
 	ctx := context.Background()
 	membership := func(actor, recipient int64) Input {
 		return Input{
-			EventID: uuid.NewString(), Time: time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC), ProjectID: 4,
+			EventID: uuid.NewString(), Time: time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC), ProjectID: objectids.ProjectIDFromTestNumber(uint64(4)),
 			Actor:        InputActor{Type: "user", UserID: actor, Role: "subject"},
 			TargetUserID: recipient,
 			Type:         TypeAdminMembershipGranted, Disposition: DispositionObserved, AttributeValue: RatingDefault,

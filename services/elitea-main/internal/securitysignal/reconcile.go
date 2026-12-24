@@ -135,7 +135,7 @@ const (
 // name and their time range.
 const reconcileRefusalGroupsSQL = `
 SELECT r.event_id::text, count(*)::bigint, count(DISTINCT COALESCE(r.user_id, 0))::bigint,
-       count(DISTINCT COALESCE(r.project_id, 0))::bigint, min(r.occurred_at), max(r.occurred_at)
+       count(DISTINCT COALESCE(r.project_id, '00000000-0000-0000-0000-000000000000'::uuid))::bigint, min(r.occurred_at), max(r.occurred_at)
   FROM gateway.llm_request_logs r
  WHERE r.status >= 400
    AND r.occurred_at >= $1 AND r.occurred_at <= $2
@@ -269,7 +269,7 @@ const (
 // for an erased user id.
 const (
 	reconcileVerdictQuery = `
-SELECT v.id, v.occurred_at, v.event_id::text, COALESCE(v.project_id, 0),
+SELECT v.id, v.occurred_at, v.event_id::text, COALESCE(v.project_id, '00000000-0000-0000-0000-000000000000'::uuid),
        CASE WHEN EXISTS (SELECT 1 FROM public.auth_core__user u WHERE u.id = v.user_id) THEN v.user_id ELSE 0 END,
        COALESCE(v.execution_id, ''), v.route, v.stage, v.detector_type, v.outcome, v.labels
   FROM gateway.guardrail_verdicts v
@@ -283,7 +283,7 @@ SELECT v.id, v.occurred_at, v.event_id::text, COALESCE(v.project_id, 0),
  ORDER BY v.occurred_at, v.id
  LIMIT $5`
 	reconcileRefusalQuery = `
-SELECT r.id, r.occurred_at, r.event_id::text, COALESCE(r.project_id, 0),
+SELECT r.id, r.occurred_at, r.event_id::text, COALESCE(r.project_id, '00000000-0000-0000-0000-000000000000'::uuid),
        CASE WHEN EXISTS (SELECT 1 FROM public.auth_core__user u WHERE u.id = r.user_id) THEN r.user_id ELSE 0 END,
        COALESCE(r.execution_id, ''), r.route, r.error_code, COALESCE(r.duration_ms, 0)
   FROM gateway.llm_request_logs r
@@ -742,9 +742,9 @@ func (r *Reconciler) single(ctx context.Context, in Input) (ReconcileRound, erro
 // towards a missed backfill, never a double count.
 const reconcileFoldedSQL = `
 SELECT c.n
-  FROM unnest($1::uuid[], $2::text[], $3::bigint[], $4::timestamptz[]) WITH ORDINALITY AS c(event_id, signal_type, project_id, at, n)
+  FROM unnest($1::uuid[], $2::text[], $3::text[], $4::timestamptz[]) WITH ORDINALITY AS c(event_id, signal_type, project_id, at, n)
  WHERE EXISTS (SELECT 1 FROM elitea_runtime.security_signal_windows w
-                WHERE w.partition = c.project_id::text
+                WHERE w.partition = c.project_id
                   AND w.signal_type = c.signal_type
                   AND (w.first_event_id = c.event_id OR c.event_id = ANY (w.folded_event_ids)
                        OR c.at BETWEEN w.first_seen AND w.last_seen))`
@@ -757,7 +757,7 @@ func (r *Reconciler) dropFolded(ctx context.Context, tx pgx.Tx, inputs []Input) 
 	}
 	ids, types, projects, times := make([]string, len(inputs)), make([]string, len(inputs)), make([]string, len(inputs)), make([]time.Time, len(inputs))
 	for n, in := range inputs {
-		ids[n], types[n], projects[n], times[n] = in.EventID, in.Type, in.ProjectID.String(), in.Time
+		ids[n], types[n], projects[n], times[n] = in.EventID, in.Type, PartitionFor(in.ProjectID), in.Time
 	}
 	rows, err := tx.Query(ctx, reconcileFoldedSQL, ids, types, projects, times)
 	if err != nil {

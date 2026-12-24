@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // groupUUIDOf is the uuid of a seeded message group.
@@ -50,7 +51,7 @@ func claimWire(t *testing.T, user int64, record string, claim bool) Input {
 	w := map[string]any{
 		"v": 1, "event_id": uuid.NewString(), "disposition": "blocked", "confidence": "medium",
 		"detector":   map[string]string{"component": guardrailoutcome.SignalComponent, "name": guardrailoutcome.DetectorClassifier, "type": "http"},
-		"project_id": 7, "user_id": user, "execution_id": "run-" + uuid.NewString(), "stage": "input",
+		"project_id": "00000000-0000-0000-0000-000000000007", "user_id": user, "execution_id": "run-" + uuid.NewString(), "stage": "input",
 		"time": time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC), "origin": "server",
 	}
 	prov := map[string]any{"kind": "attachment", "source_record_id": record, "document_id": record}
@@ -82,7 +83,7 @@ func skillClaimWire(t *testing.T, user int64, record string) Input {
 	w := map[string]any{
 		"v": 1, "event_id": uuid.NewString(), "disposition": "blocked", "confidence": "medium",
 		"detector":   map[string]string{"component": guardrailoutcome.SignalComponent, "name": guardrailoutcome.DetectorClassifier, "type": "http"},
-		"project_id": 7, "user_id": user, "execution_id": "run-" + uuid.NewString(), "stage": "input",
+		"project_id": "00000000-0000-0000-0000-000000000007", "user_id": user, "execution_id": "run-" + uuid.NewString(), "stage": "input",
 		"time": time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC), "origin": "server",
 		"type": guardrailoutcome.SignalJailbreak, "actor_role": "subject",
 		"labels":     []string{"confidence:medium", "found_in:self_supplied", "origin:server", "prompt_injection"},
@@ -211,7 +212,7 @@ func TestAReconciledSelfSuppliedVerdictIsUnverifiable(t *testing.T) {
 	seedAuthorRecords(t, pool, 7)
 	ing := newTestIngester()
 	w, ok := verdictWire(reconcileRow{
-		id: 1, at: time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC), eventID: uuid.NewString(), projectID: 7, userID: authorActorUserID,
+		id: 1, at: time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC), eventID: uuid.NewString(), projectID: objectids.ProjectIDFromTestNumber(uint64(7)), userID: authorActorUserID,
 		executionID: "run-r", detectorType: "http", outcome: "blocked", stage: "input",
 		labels: []string{"confidence:medium", "found_in:self_supplied", "origin:server", "prompt_injection", "slot:prompt_injection"},
 	})

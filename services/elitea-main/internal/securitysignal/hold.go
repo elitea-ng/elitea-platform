@@ -19,6 +19,13 @@ import (
 // HoldKeys are the queryable hold columns of a ledger row: the person
 // surrogates it names and the agents it is about. Empty strings and zero
 // ids are NULL.
+//
+// A row after the switch names an agent by its GUID (AgentID, ActorAgentID,
+// columns agent_guid and actor_agent_guid of shared 0433); a row before it
+// names the agent by its number (LegacyAgentID, LegacyActorAgentID, columns
+// agent_id and actor_agent_id of shared 0308). The two forms never overlap: a
+// number is never a GUID. Append writes only the GUID keys; the verifier
+// compares both, because it reads rows of both generations.
 type HoldKeys struct {
 	// ActorSurrogate is actor.id when the actor is a person.
 	ActorSurrogate string
@@ -26,18 +33,37 @@ type HoldKeys struct {
 	TargetSurrogate string
 	// AuthorSurrogate is signal.provenance.author.
 	AuthorSurrogate string
-	// AgentID is target.id when the target is an application (agent).
+	// AgentID is target.id when the target is an application (agent) and the
+	// id is a GUID.
 	AgentID objectids.ApplicationID
-	// ActorAgentID is actor.id when the actor is an agent.
+	// ActorAgentID is actor.id when the actor is an agent and the id is a GUID.
 	ActorAgentID objectids.ApplicationID
+	// LegacyAgentID and LegacyActorAgentID are the same two values when the
+	// id is the number of a row chained before the switch.
+	LegacyAgentID      int64
+	LegacyActorAgentID int64
 }
 
-func holdAgentID(id string) objectids.ApplicationID {
-	agent, err := objectids.ParseApplicationID(id)
-	if err != nil {
-		return objectids.ApplicationID{}
+// agentIDPattern is the number form the legacy hold columns accept, the same
+// as the backfill of shared 0308: a positive decimal of at most 18 digits, so it
+// always fits a bigint. Anything else names no agent for a hold.
+var agentIDPattern = regexp.MustCompile(`^[1-9][0-9]{0,17}$`)
+
+func holdLegacyAgentID(id string) int64 {
+	if !agentIDPattern.MatchString(id) {
+		return 0
 	}
 	return agent
+}
+
+// holdAgentGUID is the agent of a hold key written as a GUID: canonical text
+// of a GUID that is not the nil GUID. Anything else names no agent.
+func holdAgentGUID(id string) objectids.ApplicationID {
+	parsed, err := objectids.ParseApplicationID(id)
+	if err != nil || !parsed.Valid() {
+		return objectids.ApplicationID{}
+	}
+	return parsed
 }
 
 // holdKeysOf derives the hold columns from the values of the chained form.
@@ -49,14 +75,14 @@ func holdKeysOf(actor Actor, target *Target, provenance *SignalProvenance) HoldK
 		k.ActorSurrogate = actor.ID
 	}
 	if actor.Type == "agent" {
-		k.ActorAgentID = holdAgentID(actor.ID)
+		k.ActorAgentID, k.LegacyActorAgentID = holdAgentGUID(actor.ID), holdLegacyAgentID(actor.ID)
 	}
 	if target != nil {
 		if personActor(target.Type) && surrogateForm(target.ID) {
 			k.TargetSurrogate = target.ID
 		}
 		if target.Type == "application" {
-			k.AgentID = holdAgentID(target.ID)
+			k.AgentID, k.LegacyAgentID = holdAgentGUID(target.ID), holdLegacyAgentID(target.ID)
 		}
 	}
 	if provenance != nil && surrogateForm(provenance.Author) {
@@ -65,7 +91,9 @@ func holdKeysOf(actor Actor, target *Target, provenance *SignalProvenance) HoldK
 	return k
 }
 
-// args gives the five columns as SQL parameters, NULL when empty.
+// args gives the five columns of a new row as SQL parameters, NULL when empty:
+// three surrogates and the two agent GUIDs. A number is never written: a row
+// after the switch names no agent by a number.
 func (k HoldKeys) args() []any {
 	text := func(s string) *string {
 		if s == "" {
@@ -73,11 +101,12 @@ func (k HoldKeys) args() []any {
 		}
 		return &s
 	}
-	id := func(a objectids.ApplicationID) *objectids.ApplicationID {
-		if !a.Valid() {
+	agent := func(id objectids.ApplicationID) *string {
+		if id.IsZero() {
 			return nil
 		}
-		return &a
+		s := id.String()
+		return &s
 	}
-	return []any{text(k.ActorSurrogate), text(k.TargetSurrogate), text(k.AuthorSurrogate), id(k.AgentID), id(k.ActorAgentID)}
+	return []any{text(k.ActorSurrogate), text(k.TargetSurrogate), text(k.AuthorSurrogate), agent(k.AgentID), agent(k.ActorAgentID)}
 }

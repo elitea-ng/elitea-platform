@@ -469,8 +469,8 @@ func digestRefusal(ctx context.Context, store *Store, routes []Route, recipients
 	return "", nil
 }
 
-const digestProjectsSQL = `
-SELECT s.event_id::text, coalesce(s.project_id, 0)::bigint
+var digestProjectsSQL = `
+SELECT s.event_id::text, ` + securitysignal.RowProjectSQL("s") + `
   FROM elitea_runtime.security_signals AS s
  WHERE s.event_id = ANY($1::uuid[])
    AND s.signal_type <> 'chain.epoch_link'`

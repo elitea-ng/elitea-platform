@@ -109,7 +109,7 @@ func (r tenantAuthorResolver) ResolveAuthor(ctx context.Context, tx pgx.Tx, proj
 	} else if record.ID <= 0 {
 		return 0, false, nil
 	}
-	if !projectID.Valid() || query == "" {
+	if projectID.IsZero() || query == "" {
 		return 0, false, nil
 	}
 	schema := tenantschema.QuoteOrInvalid(projectID.String())

@@ -1122,6 +1122,7 @@
   "pages.admin.features.error.save": "Nie udało się zapisać tej sekcji.",
   "pages.admin.features.error.sections": "Nie udało się wczytać sekcji funkcji.",
   "pages.admin.features.list.add": "Dodaj wpis",
+  "pages.admin.features.list.guid": "Wpisz identyfikator w postaci 00000000-0000-4000-8000-000000000001 (małe litery, z myślnikami).",
   "pages.admin.features.list.integer": "Wpisz liczbę całkowitą — to jest ID projektu, a wartość, która nim nie jest, jest ignorowana przez zabezpieczenie.",
   "pages.admin.features.list.remove": "Usuń wpis",
   "pages.admin.features.loading": "Wczytywanie ustawień funkcji…",

@@ -107,7 +107,7 @@ const (
 	// head: it is not found, and its candidate is dropped.
 	conversationOwnersSQL = `
 SELECT DISTINCT project_id FROM elitea_runtime.run_step_heads
- WHERE conversation_uuid = $1::uuid AND project_id > 0
+ WHERE conversation_uuid = $1::uuid AND project_id <> '00000000-0000-0000-0000-000000000000'::uuid
  LIMIT 2`
 )
 

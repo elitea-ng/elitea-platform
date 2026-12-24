@@ -11,6 +11,7 @@ package signaltest
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -26,9 +27,9 @@ func triggerUserRestricted(ctx context.Context, env Env) ([]string, error) {
 	at := time.Date(2026, 12, 10, 9, 30, 0, 0, time.UTC)
 	changes := []securitysignal.UserRestriction{
 		{ResponseID: 9101, Phase: securitysignal.RestrictionStarted, Kind: securitysignal.RestrictionThrottleUser,
-			Cause: "rule", UserID: 1, ProjectID: fixtureProject, CauseEventID: m.SecretText(), At: at},
+			Cause: "rule", UserID: 1, ProjectID: Project, CauseEventID: m.SecretText(), At: at},
 		{ResponseID: 9101, Phase: securitysignal.RestrictionEnded, Kind: securitysignal.RestrictionThrottleUser,
-			Cause: "rule", EndedBy: "expiry", UserID: 1, ProjectID: fixtureProject, CauseEventID: m.PromptText(), At: at.Add(time.Hour)},
+			Cause: "rule", EndedBy: "expiry", UserID: 1, ProjectID: Project, CauseEventID: m.PromptText(), At: at.Add(time.Hour)},
 		{ResponseID: 9102, Phase: securitysignal.RestrictionStarted, Kind: securitysignal.RestrictionRequireApproval,
 			Cause: "manual", UserID: 1, ProjectID: objectids.ProjectID{}, CauseEventID: "6f1e0a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b", At: at},
 	}

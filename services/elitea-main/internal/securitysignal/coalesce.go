@@ -58,6 +58,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -444,7 +445,7 @@ func (i *Ingester) coalesceBatch(ctx context.Context, tx pgx.Tx, ps []prepared, 
 			return nil, err
 		}
 	}
-	sort.Slice(projects, func(a, b int) bool { return projects[a].Compare(projects[b]) < 0 })
+	slices.SortFunc(projects, objectids.ProjectID.Compare)
 	for n, project := range projects {
 		if n > 0 && projects[n-1] == project {
 			continue

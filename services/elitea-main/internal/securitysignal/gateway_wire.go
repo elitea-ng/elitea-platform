@@ -116,10 +116,10 @@ type gatewayWire struct {
 	Confidence    string                  `json:"confidence"`
 	Detector      *gatewayWireDetector    `json:"detector"`
 	Labels        []string                `json:"labels"`
-	ProjectID     objectids.ProjectID     `json:"project_id"`
+	ProjectID     objectids.ProjectID     `json:"project_id,omitzero"`
 	UserID        int64                   `json:"user_id"`
 	ExecutionID   string                  `json:"execution_id"`
-	ApplicationID objectids.ApplicationID `json:"application_id"`
+	ApplicationID objectids.ApplicationID `json:"application_id,omitzero"`
 	Stage         string                  `json:"stage"`
 	Route         string                  `json:"route"`
 	Time          time.Time               `json:"time"`

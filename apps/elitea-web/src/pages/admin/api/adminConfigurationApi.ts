@@ -63,7 +63,7 @@ export interface AdminConfigField {
   readonly enum?: readonly string[];
   readonly default?: unknown;
   /** The element type of an `array` field, when the schema declares one. */
-  readonly items?: { readonly type?: string };
+  readonly items?: { readonly type?: string; readonly format?: string };
   /**
    * The value shape of an `object` field — the two guardrail tool maps declare
    * `{type: 'array', items: {type: 'string'}}`.

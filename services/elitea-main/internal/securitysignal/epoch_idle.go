@@ -61,6 +61,7 @@ SELECT h.partition, h.epoch, s.recorded_at, coalesce($1::timestamptz, clock_time
   JOIN elitea_runtime.security_signals AS s
     ON s.partition = h.partition AND s.epoch = h.epoch AND s.partition_seq = 1
  WHERE h.last_seq > 0
+   AND h.closed_to IS NULL
    AND (h.last_seq >= 2 OR s.signal_type <> 'chain.epoch_link')
    AND s.recorded_at <= coalesce($1::timestamptz, clock_timestamp()) - interval '7 days'
    AND (s.recorded_at, h.partition) > ($3::timestamptz, $4::text)
@@ -76,6 +77,7 @@ SELECT h.epoch, h.last_seq, h.last_hash, s.recorded_at, s.signal_type, clock_tim
   JOIN elitea_runtime.security_signals AS s
     ON s.partition = h.partition AND s.epoch = h.epoch AND s.partition_seq = 1
  WHERE h.partition = $1
+   AND h.closed_to IS NULL
    FOR UPDATE OF h SKIP LOCKED`
 
 // IdleRotatorDB is what the idle rotator runs on: a pool.
@@ -296,7 +298,7 @@ func (r *IdleRotator) rotateOne(ctx context.Context, partition string, epoch int
 }
 
 func partitionKind(partition string) string {
-	if partition == PlatformPartition {
+	if IsPlatformPartition(partition) {
 		return "platform"
 	}
 	return "project"

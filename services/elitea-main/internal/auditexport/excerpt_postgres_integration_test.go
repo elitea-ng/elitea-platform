@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/excerpt"
 )
@@ -62,7 +63,7 @@ VALUES ($1, $2, $3, 1, 3, 'tool_call', 'user:7', clock_timestamp(), clock_timest
 func appendLocatedSignal(t *testing.T, pool *pgxpool.Pool, signalType, run, stepRef string, start, end int) string {
 	t.Helper()
 	e := securitysignal.Entry{
-		EventID: uuid.NewString(), Time: time.Now().UTC(), ProjectID: 3,
+		EventID: uuid.NewString(), Time: time.Now().UTC(), ProjectID: objectids.ProjectIDFromTestNumber(uint64(3)),
 		Actor:  securitysignal.Actor{Type: "system", ID: "elitea-main", Role: "subject"},
 		Signal: securitysignal.Signal{Type: signalType, TaxonomyVersion: securitysignal.TaxonomyVersion, Category: "content", Severity: securitysignal.SeverityHigh, Disposition: securitysignal.DispositionBlocked},
 	}

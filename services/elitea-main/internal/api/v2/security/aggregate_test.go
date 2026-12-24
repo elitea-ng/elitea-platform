@@ -44,13 +44,13 @@ func (a *aggregateStore) Aggregate(_ context.Context, q AggregateQuery) (Aggrega
 		out.Series = append(out.Series, SeriesPoint{
 			BucketStart: r.OccurredAt.Truncate(q.Bucket), Category: s.Category, Severity: string(s.Severity), Count: 1,
 		})
-		byProject[r.ProjectID.Int64()]++
+		byProject[numberOfTestProject(r.ProjectID)]++
 		if s.Severity == securitysignal.SeverityHigh || s.Severity == securitysignal.SeverityCritical {
 			out.OpenHighSeverity++
 		}
 	}
 	for project, n := range byProject {
-		out.TopProjects = append(out.TopProjects, ProjectCount{ProjectID: objectids.ProjectIDFromInt64(project), Count: n})
+		out.TopProjects = append(out.TopProjects, ProjectCount{ProjectID: objectids.ProjectIDFromTestNumber(uint64(project)), Count: n})
 	}
 	return out, nil
 }
@@ -65,7 +65,7 @@ func aggregateRouter(h *Handler) chi.Router {
 func projectsOf(a Aggregates) map[int64]int64 {
 	out := map[int64]int64{}
 	for _, p := range a.TopProjects {
-		out[p.ProjectID.Int64()] = p.Count
+		out[numberOfTestProject(p.ProjectID)] = p.Count
 	}
 	return out
 }
@@ -85,7 +85,7 @@ func TestTheProjectAggregateCountsOnlyThatProject(t *testing.T) {
 	if projects := projectsOf(got); len(projects) != 1 || projects[7] != 1 {
 		t.Fatalf("project 7's aggregate counts %v, want project 7 only", projects)
 	}
-	if last := store.queries[len(store.queries)-1]; last.ProjectID == nil || *last.ProjectID != 7 {
+	if last := store.queries[len(store.queries)-1]; last.ProjectID == nil || *last.ProjectID != objectids.ProjectIDFromTestNumber(uint64(7)) {
 		t.Fatalf("the project aggregate asked for partition %v, want 7", last.ProjectID)
 	}
 	if len(got.Series) != 1 || got.Series[0].Category != "prompt" || got.OpenHighSeverity != 1 {

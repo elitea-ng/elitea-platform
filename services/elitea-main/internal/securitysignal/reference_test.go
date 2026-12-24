@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/google/uuid"
 )
 
@@ -135,7 +136,7 @@ func TestIngestMintsAReferenceOnlyForARefusalAPersonSees(t *testing.T) {
 		}, false},
 		{"a platform signal", func() Input {
 			in := validInput()
-			in.Type, in.Disposition, in.Actor.Role, in.ProjectID = "platform.sink_changed", DispositionObserved, "subject", 0
+			in.Type, in.Disposition, in.Actor.Role, in.ProjectID = "platform.sink_changed", DispositionObserved, "subject", objectids.ProjectIDFromTestNumber(uint64(0))
 			return in
 		}, false},
 		{"a pre-authentication signal", func() Input {

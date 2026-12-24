@@ -885,10 +885,10 @@ func (i *Ingester) storeRefusal(in Input) error {
 func (i *Ingester) StoreDisabled() bool { return i != nil && i.storeDisabled }
 
 // owningProject is the ownership rule: the control's project, or the
-// platform partition (0) for no project, a derived signal over several
-// projects and every platform.* signal. It never looks at the actor.
+// platform partition (the zero value) for no project, a derived signal over
+// several projects and every platform.* signal. It never looks at the actor.
 func owningProject(in Input, t Type) objectids.ProjectID {
-	if t.Category() == "platform" || in.SpansProjects || !in.ProjectID.Valid() {
+	if t.Category() == "platform" || in.SpansProjects {
 		return objectids.ProjectID{}
 	}
 	return in.ProjectID

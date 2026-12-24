@@ -20,21 +20,34 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
-// CanonicalForm names the chained form of a ledger row. It is the first
-// field of every canonical document, so a later form is told apart.
-const CanonicalForm = "elitea.security_signal.v1"
+// CanonicalForm names the chained form of a ledger row written after the
+// switch to GUIDs (ADR-0068): it hashes the GUID of the project. It is the
+// first field of every canonical document, so a later form is told apart.
+const CanonicalForm = "elitea.security_signal.v2"
+
+// LegacyCanonicalForm names the chained form of a row written before the
+// switch: it hashes the project number. Such a row is never rewritten, and the
+// verifier reads it as it was chained.
+const LegacyCanonicalForm = "elitea.security_signal.v1"
 
 // PlatformPartition is the partition of a signal with no project, a derived
-// signal that spans projects and every platform.* signal.
-const PlatformPartition = "0"
+// signal that spans projects and every platform.* signal: the nil GUID.
+const PlatformPartition = "00000000-0000-0000-0000-000000000000"
 
-// PartitionFor is the chain partition of a project: its id, or "0" for the
-// platform partition (project 0), as in the security audit.
+// LegacyPlatformPartition is the platform partition of the chain that the
+// switch closed (project number 0). Nothing is appended to it any more.
+const LegacyPlatformPartition = "0"
+
+// PartitionFor is the chain partition of a project: the lower-case GUID of its
+// id, or the nil GUID (PlatformPartition) for no project.
 func PartitionFor(projectID objectids.ProjectID) string {
-	if !projectID.Valid() {
-		return PlatformPartition
-	}
 	return projectID.String()
+}
+
+// IsPlatformPartition reports the platform partition of either chain: the nil
+// GUID, or the number "0" of the chain the switch closed.
+func IsPlatformPartition(partition string) bool {
+	return partition == PlatformPartition || partition == LegacyPlatformPartition
 }
 
 // Actor is who the signal is about. For a person (type "user" or
@@ -171,21 +184,97 @@ type Entry struct {
 	Signal                Signal
 }
 
-// Canonical is the chained form of a ledger row: what the hash covers.
-// Field order is the JSON order and is part of the form.
+// Canonical is the chained form of a ledger row written after the switch:
+// what the hash covers. Field order is the JSON order and is part of the form.
+// ProjectGUID is the lower-case GUID text of the project, the nil GUID for the
+// platform.
 type Canonical struct {
-	Form            string              `json:"form"`
-	Partition       string              `json:"partition"`
-	Epoch           int64               `json:"epoch"`
-	PartitionSeq    int64               `json:"partition_seq"`
-	EventID         string              `json:"event_id"`
-	Time            string              `json:"time"`
-	ProjectID       objectids.ProjectID `json:"project_id"`
-	Actor           Actor               `json:"actor"`
-	Target          *Target             `json:"target,omitempty"`
-	Correlation     *Correlation        `json:"correlation,omitempty"`
-	ClientKeyDigest string              `json:"client_key_digest,omitempty"`
-	Signal          Signal              `json:"signal"`
+	Form            string       `json:"form"`
+	Partition       string       `json:"partition"`
+	Epoch           int64        `json:"epoch"`
+	PartitionSeq    int64        `json:"partition_seq"`
+	EventID         string       `json:"event_id"`
+	Time            string       `json:"time"`
+	ProjectGUID     string       `json:"project_guid"`
+	Actor           Actor        `json:"actor"`
+	Target          *Target      `json:"target,omitempty"`
+	Correlation     *Correlation `json:"correlation,omitempty"`
+	ClientKeyDigest string       `json:"client_key_digest,omitempty"`
+	Signal          Signal       `json:"signal"`
+}
+
+// LegacyCanonical is the chained form of a ledger row written before the
+// switch (LegacyCanonicalForm): the project is a number, 0 for the platform.
+// Nothing writes it any more; the verifier and the readers decode it.
+type LegacyCanonical struct {
+	Form            string       `json:"form"`
+	Partition       string       `json:"partition"`
+	Epoch           int64        `json:"epoch"`
+	PartitionSeq    int64        `json:"partition_seq"`
+	EventID         string       `json:"event_id"`
+	Time            string       `json:"time"`
+	ProjectID       int64        `json:"project_id"`
+	Actor           Actor        `json:"actor"`
+	Target          *Target      `json:"target,omitempty"`
+	Correlation     *Correlation `json:"correlation,omitempty"`
+	ClientKeyDigest string       `json:"client_key_digest,omitempty"`
+	Signal          Signal       `json:"signal"`
+}
+
+// DecodedCanonical is a chained form of either generation, decoded. ProjectGUID
+// is set for the form of a row after the switch, and ProjectNumber for the form
+// before it (and then ProjectGUID is empty): a number names no GUID, so a reader
+// that needs one asks the mapping of the upgrade, never this type.
+type DecodedCanonical struct {
+	Form            string
+	Partition       string
+	Epoch           int64
+	PartitionSeq    int64
+	EventID         string
+	Time            string
+	ProjectGUID     string
+	ProjectNumber   int64
+	Actor           Actor
+	Target          *Target
+	Correlation     *Correlation
+	ClientKeyDigest string
+	Signal          Signal
+}
+
+// Legacy reports a row chained before the switch.
+func (d DecodedCanonical) Legacy() bool { return d.Form == LegacyCanonicalForm }
+
+// ErrUnknownForm is DecodeCanonical on a form of neither generation.
+var ErrUnknownForm = errors.New("unknown chained form")
+
+// DecodeCanonical decodes the chained form of a row of the ledger, whichever
+// generation wrote it. A link row has its own form (LinkCanonical).
+func DecodeCanonical(raw []byte) (DecodedCanonical, error) {
+	var head struct {
+		Form string `json:"form"`
+	}
+	if err := json.Unmarshal(raw, &head); err != nil {
+		return DecodedCanonical{}, errors.New("the chained form does not decode")
+	}
+	switch head.Form {
+	case CanonicalForm:
+		var c Canonical
+		if err := json.Unmarshal(raw, &c); err != nil {
+			return DecodedCanonical{}, errors.New("the chained form does not decode")
+		}
+		return DecodedCanonical{Form: c.Form, Partition: c.Partition, Epoch: c.Epoch, PartitionSeq: c.PartitionSeq,
+			EventID: c.EventID, Time: c.Time, ProjectGUID: c.ProjectGUID, Actor: c.Actor, Target: c.Target,
+			Correlation: c.Correlation, ClientKeyDigest: c.ClientKeyDigest, Signal: c.Signal}, nil
+	case LegacyCanonicalForm:
+		var c LegacyCanonical
+		if err := json.Unmarshal(raw, &c); err != nil {
+			return DecodedCanonical{}, errors.New("the chained form does not decode")
+		}
+		return DecodedCanonical{Form: c.Form, Partition: c.Partition, Epoch: c.Epoch, PartitionSeq: c.PartitionSeq,
+			EventID: c.EventID, Time: c.Time, ProjectNumber: c.ProjectID, Actor: c.Actor, Target: c.Target,
+			Correlation: c.Correlation, ClientKeyDigest: c.ClientKeyDigest, Signal: c.Signal}, nil
+	}
+	return DecodedCanonical{}, fmt.Errorf("%w %q", ErrUnknownForm, head.Form)
 }
 
 // Row is one stored ledger row.
@@ -258,7 +347,7 @@ func (e Entry) validate() error {
 	if s.Confidence != "" && !s.Confidence.Valid() {
 		return bad("signal.confidence")
 	}
-	if s.Category == "platform" && e.ProjectID.Valid() {
+	if s.Category == "platform" && !e.ProjectID.IsZero() {
 		// Every platform.* signal belongs to the platform partition
 		// (ADR-0058 decision 4, "Which project owns a signal").
 		return bad("project_id (a platform signal belongs to the platform partition)")
@@ -350,8 +439,9 @@ func personActor(actorType string) bool { return actorType == "user" || actorTyp
 // the shapes a person's identity has in this platform: the chained form can
 // never be corrected or erased, so such a value must not get in. An email is
 // refused for every type. A bare number is refused for a system or unknown
-// actor, where it could only be a user id; an agent's id is its numeric
-// application id, so it may be a number.
+// actor, where it could only be a user id; an agent's id is the GUID of its
+// application (a row of the chain before the switch holds the number), so it
+// may be either.
 func notAPersonsIdentity(actorType, id string) bool {
 	if strings.Contains(id, "@") || len(id) > 128 {
 		return false
@@ -418,7 +508,7 @@ func (e Entry) canonical(partition string, epoch, partitionSeq int64) ([]byte, e
 	raw, err := json.Marshal(Canonical{
 		Form: CanonicalForm, Partition: partition, Epoch: epoch, PartitionSeq: partitionSeq,
 		EventID: e.EventID, Time: e.Time.Format(timeLayout),
-		ProjectID: e.ProjectID, Actor: e.Actor, Target: e.Target, Correlation: e.Correlation,
+		ProjectGUID: e.ProjectID.String(), Actor: e.Actor, Target: e.Target, Correlation: e.Correlation,
 		ClientKeyDigest: e.ClientKeyDigest, Signal: e.Signal,
 	})
 	if err != nil {
@@ -434,8 +524,21 @@ func (e Entry) canonical(partition string, epoch, partitionSeq int64) ([]byte, e
 // locks it. Two first writers of a partition both insert-or-skip and then
 // serialise on the row lock, so neither reads last_seq 0 twice. Unlike ON
 // CONFLICT DO UPDATE, an existing head gets no extra row version per append.
+//
+// The head of a partition that an old one was closed to (the switch, shared
+// 0433) starts at the hash of the closure record of the old partition, so the
+// first row of the new chain is chained over the last row of the old one and the
+// verifier checks the join (verify.go, checkJoin). The platform partition
+// follows the old partition "0"; a project's GUID follows the partition of its
+// number. A partition with no closed predecessor starts at the zero hash.
 const createHeadSQL = `
-INSERT INTO elitea_runtime.security_signal_heads (partition) VALUES ($1)
+INSERT INTO elitea_runtime.security_signal_heads (partition, last_hash)
+SELECT $1::text, coalesce((
+    SELECT c.last_hash
+      FROM elitea_runtime.security_signal_heads AS o
+      JOIN elitea_runtime.security_signal_chain_closures AS c ON c.partition = o.partition
+     WHERE o.closed_to = $1::text AND (o.partition = '0') = ($1::text = '` + PlatformPartition + `')
+     LIMIT 1), decode(repeat('00', 32), 'hex'))
 ON CONFLICT (partition) DO NOTHING`
 
 // lockHeadSQL also reads when the open epoch started (the recorded_at of its
@@ -461,18 +564,19 @@ UPDATE elitea_runtime.security_signal_heads
        updated_at = clock_timestamp()
  WHERE partition = $1 AND epoch = $2`
 
-// insertSignalSQL appends the row and moves the head in one statement.
-// Columns 16 to 20 are the legal hold keys (hold.go, shared 0308); the last
-// is trace_id, the queryable copy of correlation.trace_id outside the
+// insertSignalSQL appends the row and moves the head in one statement. A row
+// after the switch has project_guid and no project number (shared 0433).
+// Columns 16 to 20 are the legal hold keys (hold.go, shared 0308 and 0433);
+// the last is trace_id, the queryable copy of correlation.trace_id outside the
 // chained form (shared 0323, ADR-0058 E8.24).
 const insertSignalSQL = `
 WITH appended AS (
     INSERT INTO elitea_runtime.security_signals
-        (partition, epoch, partition_seq, event_id, project_id, signal_type, category, severity,
+        (partition, epoch, partition_seq, event_id, project_guid, signal_type, category, severity,
          occurred_at, conversation_id, execution_id, canonical, prev_hash, hash, client_key,
-         actor_surrogate, target_surrogate, author_surrogate, agent_id, actor_agent_id, trace_id)
-    VALUES ($1, $2, $3, $4::text::uuid, $5, $6, $7, $8, $9, $10::text::uuid, $11, $12, $13, $14, $15,
-            $16::text::uuid, $17::text::uuid, $18::text::uuid, $19, $20, $21)
+         actor_surrogate, target_surrogate, author_surrogate, agent_guid, actor_agent_guid, trace_id)
+    VALUES ($1, $2, $3, $4::text::uuid, $5::text::uuid, $6, $7, $8, $9, $10::text::uuid, $11, $12, $13, $14, $15,
+            $16::text::uuid, $17::text::uuid, $18::text::uuid, $19::text::uuid, $20::text::uuid, $21)
     RETURNING id, recorded_at
 ), moved AS (
     UPDATE elitea_runtime.security_signal_heads
@@ -637,7 +741,7 @@ func (a *Appender) Append(ctx context.Context, tx pgx.Tx, e Entry) (Row, error) 
 	}
 	var moved int64
 	args := append([]any{
-		partition, epoch, seq, row.EventID, e.ProjectID, e.Signal.Type, e.Signal.Category,
+		partition, epoch, seq, row.EventID, e.ProjectID.String(), e.Signal.Type, e.Signal.Category,
 		string(e.Signal.Severity), e.Time, conversationID, executionID, canonical,
 		prev[:], hash[:], clientKey,
 	}, holdKeysOf(e.Actor, e.Target, e.Signal.Provenance).args()...)
@@ -659,7 +763,7 @@ func (a *Appender) Append(ctx context.Context, tx pgx.Tx, e Entry) (Row, error) 
 }
 
 // AppendAll appends several entries in one transaction, locking their
-// partitions in ascending order (project id) so that two batches over the
+// partitions in ascending order (the partition text) so that two batches over the
 // same partitions never deadlock. Entries of one partition keep their input
 // order. The rows are returned in input order.
 func (a *Appender) AppendAll(ctx context.Context, tx pgx.Tx, entries []Entry) ([]Row, error) {
@@ -667,7 +771,9 @@ func (a *Appender) AppendAll(ctx context.Context, tx pgx.Tx, entries []Entry) ([
 	for i := range order {
 		order[i] = i
 	}
-	sort.SliceStable(order, func(i, j int) bool { return entries[order[i]].ProjectID.Compare(entries[order[j]].ProjectID) < 0 })
+	sort.SliceStable(order, func(i, j int) bool {
+		return PartitionFor(entries[order[i]].ProjectID) < PartitionFor(entries[order[j]].ProjectID)
+	})
 	rows := make([]Row, len(entries))
 	for _, i := range order {
 		row, err := a.Append(ctx, tx, entries[i])
@@ -701,8 +807,6 @@ func (a *Appender) rotate(ctx context.Context, tx pgx.Tx, partition string, epoc
 		return Row{}, false, err
 	}
 	hash := securityaudit.ChainHash(securityaudit.ZeroHash, canonical)
-	// The platform partition is "0": the nil GUID.
-	projectID, _ := objectids.ParseProjectID(partition)
 	row := Row{
 		Partition: partition, Epoch: next, PartitionSeq: 1, EventID: eventID,
 		Canonical: canonical, PrevHash: securityaudit.ZeroHash, Hash: hash,
@@ -710,7 +814,7 @@ func (a *Appender) rotate(ctx context.Context, tx pgx.Tx, partition string, epoc
 	var moved int64
 	// A link names nobody: its hold keys are NULL.
 	args := append([]any{
-		partition, next, int64(1), eventID, projectID, EpochLinkType, epochLinkCategory,
+		partition, next, int64(1), eventID, partition, EpochLinkType, epochLinkCategory,
 		string(SeverityInfo), at, nil, nil, canonical,
 		securityaudit.ZeroHash[:], hash[:], nil,
 	}, HoldKeys{}.args()...)
@@ -724,4 +828,18 @@ func (a *Appender) rotate(ctx context.Context, tx pgx.Tx, partition string, epoc
 		return Row{}, false, fmt.Errorf("%w: partition head moved during the epoch link", ErrAppendFailed)
 	}
 	return row, signed, nil
+}
+
+// NilGUIDSQL is the nil GUID as an SQL literal: the platform's project.
+const NilGUIDSQL = `'00000000-0000-0000-0000-000000000000'::uuid`
+
+// RowProjectSQL is the SQL expression of the project GUID that a stored
+// signal row belongs to, for the row of table alias alias: a row of the new
+// form holds it in project_guid, and a row of the old form belongs to the old
+// partition that the switch closed to its GUID (the nil GUID for the platform
+// and for a project the switch found gone). A row of an old partition that is
+// not closed yet (before the switch) has no GUID, and answers the nil GUID.
+func RowProjectSQL(alias string) string {
+	return "COALESCE(" + alias + ".project_guid, (SELECT h.closed_to::uuid FROM elitea_runtime.security_signal_heads h WHERE h.partition = " +
+		alias + ".partition), " + NilGUIDSQL + ")"
 }

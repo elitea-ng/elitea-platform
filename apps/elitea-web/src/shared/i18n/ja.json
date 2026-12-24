@@ -1122,6 +1122,7 @@
   "pages.admin.features.error.save": "このセクションを保存できませんでした。",
   "pages.admin.features.error.sections": "機能セクションを読み込めませんでした。",
   "pages.admin.features.list.add": "エントリーを追加",
+  "pages.admin.features.list.guid": "00000000-0000-4000-8000-000000000001 の形式の ID を入力してください (小文字、ハイフン付き)。",
   "pages.admin.features.list.integer": "整数を入力してください。これはプロジェクト ID であり、そうでない値はガードレールに無視されます。",
   "pages.admin.features.list.remove": "エントリーを削除",
   "pages.admin.features.loading": "機能設定を読み込み中…",

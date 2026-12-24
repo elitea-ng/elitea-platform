@@ -51,7 +51,9 @@ const stepStatusSQL = `
 SELECT step_id, inputs_digest IS NOT NULL, inputs_object_key IS NOT NULL,
        outputs_digest IS NOT NULL, outputs_object_key IS NOT NULL, content_expired_at IS NOT NULL
   FROM elitea_runtime.run_steps
- WHERE run_id = $1 AND project_id = $2 AND step_id = ANY($3::uuid[])`
+ WHERE run_id = $1 AND step_id = ANY($3::uuid[])
+   AND EXISTS (SELECT 1 FROM elitea_runtime.run_step_heads h
+                WHERE h.run_id = run_steps.run_id AND h.project_id = $2)`
 
 type stepRun struct {
 	project objectids.ProjectID

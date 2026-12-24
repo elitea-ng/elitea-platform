@@ -6,7 +6,6 @@ package signaltest
 
 import (
 	"context"
-	"encoding/json"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io/fs"
 	"slices"
@@ -35,6 +34,12 @@ type Executor interface {
 // counter hook), the legal hold columns every append writes (E0.7c),
 // the trace id column (E8.24), the triage reviews (E5.5a) and the
 // responses with the origin columns (E5.14a), each with a probe that is true once it is applied.
+// Project and Application are the ids the producers of this package use.
+var (
+	Project     = objectids.ProjectIDFromTestNumber(7)
+	Application = objectids.ApplicationIDFromTestNumber(31)
+)
+
 var ledgerMigrations = []struct{ file, probe string }{
 	{"shared/0294_security_signal_ledger.sql", `SELECT to_regclass('elitea_runtime.security_signals') IS NOT NULL`},
 	{"shared/0295_security_signal_subjects.sql", `SELECT to_regclass('elitea_runtime.security_signal_subjects') IS NOT NULL`},
@@ -146,12 +151,15 @@ WHERE signal_type = ANY($1) ORDER BY id`, types)
 	}
 	out := make([]Signal, 0, len(raw))
 	for _, canonical := range raw {
-		var c securitysignal.Canonical
-		if err := json.Unmarshal(canonical, &c); err != nil {
+		c, err := securitysignal.DecodeCanonical(canonical)
+		if err != nil {
 			t.Fatalf("decode a security signal: %v", err)
 		}
+		// A row of the new form names its project by GUID; a row of the old form
+		// names a number, which names no GUID (the zero value).
+		project, _ := objectids.ParseProjectID(c.ProjectGUID)
 		out = append(out, Signal{
-			Type: c.Signal.Type, Severity: c.Signal.Severity, ProjectID: c.ProjectID,
+			Type: c.Signal.Type, Severity: c.Signal.Severity, ProjectID: project,
 			Actor: c.Actor, Labels: slices.Clone(c.Signal.Labels),
 		})
 	}

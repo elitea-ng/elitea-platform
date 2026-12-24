@@ -296,7 +296,9 @@ SELECT step_id,
        inputs_object_key, inputs_digest, inputs_size, inputs_truncated, inputs_filtered,
        outputs_object_key, outputs_digest, outputs_size, outputs_truncated, outputs_filtered
   FROM elitea_runtime.run_steps
- WHERE run_id = $1 AND project_guid = $2 AND step_id = ANY($3::uuid[])
+ WHERE run_id = $1 AND step_id = ANY($3::uuid[])
+   AND EXISTS (SELECT 1 FROM elitea_runtime.run_step_heads h
+                WHERE h.run_id = run_steps.run_id AND h.project_id = $2)
    AND content_expired_at IS NULL`
 
 // ExcerptStepMetas implements ExcerptSteps.

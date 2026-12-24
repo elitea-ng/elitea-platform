@@ -29,6 +29,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/runevidence"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -44,7 +45,7 @@ func appendOriginSignal(t *testing.T, pool *pgxpool.Pool, signalType, origin, ru
 	t.Helper()
 	part := 0
 	e := securitysignal.Entry{
-		EventID: uuid.NewString(), Time: time.Now().UTC(), ProjectID: 3,
+		EventID: uuid.NewString(), Time: time.Now().UTC(), ProjectID: objectids.ProjectIDFromTestNumber(uint64(3)),
 		Actor:       securitysignal.Actor{Type: "system", ID: "elitea-main", Role: "subject"},
 		Correlation: &securitysignal.Correlation{CorrelationID: run},
 		Signal: securitysignal.Signal{Type: signalType, TaxonomyVersion: securitysignal.TaxonomyVersion, Category: "content",

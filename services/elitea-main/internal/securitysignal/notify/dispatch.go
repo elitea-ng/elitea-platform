@@ -258,7 +258,7 @@ func (d *Dispatcher) pages(ctx context.Context) (DispatchResult, error) {
 	return total, nil
 }
 
-const (
+var (
 	tryLockSQL    = `SELECT pg_try_advisory_xact_lock($1)`
 	readCursorSQL = `
 SELECT high_water FROM elitea_runtime.security_signal_notification_cursor WHERE id = 1 FOR UPDATE`
@@ -275,7 +275,7 @@ UPDATE elitea_runtime.security_signal_notification_cursor
 	// a row comparison cannot use; the ledger is append-only, so a poll of
 	// the newest minutes reads a few block ranges and sorts one page.
 	pageSQL = `
-SELECT s.id, s.event_id::text, s.project_id, s.recorded_at, s.canonical
+SELECT s.id, s.event_id::text, ` + securitysignal.RowProjectSQL("s") + `, s.recorded_at, s.canonical
   FROM elitea_runtime.security_signals AS s
  WHERE s.recorded_at >= $1::timestamptz
    AND (s.recorded_at, s.id) > ($1::timestamptz, $2::bigint)

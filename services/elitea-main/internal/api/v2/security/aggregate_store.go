@@ -23,10 +23,10 @@ import (
 // reviewed signals are a small set next to the ledger, so the query
 // computes the set once and anti-joins it (a hashed NOT IN over a NOT NULL
 // column) rather than probing the reviews for every ledger row it scans.
-const aggregateScope = `
+var aggregateScope = `
   FROM elitea_runtime.security_signals AS s
  WHERE s.signal_type <> 'chain.epoch_link'
-   AND ($1::bigint IS NULL OR s.project_id = $1)
+   AND ($1::uuid IS NULL OR ` + rowProjectSQL + ` = $1)
    AND s.occurred_at >= $2 AND s.occurred_at < $3
    AND s.id NOT IN (` + falsePositiveIDsSQL + `)`
 
@@ -48,7 +48,7 @@ const (
 // minute later moves the range but not the bucket edges, so the same hour
 // of signals always lands in the same bucket, and a 1d bucket starts at
 // UTC midnight.
-const aggregateSeriesSQL = `
+var aggregateSeriesSQL = `
 SELECT date_bin($4::interval, s.occurred_at, TIMESTAMPTZ '2001-01-01 00:00:00+00') AS bucket_start,
        s.category, s.severity, count(*)
 ` + aggregateScope + `
@@ -56,24 +56,24 @@ SELECT date_bin($4::interval, s.occurred_at, TIMESTAMPTZ '2001-01-01 00:00:00+00
  ORDER BY 1, 2, 3`
 
 // $4 the length of the top list.
-const aggregateTopProjectsSQL = `
-SELECT s.project_id, count(*)
+var aggregateTopProjectsSQL = `
+SELECT ` + rowProjectSQL + `, count(*)
 ` + aggregateScope + `
  GROUP BY 1
  ORDER BY 2 DESC, 1
  LIMIT $4`
 
-const aggregateTopAgentsSQL = `
-SELECT coalesce(s.agent_id, s.actor_agent_id) AS agent, count(*)
+var aggregateTopAgentsSQL = `
+SELECT coalesce(s.agent_guid, s.actor_agent_guid) AS agent, count(*)
 ` + aggregateScope + `
-   AND coalesce(s.agent_id, s.actor_agent_id) IS NOT NULL
+   AND coalesce(s.agent_guid, s.actor_agent_guid) IS NOT NULL
  GROUP BY 1
  ORDER BY 2 DESC, 1
  LIMIT $4`
 
 // Open: new (no review) or acknowledged. A resolved signal and a false
 // positive are not open (E5.5a, issue 2407).
-const aggregateOpenHighSQL = `
+var aggregateOpenHighSQL = `
 SELECT count(*)
 ` + aggregateScope + `
    AND s.severity IN ('high', 'critical')
@@ -86,12 +86,12 @@ SELECT count(*)
 // (the 0338 index on occurred_at DESC, id DESC walks them in order), so a
 // 90-day range over a large ledger costs a bounded scan, not one JSON
 // parse per row of the range. $5 is the sample size.
-const aggregateTopSourcesSQL = `
+var aggregateTopSourcesSQL = `
 WITH sample AS (
     SELECT s.canonical
       FROM elitea_runtime.security_signals AS s
      WHERE s.signal_type <> 'chain.epoch_link'
-       AND ($1::bigint IS NULL OR s.project_id = $1)
+       AND ($1::uuid IS NULL OR ` + rowProjectSQL + ` = $1)
        AND s.occurred_at >= $2 AND s.occurred_at < $3
        AND s.id NOT IN (` + falsePositiveIDsSQL + `)
      ORDER BY s.occurred_at DESC, s.id DESC

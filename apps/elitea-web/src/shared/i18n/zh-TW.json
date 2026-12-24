@@ -1122,6 +1122,7 @@
   "pages.admin.features.error.save": "儲存此部分失敗。",
   "pages.admin.features.error.sections": "載入功能部分失敗。",
   "pages.admin.features.list.add": "新增條目",
+  "pages.admin.features.list.guid": "請輸入格式如 00000000-0000-4000-8000-000000000001 的 ID（小寫字母，含連字號）。",
   "pages.admin.features.list.integer": "請輸入整數——這是專案 ID，非整數的值會被防護規則忽略。",
   "pages.admin.features.list.remove": "移除條目",
   "pages.admin.features.loading": "正在載入功能設定…",

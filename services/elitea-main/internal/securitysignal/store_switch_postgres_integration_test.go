@@ -12,6 +12,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -160,10 +161,10 @@ func TestReportedBatchKeepsItsFloorTypeWithTheStoreOff(t *testing.T) {
 	floor.Type = TypeBreakGlassActivated
 	floor.Disposition = DispositionObserved
 	floor.AttributeValue = RatingDefault
-	floor.ProjectID = 0
+	floor.ProjectID = objectids.ProjectIDFromTestNumber(uint64(0))
 	floor.Actor = InputActor{Type: "user", UserID: 11, Role: "subject"}
 	nonFloor := validInput()
-	nonFloor.ProjectID = 0
+	nonFloor.ProjectID = objectids.ProjectIDFromTestNumber(uint64(0))
 	err := pgx.BeginFunc(context.Background(), pool, func(tx pgx.Tx) error {
 		return ing.IngestReported(context.Background(), tx, []Input{nonFloor, floor})
 	})

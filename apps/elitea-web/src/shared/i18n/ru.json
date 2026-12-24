@@ -1122,6 +1122,7 @@
   "pages.admin.features.error.save": "Не удалось сохранить этот раздел.",
   "pages.admin.features.error.sections": "Не удалось загрузить разделы функций.",
   "pages.admin.features.list.add": "Добавить запись",
+  "pages.admin.features.list.guid": "Введите идентификатор в виде 00000000-0000-4000-8000-000000000001 (строчные буквы, с дефисами).",
   "pages.admin.features.list.integer": "Введите целое число — это ID проекта, а значение, не являющееся им, игнорируется ограничителем.",
   "pages.admin.features.list.remove": "Удалить запись",
   "pages.admin.features.loading": "Загрузка настроек функций…",

@@ -50,7 +50,7 @@ LEFT JOIN elitea_runtime.run_step_heads AS h ON h.run_id = m.execution_id AND h.
 
 	ofRun := `
 FROM elitea_runtime.run_steps AS s
-WHERE s.project_id = $1
+WHERE EXISTS (SELECT 1 FROM elitea_runtime.run_step_heads h WHERE h.run_id = s.run_id AND h.project_id = $1)
   AND s.run_id IN (SELECT m.execution_id FROM (` + executions + `) AS m)
   AND s.kind `
 	tools, err := q.Query(ctx, `

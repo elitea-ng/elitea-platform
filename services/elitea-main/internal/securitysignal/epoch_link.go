@@ -41,7 +41,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"strconv"
 	"time"
@@ -53,8 +52,14 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
-// EpochLinkForm names the chained form of a link row.
-const EpochLinkForm = "elitea.security_signal.epoch_link.v1"
+// EpochLinkForm names the chained form of a link row written after the
+// switch to GUIDs (ADR-0068): the project is its GUID. LegacyEpochLinkForm is
+// the form of a link row chained before it, which names the project by its
+// number and is never rewritten.
+const (
+	EpochLinkForm       = "elitea.security_signal.epoch_link.v2"
+	LegacyEpochLinkForm = "elitea.security_signal.epoch_link.v1"
+)
 
 // EpochLinkType is the reserved signal type of a link row. It is not a
 // registry type: no producer can send it, and readers of signals (console,
@@ -89,17 +94,65 @@ type EpochLink struct {
 	Signature string `json:"signature,omitempty"`
 }
 
-// LinkCanonical is the chained form of a link row. Field order is the JSON
-// order and is part of the form.
+// LinkCanonical is the chained form of a link row after the switch. Field
+// order is the JSON order and is part of the form.
 type LinkCanonical struct {
-	Form         string              `json:"form"`
-	Partition    string              `json:"partition"`
-	Epoch        int64               `json:"epoch"`
-	PartitionSeq int64               `json:"partition_seq"`
-	EventID      string              `json:"event_id"`
-	Time         string              `json:"time"`
-	ProjectID    objectids.ProjectID `json:"project_id"`
-	Link         EpochLink           `json:"link"`
+	Form         string    `json:"form"`
+	Partition    string    `json:"partition"`
+	Epoch        int64     `json:"epoch"`
+	PartitionSeq int64     `json:"partition_seq"`
+	EventID      string    `json:"event_id"`
+	Time         string    `json:"time"`
+	ProjectGUID  string    `json:"project_guid"`
+	Link         EpochLink `json:"link"`
+}
+
+// LegacyLinkCanonical is the chained form of a link row before the switch.
+type LegacyLinkCanonical struct {
+	Form         string    `json:"form"`
+	Partition    string    `json:"partition"`
+	Epoch        int64     `json:"epoch"`
+	PartitionSeq int64     `json:"partition_seq"`
+	EventID      string    `json:"event_id"`
+	Time         string    `json:"time"`
+	ProjectID    int64     `json:"project_id"`
+	Link         EpochLink `json:"link"`
+}
+
+// decodedLink is a link form of either generation. ProjectGUID is empty for
+// the old form, ProjectNumber is then the project's number.
+type decodedLink struct {
+	LinkCanonical
+	ProjectNumber int64
+}
+
+// decodeLinkForm decodes a link row's chained form; false when it is neither
+// generation's form, has an unknown field or does not decode.
+func decodeLinkForm(raw []byte) (decodedLink, bool) {
+	var head struct {
+		Form string `json:"form"`
+	}
+	if json.Unmarshal(raw, &head) != nil {
+		return decodedLink{}, false
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	switch head.Form {
+	case EpochLinkForm:
+		var c LinkCanonical
+		if err := dec.Decode(&c); err != nil {
+			return decodedLink{}, false
+		}
+		return decodedLink{LinkCanonical: c}, true
+	case LegacyEpochLinkForm:
+		var c LegacyLinkCanonical
+		if err := dec.Decode(&c); err != nil {
+			return decodedLink{}, false
+		}
+		return decodedLink{LinkCanonical: LinkCanonical{Form: c.Form, Partition: c.Partition, Epoch: c.Epoch,
+			PartitionSeq: c.PartitionSeq, EventID: c.EventID, Time: c.Time, Link: c.Link}, ProjectNumber: c.ProjectID}, true
+	}
+	return decodedLink{}, false
 }
 
 // LinkSignature is a signature with the id of the key that made it.
@@ -178,14 +231,12 @@ func signLink(signer LinkSigner, message func(string) []byte) (sig LinkSignature
 	return signer.SignEpochLink(message)
 }
 
-// linkCanonical is the chained form of the link row of (partition, epoch).
+// linkCanonical is the chained form of the link row of (partition, epoch). The
+// partition is the GUID of a project, or the nil GUID of the platform: a chain
+// the switch closed takes no link.
 func linkCanonical(partition string, epoch int64, at time.Time, link EpochLink) ([]byte, string, error) {
-	var projectID objectids.ProjectID
-	if partition != PlatformPartition {
-		var err error
-		if projectID, err = objectids.ParseProjectID(partition); err != nil {
-			return nil, "", fmt.Errorf("%w: partition", ErrInvalidEntry)
-		}
+	if project, err := uuid.Parse(partition); err != nil || project.String() != partition {
+		return nil, "", fmt.Errorf("%w: partition", ErrInvalidEntry)
 	}
 	// A random event id: a value derived from the position could be taken
 	// in advance by a producer's event id, and the unique event id would
@@ -195,7 +246,7 @@ func linkCanonical(partition string, epoch int64, at time.Time, link EpochLink) 
 	raw, err := json.Marshal(LinkCanonical{
 		Form: EpochLinkForm, Partition: partition, Epoch: epoch, PartitionSeq: 1,
 		EventID: eventID, Time: at.UTC().Truncate(time.Microsecond).Format(timeLayout),
-		ProjectID: projectID, Link: link,
+		ProjectGUID: partition, Link: link,
 	})
 	if err != nil {
 		return nil, "", fmt.Errorf("%w: link form: %w", ErrInvalidEntry, err)
@@ -228,12 +279,11 @@ const (
 // verifies its signature with keys (nil: none held). It never panics on any
 // input.
 func CheckLink(canonical []byte, partition string, epoch int64, keys LinkKeySource) LinkVerdict {
-	var c LinkCanonical
-	dec := json.NewDecoder(bytes.NewReader(canonical))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&c); err != nil || c.Form != EpochLinkForm {
+	d, ok := decodeLinkForm(canonical)
+	if !ok {
 		return LinkVerdict{Reason: reasonLinkMalformed}
 	}
+	c := d.LinkCanonical
 	v := LinkVerdict{Link: c.Link}
 	raw, err := hex.DecodeString(c.Link.PrevHeadHash)
 	switch {
