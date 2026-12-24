@@ -15,7 +15,6 @@ import (
 	"maps"
 	"slices"
 	"sort"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
@@ -34,7 +33,7 @@ import (
 // a shape fault here is impossible; each read still reports one rather than
 // dropping it.
 func (h *Handler) importCarriedDefinitions(
-	ctx context.Context, q relationQuerier, s, projectID string, appID int, userID ownership.UserID, entry map[string]any,
+	ctx context.Context, q relationQuerier, s, projectID string, appID objectids.ApplicationID, userID ownership.UserID, entry map[string]any,
 ) []string {
 	var messages []string
 	datasets, failure := importedEvaluationDatasets("evaluation", entry["evaluation"])
@@ -50,9 +49,9 @@ func (h *Handler) importCarriedDefinitions(
 	if failure != nil {
 		messages = append(messages, "unable to import the memory seeds: "+failure.Error())
 	}
-	project, _ := strconv.ParseInt(projectID, 10, 64)
+	project, _ := objectids.Param[objectids.ProjectID](projectID)
 	for position, seed := range seeds {
-		if _, err := repos.InsertAgentMemorySeed(ctx, q, objectids.ProjectIDFromInt64(project), objectids.ApplicationIDFromInt64(int64(appID)), userID.Int64(), repos.AgentMemorySeed{
+		if _, err := repos.InsertAgentMemorySeed(ctx, q, project, appID, userID.Int64(), repos.AgentMemorySeed{
 			Kind: seed.kind, Content: seed.content, Pinned: seed.pinned,
 		}); err != nil {
 			messages = append(messages, fmt.Sprintf("unable to import memory seed %d: %s", position, err.Error()))
@@ -68,9 +67,8 @@ func (h *Handler) importCarriedDefinitions(
 // routes write, under the same rules (validateImportedEvaluation ran them),
 // and not through evaluation's repository: that one owns its pool and its own
 // transactions, and the team import must keep all of a team or none.
-func importEvaluationDataset(ctx context.Context, q relationQuerier, s string, appID int, dataset importedDataset) error {
-	application := appID
-	input := evaluation.DatasetWriteInput{Name: dataset.name, Description: dataset.description, ApplicationID: new(objectids.ApplicationIDFromInt64(int64(application)))}
+func importEvaluationDataset(ctx context.Context, q relationQuerier, s string, appID objectids.ApplicationID, dataset importedDataset) error {
+	input := evaluation.DatasetWriteInput{Name: dataset.name, Description: dataset.description, ApplicationID: &appID}
 	input.Normalize()
 	var datasetID int
 	if err := q.QueryRow(ctx, fmt.Sprintf(`

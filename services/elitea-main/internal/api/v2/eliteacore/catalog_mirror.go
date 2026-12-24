@@ -2,11 +2,12 @@ package eliteacore
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -78,15 +79,15 @@ func mirrorPublishedVersion(
 	ctx context.Context,
 	tx pgx.Tx,
 	sourceSchema, sourceProjectID string,
-	sourceAppID int, publishedVersionID objectids.ApplicationVersionID,
+	sourceAppID objectids.ApplicationID, publishedVersionID objectids.ApplicationVersionID,
 	versionName, category string,
 ) (catalogTwinTargets, error) {
 	if isPublicProject(sourceProjectID) {
 		return catalogTwinTargets{}, nil
 	}
-	sourceProjectNumeric, err := strconv.Atoi(strings.TrimSpace(sourceProjectID))
-	if err != nil {
-		return catalogTwinTargets{}, fmt.Errorf("catalog mirror: project id %q is not numeric: %w", sourceProjectID, err)
+	sourceProject, known := objectids.Param[objectids.ProjectID](strings.TrimSpace(sourceProjectID))
+	if !known {
+		return catalogTwinTargets{}, fmt.Errorf("catalog mirror: project id %q is not a GUID", sourceProjectID)
 	}
 	publicSchema := publicTenantSchema()
 
@@ -100,23 +101,23 @@ func mirrorPublishedVersion(
 	var (
 		name, description string
 		icon              *string
-		ownerID           int
+		ownerID           objectids.ProjectID
 	)
 	if err := tx.QueryRow(ctx, fmt.Sprintf(
 		`SELECT name, COALESCE(description, ''), icon, owner_id FROM %s.applications WHERE id = $1`, sourceSchema),
 		sourceAppID,
 	).Scan(&name, &description, &icon, &ownerID); err != nil {
-		return catalogTwinTargets{}, fmt.Errorf("catalog mirror: source application %d: %w", sourceAppID, err)
+		return catalogTwinTargets{}, fmt.Errorf("catalog mirror: source application %s: %w", sourceAppID, err)
 	}
 
-	var twinAppID int
+	var twinAppID objectids.ApplicationID
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`
 		INSERT INTO %s.applications (name, description, icon, owner_id, shared_owner_id, shared_id, meta, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, '{}'::jsonb, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')
 		ON CONFLICT ON CONSTRAINT application_shared_origin
 		DO UPDATE SET name = EXCLUDED.name, description = EXCLUDED.description, icon = EXCLUDED.icon
 		RETURNING id`, publicSchema),
-		name, description, icon, ownerID, sourceProjectNumeric, sourceAppID,
+		name, description, icon, ownerID, sourceProject, sourceAppID,
 	).Scan(&twinAppID); err != nil {
 		return catalogTwinTargets{}, fmt.Errorf("catalog mirror: application twin: %w", err)
 	}
@@ -126,12 +127,16 @@ func mirrorPublishedVersion(
 	//
 	// `shared_id` is the CLONE's id, not the draft's: unpublish deletes the
 	// twin by that key, and the clone is the row unpublish reverts.
-	metaOverlay := fmt.Sprintf(`{"source_project_id": %d, "source_version_id": "%d"}`, sourceProjectNumeric, publishedVersionID)
+	overlay := map[string]string{
+		"source_project_id": sourceProject.String(),
+		"source_version_id": publishedVersionID.String(),
+	}
 	if category != "" {
-		metaOverlay = fmt.Sprintf(
-			`{"source_project_id": %d, "source_version_id": "%d", "category": %s}`,
-			sourceProjectNumeric, publishedVersionID, strconv.Quote(category),
-		)
+		overlay["category"] = category
+	}
+	metaOverlay, err := json.Marshal(overlay)
+	if err != nil {
+		return catalogTwinTargets{}, fmt.Errorf("catalog mirror: encode meta overlay: %w", err)
 	}
 	var twinVersionID objectids.ApplicationVersionID
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
@@ -145,7 +150,7 @@ func mirrorPublishedVersion(
 			   pipeline_settings, soul, avatar_pack, $5, id, now() AT TIME ZONE 'UTC'
 		FROM %s.application_versions WHERE id = $1
 		RETURNING id`, publicSchema, sourceSchema),
-		publishedVersionID, twinAppID, versionName, metaOverlay, sourceProjectNumeric,
+		publishedVersionID, twinAppID, versionName, string(metaOverlay), sourceProject,
 	).Scan(&twinVersionID)
 	if err != nil {
 		if isCatalogUniqueViolation(err) {
@@ -154,7 +159,7 @@ func mirrorPublishedVersion(
 		return catalogTwinTargets{}, fmt.Errorf("catalog mirror: version twin: %w", err)
 	}
 
-	return catalogTwinTargets{ApplicationID: objectids.ApplicationIDFromInt64(int64(twinAppID)), VersionID: twinVersionID}, nil
+	return catalogTwinTargets{ApplicationID: twinAppID, VersionID: twinVersionID}, nil
 }
 
 // removeCatalogTwins deletes the catalogue rows a set of source versions
@@ -172,16 +177,16 @@ func removeCatalogTwins(ctx context.Context, ex catalogExecer, sourceProjectID s
 	if isPublicProject(sourceProjectID) || len(sourceVersionIDs) == 0 {
 		return nil
 	}
-	sourceProjectNumeric, err := strconv.Atoi(strings.TrimSpace(sourceProjectID))
-	if err != nil {
-		return fmt.Errorf("catalog mirror: project id %q is not numeric: %w", sourceProjectID, err)
+	sourceProject, known := objectids.Param[objectids.ProjectID](strings.TrimSpace(sourceProjectID))
+	if !known {
+		return fmt.Errorf("catalog mirror: project id %q is not a GUID", sourceProjectID)
 	}
 	publicSchema := publicTenantSchema()
 
 	if _, err := ex.Exec(ctx, fmt.Sprintf(`
 		DELETE FROM %s.application_versions
-		WHERE shared_owner_id = $1 AND shared_id = ANY($2::int[])`, publicSchema),
-		sourceProjectNumeric, sourceVersionIDs,
+		WHERE shared_owner_id = $1 AND shared_id = ANY($2::uuid[])`, publicSchema),
+		sourceProject, sourceVersionIDs,
 	); err != nil {
 		return fmt.Errorf("catalog mirror: delete version twins: %w", err)
 	}
@@ -190,7 +195,7 @@ func removeCatalogTwins(ctx context.Context, ex catalogExecer, sourceProjectID s
 		DELETE FROM %s.applications a
 		WHERE a.shared_owner_id = $1
 		  AND NOT EXISTS (SELECT 1 FROM %s.application_versions v WHERE v.application_id = a.id)`,
-		publicSchema, publicSchema), sourceProjectNumeric,
+		publicSchema, publicSchema), sourceProject,
 	); err != nil {
 		return fmt.Errorf("catalog mirror: delete empty application twins: %w", err)
 	}

@@ -32,7 +32,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentmediaapi"
@@ -114,7 +113,8 @@ func writeImportRefusal(w http.ResponseWriter, refusal *importRefusal) {
 // answers 500: admitting the file without the check would store a cap the
 // platform refuses.
 func (h *Handler) validateImportEntities(ctx context.Context, projectID string, entities []any) (*importRefusal, error) {
-	project, _ := strconv.ParseInt(projectID, 10, 64)
+	// A project that is not a GUID gives the zero id, which no row matches.
+	project, _ := objectids.Param[objectids.ProjectID](projectID)
 	for index, raw := range entities {
 		entry, ok := raw.(map[string]any)
 		if !ok {
@@ -125,7 +125,7 @@ func (h *Handler) validateImportEntities(ctx context.Context, projectID string, 
 		}
 		name, _ := entry["name"].(string)
 		prefix := fmt.Sprintf("applications[%d]", index)
-		failure, err := h.validateAgentEntry(ctx, objectids.ProjectIDFromInt64(project), prefix, entry)
+		failure, err := h.validateAgentEntry(ctx, project, prefix, entry)
 		if err != nil {
 			return nil, err
 		}
@@ -339,7 +339,7 @@ func (h *Handler) validateImportedRunCaps(ctx context.Context, project objectids
 	if h.runCaps == nil {
 		return nil, nil
 	}
-	err := h.runCaps.Check(ctx, project, 0, meta)
+	err := h.runCaps.Check(ctx, project, objectids.ApplicationID{}, meta)
 	var refusal *workerruncaps.CapRaiseError
 	switch {
 	case err == nil:

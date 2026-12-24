@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -114,7 +113,7 @@ func (h *Handler) CheckToolkitImport(w http.ResponseWriter, r *http.Request) {
 		answer := toolkitCheckResult{ImportUUID: item.ImportUUID, Matches: make([]toolkitCheckMatch, 0, len(matches))}
 		for _, match := range matches {
 			entry := toolkitCheckMatch{
-				ID: strconv.Itoa(match.id), Name: match.name, Type: match.toolkitType, CreatedAt: match.createdAt,
+				ID: match.id.String(), Name: match.name, Type: match.toolkitType, CreatedAt: match.createdAt,
 				Differences: []string{}, MissingTools: []string{}, CanUse: mayUse,
 			}
 			if mayUse {

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -21,7 +22,7 @@ import (
 // authorCountedProjectsMax bounds how many projects Author counts an author's
 // entities over. Each counted project costs two statements, so this is the
 // bound on the work one request can cause. An author who belongs to more
-// projects than this is counted over the lowest-numbered ones.
+// projects than this is counted over the first ones in GUID order.
 const authorCountedProjectsMax = 100
 
 // Author answers the author card: the person's name, avatar and description,
@@ -79,11 +80,12 @@ func (h *Handler) Author(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Zero excludes nothing: the author's own card covers all their projects.
-	var excluded int32
+	// The zero id excludes nothing: the author's own card covers all their
+	// projects. With no public project set there is nothing to exclude either.
+	var excluded objectids.ProjectID
 	if int32(caller) != int32(author) {
-		if public, err := strconv.ParseInt(publicProjectIDOrDefault(), 10, 32); err == nil {
-			excluded = int32(public)
+		if public, known := objectids.Param[objectids.ProjectID](publicProjectIDOrDefault()); known {
+			excluded = public
 		}
 	}
 	shared, err := h.sharedProjects(ctx, int32(caller), int32(author), excluded)
@@ -127,9 +129,9 @@ func (h *Handler) Author(w http.ResponseWriter, r *http.Request) {
 }
 
 // sharedProjects returns the ids of the projects both users hold a role in,
-// except excluded, in ascending order and at most authorCountedProjectsMax of
+// except excluded, in GUID order and at most authorCountedProjectsMax of
 // them. Called with the same user twice it returns that user's own projects.
-func (h *Handler) sharedProjects(ctx context.Context, caller, author, excluded int32) ([]int32, error) {
+func (h *Handler) sharedProjects(ctx context.Context, caller, author int32, excluded objectids.ProjectID) ([]objectids.ProjectID, error) {
 	rows, err := h.pool.Query(ctx, `
 		SELECT DISTINCT author_role.project_id
 		FROM auth_core__project_user_role author_role
@@ -142,9 +144,9 @@ func (h *Handler) sharedProjects(ctx context.Context, caller, author, excluded i
 		return nil, fmt.Errorf("query shared projects: %w", err)
 	}
 	defer rows.Close()
-	projects := make([]int32, 0, 8)
+	projects := make([]objectids.ProjectID, 0, 8)
 	for rows.Next() {
-		var project int32
+		var project objectids.ProjectID
 		if err := rows.Scan(&project); err != nil {
 			return nil, fmt.Errorf("scan shared project: %w", err)
 		}
@@ -169,9 +171,9 @@ type authorEntityCounts struct{ apps, pipelines, toolkits, collections int }
 // still provisioning, or a deployment without collections). Any other failure
 // is returned: a count that is silently zero because the database refused is
 // not a count.
-func (h *Handler) authorCounts(ctx context.Context, project, author int32) (authorEntityCounts, error) {
+func (h *Handler) authorCounts(ctx context.Context, project objectids.ProjectID, author int32) (authorEntityCounts, error) {
 	var counts authorEntityCounts
-	s := tenantschema.QuoteIntOrInvalid(int64(project))
+	s := tenantschema.QuoteOrInvalid(project.String())
 	err := h.pool.QueryRow(ctx, fmt.Sprintf(`
 		SELECT
 		 (SELECT COUNT(*) FROM %[1]s.applications a
