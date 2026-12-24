@@ -531,6 +531,8 @@ export default function table(ctx) {
         dependsOn: [
           { name: "db-init", condition: "completed" },
           { name: "elitea-upgrade", condition: "completed" },
+          { name: "elitea-deepwiki-migrate", condition: "completed" },
+          { name: "elitea-inventory-migrate", condition: "completed" },
         ],
       },
       {
