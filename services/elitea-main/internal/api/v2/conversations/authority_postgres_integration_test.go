@@ -247,7 +247,7 @@ func TestChatAuthorityCreatorRestrictionPreservesMembershipAndGrants(t *testing.
 		t.Fatal(err)
 	}
 	call(granted("7"), `{"is_private":true}`, 403)
-	if _, err := pool.Exec(ctx, `INSERT INTO public.auth_core__project_user_role VALUES ($1,7,2)`, dbtest.DefaultProject); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1,7,2)`, dbtest.DefaultProject); err != nil {
 		t.Fatal(err)
 	}
 	// A token row ID cannot stand in for its verified owning user.

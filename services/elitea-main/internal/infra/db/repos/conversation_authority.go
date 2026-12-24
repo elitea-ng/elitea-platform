@@ -51,7 +51,17 @@ func (r *ConversationsRepo) authorizeChatResource(
 	if err != nil {
 		return err
 	}
-	identity, ok := idPredicate(resourceID)
+	// A conversation is named by its GUID only (ADR-0068). A message and a canvas
+	// keep their number and their uuid: both name the row, and the route may
+	// carry either.
+	var identity string
+	var ok bool
+	if kind == "conversation" {
+		identity, ok = idPredicate(resourceID)
+	} else {
+		identity, ok = canvasItemPredicate(resourceID)
+		identity = strings.ReplaceAll(identity, "mi.", "c.")
+	}
 	if !ok {
 		return apierr.NotFound("chat resource not found")
 	}
