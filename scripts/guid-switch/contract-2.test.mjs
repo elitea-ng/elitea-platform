@@ -84,7 +84,7 @@ components:
     PlatformRow:
       type: object
       properties:
-        project_id: { type: [integer, 'null'] }
+        project_id: { type: integer, nullable: true }
       example:
         project_id: 0
     Token:
