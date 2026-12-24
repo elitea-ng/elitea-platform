@@ -24,7 +24,7 @@ export const SECURITY_SIGNAL_LIST_EXAMPLE = {
       },
       target: {
         type: 'application',
-        id: '31',
+        id: '66c32f2a-cf41-4b52-9e60-419965a1015e',
         release_id: '12'
       },
       count: 1,
