@@ -36885,7 +36885,7 @@ paths:
                       route: /api/v2/admin/gateway/providers/administration/{providerID}
                       status: 200
                       entity_type: provider
-                      entity_id: 7
+                      entity_id: "7"
                       entity_name: primary
                       flagged: true
                     - id: 90207
@@ -37186,7 +37186,7 @@ paths:
                       route: /api/v2/admin/gateway/providers/administration/{providerID}
                       status: 200
                       entity_type: provider
-                      entity_id: 7
+                      entity_id: "7"
                       entity_name: primary
                       flagged: true
                     opened_at: '2026-11-25T12:00:00Z'
