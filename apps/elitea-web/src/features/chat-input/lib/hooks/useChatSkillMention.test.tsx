@@ -243,7 +243,7 @@ describe('useChatSkillMention', () => {
 
   describe('project skills', () => {
     function mockProjectSkills(
-      items: readonly { id: number; name: string; description?: string; user_invocable?: boolean; argument_hint?: string }[],
+      items: readonly { id: string; name: string; description?: string; user_invocable?: boolean; argument_hint?: string }[],
       seen?: { count: number },
     ): void {
       server.use(

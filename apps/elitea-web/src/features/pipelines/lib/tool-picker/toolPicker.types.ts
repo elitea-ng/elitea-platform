@@ -7,7 +7,8 @@ export type PickerKind = 'toolkit' | 'mcp' | 'agent' | 'pipeline';
 export type ToolRefKind = 'toolkit' | 'application';
 
 export interface PickerToolAuthor {
-  readonly id?: string | undefined;
+  /** A user id: users keep number ids. */
+  readonly id?: number | string | undefined;
   readonly name?: string | undefined;
   readonly email?: string | undefined;
 }
