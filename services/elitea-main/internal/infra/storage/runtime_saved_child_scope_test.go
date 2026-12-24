@@ -119,7 +119,7 @@ func TestCapturedChildRejectsChangedRevisionForeignProjectAndSiblingClosure(t *t
 			t.Fatal("changed frozen child accepted")
 		}
 	}
-	foreign := childParentFixture(t, "nodes: []", []any{map[string]any{"type": "application", "toolkit_name": "alias", "settings": map[string]any{"application_id": "00000000-0000-0000-0000-000000000031", "application_version_id": "00000000-0000-0000-0000-000000000041", "application_project_id": 8}}})
+	foreign := childParentFixture(t, "nodes: []", []any{map[string]any{"type": "application", "toolkit_name": "alias", "settings": map[string]any{"application_id": "00000000-0000-0000-0000-000000000031", "application_version_id": "00000000-0000-0000-0000-000000000041", "application_project_id": objectids.ProjectIDFromTestNumber(8).String()}}})
 	if _, err := source.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 9}, foreign, childRegistrationFixture(foreign, 31, 41, full)); err == nil {
 		t.Fatal("caller selected foreign resource project")
 	}

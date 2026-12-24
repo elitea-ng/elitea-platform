@@ -7,9 +7,9 @@ package supportassistant
 //
 //	JOIN chat_participants AS author_participant
 //	  ON  ... entity_name = 'user'
-//	  AND (entity_meta ->> 'id')::bigint = <caller>
+//	  AND entity_meta ->> 'id' = <caller>
 //	JOIN application_versions AS application_version
-//	  ON  application_version.id = (target_mapping.entity_settings ->> 'version_id')::integer
+//	  ON  application_version.id = (target_mapping.entity_settings ->> 'version_id')::uuid
 //
 // So a support conversation needs a `user` participant FOR THE CALLER, and its
 // agent mapping needs an `entity_settings.version_id`. This package wrote

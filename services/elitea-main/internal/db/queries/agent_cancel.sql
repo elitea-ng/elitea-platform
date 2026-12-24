@@ -46,8 +46,8 @@ WITH target AS MATERIALIZED (
           conversation.author_id = sqlc.arg(actor_user_id)::bigint
           OR (
               question_author.entity_meta ->> 'id' ~ '^[1-9][0-9]*$'
-              AND (question_author.entity_meta ->> 'id')::bigint
-                  = sqlc.arg(actor_user_id)::bigint
+              AND question_author.entity_meta ->> 'id'
+                  = sqlc.arg(actor_user_id)::bigint::text
           )
       )
 ), cancelled AS (

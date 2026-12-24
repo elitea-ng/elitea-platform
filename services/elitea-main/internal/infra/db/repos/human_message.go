@@ -81,7 +81,7 @@ FROM chat_participant_mapping AS mapping
 JOIN chat_participants AS participant ON participant.id = mapping.participant_id
 WHERE mapping.conversation_id = $1
   AND participant.entity_name = 'user'
-  AND (participant.entity_meta ->> 'id')::bigint = $2::bigint
+  AND participant.entity_meta ->> 'id' = $2::bigint::text
 LIMIT 1`, conversationID, message.AuthorUserID).Scan(&authorID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalSenderNotParticipant)

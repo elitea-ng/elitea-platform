@@ -242,8 +242,7 @@ func (r *SharedChatLinksRepo) SharedTranscript(ctx context.Context, projectID st
 		authorJoin = `
 			LEFT JOIN auth_core__user au
 				ON p.entity_name = 'user'
-				AND p.entity_meta->>'id' ~ '^[0-9]+$'
-				AND au.id = (p.entity_meta->>'id')::integer`
+				AND au.id::text = p.entity_meta->>'id'`
 	}
 
 	// `$2::bigint[]` empty means "no group filter". Expressed as a single

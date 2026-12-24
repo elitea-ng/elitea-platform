@@ -97,7 +97,7 @@ WHERE response.uuid=$1::uuid AND j.tenant_id=$2::uuid::text
  AND j.state='RUNNING' AND j.desired_state IN ('SUSPENDED','RUNNING')
  AND project.suspended=FALSE AND command.retired_at IS NULL
  AND command.authority_granted_at IS NOT NULL AND command.deadline>clock_timestamp()
- AND (conversation.author_id=$3 OR (author.entity_meta->>'id' ~ '^[1-9][0-9]*$' AND (author.entity_meta->>'id')::bigint=$3))
+ AND (conversation.author_id=$3 OR (author.entity_meta->>'id' ~ '^[1-9][0-9]*$' AND author.entity_meta->>'id'= $3::bigint::text))
  AND NOT EXISTS(SELECT 1 FROM elitea_runtime.output_inbox terminal WHERE terminal.execution_id=j.execution_id AND terminal.generation=j.generation)
 FOR NO KEY UPDATE OF j FOR UPDATE OF command,response,conversation`, selector.ResponseMessageID, selector.ProjectID, selector.ActorUserID).
 		Scan(&scope.executionID, &scope.generation, &scope.desired)

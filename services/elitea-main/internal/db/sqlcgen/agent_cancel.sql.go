@@ -60,8 +60,8 @@ WITH target AS MATERIALIZED (
           conversation.author_id = $3::bigint
           OR (
               question_author.entity_meta ->> 'id' ~ '^[1-9][0-9]*$'
-              AND (question_author.entity_meta ->> 'id')::bigint
-                  = $3::bigint
+              AND question_author.entity_meta ->> 'id'
+                  = $3::bigint::text
           )
       )
 ), cancelled AS (
