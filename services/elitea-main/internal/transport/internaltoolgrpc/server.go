@@ -141,11 +141,11 @@ type rpcResponse struct {
 
 // ListTools is tools/list.
 func (s *Server) ListTools(ctx context.Context, request *runtimev1.InternalToolListRequestV1) (*runtimev1.InternalToolListResponseV1, error) {
-	path, err := mcpPath(request.GetScope())
+	projectID, path, err := mcpPath(request.GetScope())
 	if err != nil {
 		return nil, err
 	}
-	oboToken, err := s.authorizeOBOMetadata(ctx, objectids.ProjectIDFromInt64(request.GetScope().GetProjectId()), "read")
+	oboToken, err := s.authorizeOBOMetadata(ctx, projectID, "read")
 	if err != nil {
 		return nil, err
 	}
@@ -179,11 +179,11 @@ func (s *Server) ListTools(ctx context.Context, request *runtimev1.InternalToolL
 // the run settles; a quick call answers JSON at once.
 func (s *Server) CallTool(request *runtimev1.InternalToolCallRequestV1, stream grpc.ServerStreamingServer[runtimev1.InternalToolCallFrameV1]) error {
 	ctx := stream.Context()
-	path, err := mcpPath(request.GetScope())
+	projectID, path, err := mcpPath(request.GetScope())
 	if err != nil {
 		return err
 	}
-	oboToken, err := s.authorizeOBOMetadata(ctx, objectids.ProjectIDFromInt64(request.GetScope().GetProjectId()), "")
+	oboToken, err := s.authorizeOBOMetadata(ctx, projectID, "")
 	if err != nil {
 		return err
 	}
@@ -252,16 +252,18 @@ func (s *Server) CallTool(request *runtimev1.InternalToolCallRequestV1, stream g
 // with the body shape the investigate grant admits, and nothing more.
 func (s *Server) InvokeToolkit(request *runtimev1.InternalToolInvokeRequestV1, stream grpc.ServerStreamingServer[runtimev1.InternalToolInvokeFrameV1]) error {
 	ctx := stream.Context()
-	if request.GetProjectId() <= 0 {
-		return status.Error(codes.InvalidArgument, "project_id must be positive")
-	}
-	if _, err := s.authorizeOBOMetadata(ctx, objectids.ProjectIDFromInt64(request.GetProjectId()), "run"); err != nil {
+	projectID, err := projectParam(request.GetProjectId(), "project_id")
+	if err != nil {
 		return err
 	}
-	toolkit := request.GetToolkitId()
-	if id, err := strconv.ParseInt(toolkit, 10, 64); err != nil || id <= 0 || strconv.FormatInt(id, 10) != toolkit {
+	if _, err := s.authorizeOBOMetadata(ctx, projectID, "run"); err != nil {
+		return err
+	}
+	toolkitID, ok := objectids.Param[objectids.ToolkitID](request.GetToolkitId())
+	if !ok {
 		return status.Error(codes.InvalidArgument, "toolkit_id is not a toolkit id")
 	}
+	toolkit := toolkitID.String()
 	if name := request.GetToolName(); name == "" || len(name) > maxNameBytes || !printable(name) {
 		return status.Error(codes.InvalidArgument, "tool_name is not a tool name")
 	}
@@ -285,7 +287,7 @@ func (s *Server) InvokeToolkit(request *runtimev1.InternalToolInvokeRequestV1, s
 	if err != nil || len(body) > maxRequestBytes {
 		return status.Error(codes.InvalidArgument, "the toolkit call is too large")
 	}
-	path := "/api/v2/elitea_core/test_tool/prompt_lib/" + strconv.FormatInt(request.GetProjectId(), 10) + "/" + toolkit
+	path := "/api/v2/elitea_core/test_tool/prompt_lib/" + projectID.String() + "/" + toolkit
 	// InvokeToolkit forwards to /api/v2/elitea_core/test_tool/..., which requires
 	// the verified actor/claim bearer rather than Authorization: Bearer eio1.
 	httpRequest, err := s.request(ctx, path, body, "application/json")
@@ -357,22 +359,23 @@ func (s *Server) SearchCapabilities(
 	ctx context.Context,
 	request *runtimev1.SearchCapabilitiesRequestV1,
 ) (*runtimev1.SearchCapabilitiesResponseV1, error) {
-	if request.GetProjectId() <= 0 {
-		return nil, status.Error(codes.InvalidArgument, "project_id must be positive")
-	}
-	if _, err := s.authorizeOBOMetadata(ctx, objectids.ProjectIDFromInt64(request.GetProjectId()), "read"); err != nil {
+	projectID, err := projectParam(request.GetProjectId(), "project_id")
+	if err != nil {
 		return nil, err
 	}
-	path := "/api/v2/elitea_core/orchestrator/capabilities/" + strconv.FormatInt(request.GetProjectId(), 10) + "/search"
+	if _, err := s.authorizeOBOMetadata(ctx, projectID, "read"); err != nil {
+		return nil, err
+	}
+	path := "/api/v2/elitea_core/orchestrator/capabilities/" + projectID.String() + "/search"
 	var dto struct {
 		Items []struct {
-			ID        int64                          `json:"id"`
-			VersionID objectids.ApplicationVersionID `json:"version_id"`
-			Kind      string                         `json:"kind"`
-			Name      string                         `json:"name"`
-			Tags      []string                       `json:"tags"`
-			Summary   string                         `json:"summary"`
-			Trust     string                         `json:"trust"`
+			ID        objectids.ObjectID `json:"id"`
+			VersionID objectids.ObjectID `json:"version_id,omitzero"`
+			Kind      string             `json:"kind"`
+			Name      string             `json:"name"`
+			Tags      []string           `json:"tags"`
+			Summary   string             `json:"summary"`
+			Trust     string             `json:"trust"`
 		} `json:"items"`
 		TotalMatching uint32 `json:"total_matching"`
 	}
@@ -388,8 +391,8 @@ func (s *Server) SearchCapabilities(
 	items := make([]*runtimev1.CapabilityIndexEntryV1, 0, len(dto.Items))
 	for _, entry := range dto.Items {
 		items = append(items, &runtimev1.CapabilityIndexEntryV1{
-			Id:        entry.ID,
-			VersionId: entry.VersionID.Int64(),
+			Id:        entry.ID.String(),
+			VersionId: idText(entry.VersionID),
 			Kind:      entry.Kind,
 			Name:      entry.Name,
 			Tags:      entry.Tags,
@@ -408,33 +411,41 @@ func (s *Server) DescribeCapability(
 	ctx context.Context,
 	request *runtimev1.DescribeCapabilityRequestV1,
 ) (*runtimev1.DescribeCapabilityResponseV1, error) {
-	if request.GetProjectId() <= 0 || request.GetId() <= 0 || request.GetKind() == "" {
-		return nil, status.Error(codes.InvalidArgument, "project_id, kind, and id are required")
-	}
-	if _, err := s.authorizeOBOMetadata(ctx, objectids.ProjectIDFromInt64(request.GetProjectId()), "read"); err != nil {
+	projectID, err := projectParam(request.GetProjectId(), "project_id")
+	if err != nil {
 		return nil, err
 	}
-	path := "/api/v2/elitea_core/orchestrator/capabilities/" + strconv.FormatInt(request.GetProjectId(), 10) + "/describe"
+	capabilityID, versionID, err := capabilityParam(request.GetId(), request.GetVersionId())
+	if err != nil {
+		return nil, err
+	}
+	if request.GetKind() == "" {
+		return nil, status.Error(codes.InvalidArgument, "project_id, kind, and id are required")
+	}
+	if _, err := s.authorizeOBOMetadata(ctx, projectID, "read"); err != nil {
+		return nil, err
+	}
+	path := "/api/v2/elitea_core/orchestrator/capabilities/" + projectID.String() + "/describe"
 	var dto struct {
-		ID        int64                          `json:"id"`
-		VersionID objectids.ApplicationVersionID `json:"version_id"`
-		Kind      string                         `json:"kind"`
-		Name      string                         `json:"name"`
-		Trust     string                         `json:"trust"`
-		SpecJSON  json.RawMessage                `json:"spec_json"`
-		Truncated bool                           `json:"truncated"`
+		ID        objectids.ObjectID `json:"id"`
+		VersionID objectids.ObjectID `json:"version_id,omitzero"`
+		Kind      string             `json:"kind"`
+		Name      string             `json:"name"`
+		Trust     string             `json:"trust"`
+		SpecJSON  json.RawMessage    `json:"spec_json"`
+		Truncated bool               `json:"truncated"`
 	}
 	payload := map[string]any{
 		"kind":       request.GetKind(),
-		"id":         request.GetId(),
-		"version_id": request.GetVersionId(),
+		"id":         capabilityID.String(),
+		"version_id": versionID,
 	}
 	if err := s.serveOrchestratorJSON(ctx, s.handler, path, payload, &dto); err != nil {
 		return nil, err
 	}
 	return &runtimev1.DescribeCapabilityResponseV1{
-		Id:        dto.ID,
-		VersionId: dto.VersionID.Int64(),
+		Id:        dto.ID.String(),
+		VersionId: idText(dto.VersionID),
 		Kind:      dto.Kind,
 		Name:      dto.Name,
 		Trust:     dto.Trust,
@@ -448,32 +459,40 @@ func (s *Server) AdmitDelegatedLaunch(
 	ctx context.Context,
 	request *runtimev1.AdmitDelegatedLaunchRequestV1,
 ) (*runtimev1.AdmitDelegatedLaunchResponseV1, error) {
-	if request.GetProjectId() <= 0 || request.GetId() <= 0 || request.GetKind() == "" {
-		return nil, status.Error(codes.InvalidArgument, "project_id, kind, and id are required")
-	}
-	if _, err := s.authorizeOBOMetadata(ctx, objectids.ProjectIDFromInt64(request.GetProjectId()), "run"); err != nil {
+	projectID, err := projectParam(request.GetProjectId(), "project_id")
+	if err != nil {
 		return nil, err
 	}
-	path := "/api/v2/elitea_core/orchestrator/capabilities/" + strconv.FormatInt(request.GetProjectId(), 10) + "/admit_launch"
+	capabilityID, versionID, err := capabilityParam(request.GetId(), request.GetVersionId())
+	if err != nil {
+		return nil, err
+	}
+	if request.GetKind() == "" {
+		return nil, status.Error(codes.InvalidArgument, "project_id, kind, and id are required")
+	}
+	if _, err := s.authorizeOBOMetadata(ctx, projectID, "run"); err != nil {
+		return nil, err
+	}
+	path := "/api/v2/elitea_core/orchestrator/capabilities/" + projectID.String() + "/admit_launch"
 	var dto struct {
-		Admitted              bool                           `json:"admitted"`
-		RefusalCode           string                         `json:"refusal_code"`
-		RefusalMessage        string                         `json:"refusal_message"`
-		ApplicationID         objectids.ApplicationID        `json:"application_id"`
-		VersionID             objectids.ApplicationVersionID `json:"version_id"`
-		Kind                  string                         `json:"kind"`
-		Name                  string                         `json:"name"`
-		FrozenApplicationJSON json.RawMessage                `json:"frozen_application_json"`
-		GrantJSON             json.RawMessage                `json:"grant_json"`
-		RequiredToolkitTypes  []string                       `json:"required_toolkit_types"`
-		RequiredDataClasses   []string                       `json:"required_data_classes"`
+		Admitted              bool               `json:"admitted"`
+		RefusalCode           string             `json:"refusal_code"`
+		RefusalMessage        string             `json:"refusal_message"`
+		ApplicationID         objectids.ObjectID `json:"application_id,omitzero"`
+		VersionID             objectids.ObjectID `json:"version_id,omitzero"`
+		Kind                  string             `json:"kind"`
+		Name                  string             `json:"name"`
+		FrozenApplicationJSON json.RawMessage    `json:"frozen_application_json"`
+		GrantJSON             json.RawMessage    `json:"grant_json"`
+		RequiredToolkitTypes  []string           `json:"required_toolkit_types"`
+		RequiredDataClasses   []string           `json:"required_data_classes"`
 	}
 	payload := map[string]any{
 		"parent_execution_id": request.GetParentExecutionId(),
 		"parent_generation":   request.GetParentGeneration(),
 		"kind":                request.GetKind(),
-		"id":                  request.GetId(),
-		"version_id":          request.GetVersionId(),
+		"id":                  capabilityID.String(),
+		"version_id":          versionID,
 		"active_ancestor_ids": request.GetActiveAncestorIds(),
 		"current_depth":       request.GetCurrentDepth(),
 	}
@@ -484,8 +503,8 @@ func (s *Server) AdmitDelegatedLaunch(
 		Admitted:              dto.Admitted,
 		RefusalCode:           dto.RefusalCode,
 		RefusalMessage:        dto.RefusalMessage,
-		ApplicationId:         dto.ApplicationID.Int64(),
-		VersionId:             dto.VersionID.Int64(),
+		ApplicationId:         idText(dto.ApplicationID),
+		VersionId:             idText(dto.VersionID),
 		Kind:                  dto.Kind,
 		Name:                  dto.Name,
 		FrozenApplicationJson: nonNullJSONBytes(dto.FrozenApplicationJSON),
@@ -504,8 +523,11 @@ func (s *Server) ReadSkillFile(
 	if s.skillFileHandler == nil {
 		return nil, status.Error(codes.FailedPrecondition, "skill file read handler is not configured")
 	}
-	if request.GetProjectId() <= 0 || request.GetSkillId() <= 0 || request.GetSkillVersionId() <= 0 {
-		return nil, status.Error(codes.InvalidArgument, "project_id, skill_id, and skill_version_id must be positive")
+	projectID, projectOK := objectids.Param[objectids.ProjectID](request.GetProjectId())
+	skillID, skillOK := objectids.Param[objectids.SkillID](request.GetSkillId())
+	skillVersionID, versionOK := objectids.Param[objectids.SkillVersionID](request.GetSkillVersionId())
+	if !projectOK || !skillOK || !versionOK {
+		return nil, status.Error(codes.InvalidArgument, "project_id, skill_id, and skill_version_id must be GUIDs")
 	}
 	manifest := strings.TrimSpace(request.GetManifestSha256())
 	if len(manifest) != 64 || !isHexSHA256(manifest) {
@@ -528,9 +550,7 @@ func (s *Server) ReadSkillFile(
 		q.Set("allow_binary", "1")
 	}
 	fullPath := "/api/v2/elitea_core/skill_file_internal/prompt_lib/" +
-		strconv.FormatInt(request.GetProjectId(), 10) + "/" +
-		strconv.FormatInt(request.GetSkillId(), 10) + "/" +
-		strconv.FormatInt(request.GetSkillVersionId(), 10) + "/" +
+		projectID.String() + "/" + skillID.String() + "/" + skillVersionID.String() + "/" +
 		cleanPath
 	httpRequest, err := platformcall.NewRequest(ctx, http.MethodGet, fullPath, q, nil)
 	if err != nil {
@@ -881,24 +901,65 @@ func refuse(ctx context.Context, httpStatus int, body []byte) error {
 
 // mcpPath is /app/{project}/mcp[/{scope}]. The scope stays a relative path of
 // non-empty segments; the endpoint applies its own category rules.
-func mcpPath(scope *runtimev1.InternalToolScopeV1) (string, error) {
-	if scope.GetProjectId() <= 0 {
-		return "", status.Error(codes.InvalidArgument, "scope.project_id must be positive")
+func mcpPath(scope *runtimev1.InternalToolScopeV1) (objectids.ProjectID, string, error) {
+	projectID, err := projectParam(scope.GetProjectId(), "scope.project_id")
+	if err != nil {
+		return objectids.ProjectID{}, "", err
 	}
-	path := "/app/" + strconv.FormatInt(scope.GetProjectId(), 10) + "/mcp"
+	path := "/app/" + projectID.String() + "/mcp"
 	tail := scope.GetScope()
 	if tail == "" {
-		return path, nil
+		return projectID, path, nil
 	}
 	if len(tail) > maxNameBytes || !printable(tail) || strings.ContainsAny(tail, "\\?#%") {
-		return "", status.Error(codes.InvalidArgument, "scope.scope is not an MCP scope")
+		return objectids.ProjectID{}, "", status.Error(codes.InvalidArgument, "scope.scope is not an MCP scope")
 	}
 	for _, segment := range strings.Split(tail, "/") {
 		if segment == "" || segment == "." || segment == ".." {
-			return "", status.Error(codes.InvalidArgument, "scope.scope is not an MCP scope")
+			return objectids.ProjectID{}, "", status.Error(codes.InvalidArgument, "scope.scope is not an MCP scope")
 		}
 	}
-	return path + "/" + tail, nil
+	return projectID, path + "/" + tail, nil
+}
+
+// projectParam reads a project id the caller sent as text: the canonical GUID
+// and nothing else. A number, other text and the nil GUID are refused.
+func projectParam(text, field string) (objectids.ProjectID, error) {
+	id, ok := objectids.Param[objectids.ProjectID](text)
+	if !ok {
+		return objectids.ProjectID{}, status.Error(codes.InvalidArgument, field+" must be the GUID of a project")
+	}
+	return id, nil
+}
+
+// capabilityParam reads the id of an application or a skill and, when it is
+// given, the id of its version, both as canonical GUID text. The version is
+// empty for the latest one, never the nil GUID.
+func capabilityParam(id, version string) (objectids.ObjectID, string, error) {
+	capability, ok := objectids.Param[objectids.ObjectID](id)
+	if !ok {
+		return objectids.ObjectID{}, "", status.Error(codes.InvalidArgument, "id must be the GUID of an application or a skill")
+	}
+	if version == "" {
+		return capability, "", nil
+	}
+	versionID, ok := objectids.Param[objectids.ObjectID](version)
+	if !ok {
+		return objectids.ObjectID{}, "", status.Error(codes.InvalidArgument, "version_id must be empty or the GUID of a version")
+	}
+	return capability, versionID.String(), nil
+}
+
+// idText is the canonical GUID text of an id, and the empty string for none.
+func idText(id interface {
+	IsZero() bool
+	String() string
+},
+) string {
+	if id.IsZero() {
+		return ""
+	}
+	return id.String()
 }
 
 func printable(value string) bool {
