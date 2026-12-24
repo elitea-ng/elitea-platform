@@ -103,8 +103,8 @@ func actionsOf(t *testing.T, store *AgentWorkforce, filter ActionFilter) []Autom
 // members is an orphan; the converted catalogue has the membership tables.
 func wfMember(t *testing.T, pool *pgxpool.Pool, user int64) {
 	t.Helper()
-	wfExec(t, pool, `INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, 'wf-member-' || $1::text || '@example.test', 'Member')
-ON CONFLICT (id) DO NOTHING`, user)
+	wfExec(t, pool, `INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, $2, 'Member')
+ON CONFLICT (id) DO NOTHING`, user, fmt.Sprintf("wf-member-%d@example.test", user))
 	wfExec(t, pool, `INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1, 'viewer') ON CONFLICT DO NOTHING`, wfProject)
 	wfExec(t, pool, `INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
 SELECT $1, $2, id FROM public.auth_core__project_role WHERE project_id = $1 AND name = 'viewer'`, wfProject, user)

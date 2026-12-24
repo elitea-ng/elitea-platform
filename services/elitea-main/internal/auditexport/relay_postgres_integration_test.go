@@ -107,6 +107,16 @@ func retypeExportProjectColumns(t *testing.T, pool *pgxpool.Pool) {
 		{"security_signal_windows", "project_id", "bigint", "uuid"},
 	} {
 		if c.table == "security_signal_windows" {
+			// The checks of the number go with it.
+			if _, err := pool.Exec(ctx, `
+DO $$ DECLARE c record; BEGIN
+  FOR c IN SELECT conname FROM pg_constraint WHERE conrelid = 'elitea_runtime.security_signal_windows'::regclass
+              AND contype = 'c' AND pg_get_constraintdef(oid) ~ 'project_id (>|<|=)' LOOP
+    EXECUTE format('ALTER TABLE elitea_runtime.security_signal_windows DROP CONSTRAINT %I', c.conname);
+  END LOOP;
+END $$`); err != nil {
+				t.Fatalf("drop the number checks of the windows: %v", err)
+			}
 			// The platform window of a new row has no project: NULL.
 			if _, err := pool.Exec(ctx, `ALTER TABLE elitea_runtime.security_signal_windows ALTER COLUMN project_id DROP NOT NULL`); err != nil {
 				t.Fatalf("let the window project be empty: %v", err)

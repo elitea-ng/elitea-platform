@@ -110,6 +110,8 @@ func TestWorkforceAutoHireAtTheCapTouchesNoProposal(t *testing.T) {
 func TestWorkforceRulePassBatchedReadsKeepTheSkips(t *testing.T) {
 	pool := newAuditedPool(t)
 	seedPolicyBase(t, pool)
+	// The owners are members, or every agent is an orphan and the orphan rule acts on it.
+	wfMember(t, pool, wfOwner)
 	now := time.Now().UTC()
 	store := workforceStore(t, pool, &now)
 	ctx := context.Background()

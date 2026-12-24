@@ -657,7 +657,7 @@ func (h *terminalHarness) openSyncThrottle() {
 		`UPDATE p_00000000000000000000000000000001.chat_conversations SET sync_at = sync_at - interval '1 hour'`,
 		`UPDATE p_00000000000000000000000000000001.chat_message_group SET sync_at = sync_at - interval '1 hour'`,
 	} {
-		if _, err := tx.Exec(h.t.Context(), statement); err != nil {
+		if _, err := tx.Exec(h.t.Context(), h.sql(statement)); err != nil {
 			h.t.Fatal(err)
 		}
 	}

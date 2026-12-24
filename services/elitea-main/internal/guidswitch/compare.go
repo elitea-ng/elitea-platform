@@ -217,7 +217,7 @@ func Compare(converted, fresh Signature, rawList []byte) ([]string, error) {
 	}
 	for key := range converted {
 		if _, ok := fresh[key]; !ok && !addedBySwitch[key] && !ofProvider(key) {
-			diffs = append(diffs, fmt.Sprintf("%s: only in the converted database", key))
+			diffs = append(diffs, key+onlyInConverted)
 		}
 	}
 	sort.Strings(diffs)

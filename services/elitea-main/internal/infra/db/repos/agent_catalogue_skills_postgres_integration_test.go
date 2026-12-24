@@ -39,17 +39,17 @@ INSERT INTO %[2]s.application_versions (id, application_id, name, status, author
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at) VALUES
   (%[12]s, %[4]s, 'draft', 'draft', 11, '{}'::jsonb, 'draft', '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
   (%[13]s, %[11]s, 'other', 'published', 11, '{}'::jsonb, 'other agent', '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC');
-INSERT INTO %[2]s.skills (id, name, description, owner_id, author_id) VALUES
-  (%[14]s, 'house-rule', 'the frozen one', %[3]s, 11), (%[15]s, 'draft-only', 'only on the draft', %[3]s, 11),
-  (%[16]s, 'other-agent', 'of another agent', %[3]s, 11), (%[17]s, 'a-pipeline-skill', 'not an agent attachment', %[3]s, 11);
-INSERT INTO %[2]s.skill_versions (id, skill_id, name, instructions, author_id) VALUES
-  (%[18]s, %[14]s, 'base', 'LIVE EDITED TEXT, after the publish', 11),
-  (%[19]s, %[14]s, 'frozen-copy', 'FROZEN TOKEN-A', 11),
-  (%[20]s, %[15]s, 'base', 'DRAFT TOKEN-B', 11),
-  (%[21]s, %[16]s, 'base', 'OTHER AGENT TOKEN-C', 11),
-  (%[22]s, %[17]s, 'base', 'PIPELINE TOKEN-D', 11);
-INSERT INTO %[2]s.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id) VALUES
-  (%[9]s, 'agent', %[14]s, %[19]s), (%[12]s, 'agent', %[15]s, %[20]s), (%[13]s, 'agent', %[16]s, %[21]s), (%[9]s, 'pipeline', %[17]s, %[22]s);
+INSERT INTO %[2]s.skills (id, name, description, owner_id, author_id, created_at) VALUES
+  (%[14]s, 'house-rule', 'the frozen one', %[3]s, 11, now() AT TIME ZONE 'UTC'), (%[15]s, 'draft-only', 'only on the draft', %[3]s, 11, now() AT TIME ZONE 'UTC'),
+  (%[16]s, 'other-agent', 'of another agent', %[3]s, 11, now() AT TIME ZONE 'UTC'), (%[17]s, 'a-pipeline-skill', 'not an agent attachment', %[3]s, 11, now() AT TIME ZONE 'UTC');
+INSERT INTO %[2]s.skill_versions (id, skill_id, name, instructions, author_id, created_at) VALUES
+  (%[18]s, %[14]s, 'base', 'LIVE EDITED TEXT, after the publish', 11, now() AT TIME ZONE 'UTC'),
+  (%[19]s, %[14]s, 'frozen-copy', 'FROZEN TOKEN-A', 11, now() AT TIME ZONE 'UTC'),
+  (%[20]s, %[15]s, 'base', 'DRAFT TOKEN-B', 11, now() AT TIME ZONE 'UTC'),
+  (%[21]s, %[16]s, 'base', 'OTHER AGENT TOKEN-C', 11, now() AT TIME ZONE 'UTC'),
+  (%[22]s, %[17]s, 'base', 'PIPELINE TOKEN-D', 11, now() AT TIME ZONE 'UTC');
+INSERT INTO %[2]s.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at) VALUES
+  (%[9]s, 'agent', %[14]s, %[19]s, now() AT TIME ZONE 'UTC'), (%[12]s, 'agent', %[15]s, %[20]s, now() AT TIME ZONE 'UTC'), (%[13]s, 'agent', %[16]s, %[21]s, now() AT TIME ZONE 'UTC'), (%[9]s, 'pipeline', %[17]s, %[22]s, now() AT TIME ZONE 'UTC');
 -- What the publisher's project holds that the version does not: a toolkit with a secret and a package file.
 INSERT INTO %[2]s.elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES (%[23]s, 'github', 'repo', 'repo', '{"token":"SECRET-VALUE"}'::jsonb, '00000000-0000-0000-0000-000000000001', 11, '{}'::jsonb, now() AT TIME ZONE 'UTC');
 CREATE TABLE %[2]s.skill_version_files (id SERIAL PRIMARY KEY, skill_version_id UUID NOT NULL, path TEXT NOT NULL, content TEXT NOT NULL);

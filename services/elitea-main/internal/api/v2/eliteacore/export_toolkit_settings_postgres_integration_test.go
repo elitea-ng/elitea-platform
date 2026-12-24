@@ -107,8 +107,8 @@ func TestExportDocumentsFollowTheSettingsSchema(t *testing.T) {
 	publishedID := nestedQueryOne[objectids.ApplicationVersionID](t, pool, `
 INSERT INTO p_00000000000000000000000000000001.application_versions
 	(application_id, name, status, agent_type, instructions, welcome_message,
-	 llm_settings, conversation_starters, author_id, meta, pipeline_settings)
-SELECT application_id, 'v1', 'published', agent_type, instructions, '', llm_settings, '[]'::jsonb, author_id, meta, pipeline_settings
+	 llm_settings, conversation_starters, author_id, meta, pipeline_settings, created_at)
+SELECT application_id, 'v1', 'published', agent_type, instructions, '', llm_settings, '[]'::jsonb, author_id, meta, pipeline_settings, now() AT TIME ZONE 'UTC'
 FROM p_00000000000000000000000000000001.application_versions WHERE id = $1 RETURNING id`, seed.agentVersionID)
 	nestedAttach(t, pool, publishedID, seed.pipelineID, seed.pipelineVersionID, "QA porter pipe")
 

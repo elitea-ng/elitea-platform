@@ -78,6 +78,12 @@ VALUES ($1::uuid, 'bare ' || $1::text, 1, TRUE, FALSE) ON CONFLICT (id) DO NOTHI
 func seedProjectAdmin(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, userID int64) {
 	t.Helper()
 	var roleID int64
+	// The member is a user of the platform: the assignment points at one.
+	if _, err := pool.Exec(t.Context(), `
+INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, 'bucket-admin-' || $1::int || '@example.test', 'Admin')
+ON CONFLICT (id) DO NOTHING`, userID); err != nil {
+		t.Fatalf("seed the member: %v", err)
+	}
 	// A converted project already has its admin role; the table keeps one per
 	// project and name.
 	if err := pool.QueryRow(t.Context(), `

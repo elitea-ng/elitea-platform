@@ -272,7 +272,7 @@ func TestForkReportsASkillItCannotFork(t *testing.T) {
 
 	recorder := forkSkillDo(t, handler, map[string]any{
 		"applications": []any{map[string]any{
-			"id": "1", "name": "fixture agent", "owner_id": "9",
+			"id": app(1).String(), "name": "fixture agent", "owner_id": projectOf(9).String(),
 			"versions": []any{map[string]any{"name": "latest", "agent_type": "openai"}},
 		}},
 		"skills": []any{
@@ -326,7 +326,7 @@ func TestForkAttributesTheFailureToTheSkillThatFailed(t *testing.T) {
 
 	recorder := forkSkillDo(t, handler, map[string]any{
 		"applications": []any{map[string]any{
-			"id": "1", "name": "fixture agent", "owner_id": "9",
+			"id": app(1).String(), "name": "fixture agent", "owner_id": projectOf(9).String(),
 			"versions": []any{map[string]any{"name": "latest", "agent_type": "openai"}},
 		}},
 		"skills": []any{

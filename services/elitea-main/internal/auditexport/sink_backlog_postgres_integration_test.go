@@ -46,15 +46,15 @@ func TestSinkReadReportsLagAndBacklogPerSink(t *testing.T) {
 	if behind.Backlog == nil || *behind.Backlog < 3 {
 		t.Fatalf("sink behind the head: backlog %v, want at least the 3 rows it did not take", derefCount(behind.Backlog))
 	}
-	// The lag is the age of the oldest event waiting: the rows written an
-	// hour ago, or the events of the switch that the catalogue starts with,
-	// whichever is older.
-	var oldest int64
-	if err := h.pool.QueryRow(ctx, `SELECT extract(epoch FROM clock_timestamp() - min(timestamp))::bigint FROM centry.audit_events`).Scan(&oldest); err != nil {
+	// The lag is the age of the first event waiting, in export order: the
+	// switch events that the catalogue starts with come before the rows
+	// written an hour ago.
+	var first int64
+	if err := h.pool.QueryRow(ctx, `SELECT extract(epoch FROM clock_timestamp() - timestamp)::bigint FROM centry.audit_events ORDER BY export_txid, id LIMIT 1`).Scan(&first); err != nil {
 		t.Fatal(err)
 	}
-	if behind.LagSeconds == nil || *behind.LagSeconds < oldest-60 || *behind.LagSeconds < int64(time.Hour/time.Second)-60 && oldest >= int64(time.Hour/time.Second) {
-		t.Fatalf("sink behind the head: lag %v s, want the age of the oldest event waiting (%d s)", derefCount(behind.LagSeconds), oldest)
+	if behind.LagSeconds == nil || *behind.LagSeconds < first-60 || *behind.LagSeconds > first+60 {
+		t.Fatalf("sink behind the head: lag %v s, want the age of the first event waiting (%d s)", derefCount(behind.LagSeconds), first)
 	}
 	if len(behind.BacklogStreams) == 0 || behind.BacklogStreams[0].Stream != StreamAdminAudit {
 		t.Fatalf("per-stream detail = %+v, want the admin_audit stream", behind.BacklogStreams)

@@ -330,7 +330,7 @@ func createLegacyApplicationTools(t *testing.T, pool *pgxpool.Pool) {
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
 CREATE TABLE p_00000000000000000000000000000001.application_tools (
-    id SERIAL PRIMARY KEY,
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     application_version_id UUID NOT NULL REFERENCES p_00000000000000000000000000000001.application_versions(id),
     created_at TIMESTAMP NOT NULL DEFAULT (now() AT TIME ZONE 'UTC'),
     updated_at TIMESTAMP,

@@ -84,8 +84,8 @@ VALUES ($1, $2, '00000000-0000-0000-0000-000000000001', %[1]s, %[1]s) ON CONFLIC
 			agent.id, fmt.Sprintf("Agent %s", agent.id)); err != nil {
 			t.Fatalf("seed application %s: %v", agent.id, err)
 		}
-		if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, author_id, meta)
-SELECT $1, $2, $3::jsonb WHERE NOT EXISTS (SELECT 1 FROM p_00000000000000000000000000000001.application_versions WHERE application_id = $1)`,
+		if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, author_id, meta, created_at)
+SELECT $1, $2, $3::jsonb, now() AT TIME ZONE 'UTC' WHERE NOT EXISTS (SELECT 1 FROM p_00000000000000000000000000000001.application_versions WHERE application_id = $1)`,
 			agent.id, agent.author, agent.meta); err != nil {
 			t.Fatalf("seed the first version of %s: %v", agent.id, err)
 		}
