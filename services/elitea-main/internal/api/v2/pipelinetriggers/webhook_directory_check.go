@@ -14,7 +14,6 @@ package pipelinetriggers
 import (
 	"context"
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
@@ -129,7 +128,7 @@ SELECT namespace.nspname
   FROM pg_namespace AS namespace
   JOIN pg_class AS relation
     ON relation.relnamespace = namespace.oid AND relation.relname = 'inbound_webhooks' AND relation.relkind = 'r'
- WHERE namespace.nspname ~ '^p_[0-9]+$'`)
+ WHERE `+tenantschema.SQLIsSchema("namespace.nspname"))
 	if err != nil {
 		return nil, fmt.Errorf("pipelinetriggers: list the webhook schemas: %w", err)
 	}
@@ -140,8 +139,8 @@ SELECT namespace.nspname
 		if err := rows.Scan(&name); err != nil {
 			return nil, fmt.Errorf("pipelinetriggers: list the webhook schemas: %w", err)
 		}
-		project, err := strconv.ParseInt(strings.TrimPrefix(name, "p_"), 10, 64)
-		if err != nil || project <= 0 {
+		project, ok := tenantschema.ProjectID(name)
+		if !ok {
 			// Not a project schema of this deployment: nothing here writes
 			// it, so nothing here checks it.
 			continue
