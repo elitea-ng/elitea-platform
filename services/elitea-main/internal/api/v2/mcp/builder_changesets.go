@@ -43,25 +43,25 @@ var (
 
 // BuilderChangeset mirrors `<tenant>.builder_changesets` (migration 0257).
 type BuilderChangeset struct {
-	ID              string                          `json:"id"`
-	ProjectID       objectids.ProjectID             `json:"project_id"`
-	UserID          int64                           `json:"user_id"`
-	Fingerprint     string                          `json:"fingerprint"`
-	EntityType      string                          `json:"entity_type"`
-	Op              string                          `json:"op"`
-	EntityID        *int64                          `json:"entity_id,omitempty"`
-	VersionID       *objectids.ApplicationVersionID `json:"version_id,omitempty"`
-	BeforeJSON      json.RawMessage                 `json:"before_json,omitempty"`
-	AfterJSON       json.RawMessage                 `json:"after_json,omitempty"`
-	RawSHA          string                          `json:"raw_sha,omitempty"`
-	Destructive     bool                            `json:"destructive"`
-	ConfirmedBy     *int64                          `json:"confirmed_by,omitempty"`
-	ApplyingAt      *time.Time                      `json:"applying_at,omitempty"`
-	ApplyingLeaseID string                          `json:"applying_lease_id,omitempty"`
-	Applied         bool                            `json:"applied"`
-	AppliedAt       *time.Time                      `json:"applied_at,omitempty"`
-	CreatedAt       time.Time                       `json:"created_at"`
-	ExpiresAt       time.Time                       `json:"expires_at"`
+	ID              string              `json:"id"`
+	ProjectID       objectids.ProjectID `json:"project_id"`
+	UserID          int64               `json:"user_id"`
+	Fingerprint     string              `json:"fingerprint"`
+	EntityType      string              `json:"entity_type"`
+	Op              string              `json:"op"`
+	EntityID        *int64              `json:"entity_id,omitempty"`
+	VersionID       *entityVersionID    `json:"version_id,omitempty"`
+	BeforeJSON      json.RawMessage     `json:"before_json,omitempty"`
+	AfterJSON       json.RawMessage     `json:"after_json,omitempty"`
+	RawSHA          string              `json:"raw_sha,omitempty"`
+	Destructive     bool                `json:"destructive"`
+	ConfirmedBy     *int64              `json:"confirmed_by,omitempty"`
+	ApplyingAt      *time.Time          `json:"applying_at,omitempty"`
+	ApplyingLeaseID string              `json:"applying_lease_id,omitempty"`
+	Applied         bool                `json:"applied"`
+	AppliedAt       *time.Time          `json:"applied_at,omitempty"`
+	CreatedAt       time.Time           `json:"created_at"`
+	ExpiresAt       time.Time           `json:"expires_at"`
 }
 
 // BuilderChangesetStore persists and atomically leases/completes proposed builder changesets.
@@ -103,7 +103,7 @@ func canonicalRevisionSHA256(value any) (string, error) {
 }
 
 // computeBuilderFingerprint computes the deterministic SHA-256 fingerprint for deduplication.
-func computeBuilderFingerprint(entityType, op string, entityID *int64, versionID *objectids.ApplicationVersionID, beforeJSON, afterJSON json.RawMessage) (string, error) {
+func computeBuilderFingerprint(entityType, op string, entityID *int64, versionID *entityVersionID, beforeJSON, afterJSON json.RawMessage) (string, error) {
 	var beforeVal, afterVal any
 	if len(beforeJSON) > 0 {
 		_ = json.Unmarshal(beforeJSON, &beforeVal)

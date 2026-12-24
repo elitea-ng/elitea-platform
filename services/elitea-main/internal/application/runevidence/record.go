@@ -198,8 +198,10 @@ func Canonical(r Record) ([]byte, error) {
 		{"seq", r.Seq},
 		{"step_id", r.StepID},
 		{"generation", r.Generation},
-		{"project_id", r.ProjectID},
-		{"application_id", r.ApplicationID},
+		// Plain numbers: the chain hashes these bytes, so a typed id must not
+		// reach writeValue (it would be written as a string).
+		{"project_id", r.ProjectID.Int64()},
+		{"application_id", applicationIDOrNil(r.ApplicationID)},
 		{"release_id", r.ReleaseID},
 		{"definition_digest", hexOrNil(r.DefinitionDigest)},
 		{"kind", string(r.Kind)},
@@ -338,6 +340,16 @@ func contentFields(m ContentMeta) []field {
 		{"filtered", m.Filtered},
 		{"media_type", m.MediaType},
 	}
+}
+
+// applicationIDOrNil is the application id as the chain has always hashed it:
+// a number, or null.
+func applicationIDOrNil(id *objectids.ApplicationID) *int64 {
+	if id == nil {
+		return nil
+	}
+	v := id.Int64()
+	return &v
 }
 
 func hexOrNil(b []byte) any {

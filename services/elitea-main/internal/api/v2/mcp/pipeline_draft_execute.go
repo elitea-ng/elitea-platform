@@ -91,7 +91,7 @@ func (h *Handler) executeDraftPipelineInit(
 	)
 
 	if hasAppID && appID > 0 {
-		snap, status, err := h.readBuilderState(ctx, projectID, actorID, "pipeline", appID, objectids.ApplicationVersionIDFromInt64(verID), "")
+		snap, status, err := h.readBuilderState(ctx, projectID, actorID, "pipeline", appID, entityVersionIDFromInt64(verID), "")
 		if err != nil {
 			return internalApplicationExecution{}, err
 		}
@@ -126,7 +126,7 @@ func (h *Handler) executeDraftPipelineInit(
 		}
 		doc = parsedDoc
 		appIDPtr = applicationIDPtr(snap.EntityID)
-		verIDPtr = snap.VersionID
+		verIDPtr = applicationVersionPtr(snap.VersionID)
 	} else {
 		if name == "" {
 			return internalNotificationBadRequest("name is required")
@@ -1064,10 +1064,10 @@ func (h *Handler) executeSavePipeline(
 	var beforeState map[string]any
 	var rawSHA string
 	var snapEntityID *int64
-	var snapVersionID *objectids.ApplicationVersionID
+	var snapVersionID *entityVersionID
 
 	if mode == "update_draft" || mode == "new_version" {
-		snap, status, err := h.readBuilderState(ctx, projectID, actorID, "pipeline", targetAppID, objectids.ApplicationVersionIDFromInt64(targetVerID), "")
+		snap, status, err := h.readBuilderState(ctx, projectID, actorID, "pipeline", targetAppID, entityVersionIDFromInt64(targetVerID), "")
 		if err != nil {
 			return internalApplicationExecution{}, err
 		}
@@ -1097,11 +1097,11 @@ func (h *Handler) executeSavePipeline(
 			}
 		} else {
 			snapEntityID = entityIDPtr(appIDPtr)
-			snapVersionID = verIDPtr
+			snapVersionID = entityVersionPtr(verIDPtr)
 		}
 	} else if appIDPtr != nil {
 		snapEntityID = entityIDPtr(appIDPtr)
-		snapVersionID = verIDPtr
+		snapVersionID = entityVersionPtr(verIDPtr)
 	}
 
 	// Pre-mutation atomic CAS on draft session serializes concurrent save_pipeline calls on expected_revision.
@@ -1482,7 +1482,7 @@ func (h *Handler) executeRunPipeline(
 		})
 	}
 
-	snap, status, err := h.readBuilderState(ctx, projectID, actorID, "pipeline", appID, objectids.ApplicationVersionIDFromInt64(verID), "")
+	snap, status, err := h.readBuilderState(ctx, projectID, actorID, "pipeline", appID, entityVersionIDFromInt64(verID), "")
 	if err != nil {
 		return internalApplicationExecution{}, err
 	}

@@ -277,3 +277,24 @@ func TestReportJournalsKeysBeforeWritingObjects(t *testing.T) {
 		t.Fatalf("events:\n%s", strings.Join(events, "\n"))
 	}
 }
+
+// The chain hashes the canonical bytes, so a typed id must be written as the
+// number it has always been: rows hashed before ids were typed still verify.
+func TestCanonicalWritesIDsAsNumbers(t *testing.T) {
+	r := sample(KindModelCall)
+	r.ProjectID = objectids.ProjectIDFromInt64(7)
+	app := objectids.ApplicationIDFromInt64(42)
+	r.ApplicationID = &app
+	got, err := Canonical(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(got, []byte(`"project_id":7,"application_id":42,`)) {
+		t.Fatalf("ids are not plain numbers: %s", got)
+	}
+	r.ApplicationID = nil
+	got, _ = Canonical(r)
+	if !bytes.Contains(got, []byte(`"project_id":7,"application_id":null,`)) {
+		t.Fatalf("a missing application id is not null: %s", got)
+	}
+}

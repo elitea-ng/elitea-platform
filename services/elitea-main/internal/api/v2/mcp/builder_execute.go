@@ -794,7 +794,7 @@ func (h *Handler) executeBuilderRead(ctx context.Context, projectID objectids.Pr
 		return internalNotificationBadRequest("file_path is only supported when entity_type is skill")
 	}
 
-	snapshot, status, err := h.readBuilderState(ctx, projectID, actorID, entityType, entityID, objectids.ApplicationVersionIDFromInt64(versionID), opName)
+	snapshot, status, err := h.readBuilderState(ctx, projectID, actorID, entityType, entityID, entityVersionIDFromInt64(versionID), opName)
 	if err != nil {
 		return internalApplicationExecution{}, err
 	}
@@ -846,7 +846,7 @@ func (h *Handler) executeBuilderRead(ctx context.Context, projectID objectids.Pr
 
 type builderStateSnapshot struct {
 	EntityID      *int64
-	VersionID     *objectids.ApplicationVersionID
+	VersionID     *entityVersionID
 	VersionStatus string
 	State         map[string]any
 	Revision      string
@@ -858,7 +858,7 @@ func (h *Handler) readBuilderState(
 	ctx context.Context,
 	projectID objectids.ProjectID, actorID int64,
 	entityType string,
-	entityID int64, versionID objectids.ApplicationVersionID,
+	entityID int64, versionID entityVersionID,
 	operationID string,
 ) (builderStateSnapshot, int, error) {
 	switch entityType {
@@ -886,7 +886,7 @@ func (h *Handler) readBuilderState(
 		resolvedVerID := versionID
 		if resolvedVerID <= 0 && verMap != nil {
 			if vid, ok := integerArg(verMap["id"]); ok {
-				resolvedVerID = objectids.ApplicationVersionIDFromInt64(vid)
+				resolvedVerID = entityVersionIDFromInt64(vid)
 			}
 		} else if versionID > 0 && verMap != nil {
 			if vid, ok := integerArg(verMap["id"]); !ok || vid != versionID.Int64() {
@@ -924,7 +924,7 @@ func (h *Handler) readBuilderState(
 		if err != nil {
 			return builderStateSnapshot{}, 0, err
 		}
-		var vidPtr *objectids.ApplicationVersionID
+		var vidPtr *entityVersionID
 		if resolvedVerID > 0 {
 			vidPtr = &resolvedVerID
 		}
@@ -967,7 +967,7 @@ func (h *Handler) readBuilderState(
 			}
 			if resolvedVerID <= 0 {
 				if vid, ok := parsePositiveIDArg(verMap["id"]); ok {
-					resolvedVerID = objectids.ApplicationVersionIDFromInt64(vid)
+					resolvedVerID = entityVersionIDFromInt64(vid)
 				}
 			}
 		}
@@ -983,9 +983,9 @@ func (h *Handler) readBuilderState(
 		}
 		if resolvedVerID <= 0 {
 			if vid, ok := parsePositiveIDArg(skillMap["version_id"]); ok {
-				resolvedVerID = objectids.ApplicationVersionIDFromInt64(vid)
+				resolvedVerID = entityVersionIDFromInt64(vid)
 			} else if vid, ok := parsePositiveIDArg(skillMap["default_version_id"]); ok {
-				resolvedVerID = objectids.ApplicationVersionIDFromInt64(vid)
+				resolvedVerID = entityVersionIDFromInt64(vid)
 			}
 		}
 		verStatus := ""
@@ -1035,7 +1035,7 @@ func (h *Handler) readBuilderState(
 		if err != nil {
 			return builderStateSnapshot{}, 0, err
 		}
-		var vidPtr *objectids.ApplicationVersionID
+		var vidPtr *entityVersionID
 		if resolvedVerID > 0 {
 			vidPtr = &resolvedVerID
 		}
@@ -1193,7 +1193,7 @@ func (h *Handler) executeBuilderPropose(ctx context.Context, projectID objectids
 		rawSHA       string
 		destructive  bool
 		eidPtr       *int64
-		vidPtr       *objectids.ApplicationVersionID
+		vidPtr       *entityVersionID
 		skillFileOps builderSkillFileOps
 	)
 
@@ -1264,7 +1264,7 @@ func (h *Handler) executeBuilderPropose(ctx context.Context, projectID objectids
 			if entityType != "project_context" && entityID <= 0 {
 				return internalNotificationBadRequest("entity_id is required for update")
 			}
-			snap, status, err := h.readBuilderState(ctx, projectID, actorID, entityType, entityID, objectids.ApplicationVersionIDFromInt64(versionID), "")
+			snap, status, err := h.readBuilderState(ctx, projectID, actorID, entityType, entityID, entityVersionIDFromInt64(versionID), "")
 			if err != nil {
 				return internalApplicationExecution{}, err
 			}
@@ -1340,7 +1340,7 @@ func (h *Handler) executeBuilderPropose(ctx context.Context, projectID objectids
 				return internalNotificationBadRequest("entity_id is required for delete")
 			}
 			if entityType != "project_context" {
-				snap, status, err := h.readBuilderState(ctx, projectID, actorID, entityType, entityID, objectids.ApplicationVersionIDFromInt64(versionID), "")
+				snap, status, err := h.readBuilderState(ctx, projectID, actorID, entityType, entityID, entityVersionIDFromInt64(versionID), "")
 				if err != nil {
 					return internalApplicationExecution{}, err
 				}
@@ -1449,7 +1449,7 @@ func (h *Handler) validateBuilderLimitsAndComposition(
 	ctx context.Context,
 	projectID objectids.ProjectID,
 	entityType string,
-	entityID *int64, versionID *objectids.ApplicationVersionID,
+	entityID *int64, versionID *entityVersionID,
 	entityName string,
 	after map[string]any,
 ) string {
@@ -1488,7 +1488,7 @@ func (h *Handler) validateBuilderLimitsAndComposition(
 				tx, err := h.pool.Begin(ctx)
 				if err == nil {
 					defer func() { _ = tx.Rollback(ctx) }()
-					checkErr := repos.CheckVersionComposition(ctx, tx, schema, objectids.ApplicationIDFromInt64(*entityID), (*versionID), agentType, instr, true)
+					checkErr := repos.CheckVersionComposition(ctx, tx, schema, objectids.ApplicationIDFromInt64(*entityID), objectids.ApplicationVersionIDFromInt64(versionID.Int64()), agentType, instr, true)
 					if checkErr != nil {
 						return checkErr.Error()
 					}
@@ -1605,7 +1605,7 @@ func (h *Handler) executeBuilderApply(r *http.Request, projectID objectids.Proje
 			verID = (*preview.VersionID).Int64()
 		}
 		expectedRev, _ := canonicalRevisionSHA256(RedactSecretFields(beforeMap))
-		snap, status, err := h.readBuilderState(ctx, projectID, actorID, preview.EntityType, targetEntityID, objectids.ApplicationVersionIDFromInt64(verID), "")
+		snap, status, err := h.readBuilderState(ctx, projectID, actorID, preview.EntityType, targetEntityID, entityVersionIDFromInt64(verID), "")
 		if err != nil {
 			return internalApplicationExecution{}, err
 		}

@@ -628,8 +628,8 @@ func buildCurrentProjectSkillSnapshot(
 		_ = json.Unmarshal(skill.IconMeta, &iconMeta)
 	}
 	snapshot := map[string]any{
-		"skill_id":         skill.SkillID,
-		"skill_version_id": skill.BaseVersionID,
+		"skill_id":         skill.SkillID.Int64(),
+		"skill_version_id": skill.BaseVersionID.Int64(),
 		"name":             skill.Name,
 		"version_name":     "base",
 		"description":      skill.Description,
@@ -651,7 +651,7 @@ func buildCurrentProjectSkillSnapshot(
 		snapshot["author_is_actor"] = actorUserID > 0 && skill.AuthorID == actorUserID
 	}
 	if skill.PublisherProjectID > 0 {
-		snapshot["publisher_project_id"] = skill.PublisherProjectID
+		snapshot["publisher_project_id"] = skill.PublisherProjectID.Int64()
 	}
 	if skill.ManifestSHA256 != "" {
 		snapshot["manifest_sha256"] = skill.ManifestSHA256
@@ -985,6 +985,9 @@ func int64Value(value any) (int64, bool) {
 	case json.Number:
 		parsed, err := typed.Int64()
 		return parsed, err == nil
+	case interface{ Int64() int64 }:
+		// A typed object id (objectids) that a caller put in the map.
+		return typed.Int64(), true
 	default:
 		return 0, false
 	}
