@@ -140,27 +140,46 @@ mod merge_contract_tests {
             scan_message(&[0x0a, 0x00, 0x0a, 0x00], Schema::SecurityContext),
             Err(super::ProtocolError::InvalidInput(_))
         ));
-        // The application 32-33 are varints; 18-31 are reserved, so unknown
-        // to this revision.
+        // The tenant project 35, the application 36 and its version 37 are
+        // GUID text; 18-31 are reserved, so unknown to this revision.
         assert!(
             scan_message(
-                &[0x80, 0x02, 0x03, 0x88, 0x02, 0x04],
+                &[0x9a, 0x02, 0x00, 0xa2, 0x02, 0x00, 0xaa, 0x02, 0x00],
                 Schema::SecurityContext
             )
             .is_ok()
         );
+        // The old numbers (tenant project 5, application 32 and version 33,
+        // varints) are reserved: a context that still sends one is refused.
+        for old in [
+            &[0x28, 0x05][..],
+            &[0x80, 0x02, 0x03][..],
+            &[0x88, 0x02, 0x04][..],
+        ] {
+            assert!(matches!(
+                scan_message(old, Schema::SecurityContext),
+                Err(super::ProtocolError::IncompatibleVersion(_))
+            ));
+        }
         assert!(matches!(
             scan_message(&[0x92, 0x01, 0x00], Schema::SecurityContext),
             Err(super::ProtocolError::IncompatibleVersion(_))
         ));
-        // A frozen reference holds 1-5; an unknown field 6 is refused.
+        // A frozen reference holds the toolkit's GUID text 16 and 2-5; an
+        // unknown field 6 is refused, and so is the old numeric toolkit 1.
         assert!(
             scan_message(
-                &[0x08, 0x15, 0x12, 0x00, 0x1a, 0x00, 0x20, 0x02, 0x2a, 0x00],
+                &[
+                    0x82, 0x01, 0x00, 0x12, 0x00, 0x1a, 0x00, 0x20, 0x02, 0x2a, 0x00
+                ],
                 Schema::GovernedCredentialReference
             )
             .is_ok()
         );
+        assert!(matches!(
+            scan_message(&[0x08, 0x15], Schema::GovernedCredentialReference),
+            Err(super::ProtocolError::IncompatibleVersion(_))
+        ));
         assert!(matches!(
             scan_message(&[0x32, 0x00], Schema::GovernedCredentialReference),
             Err(super::ProtocolError::IncompatibleVersion(_))
@@ -184,30 +203,42 @@ mod merge_contract_tests {
 
     #[test]
     fn the_delegation_policy_holds_the_approved_grants_the_root_and_the_switch() {
-        // grants 21 (repeated, length), root_application_id 22 and
-        // grants_enforced 23 (varints); 24 is reserved.
+        // grants 21 (repeated, length), root_application_id 31 (GUID text)
+        // and grants_enforced 23 (varint); 24 is reserved.
         let policy = scan_message(
             &[
-                0xaa, 0x01, 0x02, 0x08, 0x01, 0xb0, 0x01, 0x07, 0xb8, 0x01, 0x01,
+                0xaa, 0x01, 0x02, 0x08, 0x01, 0xfa, 0x01, 0x00, 0xb8, 0x01, 0x01,
             ],
             Schema::WorkerDelegationPolicy,
         )
         .unwrap();
         assert_eq!(policy.repeated_field(21).len(), 1);
+        // The old numeric root application 22 is reserved.
+        assert!(matches!(
+            scan_message(&[0xb0, 0x01, 0x07], Schema::WorkerDelegationPolicy),
+            Err(super::ProtocolError::IncompatibleVersion(_))
+        ));
         assert!(matches!(
             scan_message(&[0xc0, 0x01, 0x00], Schema::WorkerDelegationPolicy),
             Err(super::ProtocolError::IncompatibleVersion(_))
         ));
-        // A grant: caller 1, callee 2, kind 3, id 4, digest 5, set 6; 7 is reserved.
+        // A grant: kind 3, id 4, digest 5, set 6, caller 11 and callee 12 (GUID
+        // text); 7 is reserved, and so are the old numeric caller 1 and callee 2.
         assert!(
             scan_message(
                 &[
-                    0x08, 0x01, 0x10, 0x02, 0x1a, 0x01, b'k', 0x20, 0x04, 0x2a, 0x00, 0x32, 0x00
+                    0x5a, 0x00, 0x62, 0x00, 0x1a, 0x01, b'k', 0x20, 0x04, 0x2a, 0x00, 0x32, 0x00
                 ],
                 Schema::WorkerDelegationGrant
             )
             .is_ok()
         );
+        for old in [&[0x08, 0x01][..], &[0x10, 0x02][..]] {
+            assert!(matches!(
+                scan_message(old, Schema::WorkerDelegationGrant),
+                Err(super::ProtocolError::IncompatibleVersion(_))
+            ));
+        }
         assert!(matches!(
             scan_message(&[0x3a, 0x00], Schema::WorkerDelegationGrant),
             Err(super::ProtocolError::IncompatibleVersion(_))
@@ -232,14 +263,19 @@ mod merge_contract_tests {
             scan_message(&[0x32, 0x00], Schema::WorkerPrincipalBound),
             Err(super::ProtocolError::IncompatibleVersion(_))
         ));
-        // A toolkit: id 1, all_tools 2, tool names 3; field 4 is unknown.
+        // A toolkit: all_tools 2, tool names 3, id 8 (GUID text); field 4 is
+        // unknown, and so is the old numeric id 1.
         assert!(
             scan_message(
-                &[0x08, 0x07, 0x10, 0x00, 0x1a, 0x01, b't'],
+                &[0x42, 0x00, 0x10, 0x00, 0x1a, 0x01, b't'],
                 Schema::WorkerPrincipalToolkit
             )
             .is_ok()
         );
+        assert!(matches!(
+            scan_message(&[0x08, 0x07], Schema::WorkerPrincipalToolkit),
+            Err(super::ProtocolError::IncompatibleVersion(_))
+        ));
         assert!(matches!(
             scan_message(&[0x22, 0x00], Schema::WorkerPrincipalToolkit),
             Err(super::ProtocolError::IncompatibleVersion(_))
@@ -587,14 +623,16 @@ const fn field_rule(schema: Schema, field: u32) -> Option<FieldRule> {
     match schema {
         #[cfg(feature = "sandbox-supervisor")]
         Schema::SandboxGrant => match field {
-            1 | 3 | 9..=11 | 32 => Some(varint()),
-            2 | 4..=8 | 33 | 34 => Some(length()),
+            1 | 9..=11 | 32 => Some(varint()),
+            // 35 is the project's GUID text; 3, its old number, is reserved.
+            2 | 4..=8 | 33..=35 => Some(length()),
             _ => None,
         },
         #[cfg(feature = "sandbox-supervisor")]
         Schema::CompiledSnapshotGrant => match field {
-            1 | 3 | 9..=11 | 34 | 41 => Some(varint()),
-            2 | 4..=8 | 35..=40 | 42 => Some(length()),
+            1 | 9..=11 | 34 | 41 => Some(varint()),
+            // 64 is the project's GUID text; 3, its old number, is reserved.
+            2 | 4..=8 | 35..=40 | 42 | 64 => Some(length()),
             _ => None,
         },
         #[cfg(feature = "sandbox-supervisor")]
@@ -721,13 +759,15 @@ const fn egress_policy_rule(field: u32) -> Option<FieldRule> {
 /// (#2157).
 const fn delegation_policy_rule(field: u32) -> Option<FieldRule> {
     match field {
-        1 | 2 | 22 | 23 => Some(varint()),
+        1 | 2 | 23 => Some(varint()),
         3 | 21 => Some(FieldRule {
             wire_type: 2,
             oneof: None,
             repeated: true,
         }),
-        11 => Some(length()),
+        // The principal bound 11 and the root application's GUID text 31 (the
+        // old number 22 is reserved).
+        11 | 31 => Some(length()),
         _ => None,
     }
 }
@@ -737,8 +777,10 @@ const fn delegation_policy_rule(field: u32) -> Option<FieldRule> {
 /// grant set 6 (length-delimited). 7 to 10 are reserved.
 const fn delegation_grant_rule(field: u32) -> Option<FieldRule> {
     match field {
-        1 | 2 | 4 => Some(varint()),
-        3 | 5 | 6 => Some(length()),
+        4 => Some(varint()),
+        // The caller 11 and callee 12 are GUID text (the old numbers 1 and 2
+        // are reserved).
+        3 | 5 | 6 | 11 | 12 => Some(length()),
         _ => None,
     }
 }
@@ -754,12 +796,14 @@ const fn principal_bound_rule(schema: Schema, field: u32) -> Option<FieldRule> {
         repeated: true,
     };
     match (schema, field) {
-        (Schema::WorkerPrincipalBound, 1 | 3) | (Schema::WorkerPrincipalToolkit, 1 | 2) => {
+        (Schema::WorkerPrincipalBound, 1 | 3) | (Schema::WorkerPrincipalToolkit, 2) => {
             Some(varint())
         }
         (Schema::WorkerPrincipalBound, 2 | 4 | 5) | (Schema::WorkerPrincipalToolkit, 3) => {
             Some(repeated)
         }
+        // The toolkit's GUID text; its old number 1 is reserved.
+        (Schema::WorkerPrincipalToolkit, 8) => Some(length()),
         _ => None,
     }
 }
@@ -839,16 +883,22 @@ const fn output_contracts_rule(field: u32) -> Option<FieldRule> {
 const fn security_context_rule(schema: Schema, field: u32) -> Option<FieldRule> {
     match (schema, field) {
         // content_entry_id 1, digest 2 (DigestV1), schema_revision 3.
-        // ExecutionSecurityContextV1: the epochs, the tenant, the issue time
-        // and the application 32-33 are varints; the actor chain 15 and the
-        // credential references 34 (#1119) are the repeated fields. 18-31
-        // are reserved.
+        // ExecutionSecurityContextV1: the epochs and the issue time are
+        // varints; the tenant project 35 and the application and its version
+        // 36-37 are GUID text (their old numbers 5, 32 and 33 are reserved);
+        // the actor chain 15 and the credential references 34 (#1119) are the
+        // repeated fields. 18-31 are reserved. A governed credential
+        // reference names its toolkit by GUID text, 16 (the old number 1 is
+        // reserved).
         (Schema::SecurityContextReference, 1..=3)
         | (Schema::CallerContext | Schema::ActorLink, 1..=2)
-        | (Schema::GovernedCredentialReference, 2 | 3 | 5)
-        | (Schema::SecurityContext, 1..=4 | 6 | 7 | 9 | 11 | 13 | 14 | 17) => Some(length()),
-        (Schema::SecurityContext, 5 | 8 | 10 | 12 | 16 | 32 | 33)
-        | (Schema::GovernedCredentialReference, 1 | 4) => Some(varint()),
+        | (Schema::GovernedCredentialReference, 2 | 3 | 5 | 16)
+        | (Schema::SecurityContext, 1..=4 | 6 | 7 | 9 | 11 | 13 | 14 | 17 | 35..=37) => {
+            Some(length())
+        }
+        (Schema::SecurityContext, 8 | 10 | 12 | 16) | (Schema::GovernedCredentialReference, 4) => {
+            Some(varint())
+        }
         (Schema::SecurityContext, 15 | 34) => Some(FieldRule {
             wire_type: 2,
             oneof: None,

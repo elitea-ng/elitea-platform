@@ -147,9 +147,12 @@ fn a_root_node_journal_keeps_its_identity_and_a_child_visit_changes_it() {
     assert_ne!(visited, other);
 }
 
-/// The identity main's root journals have (computed before FU-248).
+/// The identity a root journal has: SHA-256 over the journal domain and the
+/// length-prefixed scope, with the two project ids as their canonical GUID text
+/// (`00000000-0000-0000-0000-000000000001`). Before the GUID move they were
+/// 4-byte big-endian numbers, which gave `0e7d4375...` for the same writer.
 const PINNED_ROOT_JOURNAL_ID: &str =
-    "0e7d43752e08d145b1c6190933615269fe35380fe436de76e3e168e5a861917d";
+    "d23c5ff1a12d0233ff39b372512815d76f40bbec61a5240b84e6c06a70154909";
 
 /// FU-248: a child thread's journal opens only with its visit, and the run
 /// root's only without one. There is no unscoped fallback either way.

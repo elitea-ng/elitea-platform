@@ -95,10 +95,14 @@ transition: END
 /// Main's Map child threads for this fixture, captured from main's
 /// `map_child_thread_id` (`state/postgres_checkpointer/map_children.rs`)
 /// before that function was deleted with the old Map path (T-2A3 commit 6).
+/// The two project ids of the writer are hashed as their canonical GUID text
+/// (`00000000-0000-0000-0000-000000000007` and `...008`); before the GUID move
+/// they were 4-byte big-endian numbers, which gave `m1:V9KNIZ94kn...`,
+/// `m1:bMN-UGLwU6...` and `m1:dQAaGRsi0B...` for the same three items.
 const MAIN_MAP_CHILD_IDS: [&str; 3] = [
-    "m1:V9KNIZ94knM1hI84jjLtU81ED2Ygrj1ckL411hO_DC8",
-    "m1:bMN-UGLwU6pfF7LKL0jO9Vk1fPxi_dxeIKeUJGRubaI",
-    "m1:dQAaGRsi0Bm0VqbydTEylnCKyqlwO799P5NT2XhlLEw",
+    "m1:f2LJ_Hooz5YwvXM8frfCE6a2ciTFD44OfP4kBRbLKtM",
+    "m1:AQucB4MX8HZ2mEQfPtxbbQoCo60_7oz-NXTKvdHGjeo",
+    "m1:fV5JPyDEXtW2fL8-xgQ8IH-asojglJg86d6q-Xtupy4",
 ];
 
 /// Every item derives main's child thread through the shared adapter's

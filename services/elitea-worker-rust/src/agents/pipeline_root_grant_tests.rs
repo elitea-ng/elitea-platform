@@ -785,7 +785,12 @@ async fn the_delegation_depth_cap_is_unchanged() {
 /// the pipeline ceiling is ever taken from it again.
 #[test]
 fn an_already_allowed_child_keeps_its_effective_grant_digest() {
-    const GOLDEN: &str = "5523de3c6dbfd1fc0031ae0536be3e77a181c338e5edf0a440fa355e1077901c";
+    // SHA-256 over the canonical grant set: one toolkit keyed
+    // `toolkit:00000000-0000-0000-0000-000000000092` (before the GUID move the
+    // key was `toolkit:92`, which gave `5523de3c...`), the tools echo,
+    // get_issues and reverse, no credential, no data classes, and the one host
+    // `mcp.example.invalid`.
+    const GOLDEN: &str = "21e5bcc2b200eee256b92154597d98f073288787078636d83c90be671a79ebda";
     let root = [mcp_toolkit(), mcp_toolkit_at(93, "unused", UNUSED_URL)];
     let policy = Arc::new(enforcing_policy(4));
     let full = DelegationScope::root(Arc::clone(&policy), GrantSet::from_tools(&root));
