@@ -3,6 +3,7 @@ package agentexecution
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 )
 
@@ -29,7 +30,7 @@ func TestCurrentAgentCancellationServicePreservesOutcomes(t *testing.T) {
 		t.Fatal(err)
 	}
 	request := CurrentAgentCancelRequest{
-		ProjectID: 2, ActorUserID: 7,
+		ProjectID: objectids.ProjectIDFromTestNumber(2), ActorUserID: 7,
 		ResponseMessageID: "10000000-0000-4000-8000-000000000021",
 	}
 	outcome, err := service.Cancel(t.Context(), request)
@@ -52,7 +53,7 @@ func TestCurrentAgentCancellationServiceValidatesAndMapsFailures(t *testing.T) {
 	}
 	store.err = ErrCurrentAgentCancelNotAllowed
 	request := CurrentAgentCancelRequest{
-		ProjectID: 2, ActorUserID: 7,
+		ProjectID: objectids.ProjectIDFromTestNumber(2), ActorUserID: 7,
 		ResponseMessageID: "10000000-0000-4000-8000-000000000022",
 	}
 	if _, err := service.Cancel(t.Context(), request); !errors.Is(err, ErrCurrentAgentCancelNotAllowed) {

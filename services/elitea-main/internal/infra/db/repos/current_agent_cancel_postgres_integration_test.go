@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -88,7 +89,7 @@ WHERE uuid = $1`,
 				t.Fatal(err)
 			}
 			defer func() { _ = tx.Rollback(context.Background()) }()
-			if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+			if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 				t.Fatal(err)
 			}
 			queries := sqlcgen.New(tx)
@@ -127,7 +128,7 @@ WHERE uuid = $1`,
 			outcome, err := repository.CancelCurrentAgent(
 				t.Context(),
 				agentexecutionapp.CurrentAgentCancelRequest{
-					ProjectID:         1,
+					ProjectID:         objectids.ProjectIDFromTestNumber(1),
 					ActorUserID:       11,
 					ResponseMessageID: uuid.UUID(responseMessageID.Bytes).String(),
 				},
@@ -174,7 +175,7 @@ func TestPostgresCurrentAgentCancelRejectsSettledExecutionWithoutPauseProjection
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	queries := sqlcgen.New(tx)
@@ -222,7 +223,7 @@ WHERE uuid = $1`, responseMessageID); err != nil {
 	_, err = repository.CancelCurrentAgent(
 		t.Context(),
 		agentexecutionapp.CurrentAgentCancelRequest{
-			ProjectID:         1,
+			ProjectID:         objectids.ProjectIDFromTestNumber(1),
 			ActorUserID:       11,
 			ResponseMessageID: uuid.UUID(responseMessageID.Bytes).String(),
 		},
@@ -345,7 +346,7 @@ func TestPostgresCurrentAgentCancelIsIdempotentAndSurvivesSettlement(t *testing.
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	responseMessageID := insertPostgresCurrentApplicationTurn(
@@ -372,7 +373,7 @@ func TestPostgresCurrentAgentCancelIsIdempotentAndSurvivesSettlement(t *testing.
 	}
 	cancel := func(actor int64) (agentexecutionapp.CurrentAgentCancelOutcome, error) {
 		return repository.CancelCurrentAgent(t.Context(), agentexecutionapp.CurrentAgentCancelRequest{
-			ProjectID:         1,
+			ProjectID:         objectids.ProjectIDFromTestNumber(1),
 			ActorUserID:       actor,
 			ResponseMessageID: uuid.UUID(responseMessageID.Bytes).String(),
 		})
@@ -430,7 +431,7 @@ func TestPostgresCurrentAgentCancelReplayAcceptsConversationAuthor(t *testing.T)
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	responseMessageID := insertPostgresCurrentApplicationTurn(
@@ -470,7 +471,7 @@ UPDATE chat_conversations SET author_id = $1 WHERE uuid = $2::uuid`,
 	}
 	cancel := func(actor int64) (agentexecutionapp.CurrentAgentCancelOutcome, error) {
 		return repository.CancelCurrentAgent(t.Context(), agentexecutionapp.CurrentAgentCancelRequest{
-			ProjectID:         1,
+			ProjectID:         objectids.ProjectIDFromTestNumber(1),
 			ActorUserID:       actor,
 			ResponseMessageID: uuid.UUID(responseMessageID.Bytes).String(),
 		})
@@ -526,7 +527,7 @@ func TestPostgresCurrentAgentCancelConcurrentStopsOfAnEmptyTurnBothAnswer204(t *
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	responseMessageID := insertPostgresCurrentApplicationTurn(
@@ -576,7 +577,7 @@ FOR UPDATE`, executionID); err != nil {
 	for range 2 {
 		go func() {
 			outcome, err := repository.CancelCurrentAgent(t.Context(), agentexecutionapp.CurrentAgentCancelRequest{
-				ProjectID:         1,
+				ProjectID:         objectids.ProjectIDFromTestNumber(1),
 				ActorUserID:       11,
 				ResponseMessageID: uuid.UUID(responseMessageID.Bytes).String(),
 			})
@@ -660,7 +661,7 @@ func TestPostgresCurrentAgentCancelReplayAdmitsTheQuestionAuthorOfARegeneration(
 			t.Fatal(err)
 		}
 		defer func() { _ = tx.Rollback(context.Background()) }()
-		if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+		if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 			t.Fatal(err)
 		}
 		questionID := "20000000-0000-4000-8000-000000000" + suffix
@@ -702,7 +703,7 @@ UPDATE chat_conversations SET author_id = $1 WHERE uuid = $2::uuid`,
 	}
 	cancel := func(responseMessageID pgtype.UUID, actor int64) (agentexecutionapp.CurrentAgentCancelOutcome, error) {
 		return repository.CancelCurrentAgent(t.Context(), agentexecutionapp.CurrentAgentCancelRequest{
-			ProjectID:         1,
+			ProjectID:         objectids.ProjectIDFromTestNumber(1),
 			ActorUserID:       actor,
 			ResponseMessageID: uuid.UUID(responseMessageID.Bytes).String(),
 		})
@@ -756,7 +757,7 @@ func TestPostgresCurrentAgentStopSettlesAKeptAnswerAsNotAnError(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	responseMessageID := insertPostgresCurrentApplicationTurn(
@@ -806,7 +807,7 @@ FROM p_1.chat_message_group WHERE uuid = $1`, responseMessageID).Scan(&isStreami
 		t.Fatal(err)
 	}
 	outcome, err := repository.CancelCurrentAgent(t.Context(), agentexecutionapp.CurrentAgentCancelRequest{
-		ProjectID:         1,
+		ProjectID:         objectids.ProjectIDFromTestNumber(1),
 		ActorUserID:       11,
 		ResponseMessageID: uuid.UUID(responseMessageID.Bytes).String(),
 	})
@@ -832,7 +833,7 @@ WHERE execution_id = $2`, currentAgentStopConversationID, executionID); err != n
 		t.Fatal(err)
 	}
 	if err := persistCurrentAgentRuntimeTerminal(
-		t.Context(), pgxExecutor{queryer: pool}, 1, executiondomain.AgentApplicationCapability,
+		t.Context(), pgxExecutor{queryer: pool}, objectids.ProjectIDFromTestNumber(1), executiondomain.AgentApplicationCapability,
 		outputRecord{ExecutionID: executionID, Generation: 1}, "CANCELLED", "Execution was cancelled.",
 	); err != nil {
 		t.Fatal(err)
@@ -865,7 +866,7 @@ func TestPostgresCurrentAgentStopOfARegenerationBeforeOutputKeepsTheTurn(t *test
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	queries := sqlcgen.New(tx)
@@ -876,11 +877,11 @@ func TestPostgresCurrentAgentStopOfARegenerationBeforeOutputKeepsTheTurn(t *test
 	completePostgresCurrentApplicationTurn(t, tx, responseMessageID, "the original answer")
 	if _, err := queries.ResetCurrentAgentResponse(t.Context(), sqlcgen.ResetCurrentAgentResponseParams{
 		ActorUserID: 11, TargetParticipantID: 21,
-		ConversationUuid: mustCurrentPGUUID(t, conversationUUID), QuestionID: mustCurrentPGUUID(t, questionID),
+		ConversationID: objectids.ConversationID(mustCurrentPGUUID(t, conversationUUID).Bytes), QuestionID: mustCurrentPGUUID(t, questionID),
 		ResponseMessageID: responseMessageID, RegenerationKind: "application",
-		ApplicationID: 31, ApplicationVersionID: 41,
+		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		ExecutionGeneration: regenerationID, ExecutionID: executionID,
-		ProjectID: 1,
+		ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -898,7 +899,7 @@ func TestPostgresCurrentAgentStopOfARegenerationBeforeOutputKeepsTheTurn(t *test
 	}
 	cancel := func() (agentexecutionapp.CurrentAgentCancelOutcome, error) {
 		return repository.CancelCurrentAgent(t.Context(), agentexecutionapp.CurrentAgentCancelRequest{
-			ProjectID:         1,
+			ProjectID:         objectids.ProjectIDFromTestNumber(1),
 			ActorUserID:       11,
 			ResponseMessageID: uuid.UUID(responseMessageID.Bytes).String(),
 		})

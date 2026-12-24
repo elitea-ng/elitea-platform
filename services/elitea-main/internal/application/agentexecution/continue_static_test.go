@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
@@ -21,7 +22,7 @@ func staticInputFixture(t *testing.T) (*CurrentPipelineStaticPause, *runtimev1.A
 	generation := "9fba0a08-5049-42bb-9019-c2f3df686010"
 	thread := "thread-current-1"
 	input := &runtimev1.AgentExecutionInputV1{SchemaRevision: "elitea.runtime.agent-execution-input.v1", ConversationId: &conversation, ExecutionGeneration: &generation, ThreadId: &thread,
-		Application: []byte(`{"id":31,"version_id":41,"variables":[],"version_details":{"id":41,"application_id":31,"agent_type":"pipeline","instructions":"interrupt_before: [tick]\nstate:\n  count: {type: int, value: 0}\nentry_point: tick\nnodes:\n  - id: tick\n    type: state_modifier\n    template: '{{ count + 1 }}'\n    input: [count]\n    output: [count]\n    transition: END","llm_settings":{"model_name":"test","model_project_id":7,"openai_compatible":false},"meta":{},"tools":[]}}`),
+		Application: []byte(`{"id":31,"version_id":"00000000-0000-0000-0000-000000000041","variables":[],"version_details":{"id":41,"application_id":"00000000-0000-0000-0000-000000000031","agent_type":"pipeline","instructions":"interrupt_before: [tick]\nstate:\n  count: {type: int, value: 0}\nentry_point: tick\nnodes:\n  - id: tick\n    type: state_modifier\n    template: '{{ count + 1 }}'\n    input: [count]\n    output: [count]\n    transition: END","llm_settings":{"model_name":"test","model_project_id":"00000000-0000-0000-0000-000000000007","openai_compatible":false},"meta":{},"tools":[]}}`),
 		UserInput:   []byte(`"original task"`), InternalTools: []byte(`[]`), Meta: []byte(`{}`), ChatHistory: []byte(`[]`), HitlDecisions: []byte(`[]`)}
 	encoded, err := proto.Marshal(input)
 	if err != nil {
@@ -78,7 +79,7 @@ func TestStaticInputRequiresTheOriginalDigestVersionAndExecution(t *testing.T) {
 	if _, err := DecodeCurrentStaticInput(encoded, digest[:], staticProofFixture(), input.GetConversationId(), "different-generation", input.GetThreadId()); err == nil {
 		t.Fatal("different generation accepted")
 	}
-	input.Application = []byte(`{"id":31,"version_id":42,"version_details":{"id":41,"application_id":31,"agent_type":"pipeline"}}`)
+	input.Application = []byte(`{"id":31,"version_id":"00000000-0000-0000-0000-000000000042","version_details":{"id":41,"application_id":"00000000-0000-0000-0000-000000000031","agent_type":"pipeline"}}`)
 	encoded, _ = proto.Marshal(input)
 	digest = sha256.Sum256(encoded)
 	if _, err := DecodeCurrentStaticInput(encoded, digest[:], staticProofFixture(), input.GetConversationId(), input.GetExecutionGeneration(), input.GetThreadId()); err == nil {
@@ -86,7 +87,7 @@ func TestStaticInputRequiresTheOriginalDigestVersionAndExecution(t *testing.T) {
 	}
 }
 func TestStaticRequestKeepsTextAndHITLActionsSeparate(t *testing.T) {
-	request := CurrentContinuationRequest{ProjectID: 7, ActorUserID: 11, ConversationUUID: "8bc66e50-46c4-4e2c-94ec-daec6c596ac0", ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a", Kind: CurrentContinuationStatic, StaticPauseID: staticProofFixture().PauseID, StaticInputText: "continue"}
+	request := CurrentContinuationRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ConversationUUID: "8bc66e50-46c4-4e2c-94ec-daec6c596ac0", ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a", Kind: CurrentContinuationStatic, StaticPauseID: staticProofFixture().PauseID, StaticInputText: "continue"}
 	if request.Validate() != nil {
 		t.Fatal("valid static request rejected")
 	}
@@ -114,7 +115,7 @@ func TestStaticContinuationReusesFrozenInputWithoutAHITLAction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	request := CurrentContinuationRequest{ProjectID: 7, ActorUserID: 11, ConversationUUID: input.GetConversationId(), ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a", Kind: CurrentContinuationStatic, StaticPauseID: pause.Proof.PauseID, StaticInputText: "go again"}
+	request := CurrentContinuationRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ConversationUUID: input.GetConversationId(), ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a", Kind: CurrentContinuationStatic, StaticPauseID: pause.Proof.PauseID, StaticInputText: "go again"}
 	outcome, err := service.ContinueCurrentAgent(context.Background(), request)
 	if err != nil || len(admissions.requests) != 1 {
 		t.Fatalf("err=%v admissions=%d", err, len(admissions.requests))
@@ -142,12 +143,12 @@ func TestStaticContinuationRejectsNewVersionAndDifferentOccurrenceBeforeAdmissio
 	resolver.continuationTarget = CurrentContinuationTarget{ContinuationKind: CurrentContinuationStatic, Kind: CurrentRegenerationApplication, TargetParticipantID: 21, QuestionID: "ee92ccbd-3312-4c72-b20b-fddf224e7c0e", UserInput: "original task", ThreadID: input.GetThreadId(), ExecutionGeneration: input.GetExecutionGeneration(), PipelineStaticPause: pause}
 	admissions := &currentApplicationAdmissionStub{}
 	service, _ := NewCurrentApplicationStartService(resolver, resolver, resolver, resolver, &currentAgentGuardrailStub{}, &currentApplicationVersionFreezerStub{}, admissions)
-	request := CurrentContinuationRequest{ProjectID: 7, ActorUserID: 11, ConversationUUID: input.GetConversationId(), ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a", Kind: CurrentContinuationStatic, StaticPauseID: pause.Proof.PauseID, StaticInputText: "continue"}
-	resolver.target.ApplicationVersionID = 42
+	request := CurrentContinuationRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ConversationUUID: input.GetConversationId(), ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a", Kind: CurrentContinuationStatic, StaticPauseID: pause.Proof.PauseID, StaticInputText: "continue"}
+	resolver.target.ApplicationVersionID = objectids.ApplicationVersionIDFromTestNumber(42)
 	if _, err := service.ContinueCurrentAgent(context.Background(), request); err == nil || len(admissions.requests) != 0 {
 		t.Fatal("changed version admitted")
 	}
-	resolver.target.ApplicationVersionID = 41
+	resolver.target.ApplicationVersionID = objectids.ApplicationVersionIDFromTestNumber(41)
 	request.StaticPauseID = "pipeline-static:sha256:" + strings.Repeat("d", 64)
 	if _, err := service.ContinueCurrentAgent(context.Background(), request); err == nil || len(admissions.requests) != 0 {
 		t.Fatal("different occurrence admitted")

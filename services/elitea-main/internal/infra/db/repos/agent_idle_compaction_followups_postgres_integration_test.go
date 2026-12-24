@@ -9,6 +9,7 @@ package repos
 import (
 	"bytes"
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"testing"
 	"time"
@@ -38,7 +39,7 @@ func governIdleHarness(t *testing.T, h *idleHarness) {
 	policy := testAgentDispatchPolicy()
 	policy.MaxOutstanding = 256
 	policy.CredentialProfile = profile.GovernedAdmission(revision)
-	jobs, err := NewAgentExecutionJobsRepository(h.pool, policy, 1)
+	jobs, err := NewAgentExecutionJobsRepository(h.pool, policy, objectids.ProjectIDFromTestNumber(1))
 	require.NoError(t, err)
 	factory, err := agentexecutionapp.NewInputBundleFactory(agentexecutionapp.InputProfile{
 		Classification: "tenant-confidential", RequiredGrantAudience: "elitea.runtime.input.read.v1",

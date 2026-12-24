@@ -2,6 +2,7 @@ package agentexecution
 
 import (
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
@@ -23,9 +24,9 @@ func nonHTTPPipelinesOutsideHTTPSnapshotGrammar() map[string]string {
 func TestCurrentPipelineStartWithoutHTTPNodesSkipsHTTPSnapshotGrammar(t *testing.T) {
 	for name, instructions := range nonHTTPPipelinesOutsideHTTPSnapshotGrammar() {
 		t.Run(name, func(t *testing.T) {
-			details, err := json.Marshal(map[string]any{"agent_type": "pipeline", "instructions": instructions, "llm_settings": map[string]any{"model_name": "test", "model_project_id": 7, "openai_compatible": false}, "meta": map[string]any{}, "tools": []any{}})
+			details, err := json.Marshal(map[string]any{"agent_type": "pipeline", "instructions": instructions, "llm_settings": map[string]any{"model_name": "test", "model_project_id": "00000000-0000-0000-0000-000000000007", "openai_compatible": false}, "meta": map[string]any{}, "tools": []any{}})
 			require.NoError(t, err)
-			input, err := currentApplicationInput(validCurrentApplicationStartRequest(), CurrentApplicationTarget{ApplicationID: 31, ApplicationVersionID: 41, Variables: json.RawMessage(`[]`), VersionDetails: details, ChatHistory: json.RawMessage(`[]`), InternalTools: json.RawMessage(`[]`)}, nil, nil, "", "")
+			input, err := currentApplicationInput(validCurrentApplicationStartRequest(), CurrentApplicationTarget{ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), Variables: json.RawMessage(`[]`), VersionDetails: details, ChatHistory: json.RawMessage(`[]`), InternalTools: json.RawMessage(`[]`)}, nil, nil, "", "")
 			require.NoError(t, err)
 			require.NotContains(t, string(input.GetApplication()), "http_action_snapshot")
 			require.Contains(t, string(input.GetApplication()), "state_modifier")
@@ -49,9 +50,9 @@ func TestCurrentPipelineStartRefusesTheSharedBoundsBeforeSourceCapture(t *testin
 		"bytes":                        {"nodes: []\n# " + strings.Repeat("x", pipelinelimits.MaxInstructionsBytes), pipelinelimits.ErrInstructionsTooLarge},
 	} {
 		t.Run(name, func(t *testing.T) {
-			raw, err := json.Marshal(map[string]any{"id": 41, "application_id": 31, "agent_type": "pipeline", "instructions": tc.instructions, "llm_settings": map[string]any{"model_name": "test", "model_project_id": 7, "openai_compatible": false}, "meta": map[string]any{}, "tools": []any{}, "skills": []any{}})
+			raw, err := json.Marshal(map[string]any{"id": 41, "application_id": "00000000-0000-0000-0000-000000000031", "agent_type": "pipeline", "instructions": tc.instructions, "llm_settings": map[string]any{"model_name": "test", "model_project_id": "00000000-0000-0000-0000-000000000007", "openai_compatible": false}, "meta": map[string]any{}, "tools": []any{}, "skills": []any{}})
 			require.NoError(t, err)
-			target := CurrentApplicationTarget{ApplicationID: 31, ApplicationVersionID: 41, Variables: json.RawMessage(`[]`), VersionDetails: raw, SourceVersionDetails: raw, ChatHistory: json.RawMessage(`[]`)}
+			target := CurrentApplicationTarget{ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), Variables: json.RawMessage(`[]`), VersionDetails: raw, SourceVersionDetails: raw, ChatHistory: json.RawMessage(`[]`)}
 			owner := &originalSourceOwnerFixture{}
 			service, admissions := sourceService(t, &currentApplicationResolverStub{target: target}, owner, &sourceRecordingFreezer{})
 			_, err = service.StartCurrentApplication(t.Context(), validCurrentApplicationStartRequest())
@@ -72,9 +73,9 @@ func TestCurrentPipelineStartOverTheSharedBoundsReturnsTheTypedLimitError(t *tes
 		"nodes": {"nodes:\n" + strings.Repeat("  - {id: n, type: llm}\n", pipelinelimits.MaxNodes+1), pipelinelimits.ErrTooManyNodes},
 	} {
 		t.Run(name, func(t *testing.T) {
-			details, err := json.Marshal(map[string]any{"agent_type": "pipeline", "instructions": tc.instructions, "llm_settings": map[string]any{"model_name": "test", "model_project_id": 7, "openai_compatible": false}, "meta": map[string]any{}, "tools": []any{}})
+			details, err := json.Marshal(map[string]any{"agent_type": "pipeline", "instructions": tc.instructions, "llm_settings": map[string]any{"model_name": "test", "model_project_id": "00000000-0000-0000-0000-000000000007", "openai_compatible": false}, "meta": map[string]any{}, "tools": []any{}})
 			require.NoError(t, err)
-			_, err = currentApplicationInput(validCurrentApplicationStartRequest(), CurrentApplicationTarget{ApplicationID: 31, ApplicationVersionID: 41, Variables: json.RawMessage(`[]`), VersionDetails: details, ChatHistory: json.RawMessage(`[]`), InternalTools: json.RawMessage(`[]`)}, nil, nil, "", "")
+			_, err = currentApplicationInput(validCurrentApplicationStartRequest(), CurrentApplicationTarget{ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), Variables: json.RawMessage(`[]`), VersionDetails: details, ChatHistory: json.RawMessage(`[]`), InternalTools: json.RawMessage(`[]`)}, nil, nil, "", "")
 			require.ErrorIs(t, err, tc.want)
 			require.ErrorIs(t, err, ErrUnsupportedCurrentAgentStart)
 		})
@@ -96,9 +97,9 @@ func TestCurrentPipelineStartNamesTheNodeTheRuntimeWouldRefuse(t *testing.T) {
 		"unattached mcp":          {"entry_point: fetch\nnodes:\n  - id: fetch\n    type: mcp\n    toolkit_name: github_mcp\n    tool: list_issues\n    transition: END\n", pipelinelimits.CodeToolkitNotAttached, []string{`Node "fetch"`, `"github_mcp"`, "Attach \"github_mcp\" under Tools → MCP"}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			details, err := json.Marshal(map[string]any{"agent_type": "pipeline", "instructions": tc.instructions, "llm_settings": map[string]any{"model_name": "test", "model_project_id": 7, "openai_compatible": false}, "meta": map[string]any{}, "tools": []any{}})
+			details, err := json.Marshal(map[string]any{"agent_type": "pipeline", "instructions": tc.instructions, "llm_settings": map[string]any{"model_name": "test", "model_project_id": "00000000-0000-0000-0000-000000000007", "openai_compatible": false}, "meta": map[string]any{}, "tools": []any{}})
 			require.NoError(t, err)
-			_, err = currentApplicationInput(validCurrentApplicationStartRequest(), CurrentApplicationTarget{ApplicationID: 31, ApplicationVersionID: 41, Variables: json.RawMessage(`[]`), VersionDetails: details, SourceVersionDetails: details, ChatHistory: json.RawMessage(`[]`), InternalTools: json.RawMessage(`[]`)}, nil, nil, "", "")
+			_, err = currentApplicationInput(validCurrentApplicationStartRequest(), CurrentApplicationTarget{ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), Variables: json.RawMessage(`[]`), VersionDetails: details, SourceVersionDetails: details, ChatHistory: json.RawMessage(`[]`), InternalTools: json.RawMessage(`[]`)}, nil, nil, "", "")
 			require.ErrorIs(t, err, ErrUnsupportedCurrentAgentStart)
 			refusal := pipelinelimits.Refusal(err)
 			require.NotNil(t, refusal, "start error %v carries no typed refusal", err)
@@ -132,11 +133,11 @@ func TestCurrentPipelineStartBindsDirectToolNodesToTheAttachedTools(t *testing.T
 		"stored toolkit_name match": {version(`[]`), version(`[{"toolkit_name":"github_mcp"}]`)},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := freezeCurrentHTTPActionRequests(31, 41, tc.frozen, tc.stored)
+			_, err := freezeCurrentHTTPActionRequests(objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), tc.frozen, tc.stored)
 			require.NoError(t, err)
 		})
 	}
-	_, err := freezeCurrentHTTPActionRequests(31, 41, version(`[{"toolkit_name":"jira"}]`), version(`[{"name":"jira"}]`))
+	_, err := freezeCurrentHTTPActionRequests(objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), version(`[{"toolkit_name":"jira"}]`), version(`[{"name":"jira"}]`))
 	require.Equal(t, pipelinelimits.CodeToolkitNotAttached, pipelinelimits.Refusal(err).Code)
 }
 
@@ -153,7 +154,7 @@ func TestFreezeCurrentHTTPActionRequestsStripsPreExistingDBActionSnapshot(t *tes
 		"db_action_snapshot": map[string]any{"schema_version": "elitea.runtime.db-action-snapshot.v1", "rules": []any{}},
 	})
 	require.NoError(t, err)
-	frozen, err := freezeCurrentHTTPActionRequests(31, 41, raw, nil)
+	frozen, err := freezeCurrentHTTPActionRequests(objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), raw, nil)
 	require.NoError(t, err)
 	require.NotContains(t, string(frozen), "db_action_snapshot")
 }

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"testing"
 	"time"
@@ -132,7 +133,7 @@ func editorLifecyclePostgresPool(t *testing.T) *pgxpool.Pool {
 	if err := runner.ApplyShared(ctx); err != nil {
 		t.Fatalf("normal shared migrations: %v", err)
 	}
-	if err := runner.ApplyTenant(ctx, 1); err != nil {
+	if err := runner.ApplyTenant(ctx, objectids.ProjectIDFromTestNumber(1)); err != nil {
 		t.Fatalf("normal tenant migrations: %v", err)
 	}
 	if err := runner.CheckHead(ctx, migrate.ScopeShared, "platform"); err != nil {

@@ -3,6 +3,7 @@ package repos
 import (
 	"bytes"
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -59,7 +60,7 @@ VALUES ($1, 'elitea.credential-profile.governed.v1', $2, $3)`, executionID, revi
 		err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 			var err error
 			ref, err = recordSecurityContext(ctx, tx, pgxRows(tx), executionID, securityContextFacts{
-				tenantProjectID: 7, actorID: actor, applicationVersionID: 4, admittedAt: now,
+				tenantProjectID: objectids.ProjectIDFromTestNumber(7), actorID: actor, applicationVersionID: objectids.ApplicationVersionIDFromTestNumber(4), admittedAt: now,
 			})
 			return err
 		})

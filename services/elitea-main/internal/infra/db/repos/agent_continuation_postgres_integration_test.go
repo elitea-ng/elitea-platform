@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"slices"
 	"testing"
@@ -25,7 +26,7 @@ func TestPostgresCurrentApplicationTurnAllowsASecondMessageOnTheSameConversation
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	queries := sqlcgen.New(tx)
@@ -36,7 +37,7 @@ func TestPostgresCurrentApplicationTurnAllowsASecondMessageOnTheSameConversation
 			t,
 			"20000000-0000-4000-8000-000000000031",
 		),
-		ConversationUuid: conversationID, ProjectID: 1,
+		ConversationID: objectids.ConversationID(conversationID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 	}
 	firstTarget, err := queries.ResolveCurrentApplicationTurn(t.Context(), resolve)
 	if err != nil {
@@ -151,8 +152,8 @@ func TestPostgresCurrentApplicationTurnAllowsASecondMessageOnTheSameConversation
 		t.Context(),
 		sqlcgen.InsertCurrentApplicationTurnParams{
 			ActorUserID: 11, TargetParticipantID: 21,
-			ApplicationVersionID: 41, ApplicationID: 31,
-			ConversationUuid: conversationID, ProjectID: 1,
+			ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), ApplicationID: objectids.ApplicationIDFromTestNumber(31),
+			ConversationID: objectids.ConversationID(conversationID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID: thirdQuestionID, QuestionMeta: []byte(`{}`),
 			QuestionItemID: thirdQuestionItemID, UserInput: "overlap",
 			ResponseMessageID:   thirdResponseID,
@@ -205,8 +206,8 @@ LEFT JOIN chat_messages_text AS text
 		t.Context(),
 		sqlcgen.InsertCurrentApplicationTurnParams{
 			ActorUserID: 11, TargetParticipantID: 21,
-			ApplicationVersionID: 41, ApplicationID: 31,
-			ConversationUuid: conversationID, ProjectID: 1,
+			ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), ApplicationID: objectids.ApplicationIDFromTestNumber(31),
+			ConversationID: objectids.ConversationID(conversationID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID: thirdQuestionID, QuestionMeta: []byte(`{}`),
 			QuestionItemID: thirdQuestionItemID, UserInput: "after orphan",
 			ResponseMessageID:   thirdResponseID,
@@ -233,20 +234,20 @@ func TestPostgresCurrentApplicationTurnAdmitsSupportedFeaturesAndRejectsUnsuppor
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	queries := sqlcgen.New(tx)
 	conversationID := mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000031")
 	resolve := sqlcgen.ResolveCurrentApplicationTurnParams{
 		ActorUserID: 11, TargetParticipantID: 21,
-		QuestionID:       mustCurrentPGUUID(t, "20000000-0000-4000-8000-000000000039"),
-		ConversationUuid: conversationID, ProjectID: 1,
+		QuestionID:     mustCurrentPGUUID(t, "20000000-0000-4000-8000-000000000039"),
+		ConversationID: objectids.ConversationID(conversationID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 	}
 	insert := sqlcgen.InsertCurrentApplicationTurnParams{
 		ActorUserID: 11, TargetParticipantID: 21,
-		ApplicationVersionID: 41, ApplicationID: 31,
-		ConversationUuid: conversationID, ProjectID: 1,
+		ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), ApplicationID: objectids.ApplicationIDFromTestNumber(31),
+		ConversationID: objectids.ConversationID(conversationID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 		QuestionID: resolve.QuestionID, QuestionMeta: []byte(`{}`),
 		QuestionItemID:      mustCurrentPGUUID(t, "30000000-0000-4000-8000-000000000039"),
 		UserInput:           "must fall back",
@@ -476,7 +477,7 @@ func TestPostgresCurrentPipelineTurnAdmitsDirectAndAdhocEntryModes(t *testing.T)
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(t.Context(), `
@@ -497,7 +498,7 @@ WHERE id = 30`); err != nil {
 		t.Context(),
 		sqlcgen.ResolveCurrentApplicationTurnParams{
 			ActorUserID: 11, TargetParticipantID: 21, QuestionID: directQuestion,
-			ConversationUuid: directConversation, ProjectID: 1,
+			ConversationID: objectids.ConversationID(directConversation.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 		},
 	)
 	if err != nil {
@@ -513,8 +514,8 @@ WHERE id = 30`); err != nil {
 		t.Context(),
 		sqlcgen.InsertCurrentApplicationTurnParams{
 			ActorUserID: 11, TargetParticipantID: 21,
-			ApplicationVersionID: 41, ApplicationID: 31,
-			ConversationUuid: directConversation, ProjectID: 1,
+			ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), ApplicationID: objectids.ApplicationIDFromTestNumber(31),
+			ConversationID: objectids.ConversationID(directConversation.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID: directQuestion, QuestionMeta: []byte(`{}`),
 			QuestionItemID:      mustCurrentPGUUID(t, "30000000-0000-4000-8000-000000000037"),
 			UserInput:           "run direct pipeline",
@@ -531,8 +532,8 @@ WHERE id = 30`); err != nil {
 	adhoc, err := queries.ResolveCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.ResolveCurrentAdhocTurnParams{
-			ActorUserID: 11, TargetParticipantID: 0, ProjectID: 1,
-			QuestionID: adhocQuestion, ConversationUuid: adhocConversation,
+			ActorUserID: 11, TargetParticipantID: 0, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+			QuestionID: adhocQuestion, ConversationID: objectids.ConversationID(adhocConversation.Bytes),
 		},
 	)
 	if err != nil {
@@ -547,7 +548,7 @@ WHERE id = 30`); err != nil {
 		t.Context(),
 		sqlcgen.InsertCurrentAdhocTurnParams{
 			ActorUserID: 11, TargetParticipantID: 23,
-			ConversationUuid: adhocConversation, ProjectID: 1,
+			ConversationID: objectids.ConversationID(adhocConversation.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID: adhocQuestion, QuestionMeta: []byte(`{}`),
 			QuestionItemID:      mustCurrentPGUUID(t, "60000000-0000-4000-8000-000000000037"),
 			UserInput:           "run attached pipeline",
@@ -569,7 +570,7 @@ func TestPostgresCurrentNestedApplicationTurnPreservesThreeTierContract(t *testi
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(t.Context(), `
@@ -609,16 +610,16 @@ WHERE conversation_id = 2 AND participant_id = 30;`); err != nil {
 	}
 
 	queries := sqlcgen.New(tx)
-	if err := validateCurrentApplicationNesting(t.Context(), queries, 41, 1); err != nil {
+	if err := validateCurrentApplicationNesting(t.Context(), queries, objectids.ApplicationVersionIDFromTestNumber(41), 1); err != nil {
 		t.Fatalf("validate selected three-tier agent: %v", err)
 	}
 	direct, err := queries.ResolveCurrentApplicationTurn(
 		t.Context(),
 		sqlcgen.ResolveCurrentApplicationTurnParams{
 			ActorUserID: 11, TargetParticipantID: 21,
-			QuestionID:       mustCurrentPGUUID(t, "20000000-0000-4000-8000-000000000038"),
-			ConversationUuid: mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000031"),
-			ProjectID:        1,
+			QuestionID:     mustCurrentPGUUID(t, "20000000-0000-4000-8000-000000000038"),
+			ConversationID: objectids.ConversationID(mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000031").Bytes),
+			ProjectID:      objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 		},
 	)
 	if err != nil {
@@ -643,8 +644,8 @@ WHERE conversation_id = 2 AND participant_id = 30;`); err != nil {
 	adhoc, err := queries.ResolveCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.ResolveCurrentAdhocTurnParams{
-			ActorUserID: 11, TargetParticipantID: 0, ProjectID: 1,
-			QuestionID: adhocQuestion, ConversationUuid: adhocConversation,
+			ActorUserID: 11, TargetParticipantID: 0, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+			QuestionID: adhocQuestion, ConversationID: objectids.ConversationID(adhocConversation.Bytes),
 		},
 	)
 	if err != nil {
@@ -668,7 +669,7 @@ WHERE conversation_id = 2 AND participant_id = 30;`); err != nil {
 		t.Context(),
 		sqlcgen.InsertCurrentAdhocTurnParams{
 			ActorUserID: 11, TargetParticipantID: 23,
-			ConversationUuid: adhocConversation, ProjectID: 1,
+			ConversationID: objectids.ConversationID(adhocConversation.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID: adhocQuestion, QuestionMeta: []byte(`{}`),
 			QuestionItemID:      mustCurrentPGUUID(t, "60000000-0000-4000-8000-000000000038"),
 			UserInput:           "run attached nested agent",
@@ -690,15 +691,15 @@ func TestPostgresCurrentAdhocTurnPreservesToolsHistoryAndOverlapGate(t *testing.
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	queries := sqlcgen.New(tx)
 	conversationID := mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000032")
 	resolve := sqlcgen.ResolveCurrentAdhocTurnParams{
-		ActorUserID: 11, TargetParticipantID: 0, ProjectID: 1,
-		QuestionID:       mustCurrentPGUUID(t, "20000000-0000-4000-8000-000000000032"),
-		ConversationUuid: conversationID,
+		ActorUserID: 11, TargetParticipantID: 0, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+		QuestionID:     mustCurrentPGUUID(t, "20000000-0000-4000-8000-000000000032"),
+		ConversationID: objectids.ConversationID(conversationID.Bytes),
 	}
 	first, err := queries.ResolveCurrentAdhocTurn(t.Context(), resolve)
 	if err != nil {
@@ -763,7 +764,7 @@ func TestPostgresCurrentAdhocTurnPreservesToolsHistoryAndOverlapGate(t *testing.
 		t.Context(),
 		sqlcgen.InsertCurrentAdhocTurnParams{
 			ActorUserID: 11, TargetParticipantID: 23,
-			ConversationUuid: conversationID, ProjectID: 1,
+			ConversationID: objectids.ConversationID(conversationID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID:          mustCurrentPGUUID(t, "80000000-0000-4000-8000-000000000032"),
 			QuestionMeta:        []byte(`{}`),
 			QuestionItemID:      mustCurrentPGUUID(t, "90000000-0000-4000-8000-000000000032"),
@@ -791,7 +792,7 @@ func TestPostgresCurrentAdhocTurnPreservesToolsHistoryAndOverlapGate(t *testing.
 		t.Context(),
 		sqlcgen.InsertCurrentAdhocTurnParams{
 			ActorUserID: 11, TargetParticipantID: 23,
-			ConversationUuid: conversationID, ProjectID: 1,
+			ConversationID: objectids.ConversationID(conversationID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID: resolve.QuestionID, QuestionMeta: []byte(`{}`),
 			QuestionItemID:      mustCurrentPGUUID(t, "90000000-0000-4000-8000-000000000032"),
 			UserInput:           "after orphan",
@@ -813,7 +814,7 @@ func TestPostgresCurrentAdhocTurnAdmitsSameProjectMCPToolkit(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(t.Context(), `
@@ -839,8 +840,8 @@ VALUES (2, 25, '{}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
 	resolved, err := queries.ResolveCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.ResolveCurrentAdhocTurnParams{
-			ActorUserID: 11, TargetParticipantID: 0, ProjectID: 1,
-			QuestionID: questionID, ConversationUuid: conversationID,
+			ActorUserID: 11, TargetParticipantID: 0, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+			QuestionID: questionID, ConversationID: objectids.ConversationID(conversationID.Bytes),
 		},
 	)
 	if err != nil {
@@ -878,9 +879,9 @@ WHERE id = 25`); err != nil {
 	_, err = queries.ResolveCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.ResolveCurrentAdhocTurnParams{
-			ActorUserID: 11, TargetParticipantID: 0, ProjectID: 1,
-			QuestionID:       mustCurrentPGUUID(t, "50000000-0000-4000-8000-000000000039"),
-			ConversationUuid: conversationID,
+			ActorUserID: 11, TargetParticipantID: 0, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+			QuestionID:     mustCurrentPGUUID(t, "50000000-0000-4000-8000-000000000039"),
+			ConversationID: objectids.ConversationID(conversationID.Bytes),
 		},
 	)
 	if !errors.Is(err, pgx.ErrNoRows) {
@@ -897,7 +898,7 @@ WHERE id = 25`); err != nil {
 		t.Context(),
 		sqlcgen.InsertCurrentAdhocTurnParams{
 			ActorUserID: 11, TargetParticipantID: 23,
-			ConversationUuid: conversationID, ProjectID: 1,
+			ConversationID: objectids.ConversationID(conversationID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID: questionID, QuestionMeta: []byte(`{}`),
 			QuestionItemID:      mustCurrentPGUUID(t, "30000000-0000-4000-8000-000000000039"),
 			UserInput:           "use the saved MCP toolkit",
@@ -919,7 +920,7 @@ func TestPostgresCurrentAdhocTurnAdmitsApplicationWithMCPChild(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(t.Context(), `
@@ -941,8 +942,8 @@ INSERT INTO entity_tool_mapping (
 	resolved, err := queries.ResolveCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.ResolveCurrentAdhocTurnParams{
-			ActorUserID: 11, TargetParticipantID: 0, ProjectID: 1,
-			QuestionID: questionID, ConversationUuid: conversationID,
+			ActorUserID: 11, TargetParticipantID: 0, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+			QuestionID: questionID, ConversationID: objectids.ConversationID(conversationID.Bytes),
 		},
 	)
 	if err != nil {
@@ -969,7 +970,7 @@ INSERT INTO entity_tool_mapping (
 		t.Context(),
 		sqlcgen.InsertCurrentAdhocTurnParams{
 			ActorUserID: 11, TargetParticipantID: 23,
-			ConversationUuid: conversationID, ProjectID: 1,
+			ConversationID: objectids.ConversationID(conversationID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID: questionID, QuestionMeta: []byte(`{}`),
 			QuestionItemID:      mustCurrentPGUUID(t, "30000000-0000-4000-8000-000000000040"),
 			UserInput:           "run the attached application without invoking its MCP child",
@@ -991,14 +992,14 @@ func TestPostgresCurrentAdhocTurnRejectsUnsupportedApplicationParticipantBoundar
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	queries := sqlcgen.New(tx)
 	resolve := sqlcgen.ResolveCurrentAdhocTurnParams{
-		ActorUserID: 11, TargetParticipantID: 0, ProjectID: 1,
-		QuestionID:       mustCurrentPGUUID(t, "20000000-0000-4000-8000-000000000038"),
-		ConversationUuid: mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000032"),
+		ActorUserID: 11, TargetParticipantID: 0, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+		QuestionID:     mustCurrentPGUUID(t, "20000000-0000-4000-8000-000000000038"),
+		ConversationID: objectids.ConversationID(mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000032").Bytes),
 	}
 	tests := []struct {
 		name    string
@@ -1069,7 +1070,7 @@ WHERE id = 41`,
 				t.Context(),
 				sqlcgen.InsertCurrentAdhocTurnParams{
 					ActorUserID: 11, TargetParticipantID: 23,
-					ConversationUuid: resolve.ConversationUuid, ProjectID: 1,
+					ConversationID: objectids.ConversationID(resolve.ConversationUuid.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 					QuestionID: resolve.QuestionID, QuestionMeta: []byte(`{}`),
 					QuestionItemID: mustCurrentPGUUID(
 						t,
@@ -1106,7 +1107,7 @@ func TestPostgresCurrentRegenerationResolvesOwnershipAndAtomicallyReusesResponse
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	queries := sqlcgen.New(tx)
@@ -1126,7 +1127,7 @@ func TestPostgresCurrentRegenerationResolvesOwnershipAndAtomicallyReusesResponse
 	pending, err := queries.ResolveCurrentRegeneration(
 		t.Context(),
 		sqlcgen.ResolveCurrentRegenerationParams{
-			ActorUserID: 11, ProjectID: 1, ResponseMessageID: response,
+			ActorUserID: 11, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ResponseMessageID: response,
 		},
 	)
 	if err != nil || !pending.ResponseIsStreaming {
@@ -1167,7 +1168,7 @@ WHERE uuid = $1`, response); err != nil {
 	binding, err := queries.ResolveCurrentRegeneration(
 		t.Context(),
 		sqlcgen.ResolveCurrentRegenerationParams{
-			ActorUserID: 11, ProjectID: 1, ResponseMessageID: response,
+			ActorUserID: 11, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ResponseMessageID: response,
 		},
 	)
 	if err != nil {
@@ -1192,7 +1193,7 @@ FROM chat_message_group AS question WHERE question.uuid = $1::uuid`, questionID,
 		t.Fatal(err)
 	}
 	later, err := queries.ResolveCurrentRegeneration(t.Context(), sqlcgen.ResolveCurrentRegenerationParams{
-		ActorUserID: 11, ProjectID: 1, ResponseMessageID: laterAnswer,
+		ActorUserID: 11, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ResponseMessageID: laterAnswer,
 	})
 	if err != nil || later.QuestionIsOwn {
 		t.Fatalf("a later answer reuses the question: %+v %v", later.QuestionIsOwn, err)
@@ -1215,7 +1216,7 @@ FROM chat_message_group AS question WHERE question.uuid = $1::uuid`, questionID,
 			t.Fatal(err)
 		}
 		got, err := queries.ResolveCurrentRegeneration(t.Context(), sqlcgen.ResolveCurrentRegenerationParams{
-			ActorUserID: 11, ProjectID: 1, ResponseMessageID: tc.answer,
+			ActorUserID: 11, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ResponseMessageID: tc.answer,
 		})
 		if err != nil || got.QuestionIsOwn != tc.own {
 			t.Fatalf("the recorded question_own=%v must win over the heuristic: %+v %v", tc.own, got.QuestionIsOwn, err)
@@ -1231,7 +1232,7 @@ FROM chat_message_group AS question WHERE question.uuid = $1::uuid`, questionID,
 	if _, err := queries.ResolveCurrentRegeneration(
 		t.Context(),
 		sqlcgen.ResolveCurrentRegenerationParams{
-			ActorUserID: 12, ProjectID: 1, ResponseMessageID: response,
+			ActorUserID: 12, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ResponseMessageID: response,
 		},
 	); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("cross-user resolution error=%v", err)
@@ -1242,11 +1243,11 @@ FROM chat_message_group AS question WHERE question.uuid = $1::uuid`, questionID,
 		t.Context(),
 		sqlcgen.ResetCurrentAgentResponseParams{
 			ActorUserID: 11, TargetParticipantID: 21,
-			ConversationUuid: conversationID, QuestionID: mustCurrentPGUUID(t, questionID),
+			ConversationID: objectids.ConversationID(conversationID.Bytes), QuestionID: mustCurrentPGUUID(t, questionID),
 			ResponseMessageID: response, RegenerationKind: "application",
-			ApplicationID: 31, ApplicationVersionID: 41,
+			ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			ExecutionGeneration: generation, ExecutionID: "execution-regenerated",
-			ProjectID: 1,
+			ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 		},
 	)
 	if err != nil {
@@ -1344,7 +1345,7 @@ func TestPostgresCurrentOutputContinuationResolvesVisibleTextAndConsumesOneSeque
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	queries := sqlcgen.New(tx)
@@ -1380,7 +1381,7 @@ SELECT item.id, 'progress before acknowledgement.' FROM item`, responseID, quest
 	}
 
 	resolve := sqlcgen.ResolveCurrentOutputLimitContinuationParams{
-		ActorUserID: 12, ProjectID: 1, ConversationUuid: conversationID,
+		ActorUserID: 12, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ConversationID: objectids.ConversationID(conversationID.Bytes),
 		ResponseMessageID: responseID,
 	}
 	if _, err := queries.ResolveCurrentOutputLimitContinuation(t.Context(), resolve); !errors.Is(err, pgx.ErrNoRows) {
@@ -1399,9 +1400,9 @@ SELECT item.id, 'progress before acknowledgement.' FROM item`, responseID, quest
 	}
 
 	resume := sqlcgen.ResumeCurrentAgentOutputLimitParams{
-		ActorUserID: 11, ProjectID: 1, TargetParticipantID: 21,
-		ApplicationID: 31, ApplicationVersionID: 41, ContinuationKind: "application",
-		ConversationUuid: conversationID, QuestionID: mustCurrentPGUUID(t, questionID),
+		ActorUserID: 11, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), TargetParticipantID: 21,
+		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), ContinuationKind: "application",
+		ConversationID: objectids.ConversationID(conversationID.Bytes), QuestionID: mustCurrentPGUUID(t, questionID),
 		ResponseMessageID: responseID, ExecutionGeneration: questionID,
 		ThreadID: "thread-output-1", OutputLimitSequence: 2,
 		ExecutionID: "execution-output-continued",
@@ -1446,7 +1447,7 @@ func TestPostgresCurrentSequentialNestedHITLContinuationConsumesExistingResponse
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	queries := sqlcgen.New(tx)
@@ -1497,7 +1498,7 @@ FROM paused`, responseID, questionID); err != nil {
 	resolved, err := queries.ResolveCurrentContinuation(
 		t.Context(),
 		sqlcgen.ResolveCurrentContinuationParams{
-			ActorUserID: 11, ProjectID: 1, ConversationUuid: conversationID,
+			ActorUserID: 11, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ConversationID: objectids.ConversationID(conversationID.Bytes),
 			ResponseMessageID: responseID,
 		},
 	)
@@ -1511,9 +1512,9 @@ FROM paused`, responseID, questionID); err != nil {
 	}
 
 	resume := sqlcgen.ResumeCurrentAgentHITLParams{
-		ActorUserID: 12, ProjectID: 1, TargetParticipantID: 21,
-		ApplicationID: 31, ApplicationVersionID: 41, ContinuationKind: "application",
-		ConversationUuid: conversationID, QuestionID: mustCurrentPGUUID(t, questionID),
+		ActorUserID: 12, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), TargetParticipantID: 21,
+		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), ContinuationKind: "application",
+		ConversationID: objectids.ConversationID(conversationID.Bytes), QuestionID: mustCurrentPGUUID(t, questionID),
 		ResponseMessageID: responseID, ExecutionGeneration: questionID,
 		ThreadID:      "thread-hitl-1",
 		HitlDecisions: []byte(`[{"interrupt_id":"interrupt-root-1","action":"approve"}]`),
@@ -1541,7 +1542,7 @@ FROM paused`, responseID, questionID); err != nil {
 	if _, err := queries.ResolveCurrentContinuation(
 		t.Context(),
 		sqlcgen.ResolveCurrentContinuationParams{
-			ActorUserID: 11, ProjectID: 1, ConversationUuid: conversationID,
+			ActorUserID: 11, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ConversationID: objectids.ConversationID(conversationID.Bytes),
 			ResponseMessageID: responseID,
 		},
 	); !errors.Is(err, pgx.ErrNoRows) {
@@ -1586,7 +1587,7 @@ func TestPostgresCurrentParallelHITLContinuationConsumesExactDecisionSetAtomical
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	queries := sqlcgen.New(tx)
@@ -1626,7 +1627,7 @@ WHERE uuid = $1`, responseID, questionID, pending); err != nil {
 	resolved, err := queries.ResolveCurrentContinuation(
 		t.Context(),
 		sqlcgen.ResolveCurrentContinuationParams{
-			ActorUserID: 11, ProjectID: 1, ConversationUuid: conversationID,
+			ActorUserID: 11, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ConversationID: objectids.ConversationID(conversationID.Bytes),
 			ResponseMessageID: responseID,
 		},
 	)
@@ -1642,9 +1643,9 @@ WHERE uuid = $1`, responseID, questionID, pending); err != nil {
 	}
 
 	resume := sqlcgen.ResumeCurrentAgentHITLParams{
-		ActorUserID: 11, ProjectID: 1, TargetParticipantID: 21,
-		ApplicationID: 31, ApplicationVersionID: 41, ContinuationKind: "application",
-		ConversationUuid: conversationID, QuestionID: mustCurrentPGUUID(t, questionID),
+		ActorUserID: 11, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), TargetParticipantID: 21,
+		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), ContinuationKind: "application",
+		ConversationID: objectids.ConversationID(conversationID.Bytes), QuestionID: mustCurrentPGUUID(t, questionID),
 		ResponseMessageID: responseID, ExecutionGeneration: questionID,
 		ThreadID: "thread-parallel-hitl-1", ExecutionID: "execution-parallel-hitl-resumed",
 	}
@@ -1742,7 +1743,7 @@ func TestPostgresCurrentAuthorizationContinuationConsumesExactDecisionSetAtomica
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	queries := sqlcgen.New(tx)
@@ -1780,7 +1781,7 @@ WHERE uuid = $1`, responseID, questionID); err != nil {
 	}
 
 	resolve := sqlcgen.ResolveCurrentAuthorizationContinuationParams{
-		ActorUserID: 11, ProjectID: 1, ConversationUuid: conversationID,
+		ActorUserID: 11, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ConversationID: objectids.ConversationID(conversationID.Bytes),
 		ResponseMessageID: responseID, AuthorizationRequestID: "mcp_auth_sharepoint-1",
 	}
 	if _, err := queries.ResolveCurrentAuthorizationContinuation(t.Context(), resolve); !errors.Is(err, pgx.ErrNoRows) {
@@ -1809,9 +1810,9 @@ WHERE uuid = $1`, responseID, questionID); err != nil {
 	}
 
 	resume := sqlcgen.ResumeCurrentAgentAuthorizationParams{
-		ActorUserID: 12, ProjectID: 1, TargetParticipantID: 21,
-		ApplicationID: 31, ApplicationVersionID: 41, ContinuationKind: "application",
-		ConversationUuid: conversationID, QuestionID: mustCurrentPGUUID(t, questionID),
+		ActorUserID: 12, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), TargetParticipantID: 21,
+		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), ContinuationKind: "application",
+		ConversationID: objectids.ConversationID(conversationID.Bytes), QuestionID: mustCurrentPGUUID(t, questionID),
 		ResponseMessageID: responseID, ExecutionGeneration: questionID,
 		ThreadID: "thread-authorization-1",
 		HitlDecisions: []byte(`[
@@ -1890,7 +1891,7 @@ func TestPostgresCurrentAuthorizationContinuationClassifiesNonArrayRequests(t *t
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	queries := sqlcgen.New(tx)
@@ -1929,7 +1930,7 @@ WHERE uuid = $1`, responseID, questionID, shape.value); err != nil {
 			}
 
 			resolve := sqlcgen.ResolveCurrentAuthorizationContinuationParams{
-				ActorUserID: 11, ProjectID: 1, ConversationUuid: conversationID,
+				ActorUserID: 11, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ConversationID: objectids.ConversationID(conversationID.Bytes),
 				ResponseMessageID: responseID, AuthorizationRequestID: "",
 			}
 			if _, err := queries.ResolveCurrentAuthorizationContinuation(
@@ -1947,10 +1948,10 @@ WHERE uuid = $1`, responseID, questionID, shape.value); err != nil {
 			}
 
 			resume := sqlcgen.ResumeCurrentAgentAuthorizationParams{
-				ActorUserID: 11, ProjectID: 1, TargetParticipantID: 21,
-				ApplicationID: 31, ApplicationVersionID: 41,
+				ActorUserID: 11, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), TargetParticipantID: 21,
+				ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 				ContinuationKind:    "application",
-				ConversationUuid:    conversationID,
+				ConversationID:      objectids.ConversationID(conversationID.Bytes),
 				QuestionID:          mustCurrentPGUUID(t, questionID),
 				ResponseMessageID:   responseID,
 				ExecutionGeneration: questionID,
@@ -1991,7 +1992,7 @@ WHERE uuid = $1`, responseID, questionID); err != nil {
 	resolved, err := queries.ResolveCurrentAuthorizationContinuation(
 		t.Context(),
 		sqlcgen.ResolveCurrentAuthorizationContinuationParams{
-			ActorUserID: 11, ProjectID: 1, ConversationUuid: conversationID,
+			ActorUserID: 11, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ConversationID: objectids.ConversationID(conversationID.Bytes),
 			ResponseMessageID: responseID, AuthorizationRequestID: "",
 		},
 	)
@@ -2057,8 +2058,8 @@ func insertPostgresCurrentApplicationTurn(
 		t.Context(),
 		sqlcgen.InsertCurrentApplicationTurnParams{
 			ActorUserID: 11, TargetParticipantID: 21,
-			ApplicationVersionID: 41, ApplicationID: 31,
-			ConversationUuid: conversationID, ProjectID: 1,
+			ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), ApplicationID: objectids.ApplicationIDFromTestNumber(31),
+			ConversationID: objectids.ConversationID(conversationID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID: questionID, QuestionMeta: []byte(`{}`),
 			QuestionItemID: questionItemID, UserInput: input,
 			ResponseMessageID: responseID, ExecutionGeneration: questionIDRaw,
@@ -2086,7 +2087,7 @@ func insertPostgresCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.InsertCurrentAdhocTurnParams{
 			ActorUserID: 11, TargetParticipantID: 23,
-			ConversationUuid: conversationID, ProjectID: 1,
+			ConversationID: objectids.ConversationID(conversationID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID: mustCurrentPGUUID(t, questionIDRaw), QuestionMeta: []byte(`{}`),
 			QuestionItemID: mustCurrentPGUUID(t, questionItemIDRaw), UserInput: input,
 			ResponseMessageID:   mustCurrentPGUUID(t, responseIDRaw),
@@ -2249,7 +2250,7 @@ func TestPostgresCurrentRegenerationRewritesTheEditedQuestion(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	queries := sqlcgen.New(tx)
@@ -2295,7 +2296,7 @@ WHERE question.uuid = $1`, mustCurrentPGUUID(t, questionID)).Scan(&itemUUID); er
 	if _, err := queries.RewriteCurrentAgentQuestionText(
 		t.Context(),
 		sqlcgen.RewriteCurrentAgentQuestionTextParams{
-			ConversationUuid: conversationID, QuestionID: mustCurrentPGUUID(t, questionID),
+			ConversationID: objectids.ConversationID(conversationID.Bytes), QuestionID: mustCurrentPGUUID(t, questionID),
 			ActorUserID: 11, ItemUuid: itemUUID, Content: "the rewritten question",
 		},
 	); err != nil {
@@ -2311,7 +2312,7 @@ WHERE question.uuid = $1`, mustCurrentPGUUID(t, questionID)).Scan(&itemUUID); er
 	if _, err := queries.RewriteCurrentAgentQuestionText(
 		t.Context(),
 		sqlcgen.RewriteCurrentAgentQuestionTextParams{
-			ConversationUuid: conversationID, QuestionID: mustCurrentPGUUID(t, questionID),
+			ConversationID: objectids.ConversationID(conversationID.Bytes), QuestionID: mustCurrentPGUUID(t, questionID),
 			ActorUserID: 11, ItemUuid: zeroUUID, Content: "rewritten without an item id",
 		},
 	); err != nil {
@@ -2328,7 +2329,7 @@ WHERE question.uuid = $1`, mustCurrentPGUUID(t, questionID)).Scan(&itemUUID); er
 	if _, err := queries.RewriteCurrentAgentQuestionText(
 		t.Context(),
 		sqlcgen.RewriteCurrentAgentQuestionTextParams{
-			ConversationUuid: conversationID, QuestionID: mustCurrentPGUUID(t, questionID),
+			ConversationID: objectids.ConversationID(conversationID.Bytes), QuestionID: mustCurrentPGUUID(t, questionID),
 			ActorUserID: 11, ItemUuid: foreignItem, Content: "must not be written",
 		},
 	); !errors.Is(err, pgx.ErrNoRows) {
@@ -2343,7 +2344,7 @@ WHERE question.uuid = $1`, mustCurrentPGUUID(t, questionID)).Scan(&itemUUID); er
 	if _, err := queries.RewriteCurrentAgentQuestionText(
 		t.Context(),
 		sqlcgen.RewriteCurrentAgentQuestionTextParams{
-			ConversationUuid: conversationID, QuestionID: mustCurrentPGUUID(t, questionID),
+			ConversationID: objectids.ConversationID(conversationID.Bytes), QuestionID: mustCurrentPGUUID(t, questionID),
 			ActorUserID: 12, ItemUuid: zeroUUID, Content: "must not be written",
 		},
 	); !errors.Is(err, pgx.ErrNoRows) {

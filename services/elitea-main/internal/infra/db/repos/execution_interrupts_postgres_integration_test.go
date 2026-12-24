@@ -261,7 +261,7 @@ func (h *interruptHarness) card(fixture string, mutate func(map[string]any)) (ke
 func (h *interruptHarness) raiseInput(responseID string, raw []byte) domain.RaiseInput {
 	h.sequence++
 	return domain.RaiseInput{
-		ProjectID: 1, RootResponseID: responseID, ExecutionID: h.executions[responseID], Generation: 1,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), RootResponseID: responseID, ExecutionID: h.executions[responseID], Generation: 1,
 		SourceEventID: fmt.Sprintf("event-%s-%d", h.t.Name(), h.sequence), SourceClaimID: "claim-raise",
 		Frontier: domain.Frontier{ChildThread: "child-thread-1", FanoutNode: "research", Ordinal: 1},
 		Card:     raw,
@@ -298,7 +298,7 @@ func decisionBody(t *testing.T, requestSeed, action, value string, credentialRef
 func (h *interruptHarness) decide(actor int64, responseID, key, requestSeed, action, value string) (domain.DecideResult, error) {
 	_, canonical := decisionBody(h.t, requestSeed, action, value, "")
 	return h.repo.Decide(h.t.Context(), domain.DecideInput{
-		Selector:     domain.Selector{ProjectID: 1, ActorUserID: actor, ResponseMessageID: responseID},
+		Selector:     domain.Selector{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: actor, ResponseMessageID: responseID},
 		InterruptKey: key, Canonical: canonical,
 	})
 }
@@ -534,7 +534,7 @@ func TestDecideRefusesInvalidActionStaleRevisionAndUnknownKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := h.repo.Decide(t.Context(), domain.DecideInput{
-		Selector: domain.Selector{ProjectID: 1, ActorUserID: interruptOwner, ResponseMessageID: response}, InterruptKey: key, Canonical: canonical,
+		Selector: domain.Selector{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: interruptOwner, ResponseMessageID: response}, InterruptKey: key, Canonical: canonical,
 	}); !errors.Is(err, domain.ErrAlreadyResolved) {
 		t.Fatalf("stale expected revision: %v", err)
 	}
@@ -639,7 +639,7 @@ func TestDecideReverseOrderAndSameToolCallInTwoChildren(t *testing.T) {
 			}
 		}
 	}
-	list, err := h.repo.List(t.Context(), domain.Selector{ProjectID: 1, ActorUserID: interruptOwner, ResponseMessageID: response})
+	list, err := h.repo.List(t.Context(), domain.Selector{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: interruptOwner, ResponseMessageID: response})
 	if err != nil || len(list.Interrupts) != 3 || list.DecisionRevision != 3 {
 		t.Fatalf("list = %+v, %v", list, err)
 	}
@@ -672,7 +672,7 @@ func TestDecideAuthorizationInsideTheTransaction(t *testing.T) {
 	refused("foreign actor (other project only)", selector(1, interruptForeigner))
 	refused("foreign project (owner's own grant there)", selector(2, interruptOwner))
 	refused("suspended participant", selector(1, interruptSuspended))
-	refused("unknown response", domain.Selector{ProjectID: 1, ActorUserID: interruptOwner, ResponseMessageID: "10000000-0000-4000-8000-000000000098"})
+	refused("unknown response", domain.Selector{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: interruptOwner, ResponseMessageID: "10000000-0000-4000-8000-000000000098"})
 
 	// The question's author loses their participant mapping: refused.
 	h.exec(`DELETE FROM p_1.chat_participant_mapping mapping USING p_1.chat_participants participant
@@ -705,7 +705,7 @@ func TestDecideKeyFromOtherResponseIs404(t *testing.T) {
 func closeOpen(t *testing.T, h *interruptHarness, responseID string, state domain.State, by domain.Closer) []domain.Resolved {
 	t.Helper()
 	var closed []domain.Resolved
-	err := h.repo.projects.WithinProjectTx(t.Context(), 1, interruptWriteTx, func(tx sqlExecutor) error {
+	err := h.repo.projects.WithinProjectTx(t.Context(), objectids.ProjectIDFromTestNumber(1), interruptWriteTx, func(tx sqlExecutor) error {
 		var err error
 		if state == domain.StateCancelled {
 			closed, err = h.repo.CancelAllForResponse(t.Context(), tx, responseID, by)
@@ -759,12 +759,12 @@ func TestCancelAndSupersedeCloseEveryOpenCard(t *testing.T) {
 		if again := closeOpen(t, h, response, tc.state, tc.by); len(again) != 0 {
 			t.Fatalf("second %s closed %d", tc.state, len(again))
 		}
-		list, err := h.repo.List(t.Context(), domain.Selector{ProjectID: 1, ActorUserID: interruptOwner, ResponseMessageID: response})
+		list, err := h.repo.List(t.Context(), domain.Selector{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: interruptOwner, ResponseMessageID: response})
 		if err != nil || len(list.Interrupts) != 0 {
 			t.Fatalf("list after %s = %+v %v", tc.state, list, err)
 		}
 	}
-	err := h.repo.projects.WithinProjectTx(t.Context(), 1, interruptWriteTx, func(tx sqlExecutor) error {
+	err := h.repo.projects.WithinProjectTx(t.Context(), objectids.ProjectIDFromTestNumber(1), interruptWriteTx, func(tx sqlExecutor) error {
 		_, err := h.repo.CancelAllForResponse(t.Context(), tx, h.responses[0], domain.Closer{ActorUserID: 7, ClaimID: "both"})
 		return err
 	})
@@ -802,7 +802,7 @@ func TestFetchAndAckUnderTheLiveClaim(t *testing.T) {
 	}
 	_, canonical := decisionBody(t, "fetch-auth", "authorize", "", "tsr_4f9a1c2b7d3e8f60")
 	if _, err := h.repo.Decide(t.Context(), domain.DecideInput{
-		Selector: domain.Selector{ProjectID: 1, ActorUserID: interruptAsker, ResponseMessageID: response}, InterruptKey: auth, Canonical: canonical,
+		Selector: domain.Selector{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: interruptAsker, ResponseMessageID: response}, InterruptKey: auth, Canonical: canonical,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -1102,7 +1102,7 @@ func TestDecideSingleTransaction(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, canonical := decisionBody(t, "budget", "approve", "", "")
-	input := domain.DecideInput{Selector: domain.Selector{ProjectID: 1, ActorUserID: interruptOwner, ResponseMessageID: response}, InterruptKey: key, Canonical: canonical}
+	input := domain.DecideInput{Selector: domain.Selector{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: interruptOwner, ResponseMessageID: response}, InterruptKey: key, Canonical: canonical}
 	counter.take()
 	if _, err := repo.Decide(t.Context(), input); err != nil {
 		t.Fatal(err)
@@ -1252,7 +1252,7 @@ func TestDecideWaitsForAnInFlightDecision(t *testing.T) {
 	same, other := make(chan outcome, 1), make(chan outcome, 1)
 	go func() {
 		result, err := h.repo.Decide(t.Context(), domain.DecideInput{
-			Selector:     domain.Selector{ProjectID: 1, ActorUserID: interruptOwner, ResponseMessageID: response},
+			Selector:     domain.Selector{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: interruptOwner, ResponseMessageID: response},
 			InterruptKey: key, Canonical: canonical,
 		})
 		same <- outcome{result, err}
@@ -1369,7 +1369,7 @@ func TestCancelSeesACardRaisedWhileItWaited(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = raising.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), raising, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), raising, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := raiseExecutionInterrupt(t.Context(), pgxExecutor{queryer: raising}, h.raiseInput(response, raw)); err != nil {
@@ -1436,7 +1436,7 @@ FROM elitea_runtime.execution_interrupts WHERE interrupt_key = $1`, last)
 	if _, err := h.repo.FetchDecided(t.Context(), fence); !errors.Is(err, domain.ErrLedgerFault) {
 		t.Fatalf("fetch over the cap: %v", err)
 	}
-	if _, err := h.repo.List(t.Context(), domain.Selector{ProjectID: 1, ActorUserID: interruptOwner, ResponseMessageID: response}); !errors.Is(err, domain.ErrLedgerFault) {
+	if _, err := h.repo.List(t.Context(), domain.Selector{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: interruptOwner, ResponseMessageID: response}); !errors.Is(err, domain.ErrLedgerFault) {
 		t.Fatalf("list over the cap: %v", err)
 	}
 }
@@ -1487,7 +1487,7 @@ func TestDecideByOutsiderNeverWaitsForTheResponseLock(t *testing.T) {
 	defer cancel()
 	_, canonical := decisionBody(t, "outsider-lock", "approve", "", "")
 	_, err = h.repo.Decide(ctx, domain.DecideInput{
-		Selector:     domain.Selector{ProjectID: 1, ActorUserID: interruptOutsider, ResponseMessageID: response},
+		Selector:     domain.Selector{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: interruptOutsider, ResponseMessageID: response},
 		InterruptKey: key, Canonical: canonical,
 	})
 	if !errors.Is(err, domain.ErrNotAllowed) {

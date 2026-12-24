@@ -28,11 +28,11 @@ func (e *rootSourceVersionExecutor) ResolveCurrentApplicationVersionDetails(_ co
 
 type rootSourceProjectStore struct {
 	*rootSourceVersionExecutor
-	projects []int64
+	projects []objectids.ProjectID
 }
 
 func (s *rootSourceProjectStore) WithinProjectTx(ctx context.Context, project objectids.ProjectID, _ pgx.TxOptions, fn func(sqlExecutor) error) error {
-	s.projects = append(s.projects, project.Int64())
+	s.projects = append(s.projects, project)
 	return fn(s.rootSourceVersionExecutor)
 }
 func rawRootVersionWithNestedSkill() json.RawMessage {
@@ -46,7 +46,7 @@ func sourceVersionExecutor(t *testing.T) *rootSourceVersionExecutor {
 	root := currentApplicationNestingTestNode(t, 41, 31, "agent", childReference)
 	child := currentApplicationNestingTestNode(t, 1, 101, "agent")
 	child.SkillsJson = `[{"skill_id":7,"name":"Deploy","icon_meta":{"icon":"deploy"}}]`
-	return &rootSourceVersionExecutor{scriptedExecutor: &scriptedExecutor{}, currentApplicationNestingQuerierStub: &currentApplicationNestingQuerierStub{nodes: map[int32]sqlcgen.ResolveCurrentApplicationNestingNodeRow{41: root, 1: child}}, turn: sqlcgen.ResolveCurrentApplicationTurnRow{ApplicationID: 31, ApplicationProjectID: 7, ApplicationVersionID: 41, ApplicationVariablesJson: "[]", ApplicationVersionDetailsJson: string(rawRootVersionWithNestedSkill()), ChatHistoryJson: "[]", ChatHistoryRefsJson: "[]", InternalToolsJson: "[]"}, version: sqlcgen.ResolveCurrentApplicationVersionDetailsRow{ApplicationID: 31, ApplicationVersionID: 41, ApplicationVersionDetailsJson: string(rawRootVersionWithNestedSkill())}}
+	return &rootSourceVersionExecutor{scriptedExecutor: &scriptedExecutor{}, currentApplicationNestingQuerierStub: &currentApplicationNestingQuerierStub{nodes: map[int32]sqlcgen.ResolveCurrentApplicationNestingNodeRow{41: root, 1: child}}, turn: sqlcgen.ResolveCurrentApplicationTurnRow{ApplicationID: objectids.PG(objectids.ApplicationIDFromTestNumber(31)), ApplicationProjectID: 7, ApplicationVersionID: objectids.PG(objectids.ApplicationVersionIDFromTestNumber(41)), ApplicationVariablesJson: "[]", ApplicationVersionDetailsJson: string(rawRootVersionWithNestedSkill()), ChatHistoryJson: "[]", ChatHistoryRefsJson: "[]", InternalToolsJson: "[]"}, version: sqlcgen.ResolveCurrentApplicationVersionDetailsRow{ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), ApplicationVersionDetailsJson: string(rawRootVersionWithNestedSkill())}}
 }
 func TestOriginalRootSourceResolverRetainsRawBeforeNestedSkills(t *testing.T) {
 	e := sourceVersionExecutor(t)
@@ -54,11 +54,11 @@ func TestOriginalRootSourceResolverRetainsRawBeforeNestedSkills(t *testing.T) {
 	// attachments in the same project transaction: a plain agent, no rows.
 	scriptRootComposition(e, 1)
 	store := &rootSourceProjectStore{rootSourceVersionExecutor: e}
-	repo, err := newCurrentAgentStartRepository(store, 1)
+	repo, err := newCurrentAgentStartRepository(store, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
-	target, err := repo.ResolveCurrentApplication(t.Context(), app.CurrentApplicationStartRequest{ProjectID: 7, ActorUserID: 11, ConversationUUID: "8bc66e50-46c4-4e2c-94ec-daec6c596ac0", TargetParticipantID: 21, QuestionID: "ee92ccbd-3312-4c72-b20b-fddf224e7c0e", UserInput: "question"})
+	target, err := repo.ResolveCurrentApplication(t.Context(), app.CurrentApplicationStartRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ConversationUUID: "8bc66e50-46c4-4e2c-94ec-daec6c596ac0", TargetParticipantID: 21, QuestionID: "ee92ccbd-3312-4c72-b20b-fddf224e7c0e", UserInput: "question"})
 	if err != nil || !bytes.Equal(target.SourceVersionDetails, rawRootVersionWithNestedSkill()) || bytes.Equal(target.SourceVersionDetails, target.VersionDetails) || !bytes.Contains(target.VersionDetails, []byte("nested_skill_registry")) {
 		t.Fatalf("source=%s runtime=%s err=%v", target.SourceVersionDetails, target.VersionDetails, err)
 	}
@@ -73,7 +73,7 @@ func TestOriginalRootSourceResolverRetainsRawBeforeNestedSkills(t *testing.T) {
 func TestOriginalRootCatalogueSourceRetainsExactAdmittedReadAndOldWrapper(t *testing.T) {
 	e := sourceVersionExecutor(t)
 	// The existing published catalogue admission forbids tool references.
-	e.nodes[41] = currentApplicationNestingTestNode(t, 41, 31, "agent")
+	e.nodes[objectids.ApplicationVersionIDFromTestNumber(41)] = currentApplicationNestingTestNode(t, 41, 31, "agent")
 	e.version.ApplicationVersionDetailsJson = `{"id":41,"application_id":31,"agent_type":"agent","status":"published","instructions":"Authored catalogue source","meta":{},"tools":[]}`
 	catalogueRaw := []byte(e.version.ApplicationVersionDetailsJson)
 	// FU-244: the catalogue start runs the same composition check (two resolves).
@@ -82,15 +82,15 @@ func TestOriginalRootCatalogueSourceRetainsExactAdmittedReadAndOldWrapper(t *tes
 	none := scriptedRow{values: []any{int64(0), int64(0), int64(0)}}
 	e.rowResults = []scriptedRow{e.rowResults[0], none, e.rowResults[1], none}
 	store := &rootSourceProjectStore{rootSourceVersionExecutor: e}
-	repo, err := newCurrentAgentStartRepository(store, 1)
+	repo, err := newCurrentAgentStartRepository(store, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
-	runtime, source, err := repo.resolveCatalogueApplicationSourceAndRuntime(t.Context(), currentCatalogueApplicationReference{applicationID: 31, versionID: 41})
+	runtime, source, err := repo.resolveCatalogueApplicationSourceAndRuntime(t.Context(), currentCatalogueApplicationReference{applicationID: objectids.ApplicationIDFromTestNumber(31), versionID: objectids.ApplicationVersionIDFromTestNumber(41)})
 	if err != nil || !bytes.Equal(source, catalogueRaw) || bytes.Equal(source, runtime) {
 		t.Fatal("catalogue source captured after runtime additions", err)
 	}
-	old, err := repo.resolveCatalogueApplicationVersion(t.Context(), currentCatalogueApplicationReference{applicationID: 31, versionID: 41})
+	old, err := repo.resolveCatalogueApplicationVersion(t.Context(), currentCatalogueApplicationReference{applicationID: objectids.ApplicationIDFromTestNumber(31), versionID: objectids.ApplicationVersionIDFromTestNumber(41)})
 	if err != nil || !bytes.Equal(old, runtime) || len(store.projects) != 2 || store.projects[0] != 1 || store.projects[1] != 1 {
 		t.Fatal("runtime-only catalogue wrapper changed")
 	}

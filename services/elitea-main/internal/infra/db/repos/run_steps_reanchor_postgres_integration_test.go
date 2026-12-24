@@ -8,6 +8,7 @@ package repos
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -30,7 +31,9 @@ func TestRunStepsVerifyResumesFromAReanchor(t *testing.T) {
 	}
 	keys := chainlinktest.NewKeys(t)
 	store.WithChainLinkKeys(keys)
-	verify := func() (RunVerification, error) { return store.VerifyRun(ctx, 3, "exec-rs-anchor") }
+	verify := func() (RunVerification, error) {
+		return store.VerifyRun(ctx, objectids.ProjectIDFromTestNumber(3), "exec-rs-anchor")
+	}
 	link := func(brk, ack int64, forge bool) int64 {
 		return keys.Plant(t, pool, chainlinktest.Link{Stream: chainlink.StreamRunSteps, Partition: "run:exec-rs-anchor",
 			Break: chainlink.Position{Sequence: brk}, Ack: chainlink.Position{Sequence: ack}, Forge: forge})

@@ -12,7 +12,7 @@ import (
 // from the publisher's clone, in the publisher's schema.
 func TestCatalogueRunCarriesTheSkillsOfThePublishersClone(t *testing.T) {
 	e := sourceVersionExecutor(t)
-	e.nodes[41] = currentApplicationNestingTestNode(t, 41, 31, "agent")
+	e.nodes[objectids.ApplicationVersionIDFromTestNumber(41)] = currentApplicationNestingTestNode(t, 41, 31, "agent")
 	e.version.ApplicationVersionDetailsJson = `{"id":41,"application_id":31,"agent_type":"agent","status":"published","instructions":"Catalogue twin","meta":{},"tools":[],"skills":[{"skill_id":1,"name":"stale","instructions":"x"}]}`
 	scriptRootComposition(e, 1)
 	// The origin the publish wrote on the twin: project 9, clone 77 of application 5.
@@ -20,11 +20,11 @@ func TestCatalogueRunCarriesTheSkillsOfThePublishersClone(t *testing.T) {
 	e.rowResults = append(e.rowResults, scriptedRow{values: []any{true}})
 	e.rowResults = append(e.rowResults, scriptedRow{values: []any{[]byte(`[{"skill_id":5,"skill_version_id":6,"name":"house-rule","instructions":"Say TOKEN-A","published_with_agent":true}]`)}})
 	store := &rootSourceProjectStore{rootSourceVersionExecutor: e}
-	repo, err := newCurrentAgentStartRepository(store, 1)
+	repo, err := newCurrentAgentStartRepository(store, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
-	runtime, source, err := repo.resolveCatalogueApplicationSourceAndRuntime(t.Context(), currentCatalogueApplicationReference{applicationID: 31, versionID: 41})
+	runtime, source, err := repo.resolveCatalogueApplicationSourceAndRuntime(t.Context(), currentCatalogueApplicationReference{applicationID: objectids.ApplicationIDFromTestNumber(31), versionID: objectids.ApplicationVersionIDFromTestNumber(41)})
 	if err != nil {
 		t.Fatal(err)
 	}

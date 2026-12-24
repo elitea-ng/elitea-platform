@@ -16,13 +16,13 @@ import (
 
 func TestUntrustedSkillSnapshotCarriesItsAuthorMarks(t *testing.T) {
 	mine := projectSkill(4, "Triage", "Triage steps")
-	mine.Untrusted, mine.PublisherProjectID, mine.AuthorID = true, 1, 12
+	mine.Untrusted, mine.PublisherProjectID, mine.AuthorID = true, objectids.ProjectIDFromTestNumber(1), 12
 	theirs := projectSkill(5, "Deploy", "Deploy steps")
-	theirs.Untrusted, theirs.PublisherProjectID, theirs.AuthorID = true, 1, 99
+	theirs.Untrusted, theirs.PublisherProjectID, theirs.AuthorID = true, objectids.ProjectIDFromTestNumber(1), 99
 	stub := &projectSkillResolverStub{project: 7, skills: map[int64]CurrentProjectSkill{4: mine, 5: theirs}}
 	service := (&CurrentApplicationStartService{}).WithProjectSkills(stub)
 
-	snapshots, err := service.resolveProjectSkillIDs(context.Background(), 7, 12, []objectids.SkillID{4, 5})
+	snapshots, err := service.resolveProjectSkillIDs(context.Background(), objectids.ProjectIDFromTestNumber(7), 12, []objectids.SkillID{objectids.SkillIDFromTestNumber(4), objectids.SkillIDFromTestNumber(5)})
 	if err != nil || len(snapshots) != 2 {
 		t.Fatalf("snapshots=%#v err=%v", snapshots, err)
 	}
@@ -42,7 +42,7 @@ func TestTrustedSkillSnapshotKeepsItsFrozenBytes(t *testing.T) {
 	stub := &projectSkillResolverStub{project: 7, skills: map[int64]CurrentProjectSkill{4: skill}}
 	service := (&CurrentApplicationStartService{}).WithProjectSkills(stub)
 
-	snapshots, err := service.resolveProjectSkillIDs(context.Background(), 7, 12, []objectids.SkillID{4})
+	snapshots, err := service.resolveProjectSkillIDs(context.Background(), objectids.ProjectIDFromTestNumber(7), 12, []objectids.SkillID{objectids.SkillIDFromTestNumber(4)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +52,7 @@ func TestTrustedSkillSnapshotKeepsItsFrozenBytes(t *testing.T) {
 	}
 	want := `{"description":"Triage d","icon_meta":null,"id":"skill:4:version:1004","instructions":"Triage steps",` +
 		`"name":"Triage","revision":"` + currentInstructionRevision("Triage steps") +
-		`","scope":"project:7","skill_id":4,"skill_version_id":1004,"version_name":"base"}`
+		`","scope":"project:7","skill_id":"00000000-0000-0000-0000-000000000004","skill_version_id":"00000000-0000-0000-0000-000000001004","version_name":"base"}`
 	if string(got) != want {
 		t.Fatalf("trusted snapshot changed:\n got %s\nwant %s", got, want)
 	}
@@ -133,7 +133,7 @@ func TestInputAttachmentMarksKeepOtherBytesAndDropABadRecord(t *testing.T) {
 // the map were read as 0).
 func TestProjectSkillSnapshotIDsReachTheRuntimeItems(t *testing.T) {
 	skill := projectSkill(4, "Triage", "Triage steps")
-	skill.Untrusted, skill.PublisherProjectID, skill.AuthorID = true, 3, 12
+	skill.Untrusted, skill.PublisherProjectID, skill.AuthorID = true, objectids.ProjectIDFromTestNumber(3), 12
 	snapshot, err := buildCurrentProjectSkillSnapshot("project:7", 12, skill)
 	if err != nil {
 		t.Fatal(err)

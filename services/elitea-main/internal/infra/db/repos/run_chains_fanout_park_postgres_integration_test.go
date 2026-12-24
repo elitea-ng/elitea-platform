@@ -8,6 +8,7 @@ package repos
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strings"
 	"testing"
@@ -85,7 +86,7 @@ func parkChain(t *testing.T, pool *pgxpool.Pool, root, response, taskID, meta st
 	ctx := t.Context()
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		return startRunChain(ctx, tx, unattended.ChainStart{
-			RootExecutionID: root, ProjectID: 1, OwnerUserID: 4711,
+			RootExecutionID: root, ProjectID: objectids.ProjectIDFromTestNumber(1), OwnerUserID: 4711,
 			ConversationUUID: "8a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d", Origin: unattended.OriginCloud,
 			TriggerOrigin: "manual", ResponseMessageID: response,
 			Grant: unattended.Grant{
@@ -313,8 +314,8 @@ func TestClosedCardsEndTheResponsePark(t *testing.T) {
 		t.Fatal("the fixture response is not parked")
 	}
 	newTurn := w.newResponse()
-	err := w.repo.projects.WithinProjectTx(t.Context(), 1, interruptWriteTx, func(tx sqlExecutor) error {
-		_, err := supersedeEarlierTurnInterrupts(t.Context(), tx, 1, w.conversation, newTurn, interruptAsker)
+	err := w.repo.projects.WithinProjectTx(t.Context(), objectids.ProjectIDFromTestNumber(1), interruptWriteTx, func(tx sqlExecutor) error {
+		_, err := supersedeEarlierTurnInterrupts(t.Context(), tx, objectids.ProjectIDFromTestNumber(1), w.conversation, newTurn, interruptAsker)
 		return err
 	})
 	if err != nil {
@@ -340,7 +341,7 @@ func TestClosedCardsKeepTheParkOfARunningWake(t *testing.T) {
 	w.queueWake(parked)
 	w.exec(`UPDATE elitea_runtime.execution_interrupt_wakes SET state = 'ADMITTED', wake_execution_id = $2
 WHERE root_response_id = $1::uuid`, parked, strings.Repeat("d7", 16))
-	err := w.repo.projects.WithinProjectTx(t.Context(), 1, interruptWriteTx, func(tx sqlExecutor) error {
+	err := w.repo.projects.WithinProjectTx(t.Context(), objectids.ProjectIDFromTestNumber(1), interruptWriteTx, func(tx sqlExecutor) error {
 		_, _, err := closeOpenCards(t.Context(), tx, parked, interruptdomain.StateCancelled, interruptdomain.StateSuperseded,
 			interruptdomain.Closer{ActorUserID: interruptAsker})
 		return err

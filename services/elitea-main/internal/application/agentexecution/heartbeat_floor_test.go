@@ -1,6 +1,7 @@
 package agentexecution
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -26,7 +27,7 @@ func TestHeartbeatFloorBindsOnlyUnattendedTools(t *testing.T) {
 
 func TestHeartbeatStartIsAScheduleStartOnly(t *testing.T) {
 	request := CurrentApplicationStartRequest{
-		ProjectID: 1, ActorUserID: 11, TargetParticipantID: 21,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, TargetParticipantID: 21,
 		ConversationUUID: "10000000-0000-4000-8000-000000000031", QuestionID: "20000000-0000-4000-8000-000000000031",
 		UserInput: "act", TriggerOrigin: executiondomain.TriggerOriginSchedule, Heartbeat: true,
 	}

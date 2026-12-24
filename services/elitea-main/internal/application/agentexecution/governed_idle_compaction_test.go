@@ -3,6 +3,7 @@ package agentexecution
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 )
 
@@ -41,7 +42,7 @@ func TestGovernedFreezeOfAnIdleCompactionResolvesNoToolkit(t *testing.T) {
 	if input != request.Input {
 		t.Fatal("the idle compaction's input was rewritten")
 	}
-	if freeze == nil || freeze.AgentBindingID != frozenBinding || freeze.ApplicationVersionID != 4 ||
+	if freeze == nil || freeze.AgentBindingID != frozenBinding || freeze.ApplicationVersionID != objectids.ApplicationVersionIDFromTestNumber(4) ||
 		!freeze.DefinitionChecked || len(freeze.References) != 0 {
 		t.Fatalf("freeze %+v", freeze)
 	}

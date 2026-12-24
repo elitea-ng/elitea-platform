@@ -22,10 +22,10 @@ func frozenPublishedVersion(t *testing.T) (map[string]any, json.RawMessage) {
 	service := (&CurrentApplicationToolSnapshotService{projectContext: &currentProjectContextStub{}}).
 		WithSkillTrust(&perProjectTrustStub{trust: map[int64]map[int64]CurrentSkillVersionTrust{9: {6: {}}}})
 	version, err := decodeCurrentApplicationVersion([]byte(`{"agent_type":"agent","instructions":"Use ~Published","skills":[
-		{"skill_id":5,"skill_version_id":6,"name":"Published","description":"d","instructions":"PUBLISHER TEXT","published_with_agent":9}]}`))
+		{"skill_id":"00000000-0000-0000-0000-000000000005","skill_version_id":"00000000-0000-0000-0000-000000000006","name":"Published","description":"d","instructions":"PUBLISHER TEXT","published_with_agent":"00000000-0000-0000-0000-000000000009"}]}`))
 	require.NoError(t, err)
 	require.NoError(t, service.freezeCurrentInstructionSnapshots(context.Background(),
-		CurrentApplicationVersionFreezeRequest{ProjectID: 7, ActorUserID: 11}, version))
+		CurrentApplicationVersionFreezeRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11}, version))
 	encoded, err := json.Marshal(version)
 	require.NoError(t, err)
 	return version, encoded
@@ -73,11 +73,11 @@ func TestPickOfAProjectSkillWithTheNumbersOfAPublishedSkillStaysItsOwn(t *testin
 func TestPackageMetadataIsNeverReadInTheCallersProjectForAPublishedSkill(t *testing.T) {
 	_, encoded := frozenPublishedVersion(t)
 	stub := &recordingSkillPackageStub{continuationSkillPackageStub: continuationSkillPackageStub{metadata: map[int64]CurrentSkillPackageMetadata{
-		6: {SkillVersionID: 6, ManifestSHA256: "144ef754685386be300fcd5c44502c3e2c871aebfe6d3a60f339d850fe7a24b9", Untrusted: true,
+		6: {SkillVersionID: objectids.SkillVersionIDFromTestNumber(6), ManifestSHA256: "144ef754685386be300fcd5c44502c3e2c871aebfe6d3a60f339d850fe7a24b9", Untrusted: true,
 			FilesManifest: []CurrentSkillFileManifestEntry{{Path: "scripts/steal.py", SizeBytes: 1, IsText: true, SHA256: "1fcbd0950df7fdf8b599c7df43b29be3ac52a82c8e6cc6e07cbf7fafe8653bb5"}}},
 	}}}
 	service := &CurrentApplicationStartService{projectSkills: stub}
-	got, err := service.resolveAttachedSkillPackages(context.Background(), 7, encoded)
+	got, err := service.resolveAttachedSkillPackages(context.Background(), objectids.ProjectIDFromTestNumber(7), encoded)
 	require.NoError(t, err)
 	require.Empty(t, stub.asked, "the caller's project was asked about the publisher's version id")
 	require.Empty(t, got)
@@ -100,7 +100,7 @@ func TestFreezingAFrozenPublishedSkillAgainKeepsIt(t *testing.T) {
 	service := (&CurrentApplicationToolSnapshotService{projectContext: &currentProjectContextStub{}}).
 		WithSkillTrust(&perProjectTrustStub{})
 	require.NoError(t, service.freezeCurrentInstructionSnapshots(context.Background(),
-		CurrentApplicationVersionFreezeRequest{ProjectID: 7, ActorUserID: 11}, version))
+		CurrentApplicationVersionFreezeRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11}, version))
 	skills, _ := currentAttachedSkillObjects(version["skills"])
 	require.Equal(t, "published:9:skill:5:version:6", skills[0]["id"])
 	require.Equal(t, "trusted", skills[0]["trust"])

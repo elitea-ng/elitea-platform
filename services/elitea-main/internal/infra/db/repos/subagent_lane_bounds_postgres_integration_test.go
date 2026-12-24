@@ -2,6 +2,7 @@ package repos
 
 import (
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -37,7 +38,7 @@ func TestPostgresSubAgentLaneWriteBounds(t *testing.T) {
 				conversationID, responseID, clientGeneration, entry)),
 		}
 		if err := store.WithinTx(t.Context(), pgx.TxOptions{}, func(tx sqlExecutor) error {
-			return projectSubAgentLane(t.Context(), tx, 1, frame)
+			return projectSubAgentLane(t.Context(), tx, objectids.ProjectIDFromTestNumber(1), frame)
 		}); err != nil {
 			t.Fatalf("%s: %v", entry, err)
 		}

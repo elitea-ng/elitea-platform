@@ -2,6 +2,7 @@ package repos
 
 import (
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 )
@@ -14,7 +15,7 @@ func TestDecodeCurrentAgentInvokedSkillsPersistsOnlyCompactContract(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(skills) != 1 || skills[0].SkillID != 11 || skills[0].Name != "Deploy" ||
+	if len(skills) != 1 || skills[0].SkillID != objectids.SkillIDFromTestNumber(11) || skills[0].Name != "Deploy" ||
 		string(skills[0].IconMeta) != `{"name":"rocket"}` {
 		t.Fatalf("compact skills = %#v", skills)
 	}
@@ -45,7 +46,7 @@ func TestMergeCurrentAgentInvokedSkillsUsesNewFirstCurrentSemantics(t *testing.T
 	if err := json.Unmarshal(merged, &skills); err != nil {
 		t.Fatal(err)
 	}
-	if len(skills) != 3 || skills[0].SkillID != 3 || skills[1].SkillID != 4 || skills[2].SkillID != 1 {
+	if len(skills) != objectids.SkillIDFromTestNumber(3) || skills[0].SkillID != 3 || skills[1].SkillID != objectids.SkillIDFromTestNumber(4) || skills[2].SkillID != objectids.SkillIDFromTestNumber(1) {
 		t.Fatalf("merged skills = %#v", skills)
 	}
 }

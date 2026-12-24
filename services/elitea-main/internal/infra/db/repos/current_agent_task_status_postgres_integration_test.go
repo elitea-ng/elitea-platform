@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -90,7 +91,7 @@ func TestPostgresCurrentAgentTaskStatusReportsEveryLifecyclePhase(t *testing.T) 
 			state, err := repository.ReadCurrentAgentTaskState(
 				t.Context(),
 				agentexecutionapp.CurrentAgentTaskStatusRequest{
-					ProjectID: 1, ActorUserID: 11, ResponseMessageID: responseMessageID,
+					ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ResponseMessageID: responseMessageID,
 				},
 			)
 			if err != nil {
@@ -127,10 +128,10 @@ func TestPostgresCurrentAgentTaskStatusRefusesAForeignActorAndAnUnknownID(t *tes
 	}
 	for name, request := range map[string]agentexecutionapp.CurrentAgentTaskStatusRequest{
 		"another user": {
-			ProjectID: 1, ActorUserID: 12, ResponseMessageID: responseMessageID,
+			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 12, ResponseMessageID: responseMessageID,
 		},
 		"unknown response": {
-			ProjectID: 1, ActorUserID: 11,
+			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11,
 			ResponseMessageID: "30000000-0000-4000-8000-000000000999",
 		},
 	} {
@@ -178,7 +179,7 @@ WHERE binding.client_message_id = $1`, responseMessageID).Scan(&jobs); err != ni
 		t.Fatal(err)
 	}
 	request := agentexecutionapp.CurrentAgentTaskStatusRequest{
-		ProjectID: 1, ActorUserID: 11, ResponseMessageID: responseMessageID,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ResponseMessageID: responseMessageID,
 	}
 	state, err := statusRepository.ReadCurrentAgentTaskState(t.Context(), request)
 	if err != nil {
@@ -195,7 +196,7 @@ WHERE binding.client_message_id = $1`, responseMessageID).Scan(&jobs); err != ni
 	outcome, err := cancelRepository.CancelCurrentAgent(
 		t.Context(),
 		agentexecutionapp.CurrentAgentCancelRequest{
-			ProjectID: 1, ActorUserID: 11, ResponseMessageID: responseMessageID,
+			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ResponseMessageID: responseMessageID,
 		},
 	)
 	if err != nil {
@@ -238,7 +239,7 @@ func insertPostgresCurrentAgentTaskStatusTurn(
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	// Retire the previous fixture turn. InsertCurrentApplicationTurn carries a

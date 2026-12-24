@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -67,22 +68,22 @@ func TestPostgresCurrentStartReResolvesWhenTheResponseSettlesUnderIt(t *testing.
 		"execution-settle-race",
 	)
 
-	repository, err := NewCurrentAgentStartRepository(pool, 1)
+	repository, err := NewCurrentAgentStartRepository(pool, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	resolveParams := sqlcgen.ResolveCurrentApplicationTurnParams{
 		ActorUserID: 11, TargetParticipantID: 21,
-		QuestionID:       mustCurrentPGUUID(t, "50000000-0000-4000-8000-000000000031"),
-		ConversationUuid: conversationUUID, ProjectID: 1,
+		QuestionID:     mustCurrentPGUUID(t, "50000000-0000-4000-8000-000000000031"),
+		ConversationID: objectids.ConversationID(conversationUUID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 	}
 
 	attempts := 0
 	settled := false
 	outcome := repository.resolveAfterCurrentResponseSettles(
 		t.Context(),
-		1,
+		objectids.ProjectIDFromTestNumber(1),
 		conversationUUID,
 		func() error {
 			attempts++
@@ -135,20 +136,20 @@ func TestPostgresCurrentStartStillRefusesAResponseThatNeverSettles(t *testing.T)
 		"execution-never-settles",
 	)
 
-	repository, err := NewCurrentAgentStartRepository(pool, 1)
+	repository, err := NewCurrentAgentStartRepository(pool, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
 	resolveParams := sqlcgen.ResolveCurrentApplicationTurnParams{
 		ActorUserID: 11, TargetParticipantID: 21,
-		QuestionID:       mustCurrentPGUUID(t, "50000000-0000-4000-8000-000000000031"),
-		ConversationUuid: conversationUUID, ProjectID: 1,
+		QuestionID:     mustCurrentPGUUID(t, "50000000-0000-4000-8000-000000000031"),
+		ConversationID: objectids.ConversationID(conversationUUID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 	}
 
 	started := time.Now()
 	outcome := repository.resolveAfterCurrentResponseSettles(
 		t.Context(),
-		1,
+		objectids.ProjectIDFromTestNumber(1),
 		conversationUUID,
 		func() error { return resolvePostgresCurrentApplicationTurn(t, pool, resolveParams) },
 		nil,
@@ -223,8 +224,8 @@ FROM response_item`, responseID); err != nil {
 
 	if err := resolvePostgresCurrentApplicationTurn(t, pool, sqlcgen.ResolveCurrentApplicationTurnParams{
 		ActorUserID: 11, TargetParticipantID: 21,
-		QuestionID:       mustCurrentPGUUID(t, "50000000-0000-4000-8000-000000000031"),
-		ConversationUuid: conversationUUID, ProjectID: 1,
+		QuestionID:     mustCurrentPGUUID(t, "50000000-0000-4000-8000-000000000031"),
+		ConversationID: objectids.ConversationID(conversationUUID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 	}); err != nil {
 		t.Fatalf("the turn after an answered clarification was refused: %v", err)
 	}
@@ -270,8 +271,8 @@ FROM response_item`, adhocResponse); err != nil {
 			t.Context(),
 			sqlcgen.ResolveCurrentAdhocTurnParams{
 				ActorUserID: 11, TargetParticipantID: 23,
-				QuestionID:       mustCurrentPGUUID(t, "51000000-0000-4000-8000-000000000032"),
-				ConversationUuid: adhocConversation, ProjectID: 1,
+				QuestionID:     mustCurrentPGUUID(t, "51000000-0000-4000-8000-000000000032"),
+				ConversationID: objectids.ConversationID(adhocConversation.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			},
 		)
 		return resolveErr
@@ -296,7 +297,7 @@ func withPostgresCurrentProjectTx(t *testing.T, pool *pgxpool.Pool, fn func(pgx.
 			_ = tx.Rollback(context.Background())
 		}
 	}()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	if err := fn(tx); err != nil {
@@ -380,7 +381,7 @@ func resolvePostgresCurrentApplicationTurn(
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := sqlcgen.New(tx).ResolveCurrentApplicationTurn(t.Context(), params); err != nil {

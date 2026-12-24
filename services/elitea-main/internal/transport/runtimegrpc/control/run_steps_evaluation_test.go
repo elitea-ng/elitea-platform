@@ -141,7 +141,7 @@ func (r *oneCaseRun) FinishRun(context.Context, string, string, string, *float64
 }
 
 func (r *oneCaseRun) AgentVersion(context.Context, string, objectids.ApplicationVersionID) (evaluation.AgentVersion, error) {
-	return evaluation.AgentVersion{ID: 9}, nil
+	return evaluation.AgentVersion{ID: objectids.ApplicationVersionIDFromTestNumber(9)}, nil
 }
 
 func (r *oneCaseRun) DatasetCases(context.Context, string, string) ([]evaluation.DatasetCase, error) {

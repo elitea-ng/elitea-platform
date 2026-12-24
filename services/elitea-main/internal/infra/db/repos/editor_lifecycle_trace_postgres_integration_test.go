@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -38,7 +39,9 @@ func (f editorLifecycleFixture) projectTrace(t *testing.T, request agentapp.Subm
 	}
 	projector := &postgresCurrentAgentTraceProjector{}
 	frame := outputapp.NodeEventFrame{Fence: runtimedomain.Fence{ExecutionID: outcome.ExecutionID, Generation: 1}, BrowserData: raw, OccurredAt: time.Now()}
-	if err := projects.WithinProjectTx(t.Context(), 1, pgx.TxOptions{}, func(tx sqlExecutor) error { return projector.projectAgentTraceDelta(t.Context(), tx, 1, frame) }); err != nil {
+	if err := projects.WithinProjectTx(t.Context(), objectids.ProjectIDFromTestNumber(1), pgx.TxOptions{}, func(tx sqlExecutor) error {
+		return projector.projectAgentTraceDelta(t.Context(), tx, objectids.ProjectIDFromTestNumber(1), frame)
+	}); err != nil {
 		t.Fatal(err)
 	}
 }

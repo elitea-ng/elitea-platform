@@ -11,6 +11,7 @@ package repos
 // Requires a PostgreSQL service (ELITEA_TEST_DATABASE_URL).
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -128,7 +129,7 @@ func TestExecutionObserverAuthorityBindsAgentEventsToTheExecution(t *testing.T) 
 	if may("exec-unknown", 1, "7") || may("exec-private-chat", 2, "7") {
 		t.Error("an unknown execution or another project's id was admitted")
 	}
-	if allowed, err := authority.MayObserveAgentExecution(t.Context(), 1, "exec-private-chat", auth.User{ID: "token-1", TokenID: "token-1"}); err != nil || allowed {
+	if allowed, err := authority.MayObserveAgentExecution(t.Context(), objectids.ProjectIDFromTestNumber(1), "exec-private-chat", auth.User{ID: "token-1", TokenID: "token-1"}); err != nil || allowed {
 		t.Errorf("a principal with no owning user: allowed=%v err=%v", allowed, err)
 	}
 

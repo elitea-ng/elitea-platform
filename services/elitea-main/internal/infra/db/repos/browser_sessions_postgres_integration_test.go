@@ -12,6 +12,7 @@ package repos
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -90,7 +91,7 @@ func TestBrowserSessionsRecordOnOneReplicaReadOnAnother(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("lookup on the other replica: ok=%v err=%v", ok, err)
 	}
-	if got.ExecutionID != execution || got.ProjectID != 9 || got.OwnerActorID != "42" ||
+	if got.ExecutionID != execution || got.ProjectID != objectids.ProjectIDFromTestNumber(9) || got.OwnerActorID != "42" ||
 		got.ConversationUUID != conversation || got.SupervisorAudience != "dns:elitea-sandbox-browser" ||
 		got.State != browsersession.StateLive || got.Spec.MemoryBytes != 1<<30 || got.Spec.Name != name {
 		t.Fatalf("row %+v", got)

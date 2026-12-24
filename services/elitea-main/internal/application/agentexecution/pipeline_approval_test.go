@@ -15,15 +15,15 @@ import (
 type pipelineApprovalStub struct {
 	err      error
 	calls    int
-	project  int64
-	app      int64
+	project  objectids.ProjectID
+	app      objectids.ApplicationID
 	version  json.RawMessage
 	children PipelineChildVersions
 }
 
 func (s *pipelineApprovalStub) AdmitPipeline(_ context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, version json.RawMessage, children PipelineChildVersions) error {
 	s.calls++
-	s.project, s.app, s.version, s.children = projectID.Int64(), applicationID.Int64(), version, children
+	s.project, s.app, s.version, s.children = projectID, applicationID, version, children
 	return s.err
 }
 
@@ -56,7 +56,7 @@ nodes:
 			service.WithPipelineApproval(stub, nil)
 			_, err := service.StartCurrentApplication(t.Context(), validCurrentApplicationStartRequest())
 			if stub.calls != 1 || stub.project != 7 || stub.app != 31 || len(stub.version) == 0 {
-				t.Fatalf("check calls = %d, project = %d, app = %d", stub.calls, stub.project, stub.app)
+				t.Fatalf("check calls = %d, project = %v, app = %v", stub.calls, stub.project, stub.app)
 			}
 			if test.err == nil {
 				if err != nil || len(admissions.requests) != 1 {
@@ -83,11 +83,11 @@ nodes:
 func TestPipelineApprovalCoversEveryAdmissionPath(t *testing.T) {
 	refusal := approvalpolicy.CompositionRefusal("test")
 	continuation := CurrentContinuationRequest{
-		ProjectID: 7, ActorUserID: 11, ConversationUUID: validCurrentApplicationStartRequest().ConversationUUID,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ConversationUUID: validCurrentApplicationStartRequest().ConversationUUID,
 		ResponseMessageID: validCurrentRegenerationRequest().ResponseMessageID, Kind: CurrentContinuationOutputLimit,
 	}
 	for name, test := range map[string]struct {
-		app int64
+		app objectids.ApplicationID
 		run func(*CurrentApplicationStartService, *currentApplicationResolverStub) error
 	}{
 		"start": {31, func(s *CurrentApplicationStartService, _ *currentApplicationResolverStub) error {
@@ -122,14 +122,14 @@ func TestPipelineApprovalCoversEveryAdmissionPath(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			source := &contextPolicyStub{
 				strategy: contextsettings.DefaultStrategy(),
-				frozen:   FrozenContextPolicy{Settings: json.RawMessage(`{}`), TaskLLM: json.RawMessage(`{"kwargs":{"model":"model","model_project_id":7}}`)},
+				frozen:   FrozenContextPolicy{Settings: json.RawMessage(`{}`), TaskLLM: json.RawMessage(`{"kwargs":{"model":"model","model_project_id":"00000000-0000-0000-0000-000000000007"}}`)},
 			}
 			service, admissions, resolver := contextDeliveryFixture(t, source)
 			stub := &pipelineApprovalStub{err: refusal}
 			service.WithPipelineApproval(stub, nil)
 			err := test.run(service, resolver)
 			if stub.calls != 1 || stub.project != 7 || stub.app != test.app || len(stub.version) == 0 {
-				t.Fatalf("check calls = %d, project = %d, app = %d (want %d): %v", stub.calls, stub.project, stub.app, test.app, err)
+				t.Fatalf("check calls = %d, project = %v, app = %v (want %v): %v", stub.calls, stub.project, stub.app, test.app, err)
 			}
 			if !errors.Is(err, ErrUnsupportedCurrentAgentStart) || approvalpolicy.Refusal(err) == nil || len(admissions.requests) != 0 {
 				t.Fatalf("err = %v, admissions = %d", err, len(admissions.requests))
@@ -140,14 +140,14 @@ func TestPipelineApprovalCoversEveryAdmissionPath(t *testing.T) {
 
 type pipelineChildSourceStub struct {
 	reads   int
-	project int64
+	project objectids.ProjectID
 	saved   json.RawMessage
 }
 
 func (s *pipelineChildSourceStub) ReadPipelineChildVersion(_ context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) (json.RawMessage, error) {
 	s.reads++
-	s.project = projectID.Int64()
-	if applicationID != 32 || versionID != 42 {
+	s.project = projectID
+	if applicationID != objectids.ApplicationIDFromTestNumber(32) || versionID != objectids.ApplicationVersionIDFromTestNumber(42) {
 		return nil, errors.New("not found")
 	}
 	return s.saved, nil
@@ -158,7 +158,7 @@ func (s *pipelineChildSourceStub) ReadPipelineChildVersion(_ context.Context, pr
 func TestPipelineApprovalFreezesTheChildItReads(t *testing.T) {
 	service, _, _ := contextDeliveryFixture(t, &contextPolicyStub{strategy: contextsettings.DefaultStrategy()})
 	stub := &pipelineApprovalStub{}
-	children := &pipelineChildSourceStub{saved: json.RawMessage(`{"agent_type":"pipeline","instructions":"entry_point: a","llm_settings":{"model_name":"model","model_project_id":7},"tools":[]}`)}
+	children := &pipelineChildSourceStub{saved: json.RawMessage(`{"agent_type":"pipeline","instructions":"entry_point: a","llm_settings":{"model_name":"model","model_project_id":"00000000-0000-0000-0000-000000000007"},"tools":[]}`)}
 	service.WithPipelineApproval(stub, children)
 	if _, err := service.StartCurrentApplication(t.Context(), validCurrentApplicationStartRequest()); err != nil {
 		t.Fatal(err)
@@ -166,7 +166,7 @@ func TestPipelineApprovalFreezesTheChildItReads(t *testing.T) {
 	if stub.children == nil {
 		t.Fatal("the check got no child reader")
 	}
-	frozen, err := stub.children(t.Context(), 32, 42)
+	frozen, err := stub.children(t.Context(), objectids.ApplicationIDFromTestNumber(32), objectids.ApplicationVersionIDFromTestNumber(42))
 	if err != nil || children.reads != 1 || children.project != 7 {
 		t.Fatalf("child read: %v, reads = %d, project = %d", err, children.reads, children.project)
 	}
@@ -174,7 +174,7 @@ func TestPipelineApprovalFreezesTheChildItReads(t *testing.T) {
 	if json.Unmarshal(frozen, &version) != nil || version["agent_type"] != "pipeline" || version["instructions"] != "entry_point: a" {
 		t.Fatalf("frozen child = %s", frozen)
 	}
-	if _, err := stub.children(t.Context(), 32, 43); err == nil {
+	if _, err := stub.children(t.Context(), objectids.ApplicationIDFromTestNumber(32), objectids.ApplicationVersionIDFromTestNumber(43)); err == nil {
 		t.Fatal("a missing child is read")
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
@@ -34,7 +35,7 @@ func TestPostgresAgentResultChunksResumeAndFinalizeExactlyOnce(t *testing.T) {
 	}
 	project := func(frame outputapp.NodeEventFrame) error {
 		return store.WithinTx(t.Context(), pgx.TxOptions{}, func(tx sqlExecutor) error {
-			return (postgresCurrentAgentTextProjector{}).projectAgentTextDelta(t.Context(), tx, 1, frame)
+			return (postgresCurrentAgentTextProjector{}).projectAgentTextDelta(t.Context(), tx, objectids.ProjectIDFromTestNumber(1), frame)
 		})
 	}
 	if err := project(currentAgentTextFrame(admitted.ExecutionID, conversation, response, generation, "intermediate text must be replaced")); err != nil {
@@ -99,7 +100,7 @@ func TestPostgresAgentResultChunksResumeAndFinalizeExactlyOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = projects.WithinProjectTx(t.Context(), 1, pgx.TxOptions{}, func(tx sqlExecutor) error {
+	err = projects.WithinProjectTx(t.Context(), objectids.ProjectIDFromTestNumber(1), pgx.TxOptions{}, func(tx sqlExecutor) error {
 		return persistCurrentAgentTerminal(t.Context(), tx, expected, currentAgentTerminal{FullMessage: &currentAgentFullMessage{
 			ResultReference: true, ResponseMetadata: metadata, ThreadID: "worker-owned-thread",
 			References: json.RawMessage(`[]`), InvokedSkills: json.RawMessage(`[]`),

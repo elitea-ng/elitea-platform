@@ -104,13 +104,13 @@ func (*recordingNodeEventActivityProjector) projectTerminal(context.Context, sql
 
 type recordingCurrentAgentTraceProjector struct {
 	calls     int
-	projectID int64
+	projectID objectids.ProjectID
 	frame     outputapp.NodeEventFrame
 }
 
 func (p *recordingCurrentAgentTraceProjector) projectAgentTraceDelta(_ context.Context, _ sqlExecutor, projectID objectids.ProjectID, frame outputapp.NodeEventFrame) error {
 	p.calls++
-	p.projectID = projectID.Int64()
+	p.projectID = projectID
 	p.frame = frame
 	return nil
 }
@@ -162,13 +162,13 @@ func TestNodeEventsRepositoryDoesNotInterpretNestedAgentToolEventAsIndexActivity
 
 type recordingCurrentAgentTextProjector struct {
 	calls     int
-	projectID int64
+	projectID objectids.ProjectID
 	frame     outputapp.NodeEventFrame
 }
 
 func (p *recordingCurrentAgentTextProjector) projectAgentTextDelta(_ context.Context, _ sqlExecutor, projectID objectids.ProjectID, frame outputapp.NodeEventFrame) error {
 	p.calls++
-	p.projectID = projectID.Int64()
+	p.projectID = projectID
 	p.frame = frame
 	return nil
 }

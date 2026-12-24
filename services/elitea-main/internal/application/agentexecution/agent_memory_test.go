@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -51,7 +52,7 @@ func frozenInstructions(t *testing.T, input *runtimev1.AgentExecutionInputV1) st
 func agentMemoryStartService(t *testing.T, versionDetails string, memory AgentMemoryRecallResolver) (*CurrentApplicationStartService, *currentApplicationAdmissionStub) {
 	t.Helper()
 	resolver := &currentApplicationResolverStub{target: CurrentApplicationTarget{
-		ApplicationID: 31, ApplicationVersionID: 41,
+		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		Variables:      json.RawMessage(`[]`),
 		VersionDetails: json.RawMessage(versionDetails),
 		ChatHistory:    json.RawMessage(`[]`),
@@ -69,7 +70,7 @@ func agentMemoryStartService(t *testing.T, versionDetails string, memory AgentMe
 	return service.WithAgentMemory(memory), admissions
 }
 
-const memoryAgentVersion = `{"id":41,"application_id":31,"agent_type":"agent","instructions":"x","llm_settings":{"model_name":"test"},"meta":{"memory":{"enabled":true}},"tools":[]}`
+const memoryAgentVersion = `{"id":41,"application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"x","llm_settings":{"model_name":"test"},"meta":{"memory":{"enabled":true}},"tools":[]}`
 
 // #1826: the entries auto-recall shows in the instructions travel in the run
 // input by id with their stored content, so a spawn_agent brief can name one.
@@ -159,7 +160,7 @@ func TestAgentMemoryRecallCarriesNoEntriesWithoutRecall(t *testing.T) {
 		memory  *agentMemoryRecallStub
 	}{
 		"recall failed": {memoryAgentVersion, &agentMemoryRecallStub{recall: AgentMemoryRecall{Text: "t", Entries: entries}, err: errors.New("down")}},
-		"memory off":    {`{"id":41,"application_id":31,"agent_type":"agent","instructions":"x","llm_settings":{"model_name":"test"},"meta":{},"tools":[]}`, &agentMemoryRecallStub{recall: AgentMemoryRecall{Text: "t", Entries: entries}}},
+		"memory off":    {`{"id":41,"application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"x","llm_settings":{"model_name":"test"},"meta":{},"tools":[]}`, &agentMemoryRecallStub{recall: AgentMemoryRecall{Text: "t", Entries: entries}}},
 		"no text":       {memoryAgentVersion, &agentMemoryRecallStub{recall: AgentMemoryRecall{Entries: entries}}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -180,7 +181,7 @@ func TestAgentMemoryRecallCarriesNoEntriesWithoutRecall(t *testing.T) {
 func TestResolveAgentMemorySkipsAPipeline(t *testing.T) {
 	memory := &agentMemoryRecallStub{recall: AgentMemoryRecall{Text: "t"}}
 	service, _ := agentMemoryStartService(t, memoryAgentVersion, memory)
-	got := service.resolveAgentMemory(context.Background(), 7, 31, "8bc66e50-46c4-4e2c-94ec-daec6c596ac0", "hi",
+	got := service.resolveAgentMemory(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(31), "8bc66e50-46c4-4e2c-94ec-daec6c596ac0", "hi",
 		json.RawMessage(`{"agent_type":"pipeline","instructions":"nodes: []","meta":{"memory":{"enabled":true}}}`))
 	if got.Text != "" || len(got.Entries) != 0 || len(memory.requests) != 0 {
 		t.Fatalf("a pipeline recalled %+v", got)
@@ -251,7 +252,7 @@ func TestRegenerationRecallsTheAgentsNotesForTheEditedQuestion(t *testing.T) {
 			UserInput:           "original question",
 		},
 		target: CurrentApplicationTarget{
-			ApplicationID: 31, ApplicationVersionID: 41,
+			ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			Variables:      json.RawMessage(`[]`),
 			VersionDetails: json.RawMessage(memoryAgentVersion),
 			ChatHistory:    json.RawMessage(`[]`),
@@ -276,7 +277,7 @@ func TestRegenerationRecallsTheAgentsNotesForTheEditedQuestion(t *testing.T) {
 	}
 	if len(memory.requests) != 1 || memory.requests[0].UserInput != "the rewritten question" ||
 		memory.requests[0].ConversationUUID != resolver.regenerationTarget.ConversationUUID ||
-		memory.requests[0].ApplicationID != 31 {
+		memory.requests[0].ApplicationID != objectids.ApplicationIDFromTestNumber(31) {
 		t.Fatalf("recall requests = %+v", memory.requests)
 	}
 	input := admissions.requests[0].Input
@@ -302,7 +303,7 @@ func TestContinuationRecallsTheAgentsNotesForThePausedInput(t *testing.T) {
 			}},
 		},
 		target: CurrentApplicationTarget{
-			ApplicationID: 31, ApplicationVersionID: 41,
+			ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			Variables:      json.RawMessage(`[]`),
 			VersionDetails: json.RawMessage(memoryAgentVersion),
 			ChatHistory:    json.RawMessage(`[]`),
@@ -321,7 +322,7 @@ func TestContinuationRecallsTheAgentsNotesForThePausedInput(t *testing.T) {
 	memory := &agentMemoryRecallStub{render: []agentmemory.Candidate{{ID: 7, Kind: agentmemory.KindFact, Content: "ships on Fridays"}}}
 	service.WithAgentMemory(memory)
 	request := CurrentContinuationRequest{
-		ProjectID: 7, ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 		ConversationUUID:  "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 		ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a",
 		ThreadID:          "thread-current-1", Action: "edit", Value: "delete only merged branches",

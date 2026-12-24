@@ -3,6 +3,7 @@ package agentexecution
 import (
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 )
@@ -37,7 +38,7 @@ func admittedHandlesFor(t *testing.T, source json.RawMessage) json.RawMessage {
 	if err != nil {
 		t.Fatal(err)
 	}
-	normalizeCurrentAgentRuntimeProfile(t.Context(), version, 7)
+	normalizeCurrentAgentRuntimeProfile(t.Context(), version, objectids.ProjectIDFromTestNumber(7))
 	var admitted []any
 	for _, value := range version["tools"].([]any) {
 		if tool := value.(map[string]any); tool["type"] == "application" {
@@ -58,7 +59,7 @@ func TestRestoreOriginalApplicationHandlesComparesInRuntimeSpelling(t *testing.T
 	if !strings.Contains(string(admitted), `"agent_type":"agent"`) || strings.Contains(string(admitted), `"openai"`) {
 		t.Fatalf("fixture did not rename the admitted handle: %s", admitted)
 	}
-	restored, err := restoreOriginalApplicationHandles(source, admitted, 7, 11)
+	restored, err := restoreOriginalApplicationHandles(source, admitted, objectids.ProjectIDFromTestNumber(7), 11)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +71,7 @@ func TestRestoreOriginalApplicationHandlesComparesInRuntimeSpelling(t *testing.T
 		t.Fatalf("restored handle agent_type = %v", got)
 	}
 	// A handle admitted before the rename existed still matches.
-	if _, err := restoreOriginalApplicationHandles(source, rewriteApplicationHandles(t, admitted, "openai"), 7, 11); err != nil {
+	if _, err := restoreOriginalApplicationHandles(source, rewriteApplicationHandles(t, admitted, "openai"), objectids.ProjectIDFromTestNumber(7), 11); err != nil {
 		t.Fatalf("legacy spelling refused: %v", err)
 	}
 }
@@ -114,7 +115,7 @@ func TestRestoreOriginalApplicationHandlesStaysStrictBeyondAgentType(t *testing.
 			}
 			tc.mutate(handles[0])
 			changed, _ := json.Marshal(handles)
-			_, err := restoreOriginalApplicationHandles(source, changed, 7, 11)
+			_, err := restoreOriginalApplicationHandles(source, changed, objectids.ProjectIDFromTestNumber(7), 11)
 			if !errors.Is(err, ErrUnsupportedCurrentAgentStart) || !strings.Contains(err.Error(), tc.reason) {
 				t.Fatalf("err = %v, want reason %q", err, tc.reason)
 			}
@@ -131,7 +132,7 @@ func TestOriginalSourceContinueAcceptsStoredOpenAIChildApplication(t *testing.T)
 	owner := &originalSourceOwnerFixture{applicationTools: handles}
 	actual, err := NewCurrentApplicationToolSnapshotService(
 		&currentAgentSettingsResolverStub{result: map[string]any{"url": "https://current.example.invalid/events", "selected_tools": []any{"read"}, "credential_reference": "current-authorized-reference"}},
-		&currentAgentNameResolverStub{result: "documentation"}, currentAgentModelCatalogForTest(false), &currentAgentGuardrailStub{}, &currentProjectContextStub{}, 1)
+		&currentAgentNameResolverStub{result: "documentation"}, currentAgentModelCatalogForTest(false), &currentAgentGuardrailStub{}, &currentProjectContextStub{}, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +167,7 @@ func TestOriginalSourceContinueRefusalNamesItsSite(t *testing.T) {
 	}
 	entries[0]["settings"].(map[string]any)["application_version_id"] = 99
 	owner := &originalSourceOwnerFixture{}
-	if _, err := owner.CaptureOriginalRootSource(t.Context(), RootSourceCaptureRequest{7, 11, 31, 41, target.SourceVersionDetails}); err != nil {
+	if _, err := owner.CaptureOriginalRootSource(t.Context(), RootSourceCaptureRequest{objectids.ProjectIDFromTestNumber(7), 11, 31, 41, target.SourceVersionDetails}); err != nil {
 		t.Fatal(err)
 	}
 	owner.applicationTools, _ = json.Marshal(entries)

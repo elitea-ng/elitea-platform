@@ -5,6 +5,7 @@ package repos
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -23,7 +24,7 @@ func TestPostgresAgentAdmissionPersistsTheTriggerOrigin(t *testing.T) {
 	policy := testAgentDispatchPolicy()
 	// Four admissions stay outstanding; the default test limit is two.
 	policy.MaxOutstanding = 8
-	repository, err := NewAgentExecutionJobsRepository(pool, policy, 1)
+	repository, err := NewAgentExecutionJobsRepository(pool, policy, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +69,7 @@ VALUES ('bundle-index-origin', 'admission:bundle-index-origin', 1, 'application/
 	digest := make([]byte, 32)
 	executionID, err := sqlcgen.New(pool).InsertIndexIngestExecutionJob(ctx, sqlcgen.InsertIndexIngestExecutionJobParams{
 		ExecutionID: "exec-index-origin", Generation: 1, CommandID: "cmd-index-origin",
-		TenantID: "1", ResourceProjectID: 1, ProjectionProjectID: 1,
+		TenantID: "1", ResourceProjectID: objectids.ProjectIDFromTestNumber(1), ProjectionProjectID: objectids.ProjectIDFromTestNumber(1),
 		ActorID: "7", PrincipalRef: "7", CapabilityVersion: "v1",
 		InputBundleID: "bundle-index-origin", RequestDigest: digest,
 		IdempotencyScope: "scope-index-origin", IdempotencyKey: "key-index-origin",

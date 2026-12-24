@@ -77,7 +77,7 @@ func TestPostgresCurrentApplicationTurnAdmitsAPublishedCatalogueAgent(t *testing
 			catalogueTurnProject, err,
 		)
 	}
-	if target.ApplicationID != 131 || target.ApplicationVersionID != 141 {
+	if target.ApplicationID != objectids.ApplicationIDFromTestNumber(131) || target.ApplicationVersionID != objectids.ApplicationVersionIDFromTestNumber(141) {
 		t.Fatalf(
 			"the resolved target is not the catalogue pair: application %d version %d",
 			target.ApplicationID, target.ApplicationVersionID,
@@ -393,7 +393,7 @@ func TestPostgresCurrentApplicationTurnInsertAdmitsTheCatalogueParticipant(t *te
 	turn := agentexecutionapp.CurrentApplicationTurn{
 		ProjectID: objectids.ProjectID(catalogueTurnProject), ActorUserID: 11,
 		TargetParticipantID: catalogueTurnPublishedParticipant,
-		ApplicationID:       131, ApplicationVersionID: 141,
+		ApplicationID:       objectids.ApplicationIDFromTestNumber(131), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(141),
 		ConversationUUID:  "10000000-0000-4000-8000-000000000031",
 		QuestionID:        "20000000-0000-4000-8000-000000000051",
 		QuestionItemID:    "30000000-0000-4000-8000-000000000051",
@@ -420,7 +420,7 @@ func TestPostgresCurrentApplicationTurnInsertRefusesAMismatchedCatalogueVersion(
 	turn := agentexecutionapp.CurrentApplicationTurn{
 		ProjectID: objectids.ProjectID(catalogueTurnProject), ActorUserID: 11,
 		TargetParticipantID: catalogueTurnPublishedParticipant,
-		ApplicationID:       131, ApplicationVersionID: 142,
+		ApplicationID:       objectids.ApplicationIDFromTestNumber(131), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(142),
 		ConversationUUID:  "10000000-0000-4000-8000-000000000031",
 		QuestionID:        "20000000-0000-4000-8000-000000000052",
 		QuestionItemID:    "30000000-0000-4000-8000-000000000052",
@@ -448,7 +448,7 @@ func TestPostgresCurrentApplicationTurnInsertStillRefusesAStrangersProject(t *te
 	turn := agentexecutionapp.CurrentApplicationTurn{
 		ProjectID: objectids.ProjectID(catalogueTurnProject), ActorUserID: 11,
 		TargetParticipantID: catalogueTurnStrangerParticipant,
-		ApplicationID:       231, ApplicationVersionID: 241,
+		ApplicationID:       objectids.ApplicationIDFromTestNumber(231), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(241),
 		ConversationUUID:  "10000000-0000-4000-8000-000000000031",
 		QuestionID:        "20000000-0000-4000-8000-000000000053",
 		QuestionItemID:    "30000000-0000-4000-8000-000000000053",

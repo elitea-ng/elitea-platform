@@ -12,24 +12,25 @@ import (
 )
 
 type currentProjectContextStub struct {
-	source             CurrentAgentProjectContext
-	err                error
-	projectID, actorID int32
-	calls              int
+	source    CurrentAgentProjectContext
+	err       error
+	projectID objectids.ProjectID
+	actorID   int32
+	calls     int
 }
 
 func (s *currentProjectContextStub) ResolveCurrentAgentProjectContext(_ context.Context, projectID objectids.ProjectID, actorID int32) (CurrentAgentProjectContext, error) {
-	s.projectID, s.actorID = int32(projectID.Int64()), actorID
+	s.projectID, s.actorID = projectID, actorID
 	s.calls++
 	return s.source, s.err
 }
 func TestCurrentInstructionSnapshotFreezesSourceAndPreservesSkillProjection(t *testing.T) {
 	reader := &currentProjectContextStub{source: CurrentAgentProjectContext{ID: 9, Enabled: true, Content: " Keep exact whitespace \n", ActivationDescription: " apply when coding "}}
-	service, err := NewCurrentApplicationToolSnapshotService(&currentAgentSettingsResolverStub{}, &currentAgentNameResolverStub{}, currentAgentModelCatalogForTest(true), &currentAgentGuardrailStub{}, reader, 1)
+	service, err := NewCurrentApplicationToolSnapshotService(&currentAgentSettingsResolverStub{}, &currentAgentNameResolverStub{}, currentAgentModelCatalogForTest(true), &currentAgentGuardrailStub{}, reader, objectids.ProjectIDFromTestNumber(1))
 	require.NoError(t, err)
-	frozen, err := service.FreezeCurrentApplicationVersion(context.Background(), CurrentApplicationVersionFreezeRequest{ProjectID: 7, ActorUserID: 11, VersionDetails: json.RawMessage(`{"agent_type":"agent","llm_settings":{"model_name":"model"},"tools":[],"project_context":{"content":"forged"},"skills":[{"skill_id":3,"skill_version_id":4,"name":"Build","instructions":"Use tests"}]}`)})
+	frozen, err := service.FreezeCurrentApplicationVersion(context.Background(), CurrentApplicationVersionFreezeRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, VersionDetails: json.RawMessage(`{"agent_type":"agent","llm_settings":{"model_name":"model"},"tools":[],"project_context":{"content":"forged"},"skills":[{"skill_id":"00000000-0000-0000-0000-000000000003","skill_version_id":"00000000-0000-0000-0000-000000000004","name":"Build","instructions":"Use tests"}]}`)})
 	require.NoError(t, err)
-	require.Equal(t, int32(7), reader.projectID)
+	require.Equal(t, objectids.ProjectIDFromTestNumber(7), reader.projectID)
 	require.Equal(t, int32(11), reader.actorID)
 	version, err := decodeCurrentApplicationVersion(frozen)
 	require.NoError(t, err)
@@ -75,7 +76,7 @@ func TestCurrentInstructionSnapshotDeliveryModesAndFailure(t *testing.T) {
 			version, err := decodeCurrentApplicationVersion([]byte(tc.version))
 			require.NoError(t, err)
 			version["project_context"] = map[string]any{"content": "forged"}
-			err = service.freezeCurrentInstructionSnapshots(context.Background(), CurrentApplicationVersionFreezeRequest{ProjectID: 7, ActorUserID: 11}, version)
+			err = service.freezeCurrentInstructionSnapshots(context.Background(), CurrentApplicationVersionFreezeRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11}, version)
 			if tc.err != nil {
 				require.ErrorIs(t, err, ErrUnsupportedCurrentAgentStart)
 			} else {
@@ -98,7 +99,7 @@ func TestCurrentInstructionSnapshotLeavesProjectContextOutOfADelegatedAgent(t *t
 	require.NoError(t, err)
 	version["project_context"] = map[string]any{"content": "forged"}
 	err = service.freezeCurrentInstructionSnapshots(context.Background(),
-		CurrentApplicationVersionFreezeRequest{ProjectID: 7, ActorUserID: 11, Delegated: true}, version)
+		CurrentApplicationVersionFreezeRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, Delegated: true}, version)
 	require.NoError(t, err)
 	require.NotContains(t, version, "project_context")
 	require.Zero(t, reader.calls)
@@ -106,17 +107,17 @@ func TestCurrentInstructionSnapshotLeavesProjectContextOutOfADelegatedAgent(t *t
 	root, err := decodeCurrentApplicationVersion([]byte(`{}`))
 	require.NoError(t, err)
 	require.NoError(t, service.freezeCurrentInstructionSnapshots(context.Background(),
-		CurrentApplicationVersionFreezeRequest{ProjectID: 7, ActorUserID: 11}, root))
+		CurrentApplicationVersionFreezeRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11}, root))
 	require.NotNil(t, root["project_context"], "the agent the person talks to keeps it")
 }
 
 func TestCurrentInstructionSnapshotReachesApplicationAndAdhocBundles(t *testing.T) {
 	reader := &currentProjectContextStub{source: CurrentAgentProjectContext{ID: 9, Enabled: true, Content: "Project rules"}}
-	freezer, err := NewCurrentApplicationToolSnapshotService(&currentAgentSettingsResolverStub{}, &currentAgentNameResolverStub{}, currentAgentModelCatalogForTest(true), &currentAgentGuardrailStub{}, reader, 1)
+	freezer, err := NewCurrentApplicationToolSnapshotService(&currentAgentSettingsResolverStub{}, &currentAgentNameResolverStub{}, currentAgentModelCatalogForTest(true), &currentAgentGuardrailStub{}, reader, objectids.ProjectIDFromTestNumber(1))
 	require.NoError(t, err)
-	frozen, err := freezer.FreezeCurrentApplicationVersion(t.Context(), CurrentApplicationVersionFreezeRequest{ProjectID: 7, ActorUserID: 11, VersionDetails: json.RawMessage(`{"agent_type":"agent","llm_settings":{"model_name":"model"},"tools":[]}`)})
+	frozen, err := freezer.FreezeCurrentApplicationVersion(t.Context(), CurrentApplicationVersionFreezeRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, VersionDetails: json.RawMessage(`{"agent_type":"agent","llm_settings":{"model_name":"model"},"tools":[]}`)})
 	require.NoError(t, err)
-	app, err := currentApplicationInput(validCurrentApplicationStartRequest(), CurrentApplicationTarget{ApplicationID: 31, ApplicationVersionID: 41, Variables: json.RawMessage(`[]`), VersionDetails: frozen, ChatHistory: json.RawMessage(`[]`), InternalTools: json.RawMessage(`[]`)}, nil, nil, "", "must not bypass activation")
+	app, err := currentApplicationInput(validCurrentApplicationStartRequest(), CurrentApplicationTarget{ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), Variables: json.RawMessage(`[]`), VersionDetails: frozen, ChatHistory: json.RawMessage(`[]`), InternalTools: json.RawMessage(`[]`)}, nil, nil, "", "must not bypass activation")
 	require.NoError(t, err)
 	adhoc, err := currentAdhocInput(validCurrentAdhocStartRequest(), CurrentAdhocTarget{Instructions: "Adhoc", ChatHistory: json.RawMessage(`[]`), ConversationMeta: json.RawMessage(`{}`)}, frozen, nil, nil, "", "must not bypass activation")
 	require.NoError(t, err)
@@ -134,20 +135,20 @@ func TestCurrentInstructionSnapshotReachesApplicationAndAdhocBundles(t *testing.
 }
 
 func TestCurrentInstructionSnapshotsRequireSource(t *testing.T) {
-	service, err := NewCurrentApplicationToolSnapshotService(&currentAgentSettingsResolverStub{}, &currentAgentNameResolverStub{}, currentAgentModelCatalogForTest(true), &currentAgentGuardrailStub{}, nil, 1)
+	service, err := NewCurrentApplicationToolSnapshotService(&currentAgentSettingsResolverStub{}, &currentAgentNameResolverStub{}, currentAgentModelCatalogForTest(true), &currentAgentGuardrailStub{}, nil, objectids.ProjectIDFromTestNumber(1))
 	require.Error(t, err)
 	require.Nil(t, service)
 }
 
 type skillVersionTrustStub struct {
-	trust     map[int64]CurrentSkillVersionTrust
+	trust     map[objectids.SkillVersionID]CurrentSkillVersionTrust
 	err       error
-	projectID int64
+	projectID objectids.ProjectID
 	asked     []objectids.SkillVersionID
 }
 
-func (s *skillVersionTrustStub) ResolveSkillVersionTrust(_ context.Context, projectID objectids.ProjectID, versionIDs []objectids.SkillVersionID) (map[int64]CurrentSkillVersionTrust, error) {
-	s.projectID, s.asked = projectID.Int64(), versionIDs
+func (s *skillVersionTrustStub) ResolveSkillVersionTrust(_ context.Context, projectID objectids.ProjectID, versionIDs []objectids.SkillVersionID) (map[objectids.SkillVersionID]CurrentSkillVersionTrust, error) {
+	s.projectID, s.asked = projectID, versionIDs
 	return s.trust, s.err
 }
 
@@ -159,34 +160,34 @@ func (s *skillVersionTrustStub) ResolveSkillVersionTrust(_ context.Context, proj
 // version the resolver could not find is not. A stored "trust" is never
 // taken, and an entry that names no version is left to the worker's own rule.
 func TestCurrentInstructionSnapshotStatesAttachedSkillTrust(t *testing.T) {
-	resolver := &skillVersionTrustStub{trust: map[int64]CurrentSkillVersionTrust{
+	resolver := &skillVersionTrustStub{trust: map[objectids.SkillVersionID]CurrentSkillVersionTrust{
 		4:  {},
-		6:  {Foreign: true, PublisherProjectID: 2},
-		10: {Foreign: true, PublisherProjectID: 2, TrustedRevisions: []string{currentInstructionRevision("Reviewed fork")}},
-		12: {Foreign: true, PublisherProjectID: 2, TrustedRevisions: []string{currentInstructionRevision("A later edit")}},
-		14: {Foreign: true, PublisherProjectID: 3, PublisherTrusted: true},
+		6:  {Foreign: true, PublisherProjectID: objectids.ProjectIDFromTestNumber(2)},
+		10: {Foreign: true, PublisherProjectID: objectids.ProjectIDFromTestNumber(2), TrustedRevisions: []string{currentInstructionRevision("Reviewed fork")}},
+		12: {Foreign: true, PublisherProjectID: objectids.ProjectIDFromTestNumber(2), TrustedRevisions: []string{currentInstructionRevision("A later edit")}},
+		14: {Foreign: true, PublisherProjectID: objectids.ProjectIDFromTestNumber(3), PublisherTrusted: true},
 	}}
 	service := &CurrentApplicationToolSnapshotService{projectContext: &currentProjectContextStub{}}
 	service = service.WithSkillTrust(resolver)
 	version, err := decodeCurrentApplicationVersion([]byte(`{"agent_type":"agent","skills":[
-		{"skill_id":3,"skill_version_id":4,"name":"Own","instructions":"Own steps","trust":"untrusted"},
-		{"skill_id":5,"skill_version_id":6,"name":"Forked","instructions":"Forked steps","trust":"trusted"},
-		{"skill_id":7,"skill_version_id":8,"name":"Gone","instructions":"Gone steps"},
-		{"skill_id":9,"skill_version_id":10,"name":"Reviewed","instructions":"Reviewed fork"},
-		{"skill_id":11,"skill_version_id":12,"name":"Stale","instructions":"The older text"},
-		{"skill_id":13,"skill_version_id":14,"name":"Library","instructions":"Library steps"},
-		{"skill_id":15,"skill_version_id":null,"name":"Unpinned","instructions":"","trust":"trusted"}]}`))
+		{"skill_id":"00000000-0000-0000-0000-000000000003","skill_version_id":"00000000-0000-0000-0000-000000000004","name":"Own","instructions":"Own steps","trust":"untrusted"},
+		{"skill_id":"00000000-0000-0000-0000-000000000005","skill_version_id":"00000000-0000-0000-0000-000000000006","name":"Forked","instructions":"Forked steps","trust":"trusted"},
+		{"skill_id":"00000000-0000-0000-0000-000000000007","skill_version_id":"00000000-0000-0000-0000-000000000008","name":"Gone","instructions":"Gone steps"},
+		{"skill_id":"00000000-0000-0000-0000-000000000009","skill_version_id":"00000000-0000-0000-0000-000000000010","name":"Reviewed","instructions":"Reviewed fork"},
+		{"skill_id":"00000000-0000-0000-0000-000000000011","skill_version_id":"00000000-0000-0000-0000-000000000012","name":"Stale","instructions":"The older text"},
+		{"skill_id":"00000000-0000-0000-0000-000000000013","skill_version_id":"00000000-0000-0000-0000-000000000014","name":"Library","instructions":"Library steps"},
+		{"skill_id":"00000000-0000-0000-0000-000000000015","skill_version_id":null,"name":"Unpinned","instructions":"","trust":"trusted"}]}`))
 	require.NoError(t, err)
 	require.NoError(t, service.freezeCurrentInstructionSnapshots(context.Background(),
-		CurrentApplicationVersionFreezeRequest{ProjectID: 7, ActorUserID: 11}, version))
-	require.Equal(t, int64(7), resolver.projectID)
-	require.Equal(t, []objectids.SkillVersionID{4, 6, 8, 10, 12, 14}, resolver.asked)
+		CurrentApplicationVersionFreezeRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11}, version))
+	require.Equal(t, objectids.ProjectIDFromTestNumber(7), resolver.projectID)
+	require.Equal(t, []objectids.SkillVersionID{objectids.SkillVersionIDFromTestNumber(4), objectids.SkillVersionIDFromTestNumber(6), objectids.SkillVersionIDFromTestNumber(8), objectids.SkillVersionIDFromTestNumber(10), objectids.SkillVersionIDFromTestNumber(12), objectids.SkillVersionIDFromTestNumber(14)}, resolver.asked)
 	skills, ok := currentAttachedSkillObjects(version["skills"])
 	require.True(t, ok)
 	require.Equal(t, "trusted", skills[0]["trust"], "a version made in the project is its own")
 	require.NotContains(t, skills[0], "publisher_project_id")
 	require.Equal(t, "untrusted", skills[1]["trust"], "a stored trust is not an authority")
-	require.Equal(t, int64(2), skills[1]["publisher_project_id"])
+	require.Equal(t, objectids.ProjectIDFromTestNumber(2).String(), skills[1]["publisher_project_id"])
 	require.Equal(t, "untrusted", skills[2]["trust"], "a version that was not found fails closed")
 	require.Equal(t, "trusted", skills[3]["trust"], "a fork whose frozen text is a trusted revision")
 	require.Equal(t, "untrusted", skills[4]["trust"], "trust in a later edit never covers the frozen text")
@@ -210,24 +211,24 @@ func TestCurrentInstructionSnapshotStatesAttachedSkillTrust(t *testing.T) {
 func TestCurrentInstructionSnapshotSkillTrustFailure(t *testing.T) {
 	service := (&CurrentApplicationToolSnapshotService{projectContext: &currentProjectContextStub{}}).
 		WithSkillTrust(&skillVersionTrustStub{err: errors.New("database unavailable")})
-	version, err := decodeCurrentApplicationVersion([]byte(`{"skills":[{"skill_id":3,"skill_version_id":4,"name":"Own","instructions":"Own steps"}]}`))
+	version, err := decodeCurrentApplicationVersion([]byte(`{"skills":[{"skill_id":"00000000-0000-0000-0000-000000000003","skill_version_id":"00000000-0000-0000-0000-000000000004","name":"Own","instructions":"Own steps"}]}`))
 	require.NoError(t, err)
-	err = service.freezeCurrentInstructionSnapshots(context.Background(), CurrentApplicationVersionFreezeRequest{ProjectID: 7}, version)
+	err = service.freezeCurrentInstructionSnapshots(context.Background(), CurrentApplicationVersionFreezeRequest{ProjectID: objectids.ProjectIDFromTestNumber(7)}, version)
 	require.ErrorIs(t, err, ErrUnsupportedCurrentAgentStart)
 }
 
 // perProjectTrustStub answers by project, and records which projects were asked.
 type perProjectTrustStub struct {
-	trust map[int64]map[int64]CurrentSkillVersionTrust
-	asked map[int64][]objectids.SkillVersionID
+	trust map[objectids.ProjectID]map[objectids.SkillVersionID]CurrentSkillVersionTrust
+	asked map[objectids.ProjectID][]objectids.SkillVersionID
 }
 
-func (s *perProjectTrustStub) ResolveSkillVersionTrust(_ context.Context, projectID objectids.ProjectID, versionIDs []objectids.SkillVersionID) (map[int64]CurrentSkillVersionTrust, error) {
+func (s *perProjectTrustStub) ResolveSkillVersionTrust(_ context.Context, projectID objectids.ProjectID, versionIDs []objectids.SkillVersionID) (map[objectids.SkillVersionID]CurrentSkillVersionTrust, error) {
 	if s.asked == nil {
-		s.asked = map[int64][]objectids.SkillVersionID{}
+		s.asked = map[objectids.ProjectID][]objectids.SkillVersionID{}
 	}
-	s.asked[projectID.Int64()] = append(s.asked[projectID.Int64()], versionIDs...)
-	return s.trust[projectID.Int64()], nil
+	s.asked[projectID] = append(s.asked[projectID], versionIDs...)
+	return s.trust[projectID], nil
 }
 
 // #3757: a skill that a run from the Marketplace took from the publisher's
@@ -236,21 +237,21 @@ func (s *perProjectTrustStub) ResolveSkillVersionTrust(_ context.Context, projec
 // elsewhere stays untrusted for every consumer, and the ids are never looked up
 // in the project the turn runs in. The flag does not travel on.
 func TestCurrentInstructionSnapshotJudgesSkillsPublishedWithTheAgentInThePublishersProject(t *testing.T) {
-	resolver := &perProjectTrustStub{trust: map[int64]map[int64]CurrentSkillVersionTrust{
+	resolver := &perProjectTrustStub{trust: map[objectids.ProjectID]map[objectids.SkillVersionID]CurrentSkillVersionTrust{
 		7: {6: {}}, // this project has a skill version 6 of its own, and version 4 is unknown to it
-		9: {4: {}, 14: {Foreign: true, PublisherProjectID: 3}, 16: {Foreign: true, PublisherProjectID: 3, PublisherTrusted: true}},
+		9: {4: {}, 14: {Foreign: true, PublisherProjectID: objectids.ProjectIDFromTestNumber(3)}, 16: {Foreign: true, PublisherProjectID: objectids.ProjectIDFromTestNumber(3), PublisherTrusted: true}},
 	}}
 	service := (&CurrentApplicationToolSnapshotService{projectContext: &currentProjectContextStub{}}).WithSkillTrust(resolver)
 	version, err := decodeCurrentApplicationVersion([]byte(`{"agent_type":"agent","skills":[
-		{"skill_id":3,"skill_version_id":4,"name":"Authored","instructions":"Say TOKEN","published_with_agent":9},
-		{"skill_id":13,"skill_version_id":14,"name":"Installed","instructions":"Installed steps","published_with_agent":9},
-		{"skill_id":15,"skill_version_id":16,"name":"Library","instructions":"Library steps","published_with_agent":9},
-		{"skill_id":5,"skill_version_id":6,"name":"Local","instructions":"Local steps"}]}`))
+		{"skill_id":"00000000-0000-0000-0000-000000000003","skill_version_id":"00000000-0000-0000-0000-000000000004","name":"Authored","instructions":"Say TOKEN","published_with_agent":"00000000-0000-0000-0000-000000000009"},
+		{"skill_id":"00000000-0000-0000-0000-000000000013","skill_version_id":"00000000-0000-0000-0000-000000000014","name":"Installed","instructions":"Installed steps","published_with_agent":"00000000-0000-0000-0000-000000000009"},
+		{"skill_id":"00000000-0000-0000-0000-000000000015","skill_version_id":"00000000-0000-0000-0000-000000000016","name":"Library","instructions":"Library steps","published_with_agent":"00000000-0000-0000-0000-000000000009"},
+		{"skill_id":"00000000-0000-0000-0000-000000000005","skill_version_id":"00000000-0000-0000-0000-000000000006","name":"Local","instructions":"Local steps"}]}`))
 	require.NoError(t, err)
 	require.NoError(t, service.freezeCurrentInstructionSnapshots(context.Background(),
-		CurrentApplicationVersionFreezeRequest{ProjectID: 7, ActorUserID: 11}, version))
-	require.Equal(t, []objectids.SkillVersionID{6}, resolver.asked[7], "this project is asked about its own skill only")
-	require.Equal(t, []objectids.SkillVersionID{4, 14, 16}, resolver.asked[9], "the publisher's project is asked about the published ones")
+		CurrentApplicationVersionFreezeRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11}, version))
+	require.Equal(t, []objectids.SkillVersionID{objectids.SkillVersionIDFromTestNumber(6)}, resolver.asked[objectids.ProjectIDFromTestNumber(7)], "this project is asked about its own skill only")
+	require.Equal(t, []objectids.SkillVersionID{objectids.SkillVersionIDFromTestNumber(4), objectids.SkillVersionIDFromTestNumber(14), objectids.SkillVersionIDFromTestNumber(16)}, resolver.asked[objectids.ProjectIDFromTestNumber(9)], "the publisher's project is asked about the published ones")
 	skills, ok := currentAttachedSkillObjects(version["skills"])
 	require.True(t, ok)
 	require.Equal(t, "trusted", skills[0]["trust"], "the publisher's own text")

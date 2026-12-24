@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strings"
 	"testing"
@@ -97,8 +98,8 @@ func (f *turnFixture) newTurnIDs() turn { return turn{f.uuid(), f.uuid(), f.uuid
 func (f *turnFixture) askAgent(ids turn) (executionapp.AdmissionOutcome, error) {
 	return f.submit(agentexecutionapp.SubmitRequest{IdempotencyKey: ids.question,
 		CurrentTurn: &agentexecutionapp.CurrentApplicationTurn{
-			ProjectID: 1, ActorUserID: interruptAsker, ConversationUUID: f.conversation,
-			TargetParticipantID: f.application, ApplicationID: 1, ApplicationVersionID: 41,
+			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: interruptAsker, ConversationUUID: f.conversation,
+			TargetParticipantID: f.application, ApplicationID: objectids.ApplicationIDFromTestNumber(1), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			QuestionID: ids.question, QuestionItemID: ids.item, ResponseMessageID: ids.response,
 			QuestionMeta: []byte(`{}`), UserInput: "And now?",
 		}}, ids.response, ids.question, true)
@@ -107,7 +108,7 @@ func (f *turnFixture) askAgent(ids turn) (executionapp.AdmissionOutcome, error) 
 func (f *turnFixture) askModel(ids turn) (executionapp.AdmissionOutcome, error) {
 	return f.submit(agentexecutionapp.SubmitRequest{IdempotencyKey: ids.question,
 		CurrentAdhocTurn: &agentexecutionapp.CurrentAdhocTurn{
-			ProjectID: 1, ActorUserID: interruptAsker, ConversationUUID: f.conversation,
+			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: interruptAsker, ConversationUUID: f.conversation,
 			TargetParticipantID: f.model,
 			QuestionID:          ids.question, QuestionItemID: ids.item, ResponseMessageID: ids.response,
 			QuestionMeta: []byte(`{}`), UserInput: "And now?",
@@ -122,9 +123,9 @@ func (f *turnFixture) regenerate() error {
 	generation := f.uuid()
 	_, err := f.submit(agentexecutionapp.SubmitRequest{IdempotencyKey: generation,
 		CurrentRegenerateTurn: &agentexecutionapp.CurrentRegenerateTurn{
-			ProjectID: 1, ActorUserID: interruptAsker, ConversationUUID: f.conversation,
+			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: interruptAsker, ConversationUUID: f.conversation,
 			TargetParticipantID: f.application, Kind: agentexecutionapp.CurrentRegenerationApplication,
-			ApplicationID: 1, ApplicationVersionID: 41, QuestionID: f.question,
+			ApplicationID: objectids.ApplicationIDFromTestNumber(1), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), QuestionID: f.question,
 			ResponseMessageID: f.response, ExecutionGeneration: generation,
 		}}, f.response, generation, true)
 	return err
@@ -133,9 +134,9 @@ func (f *turnFixture) regenerate() error {
 func (f *turnFixture) continueCutAnswer() error {
 	_, err := f.submit(agentexecutionapp.SubmitRequest{IdempotencyKey: f.uuid(), SIOEvent: "chat_continue_predict",
 		CurrentContinueTurn: &agentexecutionapp.CurrentContinueTurn{
-			ProjectID: 1, ActorUserID: interruptAsker, ConversationUUID: f.conversation,
+			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: interruptAsker, ConversationUUID: f.conversation,
 			TargetParticipantID: f.application, Kind: agentexecutionapp.CurrentRegenerationApplication,
-			ApplicationID: 1, ApplicationVersionID: 41, QuestionID: f.question,
+			ApplicationID: objectids.ApplicationIDFromTestNumber(1), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), QuestionID: f.question,
 			ResponseMessageID: f.response, ExecutionGeneration: f.generation, ThreadID: "thread-1",
 			ContinuationKind: agentexecutionapp.CurrentContinuationOutputLimit, OutputLimitSequence: 3,
 		}}, f.response, f.generation, true)
@@ -393,7 +394,7 @@ func TestANewTurnDoesNotWaitForACardRaisedAfterItsLocks(t *testing.T) {
 	closeOpen(t, f.interruptHarness, f.response, domain.StateCancelled, domain.Closer{ActorUserID: interruptOwner})
 	var late string
 	admit := func(tx sqlExecutor) error {
-		if err := lockEarlierAnswers(t.Context(), tx, 1, f.conversation, ""); err != nil {
+		if err := lockEarlierAnswers(t.Context(), tx, objectids.ProjectIDFromTestNumber(1), f.conversation, ""); err != nil {
 			return err
 		}
 		late = f.raise(f.response, "fanout-interrupt-card-v1.json")
@@ -411,10 +412,10 @@ func TestANewTurnDoesNotWaitForACardRaisedAfterItsLocks(t *testing.T) {
 		if _, err := tx.Exec(t.Context(), `SET LOCAL lock_timeout = '5s'`); err != nil {
 			return err
 		}
-		_, err = supersedeEarlierTurnInterrupts(t.Context(), tx, 1, f.conversation, next, interruptAsker)
+		_, err = supersedeEarlierTurnInterrupts(t.Context(), tx, objectids.ProjectIDFromTestNumber(1), f.conversation, next, interruptAsker)
 		return err
 	}
-	if err := f.repo.projects.WithinProjectTx(t.Context(), 1, interruptWriteTx, admit); err != nil {
+	if err := f.repo.projects.WithinProjectTx(t.Context(), objectids.ProjectIDFromTestNumber(1), interruptWriteTx, admit); err != nil {
 		t.Fatal(err)
 	}
 	if state := f.cardState(f.response, late); state != "PENDING" {
@@ -437,7 +438,7 @@ func TestAHandoffTurnAndAnApprovalTimeoutThatOverlapBothFinish(t *testing.T) {
 	key, expire := f.expiredApproval()
 	f.answeredLater()
 	harness := newHandoffHarness(t, f.pool)
-	thread := workspacehandoff.Thread{ProjectID: 1, ConversationUUID: f.conversation}
+	thread := workspacehandoff.Thread{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: f.conversation}
 	f.exec(`UPDATE p_1.chat_conversations SET source = 'local_work' WHERE id = $1`, f.conversationID)
 	began, err := harness.service.Begin(t.Context(), beginRequest(thread, interruptOwner))
 	if err != nil {

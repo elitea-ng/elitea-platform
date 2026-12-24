@@ -2,6 +2,7 @@ package agentexecution
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 )
 
@@ -13,10 +14,10 @@ func TestGovernedFreezeOfAReleaseRunBindsTheReleaseVersion(t *testing.T) {
 	stored := fakeGovernedToolkits{21: jiraRef(map[string]any{"elitea_title": "jira-prod", "private": false, "credential_reference_id": frozenReference})}
 	credentials, _, _, _, definitions := governedWorldWithDefinitions(t, stored, 21)
 	request := governedSubmit(t, 21)
-	request.CurrentTurn.ApplicationVersionID = 5
-	request.Release = &ReleaseRun{ID: 41, ApplicationVersionID: 4, DefinitionDigest: frozenDefinitionDigest}
+	request.CurrentTurn.ApplicationVersionID = objectids.ApplicationVersionIDFromTestNumber(5)
+	request.Release = &ReleaseRun{ID: 41, ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(4), DefinitionDigest: frozenDefinitionDigest}
 	_, freeze, err := credentials.Freeze(context.Background(), request)
-	if err != nil || freeze.AgentBindingID != frozenBinding || freeze.ApplicationVersionID != 4 ||
+	if err != nil || freeze.AgentBindingID != frozenBinding || freeze.ApplicationVersionID != objectids.ApplicationVersionIDFromTestNumber(4) ||
 		!freeze.DefinitionChecked || freeze.DefinitionDigest != frozenDefinitionDigest || definitions.calls != 0 {
 		t.Fatalf("release run: freeze %+v calls %d err=%v", freeze, definitions.calls, err)
 	}
@@ -31,13 +32,13 @@ func TestGovernedFreezeOfAReleaseRunBindsTheReleaseVersion(t *testing.T) {
 
 func TestReleaseRunHelpers(t *testing.T) {
 	var none *ReleaseRun
-	if releaseID(none) != 0 || none.Clone() != nil || bindingVersionID(none, 9) != 9 {
+	if releaseID(none) != 0 || none.Clone() != nil || bindingVersionID(none, objectids.ApplicationVersionIDFromTestNumber(9)) != objectids.ApplicationVersionIDFromTestNumber(9) {
 		t.Fatal("no release")
 	}
-	run := &ReleaseRun{ID: 3, ApplicationVersionID: 7}
+	run := &ReleaseRun{ID: 3, ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(7)}
 	clone := run.Clone()
 	clone.ID = 4
-	if releaseID(run) != 3 || bindingVersionID(run, 9) != 7 || bindingVersionID(&ReleaseRun{ID: 3}, 9) != 9 {
+	if releaseID(run) != 3 || bindingVersionID(run, objectids.ApplicationVersionIDFromTestNumber(9)) != objectids.ApplicationVersionIDFromTestNumber(7) || bindingVersionID(&ReleaseRun{ID: 3}, objectids.ApplicationVersionIDFromTestNumber(9)) != objectids.ApplicationVersionIDFromTestNumber(9) {
 		t.Fatal("release helpers")
 	}
 }

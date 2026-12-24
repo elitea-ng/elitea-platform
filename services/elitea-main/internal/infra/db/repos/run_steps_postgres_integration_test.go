@@ -155,13 +155,13 @@ func TestRunStepsPersistChainAndVerify(t *testing.T) {
 	if err != nil || n != 3 {
 		t.Fatalf("report: n=%d err=%v", n, err)
 	}
-	records, err := store.Steps(ctx, 3, "exec-rs-1")
+	records, err := store.Steps(ctx, objectids.ProjectIDFromTestNumber(3), "exec-rs-1")
 	if err != nil || len(records) != 3 {
 		t.Fatalf("steps: %d %v", len(records), err)
 	}
 	wantKinds := []runevidence.Kind{runevidence.KindToolCall, runevidence.KindToolCall, runevidence.KindRetrieval}
 	for i, r := range records {
-		if r.Seq != int64(i+1) || r.Kind != wantKinds[i] || r.ProjectID != 3 || r.ApplicationID == nil || *r.ApplicationID != 31 ||
+		if r.Seq != int64(i+1) || r.Kind != wantKinds[i] || r.ProjectID != objectids.ProjectIDFromTestNumber(3) || r.ApplicationID == nil || *r.ApplicationID != objectids.ApplicationIDFromTestNumber(31) ||
 			r.Actor != "user:actor-1" || len(r.Hash) != 32 {
 			t.Fatalf("record %d = %+v", i, r)
 		}
@@ -231,7 +231,7 @@ SELECT event_type, partition_key, event->'data'->>'chain_head', (event->'data'->
   FROM elitea_runtime.security_audit_outbox ORDER BY seq DESC LIMIT 1`).Scan(&eventType, &partition, &chainHead, &chainLength); err != nil {
 		t.Fatalf("anchor row: %v", err)
 	}
-	head, _ := store.Head(ctx, 3, "exec-rs-1")
+	head, _ := store.Head(ctx, objectids.ProjectIDFromTestNumber(3), "exec-rs-1")
 	if eventType != string(securityaudit.TypeRunStepsAnchored) || partition != "3" || chainLength != 4 || head.AnchoredSeq != 4 {
 		t.Fatalf("anchor: %s %s %d anchored=%d", eventType, partition, chainLength, head.AnchoredSeq)
 	}
@@ -300,7 +300,7 @@ UPDATE elitea_runtime.retention_policy SET max_age_days = $2 WHERE scope = 'plat
 	if err != nil || stats.Expired != 1 || stats.Purged != 1 || stats.SkippedHold != 1 {
 		t.Fatalf("content sweep: %+v %v", stats, err)
 	}
-	expired, err := store.Step(ctx, 3, "exec-rs-old", stepToolA)
+	expired, err := store.Step(ctx, objectids.ProjectIDFromTestNumber(3), "exec-rs-old", stepToolA)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,7 +308,7 @@ UPDATE elitea_runtime.retention_policy SET max_age_days = $2 WHERE scope = 'plat
 		content.has("3/runs/exec-rs-old/"+stepToolA+"/inputs") {
 		t.Fatalf("expired step: %+v", expired)
 	}
-	held, _ := store.Step(ctx, 3, "exec-rs-held", stepToolA)
+	held, _ := store.Step(ctx, objectids.ProjectIDFromTestNumber(3), "exec-rs-held", stepToolA)
 	if held.Status(runevidence.SideInputs) != runevidence.ContentStored || !content.has(held.Inputs.ObjectKey) {
 		t.Fatalf("a held run's content was expired: %+v", held)
 	}
@@ -326,7 +326,7 @@ UPDATE elitea_runtime.retention_policy SET max_age_days = $2 WHERE scope = 'plat
 	if err != nil || records.DeletedRuns != 1 {
 		t.Fatalf("record sweep: %+v %v", records, err)
 	}
-	if _, err := store.Head(ctx, 3, "exec-rs-old"); err != ErrRunNotFound {
+	if _, err := store.Head(ctx, objectids.ProjectIDFromTestNumber(3), "exec-rs-old"); err != ErrRunNotFound {
 		t.Fatalf("the expired run survived: %v", err)
 	}
 	if b := verifyRun(t, store, 3, "exec-rs-held"); b != nil {
@@ -345,7 +345,7 @@ func TestConversationDeleteExpiresItsStepContent(t *testing.T) {
 	if _, err := service.Report(ctx, "exec-rs-conv", 1, twoToolsAndARetrieval()); err != nil {
 		t.Fatal(err)
 	}
-	runs, err := store.ConversationRuns(ctx, 3, conversation)
+	runs, err := store.ConversationRuns(ctx, objectids.ProjectIDFromTestNumber(3), conversation)
 	if err != nil || len(runs) != 1 || runs[0].RunID != "exec-rs-conv" || runs[0].Steps != 3 {
 		t.Fatalf("conversation runs: %+v %v", runs, err)
 	}
@@ -359,7 +359,7 @@ func TestConversationDeleteExpiresItsStepContent(t *testing.T) {
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	step, _ := store.Step(ctx, 3, "exec-rs-conv", stepToolA)
+	step, _ := store.Step(ctx, objectids.ProjectIDFromTestNumber(3), "exec-rs-conv", stepToolA)
 	if step.Status(runevidence.SideInputs) != runevidence.ContentExpired || step.ContentExpiredPolicy != runevidence.PolicyConversationDeleted {
 		t.Fatalf("step after the conversation delete: %+v", step)
 	}
@@ -385,17 +385,17 @@ func TestRunStepsVerifyReadsOneSnapshot(t *testing.T) {
 			t.Errorf("append during verify: n=%d err=%v", n, err)
 		}
 	}
-	result, err := store.VerifyRun(ctx, 3, "exec-rs-live")
+	result, err := store.VerifyRun(ctx, objectids.ProjectIDFromTestNumber(3), "exec-rs-live")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !appended || result.Break != nil || result.Verified != 3 || result.Head.LastSeq != 3 {
 		t.Fatalf("verify during an append: %+v", result)
 	}
-	if result, err = store.VerifyRun(ctx, 3, "exec-rs-live"); err != nil || result.Break != nil || result.Verified != 4 {
+	if result, err = store.VerifyRun(ctx, objectids.ProjectIDFromTestNumber(3), "exec-rs-live"); err != nil || result.Break != nil || result.Verified != 4 {
 		t.Fatalf("verify after the append: %+v %v", result, err)
 	}
-	if _, err := store.VerifyRun(ctx, 4, "exec-rs-live"); err != ErrRunNotFound {
+	if _, err := store.VerifyRun(ctx, objectids.ProjectIDFromTestNumber(4), "exec-rs-live"); err != ErrRunNotFound {
 		t.Fatalf("another project's run: %v", err)
 	}
 }
@@ -434,7 +434,7 @@ SELECT execution_id, 2, command_id || '-2', tenant_id, resource_project_id,
 		t.Fatalf("anchored %d: %v", n, err)
 	}
 	for run, want := range map[string]int64{"exec-rs-quarantined": 3, "exec-rs-superseded": 3, "exec-rs-running": 0} {
-		head, _ := store.Head(ctx, 3, run)
+		head, _ := store.Head(ctx, objectids.ProjectIDFromTestNumber(3), run)
 		if head.AnchoredSeq != want {
 			t.Fatalf("%s anchored_seq = %d, want %d", run, head.AnchoredSeq, want)
 		}
@@ -468,8 +468,8 @@ func TestRunStepsAnchorRoutineAnchorsRequestedRuns(t *testing.T) {
 	if outcome, err := sweeper.AnchorPass(ctx); err != nil || outcome != "ok" {
 		t.Fatalf("anchor pass: %s %v", outcome, err)
 	}
-	settled, _ := store.Head(ctx, 3, "exec-rs-settled")
-	unmarked, _ := store.Head(ctx, 3, "exec-rs-unmarked")
+	settled, _ := store.Head(ctx, objectids.ProjectIDFromTestNumber(3), "exec-rs-settled")
+	unmarked, _ := store.Head(ctx, objectids.ProjectIDFromTestNumber(3), "exec-rs-unmarked")
 	if settled.AnchoredSeq != 3 || unmarked.AnchoredSeq != 0 {
 		t.Fatalf("anchored: settled=%d unmarked=%d", settled.AnchoredSeq, unmarked.AnchoredSeq)
 	}
@@ -554,7 +554,7 @@ func TestRunStepsRecordRetentionStopsWaitingForADeletedSinkRecord(t *testing.T) 
 	insertRunStepsCursor(t, pool, "webhook")
 	cutoff := time.Now().Add(-7 * 24 * time.Hour)
 	sinks := []string{"webhook"}
-	if runs, err := store.ExpiredRuns(ctx, 3, cutoff, runevidence.ExportWait{Sinks: sinks}, 10); err != nil || len(runs) != 0 {
+	if runs, err := store.ExpiredRuns(ctx, objectids.ProjectIDFromTestNumber(3), cutoff, runevidence.ExportWait{Sinks: sinks}, 10); err != nil || len(runs) != 0 {
 		t.Fatalf("expired runs with the sink behind = %v, %v; want none", runs, err)
 	}
 	if deleted, err := store.DeleteRun(ctx, "exec-rs-deleted-sink", cutoff, runevidence.ExportWait{Sinks: sinks}); err != nil || deleted {
@@ -563,7 +563,7 @@ func TestRunStepsRecordRetentionStopsWaitingForADeletedSinkRecord(t *testing.T) 
 	if _, err := pool.Exec(ctx, `DELETE FROM elitea_runtime.audit_export_sinks WHERE name = 'webhook'`); err != nil {
 		t.Fatal(err)
 	}
-	if runs, err := store.ExpiredRuns(ctx, 3, cutoff, runevidence.ExportWait{Sinks: sinks}, 10); err != nil || len(runs) != 1 {
+	if runs, err := store.ExpiredRuns(ctx, objectids.ProjectIDFromTestNumber(3), cutoff, runevidence.ExportWait{Sinks: sinks}, 10); err != nil || len(runs) != 1 {
 		t.Fatalf("expired runs after deleting the sink record = %v, %v; want the run", runs, err)
 	}
 	if deleted, err := store.DeleteRun(ctx, "exec-rs-deleted-sink", cutoff, runevidence.ExportWait{Sinks: sinks}); err != nil || !deleted {
@@ -594,8 +594,8 @@ func TestRunStepsContentRetentionDeletesOrphans(t *testing.T) {
 		lostStep  = "0192f0c1-7b6e-7c3a-8f00-0000000000f1"
 		youngStep = "0192f0c1-7b6e-7c3a-8f00-0000000000f2"
 	)
-	lost := runevidence.ContentKey(3, "exec-rs-orphan", lostStep, runevidence.SideOutputs)
-	young := runevidence.ContentKey(3, "exec-rs-orphan", youngStep, runevidence.SideOutputs)
+	lost := runevidence.ContentKey(objectids.ProjectIDFromTestNumber(3), "exec-rs-orphan", lostStep, runevidence.SideOutputs)
+	young := runevidence.ContentKey(objectids.ProjectIDFromTestNumber(3), "exec-rs-orphan", youngStep, runevidence.SideOutputs)
 	if err := store.JournalContent(ctx, run, []runevidence.PendingContent{{Key: lost, StepID: lostStep}, {Key: young, StepID: youngStep}}); err != nil {
 		t.Fatal(err)
 	}
@@ -603,7 +603,7 @@ func TestRunStepsContentRetentionDeletesOrphans(t *testing.T) {
 		_ = content.Put(ctx, key, []byte("x"), runevidence.MediaText, nil)
 	}
 	// A journal entry whose step row names the key (a retry raced the purge).
-	stored := runevidence.ContentKey(3, "exec-rs-orphan", stepToolA, runevidence.SideInputs)
+	stored := runevidence.ContentKey(objectids.ProjectIDFromTestNumber(3), "exec-rs-orphan", stepToolA, runevidence.SideInputs)
 	if err := store.JournalContent(ctx, run, []runevidence.PendingContent{{Key: stored, StepID: stepToolA}}); err != nil {
 		t.Fatal(err)
 	}
@@ -669,7 +669,7 @@ func TestRunStepsExpiryGraceReleasesARunAndRecordsTheLoss(t *testing.T) {
 	sinks := []string{"webhook", "otlp"}
 	// Within the grace (the run expired 3 days ago, the grace is 4 days).
 	within := runevidence.ExportWait{Sinks: sinks, Until: cutoff.Add(-4 * 24 * time.Hour)}
-	if runs, err := store.ExpiredRuns(ctx, 3, cutoff, within, 10); err != nil || len(runs) != 0 {
+	if runs, err := store.ExpiredRuns(ctx, objectids.ProjectIDFromTestNumber(3), cutoff, within, 10); err != nil || len(runs) != 0 {
 		t.Fatalf("expired runs within the grace = %v, %v", runs, err)
 	}
 	if deleted, err := store.DeleteRun(ctx, "exec-rs-grace", cutoff, within); err != nil || deleted {
@@ -677,7 +677,7 @@ func TestRunStepsExpiryGraceReleasesARunAndRecordsTheLoss(t *testing.T) {
 	}
 	// Past the grace (2 days).
 	past := runevidence.ExportWait{Sinks: sinks, Until: cutoff.Add(-2 * 24 * time.Hour)}
-	if runs, err := store.ExpiredRuns(ctx, 3, cutoff, past, 10); err != nil || len(runs) != 1 {
+	if runs, err := store.ExpiredRuns(ctx, objectids.ProjectIDFromTestNumber(3), cutoff, past, 10); err != nil || len(runs) != 1 {
 		t.Fatalf("expired runs past the grace = %v, %v", runs, err)
 	}
 	if deleted, err := store.DeleteRun(ctx, "exec-rs-grace", cutoff, past); err != nil || !deleted {

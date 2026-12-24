@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -67,7 +68,7 @@ VALUES ($1, 'elitea.credential-profile.governed.v1', $2, $3)`, executionID, revi
 		var ref securitycontext.Reference
 		err := pgx.BeginFunc(runCtx, pool, func(tx pgx.Tx) error {
 			// The index admission's facts: no application version.
-			facts := securityContextFacts{tenantProjectID: 7, actorID: "41", admittedAt: now}
+			facts := securityContextFacts{tenantProjectID: objectids.ProjectIDFromTestNumber(7), actorID: "41", admittedAt: now}
 			facts.governed = agentexecutionapp.UnattendedCredentialFreezeFrom(runCtx)
 			var err error
 			ref, err = recordSecurityContext(runCtx, tx, pgxRows(tx), executionID, facts)
@@ -80,7 +81,7 @@ VALUES ($1, 'elitea.credential-profile.governed.v1', $2, $3)`, executionID, revi
 	ref, err := admit("index-governed", &agentexecutionapp.GovernedCredentialFreeze{
 		AgentBindingID: indexMandateBinding,
 		References: []agentexecutionapp.GovernedCredentialReference{{
-			ToolkitID: 21, CredentialReferenceID: indexMandateRef, TargetBindingID: indexMandateExternal, Generation: 2, ToolkitDigest: digest,
+			ToolkitID: objectids.ToolkitIDFromTestNumber(21), CredentialReferenceID: indexMandateRef, TargetBindingID: indexMandateExternal, Generation: 2, ToolkitDigest: digest,
 		}},
 	})
 	if err != nil {

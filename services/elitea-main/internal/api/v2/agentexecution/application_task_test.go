@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -87,7 +88,7 @@ func TestCurrentApplicationTaskRouteServesStatusAndForwardsTheResolvedActor(t *t
 			response.Code, permissionCalls, reader.calls, response.Body.String())
 	}
 	want := agentexecutionapp.CurrentAgentTaskStatusRequest{
-		ProjectID: 7, ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 		ResponseMessageID: "10000000-0000-4000-8000-000000000051",
 	}
 	if reader.request != want {
@@ -337,7 +338,7 @@ func TestCurrentApplicationTaskRouteDeleteRunsTheSameCancellationUseCase(t *test
 			response.Code, response.Body.String(), canceller.calls)
 	}
 	want := agentexecutionapp.CurrentAgentCancelRequest{
-		ProjectID: 7, ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 		ResponseMessageID: "10000000-0000-4000-8000-000000000056",
 	}
 	if canceller.request != want {

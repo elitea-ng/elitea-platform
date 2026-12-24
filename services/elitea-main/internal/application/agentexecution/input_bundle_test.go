@@ -164,7 +164,7 @@ func validAgentInput() *runtimev1.AgentExecutionInputV1 {
 		UserInput:                   []byte(`"hello"`),
 		Debug:                       true,
 		Tools:                       []byte(`[]`),
-		Application:                 []byte(`{"id":7,"version_id":9}`),
+		Application:                 []byte(`{"id":7,"version_id":"00000000-0000-0000-0000-000000000009"}`),
 		InternalTools:               []byte(`[]`),
 		StepsLimit:                  &steps,
 		McpTokens:                   []byte(`{}`),

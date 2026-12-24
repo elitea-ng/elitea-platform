@@ -157,7 +157,7 @@ UPDATE p_1.personal_memory_entries SET created_at = now() + interval '1 second'
 WHERE user_id = $1 AND content = $2`, mustParseInt64(t, user), fresh); err != nil {
 		t.Fatalf("date fresh: %v", err)
 	}
-	recall, err := repo.ResolveCurrentMemoryRecall(ctx, 1, mustParseInt64(t, user), "When should I water the garden plants?")
+	recall, err := repo.ResolveCurrentMemoryRecall(ctx, objectids.ProjectIDFromTestNumber(1), mustParseInt64(t, user), "When should I water the garden plants?")
 	if err != nil {
 		t.Fatalf("resolve recall: %v", err)
 	}

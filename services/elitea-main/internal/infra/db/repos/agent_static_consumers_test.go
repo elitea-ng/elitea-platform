@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"strings"
 	"testing"
@@ -38,18 +39,18 @@ func staticConsumerTurn(t *testing.T, tools bool) agentexecutionapp.CurrentConti
 		t.Fatal(err)
 	}
 	turn := agentexecutionapp.CurrentContinueTurn{
-		ProjectID: 7, ActorUserID: 11, TargetParticipantID: 21,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, TargetParticipantID: 21,
 		ConversationUUID:    "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 		QuestionID:          "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 		ResponseMessageID:   "30e0913e-10d4-43db-b8d0-c7b79480935a",
 		ExecutionGeneration: "9fba0a08-5049-42bb-9019-c2f3df686010",
 		ThreadID:            "thread-current-1", Kind: agentexecutionapp.CurrentRegenerationApplication,
-		ApplicationID: 31, ApplicationVersionID: 41, ContinuationKind: agentexecutionapp.CurrentContinuationStatic,
+		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), ContinuationKind: agentexecutionapp.CurrentContinuationStatic,
 	}
 	if tools {
 		turn.PipelineStaticTools = &agentexecutionapp.CurrentPipelineStaticTools{
 			RootKind:      agentexecutionapp.CurrentStaticInventoryAgentRoot,
-			ApplicationID: 31, ApplicationVersionID: 41, InputDigest: bytes.Repeat([]byte{7}, 32),
+			ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), InputDigest: bytes.Repeat([]byte{7}, 32),
 			Inventory: agentexecutionapp.CurrentStaticToolInventory{Revision: 1, Pauses: []agentexecutionapp.CurrentStaticToolPause{{
 				ToolCallID: "original-call", ChildThreadID: "original-child", OriginalBatchEventID: "original-batch",
 				OriginalOrdinal: 16, Proof: metadata.Proof,
@@ -59,7 +60,7 @@ func staticConsumerTurn(t *testing.T, tools bool) agentexecutionapp.CurrentConti
 		}
 	} else {
 		turn.PipelineStaticPause = &agentexecutionapp.CurrentPipelineStaticPause{
-			Proof: metadata.Proof, ApplicationID: 31, ApplicationVersionID: 41, InputDigest: bytes.Repeat([]byte{8}, 32),
+			Proof: metadata.Proof, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), InputDigest: bytes.Repeat([]byte{8}, 32),
 		}
 	}
 	if err := turn.Validate(); err != nil {

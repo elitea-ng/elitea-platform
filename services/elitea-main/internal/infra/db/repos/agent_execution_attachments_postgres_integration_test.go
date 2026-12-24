@@ -13,6 +13,7 @@ package repos
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
@@ -39,8 +40,8 @@ func TestPostgresCurrentApplicationTurnWritesAttachmentItemsOnTheQuestionGroup(t
 	queries := sqlcgen.New(tx)
 
 	turn := agentexecutionapp.CurrentApplicationTurn{
-		ProjectID: 1, ActorUserID: 11, TargetParticipantID: 21,
-		ApplicationID: 31, ApplicationVersionID: 41,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, TargetParticipantID: 21,
+		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		ConversationUUID:  "10000000-0000-4000-8000-000000000031",
 		QuestionID:        "20000000-0000-4000-8000-000000000031",
 		QuestionItemID:    "30000000-0000-4000-8000-000000000031",
@@ -48,7 +49,7 @@ func TestPostgresCurrentApplicationTurnWritesAttachmentItemsOnTheQuestionGroup(t
 		QuestionMeta:      json.RawMessage(`{}`), UserInput: "look at these",
 		Attachments: currentAgentAttachmentFixtures(t, "20000000-0000-4000-8000-000000000031"),
 	}
-	if err := insertCurrentApplicationTurn(t.Context(), queries, "execution-attach-1", turn, 1); err != nil {
+	if err := insertCurrentApplicationTurn(t.Context(), queries, "execution-attach-1", turn, objectids.ProjectIDFromTestNumber(1)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -107,15 +108,15 @@ func TestPostgresCurrentApplicationTurnWithoutAttachmentsWritesOnlyItsTextItem(t
 	queries := sqlcgen.New(tx)
 
 	turn := agentexecutionapp.CurrentApplicationTurn{
-		ProjectID: 1, ActorUserID: 11, TargetParticipantID: 21,
-		ApplicationID: 31, ApplicationVersionID: 41,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, TargetParticipantID: 21,
+		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		ConversationUUID:  "10000000-0000-4000-8000-000000000031",
 		QuestionID:        "20000000-0000-4000-8000-000000000031",
 		QuestionItemID:    "30000000-0000-4000-8000-000000000031",
 		ResponseMessageID: "40000000-0000-4000-8000-000000000031",
 		QuestionMeta:      json.RawMessage(`{}`), UserInput: "no files here",
 	}
-	if err := insertCurrentApplicationTurn(t.Context(), queries, "execution-attach-2", turn, 1); err != nil {
+	if err := insertCurrentApplicationTurn(t.Context(), queries, "execution-attach-2", turn, objectids.ProjectIDFromTestNumber(1)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -142,7 +143,7 @@ func TestPostgresCurrentAdhocTurnWritesAttachmentItemsOnTheQuestionGroup(t *test
 	queries := sqlcgen.New(tx)
 
 	turn := agentexecutionapp.CurrentAdhocTurn{
-		ProjectID: 1, ActorUserID: 11, TargetParticipantID: 23,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, TargetParticipantID: 23,
 		ConversationUUID:  "10000000-0000-4000-8000-000000000032",
 		QuestionID:        "20000000-0000-4000-8000-000000000032",
 		QuestionItemID:    "30000000-0000-4000-8000-000000000032",
@@ -217,7 +218,7 @@ func beginCurrentAgentAttachmentTx(t *testing.T, pool *pgxpool.Pool) pgx.Tx {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = tx.Rollback(context.Background()) })
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	return tx
@@ -294,8 +295,8 @@ func TestPostgresATurnAfterAnAttachmentIsStillAdmitted(t *testing.T) {
 	queries := sqlcgen.New(tx)
 
 	first := agentexecutionapp.CurrentApplicationTurn{
-		ProjectID: 1, ActorUserID: 11, TargetParticipantID: 21,
-		ApplicationID: 31, ApplicationVersionID: 41,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, TargetParticipantID: 21,
+		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		ConversationUUID:  "10000000-0000-4000-8000-000000000031",
 		QuestionID:        "20000000-0000-4000-8000-000000000031",
 		QuestionItemID:    "30000000-0000-4000-8000-000000000031",
@@ -303,7 +304,7 @@ func TestPostgresATurnAfterAnAttachmentIsStillAdmitted(t *testing.T) {
 		QuestionMeta:      json.RawMessage(`{}`), UserInput: "look at this",
 		Attachments: currentAgentAttachmentFixtures(t, "20000000-0000-4000-8000-000000000031"),
 	}
-	if err := insertCurrentApplicationTurn(t.Context(), queries, "execution-attach-4", first, 1); err != nil {
+	if err := insertCurrentApplicationTurn(t.Context(), queries, "execution-attach-4", first, objectids.ProjectIDFromTestNumber(1)); err != nil {
 		t.Fatal(err)
 	}
 	completePostgresCurrentApplicationTurn(
@@ -314,9 +315,9 @@ func TestPostgresATurnAfterAnAttachmentIsStillAdmitted(t *testing.T) {
 		t.Context(),
 		sqlcgen.ResolveCurrentApplicationTurnParams{
 			ActorUserID: 11, TargetParticipantID: 21,
-			QuestionID:       mustCurrentPGUUID(t, "20000000-0000-4000-8000-000000000041"),
-			ConversationUuid: mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000031"),
-			ProjectID:        1,
+			QuestionID:     mustCurrentPGUUID(t, "20000000-0000-4000-8000-000000000041"),
+			ConversationID: objectids.ConversationID(mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000031").Bytes),
+			ProjectID:      objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 		},
 	); err != nil {
 		t.Fatalf("a conversation that carried an attachment refuses its next turn: %v", err)
@@ -347,8 +348,8 @@ func TestPostgresRegenerationSurvivesAnAttachmentTurn(t *testing.T) {
 	queries := sqlcgen.New(tx)
 
 	turn := agentexecutionapp.CurrentApplicationTurn{
-		ProjectID: 1, ActorUserID: 11, TargetParticipantID: 21,
-		ApplicationID: 31, ApplicationVersionID: 41,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, TargetParticipantID: 21,
+		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		ConversationUUID:  "10000000-0000-4000-8000-000000000031",
 		QuestionID:        "20000000-0000-4000-8000-000000000031",
 		QuestionItemID:    "30000000-0000-4000-8000-000000000031",
@@ -356,7 +357,7 @@ func TestPostgresRegenerationSurvivesAnAttachmentTurn(t *testing.T) {
 		QuestionMeta:      json.RawMessage(`{}`), UserInput: "regenerate this",
 		Attachments: currentAgentAttachmentFixtures(t, "20000000-0000-4000-8000-000000000031"),
 	}
-	if err := insertCurrentApplicationTurn(t.Context(), queries, "execution-attach-5", turn, 1); err != nil {
+	if err := insertCurrentApplicationTurn(t.Context(), queries, "execution-attach-5", turn, objectids.ProjectIDFromTestNumber(1)); err != nil {
 		t.Fatal(err)
 	}
 	responseID := mustCurrentPGUUID(t, turn.ResponseMessageID)
@@ -365,7 +366,7 @@ func TestPostgresRegenerationSurvivesAnAttachmentTurn(t *testing.T) {
 	binding, err := queries.ResolveCurrentRegeneration(
 		t.Context(),
 		sqlcgen.ResolveCurrentRegenerationParams{
-			ActorUserID: 11, ProjectID: 1, ResponseMessageID: responseID,
+			ActorUserID: 11, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ResponseMessageID: responseID,
 		},
 	)
 	if err != nil {
@@ -383,14 +384,14 @@ func TestPostgresRegenerationSurvivesAnAttachmentTurn(t *testing.T) {
 		t.Context(),
 		sqlcgen.ResetCurrentAgentResponseParams{
 			TargetParticipantID:  21,
-			ApplicationVersionID: 41,
-			ApplicationID:        31,
-			ConversationUuid:     mustCurrentPGUUID(t, turn.ConversationUUID),
+			ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
+			ApplicationID:        objectids.ApplicationIDFromTestNumber(31),
+			ConversationID:       objectids.ConversationID(mustCurrentPGUUID(t, turn.ConversationUUID).Bytes),
 			ResponseMessageID:    responseID,
 			QuestionID:           mustCurrentPGUUID(t, turn.QuestionID),
 			ActorUserID:          11,
 			RegenerationKind:     "application",
-			ProjectID:            1,
+			ProjectID:            objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			ExecutionGeneration:  turn.QuestionID,
 			ExecutionID:          "execution-attach-5-regen",
 		},

@@ -12,15 +12,15 @@ import (
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 )
 
-type retiredSet map[int64]bool
+type retiredSet map[objectids.ApplicationID]bool
 
 func (r retiredSet) RetiredAgents(_ context.Context, project objectids.ProjectID, ids []objectids.ApplicationID) (map[objectids.ApplicationID]bool, error) {
-	if project != 7 {
+	if project != objectids.ProjectIDFromTestNumber(7) {
 		return nil, errors.New("wrong project")
 	}
 	out := map[objectids.ApplicationID]bool{}
 	for _, id := range ids {
-		if r[id.Int64()] {
+		if r[id] {
 			out[id] = true
 		}
 	}
@@ -38,28 +38,28 @@ func TestAdmissionRefusesRetiredAndNestedRetiredAgents(t *testing.T) {
 			CapabilityID: executiondomain.AgentApplicationCapability,
 			CurrentTurn:  &CurrentApplicationTurn{ApplicationID: objectids.ApplicationIDFromInt64(own)},
 			Input: &runtimev1.AgentExecutionInputV1{Application: []byte(`{"version_details":{"tools":[
-			    {"id":40,"type":"application","settings":{"application_id":31,"application_version_id":41}}]}}`)},
+			    {"id":40,"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}}]}}`)},
 		}
 	}
 	nested := nestedTools{
-		{31, 41}: `[{"type":"application","settings":{"application_id":32,"application_version_id":42}}]`,
+		{31, 41}: `[{"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000032","application_version_id":"00000000-0000-0000-0000-000000000042"}}]`,
 		{32, 42}: `[]`,
 	}
 
 	service := (&AdmissionService{}).WithNestedMemoryToolkits(nested).WithRetiredAgents(retiredSet{30: true})
 	var retired *agentworkforce.RetiredError
-	if _, _, err := service.runToolkitSet(context.Background(), request(30)); !errors.As(err, &retired) || retired.Nested || retired.ApplicationID != 30 {
+	if _, _, err := service.runToolkitSet(context.Background(), request(30)); !errors.As(err, &retired) || retired.Nested || retired.ApplicationID != objectids.ApplicationIDFromTestNumber(30) {
 		t.Fatalf("own retired: %v", err)
 	}
 
 	service = (&AdmissionService{}).WithNestedMemoryToolkits(nested).WithRetiredAgents(retiredSet{32: true})
-	if _, _, err := service.runToolkitSet(context.Background(), request(30)); !errors.As(err, &retired) || !retired.Nested || retired.ApplicationID != 32 {
+	if _, _, err := service.runToolkitSet(context.Background(), request(30)); !errors.As(err, &retired) || !retired.Nested || retired.ApplicationID != objectids.ApplicationIDFromTestNumber(32) {
 		t.Fatalf("grandchild retired: %v", err)
 	}
 
 	// Without the nested reader the direct children are still checked.
 	service = (&AdmissionService{}).WithRetiredAgents(retiredSet{31: true})
-	if _, _, err := service.runToolkitSet(context.Background(), request(30)); !errors.As(err, &retired) || !retired.Nested || retired.ApplicationID != 31 {
+	if _, _, err := service.runToolkitSet(context.Background(), request(30)); !errors.As(err, &retired) || !retired.Nested || retired.ApplicationID != objectids.ApplicationIDFromTestNumber(31) {
 		t.Fatalf("child retired: %v", err)
 	}
 
@@ -83,7 +83,7 @@ func TestAdmissionRefusesTheFanoutWakeOfARetiredAgent(t *testing.T) {
 	var retired *agentworkforce.RetiredError
 	service := (&AdmissionService{}).WithRetiredAgents(retiredSet{30: true})
 	_, _, err := service.runToolkitSet(context.Background(), request)
-	if !errors.As(err, &retired) || retired.Nested || retired.ApplicationID != 30 {
+	if !errors.As(err, &retired) || retired.Nested || retired.ApplicationID != objectids.ApplicationIDFromTestNumber(30) {
 		t.Fatalf("fan-out wake of a retired agent: %v", err)
 	}
 	if !admissionRefusal(err) {

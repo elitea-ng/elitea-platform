@@ -2,6 +2,7 @@ package repos
 
 import (
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
@@ -25,7 +26,7 @@ func TestPostgresCurrentAgentContextSurvivesRefreshAndSettlesWithResponse(t *tes
 	projector := postgresCurrentAgentContextProjector{}
 	project := func(frame outputapp.NodeEventFrame) error {
 		return store.WithinTx(t.Context(), pgx.TxOptions{}, func(tx sqlExecutor) error {
-			return projector.projectAgentContext(t.Context(), tx, 1, frame)
+			return projector.projectAgentContext(t.Context(), tx, objectids.ProjectIDFromTestNumber(1), frame)
 		})
 	}
 	frame := currentAgentPartialFrame(admitted.ExecutionID, conversationID, responseID, clientGeneration, `{}`)
@@ -123,7 +124,7 @@ FROM p_1.chat_message_group WHERE uuid::text = $1`, responseID).Scan(&started); 
 	// A terminal failure leaves the truthful pre-compaction estimate, but no
 	// longer claims that compaction is running after refresh.
 	err = store.WithinTx(t.Context(), pgx.TxOptions{}, func(tx sqlExecutor) error {
-		return persistCurrentAgentRuntimeTerminal(t.Context(), tx, 1, executiondomain.AgentApplicationCapability,
+		return persistCurrentAgentRuntimeTerminal(t.Context(), tx, objectids.ProjectIDFromTestNumber(1), executiondomain.AgentApplicationCapability,
 			outputRecord{ExecutionID: admitted.ExecutionID, Generation: 1}, "INTERNAL", "The runtime operation failed.")
 	})
 	if err != nil {

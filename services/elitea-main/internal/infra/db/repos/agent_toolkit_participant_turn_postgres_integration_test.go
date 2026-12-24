@@ -3,6 +3,7 @@ package repos
 import (
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
@@ -22,7 +23,7 @@ const toolkitTurnConversation = "10000000-0000-4000-8000-000000000032"
 
 func toolkitTurnRequest() agentexecutionapp.CurrentApplicationStartRequest {
 	return agentexecutionapp.CurrentApplicationStartRequest{
-		ProjectID:           1,
+		ProjectID:           objectids.ProjectIDFromTestNumber(1),
 		ActorUserID:         11,
 		ConversationUUID:    toolkitTurnConversation,
 		TargetParticipantID: 30,
@@ -33,7 +34,7 @@ func toolkitTurnRequest() agentexecutionapp.CurrentApplicationStartRequest {
 
 func toolkitTurnResolver(t *testing.T, pool *pgxpool.Pool) *CurrentAgentStartRepository {
 	t.Helper()
-	repository, err := NewCurrentAgentStartRepository(pool, 2)
+	repository, err := NewCurrentAgentStartRepository(pool, objectids.ProjectIDFromTestNumber(2))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +159,7 @@ func TestPostgresCurrentAdhocTurnSkipsOnlyADeletedToolkitParticipant(t *testing.
 	pool := newMigratedPostgresIntegrationPool(t)
 	seedCurrentAgentContinuationSchema(t, pool)
 	request := agentexecutionapp.CurrentAdhocStartRequest{
-		ProjectID:           1,
+		ProjectID:           objectids.ProjectIDFromTestNumber(1),
 		ActorUserID:         11,
 		ConversationUUID:    toolkitTurnConversation,
 		TargetParticipantID: 23,

@@ -3,6 +3,7 @@ package agentexecution
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -24,7 +25,7 @@ func TestOriginalSourceCaptureKeepsARefusalAndAStoreFailureApart(t *testing.T) {
 		},
 		"chat with an agent": func(service *CurrentApplicationStartService) error {
 			target := rootSourceTarget()
-			return service.captureApplicationSource(t.Context(), 7, 11, &target)
+			return service.captureApplicationSource(t.Context(), objectids.ProjectIDFromTestNumber(7), 11, &target)
 		},
 	}
 	for name, capture := range captures {

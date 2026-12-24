@@ -5,6 +5,7 @@ package repos
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 )
@@ -79,16 +80,16 @@ VALUES (1, 61, 71, 1, 'baseline', jsonb_build_object('avatar_pack', jsonb_build_
 		t.Fatal(err)
 	}
 	for _, key := range []string{
-		AgentMediaReferenceKey(1, file("a")), // the live pack
-		AgentMediaReferenceKey(7, file("b")), // another project's file, named by this one
-		AgentMediaReferenceKey(1, file("c")), // a participant's snapshot
-		AgentMediaReferenceKey(1, file("d")), // a revision
+		AgentMediaReferenceKey(objectids.ProjectIDFromTestNumber(1), file("a")), // the live pack
+		AgentMediaReferenceKey(objectids.ProjectIDFromTestNumber(7), file("b")), // another project's file, named by this one
+		AgentMediaReferenceKey(objectids.ProjectIDFromTestNumber(1), file("c")), // a participant's snapshot
+		AgentMediaReferenceKey(objectids.ProjectIDFromTestNumber(1), file("d")), // a revision
 	} {
 		if _, ok := referenced[key]; !ok {
 			t.Errorf("%s is not in the reference set %v", key, referenced)
 		}
 	}
-	if _, ok := referenced[AgentMediaReferenceKey(1, file("e"))]; ok {
+	if _, ok := referenced[AgentMediaReferenceKey(objectids.ProjectIDFromTestNumber(1), file("e"))]; ok {
 		t.Fatal("an unnamed file is referenced")
 	}
 }

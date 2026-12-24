@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -133,15 +134,15 @@ func (f orchestratorRunTokenValidatorFunc) ValidateRunToken(ctx context.Context,
 func TestOrchestratorCapabilitiesAuthzMatrix(t *testing.T) {
 	stub := &orchestratorCapabilitiesStub{
 		searchOut: agentexecutionapp.SearchCapabilitiesOutcome{
-			Items:         []agentexecutionapp.CapabilityEntry{{ID: 5, Kind: "agent", Name: "Helper", Trust: "not_required"}},
+			Items:         []agentexecutionapp.CapabilityEntry{{ID: objectids.ObjectIDFromTestNumber(5), Kind: "agent", Name: "Helper", Trust: "not_required"}},
 			TotalMatching: 1,
 		},
 		describeOut: agentexecutionapp.DescribeCapabilityOutcome{
-			ID: 5, VersionID: 9, Kind: "agent", Name: "Helper", Trust: "untrusted",
+			ID: objectids.ObjectIDFromTestNumber(5), VersionID: objectids.ObjectIDFromTestNumber(9), Kind: "agent", Name: "Helper", Trust: "untrusted",
 			SpecJSON: []byte(`{"description":"helper"}`),
 		},
 		admitOut: agentexecutionapp.AdmitDelegatedLaunchOutcome{
-			Admitted: true, ApplicationID: 5, VersionID: 9, Kind: "agent", Name: "Helper",
+			Admitted: true, ApplicationID: objectids.ApplicationIDFromTestNumber(5), VersionID: objectids.ApplicationVersionIDFromTestNumber(9), Kind: "agent", Name: "Helper",
 		},
 	}
 
@@ -166,9 +167,9 @@ func TestOrchestratorCapabilitiesAuthzMatrix(t *testing.T) {
 		}
 		switch token {
 		case "elmrt_project7":
-			return auth.User{ID: "11", UserID: "11"}, runtoken.Binding{ProjectID: 7, ExecutionID: "exec-1"}, nil
+			return auth.User{ID: "11", UserID: "11"}, runtoken.Binding{ProjectID: objectids.ProjectIDFromTestNumber(7), ExecutionID: "exec-1"}, nil
 		case "elmrt_project8":
-			return auth.User{ID: "11", UserID: "11"}, runtoken.Binding{ProjectID: 8, ExecutionID: "exec-2"}, nil
+			return auth.User{ID: "11", UserID: "11"}, runtoken.Binding{ProjectID: objectids.ProjectIDFromTestNumber(8), ExecutionID: "exec-2"}, nil
 		default:
 			return auth.User{}, runtoken.Binding{}, errors.New("bad run token")
 		}
@@ -318,7 +319,7 @@ func TestOrchestratorCapabilitiesAuthzMatrix(t *testing.T) {
 	}
 	nonOrchTok, err := signer.Issue(runtoken.Binding{
 		ExecutionID: "exec-1", Generation: 1, ClaimID: "claim-1",
-		FenceToken: bytes.Repeat([]byte{1}, 32), ProjectID: 7, UserID: 11, TokenID: 1,
+		FenceToken: bytes.Repeat([]byte{1}, 32), ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 11, TokenID: 1,
 		Orchestrator: false,
 	})
 	if err != nil {
@@ -326,7 +327,7 @@ func TestOrchestratorCapabilitiesAuthzMatrix(t *testing.T) {
 	}
 	orchTok, err := signer.Issue(runtoken.Binding{
 		ExecutionID: "exec-1", Generation: 1, ClaimID: "claim-1",
-		FenceToken: bytes.Repeat([]byte{1}, 32), ProjectID: 7, UserID: 11, TokenID: 1,
+		FenceToken: bytes.Repeat([]byte{1}, 32), ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 11, TokenID: 1,
 		Orchestrator: true,
 	})
 	if err != nil {

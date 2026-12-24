@@ -2,6 +2,7 @@ package repos
 
 import (
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -91,7 +92,7 @@ func TestARunThatParksOnACardANewTurnClosedEndsWithAReason(t *testing.T) {
 	f.settle(frame.Frame.Settlement, "SUCCEEDED")
 	f.turnRunning(ids)
 	// The readers of a finished run see that it stopped: not done, not waiting.
-	facts, err := readResponseFacts(t.Context(), f.pool, 1, f.response, f.execution)
+	facts, err := readResponseFacts(t.Context(), f.pool, objectids.ProjectIDFromTestNumber(1), f.response, f.execution)
 	if err != nil || !facts.Cancelled || facts.Paused {
 		t.Fatalf("facts = %+v, %v", facts, err)
 	}
@@ -169,7 +170,7 @@ func TestAChainThatANewTurnStoppedEndsAsCancelled(t *testing.T) {
 	frame := f.parkedFrame(f.key)
 	if err := pgx.BeginFunc(t.Context(), f.pool, func(tx pgx.Tx) error {
 		return startRunChain(t.Context(), tx, unattended.ChainStart{
-			RootExecutionID: f.execution, ProjectID: 1, OwnerUserID: interruptOwner, ConversationUUID: f.conversation,
+			RootExecutionID: f.execution, ProjectID: objectids.ProjectIDFromTestNumber(1), OwnerUserID: interruptOwner, ConversationUUID: f.conversation,
 			Origin: unattended.OriginCloud, TriggerOrigin: "manual", ResponseMessageID: f.response,
 			Grant:  unattended.Grant{GrantID: f.uuid(), GoalCheck: true, Start: &unattended.CloudStart{ParticipantID: f.application}},
 			Limits: unattended.Limits{MaxContinuations: 5, Deadline: time.Hour},

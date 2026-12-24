@@ -60,7 +60,7 @@ func (writer *peopleMentionWriter) ProjectMemberUserIDs(context.Context, objecti
 
 func peopleRequest() CurrentApplicationStartRequest {
 	return CurrentApplicationStartRequest{
-		ProjectID: 7, ActorUserID: 7,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 7,
 		ConversationUUID: "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 		QuestionID:       "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 		UserInput:        "@Aksana can you see this?",

@@ -2,6 +2,7 @@ package agentexecution
 
 import (
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -15,7 +16,7 @@ import (
 func TestHandoffContinuationGrant(t *testing.T) {
 	chain := unattended.Chain{
 		RootExecutionID: "0123456789abcdef0123456789abcdef", ExecutionID: "fedcba9876543210fedcba9876543210",
-		ContinuationIndex: 4, ProjectID: 1, OwnerUserID: 7, ConversationUUID: "3c5e7a9b-1d2f-4a6b-8c0d-2e4f6a8b0c1d",
+		ContinuationIndex: 4, ProjectID: objectids.ProjectIDFromTestNumber(1), OwnerUserID: 7, ConversationUUID: "3c5e7a9b-1d2f-4a6b-8c0d-2e4f6a8b0c1d",
 		Origin: unattended.OriginDesktop, GrantID: "5e7a9c1d-3f4b-4c8d-8e2f-4a6b8c0d2e3f",
 		Grant: unattended.Grant{GrantID: "5e7a9c1d-3f4b-4c8d-8e2f-4a6b8c0d2e3f", ContinueStepLimit: true,
 			ContinueToolCallCap: true, HookAsks: true},

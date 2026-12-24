@@ -16,7 +16,7 @@ import (
 func debugTraceFixture(status string) (currentAgentCodeDebug, currentAgentToolCall) {
 	p := currentAgentCodeDebug{Revision: 1, OriginalVisit: code.OriginalVisitRef{VisitID: strings.Repeat("1", 64), Revision: 1, DigestSHA256: strings.Repeat("2", 64)}, Attempt: 1, ExecutionID: "execution-1", Generation: "7", NodeID: "Code_1", ActivationID: strings.Repeat("a", 64), RequestSHA256: strings.Repeat("b", 64), Status: status}
 	if status == "committed" {
-		p.Artifact = &storage.CodeDebugArtifactReference{SchemaVersion: storage.CodeDebugArtifactSchema, ProjectID: 7, Bucket: "code-debug", Name: strings.Repeat("c", 64) + ".json", MediaType: "application/json", ByteLength: 10, SHA256: strings.Repeat("d", 64)}
+		p.Artifact = &storage.CodeDebugArtifactReference{SchemaVersion: storage.CodeDebugArtifactSchema, ProjectID: objectids.ProjectIDFromTestNumber(7), Bucket: "code-debug", Name: strings.Repeat("c", 64) + ".json", MediaType: "application/json", ByteLength: 10, SHA256: strings.Repeat("d", 64)}
 	}
 	return p, debugTraceEntry(p)
 }

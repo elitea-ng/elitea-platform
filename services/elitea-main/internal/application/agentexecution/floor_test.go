@@ -38,9 +38,9 @@ func twoAgentFloor() *floorStoreStub {
 func floorStartService(t *testing.T, floor FloorStore) (*CurrentApplicationStartService, *currentApplicationAdmissionStub) {
 	t.Helper()
 	resolver := &currentApplicationResolverStub{target: CurrentApplicationTarget{
-		ApplicationID: 31, ApplicationVersionID: 41,
+		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		Variables:      json.RawMessage(`[]`),
-		VersionDetails: json.RawMessage(`{"id":41,"application_id":31,"agent_type":"agent","instructions":"x","llm_settings":{"model_name":"test"},"meta":{},"tools":[]}`),
+		VersionDetails: json.RawMessage(`{"id":41,"application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"x","llm_settings":{"model_name":"test"},"meta":{},"tools":[]}`),
 		ChatHistory:    json.RawMessage(`[]`),
 	}}
 	admittedAt := time.Date(2026, 11, 8, 12, 0, 0, 0, time.UTC)

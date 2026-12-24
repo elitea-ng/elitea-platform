@@ -3,6 +3,7 @@ package agentexecution
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -68,7 +69,7 @@ func TestCurrentNodeRecoveryRouteStrictPublicAdmission(t *testing.T) {
 			if w.Code != spec.status || useCase.calls != spec.calls {
 				t.Fatal(w.Code, w.Body.String(), useCase.calls)
 			}
-			if spec.status == 202 && (useCase.submission.ActorUserID != 11 || useCase.submission.ProjectID != 7 || useCase.submission.Request != r) {
+			if spec.status == 202 && (useCase.submission.ActorUserID != 11 || useCase.submission.ProjectID != objectids.ProjectIDFromTestNumber(7) || useCase.submission.Request != r) {
 				t.Fatal(useCase.submission)
 			}
 		})

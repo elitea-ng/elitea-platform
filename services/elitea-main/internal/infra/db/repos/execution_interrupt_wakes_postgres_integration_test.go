@@ -73,7 +73,7 @@ func newWakeHarness(t *testing.T) *wakeHarness {
 	h := newInterruptHarness(t)
 	policy := testAgentDispatchPolicy()
 	policy.MaxOutstanding = 256
-	jobs, err := NewAgentExecutionJobsRepository(h.pool, policy, 1)
+	jobs, err := NewAgentExecutionJobsRepository(h.pool, policy, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -506,7 +506,7 @@ func (w *wakeHarness) parkedTerminal(responseID string, payload []byte) (*curren
 	parked := &currentAgentFanoutParked{ThreadID: "thread-" + executionID, Parked: parsed}
 	expected := outputapp.ExpectedAgentExecution{ExecutionID: executionID, Generation: 1, ProjectionProjectID: "1",
 		ClientStreamID: w.conversation, ClientMessageID: responseID, ClientExecutionGeneration: w.generations[responseID]}
-	err = w.repo.projects.WithinProjectTx(w.t.Context(), 1, interruptWriteTx, func(tx sqlExecutor) error {
+	err = w.repo.projects.WithinProjectTx(w.t.Context(), objectids.ProjectIDFromTestNumber(1), interruptWriteTx, func(tx sqlExecutor) error {
 		return persistCurrentAgentTerminal(w.t.Context(), tx, expected, currentAgentTerminal{FanoutParked: parked})
 	})
 	return parked, err
@@ -630,9 +630,9 @@ func TestNewTurnSupersedesEarlierOpenCards(t *testing.T) {
 	w.conversationID = saved
 
 	var notices []resolvedNotice
-	err := w.repo.projects.WithinProjectTx(t.Context(), 1, interruptWriteTx, func(tx sqlExecutor) error {
+	err := w.repo.projects.WithinProjectTx(t.Context(), objectids.ProjectIDFromTestNumber(1), interruptWriteTx, func(tx sqlExecutor) error {
 		var err error
-		notices, err = supersedeEarlierTurnInterrupts(t.Context(), tx, 1, w.conversation, newTurn, interruptAsker)
+		notices, err = supersedeEarlierTurnInterrupts(t.Context(), tx, objectids.ProjectIDFromTestNumber(1), w.conversation, newTurn, interruptAsker)
 		return err
 	})
 	if err != nil {
@@ -802,7 +802,7 @@ WHERE root_response_id = $1::uuid AND interrupt_key = $2 AND revision = $3`,
 		_ = l.h.pool.QueryRow(context.Background(), `SELECT count(*) FROM elitea_runtime.execution_interrupt_wakes
 WHERE wake_execution_id = $1 AND state = 'ADMITTED'`, payload["execution_id"]).Scan(&committed)
 	}
-	recorded := map[string]any{"project": projectID.Int64(), "type": eventType, "committed": committed}
+	recorded := map[string]any{"project": projectID.String(), "type": eventType, "committed": committed}
 	for key, value := range payload {
 		recorded[key] = value
 	}

@@ -10,19 +10,19 @@ import (
 )
 
 type projectSkillResolverStub struct {
-	skills map[int64]CurrentProjectSkill
+	skills map[objectids.SkillID]CurrentProjectSkill
 	calls  int
 	// project is the one project the stub's skills live in, as a tenant
 	// schema scopes them; any other project finds none.
-	project int64
+	project objectids.ProjectID
 }
 
 func (stub *projectSkillResolverStub) ResolveCurrentProjectSkills(_ context.Context, projectID objectids.ProjectID, ids []objectids.SkillID) ([]CurrentProjectSkill, error) {
 	stub.calls++
 	result := make([]CurrentProjectSkill, 0, len(ids))
 	for _, id := range ids {
-		skill, ok := stub.skills[id.Int64()]
-		if !ok || projectID.Int64() != stub.project {
+		skill, ok := stub.skills[id]
+		if !ok || projectID != stub.project {
 			return nil, ErrProjectSkillUnknown
 		}
 		result = append(result, skill)
@@ -42,10 +42,10 @@ func startRequestWithPicks(project int64, ids ...objectids.SkillID) CurrentAppli
 }
 
 func TestResolveProjectSkillsFreezesWhatTheServerReadAndNothingElse(t *testing.T) {
-	stub := &projectSkillResolverStub{project: 7, skills: map[int64]CurrentProjectSkill{4: projectSkill(4, "Triage", "Triage steps")}}
+	stub := &projectSkillResolverStub{project: objectids.ProjectIDFromTestNumber(7), skills: map[objectids.SkillID]CurrentProjectSkill{4: projectSkill(4, "Triage", "Triage steps")}}
 	service := (&CurrentApplicationStartService{}).WithProjectSkills(stub)
 
-	snapshots, err := service.resolveProjectSkills(context.Background(), startRequestWithPicks(7, 4))
+	snapshots, err := service.resolveProjectSkills(context.Background(), startRequestWithPicks(7, objectids.SkillIDFromTestNumber(4)))
 	if err != nil {
 		t.Fatalf("resolveProjectSkills() error = %v", err)
 	}
@@ -65,19 +65,19 @@ func TestResolveProjectSkillsRefusesASkillTheCallerCannotRead(t *testing.T) {
 	stub := &projectSkillResolverStub{project: 8, skills: map[int64]CurrentProjectSkill{4: projectSkill(4, "Triage", "Triage steps")}}
 	service := (&CurrentApplicationStartService{}).WithProjectSkills(stub)
 
-	if _, err := service.resolveProjectSkills(context.Background(), startRequestWithPicks(7, 4)); !errors.Is(err, ErrProjectSkillUnknown) {
+	if _, err := service.resolveProjectSkills(context.Background(), startRequestWithPicks(7, objectids.SkillIDFromTestNumber(4))); !errors.Is(err, ErrProjectSkillUnknown) {
 		t.Fatalf("another project's skill: error = %v", err)
 	}
-	if _, err := service.resolveProjectSkills(context.Background(), startRequestWithPicks(8, 4, 5)); !errors.Is(err, ErrProjectSkillUnknown) {
+	if _, err := service.resolveProjectSkills(context.Background(), startRequestWithPicks(8, objectids.SkillIDFromTestNumber(4), objectids.SkillIDFromTestNumber(5))); !errors.Is(err, ErrProjectSkillUnknown) {
 		t.Fatalf("one unknown id refuses the whole pick: error = %v", err)
 	}
 	// No resolver attached: a pick is refused, never ignored.
-	if _, err := (&CurrentApplicationStartService{}).resolveProjectSkills(context.Background(), startRequestWithPicks(8, 4)); !errors.Is(err, ErrProjectSkillUnknown) {
+	if _, err := (&CurrentApplicationStartService{}).resolveProjectSkills(context.Background(), startRequestWithPicks(8, objectids.SkillIDFromTestNumber(4))); !errors.Is(err, ErrProjectSkillUnknown) {
 		t.Fatalf("no resolver: error = %v", err)
 	}
 	// A skill with no instructions is as good as absent.
 	blank := &projectSkillResolverStub{project: 8, skills: map[int64]CurrentProjectSkill{4: projectSkill(4, "Triage", "  ")}}
-	if _, err := (&CurrentApplicationStartService{}).WithProjectSkills(blank).resolveProjectSkills(context.Background(), startRequestWithPicks(8, 4)); !errors.Is(err, ErrProjectSkillUnknown) {
+	if _, err := (&CurrentApplicationStartService{}).WithProjectSkills(blank).resolveProjectSkills(context.Background(), startRequestWithPicks(8, objectids.SkillIDFromTestNumber(4))); !errors.Is(err, ErrProjectSkillUnknown) {
 		t.Fatalf("blank skill: error = %v", err)
 	}
 }
@@ -92,9 +92,9 @@ func TestResolveProjectSkillsReadsNothingWhenNothingWasPicked(t *testing.T) {
 }
 
 func TestResolveProjectSkillsRefusesSixPicks(t *testing.T) {
-	stub := &projectSkillResolverStub{project: 7, skills: map[int64]CurrentProjectSkill{}}
+	stub := &projectSkillResolverStub{project: objectids.ProjectIDFromTestNumber(7), skills: map[objectids.SkillID]CurrentProjectSkill{}}
 	service := (&CurrentApplicationStartService{}).WithProjectSkills(stub)
-	if _, err := service.resolveProjectSkills(context.Background(), startRequestWithPicks(7, 1, 2, 3, 4, 5, 6)); !errors.Is(err, ErrProjectSkillsTooMany) {
+	if _, err := service.resolveProjectSkills(context.Background(), startRequestWithPicks(7, objectids.SkillIDFromTestNumber(1), objectids.SkillIDFromTestNumber(2), objectids.SkillIDFromTestNumber(3), objectids.SkillIDFromTestNumber(4), objectids.SkillIDFromTestNumber(5), objectids.SkillIDFromTestNumber(6))); !errors.Is(err, ErrProjectSkillsTooMany) {
 		t.Fatalf("error = %v", err)
 	}
 	if stub.calls != 0 {
@@ -103,7 +103,7 @@ func TestResolveProjectSkillsRefusesSixPicks(t *testing.T) {
 }
 
 func TestRequestValidateRefusesMalformedProjectSkillIDs(t *testing.T) {
-	for name, ids := range map[string][]objectids.SkillID{"zero": {0}, "negative": {-1}, "past int32": {1 << 31}, "repeat": {3, 3}} {
+	for name, ids := range map[string][]objectids.SkillID{"zero": {objectids.SkillID{}}, "negative": {-1}, "past int32": {1 << 31}, "repeat": {objectids.SkillIDFromTestNumber(3), objectids.SkillIDFromTestNumber(3)}} {
 		request := validCurrentApplicationStartRequest()
 		request.ProjectSkillIDs = ids
 		if err := request.Validate(); !errors.Is(err, ErrInvalidCurrentAgentStart) {
@@ -114,10 +114,10 @@ func TestRequestValidateRefusesMalformedProjectSkillIDs(t *testing.T) {
 
 func frozenSnapshot(t *testing.T, ctx context.Context, skills ...CurrentProjectSkill) []map[string]any {
 	t.Helper()
-	stub := &projectSkillResolverStub{project: 7, skills: map[int64]CurrentProjectSkill{}}
+	stub := &projectSkillResolverStub{project: objectids.ProjectIDFromTestNumber(7), skills: map[objectids.SkillID]CurrentProjectSkill{}}
 	ids := make([]objectids.SkillID, 0, len(skills))
 	for _, skill := range skills {
-		stub.skills[skill.SkillID.Int64()] = skill
+		stub.skills[skill.SkillID] = skill
 		ids = append(ids, skill.SkillID)
 	}
 	snapshots, err := (&CurrentApplicationStartService{}).WithProjectSkills(stub).resolveProjectSkills(ctx, startRequestWithPicks(7, ids...))
@@ -130,7 +130,7 @@ func frozenSnapshot(t *testing.T, ctx context.Context, skills ...CurrentProjectS
 const versionWithOneSkill = `{
 	"agent_type":"agent",
 	"instructions":"Be brief.",
-	"skills":[{"skill_id":1,"skill_version_id":11,"id":"skill:1:version:11","revision":"r","scope":"project:7","name":"Release","version_name":"base","description":"d","icon_meta":null,"instructions":"Release steps"}]
+	"skills":[{"skill_id":"00000000-0000-0000-0000-000000000001","skill_version_id":"00000000-0000-0000-0000-000000000011","id":"skill:1:version:11","revision":"r","scope":"project:7","name":"Release","version_name":"base","description":"d","icon_meta":null,"instructions":"Release steps"}]
 }`
 
 func TestProjectedProjectSkillIsInvokedButNotInTheLoadSkillCatalogue(t *testing.T) {
@@ -211,7 +211,7 @@ func TestProjectSkillNamedLikeAnotherVersionSkillIsRefused(t *testing.T) {
 	}
 	// The version's own skill picked again is that skill, not a conflict.
 	same := []map[string]any{{
-		"skill_id": 1, "skill_version_id": 11, "id": "skill:1:version:11", "name": "Release",
+		"skill_id": "00000000-0000-0000-0000-000000000001", "skill_version_id": "00000000-0000-0000-0000-000000000011", "id": "skill:1:version:11", "name": "Release",
 		"instructions": "Release steps", "revision": "r", "scope": "project:7",
 	}}
 	projected, err := projectCurrentApplicationSkills("hi", json.RawMessage(versionWithOneSkill), same)

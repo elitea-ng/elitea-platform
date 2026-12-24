@@ -3,6 +3,7 @@ package agentexecution
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
@@ -22,9 +23,9 @@ func TestPipelineHITLContinuationBindsNewResponseOnlyForDirectReview(t *testing.
 			}
 			resolver := &currentApplicationResolverStub{
 				continuationTarget: target,
-				target: CurrentApplicationTarget{ApplicationID: 31, ApplicationVersionID: 41,
+				target: CurrentApplicationTarget{ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 					Variables: json.RawMessage(`[]`), ChatHistory: json.RawMessage(`[]`),
-					VersionDetails: json.RawMessage(`{"id":41,"application_id":31,"agent_type":"pipeline","instructions":"nodes:\n  - id: draft\n    type: llm\n  - id: review\n    type: hitl\nedges:\n  - from: draft\n    to: review\n","llm_settings":{"model_name":"test","model_project_id":7,"openai_compatible":false},"meta":{},"tools":[]}`)},
+					VersionDetails: json.RawMessage(`{"id":41,"application_id":"00000000-0000-0000-0000-000000000031","agent_type":"pipeline","instructions":"nodes:\n  - id: draft\n    type: llm\n  - id: review\n    type: hitl\nedges:\n  - from: draft\n    to: review\n","llm_settings":{"model_name":"test","model_project_id":"00000000-0000-0000-0000-000000000007","openai_compatible":false},"meta":{},"tools":[]}`)},
 			}
 			admissions := &currentApplicationAdmissionStub{outcome: executionapp.AdmissionOutcome{
 				ExecutionID: "execution-review", CommandID: "command-review", Created: true,
@@ -33,7 +34,7 @@ func TestPipelineHITLContinuationBindsNewResponseOnlyForDirectReview(t *testing.
 			if err != nil {
 				t.Fatal(err)
 			}
-			request := CurrentContinuationRequest{ProjectID: 7, ActorUserID: 11,
+			request := CurrentContinuationRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 				ConversationUUID:  "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 				ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a",
 				ThreadID:          target.ThreadID, Action: "approve"}
@@ -101,10 +102,10 @@ func TestPipelineHITLAdmissionPreservesReviewAndDecision(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			turn := &CurrentContinueTurn{ProjectID: 7, ActorUserID: 11, TargetParticipantID: 21,
+			turn := &CurrentContinueTurn{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, TargetParticipantID: 21,
 				ConversationUUID: "8bc66e50-46c4-4e2c-94ec-daec6c596ac0", QuestionID: target.QuestionID,
 				ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a", ExecutionGeneration: target.ExecutionGeneration, ThreadID: target.ThreadID,
-				Kind: CurrentRegenerationApplication, ApplicationID: 31, ApplicationVersionID: 41,
+				Kind: CurrentRegenerationApplication, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 				InterruptID: decision.InterruptID, Action: action, HITLDecisions: decisions, PipelineHITLReview: target.PipelineHITLReview.clone()}
 			valid := action == "approve" || action == "reject" || action == "edit"
 			if err := turn.Validate(); (err == nil) != valid {

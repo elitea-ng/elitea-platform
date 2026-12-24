@@ -6,6 +6,7 @@ package repos
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 )
 
@@ -31,7 +32,7 @@ VALUES (3, 8, 'exec-gv-1', '/llm/v1/chat/completions', 'output', 'no-secrets', '
 VALUES ('output', 'mask', 'leaked', 'closed')`); err == nil {
 		t.Fatal("an unknown outcome was stored")
 	}
-	verdicts, err := store.GuardrailVerdicts(ctx, 3, "exec-gv-1", 10)
+	verdicts, err := store.GuardrailVerdicts(ctx, objectids.ProjectIDFromTestNumber(3), "exec-gv-1", 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +65,7 @@ VALUES (3, 8, 'exec-gn-1', '/llm/v1/chat/completions', 'input', 'heads-up', 'pii
        (4, 8, 'exec-gn-1', '/llm/v1/chat/completions', 'input', 'other', 'pii', 'personal_data', 'warn', 'warned', 'open', '{email}')`); err != nil {
 		t.Fatalf("seed verdicts (the warn action and warned outcome need migration 0247): %v", err)
 	}
-	got, err := store.GuardrailNoticeVerdicts(ctx, 3, 8, "exec-gn-1", 10)
+	got, err := store.GuardrailNoticeVerdicts(ctx, objectids.ProjectIDFromTestNumber(3), 8, "exec-gn-1", 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +73,7 @@ VALUES (3, 8, 'exec-gn-1', '/llm/v1/chat/completions', 'input', 'heads-up', 'pii
 		t.Fatalf("notices = %+v", got)
 	}
 	// Another user of the same project reads nothing of this run.
-	if other, err := store.GuardrailNoticeVerdicts(ctx, 3, 9, "exec-gn-1", 10); err != nil || len(other) != 0 {
+	if other, err := store.GuardrailNoticeVerdicts(ctx, objectids.ProjectIDFromTestNumber(3), 9, "exec-gn-1", 10); err != nil || len(other) != 0 {
 		t.Fatalf("another user's notices = %+v, %v", other, err)
 	}
 	// Many requests aggregate into one group per entry, with the distinct labels,
@@ -89,7 +90,7 @@ VALUES (3, 8, 'exec-gn-2', '/llm', 'input', 'pii', 'pii', 'personal_data', 'mask
 VALUES (3, 8, 'exec-gn-2', '/llm', 'input', 'keys', 'secrets', 'secrets', 'block', 'blocked', 'closed', '{jwt}')`); err != nil {
 		t.Fatal(err)
 	}
-	grouped, err := store.GuardrailNoticeVerdicts(ctx, 3, 8, "exec-gn-2", 5)
+	grouped, err := store.GuardrailNoticeVerdicts(ctx, objectids.ProjectIDFromTestNumber(3), 8, "exec-gn-2", 5)
 	if err != nil || len(grouped) != 2 {
 		t.Fatalf("grouped = %+v, %v", grouped, err)
 	}
@@ -120,14 +121,14 @@ VALUES (3, 8, 'exec-dup-1', '/llm', 'input', 'keys', 'secrets', 'secrets', 'bloc
 			t.Fatalf("seed verdicts (event_id needs migration 0302): %v", err)
 		}
 	}
-	listed, err := store.GuardrailVerdicts(ctx, 3, "exec-dup-1", 10)
+	listed, err := store.GuardrailVerdicts(ctx, objectids.ProjectIDFromTestNumber(3), "exec-dup-1", 10)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(listed) != 3 {
 		t.Fatalf("listed %d verdicts, want 3 (the duplicate once, both id-less rows)", len(listed))
 	}
-	notices, err := store.GuardrailNoticeVerdicts(ctx, 3, 8, "exec-dup-1", 10)
+	notices, err := store.GuardrailNoticeVerdicts(ctx, objectids.ProjectIDFromTestNumber(3), 8, "exec-dup-1", 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +162,7 @@ VALUES (3, 8, 'exec-many-1', '/llm', 'input', 'keys', 'secrets', 'secrets', 'blo
 			t.Fatalf("seed: %v", err)
 		}
 	}
-	notices, err := store.GuardrailNoticeVerdicts(ctx, 3, 8, "exec-many-1", 10)
+	notices, err := store.GuardrailNoticeVerdicts(ctx, objectids.ProjectIDFromTestNumber(3), 8, "exec-many-1", 10)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
@@ -49,7 +50,7 @@ func TestPostgresApplicationVersionDetailsCarryTheAuthoredVariables(t *testing.T
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -67,9 +68,9 @@ UPDATE application_versions
 		t.Context(),
 		sqlcgen.ResolveCurrentApplicationTurnParams{
 			ActorUserID: 11, TargetParticipantID: 21,
-			QuestionID:       mustCurrentPGUUID(t, "20000000-0000-4000-8000-000000000031"),
-			ConversationUuid: mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000031"),
-			ProjectID:        1,
+			QuestionID:     mustCurrentPGUUID(t, "20000000-0000-4000-8000-000000000031"),
+			ConversationID: objectids.ConversationID(mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000031").Bytes),
+			ProjectID:      objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 		},
 	)
 	if err != nil {
@@ -78,8 +79,8 @@ UPDATE application_versions
 	nested, err := queries.ResolveCurrentApplicationVersionDetails(
 		t.Context(),
 		sqlcgen.ResolveCurrentApplicationVersionDetailsParams{
-			ApplicationVersionID: 41,
-			ApplicationID:        31,
+			ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
+			ApplicationID:        objectids.ApplicationIDFromTestNumber(31),
 		},
 	)
 	if err != nil {
@@ -140,8 +141,8 @@ UPDATE application_versions
 		empty, err := queries.ResolveCurrentApplicationVersionDetails(
 			t.Context(),
 			sqlcgen.ResolveCurrentApplicationVersionDetailsParams{
-				ApplicationVersionID: 41,
-				ApplicationID:        31,
+				ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
+				ApplicationID:        objectids.ApplicationIDFromTestNumber(31),
 			},
 		)
 		if err != nil {
@@ -165,8 +166,8 @@ INSERT INTO application_variables (application_version_id, name, value, created_
 	fromRows, err := queries.ResolveCurrentApplicationVersionDetails(
 		t.Context(),
 		sqlcgen.ResolveCurrentApplicationVersionDetailsParams{
-			ApplicationVersionID: 41,
-			ApplicationID:        31,
+			ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
+			ApplicationID:        objectids.ApplicationIDFromTestNumber(31),
 		},
 	)
 	if err != nil {
@@ -194,8 +195,8 @@ UPDATE application_versions
 	contested, err := queries.ResolveCurrentApplicationVersionDetails(
 		t.Context(),
 		sqlcgen.ResolveCurrentApplicationVersionDetailsParams{
-			ApplicationVersionID: 41,
-			ApplicationID:        31,
+			ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
+			ApplicationID:        objectids.ApplicationIDFromTestNumber(31),
 		},
 	)
 	if err != nil {

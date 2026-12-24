@@ -3,6 +3,7 @@ package repos
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
@@ -69,7 +70,7 @@ func TestPostgresCurrentAgentTextSurvivesAWorkerFailure(t *testing.T) {
 			t.Context(),
 			pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite},
 			func(tx sqlExecutor) error {
-				return projector.projectAgentTextDelta(t.Context(), tx, 1, frame)
+				return projector.projectAgentTextDelta(t.Context(), tx, objectids.ProjectIDFromTestNumber(1), frame)
 			},
 		); err != nil {
 			t.Fatal(err)
@@ -85,7 +86,7 @@ func TestPostgresCurrentAgentTextSurvivesAWorkerFailure(t *testing.T) {
 	replay := currentAgentTextFrame(admitted.ExecutionID, conversationID, responseID, clientGeneration, "durable partial answer")
 	for _, frame := range []outputapp.NodeEventFrame{start, replay} {
 		if err := store.WithinTx(t.Context(), pgx.TxOptions{}, func(tx sqlExecutor) error {
-			return projector.projectAgentTextDelta(t.Context(), tx, 1, frame)
+			return projector.projectAgentTextDelta(t.Context(), tx, objectids.ProjectIDFromTestNumber(1), frame)
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -98,7 +99,7 @@ func TestPostgresCurrentAgentTextSurvivesAWorkerFailure(t *testing.T) {
 			return persistCurrentAgentRuntimeTerminal(
 				t.Context(),
 				tx,
-				1,
+				objectids.ProjectIDFromTestNumber(1),
 				executiondomain.AgentApplicationCapability,
 				outputRecord{ExecutionID: admitted.ExecutionID, Generation: 1},
 				"OUTPUT_CONTINUATION_EXHAUSTED",
@@ -137,7 +138,7 @@ WHERE message_group.uuid::text = $1
 	responseGroupID := currentResponseGroupID(t, pool, responseID)
 	err = projects.WithinProjectTx(
 		t.Context(),
-		1,
+		objectids.ProjectIDFromTestNumber(1),
 		pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite},
 		func(tx sqlExecutor) error {
 			writer := tx.(currentAgentTerminalWriter)
@@ -226,7 +227,7 @@ VALUES
 			if err != nil {
 				t.Fatal(err)
 			}
-			err = projects.WithinProjectTx(t.Context(), 1,
+			err = projects.WithinProjectTx(t.Context(), objectids.ProjectIDFromTestNumber(1),
 				pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite},
 				func(tx sqlExecutor) error {
 					return tx.(currentAgentTerminalWriter).DeleteCurrentAgentProvisionalText(t.Context(), sqlcgen.DeleteCurrentAgentProvisionalTextParams{

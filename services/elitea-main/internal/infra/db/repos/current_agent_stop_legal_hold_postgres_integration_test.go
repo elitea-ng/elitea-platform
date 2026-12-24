@@ -33,7 +33,7 @@ func TestPostgresCurrentAgentStopBeforeOutputKeepsTheQuestionUnderALegalHold(t *
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	responseMessageID := insertPostgresCurrentApplicationTurn(
@@ -65,7 +65,7 @@ func TestPostgresCurrentAgentStopBeforeOutputKeepsTheQuestionUnderALegalHold(t *
 		t.Fatal(err)
 	}
 	outcome, err := repository.CancelCurrentAgent(t.Context(), agentexecutionapp.CurrentAgentCancelRequest{
-		ProjectID:         1,
+		ProjectID:         objectids.ProjectIDFromTestNumber(1),
 		ActorUserID:       11,
 		ResponseMessageID: uuid.UUID(responseMessageID.Bytes).String(),
 	})

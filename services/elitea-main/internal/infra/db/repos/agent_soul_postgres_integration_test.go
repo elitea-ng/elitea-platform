@@ -2,6 +2,7 @@ package repos
 
 import (
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -20,7 +21,7 @@ func soulTestCandidate(t *testing.T, pool *pgxpool.Pool, store *AgentReleases) [
 	var digest [32]byte
 	err := pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
 		var err error
-		digest, err = store.CandidateDigestTx(t.Context(), tx, 1, 31, 41)
+		digest, err = store.CandidateDigestTx(t.Context(), tx, objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41))
 		return err
 	})
 	if err != nil {

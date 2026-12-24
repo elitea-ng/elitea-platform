@@ -7,6 +7,7 @@ package repos
 
 import (
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -72,7 +73,7 @@ func TestExecutionSuspensions_AgentScopeCancelsOnlyThatAgentsRuns(t *testing.T) 
 	seedExecutionJob(t, pool, "susp-agent-done", "agent.execute.application.v1", "SUCCEEDED", "RUNNING", 1)
 
 	created, err := repo.CreateSuspension(t.Context(), safety.NewSuspension{
-		Target: safety.Target{Scope: safety.ScopeAgent, ProjectID: 1, ApplicationID: 31},
+		Target: safety.Target{Scope: safety.ScopeAgent, ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31)},
 		Reason: "loops", ActorID: 7, Source: safety.SourceManual, ResumeRequires: safety.ResumeAnyAdmin,
 	})
 	if err != nil {
@@ -92,7 +93,7 @@ func TestExecutionSuspensions_AgentScopeCancelsOnlyThatAgentsRuns(t *testing.T) 
 
 	var already *safety.AlreadySuspendedError
 	if _, err := repo.CreateSuspension(t.Context(), safety.NewSuspension{
-		Target: safety.Target{Scope: safety.ScopeAgent, ProjectID: 1, ApplicationID: 31},
+		Target: safety.Target{Scope: safety.ScopeAgent, ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31)},
 		Reason: "again", ActorID: 8, Source: safety.SourceManual, ResumeRequires: safety.ResumeAnyAdmin,
 	}); !errors.As(err, &already) || already.Existing.ID != created.ID {
 		t.Fatalf("err = %v, want the existing suspension", err)
@@ -105,7 +106,7 @@ func TestExecutionSuspensions_ProjectAndPlatformScopesCancelEverythingTheyCover(
 	seedExecutionJob(t, pool, "susp-p2-tool", "toolkit.call_tool.v1", "PENDING", "RUNNING", 2)
 
 	project, err := repo.CreateSuspension(t.Context(), safety.NewSuspension{
-		Target: safety.Target{Scope: safety.ScopeProject, ProjectID: 1},
+		Target: safety.Target{Scope: safety.ScopeProject, ProjectID: objectids.ProjectIDFromTestNumber(1)},
 		Reason: "incident", ActorID: 7, Source: safety.SourceManual, ResumeRequires: safety.ResumeGovernanceRole,
 	})
 	if err != nil {
@@ -145,7 +146,7 @@ func TestExecutionSuspensions_ProjectAndPlatformScopesCancelEverythingTheyCover(
 	if _, err := repo.ResumeSuspension(t.Context(), safety.ResumeRecord{ID: platform.ID, ResumedBy: 9}); !errors.Is(err, safety.ErrNotActive) {
 		t.Fatalf("second resume: %v", err)
 	}
-	listed, err := repo.ListSuspensions(t.Context(), safety.ListFilter{ProjectID: 1, Limit: 10})
+	listed, err := repo.ListSuspensions(t.Context(), safety.ListFilter{ProjectID: objectids.ProjectIDFromTestNumber(1), Limit: 10})
 	if err != nil || len(listed) != 1 || listed[0].ID != project.ID {
 		t.Fatalf("project listing = %+v, %v", listed, err)
 	}
@@ -180,7 +181,7 @@ func TestExecutionSuspensions_OutOfRangeProjectIsRefusedNotNarrowed(t *testing.T
 	seedExecutionJob(t, pool, "susp-narrow", "index.ingest.v1", "RUNNING", "RUNNING", 1)
 	for _, target := range []safety.Target{
 		{Scope: safety.ScopeProject, ProjectID: 1<<32 + 1},
-		{Scope: safety.ScopeAgent, ProjectID: 1<<32 + 1, ApplicationID: 31},
+		{Scope: safety.ScopeAgent, ProjectID: 1<<32 + 1, ApplicationID: objectids.ApplicationIDFromTestNumber(31)},
 	} {
 		if _, err := repo.CreateSuspension(t.Context(), safety.NewSuspension{
 			Target: target, Reason: "x", ActorID: 7, Source: safety.SourceManual, ResumeRequires: safety.ResumeAnyAdmin,

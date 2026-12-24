@@ -43,9 +43,9 @@ func TestAConversationPinAppliesToTheTurnWithoutBeingPicked(t *testing.T) {
 		4: projectSkill(4, "Triage", "Triage steps"), 5: projectSkill(5, "Release", "Release steps"),
 	}}
 	service, admissions := adhocSkillsService(t, stub)
-	request := adhocRequestWithPicks("what now?", 5)
-	request.ProjectID = 1
-	pins := pinnedConversation(request, ConversationSkills{ProjectSkillIDs: []objectids.SkillID{4}})
+	request := adhocRequestWithPicks("what now?", objectids.SkillIDFromTestNumber(5))
+	request.ProjectID = objectids.ProjectIDFromTestNumber(1)
+	pins := pinnedConversation(request, ConversationSkills{ProjectSkillIDs: []objectids.SkillID{objectids.SkillIDFromTestNumber(4)}})
 	service.WithConversationSkills(pins)
 
 	if _, err := service.StartCurrentAdhoc(context.Background(), request); err != nil {
@@ -66,9 +66,9 @@ func TestAConversationPinAppliesToTheTurnWithoutBeingPicked(t *testing.T) {
 func TestAPinThatIsAlsoPickedIsAppliedOnce(t *testing.T) {
 	stub := &projectSkillResolverStub{project: 1, skills: map[int64]CurrentProjectSkill{4: projectSkill(4, "Triage", "Triage steps")}}
 	service, admissions := adhocSkillsService(t, stub)
-	request := adhocRequestWithPicks("use ~Triage", 4)
-	request.ProjectID = 1
-	service.WithConversationSkills(pinnedConversation(request, ConversationSkills{ProjectSkillIDs: []objectids.SkillID{4}}))
+	request := adhocRequestWithPicks("use ~Triage", objectids.SkillIDFromTestNumber(4))
+	request.ProjectID = objectids.ProjectIDFromTestNumber(1)
+	service.WithConversationSkills(pinnedConversation(request, ConversationSkills{ProjectSkillIDs: []objectids.SkillID{objectids.SkillIDFromTestNumber(4)}}))
 
 	if _, err := service.StartCurrentAdhoc(context.Background(), request); err != nil {
 		t.Fatal(err)
@@ -83,9 +83,9 @@ func TestAPinThatIsAlsoPickedIsAppliedOnce(t *testing.T) {
 func TestAPinnedSkillCalledByNameReachesTheWorkerWithItsInstructions(t *testing.T) {
 	stub := &projectSkillResolverStub{project: 1, skills: map[int64]CurrentProjectSkill{4: projectSkill(4, "first", "Start each answer with FIRST-SKILL.")}}
 	service, admissions := adhocSkillsService(t, stub)
-	request := adhocRequestWithPicks("~first hi", 4)
-	request.ProjectID = 1
-	service.WithConversationSkills(pinnedConversation(request, ConversationSkills{ProjectSkillIDs: []objectids.SkillID{4}}))
+	request := adhocRequestWithPicks("~first hi", objectids.SkillIDFromTestNumber(4))
+	request.ProjectID = objectids.ProjectIDFromTestNumber(1)
+	service.WithConversationSkills(pinnedConversation(request, ConversationSkills{ProjectSkillIDs: []objectids.SkillID{objectids.SkillIDFromTestNumber(4)}}))
 
 	if _, err := service.StartCurrentAdhoc(context.Background(), request); err != nil {
 		t.Fatal(err)
@@ -105,7 +105,7 @@ func TestAPinnedSkillCalledByNameReachesTheWorkerWithItsInstructions(t *testing.
 func TestAPinnedListingVersionIsFrozenUntrusted(t *testing.T) {
 	service, admissions := adhocSkillsService(t, &projectSkillResolverStub{project: 1})
 	request := adhocRequestWithPicks("go")
-	request.ProjectID = 1
+	request.ProjectID = objectids.ProjectIDFromTestNumber(1)
 	service.WithConversationSkills(pinnedConversation(request, ConversationSkills{
 		Listing: []CurrentListingSkill{listingSkill(9, 12, "Reviewer", "Review steps")},
 	}))
@@ -151,10 +151,10 @@ func invokedNames(t *testing.T, raw []byte) []string {
 // named skills all reach the worker, and the sixth named skill is refused.
 func TestFivePinsAndFiveNamedSkillsAreApplied(t *testing.T) {
 	service, admissions := adhocSkillsService(t, &projectSkillResolverStub{project: 1, skills: projectSkillsNamed(11, "steps")})
-	request := adhocRequestWithPicks("~Skill-6 say hello", 6)
-	request.ProjectID = 1
+	request := adhocRequestWithPicks("~Skill-6 say hello", objectids.SkillIDFromTestNumber(6))
+	request.ProjectID = objectids.ProjectIDFromTestNumber(1)
 	service.WithConversationSkills(pinnedConversation(request, ConversationSkills{
-		ProjectSkillIDs: []objectids.SkillID{1, 2, 3, 4},
+		ProjectSkillIDs: []objectids.SkillID{objectids.SkillIDFromTestNumber(1), objectids.SkillIDFromTestNumber(2), objectids.SkillIDFromTestNumber(3), objectids.SkillIDFromTestNumber(4)},
 		Listing:         []CurrentListingSkill{listingSkill(9, 12, "Reviewer", "Review steps")},
 	}))
 	if _, err := service.StartCurrentAdhoc(context.Background(), request); err != nil {
@@ -164,7 +164,7 @@ func TestFivePinsAndFiveNamedSkillsAreApplied(t *testing.T) {
 		t.Fatalf("invoked = %v", got)
 	}
 
-	request.ProjectSkillIDs = []objectids.SkillID{6, 7, 8, 9, 10}
+	request.ProjectSkillIDs = []objectids.SkillID{objectids.SkillIDFromTestNumber(6), objectids.SkillIDFromTestNumber(7), objectids.SkillIDFromTestNumber(8), objectids.SkillIDFromTestNumber(9), objectids.SkillIDFromTestNumber(10)}
 	request.QuestionID = "00000000-0000-4000-8000-0000000000b2"
 	if _, err := service.StartCurrentAdhoc(context.Background(), request); err != nil {
 		t.Fatalf("five pins and five named skills: error = %v", err)
@@ -191,9 +191,9 @@ func TestFivePinsAndFiveNamedSkillsAreApplied(t *testing.T) {
 // rules of a named skill: one the caller cannot read refuses the message.
 func TestAPinThatIsAlsoNamedCountsAsNamed(t *testing.T) {
 	service, admissions := adhocSkillsService(t, &projectSkillResolverStub{project: 1, skills: projectSkillsNamed(9, "steps")})
-	request := adhocRequestWithPicks("go", 5, 6, 7, 8, 9)
-	request.ProjectID = 1
-	pins := pinnedConversation(request, ConversationSkills{ProjectSkillIDs: []objectids.SkillID{1, 2, 3, 4, 5}})
+	request := adhocRequestWithPicks("go", objectids.SkillIDFromTestNumber(5), objectids.SkillIDFromTestNumber(6), objectids.SkillIDFromTestNumber(7), objectids.SkillIDFromTestNumber(8), objectids.SkillIDFromTestNumber(9))
+	request.ProjectID = objectids.ProjectIDFromTestNumber(1)
+	pins := pinnedConversation(request, ConversationSkills{ProjectSkillIDs: []objectids.SkillID{objectids.SkillIDFromTestNumber(1), objectids.SkillIDFromTestNumber(2), objectids.SkillIDFromTestNumber(3), objectids.SkillIDFromTestNumber(4), objectids.SkillIDFromTestNumber(5)}})
 	service.WithConversationSkills(pins)
 	if _, err := service.StartCurrentAdhoc(context.Background(), request); err != nil {
 		t.Fatalf("error = %v", err)
@@ -202,9 +202,9 @@ func TestAPinThatIsAlsoNamedCountsAsNamed(t *testing.T) {
 		t.Fatalf("invoked = %v, want nine skills, each once", got)
 	}
 
-	request.ProjectSkillIDs = []objectids.SkillID{77}
+	request.ProjectSkillIDs = []objectids.SkillID{objectids.SkillIDFromTestNumber(77)}
 	request.QuestionID = "00000000-0000-4000-8000-0000000000b2"
-	pins.pinned[request.ConversationUUID] = ConversationSkills{ProjectSkillIDs: []objectids.SkillID{77}}
+	pins.pinned[request.ConversationUUID] = ConversationSkills{ProjectSkillIDs: []objectids.SkillID{objectids.SkillIDFromTestNumber(77)}}
 	if _, err := service.StartCurrentAdhoc(context.Background(), request); !errors.Is(err, ErrProjectSkillUnknown) {
 		t.Fatalf("a named skill the caller cannot read: error = %v", err)
 	}
@@ -215,8 +215,8 @@ func TestAPinGivesWayToANamedSkillOfItsName(t *testing.T) {
 	service, admissions := adhocSkillsService(t, &projectSkillResolverStub{project: 1, skills: map[int64]CurrentProjectSkill{
 		4: projectSkill(4, "reviewer", "Project steps"),
 	}})
-	request := adhocRequestWithPicks("~reviewer go", 4)
-	request.ProjectID = 1
+	request := adhocRequestWithPicks("~reviewer go", objectids.SkillIDFromTestNumber(4))
+	request.ProjectID = objectids.ProjectIDFromTestNumber(1)
 	service.WithConversationSkills(pinnedConversation(request, ConversationSkills{
 		Listing: []CurrentListingSkill{listingSkill(9, 12, "Reviewer", "Listing steps")},
 	}))
@@ -235,9 +235,9 @@ func TestPinnedAndNamedSkillsShareTheTextLimit(t *testing.T) {
 	skills := projectSkillsNamed(10, strings.Repeat("x", 6*1024))
 	skills[3] = projectSkill(3, "Skill-3", strings.Repeat("x", 20*1024))
 	service, admissions := adhocSkillsService(t, &projectSkillResolverStub{project: 1, skills: skills})
-	request := adhocRequestWithPicks("go", 6, 7, 8, 9, 10)
-	request.ProjectID = 1
-	service.WithConversationSkills(pinnedConversation(request, ConversationSkills{ProjectSkillIDs: []objectids.SkillID{1, 2, 3, 4, 5}}))
+	request := adhocRequestWithPicks("go", objectids.SkillIDFromTestNumber(6), objectids.SkillIDFromTestNumber(7), objectids.SkillIDFromTestNumber(8), objectids.SkillIDFromTestNumber(9), objectids.SkillIDFromTestNumber(10))
+	request.ProjectID = objectids.ProjectIDFromTestNumber(1)
+	service.WithConversationSkills(pinnedConversation(request, ConversationSkills{ProjectSkillIDs: []objectids.SkillID{objectids.SkillIDFromTestNumber(1), objectids.SkillIDFromTestNumber(2), objectids.SkillIDFromTestNumber(3), objectids.SkillIDFromTestNumber(4), objectids.SkillIDFromTestNumber(5)}}))
 	_, err := service.StartCurrentAdhoc(context.Background(), request)
 	var limit *SkillTextLimitError
 	if !errors.As(err, &limit) || !errors.Is(err, ErrProjectSkillsTooLarge) || limit.Bytes != 74*1024 ||
@@ -257,7 +257,7 @@ func TestAPinOfTheAgentsOwnSkillDoesNotCountAsNamed(t *testing.T) {
 		picks = append(picks, projectSkill(id, fmt.Sprintf("Pick-%d", id), "steps"))
 	}
 	pin := map[string]any{
-		"skill_id": 1, "skill_version_id": 11, "id": "skill:1:version:11", "name": "Release",
+		"skill_id": "00000000-0000-0000-0000-000000000001", "skill_version_id": "00000000-0000-0000-0000-000000000011", "id": "skill:1:version:11", "name": "Release",
 		"instructions": "Release steps", "revision": "r", "scope": "project:7", "pinned": true,
 	}
 	skills := append([]map[string]any{pin}, frozenSnapshot(t, context.Background(), picks...)...)
@@ -279,7 +279,7 @@ func TestAPinOfTheAgentsOwnSkillDoesNotCountAsNamed(t *testing.T) {
 func TestAPinThatCannotBeReadRefusesTheTurn(t *testing.T) {
 	service, admissions := adhocSkillsService(t, &projectSkillResolverStub{project: 1})
 	request := adhocRequestWithPicks("go")
-	request.ProjectID = 1
+	request.ProjectID = objectids.ProjectIDFromTestNumber(1)
 	service.WithConversationSkills(&conversationSkillsStub{err: ErrProjectSkillUnknown})
 
 	if _, err := service.StartCurrentAdhoc(context.Background(), request); !errors.Is(err, ErrProjectSkillUnknown) {
@@ -293,7 +293,7 @@ func TestAPinThatCannotBeReadRefusesTheTurn(t *testing.T) {
 func TestAConversationWithoutPinsReadsNothingExtra(t *testing.T) {
 	service, admissions := adhocSkillsService(t, &projectSkillResolverStub{project: 1})
 	request := adhocRequestWithPicks("follow up")
-	request.ProjectID = 1
+	request.ProjectID = objectids.ProjectIDFromTestNumber(1)
 	stub := &conversationSkillsStub{pinned: map[string]ConversationSkills{}}
 	service.WithConversationSkills(stub)
 

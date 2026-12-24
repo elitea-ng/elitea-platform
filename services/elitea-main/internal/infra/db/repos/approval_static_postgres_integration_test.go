@@ -7,6 +7,7 @@ package repos
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"strings"
 	"testing"
@@ -34,7 +35,7 @@ func (h *interruptHarness) pauseStaticResponse(responseID string) rootPauseOutco
 		h.t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(h.t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(h.t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		h.t.Fatal(err)
 	}
 	executor := pgxExecutor{queryer: tx}
@@ -151,14 +152,14 @@ func TestApprovalLedgerStaticPauseUnattendedNotifyAndWaitThenContinue(t *testing
 	// The owner continues the pause: the continuation writes the decision
 	// row and ends the wait intent.
 	turn := agentexecutionapp.CurrentContinueTurn{
-		ProjectID: 1, ActorUserID: 8, ConversationUUID: h.conversationUUID(), ResponseMessageID: response,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 8, ConversationUUID: h.conversationUUID(), ResponseMessageID: response,
 	}
 	tx, err := h.pool.Begin(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	executor := pgxExecutor{queryer: tx}
@@ -180,7 +181,7 @@ func TestApprovalLedgerStaticPauseUnattendedNotifyAndWaitThenContinue(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	executor = pgxExecutor{queryer: tx}
@@ -251,11 +252,11 @@ WHERE execution_id = $1`, h.executions[response])
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	turn := agentexecutionapp.CurrentContinueTurn{
-		ProjectID: 1, ActorUserID: 8, ConversationUUID: h.conversationUUID(), ResponseMessageID: response,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 8, ConversationUUID: h.conversationUUID(), ResponseMessageID: response,
 	}
 	if err := recordStaticApprovalDecisions(t.Context(), pgxExecutor{queryer: tx}, turn, h.executions[response],
 		[]string{staticLedgerPauseID}); !errors.Is(err, agentexecutionapp.ErrCurrentAgentHITLAlreadyResolved) {

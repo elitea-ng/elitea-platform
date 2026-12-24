@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strings"
 	"testing"
@@ -128,7 +129,7 @@ func TestAParkedOrWakingRunKeepsItsCards(t *testing.T) {
 }
 
 func (h *interruptHarness) wakeTurn(responseID string, revision int64) agentexecutionapp.CurrentFanoutWakeTurn {
-	return agentexecutionapp.CurrentFanoutWakeTurn{ProjectID: 1, ResponseMessageID: responseID, DecisionRevision: revision,
+	return agentexecutionapp.CurrentFanoutWakeTurn{ProjectID: objectids.ProjectIDFromTestNumber(1), ResponseMessageID: responseID, DecisionRevision: revision,
 		ParkedExecutionID: h.executions[responseID], ParkedGeneration: 1}
 }
 
@@ -315,7 +316,7 @@ func TestRunLookupsByResponseUseTheClientMessageIndex(t *testing.T) {
 		"resolved-frame writer": {resolvedFrameBindingSQL, []any{response, int64(1)}},
 	} {
 		var raw []byte
-		err := h.repo.projects.WithinProjectTx(t.Context(), 1, interruptWriteTx, func(tx sqlExecutor) error {
+		err := h.repo.projects.WithinProjectTx(t.Context(), objectids.ProjectIDFromTestNumber(1), interruptWriteTx, func(tx sqlExecutor) error {
 			return tx.QueryRow(t.Context(), `EXPLAIN (FORMAT JSON) `+query.sql, query.args...).Scan(&raw)
 		})
 		if err != nil {

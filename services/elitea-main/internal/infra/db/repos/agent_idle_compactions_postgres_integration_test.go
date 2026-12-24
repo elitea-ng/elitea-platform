@@ -10,6 +10,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strings"
 	"testing"
@@ -219,7 +220,7 @@ WHERE row.idempotency_key = $1`, agentexecutionapp.IdleCompactionIdempotencyKey(
 		if source, err := isIdleCompactionRun(t.Context(), tx, source); err != nil || source {
 			return fmt.Errorf("source detected as idle: %v %v", source, err)
 		}
-		return projectIdleCompactionContext(t.Context(), tx, 1, frame)
+		return projectIdleCompactionContext(t.Context(), tx, objectids.ProjectIDFromTestNumber(1), frame)
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -236,7 +237,7 @@ WHERE row.idempotency_key = $1`, agentexecutionapp.IdleCompactionIdempotencyKey(
 	}
 	// The idle run is no run of the agent's: a sweep still admits nothing,
 	// and the meter reads the compacted measurement.
-	rows, err := h.idle.LatestAgentContexts(t.Context(), 1, h.conversation)
+	rows, err := h.idle.LatestAgentContexts(t.Context(), objectids.ProjectIDFromTestNumber(1), h.conversation)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -270,14 +271,14 @@ func TestIdleCompactionIsCancelledByTheSameAgentOnly(t *testing.T) {
 	}
 	// A peer agent's turn never touches the row.
 	err := pgx.BeginFunc(t.Context(), h.pool, func(tx pgx.Tx) error {
-		return cancelParticipantIdleCompactions(t.Context(), pgxExecutor{queryer: tx}, 1, h.conversation, h.peer)
+		return cancelParticipantIdleCompactions(t.Context(), pgxExecutor{queryer: tx}, objectids.ProjectIDFromTestNumber(1), h.conversation, h.peer)
 	})
 	if err != nil || h.checkState(first) != "QUEUED" {
 		t.Fatalf("peer turn: %v %q", err, h.checkState(first))
 	}
 	// The same agent's turn cancels it.
 	err = pgx.BeginFunc(t.Context(), h.pool, func(tx pgx.Tx) error {
-		return cancelParticipantIdleCompactions(t.Context(), pgxExecutor{queryer: tx}, 1, h.conversation, h.agent)
+		return cancelParticipantIdleCompactions(t.Context(), pgxExecutor{queryer: tx}, objectids.ProjectIDFromTestNumber(1), h.conversation, h.agent)
 	})
 	if err != nil || h.checkState(first) != "CANCELLED:superseded_by_agent_turn" {
 		t.Fatalf("own turn: %v %q", err, h.checkState(first))
@@ -298,7 +299,7 @@ WHERE idempotency_key = $1`, agentexecutionapp.IdleCompactionIdempotencyKey(seco
 		t.Fatal(err)
 	}
 	err = pgx.BeginFunc(t.Context(), h.pool, func(tx pgx.Tx) error {
-		return cancelParticipantIdleCompactions(t.Context(), pgxExecutor{queryer: tx}, 1, h.conversation, h.agent)
+		return cancelParticipantIdleCompactions(t.Context(), pgxExecutor{queryer: tx}, objectids.ProjectIDFromTestNumber(1), h.conversation, h.agent)
 	})
 	if err != nil || h.checkState(second) != "CANCELLED:superseded_by_agent_turn" {
 		t.Fatalf("own turn over a running idle run: %v %q", err, h.checkState(second))

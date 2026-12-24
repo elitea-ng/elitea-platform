@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
@@ -24,7 +25,7 @@ func freezeWithSettingsError(t *testing.T, ctx context.Context, settingsErr erro
 		names,
 		currentAgentModelCatalogForTest(false),
 		&currentAgentGuardrailStub{}, &currentProjectContextStub{},
-		1,
+		objectids.ProjectIDFromTestNumber(1),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -32,7 +33,7 @@ func freezeWithSettingsError(t *testing.T, ctx context.Context, settingsErr erro
 	result, err := service.FreezeCurrentApplicationVersion(
 		ctx,
 		CurrentApplicationVersionFreezeRequest{
-			ProjectID: 7, ActorUserID: 11,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 			VersionDetails: json.RawMessage(`{
   "llm_settings":{"model_name":"model"},
   "tools":[{
@@ -137,13 +138,13 @@ func TestCurrentApplicationToolSnapshotNamesAnUnnamedLeftOutToolkitByTypeAndID(t
 		&currentAgentNameResolverStub{},
 		currentAgentModelCatalogForTest(false),
 		&currentAgentGuardrailStub{}, &currentProjectContextStub{},
-		1,
+		objectids.ProjectIDFromTestNumber(1),
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
 	result, err := service.FreezeCurrentApplicationVersion(context.Background(), CurrentApplicationVersionFreezeRequest{
-		ProjectID: 7, ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 		VersionDetails: json.RawMessage(`{"llm_settings":{"model_name":"model"},"tools":[
   {"id":19,"type":"github","settings":{"github_configuration":{"elitea_title":"a","private":true}}},
   {"id":20,"type":"github","settings":{"github_configuration":{"elitea_title":"b","private":true}}}]}`),

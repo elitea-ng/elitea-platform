@@ -18,6 +18,7 @@ package repos
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -68,12 +69,12 @@ func TestPostgresRegeneratingACanvasAnswerKeepsTheEditedCanvas(t *testing.T) {
 
 	// 3. The regeneration is resolved by the start repository (the 422 came
 	//    from here) and admitted by the same reset the admission runs.
-	startRepo, err := NewCurrentAgentStartRepository(pool, 1)
+	startRepo, err := NewCurrentAgentStartRepository(pool, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
 	target, err := startRepo.ResolveCurrentRegeneration(ctx, agentexecutionapp.CurrentRegenerationResolveRequest{
-		ProjectID: 1, ActorUserID: 11, ResponseMessageID: regenCanvasResponse,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ResponseMessageID: regenCanvasResponse,
 	})
 	if err != nil {
 		t.Fatalf("an answer holding a canvas cannot be regenerated: %v", err)
@@ -151,7 +152,7 @@ ORDER BY item.order_index, item.id`, groupID)
 
 	// 7. A second regeneration also works: the kept canvas does not block it.
 	target, err = startRepo.ResolveCurrentRegeneration(ctx, agentexecutionapp.CurrentRegenerationResolveRequest{
-		ProjectID: 1, ActorUserID: 11, ResponseMessageID: regenCanvasResponse,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ResponseMessageID: regenCanvasResponse,
 	})
 	if err != nil {
 		t.Fatalf("a second regeneration is refused: %v", err)
@@ -171,17 +172,17 @@ func commitAnsweredTurnForRegeneration(t *testing.T, pool *pgxpool.Pool, answer 
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	turn := agentexecutionapp.CurrentApplicationTurn{
-		ProjectID: 1, ActorUserID: 11, TargetParticipantID: 21,
-		ApplicationID: 31, ApplicationVersionID: 41,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, TargetParticipantID: 21,
+		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		ConversationUUID: regenCanvasConversation, QuestionID: regenCanvasQuestion,
 		QuestionItemID: regenCanvasQuestionItem, ResponseMessageID: regenCanvasResponse,
 		QuestionMeta: json.RawMessage(`{}`), UserInput: "regenerate my canvas answer",
 	}
-	if err := insertCurrentApplicationTurn(t.Context(), sqlcgen.New(tx), "execution-canvas-regen", turn, 1); err != nil {
+	if err := insertCurrentApplicationTurn(t.Context(), sqlcgen.New(tx), "execution-canvas-regen", turn, objectids.ProjectIDFromTestNumber(1)); err != nil {
 		t.Fatal(err)
 	}
 	completePostgresCurrentApplicationTurn(t, tx, mustCurrentPGUUID(t, regenCanvasResponse), answer)
@@ -228,14 +229,14 @@ func beginRegeneration(
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = tx.Rollback(context.Background()) })
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	queries := sqlcgen.New(tx)
 	if err := resetCurrentAgentResponse(t.Context(), tx, queries, "execution-canvas-regenerated", agentexecutionapp.CurrentRegenerateTurn{
-		ProjectID: 1, ActorUserID: 11, ConversationUUID: target.ConversationUUID,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ConversationUUID: target.ConversationUUID,
 		TargetParticipantID: target.TargetParticipantID, Kind: target.Kind,
-		ApplicationID: 31, ApplicationVersionID: 41,
+		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		QuestionID: target.QuestionID, ResponseMessageID: regenCanvasResponse,
 		ExecutionGeneration: regenCanvasGeneration,
 	}); err != nil {

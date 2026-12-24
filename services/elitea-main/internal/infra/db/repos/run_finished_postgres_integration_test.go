@@ -5,6 +5,7 @@ package repos
 
 import (
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -54,7 +55,7 @@ func startCloudChain(t *testing.T, pool *pgxpool.Pool, root string, owner int64)
 	ctx := t.Context()
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		return startRunChain(ctx, tx, unattended.ChainStart{
-			RootExecutionID: root, ProjectID: 1, OwnerUserID: owner,
+			RootExecutionID: root, ProjectID: objectids.ProjectIDFromTestNumber(1), OwnerUserID: owner,
 			ConversationUUID: "7c1e2d3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
 			Origin:           unattended.OriginCloud, TriggerOrigin: "manual",
 			Grant:  unattended.Grant{GrantID: uuid.NewString(), ContinueStepLimit: true},
@@ -114,7 +115,7 @@ UPDATE elitea_runtime.run_chains SET created_at = created_at - $2::interval WHER
 			t.Fatalf("%s: rows = %+v, want one", test.name, rows)
 		}
 		got := rows[0]
-		if got.Outcome != test.state || got.Limit != test.limit || got.ProjectID != 1 ||
+		if got.Outcome != test.state || got.Limit != test.limit || got.ProjectID != objectids.ProjectIDFromTestNumber(1) ||
 			got.ExecutionID != root || got.Origin != runfinished.OriginCloud ||
 			got.ConversationUUID != "7c1e2d3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f" {
 			t.Fatalf("%s: meta = %+v", test.name, got)
@@ -165,7 +166,7 @@ func TestPostgresRunFinishedDesktopCommit(t *testing.T) {
 	conversation := seedLocalTurnConversation(t, pool, user)
 	service := newUnattendedLocalTurnService(t, pool, "b7")
 	started, err := service.Start(ctx, localturn.StartRequest{
-		ProjectID: 1, ActorUserID: user, TokenID: "95", ConversationUUID: conversation,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: user, TokenID: "95", ConversationUUID: conversation,
 		QuestionID: "41111111-2222-4333-8444-555555555551", UserInput: "work",
 		Unattended: &unattended.Request{GrantID: "2a3b4c5d-6e7f-4a8b-9c0d-1e2f3a4b5c6d"},
 	})
@@ -173,7 +174,7 @@ func TestPostgresRunFinishedDesktopCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	commit := localturn.CommitRequest{
-		ProjectID: 1, ActorUserID: user, Credential: localturn.Credential{TokenID: "95"},
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: user, Credential: localturn.Credential{TokenID: "95"},
 		ExecutionID: started.ExecutionID, UserMessage: "work", AssistantMessage: "broke",
 		ChainOutcome: unattended.EndFailed,
 	}

@@ -33,14 +33,20 @@ func TestDefinitionMismatchComparesOnlyACheckedFreeze(t *testing.T) {
 	}
 }
 
+type versionAsk struct {
+	project     objectids.ProjectID
+	application objectids.ApplicationID
+	version     objectids.ApplicationVersionID
+}
+
 type versionReaderStub struct {
 	record storage.CurrentApplicationVersionRecord
 	err    error
-	asked  [3]int64
+	asked  versionAsk
 }
 
 func (s *versionReaderStub) ReadCurrentApplicationVersion(_ context.Context, project objectids.ProjectID, application objectids.ApplicationID, version objectids.ApplicationVersionID) (storage.CurrentApplicationVersionRecord, error) {
-	s.asked = [3]int64{project.Int64(), application.Int64(), version.Int64()}
+	s.asked = versionAsk{project, application, version}
 	return s.record, s.err
 }
 
@@ -48,25 +54,25 @@ func (s *versionReaderStub) ReadCurrentApplicationVersion(_ context.Context, pro
 // absent version is found=false, never an error; a read failure is an error.
 func TestAgentDefinitionDigestsDigestTheStoredVersion(t *testing.T) {
 	definition := []byte(`{"id":4,"application_id":3,"instructions":"x"}`)
-	reader := &versionReaderStub{record: storage.CurrentApplicationVersionRecord{ApplicationID: 3, VersionID: 4, VersionDetails: definition}}
+	reader := &versionReaderStub{record: storage.CurrentApplicationVersionRecord{ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(4), VersionDetails: definition}}
 	digests := &AgentDefinitionDigests{versions: reader}
-	got, found, err := digests.DefinitionDigest(context.Background(), 7, 3, 4)
-	want, _ := agentidentity.VersionDefinitionDigest(7, 3, 4, definition)
+	got, found, err := digests.DefinitionDigest(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(3), objectids.ApplicationVersionIDFromTestNumber(4))
+	want, _ := agentidentity.VersionDefinitionDigest(objectids.ProjectIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(3), objectids.ApplicationVersionIDFromTestNumber(4), definition)
 	if err != nil || !found || got != want || reader.asked != [3]int64{7, 3, 4} {
 		t.Fatalf("digest %x found %v err %v asked %v", got, found, err, reader.asked)
 	}
 	reader.err = storage.ErrContentNotFound
-	if _, found, err := digests.DefinitionDigest(context.Background(), 7, 3, 4); found || err != nil {
+	if _, found, err := digests.DefinitionDigest(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(3), objectids.ApplicationVersionIDFromTestNumber(4)); found || err != nil {
 		t.Fatalf("absent: found %v err %v", found, err)
 	}
 	reader.err = errors.New("database down")
-	if _, _, err := digests.DefinitionDigest(context.Background(), 7, 3, 4); err == nil {
+	if _, _, err := digests.DefinitionDigest(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(3), objectids.ApplicationVersionIDFromTestNumber(4)); err == nil {
 		t.Fatal("a read failure was not an error")
 	}
-	if _, found, err := digests.DefinitionDigest(context.Background(), 0, 3, 4); found || err != nil {
+	if _, found, err := digests.DefinitionDigest(context.Background(), objectids.ProjectID{}, objectids.ApplicationIDFromTestNumber(3), objectids.ApplicationVersionIDFromTestNumber(4)); found || err != nil {
 		t.Fatalf("no project: found %v err %v", found, err)
 	}
-	if err := digests.RecordDefinitionMismatch(context.Background(), 7, "b", 3, 4); err == nil {
+	if err := digests.RecordDefinitionMismatch(context.Background(), objectids.ProjectIDFromTestNumber(7), "b", objectids.ApplicationIDFromTestNumber(3), objectids.ApplicationVersionIDFromTestNumber(4)); err == nil {
 		t.Fatal("a mismatch was recorded with no audit appender")
 	}
 }

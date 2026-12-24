@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -173,7 +174,7 @@ func TestTheWaitListNamesTheCardAndTheChecks(t *testing.T) {
 	if second.Checks != nil || second.LastCheckedAt != nil || second.AgentPath == nil || strings.Contains(response.Body.String(), `"agent_path":null`) {
 		t.Fatalf("second = %+v in %s", second, response.Body.String())
 	}
-	if waits.selector.ActorUserID != 11 || waits.selector.ProjectID != 7 || waits.selector.ResponseMessageID != waitResponse {
+	if waits.selector.ActorUserID != 11 || waits.selector.ProjectID != objectids.ProjectIDFromTestNumber(7) || waits.selector.ResponseMessageID != waitResponse {
 		t.Fatalf("selector = %+v", waits.selector)
 	}
 }

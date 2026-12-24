@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -28,7 +29,7 @@ func TestPostgresAgentUnmaterializedReservationCountsTowardCap(t *testing.T) {
 	const maxOutstanding = int64(3)
 	policy := testAgentDispatchPolicy()
 	policy.MaxOutstanding = maxOutstanding
-	repository, err := NewAgentExecutionJobsRepository(pool, policy, 1)
+	repository, err := NewAgentExecutionJobsRepository(pool, policy, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +84,7 @@ func TestPostgresServiceBackedAgentAdmissionCapacity(t *testing.T) {
 	admissions := make([]agentexecutionapp.Admission, attempts)
 	for index := range attempts {
 		admissions[index] = postgresAgentCapacityAdmission(index)
-		repository, err := NewAgentExecutionJobsRepository(pool, policy, 1)
+		repository, err := NewAgentExecutionJobsRepository(pool, policy, objectids.ProjectIDFromTestNumber(1))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -117,7 +118,7 @@ func TestPostgresServiceBackedAgentAdmissionCapacity(t *testing.T) {
 	}
 	assertPostgresAgentAdmissionState(t, ctx, pool, maxOutstanding, maxOutstanding, 0, maxOutstanding)
 
-	repository, err := NewAgentExecutionJobsRepository(pool, policy, 1)
+	repository, err := NewAgentExecutionJobsRepository(pool, policy, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +138,7 @@ func TestPostgresServiceBackedAgentAdmissionCapacity(t *testing.T) {
 
 	mismatchedPolicy := policy
 	mismatchedPolicy.MaxOutstanding++
-	mismatchedRepository, err := NewAgentExecutionJobsRepository(pool, mismatchedPolicy, 1)
+	mismatchedRepository, err := NewAgentExecutionJobsRepository(pool, mismatchedPolicy, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +182,7 @@ func TestPostgresAgentAdmissionReservationReaper(t *testing.T) {
 	const capability = "agent.execute.adhoc.v1"
 	policy := testAgentDispatchPolicy()
 	policy.MaxOutstanding = maxOutstanding
-	repository, err := NewAgentExecutionJobsRepository(pool, policy, 1)
+	repository, err := NewAgentExecutionJobsRepository(pool, policy, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -411,7 +412,7 @@ func TestPostgresAgentMaterializeFailureReleasesReservation(t *testing.T) {
 	const maxOutstanding = int64(2)
 	policy := testAgentDispatchPolicy()
 	policy.MaxOutstanding = maxOutstanding
-	repository, err := NewAgentExecutionJobsRepository(pool, policy, 1)
+	repository, err := NewAgentExecutionJobsRepository(pool, policy, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -451,7 +452,7 @@ func TestPostgresAgentReapedReservationRechecksCapOnMaterialize(t *testing.T) {
 	const maxOutstanding = int64(2)
 	policy := testAgentDispatchPolicy()
 	policy.MaxOutstanding = maxOutstanding
-	repository, err := NewAgentExecutionJobsRepository(pool, policy, 1)
+	repository, err := NewAgentExecutionJobsRepository(pool, policy, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -479,7 +480,7 @@ WHERE idempotency_key = $1`, slow.Record.IdempotencyKey); err != nil {
 	assertPostgresAgentAdmissionState(t, ctx, pool, 2, 2, 0, 2)
 
 	// The slow start's materialize must refuse rather than admit a third job.
-	_, _, err = repository.materializeAgentAdmission(ctx, slow, 1, 1)
+	_, _, err = repository.materializeAgentAdmission(ctx, slow, objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(1))
 	assertPostgresAgentCapacityError(t, err, maxOutstanding)
 	assertPostgresAgentAdmissionState(t, ctx, pool, 2, 2, 0, 2)
 
@@ -492,7 +493,7 @@ SET state = 'SUCCEEDED'
 WHERE execution_id = $1`, postgresAgentCapacityAdmission(1).Record.Job.ID); err != nil {
 		t.Fatalf("settle agent execution: %v", err)
 	}
-	outcome, _, err := repository.materializeAgentAdmission(ctx, slow, 1, 1)
+	outcome, _, err := repository.materializeAgentAdmission(ctx, slow, objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(1))
 	if err != nil || !outcome.Created {
 		t.Fatalf("reaped materialize under the cap must commit: created=%v err=%v", outcome.Created, err)
 	}

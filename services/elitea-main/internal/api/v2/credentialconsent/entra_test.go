@@ -34,10 +34,10 @@ type entraStore struct {
 
 func (s *entraStore) RequirementFor(_ context.Context, reference string, project objectids.ProjectID, user int64) (delegationstore.Requirement, error) {
 	s.reads++
-	if reference != entraRef || project != 7 || user != 11 {
+	if reference != entraRef || project != objectids.ProjectIDFromTestNumber(7) || user != 11 {
 		return delegationstore.Requirement{}, delegationstore.ErrRequirementNotFound
 	}
-	return delegationstore.Requirement{Reference: entraRef, TenantProjectID: 7, ActorUserID: 11,
+	return delegationstore.Requirement{Reference: entraRef, TenantProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 		DelegationID: "d-1", Reason: delegationstore.ReasonInteractionRequired, CreatedAt: time.Unix(100, 0),
 		Resolved: s.resolved}, nil
 }
@@ -48,7 +48,7 @@ func (s *entraStore) Revoke(_ context.Context, id, _ string) (int64, error) {
 }
 
 func (s *entraStore) Delegation(context.Context, string) (mandate.Delegation, error) {
-	return mandate.Delegation{ID: "d-1", TenantProjectID: 7, AgentBindingID: "b-1", Audiences: []string{"api://middle"}}, nil
+	return mandate.Delegation{ID: "d-1", TenantProjectID: objectids.ProjectIDFromTestNumber(7), AgentBindingID: "b-1", Audiences: []string{"api://middle"}}, nil
 }
 
 func (s *entraStore) Delegate(context.Context, delegationstore.DelegateRequest) (delegationstore.Delegation, error) {

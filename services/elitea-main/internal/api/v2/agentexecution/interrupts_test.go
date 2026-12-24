@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -185,7 +186,7 @@ func TestExecutionInterruptDecisionStrictAdmission(t *testing.T) {
 			if spec.status == 200 {
 				assertContractBody(t, "fanout-interrupt-decision-result", w.Body.Bytes())
 				if !bytes.Equal(useCase.input.Canonical, approve) || useCase.input.InterruptKey != interruptTestKey ||
-					useCase.input.Selector != (domain.Selector{ProjectID: 7, ActorUserID: 11, ResponseMessageID: interruptTestResponse}) {
+					useCase.input.Selector != (domain.Selector{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ResponseMessageID: interruptTestResponse}) {
 					t.Fatalf("use case input = %+v", useCase.input)
 				}
 			}
@@ -272,7 +273,7 @@ func TestExecutionInterruptListMatchesContract(t *testing.T) {
 			}
 			if spec.status == 200 {
 				assertContractBody(t, "fanout-interrupt-list", w.Body.Bytes())
-				if useCase.selector != (domain.Selector{ProjectID: 7, ActorUserID: 11, ResponseMessageID: interruptTestResponse}) {
+				if useCase.selector != (domain.Selector{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ResponseMessageID: interruptTestResponse}) {
 					t.Fatalf("selector = %+v", useCase.selector)
 				}
 			}

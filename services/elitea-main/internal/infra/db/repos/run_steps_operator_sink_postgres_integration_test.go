@@ -8,6 +8,7 @@ package repos
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"os"
@@ -79,7 +80,7 @@ SELECT 'run_steps', id, 0, 0 FROM elitea_runtime.audit_export_sinks WHERE name =
 	}
 	cutoff := time.Now().Add(-7 * 24 * time.Hour)
 	wait := runevidence.ExportWait{Sinks: sinks}
-	if runs, err := store.ExpiredRuns(ctx, 3, cutoff, wait, 10); err != nil || len(runs) != 0 {
+	if runs, err := store.ExpiredRuns(ctx, objectids.ProjectIDFromTestNumber(3), cutoff, wait, 10); err != nil || len(runs) != 0 {
 		t.Fatalf("expired runs with siem_us behind = %v, %v; want none", runs, err)
 	}
 	if deleted, err := store.DeleteRun(ctx, "exec-rs-removed-operator-sink", cutoff, wait); err != nil || deleted {
@@ -99,7 +100,7 @@ SELECT 'run_steps', id, 0, 0 FROM elitea_runtime.audit_export_sinks WHERE name =
 		t.Fatalf("after removing siem_us: %d records, %d run_steps positions; want none", records, positions)
 	}
 	wait = runevidence.ExportWait{Sinks: sinks}
-	if runs, err := store.ExpiredRuns(ctx, 3, cutoff, wait, 10); err != nil || len(runs) != 1 {
+	if runs, err := store.ExpiredRuns(ctx, objectids.ProjectIDFromTestNumber(3), cutoff, wait, 10); err != nil || len(runs) != 1 {
 		t.Fatalf("expired runs after removing siem_us = %v, %v; want the run", runs, err)
 	}
 	if deleted, err := store.DeleteRun(ctx, "exec-rs-removed-operator-sink", cutoff, wait); err != nil || !deleted {
@@ -138,7 +139,7 @@ INSERT INTO elitea_runtime.audit_export_cursors (stream, sink_id, last_txid, las
 		AllowedTargets: []auditexport.AllowedTarget{{Host: "siem.acme.example"}}}
 	cutoff := time.Now().Add(-7 * 24 * time.Hour)
 	wait := runevidence.ExportWait{Sinks: served.RunStepsSinks()}
-	if runs, err := store.ExpiredRuns(ctx, 3, cutoff, wait, 10); err != nil || len(runs) != 0 {
+	if runs, err := store.ExpiredRuns(ctx, objectids.ProjectIDFromTestNumber(3), cutoff, wait, 10); err != nil || len(runs) != 0 {
 		t.Fatalf("expired runs with the administrator sink behind = %v, %v; want none", runs, err)
 	}
 	if deleted, err := store.DeleteRun(ctx, "exec-rs-admin-sink", cutoff, wait); err != nil || deleted {
@@ -147,7 +148,7 @@ INSERT INTO elitea_runtime.audit_export_cursors (stream, sink_id, last_txid, las
 	// The switch off: the export does not serve it, so it holds nothing.
 	off := served
 	off.AdministratorSinks = false
-	if runs, err := store.ExpiredRuns(ctx, 3, cutoff, runevidence.ExportWait{Sinks: off.RunStepsSinks()}, 10); err != nil || len(runs) != 1 {
+	if runs, err := store.ExpiredRuns(ctx, objectids.ProjectIDFromTestNumber(3), cutoff, runevidence.ExportWait{Sinks: off.RunStepsSinks()}, 10); err != nil || len(runs) != 1 {
 		t.Fatalf("expired runs with the switch off = %v, %v; want the run", runs, err)
 	}
 	// The grace ends: the run goes and the loss names the sink.

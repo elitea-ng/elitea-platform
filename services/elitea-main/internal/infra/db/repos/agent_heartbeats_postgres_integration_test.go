@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"sync"
 	"testing"
@@ -201,7 +202,7 @@ func (h *heartbeatHarness) onlyRow() heartbeatRow {
 
 func (h *heartbeatHarness) settings() HeartbeatSettings {
 	h.t.Helper()
-	settings, err := h.store.GetHeartbeatSettings(h.t.Context(), 1, 31)
+	settings, err := h.store.GetHeartbeatSettings(h.t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31))
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -236,9 +237,9 @@ ORDER BY message.id`)
 }
 
 func (h *heartbeatHarness) attachMandate() {
-	h.mandates.PutBinding("binding-1", 1, 42)
+	h.mandates.PutBinding("binding-1", objectids.ProjectIDFromTestNumber(1), objectids.ApplicationVersionIDFromTestNumber(42))
 	h.exec(`UPDATE p_1.agent_heartbeat_settings SET mandate_id = '7d1f6a52-0c55-4d5e-9a3e-6f0b1c2d3e4f' WHERE application_id = 31`)
-	h.mandates.PutMandate("7d1f6a52-0c55-4d5e-9a3e-6f0b1c2d3e4f", 1, mandate.KindDelegatedBackground, "binding-1", 11)
+	h.mandates.PutMandate("7d1f6a52-0c55-4d5e-9a3e-6f0b1c2d3e4f", objectids.ProjectIDFromTestNumber(1), mandate.KindDelegatedBackground, "binding-1", 11)
 }
 
 func TestAgentHeartbeat_NoOpWritesOnlyARow(t *testing.T) {
@@ -356,9 +357,9 @@ func TestAgentHeartbeat_ActWithoutMandateDegradesToNotify(t *testing.T) {
 
 func TestAgentHeartbeat_MandateOfAnotherPersonDegrades(t *testing.T) {
 	h := newHeartbeatHarness(t, map[string]any{"mode": "heartbeat"}, true)
-	h.mandates.PutBinding("binding-1", 1, 42)
+	h.mandates.PutBinding("binding-1", objectids.ProjectIDFromTestNumber(1), objectids.ApplicationVersionIDFromTestNumber(42))
 	id := uuid.NewString()
-	h.mandates.PutMandate(id, 1, mandate.KindDelegatedBackground, "binding-1", 99)
+	h.mandates.PutMandate(id, objectids.ProjectIDFromTestNumber(1), mandate.KindDelegatedBackground, "binding-1", 99)
 	h.exec(`UPDATE p_1.agent_heartbeat_settings SET mandate_id = $1::uuid`, id)
 	h.completer.answer = `{"decision":"act","reason":"r","message":"m"}`
 	h.scan()
@@ -407,7 +408,7 @@ INSERT INTO gateway.llm_request_logs
     (occurred_at, project_id, user_id, route, method, status, duration_ms, provider, model, execution_id, operation, cost_usd)
 VALUES (now(), 1, 11, '/tools', 'POST', 200, 10, 'firecrawl', 'scrape', $1, 'tool', $2)`, spend.id, spend.usd)
 	}
-	day, err := h.store.DayEnvelope(t.Context(), heartbeat.Agent{ProjectID: 1, ApplicationID: 31}, h.now.Add(-time.Hour))
+	day, err := h.store.DayEnvelope(t.Context(), heartbeat.Agent{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31)}, h.now.Add(-time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -479,7 +480,7 @@ VALUES ('maintenance', 'maintenance_enabled', 'true'::jsonb, now() AT TIME ZONE 
 		t.Fatalf("pass in maintenance = %+v", result)
 	}
 	h.exec(`DELETE FROM centry.platform_config`)
-	if err := h.store.SetProjectEnabled(t.Context(), 1, 11, false); err != nil {
+	if err := h.store.SetProjectEnabled(t.Context(), objectids.ProjectIDFromTestNumber(1), 11, false); err != nil {
 		t.Fatal(err)
 	}
 	h.scan()
@@ -513,7 +514,7 @@ VALUES (1, 31, 'release', 'published', 'medium', 41, 'v1', 'Reviewed.', 7, 1, $1
 	if len(h.completer.requests) != 1 {
 		t.Fatalf("a reviewed medium-tier agent did not wake: %+v", h.settings())
 	}
-	governance, err := h.store.HeartbeatGovernanceOf(t.Context(), 1, 31, 11)
+	governance, err := h.store.HeartbeatGovernanceOf(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), 11)
 	if err != nil || governance.Tier != "medium" || governance.Personal {
 		t.Fatalf("governance = %+v, %v", governance, err)
 	}
@@ -522,27 +523,27 @@ VALUES (1, 31, 'release', 'published', 'medium', 41, 'v1', 'Reviewed.', 7, 1, $1
 func TestAgentHeartbeat_HistoryAndSettingsRoundTrip(t *testing.T) {
 	h := newHeartbeatHarness(t, map[string]any{"mode": "heartbeat"}, true)
 	h.scan()
-	entries, total, err := h.store.ListHeartbeats(t.Context(), 1, 31, 10, 0)
+	entries, total, err := h.store.ListHeartbeats(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), 10, 0)
 	if err != nil || total != 1 || len(entries) != 1 || entries[0].Outcome != heartbeat.OutcomeNoOp {
 		t.Fatalf("history = %+v %d %v", entries, total, err)
 	}
-	saved, err := h.store.SaveHeartbeatSettings(t.Context(), 1, 31, HeartbeatSettingsUpdate{Enabled: false, OwnerUserID: 11, ActorID: 11})
+	saved, err := h.store.SaveHeartbeatSettings(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), HeartbeatSettingsUpdate{Enabled: false, OwnerUserID: 11, ActorID: 11})
 	if err != nil || saved.Enabled {
 		t.Fatalf("disable = %+v %v", saved, err)
 	}
 	mandateID := uuid.NewString()
-	saved, err = h.store.SaveHeartbeatSettings(t.Context(), 1, 31, HeartbeatSettingsUpdate{
+	saved, err = h.store.SaveHeartbeatSettings(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), HeartbeatSettingsUpdate{
 		Enabled: true, OwnerUserID: 11, MandateID: &mandateID, ActorID: 11,
 	})
 	if err != nil || !saved.Enabled || saved.MandateID == nil || *saved.MandateID != mandateID || saved.NextWakeAt.After(time.Now().Add(time.Minute)) {
 		t.Fatalf("enable = %+v %v", saved, err)
 	}
-	saved, err = h.store.SaveHeartbeatSettings(t.Context(), 1, 31, HeartbeatSettingsUpdate{Enabled: true, OwnerUserID: 11, ClearMandate: true})
+	saved, err = h.store.SaveHeartbeatSettings(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), HeartbeatSettingsUpdate{Enabled: true, OwnerUserID: 11, ClearMandate: true})
 	if err != nil || saved.MandateID != nil {
 		t.Fatalf("clear mandate = %+v %v", saved, err)
 	}
-	proactive, err := h.store.ProactiveApplicationIDs(t.Context(), 1, []int64{31, 32})
-	if err != nil || !proactive[31] || proactive[32] {
+	proactive, err := h.store.ProactiveApplicationIDs(t.Context(), objectids.ProjectIDFromTestNumber(1), []int64{31, 32})
+	if err != nil || !proactive[objectids.ApplicationIDFromTestNumber(31)] || proactive[objectids.ApplicationIDFromTestNumber(32)] {
 		t.Fatalf("proactive = %v %v", proactive, err)
 	}
 }
@@ -551,7 +552,7 @@ func TestAgentHeartbeat_HistoryAndSettingsRoundTrip(t *testing.T) {
 // takes it, so the agent is triaged once.
 func TestAgentHeartbeat_ClaimLetsOnePassWake(t *testing.T) {
 	h := newHeartbeatHarness(t, map[string]any{"mode": "heartbeat", "interval": "1h"}, true)
-	agents, err := h.store.DueAgents(t.Context(), 1, h.now, 10)
+	agents, err := h.store.DueAgents(t.Context(), objectids.ProjectIDFromTestNumber(1), h.now, 10)
 	if err != nil || len(agents) != 1 {
 		t.Fatalf("due = %+v, %v", agents, err)
 	}
@@ -579,7 +580,7 @@ VALUES (gen_random_uuid(), 'home', 11, 'agent_heartbeat', '{"heartbeat_applicati
 INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, meta, is_streaming, created_at)
 SELECT gen_random_uuid(), 21, id, '{"hitl_interrupt":{"id":"x"}}'::jsonb, FALSE, now() AT TIME ZONE 'UTC'
 FROM p_1.chat_conversations WHERE name = 'home'`)
-	active, err := h.store.RunActive(t.Context(), heartbeat.Agent{ProjectID: 1, ApplicationID: 31})
+	active, err := h.store.RunActive(t.Context(), heartbeat.Agent{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31)})
 	if err != nil || !active {
 		t.Fatalf("a parked act = %v, %v", active, err)
 	}

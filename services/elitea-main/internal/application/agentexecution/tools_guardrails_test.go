@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"strings"
 	"testing"
@@ -42,7 +43,7 @@ func freezeWithPolicy(
 		&currentAgentNameResolverStub{result: "toolkit"},
 		currentAgentModelCatalogForTest(true),
 		&currentAgentGuardrailStub{policy: policy}, &currentProjectContextStub{},
-		1,
+		objectids.ProjectIDFromTestNumber(1),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -50,7 +51,7 @@ func freezeWithPolicy(
 	encoded, err := service.FreezeCurrentApplicationVersion(
 		context.Background(),
 		CurrentApplicationVersionFreezeRequest{
-			ProjectID: 7, ActorUserID: 11,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 			VersionDetails: json.RawMessage(versionDetails),
 		},
 	)
@@ -142,7 +143,7 @@ func TestFreezeFailsWhenThePolicyCannotBeRead(t *testing.T) {
 		&currentAgentNameResolverStub{result: "toolkit"},
 		currentAgentModelCatalogForTest(true),
 		&currentAgentGuardrailStub{err: errors.New("pool is gone")}, &currentProjectContextStub{},
-		1,
+		objectids.ProjectIDFromTestNumber(1),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -150,7 +151,7 @@ func TestFreezeFailsWhenThePolicyCannotBeRead(t *testing.T) {
 	_, err = service.FreezeCurrentApplicationVersion(
 		context.Background(),
 		CurrentApplicationVersionFreezeRequest{
-			ProjectID: 7, ActorUserID: 11,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 			VersionDetails: json.RawMessage(twoToolkitVersion),
 		},
 	)
@@ -173,7 +174,7 @@ func TestFreezeDoesNotMatchToolkitPolicyAgainstNestedAgents(t *testing.T) {
 		`{"id":41,"agent_type":"agent","llm_settings":{"model_name":"model"},
   "tools":[{"id":31,"type":"application","name":"Child","toolkit_name":"Child",
     "description":"d","author_id":11,"agent_type":"agent","created_at":"2026-01-01",
-    "settings":{"application_id":5,"application_version_id":6},
+    "settings":{"application_id":"00000000-0000-0000-0000-000000000005","application_version_id":"00000000-0000-0000-0000-000000000006"},
     "meta":{},"variables":[],"is_pinned":false}]}`)
 	if err != nil {
 		t.Fatal(err)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sync"
 	"testing"
 	"time"
@@ -37,7 +38,7 @@ func TestPostgresConcurrentCapturesOfOneDefinitionAllSucceed(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			for round := range test.rounds {
-				request := app.RootSourceCaptureRequest{ProjectID: 1, ActorID: 11, VersionDetails: json.RawMessage(fmt.Sprintf(
+				request := app.RootSourceCaptureRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorID: 11, VersionDetails: json.RawMessage(fmt.Sprintf(
 					`{"agent_type":"agent","instructions":"","llm_settings":{"max_tokens":%d},"meta":{"stored":%t},"tools":[]}`,
 					1000+round, test.stored))}
 				if test.stored {
@@ -99,7 +100,7 @@ func TestPostgresCaptureWaitsForTheSameDefinitionBeingStored(t *testing.T) {
 	second := make(chan answer, 1)
 	go func() {
 		reference, captureErr := repo.CaptureOriginalRootSource(ctx,
-			app.RootSourceCaptureRequest{ProjectID: 1, ActorID: 11, VersionDetails: definition})
+			app.RootSourceCaptureRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorID: 11, VersionDetails: definition})
 		second <- answer{reference, captureErr}
 	}()
 	waitForBlockedCapture(ctx, t, pool, second)

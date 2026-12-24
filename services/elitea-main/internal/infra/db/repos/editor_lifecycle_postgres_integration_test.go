@@ -145,7 +145,7 @@ func (f editorLifecycleFixture) submitRequest(t *testing.T, c conversations.Conv
 		Identity:       executionapp.AdmissionIdentity{TenantID: "1", ResourceProjectID: "1", ProjectionProjectID: "1", ActorID: "1"},
 		IdempotencyKey: question, CapabilityID: executiondomain.AgentApplicationCapability,
 		ClientStreamID: c.UUID, ClientMessageID: response, SIOEvent: "chat_predict", Input: input,
-		CurrentTurn: &agentapp.CurrentApplicationTurn{ProjectID: 1, ActorUserID: 1, ConversationUUID: c.UUID, TargetParticipantID: target, ApplicationID: objectids.ApplicationID(appID), ApplicationVersionID: objectids.ApplicationVersionID(versionID), QuestionID: question, QuestionItemID: item, ResponseMessageID: response, QuestionMeta: []byte(`{}`), UserInput: "fixture request"},
+		CurrentTurn: &agentapp.CurrentApplicationTurn{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 1, ConversationUUID: c.UUID, TargetParticipantID: target, ApplicationID: objectids.ApplicationID(appID), ApplicationVersionID: objectids.ApplicationVersionID(versionID), QuestionID: question, QuestionItemID: item, ResponseMessageID: response, QuestionMeta: []byte(`{}`), UserInput: "fixture request"},
 	}
 }
 
@@ -153,7 +153,7 @@ func editorLifecycleAdmissions(t *testing.T, pool *pgxpool.Pool) *agentapp.Admis
 	t.Helper()
 	policy := testAgentDispatchPolicy()
 	policy.MaxOutstanding = 1024
-	repo, err := NewAgentExecutionJobsRepository(pool, policy, 1)
+	repo, err := NewAgentExecutionJobsRepository(pool, policy, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +180,7 @@ func (f editorLifecycleFixture) persistTerminal(t *testing.T, request agentapp.S
 		terminal = currentAgentTerminal{HITLPause: &currentAgentHITLPause{ThreadID: request.ClientStreamID, Interrupt: []byte(`{"interrupt_id":"original-decision"}`), Interrupts: []byte(`[{"interrupt_id":"original-decision"}]`), InvokedSkills: []byte(`[]`)}}
 	}
 	expected := outputapp.ExpectedAgentExecution{ClientStreamID: request.ClientStreamID, ClientMessageID: request.ClientMessageID, ExecutionID: outcome.ExecutionID, ProjectionProjectID: "1", Generation: 1, ClientExecutionGeneration: request.CurrentTurn.QuestionID}
-	if err := projects.WithinProjectTx(t.Context(), 1, pgx.TxOptions{}, func(tx sqlExecutor) error { return persistCurrentAgentTerminal(t.Context(), tx, expected, terminal) }); err != nil {
+	if err := projects.WithinProjectTx(t.Context(), objectids.ProjectIDFromTestNumber(1), pgx.TxOptions{}, func(tx sqlExecutor) error { return persistCurrentAgentTerminal(t.Context(), tx, expected, terminal) }); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -224,13 +224,13 @@ func TestEditorLifecyclePostgres(t *testing.T) {
 			t.Fatal("immutable participant removed")
 		}
 		savedSecond := f.create(t, f.second.ID)
-		resolver, err := NewCurrentAgentStartRepository(pool, 99)
+		resolver, err := NewCurrentAgentStartRepository(pool, objectids.ProjectIDFromTestNumber(99))
 		if err != nil {
 			t.Fatal(err)
 		}
 		for _, scope := range []conversations.Conversation{c, savedSecond} {
 			request := f.submitRequest(t, scope)
-			target, err := resolver.ResolveCurrentApplication(t.Context(), agentapp.CurrentApplicationStartRequest{ProjectID: 1, ActorUserID: 1, ConversationUUID: scope.UUID, TargetParticipantID: request.CurrentTurn.TargetParticipantID, QuestionID: request.CurrentTurn.QuestionID, UserInput: "fixture request"})
+			target, err := resolver.ResolveCurrentApplication(t.Context(), agentapp.CurrentApplicationStartRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 1, ConversationUUID: scope.UUID, TargetParticipantID: request.CurrentTurn.TargetParticipantID, QuestionID: request.CurrentTurn.QuestionID, UserInput: "fixture request"})
 			if err != nil || target.ApplicationVersionID != request.CurrentTurn.ApplicationVersionID {
 				t.Fatalf("saved version isolation target=%+v err=%v", target, err)
 			}
@@ -555,7 +555,7 @@ WHERE uuid=$1::uuid`, request.ClientMessageID, outcome.ExecutionID, request.Curr
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = cancelRepo.CancelCurrentAgent(t.Context(), agentapp.CurrentAgentCancelRequest{ProjectID: 1, ActorUserID: 2, ResponseMessageID: run.ResponseMessageID})
+		_, err = cancelRepo.CancelCurrentAgent(t.Context(), agentapp.CurrentAgentCancelRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 2, ResponseMessageID: run.ResponseMessageID})
 		if !errors.Is(err, agentapp.ErrCurrentAgentCancelNotAllowed) {
 			t.Fatalf("foreign Stop allowed: %v", err)
 		}

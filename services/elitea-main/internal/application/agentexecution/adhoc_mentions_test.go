@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -17,7 +18,7 @@ func adhocMentionService(t *testing.T, created bool, writer *recordingMentionWri
 	t.Helper()
 	resolver := &currentApplicationResolverStub{adhocTarget: CurrentAdhocTarget{
 		TargetParticipantID: 21,
-		LLMSettings:         json.RawMessage(`{"model_name":"saved","model_project_id":7,"max_tokens":1024}`),
+		LLMSettings:         json.RawMessage(`{"model_name":"saved","model_project_id":"00000000-0000-0000-0000-000000000007","max_tokens":1024}`),
 		Tools:               json.RawMessage(`[]`),
 		ChatHistory:         json.RawMessage(`[]`),
 		ConversationMeta:    json.RawMessage(`{}`),
@@ -48,7 +49,7 @@ func TestCurrentAdhocStartNotifiesMentionedProjectMembers(t *testing.T) {
 		t.Fatalf("rows = %+v, want one: the member (12), not the non-member (99) or the sender (11)", writer.rows)
 	}
 	row := writer.rows[0]
-	if row.UserID != 12 || row.SenderUserID != 11 || row.ProjectID != 7 ||
+	if row.UserID != 12 || row.SenderUserID != 11 || row.ProjectID != objectids.ProjectIDFromTestNumber(7) ||
 		row.ConversationUUID != request.ConversationUUID || row.MessageID != request.QuestionID {
 		t.Fatalf("row = %+v", row)
 	}

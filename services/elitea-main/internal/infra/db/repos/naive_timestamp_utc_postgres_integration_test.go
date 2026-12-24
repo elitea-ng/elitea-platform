@@ -17,6 +17,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"strings"
 	"testing"
@@ -186,7 +187,7 @@ RETURNING id`, conversation.ID).Scan(&groupID); err != nil {
 			write: func(t *testing.T, ctx context.Context, pool *pgxpool.Pool, _ int64) {
 				repo := NewChatMentionNotificationRepo(pool)
 				if err := repo.WriteChatMentionNotifications(ctx, []agentexecutionapp.MentionNotification{{
-					ProjectID: 1, UserID: mentionRecipient, ConversationUUID: conversation.UUID,
+					ProjectID: objectids.ProjectIDFromTestNumber(1), UserID: mentionRecipient, ConversationUUID: conversation.UUID,
 					MessageID: "naive-utc", SenderUserID: 1,
 				}}); err != nil {
 					t.Fatalf("write mention: %v", err)
@@ -245,7 +246,7 @@ func TestPostgresRuntimeOutputWritersStoreTheUTCWallClock(t *testing.T) {
 					BrowserData: browser,
 				}
 				withoutNaiveClockProbe(t, ctx, pool, func(tx pgx.Tx) error {
-					return projectNodeRecovery(ctx, pgxExecutor{queryer: tx}, 1, frame, claimID)
+					return projectNodeRecovery(ctx, pgxExecutor{queryer: tx}, objectids.ProjectIDFromTestNumber(1), frame, claimID)
 				})
 			},
 		},
@@ -253,7 +254,7 @@ func TestPostgresRuntimeOutputWritersStoreTheUTCWallClock(t *testing.T) {
 			name: "configuration_validation_results.go persistCurrentAgentRuntimeTerminal -> chat_message_group.updated_at",
 			write: func(t *testing.T, ctx context.Context, pool *pgxpool.Pool, execution naiveRuntimeExecution) {
 				withoutNaiveClockProbe(t, ctx, pool, func(tx pgx.Tx) error {
-					return persistCurrentAgentRuntimeTerminal(ctx, pgxExecutor{queryer: tx}, 1,
+					return persistCurrentAgentRuntimeTerminal(ctx, pgxExecutor{queryer: tx}, objectids.ProjectIDFromTestNumber(1),
 						executiondomain.AgentApplicationCapability,
 						outputRecord{ExecutionID: execution.executionID, Generation: 1},
 						"RUNTIME_FAILED", "The run failed.")

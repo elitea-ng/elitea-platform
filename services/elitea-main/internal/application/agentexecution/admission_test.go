@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -115,11 +116,11 @@ func TestAdmissionServiceRejectsCurrentTurnGenerationDriftBeforeStorage(t *testi
 	request.ClientStreamID = "8bc66e50-46c4-4e2c-94ec-daec6c596ac0"
 	request.ClientMessageID = "061e2c58-2e09-5853-a006-532b082a0433"
 	request.CurrentTurn = &CurrentApplicationTurn{
-		ProjectID: 7, ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 		ConversationUUID:     request.ClientStreamID,
 		TargetParticipantID:  21,
-		ApplicationID:        31,
-		ApplicationVersionID: 41,
+		ApplicationID:        objectids.ApplicationIDFromTestNumber(31),
+		ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		QuestionID:           "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 		QuestionItemID:       "3d3f33b7-e629-4db7-b4ee-c2914067897a",
 		ResponseMessageID:    request.ClientMessageID,
@@ -149,7 +150,7 @@ func TestAdmissionServiceAcceptsBoundCurrentAdhocTurn(t *testing.T) {
 	request.ClientMessageID = responseID
 	request.Input = input
 	request.CurrentAdhocTurn = &CurrentAdhocTurn{
-		ProjectID: 7, ActorUserID: 11, ConversationUUID: conversationID,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ConversationUUID: conversationID,
 		TargetParticipantID: 21, QuestionID: questionID,
 		QuestionItemID:    "3d3f33b7-e629-4db7-b4ee-c2914067897a",
 		ResponseMessageID: responseID, QuestionMeta: []byte(`{}`), UserInput: "hello",
@@ -184,9 +185,9 @@ func TestAdmissionServiceAcceptsOnlyOneBoundCurrentContinuation(t *testing.T) {
 	request.SIOEvent = "chat_continue_predict"
 	request.Input = input
 	request.CurrentContinueTurn = &CurrentContinueTurn{
-		ProjectID: 7, ActorUserID: 11, ConversationUUID: conversationID,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ConversationUUID: conversationID,
 		TargetParticipantID: 21, Kind: CurrentRegenerationApplication,
-		ApplicationID: 31, ApplicationVersionID: 41, QuestionID: questionID,
+		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), QuestionID: questionID,
 		ResponseMessageID: responseID, ExecutionGeneration: questionID,
 		ThreadID: "thread-hitl-1", InterruptID: "interrupt-root-1", Action: "approve",
 		HITLDecisions: json.RawMessage(`[{"interrupt_id":"interrupt-root-1","action":"approve"}]`),

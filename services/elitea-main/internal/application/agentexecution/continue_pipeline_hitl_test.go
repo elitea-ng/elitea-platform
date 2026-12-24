@@ -3,6 +3,7 @@ package agentexecution
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -34,11 +35,11 @@ func pipelineHITLResolver(actions []string) *currentApplicationResolverStub {
 			}},
 		},
 		target: CurrentApplicationTarget{
-			ApplicationID: 31, ApplicationVersionID: 41,
+			ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			Variables: json.RawMessage(`[]`),
 			VersionDetails: json.RawMessage(`{
-  "id":41,"application_id":31,"agent_type":"agent","instructions":"Coordinate work",
-  "llm_settings":{"model_name":"test","model_project_id":7,"openai_compatible":false},
+  "id":41,"application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Coordinate work",
+  "llm_settings":{"model_name":"test","model_project_id":"00000000-0000-0000-0000-000000000007","openai_compatible":false},
   "meta":{},"tools":[]
 }`),
 			ChatHistory: json.RawMessage(`[]`),
@@ -71,7 +72,7 @@ func TestCurrentContinuationCarriesAPipelineNodeDecisionWithoutAToolCall(t *test
 			}
 
 			outcome, err := service.ContinueCurrentAgent(context.Background(), CurrentContinuationRequest{
-				ProjectID: 7, ActorUserID: 11,
+				ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 				ConversationUUID:  "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 				ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a",
 				ThreadID:          "thread-current-1",
@@ -137,7 +138,7 @@ func TestCurrentContinuationRefusesARouteThePipelineCardDidNotOffer(t *testing.T
 		t.Fatal(err)
 	}
 	_, err = service.ContinueCurrentAgent(context.Background(), CurrentContinuationRequest{
-		ProjectID: 7, ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 		ConversationUUID:  "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 		ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a",
 		ThreadID:          "thread-current-1",

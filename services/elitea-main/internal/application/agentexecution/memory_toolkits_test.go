@@ -36,14 +36,14 @@ func TestMemoryToolkitIDsReadOnlyTheFrozenTopLevelTools(t *testing.T) {
 		Tools: []byte(`[{"id":50,"type":"memory","settings":{}}]`),
 	})
 	got, err := memoryToolkitIDs(executiondomain.AgentApplicationCapability, application)
-	if err != nil || !slices.Equal(got, []objectids.ToolkitID{3, 9}) {
+	if err != nil || !slices.Equal(got, []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(3), objectids.ToolkitIDFromTestNumber(9)}) {
 		t.Fatalf("application = %v, %v; want [3 9]", got, err)
 	}
 	adhoc := caller(&runtimev1.AgentExecutionInputV1{
 		Application: []byte(`{"version_details":{"tools":[{"id":9,"type":"memory","settings":{}}]}}`),
 		Tools:       []byte(`[{"id":50,"type":"memory","settings":{}}]`),
 	})
-	if got, err := memoryToolkitIDs(executiondomain.AgentAdhocCapability, adhoc); err != nil || !slices.Equal(got, []objectids.ToolkitID{50}) {
+	if got, err := memoryToolkitIDs(executiondomain.AgentAdhocCapability, adhoc); err != nil || !slices.Equal(got, []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(50)}) {
 		t.Fatalf("ad-hoc = %v, %v; want [50]", got, err)
 	}
 	none := caller(&runtimev1.AgentExecutionInputV1{Application: []byte(`{"id":7}`), Tools: []byte(`[]`)})
@@ -56,13 +56,18 @@ func TestMemoryToolkitIDsReadOnlyTheFrozenTopLevelTools(t *testing.T) {
 	}
 }
 
-type nestedTools map[[2]int64]string
+type nestedKey struct {
+	application objectids.ApplicationID
+	version     objectids.ApplicationVersionID
+}
+
+type nestedTools map[nestedKey]string
 
 func (n nestedTools) NestedApplicationTools(_ context.Context, project objectids.ProjectID, application objectids.ApplicationID, version objectids.ApplicationVersionID) (json.RawMessage, error) {
-	if project != 7 {
+	if project != objectids.ProjectIDFromTestNumber(7) {
 		return nil, errors.New("wrong project")
 	}
-	tools, ok := n[[2]int64{application.Int64(), version.Int64()}]
+	tools, ok := n[nestedKey{application, version}]
 	if !ok {
 		return nil, errors.New("no such version")
 	}
@@ -75,30 +80,30 @@ func (n nestedTools) NestedApplicationTools(_ context.Context, project objectids
 func TestRunMemoryToolkitsIncludeSubAgentsRecursively(t *testing.T) {
 	t.Parallel()
 	service := (&AdmissionService{}).WithNestedMemoryToolkits(nestedTools{
-		{31, 41}: `[{"id":5,"type":"memory","settings":{}},{"type":"application","settings":{"application_id":32,"application_version_id":42}}]`,
-		{32, 42}: `[{"id":6,"type":"memory","settings":{}},{"type":"application","settings":{"application_id":31,"application_version_id":41}}]`,
+		{31, 41}: `[{"id":5,"type":"memory","settings":{}},{"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000032","application_version_id":"00000000-0000-0000-0000-000000000042"}}]`,
+		{32, 42}: `[{"id":6,"type":"memory","settings":{}},{"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}}]`,
 	})
 	request := SubmitRequest{
 		Identity:     executionapp.AdmissionIdentity{ResourceProjectID: "7"},
 		CapabilityID: executiondomain.AgentApplicationCapability,
 		Input: &runtimev1.AgentExecutionInputV1{Application: []byte(`{"version_details":{"tools":[
 		    {"id":9,"type":"memory","settings":{}},
-		    {"id":40,"type":"application","settings":{"application_id":31,"application_version_id":41}}]}}`)},
+		    {"id":40,"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}}]}}`)},
 	}
 	got, _, err := service.runToolkitSet(context.Background(), request)
-	if err != nil || !slices.Equal(got, []objectids.ToolkitID{5, 6, 9}) {
+	if err != nil || !slices.Equal(got, []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(5), objectids.ToolkitIDFromTestNumber(6), objectids.ToolkitIDFromTestNumber(9)}) {
 		t.Fatalf("run memory toolkits = %v, %v; want [5 6 9]", got, err)
 	}
 	request.Input = &runtimev1.AgentExecutionInputV1{Application: []byte(`{"version_details":{"tools":[
-	    {"type":"application","settings":{"application_id":99,"application_version_id":99}}]}}`)}
+	    {"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000099","application_version_id":"00000000-0000-0000-0000-000000000099"}}]}}`)}
 	if _, _, err := service.runToolkitSet(context.Background(), request); err == nil {
 		t.Fatal("an unreadable sub-agent did not fail the admission")
 	}
 	// Without the reader only the run's own toolkits count.
 	request.Input = &runtimev1.AgentExecutionInputV1{Application: []byte(`{"version_details":{"tools":[
 	    {"id":9,"type":"memory","settings":{}},
-	    {"type":"application","settings":{"application_id":31,"application_version_id":41}}]}}`)}
-	if got, _, err := (&AdmissionService{}).runToolkitSet(context.Background(), request); err != nil || !slices.Equal(got, []objectids.ToolkitID{9}) {
+	    {"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}}]}}`)}
+	if got, _, err := (&AdmissionService{}).runToolkitSet(context.Background(), request); err != nil || !slices.Equal(got, []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(9)}) {
 		t.Fatalf("without a reader = %v, %v", got, err)
 	}
 }
@@ -109,7 +114,7 @@ func TestRunMemoryToolkitsIncludeSubAgentsRecursively(t *testing.T) {
 func TestRunToolkitTypesIncludeSubAgents(t *testing.T) {
 	t.Parallel()
 	service := (&AdmissionService{}).WithNestedMemoryToolkits(nestedTools{
-		{31, 41}: `[{"id":5,"type":"Jira","settings":{}},{"type":"application","settings":{"application_id":31,"application_version_id":41}}]`,
+		{31, 41}: `[{"id":5,"type":"Jira","settings":{}},{"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}}]`,
 	})
 	request := SubmitRequest{
 		Identity:     executionapp.AdmissionIdentity{ResourceProjectID: "7"},
@@ -117,7 +122,7 @@ func TestRunToolkitTypesIncludeSubAgents(t *testing.T) {
 		Input: &runtimev1.AgentExecutionInputV1{Application: []byte(`{"version_details":{"tools":[
 		    {"id":9,"type":"github","settings":{}},
 		    {"id":10,"type":"github","settings":{}},
-		    {"id":40,"type":"application","settings":{"application_id":31,"application_version_id":41}}]}}`)},
+		    {"id":40,"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}}]}}`)},
 	}
 	_, types, err := service.runToolkitSet(context.Background(), request)
 	if err != nil || !slices.Equal(types, []string{"application", "github", "jira"}) {
@@ -155,7 +160,7 @@ func (s stubHiddenMemoryToolkits) HiddenApplications(_ context.Context, _ object
 func TestRunMemoryToolkitsExcludePrincipalHiddenToolkits(t *testing.T) {
 	t.Parallel()
 	nested := nestedTools{
-		{31, 41}: `[{"id":5,"type":"memory","settings":{}},{"id":6,"type":"memory","settings":{}},{"type":"application","settings":{"application_id":32,"application_version_id":42}}]`,
+		{31, 41}: `[{"id":5,"type":"memory","settings":{}},{"id":6,"type":"memory","settings":{}},{"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000032","application_version_id":"00000000-0000-0000-0000-000000000042"}}]`,
 		{32, 42}: `[{"id":7,"type":"memory","settings":{}}]`,
 	}
 	request := SubmitRequest{
@@ -163,15 +168,15 @@ func TestRunMemoryToolkitsExcludePrincipalHiddenToolkits(t *testing.T) {
 		CapabilityID: executiondomain.AgentApplicationCapability,
 		Input: &runtimev1.AgentExecutionInputV1{Application: []byte(`{"version_details":{"tools":[
 		    {"id":9,"type":"memory","settings":{}},
-		    {"id":40,"type":"application","settings":{"application_id":31,"application_version_id":41}}]}}`)},
+		    {"id":40,"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}}]}}`)},
 	}
 
 	// Hidden nested toolkit 5 and hidden root toolkit 9 are stripped; visible 6 and 7 remain.
 	service := (&AdmissionService{}).
 		WithNestedMemoryToolkits(nested).
-		WithHiddenMemoryToolkits(stubHiddenMemoryToolkits{hidden: []objectids.ToolkitID{5, 9}})
+		WithHiddenMemoryToolkits(stubHiddenMemoryToolkits{hidden: []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(5), objectids.ToolkitIDFromTestNumber(9)}})
 	got, _, err := service.runToolkitSet(context.Background(), request)
-	if err != nil || !slices.Equal(got, []objectids.ToolkitID{6, 7}) {
+	if err != nil || !slices.Equal(got, []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(6), objectids.ToolkitIDFromTestNumber(7)}) {
 		t.Fatalf("filtered nested = %v, %v; want [6 7]", got, err)
 	}
 
@@ -179,9 +184,9 @@ func TestRunMemoryToolkitsExcludePrincipalHiddenToolkits(t *testing.T) {
 	// (5, 6) and its grandchild 32's toolkit (7); only root toolkit 9 remains.
 	hiddenMid := (&AdmissionService{}).
 		WithNestedMemoryToolkits(nested).
-		WithHiddenMemoryToolkits(stubHiddenMemoryToolkits{hiddenApps: []objectids.ApplicationID{31}})
+		WithHiddenMemoryToolkits(stubHiddenMemoryToolkits{hiddenApps: []objectids.ApplicationID{objectids.ApplicationIDFromTestNumber(31)}})
 	got, _, err = hiddenMid.runToolkitSet(context.Background(), request)
-	if err != nil || !slices.Equal(got, []objectids.ToolkitID{9}) {
+	if err != nil || !slices.Equal(got, []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(9)}) {
 		t.Fatalf("FU353-07 hidden intermediate sub-agent = %v, %v; want [9]", got, err)
 	}
 
@@ -198,7 +203,7 @@ func TestRunMemoryToolkitsExcludePrincipalHiddenToolkits(t *testing.T) {
 		CapabilityID: executiondomain.AgentApplicationCapability,
 		Input:        &runtimev1.AgentExecutionInputV1{Application: []byte(`{"version_details":{"tools":[{"id":9,"type":"memory","settings":{}}]}}`)},
 	}
-	got, _, err = (&AdmissionService{}).WithHiddenMemoryToolkits(stubHiddenMemoryToolkits{hidden: []objectids.ToolkitID{9}}).runToolkitSet(context.Background(), rootOnly)
+	got, _, err = (&AdmissionService{}).WithHiddenMemoryToolkits(stubHiddenMemoryToolkits{hidden: []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(9)}}).runToolkitSet(context.Background(), rootOnly)
 	if err != nil || got == nil || len(got) != 0 {
 		t.Fatalf("all hidden root = %v, %v; want non-nil empty slice", got, err)
 	}

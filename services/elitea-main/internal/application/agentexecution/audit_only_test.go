@@ -2,6 +2,7 @@ package agentexecution
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"reflect"
 	"slices"
@@ -39,10 +40,10 @@ func auditOnlyWorld(t *testing.T, bound ...int64) (*AuditOnly, *recordedWouldDen
 	return audit, recorder, bindings, definitions, resolver
 }
 
-func reasonsOf(records []WouldDenyRecord) map[int64][]string {
-	out := map[int64][]string{}
+func reasonsOf(records []WouldDenyRecord) map[objectids.ToolkitID][]string {
+	out := map[objectids.ToolkitID][]string{}
 	for _, record := range records {
-		out[record.ToolkitID.Int64()] = append(out[record.ToolkitID.Int64()], record.Reasons...)
+		out[record.ToolkitID] = append(out[record.ToolkitID], record.Reasons...)
 	}
 	return out
 }
@@ -56,7 +57,7 @@ func TestAuditOnlyRecordsWhatEnforceWouldRefuseAndChangesNothing(t *testing.T) {
 	audit.EvaluateAuditOnly(context.Background(), request)
 	// 21 is bound and resolves; 22 is not pinned to the identity.
 	got := reasonsOf(recorder.records)
-	want := map[int64][]string{22: {"toolkit_not_bound"}}
+	want := map[objectids.ToolkitID][]string{22: {"toolkit_not_bound"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("would-deny = %v, want %v", got, want)
 	}
@@ -67,7 +68,7 @@ func TestAuditOnlyRecordsWhatEnforceWouldRefuseAndChangesNothing(t *testing.T) {
 		t.Fatal("the binding was not read")
 	}
 	for _, record := range recorder.records {
-		if record.TenantProjectID != 7 || record.ApplicationVersionID != 4 {
+		if record.TenantProjectID != objectids.ProjectIDFromTestNumber(7) || record.ApplicationVersionID != objectids.ApplicationVersionIDFromTestNumber(4) {
 			t.Fatalf("a record names project %d version %d, want 7 and 4", record.TenantProjectID, record.ApplicationVersionID)
 		}
 	}
@@ -78,7 +79,7 @@ func TestAuditOnlyRecordsEveryCredentialedToolkitOfAnUnboundVersion(t *testing.T
 	bindings.id = ""
 	audit.EvaluateAuditOnly(context.Background(), governedSubmit(t, 21, 22))
 	got := reasonsOf(recorder.records)
-	want := map[int64][]string{21: {WouldDenyBindingNotActive}, 22: {WouldDenyBindingNotActive}}
+	want := map[objectids.ToolkitID][]string{21: {WouldDenyBindingNotActive}, 22: {WouldDenyBindingNotActive}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("would-deny = %v, want %v", got, want)
 	}

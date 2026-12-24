@@ -31,7 +31,7 @@ func TestPostgresContinuationContextPolicyUsesExactAdmittedInput(t *testing.T) {
 		request.Input.Llm = []byte(`{"kwargs":{"model":"original-model","model_project_id":1}}`)
 	})
 	repository := NewCurrentAgentContextPolicyRepository(pool)
-	policy, err := repository.ContinuationContextPolicy(t.Context(), 1, 7, conversation, response, generation)
+	policy, err := repository.ContinuationContextPolicy(t.Context(), objectids.ProjectIDFromTestNumber(1), 7, conversation, response, generation)
 	if err != nil || string(policy.Settings) != `{"enabled":true,"budget_mode":"balanced","preserve_recent_messages":9}` || !proto.Equal(policy.SummaryModel, want) || string(policy.TaskLLM) != `{"kwargs":{"model":"original-model","model_project_id":1}}` {
 		t.Fatalf("frozen policy changed: %+v, %v", policy, err)
 	}
@@ -52,7 +52,7 @@ func TestPostgresContinuationContextPolicyUsesExactAdmittedInput(t *testing.T) {
 	if _, err := pool.Exec(t.Context(), `UPDATE elitea_runtime.input_bundle_entries SET content_digest = $1 WHERE input_bundle_id = 'bundle-agent'`, make([]byte, 32)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repository.ContinuationContextPolicy(t.Context(), 1, 7, conversation, response, generation); err == nil {
+	if _, err := repository.ContinuationContextPolicy(t.Context(), objectids.ProjectIDFromTestNumber(1), 7, conversation, response, generation); err == nil {
 		t.Fatal("corrupted input passed digest verification")
 	}
 }

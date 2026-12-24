@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -146,7 +147,7 @@ WHERE message_group.uuid::text = $1`, responseID).Scan(&invokedSkills); err != n
 		t.Context(),
 		pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite},
 		func(tx sqlExecutor) error {
-			return projector.projectAgentTraceDelta(t.Context(), tx, 2, completed)
+			return projector.projectAgentTraceDelta(t.Context(), tx, objectids.ProjectIDFromTestNumber(2), completed)
 		},
 	)
 	if err == nil {
@@ -165,7 +166,7 @@ WHERE message_group.uuid::text = $1`, responseID).Scan(&invokedSkills); err != n
 		t.Context(),
 		pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite},
 		func(tx sqlExecutor) error {
-			return projector.projectAgentTraceDelta(t.Context(), tx, 1, forged)
+			return projector.projectAgentTraceDelta(t.Context(), tx, objectids.ProjectIDFromTestNumber(1), forged)
 		},
 	)
 	if err == nil {
@@ -208,7 +209,7 @@ func admitPostgresAgentExecutionIn(
 		LimitsRevision:    "agent-limits-v1",
 		MaxOutstanding:    2,
 	}
-	repository, err := NewAgentExecutionJobsRepository(pool, policy, 1)
+	repository, err := NewAgentExecutionJobsRepository(pool, policy, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -499,7 +500,7 @@ func projectCurrentAgentFrame(
 		context.Background(),
 		pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite},
 		func(tx sqlExecutor) error {
-			return projector.projectAgentTraceDelta(t.Context(), tx, 1, frame)
+			return projector.projectAgentTraceDelta(t.Context(), tx, objectids.ProjectIDFromTestNumber(1), frame)
 		},
 	); err != nil {
 		t.Fatal(err)

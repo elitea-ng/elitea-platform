@@ -3,6 +3,7 @@ package agentexecution
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -35,7 +36,7 @@ func subagentFreezer(t *testing.T) *CurrentApplicationToolSnapshotService {
 	)
 	service, err := NewCurrentApplicationToolSnapshotService(
 		&currentAgentSettingsResolverStub{}, &currentAgentNameResolverStub{}, models,
-		&currentAgentGuardrailStub{}, &currentProjectContextStub{}, 1,
+		&currentAgentGuardrailStub{}, &currentProjectContextStub{}, objectids.ProjectIDFromTestNumber(1),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -53,7 +54,7 @@ const subagentVersion = `{"agent_type":"agent","llm_settings":{"model_name":"mod
 func TestSubagentModelsAreFrozenFromTheCatalogue(t *testing.T) {
 	service := subagentFreezer(t)
 	raw, err := service.FreezeCurrentApplicationVersion(context.Background(), CurrentApplicationVersionFreezeRequest{
-		ProjectID: 7, ActorUserID: 11, VersionDetails: json.RawMessage(subagentVersion),
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, VersionDetails: json.RawMessage(subagentVersion),
 		InternalTools: json.RawMessage(`["subagents"]`),
 	})
 	if err != nil {
@@ -89,7 +90,7 @@ func TestSubagentModelsAreFrozenFromTheCatalogue(t *testing.T) {
 	}
 
 	application, err := currentApplicationInput(validCurrentApplicationStartRequest(), CurrentApplicationTarget{
-		ApplicationID: 31, ApplicationVersionID: 41, VersionDetails: raw, Variables: json.RawMessage(`[]`),
+		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), VersionDetails: raw, Variables: json.RawMessage(`[]`),
 		ChatHistory: json.RawMessage(`[]`), InternalTools: json.RawMessage(`["subagents"]`),
 	}, json.RawMessage(`{}`), nil, "", "")
 	if err != nil {
@@ -112,8 +113,8 @@ func TestSubagentModelsAreFrozenFromTheCatalogue(t *testing.T) {
 func TestSubagentModelsNeedTheToggle(t *testing.T) {
 	service := subagentFreezer(t)
 	for _, request := range []CurrentApplicationVersionFreezeRequest{
-		{ProjectID: 7, ActorUserID: 11, VersionDetails: json.RawMessage(subagentVersion)},
-		{ProjectID: 7, ActorUserID: 11, VersionDetails: json.RawMessage(subagentVersion), InternalTools: json.RawMessage(`["planner"]`)},
+		{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, VersionDetails: json.RawMessage(subagentVersion)},
+		{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, VersionDetails: json.RawMessage(subagentVersion), InternalTools: json.RawMessage(`["planner"]`)},
 	} {
 		raw, err := service.FreezeCurrentApplicationVersion(context.Background(), request)
 		if err != nil {
@@ -129,7 +130,7 @@ func TestSubagentModelsNeedTheToggle(t *testing.T) {
 	}
 	// An ad-hoc chat enables sub-agents in its meta.
 	raw, err := service.FreezeCurrentApplicationVersion(context.Background(), CurrentApplicationVersionFreezeRequest{
-		ProjectID: 7, ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 		VersionDetails: json.RawMessage(`{"llm_settings":{"model_name":"model"},"tools":[],"meta":{"internal_tools":["subagents"]}}`),
 	})
 	if err != nil {

@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
@@ -85,7 +86,7 @@ func TestPostgresDiagnoseCurrentApplicationTurnNamesTheFailedCondition(t *testin
 				t.Fatal(err)
 			}
 			defer func() { _ = tx.Rollback(t.Context()) }()
-			if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+			if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 				t.Fatal(err)
 			}
 			if tc.mutate != "" {
@@ -95,7 +96,7 @@ func TestPostgresDiagnoseCurrentApplicationTurnNamesTheFailedCondition(t *testin
 			}
 			refusal := currentApplicationTurnRefusal(
 				t.Context(), pgxExecutor{queryer: tx},
-				mustCurrentPGUUID(t, tc.conversation), tc.actor, tc.target, 1, 2,
+				mustCurrentPGUUID(t, tc.conversation), tc.actor, tc.target, objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(2),
 				mustCurrentPGUUID(t, question),
 			)
 			if !errors.Is(refusal, agentexecutionapp.ErrUnsupportedCurrentAgentStart) {
@@ -128,7 +129,7 @@ func TestPostgresDiagnoseFailureLeavesTheTransactionUsable(t *testing.T) {
 	defer func() { _ = tx.Rollback(t.Context()) }()
 	refusal := currentApplicationTurnRefusal(
 		t.Context(), brokenDiagnosis{pgxExecutor{queryer: tx}},
-		mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000031"), 11, 21, 1, 2,
+		mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000031"), 11, 21, objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(2),
 		mustCurrentPGUUID(t, "20000000-0000-4000-8000-000000000031"),
 	)
 	reasons := agentexecutionapp.UnsupportedReasons(refusal)
@@ -158,17 +159,17 @@ func TestPostgresDiagnoseAdhocAndRegenerationNonEnumeration(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer func() { _ = tx.Rollback(t.Context()) }()
-		if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+		if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 			t.Fatal(err)
 		}
 
 		missingRefusal := diagnoseAdhocNoRow(
 			t.Context(), pgxExecutor{queryer: tx},
-			mustCurrentPGUUID(t, unknownConversation), 999, 23, 1, mustCurrentPGUUID(t, questionID),
+			mustCurrentPGUUID(t, unknownConversation), 999, 23, objectids.ProjectIDFromTestNumber(1), mustCurrentPGUUID(t, questionID),
 		)
 		nonParticipantRefusal := diagnoseAdhocNoRow(
 			t.Context(), pgxExecutor{queryer: tx},
-			mustCurrentPGUUID(t, adhocConversation), 999, 23, 1, mustCurrentPGUUID(t, questionID),
+			mustCurrentPGUUID(t, adhocConversation), 999, 23, objectids.ProjectIDFromTestNumber(1), mustCurrentPGUUID(t, questionID),
 		)
 		if missingRefusal.Error() != nonParticipantRefusal.Error() {
 			t.Fatalf("non-participant refusal %q differs from missing refusal %q", nonParticipantRefusal, missingRefusal)
@@ -185,7 +186,7 @@ func TestPostgresDiagnoseAdhocAndRegenerationNonEnumeration(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer func() { _ = tx.Rollback(t.Context()) }()
-		if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+		if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := tx.Exec(t.Context(), `UPDATE p_1.chat_conversations SET meta = '{}'::jsonb WHERE id = 2`); err != nil {
@@ -212,7 +213,7 @@ func TestPostgresDiagnoseAdhocAndRegenerationNonEnumeration(t *testing.T) {
 
 		refusal := diagnoseAdhocNoRow(
 			t.Context(), pgxExecutor{queryer: tx},
-			mustCurrentPGUUID(t, adhocConversation), 11, 23, 1, mustCurrentPGUUID(t, questionID),
+			mustCurrentPGUUID(t, adhocConversation), 11, 23, objectids.ProjectIDFromTestNumber(1), mustCurrentPGUUID(t, questionID),
 		)
 		if strings.Contains(strings.Join(agentexecutionapp.UnsupportedReasons(refusal), " "), "context message") {
 			t.Fatalf("support_assistant_context should be exempted, got %v", refusal)
@@ -223,7 +224,7 @@ func TestPostgresDiagnoseAdhocAndRegenerationNonEnumeration(t *testing.T) {
 		}
 		nonExemptRefusal := diagnoseAdhocNoRow(
 			t.Context(), pgxExecutor{queryer: tx},
-			mustCurrentPGUUID(t, adhocConversation), 11, 23, 1, mustCurrentPGUUID(t, questionID),
+			mustCurrentPGUUID(t, adhocConversation), 11, 23, objectids.ProjectIDFromTestNumber(1), mustCurrentPGUUID(t, questionID),
 		)
 		if !strings.Contains(strings.Join(agentexecutionapp.UnsupportedReasons(nonExemptRefusal), " "), "context message") {
 			t.Fatalf("non-exempt context_message should report context_message refusal, got %v", nonExemptRefusal)
@@ -240,7 +241,7 @@ func TestPostgresDiagnoseAdhocAndRegenerationNonEnumeration(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer func() { _ = tx.Rollback(t.Context()) }()
-		if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+		if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := tx.Exec(t.Context(), `UPDATE p_1.chat_conversations SET meta = '{}'::jsonb WHERE id = 2`); err != nil {
@@ -261,7 +262,7 @@ func TestPostgresDiagnoseAdhocAndRegenerationNonEnumeration(t *testing.T) {
 
 		refusal := diagnoseAdhocNoRow(
 			t.Context(), pgxExecutor{queryer: tx},
-			mustCurrentPGUUID(t, adhocConversation), 11, 23, 1, mustCurrentPGUUID(t, questionID),
+			mustCurrentPGUUID(t, adhocConversation), 11, 23, objectids.ProjectIDFromTestNumber(1), mustCurrentPGUUID(t, questionID),
 		)
 		codes := agentexecutionapp.UnsupportedRefusalCodes(refusal)
 		if len(codes) != 1 || codes[0] != agentexecutionapp.RefusalModelParticipant {
@@ -273,11 +274,11 @@ func TestPostgresDiagnoseAdhocAndRegenerationNonEnumeration(t *testing.T) {
 		targeted := map[string]error{
 			"adhoc": diagnoseAdhocNoRow(
 				t.Context(), pgxExecutor{queryer: tx},
-				mustCurrentPGUUID(t, adhocConversation), 11, 90, 1, mustCurrentPGUUID(t, questionID),
+				mustCurrentPGUUID(t, adhocConversation), 11, 90, objectids.ProjectIDFromTestNumber(1), mustCurrentPGUUID(t, questionID),
 			),
 			"application": currentApplicationTurnRefusal(
 				t.Context(), pgxExecutor{queryer: tx},
-				mustCurrentPGUUID(t, adhocConversation), 11, 90, 1, 2, mustCurrentPGUUID(t, questionID),
+				mustCurrentPGUUID(t, adhocConversation), 11, 90, objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(2), mustCurrentPGUUID(t, questionID),
 			),
 		}
 		for path, targetedRefusal := range targeted {
@@ -294,7 +295,7 @@ func TestPostgresDiagnoseAdhocAndRegenerationNonEnumeration(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer func() { _ = tx.Rollback(t.Context()) }()
-		if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+		if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 			t.Fatal(err)
 		}
 		// Seed a response whose question is missing and author is non-numeric foreign project_id,
@@ -308,11 +309,11 @@ func TestPostgresDiagnoseAdhocAndRegenerationNonEnumeration(t *testing.T) {
 
 		missingRefusal := diagnoseRegenerationNoRow(
 			t.Context(), pgxExecutor{queryer: tx},
-			mustCurrentPGUUID(t, unknownResponse), 999, 1,
+			mustCurrentPGUUID(t, unknownResponse), 999, objectids.ProjectIDFromTestNumber(1),
 		)
 		nonParticipantRefusal := diagnoseRegenerationNoRow(
 			t.Context(), pgxExecutor{queryer: tx},
-			mustCurrentPGUUID(t, responseID), 999, 1,
+			mustCurrentPGUUID(t, responseID), 999, objectids.ProjectIDFromTestNumber(1),
 		)
 		if missingRefusal.Error() != nonParticipantRefusal.Error() {
 			t.Fatalf("non-participant regen refusal %q differs from missing refusal %q", nonParticipantRefusal, missingRefusal)
@@ -345,7 +346,7 @@ func TestPostgresDiagnoseAdhocAndRegenerationNonEnumeration(t *testing.T) {
 		}
 		foreignRefusal := diagnoseRegenerationNoRow(
 			t.Context(), pgxExecutor{queryer: tx},
-			mustCurrentPGUUID(t, responseID), 11, 1,
+			mustCurrentPGUUID(t, responseID), 11, objectids.ProjectIDFromTestNumber(1),
 		)
 		reasons := agentexecutionapp.UnsupportedReasons(foreignRefusal)
 		if len(reasons) != 1 || !strings.Contains(reasons[0], "belongs to another project") {

@@ -337,7 +337,7 @@ WHERE pause.response_message_id = $1 AND pause.phase = 'pause'
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := closeOpenCards(t.Context(), pgxExecutor{queryer: tx}, response, domain.StateCancelled,
@@ -489,7 +489,7 @@ func (h *interruptHarness) pauseRootResponse(responseID string) rootPauseOutcome
 		h.t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(h.t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(h.t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		h.t.Fatal(err)
 	}
 	executor := pgxExecutor{queryer: tx}
@@ -669,7 +669,7 @@ func TestApprovalLedgerRootResumeRecordsDecisionsAndRacesHaveOneWinner(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	queries := sqlcgen.New(tx)
@@ -695,8 +695,8 @@ WHERE uuid = $1`, responseID, questionID, rootLedgerPauses); err != nil {
 	}
 
 	turn := agentexecutionapp.CurrentContinueTurn{
-		ProjectID: 1, ActorUserID: 11, ConversationUUID: conversationRaw, TargetParticipantID: 21,
-		Kind: agentexecutionapp.CurrentRegenerationApplication, ApplicationID: 31, ApplicationVersionID: 41,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ConversationUUID: conversationRaw, TargetParticipantID: 21,
+		Kind: agentexecutionapp.CurrentRegenerationApplication, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		QuestionID: questionID, ResponseMessageID: responseID, ExecutionGeneration: questionID,
 		ThreadID: "thread-ledger-1",
 		HITLDecisions: json.RawMessage(`[{"interrupt_id":"interrupt-root-1","action":"approve"},
@@ -715,7 +715,7 @@ WHERE uuid = $1`, responseID, questionID, rootLedgerPauses); err != nil {
 					return err
 				}
 				defer func() { _ = tx.Rollback(context.Background()) }()
-				if err := tenant.BindProject(context.Background(), tx, tenant.Project{ID: 1}); err != nil {
+				if err := tenant.BindProject(context.Background(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 					return err
 				}
 				if err := resumeCurrentAgentHITLWithLedger(context.Background(), tx, sqlcgen.New(tx),

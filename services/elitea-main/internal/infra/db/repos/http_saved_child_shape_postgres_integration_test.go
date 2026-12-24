@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/url"
 	"strings"
 	"sync"
@@ -106,11 +107,11 @@ nodes:
 	if err != nil {
 		t.Fatal(err)
 	}
-	frozenVersion, err := storage.FreezeHTTPChildVersion(31, 41, rawVersion)
+	frozenVersion, err := storage.FreezeHTTPChildVersion(objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), rawVersion)
 	if err != nil {
 		t.Fatal(err)
 	}
-	frozenDigest := scope.FrozenDefinitionDigest(1, 31, 41, frozenVersion)
+	frozenDigest := scope.FrozenDefinitionDigest(objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), frozenVersion)
 
 	var srcRef scope.SourceReference
 	if err := w.repo.store.WithinTx(t.Context(), pgx.TxOptions{}, func(tx sqlExecutor) error {
@@ -121,7 +122,7 @@ nodes:
 		t.Fatalf("capture root source definition: %v", err)
 	}
 
-	snap, err := app.FreezeSnapshot(31, 41, fanoutHTTPYAML)
+	snap, err := app.FreezeSnapshot(objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), fanoutHTTPYAML)
 	if err != nil || snap == nil || len(snap.Nodes) != 1 {
 		t.Fatalf("freeze root snapshot: snap=%v err=%v", snap, err)
 	}
@@ -166,7 +167,7 @@ nodes:
 		ClaimID:         httpWorldClaim,
 		FenceToken:      bytes.Repeat([]byte{0x11}, 32),
 	}
-	rootThread := app.RootGraphThread("1", 1, 1, "root-thread")
+	rootThread := app.RootGraphThread("1", objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(1), "root-thread")
 	childThread := "m1:item-0"
 	reg := scope.Registration{
 		SchemaVersion: scope.Schema,
@@ -186,8 +187,8 @@ nodes:
 			AdmittedThreads: []string{childThread},
 		},
 		Selected: scope.SavedSelector{
-			ApplicationID:          31,
-			VersionID:              41,
+			ApplicationID:          objectids.ApplicationIDFromTestNumber(31),
+			VersionID:              objectids.ApplicationVersionIDFromTestNumber(41),
 			FrozenDefinitionSHA256: frozenDigest,
 		},
 		Purposes: []scope.Purpose{scope.NestedHTTP},
@@ -301,11 +302,11 @@ nodes:
 	if err != nil {
 		t.Fatal(err)
 	}
-	frozenVersion, err := storage.FreezeHTTPChildVersion(31, 41, rawVersion)
+	frozenVersion, err := storage.FreezeHTTPChildVersion(objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), rawVersion)
 	if err != nil {
 		t.Fatal(err)
 	}
-	frozenDigest := scope.FrozenDefinitionDigest(1, 31, 41, frozenVersion)
+	frozenDigest := scope.FrozenDefinitionDigest(objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), frozenVersion)
 
 	var srcRef scope.SourceReference
 	if err := w.repo.store.WithinTx(t.Context(), pgx.TxOptions{}, func(tx sqlExecutor) error {
@@ -316,7 +317,7 @@ nodes:
 		t.Fatalf("capture root source definition: %v", err)
 	}
 
-	snap, err := app.FreezeSnapshot(31, 41, fanoutHTTPYAML)
+	snap, err := app.FreezeSnapshot(objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), fanoutHTTPYAML)
 	if err != nil || snap == nil || len(snap.Nodes) != 1 {
 		t.Fatalf("freeze root snapshot: snap=%v err=%v", snap, err)
 	}
@@ -361,7 +362,7 @@ nodes:
 		ClaimID:         httpWorldClaim,
 		FenceToken:      bytes.Repeat([]byte{0x11}, 32),
 	}
-	rootThread := app.RootGraphThread("1", 1, 1, "root-thread")
+	rootThread := app.RootGraphThread("1", objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(1), "root-thread")
 
 	const concurrency = 8
 	start := make(chan struct{})
@@ -391,8 +392,8 @@ nodes:
 					AdmittedThreads: []string{childThread},
 				},
 				Selected: scope.SavedSelector{
-					ApplicationID:          31,
-					VersionID:              41,
+					ApplicationID:          objectids.ApplicationIDFromTestNumber(31),
+					VersionID:              objectids.ApplicationVersionIDFromTestNumber(41),
 					FrozenDefinitionSHA256: frozenDigest,
 				},
 				Purposes: []scope.Purpose{scope.NestedHTTP},
@@ -503,11 +504,11 @@ nodes:
 	if err != nil {
 		t.Fatal(err)
 	}
-	frozenVersion, err := storage.FreezeHTTPChildVersion(31, 41, rawVersion)
+	frozenVersion, err := storage.FreezeHTTPChildVersion(objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), rawVersion)
 	if err != nil {
 		t.Fatal(err)
 	}
-	frozenDigest := scope.FrozenDefinitionDigest(1, 31, 41, frozenVersion)
+	frozenDigest := scope.FrozenDefinitionDigest(objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), frozenVersion)
 
 	var srcRef scope.SourceReference
 	if err := w.repo.store.WithinTx(t.Context(), pgx.TxOptions{}, func(tx sqlExecutor) error {
@@ -518,7 +519,7 @@ nodes:
 		t.Fatalf("capture root source definition: %v", err)
 	}
 
-	snap, err := app.FreezeSnapshot(31, 41, fanoutHTTPYAML)
+	snap, err := app.FreezeSnapshot(objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), fanoutHTTPYAML)
 	if err != nil || snap == nil || len(snap.Nodes) != 1 {
 		t.Fatalf("freeze root snapshot: snap=%v err=%v", snap, err)
 	}
@@ -567,7 +568,7 @@ nodes:
 		ClaimID:         httpWorldClaim,
 		FenceToken:      bytes.Repeat([]byte{0x11}, 32),
 	}
-	rootThread := app.RootGraphThread("1", 1, 1, "root-thread")
+	rootThread := app.RootGraphThread("1", objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(1), "root-thread")
 
 	const iterations = 50
 	var wg sync.WaitGroup
@@ -599,8 +600,8 @@ nodes:
 					AdmittedThreads: []string{childThread},
 				},
 				Selected: scope.SavedSelector{
-					ApplicationID:          31,
-					VersionID:              41,
+					ApplicationID:          objectids.ApplicationIDFromTestNumber(31),
+					VersionID:              objectids.ApplicationVersionIDFromTestNumber(41),
 					FrozenDefinitionSHA256: frozenDigest,
 				},
 				Purposes: []scope.Purpose{scope.NestedHTTP},
@@ -659,7 +660,7 @@ nodes:
 		defer wg.Done()
 		<-start
 		for i := 0; i < iterations; i++ {
-			if err := scopesRepo.CaptureFrozenSavedChildVersion(t.Context(), claim, 31, 41, frozenDigest, frozenVersion, frozenVersion); err != nil {
+			if err := scopesRepo.CaptureFrozenSavedChildVersion(t.Context(), claim, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), frozenDigest, frozenVersion, frozenVersion); err != nil {
 				errCh <- fmt.Errorf("iter %d CaptureFrozenSavedChildVersion: %w", i, err)
 				return
 			}

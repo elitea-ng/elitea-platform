@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 )
@@ -150,11 +151,11 @@ func TestAttachmentImageRefusalsDoNotOfferAToolThatDoesNotExist(t *testing.T) {
 	fitting := &stubAttachmentImageReader{content: []byte("png bytes")}
 	budget := 0
 	for _, image := range []inlineAttachmentImage{
-		inlineAttachmentImageFor(context.Background(), failing, 7,
+		inlineAttachmentImageFor(context.Background(), failing, objectids.ProjectIDFromTestNumber(7),
 			CurrentTurnAttachmentRef{Bucket: "chat-attachments", Name: testConversationUUID + "/diagram.bmp"}, nil),
-		inlineAttachmentImageFor(context.Background(), failing, 7,
+		inlineAttachmentImageFor(context.Background(), failing, objectids.ProjectIDFromTestNumber(7),
 			CurrentTurnAttachmentRef{Bucket: "chat-attachments", Name: testConversationUUID + "/photo.png"}, nil),
-		inlineAttachmentImageFor(context.Background(), fitting, 7,
+		inlineAttachmentImageFor(context.Background(), fitting, objectids.ProjectIDFromTestNumber(7),
 			CurrentTurnAttachmentRef{Bucket: "chat-attachments", Name: testConversationUUID + "/photo.png"}, &budget),
 	} {
 		if image.refusal == "" {
@@ -175,8 +176,8 @@ func TestCurrentTurnAttachmentsProducesNothingForATurnWithNoFiles(t *testing.T) 
 
 func TestCurrentApplicationTurnValidateRejectsUnstorableAttachments(t *testing.T) {
 	base := CurrentApplicationTurn{
-		ProjectID: 7, ActorUserID: 11, TargetParticipantID: 21,
-		ApplicationID: 31, ApplicationVersionID: 41,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, TargetParticipantID: 21,
+		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		ConversationUUID:  "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 		QuestionID:        "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 		QuestionItemID:    "31df012a-300d-4722-9be2-521d987c63a8",

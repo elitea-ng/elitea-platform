@@ -18,6 +18,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -49,30 +50,30 @@ func TestPostgresRegenerationWhileAnotherTurnStreamsIsRetryable(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(ctx, tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(ctx, tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	continuation := agentexecutionapp.CurrentApplicationTurn{
-		ProjectID: 1, ActorUserID: 11, TargetParticipantID: 21,
-		ApplicationID: 31, ApplicationVersionID: 41,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, TargetParticipantID: 21,
+		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		ConversationUUID: regenCanvasConversation, QuestionID: inFlightContinuationQuestion,
 		QuestionItemID: inFlightContinuationQuestionItem, ResponseMessageID: inFlightContinuationResponse,
 		QuestionMeta: json.RawMessage(`{"continued_automatically":true}`),
 		UserInput:    "Continue from where you stopped.",
 	}
-	if err := insertCurrentApplicationTurn(ctx, sqlcgen.New(tx), "execution-continuation-3137", continuation, 1); err != nil {
+	if err := insertCurrentApplicationTurn(ctx, sqlcgen.New(tx), "execution-continuation-3137", continuation, objectids.ProjectIDFromTestNumber(1)); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
 
-	startRepo, err := NewCurrentAgentStartRepository(pool, 1)
+	startRepo, err := NewCurrentAgentStartRepository(pool, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
 	regenerateFirst := agentexecutionapp.CurrentRegenerationResolveRequest{
-		ProjectID: 1, ActorUserID: 11, ResponseMessageID: regenCanvasResponse,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ResponseMessageID: regenCanvasResponse,
 	}
 
 	// 3. While the continuation streams, the regeneration of the first answer
@@ -84,7 +85,7 @@ func TestPostgresRegenerationWhileAnotherTurnStreamsIsRetryable(t *testing.T) {
 
 	// 4. The streaming answer itself is still the finalizing case, not this one.
 	_, err = startRepo.ResolveCurrentRegeneration(ctx, agentexecutionapp.CurrentRegenerationResolveRequest{
-		ProjectID: 1, ActorUserID: 11, ResponseMessageID: inFlightContinuationResponse,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ResponseMessageID: inFlightContinuationResponse,
 	})
 	if !errors.Is(err, agentexecutionapp.ErrCurrentAgentRegenerationStillFinalizing) {
 		t.Fatalf("regeneration of the streaming answer: error=%v, want ErrCurrentAgentRegenerationStillFinalizing", err)
@@ -96,7 +97,7 @@ func TestPostgresRegenerationWhileAnotherTurnStreamsIsRetryable(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = settle.Rollback(context.Background()) }()
-	if err := tenant.BindProject(ctx, settle, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(ctx, settle, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	completePostgresCurrentApplicationTurn(t, settle, mustCurrentPGUUID(t, inFlightContinuationResponse), "Done.")

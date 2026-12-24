@@ -3,6 +3,7 @@ package unattendedchain
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"testing"
@@ -66,7 +67,7 @@ func (s *starterStub) ContinueCurrentAgent(
 func cloudView() SettleView {
 	return SettleView{Latest: true, Chain: unattended.Chain{
 		RootExecutionID: "0123456789abcdef0123456789abcdef", ExecutionID: "fedcba9876543210fedcba9876543210",
-		ProjectID: 1, OwnerUserID: 7, ConversationUUID: "3c5e7a9b-1d2f-4a6b-8c0d-2e4f6a8b0c1d",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), OwnerUserID: 7, ConversationUUID: "3c5e7a9b-1d2f-4a6b-8c0d-2e4f6a8b0c1d",
 		Origin: unattended.OriginCloud, TriggerOrigin: "manual", ResponseMessageID: "4d6f8b0c-2e3a-4b7c-9d1e-3f5a7b9c1d2e",
 		Grant: unattended.Grant{
 			ContinueStepLimit: true, ContinueOutputLimit: true,

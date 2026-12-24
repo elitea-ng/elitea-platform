@@ -15,15 +15,20 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
+type delegationAsk struct {
+	project      objectids.ProjectID
+	user, caller int64
+}
+
 type reviewerStub struct {
 	review  delegationnotice.Review
-	asked   [][3]int64
+	asked   []delegationAsk
 	askedBy int
 }
 
 func (r *reviewerStub) DelegationReview(_ context.Context, projectID objectids.ProjectID, userID int64, callerID int64) (delegationnotice.Review, error) {
 	r.askedBy++
-	r.asked = append(r.asked, [3]int64{projectID.Int64(), userID, callerID})
+	r.asked = append(r.asked, delegationAsk{projectID, userID, callerID})
 	return r.review, nil
 }
 
@@ -100,7 +105,7 @@ func TestEventHandlerStampsTheViewersReviewOnADelegationNotice(t *testing.T) {
 				}
 			}
 			// Asked once for the calling agent, as the viewer, in the project.
-			if len(reviewer.asked) != 1 || reviewer.asked[0] != [3]int64{11, 7, 2} {
+			if len(reviewer.asked) != 1 || reviewer.asked[0] != (delegationAsk{objectids.ProjectIDFromTestNumber(11), 7, 2}) {
 				t.Fatalf("asked = %v", reviewer.asked)
 			}
 			if strings.Contains(response.Body.String(), `"type":"agent_tool_end","response_metadata":{"delegation_v1"`) {
@@ -177,7 +182,7 @@ func TestEventHandlerStreamsAssemblyPipelineNodeRefusalBeforeExecutionFailed(t *
 	if edge["caller_name"] != "P0r refusal" || edge["kind"] != "pipeline_node" {
 		t.Fatalf("edge = %+v, want caller_name='P0r refusal' and kind='pipeline_node'", edge)
 	}
-	if len(reviewer.asked) != 1 || reviewer.asked[0] != [3]int64{11, 7, 174} {
+	if len(reviewer.asked) != 1 || reviewer.asked[0] != (delegationAsk{objectids.ProjectIDFromTestNumber(11), 7, 174}) {
 		t.Fatalf("asked = %v, want [[11 7 174]]", reviewer.asked)
 	}
 }

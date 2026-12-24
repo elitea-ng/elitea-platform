@@ -2,6 +2,7 @@ package repos
 
 import (
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
@@ -63,8 +64,8 @@ FROM response_item`, first); err != nil {
 	if err := withPostgresCurrentProjectTx(t, pool, func(tx pgx.Tx) error {
 		resolved, err := sqlcgen.New(tx).ResolveCurrentAdhocTurn(t.Context(), sqlcgen.ResolveCurrentAdhocTurnParams{
 			ActorUserID: 11, TargetParticipantID: 23,
-			QuestionID:       mustCurrentPGUUID(t, "51000000-0000-4000-8000-000000000033"),
-			ConversationUuid: conversation, ProjectID: 1,
+			QuestionID:     mustCurrentPGUUID(t, "51000000-0000-4000-8000-000000000033"),
+			ConversationID: objectids.ConversationID(conversation.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 		})
 		if err != nil {
 			return err

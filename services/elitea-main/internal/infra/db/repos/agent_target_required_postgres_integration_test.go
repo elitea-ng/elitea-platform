@@ -2,6 +2,7 @@ package repos
 
 import (
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -20,7 +21,7 @@ import (
 func TestPostgresCurrentAdhocStartWithoutTargetRefusedWithSeveralAgents(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	seedCurrentAgentContinuationSchema(t, pool)
-	repository, err := NewCurrentAgentStartRepository(pool, 1)
+	repository, err := NewCurrentAgentStartRepository(pool, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +29,7 @@ func TestPostgresCurrentAdhocStartWithoutTargetRefusedWithSeveralAgents(t *testi
 	// (24) and one agent (30).
 	request := func(target int64, question string) agentexecutionapp.CurrentAdhocStartRequest {
 		return agentexecutionapp.CurrentAdhocStartRequest{
-			ProjectID: 1, ActorUserID: 11,
+			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11,
 			ConversationUUID:    "10000000-0000-4000-8000-000000000032",
 			TargetParticipantID: target,
 			QuestionID:          question,

@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"sync"
 	"testing"
@@ -29,7 +30,7 @@ func beginFencedAdmission(ctx context.Context, pool *pgxpool.Pool, executionID s
 	if err != nil {
 		return nil, err
 	}
-	fenced := safety.WithAdmissionSubject(ctx, safety.Subject{ProjectID: 1})
+	fenced := safety.WithAdmissionSubject(ctx, safety.Subject{ProjectID: objectids.ProjectIDFromTestNumber(1)})
 	if err := fenceSuspendedAdmission(fenced, pgxExecutor{queryer: tx}); err != nil {
 		_ = tx.Rollback(ctx)
 		return nil, err
@@ -78,7 +79,7 @@ func waitForAdvisoryWaiter(t *testing.T, pool *pgxpool.Pool) {
 
 func projectSuspension(reason string) safety.NewSuspension {
 	return safety.NewSuspension{
-		Target: safety.Target{Scope: safety.ScopeProject, ProjectID: 1},
+		Target: safety.Target{Scope: safety.ScopeProject, ProjectID: objectids.ProjectIDFromTestNumber(1)},
 		Reason: reason, ActorID: 7, Source: safety.SourceManual, ResumeRequires: safety.ResumeAnyAdmin,
 	}
 }

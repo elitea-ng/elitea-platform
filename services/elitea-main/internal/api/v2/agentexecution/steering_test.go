@@ -3,6 +3,7 @@ package agentexecution
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -113,7 +114,7 @@ func TestSteeringRouteQueuesWithTheSendPermissionAndAuditsADigest(t *testing.T) 
 		t.Fatalf("status=%d body=%q queued=%d", response.Code, response.Body.String(), len(useCase.queued))
 	}
 	got := useCase.queued[0]
-	if got.ProjectID != 7 || got.ActorUserID != 11 || got.ResponseMessageID != steeringTestResponse ||
+	if got.ProjectID != objectids.ProjectIDFromTestNumber(7) || got.ActorUserID != 11 || got.ResponseMessageID != steeringTestResponse ||
 		got.IdempotencyKey != "key-1" || got.Content != "skip the tests" {
 		t.Fatalf("request=%+v", got)
 	}
@@ -249,7 +250,7 @@ func TestSteeringRouteHandsOffWithTheKey(t *testing.T) {
 	if response.Code != http.StatusOK || len(useCase.handed) != 1 {
 		t.Fatalf("status=%d body=%q handed=%d", response.Code, response.Body.String(), len(useCase.handed))
 	}
-	if got := useCase.handed[0]; got.IdempotencyKey != "handoff-1" || got.ActorUserID != 11 || got.ProjectID != 7 ||
+	if got := useCase.handed[0]; got.IdempotencyKey != "handoff-1" || got.ActorUserID != 11 || got.ProjectID != objectids.ProjectIDFromTestNumber(7) ||
 		got.QuestionID != "10000000-0000-4000-8000-0000000000aa" {
 		t.Fatalf("request=%+v", got)
 	}

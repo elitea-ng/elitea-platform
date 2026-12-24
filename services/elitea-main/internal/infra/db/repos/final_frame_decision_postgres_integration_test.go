@@ -2,6 +2,7 @@ package repos
 
 import (
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"strings"
 	"testing"
@@ -221,7 +222,7 @@ func TestADecisionAndAProgressFrameThatOverlapBothFinish(t *testing.T) {
 	h.overlap("elitea_runtime.execution_interrupts", h.decision(first, cardDecisions[0]), func() error {
 		return h.repo.shared.WithinTx(t.Context(), interruptWriteTx, func(tx sqlExecutor) error {
 			frame := outputapp.NodeEventFrame{TenantID: "1", Fence: h.fence}
-			if ok, err := lockNodeEventAuthority(t.Context(), tx, frame, 1, 1); err != nil || !ok {
+			if ok, err := lockNodeEventAuthority(t.Context(), tx, frame, objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(1)); err != nil || !ok {
 				return errors.Join(err, errors.New("the progress frame lost its claim"))
 			}
 			_, err := raiseExecutionInterrupt(t.Context(), tx, h.raiseInput(h.response, raw))
@@ -255,8 +256,8 @@ func TestAnAcknowledgementAndANewTurnThatOverlapBothFinish(t *testing.T) {
 	}
 	decided := fetched.Decisions[0]
 	turnErr, ackErr := h.overlapResults("elitea_runtime.execution_interrupts", func() error {
-		return h.repo.projects.WithinProjectTx(t.Context(), 1, interruptWriteTx, func(tx sqlExecutor) error {
-			_, err := supersedeEarlierTurnInterrupts(t.Context(), tx, 1, h.conversation, next, interruptOwner)
+		return h.repo.projects.WithinProjectTx(t.Context(), objectids.ProjectIDFromTestNumber(1), interruptWriteTx, func(tx sqlExecutor) error {
+			_, err := supersedeEarlierTurnInterrupts(t.Context(), tx, objectids.ProjectIDFromTestNumber(1), h.conversation, next, interruptOwner)
 			return err
 		})
 	}, func() error {
@@ -277,9 +278,9 @@ func TestADecisionAndARecoveryReadThatOverlapBothFinish(t *testing.T) {
 	h := newTerminalHarness(t)
 	key := h.raise(h.response, "fanout-interrupt-card-v1.json")
 	h.overlap("elitea_runtime.execution_interrupts", h.decision(key, cardDecisions[0]), func() error {
-		return h.repo.projects.WithinProjectTx(t.Context(), 1, interruptWriteTx, func(tx sqlExecutor) error {
+		return h.repo.projects.WithinProjectTx(t.Context(), objectids.ProjectIDFromTestNumber(1), interruptWriteTx, func(tx sqlExecutor) error {
 			_, err := lockPublicRecoveryScope(t.Context(), tx, recoveryapp.Selector{
-				ProjectID: 1, ActorUserID: interruptAsker, ResponseMessageID: h.response})
+				ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: interruptAsker, ResponseMessageID: h.response})
 			return err
 		})
 	})
@@ -289,7 +290,7 @@ func TestADecisionAndARecoveryReadThatOverlapBothFinish(t *testing.T) {
 // and then closes the open cards of the earlier answer, as an admission does.
 func (h *terminalHarness) newTurn(next string) func() error {
 	return func() error {
-		return h.repo.projects.WithinProjectTx(h.t.Context(), 1, interruptWriteTx, func(tx sqlExecutor) error {
+		return h.repo.projects.WithinProjectTx(h.t.Context(), objectids.ProjectIDFromTestNumber(1), interruptWriteTx, func(tx sqlExecutor) error {
 			if _, err := tx.Exec(h.t.Context(), `
 INSERT INTO chat_message_group (uuid, author_participant_id, conversation_id, created_at)
 SELECT gen_random_uuid(), question.author_participant_id, question.conversation_id, now() AT TIME ZONE 'UTC'
@@ -297,7 +298,7 @@ FROM chat_message_group answer JOIN chat_message_group question ON question.id =
 WHERE answer.uuid = $1::uuid`, next); err != nil {
 				return err
 			}
-			_, err := supersedeEarlierTurnInterrupts(h.t.Context(), tx, 1, h.conversation, next, interruptAsker)
+			_, err := supersedeEarlierTurnInterrupts(h.t.Context(), tx, objectids.ProjectIDFromTestNumber(1), h.conversation, next, interruptAsker)
 			return err
 		})
 	}

@@ -55,7 +55,7 @@ func (m *memoryRequirements) ResolveRequirement(_ context.Context, reference str
 
 func credentialTarget() CredentialAuthorizationTarget {
 	return CredentialAuthorizationTarget{
-		TenantProjectID: 7, ActorUserID: 11,
+		TenantProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 		ConversationUUID:    "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 		ResponseMessageID:   "30e0913e-10d4-43db-b8d0-c7b79480935a",
 		ExecutionID:         "execution-governed-1",
@@ -169,11 +169,11 @@ func TestResumeAfterReconsentContinuesTheSameExecution(t *testing.T) {
 			}},
 		},
 		target: CurrentApplicationTarget{
-			ApplicationID: 31, ApplicationVersionID: 41,
+			ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			Variables: json.RawMessage(`[]`),
 			VersionDetails: json.RawMessage(`{
-  "id":41,"application_id":31,"agent_type":"agent","instructions":"Be careful",
-  "llm_settings":{"model_name":"test","model_project_id":7,"openai_compatible":false},
+  "id":41,"application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Be careful",
+  "llm_settings":{"model_name":"test","model_project_id":"00000000-0000-0000-0000-000000000007","openai_compatible":false},
   "meta":{},"tools":[]
 }`),
 			ChatHistory: json.RawMessage(`[]`),
@@ -199,7 +199,7 @@ func TestResumeAfterReconsentContinuesTheSameExecution(t *testing.T) {
 	}
 
 	resume := CredentialAuthorizationResume{
-		AuthorizationReference: pause.AuthorizationReference, TenantProjectID: 7, ActorUserID: 11,
+		AuthorizationReference: pause.AuthorizationReference, TenantProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 		DelegationID: "0192f5e2-7c3a-7b1e-8a9d-0000000000d2",
 	}
 	if _, err := service.Resume(context.Background(), resume); err != nil {

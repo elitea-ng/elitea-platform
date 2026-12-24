@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
@@ -30,7 +31,7 @@ func TestPostgresNestedApplicationVersionProjectsTheSameDocumentAsTheTurn(t *tes
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	// The seed attaches a skill to version 41 but no toolkit. Both subqueries
@@ -67,9 +68,9 @@ INSERT INTO entity_tool_mapping (
 		t.Context(),
 		sqlcgen.ResolveCurrentApplicationTurnParams{
 			ActorUserID: 11, TargetParticipantID: 21,
-			QuestionID:       mustCurrentPGUUID(t, "20000000-0000-4000-8000-000000000031"),
-			ConversationUuid: mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000031"),
-			ProjectID:        1,
+			QuestionID:     mustCurrentPGUUID(t, "20000000-0000-4000-8000-000000000031"),
+			ConversationID: objectids.ConversationID(mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000031").Bytes),
+			ProjectID:      objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 		},
 	)
 	if err != nil {
@@ -78,14 +79,14 @@ INSERT INTO entity_tool_mapping (
 	nested, err := queries.ResolveCurrentApplicationVersionDetails(
 		t.Context(),
 		sqlcgen.ResolveCurrentApplicationVersionDetailsParams{
-			ApplicationVersionID: 41,
-			ApplicationID:        31,
+			ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
+			ApplicationID:        objectids.ApplicationIDFromTestNumber(31),
 		},
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if nested.ApplicationVersionID != 41 || nested.ApplicationID != 31 {
+	if nested.ApplicationVersionID != objectids.ApplicationVersionIDFromTestNumber(41) || nested.ApplicationID != objectids.ApplicationIDFromTestNumber(31) {
 		t.Fatalf(
 			"nested projection returned identity %d/%d, want 41/31",
 			nested.ApplicationVersionID,
@@ -130,8 +131,8 @@ INSERT INTO entity_tool_mapping (
 	if _, err := queries.ResolveCurrentApplicationVersionDetails(
 		t.Context(),
 		sqlcgen.ResolveCurrentApplicationVersionDetailsParams{
-			ApplicationVersionID: 41,
-			ApplicationID:        32,
+			ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
+			ApplicationID:        objectids.ApplicationIDFromTestNumber(32),
 		},
 	); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("mismatched application identity resolved a version: %v", err)
@@ -139,8 +140,8 @@ INSERT INTO entity_tool_mapping (
 	if _, err := queries.ResolveCurrentApplicationVersionDetails(
 		t.Context(),
 		sqlcgen.ResolveCurrentApplicationVersionDetailsParams{
-			ApplicationVersionID: 999,
-			ApplicationID:        31,
+			ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(999),
+			ApplicationID:        objectids.ApplicationIDFromTestNumber(31),
 		},
 	); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("absent version resolved a document: %v", err)

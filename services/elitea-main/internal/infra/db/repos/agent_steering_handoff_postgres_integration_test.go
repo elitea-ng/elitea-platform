@@ -2,6 +2,7 @@ package repos
 
 import (
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"sync"
 	"testing"
@@ -20,7 +21,7 @@ SET state = 'SUCCEEDED', settled_at = clock_timestamp() - make_interval(secs => 
 WHERE execution_id = $1`, executionID, ago.Seconds()); err != nil {
 		t.Fatal(err)
 	}
-	err := repository.projects.WithinProjectTx(t.Context(), 1, steeringWriteTx, func(tx sqlExecutor) error {
+	err := repository.projects.WithinProjectTx(t.Context(), objectids.ProjectIDFromTestNumber(1), steeringWriteTx, func(tx sqlExecutor) error {
 		_, err := tx.Exec(t.Context(), `UPDATE chat_message_group SET is_streaming = FALSE WHERE uuid = $1::uuid`, response)
 		return err
 	})
@@ -100,7 +101,7 @@ func TestPostgresSteeringServerHandOffStartsRetriesAndDrops(t *testing.T) {
 		t.Fatalf("taken=%+v err=%v", taken, err)
 	}
 	handOff := taken[0]
-	if handOff.ProjectID != 1 || handOff.AuthorUserID != 11 || handOff.ResponseMessageID != response ||
+	if handOff.ProjectID != objectids.ProjectIDFromTestNumber(1) || handOff.AuthorUserID != 11 || handOff.ResponseMessageID != response ||
 		handOff.ConversationUUID == "" || handOff.ParticipantID <= 0 || handOff.Adhoc || handOff.QuestionID == "" ||
 		len(handOff.Texts) != 2 || handOff.Texts[0] != "use the staging branch" || len(handOff.SteeringIDs) != 2 {
 		t.Fatalf("handOff=%+v", handOff)
@@ -614,7 +615,7 @@ func TestPostgresChildSteeringIsExcludedFromHandoffAndCarryOver(t *testing.T) {
 	old := seedSteeringTurn(t, pool, "82", oldExec, "RUNNING")
 
 	// Seed a running child lane on the old turn and queue both root and child steering.
-	err := repository.projects.WithinProjectTx(t.Context(), 1, steeringWriteTx, func(tx sqlExecutor) error {
+	err := repository.projects.WithinProjectTx(t.Context(), objectids.ProjectIDFromTestNumber(1), steeringWriteTx, func(tx sqlExecutor) error {
 		var groupID int64
 		if err := tx.QueryRow(t.Context(), `SELECT id FROM chat_message_group WHERE uuid = $1::uuid`, old).Scan(&groupID); err != nil {
 			return err

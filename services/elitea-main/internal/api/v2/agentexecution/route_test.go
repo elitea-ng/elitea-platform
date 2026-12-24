@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -145,7 +146,7 @@ func TestCurrentApplicationStartRoutePreservesPathRBACAndResponseContract(t *tes
 	route.ServeHTTP(response, currentStartRequest(validCurrentStartBody()))
 
 	if response.Code != http.StatusOK || useCase.calls != 1 ||
-		useCase.request.ProjectID != 7 || useCase.request.ActorUserID != 11 ||
+		useCase.request.ProjectID != objectids.ProjectIDFromTestNumber(7) || useCase.request.ActorUserID != 11 ||
 		useCase.request.ConversationUUID != "8bc66e50-46c4-4e2c-94ec-daec6c596ac0" ||
 		useCase.request.TargetParticipantID != 21 ||
 		useCase.request.QuestionID != "ee92ccbd-3312-4c72-b20b-fddf224e7c0e" ||
@@ -173,7 +174,7 @@ func TestCurrentApplicationStartRouteAdmitsBoundedAdhocMainChatTurn(t *testing.T
 	route.ServeHTTP(response, currentAdhocStartRequest(validCurrentAdhocStartBody()))
 
 	if response.Code != http.StatusOK || useCase.calls != 0 || useCase.adhocCalls != 1 ||
-		useCase.adhocRequest.ProjectID != 7 || useCase.adhocRequest.ActorUserID != 11 ||
+		useCase.adhocRequest.ProjectID != objectids.ProjectIDFromTestNumber(7) || useCase.adhocRequest.ActorUserID != 11 ||
 		useCase.adhocRequest.TargetParticipantID != 0 ||
 		useCase.adhocRequest.UserInput != "hello from main chat" ||
 		!bytes.Equal(useCase.adhocRequest.LLMSettings, []byte(`{"model_name":"model","model_project_id":7}`)) {
@@ -212,7 +213,7 @@ func TestCurrentRegenerationRoutePreservesPathRBACAndResponseIdentity(t *testing
 
 	request := useCase.regenerationRequest
 	if response.Code != http.StatusOK || useCase.regenerationCalls != 1 ||
-		request.ProjectID != 7 || request.ActorUserID != 11 ||
+		request.ProjectID != objectids.ProjectIDFromTestNumber(7) || request.ActorUserID != 11 ||
 		request.ConversationUUID != "8bc66e50-46c4-4e2c-94ec-daec6c596ac0" ||
 		request.QuestionID != "ee92ccbd-3312-4c72-b20b-fddf224e7c0e" ||
 		request.ResponseMessageID != "30e0913e-10d4-43db-b8d0-c7b79480935a" ||
@@ -246,7 +247,7 @@ func TestCurrentContinuationRoutePreservesCurrentPathRBACAndResponseIdentity(t *
 
 	request := useCase.continuationRequest
 	if response.Code != http.StatusOK || useCase.continuationCalls != 1 ||
-		request.ProjectID != 7 || request.ActorUserID != 11 ||
+		request.ProjectID != objectids.ProjectIDFromTestNumber(7) || request.ActorUserID != 11 ||
 		request.ConversationUUID != "8bc66e50-46c4-4e2c-94ec-daec6c596ac0" ||
 		request.ResponseMessageID != "30e0913e-10d4-43db-b8d0-c7b79480935a" ||
 		request.ThreadID != "thread-current-1" || request.Action != "edit" ||
@@ -277,7 +278,7 @@ func TestCurrentOutputLimitContinuationRouteCarriesOnlyResponseIdentity(t *testi
 	request := useCase.continuationRequest
 	if response.Code != http.StatusOK || useCase.continuationCalls != 1 ||
 		request.Kind != agentexecutionapp.CurrentContinuationOutputLimit ||
-		request.ProjectID != 7 || request.ActorUserID != 11 ||
+		request.ProjectID != objectids.ProjectIDFromTestNumber(7) || request.ActorUserID != 11 ||
 		request.ConversationUUID != "8bc66e50-46c4-4e2c-94ec-daec6c596ac0" ||
 		request.ResponseMessageID != "30e0913e-10d4-43db-b8d0-c7b79480935a" ||
 		request.ThreadID != "" || request.Action != "" || request.Value != "" ||
@@ -360,7 +361,7 @@ func TestCurrentAuthorizationContinuationRouteCarriesExactInvocationAndCredentia
 	if response.Code != http.StatusOK || useCase.continuationCalls != 1 ||
 		request.Kind != agentexecutionapp.CurrentContinuationAuthorization ||
 		request.AuthorizationID != "tool-run-sharepoint-1" || request.Action != "authorize" ||
-		request.ProjectID != 7 || request.ActorUserID != 11 ||
+		request.ProjectID != objectids.ProjectIDFromTestNumber(7) || request.ActorUserID != 11 ||
 		request.ConversationUUID != "8bc66e50-46c4-4e2c-94ec-daec6c596ac0" ||
 		request.ResponseMessageID != "30e0913e-10d4-43db-b8d0-c7b79480935a" ||
 		!bytes.Equal(request.MCPTokens, []byte(`{"https://sharepoint.example.test":{"access_token":"runtime-secret"}}`)) ||
@@ -706,10 +707,10 @@ func TestCurrentApplicationStartRouteNamesThePipelineLimitItRefused(t *testing.T
 	}
 }
 
-type compositionVersions map[int64]applicationcomposition.Version
+type compositionVersions map[objectids.ApplicationVersionID]applicationcomposition.Version
 
 func (v compositionVersions) Version(_ context.Context, id applicationcomposition.Identity) (applicationcomposition.Version, bool, error) {
-	version, ok := v[id.VersionID.Int64()]
+	version, ok := v[id.VersionID]
 	return version, ok, nil
 }
 
@@ -717,14 +718,14 @@ func (v compositionVersions) Version(_ context.Context, id applicationcompositio
 // the saved pipeline "Inner", which holds Parallel node "gather".
 func nestedParallelAtStart(t *testing.T) error {
 	t.Helper()
-	inner := applicationcomposition.Identity{ApplicationID: 2, VersionID: 2}
+	inner := applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromTestNumber(2), VersionID: objectids.ApplicationVersionIDFromTestNumber(2)}
 	source := compositionVersions{
 		// An agent's tool: a Parallel cannot run there (FU-249).
 		1: {Kind: applicationcomposition.KindAgent, Name: "Outer",
 			Attachments: []applicationcomposition.Attachment{{Alias: "inner", Identity: inner}}},
 		2: {Kind: applicationcomposition.KindPipeline, Name: "Inner", ParallelNode: "gather"},
 	}
-	err := applicationcomposition.Check(context.Background(), source, applicationcomposition.Identity{ApplicationID: 1, VersionID: 1}, nil)
+	err := applicationcomposition.Check(context.Background(), source, applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(1)}, nil)
 	if err == nil {
 		t.Fatal("the nested Parallel is refused")
 	}

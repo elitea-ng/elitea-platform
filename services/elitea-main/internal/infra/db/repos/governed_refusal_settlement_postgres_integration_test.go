@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -30,7 +31,7 @@ func TestPostgresGovernedRefusalSettlesPausedTurnAsError(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	queries := sqlcgen.New(tx)
@@ -65,7 +66,7 @@ WHERE uuid = $1`, responseMessageID,
 	}
 	const reason = "This agent's access to a toolkit was revoked while it waited for your decision, so the step did not run."
 	settled, err := repository.SettleGovernedRefusal(t.Context(), agentexecutionapp.GovernedRefusalSettlement{
-		ProjectID: 1, ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11,
 		ResponseMessageID: uuid.UUID(responseMessageID.Bytes).String(),
 		Code:              "credential_grant_missing", Reason: reason,
 	})
@@ -113,7 +114,7 @@ SELECT count(*) FROM p_1.chat_message_group WHERE uuid = $1`, mustCurrentPGUUID(
 
 	// Another actor finds nothing it may settle.
 	settled, err = repository.SettleGovernedRefusal(t.Context(), agentexecutionapp.GovernedRefusalSettlement{
-		ProjectID: 1, ActorUserID: 99,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 99,
 		ResponseMessageID: uuid.UUID(responseMessageID.Bytes).String(),
 		Code:              "credential_grant_missing", Reason: reason,
 	})

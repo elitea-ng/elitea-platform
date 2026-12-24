@@ -2,6 +2,7 @@ package repos
 
 import (
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executioninterrupt"
@@ -30,7 +31,7 @@ func TestNestedConditionPauseRaisesAHierarchyCard(t *testing.T) {
 		if !ok {
 			continue
 		}
-		raw, _, err := externalConditionCard(pause, 5)
+		raw, _, err := externalConditionCard(pause, objectids.ToolkitIDFromTestNumber(5))
 		if err != nil {
 			t.Fatalf("%s: card %v", name, err)
 		}

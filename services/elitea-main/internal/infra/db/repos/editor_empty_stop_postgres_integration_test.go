@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -114,12 +115,12 @@ func TestEditorEmptyStopPostgres(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer func() { _ = tx.Rollback(context.Background()) }()
-		if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+		if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 			t.Fatal(err)
 		}
 		queries := sqlcgen.New(tx)
 		if _, err := queries.CancelCurrentAgentExecution(t.Context(), sqlcgen.CancelCurrentAgentExecutionParams{
-			ResponseMessageID: mustCurrentPGUUID(t, request.ClientMessageID), ProjectID: 2, ActorUserID: 1,
+			ResponseMessageID: mustCurrentPGUUID(t, request.ClientMessageID), ProjectID: objectids.ProjectIDFromTestNumber(2), ActorUserID: 1,
 		}); !errors.Is(err, pgx.ErrNoRows) {
 			t.Fatalf("wrong durable project scope: %v", err)
 		}
@@ -208,7 +209,7 @@ func editorEmptyStopAdmissions(t *testing.T, pool *pgxpool.Pool) (*agentapp.Admi
 	policy.MaxOutstanding = 1024
 	// Isolate production retirement from other tests sharing this fixture.
 	policy.StreamName = "elitea:runtime:editor-stop:" + uuid.NewString()
-	repo, err := NewAgentExecutionJobsRepository(pool, policy, 1)
+	repo, err := NewAgentExecutionJobsRepository(pool, policy, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -234,7 +235,7 @@ func editorEmptyStopCancelRepo(t *testing.T, pool *pgxpool.Pool) *CurrentAgentCa
 }
 
 func editorEmptyStopRequest(request agentapp.SubmitRequest) agentapp.CurrentAgentCancelRequest {
-	return agentapp.CurrentAgentCancelRequest{ProjectID: 1, ActorUserID: 1, ResponseMessageID: request.ClientMessageID}
+	return agentapp.CurrentAgentCancelRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 1, ResponseMessageID: request.ClientMessageID}
 }
 
 func editorEmptyStopRetire(t *testing.T, jobs *AgentExecutionJobsRepository) {

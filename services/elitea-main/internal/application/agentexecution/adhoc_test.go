@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"testing"
 	"time"
@@ -21,7 +22,7 @@ func TestCurrentAdhocStartBuildsCurrentMainChatInputAndTurn(t *testing.T) {
 }]`)
 	resolver := &currentApplicationResolverStub{adhocTarget: CurrentAdhocTarget{
 		TargetParticipantID: 21,
-		LLMSettings:         json.RawMessage(`{"model_name":"saved","model_project_id":7,"max_tokens":1024}`),
+		LLMSettings:         json.RawMessage(`{"model_name":"saved","model_project_id":"00000000-0000-0000-0000-000000000007","max_tokens":1024}`),
 		Instructions:        "Project chat instructions\n\nUser defaults",
 		Tools:               toolJSON,
 		ChatHistory:         json.RawMessage(`[{"role":"user","content":[{"type":"text","text":"earlier"}],"additional_kwargs":{}}]`),
@@ -103,7 +104,7 @@ func TestCurrentAdhocStartBuildsCurrentMainChatInputAndTurn(t *testing.T) {
 func TestCurrentAdhocStartRejectsMalformedConversationOptionsBeforeAdmission(t *testing.T) {
 	resolver := &currentApplicationResolverStub{adhocTarget: CurrentAdhocTarget{
 		TargetParticipantID: 21,
-		LLMSettings:         json.RawMessage(`{"model_name":"saved","model_project_id":7}`),
+		LLMSettings:         json.RawMessage(`{"model_name":"saved","model_project_id":"00000000-0000-0000-0000-000000000007"}`),
 		Tools:               json.RawMessage(`[]`),
 		ChatHistory:         json.RawMessage(`[]`),
 		ConversationMeta:    json.RawMessage(`{"persona":"untrusted-persona"}`),
@@ -131,7 +132,7 @@ func TestCurrentAdhocStartRejectsMalformedConversationOptionsBeforeAdmission(t *
 func TestCurrentAdhocStartRejectsAStepLimitAboveTheRuntimeCeiling(t *testing.T) {
 	resolver := &currentApplicationResolverStub{adhocTarget: CurrentAdhocTarget{
 		TargetParticipantID: 21,
-		LLMSettings:         json.RawMessage(`{"model_name":"saved","model_project_id":7}`),
+		LLMSettings:         json.RawMessage(`{"model_name":"saved","model_project_id":"00000000-0000-0000-0000-000000000007"}`),
 		Tools:               json.RawMessage(`[]`),
 		ChatHistory:         json.RawMessage(`[]`),
 		ConversationMeta:    json.RawMessage(`{"steps_limit":1025}`),
@@ -154,7 +155,7 @@ func TestCurrentAdhocStartRejectsAStepLimitAboveTheRuntimeCeiling(t *testing.T) 
 func TestCurrentAdhocStartAcceptsCurrentDefaultMaxTokensSentinel(t *testing.T) {
 	resolver := &currentApplicationResolverStub{adhocTarget: CurrentAdhocTarget{
 		TargetParticipantID: 21,
-		LLMSettings:         json.RawMessage(`{"model_name":"saved","model_project_id":7}`),
+		LLMSettings:         json.RawMessage(`{"model_name":"saved","model_project_id":"00000000-0000-0000-0000-000000000007"}`),
 		Tools:               json.RawMessage(`[]`), ChatHistory: json.RawMessage(`[]`),
 		ConversationMeta: json.RawMessage(`{}`),
 	}}
@@ -162,7 +163,7 @@ func TestCurrentAdhocStartAcceptsCurrentDefaultMaxTokensSentinel(t *testing.T) {
 		ExecutionID: "execution-adhoc", CommandID: "command-adhoc", Created: true,
 	}}
 	freezer := &currentApplicationVersionFreezerStub{result: json.RawMessage(`{
-  "llm_settings":{"model_name":"requested","model_project_id":9,"max_tokens":-1,"openai_compatible":true},
+  "llm_settings":{"model_name":"requested","model_project_id":"00000000-0000-0000-0000-000000000009","max_tokens":-1,"openai_compatible":true},
   "tools":[]
 }`)}
 	service, err := NewCurrentApplicationStartService(resolver, resolver, resolver, resolver, &currentAgentGuardrailStub{}, freezer, admissions)
@@ -171,7 +172,7 @@ func TestCurrentAdhocStartAcceptsCurrentDefaultMaxTokensSentinel(t *testing.T) {
 	}
 	request := validCurrentAdhocStartRequest()
 	request.LLMSettings = json.RawMessage(`{
-  "model_name":"requested","model_project_id":9,"max_tokens":-1,"reasoning_effort":"none"
+  "model_name":"requested","model_project_id":"00000000-0000-0000-0000-000000000009","max_tokens":-1,"reasoning_effort":"none"
 }`)
 	if _, err = service.StartCurrentAdhoc(context.Background(), request); err != nil {
 		t.Fatalf("StartCurrentAdhoc() error = %v", err)
@@ -184,13 +185,13 @@ func TestCurrentAdhocStartAcceptsCurrentDefaultMaxTokensSentinel(t *testing.T) {
 
 func validCurrentAdhocStartRequest() CurrentAdhocStartRequest {
 	return CurrentAdhocStartRequest{
-		ProjectID: 7, ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 		ConversationUUID: "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 		QuestionID:       "e35ed323-212a-4b79-a6d4-8fac7cbeb9f6",
 		UserInput:        "follow up",
 		InteractionUUID:  "31df012a-300d-4722-9be2-521d987c63a8",
 		LLMSettings: json.RawMessage(`{
-  "model_name":"requested","model_project_id":9,"temperature":0.2,
+  "model_name":"requested","model_project_id":"00000000-0000-0000-0000-000000000009","temperature":0.2,
   "api_key":"must-not-cross","base_url":"https://caller.invalid"
 }`),
 	}
@@ -237,7 +238,7 @@ func TestCurrentAdhocSnapshotMergeAndValidationResilience(t *testing.T) {
 			Tools:            json.RawMessage(`[]`),
 			ConversationMeta: json.RawMessage(`{}`),
 		}
-		override := json.RawMessage(`{"model_name":"gpt-6-luna","model_project_id":1,"temperature":null,"reasoning_effort":"medium"}`)
+		override := json.RawMessage(`{"model_name":"gpt-6-luna","model_project_id":"00000000-0000-0000-0000-000000000001","temperature":null,"reasoning_effort":"medium"}`)
 		encoded, err := currentAdhocSnapshot(override, target)
 		if err != nil {
 			t.Fatalf("currentAdhocSnapshot() error = %v", err)
@@ -257,7 +258,7 @@ func TestCurrentAdhocSnapshotMergeAndValidationResilience(t *testing.T) {
 
 	t.Run("accepts temperature 0.0 and emits typed RefusalInvalidLLMSettings on invalid override", func(t *testing.T) {
 		target := CurrentAdhocTarget{
-			LLMSettings:      json.RawMessage(`{"model_name":"saved","model_project_id":7}`),
+			LLMSettings:      json.RawMessage(`{"model_name":"saved","model_project_id":"00000000-0000-0000-0000-000000000007"}`),
 			Tools:            json.RawMessage(`[]`),
 			ConversationMeta: json.RawMessage(`{}`),
 		}
@@ -272,7 +273,7 @@ func TestCurrentAdhocSnapshotMergeAndValidationResilience(t *testing.T) {
 
 	t.Run("switching model via turn override clears inherited temperature and reasoning_effort unless overridden", func(t *testing.T) {
 		target := CurrentAdhocTarget{
-			LLMSettings:      json.RawMessage(`{"model_name":"gpt-4o","model_project_id":1,"temperature":0.6,"reasoning_effort":"high"}`),
+			LLMSettings:      json.RawMessage(`{"model_name":"gpt-4o","model_project_id":"00000000-0000-0000-0000-000000000001","temperature":0.6,"reasoning_effort":"high"}`),
 			Tools:            json.RawMessage(`[]`),
 			ConversationMeta: json.RawMessage(`{}`),
 		}

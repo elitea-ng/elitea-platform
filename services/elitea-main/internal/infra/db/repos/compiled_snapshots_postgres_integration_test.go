@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/netip"
 	"net/url"
 	"os"
@@ -164,7 +165,7 @@ func (f *compiledPGFixture) capture(t *testing.T, tenant, seed string) domain.Sn
 	d.SnapshotKeySHA256, _ = d.Binding.Key()
 	descriptor, _ := domain.SnapshotJSON(d)
 	digest, _ := domain.SnapshotJobDigest("compile", d.Binding, "")
-	c := domain.SnapshotCandidate{Scope: domain.SnapshotScope{TenantID: tenant, ProjectID: 1}, Key: d.SnapshotKeySHA256, Root: domain.SnapshotContentSHA256(descriptor), DescriptorJSON: descriptor, CompilationJobKey: domain.SnapshotContentSHA256([]byte("original-compile-" + seed)), CompilationRequestDigest: digest, CompilationRuntimeID: "fixture-runtime-" + seed, CompilationLeaseEpoch: 3, CurrentLeaseLive: true}
+	c := domain.SnapshotCandidate{Scope: domain.SnapshotScope{TenantID: tenant, ProjectID: objectids.ProjectIDFromTestNumber(1)}, Key: d.SnapshotKeySHA256, Root: domain.SnapshotContentSHA256(descriptor), DescriptorJSON: descriptor, CompilationJobKey: domain.SnapshotContentSHA256([]byte("original-compile-" + seed)), CompilationRequestDigest: digest, CompilationRuntimeID: "fixture-runtime-" + seed, CompilationLeaseEpoch: 3, CurrentLeaseLive: true}
 	_, err = f.pool.Exec(f.ctx, `INSERT INTO elitea_runtime.sandbox_jobs(tenant_id,project_id,job_key,request_digest,phase,owner_id,lease_epoch,lease_until,runtime_id,compiled_purpose,compiled_snapshot_key,compiled_base_request_digest,compiled_descriptor_json,compiled_export_verified,compiled_export_lease_epoch) VALUES($1,$2,$3,$4,'dispatched','fixture-compiler',3,clock_timestamp()+interval '1 minute',$5,'compile',$6,$7,$8,true,3)`, tenant, int32(1), snapshotBytes(c.CompilationJobKey), snapshotBytes(digest), c.CompilationRuntimeID, snapshotBytes(c.Key), snapshotBytes(d.Binding.BasePreparedRequestSHA256), descriptor)
 	if err != nil {
 		t.Fatal("create original fixture compile:", err)

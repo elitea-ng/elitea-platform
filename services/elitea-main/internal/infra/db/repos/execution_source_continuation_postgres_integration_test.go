@@ -82,7 +82,7 @@ func TestPostgresOriginalRootContinuationRestoresTheAdmittedSavedPipeline(t *tes
 	if err != nil {
 		t.Fatalf("restore the admitted original: %v", err)
 	}
-	if restored.Source.Reference != ref || restored.Source.ResourceProjectID != 1 || restored.Source.ActorID != 11 {
+	if restored.Source.Reference != ref || restored.Source.ResourceProjectID != objectids.ProjectIDFromTestNumber(1) || restored.Source.ActorID != 11 {
 		t.Fatalf("restored source=%+v", restored.Source)
 	}
 	var handles []map[string]any
@@ -100,9 +100,9 @@ func TestPostgresOriginalRootContinuationRefusesEveryOtherRelation(t *testing.T)
 	cases := map[string]app.RootSourceRestoreRequest{
 		"another actor":      continuationRequest(1, 12),
 		"another project":    continuationRequest(2, 11),
-		"another stream":     {ProjectID: 1, ActorID: 11, ConversationID: "11111111-1111-4111-8111-111111111111", ResponseMessageID: continuationMessage, ExecutionGeneration: continuationGeneration},
-		"another message":    {ProjectID: 1, ActorID: 11, ConversationID: continuationStream, ResponseMessageID: "22222222-2222-4222-8222-222222222222", ExecutionGeneration: continuationGeneration},
-		"another generation": {ProjectID: 1, ActorID: 11, ConversationID: continuationStream, ResponseMessageID: continuationMessage, ExecutionGeneration: "different"},
+		"another stream":     {ProjectID: objectids.ProjectIDFromTestNumber(1), ActorID: 11, ConversationID: "11111111-1111-4111-8111-111111111111", ResponseMessageID: continuationMessage, ExecutionGeneration: continuationGeneration},
+		"another message":    {ProjectID: objectids.ProjectIDFromTestNumber(1), ActorID: 11, ConversationID: continuationStream, ResponseMessageID: "22222222-2222-4222-8222-222222222222", ExecutionGeneration: continuationGeneration},
+		"another generation": {ProjectID: objectids.ProjectIDFromTestNumber(1), ActorID: 11, ConversationID: continuationStream, ResponseMessageID: continuationMessage, ExecutionGeneration: "different"},
 	}
 	for name, request := range cases {
 		t.Run(name, func(t *testing.T) {

@@ -19,7 +19,7 @@ import (
 // catalogueSkillsStub is a project skill store: picks and pins resolve from
 // skills, and the catalogue lists visible per person.
 type catalogueSkillsStub struct {
-	skills  map[int64]CurrentProjectSkill
+	skills  map[objectids.SkillID]CurrentProjectSkill
 	visible map[int64][]CurrentProjectSkill
 	asked   []int64
 }
@@ -27,7 +27,7 @@ type catalogueSkillsStub struct {
 func (stub *catalogueSkillsStub) ResolveCurrentProjectSkills(_ context.Context, _ objectids.ProjectID, ids []objectids.SkillID) ([]CurrentProjectSkill, error) {
 	out := make([]CurrentProjectSkill, 0, len(ids))
 	for _, id := range ids {
-		skill, ok := stub.skills[id.Int64()]
+		skill, ok := stub.skills[id]
 		if !ok {
 			return nil, ErrProjectSkillUnknown
 		}
@@ -72,9 +72,9 @@ func catalogueNames(t *testing.T, raw []byte) []string {
 func catalogueAgentService(t *testing.T, versionMeta string, store *catalogueSkillsStub) (*CurrentApplicationStartService, *currentApplicationAdmissionStub) {
 	t.Helper()
 	resolver := &currentApplicationResolverStub{target: CurrentApplicationTarget{
-		ApplicationID: 31, ApplicationVersionID: 41,
+		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		Variables: json.RawMessage(`[]`),
-		VersionDetails: json.RawMessage(`{"id":41,"application_id":31,"agent_type":"agent","instructions":"x",` +
+		VersionDetails: json.RawMessage(`{"id":41,"application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"x",` +
 			`"llm_settings":{"model_name":"test"},"meta":` + versionMeta + `,"tools":[]}`),
 		ChatHistory: json.RawMessage(`[]`),
 	}}
@@ -136,7 +136,7 @@ func TestTheCatalogueLeavesOutPinsAndObeysTheConversationSetting(t *testing.T) {
 	service, admissions := catalogueAgentService(t, `{"use_project_skills":true}`, store)
 	request := validCurrentApplicationStartRequest()
 	service.WithConversationSkills(&conversationSkillsStub{pinned: map[string]ConversationSkills{
-		request.ConversationUUID: {ProjectSkillIDs: []objectids.SkillID{14}},
+		request.ConversationUUID: {ProjectSkillIDs: []objectids.SkillID{objectids.SkillIDFromTestNumber(14)}},
 	}})
 	if _, err := service.StartCurrentApplication(context.Background(), request); err != nil {
 		t.Fatal(err)
@@ -151,7 +151,7 @@ func TestTheCatalogueLeavesOutPinsAndObeysTheConversationSetting(t *testing.T) {
 
 	off, offAdmissions := catalogueAgentService(t, `{"use_project_skills":true}`, catalogueStore())
 	off.WithConversationSkills(&conversationSkillsStub{pinned: map[string]ConversationSkills{
-		request.ConversationUUID: {ProjectSkillIDs: []objectids.SkillID{14}, CatalogueOff: true},
+		request.ConversationUUID: {ProjectSkillIDs: []objectids.SkillID{objectids.SkillIDFromTestNumber(14)}, CatalogueOff: true},
 	}})
 	if _, err := off.StartCurrentApplication(context.Background(), request); err != nil {
 		t.Fatal(err)
@@ -221,9 +221,9 @@ func TestAModelChatGetsTheCatalogueUnderTheConversationSetting(t *testing.T) {
 // conversation turns the catalogue off, and never holds an untrusted skill.
 func TestTheOrchestratorIndexObeysTheCatalogueRules(t *testing.T) {
 	entries := []CapabilityEntry{
-		{ID: 1, Kind: "skill", Name: "Trusted", Trust: "trusted"},
-		{ID: 2, Kind: "skill", Name: "Foreign", Trust: "untrusted"},
-		{ID: 3, Kind: "agent", Name: "Helper"},
+		{ID: objectids.ObjectIDFromTestNumber(1), Kind: "skill", Name: "Trusted", Trust: "trusted"},
+		{ID: objectids.ObjectIDFromTestNumber(2), Kind: "skill", Name: "Foreign", Trust: "untrusted"},
+		{ID: objectids.ObjectIDFromTestNumber(3), Kind: "agent", Name: "Helper"},
 	}
 	on := catalogueCapabilities(entries, true)
 	if len(on) != 2 || on[0].Name != "Trusted" || on[1].Name != "Helper" {
@@ -258,21 +258,21 @@ func (s *searchBackendStub) AdmitDelegatedLaunch(context.Context, AdmitDelegated
 // limit and its total count only what it returns.
 func TestSearchCapabilitiesRanksNoSkill(t *testing.T) {
 	backend := &searchBackendStub{entries: []CapabilityEntry{
-		{ID: 1, VersionID: 1, Kind: "skill", Name: "Deploy skill", Trust: "trusted"},
-		{ID: 2, VersionID: 1, Kind: "agent", Name: "Deploy agent", Trust: "not_required"},
+		{ID: objectids.ObjectIDFromTestNumber(1), VersionID: objectids.ObjectIDFromTestNumber(1), Kind: "skill", Name: "Deploy skill", Trust: "trusted"},
+		{ID: objectids.ObjectIDFromTestNumber(2), VersionID: objectids.ObjectIDFromTestNumber(1), Kind: "agent", Name: "Deploy agent", Trust: "not_required"},
 	}}
 	service, err := NewOrchestratorCapabilityService(backend)
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := service.SearchCapabilities(context.Background(), SearchCapabilitiesRequest{ProjectID: 7, ActorUserID: 11, Query: "deploy"})
+	out, err := service.SearchCapabilities(context.Background(), SearchCapabilitiesRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, Query: "deploy"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(out.Items) != 1 || out.Items[0].Kind != "agent" || out.TotalMatching != 1 {
 		t.Fatalf("items=%+v total=%d", out.Items, out.TotalMatching)
 	}
-	only, err := service.SearchCapabilities(context.Background(), SearchCapabilitiesRequest{ProjectID: 7, ActorUserID: 11, Kinds: []string{"skill"}})
+	only, err := service.SearchCapabilities(context.Background(), SearchCapabilitiesRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, Kinds: []string{"skill"}})
 	if err != nil || len(only.Items) != 0 || only.TotalMatching != 0 {
 		t.Fatalf("a skills-only search must answer nothing: %+v %v", only, err)
 	}
@@ -300,11 +300,11 @@ func (s *windowListerStub) ListActorVisibleProjectSkills(_ context.Context, _ ob
 func TestCatalogueSkipsTooLargeSkillAndReadsAWiderWindow(t *testing.T) {
 	big := strings.Repeat("x", 400)
 	lister := &windowListerStub{rows: []CurrentProjectSkill{
-		{SkillID: 1, BaseVersionID: 11, Name: "Huge", Instructions: big},
-		{SkillID: 2, BaseVersionID: 12, Name: "Small", Instructions: "short"},
+		{SkillID: objectids.SkillIDFromTestNumber(1), BaseVersionID: objectids.SkillVersionIDFromTestNumber(11), Name: "Huge", Instructions: big},
+		{SkillID: objectids.SkillIDFromTestNumber(2), BaseVersionID: objectids.SkillVersionIDFromTestNumber(12), Name: "Small", Instructions: "short"},
 	}}
 	service := &CurrentApplicationStartService{projectSkills: lister}
-	got, err := service.resolveSkillCatalogue(context.Background(), 7, 11, nil, catalogueBudget{skills: 10, bytes: 100})
+	got, err := service.resolveSkillCatalogue(context.Background(), objectids.ProjectIDFromTestNumber(7), 11, nil, catalogueBudget{skills: 10, bytes: 100})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -321,7 +321,7 @@ func TestDecodeSkillSnapshotsTakesEmptyAndKeepsDigits(t *testing.T) {
 	if err != nil || none != nil {
 		t.Fatalf("empty bytes are no snapshots: %v %v", none, err)
 	}
-	got, err := decodeSkillSnapshots([]byte(`[{"skill_id":9007199254740993}]`))
+	got, err := decodeSkillSnapshots([]byte(`[{"skill_id":"00000000-0000-0000-0000-9007199254740993"}]`))
 	if err != nil {
 		t.Fatal(err)
 	}

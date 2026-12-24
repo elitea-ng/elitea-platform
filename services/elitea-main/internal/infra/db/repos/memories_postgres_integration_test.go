@@ -303,7 +303,7 @@ VALUES ($1::uuid, $2, $3::int, '{"existing_key": true}'::jsonb, now() AT TIME ZO
 		t.Fatalf("seed response message group: %v", err)
 	}
 
-	if err := repo.RecordCurrentMemoryUsage(ctx, 1, responseUUID, 3); err != nil {
+	if err := repo.RecordCurrentMemoryUsage(ctx, objectids.ProjectIDFromTestNumber(1), responseUUID, 3); err != nil {
 		t.Fatalf("record memory usage: %v", err)
 	}
 
@@ -321,7 +321,7 @@ VALUES ($1::uuid, $2, $3::int, '{"existing_key": true}'::jsonb, now() AT TIME ZO
 
 	// count <= 0 must be a true no-op — never clobber a prior stamp with a
 	// later turn's zero.
-	if err := repo.RecordCurrentMemoryUsage(ctx, 1, responseUUID, 0); err != nil {
+	if err := repo.RecordCurrentMemoryUsage(ctx, objectids.ProjectIDFromTestNumber(1), responseUUID, 0); err != nil {
 		t.Fatalf("record memory usage (zero): %v", err)
 	}
 	var metaAfterZero []byte

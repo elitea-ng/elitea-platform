@@ -91,7 +91,7 @@ nodes:
 	buildInput := func(instructions string) *runtimev1.AgentExecutionInputV1 {
 		app, err := json.Marshal(map[string]any{
 			"id":         31,
-			"version_id": 41,
+			"version_id": "00000000-0000-0000-0000-000000000041",
 			"version_details": map[string]any{
 				"agent_type":   "pipeline",
 				"instructions": instructions,
@@ -103,11 +103,11 @@ nodes:
 
 	// Fails closed when loader is nil.
 	svc := &CurrentApplicationStartService{}
-	err := svc.attachFrozenDBActionSnapshot(t.Context(), 7, 11, 31, 41, buildInput(dbYAML))
+	err := svc.attachFrozenDBActionSnapshot(t.Context(), objectids.ProjectIDFromTestNumber(7), 11, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), buildInput(dbYAML))
 	require.ErrorIs(t, err, ErrUnsupportedCurrentAgentStart)
 
 	// Non-DB pipeline does zero queries even with nil loader.
-	err = svc.attachFrozenDBActionSnapshot(t.Context(), 7, 11, 31, 41, buildInput("nodes:\n  - id: s\n    type: state_modifier\n"))
+	err = svc.attachFrozenDBActionSnapshot(t.Context(), objectids.ProjectIDFromTestNumber(7), 11, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), buildInput("nodes:\n  - id: s\n    type: state_modifier\n"))
 	require.NoError(t, err)
 
 	// Attaches verified db_action_snapshot when loader succeeds.
@@ -118,7 +118,7 @@ nodes:
 	}
 	svc.WithDBActionRules(loader)
 	inp := buildInput(dbYAML)
-	require.NoError(t, svc.attachFrozenDBActionSnapshot(t.Context(), 7, 11, 31, 41, inp))
+	require.NoError(t, svc.attachFrozenDBActionSnapshot(t.Context(), objectids.ProjectIDFromTestNumber(7), 11, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), inp))
 	require.Equal(t, 1, loader.calls)
 
 	var app map[string]json.RawMessage
@@ -127,19 +127,19 @@ nodes:
 	require.NoError(t, json.Unmarshal(app["version_details"], &vd))
 	var snap dbaction.FrozenSnapshot
 	require.NoError(t, json.Unmarshal(vd["db_action_snapshot"], &snap))
-	require.NoError(t, snap.Verify(7, 31, 41))
+	require.NoError(t, snap.Verify(objectids.ProjectIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41)))
 	require.Len(t, snap.Rules, 1)
 	require.Equal(t, "warehouse.read", snap.Rules[0].Name)
 
 	// Dialect mismatch fails closed with typed pipelinelimits refusal.
 	loader.rules["warehouse.read"] = makeTestDBRule(7, "warehouse.read", "mysql", "read", "")
-	err = svc.attachFrozenDBActionSnapshot(t.Context(), 7, 11, 31, 41, buildInput(dbYAML))
+	err = svc.attachFrozenDBActionSnapshot(t.Context(), objectids.ProjectIDFromTestNumber(7), 11, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), buildInput(dbYAML))
 	require.Error(t, err)
 	require.NotNil(t, pipelinelimits.Refusal(err))
 
 	// Unauthorized actor fails closed.
 	loader.err = errors.New("forbidden")
-	err = svc.attachFrozenDBActionSnapshot(t.Context(), 7, 11, 31, 41, buildInput(dbYAML))
+	err = svc.attachFrozenDBActionSnapshot(t.Context(), objectids.ProjectIDFromTestNumber(7), 11, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), buildInput(dbYAML))
 	require.ErrorIs(t, err, ErrUnsupportedCurrentAgentStart)
 
 	// SEC-01: Pre-existing db_action_snapshot is stripped defensively even when
@@ -152,12 +152,12 @@ nodes:
 	require.NoError(t, err)
 	staleApp, err := json.Marshal(map[string]any{
 		"id":              31,
-		"version_id":      41,
+		"version_id":      "00000000-0000-0000-0000-000000000041",
 		"version_details": json.RawMessage(staleVD),
 	})
 	require.NoError(t, err)
 	staleInput := &runtimev1.AgentExecutionInputV1{Application: staleApp}
-	require.NoError(t, svc.attachFrozenDBActionSnapshot(t.Context(), 7, 11, 31, 41, staleInput))
+	require.NoError(t, svc.attachFrozenDBActionSnapshot(t.Context(), objectids.ProjectIDFromTestNumber(7), 11, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), staleInput))
 	require.NotContains(t, string(staleInput.Application), "db_action_snapshot")
 }
 
@@ -184,7 +184,7 @@ nodes:
 `
 	staleSnap := dbaction.FrozenSnapshot{
 		SchemaVersion: "elitea.runtime.db-action-snapshot.v1",
-		ProjectID:     7,
+		ProjectID:     objectids.ProjectIDFromTestNumber(7),
 		ApplicationID: "31",
 		VersionID:     "41",
 		Rules:         []dbaction.FrozenRule{makeTestDBRule(7, "warehouse.write", "postgres", "write", "elitea_effects")},
@@ -197,7 +197,7 @@ nodes:
 	require.NoError(t, err)
 	appBytes, err := json.Marshal(map[string]any{
 		"id":              31,
-		"version_id":      41,
+		"version_id":      "00000000-0000-0000-0000-000000000041",
 		"version_details": json.RawMessage(vdBytes),
 	})
 	require.NoError(t, err)
@@ -206,7 +206,7 @@ nodes:
 		target := wakeTestTarget(t, func(in *runtimev1.AgentExecutionInputV1) {
 			in.Application = appBytes
 		})
-		target.Turn.ProjectID = 7
+		target.Turn.ProjectID = objectids.ProjectIDFromTestNumber(7)
 		target.Turn.ActorUserID = 11
 		raw, marshalErr := proto.Marshal(&runtimev1.AgentExecutionInputV1{
 			SchemaRevision:      agentInputSchemaRevision,
@@ -280,7 +280,7 @@ nodes:
 `
 	staleSnap := dbaction.FrozenSnapshot{
 		SchemaVersion: "elitea.runtime.db-action-snapshot.v1",
-		ProjectID:     7,
+		ProjectID:     objectids.ProjectIDFromTestNumber(7),
 		ApplicationID: "31",
 		VersionID:     "41",
 		Rules:         []dbaction.FrozenRule{makeTestDBRule(7, "warehouse.write", "postgres", "write", "elitea_effects")},
@@ -294,15 +294,15 @@ nodes:
 	require.NoError(t, err)
 	appBytes, err := json.Marshal(map[string]any{
 		"id":              31,
-		"version_id":      41,
+		"version_id":      "00000000-0000-0000-0000-000000000041",
 		"version_details": json.RawMessage(vdBytes),
 	})
 	require.NoError(t, err)
 	original.Application = appBytes
 
 	resolver := pipelineHITLResolver([]string{"approve"})
-	resolver.target.ApplicationID = 31
-	resolver.target.ApplicationVersionID = 41
+	resolver.target.ApplicationID = objectids.ApplicationIDFromTestNumber(31)
+	resolver.target.ApplicationVersionID = objectids.ApplicationVersionIDFromTestNumber(41)
 	resolver.target.VersionDetails = vdBytes
 	target := CurrentContinuationTarget{
 		ContinuationKind:    CurrentContinuationStatic,
@@ -315,7 +315,7 @@ nodes:
 		PipelineStaticPause: pause,
 	}
 	request := CurrentContinuationRequest{
-		ProjectID:         7,
+		ProjectID:         objectids.ProjectIDFromTestNumber(7),
 		ActorUserID:       11,
 		ConversationUUID:  original.GetConversationId(),
 		ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a",
@@ -333,7 +333,7 @@ nodes:
 
 	// Rule disabled while parked -> static HITL / tool resume must refuse.
 	svc.WithDBActionRules(&stubDBRuleLoader{err: errors.New("rule disabled")})
-	_, err = svc.authorizeStaticFrozenInput(t.Context(), request, target, 31, 41, original)
+	_, err = svc.authorizeStaticFrozenInput(t.Context(), request, target, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), original)
 	require.ErrorIs(t, err, ErrUnsupportedCurrentAgentStart)
 
 	// Rule downgraded write -> read while parked -> static resume must refuse.
@@ -342,7 +342,7 @@ nodes:
 			"warehouse.write": makeTestDBRule(7, "warehouse.write", "postgres", "read", ""),
 		},
 	})
-	_, err = svc.authorizeStaticFrozenInput(t.Context(), request, target, 31, 41, original)
+	_, err = svc.authorizeStaticFrozenInput(t.Context(), request, target, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), original)
 	require.Error(t, err)
 	require.NotNil(t, pipelinelimits.Refusal(err))
 }

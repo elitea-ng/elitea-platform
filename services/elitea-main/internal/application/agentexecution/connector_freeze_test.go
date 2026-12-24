@@ -54,7 +54,7 @@ func connectorFreezer(t *testing.T, mode platformconfig.CatalogueMode) *CurrentA
 	t.Helper()
 	service, err := NewCurrentApplicationToolSnapshotService(
 		settingsByURLResolver{}, &currentAgentNameResolverStub{result: "toolkit"},
-		currentAgentModelCatalogForTest(true), &currentAgentGuardrailStub{}, &currentProjectContextStub{}, 1,
+		currentAgentModelCatalogForTest(true), &currentAgentGuardrailStub{}, &currentProjectContextStub{}, objectids.ProjectIDFromTestNumber(1),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -73,7 +73,7 @@ func connectorFreezer(t *testing.T, mode platformconfig.CatalogueMode) *CurrentA
 
 func freezeTools(t *testing.T, service *CurrentApplicationToolSnapshotService, request CurrentApplicationVersionFreezeRequest, tools string) []any {
 	t.Helper()
-	request.ProjectID, request.ActorUserID = 7, 11
+	request.ProjectID, request.ActorUserID = objectids.ProjectIDFromTestNumber(7), 11
 	request.VersionDetails = json.RawMessage(`{"id":41,"agent_type":"agent","llm_settings":{"model_name":"model"},"tools":` + tools + `}`)
 	result, err := service.FreezeCurrentApplicationVersion(context.Background(), request)
 	if err != nil {

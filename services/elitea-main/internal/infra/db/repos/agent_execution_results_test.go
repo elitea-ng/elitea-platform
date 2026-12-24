@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
@@ -641,7 +642,7 @@ func TestLoadCurrentAgentTerminalCarriesTheFramesAttachmentContents(t *testing.T
 		LastNodeEventDigest: digest[:],
 	}}
 
-	terminal, err := loadCurrentAgentTerminal(t.Context(), stub, 1, projection)
+	terminal, err := loadCurrentAgentTerminal(t.Context(), stub, objectids.ProjectIDFromTestNumber(1), projection)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -721,7 +722,7 @@ func TestLoadAndPersistCurrentAgentMixedPausePreservesBothGuards(t *testing.T) {
 		LastNodeEventDigest: digest[:],
 	}}
 
-	terminal, err := loadCurrentAgentTerminal(t.Context(), stub, 1, projection)
+	terminal, err := loadCurrentAgentTerminal(t.Context(), stub, objectids.ProjectIDFromTestNumber(1), projection)
 	if err != nil {
 		t.Fatal(err)
 	}

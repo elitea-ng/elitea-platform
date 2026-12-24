@@ -15,8 +15,8 @@ func TestAProjectPinTheCallerCannotReadIsSkippedNotRefused(t *testing.T) {
 	stub := &projectSkillResolverStub{project: 1, skills: map[int64]CurrentProjectSkill{4: projectSkill(4, "Triage", "Triage steps")}}
 	service, admissions := adhocSkillsService(t, stub)
 	request := adhocRequestWithPicks("go")
-	request.ProjectID = 1
-	service.WithConversationSkills(pinnedConversation(request, ConversationSkills{ProjectSkillIDs: []objectids.SkillID{9, 4}}))
+	request.ProjectID = objectids.ProjectIDFromTestNumber(1)
+	service.WithConversationSkills(pinnedConversation(request, ConversationSkills{ProjectSkillIDs: []objectids.SkillID{objectids.SkillIDFromTestNumber(9), objectids.SkillIDFromTestNumber(4)}}))
 
 	if _, err := service.StartCurrentAdhoc(context.Background(), request); err != nil {
 		t.Fatalf("a hidden pin must not refuse the turn: %v", err)
