@@ -3,7 +3,12 @@
 // check cannot see a query that still names a removed column or compares a
 // GUID column with a number, and it fails only when a request runs it.
 //
-//	ELITEA_SQL_SWEEP=1 ELITEA_TEST_DATABASE_URL=postgres://... go test ./internal/infra/db/sqlsweep
+//	ELITEA_TEST_DATABASE_URL=postgres://... go test ./internal/infra/db/sqlsweep
+//
+// It runs with the other PostgreSQL tests of ci-go and skips when no server is
+// configured. A new misfit fails it. A text that cannot be judged alone is
+// listed in knownFindings, with the reason; an entry that no longer matches
+// anything fails too, so the table cannot go stale.
 //
 // Each string literal of the non-test Go code that starts like a statement is
 // PREPAREd against a database that dbtest made and converted. Only the errors
@@ -20,7 +25,6 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -43,9 +47,10 @@ var legacy = []string{
 }
 
 var (
-	statement = regexp.MustCompile(`(?is)^\s*(select|insert|update|delete|with)\s`)
-	schemaVb  = regexp.MustCompile(`"?%(?:\[\d+\])?s"?\.`)
-	otherVb   = regexp.MustCompile(`%(?:\[\d+\])?[a-zA-Z]`)
+	statement  = regexp.MustCompile(`(?is)^\s*(select|insert|update|delete|with)\s`)
+	tenantName = regexp.MustCompile(`p_[0-9a-f]{32}`)
+	schemaVb   = regexp.MustCompile(`"?%(?:\[\d+\])?s"?\.`)
+	otherVb    = regexp.MustCompile(`%(?:\[\d+\])?[a-zA-Z]`)
 	// codes that mean the text does not fit the schema.
 	misfit = map[string]bool{
 		"42703": true, "42P01": true, "42883": true, "42804": true, "22P02": true,
@@ -53,12 +58,31 @@ var (
 	}
 )
 
+// knownFindings are the texts that PREPARE refuses and that are right all the
+// same. The key is the file, then the message with the tenant schema written as
+// <tenant>.
+var knownFindings = map[string]string{
+	"internal/api/gateway/llm_proxy_models.go|missing FROM-clause entry for table \"m\"":                            "a fragment: joined to a query built around it",
+	"internal/api/v2/security/aggregate_store.go|missing FROM-clause entry for table \"s\"":                         "a fragment: joined to a query built around it",
+	"internal/api/v2/eliteacore/audit.go|relation \"a\" does not exist":                                             "a fragment: the alias comes from the query around it",
+	"internal/infra/db/repos/conversation_archives.go|relation \"visible\" does not exist":                          "a fragment: the CTE is written by the query around it",
+	"internal/infra/db/repos/entitlements.go|relation \"grp\" does not exist":                                       "a fragment: the CTE is written by the query around it",
+	"internal/infra/identityrepo/reserved_domain.go|missing FROM-clause entry for table \"owner\"":                  "a fragment: joined to a query built around it",
+	"internal/infra/identityrepo/reserved_domain.go|missing FROM-clause entry for table \"provider\"":               "a fragment: joined to a query built around it",
+	"internal/api/v2/applications/handler.go|relation \"<tenant>.application_tools\" does not exist":                "a table of old tenants only; the code asks to_regclass first",
+	"internal/api/v2/applications/legacy_tools.go|relation \"<tenant>.application_tools\" does not exist":           "a table of old tenants only; the code asks to_regclass first",
+	"internal/api/v2/mcp/internal_applications_version.go|relation \"<tenant>.application_tools\" does not exist":   "a table of old tenants only; the code asks to_regclass first",
+	"internal/infra/db/repos/applications.go|relation \"<tenant>.application_tools\" does not exist":                "a table of old tenants only; the code asks to_regclass first",
+	"internal/api/v2/eliteacore/author_lookup.go|relation \"<tenant>.prompt_collections\" does not exist":           "a table of old tenants only; a failed read answers an empty list",
+	"internal/api/v2/eliteacore/collection_owner.go|relation \"<tenant>.prompt_collections\" does not exist":        "a table of old tenants only; a failed read answers an empty list",
+	"internal/api/v2/eliteacore/handler.go|relation \"<tenant>.prompt_collections\" does not exist":                 "a table of old tenants only; a failed read answers an empty list",
+	"internal/infra/db/repos/orchestrator_capabilities.go|relation \"<tenant>.social_folder_items\" does not exist": "folder access is installed per project; the code checks for it first",
+	"internal/infra/db/repos/worker_principal_sources.go|relation \"<tenant>.social_folder_items\" does not exist":  "folder access is installed per project; the code checks for it first",
+}
+
 type finding struct{ where, code, message, sql string }
 
 func TestEverySQLTextFitsTheConvertedSchema(t *testing.T) {
-	if os.Getenv("ELITEA_SQL_SWEEP") != "1" {
-		t.Skip("set ELITEA_SQL_SWEEP=1 to run the sweep")
-	}
 	db := dbtest.New(t)
 	schema := db.Schema(dbtest.DefaultProject)
 	root, err := filepath.Abs("../../../..")
@@ -96,8 +120,19 @@ func TestEverySQLTextFitsTheConvertedSchema(t *testing.T) {
 	}
 	sort.Slice(findings, func(i, j int) bool { return findings[i].where < findings[j].where })
 	t.Logf("%d texts found, %d prepared, %d skipped (built at run time)", len(texts), checked, skipped)
+	used := map[string]bool{}
 	for _, f := range findings {
+		key := strings.SplitN(f.where, ":", 2)[0] + "|" + tenantName.ReplaceAllString(f.message, "<tenant>")
+		if _, known := knownFindings[key]; known {
+			used[key] = true
+			continue
+		}
 		t.Errorf("%s: %s %s\n    %s", f.where, f.code, f.message, f.sql)
+	}
+	for key := range knownFindings {
+		if !used[key] {
+			t.Errorf("knownFindings has an entry that matches nothing any more: %s", key)
+		}
 	}
 }
 
