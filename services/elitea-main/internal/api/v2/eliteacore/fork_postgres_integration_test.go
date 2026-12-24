@@ -24,6 +24,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -35,7 +36,7 @@ func forkBody(variableName string) map[string]any {
 	return map[string]any{
 		"applications": []any{
 			map[string]any{
-				"id": "77", "owner_id": "9",
+				"id": app(77).String(), "owner_id": projectOf(9).String(),
 				"name": "forked agent", "description": "copied",
 				"versions": []any{
 					map[string]any{
@@ -43,7 +44,7 @@ func forkBody(variableName string) map[string]any {
 						"instructions":    "do the thing",
 						"welcome_message": "hello",
 						// The source project, which the fork must replace.
-						"llm_settings": map[string]any{"model_name": "gpt-4o", "model_project_id": "9"},
+						"llm_settings": map[string]any{"model_name": "gpt-4o", "model_project_id": projectOf(9).String()},
 						"variables":    []any{map[string]any{"name": variableName, "value": "secret-token"}},
 						"tags":         []any{map[string]any{"name": "copied tag", "data": map[string]any{"colour": "blue"}}},
 					},
@@ -67,7 +68,8 @@ func TestForkWritesWhatTheImportCannot(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	var versionID, ownerID int
+	var versionID objectids.ApplicationVersionID
+	var ownerID objectids.ProjectID
 	var llmText, metaText string
 	if err := pool.QueryRow(ctx, `
 SELECT v.id, a.owner_id, COALESCE(v.llm_settings::text, ''), COALESCE(v.meta::text, '')
@@ -79,8 +81,8 @@ JOIN p_00000000000000000000000000000001.applications a ON a.id = v.application_i
 	// schema is p_00000000000000000000000000000001 (#533). This route wrote the caller here, while the same
 	// request reads the SOURCE row's owner_id back as `parent_project_id`
 	// below: one column, two kinds of number, in one request.
-	if ownerID != 1 {
-		t.Errorf("applications.owner_id = %d, want the destination project 1", ownerID)
+	if ownerID != projectOf(1) {
+		t.Errorf("applications.owner_id = %s, want the destination project 1", ownerID)
 	}
 
 	var llm map[string]any
@@ -89,8 +91,8 @@ JOIN p_00000000000000000000000000000001.applications a ON a.id = v.application_i
 	}
 	// The copy must run on a model of the DESTINATION project. Serving this
 	// route with the import left it pointing at project 9.
-	if llm["model_project_id"] != "1" {
-		t.Errorf("llm_settings.model_project_id = %v, want the destination project \"1\"", llm["model_project_id"])
+	if llm["model_project_id"] != projectOf(1).String() {
+		t.Errorf("llm_settings.model_project_id = %v, want the destination project %s", llm["model_project_id"], projectOf(1))
 	}
 
 	var meta map[string]any
@@ -98,8 +100,8 @@ JOIN p_00000000000000000000000000000001.applications a ON a.id = v.application_i
 		t.Fatalf("decode meta %q: %v", metaText, err)
 	}
 	for key, want := range map[string]any{
-		"parent_entity_id":  "77",
-		"parent_project_id": "9",
+		"parent_entity_id":  app(77).String(),
+		"parent_project_id": projectOf(9).String(),
 		"parent_author_id":  strconv.Itoa(importLinkPrincipal),
 	} {
 		if meta[key] != want {
