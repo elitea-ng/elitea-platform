@@ -83,13 +83,13 @@ function TriageChip({ state }: { readonly state: string }): ReactNode {
   );
 }
 
-function columns(): readonly GridTableColumn<SecuritySignalSummary>[] {
+function columns(named: boolean): readonly GridTableColumn<SecuritySignalSummary>[] {
   return [
     { field: 'time', label: t('pages.admin.securitySignals.column.when', 'When'), width: '10rem', render: (s) => signalTime(s.time) },
     { field: 'signal', label: t('pages.admin.securitySignals.column.signal', 'Signal'), width: '2fr', render: (s) => <SignalCell signal={s} /> },
     { field: 'severity', label: t('pages.admin.securitySignals.column.severity', 'Severity'), width: '6rem', render: (s) => severityLabel(s.severity) },
     { field: 'confidence', label: t('pages.admin.securitySignals.column.confidence', 'Confidence'), width: '7rem', render: (s) => confidenceLabel(s.confidence) },
-    { field: 'project', label: t('pages.admin.securitySignals.column.project', 'Project'), width: '7rem', render: (s) => <ProjectRef projectId={s.project_id} /> },
+    { field: 'project', label: t('pages.admin.securitySignals.column.project', 'Project'), width: '7rem', render: (s) => <ProjectRef projectId={s.project_id} named={named} /> },
     { field: 'source', label: t('pages.admin.securitySignals.column.source', 'Source'), width: '1.5fr', render: actorIn('source') },
     { field: 'affected', label: t('pages.admin.securitySignals.column.affected', 'Affected'), width: '1.5fr', render: actorIn('affected') },
     { field: 'triage', label: t('pages.admin.securitySignals.column.triage', 'Triage'), width: '8rem', render: (s) => <TriageChip state={s.triage_state} /> },
@@ -99,10 +99,12 @@ function columns(): readonly GridTableColumn<SecuritySignalSummary>[] {
 export interface SecuritySignalTableProps {
   readonly signals: readonly SecuritySignalSummary[];
   readonly onOpen: (signalId: string) => void;
+  /** False in the project view: project names come from an admin route it must not read. */
+  readonly named?: boolean;
 }
 
-export function SecuritySignalTable({ signals, onOpen }: SecuritySignalTableProps): ReactNode {
-  const cols = columns();
+export function SecuritySignalTable({ signals, onOpen, named = true }: SecuritySignalTableProps): ReactNode {
+  const cols = columns(named);
   const template = cols.map((column) => column.width ?? '1fr').join(' ');
   return (
     <Box

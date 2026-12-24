@@ -55,6 +55,9 @@ export function volatileRegions(page: Page): Locator[] {
     // nodes differently on every run. Its status line carries the walk's time
     // in milliseconds. The Nodes list beside it is the canvas's text and is
     // photographed.
+    // The project's GUID is new on every fresh stack: the first project is
+    // created at seed time. Only the id text is masked, not its row.
+    page.locator('[data-testid="project-general-project-id"]'),
     page.locator('[data-testid="inventory-graph-canvas"]'),
     page.locator('[data-testid="inventory-graph-status"]'),
   ];

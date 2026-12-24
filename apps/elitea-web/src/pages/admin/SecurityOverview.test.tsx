@@ -178,9 +178,14 @@ describe('the Security signals overview', () => {
     expect(screen.getByTestId('security-count-medium')).toHaveAttribute('data-count', '2');
     expect(screen.getByTestId('security-chart-legend-prompt')).toHaveTextContent('prompt 4');
     expect(screen.getByTestId('security-chart-legend-access')).toHaveTextContent('access 2');
-    expect(within(screen.getByTestId('security-top-projects')).getByText('Project 254d24d7-d582-43db-8eba-218657890e39')).toBeInTheDocument();
-    expect(within(screen.getByTestId('security-top-projects')).getByText('Project d5397d9d-f2cd-4809-9f6a-aae5a39dfb61')).toBeInTheDocument();
-    expect(within(screen.getByTestId('security-top-agents')).getByText('Agent 66c32f2a-cf41-4b52-9e60-419965a1015e')).toBeInTheDocument();
+    // No project list is mocked: the projects fall back to the short id, the full id stays the label.
+    const projects = within(screen.getByTestId('security-top-projects'));
+    expect(await projects.findByText('254d24d7…')).toHaveAttribute('aria-label', '254d24d7-d582-43db-8eba-218657890e39');
+    expect(projects.getByText('d5397d9d…')).toHaveAttribute('aria-label', 'd5397d9d-f2cd-4809-9f6a-aae5a39dfb61');
+    expect(within(screen.getByTestId('security-top-agents')).getByText('66c32f2a…')).toHaveAttribute(
+      'aria-label',
+      '66c32f2a-cf41-4b52-9e60-419965a1015e',
+    );
     expect(within(screen.getByTestId('security-top-sources')).getByText('elitea-llm-gateway')).toBeInTheDocument();
   }, testTimeout(30_000));
 

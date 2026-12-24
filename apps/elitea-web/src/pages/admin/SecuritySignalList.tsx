@@ -97,9 +97,10 @@ interface ResultsProps {
   readonly list: List;
   readonly filtered: boolean;
   readonly onOpen: (signalId: string) => void;
+  readonly named: boolean;
 }
 
-function Results({ list, filtered, onOpen }: ResultsProps): ReactNode {
+function Results({ list, filtered, onOpen, named }: ResultsProps): ReactNode {
   if (list.isPending) return <LinearProgress data-testid="security-signals-loading" />;
   if (list.data === undefined) return <LoadFailure onRetry={() => void list.refetch()} />;
   const signals = list.data.pages.flatMap((page) => page.signals);
@@ -114,7 +115,7 @@ function Results({ list, filtered, onOpen }: ResultsProps): ReactNode {
   }
   return (
     <>
-      <SecuritySignalTable signals={signals} onOpen={onOpen} />
+      <SecuritySignalTable signals={signals} onOpen={onOpen} named={named} />
       {list.isFetchNextPageError ? <LoadFailure onRetry={() => void list.fetchNextPage()} /> : null}
       <MoreSignals list={list} shown={signals.length} />
     </>
@@ -157,7 +158,7 @@ export function SecuritySignalList({
       ) : (
         <>
           {projectId === undefined ? <SecuritySignalLiveBar filters={applied} readAt={list.dataUpdatedAt} /> : null}
-          <Results list={list} filtered={securitySignalsFiltered(applied)} onOpen={onSelect} />
+          <Results list={list} filtered={securitySignalsFiltered(applied)} onOpen={onSelect} named={projectId === undefined} />
         </>
       )}
       <SecuritySignalDrawer signalId={selectedId} projectId={projectId} onOpen={onSelect} onClose={() => onSelect(null)} />
