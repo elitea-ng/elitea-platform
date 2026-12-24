@@ -423,7 +423,7 @@ func newHandoffLiveEvents(bus events.Bus) workspacehandoff.StateEvents {
 }
 
 func (h handoffLiveEvents) HandoffChanged(ctx context.Context, projectID objectids.ProjectID, audience []int64, event workspacehandoff.StateEvent) {
-	h.publisher.Emit(ctx, strconv.FormatInt(projectID.Int64(), 10), workspacehandoff.EventType, struct {
+	h.publisher.Emit(ctx, projectID.String(), workspacehandoff.EventType, struct {
 		workspacehandoff.StateEvent
 		Audience []int64 `json:"audience"`
 	}{StateEvent: event, Audience: audience})
@@ -447,7 +447,7 @@ func newInterruptLiveEvents(bus events.Bus) dbrepos.InterruptLiveEvents {
 }
 
 func (e interruptLiveEvents) PublishInterruptEvent(ctx context.Context, projectID objectids.ProjectID, eventType string, payload map[string]any) {
-	e.publisher.Emit(ctx, strconv.FormatInt(projectID.Int64(), 10), eventType, payload)
+	e.publisher.Emit(ctx, projectID.String(), eventType, payload)
 }
 
 // deferredAgentCanceller is the handoff's turn canceller, bound to the

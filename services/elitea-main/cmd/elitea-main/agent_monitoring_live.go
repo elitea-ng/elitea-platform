@@ -53,8 +53,8 @@ var _ monitoringSuites = (*repos.ScheduledEvaluations)(nil)
 var _ monitoringStarters = (*repos.MonitoringRunStore)(nil)
 var _ agentmonitoring.Evaluations = monitoringEvaluations{}
 
-// rowID narrows an id to the int that the evaluation contract uses. The id
-// columns behind it are 32-bit integers, so a larger value names no row.
+// rowID narrows a user id to the int that the evaluation contract uses. The id
+// column behind it is a 32-bit integer, so a larger value names no row.
 func rowID(what string, id int64) (int, error) {
 	if id < 1 || id > math.MaxInt32 {
 		return 0, fmt.Errorf("agent monitoring: the %s id is out of range", what)
@@ -80,13 +80,8 @@ func (e monitoringEvaluations) Source(ctx context.Context, projectID objectids.P
 	if len(wanted) == 0 {
 		return "", agentmonitoring.ErrNoLiveSource
 	}
-	project := strconv.FormatInt(projectID.Int64(), 10)
-	appRow, err := rowID("agent", applicationID.Int64())
-	if err != nil {
-		return "", err
-	}
-	app := appRow
-	datasets, err := e.datasets.ListDatasets(ctx, project, v2evaluation.DatasetListFilter{ApplicationID: new(objectids.ApplicationIDFromInt64(int64(app)))})
+	project := projectID.String()
+	datasets, err := e.datasets.ListDatasets(ctx, project, v2evaluation.DatasetListFilter{ApplicationID: &applicationID})
 	if err != nil {
 		return "", err
 	}
@@ -99,7 +94,7 @@ func (e monitoringEvaluations) Source(ctx context.Context, projectID objectids.P
 	}
 	if id == "" {
 		created, err := e.datasets.CreateDataset(ctx, project, v2evaluation.DatasetWriteInput{
-			Name: agentmonitoring.HealthDatasetName, ApplicationID: new(objectids.ApplicationIDFromInt64(int64(app))),
+			Name: agentmonitoring.HealthDatasetName, ApplicationID: &applicationID,
 			Description: "The agent's own copy of the platform health check: the platform probes and the agent's conversation starters. Kept in step by the monitoring routine.",
 		})
 		if err != nil {
@@ -157,23 +152,19 @@ func (e monitoringEvaluations) Start(ctx context.Context, start agentmonitoring.
 		return "", err
 	}
 	version, ok := versions[start.ApplicationID]
-	if !ok || version.ID != start.VersionID.Int64() {
+	if !ok || version.ID != start.VersionID {
 		return "", errors.New("agent monitoring: the default version changed before the run started")
 	}
-	appRow, appErr := rowID("agent", start.ApplicationID.Int64())
-	verRow, verErr := rowID("version", start.VersionID.Int64())
-	actor, actorErr := rowID("user", start.Actor)
-	if err := errors.Join(appErr, verErr, actorErr); err != nil {
+	actor, err := rowID("user", start.Actor)
+	if err != nil {
 		return "", err
 	}
-	app := appRow
-	ver := verRow
 	ids := start.DimensionIDs
 	if len(ids) > v2evaluation.MaxDimensionsPerRun {
 		ids = ids[:v2evaluation.MaxDimensionsPerRun]
 	}
 	input := v2evaluation.RunStartInput{
-		DatasetID: start.DatasetID, ApplicationID: new(objectids.ApplicationIDFromInt64(int64(app))), ApplicationVersionID: new(objectids.ApplicationVersionIDFromInt64(int64(ver))), DimensionIDs: ids,
+		DatasetID: start.DatasetID, ApplicationID: &start.ApplicationID, ApplicationVersionID: &start.VersionID, DimensionIDs: ids,
 		TriggerType: v2evaluation.RunTriggerOfflineBatch, ExecutionMode: v2evaluation.ExecutionModePredictBlocking,
 		UUID: start.UUID,
 	}
@@ -181,7 +172,7 @@ func (e monitoringEvaluations) Start(ctx context.Context, start agentmonitoring.
 	if err := input.Validate(); err != nil {
 		return "", err
 	}
-	run, err := e.starter.Start(ctx, strconv.FormatInt(start.ProjectID.Int64(), 10), input, &actor,
+	run, err := e.starter.Start(ctx, start.ProjectID.String(), input, &actor,
 		&v2evaluation.SnapshotAgent{Instructions: version.Instructions, ModelName: version.ModelName})
 	var api *apierr.APIError
 	if errors.As(err, &api) && api.Status == http.StatusPaymentRequired {
@@ -194,7 +185,7 @@ func (e monitoringEvaluations) Start(ctx context.Context, start agentmonitoring.
 }
 
 func (e monitoringEvaluations) Outcome(ctx context.Context, projectID objectids.ProjectID, evalRunID string) (agentmonitoring.EvalOutcome, error) {
-	project := strconv.FormatInt(projectID.Int64(), 10)
+	project := projectID.String()
 	run, err := e.runs.GetRun(ctx, project, evalRunID)
 	if err != nil {
 		return agentmonitoring.EvalOutcome{}, err

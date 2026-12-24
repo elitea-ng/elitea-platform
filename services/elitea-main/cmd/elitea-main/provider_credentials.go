@@ -77,7 +77,7 @@ func withProviderCredentials(
 		}
 		return services, noop, nil
 	}
-	if publicProjectID <= 0 {
+	if !publicProjectID.Valid() {
 		return nil, noop, errors.New("the provider credential service needs the public project id")
 	}
 	rows, err := credentialgrpc.NewPostgresRows(pool)
@@ -95,7 +95,7 @@ func withProviderCredentials(
 	}
 	server, err := credentialgrpc.NewServer(credentialgrpc.Config{
 		Rows: rows, Vaults: vaults, Grants: verifier, Clients: clients,
-		PublicProjectID: objectids.ProjectIDFromInt64(int64(publicProjectID)), Logger: logger,
+		PublicProjectID: publicProjectID, Logger: logger,
 	})
 	if err != nil {
 		vaults.Destroy()

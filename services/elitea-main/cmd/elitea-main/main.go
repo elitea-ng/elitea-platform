@@ -5,6 +5,15 @@ import (
 	"errors"
 	"fmt"
 
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
@@ -18,14 +27,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/emailsettings"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimclient"
-	"log/slog"
-	"net/http"
-	"os"
-	"os/signal"
-	"path/filepath"
-	"strings"
-	"syscall"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -2564,7 +2565,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// A deleted project's legacy PgVector database (#1359): dropped through
 	// the old store's admin URL, or closed under the operator's retired switch
 	// (legacy_pgvector_config.go). Through a nil INTERFACE without a URL.
-	legacyPgvectorDropper, legacyPgvectorRetired, err := composeLegacyPgvector(logger, os.LookupEnv)
+	legacyPgvectorDropper, legacyPgvectorRetired, err := composeLegacyPgvector(logger, os.LookupEnv, pool)
 	if err != nil {
 		return fmt.Errorf("compose legacy PgVector cleanup: %w", err)
 	}
@@ -4675,12 +4676,17 @@ func envOr(key, fallback string) string {
 	return fallback
 }
 
+// objectStoreReadinessProbeProject is the project GUID of the readiness
+// probe key: a fixed, valid GUID that no project is given (a project id is
+// random), so the key is never expected to exist.
+const objectStoreReadinessProbeProject = "00000000-0000-4000-8000-00000000fffe"
+
 // objectStoreReadinessProbe issues one Stat against a sentinel key that is
 // never expected to exist. ErrNotFound therefore means the backend is
 // reachable and authenticated; any other error (access denied, a transport
 // failure) means it is not, and the service should not start.
 func objectStoreReadinessProbe(ctx context.Context, store storage.ObjectStore) error {
-	ref, err := storage.NewObjectRef("1", "elitea-system", "readiness-probe")
+	ref, err := storage.NewObjectRef(objectStoreReadinessProbeProject, "elitea-system", "readiness-probe")
 	if err != nil {
 		return err
 	}
