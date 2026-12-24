@@ -357,6 +357,21 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
   shards (api-core, infra-suites, db-storage) run the same packages with `-race`. ci.yml passes `no-binaries`
   ci-go's filter as `go_runs`; `ci-contract` carries `"unless": "ci-go"` in `tier-paths.json`, so the changes
   output itself says it does not run and the gates read its skip as correct. `check-tiering.mjs` holds both.
+- **GUID switch rehearsal.** `ci-guid-switch-rehearsal.yml` (ADR-0068, story 27) is the upgrade job of the
+  switch to GUIDs. It runs only for a change of the switch code (the path list is in `tier-paths.json`: the
+  command, `internal/guidswitch`, `internal/guids`, the id list, `tenantschema` and the two scripts) and only in
+  the heavy tier. `scripts/ci/guid-switch-rehearsal.mjs` makes a database with the schema of this tree (every id
+  is still a number), fills it with `scripts/ci/guid-switch-seed.mjs` (several projects with the same object
+  numbers, agents and versions, toolkits, skills, chats, triggers, schedules, webhooks, Marketplace listings,
+  open and paused runs, legal holds, audit rows, the budget ledger), takes a snapshot (a template copy), runs
+  `elitea-migrate switch -check` and `-confirm-switch`, checks the result, compares the catalog with a fresh
+  install, runs the command again (it must do nothing), and restores the snapshot. It prints the time of each
+  step and of each step of the switch itself, into the job summary and the `guid-switch-rehearsal` artifact. It
+  fails when a step or a check fails. `KNOWN_DIFFERENCES` in the script lists the differences from a fresh
+  install that are tracked (each has its reason); a difference that is not in the list fails the job, so the list
+  only shrinks. Make the data larger with the `size` input of a manual run, for example
+  `{"projects":200,"chats":50}`. The job proves the steps and the checks, not the time of a large deployment: that
+  is the rehearsal on a copy of its data (`deployment/guid-switch-runbook`).
 - **Handoff load gate.** `ci-handoff-loadgate.yml` gates the workspace publish path at a p99 under 50 ms
   (ADR-0034 decision 15), measured on the shared pool, whose pods have no guaranteed CPU. A stall of the pod
   must not read as a regression (#2940), so every measured window runs a stall canary: a goroutine that ticks
@@ -658,6 +673,7 @@ These jobs are routed (when `ENG_RUNNER` is on, on our own pull requests):
 | `ci-vector.yml` | `vector` |
 | `ci-inventory-engine.yml` | `engine` (with the Go host against the binary) |
 | `ci-handoff-loadgate.yml` | `loadgate` |
+| `ci-guid-switch-rehearsal.yml` | `rehearsal` |
 | `ci-governed-conformance.yml` | `unit` |
 | `ci-docs.yml`, `ci-mobile.yml` | `docs`, `check` |
 | `ci-pi-elitea.yml` | `pi-elitea` (also runs the shared client core's tests, `libs/ts/elitea-client-core`) |
