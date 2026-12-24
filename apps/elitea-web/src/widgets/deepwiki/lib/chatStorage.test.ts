@@ -147,7 +147,7 @@ describe('the local conversation left by the pre-server drawer', () => {
 
   it('is forgotten only when something asks it to be', () => {
     window.localStorage.setItem(legacyKey, JSON.stringify([{ role: 'user', content: 'old' }]));
-    expect(readLocalWikiMessages('00000001-0000-4000-8001-000000000000', '00000002-0000-4000-8001-000000000000')).toHaveLength(1);
+    expect(readLocalWikiMessages('00000001-0000-4000-8001-000000000000', '00000002-0000-4000-8001-000000000000')).toHaveLength('00000001-0000-4000-8001-000000000000');
 
     forgetLocalWikiMessages('00000001-0000-4000-8001-000000000000', '00000002-0000-4000-8001-000000000000');
     expect(readLocalWikiMessages('00000001-0000-4000-8001-000000000000', '00000002-0000-4000-8001-000000000000')).toEqual([]);

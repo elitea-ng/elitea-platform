@@ -31,7 +31,7 @@ import {
 
 describe('toProjectIdString', () => {
   it('converts number to string', () => {
-    expect(toProjectIdString('00000042-0000-4000-8001-000000000000')).toBe('42');
+    expect(toProjectIdString('00000042-0000-4000-8001-000000000000')).toBe('00000042-0000-4000-8001-000000000000');
   });
 
   it('passes string through', () => {
@@ -159,7 +159,7 @@ describe('buildChatContinuePayload', () => {
     const deps = { conversationUuid: 'conv-1', projectId: '00000042-0000-4000-8001-000000000000' } as ChatBoxHandlerDeps;
     const result = buildChatContinuePayload(deps, { messageId: 'm1', threadId: 't1', question: 'go on' });
     expect(result.conversation_uuid).toBe('conv-1');
-    expect(result.project_id).toBe('42');
+    expect(result.project_id).toBe('00000042-0000-4000-8001-000000000000');
     expect(result.message_id).toBe('m1');
     expect(result.thread_id).toBe('t1');
     expect(result.user_input).toBe('go on');
@@ -351,11 +351,11 @@ describe('resolveUploadConversationId', () => {
 
 describe('buildSendResult', () => {
   it('includes createdConversation when present', () => {
-    expect(buildSendResult({ id: '00000001-0000-4000-8001-000000000000', uuid: 'u' })).toEqual({ success: true, createdConversation: { id: 1, uuid: 'u' } });
+    expect(buildSendResult({ id: '00000001-0000-4000-8001-000000000000', uuid: 'u' })).toEqual({ success: true, createdConversation: { id: '00000001-0000-4000-8001-000000000000', uuid: 'u' } });
   });
 
   it('carries the created conversation on a FAILED result too — the row is committed before the transport is tried', () => {
-    expect(buildSendResult({ id: '00000001-0000-4000-8001-000000000000', uuid: 'u' }, false)).toEqual({ success: false, createdConversation: { id: 1, uuid: 'u' } });
+    expect(buildSendResult({ id: '00000001-0000-4000-8001-000000000000', uuid: 'u' }, false)).toEqual({ success: false, createdConversation: { id: '00000001-0000-4000-8001-000000000000', uuid: 'u' } });
   });
 
   it('returns success only when no conversation created', () => {
@@ -405,7 +405,7 @@ describe('buildRegeneratePayload', () => {
     const deps = { projectId: '00000005-0000-4000-8001-000000000000', conversationUuid: 'conv', socketId: 's1' } as unknown as ChatBoxHandlerDeps;
     const question = { id: 'q1', content: 'Why?' } as ChatMessage;
     const result = buildRegeneratePayload(deps, 'msg1', question, [{ content: 'edited', item_type: 'text' }]);
-    expect(result.projectId).toBe('5');
+    expect(result.projectId).toBe('00000005-0000-4000-8001-000000000000');
     expect(result.message_id).toBe('msg1');
     expect(result.question).toBe('Why?');
     expect(result.sid).toBe('s1');

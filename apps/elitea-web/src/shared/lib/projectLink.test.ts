@@ -8,7 +8,7 @@ describe('buildProjectLink (#2148)', () => {
   it('puts the project segment between the basename and the page path', () => {
     expect(
       buildProjectLink({ origin: 'https://demo.elitea.ai', basename: '/app/', projectId: '00017015-0000-4000-8001-000000000000', pathname: '/app/toolkits/all/00000012-0000-4000-8001-000000000000' }),
-    ).toBe('https://demo.elitea.ai/app/17015/toolkits/all/12');
+    ).toBe('https://demo.elitea.ai/app/00017015-0000-4000-8001-000000000000/toolkits/all/00000012-0000-4000-8001-000000000000');
   });
 
   it('takes a path that carries no basename (dev) and keeps search and hash', () => {
@@ -21,17 +21,17 @@ describe('buildProjectLink (#2148)', () => {
         search: '?name=Docs',
         hash: '#indexes',
       }),
-    ).toBe('http://localhost:3000/5/toolkits/all/12?name=Docs#indexes');
+    ).toBe('http://localhost:3000/00000005-0000-4000-8001-000000000000/toolkits/all/00000012-0000-4000-8001-000000000000?name=Docs#indexes');
   });
 
   it('does not repeat a project segment the page already carries', () => {
     expect(
       buildProjectLink({ origin: 'https://h', basename: '/app', projectId: '00000005-0000-4000-8001-000000000000', pathname: '/app/00000005-0000-4000-8001-000000000000/toolkits/all/00000012-0000-4000-8001-000000000000' }),
-    ).toBe('https://h/app/5/toolkits/all/12');
+    ).toBe('https://h/app/00000005-0000-4000-8001-000000000000/toolkits/all/00000012-0000-4000-8001-000000000000');
   });
 
   it('does not mistake a path that merely starts with the basename text for the basename', () => {
-    expect(buildProjectLink({ origin: 'https://h', basename: '/app', projectId: '00000005-0000-4000-8001-000000000000', pathname: '/apple/x' })).toBe('https://h/app/5/apple/x');
+    expect(buildProjectLink({ origin: 'https://h', basename: '/app', projectId: '00000005-0000-4000-8001-000000000000', pathname: '/apple/x' })).toBe('https://h/app/00000005-0000-4000-8001-000000000000/apple/x');
   });
 });
 
@@ -43,7 +43,7 @@ describe('currentPageProjectLink (#2148)', () => {
 
   it('names the project when one is selected', () => {
     window.history.pushState({}, '', '/toolkits/all/00000012-0000-4000-8001-000000000000?name=x');
-    expect(currentPageProjectLink('9')).toBe(`${window.location.origin}/9/toolkits/all/12?name=x`);
+    expect(currentPageProjectLink('9')).toBe(`${window.location.origin}/9/toolkits/all/00000012-0000-4000-8001-000000000000?name=x`);
   });
 });
 

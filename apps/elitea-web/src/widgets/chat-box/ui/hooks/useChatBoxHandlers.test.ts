@@ -855,7 +855,7 @@ describe("continueHitl — the REST continuation", () => {
     expect(call.conversationUuid).toBe("conv-uuid-1");
     expect(call.contract).toBe("agent.continue.hitl.v1");
     // `project_id` is a NUMBER for this route; the socket payload sends a string.
-    expect(call.body["project_id"]).toBe(1);
+    expect(call.body["project_id"]).toBe('00000001-0000-4000-8001-000000000000');
     expect(call.body["conversation_uuid"]).toBe("conv-uuid-1");
     expect(call.body["message_id"]).toBe("answer-1");
     expect(call.body["hitl_resume"]).toBe(true);

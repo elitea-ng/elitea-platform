@@ -75,9 +75,9 @@ beforeEach(() => {
   resetConfigForTests();
   globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '00000001-0000-4000-8001-000000000000' };
   configureGeneratedClient({ baseUrl: BASE });
-  recordThread('w1', { id: '77', title: 'fix the build', updatedAt: 1 });
-  rememberThreadUuid('w1', '77', UUID);
-  for (const pending of ['77', UUID, 'another-thread']) useTakeBackRequests.getState().clear(pending);
+  recordThread('w1', { id: '00000077-0000-4000-8001-000000000000', title: 'fix the build', updatedAt: 1 });
+  rememberThreadUuid('w1', '00000077-0000-4000-8001-000000000000', UUID);
+  for (const pending of ['00000077-0000-4000-8001-000000000000', UUID, 'another-thread']) useTakeBackRequests.getState().clear(pending);
 });
 
 afterEach(() => {
@@ -88,7 +88,7 @@ afterEach(() => {
 
 describe('ReclaimRequestToast', () => {
   it('shows the request and, on Take back, opens the thread and asks its page to take it back', async () => {
-    const served = serve([reclaim(5, '77')]);
+    const served = serve([reclaim(5, '00000077-0000-4000-8001-000000000000')]);
     const user = userEvent.setup();
     const { run } = mount();
 
@@ -96,7 +96,7 @@ describe('ReclaimRequestToast', () => {
     await user.click(screen.getByRole('button', { name: 'Take back' }));
 
     expect(run).toHaveBeenCalledWith({ type: 'open_workspace', workspaceId: 'w1', conversationId: '00000077-0000-4000-8001-000000000000' });
-    expect(useTakeBackRequests.getState().requested).toBe('77');
+    expect(useTakeBackRequests.getState().requested).toBe('00000077-0000-4000-8001-000000000000');
     // The notification is read, so it does not come back.
     await waitFor(() => expect(served.read).toEqual(['5']));
     await waitFor(() => expect(screen.queryByTestId('reclaim-request-toast')).toBeNull());
@@ -112,7 +112,7 @@ describe('ReclaimRequestToast', () => {
   });
 
   it('is dismissed without taking anything back', async () => {
-    const served = serve([reclaim(5, '77')]);
+    const served = serve([reclaim(5, '00000077-0000-4000-8001-000000000000')]);
     const user = userEvent.setup();
     const { run } = mount();
     await screen.findByTestId('reclaim-request-toast');

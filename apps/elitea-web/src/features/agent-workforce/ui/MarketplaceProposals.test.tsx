@@ -24,7 +24,7 @@ function proposal(overrides: Partial<AgentWorkforceProposal>): AgentWorkforcePro
   return {
     id: 1,
     project_id: '00000007-0000-4000-8001-000000000000',
-    application_id: '00000000-0000-4000-8001-000000000000',
+    application_id: null,
     application_name: '',
     kind: 'hire_listing',
     stage: '',

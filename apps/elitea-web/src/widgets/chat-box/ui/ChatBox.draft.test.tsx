@@ -69,7 +69,7 @@ function renderChat(onSend: (question: string) => void): void {
   const router = createRouter({
     routeTree: createRootRoute({ component: Root }),
     history: createMemoryHistory({ initialEntries: ['/'] }),
-    context: { auth: { getSelectedProjectId: () => '7' } },
+    context: { auth: { getSelectedProjectId: () => '00000007-0000-4000-8001-000000000000' } },
   });
   render(<RouterProvider router={router} />);
 }
@@ -168,7 +168,7 @@ describe('chat composer drafts', () => {
     const router = createRouter({
       routeTree: createRootRoute({ component: Root }),
       history: createMemoryHistory({ initialEntries: ['/'] }),
-      context: { auth: { getSelectedProjectId: () => '7' } },
+      context: { auth: { getSelectedProjectId: () => '00000007-0000-4000-8001-000000000000' } },
     });
     render(<RouterProvider router={router} />);
     await waitFor(() => expect(textarea()).toBeInTheDocument());

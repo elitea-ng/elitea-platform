@@ -8,7 +8,7 @@ describe('App shape parity with the live handler response', () => {
     // built directly from this file's SQL SELECT — verified to have exactly
     // these 8 keys, nothing else.
     const wireResponse = {
-      project_id: '00000000-0000-4000-8001-000000000000',
+      project_id: null,
       id: '1',
       name: 'Support Bot',
       description: 'Handles support tickets',

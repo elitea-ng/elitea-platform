@@ -81,7 +81,7 @@ describe('HashParticipantPopup (#6774)', () => {
 
 describe('toHashSelection', () => {
   it('keeps an agent an agent and falls back to the chat project', () => {
-    expect(toHashSelection({ label: 'A', participantType: 'application', isPublic: false, data: { id: '3' } }, '9'))
+    expect(toHashSelection({ label: 'A', participantType: 'application', isPublic: false, data: { id: '3' } }, '00000009-0000-4000-8001-000000000000'))
       .toStrictEqual({ id: '3', name: 'A', participantType: 'application', project_id: '00000009-0000-4000-8001-000000000000' });
   });
 });

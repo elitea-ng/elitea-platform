@@ -216,7 +216,7 @@ describe('search over a version-3 wiki (issue 3985)', () => {
 
 describe('generation in the workspace', () => {
   it('puts a running generation at the foot of the tree', async () => {
-    createGenerationStorage('7', '42').save({ invocationId: 'inv-1', startedAt: Date.now() });
+    createGenerationStorage('00000007-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000').save({ invocationId: 'inv-1', startedAt: Date.now() });
     server.use(
       http.get(`${BASE}/deepwiki/invocations/:projectId/:toolkit/:tool/:invocation`, () =>
         HttpResponse.json({ status: 'InProgress', custom_events: [{ data: { message: 'Writing pages' } }] }),
@@ -232,7 +232,7 @@ describe('generation in the workspace', () => {
 
   it('with no wiki, a STOPPED first run gives Generate back, and says it was stopped, not failed', async () => {
     server.use(http.get(LIST, () => HttpResponse.json({ objects: [] })));
-    createGenerationStorage('7', '42').save({ invocationId: 'inv-1', startedAt: Date.now() });
+    createGenerationStorage('00000007-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000').save({ invocationId: 'inv-1', startedAt: Date.now() });
     let cancelled = false;
     server.use(
       http.get(`${BASE}/deepwiki/invocations/:projectId/:toolkit/:tool/:invocation`, () =>

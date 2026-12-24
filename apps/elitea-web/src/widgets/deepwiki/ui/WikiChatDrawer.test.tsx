@@ -440,7 +440,7 @@ describe('the drawer restores a conversation from the server', () => {
     expect(query.get('mine')).toBe('true');
     expect(query.get('source')).toBe('deepwiki');
     expect(query.get('entity_name')).toBe('toolkit');
-    expect(query.get('entity_meta_id')).toBe('42');
+    expect(query.get('entity_meta_id')).toBe('00000042-0000-4000-8001-000000000000');
   });
 
   it('renders the stored turns of the conversation this browser is holding', async () => {
@@ -572,7 +572,7 @@ describe('the drawer restores a conversation from the server', () => {
 
     await waitFor(() => expect(headers).toHaveLength(1));
     expect(headers[0]!.get('X-Elitea-Wiki-Chat')).toBeTruthy();
-    expect(headers[0]!.get('X-Elitea-Wiki-Toolkit')).toBe('42');
+    expect(headers[0]!.get('X-Elitea-Wiki-Toolkit')).toBe('00000042-0000-4000-8001-000000000000');
   });
 
 });

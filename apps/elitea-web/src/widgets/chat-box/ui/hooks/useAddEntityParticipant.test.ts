@@ -95,8 +95,8 @@ const AGENT_DETAIL_ROW = {
   project_id: '00000002-0000-4000-8001-000000000000',
   name: 'RustProbe',
   agent_type: 'openai',
-  version_details: { id: '34', name: 'latest' },
-  versions: [{ id: '33', name: 'v1' }, { id: '34', name: 'latest' }],
+  version_details: { id: '00000034-0000-4000-8001-000000000000', name: 'latest' },
+  versions: [{ id: '33', name: 'v1' }, { id: '00000034-0000-4000-8001-000000000000', name: 'latest' }],
 };
 
 function participantRow(id: string): Participant {
@@ -139,8 +139,8 @@ describe('applyParticipantSelection', () => {
     await applyParticipantSelection(AGENT_LIST_ROW, undefined, runtime, 'start');
 
     expect(added).toHaveLength(1);
-    expect(added[0]?.conversationId).toBe('55');
-    expect(added[0]?.participants[0]?.entity_settings['version_id']).toBe('34');
+    expect(added[0]?.conversationId).toBe('00000055-0000-4000-8001-000000000000');
+    expect(added[0]?.participants[0]?.entity_settings['version_id']).toBe('00000034-0000-4000-8001-000000000000');
   });
 
   it('resolves the version for a pipeline as well as an agent', async () => {
@@ -150,7 +150,7 @@ describe('applyParticipantSelection', () => {
 
     await applyParticipantSelection({ ...AGENT_LIST_ROW, participantType: 'pipeline', agent_type: 'pipeline' }, undefined, runtime, 'start');
 
-    expect(added[0]?.participants[0]?.entity_settings['version_id']).toBe('34');
+    expect(added[0]?.participants[0]?.entity_settings['version_id']).toBe('00000034-0000-4000-8001-000000000000');
   });
 
   it('attaches the row as it stands when the detail response is empty', async () => {
@@ -182,7 +182,7 @@ describe('applyParticipantSelection', () => {
     await applyParticipantSelection(AGENT_LIST_ROW, undefined, runtime, 'start');
 
     expect(order).toEqual(['fetch', 'create', 'add', 'announce']);
-    expect(added[0]?.conversationId).toBe('77');
+    expect(added[0]?.conversationId).toBe('00000077-0000-4000-8001-000000000000');
     expect(announced).toEqual([{ id: '00000077-0000-4000-8001-000000000000', uuid: 'u-77', activeParticipantId: '101' }]);
     expect(activated).toEqual([participantRow('101')]);
   });
@@ -213,7 +213,7 @@ describe('applyParticipantSelection', () => {
     await applyParticipantSelection(AGENT_LIST_ROW, undefined, runtime, 'now');
 
     expect(added[0]?.participants[0]?.entity_settings['context_history']).toBe('since_joined');
-    expect(added[0]?.participants[0]?.entity_settings['version_id']).toBe('34');
+    expect(added[0]?.participants[0]?.entity_settings['version_id']).toBe('00000034-0000-4000-8001-000000000000');
   });
 
   it('sends no context_history when history is shared from the start', async () => {
@@ -240,16 +240,16 @@ describe('applyParticipantSelection activation (issue 3537)', () => {
     const stored: Participant = { id: '102', entityName: 'application', entityMeta: { id: '12', projectId: '00000019-0000-4000-8001-000000000000' }, entitySettings: { versionId: '00000034-0000-4000-8001-000000000000' } };
     const { runtime, activated } = selectionRuntime({ addParticipant: () => Promise.resolve([stored]) });
 
-    await applyParticipantSelection({ ...AGENT_LIST_ROW, version_details: { id: '34' } }, undefined, runtime, 'now');
+    await applyParticipantSelection({ ...AGENT_LIST_ROW, version_details: { id: '00000034-0000-4000-8001-000000000000' } }, undefined, runtime, 'now');
 
     expect(activated).toEqual([stored]);
   });
 
   it('activates nothing when the single agent row is another entity', async () => {
-    const other: Participant = { id: '104', entityName: 'application', entityMeta: { id: '77', projectId: '00000019-0000-4000-8001-000000000000' }, entitySettings: { versionId: '00000034-0000-4000-8001-000000000000' } };
+    const other: Participant = { id: '104', entityName: 'application', entityMeta: { id: '00000077-0000-4000-8001-000000000000', projectId: '00000019-0000-4000-8001-000000000000' }, entitySettings: { versionId: '00000034-0000-4000-8001-000000000000' } };
     const { runtime, activated } = selectionRuntime({ addParticipant: () => Promise.resolve([other]) });
 
-    await applyParticipantSelection({ ...AGENT_LIST_ROW, version_details: { id: '34' } }, undefined, runtime, 'now');
+    await applyParticipantSelection({ ...AGENT_LIST_ROW, version_details: { id: '00000034-0000-4000-8001-000000000000' } }, undefined, runtime, 'now');
 
     expect(activated).toEqual([]);
   });

@@ -44,8 +44,8 @@ describe('useChatBoxSkillsMenu', () => {
   it('lists the skills, pinned ones switched on', () => {
     const { result } = renderHook(() => useChatBoxSkillsMenu(skillState(), vi.fn()));
     expect(result.current?.items).toEqual([
-      { id: '7', name: 'DeployCheck', pinned: false },
-      { id: '8', name: 'Release notes', pinned: true },
+      { id: '00000007-0000-4000-8001-000000000000', name: 'DeployCheck', pinned: false },
+      { id: '00000008-0000-4000-8001-000000000000', name: 'Release notes', pinned: true },
     ]);
   });
 
@@ -54,8 +54,8 @@ describe('useChatBoxSkillsMenu', () => {
       useChatBoxSkillsMenu(skillState({ pinnableSkills: [{ skillId: '00000007-0000-4000-8001-000000000000', name: 'DeployCheck', pinned: false, argumentHint: '[environment]' }, { skillId: '00000008-0000-4000-8001-000000000000', name: 'Release notes' }] }), vi.fn()),
     );
     expect(result.current?.items).toEqual([
-      { id: '7', name: 'DeployCheck', pinned: false, argumentHint: '[environment]' },
-      { id: '8', name: 'Release notes', pinned: false },
+      { id: '00000007-0000-4000-8001-000000000000', name: 'DeployCheck', pinned: false, argumentHint: '[environment]' },
+      { id: '00000008-0000-4000-8001-000000000000', name: 'Release notes', pinned: false },
     ]);
   });
 
@@ -63,10 +63,10 @@ describe('useChatBoxSkillsMenu', () => {
     const state = skillState();
     const { result } = renderHook(() => useChatBoxSkillsMenu(state, vi.fn()));
 
-    act(() => result.current?.onToggle({ id: '7', name: 'DeployCheck', pinned: false }));
+    act(() => result.current?.onToggle({ id: '00000007-0000-4000-8001-000000000000', name: 'DeployCheck', pinned: false }));
     await waitFor(() => expect(state.pinSkill).toHaveBeenCalledWith({ skillId: '00000007-0000-4000-8001-000000000000' }));
 
-    act(() => result.current?.onToggle({ id: '8', name: 'Release notes', pinned: true }));
+    act(() => result.current?.onToggle({ id: '00000008-0000-4000-8001-000000000000', name: 'Release notes', pinned: true }));
     await waitFor(() => expect(state.unpinSkill).toHaveBeenCalledWith({ skillId: '00000008-0000-4000-8001-000000000000' }));
   });
 
@@ -76,7 +76,7 @@ describe('useChatBoxSkillsMenu', () => {
     const state = skillState({ pinSkill: vi.fn(() => Promise.reject(refusal)) });
     const { result } = renderHook(() => useChatBoxSkillsMenu(state, onError));
 
-    act(() => result.current?.onToggle({ id: '7', name: 'DeployCheck', pinned: false }));
+    act(() => result.current?.onToggle({ id: '00000007-0000-4000-8001-000000000000', name: 'DeployCheck', pinned: false }));
 
     await waitFor(() => expect(onError).toHaveBeenCalledWith('A conversation holds at most five skills. Remove one to add another.'));
   });
@@ -96,9 +96,9 @@ describe('useChatBoxSkillsMenu', () => {
     const { result } = renderHook(() => useChatBoxSkillsMenu(skillState({ pinSkill: undefined, unpinSkill: undefined }), vi.fn(), newChat));
     expect(result.current?.items).toHaveLength(2);
 
-    act(() => result.current?.onToggle({ id: '7', name: 'DeployCheck', pinned: false }));
+    act(() => result.current?.onToggle({ id: '00000007-0000-4000-8001-000000000000', name: 'DeployCheck', pinned: false }));
 
-    await waitFor(() => expect(newChat.onCreated).toHaveBeenCalledWith({ id: 9, uuid: 'new-uuid' }));
+    await waitFor(() => expect(newChat.onCreated).toHaveBeenCalledWith({ id: '00000009-0000-4000-8001-000000000000', uuid: 'new-uuid' }));
     expect(order).toEqual(['{"skill_id":"00000007-0000-4000-8001-000000000000"}', 'opened']);
   });
 });

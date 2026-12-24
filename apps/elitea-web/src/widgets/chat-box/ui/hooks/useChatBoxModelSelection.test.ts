@@ -67,7 +67,7 @@ describe('pipeline test model selection', () => {
       llm: { settings: { model_name: 'pipeline-model' } },
     }));
     expect(result.current.selectedLlmModel?.id).toBe('private');
-    expect(result.current.configuredModelProjectId).toBe(9);
+    expect(result.current.configuredModelProjectId).toBe('00000009-0000-4000-8001-000000000000');
   });
 
   it('falls back to a shared model only when the chat project has none, and names its project', () => {
@@ -76,7 +76,7 @@ describe('pipeline test model selection', () => {
       llm: { settings: { model_name: 'pipeline-model' } },
     }));
     expect(result.current.selectedLlmModel?.id).toBe('shared');
-    expect(result.current.configuredModelProjectId).toBe(1);
+    expect(result.current.configuredModelProjectId).toBe('00000001-0000-4000-8001-000000000000');
   });
 
   it('adds no project when the configured model already names one', () => {
@@ -88,7 +88,7 @@ describe('pipeline test model selection', () => {
   });
 
   it('refuses an object project identity without invoking its string conversion', () => {
-    const toString = vi.fn(() => '1');
+    const toString = vi.fn(() => '00000001-0000-4000-8001-000000000000');
     const { result } = renderHook(() => useChatBoxModelSelection({
       projectId: '00000009-0000-4000-8001-000000000000', selectedModel: { name: 'default-model' }, setSelectedModel: vi.fn(),
       llm: { settings: { model_name: 'pipeline-model', model_project_id: { toString } } },

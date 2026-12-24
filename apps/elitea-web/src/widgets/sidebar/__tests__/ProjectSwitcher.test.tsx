@@ -278,7 +278,7 @@ describe('ProjectSwitcher', () => {
     const trigger = screen.getByRole('button');
     await user.click(trigger);
     await user.click(screen.getByRole('option', { name: /Public/ }));
-    expect(onSelect).toHaveBeenCalledWith('11', 'Public');
+    expect(onSelect).toHaveBeenCalledWith('00000011-0000-4000-8001-000000000000', 'Public');
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
   });
@@ -296,7 +296,7 @@ describe('ProjectSwitcher', () => {
     await user.click(screen.getByRole('button'));
     screen.getByRole('option', { name: /Public/ }).focus();
     await user.keyboard('{Enter}');
-    expect(onSelect).toHaveBeenCalledWith('11', 'Public');
+    expect(onSelect).toHaveBeenCalledWith('00000011-0000-4000-8001-000000000000', 'Public');
   });
 
   /**

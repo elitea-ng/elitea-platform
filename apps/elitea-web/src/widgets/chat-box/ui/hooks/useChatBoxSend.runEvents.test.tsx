@@ -64,7 +64,7 @@ function harness(overrides: Partial<UseChatBoxSendParams> = {}, createWithLifecy
       setChatHistory: () => undefined,
       conversationUuid: CONVERSATION_UUID,
       projectId: '00000007-0000-4000-8001-000000000000',
-      projectIdString: '7',
+      projectIdString: '00000007-0000-4000-8001-000000000000',
       isAgentsPage: true,
       target: resolvedTarget(PIPELINE_PARTICIPANT),
       participants: [PIPELINE_PARTICIPANT],

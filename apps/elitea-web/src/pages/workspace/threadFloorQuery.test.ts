@@ -81,7 +81,7 @@ describe('threadFloorQuery (#1928)', () => {
 });
 
 describe('withVersion (#1926)', () => {
-  const unpinned = { addressed_to: [88], application_id: '00000006-0000-4000-8001-000000000000', version_id: '00000000-0000-4000-8001-000000000000', participant_id: 88 };
+  const unpinned = { addressed_to: [88], application_id: '00000006-0000-4000-8001-000000000000', version_id: null, participant_id: 88 };
 
   it('runs an unpinned agent on its default version', async () => {
     serveApplication(() => HttpResponse.json({ id: 6, name: 'Reviewer', versions: [{ id: 3, name: 'base' }] }));
@@ -93,7 +93,7 @@ describe('withVersion (#1926)', () => {
     await expect(withVersion('00000042-0000-4000-8001-000000000000', unpinned)).resolves.toEqual({ addressed_to: [88] });
     serveApplication(() => HttpResponse.json({ id: 6, name: 'Reviewer', versions: [] }));
     await expect(withVersion('00000042-0000-4000-8001-000000000000', unpinned)).resolves.toEqual({ addressed_to: [88] });
-    await expect(withVersion('00000042-0000-4000-8001-000000000000', { application_id: '00000006-0000-4000-8001-000000000000', version_id: '00000000-0000-4000-8001-000000000000', participant_id: 88 })).resolves.toEqual({});
+    await expect(withVersion('00000042-0000-4000-8001-000000000000', { application_id: '00000006-0000-4000-8001-000000000000', version_id: null, participant_id: 88 })).resolves.toEqual({});
   });
 
   it('leaves a pinned agent alone', async () => {

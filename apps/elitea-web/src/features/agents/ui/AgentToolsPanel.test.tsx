@@ -168,7 +168,7 @@ describe('AgentToolsPanel', () => {
     fireEvent.click(screen.getByTestId('agent-toolkit-delete-button'));
     fireEvent.click(await screen.findByRole('button', { name: 'Remove' }));
 
-    await waitFor(() => expect(body).toMatchObject({ entity_version_id: '00000100-0000-4000-8001-000000000000', entity_id: 42, entity_type: 'agent', has_relation: false }));
+    await waitFor(() => expect(body).toMatchObject({ entity_version_id: '00000100-0000-4000-8001-000000000000', entity_id: '00000042-0000-4000-8001-000000000000', entity_type: 'agent', has_relation: false }));
     // `toolkitId` is 77 (`tool_id`), NOT 5 (`id`) — see ATTACHED_TOOL's comment.
     expect(params).toMatchObject({ projectId: 'proj-1', toolkitId: '00000077-0000-4000-8001-000000000000' });
     await waitFor(() => expect(screen.queryByTestId('agent-toolkit-card')).not.toBeInTheDocument());
@@ -185,7 +185,7 @@ describe('AgentToolsPanel', () => {
     fireEvent.click(screen.getByTestId('agent-add-toolkit-button'));
     fireEvent.click(await screen.findByText('Jira'));
 
-    await waitFor(() => expect(body).toMatchObject({ entity_version_id: '00000100-0000-4000-8001-000000000000', entity_id: 42, has_relation: true }));
+    await waitFor(() => expect(body).toMatchObject({ entity_version_id: '00000100-0000-4000-8001-000000000000', entity_id: '00000042-0000-4000-8001-000000000000', has_relation: true }));
     expect(params).toMatchObject({ projectId: 'proj-1', toolkitId: 'tk-9' });
     // Without this the attach persisted but the panel kept showing the stale
     // list until a manual reload: `ApplicationTools` rendered `ToolMenu` with
@@ -211,7 +211,7 @@ describe('AgentToolsPanel', () => {
     await waitFor(() =>
       expect(body).toMatchObject({
         entity_version_id: '00000100-0000-4000-8001-000000000000',
-        entity_id: 42,
+        entity_id: '00000042-0000-4000-8001-000000000000',
         entity_type: 'agent',
         has_relation: true,
         selected_tools: ['create_issue', 'get_issue'],

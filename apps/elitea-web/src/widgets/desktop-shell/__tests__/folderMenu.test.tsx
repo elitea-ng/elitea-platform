@@ -61,7 +61,7 @@ describe('ProjectPickerSheet', () => {
     expect(screen.getAllByRole('menuitemradio')).toHaveLength(39);
     expect(screen.getByRole('menuitemradio', { name: 'Project 3' })).toHaveAttribute('aria-checked', 'true');
     await userEvent.setup().click(screen.getByRole('menuitemradio', { name: 'Project 40' }));
-    expect(onPick).toHaveBeenCalledWith(40);
+    expect(onPick).toHaveBeenCalledWith('00000040-0000-4000-8001-000000000000');
     expect(onClose).toHaveBeenCalled();
   });
 });

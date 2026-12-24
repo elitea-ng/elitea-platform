@@ -70,8 +70,8 @@ describe('createWorkspaceIpc', () => {
     const turn = { turn_id: 't1', events: [] };
     const invoke = vi.fn().mockResolvedValueOnce({ turns: [turn] }).mockResolvedValueOnce({ deleted: 1 });
     const ipc = createWorkspaceIpc(invoke, noListen);
-    expect(await ipc.threadHistory('w1', '42')).toEqual([turn]);
-    expect(await ipc.deleteThreadHistory('w1', '42')).toBe(1);
+    expect(await ipc.threadHistory('w1', '00000042-0000-4000-8001-000000000000')).toEqual([turn]);
+    expect(await ipc.deleteThreadHistory('w1', '00000042-0000-4000-8001-000000000000')).toBe(1);
     expect(invoke.mock.calls).toEqual([
       ['thread_history', { workspace_id: 'w1', conversation_id: '00000042-0000-4000-8001-000000000000' }],
       ['thread_history_delete', { workspace_id: 'w1', conversation_id: '00000042-0000-4000-8001-000000000000' }],
@@ -164,7 +164,7 @@ describe('createFakeWorkspaceIpc', () => {
 
     expect(await ipc.open()).toEqual(folder);
     await ipc.bindProject('w1', '00000005-0000-4000-8001-000000000000');
-    expect((await ipc.list())[0]?.project_id).toBe(5);
+    expect((await ipc.list())[0]?.project_id).toBe('00000005-0000-4000-8001-000000000000');
     await ipc.remove('w1');
     expect(await ipc.list()).toEqual([]);
 
@@ -182,19 +182,19 @@ describe('createFakeWorkspaceIpc', () => {
 
   it('keeps a history per thread, and forgets a removed workspace\'s', async () => {
     const ipc = createFakeWorkspaceIpc({ workspaces: [{ id: 'w1', path: '/a', name: 'a', project_id: '00000001-0000-4000-8001-000000000000', is_git: false }] });
-    expect(await ipc.threadHistory('w1', '42')).toEqual([]);
+    expect(await ipc.threadHistory('w1', '00000042-0000-4000-8001-000000000000')).toEqual([]);
     const turn = {
       turn_id: 't1', conversation_id: '00000042-0000-4000-8001-000000000000', conversation_uuid: null, prompt: 'hi', mentions: [], started_at: 1, finished_at: 2,
       events: [], changes: null, events_truncated: false, state: 'done' as const, live: false,
     };
-    ipc.setHistory('w1', '42', [turn]);
-    expect(await ipc.threadHistory('w1', '42')).toEqual([turn]);
+    ipc.setHistory('w1', '00000042-0000-4000-8001-000000000000', [turn]);
+    expect(await ipc.threadHistory('w1', '00000042-0000-4000-8001-000000000000')).toEqual([turn]);
     expect(await ipc.threadHistory('w1', '43')).toEqual([]);
     await ipc.remove('w1');
-    expect(await ipc.threadHistory('w1', '42')).toEqual([]);
-    ipc.setHistory('w1', '42', [turn]);
-    expect(await ipc.deleteThreadHistory('w1', '42')).toBe(1);
-    expect(await ipc.threadHistory('w1', '42')).toEqual([]);
+    expect(await ipc.threadHistory('w1', '00000042-0000-4000-8001-000000000000')).toEqual([]);
+    ipc.setHistory('w1', '00000042-0000-4000-8001-000000000000', [turn]);
+    expect(await ipc.deleteThreadHistory('w1', '00000042-0000-4000-8001-000000000000')).toBe(1);
+    expect(await ipc.threadHistory('w1', '00000042-0000-4000-8001-000000000000')).toEqual([]);
   });
 
   it('delivers emitted events to subscribers until they unsubscribe', async () => {

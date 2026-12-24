@@ -31,7 +31,7 @@ beforeEach(() => {
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); resetConfigForTests(); });
 
-function node(value: unknown = first, scopeKey = 'conversation-1', projectId: string | undefined = '7') {
+function node(value: unknown = first, scopeKey = 'conversation-1', projectId: string | undefined = '00000007-0000-4000-8001-000000000000') {
   return <CodeDebugArtifact value={value} projectId={projectId} scopeKey={scopeKey} />;
 }
 

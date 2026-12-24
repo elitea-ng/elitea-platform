@@ -47,7 +47,7 @@ describe('clearBaseUrlPrefix', () => {
 describe('replacePathParams', () => {
   it('replaces :key tokens with the corresponding param value', () => {
     expect(replacePathParams('/projects/:projectId/agents/:agentId', { projectId: '00000001-0000-4000-8001-000000000000', agentId: '00000002-0000-4000-8001-000000000000' })).toBe(
-      '/projects/1/agents/2',
+      '/projects/00000001-0000-4000-8001-000000000000/agents/00000002-0000-4000-8001-000000000000',
     );
   });
 
@@ -56,7 +56,7 @@ describe('replacePathParams', () => {
   });
 
   it('leaves unmatched :key tokens untouched', () => {
-    expect(replacePathParams('/a/:missing', { other: '1' })).toBe('/a/:missing');
+    expect(replacePathParams('/a/:missing', { other: '00000001-0000-4000-8001-000000000000' })).toBe('/a/:missing');
   });
 
   it(
@@ -70,23 +70,23 @@ describe('replacePathParams', () => {
 
 describe('replaceVersionInPath', () => {
   it('replaces the id/currentVersion segment with id/newVersion', () => {
-    expect(replaceVersionInPath('v2', '/agents/00000123-0000-4000-8001-000000000000/v1/detail', 'v1', '123')).toBe('/agents/00000123-0000-4000-8001-000000000000/v2/detail');
+    expect(replaceVersionInPath('v2', '/agents/00000123-0000-4000-8001-000000000000/v1/detail', 'v1', '00000123-0000-4000-8001-000000000000')).toBe('/agents/00000123-0000-4000-8001-000000000000/v2/detail');
   });
 
   it('URL-encodes the new version name', () => {
-    expect(replaceVersionInPath('v 2', '/agents/00000123-0000-4000-8001-000000000000/v1', 'v1', '123')).toBe('/agents/00000123-0000-4000-8001-000000000000/v%202');
+    expect(replaceVersionInPath('v 2', '/agents/00000123-0000-4000-8001-000000000000/v1', 'v1', '00000123-0000-4000-8001-000000000000')).toBe('/agents/00000123-0000-4000-8001-000000000000/v%202');
   });
 
   it('appends the new version when the current-version segment is absent and a name is given', () => {
-    expect(replaceVersionInPath('v2', '/agents/00000123-0000-4000-8001-000000000000', '', '123')).toBe('/agents/00000123-0000-4000-8001-000000000000/v2');
+    expect(replaceVersionInPath('v2', '/agents/00000123-0000-4000-8001-000000000000', '', '00000123-0000-4000-8001-000000000000')).toBe('/agents/00000123-0000-4000-8001-000000000000/v2');
   });
 
   it('returns pathname unchanged when neither the segment nor a new name is present', () => {
-    expect(replaceVersionInPath('', '/agents/00000123-0000-4000-8001-000000000000', '', '123')).toBe('/agents/00000123-0000-4000-8001-000000000000');
+    expect(replaceVersionInPath('', '/agents/00000123-0000-4000-8001-000000000000', '', '00000123-0000-4000-8001-000000000000')).toBe('/agents/00000123-0000-4000-8001-000000000000');
   });
 
   it('returns pathname unchanged when currentVersion is set but the segment is not found', () => {
-    expect(replaceVersionInPath('v2', '/agents/00000999-0000-4000-8001-000000000000/v1', 'v1', '123')).toBe('/agents/00000999-0000-4000-8001-000000000000/v1/v2');
+    expect(replaceVersionInPath('v2', '/agents/00000999-0000-4000-8001-000000000000/v1', 'v1', '00000123-0000-4000-8001-000000000000')).toBe('/agents/00000999-0000-4000-8001-000000000000/v1/v2');
   });
 });
 
@@ -102,6 +102,6 @@ describe('DEFAULT_ENTITY_TAB / PROJECT_ID_URL_PREFIX', () => {
       tab: DEFAULT_ENTITY_TAB,
       agentId: 'a1',
     });
-    expect(path).toBe('/42/agents/all/a1');
+    expect(path).toBe('/00000042-0000-4000-8001-000000000000/agents/all/a1');
   });
 });

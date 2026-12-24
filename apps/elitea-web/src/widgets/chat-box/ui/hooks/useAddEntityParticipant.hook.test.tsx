@@ -27,7 +27,7 @@ const BASE = '/api/v2';
 const AGENT_LIST_ROW = {
   // Ids are strings on this wire: "Numeric id serialized as string"
   // (`shared/api/generated/model/applicationVersionDetail.zod.ts:54`).
-  id: '12',
+  id: '00000012-0000-4000-8001-000000000000',
   project_id: '00000002-0000-4000-8001-000000000000',
   name: 'RustProbe',
   agent_type: 'openai',
@@ -52,17 +52,17 @@ beforeEach(() => {
   server.use(
     // The DETAIL endpoint — the only place a version comes from.
     http.get(`${BASE}/elitea_core/application/prompt_lib/00000002-0000-4000-8001-000000000000/00000012-0000-4000-8001-000000000000`, () => HttpResponse.json({
-      id: '12',
+      id: '00000012-0000-4000-8001-000000000000',
       project_id: '00000002-0000-4000-8001-000000000000',
       name: 'RustProbe',
       agent_type: 'openai',
-      version_details: { id: '34', name: 'latest' },
-      versions: [{ id: '33', name: 'v1' }, { id: '34', name: 'latest' }],
+      version_details: { id: '00000034-0000-4000-8001-000000000000', name: 'latest' },
+      versions: [{ id: '33', name: 'v1' }, { id: '00000034-0000-4000-8001-000000000000', name: 'latest' }],
     })),
     http.post(`${BASE}/elitea_core/participants/prompt_lib/00000002-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, async ({ request }) => {
       addedBodies.push(await request.json());
       return HttpResponse.json([
-        { id: 101, entity_name: 'application', entity_meta: { id: '12', project_id: '00000002-0000-4000-8001-000000000000', name: 'RustProbe' }, entity_settings: { version_id: '00000034-0000-4000-8001-000000000000' } },
+        { id: 101, entity_name: 'application', entity_meta: { id: '00000012-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000', name: 'RustProbe' }, entity_settings: { version_id: '00000034-0000-4000-8001-000000000000' } },
       ]);
     }),
     http.get(`${BASE}/elitea_core/conversation/prompt_lib/00000002-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: '00000077-0000-4000-8001-000000000000', name: 'New Chat', participants: [] })),
@@ -95,8 +95,8 @@ describe('useAddEntityParticipant on a chat with no conversation', () => {
     // resolver's join finds no row and every turn answers 422.
     const [posted] = addedBodies as { entity_name: string; entity_meta: Record<string, unknown>; entity_settings: Record<string, unknown> }[][];
     expect(posted?.[0]?.entity_name).toBe('application');
-    expect(posted?.[0]?.entity_meta['id']).toBe('12');
-    expect(posted?.[0]?.entity_settings['version_id']).toBe('34');
+    expect(posted?.[0]?.entity_meta['id']).toBe('00000012-0000-4000-8001-000000000000');
+    expect(posted?.[0]?.entity_settings['version_id']).toBe('00000034-0000-4000-8001-000000000000');
     await waitFor(() => { expect(onConversationCreated).toHaveBeenCalledWith({ id: '00000077-0000-4000-8001-000000000000', uuid: 'u-77', activeParticipantId: '101' }); });
     expect(onChangeParticipant.mock.calls[0]?.[0]).toMatchObject({ id: '101', entityName: 'application' });
   });
@@ -181,7 +181,7 @@ describe('useAddEntityParticipant: share history from (issue 1669)', () => {
     const deleted = vi.fn();
     server.use(http.delete(`${BASE}/elitea_core/participant/*`, () => { deleted(); return new HttpResponse(null, { status: 204 }); }));
     const onChangeParticipant = vi.fn();
-    const joined = { id: '41', entityName: 'application' as const, entityMeta: { id: '12', projectId: '00000002-0000-4000-8001-000000000000' }, entitySettings: {} };
+    const joined = { id: '41', entityName: 'application' as const, entityMeta: { id: '00000012-0000-4000-8001-000000000000', projectId: '00000002-0000-4000-8001-000000000000' }, entitySettings: {} };
     const { result, rerender } = renderHook((props: { readonly participants: readonly (typeof joined)[] }) => useAddEntityParticipant({
       projectId: '00000002-0000-4000-8001-000000000000',
       conversationId: '00000077-0000-4000-8001-000000000000',
@@ -239,15 +239,15 @@ describe('an agent created from a draft chat (issues 3361, 3395)', () => {
     // The created agent as the editor hands it over: it already carries its version, so no detail read is needed.
     let delivered = false;
     act(() => {
-      delivered = channel.deliver({ participantType: 'application', id: '12', name: 'RustProbe', project_id: '00000002-0000-4000-8001-000000000000', version_details: { id: '34' } });
+      delivered = channel.deliver({ participantType: 'application', id: '00000012-0000-4000-8001-000000000000', name: 'RustProbe', project_id: '00000002-0000-4000-8001-000000000000', version_details: { id: '00000034-0000-4000-8001-000000000000' } });
     });
 
     expect(delivered).toBe(true);
     await waitFor(() => { expect(addedBodies).toHaveLength(1); });
     expect(createConversation).toHaveBeenCalledTimes(1);
     const [posted] = addedBodies as { entity_meta: Record<string, unknown>; entity_settings: Record<string, unknown> }[][];
-    expect(posted?.[0]?.entity_meta['id']).toBe('12');
-    expect(posted?.[0]?.entity_settings['version_id']).toBe('34');
+    expect(posted?.[0]?.entity_meta['id']).toBe('00000012-0000-4000-8001-000000000000');
+    expect(posted?.[0]?.entity_settings['version_id']).toBe('00000034-0000-4000-8001-000000000000');
     await waitFor(() => { expect(onConversationCreated).toHaveBeenCalledWith({ id: '00000077-0000-4000-8001-000000000000', uuid: 'u-77', activeParticipantId: '101' }); });
     expect(onChangeParticipant.mock.calls[0]?.[0]).toMatchObject({ id: '101', entityName: 'application' });
   });
@@ -266,7 +266,7 @@ describe('an agent created from a draft chat (issues 3361, 3395)', () => {
       createdParticipants: channel,
     }), { wrapper: createWrapper() });
 
-    act(() => { channel.deliver({ participantType: 'application', id: '12', name: 'RustProbe', project_id: '00000002-0000-4000-8001-000000000000', version_details: { id: '34' } }); });
+    act(() => { channel.deliver({ participantType: 'application', id: '00000012-0000-4000-8001-000000000000', name: 'RustProbe', project_id: '00000002-0000-4000-8001-000000000000', version_details: { id: '00000034-0000-4000-8001-000000000000' } }); });
     expect(result.current.shareHistory.open).toBe(true);
     expect(addedBodies).toHaveLength(0);
 
@@ -285,7 +285,7 @@ describe('an agent created from a draft chat (issues 3361, 3395)', () => {
       createdParticipants: channel,
     }), { wrapper: createWrapper() });
     unmount();
-    expect(channel.deliver({ participantType: 'application', id: '12', project_id: '00000002-0000-4000-8001-000000000000' })).toBe(false);
+    expect(channel.deliver({ participantType: 'application', id: '00000012-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000' })).toBe(false);
   });
 
   it('says so when the created entity cannot be attached', async () => {
@@ -299,7 +299,7 @@ describe('an agent created from a draft chat (issues 3361, 3395)', () => {
       createConversation,
       createdParticipants: channel,
     }), { wrapper: createWrapper() });
-    act(() => { channel.deliver({ participantType: 'application', id: '12', project_id: '00000002-0000-4000-8001-000000000000', version_details: { id: '34' } }); });
+    act(() => { channel.deliver({ participantType: 'application', id: '00000012-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000', version_details: { id: '00000034-0000-4000-8001-000000000000' } }); });
     await waitFor(() => { expect(result.current.selectionError.message).toMatch(/could not be added/); });
     act(() => { result.current.selectionError.onDismiss(); });
     expect(result.current.selectionError.message).toBeUndefined();

@@ -31,7 +31,7 @@ describe('deriveAssistantPageContext', () => {
   it('reads a GUID segment as the entity id, as it reads a number', () => {
     const guid = '3f2c9e0a-1b2c-4d3e-8f4a-5b6c7d8e9f01';
     expect(deriveAssistantPageContext(`/agents/configuration/${guid}`).current_entity_id).toBe(guid);
-    expect(deriveAssistantPageContext('/agents/configuration/00000042-0000-4000-8001-000000000000').current_entity_id).toBe(42);
+    expect(deriveAssistantPageContext('/agents/configuration/00000042-0000-4000-8001-000000000000').current_entity_id).toBe('00000042-0000-4000-8001-000000000000');
   });
 
   it('reports the entity from the LAST numeric segment, not the one after the kind', () => {
@@ -49,7 +49,7 @@ describe('deriveAssistantPageContext', () => {
     // the entity id, which is WRONG-ish and deliberate: the alternative is a
     // per-route table this widget would have to keep in step with the router.
     // The agent is still named by `current_page`, which carries the whole path.
-    expect(context.current_entity_id).toBe(7);
+    expect(context.current_entity_id).toBe('00000007-0000-4000-8001-000000000000');
   });
 
   it('reports NO entity on a listing', () => {
@@ -110,12 +110,12 @@ describe('useAssistantContext', () => {
   it('sends a GUID project id as it is, and digit text as a number', async () => {
     const guid = '3f2c9e0a-1b2c-4d3e-8f4a-5b6c7d8e9f01';
     const withGuid = renderHook(() => useAssistantContext({ id: guid }), { wrapper: wrapperAt('/agents') });
-    const withText = renderHook(() => useAssistantContext({ id: '7' }), { wrapper: wrapperAt('/agents') });
+    const withText = renderHook(() => useAssistantContext({ id: '00000007-0000-4000-8001-000000000000' }), { wrapper: wrapperAt('/agents') });
 
     await waitFor(() => {
       expect(withGuid.result.current.project_id).toBe(guid);
     });
-    expect(withText.result.current.project_id).toBe(7);
+    expect(withText.result.current.project_id).toBe('00000007-0000-4000-8001-000000000000');
   });
 
   it('omits the project id when it is not set', async () => {

@@ -90,8 +90,8 @@ afterEach(() => {
 
 describe('Local work thread activity', () => {
   it('follows the host turn: running, then needs you (counted on the folder), then unread off screen, read when opened', async () => {
-    recordThread('w1', { id: '77', title: 'fix the build', updatedAt: 1 });
-    recordThread('w1', { id: '78', title: 'quick overview', updatedAt: 2 });
+    recordThread('w1', { id: '00000077-0000-4000-8001-000000000000', title: 'fix the build', updatedAt: 1 });
+    recordThread('w1', { id: '00000078-0000-4000-8001-000000000000', title: 'quick overview', updatedAt: 2 });
     const user = userEvent.setup();
     const { ipc, router } = mount('/workspaces/w1?conversation=78');
     await threadRow('fix the build');
@@ -123,9 +123,9 @@ describe('Local work thread activity', () => {
 
     // Opening 77 reads it.
     await user.click(within(await threadRow('fix the build')).getAllByRole('button')[0] as HTMLElement);
-    await waitFor(() => expect(router.state.location.search).toEqual({ conversation: '77' }));
+    await waitFor(() => expect(router.state.location.search).toEqual({ conversation: '00000077-0000-4000-8001-000000000000' }));
     await waitFor(async () => expect(glyphOf(await threadRow('fix the build'))).toBe('done'));
-    expect(useLocalThreadMarks.getState().marks['77']?.unread).toBe(false);
+    expect(useLocalThreadMarks.getState().marks['00000077-0000-4000-8001-000000000000']?.unread).toBe(false);
   });
 
   it('shows the server state of a thread copied to the cloud, from the project stream', async () => {
@@ -144,7 +144,7 @@ describe('Local work thread activity', () => {
 
 describe('the folder count and the marks', () => {
   it('counts a collapsed folder\'s threads that need the person from the feed, without its thread list', async () => {
-    recordThread('w1', { id: '77', title: 'fix the build', updatedAt: 1 });
+    recordThread('w1', { id: '00000077-0000-4000-8001-000000000000', title: 'fix the build', updatedAt: 1 });
     const user = userEvent.setup();
     const { ipc } = mount('/workspaces');
     await threadRow('fix the build');
@@ -181,9 +181,9 @@ describe('localThreadActivity', () => {
   const turn: TrackedTurn = { turnId: 't', workspaceId: 'w1', workspaceName: 'app', conversationId: '00000005-0000-4000-8001-000000000000', phase: 'running', startedAt: 1, tool: null, steps: 0, approvals: [], commit: 'none', finished: false, changedFiles: 0 };
 
   it('reads running, needs you, and the unread mark', () => {
-    expect(localThreadActivity('5', undefined, { t: turn }, {}, undefined).state).toBe('running');
-    expect(localThreadActivity('5', undefined, { t: { ...turn, approvals: [{ requestId: 'r', tool: 'x', title: 'x' }] } }, {}, undefined).state).toBe('needs_you');
-    const done = localThreadActivity('5', undefined, { t: { ...turn, finished: true } }, {}, { finishedAt: 10, unread: true });
+    expect(localThreadActivity('00000005-0000-4000-8001-000000000000', undefined, { t: turn }, {}, undefined).state).toBe('running');
+    expect(localThreadActivity('00000005-0000-4000-8001-000000000000', undefined, { t: { ...turn, approvals: [{ requestId: 'r', tool: 'x', title: 'x' }] } }, {}, undefined).state).toBe('needs_you');
+    const done = localThreadActivity('00000005-0000-4000-8001-000000000000', undefined, { t: { ...turn, finished: true } }, {}, { finishedAt: 10, unread: true });
     expect(done).toMatchObject({ state: 'idle', unread: true, lastActivityAt: new Date(10).toISOString() });
     expect(localThreadActivity('6', undefined, { t: turn }, {}, undefined)).toMatchObject({ state: 'idle', unread: false });
   });

@@ -22,7 +22,7 @@ describe('safeReturnHref (issue 3480)', () => {
 
 describe('withNewSkillId', () => {
   it('adds the new skill id and keeps the other params', () => {
-    expect(withNewSkillId('/agents/all/00000005-0000-4000-8001-000000000000?view=x', '00000042-0000-4000-8001-000000000000')).toBe('/agents/all/00000005-0000-4000-8001-000000000000?view=x&newSkillId=42');
+    expect(withNewSkillId('/agents/all/00000005-0000-4000-8001-000000000000?view=x', '00000042-0000-4000-8001-000000000000')).toBe('/agents/all/00000005-0000-4000-8001-000000000000?view=x&newSkillId=00000042-0000-4000-8001-000000000000');
   });
 });
 

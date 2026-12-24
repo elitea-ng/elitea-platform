@@ -72,7 +72,7 @@ describe('the Audit Trail link', () => {
   it('carries the project and the window without a trace, and no project for the platform', () => {
     const project = auditLinkFilters(auditTrailHref({ project_id: '00000007-0000-4000-8001-000000000000', time: at, correlation: { trace_id: null } }).split('?')[1]!);
     expect(project).toMatchObject({ traceId: null, projectId: '00000007-0000-4000-8001-000000000000' });
-    const platform = auditLinkFilters(auditTrailHref({ project_id: '00000000-0000-4000-8001-000000000000', time: at, correlation: { trace_id: null } }).split('?')[1]!);
+    const platform = auditLinkFilters(auditTrailHref({ project_id: null, time: at, correlation: { trace_id: null } }).split('?')[1]!);
     expect(platform).toMatchObject({ traceId: null, projectId: '' });
     expect(platform.dateFrom).not.toBeNull();
   });

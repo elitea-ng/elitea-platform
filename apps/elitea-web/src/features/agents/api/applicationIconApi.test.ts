@@ -28,7 +28,7 @@ describe('applicationIconApi', () => {
     let seenType = '';
     let seenBody = '';
     server.use(
-      http.post(`${BASE}/elitea_core/upload_icon/prompt_lib/00000007-0000-4000-8001-000000000000/00000000-0000-4000-8001-000000000000`, async ({ request }) => {
+      http.post(`${BASE}/elitea_core/upload_icon/prompt_lib/00000007-0000-4000-8001-000000000000/00000000-0000-0000-0000-000000000000`, async ({ request }) => {
         seenType = request.headers.get('content-type') ?? '';
         seenBody = await request.text();
         return HttpResponse.json({
@@ -48,7 +48,7 @@ describe('applicationIconApi', () => {
 
   it('uploadApplicationIconFile returns null on the "no file" fast path', async () => {
     server.use(
-      http.post(`${BASE}/elitea_core/upload_icon/prompt_lib/00000007-0000-4000-8001-000000000000/00000000-0000-4000-8001-000000000000`, () => HttpResponse.json({ ok: true, url: '' })),
+      http.post(`${BASE}/elitea_core/upload_icon/prompt_lib/00000007-0000-4000-8001-000000000000/00000000-0000-0000-0000-000000000000`, () => HttpResponse.json({ ok: true, url: '' })),
     );
 
     const meta = await uploadApplicationIconFile('00000007-0000-4000-8001-000000000000', { file: new File([], 'empty.png') });

@@ -51,7 +51,7 @@ function mount(targetParticipant: Record<string, unknown>, participants: readonl
       setChatHistory: () => undefined,
       conversationUuid: CONVERSATION,
       projectId: '00000007-0000-4000-8001-000000000000',
-      projectIdString: '7',
+      projectIdString: '00000007-0000-4000-8001-000000000000',
       target: resolvedTarget(targetParticipant),
       participants,
       unattended: () => GRANT,
@@ -132,22 +132,22 @@ describe('useChatBoxSend pipeline unattended guard', () => {
         if (params['appId'] === '246') {
           return HttpResponse.json({
             id: 246,
-            versions: [{ id: '346', name: 'base' }],
-            version_details: { id: '346', agent_type: 'pipeline' },
+            versions: [{ id: '00000346-0000-4000-8001-000000000000', name: 'base' }],
+            version_details: { id: '00000346-0000-4000-8001-000000000000', agent_type: 'pipeline' },
           });
         }
         if (params['appId'] === '247') {
           return HttpResponse.json({
             id: 247,
-            versions: [{ id: '347', name: 'base' }],
-            version_details: { id: '347', agent_type: 'agent' },
+            versions: [{ id: '00000347-0000-4000-8001-000000000000', name: 'base' }],
+            version_details: { id: '00000347-0000-4000-8001-000000000000', agent_type: 'agent' },
           });
         }
         if (params['appId'] === '248') {
           return HttpResponse.json({
             id: 248,
-            versions: [{ id: '348', name: 'base' }],
-            version_details: { id: '348' },
+            versions: [{ id: '00000348-0000-4000-8001-000000000000', name: 'base' }],
+            version_details: { id: '00000348-0000-4000-8001-000000000000' },
           });
         }
         return HttpResponse.json({ error: 'unavailable' }, { status: 500 });

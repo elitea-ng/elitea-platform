@@ -20,21 +20,21 @@ function spyClient(): { client: QueryClient; keys: () => unknown[] } {
 describe('invalidateBuilderFrame', () => {
   it('refreshes the applications list when an agent was written', () => {
     const { client, keys } = spyClient();
-    expect(invalidateBuilderFrame(client, '00000005-0000-4000-8001-000000000000', toolEnd('builder_apply', { entity_type: 'agent', entity_id: 9, name: 'A', op: 'create' }))).toBe(true);
+    expect(invalidateBuilderFrame(client, '00000005-0000-4000-8001-000000000000', toolEnd('builder_apply', { entity_type: 'agent', entity_id: '00000009-0000-4000-8001-000000000000', name: 'A', op: 'create' }))).toBe(true);
     expect(keys()).toEqual([getListApplicationsQueryKey('00000005-0000-4000-8001-000000000000')]);
   });
 
   // #3937: the worker's own shape, `{"output": "<the tool's JSON text>"}`, read as "names no entity" and refreshed nothing.
   it('refreshes the applications list from the result as the worker streams it', () => {
     const { client, keys } = spyClient();
-    const body = JSON.stringify({ id: 9, entity_type: 'agent', entity_id: 9, name: 'A', op: 'create' });
+    const body = JSON.stringify({ id: 9, entity_type: 'agent', entity_id: '00000009-0000-4000-8001-000000000000', name: 'A', op: 'create' });
     expect(invalidateBuilderFrame(client, '00000005-0000-4000-8001-000000000000', toolEnd('builder_apply', JSON.stringify({ output: body })))).toBe(true);
     expect(keys()).toEqual([getListApplicationsQueryKey('00000005-0000-4000-8001-000000000000')]);
   });
 
   it('refreshes the applications list for a pipeline and the skills list for a skill', () => {
     const pipeline = spyClient();
-    invalidateBuilderFrame(pipeline.client, '00000005-0000-4000-8001-000000000000', toolEnd('builder_apply', { entity_type: 'pipeline', entity_id: 9 }));
+    invalidateBuilderFrame(pipeline.client, '00000005-0000-4000-8001-000000000000', toolEnd('builder_apply', { entity_type: 'pipeline', entity_id: '00000009-0000-4000-8001-000000000000' }));
     expect(pipeline.keys()).toEqual([getListApplicationsQueryKey('00000005-0000-4000-8001-000000000000')]);
     const skill = spyClient();
     invalidateBuilderFrame(skill.client, '00000005-0000-4000-8001-000000000000', toolEnd('create_or_update_skill', 'Created Skill: [S](/app/skills/all/3).'));

@@ -18,7 +18,7 @@ import {
 } from './ChatBox.helpers';
 import { switchToModel } from './switchToModel';
 
-const PARTICIPANT: Participant = { id: '1', entityName: 'application' };
+const PARTICIPANT: Participant = { id: '00000001-0000-4000-8001-000000000000', entityName: 'application' };
 
 function baseParams() {
   return {
@@ -99,7 +99,7 @@ describe('buildUserParticipant', () => {
 
 describe('pickIdAndUuid', () => {
   it('picks both when present', () => {
-    expect(pickIdAndUuid({ id: '00000042-0000-4000-8001-000000000000', uuid: 'abc' })).toEqual({ id: 42, uuid: 'abc' });
+    expect(pickIdAndUuid({ id: '00000042-0000-4000-8001-000000000000', uuid: 'abc' })).toEqual({ id: '00000042-0000-4000-8001-000000000000', uuid: 'abc' });
   });
 
   it('omits undefined fields', () => {
@@ -130,7 +130,7 @@ describe('optField', () => {
 describe('toParticipant publication state (#972)', () => {
   it('carries the server’s withdrawn answer and the raw status', () => {
     const p = toParticipant({
-      id: '1',
+      id: '00000001-0000-4000-8001-000000000000',
       entity_name: 'application',
       meta: { name: 'Support', version_withdrawn: true, version_status: 'draft' },
     });
@@ -140,7 +140,7 @@ describe('toParticipant publication state (#972)', () => {
 
   it('carries an explicit “not withdrawn” as false, not as absent', () => {
     const p = toParticipant({
-      id: '1',
+      id: '00000001-0000-4000-8001-000000000000',
       entity_name: 'application',
       meta: { version_withdrawn: false, version_status: 'published' },
     });
@@ -154,7 +154,7 @@ describe('toParticipant publication state (#972)', () => {
    * about a version that does not exist.
    */
   it('leaves an unresolved version undefined rather than false', () => {
-    const p = toParticipant({ id: '1', entity_name: 'application', meta: { name: 'Support' } });
+    const p = toParticipant({ id: '00000001-0000-4000-8001-000000000000', entity_name: 'application', meta: { name: 'Support' } });
     expect(p?.meta?.versionWithdrawn).toBeUndefined();
     expect(p?.meta && 'versionWithdrawn' in p.meta).toBe(false);
   });
@@ -167,7 +167,7 @@ describe('toParticipant', () => {
   });
 
   it('normalizes a valid wire participant', () => {
-    expect(toParticipant({ id: '1', entity_name: 'user' })).toEqual({ id: '1', entityName: 'user' });
+    expect(toParticipant({ id: '00000001-0000-4000-8001-000000000000', entity_name: 'user' })).toEqual({ id: '00000001-0000-4000-8001-000000000000', entityName: 'user' });
   });
 
   it('coerces numeric id to string', () => {
@@ -175,12 +175,12 @@ describe('toParticipant', () => {
   });
 
   it('defaults unknown entity_name to dummy', () => {
-    expect(toParticipant({ id: '1', entity_name: 'unknown' })?.entityName).toBe('dummy');
+    expect(toParticipant({ id: '00000001-0000-4000-8001-000000000000', entity_name: 'unknown' })?.entityName).toBe('dummy');
   });
 
   it('builds entityMeta/meta/entitySettings', () => {
     const result = toParticipant({
-      id: '1', entity_name: 'toolkit',
+      id: '00000001-0000-4000-8001-000000000000', entity_name: 'toolkit',
       entity_meta: { id: 'em', name: 'Tool', project_id: 'p1' },
       meta: { id: 'm1', user_name: 'usr', user_avatar: 'av', is_container: true, mcp: true },
       entity_settings: {
@@ -188,12 +188,12 @@ describe('toParticipant', () => {
       },
     });
     expect(result).toEqual({
-      id: '1',
+      id: '00000001-0000-4000-8001-000000000000',
       entityName: 'toolkit',
       entityMeta: { id: 'em', name: 'Tool', projectId: 'p1' },
       meta: { id: 'm1', userName: 'usr', userAvatar: 'av', isContainer: true, mcp: true },
       entitySettings: {
-        versionId: 'v2', toolkitType: 'mcp', variables: [1], agentType: 'pipeline', mcpServerUrl: 'https://mcp.example',
+        versionId: 'v2', toolkitType: 'mcp', variables: ['00000001-0000-4000-8001-000000000000'], agentType: 'pipeline', mcpServerUrl: 'https://mcp.example',
       },
     });
   });
@@ -205,7 +205,7 @@ describe('toParticipants', () => {
   });
 
   it('filters invalid entries', () => {
-    expect(toParticipants([{ id: '1', entity_name: 'user' }, null, {}])).toHaveLength(1);
+    expect(toParticipants([{ id: '00000001-0000-4000-8001-000000000000', entity_name: 'user' }, null, {}])).toHaveLength(1);
   });
 });
 
@@ -223,7 +223,7 @@ describe('buildTtsProps', () => {
     const result = buildTtsProps({
       onAutoSpeak: () => {}, speakingMessageId: 42, speakingSegments: [], spokenRange: { start: 0, end: 5 },
     });
-    expect(result.speakingMessageId).toBe('42');
+    expect(result.speakingMessageId).toBe('00000042-0000-4000-8001-000000000000');
   });
 
   /* issue 974: `autoSpeak` carries SPEAKING MODE to the answers. It was a hardcoded
@@ -381,8 +381,8 @@ describe('flattenChatBoxProps', () => {
 describe('deriveChatBoxIds', () => {
   it('extracts from activeConversation', () => {
     const r = deriveChatBoxIds({ id: '00000001-0000-4000-8001-000000000000', uuid: 'u', isSending: true }, '00000042-0000-4000-8001-000000000000');
-    expect(r.conversationId).toBe(1);
-    expect(r.projectIdString).toBe('42');
+    expect(r.conversationId).toBe('00000001-0000-4000-8001-000000000000');
+    expect(r.projectIdString).toBe('00000042-0000-4000-8001-000000000000');
     expect(r.isConversationSending).toBe(true);
   });
 

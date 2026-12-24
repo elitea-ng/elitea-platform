@@ -54,7 +54,7 @@ beforeEach(() => {
   server.use(
     http.get('*/elitea_core/application/prompt_lib/00000002-0000-4000-8001-000000000000/:id', ({ params }) => {
       const isPipeline = params['id'] === '144';
-      const versionId = isPipeline ? '165' : '164';
+      const versionId = isPipeline ? '00000165-0000-4000-8001-000000000000' : '00000164-0000-4000-8001-000000000000';
       return HttpResponse.json({
         id: Number(params['id']),
         name: isPipeline ? 'ETL Pipeline' : 'Classic Agent',
@@ -117,7 +117,7 @@ function renderChat(participant: Record<string, unknown>) {
   const router = createRouter({
     routeTree: createRootRoute({ component: Root }),
     history: createMemoryHistory({ initialEntries: ['/'] }),
-    context: { auth: { getSelectedProjectId: () => '2' } },
+    context: { auth: { getSelectedProjectId: () => '00000002-0000-4000-8001-000000000000' } },
   });
   return render(<RouterProvider router={router} />);
 }
@@ -192,9 +192,9 @@ it('fails closed during cold-open load for an application lacking entity_setting
       return HttpResponse.json({
         id: 244,
         name: currentType === 'pipeline' ? 'Delayed Pipeline' : 'Delayed Agent',
-        versions: [{ id: '265', name: 'base' }],
+        versions: [{ id: '00000265-0000-4000-8001-000000000000', name: 'base' }],
         version_details: {
-          id: '265',
+          id: '00000265-0000-4000-8001-000000000000',
           agent_type: currentType,
           meta: { internal_tools: [] },
           tools: [],

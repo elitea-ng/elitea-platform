@@ -129,7 +129,7 @@ describe('ActivityIsland', () => {
     await waitFor(() => expect(island).toHaveAttribute('data-kind', 'approval'));
     await userEvent.setup().click(island);
     await waitFor(() => expect(router.state.location.pathname).toBe('/workspaces/w1'));
-    expect(router.state.location.search).toEqual({ conversation: '77' });
+    expect(router.state.location.search).toEqual({ conversation: '00000077-0000-4000-8001-000000000000' });
   });
 
   it('announces the state, not the ticking timer', async () => {

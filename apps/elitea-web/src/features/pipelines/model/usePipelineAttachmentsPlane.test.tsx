@@ -159,7 +159,7 @@ describe('usePipelineAttachmentsPlane', () => {
 
     const ok = await act(() => probe.plane().apply('00000042-0000-4000-8001-000000000000', '00000001-0000-4000-8001-000000000000'));
     expect(ok).toBe(true);
-    expect(patches).toEqual([expect.objectContaining({ entity_id: 42, entity_version_id: '00000001-0000-4000-8001-000000000000', has_relation: true })]);
+    expect(patches).toEqual([expect.objectContaining({ entity_id: '00000042-0000-4000-8001-000000000000', entity_version_id: '00000001-0000-4000-8001-000000000000', has_relation: true })]);
     await waitFor(() => expect(probe.plane().isDirty).toBe(false));
     // Nothing left to narrow: the second half issues no request.
     expect(await act(() => probe.plane().settle('00000042-0000-4000-8001-000000000000', '00000001-0000-4000-8001-000000000000'))).toBe(true);

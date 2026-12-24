@@ -45,7 +45,7 @@ describe('listWikiConversations', () => {
     // is silent: the list simply comes back with the wrong rows in it.
     expect(seen?.get('source')).toBe('deepwiki');
     expect(seen?.get('entity_name')).toBe('toolkit');
-    expect(seen?.get('entity_meta_id')).toBe('42');
+    expect(seen?.get('entity_meta_id')).toBe('00000042-0000-4000-8001-000000000000');
     // Without this the listing excludes every wiki chat, because they are
     // filed hidden so they do not surface in the ordinary chat list.
     expect(seen?.get('hidden')).toBe('only');
@@ -69,7 +69,7 @@ describe('listWikiConversations', () => {
 
     const conversations = await listWikiConversations('00000007-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000');
     expect(conversations).toEqual([
-      { id: '11', name: 'earlier', updatedAt: undefined, chatKey: 'chat-1' },
+      { id: '00000011-0000-4000-8001-000000000000', name: 'earlier', updatedAt: undefined, chatKey: 'chat-1' },
     ]);
   });
 
@@ -98,7 +98,7 @@ describe('loadWikiTranscript', () => {
       ),
     );
 
-    await loadWikiTranscript('00000007-0000-4000-8001-000000000000', '11');
+    await loadWikiTranscript('00000007-0000-4000-8001-000000000000', '00000011-0000-4000-8001-000000000000');
 
     // The NEWEST 200 (issue 3990, as Inventory Ask reads them): a long
     // conversation resumes at its latest turns. The reader reverses them, so
@@ -120,7 +120,7 @@ describe('loadWikiTranscript', () => {
       ),
     );
 
-    expect(await loadWikiTranscript('00000007-0000-4000-8001-000000000000', '11')).toEqual([
+    expect(await loadWikiTranscript('00000007-0000-4000-8001-000000000000', '00000011-0000-4000-8001-000000000000')).toEqual([
       { role: 'user', content: 'Where do the pages live?', capability: 'research' },
       { role: 'assistant', content: 'In wiki_pages/.' },
     ]);
@@ -142,7 +142,7 @@ describe('loadWikiTranscript', () => {
       ),
     );
 
-    expect(await loadWikiTranscript('00000007-0000-4000-8001-000000000000', '11')).toEqual([
+    expect(await loadWikiTranscript('00000007-0000-4000-8001-000000000000', '00000011-0000-4000-8001-000000000000')).toEqual([
       { role: 'user', content: 'q' },
       { role: 'assistant', content: 'the clone failed', isError: true },
       { role: 'assistant', content: 'a fine answer' },
@@ -165,7 +165,7 @@ describe('loadWikiTranscript', () => {
       ),
     );
 
-    expect(await loadWikiTranscript('00000007-0000-4000-8001-000000000000', '11')).toEqual([
+    expect(await loadWikiTranscript('00000007-0000-4000-8001-000000000000', '00000011-0000-4000-8001-000000000000')).toEqual([
       { role: 'user', content: 'the one real turn' },
     ]);
   });
@@ -176,7 +176,7 @@ describe('loadWikiTranscript', () => {
         HttpResponse.json({}),
       ),
     );
-    expect(await loadWikiTranscript('00000007-0000-4000-8001-000000000000', '11')).toEqual([]);
+    expect(await loadWikiTranscript('00000007-0000-4000-8001-000000000000', '00000011-0000-4000-8001-000000000000')).toEqual([]);
   });
 });
 
@@ -198,7 +198,7 @@ describe('deleteWikiConversation', () => {
       ),
     );
 
-    await deleteWikiConversation('00000007-0000-4000-8001-000000000000', '11');
+    await deleteWikiConversation('00000007-0000-4000-8001-000000000000', '00000011-0000-4000-8001-000000000000');
 
     expect(seenMethod).toBe('DELETE');
     expect(seenUrl).toBe(`${BASE}/elitea_core/conversation/prompt_lib/00000007-0000-4000-8001-000000000000/00000011-0000-4000-8001-000000000000`);
@@ -211,6 +211,6 @@ describe('deleteWikiConversation', () => {
       ),
     );
 
-    await expect(deleteWikiConversation('00000007-0000-4000-8001-000000000000', '11')).rejects.toThrow();
+    await expect(deleteWikiConversation('00000007-0000-4000-8001-000000000000', '00000011-0000-4000-8001-000000000000')).rejects.toThrow();
   });
 });

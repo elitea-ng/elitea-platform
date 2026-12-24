@@ -97,7 +97,7 @@ describe('threadAgentsOf', () => {
     expect(agents).toEqual([
       { participantId: 77, applicationId: '00000005-0000-4000-8001-000000000000', name: 'Coder', versionId: '00000009-0000-4000-8001-000000000000', cloud: false },
       { participantId: 88, applicationId: '00000006-0000-4000-8001-000000000000', name: 'Reviewer', versionId: '00000010-0000-4000-8001-000000000000', cloud: true },
-      { participantId: 99, applicationId: '00000007-0000-4000-8001-000000000000', name: 'Lead', versionId: '00000000-0000-4000-8001-000000000000', cloud: false },
+      { participantId: 99, applicationId: '00000007-0000-4000-8001-000000000000', name: 'Lead', versionId: null, cloud: false },
     ]);
     expect(threadAgentsOf(undefined)).toEqual([]);
   });
@@ -123,12 +123,12 @@ describe('executorFixes', () => {
 });
 
 describe('an unpinned agent (#1926)', () => {
-  const unpinned: ThreadAgent = { ...reviewer, versionId: '00000000-0000-4000-8001-000000000000' };
+  const unpinned: ThreadAgent = { ...reviewer, versionId: null };
 
   it('starts on the unpinned lead with version 0, for withVersion to resolve', () => {
     expect(floorFields('fix it', [coder, unpinned], { floor: { policy: 'lead', lead_participant_id: 88 } })).toEqual({
       application_id: '00000006-0000-4000-8001-000000000000',
-      version_id: '00000000-0000-4000-8001-000000000000',
+      version_id: null,
       participant_id: 88,
       cloud_agent: true,
     });

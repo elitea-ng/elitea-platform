@@ -81,7 +81,6 @@ describe('resolveSendLlmSettings (UI-PD-2)', () => {
     expect(resolveSendLlmSettings(settings, null, '00000001-0000-4000-8001-000000000000')).toBe(settings);
     const bare = { model_name: 'gpt-4o' };
     expect(resolveSendLlmSettings(bare, null, undefined)).toBe(bare);
-    expect(resolveSendLlmSettings(bare, null, '00000000-0000-4000-8001-000000000000')).toBe(bare);
   });
 
   it('falls back from a retired model and strips incompatible temperature/reasoning_effort', () => {
@@ -253,7 +252,7 @@ describe('buildStartBody', () => {
   });
 
   it('sends the picked project skills as ids only, on an application turn', () => {
-    const payload = { ...commonBody.payload, projectSkillIds: ['9', 8, '9', 'x', 0, -3] };
+    const payload = { ...commonBody.payload, projectSkillIds: ['00000009-0000-4000-8001-000000000000', 8, '00000009-0000-4000-8001-000000000000', 'x', 0, -3] };
     const body = buildStartBody({ ...commonBody, payload, isApplicationTurn: true, participantId: 42 });
     expect(startPayload(body)['skills']).toEqual([
       { source: 'project', id: 9 },
@@ -264,7 +263,7 @@ describe('buildStartBody', () => {
   it('sends no skills key when none was picked, and the picks on a model chat too (skills epic 2169)', () => {
     const none = buildStartBody({ ...commonBody, isApplicationTurn: true, participantId: 42 });
     expect(Object.hasOwn(startPayload(none), 'skills')).toBe(false);
-    const payload = { ...commonBody.payload, projectSkillIds: ['9'] };
+    const payload = { ...commonBody.payload, projectSkillIds: ['00000009-0000-4000-8001-000000000000'] };
     const adhoc = buildStartBody({ ...commonBody, payload, isApplicationTurn: false, participantId: undefined });
     expect(startPayload(adhoc)['skills']).toEqual([{ source: 'project', id: 9 }]);
   });
@@ -301,7 +300,7 @@ describe('buildStartBody', () => {
 
   it('encodes project_id as a number, which the route decodes into int64', () => {
     const body = buildStartBody({ ...commonBody, isApplicationTurn: false, participantId: 7 });
-    expect(body?.['project_id']).toBe(1);
+    expect(body?.['project_id']).toBe('00000001-0000-4000-8001-000000000000');
     expect(body?.['participant_id']).toBe(7);
   });
 

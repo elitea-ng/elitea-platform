@@ -38,8 +38,8 @@ const REPORT: PermissionTrimmingReport = {
     {
       kind: 'egress_host',
       key: 'platform:api.example.com',
-      project_id: '00000000-0000-4000-8001-000000000000',
-      application_id: '00000000-0000-4000-8001-000000000000',
+      project_id: null,
+      application_id: null,
       host: 'api.example.com',
       allowlist_level: 'platform',
       scopes: [],

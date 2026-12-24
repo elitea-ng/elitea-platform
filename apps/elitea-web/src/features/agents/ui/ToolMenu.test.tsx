@@ -177,7 +177,7 @@ beforeEach(() => {
   server.use(getListApplicationsMockHandler({ rows: [], total: 0, page: 0, page_size: 20, total_pages: 0 }));
   server.use(toolkitAttachMockHandler());
   // An agent that brings nothing needs no review, so these attach tests see no delegation dialog (ToolMenu.delegation.test.tsx covers it).
-  server.use(getPreviewDelegationGrantMockHandler({ callee_application_id: '00000000-0000-4000-8001-000000000000', callee_version_id: '00000000-0000-4000-8001-000000000000', callee_name: '', digest: '', items: [], approvable: [], withheld: [], closure: [], governed: false }));
+  server.use(getPreviewDelegationGrantMockHandler({ callee_application_id: null, callee_version_id: null, callee_name: '', digest: '', items: [], approvable: [], withheld: [], closure: [], governed: false }));
 });
 
 afterEach(() => {
@@ -354,7 +354,7 @@ describe('ToolMenu — saved entity', () => {
     // Reverted-bug guard: without this fix's own `associateToolkitInstance` call, no PATCH
     // request is ever made at all — selecting a toolkit silently closed the menu and attached
     // nothing (the confirmed regression this fix addresses).
-    await waitFor(() => expect(patchBody).toMatchObject({ entity_version_id: '00000100-0000-4000-8001-000000000000', entity_id: 42, entity_type: 'agent', has_relation: true }));
+    await waitFor(() => expect(patchBody).toMatchObject({ entity_version_id: '00000100-0000-4000-8001-000000000000', entity_id: '00000042-0000-4000-8001-000000000000', entity_type: 'agent', has_relation: true }));
     expect(patchParams).toMatchObject({ projectId: 'proj-1', toolkitId: 'tk-1' });
     await waitFor(() => expect(attached).toMatchObject({ id: 'tk-1', name: 'GitHub' }));
     expect(onToolsChangedCalls).toBe(1);
@@ -376,7 +376,7 @@ describe('ToolMenu — saved entity', () => {
     fireEvent.click(screen.getByTestId('agent-add-toolkit-button'));
     fireEvent.click(await screen.findByText('GitHub'));
 
-    await waitFor(() => expect(patchBody).toMatchObject({ entity_version_id: '00000777-0000-4000-8001-000000000000', entity_id: 42, has_relation: true }));
+    await waitFor(() => expect(patchBody).toMatchObject({ entity_version_id: '00000777-0000-4000-8001-000000000000', entity_id: '00000042-0000-4000-8001-000000000000', has_relation: true }));
   });
 
   it('does not call onAttachToolkit when the real attach request fails', async () => {

@@ -96,7 +96,7 @@ describe('useChatPipelineConfig — inactive (create mode / unresolvable ids)', 
 
   it('is inactive when the version id is zero (not > 0)', () => {
     const { result } = renderHook(
-      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: '00000007-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000000-0000-4000-8001-000000000000' } }, enabled: true }),
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: '00000007-0000-4000-8001-000000000000' }, entity_settings: { version_id: null } }, enabled: true }),
       { wrapper },
     );
     expect(result.current.onSaveVersion).toBeUndefined();

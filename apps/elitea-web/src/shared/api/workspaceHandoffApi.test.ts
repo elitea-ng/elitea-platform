@@ -30,7 +30,7 @@ describe('workspaceHandoffApi', () => {
 
   it('reads a thread with no handoff as local', async () => {
     server.use(http.get(`${BASE}/elitea_core/workspace_handoff/prompt_lib/00000042-0000-4000-8001-000000000000/${UUID}`, () => HttpResponse.json({ state: 'LOCAL', epoch: 0 })));
-    await expect(getWorkspaceHandoff('42', UUID)).resolves.toEqual({ state: 'LOCAL', epoch: 0 });
+    await expect(getWorkspaceHandoff('00000042-0000-4000-8001-000000000000', UUID)).resolves.toEqual({ state: 'LOCAL', epoch: 0 });
   });
 
   it('erases with DELETE and returns the new state', async () => {

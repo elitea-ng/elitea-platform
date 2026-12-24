@@ -100,7 +100,7 @@ afterEach(() => {
 
 describe('DesktopFrame sidebar', () => {
   it("lists the project's folders and their threads, newest first, and opens a thread", async () => {
-    recordThread('w1', { id: '77', title: 'fix the build', updatedAt: 1 });
+    recordThread('w1', { id: '00000077-0000-4000-8001-000000000000', title: 'fix the build', updatedAt: 1 });
     recordThread('w1', { id: '78', title: 'quick overview', updatedAt: 2 });
     const user = userEvent.setup();
     const { router } = mount();
@@ -114,7 +114,7 @@ describe('DesktopFrame sidebar', () => {
     // The row's first button opens it; the second is its hover "⋯".
     await user.click(within(threads[1] as HTMLElement).getAllByRole('button')[0] as HTMLElement);
     await waitFor(() => expect(router.state.location.pathname).toBe('/workspaces/w1'));
-    expect(router.state.location.search).toEqual({ conversation: '77' });
+    expect(router.state.location.search).toEqual({ conversation: '00000077-0000-4000-8001-000000000000' });
     expect(within(threads[1] as HTMLElement).getAllByRole('button')[0]).toHaveAttribute('aria-current', 'page');
 
     // A folder collapses to its row.
@@ -123,9 +123,9 @@ describe('DesktopFrame sidebar', () => {
   });
 
   it('lists a rewound thread\'s earlier attempts under it, even after the rewound thread moved up', async () => {
-    recordThread('w1', { id: '77', title: 'fix the build', updatedAt: 1 });
+    recordThread('w1', { id: '00000077-0000-4000-8001-000000000000', title: 'fix the build', updatedAt: 1 });
     recordThread('w1', { id: '78', title: 'quick overview', updatedAt: 2 });
-    recordThread('w1', { id: '88', title: 'fix the build (fork)', updatedAt: 3 }, '77');
+    recordThread('w1', { id: '88', title: 'fix the build (fork)', updatedAt: 3 }, '00000077-0000-4000-8001-000000000000');
     recordThread('w1', { id: '78', title: 'quick overview', updatedAt: 4 });
     recordThread('w1', { id: '88', title: 'fix the build (fork)', updatedAt: 5 });
     mount();
@@ -136,10 +136,10 @@ describe('DesktopFrame sidebar', () => {
   });
 
   it('badges a thread that runs in the cloud or is on its way back, and no other', async () => {
-    recordThread('w1', { id: '77', title: 'fix the build', updatedAt: 1 });
+    recordThread('w1', { id: '00000077-0000-4000-8001-000000000000', title: 'fix the build', updatedAt: 1 });
     recordThread('w1', { id: '78', title: 'quick overview', updatedAt: 2 });
     recordThread('w1', { id: '79', title: 'no uuid yet', updatedAt: 3 });
-    rememberThreadUuid('w1', '77', 'u-77');
+    rememberThreadUuid('w1', '00000077-0000-4000-8001-000000000000', 'u-77');
     rememberThreadUuid('w1', '78', 'u-78');
     const handoffIpc = createFakeHandoffIpc();
     handoffIpc.setStatusOf('u-77', { state: 'CLOUD_IDLE', epoch: 2, executor: 'cloud', read_only: true, sent_from_here: true });
@@ -253,7 +253,7 @@ describe('DesktopFrame Workshop group', () => {
 
 describe('DesktopFrame context menus', () => {
   it('pops the native menu on a thread row and acts on the choice', async () => {
-    recordThread('w1', { id: '77', title: 'fix the build', updatedAt: 1 });
+    recordThread('w1', { id: '00000077-0000-4000-8001-000000000000', title: 'fix the build', updatedAt: 1 });
     const appIpc: FakeAppIpc = createFakeAppIpc(MACOS_PLATFORM);
     const { router } = mount({ appIpc });
     const folders = await screen.findAllByTestId('shell-folder');
@@ -266,7 +266,7 @@ describe('DesktopFrame context menus', () => {
   });
 
   it('keeps the rename field open and says so when the server refuses the rename', async () => {
-    recordThread('w1', { id: '77', title: 'fix the build', updatedAt: 1 });
+    recordThread('w1', { id: '00000077-0000-4000-8001-000000000000', title: 'fix the build', updatedAt: 1 });
     server.use(http.put('*/elitea_core/conversation/prompt_lib/:projectId/:conversationId', () => HttpResponse.json({ error: 'forbidden' }, { status: 403 })));
     const appIpc: FakeAppIpc = createFakeAppIpc(MACOS_PLATFORM);
     mount({ appIpc });
@@ -278,11 +278,11 @@ describe('DesktopFrame context menus', () => {
     fireEvent.keyDown(field, { key: 'Enter' });
     expect(await screen.findByTestId('thread-rename-error')).toBeInTheDocument();
     expect(screen.getByTestId('thread-rename')).toHaveValue('Fix the CI build');
-    expect(readThreads('w1').find((x) => x.id === '77')?.title).toBe('fix the build');
+    expect(readThreads('w1').find((x) => x.id === '00000077-0000-4000-8001-000000000000')?.title).toBe('fix the build');
   });
 
   it('renames a thread in place from its menu', async () => {
-    recordThread('w1', { id: '77', title: 'fix the build', updatedAt: 1 });
+    recordThread('w1', { id: '00000077-0000-4000-8001-000000000000', title: 'fix the build', updatedAt: 1 });
     const renamed: unknown[] = [];
     server.use(
       http.put('*/elitea_core/conversation/prompt_lib/:projectId/:conversationId', async ({ request, params }) => {
@@ -300,7 +300,7 @@ describe('DesktopFrame context menus', () => {
     expect(field).toHaveValue('fix the build');
     fireEvent.change(field, { target: { value: 'Fix the CI build' } });
     fireEvent.keyDown(field, { key: 'Enter' });
-    await waitFor(() => expect(readThreads('w1').find((x) => x.id === '77')).toMatchObject({ title: 'Fix the CI build', named: true }));
+    await waitFor(() => expect(readThreads('w1').find((x) => x.id === '00000077-0000-4000-8001-000000000000')).toMatchObject({ title: 'Fix the CI build', named: true }));
     expect(renamed).toHaveLength(1);
     expect(renamed[0]).toMatchObject({ projectId: '00000042-0000-4000-8001-000000000000', conversationId: '00000077-0000-4000-8001-000000000000', body: { name: 'Fix the CI build' } });
     expect(await within(folders[0] as HTMLElement).findByText('Fix the CI build')).toBeInTheDocument();
@@ -370,7 +370,7 @@ describe('DesktopFrame sidebar layout', () => {
     await user.click(switcher);
     expect(await screen.findByRole('option', { name: 'Marketing' })).toHaveAttribute('aria-selected', 'true');
     await user.click(screen.getByRole('option', { name: 'Sales' }));
-    expect(onSelectProject).toHaveBeenCalledWith('7', 'Sales');
+    expect(onSelectProject).toHaveBeenCalledWith('00000007-0000-4000-8001-000000000000', 'Sales');
   });
 
   it('opens the Local work page from its caption, and a new chat from the Chats caption', async () => {
@@ -380,7 +380,7 @@ describe('DesktopFrame sidebar layout', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/workspaces'));
     await user.click(screen.getByTestId('shell-chats-caption'));
     await waitFor(() => expect(router.state.location.pathname).toBe('/chat'));
-    expect(router.state.location.search).toEqual({ create: '1' });
+    expect(router.state.location.search).toEqual({ create: '00000001-0000-4000-8001-000000000000' });
   });
 
   it('searches the projects as the person types and draws a long list a page at a time', async () => {
@@ -408,7 +408,7 @@ describe('DesktopFrame sidebar layout', () => {
     const { router } = mount({ path: `/workspaces/${APP.id}`, onSelectProject });
     await user.click(await screen.findByTestId('shell-project-switcher'));
     await user.click(await screen.findByRole('option', { name: 'Sales' }));
-    await waitFor(() => expect(onSelectProject).toHaveBeenCalledWith('7', 'Sales'));
+    await waitFor(() => expect(onSelectProject).toHaveBeenCalledWith('00000007-0000-4000-8001-000000000000', 'Sales'));
     expect(router.state.location.pathname).toBe('/workspaces');
   });
 
@@ -491,14 +491,14 @@ describe('DesktopFrame commands', () => {
 
     // Mounted with the frame: the route's listener is registered first.
     fireEvent.keyDown(window, { key: 'k', metaKey: true });
-    expect(opened()).toBe('1');
+    expect(opened()).toBe('00000001-0000-4000-8001-000000000000');
     expect(screen.queryByRole('combobox', { name: 'Command palette' })).toBeNull();
 
     // Navigated to: the route's listener is registered after the shell's. Same outcome.
     await act(() => router.navigate({ to: '/apps' }));
     await act(() => router.navigate({ to: '/deepwiki' }));
     fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
-    expect(opened()).toBe('1');
+    expect(opened()).toBe('00000001-0000-4000-8001-000000000000');
     expect(screen.queryByRole('combobox', { name: 'Command palette' })).toBeNull();
 
     // Off the route the claim is released: ⌘K is the shell's.
@@ -514,7 +514,7 @@ describe('DesktopFrame commands', () => {
     await waitFor(() => expect(appIpc.subscriberCount()).toBe(1));
 
     act(() => appIpc.emit({ id: 'command_palette' }));
-    expect(screen.getByTestId('wiki-search-opened')).toHaveTextContent('1');
+    expect(screen.getByTestId('wiki-search-opened')).toHaveTextContent('00000001-0000-4000-8001-000000000000');
     expect(screen.queryByRole('combobox', { name: 'Command palette' })).toBeNull();
 
     await act(() => router.navigate({ to: '/apps' }));
@@ -537,7 +537,7 @@ describe('DesktopFrame commands', () => {
   });
 
   it('runs palette entries: filters by every word, Enter runs the highlighted one', async () => {
-    recordThread('w1', { id: '77', title: 'fix the build', updatedAt: 1 });
+    recordThread('w1', { id: '00000077-0000-4000-8001-000000000000', title: 'fix the build', updatedAt: 1 });
     const user = userEvent.setup();
     const { router } = mount({ appIpc: null });
     await screen.findAllByTestId('shell-folder');
@@ -550,7 +550,7 @@ describe('DesktopFrame commands', () => {
     expect(options[0]).toHaveTextContent('fix the build');
     await user.keyboard('{Enter}');
     await waitFor(() => expect(router.state.location.pathname).toBe('/workspaces/w1'));
-    expect(router.state.location.search).toEqual({ conversation: '77' });
+    expect(router.state.location.search).toEqual({ conversation: '00000077-0000-4000-8001-000000000000' });
     expect(screen.queryByRole('combobox', { name: 'Command palette' })).toBeNull();
 
     await user.keyboard('{Meta>}k{/Meta}');

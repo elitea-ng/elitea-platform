@@ -97,11 +97,6 @@ describe('buildApplicationParticipant', () => {
     });
     expect(participant).not.toHaveProperty('meta');
   });
-
-  it('allows applicationId 0 to build a participant (only undefined is treated as missing)', () => {
-    const participant = buildApplicationParticipant('00000000-0000-4000-8001-000000000000', 'App', versionDetails, 'proj-1');
-    expect(participant?.id).toBe('0');
-  });
 });
 
 describe('buildLlmSettingsFallback', () => {

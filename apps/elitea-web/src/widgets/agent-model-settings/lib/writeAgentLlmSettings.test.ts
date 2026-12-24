@@ -15,7 +15,7 @@ const REASONER = { name: 'o3-mini', projectId: '00000017-0000-4000-8001-00000000
 
 describe('writeAgentLlmSettings', () => {
   it('coerces the catalogue project id to a number, whichever way the catalogue spelled it', () => {
-    expect(writeAgentLlmSettings(GPT, undefined)?.model_project_id).toBe(17);
+    expect(writeAgentLlmSettings(GPT, undefined)?.model_project_id).toBe('00000017-0000-4000-8001-000000000000');
     expect(writeAgentLlmSettings(REASONER, undefined)?.model_project_id).toBe(17);
   });
 
@@ -114,7 +114,7 @@ describe('writeAgentLlmSettings', () => {
   it('refuses to build a profile with no usable project id', () => {
     expect(writeAgentLlmSettings({ ...GPT, projectId: undefined }, {})).toBeUndefined();
     expect(writeAgentLlmSettings({ ...GPT, projectId: 'public' }, {})).toBeUndefined();
-    expect(writeAgentLlmSettings({ ...GPT, projectId: '00000000-0000-4000-8001-000000000000' }, {})).toBeUndefined();
+    expect(writeAgentLlmSettings({ ...GPT, projectId: null }, {})).toBeUndefined();
   });
 
   it('refuses to build a profile with no model name', () => {

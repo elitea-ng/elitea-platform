@@ -172,7 +172,7 @@ describe('useRunInCloud canRun', () => {
       component: () => (
         <>
           <Probe projectId={'00000042-0000-4000-8001-000000000000'} />
-          <Probe projectId={'00000000-0000-4000-8001-000000000000'} />
+          <Probe projectId="" />
         </>
       ),
     });

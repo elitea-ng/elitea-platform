@@ -80,7 +80,7 @@ describe('InventoryWorkspace', () => {
       get_sources_status: {
         sources: [
           {
-            source: 'github:9110',
+            source: 'github:00009110-0000-4000-8001-000000000000',
             status: 'completed',
             entity_count: 6,
             relation_count: 5,
@@ -123,7 +123,7 @@ describe('InventoryWorkspace', () => {
   it('asks for a run, not a source, when the inventory has a source but no entities', async () => {
     serveInventory({
       get_sources_status: {
-        sources: [{ source: 'github:9110', status: 'error', entity_count: 0, error_message: 'Interrupted: …' }],
+        sources: [{ source: 'github:00009110-0000-4000-8001-000000000000', status: 'error', entity_count: 0, error_message: 'Interrupted: …' }],
       },
     });
     renderWorkspace();
@@ -135,7 +135,7 @@ describe('InventoryWorkspace', () => {
 
   it('shows no hint while the first run is under way', async () => {
     serveInventory({
-      get_sources_status: { sources: [{ source: 'github:9110', status: 'in_progress', entity_count: 0 }] },
+      get_sources_status: { sources: [{ source: 'github:00009110-0000-4000-8001-000000000000', status: 'in_progress', entity_count: 0 }] },
     });
     renderWorkspace();
 
@@ -409,7 +409,7 @@ describe('InventoryWorkspace', () => {
     await waitFor(() => {
       expect(saved).toEqual([
         {
-          '9110': { branch: 'main', file_patterns: 'services/a/*.go,docs/*', exclude_patterns: '*_test.go' },
+          '00009110-0000-4000-8001-000000000000': { branch: 'main', file_patterns: 'services/a/*.go,docs/*', exclude_patterns: '*_test.go' },
         },
       ]);
     });

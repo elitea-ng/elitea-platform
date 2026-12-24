@@ -96,7 +96,7 @@ function serveEstimate(poll: Record<string, unknown>): { readonly cancelled: str
 }
 
 function show(
-  settings: Record<string, unknown> = { llm_model: 'gpt-5', sources: ['9110'] },
+  settings: Record<string, unknown> = { llm_model: 'gpt-5', sources: ['00009110-0000-4000-8001-000000000000'] },
   candidates: readonly { id: string; name: string; type: string }[] = [],
 ) {
   const ingestion = ingestionRun();
@@ -143,7 +143,7 @@ describe('InventorySourcesTab', () => {
     const { onSaveSourceIds } = show(undefined, [{ id: '9111', name: 'docs', type: 'github' }]);
     await userEvent.click(screen.getByTestId('inventory-add-source'));
     await userEvent.click(await screen.findByTestId('inventory-source-candidate'));
-    expect(onSaveSourceIds).toHaveBeenCalledWith(['9110', '9111']);
+    expect(onSaveSourceIds).toHaveBeenCalledWith(['00009110-0000-4000-8001-000000000000', '9111']);
   });
 
   it('saves nothing when the add dialog is cancelled', async () => {
@@ -188,7 +188,7 @@ describe('InventorySourcesTab', () => {
     );
     show({
       llm_model: 'gpt-5',
-      sources: ['9110', '9111'],
+      sources: ['00009110-0000-4000-8001-000000000000', '9111'],
       source_configs: '',
       toolkit_configuration_source_configs: { '9111': { file_patterns: 'b/*' } },
     });
@@ -199,8 +199,8 @@ describe('InventorySourcesTab', () => {
       expect(saved).toEqual([
         {
           llm_model: 'gpt-5',
-          sources: ['9110', '9111'],
-          source_configs: { '9111': { file_patterns: 'b/*' }, '9110': { file_patterns: 'a/*' } },
+          sources: ['00009110-0000-4000-8001-000000000000', '9111'],
+          source_configs: { '9111': { file_patterns: 'b/*' }, '00009110-0000-4000-8001-000000000000': { file_patterns: 'a/*' } },
         },
       ]);
     });
@@ -258,7 +258,7 @@ describe('InventorySourcesTab', () => {
     await screen.findByTestId('inventory-estimate-numbers', undefined, { timeout: 10_000 });
     expect(screen.queryByTestId('inventory-estimate-accept')).toBeNull();
     await userEvent.click(screen.getByTestId('inventory-estimate-run'));
-    expect(ingestion.start).toHaveBeenCalledWith('9110', false, true);
+    expect(ingestion.start).toHaveBeenCalledWith('00009110-0000-4000-8001-000000000000', false, true);
     await waitFor(() => {
       expect(screen.queryByTestId('inventory-estimate-dialog')).toBeNull();
     });
@@ -274,7 +274,7 @@ describe('InventorySourcesTab', () => {
     expect(unavailable).toHaveTextContent('Ingestion Complete');
     await userEvent.click(screen.getByTestId('inventory-estimate-run'));
     // No numbers were confirmed, so the engine's guard decides.
-    expect(ingestion.start).toHaveBeenCalledWith('9110', false, false);
+    expect(ingestion.start).toHaveBeenCalledWith('00009110-0000-4000-8001-000000000000', false, false);
   });
 
   it('names a source the list dropped by its id while its estimate is open', async () => {
@@ -290,7 +290,7 @@ describe('InventorySourcesTab', () => {
   });
 
   it('offers no run without an llm_model', () => {
-    show({ sources: ['9110'] });
+    show({ sources: ['00009110-0000-4000-8001-000000000000'] });
     expect(screen.getByTestId('inventory-run-ingestion')).toBeDisabled();
   });
 });

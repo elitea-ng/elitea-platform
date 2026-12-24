@@ -119,7 +119,7 @@ describe("buildChatBoxInputSlots — the composer's left-hand control", () => {
 
     const mic = children[0] as ReactElement;
 
-    expect((mic.props as { projectId?: string }).projectId).toBe('42');
+    expect((mic.props as { projectId?: string }).projectId).toBe('00000042-0000-4000-8001-000000000000');
   });
 });
 

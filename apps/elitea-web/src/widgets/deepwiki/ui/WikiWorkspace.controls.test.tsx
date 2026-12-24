@@ -143,7 +143,7 @@ describe('WikiWorkspace header actions', () => {
     await waitFor(() => {
       expect(screen.getByTestId('wiki-header-meta')).toHaveTextContent('main@aaaaaaaa');
     });
-    expect(createWikiVersionStorage('7', '42').load()).toBe('v1');
+    expect(createWikiVersionStorage('00000007-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000').load()).toBe('v1');
   });
 
   it('copies a link to the open page', async () => {
@@ -173,7 +173,7 @@ describe('WikiWorkspace header actions', () => {
 
   it('deletes the wiki after confirming, then forgets the stored version', async () => {
     const user = userEvent.setup();
-    createWikiVersionStorage('7', '42').save('v2');
+    createWikiVersionStorage('00000007-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000').save('v2');
     server.use(
       http.post(`${BASE}/artifacts/objects/:projectId/:bucket\\:batchDelete`, async ({ request }) => {
         const body = (await request.json()) as { keys: string[] };
@@ -188,7 +188,7 @@ describe('WikiWorkspace header actions', () => {
     expect(within(dialog).getByTestId('wiki-delete-all-versions')).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: /delete/i }));
     await waitFor(() => {
-      expect(createWikiVersionStorage('7', '42').load()).toBeNull();
+      expect(createWikiVersionStorage('00000007-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000').load()).toBeNull();
     });
   });
 

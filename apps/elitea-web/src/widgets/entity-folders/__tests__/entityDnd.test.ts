@@ -13,7 +13,7 @@ const nameOf = (id: string | number): string => `Agent ${id}`;
 
 describe('entity drag ids', () => {
   it('round-trips an entity id and refuses any other id', () => {
-    expect(entityIdOfDragId(entityDragId('00000042-0000-4000-8001-000000000000'))).toBe(42);
+    expect(entityIdOfDragId(entityDragId('00000042-0000-4000-8001-000000000000'))).toBe('00000042-0000-4000-8001-000000000000');
     expect(entityIdOfDragId('folder-drop-3')).toBeUndefined();
     expect(entityIdOfDragId('entity-0F8FAD5B-D9CB-469F-A165-70867728950E')).toBe('0f8fad5b-d9cb-469f-a165-70867728950e');
     expect(entityIdOfDragId('entity-abc')).toBeUndefined();
@@ -27,15 +27,15 @@ describe('entityDndPolicy', () => {
   const policy = (selectedIds: readonly string[] = []) => entityDndPolicy({ folders: FOLDERS, selectedIds, nameOf, move });
 
   it('carries the dragged entity with its current folder', () => {
-    expect(policy().resolveDrag(entityDragId('00000011-0000-4000-8001-000000000000'))).toEqual({ items: [{ id: 11, name: 'Agent 11' }], source: FOLDERS[0] });
+    expect(policy().resolveDrag(entityDragId('00000011-0000-4000-8001-000000000000'))).toEqual({ items: [{ id: '00000011-0000-4000-8001-000000000000', name: 'Agent 11' }], source: FOLDERS[0] });
     expect(policy().resolveDrag(entityDragId('00000099-0000-4000-8001-000000000000'))).toEqual({ items: [{ id: 99, name: 'Agent 99' }], source: null });
     expect(policy().resolveDrag('not-an-entity')).toBeUndefined();
   });
 
   it('carries the whole selection when the drag starts on a selected row, and only that row otherwise', () => {
-    expect(policy(['11', '12', '13']).resolveDrag(entityDragId('00000012-0000-4000-8001-000000000000'))?.items.map((item) => item.id)).toEqual([11, 12, 13]);
-    expect(policy(['11', '12']).resolveDrag(entityDragId('00000050-0000-4000-8001-000000000000'))?.items.map((item) => item.id)).toEqual([50]);
-    expect(policy(['11']).resolveDrag(entityDragId('00000011-0000-4000-8001-000000000000'))?.items.map((item) => item.id)).toEqual([11]);
+    expect(policy(['00000011-0000-4000-8001-000000000000', '00000012-0000-4000-8001-000000000000', '13']).resolveDrag(entityDragId('00000012-0000-4000-8001-000000000000'))?.items.map((item) => item.id)).toEqual(['00000011-0000-4000-8001-000000000000', '00000012-0000-4000-8001-000000000000', 13]);
+    expect(policy(['00000011-0000-4000-8001-000000000000', '00000012-0000-4000-8001-000000000000']).resolveDrag(entityDragId('00000050-0000-4000-8001-000000000000'))?.items.map((item) => item.id)).toEqual([50]);
+    expect(policy(['00000011-0000-4000-8001-000000000000']).resolveDrag(entityDragId('00000011-0000-4000-8001-000000000000'))?.items.map((item) => item.id)).toEqual([11]);
   });
 
   it('resolves a folder zone and the "no folder" zone, and nothing else', () => {
@@ -59,8 +59,8 @@ describe('entityDndPolicy', () => {
     await rules.move({ id: '00000011-0000-4000-8001-000000000000', name: 'x' }, FOLDERS[1] as EntityFolder);
     await rules.move({ id: '00000011-0000-4000-8001-000000000000', name: 'x' }, null);
     expect(move.mock.calls).toEqual([
-      [11, '1'],
-      [11, null],
+      ['00000011-0000-4000-8001-000000000000', '1'],
+      ['00000011-0000-4000-8001-000000000000', null],
     ]);
   });
 });

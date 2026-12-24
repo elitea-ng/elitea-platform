@@ -34,7 +34,7 @@ function renderProbe(props: UseChatBoxParticipantParams): void {
   const router = createRouter({
     routeTree: createRootRoute({ component: () => <QueryClientProvider client={queryClient}><Probe {...props} /></QueryClientProvider> }),
     history: createMemoryHistory({ initialEntries: ['/'] }),
-    context: { auth: { getSelectedProjectId: () => '2' } },
+    context: { auth: { getSelectedProjectId: () => '00000002-0000-4000-8001-000000000000' } },
   });
   render(<RouterProvider router={router} />);
 }
@@ -46,8 +46,8 @@ beforeEach(() => {
       HttpResponse.json({
         id: 285,
         name: 'Greeter',
-        versions: [{ id: '164', name: 'base' }],
-        version_details: { id: '164', welcome_message: 'Hi from the greeter', conversation_starters: STARTERS, meta: {} },
+        versions: [{ id: '00000164-0000-4000-8001-000000000000', name: 'base' }],
+        version_details: { id: '00000164-0000-4000-8001-000000000000', welcome_message: 'Hi from the greeter', conversation_starters: STARTERS, meta: {} },
       }),
     ),
   );

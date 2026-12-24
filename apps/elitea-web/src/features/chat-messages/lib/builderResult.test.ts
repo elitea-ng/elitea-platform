@@ -4,7 +4,7 @@ import { builderActions, builderEntityOf, builderEntityPath, isBuilderToolName }
 
 describe('builderEntityOf', () => {
   it('reads the entity a builder_apply created', () => {
-    const output = { entity_type: 'agent', entity_id: 102, name: 'Reviewer', op: 'create', link: '/app/agents/all/00000102-0000-4000-8001-000000000000' };
+    const output = { entity_type: 'agent', entity_id: '00000102-0000-4000-8001-000000000000', name: 'Reviewer', op: 'create', link: '/app/agents/all/00000102-0000-4000-8001-000000000000' };
     expect(builderEntityOf(output)).toEqual({ type: 'agent', id: '00000102-0000-4000-8001-000000000000', name: 'Reviewer', op: 'created' });
     expect(builderEntityOf(JSON.stringify(output))).toEqual({ type: 'agent', id: 102, name: 'Reviewer', op: 'created' });
     expect(builderEntityOf(JSON.stringify(JSON.stringify(output)))?.id).toBe(102);
@@ -18,7 +18,7 @@ describe('builderEntityOf', () => {
   // The shape the worker persists and streams for a call of the builder's MCP
   // server: `{"output": "<the tool's JSON text>"}` as text (#3936, #4106).
   it('reads the result as the worker hands it on', () => {
-    const body = JSON.stringify({ id: 100, entity_type: 'agent', entity_id: 100, name: 'Parrot', op: 'create' });
+    const body = JSON.stringify({ id: 100, entity_type: 'agent', entity_id: '00000100-0000-4000-8001-000000000000', name: 'Parrot', op: 'create' });
     const parrot = { type: 'agent', id: 100, name: 'Parrot', op: 'created' };
     expect(builderEntityOf(JSON.stringify({ output: body }))).toEqual(parrot);
     expect(builderEntityOf({ output: body })).toEqual(parrot);
@@ -36,7 +36,7 @@ describe('builderEntityOf', () => {
     expect(builderEntityOf({ changeset_id: 'a'.repeat(32), status: 'proposed' })).toBeUndefined();
     expect(builderEntityOf({ status: 'applied', entity_type: 'project_context' })).toBeUndefined();
     expect(builderEntityOf('The skill was not saved: the platform could not be reached.')).toBeUndefined();
-    expect(builderEntityOf({ entity_type: 'agent', entity_id: 0 })).toBeUndefined();
+    expect(builderEntityOf({ entity_type: 'agent', entity_id: '00000000-0000-4000-8001-000000000000' })).toBeUndefined();
     expect(builderEntityOf(undefined)).toBeUndefined();
   });
 });

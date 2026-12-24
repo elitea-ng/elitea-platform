@@ -129,7 +129,7 @@ describe('AgentModelSettings', () => {
     expect(onChange).toHaveBeenCalledTimes(1);
     const emitted = onChange.mock.calls[0]?.[0] as Record<string, unknown>;
     expect(emitted['model_name']).toBe('o3-mini');
-    expect(emitted['model_project_id']).toBe(17);
+    expect(emitted['model_project_id']).toBe('00000017-0000-4000-8001-000000000000');
     expect(typeof emitted['model_project_id']).toBe('number');
   });
 
@@ -184,7 +184,7 @@ describe('AgentModelSettings', () => {
     expect(onChange).toHaveBeenCalledTimes(1);
     const emitted = onChange.mock.calls[0]?.[0] as Record<string, unknown>;
     expect(emitted['model_name']).toBe('gpt-4o');
-    expect(emitted['model_project_id']).toBe(17);
+    expect(emitted['model_project_id']).toBe('00000017-0000-4000-8001-000000000000');
   });
 
   /* The reverse direction, so the test above cannot pass by always picking the last row. */
@@ -196,7 +196,7 @@ describe('AgentModelSettings', () => {
     await chooseModel('GPT-4o public');
 
     const emitted = onChange.mock.calls[0]?.[0] as Record<string, unknown>;
-    expect(emitted['model_project_id']).toBe(1);
+    expect(emitted['model_project_id']).toBe('00000001-0000-4000-8001-000000000000');
   });
 
   it('disables both controls when there is no project to read a catalogue from', () => {

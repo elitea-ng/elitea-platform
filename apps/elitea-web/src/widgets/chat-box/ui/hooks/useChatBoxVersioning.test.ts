@@ -7,7 +7,7 @@ import { buildVersionSettings } from './useChatBoxVersioning';
 
 describe('buildVersionSettings', () => {
   const version: VersionSummary = {
-    id: '202',
+    id: '00000202-0000-4000-8001-000000000000',
     name: 'v2',
     status: 'draft',
     agentType: 'pipeline',
