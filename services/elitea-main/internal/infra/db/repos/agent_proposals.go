@@ -97,7 +97,7 @@ func (s *AgentProposals) WithClock(now func() time.Time) *AgentProposals {
 // its agent, actor, conversation and frozen input (for the version's
 // capabilities).
 const proposeRunSQL = `
-SELECT COALESCE(a.application_id, 0), j.actor_id, COALESCE(a.client_stream_id, ''), e.content_bytes
+SELECT COALESCE(a.application_id, '00000000-0000-0000-0000-000000000000'::uuid), j.actor_id, COALESCE(a.client_stream_id, ''), e.content_bytes
 FROM elitea_runtime.execution_jobs AS j
 JOIN elitea_runtime.agent_execution_jobs AS a
   ON a.execution_id = j.execution_id AND a.generation = j.generation

@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/analytics"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
@@ -123,8 +124,8 @@ type evalUsageMetaCache struct {
 
 const evalUsageMetaCap = 1024
 
-func (c *evalUsageMetaCache) get(ctx context.Context, q analyticsQuerier, project, run int64) (evalUsageMeta, error) {
-	key := strconv.FormatInt(project, 10) + "/" + strconv.FormatInt(run, 10)
+func (c *evalUsageMetaCache) get(ctx context.Context, q analyticsQuerier, project objectids.ProjectID, run int64) (evalUsageMeta, error) {
+	key := project.String() + "/" + strconv.FormatInt(run, 10)
 	c.mu.Lock()
 	meta, ok := c.entries[key]
 	c.mu.Unlock()

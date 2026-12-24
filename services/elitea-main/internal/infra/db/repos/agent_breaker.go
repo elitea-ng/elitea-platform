@@ -143,7 +143,7 @@ WITH fresh AS MATERIALIZED (
       AND j.settled_at <= now() - make_interval(secs => $2::double precision)
       AND j.state IN ('SUCCEEDED', 'FAILED', 'CANCELLED')
       AND a.application_id IS NOT NULL
-      AND j.resource_project_id > 0
+      AND j.resource_project_id <> '00000000-0000-0000-0000-000000000000'::uuid
       AND NOT EXISTS (
           SELECT 1 FROM elitea_runtime.agent_breaker_runs AS seen
           WHERE seen.execution_id = j.execution_id AND seen.generation = j.generation)
@@ -241,7 +241,7 @@ WITH calls AS (
     WHERE l.occurred_at > now() - interval '1 hour' AND l.execution_id IS NOT NULL
 ),
 runs AS (
-    SELECT DISTINCT ON (c.execution_id) c.execution_id, j.resource_project_id::bigint AS project_id,
+    SELECT DISTINCT ON (c.execution_id) c.execution_id, j.resource_project_id AS project_id,
            a.application_id, last.resumed_at
     FROM (SELECT DISTINCT execution_id FROM calls) AS c
     JOIN elitea_runtime.agent_execution_jobs AS a ON a.execution_id = c.execution_id
@@ -662,7 +662,7 @@ func breakerOverrideReasons(raw []byte) []string {
 // by agent_breaker_runs_agent), never the whole window.
 const recoverableTripsSQL = `
 WITH held AS (
-    SELECT s.id, s.project_id, s.scope_key::bigint AS application_id, COALESCE(s.detail->>'rule', '') AS rule
+    SELECT s.id, s.project_id, s.scope_key::uuid AS application_id, COALESCE(s.detail->>'rule', '') AS rule
     FROM elitea_runtime.execution_suspensions AS s
     WHERE s.scope = 'agent' AND s.source = 'breaker' AND s.resumed_at IS NULL
       AND s.resume_requires <> 'two_person'

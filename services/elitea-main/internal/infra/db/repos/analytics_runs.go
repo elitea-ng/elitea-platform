@@ -637,7 +637,7 @@ func (r *AnalyticsRepo) GetExecutionAnalytics(ctx context.Context, projectIDRaw,
 //
 // The LATEST generation gives the state; the EARLIEST admission gives the
 // start, because a retried run started when it was first admitted.
-func executionHeader(ctx context.Context, q analyticsQuerier, id int64, executionID string, sources originSources) (analytics.ExecutionAnalytics, error) {
+func executionHeader(ctx context.Context, q analyticsQuerier, id objectids.ProjectID, executionID string, sources originSources) (analytics.ExecutionAnalytics, error) {
 	origin := `'manual'`
 	if sources.origins {
 		origin = `j.trigger_origin`
@@ -671,7 +671,7 @@ LIMIT 1`, id, executionID).Scan(&result.CapabilityID, &result.TriggerOrigin, &re
 // executionTools is the run's tool calls from elitea_runtime.tool_call_records
 // (shared 0119), which carries the execution id for an explicit tool run and,
 // from issue 875 on, for an agent turn's tool calls.
-func executionTools(ctx context.Context, q analyticsQuerier, id int64, executionID string, result *analytics.ExecutionAnalytics) error {
+func executionTools(ctx context.Context, q analyticsQuerier, id objectids.ProjectID, executionID string, result *analytics.ExecutionAnalytics) error {
 	present, err := checkRelations(ctx, q, "elitea_runtime.tool_call_records")
 	if err != nil || !present {
 		return err
@@ -1060,7 +1060,7 @@ ORDER BY case_id, role`, args...)
 // is a share of those totals. Errors counts the failed ATTEMPTS, which the
 // completed set leaves out by definition. Executions and users count every
 // run and person with an attempt.
-func automatedActivity(ctx context.Context, q analyticsQuerier, id int64, params analytics.QueryParams, sources originSources) ([]analytics.AutomatedActivity, error) {
+func automatedActivity(ctx context.Context, q analyticsQuerier, id objectids.ProjectID, params analytics.QueryParams, sources originSources) ([]analytics.AutomatedActivity, error) {
 	origin := `origin_job.trigger_origin`
 	if sources.idle {
 		// An idle compaction run is its own bucket, whatever its source's

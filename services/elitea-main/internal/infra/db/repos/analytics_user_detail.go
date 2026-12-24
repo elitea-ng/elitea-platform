@@ -65,7 +65,7 @@ func actorOnTool(actor int64) string {
 
 // actorArgs appends the person as the fifth argument when there is one, so
 // the argument list matches the predicate actorOnLog/actorOnTool wrote.
-func actorArgs(actor int64, id int64, from, to time.Time, limit int) []any {
+func actorArgs(actor int64, id objectids.ProjectID, from, to time.Time, limit int) []any {
 	args := []any{id, from, to, limit}
 	if actor != 0 {
 		args = append(args, actor)
@@ -134,7 +134,7 @@ func (r *AnalyticsRepo) GetUserDetail(ctx context.Context, params analytics.Quer
 // projectMember reports whether userID holds a role in the project
 // (public.auth_core__project_user_role, the table projectAdoption reads).
 // Probed first like userIdentities: the table belongs to another corpus.
-func projectMember(ctx context.Context, q analyticsQuerier, id, userID int64) (bool, error) {
+func projectMember(ctx context.Context, q analyticsQuerier, id objectids.ProjectID, userID int64) (bool, error) {
 	present, err := checkRelations(ctx, q, "public.auth_core__project_user_role")
 	if err != nil || !present {
 		return false, err
@@ -151,7 +151,7 @@ SELECT EXISTS (
 }
 
 // userDailyCalls counts the person's completed model calls per UTC day.
-func userDailyCalls(ctx context.Context, q analyticsQuerier, id int64, params analytics.QueryParams, userID int64, human string) (map[string]int64, error) {
+func userDailyCalls(ctx context.Context, q analyticsQuerier, id objectids.ProjectID, params analytics.QueryParams, userID int64, human string) (map[string]int64, error) {
 	query := `
 SELECT to_char(date_trunc('day', occurred_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD'),
        count(*)::bigint
@@ -203,7 +203,7 @@ func userEntityName(ctx context.Context, q analyticsQuerier, userID int64) (stri
 // userTools fills detail.Tools with the person's tool calls and answers the
 // per-day counts. The availability rule is GetToolAnalytics': an absent table
 // or a window that closed before 0119 ran is "not recorded".
-func userTools(ctx context.Context, q analyticsQuerier, id int64, params analytics.QueryParams, userID int64, detail *analytics.UserDetail) (map[string]int64, error) {
+func userTools(ctx context.Context, q analyticsQuerier, id objectids.ProjectID, params analytics.QueryParams, userID int64, detail *analytics.UserDetail) (map[string]int64, error) {
 	present, err := checkRelations(ctx, q, "elitea_runtime.tool_call_records")
 	if err != nil || !present {
 		return nil, err
@@ -247,7 +247,7 @@ GROUP BY 1`, id, params.From, params.To, userID)
 // The rows are the person's model-call attempts (failed ones included, as on
 // the Agents tab, so the error rate means something), with the calls of
 // unattended runs left out (human), as in daily_usage.
-func userAgents(ctx context.Context, q analyticsQuerier, id int64, params analytics.QueryParams, userID int64, human string) (analytics.AgentBreakdown, error) {
+func userAgents(ctx context.Context, q analyticsQuerier, id objectids.ProjectID, params analytics.QueryParams, userID int64, human string) (analytics.AgentBreakdown, error) {
 	var hasColumn bool
 	if err := q.QueryRow(ctx, agentExecutionColumn).Scan(&hasColumn); err != nil {
 		return analytics.AgentBreakdown{}, fmt.Errorf("analytics: agent column probe: %w", err)

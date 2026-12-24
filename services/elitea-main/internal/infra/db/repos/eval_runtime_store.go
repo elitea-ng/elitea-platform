@@ -92,9 +92,9 @@ func (s *EvalRuntimeStore) PrepareConversation(
 	var conversationID objectids.ConversationID
 	var conversationUUID string
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.chat_conversations (uuid, name, is_private, author_id, meta, source, created_at)
-VALUES (gen_random_uuid(), $1, TRUE, $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC')
-RETURNING id, uuid::text`, schema), name, actorUserID, string(meta), EvalConversationSource,
+INSERT INTO %s.chat_conversations (name, is_private, author_id, meta, source, created_at)
+VALUES ($1, TRUE, $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC')
+RETURNING id, id::text`, schema), name, actorUserID, string(meta), EvalConversationSource,
 	).Scan(&conversationID, &conversationUUID); err != nil {
 		return "", 0, fmt.Errorf("create conversation: %w", err)
 	}
@@ -192,7 +192,7 @@ func (s *EvalRuntimeStore) ForgetConversation(ctx context.Context, projectID obj
 	ctx = context.WithoutCancel(ctx)
 	var id objectids.ConversationID
 	if err := s.pool.QueryRow(ctx, fmt.Sprintf(
-		`SELECT id FROM %s.chat_conversations WHERE uuid = $1::uuid AND source = $2`, schema),
+		`SELECT id FROM %s.chat_conversations WHERE id = $1::uuid AND source = $2`, schema),
 		conversationUUID, EvalConversationSource).Scan(&id); err != nil {
 		if !errors.Is(err, pgx.ErrNoRows) {
 			s.logger.Warn("evaluation: read the validation conversation failed", "conversation_uuid", conversationUUID, "error", err)

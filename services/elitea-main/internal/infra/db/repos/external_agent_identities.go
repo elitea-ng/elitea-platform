@@ -174,11 +174,11 @@ func (s *ExternalAgentIdentities) ListExternalIdentities(ctx context.Context, fi
 	rows, err := s.pool.Query(ctx, `
 SELECT `+externalIdentitySelectColumnList+`
 FROM elitea_identity.external_agent_identities
-WHERE ($1::bigint = 0 OR tenant_project_id = $1)
-  AND ($2::bigint = 0 OR application_id = $2)
+WHERE ($1::uuid IS NULL OR tenant_project_id = $1)
+  AND ($2::uuid IS NULL OR application_id = $2)
   AND ($3::text = '' OR state = $3)
 ORDER BY created_at DESC, id DESC
-LIMIT $4 OFFSET $5`, filter.TenantProjectID, filter.ApplicationID, string(filter.State), limit, offset)
+LIMIT $4 OFFSET $5`, nullableID(filter.TenantProjectID), nullableID(filter.ApplicationID), string(filter.State), limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("list external agent identities: %w", err)
 	}

@@ -269,10 +269,10 @@ func (s *AgentIdentityBindings) ListBindings(ctx context.Context, filter agentid
 	rows, err := s.pool.Query(ctx, `
 SELECT `+agentIdentityBindingSelectColumnList+`
 FROM elitea_identity.agent_identity_bindings
-WHERE ($1::bigint = 0 OR tenant_project_id = $1)
+WHERE ($1::uuid IS NULL OR tenant_project_id = $1)
   AND ($2::text = '' OR state = $2)
 ORDER BY created_at DESC, id DESC
-LIMIT $3 OFFSET $4`, filter.TenantProjectID, string(filter.State), limit, offset)
+LIMIT $3 OFFSET $4`, nullableID(filter.TenantProjectID), string(filter.State), limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("list agent identity bindings: %w", err)
 	}

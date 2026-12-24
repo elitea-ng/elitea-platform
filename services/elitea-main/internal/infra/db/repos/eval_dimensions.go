@@ -111,7 +111,7 @@ func (r *EvalDimensionsRepo) List(
 		FROM %s.eval_dimensions
 		WHERE tier = $1
 		   OR ($2::boolean AND tier = $3)
-		   OR (tier = $4 AND application_id IS NOT NULL AND application_id = $5::int)
+		   OR (tier = $4 AND application_id IS NOT NULL AND application_id = $5::uuid)
 		ORDER BY name ASC, id ASC`, dimensionColumns, s)
 
 	rows, err := r.pool.Query(ctx, q,
@@ -161,7 +161,7 @@ func (r *EvalDimensionsRepo) Create(
 			scale_type, scale_min, scale_max, polarity, default_weight,
 			default_target, default_target_operator, code, return_contract
 		) VALUES (
-			$1, NULLIF($2, ''), $3, $4::int, $5::text[],
+			$1, NULLIF($2, ''), $3, $4::uuid, $5::text[],
 			$6, $7, $8, $9, $10,
 			$11, NULLIF($12, ''), NULLIF($13, ''), NULLIF($14, '')
 		)

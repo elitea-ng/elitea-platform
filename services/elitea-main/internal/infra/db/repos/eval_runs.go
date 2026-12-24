@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -148,7 +147,7 @@ func (r *EvalRunsRepo) ListRuns(
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
 		SELECT `+runColumns+`
 		FROM %s.eval_runs
-		WHERE ($1::int IS NULL OR application_id = $1::int)
+		WHERE ($1::uuid IS NULL OR application_id = $1::uuid)
 		  AND ($2::int IS NULL OR dataset_id = $2::int)
 		  AND ($4::int IS NULL OR id < $4::int)
 		  AND (NOT $5::bool OR (status = 'finished' AND headline_score IS NOT NULL))
@@ -278,7 +277,7 @@ func (r *EvalRunsRepo) CreateRun(
 		INSERT INTO %s.eval_runs (
 			dataset_id, application_id, application_version_id, trigger_type,
 			created_by, status, execution_mode, snapshot, progress_done, progress_total, uuid
-		) VALUES ($1, $2::int, $3::int, $4, $5::int, $6, $7, $8::jsonb, 0, $9,
+		) VALUES ($1, $2::uuid, $3::uuid, $4, $5::int, $6, $7, $8::jsonb, 0, $9,
 		          COALESCE(NULLIF($10::text, '')::uuid, gen_random_uuid()))
 		RETURNING `+runColumns, schema),
 		datasetID, run.ApplicationID, run.ApplicationVersionID, run.TriggerType,
@@ -701,7 +700,7 @@ func (r *EvalRunsRepo) RequeueStaleRuns(ctx context.Context, olderThanSeconds in
 				continue
 			}
 			requeued = append(requeued, evaluation.RunRef{
-				ProjectID: strconv.FormatInt(projectID, 10), RunID: runID,
+				ProjectID: projectID.String(), RunID: runID,
 			})
 		}
 		rows.Close()
@@ -749,7 +748,7 @@ func (r *EvalRunsRepo) FailAbandonedRuns(
 				continue
 			}
 			failed = append(failed, evaluation.RunRef{
-				ProjectID: strconv.FormatInt(projectID, 10), RunID: runID,
+				ProjectID: projectID.String(), RunID: runID,
 			})
 		}
 		rows.Close()
@@ -807,7 +806,7 @@ func (r *EvalRunsRepo) PendingRuns(ctx context.Context, limit int) ([]evaluation
 				continue
 			}
 			pending = append(pending, evaluation.RunRef{
-				ProjectID: strconv.FormatInt(projectID, 10), RunID: runID,
+				ProjectID: projectID.String(), RunID: runID,
 			})
 		}
 		rows.Close()
