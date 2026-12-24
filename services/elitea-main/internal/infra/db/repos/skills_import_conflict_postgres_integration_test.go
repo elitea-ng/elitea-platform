@@ -426,7 +426,7 @@ func TestSkillImport_ReplaceDoesNotTrustAForeignSkill(t *testing.T) {
 	projects := NewProjectSkillsRepo(f.pool)
 	untrusted := func() bool {
 		t.Helper()
-		got, err := projects.ResolveCurrentProjectSkills(f.ctx, objectids.ProjectIDFromTestNumber(uint64(trustProject)), skillIDs([]int64{id}))
+		got, err := projects.ResolveCurrentProjectSkills(f.ctx, trustProject, skillIDs([]int64{id}))
 		if err != nil || len(got) != 1 {
 			t.Fatalf("resolve: %v %+v", err, got)
 		}

@@ -120,4 +120,7 @@ func TestCurrentNotificationEventRepositoryRejectsCrossUserRows(t *testing.T) {
 }
 
 // testProjectRef is a notification's project in a fixture.
-func testProjectRef(id int32) *int32 { return &id }
+func testProjectRef(id uint64) *objectids.ProjectID {
+	ref := objectids.ProjectIDFromTestNumber(id)
+	return &ref
+}

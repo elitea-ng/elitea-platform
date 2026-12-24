@@ -62,7 +62,7 @@ VALUES (2, 'index-artifacts', 'index-artifacts', 'local')`); err != nil {
 		}
 	}
 	// The platform's own writers still resolve it: hiding is a person-facing gate.
-	if _, err := buckets.GetBucket(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), "index-artifacts"); err != nil {
+	if _, err := buckets.GetBucket(ctx, project, "index-artifacts"); err != nil {
 		t.Fatalf("GetBucket(index-artifacts) for the index writer = %v", err)
 	}
 }

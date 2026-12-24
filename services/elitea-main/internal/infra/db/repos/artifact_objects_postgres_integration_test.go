@@ -196,7 +196,7 @@ func TestArtifactCountBucketObjectsExcludesSoftDeleted(t *testing.T) {
 func TestArtifactSumProjectBytesAggregatesAcrossBuckets(t *testing.T) {
 	buckets, objects, _ := newArtifactObjectsTestRepo(t)
 	ctx := context.Background()
-	const projectID = int64(9106)
+	projectID := objectids.ProjectIDFromTestNumber(9106)
 
 	bucketA := mustCreateArtifactBucket(t, buckets, projectID, "bucket-a")
 	bucketB := mustCreateArtifactBucket(t, buckets, projectID, "bucket-b")
@@ -212,7 +212,7 @@ func TestArtifactSumProjectBytesAggregatesAcrossBuckets(t *testing.T) {
 		t.Fatalf("UpsertObject(other project): %v", err)
 	}
 
-	sum, err := objects.SumProjectBytes(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID)))
+	sum, err := objects.SumProjectBytes(ctx, projectID)
 	if err != nil {
 		t.Fatalf("SumProjectBytes: %v", err)
 	}
@@ -223,7 +223,7 @@ func TestArtifactSumProjectBytesAggregatesAcrossBuckets(t *testing.T) {
 	if err := buckets.SoftDeleteBucket(ctx, bucketB.ID); err != nil {
 		t.Fatalf("SoftDeleteBucket(b): %v", err)
 	}
-	sum, err = objects.SumProjectBytes(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID)))
+	sum, err = objects.SumProjectBytes(ctx, projectID)
 	if err != nil {
 		t.Fatalf("SumProjectBytes after soft delete: %v", err)
 	}
@@ -246,7 +246,7 @@ func TestArtifactGetProjectStoragePolicyReturnsDefaultsWhenMissing(t *testing.T)
 func TestArtifactGetProjectStoragePolicyReturnsStoredRow(t *testing.T) {
 	_, objects, pool := newArtifactObjectsTestRepo(t)
 	ctx := context.Background()
-	const projectID = int64(9109)
+	projectID := objectids.ProjectIDFromTestNumber(9109)
 
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_storage.project_storage_policy (
@@ -258,7 +258,7 @@ INSERT INTO elitea_storage.project_storage_policy (
 		t.Fatalf("seed project_storage_policy: %v", err)
 	}
 
-	policy, err := objects.GetProjectStoragePolicy(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID)))
+	policy, err := objects.GetProjectStoragePolicy(ctx, projectID)
 	if err != nil {
 		t.Fatalf("GetProjectStoragePolicy: %v", err)
 	}

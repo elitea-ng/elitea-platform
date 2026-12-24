@@ -80,7 +80,7 @@ func (f *scheduledEvaluationFixture) suite(t *testing.T, project, application, d
 	if days > 0 {
 		config.ReevaluateEveryDays = &days
 	}
-	if _, err := f.store.PutSuite(t.Context(), objectids.ProjectIDFromTestNumber(uint64(project)), config); err != nil {
+	if _, err := f.store.PutSuite(t.Context(), project, config); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -21,7 +21,7 @@ import (
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
-const trustProject = int64(1)
+var trustProject = objectids.ProjectIDFromTestNumber(1)
 
 func seedTrustSkill(t *testing.T, pool *pgxpool.Pool, id int, name, instructions, meta string) {
 	t.Helper()
@@ -35,19 +35,19 @@ func seedTrustSkill(t *testing.T, pool *pgxpool.Pool, id int, name, instructions
 	}
 }
 
-func resolveTrust(t *testing.T, repo *ProjectSkillsRepo, ids ...int64) map[int64]bool {
+func resolveTrust(t *testing.T, repo *ProjectSkillsRepo, ids ...int64) map[objectids.SkillID]bool {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "7", UserID: "7"}), 30*time.Second)
 	defer cancel()
-	skills, err := repo.ResolveCurrentProjectSkills(ctx, objectids.ProjectIDFromTestNumber(uint64(trustProject)), skillIDs(ids))
+	skills, err := repo.ResolveCurrentProjectSkills(ctx, trustProject, skillIDs(ids))
 	if err != nil {
 		t.Fatalf("ResolveCurrentProjectSkills: %v", err)
 	}
-	untrusted := make(map[int64]bool, len(skills))
+	untrusted := make(map[objectids.SkillID]bool, len(skills))
 	for _, skill := range skills {
-		untrusted[skill.SkillID.Int64()] = skill.Untrusted
+		untrusted[skill.SkillID] = skill.Untrusted
 		if skill.Untrusted && skill.PublisherProjectID != objectids.ProjectIDFromTestNumber(2) && skill.SkillID == objectids.SkillIDFromTestNumber(801) {
-			t.Fatalf("publisher project = %d, want 2", skill.PublisherProjectID)
+			t.Fatalf("publisher project = %s, want 2", skill.PublisherProjectID)
 		}
 	}
 	return untrusted
@@ -65,7 +65,7 @@ func TestProjectSkillsReadFlagsForeignTextUntilItsRevisionIsTrusted(t *testing.T
 	seedTrustSkill(t, pool, 804, "malformed", "Odd steps", `{"parent_project_id": "abc"}`)
 
 	got := resolveTrust(t, repo, 801, 802, 803, 804)
-	if !got[801] || got[802] || got[803] || !got[804] {
+	if !got[objectids.SkillIDFromTestNumber(801)] || got[objectids.SkillIDFromTestNumber(802)] || got[objectids.SkillIDFromTestNumber(803)] || !got[objectids.SkillIDFromTestNumber(804)] {
 		t.Fatalf("untrusted = %v, want 801 and 804 only (a malformed lineage must not read as trusted)", got)
 	}
 
@@ -74,7 +74,7 @@ func TestProjectSkillsReadFlagsForeignTextUntilItsRevisionIsTrusted(t *testing.T
 		skilltrust.Revision(text)); err != nil {
 		t.Fatalf("insert trust: %v", err)
 	}
-	if got = resolveTrust(t, repo, 801); got[801] {
+	if got = resolveTrust(t, repo, 801); got[objectids.SkillIDFromTestNumber(801)] {
 		t.Fatal("a foreign skill whose current revision is trusted must read as trusted")
 	}
 
@@ -82,7 +82,7 @@ func TestProjectSkillsReadFlagsForeignTextUntilItsRevisionIsTrusted(t *testing.T
 	if _, err := pool.Exec(ctx, `UPDATE p_1.skill_versions SET instructions = $1 WHERE skill_id = 801`, text+" Then merge it."); err != nil {
 		t.Fatalf("edit: %v", err)
 	}
-	if got = resolveTrust(t, repo, 801); !got[801] {
+	if got = resolveTrust(t, repo, 801); !got[objectids.SkillIDFromTestNumber(801)] {
 		t.Fatal("an edited text is a new revision and must be untrusted again")
 	}
 
@@ -90,13 +90,13 @@ func TestProjectSkillsReadFlagsForeignTextUntilItsRevisionIsTrusted(t *testing.T
 	if _, err := pool.Exec(ctx, `UPDATE p_1.skill_versions SET instructions = $1 WHERE skill_id = 801`, text); err != nil {
 		t.Fatal(err)
 	}
-	if got = resolveTrust(t, repo, 801); got[801] {
+	if got = resolveTrust(t, repo, 801); got[objectids.SkillIDFromTestNumber(801)] {
 		t.Fatal("restoring the trusted text restores the trust")
 	}
 	if _, err := pool.Exec(ctx, `UPDATE p_1.skill_trust SET revoked_at = now(), revoked_by = 7 WHERE skill_id = 801`); err != nil {
 		t.Fatal(err)
 	}
-	if got = resolveTrust(t, repo, 801); !got[801] {
+	if got = resolveTrust(t, repo, 801); !got[objectids.SkillIDFromTestNumber(801)] {
 		t.Fatal("a revoked trust must read as untrusted")
 	}
 	var rows int
@@ -163,8 +163,8 @@ func TestSkillTrustMigrationBackfillsExistingForksOnce(t *testing.T) {
 		}
 		got = append(got, row)
 	}
-	if len(got) != 1 || got[0].skill != 811 || got[0].publisher != 2 || got[0].source != "migration" ||
-		got[0].revision != skilltrust.Revision("Old fork steps") {
+	if len(got) != 1 || got[objectids.SkillIDFromTestNumber(0)].skill != 811 || got[objectids.SkillIDFromTestNumber(0)].publisher != 2 || got[objectids.SkillIDFromTestNumber(0)].source != "migration" ||
+		got[objectids.SkillIDFromTestNumber(0)].revision != skilltrust.Revision("Old fork steps") {
 		t.Fatalf("backfill = %+v, want one migration row for skill 811 only", got)
 	}
 }
@@ -201,11 +201,11 @@ func TestTrustingAnEditedForeignBaseRecordsTheCallerOnce(t *testing.T) {
 		}
 	}
 
-	if got := resolveTrust(t, repo, 821); !got[821] {
+	if got := resolveTrust(t, repo, 821); !got[objectids.SkillIDFromTestNumber(821)] {
 		t.Fatal("a fresh fork is untrusted")
 	}
 	edit("821", "Edited steps")
-	if got := resolveTrust(t, repo, 821); got[821] {
+	if got := resolveTrust(t, repo, 821); got[objectids.SkillIDFromTestNumber(821)] {
 		t.Fatal("text a member of the project saved must be trusted")
 	}
 	var by int

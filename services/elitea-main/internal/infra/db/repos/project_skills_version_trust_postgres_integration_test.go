@@ -26,9 +26,9 @@ func TestProjectSkillVersionTrustReadsTheAttachedVersion(t *testing.T) {
 
 	seedTrustSkill(t, pool, 821, "ledger-close", "Ledger steps", `{}`)
 	seedTrustSkill(t, pool, 822, "forked", "Forked steps", `{"parent_project_id": 2}`)
-	version := func(skillID int, name, instructions, meta string) int64 {
+	version := func(skillID int, name, instructions, meta string) objectids.SkillVersionID {
 		t.Helper()
-		var id int64
+		var id objectids.SkillVersionID
 		if err := pool.QueryRow(ctx, `INSERT INTO p_1.skill_versions (skill_id, name, instructions, meta)
 VALUES ($1, $2, $3, $4::jsonb) RETURNING id`, skillID, name, instructions, meta).Scan(&id); err != nil {
 			t.Fatalf("seed version %s of skill %d: %v", name, skillID, err)
@@ -39,7 +39,7 @@ VALUES ($1, $2, $3, $4::jsonb) RETURNING id`, skillID, name, instructions, meta)
 	forkedV2 := version(822, "v2", "Forked steps, version 2", `{"parent_project_id": 2}`)
 
 	// No caller in ctx: a nested child is frozen with none.
-	got, err := repo.ResolveSkillVersionTrust(ctx, objectids.ProjectIDFromTestNumber(uint64(trustProject)), []objectids.SkillVersionID{objectids.SkillVersionIDFromTestNumber(uint64(ownV2)), objectids.SkillVersionIDFromTestNumber(uint64(forkedV2)), objectids.SkillVersionIDFromTestNumber(999999)})
+	got, err := repo.ResolveSkillVersionTrust(ctx, trustProject, []objectids.SkillVersionID{ownV2, forkedV2, objectids.SkillVersionIDFromTestNumber(999999)})
 	if err != nil {
 		t.Fatalf("ResolveSkillVersionTrust: %v", err)
 	}
@@ -60,7 +60,7 @@ VALUES ($1, $2, $3, $4::jsonb) RETURNING id`, skillID, name, instructions, meta)
 		revision); err != nil {
 		t.Fatalf("insert trust: %v", err)
 	}
-	got, err = repo.ResolveSkillVersionTrust(ctx, objectids.ProjectIDFromTestNumber(uint64(trustProject)), []objectids.SkillVersionID{objectids.SkillVersionIDFromTestNumber(uint64(forkedV2))})
+	got, err = repo.ResolveSkillVersionTrust(ctx, trustProject, []objectids.SkillVersionID{forkedV2})
 	if err != nil {
 		t.Fatalf("ResolveSkillVersionTrust: %v", err)
 	}
@@ -70,7 +70,7 @@ VALUES ($1, $2, $3, $4::jsonb) RETURNING id`, skillID, name, instructions, meta)
 	if _, err := pool.Exec(ctx, `UPDATE p_1.skill_trust SET revoked_at = now(), revoked_by = 7 WHERE skill_id = 822`); err != nil {
 		t.Fatal(err)
 	}
-	got, err = repo.ResolveSkillVersionTrust(ctx, objectids.ProjectIDFromTestNumber(uint64(trustProject)), []objectids.SkillVersionID{objectids.SkillVersionIDFromTestNumber(uint64(forkedV2))})
+	got, err = repo.ResolveSkillVersionTrust(ctx, trustProject, []objectids.SkillVersionID{forkedV2})
 	if err != nil {
 		t.Fatalf("ResolveSkillVersionTrust: %v", err)
 	}

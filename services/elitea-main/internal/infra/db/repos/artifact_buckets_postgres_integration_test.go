@@ -21,10 +21,10 @@ func newArtifactBucketsTestRepo(t *testing.T) *ArtifactBucketsRepository {
 	return repo
 }
 
-func mustCreateArtifactBucket(t *testing.T, repo *ArtifactBucketsRepository, projectID int64, name string) BucketRow {
+func mustCreateArtifactBucket(t *testing.T, repo *ArtifactBucketsRepository, projectID objectids.ProjectID, name string) BucketRow {
 	t.Helper()
 	bucket, err := repo.CreateBucket(context.Background(), NewBucketInput{
-		ProjectID:   objectids.ProjectIDFromTestNumber(uint64(projectID)),
+		ProjectID:   projectID,
 		Name:        name,
 		DisplayName: name,
 		BucketType:  "local",
@@ -38,20 +38,20 @@ func mustCreateArtifactBucket(t *testing.T, repo *ArtifactBucketsRepository, pro
 func TestArtifactBucketsRepositoryCreatesAndLists(t *testing.T) {
 	repo := newArtifactBucketsTestRepo(t)
 	ctx := context.Background()
-	const projectID = int64(9001)
+	projectID := objectids.ProjectIDFromTestNumber(9001)
 
 	created := mustCreateArtifactBucket(t, repo, projectID, "reports")
 	if created.ID == 0 {
 		t.Fatal("CreateBucket returned zero ID")
 	}
-	if created.ProjectID.Int64() != projectID || created.Name != "reports" {
-		t.Fatalf("CreateBucket row = %+v, want ProjectID=%d Name=reports", created, projectID)
+	if created.ProjectID != projectID || created.Name != "reports" {
+		t.Fatalf("CreateBucket row = %+v, want ProjectID=%s Name=reports", created, projectID)
 	}
 	if created.BucketType != "local" || created.IsPinned {
 		t.Fatalf("CreateBucket defaults wrong: %+v", created)
 	}
 
-	list, err := repo.ListBuckets(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID)))
+	list, err := repo.ListBuckets(ctx, projectID)
 	if err != nil {
 		t.Fatalf("ListBuckets: %v", err)
 	}
@@ -59,7 +59,7 @@ func TestArtifactBucketsRepositoryCreatesAndLists(t *testing.T) {
 		t.Fatalf("ListBuckets = %+v, want one bucket named reports", list)
 	}
 
-	got, err := repo.GetBucket(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID)), "reports")
+	got, err := repo.GetBucket(ctx, projectID, "reports")
 	if err != nil {
 		t.Fatalf("GetBucket: %v", err)
 	}
@@ -70,11 +70,11 @@ func TestArtifactBucketsRepositoryCreatesAndLists(t *testing.T) {
 
 func TestArtifactBucketsRepositoryRejectsDuplicateName(t *testing.T) {
 	repo := newArtifactBucketsTestRepo(t)
-	const projectID = int64(9002)
+	projectID := objectids.ProjectIDFromTestNumber(9002)
 	mustCreateArtifactBucket(t, repo, projectID, "logs")
 
 	_, err := repo.CreateBucket(context.Background(), NewBucketInput{
-		ProjectID:   objectids.ProjectIDFromTestNumber(uint64(projectID)),
+		ProjectID:   projectID,
 		Name:        "logs",
 		DisplayName: "logs",
 		BucketType:  "local",
@@ -159,17 +159,17 @@ func TestArtifactBucketsRepositoryUpdatesTags(t *testing.T) {
 func TestArtifactBucketsRepositorySoftDeleteExcludesFromListAndGet(t *testing.T) {
 	repo := newArtifactBucketsTestRepo(t)
 	ctx := context.Background()
-	const projectID = int64(9007)
+	projectID := objectids.ProjectIDFromTestNumber(9007)
 	bucket := mustCreateArtifactBucket(t, repo, projectID, "ephemeral")
 
 	if err := repo.SoftDeleteBucket(ctx, bucket.ID); err != nil {
 		t.Fatalf("SoftDeleteBucket: %v", err)
 	}
 
-	if _, err := repo.GetBucket(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID)), "ephemeral"); !errors.Is(err, storage.ErrNotFound) {
+	if _, err := repo.GetBucket(ctx, projectID, "ephemeral"); !errors.Is(err, storage.ErrNotFound) {
 		t.Fatalf("GetBucket after soft delete err = %v, want ErrNotFound", err)
 	}
-	list, err := repo.ListBuckets(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID)))
+	list, err := repo.ListBuckets(ctx, projectID)
 	if err != nil {
 		t.Fatalf("ListBuckets: %v", err)
 	}
@@ -188,7 +188,7 @@ func TestArtifactBucketsRepositorySoftDeleteMissingReturnsNotFound(t *testing.T)
 func TestArtifactBucketsRepositoryListsBucketsNeedingExpiryNotice(t *testing.T) {
 	repo := newArtifactBucketsTestRepo(t)
 	ctx := context.Background()
-	const projectID = int64(9008)
+	projectID := objectids.ProjectIDFromTestNumber(9008)
 
 	soon := mustCreateArtifactBucket(t, repo, projectID, "expiring-soon")
 	days := int32(1)
@@ -250,7 +250,7 @@ func TestArtifactBucketsRepositoryListsProjectIDsWithBuckets(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListProjectIDsWithBuckets: %v", err)
 	}
-	want := []int64{100, 200}
+	want := []objectids.ProjectID{objectids.ProjectIDFromTestNumber(100), objectids.ProjectIDFromTestNumber(200)}
 	if len(got) != len(want) {
 		t.Fatalf("ListProjectIDsWithBuckets = %v, want %v", got, want)
 	}

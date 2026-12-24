@@ -19,8 +19,8 @@ func TestAttachmentExtractionSidecarRoundTripsAndGoesStale(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
 
+	project := objectids.ProjectIDFromTestNumber(90311)
 	const (
-		project      = int64(90311)
 		bucketName   = "chat-attachments"
 		conversation = "6a6b1ad4-2b30-4a54-9b7f-2d05a0d3f6c1"
 	)
@@ -35,7 +35,7 @@ func TestAttachmentExtractionSidecarRoundTripsAndGoesStale(t *testing.T) {
 		t.Fatalf("NewArtifactObjectsRepository: %v", err)
 	}
 	bucket, err := buckets.CreateBucket(ctx, NewBucketInput{
-		ProjectID: objectids.ProjectIDFromTestNumber(uint64(project)), Name: bucketName, DisplayName: bucketName, BucketType: "system",
+		ProjectID: project, Name: bucketName, DisplayName: bucketName, BucketType: "system",
 	})
 	if err != nil {
 		t.Fatalf("create system bucket: %v", err)
@@ -52,7 +52,7 @@ func TestAttachmentExtractionSidecarRoundTripsAndGoesStale(t *testing.T) {
 	}
 
 	// A miss still names the version.
-	_, version, found, err := repository.LoadAttachmentExtraction(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), bucketName, key, extract.Version)
+	_, version, found, err := repository.LoadAttachmentExtraction(ctx, project, bucketName, key, extract.Version)
 	if err != nil || found {
 		t.Fatalf("first load = found %v, err %v; want a miss", found, err)
 	}
@@ -77,7 +77,7 @@ func TestAttachmentExtractionSidecarRoundTripsAndGoesStale(t *testing.T) {
 	if err := repository.SaveAttachmentExtraction(ctx, version, nil, storage.AttachmentExtraction{Document: document}); err != nil {
 		t.Fatalf("SaveAttachmentExtraction: %v", err)
 	}
-	loaded, _, found, err := repository.LoadAttachmentExtraction(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), bucketName, key, extract.Version)
+	loaded, _, found, err := repository.LoadAttachmentExtraction(ctx, project, bucketName, key, extract.Version)
 	if err != nil || !found {
 		t.Fatalf("second load = found %v, err %v; want a hit", found, err)
 	}
@@ -90,11 +90,11 @@ func TestAttachmentExtractionSidecarRoundTripsAndGoesStale(t *testing.T) {
 	}
 
 	// Another extractor version does not answer.
-	if _, _, found, err := repository.LoadAttachmentExtraction(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), bucketName, key, "elitea-extract/0"); err != nil || found {
+	if _, _, found, err := repository.LoadAttachmentExtraction(ctx, project, bucketName, key, "elitea-extract/0"); err != nil || found {
 		t.Fatalf("other extractor version = found %v, err %v; want a miss", found, err)
 	}
 	// Another project cannot reach the row at all.
-	if _, _, _, err := repository.LoadAttachmentExtraction(ctx, objectids.ProjectID(project+1), bucketName, key, extract.Version); !errors.Is(err, storage.ErrContentNotFound) {
+	if _, _, _, err := repository.LoadAttachmentExtraction(ctx, objectids.ProjectIDFromTestNumber(90313), bucketName, key, extract.Version); !errors.Is(err, storage.ErrContentNotFound) {
 		t.Fatalf("other project err = %v, want ErrContentNotFound", err)
 	}
 
@@ -104,7 +104,7 @@ func TestAttachmentExtractionSidecarRoundTripsAndGoesStale(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("re-upload attachment object: %v", err)
 	}
-	_, fresh, found, err := repository.LoadAttachmentExtraction(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), bucketName, key, extract.Version)
+	_, fresh, found, err := repository.LoadAttachmentExtraction(ctx, project, bucketName, key, extract.Version)
 	if err != nil || found {
 		t.Fatalf("load after re-upload = found %v, err %v; want a miss", found, err)
 	}
@@ -112,7 +112,7 @@ func TestAttachmentExtractionSidecarRoundTripsAndGoesStale(t *testing.T) {
 	if err := repository.SaveAttachmentExtraction(ctx, version, nil, storage.AttachmentExtraction{Document: document}); err != nil {
 		t.Fatalf("stale save: %v", err)
 	}
-	if _, _, found, _ := repository.LoadAttachmentExtraction(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), bucketName, key, extract.Version); found {
+	if _, _, found, _ := repository.LoadAttachmentExtraction(ctx, project, bucketName, key, extract.Version); found {
 		t.Fatal("a save under a stale version answered for the new object")
 	}
 
@@ -122,7 +122,7 @@ func TestAttachmentExtractionSidecarRoundTripsAndGoesStale(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("save refusal: %v", err)
 	}
-	refusal, _, found, err := repository.LoadAttachmentExtraction(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), bucketName, key, extract.Version)
+	refusal, _, found, err := repository.LoadAttachmentExtraction(ctx, project, bucketName, key, extract.Version)
 	if err != nil || !found || !refusal.Refused || refusal.Reason != extract.ReasonEncrypted {
 		t.Fatalf("refusal round trip = %+v found %v err %v", refusal, found, err)
 	}
@@ -134,7 +134,7 @@ func TestAttachmentExtractionSidecarRoundTripsAndGoesStale(t *testing.T) {
 	if err := repository.SaveAttachmentExtraction(ctx, version, nil, storage.AttachmentExtraction{Document: document}); err != nil {
 		t.Fatalf("late stale save: %v", err)
 	}
-	if again, _, found, _ := repository.LoadAttachmentExtraction(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), bucketName, key, extract.Version); !found || again.Reason != extract.ReasonEncrypted {
+	if again, _, found, _ := repository.LoadAttachmentExtraction(ctx, project, bucketName, key, extract.Version); !found || again.Reason != extract.ReasonEncrypted {
 		t.Fatalf("a late save for an older version replaced the current row: %+v found %v", again, found)
 	}
 

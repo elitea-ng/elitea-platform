@@ -7,7 +7,6 @@ package repos
 import (
 	"context"
 	"errors"
-	"strconv"
 	"testing"
 	"time"
 
@@ -41,13 +40,13 @@ func retainedConversationExists(t *testing.T, repo *ConversationsRepo, numericID
 	return exists
 }
 
-func mustID(t *testing.T, s string) int64 {
+func mustID(t *testing.T, s string) objectids.ConversationID {
 	t.Helper()
-	n, err := strconv.ParseInt(s, 10, 64)
+	id, err := objectids.ParseConversationID(s)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return n
+	return id
 }
 
 // The seeded platform defaults are today's behaviour: conversations keep
@@ -104,7 +103,7 @@ func TestExpiredConversationIsDeletedAndItsAttachmentsJournalled(t *testing.T) {
 		t.Fatalf("candidates = %+v held %d, want only %s", candidates, held, oldID)
 	}
 
-	outcome, journalled, err := repo.DeleteExpiredConversation(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ConversationID(mustID(t, oldID)), cutoff)
+	outcome, journalled, err := repo.DeleteExpiredConversation(ctx, objectids.ProjectIDFromTestNumber(1), (mustID(t, oldID)), cutoff)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +130,7 @@ func TestExpiredConversationIsDeletedAndItsAttachmentsJournalled(t *testing.T) {
 	}
 
 	// A conversation that became active again is refused under the lock.
-	outcome, _, err = repo.DeleteExpiredConversation(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ConversationID(mustID(t, recentID)), cutoff)
+	outcome, _, err = repo.DeleteExpiredConversation(ctx, objectids.ProjectIDFromTestNumber(1), (mustID(t, recentID)), cutoff)
 	if err != nil || outcome != retentionapp.Active {
 		t.Fatalf("recent conversation: %s, %v", outcome, err)
 	}
@@ -180,7 +179,7 @@ func TestLegalHoldKeepsConversation(t *testing.T) {
 		if len(candidates) != 0 || heldCount != 1 {
 			t.Fatalf("%s hold: candidates %+v held %d", hold.Scope, candidates, heldCount)
 		}
-		outcome, _, err := repo.DeleteExpiredConversation(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ConversationID(mustID(t, agentConversation)), cutoff)
+		outcome, _, err := repo.DeleteExpiredConversation(ctx, objectids.ProjectIDFromTestNumber(1), (mustID(t, agentConversation)), cutoff)
 		if err != nil || outcome != retentionapp.Held {
 			t.Fatalf("%s hold: sweep outcome %s, %v", hold.Scope, outcome, err)
 		}
@@ -199,7 +198,7 @@ func TestLegalHoldKeepsConversation(t *testing.T) {
 	if !retainedConversationExists(t, repo, agentConversation) {
 		t.Fatal("the held conversation was deleted")
 	}
-	outcome, _, err := repo.DeleteExpiredConversation(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ConversationID(mustID(t, agentConversation)), cutoff)
+	outcome, _, err := repo.DeleteExpiredConversation(ctx, objectids.ProjectIDFromTestNumber(1), (mustID(t, agentConversation)), cutoff)
 	if err != nil || outcome != retentionapp.Deleted {
 		t.Fatalf("after release: %s, %v", outcome, err)
 	}

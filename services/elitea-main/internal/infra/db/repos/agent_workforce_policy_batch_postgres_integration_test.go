@@ -59,7 +59,7 @@ FROM p_00000000000000000000000000000001.applications a JOIN p_000000000000000000
 		t.Fatalf("the hire: name=%q owner=%d stamped=%v welcome=%q status=%q type=%q author=%d starters=%v llm=%s memory=%q soul=%q",
 			name, owner, stamped, welcome, status, agentType, author, starters, llm, memoryWrite, soulName)
 	}
-	agent, err := store.Agent(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), objectids.ApplicationIDFromTestNumber(uint64(app)))
+	agent, err := store.Agent(ctx, wfProject, objectids.ApplicationIDFromTestNumber(uint64(app)))
 	if err != nil || agent.Tier != "low" || !agent.OnProbation() || agent.BusinessOwnerID != wfOwner {
 		t.Fatalf("registry: %+v %v", agent, err)
 	}

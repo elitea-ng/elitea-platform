@@ -178,7 +178,7 @@ func TestARefusalOtherThanTheStreamingAnswerStopsNothing(t *testing.T) {
 	f.asLink(1)
 	repository := &CurrentAgentStartRepository{projects: f.repo.projects}
 	stopped := false
-	err := repository.resolveAfterCurrentResponseSettles(t.Context(), objectids.ProjectIDFromTestNumber(1), mustCurrentPGUUID(t, f.conversation),
+	err := repository.resolveAfterCurrentResponseSettles(t.Context(), objectids.ProjectIDFromTestNumber(1), f.conversation,
 		func() error {
 			return agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalConversationMissing)
 		},
@@ -216,7 +216,7 @@ func TestTheResolveOfAPersonsMessageStopsAContinuationInsteadOfWaiting(t *testin
 	f.asLink(1)
 	repository := &CurrentAgentStartRepository{projects: f.repo.projects}
 	attempts := 0
-	err := repository.resolveAfterCurrentResponseSettles(t.Context(), objectids.ProjectIDFromTestNumber(1), mustCurrentPGUUID(t, f.conversation),
+	err := repository.resolveAfterCurrentResponseSettles(t.Context(), objectids.ProjectIDFromTestNumber(1), f.conversation,
 		func() error {
 			attempts++
 			var streaming int

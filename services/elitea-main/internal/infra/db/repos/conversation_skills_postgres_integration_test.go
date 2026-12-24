@@ -53,7 +53,7 @@ VALUES (gen_random_uuid(), 'pins', 7, 'agent', now() AT TIME ZONE 'UTC') RETURNI
 
 var seededListings int64
 
-func seedListing(t *testing.T, pool *pgxpool.Pool, name, instructions, listingState, versionState string) (listingID, versionID int64) {
+func seedListing(t *testing.T, pool *pgxpool.Pool, name, instructions, listingState, versionState string) (listingID int64, versionID objectids.SkillVersionID) {
 	t.Helper()
 	ctx := context.Background()
 	seededListings++
@@ -63,7 +63,7 @@ VALUES ('skill', 2, $1, $1, $2, 'listing description', $3) RETURNING id`,
 		500+seededListings, name, listingState).Scan(&listingID); err != nil {
 		t.Fatalf("seed a listing: %v", err)
 	}
-	versionID = 4242
+	versionID = objectids.SkillVersionIDFromTestNumber(4242)
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_marketplace.listing_versions (listing_id, version_id, name, digest, definition, state)
 VALUES ($1, $2, 'v1', decode(repeat('ab', 32), 'hex'), jsonb_build_object('name', $3::text, 'description', 'listing description', 'instructions', $4::text), $5)`,
@@ -137,7 +137,7 @@ func TestAConversationHoldsAtMostFiveSkills(t *testing.T) {
 		seedTrustSkill(t, f.pool, id, "Skill "+strconv.Itoa(id), "steps", `{}`)
 	}
 	for id := 910; id < 915; id++ {
-		if _, _, err := f.repo.PinSkill(f.ctx, pinProject, f.conversation, objectids.SkillID(int64(id))); err != nil {
+		if _, _, err := f.repo.PinSkill(f.ctx, pinProject, f.conversation, objectids.SkillIDFromTestNumber(uint64(id))); err != nil {
 			t.Fatalf("pin %d: %v", id, err)
 		}
 	}
@@ -193,7 +193,7 @@ func TestListingPinsAreReadByReferenceAndRefuseWhenYanked(t *testing.T) {
 	// The turn reads the text from the listing version.
 	resolved, err := f.repo.ResolveConversationSkills(f.ctx, objectids.ProjectIDFromTestNumber(1), f.uuid)
 	if err != nil || len(resolved.Listing) != 1 || resolved.Listing[0].Instructions != "Review steps" ||
-		resolved.Listing[0].ListingID != listing || resolved.Listing[0].VersionID.Int64() != version {
+		resolved.Listing[0].ListingID != listing || resolved.Listing[0].VersionID != version {
 		t.Fatalf("resolved = %+v err=%v", resolved, err)
 	}
 	// Yank the version: the next turn is refused with the answer a missing skill gets.

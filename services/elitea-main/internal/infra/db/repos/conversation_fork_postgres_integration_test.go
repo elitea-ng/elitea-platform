@@ -203,17 +203,21 @@ func (f *forkFixture) fork(t *testing.T, caller, body string) map[string]any {
 	return row
 }
 
-func rowID(t *testing.T, row map[string]any) int64 {
+func rowID(t *testing.T, row map[string]any) objectids.ConversationID {
 	t.Helper()
-	id, ok := row["id"].(float64)
+	text, ok := row["id"].(string)
 	if !ok {
-		t.Fatalf("row %v has no numeric id", row)
+		t.Fatalf("row %v has no GUID id", row)
 	}
-	return int64(id)
+	id, err := objectids.ParseConversationID(text)
+	if err != nil {
+		t.Fatalf("row id %q: %v", text, err)
+	}
+	return id
 }
 
 // forkTranscript is a conversation's message texts in transcript order.
-func forkTranscript(t *testing.T, pool *pgxpool.Pool, conversationID int64) []string {
+func forkTranscript(t *testing.T, pool *pgxpool.Pool, conversationID objectids.ConversationID) []string {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `SELECT COALESCE(t.content, '')
 		FROM p_1.chat_message_group g

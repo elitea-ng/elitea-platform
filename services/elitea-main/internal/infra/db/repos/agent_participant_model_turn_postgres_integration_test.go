@@ -2,6 +2,7 @@ package repos
 
 import (
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 )
 
@@ -11,9 +12,9 @@ import (
 // reply came from the agent's own model while the picker showed another.
 
 type resolvedModel struct {
-	ModelName      string `json:"model_name"`
-	ModelProjectID *int64 `json:"model_project_id"`
-	MaxTokens      *int64 `json:"max_tokens"`
+	ModelName      string               `json:"model_name"`
+	ModelProjectID *objectids.ProjectID `json:"model_project_id"`
+	MaxTokens      *int64               `json:"max_tokens"`
 }
 
 func resolvedVersionModel(t *testing.T, details json.RawMessage) resolvedModel {
@@ -55,7 +56,7 @@ WHERE participant_id = 25;`); err != nil {
 		// no model project, so the catalogue's is not kept and the freeze
 		// looks the model up by name.
 		if model.ModelProjectID != nil {
-			t.Fatalf("%s model project = %d, want none", name, *model.ModelProjectID)
+			t.Fatalf("%s model project = %s, want none", name, *model.ModelProjectID)
 		}
 		if model.MaxTokens == nil || *model.MaxTokens != 2048 {
 			t.Fatalf("%s max_tokens = %v, want 2048", name, model.MaxTokens)
@@ -112,7 +113,7 @@ WHERE participant_id = 25;`, stored); err != nil {
 				t.Fatalf("resolve: %v", err)
 			}
 			model := resolvedVersionModel(t, target.VersionDetails)
-			if model.ModelName != "shared" || model.ModelProjectID == nil || *model.ModelProjectID != int64(catalogueTurnCatalogueProject) {
+			if model.ModelName != "shared" || model.ModelProjectID == nil || *model.ModelProjectID != catalogueTurnCatalogueProject {
 				t.Fatalf("model = %+v, want the agent's own shared model of project %d", model, catalogueTurnCatalogueProject)
 			}
 		})

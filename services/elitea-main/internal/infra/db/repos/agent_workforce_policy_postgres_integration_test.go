@@ -29,7 +29,7 @@ func onPolicy(t *testing.T, store *AgentWorkforce, mutate func(*agentworkforce.P
 	t.Helper()
 	policy := agentworkforce.DefaultPolicy()
 	mutate(&policy)
-	saved, err := store.SetPolicy(context.Background(), objectids.ProjectIDFromTestNumber(uint64(wfProject)), managerActor(wfManager), policy)
+	saved, err := store.SetPolicy(context.Background(), wfProject, managerActor(wfManager), policy)
 	if err != nil {
 		t.Fatalf("set the policy: %v", err)
 	}
@@ -91,7 +91,7 @@ func seedHeartbeat(t *testing.T, pool *pgxpool.Pool, app int64) func() bool {
 
 func actionsOf(t *testing.T, store *AgentWorkforce, filter ActionFilter) []AutomaticAction {
 	t.Helper()
-	rows, _, err := store.ListAutomaticActions(context.Background(), objectids.ProjectIDFromTestNumber(uint64(wfProject)), filter)
+	rows, _, err := store.ListAutomaticActions(context.Background(), wfProject, filter)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +120,7 @@ func TestWorkforcePolicyIsOffByDefaultAndOnlyAManagerSetsIt(t *testing.T) {
 	store := workforceStore(t, pool, &now)
 	ctx := context.Background()
 
-	policy, err := store.Policy(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)))
+	policy, err := store.Policy(ctx, wfProject)
 	if err != nil || policy.Saved || policy.AutoHireEnabled || policy.AutoDismissEnabled || len(policy.DefaultRules) != 4 {
 		t.Fatalf("default: %+v %v", policy, err)
 	}
@@ -142,12 +142,12 @@ func TestWorkforcePolicyIsOffByDefaultAndOnlyAManagerSetsIt(t *testing.T) {
 		t.Fatalf("something automatic happened: proposals=%d actions=%d", proposals, actions)
 	}
 
-	if _, err := store.SetPolicy(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), WorkforceActor{UserID: wfOwner}, agentworkforce.DefaultPolicy()); refusalCode(err) != agentworkforce.ForbiddenCode {
+	if _, err := store.SetPolicy(ctx, wfProject, WorkforceActor{UserID: wfOwner}, agentworkforce.DefaultPolicy()); refusalCode(err) != agentworkforce.ForbiddenCode {
 		t.Fatalf("a non-manager set the policy: %v", err)
 	}
 	bad := agentworkforce.DefaultPolicy()
 	bad.Rules = []agentworkforce.Rule{{ID: "x", Conditions: []agentworkforce.Condition{{Metric: "runs_30d", Op: ">=", Value: 1}}, Stage: agentworkforce.StageDelete}}
-	if _, err := store.SetPolicy(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), managerActor(wfManager), bad); refusalCode(err) != agentworkforce.PolicyInvalidCode {
+	if _, err := store.SetPolicy(ctx, wfProject, managerActor(wfManager), bad); refusalCode(err) != agentworkforce.PolicyInvalidCode {
 		t.Fatalf("a delete rule: %v", err)
 	}
 	// The table itself refuses a policy proposal of demote or delete.
@@ -203,7 +203,7 @@ func TestWorkforceAutoHireInvariantsProbationUndoAndMax(t *testing.T) {
 	}
 
 	hired := created[eligible]
-	agent, err := store.Agent(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), objectids.ApplicationIDFromTestNumber(uint64(hired)))
+	agent, err := store.Agent(ctx, wfProject, objectids.ApplicationIDFromTestNumber(uint64(hired)))
 	if err != nil || agent.Tier != "low" || agent.AutoHiredAt == nil || agent.ProbationUntil == nil || !agent.OnProbation() ||
 		agent.BusinessOwnerID != wfOwner || agent.State != agentworkforce.StateActive {
 		t.Fatalf("the hire: %+v %v", agent, err)
@@ -249,27 +249,27 @@ WHERE event->'data'->>'action' IN ('agent.workforce.auto_hired', 'agent.proposal
 
 	// Undo: only a manager; the agent is retired by the ladder (still
 	// reinstatable), the slot frees and the third proposal is hired next.
-	if _, err := store.UndoAutoHire(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), hireAction.ID, WorkforceActor{UserID: wfOwner}, "", false); refusalCode(err) != agentworkforce.ForbiddenCode {
+	if _, err := store.UndoAutoHire(ctx, wfProject, hireAction.ID, WorkforceActor{UserID: wfOwner}, "", false); refusalCode(err) != agentworkforce.ForbiddenCode {
 		t.Fatalf("the owner undid: %v", err)
 	}
 	hiredHeartbeat := seedHeartbeat(t, pool, hired)
-	undone, err := store.UndoAutoHire(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), hireAction.ID, managerActor(wfManager), "Not needed.", false)
+	undone, err := store.UndoAutoHire(ctx, wfProject, hireAction.ID, managerActor(wfManager), "Not needed.", false)
 	if err != nil || undone.Status != agentworkforce.ActionUndone || undone.CanUndo {
 		t.Fatalf("undo: %+v %v", undone, err)
 	}
-	agent, _ = store.Agent(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), objectids.ApplicationIDFromTestNumber(uint64(hired)))
+	agent, _ = store.Agent(ctx, wfProject, objectids.ApplicationIDFromTestNumber(uint64(hired)))
 	if agent.State != agentworkforce.StateRetired || agent.ReinstateUntil == nil || agent.OnProbation() {
 		t.Fatalf("undone agent: %+v", agent)
 	}
 	if hiredHeartbeat() {
 		t.Fatal("the undone hire's heartbeat still runs")
 	}
-	if _, err := store.UndoAutoHire(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), hireAction.ID, managerActor(wfManager), "", false); refusalCode(err) != agentworkforce.ActionClosedCode {
+	if _, err := store.UndoAutoHire(ctx, wfProject, hireAction.ID, managerActor(wfManager), "", false); refusalCode(err) != agentworkforce.ActionClosedCode {
 		t.Fatalf("undo twice: %v", err)
 	}
 
 	// Keep ends the second hire's probation; then the undo window is moot.
-	kept, err := store.KeepAutoHire(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), secondAction.ID, managerActor(wfManager), "")
+	kept, err := store.KeepAutoHire(ctx, wfProject, secondAction.ID, managerActor(wfManager), "")
 	if err != nil || kept.Status != agentworkforce.ActionKept {
 		t.Fatalf("keep: %+v %v", kept, err)
 	}
@@ -286,7 +286,7 @@ WHERE event->'data'->>'action' IN ('agent.workforce.auto_hired', 'agent.proposal
 		t.Fatalf("one open hire: %+v", open)
 	}
 	now = now.Add(agentworkforce.ProbationWindow + time.Hour)
-	if _, err := store.UndoAutoHire(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), open[0].ID, managerActor(wfManager), "", false); refusalCode(err) != agentworkforce.ActionClosedCode {
+	if _, err := store.UndoAutoHire(ctx, wfProject, open[0].ID, managerActor(wfManager), "", false); refusalCode(err) != agentworkforce.ActionClosedCode {
 		t.Fatalf("undo after 14 days: %v", err)
 	}
 }
@@ -328,16 +328,16 @@ func TestWorkforceAutoDismissStagesGraceObjectionAndExemptions(t *testing.T) {
 	if err != nil || summary.Applied != 2 || summary.Noticed != 2 {
 		t.Fatalf("first pass: %+v %v", summary, err)
 	}
-	a, _ := store.Agent(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), objectids.ApplicationIDFromTestNumber(uint64(tripping)))
+	a, _ := store.Agent(ctx, wfProject, objectids.ApplicationIDFromTestNumber(uint64(tripping)))
 	if a.SuspensionID == 0 || a.SuspensionSource != "dismissal" {
 		t.Fatalf("suspended: %+v", a)
 	}
-	a, _ = store.Agent(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), objectids.ApplicationIDFromTestNumber(uint64(failing)))
+	a, _ = store.Agent(ctx, wfProject, objectids.ApplicationIDFromTestNumber(uint64(failing)))
 	if !a.UnderReview || a.SuspensionID != 0 {
 		t.Fatalf("watched: %+v", a)
 	}
 	for _, app := range []int64{unused, objected} {
-		a, _ = store.Agent(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), objectids.ApplicationIDFromTestNumber(uint64(app)))
+		a, _ = store.Agent(ctx, wfProject, objectids.ApplicationIDFromTestNumber(uint64(app)))
 		if a.State != agentworkforce.StateActive {
 			t.Fatalf("retired before the grace period: %+v", a)
 		}
@@ -346,7 +346,7 @@ func TestWorkforceAutoDismissStagesGraceObjectionAndExemptions(t *testing.T) {
 		t.Fatal("a retire notice stopped the heartbeat before the grace period ended")
 	}
 	for _, app := range []int64{critical, held} {
-		a, _ = store.Agent(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), objectids.ApplicationIDFromTestNumber(uint64(app)))
+		a, _ = store.Agent(ctx, wfProject, objectids.ApplicationIDFromTestNumber(uint64(app)))
 		if a.SuspensionID != 0 || a.State != agentworkforce.StateActive {
 			t.Fatalf("an exempt agent was touched: %+v", a)
 		}
@@ -371,10 +371,10 @@ WHERE source <> 'policy' OR stage NOT IN ('watch', 'suspend', 'retire') OR decid
 	if !notice.CanObject || notice.DueAt == nil || notice.DueAt.Sub(now).Round(time.Hour) != 7*24*time.Hour {
 		t.Fatalf("notice: %+v", notice)
 	}
-	if _, err := store.ObjectToAction(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), notice.ID, WorkforceActor{UserID: 99}, ""); refusalCode(err) != agentworkforce.ForbiddenCode {
+	if _, err := store.ObjectToAction(ctx, wfProject, notice.ID, WorkforceActor{UserID: 99}, ""); refusalCode(err) != agentworkforce.ForbiddenCode {
 		t.Fatalf("a stranger objected: %v", err)
 	}
-	if obj, err := store.ObjectToAction(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), notice.ID, WorkforceActor{UserID: wfOwner}, "Seasonal agent."); err != nil || obj.Status != agentworkforce.ActionObjected {
+	if obj, err := store.ObjectToAction(ctx, wfProject, notice.ID, WorkforceActor{UserID: wfOwner}, "Seasonal agent."); err != nil || obj.Status != agentworkforce.ActionObjected {
 		t.Fatalf("object: %+v %v", obj, err)
 	}
 
@@ -390,7 +390,7 @@ WHERE source <> 'policy' OR stage NOT IN ('watch', 'suspend', 'retire') OR decid
 	if err != nil || summary.Retired != 1 || summary.Noticed != 0 {
 		t.Fatalf("after the grace period: %+v %v", summary, err)
 	}
-	a, _ = store.Agent(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), objectids.ApplicationIDFromTestNumber(uint64(unused)))
+	a, _ = store.Agent(ctx, wfProject, objectids.ApplicationIDFromTestNumber(uint64(unused)))
 	if a.State != agentworkforce.StateRetired || a.ReinstateUntil == nil {
 		t.Fatalf("retired after notice: %+v", a)
 	}
@@ -409,7 +409,7 @@ WHERE application_id = $1 AND stage = 'retire' AND source = 'policy' AND status 
 			t.Fatalf("the automatic retire skipped the ladder (%s missing): %v", key, applied)
 		}
 	}
-	a, _ = store.Agent(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), objectids.ApplicationIDFromTestNumber(uint64(objected)))
+	a, _ = store.Agent(ctx, wfProject, objectids.ApplicationIDFromTestNumber(uint64(objected)))
 	if a.State != agentworkforce.StateActive {
 		t.Fatalf("the objected agent was retired: %+v", a)
 	}
@@ -421,7 +421,7 @@ WHERE application_id = $1 AND stage = 'retire' AND source = 'policy' AND status 
 	if _, err := store.WorkforcePolicyPass(ctx); err != nil {
 		t.Fatal(err)
 	}
-	a, _ = store.Agent(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), objectids.ApplicationIDFromTestNumber(uint64(unused)))
+	a, _ = store.Agent(ctx, wfProject, objectids.ApplicationIDFromTestNumber(uint64(unused)))
 	var versions int
 	_ = pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.application_versions WHERE application_id = $1`, unused).Scan(&versions)
 	if a.State != agentworkforce.StateRetired || versions == 0 {
@@ -478,10 +478,10 @@ func TestWorkforceAutoHiredProbationFailureRetiresAndReinstateRestartsProbation(
 	if summary, err := store.WorkforcePolicyPass(ctx); err != nil || summary.Retired != 1 {
 		t.Fatalf("retire after grace: %+v %v", summary, err)
 	}
-	if _, err := store.Reinstate(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), objectids.ApplicationIDFromTestNumber(uint64(hired)), managerActor(wfManager), ""); err != nil {
+	if _, err := store.Reinstate(ctx, wfProject, objectids.ApplicationIDFromTestNumber(uint64(hired)), managerActor(wfManager), ""); err != nil {
 		t.Fatal(err)
 	}
-	agent, _ := store.Agent(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), objectids.ApplicationIDFromTestNumber(uint64(hired)))
+	agent, _ := store.Agent(ctx, wfProject, objectids.ApplicationIDFromTestNumber(uint64(hired)))
 	if agent.State != agentworkforce.StateActive || !agent.OnProbation() || agent.ProbationUntil == nil ||
 		agent.ProbationUntil.Before(now.Add(agentworkforce.ProbationWindow-time.Minute)) {
 		t.Fatalf("reinstated without a fresh probation: %+v", agent)
@@ -529,7 +529,7 @@ SELECT 1, 5, id FROM public.auth_core__project_role WHERE project_id = '00000000
 	if err != nil || summary.Orphans != 1 {
 		t.Fatalf("flag: %+v %v", summary, err)
 	}
-	a, _ := store.Agent(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), objectids.ApplicationIDFromTestNumber(uint64(orphan)))
+	a, _ := store.Agent(ctx, wfProject, objectids.ApplicationIDFromTestNumber(uint64(orphan)))
 	if a.OrphanedSince == nil || a.UnderReview {
 		t.Fatalf("flagged only: %+v", a)
 	}
@@ -540,7 +540,7 @@ SELECT 1, 5, id FROM public.auth_core__project_role WHERE project_id = '00000000
 	if summary, err := store.WorkforcePolicyPass(ctx); err != nil || summary.Applied != 1 {
 		t.Fatalf("watch after 30 days: %+v %v", summary, err)
 	}
-	a, _ = store.Agent(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), objectids.ApplicationIDFromTestNumber(uint64(orphan)))
+	a, _ = store.Agent(ctx, wfProject, objectids.ApplicationIDFromTestNumber(uint64(orphan)))
 	if !a.UnderReview || a.State != agentworkforce.StateActive || a.SuspensionID != 0 {
 		t.Fatalf("watched, not retired: %+v", a)
 	}
@@ -548,7 +548,7 @@ SELECT 1, 5, id FROM public.auth_core__project_role WHERE project_id = '00000000
 	if _, err := store.WorkforcePolicyPass(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if a, _ = store.Agent(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), objectids.ApplicationIDFromTestNumber(uint64(orphan))); a.State != agentworkforce.StateActive {
+	if a, _ = store.Agent(ctx, wfProject, objectids.ApplicationIDFromTestNumber(uint64(orphan))); a.State != agentworkforce.StateActive {
 		t.Fatalf("an orphan was retired: %+v", a)
 	}
 
@@ -560,7 +560,7 @@ SELECT 1, 5, id FROM public.auth_core__project_role WHERE project_id = '00000000
 		t.Fatalf("flag the second: %+v %v", summary, err)
 	}
 	onPolicy(t, store, func(p *agentworkforce.Policy) { p.AutoDismissEnabled = false })
-	if a, _ = store.Agent(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), objectids.ApplicationIDFromTestNumber(uint64(second))); a.OrphanedSince != nil {
+	if a, _ = store.Agent(ctx, wfProject, objectids.ApplicationIDFromTestNumber(uint64(second))); a.OrphanedSince != nil {
 		t.Fatalf("turned off, still flagged: %+v", a)
 	}
 	onPolicy(t, store, func(p *agentworkforce.Policy) { p.AutoDismissEnabled = true; p.Rules = []agentworkforce.Rule{} })
@@ -598,7 +598,7 @@ func TestWorkforceHeldNoticeFollowsTheInboxAndASuppressedRuleGivesWay(t *testing
 	if _, err := store.WorkforcePolicyPass(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := store.GetAutomaticAction(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), notice.ID); got.Status != agentworkforce.ActionObjected {
+	if got, _ := store.GetAutomaticAction(ctx, wfProject, notice.ID); got.Status != agentworkforce.ActionObjected {
 		t.Fatalf("held notice after the inbox rejected it: %+v", got)
 	}
 	// The retire rule is now suppressed (objected); a weaker suspend rule
@@ -607,7 +607,7 @@ func TestWorkforceHeldNoticeFollowsTheInboxAndASuppressedRuleGivesWay(t *testing
 	if summary, err := store.WorkforcePolicyPass(ctx); err != nil || summary.Applied != 1 {
 		t.Fatalf("suspend under a suppressed retire: %+v %v", summary, err)
 	}
-	if a, _ := store.Agent(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), objectids.ApplicationIDFromTestNumber(uint64(agent))); a.SuspensionID == 0 || a.State != agentworkforce.StateActive {
+	if a, _ := store.Agent(ctx, wfProject, objectids.ApplicationIDFromTestNumber(uint64(agent))); a.SuspensionID == 0 || a.State != agentworkforce.StateActive {
 		t.Fatalf("suspended, not retired: %+v", a)
 	}
 }
