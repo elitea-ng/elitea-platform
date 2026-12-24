@@ -129,10 +129,8 @@ describe('deserializeMemoryBlocks', () => {
         enable_summarization: true,
         summary_instructions: 'i',
         summary_model_name: 'm',
-        // #929 — the wire field is an int (`MemorySummarization.summary_model_
-        // project_id` is `zod.int()`), even though `model_project_id` in form
-        // state is the string project id like everywhere else in this app.
-        summary_model_project_id: 2,
+        // The wire field is the project's GUID, as in the form state.
+        summary_model_project_id: '00000002-0000-4000-8001-000000000000',
         target_summary_tokens: 256,
       },
     });
@@ -251,10 +249,12 @@ describe('buildAuthorUpdate', () => {
   });
 });
 
-it('keeps a numeric summary model owner and omits the owner when using the chat model', () => {
-  const selected = serializeSettingsProfile({ default_summarization: { summary_model_name: 'summary', summary_model_project_id: 7 } }, '00000002-0000-4000-8001-000000000000');
+it('keeps a summary model owner, drops one saved as a number, and omits the owner when using the chat model', () => {
+  const selected = serializeSettingsProfile({ default_summarization: { summary_model_name: 'summary', summary_model_project_id: '00000007-0000-4000-8001-000000000000' } }, '00000002-0000-4000-8001-000000000000');
   expect(selected.summary_llm_settings.model_project_id).toBe('00000007-0000-4000-8001-000000000000');
   expect(deserializeMemoryBlocks(selected).default_summarization.summary_model_project_id).toBe('00000007-0000-4000-8001-000000000000');
+  const saved = serializeSettingsProfile({ default_summarization: { summary_model_name: 'summary', summary_model_project_id: 7 } } as never, '00000002-0000-4000-8001-000000000000');
+  expect(saved.summary_llm_settings.model_project_id).toBe('00000002-0000-4000-8001-000000000000');
   const inherited = serializeSettingsProfile(undefined, '00000002-0000-4000-8001-000000000000');
   expect(deserializeMemoryBlocks(inherited).default_summarization).not.toHaveProperty('summary_model_project_id');
 });

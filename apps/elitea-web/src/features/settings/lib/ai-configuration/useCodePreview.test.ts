@@ -33,7 +33,7 @@ const model = {
 };
 
 const EXPECTED_HEADER_TEXT: Record<string, string> = {
-  [CODE_EXAMPLE_TYPES.CURL]: '-H "X-Project-Id: 77"',
+  [CODE_EXAMPLE_TYPES.CURL]: '-H "X-Project-Id: 00000077-0000-4000-8001-000000000000"',
   [CODE_EXAMPLE_TYPES.NODEJS]: "defaultHeaders: { 'X-Project-Id': '00000077-0000-4000-8001-000000000000' }",
   [CODE_EXAMPLE_TYPES.PYTHON]: 'default_headers={"X-Project-Id": "00000077-0000-4000-8001-000000000000"}',
 };

@@ -66,9 +66,9 @@ describe('folder threads', () => {
   });
 
   it('reads a chat number saved by an older version as a new thread, and drops its thread records', () => {
-    writeLastLocation({ workspaceId: 'w1', conversationId: '00000077-0000-4000-8001-000000000000' });
+    writeLastLocation({ workspaceId: 'w1', conversationId: '77' });
     expect(readLastLocation()).toEqual({ workspaceId: 'w1', conversationId: '' });
-    recordThread('w1', { id: '00000077-0000-4000-8001-000000000000', title: 'old', updatedAt: 1 });
+    recordThread('w1', { id: '77', title: 'old', updatedAt: 1 });
     expect(readThreads('w1')).toEqual([]);
   });
 });

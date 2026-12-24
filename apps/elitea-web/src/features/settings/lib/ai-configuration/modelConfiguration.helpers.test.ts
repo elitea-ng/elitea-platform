@@ -33,7 +33,7 @@ const CURRENT_PLATFORM_MODEL = {
 
 /** One row in the legacy shape, which carries an id and a capability map. */
 const LEGACY_CAPABILITY_MAP_MODEL = {
-  id: '7_gpt-4o',
+  id: '00000007-0000-4000-8001-000000000000_gpt-4o',
   name: 'gpt-4o',
   project_id: '00000007-0000-4000-8001-000000000000',
   capabilities: { chat_completion: true, function_calling: true, embedding: false },
@@ -42,14 +42,14 @@ const LEGACY_CAPABILITY_MAP_MODEL = {
 describe('getConfigurationOptions', () => {
   it('groups by owning project and keeps the project as the group id', () => {
     const options = getConfigurationOptions([CURRENT_PLATFORM_MODEL]);
-    expect(Object.keys(options)).toEqual(['Project 7']);
-    expect(options['Project 7']?.[0]?.group).toBe('00000007-0000-4000-8001-000000000000');
-    expect(options['Project 7']?.[0]?.value).toBe('gpt-4o');
+    expect(Object.keys(options)).toEqual(['Project 00000007-0000-4000-8001-000000000000']);
+    expect(options['Project 00000007-0000-4000-8001-000000000000']?.[0]?.group).toBe('00000007-0000-4000-8001-000000000000');
+    expect(options['Project 00000007-0000-4000-8001-000000000000']?.[0]?.value).toBe('gpt-4o');
   });
 
   it('drops a repeated model instead of offering it twice', () => {
     const options = getConfigurationOptions([CURRENT_PLATFORM_MODEL, CURRENT_PLATFORM_MODEL]);
-    expect(options['Project 7']).toHaveLength(1);
+    expect(options['Project 00000007-0000-4000-8001-000000000000']).toHaveLength(1);
   });
 });
 
@@ -95,7 +95,7 @@ describe('buildConfigurationData', () => {
     const payload = buildConfigurationData({
       userApiUrl: 'https://elitea.example.test/api/v2',
       projectId: '00000007-0000-4000-8001-000000000000',
-      model: { model_name: 'gpt-4o', configuration_uid: '00000007-0000-4000-8001-000000000000', configuration_name: 'Project 7' },
+      model: { model_name: 'gpt-4o', configuration_uid: '00000007-0000-4000-8001-000000000000', configuration_name: 'Project 00000007-0000-4000-8001-000000000000' },
       configurationsBySections: { llm: [{ id: 1, type: 'openai', data: { name: 'gpt-4o' } }] },
       uniqueConfigurations: [CURRENT_PLATFORM_MODEL],
     });

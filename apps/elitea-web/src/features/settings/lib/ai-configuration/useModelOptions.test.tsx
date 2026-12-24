@@ -85,9 +85,9 @@ describe('useModelOptions', () => {
 
     await waitFor(() => expect(result.current.modelOptions).toHaveLength(3));
     expect(result.current.modelOptions.map((option) => option.value)).toEqual([
-      'global.openai.gpt-5.6-luna<<>>1',
-      'global.openai.gpt-5.6-terra<<>>1',
-      'gpt-4.1<<>>1',
+      'global.openai.gpt-5.6-luna<<>>00000001-0000-4000-8001-000000000000',
+      'global.openai.gpt-5.6-terra<<>>00000001-0000-4000-8001-000000000000',
+      'gpt-4.1<<>>00000001-0000-4000-8001-000000000000',
     ]);
 
     // The value the section's Default select carries, built the same way the
@@ -130,7 +130,7 @@ describe('useModelOptions', () => {
 
     await waitFor(() => expect(result.current.embeddingModelOptions).toHaveLength(1));
     expect(result.current.embeddingModelOptions[0]).toEqual({
-      value: 'text-embedding-3-small<<>>1',
+      value: 'text-embedding-3-small<<>>00000001-0000-4000-8001-000000000000',
       label: 'Embedding Small',
     });
     // A section the server has nothing for stays empty rather than borrowing

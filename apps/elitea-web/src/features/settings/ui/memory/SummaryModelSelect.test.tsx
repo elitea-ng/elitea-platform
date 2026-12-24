@@ -17,11 +17,11 @@ describe('SummaryModelSelect', () => {
       </Form>
     </Formik>);
     await user.click(screen.getByRole('combobox', { name: 'Summarization model' }));
-    await user.click(screen.getByRole('option', { name: 'summary (7)' }));
+    await user.click(screen.getByRole('option', { name: 'summary (00000007-0000-4000-8001-000000000000)' }));
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
     expect(submit.mock.calls[0]?.[0].default_summarization.summary_model_name).toBe('summary');
-    expect(submit.mock.calls[0]?.[0].default_summarization.summary_model_project_id).toBe(7);
+    expect(submit.mock.calls[0]?.[0].default_summarization.summary_model_project_id).toBe('00000007-0000-4000-8001-000000000000');
     await user.click(screen.getByRole('combobox', { name: 'Summarization model' }));
     await user.click(screen.getByRole('option', { name: 'Use the chat model' }));
     await user.click(screen.getByRole('button', { name: 'Save' }));

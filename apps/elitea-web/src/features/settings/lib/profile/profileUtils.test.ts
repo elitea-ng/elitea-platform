@@ -101,7 +101,7 @@ describe('createContextStrategyFormData', () => {
 
 describe('parseModelValue', () => {
   it('parses model name and project id from separator-delimited string', () => {
-    const result = parseModelValue('gpt-4$$$42');
+    const result = parseModelValue('gpt-4$$$00000042-0000-4000-8001-000000000000');
     expect(result.modelName).toBe('gpt-4');
     expect(result.modelProjectId).toBe('00000042-0000-4000-8001-000000000000');
   });
@@ -111,8 +111,9 @@ describe('parseModelValue', () => {
     expect(result.modelProjectId).toBe('0f8fad5b-d9cb-469f-a165-70867728950e');
   });
 
-  it('returns null for a project id that is neither a number nor a GUID', () => {
+  it('returns null for a project id that is not a GUID, an old number included', () => {
     expect(parseModelValue('gpt-4$$$abc').modelProjectId).toBeNull();
+    expect(parseModelValue('gpt-4$$$42').modelProjectId).toBeNull();
   });
 
   it('returns null project id when no separator', () => {
