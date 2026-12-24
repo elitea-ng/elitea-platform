@@ -26,8 +26,14 @@
 --   project_guid      on centry.audit_events: the GUID of the project of a row
 --                     written after the switch. project_id keeps the old number
 --                     of the old rows, hashed as before.
---   canonical form v5 of centry.audit_events: v4 and the GUID of the project at
---                     the end. The form of the nil partition is v5 from its
+--   entity_guid      on centry.audit_events: the GUID of the entity of a row
+--                     written after the switch (a project, agent, version,
+--                     toolkit, skill or chat; entity_type tells which).
+--                     entity_id keeps the number of the old rows and of the
+--                     entities that keep a number (a user, a listing), hashed
+--                     as before.
+--   canonical form v5 of centry.audit_events: v4 and the GUID of the project and
+--                     the GUID of the entity at the end. The form of the nil partition is v5 from its
 --                     first row (elitea_runtime.audit_events_chain_forms).
 --   retention batch   prunes the partition that '0' is closed to once '0' has
 --                     been pruned to its end, with the same rules.
@@ -115,6 +121,12 @@ COMMENT ON COLUMN centry.audit_events.project_guid IS
 CREATE INDEX IF NOT EXISTS audit_events_project_guid_ix
     ON centry.audit_events (project_guid, timestamp DESC, id DESC) WHERE project_guid IS NOT NULL;
 
+ALTER TABLE centry.audit_events ADD COLUMN IF NOT EXISTS entity_guid uuid;
+COMMENT ON COLUMN centry.audit_events.entity_guid IS
+    'ADR-0068: the GUID of the entity of a row written after the switch; entity_type tells its kind. Rows before it have the old number in entity_id and no GUID; so has an entity that keeps a number. Hashed by the v5 chain form only; an older form does not cover it.';
+CREATE INDEX IF NOT EXISTS audit_events_entity_guid_ix
+    ON centry.audit_events (entity_guid, timestamp DESC, id DESC) WHERE entity_guid IS NOT NULL;
+
 CREATE OR REPLACE FUNCTION centry.audit_event_canonical_v5(e centry.audit_events, partition_key text, partition_seq bigint)
 RETURNS text
 LANGUAGE sql
@@ -158,7 +170,8 @@ AS $fn$
         e.critical_apply,
         e.conversation_id,
         e.turn_id,
-        e.project_guid::text
+        e.project_guid::text,
+        e.entity_guid::text
     )::text
 $fn$;
 

@@ -78,7 +78,8 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $
 
 // insertGUIDSQL is the row of a project that is named by its GUID (ADR-0068,
 // shared 0432): the statement of an agentic row with project_guid in place of
-// project_id. One statement serves every kind of row after the switch, so the
+// project_id, and with entity_guid. A row that names an entity by GUID but no
+// project uses it too. One statement serves every kind of row after the switch, so the
 // columns of 0375, 0399 and 0432 are all named (NULL when the row has none).
 const insertGUIDSQL = `
 INSERT INTO centry.audit_events
@@ -88,10 +89,10 @@ INSERT INTO centry.audit_events
      acting_roles, elevation_id, credential_kind, central_override,
      reason_code, reason, reason_missing, elevation_flagged, credential_format,
      via, mcp_client, tool, plan_id, approval_id, critical_apply,
-     conversation_id, turn_id)
+     conversation_id, turn_id, entity_guid)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
         $18, $19::text::uuid, $20, $21, $22, $23, $24, $25, $26,
-        $27, $28, $29, $30, $31, $32, $33, $34)`
+        $27, $28, $29, $30, $31, $32, $33, $34, $35)`
 
 // Column widths from the same migration. A value longer than its column makes
 // PostgreSQL refuse the INSERT with 22001, which would lose the row — and,
@@ -552,12 +553,21 @@ func insertStatement(e Event) (string, []any) {
 		nullableRoles(e.ActingRoles), nullable(e.ElevationID), nullable(e.CredentialKind),
 		e.CentralOverride, nullable(e.ReasonCode), nullable(e.Reason), e.ReasonMissing, e.ElevationFlagged,
 	}
-	if e.ProjectID != nil {
-		// The row names its project by GUID only: no number is written.
-		arguments[3] = [16]byte(*e.ProjectID)
+	if e.ProjectID != nil || e.EntityGUID != nil {
+		// The row names its project and its entity by GUID only: no number is
+		// written for them. A row without a project writes NULL project_guid.
+		arguments[3] = nil
+		if e.ProjectID != nil {
+			arguments[3] = [16]byte(*e.ProjectID)
+		}
+		var entityGUID any
+		if e.EntityGUID != nil {
+			entityGUID = [16]byte(*e.EntityGUID)
+		}
 		return insertGUIDSQL, append(arguments, nullable(e.CredentialFormat),
 			nullable(e.Via), nullable(e.MCPClient), nullable(e.Tool), nullable(e.PlanID),
-			nullable(e.ApprovalID), nullable(e.CriticalApply), nullable(e.ConversationID), nullable(e.TurnID))
+			nullable(e.ApprovalID), nullable(e.CriticalApply), nullable(e.ConversationID), nullable(e.TurnID),
+			entityGUID)
 	}
 	if e.agentic() {
 		return insertAgenticSQL, append(arguments, nullable(e.CredentialFormat),
@@ -692,6 +702,10 @@ func normalize(ctx context.Context, e Event) Event {
 	// the row and its batch; it is not recorded instead.
 	if !uuidPattern.MatchString(e.ElevationID) {
 		e.ElevationID = ""
+	}
+	// An entity has a number or a GUID, never both.
+	if e.EntityGUID != nil {
+		e.EntityID = nil
 	}
 	e.ReasonCode = clamp(e.ReasonCode, maxReasonCode)
 	e.Reason = clamp(e.Reason, maxReason)
