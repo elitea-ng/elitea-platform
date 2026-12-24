@@ -173,8 +173,8 @@ async function attachChild(
     `${API}/elitea_core/application_relation/prompt_lib/${projectId}/${child.id}/${child.versionId}`,
     {
       data: {
-        application_id: Number(parent.id),
-        version_id: Number(parent.versionId),
+        application_id: parent.id,
+        version_id: parent.versionId,
         has_relation: true,
       },
     },
@@ -275,7 +275,7 @@ function agentParticipantBody(
 ): Record<string, unknown> {
   return {
     entity_name: 'application',
-    entity_meta: { id: agent.id, project_id: Number(projectId), name: agent.name },
+    entity_meta: { id: agent.id, project_id: projectId, name: agent.name },
     entity_settings: { version_id: agent.versionId },
   };
 }
@@ -300,7 +300,7 @@ async function postTurn(
       `?execution_contract=${APPLICATION_CONTRACT}`,
     {
       data: {
-        project_id: Number(input.projectId),
+        project_id: input.projectId,
         conversation_uuid: input.conversation.uuid,
         participant_id: Number(input.participantId),
         question_id: randomUUID(),

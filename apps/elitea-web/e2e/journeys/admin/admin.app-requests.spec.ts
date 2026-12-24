@@ -135,7 +135,7 @@ const filedEntities: FiledRequest[] = [];
 
 /** `DELETE /admin/moderation_status/default/1/{entity}` — the withdraw (#544). */
 function withdrawURL(entity: string): string {
-  return `/api/v2/admin/moderation_status/default/1/${entity}`;
+  return `/api/v2/admin/moderation_status/default/00000001-0000-4000-8001-000000000000/${entity}`;
 }
 
 /**
@@ -227,7 +227,7 @@ async function fileRequest(
 ): Promise<{ status: number; body: string }> {
   const filed = await page.evaluate(
     async ([target, issueType]) => {
-      const response = await fetch(`/api/v2/admin/moderation_status/default/1/${target}`, {
+      const response = await fetch(`/api/v2/admin/moderation_status/default/00000001-0000-4000-8001-000000000000/${target}`, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
@@ -355,7 +355,7 @@ adminTest('J34b: a request filed through the PRODUCT endpoint reaches the queue'
   // Reading one's own requests back answers the CALLER's rows, not a constant.
   // The stub answered `{"status":"approved"}` to this exact call.
   const readBack = await page.evaluate(async (target) => {
-    const response = await fetch(`/api/v2/admin/moderation_status/default/1/${target}`, {
+    const response = await fetch(`/api/v2/admin/moderation_status/default/00000001-0000-4000-8001-000000000000/${target}`, {
       credentials: 'include',
     });
     return (await response.json()) as { total?: number; rows?: { status: string }[] };
@@ -367,7 +367,7 @@ adminTest('J34b: a request filed through the PRODUCT endpoint reaches the queue'
   // fail-open case in one line.
   const unasked = await page.evaluate(async () => {
     const response = await fetch(
-      '/api/v2/admin/moderation_status/default/1/e2e_never_requested_entity',
+      '/api/v2/admin/moderation_status/default/00000001-0000-4000-8001-000000000000/e2e_never_requested_entity',
       { credentials: 'include' },
     );
     return (await response.json()) as { total?: number };
@@ -390,7 +390,7 @@ adminTest('J34c: a requester cannot decide their own request, and a moderator ca
   // restriction, so a body carrying "approved" is stored verbatim there — any
   // project member could file a request that arrives already decided.
   const selfApproved = await page.evaluate(async (target) => {
-    const response = await fetch(`/api/v2/admin/moderation_status/default/1/${target}`, {
+    const response = await fetch(`/api/v2/admin/moderation_status/default/00000001-0000-4000-8001-000000000000/${target}`, {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
@@ -567,7 +567,7 @@ adminTest('J34g: a withdrawn request leaves the queue, and the seeded row stays 
   // read here because the list contents below are the real assertion — a 200
   // that removed nothing cannot pass them.
   const withdrawn = await page.evaluate(async (target) => {
-    const response = await fetch(`/api/v2/admin/moderation_status/default/1/${target}`, {
+    const response = await fetch(`/api/v2/admin/moderation_status/default/00000001-0000-4000-8001-000000000000/${target}`, {
       method: 'DELETE',
       credentials: 'include',
     });
@@ -603,7 +603,7 @@ adminTest('J34g: a withdrawn request leaves the queue, and the seeded row stays 
   // read success from an empty delete would report a clean stack while the
   // table kept growing, which is how this issue stayed invisible for 18 runs.
   const again = await page.evaluate(async (target) => {
-    const response = await fetch(`/api/v2/admin/moderation_status/default/1/${target}`, {
+    const response = await fetch(`/api/v2/admin/moderation_status/default/00000001-0000-4000-8001-000000000000/${target}`, {
       method: 'DELETE',
       credentials: 'include',
     });
@@ -645,7 +645,7 @@ const MODEL_CONNECTION_ISSUE_TYPE = 'Model Connection Request';
 
 /** The requester's own notification list — the same route the app's bell reads. */
 const NOTIFICATIONS_URL =
-  '/api/v2/notifications/notifications/prompt_lib/1?limit=100&event_type=moderation_approved'; // #544: as narrow as the route filters; every row's meta.entity_id is then asserted below
+  '/api/v2/notifications/notifications/prompt_lib/00000001-0000-4000-8001-000000000000?limit=100&event_type=moderation_approved'; // #544: as narrow as the route filters; every row's meta.entity_id is then asserted below
 
 /** One notification as both registrations of that surface report it (`{total, rows}` either way). */
 interface NotificationRow {
@@ -668,7 +668,7 @@ interface ConfigurationSnapshot {
 }
 
 async function readConfigurations(api: APIRequestContext): Promise<ConfigurationSnapshot> {
-  const response = await api.get('/api/v2/configurations/configurations/1?limit=100&offset=0'); // #544: unfiltered ON PURPOSE — the clerical pin must see EVERY row (an entity_id filter would hide the very row a provisioning bug would create); reads are id-intersected below
+  const response = await api.get('/api/v2/configurations/configurations/00000001-0000-4000-8001-000000000000?limit=100&offset=0'); // #544: unfiltered ON PURPOSE — the clerical pin must see EVERY row (an entity_id filter would hide the very row a provisioning bug would create); reads are id-intersected below
   expect(response.status(), 'the clerical pin needs a readable configuration list').toBe(200);
   // `name` and `label` are BOTH nullable on the wire, and which of them is
   // absent depends on which of the two read implementations is composed: the
@@ -728,7 +728,7 @@ adminTest('J34f: a model-connection request is isolated by issue type, approved,
 
   const member = await apiRequest.newContext({ baseURL: BASE_URL, storageState: STORAGE_STATE.member });
   try {
-    const filed = await member.post(`/api/v2/admin/moderation_status/default/1/${entity}`, {
+    const filed = await member.post(`/api/v2/admin/moderation_status/default/00000001-0000-4000-8001-000000000000/${entity}`, {
       data: { issue_type: MODEL_CONNECTION_ISSUE_TYPE, description },
     });
     expect(

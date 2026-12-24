@@ -74,7 +74,7 @@ import { AUTOTEST_PREFIX, DEFAULT_PROJECT_ID, createAgentThroughForm, readMockLl
 import { expectChatAddress } from '../fixtures/chatAddress';
 
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 
 /**
  * The mock's argument-carrying tool-call marker
@@ -174,7 +174,7 @@ async function prepareAgentWithModule(
 
   const conversationCreated = page.waitForResponse(
     (r) =>
-      /\/elitea_core\/conversations\/prompt_lib\/\d+$/.test(new URL(r.url()).pathname) &&
+      /\/elitea_core\/conversations\/prompt_lib\/[0-9a-f-]{36}$/.test(new URL(r.url()).pathname) &&
       r.request().method() === 'POST',
     { timeout: 45_000 },
   );
@@ -485,7 +485,7 @@ test('a chat turn with Project Context Builder enabled writes the project contex
 
   try {
     const turn = await sendTurn(page, prepared, `${callTool(prepared.toolName, {
-      project_id: Number(projectId), content: first,
+      project_id: projectId, content: first,
     })} write that down`);
     await expect
       .poll(async () => {
@@ -550,7 +550,7 @@ test('a second Project Context Builder turn updates the context in place', async
 
   try {
     const firstTurn = await sendTurn(page, prepared, `${callTool(prepared.toolName, {
-      project_id: Number(projectId), content: first,
+      project_id: projectId, content: first,
     })} write that down`);
     await expect
       .poll(async () => {
@@ -565,7 +565,7 @@ test('a second Project Context Builder turn updates the context in place', async
     // THE assertion this test exists for. The start below was the 422 until
     // #946; a regression of that gate fails here first.
     const secondTurn = await sendTurn(page, prepared, `${callTool(prepared.toolName, {
-      project_id: Number(projectId), content: second,
+      project_id: projectId, content: second,
     })} extend it`);
     await expect
       .poll(async () => {
@@ -734,7 +734,7 @@ test('Project Context Builder writes the conversation’s own project context an
 
   try {
     const turn = await sendTurn(page, prepared, `${callTool(prepared.toolName, {
-      project_id: Number(projectId), content,
+      project_id: projectId, content,
     })} write that down`);
     await expect
       .poll(async () => {

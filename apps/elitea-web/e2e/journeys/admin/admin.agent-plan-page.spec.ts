@@ -96,7 +96,7 @@ test('agent plan: the person reads it, nobody else finds it, Discard ends it', a
   await signInThroughOidc(page, 'e2e-admin@autotest.local');
   const token = await agentToken(page);
   const planned = await callTool(page, token, 'plan_set_budget', {
-    project_id: 1,
+    project_id: '00000001-0000-4000-8001-000000000000',
     monthly_limit: 1000 + Math.floor(Math.random() * 9000),
   });
   const plan = planned.result?.structuredContent ?? {};

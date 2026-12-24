@@ -57,7 +57,7 @@ import { API_BASE, AUTOTEST_PREFIX, createAgent, deleteAgent, DEFAULT_PROJECT_ID
 
 import { disableSupportAssistant, enableSupportAssistant } from './helpers';
 
-const SUPPORT_PROJECT_ID = Number(DEFAULT_PROJECT_ID);
+const SUPPORT_PROJECT_ID = DEFAULT_PROJECT_ID;
 const RUN_ID = Date.now();
 const AGENT_NAME = `${AUTOTEST_PREFIX}support_scoping_agent_${RUN_ID}`;
 
@@ -93,7 +93,7 @@ async function listSupportConversations(api: APIRequestContext): Promise<readonl
 /** Every conversation the REGULAR chat listing answers for one project. */
 async function listRegularConversations(
   api: APIRequestContext,
-  projectId: number,
+  projectId: string,
 ): Promise<readonly Record<string, unknown>[]> {
   const response = await api.get(
     `${API_BASE}/elitea_core/conversations/prompt_lib/${projectId}?limit=100`,
@@ -116,7 +116,7 @@ test.describe('support conversations belong to one user and to the support surfa
     agentId = agent.id;
     await enableSupportAssistant(request, {
       projectId: SUPPORT_PROJECT_ID,
-      agentId: Number(agentId),
+      agentId: agentId,
       name: `${AUTOTEST_PREFIX}Support scoping ${RUN_ID}`,
       welcomeMessage: `${AUTOTEST_PREFIX}Welcome.`,
       placeholder: `${AUTOTEST_PREFIX}Ask...`,

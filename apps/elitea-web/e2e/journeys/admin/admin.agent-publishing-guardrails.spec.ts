@@ -117,7 +117,7 @@ async function attemptPublish(
   request: APIRequestContext,
   projectId: string,
 ): Promise<{ status: number; body: string }> {
-  const response = await request.post(`${API_BASE}/elitea_core/publish/prompt_lib/${projectId}/99999999`, {
+  const response = await request.post(`${API_BASE}/elitea_core/publish/prompt_lib/${projectId}/99999999-0000-4000-8001-000000000000`, {
     data: { version_name: 'e2e-agent-publishing-guardrail-probe' },
   });
   return { status: response.status(), body: await response.text() };

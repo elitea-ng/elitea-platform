@@ -135,7 +135,7 @@ async function createAgentFromPlusMenu(page: Page, agentName: string): Promise<v
   await saveButton.click();
 }
 
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/\d+\/[0-9a-f-]+/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/[0-9a-f-]{36}\/[0-9a-f-]+/;
 
 test('issue 3361: the agent created from the "+" menu becomes the active participant, and the next message goes to it', async ({ page }) => {
   const conversationId = await createConversation(page.request, uniqueName('cc-active'));
@@ -171,7 +171,7 @@ test('issue 3361: the agent created from the "+" menu becomes the active partici
     });
     const sendButton = await fillComposer(page, 'hello new agent');
     await sendButton.click();
-    await expect.poll(() => startBody?.participant_id, { timeout: 15_000 }).toBe(Number(agentRow?.id));
+    await expect.poll(() => startBody?.participant_id, { timeout: 15_000 }).toBe(agentRow?.id);
   } finally {
     await deleteConversation(page.request, conversationId);
     if (createdAgentId !== undefined) await deleteAgent(page.request, createdAgentId);

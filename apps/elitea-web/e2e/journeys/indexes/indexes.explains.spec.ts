@@ -8,7 +8,7 @@
  * (validation matrix row F4). Three observations, and none of them was a
  * missing feature:
  *
- *   1. `GET /api/v2/elitea_core/index_meta/prompt_lib/2/1` answered
+ *   1. `GET /api/v2/elitea_core/index_meta/prompt_lib/00000002-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000` answered
  *      `400 {"error":"PGVector configuration is missing for toolkit 1"}` — on
  *      a plain READ — and the rail said "Still no indexes created". The server
  *      had named the missing prerequisite in a sentence written for a human,

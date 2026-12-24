@@ -101,8 +101,8 @@ test('DLR-1: a seeded legacy edge is pending, shown to the administrator and to 
       `${API_BASE}/elitea_core/tool/prompt_lib/${DEFAULT_PROJECT_ID}/${toolkit.toolkitId}`,
       {
         data: {
-          entity_version_id: Number(specialist.versionId),
-          entity_id: Number(specialist.id),
+          entity_version_id: specialist.versionId,
+          entity_id: specialist.id,
           entity_type: 'agent',
           has_relation: true,
         },
@@ -134,7 +134,7 @@ test('DLR-1: a seeded legacy edge is pending, shown to the administrator and to 
     const grants = await readGrants(page.request, caller.id);
     expect(grants).toHaveLength(1);
     expect(grants[0]).toMatchObject({
-      callee_application_id: Number(specialist.id),
+      callee_application_id: specialist.id,
       state: 'pending',
       legacy: true,
       origin: 'migration',

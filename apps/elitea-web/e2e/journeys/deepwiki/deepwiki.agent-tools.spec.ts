@@ -48,7 +48,7 @@ import { SEEDED, openDeepWiki } from './helpers';
 const MOCK_MODEL = process.env['E2E_MOCK_MODEL'] ?? 'vllm/E2E-MOCK-MODEL';
 
 /** The message-start route the composer posts to. */
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 
 /** The Inventory toolkit e2e-stack.sh seeds in project 90200 (DWIKI-024). */
 const SEEDED_INVENTORY_TOOLKIT = 9120;
@@ -82,7 +82,7 @@ test.describe('DeepWiki from an agent', () => {
           name: toolkitName,
           type: 'wikis_query',
           settings: {
-            wikis_toolkit: Number(SEEDED.readOnly.toolkitId),
+            wikis_toolkit: SEEDED.readOnly.toolkitId,
             llm_model: 'gpt-4o-mini',
             selected_tools: ['ask'],
           },
@@ -108,8 +108,8 @@ test.describe('DeepWiki from an agent', () => {
       agentId = agent.id;
       const attached = await request.patch(`${API_BASE}/elitea_core/tool/prompt_lib/${projectId}/${toolkitId}`, {
         data: {
-          entity_version_id: Number(agent.versionId),
-          entity_id: Number(agent.id),
+          entity_version_id: agent.versionId,
+          entity_id: agent.id,
           entity_type: 'agent',
           has_relation: true,
         },
@@ -128,7 +128,7 @@ test.describe('DeepWiki from an agent', () => {
           data: [
             {
               entity_name: 'application',
-              entity_meta: { id: agent.id, project_id: Number(projectId), name: agentName },
+              entity_meta: { id: agent.id, project_id: projectId, name: agentName },
               entity_settings: { version_id: agent.versionId },
             },
             { entity_name: 'user', entity_meta: { id: Number(caller.id) } },
@@ -223,7 +223,7 @@ test.describe('DeepWiki from an agent', () => {
     try {
       // ── 1. A wiki toolkit and an Inventory toolkit, on one agent ───────
       const wiki = await createToolkit(`${AUTOTEST_PREFIX}wikisq2-${suffix}`, 'wikis_query', {
-        wikis_toolkit: Number(SEEDED.readOnly.toolkitId),
+        wikis_toolkit: SEEDED.readOnly.toolkitId,
         llm_model: 'gpt-4o-mini',
         selected_tools: ['ask'],
       });
@@ -244,8 +244,8 @@ test.describe('DeepWiki from an agent', () => {
       for (const toolkitId of [wiki, inventory]) {
         const attached = await request.patch(`${API_BASE}/elitea_core/tool/prompt_lib/${projectId}/${toolkitId}`, {
           data: {
-            entity_version_id: Number(agent.versionId),
-            entity_id: Number(agent.id),
+            entity_version_id: agent.versionId,
+            entity_id: agent.id,
             entity_type: 'agent',
             has_relation: true,
           },
@@ -268,7 +268,7 @@ test.describe('DeepWiki from an agent', () => {
           data: [
             {
               entity_name: 'application',
-              entity_meta: { id: agent.id, project_id: Number(projectId), name: agentName },
+              entity_meta: { id: agent.id, project_id: projectId, name: agentName },
               entity_settings: { version_id: agent.versionId },
             },
             { entity_name: 'user', entity_meta: { id: Number(caller.id) } },

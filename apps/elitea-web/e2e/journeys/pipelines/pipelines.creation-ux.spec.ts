@@ -59,9 +59,9 @@ test('the create form is canvas-first (Flow/YAML active pre-save) and activates 
   await page.getByTestId('pipeline-save-button').click();
 
   await awaitPipelineEditorAfterCreate(page);
-  const id = /\/app\/pipelines\/latest\/(\d+)/.exec(page.url())?.[1];
+  const id = /\/app\/pipelines\/latest\/([^/]+)/.exec(page.url())?.[1];
   expect(id).toBeTruthy();
-  created.push({ id: id as string, versionId: '', projectId: '1' });
+  created.push({ id: id as string, versionId: '', projectId: '00000001-0000-4000-8001-000000000000' });
 
   // Post-save, in the same single transition: all three active.
   await assertEditorSectionsActive(page);

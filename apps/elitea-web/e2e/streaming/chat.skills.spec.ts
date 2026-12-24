@@ -55,8 +55,8 @@ import { expectChatAddress, openChatNumber } from '../fixtures/chatAddress';
 const API = `${BASE_URL}/api/v2`;
 
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
-const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/(\d+)$/;
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/([0-9a-f-]{36})$/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 
 const MODEL_NAME = process.env['E2E_CHAT_MODEL'] || 'E2E-MOCK-MODEL';
 
@@ -196,7 +196,7 @@ test('a skill is liked, tried, added, trusted, pinned and sent with /skill, and 
       // (99) the personas are not members of (the route answers 403 there) and not the catalogue project
       // the server counts in. So the heart is asserted on what the browser SENT, and the count on the
       // catalogue project below.
-      const liking = listingPage.waitForRequest((r) => /\/social\/like\/prompt_lib\/\d+\/skill\//.test(r.url()) && r.method() === 'POST', { timeout: 15_000 });
+      const liking = listingPage.waitForRequest((r) => /\/social\/like\/prompt_lib\/[0-9a-f-]{36}\/skill\//.test(r.url()) && r.method() === 'POST', { timeout: 15_000 });
       await like.click();
       const likeRequest = await liking;
       expect(new URL(likeRequest.url()).pathname.endsWith(`/skill/${publicSkillId}`), 'a skill is liked as the skill entity, by its public twin id').toBe(true);
@@ -242,7 +242,7 @@ test('a skill is liked, tried, added, trusted, pinned and sent with /skill, and 
 
     // ── 3. Add it: the fork is a copy in this project, untrusted ──────────
     const forked = await page.request.post(`${API}/elitea_core/attach_public_skill/prompt_lib/${projectId}`, {
-      data: { public_skill_id: Number(publicSkillId), public_version_id: Number(publicVersionId), fork_only: true },
+      data: { public_skill_id: publicSkillId, public_version_id: publicVersionId, fork_only: true },
     });
     expect(forked.status(), `the skill must be addable: ${(await forked.text()).slice(0, 300)}`).toBe(200);
     const copyId = String(((await forked.json()) as { skill_id?: number }).skill_id ?? '');
@@ -288,7 +288,7 @@ test('a skill is liked, tried, added, trusted, pinned and sent with /skill, and 
     await openSend.click();
     const conversation = (await (await createdConversation).json()) as { id?: string; uuid?: string };
     const conversationId = conversation.id ?? '';
-    expect(conversationId).toMatch(/^\d+$/);
+    expect(conversationId).toMatch(/^[0-9a-f-]{36}$/);
     cleanup.push(() => page.request.delete(`${API}/elitea_core/conversation/prompt_lib/${projectId}/${conversationId}`));
     expect((await openStart).status(), 'the opening turn must be admitted').toBe(200);
     await expectStoredAssistantAnswer(page, projectId, conversationId, { timeout: 120_000, contains: opening, message: 'the opening answer was never stored' });

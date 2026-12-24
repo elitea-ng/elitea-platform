@@ -221,7 +221,7 @@ async function createPipelineThroughUi(
   // A SERIAL id minted by POST /elitea_core/applications — nothing the
   // frontend can invent, so this URL cannot be satisfied by a stub route.
   await awaitPipelineEditorAfterCreate(page);
-  const id = /\/app\/pipelines\/latest\/(\d+)/.exec(page.url())?.[1];
+  const id = /\/app\/pipelines\/latest\/([^/]+)/.exec(page.url())?.[1];
   expect(id, 'create must navigate to the backend-assigned pipeline id').toBeTruthy();
   createdIds.push(id as string);
   return id as string;

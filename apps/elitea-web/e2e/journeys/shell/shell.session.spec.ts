@@ -140,7 +140,7 @@ test('J7: project switch from the sidebar', async ({ page }) => {
     serverProjectCount = body.length;
     await route.fulfill({
       response,
-      json: [...body, { ...body[0], id: Number(SWITCH_TARGET_ID), name: SWITCH_TARGET_NAME }],
+      json: [...body, { ...body[0], id: SWITCH_TARGET_ID, name: SWITCH_TARGET_NAME }],
     });
   });
 

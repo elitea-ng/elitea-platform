@@ -78,9 +78,9 @@ import {
 import { expectChatAddress } from '../fixtures/chatAddress';
 
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 /** The REST resume — `POST …/continue_predict/prompt_lib/{project}/{conversationUuid}`. */
-const CONTINUE_RE = /\/elitea_core\/continue_predict\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const CONTINUE_RE = /\/elitea_core\/continue_predict\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 
 /** The model the pause depends on — pinned onto the version, see `chat.hitl.spec.ts`. */
 const MOCK_MODEL = process.env['E2E_MOCK_MODEL'] ?? 'vllm/E2E-MOCK-MODEL';
@@ -170,7 +170,7 @@ test('a sensitive tool call pauses, a rejection blocks the effect, and a read-on
   async function openConversation(): Promise<string> {
     const created = page.waitForResponse(
       (r) =>
-        /\/elitea_core\/conversations\/prompt_lib\/\d+$/.test(new URL(r.url()).pathname) &&
+        /\/elitea_core\/conversations\/prompt_lib\/[0-9a-f-]{36}$/.test(new URL(r.url()).pathname) &&
         r.request().method() === 'POST',
       { timeout: 45_000 },
     );

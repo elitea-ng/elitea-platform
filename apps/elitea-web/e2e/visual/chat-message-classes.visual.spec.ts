@@ -138,8 +138,8 @@ async function serveConversation(page: Page): Promise<void> {
     routeFor('conversation_skills'),
     onlyGet(() => ({
       rows: [
-        { id: 1, kind: 'project', skill_id: 11, name: 'Release checklist', description: '', trust: { state: 'trusted' }, available: true, pinned_by: 1, pinned_at: '2026-11-16T10:00:00Z' },
-        { id: 2, kind: 'project', skill_id: 12, name: 'Changelog style', description: '', trust: { state: 'untrusted', publisher_project_id: 2 }, available: true, pinned_by: 1, pinned_at: '2026-11-16T10:00:00Z' },
+        { id: 1, kind: 'project', skill_id: '00000011-0000-4000-8001-000000000000', name: 'Release checklist', description: '', trust: { state: 'trusted' }, available: true, pinned_by: 1, pinned_at: '2026-11-16T10:00:00Z' },
+        { id: 2, kind: 'project', skill_id: '00000012-0000-4000-8001-000000000000', name: 'Changelog style', description: '', trust: { state: 'untrusted', publisher_project_id: 2 }, available: true, pinned_by: 1, pinned_at: '2026-11-16T10:00:00Z' },
       ],
       total: 2,
       max: 5,
@@ -167,7 +167,7 @@ async function serveSkillsMenu(page: Page): Promise<void> {
   await page.route(routeFor('conversation_skills'), (route) =>
     route.request().method() === 'GET'
       ? route.fulfill(json({
-          rows: [{ id: 1, kind: 'project', skill_id: 11, name: 'Release checklist', description: '', trust: { state: 'trusted' }, available: true, pinned_by: 1, pinned_at: '2026-11-16T10:00:00Z' }],
+          rows: [{ id: 1, kind: 'project', skill_id: '00000011-0000-4000-8001-000000000000', name: 'Release checklist', description: '', trust: { state: 'trusted' }, available: true, pinned_by: 1, pinned_at: '2026-11-16T10:00:00Z' }],
           total: 1,
           max: 5,
           model_skills: true,

@@ -8,7 +8,7 @@ export const SECURITY_SIGNAL_LIST_EXAMPLE = {
   signals: [
     {
       signal_id: '9d4c2b1a-8e7f-4d6c-b5a4-3c2d1e0f9a8b',
-      project_id: 7,
+      project_id: '00000007-0000-4000-8001-000000000000',
       time: '2026-12-07T09:41:12.204518Z',
       recorded_at: '2026-12-07T09:41:12.310204Z',
       type: 'prompt.injection',
@@ -39,7 +39,7 @@ export const SECURITY_SIGNAL_LIST_EXAMPLE = {
     },
     {
       signal_id: '1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d',
-      project_id: 0,
+      project_id: null,
       time: '2026-12-07T08:02:44.118300Z',
       recorded_at: '2026-12-07T08:02:44.120911Z',
       type: 'platform.control_disabled',
@@ -70,7 +70,7 @@ export const SECURITY_SIGNAL_LIST_EXAMPLE = {
 
 export const SECURITY_SIGNAL_DETAIL_EXAMPLE = {
   signal_id: '5c6d7e8f-9a0b-4c1d-8e2f-3a4b5c6d7e8f',
-  project_id: 7,
+  project_id: '00000007-0000-4000-8001-000000000000',
   time: '2026-12-07T09:45:00.000000Z',
   recorded_at: '2026-12-07T09:45:00.081342Z',
   type: 'derived.prompt_attack_burst',

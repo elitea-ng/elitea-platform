@@ -269,7 +269,7 @@ adminTest('J31f: the activity drawer reads the audit trail scoped to one project
   // read rather than written down: the seed's global-admin persona is one of
   // those holders and a constant would count it or not by accident.
   const members = page.waitForResponse(
-    (r) => r.url().includes('/admin/users/administration/90001') && r.request().method() === 'GET',
+    (r) => r.url().includes('/admin/users/administration/00090001-0000-4000-8001-000000000000') && r.request().method() === 'GET',
   );
   await row.getByRole('button', { name: 'Project activity' }).click();
 

@@ -37,7 +37,7 @@ import { API_BASE, AUTOTEST_PREFIX, DEFAULT_PROJECT_ID } from '../../fixtures/ap
 import { openMuiSelect } from '../../fixtures/muiSelect';
 
 /** The synchronous run route the pane presses Run onto. */
-const TEST_TOOL_RE = /\/elitea_core\/test_tool\/prompt_lib\/(\d+)\/([^/?]+)/;
+const TEST_TOOL_RE = /\/elitea_core\/test_tool\/prompt_lib\/([0-9a-f-]{36})\/([^/?]+)/;
 
 /** Every settled outcome the result panel can carry — `running` is not one of them. */
 const SETTLED_STATUSES = ['ok', 'toolError', 'unsupportedToolkit', 'unknownTool', 'timeout', 'failure'];

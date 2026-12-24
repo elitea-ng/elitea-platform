@@ -246,7 +246,7 @@ test('a platform model is offered to the projects it is granted to, and to no ot
     providerId = await readPlatformProviderId(request, provider);
     modelId = await createPlatformModel(request, modelTitle, provider, {
       share_scope: 'projects',
-      shared_with: [Number(grantedProjectId)],
+      shared_with: [grantedProjectId],
     });
     const model = { id: modelId, title: modelTitle, provider };
 
@@ -262,7 +262,7 @@ test('a platform model is offered to the projects it is granted to, and to no ot
     // model it saved.
     const listed = await readPlatformModel(request, modelTitle);
     expect(listed.share_scope).toBe('projects');
-    expect(listed.shared_with).toEqual([Number(grantedProjectId)]);
+    expect(listed.shared_with).toEqual([grantedProjectId]);
 
     // ── granted to NO project ─────────────────────────────────────────────
     await regrantPlatformModel(request, model, { share_scope: 'none' });
@@ -309,7 +309,7 @@ test('an agent on a restricted platform model cannot be published, and one on an
     providerId = await readPlatformProviderId(request, provider);
     modelId = await createPlatformModel(request, modelTitle, provider, {
       share_scope: 'projects',
-      shared_with: [Number(authorProjectId)],
+      shared_with: [authorProjectId],
     });
     const model = { id: modelId, title: modelTitle, provider };
 

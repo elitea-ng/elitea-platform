@@ -83,8 +83,8 @@ async function openParentWithSpecialist(page: Page, suffix: string, toolkitCount
       `${API_BASE}/elitea_core/tool/prompt_lib/${DEFAULT_PROJECT_ID}/${toolkit.toolkitId}`,
       {
         data: {
-          entity_version_id: Number(specialist.versionId),
-          entity_id: Number(specialist.id),
+          entity_version_id: specialist.versionId,
+          entity_id: specialist.id,
           entity_type: 'agent',
           has_relation: true,
         },
@@ -147,7 +147,7 @@ test('DR-1: attaching an agent that brings git shows what it brings, and Approve
     const grants = await readGrants(page, fixture);
     expect(grants).toHaveLength(1);
     expect(grants[0]?.state).toBe('approved');
-    expect(grants[0]?.callee_application_id).toBe(Number(fixture.specialistId));
+    expect(grants[0]?.callee_application_id).toBe(fixture.specialistId);
     expect(grants[0]?.items.map((item) => item.name)).toContain(`toolkit:${fixture.toolkits[0]?.toolkitId}`);
     expect(grants[0]?.omitted).toEqual([]);
 
@@ -235,7 +235,7 @@ test('DR-4: the chat notice link (review_delegation) opens the review of exactly
     const other = await createAgent(page.request, name);
     second = { id: other.id, name, toolkit };
     const attached = await page.request.patch(`${API_BASE}/elitea_core/tool/prompt_lib/${DEFAULT_PROJECT_ID}/${toolkit.toolkitId}`, {
-      data: { entity_version_id: Number(other.versionId), entity_id: Number(other.id), entity_type: 'agent', has_relation: true },
+      data: { entity_version_id: other.versionId, entity_id: other.id, entity_type: 'agent', has_relation: true },
     });
     expect(attached.ok()).toBe(true);
     await page.reload({ waitUntil: 'domcontentloaded' });

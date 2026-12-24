@@ -40,9 +40,10 @@ const CONFIG_SECTION_URL = `${API_BASE}/admin/plugin_config_values/administratio
 /** Every key `config_schemas.go`'s `supportAssistantSection` declares. */
 export interface SupportAssistantValues {
   readonly support_assistant_enabled: boolean;
-  readonly support_project_id: number;
-  readonly support_agent_project_id: number;
-  readonly support_agent_id: number;
+  /** A GUID, or `0` when the assistant is off: the section's own validator still reads these three as integers. */
+  readonly support_project_id: string | 0;
+  readonly support_agent_project_id: string | 0;
+  readonly support_agent_id: string | 0;
   readonly support_welcome_message: string;
   readonly support_assistant_name: string;
   readonly support_placeholder: string;
@@ -95,8 +96,8 @@ export interface EnableSupportAssistantOptions {
    * Pointing `support_agent_project_id` at a project the agent does not
    * live in makes the facade refuse with 503, by design.
    */
-  readonly projectId: number;
-  readonly agentId: number;
+  readonly projectId: string;
+  readonly agentId: string;
   readonly name: string;
   readonly welcomeMessage: string;
   readonly placeholder: string;

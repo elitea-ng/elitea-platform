@@ -69,7 +69,7 @@ async function attachToolkitParticipant(request: APIRequestContext, conversation
 async function mockMessageTrace(page: Page, conversationId: string): Promise<void> {
   const STEP_ID = 990001;
   const MESSAGE_GROUP_ID = 5001;
-  await page.route(new RegExp(`/elitea_core/message_traces/prompt_lib/\\d+/${conversationId}`), async (route) => {
+  await page.route(new RegExp(`/elitea_core/message_traces/prompt_lib/[0-9a-f-]{36}/${conversationId}`), async (route) => {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -91,7 +91,7 @@ async function mockMessageTrace(page: Page, conversationId: string): Promise<voi
       }),
     });
   });
-  await page.route(new RegExp(`/elitea_core/message_trace/prompt_lib/\\d+/${STEP_ID}`), async (route) => {
+  await page.route(new RegExp(`/elitea_core/message_trace/prompt_lib/[0-9a-f-]{36}/${STEP_ID}`), async (route) => {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',

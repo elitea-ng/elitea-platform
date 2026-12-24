@@ -80,8 +80,8 @@ test('a thread with a local and a cloud agent answers one message in turn', asyn
   await expect.poll(async () => (await h.started()).length).toBe(1);
   const [request] = await h.started();
   expect(request?.['addressed_to']).toEqual([77, 88]);
-  expect(request?.['application_id']).toBe(5);
-  expect(request?.['version_id']).toBe(9);
+  expect(request?.['application_id']).toBe('00000005-0000-4000-8001-000000000000');
+  expect(request?.['version_id']).toBe('00000009-0000-4000-8001-000000000000');
   expect(request).not.toHaveProperty('cloud_agent');
   expect(request).not.toHaveProperty('unattended');
 
@@ -143,8 +143,8 @@ test('in a lead thread an unaddressed message goes to the lead, an addressed one
   await expect.poll(async () => (await h.started()).length).toBe(2);
   const unaddressed = (await h.started())[1];
   expect(unaddressed).not.toHaveProperty('addressed_to');
-  expect(unaddressed?.['application_id']).toBe(6);
-  expect(unaddressed?.['version_id']).toBe(10);
+  expect(unaddressed?.['application_id']).toBe('00000006-0000-4000-8001-000000000000');
+  expect(unaddressed?.['version_id']).toBe('00000010-0000-4000-8001-000000000000');
   expect(unaddressed?.['cloud_agent']).toBe(true);
   await h.playTurn();
   await expect(page.getByTestId('workspace-send-button')).toBeVisible();
@@ -155,7 +155,7 @@ test('in a lead thread an unaddressed message goes to the lead, an addressed one
   await expect.poll(async () => (await h.started()).length).toBe(3);
   const addressed = (await h.started())[2];
   expect(addressed?.['addressed_to']).toEqual([77]);
-  expect(addressed?.['application_id']).toBe(5);
+  expect(addressed?.['application_id']).toBe('00000005-0000-4000-8001-000000000000');
   expect(addressed).not.toHaveProperty('cloud_agent');
 });
 
@@ -197,8 +197,8 @@ test('a thread run by a team writes its lead and starts on it', async ({ page })
   // The turn starts on the lead, on this computer, with no address (a message that names no agent).
   await expect.poll(async () => (await h.started()).length).toBe(1);
   const [request] = await h.started();
-  expect(request?.['application_id']).toBe(6);
-  expect(request?.['version_id']).toBe(10);
+  expect(request?.['application_id']).toBe('00000006-0000-4000-8001-000000000000');
+  expect(request?.['version_id']).toBe('00000010-0000-4000-8001-000000000000');
   expect(request?.['participant_id']).toBe(88);
   expect(request).not.toHaveProperty('addressed_to');
   expect(request).not.toHaveProperty('cloud_agent');

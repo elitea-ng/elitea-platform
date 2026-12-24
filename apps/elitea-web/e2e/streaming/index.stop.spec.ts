@@ -26,9 +26,9 @@ const BUCKET = 'elitea-artifacts';
 /** Enough documents that the run is still writing when Stop is pressed. */
 const DOCUMENTS = 40;
 
-const INDEX_META_RE = /\/elitea_core\/index_meta\/prompt_lib\/(\d+)\/\d+/;
-const INDEX_CANCEL_RE = /\/elitea_core\/index_cancel\/prompt_lib\/\d+\/\d+\//;
-const START_RE = /\/elitea_core\/test_toolkit_tool\/prompt_lib\/(\d+)/;
+const INDEX_META_RE = /\/elitea_core\/index_meta\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]{36}/;
+const INDEX_CANCEL_RE = /\/elitea_core\/index_cancel\/prompt_lib\/[0-9a-f-]{36}\/[0-9a-f-]{36}\//;
+const START_RE = /\/elitea_core\/test_toolkit_tool\/prompt_lib\/([0-9a-f-]{36})/;
 
 type StoredIndex = { readonly id?: string; readonly metadata?: Record<string, unknown> };
 

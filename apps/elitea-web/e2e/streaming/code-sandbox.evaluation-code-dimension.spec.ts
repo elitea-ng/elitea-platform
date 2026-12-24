@@ -87,7 +87,7 @@ test('an evaluation scores a Code dimension in the real sandbox and a failing on
   const dataset = await post<{ id: string }>(`eval_datasets/prompt_lib/${projectId}`, {
     name: `${name}-data`,
     description: 'code dimension journey',
-    application_id: Number(agentId),
+    application_id: agentId,
     is_shared: false,
   });
   created.push({ projectId, path: `eval_dataset/prompt_lib/{project}/${dataset.id}` });
@@ -100,7 +100,7 @@ test('an evaluation scores a Code dimension in the real sandbox and a failing on
     name: `${name}-${label}`.slice(0, 100),
     description: `code dimension ${label}`,
     tier: 'agent_adhoc',
-    application_id: Number(agentId),
+    application_id: agentId,
     allowed_engines: ['code'],
     scale_type: 'continuous',
     scale_min: 0,
@@ -123,8 +123,8 @@ test('an evaluation scores a Code dimension in the real sandbox and a failing on
 
   const run = await post<{ id: string }>(`eval_runs/prompt_lib/${projectId}`, {
     dataset_id: dataset.id,
-    application_id: Number(agentId),
-    application_version_id: Number(versionId),
+    application_id: agentId,
+    application_version_id: versionId,
     dimension_ids: [reference.id, raising.id],
     execution_mode: 'runtime_plane',
   });

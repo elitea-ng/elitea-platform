@@ -863,7 +863,7 @@ test.describe('project security viewer', () => {
       const projectName = await selectProject(page, undefined);
       // The page's own read: GET /api/v2/elitea_core/security_signals/prompt_lib/{project_id}.
       await page.route(
-        (url) => /\/api\/v2\/elitea_core\/security_signals\/prompt_lib\/\d+$/.test(url.pathname),
+        (url) => /\/api\/v2\/elitea_core\/security_signals\/prompt_lib\/[0-9a-f-]{36}$/.test(url.pathname),
         (route) => route.fulfill({ json: SECURITY_SIGNAL_LIST_EXAMPLE }),
       );
       await page.goto(BASE_URL + '/app/settings/security', { waitUntil: 'domcontentloaded' });

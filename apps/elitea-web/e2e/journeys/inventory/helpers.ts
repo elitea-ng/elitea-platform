@@ -27,21 +27,21 @@ import { openMuiSelect } from '../../fixtures/muiSelect';
  * assertion with a failure mode rather than a screenshot of a mounted panel.
  */
 export const SEEDED = {
-  projectId: '90300',
+  projectId: '00090300-0000-4000-8001-000000000000',
   projectName: 'e2e-inventory',
   readOnly: {
-    toolkitId: '9101',
+    toolkitId: '00009101-0000-4000-8001-000000000000',
     toolkitName: 'E2E Inventory',
     bucket: 'inventory-graph',
   },
   mutable: {
-    toolkitId: '9102',
+    toolkitId: '00009102-0000-4000-8001-000000000000',
     toolkitName: 'E2E Inventory Mutable',
     bucket: 'inventory-graph-mutable',
   },
   /** The one source toolkit both Inventory toolkits name in `sources`. */
   source: {
-    toolkitId: '9110',
+    toolkitId: '00009110-0000-4000-8001-000000000000',
     type: 'github',
     /**
      * The label an ingestion reports for it: `{type}:{id}`, built by

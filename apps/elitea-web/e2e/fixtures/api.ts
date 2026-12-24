@@ -162,7 +162,7 @@ export const PRIVATE_MODEL_NAME = 'E2E-PRIVATE-MODEL';
  * uses the segment for the `check_public_role` filter alone. The handler
  * answers the CALLER's projects, whatever stands there.
  */
-const PROJECT_LIST_PATH = '/projects/project/default/1';
+const PROJECT_LIST_PATH = '/projects/project/default/00000001-0000-4000-8001-000000000000';
 
 /** Resolved ids, memoised per worker process. Only successes are cached. */
 const resolvedProjectIds = new Map<string, string>();
@@ -1130,8 +1130,8 @@ function changeSubAgentRelation(
     `${child.applicationId}/${child.versionId}`;
   return request.patch(url, {
     data: {
-      application_id: Number(parent.id),
-      version_id: Number(parent.versionId),
+      application_id: parent.id,
+      version_id: parent.versionId,
       has_relation: hasRelation,
     },
   });
@@ -1636,7 +1636,7 @@ export async function sweepAutotestEntities(
  * ──────────────────────────────────────────────────────────────────────────── */
 
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
-const APPLICATIONS_RE = /\/elitea_core\/applications\/prompt_lib\/(\d+)$/;
+const APPLICATIONS_RE = /\/elitea_core\/applications\/prompt_lib\/([0-9a-f-]{36})$/;
 
 /**
  * The longest agent name that survives the create form.
@@ -1724,7 +1724,7 @@ export async function createAgentThroughForm(
     version_details?: { id?: string; meta?: { internal_tools?: readonly string[] } };
   };
   const agentId = body.id ?? '';
-  expect(agentId, 'the created agent must carry an id').toMatch(/^\d+$/);
+  expect(agentId, 'the created agent must carry an id').toMatch(/^[0-9a-f-]{36}$/);
   const versionId = String(body.version_details?.id ?? '');
   expect(versionId, 'the created agent must carry a version, or the resolver joins nothing').not.toBe('');
 
@@ -2901,7 +2901,7 @@ export interface OpenApiToolkitCreatedThroughForm {
 }
 
 /** Matched WITHOUT a project id: these journeys work inside the driver's personal project (#290). */
-const TOOLKITS_RE = /\/elitea_core\/tools\/prompt_lib\/(\d+)$/;
+const TOOLKITS_RE = /\/elitea_core\/tools\/prompt_lib\/([0-9a-f-]{36})$/;
 
 /**
  * Author an `openapi` toolkit by filling in the toolkit form, and hand back
@@ -2983,7 +2983,7 @@ export async function createOpenApiToolkitThroughForm(
     settings?: { spec?: string; selected_tools?: readonly string[] };
   };
   const toolkitId = String(body.id ?? '');
-  expect(toolkitId, 'the created toolkit must carry an id').toMatch(/^\d+$/);
+  expect(toolkitId, 'the created toolkit must carry an id').toMatch(/^[0-9a-f-]{36}$/);
   expect(
     body.settings?.selected_tools ?? [],
     'the form must have selected the operations it parsed, or the agent exposes no tool',
@@ -3004,7 +3004,7 @@ export async function createOpenApiToolkitThroughForm(
  */
 export async function attachToolkitThroughPicker(page: Page, toolkitName: string): Promise<void> {
   const attached = page.waitForResponse(
-    (r) => /\/elitea_core\/tool\/prompt_lib\/\d+\/\d+$/.test(new URL(r.url()).pathname) &&
+    (r) => /\/elitea_core\/tool\/prompt_lib\/[0-9a-f-]{36}\/[0-9a-f-]{36}$/.test(new URL(r.url()).pathname) &&
       r.request().method() === 'PATCH',
     { timeout: 45_000 },
   );
@@ -3139,8 +3139,8 @@ export async function createMockToolAgent(page: Page, label: string): Promise<Mo
     `${API_BASE}/elitea_core/tool/prompt_lib/${projectId}/${toolkitId}`,
     {
       data: {
-        entity_version_id: Number(agent.versionId),
-        entity_id: Number(agent.id),
+        entity_version_id: agent.versionId,
+        entity_id: agent.id,
         entity_type: 'agent',
         has_relation: true,
       },
@@ -3183,7 +3183,7 @@ export async function createMockToolAgent(page: Page, label: string): Promise<Mo
         data: [
           {
             entity_name: 'application',
-            entity_meta: { id: agent.id, project_id: Number(projectId), name: agentName },
+            entity_meta: { id: agent.id, project_id: projectId, name: agentName },
             entity_settings: { version_id: agent.versionId },
           },
           { entity_name: 'user', entity_meta: { id: Number(caller.id) } },

@@ -108,7 +108,7 @@ import {
 import { expectChatAddress } from '../fixtures/chatAddress';
 
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 
 test('a parent agent with a different child agent attached completes a turn', async ({ page }) => {
   // Two agents, a relation, an admission, a model call, a NESTED model call
@@ -147,8 +147,8 @@ test('a parent agent with a different child agent attached completes a turn', as
     `${BASE_URL}/api/v2/elitea_core/application_relation/prompt_lib/${projectId}/${child.agentId}/${child.versionId}`,
     {
       data: {
-        application_id: Number(parent.agentId),
-        version_id: Number(parent.versionId),
+        application_id: parent.agentId,
+        version_id: parent.versionId,
         has_relation: true,
       },
     },
@@ -197,7 +197,7 @@ test('a parent agent with a different child agent attached completes a turn', as
   // ── 4. Chat with the PARENT, relation still attached ───────────────────
   const conversationCreated = page.waitForResponse(
     (r) =>
-      /\/elitea_core\/conversations\/prompt_lib\/\d+$/.test(new URL(r.url()).pathname) &&
+      /\/elitea_core\/conversations\/prompt_lib\/[0-9a-f-]{36}$/.test(new URL(r.url()).pathname) &&
       r.request().method() === 'POST',
     { timeout: 30_000 },
   );

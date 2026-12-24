@@ -53,7 +53,7 @@ import {
   fillComposer,
 } from '../fixtures/api';
 
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 const MOCK_MODEL = process.env['E2E_MOCK_MODEL'] ?? 'vllm/E2E-MOCK-MODEL';
 
 /**
@@ -180,8 +180,8 @@ async function createArtifactAgent(page: Page, label: string): Promise<ArtifactA
   );
   const attached = await page.request.patch(`${API_BASE}/elitea_core/tool/prompt_lib/${projectId}/${toolkitId}`, {
     data: {
-      entity_version_id: Number(agent.versionId),
-      entity_id: Number(agent.id),
+      entity_version_id: agent.versionId,
+      entity_id: agent.id,
       entity_type: 'agent',
       has_relation: true,
     },
@@ -207,7 +207,7 @@ async function createArtifactAgent(page: Page, label: string): Promise<ArtifactA
       data: [
         {
           entity_name: 'application',
-          entity_meta: { id: agent.id, project_id: Number(projectId), name: agentName },
+          entity_meta: { id: agent.id, project_id: projectId, name: agentName },
           entity_settings: { version_id: agent.versionId },
         },
         { entity_name: 'user', entity_meta: { id: Number(caller.id) } },
@@ -433,7 +433,7 @@ test('an image attached in the composer is analysed by the model', async ({ page
 
   const send = await fillComposer(page, `describe the attached picture ${stamp}`);
   const created = page.waitForResponse(
-    (r) => /\/elitea_core\/conversations\/prompt_lib\/(\d+)$/.test(new URL(r.url()).pathname) && r.request().method() === 'POST',
+    (r) => /\/elitea_core\/conversations\/prompt_lib\/([0-9a-f-]{36})$/.test(new URL(r.url()).pathname) && r.request().method() === 'POST',
     { timeout: 45_000 },
   );
   const started = page.waitForResponse((r) => START_RE.test(r.url()) && r.request().method() === 'POST', {
@@ -442,7 +442,7 @@ test('an image attached in the composer is analysed by the model', async ({ page
   await send.click();
 
   const createdResponse = await created;
-  const projectId = /\/prompt_lib\/(\d+)$/.exec(new URL(createdResponse.url()).pathname)?.[1] ?? '';
+  const projectId = /\/prompt_lib\/([0-9a-f-]{36})$/.exec(new URL(createdResponse.url()).pathname)?.[1] ?? '';
   const conversationId = String(((await createdResponse.json()) as { id?: unknown }).id ?? '');
   expect((await started).status(), 'the attachment turn must be admitted').toBe(200);
   await expectStoredAssistantAnswer(page, projectId, conversationId, {
@@ -550,8 +550,8 @@ test('a pipeline run reads an image from a bucket', async ({ page }) => {
   try {
     const attached = await page.request.patch(`${API_BASE}/elitea_core/tool/prompt_lib/${projectId}/${toolkitId}`, {
       data: {
-        entity_version_id: Number(versionId),
-        entity_id: Number(pipelineId),
+        entity_version_id: versionId,
+        entity_id: pipelineId,
         entity_type: 'agent',
         has_relation: true,
       },
@@ -569,7 +569,7 @@ test('a pipeline run reads an image from a bucket', async ({ page }) => {
         data: [
           {
             entity_name: 'application',
-            entity_meta: { id: pipelineId, project_id: Number(projectId), name: pipelineName },
+            entity_meta: { id: pipelineId, project_id: projectId, name: pipelineName },
             entity_settings: { version_id: versionId },
           },
           { entity_name: 'user', entity_meta: { id: Number(caller.id) } },

@@ -335,7 +335,7 @@ test('a generate_image call is dispatched by the model and the artifact lands in
     // ── 5. Chat, and script a real generate_image call ─────────────────────
     const conversationCreated = page.waitForResponse(
       (r) =>
-        /\/elitea_core\/conversations\/prompt_lib\/\d+$/.test(new URL(r.url()).pathname) &&
+        /\/elitea_core\/conversations\/prompt_lib\/[0-9a-f-]{36}$/.test(new URL(r.url()).pathname) &&
         r.request().method() === 'POST',
       { timeout: 45_000 },
     );

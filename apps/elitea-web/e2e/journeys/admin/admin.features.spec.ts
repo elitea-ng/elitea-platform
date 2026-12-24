@@ -522,7 +522,7 @@ adminTest(
         // buttons leaves every one of these routes open to anyone with the URL,
         // while telling the operator they closed them.
         const proxied = await page.evaluate(async () => {
-          const response = await fetch('/api/v2/elitea_core/mcp_dcr_proxy/1', {
+          const response = await fetch('/api/v2/elitea_core/mcp_dcr_proxy/00000001-0000-4000-8001-000000000000', {
             method: 'POST',
             credentials: 'include',
             headers: { 'Content-Type': 'application/json' },
@@ -574,7 +574,7 @@ adminTest('J36c: blocking publishing is enforced by the publish endpoint', async
       // that arrives after validation leaks which version ids exist to a caller
       // the platform has just decided may not publish at all.
       const refused = await page.evaluate(async () => {
-        const response = await fetch('/api/v2/elitea_core/publish/prompt_lib/1/99999', {
+        const response = await fetch('/api/v2/elitea_core/publish/prompt_lib/00000001-0000-4000-8001-000000000000/00099999-0000-4000-8001-000000000000', {
           method: 'POST',
           credentials: 'include',
           headers: { 'Content-Type': 'application/json' },

@@ -115,7 +115,7 @@ export async function serveTeamPresence(page: Page, conversationId: string, opti
     const real: Record<string, unknown> =
       options.servedName === undefined
         ? ((await (await route.fetch()).json()) as Record<string, unknown>)
-        : { id: Number(conversationId), uuid: chat.guid, name: options.servedName, is_private: true, participants: [{ id: 1, entity_name: 'user', kind: 'human', entity_meta: { id: 1 }, meta: { user_name: 'Visual Reader' } }], meta: {} };
+        : { id: conversationId, uuid: chat.guid, name: options.servedName, is_private: true, participants: [{ id: 1, entity_name: 'user', kind: 'human', entity_meta: { id: 1 }, meta: { user_name: 'Visual Reader' } }], meta: {} };
     const participants = [...((real['participants'] as unknown[] | undefined) ?? []), ...AGENTS];
     const meta = { ...(real['meta'] as Record<string, unknown> | undefined), floor: { policy: 'lead', lead_participant_id: 2 }, ...(options.localWork === true ? { local_work: { folder_name: 'elitea-platform' } } : {}) };
     return json(route, { ...real, participants, meta, ...(options.localWork === true ? { source: 'local_work' } : {}) });

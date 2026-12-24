@@ -65,9 +65,9 @@ import {
   readStoredPipelineVersion,
 } from '../fixtures/pipelines';
 
-const APPLICATIONS_RE = /\/elitea_core\/applications\/prompt_lib\/(\d+)/;
+const APPLICATIONS_RE = /\/elitea_core\/applications\/prompt_lib\/([0-9a-f-]{36})/;
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 
 /**
  * The two ids this journey drives the canvas to mint, and the strings the
@@ -320,7 +320,7 @@ test('a two-node graph connected on the canvas runs BOTH nodes, in the order the
   expect(projectId, 'the pipeline must belong to a project').not.toBe('');
   const body = (await response.json()) as { id?: string; version_details?: { id?: string; agent_type?: string } };
   const pipelineId = body.id ?? '';
-  expect(pipelineId, 'the created pipeline must carry an id').toMatch(/^\d+$/);
+  expect(pipelineId, 'the created pipeline must carry an id').toMatch(/^[0-9a-f-]{36}$/);
   const versionId = String(body.version_details?.id ?? '');
   expect(versionId, 'the created pipeline must carry a version, or the stored read joins nothing').not.toBe('');
   expect(body.version_details?.agent_type, 'the pipelines create page must store a PIPELINE row').toBe('pipeline');
@@ -393,7 +393,7 @@ test('a two-node graph connected on the canvas runs BOTH nodes, in the order the
   // on first interaction, not on mount.
   const conversationCreated = page.waitForResponse(
     response =>
-      /\/elitea_core\/conversations\/prompt_lib\/\d+$/.test(new URL(response.url()).pathname) &&
+      /\/elitea_core\/conversations\/prompt_lib\/[0-9a-f-]{36}$/.test(new URL(response.url()).pathname) &&
       response.request().method() === 'POST',
     { timeout: 30_000 },
   );

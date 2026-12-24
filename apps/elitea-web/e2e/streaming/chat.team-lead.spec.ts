@@ -93,7 +93,7 @@ test('a message under the default lead chip is answered by the lead', async ({ p
         { entity_name: 'user', entity_meta: { id: Number(caller.id) } },
         ...[lead, member].map((agent) => ({
           entity_name: 'application',
-          entity_meta: { id: agent.id, project_id: Number(projectId), name: agent.name },
+          entity_meta: { id: agent.id, project_id: projectId, name: agent.name },
           entity_settings: { version_id: agent.versionId },
         })),
       ],

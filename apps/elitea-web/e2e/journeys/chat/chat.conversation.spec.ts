@@ -21,7 +21,7 @@
  *    (`src/shared/api/socket/client.ts`) — `emit`/`on` are no-ops and the
  *    connection state is permanently 'disconnected'. Measured: sending a
  *    message opens ZERO websockets and issues exactly one request
- *    (`POST …/conversations/prompt_lib/1` → 201). No assistant message ever
+ *    (`POST …/conversations/prompt_lib/00000001-0000-4000-8001-000000000000` → 201). No assistant message ever
  *    arrives, therefore no stop button and no assistant-side regenerate
  *    button can ever render. Asserting on them would either hang or —
  *    as before — be skipped by a soft `if`. Both are documented here and

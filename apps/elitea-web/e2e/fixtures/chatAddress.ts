@@ -11,7 +11,7 @@ import { BASE_URL } from '../../playwright.config';
 import { DEFAULT_PROJECT_ID } from './project';
 
 const GUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
-const CHAT_ADDRESS = new RegExp(`/app/(\\d+)/chat/(${GUID})$`);
+const CHAT_ADDRESS = new RegExp(`/app/(${GUID})/chat/(${GUID})$`);
 
 /** One chat under both of its ids. Without a project, `chatPath` matches the chat in any project. */
 export interface ChatIds {
@@ -51,7 +51,7 @@ export async function openChatNumber(page: Page, options: { readonly timeout?: n
     const detail = await page.request.get(`${BASE_URL}/api/v2/elitea_core/conversation/prompt_lib/${address?.[1] ?? ''}/${address?.[2] ?? ''}`);
     expect(detail.status(), 'the chat in the address must be readable').toBe(200);
     conversationId = String(((await detail.json()) as { id?: number | string }).id ?? '');
-    expect(conversationId).toMatch(/^\d+$/);
+    expect(conversationId).toMatch(/^[0-9a-f-]{36}$/);
   }).toPass({ timeout: options.timeout ?? 20_000 });
   return conversationId;
 }

@@ -116,8 +116,8 @@ const EXPECTED_WIRE_MODEL = (process.env.INDEX_EMBEDDING_MODEL ?? 'vllm/E2E-MOCK
 const TOOLKIT_ID = '9002';
 
 /** Matched WITHOUT pinning a project id — the driver acts inside its own personal project (see `STORAGE_STATE.chat`). */
-const START_RE = /\/elitea_core\/test_toolkit_tool\/prompt_lib\/(\d+)/;
-const EVENTS_RE = /\/executions\/(\d+)\/[^/]+\/events/;
+const START_RE = /\/elitea_core\/test_toolkit_tool\/prompt_lib\/([0-9a-f-]{36})/;
+const EVENTS_RE = /\/executions\/([0-9a-f-]{36})\/[^/]+\/events/;
 
 function uniqueIndexName(): string {
   // `index_name` is capped at 32 chars by the served schema, and §1 asserts
@@ -128,7 +128,7 @@ function uniqueIndexName(): string {
 }
 
 /** The rail's own list request — awaited before "Add index" is clicked. See `openCreateIndexForm`. */
-const INDEX_META_RE = /\/elitea_core\/index_meta\/prompt_lib\/(\d+)\/\d+/;
+const INDEX_META_RE = /\/elitea_core\/index_meta\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]{36}/;
 
 /**
  * Empties the mock provider's request journal, so a later read reports only the

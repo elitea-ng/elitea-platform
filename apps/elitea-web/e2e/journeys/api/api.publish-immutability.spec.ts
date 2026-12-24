@@ -355,8 +355,8 @@ test('a sub-agent cannot be attached to a published version, and can be attached
         `/${child.id}/${child.versionId}`,
       {
         data: {
-          application_id: Number(parent.applicationId),
-          version_id: Number(parentVersionId),
+          application_id: parent.applicationId,
+          version_id: parentVersionId,
           has_relation: true,
         },
       },
@@ -402,8 +402,8 @@ test('an embedded sub-agent copy is read-only, and so is the version that embeds
         `/${child.id}/${child.versionId}`,
       {
         data: {
-          application_id: Number(parent.id),
-          version_id: Number(parent.versionId),
+          application_id: parent.id,
+          version_id: parent.versionId,
           has_relation: true,
         },
       },
@@ -476,8 +476,8 @@ test('the catalogue lists the published parent and not its embedded sub-agent co
         `/${child.id}/${child.versionId}`,
       {
         data: {
-          application_id: Number(parent.id),
-          version_id: Number(parent.versionId),
+          application_id: parent.id,
+          version_id: parent.versionId,
           has_relation: true,
         },
       },

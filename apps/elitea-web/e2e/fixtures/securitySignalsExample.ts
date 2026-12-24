@@ -15,10 +15,10 @@ export const SECURITY_SIGNAL_AGGREGATES_EXAMPLE = {
     { bucket_start: '2026-12-07T09:00:00Z', category: 'access', severity: 'medium', count: 2 },
   ],
   top_projects: [
-    { project_id: 7, count: 5 },
-    { project_id: 0, count: 1 },
+    { project_id: '00000007-0000-4000-8001-000000000000', count: 5 },
+    { project_id: null, count: 1 },
   ],
-  top_agents: [{ agent_id: 31, count: 4 }],
+  top_agents: [{ agent_id: '00000031-0000-4000-8001-000000000000', count: 4 }],
   top_sources: [
     { source: 'elitea-llm-gateway', count: 4 },
     { source: 'server', count: 2 },

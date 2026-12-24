@@ -172,9 +172,9 @@ import {
  * against a project this persona never opens. Every id below is read back off
  * the app's own requests.
  */
-const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/(\d+)$/;
-const UPLOAD_RE = /\/elitea_core\/attachments\/prompt_lib\/(\d+)\/([^/?]+)$/;
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/([0-9a-f-]{36})$/;
+const UPLOAD_RE = /\/elitea_core\/attachments\/prompt_lib\/([0-9a-f-]{36})\/([^/?]+)$/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 
 /** The model `seed-llm` seeds into every personal project (see `chat.streaming.spec.ts`). */
 const MODEL_NAME = process.env['E2E_CHAT_MODEL'] || 'E2E-MOCK-MODEL';
@@ -279,7 +279,7 @@ test('an attachment rides a real turn: the composer sends it, the platform store
     const conversation = (await createdResponse.json()) as { id?: string; uuid?: string };
     conversationId = String(conversation.id ?? '');
     const conversationUuid = String(conversation.uuid ?? '');
-    expect(conversationId, 'the conversation must carry a server-assigned id').toMatch(/^\d+$/);
+    expect(conversationId, 'the conversation must carry a server-assigned id').toMatch(/^[0-9a-f-]{36}$/);
     expect(
       conversationUuid,
       'the conversation must carry a uuid — everything below is keyed by it',
@@ -337,7 +337,7 @@ test('an attachment rides a real turn: the composer sends it, the platform store
     ).toBe(200);
     const startBody = (await startResponse.json()) as { events_url?: string };
     expect(startBody.events_url, 'the start response must carry the stream to read').toMatch(
-      /^\/api\/v2\/executions\/\d+\/[0-9a-f]+\/events$/,
+      /^\/api\/v2\/executions\/[0-9a-f-]{36}\/[0-9a-f]+\/events$/,
     );
 
     // ═══ PHASE 2 — what the platform stored for that turn ═════════════════

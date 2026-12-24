@@ -57,8 +57,8 @@ import { expectChatAddress } from '../fixtures/chatAddress';
  * inside its own personal project (#290), so the id is read back off the app's
  * own requests rather than hardcoded to 1.
  */
-const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/(\d+)$/;
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/([0-9a-f-]{36})$/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 
 /**
  * The model `seed-llm` seeds into every personal project, overridable the same
@@ -148,7 +148,7 @@ test('a second turn lands in the SAME conversation and the transcript accumulate
   expect(projectId, 'the conversation must belong to a project').not.toBe('');
   const conversation = (await createdResponse.json()) as { id?: string; uuid?: string; name?: string };
   const conversationId = conversation.id ?? '';
-  expect(conversationId, 'the conversation must carry a server-assigned id').toMatch(/^\d+$/);
+  expect(conversationId, 'the conversation must carry a server-assigned id').toMatch(/^[0-9a-f-]{36}$/);
   expect(conversation.name, 'the conversation is named after the question that opened it').toBe(promptA);
 
   const startAResponse = await startedA;

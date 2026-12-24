@@ -242,7 +242,7 @@ test('J22c: roles dropdown is populated from the seeded server roles', async ({ 
 /**
  * D-USR-1 regression guard.
  *
- * GET /api/v2/admin/users/default/1 returns
+ * GET /api/v2/admin/users/default/00000001-0000-4000-8001-000000000000 returns
  * `{"rows":[{email:"e2e-admin@autotest.local",…,roles:["admin"]}, …],"total":2}`
  * (asserted below). src/pages/settings/Users.tsx used to read
  * `userListQuery.data?.data?.data`, one unwrap too many, so `rows` was always
