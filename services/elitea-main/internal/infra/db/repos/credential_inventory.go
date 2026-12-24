@@ -207,7 +207,7 @@ func WriteCredentialLastUse(ctx context.Context, pool *pgxpool.Pool, uses []cred
 	}
 	kinds := make([]string, 0, len(uses))
 	ids := make([]string, 0, len(uses))
-	projects := make([]*int64, 0, len(uses))
+	projects := make([]*objectids.ProjectID, 0, len(uses))
 	ats := make([]time.Time, 0, len(uses))
 	for _, use := range uses {
 		if !use.Kind.Valid() || use.CredentialID == "" {
@@ -226,7 +226,7 @@ func WriteCredentialLastUse(ctx context.Context, pool *pgxpool.Pool, uses []cred
 	tag, err := pool.Exec(ctx, `
 INSERT INTO elitea_identity.credential_last_use AS stored (kind, credential_id, project_id, last_used_at)
 SELECT DISTINCT ON (u.kind, u.credential_id) u.kind, u.credential_id, u.project_id, u.at
-FROM unnest($1::text[], $2::text[], $3::bigint[], $4::timestamptz[]) AS u(kind, credential_id, project_id, at)
+FROM unnest($1::text[], $2::text[], $3::uuid[], $4::timestamptz[]) AS u(kind, credential_id, project_id, at)
 ORDER BY u.kind, u.credential_id, u.at DESC
 ON CONFLICT (kind, credential_id) DO UPDATE
 SET last_used_at = EXCLUDED.last_used_at,
@@ -347,8 +347,8 @@ func (s *CredentialReview) collect(ctx context.Context, kind credentialuse.Kind,
 			return kindOrder(out[i].Kind) < kindOrder(out[j].Kind)
 		}
 		pi, pj := projectOf(out[i].ProjectID), projectOf(out[j].ProjectID)
-		if pi != pj {
-			return pi < pj
+		if c := pi.Compare(pj); c != 0 {
+			return c < 0
 		}
 		return out[i].CredentialID < out[j].CredentialID
 	})
@@ -379,8 +379,8 @@ func int64Ptr(value int64) *int64 {
 }
 
 // projectPtr is int64Ptr for a project id: nil for an id that names none.
-func projectPtr(value int64) *objectids.ProjectID {
-	if value <= 0 {
+func projectPtr(value objectids.ProjectID) *objectids.ProjectID {
+	if !value.Valid() {
 		return nil
 	}
 	id := value
@@ -393,15 +393,6 @@ func projectOf(value *objectids.ProjectID) objectids.ProjectID {
 		return objectids.ProjectID{}
 	}
 	return *value
-}
-
-// rawProjectPtr is the plain number a query parameter takes for an optional project id.
-func rawProjectPtr(value *objectids.ProjectID) *int64 {
-	if value == nil {
-		return nil
-	}
-	raw := value.Int64()
-	return &raw
 }
 
 // decorate joins last use, review state, agent names and staleness.
@@ -507,7 +498,7 @@ WHERE token.uuid IS NOT NULL
   -- issue 2961) is held by no person and expires within a day; it is not a
   -- credential to review.
   AND token.purpose IS NULL
-  AND ($1::bigint = 0 OR binding.project_id = $1::bigint)
+  AND ($1::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR binding.project_id = $1::uuid)
 ORDER BY token.id`, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("credential review: read personal access tokens: %w", err)
@@ -527,9 +518,9 @@ ORDER BY token.id`, projectID)
 			OwnerID: int64Ptr(int64(userID)), CreatedAt: issued, ExpiresAt: expires, State: "active",
 			Scope: "all projects of the owner",
 		}
-		if project != nil && *project.Valid() {
+		if project != nil && project.Valid() {
 			credential.ProjectID = projectPtr(*project)
-			credential.Scope = "project " + *project.String()
+			credential.Scope = "project " + project.String()
 		}
 		if expires != nil && !expires.After(s.now()) {
 			credential.State = "expired"
@@ -563,7 +554,7 @@ func (s *CredentialReview) loadTenants(ctx context.Context, projectID objectids.
 	}
 	projects, err := s.pool.Query(ctx, `
 SELECT p.id, p.owner_id FROM centry.project AS p
-WHERE ($1::bigint = 0 OR p.id = $1::bigint)
+WHERE ($1::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR p.id = $1::uuid)
   AND to_regclass(format('%I.elitea_tools', `+tenantschema.SQLName("p.id")+`)) IS NOT NULL
   AND to_regclass(format('%I.entity_tool_mapping', `+tenantschema.SQLName("p.id")+`)) IS NOT NULL
   AND to_regclass(format('%I.applications', `+tenantschema.SQLName("p.id")+`)) IS NOT NULL
@@ -573,14 +564,14 @@ ORDER BY p.id`, projectID)
 	}
 	var ids []objectids.ProjectID
 	for projects.Next() {
-		var id int32
+		var id objectids.ProjectID
 		var owner int32
 		if err := projects.Scan(&id, &owner); err != nil {
 			projects.Close()
 			return nil, err
 		}
-		ids = append(ids, int64(id))
-		index.owners[int64(id)] = int64(owner)
+		ids = append(ids, id)
+		index.owners[id] = int64(owner)
 	}
 	projects.Close()
 	if err := projects.Err(); err != nil {
@@ -715,11 +706,15 @@ func sortedAgents(agents map[objectids.ApplicationID]InventoryAgent) []Inventory
 	for _, agent := range agents {
 		out = append(out, agent)
 	}
+	// By name, then by GUID to break ties: a GUID carries no time.
 	sort.Slice(out, func(i, j int) bool {
-		if out[i].ProjectID != out[j].ProjectID {
-			return out[i].ProjectID < out[j].ProjectID
+		if out[i].Name != out[j].Name {
+			return out[i].Name < out[j].Name
 		}
-		return out[i].ApplicationID < out[j].ApplicationID
+		if c := out[i].ProjectID.Compare(out[j].ProjectID); c != 0 {
+			return c < 0
+		}
+		return out[i].ApplicationID.Compare(out[j].ApplicationID) < 0
 	})
 	return out
 }
@@ -732,7 +727,7 @@ func (s *CredentialReview) collectMCPTokens(ctx context.Context, projectID objec
 SELECT id, project_id, actor_id, toolkit_id, resource, expires_at
 FROM elitea_auth.mcp_oauth_tokens
 WHERE revoked_at IS NULL AND expires_at > now()
-  AND ($1::bigint = 0 OR project_id = $1::bigint)
+  AND ($1::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR project_id = $1::uuid)
 ORDER BY project_id, id`, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("credential review: read MCP OAuth tokens: %w", err)
@@ -741,7 +736,8 @@ ORDER BY project_id, id`, projectID)
 	var out []InventoryCredential
 	for rows.Next() {
 		var id, resource string
-		var project, actor int32
+		var project objectids.ProjectID
+		var actor int32
 		var toolkit objectids.ToolkitID
 		var expires time.Time
 		if err := rows.Scan(&id, &project, &actor, &toolkit, &resource, &expires); err != nil {
@@ -750,12 +746,12 @@ ORDER BY project_id, id`, projectID)
 		expiresAt := expires
 		credential := InventoryCredential{
 			Kind: credentialuse.KindMCPOAuthToken, CredentialID: id, Name: resource,
-			OwnerID: int64Ptr(int64(actor)), ProjectID: projectPtr(int64(project)),
+			OwnerID: int64Ptr(int64(actor)), ProjectID: projectPtr(project),
 			Scope: "toolkit " + toolkit.String() + ": " + resource, State: "active",
 			ExpiresAt: &expiresAt,
 		}
 		if index != nil {
-			credential.Agents = append([]InventoryAgent(nil), index.toolkitAgents[int64(project)][toolkit]...)
+			credential.Agents = append([]InventoryAgent(nil), index.toolkitAgents[project][toolkit]...)
 		}
 		out = append(out, credential)
 	}
@@ -799,7 +795,7 @@ SELECT g.id::text, g.tenant_project_id, g.subject_user_id, g.provider_type, g.gr
 FROM elitea_identity.provider_oauth_grants AS g
 LEFT JOIN elitea_identity.agent_identity_bindings AS b ON b.id = g.agent_binding_id
 WHERE g.state <> 'revoked'
-  AND ($1::bigint = 0 OR g.tenant_project_id = $1::bigint)
+  AND ($1::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR g.tenant_project_id = $1::uuid)
 ORDER BY g.tenant_project_id, g.id`, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("credential review: read provider OAuth grants: %w", err)
@@ -865,7 +861,7 @@ SELECT r.id::text, r.tenant_project_id, r.staged_by, r.class, r.provider_type, r
        ), '[]'::jsonb)
 FROM elitea_identity.credential_references AS r
 WHERE r.state <> 'retired'
-  AND ($1::bigint = 0 OR r.tenant_project_id = $1::bigint)
+  AND ($1::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR r.tenant_project_id = $1::uuid)
 ORDER BY r.tenant_project_id, r.id`, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("credential review: read credential references: %w", err)
@@ -925,7 +921,7 @@ SELECT g.id::text, g.tenant_project_id, g.agent_binding_id::text, g.toolkit_id, 
 FROM elitea_identity.credential_use_grants AS g
 LEFT JOIN elitea_identity.agent_identity_bindings AS b ON b.id = g.agent_binding_id
 WHERE g.state IN ('proposed', 'active', 'suspended')
-  AND ($1::bigint = 0 OR g.tenant_project_id = $1::bigint)
+  AND ($1::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR g.tenant_project_id = $1::uuid)
 ORDER BY g.tenant_project_id, g.id`, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("credential review: read credential use grants: %w", err)
@@ -1151,7 +1147,7 @@ VALUES ($1, $2, $3, $4, clock_timestamp(), $5, $6)
 ON CONFLICT (kind, credential_id) DO UPDATE
 SET revoked_at = clock_timestamp(), revoked_by = EXCLUDED.revoked_by, revoke_reason = EXCLUDED.revoke_reason,
     project_id = COALESCE(EXCLUDED.project_id, state.project_id), owner_id = COALESCE(EXCLUDED.owner_id, state.owner_id)
-RETURNING revoked_at`, string(request.Kind), request.CredentialID, rawProjectPtr(result.ProjectID), result.OwnerID,
+RETURNING revoked_at`, string(request.Kind), request.CredentialID, result.ProjectID, result.OwnerID,
 		revokedBy, request.Reason).Scan(&result.RevokedAt); err != nil {
 		return fmt.Errorf("credential review: record the revoke: %w", err)
 	}
@@ -1303,15 +1299,15 @@ func (s *CredentialReview) recordSeen(ctx context.Context, all []InventoryCreden
 	}
 	kinds := make([]string, len(all))
 	ids := make([]string, len(all))
-	projects := make([]*int64, len(all))
+	projects := make([]*objectids.ProjectID, len(all))
 	owners := make([]*int64, len(all))
 	for i, credential := range all {
-		kinds[i], ids[i], projects[i], owners[i] = string(credential.Kind), credential.CredentialID, rawProjectPtr(credential.ProjectID), credential.OwnerID
+		kinds[i], ids[i], projects[i], owners[i] = string(credential.Kind), credential.CredentialID, credential.ProjectID, credential.OwnerID
 	}
 	_, err := s.pool.Exec(ctx, `
 INSERT INTO elitea_identity.credential_review_state (kind, credential_id, project_id, owner_id, first_seen_at)
 SELECT u.kind, u.credential_id, u.project_id, u.owner_id, $5::timestamptz
-FROM unnest($1::text[], $2::text[], $3::bigint[], $4::bigint[]) AS u(kind, credential_id, project_id, owner_id)
+FROM unnest($1::text[], $2::text[], $3::uuid[], $4::bigint[]) AS u(kind, credential_id, project_id, owner_id)
 ON CONFLICT (kind, credential_id) DO UPDATE
 SET project_id = EXCLUDED.project_id, owner_id = EXCLUDED.owner_id,
     -- A revoked id that is listed again (a new grant on the same key) is
@@ -1387,7 +1383,7 @@ func insertReviewNotification(ctx context.Context, pool *pgxpool.Pool, key strin
 		// notifications.project_id is NOT NULL; the owner's own project
 		// answers it, as the PAT expiry notice does.
 		_ = pool.QueryRow(ctx, `
-SELECT COALESCE((SELECT id FROM centry.project WHERE owner_id = $1 ORDER BY id LIMIT 1), 0)`, userID).Scan(&projectID)
+SELECT COALESCE((SELECT id FROM centry.project WHERE owner_id = $1 ORDER BY id LIMIT 1), '00000000-0000-0000-0000-000000000000'::uuid)`, userID).Scan(&projectID)
 	}
 	_, err = pool.Exec(ctx, `
 INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)

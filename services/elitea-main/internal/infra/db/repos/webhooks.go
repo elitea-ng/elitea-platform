@@ -492,13 +492,13 @@ func (r *WebhooksRepo) purgeSecret(ctx context.Context, tx pgx.Tx, projectID, re
 	}
 }
 
-// vaultProjectID is the numeric id a project vault is keyed by. The route
-// gate already refuses a non-numeric project id, so a failure here is a row
-// that no route could have written.
+// vaultProjectID is the project GUID a project vault is keyed by. The route
+// gate already refuses a project id that is not a GUID, so a failure here is a
+// row that no route could have written.
 func vaultProjectID(projectID string) (objectids.ProjectID, error) {
-	id, err := strconv.ParseInt(projectID, 10, 64)
-	if err != nil || id <= 0 {
-		return objectids.ProjectID{}, apierr.BadRequest("a webhook secret needs a numeric project id")
+	id, ok := objectids.Param[objectids.ProjectID](projectID)
+	if !ok {
+		return objectids.ProjectID{}, apierr.BadRequest("a webhook secret needs a project GUID")
 	}
 	return id, nil
 }

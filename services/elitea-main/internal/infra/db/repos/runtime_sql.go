@@ -214,7 +214,7 @@ func (e pgxExecutor) ResolveCurrentApplicationVersionDetails(
 
 func (e pgxExecutor) ResolveCurrentApplicationNestingNode(
 	ctx context.Context,
-	versionKey int32,
+	versionKey objectids.ApplicationVersionID,
 ) (sqlcgen.ResolveCurrentApplicationNestingNodeRow, error) {
 	return sqlcgen.New(e.queryer).ResolveCurrentApplicationNestingNode(ctx, versionKey)
 }
