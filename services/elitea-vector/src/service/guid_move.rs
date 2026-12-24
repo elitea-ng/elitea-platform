@@ -35,6 +35,10 @@ impl VectorService {
             collections.extend(self.store.ready_targets(family).await?);
         }
         let found = fan_out(collections, |collection: String| async move {
+            // A collection made by this release has no index on the old key.
+            self.store
+                .ensure_keyword_index(&collection, old_key::PROJECT_ID)
+                .await?;
             let facet = FacetCountsBuilder::new(&collection, old_key::PROJECT_ID)
                 .limit(MAX_LISTED_NAMESPACES)
                 .exact(true);
@@ -92,6 +96,11 @@ impl VectorService {
         let found = fan_out(queries, |(collection, source): (String, pb::Source)| {
             let number = number.clone();
             async move {
+                // The filter reads the old key: without the index every project
+                // would scan the whole collection.
+                self.store
+                    .ensure_keyword_index(&collection, old_key::PROJECT_ID)
+                    .await?;
                 let filter = Filter::must([
                     Condition::matches(old_key::PROJECT_ID, number),
                     Condition::matches(

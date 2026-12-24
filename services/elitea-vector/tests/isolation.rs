@@ -5797,6 +5797,13 @@ mod key_move {
             .find(|project| project.project_number == number)
             .expect("the project is listed");
         assert_eq!(listed.points, 4);
+        // The collection was made by this release, which has no index on the old
+        // key; the listing made it, so the facet could count.
+        assert!(
+            indexed_fields(&h.qdrant, &h.collection())
+                .await
+                .contains("project_id")
+        );
 
         // A wiki is copied under its new namespace, one point a call.
         let wiki = group_of(&mut h, &number, pb::Source::Deepwiki).await;
