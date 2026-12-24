@@ -74,7 +74,7 @@ const Welcome = memo<WelcomeProps>(({ name = 'there', onShowTour }) => {
           sx={{
             width: '100%',
             height: '100%',
-            backgroundColor: 'background.default',
+            backgroundColor: 'role.bg',
             borderRadius: 'calc(1.5rem - 1px)',
             boxSizing: 'border-box' as const,
             display: 'flex',
@@ -130,17 +130,17 @@ const styles = {
     alignItems: 'center',
     width: '100%',
     boxSizing: 'border-box' as const,
-    gap: '1.5rem',
+    gap: 3,
     flex: 1,
   },
   image: {
     width: '4.09rem',
   },
   title: {
-    color: 'text.secondary',
+    color: 'role.text',
   },
   message: {
-    color: 'text.secondary',
+    color: 'role.text',
   },
   button: {
     marginTop: 'auto',
