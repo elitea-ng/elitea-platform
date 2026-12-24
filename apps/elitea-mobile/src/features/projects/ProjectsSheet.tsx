@@ -1,3 +1,4 @@
+import type { ObjectId } from '@/api/ids';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 
 import type { Project } from '@/api/queries/projects';
@@ -32,8 +33,8 @@ export function ProjectsSheet({
   onRetry: () => void;
   personal: Project | null;
   team: readonly Project[];
-  selectedId: number | null;
-  onSelect: (id: number) => void;
+  selectedId: ObjectId | null;
+  onSelect: (id: ObjectId) => void;
   onSwitchWorkspace: () => void;
 }) {
   const { colors, space } = useDesign();
@@ -85,7 +86,7 @@ export function ProjectsSheet({
   );
 }
 
-function ProjectRow({ project, label, selected, onSelect }: { project: Project; label: string; selected: boolean; onSelect: (id: number) => void }) {
+function ProjectRow({ project, label, selected, onSelect }: { project: Project; label: string; selected: boolean; onSelect: (id: ObjectId) => void }) {
   return (
     <ListRow
       testID={`project-${project.id}`}

@@ -20,6 +20,7 @@ import (
 
 	"github.com/maximhq/bifrost/core/schemas"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/failmode"
 )
 
@@ -59,7 +60,7 @@ func newScopedChecker(project, member failmode.Decision) *scopedBudgetChecker {
 	}
 }
 
-func (s *scopedBudgetChecker) CheckBudget(_ context.Context, _ int, scope, scopeID string, _, _ int64) (failmode.Decision, error) {
+func (s *scopedBudgetChecker) CheckBudget(_ context.Context, _ objectids.ProjectID, scope, scopeID string, _, _ int64) (failmode.Decision, error) {
 	s.mu.Lock()
 	s.checked = append(s.checked, scopeCall{scope: scope, scopeID: scopeID})
 	s.mu.Unlock()
@@ -69,7 +70,7 @@ func (s *scopedBudgetChecker) CheckBudget(_ context.Context, _ int, scope, scope
 	return s.projectVerdict, nil
 }
 
-func (s *scopedBudgetChecker) UpdateUsage(_ context.Context, _ int, scope, scopeID, eventID string, costNano, _, _ int64, dims *failmode.UsageDimensions) error {
+func (s *scopedBudgetChecker) UpdateUsage(_ context.Context, _ objectids.ProjectID, scope, scopeID, eventID string, costNano, _, _ int64, dims *failmode.UsageDimensions) error {
 	s.mu.Lock()
 	s.billed = append(s.billed, billCall{
 		scope: scope, scopeID: scopeID, eventID: eventID, cost: costNano, dims: dims,

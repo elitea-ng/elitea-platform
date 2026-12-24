@@ -39,6 +39,8 @@ export interface ImportPreviewProps {
   readonly testIdPrefix: string;
   /** The legacy pipelines the import converts (issue 2930). */
   readonly legacyReports?: readonly LegacyPipelineReport[] | undefined;
+  /** The toolkits of the file that already exist, with the choice for each (#4509); drawn below the summary. */
+  readonly toolkitChoices?: ReactNode;
 }
 
 function ImportRefusalAlert({ refusal, testIdPrefix }: { readonly refusal: ImportRefusal; readonly testIdPrefix: string }): ReactNode {
@@ -159,7 +161,7 @@ function SummaryRow({ summary, testIdPrefix }: { readonly summary: ImportDocumen
   );
 }
 
-function Roster({ summary, avatarUrls, renderAvatar, testIdPrefix }: Omit<ImportPreviewProps, 'refusal' | 'legacyReports'>): ReactNode {
+function Roster({ summary, avatarUrls, renderAvatar, testIdPrefix }: Omit<ImportPreviewProps, 'refusal' | 'legacyReports' | 'toolkitChoices'>): ReactNode {
   const label =
     summary.team === undefined
       ? t('features.agentLifecycle.import.agentsList', 'Agents in this file')
@@ -180,7 +182,7 @@ function Roster({ summary, avatarUrls, renderAvatar, testIdPrefix }: Omit<Import
   );
 }
 
-export function ImportPreview({ summary, refusal, avatarUrls, renderAvatar, testIdPrefix, legacyReports = [] }: ImportPreviewProps): ReactNode {
+export function ImportPreview({ summary, refusal, avatarUrls, renderAvatar, testIdPrefix, legacyReports = [], toolkitChoices }: ImportPreviewProps): ReactNode {
   const only = summary.team === undefined && summary.agents.length === 1 ? summary.agents[0] : undefined;
   return (
     <Box sx={rootSx}>
@@ -198,6 +200,7 @@ export function ImportPreview({ summary, refusal, avatarUrls, renderAvatar, test
         />
       )}
       <SummaryRow summary={summary} testIdPrefix={testIdPrefix} />
+      {toolkitChoices}
       <ImportNotices summary={summary} testIdPrefix={testIdPrefix} />
       <ImportLegacyPipelinesNotice reports={legacyReports} testIdPrefix={testIdPrefix} />
       {refusal !== undefined && <ImportRefusalAlert refusal={refusal} testIdPrefix={testIdPrefix} />}

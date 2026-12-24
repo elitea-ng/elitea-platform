@@ -187,7 +187,7 @@ describe('opening the palette', () => {
     expect(await screen.findByTestId('admin-palette')).toBeInTheDocument();
   });
 
-  it('lists native buttons and marks the highlighted one with aria-current', async () => {
+  it('lists native buttons, marks the highlighted one with aria-current, and announces the count', async () => {
     await mountAdmin(consoleGolden('super_admin'));
     const input = await openPalette();
     await userEvent.type(input, 'audit');
@@ -198,6 +198,17 @@ describe('opening the palette', () => {
     await userEvent.keyboard('{ArrowDown}');
     expect(rows[1]).toHaveAttribute('aria-current', 'true');
     expect(rows[0]).not.toHaveAttribute('aria-current');
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/^\d+ results?$/));
+  });
+
+  it('returns the focus to the button that opened it', async () => {
+    await mountAdmin(consoleGolden('super_admin'));
+    const button = screen.getByTestId('admin-nav-search');
+    await userEvent.click(button);
+    await screen.findByTestId('admin-palette');
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByTestId('admin-palette')).not.toBeInTheDocument());
+    expect(button).toHaveFocus();
   });
 });
 
@@ -279,6 +290,56 @@ describe('what a persona is offered', () => {
   });
 });
 
+describe('finding a page by plain words', () => {
+  const found = async (query: string): Promise<string[]> => {
+    const input = await openPalette();
+    await userEvent.type(input, query);
+    await screen.findByTestId('admin-palette-results');
+    return optionNames();
+  };
+
+  it.each([
+    ['invite', 'Users'],
+    ['sso', 'Identity providers'],
+    ['login', 'Identity providers'],
+    ['price', 'Models and pricing'],
+    ['stop', 'Kill switch'],
+  ])('finds %s by a plain word', async (query, page) => {
+    await mountAdmin(consoleGolden('super_admin'));
+    const names = await found(query);
+    expect(names.some((name) => name.startsWith(page))).toBe(true);
+  });
+
+  it('needs every word, in any order', async () => {
+    await mountAdmin(consoleGolden('super_admin'));
+    const names = await found('agents stop');
+    expect(names.some((name) => name.startsWith('Kill switch'))).toBe(true);
+    await userEvent.type(screen.getByTestId('admin-palette-input'), ' zzzz');
+    await waitFor(() => expect(optionNames()).toEqual([]));
+  });
+
+  it('lists every page the roles open when nothing is typed, and names no page twice', async () => {
+    const document = consoleGolden('super_admin');
+    await mountAdmin(document);
+    await openPalette();
+    const open = document.areas.flatMap((area) => area.items);
+    await screen.findByTestId('admin-palette-group-pages');
+    const names = optionNames();
+    expect(names.length).toBe(new Set(names).size);
+    expect(names.length).toBeGreaterThanOrEqual(open.length - 5);
+    expect(names.length).toBeGreaterThan(12);
+  });
+
+  it('ends the list with the number of matching pages that need another role', async () => {
+    await mountAdmin(personaOf(['security']));
+    const input = await openPalette();
+    await userEvent.type(input, 'invite');
+    const note = await screen.findByTestId('admin-palette-closed');
+    expect(note).toHaveTextContent(/more page(s)? need(s)? another role/);
+    expect(optionNames().some((name) => name.startsWith('Users'))).toBe(false);
+  });
+});
+
 describe('the entity groups', () => {
   const USERS = Array.from({ length: 6 }, (_, index) => ({
     id: 100 + index,
@@ -357,7 +418,8 @@ describe('the recent list', () => {
   it('shows the rows last chosen when nothing is typed, per user id', async () => {
     await mountAdmin(consoleGolden('super_admin'));
     let input = await openPalette();
-    expect(await screen.findByText('Type to search pages, settings, users, projects and models.')).toBeInTheDocument();
+    // Nothing typed lists every page the document opens, uncapped.
+    expect(await screen.findByTestId('admin-palette-group-pages')).toBeInTheDocument();
 
     await userEvent.type(input, 'audit');
     await userEvent.keyboard('{Enter}');

@@ -5,6 +5,7 @@ import type { ReceivePayloadOf } from '@/shared/api/socket/events';
 import { useSocketRoom } from '@/shared/api/socket/rooms';
 
 import type { ChatHistoryMessage } from './applicationChat.types';
+import type { ChatId } from '@elitea/client-core/ids';
 
 /**
  * Socket wiring slice of `useApplicationChat` — the conversation room
@@ -16,7 +17,7 @@ import type { ChatHistoryMessage } from './applicationChat.types';
  * `components/Chat/hooks.js`/manual `useManualSocket` calls).
  */
 export interface UseApplicationChatSocketsParams {
-  readonly conversationId: string | number | undefined;
+  readonly conversationId: ChatId | undefined;
   readonly conversationUuid: string | undefined;
   readonly projectId: string | undefined;
   readonly onRemoteChatMessageSync?: ((messageGroup: Readonly<Record<string, unknown>>) => void) | undefined;

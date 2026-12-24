@@ -10,6 +10,7 @@
 use std::time::Duration;
 
 use async_trait::async_trait;
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId, SkillId, ToolkitId};
 use reqwest::{Method, StatusCode};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -464,7 +465,7 @@ pub struct FloorAgent {
     /// nested-agent tool that is a thread member; absent for another
     /// project's agent or an older platform.
     #[serde(default)]
-    pub application_id: Option<i64>,
+    pub application_id: Option<ApplicationId>,
 }
 
 /// An agent participant of a conversation, by participant id: what a later
@@ -472,8 +473,8 @@ pub struct FloorAgent {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FloorTarget {
     pub participant_id: i64,
-    pub application_id: i64,
-    pub version_id: i64,
+    pub application_id: ApplicationId,
+    pub version_id: ApplicationVersionId,
     /// It runs in the cloud (`entity_settings.executor: cloud`).
     pub cloud: bool,
 }
@@ -663,9 +664,9 @@ impl PlatformApi {
     /// Refused (403, 404, 422 …) or failed.
     pub async fn resolved_version(
         &self,
-        project_id: i64,
-        application_id: i64,
-        version_id: i64,
+        project_id: ProjectId,
+        application_id: ApplicationId,
+        version_id: ApplicationVersionId,
         if_none_match: Option<&str>,
     ) -> Result<Revalidated, ApiError> {
         let headers: Vec<(&str, &str)> = if_none_match
@@ -708,10 +709,10 @@ impl PlatformApi {
     /// (`agent_version_mismatch`).
     pub async fn answering_participant(
         &self,
-        project_id: i64,
+        project_id: ProjectId,
         conversation_id: &str,
-        application_id: i64,
-        version_id: i64,
+        application_id: ApplicationId,
+        version_id: ApplicationVersionId,
         participant_id: Option<i64>,
     ) -> Result<AnsweringParticipant, ApiError> {
         let detail: Value = self
@@ -756,7 +757,7 @@ impl PlatformApi {
     /// The conversation cannot be read.
     pub async fn conversation_text(
         &self,
-        project_id: i64,
+        project_id: ProjectId,
         conversation_uuid: &str,
         limit: u32,
     ) -> Result<(Vec<Value>, Vec<Value>), ApiError> {
@@ -793,7 +794,7 @@ impl PlatformApi {
     /// no version (`agent_not_in_conversation`).
     pub async fn floor_target(
         &self,
-        project_id: i64,
+        project_id: ProjectId,
         conversation_id: &str,
         participant_id: i64,
         defaults: &DefaultVersions,
@@ -866,7 +867,7 @@ impl PlatformApi {
     /// The conversation cannot be read.
     pub async fn server_transcript(
         &self,
-        project_id: i64,
+        project_id: ProjectId,
         conversation_uuid: &str,
         numeric_id: Option<i64>,
         limit: u32,
@@ -1023,7 +1024,7 @@ impl PlatformApi {
     /// Refused (403 `local_work_disabled`, 409, 422 …) or failed.
     pub async fn start_turn(
         &self,
-        project_id: i64,
+        project_id: ProjectId,
         conversation_id: &str,
         body: &Value,
     ) -> Result<LocalTurnStarted, ApiError> {
@@ -1050,7 +1051,7 @@ impl PlatformApi {
     /// not opt in) or failed.
     pub async fn upload_screenshot(
         &self,
-        project_id: i64,
+        project_id: ProjectId,
         execution_id: &str,
         body: &Value,
     ) -> Result<String, ApiError> {
@@ -1082,7 +1083,7 @@ impl PlatformApi {
     /// Refused (404 for a chain that is not the caller's) or failed.
     pub async fn run_brief(
         &self,
-        project_id: i64,
+        project_id: ProjectId,
         chain_root_execution_id: &str,
         request: &str,
     ) -> Result<super::goal::BriefAnswer, ApiError> {
@@ -1107,7 +1108,7 @@ impl PlatformApi {
     /// Refused (404 for a chain that is not the caller's) or failed.
     pub async fn run_check(
         &self,
-        project_id: i64,
+        project_id: ProjectId,
         chain_root_execution_id: &str,
         execution_id: &str,
         transcript: &str,
@@ -1134,7 +1135,7 @@ impl PlatformApi {
     /// Refused (409, 410 …) or failed.
     pub async fn commit_turn(
         &self,
-        project_id: i64,
+        project_id: ProjectId,
         execution_id: &str,
         body: &[u8],
     ) -> Result<Value, ApiError> {
@@ -1161,7 +1162,7 @@ impl PlatformApi {
     /// `floor_turn_refused` …) or failed.
     pub async fn hand_local_floor(
         &self,
-        project_id: i64,
+        project_id: ProjectId,
         execution_id: &str,
         body: &Value,
     ) -> Result<(Value, HandFloorAnswer), ApiError> {
@@ -1194,7 +1195,7 @@ impl PlatformApi {
     /// Refused or failed.
     pub async fn skip_local_floor_hands(
         &self,
-        project_id: i64,
+        project_id: ProjectId,
         question_id: &str,
         hand_ids: &[String],
         code: &str,
@@ -1219,7 +1220,11 @@ impl PlatformApi {
     /// # Errors
     ///
     /// Refused (`403`, `404`) or failed.
-    pub async fn project_skill(&self, project_id: i64, skill_id: i64) -> Result<Value, ApiError> {
+    pub async fn project_skill(
+        &self,
+        project_id: ProjectId,
+        skill_id: SkillId,
+    ) -> Result<Value, ApiError> {
         self.send(
             Method::GET,
             &format!("/api/v2/elitea_core/skill/prompt_lib/{project_id}/{skill_id}"),
@@ -1236,7 +1241,7 @@ impl PlatformApi {
     /// whose current text the project has not trusted. A skill of the
     /// project's own is trusted (`not_required`). An answer that cannot be
     /// read is untrusted: the restrictive framing wins over a guess.
-    pub async fn project_skill_untrusted(&self, project_id: i64, skill_id: i64) -> bool {
+    pub async fn project_skill_untrusted(&self, project_id: ProjectId, skill_id: SkillId) -> bool {
         let status: Result<Value, ApiError> = self
             .send(
                 Method::GET,
@@ -1275,8 +1280,8 @@ impl PlatformApi {
     /// No answer arrived.
     pub async fn remote_toolkit_call(
         &self,
-        project_id: i64,
-        toolkit_id: i64,
+        project_id: ProjectId,
+        toolkit_id: ToolkitId,
         idempotency_key: &str,
         body: &Value,
     ) -> Result<Answer, ApiError> {
@@ -1299,7 +1304,7 @@ impl PlatformApi {
     /// No answer arrived, or an id is not a path segment.
     pub async fn child_turn_start(
         &self,
-        project_id: i64,
+        project_id: ProjectId,
         execution_id: &str,
         body: &Value,
     ) -> Result<Answer, ApiError> {
@@ -1320,7 +1325,7 @@ impl PlatformApi {
     /// No answer arrived, or an id is not a path segment.
     pub async fn child_turn_read(
         &self,
-        project_id: i64,
+        project_id: ProjectId,
         execution_id: &str,
         child_execution_id: &str,
     ) -> Result<Answer, ApiError> {
@@ -1345,7 +1350,7 @@ impl PlatformApi {
     /// No answer arrived, or an id is not a path segment.
     pub async fn child_turn_decide(
         &self,
-        project_id: i64,
+        project_id: ProjectId,
         conversation_uuid: &str,
         body: &Value,
     ) -> Result<Answer, ApiError> {
@@ -1368,7 +1373,7 @@ impl PlatformApi {
     /// No answer arrived, or an id is not a path segment.
     pub async fn child_turn_cancel(
         &self,
-        project_id: i64,
+        project_id: ProjectId,
         response_message_id: &str,
     ) -> Result<Answer, ApiError> {
         let response = path_segment(response_message_id)?;
@@ -1415,7 +1420,7 @@ pub struct AnsweringParticipant {
     pub id: i64,
     /// The application the participant names: another participant row of
     /// the same application is still the same agent (issue 1603).
-    pub application_id: i64,
+    pub application_id: ApplicationId,
     /// Lowercase canonical form, the only one the local turn route accepts.
     pub conversation_uuid: String,
     /// The conversation's numeric id (the traces routes take only it).
@@ -1476,21 +1481,22 @@ fn floor_target_in(detail: &Value, participant_id: i64) -> Result<(FloorTarget, 
             let application_id = participant
                 .get("entity_meta")
                 .and_then(|meta| meta.get("id"))
-                .and_then(Value::as_i64)?;
+                .and_then(Value::as_i64)
+                .map(ApplicationId::from_i64)?;
             let pin = participant
                 .get("entity_settings")
                 .and_then(|settings| settings.get("version_id"))
                 .filter(|value| !value.is_null());
             // A pin this client cannot read is not a version to run.
             let version_id = match pin {
-                Some(pin) => Some(pin.as_i64()?),
+                Some(pin) => Some(ApplicationVersionId::from_i64(pin.as_i64()?)),
                 None => None,
             };
             Some((
                 FloorTarget {
                     participant_id,
                     application_id,
-                    version_id: version_id.unwrap_or(0),
+                    version_id: version_id.unwrap_or_default(),
                     cloud: executor_of(detail, participant_id) == Some(EXECUTOR_CLOUD),
                 },
                 version_id.is_some(),
@@ -1510,14 +1516,19 @@ fn floor_target_in(detail: &Value, participant_id: i64) -> Result<(FloorTarget, 
 /// `GET application` (issue 1941). `is_default` is not read: the platform
 /// derives it from `meta.default_version_id`, and a flag that disagreed
 /// would make the desktop run another version than the editor shows.
-fn default_version_of(application: &Value) -> Option<i64> {
+fn default_version_of(application: &Value) -> Option<ApplicationVersionId> {
     let versions = application.get("versions").and_then(Value::as_array)?;
-    let id_of = |version: &Value| number_of(version.get("id")).filter(|id| *id > 0);
+    let id_of = |version: &Value| {
+        number_of(version.get("id"))
+            .map(ApplicationVersionId::from_i64)
+            .filter(|id| id.is_valid())
+    };
     let meta_default = number_of(
         application
             .get("meta")
             .and_then(|meta| meta.get("default_version_id")),
-    );
+    )
+    .map(ApplicationVersionId::from_i64);
     meta_default
         .and_then(|wanted| versions.iter().filter_map(id_of).find(|id| *id == wanted))
         .or_else(|| {
@@ -1570,8 +1581,8 @@ fn author_id(author: &Value) -> Result<i64, ApiError> {
 /// `application_id` that answers on `version_id`: pinned to it, or unpinned.
 fn named_participant(
     detail: &Value,
-    application_id: i64,
-    version_id: i64,
+    application_id: ApplicationId,
+    version_id: ApplicationVersionId,
     participant_id: i64,
 ) -> bool {
     participants_of(detail).iter().any(|participant| {
@@ -1581,25 +1592,33 @@ fn named_participant(
                 .get("entity_meta")
                 .and_then(|meta| meta.get("id"))
                 .and_then(Value::as_i64)
+                .map(ApplicationId::from_i64)
                 == Some(application_id)
             && participant
                 .get("entity_settings")
                 .and_then(|settings| settings.get("version_id"))
                 .filter(|value| !value.is_null())
-                .is_none_or(|pinned| pinned.as_i64() == Some(version_id))
+                .is_none_or(|pinned| {
+                    pinned.as_i64().map(ApplicationVersionId::from_i64) == Some(version_id)
+                })
     })
 }
 
-fn participant_for(detail: &Value, application_id: i64, version_id: i64) -> Result<i64, ApiError> {
+fn participant_for(
+    detail: &Value,
+    application_id: ApplicationId,
+    version_id: ApplicationVersionId,
+) -> Result<i64, ApiError> {
     let participants = participants_of(detail);
     let mut unpinned = None;
-    let mut other_versions: Vec<i64> = Vec::new();
+    let mut other_versions: Vec<ApplicationVersionId> = Vec::new();
     for participant in participants {
         let kind = participant.get("entity_name").and_then(Value::as_str);
         let entity = participant
             .get("entity_meta")
             .and_then(|meta| meta.get("id"))
-            .and_then(Value::as_i64);
+            .and_then(Value::as_i64)
+            .map(ApplicationId::from_i64);
         if kind != Some("application") || entity != Some(application_id) {
             continue;
         }
@@ -1610,7 +1629,7 @@ fn participant_for(detail: &Value, application_id: i64, version_id: i64) -> Resu
             .get("entity_settings")
             .and_then(|settings| settings.get("version_id"))
             .filter(|value| !value.is_null())
-            .map(|value| value.as_i64().ok_or(()));
+            .map(|value| value.as_i64().map(ApplicationVersionId::from_i64).ok_or(()));
         match pinned {
             Some(Ok(pinned)) if pinned == version_id => return Ok(id),
             Some(Ok(pinned)) => {
@@ -1646,7 +1665,7 @@ fn participant_for(detail: &Value, application_id: i64, version_id: i64) -> Resu
                 "this conversation runs versions {} of the agent, not version {version_id}; switch the version in the conversation first",
                 pinned
                     .iter()
-                    .map(i64::to_string)
+                    .map(ToString::to_string)
                     .collect::<Vec<_>>()
                     .join(", ")
             ),
@@ -1658,6 +1677,14 @@ fn participant_for(detail: &Value, application_id: i64, version_id: i64) -> Resu
 mod tests {
     use super::*;
     use serde_json::json;
+
+    fn app(n: i64) -> ApplicationId {
+        ApplicationId::from_i64(n)
+    }
+
+    fn ver(n: i64) -> ApplicationVersionId {
+        ApplicationVersionId::from_i64(n)
+    }
 
     struct Fixed(String);
 
@@ -1815,13 +1842,13 @@ mod tests {
             {"id": 2, "entity_name": "application", "entity_meta": {"id": 5}, "entity_settings": {"version_id": 9}},
             {"id": 3, "entity_name": "application", "entity_meta": {"id": 6}, "entity_settings": {"version_id": 10}}
         ]});
-        assert_eq!(participant_for(&detail, 6, 10), Ok(3));
+        assert_eq!(participant_for(&detail, app(6), ver(10)), Ok(3));
         assert_eq!(
-            participant_for(&detail, 5, 10).unwrap_err().code,
+            participant_for(&detail, app(5), ver(10)).unwrap_err().code,
             "agent_version_mismatch"
         );
         assert_eq!(
-            participant_for(&detail, 8, 1).unwrap_err().code,
+            participant_for(&detail, app(8), ver(1)).unwrap_err().code,
             "agent_not_in_conversation"
         );
     }
@@ -1836,7 +1863,7 @@ mod tests {
                 entry["entity_settings"] = settings;
             }
             let detail = json!({"participants": [entry]});
-            assert_eq!(participant_for(&detail, 5, 9), Ok(4));
+            assert_eq!(participant_for(&detail, app(5), ver(9)), Ok(4));
         }
     }
 
@@ -1846,8 +1873,8 @@ mod tests {
             {"id": 2, "entity_name": "application", "entity_meta": {"id": 5}},
             {"id": 3, "entity_name": "application", "entity_meta": {"id": 5}, "entity_settings": {"version_id": 9}}
         ]});
-        assert_eq!(participant_for(&detail, 5, 9), Ok(3));
-        assert_eq!(participant_for(&detail, 5, 10), Ok(2));
+        assert_eq!(participant_for(&detail, app(5), ver(9)), Ok(3));
+        assert_eq!(participant_for(&detail, app(5), ver(10)), Ok(2));
 
         // Pinned elsewhere, then an entry of another agent with no pin: the
         // mismatch is still reported, with the version the agent runs.
@@ -1855,7 +1882,7 @@ mod tests {
             {"id": 2, "entity_name": "application", "entity_meta": {"id": 5}, "entity_settings": {"version_id": 7}},
             {"id": 3, "entity_name": "application", "entity_meta": {"id": 6}}
         ]});
-        let error = participant_for(&detail, 5, 9).unwrap_err();
+        let error = participant_for(&detail, app(5), ver(9)).unwrap_err();
         assert_eq!(error.code, "agent_version_mismatch");
         assert!(error.message.contains("version 7"), "{}", error.message);
 
@@ -1864,7 +1891,7 @@ mod tests {
             {"id": 2, "entity_name": "application", "entity_meta": {"id": 5}, "entity_settings": {"version_id": 7}},
             {"id": 3, "entity_name": "application", "entity_meta": {"id": 5}, "entity_settings": {"version_id": 8}}
         ]});
-        let error = participant_for(&detail, 5, 9).unwrap_err();
+        let error = participant_for(&detail, app(5), ver(9)).unwrap_err();
         assert_eq!(error.code, "agent_version_mismatch");
         assert!(error.message.contains("versions 7, 8"), "{}", error.message);
     }
@@ -1881,14 +1908,14 @@ mod tests {
             {"id": 4, "entity_name": "application", "entity_meta": {"id": 5}, "entity_settings": {"version_id": 9}},
             {"id": 5, "entity_name": "application", "entity_meta": {"id": 6}, "entity_settings": {"version_id": 9}}
         ]});
-        assert_eq!(participant_for(&detail, 5, 9), Ok(3));
-        assert!(named_participant(&detail, 5, 9, 4));
-        assert!(named_participant(&detail, 5, 9, 2));
+        assert_eq!(participant_for(&detail, app(5), ver(9)), Ok(3));
+        assert!(named_participant(&detail, app(5), ver(9), 4));
+        assert!(named_participant(&detail, app(5), ver(9), 2));
         // Another agent, another version, or no agent at all.
-        assert!(!named_participant(&detail, 5, 9, 5));
-        assert!(!named_participant(&detail, 5, 10, 4));
-        assert!(!named_participant(&detail, 5, 9, 1));
-        assert!(!named_participant(&detail, 5, 9, 99));
+        assert!(!named_participant(&detail, app(5), ver(9), 5));
+        assert!(!named_participant(&detail, app(5), ver(10), 4));
+        assert!(!named_participant(&detail, app(5), ver(9), 1));
+        assert!(!named_participant(&detail, app(5), ver(9), 99));
     }
 
     /// A later agent pinned to no version runs its agent's default version
@@ -1902,10 +1929,10 @@ mod tests {
         ]});
         let (pinned, is_pinned) = floor_target_in(&detail, 2).unwrap();
         assert!(is_pinned);
-        assert_eq!((pinned.application_id, pinned.version_id), (5, 9));
+        assert_eq!((pinned.application_id, pinned.version_id), (app(5), ver(9)));
         let (unpinned, is_pinned) = floor_target_in(&detail, 3).unwrap();
         assert!(!is_pinned && unpinned.cloud);
-        assert_eq!(unpinned.application_id, 6);
+        assert_eq!(unpinned.application_id, app(6));
         assert!(floor_target_in(&detail, 4).is_err());
         assert!(floor_target_in(&detail, 99).is_err());
 
@@ -1920,15 +1947,18 @@ mod tests {
             "meta": {"default_version_id": "10"},
             "versions": [{"id": 10, "name": "base"}, {"id": 11, "name": "v2", "is_default": true}]
         });
-        assert_eq!(default_version_of(&marked), Some(10));
+        assert_eq!(default_version_of(&marked), Some(ver(10)));
         let flag_only = json!({"versions": [{"id": 10, "name": "base"}, {"id": 11, "name": "v2", "is_default": true}]});
-        assert_eq!(default_version_of(&flag_only), Some(10));
+        assert_eq!(default_version_of(&flag_only), Some(ver(10)));
         let meta = json!({"meta": {"default_version_id": "12"}, "versions": versions});
-        assert_eq!(default_version_of(&meta), Some(12));
-        assert_eq!(default_version_of(&json!({"versions": versions})), Some(10));
+        assert_eq!(default_version_of(&meta), Some(ver(12)));
+        assert_eq!(
+            default_version_of(&json!({"versions": versions})),
+            Some(ver(10))
+        );
         assert_eq!(
             default_version_of(&json!({"versions": [{"id": 13, "name": "v1"}]})),
-            Some(13)
+            Some(ver(13))
         );
         assert_eq!(default_version_of(&json!({"versions": []})), None);
     }

@@ -6,6 +6,7 @@ use adk_tool::BasicToolset;
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 
+use crate::toolkits::families::gitlab_changes::{option_properties, parse_options};
 use crate::toolkits::invocation::{MaterializedToolsetError, admit_materialized_toolset};
 use crate::toolkits::policy::ToolAdmissionPolicy;
 
@@ -293,7 +294,7 @@ impl GitLabOrgToolKind {
                 "Delete one repository-relative file from branch in a new commit with an optimistic last-commit check. This is a remote destructive effect."
             }
             Self::GetPrChanges => {
-                "Read one merge-request iid and return title, description, and bounded unified diffs up to 512 KiB. Each displayed diff row has an index used by create_pr_change_comment."
+                "Read one merge-request iid and return title, description, and bounded unified diffs. Each displayed diff row has an index used by create_pr_change_comment. A merge request with more than 100 files, one GitLab did not send whole, or a call with paths_only, max_files, offset, name_filter or change_types answers with a note before the files that says how many files there are, how many came back, what is missing and what offset reads the next part."
             }
             Self::CreatePrChangeComment => {
                 "Add a discussion at one displayed zero-based diff-row index from get_pr_changes. Supply the merge-request iid, exact old or new file path, nonnegative line_number index, and comment. This is a remote write."
@@ -480,10 +481,22 @@ async fn execute_kind(
             }
         }
         GitLabOrgToolKind::GetPrChanges => {
-            reject_unknown_keys(arguments, &["pr_number", "repository"])?;
+            reject_unknown_keys(
+                arguments,
+                &[
+                    "pr_number",
+                    "repository",
+                    "paths_only",
+                    "max_files",
+                    "offset",
+                    "name_filter",
+                    "change_types",
+                ],
+            )?;
             GitLabOrgOperation::GetPrChanges {
                 pr_number: positive_string_id(arguments, "pr_number")?,
                 repository: optional_text(arguments, "repository")?,
+                options: parse_options(arguments).ok_or_else(invalid_arguments)?,
             }
         }
         GitLabOrgToolKind::CreatePrChangeComment => {
@@ -727,10 +740,18 @@ fn schema_for(kind: GitLabOrgToolKind) -> Value {
         ),
         GitLabOrgToolKind::GetPrChanges => object_schema(
             "GetPrChangesModel",
-            Map::from_iter([
-                ("pr_number".to_owned(), pr_number_property()),
-                ("repository".to_owned(), repository_property()),
-            ]),
+            Map::from_iter(
+                [
+                    ("pr_number".to_owned(), pr_number_property()),
+                    ("repository".to_owned(), repository_property()),
+                ]
+                .into_iter()
+                .chain(
+                    option_properties()
+                        .into_iter()
+                        .map(|(name, schema)| (name.to_owned(), schema)),
+                ),
+            ),
             &["pr_number"],
         ),
         GitLabOrgToolKind::CreatePrChangeComment => object_schema(

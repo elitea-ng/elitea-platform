@@ -3,15 +3,16 @@ import { NotificationFrameSchema, notificationScope } from '@/api/queries/notifi
 import type { SseEvent } from '@elitea/client-core/stream';
 import { ResumableStream, type ResumableStreamOptions } from '@/api/sse/stream';
 import { projectScope } from '@/lib/abortRegistry';
+import { type ObjectId, isObjectId } from '@/api/ids';
 
 export const NOTIFICATION_EVENTS = {
   ready: 'notifications_ready',
   notify: 'notifications_notify',
 } as const;
 
-export function notificationsStreamUrl(origin: string, projectId: number): string | null {
+export function notificationsStreamUrl(origin: string, projectId: ObjectId): string | null {
   const base = originOf(origin);
-  if (base === null || !Number.isSafeInteger(projectId) || projectId <= 0) return null;
+  if (base === null || !isObjectId(projectId)) return null;
   return `${base}/api/v2/notifications/events/prompt_lib/${projectId}`;
 }
 
@@ -20,7 +21,7 @@ export function notificationsStreamUrl(origin: string, projectId: number): strin
  * notification for `projectId`, or a platform notification, which belongs to
  * no project and so to every project's bell (the caller refreshes the bell).
  */
-export function isNotificationForProject(event: SseEvent, projectId: number): boolean {
+export function isNotificationForProject(event: SseEvent, projectId: ObjectId): boolean {
   if (event.event !== NOTIFICATION_EVENTS.notify) return false;
   let data: unknown;
   try {
@@ -39,7 +40,7 @@ export function isNotificationForProject(event: SseEvent, projectId: number): bo
  */
 export function openNotificationsStream(
   origin: string,
-  projectId: number,
+  projectId: ObjectId,
   onNotification: () => void,
   overrides: Partial<ResumableStreamOptions> = {},
 ): ResumableStream | null {

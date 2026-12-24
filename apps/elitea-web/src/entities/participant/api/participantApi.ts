@@ -36,6 +36,7 @@ import { eliteaFetch } from '@/shared/api/generated/mutator';
 import type { Participant } from '../model/types';
 import { normaliseParticipants } from '../lib/normalise';
 import type { ParticipantWire } from '../lib/normalise';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 async function fetchData<T>(url: string, options?: RequestInit): Promise<T> {
   const envelope = await eliteaFetch<{ data: T }>(url, options);
@@ -76,7 +77,7 @@ interface ParticipantAddInput {
 }
 
 export interface AddParticipantParams {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly conversationId: string;
   /**
    * MUST be a JSON array — `AddParticipant`'s handler decodes the body as
@@ -133,7 +134,7 @@ export function useAddParticipantMutation(): UseMutationResult<Participant[], Er
 /* ── deleteParticipantFromConversation — DELETE elitea_core/participant/prompt_lib/{projectId}/{conversationId}/{participantId} ── */
 
 export interface DeleteParticipantParams {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly conversationId: string;
   readonly id: string;
 }
@@ -159,7 +160,7 @@ export function useDeleteParticipantMutation(): UseMutationResult<void, Error, D
 /* ── updateParticipantSettings — PUT elitea_core/entity_settings/prompt_lib/{projectId}/{conversationId}/{participantId} ── */
 
 export interface UpdateParticipantSettingsParams {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly conversationId: string;
   readonly participantId: string;
   /** Arbitrary entity-settings patch — `chat.api.js:150-165`'s `...body` spread (everything but the three path/id fields). */
@@ -201,7 +202,7 @@ export function useUpdateParticipantSettingsMutation(): UseMutationResult<
 /* ── updateParticipantLlmSettings — PATCH elitea_core/entity_settings/prompt_lib/{projectId}/{conversationId} ── */
 
 export interface UpdateParticipantLlmSettingsParams {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly conversationId: string;
   /** The participant whose `entity_settings` this call replaces. */
   readonly participantId: string;

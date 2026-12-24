@@ -114,6 +114,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId, SkillId};
 use rusqlite::{Connection, OpenFlags, params};
 use serde::Serialize;
 use serde_json::Value;
@@ -274,8 +275,8 @@ pub enum PinOutcome {
 /// One skill pinned to a thread: its project and its id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ThreadSkillPin {
-    pub project_id: i64,
-    pub skill_id: i64,
+    pub project_id: ProjectId,
+    pub skill_id: SkillId,
 }
 
 const TAKE_BACK_SELECT: &str = "SELECT conversation_uuid, origin, user_id, workspace_id,
@@ -289,7 +290,7 @@ fn take_back_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<TakeBackRecord> {
             user_id: row.get(2)?,
         },
         workspace_id: row.get(3)?,
-        project_id: row.get(4)?,
+        project_id: ProjectId::from_i64(row.get(4)?),
         title: row.get(5)?,
         created_at: row.get(6)?,
         noticed: row.get(7)?,
@@ -305,7 +306,7 @@ pub struct TakeBackRecord {
     pub conversation_uuid: String,
     pub owner: Owner,
     pub workspace_id: String,
-    pub project_id: i64,
+    pub project_id: ProjectId,
     /// The thread's name as the person saw it, for the notice.
     pub title: Option<String>,
     pub created_at: i64,
@@ -367,9 +368,9 @@ pub struct ResumeRecord {
     /// The conversation's id as the UI sent it (a number or a UUID).
     pub conversation_id: Value,
     pub conversation_uuid: Option<String>,
-    pub project_id: i64,
-    pub application_id: i64,
-    pub version_id: i64,
+    pub project_id: ProjectId,
+    pub application_id: ApplicationId,
+    pub version_id: ApplicationVersionId,
     pub mode: ResumeMode,
     /// The unattended grant as the turn ran it (with its `grant_id` and
     /// `goal_check`); `None` for a turn the person attends.
@@ -1523,8 +1524,8 @@ impl HistoryStore {
                         owner.user_id,
                         workspace_id,
                         target_id,
-                        held.project_id,
-                        held.skill_id,
+                        held.project_id.as_i64(),
+                        held.skill_id.as_i64(),
                         now_ms()
                     ],
                 )?;
@@ -1632,9 +1633,9 @@ impl HistoryStore {
                         conversation_id: serde_json::from_str(&conversation)
                             .unwrap_or(Value::String(conversation)),
                         conversation_uuid: row.get(5)?,
-                        project_id: row.get(6)?,
-                        application_id: row.get(7)?,
-                        version_id: row.get(8)?,
+                        project_id: ProjectId::from_i64(row.get(6)?),
+                        application_id: ApplicationId::from_i64(row.get(7)?),
+                        version_id: ApplicationVersionId::from_i64(row.get(8)?),
                         mode: ResumeMode::parse(&mode),
                         grant: json(row.get(10)?),
                         chain_root_execution_id: row.get(11)?,
@@ -1691,7 +1692,7 @@ impl HistoryStore {
                     record.owner.origin,
                     record.owner.user_id,
                     record.workspace_id,
-                    record.project_id,
+                    record.project_id.as_i64(),
                     record.title,
                     record.created_at,
                     record.noticed,
@@ -1847,8 +1848,8 @@ impl HistoryStore {
                     owner.user_id,
                     workspace_id,
                     conversation,
-                    pin.project_id,
-                    pin.skill_id,
+                    pin.project_id.as_i64(),
+                    pin.skill_id.as_i64(),
                     now_ms()
                 ],
             )?;
@@ -1868,7 +1869,7 @@ impl HistoryStore {
         owner: &Owner,
         workspace_id: &str,
         conversation: &str,
-        skill_id: i64,
+        skill_id: SkillId,
     ) -> Result<bool, HostError> {
         self.flush();
         self.with("could not unpin the skill", |conn| {
@@ -1883,7 +1884,7 @@ impl HistoryStore {
                         owner.user_id,
                         workspace_id,
                         spelling,
-                        skill_id
+                        skill_id.as_i64()
                     ],
                 )?;
             }
@@ -2362,9 +2363,9 @@ fn apply_resume(conn: &Connection, write: ResumeWrite) -> rusqlite::Result<()> {
                     record.owner.user_id,
                     record.conversation_id.to_string(),
                     record.conversation_uuid,
-                    record.project_id,
-                    record.application_id,
-                    record.version_id,
+                    record.project_id.as_i64(),
+                    record.application_id.as_i64(),
+                    record.version_id.as_i64(),
                     record.mode.stored(),
                     text(record.grant.as_ref()),
                     record.chain_root_execution_id,
@@ -2555,8 +2556,8 @@ fn read_pins(
             params![owner.origin, owner.user_id, workspace_id, spelling],
             |row| {
                 Ok(ThreadSkillPin {
-                    project_id: row.get(0)?,
-                    skill_id: row.get(1)?,
+                    project_id: ProjectId::from_i64(row.get(0)?),
+                    skill_id: SkillId::from_i64(row.get(1)?),
                 })
             },
         )?;
@@ -3844,11 +3845,15 @@ mod tests {
             .thread_skill_pins(&me, "w1", "50")
             .unwrap()
             .iter()
-            .map(|held| held.skill_id)
+            .map(|held| held.skill_id.as_i64())
             .collect();
         assert_eq!(forked, vec![3, 1], "same pins, same order");
         // The source keeps its own, and the two are independent afterwards.
-        assert!(store.thread_skill_unpin(&me, "w1", "50", 3).unwrap());
+        assert!(
+            store
+                .thread_skill_unpin(&me, "w1", "50", SkillId::from_i64(3))
+                .unwrap()
+        );
         assert_eq!(store.thread_skill_pins(&me, "w1", "42").unwrap().len(), 2);
     }
 
@@ -3969,9 +3974,9 @@ mod tests {
             owner: owner(1),
             conversation_id: json!(42),
             conversation_uuid: Some("uuid-42".into()),
-            project_id: 1,
-            application_id: 5,
-            version_id: 9,
+            project_id: ProjectId::from_i64(1),
+            application_id: ApplicationId::from_i64(5),
+            version_id: ApplicationVersionId::from_i64(9),
             mode: ResumeMode::Bypass,
             grant: root.map(|_| json!({"grant_id": "g", "continue_step_limit": true})),
             chain_root_execution_id: root.map(str::to_owned),
@@ -4243,7 +4248,7 @@ mod tests {
             conversation_uuid: "c0ffee00-0000-4000-8000-000000000001".into(),
             owner: owner(1),
             workspace_id: "w1".into(),
-            project_id: 1,
+            project_id: ProjectId::from_i64(1),
             title: Some("Fix the login test".into()),
             created_at: 10,
             noticed: None,
@@ -4384,10 +4389,10 @@ mod tests {
         );
     }
 
-    fn pin(skill_id: i64) -> ThreadSkillPin {
+    fn pin(number: i64) -> ThreadSkillPin {
         ThreadSkillPin {
-            project_id: 7,
-            skill_id,
+            project_id: ProjectId::from_i64(7),
+            skill_id: SkillId::from_i64(number),
         }
     }
 
@@ -4415,11 +4420,19 @@ mod tests {
             .thread_skill_pins(&me, "w1", "42")
             .unwrap()
             .iter()
-            .map(|held| held.skill_id)
+            .map(|held| held.skill_id.as_i64())
             .collect();
         assert_eq!(held, vec![3, 1, 2], "oldest first");
-        assert!(store.thread_skill_unpin(&me, "w1", "42", 1).unwrap());
-        assert!(!store.thread_skill_unpin(&me, "w1", "42", 1).unwrap());
+        assert!(
+            store
+                .thread_skill_unpin(&me, "w1", "42", SkillId::from_i64(1))
+                .unwrap()
+        );
+        assert!(
+            !store
+                .thread_skill_unpin(&me, "w1", "42", SkillId::from_i64(1))
+                .unwrap()
+        );
         assert_eq!(store.thread_skill_pins(&me, "w1", "42").unwrap().len(), 2);
     }
 
@@ -4428,8 +4441,8 @@ mod tests {
         let (_root, store) = store();
         let me = owner(1);
         let other = ThreadSkillPin {
-            project_id: 8,
-            skill_id: 12,
+            project_id: ProjectId::from_i64(8),
+            skill_id: SkillId::from_i64(12),
         };
         assert_eq!(
             store.thread_skill_pin(&me, "w1", "42", pin(12), 5).unwrap(),
@@ -4482,7 +4495,11 @@ mod tests {
         let by_uuid = store.thread_skill_pins(&me, "w1", "uuid-42").unwrap();
         assert_eq!(by_uuid, vec![pin(5)]);
         // Unpinning by the other spelling removes it.
-        assert!(store.thread_skill_unpin(&me, "w1", "uuid-42", 5).unwrap());
+        assert!(
+            store
+                .thread_skill_unpin(&me, "w1", "uuid-42", SkillId::from_i64(5))
+                .unwrap()
+        );
         assert!(store.thread_skill_pins(&me, "w1", "42").unwrap().is_empty());
     }
 

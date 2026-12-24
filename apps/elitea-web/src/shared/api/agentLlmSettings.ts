@@ -1,4 +1,5 @@
 import type { LlmSettings } from '@/shared/api/generated/model';
+import { parseObjectId, type ProjectId } from '@elitea/client-core/ids';
 
 /**
  * `version_details.llm_settings` — the model an agent or pipeline version
@@ -63,7 +64,7 @@ export interface AgentLlmSettings {
    * `positive_u32`, which hard-fails on a string. Always coerce with
    * `Number(...)` at the point the catalogue row is read.
    */
-  readonly model_project_id: number;
+  readonly model_project_id: ProjectId;
   /** `-1` means "let the model decide"; otherwise a positive cap. */
   readonly max_tokens: number;
   /**
@@ -161,7 +162,7 @@ export function toAgentLlmSettings(raw: unknown): AgentLlmSettings | undefined {
   if (raw === null || typeof raw !== 'object') return undefined;
   const record = raw as Record<string, unknown>;
   const modelName = record['model_name'];
-  const projectId = readNumber(record['model_project_id']);
+  const projectId = parseObjectId(record['model_project_id']) ?? undefined;
   if (typeof modelName !== 'string' || modelName === '' || projectId === undefined) return undefined;
   const maxTokens = readNumber(record['max_tokens']);
   return {

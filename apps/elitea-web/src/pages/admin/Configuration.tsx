@@ -53,7 +53,7 @@
  *     `widgets/app-shell` renders them, which also turns a redeploy into a
  *     switch — the difference that matters for a control whose purpose is to
  *     say something is happening right now.
- *   - **LLM Governance** — authored on its own page (`./GatewayGovernance.tsx`,
+ *   - **Model limits and rules** — authored on its own page (`./GatewayGovernance.tsx`,
  *     `/admin/app/governance`), not here. It is the ONE section whose reason
  *     changed rather than whose status did: it was withheld because nothing
  *     read `gateway.governance_config`, and #218 made the LLM gateway read and
@@ -140,6 +140,7 @@ import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
 import { ADMIN_ITEM } from './adminItemIds';
 import { AdminMcpServersEditor } from './AdminMcpServersEditor';
 import { MCP_SERVERS_MANAGED_SURFACE } from './api/adminMcpServersApi';
+import { ConfigurationAgentRulesLink } from './ConfigurationAgentRulesLink';
 import {
   ConfigurationMovedSection,
   movedSectionRow,
@@ -244,7 +245,7 @@ function SectionBody({ state }: { readonly state: AdminConfigurationPageState })
  * Split out of `SectionBody` so that function stays a chain of early returns
  * over the states a section can be in — unavailable, managed, failed, loading,
  * ready — and the form itself is one thing. The layout is the shared
- * `ConfigurationSectionPanel`, which the Agent policies page renders too.
+ * `ConfigurationSectionPanel`, which the Agent rules page renders too.
  */
 function SectionForm({
   state,
@@ -288,6 +289,8 @@ function ConfigurationPage() {
       <Typography variant="headingLarge" component="h1">
         {t('pages.admin.configuration.title', 'Configuration')}
       </Typography>
+
+      <ConfigurationAgentRulesLink />
 
       {state.isLoadingSections ? <LinearProgress /> : null}
 

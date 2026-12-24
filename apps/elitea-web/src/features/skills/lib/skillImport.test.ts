@@ -56,6 +56,7 @@ describe('inspectSkillImportFile', () => {
       description: 'Packaged skill',
       fileCount: 1,
       instructions: 'Body',
+      names: ['zip-skill'],
     });
 
     const pluginZip = new JSZip();
@@ -72,7 +73,19 @@ describe('inspectSkillImportFile', () => {
       description: 'Claude plugin package (2 skills/commands)',
       fileCount: 3,
       pluginSkills: ['alpha', 'audit'],
+      names: ['alpha', 'audit'],
     });
+  });
+
+  it('names a plugin\'s skills by the SKILL.md header, not the folder (#4508)', async () => {
+    const zip = new JSZip();
+    zip.file('.claude-plugin/plugin.json', '{}');
+    zip.file('skills/folder/SKILL.md', '---\nname: Real Name\ndescription: A\n---\nBody');
+    zip.file('skills/broken/SKILL.md', 'no header');
+    const bytes = await zip.generateAsync({ type: 'arraybuffer' });
+    const file = new File([bytes], 'p.zip', { type: 'application/zip' });
+    Object.defineProperty(file, 'arrayBuffer', { value: () => Promise.resolve(bytes) });
+    await expect(inspectSkillImportFile(file)).resolves.toMatchObject({ names: ['Real Name', 'broken'] });
   });
 
   it('rejects files larger than MAX_IMPORT_FILE_BYTES before reading', async () => {

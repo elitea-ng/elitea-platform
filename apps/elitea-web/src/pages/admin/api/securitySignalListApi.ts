@@ -34,6 +34,7 @@ import {
   getProjectSecuritySignal,
   listProjectSecuritySignals,
 } from '@/shared/api/generated/settings/settings';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 export type { SecuritySignalDetail, SecuritySignalSummary };
 
@@ -133,7 +134,7 @@ function securitySignalParams(
 }
 
 async function readPage(
-  projectId: number | undefined,
+  projectId: ProjectId | undefined,
   params: ListSecuritySignalsParams,
   signal: AbortSignal,
 ): Promise<SecuritySignalList> {
@@ -150,7 +151,7 @@ async function readPage(
 }
 
 /** The signals under `filters`, newest first, one page at a time. */
-export function useSecuritySignalList(filters: SecuritySignalFilters, projectId?: number) {
+export function useSecuritySignalList(filters: SecuritySignalFilters, projectId?: ProjectId) {
   const central = projectId === undefined;
   const base = securitySignalParams(filters, central);
   return useInfiniteQuery({
@@ -170,7 +171,7 @@ export function useSecuritySignalList(filters: SecuritySignalFilters, projectId?
   });
 }
 
-async function readDetail(projectId: number | undefined, signalId: string, signal: AbortSignal) {
+async function readDetail(projectId: ProjectId | undefined, signalId: string, signal: AbortSignal) {
   const response =
     projectId === undefined
       ? await getSecuritySignal(signalId, { signal })
@@ -182,7 +183,7 @@ async function readDetail(projectId: number | undefined, signalId: string, signa
 }
 
 /** One signal's detail; nothing is read while `signalId` is null. */
-export function useSecuritySignalDetail(signalId: string | null, projectId?: number) {
+export function useSecuritySignalDetail(signalId: string | null, projectId?: ProjectId) {
   const id = signalId ?? '';
   return useQuery({
     queryKey:

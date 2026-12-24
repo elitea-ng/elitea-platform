@@ -44,6 +44,7 @@ import {
 import { ADMIN_ITEM } from './adminItemIds';
 import { useAdminWritable } from './adminWriteAccess';
 import { CredentialGrantDialog } from './CredentialGrantDialog';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 const STEM = 'credential-grants';
 
@@ -160,7 +161,7 @@ export function AdminCredentialGrants(): ReactNode {
 
 /** The form with the project's identities and references; both load only while it is open. */
 function GrantForm({ projectId, busy, error, onClose, onCreate }: {
-  readonly projectId: number;
+  readonly projectId: ProjectId;
   readonly busy: boolean;
   readonly error: Error | null;
   readonly onClose: () => void;

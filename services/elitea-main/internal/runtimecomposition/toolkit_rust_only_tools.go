@@ -19,7 +19,14 @@ import (
 //     argument schema of every tool;
 //   - "overrides": the argument schema upstream gave a tool the SDK snapshot
 //     still has under an older one (S10: the per-call repository arguments,
-//     new list filters). The SDK's current schema replaces the pinned one.
+//     new list filters). The SDK's current schema replaces the pinned one;
+//   - "settings_overrides": the settings form of a type the SDK snapshot still
+//     has under an older one (S10-f: Bitbucket's project and repository are
+//     optional). Each entry replaces the named setting properties and, when it
+//     has a "required" list, the type's required list. An "added_properties"
+//     object adds settings the snapshot does not have (the allowed-targets
+//     list of ADR-0044 amendment 2); a name that the snapshot already has is
+//     refused, so an addition never replaces a setting by accident.
 //
 // The SDK snapshots were generated from the SDK registry by a script that was
 // deleted with the Python worker (#1312). They are no longer regenerated
@@ -49,6 +56,18 @@ type rustOnlyToolkitToolsDocument struct {
 	// has, for a schema upstream changed after the pin (S10, issue 2265).
 	Overrides map[string]map[string]map[string]any `json:"overrides"`
 	NewTypes  map[string]rustOnlyNewType           `json:"new_types"`
+	// SettingsOverrides replace settings properties, and the required list,
+	// of a type the catalogue snapshot already has.
+	SettingsOverrides map[string]rustOnlySettingsOverride `json:"settings_overrides"`
+}
+
+// rustOnlySettingsOverride is the change one type's settings form takes.
+type rustOnlySettingsOverride struct {
+	Properties map[string]map[string]any `json:"properties"`
+	// Added are settings the type does not have yet.
+	Added map[string]map[string]any `json:"added_properties"`
+	// Required, when present, is the whole new required list.
+	Required *[]string `json:"required"`
 }
 
 // rustOnlyNewType is a toolkit type the SDK does not have: the same three
@@ -180,8 +199,57 @@ func applyRustOnlyToolkitCatalogue(
 			Settings: entry.Settings,
 		})
 	}
+	for toolkitType, override := range document.SettingsOverrides {
+		if err := applyRustOnlySettingsOverride(entries, toolkitType, override); err != nil {
+			return nil, err
+		}
+	}
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Type < entries[j].Type })
 	return entries, nil
+}
+
+// applyRustOnlySettingsOverride changes the settings form of a type the
+// catalogue has. A property it replaces must exist, and a required name must
+// be a property, so a stale override fails the load instead of passing.
+func applyRustOnlySettingsOverride(
+	entries []currentToolkitCatalogueSnapshotJSONEntry,
+	toolkitType string,
+	override rustOnlySettingsOverride,
+) error {
+	for index := range entries {
+		if entries[index].Type != toolkitType {
+			continue
+		}
+		settings := entries[index].Settings
+		properties, ok := settings["properties"].(map[string]any)
+		if !ok {
+			return errRustOnlyToolkitTools
+		}
+		for name, schema := range override.Properties {
+			if _, exists := properties[name]; !exists || schema == nil {
+				return errRustOnlyToolkitTools
+			}
+			properties[name] = schema
+		}
+		for name, schema := range override.Added {
+			if _, exists := properties[name]; exists || schema == nil {
+				return errRustOnlyToolkitTools
+			}
+			properties[name] = schema
+		}
+		if override.Required != nil {
+			required := make([]any, 0, len(*override.Required))
+			for _, name := range *override.Required {
+				if _, exists := properties[name]; !exists {
+					return errRustOnlyToolkitTools
+				}
+				required = append(required, name)
+			}
+			settings["required"] = required
+		}
+		return nil
+	}
+	return errRustOnlyToolkitTools
 }
 
 func validateRustOnlyNewType(toolkitType string, entry rustOnlyNewType) error {

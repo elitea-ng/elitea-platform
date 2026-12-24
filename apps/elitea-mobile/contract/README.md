@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.151
+
+| Area | What |
+|---|---|
+| Skill and toolkit import conflicts (issues 4508, 4509) | The app does not change: it has no import dialog. The spec gains `checkSkillNames` and `checkToolkitImport`, optional import fields (`on_conflict`, `target_id`, `expected_base`, `expected_bases`, `use_existing_toolkit_id`) and the answers that go with them. None of them is in the client subset, so the generated file changes only in the contract version it records and in two descriptions that now say a message names five skills beside the five pinned ones. |
+
 ## Client contract 1.149
 
 | Area | What |

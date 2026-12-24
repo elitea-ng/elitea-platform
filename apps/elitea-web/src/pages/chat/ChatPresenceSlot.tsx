@@ -16,8 +16,9 @@ import { floorOf, FLOOR_POLICY } from '@elitea/client-core/conversation';
 
 import { agentAvatarRenderer, AgentStateAnnouncer, useAgentRowViews, type PresenceAgent } from './agentPresence';
 import { ParticipantRowControls } from './ParticipantRowControls';
+import type { ChatId } from '@elitea/client-core/ids';
 
-type LeadRenderer = (props: { conversationId: string | number; participantId: number }) => ReactNode;
+type LeadRenderer = (props: { conversationId: ChatId; participantId: number }) => ReactNode;
 
 /** What the participants panel takes from presence: the row slot, and the Local work appearance. */
 export interface PresencePanelProps {

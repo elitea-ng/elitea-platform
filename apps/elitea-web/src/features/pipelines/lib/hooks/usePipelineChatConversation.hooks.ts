@@ -8,6 +8,7 @@ import type { UsePipelineAttachmentsResult } from './usePipelineAttachments';
 import { buildPipelineParticipant, getInitialChatHistory, getWelcomeMessage } from './pipelineChat.helpers';
 import type { ChatConversation, ChatHistoryMessage, ChatPipelineVersionDetails, ChatSource } from './pipelineChat.types';
 import { NAME_MAX_LENGTH, clipToLimit } from '@/shared/lib/textLimits';
+import type { ChatId } from '@elitea/client-core/ids';
 
 /**
  * Conversation-lifecycle slice of `usePipelineChat` — restore-by-id,
@@ -45,7 +46,7 @@ export interface UsePipelineChatConversationParams {
   readonly pipelineVersionDetails: ChatPipelineVersionDetails | undefined;
   readonly projectId: string | undefined;
   readonly source: ChatSource;
-  readonly restoredConversationID: string | number | null;
+  readonly restoredConversationID: ChatId | null;
   readonly restoredConversationData: ChatConversation | undefined;
   readonly isLoadingRestoredConversation: boolean;
   readonly isErrorRestoredConversation: boolean;
@@ -132,7 +133,7 @@ function useInitializeConversationEffect(
   activeConversation: ChatConversation | null,
   pipelineName: string | undefined,
   source: ChatSource,
-  restoredConversationID: string | number | null,
+  restoredConversationID: ChatId | null,
   setActiveConversation: (c: ChatConversation) => void,
   setActiveParticipant: (p: Participant) => void,
   setHasRestoredConversation: (v: boolean) => void,
@@ -179,7 +180,7 @@ function useSyncParticipantEffect(
 
 function useWelcomeMessageEffect(
   welcomeMessage: string | undefined,
-  restoredConversationID: string | number | null,
+  restoredConversationID: ChatId | null,
   activeParticipantId: string | number | undefined,
   hasRestoredConversation: boolean,
   setChatHistory: (update: (prev: ChatHistoryMessage[]) => ChatHistoryMessage[]) => void,

@@ -49,6 +49,7 @@ use elitea_agent_runtime::context_management::{
 use elitea_agent_runtime::context_status::{ContextPhase, ModelContextStatus};
 use elitea_agent_runtime::host::ModelRequest;
 use elitea_agent_runtime::request::ModelContextLimits;
+use elitea_object_ids::ProjectId;
 use serde_json::{Map, Value};
 
 use super::api::PlatformApi;
@@ -134,7 +135,7 @@ fn input_window(limits: &ModelContextLimits) -> u32 {
 pub async fn model_facts(
     api: &PlatformApi,
     caches: &TurnCaches,
-    project_id: i64,
+    project_id: ProjectId,
     model_name: &str,
     details: &Map<String, Value>,
     in_hand: Option<&Catalogue>,
@@ -783,7 +784,7 @@ mod tests {
                     "low_tier_default_model_name": "small",
                     "low_tier_default_model_project_id": 1,
                 }),
-                1,
+                ProjectId::from_i64(1),
             )
         };
         let facts = facts_of(&catalogue(json!(200_000)), "agent");
@@ -816,7 +817,7 @@ mod tests {
                 "low_tier_default_model_name": "small",
                 "low_tier_default_model_project_id": 1,
             }),
-            1,
+            ProjectId::from_i64(1),
         );
         let capped = facts_of(&capped, "agent");
         assert!(capped.summary_model(&capped.limits).is_none());

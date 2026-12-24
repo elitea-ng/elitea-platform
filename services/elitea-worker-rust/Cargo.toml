@@ -53,6 +53,8 @@ elitea-model-rpc = { path = "../../libs/rust/model-rpc" }
 # MCP tool categories: elitea.runtime.v1 services on the same listener and
 # channel (#1359 U5).
 elitea-platform-rpc = { path = "../../libs/rust/platform-rpc" }
+# The typed ids of projects, applications, skills and the rest (ADR-0068).
+elitea-object-ids = { path = "../../libs/rust/object-ids" }
 # The trace-context layer of the worker's gRPC clients (ADR-0058 E8.6a2).
 elitea-trace-grpc = { path = "../../libs/rust/trace-grpc" }
 # The pure agent runtime shared with the desktop host (ADR-0029). Its own
@@ -154,7 +156,7 @@ sqlx = { version = "=0.9.0", default-features = false, features = ["runtime-toki
 subtle = "=2.6.1"
 tempfile = "=3.27.0"
 thiserror = "=2.0.21"
-tokio = { version = "=1.54.2", features = ["fs", "io-util", "macros", "net", "rt", "rt-multi-thread", "signal", "sync", "time"] }
+tokio = { version = "=1.55.0", features = ["fs", "io-util", "macros", "net", "rt", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-stream = { version = "=0.1.19", features = ["net"] }
 tonic = { version = "=0.14.11", features = ["tls-ring"] }
 tonic-prost = "=0.14.11"
@@ -199,7 +201,7 @@ elitea-platform-rpc = { path = "../../libs/rust/platform-rpc", features = ["test
 # A throwaway runtime CA and workload certificates for the content-listener
 # and sandbox code-owner TLS tests (#1359 U4).
 rcgen = { version = "=0.14.12", default-features = false, features = ["ring", "pem"] }
-tokio = { version = "=1.54.2", features = ["test-util"] }
+tokio = { version = "=1.55.0", features = ["test-util"] }
 # The OTLP trace collector the gRPC exporter's mutual TLS test stands up
 # (src/diagnostics/otlp_tests.rs, ADR-0058 E8.6b3). Already locked through
 # opentelemetry-otlp.
@@ -234,15 +236,10 @@ adk-sandbox = { path = "../../libs/rust/vendor/adk-sandbox" }
 zavora-slide = { path = "../../libs/rust/vendor/zavora-slide" }
 zavora-slide-render = { path = "../../libs/rust/vendor/zavora-slide-render" }
 zavora-slide-pdf = { path = "../../libs/rust/vendor/zavora-slide-pdf" }
-# Zip 9 security fixes (../../libs/rust/vendor/README.md), as in the libs/rust
-# workspace. zip 2.6.1 and zip 8.6.0 carry CVE-2026-115905, CVE-2026-115907,
-# CVE-2026-115908 and CVE-2026-115909. Each copy moves to zip 9.10.1.
-# `calamine` is absent here. This crate takes doc-extract without
-# `documents`, so no xberg spreadsheet reader links into this lock.
-zavora-xlsx = { path = "../../libs/rust/vendor/zavora-xlsx" }
-zavora-docx-opc = { path = "../../libs/rust/vendor/zavora-docx-opc" }
-zavora-slide-opc = { path = "../../libs/rust/vendor/zavora-slide-opc" }
-zavora-slide-xlsx = { path = "../../libs/rust/vendor/zavora-slide-xlsx" }
+# No zip 9 copy is patched in here: every zavora crate that took zip 8 or zip 2
+# takes zip 9 from the registry now, and `calamine` (vendored in libs/rust) is
+# absent from this lock. This crate takes doc-extract without `documents`, so
+# no xberg spreadsheet reader links into this lock.
 # SQLx 0.9.0 guarded dial + TLS hostname separation and environment-free
 # PostgreSQL options (../../libs/rust/vendor/README.md), as in libs/rust.
 sqlx-postgres = { path = "../../libs/rust/vendor/sqlx-postgres" }

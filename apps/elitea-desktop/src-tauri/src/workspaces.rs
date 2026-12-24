@@ -14,6 +14,7 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 
 use elitea_local_tools::lsp::Language;
+use elitea_object_ids::ProjectId;
 
 use crate::error::HostError;
 
@@ -25,7 +26,7 @@ pub struct Workspace {
     pub id: String,
     pub path: String,
     pub name: String,
-    pub project_id: Option<i64>,
+    pub project_id: Option<ProjectId>,
     /// Computed when listed for the UI (`list`, `add`, `bind_project`): the
     /// folder is inside a git work tree. `get` leaves it `false`.
     #[serde(default)]
@@ -644,7 +645,7 @@ impl WorkspaceStore {
     /// # Errors
     ///
     /// No such workspace, or the file cannot be written.
-    pub fn bind_project(&self, id: &str, project_id: i64) -> Result<Workspace, HostError> {
+    pub fn bind_project(&self, id: &str, project_id: ProjectId) -> Result<Workspace, HostError> {
         let workspace = self.with(|| {
             let mut all = self.read()?;
             let workspace = all
@@ -826,16 +827,21 @@ mod tests {
         );
         // The same folder again is the same workspace.
         assert_eq!(store.add(folder.path()).unwrap().id, added.id);
-        let bound = store.bind_project(&added.id, 42).unwrap();
-        assert_eq!(bound.project_id, Some(42));
-        assert_eq!(store.get(&added.id).unwrap().unwrap().project_id, Some(42));
+        let bound = store
+            .bind_project(&added.id, ProjectId::from_i64(42))
+            .unwrap();
+        assert_eq!(bound.project_id, Some(ProjectId::from_i64(42)));
+        assert_eq!(
+            store.get(&added.id).unwrap().unwrap().project_id,
+            Some(ProjectId::from_i64(42))
+        );
         std::fs::create_dir_all(store.data_dir(&added.id)).unwrap();
         store.remove(&added.id).unwrap();
         assert!(store.list().unwrap().is_empty());
         assert!(!store.data_dir(&added.id).exists());
         assert!(folder.path().exists(), "the folder itself is never touched");
         assert!(store.add(&folder.path().join("missing")).is_err());
-        assert!(store.bind_project("nope", 1).is_err());
+        assert!(store.bind_project("nope", ProjectId::from_i64(1)).is_err());
     }
 
     fn touch(root: &Path, names: &[&str]) {
@@ -976,7 +982,7 @@ mod tests {
         assert!(matches!(store.list(), Err(HostError::Storage(_))));
         assert!(store.get("abc").is_err());
         assert!(store.add(folder.path()).is_err());
-        assert!(store.bind_project("abc", 1).is_err());
+        assert!(store.bind_project("abc", ProjectId::from_i64(1)).is_err());
         assert!(store.remove("abc").is_err());
         assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
     }

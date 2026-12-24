@@ -45,6 +45,7 @@ import { EXECUTION_EVENT, parseEventData, type EventData } from '@elitea/client-
 import { getConfig } from '@/shared/config';
 
 import { useEventSource } from './useEventSource';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** The durable replay event names this app subscribes to (shared with the mobile client). */
 export const EXECUTION_EVENT_NODE = EXECUTION_EVENT.node;
@@ -235,7 +236,7 @@ export function useExecutionEventStream(eventsUrl: string | null | undefined, ca
 }
 
 export interface UseExecutionEventsParams extends ExecutionEventCallbacks {
-  readonly projectId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
   /** The `task_id`/`execution_id` the start endpoint returned. Undefined ⇒ no stream. */
   readonly executionId: string | undefined;
 }

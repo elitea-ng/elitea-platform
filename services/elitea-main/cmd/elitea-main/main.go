@@ -2251,6 +2251,13 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	}
 
 	var inventoryRoute *v2inventory.Route
+	// The Inventory auto-refresh poller (issue 4213) calls the facade through
+	// the finished router, as a person, and reads the toolkits through this
+	// reader; both exist only when the Inventory facade is built with source
+	// expansion.
+	inventoryRefreshRoot := &inventoryRefreshRoot{}
+	var inventoryRefreshToolkits *dbrepos.CurrentToolkitsRepository
+	var inventoryRefreshExpander material.Expander
 	// The facade instances the provider bridge serves a governed run's index
 	// reads on (#4015, ADR-0039 A1.6): the same facades, built with the run
 	// token's provider-tools scope, never mounted on the public router.
@@ -2295,6 +2302,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			if toolkitsErr != nil {
 				return fmt.Errorf("compose Inventory toolkit reader: %w", toolkitsErr)
 			}
+			inventoryRefreshToolkits = inventoryToolkits
+			inventoryRefreshExpander = inventorySourcesConfig.Expander(inventoryToolkits, inventorySourceSettings)
 			// A callback token is a v2 token (issue 2961): it needs no
 			// signing key, so every validator reads it back.
 			inventoryTokens, minterErr := v2auth.NewCallbackTokenMinter(pool)
@@ -4075,6 +4084,18 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		DBActionGuard:               dbActionGuard,
 	})
 	desktopProviders.Bind(newDesktopProviderTools(r, logger))
+	// The Inventory auto-refresh poller (issue 4213, default off per source):
+	// started once the router exists, because it calls the facade through it.
+	inventoryRefreshRoot.Set(r)
+	if inventoryRefreshToolkits != nil && inventorySourceSettings != nil {
+		if refreshErr := startInventoryRefreshRunner(ctx, inventoryRefreshDeps{
+			Pool: pool, Toolkits: inventoryRefreshToolkits, Settings: inventorySourceSettings,
+			Root: inventoryRefreshRoot, Expander: inventoryRefreshExpander, Allowlist: runtimeConfig.ExternalConditionEgressAllowlist,
+			Audit: auditRecorder, InstanceID: runtimeConfig.SchedulerInstanceID, Logger: logger,
+		}); refreshErr != nil {
+			return fmt.Errorf("compose inventory refresh job: %w", refreshErr)
+		}
+	}
 	// The route templates signal.api may hold (ADR-0058 decision 7).
 	setSecuritySignalRoutes(installedSecuritySignals.Load(), r, logger)
 	// The drain of the gateway's security signal stream (ADR-0058 E1.8,

@@ -5,6 +5,7 @@ go 1.27.5
 require (
 	github.com/elitea-ng/elitea-platform/libs/go/egresslib v0.0.0-00010101000000-000000000000
 	github.com/elitea-ng/elitea-platform/libs/go/faults v0.0.0-00010101000000-000000000000
+	github.com/elitea-ng/elitea-platform/libs/go/objectids v0.0.0-00010101000000-000000000000
 	github.com/elitea-ng/elitea-platform/libs/go/observability v0.0.0
 	github.com/elitea-ng/elitea-platform/libs/proto/gen/go v0.0.0
 	github.com/google/uuid v1.6.0
@@ -57,3 +58,5 @@ replace github.com/elitea-ng/elitea-platform/libs/proto/gen/go => ../../libs/pro
 replace github.com/elitea-ng/elitea-platform/libs/go/faults => ../../libs/go/faults
 
 replace github.com/elitea-ng/elitea-platform/libs/go/observability => ../../libs/go/observability
+
+replace github.com/elitea-ng/elitea-platform/libs/go/objectids => ../../libs/go/objectids

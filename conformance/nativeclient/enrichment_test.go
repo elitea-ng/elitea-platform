@@ -10,12 +10,12 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/conformance/nativeclient/client"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // ── 8. Client contract 1.1: chat enrichment, over a native access token ─────
@@ -52,7 +52,7 @@ func (s *suite) chatEnrichment(t *testing.T) {
 			t.Errorf("current user %s = %#v, want a string", key, me[key])
 		}
 	}
-	if me["personal_project_id"] != strconv.FormatInt(s.projectID, 10) {
+	if me["personal_project_id"] != s.projectID.String() {
 		t.Errorf("current user personal_project_id = %v, want %d", me["personal_project_id"], s.projectID)
 	}
 
@@ -162,13 +162,13 @@ func hasParticipant(conversation map[string]any, id int64) bool {
 	return false
 }
 
-func attachmentPath(projectID int64, conversationUUID, name string) string {
+func attachmentPath(projectID objectids.ProjectID, conversationUUID, name string) string {
 	return fmt.Sprintf("/api/v2/elitea_core/attachments/prompt_lib/%d/%s/%s", projectID, conversationUUID, url.PathEscape(name))
 }
 
 // uploadAttachment sends one single-shot multipart upload and answers the
 // stored filepath.
-func uploadAttachment(ctx context.Context, t *testing.T, api *client.Client, projectID int64, conversationUUID, name string, content []byte) string {
+func uploadAttachment(ctx context.Context, t *testing.T, api *client.Client, projectID objectids.ProjectID, conversationUUID, name string, content []byte) string {
 	t.Helper()
 	var body bytes.Buffer
 	form := multipart.NewWriter(&body)

@@ -33,6 +33,7 @@ import {
 import type { BudgetDialogInitialValues } from './AdminBudgetDialog';
 import { useAdminWritable, type AdminWriteAccess } from './adminWriteAccess';
 import { useClampOffset } from './useAdminListUrlState';
+import { wireId, type ProjectId } from '@elitea/client-core/ids';
 
 export const ADMIN_BUDGETS_PAGE_SIZE = 20;
 
@@ -41,10 +42,10 @@ export const BUDGETS_ITEM_ID = 'budgets-alerts';
 
 /** Which budget the dialog is editing, if any. */
 type DialogTarget =
-  | { readonly scope: 'project'; readonly projectId: number; readonly name: string }
+  | { readonly scope: 'project'; readonly projectId: ProjectId; readonly name: string }
   | {
       readonly scope: 'member';
-      readonly projectId: number;
+      readonly projectId: ProjectId;
       readonly userId: number;
       readonly name: string;
       readonly row: MemberBudgetRow;
@@ -235,21 +236,21 @@ function useBudgetWrites(sinks: BudgetWriteSinks, access: AdminWriteAccess) {
   return {
     isSaving: saveProject.isPending || saveMember.isPending,
     saveProject: useCallback(
-      (projectId: number, values: BudgetFormValues) =>
+      (projectId: ProjectId, values: BudgetFormValues) =>
         saveProject.mutate({ projectId, values }, saveHandlers),
       [saveHandlers, saveProject],
     ),
     saveMember: useCallback(
-      (projectId: number, userId: number, values: BudgetFormValues) =>
+      (projectId: ProjectId, userId: number, values: BudgetFormValues) =>
         saveMember.mutate({ projectId, userId, values }, saveHandlers),
       [saveHandlers, saveMember],
     ),
     clearProject: useCallback(
-      (projectId: number) => clearProject.mutate(projectId, clearHandlers),
+      (projectId: ProjectId) => clearProject.mutate(wireId(projectId), clearHandlers),
       [clearHandlers, clearProject],
     ),
     clearMember: useCallback(
-      (projectId: number, userId: number) =>
+      (projectId: ProjectId, userId: number) =>
         clearMember.mutate({ projectId, userId }, clearHandlers),
       [clearHandlers, clearMember],
     ),

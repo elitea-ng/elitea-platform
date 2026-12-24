@@ -26,7 +26,7 @@
  * test chat"). `activeParticipantDetails` there is a whole fetched-details
  * object with no equivalent type anywhere in this app yet. Rather than
  * inventing a `ParticipantDetails` shape this port doesn't otherwise need,
- * the fallback is taken as a plain `fallbackAppVersionId?: string | number`
+ * the fallback is taken as a plain `fallbackAppVersionId?: VersionId`
  * — the caller resolves it however it likes (e.g. from a details query it
  * already has) and passes just the one field this hook actually reads.
  */
@@ -50,6 +50,7 @@ import { untrustedSkillIds } from './useSkillPickerTrust';
 import type { ProjectSkillEntry, ProjectSkillList } from './useProjectSkillList';
 import type { MentionableItem, MentionRange } from '../utils/instructionsMention.utils';
 import type { ChatInputHandle } from '../chatInputHandle';
+import { hasId, wireId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * A skill attached to the active agent participant's version, as surfaced to
@@ -86,10 +87,8 @@ interface CommittedSkillMention {
  * non-finite input) preserves that falsy-check semantics through the
  * `??`/`!== undefined` checks below.
  */
-function toVersionIdNumber(value: string | number | undefined): number | undefined {
-  if (value === undefined) return undefined;
-  const parsed = typeof value === 'number' ? value : Number(value);
-  return Number.isFinite(parsed) && parsed !== 0 ? parsed : undefined;
+function toVersionId(value: VersionId | undefined): VersionId | undefined {
+  return hasId(value) ? value : undefined;
 }
 
 /** A skill's description and argument hint (client contract 1.134), each only when it has one. */
@@ -146,7 +145,7 @@ export interface UseChatSkillMentionParams {
   /** The currently-selected conversation participant, or `null`/`undefined` if none. Skills are only sourced when this is an `'application'` participant. */
   readonly activeParticipant: Participant | null | undefined;
   /** Fallback app-version id when `activeParticipant.entitySettings.versionId` is unpopulated — see this file's header. */
-  readonly fallbackAppVersionId?: string | number | undefined;
+  readonly fallbackAppVersionId?: VersionId | undefined;
   /** Fallback project id when `activeParticipant.entityMeta.projectId` is unpopulated. */
   readonly projectId?: string | undefined;
   /** The saved conversation, so the skills pinned to it are offered first (ADR-0050 amendment 1). */
@@ -263,11 +262,11 @@ export function useChatSkillMention({ chatInput, activeParticipant, fallbackAppV
   const canUseProjectSkills = canUseSkills(activeParticipant);
   // entitySettings.versionId is not always populated (e.g. the agent editor's
   // test chat), so fall back to the caller-supplied fallbackAppVersionId.
-  const appVersionId = toVersionIdNumber(activeParticipant?.entitySettings?.versionId) ?? toVersionIdNumber(fallbackAppVersionId);
+  const appVersionId = toVersionId(activeParticipant?.entitySettings?.versionId) ?? toVersionId(fallbackAppVersionId);
   const participantProjectId = activeParticipant?.entityMeta?.projectId ?? projectId;
   const skillsEnabled = isAgent && participantProjectId !== undefined && appVersionId !== undefined;
 
-  const applicationSkillsQuery = useListApplicationSkills(participantProjectId ?? '', appVersionId ?? 0, { query: { enabled: skillsEnabled } });
+  const applicationSkillsQuery = useListApplicationSkills(participantProjectId ?? '', wireId(appVersionId) ?? 0, { query: { enabled: skillsEnabled } });
 
   // The project's skills are read when an agent's composer mounts, so a typed
   // or pasted `~Name` resolves without the menu ever opening. They belong to

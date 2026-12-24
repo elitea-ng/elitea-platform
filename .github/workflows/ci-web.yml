@@ -93,6 +93,10 @@ jobs:
         run: node "$GITHUB_WORKSPACE/scripts/ci/npm-ci.mjs"
       - name: Typecheck
         run: npm run typecheck
+      - name: Typecheck the Playwright specs and fixtures (e2e/tsconfig.json)
+        # Seconds, and before the 7-minute E2E run that used to be the first to
+        # see an undefined name in a spec (#3332).
+        run: npm run typecheck:e2e
       - name: Lint (oxlint + tsgolint + elitea/* + i18next bridge)
         # --deny-warnings: every rule is pinned error today; the flag is a
         # tripwire so a future warn-severity rule can never pass CI silently

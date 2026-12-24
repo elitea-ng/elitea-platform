@@ -17,6 +17,7 @@ import (
 
 	"github.com/maximhq/bifrost/core/schemas"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/failmode"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/requestlog"
 )
@@ -30,7 +31,7 @@ type imageGate struct {
 	decide   func(scope string, estimate int64) failmode.Decision
 }
 
-func (g *imageGate) CheckBudget(_ context.Context, _ int, scope, _ string, _, estimate int64) (failmode.Decision, error) {
+func (g *imageGate) CheckBudget(_ context.Context, _ objectids.ProjectID, scope, _ string, _, estimate int64) (failmode.Decision, error) {
 	g.mu.Lock()
 	if g.estimate == nil {
 		g.estimate = map[string][]int64{}

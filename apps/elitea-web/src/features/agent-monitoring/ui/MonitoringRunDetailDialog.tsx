@@ -20,10 +20,11 @@ import { BaseModal } from '@/shared/ui/BaseModal';
 
 import { modeLabel, monitoringError, reasonLabel, statusLabel } from '../lib/monitoring';
 import { useMonitoringRun, useMonitoringTurn } from '../model/useAgentMonitoring';
+import type { AgentId } from '@elitea/client-core/ids';
 
 export interface MonitoringRunDetailDialogProps {
   readonly projectId: string;
-  readonly applicationId: number;
+  readonly applicationId: AgentId;
   readonly agentName: string;
   readonly runId: number;
   readonly canReadTurns: boolean;
@@ -73,7 +74,7 @@ function Turn({ turn, open, onOpen, reading }: TurnProps): ReactNode {
   );
 }
 
-function Reading({ projectId, applicationId, runId, turnId }: { readonly projectId: string; readonly applicationId: number; readonly runId: number; readonly turnId: number }): ReactNode {
+function Reading({ projectId, applicationId, runId, turnId }: { readonly projectId: string; readonly applicationId: AgentId; readonly runId: number; readonly turnId: number }): ReactNode {
   const turn = useMonitoringTurn(projectId, applicationId, runId, turnId);
   if (turn.isPending) return <LinearProgress />;
   if (turn.isError) return <Alert severity="error">{monitoringError(turn.error)}</Alert>;

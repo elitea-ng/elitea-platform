@@ -740,7 +740,7 @@ mod tests {
         let mut p = policy();
         p.runtime_class = "gvisor".into();
         let spec = crate::sandbox::skill_script::SkillScriptSpec {
-            skill_version_id: 99,
+            skill_version_id: elitea_object_ids::SkillVersionId::from_i64(99),
             manifest_sha256: "a".repeat(64),
             script_path: "scripts/analyze.py".into(),
             args: vec!["--flag".into()],
@@ -831,7 +831,7 @@ mod tests {
         let mut p = policy();
         p.runtime_class = "gvisor".into();
         let spec = crate::sandbox::skill_script::SkillScriptSpec {
-            skill_version_id: 99,
+            skill_version_id: elitea_object_ids::SkillVersionId::from_i64(99),
             manifest_sha256: "a".repeat(64),
             script_path: "scripts/analyze.py".into(),
             args: vec!["--flag".into()],

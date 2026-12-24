@@ -46,6 +46,20 @@
           "ado"
         ]
       },
+      "allowed_targets": {
+        "anyOf": [
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Allowed Targets"
+      },
       "embedding_model": {
         "anyOf": [
           {
@@ -186,6 +200,20 @@
           "ado"
         ]
       },
+      "allowed_targets": {
+        "anyOf": [
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Allowed Targets"
+      },
       "embedding_model": {
         "anyOf": [
           {
@@ -314,6 +342,20 @@
           "ado"
         ]
       },
+      "allowed_targets": {
+        "anyOf": [
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Allowed Targets"
+      },
       "base_branch": {
         "anyOf": [
           {
@@ -434,6 +476,20 @@
         "configuration_types": [
           "ado"
         ]
+      },
+      "allowed_targets": {
+        "anyOf": [
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Allowed Targets"
       },
       "default_wiki_identifier": {
         "anyOf": [
@@ -1081,6 +1137,20 @@
     },
     "name_required": true,
     "properties": {
+      "allowed_targets": {
+        "anyOf": [
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Allowed Targets"
+      },
       "bitbucket_configuration": {
         "$ref": "#/$defs/bitbucket",
         "configuration_types": [
@@ -1115,12 +1185,26 @@
         "title": "Embedding Model"
       },
       "project": {
-        "title": "Project",
-        "type": "string"
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Project"
       },
       "repository": {
-        "title": "Repository",
-        "type": "string"
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Repository"
       },
       "selected_tools": {
         "args_schemas": {
@@ -1159,8 +1243,6 @@
       }
     },
     "required": [
-      "project",
-      "repository",
       "bitbucket_configuration"
     ],
     "title": "bitbucket",
@@ -1935,6 +2017,20 @@
           }
         ],
         "title": "Active Branch"
+      },
+      "allowed_targets": {
+        "anyOf": [
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Allowed Targets"
       },
       "always_draft_pull_requests": {
         "title": "Always Draft Pull Requests",
@@ -2983,6 +3079,20 @@
     },
     "name_required": true,
     "properties": {
+      "allowed_targets": {
+        "anyOf": [
+          {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Allowed Targets"
+      },
       "embedding_model": {
         "anyOf": [
           {

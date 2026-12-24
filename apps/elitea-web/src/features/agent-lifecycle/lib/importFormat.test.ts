@@ -198,7 +198,7 @@ describe('import follow-ups', () => {
         { name: 'Calc', type: 'calc', needs_connection: false },
       ],
     });
-    expect(followUps).toEqual({ toolkits: [{ name: 'Jira', type: 'jira', fields: ['api_key', 'headers.X-Tenant'] }], memorySeeds: 2, heartbeatAgents: ['Incident Triage'], models: [] });
+    expect(followUps).toEqual({ toolkits: [{ name: 'Jira', type: 'jira', fields: ['api_key', 'headers.X-Tenant'] }], memorySeeds: 2, heartbeatAgents: ['Incident Triage'], models: [], reusedToolkits: [] });
   });
 
   it('names no toolkit when the server listed them and marked none', () => {

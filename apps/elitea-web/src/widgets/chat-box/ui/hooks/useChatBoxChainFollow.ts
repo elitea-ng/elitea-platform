@@ -34,6 +34,7 @@ import { convertMessagesToChatHistory } from '@/features/chat-messages';
 import type { ChatMessage } from '@/features/chat-messages';
 
 import { useStableRef } from './useStableRef';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 export const CHAIN_POLL_MS = 3_000;
 const CHAIN_IDLE_MS = 15_000;
@@ -45,7 +46,7 @@ export type ChainSnapshotReader = (signal: AbortSignal) => Promise<readonly Chat
 
 export interface UseChatBoxChainFollowParams {
   readonly enabled: boolean;
-  readonly projectId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
   readonly conversationUuid: string | undefined;
   readonly messages: readonly ChatMessage[];
   readonly isStreaming: boolean;
@@ -144,7 +145,7 @@ export function mergeChainSnapshot(live: readonly ChatMessage[], read: readonly 
   return [...merged, ...added];
 }
 
-function conversationReader(projectId: string | number, conversationUuid: string): ChainSnapshotReader {
+function conversationReader(projectId: ProjectId, conversationUuid: string): ChainSnapshotReader {
   return async (signal) => {
     const snapshot = await conversationApi.details({ projectId, id: conversationUuid, messages_limit: SNAPSHOT_GROUPS, sort_order: 'desc' }, signal);
     const groups = snapshot['message_groups'];

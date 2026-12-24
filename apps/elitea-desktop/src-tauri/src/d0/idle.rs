@@ -57,6 +57,7 @@ use elitea_agent_runtime::context_management::{
 };
 use elitea_agent_runtime::context_summary;
 use elitea_agent_runtime::host::ModelRequest;
+use elitea_object_ids::ApplicationId;
 use serde_json::{Value, json};
 
 use super::context::{MeasuredParts, files_called, marker_for};
@@ -86,7 +87,7 @@ pub struct ThreadKey {
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct AgentKey {
     pub thread: ThreadKey,
-    pub application_id: i64,
+    pub application_id: ApplicationId,
 }
 
 /// What a turn's model leaves for its thread's idle compaction (set where
@@ -212,7 +213,7 @@ struct Agent {
 #[derive(Default)]
 struct Thread {
     held: bool,
-    agents: HashMap<i64, Agent>,
+    agents: HashMap<ApplicationId, Agent>,
 }
 
 /// The app's idle compactions, one check at most per (thread, agent).

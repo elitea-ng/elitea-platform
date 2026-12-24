@@ -16,6 +16,11 @@ const (
 	internalUpdateSkill         internalSkillOperation = "update_skill"
 	internalUpdateSkillRelation internalSkillOperation = "update_skill_relation"
 	internalListAttachedSkills  internalSkillOperation = "list_attached_skills"
+	internalListSkillFiles      internalSkillOperation = "list_skill_files"
+	internalGetSkillFile        internalSkillOperation = "get_skill_file"
+	internalPutSkillFile        internalSkillOperation = "put_skill_file"
+	internalRenameSkillFile     internalSkillOperation = "rename_skill_file"
+	internalDeleteSkillFile     internalSkillOperation = "delete_skill_file"
 )
 
 type internalSkillToolDefinition struct {
@@ -110,6 +115,59 @@ var internalSkillToolDefinitions = []internalSkillToolDefinition{
 			"project_id":     intProperty("Current project ID. The server verifies this value."),
 			"app_version_id": intProperty("Agent version ID."),
 		}, "project_id", "app_version_id"),
+	},
+	{
+		name:        "get_elitea_core_skill_files",
+		description: "List package files and manifest_sha256 for a skill version (defaults to the skill's default version when version_id is omitted).",
+		permission:  "models.applications.skills.details",
+		operation:   internalListSkillFiles,
+		schema: mergeObjectSchema(skillIdentitySchema(), map[string]any{
+			"version_id": intProperty("Optional version ID belonging to this skill."),
+		}, "project_id", "skill_id"),
+	},
+	{
+		name:        "get_elitea_core_skill_file",
+		description: "Read a bounded UTF-8 text slice from a skill package file under references/, assets/, or scripts/ (max_bytes 4..65536). Refuses binary files with metadata.",
+		permission:  "models.applications.skills.details",
+		operation:   internalGetSkillFile,
+		schema: mergeObjectSchema(skillIdentitySchema(), map[string]any{
+			"version_id":   intProperty("Optional version ID belonging to this skill."),
+			"path":         boundedStringProperty("Relative POSIX file path under references/, assets/, or scripts/.", 1, skillsapi.MaxPathLength),
+			"offset_bytes": integerMinProperty("Optional byte offset aligned to a UTF-8 character boundary.", 0),
+			"max_bytes":    integerRangeProperty("Maximum UTF-8 bytes to return (4..65536, default 65536).", minMCPSkillReadBytes, maxMCPSkillReadBytes),
+		}, "project_id", "skill_id", "path"),
+	},
+	{
+		name:        "put_elitea_core_skill_file",
+		description: "Create or update a UTF-8 text file under references/ (docs), assets/ (data/templates), or scripts/ (Python helpers matching scripts/*.py) on a draft skill version. No raw secrets; published/embedded versions return 409.",
+		permission:  "models.applications.skills.update",
+		operation:   internalPutSkillFile,
+		schema: mergeObjectSchema(skillIdentitySchema(), map[string]any{
+			"version_id": intProperty("Optional draft version ID (defaults to the skill's default version)."),
+			"path":       boundedStringProperty("Relative POSIX path (<=256 bytes, no dotfiles or trailing dots) under scripts/, references/, or assets/.", 1, maxMCPSkillFilePathBytes),
+			"content":    boundedStringProperty("UTF-8 text file content (<=512 KiB; {{secret.NAME}} references only).", 0, maxMCPSkillChangesetFileSize),
+		}, "project_id", "skill_id", "path", "content"),
+	},
+	{
+		name:        "patch_elitea_core_skill_file",
+		description: "Rename a file inside a draft skill version. Destination must satisfy runtime path rules under scripts/, references/, or assets/.",
+		permission:  "models.applications.skills.update",
+		operation:   internalRenameSkillFile,
+		schema: mergeObjectSchema(skillIdentitySchema(), map[string]any{
+			"version_id": intProperty("Optional draft version ID (defaults to the skill's default version)."),
+			"path":       boundedStringProperty("Existing relative POSIX file path.", 1, skillsapi.MaxPathLength),
+			"new_path":   boundedStringProperty("Destination relative POSIX path (<=256 bytes, no dotfiles or trailing dots) under scripts/, references/, or assets/.", 1, maxMCPSkillFilePathBytes),
+		}, "project_id", "skill_id", "path", "new_path"),
+	},
+	{
+		name:        "delete_elitea_core_skill_file",
+		description: "Delete a package file from a draft skill version (direct human callers only; automated/agent runs must use builder_propose with delete_files and user confirmation).",
+		permission:  "models.applications.skills.update",
+		operation:   internalDeleteSkillFile,
+		schema: mergeObjectSchema(skillIdentitySchema(), map[string]any{
+			"version_id": intProperty("Optional draft version ID (defaults to the skill's default version)."),
+			"path":       boundedStringProperty("Relative POSIX file path to delete.", 1, skillsapi.MaxPathLength),
+		}, "project_id", "skill_id", "path"),
 	},
 }
 

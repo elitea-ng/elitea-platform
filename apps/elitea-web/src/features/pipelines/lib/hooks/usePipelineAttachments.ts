@@ -27,12 +27,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { isAttachmentsEnabled } from '@/entities/application-form';
+import type { VersionId } from '@elitea/client-core/ids';
 
 export interface UsePipelineAttachmentsParams {
   /** `version_details.meta.internal_tools` — drives `disableAttachments`. */
   readonly internalTools: readonly string[] | undefined;
   /** `version_details.id` — attachments are cleared whenever the caller switches to a different version. */
-  readonly versionId: string | number | undefined;
+  readonly versionId: VersionId | undefined;
 }
 
 export interface UsePipelineAttachmentsResult {

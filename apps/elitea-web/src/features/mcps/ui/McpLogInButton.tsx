@@ -15,6 +15,7 @@ import type { McpLoginAuthConfig } from '../model/useMcpLogin';
 import { useMcpLogin } from '../model/useMcpLogin';
 
 import { McpAuthModal } from './McpAuthModal';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 export interface McpLogInButtonProps {
   values: McpAuthModalValues;
@@ -22,7 +23,7 @@ export interface McpLogInButtonProps {
   sx?: SxProps<Theme> | undefined;
   title?: string | undefined;
   authConfig?: McpLoginAuthConfig | undefined;
-  projectId?: string | number | undefined;
+  projectId?: ProjectId | undefined;
 }
 
 export function McpLogInButton({ values, onSuccess, sx, title, authConfig, projectId }: McpLogInButtonProps): ReactNode {

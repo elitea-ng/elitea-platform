@@ -21,6 +21,7 @@ import { useCallback } from 'react';
 import { useMutation, useQuery, useQueryClient, type UseMutationResult, type UseQueryResult } from '@tanstack/react-query';
 
 import { eliteaFetch } from '@/shared/api/generated/mutator';
+import type { ChatId, ProjectId } from '@elitea/client-core/ids';
 
 async function fetchData<T>(url: string, options?: RequestInit): Promise<T> {
   const envelope = await eliteaFetch<{ data: T }>(url, options);
@@ -28,8 +29,8 @@ async function fetchData<T>(url: string, options?: RequestInit): Promise<T> {
 }
 
 interface ConversationScopedParams {
-  readonly projectId: string | number;
-  readonly conversationId: string | number;
+  readonly projectId: ProjectId;
+  readonly conversationId: ChatId;
 }
 
 /* ── getContextStatus — GET elitea_core/context_analytics/prompt_lib/{projectId}/{conversationId} ── */
@@ -65,7 +66,7 @@ export function contextStatusQueryKey(params?: ConversationScopedParams): readon
 /** Both numeric and UUID conversation readers share this project-scoped refresh. */
 export function useRefreshContextStatus() {
   const client = useQueryClient();
-  return useCallback((projectId: string | number) => {
+  return useCallback((projectId: ProjectId) => {
     void client.invalidateQueries({ queryKey: contextStatusQueryKey(),
       predicate: (query) => String(query.queryKey[2]) === String(projectId) });
   }, [client]);

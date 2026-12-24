@@ -14,6 +14,7 @@ use crate::toolkits::families::office_host::{
     MAX_OFFICE_OBJECT_BYTES, OfficeFailure, OfficeHostError, SharedOfficeToolHost,
 };
 use crate::toolkits::invocation::{MaterializedToolsetError, admit_materialized_toolset};
+use crate::toolkits::mcp_error::family_visible_from;
 use crate::toolkits::policy::{ToolAdmissionDecision, ToolAdmissionPolicy};
 
 use super::client::{
@@ -507,32 +508,34 @@ impl SharePointTool {
 
     /// The end of a tool that words its own failures.
     ///
-    /// The runtime reduces every tool ERROR to a generic line for the model
-    /// ("tool dependency is unavailable"), which would hide the one thing a
-    /// change must say: whether it happened. These tools therefore answer a
-    /// failure as text, one sentence per cause, the way the artifact and the
-    /// Office families do. A rejected token is the exception: it is a typed
-    /// error, so the run can ask for authorization and replay the call (a 401
-    /// means nothing was applied).
+    /// The runtime reduces a raised tool error to its category ("tool
+    /// dependency is unavailable"), which would hide the one thing a change
+    /// must say: whether it happened. A failure is therefore an error that
+    /// carries one sentence per cause, kept for the model by the tool's
+    /// `execute` (bounded, credentials redacted), never an `Ok` text that
+    /// reads as success. A rejected token is a typed error, so the run can
+    /// ask for authorization and replay the call (a 401 means nothing was
+    /// applied).
     fn finish(
         &self,
         action: &'static str,
         outcome: Result<Value, Failure>,
     ) -> adk_core::Result<Value> {
-        let sentence = match outcome {
+        let mut error = match outcome {
             Ok(value) => return Ok(value),
             Err(Failure::Client(error)) => {
                 if error.code() == SharePointClientErrorCode::Authentication {
                     return Err(delegated_authorization_error(self.client.authorization()));
                 }
-                error.sentence().to_owned()
+                error.into_adk()
             }
-            Err(Failure::Tool(error)) => error.message,
+            Err(Failure::Tool(error)) => error,
         };
-        Ok(Value::String(format!(
+        error.message = format!(
             "Could not {action}: {}.",
-            sentence.trim_end_matches('.')
-        )))
+            error.message.trim_end_matches('.')
+        );
+        Err(error)
     }
 }
 
@@ -562,199 +565,213 @@ impl Tool for SharePointTool {
         Some(schema_for(self.kind))
     }
 
+    /// A failure keeps its sentence for the model: bounded, the access token
+    /// redacted, and still an error. A delegated authorization request passes
+    /// through untouched.
     async fn execute(
         &self,
         _context: Arc<dyn ToolContext>,
         arguments: Value,
     ) -> adk_core::Result<Value> {
-        validate_argument_size(&arguments)?;
-        let arguments = arguments.as_object().ok_or_else(invalid_arguments)?;
-        match self.kind {
-            SharePointToolKind::ReadList => {
-                reject_unknown_keys(arguments, &["list_title", "limit"])?;
-                self.client
-                    .read_list(
-                        required_text(arguments, "list_title")?,
-                        optional_positive_usize(arguments, "limit", 1_000, 1_000)?,
-                    )
-                    .await
-                    .map_err(|error| self.graph_error(error))
-            }
-            SharePointToolKind::GetLists => {
-                reject_unknown_keys(arguments, &[])?;
-                self.client
-                    .get_lists()
-                    .await
-                    .map_err(|error| self.graph_error(error))
-            }
-            SharePointToolKind::GetListColumns => {
-                reject_unknown_keys(arguments, &["list_title"])?;
-                self.client
-                    .get_list_columns(required_text(arguments, "list_title")?)
-                    .await
-                    .map_err(|error| self.graph_error(error))
-            }
-            SharePointToolKind::CreateListItem => self.create_list_item(arguments).await,
-            SharePointToolKind::GetFilesList => {
-                reject_unknown_keys(
-                    arguments,
-                    &[
-                        "folder_name",
-                        "form_name",
-                        "limit_files",
-                        "include_extensions",
-                        "skip_extensions",
-                    ],
-                )?;
-                let include = optional_pattern_list(arguments, "include_extensions")?;
-                let skip = optional_pattern_list(arguments, "skip_extensions")?;
-                let options = SharePointFileListOptions {
-                    folder_name: optional_text(arguments, "folder_name")?.map(str::to_owned),
-                    form_name: optional_text(arguments, "form_name")?.map(str::to_owned),
-                    limit: optional_positive_usize(arguments, "limit_files", 100, MAX_FILES)?,
-                    include_patterns: normalize_patterns(include.as_deref())
-                        .map_err(map_client_error_without_requirement)?,
-                    skip_patterns: normalize_patterns(skip.as_deref())
-                        .map_err(map_client_error_without_requirement)?,
-                };
-                self.client
-                    .get_files_list(options)
-                    .await
-                    .map_err(|error| self.graph_error(error))
-            }
-            SharePointToolKind::ReadDocument => self.read_document(arguments).await,
-            SharePointToolKind::UploadFile => self.upload_file(arguments).await,
-            SharePointToolKind::ReadFileFromSharingLink => {
-                self.read_file_from_sharing_link(arguments).await
-            }
-            SharePointToolKind::OneNoteGetNotebooks => {
-                reject_unknown_keys(arguments, &["select"])?;
-                let select = optional_string_list(arguments, "select")?;
-                self.client
-                    .onenote_get_notebooks(select.as_deref())
-                    .await
-                    .map_err(|error| self.graph_error(error))
-            }
-            SharePointToolKind::OneNoteGetSections => {
-                reject_unknown_keys(arguments, &["notebook_id", "select"])?;
-                let select = optional_string_list(arguments, "select")?;
-                self.client
-                    .onenote_get_sections(
-                        required_text(arguments, "notebook_id")?,
-                        select.as_deref(),
-                    )
-                    .await
-                    .map_err(|error| self.graph_error(error))
-            }
-            SharePointToolKind::OneNoteGetPages => {
-                reject_unknown_keys(arguments, &["section_id", "limit", "select"])?;
-                let select = optional_string_list(arguments, "select")?;
-                self.client
-                    .onenote_get_pages(
-                        required_text(arguments, "section_id")?,
-                        optional_positive_usize(arguments, "limit", 100, MAX_ONENOTE_PAGES)?,
-                        select.as_deref(),
-                    )
-                    .await
-                    .map_err(|error| self.graph_error(error))
-            }
-            SharePointToolKind::OneNoteGetPageContent => {
-                reject_unknown_keys(arguments, &["page_id"])?;
-                self.client
-                    .onenote_get_page_content(required_text(arguments, "page_id")?)
-                    .await
-                    .map_err(|error| self.graph_error(error))
-            }
-            SharePointToolKind::OneNoteReadPage | SharePointToolKind::OneNoteReadPageItems => {
-                self.read_page(arguments).await
-            }
-            SharePointToolKind::OneNoteCreateNotebook => {
-                reject_unknown_keys(arguments, &["display_name"])?;
-                let name = required_text(arguments, "display_name")?.trim();
-                let outcome = self
-                    .client
-                    .onenote_create_notebook(name)
-                    .await
-                    .map_err(Failure::from);
-                self.finish("create the notebook", outcome)
-            }
-            SharePointToolKind::OneNoteCreateSection => {
-                reject_unknown_keys(arguments, &["notebook_id", "display_name"])?;
-                let notebook = required_text(arguments, "notebook_id")?;
-                let name = required_text(arguments, "display_name")?.trim();
-                let outcome = self
-                    .client
-                    .onenote_create_section(notebook, name)
-                    .await
-                    .map_err(Failure::from);
-                self.finish("create the section", outcome)
-            }
-            SharePointToolKind::OneNoteCreatePage => {
-                reject_unknown_keys(arguments, &["section_id", "html_content"])?;
-                let section = required_text(arguments, "section_id")?;
-                let html = required_markup(arguments, "html_content", true)?;
-                let outcome = self
-                    .client
-                    .onenote_create_page(section, html)
-                    .await
-                    .map_err(Failure::from);
-                self.finish("create the page", outcome)
-            }
-            SharePointToolKind::OneNoteUpdatePage => {
-                reject_unknown_keys(arguments, &["page_id", "patch_commands"])?;
-                let page = required_text(arguments, "page_id")?;
-                let commands = patch_commands(arguments)?;
-                let outcome = self
-                    .client
-                    .onenote_update_page(page, commands)
-                    .await
-                    .map(|()| Value::String(updated_message(page, commands.len())))
-                    .map_err(Failure::from);
-                self.finish("update the page", outcome)
-            }
-            SharePointToolKind::OneNoteReplacePageContent => {
-                reject_unknown_keys(arguments, &["page_id", "html_content"])?;
-                let page = required_text(arguments, "page_id")?;
-                let html = required_markup(arguments, "html_content", false)?;
-                let commands = [json!({"target": "body", "action": "replace", "content": html})];
-                let outcome = self
-                    .client
-                    .onenote_update_page(page, &commands)
-                    .await
-                    .map(|()| Value::String(updated_message(page, 1)))
-                    .map_err(Failure::from);
-                self.finish("replace the page content", outcome)
-            }
-            SharePointToolKind::OneNoteDeletePage => {
-                reject_unknown_keys(arguments, &["page_id"])?;
-                let page = required_text(arguments, "page_id")?;
-                let outcome = self
-                    .client
-                    .onenote_delete_page(page)
-                    .await
-                    .map(|()| Value::String(format!("OneNote page '{page}' deleted successfully.")))
-                    .map_err(Failure::from);
-                self.finish("delete the page", outcome)
-            }
-            SharePointToolKind::OneNoteListAttachments => {
-                reject_unknown_keys(arguments, &["page_id"])?;
-                let page = required_text(arguments, "page_id")?;
-                let outcome = reader::list_attachments(self.client.as_ref(), page)
-                    .await
-                    .map_err(Failure::from);
-                self.finish("list the attachments", outcome)
-            }
-            SharePointToolKind::OneNoteReadAttachment => {
-                reject_unknown_keys(arguments, &["page_id", "attachment_name", "capture_images"])?;
-                let page = required_text(arguments, "page_id")?;
-                let name = required_text(arguments, "attachment_name")?;
-                lax_bool(arguments, "capture_images", true)?;
-                let outcome = reader::read_attachment(&self.client, self.host.as_ref(), page, name)
-                    .await
-                    .map(Value::String);
-                self.finish("read the attachment", outcome)
+        let outcome: adk_core::Result<Value> = async {
+            validate_argument_size(&arguments)?;
+            let arguments = arguments.as_object().ok_or_else(invalid_arguments)?;
+            match self.kind {
+                SharePointToolKind::ReadList => {
+                    reject_unknown_keys(arguments, &["list_title", "limit"])?;
+                    self.client
+                        .read_list(
+                            required_text(arguments, "list_title")?,
+                            optional_positive_usize(arguments, "limit", 1_000, 1_000)?,
+                        )
+                        .await
+                        .map_err(|error| self.graph_error(error))
+                }
+                SharePointToolKind::GetLists => {
+                    reject_unknown_keys(arguments, &[])?;
+                    self.client
+                        .get_lists()
+                        .await
+                        .map_err(|error| self.graph_error(error))
+                }
+                SharePointToolKind::GetListColumns => {
+                    reject_unknown_keys(arguments, &["list_title"])?;
+                    self.client
+                        .get_list_columns(required_text(arguments, "list_title")?)
+                        .await
+                        .map_err(|error| self.graph_error(error))
+                }
+                SharePointToolKind::CreateListItem => self.create_list_item(arguments).await,
+                SharePointToolKind::GetFilesList => {
+                    reject_unknown_keys(
+                        arguments,
+                        &[
+                            "folder_name",
+                            "form_name",
+                            "limit_files",
+                            "include_extensions",
+                            "skip_extensions",
+                        ],
+                    )?;
+                    let include = optional_pattern_list(arguments, "include_extensions")?;
+                    let skip = optional_pattern_list(arguments, "skip_extensions")?;
+                    let options = SharePointFileListOptions {
+                        folder_name: optional_text(arguments, "folder_name")?.map(str::to_owned),
+                        form_name: optional_text(arguments, "form_name")?.map(str::to_owned),
+                        limit: optional_positive_usize(arguments, "limit_files", 100, MAX_FILES)?,
+                        include_patterns: normalize_patterns(include.as_deref())
+                            .map_err(map_client_error_without_requirement)?,
+                        skip_patterns: normalize_patterns(skip.as_deref())
+                            .map_err(map_client_error_without_requirement)?,
+                    };
+                    self.client
+                        .get_files_list(options)
+                        .await
+                        .map_err(|error| self.graph_error(error))
+                }
+                SharePointToolKind::ReadDocument => self.read_document(arguments).await,
+                SharePointToolKind::UploadFile => self.upload_file(arguments).await,
+                SharePointToolKind::ReadFileFromSharingLink => {
+                    self.read_file_from_sharing_link(arguments).await
+                }
+                SharePointToolKind::OneNoteGetNotebooks => {
+                    reject_unknown_keys(arguments, &["select"])?;
+                    let select = optional_string_list(arguments, "select")?;
+                    self.client
+                        .onenote_get_notebooks(select.as_deref())
+                        .await
+                        .map_err(|error| self.graph_error(error))
+                }
+                SharePointToolKind::OneNoteGetSections => {
+                    reject_unknown_keys(arguments, &["notebook_id", "select"])?;
+                    let select = optional_string_list(arguments, "select")?;
+                    self.client
+                        .onenote_get_sections(
+                            required_text(arguments, "notebook_id")?,
+                            select.as_deref(),
+                        )
+                        .await
+                        .map_err(|error| self.graph_error(error))
+                }
+                SharePointToolKind::OneNoteGetPages => {
+                    reject_unknown_keys(arguments, &["section_id", "limit", "select"])?;
+                    let select = optional_string_list(arguments, "select")?;
+                    self.client
+                        .onenote_get_pages(
+                            required_text(arguments, "section_id")?,
+                            optional_positive_usize(arguments, "limit", 100, MAX_ONENOTE_PAGES)?,
+                            select.as_deref(),
+                        )
+                        .await
+                        .map_err(|error| self.graph_error(error))
+                }
+                SharePointToolKind::OneNoteGetPageContent => {
+                    reject_unknown_keys(arguments, &["page_id"])?;
+                    self.client
+                        .onenote_get_page_content(required_text(arguments, "page_id")?)
+                        .await
+                        .map_err(|error| self.graph_error(error))
+                }
+                SharePointToolKind::OneNoteReadPage | SharePointToolKind::OneNoteReadPageItems => {
+                    self.read_page(arguments).await
+                }
+                SharePointToolKind::OneNoteCreateNotebook => {
+                    reject_unknown_keys(arguments, &["display_name"])?;
+                    let name = required_text(arguments, "display_name")?.trim();
+                    let outcome = self
+                        .client
+                        .onenote_create_notebook(name)
+                        .await
+                        .map_err(Failure::from);
+                    self.finish("create the notebook", outcome)
+                }
+                SharePointToolKind::OneNoteCreateSection => {
+                    reject_unknown_keys(arguments, &["notebook_id", "display_name"])?;
+                    let notebook = required_text(arguments, "notebook_id")?;
+                    let name = required_text(arguments, "display_name")?.trim();
+                    let outcome = self
+                        .client
+                        .onenote_create_section(notebook, name)
+                        .await
+                        .map_err(Failure::from);
+                    self.finish("create the section", outcome)
+                }
+                SharePointToolKind::OneNoteCreatePage => {
+                    reject_unknown_keys(arguments, &["section_id", "html_content"])?;
+                    let section = required_text(arguments, "section_id")?;
+                    let html = required_markup(arguments, "html_content", true)?;
+                    let outcome = self
+                        .client
+                        .onenote_create_page(section, html)
+                        .await
+                        .map_err(Failure::from);
+                    self.finish("create the page", outcome)
+                }
+                SharePointToolKind::OneNoteUpdatePage => {
+                    reject_unknown_keys(arguments, &["page_id", "patch_commands"])?;
+                    let page = required_text(arguments, "page_id")?;
+                    let commands = patch_commands(arguments)?;
+                    let outcome = self
+                        .client
+                        .onenote_update_page(page, commands)
+                        .await
+                        .map(|()| Value::String(updated_message(page, commands.len())))
+                        .map_err(Failure::from);
+                    self.finish("update the page", outcome)
+                }
+                SharePointToolKind::OneNoteReplacePageContent => {
+                    reject_unknown_keys(arguments, &["page_id", "html_content"])?;
+                    let page = required_text(arguments, "page_id")?;
+                    let html = required_markup(arguments, "html_content", false)?;
+                    let commands =
+                        [json!({"target": "body", "action": "replace", "content": html})];
+                    let outcome = self
+                        .client
+                        .onenote_update_page(page, &commands)
+                        .await
+                        .map(|()| Value::String(updated_message(page, 1)))
+                        .map_err(Failure::from);
+                    self.finish("replace the page content", outcome)
+                }
+                SharePointToolKind::OneNoteDeletePage => {
+                    reject_unknown_keys(arguments, &["page_id"])?;
+                    let page = required_text(arguments, "page_id")?;
+                    let outcome = self
+                        .client
+                        .onenote_delete_page(page)
+                        .await
+                        .map(|()| {
+                            Value::String(format!("OneNote page '{page}' deleted successfully."))
+                        })
+                        .map_err(Failure::from);
+                    self.finish("delete the page", outcome)
+                }
+                SharePointToolKind::OneNoteListAttachments => {
+                    reject_unknown_keys(arguments, &["page_id"])?;
+                    let page = required_text(arguments, "page_id")?;
+                    let outcome = reader::list_attachments(self.client.as_ref(), page)
+                        .await
+                        .map_err(Failure::from);
+                    self.finish("list the attachments", outcome)
+                }
+                SharePointToolKind::OneNoteReadAttachment => {
+                    reject_unknown_keys(
+                        arguments,
+                        &["page_id", "attachment_name", "capture_images"],
+                    )?;
+                    let page = required_text(arguments, "page_id")?;
+                    let name = required_text(arguments, "attachment_name")?;
+                    lax_bool(arguments, "capture_images", true)?;
+                    let outcome =
+                        reader::read_attachment(&self.client, self.host.as_ref(), page, name)
+                            .await
+                            .map(Value::String);
+                    self.finish("read the attachment", outcome)
+                }
             }
         }
+        .await;
+        outcome.map_err(|error| family_visible_from(error, &self.client.redaction()))
     }
 }
 

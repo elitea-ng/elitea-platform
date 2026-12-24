@@ -12,19 +12,20 @@
  * `createStorage` puts it inside the sweep.
  */
 import { createRunStorage, type RunStorage } from '@/entities/provider-run';
+import type { ProjectId, ToolkitId } from '@elitea/client-core/ids';
 
 /** The legacy TTL, unchanged: `4 * 60 * 60 * 1000`. */
 export const GENERATION_STATE_TTL_MS = 4 * 60 * 60 * 1000;
 
-function keyFor(projectId: string | number, toolkitId: string | number): string {
+function keyFor(projectId: ProjectId, toolkitId: ToolkitId): string {
   return `deepwiki.generation.${String(projectId)}.${String(toolkitId)}`;
 }
 
 export type GenerationStorage = RunStorage;
 
 export function createGenerationStorage(
-  projectId: string | number,
-  toolkitId: string | number,
+  projectId: ProjectId,
+  toolkitId: ToolkitId,
   now: () => number = Date.now,
 ): GenerationStorage {
   // The TTL and the key are DeepWiki's; the load/save/clear with the TTL
@@ -38,8 +39,8 @@ export function createGenerationStorage(
  * `generate_wiki`.
  */
 export function createPageRegenerationStorage(
-  projectId: string | number,
-  toolkitId: string | number,
+  projectId: ProjectId,
+  toolkitId: ToolkitId,
   now: () => number = Date.now,
 ): GenerationStorage {
   return createRunStorage({

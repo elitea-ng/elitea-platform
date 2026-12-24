@@ -8,11 +8,15 @@
  *    Connector requests and Delegations awaiting review. A queue shows only
  *    when the document gives its item at `write`: a caller who can read a
  *    queue but not decide it has nothing waiting for them. The level comes
- *    from the document, never from a permission name.
+ *    from the document, never from a permission name. Open high-severity
+ *    security signals are alerts, not decisions: they show at `read`.
  *
  * Each count is the total the queue's own list route already returns; Home
  * adds no count route. A count that is loading or could not be read says so
  * and is never shown as zero: failure must not read as an empty queue.
+ *
+ * Below the cards: the line "Some pages need another role"
+ * (`./HomeMissingPages`) and "First steps" (`./HomeFirstSteps`), issue 4616.
  *
  * `./AdminConsoleOutlet` decides that the index is Home: a caller with one
  * area lands on it instead, and a caller with none sees
@@ -38,6 +42,7 @@ import Link from '@mui/material/Link';
 import Typography from '@mui/material/Typography';
 import type { Theme } from '@mui/material/styles';
 
+import { SECURITY_SIGNALS_CONSOLE } from '@/shared/config/securitySignalsConsole';
 import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
@@ -47,11 +52,14 @@ import { homeIsTheRequest } from './adminHomeRequest';
 import { ADMIN_ITEM } from './adminItemIds';
 import { BREAK_GLASS_ACTION, useConsoleActionAccess, type ConsoleActionAccess } from './breakGlassPermissions';
 import { HomeElevation, HomeEmergencyRequest, HomeOwnRequest } from './HomeBreakGlass';
+import { HomeFirstSteps } from './HomeFirstSteps';
+import { HomeMissingPages } from './HomeMissingPages';
 import { useAdminAppRequests } from './api/adminAppRequestsApi';
 import { usePendingElevationRequests } from './api/adminBreakGlassApi';
 import { useElevationReverts, useElevationReviewQueue } from './api/adminBreakGlassReviewApi';
 import { useAdminConnectorRequestCount } from './api/adminConnectorRequestsApi';
 import { useDelegationReview } from './api/adminDelegationReviewApi';
+import { useSecuritySignalAggregates } from './api/adminSecuritySignalsApi';
 
 export interface AdminHomeProps {
   /** The areas the document opens, as the navigation shows them. */
@@ -81,6 +89,12 @@ function useDelegationsCount(): QueueCount {
   return { count: query.data === undefined ? undefined : query.data.pending + query.data.stale, failed: query.isError };
 }
 
+/** The high and critical signals nobody has reviewed: the overview's own count, read once. */
+function useSecuritySignalsCount(): QueueCount {
+  const query = useSecuritySignalAggregates();
+  return { count: query.data?.open_high_severity, failed: query.isError };
+}
+
 /** The requests that wait for the caller's answer; Home reads the queue once, without the page's poll. */
 function useElevationApprovalsCount(): QueueCount {
   const query = usePendingElevationRequests(true, false);
@@ -101,6 +115,8 @@ interface QueueDefinition {
   /** The queue's own id, for its test hooks; the item id when the item has one queue. */
   readonly id: string;
   readonly itemId: string;
+  /** What the item must open at: a queue of decisions needs `write`, one of alerts only `read`. Default `write`. */
+  readonly needs?: 'read' | 'write';
   /** Whether the caller holds what the queue needs, when the item opens for more than that. */
   readonly holds?: (access: ConsoleActionAccess) => boolean;
   readonly path: string;
@@ -113,7 +129,7 @@ const QUEUES: readonly QueueDefinition[] = [
     id: 'app-requests',
     itemId: 'app-requests',
     path: '/app-requests',
-    label: () => t('pages.admin.home.queue.accessRequests', 'Access requests awaiting a decision'),
+    label: () => t('pages.admin.home.queue.accessRequests', 'App and project requests awaiting a decision'),
     useCount: useAppRequestsCount,
   },
   {
@@ -129,6 +145,14 @@ const QUEUES: readonly QueueDefinition[] = [
     path: '/delegation-review',
     label: () => t('pages.admin.home.queue.delegations', 'Delegations awaiting review'),
     useCount: useDelegationsCount,
+  },
+  {
+    id: 'security-signals',
+    itemId: 'security-signals',
+    needs: 'read',
+    path: SECURITY_SIGNALS_CONSOLE.path,
+    label: () => t('pages.admin.home.queue.securitySignals', 'Open high-severity security signals'),
+    useCount: useSecuritySignalsCount,
   },
   {
     id: 'break-glass-approvals',
@@ -156,9 +180,11 @@ const QUEUES: readonly QueueDefinition[] = [
   },
 ];
 
-/** A queue the caller can act on: its item at `write`, and what it needs held. */
+/** A queue the caller can act on: its item at the level it needs, and what it needs held. */
 function actsOn(queue: QueueDefinition, itemLevel: ConsoleItemLevel, access: ConsoleActionAccess): boolean {
-  return itemLevel(queue.itemId) === 'write' && (queue.holds?.(access) ?? true);
+  const level = itemLevel(queue.itemId);
+  const opens = queue.needs === 'read' ? level === 'read' || level === 'write' : level === 'write';
+  return opens && (queue.holds?.(access) ?? true);
 }
 
 const cardSx = (theme: Theme) => ({
@@ -269,6 +295,8 @@ export function AdminHome({ areas, itemLevel }: AdminHomeProps): ReactNode {
           <AreaCard key={area.id} area={area} />
         ))}
       </Box>
+      <HomeMissingPages areas={areas} />
+      <HomeFirstSteps itemLevel={itemLevel} />
     </DrawerPage>
   );
 }

@@ -1,7 +1,6 @@
 /**
  * REST client for the admin LLM Proxy section's **Providers** tab —
  * `/api/v2/admin/gateway/providers`.
- *
  * ## What a "global provider" is
  *
  * A platform-wide provider credential is a row in the PUBLIC project's schema
@@ -77,6 +76,7 @@ import { platformModelKeys } from './adminLlmPlatformModelsApi';
 import { unwrapBody } from '@/shared/api/unwrap';
 
 import { reasonFields, reasonHeaders, type Reasoned } from '../adminDangerousAction';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 const PROVIDERS_URL = '/admin/gateway/providers';
 
@@ -157,7 +157,7 @@ export interface LlmProviderList {
    * operator can confirm it: getting it wrong is the failure where every
    * credential is published correctly into a schema the gateway never reads.
    */
-  readonly public_project_id: number;
+  readonly public_project_id: ProjectId;
 }
 
 /**

@@ -210,6 +210,28 @@ impl JiraToolkitConfig {
         &self.credential
     }
 
+    /// The values an error sentence must never carry: the token or password,
+    /// and the value of each custom header whose name looks like a credential
+    /// (it names auth, key, token, secret, password or cookie). Other header
+    /// values, such as a tenant name, stay readable; the usual secret patterns
+    /// still apply to the whole sentence.
+    pub(super) fn redaction(&self) -> crate::toolkits::mcp_error::McpErrorRedaction {
+        let mut secrets: Vec<&str> = Vec::new();
+        match &self.credential {
+            JiraCredential::Bearer(token) | JiraCredential::Cookie(token) => {
+                secrets.push(token.as_str());
+            }
+            JiraCredential::Basic { password, .. } => secrets.push(password.as_str()),
+        }
+        secrets.extend(
+            self.custom_headers
+                .iter()
+                .filter(|(name, _)| looks_like_credential(name.as_str()))
+                .filter_map(|(_, value)| value.to_str().ok()),
+        );
+        crate::toolkits::mcp_error::McpErrorRedaction::new(secrets, "")
+    }
+
     pub(super) const fn cloud(&self) -> bool {
         self.cloud
     }
@@ -359,6 +381,13 @@ fn list_setting(
         return Err(resource_exhausted());
     }
     Ok(out)
+}
+
+/// Whether a header of this (lower-case) name carries a credential.
+fn looks_like_credential(name: &str) -> bool {
+    ["auth", "key", "token", "secret", "password", "cookie"]
+        .iter()
+        .any(|word| name.contains(word))
 }
 
 fn custom_headers(

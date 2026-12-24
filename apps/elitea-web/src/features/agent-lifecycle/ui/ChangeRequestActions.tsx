@@ -12,6 +12,7 @@ import { t } from '@/shared/i18n';
 
 import { useChangeRequestAction, type ChangeRequestActionOutcome } from '../api/governanceApi';
 import { lifecycleErrorMessage } from '../model/useEntityLifecycle';
+import type { AgentId } from '@elitea/client-core/ids';
 
 /**
  * The actions an open change request allows: approve (with a note), reject
@@ -30,7 +31,7 @@ const OVERRIDE_REASON_MAX = 200;
 
 export interface ChangeRequestActionsProps {
   readonly projectId: string;
-  readonly applicationId: number;
+  readonly applicationId: AgentId;
   readonly request: AgentChangeRequest;
 }
 

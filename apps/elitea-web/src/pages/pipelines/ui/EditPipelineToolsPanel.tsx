@@ -10,6 +10,7 @@ import type { ApplicationVersionDetail } from '@/shared/api/generated/model';
 import { ViewMode } from '@/shared/lib/enums';
 
 import type { EditPipelineVersionFieldsState } from '../lib/useEditPipelineVersionFields';
+import { wireId, type AgentId } from '@elitea/client-core/ids';
 
 /**
  * The pipeline editor's half of the TOOLS/MODULES panel — the pipelines
@@ -40,7 +41,7 @@ import type { EditPipelineVersionFieldsState } from '../lib/useEditPipelineVersi
  */
 export interface EditPipelineToolsPanelProps {
   readonly projectId: string | undefined;
-  readonly applicationId: number | undefined;
+  readonly applicationId: AgentId | undefined;
   readonly activeVersion: ApplicationVersionDetail | undefined;
   readonly versionFields: EditPipelineVersionFieldsState;
   readonly isDirty: boolean;
@@ -59,7 +60,7 @@ export function EditPipelineToolsPanel({
 
   const onToolsChanged = useCallback(() => {
     if (projectId === undefined || applicationId === undefined) return;
-    void queryClient.invalidateQueries({ queryKey: getGetApplicationQueryKey(projectId, applicationId) });
+    void queryClient.invalidateQueries({ queryKey: getGetApplicationQueryKey(projectId, wireId(applicationId)) });
   }, [queryClient, projectId, applicationId]);
 
   const onInternalToolsChange = useCallback(
@@ -75,7 +76,7 @@ export function EditPipelineToolsPanel({
   const entity = useMemo(
     () => ({
       applicationId,
-      versionId: activeVersion === undefined ? undefined : Number(activeVersion.id),
+      versionId: activeVersion === undefined ? undefined : wireId(activeVersion.id),
       versionStatus: activeVersion?.status,
       ...(typeof attachmentToolkitId === 'number' || typeof attachmentToolkitId === 'string' ? { attachmentToolkitId } : {}),
     }),

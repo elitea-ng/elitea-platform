@@ -10,6 +10,7 @@ import { log } from '@/lib/log';
 import { usePolicy } from '@/security/policy';
 import { subscribeSyncChanges } from '@/sync/appSync';
 import { useSession } from '@/state/session';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * Keeps the widget snapshot (src/features/surfaces/surfaceSnapshot.ts) in
@@ -26,7 +27,7 @@ export interface LiveCounts {
 }
 
 /** What the live turns of `projectId` add to the counts. Keys are `<projectId>:<conversation uuid>`. */
-export function liveCounts(turns: readonly [string, Pick<LiveTurn, 'turn' | 'queued' | 'settled'>][], projectId: number): LiveCounts {
+export function liveCounts(turns: readonly [string, Pick<LiveTurn, 'turn' | 'queued' | 'settled'>][], projectId: ObjectId): LiveCounts {
   let running = 0;
   const paused: string[] = [];
   const prefix = `${projectId}:`;
@@ -84,7 +85,7 @@ export function useWidgetSnapshot(): void {
   const allowTitles = usePolicy().policy.allow_system_surfaces;
   const unread = useUnseenCount(projectId).data ?? 0;
   const live = useSyncExternalStore(subscribeLiveKey, liveKey, liveKey);
-  const [stored, setStored] = useState<{ projectId: number; pending: PendingConversation[] } | null>(null);
+  const [stored, setStored] = useState<{ projectId: ObjectId; pending: PendingConversation[] } | null>(null);
   const [storeTick, setStoreTick] = useState(0);
 
   // Re-read the pending conversations after a sync, when the store opens or a live turn changes.

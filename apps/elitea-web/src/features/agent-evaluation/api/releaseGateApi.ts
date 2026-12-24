@@ -5,6 +5,7 @@ import type { ReleaseGateSuite, ReleaseGateSuiteList, ReleaseGateSuiteRequest } 
 import { EliteaApiError } from '@/shared/api/generated/mutator';
 import { unwrapBody } from '@/shared/api/unwrap';
 import { t } from '@/shared/i18n';
+import { wireId, type AgentId } from '@elitea/client-core/ids';
 
 /**
  * The release gate suites of an agent (ADR-0040 decision 4): which of its
@@ -14,20 +15,20 @@ import { t } from '@/shared/i18n';
 
 const KEY = ['agent-evaluation', 'release-gate-suites'] as const;
 
-export function useReleaseGateSuites(projectId: string | undefined, applicationId: number | undefined) {
+export function useReleaseGateSuites(projectId: string | undefined, applicationId: AgentId | undefined) {
   return useQuery({
     queryKey: [...KEY, projectId, applicationId],
     enabled: projectId !== undefined && projectId !== '' && applicationId !== undefined,
     queryFn: async () =>
-      unwrapBody(await listReleaseGateSuites(projectId ?? '', applicationId ?? 0)) as ReleaseGateSuiteList,
+      unwrapBody(await listReleaseGateSuites(projectId ?? '', wireId(applicationId ?? 0))) as ReleaseGateSuiteList,
   });
 }
 
-export function usePutReleaseGateSuite(projectId: string | undefined, applicationId: number | undefined) {
+export function usePutReleaseGateSuite(projectId: string | undefined, applicationId: AgentId | undefined) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ datasetId, body }: { readonly datasetId: number; readonly body: ReleaseGateSuiteRequest }) =>
-      unwrapBody(await putReleaseGateSuite(projectId ?? '', applicationId ?? 0, datasetId, body)) as ReleaseGateSuite,
+      unwrapBody(await putReleaseGateSuite(projectId ?? '', wireId(applicationId ?? 0), datasetId, body)) as ReleaseGateSuite,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [...KEY, projectId, applicationId] }),
   });
 }

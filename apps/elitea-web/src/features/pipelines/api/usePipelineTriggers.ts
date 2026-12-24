@@ -47,6 +47,7 @@ import {
 } from '@/shared/api/generated/applications/applications';
 import type { ThreadTargetFieldsBody } from '@/entities/thread-target';
 import type { PipelineInboundTrigger, PipelineInboundTriggerModeRequest, PipelineSchedule } from '@/shared/api/generated/model';
+import { wireId, wireIdOrNone, type ProjectId, type VersionId } from '@elitea/client-core/ids';
 
 export interface UsePipelineTriggersResult {
   /** The cron schedule, or `undefined` while the read has not answered. */
@@ -77,8 +78,8 @@ export interface UsePipelineTriggersResult {
 
 /** The scope both facilities are keyed by, resolved once for every call below. */
 interface TriggerScope {
-  readonly projectId: number;
-  readonly versionId: number;
+  readonly projectId: ProjectId;
+  readonly versionId: VersionId;
 }
 
 /**
@@ -99,20 +100,20 @@ function requireTrigger(answer: { readonly status: number; readonly data: unknow
   return body;
 }
 
-function toScope(projectId: string | undefined, versionId: number | undefined): TriggerScope | undefined {
+function toScope(projectId: string | undefined, versionId: VersionId | undefined): TriggerScope | undefined {
   if (projectId === undefined || projectId === '' || versionId === undefined) return undefined;
-  const project = Number(projectId);
-  if (!Number.isFinite(project) || !Number.isFinite(versionId)) return undefined;
+  const project = wireIdOrNone(projectId);
+  if (project === undefined) return undefined;
   return { projectId: project, versionId };
 }
 
-export function usePipelineTriggers(projectId: string | undefined, versionId: number | undefined): UsePipelineTriggersResult {
+export function usePipelineTriggers(projectId: string | undefined, versionId: VersionId | undefined): UsePipelineTriggersResult {
   const queryClient = useQueryClient();
   const scope = toScope(projectId, versionId);
   const enabled = scope !== undefined;
 
-  const scheduleQuery = useGetPipelineSchedule(scope?.projectId ?? 0, scope?.versionId ?? 0, { query: { enabled, retry: false } });
-  const webhookQuery = useGetPipelineInboundTrigger(scope?.projectId ?? 0, scope?.versionId ?? 0, { query: { enabled, retry: false } });
+  const scheduleQuery = useGetPipelineSchedule(wireId(scope?.projectId ?? 0), wireId(scope?.versionId ?? 0), { query: { enabled, retry: false } });
+  const webhookQuery = useGetPipelineInboundTrigger(wireId(scope?.projectId ?? 0), wireId(scope?.versionId ?? 0), { query: { enabled, retry: false } });
 
   const requireScope = useCallback((): TriggerScope => {
     if (scope === undefined) throw new Error('usePipelineTriggers: projectId/versionId are required to change a trigger');
@@ -122,8 +123,8 @@ export function usePipelineTriggers(projectId: string | undefined, versionId: nu
   const invalidate = useCallback(
     async (target: TriggerScope, kind: 'schedule' | 'webhook'): Promise<void> => {
       const queryKey = kind === 'schedule'
-        ? getGetPipelineScheduleQueryKey(target.projectId, target.versionId)
-        : getGetPipelineInboundTriggerQueryKey(target.projectId, target.versionId);
+        ? getGetPipelineScheduleQueryKey(wireId(target.projectId), wireId(target.versionId))
+        : getGetPipelineInboundTriggerQueryKey(wireId(target.projectId), wireId(target.versionId));
       await queryClient.invalidateQueries({ queryKey });
     },
     [queryClient],
@@ -132,7 +133,7 @@ export function usePipelineTriggers(projectId: string | undefined, versionId: nu
   const saveSchedule = useCallback(
     async (cron: string, threadTarget?: ThreadTargetFieldsBody, timezone?: string): Promise<void> => {
       const target = requireScope();
-      await savePipelineSchedule(target.projectId, target.versionId, {
+      await savePipelineSchedule(wireId(target.projectId), wireId(target.versionId), {
         cron,
         active: true,
         ...(timezone === undefined ? {} : { timezone }),
@@ -146,7 +147,7 @@ export function usePipelineTriggers(projectId: string | undefined, versionId: nu
   const removeSchedule = useCallback(
     async (): Promise<void> => {
       const target = requireScope();
-      await deletePipelineSchedule(target.projectId, target.versionId);
+      await deletePipelineSchedule(wireId(target.projectId), wireId(target.versionId));
       await invalidate(target, 'schedule');
     },
     [requireScope, invalidate],
@@ -155,7 +156,7 @@ export function usePipelineTriggers(projectId: string | undefined, versionId: nu
   const rotateWebhook = useCallback(
     async (mode?: PipelineInboundTriggerModeRequest): Promise<PipelineInboundTrigger> => {
       const target = requireScope();
-      const answer = await rotatePipelineInboundTrigger(target.projectId, target.versionId, mode);
+      const answer = await rotatePipelineInboundTrigger(wireId(target.projectId), wireId(target.versionId), mode);
       await invalidate(target, 'webhook');
       return requireTrigger(answer);
     },
@@ -165,7 +166,7 @@ export function usePipelineTriggers(projectId: string | undefined, versionId: nu
   const revealWebhook = useCallback(
     async (): Promise<PipelineInboundTrigger> => {
       const target = requireScope();
-      const answer = await revealPipelineInboundTrigger(target.projectId, target.versionId);
+      const answer = await revealPipelineInboundTrigger(wireId(target.projectId), wireId(target.versionId));
       return requireTrigger(answer);
     },
     [requireScope],
@@ -174,7 +175,7 @@ export function usePipelineTriggers(projectId: string | undefined, versionId: nu
   const removeWebhook = useCallback(
     async (): Promise<void> => {
       const target = requireScope();
-      await revokePipelineInboundTrigger(target.projectId, target.versionId);
+      await revokePipelineInboundTrigger(wireId(target.projectId), wireId(target.versionId));
       await invalidate(target, 'webhook');
     },
     [requireScope, invalidate],

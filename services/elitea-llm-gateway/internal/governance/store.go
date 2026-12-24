@@ -19,6 +19,7 @@ import (
 
 	"github.com/sony/gobreaker/v2"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/failmode"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/infra/nats"
 )
@@ -84,7 +85,7 @@ type BudgetDefaults interface {
 	// DefaultBudgetNano returns the ceiling in nano-USD, the soft-alert
 	// percentage, and the per-project fail-mode override. ok is false when no
 	// authored budget applies, which restores the unlimited behaviour.
-	DefaultBudgetNano(projectID int) (limitNano int64, softAlertPct int, failMode string, ok bool)
+	DefaultBudgetNano(projectID objectids.ProjectID) (limitNano int64, softAlertPct int, failMode string, ok bool)
 }
 
 // SetBudgetDefaults arms the authored fallback ceiling. It is called once from
@@ -175,7 +176,7 @@ func (g *GovernanceStore) Start(ctx context.Context) {
 // is the pre-estimated cost of the request in nano-USD (may be 0 for a pure check).
 func (g *GovernanceStore) CheckBudget(
 	ctx context.Context,
-	projectID int,
+	projectID objectids.ProjectID,
 	scope, scopeID string,
 	periodStartUnix, reqCostNano int64,
 ) (failmode.Decision, error) {
@@ -221,7 +222,7 @@ func (g *GovernanceStore) CheckBudget(
 			// PG read failed and NATS is also down ⇒ Block503 (no data).
 			if !natsUp {
 				g.log.Error("governance: snapshot read failed and NATS unavailable",
-					slog.Int("project_id", projectID),
+					slog.Int64("project_id", projectID.Int64()),
 					slog.Any("err", snapErr),
 				)
 				return failmode.Decision{
@@ -237,7 +238,7 @@ func (g *GovernanceStore) CheckBudget(
 			// so the caller (handler) can return 503 — enforcement must never
 			// be silently disabled by a transient DB failure.
 			g.log.Error("governance: snapshot read failed; failing closed to deny request",
-				slog.Int("project_id", projectID),
+				slog.Int64("project_id", projectID.Int64()),
 				slog.Any("err", snapErr),
 			)
 			return failmode.Decision{
@@ -330,14 +331,14 @@ func (g *GovernanceStore) reserve(dec failmode.Decision, key string, holds *fail
 // durable Postgres accumulator. JSON keys MUST match the scheduler consumer's
 // BudgetDelta struct exactly (services/elitea-scheduler/internal/budgetwriteback/types.go).
 type deltaPayload struct {
-	EventID      string `json:"event_id"`
-	Scope        string `json:"scope"`
-	ScopeID      string `json:"scope_id"`
-	ProjectID    int    `json:"project_id"`
-	OrgID        *int   `json:"org_id,omitempty"`
-	PeriodStart  int64  `json:"period_start"`
-	PeriodEnd    int64  `json:"period_end"`
-	DeltaNanoUSD int64  `json:"delta_nano_usd"`
+	EventID      string              `json:"event_id"`
+	Scope        string              `json:"scope"`
+	ScopeID      string              `json:"scope_id"`
+	ProjectID    objectids.ProjectID `json:"project_id"`
+	OrgID        *int                `json:"org_id,omitempty"`
+	PeriodStart  int64               `json:"period_start"`
+	PeriodEnd    int64               `json:"period_end"`
+	DeltaNanoUSD int64               `json:"delta_nano_usd"`
 	// Usage carries the request's reporting dimensions (issue #320). It is
 	// OMITTED, not zero-filled, when the caller has none to report: the
 	// consumer appends a usage-ledger row only when this object is present, so
@@ -418,7 +419,7 @@ func usageDimsFor(dims *failmode.UsageDimensions) *usageDimsPayload {
 // appended to the per-request usage ledger.
 func (g *GovernanceStore) UpdateUsage(
 	ctx context.Context,
-	projectID int,
+	projectID objectids.ProjectID,
 	scope, scopeID, eventID string,
 	costNano int64,
 	periodStartUnix, periodEndUnix int64,
@@ -504,7 +505,7 @@ func (g *GovernanceStore) UpdateUsage(
 // row stays healthy and no other replica's delta is deferred.
 func (g *GovernanceStore) persistDelta(
 	healthy bool,
-	projectID int,
+	projectID objectids.ProjectID,
 	scope, scopeID, eventID string,
 	costNano int64,
 	periodStartUnix, periodEndUnix int64,

@@ -19,6 +19,7 @@ import { BannerMessage } from '@/shared/ui/BannerMessage';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { BaseModal } from '@/shared/ui/BaseModal';
 import { CodeMirrorEditor, type CodeMirrorEditorHandle } from '@/shared/ui/CodeMirrorEditor';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** The editor fills most of the viewport: a page is long, and 60vh is what the app's other in-modal editors take. */
 const EDITOR_HEIGHT = '60vh';
@@ -27,7 +28,7 @@ const EDITOR_MIN_HEIGHT = '20rem';
 interface WikiPageEditorProps {
   readonly open: boolean;
   readonly onClose: () => void;
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly pageKey: string;
   readonly markdown: string;
   /** Called with the saved text, so the reader can show it without a refetch. */

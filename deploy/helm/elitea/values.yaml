@@ -9774,6 +9774,72 @@ sandboxImageWarmup:
   tolerations: []
   imagePullSecrets: []
 
+# Optional GKE Autopilot warm gVisor balloon and image pre-pull Deployment.
+# This does not enable Code-node execution. Images must provide /bin/sleep and
+# be pinned by registry SHA-256 digest. Default priority -10 with
+# preemptionPolicy: Never lets default-priority (0) Code Pods preempt it.
+# Only one release per namespace may enable this (Deployment and NetworkPolicy
+# names are fixed). PriorityClass.value is immutable in Kubernetes on upgrade:
+# change priorityClass.name or recreate the PriorityClass to adjust it.
+# The pod does not copy sandboxKubernetes.code: keep nodeSelector, tolerations,
+# imagePullSecrets and the image digests the same as the Code pods use, or the
+# warm node and the pre-pulled images are not the ones Code pods land on.
+# The pod can stay Pending (no gVisor node, missing RuntimeClass). Helm --wait
+# and Argo CD then keep waiting; see the Kubernetes sandboxes page.
+# Cost: replicas x (balloonResources + secondaryResources per extra image),
+# billed around the clock. The default is about 1.05 vCPU and 1.06 GiB for
+# one replica with two images.
+sandboxAutopilotWarmup:
+  enabled: false
+  replicas: 1
+  # Defaults to .Release.Namespace when empty. Must not be default, kube-*,
+  # sandboxKubernetes.executionNamespace, or sandboxKubernetes.preparation.namespace.
+  # Kubernetes NetworkPolicy rules are additive: any permissive podSelector: {}
+  # policy in .Release.Namespace or an overridden namespace unions with the
+  # deny-all policy rendered here.
+  namespace: ""
+  # Falls back to sandboxKubernetes.runtimeClass.name, else "gvisor" (DNS subdomain).
+  runtimeClassName: ""
+  # Empty is allowed on GKE Autopilot (runtimeClassName selects sandbox nodes).
+  nodeSelector: {}
+  # Maps only (key, operator, value, effect, tolerationSeconds); max 16 entries.
+  # tolerationSeconds is an integer and needs effect: NoExecute.
+  # operator: Exists requires a non-empty key and forbids value.
+  tolerations: []
+  # Up to 8 Secret names, e.g. ["reg-creds"].
+  # Merged and deduplicated with global image.pullSecrets; all referenced
+  # Secrets must exist in the warmup namespace.
+  imagePullSecrets: []
+  priorityClass:
+    create: true
+    # Defaults to elitea-sandbox-warmup-<release-namespace> (or truncated with
+    # an 8-char SHA-256 suffix when longer than 63 chars). system-* is refused.
+    # A PriorityClass is cluster-wide: one release may create it. Other
+    # releases must set create: false with the same name; uninstalling the
+    # owner deletes it.
+    # When create is false, operators must ensure the referenced PriorityClass
+    # has a negative value and preemptionPolicy: Never.
+    name: ""
+    # Strictly -1000000..-1 so default-priority (0) Code Pods always preempt it.
+    value: -10
+  # Applied as both requests and limits on container 0 (Guaranteed QoS).
+  # GKE Autopilot enforces a pod-total CPU:memory ratio between 1:1 and 1:6.5.
+  balloonResources:
+    cpu: "1000m"
+    memory: "1Gi"
+  # Applied as both requests and limits on containers 1+ (>= Autopilot 50m/52Mi min).
+  secondaryResources:
+    cpu: "50m"
+    memory: "64Mi"
+  images: []
+  # Example:
+  #   - name: python
+  #     image: "registry/runtime@sha256:<64 hex digits>"
+  #     # Optional per-image override (applied as requests == limits):
+  #     # resources:
+  #     #   cpu: "250m"
+  #     #   memory: "256Mi"
+
 # The sandbox runtime installer (ADR-0034), the elitea-sandbox-runtime chart
 # carried as a dependency (file://../elitea-sandbox-runtime; its own values go
 # here, see deploy/helm/elitea-sandbox-runtime/README.md). ON for k3s and EKS,

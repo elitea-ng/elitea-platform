@@ -13,6 +13,7 @@ import type { AgentTeam, MarketplaceTeamPublishResult } from '@/shared/api/gener
 import { EliteaApiError } from '@/shared/api/generated/mutator';
 import { unwrapBody } from '@/shared/api/unwrap';
 import { t } from '@/shared/i18n';
+import type { TeamId } from '@elitea/client-core/ids';
 
 interface UnlistedBody {
   readonly error?: unknown;
@@ -39,7 +40,7 @@ function teamPublishErrorMessage(error: unknown): string {
 }
 
 export interface PublishedTeam {
-  readonly teamId: number;
+  readonly teamId: TeamId;
   readonly listingId: string;
   readonly versionName: string;
 }

@@ -43,6 +43,7 @@ import (
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/delegationnotice"
 	dg "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/delegationgrant"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/toolkittargets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
@@ -328,6 +329,11 @@ func applyEffective(versionDetails json.RawMessage, own, effective dg.GrantSet) 
 			settings["selected_tools"] = stringList(grant.Tools.Names)
 		case len(grant.Tools.Names) > 0:
 			settings["excluded_tools"] = stringList(grant.Tools.Names)
+		}
+		// The list of allowed targets the run uses is the effective one: a
+		// toolkit never keeps a wider list than the grant approved.
+		if len(grant.Targets) > 0 {
+			settings[toolkittargets.SettingKey] = stringList(grant.Targets)
 		}
 		kept = append(kept, tool)
 	}

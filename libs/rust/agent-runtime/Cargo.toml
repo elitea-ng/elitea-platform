@@ -48,6 +48,8 @@ toolkit-delta-lake = ["dep:delta_kernel", "dep:delta_kernel_default_engine"]
 # #2648): its own small crate so that the first-party engines share the
 # bytes without linking this runtime; `untrusted` re-exports it.
 elitea-untrusted-envelope = { path = "../untrusted-envelope" }
+# The typed ids of projects, applications and skills (epic #4459, ADR-0068).
+elitea-object-ids = { path = "../object-ids" }
 # Tilde, not caret: adk breaks its API between minors. adk-agent and
 # adk-runner are patched (libs/rust/vendor/README.md): this workspace and
 # every host that links this crate apply the same [patch.crates-io], so the
@@ -121,7 +123,7 @@ hyper-util = { version = "0.1.21", default-features = false, features = ["client
 # No remote or file `$ref` resolution (the default features). Tracks the
 # latest release on its own: the vendored adk-agent still pins 0.47, so the
 # lockfile carries both copies until that vendor is re-cut.
-jsonschema = { version = "0.65.0", default-features = false }
+jsonschema = { version = "0.67.0", default-features = false }
 md-5 = "0.11.0"
 minijinja = { version = "3.1.0", default-features = false, features = ["builtins", "fuel", "serde"] }
 percent-encoding = "2.3.2"
@@ -132,7 +134,7 @@ ring = "0.17.14"
 # Named for its `auth` feature (the MCP OAuth challenge types adk-tool
 # re-exports); the code reaches it through `adk_tool::mcp::rmcp`.
 rmcp = { version = "3.8.0", default-features = false, features = ["auth"] }
-rustls = { version = "0.23.46", default-features = false, features = ["ring", "std"] }
+rustls = { version = "0.23.47", default-features = false, features = ["ring", "std"] }
 rustls-native-certs = "0.8.4"
 serde = { version = "1.0.228", features = ["derive"] }
 # `raw_value` only (context_summary walks a batch without parsing it). The

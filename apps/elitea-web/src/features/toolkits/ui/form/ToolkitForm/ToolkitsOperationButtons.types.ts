@@ -1,10 +1,11 @@
+import type { ToolkitId } from '@elitea/client-core/ids';
 /**
  * `ToolkitsOperationButtons.tsx`'s own prop types — split out purely to
  * stay under the §3.5 400-line-per-file budget.
  */
 export interface SaveToolkitPayload {
   readonly projectId: string | undefined;
-  readonly toolId: string | number | undefined;
+  readonly toolId: ToolkitId | undefined;
   readonly values: Readonly<Record<string, unknown>>;
   readonly name: string | undefined;
 }

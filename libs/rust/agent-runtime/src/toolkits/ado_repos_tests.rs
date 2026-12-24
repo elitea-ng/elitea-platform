@@ -5,7 +5,7 @@ use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
 
 use super::ado_test_support::{
-    FixtureTransport, collection, context, ok, policy, settings, status, text, tool, tools,
+    FixtureTransport, TOKEN, collection, context, ok, policy, settings, status, text, tool, tools,
 };
 use super::families::ado::client::AdoClientErrorCode;
 use super::families::ado::config::AdoConfigErrorCode;
@@ -1122,4 +1122,23 @@ async fn the_new_arguments_are_checked_and_null_means_absent() {
         &json!({"max_files":null,"offset":null,"name_filter":null,"change_types":null,"paths_only":null}),
     );
     assert!(!nulls.explicit);
+}
+
+/// The family's executor hands the toolkit credential to the error path: a
+/// sentence that holds it comes out redacted.
+#[test]
+fn the_repos_executor_redacts_its_token_from_a_sentence() {
+    use super::families::ado::toolset::AdoToolExecutor;
+    use super::families::ado_repos::tools::AdoReposToolKind;
+
+    let transport = FixtureTransport::new(|_, _| panic!("no request"));
+    let executor = repos(transport);
+    let redaction = AdoToolExecutor::<AdoReposToolKind>::redaction(&executor);
+    let sentence = super::mcp_error::family_visible_error(
+        adk_core::ErrorCategory::Unauthorized,
+        &format!("denied for {TOKEN}"),
+        &redaction,
+    );
+    assert!(!sentence.message.contains(TOKEN), "{}", sentence.message);
+    assert!(sentence.message.contains("[redacted]"));
 }

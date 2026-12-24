@@ -2,6 +2,7 @@ import { FRAME_TYPE } from '@elitea/client-core/stream';
 
 import type { AiAssistantConfigurationTypeDescriptor } from '../api/aiAssistantConfigurations';
 import type { AiAssistantLlmSettings } from '../api/aiAssistantPredict';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /**
  * Pure helpers behind `../model/useAIContentGenerationStreaming.ts`, split
@@ -77,7 +78,7 @@ export function convertSocketContent(content: unknown): string {
 export function readGenerationBlocker(
   socketId: string | undefined,
   modelName: string | undefined,
-  projectId: string | number | undefined,
+  projectId: ProjectId | undefined,
 ): string | null {
   if (!socketId) return 'Socket connection not available';
   if (!modelName) return 'No LLM model configured. Please configure a model in the pipeline settings.';

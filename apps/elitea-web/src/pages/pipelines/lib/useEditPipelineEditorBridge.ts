@@ -6,6 +6,7 @@ import type { ApplicationCreationInput } from '@/entities/application-form';
 import type { AgentLlmSettings } from '@/shared/api/agentLlmSettings';
 
 import type { EditPipelineVersionFieldsState } from './useEditPipelineVersionFields';
+import type { VersionId } from '@elitea/client-core/ids';
 
 /**
  * Bridges `EditPipeline`'s RHF form to `CreateAgentForm`'s plain `values`/
@@ -28,7 +29,7 @@ export interface EditPipelineEditorBridge {
     readonly name: string;
     readonly description: string;
     readonly version_details: {
-      readonly id: number | undefined;
+      readonly id: VersionId | undefined;
       readonly conversation_starters: readonly string[];
       readonly welcome_message: string;
       readonly variables: readonly { readonly name: string; readonly value: string }[];
@@ -43,7 +44,7 @@ export interface EditPipelineEditorBridge {
 export function useEditPipelineEditorBridge(
   form: UseFormReturn<ApplicationCreationInput>,
   versionFields: EditPipelineVersionFieldsState,
-  versionId: number | undefined,
+  versionId: VersionId | undefined,
 ): EditPipelineEditorBridge {
   const name = useWatch({ control: form.control, name: 'name' }) ?? '';
   const description = useWatch({ control: form.control, name: 'description' }) ?? '';

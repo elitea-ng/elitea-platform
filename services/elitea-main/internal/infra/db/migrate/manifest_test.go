@@ -1975,6 +1975,11 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// (ADR-0064, issue 3824): elitea_auth.admin_plan_slots, sealed and deleted with
 	// the plan payload, and the outbox of its audit rows. No permission.
 	//
+	// 415: shared/0415_inventory_refresh_sources.sql, the memory of the
+	// Inventory auto-refresh poller (issue 4213): elitea_runtime.
+	// inventory_refresh_sources and inventory_refresh_scan, empty after the
+	// migration (the default is off). No permission.
+	//
 	// 431: shared/0431_execution_platform_upgrade_cancel_reason.sql, the
 	// cancel_reason platform_upgrade of a run that the switch to GUIDs ends
 	// (ADR-0068, issue 4481), which the cancellation projection turns into

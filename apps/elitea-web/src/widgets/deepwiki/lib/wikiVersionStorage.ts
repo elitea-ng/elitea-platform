@@ -21,10 +21,11 @@
  * sweep, the same way `chatStorage.ts` and `generationStorage.ts` do.
  */
 import { createStorage } from '@/shared/lib/storage';
+import type { ProjectId, ToolkitId } from '@elitea/client-core/ids';
 
 const store = createStorage('local');
 
-function keyFor(projectId: string | number, toolkitId: string | number): string {
+function keyFor(projectId: ProjectId, toolkitId: ToolkitId): string {
   return `deepwiki.selectedWiki.${String(projectId)}.${String(toolkitId)}`;
 }
 
@@ -37,8 +38,8 @@ export interface WikiVersionStorage {
 }
 
 export function createWikiVersionStorage(
-  projectId: string | number,
-  toolkitId: string | number,
+  projectId: ProjectId,
+  toolkitId: ToolkitId,
 ): WikiVersionStorage {
   const key = keyFor(projectId, toolkitId);
   return {

@@ -9,10 +9,11 @@
  * the wizard offers no publish step at all — it never publishes on its own.
  */
 import { createContext, useContext, type ReactNode } from 'react';
+import type { AgentId, VersionId } from '@elitea/client-core/ids';
 
 export interface RequestPublishArgs {
-  readonly applicationId: number | undefined;
-  readonly versionId: number;
+  readonly applicationId: AgentId | undefined;
+  readonly versionId: VersionId;
   readonly onClose: () => void;
 }
 

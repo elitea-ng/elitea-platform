@@ -23,6 +23,7 @@ import { SourceChipList } from '@/shared/ui/source-chip';
 import { isThinkingBlock, type ChatMessage } from '@/features/wiki-chat';
 
 import { ThinkingStepsBlock } from './ThinkingStepsBlock';
+import type { ToolkitId } from '@elitea/client-core/ids';
 
 export interface WikiChatMessagesProps {
   readonly messages: readonly ChatMessage[];
@@ -36,7 +37,7 @@ export interface WikiChatMessagesProps {
    */
   readonly streamingText: string;
   /** The wiki being asked, so a cited wiki page opens in it. Without it a wiki chip is a label. */
-  readonly toolkitId?: number | string | undefined;
+  readonly toolkitId?: ToolkitId | string | undefined;
   /** The open wiki version: its repository and commit pin a code chip to the cited lines. Without it a code chip is a label. */
   readonly manifest?: WikiManifest | undefined;
 }

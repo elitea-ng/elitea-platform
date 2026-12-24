@@ -31,6 +31,7 @@ import { framesFromChatPoll, type ChatInvocationPoll } from '../lib/framesFromCh
 import { reduceChatFrames } from './reducer';
 import { capabilityOnOpen, chatHistory, failTurn, openTurn, rewindToLastQuestion, toolNameFor } from './turn';
 import { ChatFrameType, initialChatState, type ChatCapability, type ChatFrame, type ChatMessage, type ChatState } from './types';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 
 /** What the caller must supply to start one request. */
@@ -71,7 +72,7 @@ export interface WikiChatOptions {
    * The project the wiki's runs are in: the hook then follows each answer as
    * it is written (#3975). Absent: the poll alone carries it.
    */
-  readonly streamProjectId?: string | number | undefined;
+  readonly streamProjectId?: ProjectId | undefined;
 }
 
 /**

@@ -40,10 +40,15 @@ A large repository costs much model time. Scope each source to the folders you n
 - **Branch**: the branch to read. Empty uses the source toolkit's active branch, then its base branch, then `main`.
 - **Include patterns**: one glob per line. A file is read when it matches one of them. Empty reads every supported file.
 - **Exclude patterns**: one glob per line. An exclude pattern wins over an include pattern.
+- **Keep the graph up to date with the branch**: off by default. When on, the platform follows the branch and refreshes the source when it moves (see [Keep a source up to date](#keep-a-source-up-to-date)). **Minimum minutes between runs** is the least time between two automatic runs of the source: whole minutes from 15 to 1440, empty for 60.
 
 The patterns are globs: `*` also matches across folders, so `services/gateway/*.go` selects every Go file under `services/gateway`. A bare extension, such as `py`, selects every `.py` file. A pattern cannot contain a comma.
 
 The scope is saved in the Inventory toolkit's `source_configs` setting, by source toolkit id. Every ingestion of the source uses it: a run from this screen and a run that an agent starts. A saved pattern wins over the patterns that an agent passes to `run_ingestion`. An agent's branch wins over the saved branch.
+
+Each source row shows the commit and time of the last run that completed, such as "Indexed at 0123abc on 20 Dec 2026, 08:00" (the full commit is in the tooltip), or "Not indexed yet". It also says whether auto-refresh is on. The commit is the one the graph describes, not necessarily the head of the branch today.
+
+In `source_configs`, the auto-refresh setting is `auto_refresh` (only the JSON value `true` turns it on) and `min_interval_minutes` (a whole number). The refresh job also writes `auto_refresh_reason` and `auto_refresh_checked_at` into the entry, so that the row can say what it last decided. Do not edit those two.
 
 In `source_configs`, `file_patterns` and `exclude_patterns` are each one string. Separate the patterns with line breaks or commas; both work, and blank lines are ignored. This screen saves them separated by commas.
 
@@ -54,6 +59,45 @@ The tools that name a source (`run_ingestion`, `delta_update` and `remove_source
 | One service, no tests | `services/elitea-llm-gateway/*.go` | `*_test.go` |
 | Public documentation | `docs/*` | |
 | All code, no generated files | | `*/generated/*`, `*.lock`, `*/vendor/*` |
+
+## Keep a source up to date
+
+A source follows its branch only when you switch on **Keep the graph up to date with the branch** in its Scope dialog. It is off for every source, and nothing switches it on for you.
+
+When it is on, the platform polls GitHub for the branch head about every five minutes. The read is conditional, so an unchanged branch costs none of the credential's rate limit. When the head differs from the commit that the graph describes, the platform starts one incremental ingestion of that source, the same `run_ingestion` call that **Run ingestion** makes, with no full rebuild.
+
+- **Who it runs as.** The person who switched it on: whoever saves the Inventory toolkit with the switch on, or who changes what the source reads (the branch, the patterns, the interval) while it is on. The platform records that person itself when the toolkit is saved; nothing in the settings can name someone else, and a client cannot write it. The run goes through the same checks as a run that this person starts here, at every run: the person must be active, must be allowed to run Inventory in the project, and must still be able to use the source toolkit and its credential. If one of them is lost, the refresh stops and the source row says why. Nothing runs under any other identity. If a different person saves a change that decides what the source reads, that person becomes the one it runs as; a save that changes none of it keeps the earlier person. Switching the source off and on again makes the person who does it the one it runs as. A toolkit that was imported or forked starts with the switch off.
+- **A change made while the job waits stops it.** The job reads the settings, polls GitHub, and only then asks Inventory to run. What the person confirmed (the source's entry of the Inventory toolkit and where the source toolkit reads from) goes with that request, and Inventory compares it with the rows it is about to use, before it reads any credential. If an editor saved a change in between, the run is refused with the same reasons as below and nothing is started. The engine gets the source and its credential in that one request and does not ask for them again during the run, and the request names one source, so an automatic run never reads another source of the toolkit.
+- **A change to the source toolkit stops it.** When the person confirmed the source, the platform recorded where the source toolkit reads from (its type, host, credential reference, repository and branches). If that changes later, the refresh stops with a reason on the row until a person switches the source off and on again to confirm it.
+- **One run per source.** Only one ingestion of a graph runs at a time. The platform starts a refresh only when no run is going. Merges that land while a run goes, or inside the minimum interval, become one following run for the latest commit, not one run per merge. This holds with several servers: a source is polled and admitted by one of them at a time, and a server that stops in the middle gives the source back. A run that holds the graph for more than 12 hours is shown on the row as stuck; the source goes on by itself when the graph is free.
+- **The first build is yours.** A source that was never ingested is not started automatically. Run it once yourself, with its estimate and confirmation. Later runs follow the branch.
+- **Large runs are not forced.** The platform never confirms a run. A refresh above the deployment's confirmation threshold is refused by the engine and shown on the row; run the ingestion yourself and confirm it, or narrow the scope. It is not tried again for that commit.
+- **A failed run** is tried again after the minimum interval, at most three times for one commit. A new commit starts again. Switching the source off and on does not reset the minimum interval or the count.
+- **Only GitHub sources** can follow a branch. The repository host must be allowed by the Inventory git allowlist, `ELITEA_INVENTORY_GIT_ALLOWLIST`, the same list that a run from this screen is checked against. It is checked first, before the credential is read, and an empty list refuses every host. The poller's own egress allowlist (`ELITEA_EXTERNAL_CONDITION_EGRESS_ALLOWLIST`, shared with waits for CI) is checked second. A GitHub App source needs the App to have read access to repository contents.
+- **Capacity.** One project follows at most 20 sources; a pass takes one source of each project before a second of any, so one project cannot hold up the others. A pass works on at most 16 sources a minute and a source is polled every five minutes, so one deployment follows about 80 sources at that rate.
+
+The row shows the commit and time of the last completed run, whether the switch is on, what the job last decided, and when it last checked. A decision that was not renewed for 90 minutes is not shown as the present: the row says when it last checked and that automatic refresh may be paused.
+
+| The row says | Meaning and what to do |
+|---|---|
+| Up to date with the branch | The graph describes the head of the branch. |
+| A run is in progress | A run holds the graph. The branch is checked after it. |
+| The branch moved; a refresh run was started | A run was admitted. |
+| Refresh waits for a first run | The source was never ingested. Run it once. |
+| Refresh is waiting for a person | Nobody has confirmed the source since it last changed. Switch it on again and save. |
+| Refresh stopped: the source toolkit now reads from somewhere else | Check the source toolkit, then switch refresh off and on again. |
+| Refresh refused: the person who switched it on can no longer run Inventory | Restore the person's access, or switch it on again as someone who can. |
+| Refresh refused: the source credential cannot be used by the person | Share the credential with that person or choose another source toolkit. |
+| Refresh refused: this deployment may not read from the repository host | Ask an operator to add the host to the Inventory git allowlist. |
+| Refresh stopped: this run is above the size that needs your confirmation | Run it yourself and confirm, or narrow the scope. |
+| Refresh stopped: the last runs for this commit failed | It tries again when the branch moves. The row does not show the run's error: run the ingestion yourself to see it. |
+| Refresh refused: the branch could not be read | The credential cannot read the branch. |
+| A run has held the graph for far longer than a run takes | Ask an operator to check the Inventory engine. |
+| Last checked ... automatic refresh may be paused | The job has not written for 90 minutes. Ask an operator whether `inventory.refresh.poll.v1` is paused. |
+
+An operator can pause the job for the whole platform from **Admin > Schedules** (the job `inventory.refresh.poll.v1`). Each automatic run is written to the audit trail as `inventory.refresh.admitted`, with the person it ran as and that the scheduler started it.
+
+The main service counts the job's work on its metrics listener: `elitea_inventory_refresh_polls_total` (labels `outcome` and `not_modified`), `elitea_inventory_refresh_admissions_total` (label `outcome`) and `elitea_inventory_refresh_rate_limit_delays_total`. No label names a project, a repository or a person.
 
 ## Estimate before a run
 

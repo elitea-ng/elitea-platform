@@ -16,6 +16,7 @@ import { t } from '@/shared/i18n';
 
 import type { ShellAction } from '../lib/shellActions';
 import { useDesktopLayout } from './desktopLayout.store';
+import { wireIdOrNone } from '@elitea/client-core/ids';
 
 export const WORKSPACE_LIST_KEY = ['workspace', 'list'] as const;
 
@@ -44,8 +45,8 @@ export function useShellActions(projectId?: string): (action: ShellAction) => vo
   /** A folder with no project joins the sidebar's; one that has a project keeps it. */
   const adopt = useCallback(
     async (workspace: Pick<Workspace, 'id' | 'project_id'> | undefined): Promise<void> => {
-      const target = Number(projectId);
-      if (workspace === undefined || workspace.project_id !== null || ipc === undefined || projectId === undefined || !Number.isInteger(target)) return;
+      const target = wireIdOrNone(projectId);
+      if (workspace === undefined || workspace.project_id !== null || ipc === undefined || target === undefined) return;
       await ipc.bindProject(workspace.id, target).catch(() => undefined);
     },
     [ipc, projectId],

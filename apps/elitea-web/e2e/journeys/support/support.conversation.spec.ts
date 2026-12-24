@@ -159,7 +159,6 @@ test.describe('a support turn, end to end', () => {
    * measured trap `support.spec.ts` records).
    */
   async function sendAndWait(
-    page: Page,
     chatWindow: ReturnType<Page['locator']>,
     text: string,
     options: { readonly expectedBubbles?: number; readonly timeout?: number } = {},
@@ -230,7 +229,7 @@ test.describe('a support turn, end to end', () => {
     });
 
     const chatWindow = await openWidget(page);
-    await sendAndWait(page, chatWindow, `${AUTOTEST_PREFIX}request shape ${RUN_ID}`);
+    await sendAndWait(chatWindow, `${AUTOTEST_PREFIX}request shape ${RUN_ID}`);
 
     expect(
       bodies.map((entry) => entry.url).join('\n'),
@@ -313,7 +312,7 @@ test.describe('a support turn, end to end', () => {
     await expect(userBubbles).toHaveCount(1);
     // Enter and a click while locked must produce NOTHING — no second user
     // bubble, no second turn.
-    await input.press('Enter', { force: true }).catch(() => {});
+    await input.press('Enter').catch(() => {});
     await send.click({ force: true }).catch(() => {});
     await expect(userBubbles, 'a locked composer must not be able to send a second message').toHaveCount(1);
 
@@ -348,7 +347,7 @@ test.describe('a support turn, end to end', () => {
 
     const chatWindow = await openWidget(page);
     const payload = `${AUTOTEST_PREFIX}<script>alert('XSS')</script> <b>bold</b> <img src=x onerror=alert(1)> Hello <World> & "Test" 🎉`;
-    await sendAndWait(page, chatWindow, payload);
+    await sendAndWait(chatWindow, payload);
 
     // The user's own bubble shows what they typed, character for character.
     const userBubble = chatWindow.locator('.elitea-assistant-message--user').last();
@@ -379,7 +378,6 @@ test.describe('a support turn, end to end', () => {
     const chatWindow = await openWidget(page);
     const marker = `${AUTOTEST_PREFIX}md${RUN_ID}`;
     await sendAndWait(
-      page,
       chatWindow,
       `${marker} **bold text** and \`inline_code\` and a list:\n\n- first item\n- second item`,
     );
@@ -420,7 +418,7 @@ test.describe('a support turn, end to end', () => {
 
     const question = `${AUTOTEST_PREFIX}please review this file ${RUN_ID}`;
     const created = armConversationCreated(page);
-    await sendAndWait(page, chatWindow, question, { timeout: 240_000 });
+    await sendAndWait(chatWindow, question, { timeout: 240_000 });
     const conversationUuid = await created;
     expect(conversationUuid, 'the widget must create a conversation before it can start a turn').toBeTruthy();
 
@@ -464,7 +462,7 @@ test.describe('a support turn, end to end', () => {
     await clearMockLlmJournal(page);
 
     let chatWindow = await openWidget(page);
-    await sendAndWait(page, chatWindow, `${AUTOTEST_PREFIX}who are you A ${RUN_ID}`);
+    await sendAndWait(chatWindow, `${AUTOTEST_PREFIX}who are you A ${RUN_ID}`);
 
     const afterA = await readMockLlmJournal(page);
     expect(
@@ -486,7 +484,7 @@ test.describe('a support turn, end to end', () => {
     await clearMockLlmJournal(page);
 
     chatWindow = await openWidget(page);
-    await sendAndWait(page, chatWindow, `${AUTOTEST_PREFIX}who are you B ${RUN_ID}`);
+    await sendAndWait(chatWindow, `${AUTOTEST_PREFIX}who are you B ${RUN_ID}`);
 
     const afterB = await readMockLlmJournal(page);
     expect(
@@ -520,7 +518,7 @@ test.describe('a support turn, end to end', () => {
 
     const chatWindow = await openWidget(page);
     const created = armConversationCreated(page);
-    await sendAndWait(page, chatWindow, `${AUTOTEST_PREFIX}first question ${RUN_ID}`);
+    await sendAndWait(chatWindow, `${AUTOTEST_PREFIX}first question ${RUN_ID}`);
     const conversationUuid = await created;
     expect(conversationUuid).toBeTruthy();
 
@@ -544,7 +542,7 @@ test.describe('a support turn, end to end', () => {
 
     // The SECOND message of the SAME conversation: three assistant bubbles
     // now (welcome, first answer, second answer).
-    await sendAndWait(page, chatWindow, `${AUTOTEST_PREFIX}second question ${RUN_ID}`, {
+    await sendAndWait(chatWindow, `${AUTOTEST_PREFIX}second question ${RUN_ID}`, {
       expectedBubbles: 3,
     });
     const answer = chatWindow.locator('.elitea-assistant-message--assistant').last();

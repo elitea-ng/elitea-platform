@@ -17,6 +17,7 @@
  * component.
  */
 import { eliteaFetch } from '@/shared/api/generated/mutator';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** One person with the canvas open. The server's field names are the reference's. */
 export interface CanvasPresenceEditorWire {
@@ -50,7 +51,7 @@ export type CanvasPresenceState = 'editing' | 'viewing' | 'left';
  * which is exactly the reference's behaviour, and the thing this fixes.
  */
 export async function sendCanvasPresence(
-  projectId: string | number,
+  projectId: ProjectId,
   canvasId: string,
   state: CanvasPresenceState,
   options: { readonly signal?: AbortSignal; readonly keepalive?: boolean } = {},

@@ -171,6 +171,24 @@ The size of the repository's file tree is not itself a limit. GitHub's answer is
 
 A tool answer that is over a limit and cannot be cut (a diff, a file over 1 MB) is reported as too large, with code `github.response.resource_exhausted`, not as invalid arguments, so the agent asks for less instead of repeating the call. Diffs, files and pages are limited by what one call asks for (one file, one page, one comparison), not by the size of the repository.
 
+## Naming another repository in a call
+
+These tools take an optional **repo_name** (`owner/repo`): **Get issue**, **Get issues**, **Grep file**, **List branches in repo**, **List open pull requests**, **Read file**, **Read multiple files**, **Search issues** and the pull request, commit, workflow and CI tools. Leave it empty to use the toolkit's repository. The rules above for a GitHub App apply to each call.
+
+When **Read file**, **Grep file** or **Read multiple files** name another repository and no **branch**, they read that repository's default branch. The toolkit's active branch belongs to the toolkit's own repository, so it is not used there.
+
+Some tools do not take it yet: the file listings, the branch tools that change the active branch, and **Search code** (put `repo:owner/name` in its query instead). **Get workflow logs** returns the run, its jobs and steps, and each job's `logs_url`; it does not download the log text. The SDK's `generic_github_api_call`, which runs any method of the Python GitHub library, is not available in Elitea: the named tools cover the same work.
+
+## Limit the toolkit to some repositories
+
+In the setting **Allowed Targets**, list the repositories the toolkit may use, each as `owner/name`. Write `owner/*` to allow every repository of one owner. Leave the list empty for no limit: the toolkit then reaches every repository its credential reaches.
+
+When the list is not empty, the toolkit's own **Repository** must be on it, or the toolkit is not saved. A call that names another repository is refused with the code `toolkit.target_not_allowed`. The answer names the toolkit's default repository and the list, so the agent can choose again. A call that names no repository, on a toolkit that has a list and no repository of its own, is refused with `toolkit.target_required`. These checks cover the **repo_name** of each tool, the **board_repo** and **issue_repo** of the project tools and the **repository** of **Wait for CI**. A search that names a scope in its query with `repo:`, `org:` or `user:` is checked too: `repo:` must be on the list, and `org:` or `user:` needs an `owner/*` entry. A scope the list does not cover, or one the toolkit cannot read, is refused. A repository is compared as written, so use the `owner/name` form in a call.
+
+The list does not change what the credential can do. It limits where this toolkit sends calls. A toolkit with no list works as it did before.
+
+When an agent that has this toolkit is attached to another agent, the list is part of what the attachment approves. If the list grows or is cleared later, the approval must be given again, and until then the agent that is called uses only the targets that were approved.
+
 ## Finding workflow runs
 
 **Get workflow runs** lists recent GitHub Actions runs, newest first (10 by default, at most 100). Give a **workflow_id** (a workflow ID or its file name such as `build.yml`) to list one workflow's runs, and filter by **branch**, **status** (`queued`, `in_progress`, `completed`, or a conclusion such as `failure`) and **event** (`push`, `pull_request`, `schedule`, ...). Name another repository with **repo_name**. Each run carries its ID, workflow, run number, event, status, conclusion, times, branch, commit and URL; pass the run ID to **Get workflow status** or **Get workflow logs**.

@@ -19,6 +19,7 @@ use super::families::gitlab::client::{
 };
 use super::families::gitlab::config::{GitLabConfigErrorCode, GitLabToolkitConfig};
 use super::families::gitlab::tools::{GitLabToolsetErrorCode, test_build_with_api, test_catalog};
+use super::families::gitlab_changes::ChangeOptions;
 use super::families::gitlab_org::client::{
     GitLabOrgClientError, GitLabOrgHttpResponse, GitLabOrgTransport,
 };
@@ -939,7 +940,10 @@ async fn merge_request_diffs_and_inline_comments_follow_the_sdk() {
         ok(changes),
     ]);
     let diff = client
-        .execute(GitLabOperation::GetPrChanges { pr_number: 7 })
+        .execute(GitLabOperation::GetPrChanges {
+            pr_number: 7,
+            options: ChangeOptions::default(),
+        })
         .await
         .expect("changes");
     assert_eq!(
@@ -1430,4 +1434,214 @@ async fn the_new_tools_take_the_sdk_arguments_and_defaults() {
             .expect("schema")["required"],
         json!(["pr_number"])
     );
+}
+
+fn changed_file(path: &str, diff: &str) -> Value {
+    json!({"old_path": path, "new_path": path, "diff": diff,
+        "new_file": false, "renamed_file": false, "deleted_file": false})
+}
+
+fn merge_request_fixture() -> Value {
+    json!({"iid": 7, "title": "Big", "description": "d",
+        "diff_refs": {"base_sha": "b", "head_sha": "h", "start_sha": "s"}})
+}
+
+async fn changes_text(
+    responses: impl IntoIterator<Item = GitLabOrgHttpResponse>,
+    options: ChangeOptions,
+) -> (String, Vec<String>) {
+    let (client, transport) = client(responses);
+    let answer = client
+        .execute(GitLabOperation::GetPrChanges {
+            pr_number: 7,
+            options,
+        })
+        .await
+        .expect("changes");
+    let urls = transport
+        .requests
+        .lock()
+        .expect("requests")
+        .iter()
+        .map(|request| request.url.clone())
+        .collect();
+    (text(&answer).to_owned(), urls)
+}
+
+#[tokio::test]
+async fn an_overflowing_merge_request_is_read_page_by_page_and_says_so() {
+    let first =
+        json!({"changes": [changed_file("a.rs", "@@ -1 +1 @@\n-a\n+b\n")], "overflow": true});
+    let page_one = json!([
+        changed_file("a.rs", "@@ -1 +1 @@\n-a\n+b\n"),
+        changed_file("b.rs", "@@ -1 +1 @@\n-c\n+d\n")
+    ]);
+    let page_two = json!([changed_file("c.rs", "@@ -1 +1 @@\n-e\n+f\n")]);
+    let (answer, urls) = changes_text(
+        [
+            ok(merge_request_fixture()),
+            ok(first),
+            GitLabOrgHttpResponse::fixture(StatusCode::OK, Some(page_one), Some("2")),
+            ok(page_two),
+        ],
+        ChangeOptions::default(),
+    )
+    .await;
+    assert!(answer.starts_with(
+        "title: Big\ndescription: d\n\nnote: files: 3 changed, 3 match; returned 3 from offset 0\n"
+    ));
+    assert!(answer.contains("page by page"));
+    for path in ["a.rs", "b.rs", "c.rs"] {
+        assert!(
+            answer.contains(&format!("diff --git a/{path} b/{path}\n")),
+            "{path}"
+        );
+    }
+    assert_eq!(
+        urls,
+        [
+            format!("{PROJECT}/merge_requests/7"),
+            format!("{PROJECT}/merge_requests/7/changes"),
+            format!("{PROJECT}/merge_requests/7/diffs?per_page=100&page=1"),
+            format!("{PROJECT}/merge_requests/7/diffs?per_page=100&page=2"),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn an_overflow_whose_pages_cannot_be_read_is_reported_incomplete() {
+    let first =
+        json!({"changes": [changed_file("a.rs", "@@ -1 +1 @@\n-a\n+b\n")], "overflow": true});
+    let (answer, _) = changes_text(
+        [
+            ok(merge_request_fixture()),
+            ok(first),
+            status(StatusCode::NOT_FOUND),
+        ],
+        ChangeOptions::default(),
+    )
+    .await;
+    assert!(answer.contains("INCOMPLETE: GitLab left files out of its answer (overflow)"));
+    assert!(answer.contains("only the 1 files of the first answer are known"));
+    assert!(answer.contains("diff --git a/a.rs b/a.rs\n"));
+}
+
+#[tokio::test]
+async fn a_merge_request_that_fits_reads_as_before_with_no_note() {
+    let changes =
+        json!({"changes": [changed_file("a.rs", "@@ -1 +1 @@\n-a\n+b\n")], "overflow": false});
+    let (answer, urls) = changes_text(
+        [ok(merge_request_fixture()), ok(changes)],
+        ChangeOptions::default(),
+    )
+    .await;
+    assert_eq!(
+        answer,
+        "title: Big\ndescription: d\n\ndiff --git a/a.rs b/a.rs\n@@ -1 +1 @@\n-a\n+b\n\n"
+    );
+    assert_eq!(urls.len(), 2);
+}
+
+#[tokio::test]
+async fn options_filter_window_and_list_paths_only() {
+    let files: Vec<Value> = ["src/a.rs", "src/b.rs", "docs/c.md"]
+        .iter()
+        .map(|path| changed_file(path, "@@ -1 +1 @@\n-a\n+b\n"))
+        .collect();
+    let changes = json!({"changes": files});
+    let (answer, _) = changes_text(
+        [ok(merge_request_fixture()), ok(changes.clone())],
+        ChangeOptions {
+            explicit: true,
+            paths_only: true,
+            name_filter: Some("SRC/".to_owned()),
+            max_files: Some(1),
+            ..ChangeOptions::default()
+        },
+    )
+    .await;
+    assert!(answer.contains("note: files: 3 changed, 2 match; returned 1 from offset 0\n"));
+    assert!(answer.contains("Showing files 1-1 of 2. Call again with offset=1 for the next part."));
+    assert!(answer.ends_with("src/a.rs (edit)\n"));
+    assert!(!answer.contains("diff --git"));
+
+    let (second, _) = changes_text(
+        [ok(merge_request_fixture()), ok(changes)],
+        ChangeOptions {
+            explicit: true,
+            paths_only: true,
+            name_filter: Some("src/".to_owned()),
+            max_files: Some(1),
+            offset: 1,
+            ..ChangeOptions::default()
+        },
+    )
+    .await;
+    assert!(second.ends_with("src/b.rs (edit)\n"));
+    assert!(!second.contains("Call again"));
+}
+
+#[tokio::test]
+async fn change_types_pick_added_and_deleted_files_and_left_out_diffs_are_named() {
+    let mut added = changed_file("new.rs", "@@ -0,0 +1 @@\n+x\n");
+    added["new_file"] = json!(true);
+    let mut deleted = changed_file("gone.rs", "@@ -1 +0,0 @@\n-x\n");
+    deleted["deleted_file"] = json!(true);
+    let mut huge = changed_file("huge.rs", "");
+    huge["too_large"] = json!(true);
+    let changes = json!({"changes": [added, deleted, huge]});
+    let (answer, _) = changes_text(
+        [ok(merge_request_fixture()), ok(changes.clone())],
+        ChangeOptions {
+            explicit: true,
+            paths_only: true,
+            change_types: vec!["add".to_owned(), "DELETE".to_owned()],
+            ..ChangeOptions::default()
+        },
+    )
+    .await;
+    assert!(answer.contains("new.rs (add)\n"));
+    assert!(answer.contains("gone.rs (delete)\n"));
+    assert!(!answer.contains("huge.rs"));
+
+    let (whole, _) = changes_text(
+        [ok(merge_request_fixture()), ok(changes)],
+        ChangeOptions::default(),
+    )
+    .await;
+    assert!(whole.contains(
+        "INCOMPLETE: GitLab sent no diff text for 1 of the files below because it is too large or collapsed: huge.rs."
+    ));
+}
+
+#[tokio::test]
+async fn more_files_than_one_listing_reads_is_a_lower_bound() {
+    let first = json!({"changes": [changed_file("a.rs", "")], "overflow": true});
+    let page = |n: usize| -> Value {
+        Value::Array(
+            (0..100)
+                .map(|i| changed_file(&format!("f{n}_{i}.rs"), ""))
+                .collect(),
+        )
+    };
+    let mut responses = vec![ok(merge_request_fixture()), ok(first)];
+    for n in 1..=10 {
+        responses.push(GitLabOrgHttpResponse::fixture(
+            StatusCode::OK,
+            Some(page(n)),
+            Some((n + 1).to_string().as_str()),
+        ));
+    }
+    let (answer, _) = changes_text(
+        responses,
+        ChangeOptions {
+            explicit: true,
+            paths_only: true,
+            max_files: Some(2),
+            ..ChangeOptions::default()
+        },
+    )
+    .await;
+    assert!(answer.contains("files: at least 1000 changed, 1000 match; returned 2 from offset 0"));
+    assert!(answer.contains("INCOMPLETE: this merge request has more than 1000 changed files"));
 }

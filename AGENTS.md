@@ -273,8 +273,34 @@ and a place in `ci-gate`. `scripts/ci/check-tiering.mjs` checks this.
 from numbers to GUIDs (#4459). `scripts/ci/check-numeric-ids.mjs` fails a pull
 request that adds an integer id column without a line in
 `services/elitea-main/migrations/id_columns.json`, or a tenant schema name built
-outside `tenantschema`. It warns about a new integer-typed id of these objects.
+outside `tenantschema`, a number type for such an id in TypeScript, or `Number()`,
+`parseInt()` or arithmetic on one in the TypeScript clients (read ids with
+`parseObjectId` / `idOrNone` from `@elitea/client-core/ids`). It warns about a
+new integer-typed id of these objects in Go, Rust, proto and `v2.yaml`.
 What to do: `docs/contributing/ci.md`, "Numeric ids only shrink".
+
+**Ids of these objects have a Go type.** `libs/go/objectids` holds `ProjectID`,
+`ConversationID`, `ApplicationID`, `ApplicationVersionID`, `ToolkitID`, `SkillID`,
+`SkillVersionID` and `AgentTeamID`. A new handler parses an id once, at the edge,
+with `objectids.Parse<Type>` (`strconv.ParseInt` and `Atoi` give a bare number
+that nothing can tell from a user id), checks `Valid()` where it needs a positive
+id, and passes the typed value on. It writes `Int64()` only at a call into code
+that still takes a number, and never the conversion `ProjectID(n)`. In the handler
+packages listed in `CLOSED` (`scripts/ci/check-numeric-ids.mjs`) a plain integer id
+fails the pull request wherever it stands; the package comment of `objectids`
+says what the types guarantee.
+
+**Ids of these objects have a Rust type too.** `libs/rust/object-ids` (crate
+`elitea-object-ids`) holds `ProjectId`, `ConversationId`, `ApplicationId`,
+`ApplicationVersionId`, `ToolkitId`, `SkillId`, `SkillVersionId` and `AgentTeamId`:
+one newtype over the number used today, `serde(transparent)`, `Display` and
+`FromStr` as the number, `Copy`, `Ord`, `Hash`. Build one with `from_i64` (or
+`str::parse` or `parse_i32` for text), read the number with `as_i64` only where code or a
+wire format still takes one, check `is_valid()` where a positive id is needed, and
+never write a bare `i64`/`u64` for such an id. The crates in `CLOSED_RUST`
+(`scripts/ci/check-numeric-ids.mjs`) fail the pull request on any plain id; `rust`
+is blocking elsewhere for growth. User ids, message ids and bucket ids stay
+numbers.
 
 **Upgrade notes are one file per change.** A change that needs an operator to
 act on upgrade adds `docs/upgrading/YYYY-MM-DD-<issue>-<slug>.md`

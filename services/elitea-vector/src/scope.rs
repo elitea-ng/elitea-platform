@@ -14,6 +14,7 @@
 //! filter is checked like the top-level one, and the whole tree is bounded
 //! ([`MAX_DEPTH`] levels, [`MAX_TOTAL_CONDITIONS`] conditions).
 
+use elitea_object_ids::{ProjectId, ToolkitId};
 use qdrant_client::qdrant::{Condition, Filter, Range};
 use tonic::Status;
 
@@ -41,7 +42,7 @@ pub struct Scope {
 impl Scope {
     /// The whole of one project.
     #[must_use]
-    pub fn project(project_id: i64) -> Self {
+    pub fn project(project_id: ProjectId) -> Self {
         Self {
             conditions: vec![Condition::matches(key::PROJECT_ID, project_id.to_string())],
         }
@@ -133,7 +134,7 @@ impl Scope {
 
     /// Narrows to one memory toolkit's points.
     #[must_use]
-    pub fn toolkit(mut self, toolkit_id: i64) -> Self {
+    pub fn toolkit(mut self, toolkit_id: ToolkitId) -> Self {
         self.conditions
             .push(Condition::matches(key::TOOLKIT_ID, toolkit_id.to_string()));
         self
@@ -188,7 +189,7 @@ impl Scope {
 /// `INVALID_ARGUMENT` for a missing source, a bad or missing namespace id, a
 /// bad generation, or bad active generations.
 pub fn read_scope(
-    project_id: i64,
+    project_id: ProjectId,
     scope: &pb::Scope,
     require_namespace: bool,
 ) -> Result<Scope, Status> {
@@ -405,6 +406,8 @@ mod tests {
     use super::*;
     use qdrant_client::qdrant::condition::ConditionOneOf;
 
+    const P7: ProjectId = ProjectId::from_i64(7);
+
     fn keyword(key: &str, value: &str) -> pb::Condition {
         pb::Condition {
             key: key.to_owned(),
@@ -447,7 +450,7 @@ mod tests {
             ..pb::Filter::default()
         }))
         .expect("valid");
-        let filter = Scope::project(7).source("deepwiki").filter(narrowing);
+        let filter = Scope::project(P7).source("deepwiki").filter(narrowing);
         assert!(filter.should.is_empty() && filter.must_not.is_empty());
         assert_eq!(filter.must.len(), 3);
         let Some(ConditionOneOf::Field(first)) = &filter.must[0].condition_one_of else {
@@ -466,18 +469,18 @@ mod tests {
             source: pb::Source::ToolkitIndex as i32,
             ..pb::Scope::default()
         };
-        assert!(read_scope(7, &scope, true).is_err());
-        assert!(read_scope(7, &scope, false).is_ok());
+        assert!(read_scope(P7, &scope, true).is_err());
+        assert!(read_scope(P7, &scope, false).is_ok());
         let bad = pb::Scope {
             namespace_ids: vec!["nope".to_owned()],
             ..scope.clone()
         };
-        assert!(read_scope(7, &bad, false).is_err());
+        assert!(read_scope(P7, &bad, false).is_err());
         let too_many = pb::Scope {
             namespace_ids: vec!["0b0f8c1e-6c1a-4d8e-9b1a-2f6d1c3e4a5b".to_owned(); 65],
             ..scope
         };
-        assert!(read_scope(7, &too_many, false).is_err());
+        assert!(read_scope(P7, &too_many, false).is_err());
     }
 
     fn nest(filter: pb::Filter) -> pb::Condition {
@@ -616,7 +619,7 @@ mod tests {
             }],
             ..pb::Scope::default()
         };
-        let filter = read_scope(7, &scope, true).expect("valid").filter(None);
+        let filter = read_scope(P7, &scope, true).expect("valid").filter(None);
         // project, source, then one "either" group over the namespaces.
         assert_eq!(filter.must.len(), 3);
         let Some(ConditionOneOf::Filter(either)) = &filter.must[2].condition_one_of else {
@@ -658,7 +661,7 @@ mod tests {
                 ..scope.clone()
             },
         ] {
-            assert!(read_scope(7, &bad, true).is_err(), "{bad:?}");
+            assert!(read_scope(P7, &bad, true).is_err(), "{bad:?}");
         }
     }
 }

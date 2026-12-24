@@ -44,6 +44,7 @@ import type {
   MandateCreate,
 } from '@/shared/api/generated/model';
 import { unwrapList } from '@/shared/api/unwrap';
+import { wireId, type AgentId, type ProjectId } from '@elitea/client-core/ids';
 
 export type {
   AgentIdentityBinding,
@@ -65,7 +66,7 @@ export type GovernanceAction = 'approve' | 'suspend' | 'revoke' | 'repin';
 
 /** The project and state a list is narrowed to; an empty state is every state. */
 export interface GovernanceFilter {
-  readonly projectId: number | undefined;
+  readonly projectId: ProjectId | undefined;
   readonly state: string;
 }
 
@@ -87,8 +88,8 @@ function stateParam(state: string): { state?: string } {
   return state === '' ? {} : { state };
 }
 
-function projectParam(projectId: number | undefined): { tenant_project_id?: number } {
-  return projectId === undefined ? {} : { tenant_project_id: projectId };
+function projectParam(projectId: ProjectId | undefined) {
+  return projectId === undefined ? {} : { tenant_project_id: wireId(projectId) };
 }
 
 /**
@@ -143,7 +144,7 @@ export function useAgentIdentityAction() {
 }
 
 /** The external identities of one agent, for the create form. */
-export function useExternalIdentityChoices(projectId: number | undefined, applicationId: number | undefined) {
+export function useExternalIdentityChoices(projectId: ProjectId | undefined, applicationId: AgentId | undefined) {
   return useQuery({
     queryKey: [...KEY, 'external', projectId ?? 0, applicationId ?? 0],
     enabled: projectId !== undefined && applicationId !== undefined,
@@ -151,7 +152,7 @@ export function useExternalIdentityChoices(projectId: number | undefined, applic
       unwrapList(
         await listExternalAgentIdentities({
           ...projectParam(projectId),
-          ...(applicationId === undefined ? {} : { application_id: applicationId }),
+          ...(applicationId === undefined ? {} : { application_id: wireId(applicationId) }),
           limit: GOVERNANCE_LIST_LIMIT,
         }),
         'listExternalAgentIdentities',
@@ -177,7 +178,7 @@ export function useCredentialGrants(filter: GovernanceFilter) {
 export function useProposeCredentialGrant() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ projectId, body }: { readonly projectId: number; readonly body: CredentialUseGrantCreate }) =>
+    mutationFn: ({ projectId, body }: { readonly projectId: ProjectId; readonly body: CredentialUseGrantCreate }) =>
       proposeCredentialUseGrant(String(projectId), body),
     onSettled: () => refresh(queryClient),
   });
@@ -209,12 +210,12 @@ export type CredentialReferenceChoice = Pick<
  * credential is stored (its locator) is dropped here, so it never reaches the
  * query cache.
  */
-export function useCredentialReferenceChoices(projectId: number) {
+export function useCredentialReferenceChoices(projectId: ProjectId) {
   return useQuery({
     queryKey: [...KEY, 'references', projectId],
     queryFn: async (): Promise<CredentialReferenceChoice[]> =>
       unwrapList<CredentialReference>(
-        await listCredentialReferences({ project_id: projectId, limit: GOVERNANCE_LIST_LIMIT }),
+        await listCredentialReferences({ project_id: wireId(projectId), limit: GOVERNANCE_LIST_LIMIT }),
         'listCredentialReferences',
       ).map(({ id, provider_type, target_identity, target_binding_id, state }) => ({
         id,

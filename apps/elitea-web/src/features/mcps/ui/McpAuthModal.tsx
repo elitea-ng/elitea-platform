@@ -40,6 +40,7 @@ import { isPrebuildMcpType, getSavedCredentials } from '../lib/storage';
 import type { McpAuthMetadata } from '../lib/types';
 
 import { OAuthFormFields } from './OAuthFormFields';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 export interface McpAuthModalProps {
   authorizationReferenceOnly?: boolean | undefined;
@@ -50,7 +51,7 @@ export interface McpAuthModalProps {
   formClientId?: string | undefined;
   formClientSecret?: string | undefined;
   formScopes?: string | readonly string[] | undefined;
-  projectId?: string | number | undefined;
+  projectId?: ProjectId | undefined;
   toolkitId?: string | undefined;
   toolkitType?: string | undefined;
   /** Overrides the dialog title (e.g. "Configuration OAuth" for the config-credentials flow). */

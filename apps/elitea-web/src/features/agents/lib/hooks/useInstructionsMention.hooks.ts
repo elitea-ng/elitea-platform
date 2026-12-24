@@ -22,6 +22,7 @@ import {
 import type { FileReaderInputHandle, FilteredMentionableItem, KeyDownEvent, MentionableTool } from './instructionsMention.helpers';
 import { useInstructionsSlashCommand } from './useInstructionsSlashCommand.hooks';
 import type { CommittedMention } from './useInstructionsSlashCommand.hooks';
+import type { AgentId, VersionId } from '@elitea/client-core/ids';
 
 export type { FileReaderInputHandle, FilteredMentionableItem, MentionableTool };
 
@@ -86,9 +87,9 @@ export type { FileReaderInputHandle, FilteredMentionableItem, MentionableTool };
  */
 export interface UseInstructionsMentionParams {
   readonly fileReaderRef: RefObject<FileReaderInputHandle | null>;
-  readonly applicationId: string | number | undefined;
+  readonly applicationId: AgentId | undefined;
   readonly projectId: string | undefined;
-  readonly versionId: string | number | undefined;
+  readonly versionId: VersionId | undefined;
   readonly tools: readonly MentionableTool[] | undefined;
   readonly instructions: string | undefined;
   /** Text color used for the CodeMirror mention highlight decoration (theme.palette.text.info in the baseline). */
@@ -119,8 +120,8 @@ export interface UseInstructionsMentionResult {
 function useMentionableItems(
   tools: readonly MentionableTool[] | undefined,
   projectId: string | undefined,
-  applicationId: string | number | undefined,
-  versionId: string | number | undefined,
+  applicationId: AgentId | undefined,
+  versionId: VersionId | undefined,
   isToolLoggedIn: ((tool: MentionableTool) => boolean) | undefined,
 ): readonly FilteredMentionableItem[] {
   const validationKey = useMemo(() => buildVersionValidationKey(projectId, applicationId, versionId), [projectId, applicationId, versionId]);

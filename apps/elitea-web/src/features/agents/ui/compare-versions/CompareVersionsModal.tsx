@@ -22,6 +22,7 @@ import { AGENT_COMPARE_STEPS, extractAgentCompareData, sortVersionsNewestFirst }
 import type { AgentCompareData } from '../../lib/compareVersions';
 import type { AgentPipelineVersionOption } from '../../lib/types';
 import { CompareInstructionsStep, CompareToolsSkillsStep, CompareUserInteractionStep } from './CompareVersionsSteps';
+import type { AgentId, VersionId } from '@elitea/client-core/ids';
 
 /**
  * Port of `apps/elitea-ui/src/[fsd]/entities/compare-versions/ui/
@@ -69,17 +70,17 @@ export interface CompareVersionsModalProps {
   readonly open: boolean;
   readonly onClose: () => void;
   readonly projectId: string | undefined;
-  readonly applicationId: number;
+  readonly applicationId: AgentId;
   readonly versions: readonly AgentPipelineVersionOption[];
-  readonly leftVersionId: number | undefined;
+  readonly leftVersionId: VersionId | undefined;
 }
 
 /** The version picker. Its own component so `CompareVersionsModal` stays inside the §3.5 complexity budget. */
 function VersionSelection(props: {
   leftName: string;
-  rightVersionId: number | undefined;
+  rightVersionId: VersionId | undefined;
   availableVersions: readonly AgentPipelineVersionOption[];
-  onChange: (versionId: number) => void;
+  onChange: (versionId: VersionId) => void;
 }): ReactNode {
   const { leftName, rightVersionId, availableVersions, onChange } = props;
   return (
@@ -213,7 +214,7 @@ export function CompareVersionsModal(props: CompareVersionsModalProps): ReactNod
     [versions, leftVersionId],
   );
 
-  const [rightVersionId, setRightVersionId] = useState<number | undefined>(undefined);
+  const [rightVersionId, setRightVersionId] = useState<VersionId | undefined>(undefined);
   const [comparing, setComparing] = useState(false);
   const [activeStep, setActiveStep] = useState(0);
 

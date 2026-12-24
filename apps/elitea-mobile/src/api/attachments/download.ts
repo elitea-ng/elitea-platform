@@ -1,6 +1,7 @@
 import { createApiClient, type ApiClient } from '@/api/client';
 import { isApiError, supportRefOf } from '@/api/errors';
 import { getSession } from '@/state/session';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * Chat attachment download (`downloadConversationAttachment`, client
@@ -70,7 +71,7 @@ function downloadClient(): ApiClient {
 }
 
 export async function downloadAttachment(
-  projectId: number,
+  projectId: ObjectId,
   conversationUuid: string,
   storedName: string,
   client: ApiClient = downloadClient(),

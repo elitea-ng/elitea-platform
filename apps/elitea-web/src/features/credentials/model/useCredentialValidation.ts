@@ -24,18 +24,19 @@ import {
 import { applyStoredRow, getHttpErrorMessage, getHttpFailureBody, getHttpStatus } from './credentialValidation.helpers';
 import { isCredentialRefusalReason } from './credentialValidationStatus';
 import type { CredentialValidationStatus } from './credentialValidationStatus';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 export type { CredentialValidationStatus } from './credentialValidationStatus';
 
 interface ValidateCredentialParams {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly credentialId: string;
   readonly credentialType: string;
   readonly data: Readonly<Record<string, unknown>>;
 }
 
 interface BatchValidateCredentialItem {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly credentialId: string;
   readonly credentialType: string;
   readonly data: Readonly<Record<string, unknown>>;
@@ -51,7 +52,7 @@ interface BatchValidateCredentialItem {
  * `eliteaTitle`, not by row id — see `pages/toolkits/lib/credentialPicker.tsx`).
  */
 interface StoredValidateCredentialItem {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly credentialId: string;
   readonly configId: string;
 }
@@ -141,7 +142,7 @@ export function useCredentialValidation(): UseCredentialValidationResult {
   );
 
   const validateProjectBatch = useCallback(
-    async (projectId: string | number, credentials: readonly BatchValidateCredentialItem[]): Promise<void> => {
+    async (projectId: ProjectId, credentials: readonly BatchValidateCredentialItem[]): Promise<void> => {
       const items = credentials.map((c) => ({ id: c.credentialId, type: c.credentialType, data: c.data }));
       try {
         const rows = await batchTestConnection.mutateAsync({ projectId, items });
@@ -229,7 +230,7 @@ export function useCredentialValidation(): UseCredentialValidationResult {
   );
 
   const validateStoredProjectBatch = useCallback(
-    async (projectId: string | number, items: readonly StoredValidateCredentialItem[]): Promise<void> => {
+    async (projectId: ProjectId, items: readonly StoredValidateCredentialItem[]): Promise<void> => {
       const byConfigId = new Map(items.map((item) => [item.configId, item.credentialId]));
       try {
         const rows = await batchStoredCheck.mutateAsync({ projectId, configurationIds: items.map((item) => item.configId) });

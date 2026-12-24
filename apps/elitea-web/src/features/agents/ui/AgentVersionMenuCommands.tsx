@@ -17,6 +17,7 @@ import {
   setDefaultIconSx,
   setDefaultItemSx,
 } from './AgentPipelineVersionSelector.styles';
+import type { VersionId } from '@elitea/client-core/ids';
 
 /**
  * The two COMMAND items at the foot of the agent version menu, "Set as
@@ -37,7 +38,7 @@ import {
 interface VersionCommandParams {
   /** The version the menu currently marks as selected — the subject of both commands. */
   readonly selectedVersion: AgentPipelineVersionOption | undefined;
-  readonly defaultVersionId: number | undefined;
+  readonly defaultVersionId: VersionId | undefined;
 }
 
 /**

@@ -494,7 +494,7 @@ async fn build_skill_script_job_clamps_timeout_to_profile_ceiling() {
     configured.timeout_seconds = 60;
     let build_with_timeout = |requested_timeout: u32| -> PreparedJob {
         let spec = crate::sandbox::skill_script::SkillScriptSpec {
-            skill_version_id: 1,
+            skill_version_id: elitea_object_ids::SkillVersionId::from_i64(1),
             manifest_sha256: "a".repeat(64),
             script_path: "scripts/generate_artifacts.py".into(),
             args: Vec::new(),

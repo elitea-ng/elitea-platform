@@ -29,6 +29,7 @@ import { EliteaApiError, eliteaFetch } from '@/shared/api/generated/mutator';
 import { unwrapBody } from '@/shared/api/unwrap';
 
 import { reasonFields, reasonHeaders, type Reasoned } from '../adminDangerousAction';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 const WEB_PROVIDERS_URL = '/admin/web-providers';
 
@@ -56,7 +57,7 @@ export interface WebProvider {
 
 export interface WebProviderList {
   readonly items: readonly WebProvider[];
-  readonly public_project_id: number;
+  readonly public_project_id: ProjectId;
 }
 
 const webProviderKeys = { all: ['admin', 'webProviders'] as const };
@@ -67,7 +68,7 @@ export function useAdminWebProviders(): UseQueryResult<WebProviderList, Error> {
     queryKey: webProviderKeys.all,
     queryFn: async (): Promise<WebProviderList> => {
       const body = unwrapBody(await eliteaFetch<unknown>(WEB_PROVIDERS_URL)) as
-        | { items?: WebProvider[]; public_project_id?: number }
+        | { items?: WebProvider[]; public_project_id?: ProjectId }
         | undefined;
       return { items: body?.items ?? [], public_project_id: body?.public_project_id ?? 0 };
     },

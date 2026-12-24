@@ -1,5 +1,5 @@
 /**
- * The throttle fields of a rate limit in the LLM Governance dialog (ADR-0041
+ * The throttle fields of a rate limit in the Model limits and rules dialog (ADR-0041
  * decision 4). Split out of `GovernanceDialogFields.tsx` to keep that file
  * short.
  */

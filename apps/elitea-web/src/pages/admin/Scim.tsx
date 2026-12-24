@@ -18,8 +18,23 @@ import { AdminScimClientsEditor } from './AdminScimClientsEditor';
 import { AdminScimGroupBindingsEditor } from './AdminScimGroupBindingsEditor';
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
 import { ADMIN_ITEM } from './adminItemIds';
+import { configFailureStatus } from './api/adminConfigurationApi';
+import { useAdminScimClients } from './api/adminScimClientsApi';
+
+/**
+ * The credentials half is listed under a permission that some roles who open
+ * this page lack: a Project administrator holds the group bindings and the
+ * read level, not the identity half. A list the caller cannot read is a
+ * section they cannot use, so none of it is drawn (the query is shared with
+ * the editor, so this asks nothing more). The bindings stay, read only.
+ */
+function useClientsReadable(): boolean {
+  const list = useAdminScimClients();
+  return configFailureStatus(list.error) !== 403;
+}
 
 export function AdminScim() {
+  const clientsReadable = useClientsReadable();
   return (
     <AdminWritable itemId={ADMIN_ITEM.scim}>
       <DrawerPage sx={{ padding: '1rem 1.5rem', gap: '0.75rem' }} data-testid="admin-scim-page">
@@ -27,8 +42,12 @@ export function AdminScim() {
           {t('pages.admin.nav.scim', 'SCIM')}
         </Typography>
         <AdminViewOnlyNotice />
-        <AdminScimClientsEditor />
-        <Divider sx={{ mt: '0.5rem' }} />
+        {clientsReadable ? (
+          <>
+            <AdminScimClientsEditor />
+            <Divider sx={{ mt: '0.5rem' }} />
+          </>
+        ) : null}
         <AdminScimGroupBindingsEditor />
       </DrawerPage>
     </AdminWritable>

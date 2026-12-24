@@ -82,9 +82,10 @@ describe('skills query hooks', () => {
     await act(() => hook.result.current.remove.mutateAsync({ skillId: 'skill-1' }));
     await act(() => hook.result.current.generate.mutateAsync('Make a skill'));
     await act(() =>
-      hook.result.current.importFile.mutateAsync(
-        new File(['---'], 'skill.md', { type: 'text/markdown' }),
-      ),
+      hook.result.current.importFile.mutateAsync({
+        file: new File(['---'], 'skill.md', { type: 'text/markdown' }),
+        onConflict: 'ask',
+      }),
     );
 
     expect(hook.result.current.generate.data?.name).toBe('Draft');

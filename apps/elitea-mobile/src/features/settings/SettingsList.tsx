@@ -10,6 +10,7 @@ import { Avatar, Icon, ListRow, ListSection, SegmentedControl, Text } from '@/ui
 import { SupportContactRow } from '@/features/settings/SupportContactRow';
 import type { SupportContact } from '@elitea/client-core/support';
 import { identity } from '@/config/identity';
+import type { ObjectId } from '@/api/ids';
 
 export interface SettingsListProps {
   /** The signed-in person's display name ("who am I"), when the workspace has one: the account row. */
@@ -19,7 +20,7 @@ export interface SettingsListProps {
   workspaceName?: string | null;
   /** The workspace's brand mark, when its brand is loaded. */
   logoMark: BrandImage | null;
-  projectId: number | null;
+  projectId: ObjectId | null;
   /**
    * The selected project as the switcher names it ("My project", or the project's name), never
    * its internal id.

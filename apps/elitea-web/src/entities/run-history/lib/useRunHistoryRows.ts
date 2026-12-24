@@ -4,6 +4,7 @@ import { useListConversations } from '@/shared/api/generated/chat/chat';
 import type { ConversationSummary } from '@/shared/api/generated/model';
 
 import type { RunHistoryEntityName } from '../ui/RunHistoryPanel.types';
+import type { EntityId } from '@elitea/client-core/ids';
 
 interface Listing {
   readonly rows: readonly ConversationSummary[];
@@ -26,7 +27,7 @@ function mergeRuns(visible: readonly ConversationSummary[] | undefined, tests: r
 export function useRunHistoryRows(
   projectId: string | undefined,
   entityName: RunHistoryEntityName,
-  entityId: string | number | undefined,
+  entityId: EntityId | undefined,
 ): { readonly rows: readonly ConversationSummary[]; readonly isPending: boolean } {
   const enabled = projectId !== undefined && entityId !== undefined;
   const filter = { entity_name: entityName, entity_meta_id: String(entityId ?? ''), limit: 50 };

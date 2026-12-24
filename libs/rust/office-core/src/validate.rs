@@ -4,7 +4,7 @@
 //! every entry exactly once through a capped reader, with the platform's `zip`
 //! 8.6, measures it, and writes a fresh canonical archive from the validated
 //! bytes. Only that archive is handed to a zavora library. A second zip parser
-//! (zavora-xlsx links `zip` 2.4.2) therefore reads an archive whose every entry
+//! (zavora-xlsx links `zip` 9) therefore reads an archive whose every entry
 //! was already measured, so a parser differential cannot reach a different
 //! entry than the one checked.
 //!
@@ -59,7 +59,15 @@ pub(crate) enum Mode {
     Keep,
     /// Hand to a renderer or exporter (see the module documentation). `dpi` is
     /// the raster density of a docx page PNG (0 for vector output).
-    Render { dpi: f64 },
+    Render {
+        dpi: f64,
+        /// Decode and write again every picture, not only the ones over
+        /// budget. The PDF writer refuses a whole document for a picture whose
+        /// header reads fine and whose pixel data does not; a picture that does
+        /// not decode becomes the placeholder. A preview needs no such pass:
+        /// the rasteriser skips a picture it cannot read.
+        reencode: bool,
+    },
 }
 
 /// The validated, canonical archive and what was measured while reading it.
@@ -69,7 +77,7 @@ pub(crate) struct Repacked {
     pub images: u64,
     /// Highest `ppt/charts/chartN.xml` number present (0 when none).
     pub max_chart_index: u64,
-    /// A worksheet holds `t="inlineStr"` cells, which zavora-xlsx 0.1.2 reads
+    /// A worksheet holds `t="inlineStr"` cells, which zavora-xlsx 0.2.0 reads
     /// back as empty strings.
     pub inline_strings: bool,
     /// Table cells and chart points (pptx, docx) or worksheet cells (xlsx).
@@ -81,14 +89,18 @@ pub(crate) struct Repacked {
 
 const EMPTY_SVG: &[u8] = b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>";
 
-/// A real 1x1 transparent PNG, standing in for an image that is over budget
-/// and cannot be decoded.
+/// A 1x1 transparent PNG, standing in for an image that is over budget and
+/// cannot be decoded. It must decode: the PDF writer (`svg2pdf`) refuses the
+/// whole document for an image it cannot read, and 0.2.0 of the slide library
+/// draws pictures, so a placeholder that does not decode would make the export
+/// of a deck with one broken picture fail. (The bytes this replaces had a bad
+/// zlib checksum in the pixel data.)
 const PLACEHOLDER_PNG: &[u8] = &[
     0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
     0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
-    0x89, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0xF8, 0xFF, 0xFF, 0x3F,
-    0x00, 0x05, 0xFE, 0x02, 0xFE, 0xA7, 0x35, 0x81, 0x84, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E,
-    0x44, 0xAE, 0x42, 0x60, 0x82,
+    0x89, 0x00, 0x00, 0x00, 0x10, 0x49, 0x44, 0x41, 0x54, 0x78, 0x01, 0x01, 0x05, 0x00, 0xFA, 0xFF,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0x00, 0x01, 0x64, 0x78, 0x95, 0x38, 0x00, 0x00, 0x00,
+    0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
 ];
 
 /// What a part is, decided from its declared type first and its bytes second.
@@ -429,7 +441,7 @@ fn note_element(name: &[u8], info: &mut XmlInfo) {
 /// cell cap needs.
 pub(crate) fn check_xml(bytes: &[u8], l: &Limits) -> Result<XmlInfo> {
     let max_depth = l.max_xml_depth;
-    // quick-xml 0.42 refuses input that is not UTF-8, where 0.41 read it
+    // quick-xml 0.42 and later refuse input that is not UTF-8, where 0.41 read it
     // byte-wise. A part named `.xml` is always gated as XML (a binary renamed
     // `.xml` included), so read it lossily: an invalid byte becomes U+FFFD,
     // which changes no markup, and the depth, DTD and span checks still bound it.
@@ -632,17 +644,25 @@ fn pptx_slide_size(xml: &[u8]) -> Option<(u64, u64)> {
     loop {
         match reader.read_event() {
             Ok(Event::Empty(e) | Event::Start(e)) if e.local_name().as_ref() == "sldSz" => {
-                let mut cx = None;
-                let mut cy = None;
+                // Read the way the library reads it (zavora-slide-oxml
+                // `parse_sld_sz`): a value that is not a number, or is missing,
+                // is 0, and the render gate checks the same number.
+                let mut cx = 0u64;
+                let mut cy = 0u64;
                 for a in e.attributes().flatten() {
-                    let v = a.value.parse::<u64>().ok();
+                    let v = a
+                        .value
+                        .parse::<i64>()
+                        .ok()
+                        .and_then(|n| u64::try_from(n).ok())
+                        .unwrap_or(0);
                     match a.key.local_name().as_ref() {
                         "cx" => cx = v,
                         "cy" => cy = v,
                         _ => {}
                     }
                 }
-                return Some((cx?, cy?));
+                return Some((cx, cy));
             }
             Ok(Event::Eof) | Err(_) => return None,
             Ok(_) => {}
@@ -967,13 +987,15 @@ pub(crate) fn validate_and_repack(
     for (rank, r) in rasters.iter().enumerate() {
         let px = r.dims.map(|(w, h)| w.saturating_mul(h));
         if matches!(mode, Mode::Render { .. }) {
+            let reencode = matches!(mode, Mode::Render { reencode: true, .. });
             let over = rank as u64 >= fits_at_floor;
             let (replace, fitted) = match (r.dims, px) {
                 _ if over => (true, None),
                 (None, _) => (true, None),
-                (Some((w, h)), Some(p)) if p > allowance => {
-                    (true, Some(fit_image(&parts[r.pos].data, w, h, allowance)))
-                }
+                (Some((w, h)), Some(p)) if p > allowance || reencode => (
+                    true,
+                    Some(fit_image(&parts[r.pos].data, w, h, p.min(allowance))),
+                ),
                 _ => (false, None),
             };
             if replace {
@@ -1108,7 +1130,7 @@ impl Pass2 {
                 if is_sheet && buf.windows(9).any(|w| w == b"inlineStr") {
                     self.inline_strings = true;
                 }
-                if let Mode::Render { dpi } = mode {
+                if let Mode::Render { dpi, .. } = mode {
                     // The libraries open their main part from a fixed path, the
                     // relationships name it too: check both, so neither can carry
                     // the huge size while the other is read.

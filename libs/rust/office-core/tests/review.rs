@@ -1127,3 +1127,35 @@ fn render_size_checks_follow_the_main_part_not_a_path() {
     );
     assert!(matches!(r, Err(OfficeError::Malformed(_))), "{r:?}");
 }
+
+/// The render gate reads the slide size the way the library does.
+#[test]
+fn a_slide_width_that_is_not_a_number_is_refused_before_the_renderer() {
+    let l = limits();
+    let g = good_deck();
+    let x = String::from_utf8(
+        entries(&g)
+            .into_iter()
+            .find(|(n, _)| n == "ppt/presentation.xml")
+            .unwrap()
+            .1,
+    )
+    .unwrap();
+    assert!(x.contains("<p:sldSz cx=\"12192000\""), "{x}");
+    for width in ["wide", "-5", "1e6", "99999999999999999999", ""] {
+        let bad = x.replacen("cx=\"12192000\"", &format!("cx=\"{width}\""), 1);
+        let bytes = with_entry(&g, "ppt/presentation.xml", bad.into_bytes());
+        let r = elitea_office_core::testing::render_copy_bytes(&bytes, PackageKind::Pptx, &l);
+        assert!(
+            matches!(
+                r,
+                Err(OfficeError::LimitExceeded {
+                    limit: Limit::RenderPixels,
+                    ..
+                })
+            ),
+            "width {width:?}: {:?}",
+            r.as_ref().map(Vec::len)
+        );
+    }
+}

@@ -28,6 +28,7 @@ import { chatRoute } from '@/shared/lib/chatAddress';
 import { isCloudOnlyPick, type AgentSelection } from './useAgentSelection';
 import { agentParticipants, useSignedInUserId } from './useEnsureConversation';
 import type { WorkspaceComposerProps } from './WorkspaceComposer';
+import { hasId, wireId, type ProjectId } from '@elitea/client-core/ids';
 
 const MAX_NAME = 80;
 
@@ -43,7 +44,7 @@ export interface RunInCloud {
   canRun: boolean;
 }
 
-export function useRunInCloud(projectId: number, selection: AgentSelection): RunInCloud {
+export function useRunInCloud(projectId: ProjectId, selection: AgentSelection): RunInCloud {
   const navigate = useNavigate();
   const { mutateAsync: createConversation } = conversationApi.useCreate();
   const { mutateAsync: addParticipants } = useAddParticipantMutation();
@@ -67,7 +68,7 @@ export function useRunInCloud(projectId: number, selection: AgentSelection): Run
         const added = await addParticipants({
           projectId,
           conversationId,
-          participants: agentParticipants(userId, { projectId, applicationId: Number(agent.id), applicationName: agent.name, versionId: version.id, agentType: 'pipeline' }),
+          participants: agentParticipants(userId, { projectId, applicationId: wireId(agent.id), applicationName: agent.name, versionId: version.id, agentType: 'pipeline' }),
         });
         const participant = added.find((p) => p.entityName !== 'user');
         const uuid = conversation.uuid ?? (await conversationApi.details({ projectId, id: conversationId })).uuid;
@@ -77,7 +78,7 @@ export function useRunInCloud(projectId: number, selection: AgentSelection): Run
           conversationUuid: uuid,
           contract: conversationApi.contracts.application,
           body: {
-            project_id: projectId,
+            project_id: wireId(projectId),
             conversation_uuid: uuid,
             question_id: crypto.randomUUID(),
             interaction_uuid: crypto.randomUUID(),
@@ -99,7 +100,7 @@ export function useRunInCloud(projectId: number, selection: AgentSelection): Run
     [agent, version, userId, projectId, createConversation, addParticipants, navigate],
   );
 
-  const canRun = agent !== undefined && version !== undefined && userId !== undefined && projectId > 0 && !running;
+  const canRun = agent !== undefined && version !== undefined && userId !== undefined && hasId(projectId) && !running;
   return { run, running, error, canRun };
 }
 
@@ -129,7 +130,7 @@ export interface ComposerPipeline {
   turnError: string | null;
 }
 
-export function useComposerPipeline(projectId: number, selection: AgentSelection, turn: Pick<WorkspaceTurn, 'startError' | 'startErrorCode'>, cloudMode: boolean): ComposerPipeline {
+export function useComposerPipeline(projectId: ProjectId, selection: AgentSelection, turn: Pick<WorkspaceTurn, 'startError' | 'startErrorCode'>, cloudMode: boolean): ComposerPipeline {
   const run = useRunInCloud(projectId, selection);
   const [lastPrompt, setLastPrompt] = useState<string | null>(null);
   const refusedPrompt = !cloudMode && turn.startErrorCode === 'pipeline_unsupported' ? lastPrompt : null;

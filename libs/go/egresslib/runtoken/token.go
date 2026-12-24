@@ -40,6 +40,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 const (
@@ -79,7 +81,7 @@ type Claims struct {
 	// [A-Za-z0-9._:-], so it is safe in a log line.
 	ExecutionID string
 	// ProjectID is the run's project. It is positive.
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	// Allowlist is the run's host allowlist, in the grammar of Allowlist.
 	Allowlist []string
 	// Open admits every public host: the cloud browser's `browser_egress:
@@ -102,16 +104,16 @@ type Claims struct {
 
 // wireClaims is the JSON form. Times are Unix seconds.
 type wireClaims struct {
-	Version     int      `json:"v"`
-	KeyID       string   `json:"kid"`
-	ExecutionID string   `json:"eid"`
-	ProjectID   int64    `json:"pid"`
-	Allowlist   []string `json:"allow"`
-	Open        bool     `json:"open,omitempty"`
-	IssuedAt    int64    `json:"iat"`
-	NotBefore   int64    `json:"nbf"`
-	ExpiresAt   int64    `json:"exp"`
-	Nonce       string   `json:"nonce"`
+	Version     int                 `json:"v"`
+	KeyID       string              `json:"kid"`
+	ExecutionID string              `json:"eid"`
+	ProjectID   objectids.ProjectID `json:"pid"`
+	Allowlist   []string            `json:"allow"`
+	Open        bool                `json:"open,omitempty"`
+	IssuedAt    int64               `json:"iat"`
+	NotBefore   int64               `json:"nbf"`
+	ExpiresAt   int64               `json:"exp"`
+	Nonce       string              `json:"nonce"`
 }
 
 // Verified is a token that passed Verify: its claims and its parsed allowlist.
@@ -221,7 +223,7 @@ func checkClaims(c Claims) error {
 	switch {
 	case !validID(c.ExecutionID):
 		return fmt.Errorf("%w: the execution id must be 1 to %d characters from [A-Za-z0-9._:-]", ErrInvalidClaims, maxIDLen)
-	case c.ProjectID <= 0:
+	case !c.ProjectID.Valid():
 		return fmt.Errorf("%w: the project id must be positive", ErrInvalidClaims)
 	case !validNonce(c.Nonce):
 		return fmt.Errorf("%w: the nonce must be 16 to 64 base64url characters", ErrInvalidClaims)

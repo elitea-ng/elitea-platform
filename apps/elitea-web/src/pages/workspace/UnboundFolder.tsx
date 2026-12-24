@@ -20,6 +20,7 @@ import { CONVERSATION_COLUMN as COLUMN } from '@/shared/ui/conversation-column';
 
 import { FolderTitle } from './sessionParts';
 import { useBindableProjects } from './useBindableProjects';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 const LIST_KEY = ['workspace', 'list'] as const;
 
@@ -28,7 +29,7 @@ export function UnboundFolder({ ipc, workspace }: { ipc: WorkspaceIpc; workspace
   const queryClient = useQueryClient();
   const sidebarOpen = useDesktopLayout((state) => state.sidebarOpen);
   const bind = useMutation({
-    mutationFn: (projectId: number) => ipc.bindProject(workspace.id, projectId),
+    mutationFn: (projectId: ProjectId) => ipc.bindProject(workspace.id, projectId),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: LIST_KEY }),
   });
   return (

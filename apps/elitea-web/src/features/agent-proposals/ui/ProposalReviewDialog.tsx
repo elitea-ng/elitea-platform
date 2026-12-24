@@ -37,6 +37,7 @@ import { agentsMarkdownOf, fileStemOf, reviewDraftOf, soulMarkdownOf, type Revie
 import { AgentMadeError } from '../lib/proposalErrors';
 import { useProposalDecisions, type CreatedAgent } from '../model/useAgentProposals';
 import { ProposalToolList } from './ProposalToolList';
+import type { AgentId } from '@elitea/client-core/ids';
 
 export interface ProposalReviewDialogProps {
   readonly projectId: string;
@@ -69,7 +70,7 @@ function ProposalReviewForm({ projectId, proposal, onClose, onCreated }: Proposa
   const [error, setError] = useState<string | undefined>(undefined);
   // The agent an attempt created before recording the proposal failed: a
   // retry records this one instead of creating a second agent.
-  const [madeId, setMadeId] = useState<number | undefined>(undefined);
+  const [madeId, setMadeId] = useState<AgentId | undefined>(undefined);
   const busy = create.isPending || dismiss.isPending;
   const decided = proposal.status !== 'proposed';
   const nameMissing = review.name.trim() === '';

@@ -22,11 +22,12 @@ import { usePublicApplicationLatest } from '@/shared/api/publicApplicationLatest
 import { useApplicationPermissionState } from '@/shared/lib/applicationEditAccess';
 import { mayEditEntity, useEntityProject } from '@/shared/lib/hooks/useEntityProject';
 import { PERMISSIONS } from '@/shared/lib/permissions';
+import { wireId, type AgentId, type ProjectId, type VersionId } from '@elitea/client-core/ids';
 
 /** The participant identity the chat editor opens an entity with. */
 export interface ChatConfigParticipant {
-  readonly entity_meta?: { readonly id?: string | number; readonly project_id?: string | number } | undefined;
-  readonly entity_settings?: { readonly version_id?: string | number } | undefined;
+  readonly entity_meta?: { readonly id?: string | number; readonly project_id?: ProjectId } | undefined;
+  readonly entity_settings?: { readonly version_id?: VersionId } | undefined;
 }
 
 /** Why Save is not offered for an entity that was read: it is public, or the person may not update agents in its project. */
@@ -55,8 +56,8 @@ export function useChatEntityAccess(participant: ChatConfigParticipant | null | 
 
 export interface ChatEntityStoredParams {
   readonly access: ChatEntityAccess;
-  readonly applicationId: number | undefined;
-  readonly versionId: number | undefined;
+  readonly applicationId: AgentId | undefined;
+  readonly versionId: VersionId | undefined;
   readonly enabled: boolean;
 }
 
@@ -70,9 +71,9 @@ interface StoredRead {
 }
 
 /** The read in the entity's own project (everything but a public entity). */
-function useScopedRead(projectId: string | undefined, applicationId: number | undefined, versionId: number | undefined, enabled: boolean): StoredRead {
-  const versionQuery = useGetApplicationVersionDetail(projectId ?? '', applicationId ?? 0, versionId ?? 0, { query: { enabled } });
-  const applicationQuery = useGetApplication(projectId ?? '', applicationId ?? 0, { query: { enabled } });
+function useScopedRead(projectId: string | undefined, applicationId: AgentId | undefined, versionId: VersionId | undefined, enabled: boolean): StoredRead {
+  const versionQuery = useGetApplicationVersionDetail(projectId ?? '', wireId(applicationId ?? 0), wireId(versionId ?? 0), { query: { enabled } });
+  const applicationQuery = useGetApplication(projectId ?? '', wireId(applicationId ?? 0), { query: { enabled } });
   const refetch = useCallback(() => {
     void versionQuery.refetch();
     void applicationQuery.refetch();
@@ -88,7 +89,7 @@ function useScopedRead(projectId: string | undefined, applicationId: number | un
 }
 
 /** The read of a public entity: the public route, which needs no membership of the public project. */
-function usePublicRead(applicationId: number | undefined, enabled: boolean): StoredRead {
+function usePublicRead(applicationId: AgentId | undefined, enabled: boolean): StoredRead {
   const query = usePublicApplicationLatest(applicationId, enabled);
   const refetch = useCallback(() => {
     void query.refetch();

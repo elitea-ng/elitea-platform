@@ -226,6 +226,8 @@ const (
 	DependencyDatabaseUnavailable Code = "dependency.database_unavailable"
 	// Main lost NATS; admitted runs wait in the outbox and claimed runs continue.
 	DependencyNatsUnavailable Code = "dependency.nats_unavailable"
+	// The evaluation run names an agent that is not in this project.
+	EvaluationAgentNotInProject Code = "evaluation.agent_not_in_project"
 	// The case's input, output and expected output are too large to hand to validation code.
 	EvaluationCodeDataTooLarge Code = "evaluation.code_data_too_large"
 	// The code sandbox could not run the dimension's validation code for this case.
@@ -300,6 +302,8 @@ const (
 	EvaluationVerdictReasonTargetsMissed Code = "evaluation.verdict_reason_targets_missed"
 	// The evaluation run's score is not below 50, but a target was missed or some of the evidence is missing.
 	EvaluationVerdictWarning Code = "evaluation.verdict_warning"
+	// The evaluation run names a version that does not belong to the agent it names.
+	EvaluationVersionNotOfAgent Code = "evaluation.version_not_of_agent"
 	// The project event source is temporarily unavailable.
 	EventsSourceUnavailable Code = "events.source_unavailable"
 	// The response writer does not support server-sent event streaming.
@@ -358,6 +362,34 @@ const (
 	InternalUnexpected Code = "internal.unexpected"
 	// Inventory is not enabled in this deployment.
 	InventoryNotEnabled Code = "inventory.not_enabled"
+	// The person whose access runs this source's automatic refresh can no longer use it.
+	InventoryRefreshActorLostAccess Code = "inventory.refresh_actor_lost_access"
+	// GitHub did not give the head of this source's branch.
+	InventoryRefreshBranchUnavailable Code = "inventory.refresh_branch_unavailable"
+	// The refresh would read more than the confirmation threshold allows, so it was recorded and not run.
+	InventoryRefreshConfirmationRequired Code = "inventory.refresh_confirmation_required"
+	// The credential of this source's toolkit cannot be used for the automatic refresh.
+	InventoryRefreshCredentialUnavailable Code = "inventory.refresh_credential_unavailable"
+	// This deployment may not read from the repository host of this source, so refresh does not run.
+	InventoryRefreshHostNotAllowed Code = "inventory.refresh_host_not_allowed"
+	// No person has confirmed automatic refresh for this source since it last changed, so it does not run.
+	InventoryRefreshNotConfirmed Code = "inventory.refresh_not_confirmed"
+	// This source has no completed run yet, so the automatic refresh waits for the first one.
+	InventoryRefreshNotIndexed Code = "inventory.refresh_not_indexed"
+	// The last automatic refresh run ended with an error and was not repeated.
+	InventoryRefreshRunFailed Code = "inventory.refresh_run_failed"
+	// A run of this source has held the graph for far longer than a run takes, so no new refresh can start.
+	InventoryRefreshRunStuck Code = "inventory.refresh_run_stuck"
+	// The source toolkit changed where it reads from after automatic refresh was switched on, so refresh stopped.
+	InventoryRefreshSourceChanged Code = "inventory.refresh_source_changed"
+	// The source toolkit of this source is gone or is not visible to the person who switched refresh on, so there is no branch to follow.
+	InventoryRefreshSourceMissing Code = "inventory.refresh_source_missing"
+	// The automatic refresh follows GitHub repositories only, and this source is another kind.
+	InventoryRefreshSourceUnsupported Code = "inventory.refresh_source_unsupported"
+	// This Inventory Search toolkit has no Inventory toolkit chosen, so it has no index to read and no answer from it means anything.
+	InventorySourceNotConfigured Code = "inventory.source_not_configured"
+	// The Inventory toolkit chosen on this Inventory Search toolkit does not exist or you cannot read it.
+	InventorySourceUnavailable Code = "inventory.source_unavailable"
 	// Main stopped an audio model request at the edge because it exceeded size, concurrency, or deadline bounds.
 	LlmproxyAudioLimitExceeded Code = "llmproxy.audio_limit_exceeded"
 	// Main could not reach the LLM gateway for this model request.
@@ -752,6 +784,14 @@ const (
 	SandboxSignalReportUnconfigured Code = "sandbox.signal_report.unconfigured"
 	// The sandbox supervisor exited with an error.
 	SandboxSupervisorExitFailed Code = "sandbox.supervisor.exit_failed"
+	// The skill chosen to be replaced has a base version that is not a draft, so it cannot be replaced.
+	SkillBaseNotDraft Code = "skill.base_not_draft"
+	// A skill with this name already exists in the project.
+	SkillNameExists Code = "skill.name_exists"
+	// The archive holds several skills of one name, so Replace cannot tell which one is meant.
+	SkillReplaceAmbiguous Code = "skill.replace_ambiguous"
+	// The skill chosen to be replaced is gone, was renamed or has changed since the import dialog checked it.
+	SkillTargetChanged Code = "skill.target_changed"
 	// This deployment cannot start a chat without an agent, so the message was refused.
 	StartAdhocUnavailable Code = "start.adhoc_unavailable"
 	// This deployment has no project for published agents, so the published agent could not start.
@@ -788,10 +828,14 @@ const (
 	StartTargetInvalid Code = "start.target_invalid"
 	// The chat changed between the check and the store of the message, so the message was refused.
 	StartTurnNotStored Code = "start.turn_not_stored"
+	// The toolkit's list of allowed targets has an entry in the wrong form, so the toolkit was not saved.
+	ToolkitAllowedTargetsInvalid Code = "toolkit.allowed_targets_invalid"
 	// The GitHub toolkit's Always Draft Pull Requests setting must be on or off, so the toolkit was not saved.
 	ToolkitAlwaysDraftInvalid Code = "toolkit.always_draft_invalid"
 	// The credential this toolkit uses was deleted or is not shared with you, so the turn ran without the toolkit.
 	ToolkitCredentialUnavailable Code = "toolkit.credential_unavailable"
+	// The toolkit's default repository or project is not in its list of allowed targets, so the toolkit was not saved.
+	ToolkitDefaultTargetOutsideAllowedTargets Code = "toolkit.default_target_outside_allowed_targets"
 	// The MCP server closed the connection before it answered, so its tools could not be listed.
 	ToolkitMcpConnectionClosed Code = "toolkit.mcp_connection_closed"
 	// The MCP server refused the connection, so its tools could not be listed.
@@ -810,6 +854,10 @@ const (
 	ToolkitOauthDiscoveryFailed Code = "toolkit.oauth_discovery_failed"
 	// The server failed to complete the toolkit request.
 	ToolkitOperationFailed Code = "toolkit.operation_failed"
+	// You may not attach the existing toolkit chosen for this import.
+	ToolkitReuseForbidden Code = "toolkit.reuse_forbidden"
+	// The existing toolkit chosen for this import is no longer available in the project.
+	ToolkitReuseUnavailable Code = "toolkit.reuse_unavailable"
 	// The toolkit's settings could not be resolved, so the request could not run.
 	ToolkitSettingsUnresolved Code = "toolkit.settings_unresolved"
 	// This search provider's terms allow only a project's own key, so its key cannot be set for the whole platform.

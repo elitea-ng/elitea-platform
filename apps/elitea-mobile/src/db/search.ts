@@ -1,5 +1,6 @@
 import { notArchivedSql, type ConversationSummary, type ListKind } from '@/db/repo';
 import type { Db } from '@/db/sql';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * Offline chat search: FTS5 over the titles and the message text the device keeps
@@ -93,14 +94,14 @@ function toHit(row: HitRow, snippet: SnippetPart[] | null): SearchHit {
  * Conversations of a project matching `input`: title matches first, then conversations
  * whose messages match (one hit each, with its best passage); each group newest first.
  */
-export async function searchConversations(db: Db, projectId: number, input: string, limit = 50, kind: ListKind = 'chat'): Promise<SearchHit[]> {
+export async function searchConversations(db: Db, projectId: ObjectId, input: string, limit = 50, kind: ListKind = 'chat'): Promise<SearchHit[]> {
   const query = ftsQuery(input);
   if (query === null) return [];
   const titles = await db.all<HitRow>(
     `SELECT c.id, c.name, c.updated_ms, c.row_json
        FROM conversation_search s JOIN conversations c ON c.rowid = s.rowid
       WHERE conversation_search MATCH ? AND c.project_id = ? AND c.list_kind = ? AND ${notArchivedSql('c')}
-      ORDER BY COALESCE(c.updated_ms, 0) DESC, c.id DESC
+      ORDER BY COALESCE(c.updated_ms, 0) DESC, c.rowid DESC
       LIMIT ?`,
     [query, projectId, kind, limit],
   );
@@ -143,17 +144,17 @@ export async function searchConversations(db: Db, projectId: number, input: stri
     seen.add(row.id);
     byMessage.push({ hit: toHit(row, row.snip ? snippetParts(row.snip) : null), updated: row.updated_ms ?? 0 });
   }
-  byMessage.sort((a, b) => b.updated - a.updated || b.hit.id - a.hit.id);
+  byMessage.sort((a, b) => b.updated - a.updated);
   return [...hits, ...byMessage.map((entry) => entry.hit)].slice(0, limit);
 }
 
 /** The project's pinned conversations in the synced list (client contract 1.4 `is_pinned`), newest first. */
-export async function readPinnedConversationRows(db: Db, projectId: number): Promise<ConversationSummary[]> {
+export async function readPinnedConversationRows(db: Db, projectId: ObjectId): Promise<ConversationSummary[]> {
   const rows = await db.all<{ row_json: string }>(
     `SELECT row_json FROM conversations
       WHERE project_id = ? AND row_json IS NOT NULL AND json_valid(row_json)
         AND list_kind = 'chat' AND json_extract(row_json, '$.is_pinned') = 1 AND ${notArchivedSql()}
-      ORDER BY COALESCE(updated_ms, 0) DESC, id DESC`,
+      ORDER BY COALESCE(updated_ms, 0) DESC, rowid DESC`,
     [projectId],
   );
   return rows.map((r) => JSON.parse(r.row_json) as ConversationSummary);

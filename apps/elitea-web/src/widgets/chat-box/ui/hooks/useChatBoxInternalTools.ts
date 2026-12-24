@@ -15,11 +15,12 @@ import { fetchDefaultModules, seedableDefaultModules, useDefaultModules } from '
 import { normalizeInternalToolNames, useRuntimeCapabilities } from '@/shared/api/runtimeCapabilities';
 import { conversationApi } from '@/entities/conversation';
 import { agentEditorHooks } from '@/features/agents';
+import type { ChatId, ProjectId } from '@elitea/client-core/ids';
 
 export interface UseChatBoxInternalToolsParams {
-  readonly conversationId: string | number | undefined;
+  readonly conversationId: ChatId | undefined;
   readonly conversationMeta: Readonly<Record<string, unknown>> | undefined;
-  readonly projectId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
   readonly isAgentsPage: boolean | undefined;
 }
 
@@ -45,7 +46,7 @@ export interface UseChatBoxInternalToolsResult {
  * that this deployment offers and can run. An existing conversation keeps its own list.
  */
 function useNewChatSeed(
-  conversationId: string | number | undefined,
+  conversationId: ChatId | undefined,
   conversationMeta: Readonly<Record<string, unknown>> | undefined,
   isAgentsPage: boolean | undefined,
   offered: readonly { readonly name: string; readonly available: boolean }[],

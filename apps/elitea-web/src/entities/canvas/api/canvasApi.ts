@@ -59,6 +59,7 @@ import type { UploadResult } from '@/shared/api/upload';
 import { normaliseCanvas } from '../lib/normalise';
 import type { CanvasWire } from '../lib/normalise';
 import type { Canvas } from '../model/types';
+import type { ProjectId, ToolkitId } from '@elitea/client-core/ids';
 
 /** `fetchData<T>` resolves eliteaFetch's enveloped `{data: T, status, headers}` shape — same one-place unwrap as indexesApi.ts. */
 async function fetchData<T>(url: string, options?: RequestInit): Promise<T> {
@@ -72,7 +73,7 @@ const CANVAS_QUERY_ROOT = ['canvas'] as const;
 /* ── canvasDetails — GET elitea_core/canvas/prompt_lib/{projectId}/{id} ── */
 
 export interface CanvasDetailsParams {
-  readonly projectId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
   readonly id: string | undefined;
 }
 
@@ -110,7 +111,7 @@ export function useCanvasDetailsQuery(params: CanvasDetailsParams): UseQueryResu
  * a different range than the reader selected and is accepted.
  */
 export interface CreateCanvasParams {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly name?: string;
   readonly canvas_type?: string;
   readonly code_language?: string;
@@ -149,7 +150,7 @@ export function useCreateCanvasMutation(): UseMutationResult<Canvas, Error, Crea
 /* ── editCanvas — PUT elitea_core/canvas/prompt_lib/{projectId}/{canvasUUID} ── */
 
 export interface EditCanvasParams {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly canvasUUID: string;
   readonly name?: string;
   readonly canvas_type?: string;
@@ -179,9 +180,9 @@ export function useEditCanvasMutation(): UseMutationResult<Canvas, Error, EditCa
 /* ── setAttachmentStorage — PUT elitea_core/attachment_storage/prompt_lib/{projectId}/{conversationId} ── */
 
 export interface SetAttachmentStorageParams {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly conversationId: string;
-  readonly toolkit_id: string | number;
+  readonly toolkit_id: ToolkitId;
 }
 
 async function setAttachmentStorage(params: SetAttachmentStorageParams): Promise<unknown> {
@@ -232,7 +233,7 @@ export function useUploadAttachmentsMutation(): UseMutationResult<readonly Uploa
 /* ── removeAttachments — DELETE elitea_core/attachments/prompt_lib/{projectId}/{conversationId} ── */
 
 export interface RemoveAttachmentsParams {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly conversationId: string;
   /** Filenames to remove — chat.api.js:497-503 accepts either an array of `{name}` objects or a single filename string. */
   readonly attachments: readonly { readonly name: string }[] | string;

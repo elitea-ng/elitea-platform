@@ -7,6 +7,7 @@ import { supportRefLine, supportRefOfError } from '@/api/errors';
 import { previewFile, viewerFor, writeTempFile, type TempFile } from '@/features/chat/attachments/opener';
 import type { ChatAttachment } from '@/features/chat/messageModel';
 import { appActivity } from '@/lib/appActivity';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * The failed open's alert: the reason, and the support reference with a Copy
@@ -51,7 +52,7 @@ export interface OpenerDeps {
  * to another app, which takes the foreground and may still be reading it,
  * so the copy goes when the user comes back instead.
  */
-export function useAttachmentOpener(projectId: number | null, conversationUuid: string | null, deps: OpenerDeps = {}) {
+export function useAttachmentOpener(projectId: ObjectId | null, conversationUuid: string | null, deps: OpenerDeps = {}) {
   const [opening, setOpening] = useState<string | null>(null);
   const [viewer, setViewer] = useState<{ uri: string; name: string } | null>(null);
   const current = useRef<{ temp: TempFile; shown: 'image' | 'preview'; left: boolean } | null>(null);

@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib/runtoken"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func main() {
@@ -57,7 +58,7 @@ func main() {
 	}
 	now := time.Now().Truncate(time.Second)
 	token, err := signer.Sign(runtoken.Claims{
-		ExecutionID: *execution, ProjectID: *project, Allowlist: strings.Split(*allow, ","),
+		ExecutionID: *execution, ProjectID: objectids.ProjectIDFromInt64(*project), Allowlist: strings.Split(*allow, ","),
 		IssuedAt: now, NotBefore: now, ExpiresAt: now.Add(*ttl), Nonce: nonce,
 	})
 	if err != nil {

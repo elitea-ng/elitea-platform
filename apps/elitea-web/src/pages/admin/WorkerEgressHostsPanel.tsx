@@ -23,13 +23,14 @@ import Typography from '@mui/material/Typography';
 import { handleCopy } from '@/shared/lib/clipboard';
 import { t } from '@/shared/i18n';
 import { allowlistFromReached, useWorkerEgressHosts } from './api/adminWorkerEgressApi';
+import type { AgentId } from '@elitea/client-core/ids';
 
 const WINDOWS = [7, 30, 90] as const;
 
 /** How long the button says "Copied" after a copy. */
 const COPIED_MS = 2000;
 
-function agentLabel(agentId: number | null): string {
+function agentLabel(agentId: AgentId | null): string {
   return agentId === null ? t('pages.admin.workerEgress.noAgent', 'No agent') : String(agentId);
 }
 

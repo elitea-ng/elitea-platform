@@ -31,6 +31,7 @@ import {
   useResumeProjectSuspension,
   useStopAgent,
 } from '../api/suspensions';
+import { wireIdOrNone } from '@elitea/client-core/ids';
 
 export interface StopAgentButtonProps {
   readonly projectId: string | undefined;
@@ -41,8 +42,8 @@ export interface StopAgentButtonProps {
 
 export function StopAgentButton({ projectId, applicationId, onError }: StopAgentButtonProps): ReactNode {
   const canSuspend = useCanSuspend(projectId);
-  const agentId = Number(applicationId);
-  const valid = canSuspend && Number.isInteger(agentId) && agentId > 0;
+  const agentId = wireIdOrNone(applicationId);
+  const valid = canSuspend && agentId !== undefined;
   const suspensions = useProjectSuspensions(projectId, valid);
   const stop = useStopAgent(projectId);
   const resume = useResumeProjectSuspension(projectId);
@@ -136,7 +137,7 @@ export function StopAgentButton({ projectId, applicationId, onError }: StopAgent
             disabled={reason.trim() === '' || stop.isPending}
             onClick={() =>
               stop.mutate(
-                { applicationId: agentId, reason: reason.trim() },
+                { applicationId: agentId ?? 0, reason: reason.trim() },
                 { onSuccess: close, onError: (error) => onError(describeSuspensionError(error)) },
               )
             }

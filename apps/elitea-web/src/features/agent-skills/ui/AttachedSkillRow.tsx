@@ -12,6 +12,7 @@ import { OpenNewIcon } from '@/shared/ui/icons/open-new-icon';
 
 import type { AgentSkill } from '../api/agentSkillsApi';
 import { SkillVersionSwitch } from './SkillVersionSwitch';
+import type { VersionId } from '@elitea/client-core/ids';
 
 /**
  * One attached skill, drawn like an attached toolkit (`features/agents`'
@@ -28,7 +29,7 @@ export interface AttachedSkillRowProps {
   /** The project the skill lives in; with `onSwitchVersion` it makes the version a menu. */
   readonly projectId?: string | undefined;
   /** Absent in a read-only view: the version name is shown but cannot be changed. */
-  readonly onSwitchVersion?: ((toVersionId: number) => void) | undefined;
+  readonly onSwitchVersion?: ((toVersionId: VersionId) => void) | undefined;
 }
 
 export function AttachedSkillRow({ skill, onOpen, onDetach, isDetaching, projectId, onSwitchVersion }: AttachedSkillRowProps): ReactNode {

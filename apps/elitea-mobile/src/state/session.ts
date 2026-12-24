@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * The session: which server we talk to, with which credential, in which
@@ -38,7 +39,7 @@ export interface SessionState {
   /** The kind of credential in use, or null when signed out. */
   credential: { kind: CredentialKind } | null;
   /** The selected project id, or null until one is chosen. */
-  projectId: number | null;
+  projectId: ObjectId | null;
   /** True while `endSession` is running: the UI shows "Signing out…", requests are refused. */
   ending: boolean;
   /** True while the app switches between connected workspaces (nothing is wiped). */

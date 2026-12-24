@@ -8,6 +8,7 @@ import { queryKeys } from '@/api/queries/keys';
 import type { ChatMessage } from '@/features/chat/messageModel';
 import { participantName } from '@/features/chat/messageModel';
 import { log } from '@/lib/log';
+import type { ObjectId } from '@/api/ids';
 
 /** The names the clients give a new conversation: the web's and the desktop's cut of the first message, the defaults. */
 const DEFAULT_NAMES = ['New Chat', 'New conversation'];
@@ -44,8 +45,8 @@ export function nameToReplace(
 const asked = new Set<string>();
 
 interface AutoNameInput {
-  projectId: number | null;
-  conversationId: number | null;
+  projectId: ObjectId | null;
+  conversationId: ObjectId | null;
   detail: Pick<ConversationDetail, 'name' | 'participants'> | undefined;
   messages: readonly Pick<ChatMessage, 'role' | 'text' | 'isStreaming'>[];
   /** The workspace speaks client contract 1.24, the thread is not the offline copy, and the device is online. */

@@ -1,3 +1,4 @@
+import type { ProjectId, VersionId } from '@elitea/client-core/ids';
 /**
  * Pure derivations extracted from `pages/NewChat/AgentEditor.jsx`'s
  * top-level component body (lines 128-143) so `ui/AgentEditor.tsx` can stay
@@ -7,8 +8,8 @@
 
 export interface AgentEditorAgentLike {
   readonly id?: string | number;
-  readonly entity_meta?: { readonly id?: string | number; readonly project_id?: string | number };
-  readonly entity_settings?: { readonly version_id?: string | number };
+  readonly entity_meta?: { readonly id?: string | number; readonly project_id?: ProjectId };
+  readonly entity_settings?: { readonly version_id?: VersionId };
   readonly meta?: { readonly id?: string | number; readonly name?: string };
   readonly name?: string;
 }

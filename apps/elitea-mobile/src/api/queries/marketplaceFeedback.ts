@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { sessionApiClient, type ApiClient } from '@/api/client';
 import { unwrap } from '@/api/errors';
 import { queryKeys } from '@/api/queries/keys';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * The feedback of a Marketplace listing (ADR-0051 decision 5, client contract 1.55:
@@ -145,8 +146,8 @@ export function signalsSentence(view: ListingFeedbackView): string {
 
 /** The feedback of the listing a public agent belongs to, or null when it has no listing. */
 export async function fetchAgentFeedback(
-  projectId: number,
-  agentId: number,
+  projectId: ObjectId,
+  agentId: ObjectId,
   client: ApiClient = sessionApiClient(),
   signal?: AbortSignal,
 ): Promise<ListingFeedbackView | null> {
@@ -167,7 +168,7 @@ export async function fetchAgentFeedback(
   return listingFeedbackOf(feedback);
 }
 
-export function useAgentFeedback(projectId: number | null, agentId: number | null, enabled: boolean) {
+export function useAgentFeedback(projectId: ObjectId | null, agentId: ObjectId | null, enabled: boolean) {
   return useQuery({
     queryKey: [...queryKeys.discover(projectId ?? 0), 'feedback', agentId ?? 0],
     enabled: enabled && projectId !== null && agentId !== null,

@@ -8,6 +8,7 @@ import { EliteaApiError } from '@/shared/api/generated/mutator';
 import { McpAuthorizationChallenge } from '@/shared/api/generated/model';
 import { getMcpAuthorizationChallenge } from '@/shared/api/generated/toolkits/toolkits';
 import { t } from '@/shared/i18n';
+import { wireId, type ToolkitId } from '@elitea/client-core/ids';
 
 export type McpAuthorizationChallengeOutcome =
   | { readonly kind: 'challenge'; readonly challenge: McpAuthorizationChallenge }
@@ -33,9 +34,9 @@ function refusalCode(error: unknown): string {
   return typeof code === 'string' && code.length <= 64 ? code : 'unavailable';
 }
 
-export async function readMcpAuthorizationChallenge(projectId: string, toolkitId: number): Promise<McpAuthorizationChallengeOutcome> {
+export async function readMcpAuthorizationChallenge(projectId: string, toolkitId: ToolkitId): Promise<McpAuthorizationChallengeOutcome> {
   try {
-    const response = await getMcpAuthorizationChallenge(projectId, toolkitId);
+    const response = await getMcpAuthorizationChallenge(projectId, wireId(toolkitId));
     // Only the contract's fields reach the dialog; a missing one is refused.
     const parsed = McpAuthorizationChallenge.safeParse(response.data);
     if (!parsed.success) return { kind: 'refused', code: 'unavailable', message: unavailable() };

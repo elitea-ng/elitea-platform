@@ -24,6 +24,7 @@ use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId};
 use reqwest::Method;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -83,10 +84,10 @@ const MAX_CONVERSATION_NAME: usize = 80;
 /// app keeps its binding.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Defaults {
-    pub project_id: Option<i64>,
-    pub application_id: Option<i64>,
+    pub project_id: Option<ProjectId>,
+    pub application_id: Option<ApplicationId>,
     /// `None`: the agent's default version, asked of the platform.
-    pub version_id: Option<i64>,
+    pub version_id: Option<ApplicationVersionId>,
 }
 
 impl Defaults {
@@ -108,9 +109,9 @@ impl Defaults {
                 .ok_or_else(|| format!("{name} must be an id (1 to 2147483647)"))
         };
         Ok(Self {
-            project_id: id("ELITEA_PROJECT_ID")?,
-            application_id: id("ELITEA_AGENT_ID")?,
-            version_id: id("ELITEA_AGENT_VERSION_ID")?,
+            project_id: id("ELITEA_PROJECT_ID")?.map(ProjectId::from_i64),
+            application_id: id("ELITEA_AGENT_ID")?.map(ApplicationId::from_i64),
+            version_id: id("ELITEA_AGENT_VERSION_ID")?.map(ApplicationVersionId::from_i64),
         })
     }
 }
@@ -237,9 +238,9 @@ struct Session {
     /// a file link is matched against either.
     root: PathBuf,
     cwd: PathBuf,
-    project_id: i64,
-    application_id: i64,
-    version_id: i64,
+    project_id: ProjectId,
+    application_id: ApplicationId,
+    version_id: ApplicationVersionId,
     plan: AtomicBool,
     /// A prompt runs (one at a time per session).
     running: AtomicBool,
@@ -923,7 +924,8 @@ impl Connection {
                     .body
                     .get("id")
                     .and_then(Value::as_i64)
-                    .filter(|id| *id > 0)
+                    .map(ApplicationVersionId::from_i64)
+                    .filter(|id| id.is_valid())
                     .ok_or_else(|| {
                         RpcError::refused("agent_version_unknown", "The agent has no version.")
                     })?
@@ -953,9 +955,12 @@ impl Connection {
             .get("versions")
             .and_then(Value::as_array)
             .and_then(|versions| {
-                versions
-                    .iter()
-                    .find(|v| v.get("id").and_then(Value::as_i64) == Some(version_id))
+                versions.iter().find(|v| {
+                    v.get("id")
+                        .and_then(Value::as_i64)
+                        .map(ApplicationVersionId::from_i64)
+                        == Some(version_id)
+                })
             })
             .and_then(|version| version.get("agent_type"))
             .and_then(Value::as_str)
@@ -1649,15 +1654,15 @@ pub(super) fn plan_of(plan: Option<&Value>) -> Plan {
 struct OpenedFolder {
     workspace_id: String,
     name: String,
-    project_id: Option<i64>,
+    project_id: Option<ProjectId>,
     root: PathBuf,
     cwd: PathBuf,
 }
 
 struct Target {
-    project_id: i64,
-    application_id: i64,
-    version_id: i64,
+    project_id: ProjectId,
+    application_id: ApplicationId,
+    version_id: ApplicationVersionId,
     application_name: String,
     agent_type: String,
 }

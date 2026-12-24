@@ -16,6 +16,7 @@ import (
 
 	"google.golang.org/grpc"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/apps/echo"
 	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/spi"
 	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/spi/spitest"
@@ -33,11 +34,11 @@ const (
 // registers every platform operation.
 type surfaceRunner struct{ spi.Runner }
 
-func (surfaceRunner) DeleteProject(context.Context, int32) (*spi.ProjectDeletion, error) {
+func (surfaceRunner) DeleteProject(context.Context, objectids.ProjectID) (*spi.ProjectDeletion, error) {
 	return &spi.ProjectDeletion{}, nil
 }
 
-func (surfaceRunner) DeleteToolkit(context.Context, int32, int32) (*spi.ToolkitDeletion, error) {
+func (surfaceRunner) DeleteToolkit(context.Context, objectids.ProjectID, objectids.ToolkitID) (*spi.ToolkitDeletion, error) {
 	return &spi.ToolkitDeletion{}, nil
 }
 

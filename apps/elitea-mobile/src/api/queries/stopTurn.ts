@@ -1,5 +1,6 @@
 import { sessionApiClient, type ApiClient } from '@/api/client';
 import { ApiError } from '@/api/errors';
+import { type ObjectId, isObjectId } from '@/api/ids';
 
 /**
  * Stop a running answer on the server (client contract 1.3,
@@ -47,11 +48,11 @@ export function stopErrorText(error: unknown): string {
 const UUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
 export async function stopTurn(
-  projectId: number,
+  projectId: ObjectId,
   responseMessageId: string,
   client: ApiClient = sessionApiClient(),
 ): Promise<StopOutcome> {
-  if (!Number.isSafeInteger(projectId) || projectId <= 0 || !UUID.test(responseMessageId)) throw new StopError('invalid');
+  if (!isObjectId(projectId) || !UUID.test(responseMessageId)) throw new StopError('invalid');
   let response: Response;
   try {
     ({ response } = await client.DELETE('/elitea_core/task/prompt_lib/{project_id}/{response_message_id}', {

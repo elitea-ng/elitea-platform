@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId, SkillId, ToolkitId};
 use serde_json::{Value, json};
 
 use super::api::{ApiError, Bearer, Credentials, PlatformApi};
@@ -347,7 +348,9 @@ async fn harness(server: MockServer, policy: Option<Value>, decision: UiDecision
     let workspaces = Arc::new(WorkspaceStore::new(app.path().to_owned()));
     let workspace_id = workspaces.add(folder.path()).unwrap().id;
     // The UI binds a folder before it offers a session.
-    workspaces.bind_project(&workspace_id, 1).unwrap();
+    workspaces
+        .bind_project(&workspace_id, ProjectId::from_i64(1))
+        .unwrap();
     let emitter = Arc::new(VecEmitter::default());
     let policy = Arc::new(Policy(std::sync::Mutex::new(policy)));
     let credentials = Arc::new(StaticCredentials::new(server.origin.clone()));
@@ -388,10 +391,10 @@ async fn harness(server: MockServer, policy: Option<Value>, decision: UiDecision
 fn request(workspace_id: &str) -> TurnRequest {
     TurnRequest {
         workspace_id: workspace_id.to_owned(),
-        project_id: 1,
+        project_id: ProjectId::from_i64(1),
         conversation_id: json!(42),
-        application_id: 5,
-        version_id: 9,
+        application_id: ApplicationId::from_i64(5),
+        version_id: ApplicationVersionId::from_i64(9),
         prompt: "Write notes and file a bug".into(),
         plan_mode: false,
         bypass: false,
@@ -1539,10 +1542,10 @@ async fn a_remote_retry_reuses_its_idempotency_key() {
     );
     let context = RemoteContext {
         api,
-        project_id: 1,
+        project_id: ProjectId::from_i64(1),
         execution_id: EXECUTION.into(),
-        application_id: 5,
-        version_id: 9,
+        application_id: ApplicationId::from_i64(5),
+        version_id: ApplicationVersionId::from_i64(9),
         prompt: Arc::new(super::approvals::UiPrompt::new(Arc::default())),
         retry: RetryPolicy {
             attempts: 3,
@@ -1567,7 +1570,7 @@ async fn a_remote_retry_reuses_its_idempotency_key() {
 fn jira_spec() -> RemoteToolSpec {
     RemoteToolSpec {
         exposed_name: "Jira_call".into(),
-        toolkit_id: 3,
+        toolkit_id: ToolkitId::from_i64(3),
         toolkit_ref: TOOLKIT_REF.into(),
         toolkit_name: "Jira".into(),
         toolkit_type: "jira".into(),
@@ -1631,10 +1634,10 @@ async fn web_call_without_rules_is_refused_locally() {
             )
             .unwrap(),
         ),
-        project_id: 1,
+        project_id: ProjectId::from_i64(1),
         execution_id: EXECUTION.into(),
-        application_id: 5,
-        version_id: 9,
+        application_id: ApplicationId::from_i64(5),
+        version_id: ApplicationVersionId::from_i64(9),
         prompt: Arc::new(super::approvals::UiPrompt::new(Arc::default())),
         retry: RetryPolicy {
             attempts: 1,
@@ -1726,10 +1729,10 @@ async fn remote_context(
             )
             .unwrap(),
         ),
-        project_id: 1,
+        project_id: ProjectId::from_i64(1),
         execution_id: EXECUTION.into(),
-        application_id: 5,
-        version_id: 9,
+        application_id: ApplicationId::from_i64(5),
+        version_id: ApplicationVersionId::from_i64(9),
         prompt,
         retry: RetryPolicy {
             attempts: 3,
@@ -1860,7 +1863,7 @@ async fn mcp_authorization_page_follows_the_platforms_toolkit_type() {
         let context = remote_context(&server, prompt.clone(), Duration::from_secs(5)).await;
         let spec = RemoteToolSpec {
             toolkit_type: spec_type.into(),
-            toolkit_id: 7,
+            toolkit_id: ToolkitId::from_i64(7),
             ..jira_spec()
         };
         remote_tools::call(&context, &spec, "c2", "x", json!({})).await;
@@ -1879,7 +1882,7 @@ fn a_platform_servers_generic_tool_names_its_tools() {
     use adk_core::Tool as _;
     let spec = RemoteToolSpec {
         exposed_name: "Elitea_Applications_call".into(),
-        toolkit_id: 0,
+        toolkit_id: ToolkitId::from_i64(0),
         toolkit_name: "Elitea Applications".into(),
         toolkit_type: "mcp_elitea_internal_applications".into(),
         tools: vec![
@@ -1902,10 +1905,10 @@ fn a_platform_servers_generic_tool_names_its_tools() {
             )
             .unwrap(),
         ),
-        project_id: 1,
+        project_id: ProjectId::from_i64(1),
         execution_id: EXECUTION.into(),
-        application_id: 5,
-        version_id: 9,
+        application_id: ApplicationId::from_i64(5),
+        version_id: ApplicationVersionId::from_i64(9),
         prompt: Arc::new(super::approvals::UiPrompt::new(Arc::default())),
         retry: RetryPolicy::default(),
         authorization_wait: remote_tools::MCP_AUTHORIZATION_WAIT,
@@ -1940,10 +1943,10 @@ fn a_platform_servers_generic_tool_names_its_tools() {
                 )
                 .unwrap(),
             ),
-            project_id: 1,
+            project_id: ProjectId::from_i64(1),
             execution_id: EXECUTION.into(),
-            application_id: 5,
-            version_id: 9,
+            application_id: ApplicationId::from_i64(5),
+            version_id: ApplicationVersionId::from_i64(9),
             prompt: Arc::new(super::approvals::UiPrompt::new(Arc::default())),
             retry: RetryPolicy::default(),
             authorization_wait: remote_tools::MCP_AUTHORIZATION_WAIT,
@@ -2220,11 +2223,14 @@ async fn an_unbound_workspace_runs_no_turn() {
     assert_eq!(error.code, "workspace_unbound");
     assert!(h.server.seen().is_empty(), "refused before any request");
     // Bound to another project: refused too.
-    h.host.bind_project(&id, 2).unwrap();
+    h.host.bind_project(&id, ProjectId::from_i64(2)).unwrap();
     let error = h.host.start(request(&id)).await.unwrap_err();
     assert_eq!(error.code, "workspace_project_mismatch");
     assert_eq!(
-        h.host.bind_project("nope", 1).unwrap_err().code,
+        h.host
+            .bind_project("nope", ProjectId::from_i64(1))
+            .unwrap_err()
+            .code,
         "workspace_unknown"
     );
 }
@@ -2881,7 +2887,12 @@ async fn a_thread_pin_is_applied_to_every_turn_without_a_pick() {
     let h = harness(server, allowed(), UiDecision::AllowOnce).await;
     // Kept by the host with the thread: no pick in the request names it.
     h.host
-        .pin_thread_skill(&h.workspace_id, "42", 1, 12)
+        .pin_thread_skill(
+            &h.workspace_id,
+            "42",
+            ProjectId::from_i64(1),
+            SkillId::from_i64(12),
+        )
         .await
         .unwrap();
     assert_eq!(
@@ -2890,7 +2901,7 @@ async fn a_thread_pin_is_applied_to_every_turn_without_a_pick() {
             .await
             .unwrap()
             .iter()
-            .map(|(pin, available)| (pin.skill_id, *available))
+            .map(|(pin, available)| (pin.skill_id.as_i64(), *available))
             .collect::<Vec<_>>(),
         vec![(12, true)]
     );
@@ -2920,7 +2931,7 @@ async fn a_thread_pin_is_applied_to_every_turn_without_a_pick() {
     // Unpinned, the next turn applies none.
     assert!(
         h.host
-            .unpin_thread_skill(&h.workspace_id, "42", 12)
+            .unpin_thread_skill(&h.workspace_id, "42", SkillId::from_i64(12))
             .await
             .unwrap()
     );
@@ -2939,12 +2950,22 @@ async fn a_thread_pin_that_would_pass_the_size_cap_is_refused_at_the_pin() {
     let h = harness(server, allowed(), UiDecision::AllowOnce).await;
     // 13 is exactly the cap on its own: it fits, and anything more does not (#2293).
     h.host
-        .pin_thread_skill(&h.workspace_id, "42", 1, 13)
+        .pin_thread_skill(
+            &h.workspace_id,
+            "42",
+            ProjectId::from_i64(1),
+            SkillId::from_i64(13),
+        )
         .await
         .unwrap();
     assert_eq!(
         h.host
-            .pin_thread_skill(&h.workspace_id, "42", 1, 12)
+            .pin_thread_skill(
+                &h.workspace_id,
+                "42",
+                ProjectId::from_i64(1),
+                SkillId::from_i64(12)
+            )
             .await
             .unwrap_err()
             .code,
@@ -2956,14 +2977,19 @@ async fn a_thread_pin_that_would_pass_the_size_cap_is_refused_at_the_pin() {
             .await
             .unwrap()
             .iter()
-            .map(|(pin, _)| pin.skill_id)
+            .map(|(pin, _)| pin.skill_id.as_i64())
             .collect::<Vec<_>>(),
         vec![13],
         "the refused pin was not written"
     );
     // Pinning the one already held changes nothing and is never refused.
     h.host
-        .pin_thread_skill(&h.workspace_id, "42", 1, 13)
+        .pin_thread_skill(
+            &h.workspace_id,
+            "42",
+            ProjectId::from_i64(1),
+            SkillId::from_i64(13),
+        )
         .await
         .unwrap();
 }
@@ -2975,7 +3001,12 @@ async fn a_thread_pin_is_refused_when_unreadable_and_skipped_when_it_goes_unread
     // Not a skill the person can read: refused at the pin.
     assert_eq!(
         h.host
-            .pin_thread_skill(&h.workspace_id, "42", 1, 14)
+            .pin_thread_skill(
+                &h.workspace_id,
+                "42",
+                ProjectId::from_i64(1),
+                SkillId::from_i64(14)
+            )
             .await
             .unwrap_err()
             .code,
@@ -2983,7 +3014,12 @@ async fn a_thread_pin_is_refused_when_unreadable_and_skipped_when_it_goes_unread
     );
     for id in [12, 15, 12] {
         h.host
-            .pin_thread_skill(&h.workspace_id, "42", 1, id)
+            .pin_thread_skill(
+                &h.workspace_id,
+                "42",
+                ProjectId::from_i64(1),
+                SkillId::from_i64(id),
+            )
             .await
             .unwrap();
     }
@@ -3007,8 +3043,8 @@ async fn a_thread_pin_is_refused_when_unreadable_and_skipped_when_it_goes_unread
             &h.workspace_id,
             "42",
             crate::history::ThreadSkillPin {
-                project_id: 1,
-                skill_id: 14,
+                project_id: ProjectId::from_i64(1),
+                skill_id: SkillId::from_i64(14),
             },
             5,
         )
@@ -3037,8 +3073,8 @@ async fn a_stale_pin_is_listed_as_unavailable_and_does_not_count_toward_the_boun
                 &h.workspace_id,
                 "42",
                 crate::history::ThreadSkillPin {
-                    project_id: 1,
-                    skill_id: id,
+                    project_id: ProjectId::from_i64(1),
+                    skill_id: SkillId::from_i64(id),
                 },
                 5,
             )
@@ -3051,14 +3087,19 @@ async fn a_stale_pin_is_listed_as_unavailable_and_does_not_count_toward_the_boun
     // The thread is "full" of them, yet a readable skill can be pinned: the
     // stale ones are dropped first.
     h.host
-        .pin_thread_skill(&h.workspace_id, "42", 1, 12)
+        .pin_thread_skill(
+            &h.workspace_id,
+            "42",
+            ProjectId::from_i64(1),
+            SkillId::from_i64(12),
+        )
         .await
         .unwrap();
     let listed = h.host.thread_skills(&h.workspace_id, "42").await.unwrap();
     assert_eq!(
         listed
             .iter()
-            .map(|(pin, available)| (pin.skill_id, *available))
+            .map(|(pin, available)| (pin.skill_id.as_i64(), *available))
             .collect::<Vec<_>>(),
         vec![(12, true)]
     );
@@ -3148,11 +3189,14 @@ async fn a_project_id_the_server_cannot_hold_is_refused_before_any_request() {
     let h = harness(server, allowed(), UiDecision::AllowOnce).await;
     for bad in [0, -5, i64::from(i32::MAX) + 1, i64::from(u32::MAX) + 1] {
         let mut req = request(&h.workspace_id);
-        req.project_id = bad;
+        req.project_id = ProjectId::from_i64(bad);
         let error = h.host.start(req).await.unwrap_err();
         assert_eq!(error.code, "invalid_request", "{bad}");
         assert_eq!(
-            h.host.bind_project(&h.workspace_id, bad).unwrap_err().code,
+            h.host
+                .bind_project(&h.workspace_id, ProjectId::from_i64(bad))
+                .unwrap_err()
+                .code,
             "invalid_request"
         );
     }
@@ -3221,15 +3265,21 @@ async fn a_running_turn_keeps_its_workspace_on_its_project() {
     .await;
     let running = h.host.start(request(&h.workspace_id)).await.unwrap();
     tokio::time::sleep(Duration::from_millis(100)).await;
-    let refused = h.host.bind_project(&h.workspace_id, 2).unwrap_err();
+    let refused = h
+        .host
+        .bind_project(&h.workspace_id, ProjectId::from_i64(2))
+        .unwrap_err();
     assert_eq!(refused.code, "workspace_busy");
 
     h.host.cancel(&running.turn_id).unwrap();
     slow.store(false, Ordering::SeqCst);
     until_done_of(&h, &running.turn_id).await;
     assert_eq!(
-        h.host.bind_project(&h.workspace_id, 2).unwrap().project_id,
-        Some(2)
+        h.host
+            .bind_project(&h.workspace_id, ProjectId::from_i64(2))
+            .unwrap()
+            .project_id,
+        Some(ProjectId::from_i64(2))
     );
 }
 
@@ -3285,7 +3335,9 @@ async fn a_workspace_removed_or_rebound_while_a_turn_prepares_is_not_used() {
             "the start reads the version"
         );
         if rebind {
-            h.host.bind_project(&h.workspace_id, 2).unwrap();
+            h.host
+                .bind_project(&h.workspace_id, ProjectId::from_i64(2))
+                .unwrap();
         } else {
             h.host.remove_workspace(&h.workspace_id).await.unwrap();
         }
@@ -5114,7 +5166,9 @@ async fn a_second_turn_is_refused_before_it_can_wipe_a_running_seed() {
     // per-conversation claim, before it can wipe the running seed.
     let folder2 = tempfile::tempdir().unwrap();
     let w2 = h.workspaces.add(folder2.path()).unwrap().id;
-    h.workspaces.bind_project(&w2, 1).unwrap();
+    h.workspaces
+        .bind_project(&w2, ProjectId::from_i64(1))
+        .unwrap();
     let refused = h.host.start(request(&w2)).await.unwrap_err();
     assert_eq!(refused.code, "conversation_busy");
     assert_eq!(
@@ -6157,9 +6211,9 @@ async fn prewarm_fills_both_caches_and_starts_nothing() {
     let server = versioned_platform(state.clone()).await;
     let h = harness(server, allowed(), UiDecision::AllowOnce).await;
     let prewarm = super::turn::PrewarmRequest {
-        project_id: 1,
-        application_id: 5,
-        version_id: 9,
+        project_id: ProjectId::from_i64(1),
+        application_id: ApplicationId::from_i64(5),
+        version_id: ApplicationVersionId::from_i64(9),
         conversation_id: Some(json!(42)),
     };
     let warmed = h.host.prewarm(prewarm.clone()).await.unwrap();
@@ -7194,7 +7248,11 @@ async fn an_idle_thread_is_compacted_from_its_cached_last_request() {
     assert_eq!(summaries.load(Ordering::SeqCst), 0, "no in-turn compaction");
     let last = agent_bodies(&h.server).pop().unwrap();
     // The check fires (its time is the test's to choose) and compacts.
-    assert!(h.host.fire_idle(&h.workspace_id, "42", 5).await);
+    assert!(
+        h.host
+            .fire_idle(&h.workspace_id, "42", ApplicationId::from_i64(5))
+            .await
+    );
     assert_eq!(idle_calls.load(Ordering::SeqCst), 1);
     let summary = llm_bodies(&h.server)
         .into_iter()
@@ -7248,7 +7306,11 @@ async fn an_idle_thread_is_compacted_from_its_cached_last_request() {
     assert_eq!(summaries.load(Ordering::SeqCst), 0);
     assert_eq!(idle_calls.load(Ordering::SeqCst), 1);
     // A thread too short to be worth it gets no check at all.
-    assert!(!h.host.fire_idle(&h.workspace_id, "42", 5).await);
+    assert!(
+        !h.host
+            .fire_idle(&h.workspace_id, "42", ApplicationId::from_i64(5))
+            .await
+    );
 }
 
 #[tokio::test]
@@ -7273,7 +7335,11 @@ async fn a_new_turn_cancels_the_threads_idle_check() {
     commits_settled(&h.host).await;
     // The person sends again before the check: it is gone with the turn's start.
     let started = h.host.start(turn(&h, "what next?")).await.unwrap();
-    assert!(!h.host.fire_idle(&h.workspace_id, "42", 5).await);
+    assert!(
+        !h.host
+            .fire_idle(&h.workspace_id, "42", ApplicationId::from_i64(5))
+            .await
+    );
     until_done_of(&h, &started.turn_id).await;
     commits_settled(&h.host).await;
     assert_eq!(idle_calls.load(Ordering::SeqCst), 0);
@@ -7303,15 +7369,29 @@ async fn a_peer_agents_turn_leaves_the_idle_check_alone() {
     commits_settled(&h.host).await;
     // #1610: another agent of the thread (application 6) starts a turn; the
     // check of agent 5 stays and still compacts.
-    h.host.idle_turn_started(&h.workspace_id, "42", 6);
-    assert!(!h.host.fire_idle(&h.workspace_id, "42", 6).await);
-    assert!(h.host.fire_idle(&h.workspace_id, "42", 5).await);
+    h.host
+        .idle_turn_started(&h.workspace_id, "42", ApplicationId::from_i64(6));
+    assert!(
+        !h.host
+            .fire_idle(&h.workspace_id, "42", ApplicationId::from_i64(6))
+            .await
+    );
+    assert!(
+        h.host
+            .fire_idle(&h.workspace_id, "42", ApplicationId::from_i64(5))
+            .await
+    );
     assert_eq!(idle_calls.load(Ordering::SeqCst), 1);
     // The same agent's turn start does cancel it.
     run_turn(&h, "read big.txt 8 times").await;
     commits_settled(&h.host).await;
-    h.host.idle_turn_started(&h.workspace_id, "42", 5);
-    assert!(!h.host.fire_idle(&h.workspace_id, "42", 5).await);
+    h.host
+        .idle_turn_started(&h.workspace_id, "42", ApplicationId::from_i64(5));
+    assert!(
+        !h.host
+            .fire_idle(&h.workspace_id, "42", ApplicationId::from_i64(5))
+            .await
+    );
 }
 
 #[tokio::test]
@@ -7327,7 +7407,11 @@ async fn a_self_hosted_model_gets_no_idle_compaction() {
     std::fs::write(h.folder.path().join("big.txt"), text).unwrap();
     run_turn(&h, "read big.txt 8 times").await;
     commits_settled(&h.host).await;
-    assert!(!h.host.fire_idle(&h.workspace_id, "42", 5).await);
+    assert!(
+        !h.host
+            .fire_idle(&h.workspace_id, "42", ApplicationId::from_i64(5))
+            .await
+    );
     assert!(h.emitter.app_events.lock().unwrap().is_empty());
 }
 
@@ -9954,8 +10038,8 @@ const CHILD_RESPONSE: &str = "bbbbbbbb-2222-4333-8444-555555555555";
 fn child_spec() -> super::definition::ChildAgentSpec {
     super::definition::ChildAgentSpec {
         exposed_name: "Researcher".into(),
-        application_id: 2,
-        version_id: 3,
+        application_id: ApplicationId::from_i64(2),
+        version_id: ApplicationVersionId::from_i64(3),
         name: "Researcher".into(),
         description: "Looks things up.".into(),
     }
@@ -11678,9 +11762,9 @@ async fn stopped_turn(h: &Harness, grant: Option<Value>) -> crate::history::Resu
         owner: h.host.history_owner().await.unwrap(),
         conversation_id: json!(42),
         conversation_uuid: Some("99999999-2222-4333-8444-555555555555".into()),
-        project_id: 1,
-        application_id: 5,
-        version_id: 9,
+        project_id: ProjectId::from_i64(1),
+        application_id: ApplicationId::from_i64(5),
+        version_id: ApplicationVersionId::from_i64(9),
         mode: crate::history::ResumeMode::Build,
         chain_root_execution_id: grant.as_ref().map(|_| "root-execution".to_owned()),
         grant,

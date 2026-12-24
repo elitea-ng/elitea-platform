@@ -23,6 +23,7 @@ import type { ToolkitConversationValues } from '../../lib/helpers/toolkitConvers
 import { useGetCurrentToolkitSchemas } from '../../lib/hooks/useGetCurrentToolkitSchemas.hooks';
 import { useSelectedProjectId } from '../../lib/hooks/useSelectedProjectId';
 import type { LLMModelSelectorProps } from '../../indexes/ui/IndexDetails/IndexChat';
+import type { ProjectId, ToolkitId } from '@elitea/client-core/ids';
 
 /**
  * Ported from `apps/elitea-ui/src/[fsd]/features/toolkits/ui/test-tools/
@@ -116,8 +117,8 @@ import type { LLMModelSelectorProps } from '../../indexes/ui/IndexDetails/IndexC
 export interface TestToolSettingsProps {
   readonly getAuthorizationReference?: (() => string | undefined) | undefined;
   readonly renderAuthorization?: ToolkitTestAuthorizationRenderer | undefined;
-  readonly projectId?: string | number | undefined;
-  readonly toolkitId?: string | number | undefined;
+  readonly projectId?: ProjectId | undefined;
+  readonly toolkitId?: ToolkitId | undefined;
   readonly selectedTool: string | null;
   readonly onChangeTool: (value: string | null) => void;
   readonly toolInputVariables: Readonly<Record<string, unknown>>;
@@ -396,5 +397,3 @@ const toolSelectContainerSx: SxProps<Theme> = {
   marginTop: '0.5rem',
   paddingRight: '0.5rem',
 };
-
-

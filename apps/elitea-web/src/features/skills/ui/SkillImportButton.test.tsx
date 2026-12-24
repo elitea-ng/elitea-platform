@@ -1,19 +1,28 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import JSZip from 'jszip';
-import { describe, expect, it, vi } from 'vitest';
+import { http, HttpResponse } from 'msw';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { EliteaApiError } from '@/shared/api/generated/mutator';
+import { configureGeneratedClient, EliteaApiError, resetGeneratedClient } from '@/shared/api/generated/mutator';
+import { server } from '@/test/setup';
 
 import { renderWithProviders } from '../__tests__/testUtils';
 import { MAX_IMPORT_FILE_BYTES } from '../lib/skillImport';
 import { SkillImportButton } from './SkillImportButton';
+
+beforeEach(() => {
+  configureGeneratedClient({ baseUrl: '/api/v2' });
+  server.use(http.post('/api/v2/elitea_core/skill_name_check/prompt_lib/:projectId', () => HttpResponse.json({ matches: [], suggested_names: [] })));
+});
+afterEach(() => resetGeneratedClient());
 
 describe('SkillImportButton', () => {
   it('rejects files that are not Markdown', async () => {
     const user = userEvent.setup({ applyAccept: false });
     renderWithProviders(
       <SkillImportButton
+        projectId="p1"
         isImporting={false}
         onImport={vi.fn()}
       />,
@@ -25,9 +34,10 @@ describe('SkillImportButton', () => {
 
   it('stages valid frontmatter and imports after confirmation', async () => {
     const user = userEvent.setup();
-    const onImport = vi.fn().mockResolvedValue(undefined);
+    const onImport = vi.fn().mockResolvedValue({ id: 's1', name: 'Reviewer' });
     renderWithProviders(
       <SkillImportButton
+        projectId="p1"
         isImporting={false}
         onImport={onImport}
       />,
@@ -40,14 +50,15 @@ describe('SkillImportButton', () => {
     await user.upload(input, file);
     expect(await screen.findByText('Reviewer')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Import' }));
-    await waitFor(() => expect(onImport).toHaveBeenCalledWith(file));
+    await waitFor(() => expect(onImport).toHaveBeenCalledWith({ file, onConflict: 'ask' }));
   });
 
   it('previews .skill archive and Claude plugin packages before importing', async () => {
     const user = userEvent.setup();
-    const onImport = vi.fn().mockResolvedValue(undefined);
+    const onImport = vi.fn().mockResolvedValue({ id: 's1', name: 'Reviewer' });
     renderWithProviders(
       <SkillImportButton
+        projectId="p1"
         isImporting={false}
         onImport={onImport}
       />,
@@ -64,7 +75,7 @@ describe('SkillImportButton', () => {
     expect(await screen.findByText('pkg-skill')).toBeInTheDocument();
     expect(screen.getByText(/Included package files: 1/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Import' }));
-    await waitFor(() => expect(onImport).toHaveBeenCalledWith(file));
+    await waitFor(() => expect(onImport).toHaveBeenCalledWith({ file, onConflict: 'ask' }));
   });
 
   it('rejects oversized files pre-flight and surfaces errors when onImport rejects', async () => {
@@ -72,7 +83,7 @@ describe('SkillImportButton', () => {
     const onImport = vi.fn().mockRejectedValue(
       new EliteaApiError({ kind: 'http', status: 400, url: 'https://x.test/api/v2/elitea_core/skill_import/prompt_lib/1', body: { error: 'Field "disable-model-invocation" must be true or false' } }),
     );
-    renderWithProviders(<SkillImportButton isImporting={false} onImport={onImport} />);
+    renderWithProviders(<SkillImportButton projectId="p1" isImporting={false} onImport={onImport} />);
 
     const input = document.querySelector('input[type="file"]') as HTMLInputElement;
     const tooLarge = new File(['x'], 'huge.zip', { type: 'application/zip' });
@@ -98,7 +109,7 @@ describe('SkillImportButton', () => {
   it('falls back to a plain sentence when the refusal carries none', async () => {
     const user = userEvent.setup();
     const onImport = vi.fn().mockRejectedValue(new EliteaApiError({ kind: 'http', status: 400, url: 'https://x.test/api/v2/skill_import', body: undefined }));
-    renderWithProviders(<SkillImportButton isImporting={false} onImport={onImport} />);
+    renderWithProviders(<SkillImportButton projectId="p1" isImporting={false} onImport={onImport} />);
     const input = document.querySelector('input[type="file"]') as HTMLInputElement;
     const file = new File(['x'], 'skill.md', { type: 'text/markdown' });
     Object.defineProperty(file, 'text', { value: () => Promise.resolve('---\nname: Reviewer\ndescription: Review code\n---\nBody') });
@@ -110,7 +121,7 @@ describe('SkillImportButton', () => {
 
   it('shows the instructions of a Markdown skill as plain text in a keyboard-reachable read-only block (#4507)', async () => {
     const user = userEvent.setup();
-    renderWithProviders(<SkillImportButton isImporting={false} onImport={vi.fn()} />);
+    renderWithProviders(<SkillImportButton projectId="p1" isImporting={false} onImport={vi.fn()} />);
     const input = document.querySelector('input[type="file"]') as HTMLInputElement;
     const file = new File(['x'], 'skill.md', { type: 'text/markdown' });
     Object.defineProperty(file, 'text', {
@@ -127,7 +138,7 @@ describe('SkillImportButton', () => {
 
   it('shows the instructions of the SKILL.md of an archive, and none for a plugin with several skills', async () => {
     const user = userEvent.setup();
-    renderWithProviders(<SkillImportButton isImporting={false} onImport={vi.fn()} />);
+    renderWithProviders(<SkillImportButton projectId="p1" isImporting={false} onImport={vi.fn()} />);
     const input = document.querySelector('input[type="file"]') as HTMLInputElement;
 
     const archive = new JSZip();
