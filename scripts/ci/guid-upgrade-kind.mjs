@@ -396,8 +396,8 @@ async function assertContract(report, guid, label, seededKeys) {
   report.check(`${label}: an old number gets the answer of a GUID that does not exist`, sameAnswer({ status: byNumber.status, body: byNumber.body }, { status: unknown.status, body: unknown.body }), `${byNumber.status} against ${unknown.status}`);
   await withApi(async (api) => {
     const old = await api(`/api/v2/pipeline_trigger/${PROJECT}/does-not-exist`, { method: "POST", body: "{}" });
-    const hook = await api(`/api/v2/hooks/${randomGuid()}`, { method: "POST", body: "{}" });
-    report.check(`${label}: the old trigger address answers 401, as an unknown webhook does`, old.status === 401 && sameAnswer(old, hook), `${old.status} against ${hook.status}`);
+    const unknown = await api(`/api/v2/pipeline_trigger/${randomGuid()}/does-not-exist`, { method: "POST", body: "{}" });
+    report.check(`${label}: the old trigger address gets the answer of an unknown one`, old.status === 401 && sameAnswer(old, unknown), `${old.status} ${old.body} against ${unknown.status} ${unknown.body}`);
   });
 }
 

@@ -44,6 +44,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
 	"github.com/elitea-ng/elitea-platform/libs/go/natsconn"
 	"github.com/elitea-ng/elitea-platform/libs/go/natsconn/natstest"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/guardrail"
 	natspkg "github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/infra/nats"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/metrics"
@@ -721,7 +722,7 @@ func fixtureVerdict(t *testing.T, name string, n int, project, user int64) fixtu
 	}
 	exec := fmt.Sprintf("exec-fm-%03d", n)
 	src := verdictSignalSource{
-		identity: identity{projectID: fmt.Sprint(project), userID: fmt.Sprint(user), executionID: exec},
+		identity: identity{projectID: objectids.ProjectIDFromTestNumber(uint64(project)).String(), userID: fmt.Sprint(user), executionID: exec},
 		route:    "/llm/v1/chat/completions", at: at,
 	}
 	s, ok := verdictSignal(v, src)
@@ -743,7 +744,7 @@ func fixtureRefusal(t *testing.T, name string, n int, project, user int64) fixtu
 	exec := fmt.Sprintf("exec-fm-%03d", n)
 	src := refusalSignalSource{
 		eventID:   uuid.MustParse(fmt.Sprintf("0193a1b2-c3d4-7e5f-8a9b-%012x", 0xf000+n)),
-		projectID: fmt.Sprint(project), userID: fmt.Sprint(user), executionID: exec,
+		projectID: objectids.ProjectIDFromTestNumber(uint64(project)).String(), userID: fmt.Sprint(user), executionID: exec,
 		route: "/llm/v1/chat/completions", at: at,
 	}
 	s, ok := refusalSignal(v, src)

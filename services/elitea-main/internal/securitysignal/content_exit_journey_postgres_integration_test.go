@@ -79,7 +79,7 @@ const (
 	journeyUploader  int64 = 736251421 // user A
 	journeyReader    int64 = 736251437 // user B
 	journeyProjectID int64 = 42
-	journeyAgentID         = "9001"
+	journeyAgentID         = "00000000-0000-0000-0000-000000009001"
 	journeyRecord          = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"
 	// journeyMessageRecord is the message group of user A's message that
 	// the participant-message wires name.

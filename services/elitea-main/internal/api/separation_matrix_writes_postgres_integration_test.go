@@ -43,6 +43,7 @@ import (
 	v2skills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/publicproject"
 )
 
 // writesProject is the project of the project plane: newCredentialJourneyPool
@@ -628,6 +629,8 @@ func writeAnswer(recorder *httptest.ResponseRecorder) string {
 }
 
 func TestSeparationMatrixWritesMatchTheDatabase(t *testing.T) {
+	// The public project is project 1, so writesProject is a team project.
+	t.Setenv(publicproject.Canonical, projectOf(1).String())
 	pool := newCredentialJourneyPool(t)
 	env := writesEnv{t: t, pool: pool, routers: map[string]http.Handler{}}
 	seedWritesFixture(env)

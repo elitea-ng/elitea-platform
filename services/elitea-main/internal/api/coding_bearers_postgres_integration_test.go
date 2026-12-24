@@ -155,8 +155,8 @@ func (f *codingRig) credentials() map[string]func(*http.Request) {
 			t, _ := f.session(adminMCPSession{client: codingClient, resource: "https://other.example.test/llm", scopes: []string{nativeauth.ScopeModelInvoke}})
 			return t
 		}()),
-		"mcp project 0007 (not canon.)": bearer(func() string {
-			t, _ := f.session(adminMCPSession{client: codingClient, resource: adminMCPOrigin + "/app/00000000-0000-0000-0000-000000000007/mcp", scopes: []string{nativeauth.ScopeProjectMCPTools}})
+		"mcp project without dashes (not canon.)": bearer(func() string {
+			t, _ := f.session(adminMCPSession{client: codingClient, resource: adminMCPOrigin + "/app/00000000000000000000000000000007/mcp", scopes: []string{nativeauth.ScopeProjectMCPTools}})
 			return t
 		}()),
 	}

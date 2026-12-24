@@ -447,6 +447,16 @@ func (r *AgentExecutionJobsRepository) ReapAgentAdmissionReservations(
 	return rows, nil
 }
 
+// regeneratedAgentKnown reports whether the turn names what its kind needs: an
+// answer of an agent names the agent and its version, and an answer of a chat
+// without an agent names neither (the statement then compares the nil GUID).
+func regeneratedAgentKnown(turn agentexecutionapp.CurrentRegenerateTurn) bool {
+	if turn.Kind == agentexecutionapp.CurrentRegenerationApplication {
+		return turn.ApplicationID.Valid() && turn.ApplicationVersionID.Valid()
+	}
+	return turn.ApplicationID.IsZero() && turn.ApplicationVersionID.IsZero()
+}
+
 // materializeAgentAdmission writes the input bundle, execution job, binding,
 // current turn and command outbox, then marks the reserved slot materialized in
 // the same commit. It runs without the capability policy row lock: the slot was
@@ -1045,12 +1055,7 @@ func resetCurrentAgentResponse(
 	if !ok {
 		return executionapp.ErrInvalidAdmission
 	}
-	applicationID, ok := currentAgentDatabaseID(turn.ApplicationID)
-	if !ok {
-		return executionapp.ErrInvalidAdmission
-	}
-	applicationVersionID, ok := currentAgentDatabaseID(turn.ApplicationVersionID)
-	if !ok {
+	if !regeneratedAgentKnown(turn) {
 		return executionapp.ErrInvalidAdmission
 	}
 	projectID, ok := currentAgentDatabaseID(turn.ProjectID)
@@ -1078,8 +1083,8 @@ func resetCurrentAgentResponse(
 			ActorUserID: turn.ActorUserID, TargetParticipantID: targetParticipantID,
 			ConversationID: conversationUUID, QuestionID: questionID,
 			ResponseMessageID: responseMessageID, RegenerationKind: string(turn.Kind),
-			ApplicationID:        applicationID,
-			ApplicationVersionID: applicationVersionID,
+			ApplicationID:        turn.ApplicationID,
+			ApplicationVersionID: turn.ApplicationVersionID,
 			ExecutionGeneration:  turn.ExecutionGeneration, ExecutionID: executionID,
 			ProjectID: objectids.PG(projectID),
 		},

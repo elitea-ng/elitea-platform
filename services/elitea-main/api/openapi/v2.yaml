@@ -3488,9 +3488,10 @@ components:
       required: [id, uuid, reason, deleted_at]
       properties:
         id:
-          type: integer
-          format: int64
-          description: The removed item's integer id (for a message, the message group id).
+          oneOf:
+            - { type: string, format: uuid }
+            - { type: integer, format: int64 }
+          description: The GUID of a removed conversation; the number of a removed message (its message group) or notification.
         uuid:
           type: string
           nullable: true
@@ -57779,8 +57780,8 @@ paths:
                         duration_ms: 0
                         is_error: false
                         entity_name: provider=oidc idp=corporate_sso
-                        entity_type: null
-                        entity_id: null
+                        entity_type: browser_session
+                        entity_id: '5120'
                         tool_name: null
                         model_name: null
                         trace_id: 0e6f1d2c9a8b47e5b3c4d5e6f7a8b9c0
@@ -57831,8 +57832,8 @@ paths:
                         duration_ms: 5412000
                         is_error: false
                         entity_name: provider=saml idp=partner_saml
-                        entity_type: null
-                        entity_id: null
+                        entity_type: browser_session
+                        entity_id: '1177'
                         tool_name: null
                         model_name: null
                         trace_id: null

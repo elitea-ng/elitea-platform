@@ -6533,11 +6533,8 @@ export interface components {
         SyncTombstone: {
             /** Format: date-time */
             deleted_at: string;
-            /**
-             * Format: int64
-             * @description The removed item's integer id (for a message, the message group id).
-             */
-            id: number;
+            /** @description The GUID of a removed conversation; the number of a removed message (its message group) or notification. */
+            id: string | number;
             /** @enum {string} */
             reason: "deleted" | "access_lost";
             /** @description The removed item's uuid; null only where none was stored. */

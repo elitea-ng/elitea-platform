@@ -64,8 +64,11 @@ export const tombstone = (id: number, reason: 'deleted' | 'access_lost' = 'delet
   deleted_at: '2026-10-04T12:00:01.5Z',
 });
 
-/** The removal of a conversation: its GUID in `uuid`, the integer id the contract still carries in `id`. */
-export const conversationTombstone = (n: number, reason: 'deleted' | 'access_lost' = 'deleted') => tombstone(n, reason, gid(n));
+/** The removal of a conversation: its GUID in `id` and in `uuid`. */
+export const conversationTombstone = (n: number, reason: 'deleted' | 'access_lost' = 'deleted') => ({
+  ...tombstone(n, reason, gid(n)),
+  id: gid(n),
+});
 
 export function conversationDelta(
   rows: unknown[] | null,
