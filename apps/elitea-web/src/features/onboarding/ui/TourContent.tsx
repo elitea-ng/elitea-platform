@@ -100,17 +100,14 @@ const styles = {
     flexShrink: 0,
     width: '100%',
     textAlign: 'center',
-    color: 'text.secondary',
-    '& p': {
-      marginBottom: '0.25rem',
-    },
+    color: 'role.text',
   },
   footer: {
     flexShrink: 0,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: '1rem',
+    gap: 2,
     width: '100%',
   },
   navButton: {
@@ -119,14 +116,14 @@ const styles = {
     height: '2rem',
     padding: 0,
     fontSize: (theme: Theme) => theme.typography.headingLarge.fontSize,
-    marginLeft: '0rem',
-    color: 'text.secondary',
+    marginLeft: 0,
+    color: 'role.text',
     '&:disabled': {
       color: 'text.disabled',
     },
   },
   pageIndicator: {
-    color: 'text.primary',
+    color: 'role.textMuted',
     minWidth: '3rem',
     textAlign: 'center',
   },

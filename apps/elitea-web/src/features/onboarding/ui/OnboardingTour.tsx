@@ -76,7 +76,6 @@ const OnboardingTour = memo(() => {
       >
         <Box sx={styles.tourDialogHeader}>
           <Typography
-            color="text.secondary"
             variant="headingMedium"
           >
             Onboarding tips
@@ -122,7 +121,7 @@ const styles = {
     alignItems: 'center',
     width: '100%',
     boxSizing: 'border-box' as const,
-    gap: '1.5rem',
+    gap: 3,
     flex: 1,
     overflow: 'hidden',
   },
@@ -137,30 +136,31 @@ const styles = {
     },
   },
   closeButton: {
-    marginLeft: '0rem',
+    marginLeft: 0,
   },
   closeIcon: {
     width: '1rem',
     height: '1rem',
   },
   tourDialogPaper: {
-    backgroundColor: 'background.default',
+    backgroundColor: 'role.bg',
   },
   tourDialogHeader: {
     display: 'flex',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: '1.5rem 2rem',
+    py: 3,
+    px: 4,
     borderBottom: (theme: { palette: NonNullable<unknown> }) =>
       `.0625rem solid ${(theme.palette as Record<string, Record<string, string>>).border?.lines ?? '#ccc'}`,
     backgroundColor: 'background.secondary',
   },
   tourDialogContent: {
-    padding: '3rem',
+    padding: 6,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'background.default',
+    backgroundColor: 'role.bg',
   },
   tourContentWrapper: {
     display: 'flex',
@@ -171,7 +171,7 @@ const styles = {
     maxWidth: '80rem',
     height: '100%',
     boxSizing: 'border-box' as const,
-    gap: '2rem',
+    gap: 4,
   },
 };
 
