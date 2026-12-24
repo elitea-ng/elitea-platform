@@ -39,15 +39,22 @@ const (
 // changes the digest, and read by the export; the cleanup drops it.
 const digestMovesTable = StateSchema + ".digest_moves"
 
-// recordDigestMove notes that the digest of the object (kind, guid) went from old
-// to fresh. A second run that finds the digest already moved does not write over
-// the first note: the first one holds the digest from before the switch.
-func recordDigestMove(ctx context.Context, tx pgx.Tx, source, rowKey, kind, guid string, old, fresh []byte) error {
+// ensureDigestMoves makes the record. The steps that run before the conversion
+// make it, one at a time: the units that write to it run at the same time, and
+// two CREATE TABLE statements that run together can fail on the catalog.
+func ensureDigestMoves(ctx context.Context, tx pgx.Tx) error {
 	if _, err := tx.Exec(ctx, `CREATE TABLE IF NOT EXISTS `+digestMovesTable+` (
     source text NOT NULL, row_key text NOT NULL, kind text NOT NULL, guid uuid NOT NULL,
     old_digest bytea NOT NULL, new_digest bytea NOT NULL, PRIMARY KEY (source, row_key))`); err != nil {
 		return fmt.Errorf("guidswitch: create the record of moved digests: %w", err)
 	}
+	return nil
+}
+
+// recordDigestMove notes that the digest of the object (kind, guid) went from old
+// to fresh. A second run that finds the digest already moved does not write over
+// the first note: the first one holds the digest from before the switch.
+func recordDigestMove(ctx context.Context, tx pgx.Tx, source, rowKey, kind, guid string, old, fresh []byte) error {
 	if _, err := tx.Exec(ctx, `INSERT INTO `+digestMovesTable+` (source, row_key, kind, guid, old_digest, new_digest) VALUES ($1, $2, $3, $4::uuid, $5, $6) ON CONFLICT DO NOTHING`,
 		source, rowKey, kind, guid, old, fresh); err != nil {
 		return fmt.Errorf("guidswitch: record a moved digest: %w", err)
@@ -194,6 +201,9 @@ func (s digestAuditStep) Units(_ context.Context, _ *Env) ([]Unit, error) {
 	return []Unit{{Key: "audit", Group: groupShared, Run: func(ctx context.Context, tx pgx.Tx) (map[string]any, error) {
 		rows, err := auditDigests(ctx, tx, s.readers)
 		if err != nil {
+			return nil, err
+		}
+		if err := ensureDigestMoves(ctx, tx); err != nil {
 			return nil, err
 		}
 		if _, err := tx.Exec(ctx, `CREATE TABLE IF NOT EXISTS `+digestAuditTable+` (relation text NOT NULL, row_key text NOT NULL, valid boolean NOT NULL, PRIMARY KEY (relation, row_key))`); err != nil {

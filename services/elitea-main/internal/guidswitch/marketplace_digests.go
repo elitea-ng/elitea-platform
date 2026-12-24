@@ -37,6 +37,9 @@ func (marketplaceDigestsBefore) Name() string { return "marketplace_digests_befo
 func (marketplaceDigestsBefore) Units(context.Context, *Env) ([]Unit, error) {
 	return []Unit{{Key: "versions", Group: groupShared, Run: func(ctx context.Context, tx pgx.Tx) (map[string]any, error) {
 		detail := map[string]any{}
+		if err := ensureDigestMoves(ctx, tx); err != nil {
+			return nil, err
+		}
 		if exists, err := tableExists(ctx, tx, listingVersionsTable); err != nil || !exists {
 			return detail, err
 		}

@@ -189,8 +189,8 @@ func TestSwitchOfTheMarketplaceAndTheRestOfTheCore(t *testing.T) {
 	raw, err := os.ReadFile(options.MappingFile)
 	require.NoError(t, err)
 	lines := strings.Split(string(raw), "\n")
-	require.Contains(t, lines, "listing_version,1,1,"+twinAppVersion)
-	require.Contains(t, lines, "listing_version,3,2,"+versions[3])
+	require.Contains(t, lines, "listing_version,1,1,"+twinAppVersion+",,")
+	require.Contains(t, lines, "listing_version,3,2,"+versions[3]+",,")
 
 	// The functions that expected digits work with the new names.
 	schema := schemaOf(t, project1)
