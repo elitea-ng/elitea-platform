@@ -11,6 +11,7 @@ export { ListPageTemplate } from './ui/ListPageTemplate';
 export { ServicePageTemplate } from './ui/ServicePageTemplate';
 export { SettingsLayoutTemplate } from './ui/SettingsLayoutTemplate';
 export { SettingsPageTemplate } from './ui/SettingsPageTemplate';
+export { WorkPageTemplate } from './ui/WorkPageTemplate';
 /** @public */
 export type { AdminPageTemplateProps } from './ui/AdminPageTemplate';
 /** @public */
@@ -21,3 +22,5 @@ export type { ServicePageTemplateProps } from './ui/ServicePageTemplate';
 export type { SettingsLayoutTemplateProps } from './ui/SettingsLayoutTemplate';
 /** @public */
 export type { SettingsPageTemplateProps } from './ui/SettingsPageTemplate';
+/** @public */
+export type { WorkPageTemplateProps } from './ui/WorkPageTemplate';
