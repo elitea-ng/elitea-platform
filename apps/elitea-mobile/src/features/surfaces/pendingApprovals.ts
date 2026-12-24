@@ -25,7 +25,7 @@ export async function readPendingApprovals(db: Db, projectId: ObjectId): Promise
        JOIN messages m ON m.project_id = c.project_id AND m.conversation_id = c.id
       WHERE c.project_id = ?
         AND m.id = (SELECT MAX(m2.id) FROM messages m2 WHERE m2.project_id = c.project_id AND m2.conversation_id = c.id)
-      ORDER BY COALESCE(c.updated_ms, 0) DESC, c.id DESC
+      ORDER BY COALESCE(c.updated_ms, 0) DESC, c.rowid DESC
       LIMIT ?`,
     [projectId, PENDING_SCAN_LIMIT],
   );

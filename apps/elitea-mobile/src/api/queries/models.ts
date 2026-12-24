@@ -6,7 +6,7 @@ import { sessionApiClient, type ApiClient } from '@/api/client';
 import { unwrap } from '@/api/errors';
 import type { components } from '@/api/generated/elitea.gen';
 import { queryKeys } from '@/api/queries/keys';
-import { type ObjectId, objectIdSchema } from '@/api/ids';
+import { type ObjectId, objectIdSchema, requireId } from '@/api/ids';
 
 /**
  * The chat models a project can use (`listConfigurationModels`), and the
@@ -81,9 +81,9 @@ export async function fetchModels(
 
 export function useModels(projectId: ObjectId | null, enabled: boolean = true) {
   return useQuery({
-    queryKey: queryKeys.models(projectId ?? 0),
+    queryKey: queryKeys.models(projectId),
     enabled: enabled && projectId !== null,
-    queryFn: ({ signal }) => fetchModels(projectId as number, sessionApiClient(), signal),
+    queryFn: ({ signal }) => fetchModels(requireId(projectId), sessionApiClient(), signal),
   });
 }
 
@@ -99,10 +99,7 @@ type CreateConversationRequest = Omit<components['schemas']['ConversationCreateR
 type WireCreateConversationRequest = components['schemas']['ConversationCreateRequest'];
 
 const Created = z.looseObject({
-  id: z
-    .union([z.number(), z.string().regex(/^\d{1,15}$/)])
-    .transform(Number)
-    .refine((n) => Number.isSafeInteger(n) && n > 0),
+  id: objectIdSchema,
   uuid: z.string().nullish(),
 });
 

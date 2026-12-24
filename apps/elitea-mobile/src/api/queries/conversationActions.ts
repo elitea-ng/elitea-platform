@@ -2,7 +2,7 @@ import { clipToLimit, NAME_MAX_LENGTH } from '@elitea/client-core/limits';
 import { sessionApiClient, type ApiClient } from '@/api/client';
 import { isApiError, parseRetryAfter } from '@/api/errors';
 import { metaWithLead } from '@elitea/client-core/conversation';
-import { type ObjectId, wireId } from '@/api/ids';
+import { type ObjectId } from '@/api/ids';
 
 /**
  * The Chats list's actions on one conversation, as requests:
@@ -92,7 +92,7 @@ export async function sendConversationAction(
         break;
       }
       case 'pin': {
-        const pinPath = { project_id: String(projectId), entity_type: 'conversation', entity_id: wireId(conversationId) };
+        const pinPath = { project_id: String(projectId), entity_type: 'conversation', entity_id: conversationId };
         ({ response } = action.pinned
           ? await client.POST('/social/pin/prompt_lib/{project_id}/{entity_type}/{entity_id}', { params: { path: pinPath } })
           : await client.DELETE('/social/pin/prompt_lib/{project_id}/{entity_type}/{entity_id}', { params: { path: pinPath } }));

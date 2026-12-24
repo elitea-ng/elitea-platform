@@ -6,21 +6,16 @@ import { sessionApiClient, type ApiClient } from '@/api/client';
 import { unwrap } from '@/api/errors';
 import type { components } from '@/api/generated/elitea.gen';
 import { queryKeys } from '@/api/queries/keys';
-import { type ObjectId, wireId } from '@/api/ids';
+import { type ObjectId, requireId, objectIdSchema } from '@/api/ids';
 
 /**
  * Agents (applications) a new conversation can be started with, and the
- * create call. Application and version ids arrive as numbers or numeric
- * strings depending on the route, so they are normalised at this boundary.
+ * create call. Application and version ids are GUIDs, checked at this boundary.
  */
 
-const PositiveId = z
-  .union([z.number(), z.string().regex(/^\d{1,15}$/)])
-  .transform(Number)
-  .refine((n) => Number.isSafeInteger(n) && n > 0);
 
 const AgentRow = z.looseObject({
-  id: PositiveId,
+  id: objectIdSchema,
   name: z.string().max(500).nullish(),
   description: z.string().nullish(),
   agent_type: z.string().nullish(),
@@ -56,7 +51,7 @@ export async function fetchAgents(
     if (!parsed.success) continue;
     agents.push({
       id: parsed.data.id,
-      name: parsed.data.name?.trim() || `Agent ${parsed.data.id}`,
+      name: parsed.data.name?.trim() || 'Agent',
       description: parsed.data.description?.trim() ?? '',
     });
   }
@@ -65,16 +60,16 @@ export async function fetchAgents(
 
 export function useAgents(projectId: ObjectId | null, search: string = '') {
   return useQuery({
-    queryKey: [...queryKeys.agents(projectId ?? 0), search],
+    queryKey: [...queryKeys.agents(projectId), search],
     enabled: projectId !== null,
-    queryFn: ({ signal }) => fetchAgents(projectId as number, search, sessionApiClient(), signal),
+    queryFn: ({ signal }) => fetchAgents(requireId(projectId), search, sessionApiClient(), signal),
   });
 }
 
 const AgentDetail = z.looseObject({
   version_details: z
     .looseObject({
-      id: PositiveId,
+      id: objectIdSchema,
       conversation_starters: z.array(z.unknown()).max(200).nullish().catch(null),
       welcome_message: z.string().max(10_000).nullish().catch(null),
       meta: z
@@ -114,7 +109,7 @@ export async function fetchAgentVersion(
 ): Promise<AgentVersion | null> {
   const detail = await unwrap(
     client.GET('/elitea_core/application/prompt_lib/{project_id}/{application_id}', {
-      params: { path: { project_id: String(projectId), application_id: wireId(agentId) } },
+      params: { path: { project_id: String(projectId), application_id: agentId } },
       signal,
     }),
   );
@@ -146,10 +141,10 @@ export async function fetchAgentVersionId(
 
 export function useAgentVersion(projectId: ObjectId | null, agentId: ObjectId | null) {
   return useQuery({
-    queryKey: [...queryKeys.agents(projectId ?? 0), 'version', agentId ?? 0],
+    queryKey: [...queryKeys.agents(projectId), 'version', agentId],
     enabled: projectId !== null && agentId !== null,
     staleTime: 60_000,
-    queryFn: ({ signal }) => fetchAgentVersion(projectId as number, agentId as number, sessionApiClient(), signal),
+    queryFn: ({ signal }) => fetchAgentVersion(requireId(projectId), requireId(agentId), sessionApiClient(), signal),
   });
 }
 
@@ -165,7 +160,7 @@ type CreateConversationRequest = Omit<components['schemas']['ConversationCreateR
 type WireCreateConversationRequest = components['schemas']['ConversationCreateRequest'];
 
 const Created = z.looseObject({
-  id: PositiveId,
+  id: objectIdSchema,
   uuid: z.string().nullish(),
 });
 
@@ -194,8 +189,8 @@ export async function startConversationWithAgent(
     participants: [
       {
         entity_name: 'application',
-        entity_meta: { id: wireId(agent.id), project_id: wireId(projectId) },
-        entity_settings: { version_id: wireId(versionId) },
+        entity_meta: { id: agent.id, project_id: projectId },
+        entity_settings: { version_id: versionId },
       },
     ],
   };

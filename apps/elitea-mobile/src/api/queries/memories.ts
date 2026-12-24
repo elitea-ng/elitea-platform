@@ -133,7 +133,7 @@ export async function clearMemories(projectId: ObjectId, client: ApiClient = ses
 
 export function useMemories(projectId: ObjectId | null, enabled: boolean) {
   return useQuery({
-    queryKey: queryKeys.memories(projectId ?? 0),
+    queryKey: queryKeys.memories(projectId),
     queryFn: ({ signal }) => fetchMemories(projectId!, sessionApiClient(), signal),
     enabled: enabled && projectId !== null,
     retry: false,

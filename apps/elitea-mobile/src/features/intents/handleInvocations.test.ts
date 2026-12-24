@@ -1,13 +1,14 @@
 import { readHandoff } from '@/features/intents/intentHandoff';
 import { handleInvocations } from '@/features/intents/useAppIntentHandler';
 import { __resetSessionForTests, setSession } from '@/state/session';
+import { gid } from '@/test/ids';
 
 let mockUuid = 0;
 jest.mock('expo-crypto', () => ({ randomUUID: () => `00000000-0000-4000-8000-${String(++mockUuid).padStart(12, '0')}` }));
 
 beforeEach(() => {
   __resetSessionForTests();
-  setSession({ serverOrigin: 'https://ai.example.com', workspaceId: 'aaaaaaaaaaaa', projectId: 7 });
+  setSession({ serverOrigin: 'https://ai.example.com', workspaceId: 'aaaaaaaaaaaa', projectId: gid(7) });
 });
 
 const inv = (id: string, name: string, params: Record<string, unknown> = {}, createdAt = Date.now()) => ({ id, name, params, createdAt });
@@ -23,13 +24,13 @@ it('removes each invocation BEFORE opening its screen (a replay must not start a
     order.push(`remove ${id}`);
   });
   await handleInvocations(
-    [inv('a', 'newChat', { agentId: 'aaaaaaaaaaaa:7:5' }), inv('b', 'openNotifications'), inv('c', 'unknownIntent')],
+    [inv('a', 'newChat', { agentId: `aaaaaaaaaaaa:${gid(7)}:${gid(5)}` }), inv('b', 'openNotifications'), inv('c', 'unknownIntent')],
     navigate,
     remove,
   );
   expect(order).toEqual([
     'remove a',
-    'open /new {"agent":{"projectId":7,"agentId":5},"prefill":null}',
+    `open /new {"agent":{"projectId":"${gid(7)}","agentId":"${gid(5)}"},"prefill":null}`,
     'remove b',
     'open "/notifications"',
     'remove c',

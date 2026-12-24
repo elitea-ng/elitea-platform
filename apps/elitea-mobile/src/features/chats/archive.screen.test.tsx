@@ -16,14 +16,15 @@ import { __resetWorkspaceInfoForTests, setWorkspaceInfo } from '@/state/workspac
 import { reportActionFailure } from '@/sync/actionFailures';
 import { runConversationAction } from '@/sync/appConversationOps';
 import { FAKE_ORIGIN, fakeServer, type FakeServer } from '@/test/fakeServer';
+import { gid } from '@/test/ids';
 
 // Archive and Archived chats (client contract 1.10, issue #1352): the row action, hidden without
 // the permission the web app checks; the queued state over the lists; the Archived chats screen.
 
-const P = 90510;
+const P = gid(90510);
 const now = new Date().toISOString();
 const row = (id: number, name: string, extra: Record<string, unknown> = {}) => ({
-  id,
+  id: gid(id),
   name,
   updated_at: now,
   created_at: now,
@@ -37,7 +38,7 @@ jest.mock('react-native-safe-area-context', () => require('react-native-safe-are
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 jest.mock('@/theme/brandStore', () => ({ useBrandTheme: () => null }));
 jest.mock('@/theme/brandFonts', () => ({ useBrandFontFamily: () => undefined }));
-let mockOverlay = new Map<number, { archived?: boolean; deleted?: boolean }>();
+let mockOverlay = new Map<string, { archived?: boolean; deleted?: boolean }>();
 jest.mock('@/sync/appConversationOps', () => ({
   runConversationAction: jest.fn(async () => 'queued'),
   // The real one-owner routing (src/sync/actionFailures.ts): the screens' own listeners decide.
@@ -60,10 +61,10 @@ jest.mock('@/api/queries/conversations', () => {
     fetchNextPage: jest.fn(),
   });
   const stamp = new Date().toISOString();
-  const chat = { id: 11, name: 'Q3 planning', updated_at: stamp, created_at: stamp, duration: -1, message_groups_count: 1 };
+  const chat = { id: require('@/test/ids').gid(11), name: 'Q3 planning', updated_at: stamp, created_at: stamp, duration: -1, message_groups_count: 1 };
   return { ...actual, useConversations: () => page([chat]), useLocalWorkConversations: () => page([]) };
 });
-jest.mock('@/features/projects/useProjectSelection', () => ({ useProjectSelection: () => ({ projectId: 90510, noProject: false }) }));
+jest.mock('@/features/projects/useProjectSelection', () => ({ useProjectSelection: () => ({ projectId: require('@/test/ids').gid(90510), noProject: false }) }));
 jest.mock('@/features/workspaces/WorkspacePill', () => ({ WorkspacePill: () => null }));
 
 let server: FakeServer;
@@ -115,26 +116,26 @@ describe('the Chats list leaves archived chats out', () => {
   it('drops rows the server or a queued archive marks archived, and keeps a queued unarchive', () => {
     const loaded = [row(1, 'Kept'), row(2, 'Archived elsewhere', { is_archived: true }), row(3, 'Archived here'), row(4, 'Pinned', { is_pinned: true })];
     const overlay = new Map([
-      [3, { archived: true }],
-      [4, { archived: true }],
+      [gid(3), { archived: true }],
+      [gid(4), { archived: true }],
     ]);
-    expect(buildChatRows({ loaded, savedPinned: [], overlay }).map((r) => r.id)).toEqual([1]);
+    expect(buildChatRows({ loaded, savedPinned: [], overlay }).map((r) => r.id)).toEqual([gid(1)]);
     expect(buildSearchRows({ hits: null, loaded, query: 'a', overlay }).map((r) => r.id)).toEqual([]);
-    expect(buildSearchRows({ hits: null, loaded, query: 'kept', overlay }).map((r) => r.id)).toEqual([1]);
+    expect(buildSearchRows({ hits: null, loaded, query: 'kept', overlay }).map((r) => r.id)).toEqual([gid(1)]);
   });
 
   it('the Archived list keeps archived rows, drops one unarchived or deleted on this device, and has no Pinned section', () => {
     const loaded = [row(5, 'Old plan', { is_archived: true, is_pinned: true }), row(6, 'Back', { is_archived: true }), row(7, 'Gone', { is_archived: true })];
     const overlay = new Map([
-      [6, { archived: false }],
-      [7, { deleted: true }],
+      [gid(6), { archived: false }],
+      [gid(7), { deleted: true }],
     ]);
-    expect(buildArchivedRows({ loaded, overlay }).map((r) => [r.id, r.pinned, r.archived])).toEqual([[5, false, true]]);
+    expect(buildArchivedRows({ loaded, overlay }).map((r) => [r.id, r.pinned, r.archived])).toEqual([[gid(5), false, true]]);
   });
 });
 
 describe('the row action', () => {
-  const ROWS: ChatListItem[] = [{ id: 1, name: 'Film club', updated_at: now, age: '2h' }];
+  const ROWS: ChatListItem[] = [{ id: gid(1), name: 'Film club', updated_at: now, age: '2h' }];
 
   it('offers Archive (screen readers and the long-press menu) when the list allows it', async () => {
     const onToggleArchive = jest.fn();
@@ -166,7 +167,7 @@ describe('the Chats tab', () => {
     await act(async () => {
       await fireEvent(target, 'accessibilityAction', { nativeEvent: { actionName: 'archive' } });
     });
-    expect(runConversationAction).toHaveBeenCalledWith(P, 11, { kind: 'archive', archived: true });
+    expect(runConversationAction).toHaveBeenCalledWith(P, gid(11), { kind: 'archive', archived: true });
     await fireEvent.press(screen.getByTestId('archived-chats-link'));
     expect(router.push).toHaveBeenCalledWith('/archived');
   });
@@ -189,7 +190,7 @@ describe('the Chats tab', () => {
 });
 
 describe('Fork on a Chats row (client contract 1.11)', () => {
-  const FORK = `/elitea_core/conversation_fork/prompt_lib/${P}/11`;
+  const FORK = `/elitea_core/conversation_fork/prompt_lib/${P}/${gid(11)}`;
 
   it('forks the whole chat (no fork point) and opens the new one at once', async () => {
     speak('1.11');
@@ -203,8 +204,8 @@ describe('Fork on a Chats row (client contract 1.11)', () => {
     // Opened at once: pushed on a phone, selected in the detail column at regular width.
     await waitFor(() =>
       expect(
-        jest.mocked(router.push).mock.calls.some(([to]) => JSON.stringify(to) === JSON.stringify({ pathname: '/c/[id]', params: { id: '31' } })) ||
-          getSelectedChat({ workspaceId: getSession().workspaceId, projectId: P }) === 31,
+        jest.mocked(router.push).mock.calls.some(([to]) => JSON.stringify(to) === JSON.stringify({ pathname: '/c/[id]', params: { id: gid(31) } })) ||
+          getSelectedChat({ workspaceId: getSession().workspaceId, projectId: P }) === gid(31),
       ).toBe(true),
     );
     expect(JSON.parse(server.requests.find((r) => r.method === 'POST')!.body!)).toEqual({});
@@ -234,7 +235,7 @@ describe('Fork on a Chats row (client contract 1.11)', () => {
       await gate;
     });
     await waitFor(() => expect(screen.queryByTestId('chat-row-busy')).toBeNull());
-    expect(router.push).not.toHaveBeenCalledWith({ pathname: '/c/[id]', params: { id: '32' } });
+    expect(router.push).not.toHaveBeenCalledWith({ pathname: '/c/[id]', params: { id: gid(32) } });
     expect(getSelectedChat({ workspaceId: getSession().workspaceId, projectId: P })).not.toBe(32);
   });
 
@@ -286,9 +287,9 @@ describe('Archived chats', () => {
     await act(async () => {
       await fireEvent(screen.getByRole('button', { name: 'Old plan, now' }), 'accessibilityAction', { nativeEvent: { actionName: 'archive' } });
     });
-    expect(runConversationAction).toHaveBeenCalledWith(P, 21, { kind: 'archive', archived: false });
+    expect(runConversationAction).toHaveBeenCalledWith(P, gid(21), { kind: 'archive', archived: false });
     await fireEvent.press(target);
-    expect(router.push).toHaveBeenCalledWith({ pathname: '/c/[id]', params: { id: '21' } });
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/c/[id]', params: { id: gid(21) } });
   });
 
   it('a refused queued unarchive is told once, by Archived chats, though the Chats tab underneath listens too', async () => {
@@ -304,12 +305,12 @@ describe('Archived chats', () => {
       </QueryClientProvider>,
     );
     await screen.findByText('Old plan');
-    await act(async () => reportActionFailure({ projectId: P, conversationId: 21, action: { kind: 'archive', archived: false } }));
+    await act(async () => reportActionFailure({ projectId: P, conversationId: gid(21), action: { kind: 'archive', archived: false } }));
     expect(alert).toHaveBeenCalledTimes(1);
     expect(alert).toHaveBeenCalledWith("Couldn't unarchive the chat", expect.any(String));
     // Not Archived chats' to tell: the Chats tab says it, once.
     alert.mockClear();
-    await act(async () => reportActionFailure({ projectId: P, conversationId: 11, action: { kind: 'archive', archived: true } }));
+    await act(async () => reportActionFailure({ projectId: P, conversationId: gid(11), action: { kind: 'archive', archived: true } }));
     expect(alert).toHaveBeenCalledTimes(1);
     expect(alert).toHaveBeenCalledWith("Couldn't archive the chat", expect.any(String));
     alert.mockRestore();
@@ -326,7 +327,7 @@ describe('Archived chats', () => {
 
   it('a chat unarchived on this device leaves the screen at once', async () => {
     speak('1.10');
-    mockOverlay = new Map([[21, { archived: false }]]);
+    mockOverlay = new Map([[gid(21), { archived: false }]]);
     server.on('GET', `/elitea_core/conversations/prompt_lib/${P}?archived=only`, {
       status: 200,
       body: { total: 2, rows: [row(21, 'Old plan', { is_archived: true }), row(22, 'Kept', { is_archived: true })] },

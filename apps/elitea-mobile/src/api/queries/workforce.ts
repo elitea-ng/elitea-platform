@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { sessionApiClient, type ApiClient } from '@/api/client';
 import { isApiError, unwrap } from '@/api/errors';
 import { queryKeys } from '@/api/queries/keys';
-import { type ObjectId, wireId } from '@/api/ids';
+import { type ObjectId, requireId } from '@/api/ids';
 
 /**
  * Workforce managers on the Marketplace (ADR-0051 decision 6, client contract 1.56:
@@ -106,11 +106,11 @@ export async function fetchMarketplaceProposals(projectId: ObjectId, client: Api
 
 export function useMarketplaceProposals(projectId: ObjectId | null, enabled: boolean) {
   return useQuery({
-    queryKey: [...queryKeys.projectRoot(projectId ?? 0), 'workforce-proposals'],
+    queryKey: [...queryKeys.projectRoot(projectId), 'workforce-proposals'],
     enabled: enabled && projectId !== null,
     staleTime: 60_000,
     retry: false,
-    queryFn: ({ signal }) => fetchMarketplaceProposals(projectId as number, sessionApiClient(), signal),
+    queryFn: ({ signal }) => fetchMarketplaceProposals(requireId(projectId), sessionApiClient(), signal),
   });
 }
 
@@ -133,7 +133,7 @@ export function probationOf(data: unknown): { until: string | null } | null {
 export async function fetchAgentProbation(projectId: ObjectId, agentId: ObjectId, client: ApiClient = sessionApiClient(), signal?: AbortSignal) {
   const data = await unwrap(
     client.GET('/elitea_core/agent_workforce/prompt_lib/{project_id}/agents/{application_id}', {
-      params: { path: { project_id: String(projectId), application_id: wireId(agentId) } },
+      params: { path: { project_id: String(projectId), application_id: agentId } },
       signal,
     }),
   );
@@ -142,10 +142,10 @@ export async function fetchAgentProbation(projectId: ObjectId, agentId: ObjectId
 
 export function useAgentProbation(projectId: ObjectId | null, agentId: ObjectId | null, enabled: boolean) {
   return useQuery({
-    queryKey: [...queryKeys.projectRoot(projectId ?? 0), 'workforce-agent', agentId ?? 0],
+    queryKey: [...queryKeys.projectRoot(projectId), 'workforce-agent', agentId],
     enabled: enabled && projectId !== null && agentId !== null,
     staleTime: 2 * 60_000,
     retry: false,
-    queryFn: ({ signal }) => fetchAgentProbation(projectId as number, agentId as number, sessionApiClient(), signal),
+    queryFn: ({ signal }) => fetchAgentProbation(requireId(projectId), requireId(agentId), sessionApiClient(), signal),
   });
 }

@@ -1,9 +1,10 @@
 import { CAP_ASK_ADMIN, blockedNoticeLines } from '@/features/chat/blockedNotice';
 import { agentParticipant, agentsCanJoin, chatTarget, conversationWebUrl, deletedToolkitsNotice, groupText, participantName, participantUserId, toChatMessages } from '@/features/chat/messageModel';
+import { gid } from '@/test/ids';
 
 const participants = [
   { id: 1, entity_name: 'user', entity_meta: { id: 9 } },
-  { id: 2, entity_name: 'application', entity_meta: { id: 5 }, meta: { name: 'Helper' } },
+  { id: 2, entity_name: 'application', entity_meta: { id: gid(5) }, meta: { name: 'Helper' } },
 ];
 
 const text = (order: number, content: string) => ({
@@ -92,13 +93,13 @@ describe('chatTarget', () => {
 
   it("addresses a model conversation's model participant with its saved model", () => {
     expect(
-      chatTarget({ participants: [user, dummy({ model_name: 'vllm/E2E-MOCK-MODEL', model_project_id: 90107, stream: true })] }),
+      chatTarget({ participants: [user, dummy({ model_name: 'vllm/E2E-MOCK-MODEL', model_project_id: gid(90107), stream: true })] }),
     ).toEqual({
       ok: true,
       kind: 'model',
       participantId: 4,
       name: 'EliteA',
-      model: { name: 'vllm/E2E-MOCK-MODEL', projectId: 90107 },
+      model: { name: 'vllm/E2E-MOCK-MODEL', projectId: gid(90107) },
     });
     expect(chatTarget({ participants: [user, dummy({ model_name: 'gpt' })] })).toMatchObject({
       kind: 'model',
@@ -118,11 +119,11 @@ describe('chatTarget', () => {
   const agent = (id: number, name: string, kind = 'application') => ({
     id,
     entity_name: kind,
-    entity_meta: { id: id * 10, project_id: 7 },
-    entity_settings: { version_id: id * 100 },
+    entity_meta: { id: gid(id * 10), project_id: gid(7) },
+    entity_settings: { version_id: gid(id * 100) },
     meta: { name },
   });
-  const toolkit = { id: 9, entity_name: 'toolkit', entity_meta: { id: 90, project_id: 7 }, meta: { name: 'github' } };
+  const toolkit = { id: 9, entity_name: 'toolkit', entity_meta: { id: gid(90), project_id: gid(7) }, meta: { name: 'github' } };
 
   it('several agents: the picked one, else the one that answered last, else the first', () => {
     const detail = { participants: [user, agent(2, 'Research'), agent(3, 'Writer'), agent(6, 'Flow', 'pipeline')] };
@@ -130,7 +131,7 @@ describe('chatTarget', () => {
     expect(chatTarget(detail, { lastAnsweredBy: 3 })).toMatchObject({ participantId: 3, name: 'Writer' });
     expect(chatTarget(detail, { targetParticipantId: 6, lastAnsweredBy: 3 })).toMatchObject({
       participantId: 6,
-      agent: { agentId: 60, agentProjectId: 7, versionId: 600 },
+      agent: { agentId: gid(60), agentProjectId: gid(7), versionId: gid(600) },
     });
     // A picked agent that was removed meanwhile falls back.
     expect(chatTarget(detail, { targetParticipantId: 99 })).toMatchObject({ participantId: 2 });
@@ -138,22 +139,22 @@ describe('chatTarget', () => {
     expect(target.ok && target.kind === 'agent' && target.choices.map((c) => c.participantId)).toEqual([2, 3, 6]);
   });
 
-  it('an agent participant whose ids come as digit strings (the server stores what the create sent) still names its agent', () => {
-    // GET conversation on the mobile-wave stack (main 22403f640): a chat the app started with Elitea Helper.
-    const helper = {
-      id: 3,
-      entity_name: 'application',
-      entity_meta: { id: '2', name: 'Elitea Helper', project_id: '90504' },
-      entity_settings: { version_id: '2' },
-      meta: { name: 'Elitea Helper' },
-    };
-    // The contract types these ids as numbers; the wire carries strings.
-    const detail = { participants: [user, helper] } as unknown as Parameters<typeof chatTarget>[0];
-    expect(chatTarget(detail)).toMatchObject({
-      ok: true,
-      kind: 'agent',
-      agent: { agentId: 2, agentProjectId: 90504, versionId: 2 },
-    });
+  it('an agent participant named by an old number (a digit string or a number) is not an agent to address, and nothing is sent for it', () => {
+    for (const old of ['2', 2]) {
+      const helper = {
+        id: 3,
+        entity_name: 'application',
+        entity_meta: { id: old, name: 'Elitea Helper', project_id: old },
+        entity_settings: { version_id: old },
+        meta: { name: 'Elitea Helper' },
+      };
+      const detail = { participants: [user, helper] } as unknown as Parameters<typeof chatTarget>[0];
+      expect(chatTarget(detail)).toMatchObject({
+        ok: true,
+        kind: 'agent',
+        agent: { name: 'Elitea Helper', agentId: null, agentProjectId: null, versionId: null },
+      });
+    }
   });
 
   it('toolkits next to an agent stay read-only, with the reason', () => {
@@ -188,7 +189,7 @@ describe('authorship in a shared conversation (A2)', () => {
   const shared = [
     { id: 1, entity_name: 'user', entity_meta: { id: 9 }, meta: { user_name: 'Alice Smith' } },
     { id: 4, entity_name: 'user', entity_meta: { id: 42 }, meta: { user_name: 'Bob' } },
-    { id: 2, entity_name: 'application', entity_meta: { id: 5, project_id: 7 }, meta: { name: 'Helper' } },
+    { id: 2, entity_name: 'application', entity_meta: { id: gid(5), project_id: gid(7) }, meta: { name: 'Helper' } },
   ];
   const groups = [
     { id: 10, uuid: 'q-alice', author_participant_id: 1, created_at: '2026-10-04 12:00:00', message_items: [text(0, 'Hello')] },
@@ -311,8 +312,8 @@ describe('failed answers', () => {
 
 describe('a deleted toolkit (issue 4081)', () => {
   const user = { id: 1, entity_name: 'user', entity_meta: { id: 7 } };
-  const agent = { id: 6, entity_name: 'application', entity_meta: { id: 9, project_id: 7 }, entity_settings: { version_id: 3 }, meta: { name: 'Helper' } };
-  const deleted = { id: 5, entity_name: 'toolkit', entity_meta: { id: 31 }, entity_settings: {}, meta: { name: 'Jira', toolkit_deleted: true } };
+  const agent = { id: 6, entity_name: 'application', entity_meta: { id: gid(9), project_id: gid(7) }, entity_settings: { version_id: gid(3) }, meta: { name: 'Helper' } };
+  const deleted = { id: 5, entity_name: 'toolkit', entity_meta: { id: gid(31) }, entity_settings: {}, meta: { name: 'Jira', toolkit_deleted: true } };
 
   it('does not lock a chat with an agent, and is named', () => {
     const detail = { participants: [user, agent, deleted] };
@@ -329,19 +330,19 @@ describe('a deleted toolkit (issue 4081)', () => {
 describe('conversationWebUrl (issue 4458)', () => {
   const uuid = '3f2a0000-0000-4000-8000-000000000001';
   it('names the project and the chat by its GUID', () => {
-    expect(conversationWebUrl('https://elitea.example', 3, { id: '7', uuid })).toBe(`https://elitea.example/app/3/chat/${uuid}`);
+    expect(conversationWebUrl('https://elitea.example', gid(3), { id: gid(7), uuid })).toBe(`https://elitea.example/app/${gid(3)}/chat/${uuid}`);
   });
 
-  it('falls back to the number, and gives nothing before the chat is read', () => {
-    expect(conversationWebUrl('https://elitea.example', 3, { id: '7' })).toBe('https://elitea.example/app/3/chat/7');
-    expect(conversationWebUrl('https://elitea.example', 3, undefined)).toBeNull();
+  it('falls back to the id, and gives nothing before the chat is read', () => {
+    expect(conversationWebUrl('https://elitea.example', gid(3), { id: gid(7) })).toBe(`https://elitea.example/app/${gid(3)}/chat/${gid(7)}`);
+    expect(conversationWebUrl('https://elitea.example', gid(3), undefined)).toBeNull();
   });
 });
 
 describe('agentsCanJoin', () => {
   const user = { id: 1, entity_name: 'user', entity_meta: { id: 7 } };
   const dummy = { id: 4, entity_name: 'dummy', entity_meta: {}, entity_settings: {}, meta: {} };
-  const toolkit = { id: 5, entity_name: 'toolkit', entity_meta: { id: 31 }, entity_settings: {}, meta: { name: 'Jira' } };
+  const toolkit = { id: 5, entity_name: 'toolkit', entity_meta: { id: gid(31) }, entity_settings: {}, meta: { name: 'Jira' } };
 
   it('a model chat without toolkits can take an agent', () => {
     expect(agentsCanJoin({ participants: [user, dummy] })).toBe(true);
@@ -351,7 +352,7 @@ describe('agentsCanJoin', () => {
     const detail = { participants: [user, dummy, toolkit] };
     expect(agentsCanJoin(detail)).toBe(false);
     // What adding the agent would have led to:
-    const withAgent = { participants: [...detail.participants, { id: 6, entity_name: 'application', entity_meta: { id: 9, project_id: 7 }, entity_settings: { version_id: 3 }, meta: { name: 'Helper' } }] };
+    const withAgent = { participants: [...detail.participants, { id: 6, entity_name: 'application', entity_meta: { id: gid(9), project_id: gid(7) }, entity_settings: { version_id: gid(3) }, meta: { name: 'Helper' } }] };
     expect(chatTarget(withAgent)).toEqual({ ok: false, reason: 'toolkit_agent' });
   });
 

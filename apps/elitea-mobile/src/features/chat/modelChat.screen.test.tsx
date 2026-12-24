@@ -7,6 +7,7 @@ import ThreadScreen from '@/app/(app)/c/[id]';
 import { clearLiveTurns } from '@/features/chat/turnController';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { FAKE_ORIGIN, fakeServer, type FakeServer } from '@/test/fakeServer';
+import { gid } from '@/test/ids';
 
 const mockReplace = jest.fn();
 let mockParams: Record<string, string> = {};
@@ -23,7 +24,7 @@ jest.mock('expo-crypto', () => ({ randomUUID: () => '3f1c2a9e-7b4d-4c8e-9a10-5d6
 // conversation said "No agents found." and a model-only conversation said
 // "This conversation has no agent you can message from mobile."
 
-const P = 90107;
+const P = gid(90107);
 const UUID = '7cbc0244-366e-40b9-ba65-35fcbfb50ce1';
 const MODEL = 'vllm/E2E-MOCK-MODEL';
 
@@ -68,14 +69,14 @@ describe('chat with a model (no agent)', () => {
     const server = installServer();
     server.on('GET', `/elitea_core/applications/prompt_lib/${P}`, { status: 200, body: { total: 0, rows: [] } });
     server.on('GET', `/configurations/models/${P}`, { status: 200, body: catalogue });
-    server.on('POST', `/elitea_core/conversations/prompt_lib/${P}`, { status: 201, body: { id: '5', uuid: UUID } });
+    server.on('POST', `/elitea_core/conversations/prompt_lib/${P}`, { status: 201, body: { id: gid(5), uuid: UUID } });
 
     await renderWithQueries(<NewConversationScreen />);
     const choice = await screen.findByText(MODEL);
     expect(screen.queryByText(/No agents/)).toBeNull();
     await fireEvent.press(choice);
 
-    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith({ pathname: '/c/[id]', params: { id: '5' } }));
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith({ pathname: '/c/[id]', params: { id: gid(5) } }));
     const created = server.requests.find((r) => r.method === 'POST');
     expect(JSON.parse(created?.body ?? '{}').participants).toEqual([
       {
@@ -88,11 +89,11 @@ describe('chat with a model (no agent)', () => {
 
   it('a conversation with only its user can be messaged on the default model', async () => {
     const server = installServer();
-    mockParams = { id: '3' };
-    server.on('GET', `/elitea_core/conversation/prompt_lib/${P}/3`, {
+    mockParams = { id: gid(3) };
+    server.on('GET', `/elitea_core/conversation/prompt_lib/${P}/${gid(3)}`, {
       status: 200,
       body: {
-        id: '3',
+        id: gid(3),
         uuid: UUID,
         project_id: String(P),
         name: 'curl smoke',
@@ -102,7 +103,7 @@ describe('chat with a model (no agent)', () => {
         message_groups: [],
       },
     });
-    server.on('GET', `/elitea_core/messages/prompt_lib/${P}/3`, { status: 200, body: { total: 0, rows: [] } });
+    server.on('GET', `/elitea_core/messages/prompt_lib/${P}/${gid(3)}`, { status: 200, body: { total: 0, rows: [] } });
     server.on('GET', `/configurations/models/${P}`, { status: 200, body: catalogue });
     // Refused, so no stream is opened; the request is what this test checks.
     server.on('POST', `/elitea_core/messages/prompt_lib/${P}/${UUID}`, {

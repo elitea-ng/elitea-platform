@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { sessionApiClient, type ApiClient } from '@/api/client';
 import { queryKeys } from '@/api/queries/keys';
-import { type ObjectId, wireId } from '@/api/ids';
+import { type ObjectId, requireId } from '@/api/ids';
 
 /**
  * What "~" and "/" offer (client contract 1.1, read only): the skills
@@ -33,7 +33,7 @@ export async function fetchAgentSkills(
   signal?: AbortSignal,
 ): Promise<SkillOption[] | null> {
   const { data, response } = await client.GET('/elitea_core/application_skills/prompt_lib/{project_id}/{app_version_id}', {
-    params: { path: { project_id: String(projectId), app_version_id: wireId(versionId) } },
+    params: { path: { project_id: String(projectId), app_version_id: versionId } },
     signal,
   });
   if (!response.ok) {
@@ -65,7 +65,7 @@ export async function fetchToolkitTools(
   signal?: AbortSignal,
 ): Promise<ToolOption[] | null> {
   const { data, response } = await client.GET('/elitea_core/toolkit_available_tools/prompt_lib/{project_id}/{toolkit_id}', {
-    params: { path: { project_id: String(projectId), toolkit_id: wireId(toolkitId) } },
+    params: { path: { project_id: String(projectId), toolkit_id: toolkitId } },
     signal,
   });
   if (!response.ok) {
@@ -79,20 +79,20 @@ export async function fetchToolkitTools(
 
 export function useAgentSkills(projectId: ObjectId | null, versionId: ObjectId | null, enabled: boolean) {
   return useQuery({
-    queryKey: [...queryKeys.projectRoot(projectId ?? 0), 'skills', versionId ?? 0],
+    queryKey: [...queryKeys.projectRoot(projectId), 'skills', versionId],
     enabled: enabled && projectId !== null && versionId !== null,
     staleTime: 5 * 60_000,
     retry: false,
-    queryFn: ({ signal }) => fetchAgentSkills(projectId as number, versionId as number, sessionApiClient(), signal),
+    queryFn: ({ signal }) => fetchAgentSkills(requireId(projectId), requireId(versionId), sessionApiClient(), signal),
   });
 }
 
 export function useToolkitTools(projectId: ObjectId | null, toolkitId: ObjectId | null, enabled: boolean) {
   return useQuery({
-    queryKey: [...queryKeys.projectRoot(projectId ?? 0), 'toolkit-tools', toolkitId ?? 0],
+    queryKey: [...queryKeys.projectRoot(projectId), 'toolkit-tools', toolkitId],
     enabled: enabled && projectId !== null && toolkitId !== null,
     staleTime: 5 * 60_000,
     retry: false,
-    queryFn: ({ signal }) => fetchToolkitTools(projectId as number, toolkitId as number, sessionApiClient(), signal),
+    queryFn: ({ signal }) => fetchToolkitTools(requireId(projectId), requireId(toolkitId), sessionApiClient(), signal),
   });
 }

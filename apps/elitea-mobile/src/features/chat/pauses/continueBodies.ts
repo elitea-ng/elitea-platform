@@ -6,7 +6,7 @@ import {
   type HitlInterrupt,
   type TurnPause,
 } from '@/features/chat/toolActivity';
-import { type ObjectId, isObjectId, wireId } from '@/api/ids';
+import { type ObjectId, isObjectId } from '@/api/ids';
 
 /**
  * The bodies of `continueChatExecution` (client contract 1.1), pure. Ported
@@ -74,7 +74,7 @@ function identity(target: PauseTarget): Pick<ChatContinueRequest, 'project_id' |
     throw new ContinueBodyError('target');
   }
   return {
-    project_id: wireId(target.projectId),
+    project_id: target.projectId,
     conversation_uuid: target.conversationUuid,
     message_id: target.messageId,
     ...(target.threadId ? { thread_id: target.threadId } : {}),

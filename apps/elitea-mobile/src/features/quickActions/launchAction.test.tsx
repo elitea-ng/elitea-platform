@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 
 import { __resetInitialQuickActionForTests, useQuickActions } from '@/features/quickActions/useQuickActions';
 import { __resetSessionForTests, setSession } from '@/state/session';
+import { gid } from '@/test/ids';
 
 /**
  * A quick action that COLD-starts the app. Under the scene life cycle (SDK 58,
@@ -35,7 +36,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   __resetSessionForTests();
   __resetInitialQuickActionForTests();
-  setSession({ serverOrigin: 'https://ai.example.com', workspaceId: 'aaaaaaaaaaaa', projectId: 90501 });
+  setSession({ serverOrigin: 'https://ai.example.com', workspaceId: 'aaaaaaaaaaaa', projectId: gid(90501) });
 });
 
 afterEach(() => {

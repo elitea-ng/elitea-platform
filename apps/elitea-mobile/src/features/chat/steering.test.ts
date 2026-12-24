@@ -12,6 +12,7 @@ import { abortAll } from '@/lib/abortRegistry';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { FAKE_ORIGIN } from '@/test/fakeServer';
 import { fakeStreamTransport } from '@/test/fakeStreamTransport';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 jest.mock('expo-crypto', () => ({ randomUUID: jest.fn(() => '3F1C2A9E-7B4D-4C8E-9A10-5D6E7F809A1B') }));
@@ -20,7 +21,7 @@ type SteeringMessage = components['schemas']['SteeringMessage'];
 // `retry_after_ms` is typed here until the generated `SteeringError` has it.
 type SteeringError = components['schemas']['SteeringError'] & { retry_after_ms?: number };
 
-const P = 7;
+const P = gid(7);
 const CONV = '9bb96505-d0fb-4473-be67-4884de5047d3';
 // The `SteeringMessage` example of services/elitea-main/api/openapi/v2.yaml.
 const EXAMPLE: SteeringMessage = {

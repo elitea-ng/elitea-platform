@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import ProjectsScreen from '@/app/(app)/projects';
 import { __resetSessionForTests, setSession } from '@/state/session';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-router', () => ({ router: { back: jest.fn(), canGoBack: () => true } }));
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
@@ -14,22 +15,22 @@ jest.mock('@/api/queries/projects', () => {
       isLoading: false,
       error: null,
       data: [
-        { id: 1, name: 'Platform team', suspended: false },
-        { id: 7, name: 'project_user_42', suspended: false },
-        { id: 12, name: 'Support', suspended: false },
-        { id: 13, name: 'Archived', suspended: true },
+        { id: require('@/test/ids').gid(1), name: 'Platform team', suspended: false },
+        { id: require('@/test/ids').gid(7), name: 'project_user_42', suspended: false },
+        { id: require('@/test/ids').gid(12), name: 'Support', suspended: false },
+        { id: require('@/test/ids').gid(13), name: 'Archived', suspended: true },
       ],
     }),
   };
 });
-jest.mock('@/state/selfIdentity', () => ({ usePersonalProjectId: () => 7 }));
+jest.mock('@/state/selfIdentity', () => ({ usePersonalProjectId: () => require('@/test/ids').gid(7) }));
 jest.mock('@/state/projectSelection', () => ({ selectProject: jest.fn(async () => {}) }));
 
 const { selectProject } = jest.requireMock<{ selectProject: jest.Mock }>('@/state/projectSelection');
 
 beforeEach(() => {
   __resetSessionForTests();
-  setSession({ serverOrigin: 'https://ai.example.com', workspaceId: 'aaaaaaaaaaaa', projectId: 12 });
+  setSession({ serverOrigin: 'https://ai.example.com', workspaceId: 'aaaaaaaaaaaa', projectId: gid(12) });
   jest.clearAllMocks();
 });
 
@@ -43,11 +44,11 @@ it('lists the personal project first, then the team projects, without suspended 
   expect(screen.getByText('Platform team')).toBeTruthy();
   expect(screen.getByText('Support')).toBeTruthy();
   expect(screen.queryByText('Archived')).toBeNull();
-  expect(screen.getByTestId('project-12').props.accessibilityState).toMatchObject({ selected: true });
+  expect(screen.getByTestId(`project-${gid(12)}`).props.accessibilityState).toMatchObject({ selected: true });
 });
 
 it('selects a project for the active workspace', async () => {
   await render(<ProjectsScreen />);
-  fireEvent.press(screen.getByTestId('project-7'));
-  expect(selectProject).toHaveBeenCalledWith(7);
+  fireEvent.press(screen.getByTestId(`project-${gid(7)}`));
+  expect(selectProject).toHaveBeenCalledWith(gid(7));
 });

@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { sessionApiClient, type ApiClient } from '@/api/client';
 import type { components } from '@/api/generated/elitea.gen';
 import { queryKeys } from '@/api/queries/keys';
-import { type ObjectId, wireId, objectIdSchema, parseObjectId } from '@/api/ids';
+import { type ObjectId, objectIdSchema, parseObjectId, requireId } from '@/api/ids';
 
 /**
  * The skills pinned to a conversation (client contract 1.57, ADR-0050 amendment 1):
@@ -97,7 +97,7 @@ export async function fetchConversationSkills(
 }
 
 const conversationSkillsKey = (projectId: ObjectId | null, conversationId: string | null) =>
-  [...queryKeys.projectRoot(projectId ?? 0), 'conversation-skills', conversationId ?? ''] as const;
+  [...queryKeys.projectRoot(projectId), 'conversation-skills', conversationId ?? ''] as const;
 
 function useConversationSkillsRead<T>(
   projectId: ObjectId | null,
@@ -109,7 +109,7 @@ function useConversationSkillsRead<T>(
     queryKey: conversationSkillsKey(projectId, conversationId),
     enabled: enabled && projectId !== null && conversationId !== null,
     retry: false,
-    queryFn: ({ signal }) => fetchConversationSkillsRead(projectId as number, conversationId as string, sessionApiClient(), signal),
+    queryFn: ({ signal }) => fetchConversationSkillsRead(requireId(projectId), conversationId as string, sessionApiClient(), signal),
     select,
   });
 }
@@ -144,7 +144,7 @@ export async function updateConversationModelSkills(
 export function useSetConversationModelSkills(projectId: ObjectId | null, conversationId: string | null) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (on: boolean) => updateConversationModelSkills(projectId as number, conversationId as string, on),
+    mutationFn: (on: boolean) => updateConversationModelSkills(requireId(projectId), conversationId as string, on),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: conversationSkillsKey(projectId, conversationId) }),
   });
 }
@@ -159,7 +159,7 @@ export async function pinConversationSkill(
   if (!SkillId.safeParse(skillId).success) throw new SkillPinError('failed');
   const { data, response } = await client.POST('/elitea_core/conversation_skills/prompt_lib/{project_id}/{conversation_id}', {
     params: { path: { project_id: String(projectId), conversation_id: conversationId } },
-    body: { skill_id: wireId(skillId) },
+    body: { skill_id: skillId },
   });
   if (!response.ok || !data) throw failureOf(response.status);
   return data;
@@ -228,10 +228,10 @@ export async function fetchProjectSkills(
 
 export function useProjectSkills(projectId: ObjectId | null, enabled: boolean) {
   return useQuery({
-    queryKey: [...queryKeys.projectRoot(projectId ?? 0), 'skill-options'],
+    queryKey: [...queryKeys.projectRoot(projectId), 'skill-options'],
     enabled: enabled && projectId !== null,
     retry: false,
     staleTime: 30_000,
-    queryFn: ({ signal }) => fetchProjectSkills(projectId as number, sessionApiClient(), signal),
+    queryFn: ({ signal }) => fetchProjectSkills(requireId(projectId), sessionApiClient(), signal),
   });
 }

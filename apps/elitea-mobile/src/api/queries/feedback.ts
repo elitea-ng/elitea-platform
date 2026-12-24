@@ -122,7 +122,7 @@ export async function clearFeedback(projectId: ObjectId, messageUuid: string, cl
  */
 export function useFeedback(projectId: ObjectId | null, messageUuid: string | null, enabled: boolean) {
   return useQuery({
-    queryKey: [...queryKeys.feedback(projectId ?? 0), messageUuid ?? ''],
+    queryKey: [...queryKeys.feedback(projectId), messageUuid ?? ''],
     queryFn: () => fetchFeedback(projectId!, messageUuid!),
     enabled: enabled && projectId !== null && messageUuid !== null,
     staleTime: 30_000,

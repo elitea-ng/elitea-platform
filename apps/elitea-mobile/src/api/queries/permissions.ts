@@ -1,3 +1,4 @@
+import { requireId } from '@/api/ids';
 import { useQuery } from '@tanstack/react-query';
 
 import { sessionApiClient, type ApiClient } from '@/api/client';
@@ -28,11 +29,11 @@ export async function fetchProjectPermissions(projectId: ObjectId, client: ApiCl
 export function useHasProjectPermission(projectId: ObjectId | null, permission: string, enabled = true): boolean {
   const on = enabled && projectId !== null;
   const query = useQuery({
-    queryKey: queryKeys.permissions(projectId ?? 0),
+    queryKey: queryKeys.permissions(projectId),
     enabled: on,
     retry: false,
     staleTime: 5 * 60_000,
-    queryFn: ({ signal }) => fetchProjectPermissions(projectId as number, sessionApiClient(), signal),
+    queryFn: ({ signal }) => fetchProjectPermissions(requireId(projectId), sessionApiClient(), signal),
   });
   return on && Array.isArray(query.data) && query.data.includes(permission);
 }

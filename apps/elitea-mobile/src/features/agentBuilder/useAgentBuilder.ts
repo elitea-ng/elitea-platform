@@ -18,7 +18,7 @@ import {
 } from '@elitea/client-core/agent-builder';
 
 import { streamAgentDraft } from './streamDraft';
-import { parseObjectId, wireId, type ObjectId } from '@/api/ids';
+import { parseObjectId, type ObjectId } from '@/api/ids';
 
 /**
  * The mobile agent builder (ADR-0037, the Elitea branch only: a phone has no
@@ -50,7 +50,7 @@ export async function createAgent(projectId: ObjectId, draft: EditableDraft, cli
 export async function deleteAgent(projectId: ObjectId, id: ObjectId, client: ApiClient = sessionApiClient()): Promise<void> {
   await unwrap(
     client.DELETE('/elitea_core/application/prompt_lib/{project_id}/{application_id}', {
-      params: { path: { project_id: String(projectId), application_id: wireId(id) } },
+      params: { path: { project_id: String(projectId), application_id: id } },
     }),
   );
 }

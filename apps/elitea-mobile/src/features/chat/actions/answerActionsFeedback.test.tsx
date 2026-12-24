@@ -7,6 +7,7 @@ import { planActions } from '@/features/chat/actions/messageActions';
 import { SAMPLE_MESSAGES } from '@/features/designGallery/chatFixtures';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { FAKE_ORIGIN, fakeServer } from '@/test/fakeServer';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
@@ -14,7 +15,7 @@ jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
   default: () => ({ width: 393, height: 852, scale: 3, fontScale: 1 }),
 }));
 
-const P = 7;
+const P = gid(7);
 const answers = SAMPLE_MESSAGES.filter((m) => m.role === 'assistant' && m.uuid !== null);
 const route = (uuid: string) => `/elitea_core/message_feedback/prompt_lib/${P}/${uuid}`;
 const noop = () => {};

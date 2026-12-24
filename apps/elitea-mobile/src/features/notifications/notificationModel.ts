@@ -62,11 +62,10 @@ function cleanName(value: unknown): string | null {
   return name === '' ? null : name.slice(0, 80);
 }
 
-/** The conversation a mention row points at, as a route reference (uuid or numeric id). */
+/** The conversation a mention row points at, as a route reference (the conversation GUID). */
 export function mentionConversationRef(meta: unknown): string | null {
   const raw = asRecord(meta)?.conversation_id;
-  const ref = typeof raw === 'number' && Number.isSafeInteger(raw) && raw > 0 ? String(raw) : raw;
-  return isConversationRef(ref) ? ref.toLowerCase() : null;
+  return isConversationRef(raw) ? raw.toLowerCase() : null;
 }
 
 /**

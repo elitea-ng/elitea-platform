@@ -224,15 +224,13 @@ export interface ConversationRecord {
   detail: ConversationDetail | null;
 }
 
-/** A conversation by numeric id or uuid. */
+/** A conversation by its GUID. Anything else, an old number included, finds nothing. */
 export async function readConversation(db: Db, projectId: ObjectId, ref: string): Promise<ConversationRecord | null> {
-  const byId = /^[1-9]\d{0,15}$/.test(ref);
-  // A GUID id is written like a uuid, so a non-number ref may be either column.
+  const id = parseObjectId(ref);
+  if (id === null) return null;
   const found = await db.get<{ id: ObjectId; row_json: string | null; detail_json: string | null }>(
-    byId
-      ? 'SELECT id, row_json, detail_json FROM conversations WHERE project_id = ? AND id = ?'
-      : 'SELECT id, row_json, detail_json FROM conversations WHERE project_id = ? AND (uuid = ? OR id = ?)',
-    byId ? [projectId, Number(ref)] : [projectId, ref.toLowerCase(), ref.toLowerCase()],
+    'SELECT id, row_json, detail_json FROM conversations WHERE project_id = ? AND (id = ? OR uuid = ?)',
+    [projectId, id, id],
   );
   if (found === null) return null;
   return {

@@ -25,7 +25,8 @@ import type { Db } from '@/db/sql';
  * - `conversation_ops` (3): list actions (rename, pin, delete) waiting for
  *   the workspace (src/sync/conversationOps.ts);
  * - `drafts` (5): the composer's unsent text per conversation
- *   (src/features/chat/composerDrafts.ts).
+ *   (src/features/chat/composerDrafts.ts);
+ * - (6) project and conversation ids are GUID text; the cache was dropped (contract 2.0).
  *
  * `messages` has no foreign key to `conversations`: a transcript may be
  * synced for a conversation the list filter does not include (a shared one).
@@ -196,6 +197,126 @@ export const MIGRATIONS: readonly Migration[] = [
         text TEXT NOT NULL,
         updated_ms INTEGER NOT NULL
       );
+    `,
+  },
+  {
+    // Contract 2.0 (ADR-0068): the ids of projects and conversations are GUIDs, so the columns that
+    // hold them become TEXT. Every row of the cache (conversations, messages, notifications, sync
+    // cursors) names an object by its old number, and nothing maps an old number to its GUID, so
+    // the cache is dropped and the next sync fills it again: the sync cursors go with it, so the
+    // first sync reads each list in full. The two queues hold sends and list actions whose bodies
+    // carry old numbers; they cannot be sent, so they go too. Drafts keep only the keys that start
+    // with a GUID (none exist before this step; the test keeps one to show the rule): a key that
+    // starts with a number belongs to a project and a chat that no longer exist under that name.
+    // `meta` (the workspace origin) stays.
+    version: 6,
+    sql: `
+      DELETE FROM conversation_search;
+      DELETE FROM message_search;
+      DROP TABLE conversation_ops;
+      DROP TABLE outbox;
+      DROP TABLE sync_state;
+      DROP TABLE notifications;
+      DROP TABLE messages;
+      DROP TABLE conversations;
+      DELETE FROM drafts WHERE key NOT LIKE '________-____-____-____-____________:%';
+      CREATE TABLE conversations (
+        project_id TEXT NOT NULL,
+        id TEXT NOT NULL,
+        uuid TEXT,
+        name TEXT NOT NULL DEFAULT '',
+        updated_ms INTEGER,
+        row_json TEXT,
+        detail_json TEXT,
+        opened_ms INTEGER,
+        messages_dirty INTEGER NOT NULL DEFAULT 1,
+        sync_gen INTEGER NOT NULL DEFAULT 0,
+        list_kind TEXT NOT NULL DEFAULT 'chat',
+        PRIMARY KEY (project_id, id)
+      );
+      CREATE INDEX conversations_by_update ON conversations (project_id, updated_ms DESC);
+      CREATE INDEX conversations_by_uuid ON conversations (project_id, uuid);
+      CREATE TABLE messages (
+        project_id TEXT NOT NULL,
+        conversation_id TEXT NOT NULL,
+        id INTEGER NOT NULL,
+        uid TEXT,
+        created_ms INTEGER,
+        row_json TEXT NOT NULL,
+        sync_gen INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (project_id, conversation_id, id)
+      );
+      CREATE TABLE notifications (
+        project_id TEXT NOT NULL,
+        id INTEGER NOT NULL,
+        uuid TEXT,
+        is_seen INTEGER NOT NULL DEFAULT 0,
+        created_ms INTEGER,
+        row_json TEXT NOT NULL,
+        sync_gen INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (project_id, id)
+      );
+      CREATE INDEX notifications_by_created ON notifications (project_id, created_ms DESC);
+      CREATE TABLE sync_state (
+        scope TEXT PRIMARY KEY NOT NULL,
+        project_id TEXT NOT NULL,
+        cursor TEXT,
+        gen INTEGER NOT NULL DEFAULT 0,
+        full_gen INTEGER,
+        synced_ms INTEGER
+      );
+      CREATE TABLE outbox (
+        question_id TEXT PRIMARY KEY NOT NULL,
+        project_id TEXT NOT NULL,
+        conversation_ref TEXT NOT NULL,
+        conversation_uuid TEXT NOT NULL,
+        body_json TEXT NOT NULL,
+        user_text TEXT NOT NULL,
+        state TEXT NOT NULL DEFAULT 'queued',
+        attempts INTEGER NOT NULL DEFAULT 0,
+        next_attempt_ms INTEGER NOT NULL DEFAULT 0,
+        last_error TEXT,
+        created_ms INTEGER NOT NULL
+      );
+      CREATE INDEX outbox_by_conversation ON outbox (project_id, conversation_uuid, created_ms);
+      CREATE TABLE conversation_ops (
+        project_id TEXT NOT NULL,
+        conversation_id TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        value TEXT,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        next_attempt_ms INTEGER NOT NULL DEFAULT 0,
+        created_ms INTEGER NOT NULL,
+        PRIMARY KEY (project_id, conversation_id, kind)
+      );
+      CREATE TRIGGER conversation_search_insert AFTER INSERT ON conversations BEGIN
+        INSERT INTO conversation_search (rowid, name) VALUES (new.rowid, new.name);
+      END;
+      CREATE TRIGGER conversation_search_update AFTER UPDATE OF name ON conversations BEGIN
+        DELETE FROM conversation_search WHERE rowid = old.rowid;
+        INSERT INTO conversation_search (rowid, name) VALUES (new.rowid, new.name);
+      END;
+      CREATE TRIGGER conversation_search_delete AFTER DELETE ON conversations BEGIN
+        DELETE FROM conversation_search WHERE rowid = old.rowid;
+      END;
+      CREATE TRIGGER message_search_insert AFTER INSERT ON messages BEGIN
+        INSERT INTO message_search (rowid, body) VALUES (
+          new.rowid,
+          CASE WHEN json_valid(new.row_json) AND json_type(new.row_json, '$.content') = 'text'
+            THEN json_extract(new.row_json, '$.content') ELSE '' END
+        );
+      END;
+      CREATE TRIGGER message_search_update AFTER UPDATE OF row_json ON messages BEGIN
+        DELETE FROM message_search WHERE rowid = old.rowid;
+        INSERT INTO message_search (rowid, body) VALUES (
+          new.rowid,
+          CASE WHEN json_valid(new.row_json) AND json_type(new.row_json, '$.content') = 'text'
+            THEN json_extract(new.row_json, '$.content') ELSE '' END
+        );
+      END;
+      CREATE TRIGGER message_search_delete AFTER DELETE ON messages BEGIN
+        DELETE FROM message_search WHERE rowid = old.rowid;
+      END;
     `,
   },
 ];

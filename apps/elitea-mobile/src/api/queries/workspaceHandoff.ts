@@ -1,3 +1,4 @@
+import { requireId } from '@/api/ids';
 import { useQuery } from '@tanstack/react-query';
 
 import { sessionApiClient, type ApiClient } from '@/api/client';
@@ -112,11 +113,11 @@ export async function listForgeTitles(
 export function useHandoffInfo(projectId: ObjectId | null, conversationUuid: string | null, enabled: boolean) {
   const on = enabled && projectId !== null && conversationUuid !== null;
   return useQuery({
-    queryKey: queryKeys.handoff(projectId ?? 0, conversationUuid ?? ''),
+    queryKey: queryKeys.handoff(projectId, conversationUuid ?? ''),
     enabled: on,
     retry: false,
     refetchInterval: on ? HANDOFF_POLL_MS : false,
-    queryFn: ({ signal }) => fetchHandoff(projectId as number, conversationUuid as string, sessionApiClient(), signal),
+    queryFn: ({ signal }) => fetchHandoff(requireId(projectId), conversationUuid as string, sessionApiClient(), signal),
     // The previous answer is kept while a read fails; the newer epoch wins, LOCAL always.
     structuralSharing: (previous, next) => mergeHandoff(previous as HandoffInfo | undefined, next as HandoffInfo),
   });

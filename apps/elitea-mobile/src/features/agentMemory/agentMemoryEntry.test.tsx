@@ -9,6 +9,7 @@ import { SAMPLE_PUBLIC_AGENTS } from '@/features/designGallery/secondaryFixtures
 import { PublicAgentView } from '@/features/discover/PublicAgentView';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { FAKE_ORIGIN, fakeServer } from '@/test/fakeServer';
+import { gid } from '@/test/ids';
 
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
@@ -16,10 +17,10 @@ jest.mock('@/theme/brandStore', () => ({ useBrandTheme: () => null }));
 jest.mock('@/theme/brandFonts', () => ({ useBrandFontFamily: () => undefined }));
 
 // The two ways into an agent's memory (#1663): the participant sheet and a Discover agent.
-const P = 7;
+const P = gid(7);
 const me = { id: 1, entity_name: 'user', entity_meta: { id: 5 }, entity_settings: {}, meta: {} };
-const agent = { id: 2, entity_name: 'application', entity_meta: { id: '41', project_id: P }, entity_settings: {}, meta: { name: 'Mira' } };
-const pipeline = { id: 3, entity_name: 'pipeline', entity_meta: { id: 42, project_id: P }, entity_settings: {}, meta: { name: 'Flow' } };
+const agent = { id: 2, entity_name: 'application', entity_meta: { id: gid(41), project_id: P }, entity_settings: {}, meta: { name: 'Mira' } };
+const pipeline = { id: 3, entity_name: 'pipeline', entity_meta: { id: gid(42), project_id: P }, entity_settings: {}, meta: { name: 'Flow' } };
 
 let queries: QueryClient;
 const withQueries = (ui: ReactElement) => <QueryClientProvider client={queries}>{ui}</QueryClientProvider>;
@@ -34,10 +35,11 @@ beforeEach(() => {
 });
 afterEach(() => queries.clear());
 
-it("reads an agent participant's application id, digit string or number; not a pipeline's", () => {
-  expect(participantAgentId(agent as never)).toBe(41);
-  expect(participantAgentId({ ...agent, entity_meta: { id: 9 } } as never)).toBe(9);
+it("reads an agent participant's application id (a GUID, never a number); not a pipeline's", () => {
+  expect(participantAgentId(agent as never)).toBe(gid(41));
+  expect(participantAgentId({ ...agent, entity_meta: { id: gid(9) } } as never)).toBe(gid(9));
   expect(participantAgentId(pipeline as never)).toBeNull();
+  expect(participantAgentId({ ...agent, entity_meta: { id: 41, project_id: P } } as never)).toBeNull();
   expect(participantAgentId(me as never)).toBeNull();
 });
 
@@ -46,7 +48,7 @@ const sheet = (onAgentMemory?: (id: ObjectId, name: string) => void) => (
     visible
     onClose={() => {}}
     projectId={P}
-    conversationId="3"
+    conversationId={gid(3)}
     participants={[me, agent, pipeline] as never[]}
     selfUserId={5}
     offline={false}
@@ -60,7 +62,7 @@ it('the participant sheet offers "What it remembers" on an agent, and opens it w
   await render(withQueries(sheet(open)));
   expect(screen.getAllByText('What it remembers')).toHaveLength(1);
   await fireEvent.press(screen.getByLabelText('What Mira remembers'));
-  expect(open).toHaveBeenCalledWith(41, 'Mira');
+  expect(open).toHaveBeenCalledWith(gid(41), 'Mira');
 });
 
 it('without the 1.44 contract (no handler) the sheet offers nothing', async () => {

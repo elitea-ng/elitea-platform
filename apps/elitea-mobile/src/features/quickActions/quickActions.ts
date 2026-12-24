@@ -69,7 +69,7 @@ export function buildQuickActions(input: QuickActionInput): EliteaAction[] {
       params: { href: '/notifications', workspace },
     },
   ];
-  const project = isObjectId(input.projectId) ? String(input.projectId) : null;
+  const project = isObjectId(input.projectId) ? input.projectId : null;
   if (!input.allowTitles || !titlesCanBeCleared() || project === null) return actions;
   for (const chat of input.recent) {
     if (actions.length >= 2 + MAX_RECENT_CHATS) break;

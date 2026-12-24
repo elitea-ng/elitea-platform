@@ -7,13 +7,14 @@ import { __resetSessionForTests, setCredential, setSession } from '@/state/sessi
 import { OutboxDrainer, enqueue, listOutbox, outboxBackoffMs, outboxStatus } from '@/sync/outbox';
 import { FAKE_ORIGIN, fakeServer, type Answer } from '@/test/fakeServer';
 import { openNodeSqlite } from '@/test/nodeSqlite';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 
 const UUID = '6f1c2b9e-0a7d-4c3e-9b1a-2d4e6f8a0b1c';
 const Q1 = '0b7e5d3a-1c2f-4e6a-8b9d-0a1b2c3d4e5f';
 const Q2 = '1c8f6e4b-2d3a-4f7b-9c0e-1b2c3d4e5f60';
-const SEND = `/elitea_core/messages/prompt_lib/7/${UUID}`;
+const SEND = `/elitea_core/messages/prompt_lib/${gid(7)}/${UUID}`;
 const started = (execution: string, created = true): Answer => ({
   status: 200,
   body: {
@@ -27,7 +28,7 @@ const started = (execution: string, created = true): Answer => ({
 });
 
 const turn = (questionId: string, text = 'hello') =>
-  prepareTurn({ projectId: 7, conversationUuid: UUID, participantId: 2, questionId, userInput: text });
+  prepareTurn({ projectId: gid(7), conversationUuid: UUID, participantId: 2, questionId, userInput: text });
 
 async function setup(now = { t: 1_000_000 }) {
   const db = new Db(openNodeSqlite());
@@ -52,7 +53,7 @@ const sends = (server: ReturnType<typeof fakeServer>) => server.requests.filter(
 
 beforeEach(() => {
   __resetSessionForTests();
-  setSession({ hydrated: true, serverOrigin: FAKE_ORIGIN, projectId: 7 });
+  setSession({ hydrated: true, serverOrigin: FAKE_ORIGIN, projectId: gid(7) });
   setCredential({ kind: 'oauth', token: 'elnat_test' });
   jest.spyOn(console, 'warn').mockImplementation(() => {});
   jest.spyOn(console, 'info').mockImplementation(() => {});
@@ -70,21 +71,27 @@ describe('restorePreparedTurn', () => {
   it('restores a row queued by an earlier build (the overlay ApplicationTurnRequest body) byte for byte', () => {
     // Exactly what the pre-1.1 build stored: participant_id always present.
     const legacy =
-      '{"payload":{"user_input":"hello"},"project_id":7,"participant_id":3,' +
+      `{"payload":{"user_input":"hello"},"project_id":"${gid(7)}","participant_id":3,` +
       `"conversation_uuid":"${UUID}","question_id":"${Q1}"}`;
     const restored = restorePreparedTurn(legacy);
     expect(restored.bodyJson).toBe(legacy);
-    expect(restored.request).toMatchObject({ projectId: 7, participantId: 3, userInput: 'hello', model: null });
+    expect(restored.request).toMatchObject({ projectId: gid(7), participantId: 3, userInput: 'hello', model: null });
   });
 
   it('restores a ChatSendRequest body without participant_id as a model turn (participant 0)', () => {
     const body =
-      '{"payload":{"user_input":"hi"},"project_id":7,' +
+      `{"payload":{"user_input":"hi"},"project_id":"${gid(7)}",` +
       `"conversation_uuid":"${UUID}","question_id":"${Q1}",` +
       '"llm_settings":{"model_name":"gpt-5","stream":true}}';
     const restored = restorePreparedTurn(body);
     expect(restored.bodyJson).toBe(body);
     expect(restored.request).toMatchObject({ participantId: 0, model: { name: 'gpt-5', projectId: null } });
+  });
+
+  it('refuses a stored body whose project is an old number: it is never sent', () => {
+    const old = `{"payload":{"user_input":"hello"},"project_id":7,"participant_id":3,"conversation_uuid":"${UUID}","question_id":"${Q1}"}`;
+    expect(() => restorePreparedTurn(old)).toThrow(TurnInputError);
+    expect(() => restorePreparedTurn(old.replace('"project_id":7', '"project_id":"7"'))).toThrow(TurnInputError);
   });
 
   it('refuses a stored body that a fresh send would refuse (upper-case question_id)', () => {
@@ -99,7 +106,7 @@ describe('enqueue', () => {
     const { db } = await setup();
     await enqueue(db, turn(Q1), '42', 5);
     await enqueue(db, turn(Q1, 'other text'), '42', 6);
-    const items = await listOutbox(db, 7, UUID);
+    const items = await listOutbox(db, gid(7), UUID);
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({ questionId: Q1, state: 'queued', userText: 'hello', bodyJson: turn(Q1).bodyJson });
   });
@@ -107,8 +114,8 @@ describe('enqueue', () => {
   it('is dropped with its project', async () => {
     const { db } = await setup();
     await enqueue(db, turn(Q1), '42');
-    await db.transaction((tx) => dropProject(tx, 7));
-    expect(await listOutbox(db, 7, UUID)).toEqual([]);
+    await db.transaction((tx) => dropProject(tx, gid(7)));
+    expect(await listOutbox(db, gid(7), UUID)).toEqual([]);
   });
 });
 
@@ -121,7 +128,7 @@ describe('OutboxDrainer', () => {
     const [request] = sends(server);
     expect(request.body).toBe(turn(Q1).bodyJson);
     expect(request.url.searchParams.get('execution_contract')).toBe('agent.execute.application.v1');
-    expect(await listOutbox(db, 7, UUID)).toEqual([]);
+    expect(await listOutbox(db, gid(7), UUID)).toEqual([]);
     expect(onSent).toHaveBeenCalledWith(expect.objectContaining({ questionId: Q1 }), expect.objectContaining({ executionId: 'exec-1' }));
   });
 
@@ -130,10 +137,10 @@ describe('OutboxDrainer', () => {
     await enqueue(db, turn(Q1), '42');
     server.on('POST', SEND, 'network_error', { status: 503, body: { error: 'busy' }, headers: { 'Retry-After': '7' } }, started('exec-1', false));
     expect(await drainer.drain()).toMatchObject({ sent: 0, waiting: 1 });
-    expect((await listOutbox(db, 7, UUID))[0]).toMatchObject({ state: 'queued', attempts: 1, nextAttemptMs: now.t + 2000 });
+    expect((await listOutbox(db, gid(7), UUID))[0]).toMatchObject({ state: 'queued', attempts: 1, nextAttemptMs: now.t + 2000 });
     now.t += 2000;
     await drainer.drain();
-    expect((await listOutbox(db, 7, UUID))[0]).toMatchObject({ attempts: 2, nextAttemptMs: now.t + 7000 }); // Retry-After wins
+    expect((await listOutbox(db, gid(7), UUID))[0]).toMatchObject({ attempts: 2, nextAttemptMs: now.t + 7000 }); // Retry-After wins
     now.t += 7000;
     expect(await drainer.drain()).toMatchObject({ sent: 1 });
     const bodies = sends(server).map((r) => r.body);
@@ -146,7 +153,7 @@ describe('OutboxDrainer', () => {
     await enqueue(db, turn(Q1), '42');
     server.on('POST', SEND, { status: 409, body: { error: 'Agent execution request conflicts with an existing turn' } });
     expect(await drainer.drain()).toMatchObject({ failed: 1 });
-    const [item] = await listOutbox(db, 7, UUID);
+    const [item] = await listOutbox(db, gid(7), UUID);
     expect(item).toMatchObject({ state: 'failed', lastError: 'idempotency_conflict' });
     await drainer.drain();
     expect(sends(server)).toHaveLength(1);
@@ -158,11 +165,11 @@ describe('OutboxDrainer', () => {
     await enqueue(db, turn(Q1), '42');
     server.on('POST', SEND, { status: 409, body: { error: 'agent_regeneration_pending', retryable: true } });
     await drainer.drain();
-    expect((await listOutbox(db, 7, UUID))[0]).toMatchObject({ state: 'queued', attempts: 1 });
+    expect((await listOutbox(db, gid(7), UUID))[0]).toMatchObject({ state: 'queued', attempts: 1 });
     server.on('POST', SEND, { status: 409, body: { error: 'agent_hitl_already_resolved', retryable: false } });
     await db.run('UPDATE outbox SET next_attempt_ms = 0');
     await drainer.drain();
-    expect((await listOutbox(db, 7, UUID))[0]).toMatchObject({ state: 'failed', lastError: 'conflict' });
+    expect((await listOutbox(db, gid(7), UUID))[0]).toMatchObject({ state: 'failed', lastError: 'conflict' });
   });
 
   it('a suspension refusal fails as suspended and says so (issue 3510)', async () => {
@@ -173,7 +180,7 @@ describe('OutboxDrainer', () => {
       body: { error: 'An administrator stopped this agent.', code: 'execution_suspended', message: 'An administrator stopped this agent.', blocked_notice: { kind: 'suspended', reported: true } },
     });
     expect(await drainer.drain()).toMatchObject({ failed: 1 });
-    const [item] = await listOutbox(db, 7, UUID);
+    const [item] = await listOutbox(db, gid(7), UUID);
     expect(item).toMatchObject({ state: 'failed', lastError: 'suspended' });
     expect(outboxStatus(item)).toEqual({ text: 'Not sent: This agent is suspended.', error: true });
   });
@@ -201,7 +208,7 @@ describe('OutboxDrainer', () => {
       },
     });
     expect(await held.drain()).toMatchObject({ waiting: 1 });
-    expect((await listOutbox(db, 7, UUID))[0]).toMatchObject({ state: 'queued', attempts: 0 });
+    expect((await listOutbox(db, gid(7), UUID))[0]).toMatchObject({ state: 'queued', attempts: 0 });
   });
 
   // F1: a 426 (or any hold) must not re-arm a 0 ms wake, or the app resends in a tight loop.
@@ -211,7 +218,7 @@ describe('OutboxDrainer', () => {
     server.on('POST', SEND, { status: 426, body: { error: 'upgrade_required', min_client_version: '9.0.0' } });
     expect(await drainer.drain()).toMatchObject({ waiting: 1 });
     expect(sends(server)).toHaveLength(1);
-    expect((await listOutbox(db, 7, UUID))[0]).toMatchObject({ state: 'queued', attempts: 0 });
+    expect((await listOutbox(db, gid(7), UUID))[0]).toMatchObject({ state: 'queued', attempts: 0 });
     expect(wakes).toEqual([]);
   });
 
@@ -232,7 +239,7 @@ describe('OutboxDrainer', () => {
     server.on('POST', SEND, started('exec-1'));
     expect(await racing.drain()).toMatchObject({ sent: 1 });
     expect(sent).toEqual([Q1]);
-    expect(await listOutbox(db, 7, UUID)).toEqual([]);
+    expect(await listOutbox(db, gid(7), UUID)).toEqual([]);
   });
 
   it('an item left "sending" by a crash is sent again (same bytes, so at most one turn)', async () => {
@@ -250,7 +257,7 @@ describe('OutboxDrainer', () => {
     await db.run('UPDATE outbox SET body_json = ? WHERE question_id = ?', ['{"broken":true}', Q2]);
     server.on('POST', SEND, { status: 422, body: { error: 'unsupported_agent_execution' } });
     expect(await drainer.drain()).toMatchObject({ failed: 2 });
-    const items = await listOutbox(db, 7, UUID);
+    const items = await listOutbox(db, gid(7), UUID);
     expect(items.map((i) => i.lastError)).toEqual(['unsupported_agent', 'invalid']);
     expect(sends(server)).toHaveLength(1);
   });
@@ -263,10 +270,10 @@ describe('OutboxDrainer', () => {
     server.on('POST', SEND, started('exec-1'));
     await drainer.retryNow(Q1);
     await drainer.drain();
-    expect(await listOutbox(db, 7, UUID)).toEqual([]);
+    expect(await listOutbox(db, gid(7), UUID)).toEqual([]);
     await enqueue(db, turn(Q2), '42');
     await drainer.remove(Q2);
-    expect(await listOutbox(db, 7, UUID)).toEqual([]);
+    expect(await listOutbox(db, gid(7), UUID)).toEqual([]);
   });
 
   it('does nothing while the store is closed', async () => {
@@ -319,6 +326,6 @@ describe('several workspaces', () => {
     expect(sends(serverA)).toHaveLength(1);
     expect(sends(serverB)).toHaveLength(0);
     // The second item stays in A's outbox for when A is active again.
-    expect((await listOutbox(a, 7, UUID)).map((i) => i.questionId)).toEqual([Q2]);
+    expect((await listOutbox(a, gid(7), UUID)).map((i) => i.questionId)).toEqual([Q2]);
   });
 });

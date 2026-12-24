@@ -31,14 +31,15 @@ import {
 } from '@/sync/__fixtures__/wp6';
 import { FAKE_ORIGIN, fakeServer } from '@/test/fakeServer';
 import { openNodeSqlite } from '@/test/nodeSqlite';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 
 const UUID = '6f1c2b9e-0a7d-4c3e-9b1a-2d4e6f8a0b1c';
 const detail = {
-  id: '42',
+  id: gid(42),
   uuid: UUID,
-  project_id: '7',
+  project_id: gid(7),
   name: 'Quarterly plan',
   created_at: '2026-10-01T09:00:00Z',
   updated_at: '2026-10-04T12:00:00Z',
@@ -48,7 +49,7 @@ const detail = {
   meta: {},
   participants: [
     { id: 1, entity_name: 'user', entity_meta: { id: 3 }, meta: { name: 'Me' } },
-    { id: 2, entity_name: 'application', entity_meta: { id: 11, project_id: 7 }, meta: { name: 'Planner' } },
+    { id: 2, entity_name: 'application', entity_meta: { id: gid(11), project_id: gid(7) }, meta: { name: 'Planner' } },
   ],
   message_groups: [],
 };
@@ -71,7 +72,7 @@ const flush = async () => {
 
 beforeEach(() => {
   __resetSessionForTests();
-  setSession({ hydrated: true, serverOrigin: FAKE_ORIGIN, projectId: 7 });
+  setSession({ hydrated: true, serverOrigin: FAKE_ORIGIN, projectId: gid(7) });
   setCredential({ kind: 'oauth', token: 'elnat_test' });
   jest.spyOn(console, 'warn').mockImplementation(() => {});
   jest.spyOn(console, 'info').mockImplementation(() => {});
@@ -97,15 +98,15 @@ describe('offline fallback in the queries', () => {
   it('the conversation list falls back to the store when the workspace does not answer', async () => {
     await storeWith();
     const server = installServer();
-    server.on('GET', '/elitea_core/conversations/prompt_lib/7', { status: 200, body: conversationDelta([conversationRow(41), conversationRow(42, { updated_at: '2026-10-04T13:00:00.000000' })]) });
+    server.on('GET', `/elitea_core/conversations/prompt_lib/${gid(7)}`, { status: 200, body: conversationDelta([conversationRow(41), conversationRow(42, { updated_at: '2026-10-04T13:00:00.000000' })]) });
     server.on('GET', '/elitea_core/messages/', { status: 200, body: messageDelta([]) });
     server.on('GET', '/notifications/', { status: 200, body: notificationDelta([]) });
-    await syncManager.syncProject(7);
+    await syncManager.syncProject(gid(7));
 
-    server.on('GET', '/elitea_core/conversations/prompt_lib/7', 'network_error');
-    const page = await fetchConversationPage(7, 0, server.client);
+    server.on('GET', `/elitea_core/conversations/prompt_lib/${gid(7)}`, 'network_error');
+    const page = await fetchConversationPage(gid(7), 0, server.client);
     expect(page.offline).toBe(true);
-    expect(page.rows.map((r) => r.id)).toEqual([42, 41]);
+    expect(page.rows.map((r) => r.id)).toEqual([gid(42), gid(41)]);
     expect(page.total).toBe(2);
   });
 
@@ -113,28 +114,28 @@ describe('offline fallback in the queries', () => {
     jest.spyOn(offlineStore, 'get').mockReturnValue(null);
     const server = fakeServer();
     server.on('GET', '/elitea_core/conversations/', 'network_error');
-    await expect(fetchConversationPage(7, 0, server.client)).rejects.toMatchObject({ kind: 'network' });
+    await expect(fetchConversationPage(gid(7), 0, server.client)).rejects.toMatchObject({ kind: 'network' });
   });
 
   it('an answered error (403, 500) is never replaced by the stored copy', async () => {
     await storeWith();
     const server = fakeServer();
     server.on('GET', '/elitea_core/conversations/', { status: 500, body: {} });
-    await expect(fetchConversationPage(7, 0, server.client)).rejects.toMatchObject({ kind: 'http', status: 500 });
+    await expect(fetchConversationPage(gid(7), 0, server.client)).rejects.toMatchObject({ kind: 'http', status: 500 });
   });
 
   it('a thread read online is kept; offline the thread shows it with the synced transcript and its agent', async () => {
     await storeWith();
     const server = installServer();
-    server.on('GET', '/elitea_core/conversation/prompt_lib/7/42', { status: 200, body: detail });
-    server.on('GET', '/elitea_core/messages/prompt_lib/7/42', { status: 200, body: messageDelta([messageRow(1), messageRow(2)]) });
-    const online = await fetchConversation(7, '42', server.client);
+    server.on('GET', `/elitea_core/conversation/prompt_lib/${gid(7)}/${gid(42)}`, { status: 200, body: detail });
+    server.on('GET', `/elitea_core/messages/prompt_lib/${gid(7)}/${gid(42)}`, { status: 200, body: messageDelta([messageRow(1), messageRow(2)]) });
+    const online = await fetchConversation(gid(7), gid(42), server.client);
     expect(isOfflineCopy(online)).toBe(false);
     await flush();
 
-    server.on('GET', '/elitea_core/conversation/prompt_lib/7/', 'network_error');
-    for (const ref of ['42', UUID]) {
-      const offline = await fetchConversation(7, ref, server.client);
+    server.on('GET', `/elitea_core/conversation/prompt_lib/${gid(7)}/`, 'network_error');
+    for (const ref of [gid(42), UUID]) {
+      const offline = await fetchConversation(gid(7), ref, server.client);
       expect(isOfflineCopy(offline)).toBe(true);
       expect(offline.uuid).toBe(UUID);
       expect(offline.message_groups?.map((g) => g.id)).toEqual([2, 1]); // newest first, like the network read
@@ -149,11 +150,11 @@ describe('offline fallback in the queries', () => {
 
   it('a conversation known only from the list is shown read-only offline', async () => {
     const db = await storeWith();
-    await db.run('INSERT INTO conversations (project_id, id, row_json) VALUES (7, 41, ?)', [JSON.stringify(conversationRow(41))]);
-    await db.run('INSERT INTO messages (project_id, conversation_id, id, row_json) VALUES (7, 41, 1, ?)', [JSON.stringify(messageRow(1))]);
+    await db.run('INSERT INTO conversations (project_id, id, row_json) VALUES (?, ?, ?)', [gid(7), gid(41), JSON.stringify(conversationRow(41))]);
+    await db.run('INSERT INTO messages (project_id, conversation_id, id, row_json) VALUES (?, ?, 1, ?)', [gid(7), gid(41), JSON.stringify(messageRow(1))]);
     const server = fakeServer();
     server.on('GET', '/elitea_core/conversation/', 'network_error');
-    const offline = await fetchConversation(7, '41', server.client);
+    const offline = await fetchConversation(gid(7), gid(41), server.client);
     expect(offline.name).toBe('Conversation 41');
     expect(toChatMessages(offline).map((m) => m.role)).toEqual(['user']);
     expect(agentParticipant(offline).ok).toBe(false);
@@ -162,14 +163,14 @@ describe('offline fallback in the queries', () => {
   it('notifications and the unseen count fall back to the store', async () => {
     const db = await storeWith();
     for (const row of [notificationRow(1), notificationRow(2, { is_seen: true })]) {
-      await db.run('INSERT INTO notifications (project_id, id, is_seen, row_json) VALUES (7, ?, ?, ?)', [row.id, row.is_seen ? 1 : 0, JSON.stringify(row)]);
+      await db.run('INSERT INTO notifications (project_id, id, is_seen, row_json) VALUES (?, ?, ?, ?)', [gid(7), row.id, row.is_seen ? 1 : 0, JSON.stringify(row)]);
     }
     const server = fakeServer();
     server.on('GET', '/notifications/', 'network_error');
-    const rows = await fetchNotifications(7, server.client);
+    const rows = await fetchNotifications(gid(7), server.client);
     expect(isOfflineCopy(rows)).toBe(true);
     expect(rows.map((r) => r.id).sort()).toEqual([1, 2]);
-    expect(await fetchUnseenCount(7, server.client)).toBe(1);
+    expect(await fetchUnseenCount(gid(7), server.client)).toBe(1);
   });
 });
 
@@ -254,17 +255,17 @@ describe('offline cold start answers from the saved copy quickly (DEF-R5)', () =
 
   it('a list or notifications never synced is no copy (null), a synced empty one is', async () => {
     const db = await storeWith();
-    expect(await offlineConversationRows(7, 0, 30)).toBeNull();
-    expect(await offlineNotifications(7, 30)).toBeNull();
-    expect(await offlineUnseenCount(7)).toBeNull();
+    expect(await offlineConversationRows(gid(7), 0, 30)).toBeNull();
+    expect(await offlineNotifications(gid(7), 30)).toBeNull();
+    expect(await offlineUnseenCount(gid(7))).toBeNull();
     const server = installServer();
-    server.on('GET', '/elitea_core/conversations/prompt_lib/7', { status: 200, body: conversationDelta([]) });
+    server.on('GET', `/elitea_core/conversations/prompt_lib/${gid(7)}`, { status: 200, body: conversationDelta([]) });
     server.on('GET', '/elitea_core/messages/', { status: 200, body: messageDelta([]) });
     server.on('GET', '/notifications/', { status: 200, body: notificationDelta([]) });
-    await syncManager.syncProject(7);
-    expect(await offlineConversationRows(7, 0, 30)).toEqual({ rows: [], total: 0 });
-    expect(await offlineNotifications(7, 30)).toEqual([]);
-    expect(await offlineUnseenCount(7)).toBe(0);
+    await syncManager.syncProject(gid(7));
+    expect(await offlineConversationRows(gid(7), 0, 30)).toEqual({ rows: [], total: 0 });
+    expect(await offlineNotifications(gid(7), 30)).toEqual([]);
+    expect(await offlineUnseenCount(gid(7))).toBe(0);
     expect(db.isClosed).toBe(false);
   });
 
@@ -272,18 +273,18 @@ describe('offline cold start answers from the saved copy quickly (DEF-R5)', () =
     await storeWith();
     setWorkspaceInfo({ origin: FAKE_ORIGIN, discovery: DiscoveryDocumentSchema.parse(discoveryDocument13({ client_contract: '1.8' })) });
     const server = installServer();
-    server.on('GET', '/elitea_core/conversations/prompt_lib/7?source=local_work', {
+    server.on('GET', `/elitea_core/conversations/prompt_lib/${gid(7)}?source=local_work`, {
       status: 200,
       body: conversationDelta([conversationRow(61, { workspace_executor: 'cloud' })]),
     });
-    server.on('GET', '/elitea_core/conversations/prompt_lib/7', { status: 200, body: conversationDelta([conversationRow(41)]) });
+    server.on('GET', `/elitea_core/conversations/prompt_lib/${gid(7)}`, { status: 200, body: conversationDelta([conversationRow(41)]) });
     server.on('GET', '/elitea_core/messages/', { status: 200, body: messageDelta([]) });
     server.on('GET', '/notifications/', { status: 200, body: notificationDelta([]) });
-    expect(await offlineConversationRows(7, 0, 30, undefined, 'local_work')).toBeNull();
-    await syncManager.syncProject(7);
-    const local = await offlineConversationRows(7, 0, 30, undefined, 'local_work');
-    expect(local?.rows.map((r) => [r.id, r.workspace_executor])).toEqual([[61, 'cloud']]);
-    expect((await offlineConversationRows(7, 0, 30))?.rows.map((r) => r.id)).toEqual([41]);
+    expect(await offlineConversationRows(gid(7), 0, 30, undefined, 'local_work')).toBeNull();
+    await syncManager.syncProject(gid(7));
+    const local = await offlineConversationRows(gid(7), 0, 30, undefined, 'local_work');
+    expect(local?.rows.map((r) => [r.id, r.workspace_executor])).toEqual([[gid(61), 'cloud']]);
+    expect((await offlineConversationRows(gid(7), 0, 30))?.rows.map((r) => r.id)).toEqual([gid(41)]);
   });
 
   it('shows the saved first page as placeholder data, without the offline notice', () => {
@@ -296,21 +297,21 @@ describe('offline cold start answers from the saved copy quickly (DEF-R5)', () =
   it('falls back to the saved list after the short read deadline, not the 20 s REST deadline', async () => {
     await storeWith();
     const server = installServer();
-    server.on('GET', '/elitea_core/conversations/prompt_lib/7', { status: 200, body: conversationDelta([conversationRow(41)]) });
+    server.on('GET', `/elitea_core/conversations/prompt_lib/${gid(7)}`, { status: 200, body: conversationDelta([conversationRow(41)]) });
     server.on('GET', '/elitea_core/messages/', { status: 200, body: messageDelta([]) });
     server.on('GET', '/notifications/', { status: 200, body: notificationDelta([]) });
-    await syncManager.syncProject(7);
+    await syncManager.syncProject(gid(7));
 
     jest.useFakeTimers();
     const client = createApiClient({ origin: FAKE_ORIGIN, auth: { kind: 'session' }, fetch: hanging });
     let settled = false;
-    const pending = fetchConversationPage(7, 0, client).finally(() => {
+    const pending = fetchConversationPage(gid(7), 0, client).finally(() => {
       settled = true;
     });
     await jest.advanceTimersByTimeAsync(OFFLINE_READ_DEADLINE_MS);
     expect(settled).toBe(true);
     const page = await pending;
-    expect(page).toMatchObject({ offline: true, rows: [expect.objectContaining({ id: 41 })] });
+    expect(page).toMatchObject({ offline: true, rows: [expect.objectContaining({ id: gid(41) })] });
     expect(OFFLINE_READ_DEADLINE_MS).toBeLessThanOrEqual(8_000);
   });
 });

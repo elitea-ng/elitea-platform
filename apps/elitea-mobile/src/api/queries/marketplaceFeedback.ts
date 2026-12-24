@@ -1,3 +1,4 @@
+import { requireId } from '@/api/ids';
 import { useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 
@@ -170,10 +171,10 @@ export async function fetchAgentFeedback(
 
 export function useAgentFeedback(projectId: ObjectId | null, agentId: ObjectId | null, enabled: boolean) {
   return useQuery({
-    queryKey: [...queryKeys.discover(projectId ?? 0), 'feedback', agentId ?? 0],
+    queryKey: [...queryKeys.discover(projectId), 'feedback', agentId],
     enabled: enabled && projectId !== null && agentId !== null,
     staleTime: 2 * 60_000,
     retry: false,
-    queryFn: ({ signal }) => fetchAgentFeedback(projectId as number, agentId as number, sessionApiClient(), signal),
+    queryFn: ({ signal }) => fetchAgentFeedback(requireId(projectId), requireId(agentId), sessionApiClient(), signal),
   });
 }

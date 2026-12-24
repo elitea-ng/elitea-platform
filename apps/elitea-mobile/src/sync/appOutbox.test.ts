@@ -6,6 +6,7 @@ import { __setOnlineForTests, isOnlineState } from '@/lib/network';
 import { bindOutbox, handOffToOutbox, outboxDrainer, queueSend, shouldQueue } from '@/sync/appOutbox';
 import { listOutbox, outboxStatus } from '@/sync/outbox';
 import { openNodeSqlite } from '@/test/nodeSqlite';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 
@@ -40,7 +41,7 @@ describe('offline send', () => {
     const listener = jest.fn();
     const unsubscribe = outboxDrainer.subscribe(listener);
     const prepared = prepareTurn({
-      projectId: 7,
+      projectId: gid(7),
       conversationUuid: UUID,
       participantId: 2,
       questionId: '0b7e5d3a-1c2f-4e6a-8b9d-0a1b2c3d4e5f',
@@ -49,7 +50,7 @@ describe('offline send', () => {
     await queueSend(prepared, '42');
     unsubscribe();
     expect(listener).toHaveBeenCalled();
-    expect(await listOutbox(db, 7, UUID)).toEqual([expect.objectContaining({ bodyJson: prepared.bodyJson, state: 'queued' })]);
+    expect(await listOutbox(db, gid(7), UUID)).toEqual([expect.objectContaining({ bodyJson: prepared.bodyJson, state: 'queued' })]);
   });
 });
 
@@ -57,7 +58,7 @@ describe('offline send', () => {
 describe('hand-off of an unanswered live send', () => {
   const prepared = () =>
     prepareTurn({
-      projectId: 7,
+      projectId: gid(7),
       conversationUuid: UUID,
       participantId: 2,
       questionId: '1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f',
@@ -71,7 +72,7 @@ describe('hand-off of an unanswered live send', () => {
     const drain = jest.spyOn(outboxDrainer, 'drain').mockResolvedValue({ sent: 0, failed: 0, waiting: 1 });
     const before = Date.now();
     expect(await handOffToOutbox(prepared(), '42')).toBe(true);
-    const [item] = await listOutbox(db, 7, UUID);
+    const [item] = await listOutbox(db, gid(7), UUID);
     expect(item).toMatchObject({ bodyJson: prepared().bodyJson, state: 'queued', attempts: 1, conversationRef: '42' });
     expect(item.nextAttemptMs).toBeGreaterThan(before);
     expect(outboxStatus(item).text).toBe('Queued. Retrying when the workspace can be reached.');
@@ -87,7 +88,7 @@ describe('hand-off of an unanswered live send', () => {
     jest.spyOn(outboxDrainer, 'drain').mockResolvedValue({ sent: 0, failed: 0, waiting: 1 });
     const before = Date.now();
     expect(await handOffToOutbox(prepared(), '42', { retryAfterMs: 45_000 })).toBe(true);
-    const [item] = await listOutbox(db, 7, UUID);
+    const [item] = await listOutbox(db, gid(7), UUID);
     expect(item.nextAttemptMs).toBeGreaterThanOrEqual(before + 45_000);
   });
 

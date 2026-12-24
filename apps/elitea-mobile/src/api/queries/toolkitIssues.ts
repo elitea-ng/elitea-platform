@@ -164,7 +164,7 @@ export function useToolkitIssues(
 ): ReadonlyMap<number, string> {
   const refs = useMemo(() => (projectId === null || !enabled ? [] : toolkitRefs(participants, projectId)), [participants, projectId, enabled]);
   const credential = useQuery({
-    queryKey: [...queryKeys.projectRoot(projectId ?? 0), 'toolkit-issues', refs.map((r) => `${r.participantId}:${r.projectId}:${r.toolkitId}`).join(','), personalProjectId ?? 0],
+    queryKey: [...queryKeys.projectRoot(projectId), 'toolkit-issues', refs.map((r) => `${r.participantId}:${r.projectId}:${r.toolkitId}`).join(','), personalProjectId ?? null],
     enabled: enabled && refs.length > 0,
     retry: false,
     staleTime: 30_000,

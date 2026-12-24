@@ -13,6 +13,7 @@ import { __resetSessionForTests, setCredential, setSession } from '@/state/sessi
 import { FAKE_ORIGIN, fakeServer } from '@/test/fakeServer';
 
 import { TEST_WORKSPACE } from '@/test/fakeSecureStore';
+import { gid } from '@/test/ids';
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 
 // getCurrentAuthor as the server answers it (client contract 1.2, `SocialAuthorProfile`).
@@ -22,7 +23,7 @@ const author = {
   email: 'bob@example.com',
   avatar: '',
   description: '',
-  personal_project_id: '7',
+  personal_project_id: gid(7),
   provider_refs: ['oidc:bob'],
 };
 
@@ -30,7 +31,7 @@ const author = {
 const row = {
   id: 31,
   uuid: '9a3e0c4b-6d1f-4b2a-8e5c-7f9a0b1c2d3e',
-  project_id: 7,
+  project_id: gid(7),
   user_id: 99,
   event_type: 'chat_user_mentioned',
   is_seen: false,
@@ -47,7 +48,7 @@ beforeEach(async () => {
   await endSession({ reason: 'user_logout' });
   __resetSessionForTests();
   bindWorkspace(TEST_WORKSPACE);
-  setSession({ serverOrigin: FAKE_ORIGIN, projectId: 7 });
+  setSession({ serverOrigin: FAKE_ORIGIN, projectId: gid(7) });
   setCredential({ kind: 'pat', token: 'tok' });
 });
 
@@ -62,9 +63,9 @@ describe('self identity ("who am I")', () => {
     expect(JSON.parse((await getSecureItemIn(TEST_WORKSPACE, SECURE_KEYS.selfUser))!)).toEqual({
       origin: FAKE_ORIGIN,
       userId: 42,
-      personalProjectId: 7,
+      personalProjectId: gid(7),
     });
-    expect(getPersonalProjectId()).toBe(7);
+    expect(getPersonalProjectId()).toBe(gid(7));
   });
 
   it('has no personal project while the server is still provisioning it ("")', async () => {
@@ -82,10 +83,25 @@ describe('self identity ("who am I")', () => {
     expect(getPersonalProjectId()).toBeNull();
   });
 
+  it('drops a personal project that an earlier build cached as a number, and keeps the user id', async () => {
+    await setSecureItemIn(TEST_WORKSPACE, SECURE_KEYS.selfUser, JSON.stringify({ origin: FAKE_ORIGIN, userId: 42, personalProjectId: 7 }));
+    await restoreSelfIdentity(FAKE_ORIGIN);
+    expect(getSelfUserId()).toBe(42);
+    expect(getPersonalProjectId()).toBeNull();
+  });
+
+  it('reads an old number as the personal project of the server as no project', async () => {
+    const server = fakeServer();
+    server.on('GET', '/social/author', { status: 200, body: { ...author, personal_project_id: '7' } });
+    await fetchSelfIdentity(server.client);
+    expect(getSelfUserId()).toBe(42);
+    expect(getPersonalProjectId()).toBeNull();
+  });
+
   it('no longer learns "me" from a notification recipient', async () => {
     const server = fakeServer();
-    server.on('GET', '/notifications/notifications/prompt_lib/7', { status: 200, body: { total: 1, rows: [row] } });
-    await fetchNotifications(7, server.client);
+    server.on('GET', `/notifications/notifications/prompt_lib/${gid(7)}`, { status: 200, body: { total: 1, rows: [row] } });
+    await fetchNotifications(gid(7), server.client);
     expect(getSelfUserId()).toBeNull();
   });
 
@@ -173,10 +189,10 @@ describe('self identity ("who am I")', () => {
 describe('markSeen', () => {
   it('marks one notification seen with markNotificationSeen', async () => {
     const server = fakeServer();
-    server.on('PUT', '/notifications/notification/prompt_lib/7/31', { status: 200, body: { ...row, is_seen: true } });
-    await expect(markSeen(7, 31, server.client)).resolves.toBe(true);
+    server.on('PUT', `/notifications/notification/prompt_lib/${gid(7)}/31`, { status: 200, body: { ...row, is_seen: true } });
+    await expect(markSeen(gid(7), 31, server.client)).resolves.toBe(true);
     expect(server.requests[0]).toMatchObject({ method: 'PUT' });
-    server.on('PUT', '/notifications/notification/prompt_lib/7/32', { status: 400, body: { ok: false, error: 'Notification is not found' } });
-    await expect(markSeen(7, 32, server.client)).resolves.toBe(false);
+    server.on('PUT', `/notifications/notification/prompt_lib/${gid(7)}/32`, { status: 400, body: { ok: false, error: 'Notification is not found' } });
+    await expect(markSeen(gid(7), 32, server.client)).resolves.toBe(false);
   });
 });

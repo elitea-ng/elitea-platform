@@ -19,7 +19,7 @@ export async function fetchMonitoringNotice(projectId: ObjectId, client: ApiClie
 
 export function useMonitoringNotice(projectId: ObjectId | null): boolean {
   const query = useQuery({
-    queryKey: queryKeys.monitoringNotice(projectId ?? 0),
+    queryKey: queryKeys.monitoringNotice(projectId),
     queryFn: () => fetchMonitoringNotice(projectId!),
     enabled: projectId !== null,
     staleTime: 60_000,

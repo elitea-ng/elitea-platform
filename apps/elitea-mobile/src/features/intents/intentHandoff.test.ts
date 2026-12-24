@@ -1,9 +1,10 @@
 import { HANDOFF_MAX_AGE_MS, clearHandoffs, handOff, markAgentStarted, markThenDone, readHandoff } from '@/features/intents/intentHandoff';
+import { gid } from '@/test/ids';
 
 let mockUuid = 0;
 jest.mock('expo-crypto', () => ({ randomUUID: () => `00000000-0000-4000-8000-${String(++mockUuid).padStart(12, '0')}` }));
 
-const HANDOFF = { agent: { projectId: 7, agentId: 3 }, prefill: 'Summarise the week' };
+const HANDOFF = { agent: { projectId: gid(7), agentId: gid(3) }, prefill: 'Summarise the week' };
 
 it('only an id the app minted reads back; anything a URL can carry reads nothing', () => {
   const id = handOff(HANDOFF, 1000);

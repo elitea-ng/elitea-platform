@@ -6,6 +6,7 @@ import { toChatMessages } from '@/features/chat/messageModel';
 import { GuardrailNoticeRows, LiveReply, PersistedMessage } from '@/features/chat/ThreadRows';
 import { __resetStoredBlockedNoticesForTests } from '@/features/chat/useStoredBlockedNotices';
 import { sampleLive } from '@/features/designGallery/chatFixtures';
+import { gid } from '@/test/ids';
 
 const notice = (over: Partial<GuardrailNotice> = {}): GuardrailNotice => ({
   kind: 'redacted', stage: 'input', action: 'mask', guardrail: 'pii', detector: 'personal_data',
@@ -72,7 +73,7 @@ describe('a stored failed answer (ADR-0058 E6.6)', () => {
   it('a cap stop without a run id still shows its notice under the short line', async () => {
     const message = answer({ is_error: true, error_code: 'CAP_REACHED', cap: 'max_tool_calls', error: 'The run stopped at the cap.' });
     expect(message.runId).toBeUndefined();
-    await render(<PersistedMessage {...props} message={message} projectId={7} showNotices />);
+    await render(<PersistedMessage {...props} message={message} projectId={gid(7)} showNotices />);
     expect(screen.getByTestId('blocked-notice-cap_reached')).toBeTruthy();
     expect(screen.getByText('Limit: maximum number of tool calls')).toBeTruthy();
     expect(screen.getByText(BLOCKED_STOPPED)).toBeTruthy();
@@ -88,7 +89,7 @@ describe('a stored failed answer (ADR-0058 E6.6)', () => {
 
   it('the turn just watched shows nothing here: its own row has the notice', async () => {
     const message = answer({ is_error: true, error_code: 'CAP_REACHED', error: 'The run stopped at the cap.' });
-    await render(<PersistedMessage {...props} message={message} projectId={7} showNotices={false} />);
+    await render(<PersistedMessage {...props} message={message} projectId={gid(7)} showNotices={false} />);
     expect(screen.queryByTestId('blocked-notice-cap_reached')).toBeNull();
     expect(screen.getByText('The run stopped at the cap.')).toBeTruthy();
   });

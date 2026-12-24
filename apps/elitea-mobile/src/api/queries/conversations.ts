@@ -1,3 +1,4 @@
+import { requireId } from '@/api/ids';
 import { useEffect, useRef } from 'react';
 
 import { useInfiniteQuery, type InfiniteData } from '@tanstack/react-query';
@@ -123,7 +124,7 @@ function useRefetchStalePages(query: {
  * while paging shifts the offsets by one).
  */
 export function flattenConversationPages(pages: readonly ConversationPage[] | undefined): ConversationSummary[] {
-  const seen = new Set<number>();
+  const seen = new Set<string>();
   const out: ConversationSummary[] = [];
   for (const page of pages ?? []) {
     for (const row of page.rows) {
@@ -154,15 +155,15 @@ export function savedFirstPage(
  */
 export function useLocalWorkConversations(projectId: ObjectId | null, enabled: boolean) {
   const on = enabled && projectId !== null;
-  const saved = useDeviceCopy(queryKeys.localWork(projectId ?? 0), on, () =>
-    offlineConversationRows(projectId as number, 0, CONVERSATIONS_PAGE_SIZE, undefined, 'local_work'),
+  const saved = useDeviceCopy(queryKeys.localWork(projectId), on, () =>
+    offlineConversationRows(requireId(projectId), 0, CONVERSATIONS_PAGE_SIZE, undefined, 'local_work'),
   );
   const query = useInfiniteQuery({
-    queryKey: queryKeys.localWork(projectId ?? 0),
+    queryKey: queryKeys.localWork(projectId),
     enabled: on,
     placeholderData: savedFirstPage(saved),
     initialPageParam: 0,
-    queryFn: ({ pageParam, signal }) => fetchConversationPage(projectId as number, pageParam, sessionApiClient(), signal, 'local_work'),
+    queryFn: ({ pageParam, signal }) => fetchConversationPage(requireId(projectId), pageParam, sessionApiClient(), signal, 'local_work'),
     getNextPageParam: nextConversationOffset,
   });
   useRefetchStalePages(query);
@@ -170,16 +171,16 @@ export function useLocalWorkConversations(projectId: ObjectId | null, enabled: b
 }
 
 export function useConversations(projectId: ObjectId | null) {
-  const saved = useDeviceCopy(queryKeys.conversations(projectId ?? 0), projectId !== null, () =>
-    offlineConversationRows(projectId as number, 0, CONVERSATIONS_PAGE_SIZE),
+  const saved = useDeviceCopy(queryKeys.conversations(projectId), projectId !== null, () =>
+    offlineConversationRows(requireId(projectId), 0, CONVERSATIONS_PAGE_SIZE),
   );
   const query = useInfiniteQuery({
-    queryKey: queryKeys.conversations(projectId ?? 0),
+    queryKey: queryKeys.conversations(projectId),
     enabled: projectId !== null,
     placeholderData: savedFirstPage(saved),
     initialPageParam: 0,
     queryFn: ({ pageParam, signal }) =>
-      fetchConversationPage(projectId as number, pageParam, sessionApiClient(), signal),
+      fetchConversationPage(requireId(projectId), pageParam, sessionApiClient(), signal),
     getNextPageParam: nextConversationOffset,
   });
   useRefetchStalePages(query);

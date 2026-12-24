@@ -107,7 +107,7 @@ export async function fetchUsage(projectId: ObjectId, scope: UsageScope, client:
 
 export function useUsage(projectId: ObjectId | null, scope: UsageScope, enabled: boolean) {
   return useQuery({
-    queryKey: [...queryKeys.usage(projectId ?? 0), scope],
+    queryKey: [...queryKeys.usage(projectId), scope],
     queryFn: () => fetchUsage(projectId!, scope),
     enabled: enabled && projectId !== null,
     staleTime: 60_000,

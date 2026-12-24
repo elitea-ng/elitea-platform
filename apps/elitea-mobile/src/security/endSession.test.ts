@@ -20,6 +20,7 @@ import {
   setSession,
 } from '@/state/session';
 import { TEST_WORKSPACE, registryValue, wsKey, type FakeSecureStore } from '@/test/fakeSecureStore';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 // The app's caches directory: Library/Caches on iOS, where NSURLCache keeps Cache.db (DEF-R2).
@@ -43,7 +44,7 @@ const OTHER = 'bbbbbbbbbbbb';
 
 function signedIn() {
   bindWorkspace(TEST_WORKSPACE);
-  setSession({ hydrated: true, serverOrigin: 'https://ai.example.com', projectId: 7 });
+  setSession({ hydrated: true, serverOrigin: 'https://ai.example.com', projectId: gid(7) });
   setCredential({ kind: 'pat', token: 'tok' });
   fake.values.set(DEVICE_KEYS.workspaces, registryValue([TEST_WORKSPACE, OTHER]));
   for (const key of REGISTERED_KEYS) {

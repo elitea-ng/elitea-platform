@@ -1,3 +1,4 @@
+import { PROJECT_LIST_SEGMENT } from '@/api/queries/projects';
 import type { ConfigContext } from 'expo/config';
 
 import appConfig from '../../app.config';
@@ -9,6 +10,7 @@ import { __resetSessionForTests, getBearerToken, getSession, setSession } from '
 import type { FakeSecureStore } from '@/test/fakeSecureStore';
 
 import { TEST_WORKSPACE, registryValue, wsKey } from '@/test/fakeSecureStore';
+import { gid } from '@/test/ids';
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 
 const store = jest.requireMock<FakeSecureStore>('expo-secure-store');
@@ -28,15 +30,15 @@ describe('developer sign-in gate', () => {
 
 describe('pickDefaultProject', () => {
   it('returns the first project that is not suspended', () => {
-    expect(pickDefaultProject([{ id: 3, suspended: true }, { id: 5, suspended: false }, { id: 7 }])).toBe(5);
-    expect(pickDefaultProject([{ id: 3, suspended: true }])).toBeNull();
+    expect(pickDefaultProject([{ id: gid(3), suspended: true }, { id: gid(5), suspended: false }, { id: gid(7) }])).toBe(gid(5));
+    expect(pickDefaultProject([{ id: gid(3), suspended: true }])).toBeNull();
     expect(pickDefaultProject([])).toBeNull();
   });
 });
 
 describe('signInWithPat', () => {
   const project = (id: number, suspended = false) => ({
-    id,
+    id: gid(id),
     name: `p${id}`,
     owner_id: 1,
     plugins: [],
@@ -76,9 +78,9 @@ describe('signInWithPat', () => {
 
     const result = await signInWithPat('  candidate-token \n', { fetch, enabled: true });
 
-    expect(result).toEqual({ ok: true, projectId: 4 });
+    expect(result).toEqual({ ok: true, projectId: gid(4) });
     expect(calls).toEqual([
-      { url: `${ORIGIN}/api/v2/projects/project/default/1`, auth: 'Bearer candidate-token' },
+      { url: `${ORIGIN}/api/v2/projects/project/default/${PROJECT_LIST_SEGMENT}`, auth: 'Bearer candidate-token' },
     ]);
     expect(store.values.get(wsKey(SECURE_KEYS.pat))).toBe('candidate-token');
     expect(store.values.get(wsKey(SECURE_KEYS.credentialKind))).toBe('pat');
@@ -86,7 +88,7 @@ describe('signInWithPat', () => {
       expect(call[2]).toEqual({ keychainAccessible: store.WHEN_UNLOCKED_THIS_DEVICE_ONLY });
     }
     expect(getSession().credential).toEqual({ kind: 'pat' });
-    expect(getSession().projectId).toBe(4);
+    expect(getSession().projectId).toBe(gid(4));
     expect(getBearerToken()).toBe('candidate-token');
   });
 
@@ -95,7 +97,7 @@ describe('signInWithPat', () => {
   it('signs in with a token in the elitea_pat_ format unchanged', async () => {
     const v2 = 'elitea_pat_42_q3Vt0bJx8yK2pZ5cR7nL1wE9sF4hD6gA0mT3vU8iO2k';
     const { fetch, calls } = serverReturning(200, [project(4)]);
-    await expect(signInWithPat(v2, { fetch, enabled: true })).resolves.toEqual({ ok: true, projectId: 4 });
+    await expect(signInWithPat(v2, { fetch, enabled: true })).resolves.toEqual({ ok: true, projectId: gid(4) });
     expect(calls[0]?.auth).toBe(`Bearer ${v2}`);
     expect(store.values.get(wsKey(SECURE_KEYS.pat))).toBe(v2);
     expect(getBearerToken()).toBe(v2);
@@ -107,7 +109,7 @@ describe('signInWithPat', () => {
     store.values.set(DEVICE_KEYS.workspaces, registryValue([TEST_WORKSPACE, 'bbbbbbbbbbbb'], 'bbbbbbbbbbbb'));
     setSession({ returnWorkspaceId: 'bbbbbbbbbbbb' });
     const { fetch } = serverReturning(200, [project(4)]);
-    await expect(signInWithPat('tok', { fetch, enabled: true })).resolves.toEqual({ ok: true, projectId: 4 });
+    await expect(signInWithPat('tok', { fetch, enabled: true })).resolves.toEqual({ ok: true, projectId: gid(4) });
     expect(JSON.parse(store.values.get(DEVICE_KEYS.workspaces)!).active).toBe(TEST_WORKSPACE);
     expect(getSession().returnWorkspaceId).toBeNull();
   });

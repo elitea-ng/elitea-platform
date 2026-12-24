@@ -10,13 +10,14 @@ import { __resetWorkspaceInfoForTests, setWorkspaceInfo } from '@/state/workspac
 import { FAKE_ORIGIN, fakeServer, type FakeServer } from '@/test/fakeServer';
 
 import { createAgent } from './useAgentBuilder';
+import { gid } from '@/test/ids';
 
 const mockReplace = jest.fn();
 jest.mock('expo-router', () => ({ useIsFocused: () => true, router: { replace: (...args: unknown[]) => mockReplace(...args) }, useLocalSearchParams: () => ({}) }));
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 
-const P = 90504;
+const P = gid(90504);
 
 function install(contract: string): FakeServer {
   const server = fakeServer();
@@ -65,10 +66,10 @@ describe('Create an agent (client contract 1.28)', () => {
 
   it('saves the reviewed draft as an agent with a base version', async () => {
     const server = fakeServer();
-    server.on('POST', `/elitea_core/applications/prompt_lib/${P}`, { status: 201, body: { id: '12', name: 'Triager' } });
+    server.on('POST', `/elitea_core/applications/prompt_lib/${P}`, { status: 201, body: { id: gid(12), name: 'Triager' } });
     await expect(
       createAgent(P, { name: ' Triager ', description: 'Triages incidents', instructions: 'Sort by severity.', conversation_starters: ['Triage this', ' '] }, server.client),
-    ).resolves.toBe(12);
+    ).resolves.toBe(gid(12));
     const sent = JSON.parse(server.requests[0]?.body ?? '{}');
     expect(sent).toMatchObject({
       name: 'Triager',

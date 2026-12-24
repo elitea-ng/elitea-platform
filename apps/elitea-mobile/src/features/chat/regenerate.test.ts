@@ -17,6 +17,7 @@ import { abortAll } from '@/lib/abortRegistry';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { FAKE_ORIGIN } from '@/test/fakeServer';
 import { fakeStreamTransport } from '@/test/fakeStreamTransport';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 jest.mock('expo-crypto', () => ({ randomUUID: jest.fn(() => 'F59416E1-C2EF-436A-8108-674C616D3DCF') }));
@@ -64,12 +65,12 @@ describe('regeneration body', () => {
       ...target,
       questionText: '  ',
       participantId: 0,
-      model: { name: 'vllm/E2E-MOCK-MODEL', projectId: 1 },
+      model: { name: 'vllm/E2E-MOCK-MODEL', projectId: gid(1) },
       regenerationId: REGENERATION_ID,
     });
     expect(JSON.parse(bodyJson).payload).toEqual({
       user_input: '(regenerate)',
-      llm_settings: { model_name: 'vllm/E2E-MOCK-MODEL', model_project_id: 1, stream: true },
+      llm_settings: { model_name: 'vllm/E2E-MOCK-MODEL', model_project_id: gid(1), stream: true },
     });
   });
 

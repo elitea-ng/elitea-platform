@@ -4,6 +4,7 @@ import { StyleSheet } from 'react-native';
 import { notificationsPage } from '@/api/__fixtures__/settings13';
 import NotificationsScreen from '@/app/(app)/notifications';
 import { __resetSessionForTests, setSession } from '@/state/session';
+import { gid } from '@/test/ids';
 
 let mockHeader: Record<string, any> = {};
 jest.mock('expo-router', () => ({
@@ -39,7 +40,7 @@ jest.mock('@/state/workspaceInfo', () => ({
 
 beforeEach(() => {
   __resetSessionForTests();
-  setSession({ serverOrigin: 'https://ai.example.com', workspaceId: 'aaaaaaaaaaaa', projectId: 90503 });
+  setSession({ serverOrigin: 'https://ai.example.com', workspaceId: 'aaaaaaaaaaaa', projectId: gid(90503) });
   mockRows = [...notificationsPage.rows];
   mockContract = '1.3';
   jest.clearAllMocks();

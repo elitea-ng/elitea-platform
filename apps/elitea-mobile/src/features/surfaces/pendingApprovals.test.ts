@@ -3,6 +3,7 @@ import { Db } from '@/db/sql';
 import { readPendingApprovals } from '@/features/surfaces/pendingApprovals';
 import { conversationRow, messageRow } from '@/sync/__fixtures__/wp6';
 import { openNodeSqlite } from '@/test/nodeSqlite';
+import { gid } from '@/test/ids';
 
 /**
  * Transcript rows in the server's delta shape (src/sync/__fixtures__/wp6.ts):
@@ -11,7 +12,7 @@ import { openNodeSqlite } from '@/test/nodeSqlite';
  * `output_limit_reached`, the keys `pauseFromGroup` rebuilds a pause from).
  */
 
-const P = 7;
+const P = gid(7);
 const approval = {
   thread_id: 'e9322c94-054b-49f9-bb1b-c22195969e93',
   hitl_interrupts: [
@@ -34,7 +35,7 @@ async function store() {
 async function conversation(db: Db, id: number, updatedMs: number, uuid: string | null, rows: Record<string, unknown>[]) {
   await db.run('INSERT INTO conversations (project_id, id, uuid, name, updated_ms, row_json) VALUES (?, ?, ?, ?, ?, ?)', [
     P,
-    id,
+    gid(id),
     uuid,
     `Conversation ${id}`,
     updatedMs,
@@ -43,7 +44,7 @@ async function conversation(db: Db, id: number, updatedMs: number, uuid: string 
   for (const row of rows) {
     await db.run('INSERT INTO messages (project_id, conversation_id, id, uid, row_json) VALUES (?, ?, ?, ?, ?)', [
       P,
-      id,
+      gid(id),
       Number(row.id),
       row.uid as string,
       JSON.stringify(row),
@@ -67,10 +68,10 @@ it('counts the conversations whose newest answer waits for a decision, newest fi
   await conversation(db, 5, 500, null, [messageRow(51), messageRow(52, { metadata: approval, is_streaming: true })]);
 
   expect(await readPendingApprovals(db, P)).toEqual([
-    { ref: '3', name: 'Conversation 3' },
+    { ref: gid(3), name: 'Conversation 3' },
     { ref: 'aaaaaaaa-0000-4000-8000-000000000001', name: 'Conversation 1' },
   ]);
-  expect(await readPendingApprovals(db, 8)).toEqual([]);
+  expect(await readPendingApprovals(db, gid(8))).toEqual([]);
 });
 
 it('skips a row it cannot read', async () => {

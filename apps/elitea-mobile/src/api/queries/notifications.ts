@@ -9,8 +9,7 @@ import { offlineStore } from '@/db/offlineStore';
 import type { Db } from '@/db/sql';
 import { log } from '@/lib/log';
 import { offlineNotifications, offlineUnseenCount, readWithFallback } from '@/sync/offlineReads';
-import { idOrNone } from '@elitea/client-core/ids';
-import { type ObjectId, projectOrPlatformIdSchema } from '@/api/ids';
+import { type ObjectId, projectOrPlatformIdSchema, requireId } from '@/api/ids';
 
 export type Notification = components['schemas']['Notification'];
 
@@ -146,17 +145,17 @@ export function useDismissNotification(projectId: ObjectId | null) {
 
 export function useUnseenCount(projectId: ObjectId | null) {
   return useQuery({
-    queryKey: [...queryKeys.notifications(projectId ?? 0), 'unseen'],
+    queryKey: [...queryKeys.notifications(projectId), 'unseen'],
     enabled: projectId !== null,
-    queryFn: ({ signal }) => fetchUnseenCount(projectId as number, sessionApiClient(), signal),
+    queryFn: ({ signal }) => fetchUnseenCount(requireId(projectId), sessionApiClient(), signal),
   });
 }
 
 export function useNotifications(projectId: ObjectId | null) {
   return useQuery({
-    queryKey: [...queryKeys.notifications(projectId ?? 0), 'list'],
+    queryKey: [...queryKeys.notifications(projectId), 'list'],
     enabled: projectId !== null,
-    queryFn: ({ signal }) => fetchNotifications(projectId as number, sessionApiClient(), signal),
+    queryFn: ({ signal }) => fetchNotifications(requireId(projectId), sessionApiClient(), signal),
   });
 }
 
@@ -172,7 +171,7 @@ export const NotificationFrameSchema = z.looseObject({
   id: z.number().int().positive(),
   uuid: z.string().min(1).max(64),
   is_seen: z.boolean(),
-  // 0 is a platform notification that names no project (client contract 1.75, issue 2485).
+  // null is a platform notification that names no project (client contract 2.0).
   project_id: projectOrPlatformIdSchema,
   // Read leniently: a later contract may add a value (see notificationScope).
   scope: z.string().max(32).optional(),
@@ -185,12 +184,12 @@ export type NotificationScope = 'platform' | 'project';
  * A notification's scope (client contract 1.75, ADR-0058 E11.5a, issue 2485):
  * `platform` names no project (a token about to expire, a security signal for
  * a central auditor), `project` is about `project_id`. A known `scope` wins; an
- * unknown value or none (a server before 1.75) falls back to `project_id`, where
- * 0, which no project has, is a platform notification.
+ * unknown value or none falls back to `project_id`, where null is a platform
+ * notification.
  */
-export function notificationScope(row: { scope?: string | undefined; project_id?: ObjectId | undefined }): NotificationScope {
+export function notificationScope(row: { scope?: string | undefined; project_id?: ObjectId | null | undefined }): NotificationScope {
   if (row.scope === 'platform' || row.scope === 'project') return row.scope;
-  return idOrNone(row.project_id) !== undefined ? 'project' : 'platform';
+  return typeof row.project_id === 'string' ? 'project' : 'platform';
 }
 
 /** Human label for a notification's `event_type` (`agent_finished` → "Agent finished"). */

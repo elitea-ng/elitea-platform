@@ -5,6 +5,7 @@
  * an `ELITEA_BRAND=sample` build sees it.
  */
 import { render, screen } from '@testing-library/react-native';
+import { gid } from '@/test/ids';
 
 jest.mock('@/theme/brandStore', () => ({ useBrandTheme: () => null }));
 jest.mock('@/theme/brandFonts', () => ({ useBrandFontFamily: () => undefined }));
@@ -57,7 +58,7 @@ describe('built for brand/sample', () => {
       <SettingsList
         serverOrigin="https://acme.example.com"
         logoMark={null}
-        projectId={42}
+        projectId={gid(42)}
         workspaceCount={1}
         developerSignIn={false}
         scheme="system"

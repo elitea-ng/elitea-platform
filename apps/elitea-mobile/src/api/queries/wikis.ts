@@ -14,7 +14,7 @@ import {
 
 import { sessionApiClient, type ApiClient } from '@/api/client';
 import { queryKeys } from '@/api/queries/keys';
-import { type ObjectId, wireId, parseObjectId } from '@/api/ids';
+import { type ObjectId, parseObjectId, requireId } from '@/api/ids';
 
 /**
  * DeepWiki reading (#3994 L9): the project's wiki toolkits, one wiki's
@@ -85,7 +85,7 @@ export async function fetchToolkitRecord(
   signal?: AbortSignal,
 ): Promise<Record<string, unknown> | null> {
   const { data, response } = await client.GET('/elitea_core/tool/prompt_lib/{project_id}/{tool_id}', {
-    params: { path: { project_id: String(projectId), tool_id: wireId(toolkitId) } },
+    params: { path: { project_id: String(projectId), tool_id: toolkitId } },
     signal,
   });
   if (response.status === 404) return null;
@@ -136,7 +136,7 @@ export async function listWikiObjects(projectId: ObjectId, client: ApiClient = s
   let cursor: string | undefined;
   for (let page = 0; page < MAX_LIST_PAGES; page += 1) {
     const { data, response } = await client.GET('/artifacts/objects/{projectID}/{bucket}', {
-      params: { path: { projectID: wireId(projectId), bucket: WIKI_BUCKET }, query: cursor === undefined ? {} : { cursor } },
+      params: { path: { projectID: projectId, bucket: WIKI_BUCKET }, query: cursor === undefined ? {} : { cursor } },
       signal,
     });
     // No bucket yet: the project has generated no wiki.
@@ -169,7 +169,7 @@ const keyPathSerializer = (pathname: string, params: Record<string, unknown>): s
 /** One object of the wiki bucket as text, or null when it is not there. */
 export async function readWikiObject(projectId: ObjectId, key: string, client: ApiClient = sessionApiClient(), signal?: AbortSignal): Promise<string | null> {
   const { data, response } = await client.GET('/artifacts/objects/{projectID}/{bucket}/{key}', {
-    params: { path: { projectID: wireId(projectId), bucket: WIKI_BUCKET, key } },
+    params: { path: { projectID: projectId, bucket: WIKI_BUCKET, key } },
     pathSerializer: keyPathSerializer,
     parseAs: 'text',
     signal,
@@ -240,32 +240,32 @@ export function fetchWikiPage(projectId: ObjectId, wikiId: string, page: string,
 
 export function useWikiToolkits(projectId: ObjectId | null, enabled: boolean) {
   return useQuery({
-    queryKey: [...queryKeys.projectRoot(projectId ?? 0), 'wikis'],
+    queryKey: [...queryKeys.projectRoot(projectId), 'wikis'],
     enabled: enabled && projectId !== null,
     retry: false,
-    queryFn: ({ signal }) => fetchWikiToolkits(projectId as number, sessionApiClient(), signal),
+    queryFn: ({ signal }) => fetchWikiToolkits(requireId(projectId), sessionApiClient(), signal),
   });
 }
 
 export function useWiki(projectId: ObjectId | null, toolkitId: ObjectId | null, enabled: boolean) {
   return useQuery({
-    queryKey: [...queryKeys.projectRoot(projectId ?? 0), 'wiki', toolkitId ?? 0],
+    queryKey: [...queryKeys.projectRoot(projectId), 'wiki', toolkitId],
     enabled: enabled && projectId !== null && toolkitId !== null,
     retry: false,
     // The tree and every page screen read this one listing: moving between pages does not list
     // the bucket again. Pull to refresh on the wiki screen reads it now.
     staleTime: 5 * 60_000,
-    queryFn: ({ signal }) => fetchWiki(projectId as number, toolkitId as number, sessionApiClient(), signal),
+    queryFn: ({ signal }) => fetchWiki(requireId(projectId), requireId(toolkitId), sessionApiClient(), signal),
   });
 }
 
 export function useWikiPage(projectId: ObjectId | null, wikiId: string, page: string, enabled: boolean) {
   return useQuery({
-    queryKey: [...queryKeys.projectRoot(projectId ?? 0), 'wiki-page', wikiId, page],
+    queryKey: [...queryKeys.projectRoot(projectId), 'wiki-page', wikiId, page],
     enabled: enabled && projectId !== null && wikiId !== '' && page !== '',
     retry: false,
     // A version's page is written once under its key.
     staleTime: 10 * 60_000,
-    queryFn: async ({ signal }) => ({ text: await fetchWikiPage(projectId as number, wikiId, page, sessionApiClient(), signal) }),
+    queryFn: async ({ signal }) => ({ text: await fetchWikiPage(requireId(projectId), wikiId, page, sessionApiClient(), signal) }),
   });
 }
