@@ -239,6 +239,35 @@ func TestProbeRefusesAnAdminRoleThatCannotCreateDatabases(t *testing.T) {
 	w.exec("postgres", fmt.Sprintf("DROP ROLE nodb_%s", w.id))
 }
 
+func TestProbeRefusesWhenTheAdminRoleCannotEndTheSessionsThatHoldTheDatabaseNow(t *testing.T) {
+	w := newPGWorld(t)
+	env := w.env(t)
+	ctx := pgCtx(t)
+	// The old servers run: the app role holds a session.
+	session, err := pgx.Connect(ctx, w.dsnAs(w.app, w.main))
+	require.NoError(t, err)
+	defer session.Close(ctx)
+
+	require.NoError(t, w.copier().Probe(ctx, env()), "with pg_signal_backend the admin role can end it")
+
+	w.exec("postgres", fmt.Sprintf("REVOKE pg_signal_backend FROM %s", w.admin))
+	err = w.copier().Probe(ctx, env())
+	require.ErrorIs(t, err, upgrade.ErrRefused, "found in phase A: no outage")
+	require.Contains(t, err.Error(), w.app)
+	require.Contains(t, err.Error(), "pg_signal_backend")
+
+	// Membership in the role of the session is enough too.
+	w.exec("postgres", fmt.Sprintf("GRANT %s TO %s", w.app, w.admin))
+	require.NoError(t, w.copier().Probe(ctx, env()))
+
+	// A session of a superuser can only be ended by a superuser.
+	w.exec("postgres", fmt.Sprintf("ALTER ROLE %s SUPERUSER", w.app))
+	t.Cleanup(func() { w.exec("postgres", fmt.Sprintf("ALTER ROLE %s NOSUPERUSER", w.app)) })
+	err = w.copier().Probe(ctx, env())
+	require.ErrorIs(t, err, upgrade.ErrRefused)
+	require.Contains(t, err.Error(), w.app)
+}
+
 func TestProbeRefusesAStaleOldName(t *testing.T) {
 	w := newPGWorld(t)
 	env := w.env(t)

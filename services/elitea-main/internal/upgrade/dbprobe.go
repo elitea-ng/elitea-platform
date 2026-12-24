@@ -43,6 +43,9 @@ func (c *PgCopier) Probe(ctx context.Context, env Env) (err error) {
 			return err
 		}
 	}
+	if err := c.checkSignalRights(ctx, conn, env.Run.Databases); err != nil {
+		return err
+	}
 	main, ok := env.Run.Main()
 	if !ok {
 		return fmt.Errorf("%w: the run has no main database", ErrUsage)
@@ -163,6 +166,60 @@ func (c *PgCopier) dropLeftovers(ctx context.Context, conn *pgx.Conn) error {
 		if err := dropDatabase(ctx, conn, n); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// checkSignalRights looks at the roles that hold a session on an original now,
+// while the old servers still run, and refuses when the admin role could not end
+// one of them. Found here it costs no outage; found by the guard it would be a
+// return after the writers were stopped.
+//
+// A session of a superuser can only be ended by a superuser. Any other session
+// can be ended by a superuser, by a member of pg_signal_backend, and by a member
+// of the role of the session.
+func (c *PgCopier) checkSignalRights(ctx context.Context, conn *pgx.Conn, dbs []Database) error {
+	names := make([]string, 0, len(dbs))
+	for _, d := range dbs {
+		names = append(names, d.Name)
+	}
+	rows, err := conn.Query(ctx, `
+SELECT DISTINCT a.usename::text FROM pg_stat_activity AS a
+ WHERE a.datname = ANY($1) AND a.pid <> pg_backend_pid() AND a.usename IS NOT NULL AND a.usename <> current_user
+   AND `+clientSession+`
+ ORDER BY 1`, names)
+	if err != nil {
+		return fmt.Errorf("look at the sessions on the originals: %w", err)
+	}
+	var roles []string
+	for rows.Next() {
+		var r string
+		if err := rows.Scan(&r); err != nil {
+			rows.Close()
+			return err
+		}
+		roles = append(roles, r)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	var stuck []string
+	for _, role := range roles {
+		var can bool
+		err := conn.QueryRow(ctx, `
+SELECT (SELECT rolsuper FROM pg_roles WHERE rolname = current_user)
+    OR (NOT target.rolsuper AND (pg_has_role(current_user, 'pg_signal_backend', 'MEMBER') OR pg_has_role(current_user, target.oid, 'MEMBER')))
+  FROM pg_roles AS target WHERE target.rolname = $1`, role).Scan(&can)
+		if err != nil {
+			return fmt.Errorf("check the right to end the sessions of role %q: %w", role, err)
+		}
+		if !can {
+			stuck = append(stuck, role)
+		}
+	}
+	if len(stuck) > 0 {
+		return Refusef("the admin role cannot end the sessions of these roles, which hold sessions on the databases now: %s. Grant it pg_signal_backend (a role that is a superuser needs a superuser admin)", strings.Join(stuck, ", "))
 	}
 	return nil
 }
