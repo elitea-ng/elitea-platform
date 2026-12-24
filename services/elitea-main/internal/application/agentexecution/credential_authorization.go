@@ -112,7 +112,7 @@ func (s *CredentialAuthorizations) PauseOnExchangeError(
 		faults.Log(withExecutionSupportRef(ctx, target.ExecutionID), slog.Default(), slog.LevelError, faults.New(
 			faults.ExecutionPauseFailed,
 			err,
-			slog.Int64("project_id", target.TenantProjectID.Int64()),
+			slog.String("project_id", target.TenantProjectID.String()),
 			slog.String("execution_id", target.ExecutionID),
 			slog.String("response_message_id", target.ResponseMessageID),
 			slog.String("reason", requirement.Reason),
@@ -146,7 +146,7 @@ func (s *CredentialAuthorizations) Resume(ctx context.Context, r CredentialAutho
 	resolved, err := s.store.ResolveRequirement(ctx, r.AuthorizationReference, r.TenantProjectID, r.ActorUserID, r.DelegationID)
 	if err != nil {
 		logExecutionFault(ctx, faults.ExecutionResumeFailed, err,
-			slog.Int64("project_id", r.TenantProjectID.Int64()),
+			slog.String("project_id", r.TenantProjectID.String()),
 		)
 		return CurrentApplicationStartOutcome{}, err
 	}

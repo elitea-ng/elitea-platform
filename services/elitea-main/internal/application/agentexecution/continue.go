@@ -59,7 +59,7 @@ func (request CurrentContinuationResolveRequest) Validate() error {
 	if request.StaticTools && request.normalizedKind() != CurrentContinuationStatic {
 		return ErrInvalidCurrentAgentStart
 	}
-	if request.ProjectID <= 0 || request.ActorUserID <= 0 ||
+	if !request.ProjectID.Valid() || request.ActorUserID <= 0 ||
 		!validUUID(request.ConversationUUID) || !validUUID(request.ResponseMessageID) {
 		return ErrInvalidCurrentAgentStart
 	}
@@ -283,7 +283,7 @@ type CurrentContinuationRequest struct {
 
 func (request CurrentContinuationRequest) Validate() error {
 	kind := request.normalizedKind()
-	if request.ProjectID <= 0 || request.ActorUserID <= 0 || !request.TriggerOrigin.Valid() ||
+	if !request.ProjectID.Valid() || request.ActorUserID <= 0 || !request.TriggerOrigin.Valid() ||
 		!validUUID(request.ConversationUUID) || !validUUID(request.ResponseMessageID) ||
 		len(request.Value) > maxCurrentHITLValueBytes ||
 		strings.ContainsRune(request.Value, '\x00') ||
@@ -516,7 +516,7 @@ func (turn CurrentContinueTurn) ProjectionResponseID() string {
 }
 
 func (turn CurrentContinueTurn) Validate() error {
-	if turn.ProjectID <= 0 || turn.ActorUserID <= 0 || turn.TargetParticipantID <= 0 ||
+	if !turn.ProjectID.Valid() || turn.ActorUserID <= 0 || turn.TargetParticipantID <= 0 ||
 		!validUUID(turn.ConversationUUID) || !validUUID(turn.QuestionID) ||
 		!validUUID(turn.ResponseMessageID) || !validStoredUUID(turn.ExecutionGeneration) ||
 		turn.ThreadID == "" || len(turn.ThreadID) > 256 || strings.ContainsRune(turn.ThreadID, '\x00') {
@@ -575,11 +575,11 @@ func (turn CurrentContinueTurn) Validate() error {
 	}
 	switch turn.Kind {
 	case CurrentRegenerationApplication:
-		if turn.ApplicationID <= 0 || turn.ApplicationVersionID <= 0 {
+		if !turn.ApplicationID.Valid() || !turn.ApplicationVersionID.Valid() {
 			return ErrInvalidCurrentAgentStart
 		}
 	case CurrentRegenerationAdhoc:
-		if turn.ApplicationID != 0 || turn.ApplicationVersionID != 0 {
+		if !turn.ApplicationID.IsZero() || !turn.ApplicationVersionID.IsZero() {
 			return ErrInvalidCurrentAgentStart
 		}
 	default:
@@ -645,7 +645,7 @@ func (service *CurrentApplicationStartService) ContinueCurrentAgent(
 	if err != nil {
 		logExecutionFault(ctx, faults.ExecutionResumeFailed, err,
 			slog.String("operation", "Resuming paused agent execution"),
-			slog.Int64("project_id", request.ProjectID.Int64()),
+			slog.String("project_id", request.ProjectID.String()),
 			slog.String("conversation_uuid", request.ConversationUUID),
 			slog.String("response_message_id", request.ResponseMessageID),
 			slog.String("continuation_kind", string(request.normalizedKind())),
@@ -681,7 +681,7 @@ func (service *CurrentApplicationStartService) continueCurrentAgent(
 	}
 	if err := target.Validate(); err != nil || targetKind != request.normalizedKind() ||
 		(request.ThreadID != "" && request.ThreadID != target.ThreadID) ||
-		request.ProjectID > math.MaxInt32 || request.ActorUserID > math.MaxInt32 ||
+		request.ActorUserID > math.MaxInt32 ||
 		target.TargetParticipantID > math.MaxInt32 {
 		return CurrentApplicationStartOutcome{}, ErrUnsupportedCurrentAgentStart
 	}
@@ -707,7 +707,7 @@ func (service *CurrentApplicationStartService) continueCurrentAgent(
 	if err != nil {
 		return CurrentApplicationStartOutcome{}, err
 	}
-	projectID := strconv.FormatInt(request.ProjectID.Int64(), 10)
+	projectID := request.ProjectID.String()
 	actorID := strconv.FormatInt(request.ActorUserID, 10)
 	idempotencyKey := currentContinuationIdempotencyKey(
 		request.ResponseMessageID,
@@ -796,14 +796,14 @@ func (service *CurrentApplicationStartService) continueCurrentAgent(
 	}
 	logExecutionAction(withExecutionSupportRef(ctx, outcome.ExecutionID),
 		"Resuming paused agent execution",
-		slog.Int64("project_id", request.ProjectID.Int64()),
+		slog.String("project_id", request.ProjectID.String()),
 		slog.String("conversation_uuid", request.ConversationUUID),
 		slog.String("execution_id", outcome.ExecutionID),
 		slog.String("command_id", outcome.CommandID),
 		slog.String("response_message_id", turn.ProjectionResponseID()),
 		slog.String("continuation_kind", string(request.normalizedKind())),
-		slog.Int64("application_id", turn.ApplicationID.Int64()),
-		slog.Int64("application_version_id", turn.ApplicationVersionID.Int64()),
+		slog.String("application_id", turn.ApplicationID.String()),
+		slog.String("application_version_id", turn.ApplicationVersionID.String()),
 		slog.Bool("created", outcome.Created),
 	)
 	return CurrentApplicationStartOutcome{
@@ -824,9 +824,9 @@ func (service *CurrentApplicationStartService) currentContinuationInput(
 		}
 		return service.currentStaticContinuationInput(ctx, request, target)
 	}
-	projectID, projectIDValid := currentContinuationDatabaseID(request.ProjectID.Int64())
+	projectID := request.ProjectID
 	actorUserID, actorUserIDValid := currentContinuationDatabaseID(request.ActorUserID)
-	if !projectIDValid || !actorUserIDValid {
+	if !projectID.Valid() || !actorUserIDValid {
 		return nil, nil, "", ErrUnsupportedCurrentAgentStart
 	}
 	policy, err := service.loadContinuationContext(ctx, request, target)
@@ -877,14 +877,14 @@ func (service *CurrentApplicationStartService) currentContinuationInput(
 		resolved.OriginalSource = nil
 		if originalSource != nil {
 			resolved.OriginalSource = &originalSource.Reference
-			resolved.ApplicationID = objectids.ApplicationIDFromInt64(int64(originalSource.Reference.ApplicationID))
-			resolved.ApplicationVersionID = objectids.ApplicationVersionIDFromInt64(int64(originalSource.Reference.VersionID))
+			resolved.ApplicationID = originalSource.Reference.ApplicationID
+			resolved.ApplicationVersionID = originalSource.Reference.VersionID
 			resolved.VersionDetails = originalSource.RuntimeVersionDetails
 		}
 		frozen, err := service.freezeAdmitted(
 			ctx,
 			CurrentApplicationVersionFreezeRequest{
-				ProjectID: objectids.ProjectIDFromInt64(int64(projectID)), ActorUserID: actorUserID,
+				ProjectID: projectID, ActorUserID: actorUserID,
 				VersionDetails:    resolved.VersionDetails,
 				InternalTools:     resolved.InternalTools,
 				ContinuationScope: ContinuationScope(request.ConversationUUID, request.ResponseMessageID),
@@ -983,11 +983,11 @@ func (service *CurrentApplicationStartService) currentContinuationInput(
 		frozen, fellBack, err := service.freezeAdmittedWithFallback(
 			ctx,
 			CurrentApplicationVersionFreezeRequest{
-				ProjectID: objectids.ProjectIDFromInt64(int64(projectID)), ActorUserID: actorUserID,
+				ProjectID: projectID, ActorUserID: actorUserID,
 				VersionDetails:    snapshot,
 				ContinuationScope: ContinuationScope(request.ConversationUUID, request.ResponseMessageID),
 			},
-			0,
+			objectids.ApplicationID{},
 		)
 		if err != nil {
 			return nil, nil, "", err
@@ -1015,7 +1015,7 @@ func (service *CurrentApplicationStartService) currentContinuationInput(
 	}
 
 	restoreContinuationContext(policy, input)
-	if err := service.revalidateContinuationSummaryModel(ctx, objectids.ProjectIDFromInt64(int64(projectID)), actorUserID, input); err != nil {
+	if err := service.revalidateContinuationSummaryModel(ctx, projectID, actorUserID, input); err != nil {
 		return nil, nil, "", err
 	}
 	input.ThreadId = stringPointer(target.ThreadID)

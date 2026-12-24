@@ -107,7 +107,7 @@ type CurrentFanoutWakeTurn struct {
 }
 
 func (turn CurrentFanoutWakeTurn) Validate() error {
-	if turn.ProjectID <= 0 || turn.ActorUserID <= 0 || !validUUID(turn.ConversationUUID) ||
+	if !turn.ProjectID.Valid() || turn.ActorUserID <= 0 || !validUUID(turn.ConversationUUID) ||
 		!noderecovery.ValidResponseMessageID(turn.ResponseMessageID) || !validStoredUUID(turn.ExecutionGeneration) ||
 		turn.ThreadID == "" || len(turn.ThreadID) > 256 || strings.ContainsRune(turn.ThreadID, '\x00') ||
 		turn.DecisionRevision < 1 || !validFanoutWakeExecutionID(turn.ParkedExecutionID) || turn.ParkedGeneration < 1 {

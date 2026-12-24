@@ -133,19 +133,19 @@ type searchCapabilitiesBody struct {
 }
 
 type describeCapabilityBody struct {
-	Kind      string                         `json:"kind"`
-	ID        int64                          `json:"id"`
-	VersionID objectids.ApplicationVersionID `json:"version_id"`
+	Kind      string             `json:"kind"`
+	ID        objectids.ObjectID `json:"id"`
+	VersionID objectids.ObjectID `json:"version_id"`
 }
 
 type admitDelegatedLaunchBody struct {
-	ParentExecutionID string                         `json:"parent_execution_id"`
-	ParentGeneration  uint64                         `json:"parent_generation"`
-	Kind              string                         `json:"kind"`
-	ID                int64                          `json:"id"`
-	VersionID         objectids.ApplicationVersionID `json:"version_id"`
-	ActiveAncestorIDs []int64                        `json:"active_ancestor_ids"`
-	CurrentDepth      uint32                         `json:"current_depth"`
+	ParentExecutionID string                    `json:"parent_execution_id"`
+	ParentGeneration  uint64                    `json:"parent_generation"`
+	Kind              string                    `json:"kind"`
+	ID                objectids.ObjectID        `json:"id"`
+	VersionID         objectids.ObjectID        `json:"version_id"`
+	ActiveAncestorIDs []objectids.ApplicationID `json:"active_ancestor_ids"`
+	CurrentDepth      uint32                    `json:"current_depth"`
 }
 
 func decodeOrchestratorJSON(writer http.ResponseWriter, request *http.Request, dst any) bool {
@@ -175,11 +175,11 @@ func rawJSONOrNil(raw []byte) json.RawMessage {
 	return json.RawMessage(raw)
 }
 
-func orchestratorActor(writer http.ResponseWriter, request *http.Request) (int64, int64, bool) {
+func orchestratorActor(writer http.ResponseWriter, request *http.Request) (objectids.ProjectID, int64, bool) {
 	projectID, ok := positiveProjectID(chi.URLParam(request, "projectID"))
 	if !ok {
 		writeInvalidExecutionRequestFault(writer, request, nil)
-		return 0, 0, false
+		return objectids.ProjectID{}, 0, false
 	}
 	user, ok := auth.UserFromContext(request.Context())
 	if !ok {
@@ -187,7 +187,7 @@ func orchestratorActor(writer http.ResponseWriter, request *http.Request) (int64
 			"error":   "unauthorized",
 			"message": "authentication is required",
 		})
-		return 0, 0, false
+		return objectids.ProjectID{}, 0, false
 	}
 	actorUserID, ok := user.OwningUserID()
 	if !ok || actorUserID <= 0 {
@@ -195,9 +195,9 @@ func orchestratorActor(writer http.ResponseWriter, request *http.Request) (int64
 			"error":   "unauthorized",
 			"message": "authentication is required",
 		})
-		return 0, 0, false
+		return objectids.ProjectID{}, 0, false
 	}
-	return projectID.Int64(), actorUserID, true
+	return projectID, actorUserID, true
 }
 
 func writeCapabilityError(writer http.ResponseWriter, request *http.Request, err error) {
@@ -224,7 +224,7 @@ func (h *orchestratorCapabilitiesHandler) Search(writer http.ResponseWriter, req
 		return
 	}
 	out, err := h.useCase.SearchCapabilities(request.Context(), agentexecutionapp.SearchCapabilitiesRequest{
-		ProjectID:   objectids.ProjectIDFromInt64(projectID),
+		ProjectID:   projectID,
 		ActorUserID: actorUserID,
 		Query:       strings.TrimSpace(body.Query),
 		Kinds:       body.Kinds,
@@ -251,7 +251,7 @@ func (h *orchestratorCapabilitiesHandler) Describe(writer http.ResponseWriter, r
 		return
 	}
 	out, err := h.useCase.DescribeCapability(request.Context(), agentexecutionapp.DescribeCapabilityRequest{
-		ProjectID:   objectids.ProjectIDFromInt64(projectID),
+		ProjectID:   projectID,
 		ActorUserID: actorUserID,
 		Kind:        strings.TrimSpace(body.Kind),
 		ID:          body.ID,
@@ -282,14 +282,14 @@ func (h *orchestratorCapabilitiesHandler) AdmitLaunch(writer http.ResponseWriter
 		return
 	}
 	out, err := h.useCase.AdmitDelegatedLaunch(request.Context(), agentexecutionapp.AdmitDelegatedLaunchRequest{
-		ProjectID:         objectids.ProjectIDFromInt64(projectID),
+		ProjectID:         projectID,
 		ActorUserID:       actorUserID,
 		ParentExecutionID: strings.TrimSpace(body.ParentExecutionID),
 		ParentGeneration:  body.ParentGeneration,
 		Kind:              strings.TrimSpace(body.Kind),
 		ID:                body.ID,
 		VersionID:         body.VersionID,
-		ActiveAncestorIDs: ancestorIDs(body.ActiveAncestorIDs),
+		ActiveAncestorIDs: body.ActiveAncestorIDs,
 		CurrentDepth:      body.CurrentDepth,
 	})
 	if err != nil {
@@ -309,16 +309,4 @@ func (h *orchestratorCapabilitiesHandler) AdmitLaunch(writer http.ResponseWriter
 		"required_toolkit_types":  out.RequiredToolkitTypes,
 		"required_data_classes":   out.RequiredDataClasses,
 	})
-}
-
-// ancestorIDs reads the numbers of the request into the id type of the agents.
-func ancestorIDs(ids []int64) []objectids.ApplicationID {
-	if ids == nil {
-		return nil
-	}
-	out := make([]objectids.ApplicationID, len(ids))
-	for i, id := range ids {
-		out[i] = objectids.ApplicationIDFromInt64(id)
-	}
-	return out
 }

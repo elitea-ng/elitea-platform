@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
-	"strconv"
 	"strings"
 	"unicode"
 
@@ -66,9 +65,9 @@ func (s *AdmissionService) stampImageGenerationModel(
 ) (*runtimev1.AgentExecutionInputV1, error) {
 	model := ""
 	if s.imageModels != nil && s.deploymentImageModel == "" && hasInternalTool(input.GetInternalTools(), imageGenerationTool) {
-		if id, err := strconv.ParseInt(projectID, 10, 32); err == nil && id > 0 {
+		if id, ok := objectids.Param[objectids.ProjectID](projectID); ok {
 			var readErr error
-			model, readErr = s.imageModels.ProjectImageModel(ctx, objectids.ProjectIDFromInt64(int64(int32(id))))
+			model, readErr = s.imageModels.ProjectImageModel(ctx, id)
 			if readErr != nil {
 				slog.WarnContext(ctx, "agent admission: project image model unavailable",
 					slog.String("project_id", projectID), slog.Any("err", readErr))

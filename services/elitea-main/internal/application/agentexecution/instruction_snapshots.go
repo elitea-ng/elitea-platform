@@ -43,16 +43,16 @@ func (service *CurrentApplicationToolSnapshotService) freezeCurrentInstructionSn
 			// Frozen by an earlier pass of this freeze: its identity is already the publisher's, never a project id.
 			continue
 		}
-		skillID, ok := positiveCurrentAgentJSONInteger(skill["skill_id"])
+		skillID, ok := jsonAnyID[objectids.SkillID](skill["skill_id"])
 		content, contentOK := skill["instructions"].(string)
 		if !ok || !contentOK {
 			return unsupportedStart("skill snapshot identity or instructions are invalid")
 		}
 		versionID := "base"
-		if value, ok := positiveCurrentAgentJSONInteger(skill["skill_version_id"]); ok {
-			versionID = fmt.Sprint(value)
+		if value, ok := jsonAnyID[objectids.SkillVersionID](skill["skill_version_id"]); ok {
+			versionID = value.String()
 		}
-		skill["id"] = fmt.Sprintf("skill:%d:version:%s", skillID, versionID)
+		skill["id"] = fmt.Sprintf("skill:%s:version:%s", skillID, versionID)
 		skill["revision"] = currentInstructionRevision(content)
 		skill["scope"] = scope
 	}
@@ -66,7 +66,7 @@ func (service *CurrentApplicationToolSnapshotService) freezeCurrentInstructionSn
 	if meta, ok := version["meta"].(map[string]any); ok && meta["ignore_project_context"] == true {
 		return nil
 	}
-	source, err := service.projectContext.ResolveCurrentAgentProjectContext(ctx, objectids.ProjectIDFromInt64(int64(int32(request.ProjectID.Int64()))), request.ActorUserID)
+	source, err := service.projectContext.ResolveCurrentAgentProjectContext(ctx, request.ProjectID, request.ActorUserID)
 	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -112,7 +112,7 @@ type CurrentSkillVersionTrust struct {
 // nested child is frozen with none). A version id it does not answer is one
 // it could not find.
 type CurrentSkillVersionTrustResolver interface {
-	ResolveSkillVersionTrust(ctx context.Context, projectID objectids.ProjectID, versionIDs []objectids.SkillVersionID) (map[int64]CurrentSkillVersionTrust, error)
+	ResolveSkillVersionTrust(ctx context.Context, projectID objectids.ProjectID, versionIDs []objectids.SkillVersionID) (map[objectids.SkillVersionID]CurrentSkillVersionTrust, error)
 }
 
 // CataloguePublishedSkillFlag marks a skill entry that a run from the
@@ -142,14 +142,14 @@ func frozenPublishedSkill(skill map[string]any) bool {
 // id, and the worker answers a file read for it "skill_identity_unavailable".
 func detachPublishedSkills(skills []map[string]any) {
 	for _, skill := range skills {
-		publisher, ok := positiveCurrentAgentJSONInteger(skill[CataloguePublishedSkillFlag])
+		publisher, ok := currentAgentJSONProjectID(skill[CataloguePublishedSkillFlag])
 		delete(skill, CataloguePublishedSkillFlag)
 		if !ok {
 			continue
 		}
-		skillID, _ := positiveCurrentAgentJSONInteger(skill["skill_id"])
-		versionID, _ := positiveCurrentAgentJSONInteger(skill["skill_version_id"])
-		skill["id"] = fmt.Sprintf("%s%d:skill:%d:version:%d", publishedSkillIDPrefix, publisher, skillID, versionID)
+		skillID, _ := jsonAnyID[objectids.SkillID](skill["skill_id"])
+		versionID, _ := jsonAnyID[objectids.SkillVersionID](skill["skill_version_id"])
+		skill["id"] = fmt.Sprintf("%s%s:skill:%s:version:%s", publishedSkillIDPrefix, publisher, skillID, versionID)
 		skill["skill_id"] = nil
 		skill["skill_version_id"] = nil
 	}
@@ -175,25 +175,25 @@ func (service *CurrentApplicationToolSnapshotService) freezeAttachedSkillTrust(
 	skills []map[string]any,
 ) error {
 	// The project each skill's ids belong to: the turn's, or the publisher's.
-	origin := make([]int64, len(skills))
+	origin := make([]objectids.ProjectID, len(skills))
 	for index, skill := range skills {
-		origin[index] = int64(projectID)
+		origin[index] = projectID
 		if frozenPublishedSkill(skill) {
 			continue
 		}
 		delete(skill, "trust")
 		delete(skill, "publisher_project_id")
-		if publisher, ok := positiveCurrentAgentJSONInteger(skill[CataloguePublishedSkillFlag]); ok {
+		if publisher, ok := currentAgentJSONProjectID(skill[CataloguePublishedSkillFlag]); ok {
 			origin[index] = publisher
 		}
 	}
 	if service.skillTrust == nil || len(skills) == 0 {
 		return nil
 	}
-	byProject := map[int64][]int{}
-	var order []int64
+	byProject := map[objectids.ProjectID][]int{}
+	var order []objectids.ProjectID
 	for index, skill := range skills {
-		if _, versioned := positiveCurrentAgentJSONInteger(skill["skill_version_id"]); !versioned || frozenPublishedSkill(skill) {
+		if _, versioned := jsonAnyID[objectids.SkillVersionID](skill["skill_version_id"]); !versioned || frozenPublishedSkill(skill) {
 			continue
 		}
 		if _, seen := byProject[origin[index]]; !seen {
@@ -205,10 +205,10 @@ func (service *CurrentApplicationToolSnapshotService) freezeAttachedSkillTrust(
 		indexes := byProject[project]
 		versionIDs := make([]objectids.SkillVersionID, 0, len(indexes))
 		for _, index := range indexes {
-			id, _ := positiveCurrentAgentJSONInteger(skills[index]["skill_version_id"])
-			versionIDs = append(versionIDs, objectids.SkillVersionIDFromInt64(id))
+			id, _ := jsonAnyID[objectids.SkillVersionID](skills[index]["skill_version_id"])
+			versionIDs = append(versionIDs, id)
 		}
-		facts, err := service.skillTrust.ResolveSkillVersionTrust(ctx, objectids.ProjectIDFromInt64(project), versionIDs)
+		facts, err := service.skillTrust.ResolveSkillVersionTrust(ctx, project, versionIDs)
 		if err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
@@ -217,7 +217,7 @@ func (service *CurrentApplicationToolSnapshotService) freezeAttachedSkillTrust(
 		}
 		for _, index := range indexes {
 			skill := skills[index]
-			id, _ := positiveCurrentAgentJSONInteger(skill["skill_version_id"])
+			id, _ := jsonAnyID[objectids.SkillVersionID](skill["skill_version_id"])
 			fact, found := facts[id]
 			content, _ := skill["instructions"].(string)
 			if found && (!fact.Foreign || fact.PublisherTrusted || skilltrust.Trusted(content, fact.TrustedRevisions)) {
@@ -225,8 +225,8 @@ func (service *CurrentApplicationToolSnapshotService) freezeAttachedSkillTrust(
 				continue
 			}
 			skill["trust"] = "untrusted"
-			if fact.PublisherProjectID > 0 {
-				skill["publisher_project_id"] = fact.PublisherProjectID.Int64()
+			if fact.PublisherProjectID.Valid() {
+				skill["publisher_project_id"] = fact.PublisherProjectID.String()
 			}
 		}
 	}

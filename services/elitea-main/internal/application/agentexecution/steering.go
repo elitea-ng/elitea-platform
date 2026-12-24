@@ -4,9 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"math"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -121,7 +119,7 @@ type SteeringTarget struct {
 }
 
 func (target SteeringTarget) Validate() error {
-	if target.ProjectID <= 0 || target.ProjectID > math.MaxInt32 ||
+	if !target.ProjectID.Valid() ||
 		target.ActorUserID <= 0 || !validUUID(target.ResponseMessageID) {
 		return ErrInvalidSteering
 	}
@@ -353,10 +351,10 @@ func (service *SteeringService) wake(effects []SteeringEffect) {
 		return
 	}
 	for _, effect := range effects {
-		if effect.Cursor == 0 || effect.ExecutionID == "" || effect.ProjectID <= 0 {
+		if effect.Cursor == 0 || effect.ExecutionID == "" || !effect.ProjectID.Valid() {
 			continue
 		}
-		service.waker.Notify(strconv.FormatInt(effect.ProjectID.Int64(), 10), effect.ExecutionID, effect.Cursor)
+		service.waker.Notify(effect.ProjectID.String(), effect.ExecutionID, effect.Cursor)
 	}
 }
 

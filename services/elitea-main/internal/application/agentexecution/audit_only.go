@@ -118,19 +118,19 @@ func (a *AuditOnly) budget() time.Duration {
 
 func (a *AuditOnly) evaluate(ctx context.Context, request SubmitRequest) error {
 	applicationID, versionID := governedApplication(request)
-	if request.CapabilityID != executiondomain.AgentApplicationCapability || versionID <= 0 || request.Input == nil {
+	if request.CapabilityID != executiondomain.AgentApplicationCapability || !versionID.Valid() || request.Input == nil {
 		return nil
 	}
 	// An idle compaction calls no tool, as in the Enforce freeze.
 	if request.CurrentIdleCompactionTurn != nil {
 		return nil
 	}
-	tenant, err := parsePositive(request.Identity.ResourceProjectID)
-	if err != nil {
+	tenant, ok := objectids.Param[objectids.ProjectID](request.Identity.ResourceProjectID)
+	if !ok {
 		return nil
 	}
 	ctx = configurationapp.WithGovernedRun(ctx)
-	versionID = objectids.ApplicationVersionIDFromInt64((bindingVersionID(request.Release, versionID)).Int64())
+	versionID = bindingVersionID(request.Release, versionID)
 	tools, err := frozenTools(request)
 	if err != nil {
 		return err
@@ -146,11 +146,11 @@ func (a *AuditOnly) evaluate(ctx context.Context, request SubmitRequest) error {
 		if json.Unmarshal(entry, &tool) != nil {
 			continue
 		}
-		toolkitID, ok := positiveJSONInt(tool["id"])
+		toolkitID, ok := jsonID[objectids.ToolkitID](tool["id"])
 		if !ok {
 			continue
 		}
-		toolkitType, stored, found, err := a.toolkits.StoredToolkit(ctx, objectids.ProjectIDFromInt64(tenant), objectids.ToolkitIDFromInt64(toolkitID))
+		toolkitType, stored, found, err := a.toolkits.StoredToolkit(ctx, tenant, toolkitID)
 		if err != nil {
 			return err
 		}
@@ -165,18 +165,18 @@ func (a *AuditOnly) evaluate(ctx context.Context, request SubmitRequest) error {
 		if err != nil {
 			return err
 		}
-		targets = append(targets, credentialed{id: objectids.ToolkitIDFromInt64(toolkitID), digest: digest, refs: refs})
+		targets = append(targets, credentialed{id: toolkitID, digest: digest, refs: refs})
 	}
 	if len(targets) == 0 {
 		return nil
 	}
 	record := func(toolkitID objectids.ToolkitID, reasons ...string) error {
 		return a.recorder.RecordWouldDeny(ctx, WouldDenyRecord{
-			TenantProjectID: objectids.ProjectIDFromInt64(tenant), ApplicationVersionID: versionID, ToolkitID: toolkitID, Reasons: reasons,
+			TenantProjectID: tenant, ApplicationVersionID: versionID, ToolkitID: toolkitID, Reasons: reasons,
 			ExecutionID: executionIDOf(request),
 		})
 	}
-	bindingID, boundDigest, found, err := a.bindings.UsableBindingForVersion(ctx, objectids.ProjectIDFromInt64(tenant), versionID)
+	bindingID, boundDigest, found, err := a.bindings.UsableBindingForVersion(ctx, tenant, versionID)
 	if err != nil {
 		return err
 	}
@@ -193,7 +193,7 @@ func (a *AuditOnly) evaluate(ctx context.Context, request SubmitRequest) error {
 			return a.recordAll(targets2ids(targets, func(t credentialed) objectids.ToolkitID { return t.id }), record, WouldDenyBindingDigestMismatch)
 		}
 	} else {
-		digest, ok, err := a.definitions.DefinitionDigest(ctx, objectids.ProjectIDFromInt64(tenant), applicationID, versionID)
+		digest, ok, err := a.definitions.DefinitionDigest(ctx, tenant, applicationID, versionID)
 		if err != nil {
 			return err
 		}
@@ -208,7 +208,7 @@ func (a *AuditOnly) evaluate(ctx context.Context, request SubmitRequest) error {
 			}
 			continue
 		}
-		if _, err := a.resolver.Resolve(ctx, objectids.ProjectIDFromInt64(tenant), bindingID, target.id, target.digest, target.refs[0]); err != nil {
+		if _, err := a.resolver.Resolve(ctx, tenant, bindingID, target.id, target.digest, target.refs[0]); err != nil {
 			code, known := configurationapp.GovernedResolutionCode(err)
 			if !known {
 				code = WouldDenyUnresolved
@@ -230,7 +230,7 @@ func (a *AuditOnly) recordAll(ids []objectids.ToolkitID, record func(objectids.T
 	return nil
 }
 
-func targets2ids[T any, I ~int64](items []T, id func(T) I) []I {
+func targets2ids[T any, I ~[16]byte](items []T, id func(T) I) []I {
 	out := make([]I, 0, len(items))
 	for _, item := range items {
 		out = append(out, id(item))

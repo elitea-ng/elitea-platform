@@ -30,7 +30,7 @@ type CurrentRegenerationResolveRequest struct {
 }
 
 func (request CurrentRegenerationResolveRequest) Validate() error {
-	if request.ProjectID <= 0 || request.ActorUserID <= 0 ||
+	if !request.ProjectID.Valid() || request.ActorUserID <= 0 ||
 		!validUUID(request.ResponseMessageID) {
 		return ErrInvalidCurrentAgentStart
 	}
@@ -129,7 +129,7 @@ func (edit CurrentRegenerationEdit) Validate() error {
 }
 
 func (request CurrentRegenerationRequest) Validate() error {
-	if request.ProjectID <= 0 || request.ActorUserID <= 0 ||
+	if !request.ProjectID.Valid() || request.ActorUserID <= 0 ||
 		request.RequestedParticipantID < 0 ||
 		!validUUID(request.ConversationUUID) || !validUUID(request.QuestionID) ||
 		!validUUID(request.ResponseMessageID) || !validUUID(request.RegenerationID) ||
@@ -166,7 +166,7 @@ type CurrentRegenerateTurn struct {
 }
 
 func (turn CurrentRegenerateTurn) Validate() error {
-	if turn.ProjectID <= 0 || turn.ActorUserID <= 0 || turn.TargetParticipantID <= 0 ||
+	if !turn.ProjectID.Valid() || turn.ActorUserID <= 0 || turn.TargetParticipantID <= 0 ||
 		!validUUID(turn.ConversationUUID) || !validUUID(turn.QuestionID) ||
 		!validUUID(turn.ResponseMessageID) || !validUUID(turn.ExecutionGeneration) {
 		return ErrInvalidCurrentAgentStart
@@ -176,11 +176,11 @@ func (turn CurrentRegenerateTurn) Validate() error {
 	}
 	switch turn.Kind {
 	case CurrentRegenerationApplication:
-		if turn.ApplicationID <= 0 || turn.ApplicationVersionID <= 0 {
+		if !turn.ApplicationID.Valid() || !turn.ApplicationVersionID.Valid() {
 			return ErrInvalidCurrentAgentStart
 		}
 	case CurrentRegenerationAdhoc:
-		if turn.ApplicationID != 0 || turn.ApplicationVersionID != 0 {
+		if !turn.ApplicationID.IsZero() || !turn.ApplicationVersionID.IsZero() {
 			return ErrInvalidCurrentAgentStart
 		}
 	default:
@@ -206,7 +206,7 @@ func (service *CurrentApplicationStartService) RegenerateCurrentAgent(
 	if err != nil {
 		logExecutionFault(ctx, faults.ExecutionLaunchFailed, err,
 			slog.String("operation", "Regenerating agent execution response"),
-			slog.Int64("project_id", request.ProjectID.Int64()),
+			slog.String("project_id", request.ProjectID.String()),
 			slog.String("conversation_uuid", request.ConversationUUID),
 			slog.String("response_message_id", request.ResponseMessageID),
 			slog.String("question_id", request.QuestionID),
@@ -236,7 +236,7 @@ func (service *CurrentApplicationStartService) regenerateCurrentAgent(
 		target.ConversationUUID != request.ConversationUUID ||
 		target.QuestionID != request.QuestionID ||
 		(request.RequestedParticipantID > 0 && target.TargetParticipantID != request.RequestedParticipantID) ||
-		request.ProjectID > math.MaxInt32 || request.ActorUserID > math.MaxInt32 ||
+		request.ActorUserID > math.MaxInt32 ||
 		target.TargetParticipantID > math.MaxInt32 {
 		return CurrentApplicationStartOutcome{}, ErrUnsupportedCurrentAgentStart
 	}
@@ -245,7 +245,7 @@ func (service *CurrentApplicationStartService) regenerateCurrentAgent(
 	if err != nil {
 		return CurrentApplicationStartOutcome{}, err
 	}
-	projectID := strconv.FormatInt(request.ProjectID.Int64(), 10)
+	projectID := request.ProjectID.String()
 	actorID := strconv.FormatInt(request.ActorUserID, 10)
 	outcome, err := service.admissions.Submit(ctx, SubmitRequest{
 		Identity: executionapp.AdmissionIdentity{
@@ -263,7 +263,7 @@ func (service *CurrentApplicationStartService) regenerateCurrentAgent(
 	}
 	logExecutionAction(withExecutionSupportRef(ctx, outcome.ExecutionID),
 		"Regenerating agent execution response",
-		slog.Int64("project_id", request.ProjectID.Int64()),
+		slog.String("project_id", request.ProjectID.String()),
 		slog.String("conversation_uuid", target.ConversationUUID),
 		slog.String("execution_id", outcome.ExecutionID),
 		slog.String("command_id", outcome.CommandID),
@@ -287,8 +287,7 @@ func (service *CurrentApplicationStartService) currentRegenerationInput(
 	// out-of-range value would freeze against a DIFFERENT, valid project rather
 	// than fail. Refusing is the only correct answer: the columns are Postgres
 	// `integer`, so such an id cannot denote a real row.
-	projectID32, ok := narrowRowID(request.ProjectID.Int64())
-	if !ok {
+	if !request.ProjectID.Valid() {
 		return nil, nil, "", ErrInvalidCurrentAgentStart
 	}
 	actorUserID32, ok := narrowRowID(request.ActorUserID)
@@ -342,7 +341,7 @@ func (service *CurrentApplicationStartService) currentRegenerationInput(
 		frozen, contextSettings, err := service.freezeVersionWithContext(
 			ctx,
 			CurrentApplicationVersionFreezeRequest{
-				ProjectID: objectids.ProjectIDFromInt64(int64(projectID32)), ActorUserID: int32(actorUserID32),
+				ProjectID: request.ProjectID, ActorUserID: int32(actorUserID32),
 				VersionDetails: resolved.VersionDetails,
 				InternalTools:  resolved.InternalTools,
 				Delegated:      resolved.DelegatedChild,
@@ -416,17 +415,17 @@ func (service *CurrentApplicationStartService) currentRegenerationInput(
 		if err != nil {
 			return nil, nil, "", err
 		}
-		if err = service.captureAdhocSource(ctx, request.ProjectID.Int64(), request.ActorUserID, &resolved, snapshot); err != nil {
+		if err = service.captureAdhocSource(ctx, request.ProjectID, request.ActorUserID, &resolved, snapshot); err != nil {
 			return nil, nil, "", err
 		}
 		frozen, contextSettings, err := service.freezeVersionWithContext(
 			ctx,
 			CurrentApplicationVersionFreezeRequest{
-				ProjectID: objectids.ProjectIDFromInt64(int64(projectID32)), ActorUserID: int32(actorUserID32),
+				ProjectID: request.ProjectID, ActorUserID: int32(actorUserID32),
 				VersionDetails: snapshot,
 			},
 			target.ConversationUUID,
-			0,
+			objectids.ApplicationID{},
 		)
 		if err != nil {
 			return nil, nil, "", err

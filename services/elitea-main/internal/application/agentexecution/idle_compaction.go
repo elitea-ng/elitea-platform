@@ -116,17 +116,15 @@ type CurrentIdleCompactionTurn struct {
 }
 
 func (turn CurrentIdleCompactionTurn) Validate() error {
-	if turn.ProjectID <= 0 || turn.ActorUserID <= 0 || !validStoredUUID(turn.ConversationUUID) ||
+	if !turn.ProjectID.Valid() || turn.ActorUserID <= 0 || !validStoredUUID(turn.ConversationUUID) ||
 		!noderecovery.ValidResponseMessageID(turn.ResponseMessageID) ||
 		turn.ParticipantID <= 0 || turn.ParticipantID > math.MaxInt32 ||
 		!validParkedExecutionID(turn.SourceExecutionID) || turn.SourceGeneration < 1 ||
 		turn.ExecutionGeneration == "" || len(turn.ExecutionGeneration) > 256 ||
 		strings.ContainsAny(turn.ExecutionGeneration, "\x00\r\n") ||
 		turn.ThreadID == "" || len(turn.ThreadID) > 256 || strings.ContainsRune(turn.ThreadID, '\x00') ||
-		turn.ApplicationID < 0 || turn.ApplicationID > math.MaxInt32 ||
-		turn.ApplicationVersionID < 0 || turn.ApplicationVersionID > math.MaxInt32 ||
-		(turn.ApplicationID > 0) != (turn.ApplicationVersionID > 0) ||
-		(turn.Release != nil && (turn.ApplicationID == 0 || turn.Release.ID <= 0 || turn.Release.ApplicationVersionID <= 0)) {
+		(turn.ApplicationID.Valid()) != (turn.ApplicationVersionID.Valid()) ||
+		(turn.Release != nil && (turn.ApplicationID.IsZero() || turn.Release.ID <= 0 || !turn.Release.ApplicationVersionID.Valid())) {
 		return ErrInvalidCurrentAgentStart
 	}
 	return nil
@@ -239,7 +237,7 @@ func IdleCompactionInput(target IdleCompactionTarget) (*runtimev1.AgentExecution
 	input.McpTokenReferences = nil
 	if target.ModelCatalog != nil && input.SummaryModel != nil {
 		revalidated, err := revalidateSummaryModelSnapshot(
-			objectids.ProjectIDFromInt64(int64(int32(turn.ProjectID))), target.PublicProjectID, *target.ModelCatalog, input.SummaryModel, target.UserDefaultSummary,
+			turn.ProjectID, target.PublicProjectID, *target.ModelCatalog, input.SummaryModel, target.UserDefaultSummary,
 		)
 		if err != nil {
 			return nil, err

@@ -339,10 +339,11 @@ func (handler *steeringHandler) record(request *http.Request, target agentexecut
 		digest := sha256.Sum256([]byte(content))
 		action += "; content sha256 " + hex.EncodeToString(digest[:]) + ", " + strconv.Itoa(len(content)) + " bytes"
 	}
+	auditProject := target.ProjectID
 	handler.audit.Record(context.WithoutCancel(request.Context()), audit.Event{
 		Timestamp:  handler.now().UTC(),
 		UserID:     audit.ID(target.ActorUserID),
-		ProjectID:  audit.ID(target.ProjectID),
+		ProjectID:  &auditProject,
 		EventType:  audit.EventTypeChat,
 		Action:     action,
 		HTTPMethod: request.Method,

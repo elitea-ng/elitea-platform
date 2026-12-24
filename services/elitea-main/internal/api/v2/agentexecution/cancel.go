@@ -105,7 +105,7 @@ func (handler *currentAgentCancelHandler) cancel(writer http.ResponseWriter, req
 		return
 	}
 	slog.InfoContext(request.Context(), "Accepted agent execution cancel request",
-		slog.Int64("project_id", projectID.Int64()),
+		slog.String("project_id", projectID.String()),
 		slog.String("response_message_id", responseMessageID),
 		slog.Bool("deleted", outcome.Deleted),
 		slog.Bool("salvaged", outcome.Salvaged),

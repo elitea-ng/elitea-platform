@@ -142,19 +142,19 @@ func DecodeCurrentStaticInput(encoded, storedDigest []byte, proof CurrentPipelin
 		return nil, ErrUnsupportedCurrentAgentStart
 	}
 	var app struct {
-		ID             int64                          `json:"id"`
+		ID             objectids.ApplicationID        `json:"id"`
 		VersionID      objectids.ApplicationVersionID `json:"version_id"`
 		VersionDetails struct {
-			ID            int64                   `json:"id"`
-			ApplicationID objectids.ApplicationID `json:"application_id"`
-			AgentType     string                  `json:"agent_type"`
+			ID            objectids.ApplicationVersionID `json:"id"`
+			ApplicationID objectids.ApplicationID        `json:"application_id"`
+			AgentType     string                         `json:"agent_type"`
 		} `json:"version_details"`
 	}
-	if json.Unmarshal(input.Application, &app) != nil || app.ID <= 0 || app.VersionID <= 0 ||
-		objectids.ApplicationVersionIDFromInt64(app.VersionDetails.ID) != app.VersionID || app.VersionDetails.ApplicationID != objectids.ApplicationIDFromInt64(app.ID) || app.VersionDetails.AgentType != "pipeline" {
+	if json.Unmarshal(input.Application, &app) != nil || !app.ID.Valid() || !app.VersionID.Valid() ||
+		app.VersionDetails.ID != app.VersionID || app.VersionDetails.ApplicationID != app.ID || app.VersionDetails.AgentType != "pipeline" {
 		return nil, ErrUnsupportedCurrentAgentStart
 	}
-	return &CurrentPipelineStaticPause{Proof: proof, ApplicationID: objectids.ApplicationIDFromInt64(app.ID), ApplicationVersionID: app.VersionID, FrozenInput: &input, InputDigest: bytes.Clone(storedDigest)}, nil
+	return &CurrentPipelineStaticPause{Proof: proof, ApplicationID: app.ID, ApplicationVersionID: app.VersionID, FrozenInput: &input, InputDigest: bytes.Clone(storedDigest)}, nil
 }
 
 func (pause *CurrentPipelineStaticPause) clone() *CurrentPipelineStaticPause {
@@ -202,7 +202,7 @@ func (request CurrentContinuationRequest) validateStaticContinuation() error {
 }
 func (turn CurrentContinueTurn) validateStaticContinuation() error {
 	if tools := turn.PipelineStaticTools; tools != nil {
-		if turn.PipelineStaticPause != nil || turn.PipelineHITLReview != nil || turn.Kind != CurrentRegenerationApplication || turn.ApplicationID != tools.ApplicationID || turn.ApplicationVersionID != tools.ApplicationVersionID || turn.ApplicationID <= 0 || turn.ApplicationVersionID <= 0 || len(turn.HITLDecisions) != 0 || turn.InterruptID != "" || turn.Action != "" || turn.OutputLimitSequence != 0 || len(tools.InputDigest) != sha256.Size || !staticLeafDecisionsMatch(tools.Selected, tools.Inventory) {
+		if turn.PipelineStaticPause != nil || turn.PipelineHITLReview != nil || turn.Kind != CurrentRegenerationApplication || turn.ApplicationID != tools.ApplicationID || turn.ApplicationVersionID != tools.ApplicationVersionID || !turn.ApplicationID.Valid() || !turn.ApplicationVersionID.Valid() || len(turn.HITLDecisions) != 0 || turn.InterruptID != "" || turn.Action != "" || turn.OutputLimitSequence != 0 || len(tools.InputDigest) != sha256.Size || !staticLeafDecisionsMatch(tools.Selected, tools.Inventory) {
 			return ErrInvalidCurrentAgentStart
 		}
 		return nil
@@ -210,7 +210,7 @@ func (turn CurrentContinueTurn) validateStaticContinuation() error {
 	pause := turn.PipelineStaticPause
 	if turn.Kind != CurrentRegenerationApplication || pause == nil || !pause.Proof.valid(turn.ThreadID) ||
 		turn.ApplicationID != pause.ApplicationID || turn.ApplicationVersionID != pause.ApplicationVersionID ||
-		turn.ApplicationID <= 0 || turn.ApplicationVersionID <= 0 || len(pause.InputDigest) != sha256.Size ||
+		!turn.ApplicationID.Valid() || !turn.ApplicationVersionID.Valid() || len(pause.InputDigest) != sha256.Size ||
 		len(turn.HITLDecisions) != 0 || turn.InterruptID != "" || turn.Action != "" || turn.PipelineHITLReview != nil || turn.OutputLimitSequence != 0 {
 		return ErrInvalidCurrentAgentStart
 	}
@@ -267,7 +267,7 @@ func (service *CurrentApplicationStartService) authorizeStaticFrozenInput(ctx co
 	if authorized.ApplicationID != applicationID || authorized.ApplicationVersionID != applicationVersionID {
 		return nil, ErrUnsupportedCurrentAgentStart
 	}
-	project, projectOK := currentContinuationDatabaseID(request.ProjectID.Int64())
+	project, projectOK := request.ProjectID, request.ProjectID.Valid()
 	actor, actorOK := currentContinuationDatabaseID(request.ActorUserID)
 	if !projectOK || !actorOK {
 		return nil, ErrUnsupportedCurrentAgentStart
@@ -278,7 +278,7 @@ func (service *CurrentApplicationStartService) authorizeStaticFrozenInput(ctx co
 	if json.Unmarshal(original.Application, &app) != nil {
 		return nil, ErrUnsupportedCurrentAgentStart
 	}
-	frozen, err := service.freezeAdmitted(ctx, CurrentApplicationVersionFreezeRequest{ProjectID: objectids.ProjectIDFromInt64(int64(project)), ActorUserID: actor, VersionDetails: app["version_details"], InternalTools: original.InternalTools, ContinuationScope: ContinuationScope(request.ConversationUUID, request.ResponseMessageID), Delegated: authorized.DelegatedChild}, applicationID)
+	frozen, err := service.freezeAdmitted(ctx, CurrentApplicationVersionFreezeRequest{ProjectID: project, ActorUserID: actor, VersionDetails: app["version_details"], InternalTools: original.InternalTools, ContinuationScope: ContinuationScope(request.ConversationUUID, request.ResponseMessageID), Delegated: authorized.DelegatedChild}, applicationID)
 	if err != nil {
 		return nil, err
 	}
@@ -303,7 +303,7 @@ func (service *CurrentApplicationStartService) authorizeStaticFrozenInput(ctx co
 	input.Application = application
 	input.Llm = llm
 	input.ToolkitGuardrails = bytes.Clone(guards)
-	if err := service.revalidateContinuationSummaryModel(ctx, objectids.ProjectIDFromInt64(int64(project)), actor, input); err != nil {
+	if err := service.revalidateContinuationSummaryModel(ctx, project, actor, input); err != nil {
 		return nil, err
 	}
 	if err := service.attachFrozenDBActionSnapshot(

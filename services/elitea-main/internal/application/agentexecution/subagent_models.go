@@ -87,7 +87,7 @@ func selectableCatalogModels(items []configurationapp.CurrentModelCatalogItem, p
 		if item.Name == "" {
 			continue
 		}
-		switch objectids.ProjectIDFromInt64(int64(item.ProjectID)) {
+		switch item.ProjectID {
 		case projectID:
 			if _, set := own[item.Name]; !set {
 				own[item.Name] = item
