@@ -104,7 +104,7 @@ func (m *MonitoringRunStore) LastRun(ctx context.Context, projectID objectids.Pr
 		return nil, err
 	}
 	var last agentmonitoring.LastRun
-	err = m.pool.QueryRow(ctx, fmt.Sprintf(`SELECT id, COALESCE(application_version_id, 0)::bigint, started_at FROM %s.monitoring_runs
+	err = m.pool.QueryRow(ctx, fmt.Sprintf(`SELECT id, COALESCE(application_version_id, '00000000-0000-0000-0000-000000000000'::uuid), started_at FROM %s.monitoring_runs
 WHERE application_id = $1 AND mode = $2 ORDER BY id DESC LIMIT 1`, schema), applicationID, mode).Scan(&last.ID, &last.VersionID, &last.StartedAt)
 	if errors.Is(err, pgx.ErrNoRows) || undefinedTable(err) {
 		return nil, nil
@@ -172,7 +172,7 @@ WHERE application_id = $1 AND mode = $2 AND id > $3)`, schema), run.ApplicationI
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.monitoring_runs (application_id, application_version_id, mode, trigger, status, consent_id,
                                 created_by, started_at, reserved_count)
-VALUES ($1::int, $2::int, $3, $4, 'running', $5, $6, now(), $7)
+VALUES ($1::uuid, $2::uuid, $3, $4, 'running', $5, $6, now(), $7)
 RETURNING id`, schema), run.ApplicationID, run.VersionID, run.Mode, run.Trigger, consent, actor, reserved).Scan(&id)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -297,7 +297,7 @@ WHERE application_id = $1 AND mode = $2 AND id > $3)`, schema), run.ApplicationI
 	var row agentmonitoring.LiveRow
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.monitoring_runs (application_id, application_version_id, mode, trigger, status, fallback, reason, created_by, started_at)
-VALUES ($1::int, $2::int, $3, $4, 'running', NULLIF($5, ''), NULLIF($6, ''), $7, now())
+VALUES ($1::uuid, $2::uuid, $3, $4, 'running', NULLIF($5, ''), NULLIF($6, ''), $7, now())
 RETURNING id, uuid::text`, schema), run.ApplicationID, run.VersionID, run.Mode, run.Trigger, run.Fallback, run.Reason, actor).Scan(&row.ID, &row.UUID)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -331,7 +331,7 @@ func (m *MonitoringRunStore) Pending(ctx context.Context, projectID objectids.Pr
 	if err != nil {
 		return nil, err
 	}
-	rows, err := m.pool.Query(ctx, fmt.Sprintf(`SELECT id, application_id::bigint, application_version_id::bigint, mode,
+	rows, err := m.pool.Query(ctx, fmt.Sprintf(`SELECT id, application_id, application_version_id, mode,
        COALESCE(live_eval_run_id::text, ''), COALESCE(started_at, created_at)
 FROM %s.monitoring_runs
 WHERE status = 'running' AND (mode = 'live' OR (mode = 'hybrid' AND fallback = 'live'))

@@ -1472,8 +1472,8 @@ WHERE orphan.first_seen_at < $2
   AND NOT EXISTS (
       SELECT 1 FROM elitea_runtime.legal_holds AS hold
       WHERE hold.released_at IS NULL
-        AND ((hold.scope = 'project' AND `+holdOnProject("hold", "$1::bigint::text")+`)
-          OR (hold.scope = 'agent' AND `+holdOnProject("hold", "$1::bigint::text")+` AND `+holdOnAgent("hold", "orphan.application_id::text")+`)))
+        AND ((hold.scope = 'project' AND `+holdOnProject("hold", "$1::uuid::text")+`)
+          OR (hold.scope = 'agent' AND `+holdOnProject("hold", "$1::uuid::text")+` AND `+holdOnAgent("hold", "orphan.application_id::text")+`)))
 ORDER BY orphan.first_seen_at, orphan.application_id
 LIMIT $3`, schema), projectID, cutoff, limit)
 	if err != nil {

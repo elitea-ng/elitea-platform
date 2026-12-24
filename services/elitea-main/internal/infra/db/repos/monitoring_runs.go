@@ -46,7 +46,7 @@ func (r *MonitoringRuns) CreateRun(ctx context.Context, projectID string, start 
 	err = r.pool.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.monitoring_runs (application_id, application_version_id, mode, trigger, status,
                                 consent_id, created_by, started_at)
-VALUES ($1::int, $2::int, $3, $4, 'running', NULLIF($5::bigint, 0), NULLIF($6::bigint, 0), now())
+VALUES ($1::uuid, $2::uuid, $3, $4, 'running', NULLIF($5::bigint, 0), NULLIF($6::bigint, 0), now())
 RETURNING id`, schema),
 		start.ApplicationID, start.ApplicationVersionID, start.Mode, start.Trigger,
 		start.ConsentID, start.CreatedBy).Scan(&id)
@@ -152,7 +152,7 @@ INSERT INTO %s.monitoring_turn_results (
     run_id, conversation_id, conversation_uuid, question_group_uuid, response_group_uuid,
     text_digest, answering_version_id, answering_release_id, label, status, reason,
     score, dimension_scores, rationale, rationale_erased_at)
-VALUES ($1, $2::int, $3::uuid, $4::uuid, $5::uuid, $6, $7::int, $8::bigint, $9, $10, $11, $12, $13::jsonb, $14,
+VALUES ($1, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6, $7::uuid, $8::bigint, $9, $10, $11, $12, $13::jsonb, $14,
         CASE WHEN $15::boolean AND $16::boolean THEN now() END)
 ON CONFLICT (run_id, response_group_uuid) DO NOTHING`, schema),
 			runID, result.ConversationID, result.ConversationUUID, result.QuestionGroupUUID,
@@ -231,7 +231,7 @@ RETURNING application_id, COALESCE(started_at, created_at)`, schema),
 	if end.Status == "finished" && end.Headline != nil {
 		if _, err := tx.Exec(ctx, `
 UPDATE elitea_lifecycle.monitored_agents SET not_evaluated_reason = NULL, not_evaluated_at = NULL
-WHERE tenant_project_id = $1::bigint AND application_id = $2
+WHERE tenant_project_id = $1::uuid AND application_id = $2
   AND (not_evaluated_at IS NULL OR not_evaluated_at < $3)`, projectID, applicationID, began); err != nil {
 			return fmt.Errorf("monitoring runs: clear the reason of an earlier attempt: %w", err)
 		}

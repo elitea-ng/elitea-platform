@@ -153,7 +153,7 @@ func (s *ScheduledEvaluations) DefaultVersions(ctx context.Context, tenantProjec
 		return nil, err
 	}
 	rows, err := s.pool.Query(ctx, fmt.Sprintf(`
-		SELECT a.id::bigint, v.id::bigint, COALESCE(v.instructions, ''),
+		SELECT a.id, v.id, COALESCE(v.instructions, ''),
 		       COALESCE(v.llm_settings ->> 'model_name', '')
 		FROM %[1]s.applications AS a
 		CROSS JOIN LATERAL (
@@ -164,7 +164,7 @@ func (s *ScheduledEvaluations) DefaultVersions(ctx context.Context, tenantProjec
 			         (cv.name = '`+defaultVersionName+`') DESC, cv.id
 			LIMIT 1
 		) AS v
-		WHERE a.id = ANY($1::bigint[])
+		WHERE a.id = ANY($1)
 		  AND COALESCE(a.meta->>'system', '') = ''`, schema), applicationIDs)
 	if err == nil {
 		var application objectids.ApplicationID
@@ -321,7 +321,7 @@ func (s *ScheduledEvaluations) AttemptRuns(ctx context.Context, tenantProjectID 
 		return nil, err
 	}
 	rows, err := s.pool.Query(ctx, fmt.Sprintf(`
-		SELECT id::bigint, dataset_id::bigint, COALESCE(application_version_id, 0)::bigint,
+		SELECT id::bigint, dataset_id::bigint, COALESCE(application_version_id, '00000000-0000-0000-0000-000000000000'::uuid),
 		       COALESCE(snapshot -> 'agent' ->> 'instructions', ''),
 		       COALESCE(snapshot -> 'agent' ->> 'model_name', ''),
 		       status IN ('created', 'running')
