@@ -303,12 +303,12 @@
 //
 // RuntimeSteps (Options.Before) and QueuesDrained (the preflight) cover the
 // data that is not in a table of ids. QueuesDrained refuses a start while a
-// command of a live run waits in the outbox, or in the command streams. The
-// command reads the streams through the runtime NATS settings and refuses to
-// start without them, unless the operator says that no stream is in use. The
-// check runs before the runs are ended, so a run with an undelivered command is
-// ended first by the operator (the kill switch); the switch then ends every
-// other open run itself.
+// command in the outbox belongs to a run that the switch does not end (the job is
+// missing or not open). A command of an open run is allowed, because the steps
+// below end that run and it never delivers the command. The command streams are
+// read but are not a reason to stop: the workers are stopped first, what waits
+// there belongs to an ended run, and the upgrade purges the streams after the
+// swap. The command reads the streams through the runtime NATS settings.
 //
 // The steps empty the counters of the security rules (their group key is a
 // digest of numbers; the window is short), cancel every open, paused or

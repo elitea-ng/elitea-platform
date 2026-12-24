@@ -2,6 +2,8 @@ package commandbus
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"testing"
 
 	"github.com/nats-io/nats.go/jetstream"
@@ -61,5 +63,55 @@ func TestPendingCommandsCountsWaitingAndUnacknowledged(t *testing.T) {
 	js[StreamIndex] = fakeStream{msgs: 3}
 	if n, err := pendingCommands(ctx, js); err != nil || n != 10 {
 		t.Fatalf("pending = %d, %v; want 10", n, err)
+	}
+}
+
+type purgeStream struct {
+	fakeStream
+	purged *[]string
+	name   string
+	fail   bool
+}
+
+func (s purgeStream) Purge(context.Context, ...jetstream.StreamPurgeOpt) error {
+	if s.fail {
+		return errors.New("the stream refused")
+	}
+	*s.purged = append(*s.purged, s.name)
+	return nil
+}
+
+type purgeLookup map[string]purgeStream
+
+func (l purgeLookup) Stream(_ context.Context, name string) (jetstream.Stream, error) {
+	if s, ok := l[name]; ok {
+		return s, nil
+	}
+	return nil, jetstream.ErrStreamNotFound
+}
+
+// A stream with messages is purged and counted, an empty or missing one is left,
+// and a failed purge says which stream and is an error.
+func TestPurgeCommandsEmptiesTheStreamsThatHoldMessages(t *testing.T) {
+	ctx := context.Background()
+	var purged []string
+	js := purgeLookup{
+		StreamAgent:    {fakeStream: fakeStream{msgs: 5}, purged: &purged, name: StreamAgent},
+		StreamValidate: {fakeStream: fakeStream{msgs: 0}, purged: &purged, name: StreamValidate},
+		StreamIndex:    {fakeStream: fakeStream{msgs: 2}, purged: &purged, name: StreamIndex},
+	}
+	n, err := purgeCommands(ctx, js)
+	if err != nil || n != 7 {
+		t.Fatalf("removed %d, %v; want 7", n, err)
+	}
+	if len(purged) != 2 {
+		t.Fatalf("purged %v; want the two streams that held messages", purged)
+	}
+	if n, err := purgeCommands(ctx, purgeLookup{}); err != nil || n != 0 {
+		t.Fatalf("no streams = %d, %v; want 0", n, err)
+	}
+	js[StreamAgent] = purgeStream{fakeStream: fakeStream{msgs: 5}, purged: &purged, name: StreamAgent, fail: true}
+	if _, err := purgeCommands(ctx, js); err == nil || !strings.Contains(err.Error(), StreamAgent) {
+		t.Fatalf("a failed purge gave %v; want an error that names the stream", err)
 	}
 }

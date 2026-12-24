@@ -59,3 +59,9 @@ type natsStreams struct{ js jetstream.JetStream }
 func (s natsStreams) Pending(ctx context.Context) (int64, error) {
 	return commandbus.PendingCommands(ctx, s.js)
 }
+
+// Purge removes every command from the command streams (the upgrade does it after
+// the swap, before the new servers start).
+func (s natsStreams) Purge(ctx context.Context) (int64, error) {
+	return commandbus.PurgeCommands(ctx, s.js)
+}

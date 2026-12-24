@@ -171,3 +171,11 @@ func counterTotal(data []byte) (int64, error) {
 	}
 	return 0, fmt.Errorf("a budget counter holds neither a number nor {\"val\":\"N\"}")
 }
+
+// Purge removes the counter of one subject. A subject that does not exist is not
+// an error. The identity of the gateway owns the stream.
+func (c natsBudgetCounters) Purge(ctx context.Context, subject string) error {
+	ctx, cancel := context.WithTimeout(ctx, switchNATSOp)
+	defer cancel()
+	return c.stream.Purge(ctx, jetstream.WithPurgeSubject(subject))
+}

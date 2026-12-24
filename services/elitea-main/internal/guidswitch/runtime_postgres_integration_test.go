@@ -65,26 +65,41 @@ VALUES ('1', 1, 1, 'agent.execute.application.v1', 'adk-session.2.0.0.v1', decod
 	return main, agent, mainName, agentName
 }
 
-func TestQueuesDrainedReadsTheOutboxAndTheStreams(t *testing.T) {
+type streamBroken struct{}
+
+func (streamBroken) Pending(context.Context) (int64, error) {
+	return 0, fmt.Errorf("the stream is down")
+}
+
+func TestQueuesDrainedAcceptsTheCommandsOfRunsThatTheSwitchEnds(t *testing.T) {
 	pool, _, _, _ := runtimeDatabases(t)
 	ctx := context.Background()
 	require.NoError(t, guidswitch.QueuesDrained(ctx, pool, nil), "no command waits yet")
 
+	// exec-1 is open: the switch cancels it, so its command is never delivered.
 	exec(t, pool, `INSERT INTO elitea_runtime.command_outbox (outbox_id, execution_id, generation, stream_name, resource_class, isolation_class, priority, deadline, limits_revision)
 VALUES ('o1', 'exec-1', 1, 's', 'r', 'i', 1, now() + interval '1 hour', 'l')`)
+	require.NoError(t, guidswitch.QueuesDrained(ctx, pool, nil), "a command of an open run is ended with the run")
+
+	// exec-done has ended: nothing ends it, and nothing says what its command is.
+	exec(t, pool, `INSERT INTO elitea_runtime.command_outbox (outbox_id, execution_id, generation, stream_name, resource_class, isolation_class, priority, deadline, limits_revision)
+VALUES ('o2', 'exec-done', 1, 's', 'r', 'i', 1, now() + interval '1 hour', 'l')`)
 	err := guidswitch.QueuesDrained(ctx, pool, nil)
 	require.ErrorIs(t, err, guidswitch.ErrCommandsPending)
 	require.Contains(t, err.Error(), "1 commands")
 
 	// A command of a run that was cancelled is never delivered.
-	exec(t, pool, `UPDATE elitea_runtime.execution_jobs SET desired_state = 'CANCELLED' WHERE execution_id = 'exec-1'`)
+	exec(t, pool, `UPDATE elitea_runtime.execution_jobs SET desired_state = 'CANCELLED' WHERE execution_id = 'exec-done'`)
 	require.NoError(t, guidswitch.QueuesDrained(ctx, pool, nil))
 
+	// The streams are purged after the swap: what waits there is not a reason to stop,
+	// but a stream that cannot be read is an error.
 	require.NoError(t, guidswitch.QueuesDrained(ctx, pool, streamCount(0)))
-	require.ErrorIs(t, guidswitch.QueuesDrained(ctx, pool, streamCount(3)), guidswitch.ErrCommandsPending)
+	require.NoError(t, guidswitch.QueuesDrained(ctx, pool, streamCount(3)))
+	require.Error(t, guidswitch.QueuesDrained(ctx, pool, streamBroken{}))
 
-	// Run refuses to start on such a database, and changes nothing.
-	exec(t, pool, `UPDATE elitea_runtime.execution_jobs SET desired_state = 'RUNNING' WHERE execution_id = 'exec-1'`)
+	// The run refuses to start on a database with a foreign command, and changes nothing.
+	exec(t, pool, `UPDATE elitea_runtime.execution_jobs SET desired_state = 'RUNNING' WHERE execution_id = 'exec-done'`)
 	o := runtimeOptions(pool, nil)
 	require.ErrorIs(t, guidswitch.Run(ctx, pool, platformmigrations.IDColumns, o), guidswitch.ErrCommandsPending)
 	require.False(t, scalar[bool](t, pool, `SELECT to_regnamespace('elitea_switch') IS NOT NULL`), "nothing was started")
@@ -197,20 +212,25 @@ func TestEndedRunsLeaveNoOpenApprovalOrWait(t *testing.T) {
 	}
 }
 
-// The start check runs before the runs are ended, so a command of a run that is
-// still open stops the switch, and the operator ends that run first.
+// The start check runs before the runs are ended. A command of a run that is
+// open is allowed: the run is ended by the same switch and never delivers it. A
+// command of a run that is not open stops the switch.
 func TestTheStartCheckComesBeforeTheRunsAreEnded(t *testing.T) {
 	pool, _, _, _ := runtimeDatabases(t)
 	ctx := context.Background()
 	exec(t, pool, `INSERT INTO elitea_runtime.command_outbox (outbox_id, execution_id, generation, stream_name, resource_class, isolation_class, priority, deadline, limits_revision)
-VALUES ('o1', 'exec-1', 1, 's', 'r', 'i', 1, now() + interval '1 hour', 'l')`)
+VALUES ('o1', 'exec-done', 1, 's', 'r', 'i', 1, now() + interval '1 hour', 'l')`)
 	o := runtimeOptions(pool, nil)
 	o.Before = guidswitch.RuntimeSteps(guidswitch.RuntimeOptions{})
 	require.ErrorIs(t, guidswitch.Run(ctx, pool, platformmigrations.IDColumns, o), guidswitch.ErrCommandsPending)
 	require.Equal(t, 2, scalar[int](t, pool, `SELECT count(*) FROM elitea_runtime.execution_jobs WHERE desired_state <> 'CANCELLED' AND state <> 'SUCCEEDED'`), "nothing was ended")
 
-	exec(t, pool, `UPDATE elitea_runtime.execution_jobs SET desired_state = 'CANCELLED' WHERE execution_id = 'exec-1'`)
+	// The same database with the command of an open run: the switch ends the run.
+	exec(t, pool, `DELETE FROM elitea_runtime.command_outbox WHERE outbox_id = 'o1'`)
+	exec(t, pool, `INSERT INTO elitea_runtime.command_outbox (outbox_id, execution_id, generation, stream_name, resource_class, isolation_class, priority, deadline, limits_revision)
+VALUES ('o2', 'exec-1', 1, 's', 'r', 'i', 1, now() + interval '1 hour', 'l')`)
 	require.NoError(t, guidswitch.Run(ctx, pool, platformmigrations.IDColumns, o))
+	require.Equal(t, "CANCELLED", scalar[string](t, pool, `SELECT desired_state FROM elitea_runtime.execution_jobs WHERE execution_id = 'exec-1'`))
 }
 
 func TestTheAgentStateDatabaseIsNeededWhileSessionsAreOnTheList(t *testing.T) {
@@ -327,4 +347,24 @@ func TestRuntimeStepsAreKilledInTheMiddleAndContinue(t *testing.T) {
 			require.Equal(t, 1, scalar[int](t, pool, `SELECT count(*) FROM elitea_runtime.execution_jobs WHERE state = 'SUCCEEDED' AND desired_state = 'RUNNING'`), "the run that ended is untouched")
 		})
 	}
+}
+
+// The wait before the fence counts the runs that are open, whatever their desired
+// state, and counts a run once.
+func TestOpenRunsCountsTheRunsThatAreNotOver(t *testing.T) {
+	pool, _, _, _ := runtimeDatabases(t)
+	ctx := context.Background()
+	got, err := guidswitch.OpenRuns(ctx, pool)
+	require.NoError(t, err)
+	require.EqualValues(t, 2, got, "exec-1 and exec-paused are open, exec-done has ended")
+
+	exec(t, pool, `UPDATE elitea_runtime.execution_jobs SET state = 'SUCCEEDED'`)
+	got, err = guidswitch.OpenRuns(ctx, pool)
+	require.NoError(t, err)
+	require.Zero(t, got)
+
+	empty, _ := newEmptyDatabase(t)
+	got, err = guidswitch.OpenRuns(ctx, empty)
+	require.NoError(t, err)
+	require.Zero(t, got, "a database with no job table has no run")
 }

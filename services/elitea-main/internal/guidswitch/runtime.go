@@ -36,43 +36,70 @@ type CommandStreams interface {
 }
 
 // pendingOutboxSQL counts the commands that were prepared and not published, and
-// that a run still wants. A command of a run that was cancelled is never
-// delivered, so it does not hold the switch back.
+// that a run still wants. A command of a run that is already CANCELLED is never
+// delivered, so it is not counted. The first number is the commands of runs that
+// cancelRunsStep ends (the run is open, whatever its desired state): they are never
+// delivered after the switch, because the run is cancelled and the platform's own
+// sweep retires the row. The second number is the commands of no run that the
+// switch ends (no job row, or a job that is not open). Nothing says what to do
+// with those.
 const pendingOutboxSQL = `
-SELECT count(*)
+SELECT count(*) FILTER (WHERE j.execution_id IS NOT NULL AND j.state IN ` + openStatesSQL + `),
+       count(*) FILTER (WHERE j.execution_id IS NULL OR j.state NOT IN ` + openStatesSQL + `)
   FROM elitea_runtime.command_outbox o
-  JOIN elitea_runtime.execution_jobs j ON j.execution_id = o.execution_id AND j.generation = o.generation
+  LEFT JOIN elitea_runtime.execution_jobs j ON j.execution_id = o.execution_id AND j.generation = o.generation
  WHERE o.published_at IS NULL
    AND o.retired_at IS NULL
-   AND j.desired_state <> 'CANCELLED'`
+   AND (j.execution_id IS NULL OR j.desired_state <> 'CANCELLED')`
 
-// QueuesDrained is the check of the start (story 19: "the switch does not start
-// while a command is undelivered"). It reads only. The engine calls it as part
-// of the preflight, so a run that goes on after a stop does not ask again.
+// QueuesDrained is the check of the start. Every command that waits in the outbox
+// must belong to a run that the switch ends itself (cancelRunsStep), because that
+// run is cancelled and never delivers it. The upgrade ends those runs after this
+// check, on the copy. A command of any other run stops the switch. It reads only.
+// The engine calls it as part of the preflight, so a run that goes on after a stop
+// does not ask again.
+//
+// The command streams are not a reason to stop. The workers are stopped before the
+// switch, so what waits there belongs to a run that is ended, and the upgrade
+// purges the streams after the swap. streams is still read, so that a stream that
+// cannot be read is an error.
 func QueuesDrained(ctx context.Context, pool *pgxpool.Pool, streams CommandStreams) error {
 	exists, err := regclassExists(ctx, pool, "elitea_runtime.command_outbox")
 	if err != nil {
 		return err
 	}
 	if exists {
-		var n int64
-		if err := pool.QueryRow(ctx, pendingOutboxSQL).Scan(&n); err != nil {
+		var ending, foreign int64
+		if err := pool.QueryRow(ctx, pendingOutboxSQL).Scan(&ending, &foreign); err != nil {
 			return fmt.Errorf("guidswitch: read the command outbox: %w", err)
 		}
-		if n > 0 {
-			return fmt.Errorf("%w: %d commands wait in the outbox; let the publisher send them, or end their runs first (the kill switch); the switch ends the open runs only after this check", ErrCommandsPending, n)
+		if foreign > 0 {
+			return fmt.Errorf("%w: %d commands wait in the outbox and belong to no run that the switch ends (the run is missing or not open)", ErrCommandsPending, foreign)
 		}
 	}
 	if streams != nil {
-		n, err := streams.Pending(ctx)
-		if err != nil {
+		if _, err := streams.Pending(ctx); err != nil {
 			return fmt.Errorf("guidswitch: read the command streams: %w", err)
-		}
-		if n > 0 {
-			return fmt.Errorf("%w: %d commands wait in the streams; let the workers take them first", ErrCommandsPending, n)
 		}
 	}
 	return nil
+}
+
+// OpenRuns counts the runs that are open: PENDING, DISPATCHED, CLAIMED, RUNNING or
+// SETTLING, whatever their desired state. The upgrade waits for it to reach 0 in
+// the quiet wait before the fence; a run that is still open after the bound is
+// ended by cancelRunsStep on the copy. A database with no job table has none. It
+// reads only.
+func OpenRuns(ctx context.Context, db rowQuerier) (int64, error) {
+	exists, err := tableExists(ctx, db, "elitea_runtime.execution_jobs")
+	if err != nil || !exists {
+		return 0, err
+	}
+	var n int64
+	if err := db.QueryRow(ctx, `SELECT count(DISTINCT execution_id) FROM elitea_runtime.execution_jobs WHERE state IN `+openStatesSQL).Scan(&n); err != nil {
+		return 0, fmt.Errorf("guidswitch: count the open runs: %w", err)
+	}
+	return n, nil
 }
 
 func regclassExists(ctx context.Context, pool *pgxpool.Pool, name string) (bool, error) {

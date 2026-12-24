@@ -1,6 +1,8 @@
 package guidswitch
 
 import (
+	"context"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -95,3 +97,72 @@ func TestCountersAreComparedWithTheLedgerWithATolerance(t *testing.T) {
 	require.Equal(t, []string{subject("3"), subject("5")}, got.Ahead)
 	require.Equal(t, 2, got.Behind)
 }
+
+// purgeCounters is the counter stream in memory, with the purge.
+type purgeCounters struct {
+	totals map[string]int64
+	purged []string
+	fail   string
+}
+
+func (p *purgeCounters) List(context.Context) ([]BudgetCounter, error) {
+	var out []BudgetCounter
+	for subject, total := range p.totals {
+		out = append(out, BudgetCounter{Subject: subject, Total: total})
+	}
+	return out, nil
+}
+func (p *purgeCounters) Total(_ context.Context, s string) (int64, bool, error) {
+	v, ok := p.totals[s]
+	return v, ok, nil
+}
+func (p *purgeCounters) Add(context.Context, string, string, int64) error { return nil }
+func (p *purgeCounters) Purge(_ context.Context, subject string) error {
+	if subject == p.fail {
+		return errors.New("the connection broke")
+	}
+	delete(p.totals, subject)
+	p.purged = append(p.purged, subject)
+	return nil
+}
+
+// A counter whose id segment is a GUID is made only by the switch, so every one of
+// them goes, whoever made it and however many an earlier attempt left. The counters
+// of the old form and a subject that is not a counter of this command stay.
+func TestTheCountersOfTheNewFormAreRemovedByPattern(t *testing.T) {
+	old := "gateway.budget.counter.project.42.100"
+	oldMember := "gateway.budget.counter.user.42:7.100"
+	stranger := "gateway.budget.counter.team.9.100"
+	newProject := "gateway.budget.counter.project." + testGUID1 + ".100"
+	newMember := "gateway.budget.counter.user." + testGUID2 + ":7.100"
+	stream := &purgeCounters{totals: map[string]int64{old: 5, oldMember: 3, stranger: 1, newProject: 5, newMember: 3}}
+
+	removed, err := PurgeNewFormCounters(context.Background(), stream)
+	require.NoError(t, err)
+	require.Equal(t, 2, removed)
+	require.ElementsMatch(t, []string{newProject, newMember}, stream.purged)
+	require.Equal(t, map[string]int64{old: 5, oldMember: 3, stranger: 1}, stream.totals)
+
+	// Done twice, the second pass has nothing to do.
+	removed, err = PurgeNewFormCounters(context.Background(), stream)
+	require.NoError(t, err)
+	require.Zero(t, removed)
+
+	// No counter stream: nothing to do. A stream that cannot remove: an error, not a pass.
+	removed, err = PurgeNewFormCounters(context.Background(), nil)
+	require.NoError(t, err)
+	require.Zero(t, removed)
+	_, err = PurgeNewFormCounters(context.Background(), readOnlyCounters{})
+	require.ErrorIs(t, err, ErrCountersNotPurgeable)
+
+	// A failed removal stops and says so, so the attempt does not go on over a counter that stays.
+	stream = &purgeCounters{totals: map[string]int64{newProject: 5}, fail: newProject}
+	_, err = PurgeNewFormCounters(context.Background(), stream)
+	require.Error(t, err)
+}
+
+type readOnlyCounters struct{}
+
+func (readOnlyCounters) List(context.Context) ([]BudgetCounter, error)      { return nil, nil }
+func (readOnlyCounters) Total(context.Context, string) (int64, bool, error) { return 0, false, nil }
+func (readOnlyCounters) Add(context.Context, string, string, int64) error   { return nil }

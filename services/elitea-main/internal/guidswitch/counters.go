@@ -52,7 +52,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // BudgetCounterRoot is the first part of every counter subject.
@@ -196,6 +195,52 @@ func RewriteBudgetScopeID(old string, resolve Resolver) (string, error) {
 	return guid + ":" + user, nil
 }
 
+/* ── the counters of the new form ──────────────────────────────────────── */
+
+// CounterPurger removes the counter of one subject from the stream. The counters
+// of the command give one; a test gives a fake.
+type CounterPurger interface {
+	// Purge removes the subject. A subject that does not exist is not an error.
+	Purge(ctx context.Context, subject string) error
+}
+
+// ErrCountersNotPurgeable says that the counter stream cannot remove subjects.
+var ErrCountersNotPurgeable = errors.New("guidswitch: the budget counter stream cannot remove subjects")
+
+// PurgeNewFormCounters removes every counter whose id segment is a GUID: the
+// counters that CountersStep makes. Only the switch makes them, so a pattern is
+// enough and no list is stored that a lost record could leave short. The counters
+// of the old form stay. It is the first act of every attempt and a step of the
+// return, so an attempt that did not finish leaves nothing that the next attempt
+// or the old servers could read as a total. It returns how many it removed. A
+// subject that is not a counter subject of this command is left alone. With no
+// counter stream (counters is nil) there is nothing to do.
+func PurgeNewFormCounters(ctx context.Context, counters BudgetCounters) (int, error) {
+	if counters == nil {
+		return 0, nil
+	}
+	purger, ok := counters.(CounterPurger)
+	if !ok {
+		return 0, ErrCountersNotPurgeable
+	}
+	all, err := counters.List(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("guidswitch: read the budget counters: %w", err)
+	}
+	removed := 0
+	for _, c := range all {
+		parsed, err := parseCounterSubject(c.Subject)
+		if err != nil || !parsed.current {
+			continue
+		}
+		if err := purger.Purge(ctx, c.Subject); err != nil {
+			return removed, fmt.Errorf("guidswitch: remove a budget counter of the new form: %w", err)
+		}
+		removed++
+	}
+	return removed, nil
+}
+
 /* ── comparison with the ledger ────────────────────────────────────────── */
 
 // ledgerRow is a row of gateway.llm_budget_accumulators, with the cost in nano-USD.
@@ -276,7 +321,7 @@ func compareCounters(counters []BudgetCounter, ledger []ledgerRow, tolerance int
 // ledger row by more than tolerance (0 means DefaultBudgetTolerance). It reads
 // only, and it looks at the counters of the old form; a counter that already has
 // its new name is left out, because a run that goes on has copied it.
-func CheckCounters(ctx context.Context, pool *pgxpool.Pool, counters BudgetCounters, tolerance int64) error {
+func CheckCounters(ctx context.Context, pool Querier, counters BudgetCounters, tolerance int64) error {
 	if counters == nil {
 		return nil
 	}
