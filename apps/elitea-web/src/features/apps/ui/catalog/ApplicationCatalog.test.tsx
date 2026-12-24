@@ -127,4 +127,20 @@ describe('ApplicationCatalog', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(screen.getAllByRole('button', { name: 'Request Access' })).toHaveLength(2);
   });
+
+  it('pads the catalogue on the spacing scale', async () => {
+    renderCatalog();
+    const card = (await screen.findByText('Wikis')).closest('article');
+    const grid = card?.parentElement as HTMLElement;
+    const page = getComputedStyle(grid.parentElement as HTMLElement);
+    // jsdom keeps the theme's calc(): steps 2, 3 and 4 (16, 24 and 32 px in
+    // comfortable density, 12, 18 and 24 in compact).
+    expect([page.paddingTop, page.paddingRight, page.paddingBottom, page.paddingLeft]).toEqual([
+      'calc(2 * var(--el-spacing))',
+      'calc(3 * var(--el-spacing))',
+      'calc(4 * var(--el-spacing))',
+      'calc(3 * var(--el-spacing))',
+    ]);
+    expect(getComputedStyle(grid).gap).toBe('calc(2 * var(--el-spacing))');
+  });
 });
