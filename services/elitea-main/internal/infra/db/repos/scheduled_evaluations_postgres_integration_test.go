@@ -183,7 +183,7 @@ func TestScheduledEvaluationScoresNewChangedAndStalePostgres(t *testing.T) {
 		t.Fatalf("a version that is not the default is no change: %+v", result)
 	}
 	if _, err := f.pool.Exec(t.Context(), `
-		UPDATE p_00000000000000000000000000000001.applications SET meta = jsonb_build_object('default_version_id', $1::text) WHERE id = 4`,
+		UPDATE p_00000000000000000000000000000001.applications SET meta = jsonb_build_object('default_version_id', $1::text) WHERE id = '00000000-0000-0000-0000-000000000004'`,
 		next.String()); err != nil {
 		t.Fatal(err)
 	}
