@@ -14,4 +14,8 @@ describe('localCodingAgentBody', () => {
     expect(body.description).toContain(`${productName()} desktop app`);
     expect(version?.llm_settings).toEqual({ model_name: 'model-a', model_project_id: '00000007-0000-4000-8001-000000000000' });
   });
+
+  it('names no model project when the project is not a whole number', () => {
+    expect(localCodingAgentBody({ name: 'model-a', project_id: 'abc' }).versions?.[0]?.llm_settings).toEqual({ model_name: 'model-a' });
+  });
 });

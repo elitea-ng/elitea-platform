@@ -109,7 +109,7 @@ const LISTS: readonly PagedList[] = [
     body: (rows, total) => ({ rows, total, counts: { team: total, personal: 0 } }),
   },
   {
-    page: 'Access requests', url: '*/admin/moderation_statuses/administration', element: () => <AdminAppRequests />,
+    page: 'App and project requests', url: '*/admin/moderation_statuses/administration', element: () => <AdminAppRequests />,
     pager: 'admin-app-requests-pager', pageSize: 20,
     row: (index) => ({
       id: index + 1, user_id: 1, user_email: 'ada@example.com', project_id: '00000001-0000-4000-8001-000000000000', issue_type: 'Wikis', entity_id: 'wikis',
@@ -284,7 +284,7 @@ describe('a filter goes back to the first page', () => {
   it.each([
     { page: 'Users', field: 'admin-users-search' },
     { page: 'Projects', field: 'admin-projects-search' },
-    { page: 'Access requests', field: 'admin-app-requests-search' },
+    { page: 'App and project requests', field: 'admin-app-requests-search' },
     { page: 'Budgets', field: 'admin-budgets-search' },
     { page: 'Credential inventory', field: 'credential-inventory-filter-project', value: '7' },
     { page: 'Agent registry', field: 'agent-registry-filter-project', value: '7' },

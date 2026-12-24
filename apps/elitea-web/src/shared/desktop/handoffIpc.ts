@@ -10,7 +10,7 @@ import type { WorkspaceHandoffContinued, WorkspaceHandoffState } from '@/shared/
 
 import type { HostInvoke } from './hostBridge';
 import { tauriListen, WorkspaceIpcError, type ChangedFile, type ListenFn, type TauriEventInternals } from './workspaceIpc';
-import type { ProjectId } from '@elitea/client-core/ids';
+import { type ProjectId } from '@elitea/client-core/ids';
 
 /**
  * Why a path is not sent: the platform's or the project's exclusions, the

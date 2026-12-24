@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Cursor, Read as _};
 use std::path::Path;
 
+use elitea_object_ids::SkillVersionId;
 use prost::Message as _;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
@@ -103,7 +104,7 @@ pub struct SkillScriptInputArtifact {
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct SkillScriptSpec {
-    pub skill_version_id: i64,
+    pub skill_version_id: SkillVersionId,
     pub manifest_sha256: String,
     pub script_path: String,
     pub args: Vec<String>,
@@ -141,7 +142,7 @@ impl SkillScriptSpec {
     /// # Errors
     /// Returns [`SkillScriptSpecError`] if any field breaches bounds or security policy.
     pub fn validate(&self) -> Result<(), SkillScriptSpecError> {
-        if self.skill_version_id <= 0 || !is_lower_hex_sha256(&self.manifest_sha256) {
+        if !self.skill_version_id.is_valid() || !is_lower_hex_sha256(&self.manifest_sha256) {
             return Err(SkillScriptSpecError::InvalidManifest);
         }
         if !self.env_empty || !self.network_none {
@@ -202,7 +203,7 @@ impl SkillScriptSpec {
     #[must_use]
     pub fn to_proto(&self) -> SkillScriptSpecV1 {
         SkillScriptSpecV1 {
-            skill_version_id: self.skill_version_id,
+            skill_version_id: self.skill_version_id.as_i64(),
             manifest_sha256: self.manifest_sha256.clone(),
             script_path: self.script_path.clone(),
             args: self.args.clone(),
@@ -230,7 +231,7 @@ impl SkillScriptSpec {
     /// Returns [`SkillScriptSpecError`] if malformed or air-gap invariants fail.
     pub fn from_proto(proto: &SkillScriptSpecV1) -> Result<Self, SkillScriptSpecError> {
         let spec = Self {
-            skill_version_id: proto.skill_version_id,
+            skill_version_id: SkillVersionId::from_i64(proto.skill_version_id),
             manifest_sha256: proto.manifest_sha256.clone(),
             script_path: proto.script_path.clone(),
             args: proto.args.clone(),
@@ -1336,7 +1337,7 @@ mod tests {
 
     fn valid_spec() -> SkillScriptSpec {
         SkillScriptSpec {
-            skill_version_id: 42,
+            skill_version_id: SkillVersionId::from_i64(42),
             manifest_sha256: "a".repeat(64),
             script_path: "scripts/build_report.py".to_owned(),
             args: vec!["--mode".to_owned(), "fast".to_owned()],

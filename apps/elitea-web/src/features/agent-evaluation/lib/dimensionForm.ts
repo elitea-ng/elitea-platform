@@ -21,7 +21,7 @@ import {
   type EvalPolarity,
   type EvalTargetOperator,
 } from '../model/types';
-import type { AgentId } from '@elitea/client-core/ids';
+import { type AgentId } from '@elitea/client-core/ids';
 
 /** The name length the column and the server both cap at. */
 export const MAX_DIMENSION_NAME_LENGTH = 128;

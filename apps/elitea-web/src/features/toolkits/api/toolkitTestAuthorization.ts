@@ -1,4 +1,4 @@
-import { idOrNone, sameId, type ToolkitId } from '@elitea/client-core/ids';
+import { parseObjectId, sameId, type ToolkitId } from '@elitea/client-core/ids';
 /** Credential-free challenge for one saved toolkit. */
 export interface ToolkitTestAuthorization {
   readonly toolkit_id: ToolkitId;
@@ -10,7 +10,8 @@ export interface ToolkitTestAuthorization {
 }
 
 function matchesToolkit(identity: unknown, toolkitId: ToolkitId | undefined): boolean {
-  return idOrNone(identity) !== undefined && sameId(identity as ToolkitId, toolkitId);
+  const id = parseObjectId(identity);
+  return id !== null && sameId(id, toolkitId);
 }
 
 function validResource(value: unknown): value is string {
@@ -37,7 +38,7 @@ export function readToolkitTestAuthorization(raw: unknown, toolkitId: ToolkitId 
   const metadata = metadataObject(value['resource_metadata']);
   if (metadata === undefined) return undefined;
   return {
-    toolkit_id: value['toolkit_id'] as ToolkitId, toolkit_name: value['toolkit_name'],
+    toolkit_id: parseObjectId(value['toolkit_id']) as ToolkitId, toolkit_name: value['toolkit_name'],
     toolkit_type: value['toolkit_type'], server_url: value['server_url'], resource_metadata: metadata,
     ...(typeof value['resource_metadata_url'] === 'string' ? { resource_metadata_url: value['resource_metadata_url'] } : {}),
   };

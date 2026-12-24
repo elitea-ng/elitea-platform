@@ -154,7 +154,7 @@ var consoleItems = []ConsoleItem{
 	consoleItem("credential-inventory", AreaAgentsGovernance, CredentialsInventoryRead, CredentialsInventoryManage),
 	consoleItem("permission-trimming", AreaAgentsGovernance, CredentialsInventoryRead, CredentialsInventoryManage),
 	consoleItem("kill-switch", AreaAgentsGovernance, SafetySuspend),
-	// The Agent policies page (#4201): the small agent sections of the
+	// The Agent rules page (#4201): the small agent sections of the
 	// Configuration list, each still opened by its own permission pair. The
 	// item maps the narrow agent governance pair only, as agent-registry does
 	// (no legacy runtime.plugins name: the ADR-0059 sunset removes it), so no persona's

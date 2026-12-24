@@ -14,6 +14,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use elitea_object_ids::{ProjectId, ToolkitId};
 use qdrant_client::Payload;
 use qdrant_client::qdrant::point_id::PointIdOptions;
 use qdrant_client::qdrant::value::Kind;
@@ -204,7 +205,7 @@ impl VectorService {
         &self,
         token: &str,
         namespace: &pb::Namespace,
-        project_id: i64,
+        project_id: ProjectId,
         binding: Option<&MemoryBinding>,
         decide_afresh: bool,
     ) -> Result<(), Status> {
@@ -485,7 +486,7 @@ impl pb::vector_service_server::VectorService for VectorService {
         let collections = self.store.targets(family, space.as_ref()).await?;
         self.delete_where(&collections, &scope).await?;
         tracing::info!(
-            project_id,
+            project_id = project_id.as_i64(),
             source,
             caller = caller_label(&caller),
             "points deleted"
@@ -507,7 +508,11 @@ impl pb::vector_service_server::VectorService for VectorService {
         let collections = self.store.every_target().await?;
         self.delete_where(&collections, &Scope::project(project_id))
             .await?;
-        tracing::info!(project_id, identity, "project vectors dropped");
+        tracing::info!(
+            project_id = project_id.as_i64(),
+            identity,
+            "project vectors dropped"
+        );
         Ok(Response::new(pb::DropProjectResponse {
             collections: count_u32(collections.len()),
         }))
@@ -912,7 +917,7 @@ impl pb::vector_service_server::VectorService for VectorService {
             }
         }
         tracing::debug!(
-            project_id,
+            project_id = project_id.as_i64(),
             source,
             caller = caller_label(&caller),
             documents = documents.len(),
@@ -1158,10 +1163,14 @@ impl pb::vector_service_server::VectorService for VectorService {
             &collections,
             &Scope::project(project_id)
                 .source("memory")
-                .toolkit(request.toolkit_id),
+                .toolkit(ToolkitId::from_i64(request.toolkit_id)),
         )
         .await?;
-        tracing::info!(project_id, identity, "a memory toolkit's points deleted");
+        tracing::info!(
+            project_id = project_id.as_i64(),
+            identity,
+            "a memory toolkit's points deleted"
+        );
         Ok(Response::new(pb::DeleteMemoryToolkitResponse {
             collections: count_u32(collections.len()),
         }))
@@ -1373,7 +1382,7 @@ impl VectorService {
 
 /// Where one Upsert stream writes.
 struct UpsertTarget {
-    project_id: i64,
+    project_id: ProjectId,
     /// The memory owner and toolkit stamped on every point (`None` for other
     /// sources).
     binding: Option<crate::auth::MemoryBinding>,
@@ -1532,7 +1541,7 @@ fn read_parts(
 /// the source is memory.
 fn owned_read_scope(
     caller: &Caller,
-    project_id: i64,
+    project_id: ProjectId,
     read: &pb::Scope,
     require_namespace: bool,
 ) -> Result<Scope, Status> {
@@ -1945,7 +1954,7 @@ mod tests {
     #[test]
     fn upsert_payload_takes_scope_from_the_header() {
         let target = UpsertTarget {
-            project_id: 7,
+            project_id: ProjectId::from_i64(7),
             binding: None,
             bm25: true,
             source: "toolkit_index",
@@ -1980,7 +1989,7 @@ mod tests {
     #[test]
     fn a_chunk_id_or_type_with_a_control_character_is_refused() {
         let target = UpsertTarget {
-            project_id: 7,
+            project_id: ProjectId::from_i64(7),
             binding: None,
             bm25: true,
             source: "toolkit_index",

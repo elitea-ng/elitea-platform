@@ -9,9 +9,13 @@ pull request otherwise). `whats-new.json` is the short, user-facing list and is 
 - Projects, agents, chats, skills and toolkits are now named by their GUID, as the new Elitea release does. `elitea_ask`, `elitea_run`, `elitea_get_agent`, `elitea_get_pipeline`, `/elitea-ask`, `/elitea-chats`, `/elitea-project` and `--elitea-project` take the GUID that the tools and the web app show.
 - The old numbers are no longer accepted. A project named by an old number (the `--elitea-project` flag, `.elitea/project.json` or a choice saved by an older version) is refused with a message that says how to choose the project again, and no other project is used in its place. Background runs saved with an old project number are dropped, and the skills cache of a project is written again on the next `/elitea-skill sync`.
 
-## 0.4.5 - 2026-12-23
+## 0.4.6 - 2026-12-23
 
 - No change in what the extension does today. The ids of projects, chats, agents and skills are opaque values, so the extension also takes the GUIDs of a later Elitea release.
+
+## 0.4.5 - 2026-12-23
+
+- `/elitea-skill publish` no longer stops at "the server kept the existing skill". It asks the server first whether a skill of that name exists. If one does, Pi shows when it was created and offers Cancel, "Create duplicate as <name>" (the first free `-2`, `-3`, ...) or Replace. Replace overwrites the skill in place, keeps its id, and saves the old text as a version named `before-import-<date>-<time>` that you restore from Versions in the web app; it is offered only when you may change the skill and its current version is not published. Several skills of one name give a list to pick the target from. If the skill changed after you looked, Pi shows the current state and asks again. If the check cannot be made, Pi says so and the server asks after the upload. In print and JSON mode nothing is sent and nothing is replaced: the answer names the conflict and the three choices.
 
 ## 0.4.4 - 2026-12-22
 

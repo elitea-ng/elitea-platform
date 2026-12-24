@@ -1,8 +1,11 @@
+import type { SkillNameMatch } from '@/shared/api/generated/model';
 import { eliteaFetch } from '@/shared/api/generated/mutator';
+import { checkSkillNames } from '@/shared/api/generated/skills/skills';
 import { unwrapList } from '@/shared/api/unwrap';
 
 import type {
   SkillDraft,
+  SkillImportRequest,
   SkillImportResponse,
   SkillListPage,
   SkillPackageFile,
@@ -209,13 +212,41 @@ export function generateSkillDraft(projectId: string, description: string): Prom
   );
 }
 
-export function importSkill(projectId: string, file: File): Promise<SkillImportResponse> {
+export function importSkill(projectId: string, request: SkillImportRequest): Promise<SkillImportResponse> {
   const body = new FormData();
-  body.append('file', file);
+  body.append('file', request.file);
+  // The web always names its choice (`ask` when the person made none), so a name that is taken is a question, never a silent reuse (#4508).
+  body.append('on_conflict', request.onConflict);
+  if (request.targetId !== undefined) body.append('target_id', request.targetId);
+  if (request.expectedBase !== undefined) body.append('expected_base', request.expectedBase);
+  if (request.expectedBases !== undefined && Object.keys(request.expectedBases).length > 0) {
+    body.append('expected_bases', JSON.stringify(request.expectedBases));
+  }
   return fetchData<SkillImportResponse>(
     `/elitea_core/skill_import/prompt_lib/${projectId}`,
     { method: 'POST', body },
   );
+}
+
+/** What the name check answered: every skill that holds one of the names, and the duplicate name each would get. */
+export interface SkillNameCheck {
+  readonly matches: readonly SkillNameMatch[];
+  /** The checked name -> the first free duplicate name. */
+  readonly suggestedNames: Readonly<Record<string, string>>;
+}
+
+/** Asks which skills of the project already carry these names; nothing is written. Aborts with `signal`. */
+export async function checkSkillNameMatches(
+  projectId: string,
+  names: readonly string[],
+  signal?: AbortSignal,
+): Promise<SkillNameCheck> {
+  const answer = await checkSkillNames(projectId, { names: [...names] }, signal === undefined ? undefined : { signal });
+  if (answer.status !== 200) throw new Error('The name check was refused.');
+  return {
+    matches: answer.data.matches,
+    suggestedNames: Object.fromEntries(answer.data.suggested_names.map((entry) => [entry.name, entry.suggested_name])),
+  };
 }
 
 export async function exportSkill(

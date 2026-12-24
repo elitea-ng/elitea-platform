@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/pgtest"
 )
 
@@ -95,7 +96,7 @@ type pgFixture struct {
 	pool      *pgxpool.Pool
 	store     *Store
 	db        DB
-	projectID int
+	projectID objectids.ProjectID
 	scopeID   string
 	period    int64
 	periodEnd int64
@@ -122,7 +123,7 @@ func newPGFixture(t *testing.T) *pgFixture {
 	db := NewPoolDB(pool)
 	return &pgFixture{
 		pool: pool, store: NewStore(db), db: db,
-		projectID: projectID, scopeID: scopeID,
+		projectID: objectids.ProjectIDFromInt64(int64(projectID)), scopeID: scopeID,
 		period: period, periodEnd: period + 86_400,
 	}
 }

@@ -17,6 +17,7 @@ use elitea_agent_runtime::toolkits::governed::{
     BoundToolInvocation, CredentialEnvelope, CredentialRedeemDenial, EnvelopeKind, RedeemFailure,
     RedeemOutcome,
 };
+use elitea_object_ids::{ApplicationId, ProjectId, ToolkitId};
 use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value};
 use tokio::time::timeout;
@@ -374,6 +375,13 @@ impl ClaimScopedEliteaContext {
     #[must_use]
     pub(crate) const fn resource_project_id(&self) -> u64 {
         self.project_id
+    }
+
+    /// The claim's project as a typed id; zero when the number does not fit
+    /// an `i64`, which every caller refuses as no project.
+    #[must_use]
+    pub(crate) fn resource_project(&self) -> ProjectId {
+        ProjectId::from_i64(i64::try_from(self.project_id).unwrap_or(0))
     }
 
     /// The execution this claim was redeemed for (issue 875). The model
@@ -2426,7 +2434,7 @@ fn propose_agent_response(body: &[u8]) -> Result<Value, RuntimeContextError> {
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub(crate) struct DismissalNarrowing {
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub(crate) remove_toolkit_ids: Vec<i64>,
+    pub(crate) remove_toolkit_ids: Vec<ToolkitId>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) memory_review: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -2451,7 +2459,7 @@ impl DismissalNarrowing {
 /// Main).
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub(crate) struct ProposeDismissalRequest {
-    pub(crate) application_id: i64,
+    pub(crate) application_id: ApplicationId,
     pub(crate) stage: String,
     pub(crate) rationale: String,
     #[serde(skip_serializing_if = "DismissalNarrowing::is_empty")]

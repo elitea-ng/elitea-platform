@@ -23,6 +23,7 @@ use async_trait::async_trait;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use bytes::Bytes;
+use elitea_object_ids::ProjectId;
 use elitea_platform_rpc::internal_tools::{InternalToolClient, Outcome, Scope, ToolCallError};
 use elitea_platform_rpc::{Bearer, InternalRunToken, scrub_internal_obo_tokens};
 use serde_json::{Value, json};
@@ -56,9 +57,9 @@ pub(crate) fn scope_of(endpoint: &str) -> Option<Scope> {
     let rest = path.strip_prefix("/app/")?;
     let (project, rest) = rest.split_once('/')?;
     let project_id = project
-        .parse::<i64>()
+        .parse::<ProjectId>()
         .ok()
-        .filter(|id| *id > 0 && project.bytes().all(|byte| byte.is_ascii_digit()))?;
+        .filter(|id| id.is_valid() && project.bytes().all(|byte| byte.is_ascii_digit()))?;
     let scope = match rest.strip_prefix("mcp") {
         Some("") => "",
         Some(scope) => scope.strip_prefix('/')?,

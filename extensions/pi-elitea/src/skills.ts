@@ -362,21 +362,113 @@ export function checkLocalSkill(text: string): LocalSkill {
 export interface ImportedSkill {
   id: string;
   versionId: string;
-  /** Set when the project already has a skill of this name: the server kept it and ignored the file. */
+  /** Set by a server that predates on_conflict, when the project already has a skill of this name: it kept it and ignored the file. */
   existing: boolean;
   unusedKeys: string[];
+  /** What the server did: created, replaced or duplicated. Empty from a server that predates on_conflict. */
+  outcome: string;
+  /** The name the skill has now (a duplicate has a new one). */
+  name: string;
+  /** The version that holds the text a replace overwrote. */
+  savedVersionName: string;
 }
 
-export async function importSkill(client: ApiClient, projectId: ObjectId, text: string, signal?: AbortSignal): Promise<ImportedSkill> {
+/** One existing skill of the checked name, as the name check and a 409 list it. */
+export interface SkillMatch {
+  id: string;
+  /** The name as stored, which can differ from the checked one in case and spaces. */
+  existingName: string;
+  createdAt: string;
+  exact: boolean;
+  packageFileCount: number;
+  baseState: string;
+  canReplace: boolean;
+  blockedReason: string;
+}
+
+export interface SkillConflict {
+  matches: SkillMatch[];
+  /** The name a duplicate would get, per checked name. */
+  suggested: Map<string, string>;
+}
+
+/** What the person chose when the name is taken. */
+export type ConflictChoice =
+  | { onConflict: "ask" | "duplicate" }
+  /** Replace only runs against the state the person saw: the server refuses it without expectedBase. */
+  | { onConflict: "replace"; targetId: string; expectedBase: string };
+
+/** The server refused the import because the name is taken (or the chosen target changed): nothing was written. */
+export class SkillImportConflict extends ApiError {
+  constructor(readonly conflict: SkillConflict, readonly reason: string, status = 409) {
+    super("bad-input", `409 ${reason}`, status, reason);
+    this.name = "SkillImportConflict";
+  }
+}
+
+function matchesOf(value: unknown): SkillMatch[] {
+  return (Array.isArray(value) ? value : []).slice(0, 50).map(asRecord).filter((m) => parseObjectId(m.id) !== null).map((m) => ({
+    id: m.id as string,
+    existingName: typeof m.existing_name === "string" && m.existing_name !== "" ? m.existing_name : typeof m.name === "string" ? m.name : "",
+    createdAt: typeof m.created_at === "string" ? m.created_at.slice(0, 10) : "",
+    exact: m.exact === true,
+    packageFileCount: typeof m.package_file_count === "number" ? m.package_file_count : 0,
+    baseState: typeof m.base_state === "string" ? m.base_state : "",
+    canReplace: m.can_replace === true,
+    blockedReason: typeof m.blocked_reason === "string" ? m.blocked_reason : "",
+  }));
+}
+
+function suggestionsOf(value: unknown): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const item of Array.isArray(value) ? value.slice(0, 50) : []) {
+    const s = asRecord(item);
+    if (typeof s.name === "string" && typeof s.suggested_name === "string") out.set(s.name, s.suggested_name);
+  }
+  return out;
+}
+
+/** The skills of the project that already carry this name (same folder visibility as the skill list). Throws when the check cannot be made. */
+export async function checkSkillName(client: ApiClient, projectId: ObjectId, name: string, signal?: AbortSignal): Promise<SkillConflict> {
+  const body = asRecord(await client.post(`/elitea_core/skill_name_check/prompt_lib/${projectId}`, { names: [name] }, { signal, timeoutMs: 5_000 }));
+  return { matches: matchesOf(body.matches), suggested: suggestionsOf(body.suggested_names) };
+}
+
+export async function importSkill(client: ApiClient, projectId: ObjectId, text: string, signal?: AbortSignal, choice: ConflictChoice = { onConflict: "ask" }): Promise<ImportedSkill> {
   const form = new FormData();
   form.append("file", new Blob([text], { type: "text/markdown" }), "SKILL.md");
-  const response = await client.raw(`/elitea_core/skill_import/prompt_lib/${projectId}`, { method: "POST", body: form, signal, timeoutMs: 60_000 });
+  form.append("on_conflict", choice.onConflict);
+  if (choice.onConflict === "replace") {
+    form.append("target_id", choice.targetId);
+    form.append("expected_base", choice.expectedBase);
+  }
+  let response: Response;
+  try {
+    response = await client.raw(`/elitea_core/skill_import/prompt_lib/${projectId}`, { method: "POST", body: form, signal, timeoutMs: 60_000 });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 409 && error.body) {
+      let body: Record<string, unknown> | undefined;
+      try { body = asRecord(JSON.parse(error.body)); } catch { /* not a conflict body */ }
+      if (body && typeof body.code === "string" && body.code.startsWith("skill_")) {
+        throw new SkillImportConflict({ matches: matchesOf(body.matches), suggested: suggestionsOf(body.suggested_names) }, body.code);
+      }
+    }
+    throw error;
+  }
   const skill = asRecord(await response.json());
   const version = asRecord(skill.version_details ?? (Array.isArray(skill.versions) ? skill.versions[0] : undefined));
   const versionId = parseObjectId(version.id) ?? parseObjectId(skill.default_version_id);
   const skillId = parseObjectId(skill.id);
   if (skillId === null || versionId === null) throw new ApiError("server", "The import answer has no skill and version id");
-  return { id: skillId, versionId, existing: typeof skill.notice === "string" && skill.notice !== "", unusedKeys: Array.isArray(skill.unused_frontmatter_keys) ? skill.unused_frontmatter_keys.filter((k): k is string => typeof k === "string").slice(0, 20) : [] };
+  return {
+    id: skillId,
+    versionId,
+    existing: typeof skill.notice === "string" && skill.notice !== "",
+    unusedKeys: Array.isArray(skill.unused_frontmatter_keys) ? skill.unused_frontmatter_keys.filter((k): k is string => typeof k === "string").slice(0, 20) : [],
+    outcome: typeof skill.outcome === "string" ? skill.outcome : "",
+    name: typeof skill.name === "string" ? skill.name : "",
+    savedVersionName: typeof skill.saved_version_name === "string" ? skill.saved_version_name : "",
+  };
 }
 
 export interface Validation {

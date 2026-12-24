@@ -1,5 +1,5 @@
 /**
- * Issue 3309: the row actions of Admin > LLM Governance sat in a plain wrapper, and the theme's IconButton is
+ * Issue 3309: the row actions of Admin > Model limits and rules sat in a plain wrapper, and the theme's IconButton is
  * `display: flex`, so the Edit and Delete buttons stacked and the second overlapped the next row. The two buttons
  * share one non-wrapping flex row.
  */

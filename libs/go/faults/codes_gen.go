@@ -756,6 +756,14 @@ const (
 	SandboxSignalReportUnconfigured Code = "sandbox.signal_report.unconfigured"
 	// The sandbox supervisor exited with an error.
 	SandboxSupervisorExitFailed Code = "sandbox.supervisor.exit_failed"
+	// The skill chosen to be replaced has a base version that is not a draft, so it cannot be replaced.
+	SkillBaseNotDraft Code = "skill.base_not_draft"
+	// A skill with this name already exists in the project.
+	SkillNameExists Code = "skill.name_exists"
+	// The archive holds several skills of one name, so Replace cannot tell which one is meant.
+	SkillReplaceAmbiguous Code = "skill.replace_ambiguous"
+	// The skill chosen to be replaced is gone, was renamed or has changed since the import dialog checked it.
+	SkillTargetChanged Code = "skill.target_changed"
 	// This deployment cannot start a chat without an agent, so the message was refused.
 	StartAdhocUnavailable Code = "start.adhoc_unavailable"
 	// This deployment has no project for published agents, so the published agent could not start.
@@ -814,6 +822,10 @@ const (
 	ToolkitOauthDiscoveryFailed Code = "toolkit.oauth_discovery_failed"
 	// The server failed to complete the toolkit request.
 	ToolkitOperationFailed Code = "toolkit.operation_failed"
+	// You may not attach the existing toolkit chosen for this import.
+	ToolkitReuseForbidden Code = "toolkit.reuse_forbidden"
+	// The existing toolkit chosen for this import is no longer available in the project.
+	ToolkitReuseUnavailable Code = "toolkit.reuse_unavailable"
 	// The toolkit's settings could not be resolved, so the request could not run.
 	ToolkitSettingsUnresolved Code = "toolkit.settings_unresolved"
 	// This search provider's terms allow only a project's own key, so its key cannot be set for the whole platform.

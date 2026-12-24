@@ -103,7 +103,7 @@ func TestGovernanceSchemaSaysDefinitionsAreEnforced(t *testing.T) {
 		t.Errorf("the governance unavailable_reason no longer agrees with the description about "+
 			"enforcement: %q", reason)
 	}
-	if !strings.Contains(loweredReason, "llm governance page") {
+	if !strings.Contains(loweredReason, "model limits and rules page") {
 		t.Errorf("the governance unavailable_reason does not point the operator at the surface that "+
 			"authors these definitions: %q", reason)
 	}

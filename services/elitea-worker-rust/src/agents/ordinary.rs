@@ -41,6 +41,7 @@ use crate::indexing::IndexIngestRuntime;
 use crate::indexing::tools::{
     ClaimIndexToolHost, LazyStepbackModel, StepbackBinder, StepbackBinding,
 };
+use crate::metrics::ToolClass;
 use crate::protocol::control::ClaimBoundRuntimeContextAuthority;
 use crate::state::SessionLimits;
 use crate::toolkits::{
@@ -696,7 +697,7 @@ impl OrdinaryNativeAgentAssembler {
                         platform_channel,
                     ),
                     bearer_token: context.model_facade_token(),
-                    project_id: i64::try_from(context.resource_project_id()).unwrap_or(0),
+                    project_id: context.resource_project(),
                     parent_execution_id: context.execution_id().to_owned(),
                     parent_generation: runtime_context.redemption_binding().generation,
                     fallback_llm_settings: Some(fallback_llm),
@@ -1154,7 +1155,7 @@ impl OrdinaryNativeAgentAssembler {
                         Some(Arc::new(super::skills_runtime::ClaimArtifactStore::new(
                             elitea_platform_rpc::artifacts::ArtifactClient::new(ch),
                             b,
-                            i64::try_from(context.resource_project_id()).unwrap_or(0),
+                            context.resource_project(),
                             runtime_context,
                             Some(super::attachments::ClaimAttachmentBucket::new(
                                 Arc::clone(&self.platform),
@@ -1191,7 +1192,7 @@ impl OrdinaryNativeAgentAssembler {
                 Some(lib)
             };
             let skill_ctx = super::skills_runtime::SkillRuntimeContext {
-                project_id: i64::try_from(context.resource_project_id()).unwrap_or(0),
+                project_id: context.resource_project(),
                 execution_id: context.execution_id().to_owned(),
                 generation: runtime_context.redemption_binding().generation,
                 conversation_id: conversation_id.clone(),
@@ -2235,7 +2236,7 @@ async fn materialize_direct_toolsets(
     governed: Option<&Arc<GovernedOperationClient>>,
 ) -> Result<DirectToolsets, NativeAgentAssemblyError> {
     let crate::toolkits::ConfiguredToolsets {
-        mut toolsets,
+        toolsets,
         mut delegated_authorization,
         mut left_out,
     } = materialize_configured_toolsets_reporting_refusals_governed(
@@ -2259,7 +2260,7 @@ async fn materialize_direct_toolsets(
     // the broker, one listing per connection and one session per call, and
     // no claim-time MCP token is used. A connection it cannot govern is left
     // out and named.
-    let (mut mcp, mcp_authorization) = if let Some(governed) = governed {
+    let (mcp, mcp_authorization) = if let Some(governed) = governed {
         let built = materialize_governed_mcp_toolsets(snapshot, connector, policy, governed)
             .await
             .map_err(|error| mcp_materialization_error(&error))?;
@@ -2281,7 +2282,13 @@ async fn materialize_direct_toolsets(
     delegated_authorization
         .merge(mcp_authorization)
         .map_err(|()| invalid_tool_authorization_catalog())?;
-    toolsets.append(&mut mcp);
+    // The tool-call metric tells toolkit and MCP tools apart by the toolset
+    // that listed them.
+    let mut toolsets = crate::agents::served_tools::served_as(ToolClass::Toolkit, toolsets);
+    toolsets.append(&mut crate::agents::served_tools::served_as(
+        ToolClass::Mcp,
+        mcp,
+    ));
     Ok(DirectToolsets {
         toolsets,
         sensitive,

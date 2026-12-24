@@ -68,7 +68,7 @@ fn host(fake: &FakeInternalTools) -> ProviderToolHost {
     ProviderToolHost::new(
         InternalToolClient::new(serve(None, Some(fake.clone()))),
         Bearer::new(ACTOR).expect("bearer"),
-        7,
+        elitea_object_ids::ProjectId::from_i64(7),
     )
     .with_internal_run_token(InternalRunToken::new("eio1.eyJ2IjoxfQ.sig").expect("token"))
 }
@@ -121,7 +121,7 @@ async fn the_listed_tools_are_exposed_with_their_schemas_and_the_selection() {
     let call = &fake.calls()[0];
     assert_eq!(
         (call.bearer.as_str(), call.project_id, call.scope.as_str()),
-        (ACTOR, 7, "41")
+        (ACTOR, elitea_object_ids::ProjectId::from_i64(7), "41")
     );
 }
 
@@ -144,7 +144,7 @@ async fn a_call_runs_as_the_caller_and_returns_the_answer_with_its_toolkit() {
     assert_eq!(value["truncated"], false);
     let invoke = fake.calls().pop().expect("invoke");
     assert_eq!(invoke.bearer, ACTOR);
-    assert_eq!(invoke.project_id, 7);
+    assert_eq!(invoke.project_id, elitea_object_ids::ProjectId::from_i64(7));
     assert_eq!(invoke.name, "ask");
     let params: Value = serde_json::from_slice(&invoke.arguments).expect("params");
     assert_eq!(params, json!({"query": "how do I set it up?"}));

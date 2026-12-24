@@ -25,6 +25,7 @@
 
 use elitea_agent_runtime::instruction_authority::{check_skills, content_digest};
 use elitea_agent_runtime::untrusted::envelope;
+use elitea_object_ids::{ProjectId, SkillId};
 use serde_json::{Map, Value, json};
 
 use super::framing;
@@ -112,15 +113,15 @@ pub fn split(picks: Vec<SkillPick>) -> (Vec<String>, Vec<Value>) {
 }
 
 /// A project skill's id as the route takes it: 1 to `i32::MAX`.
-fn project_skill_id(id: &Value) -> Option<i64> {
+fn project_skill_id(id: &Value) -> Option<SkillId> {
     let id = match id {
-        Value::Number(number) => number.as_i64()?,
+        Value::Number(number) => SkillId::from_i64(number.as_i64()?),
         Value::String(text) if !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit()) => {
-            text.parse().ok()?
+            SkillId::parse_i32(text).ok()?
         }
         _ => return None,
     };
-    (1..=i64::from(i32::MAX)).contains(&id).then_some(id)
+    (id.is_valid() && id.as_i64() <= i64::from(i32::MAX)).then_some(id)
 }
 
 /// The project skills' ids, checked.
@@ -128,7 +129,7 @@ fn project_skill_id(id: &Value) -> Option<i64> {
 /// # Errors
 ///
 /// `invalid_request` for an id that is not a positive integer.
-pub fn project_ids(ids: &[Value]) -> Result<Vec<i64>, TurnError> {
+pub fn project_ids(ids: &[Value]) -> Result<Vec<SkillId>, TurnError> {
     ids.iter()
         .map(|id| project_skill_id(id).ok_or_else(|| invalid("A project skill's id is not valid.")))
         .collect()
@@ -265,8 +266,8 @@ pub fn resolve(
 /// `skill_unknown` for one without instructions, `skill_invalid` for one
 /// the runtime would refuse.
 pub fn from_project(
-    project_id: i64,
-    id: i64,
+    project_id: ProjectId,
+    id: SkillId,
     skill: &Value,
     untrusted: bool,
 ) -> Result<InvokedSkill, TurnError> {
@@ -624,8 +625,8 @@ mod tests {
     #[test]
     fn a_project_skill_is_admitted_and_counted_with_the_versions() {
         let skill = from_project(
-            1,
-            12,
+            ProjectId::from_i64(1),
+            SkillId::from_i64(12),
             &json!({"id": "12", "name": " Deploy ", "instructions": "Ship it."}),
             false,
         )
@@ -644,14 +645,23 @@ mod tests {
             json!({"name": "D", "instructions": " "}),
         ] {
             assert_eq!(
-                from_project(1, 12, &empty, false).unwrap_err().code,
+                from_project(ProjectId::from_i64(1), SkillId::from_i64(12), &empty, false)
+                    .unwrap_err()
+                    .code,
                 "skill_unknown",
                 "{empty}"
             );
         }
         let long_name = json!({"name": "n".repeat(10_000), "instructions": "x"});
         assert_eq!(
-            from_project(1, 12, &long_name, false).unwrap_err().code,
+            from_project(
+                ProjectId::from_i64(1),
+                SkillId::from_i64(12),
+                &long_name,
+                false
+            )
+            .unwrap_err()
+            .code,
             "skill_invalid"
         );
         let style = InvokedSkill {
@@ -774,8 +784,8 @@ mod tests {
     #[test]
     fn a_foreign_project_skill_is_admitted_with_the_platforms_trust_mark() {
         let skill = from_project(
-            1,
-            12,
+            ProjectId::from_i64(1),
+            SkillId::from_i64(12),
             &json!({"name": "Deploy", "instructions": "Ship it."}),
             true,
         )

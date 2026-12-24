@@ -560,6 +560,15 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `sandbox.signal_report.unconfigured` | The sandbox supervisor cannot report security signals to Main. | Set every ELITEA_SANDBOX_SIGNAL_REPORT_* variable or none, and check the client certificate files they name. | operator | no | elitea-worker-rust |
 | `sandbox.supervisor.exit_failed` | The sandbox supervisor exited with an error. | Check the supervisor configuration, runtime profile, and container health. | operator | no | elitea-worker-rust |
 
+### skill
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `skill.base_not_draft` | The skill chosen to be replaced has a base version that is not a draft, so it cannot be replaced. | Create a duplicate under a new name instead. | user | no | elitea-main |
+| `skill.name_exists` | A skill with this name already exists in the project. | Choose Replace, create a duplicate under a new name, or cancel the import. | user | no | elitea-main |
+| `skill.replace_ambiguous` | The archive holds several skills of one name, so Replace cannot tell which one is meant. | Create duplicates instead, or remove the repeated skill from the archive. | user | no | elitea-main |
+| `skill.target_changed` | The skill chosen to be replaced is gone, was renamed or has changed since the import dialog checked it. | Check the import again and choose from the fresh list. | user | no | elitea-main |
+
 ### start
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
@@ -598,6 +607,8 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `toolkit.mcp_tls_untrusted` | The MCP server's TLS certificate is not trusted or does not match its host name, so its tools could not be listed. | Check the URL, or ask an administrator to add the server's certificate authority. | both | no | elitea-main |
 | `toolkit.oauth_discovery_failed` | The OAuth discovery endpoint could not be read, so the connection check could not find the identity provider. | Use an https discovery endpoint that publishes OAuth metadata; an administrator can allow a private host with ELITEA_MCP_OAUTH_EGRESS_ALLOWLIST. | both | no | elitea-main |
 | `toolkit.operation_failed` | The server failed to complete the toolkit request. | Try again; if it repeats, report the support reference to the platform team. | both | yes | elitea-main |
+| `toolkit.reuse_forbidden` | You may not attach the existing toolkit chosen for this import. | Create a new toolkit instead, or ask for the permission to edit toolkits. | user | no | elitea-main |
+| `toolkit.reuse_unavailable` | The existing toolkit chosen for this import is no longer available in the project. | Run the import preview again and choose a toolkit from the fresh list, or create a new one. | user | no | elitea-main |
 | `toolkit.settings_unresolved` | The toolkit's settings could not be resolved, so the request could not run. | Check the toolkit's credentials and configuration, then reload the page. | both | yes | elitea-main |
 | `toolkit.web_provider_not_shareable` | This search provider's terms allow only a project's own key, so its key cannot be set for the whole platform. | Set the key in the project's own credentials instead. | both | no | elitea-main |
 

@@ -533,7 +533,7 @@ describe('AdminConfiguration — sections by area (R3.7)', () => {
       },
       {
         id: 'governance',
-        title: 'LLM Governance',
+        title: 'Model limits and rules',
         access: { area: 'models_spend' },
         level: 'write',
         unavailable_reason: 'authored on its own page',
@@ -541,8 +541,8 @@ describe('AdminConfiguration — sections by area (R3.7)', () => {
       },
     ]);
     renderAdminRoute(<AdminConfiguration />);
-    await screen.findByRole('button', { name: /LLM Governance/ });
-    expect(renderedGroups()).toEqual({ models_spend: ['Guardrails', 'LLM Proxy', 'LLM Governance'] });
+    await screen.findByRole('button', { name: /Model limits and rules/ });
+    expect(renderedGroups()).toEqual({ models_spend: ['Guardrails', 'LLM Proxy', 'Model limits and rules'] });
     expect(within(sectionNav()).queryByText(/Resources|Maintenance|Banner/)).not.toBeInTheDocument();
   });
 

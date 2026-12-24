@@ -258,8 +258,8 @@ func TestTheSchemaListServesTheAccessDeclaration(t *testing.T) {
 }
 
 // TestEverySectionIsOnExactlyOnePage: a section is on Configuration (no `page`)
-// or on the Agent policies page, never both and never a page the client does
-// not know, and an Agent policies section names a group the page has a heading
+// or on the Agent rules page, never both and never a page the client does
+// not know, and an Agent rules section names a group the page has a heading
 // for (#4201). Placement never changes who may read a section: that stays the
 // section's own `access`, which the test above holds to the registry.
 func TestEverySectionIsOnExactlyOnePage(t *testing.T) {

@@ -32,6 +32,7 @@ use elitea_agent_runtime::toolkits::{
     ArtifactToolAuthority, FrozenToolSnapshot, IndexToolAuthority, IndexToolsWithheld,
     ToolAdmissionPolicy,
 };
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId};
 use elitea_platform_rpc::Bearer;
 use elitea_platform_rpc::internal_tools::{
     AdmitDelegatedLaunchRequest, AdmitDelegatedLaunchResponse, DescribeCapabilityRequest,
@@ -486,8 +487,8 @@ pub(crate) fn format_stage2_capability_spec(
 #[derive(Clone)]
 pub(crate) struct AdmittedCapabilityLaunch {
     pub(crate) kind: String,
-    pub(crate) application_id: i64,
-    pub(crate) version_id: i64,
+    pub(crate) application_id: ApplicationId,
+    pub(crate) version_id: ApplicationVersionId,
     pub(crate) name: String,
     pub(crate) task: String,
     pub(crate) inputs: Value,
@@ -555,7 +556,7 @@ pub(crate) trait LaunchCapabilityRunner: Send + Sync {
 pub(crate) struct OrchestratorRuntime {
     pub(crate) client: InternalToolClient,
     pub(crate) bearer_token: Zeroizing<String>,
-    pub(crate) project_id: i64,
+    pub(crate) project_id: ProjectId,
     pub(crate) parent_execution_id: String,
     pub(crate) parent_generation: u64,
     pub(crate) fallback_llm_settings: Option<Value>,
@@ -563,7 +564,7 @@ pub(crate) struct OrchestratorRuntime {
     pub(crate) egress: Arc<PublicPolicy>,
     pub(crate) budget: Arc<RootBudgetTracker>,
     pub(crate) launcher: Arc<dyn LaunchCapabilityRunner>,
-    pub(crate) active_ancestors: Mutex<Vec<i64>>,
+    pub(crate) active_ancestors: Mutex<Vec<ApplicationId>>,
 }
 
 impl OrchestratorRuntime {
@@ -664,7 +665,7 @@ impl Tool for SearchCapabilitiesTool {
 
         tracing::info!(
             event = "orchestrator_stage1_search",
-            project_id = self.runtime.project_id,
+            project_id = self.runtime.project_id.as_i64(),
             returned = resp.items.len(),
             total_matching = resp.total_matching,
         );
@@ -772,7 +773,7 @@ impl Tool for DescribeCapabilityTool {
 
         tracing::info!(
             event = "orchestrator_stage2_describe",
-            project_id = self.runtime.project_id,
+            project_id = self.runtime.project_id.as_i64(),
             kind = %resp.kind,
             capability_id = resp.id,
             trust = %resp.trust,
@@ -835,8 +836,8 @@ impl Tool for LaunchCapabilityTool {
 
 struct LaunchToolArgs {
     kind: String,
-    id: i64,
-    version_id: i64,
+    id: ApplicationId,
+    version_id: ApplicationVersionId,
     task: String,
     inputs: Value,
 }
@@ -854,9 +855,11 @@ fn parse_launch_args(arguments: &Value) -> adk_rust::Result<LaunchToolArgs> {
     let id = obj
         .get("id")
         .and_then(Value::as_i64)
-        .filter(|v| *v > 0)
+        .map(ApplicationId::from_i64)
+        .filter(|v| v.is_valid())
         .ok_or_else(|| AdkError::tool("launch_capability requires positive id"))?;
-    let version_id = obj.get("version_id").and_then(Value::as_i64).unwrap_or(0);
+    let version_id =
+        ApplicationVersionId::from_i64(obj.get("version_id").and_then(Value::as_i64).unwrap_or(0));
     let task = obj
         .get("task")
         .and_then(Value::as_str)
@@ -918,9 +921,9 @@ async fn execute_launch_tool(
     if !admission.admitted {
         tracing::warn!(
             event = "orchestrator_stage3_refused",
-            project_id = runtime.project_id,
+            project_id = runtime.project_id.as_i64(),
             kind = %args.kind,
-            capability_id = args.id,
+            capability_id = args.id.as_i64(),
             refusal_code = %admission.refusal_code,
         );
         return Ok(launch_refusal_value(
@@ -934,8 +937,8 @@ async fn execute_launch_tool(
         Err(refusal) => {
             tracing::warn!(
                 event = "orchestrator_stage3_delegation_refused",
-                project_id = runtime.project_id,
-                capability_id = admission.application_id,
+                project_id = runtime.project_id.as_i64(),
+                capability_id = admission.application_id.as_i64(),
                 refusal_code = %refusal.code,
             );
             return Ok(launch_refusal_value(
@@ -974,12 +977,12 @@ fn launch_refusal_value(admission_name: &str, refusal_code: &str, refusal_messag
 }
 
 struct AncestorGuard<'a> {
-    ancestors: &'a Mutex<Vec<i64>>,
-    id: i64,
+    ancestors: &'a Mutex<Vec<ApplicationId>>,
+    id: ApplicationId,
 }
 
 impl<'a> AncestorGuard<'a> {
-    fn enter(ancestors: &'a Mutex<Vec<i64>>, id: i64) -> Self {
+    fn enter(ancestors: &'a Mutex<Vec<ApplicationId>>, id: ApplicationId) -> Self {
         ancestors
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -1057,9 +1060,9 @@ async fn run_admitted_capability(
     {
         tracing::warn!(
             event = "orchestrator_stage3_pause_unsupported",
-            project_id = runtime.project_id,
-            capability_id = admission.application_id,
-            version_id = admission.version_id,
+            project_id = runtime.project_id.as_i64(),
+            capability_id = admission.application_id.as_i64(),
+            version_id = admission.version_id.as_i64(),
             interrupt_kind = %interrupt_kind,
             interrupt_id = %interrupt_id,
             parent_agent_path = ?parent_agent_path,
@@ -1094,9 +1097,9 @@ async fn run_admitted_capability(
     }
     tracing::info!(
         event = "orchestrator_stage3_completed",
-        project_id = runtime.project_id,
-        capability_id = admission.application_id,
-        version_id = admission.version_id,
+        project_id = runtime.project_id.as_i64(),
+        capability_id = admission.application_id.as_i64(),
+        version_id = admission.version_id.as_i64(),
     );
     Ok(serde_json::to_value(&outcome).unwrap_or_else(|_| json!({"status": "completed"})))
 }
@@ -1123,13 +1126,13 @@ struct AdmittedGrantRecord {
 
 pub(crate) fn parse_and_verify_admitted_grants(
     raw: &[u8],
-    expected_callee_id: i64,
+    expected_callee_id: ApplicationId,
 ) -> Result<Vec<(EdgeKey, DelegationGrant)>, String> {
     let trimmed = raw.trim_ascii();
     if trimmed.is_empty() || trimmed == b"null" {
         return Ok(Vec::new());
     }
-    let expected_callee = u64::try_from(expected_callee_id)
+    let expected_callee = u64::try_from(expected_callee_id.as_i64())
         .ok()
         .filter(|v| *v > 0)
         .ok_or_else(|| "admitted callee identifier is invalid".to_owned())?;
@@ -1218,7 +1221,7 @@ fn check_launch_delegation(
     let scope_for_launch = scope_with_verified_grants(&runtime.delegation_scope, verified_grants)?;
     let mut callee_tools = extract_callee_tools(&admission.frozen_application_json);
     let data_classes: BTreeSet<String> = admission.required_data_classes.iter().cloned().collect();
-    let callee_id = u64::try_from(admission.application_id).ok();
+    let callee_id = u64::try_from(admission.application_id.as_i64()).ok();
     match scope_for_launch.delegate_edge(
         callee_id,
         &mut callee_tools,
@@ -1400,7 +1403,7 @@ pub(super) struct RuntimeLaunchCapabilityRunner {
     pub(super) deps: Arc<LaunchMaterializationDeps>,
 }
 
-fn sanitize_capability_alias(name: &str, application_id: i64) -> String {
+fn sanitize_capability_alias(name: &str, application_id: ApplicationId) -> String {
     let cleaned: String = name
         .chars()
         .filter(|ch| !matches!(*ch, '\0' | '\r' | '\n'))
@@ -1415,8 +1418,8 @@ fn sanitize_capability_alias(name: &str, application_id: i64) -> String {
 
 pub(crate) fn build_synthetic_capability_version_details(
     kind: &str,
-    application_id: i64,
-    version_id: i64,
+    application_id: ApplicationId,
+    version_id: ApplicationVersionId,
     name: &str,
 ) -> Result<Map<String, Value>, String> {
     let agent_type = match kind {
@@ -1424,11 +1427,11 @@ pub(crate) fn build_synthetic_capability_version_details(
         "agent" | "application" => "agent",
         other => return Err(format!("unsupported launch capability kind '{other}'")),
     };
-    let app_id = u64::try_from(application_id)
+    let app_id = u64::try_from(application_id.as_i64())
         .ok()
         .filter(|v| *v > 0)
         .ok_or_else(|| format!("invalid capability application_id {application_id}"))?;
-    let ver_id = u64::try_from(version_id)
+    let ver_id = u64::try_from(version_id.as_i64())
         .ok()
         .filter(|v| *v > 0)
         .ok_or_else(|| format!("invalid capability version_id {version_id}"))?;

@@ -5,7 +5,7 @@
  */
 
 import { threadInstructionsCommands, type ThreadInstructionsCommands } from './threadInstructionsIpc';
-import type { ProjectId, SkillId } from '@elitea/client-core/ids';
+import { type ProjectId, type SkillId } from '@elitea/client-core/ids';
 
 /** One project skill pinned to a thread. */
 interface ThreadSkillPin {

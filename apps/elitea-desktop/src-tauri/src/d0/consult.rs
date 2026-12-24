@@ -41,6 +41,7 @@ use elitea_agent_runtime::text::clip_bytes;
 use elitea_local_tools::approvals::PermissionProfile;
 use elitea_local_tools::project_instructions::ProjectInstructions;
 use elitea_local_tools::session::LocalSession;
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId};
 use futures::StreamExt;
 use serde_json::{Value, json};
 
@@ -82,7 +83,7 @@ const USER_ID: &str = "consult";
 /// What a turn's consults share.
 pub struct LocalConsults {
     pub api: Arc<PlatformApi>,
-    pub project_id: i64,
+    pub project_id: ProjectId,
     /// The calling agent.
     pub caller: i64,
     /// The person's message.
@@ -113,7 +114,7 @@ pub struct LocalConsults {
     pub recorded: Arc<Mutex<Vec<Value>>>,
     started: AtomicUsize,
     /// Admission per (application, version), per turn: `None` refused.
-    admitted: Mutex<HashMap<(i64, i64), Option<definition::Admitted>>>,
+    admitted: Mutex<HashMap<(ApplicationId, ApplicationVersionId), Option<definition::Admitted>>>,
     /// The session's profile while consults run (one turn runs on a
     /// session at a time, so the turn's consults are the session's).
     profile: Arc<ProfileHold<LocalSession>>,
@@ -132,7 +133,7 @@ impl LocalConsults {
     #[expect(clippy::too_many_arguments, reason = "one turn's wiring, built once")]
     pub fn new(
         api: Arc<PlatformApi>,
-        project_id: i64,
+        project_id: ProjectId,
         caller: i64,
         question_id: String,
         members: Vec<FloorAgent>,
@@ -318,7 +319,7 @@ impl LocalConsults {
                     admitted
                         .remote_tools
                         .iter()
-                        .all(|tool| tool.toolkit_id != 0)
+                        .all(|tool| !tool.toolkit_id.is_zero())
                 }),
             _ => None,
         };
@@ -579,11 +580,12 @@ impl<S: ProfileSwitch + ?Sized> Drop for ProfileGuard<S> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use elitea_object_ids::ToolkitId;
 
     fn spec(toolkit_type: &str, tool: Option<&str>) -> RemoteToolSpec {
         RemoteToolSpec {
             exposed_name: format!("{toolkit_type}_x"),
-            toolkit_id: 1,
+            toolkit_id: ToolkitId::from_i64(1),
             toolkit_ref: String::new(),
             toolkit_name: String::new(),
             toolkit_type: toolkit_type.to_owned(),

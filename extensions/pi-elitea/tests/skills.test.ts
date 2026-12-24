@@ -238,20 +238,171 @@ test("publish: nothing is sent before the first yes, and a no after validation k
   });
 });
 
-test("publish: an existing skill of that name is not published (the server ignores the file), and a failed validation stops", async () => {
+test("publish: a name that is taken asks before anything is written, and Cancel sends nothing", async () => {
   await scene([plain], {}, async (s) => {
     await writeFile(join(s.cwd, "SKILL.md"), SKILL_MD.replace("My Review Skill", "plain-skill"));
-    s.h.answers.push("yes");
+    s.h.answers.push("yes", "Cancel");
     await s.h.run("elitea-skill", "publish SKILL.md --public");
-    assert.match(s.h.notes.at(-1) ?? "", /already has a skill named plain-skill.*nothing was published/);
-    assert.equal(s.server.published.length, 0);
+    const ask = s.h.dialogs[1];
+    assert.equal(ask?.kind, "select");
+    assert.match(ask?.title ?? "", /^A skill named "plain-skill" already exists\n/);
+    assert.match(ask?.title ?? "", /created 2026-11-02/);
+    assert.match(ask?.title ?? "", /Agents and chats that use its base version will switch to the new text\./);
+    assert.match(ask?.title ?? "", /The current version is saved, and you can restore it from Versions\./);
+    assert.deepEqual(ask?.options, ["Cancel", 'Create duplicate as "plain-skill-2"', "Replace"]);
+    assert.deepEqual(s.server.checked, [["plain-skill"]]);
+    assert.equal(s.server.imported.length, 0);
+    assert.equal(s.server.skills.length, 1);
+    assert.match(s.h.notes.at(-1) ?? "", /Nothing was sent/);
+  });
+});
+
+test("publish: Create duplicate sends on_conflict=duplicate and reports the final name", async () => {
+  await scene([plain], {}, async (s) => {
+    await writeFile(join(s.cwd, "SKILL.md"), SKILL_MD.replace("My Review Skill", "plain-skill"));
+    s.h.answers.push("yes", 'Create duplicate as "plain-skill-2"');
+    await s.h.run("elitea-skill", "publish SKILL.md");
+    assert.equal(s.server.imported[0]?.onConflict, "duplicate");
+    assert.equal(s.server.imported[0]?.targetId, undefined);
+    assert.deepEqual(s.server.skills.map((k) => k.name), ["plain-skill", "plain-skill-2"]);
+    assert.match(s.h.notes.at(-1) ?? "", new RegExp(`Created plain-skill-2 \\(#${skillGuid(101)}\\).*because the name was taken`));
+  });
+});
+
+test("publish: Replace sends the target and the base state the person saw, and names the saved version", async () => {
+  await scene([plain], {}, async (s) => {
+    await writeFile(join(s.cwd, "SKILL.md"), SKILL_MD.replace("My Review Skill", "plain-skill"));
+    s.h.answers.push("yes", "Replace");
+    await s.h.run("elitea-skill", "publish SKILL.md");
+    assert.deepEqual([s.server.imported[0]?.onConflict, s.server.imported[0]?.targetId, s.server.imported[0]?.expectedBase], ["replace", skillGuid(4), `state-${skillGuid(4)}-now`]);
+    assert.equal(s.server.skills[0]?.body, "replaced");
+    assert.match(s.h.notes.at(-1) ?? "", new RegExp(`Replaced skill plain-skill \\(#${skillGuid(4)}\\).*"before-import-20261223-101500".*Versions`));
+  });
+});
+
+/** The form of an id after the platform moves from numbers to GUIDs. */
+const GUID_ID = "0198c1de-7a10-7000-8000-00000000000a";
+
+test("sync: a skill with a GUID for an id is written like one with a number", async () => {
+  await scene([{ ...own, id: GUID_ID }], {}, async (s) => {
+    s.h.answers.push("yes");
+    await s.h.run("elitea-skill", "sync");
+    assert.deepEqual((await readdir(cacheOf(s))).sort(), ["manifest.json", `s${GUID_ID}`]);
+  });
+});
+
+test("publish: a taken name is found when the existing skill has a GUID for an id", async () => {
+  await scene([{ ...plain, id: GUID_ID }], {}, async (s) => {
+    await writeFile(join(s.cwd, "SKILL.md"), SKILL_MD.replace("My Review Skill", "plain-skill"));
+    s.h.answers.push("yes", "Replace");
+    await s.h.run("elitea-skill", "publish SKILL.md");
+    assert.deepEqual([s.server.imported[0]?.onConflict, s.server.imported[0]?.targetId], ["replace", GUID_ID]);
+  });
+});
+
+test("publish: Replace is not offered for a skill that cannot be replaced, and the reason is given", async () => {
+  await scene([{ ...plain, basePublished: true }], {}, async (s) => {
+    await writeFile(join(s.cwd, "SKILL.md"), SKILL_MD.replace("My Review Skill", "plain-skill"));
+    s.h.answers.push("yes", "Cancel");
+    await s.h.run("elitea-skill", "publish SKILL.md");
+    assert.deepEqual(s.h.dialogs[1]?.options, ["Cancel", 'Create duplicate as "plain-skill-2"']);
+    assert.match(s.h.dialogs[1]?.title ?? "", /cannot be replaced: Its current version is published/);
+    assert.doesNotMatch(s.h.dialogs[1]?.title ?? "", /switch to the new text/);
+  });
+  await scene([{ ...plain, noUpdate: true }], {}, async (s) => {
+    await writeFile(join(s.cwd, "SKILL.md"), SKILL_MD.replace("My Review Skill", "plain-skill"));
+    s.h.answers.push("yes", "Cancel");
+    await s.h.run("elitea-skill", "publish SKILL.md");
+    assert.deepEqual(s.h.dialogs[1]?.options, ["Cancel", 'Create duplicate as "plain-skill-2"']);
+    assert.match(s.h.dialogs[1]?.title ?? "", /You are not allowed to change it/);
+  });
+});
+
+test("publish: several skills of that name give a list to pick the target from", async () => {
+  const twin: FakeSkill = { ...plain, id: skillGuid(5), name: "Plain-Skill " };
+  await scene([plain, twin], {}, async (s) => {
+    await writeFile(join(s.cwd, "SKILL.md"), SKILL_MD.replace("My Review Skill", "plain-skill"));
+    s.h.answers.push("yes", "Replace", (d) => d.options?.find((o) => o.startsWith(`#${skillGuid(5)}`)));
+    await s.h.run("elitea-skill", "publish SKILL.md");
+    assert.match(s.h.dialogs[1]?.title ?? "", /Several skills have this name/);
+    assert.equal(s.h.dialogs[2]?.title, "Which skill do you want to replace?");
+    assert.equal(s.server.imported[0]?.targetId, skillGuid(5));
+  });
+});
+
+test("publish: a member who may not list skills is told the name is taken and offered only Cancel and a duplicate", async () => {
+  await scene([plain], {}, async (s) => {
+    s.server.noList = true;
+    await writeFile(join(s.cwd, "SKILL.md"), SKILL_MD.replace("My Review Skill", "plain-skill"));
+    s.h.answers.push("yes", "Create duplicate");
+    await s.h.run("elitea-skill", "publish SKILL.md");
+    const ask = s.h.dialogs[1];
+    assert.deepEqual(ask?.options, ["Cancel", "Create duplicate"]);
+    assert.match(ask?.title ?? "", /A skill named "plain-skill" already exists/);
+    assert.match(ask?.title ?? "", /may not see the skills of this project/);
+    assert.doesNotMatch(ask?.title ?? "", /#4|created/);
+    assert.deepEqual(s.server.imported.map((i) => i.onConflict), ["ask", "duplicate"]);
+    assert.equal(s.server.imported[1]?.targetId, undefined);
+    assert.equal(s.server.skills.length, 2);
+  });
+  await scene([plain], {}, async (s) => {
+    s.server.noList = true;
+    await writeFile(join(s.cwd, "SKILL.md"), SKILL_MD.replace("My Review Skill", "plain-skill"));
+    s.h.answers.push("yes", "Cancel");
+    await s.h.run("elitea-skill", "publish SKILL.md");
+    assert.equal(s.server.imported.length, 1);
+    assert.equal(s.server.skills.length, 1);
+    assert.match(s.h.notes.at(-1) ?? "", /Nothing was sent/);
+  });
+});
+
+test("publish: a skill that changed after the check is shown again, and nothing is replaced behind the person's back", async () => {
+  await scene([plain], {}, async (s) => {
+    await writeFile(join(s.cwd, "SKILL.md"), SKILL_MD.replace("My Review Skill", "plain-skill"));
+    s.h.answers.push("yes", (d) => { s.server.changedSince.add(skillGuid(4)); return d.options?.[2]; }, "Cancel");
+    await s.h.run("elitea-skill", "publish SKILL.md");
+    assert.equal(s.server.imported.length, 1);
+    assert.equal(s.server.skills[0]?.body, "Just text.");
+    assert.equal(s.h.dialogs.length, 3);
+    assert.ok(s.h.notes.some((n) => /changed since you looked at it/.test(n)));
+    assert.match(s.h.notes.at(-1) ?? "", /Nothing was sent/);
+  });
+});
+
+test("publish: when the check fails, the person is told and the import still asks on its own", async () => {
+  await scene([plain], {}, async (s) => {
+    await writeFile(join(s.cwd, "SKILL.md"), SKILL_MD.replace("My Review Skill", "plain-skill"));
+    s.server.checkDown = true;
+    s.h.answers.push("yes", "Cancel");
+    await s.h.run("elitea-skill", "publish SKILL.md");
+    assert.ok(s.h.notes.some((n) => /We could not check whether this skill already exists\. If it does, you will be asked after the upload\./.test(n)));
+    assert.equal(s.server.imported[0]?.onConflict, "ask");
+    assert.equal(s.server.skills.length, 1);
+    assert.equal(s.h.dialogs[1]?.kind, "select");
+  });
+});
+
+test("publish: a name that is free is created with on_conflict=ask and no dialog beyond the first", async () => {
+  await scene([plain], {}, async (s) => {
     await writeFile(join(s.cwd, "SKILL.md"), SKILL_MD);
-    s.server.validation = "FAIL";
     s.h.answers.push("yes");
-    await s.h.run("elitea-skill", "publish SKILL.md --public");
-    assert.match(s.h.notes.at(-1) ?? "", /not publishable \(validation FAIL\)[\s\S]*description: too short \(fix: write more\)/);
-    assert.equal(s.h.dialogs.length, 2);
-    assert.equal(s.server.published.length, 0);
+    await s.h.run("elitea-skill", "publish SKILL.md");
+    assert.equal(s.h.dialogs.length, 1);
+    assert.equal(s.server.imported[0]?.onConflict, "ask");
+    assert.match(s.h.notes.at(-1) ?? "", /Imported My Review Skill/);
+  });
+});
+
+test("publish: a mode that cannot ask returns the conflict and the choices, and changes nothing", async () => {
+  await scene([plain], { hasUI: false }, async (s) => {
+    await writeFile(join(s.cwd, "SKILL.md"), SKILL_MD.replace("My Review Skill", "plain-skill"));
+    await s.h.run("elitea-skill", "publish SKILL.md");
+    const note = s.h.notes.at(-1) ?? "";
+    assert.match(note, /A skill named "plain-skill" already exists/);
+    assert.match(note, /Choices: Cancel; Create duplicate as "plain-skill-2"; Replace\./);
+    assert.match(note, /Nothing was changed/);
+    assert.equal(s.server.imported.length, 0);
+    assert.equal(s.h.dialogs.length, 0);
   });
 });
 

@@ -96,6 +96,43 @@ interface SkillPluginImportResponse {
   readonly skills: readonly SkillRecord[];
 }
 
+/** One skill of an archive import answered with a choice (`results[]`). */
+export interface SkillImportResultEntry {
+  readonly skill_id: string;
+  readonly name: string;
+  readonly outcome: SkillImportOutcome;
+  readonly saved_version_name?: string;
+}
+
+export type SkillImportOutcome = 'created' | 'replaced' | 'duplicated';
+
+/** What the server adds when the request carried `on_conflict` (contract 1.151). */
+interface SkillImportExtras {
+  readonly notice?: string;
+  readonly outcome?: SkillImportOutcome;
+  /** With `replaced`: the named version that holds the old skill. */
+  readonly saved_version_name?: string;
+  readonly results?: readonly SkillImportResultEntry[];
+}
+
 export type SkillImportResponse =
-  | (SkillRecord & { readonly notice?: string })
-  | SkillPluginImportResponse;
+  | (SkillRecord & SkillImportExtras)
+  | (SkillPluginImportResponse & SkillImportExtras);
+
+type SkillImportOnConflict = 'ask' | 'replace' | 'duplicate';
+
+/** The import of one file, with what the person chose when the name is taken. */
+export interface SkillImportRequest {
+  readonly file: File;
+  readonly onConflict: SkillImportOnConflict;
+  /** Replace: the skill to overwrite, one of the matches the check listed. */
+  readonly targetId?: string | undefined;
+  /** Replace: the `base_state` of that match, so an edit since the check is caught. */
+  readonly expectedBase?: string | undefined;
+  /**
+   * Replace of a plugin with several skills: the `base_state` of each OTHER
+   * skill it overwrites, by skill id, so every one of them is protected against
+   * an edit made after the check, not only the `targetId` skill.
+   */
+  readonly expectedBases?: Readonly<Record<string, string>> | undefined;
+}

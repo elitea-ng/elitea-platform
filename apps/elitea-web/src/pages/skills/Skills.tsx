@@ -24,11 +24,13 @@ import { triggerBlobDownload } from '@/shared/lib/download';
 import { PERMISSIONS } from '@/shared/lib/permissions';
 import { DeleteEntityModal } from '@/shared/ui/DeleteEntityModal';
 import { EntitySelectionProvider } from '@/shared/ui/EntityCardList';
+import { NoticeToast } from '@/shared/ui/NoticeToast';
 import { EntityListFiltersBody, useRailTagSelection } from '@/shared/ui/EntityRail';
 import { EntityFolderDnd, EntityFolderPanel, EntityFolderScope, MoveSelectionControl, useFolderFilter } from '@/widgets/entity-folders';
 import { EntityListSidebar, ListSelectionSection, pageBodySx, pageSx, useListSearchQuery, useListSelection } from '@/widgets/page-header';
 import { usePermissionSet } from '@/widgets/sidebar';
 
+import { leaveImportNotice } from './lib/importedNotice';
 import { useSelectedProjectId } from './lib/useSelectedProjectId';
 import { useSkillChatActions } from './lib/useSkillChatActions';
 import { SkillsLoadMore } from './SkillsLoadMore';
@@ -116,6 +118,7 @@ export function Skills(): ReactNode {
   const [pendingDelete, setPendingDelete] = useState<SkillRecord>();
   const [confirmingBulkDelete, setConfirmingBulkDelete] = useState(false);
   const [actionError, setActionError] = useState<string>();
+  const [importNotice, setImportNotice] = useState<string>();
   const skills = useSkills(projectId, query);
   const mutations = useSkillMutations(projectId);
   const bulk = useSkillBulkActions(projectId);
@@ -170,9 +173,17 @@ export function Skills(): ReactNode {
         newAction={createAction}
         secondaryActions={
           <SkillImportButton
+            projectId={projectId}
             isImporting={mutations.importFile.isPending}
-            onImport={async (file) => {
-              await mutations.importFile.mutateAsync(file);
+            onImport={(request) => mutations.importFile.mutateAsync(request)}
+            onImported={({ message, skillId }) => {
+              if (skillId === undefined) {
+                setImportNotice(message);
+                return;
+              }
+              // The skill opens on its own route, which shows the sentence.
+              leaveImportNotice(message);
+              void navigate({ to: '/skills/$tab/$skillId', params: { tab: 'all', skillId } });
             }}
           />
         }
@@ -280,6 +291,7 @@ export function Skills(): ReactNode {
         )}
       </Box>
       {chat.dialog}
+      <NoticeToast message={importNotice} onClose={() => setImportNotice(undefined)} testId="skill-import-notice" />
       <DeleteEntityModal
         open={pendingDelete !== undefined}
         {...(pendingDelete ? { name: pendingDelete.name } : {})}

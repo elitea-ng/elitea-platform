@@ -1,7 +1,7 @@
 import { eliteaFetch } from '@/shared/api/generated/mutator';
 
 import type { AgentToolAssociation } from './types';
-import type { AgentId, ToolkitId, VersionId } from '@elitea/client-core/ids';
+import { type AgentId, type ToolkitId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * The ONE real "attach/detach a toolkit instance to a version" call, shared

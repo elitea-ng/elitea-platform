@@ -18,10 +18,9 @@ import { AdminScim } from './Scim';
 import { renderAdminRoute } from './__tests__/testRouter';
 import { enabledWriteControls, findViewOnlyNotice, serveConsoleLevel } from './__tests__/viewOnly';
 
-const GOLDEN = join(
-  process.cwd(),
-  '../../services/elitea-main/internal/api/v2/adminaccess/testdata/console/identity_settings.golden.json',
-);
+const CONSOLE_GOLDENS = '../../services/elitea-main/internal/api/v2/adminaccess/testdata/console';
+const GOLDEN = join(process.cwd(), CONSOLE_GOLDENS, 'identity_settings.golden.json');
+const PROJECT_ADMIN_GOLDEN = join(process.cwd(), CONSOLE_GOLDENS, 'project_administrator.golden.json');
 
 let writes = 0;
 
@@ -109,5 +108,23 @@ describe('Admin › People and access › SCIM', () => {
     await waitFor(() => expect(screen.getByTestId('admin-scim-clients-add')).toBeEnabled());
     expect(await screen.findByTestId('admin-scim-client-rotate-c1')).toBeEnabled();
     expect(screen.queryByTestId('admin-identity-trust-notice')).toBeNull();
+  });
+
+  // The server's own golden for a Project administrator: SCIM at `read`, and
+  // the client list refused (it sits under the identity permissions).
+  it('shows only the group bindings, view only, to a role that cannot read the clients', async () => {
+    const document = JSON.parse(readFileSync(PROJECT_ADMIN_GOLDEN, 'utf8')) as Record<string, unknown>;
+    server.use(
+      http.get('*/admin/console', () => HttpResponse.json(document)),
+      http.get('*/admin/scim_clients/administration', () => HttpResponse.json({ error: 'forbidden' }, { status: 403 })),
+    );
+    renderAdminRoute(<AdminScim />);
+
+    expect(await screen.findByText('Platform Team')).toBeInTheDocument();
+    await findViewOnlyNotice();
+    await waitFor(() => expect(screen.getByTestId('admin-scim-group-bindings-add')).toBeDisabled());
+    expect(screen.queryByTestId('admin-scim-clients-add')).toBeNull();
+    expect(screen.queryByText(/SCIM clients/i)).toBeNull();
+    expect(screen.queryByText(/You need the identity/)).toBeNull();
   });
 });

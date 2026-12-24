@@ -50,7 +50,6 @@ import type {
   AttachPublicSkill200,
   IconGalleryPage,
   IconMeta,
-  ImportSkill200,
   ListAgentsWithSkill200,
   ListPublicSkills200,
   ListSkillCategories200,
@@ -62,6 +61,8 @@ import type {
   Skill,
   SkillDraft,
   SkillForkPayload,
+  SkillImportAnswer,
+  SkillNameCheckResponse,
   SkillPackageFile,
   SkillPackageFileDeleteResponse,
   SkillPackageFileListResponse,
@@ -1988,240 +1989,61 @@ export const getSetDefaultVersionResponseMock = (
   ...overrideResponse,
 });
 
-export const getImportSkillResponseMock = (
-  overrideResponse: Partial<Extract<ImportSkill200 | Skill, object>> = {},
-): ImportSkill200 | Skill =>
+export const getImportSkillResponseMock = (): SkillImportAnswer =>
   faker.helpers.arrayElement([
     {
-      ...{
-        id: faker.string.uuid(),
-        project_id: faker.string.uuid(),
-        name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-        description: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
-          undefined,
-        ]),
-        type: faker.string.alpha({ length: { min: 10, max: 20 } }),
-        config: faker.helpers.arrayElement([{}, undefined]),
-        is_default: faker.datatype.boolean(),
-        instructions: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
-          undefined,
-        ]),
-        tags: faker.helpers.arrayElement([
-          Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
-          undefined,
-        ]),
-        versions: faker.helpers.arrayElement([
-          Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => ({
-            id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
-            name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-            instructions: faker.string.alpha({ length: { min: 10, max: 20 } }),
-            tags: Array.from(
-              { length: faker.number.int({ min: 1, max: 10 }) },
-              (_, i) => i + 1,
-            ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
-            status: faker.helpers.arrayElement([
-              faker.string.alpha({ length: { min: 10, max: 20 } }),
-              undefined,
-            ]),
-            created_at: faker.helpers.arrayElement([
-              faker.date.past().toISOString().slice(0, 19) + "Z",
-              undefined,
-            ]),
-            parent_version_id: faker.helpers.arrayElement([
-              faker.string.uuid(),
-              undefined,
-            ]),
-            is_default: faker.helpers.arrayElement([
-              faker.datatype.boolean(),
-              undefined,
-            ]),
-          })),
-          undefined,
-        ]),
-        version_details: faker.helpers.arrayElement([
-          {
-            ...{
-              id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
-              name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-              instructions: faker.string.alpha({
-                length: { min: 10, max: 20 },
-              }),
-              tags: Array.from(
-                { length: faker.number.int({ min: 1, max: 10 }) },
-                (_, i) => i + 1,
-              ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
-              status: faker.helpers.arrayElement([
-                faker.string.alpha({ length: { min: 10, max: 20 } }),
-                undefined,
-              ]),
-              created_at: faker.helpers.arrayElement([
-                faker.date.past().toISOString().slice(0, 19) + "Z",
-                undefined,
-              ]),
-              parent_version_id: faker.helpers.arrayElement([
-                faker.string.uuid(),
-                undefined,
-              ]),
-              is_default: faker.helpers.arrayElement([
-                faker.datatype.boolean(),
-                undefined,
-              ]),
-            },
-          },
-          undefined,
-        ]),
-        default_version_id: faker.helpers.arrayElement([
-          faker.string.uuid(),
-          undefined,
-        ]),
-        trust: faker.helpers.arrayElement([
-          {
-            ...{
-              foreign: faker.datatype.boolean(),
-              state: faker.string.alpha({ length: { min: 10, max: 20 } }),
-              publisher_project_id: faker.helpers.arrayElement([
-                faker.string.uuid(),
-                undefined,
-              ]),
-              publisher_trusted: faker.helpers.arrayElement([
-                faker.datatype.boolean(),
-                undefined,
-              ]),
-            },
-          },
-          undefined,
-        ]),
-        user_invocable: true,
-        argument_hint: "[file] [focus]",
-        created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
-        updated_at: faker.date.past().toISOString().slice(0, 19) + "Z",
-      },
-      ...{
-        notice: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
-          undefined,
-        ]),
-      },
+      id: "3f2a9c1e-7b54-4e08-a1d3-6c9e0b7d5a42",
+      project_id: "0acf31b0-f480-4d3a-bf3e-0d86c54029af",
+      name: "Code Review",
+      description: "Reviews a change for correctness.",
+      type: "skill",
+      is_default: false,
+      created_at: "2026-12-01T10:00:00Z",
+      updated_at: "2026-12-23T09:30:00Z",
+      outcome: "replaced",
+      saved_version_name: "before-import-20261223-093000",
     },
     {
-      id: faker.string.uuid(),
-      project_id: faker.string.uuid(),
-      name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      description: faker.helpers.arrayElement([
-        faker.string.alpha({ length: { min: 10, max: 20 } }),
-        undefined,
-      ]),
-      type: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      config: faker.helpers.arrayElement([{}, undefined]),
-      is_default: faker.datatype.boolean(),
-      instructions: faker.helpers.arrayElement([
-        faker.string.alpha({ length: { min: 10, max: 20 } }),
-        undefined,
-      ]),
-      tags: faker.helpers.arrayElement([
-        Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
-        undefined,
-      ]),
-      versions: faker.helpers.arrayElement([
-        Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
-          name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-          instructions: faker.string.alpha({ length: { min: 10, max: 20 } }),
-          tags: Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
-          status: faker.helpers.arrayElement([
-            faker.string.alpha({ length: { min: 10, max: 20 } }),
-            undefined,
-          ]),
-          created_at: faker.helpers.arrayElement([
-            faker.date.past().toISOString().slice(0, 19) + "Z",
-            undefined,
-          ]),
-          parent_version_id: faker.helpers.arrayElement([
-            faker.string.uuid(),
-            undefined,
-          ]),
-          is_default: faker.helpers.arrayElement([
-            faker.datatype.boolean(),
-            undefined,
-          ]),
-        })),
-        undefined,
-      ]),
-      version_details: faker.helpers.arrayElement([
-        {
-          ...{
-            id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
-            name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-            instructions: faker.string.alpha({ length: { min: 10, max: 20 } }),
-            tags: Array.from(
-              { length: faker.number.int({ min: 1, max: 10 }) },
-              (_, i) => i + 1,
-            ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
-            status: faker.helpers.arrayElement([
-              faker.string.alpha({ length: { min: 10, max: 20 } }),
-              undefined,
-            ]),
-            created_at: faker.helpers.arrayElement([
-              faker.date.past().toISOString().slice(0, 19) + "Z",
-              undefined,
-            ]),
-            parent_version_id: faker.helpers.arrayElement([
-              faker.string.uuid(),
-              undefined,
-            ]),
-            is_default: faker.helpers.arrayElement([
-              faker.datatype.boolean(),
-              undefined,
-            ]),
-          },
-        },
-        undefined,
-      ]),
-      default_version_id: faker.helpers.arrayElement([
-        faker.string.uuid(),
-        undefined,
-      ]),
-      trust: faker.helpers.arrayElement([
-        {
-          ...{
-            foreign: faker.datatype.boolean(),
-            state: faker.string.alpha({ length: { min: 10, max: 20 } }),
-            publisher_project_id: faker.helpers.arrayElement([
-              faker.string.uuid(),
-              undefined,
-            ]),
-            publisher_trusted: faker.helpers.arrayElement([
-              faker.datatype.boolean(),
-              undefined,
-            ]),
-          },
-        },
-        undefined,
-      ]),
-      user_invocable: true,
-      argument_hint: "[file] [focus]",
-      created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
-      updated_at: faker.date.past().toISOString().slice(0, 19) + "Z",
-      ...overrideResponse,
+      id: "8d41e6b2-0c7f-4a95-b3e8-2f1a6d9c7043",
+      project_id: "0acf31b0-f480-4d3a-bf3e-0d86c54029af",
+      name: "Code Review-2",
+      description: "Reviews a change for correctness.",
+      type: "skill",
+      is_default: false,
+      created_at: "2026-12-23T09:31:00Z",
+      updated_at: "2026-12-23T09:31:00Z",
+      outcome: "duplicated",
     },
   ]);
+
+export const getCheckSkillNamesResponseMock = (): SkillNameCheckResponse => ({
+  matches: [
+    {
+      name: "Code Review",
+      existing_name: "code review",
+      id: "3f2a9c1e-7b54-4e08-a1d3-6c9e0b7d5a42",
+      created_at: "2026-12-01T10:00:00Z",
+      exact: false,
+      package_file_count: 3,
+      base_version_id: "a1e5d7c3-9b02-4c48-8f6e-3d0a7b2c1420",
+      base_state: "420.1766482200",
+      can_replace: true,
+    },
+    {
+      name: "Code Review",
+      existing_name: "Code Review",
+      id: "c7a95e04-1b3d-4f62-8e0a-9d2b5c6f1057",
+      created_at: "2026-12-10T08:15:00Z",
+      exact: true,
+      package_file_count: 0,
+      base_version_id: "e9b3f1a7-4d68-4c20-b5a1-7e3c9d0f2570",
+      base_state: "570.1766482200",
+      can_replace: false,
+      blocked_reason: "base_not_draft",
+    },
+  ],
+  suggested_names: [{ name: "Code Review", suggested_name: "Code Review-2" }],
+});
 
 export const getExportSkillResponseMock = (): string => faker.word.sample();
 
@@ -3163,11 +2985,10 @@ export const getSetDefaultVersionMockHandler = (
 
 export const getImportSkillMockHandler = (
   overrideResponse?:
-    | ImportSkill200
-    | Skill
+    | SkillImportAnswer
     | ((
         info: Parameters<Parameters<typeof http.post>[1]>[0],
-      ) => Promise<ImportSkill200 | Skill> | ImportSkill200 | Skill),
+      ) => Promise<SkillImportAnswer> | SkillImportAnswer),
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
@@ -3181,6 +3002,32 @@ export const getImportSkillMockHandler = (
             ? await overrideResponse(info)
             : overrideResponse
           : getImportSkillResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getCheckSkillNamesMockHandler = (
+  overrideResponse?:
+    | SkillNameCheckResponse
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<SkillNameCheckResponse> | SkillNameCheckResponse),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/elitea_core/skill_name_check/prompt_lib/:projectId",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getCheckSkillNamesResponseMock(),
         { status: 200 },
       );
     },
@@ -3449,6 +3296,7 @@ export const getSkillsMock = () => [
   getRestoreSkillVersionMockHandler(),
   getSetDefaultVersionMockHandler(),
   getImportSkillMockHandler(),
+  getCheckSkillNamesMockHandler(),
   getExportSkillMockHandler(),
   getExportSkillVersionMockHandler(),
   getListSkillFilesMockHandler(),

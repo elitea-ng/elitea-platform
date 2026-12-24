@@ -13,6 +13,7 @@ use adk_rust::tool::{BasicToolset, SimpleToolContext};
 use adk_rust::{ReadonlyContext, Tool, ToolContext, Toolset};
 use async_trait::async_trait;
 use elitea_agent_runtime::toolkits::governed::canonical_resource_uri;
+use elitea_object_ids::ProjectId;
 use serde_json::{Map, Value, json};
 use tonic::{Request, Response, Status};
 
@@ -98,6 +99,9 @@ impl Broker {
 struct Servers {
     sessions: Mutex<Vec<(String, Option<String>)>>,
     calls: Mutex<Vec<String>>,
+    /// The tool name the servers serve; `lookup` when `None`. A test that
+    /// reads the process-wide served-tool table names its own tool.
+    tool_name: Option<&'static str>,
 }
 
 struct Connector(Arc<Servers>);
@@ -116,6 +120,7 @@ impl McpConnector for Connector {
         Ok(Arc::new(BasicToolset::new(
             "mock_mcp",
             vec![Arc::new(Lookup {
+                name: self.0.tool_name.unwrap_or("lookup"),
                 servers: Arc::clone(&self.0),
                 endpoint,
             }) as Arc<dyn Tool>],
@@ -124,6 +129,7 @@ impl McpConnector for Connector {
 }
 
 struct Lookup {
+    name: &'static str,
     servers: Arc<Servers>,
     endpoint: String,
 }
@@ -131,7 +137,7 @@ struct Lookup {
 #[async_trait]
 impl Tool for Lookup {
     fn name(&self) -> &'static str {
-        "lookup"
+        self.name
     }
 
     fn description(&self) -> &'static str {
@@ -303,6 +309,40 @@ async fn governed_nested_agent_and_saved_pipeline_call_mcp_through_the_broker() 
         );
         assert_eq!(*servers.calls.lock().expect("calls"), [SERVER_A]);
     }
+}
+
+/// #3314: the toolsets the real assembly returns carry their origin, so the
+/// tool-call metric counts an MCP tool as `mcp` and a toolkit tool as
+/// `toolkit`, never as `other`.
+#[tokio::test]
+async fn the_assembled_toolsets_tell_the_metric_which_tools_are_toolkit_and_mcp() {
+    use crate::metrics::{ToolClass, tool_class};
+
+    // The served-tool table is process-wide: a name no other test serves.
+    const NAME: &str = "nested_metric_class_mcp_tool";
+
+    let broker = Arc::new(Broker::default());
+    let platform = platform(&broker);
+    let authority = Arc::new(test_runtime_context_authority().governed_for_test(DIGEST));
+    let (nested_agent, _) = governed_paths(&platform, &authority);
+    let servers = Arc::new(Servers {
+        tool_name: Some(NAME),
+        ..Servers::default()
+    });
+    let built = build(
+        vec![mcp_tool(Some(41), "records", SERVER_A)],
+        &authority,
+        &nested_agent,
+        &servers,
+    )
+    .await
+    .expect("governed build");
+    assert_eq!(built.mcp.len(), 1);
+    assert_eq!(tool_class(NAME), ToolClass::Other, "before it is listed");
+    let context: Arc<dyn ReadonlyContext> = Arc::new(SimpleToolContext::new("nested"));
+    let tools = built.mcp[0].tools(context).await.expect("tools");
+    assert!(tools.iter().any(|tool| tool.name() == NAME));
+    assert_eq!(tool_class(NAME), ToolClass::Mcp);
 }
 
 /// Acceptance (#1474): a token for one server is never used for another,
@@ -762,7 +802,7 @@ async fn a_nested_provider_toolkit_runs_through_the_claims_bridge() {
     let host = crate::toolkits::ProviderToolHost::new(
         InternalToolClient::new(serve(None, Some(fake.clone()))),
         Bearer::new("actor-of-the-claim").expect("bearer"),
-        7,
+        ProjectId::from_i64(7),
     );
     let version = json!({"tools": [{
         "id": 60, "type": "wikis_query", "toolkit_name": "team_wiki", "settings": {}
@@ -824,7 +864,7 @@ async fn a_nested_provider_toolkit_runs_through_the_claims_bridge() {
     let invoke = fake.calls().pop().expect("invoke");
     assert_eq!(
         (invoke.bearer.as_str(), invoke.project_id),
-        ("actor-of-the-claim", 7)
+        ("actor-of-the-claim", ProjectId::from_i64(7))
     );
 
     // Without a bridge (a worker with no platform channel) the toolkit is

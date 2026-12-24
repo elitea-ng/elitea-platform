@@ -16,6 +16,7 @@ use crate::store::{
 };
 use elitea_content_source::Acl;
 use elitea_content_source::acl::{Principal, PrincipalKind};
+use elitea_object_ids::{ProjectId, ToolkitId};
 use serde_json::{Map, json};
 use std::collections::BTreeMap;
 use std::fmt::Debug;
@@ -36,8 +37,8 @@ pub async fn run<S: GraphStore>(store: &S) {
 
 fn key(application_id: i64) -> GraphKey {
     GraphKey {
-        project_id: 1,
-        application_id,
+        project_id: ProjectId::from_i64(1),
+        application_id: ToolkitId::from_i64(application_id),
     }
 }
 
@@ -342,7 +343,7 @@ async fn one_lease_holder_at_a_time<S: GraphStore>(store: &S, key: GraphKey) {
         "lease",
         store
             .lease(GraphKey {
-                application_id: key.application_id + 100,
+                application_id: ToolkitId::from_i64(key.application_id.as_i64() + 100),
                 ..key
             })
             .await,
@@ -645,7 +646,7 @@ async fn delete_once_free<S: GraphStore>(store: &S, key: GraphKey) -> Option<boo
 /// leaving the graph as it was.
 async fn a_delete_waits_for_no_one<S: GraphStore>(store: &S, key: GraphKey) {
     let neighbour = GraphKey {
-        application_id: key.application_id + 100,
+        application_id: ToolkitId::from_i64(key.application_id.as_i64() + 100),
         ..key
     };
     let graph = sample();

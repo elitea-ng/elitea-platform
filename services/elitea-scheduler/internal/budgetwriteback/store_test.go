@@ -174,7 +174,7 @@ func TestApply_NewEvent_UpsertsAndCommits(t *testing.T) {
 		t.Error("expected commit")
 	}
 	// arg order: project_id, org_id, scope, scope_id, period_start, period_end, sumNano
-	if got := tx.upsertArgs[0]; got != 42 {
+	if got := tx.upsertArgs[0]; got != int64(42) {
 		t.Errorf("project_id arg = %v, want 42", got)
 	}
 	if got := tx.upsertArgs[6]; got != int64(2_500_000_000) {

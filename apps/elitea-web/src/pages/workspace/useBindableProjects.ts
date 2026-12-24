@@ -4,7 +4,7 @@
  */
 import { useMemo } from 'react';
 
-import type { ProjectId } from '@elitea/client-core/ids';
+import { parseObjectId, type ProjectId } from '@elitea/client-core/ids';
 
 import { usePublicProjectId } from '@/shared/lib/hooks/usePublicProjectId';
 import { useProjectOptions } from '@/widgets/sidebar';
@@ -18,7 +18,7 @@ export interface ProjectChoice {
 export function useBindableProjects(): readonly ProjectChoice[] {
   const { projects } = useProjectOptions(usePublicProjectId());
   return useMemo(
-    () => projects.filter((project) => !project.suspended).map((project) => ({ id: project.id, name: project.name })),
+    () => projects.filter((project) => !project.suspended).map((project) => ({ id: parseObjectId(project.id) ?? project.id, name: project.name })),
     [projects],
   );
 }

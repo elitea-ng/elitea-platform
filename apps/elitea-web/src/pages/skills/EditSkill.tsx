@@ -28,12 +28,14 @@ import { usePermissionSet } from '@/widgets/sidebar';
 import { t } from '@/shared/i18n';
 import { BaseModal } from '@/shared/ui/BaseModal';
 import { DeleteEntityModal } from '@/shared/ui/DeleteEntityModal';
+import { NoticeToast } from '@/shared/ui/NoticeToast';
 import { usePageCrumbs } from '@/shared/ui/page-chrome';
 import { pageSx } from '@/widgets/page-header';
 import Box from '@mui/material/Box';
 
 import { EditSkillEditorTabs } from './EditSkillEditorTabs';
 import { useEditSkillVersionControls } from './lib/useEditSkillVersionControls';
+import { useImportNotice } from './lib/importedNotice';
 import { useSelectedProjectId } from './lib/useSelectedProjectId';
 import { SkillEditorHeader } from './SkillEditorHeader';
 import { SkillTryButton } from './SkillTryButton';
@@ -119,6 +121,7 @@ export function EditSkill(): ReactNode {
   const projectId = useSelectedProjectId();
   const detail = useSkill(projectId, params.skillId, params.version);
   const mutations = useSkillMutations(projectId);
+  const importNotice = useImportNotice();
   const initialValue = useMemo(() => toSkillForm(detail.data), [detail.data]);
   const [value, setValue] = useState<SkillWriteInput>(initialValue);
   const [showErrors, setShowErrors] = useState(false);
@@ -328,6 +331,7 @@ export function EditSkill(): ReactNode {
         onClose={versionControls.deleteVersion.onClose}
         onConfirm={versionControls.deleteVersion.onConfirm}
       />
+      <NoticeToast message={importNotice.message} onClose={importNotice.onClose} testId="skill-import-notice" />
     </Box>
   );
 }

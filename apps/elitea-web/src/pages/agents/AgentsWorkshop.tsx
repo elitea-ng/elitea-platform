@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
 
@@ -22,6 +22,7 @@ import { BlueprintGalleryButton } from '@/widgets/blueprint-gallery';
 import { usePermissionSet } from '@/widgets/sidebar';
 
 import { toApplicationRow } from './lib/applicationRows';
+import { AGENTS_MODE, TEAMS_MODE, useLegacyTabRedirect } from './lib/useLegacyTabRedirect';
 import { useProbationUndo } from './lib/useProbationUndo';
 import { useSelectedProjectId } from './lib/useSelectedProjectId';
 import { useStartAgentChat } from './lib/useStartAgentChat';
@@ -29,32 +30,10 @@ import { AgentChatError } from './ui/AgentChatError';
 import { ApplicationListPanel, type RichCardOptions } from './ui/ApplicationListPanel';
 
 
-/** The two modes of the page: the project's agents, and its saved teams (ADR-0050 decision 8). */
-const AGENTS_MODE = 'all';
-const TEAMS_MODE = 'teams';
-
-/** Old status tabs (`/agents/drafts`) land on the list with their status filter on. */
-const LEGACY_STATUS_TABS: Readonly<Record<string, string>> = { drafts: 'draft', published: 'published' };
-
 type Permissions = ReturnType<typeof usePermissionSet>;
 
 /** An agent's id as the folders know it. */
 const entityIdOf = (application: Application): string => application.id;
-
-/** An old status tab or an unknown one lands on the list; a status tab keeps its filter. */
-function useLegacyTabRedirect(tab: string | undefined): void {
-  const navigate = useNavigate();
-  useEffect(() => {
-    if (tab === undefined || tab === AGENTS_MODE || tab === TEAMS_MODE) return;
-    const legacy = LEGACY_STATUS_TABS[tab];
-    void navigate({
-      to: '/agents/$tab',
-      params: { tab: AGENTS_MODE },
-      replace: true,
-      search: (prev: Record<string, unknown>) => ({ ...prev, ...(legacy === undefined ? {} : { statuses: [legacy] }) }),
-    });
-  }, [tab, navigate]);
-}
 
 /**
  * The sidebar's agent-list actions: the proposals inbox (ADR-0050 decision 5a, for a person who may create agents) and Import.
@@ -77,6 +56,7 @@ function AgentListActions({ projectId, canCreate, canImport }: { readonly projec
           isImporting={entityImport.run.isPending}
           onImport={(request) => entityImport.run.mutateAsync(request)}
           renderAvatar={renderMemberAvatar}
+          projectId={projectId}
         />
       )}
       {canCreate && <BlueprintGalleryButton projectId={projectId} initialTab="agents" testIdPrefix="agents" onAgentCreated={(agentId) => void navigate({ to: '/agents/$tab/$agentId', params: { tab: AGENTS_MODE, agentId } })} />}
@@ -191,6 +171,7 @@ function TeamImportButton({ projectId, testIdPrefix, permissions }: { readonly p
           isImporting={entityImport.run.isPending}
           onImport={(request) => entityImport.run.mutateAsync(request)}
           renderAvatar={renderMemberAvatar}
+          projectId={projectId}
         />
       )}
       {canHire && <BlueprintGalleryButton projectId={projectId} initialTab="teams" testIdPrefix={testIdPrefix} onAgentCreated={(agentId) => void navigate({ to: '/agents/$tab/$agentId', params: { tab: AGENTS_MODE, agentId } })} />}

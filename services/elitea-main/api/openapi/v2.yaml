@@ -4828,7 +4828,7 @@ components:
           type: integer
         max:
           type: integer
-          description: How many skills a conversation may hold (five, shared with the skills one message invokes).
+          description: How many skills a conversation may hold (five pins). A message may name five more with `~name` or a pick; pinned skills do not count toward those five.
         model_skills:
           type: boolean
           description: >
@@ -6439,8 +6439,10 @@ components:
                 the caller's permissions (`models.applications.skills.details`
                 and folder access); no skill text is accepted from the client.
                 A picked skill is applied to this turn, counts toward the
-                five skills a turn may invoke (with the `~name` skills of the
-                version) and toward their 64 KiB of instructions, and is not
+                five skills one message may name (with the `~name` skills of
+                the message; the skills pinned to the conversation do not count
+                toward them) and toward the 64 KiB of instructions that pinned
+                and named skills share, and is not
                 added to the agent's `load_skill` catalogue. Accepted by
                 `agent.execute.application.v1` and, since skills epic 2169,
                 by the model-chat `agent.execute.adhoc.v1` (a chat with only a
@@ -24119,6 +24121,262 @@ components:
         version_id): before issue 874 this exact URL was bound to createSkill,
         which ignored skill_id and created an unrelated new skill.
 
+    SkillImportRequest:
+      type: object
+      properties:
+        file: { type: string, format: binary }
+        on_conflict:
+          type: string
+          enum: [ask, replace, duplicate]
+          description: >
+            Client contract 1.151. What to do when a skill of the same name
+            exists. Absent: today's behaviour on every path (a single `.md`
+            file reuses the skill and answers 200 with a `notice`; an archive
+            creates). `ask` answers 409 `skill_name_exists` before anything
+            is written. One value covers every colliding skill of an archive.
+        target_id:
+          type: string
+          format: uuid
+          description: >
+            With `replace`: the id of the skill to overwrite, one of the ids
+            checkSkillNames or the 409 listed. Required for `replace`.
+        expected_base:
+          type: string
+          description: >
+            Required with `replace`: the `base_state` of the `target_id` skill
+            that the person saw. Without it the answer is 400 and nothing is
+            written. A skill that changed since answers 409
+            `skill_target_changed` with the fresh matches.
+        expected_bases:
+          type: object
+          additionalProperties: { type: string }
+          description: >
+            With `replace` of a plugin archive that overwrites several
+            skills: the `base_state` the person saw of each OTHER skill the
+            import replaces, by skill id (`target_id` has `expected_base`).
+            Every replaced skill is held to the state it was shown, so a
+            change made after the check refuses the whole import with 409
+            `skill_target_changed` and writes nothing for any of them. A
+            replaced skill with no state answers 400. In a multipart form the
+            value is this object as JSON text.
+
+    SkillImportOutcome:
+      type: object
+      required: [skill_id, name, outcome]
+      properties:
+        skill_id: { type: string, format: uuid }
+        name:
+          type: string
+          description: The final name of the skill.
+        outcome:
+          type: string
+          enum: [created, replaced, duplicated]
+        saved_version_name:
+          type: string
+          description: With `replaced`, the named version that holds the old text.
+
+    SkillImportAnswer:
+      description: >
+        A skill the import wrote or reused: the Skill, and the import fields
+        below. A plugin archive answers `skills` (its skills) and `results`
+        instead of the Skill fields, which the contract of the earlier
+        releases already promised for this answer; a client reads `skills`
+        first. `notice` is present only on the reuse a single `.md` file
+        answers without `on_conflict`.
+      allOf:
+        - $ref: '#/components/schemas/Skill'
+        - $ref: '#/components/schemas/SkillImportExtras'
+
+    SkillImportExtras:
+      type: object
+      properties:
+        unused_frontmatter_keys:
+          type: array
+          items: { type: string }
+        notice: { type: string }
+        outcome:
+          type: string
+          enum: [created, replaced, duplicated]
+          description: Client contract 1.151. Present when `on_conflict` was sent.
+        saved_version_name:
+          type: string
+          description: >
+            Client contract 1.151. With `replaced`, the named version
+            (`before-import-YYYYMMDD-HHMMSS`, UTC) that holds the old skill;
+            restore it from Versions.
+        skills:
+          type: array
+          items: { $ref: '#/components/schemas/Skill' }
+          description: The skills a plugin archive wrote.
+        results:
+          type: array
+          items: { $ref: '#/components/schemas/SkillImportOutcome' }
+          description: >
+            Client contract 1.151. With an archive and `on_conflict`, one
+            entry for each skill of the archive.
+
+    SkillNameMatch:
+      type: object
+      required: [name, existing_name, id, created_at, exact, package_file_count, base_version_id, base_state, can_replace]
+      properties:
+        name:
+          type: string
+          description: The checked name, as sent.
+        existing_name:
+          type: string
+          description: The name the skill stores.
+        id: { type: string, format: uuid }
+        created_at: { type: string, format: date-time }
+        exact:
+          type: boolean
+          description: True when the stored name equals the checked name, case and spaces included.
+        package_file_count:
+          type: integer
+          description: The files of the skill's `base` version (references, scripts, assets).
+        base_version_id: { type: string, format: uuid }
+        base_state:
+          type: string
+          description: >
+            Opaque. Changes whenever the skill's `base` changes. Send it back
+            as `expected_base` when replacing.
+        can_replace:
+          type: boolean
+          description: >
+            False without `models.applications.skills.update`, or when the
+            `base` version is not a draft.
+        blocked_reason:
+          type: string
+          enum: [no_update_permission, base_not_draft]
+          description: With `can_replace` false, why.
+
+    SkillSuggestedName:
+      type: object
+      required: [name, suggested_name]
+      properties:
+        name: { type: string }
+        suggested_name:
+          type: string
+          description: >-
+            The name `duplicate` would give: the first free `-2`, `-3`, ...,
+            at most 128 characters.
+
+    SkillNameCheckRequest:
+      type: object
+      required: [names]
+      properties:
+        names:
+          type: array
+          maxItems: 50
+          items: { type: string }
+
+    SkillNameCheckResponse:
+      type: object
+      required: [matches, suggested_names]
+      properties:
+        matches:
+          type: array
+          items: { $ref: '#/components/schemas/SkillNameMatch' }
+        suggested_names:
+          type: array
+          items: { $ref: '#/components/schemas/SkillSuggestedName' }
+          description: One entry for each checked name that has a match.
+
+    SkillImportConflict:
+      type: object
+      required: [error, code]
+      properties:
+        error: { type: string }
+        code:
+          type: string
+          enum: [skill_name_exists, skill_target_changed, skill_base_not_draft, skill_replace_ambiguous]
+        matches:
+          type: array
+          items: { $ref: '#/components/schemas/SkillNameMatch' }
+        suggested_names:
+          type: array
+          items: { $ref: '#/components/schemas/SkillSuggestedName' }
+
+    ToolkitImportCheckItem:
+      type: object
+      required: [import_uuid, name, type]
+      properties:
+        import_uuid: { type: string }
+        name: { type: string }
+        type: { type: string }
+        settings:
+          type: object
+          additionalProperties: true
+          description: The identifying settings of the file that are not secrets (a repository, a base URL). Never a secret.
+          x-elitea-passthrough: >-
+            NOTE(W2): internal/api/v2/eliteacore/import_toolkit_check.go:17
+            (`CheckToolkitImport`). The settings keys depend on the toolkit type's schema,
+            so no closed key set exists to type. The server compares only the
+            keys the type marks as identifying and never stores the value.
+        tools:
+          type: array
+          items: { type: string }
+          description: The tool names the file selects.
+
+    ToolkitImportCheckRequest:
+      type: object
+      required: [toolkits]
+      properties:
+        toolkits:
+          type: array
+          maxItems: 100
+          items: { $ref: '#/components/schemas/ToolkitImportCheckItem' }
+
+    ToolkitImportMatch:
+      type: object
+      required: [id, name, type, created_at, connected, differences, missing_tools, can_use]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        type: { type: string }
+        created_at: { type: string, format: date-time }
+        connected:
+          type: boolean
+          description: The toolkit has a connection (a credential) of its own.
+        differences:
+          type: array
+          items: { type: string }
+          description: Setting keys whose value differs from the file's. Keys only, never values.
+        missing_tools:
+          type: array
+          items: { type: string }
+          description: Tools the file selects that the existing toolkit does not offer.
+        can_use:
+          type: boolean
+          description: The caller may attach it (edit permission and visibility).
+
+    ToolkitImportCheckResult:
+      type: object
+      required: [import_uuid, matches]
+      properties:
+        import_uuid: { type: string }
+        matches:
+          type: array
+          items: { $ref: '#/components/schemas/ToolkitImportMatch' }
+
+    ToolkitImportCheckResponse:
+      type: object
+      required: [results]
+      properties:
+        results:
+          type: array
+          items: { $ref: '#/components/schemas/ToolkitImportCheckResult' }
+
+    ToolkitReuseRefusal:
+      type: object
+      required: [error, code, import_uuid, toolkit_id]
+      properties:
+        error: { type: string }
+        code:
+          type: string
+          enum: [toolkit_reuse_unavailable, toolkit_reuse_forbidden]
+        import_uuid: { type: string }
+        toolkit_id: { type: string, format: uuid }
+
     SkillSetDefaultVersionRequest:
       type: object
       required: [version_id]
@@ -26322,6 +26580,21 @@ components:
             entry had no branch of its own, so every skill entry the wizard
             sent became an agent named after the skill (#611).
         import_uuid: { type: string }
+        use_existing_toolkit_id:
+          type: string
+          format: uuid
+          description: >
+            Client contract 1.151. Only on a toolkit entry: the id of an
+            existing toolkit of the project that the import uses instead of
+            creating one (the choice checkToolkitImport offered). The server
+            checks again: it exists, has the same type and name, the caller
+            may see it and may attach it; otherwise 409
+            `toolkit_reuse_unavailable` or `toolkit_reuse_forbidden` before
+            anything is written. The existing row is never written; the
+            agent's link carries the tools the FILE selects (the mapping's
+            list, or the settings' `selected_tools` when the mapping has
+            none), so reuse never gives an agent more tools than the file did.
+            Never for type `application`. Absent: a new toolkit, as before.
         name: { type: string }
         description: { type: string }
         type: { type: string }
@@ -26515,6 +26788,14 @@ components:
           description: >
             With needs_connection, the settings keys (dotted paths) the
             import dropped, sorted.
+        reused:
+          type: boolean
+          description: >
+            Client contract 1.151. Present (true) when the entry is an
+            existing toolkit the import used (`use_existing_toolkit_id`), not
+            a new one. Its settings were not applied. `needs_connection` is
+            set on it only when that toolkit has no connection, and
+            `dropped_settings` is never set.
       description: >
         NOTE(W2): internal/api/v2/eliteacore/handler.go:2757. Credentials
         never import (internal/api/v2/eliteacore/import_carried.go,
@@ -47039,7 +47320,7 @@ paths:
             `agent.execute.adhoc.v1` start with no `participant_id` in a
             conversation that holds more than one agent (pick the agent, or
             name the model participant explicitly); or a refused skill pick: `project_skills_limit`
-            (more than five skills in the turn), `project_skills_too_large`
+            (more than five skills named in the message; pinned skills do not count), `project_skills_too_large`
             (more than 64 KiB of skill instructions) or
             `project_skill_name_conflict` (a picked skill shares its name with a
             different skill of the agent); or `unattended_grant_refused`
@@ -59617,6 +59898,16 @@ paths:
         each envelope always carries all three entity channels (:2907-2910).
         An entity with entity "skills" routes to the skill import, which had
         no branch of its own until issue #611 (:2444-2446).
+
+        Client contract 1.151. A toolkit entry may carry
+        `use_existing_toolkit_id`: the file's toolkit then is the existing
+        toolkit of the project, which checkToolkitImport offered. The server
+        checks again before it writes anything (the toolkit exists, has the
+        same type and name, the caller may see it and may edit it) and answers
+        409 `toolkit_reuse_unavailable` or `toolkit_reuse_forbidden`, never a
+        silent fallback. The existing toolkit row is never written. A reused
+        toolkit's `result.toolkits` entry has `reused: true`. An absent field
+        imports as before.
       tags: [applications]
       requestBody:
         required: true
@@ -59645,6 +59936,19 @@ paths:
                 $ref: '#/components/schemas/ImportWizardResponse'
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
+        '409':
+          description: >
+            A `use_existing_toolkit_id` cannot be honoured; nothing was
+            written (client contract 1.151).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ToolkitReuseRefusal'
+              example:
+                error: The toolkit chosen for "GitHub" is no longer available in this project
+                code: toolkit_reuse_unavailable
+                import_uuid: 6f1c1d52-3a0e-4b0b-9a64-0e7f0d1a2b33
+                toolkit_id: "5b0c6f3e-2f6a-4d2e-9b61-1d7c3a9e4f18"
         '422':
           description: >
             An agent entry fails the checks of the version save, its
@@ -59669,6 +59973,70 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
+  /elitea_core/toolkit_import_check/prompt_lib/{project_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+
+    post:
+      operationId: checkToolkitImport
+      summary: Ask which existing toolkits an import could use instead of creating new ones
+      description: |
+        Client contract 1.151. A read for the import preview: nothing is
+        written. Needs `models.applications.export_import.import`. The browser
+        sends, for each toolkit of the file, its type, name, the identifying
+        settings that are not secrets and the names of the tools the file
+        selects; never a secret. A match is a toolkit of the project with the
+        same type and the same name (exact), under the folder rule of
+        listToolkitInstances. The answer never returns the value of an
+        existing setting that the caller could not read otherwise:
+        `differences` names setting keys only. `can_use` needs the permission
+        that attaching a toolkit by hand needs
+        (`models.applications.application_relation.patch`) and visibility of
+        the toolkit; without it the import creates a new toolkit. A toolkit of
+        type `application` is never matched. Candidates are only rows that
+        existed before the import: two entries of one file never match each
+        other.
+      tags: [applications, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ToolkitImportCheckRequest'
+            example:
+              toolkits:
+                - import_uuid: 6f1c1d52-3a0e-4b0b-9a64-0e7f0d1a2b33
+                  name: GitHub
+                  type: github
+                  settings:
+                    repository: elitea-ng/elitea-platform
+                  tools: [get_issue, create_pull_request]
+      responses:
+        '200':
+          description: The existing toolkits of each file toolkit, possibly none
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ToolkitImportCheckResponse'
+              example:
+                results:
+                  - import_uuid: 6f1c1d52-3a0e-4b0b-9a64-0e7f0d1a2b33
+                    matches:
+                      - id: "5b0c6f3e-2f6a-4d2e-9b61-1d7c3a9e4f18"
+                        name: GitHub
+                        type: github
+                        created_at: "2026-11-30T12:00:00Z"
+                        connected: true
+                        differences: [repository]
+                        missing_tools: [create_pull_request]
+                        can_use: true
+        '400': { $ref: '#/components/responses/400' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
+
   /elitea_core/team_import/prompt_lib/{project_id}:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
@@ -59683,6 +60051,10 @@ paths:
         (ADR-0050 decision 8); any failure keeps nothing. Each member is
         pinned to the first version of its agent. Gated by
         `models.applications.export_import.import` AND `models.teams.create`.
+        Since client contract 1.151 a toolkit entry may carry
+        `use_existing_toolkit_id`, as importWizard documents; a choice that
+        cannot be honoured answers 409 with code `toolkit_reuse_unavailable`
+        or `toolkit_reuse_forbidden` and nothing is created.
       tags: [applications]
       requestBody:
         required: true
@@ -59701,7 +60073,7 @@ paths:
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
         '409':
-          description: An agent name or the team name is taken in the project; nothing was created
+          description: An agent name or the team name is taken in the project, or a toolkit chosen for reuse is unavailable (`toolkit_reuse_unavailable`, `toolkit_reuse_forbidden`); nothing was created
           content:
             application/json:
               schema:
@@ -65348,7 +65720,7 @@ paths:
 
     post:
       operationId: importSkill
-      summary: Import a skill from a Markdown file (always as a new `base` version)
+      summary: Import a skill from a Markdown file, a skill package or a plugin archive
       description: |
         NOTE: internal/api/v2/skills/handler.go Import. The server also
         accepts a JSON {content, filename} body (readImportPayload's second
@@ -65358,8 +65730,31 @@ paths:
         uploadCurrentSocialAvatar, etc. — a requestBody with both multipart
         and application/json makes orval generate ImportSkillBodyOne/Two
         model names that do not match the files its own model-file-splitter
-        writes). Only .md is accepted. A duplicate skill name reuses the
-        existing skill and returns a `notice` field instead of erroring.
+        writes). Accepted files are `.md`, `.zip` and `.skill` (a single
+        skill package or a Claude plugin archive that holds several skills).
+
+        Client contract 1.151. What happens when a skill of the same name
+        exists (compared as `lower(trim(name))`, over the skills the caller
+        may see) depends on `on_conflict`. Absent, nothing changed: a single
+        `.md` file answers 200 with a `notice` and the existing skill, and an
+        archive creates its skills. `ask` answers 409 `skill_name_exists`
+        with the matches before anything is written. `duplicate` creates the
+        skill under the first free name `name-2`, `name-3`, ... (a name that
+        a skill the caller cannot see holds is skipped without a word); the
+        name is clipped to 128 characters with its suffix, and the stored
+        frontmatter name follows. `replace` overwrites the skill named by
+        `target_id` in place, in one transaction: the old `base` is saved as a
+        named version `before-import-YYYYMMDD-HHMMSS` (UTC) first, the skill
+        keeps its id, its icon and its stored name, and a skill that came from
+        another project stays untrusted until a person trusts it. `replace`
+        needs `models.applications.skills.create` and
+        `models.applications.skills.update`, and `expected_base`: the state the
+        person saw. An archive that replaces several skills sends the state of
+        each of the others in `expected_bases`, so every skill it overwrites
+        is protected against a change made after the check. One choice covers
+        every skill of an archive that collides; its other skills are
+        created; all or nothing. An archive with several skills of one name cannot be
+        replaced (409 `skill_replace_ambiguous`): offer `duplicate`.
       tags: [skills, client]
       parameters:
         - $ref: '#/components/parameters/XClientVersion'
@@ -65368,26 +65763,163 @@ paths:
         content:
           multipart/form-data:
             schema:
-              type: object
-              properties:
-                file: { type: string, format: binary }
+              $ref: '#/components/schemas/SkillImportRequest'
       responses:
         '200':
-          description: Reused an existing skill of the same name
+          description: >
+            Reused an existing skill of the same name (no `on_conflict`, one
+            `.md` file; `notice` says so), or replaced the skill named by
+            `target_id` (`outcome` is `replaced`). An archive that replaced a
+            skill answers 200 too.
           content:
             application/json:
               schema:
-                allOf:
-                  - $ref: '#/components/schemas/Skill'
-                  - type: object
-                    properties:
-                      notice: { type: string }
+                $ref: '#/components/schemas/SkillImportAnswer'
+              examples:
+                replaced:
+                  summary: A skill replaced in place
+                  value:
+                    id: "3f2a9c1e-7b54-4e08-a1d3-6c9e0b7d5a42"
+                    project_id: "0acf31b0-f480-4d3a-bf3e-0d86c54029af"
+                    name: Code Review
+                    description: Reviews a change for correctness.
+                    type: skill
+                    is_default: false
+                    created_at: "2026-12-01T10:00:00Z"
+                    updated_at: "2026-12-23T09:30:00Z"
+                    outcome: replaced
+                    saved_version_name: before-import-20261223-093000
+                reused:
+                  summary: No on_conflict, one .md file, the name exists
+                  value:
+                    id: "3f2a9c1e-7b54-4e08-a1d3-6c9e0b7d5a42"
+                    project_id: "0acf31b0-f480-4d3a-bf3e-0d86c54029af"
+                    name: Code Review
+                    description: Reviews a change for correctness.
+                    type: skill
+                    is_default: false
+                    created_at: "2026-12-01T10:00:00Z"
+                    updated_at: "2026-12-01T10:00:00Z"
+                    notice: 'A skill named "Code Review" already exists; reusing it.'
         '201':
-          description: Imported skill
+          description: >
+            Imported skill, or the skills of an archive (`skills`). A
+            `duplicate` answers here with the final name.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Skill'
+                $ref: '#/components/schemas/SkillImportAnswer'
+              examples:
+                duplicated:
+                  summary: A duplicate created under the first free name
+                  value:
+                    id: "8d41e6b2-0c7f-4a95-b3e8-2f1a6d9c7043"
+                    project_id: "0acf31b0-f480-4d3a-bf3e-0d86c54029af"
+                    name: Code Review-2
+                    description: Reviews a change for correctness.
+                    type: skill
+                    is_default: false
+                    created_at: "2026-12-23T09:31:00Z"
+                    updated_at: "2026-12-23T09:31:00Z"
+                    outcome: duplicated
+        '400': { $ref: '#/components/responses/400' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '409':
+          description: >
+            The import was not written. `skill_name_exists`: `on_conflict=ask`
+            and a skill of that name exists. `skill_target_changed`: the
+            `replace` target is hidden, gone, renamed or changed since
+            `expected_base`; `matches` holds the fresh state.
+            `skill_base_not_draft`: the target's `base` version is not a
+            draft. `skill_replace_ambiguous`: the archive holds several skills
+            of one name and `replace` was asked. A caller who may create
+            skills but not list them gets the same `code` and `error` and no
+            `matches` or `suggested_names`: the answer names no skill, so it
+            cannot be used to list them.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillImportConflict'
+              example:
+                error: A skill named "Code Review" already exists
+                code: skill_name_exists
+                matches:
+                  - name: Code Review
+                    existing_name: Code Review
+                    id: "3f2a9c1e-7b54-4e08-a1d3-6c9e0b7d5a42"
+                    created_at: "2026-12-01T10:00:00Z"
+                    exact: true
+                    package_file_count: 3
+                    base_version_id: "a1e5d7c3-9b02-4c48-8f6e-3d0a7b2c1420"
+                    base_state: "420.1766482200"
+                    can_replace: true
+                suggested_names:
+                  - name: Code Review
+                    suggested_name: Code Review-2
+        '413':
+          description: The upload is over the 32 MiB limit.
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
+
+  /elitea_core/skill_name_check/prompt_lib/{project_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+
+    post:
+      operationId: checkSkillNames
+      summary: Ask which skills of the project already carry these names
+      description: |
+        Client contract 1.151. A read for the import dialog: nothing is
+        written. Needs `models.applications.skills.create`, as the import
+        does. A name matches a skill when `lower(trim(name))` is equal, over
+        the skills the caller may see under the same folder rule as getSkill
+        and listSkills: a hidden skill is never reported, counted or hinted
+        at. Every match is listed; a name without a match has no entry.
+        `can_replace` is false without `models.applications.skills.update` or
+        when the skill's `base` version is not a draft (publishing adds a
+        named version and leaves `base` a draft).
+      tags: [skills, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SkillNameCheckRequest'
+            example:
+              names: [Code Review, Release Notes]
+      responses:
+        '200':
+          description: The matches, possibly none
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillNameCheckResponse'
+              example:
+                matches:
+                  - name: Code Review
+                    existing_name: code review
+                    id: "3f2a9c1e-7b54-4e08-a1d3-6c9e0b7d5a42"
+                    created_at: "2026-12-01T10:00:00Z"
+                    exact: false
+                    package_file_count: 3
+                    base_version_id: "a1e5d7c3-9b02-4c48-8f6e-3d0a7b2c1420"
+                    base_state: "420.1766482200"
+                    can_replace: true
+                  - name: Code Review
+                    existing_name: Code Review
+                    id: "c7a95e04-1b3d-4f62-8e0a-9d2b5c6f1057"
+                    created_at: "2026-12-10T08:15:00Z"
+                    exact: true
+                    package_file_count: 0
+                    base_version_id: "e9b3f1a7-4d68-4c20-b5a1-7e3c9d0f2570"
+                    base_state: "570.1766482200"
+                    can_replace: false
+                    blocked_reason: base_not_draft
+                suggested_names:
+                  - name: Code Review
+                    suggested_name: Code Review-2
         '400': { $ref: '#/components/responses/400' }
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }

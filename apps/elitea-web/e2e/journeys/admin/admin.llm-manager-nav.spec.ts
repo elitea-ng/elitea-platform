@@ -2,7 +2,7 @@
  * Journey: a person whose only administration role is `llm_manager` uses the
  * existing console through its navigation (ADR-0059 R0.16, issue 2591).
  *
- * Until R0.16 the navigation showed Configuration and LLM Governance only to
+ * Until R0.16 the navigation showed Configuration and Model limits and rules only to
  * a holder of the legacy `runtime.plugins` and `configuration.governance`, so
  * an LLM manager saw Budgets and Projects and had to type every other URL.
  * Here the person opens `/admin/app/`, reaches Providers and models by

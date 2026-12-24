@@ -36,6 +36,10 @@ interface ImportDialogFlowOptions {
   /** Resolves with the server's answer, whose toolkits the follow-ups name. */
   readonly onImport: (request: ImportRequest) => Promise<ImportOutcome | void>;
   readonly onClose: () => void;
+  /** Writes the person's toolkit choices into the document (#4509); absent leaves it as read. */
+  readonly applyChoices?: ((document: EntityExportDocument) => EntityExportDocument) | undefined;
+  /** The server refused to reuse a toolkit: its import uuid, so the preview falls back to a new one. */
+  readonly onReuseRefused?: ((importUuid: string) => void) | undefined;
 }
 
 export interface ImportDialogFlow {
@@ -46,7 +50,7 @@ export interface ImportDialogFlow {
 }
 
 /** The Import dialog's write: the refusal or the follow-ups it leaves, and closing (never mid-import). */
-export function useImportDialogFlow({ pending, converted, isImporting, onImport, onClose }: ImportDialogFlowOptions): ImportDialogFlow {
+export function useImportDialogFlow({ pending, converted, isImporting, onImport, onClose, applyChoices, onReuseRefused }: ImportDialogFlowOptions): ImportDialogFlow {
   const [refusal, setRefusal] = useState<ImportRefusal>();
   const [done, setDone] = useState<Done>();
 
@@ -62,10 +66,13 @@ export function useImportDialogFlow({ pending, converted, isImporting, onImport,
     if (pending === undefined || converted === undefined || isImporting || converted.blocked) return;
     setRefusal(undefined);
     try {
-      const outcome = await onImport({ document: converted.document, team: pending.team, avatars: pending.avatars });
+      const document = applyChoices?.(converted.document) ?? converted.document;
+      const outcome = await onImport({ document, team: pending.team, avatars: pending.avatars });
       setDone({ names: converted.summary.names, followUps: importFollowUps(converted.document, outcome?.result) });
     } catch (cause) {
-      setRefusal(refusalOf(cause));
+      const refused = refusalOf(cause);
+      setRefusal(refused);
+      if (refused.importUuid !== undefined) onReuseRefused?.(refused.importUuid);
     }
   };
 

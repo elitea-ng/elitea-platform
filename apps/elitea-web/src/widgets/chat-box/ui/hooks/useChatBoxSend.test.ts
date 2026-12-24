@@ -368,6 +368,10 @@ describe('buildRegenerateBody', () => {
     modelName: 'gpt-4o',
   };
 
+  it('builds nothing for a project that is not a whole number', () => {
+    expect(buildRegenerateBody({ ...commonRegeneration, projectId: 'abc', isApplicationTurn: false, participantId: undefined })).toBeUndefined();
+  });
+
   it('builds the current ad-hoc route body with a fresh generation', () => {
     const body = buildRegenerateBody({
       ...commonRegeneration,

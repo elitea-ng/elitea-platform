@@ -36,6 +36,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use arc_swap::ArcSwap;
 use async_trait::async_trait;
+use elitea_object_ids::{ProjectId, ToolkitId};
 use elitea_trace_grpc::TraceClient;
 use moka::future::Cache;
 use sha2::{Digest as _, Sha256};
@@ -81,14 +82,14 @@ pub struct MemoryBinding {
     /// `user:<id>` or `project`.
     pub owner: String,
     /// The memory toolkit.
-    pub toolkit_id: i64,
+    pub toolkit_id: ToolkitId,
 }
 
 /// A verified token.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TokenGrant {
     /// The project the token is bound to.
-    pub project_id: i64,
+    pub project_id: ProjectId,
     /// The token owner, as elitea-main names it.
     pub principal: String,
     /// What minted the token.
@@ -113,7 +114,7 @@ pub struct TokenGrant {
     /// toolkits). A memory request naming any other toolkit id is refused, so
     /// a token cannot reach the memory store of a toolkit its run was not
     /// given. Empty for a callback token.
-    pub memory_toolkit_ids: Vec<i64>,
+    pub memory_toolkit_ids: Vec<ToolkitId>,
     /// Set when elitea-main established that the token's execution is bound
     /// to no conversation (an index ingest, a direct toolkit call). Only then
     /// is the shared-write question skipped; the default (false) asks.
@@ -245,10 +246,10 @@ impl Caller {
     ///
     /// # Errors
     /// As above.
-    pub fn project(&self, requested: i64) -> Result<i64, Status> {
+    pub fn project(&self, requested: i64) -> Result<ProjectId, Status> {
         match self {
             Self::Token(grant) => {
-                if requested == 0 || requested == grant.project_id {
+                if requested == 0 || requested == grant.project_id.as_i64() {
                     Ok(grant.project_id)
                 } else {
                     Err(Status::permission_denied(
@@ -258,7 +259,7 @@ impl Caller {
             }
             Self::Admin(_) => {
                 if requested > 0 {
-                    Ok(requested)
+                    Ok(ProjectId::from_i64(requested))
                 } else {
                     Err(Status::invalid_argument(
                         "an administrator request must name project_id",
@@ -392,7 +393,10 @@ impl Caller {
         // from the run's own project, so this also binds the toolkit to the
         // token's project (the point's project_id and the scope of every
         // operation are the token's).
-        if !grant.memory_toolkit_ids.contains(&toolkit_id) {
+        if !grant
+            .memory_toolkit_ids
+            .contains(&ToolkitId::from_i64(toolkit_id))
+        {
             return Err(Status::permission_denied(
                 "memory.toolkit_not_in_run: this run was not given that memory toolkit",
             ));
@@ -425,7 +429,10 @@ impl Caller {
                 ));
             }
         };
-        Ok(Some(MemoryBinding { owner, toolkit_id }))
+        Ok(Some(MemoryBinding {
+            owner,
+            toolkit_id: ToolkitId::from_i64(toolkit_id),
+        }))
     }
 
     /// Refuses a token caller: the operation is for administrators.
@@ -676,7 +683,7 @@ pub fn grant_from_response(response: &pb::IntrospectTokenResponse, now: i64) -> 
         return None;
     }
     Some(TokenGrant {
-        project_id: response.project_id,
+        project_id: ProjectId::from_i64(response.project_id),
         principal: response.principal.clone(),
         kind,
         expires_at_unix: response.expires_at_unix,
@@ -694,6 +701,7 @@ pub fn grant_from_response(response: &pb::IntrospectTokenResponse, now: i64) -> 
                 .iter()
                 .copied()
                 .filter(|id| *id > 0)
+                .map(ToolkitId::from_i64)
                 .collect()
         } else {
             Vec::new()
@@ -1073,14 +1081,14 @@ mod tests {
 
     fn grant(project_id: i64, expires_at_unix: i64) -> TokenGrant {
         TokenGrant {
-            project_id,
+            project_id: ProjectId::from_i64(project_id),
             principal: "user:1".to_owned(),
             kind: pb::TokenKind::EngineCallback,
             expires_at_unix,
             sources: vec![pb::Source::Deepwiki],
             personal_memory_allowed: false,
             project_memory_write_refused: false,
-            memory_toolkit_ids: vec![5, 9],
+            memory_toolkit_ids: vec![ToolkitId::from_i64(5), ToolkitId::from_i64(9)],
             conversation_unbound: false,
         }
     }
@@ -1784,15 +1792,15 @@ mod tests {
     #[test]
     fn a_token_caller_cannot_name_another_project() {
         let caller = Caller::Token(grant(7, i64::MAX));
-        assert_eq!(caller.project(0).expect("own"), 7);
-        assert_eq!(caller.project(7).expect("own"), 7);
+        assert_eq!(caller.project(0).expect("own"), ProjectId::from_i64(7));
+        assert_eq!(caller.project(7).expect("own"), ProjectId::from_i64(7));
         assert_eq!(
             caller.project(8).expect_err("other").code(),
             tonic::Code::PermissionDenied
         );
         assert!(caller.require_admin().is_err());
         let admin = Caller::Admin("dns:elitea-main".to_owned());
-        assert_eq!(admin.project(8).expect("named"), 8);
+        assert_eq!(admin.project(8).expect("named"), ProjectId::from_i64(8));
         assert!(admin.project(0).is_err());
         assert!(admin.require_token().is_err());
     }
@@ -1859,14 +1867,14 @@ mod tests {
 
     fn memory_grant(principal: &str, kind: pb::TokenKind, personal: bool) -> TokenGrant {
         TokenGrant {
-            project_id: 7,
+            project_id: ProjectId::from_i64(7),
             principal: principal.to_owned(),
             kind,
             expires_at_unix: i64::MAX,
             sources: vec![pb::Source::Memory],
             personal_memory_allowed: personal,
             project_memory_write_refused: false,
-            memory_toolkit_ids: vec![5, 9],
+            memory_toolkit_ids: vec![ToolkitId::from_i64(5), ToolkitId::from_i64(9)],
             conversation_unbound: false,
         }
     }
@@ -1998,7 +2006,7 @@ mod tests {
             .memory_binding(MEMORY, PROJECT, 9, false)
             .expect("binding")
             .expect("some");
-        assert_eq!(binding.toolkit_id, 9);
+        assert_eq!(binding.toolkit_id, ToolkitId::from_i64(9));
         assert_eq!(binding.owner, "project");
         for toolkit in [0, -1] {
             assert_eq!(
@@ -2085,13 +2093,13 @@ mod tests {
             grant_from_response(&answer(pb::TokenKind::WorkerClaim), 1_000)
                 .expect("claim")
                 .memory_toolkit_ids,
-            vec![3, 8]
+            vec![ToolkitId::from_i64(3), ToolkitId::from_i64(8)]
         );
         assert_eq!(
             grant_from_response(&answer(pb::TokenKind::EngineCallback), 1_000)
                 .expect("callback")
                 .memory_toolkit_ids,
-            [] as [i64; 0]
+            [] as [ToolkitId; 0]
         );
     }
 

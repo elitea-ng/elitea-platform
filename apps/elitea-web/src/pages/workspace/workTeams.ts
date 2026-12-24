@@ -11,7 +11,7 @@
 import { FLOOR_POLICY } from '@elitea/client-core/conversation';
 
 import type { AgentTeam, Application } from '@/shared/api/generated/model';
-import type { AgentId, ProjectId, TeamId, VersionId } from '@elitea/client-core/ids';
+import { sameId, type AgentId, type ProjectId, type TeamId, type VersionId } from '@elitea/client-core/ids';
 
 /** One member of a team thread, on the version the team pinned. */
 interface WorkTeamMember {
@@ -46,7 +46,7 @@ export function teamChoice(team: AgentTeam, projectId: ProjectId, agents: readon
   const members = team.members;
   if (members.length === 0) return { id: team.id, name: team.name, unavailable: 'no_members' };
   const known = new Set(agents.map((agent) => agent.id));
-  if (members.some((member) => member.project_id !== projectId)) return { id: team.id, name: team.name, unavailable: 'other_project' };
+  if (members.some((member) => !sameId(member.project_id, projectId))) return { id: team.id, name: team.name, unavailable: 'other_project' };
   // An agent of this project the picker's list does not hold (gone, or past the list's first page): it cannot be told
   // apart from a pipeline, nor picked.
   if (members.some((member) => !known.has(member.application_id))) return { id: team.id, name: team.name, unavailable: 'not_listed' };

@@ -100,19 +100,21 @@ export function selectAttachedSkills(envelope: unknown): readonly AgentSkill[] {
 
 /** One version of a skill, as the skill's detail lists it. */
 export interface SkillVersionOption {
-  readonly id: string;
+  readonly id: VersionId;
   readonly name: string;
 }
 
 /** The versions a skill has, for the attached card's version list. */
 export async function fetchSkillVersions(projectId: string, skillId: SkillId): Promise<readonly SkillVersionOption[]> {
-  // The server writes a version's id as a string; the attached row's version id is a number.
+  // The server writes a version's id as a string; the attached row's version id has one form.
   const envelope = await eliteaFetch<
     Envelope<{ readonly versions?: readonly { readonly id: string; readonly name: string }[] }>
   >(`/elitea_core/skill/prompt_lib/${projectId}/${String(skillId)}`, { method: 'GET' });
   return (envelope.data.versions ?? [])
-    .map((version) => ({ id: version.id, name: version.name }))
-    .filter((version) => Number.isFinite(version.id));
+    .flatMap((version) => {
+      const id = parseObjectId(version.id);
+      return id === null ? [] : [{ id, name: version.name }];
+    });
 }
 
 /**

@@ -10,7 +10,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { advice, areaOf, BLOCKING, compare, isObjectID, languageOf, LIST_PATH, listedColumns, render, scan, scanTsParse } from './check-numeric-ids.mjs';
+import { advice, areaOf, BLOCKING, CLOSED, CLOSED_RUST, closedUses, EXCEPTIONS, compare, portLines, isObjectID, languageOf, LIST_PATH, listedColumns, render, scan, scanTsParse } from './check-numeric-ids.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./check-numeric-ids.mjs', import.meta.url));
 const ROOT = path.resolve(path.dirname(SCRIPT), '../..');
@@ -25,6 +25,7 @@ const LISTED = listedColumns(JSON.stringify([
   { scope: 'project', table: 'widgets', column: 'settings', path: '$.toolkit_id' },
 ]));
 
+const ROOT_OF_REPO = (git) => git('rev-parse', '--show-toplevel').toString().trim();
 const names = (file, text) => scan(file, text, LISTED).map((use) => use.name);
 const grows = (file, base, head) => compare([{ file, base, head }], LISTED).map((group) => group.kind);
 
@@ -117,6 +118,11 @@ test('id types, text ids and ids of other objects pass', () => {
   assert.deepEqual(names(OPENAPI, '        project_id:\n          type: string\n        size:\n          type: integer\n'), []);
 });
 
+test('the name of a qualified id type in a parameter list is not a parameter name', () => {
+  assert.deepEqual(names(GO, 'package a\n\nfunc f(projectID objectids.ProjectID, actorUserID int64) {}\n'), []);
+  assert.deepEqual(names(GO, 'package a\n\nfunc f(a objectids.ProjectID, toolkitID int64) {}\n'), ['toolkitID']);
+});
+
 test('a renamed variable in a destructuring pattern is not a type', () => {
   const file = 'apps/elitea-web/src/a.ts';
   assert.deepEqual(names(file, 'const { conversation_id: number, name } = value as { readonly conversation_id?: unknown };\n'), []);
@@ -187,6 +193,119 @@ test('every kind has advice', () => {
   }
 });
 
+test('a new integer id in a closed handler package is refused, and so is an old one', () => {
+  const dir = 'services/elitea-main/internal/api/v2/closedpkg';
+  const closed = [dir];
+  const files = ['package closedpkg\n\nfunc ok(projectID objectids.ProjectID) {}\n', 'package closedpkg\n\nfunc old(conversationID int64) {}\n'];
+  withRepository(({ git, write }) => {
+    write(`${dir}/a.go`, files[0]);
+    git('add', '-A');
+    git('commit', '-qm', 'typed', '--no-verify');
+    assert.deepEqual(closedUses(ROOT_OF_REPO(git), 'HEAD', closed, EXCEPTIONS, []), { groups: [], missing: [] });
+    // The old line is not in the change of this commit: the baseline is empty, not the base commit.
+    write(`${dir}/b.go`, files[1]);
+    git('add', '-A');
+    git('commit', '-qm', 'plain', '--no-verify');
+    const { groups } = closedUses(ROOT_OF_REPO(git), 'HEAD', closed, EXCEPTIONS, []);
+    assert.equal(groups.length, 1);
+    assert.equal(groups[0].added[0].name, 'conversationID');
+    assert.match(render(groups), /closed package/);
+    write(`${dir}/b.go`, 'package closedpkg\n');
+    git('commit', '-qam', 'typed again', '--no-verify');
+    assert.deepEqual(closedUses(ROOT_OF_REPO(git), 'HEAD', closed, EXCEPTIONS, []).groups, []);
+  });
+});
+
+test('a named exception allows exactly its line and no other name in its file', () => {
+  const entry = { file: 'services/elitea-main/internal/x/changes.go', name: 'entityID', reason: 'a kind column names it', issue: '#4466' };
+  const dir = entry.file.slice(0, entry.file.lastIndexOf('/'));
+  for (const each of EXCEPTIONS) assert.ok(each.reason && /^#\d+$/.test(each.issue) && each.name && each.file);
+  withRepository(({ git, write }) => {
+    write(entry.file, `package p\n\nfunc f() {\n\tvar ${entry.name} int64\n}\n`);
+    git('add', '-A');
+    git('commit', '-qm', 'excepted');
+    assert.deepEqual(closedUses(ROOT_OF_REPO(git), 'HEAD', [dir], [entry], []).groups, []);
+    write(entry.file, `package p\n\nfunc f() {\n\tvar ${entry.name} int64\n\tvar versionID int64\n}\n`);
+    git('commit', '-qam', 'second');
+    const { groups } = closedUses(ROOT_OF_REPO(git), 'HEAD', [dir], [entry], []);
+    assert.equal(groups.length, 1);
+    assert.equal(groups[0].added[0].name, 'versionID');
+  });
+});
+
+test('a closed package that is gone is reported and a subpackage is not part of it', () => {
+  withRepository(({ git, write }) => {
+    write('services/elitea-main/internal/x/sub/a.go', 'package sub\n\nfunc f(projectID int64) {}\n');
+    git('add', '-A');
+    git('commit', '-qm', 'sub', '--no-verify');
+    const root = ROOT_OF_REPO(git);
+    assert.deepEqual(closedUses(root, 'HEAD', ['services/elitea-main/internal/x'], EXCEPTIONS, []).missing, ['services/elitea-main/internal/x']);
+    assert.deepEqual(closedUses(root, 'HEAD', ['services/elitea-main/internal/x/sub'], EXCEPTIONS, []).groups.length, 1);
+  });
+});
+
+test('the command exits 1 for a closed package even when the pull request did not touch the line', () => {
+  withRepository(({ git, write, run }) => {
+    const dir = CLOSED[0];
+    write(`${dir}/handler.go`, 'package x\n\nfunc f(conversationID int64) {}\n');
+    git('add', '-A');
+    git('commit', '-qm', 'reopened', '--no-verify');
+    write('services/elitea-main/internal/b/b.go', 'package b\n');
+    git('add', '-A');
+    git('commit', '-qm', 'another file', '--no-verify');
+    const result = run();
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /^::error file=.*handler\.go,line=3::/m);
+  });
+});
+
+test('an interface of a closed package is a port and is not read, but a struct next to it is', () => {
+  const text = 'package a\n\ntype Store interface {\n\tGet(ctx context.Context, projectID int64) error\n\tList(\n\t\ttoolkitID int64,\n\t) error\n}\n\ntype Row struct {\n\tProjectID int64\n}\n\nfunc f(skillID int64) {}\n';
+  assert.deepEqual([...portLines(text)], [4, 5, 6, 7, 8]);
+  const lines = scan(GO, text).map((use) => use.line).filter((line) => !portLines(text).has(line));
+  assert.deepEqual(lines, [11, 14]);
+});
+
+test('a plain id in a closed Rust crate is refused anywhere below it, and a crate that is gone is reported', () => {
+  const dir = 'libs/rust/closedcrate';
+  withRepository(({ git, write }) => {
+    const root = ROOT_OF_REPO(git);
+    write(`${dir}/src/lib.rs`, 'pub fn ok(project_id: ProjectId) {}\n');
+    write(`${dir}/src/deep/mod.rs`, 'pub fn old(toolkit_id: i64) {}\n');
+    git('add', '-A');
+    git('commit', '-qm', 'crate', '--no-verify');
+    const { groups, missing } = closedUses(root, 'HEAD', [], EXCEPTIONS, [dir]);
+    assert.deepEqual(missing, []);
+    assert.equal(groups.length, 1);
+    assert.equal(groups[0].kind, 'rust');
+    assert.equal(groups[0].added[0].file, `${dir}/src/deep/mod.rs`);
+    assert.deepEqual(closedUses(root, 'HEAD', [], EXCEPTIONS, ['libs/rust/gone']).missing, ['libs/rust/gone']);
+  });
+});
+
+test('the command exits 1 for a closed Rust crate, and the kind of Rust is blocking', () => {
+  assert.equal(BLOCKING.rust, true);
+  withRepository(({ git, write, run }) => {
+    const dir = CLOSED_RUST[0];
+    write(`${dir}/src/lib.rs`, 'pub fn f(conversation_id: u64) {}\n');
+    git('add', '-A');
+    git('commit', '-qm', 'reopened', '--no-verify');
+    write('services/elitea-main/internal/b/b.go', 'package b\n');
+    git('add', '-A');
+    git('commit', '-qm', 'another file', '--no-verify');
+    const result = run();
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /^::error file=.*lib\.rs,line=1::/m);
+  });
+});
+
+test('the closed packages exist in the tree', () => {
+  assert.ok(CLOSED.length > 0 && CLOSED_RUST.length > 0);
+  const { groups, missing } = closedUses(ROOT, 'HEAD');
+  assert.deepEqual(missing, []);
+  assert.deepEqual(groups, []);
+});
+
 /** withRepository gives a throwaway repository with one base commit. */
 function withRepository(body) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'numeric-ids-'));
@@ -200,6 +319,8 @@ function withRepository(body) {
     git('init', '-q', '-b', 'main');
     write(LIST_PATH, '[]\n');
     write(GO, 'package a\n');
+    for (const dir of CLOSED) write(`${dir}/handler.go`, 'package closed\n');
+    for (const dir of CLOSED_RUST) write(`${dir}/src/lib.rs`, '// closed\n');
     git('add', '-A');
     git('commit', '-qm', 'base', '--no-verify');
     // Without a parent commit nothing can be compared, and that must not pass.

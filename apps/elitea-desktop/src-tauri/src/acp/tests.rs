@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
+use elitea_object_ids::{ApplicationId, ProjectId};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -263,8 +264,8 @@ fn defaults_come_from_the_environment_and_are_checked() {
             ("ELITEA_AGENT_ID", " 5 ")
         ])),
         Ok(Defaults {
-            project_id: Some(3),
-            application_id: Some(5),
+            project_id: Some(ProjectId::from_i64(3)),
+            application_id: Some(ApplicationId::from_i64(5)),
             version_id: None
         })
     );
@@ -632,8 +633,8 @@ async fn acp(server: MockServer, policy: Value) -> Acp {
             )),
             router,
             defaults: Defaults {
-                project_id: Some(1),
-                application_id: Some(5),
+                project_id: Some(ProjectId::from_i64(1)),
+                application_id: Some(ApplicationId::from_i64(5)),
                 version_id: None,
             },
             app_dirs,

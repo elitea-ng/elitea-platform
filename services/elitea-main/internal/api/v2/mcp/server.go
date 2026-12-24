@@ -435,6 +435,14 @@ func (h *Handler) callInternalSkillTool(
 	if h.internalSkills == nil {
 		return errorResult("this deployment cannot execute internal skill tools; nothing was executed")
 	}
+	if target.internalSkillOperation == internalDeleteSkillFile {
+		if user, ok := auth.UserFromContext(r.Context()); ok && user.CredentialKind == auth.CredentialKindRun {
+			return errorResult("internal run tokens cannot call delete_elitea_core_skill_file directly; use builder_propose with delete_files and user confirmation")
+		}
+		if _, isOBO := InternalOBOClaimsFromContext(r.Context()); isOBO {
+			return errorResult("internal OBO tokens cannot call delete_elitea_core_skill_file directly; use builder_propose with delete_files and user confirmation")
+		}
+	}
 	return h.callInternalTool(r, projectID, target, arguments, "skill", func(actorID int64) (internalApplicationExecution, error) {
 		return h.internalSkills.Execute(
 			r.Context(), projectID, actorID, target.internalSkillOperation, arguments,

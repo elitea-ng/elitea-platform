@@ -247,6 +247,8 @@ pub(in crate::toolkits) struct QtestCall<'a> {
     pub(super) query: Vec<(&'static str, String)>,
     pub(super) body: Option<Value>,
     pub(super) effect: bool,
+    /// The project the request is sent to; the toolkit's own when none.
+    pub(super) project: Option<u64>,
 }
 
 impl<'a> QtestCall<'a> {
@@ -257,7 +259,14 @@ impl<'a> QtestCall<'a> {
             query: Vec::new(),
             body: None,
             effect: false,
+            project: None,
         }
+    }
+
+    /// Send the request to `project` unless it already names one.
+    pub(super) fn in_project(mut self, project: u64) -> Self {
+        self.project.get_or_insert(project);
+        self
     }
 
     pub(super) fn query(mut self, name: &'static str, value: impl Into<String>) -> Self {
@@ -274,6 +283,7 @@ impl<'a> QtestCall<'a> {
             query: Vec::new(),
             body: Some(body),
             effect,
+            project: None,
         }
     }
 }
@@ -287,8 +297,10 @@ pub(in crate::toolkits) trait QtestApi: Send + Sync {
     /// `POST {path}` of one file as the raw request body (qTest's
     /// `blob-handles`), with `File-Name` and `Content-Type` headers. The body
     /// of a success is returned. An effect: never retried.
+    /// `project` is the project the file goes to; the toolkit's own when none.
     async fn upload(
         &self,
+        project: Option<u64>,
         path: &str,
         file_name: &str,
         content_type: &str,
@@ -354,7 +366,7 @@ impl QtestApi for QtestClient {
         let mut url = Url::parse(&format!(
             "{}/api/v3/projects/{}/{}",
             self.config.base_url(),
-            self.config.project_id(),
+            call.project.unwrap_or_else(|| self.config.project_id()),
             call.path
         ))
         .map_err(|_| invalid_configuration())?;
@@ -389,6 +401,7 @@ impl QtestApi for QtestClient {
 
     async fn upload(
         &self,
+        project: Option<u64>,
         path: &str,
         file_name: &str,
         content_type: &str,
@@ -408,7 +421,7 @@ impl QtestApi for QtestClient {
         let url = Url::parse(&format!(
             "{}/api/v3/projects/{}/{path}",
             self.config.base_url(),
-            self.config.project_id(),
+            project.unwrap_or_else(|| self.config.project_id()),
         ))
         .map_err(|_| invalid_configuration())?;
         let mut request = Request::new(Method::POST, url);

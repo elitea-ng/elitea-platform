@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import type { SkillListPage, SkillRecord } from './types';
+import type { SkillImportRequest, SkillListPage, SkillRecord } from './types';
 import {
   createSkill,
   createSkillVersion,
@@ -142,7 +142,7 @@ export function useSkillMutations(projectId: string | undefined) {
       mutationFn: (description: string) => generateSkillDraft(projectId ?? '', description),
     }),
     importFile: useMutation({
-      mutationFn: (file: File) => importSkill(projectId ?? '', file),
+      mutationFn: (request: SkillImportRequest) => importSkill(projectId ?? '', request),
       onSuccess: invalidate,
     }),
   };

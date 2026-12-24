@@ -90,13 +90,10 @@ impl BitbucketToolkitConfig {
         if username.contains(':') {
             return Err(invalid_configuration());
         }
-        let project = required_text(settings, "project", MAX_IDENTITY_BYTES)?.trim();
-        let repository = required_text(settings, "repository", MAX_IDENTITY_BYTES)?.trim();
-        for value in [project, repository] {
-            if value.contains('/') || matches!(value, "." | "..") {
-                return Err(invalid_configuration());
-            }
-        }
+        // Either may be left out: a call then names its own repository
+        // (the SDK's `NO_REPOSITORY_MESSAGE` answers one that names none).
+        let project = optional_segment(settings, "project")?;
+        let repository = optional_segment(settings, "repository")?;
         let branch = match settings.get("branch") {
             None | Some(Value::Null) => "main",
             Some(Value::String(value)) if value.trim().is_empty() => "main",
@@ -183,10 +180,19 @@ impl BitbucketToolkitConfig {
         &self.password
     }
 
+    /// The configured project key or workspace; empty when none is set.
     pub fn project(&self) -> &str {
         &self.project
     }
 
+    /// Both the project and the repository are configured: a call that names
+    /// none acts on them.
+    #[must_use]
+    pub fn has_repository(&self) -> bool {
+        !self.project.is_empty() && !self.repository.is_empty()
+    }
+
+    /// The configured repository slug; empty when none is set.
     pub fn repository(&self) -> &str {
         &self.repository
     }
@@ -236,6 +242,27 @@ fn selected_tools(settings: &Map<String, Value>) -> Result<Vec<Box<str>>, Bitbuc
         }
     }
     Ok(selected)
+}
+
+/// A project or repository setting: absent, null and blank mean "not
+/// configured" (empty), anything else is one path segment.
+fn optional_segment<'a>(
+    settings: &'a Map<String, Value>,
+    name: &str,
+) -> Result<&'a str, BitbucketConfigError> {
+    match settings.get(name) {
+        None | Some(Value::Null) => Ok(""),
+        Some(Value::String(value)) if value.trim().is_empty() => Ok(""),
+        Some(Value::String(value)) => {
+            validate_text(value, MAX_IDENTITY_BYTES)?;
+            let value = value.trim();
+            if value.contains('/') || matches!(value, "." | "..") {
+                return Err(invalid_configuration());
+            }
+            Ok(value)
+        }
+        Some(_) => Err(invalid_configuration()),
+    }
 }
 
 fn required_text<'a>(

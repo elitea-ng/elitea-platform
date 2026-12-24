@@ -63,8 +63,6 @@ import type {
   IconGalleryPage,
   IconMeta,
   IconUploadForm,
-  ImportSkill200,
-  ImportSkillBody,
   InvalidClientVersionResponse,
   ListAgentsWithSkill200,
   ListPublicSkills200,
@@ -96,6 +94,11 @@ import type {
   SkillIconBindRefusal,
   SkillIconBindRequest,
   SkillIconDeleteRefusal,
+  SkillImportAnswer,
+  SkillImportConflict,
+  SkillImportRequest,
+  SkillNameCheckRequest,
+  SkillNameCheckResponse,
   SkillPackageFile,
   SkillPackageFileDeleteResponse,
   SkillPackageFileListResponse,
@@ -8578,12 +8581,12 @@ export function useSetDefaultVersion<
 }
 
 export type importSkillResponse200 = {
-  data: ImportSkill200;
+  data: SkillImportAnswer;
   status: 200;
 };
 
 export type importSkillResponse201 = {
-  data: Skill;
+  data: SkillImportAnswer;
   status: 201;
 };
 
@@ -8602,6 +8605,16 @@ export type importSkillResponse403 = {
   status: 403;
 };
 
+export type importSkillResponse409 = {
+  data: SkillImportConflict;
+  status: 409;
+};
+
+export type importSkillResponse413 = {
+  data: void;
+  status: 413;
+};
+
 export type importSkillResponse426 = {
   data: ClientUpgradeRequiredResponse;
   status: 426;
@@ -8616,6 +8629,8 @@ export type importSkillResponseError = (
   | importSkillResponse400
   | importSkillResponse401
   | importSkillResponse403
+  | importSkillResponse409
+  | importSkillResponse413
   | importSkillResponse426
 ) & {
   headers: Headers;
@@ -8637,18 +8652,56 @@ export const getImportSkillUrl = (projectId: string) => {
  * uploadCurrentSocialAvatar, etc. — a requestBody with both multipart
  * and application/json makes orval generate ImportSkillBodyOne/Two
  * model names that do not match the files its own model-file-splitter
- * writes). Only .md is accepted. A duplicate skill name reuses the
- * existing skill and returns a `notice` field instead of erroring.
- * @summary Import a skill from a Markdown file (always as a new `base` version)
+ * writes). Accepted files are `.md`, `.zip` and `.skill` (a single
+ * skill package or a Claude plugin archive that holds several skills).
+ *
+ * Client contract 1.151. What happens when a skill of the same name
+ * exists (compared as `lower(trim(name))`, over the skills the caller
+ * may see) depends on `on_conflict`. Absent, nothing changed: a single
+ * `.md` file answers 200 with a `notice` and the existing skill, and an
+ * archive creates its skills. `ask` answers 409 `skill_name_exists`
+ * with the matches before anything is written. `duplicate` creates the
+ * skill under the first free name `name-2`, `name-3`, ... (a name that
+ * a skill the caller cannot see holds is skipped without a word); the
+ * name is clipped to 128 characters with its suffix, and the stored
+ * frontmatter name follows. `replace` overwrites the skill named by
+ * `target_id` in place, in one transaction: the old `base` is saved as a
+ * named version `before-import-YYYYMMDD-HHMMSS` (UTC) first, the skill
+ * keeps its id, its icon and its stored name, and a skill that came from
+ * another project stays untrusted until a person trusts it. `replace`
+ * needs `models.applications.skills.create` and
+ * `models.applications.skills.update`, and `expected_base`: the state the
+ * person saw. An archive that replaces several skills sends the state of
+ * each of the others in `expected_bases`, so every skill it overwrites
+ * is protected against a change made after the check. One choice covers
+ * every skill of an archive that collides; its other skills are
+ * created; all or nothing. An archive with several skills of one name cannot be
+ * replaced (409 `skill_replace_ambiguous`): offer `duplicate`.
+ * @summary Import a skill from a Markdown file, a skill package or a plugin archive
  */
 export const importSkill = async (
   projectId: string,
-  importSkillBody: ImportSkillBody,
+  skillImportRequest: SkillImportRequest,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<importSkillResponse> => {
   const formData = new FormData();
-  if (importSkillBody.file !== undefined) {
-    formData.append(`file`, importSkillBody.file);
+  if (skillImportRequest.file !== undefined) {
+    formData.append(`file`, skillImportRequest.file);
+  }
+  if (skillImportRequest.on_conflict !== undefined) {
+    formData.append(`on_conflict`, skillImportRequest.on_conflict);
+  }
+  if (skillImportRequest.target_id !== undefined) {
+    formData.append(`target_id`, skillImportRequest.target_id);
+  }
+  if (skillImportRequest.expected_base !== undefined) {
+    formData.append(`expected_base`, skillImportRequest.expected_base);
+  }
+  if (skillImportRequest.expected_bases !== undefined) {
+    formData.append(
+      `expected_bases`,
+      JSON.stringify(skillImportRequest.expected_bases),
+    );
   }
 
   return eliteaFetch<importSkillResponse>(getImportSkillUrl(projectId), {
@@ -8660,22 +8713,27 @@ export const importSkill = async (
 
 export const getImportSkillQueryKey = (
   projectId: string,
-  importSkillBody?: ImportSkillBody,
+  skillImportRequest?: SkillImportRequest,
 ) => {
   return [
     "POST",
     `/elitea_core/skill_import/prompt_lib/${projectId}`,
-    importSkillBody,
+    skillImportRequest,
   ] as const;
 };
 
 export const getImportSkillQueryOptions = <
   TData = Awaited<ReturnType<typeof importSkill>>,
   TError =
-    N400Response | N401Response | N403Response | ClientUpgradeRequiredResponse,
+    | N400Response
+    | N401Response
+    | N403Response
+    | SkillImportConflict
+    | void
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  importSkillBody: ImportSkillBody,
+  skillImportRequest: SkillImportRequest,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof importSkill>>, TError, TData>
@@ -8687,11 +8745,12 @@ export const getImportSkillQueryOptions = <
 
   const queryKey =
     queryOptions?.queryKey ??
-    getImportSkillQueryKey(projectId, importSkillBody);
+    getImportSkillQueryKey(projectId, skillImportRequest);
 
   const queryFn: QueryFunction<Awaited<ReturnType<typeof importSkill>>> = ({
     signal,
-  }) => importSkill(projectId, importSkillBody, { signal, ...requestOptions });
+  }) =>
+    importSkill(projectId, skillImportRequest, { signal, ...requestOptions });
 
   return {
     queryKey,
@@ -8709,15 +8768,25 @@ export type ImportSkillQueryResult = NonNullable<
   Awaited<ReturnType<typeof importSkill>>
 >;
 export type ImportSkillQueryError =
-  N400Response | N401Response | N403Response | ClientUpgradeRequiredResponse;
+  | N400Response
+  | N401Response
+  | N403Response
+  | SkillImportConflict
+  | void
+  | ClientUpgradeRequiredResponse;
 
 export function useImportSkill<
   TData = Awaited<ReturnType<typeof importSkill>>,
   TError =
-    N400Response | N401Response | N403Response | ClientUpgradeRequiredResponse,
+    | N400Response
+    | N401Response
+    | N403Response
+    | SkillImportConflict
+    | void
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  importSkillBody: ImportSkillBody,
+  skillImportRequest: SkillImportRequest,
   options: {
     query: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof importSkill>>, TError, TData>
@@ -8739,10 +8808,15 @@ export function useImportSkill<
 export function useImportSkill<
   TData = Awaited<ReturnType<typeof importSkill>>,
   TError =
-    N400Response | N401Response | N403Response | ClientUpgradeRequiredResponse,
+    | N400Response
+    | N401Response
+    | N403Response
+    | SkillImportConflict
+    | void
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  importSkillBody: ImportSkillBody,
+  skillImportRequest: SkillImportRequest,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof importSkill>>, TError, TData>
@@ -8764,10 +8838,15 @@ export function useImportSkill<
 export function useImportSkill<
   TData = Awaited<ReturnType<typeof importSkill>>,
   TError =
-    N400Response | N401Response | N403Response | ClientUpgradeRequiredResponse,
+    | N400Response
+    | N401Response
+    | N403Response
+    | SkillImportConflict
+    | void
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  importSkillBody: ImportSkillBody,
+  skillImportRequest: SkillImportRequest,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof importSkill>>, TError, TData>
@@ -8779,16 +8858,21 @@ export function useImportSkill<
   queryKey: DataTag<QueryKey, TData, TError>;
 };
 /**
- * @summary Import a skill from a Markdown file (always as a new `base` version)
+ * @summary Import a skill from a Markdown file, a skill package or a plugin archive
  */
 
 export function useImportSkill<
   TData = Awaited<ReturnType<typeof importSkill>>,
   TError =
-    N400Response | N401Response | N403Response | ClientUpgradeRequiredResponse,
+    | N400Response
+    | N401Response
+    | N403Response
+    | SkillImportConflict
+    | void
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  importSkillBody: ImportSkillBody,
+  skillImportRequest: SkillImportRequest,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof importSkill>>, TError, TData>
@@ -8801,7 +8885,282 @@ export function useImportSkill<
 } {
   const queryOptions = getImportSkillQueryOptions(
     projectId,
-    importSkillBody,
+    skillImportRequest,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type checkSkillNamesResponse200 = {
+  data: SkillNameCheckResponse;
+  status: 200;
+};
+
+export type checkSkillNamesResponse400 = {
+  data: N400Response;
+  status: 400;
+};
+
+export type checkSkillNamesResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type checkSkillNamesResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type checkSkillNamesResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
+export type checkSkillNamesResponseSuccess = checkSkillNamesResponse200 & {
+  headers: Headers;
+};
+export type checkSkillNamesResponseError = (
+  | checkSkillNamesResponse400
+  | checkSkillNamesResponse401
+  | checkSkillNamesResponse403
+  | checkSkillNamesResponse426
+) & {
+  headers: Headers;
+};
+
+export type checkSkillNamesResponse =
+  checkSkillNamesResponseSuccess | checkSkillNamesResponseError;
+
+export const getCheckSkillNamesUrl = (projectId: string) => {
+  return `/elitea_core/skill_name_check/prompt_lib/${projectId}`;
+};
+
+/**
+ * Client contract 1.151. A read for the import dialog: nothing is
+ * written. Needs `models.applications.skills.create`, as the import
+ * does. A name matches a skill when `lower(trim(name))` is equal, over
+ * the skills the caller may see under the same folder rule as getSkill
+ * and listSkills: a hidden skill is never reported, counted or hinted
+ * at. Every match is listed; a name without a match has no entry.
+ * `can_replace` is false without `models.applications.skills.update` or
+ * when the skill's `base` version is not a draft (publishing adds a
+ * named version and leaves `base` a draft).
+ * @summary Ask which skills of the project already carry these names
+ */
+export const checkSkillNames = async (
+  projectId: string,
+  skillNameCheckRequest: SkillNameCheckRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<checkSkillNamesResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<checkSkillNamesResponse>(
+    getCheckSkillNamesUrl(projectId),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(skillNameCheckRequest),
+    },
+  );
+};
+
+export const getCheckSkillNamesQueryKey = (
+  projectId: string,
+  skillNameCheckRequest?: SkillNameCheckRequest,
+) => {
+  return [
+    "POST",
+    `/elitea_core/skill_name_check/prompt_lib/${projectId}`,
+    skillNameCheckRequest,
+  ] as const;
+};
+
+export const getCheckSkillNamesQueryOptions = <
+  TData = Awaited<ReturnType<typeof checkSkillNames>>,
+  TError =
+    N400Response | N401Response | N403Response | ClientUpgradeRequiredResponse,
+>(
+  projectId: string,
+  skillNameCheckRequest: SkillNameCheckRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof checkSkillNames>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getCheckSkillNamesQueryKey(projectId, skillNameCheckRequest);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof checkSkillNames>>> = ({
+    signal,
+  }) =>
+    checkSkillNames(projectId, skillNameCheckRequest, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: projectId !== null && projectId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof checkSkillNames>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type CheckSkillNamesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof checkSkillNames>>
+>;
+export type CheckSkillNamesQueryError =
+  N400Response | N401Response | N403Response | ClientUpgradeRequiredResponse;
+
+export function useCheckSkillNames<
+  TData = Awaited<ReturnType<typeof checkSkillNames>>,
+  TError =
+    N400Response | N401Response | N403Response | ClientUpgradeRequiredResponse,
+>(
+  projectId: string,
+  skillNameCheckRequest: SkillNameCheckRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof checkSkillNames>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof checkSkillNames>>,
+          TError,
+          Awaited<ReturnType<typeof checkSkillNames>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useCheckSkillNames<
+  TData = Awaited<ReturnType<typeof checkSkillNames>>,
+  TError =
+    N400Response | N401Response | N403Response | ClientUpgradeRequiredResponse,
+>(
+  projectId: string,
+  skillNameCheckRequest: SkillNameCheckRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof checkSkillNames>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof checkSkillNames>>,
+          TError,
+          Awaited<ReturnType<typeof checkSkillNames>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useCheckSkillNames<
+  TData = Awaited<ReturnType<typeof checkSkillNames>>,
+  TError =
+    N400Response | N401Response | N403Response | ClientUpgradeRequiredResponse,
+>(
+  projectId: string,
+  skillNameCheckRequest: SkillNameCheckRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof checkSkillNames>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Ask which skills of the project already carry these names
+ */
+
+export function useCheckSkillNames<
+  TData = Awaited<ReturnType<typeof checkSkillNames>>,
+  TError =
+    N400Response | N401Response | N403Response | ClientUpgradeRequiredResponse,
+>(
+  projectId: string,
+  skillNameCheckRequest: SkillNameCheckRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof checkSkillNames>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getCheckSkillNamesQueryOptions(
+    projectId,
+    skillNameCheckRequest,
     options,
   );
 

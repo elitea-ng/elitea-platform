@@ -1,5 +1,5 @@
 /**
- * Admin › Access requests — unit A14, issue #200.
+ * Admin › App and project requests — unit A14, issue #200.
  *
  * Reference (read-only): `frontends/admin_ui/frontend/src/pages/AppRequestsPage/`.
  * Rewritten against this app's stack: Redux Toolkit → TanStack Query
@@ -13,19 +13,22 @@
  * their project is not configured for — the "Request Access" button on a
  * catalogue card. `centry.moderation_state` is a generic access-request table,
  * NOT the prompt/application publish moderation, which is a different mechanism
- * on application versions and never touches these rows.
+ * on application versions and never touches these rows. The queue also holds
+ * requests for a new project.
  *
  * ## What approving does, stated because it decides what this page may claim
  *
- * It records the operator's answer and TELLS the requester: the decision writes
- * a `centry.notifications` row in the same transaction as the status change.
- * It does not itself grant a capability — nothing in this stack or in the
- * legacy runtime reads an approved row and unlocks anything, and a catalogue
- * card's real gate is whether a toolkit schema exists for it. So the two
- * buttons say "approve" and "reject", the page says what that means, and
- * neither is dressed as provisioning. The gap between "approved" and
- * "provisioned" is a product question, not something a port should paper over
- * with a control that implies an outcome it cannot produce.
+ * For an application request it records the operator's answer and TELLS the
+ * requester: the decision writes a `centry.notifications` row in the same
+ * transaction as the status change. It does not itself grant a capability —
+ * nothing reads an approved row and unlocks anything, and a catalogue card's
+ * real gate is whether a toolkit schema exists for it. So the two buttons say
+ * "approve" and "reject", and the page says what that means.
+ *
+ * A Project Request (`issue_type` "Project Request", #871) is the exception:
+ * approving it CREATES the project, with the requester as its administrator
+ * (`decideProjectRequest`). It is the one decision that asks first
+ * (`./ApproveProjectRequestDialog.tsx`) and says so.
  *
  * ## What this page replaces
  *
@@ -61,6 +64,7 @@ import { AdminPager } from './AdminPager';
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
 import { ADMIN_ITEM } from './adminItemIds';
 import { AppRequestsTable } from './AppRequestsTable';
+import { ApproveProjectRequestDialog } from './ApproveProjectRequestDialog';
 import { RejectAppRequestDialog } from './RejectAppRequestDialog';
 import {
   ADMIN_APP_REQUESTS_PAGE_SIZE,
@@ -117,7 +121,7 @@ function AppRequestsPage() {
         }}
       >
         <Typography variant="headingLarge" component="h1">
-          {t('pages.admin.nav.accessRequests', 'Access requests')}
+          {t('pages.admin.nav.accessRequests', 'App and project requests')}
         </Typography>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
           {/*
@@ -158,7 +162,11 @@ function AppRequestsPage() {
       <Typography variant="bodySmall" color="text.secondary">
         {t(
           'pages.admin.appRequests.description',
-          'Access requests raised from the application catalogue. Approving or rejecting one records your answer and notifies the person who asked; it does not itself configure the application.',
+          'Requests for an application or a project. Approving or rejecting one records your answer and notifies the person who asked; it does not itself configure the application.',
+        )}{' '}
+        {t(
+          'pages.admin.appRequests.descriptionProject',
+          'A request for a new project is approved here too: approving it creates the project, with the person who asked as its administrator.',
         )}
       </Typography>
 
@@ -198,7 +206,7 @@ function AppRequestsPage() {
       {state.isError ? (
         <Alert severity="warning" data-testid="admin-app-requests-unavailable">
           {state.unavailableReason ??
-            t('pages.admin.appRequests.error.loadAccess', 'Failed to load access requests.')}
+            t('pages.admin.appRequests.error.loadAccess', 'Failed to load requests.')}
         </Alert>
       ) : (
         <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, gap: 1 }}>
@@ -224,6 +232,11 @@ function AppRequestsPage() {
         </Box>
       )}
 
+      <ApproveProjectRequestDialog
+        request={state.approvingProject}
+        onCancel={state.onCancelApproveProject}
+        onConfirm={state.onConfirmApproveProject}
+      />
       <RejectAppRequestDialog
         request={state.rejecting}
         onCancel={state.onCancelReject}

@@ -160,6 +160,7 @@ import type {
   RunStepsVerification,
   SetAgentMemoryOptOut200,
   TeamImportResponse,
+  ToolkitImportCheckResponse,
   TrendingAuthor,
   UnpublishResponse,
   UploadedIconsList,
@@ -14520,6 +14521,10 @@ export const getImportWizardResponseMock = (
             ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
             undefined,
           ]),
+          reused: faker.helpers.arrayElement([
+            faker.datatype.boolean(),
+            undefined,
+          ]),
         })),
         skills: Array.from(
           { length: faker.number.int({ min: 1, max: 10 }) },
@@ -15330,6 +15335,10 @@ export const getImportWizardResponseMock = (
             ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
             undefined,
           ]),
+          reused: faker.helpers.arrayElement([
+            faker.datatype.boolean(),
+            undefined,
+          ]),
         })),
         skills: Array.from(
           { length: faker.number.int({ min: 1, max: 10 }) },
@@ -15368,6 +15377,27 @@ export const getImportWizardResponseMock = (
       ...overrideResponse,
     },
   ]);
+
+export const getCheckToolkitImportResponseMock =
+  (): ToolkitImportCheckResponse => ({
+    results: [
+      {
+        import_uuid: "6f1c1d52-3a0e-4b0b-9a64-0e7f0d1a2b33",
+        matches: [
+          {
+            id: "5b0c6f3e-2f6a-4d2e-9b61-1d7c3a9e4f18",
+            name: "GitHub",
+            type: "github",
+            created_at: "2026-11-30T12:00:00Z",
+            connected: true,
+            differences: ["repository"],
+            missing_tools: ["create_pull_request"],
+            can_use: true,
+          },
+        ],
+      },
+    ],
+  });
 
 export const getImportTeamResponseMock = (): TeamImportResponse => ({
   ...{
@@ -16073,6 +16103,10 @@ export const getImportTeamResponseMock = (): TeamImportResponse => ({
             { length: faker.number.int({ min: 1, max: 10 }) },
             (_, i) => i + 1,
           ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+          undefined,
+        ]),
+        reused: faker.helpers.arrayElement([
+          faker.datatype.boolean(),
           undefined,
         ]),
       })),
@@ -16981,6 +17015,7 @@ export const getForkAgentResponseMock = (
         ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
         undefined,
       ]),
+      reused: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
     })),
     skills: Array.from(
       { length: faker.number.int({ min: 1, max: 10 }) },
@@ -17698,7 +17733,7 @@ export const getRunPipelineInboundTriggerResponseMock =
     conversation_id: "6f1c2d3e-4a5b-4c6d-8e7f-901234567890",
     project_id: "7b42fb5f-21da-4234-bd3d-504e69f663da",
     version_id: "3dcfb7c9-4355-4923-882a-98f74d764040",
-    events_url: "/api/v2/executions/00000001-0000-4000-8001-000000000000/9f8e7d6c5b4a39281706f5e4d3c2b1a0/events",
+    events_url: "/api/v2/executions/1/9f8e7d6c5b4a39281706f5e4d3c2b1a0/events",
   });
 
 export const getRunPipelineInboundTriggerForProviderResponseMock =
@@ -17707,7 +17742,7 @@ export const getRunPipelineInboundTriggerForProviderResponseMock =
     conversation_id: "6f1c2d3e-4a5b-4c6d-8e7f-901234567890",
     project_id: "7b42fb5f-21da-4234-bd3d-504e69f663da",
     version_id: "3dcfb7c9-4355-4923-882a-98f74d764040",
-    events_url: "/api/v2/executions/00000001-0000-4000-8001-000000000000/9f8e7d6c5b4a39281706f5e4d3c2b1a0/events",
+    events_url: "/api/v2/executions/1/9f8e7d6c5b4a39281706f5e4d3c2b1a0/events",
   });
 
 export const getListEvalDatasetsMockHandler = (
@@ -21102,6 +21137,32 @@ export const getImportWizardMockHandler = (
   );
 };
 
+export const getCheckToolkitImportMockHandler = (
+  overrideResponse?:
+    | ToolkitImportCheckResponse
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<ToolkitImportCheckResponse> | ToolkitImportCheckResponse),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/elitea_core/toolkit_import_check/prompt_lib/:projectId",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getCheckToolkitImportResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getImportTeamMockHandler = (
   overrideResponse?:
     | TeamImportResponse
@@ -22474,6 +22535,7 @@ export const getApplicationsMock = () => [
   getExportApplicationMockHandler(),
   getConvertLegacyApplicationMockHandler(),
   getImportWizardMockHandler(),
+  getCheckToolkitImportMockHandler(),
   getImportTeamMockHandler(),
   getUploadApplicationIconMockHandler(),
   getReplaceApplicationIconMockHandler(),

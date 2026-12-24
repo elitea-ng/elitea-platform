@@ -1,5 +1,5 @@
 /**
- * The Agent policies page (#4201): the small agent sections of Configuration,
+ * The Agent rules page (#4201): the small agent sections of Configuration,
  * under server-declared groups, one Save per group.
  *
  * Each test asserts what a control PRODUCED (the request) or what the SERVER
@@ -91,7 +91,7 @@ afterEach(() => {
 
 const group = (id: string) => screen.getByTestId(`admin-agent-policies-group-${id}`);
 
-describe('the Agent policies page', () => {
+describe('the Agent rules page', () => {
   it('lists exactly the sections the server tagged, under the server groups', async () => {
     serve([...CONFIGURATION, ...POLICIES]);
     renderAdminRoute(<AdminAgentPolicies />);
@@ -190,7 +190,7 @@ describe('the Agent policies page', () => {
   });
 });
 
-describe('the Agent policies page at the read level', () => {
+describe('the Agent rules page at the read level', () => {
   it('disables every control and sends nothing', async () => {
     serveConsoleLevel('read', 'agent-policies');
     serve(POLICIES);
@@ -204,8 +204,8 @@ describe('the Agent policies page at the read level', () => {
   });
 });
 
-describe('Configuration beside the Agent policies page', () => {
-  it('lists no section the server placed on the Agent policies page', async () => {
+describe('Configuration beside the Agent rules page', () => {
+  it('lists no section the server placed on the Agent rules page', async () => {
     serve([...CONFIGURATION, ...POLICIES]);
     renderAdminRoute(<AdminConfiguration />);
 

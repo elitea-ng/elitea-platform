@@ -135,8 +135,10 @@ function withModelProject(
   settings: Readonly<Record<string, unknown>> | undefined,
   projectId: ProjectId | undefined,
 ): Readonly<Record<string, unknown>> | undefined {
-  if (projectId === undefined || !hasId(projectId)) return settings;
-  return { ...settings, model_project_id: projectId };
+  // The server still reads a number here: text that is not a whole number above zero never goes out.
+  const id = projectId;
+  if (id === undefined) return settings;
+  return { ...settings, model_project_id: id };
 }
 
 /** Returns the validated loop bound that belongs in conversation metadata. */
