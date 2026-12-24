@@ -95,7 +95,7 @@ func (r *References) Mint(_ context.Context, req provideroauth.AuthorizationRequ
 	if req.Key.Provider != ProviderType {
 		return "", provideroauth.ErrProviderNotConfigured
 	}
-	if req.Key.TenantProjectID <= 0 || req.Key.SubjectUserID <= 0 || req.Key.TargetBindingID == "" ||
+	if !req.Key.TenantProjectID.Valid() || req.Key.SubjectUserID <= 0 || req.Key.TargetBindingID == "" ||
 		req.Key.AgentBindingID == "" || req.ExecutionID == "" {
 		return "", provideroauth.ErrInvalid
 	}

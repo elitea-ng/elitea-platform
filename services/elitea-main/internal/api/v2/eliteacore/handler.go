@@ -2149,7 +2149,7 @@ func (h *Handler) runPublishValidation(
 	// Placeholder text and secret-shaped values in the instructions and in
 	// every attached skill's content — issue 3534 (publish_content_checks.go).
 	criticalIssues = append(criticalIssues, instructionsContentFindings(instructions, "")...)
-	criticalIssues = append(criticalIssues, h.skillContentFindings(ctx, s, versionID, "")...)
+	criticalIssues = append(criticalIssues, h.skillContentFindings(ctx, s, versionID.String(), "")...)
 
 	// No conversation starters
 	if len(starters) == 0 {
@@ -2234,7 +2234,7 @@ func (h *Handler) runPublishValidation(
 		// Recursively validate sub-agents (skip pipelines)
 		contentChecked := map[objectids.ApplicationVersionID]bool{}
 		var validateSubAgents func(verID objectids.ApplicationVersionID, depth int)
-		validateSubAgents = func(verID string, depth int) {
+		validateSubAgents = func(verID objectids.ApplicationVersionID, depth int) {
 			if depth > 5 {
 				return
 			}
@@ -2269,7 +2269,7 @@ func (h *Handler) runPublishValidation(
 				if !contentChecked[ref.VersionID] {
 					contentChecked[ref.VersionID] = true
 					criticalIssues = append(criticalIssues, instructionsContentFindings(saInstr, saContext)...)
-					criticalIssues = append(criticalIssues, h.skillContentFindings(ctx, s, ref.VersionID, saContext)...)
+					criticalIssues = append(criticalIssues, h.skillContentFindings(ctx, s, ref.VersionID.String(), saContext)...)
 				}
 
 				// Sub-agent Description — #912: a placeholder-text description is a
@@ -2445,7 +2445,7 @@ func (h *Handler) runPublishValidation(
 		aiAvailable bool
 	)
 	if withAIStep {
-		aiFindings, aiAvailable = h.runPublishAIValidation(ctx, s, projectID, callerID, versionID)
+		aiFindings, aiAvailable = h.runPublishAIValidation(ctx, s, projectID, callerID, versionID.String())
 	}
 	recommendations = append(recommendations, aiFindings...)
 

@@ -109,13 +109,13 @@ func (r *CatalogResolver) ToolkitIndexCatalogs(
 		return nil, errors.New("index catalog resolver is unavailable")
 	}
 	if !projectID.Valid() {
-		return nil, fmt.Errorf("%w: project %d", ErrInvalid, projectID)
+		return nil, fmt.Errorf("%w: project %s", ErrInvalid, projectID)
 	}
 	result := make(map[objectids.ToolkitID][]map[string]any, len(toolkitIDs))
 	distinct := make([]objectids.ToolkitID, 0, len(toolkitIDs))
 	for _, toolkitID := range toolkitIDs {
 		if !toolkitID.Valid() {
-			return nil, fmt.Errorf("%w: toolkit %d", ErrInvalid, toolkitID)
+			return nil, fmt.Errorf("%w: toolkit %s", ErrInvalid, toolkitID)
 		}
 		if _, repeated := result[toolkitID]; repeated {
 			continue
@@ -133,7 +133,7 @@ func (r *CatalogResolver) ToolkitIndexCatalogs(
 	byToolkit := make(map[objectids.ToolkitID][]CatalogRow, len(distinct))
 	for _, row := range rows {
 		if _, asked := result[row.ToolkitID]; !asked {
-			return nil, fmt.Errorf("index registry answered for toolkit %d, which was not asked", row.ToolkitID)
+			return nil, fmt.Errorf("index registry answered for toolkit %s, which was not asked", row.ToolkitID)
 		}
 		byToolkit[row.ToolkitID] = append(byToolkit[row.ToolkitID], row)
 	}

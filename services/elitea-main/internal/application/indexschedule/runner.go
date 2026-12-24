@@ -396,7 +396,7 @@ func (runner *Runner) executeCandidate(
 // A schedule that cannot start stays due and is tried on every scan, so the same
 // message for the same occurrence is written once, not once a minute.
 func (runner *Runner) logCandidate(ctx context.Context, candidate Candidate, occurrence time.Time, message string, err error) {
-	key := fmt.Sprintf("%d/%d/%d/%s", candidate.ProjectID, candidate.ToolkitID, candidate.ScheduleUserID, candidate.IndexMetaID)
+	key := fmt.Sprintf("%s/%s/%d/%s", candidate.ProjectID, candidate.ToolkitID, candidate.ScheduleUserID, candidate.IndexMetaID)
 	line := occurrence.UTC().Format(time.RFC3339) + " " + message
 	if runner.logged[key] == line {
 		return
