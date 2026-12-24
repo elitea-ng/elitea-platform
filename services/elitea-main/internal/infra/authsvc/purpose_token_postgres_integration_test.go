@@ -4,13 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"os"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -114,14 +115,14 @@ VALUES
 		}
 	}
 
-	if _, err := minter.MintProjectSystemToken(ctx, 44); err != nil {
+	if _, err := minter.MintProjectSystemToken(ctx, objectids.ProjectIDFromTestNumber(44)); err != nil {
 		t.Fatalf("a project whose system identity holds no token row gets one: %v", err)
 	}
-	systemToken, err := minter.MintProjectSystemToken(ctx, 42)
+	systemToken, err := minter.MintProjectSystemToken(ctx, objectids.ProjectIDFromTestNumber(42))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if systemToken.ProjectID() != 42 || systemToken.UserID() != 74 {
+	if systemToken.ProjectID() != objectids.ProjectIDFromTestNumber(42) || systemToken.UserID() != 74 {
 		t.Fatalf("project-system identity = project %d, user %d", systemToken.ProjectID(), systemToken.UserID())
 	}
 	systemPrincipal, err := validator.ValidateToken(ctx, systemToken.Token())
@@ -133,12 +134,12 @@ VALUES
 	}
 	assertPurposeRow(ctx, t, pool, systemPrincipal.TokenID, PurposeProjectSystem, before)
 
-	for _, projectID := range []objectids.ProjectID{45, 46, 48, 49} {
+	for _, projectID := range []objectids.ProjectID{objectids.ProjectIDFromTestNumber(45), objectids.ProjectIDFromTestNumber(46), objectids.ProjectIDFromTestNumber(48), objectids.ProjectIDFromTestNumber(49)} {
 		if _, err := minter.MintProjectSystemToken(ctx, projectID); !errors.Is(err, ErrTokenRejected) {
 			t.Fatalf("project %d error = %v, want ErrTokenRejected", projectID, err)
 		}
 	}
-	if userID, err := minter.CheckProjectSystemIdentity(ctx, 42); err != nil || userID != 74 {
+	if userID, err := minter.CheckProjectSystemIdentity(ctx, objectids.ProjectIDFromTestNumber(42)); err != nil || userID != 74 {
 		t.Fatalf("CheckProjectSystemIdentity = %d, %v", userID, err)
 	}
 

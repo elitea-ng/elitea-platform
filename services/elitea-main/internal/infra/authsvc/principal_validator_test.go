@@ -248,19 +248,19 @@ func TestPrincipalValidatorReloadsTokenProjectBinding(t *testing.T) {
 		{
 			name:       "bound to an active project",
 			row:        sqlcgen.GetActivePATPrincipalByIDRow{TokenID: 42, UserID: 7, ProjectID: &bound, BoundProjectActive: true},
-			wantID:     ptr(objectids.ProjectID(5)),
+			wantID:     ptr(objectids.ProjectIDFromTestNumber(5)),
 			wantActive: ptr(true),
 		},
 		{
 			name:       "bound to a suspended project",
 			row:        sqlcgen.GetActivePATPrincipalByIDRow{TokenID: 42, UserID: 7, ProjectID: &bound, BoundProjectActive: false},
-			wantID:     ptr(objectids.ProjectID(5)),
+			wantID:     ptr(objectids.ProjectIDFromTestNumber(5)),
 			wantActive: ptr(false),
 		},
 		{
 			name:    "unbound row replaces a claimed binding",
 			row:     sqlcgen.GetActivePATPrincipalByIDRow{TokenID: 42, UserID: 7},
-			claimed: ptr(objectids.ProjectID(9)),
+			claimed: ptr(objectids.ProjectIDFromTestNumber(9)),
 		},
 	}
 	for _, testCase := range cases {

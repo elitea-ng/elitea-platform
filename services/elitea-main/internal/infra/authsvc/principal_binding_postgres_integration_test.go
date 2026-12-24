@@ -50,8 +50,8 @@ SELECT id, 51 FROM public.auth_core__token WHERE uuid = '00000000-0000-0000-0000
 		wantID     *objectids.ProjectID
 		wantActive *bool
 	}{
-		{uuid: "00000000-0000-0000-0000-000000000050", wantID: ptr(objectids.ProjectID(50)), wantActive: ptr(true)},
-		{uuid: "00000000-0000-0000-0000-000000000051", wantID: ptr(objectids.ProjectID(51)), wantActive: ptr(false)},
+		{uuid: "00000000-0000-0000-0000-000000000050", wantID: ptr(objectids.ProjectIDFromTestNumber(50)), wantActive: ptr(true)},
+		{uuid: "00000000-0000-0000-0000-000000000051", wantID: ptr(objectids.ProjectIDFromTestNumber(51)), wantActive: ptr(false)},
 		{uuid: "00000000-0000-0000-0000-000000000052"},
 	}
 	for _, testCase := range cases {
