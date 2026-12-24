@@ -686,10 +686,14 @@ func (c *converter) compareWithFresh(ctx context.Context, converted *pgxpool.Poo
 	if err != nil {
 		return err
 	}
+	diffs, extras := guidswitch.SplitHarmless(diffs, have, want)
+	if len(extras) > 0 {
+		log.InfoContext(ctx, "the database holds objects that a fresh install does not have; they stay as they are", "count", len(extras), "objects", firstLines(extras, 10))
+	}
 	if len(diffs) > 0 {
 		return fmt.Errorf("verify: the converted database differs from a fresh install in %d places: %s", len(diffs), strings.Join(firstLines(diffs, 10), "; "))
 	}
-	log.InfoContext(ctx, "the converted catalog equals a fresh install")
+	log.InfoContext(ctx, "the converted catalog equals a fresh install", "additional", len(extras))
 	return nil
 }
 

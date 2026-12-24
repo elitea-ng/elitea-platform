@@ -9,7 +9,10 @@
 -- This adds the overload for a uuid; the number form stays for the days before
 -- the switch and is not changed.
 --
--- Additive and idempotent. No table, no permission.
+-- It also drops three indexes of centry.audit_events that shared 0345 dropped
+-- before: a deployment that ran the first schema file again has them back.
+--
+-- Idempotent. No table, no permission.
 
 CREATE OR REPLACE FUNCTION centry.notification_held(p_project uuid, p_user bigint)
 RETURNS boolean LANGUAGE plpgsql STABLE AS $fn$
@@ -24,3 +27,7 @@ BEGIN
                 OR (lh.scope = 'user' AND p_user IS NOT NULL AND lh.user_id = p_user)));
 END
 $fn$;
+
+DROP INDEX IF EXISTS centry.ix_audit_events_project_id;
+DROP INDEX IF EXISTS centry.ix_audit_events_user_id;
+DROP INDEX IF EXISTS centry.ix_audit_events_model_name;
