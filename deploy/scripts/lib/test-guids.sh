@@ -20,14 +20,22 @@ test_guid() {
   printf '00000000-0000-4000-8000-%012d\n' "$((10#$1))"
 }
 
-# The name of the project that an installation creates itself. Its GUID is random.
+# The name that the project an installation creates itself shows. Nothing finds the
+# project by it: the name is for what a person reads (the project switcher).
 TEST_DEFAULT_PROJECT_NAME="Default Project"
 
-# test_default_project_query: the SQL that finds the project an installation
-# creates itself, by its name (a fresh install gives it a random GUID). Run it
-# with psql -tA; it prints one GUID, or nothing when there is no such project.
+# The project an installation creates itself is its project number 1. The upgrade
+# (a fresh install converts in place) keeps the number and the GUID it gave in
+# elitea_audit.guid_number_map, and that is where every seed reads the GUID. It is
+# random, or the GUID of the public project setting when one is set. A name is not
+# a key: a seed may create a project of the same name or rename this one.
+TEST_DEFAULT_PROJECT_ID_SQL="SELECT guid FROM elitea_audit.guid_number_map WHERE kind = 'project' AND old_number = 1"
+
+# test_default_project_query: the SQL that gives the GUID of the project an
+# installation creates itself. Run it with psql -tA; it prints one GUID, or
+# nothing when the installation has not been converted (the upgrade did not run).
 test_default_project_query() {
-  printf "SELECT id FROM centry.project WHERE name = '%s' ORDER BY create_success DESC, id LIMIT 1" "$TEST_DEFAULT_PROJECT_NAME"
+  printf '%s LIMIT 1' "$TEST_DEFAULT_PROJECT_ID_SQL"
 }
 
 # test_schema <guid>: the tenant schema of a project, p_ and its 32 hexadecimal digits.

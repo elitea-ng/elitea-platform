@@ -761,7 +761,7 @@ seed_llm_main() {
            ON t.user_id = pur.user_id AND t.uuid IS NOT NULL
           AND t.secret_hash IS NOT NULL
           AND (t.expires IS NULL OR t.expires > (clock_timestamp() AT TIME ZONE 'UTC'))
-        WHERE (p.name = '${TEST_DEFAULT_PROJECT_NAME}' OR p.name LIKE 'project\_user\_%'
+        WHERE (p.id = ($TEST_DEFAULT_PROJECT_ID_SQL) OR p.name LIKE 'project\_user\_%'
                OR p.id = ANY(string_to_array(NULLIF('${SEED_EXTRA_PROJECTS:-}', ''), ',')::uuid[]))
           AND EXISTS (SELECT 1 FROM pg_catalog.pg_namespace
                        WHERE nspname = 'p_' || replace(p.id::text, '-', ''))
@@ -1405,7 +1405,7 @@ SQL
     INDEX_TARGETS="$(stack_service_psql \
         -U elitea -d elitea -tAc \
         "SELECT p.id FROM centry.project p
-          WHERE (p.name = '${TEST_DEFAULT_PROJECT_NAME}' OR p.name LIKE 'project\_user\_%'
+          WHERE (p.id = ($TEST_DEFAULT_PROJECT_ID_SQL) OR p.name LIKE 'project\_user\_%'
                  OR p.id = ANY(string_to_array(NULLIF('${SEED_EXTRA_PROJECTS:-}', ''), ',')::uuid[]))
             AND EXISTS (SELECT 1 FROM pg_catalog.pg_namespace
                          WHERE nspname = 'p_' || replace(p.id::text, '-', ''))

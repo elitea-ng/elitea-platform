@@ -147,8 +147,10 @@ case "$CMD" in
     # The seed SQL below is written for that shape.
     #
     # The installation creates one project itself, "Default Project", with a
-    # random GUID. The seed finds it by its name (the prelude reads it into the
-    # psql variable default_project) and writes it to rig.json for the tests.
+    # random GUID. The seed reads it from the mapping of the upgrade (project
+    # number 1; the prelude puts it into the psql variable default_project) and
+    # writes it to rig.json for the tests. It never looks for a name: the seed
+    # makes projects of its own, and the public project (number 99) is one of them.
     MAIN_CONTAINER=$(stack_container elitea-main "${E2E_PROJECT}.*elitea-main")
     # Absence used to be silent (`if [ -n "$MAIN_CONTAINER" ]`), which is the
     # same failure the postgres lookup below refuses to accept: a seed that
@@ -198,8 +200,13 @@ case "$CMD" in
     E2E_ADMIN_DATABASE_URL="postgres://elitea:elitea@postgres:5432/postgres?sslmode=disable"
     upgrade_out=""
     upgrade_status=0
+    # ELITEA_AI_PROJECT_ID is cleared for this one command: elitea-main has the GUID of the
+    # public project in it (the seed creates that project, number 99), and a fresh install
+    # gives its first project the GUID of that setting. The personas' project and the
+    # public project must be two projects.
     upgrade_out=$(stack_exec_main_env "$MAIN_CONTAINER" \
       "DATABASE_URL=${E2E_OWNER_DATABASE_URL}" "ELITEA_APP_ROLE=elitea_app" \
+      "ELITEA_AI_PROJECT_ID=" \
       "ELITEA_UPGRADE_ADMIN_DATABASE_URL=${E2E_ADMIN_DATABASE_URL}" \
       -- /elitea-migrate upgrade 2>&1) || upgrade_status=$?
     if [ "$upgrade_status" -ne 0 ]; then
@@ -2227,7 +2234,7 @@ ENDSQL
     # rig.json (`readRigFile` in lib/test-guids.mjs; fixtures/project.ts reads it).
     DEFAULT_PROJECT=$(stack_psql "$POSTGRES_CONTAINER" -U elitea -d elitea -tAc "$(test_default_project_query)" | tr -d '[:space:]')
     if [ -z "$DEFAULT_PROJECT" ]; then
-      echo "ERROR: the database has no project named '${TEST_DEFAULT_PROJECT_NAME}'." >&2
+      echo "ERROR: the database does not name the project of the installation (project number 1 in elitea_audit.guid_number_map)." >&2
       echo "  A fresh install creates it (elitea-migrate upgrade); the personas work in it." >&2
       exit 1
     fi

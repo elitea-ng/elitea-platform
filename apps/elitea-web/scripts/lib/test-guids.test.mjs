@@ -68,8 +68,10 @@ describe('the shell writing', () => {
     expect(shell('test_schema 42').status).not.toBe(0);
   });
 
-  it('asks for the default project by its name', () => {
-    expect(shell('test_default_project_query').stdout).toContain(`name = '${DEFAULT_PROJECT_NAME}'`);
+  it('asks for the default project by its number in the mapping of the upgrade, not by its name', () => {
+    const query = shell('test_default_project_query').stdout;
+    expect(query).toContain("FROM elitea_audit.guid_number_map WHERE kind = 'project' AND old_number = 1");
+    expect(query).not.toContain('name');
   });
 
   it('names the default project as the TypeScript does', () => {
@@ -84,8 +86,9 @@ describe('the SQL writing', () => {
     expect(sql).toContain("('00000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid");
   });
 
-  it('finds the default project by the same name', () => {
-    expect(sql).toContain(`WHERE name = '${DEFAULT_PROJECT_NAME}'`);
+  it('finds the default project by the same number in the mapping, not by a name', () => {
+    expect(sql).toContain("FROM elitea_audit.guid_number_map\nWHERE kind = 'project' AND old_number = 1");
+    expect(sql).not.toContain(DEFAULT_PROJECT_NAME);
   });
 });
 

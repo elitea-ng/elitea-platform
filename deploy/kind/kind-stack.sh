@@ -421,7 +421,7 @@ psql_exec() {
 resolve_project_id() {
   [ -n "$PROJECT_ID" ] && return 0
   PROJECT_ID="$(psql_exec -tAc "$(test_default_project_query)" </dev/null | tr -d '[:space:]')"
-  [ -n "$PROJECT_ID" ] || die "the install has no project named '${TEST_DEFAULT_PROJECT_NAME}'"
+  [ -n "$PROJECT_ID" ] || die "the upgrade has not recorded the first project of the install (project number 1 in elitea_audit.guid_number_map)"
 }
 
 seed() {

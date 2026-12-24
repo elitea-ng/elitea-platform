@@ -14,10 +14,10 @@ CREATE OR REPLACE FUNCTION pg_temp.e2e_guid(n bigint) RETURNS uuid
     LANGUAGE sql IMMUTABLE STRICT AS
 $$ SELECT ('00000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
 
-SELECT id AS default_project
-FROM centry.project
-WHERE name = 'Default Project'
-ORDER BY create_success DESC, id
+-- the project number 1 of the installation, as the upgrade recorded it (a name is no key)
+SELECT guid AS default_project
+FROM elitea_audit.guid_number_map
+WHERE kind = 'project' AND old_number = 1
 LIMIT 1
 \gset
 

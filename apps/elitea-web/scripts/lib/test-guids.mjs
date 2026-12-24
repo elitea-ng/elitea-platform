@@ -28,12 +28,13 @@
  * user that user's personal project.
  *
  * The project that the installation makes itself (the "Default Project") is not
- * in this list. A fresh install gives it a random GUID, so a seed reads it by
- * name (`DEFAULT_PROJECT_NAME`) and writes it to `.playwright-state/rig.json`
- * (see `readRigFile`), which the tests read.
+ * in this list. A fresh install gives it a random GUID, so a seed reads it from
+ * the mapping that the upgrade keeps (`elitea_audit.guid_number_map`, project
+ * number 1; never by name) and writes it to `.playwright-state/rig.json` (see
+ * `readRigFile`), which the tests read.
  */
 
-/** The name of the project that the installation creates and the personas work in. */
+/** The name that the project the installation creates (the personas work in it) shows. Nothing finds it by this. */
 export const DEFAULT_PROJECT_NAME = 'Default Project';
 
 const PREFIX = '00000000-0000-4000-8000-';
