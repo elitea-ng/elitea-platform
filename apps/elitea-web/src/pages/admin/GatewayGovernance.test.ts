@@ -1,5 +1,5 @@
 /**
- * Unit tests for the LLM Governance draft ↔ payload mapping (#218).
+ * Unit tests for the Model limits and rules draft ↔ payload mapping (#218).
  *
  * The mapping is where this page can be wrong in a way nothing else catches. A
  * broken render is visible; a payload that drops `limit_usd`, or sends `0` for

@@ -154,7 +154,7 @@ func TestTheAgenticSectionRefusesAValueAboveItsCeiling(t *testing.T) {
 
 // The switchboard is a platform switch of the global administrator, so it
 // stays on the Configuration page: it declares no `page` and has no row in
-// the Agent policies table, whose items are gated by agents.governance.*.
+// the Agent rules table, whose items are gated by agents.governance.*.
 func TestTheAgenticSectionIsOnConfigurationNotAgentPolicies(t *testing.T) {
 	rec := serveConfig(t, newConfigRouter(adminaccess.Names()...), http.MethodGet, configSchemasPath, "")
 	var list struct {

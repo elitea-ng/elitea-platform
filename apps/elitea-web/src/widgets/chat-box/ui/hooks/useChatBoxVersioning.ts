@@ -12,11 +12,12 @@ import { useUpdateParticipantSettingsMutation } from '@/entities/participant';
 import { LATEST_VERSION_NAME } from '@/entities/version';
 import type { VersionSummary } from '@/entities/version';
 import { ChatParticipantType, useFetchParticipantDetails } from '@/features/chat-participants';
+import type { ChatId, ProjectId } from '@elitea/client-core/ids';
 
 export interface UseChatBoxVersioningParams {
   readonly participantForEditor: Participant | undefined;
-  readonly projectId: string | number | undefined;
-  readonly activeConversationId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
+  readonly activeConversationId: ChatId | undefined;
   readonly activeParticipant: unknown;
   readonly onChangeParticipant: ((participant: unknown) => void) | undefined;
   readonly isActiveParticipantVersionMissing: boolean;

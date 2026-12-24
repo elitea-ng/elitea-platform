@@ -9,6 +9,7 @@ import { useDesign } from '@/design/DesignProvider';
 import type { ActionPlan } from '@/features/chat/actions/messageActions';
 import type { ChatMessage } from '@/features/chat/messageModel';
 import { haptic, IconButton, type IconName } from '@/ui';
+import type { ObjectId } from '@/api/ids';
 
 /** The action row's buttons: 32 pt visuals in 44/48 targets (§4.6); the glyphs small and outlined. */
 const BUTTON = 32;
@@ -18,7 +19,7 @@ export interface AnswerActionsProps {
   message: ChatMessage;
   /** What the workspace allows for this answer (`planActions`). */
   plan: ActionPlan;
-  projectId: number | null;
+  projectId: ObjectId | null;
   /** This answer is being read aloud. */
   reading: boolean;
   onReadAloud: () => void;

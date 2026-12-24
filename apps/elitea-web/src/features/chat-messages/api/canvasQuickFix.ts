@@ -48,6 +48,7 @@
 import { eliteaFetch } from '@/shared/api/generated/mutator';
 
 import type { MermaidQuickFixModelsWire } from '../lib/mermaidQuickFix';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** Every hand-registered endpoint in this codebase unwraps orval's `{data,status,headers}` envelope here; reading it as the body makes every field `undefined` (#132). */
 async function fetchData<T>(url: string, options?: RequestInit): Promise<T> {
@@ -57,7 +58,7 @@ async function fetchData<T>(url: string, options?: RequestInit): Promise<T> {
 
 /** (1) The project's LLM models, including its tier defaults. */
 export async function getQuickFixModels(
-  projectId: string | number,
+  projectId: ProjectId,
   signal?: AbortSignal,
 ): Promise<MermaidQuickFixModelsWire> {
   const params = new URLSearchParams({ section: 'llm', include_shared: 'true' });
@@ -85,7 +86,7 @@ export const MERMAID_QUICK_FIX_PROMPT_KEY = 'MERMAID_QUICK_FIX';
 
 /** (2) The project's service prompts. Query-param construction mirrors `features/pipelines/api/aiAssistantConfigurations.ts`'s already-validated shape. */
 export async function getServicePrompts(
-  projectId: string | number,
+  projectId: ProjectId,
   signal?: AbortSignal,
 ): Promise<ServicePromptPageWire> {
   const search = new URLSearchParams({
@@ -116,7 +117,7 @@ export interface QuickFixPredictBody {
   readonly user_input: string;
   readonly llm_settings: {
     readonly model_name: string;
-    readonly model_project_id: number;
+    readonly model_project_id: ProjectId;
     readonly temperature: number;
   };
 }
@@ -129,7 +130,7 @@ export interface QuickFixPredictResult {
 
 /** (3) Blocking generation — waits up to 60s for the answer instead of streaming it over the socket. */
 export async function predictQuickFix(
-  projectId: string | number,
+  projectId: ProjectId,
   body: QuickFixPredictBody,
   signal?: AbortSignal,
 ): Promise<QuickFixPredictResult> {

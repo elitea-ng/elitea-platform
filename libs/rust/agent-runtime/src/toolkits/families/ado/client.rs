@@ -106,6 +106,12 @@ impl IntoAdk for AdoClientError {
                 "Azure DevOps may have applied the requested effect; reconcile it before retrying",
             ),
         };
+        // The provider's own text for a refused request (a rule the model can
+        // correct) or the family's own sentence stays with the error.
+        let message = match self.model_visible_message() {
+            Some(detail) if !detail.is_empty() => format!("{message}: {detail}"),
+            _ => message.to_owned(),
+        };
         AdkError::new(ErrorComponent::Tool, category, code, message).with_retry(RetryHint {
             should_retry: self.retryable(),
             retry_after_ms: None,

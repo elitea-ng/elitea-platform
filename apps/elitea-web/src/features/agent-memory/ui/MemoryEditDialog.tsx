@@ -21,6 +21,7 @@ import { t } from '@/shared/i18n';
 import { BaseModal } from '@/shared/ui/BaseModal';
 
 import { useAgentMemoryWrites } from '../model/useAgentMemory';
+import type { AgentId } from '@elitea/client-core/ids';
 
 /** The server's bound (`agentmemory.MaxContentBytes`). */
 const MAX_CONTENT_BYTES = 2048;
@@ -29,7 +30,7 @@ type EditableKind = (typeof EDITABLE_KINDS)[number];
 
 export interface MemoryEditDialogProps {
   readonly projectId: string;
-  readonly applicationId: number;
+  readonly applicationId: AgentId;
   /** The entry being edited; `undefined` closes the dialog. */
   readonly entry: { readonly id: number; readonly content: string; readonly kind?: string | undefined } | undefined;
   /** The caller may change the kind (a manager). */

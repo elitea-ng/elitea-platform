@@ -11,6 +11,7 @@ import {
   steeringRetryAfterMs,
   type SteeringItem,
 } from '@elitea/client-core/stream';
+import { type ObjectId, isObjectId } from '@/api/ids';
 
 /**
  * Steering of a running answer (client contract 1.27):
@@ -47,11 +48,11 @@ export function newSteeringKey(uuid: () => string = randomUUID): string {
   return uuid().toLowerCase();
 }
 
-function validTarget(projectId: number, responseMessageId: string): boolean {
-  return Number.isSafeInteger(projectId) && projectId > 0 && UUID.test(responseMessageId);
+function validTarget(projectId: ObjectId, responseMessageId: string): boolean {
+  return isObjectId(projectId) && UUID.test(responseMessageId);
 }
 
-function path(projectId: number, responseMessageId: string) {
+function path(projectId: ObjectId, responseMessageId: string) {
   return { project_id: String(projectId), response_message_id: responseMessageId };
 }
 
@@ -77,7 +78,7 @@ function refused(code: string | undefined, status: number | undefined, body: unk
 
 /** Queues `content` against the running answer. A retry sends the SAME `idempotencyKey`. */
 export function queueSteering(
-  projectId: number,
+  projectId: ObjectId,
   responseMessageId: string,
   content: string,
   idempotencyKey: string,
@@ -107,7 +108,7 @@ export interface SteerRetryOptions {
  * the server keeps the message one time only. Resolves to the last answer.
  */
 export async function queueSteeringWithRetry(
-  projectId: number,
+  projectId: ObjectId,
   responseMessageId: string,
   content: string,
   idempotencyKey: string,
@@ -125,7 +126,7 @@ export async function queueSteeringWithRetry(
 }
 
 /** Every steering message of the answer, oldest first, in all states. Throws when the list cannot be read. */
-export async function listSteering(projectId: number, responseMessageId: string, client: ApiClient = sessionApiClient()): Promise<SteeringItem[]> {
+export async function listSteering(projectId: ObjectId, responseMessageId: string, client: ApiClient = sessionApiClient()): Promise<SteeringItem[]> {
   if (!validTarget(projectId, responseMessageId)) throw new Error('steering: invalid answer');
   const { data, response } = await client.GET(ROUTE, { params: { path: path(projectId, responseMessageId) } });
   if (!response.ok) throw new Error(`steering list: ${response.status}`);
@@ -134,7 +135,7 @@ export async function listSteering(projectId: number, responseMessageId: string,
 
 /** Changes the text of a pending message. 409 `steering_not_pending`: the turn injected it first. */
 export function editSteering(
-  projectId: number,
+  projectId: ObjectId,
   responseMessageId: string,
   steeringId: string,
   content: string,
@@ -151,7 +152,7 @@ export function editSteering(
 
 /** Removes a message (204, also when it is already removed). 409 `steering_not_pending`: it was injected. */
 export function removeSteering(
-  projectId: number,
+  projectId: ObjectId,
   responseMessageId: string,
   steeringId: string,
   client: ApiClient = sessionApiClient(),
@@ -178,7 +179,7 @@ export interface SteeringHandoff {
  * that turn itself after about a minute. Throws when the call fails.
  */
 export async function handOffSteering(
-  projectId: number,
+  projectId: ObjectId,
   responseMessageId: string,
   handoff: SteeringHandoff,
   client: ApiClient = sessionApiClient(),
@@ -202,7 +203,7 @@ const HANDOFF_RETRY_MS = [500, 1_500] as const;
  * failure.
  */
 export async function handOffSteeringWithRetry(
-  projectId: number,
+  projectId: ObjectId,
   responseMessageId: string,
   handoff: SteeringHandoff,
   options: { client?: ApiClient; sleep: (ms: number) => Promise<void> },

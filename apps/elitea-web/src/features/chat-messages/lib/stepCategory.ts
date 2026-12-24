@@ -3,6 +3,7 @@ import { t } from '@/shared/i18n';
 import { appliedSkillPresentation, SKILL_APPLIED_STEP } from './appliedSkills';
 import { contextLabel, isInstructionNotFound, skillLabel } from './instructionStep';
 import { savedChildCallPresentation } from './savedChildCall';
+import { parseObjectId } from '@elitea/client-core/ids';
 
 export type SemanticStepCategory = 'context' | 'skill' | 'mcp' | 'toolkit';
 
@@ -114,10 +115,8 @@ function resolveLaunchCapabilityTarget(action: {
 
   const kind = asText(inputs?.['kind']);
   const rawId = inputs?.['id'];
-  const positiveId =
-    (typeof rawId === 'number' && Number.isInteger(rawId) && rawId > 0) ||
-    (typeof rawId === 'string' && /^\d+$/.test(rawId.trim()) && Number(rawId.trim()) > 0);
-  if (kind && positiveId) {
+  const hasObjectId = parseObjectId(typeof rawId === 'string' ? rawId.trim() : rawId) !== null;
+  if (kind && hasObjectId) {
     return `${kind} #${String(rawId).trim()}`;
   }
   return '';

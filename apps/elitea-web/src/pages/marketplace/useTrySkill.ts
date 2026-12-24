@@ -26,6 +26,7 @@ import { t } from '@/shared/i18n';
 import { ChatParticipantType } from '@/shared/lib/chat';
 import { chatAddressId, chatRoute } from '@/shared/lib/chatAddress';
 import { useSelectedProjectId } from '@/pages/skills/lib/useSelectedProjectId';
+import { wireId } from '@elitea/client-core/ids';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
 
@@ -77,7 +78,7 @@ export function modelParticipant(model: ConfigModel): Record<string, unknown> {
   return {
     entity_name: ChatParticipantType.Dummy,
     entity_meta: {},
-    entity_settings: { llm_settings: { model_name: model.name, model_project_id: Number(model.project_id) } },
+    entity_settings: { llm_settings: { model_name: model.name, model_project_id: wireId(model.project_id) } },
   };
 }
 

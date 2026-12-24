@@ -17,6 +17,7 @@ import type { AdminDangerousRequest } from './useAdminDangerousConfirm';
 import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
 import { useAdminActionControl, useAdminWritable } from './adminWriteAccess';
 import { retentionFailureReason, useSetProjectOverride } from './api/adminRetentionApi';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 export function classLabel(dataClass: string): string {
   switch (dataClass) {
@@ -58,7 +59,7 @@ export function errorMessage(error: unknown): string {
 }
 
 export /** The reach of a retention write, and the copy every write shares (ADR-0059 R3.8b). */
-function retentionRequest(dataClass: string, projectId: number | undefined) {
+function retentionRequest(dataClass: string, projectId: ProjectId | undefined) {
   return {
     title: t('pages.admin.retention.confirm.title', 'Change the retention of {{name}}', { name: classLabel(dataClass) }),
     change: t(

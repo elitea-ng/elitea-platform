@@ -17,6 +17,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use elitea_metrics::grpc::ServerMetricsLayer;
+use elitea_object_ids::ProjectId;
 use elitea_vector::auth::{Authenticator, IntrospectError, Introspector, TokenGrant, unix_now};
 use elitea_vector::health::{Readiness, serve};
 use elitea_vector::pb;
@@ -39,7 +40,7 @@ struct OneToken;
 impl Introspector for OneToken {
     async fn introspect(&self, token: &str) -> Result<Option<TokenGrant>, IntrospectError> {
         Ok((token == TOKEN).then(|| TokenGrant {
-            project_id: PROJECT,
+            project_id: ProjectId::from_i64(PROJECT),
             principal: format!("user:{PROJECT}"),
             kind: pb::TokenKind::WorkerClaim,
             expires_at_unix: unix_now() + 3600,

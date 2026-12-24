@@ -313,7 +313,7 @@ impl WorkerMetrics {
             for outcome in OutcomeClass::ALL {
                 tool_calls.push(registry.counter(
                     "elitea_worker_tool_calls_total",
-                    "Tool calls of native runs, by tool class and outcome class. Toolkit and MCP tools are not told apart yet and count as tool_class=\"other\"; a tool result is ok or failed.",
+                    "Tool calls of native runs, by tool class and outcome class. Toolkit and MCP tools have their own classes; a tool whose origin is unknown counts as tool_class=\"other\"; a tool result is ok or failed.",
                     TOOL_LABELS,
                     &[tool.as_str(), outcome.as_str()],
                 ));
@@ -594,9 +594,34 @@ where
     result
 }
 
-/// The class of a tool, by the names the worker itself serves. Toolkit and
-/// MCP tools carry operator-chosen names, so they read as `other` unless a
-/// later change threads their origin through.
+/// The most tool names the served-tool table keeps. A name past the limit
+/// reads as `other`; the label set stays closed either way.
+const MAX_SERVED_TOOL_NAMES: usize = 4096;
+
+fn served_tools() -> &'static std::sync::Mutex<std::collections::BTreeMap<Box<str>, ToolClass>> {
+    static SERVED: OnceLock<std::sync::Mutex<std::collections::BTreeMap<Box<str>, ToolClass>>> =
+        OnceLock::new();
+    SERVED.get_or_init(Default::default)
+}
+
+/// Remember that a toolkit or MCP toolset serves `name`. Toolkit and MCP
+/// tools carry operator-chosen names, so this is the only way to tell them
+/// from each other; the metric label is the class, never the name. A name
+/// both kinds serve reads as the kind that listed it last.
+pub(crate) fn note_served_tool(class: ToolClass, name: &str) {
+    if !matches!(class, ToolClass::Toolkit | ToolClass::Mcp) {
+        return;
+    }
+    let Ok(mut served) = served_tools().lock() else {
+        return;
+    };
+    if served.len() < MAX_SERVED_TOOL_NAMES || served.contains_key(name) {
+        served.insert(name.into(), class);
+    }
+}
+
+/// The class of a tool: the names the worker itself serves, then the names a
+/// toolkit or MCP toolset listed (`note_served_tool`), else `other`.
 #[must_use]
 pub fn tool_class(name: &str) -> ToolClass {
     const BUILTIN: &[&str] = &[
@@ -615,7 +640,11 @@ pub fn tool_class(name: &str) -> ToolClass {
     } else if BUILTIN.contains(&name) {
         ToolClass::Builtin
     } else {
-        ToolClass::Other
+        served_tools()
+            .lock()
+            .ok()
+            .and_then(|served| served.get(name).copied())
+            .unwrap_or(ToolClass::Other)
     }
 }
 
@@ -817,6 +846,7 @@ mod tests {
         assert_eq!(tool_class("run_code"), ToolClass::Code);
         assert_eq!(tool_class("ask_user"), ToolClass::Builtin);
         assert_eq!(tool_class("github_create_issue"), ToolClass::Other);
+        assert_eq!(tool_class("never_listed_tool"), ToolClass::Other);
         assert_eq!(
             tool_outcome(&serde_json::json!({"error": "x"})),
             OutcomeClass::Failed
@@ -826,6 +856,45 @@ mod tests {
             OutcomeClass::Ok
         );
         assert_eq!(tool_outcome(&serde_json::json!("text")), OutcomeClass::Ok);
+    }
+
+    #[test]
+    fn toolkit_and_mcp_tools_get_their_own_classes() {
+        note_served_tool(ToolClass::Toolkit, "class_test_toolkit_tool");
+        note_served_tool(ToolClass::Mcp, "class_test_mcp_tool");
+        assert_eq!(tool_class("class_test_toolkit_tool"), ToolClass::Toolkit);
+        assert_eq!(tool_class("class_test_mcp_tool"), ToolClass::Mcp);
+        // The worker's own names stay with the worker, and the label is the
+        // class, never the name.
+        note_served_tool(ToolClass::Mcp, "run_code");
+        note_served_tool(ToolClass::Toolkit, "ask_user");
+        assert_eq!(tool_class("run_code"), ToolClass::Code);
+        assert_eq!(tool_class("ask_user"), ToolClass::Builtin);
+        // Only toolkit and MCP classes are recorded.
+        note_served_tool(ToolClass::Other, "class_test_other_tool");
+        assert_eq!(tool_class("class_test_other_tool"), ToolClass::Other);
+    }
+
+    #[test]
+    fn toolkit_and_mcp_calls_count_under_their_class_and_outcome() {
+        note_served_tool(ToolClass::Toolkit, "count_test_toolkit_tool");
+        note_served_tool(ToolClass::Mcp, "count_test_mcp_tool");
+        for (name, class) in [
+            ("count_test_toolkit_tool", ToolClass::Toolkit),
+            ("count_test_mcp_tool", ToolClass::Mcp),
+        ] {
+            assert_eq!(tool_class(name), class);
+            let metrics = WorkerMetrics::new();
+            metrics.tool_call(
+                tool_class(name),
+                tool_outcome(&serde_json::json!({"error": "x"})),
+            );
+            let index = class.index() * OutcomeClass::ALL.len() + OutcomeClass::Failed.index();
+            assert_eq!(metrics.tool_calls[index].get(), 1);
+            let other =
+                ToolClass::Other.index() * OutcomeClass::ALL.len() + OutcomeClass::Failed.index();
+            assert_eq!(metrics.tool_calls[other].get(), 0);
+        }
     }
 
     #[test]

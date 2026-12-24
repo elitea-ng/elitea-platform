@@ -38,6 +38,7 @@ use elitea_local_embed::{EmbedError, Embedder, vector};
 use elitea_local_index::embedding::{Conditions, EmbedderSource, OFF};
 use elitea_local_index::sqlite_store::VectorSet;
 use elitea_local_tools::policy::LocalWorkPolicy;
+use elitea_object_ids::ProjectId;
 
 use crate::d0::api::Credentials;
 use crate::d0::turn::PolicySource;
@@ -281,7 +282,7 @@ impl EmbedderSource for Embedders {
 /// The deployment's embeddings route, for one project.
 pub struct RemoteEmbedder {
     deps: RemoteDeps,
-    project_id: i64,
+    project_id: ProjectId,
     model: String,
     dim: usize,
 }
@@ -389,7 +390,7 @@ async fn sleep_unless(delay: Duration, stop: &(dyn Fn() -> bool + Sync)) -> bool
 /// does not fit.
 pub async fn embed_remote(
     deps: &RemoteDeps,
-    project_id: i64,
+    project_id: ProjectId,
     model: &str,
     inputs: &[&str],
     execution_id: Option<&str>,
@@ -416,7 +417,7 @@ pub async fn embed_remote(
 /// once the retries or the longest wait are spent.
 pub async fn embed_remote_with(
     deps: &RemoteDeps,
-    (project_id, model): (i64, &str),
+    (project_id, model): (ProjectId, &str),
     inputs: &[&str],
     execution_id: Option<&str>,
     backoff: Backoff,
@@ -587,7 +588,7 @@ async fn get_json<T: serde::de::DeserializeOwned>(
     Err(remote("the deployment refused the sign-in".into()))
 }
 
-async fn model_list(deps: &RemoteDeps, project_id: i64) -> Result<ModelList, EmbedError> {
+async fn model_list(deps: &RemoteDeps, project_id: ProjectId) -> Result<ModelList, EmbedError> {
     get_json(
         deps,
         &format!("{MODELS_ROUTE}{project_id}"),
@@ -606,7 +607,7 @@ async fn model_list(deps: &RemoteDeps, project_id: i64) -> Result<ModelList, Emb
 /// caller falls back to a typed name).
 pub async fn remote_models(
     deps: &RemoteDeps,
-    project_id: i64,
+    project_id: ProjectId,
 ) -> Result<Vec<RemoteModel>, EmbedError> {
     let list = model_list(deps, project_id).await?;
     let mut seen = std::collections::HashSet::new();
@@ -670,7 +671,7 @@ struct BudgetAnswer {
 /// Signed out, unreachable, refused, or an answer that does not fit.
 pub async fn project_budget(
     deps: &RemoteDeps,
-    project_id: i64,
+    project_id: ProjectId,
 ) -> Result<ProjectBudgetLeft, EmbedError> {
     let answer: BudgetAnswer = get_json(
         deps,
@@ -1019,7 +1020,9 @@ mod tests {
         );
         let unbound = embedders.load(choice, &id).err().unwrap();
         assert!(unbound.to_string().contains("not bound"), "{unbound}");
-        workspaces.bind_project(&id, 42).unwrap();
+        workspaces
+            .bind_project(&id, ProjectId::from_i64(42))
+            .unwrap();
         let (sources, ws) = (embedders.clone(), id.clone());
         let (documents, query) = tokio::task::spawn_blocking(move || {
             let embedder = sources.load(choice, &ws).unwrap();
@@ -1079,7 +1082,7 @@ mod tests {
             workspaces: Arc::new(WorkspaceStore::new(app.path().to_owned())),
             runtime: tokio::runtime::Handle::current(),
         };
-        let models = remote_models(&deps, 7).await.unwrap();
+        let models = remote_models(&deps, ProjectId::from_i64(7)).await.unwrap();
         assert_eq!(
             models,
             [
@@ -1104,7 +1107,9 @@ mod tests {
             Some("Bearer elnat_test")
         );
         assert!(seen[0].headers.contains_key("x-client-version"));
-        let refused = remote_models(&deps, 8).await.unwrap_err();
+        let refused = remote_models(&deps, ProjectId::from_i64(8))
+            .await
+            .unwrap_err();
         assert!(refused.to_string().contains("403"), "{refused}");
     }
 
@@ -1130,7 +1135,7 @@ mod tests {
         };
         let embedder = RemoteEmbedder {
             deps,
-            project_id: 1,
+            project_id: ProjectId::from_i64(1),
             model: "m".into(),
             dim: 4,
         };
@@ -1234,9 +1239,16 @@ mod tests {
             max_wait: Duration::from_secs(1),
         };
         let started = Instant::now();
-        let vectors = embed_remote_with(&deps, (1, "m"), &["a"], None, backoff, &|| false)
-            .await
-            .unwrap();
+        let vectors = embed_remote_with(
+            &deps,
+            (ProjectId::from_i64(1), "m"),
+            &["a"],
+            None,
+            backoff,
+            &|| false,
+        )
+        .await
+        .unwrap();
         assert_eq!(vectors.len(), 1);
         assert_eq!(server.seen().len(), 3);
         assert!(
@@ -1256,9 +1268,16 @@ mod tests {
             base: Duration::from_millis(5),
             max_wait: Duration::from_secs(1),
         };
-        let error = embed_remote_with(&deps, (1, "m"), &["a"], None, backoff, &|| false)
-            .await
-            .unwrap_err();
+        let error = embed_remote_with(
+            &deps,
+            (ProjectId::from_i64(1), "m"),
+            &["a"],
+            None,
+            backoff,
+            &|| false,
+        )
+        .await
+        .unwrap_err();
         assert_eq!(server.seen().len(), 3, "the try and two retries");
         assert_eq!(
             error,
@@ -1274,9 +1293,16 @@ mod tests {
         let app = tempfile::tempdir().unwrap();
         let deps = deps_for(server.origin.clone(), app.path());
         let started = Instant::now();
-        let error = embed_remote_with(&deps, (1, "m"), &["a"], None, Backoff::DOCUMENTS, &|| false)
-            .await
-            .unwrap_err();
+        let error = embed_remote_with(
+            &deps,
+            (ProjectId::from_i64(1), "m"),
+            &["a"],
+            None,
+            Backoff::DOCUMENTS,
+            &|| false,
+        )
+        .await
+        .unwrap_err();
         assert_eq!(
             error,
             EmbedError::RateLimited {
@@ -1302,7 +1328,7 @@ mod tests {
         let stopper = stop.clone();
         let error = embed_remote_with(
             &deps,
-            (1, "m"),
+            (ProjectId::from_i64(1), "m"),
             &["a"],
             None,
             Backoff::DOCUMENTS,
@@ -1352,7 +1378,7 @@ mod tests {
         .await;
         let app = tempfile::tempdir().unwrap();
         let deps = deps_for(server.origin.clone(), app.path());
-        let budget = project_budget(&deps, 7).await.unwrap();
+        let budget = project_budget(&deps, ProjectId::from_i64(7)).await.unwrap();
         assert_eq!(
             budget,
             ProjectBudgetLeft {
@@ -1363,12 +1389,12 @@ mod tests {
                 warning_active: true
             }
         );
-        let hidden = project_budget(&deps, 8).await.unwrap();
+        let hidden = project_budget(&deps, ProjectId::from_i64(8)).await.unwrap();
         assert!(hidden.unlimited && hidden.remaining.is_none() && hidden.currency.is_none());
-        assert!(project_budget(&deps, 9).await.is_err());
+        assert!(project_budget(&deps, ProjectId::from_i64(9)).await.is_err());
         // The price comes with the picker's list, in its currency (both or
         // neither).
-        let prices: Vec<_> = remote_models(&deps, 7)
+        let prices: Vec<_> = remote_models(&deps, ProjectId::from_i64(7))
             .await
             .unwrap()
             .into_iter()

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 import type { YamlPipelineDocument } from '../flow-editor/helpers/pipelineFlow.types';
+import type { AgentId, ToolkitId, VersionId } from '@elitea/client-core/ids';
 
 export type PickerKind = 'toolkit' | 'mcp' | 'agent' | 'pipeline';
 export type ToolRefKind = 'toolkit' | 'application';
@@ -12,8 +13,8 @@ export interface PickerToolAuthor {
 }
 
 export interface PickerToolSettings {
-  readonly application_id?: number | undefined;
-  readonly application_version_id?: number | undefined;
+  readonly application_id?: AgentId | undefined;
+  readonly application_version_id?: VersionId | undefined;
   readonly selected_tools?: readonly (string | { readonly name?: string | undefined })[] | undefined;
   readonly available_tools?: readonly (string | { readonly name?: string | undefined })[] | undefined;
   readonly url?: string | undefined;
@@ -22,7 +23,7 @@ export interface PickerToolSettings {
 
 export interface PickerToolEntry {
   readonly id?: number | string | undefined;
-  readonly tool_id?: number | string | undefined;
+  readonly tool_id?: ToolkitId | string | undefined;
   readonly type?: string | undefined;
   readonly name?: string | undefined;
   readonly toolkit_name?: string | undefined;
@@ -39,7 +40,7 @@ export interface PickerToolEntry {
   readonly author_id?: number | string | undefined;
   readonly variables?: readonly { readonly name: string; readonly value: string }[] | undefined;
   readonly version_details?: {
-    /** The contract serves it as a numeric string; read it with `toPositiveInt`. */
+    /** The contract serves it as a numeric string; read it with `toObjectId`. */
     readonly id?: number | string | undefined;
     readonly agent_type?: string | undefined;
     readonly icon_meta?: Readonly<Record<string, unknown>> | undefined;

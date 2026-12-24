@@ -84,7 +84,21 @@ Optional arguments:
 | `name_filter` | Only files whose path contains this text, ignoring case. It is plain text, not a pattern. |
 | `change_types` | Only files with one of these change types: `add`, `edit`, `delete`, `rename`. |
 
+## Limit the toolkit to some projects or repositories
+
+In the setting **Allowed Targets**, list a project (`Project`) to allow every repository of the project, or one repository (`Project/Repository`). Leave the list empty for no limit.
+
+When the list is not empty, the toolkit's **Project** and **Repository** must be on it, or the toolkit is not saved. The tools of this toolkit use the project and repository of the toolkit, so a call is refused with `toolkit.target_not_allowed` only when the toolkit's own default is outside the list, and with `toolkit.target_required` when the toolkit has no project.
+
+The list does not change what the credential can do. It limits where this toolkit sends calls. A toolkit with no list works as it did before.
+
+When an agent that has this toolkit is attached to another agent, the list is part of what the attachment approves. If the list grows or is cleared later, the approval must be given again, and until then the agent that is called uses only the targets that were approved.
+
 ## Common issues
+
+<Note>
+When an Azure DevOps repos tool fails, the agent gets an error that says why, not a text that starts with `Error`. The sentence is cut at 1000 characters, and the credential values of the toolkit and common secret patterns (such as bearer tokens and passwords) are replaced by `[redacted]` before the agent sees it. Some refusals (for example a branch or pull request that is not found) still come back as a plain text answer, not an error.
+</Note>
 
 <Note>
 The Indexes tab only appears when the configured worker can run this type's `index_data` tool; if the worker can't, the tab is hidden and shows the worker's refusal message. `index_data` itself can't be run from the Test tools pane — use the Indexes tab.

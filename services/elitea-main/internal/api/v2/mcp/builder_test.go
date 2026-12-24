@@ -555,13 +555,25 @@ func (s *failingThenSucceedingSkillExecutor) Execute(_ context.Context, _ object
 		})
 	case internalGetSkill:
 		return jsonExecution(http.StatusOK, map[string]any{
-			"id":          55,
-			"name":        "deploy-skill",
-			"description": s.description,
-			"version": map[string]any{
+			"id":                 55,
+			"name":               "deploy-skill",
+			"description":        s.description,
+			"version_id":         66,
+			"default_version_id": 66,
+			"instructions":       s.instructions,
+			"version_details": map[string]any{
 				"id":           66,
+				"name":         "base",
+				"status":       "draft",
 				"instructions": s.instructions,
 			},
+		})
+	case internalListSkillFiles:
+		return jsonExecution(http.StatusOK, map[string]any{
+			"skill_id":        "55",
+			"version_id":      "66",
+			"manifest_sha256": "",
+			"files":           []any{},
 		})
 	case internalUpdateSkill:
 		if s.failNext {

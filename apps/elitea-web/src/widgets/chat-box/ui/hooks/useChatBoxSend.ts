@@ -31,6 +31,7 @@ import {
 } from "./useChatBoxSend.helpers";
 import { addressedIdsOf, isPeopleOnlyPayload, NO_TARGET, startParticipantId, targetForAddressed, type ResolvedTarget } from "./useChatBoxSend.floor";
 import { useResolveSendUnattendedGrant } from "./useChatBoxSend.unattended";
+import type { ChatId, ProjectId } from '@elitea/client-core/ids';
 
 /** @public Params for `useChatBoxSend`. */
 export interface UseChatBoxSendParams {
@@ -46,7 +47,7 @@ export interface UseChatBoxSendParams {
    */
   readonly model?: { readonly name?: string | undefined; readonly projectId?: string | undefined } | null | undefined;
   /** The picker's project for a configured model saved with no project id. */
-  readonly configuredModelProjectId?: number | undefined;
+  readonly configuredModelProjectId?: ProjectId | undefined;
   readonly setChatHistory: (
     updater: (prev: readonly ChatMessage[]) => readonly ChatMessage[],
   ) => void;
@@ -59,7 +60,7 @@ export interface UseChatBoxSendParams {
   readonly conversationUuid?: string | undefined;
   /** The transcript on screen for the ownership guard (`useScreenConversationKey`); the uuid when absent. */
   readonly screenKey?: string | undefined;
-  readonly projectId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
   readonly projectIdString: string | undefined;
   /**
    * The agents/test-panel host, which seeds no ad-hoc participants.
@@ -129,14 +130,14 @@ export interface UseChatBoxSendResult {
    */
   readonly stopStreamedExecution: () => void;
   /** The answer that the owned run writes (project + `response_message_id`), or `null`. */
-  readonly streamTarget: () => { readonly projectId: string | number; readonly messageGroupUuid: string } | null;
+  readonly streamTarget: () => { readonly projectId: ProjectId; readonly messageGroupUuid: string } | null;
   readonly createConversationForSend: (
     question: string,
   ) => Promise<
     { readonly id?: string | number; readonly uuid?: string } | undefined
   >;
   readonly uploadAttachmentsForSend: (
-    conversationId: string | number,
+    conversationId: ChatId,
     files: readonly File[],
   ) => Promise<{
     readonly success: boolean;
@@ -368,7 +369,7 @@ export function useChatBoxSend(
   const createConversationForSend = useOneConversationCreate(createConversationOnce, params.conversationUuid); // #3077
 
   const uploadAttachmentsForSend = useCallback(
-    async (conversationId: string | number, files: readonly File[]) => {
+    async (conversationId: ChatId, files: readonly File[]) => {
       const cfg = getConfig();
       if (cfg.status !== "ok" || projectId === undefined) return { success: true, uploaded: [] };
       const outcome = await deps.uploadAttachments({ baseUrl: cfg.config.vite_server_url, projectId: String(projectId), conversationId: String(conversationId), attachments: files });

@@ -1,7 +1,8 @@
+import { parseObjectId, type ProjectId } from '@elitea/client-core/ids';
 /** Source pin: consumer-contract2. These values identify content; they grant no access. */
 export interface CodeDebugArtifactReference {
   readonly schema_version: 'elitea.runtime.code-debug-artifact.v1';
-  readonly project_id: number;
+  readonly project_id: ProjectId;
   readonly bucket: 'code-debug';
   readonly name: string;
   readonly media_type: 'application/json';
@@ -48,6 +49,12 @@ function positiveInteger(value: unknown, maximum: number): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1 && value <= maximum;
 }
 
+/** A project id: a number the old contract allowed (a PostgreSQL integer), or a GUID. */
+function projectOf(value: unknown): ProjectId | undefined {
+  const id = parseObjectId(value);
+  return id === null || (typeof id === 'number' && id > 2147483647) ? undefined : id;
+}
+
 function executionIdentity(value: unknown): value is string {
   return typeof value === 'string' && value !== '' && encoder.encode(value).length <= 256
     && !/[\p{Cc}\uD800-\uDFFF]/u.test(value);
@@ -69,10 +76,10 @@ export function parseCodeDebugArtifactReference(value: unknown): CodeDebugArtifa
   const row = record(value);
   if (!row || !exactKeys(row, ['schema_version', 'project_id', 'bucket', 'name', 'media_type', 'byte_length', 'sha256'])) return undefined;
   if (row['schema_version'] !== 'elitea.runtime.code-debug-artifact.v1' || row['bucket'] !== 'code-debug' || row['media_type'] !== 'application/json') return undefined;
-  if (!positiveInteger(row['project_id'], 2147483647) || !positiveInteger(row['byte_length'], MAX_CODE_DEBUG_BYTES) || !digest(row['sha256'])) return undefined;
+  if (projectOf(row['project_id']) === undefined || !positiveInteger(row['byte_length'], MAX_CODE_DEBUG_BYTES) || !digest(row['sha256'])) return undefined;
   if (typeof row['name'] !== 'string' || row['name'].length !== 69 || !/^[0-9a-f]{64}\.json$/.test(row['name'])) return undefined;
   return {
-    schema_version: 'elitea.runtime.code-debug-artifact.v1', project_id: row['project_id'], bucket: 'code-debug',
+    schema_version: 'elitea.runtime.code-debug-artifact.v1', project_id: projectOf(row['project_id']) as ProjectId, bucket: 'code-debug',
     name: row['name'], media_type: 'application/json', byte_length: row['byte_length'], sha256: row['sha256'],
   };
 }

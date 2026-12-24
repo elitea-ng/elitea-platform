@@ -19,6 +19,7 @@
 import type { SkillScriptConfirmationDetail } from '@/entities/message/lib/wire';
 
 import { normalizeExecutionHierarchy, type AgentPathTier } from './executionHierarchy';
+import { type ToolkitId, idOrNone, type ProjectId } from '@elitea/client-core/ids';
 
 function nonEmpty(value: unknown): string {
   return typeof value === 'string' && value.trim() ? value : '';
@@ -120,7 +121,7 @@ export type NormalizedHitlInterrupt = {
   /** The MCP server a delegated-auth ledger card signs in to (`display.server_url`). */
   readonly server_url?: string;
   /** FU-250: the frozen toolkit a delegated-auth ledger card signs in for (`display.toolkit_id`); absent on an older card, which stays skip-only. */
-  readonly toolkit_id?: number;
+  readonly toolkit_id?: ToolkitId;
   /** The decision for this card was submitted with its whole set; nothing is owed on it. */
   readonly decided?: boolean;
   /** The user decided this card; the decision waits for its siblings (`hitlDecisionQueue`). */
@@ -179,8 +180,8 @@ function normalizeArtifactPath(item: unknown): string {
   return '';
 }
 
-function positiveProjectId(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : undefined;
+function projectIdOrNone(value: unknown): ProjectId | undefined {
+  return idOrNone(value);
 }
 
 function normalizeArtifacts(value: unknown): readonly string[] {
@@ -189,7 +190,7 @@ function normalizeArtifacts(value: unknown): readonly string[] {
 
 function buildSkillConfirmation(
   skillName: string,
-  publisherId: number | undefined,
+  publisherId: ProjectId | undefined,
   scriptPath: string,
   scriptSha: string,
   artifacts: readonly string[],
@@ -207,7 +208,7 @@ function normalizeSkillConfirmation(value: unknown): SkillScriptConfirmationDeta
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
   const rec = value as RawInterrupt;
   const skillName = nonEmpty(rec['skill_name']).slice(0, 256);
-  const publisherId = positiveProjectId(rec['publisher_project_id']);
+  const publisherId = projectIdOrNone(rec['publisher_project_id']);
   const scriptPath = nonEmpty(rec['script_path']).slice(0, 512);
   const scriptSha = nonEmpty(rec['script_sha256']).slice(0, 64);
   const artifacts = normalizeArtifacts(rec['input_artifacts']);

@@ -46,3 +46,42 @@ kubectl -n <namespace> rollout restart deployment/elitea-sandbox-supervisor
 ```
 
 Any upgrade that changes the supervisor Pod restarts it as well. The signal report certificate (`sandboxKubernetes.supervisor.signalReport`) behaves the same way.
+
+## Optional warm gVisor node pool on GKE Autopilot
+
+On GKE Autopilot, cold sandbox Code Pods wait for a gVisor node to provision and for the runner image to pull. Enable `sandboxAutopilotWarmup` (off by default) to hold warm capacity with a low-priority, preemptible `Deployment` (`elitea-sandbox-autopilot-warmup`) instead of a `DaemonSet`:
+
+```yaml
+sandboxAutopilotWarmup:
+  enabled: true
+  replicas: 1
+  # Optional; defaults to .Release.Namespace (must not be default, kube-*,
+  # executionNamespace, or preparation.namespace; pre-create if overridden).
+  namespace: ""
+  # Optional; falls back to sandboxKubernetes.runtimeClass.name, else "gvisor".
+  runtimeClassName: ""
+  # List of Secret names, merged/deduplicated with global image.pullSecrets.
+  imagePullSecrets: ["reg-creds"]
+  priorityClass:
+    create: true
+    value: -10 # strictly -1000000..-1; preemptionPolicy: Never
+  balloonResources:
+    cpu: "1000m"
+    memory: "1Gi"
+  secondaryResources:
+    cpu: "50m"
+    memory: "64Mi"
+  images:
+    - name: python
+      image: "registry.example/elitea-code-runner@sha256:<64 hex digits>"
+    - name: rust
+      image: "registry.example/elitea-code-runner-rust@sha256:<64 hex digits>"
+```
+
+- **Preemption and QoS:** `balloonResources` (container 0) and `secondaryResources` (containers 1+, above Autopilot's `50m`/`52Mi` minimum) are rendered as both `requests` and `limits` (`Guaranteed` QoS, zero Argo CD drift). Per-image `resources: {cpu, memory}` overrides also render as `requests == limits`. Keep total pod CPU:memory within GKE Autopilot's `1:1`–`1:6.5` ratio (CPU `50m`–`64`, memory `52Mi`–`256Gi`). The `PriorityClass` uses a negative value (`-10` by default) with `globalDefault: false` and `preemptionPolicy: Never` (with `system-*` names refused), paired with `strategy: Recreate` and `terminationGracePeriodSeconds: 1`, so default-priority (`0`) Code Pods preempt the balloon immediately without the balloon ever preempting platform workloads. Note that `strategy: Recreate` briefly drops all warm replicas during template updates, including a single replica, and `PriorityClass.value` is immutable on upgrade (change `priorityClass.name` or recreate the object to change it). When `priorityClass.create: false`, operators must ensure the referenced `PriorityClass` has a negative `value` and `preemptionPolicy: Never`.
+- **Isolation:** Every container runs `/bin/sleep infinity` with `imagePullPolicy: IfNotPresent`, restricted Pod Security (`runAsNonRoot: true`, UID/GID `10001`, `RuntimeDefault` seccomp, `allowPrivilegeEscalation: false`, `readOnlyRootFilesystem: true`, `capabilities.drop: ["ALL"]`), `automountServiceAccountToken: false` (mitigating the default `serviceAccountName`), `enableServiceLinks: false`, and a deny-all `NetworkPolicy` (`elitea-sandbox-autopilot-warmup`). Because Kubernetes `NetworkPolicy` rules are additive, any permissive `podSelector: {}` policy in `.Release.Namespace` or an overridden `namespace` unions with this deny-all policy. Every image must provide `/bin/sleep` and be pinned by `@sha256:` digest; `operator: Exists` tolerations require a non-empty `key`.
+- **Coexistence and limits:** `sandboxAutopilotWarmup` uses distinct resource names and labels so it can run alongside `sandboxImageWarmup`, though only one release per namespace may enable it. Global `image.pullSecrets` are merged and deduplicated with `sandboxAutopilotWarmup.imagePullSecrets`, and all referenced pull Secrets must exist in the warmup namespace. Enabling it reserves steady-state Autopilot vCPU and memory for each replica (continuous billing) and does not enable Code execution by itself.
+- **Cost:** each replica reserves `balloonResources` for the first image plus `secondaryResources` for every other image (or the per-image override), around the clock, and `replicas` multiplies it. The defaults are 1 vCPU and 1 GiB for the first image and 50m CPU and 64Mi memory for each further image, so one replica with two images holds about 1.05 vCPU and 1.06 GiB, and 16 replicas hold about 16.8 vCPU and 17 GiB. The node that runs the warm pods also has its own system overhead.
+- **Match the Code pods:** the warm pod copies only the runtime class from `sandboxKubernetes.runtimeClass.name`. `nodeSelector`, `tolerations`, `imagePullSecrets` and the image digests are separate settings. Keep them the same as the Code pods use. If they differ, the warm pod can sit on another node or pre-pull other images, and Code pods get no benefit.
+- **A pod that cannot be scheduled:** if the warm pod stays `Pending` (no gVisor node can be created, the runtime class is missing, or a quota is reached), the Deployment never becomes Available. `helm upgrade --wait` (and `--atomic`, which then rolls the whole upgrade back) waits for it, and Argo CD shows the application as `Progressing`. Check that the runtime class exists and that Autopilot can create the node before you enable it. To keep it from blocking upgrades, do not use `--wait` for upgrades while it is enabled, or in Argo CD give this Deployment a health check that reports it as healthy.
+- **PriorityClass names:** a `PriorityClass` is cluster-wide, so one release owns it. If two releases use the same `priorityClass.name` with `create: true`, the second install fails. Let one release create it and set `create: false` with the same name in the others. Uninstalling the release that created it deletes it, and the warm pods of the other releases are then refused.

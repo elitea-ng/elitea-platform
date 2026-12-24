@@ -85,6 +85,11 @@ func TestInternalSkillsCategoryPublishesOnlyMainOwnedCurrentOperations(t *testin
 		"put_elitea_core_skill",
 		"patch_elitea_core_skill",
 		"get_elitea_core_application_skills",
+		"get_elitea_core_skill_files",
+		"get_elitea_core_skill_file",
+		"put_elitea_core_skill_file",
+		"patch_elitea_core_skill_file",
+		"delete_elitea_core_skill_file",
 		"post_prompt_lib_generate_skill_draft",
 	}
 	wantPermissions := []string{
@@ -94,6 +99,11 @@ func TestInternalSkillsCategoryPublishesOnlyMainOwnedCurrentOperations(t *testin
 		"models.applications.skills.update",
 		"models.applications.skills.update",
 		"models.applications.applications.details",
+		"models.applications.skills.details",
+		"models.applications.skills.details",
+		"models.applications.skills.update",
+		"models.applications.skills.update",
+		"models.applications.skills.update",
 		"models.applications.skills.create",
 	}
 	if len(tools) != len(wantNames) {
@@ -118,7 +128,7 @@ func TestInternalSkillsCategoryPublishesOnlyMainOwnedCurrentOperations(t *testin
 		t.Fatalf("marshal tools: %v", err)
 	}
 	for _, forbidden := range []string{
-		"internalSkillOperation", "permission", "delete", "create_skill_version",
+		"internalSkillOperation", "permission", "delete_elitea_core_skill\"", "create_skill_version",
 	} {
 		if strings.Contains(string(wire), forbidden) {
 			t.Fatalf("wire contains private or unsupported operation %q: %s", forbidden, wire)

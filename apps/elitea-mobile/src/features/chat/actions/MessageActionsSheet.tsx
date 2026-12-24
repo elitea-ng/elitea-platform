@@ -21,12 +21,13 @@ import type { ChatMessage } from '@/features/chat/messageModel';
 import { useShareOut } from '@/security/policy';
 import { Button, haptic, ramp, Text, type IconName } from '@/ui';
 import { markdownToPlainText } from './plainText';
+import type { ObjectId } from '@/api/ids';
 
 export interface MessageActionsSheetProps {
   /** The message the sheet acts on; null hides it. */
   message: ChatMessage | null;
   plan: ActionPlan;
-  projectId: number | null;
+  projectId: ObjectId | null;
   onClose: () => void;
   onReadAloud?: (message: ChatMessage) => void;
   onRegenerate?: (message: ChatMessage) => void;

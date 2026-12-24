@@ -477,6 +477,9 @@ func (s *Server) runProviderTool(ctx context.Context, sender *sender, request *r
 	if !offered.offers(tool) {
 		return nil, status.Error(codes.PermissionDenied, "the tool is not offered to the caller")
 	}
+	if err := s.checkReference(ctx, request.GetProjectId(), request.GetToolkitId(), toolkit); err != nil {
+		return nil, err
+	}
 	toolkitID, _ := strconv.ParseInt(request.GetToolkitId(), 10, 64)
 	body, err := json.Marshal(map[string]any{
 		"configuration": map[string]any{"application_id": toolkitID, "parameters": toolkit.settings()},

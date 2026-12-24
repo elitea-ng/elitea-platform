@@ -6,6 +6,7 @@
 import type { ToolkitListItem } from '@/features/toolkits';
 import type { ToolkitInstance } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { type ToolkitId } from '@elitea/client-core/ids';
 
 /** `settings` narrowed to the two string fields `ToolkitListItem`/`toolkitDisplayName`'s fallback chain actually reads — `ToolkitInstance.settings` is an untyped `Record<string, unknown>` (arbitrary per-type JSON), not directly assignable to `ToolkitListItem`'s narrower shape. */
 export function toListItem(row: ToolkitInstance): ToolkitListItem {
@@ -43,9 +44,9 @@ export function toolkitTypeLabel(type: string): string {
  * The caller's pinned toolkits or MCPs first, each group in the order the server sent (issue 3957). The server orders
  * the pins first too; doing it here as well moves a card the moment it is pinned, before the list is fetched again.
  */
-export function pinnedFirst<T extends { readonly id: string }>(items: readonly T[], pinnedIds: readonly number[] | undefined): readonly T[] {
+export function pinnedFirst<T extends { readonly id: string }>(items: readonly T[], pinnedIds: readonly ToolkitId[] | undefined): readonly T[] {
   if (pinnedIds === undefined || pinnedIds.length === 0) return items;
-  const pinned = new Set(pinnedIds);
-  const isPinned = (item: T): boolean => pinned.has(Number(item.id));
+  const pinned = new Set(pinnedIds.map(String));
+  const isPinned = (item: T): boolean => pinned.has(item.id);
   return [...items.filter(isPinned), ...items.filter((item) => !isPinned(item))];
 }

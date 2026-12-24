@@ -717,3 +717,112 @@ func TestRustOnlyOverridesAreRefusedWhenTheyNameNothing(t *testing.T) {
 		t.Errorf("the override did not replace the pinned schema: %v", schemas["get_issues"])
 	}
 }
+
+// S10-f (#2283): the pinned catalogue has Bitbucket's project and repository
+// as required settings; the rust-only "settings_overrides" make them optional,
+// so a toolkit can be saved without a repository and each call names its own.
+func TestPinnedCatalogueMakesTheBitbucketRepositoryOptional(t *testing.T) {
+	t.Parallel()
+
+	required := func(snapshot *CurrentToolkitCatalogueSnapshot) []string {
+		t.Helper()
+		settings, _, found, err := snapshot.ToolkitCatalogueEntry("bitbucket")
+		if err != nil || !found {
+			t.Fatalf("bitbucket entry: found=%v err=%v", found, err)
+		}
+		list, _ := settings["required"].([]any)
+		names := make([]string, 0, len(list))
+		for _, name := range list {
+			names = append(names, name.(string))
+		}
+		return names
+	}
+	// Without the override the pinned file still requires both.
+	bare, err := loadCurrentToolkitCatalogueSnapshot(pinnedCurrentToolkitCatalogueSnapshotJSON, nil)
+	if err != nil {
+		t.Fatalf("load bare catalogue: %v", err)
+	}
+	if got := required(bare); len(got) != 3 {
+		t.Fatalf("the pinned file requires %v; this test needs it to name project and repository", got)
+	}
+	served, err := LoadPinnedCurrentToolkitCatalogueSnapshot()
+	if err != nil {
+		t.Fatalf("load pinned catalogue: %v", err)
+	}
+	if got := required(served); len(got) != 1 || got[0] != "bitbucket_configuration" {
+		t.Errorf("served required=%v, want only the credential", got)
+	}
+	settings, _, _, _ := served.ToolkitCatalogueEntry("bitbucket")
+	properties := settings["properties"].(map[string]any)
+	for _, name := range []string{"project", "repository"} {
+		property, ok := properties[name].(map[string]any)
+		if !ok {
+			t.Fatalf("%s is no longer a setting", name)
+		}
+		if _, hasDefault := property["default"]; !hasDefault {
+			t.Errorf("%s has no default; the form would mark it required", name)
+		}
+	}
+}
+
+func TestRustOnlySettingsOverridesAreRefusedWhenTheyNameNothing(t *testing.T) {
+	t.Parallel()
+
+	const head = `{"schema_version":"elitea.rust-only-toolkit-tools.v1","types":{},"overrides":{},"settings_overrides":`
+	for name, overlay := range map[string]string{
+		"an unknown type":     head + `{"nope":{"required":[]}}}`,
+		"an unknown property": head + `{"bitbucket":{"properties":{"no_such":{"type":"string"}}}}}`,
+		"a null property":     head + `{"bitbucket":{"properties":{"project":null}}}}`,
+		"a required name that is no property": head +
+			`{"bitbucket":{"required":["no_such"]}}}`,
+		// An addition never replaces a setting the snapshot has.
+		"an added property the type has": head +
+			`{"bitbucket":{"added_properties":{"project":{"type":"string"}}}}}`,
+		"a null added property": head +
+			`{"bitbucket":{"added_properties":{"allowed_targets":null}}}}`,
+	} {
+		if _, err := loadCurrentToolkitCatalogueSnapshot(
+			pinnedCurrentToolkitCatalogueSnapshotJSON, []byte(overlay)); err == nil {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+}
+
+// ADR-0044 amendment 2: the rust-only "settings_overrides" add the optional
+// allowed-targets list to every family that has targets, and only those.
+func TestPinnedCatalogueAddsTheAllowedTargetsListToTheFamiliesWithTargets(t *testing.T) {
+	t.Parallel()
+
+	served, err := LoadPinnedCurrentToolkitCatalogueSnapshot()
+	if err != nil {
+		t.Fatalf("load pinned catalogue: %v", err)
+	}
+	bare, err := loadCurrentToolkitCatalogueSnapshot(pinnedCurrentToolkitCatalogueSnapshotJSON, nil)
+	if err != nil {
+		t.Fatalf("load bare catalogue: %v", err)
+	}
+	properties := func(snapshot *CurrentToolkitCatalogueSnapshot, toolkitType string) map[string]any {
+		t.Helper()
+		settings, _, found, err := snapshot.ToolkitCatalogueEntry(toolkitType)
+		if err != nil || !found {
+			t.Fatalf("%s entry: found=%v err=%v", toolkitType, found, err)
+		}
+		return settings["properties"].(map[string]any)
+	}
+	for _, toolkitType := range []string{"ado_boards", "ado_plans", "ado_repos", "ado_wiki", "bitbucket", "github", "qtest"} {
+		if _, has := properties(bare, toolkitType)["allowed_targets"]; has {
+			t.Errorf("%s: the pinned file already has the list; this test needs it to come from the override", toolkitType)
+		}
+		field, ok := properties(served, toolkitType)["allowed_targets"].(map[string]any)
+		if !ok {
+			t.Errorf("%s: the served form has no allowed_targets", toolkitType)
+			continue
+		}
+		if value, hasDefault := field["default"]; !hasDefault || value != nil {
+			t.Errorf("%s: allowed_targets = %v, want a null default", toolkitType, field)
+		}
+	}
+	if _, has := properties(served, "jira")["allowed_targets"]; has {
+		t.Error("jira has no targets, and was given a list")
+	}
+}

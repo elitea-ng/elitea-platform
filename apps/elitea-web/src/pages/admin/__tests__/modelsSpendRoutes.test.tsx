@@ -108,7 +108,7 @@ describe('the seven gateway tabs as routes', () => {
       'Tool prices',
       'Usage',
       'Logs',
-      'LLM Governance',
+      'Model limits and rules',
       'Budgets and alerts',
     ]);
     // Configuration no longer stands for the gateway tabs: the LLM manager has none of its sections.

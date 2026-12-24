@@ -21,6 +21,7 @@ import { AuthorizationCard, authorizationRequestId } from './ApplicationAnswerAu
 import { AnswerApprovals } from './AnswerApprovals';
 import { ExternalWaitCard } from './ExternalWaitCard';
 import { StaticPauseCard } from './StaticPauseCard';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 interface ApprovalModelInput {
   readonly hitlInterrupt: unknown;
@@ -80,7 +81,7 @@ export interface ApplicationAnswerApprovalsProps {
 
 /** @public The surroundings of a "wait for CI" card. */
 export interface ExternalWaitHost {
-  readonly projectId?: string | number | undefined;
+  readonly projectId?: ProjectId | undefined;
   /** Stops the answer (`ChatBox`'s `stopRun`); absent where the view cannot stop it. */
   readonly onStop?: ((messageId: string) => void) | undefined;
   readonly isStopping?: boolean | undefined;

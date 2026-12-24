@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/failmode"
 )
 
@@ -17,7 +18,7 @@ type stubDefaults struct {
 	calls     int
 }
 
-func (s *stubDefaults) DefaultBudgetNano(int) (int64, int, string, bool) {
+func (s *stubDefaults) DefaultBudgetNano(objectids.ProjectID) (int64, int, string, bool) {
 	s.calls++
 	return s.limitNano, s.softPct, s.failMode, s.ok
 }

@@ -37,6 +37,7 @@ import { isMemoryNotFound } from '../lib/memoryFilters';
 import { rememberActions, rememberedEntryOf, type RememberToolAction, type RememberedEntry } from '../lib/rememberedEntries';
 import { useAgentMemoryAbilities, useAgentMemoryEntry, useAgentMemoryWrites } from '../model/useAgentMemory';
 import { MemoryEditDialog } from './MemoryEditDialog';
+import type { AgentId } from '@elitea/client-core/ids';
 
 /** Loads a reloaded step's body (`useTraceStepDetail`), injected by the chat so this slice does not import it. */
 export type TraceStepBodyHook = (
@@ -47,7 +48,7 @@ export type TraceStepBodyHook = (
 export interface RememberedChipsProps {
   readonly toolActions: readonly RememberToolAction[] | undefined;
   readonly projectId: string | undefined;
-  readonly applicationId: number | undefined;
+  readonly applicationId: AgentId | undefined;
   /** The agent's name as the chat shows it (the persona's display name first). */
   readonly agentName: string | undefined;
   readonly useStepBody: TraceStepBodyHook;
@@ -87,7 +88,7 @@ export function RememberedChips({ toolActions, projectId, applicationId, agentNa
 interface RememberedChipProps {
   readonly action: RememberToolAction;
   readonly projectId: string;
-  readonly applicationId: number;
+  readonly applicationId: AgentId;
   readonly agentName: string | undefined;
   readonly useStepBody: TraceStepBodyHook;
 }
@@ -103,7 +104,7 @@ function RememberedChip({ action, projectId, applicationId, agentName, useStepBo
 interface RememberedEntryChipProps {
   readonly entry: RememberedEntry;
   readonly projectId: string;
-  readonly applicationId: number;
+  readonly applicationId: AgentId;
   readonly agentName: string | undefined;
 }
 

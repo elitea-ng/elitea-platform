@@ -11,6 +11,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import type { HandoffIpc, HandoffStatus } from '@/shared/desktop/handoffIpc';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** How often a thread that is not local is re-read. */
 const HANDOFF_POLL_MS = 5000;
@@ -25,7 +26,7 @@ export interface UseHandoffStatus {
   refresh: () => Promise<unknown>;
 }
 
-export function useHandoffStatus(ipc: HandoffIpc | undefined, conversationUuid: string | undefined, projectId?: number): UseHandoffStatus {
+export function useHandoffStatus(ipc: HandoffIpc | undefined, conversationUuid: string | undefined, projectId?: ProjectId): UseHandoffStatus {
   const queryClient = useQueryClient();
   const enabled = ipc !== undefined && conversationUuid !== undefined && conversationUuid !== '';
   const query = useQuery({

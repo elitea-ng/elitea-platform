@@ -40,6 +40,7 @@ import { useSharedEventSource } from '@/shared/api/sse';
 import { getConfig } from '@/shared/config';
 
 import type { SecuritySignalFilters } from './securitySignalListApi';
+import { parseObjectId, sameId } from '@elitea/client-core/ids';
 
 /** The SSE event name of a frame. */
 const SECURITY_SIGNAL_STREAM_EVENT = 'security_signal.recorded';
@@ -107,9 +108,9 @@ export function frameMatchesFilters(
 
 /** Whether a central list's project filter (`0` the platform; empty or not an id: any) holds the frame. */
 function projectMatches(frame: SecuritySignalStreamFrameOutput, project: string): boolean {
-  if (!/^\d{1,15}$/.test(project)) return true;
-  const id = Number(project);
-  return id === 0 ? frame.project_id === null : frame.project_id === id;
+  if (project === '0') return frame.project_id === null;
+  const id = parseObjectId(project);
+  return id === null || sameId(frame.project_id, id);
 }
 
 interface SecuritySignalLiveOptions {

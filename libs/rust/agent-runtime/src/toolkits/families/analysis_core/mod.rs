@@ -12,5 +12,6 @@
 pub(crate) mod csv;
 pub(crate) mod history;
 pub(crate) mod metrics;
+pub(crate) mod sprint;
 pub(crate) mod table;
 pub(crate) mod writer;

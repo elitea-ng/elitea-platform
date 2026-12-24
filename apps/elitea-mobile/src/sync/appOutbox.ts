@@ -11,6 +11,7 @@ import { network } from '@/lib/network';
 import { getSession, subscribeSession } from '@/state/session';
 import { syncManager } from '@/sync/appSync';
 import { OutboxDrainer, enqueue, hasUnsent, listOutbox, type OutboxItem } from '@/sync/outbox';
+import type { ObjectId } from '@/api/ids';
 
 /** The app's outbox drainer, over the app's offline store. */
 export const outboxDrainer = new OutboxDrainer({
@@ -36,7 +37,7 @@ export function shouldQueue(): boolean {
  * True when a send to this conversation must queue behind messages the outbox
  * has not sent yet (strict order): a live send would otherwise overtake them.
  */
-export async function mustQueueBehindOutbox(projectId: number, conversationUuid: string): Promise<boolean> {
+export async function mustQueueBehindOutbox(projectId: ObjectId, conversationUuid: string): Promise<boolean> {
   const db = offlineStore.get();
   if (!db) return false;
   return hasUnsent(db, projectId, conversationUuid);
@@ -147,7 +148,7 @@ export function startOutbox(): void {
 }
 
 /** The thread's unsent messages, re-read whenever the outbox or the store changes. */
-export function useOutboxItems(projectId: number | null, conversationUuid: string | null): OutboxItem[] {
+export function useOutboxItems(projectId: ObjectId | null, conversationUuid: string | null): OutboxItem[] {
   const [items, setItems] = useState<OutboxItem[]>([]);
   useEffect(() => {
     let cancelled = false;

@@ -14,6 +14,7 @@ import type { ViewMode } from '@/shared/lib/enums';
 
 import { usePaneFold } from '../lib/hooks/useEditorPaneRoom';
 import { useIsSmallWindow } from '../lib/hooks/useIsSmallWindow';
+import type { AgentId } from '@elitea/client-core/ids';
 
 /**
  * Ported from `apps/elitea-ui/src/pages/Pipelines/Components/
@@ -54,7 +55,7 @@ import { useIsSmallWindow } from '../lib/hooks/useIsSmallWindow';
  * tsx`'s own `Repeat`/`RepeatOne` imports).
  */
 export interface GeneralFormPanelProps {
-  readonly applicationId: string | number | undefined;
+  readonly applicationId: AgentId | undefined;
   readonly onCollapsed: (collapsed: boolean) => void;
   /** Starts folded while the canvas lacks room (`useEditorPaneRoom`); a click overrides it. */
   readonly autoFolded?: boolean | undefined;
@@ -62,7 +63,7 @@ export interface GeneralFormPanelProps {
   readonly collapsed?: boolean | undefined;
   readonly onCollapsedChange?: ((collapsed: boolean) => void) | undefined;
   readonly viewMode?: (typeof ViewMode)[keyof typeof ViewMode] | undefined;
-  readonly renderConfigurationForm: (props: { applicationId: string | number | undefined; viewMode: (typeof ViewMode)[keyof typeof ViewMode] | undefined }) => ReactNode;
+  readonly renderConfigurationForm: (props: { applicationId: AgentId | undefined; viewMode: (typeof ViewMode)[keyof typeof ViewMode] | undefined }) => ReactNode;
 }
 
 const containerSx = (isSmallWindow: boolean, collapsed: boolean): SxProps<Theme> => ({

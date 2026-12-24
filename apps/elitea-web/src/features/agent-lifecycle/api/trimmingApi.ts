@@ -13,6 +13,7 @@ import { EliteaApiError } from '@/shared/api/generated/mutator';
 import { unwrapBody } from '@/shared/api/unwrap';
 
 import { lifecycleErrorMessage } from '../model/useEntityLifecycle';
+import { wireId, type AgentId } from '@elitea/client-core/ids';
 
 /**
  * Permission trimming (ADR-0044 decision 5, #1501): the agent's granted
@@ -25,7 +26,7 @@ const KEY = ['agent-lifecycle', 'permission-trimming'] as const;
 
 export function useAgentPermissionTrimming(
   projectId: string | undefined,
-  applicationId: number | undefined,
+  applicationId: AgentId | undefined,
   enabled: boolean,
 ) {
   return useQuery({
@@ -34,7 +35,7 @@ export function useAgentPermissionTrimming(
     queryFn: async () =>
       unwrapBody(
         await listProjectPermissionTrimming(projectId ?? '', {
-          application_id: applicationId ?? 0,
+          application_id: wireId(applicationId ?? 0),
         }),
       ) as PermissionTrimmingReport,
   });

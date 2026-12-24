@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	skillsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/entitydiscovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -788,6 +789,10 @@ func (h *Handler) executeBuilderRead(ctx context.Context, projectID objectids.Pr
 	entityID, _ := integerArg(args["entity_id"])
 	versionID, _ := integerArg(args["version_id"])
 	opName, _ := args["operation_id"].(string)
+	filePath, _ := args["file_path"].(string)
+	if filePath != "" && entityType != "skill" {
+		return internalNotificationBadRequest("file_path is only supported when entity_type is skill")
+	}
 
 	snapshot, status, err := h.readBuilderState(ctx, projectID, actorID, entityType, entityID, objectids.ApplicationVersionIDFromInt64(versionID), opName)
 	if err != nil {
@@ -813,16 +818,40 @@ func (h *Handler) executeBuilderRead(ctx context.Context, projectID objectids.Pr
 	if opName != "" {
 		resp["operation_id"] = opName
 	}
+	if filePath != "" {
+		if h.internalSkills == nil {
+			return internalApplicationExecution{}, errors.New("internal skill executor unavailable")
+		}
+		fileArgs := map[string]any{
+			"skill_id": entityID,
+			"path":     filePath,
+		}
+		if snapshot.VersionID != nil && *snapshot.VersionID > 0 {
+			fileArgs["version_id"] = snapshot.VersionID.Int64()
+		}
+		fileRes, fileErr := h.internalSkills.Execute(ctx, projectID, actorID, internalGetSkillFile, fileArgs)
+		if fileErr != nil {
+			return internalApplicationExecution{}, fileErr
+		}
+		if fileRes.status >= http.StatusBadRequest {
+			return fileRes, nil
+		}
+		var fileBody map[string]any
+		if err := json.Unmarshal(fileRes.body, &fileBody); err == nil {
+			resp["file"] = fileBody
+		}
+	}
 	return jsonExecution(http.StatusOK, resp)
 }
 
 type builderStateSnapshot struct {
-	EntityID  *int64
-	VersionID *objectids.ApplicationVersionID
-	State     map[string]any
-	Revision  string
-	RawSHA    string
-	ErrorBody map[string]any
+	EntityID      *int64
+	VersionID     *objectids.ApplicationVersionID
+	VersionStatus string
+	State         map[string]any
+	Revision      string
+	RawSHA        string
+	ErrorBody     map[string]any
 }
 
 func (h *Handler) readBuilderState(
@@ -929,17 +958,78 @@ func (h *Handler) readBuilderState(
 			"description": skillMap["description"],
 		}
 		resolvedVerID := versionID
-		if verMap, ok := skillMap["version"].(map[string]any); ok {
+		verMap, _ := skillMap["version_details"].(map[string]any)
+		if verMap != nil {
 			for k := range skillVersionLevelFields {
 				if v, present := verMap[k]; present {
 					state[k] = v
 				}
 			}
 			if resolvedVerID <= 0 {
-				if vid, ok := integerArg(verMap["id"]); ok {
+				if vid, ok := parsePositiveIDArg(verMap["id"]); ok {
 					resolvedVerID = objectids.ApplicationVersionIDFromInt64(vid)
 				}
 			}
+		}
+		if _, ok := state["instructions"]; !ok {
+			if v, present := skillMap["instructions"]; present {
+				state["instructions"] = v
+			}
+		}
+		if _, ok := state["tags"]; !ok {
+			if v, present := skillMap["tags"]; present {
+				state["tags"] = v
+			}
+		}
+		if resolvedVerID <= 0 {
+			if vid, ok := parsePositiveIDArg(skillMap["version_id"]); ok {
+				resolvedVerID = objectids.ApplicationVersionIDFromInt64(vid)
+			} else if vid, ok := parsePositiveIDArg(skillMap["default_version_id"]); ok {
+				resolvedVerID = objectids.ApplicationVersionIDFromInt64(vid)
+			}
+		}
+		verStatus := ""
+		if verMap != nil {
+			verStatus, _ = verMap["status"].(string)
+		}
+		manifestSHA := ""
+		if verMap != nil {
+			manifestSHA, _ = verMap["manifest_sha256"].(string)
+		}
+		fileEntries := []skillsapi.SkillFileEntry{}
+		if resolvedVerID > 0 {
+			filesRes, filesErr := h.internalSkills.Execute(ctx, projectID, actorID, internalListSkillFiles, map[string]any{
+				"skill_id":   entityID,
+				"version_id": resolvedVerID.Int64(),
+			})
+			if filesErr != nil {
+				return builderStateSnapshot{}, 0, filesErr
+			}
+			if filesRes.status != http.StatusOK {
+				return builderStateSnapshot{ErrorBody: decodeErrorMap(filesRes.body)}, filesRes.status, nil
+			}
+			var filesBody map[string]any
+			if err := json.Unmarshal(filesRes.body, &filesBody); err != nil {
+				return builderStateSnapshot{}, 0, err
+			}
+			if _, hasFiles := filesBody["files"]; hasFiles {
+				fileEntries = skillFileEntriesFromState(filesBody)
+				if m, ok := filesBody["manifest_sha256"].(string); ok {
+					manifestSHA = m
+				} else if len(fileEntries) > 0 {
+					manifestSHA = skillsapi.ComputeManifestSHA256(fileEntries)
+				}
+			} else if verMap != nil {
+				fileEntries = skillFileEntriesFromState(verMap)
+			}
+		}
+		sortSkillFileEntries(fileEntries)
+		if manifestSHA == "" && len(fileEntries) > 0 {
+			manifestSHA = skillsapi.ComputeManifestSHA256(fileEntries)
+		}
+		state["files"] = compactSkillFileList(fileEntries)
+		if manifestSHA != "" {
+			state["manifest_sha256"] = manifestSHA
 		}
 		rev, err := canonicalRevisionSHA256(RedactSecretFields(state))
 		if err != nil {
@@ -950,7 +1040,14 @@ func (h *Handler) readBuilderState(
 			vidPtr = &resolvedVerID
 		}
 		eid := entityID
-		return builderStateSnapshot{EntityID: &eid, VersionID: vidPtr, State: state, Revision: rev}, http.StatusOK, nil
+		return builderStateSnapshot{
+			EntityID:      &eid,
+			VersionID:     vidPtr,
+			VersionStatus: verStatus,
+			State:         state,
+			Revision:      rev,
+			RawSHA:        manifestSHA,
+		}, http.StatusOK, nil
 
 	case "project_context":
 		if h.internalProjectContext == nil {
@@ -1091,13 +1188,35 @@ func (h *Handler) executeBuilderPropose(ctx context.Context, projectID objectids
 	}
 
 	var (
-		beforeState map[string]any
-		afterState  map[string]any
-		rawSHA      string
-		destructive bool
-		eidPtr      *int64
-		vidPtr      *objectids.ApplicationVersionID
+		beforeState  map[string]any
+		afterState   map[string]any
+		rawSHA       string
+		destructive  bool
+		eidPtr       *int64
+		vidPtr       *objectids.ApplicationVersionID
+		skillFileOps builderSkillFileOps
 	)
+
+	if entityType == "skill" && (op == "create" || op == "update") {
+		var fStatus int
+		var fCode, fMsg string
+		skillFileOps, fStatus, fCode, fMsg = parseBuilderSkillFileOps(op, changes, "files")
+		if fStatus != 0 {
+			if fCode != "" {
+				return jsonExecution(fStatus, map[string]any{
+					"status":  "refused",
+					"code":    fCode,
+					"message": fMsg,
+				})
+			}
+			return jsonExecution(fStatus, map[string]any{"status": "invalid", "message": fMsg})
+		}
+		if !skillFileOps.empty() && !h.skillFileStorageAvailable() {
+			return jsonExecution(http.StatusServiceUnavailable, map[string]any{
+				"error": "skill package file storage is unavailable",
+			})
+		}
+	}
 
 	if entityType == "operation" {
 		if op != "call" {
@@ -1117,10 +1236,29 @@ func (h *Handler) executeBuilderPropose(ctx context.Context, projectID objectids
 		case "create":
 			afterState = make(map[string]any, len(changes))
 			for k, v := range changes {
+				if entityType == "skill" {
+					if k == "files" {
+						continue
+					}
+					_, okApp := skillAppLevelFields[k]
+					_, okVer := skillVersionLevelFields[k]
+					if !okApp && !okVer {
+						return jsonExecution(http.StatusBadRequest, map[string]any{
+							"status":  "invalid",
+							"message": fmt.Sprintf("field %q is not allowed on skill create", k),
+						})
+					}
+				}
 				afterState[k] = v
 			}
 			if errMsg := validateBuilderCreateFields(entityType, afterState); errMsg != "" {
 				return jsonExecution(http.StatusBadRequest, map[string]any{"status": "invalid", "message": errMsg})
+			}
+			if entityType == "skill" && !skillFileOps.empty() {
+				if simStatus, simMsg := simulateSkillFileMutations(nil, skillFileOps); simStatus != 0 {
+					return jsonExecution(simStatus, map[string]any{"status": "invalid", "message": simMsg})
+				}
+				serializeBuilderSkillFileOps(afterState, skillFileOps)
 			}
 		case "update":
 			if entityType != "project_context" && entityID <= 0 {
@@ -1150,10 +1288,43 @@ func (h *Handler) executeBuilderPropose(ctx context.Context, projectID objectids
 			eidPtr = snap.EntityID
 			vidPtr = snap.VersionID
 			rawSHA = snap.RawSHA
+			scalarChanges := changes
+			if entityType == "skill" {
+				if !skillFileOps.empty() {
+					if snap.VersionStatus == "published" {
+						return jsonExecution(http.StatusConflict, map[string]any{
+							"status":  "conflict",
+							"message": "Unpublish first. Cannot modify files of a published version.",
+						})
+					}
+					if snap.VersionStatus == "embedded" {
+						return jsonExecution(http.StatusConflict, map[string]any{
+							"status":  "conflict",
+							"message": "Cannot modify files of an embedded version.",
+						})
+					}
+					if simStatus, simMsg := simulateSkillFileMutations(skillFileEntriesFromState(beforeState), skillFileOps); simStatus != 0 {
+						return jsonExecution(simStatus, map[string]any{"status": "invalid", "message": simMsg})
+					}
+					if len(skillFileOps.DeleteFiles) > 0 {
+						destructive = true
+					}
+				}
+				scalarChanges = make(map[string]any, len(changes))
+				for k, v := range changes {
+					if k == "files" || k == "rename_files" || k == "delete_files" {
+						continue
+					}
+					scalarChanges[k] = v
+				}
+			}
 			var mergeErr string
-			afterState, mergeErr = mergeAllowedFields(entityType, beforeState, changes)
+			afterState, mergeErr = mergeAllowedFields(entityType, beforeState, scalarChanges)
 			if mergeErr != "" {
 				return jsonExecution(http.StatusBadRequest, map[string]any{"status": "invalid", "message": mergeErr})
+			}
+			if entityType == "skill" && !skillFileOps.empty() {
+				serializeBuilderSkillFileOps(afterState, skillFileOps)
 			}
 			// `agent` is `openai`: normalize before the diff so it reads unchanged.
 			if value, isText := afterState["agent_type"].(string); isText {
@@ -1254,7 +1425,7 @@ func (h *Handler) executeBuilderPropose(ctx context.Context, projectID objectids
 	if cs.Destructive && (cs.ConfirmedBy == nil || *cs.ConfirmedBy != actorID) {
 		statusStr = "needs_confirmation"
 	}
-	diff := computeFieldDiff(beforeState, afterState)
+	diff := summarizeSkillFileDiff(computeFieldDiff(beforeState, afterState), skillFileEntriesFromState(beforeState), skillFileOps)
 	resp := map[string]any{
 		"status":       statusStr,
 		"changeset_id": cs.ID,
@@ -1264,6 +1435,9 @@ func (h *Handler) executeBuilderPropose(ctx context.Context, projectID objectids
 		"destructive":  cs.Destructive,
 		"diff":         diff,
 		"expires_at":   cs.ExpiresAt.UTC().Format(time.RFC3339),
+	}
+	if len(skillFileOps.Guidance) > 0 {
+		resp["guidance"] = skillFileOps.Guidance
 	}
 	if baseRevision != "" {
 		resp["base_revision"] = baseRevision
@@ -1365,6 +1539,7 @@ func (h *Handler) executeBuilderApply(r *http.Request, projectID objectids.Proje
 
 	// Defense in depth (#7228): re-check payload for smuggled credentials before claiming apply.
 	var afterMap map[string]any
+	var skillFileOps builderSkillFileOps
 	if len(preview.AfterJSON) > 0 {
 		_ = json.Unmarshal(preview.AfterJSON, &afterMap)
 		if field, smuggled := ContainsCredentialMaterial(afterMap); smuggled {
@@ -1374,6 +1549,26 @@ func (h *Handler) executeBuilderApply(r *http.Request, projectID objectids.Proje
 				"field":   field,
 				"message": "Credentials are entered by the user in the credential form, never applied by builder.",
 			})
+		}
+		if preview.EntityType == "skill" && (preview.Op == "create" || preview.Op == "update") {
+			var fStatus int
+			var fCode, fMsg string
+			skillFileOps, fStatus, fCode, fMsg = parseBuilderSkillFileOps(preview.Op, afterMap, "file_upserts")
+			if fStatus != 0 {
+				if fCode != "" {
+					return jsonExecution(fStatus, map[string]any{
+						"status":  "refused",
+						"code":    fCode,
+						"message": fMsg,
+					})
+				}
+				return jsonExecution(fStatus, map[string]any{"status": "invalid", "message": fMsg})
+			}
+			if !skillFileOps.empty() && !h.skillFileStorageAvailable() {
+				return jsonExecution(http.StatusServiceUnavailable, map[string]any{
+					"error": "skill package file storage is unavailable",
+				})
+			}
 		}
 	}
 
@@ -1424,6 +1619,23 @@ func (h *Handler) executeBuilderApply(r *http.Request, projectID objectids.Proje
 				"current_revision": snap.Revision,
 			})
 		}
+		if preview.EntityType == "skill" && preview.Op == "update" && !skillFileOps.empty() {
+			if snap.VersionStatus == "published" {
+				return jsonExecution(http.StatusConflict, map[string]any{
+					"status":  "conflict",
+					"message": "Unpublish first. Cannot modify files of a published version.",
+				})
+			}
+			if snap.VersionStatus == "embedded" {
+				return jsonExecution(http.StatusConflict, map[string]any{
+					"status":  "conflict",
+					"message": "Cannot modify files of an embedded version.",
+				})
+			}
+			if simStatus, simMsg := simulateSkillFileMutations(skillFileEntriesFromState(snap.State), skillFileOps); simStatus != 0 {
+				return jsonExecution(simStatus, map[string]any{"status": "invalid", "message": simMsg})
+			}
+		}
 	}
 
 	// Phase 1: acquire atomic applying lease (prevents concurrent double-apply while remaining
@@ -1457,6 +1669,33 @@ func (h *Handler) executeBuilderApply(r *http.Request, projectID objectids.Proje
 		if mutated {
 			// A prior sub-step already committed: finalize applied so replay cannot double-mutate.
 			_ = h.builderChangesets.CompleteApply(ctx, projectID, actorID, claimed.ID, claimed.ApplyingLeaseID, time.Now().UTC())
+			if h.builderAudit != nil {
+				auditName := appliedName
+				if auditName == "" {
+					auditName, _ = afterMap["name"].(string)
+				}
+				statusCode := int32(res.status)
+				reasonCode := "partial_failure"
+				var body map[string]any
+				if json.Unmarshal(res.body, &body) == nil {
+					if code, ok := body["code"].(string); ok && code != "" {
+						reasonCode = code
+					}
+				}
+				h.builderAudit.Record(ctx, audit.Event{
+					Timestamp:  time.Now().UTC(),
+					UserID:     audit.ID(actorID),
+					ProjectID:  audit.ID(projectID),
+					EventType:  audit.EventTypeAPI,
+					Action:     "builder_apply:" + claimed.EntityType + ":" + claimed.Op + ":partial_failure",
+					StatusCode: &statusCode,
+					IsError:    true,
+					ReasonCode: reasonCode,
+					EntityType: claimed.EntityType,
+					EntityID:   claimed.EntityID,
+					EntityName: auditName,
+				})
+			}
 		} else {
 			// Pre-mutation error: release lease cleanly so retryable errors do not brick the changeset.
 			_ = h.builderChangesets.ReleaseClaim(ctx, projectID, actorID, claimed.ID, claimed.ApplyingLeaseID)
@@ -1500,9 +1739,7 @@ func (h *Handler) dispatchClaimedChangeset(
 	case "agent", "pipeline":
 		return h.applyApplicationChangeset(ctx, projectID, actorID, cs, before, after)
 	case "skill":
-		res, name, err := h.applySkillChangeset(ctx, projectID, actorID, cs, after)
-		mutated := err == nil && res.status >= http.StatusOK && res.status < http.StatusBadRequest
-		return res, name, mutated, err
+		return h.applySkillChangeset(ctx, projectID, actorID, cs, before, after)
 	case "project_context":
 		res, name, err := h.applyProjectContextChangeset(ctx, projectID, actorID, cs, after)
 		mutated := err == nil && res.status >= http.StatusOK && res.status < http.StatusBadRequest
@@ -1665,9 +1902,30 @@ func (h *Handler) applyApplicationChangeset(
 	return res, "", false, err
 }
 
-func (h *Handler) applySkillChangeset(ctx context.Context, projectID objectids.ProjectID, actorID int64, cs *BuilderChangeset, after map[string]any) (internalApplicationExecution, string, error) {
+// skillFilesContinueHint tells the caller how to finish after a partial apply.
+// The changeset is closed, so the remaining work is a new proposal.
+const skillFilesContinueHint = "The changeset is closed. Read the skill again with builder_read, then propose an update for this skill that carries the files listed under remaining."
+
+func skillUpsertPaths(files []builderSkillFileUpsert) []string {
+	paths := make([]string, 0, len(files))
+	for _, f := range files {
+		paths = append(paths, f.Path)
+	}
+	return paths
+}
+
+func (h *Handler) applySkillChangeset(ctx context.Context, projectID objectids.ProjectID, actorID int64, cs *BuilderChangeset, before, after map[string]any) (internalApplicationExecution, string, bool, error) {
 	if h.internalSkills == nil {
-		return internalApplicationExecution{}, "", errors.New("internal skill executor unavailable")
+		return internalApplicationExecution{}, "", false, errors.New("internal skill executor unavailable")
+	}
+	fileOps, fStatus, fCode, fMsg := parseBuilderSkillFileOps(cs.Op, after, "file_upserts")
+	if fStatus != 0 {
+		if fCode != "" {
+			res, err := jsonExecution(fStatus, map[string]any{"status": "refused", "code": fCode, "message": fMsg})
+			return res, "", false, err
+		}
+		res, err := jsonExecution(fStatus, map[string]any{"status": "invalid", "message": fMsg})
+		return res, "", false, err
 	}
 	switch cs.Op {
 	case "create":
@@ -1683,50 +1941,303 @@ func (h *Handler) applySkillChangeset(ctx context.Context, projectID objectids.P
 			"versions":    []any{ver},
 		})
 		name, _ := after["name"].(string)
-		return res, name, err
+		if err != nil || res.status < http.StatusOK || res.status >= http.StatusBadRequest {
+			return res, name, false, err
+		}
+		if fileOps.empty() {
+			return res, name, true, nil
+		}
+		var createdBody map[string]any
+		_ = json.Unmarshal(res.body, &createdBody)
+		skillID := scalarArgument(createdBody["id"])
+		versionID := scalarArgument(createdBody["version_id"])
+		if versionID == "" {
+			versionID = scalarArgument(createdBody["default_version_id"])
+		}
+		if skillID == "" || versionID == "" {
+			partialRes, encErr := jsonExecution(http.StatusUnprocessableEntity, map[string]any{
+				"status":          "partial_failure",
+				"code":            "skill_files_partial_failure",
+				"created":         true,
+				"skill_id":        skillID,
+				"version_id":      versionID,
+				"succeeded_files": []string{},
+				"failed_file":     fileOps.Files[0].Path,
+				"remaining":       map[string]any{"files": skillUpsertPaths(fileOps.Files)},
+				"next_step":       skillFilesContinueHint,
+				"error":           "created skill response did not contain skill_id/version_id for file writes",
+			})
+			return partialRes, name, true, encErr
+		}
+		succeeded := make([]string, 0, len(fileOps.Files))
+		var lastManifest string
+		for _, f := range fileOps.Files {
+			putRes, putErr := h.internalSkills.Execute(ctx, projectID, actorID, internalPutSkillFile, map[string]any{
+				"skill_id":   skillID,
+				"version_id": versionID,
+				"path":       f.Path,
+				"content":    f.Content,
+			})
+			if putErr != nil || putRes.status < http.StatusOK || putRes.status >= http.StatusBadRequest {
+				partialRes, encErr := jsonExecution(partialFailureStatus(putRes.status), map[string]any{
+					"status":          "partial_failure",
+					"code":            "skill_files_partial_failure",
+					"created":         true,
+					"skill_id":        skillID,
+					"version_id":      versionID,
+					"succeeded_files": succeeded,
+					"failed_file":     f.Path,
+					"remaining":       map[string]any{"files": skillUpsertPaths(fileOps.Files[len(succeeded):])},
+					"next_step":       skillFilesContinueHint,
+					"error":           extractSkillFileErrorMessage(putRes, putErr),
+				})
+				return partialRes, name, true, encErr
+			}
+			succeeded = append(succeeded, f.Path)
+			var putBody map[string]any
+			if json.Unmarshal(putRes.body, &putBody) == nil {
+				if m, ok := putBody["manifest_sha256"].(string); ok && m != "" {
+					lastManifest = m
+				}
+			}
+		}
+		if createdBody != nil {
+			createdBody["written_files"] = succeeded
+			if lastManifest != "" {
+				createdBody["manifest_sha256"] = lastManifest
+			}
+			if len(fileOps.Guidance) > 0 {
+				createdBody["guidance"] = fileOps.Guidance
+			}
+			if encoded, encErr := json.Marshal(createdBody); encErr == nil {
+				res.body = encoded
+			}
+		}
+		return res, name, true, nil
+
 	case "update":
 		if cs.EntityID == nil {
 			res, err := internalNotificationBadRequest("missing entity_id")
-			return res, "", err
+			return res, "", false, err
 		}
-		args := map[string]any{"skill_id": *cs.EntityID}
-		for k := range skillAppLevelFields {
-			if v, ok := after[k]; ok {
-				args[k] = v
-			}
-		}
-		ver := map[string]any{}
+		skillID := strconv.FormatInt(*cs.EntityID, 10)
+		var versionID string
 		if cs.VersionID != nil {
-			ver["id"] = *cs.VersionID
+			versionID = cs.VersionID.String()
 		}
-		for k := range skillVersionLevelFields {
-			if v, ok := after[k]; ok {
-				ver[k] = v
+		name, _ := after["name"].(string)
+
+		scalarChanged := false
+		for k := range skillAppLevelFields {
+			bJSON, _ := json.Marshal(before[k])
+			aJSON, _ := json.Marshal(after[k])
+			if _, ok := after[k]; ok && string(bJSON) != string(aJSON) {
+				scalarChanged = true
+				break
 			}
 		}
-		if len(ver) > 0 {
-			args["version"] = ver
+		if !scalarChanged {
+			for k := range skillVersionLevelFields {
+				bJSON, _ := json.Marshal(before[k])
+				aJSON, _ := json.Marshal(after[k])
+				if _, ok := after[k]; ok && string(bJSON) != string(aJSON) {
+					scalarChanged = true
+					break
+				}
+			}
 		}
-		res, err := h.internalSkills.Execute(ctx, projectID, actorID, internalUpdateSkill, args)
-		name, _ := after["name"].(string)
-		return res, name, err
+
+		var lastRes internalApplicationExecution
+		var lastManifest string
+		mutated := false
+		deletedFiles := make([]string, 0, len(fileOps.DeleteFiles))
+		renamedFiles := make([]map[string]string, 0, len(fileOps.RenameFiles))
+		writtenFiles := make([]string, 0, len(fileOps.Files))
+
+		if scalarChanged || fileOps.empty() {
+			args := map[string]any{"skill_id": *cs.EntityID}
+			for k := range skillAppLevelFields {
+				if v, ok := after[k]; ok {
+					args[k] = v
+				}
+			}
+			ver := map[string]any{}
+			if cs.VersionID != nil {
+				ver["id"] = cs.VersionID.Int64()
+			}
+			for k := range skillVersionLevelFields {
+				if v, ok := after[k]; ok {
+					ver[k] = v
+				}
+			}
+			if len(ver) > 0 {
+				args["version"] = ver
+			}
+			res, err := h.internalSkills.Execute(ctx, projectID, actorID, internalUpdateSkill, args)
+			if err != nil || res.status < http.StatusOK || res.status >= http.StatusBadRequest {
+				return res, name, mutated, err
+			}
+			mutated = true
+			lastRes = res
+		}
+
+		// Every file step must find the files as the proposal saw them, and
+		// afterwards as the step before it left them: the manifest that each
+		// step returns is the one the next step expects.
+		expectedManifest, guarded := "", false
+		if _, hasFiles := before["files"]; hasFiles {
+			guarded = true
+			expectedManifest, _ = before["manifest_sha256"].(string)
+		}
+		guard := func(args map[string]any) {
+			if guarded {
+				args[expectedManifestArgument] = expectedManifest
+			}
+		}
+		track := func(body []byte) {
+			var parsed map[string]any
+			if json.Unmarshal(body, &parsed) != nil {
+				return
+			}
+			if m, ok := parsed["manifest_sha256"].(string); ok {
+				lastManifest = m
+				expectedManifest = m
+			}
+		}
+
+		partialFailure := func(opKind, failedPath string, opRes internalApplicationExecution, opErr error, doneDeletes, doneRenames, donePuts int) (internalApplicationExecution, string, bool, error) {
+			remainingRenames := make([]map[string]string, 0, len(fileOps.RenameFiles))
+			for _, ren := range fileOps.RenameFiles[doneRenames:] {
+				remainingRenames = append(remainingRenames, map[string]string{"from": ren.From, "to": ren.To})
+			}
+			remainingWrites := make([]string, 0, len(fileOps.Files))
+			for _, f := range fileOps.Files[donePuts:] {
+				remainingWrites = append(remainingWrites, f.Path)
+			}
+			partialRes, encErr := jsonExecution(partialFailureStatus(opRes.status), map[string]any{
+				"status":          "partial_failure",
+				"code":            "skill_files_partial_failure",
+				"skill_id":        skillID,
+				"version_id":      versionID,
+				"failed_op":       opKind,
+				"failed_file":     failedPath,
+				"deleted_files":   deletedFiles,
+				"renamed_files":   renamedFiles,
+				"succeeded_files": writtenFiles,
+				"remaining": map[string]any{
+					"delete_files": append([]string{}, fileOps.DeleteFiles[doneDeletes:]...),
+					"rename_files": remainingRenames,
+					"files":        remainingWrites,
+				},
+				"next_step": skillFilesContinueHint,
+				"error":     extractSkillFileErrorMessage(opRes, opErr),
+			})
+			return partialRes, name, true, encErr
+		}
+
+		for di, delPath := range fileOps.DeleteFiles {
+			delArgs := map[string]any{"skill_id": *cs.EntityID, "path": delPath}
+			if cs.VersionID != nil {
+				delArgs["version_id"] = cs.VersionID.Int64()
+			}
+			guard(delArgs)
+			delRes, delErr := h.internalSkills.Execute(withBuilderApplyCall(ctx), projectID, actorID, internalDeleteSkillFile, delArgs)
+			if delErr != nil || delRes.status < http.StatusOK || delRes.status >= http.StatusBadRequest {
+				if !mutated {
+					return delRes, name, false, delErr
+				}
+				return partialFailure("delete", delPath, delRes, delErr, di, 0, 0)
+			}
+			mutated = true
+			deletedFiles = append(deletedFiles, delPath)
+			track(delRes.body)
+			lastRes = delRes
+		}
+
+		for ri, ren := range fileOps.RenameFiles {
+			renArgs := map[string]any{"skill_id": *cs.EntityID, "path": ren.From, "new_path": ren.To}
+			if cs.VersionID != nil {
+				renArgs["version_id"] = cs.VersionID.Int64()
+			}
+			guard(renArgs)
+			renRes, renErr := h.internalSkills.Execute(withBuilderApplyCall(ctx), projectID, actorID, internalRenameSkillFile, renArgs)
+			if renErr != nil || renRes.status < http.StatusOK || renRes.status >= http.StatusBadRequest {
+				if !mutated {
+					return renRes, name, false, renErr
+				}
+				return partialFailure("rename", ren.From+" -> "+ren.To, renRes, renErr, len(fileOps.DeleteFiles), ri, 0)
+			}
+			mutated = true
+			renamedFiles = append(renamedFiles, map[string]string{"from": ren.From, "to": ren.To})
+			track(renRes.body)
+			lastRes = renRes
+		}
+
+		for pi, f := range fileOps.Files {
+			putArgs := map[string]any{"skill_id": *cs.EntityID, "path": f.Path, "content": f.Content}
+			if cs.VersionID != nil {
+				putArgs["version_id"] = cs.VersionID.Int64()
+			}
+			guard(putArgs)
+			putRes, putErr := h.internalSkills.Execute(withBuilderApplyCall(ctx), projectID, actorID, internalPutSkillFile, putArgs)
+			if putErr != nil || putRes.status < http.StatusOK || putRes.status >= http.StatusBadRequest {
+				if !mutated {
+					return putRes, name, false, putErr
+				}
+				return partialFailure("put", f.Path, putRes, putErr, len(fileOps.DeleteFiles), len(fileOps.RenameFiles), pi)
+			}
+			mutated = true
+			writtenFiles = append(writtenFiles, f.Path)
+			track(putRes.body)
+			lastRes = putRes
+		}
+
+		if !fileOps.empty() {
+			summary := map[string]any{
+				"id":       skillID,
+				"skill_id": skillID,
+				"status":   "updated",
+			}
+			if versionID != "" {
+				summary["version_id"] = versionID
+			}
+			if lastManifest != "" {
+				summary["manifest_sha256"] = lastManifest
+			}
+			if len(deletedFiles) > 0 {
+				summary["deleted_files"] = deletedFiles
+			}
+			if len(renamedFiles) > 0 {
+				summary["renamed_files"] = renamedFiles
+			}
+			if len(writtenFiles) > 0 {
+				summary["written_files"] = writtenFiles
+			}
+			if len(fileOps.Guidance) > 0 {
+				summary["guidance"] = fileOps.Guidance
+			}
+			out, encErr := jsonExecution(http.StatusOK, summary)
+			return out, name, mutated, encErr
+		}
+		return lastRes, name, mutated, nil
+
 	case "delete":
 		if cs.EntityID == nil {
 			res, err := internalNotificationBadRequest("missing entity_id")
-			return res, "", err
+			return res, "", false, err
 		}
 		repoExec, ok := h.internalSkills.(*repositoryInternalSkillExecutor)
 		if !ok || repoExec.repo == nil {
-			return internalApplicationExecution{}, "", errors.New("skill delete repo unavailable")
+			return internalApplicationExecution{}, "", false, errors.New("skill delete repo unavailable")
 		}
 		if err := repoExec.repo.Delete(ctx, strconv.FormatInt(projectID.Int64(), 10), strconv.FormatInt(*cs.EntityID, 10)); err != nil {
-			return internalApplicationExecution{}, "", err
+			return internalApplicationExecution{}, "", false, err
 		}
 		res, err := jsonExecution(http.StatusOK, map[string]any{"status": "deleted", "skill_id": *cs.EntityID})
-		return res, "", err
+		return res, "", true, err
 	}
 	res, err := internalNotificationBadRequest("unsupported skill op")
-	return res, "", err
+	return res, "", false, err
 }
 
 func (h *Handler) applyProjectContextChangeset(ctx context.Context, projectID objectids.ProjectID, actorID int64, cs *BuilderChangeset, after map[string]any) (internalApplicationExecution, string, error) {

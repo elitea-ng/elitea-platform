@@ -438,9 +438,9 @@ async fn err(
         .expect_err("the call must fail")
 }
 
-/// A call whose failure the tool words itself: the answer is a sentence, so
-/// the model reads the cause (the runtime would reduce an error to a generic
-/// line).
+/// A call whose failure the tool words itself: an error that carries a
+/// sentence, so the model reads the cause (the runtime keeps the sentence of
+/// a family-visible error and reduces any other to its category).
 async fn refused(
     api: &Arc<dyn SharePointApi>,
     host: Option<&SharedOfficeToolHost>,
@@ -448,8 +448,8 @@ async fn refused(
     arguments: Value,
 ) -> String {
     match call(api, host, tool, arguments).await {
-        Ok(Value::String(sentence)) if sentence.starts_with("Could not ") => sentence,
-        other => panic!("{tool} should answer a refusal sentence, got {other:?}"),
+        Err(error) if error.message.starts_with("Could not ") => error.message,
+        other => panic!("{tool} should fail with a refusal sentence, got {other:?}"),
     }
 }
 
@@ -583,6 +583,53 @@ async fn create_list_item_names_each_cause_and_never_retries() {
             "{code}: sent exactly once"
         );
     }
+}
+
+/// A failed change is an error (not an `Ok` text that reads as success): it
+/// keeps its category, its stable code and its sentence, and the sentence is
+/// bounded and holds no access token.
+#[tokio::test]
+async fn a_failed_change_is_an_error_that_keeps_its_category_and_sentence() {
+    let graph = FakeGraph::new();
+    graph.with_site().with_list().on(
+        Method::POST,
+        &format!("{SITE}/lists/list-1/items"),
+        vec![Reply::Fail(SharePointClientErrorCode::Timeout)],
+    );
+    let api = client(&graph);
+    let error = call(
+        &api,
+        None,
+        "create_list_item",
+        json!({"list_title":"Tasks","fields":{"Title":"x"}}),
+    )
+    .await
+    .expect_err("a failed change is an error");
+    assert!(
+        error
+            .message
+            .starts_with("Could not create the list item: ")
+    );
+    assert!(error.message.contains(UNKNOWN), "{}", error.message);
+    assert!(error.code.starts_with("sharepoint."), "{}", error.code);
+    assert!(error.message.chars().count() <= 1_003);
+    assert!(
+        !error.message.contains("claim-fetched-sharepoint-token"),
+        "{}",
+        error.message
+    );
+
+    // The sentences of this family are fixed text, so a token cannot reach
+    // one today. The client hands its access token to the error path, so a
+    // sentence that did hold it would come out redacted.
+    let redaction = api.redaction();
+    let sentence = super::mcp_error::family_visible_error(
+        ErrorCategory::Unavailable,
+        "denied for claim-fetched-sharepoint-token",
+        &redaction,
+    );
+    assert!(!sentence.message.contains("claim-fetched-sharepoint-token"));
+    assert!(sentence.message.contains("[redacted]"));
 }
 
 #[tokio::test]
@@ -805,13 +852,11 @@ async fn upload_file_refuses_names_that_could_leave_the_folder_or_break_the_addr
         )
         .await
         {
-            Err(error) => assert_invalid_arguments(&error),
-            Ok(Value::String(sentence)) => {
-                assert!(
-                    sentence.starts_with("Could not upload the file: "),
-                    "{sentence}"
-                );
-                assert!(sentence.contains(INVALID), "{name:?}: {sentence}");
+            Err(error) => {
+                assert_invalid_arguments(&error);
+                if error.message.starts_with("Could not upload the file: ") {
+                    assert!(error.message.contains(INVALID), "{name:?}: {error:?}");
+                }
             }
             other => panic!("{name:?}: {other:?}"),
         }

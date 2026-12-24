@@ -8,7 +8,7 @@ import {
   buildToolkitAttachment,
   getAttachmentPagePath,
   getToolkitAvailableTools,
-  toPositiveInt,
+  toObjectId,
   withApplicationVersion,
 } from './attachmentTool.helpers';
 
@@ -108,11 +108,12 @@ describe('attachmentTool.helpers', () => {
     expect(entry?.settings?.application_version_id).toBe(118);
   });
 
-  it('toPositiveInt rejects anything that is not a positive integer id', () => {
-    expect(toPositiveInt('7')).toBe(7);
-    expect(toPositiveInt(7)).toBe(7);
+  it('toObjectId rejects anything that is not an id', () => {
+    expect(toObjectId('7')).toBe(7);
+    expect(toObjectId('0F8FAD5B-D9CB-469F-A165-70867728950E')).toBe('0f8fad5b-d9cb-469f-a165-70867728950e');
+    expect(toObjectId(7)).toBe(7);
     for (const bad of ['', '0', '-1', '1.5', '07', 'abc', 0, -3, 1.5, null, undefined, {}]) {
-      expect(toPositiveInt(bad)).toBeUndefined();
+      expect(toObjectId(bad)).toBeUndefined();
     }
   });
 });

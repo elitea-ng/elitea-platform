@@ -19,10 +19,11 @@ import { agentStateLabel, canReinstate, workforceRefusal } from '../lib/workforc
 import { useAgentProposals, useScorecards, useWorkforceActions, useWorkforceAgent } from '../model/useAgentWorkforce';
 import { ProposalRow } from './ProposalRow';
 import { ProposeStageDialog } from './ProposeStageDialog';
+import { hasId, type AgentId } from '@elitea/client-core/ids';
 
 export interface WorkforcePanelProps {
   readonly projectId: string | undefined;
-  readonly applicationId: number | undefined;
+  readonly applicationId: AgentId | undefined;
 }
 
 function useCurrentUserId(): number | undefined {
@@ -192,7 +193,7 @@ export function WorkforcePanel({ projectId, applicationId }: WorkforcePanelProps
   const callerId = useCurrentUserId();
   const [proposing, setProposing] = useState(false);
 
-  if (projectId === undefined || applicationId === undefined || applicationId <= 0) {
+  if (projectId === undefined || !hasId(applicationId)) {
     return (
       <Typography variant="bodyMedium" data-testid="agent-workforce-unsaved">
         {t('features.agentWorkforce.unsaved', 'Save the agent first to see its scorecard.')}

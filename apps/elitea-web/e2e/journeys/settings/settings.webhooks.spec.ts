@@ -67,7 +67,7 @@ async function listWebhooks(request: import('@playwright/test').APIRequestContex
  * error (Network.getResponseBody): Missing content ... navigated away from"
  * on a genuinely successful write, not a real failure (#882 CI, webkit only).
  */
-async function safeText(response: import('@playwright/test').APIResponse): Promise<string> {
+async function safeText(response: { text(): Promise<string> }): Promise<string> {
   return response.text().catch((error: unknown) => `(response body unavailable: ${String(error)})`);
 }
 

@@ -231,13 +231,13 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
 name = "ahash"
-version = "0.8.12"
+version = "0.8.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5a15f179cd60c4584b8a8c596927aadc462e27f2ca70c04e0071964a73ba7a75"
+checksum = "ee2b2e91eb5db869ce567ad25f44ac14e1e3d1017d9866214b4314c108909860"
 dependencies = [
  "cfg-if",
  "const-random",
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "once_cell",
  "serde",
  "version_check",
@@ -1644,6 +1644,7 @@ dependencies = [
  "elitea-connectors",
  "elitea-egress-guard",
  "elitea-llm-wire",
+ "elitea-object-ids",
  "elitea-office-core",
  "elitea-platform-rpc",
  "elitea-untrusted-envelope",
@@ -1651,13 +1652,13 @@ dependencies = [
  "futures",
  "hmac 0.13.0",
  "html-escape",
- "html-to-markdown-rs 4.1.1",
+ "html-to-markdown-rs",
  "http",
  "http-body-util",
  "hyper",
  "hyper-rustls",
  "hyper-util",
- "jsonschema 0.65.0",
+ "jsonschema 0.67.0",
  "md-5",
  "minijinja",
  "percent-encoding",
@@ -1771,7 +1772,7 @@ dependencies = [
  "chardetng",
  "elitea-content-source",
  "encoding_rs",
- "html-to-markdown-rs 3.23.0",
+ "html-to-markdown-rs",
 ]
 
 [[package]]
@@ -1833,11 +1834,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "elitea-object-ids"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "elitea-office-core"
 version = "0.1.0"
 dependencies = [
  "image",
- "quick-xml 0.42.0",
+ "quick-xml 0.43.0",
  "resvg 0.49.0",
  "thiserror 2.0.21",
  "zavora-docx",
@@ -1851,6 +1859,7 @@ name = "elitea-platform-rpc"
 version = "0.1.0"
 dependencies = [
  "bytes",
+ "elitea-object-ids",
  "elitea-trace-grpc",
  "futures-util",
  "prost",
@@ -1932,6 +1941,7 @@ dependencies = [
  "elitea-llm-wire",
  "elitea-metrics",
  "elitea-model-rpc",
+ "elitea-object-ids",
  "elitea-office-core",
  "elitea-platform-rpc",
  "elitea-trace-grpc",
@@ -2000,6 +2010,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "bytes",
+ "elitea-object-ids",
  "flate2",
  "gix-features",
  "gix-hash",
@@ -2107,17 +2118,6 @@ name = "fancy-regex"
 version = "0.19.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d301f5bf187b3c295fce6468d3875037a0bccc5f6b151c63cac2f85babf21912"
-dependencies = [
- "bit-set",
- "regex-automata",
- "regex-syntax",
-]
-
-[[package]]
-name = "fancy-regex"
-version = "0.20.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0a2e16b9a584b602f1e0e5e22c30ca0906786088c27500653e432d086def8b53"
 dependencies = [
  "bit-set",
  "regex-automata",
@@ -2910,29 +2910,6 @@ checksum = "d45ed4d99334da2a2f221504e8ffc8ad09baf2a452b154465a976bfde697b004"
 
 [[package]]
 name = "html-to-markdown-rs"
-version = "3.23.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "90875b5ee77c56850bd6868ee83822bbe306cde81bd282981dbe6c983b6d4369"
-dependencies = [
- "ahash",
- "astral-html",
- "base64 0.23.1",
- "bitflags 2.13.1",
- "html-escape",
- "html5ever",
- "memchr",
- "once_cell",
- "phf 0.14.0",
- "regex",
- "serde_json",
- "smallvec",
- "thiserror 2.0.21",
- "tracing",
- "url",
-]
-
-[[package]]
-name = "html-to-markdown-rs"
 version = "4.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c9613c99844917f07767b0cd27f6834ff52fdb6dc3ac68853273093a72c510fc"
@@ -3622,25 +3599,24 @@ dependencies = [
 
 [[package]]
 name = "jsonschema"
-version = "0.65.0"
+version = "0.67.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d9bcaf4377b58ea1100d926fb8eb86426bd6ec2e2dba8fe6fd2ffcbebdbf4049"
+checksum = "061b5844292e0a0d04dd380535a212efb4bf30a8fc1bb08bbef2a91f2dd880fd"
 dependencies = [
  "ahash",
  "bytecount",
  "data-encoding",
  "email_address",
- "fancy-regex 0.20.2",
- "getrandom 0.3.4",
+ "fancy-regex 0.21.0",
  "itoa",
  "jsonschema-graph",
- "jsonschema-regex 0.65.0",
+ "jsonschema-regex 0.67.0",
  "jsonschema-value",
  "num-bigint 0.4.8",
  "num-integer",
  "num-traits",
  "percent-encoding",
- "referencing 0.65.0",
+ "referencing 0.67.0",
  "regex",
  "serde",
  "serde_json",
@@ -3651,13 +3627,13 @@ dependencies = [
 
 [[package]]
 name = "jsonschema-graph"
-version = "0.65.0"
+version = "0.67.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1b933a381d46fa64864c0f9ed8655bb9d57def0cd41345002e03364fca17f731"
+checksum = "562c65aecec1eaa9953d8e7bda8d1c45a62f99a25604bd40d7fb25013c9f185d"
 dependencies = [
  "ahash",
  "jsonschema-value",
- "referencing 0.65.0",
+ "referencing 0.67.0",
  "serde_json",
 ]
 
@@ -3672,22 +3648,21 @@ dependencies = [
 
 [[package]]
 name = "jsonschema-regex"
-version = "0.65.0"
+version = "0.67.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "723d58cb08051f479662f756ae2ed535afd0314bcc0381631f5a863c7d4268ed"
+checksum = "5b5be83ca0dc377cc2faa38cfe82265c72a27fb84f520c86f0c3840624320b45"
 dependencies = [
  "regex-syntax",
 ]
 
 [[package]]
 name = "jsonschema-value"
-version = "0.65.0"
+version = "0.67.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3bf0874ee12e88106e6ff7e09563af209e45a16deca387eac7cd54e30345cbe5"
+checksum = "19679c4dfd7c10a27432b8159b09c5ab068b16e3f4d345553923cf52b5faaec2"
 dependencies = [
  "ahash",
  "bytecount",
- "getrandom 0.3.4",
  "memchr",
  "num-traits",
  "serde_json",
@@ -4042,9 +4017,9 @@ dependencies = [
 
 [[package]]
 name = "mio"
-version = "1.2.2"
+version = "1.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "30d65c71f1ce40ab09135ce117d742b9f8a19ff91a41a8b57ed50bc2de59c427"
+checksum = "2cdc282e00476816b4c0672d24e3cbf09caf9fef4916d8910fd9ffcefaebdc0b"
 dependencies = [
  "libc",
  "wasi",
@@ -4995,9 +4970,9 @@ dependencies = [
 
 [[package]]
 name = "quick-xml"
-version = "0.42.0"
+version = "0.43.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "41b1177fdf999d2321d3fb46ff47159d9c1fb9ad66a4879f8c50a0b504615e9b"
+checksum = "d2163a4eb88ec81db00536d33b0a98bc395555c95c6df9da1e5e12b9733b40d7"
 dependencies = [
  "memchr",
 ]
@@ -5277,13 +5252,12 @@ dependencies = [
 
 [[package]]
 name = "referencing"
-version = "0.65.0"
+version = "0.67.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "78ac21c72f1472ef75c8e9dda4102edc47b74103543e22244bacd186f1e117a2"
+checksum = "99d1575e5d3d1e095cf0ef4921d921074813f9599aa22ce3b2b9ed70a07d7c2d"
 dependencies = [
  "ahash",
  "fluent-uri",
- "getrandom 0.3.4",
  "hashbrown 0.17.1",
  "itoa",
  "micromap",
@@ -5807,7 +5781,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d43fb82d550b07e6f929a58d7d0935182602f48ddead875f5ee313c41c8f07fe"
 dependencies = [
  "annotate-snippets",
- "base64 0.22.1",
+ "base64 0.23.1",
  "encoding_rs_io",
  "granit-parser",
  "nohash-hasher",
@@ -6794,9 +6768,9 @@ checksum = "1f3ccbac311fea05f86f61904b462b55fb3df8837a366dfc601a0161d0532f20"
 
 [[package]]
 name = "tokio"
-version = "1.54.2"
+version = "1.55.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f7702d3d4e86c25d85d951165f46c3ca888d603a63ed730268bec62f60d67312"
+checksum = "ecb21a858e7bdbe77dd1bc4a733743458aa1264d26f127ee7de297c57de2af1e"
 dependencies = [
  "bytes",
  "libc",
@@ -6805,7 +6779,7 @@ dependencies = [
  "signal-hook-registry",
  "socket2",
  "tokio-macros",
- "windows-sys 0.61.2",
+ "windows-link 0.101.0",
 ]
 
 [[package]]

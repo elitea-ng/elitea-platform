@@ -174,4 +174,5 @@ replace github.com/elitea-ng/elitea-platform/libs/go/vaultkey => ../../libs/go/v
 replace github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome => ../../libs/go/guardrailoutcome
 
 replace github.com/elitea-ng/elitea-platform/libs/go/tenantschema => ../../libs/go/tenantschema
+
 replace github.com/elitea-ng/elitea-platform/libs/go/objectids => ../../libs/go/objectids

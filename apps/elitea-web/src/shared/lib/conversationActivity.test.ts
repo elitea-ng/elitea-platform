@@ -47,7 +47,10 @@ describe('parsing', () => {
       lastActivityAt: at(0),
     });
     expect(parseActivityFrame(frame({ unread_hint: false, read_at: at(1) }))).toEqual({ conversationId: '5', unreadHint: false, readAt: at(1) });
-    for (const bad of ['nope', 'null', '{}', JSON.stringify({ conversation_id: '5' }), JSON.stringify({ conversation_id: -1 })]) {
+    // A chat id is a number today and a GUID after the switch (ADR-0068): both are read, as text.
+    expect(parseActivityFrame(JSON.stringify({ conversation_id: '5' }))).toEqual({ conversationId: '5' });
+    expect(parseActivityFrame(JSON.stringify({ conversation_id: '0f8fad5b-d9cb-469f-a165-70867728950e' }))).toEqual({ conversationId: '0f8fad5b-d9cb-469f-a165-70867728950e' });
+    for (const bad of ['nope', 'null', '{}', JSON.stringify({ conversation_id: -1 }), JSON.stringify({ conversation_id: '' }), JSON.stringify({ conversation_id: 0 })]) {
       expect(parseActivityFrame(bad)).toBeNull();
     }
   });

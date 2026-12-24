@@ -13,12 +13,13 @@ import type { ApplicationVersionDetail, ApplicationVersionSummary } from '@/shar
 
 import type { EditPipelineVersionFields } from '../lib/useEditPipelineVersionFields';
 import { usePipelineVersionControls } from '../lib/usePipelineVersionControls';
+import type { AgentId } from '@elitea/client-core/ids';
 
 const wrapperSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: '0.75rem' };
 
 export interface EditPipelineVersionBarProps {
   readonly projectId: string | undefined;
-  readonly applicationId: number | undefined;
+  readonly applicationId: AgentId | undefined;
   readonly tab: string | undefined;
   readonly versions: readonly ApplicationVersionSummary[];
   readonly activeVersion: ApplicationVersionDetail | undefined;

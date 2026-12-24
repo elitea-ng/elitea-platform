@@ -1,3 +1,4 @@
+import type { ProjectId, ToolkitId } from '@elitea/client-core/ids';
 /**
  * Version domain type — an application/agent/pipeline version. Mirrors
  * OpenAPI schemas `ApplicationVersionDetail`, `ApplicationVersionSummary`,
@@ -50,7 +51,7 @@ export interface VersionTag {
  */
 export interface VersionToolRef {
   readonly id: number;
-  readonly toolId?: number;
+  readonly toolId?: ToolkitId;
   readonly entityType?: string;
   /** Opaque; shape varies by toolkit type. */
   readonly selectedTools?: unknown;
@@ -60,7 +61,7 @@ export interface VersionToolRef {
   readonly config?: unknown;
   readonly settings?: unknown;
   readonly authorId?: string;
-  readonly projectId?: number;
+  readonly projectId?: ProjectId;
 }
 
 export interface VersionMeta {

@@ -25,12 +25,13 @@ import type {
 } from '../../lib/tool-picker/toolPicker.types';
 import { useIsVersionLocked } from '../../lib/tool-picker/useIsVersionLocked';
 import { PipelineToolCard } from './PipelineToolCard';
+import type { ToolkitId } from '@elitea/client-core/ids';
 
 export interface PipelineToolsSectionProps {
   readonly tools?: readonly PickerToolEntry[] | undefined;
   readonly yamlJsonObject?: PipelineYamlDocument;
   readonly versionStatus?: string | undefined;
-  readonly attachmentToolkitId?: number | string | undefined;
+  readonly attachmentToolkitId?: ToolkitId | string | undefined;
   readonly disabled?: boolean | undefined;
   readonly onSelectNode?: ((nodeId: string) => void) | undefined;
   readonly onRemoveTool?: ((tool: PickerToolEntry) => void) | undefined;

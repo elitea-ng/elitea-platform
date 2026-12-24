@@ -1277,7 +1277,7 @@ func (r *SkillsRepo) RestoreVersion(ctx context.Context, projectID, skillID, ver
 
 	// Lock source and base rows in deterministic ascending ID order to avoid AB-BA deadlocks.
 	lockRows, err := tx.Query(ctx, fmt.Sprintf(`
-		SELECT id, name, status, COALESCE(instructions, ''), COALESCE(manifest_sha256, ''), frontmatter_json, run_settings
+		SELECT id, name, status, COALESCE(instructions, ''), COALESCE(manifest_sha256, ''), frontmatter_json, run_settings, meta
 		FROM %s.skill_versions
 		WHERE skill_id = $1 AND (id = $2 OR name = 'base') AND status <> 'embedded'
 		ORDER BY id ASC
@@ -1290,14 +1290,15 @@ func (r *SkillsRepo) RestoreVersion(ctx context.Context, projectID, skillID, ver
 		instructions           string
 		srcManifest            string
 		srcFM, srcRS           map[string]any
+		srcMeta                map[string]any
 		baseID                 objectids.SkillVersionID
 		baseStatus             string
 	)
 	for lockRows.Next() {
 		var rowID objectids.SkillVersionID
 		var rowName, rowStatus, rowInstr, rowManifest string
-		var rowFM, rowRS map[string]any
-		if err := lockRows.Scan(&rowID, &rowName, &rowStatus, &rowInstr, &rowManifest, &rowFM, &rowRS); err != nil {
+		var rowFM, rowRS, rowMeta map[string]any
+		if err := lockRows.Scan(&rowID, &rowName, &rowStatus, &rowInstr, &rowManifest, &rowFM, &rowRS, &rowMeta); err != nil {
 			lockRows.Close()
 			return skills.Skill{}, fmt.Errorf("skills: restore version: scan version: %w", err)
 		}
@@ -1307,6 +1308,7 @@ func (r *SkillsRepo) RestoreVersion(ctx context.Context, projectID, skillID, ver
 			srcManifest = rowManifest
 			srcFM = rowFM
 			srcRS = rowRS
+			srcMeta = rowMeta
 		}
 		if rowName == "base" {
 			foundBase = true
@@ -1354,6 +1356,11 @@ func (r *SkillsRepo) RestoreVersion(ctx context.Context, projectID, skillID, ver
 		return skills.Skill{}, fmt.Errorf("skills: restore version: update base: %w", err)
 	}
 	if _, err := replaceVersionTags(ctx, tx, s, objectids.SkillVersionIDFromInt64(int64(baseID)), tags); err != nil {
+		return skills.Skill{}, err
+	}
+	// A version a replace saved carries the old name and description (meta);
+	// restoring it brings them back too. Other versions carry neither.
+	if err := restoreSkillNameInTx(ctx, tx, s, skillID, srcMeta); err != nil {
 		return skills.Skill{}, err
 	}
 	if objectids.SkillVersionIDFromInt64(int64(sourceID)) != baseID {

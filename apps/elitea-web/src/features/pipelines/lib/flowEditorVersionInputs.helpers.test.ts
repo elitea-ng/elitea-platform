@@ -9,6 +9,25 @@ function only<T>(entries: readonly T[]): T {
   return entry;
 }
 
+describe('toPipelineToolEntries with GUID ids', () => {
+  it('keeps a GUID agent and version link of a pipeline node', () => {
+    const entry = only(
+      toPipelineToolEntries([
+        {
+          id: 'n1',
+          type: 'application',
+          name: 'agent',
+          settings: { application_id: '0b9f6a52-3c1e-4f0a-9d57-2a6c8e1b7d44', application_version_id: '1c9f6a52-3c1e-4f0a-9d57-2a6c8e1b7d44' },
+        },
+      ]),
+    );
+    expect(entry.settings).toEqual({
+      application_id: '0b9f6a52-3c1e-4f0a-9d57-2a6c8e1b7d44',
+      application_version_id: '1c9f6a52-3c1e-4f0a-9d57-2a6c8e1b7d44',
+    });
+  });
+});
+
 describe('toPipelineToolEntries', () => {
   it('returns an empty array for undefined/empty input', () => {
     expect(toPipelineToolEntries(undefined)).toEqual([]);
@@ -92,7 +111,7 @@ describe('toPipelineToolEntries', () => {
     expect(entry.tools).toEqual(['x', { name: 'y' }]);
   });
 
-  it('preserves boolean online and positive numeric application_id / application_version_id, ignoring invalid values', () => {
+  it('preserves boolean online and positive numeric application_id / application_version_id, ignoring invalid values (a negative number, empty text)', () => {
     const mcpEntry = only(toPipelineToolEntries([
       { id: 10, type: 'mcp', name: 'OfflineMCP', online: false },
     ]));
@@ -104,7 +123,7 @@ describe('toPipelineToolEntries', () => {
     expect(agentEntry.settings).toEqual({ application_id: 42, application_version_id: 7 });
 
     const invalidEntry = only(toPipelineToolEntries([
-      { id: 12, online: 'yes', settings: { application_id: -1, application_version_id: '7' } },
+      { id: 12, online: 'yes', settings: { application_id: -1, application_version_id: '' } },
     ]));
     expect(invalidEntry.online).toBeUndefined();
     expect(invalidEntry.settings).toBeUndefined();

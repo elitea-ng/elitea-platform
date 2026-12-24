@@ -29,8 +29,9 @@ import (
 )
 
 var (
-	_ skills.PackageFileRepository   = (*SkillsRepo)(nil)
-	_ skills.VerifiedSkillFileReader = (*SkillsRepo)(nil)
+	_ skills.PackageFileRepository    = (*SkillsRepo)(nil)
+	_ skills.BoundedPackageFileWriter = (*SkillsRepo)(nil)
+	_ skills.VerifiedSkillFileReader  = (*SkillsRepo)(nil)
 )
 
 func marshalNullableJSONB(m map[string]any) (any, error) {
@@ -139,10 +140,10 @@ func decrementContentRefInTx(ctx context.Context, tx pgx.Tx, s string, projectID
 	return nil
 }
 
-func recomputeManifestInTx(ctx context.Context, tx pgx.Tx, s, versionID string) error {
+func recomputeManifestInTx(ctx context.Context, tx pgx.Tx, s, versionID string) (string, error) {
 	entries, err := listVersionFilesInTx(ctx, tx, s, versionID)
 	if err != nil {
-		return err
+		return "", err
 	}
 	digest := skills.ComputeManifestSHA256(entries)
 	var arg any
@@ -150,9 +151,9 @@ func recomputeManifestInTx(ctx context.Context, tx pgx.Tx, s, versionID string) 
 		arg = digest
 	}
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s.skill_versions SET manifest_sha256 = $1 WHERE id = $2`, s), arg, versionID); err != nil {
-		return fmt.Errorf("skills: update manifest_sha256: %w", err)
+		return "", fmt.Errorf("skills: update manifest_sha256: %w", err)
 	}
-	return nil
+	return digest, nil
 }
 
 func incrementSortedContentRefsInTx(ctx context.Context, tx pgx.Tx, s string, projectID objectids.ProjectID, refCounts map[string]int64) error {
@@ -657,49 +658,86 @@ func (r *SkillsRepo) lockDraftVersionInTx(ctx context.Context, tx pgx.Tx, s, ski
 	if status == "embedded" {
 		return apierr.Conflict("Cannot modify files of an embedded version.")
 	}
-	return nil
+	// The caller may expect the files of the version to be exactly as it last
+	// saw them; compare under the row lock just taken.
+	expected, guarded := skills.ExpectedManifest(ctx)
+	if !guarded {
+		return nil
+	}
+	current, err := listVersionFilesInTx(ctx, tx, s, versionID)
+	if err != nil {
+		return err
+	}
+	return skills.CheckExpectedManifest(expected, current)
 }
 
 func (r *SkillsRepo) PutVersionFile(ctx context.Context, projectID, skillID, versionID, path string, data []byte) (skills.SkillFileEntry, error) {
+	saved, _, err := r.putVersionFileWithLimits(ctx, projectID, skillID, versionID, path, data, skills.MaxPackageFiles, skills.MaxPackageSizeBytes)
+	return saved, err
+}
+
+func (r *SkillsRepo) PutVersionFileWithLimits(
+	ctx context.Context,
+	projectID, skillID, versionID, path string,
+	data []byte,
+	maxFiles int,
+	maxPackageBytes int64,
+) (skills.SkillFileEntry, string, error) {
+	if maxFiles <= 0 || maxFiles > skills.MaxPackageFiles {
+		return skills.SkillFileEntry{}, "", apierr.BadRequest(fmt.Sprintf("maxFiles must be between 1 and %d", skills.MaxPackageFiles))
+	}
+	if maxPackageBytes <= 0 || maxPackageBytes > skills.MaxPackageSizeBytes {
+		return skills.SkillFileEntry{}, "", apierr.BadRequest(fmt.Sprintf("maxPackageBytes must be between 1 and %d", skills.MaxPackageSizeBytes))
+	}
+	return r.putVersionFileWithLimits(ctx, projectID, skillID, versionID, path, data, maxFiles, maxPackageBytes)
+}
+
+func (r *SkillsRepo) putVersionFileWithLimits(
+	ctx context.Context,
+	projectID, skillID, versionID, path string,
+	data []byte,
+	maxFiles int,
+	maxPackageBytes int64,
+) (skills.SkillFileEntry, string, error) {
 	s, err := tenantSchema(projectID)
 	if err != nil {
-		return skills.SkillFileEntry{}, err
+		return skills.SkillFileEntry{}, "", err
 	}
 	built, err := skills.BuildSkillFileEntry(path, data)
 	if err != nil {
-		return skills.SkillFileEntry{}, err
+		return skills.SkillFileEntry{}, "", err
 	}
 	// Stage object bytes BEFORE opening DB write transaction so no DB row
 	// ever commits pointing to an absent object.
 	if err := r.stageContent(ctx, projectID, []skills.SkillPackageFileData{built}); err != nil {
-		return skills.SkillFileEntry{}, err
+		return skills.SkillFileEntry{}, "", err
 	}
 
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
-		return skills.SkillFileEntry{}, fmt.Errorf("skills: put file: begin: %w", err)
+		return skills.SkillFileEntry{}, "", fmt.Errorf("skills: put file: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	if err := r.lockDraftVersionInTx(ctx, tx, s, skillID, versionID); err != nil {
-		return skills.SkillFileEntry{}, err
+		return skills.SkillFileEntry{}, "", err
 	}
 	pid, err := acquireSkillFilesWriteLock(ctx, tx, projectID)
 	if err != nil {
-		return skills.SkillFileEntry{}, err
+		return skills.SkillFileEntry{}, "", err
 	}
 	// Re-verify under the shared file-write lock so a concurrent orphan sweep
 	// cannot delete a blob between pre-staging and DB commit.
 	if err := r.stageContent(ctx, projectID, []skills.SkillPackageFileData{built}); err != nil {
-		return skills.SkillFileEntry{}, err
+		return skills.SkillFileEntry{}, "", err
 	}
 
 	existing, err := listVersionFilesInTx(ctx, tx, s, versionID)
 	if err != nil {
-		return skills.SkillFileEntry{}, err
+		return skills.SkillFileEntry{}, "", err
 	}
-	if err := skills.ValidatePackageLimits(existing, built.Entry.Path, built.Entry.Size); err != nil {
-		return skills.SkillFileEntry{}, err
+	if err := skills.ValidatePackageLimitsWithCaps(existing, built.Entry.Path, built.Entry.Size, maxFiles, maxPackageBytes); err != nil {
+		return skills.SkillFileEntry{}, "", err
 	}
 
 	var replacedSHA string
@@ -724,38 +762,39 @@ func (r *SkillsRepo) PutVersionFile(ctx context.Context, projectID, skillID, ver
 		versionID, built.Entry.Path, built.Entry.PathLower, built.Entry.Size, built.Entry.SHA256, built.Entry.ContentType, built.Entry.IsText,
 	).Scan(&saved.ID, &saved.Path, &saved.PathLower, &saved.Size, &saved.SHA256, &saved.ContentType, &saved.IsText, &saved.CreatedAt)
 	if err != nil {
-		return skills.SkillFileEntry{}, fmt.Errorf("skills: upsert file row: %w", err)
+		return skills.SkillFileEntry{}, "", fmt.Errorf("skills: upsert file row: %w", err)
 	}
 
 	if replacedSHA == "" {
 		if err := incrementContentRefInTx(ctx, tx, s, objectids.ProjectIDFromInt64(pid), saved.SHA256, 1); err != nil {
-			return skills.SkillFileEntry{}, err
+			return skills.SkillFileEntry{}, "", err
 		}
 	} else if replacedSHA != saved.SHA256 {
 		if saved.SHA256 < replacedSHA {
 			if err := incrementContentRefInTx(ctx, tx, s, objectids.ProjectIDFromInt64(pid), saved.SHA256, 1); err != nil {
-				return skills.SkillFileEntry{}, err
+				return skills.SkillFileEntry{}, "", err
 			}
 			if err := decrementContentRefInTx(ctx, tx, s, objectids.ProjectIDFromInt64(pid), replacedSHA, 1); err != nil {
-				return skills.SkillFileEntry{}, err
+				return skills.SkillFileEntry{}, "", err
 			}
 		} else {
 			if err := decrementContentRefInTx(ctx, tx, s, objectids.ProjectIDFromInt64(pid), replacedSHA, 1); err != nil {
-				return skills.SkillFileEntry{}, err
+				return skills.SkillFileEntry{}, "", err
 			}
 			if err := incrementContentRefInTx(ctx, tx, s, objectids.ProjectIDFromInt64(pid), saved.SHA256, 1); err != nil {
-				return skills.SkillFileEntry{}, err
+				return skills.SkillFileEntry{}, "", err
 			}
 		}
 	}
 
-	if err := recomputeManifestInTx(ctx, tx, s, versionID); err != nil {
-		return skills.SkillFileEntry{}, err
+	manifestSHA, err := recomputeManifestInTx(ctx, tx, s, versionID)
+	if err != nil {
+		return skills.SkillFileEntry{}, "", err
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return skills.SkillFileEntry{}, fmt.Errorf("skills: put file: commit: %w", err)
+		return skills.SkillFileEntry{}, "", fmt.Errorf("skills: put file: commit: %w", err)
 	}
-	return saved, nil
+	return saved, manifestSHA, nil
 }
 
 func (r *SkillsRepo) RenameVersionFile(ctx context.Context, projectID, skillID, versionID, path, newPath string) (skills.SkillFileEntry, error) {
@@ -816,7 +855,7 @@ func (r *SkillsRepo) RenameVersionFile(ctx context.Context, projectID, skillID, 
 		return skills.SkillFileEntry{}, fmt.Errorf("skills: rename file row: %w", err)
 	}
 
-	if err := recomputeManifestInTx(ctx, tx, s, versionID); err != nil {
+	if _, err := recomputeManifestInTx(ctx, tx, s, versionID); err != nil {
 		return skills.SkillFileEntry{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -859,7 +898,7 @@ func (r *SkillsRepo) DeleteVersionFile(ctx context.Context, projectID, skillID, 
 	if err := decrementContentRefInTx(ctx, tx, s, objectids.ProjectIDFromInt64(pid), current.SHA256, 1); err != nil {
 		return err
 	}
-	if err := recomputeManifestInTx(ctx, tx, s, versionID); err != nil {
+	if _, err := recomputeManifestInTx(ctx, tx, s, versionID); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -919,39 +958,9 @@ func (r *SkillsRepo) ImportPluginPackages(ctx context.Context, projectID string,
 
 	createdIDs := make([]string, 0, len(pkgs))
 	for _, pkg := range pkgs {
-		var skID string
-		var createdAt time.Time
-		if err := tx.QueryRow(ctx, createSkillSQL(s), pkg.Name, pkg.Description, ownerID.Int64(), authorID).
-			Scan(&skID, &pkg.Name, &pkg.Description, &createdAt); err != nil {
-			return nil, fmt.Errorf("skills: import create skill: %w", err)
-		}
-
-		version, err := upsertBaseSkillVersionWithSpec(
-			ctx, tx, s, skID, pkg.Instructions, pkg.Tags, authorID,
-			pkg.ManifestSHA256, pkg.Frontmatter, pkg.RunSettings,
-		)
+		skID, err := insertImportedSkillInTx(ctx, tx, s, ownerID.Int64(), authorID, pid, pkg)
 		if err != nil {
 			return nil, err
-		}
-
-		if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s.skills SET meta = jsonb_build_object('default_version_id', $1::bigint) WHERE id = $2`, s), version.ID, skID); err != nil {
-			return nil, fmt.Errorf("skills: import set default version: %w", err)
-		}
-
-		if len(pkg.Files) > 0 {
-			refCounts := make(map[string]int64, len(pkg.Files))
-			for _, f := range pkg.Files {
-				if _, err := tx.Exec(ctx, fmt.Sprintf(`
-					INSERT INTO %s.skill_version_files (skill_version_id, path, path_lower, size_bytes, sha256, content_type, is_text)
-					VALUES ($1, $2, $3, $4, $5, $6, $7)`, s),
-					version.ID, f.Entry.Path, f.Entry.PathLower, f.Entry.Size, f.Entry.SHA256, f.Entry.ContentType, f.Entry.IsText); err != nil {
-					return nil, fmt.Errorf("skills: import insert file: %w", err)
-				}
-				refCounts[f.Entry.SHA256]++
-			}
-			if err := incrementSortedContentRefsInTx(ctx, tx, s, objectids.ProjectIDFromInt64(pid), refCounts); err != nil {
-				return nil, err
-			}
 		}
 		createdIDs = append(createdIDs, skID)
 	}
@@ -970,6 +979,56 @@ func (r *SkillsRepo) ImportPluginPackages(ctx context.Context, projectID string,
 		result = append(result, sk)
 	}
 	return result, nil
+}
+
+// insertImportedSkillInTx writes one imported skill as a new row with its base
+// version, tags and package files, and answers the new skill id. The name the
+// row stores is the one createSkillSQL answers (pkg.Name as written).
+func insertImportedSkillInTx(
+	ctx context.Context, tx pgx.Tx, s string, ownerID, authorID, pid int64, pkg skills.SkillPackageImport,
+) (string, error) {
+	var skID string
+	var createdAt time.Time
+	if err := tx.QueryRow(ctx, createSkillSQL(s), pkg.Name, pkg.Description, ownerID, authorID).
+		Scan(&skID, &pkg.Name, &pkg.Description, &createdAt); err != nil {
+		return "", fmt.Errorf("skills: import create skill: %w", err)
+	}
+
+	version, err := upsertBaseSkillVersionWithSpec(
+		ctx, tx, s, skID, pkg.Instructions, pkg.Tags, authorID,
+		pkg.ManifestSHA256, pkg.Frontmatter, pkg.RunSettings,
+	)
+	if err != nil {
+		return "", err
+	}
+
+	if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s.skills SET meta = jsonb_build_object('default_version_id', $1::bigint) WHERE id = $2`, s), version.ID, skID); err != nil {
+		return "", fmt.Errorf("skills: import set default version: %w", err)
+	}
+
+	if err := insertVersionFilesInTx(ctx, tx, s, pid, version.ID, pkg.Files); err != nil {
+		return "", err
+	}
+	return skID, nil
+}
+
+// insertVersionFilesInTx stores the package files of one version and counts
+// their blobs.
+func insertVersionFilesInTx(ctx context.Context, tx pgx.Tx, s string, pid int64, versionID string, files []skills.SkillPackageFileData) error {
+	if len(files) == 0 {
+		return nil
+	}
+	refCounts := make(map[string]int64, len(files))
+	for _, f := range files {
+		if _, err := tx.Exec(ctx, fmt.Sprintf(`
+			INSERT INTO %s.skill_version_files (skill_version_id, path, path_lower, size_bytes, sha256, content_type, is_text)
+			VALUES ($1, $2, $3, $4, $5, $6, $7)`, s),
+			versionID, f.Entry.Path, f.Entry.PathLower, f.Entry.Size, f.Entry.SHA256, f.Entry.ContentType, f.Entry.IsText); err != nil {
+			return fmt.Errorf("skills: import insert file: %w", err)
+		}
+		refCounts[f.Entry.SHA256]++
+	}
+	return incrementSortedContentRefsInTx(ctx, tx, s, objectids.ProjectIDFromInt64(pid), refCounts)
 }
 
 func (r *SkillsRepo) ExportVersionPackage(ctx context.Context, projectID, skillID, versionID string) (skills.SkillExportPackage, error) {

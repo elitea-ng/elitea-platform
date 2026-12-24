@@ -29,6 +29,7 @@ import {
 } from '@/shared/api/generated/auth/auth';
 
 import type { PersonalAccessToken, TokenExpirationRequest } from '../model/types';
+import { wireId, type ProjectId } from '@elitea/client-core/ids';
 
 /*
  * `eliteaFetch` — and so every generated fetcher built on it — resolves the
@@ -79,7 +80,7 @@ export interface CreateTokenParams {
    * There is no update path. The server fixes the binding at creation, so a
    * caller cannot change it later.
    */
-  readonly project_id?: number;
+  readonly project_id?: ProjectId;
   /**
    * OPTIONAL administration scopes (ADR-0059 R1.3b). Omitted, the token is
    * `none`. Never `inherit`: no request sets it.
@@ -94,7 +95,7 @@ export interface CreatedTokenResponse {
   readonly token: string;
   readonly expires: string | null;
   /** The bound project, or `null`/absent when the token is unbound. */
-  readonly project_id?: number | null;
+  readonly project_id?: ProjectId | null;
 }
 
 /*
@@ -105,8 +106,8 @@ export interface CreatedTokenResponse {
  * e2e/journeys/settings/settings.tokens.spec.ts.
  */
 export async function createToken(params: CreateTokenParams): Promise<CreatedTokenResponse> {
-  const { admin_scopes: scopes, ...rest } = params;
-  const response = await createPersonalTokenRequest({ ...rest, ...(scopes === undefined ? {} : { admin_scopes: [...scopes] }) });
+  const { admin_scopes: scopes, project_id: project, ...rest } = params;
+  const response = await createPersonalTokenRequest({ ...rest, ...(project === undefined || project === null ? {} : { project_id: wireId(project) }), ...(scopes === undefined ? {} : { admin_scopes: [...scopes] }) });
   return (response as { data: CreatedTokenResponse }).data;
 }
 

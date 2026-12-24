@@ -22,6 +22,7 @@ import { useMutation, useQuery, type UseMutationResult, type UseQueryResult } fr
 import { attachMessageTraces } from './messageTraces';
 
 import { eliteaFetch } from '@/shared/api/generated/mutator';
+import type { ChatId, ProjectId } from '@elitea/client-core/ids';
 
 async function fetchData<T>(url: string, options?: RequestInit): Promise<T> {
   const envelope = await eliteaFetch<{ data: T }>(url, options);
@@ -32,8 +33,8 @@ async function fetchData<T>(url: string, options?: RequestInit): Promise<T> {
 /* manifest: conversation.messageList */
 
 export interface MessageListParams {
-  readonly projectId: string | number;
-  readonly conversationId: string | number;
+  readonly projectId: ProjectId;
+  readonly conversationId: ChatId;
   readonly page: number;
   readonly pageSize?: number;
   readonly params?: Readonly<Record<string, string | number>>;
@@ -79,10 +80,10 @@ export function useMessageListQuery(params: MessageListParams, options: { enable
 /* manifest: conversation.deleteMessage */
 
 export interface DeleteMessageFromConversationParams {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly id: string | number;
   /** Not sent — kept only so callers can invalidate the right conversation's cache (baseline: `chat.api.js:83-86`'s `invalidatesTags`). */
-  readonly conversationId?: string | number;
+  readonly conversationId?: ChatId;
 }
 
 /**
@@ -128,8 +129,8 @@ export function useDeleteMessageFromConversationMutation(): UseMutationResult<De
 /* manifest: conversation.deleteAllMessages */
 
 export interface DeleteAllMessagesFromConversationParams {
-  readonly projectId: string | number;
-  readonly conversationId: string | number;
+  readonly projectId: ProjectId;
+  readonly conversationId: ChatId;
 }
 
 export async function deleteAllMessagesFromConversation(params: DeleteAllMessagesFromConversationParams): Promise<unknown> {

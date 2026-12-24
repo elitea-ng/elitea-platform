@@ -27,6 +27,7 @@ import type {
 import { unwrapBody } from '@/shared/api/unwrap';
 
 import { reasonFields, type AdminReason } from '../adminDangerousAction';
+import { parseObjectId, wireId } from '@elitea/client-core/ids';
 
 
 /** The inventory filters as typed; blank means "any". */
@@ -42,14 +43,14 @@ export const EMPTY_INVENTORY_FILTERS: InventoryFilters = {
   stale: 'any',
 };
 
-function positiveId(value: string): number | undefined {
-  const parsed = Number(value.trim());
-  return value.trim() !== '' && Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
+function adminProjectId(value: string): number | undefined {
+  const id = parseObjectId(value.trim());
+  return id === null ? undefined : wireId(id);
 }
 
 /** The query parameters of a filter set; a project id that is not a positive integer is left out. */
 function inventoryParams(filters: InventoryFilters): ListCredentialInventoryParams {
-  const projectId = positiveId(filters.projectId);
+  const projectId = adminProjectId(filters.projectId);
   return {
     ...(filters.kind === '' ? {} : { kind: filters.kind }),
     ...(projectId === undefined ? {} : { project_id: projectId }),
@@ -118,8 +119,8 @@ export const EMPTY_TRIMMING_FILTERS: AdminTrimmingFilters = {
 };
 
 function trimmingParams(filters: AdminTrimmingFilters): ListAdminPermissionTrimmingParams {
-  const projectId = positiveId(filters.projectId);
-  const window = positiveId(filters.windowDays);
+  const projectId = adminProjectId(filters.projectId);
+  const window = adminProjectId(filters.windowDays);
   return {
     ...(projectId === undefined ? {} : { project_id: projectId }),
     ...(window === undefined || window > 365 ? {} : { window_days: window }),

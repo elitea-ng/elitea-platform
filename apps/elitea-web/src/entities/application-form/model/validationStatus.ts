@@ -1,3 +1,4 @@
+import type { AgentId, VersionId } from '@elitea/client-core/ids';
 /**
  * Pure helpers ported from the baseline's
  * `apps/elitea-ui/src/hooks/application/useValidateApplicationVersion.js`
@@ -15,8 +16,8 @@
 /** Cache/lookup key for one application-version's validation info. */
 export function buildApplicationValidationKey(
   projectId: string | undefined,
-  applicationId: number | string | undefined,
-  versionId: number | string | undefined,
+  applicationId: AgentId | string | undefined,
+  versionId: VersionId | string | undefined,
 ): string {
   return `${String(projectId)}_${String(applicationId)}_${String(versionId)}`;
 }
@@ -25,8 +26,8 @@ export function buildApplicationValidationKey(
 export interface SubApplicationToolRef {
   readonly type?: string;
   readonly settings?: {
-    readonly application_id?: string | number;
-    readonly application_version_id?: string | number;
+    readonly application_id?: AgentId;
+    readonly application_version_id?: VersionId;
   };
 }
 

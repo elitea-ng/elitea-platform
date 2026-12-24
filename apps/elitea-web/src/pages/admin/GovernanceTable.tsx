@@ -1,5 +1,5 @@
 /**
- * The definition table for Admin › LLM Governance (#218).
+ * The definition table for Admin › Model limits and rules (#218).
  *
  * The `Applies to` column is the one that earns its place. A governance row's
  * effect depends entirely on its scope, and a table showing only name and type

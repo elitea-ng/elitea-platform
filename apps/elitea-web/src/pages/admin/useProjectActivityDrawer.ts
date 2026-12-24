@@ -16,6 +16,7 @@ import type { ProjectUserActivityRow } from '@/shared/api/generated/model';
 
 import { useProjectUserActivity } from './api/adminProjectsApi';
 import { useAuditDrawer, type AuditDrawerState } from './useAuditDrawer';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 interface ProjectActivityDrawerState extends AuditDrawerState {
   readonly userActivity: readonly ProjectUserActivityRow[];
@@ -30,7 +31,7 @@ interface ProjectActivityDrawerState extends AuditDrawerState {
  * mutation showed that forcing the gate open changed no test's outcome —
  * because the hook is never called without a project in the first place.
  */
-export function useProjectActivityDrawer(projectId: number): ProjectActivityDrawerState {
+export function useProjectActivityDrawer(projectId: ProjectId): ProjectActivityDrawerState {
   // Memoised: the pin is part of every query key, so a fresh literal per render
   // would make react-query refetch forever.
   const pin = useMemo(() => ({ projectId: String(projectId) }), [projectId]);

@@ -359,8 +359,8 @@ async fn run_transfer(pool: &sqlx::PgPool, arguments: &GraphArguments) -> ExitCo
                     "imported {} entities and {} relations into project {}, toolkit {} (revision {}){}",
                     report.entities,
                     report.relations,
-                    key.project_id,
-                    key.application_id,
+                    key.project_id.as_i64(),
+                    key.application_id.as_i64(),
                     report.revision,
                     report.embeddings_model.map_or_else(String::new, |model| format!(
                         "; embedded with {model}: semantic search needs that embedding model configured"
@@ -818,8 +818,8 @@ async fn report_orphans(
     for orphan in &orphans {
         println!(
             "{}\t{}\t{}\t{}\t{}",
-            orphan.key.project_id,
-            orphan.key.application_id,
+            orphan.key.project_id.as_i64(),
+            orphan.key.application_id.as_i64(),
             orphan.reason,
             orphan.entities,
             orphan.updated_at
@@ -828,8 +828,8 @@ async fn report_orphans(
     for (orphan, reason) in &skipped {
         println!(
             "{}\t{}\t{}\t{}\t{}\tSKIPPED: {reason}",
-            orphan.key.project_id,
-            orphan.key.application_id,
+            orphan.key.project_id.as_i64(),
+            orphan.key.application_id.as_i64(),
             orphan.reason,
             orphan.entities,
             orphan.updated_at
@@ -861,7 +861,10 @@ async fn delete_orphans(
     let mut failed = false;
     let mut held = Vec::new();
     for orphan in orphans {
-        let (project, toolkit) = (orphan.key.project_id, orphan.key.application_id);
+        let (project, toolkit) = (
+            orphan.key.project_id.as_i64(),
+            orphan.key.application_id.as_i64(),
+        );
         // The activity check runs again here, inside the deletion's own
         // transaction and under the graph's lock, immediately before the
         // rows go: a write since the check above is seen, or queues behind

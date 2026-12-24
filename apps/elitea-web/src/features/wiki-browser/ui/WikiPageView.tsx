@@ -29,9 +29,10 @@ import { AnimatedLoadingText } from '@/shared/ui/AnimatedLoadingText';
 import { Markdown } from '@/shared/ui/Markdown';
 
 import { manifestPages } from '../lib/manifestPages';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 export interface WikiPageViewProps {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly wiki: WikiManifest;
   /** The manifest entry of the page to show. */
   readonly page: string;

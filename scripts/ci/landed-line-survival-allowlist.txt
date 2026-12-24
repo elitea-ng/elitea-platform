@@ -19,3 +19,4 @@
 3037 apps/elitea-web/src/pages/admin/AdminLayout.tsx  # #3046 (R3.6, issue 2537) removed the TEMPORARY Roles link on purpose, as #3037 marked it: Access is a real console item now, so the nav lists Roles itself
 3071 apps/elitea-web/src/pages/workspace/ThreadToolbar.tsx  # #3149 (issue 3145) decluttered the thread header on purpose: it keeps the title, the run status and the menu, and the agent presence and floor #3071 put there moved to the Participants tab
 3231 deploy/helm/elitea/env-drift-allowlist.txt  # #3238 removed the ELITEA_SECURITY_SIGNAL_STREAM_MAX_AGE allowlist line on purpose: Main reads that variable now (the signal stream consumer) and the chart already sets it, so the env-drift check passes without the entry
+4629 apps/elitea-docs/src/content/docs/support/troubleshooting.mdx  # #4640 restored the sentence of #4512 on purpose: #4629 had put back the older text by mistake, and ErrorToast is drawn at the top of the screen

@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -888,6 +889,10 @@ func isStatus(err error, status int) bool {
 // clientRefusal answers the message of a typed 4xx/501 refusal: the
 // evaluation said the suite cannot run, not that the database failed.
 func clientRefusal(err error) (string, bool) {
+	var fault *faults.Error
+	if errors.As(err, &fault) && evaluation.IsPairRefusal(fault) {
+		return fault.Code().Sentence() + " " + fault.Code().Action(), true
+	}
 	var apiErr *apierr.APIError
 	if errors.As(err, &apiErr) && (apiErr.Status < http.StatusInternalServerError || apiErr.Status == http.StatusNotImplemented) {
 		return apiErr.Message, true

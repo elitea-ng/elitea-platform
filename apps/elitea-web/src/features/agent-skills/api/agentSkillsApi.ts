@@ -1,4 +1,5 @@
 import { eliteaFetch } from '@/shared/api/generated/mutator';
+import { idOrNone, wireId, type SkillId, type VersionId, parseObjectId, type ObjectId } from '@elitea/client-core/ids';
 
 /**
  * The agent↔skill link, as the Go service already serves it.
@@ -33,18 +34,18 @@ function body<T>(envelope: unknown): T {
 
 /** One skill, in the shape both read routes return. */
 export interface AgentSkill {
-  readonly id: number;
+  readonly id: SkillId;
   readonly name: string;
   readonly description?: string;
-  readonly version_id?: number;
+  readonly version_id?: VersionId;
   readonly version_name?: string;
-  readonly versions?: readonly { readonly id: number; readonly name: string }[];
+  readonly versions?: readonly { readonly id: VersionId; readonly name: string }[];
 }
 
 /** The attached-skill half of the list envelope: which version each skill is attached at. */
 interface AttachedVersionRow {
-  readonly skill_id?: number;
-  readonly version_id?: number | null;
+  readonly skill_id?: SkillId;
+  readonly version_id?: VersionId | null;
   readonly version_name?: string;
 }
 
@@ -75,21 +76,23 @@ export function selectAttachedSkills(envelope: unknown): readonly AgentSkill[] {
   if (!Array.isArray(items)) return [];
   // `items` describe the skills; the version each one is attached at is only in
   // the `skills` half of the same body (#4374).
-  const attachedAt = new Map<number, AttachedVersionRow>();
+  const attachedAt = new Map<ObjectId, AttachedVersionRow>();
   const attachments: readonly AttachedVersionRow[] = data?.skills ?? [];
   for (const row of attachments) {
-    if (typeof row.skill_id === 'number') attachedAt.set(row.skill_id, row);
+    const skillId = parseObjectId(row.skill_id);
+    if (skillId !== null) attachedAt.set(skillId, row);
   }
   return (items as readonly AgentSkill[]).map((item) => {
-    // The server writes the id as a string; the picker and the cards compare it as a number.
-    const id = Number(item.id);
-    if (!Number.isFinite(id)) return item;
+    // The server writes the id as a string; the picker and the cards compare it in one form.
+    const id = parseObjectId(item.id);
+    if (id === null) return item;
     const row = attachedAt.get(id);
     if (row === undefined) return { ...item, id };
+    const versionId = idOrNone(row.version_id);
     return {
       ...item,
       id,
-      ...(typeof row.version_id === 'number' ? { version_id: row.version_id } : {}),
+      ...(versionId !== undefined ? { version_id: versionId } : {}),
       ...(typeof row.version_name === 'string' ? { version_name: row.version_name } : {}),
     };
   });
@@ -97,19 +100,21 @@ export function selectAttachedSkills(envelope: unknown): readonly AgentSkill[] {
 
 /** One version of a skill, as the skill's detail lists it. */
 export interface SkillVersionOption {
-  readonly id: number;
+  readonly id: VersionId;
   readonly name: string;
 }
 
 /** The versions a skill has, for the attached card's version list. */
-export async function fetchSkillVersions(projectId: string, skillId: number): Promise<readonly SkillVersionOption[]> {
-  // The server writes a version's id as a string; the attached row's version id is a number.
+export async function fetchSkillVersions(projectId: string, skillId: SkillId): Promise<readonly SkillVersionOption[]> {
+  // The server writes a version's id as a string; the attached row's version id has one form.
   const envelope = await eliteaFetch<
     Envelope<{ readonly versions?: readonly { readonly id: number | string; readonly name: string }[] }>
   >(`/elitea_core/skill/prompt_lib/${projectId}/${String(skillId)}`, { method: 'GET' });
   return (envelope.data.versions ?? [])
-    .map((version) => ({ id: Number(version.id), name: version.name }))
-    .filter((version) => Number.isFinite(version.id));
+    .flatMap((version) => {
+      const id = parseObjectId(version.id);
+      return id === null ? [] : [{ id, name: version.name }];
+    });
 }
 
 /**
@@ -140,8 +145,8 @@ export async function fetchProjectSkills(projectId: string, query: string): Prom
 }
 
 export interface SkillAttachment {
-  readonly skill_id: number;
-  readonly skill_version_id: number;
+  readonly skill_id: SkillId;
+  readonly skill_version_id: VersionId;
   readonly skill_name: string;
   readonly version_name: string;
 }
@@ -157,9 +162,9 @@ export interface SkillAttachment {
  */
 export async function attachSkill(
   projectId: string,
-  skillId: number,
-  entityVersionId: number,
-  skillVersionId: number,
+  skillId: SkillId,
+  entityVersionId: VersionId,
+  skillVersionId: VersionId,
 ): Promise<SkillAttachment> {
   const envelope = await eliteaFetch<Envelope<SkillAttachment>>(
     `/elitea_core/skill/prompt_lib/${projectId}/${String(skillId)}`,
@@ -168,16 +173,16 @@ export async function attachSkill(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         has_relation: true,
-        entity_version_id: entityVersionId,
+        entity_version_id: wireId(entityVersionId),
         entity_type: 'agent',
-        skill_version_id: skillVersionId,
+        skill_version_id: wireId(skillVersionId),
       }),
     },
   );
   return envelope.data;
 }
 
-export async function detachSkill(projectId: string, skillId: number, entityVersionId: number): Promise<void> {
+export async function detachSkill(projectId: string, skillId: SkillId, entityVersionId: VersionId): Promise<void> {
   await eliteaFetch<Envelope<{ readonly ok: boolean }>>(
     `/elitea_core/skill/prompt_lib/${projectId}/${String(skillId)}`,
     {
@@ -186,7 +191,7 @@ export async function detachSkill(projectId: string, skillId: number, entityVers
       // `entity_type` rides along on the detach too: it is part of the row's
       // key `(entity_version_id, skill_id, entity_type)`, so omitting it
       // deletes nothing while answering 200.
-      body: JSON.stringify({ has_relation: false, entity_version_id: entityVersionId, entity_type: 'agent' }),
+      body: JSON.stringify({ has_relation: false, entity_version_id: wireId(entityVersionId), entity_type: 'agent' }),
     },
   );
 }
@@ -208,10 +213,10 @@ export class SkillDetachedError extends Error {
  */
 export async function switchSkillVersion(
   projectId: string,
-  skillId: number,
-  entityVersionId: number,
-  fromVersionId: number | undefined,
-  toVersionId: number,
+  skillId: SkillId,
+  entityVersionId: VersionId,
+  fromVersionId: VersionId | undefined,
+  toVersionId: VersionId,
 ): Promise<void> {
   // Without the version it is attached at, a failed attach could not be undone and the agent
   // would lose the skill, so nothing is detached.

@@ -25,9 +25,10 @@ pub(in crate::toolkits) use elitea_connectors::gitlab::wire::{
 };
 
 use super::config::GitLabOrgToolkitConfig;
-use super::diff::{DiffErrorCode, discussion_position, format_changes};
+use super::diff::{DiffErrorCode, discussion_position, format_set};
 use super::edit::{EditErrorCode, apply_update};
 use crate::toolkits::families::connector_client::{IntoAdk, transport};
+use crate::toolkits::families::gitlab_changes::{ChangeOptions, ChangeSet};
 use crate::toolkits::families::python_repr::repr_str;
 use crate::toolkits::families::vcs_text::{
     LineRange, file_extension, mime_type, python_line_ranges, requested_label, slice_line_range,
@@ -190,6 +191,7 @@ pub(in crate::toolkits) enum GitLabOrgOperation<'a> {
     GetPrChanges {
         pr_number: u64,
         repository: Option<&'a str>,
+        options: ChangeOptions,
     },
     CreatePrChangeComment {
         pr_number: u64,
@@ -1122,6 +1124,7 @@ impl GitLabOrgApi for GitLabOrgClient {
             GitLabOrgOperation::GetPrChanges {
                 pr_number,
                 repository,
+                options,
             } => {
                 if pr_number == 0 {
                     return Err(invalid_input());
@@ -1130,14 +1133,8 @@ impl GitLabOrgApi for GitLabOrgClient {
                 let mr = self
                     .project_json(repository, &["merge_requests", &pr_number.to_string()], &[])
                     .await?;
-                let changes = self
-                    .project_json(
-                        repository,
-                        &["merge_requests", &pr_number.to_string(), "changes"],
-                        &[],
-                    )
-                    .await?;
-                let formatted = format_changes(&mr, &changes).map_err(map_diff_error)?;
+                let set = self.change_set(repository, pr_number).await?;
+                let formatted = format_set(&mr, &set, &options).map_err(map_diff_error)?;
                 bounded_output(Value::String(formatted))
             }
             GitLabOrgOperation::CreatePrChangeComment {
@@ -1315,6 +1312,39 @@ impl GitLabOrgClient {
             return Err(invalid_response());
         }
         Ok(body)
+    }
+
+    /// The changed files of a merge request: the `changes` answer, and when
+    /// GitLab says it left something out (`overflow`) the files read page by
+    /// page from `diffs` (#4542).
+    async fn change_set(
+        &self,
+        repository: &str,
+        pr_number: u64,
+    ) -> Result<ChangeSet, GitLabOrgClientError> {
+        let iid = pr_number.to_string();
+        let changes = self
+            .project_json(repository, &["merge_requests", &iid, "changes"], &[])
+            .await?;
+        let mut set = ChangeSet::from_changes(&changes).ok_or_else(invalid_response)?;
+        if set.overflow {
+            match self
+                .paged_project_array_cut(
+                    repository,
+                    &["merge_requests", &iid, "diffs"],
+                    &[],
+                    MAX_ITEMS,
+                )
+                .await
+            {
+                Ok((files, cut)) if !files.is_empty() => {
+                    set.files = files;
+                    set.cut = cut;
+                }
+                _ => set.paging_failed = true,
+            }
+        }
+        Ok(set)
     }
 
     async fn paged_project_array(

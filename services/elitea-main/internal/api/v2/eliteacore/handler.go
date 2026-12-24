@@ -3413,7 +3413,23 @@ func (h *Handler) ExportImportPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	outcome := h.runImport(ctx, h.pool, s, projectID, userID, entities)
+	// The toolkits the file asks to reuse are checked again before anything is
+	// written (import_toolkit_reuse.go).
+	reuse, refusal, err := h.toolkitReuseChoices(ctx, projectID, s, entities)
+	if err != nil {
+		slog.ErrorContext(ctx, "import: the toolkit choices could not be checked", "schema", s, "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": importWriteFailed})
+		return
+	}
+	if refusal != nil {
+		writeJSON(w, http.StatusConflict, map[string]any{
+			"error": refusal.message, "code": refusal.code,
+			"import_uuid": refusal.importUUID, "toolkit_id": refusal.toolkitID,
+		})
+		return
+	}
+
+	outcome := h.runImport(ctx, h.pool, s, projectID, userID, entities, reuse)
 	writeJSON(w, outcome.status(), outcome.envelope())
 }
 
@@ -3421,7 +3437,11 @@ func (h *Handler) ExportImportPost(w http.ResponseWriter, r *http.Request) {
 // for the import route, where each entity stands alone and a partial import
 // answers 207, or one transaction for the team import, which keeps all of it
 // or none (team_import.go).
-func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID string, userID ownership.UserID, entities []any) importOutcome {
+//
+// reuse holds the toolkit entries, by entity index, that use a toolkit the
+// project already has instead of a new one (toolkitReuseChoices). Nil is every
+// entry a new toolkit, as before.
+func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID string, userID ownership.UserID, entities []any, reuse map[int]toolkitReuse) importOutcome {
 	resultAgents := make([]map[string]any, 0)
 	errorAgents := make([]any, 0)
 	resultToolkits := make([]map[string]any, 0)
@@ -3884,6 +3904,12 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 		toolkitType string
 	}
 	importedToolkitByID := map[int]importedToolkitSummary{}
+	// The toolkit entries that use an existing toolkit (import_toolkit_reuse.go),
+	// by import uuid: the file's own settings, whose `selected_tools` is the
+	// tool list a link of this toolkit carries when the link names none. A link
+	// to one of them is merged per version and never edits the row.
+	reusedFileSettings := map[string]map[string]any{}
+	reusedToolIDs := map[int]bool{}
 
 	// elitea_tools.owner_id is the DESTINATION PROJECT and is NOT NULL on a
 	// schema this repository's migration corpus made — see
@@ -3901,6 +3927,32 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 		tkType, _ := tk.raw["type"].(string)
 		if tkType == "" {
 			tkType = "custom"
+		}
+
+		// A toolkit the person chose to reuse (import_toolkit_reuse.go) is not
+		// written: no row, no settings, no tool list. The agents link to the
+		// existing row, and the result says so.
+		if existing, reused := reuse[tk.entityIdx]; reused {
+			fileSettings, _ := tk.raw["settings"].(map[string]any)
+			var unbound []string
+			if existing.toolkitType != "application" && fileSettings != nil {
+				_, unbound = unboundToolkitSettings(fileSettings)
+			}
+			if tk.importUUID != "" {
+				importUUIDToToolID[tk.importUUID] = existing.id
+				reusedFileSettings[tk.importUUID] = fileSettings
+			}
+			reusedToolIDs[existing.id] = true
+			importedToolkitByID[existing.id] = importedToolkitSummary{name: existing.name, toolkitType: existing.toolkitType}
+			// The person connects it only when it holds no connection of its
+			// own and the file's toolkit needed one. dropped_settings is not
+			// set: nothing of the file was applied.
+			imported := map[string]any{"id": strconv.Itoa(existing.id), "name": existing.name, "type": existing.toolkitType, "reused": true}
+			if !existing.connected && len(unbound) > 0 {
+				imported["needs_connection"] = true
+			}
+			resultToolkits = append(resultToolkits, imported)
+			continue
 		}
 
 		// A type the toolkits API refuses (400 "unknown toolkit type") is
@@ -4061,6 +4113,10 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 			// came from the request.
 			_, _ = fmt.Sscanf(vIDStr, "%d", &vID)
 
+			// What this version links to the toolkits it reuses, merged: two
+			// entries of the file may name one existing toolkit.
+			reusedLinks := map[int]*reusedLink{}
+			var reusedOrder []int
 			for _, toolRef := range toolRefs {
 				refUUID, _ := toolRef["import_uuid"].(string)
 				if refUUID == "" {
@@ -4068,6 +4124,16 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 				}
 				if failedToolkitImportUUIDs[refUUID] {
 					hasLinkError = true
+					continue
+				}
+				if toolID, found := importUUIDToToolID[refUUID]; found && reusedToolIDs[toolID] {
+					link := reusedLinks[toolID]
+					if link == nil {
+						link = &reusedLink{}
+						reusedLinks[toolID] = link
+						reusedOrder = append(reusedOrder, toolID)
+					}
+					link.add(effectiveToolNames(toolRef["selected_tools"], reusedFileSettings[refUUID]))
 					continue
 				}
 				if toolID, found := importUUIDToToolID[refUUID]; found {
@@ -4114,6 +4180,25 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 				} else {
 					hasLinkError = true
 				}
+			}
+
+			for _, toolID := range reusedOrder {
+				if _, err := q.Exec(ctx, fmt.Sprintf(`
+					INSERT INTO %s.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, created_at)
+					VALUES ($1, $2, $3, $4, $5::jsonb, now() AT TIME ZONE 'UTC')`, s),
+					vID, info.appID, toolrelation.EntityType, toolID, reusedLinks[toolID].selectedJSON()); err != nil {
+					slog.ErrorContext(ctx, "import: reused tool link insert failed",
+						"schema", s, "application_id", info.appID, "version_id", vID, "tool_id", toolID, "error", err)
+					linkInsertFailures = append(linkInsertFailures,
+						"Import function has been failed: unable to link toolkit "+strconv.Itoa(toolID)+": "+err.Error())
+					continue
+				}
+				attached := importedToolkitByID[toolID]
+				vTools = append(vTools, map[string]any{
+					"id":   strconv.Itoa(toolID),
+					"type": attached.toolkitType,
+					"name": attached.name,
+				})
 			}
 
 			if vIdx < len(info.skills) {

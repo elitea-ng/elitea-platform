@@ -5,8 +5,25 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
+
+// VersionOwnerReader answers whether the agent a run names is in the project
+// and whether the version is one of that agent's. The run repository
+// implements it; the starter type-asserts it, as it does BudgetReader.
+type VersionOwnerReader interface {
+	AgentVersionOwner(ctx context.Context, projectID string, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) (VersionOwner, error)
+}
+
+// VersionOwner is what AgentVersionOwner found.
+type VersionOwner struct {
+	// AgentInProject is true when the agent is a row of the project.
+	AgentInProject bool
+	// VersionOfAgent is true when the version exists and is a version of the agent.
+	VersionOfAgent bool
+}
 
 // BudgetReader answers whether a project's enforced monthly budget is used up.
 // The run repository implements it; the starter type-asserts it, as the
@@ -70,6 +87,9 @@ func (s *RunStarter) Start(
 	createdBy *int,
 	agent *SnapshotAgent,
 ) (Run, error) {
+	if err := s.refuseForeignVersion(ctx, projectID, input); err != nil {
+		return Run{}, err
+	}
 	if err := s.refuseWhenBudgetExhausted(ctx, projectID); err != nil {
 		return Run{}, err
 	}
@@ -153,6 +173,36 @@ func (s *RunStarter) Start(
 		s.orchestrator.Enqueue(RunRef{ProjectID: projectID, RunID: created.ID})
 	}
 	return created, nil
+}
+
+// IsPairRefusal is true for the two refusals of an agent and version that do
+// not go together. They answer 400 with the fault's code.
+func IsPairRefusal(fault *faults.Error) bool {
+	return fault.Code() == faults.EvaluationAgentNotInProject ||
+		fault.Code() == faults.EvaluationVersionNotOfAgent
+}
+
+// refuseForeignVersion refuses a start whose agent is not in the project, or
+// whose version is not one of that agent's. The snapshot would record a pair
+// that never existed, and the run would score one agent's version as another.
+// Both the run route and the release gate start runs here. A start that names
+// no agent has no pair to check.
+func (s *RunStarter) refuseForeignVersion(ctx context.Context, projectID string, input RunStartInput) error {
+	reader, ok := s.runs.(VersionOwnerReader)
+	if !ok || input.ApplicationID == nil || input.ApplicationVersionID == nil {
+		return nil
+	}
+	owner, err := reader.AgentVersionOwner(ctx, projectID, *input.ApplicationID, *input.ApplicationVersionID)
+	if err != nil {
+		return err
+	}
+	if !owner.AgentInProject {
+		return faults.New(faults.EvaluationAgentNotInProject, nil)
+	}
+	if !owner.VersionOfAgent {
+		return faults.New(faults.EvaluationVersionNotOfAgent, nil)
+	}
+	return nil
 }
 
 // refuseWhenBudgetExhausted refuses the start when the project's enforced

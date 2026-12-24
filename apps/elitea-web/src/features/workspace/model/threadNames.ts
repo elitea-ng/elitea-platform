@@ -15,10 +15,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { generateConversationName, getConversation, updateConversation } from '@/shared/api/generated/chat/chat';
 
 import { readThreads, renameThread, threadsQueryKey } from './threads';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 export interface ThreadRef {
   workspaceId: string;
-  projectId: number;
+  projectId: ProjectId;
   /** The conversation id ('' for a new thread, which has none yet). */
   conversationId: string;
 }

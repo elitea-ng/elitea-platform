@@ -14,6 +14,7 @@ import { t } from '@/shared/i18n';
 import { useRecordAttestation } from '../api/attestationsApi';
 import { lifecycleErrorMessage } from '../model/useEntityLifecycle';
 import { ATTESTATION_KINDS, attestationKindLabel, type AttestationKind } from './governanceLabels';
+import type { AgentId } from '@elitea/client-core/ids';
 
 /**
  * Records one attestation. The subject defaults to this agent; "release"
@@ -22,7 +23,7 @@ import { ATTESTATION_KINDS, attestationKindLabel, type AttestationKind } from '.
  */
 export interface AttestationAddFormProps {
   readonly projectId: string;
-  readonly applicationId: number;
+  readonly applicationId: AgentId;
   readonly onDone: () => void;
 }
 

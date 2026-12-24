@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { useSelectedProjectId } from '../../api/useSelectedProjectId';
 import { resolveToolkitId, setToolkitRelation } from '../toolRelation';
 import type { AgentToolAssociation } from '../types';
+import type { AgentId, VersionId } from '@elitea/client-core/ids';
 
 /**
  * Persists ONE attached toolkit's `selected_tools` checkbox list (#248).
@@ -29,8 +30,8 @@ export interface UseSaveSelectedToolsParams {
   readonly tool: AgentToolAssociation;
   /** Position of `tool` in `tools` — the row's identity here, matching `useDisassociateToolkit`'s own per-row `index` (an `id` match would collide across the two id spaces `tools[]` mixes). */
   readonly index: number;
-  readonly applicationId: number | undefined;
-  readonly versionId: number | undefined;
+  readonly applicationId: AgentId | undefined;
+  readonly versionId: VersionId | undefined;
   readonly tools: readonly AgentToolAssociation[];
   readonly onToolsChange: (tools: readonly AgentToolAssociation[]) => void;
 }

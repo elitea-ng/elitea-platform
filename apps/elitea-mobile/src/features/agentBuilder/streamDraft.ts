@@ -6,6 +6,7 @@ import { expoStreamTransport, type StreamTransport } from '@/api/sse/transport';
 import { draftRequestBody, draftStreamReader, refusalFailureFromText, type DraftAction, type DraftRequestInput } from '@elitea/client-core/agent-builder';
 import { EventStreamParser } from '@elitea/client-core/stream';
 import { getSession } from '@/state/session';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * One streamed agent draft (ADR-0037, client contract 1.28):
@@ -37,7 +38,7 @@ async function readSmallText(body: AsyncIterable<Uint8Array> | null): Promise<st
 }
 
 export interface StreamDraftOptions {
-  projectId: number;
+  projectId: ObjectId;
   input: DraftRequestInput;
   signal: AbortSignal;
   dispatch: (action: DraftAction) => void;

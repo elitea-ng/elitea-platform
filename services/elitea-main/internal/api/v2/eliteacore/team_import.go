@@ -218,6 +218,20 @@ func (h *Handler) TeamImportPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The toolkits the file asks to reuse, checked before the transaction opens
+	// and before anything is written.
+	reuse, reuseRefusal, err := h.toolkitReuseChoices(ctx, projectID, s, entities)
+	if err != nil {
+		slog.ErrorContext(ctx, "team import: the toolkit choices could not be checked", "schema", s, "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": importWriteFailed})
+		return
+	}
+	if reuseRefusal != nil {
+		writeTeamImportRefusal(w, http.StatusConflict, reuseRefusal.code, reuseRefusal.message,
+			map[string]any{"import_uuid": reuseRefusal.importUUID, "toolkit_id": reuseRefusal.toolkitID})
+		return
+	}
+
 	tx, err := h.pool.Begin(ctx)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": importWriteFailed})
@@ -251,7 +265,7 @@ func (h *Handler) TeamImportPost(w http.ResponseWriter, r *http.Request) {
 	// names once its grace period passes. They are not deleted here: the
 	// objects are content-addressed, so the same file may already be named by
 	// an agent the project has.
-	outcome := h.runImport(ctx, tx, s, projectID, userID, entities)
+	outcome := h.runImport(ctx, tx, s, projectID, userID, entities, reuse)
 	if outcome.failed() {
 		slog.WarnContext(ctx, "team import: refused, nothing kept", "schema", s, "team", team.Name)
 		writeTeamImportRefusal(w, http.StatusUnprocessableEntity, teamImportFailed,

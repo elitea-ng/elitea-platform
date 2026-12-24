@@ -45,7 +45,8 @@ func newScheduledEvaluationFixture(t *testing.T) *scheduledEvaluationFixture {
 		t.Fatalf("widen the tenant tables: %v", err)
 	}
 	if _, err := fixture.pool.Exec(ctx, `
-		INSERT INTO p_1.applications (id, meta) VALUES (3, jsonb_build_object('default_version_id', $1::text)), (4, NULL)`,
+		INSERT INTO p_1.applications (id, meta) VALUES (3, jsonb_build_object('default_version_id', $1::text)), (4, NULL)
+		ON CONFLICT (id) DO UPDATE SET meta = EXCLUDED.meta`,
 		strconv.FormatInt(fixture.draft, 10)); err != nil {
 		t.Fatalf("seed applications: %v", err)
 	}

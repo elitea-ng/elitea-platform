@@ -435,6 +435,9 @@ type Handler struct {
 	repo          Repository
 	files         PackageFileRepository
 	verifiedFiles VerifiedSkillFileReader
+	conflicts     ImportConflictRepository
+	canUpdate     UpdatePermissionCheck
+	canList       UpdatePermissionCheck
 }
 
 // HandlerOption configures optional dependencies on Handler.
@@ -457,6 +460,9 @@ func NewHandler(repo Repository, opts ...HandlerOption) *Handler {
 	}
 	if vf, ok := repo.(VerifiedSkillFileReader); ok {
 		h.verifiedFiles = vf
+	}
+	if cf, ok := repo.(ImportConflictRepository); ok {
+		h.conflicts = cf
 	}
 	for _, opt := range opts {
 		if opt != nil {
@@ -1063,7 +1069,7 @@ func (h *Handler) Import(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
 	r.Body = http.MaxBytesReader(w, r.Body, MaxImportUploadBytes+64*1024)
 
-	raw, filename, _, err := readImportPayload(r)
+	raw, filename, _, fields, err := readImportPayload(r)
 	if err != nil {
 		var maxErr *http.MaxBytesError
 		if errors.As(err, &maxErr) {
@@ -1088,6 +1094,21 @@ func (h *Handler) Import(w http.ResponseWriter, r *http.Request) {
 	authorID, ok := skillAuthor(r)
 	if !ok {
 		apierr.Write(w, apierr.Unauthorized("authenticated skill author is required"))
+		return
+	}
+
+	mode, err := fields.conflictMode()
+	if err != nil {
+		apierr.Write(w, err)
+		return
+	}
+	if mode != "" {
+		packages, plugin, parseErr := parseImportPackages(raw, isPackage)
+		if parseErr != nil {
+			apierr.Write(w, parseErr)
+			return
+		}
+		h.importWithChoice(w, r, projectID, authorID, mode, fields, packages, isPackage, plugin)
 		return
 	}
 
@@ -1231,7 +1252,7 @@ type skillWithNotice struct {
 	Notice string `json:"notice"`
 }
 
-func readImportPayload(r *http.Request) (raw []byte, filename string, isBinary bool, err error) {
+func readImportPayload(r *http.Request) (raw []byte, filename string, isBinary bool, fields importFields, err error) {
 	contentType := r.Header.Get("Content-Type")
 	if strings.HasPrefix(contentType, "multipart/") {
 		defer func() {
@@ -1242,38 +1263,107 @@ func readImportPayload(r *http.Request) (raw []byte, filename string, isBinary b
 		if parseErr := r.ParseMultipartForm(MaxImportUploadBytes); parseErr != nil {
 			var maxErr *http.MaxBytesError
 			if errors.As(parseErr, &maxErr) {
-				return nil, "", true, parseErr
+				return nil, "", true, importFields{}, parseErr
 			}
-			return nil, "", true, fmt.Errorf("invalid multipart form: %w", parseErr)
+			return nil, "", true, importFields{}, fmt.Errorf("invalid multipart form: %w", parseErr)
 		}
 		file, header, formErr := r.FormFile("file")
 		if formErr == nil {
 			defer func() { _ = file.Close() }()
 			body, readErr := io.ReadAll(io.LimitReader(file, MaxImportUploadBytes+1))
 			if readErr != nil {
-				return nil, "", true, fmt.Errorf("failed to read uploaded file: %w", readErr)
+				return nil, "", true, importFields{}, fmt.Errorf("failed to read uploaded file: %w", readErr)
 			}
 			if int64(len(body)) > MaxImportUploadBytes {
-				return nil, "", true, fmt.Errorf("uploaded file exceeds %s limit", describeSize(MaxImportUploadBytes))
+				return nil, "", true, importFields{}, fmt.Errorf("uploaded file exceeds %s limit", describeSize(MaxImportUploadBytes))
 			}
-			return body, header.Filename, true, nil
+			return body, header.Filename, true, multipartImportFields(r), nil
 		}
 	}
 
 	var body struct {
-		Content  string `json:"content"`
-		Filename string `json:"filename"`
+		Content      string `json:"content"`
+		Filename     string `json:"filename"`
+		OnConflict   string `json:"on_conflict"`
+		TargetID     string `json:"target_id"`
+		ExpectedBase string `json:"expected_base"`
+		// A JSON object in the body, or the same object as text.
+		ExpectedBases json.RawMessage `json:"expected_bases"`
 	}
 	if decodeErr := json.NewDecoder(io.LimitReader(r.Body, MaxImportUploadBytes)).Decode(&body); decodeErr != nil || strings.TrimSpace(body.Content) == "" {
 		if decodeErr != nil {
 			var maxErr *http.MaxBytesError
 			if errors.As(decodeErr, &maxErr) {
-				return nil, "", false, decodeErr
+				return nil, "", false, importFields{}, decodeErr
 			}
 		}
-		return nil, "", false, fmt.Errorf("missing file or content")
+		return nil, "", false, importFields{}, fmt.Errorf("missing file or content")
 	}
-	return []byte(body.Content), body.Filename, false, nil
+	return []byte(body.Content), body.Filename, false, importFields{
+		OnConflict: body.OnConflict, TargetID: body.TargetID, ExpectedBase: body.ExpectedBase,
+		ExpectedBases: expectedBasesText(body.ExpectedBases),
+	}, nil
+}
+
+// multipartImportFields reads the conflict choice of a parsed multipart
+// import. A field that is absent reads as "".
+func multipartImportFields(r *http.Request) importFields {
+	value := func(key string) string {
+		if r.MultipartForm == nil {
+			return ""
+		}
+		if values := r.MultipartForm.Value[key]; len(values) > 0 {
+			return values[0]
+		}
+		return ""
+	}
+	return importFields{OnConflict: value("on_conflict"), TargetID: value("target_id"), ExpectedBase: value("expected_base"), ExpectedBases: value("expected_bases")}
+}
+
+// expectedBasesText reads expected_bases of a JSON body: an object, or an
+// object sent as a string, as the multipart form carries it.
+func expectedBasesText(raw json.RawMessage) string {
+	var asText string
+	if json.Unmarshal(raw, &asText) == nil {
+		return asText
+	}
+	return string(raw)
+}
+
+// parseImportPackages parses an import file into the skills it holds: one for
+// a Markdown file or a skill package, several for a plugin archive. plugin
+// says which. The parsing is the one the unchanged import path does.
+func parseImportPackages(raw []byte, isPackage bool) (packages []SkillPackageImport, plugin bool, err error) {
+	if !isPackage {
+		if !IsTextContent(raw) {
+			return nil, false, apierr.BadRequest("could not read file as UTF-8 text")
+		}
+		doc, err := ParseAndValidateSkillMarkdown(string(raw))
+		if err != nil {
+			return nil, false, err
+		}
+		return []SkillPackageImport{documentToPackageImport(doc, nil)}, false, nil
+	}
+	pluginPkgs, isPlugin, err := ReadPluginZIP(raw)
+	if err != nil {
+		return nil, false, err
+	}
+	if isPlugin {
+		packages = make([]SkillPackageImport, 0, len(pluginPkgs))
+		for _, p := range pluginPkgs {
+			packages = append(packages, documentToPackageImport(p.Document, p.Files))
+		}
+		return packages, true, nil
+	}
+	mdText, pkgFiles, err := ReadSkillZIP(raw)
+	if err != nil {
+		return nil, false, err
+	}
+	doc, err := ParseAndValidateSkillMarkdown(mdText)
+	if err != nil {
+		return nil, false, err
+	}
+	return []SkillPackageImport{documentToPackageImport(doc, pkgFiles)}, false, nil
 }
 
 // Export renders the selected skill version as Markdown (.md), or as a ZIP

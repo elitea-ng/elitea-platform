@@ -12,6 +12,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use elitea_object_ids::ProjectId;
 use futures::future::BoxFuture;
 use tokio::sync::{mpsc, watch};
 
@@ -61,7 +62,7 @@ impl Default for CommitQueues {
 
 /// A conversation's lane: its project and UUID.
 #[must_use]
-pub fn lane_key(project_id: i64, conversation_uuid: &str) -> String {
+pub fn lane_key(project_id: ProjectId, conversation_uuid: &str) -> String {
     format!("{project_id}/{conversation_uuid}")
 }
 
@@ -195,7 +196,7 @@ fn retryable(error: &ApiError) -> bool {
 /// The last attempt's refusal or failure.
 pub async fn commit(
     api: &PlatformApi,
-    project_id: i64,
+    project_id: ProjectId,
     execution_id: &str,
     body: &[u8],
     retry: CommitRetry,

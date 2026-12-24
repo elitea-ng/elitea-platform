@@ -192,6 +192,16 @@ async fn run(client: &JiraClient, operation: JiraOperation<'_>) -> String {
         .to_owned()
 }
 
+/// A failure is an error: the model sees the SDK's own sentence in it.
+async fn run_failed(client: &JiraClient, operation: JiraOperation<'_>) -> String {
+    client
+        .execute(operation)
+        .await
+        .expect_err("a failure is an error, not a text result")
+        .into_adk()
+        .message
+}
+
 fn issue(key: &str, summary: &str) -> Value {
     json!({
         "id": "10001",
@@ -494,6 +504,60 @@ async fn arguments_are_closed_and_typed_before_any_request() {
     assert!(transport.requests().is_empty());
 }
 
+/// A Jira refusal reaches the model as an error that keeps its category and
+/// its sentence; the credential is redacted and the text is bounded. A
+/// failure that was once a text result ("Error ...") is no longer a success.
+#[tokio::test]
+async fn a_jira_failure_is_an_error_with_a_redacted_bounded_sentence() {
+    let (client, _) = client_after_probe(
+        &server_settings(),
+        vec![JiraHttpResponse::fixture(
+            StatusCode::BAD_REQUEST,
+            Some(json!({
+                "errorMessages": [format!("rejected {API_KEY} {}", "x".repeat(5_000))],
+                "errors": {}
+            })),
+        )],
+    );
+    let api: Arc<dyn JiraApi> = Arc::new(client);
+    let toolset = test_build_with_api("tracker", &[], &policy(&[]), &api).expect("toolset");
+    let tools = toolset.tools(context()).await.expect("tools");
+    let tool = tools
+        .iter()
+        .find(|tool| tool.name() == "list_comments")
+        .expect("tool");
+    let error = tool
+        .execute(context(), json!({"issue_key": "OPS-1"}))
+        .await
+        .expect_err("a refusal is an error, not a text result");
+    assert_eq!(error.category, ErrorCategory::InvalidInput);
+    assert!(
+        error
+            .message
+            .starts_with("Error during the attempt to extract available comments: HTTP 400"),
+        "{}",
+        error.message
+    );
+    assert!(!error.message.contains(API_KEY), "{}", error.message);
+    assert!(error.message.contains("[redacted]"), "{}", error.message);
+    assert!(error.message.chars().count() <= 1_003);
+
+    // A missing required value is an error too.
+    let (client, _) = client_after_probe(&server_settings(), Vec::new());
+    let api: Arc<dyn JiraApi> = Arc::new(client);
+    let toolset = test_build_with_api("tracker", &[], &policy(&[]), &api).expect("toolset");
+    let tools = toolset.tools(context()).await.expect("tools");
+    let tool = tools
+        .iter()
+        .find(|tool| tool.name() == "update_issue")
+        .expect("tool");
+    let error = tool
+        .execute(context(), json!({"issue_json": r#"{"fields": {}}"#}))
+        .await
+        .expect_err("a missing key is an error");
+    assert!(error.message.contains("Jira issue key is required"));
+}
+
 #[tokio::test]
 async fn cloud_search_probes_once_paginates_by_token_and_projects_issues() {
     let first_page = (0..100)
@@ -711,7 +775,7 @@ async fn create_issue_posts_fields_then_applies_default_labels() {
 
     // Validation answers are the SDK's sentences, sent before any request.
     let (client, transport) = client_after_probe(&cloud_settings(), Vec::new());
-    let output = run(
+    let output = run_failed(
         &client,
         JiraOperation::CreateIssue {
             issue_json: r#"{"fields": {"summary": "No project"}}"#,
@@ -722,9 +786,9 @@ async fn create_issue_posts_fields_then_applies_default_labels() {
         output,
         "Jira project key is required to create an issue. Ask user to provide it."
     );
-    let output = run(&client, JiraOperation::CreateIssue { issue_json: "{}" }).await;
+    let output = run_failed(&client, JiraOperation::CreateIssue { issue_json: "{}" }).await;
     assert!(output.starts_with("Jira fields are provided in a wrong way."));
-    let output = run(
+    let output = run_failed(
         &client,
         JiraOperation::CreateIssue {
             issue_json: "not json",
@@ -746,7 +810,7 @@ async fn provider_refusals_are_model_text_and_infrastructure_failures_are_typed(
             ),
         )],
     );
-    let output = run(
+    let output = run_failed(
         &client,
         JiraOperation::CreateIssue {
             issue_json: r#"{"fields": {"project": {"key": "OPS"}}}"#,
@@ -767,7 +831,7 @@ async fn provider_refusals_are_model_text_and_infrastructure_failures_are_typed(
             ),
         )],
     );
-    let output = run(
+    let output = run_failed(
         &client,
         JiraOperation::ListComments {
             issue_key: "OPS-404",
@@ -842,7 +906,7 @@ async fn the_credential_probe_answers_with_the_sdk_sentences() {
             &server_settings(),
             vec![JiraHttpResponse::fixture(status, None)],
         );
-        let output = run(&client, JiraOperation::ListProjects).await;
+        let output = run_failed(&client, JiraOperation::ListProjects).await;
         assert_eq!(output, expected);
         assert_eq!(transport.requests().len(), 1, "no operation after a failed probe");
     }
@@ -878,7 +942,7 @@ async fn update_modify_labels_and_status_transitions_follow_the_sdk_routes() {
 
     let (client, _) = client_after_probe(&server_settings(), Vec::new());
     assert_eq!(
-        run(
+        run_failed(
             &client,
             JiraOperation::UpdateIssue {
                 issue_json: r#"{"fields": {}}"#
@@ -888,12 +952,12 @@ async fn update_modify_labels_and_status_transitions_follow_the_sdk_routes() {
         "Jira issue key is required to update an issue. Ask user to provide it."
     );
     assert!(
-        run(&client, JiraOperation::UpdateIssue { issue_json: r#"{"key": "OPS-1"}"# })
+        run_failed(&client, JiraOperation::UpdateIssue { issue_json: r#"{"key": "OPS-1"}"# })
             .await
             .starts_with("Jira fields are provided in a wrong way. It should have at least any of nodes `fields` or `update`")
     );
     assert_eq!(
-        run(
+        run_failed(
             &client,
             JiraOperation::ModifyLabels {
                 issue_key: "OPS-1",
@@ -966,7 +1030,7 @@ async fn update_modify_labels_and_status_transitions_follow_the_sdk_routes() {
             json!({"transitions": [{"id": "11", "name": "Start", "to": {"name": "In Progress"}}]}),
         )],
     );
-    let output = run(
+    let output = run_failed(
         &client,
         JiraOperation::SetIssueStatus {
             issue_key: "OPS-1",
@@ -1047,7 +1111,7 @@ async fn comments_links_fields_projects_and_remote_links_render_sdk_text() {
             ),
         ],
     );
-    let output = run(
+    let output = run_failed(
         &client,
         JiraOperation::GetSpecificFieldInfo {
             issue_key: "OPS-1",
@@ -1165,7 +1229,7 @@ async fn a_generic_write_sends_the_whole_body_and_a_generic_read_needs_an_object
     }
     // An array that is not complete is refused, not sent as its first object.
     let (client, transport) = client_after_probe(&server_settings(), Vec::new());
-    let output = run(
+    let output = run_failed(
         &client,
         JiraOperation::ExecuteGenericRq {
             method: "POST",
@@ -1183,7 +1247,7 @@ async fn a_generic_write_sends_the_whole_body_and_a_generic_read_needs_an_object
     );
 
     let (client, transport) = client_after_probe(&server_settings(), Vec::new());
-    let output = run(
+    let output = run_failed(
         &client,
         JiraOperation::ExecuteGenericRq {
             method: "GET",
@@ -1290,7 +1354,7 @@ async fn generic_requests_stay_on_the_instance_and_keep_the_sdk_shapes() {
         "/rest/api/2/search?jql=x",
         "rest/api/2/myself",
     ] {
-        let output = run(
+        let output = run_failed(
             &client,
             JiraOperation::ExecuteGenericRq {
                 method: "GET",
@@ -1304,7 +1368,7 @@ async fn generic_requests_stay_on_the_instance_and_keep_the_sdk_shapes() {
             "{relative_url}"
         );
     }
-    let output = run(
+    let output = run_failed(
         &client,
         JiraOperation::ExecuteGenericRq {
             method: "GET",
@@ -1324,7 +1388,7 @@ async fn generic_requests_stay_on_the_instance_and_keep_the_sdk_shapes() {
         )],
     );
     assert_eq!(
-        run(
+        run_failed(
             &client,
             JiraOperation::ExecuteGenericRq {
                 method: "GET",

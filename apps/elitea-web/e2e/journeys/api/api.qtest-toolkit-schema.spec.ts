@@ -12,18 +12,15 @@
  * qTest's API to verify the write landed — and are recorded LIVE-ONLY.
  * ELITEA-2859 specifically ("the Status tooltip lists only Passed / Failed /
  * Blocked") is additionally recorded NA: the served schema's `status` field
- * is a free-text string with NO enum at all, and its own description names
- * NINE standard values ('Passed', 'Failed', 'Skipped', 'Blocked', 'Broken',
- * 'No Result', 'Pending', 'Unknown', 'Incomplete') — 'Unexecuted' is not
- * among them, so the five-value dropdown the manual case describes does not
- * exist to test against.
+ * is a free-text string with NO enum at all, so there is no dropdown to test
+ * against; its description only names the standard values.
  *
  * What IS answerable without a live QTest connection is the CONTRACT this
  * platform actually serves for the two read-only tools ELITEA-2861 and
- * ELITEA-2862 are about — `testcase_version_id`'s numeric-id guidance and
- * its pointer to `get_test_case_versions`, and that lookup tool's own
- * required parameter — which is exactly what a schema-driven form in this
- * app renders its field description/tooltip and required-marker FROM.
+ * ELITEA-2862 are about — `testcase_version_id`'s guidance (a numeric id or a
+ * decimal version name such as '2.0'), and the lookup tool's own required
+ * parameter — which is exactly what a schema-driven form in this app renders
+ * its field description/tooltip and required-marker FROM.
  */
 import { expect, test } from '@playwright/test';
 
@@ -72,7 +69,7 @@ test('this deployment serves the qtest toolkit type', async ({ page }) => {
   ).toContain('qtest');
 });
 
-test('ELITEA-2861: testcase_version_id is optional, numeric, and points to the lookup tool', async ({ page }) => {
+test('ELITEA-2861: testcase_version_id is optional text, a numeric id or a decimal version name', async ({ page }) => {
   const catalogue = await readCatalogue(page);
   const schemas = argsSchemas(catalogue, 'qtest');
   const updateStatus = schemas['update_test_run_status'];
@@ -83,13 +80,13 @@ test('ELITEA-2861: testcase_version_id is optional, numeric, and points to the l
 
   // Optional: not in `required`, and nullable in its type.
   expect(updateStatus?.required ?? []).not.toContain('testcase_version_id');
-  expect(nonNullType(versionId)).toBe('integer');
+  expect(nonNullType(versionId)).toBe('string');
 
   // The description is what a schema-driven form in this app renders as the
-  // field's tooltip — it must say the value is NUMERIC and point at the
-  // lookup tool, the two claims ELITEA-2861 makes about the tooltip.
+  // field's tooltip — it must say the value is NUMERIC and that a version
+  // NAME such as '2.0' is accepted too.
   expect(versionId?.description ?? '').toMatch(/numeric/i);
-  expect(versionId?.description ?? '').toMatch(/get_test_case_versions/i);
+  expect(versionId?.description ?? '').toMatch(/version name/i);
 
   // And the required fields the same tool declares — a caller with only a
   // test_run_id and a status must be able to omit it (backward compatibility,

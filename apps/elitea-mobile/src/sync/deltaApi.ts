@@ -5,6 +5,7 @@ import { unwrap } from '@/api/errors';
 import type { ConversationMessage, ConversationSummary, ListKind, Notification } from '@/db/repo';
 import { LOCAL_WORK_SOURCE } from '@/features/localWork/model';
 import { log } from '@/lib/log';
+import { objectIdSchema, type ObjectId } from '@/api/ids';
 
 /**
  * The three `changes_since` reads (ADR-0025 WP6; overlay at server 7665eb30f).
@@ -17,7 +18,7 @@ import { log } from '@/lib/log';
 export const DELTA_LIMIT = 100;
 
 export const TombstoneSchema = z.object({
-  id: z.number().int().positive(),
+  id: objectIdSchema,
   uuid: z.string().max(64).nullish(),
   /** `deleted` | `access_lost`; any other reason is a removal too. */
   reason: z.string().max(64),
@@ -31,7 +32,7 @@ const Envelope = z.looseObject({
   has_more: z.boolean(),
 });
 
-const ConversationRow = z.looseObject({ id: z.number().int().positive() });
+const ConversationRow = z.looseObject({ id: objectIdSchema });
 const MessageRow = z.looseObject({ id: z.union([z.string().regex(/^\d{1,16}$/), z.number().int().positive()]) });
 const NotificationRow = z.looseObject({ id: z.number().int().positive(), is_seen: z.boolean().optional() });
 
@@ -83,7 +84,7 @@ export type ConversationDeltaArchived = 'include';
 
 export async function fetchConversationChanges(
   client: ApiClient,
-  projectId: number,
+  projectId: ObjectId,
   cursor: string,
   signal?: AbortSignal,
   kind: ListKind = 'chat',
@@ -112,8 +113,8 @@ export async function fetchConversationChanges(
 
 export async function fetchMessageChanges(
   client: ApiClient,
-  projectId: number,
-  conversationId: number,
+  projectId: ObjectId,
+  conversationId: ObjectId,
   cursor: string,
   signal?: AbortSignal,
 ): Promise<DeltaPage<ConversationMessage>> {
@@ -132,7 +133,7 @@ export async function fetchMessageChanges(
 
 export async function fetchNotificationChanges(
   client: ApiClient,
-  projectId: number,
+  projectId: ObjectId,
   cursor: string,
   signal?: AbortSignal,
 ): Promise<DeltaPage<Notification>> {

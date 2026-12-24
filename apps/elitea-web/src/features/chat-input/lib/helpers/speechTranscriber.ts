@@ -24,9 +24,10 @@ import { isVoiceAbort, transcribeAudio, VoiceTransportError } from '@/shared/api
 import type { VoiceErrorCode } from '@/shared/api/voiceTransport';
 
 import { encodeWav } from './voiceAudio.helpers';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 export interface SpeechTranscriberOptions {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly model: string;
   readonly language: string | undefined;
   readonly sampleRate: number;

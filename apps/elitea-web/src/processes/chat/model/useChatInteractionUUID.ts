@@ -8,8 +8,9 @@
  * different real consumers).
  */
 import { useEffect, useState } from 'react';
+import type { ChatId } from '@elitea/client-core/ids';
 
-export function useChatInteractionUUID(activeConversationId: string | number | undefined | null): string {
+export function useChatInteractionUUID(activeConversationId: ChatId | undefined | null): string {
   const [interactionUuid, setInteractionUuid] = useState('');
 
   useEffect(() => {

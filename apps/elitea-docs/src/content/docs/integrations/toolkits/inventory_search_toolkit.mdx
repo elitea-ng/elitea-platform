@@ -16,6 +16,8 @@ The Inventory search toolkit (`inventory_search`) connects an agent, a pipeline 
 2. In **Inventory Toolkit**, select the Inventory toolkit whose graph the agent searches.
 3. Select the tools the agent may call, and save.
 
+If **Inventory Toolkit** is empty, every call of the toolkit is refused with `inventory.source_not_configured` and the message names the field to set. The refusal replaces an empty result, which an agent would read as "no such symbol". A toolkit imported from an agent blueprint starts empty, so choose the Inventory toolkit after the import; the import itself is allowed. The same refusal, with the code `inventory.source_unavailable`, answers a call when the chosen toolkit has been deleted, is not an Inventory toolkit, or is one you cannot read. It does not say which of these it is, so it never confirms that a toolkit you cannot read exists. Agents, chats and runs under the enterprise credential profile get the same refusal. A direct call to the Inventory API (`/api/v2/inventory/tools/{project}/inventory_search/{tool}/invoke`) that names an `inventory_search` toolkit in `configuration.application_id` gets it too, as a 409 with the same code and message; there a toolkit that is gone and one of another type are one answer, while a toolkit you cannot read is not told apart from one you can.
+
 A call runs as the person whose conversation it is. The source credentials stay in the platform. See [Using DeepWiki and Inventory from agents, chats and pipelines](/menus/deepwiki-and-inventory#using-deepwiki-and-inventory-from-agents-chats-and-pipelines).
 
 ## Available tools

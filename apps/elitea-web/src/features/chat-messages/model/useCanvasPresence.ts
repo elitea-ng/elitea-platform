@@ -51,6 +51,7 @@ import { getConfig } from '@/shared/config';
 
 import type { CanvasPresenceEditorWire, CanvasPresenceState, CanvasPresenceWire } from '../api/canvasPresence';
 import { sendCanvasPresence } from '../api/canvasPresence';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /**
  * The SSE `event:` name the server writes. It is the DomainEvent type
@@ -71,7 +72,7 @@ const BEATS_PER_TTL = 3;
 
 export interface UseCanvasPresenceParams {
   /** The project the canvas lives in. Absent means "not resolved yet" — the hook idles. */
-  readonly projectId?: string | number | undefined;
+  readonly projectId?: ProjectId | undefined;
   /** The canvas, by uuid or row id. Absent means this block is not a shared canvas. */
   readonly canvasId?: string | undefined;
   /** The signed-in user's display name, for the read-only decision. */

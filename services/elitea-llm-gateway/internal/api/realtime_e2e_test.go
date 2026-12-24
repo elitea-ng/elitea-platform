@@ -25,6 +25,7 @@ import (
 	"github.com/maximhq/bifrost/core/providers/openai"
 	"github.com/maximhq/bifrost/core/schemas"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/cost"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/failmode"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/llmproxy"
@@ -128,11 +129,11 @@ type e2eGate struct {
 	changed chan struct{}
 }
 
-func (g *e2eGate) CheckBudget(context.Context, int, string, string, int64, int64) (failmode.Decision, error) {
+func (g *e2eGate) CheckBudget(context.Context, objectids.ProjectID, string, string, int64, int64) (failmode.Decision, error) {
 	return failmode.Decision{Verdict: failmode.Allow, State: failmode.StateNATSHealthy}, nil
 }
 
-func (g *e2eGate) UpdateUsage(_ context.Context, _ int, scope, _, eventID string, costNano, _, _ int64, _ *failmode.UsageDimensions) error {
+func (g *e2eGate) UpdateUsage(_ context.Context, _ objectids.ProjectID, scope, _, eventID string, costNano, _, _ int64, _ *failmode.UsageDimensions) error {
 	if scope != failmode.ScopeProject {
 		return nil
 	}

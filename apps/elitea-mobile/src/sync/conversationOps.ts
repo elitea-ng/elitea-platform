@@ -2,6 +2,7 @@ import type { ActionOutcome, ConversationAction } from '@/api/queries/conversati
 import { deleteConversation, jsonColumnSet, setRowJsonField } from '@/db/repo';
 import type { Db, SqlExecutor } from '@/db/sql';
 import { log } from '@/lib/log';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * The Chats list's action queue (issue #6): rename, pin/unpin, archive/unarchive (client
@@ -31,8 +32,8 @@ import { log } from '@/lib/log';
 export type OpKind = ConversationAction['kind'];
 
 export interface ConversationOp {
-  projectId: number;
-  conversationId: number;
+  projectId: ObjectId;
+  conversationId: ObjectId;
   action: ConversationAction;
   attempts: number;
   nextAttemptMs: number;
@@ -40,8 +41,8 @@ export interface ConversationOp {
 }
 
 interface OpRow {
-  project_id: number;
-  conversation_id: number;
+  project_id: ObjectId;
+  conversation_id: ObjectId;
   kind: string;
   value: string | null;
   attempts: number;
@@ -78,7 +79,7 @@ function toOp(row: OpRow): ConversationOp | null {
 }
 
 /** Queues an action (replacing a pending one of the same kind on the same conversation). */
-export async function enqueueOp(db: Db, projectId: number, conversationId: number, action: ConversationAction, now: number = Date.now()): Promise<void> {
+export async function enqueueOp(db: Db, projectId: ObjectId, conversationId: ObjectId, action: ConversationAction, now: number = Date.now()): Promise<void> {
   await db.transaction(async (tx) => {
     if (action.kind === 'delete') {
       await tx.run('DELETE FROM conversation_ops WHERE project_id = ? AND conversation_id = ?', [projectId, conversationId]);
@@ -101,7 +102,7 @@ export async function enqueueOp(db: Db, projectId: number, conversationId: numbe
 }
 
 /** Pending actions, oldest first (all projects when `projectId` is null). */
-export async function listOps(db: Db, projectId: number | null = null): Promise<ConversationOp[]> {
+export async function listOps(db: Db, projectId: ObjectId | null = null): Promise<ConversationOp[]> {
   const rows = await db.all<OpRow>(
     projectId === null
       ? 'SELECT * FROM conversation_ops ORDER BY created_ms ASC, rowid ASC'
@@ -125,8 +126,8 @@ export interface ConversationOverlay {
 }
 
 /** The queued state per conversation id. */
-export function overlayOf(ops: readonly Pick<ConversationOp, 'conversationId' | 'action'>[]): Map<number, ConversationOverlay> {
-  const map = new Map<number, ConversationOverlay>();
+export function overlayOf(ops: readonly Pick<ConversationOp, 'conversationId' | 'action'>[]): Map<ObjectId, ConversationOverlay> {
+  const map = new Map<ObjectId, ConversationOverlay>();
   for (const op of ops) {
     const entry = map.get(op.conversationId) ?? {};
     if (op.action.kind === 'rename') entry.name = op.action.name;
@@ -144,7 +145,7 @@ export function overlayOf(ops: readonly Pick<ConversationOp, 'conversationId' | 
  */
 export function applyOverlay<T extends { id: number; name?: string | null; is_pinned?: boolean; is_archived?: boolean }>(
   rows: readonly T[],
-  overlay: ReadonlyMap<number, ConversationOverlay>,
+  overlay: ReadonlyMap<ObjectId, ConversationOverlay>,
 ): T[] {
   if (overlay.size === 0) return [...rows];
   const out: T[] = [];

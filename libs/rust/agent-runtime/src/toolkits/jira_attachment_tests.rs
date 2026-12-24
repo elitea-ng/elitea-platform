@@ -214,18 +214,15 @@ async fn run(client: &JiraClient, operation: JiraOperation<'_>) -> String {
         .to_owned()
 }
 
-/// What the model sees of a failed call: a tool error (infrastructure
-/// failures, kept generic by the invocation layer) or, for a failure with a
-/// sentence of its own, the text result.
+async fn run_failed(client: &JiraClient, operation: JiraOperation<'_>) -> String {
+    fail(client, operation).await.message
+}
+
+/// What the model sees of a failed call: a tool error, with the sentence of
+/// its own when it has one.
 async fn fail(client: &JiraClient, operation: JiraOperation<'_>) -> adk_core::AdkError {
     match client.execute(operation).await {
         Err(error) => error.into_adk(),
-        Ok(Value::String(sentence)) => adk_core::AdkError::new(
-            adk_core::ErrorComponent::Tool,
-            ErrorCategory::Internal,
-            "tool.text_result",
-            sentence,
-        ),
         Ok(other) => panic!("must fail, got {other}"),
     }
 }
@@ -1026,7 +1023,7 @@ async fn a_missing_or_empty_field_lists_the_fields_the_issue_has() {
             ok(json!({"fields": {"summary": "S", "description": null}})),
         ],
     );
-    let text = run(&client, field_op("description", None, true)).await;
+    let text = run_failed(&client, field_op("description", None, true)).await;
     assert_eq!(
         text,
         "Unable to find field 'description' or it's empty. Available fields are: summary"
@@ -1134,7 +1131,7 @@ async fn a_run_without_a_model_says_so_in_the_result() {
         ],
     );
     platform.fail_model(OfficeFailure::NoModel);
-    let text = run(&client, field_op("description", None, true)).await;
+    let text = run_failed(&client, field_op("description", None, true)).await;
     assert!(
         text.starts_with("Error processing field with images: This tool needs a chat model and none is bound in this run"),
         "{text}"
@@ -1204,7 +1201,7 @@ async fn a_rate_limited_model_stops_the_loop_and_a_timeout_does_not() {
 }
 
 #[tokio::test]
-async fn a_field_read_that_jira_refuses_is_reported_as_text() {
+async fn a_field_read_that_jira_refuses_is_an_error() {
     let (client, _, _) = setup(
         &server_settings(),
         vec![
@@ -1212,7 +1209,7 @@ async fn a_field_read_that_jira_refuses_is_reported_as_text() {
             refused(StatusCode::NOT_FOUND, "Issue Does Not Exist"),
         ],
     );
-    let text = run(&client, field_op("description", None, true)).await;
+    let text = run_failed(&client, field_op("description", None, true)).await;
     assert_eq!(
         text,
         "Error processing field with images: HTTP 404 Not Found: Issue Does Not Exist"

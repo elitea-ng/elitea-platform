@@ -25,6 +25,7 @@ import (
 	toolkitrun "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkitrun"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/connectorapproval"
+	refreshapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/inventoryrefresh"
 	discovery "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitdiscovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -141,6 +142,9 @@ type Handler struct {
 	// image this deployment runs, served as-is by RuntimeCapabilities. See
 	// WithWorkerImplementation (capabilities_handler.go).
 	workerImplementation string
+	// refreshGrants records who saved an Inventory toolkit's automatic
+	// refresh (inventory_refresh_grants.go). Nil records nothing.
+	refreshGrants InventoryRefreshRecorder
 	// imageGenerationModel is the deployment's image model (#1969), the same
 	// value the worker's runtime.json carries; empty means none configured.
 	imageGenerationModel string
@@ -1425,6 +1429,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		writeToolkitInternalError(w, r, "create_toolkit", "failed to create the toolkit", err)
 		return
 	}
+	h.recordInventoryRefresh(r.Context(), projectID, item)
 	item = h.servedToolkit(r.Context(), item)
 	writeJSON(w, http.StatusCreated, item)
 }
@@ -1624,6 +1629,9 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeToolkitInternalError(w, r, "update_toolkit", "failed to update the toolkit", err)
 		return
+	}
+	if _, replaced := body["settings"]; replaced {
+		h.recordInventoryRefresh(r.Context(), projectID, item)
 	}
 	item = h.servedToolkit(r.Context(), item)
 	writeJSON(w, http.StatusOK, item)
@@ -1986,7 +1994,33 @@ func (r *pgRepo) ForkToolkit(ctx context.Context, projectID string, body map[str
 	if err != nil {
 		return Tool{}, fmt.Errorf("fork toolkit: %w", err)
 	}
+	if t.Type == "inventory" {
+		// A fork starts with automatic refresh off: nobody confirmed it for the
+		// copy, and the copy keeps the original's author.
+		if err := r.switchOffInventoryRefresh(ctx, s, t.ID); err != nil {
+			return Tool{}, fmt.Errorf("fork toolkit: %w", err)
+		}
+	}
 	return t, nil
+}
+
+// switchOffInventoryRefresh writes a copy's settings with automatic refresh
+// switched off in every source.
+func (r *pgRepo) switchOffInventoryRefresh(ctx context.Context, schema, id string) error {
+	var raw string
+	if err := r.pool.QueryRow(ctx, fmt.Sprintf(`SELECT settings::text FROM %s.elitea_tools WHERE id = $1`, schema), id).Scan(&raw); err != nil {
+		return err
+	}
+	var settings map[string]any
+	if err := json.Unmarshal([]byte(raw), &settings); err != nil || settings == nil {
+		return nil
+	}
+	cleaned, err := json.Marshal(refreshapp.WithoutAutoRefresh(settings))
+	if err != nil {
+		return err
+	}
+	_, err = r.pool.Exec(ctx, fmt.Sprintf(`UPDATE %s.elitea_tools SET settings = $2::jsonb WHERE id = $1`, schema), id, string(cleaned))
+	return err
 }
 
 func (r *pgRepo) ListToolkits(ctx context.Context, projectID string, page, pageSize int) ([]map[string]any, int, error) {

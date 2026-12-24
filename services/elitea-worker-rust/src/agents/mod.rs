@@ -45,6 +45,7 @@ mod runner_history;
 pub(crate) mod runner_view;
 pub(crate) mod runtime;
 pub(crate) mod sensitive_tools;
+pub(crate) mod served_tools;
 pub(crate) mod session;
 pub(crate) mod skills_runtime;
 pub(crate) mod skipped_capabilities;

@@ -2,6 +2,8 @@ package evaluation
 
 import (
 	"context"
+	"errors"
+	"log/slog"
 	"net/http"
 	"strconv"
 
@@ -9,6 +11,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
@@ -157,6 +161,11 @@ func (h *RunHandler) Start(w http.ResponseWriter, r *http.Request) {
 	created, err := NewRunStarter(h.runs, h.dimensions, h.orchestrator).WithSuites(h.suites).
 		Start(r.Context(), projectID, input, callerUserID(r), nil)
 	if err != nil {
+		var fault *faults.Error
+		if errors.As(err, &fault) && IsPairRefusal(fault) {
+			httperr.Write(w, r, slog.Default(), http.StatusBadRequest, fault)
+			return
+		}
 		apierr.Write(w, err)
 		return
 	}

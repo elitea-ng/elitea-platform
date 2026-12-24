@@ -26,6 +26,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/failmode"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/llmproxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/preflight"
@@ -95,7 +96,7 @@ type modelObjectWire struct {
 // bff9cProjects is the set of project IDs exercised by TestBFF9C_ModelsParity.
 // Five distinct projects are required by the gate specification.
 var bff9cProjects = []struct {
-	id    int
+	id    objectids.ProjectID
 	idStr string
 }{
 	{id: 101, idStr: "101"},

@@ -428,6 +428,7 @@
         "libs/rust/engine-sidecar/**",
         "libs/rust/trace-grpc/**",
         "libs/rust/engine-core/**",
+        "libs/rust/object-ids/**",
         "libs/rust/Cargo.toml",
         "services/elitea-doc-extractor/**",
         "libs/proto/elitea/extract/**",
@@ -747,6 +748,7 @@
         "libs/rust/local-tools/src/handoff/secret_rules.json",
         "libs/go/faults/registry/**",
         "libs/rust/engine-core/**",
+        "libs/rust/object-ids/**",
         "libs/rust/Cargo.toml",
         ".github/workflows/ci-vector.yml"
       ]
@@ -780,6 +782,7 @@
         "scripts/ci/brand-output-scan.mjs",
         "libs/rust/agent-runtime/**",
         "libs/rust/untrusted-envelope/**",
+        "libs/rust/object-ids/**",
         "libs/rust/local-tools/**",
         "libs/rust/workspace-store/**",
         "libs/rust/llm-wire/**",
@@ -839,6 +842,7 @@
         "libs/rust/workspace-store/**",
         "libs/rust/agent-runtime/**",
         "libs/rust/untrusted-envelope/**",
+        "libs/rust/object-ids/**",
         "libs/rust/doc-extract/**",
         "libs/rust/content-source/**",
         "libs/rust/connectors/**",

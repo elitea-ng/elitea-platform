@@ -12,6 +12,7 @@ use adk_core::Event;
 use adk_session::{CreateRequest, GetRequest, InMemorySessionService, SessionService};
 use elitea_agent_runtime::host::StateStore as _;
 use elitea_local_tools::policy::LocalWorkPolicy;
+use elitea_object_ids::ProjectId;
 
 use super::api::{AnsweringParticipant, ApiError, PlatformApi};
 use super::definition::{MODEL_CHOICE_KEY, ModelChoice};
@@ -94,7 +95,7 @@ impl SessionPlan {
         store: Option<&Arc<DesktopStateStore>>,
         owner: Option<&Owner>,
         api: &PlatformApi,
-        project_id: i64,
+        project_id: ProjectId,
         policy: &LocalWorkPolicy,
         answering: &AnsweringParticipant,
         turn_tag: &str,

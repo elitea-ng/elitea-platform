@@ -21,6 +21,7 @@
 import { useCallback, useState } from 'react';
 
 import { useAddParticipantMutation } from '@/entities/participant';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** @public What `ChatPage` needs to render the panel control and the picker. */
 export interface UseAddParticipantsResult {
@@ -47,7 +48,7 @@ function isId(value: unknown): value is string | number {
 }
 
 export function useAddParticipants(params: {
-  readonly projectId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
   readonly conversationId: string | undefined;
 }): UseAddParticipantsResult {
   const { projectId, conversationId } = params;

@@ -5,6 +5,7 @@ import { sessionApiClient, type ApiClient } from '@/api/client';
 import type { components } from '@/api/generated/elitea.gen';
 import { queryKeys } from '@/api/queries/keys';
 import { fetchAgentVersion } from '@/api/queries/agents';
+import { type ObjectId, wireId } from '@/api/ids';
 
 /**
  * Conversation participants from mobile (client contract 1.1):
@@ -53,7 +54,7 @@ const RowId = z.number().int().positive();
 
 /** Adds participants; answers the rows of this request (an existing one comes back as is). */
 export async function addParticipants(
-  projectId: number,
+  projectId: ObjectId,
   conversationId: string,
   items: ParticipantCreate[],
   client: ApiClient = sessionApiClient(),
@@ -68,10 +69,10 @@ export async function addParticipants(
 }
 
 export interface AgentRef {
-  id: number;
+  id: ObjectId;
   name: string;
   /** The agent's project; defaults to the conversation's. */
-  projectId?: number;
+  projectId?: ObjectId;
 }
 
 /**
@@ -79,7 +80,7 @@ export interface AgentRef {
  * `version_id` cannot run) and answers its participant row.
  */
 export async function addAgentParticipant(
-  projectId: number,
+  projectId: ObjectId,
   conversationId: string,
   agent: AgentRef,
   client: ApiClient = sessionApiClient(),
@@ -93,8 +94,8 @@ export async function addAgentParticipant(
     [
       {
         entity_name: 'application',
-        entity_meta: { id: agent.id, project_id: agentProject, name: agent.name },
-        entity_settings: { version_id: version.versionId },
+        entity_meta: { id: wireId(agent.id), project_id: wireId(agentProject), name: agent.name },
+        entity_settings: { version_id: wireId(version.versionId) },
       },
     ],
     client,
@@ -105,7 +106,7 @@ export async function addAgentParticipant(
 
 /** Adds a person (a project member, by USER id). */
 export async function addPersonParticipant(
-  projectId: number,
+  projectId: ObjectId,
   conversationId: string,
   person: { userId: number; name: string },
   client: ApiClient = sessionApiClient(),
@@ -122,7 +123,7 @@ export async function addPersonParticipant(
 }
 
 export async function removeParticipant(
-  projectId: number,
+  projectId: ObjectId,
   conversationId: string,
   participantId: number,
   client: ApiClient = sessionApiClient(),
@@ -145,7 +146,7 @@ export interface CandidatePage {
  * then hides "Add people" rather than fall back to an admin list.
  */
 export async function fetchParticipantCandidates(
-  projectId: number,
+  projectId: ObjectId,
   conversationId: string,
   q: string,
   cursor: string | null = null,
@@ -192,7 +193,7 @@ export interface TeamCandidates {
  * ends the walk with what was read, marked incomplete; a failed first page throws.
  */
 export async function fetchTeamCandidates(
-  projectId: number,
+  projectId: ObjectId,
   conversationId: string,
   client: ApiClient = sessionApiClient(),
   signal?: AbortSignal,
@@ -226,7 +227,7 @@ export interface TeamAddResult {
 
 /** Adds people in batches of `ADD_BATCH_SIZE`; a refused batch does not stop the next ones. `onProgress` gets the people done so far. */
 export async function addPeopleInBatches(
-  projectId: number,
+  projectId: ObjectId,
   conversationId: string,
   people: readonly { userId: number; name: string }[],
   onProgress?: (done: number, total: number) => void,
@@ -264,7 +265,7 @@ export function wholeTeamOutcomeText(result: TeamAddResult, total: number, compl
   return parts.join(' ');
 }
 
-export function useParticipantCandidates(projectId: number | null, conversationId: string | null, q: string, enabled: boolean) {
+export function useParticipantCandidates(projectId: ObjectId | null, conversationId: string | null, q: string, enabled: boolean) {
   return useQuery({
     queryKey: [...queryKeys.projectRoot(projectId ?? 0), 'candidates', conversationId ?? '', q.trim()],
     enabled: enabled && projectId !== null && conversationId !== null,
@@ -274,7 +275,7 @@ export function useParticipantCandidates(projectId: number | null, conversationI
 }
 
 /** The "Whole team" snapshot: everyone not in the conversation yet. Read only while the people list shows with no search. */
-export function useTeamCandidates(projectId: number | null, conversationId: string | null, enabled: boolean) {
+export function useTeamCandidates(projectId: ObjectId | null, conversationId: string | null, enabled: boolean) {
   return useQuery({
     queryKey: [...queryKeys.projectRoot(projectId ?? 0), 'candidates-all', conversationId ?? ''],
     enabled: enabled && projectId !== null && conversationId !== null,

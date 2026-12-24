@@ -5,7 +5,13 @@
 FROM golang:1.27-trixie AS builder
 WORKDIR /src
 COPY go.mod go.sum ./
-RUN GOWORK=off go mod download
+# The module also holds the black-box suite, which uses the repository-local
+# module libs/go/objectids. That directory is outside this build context and
+# the IdP does not import it, so the image drops the dependency.
+RUN go mod edit \
+      -dropreplace=github.com/elitea-ng/elitea-platform/libs/go/objectids \
+      -droprequire=github.com/elitea-ng/elitea-platform/libs/go/objectids \
+ && GOWORK=off go mod download
 COPY samlidp/ ./samlidp/
 RUN CGO_ENABLED=0 GOFLAGS=-trimpath GOWORK=off go build -ldflags="-s -w" -o /out/saml-idp ./samlidp/cmd/saml-idp
 

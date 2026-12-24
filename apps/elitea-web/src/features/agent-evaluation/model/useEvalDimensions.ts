@@ -17,16 +17,17 @@ import {
   updateEvalDimension,
 } from '../api/evaluationApi';
 import type { EvalDimension, EvalDimensionWriteInput } from './types';
+import type { AgentId } from '@elitea/client-core/ids';
 
 export const evalDimensionQueryKeys = {
   all: (projectId: string) => ['evalDimensions', projectId] as const,
-  list: (projectId: string, applicationId: number | undefined) =>
+  list: (projectId: string, applicationId: AgentId | undefined) =>
     ['evalDimensions', projectId, 'list', applicationId ?? 'project'] as const,
 };
 
 export function useEvalDimensions(
   projectId: string | undefined,
-  applicationId: number | undefined,
+  applicationId: AgentId | undefined,
 ): ReturnType<typeof useQuery<EvalDimension[]>> {
   return useQuery<EvalDimension[]>({
     queryKey: evalDimensionQueryKeys.list(projectId ?? '', applicationId),

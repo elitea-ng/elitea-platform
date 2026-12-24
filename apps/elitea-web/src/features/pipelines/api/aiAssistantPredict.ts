@@ -40,6 +40,7 @@
  * is the documented non-blocking mode (`await_task_timeout: 0`).
  */
 import { eliteaFetch } from '@/shared/api/generated/mutator';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 async function fetchData<T>(url: string, options?: RequestInit): Promise<T> {
   const envelope = await eliteaFetch<{ data: T }>(url, options);
@@ -76,7 +77,7 @@ export interface GenerateContentStreamingResult {
  * direction) instead of returning it in this response.
  */
 export async function generateContentStreaming(
-  projectId: string | number,
+  projectId: ProjectId,
   sid: string,
   body: GenerateContentStreamingBody,
 ): Promise<GenerateContentStreamingResult> {
@@ -93,6 +94,6 @@ export async function generateContentStreaming(
  * doubles as the task id, matching the baseline's
  * `stopLlmTask({projectId, task_id: streamId})` call site).
  */
-export async function stopLlmTask(projectId: string | number, taskId: string): Promise<unknown> {
+export async function stopLlmTask(projectId: ProjectId, taskId: string): Promise<unknown> {
   return fetchData<unknown>(`/elitea_core/task/prompt_lib/${projectId}/${taskId}`, { method: 'DELETE' });
 }

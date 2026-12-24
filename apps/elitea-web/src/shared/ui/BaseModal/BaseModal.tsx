@@ -40,6 +40,13 @@ export interface ModalHeaderOptions {
    * `onClose`: a caller that must stay open ignores it meanwhile.
    */
   closeDisabled?: boolean;
+  /**
+   * The dialog's ARIA role. `alertdialog` for one that asks the person to
+   * choose before anything is written (the import conflicts); default `dialog`.
+   * It lives here, with the other dialog-level options, because the component
+   * is at its 12-prop budget.
+   */
+  dialogRole?: 'dialog' | 'alertdialog';
 }
 
 /** @public */
@@ -317,6 +324,7 @@ export function BaseModal({
     <Dialog
       open={open}
       aria-labelledby="base-modal-title"
+      role={header?.dialogRole ?? 'dialog'}
       maxWidth={false}
       data-testid={dataTestId}
       onClose={onClose}

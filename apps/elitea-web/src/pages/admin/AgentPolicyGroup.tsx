@@ -1,5 +1,5 @@
 /**
- * One heading of the Agent policies page: its sections stacked, one form each,
+ * One heading of the Agent rules page: its sections stacked, one form each,
  * and one Save and Discard for the group (`./useAgentPolicyGroup.ts`). Each
  * section is drawn by the shared `ConfigurationSectionPanel`, the same layout
  * the Configuration page uses.

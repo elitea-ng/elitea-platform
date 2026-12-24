@@ -1,4 +1,5 @@
 import type { AgentPipelineVersionOption } from './types';
+import type { VersionId } from '@elitea/client-core/ids';
 
 /**
  * The one name the server treats as the application's own live version.
@@ -34,7 +35,7 @@ const LATEST_VERSION_NAME = 'base';
  */
 export function isDeleteVersionDisabled(
   version: AgentPipelineVersionOption | undefined,
-  defaultVersionId: number | undefined,
+  defaultVersionId: VersionId | undefined,
 ): boolean {
   if (version === undefined) return true;
   if (version.name === LATEST_VERSION_NAME) return true;

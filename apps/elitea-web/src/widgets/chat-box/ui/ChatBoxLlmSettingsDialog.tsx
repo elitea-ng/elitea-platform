@@ -21,6 +21,7 @@ import { useCallback, useState } from 'react';
 import type { Participant } from '@/entities/participant';
 import { useUpdateParticipantLlmSettingsMutation } from '@/entities/participant';
 import { LLMSettingsDialog } from '@/widgets/llm-model-selector';
+import type { ChatId, ProjectId } from '@elitea/client-core/ids';
 
 /** `Participant.entitySettings` (camelCase) -> the snake_case wire shape `updateParticipantLlmSettings`'s `currentEntitySettings` needs — the same fields `useChatBoxVersioning.ts`'s `buildVersionSettings` already writes on a version switch, so this edit does not clobber them. */
 function toWireEntitySettings(participant: Participant | undefined): Record<string, unknown> {
@@ -34,8 +35,8 @@ function toWireEntitySettings(participant: Participant | undefined): Record<stri
 }
 
 export interface UseChatBoxLlmSettingsDialogParams {
-  readonly projectId: string | number | undefined;
-  readonly conversationId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
+  readonly conversationId: ChatId | undefined;
   /** The participant `onEditLlmSettings` opens the dialog for — `AgentEditorPanel`'s own `activeParticipant`/`participantForEditor`. */
   readonly participant: Participant | undefined;
 }

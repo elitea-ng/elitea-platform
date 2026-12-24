@@ -20,11 +20,12 @@ import { usePipelineAttachmentsStore } from '../../model/pipelineAttachmentsStor
 import { useReconciledTools } from '../../model/usePipelineAttachmentsPlane';
 import { usePipelineYamlStore } from '../../model/pipelineYamlStore';
 import { PipelineToolCard } from './PipelineToolCard';
+import type { ToolkitId } from '@elitea/client-core/ids';
 
 export interface PipelineAttachmentsListProps {
   readonly projectId: string | undefined;
   readonly versionStatus: string | undefined;
-  readonly attachmentToolkitId: number | string | undefined;
+  readonly attachmentToolkitId: ToolkitId | string | undefined;
   readonly disabled: boolean;
 }
 

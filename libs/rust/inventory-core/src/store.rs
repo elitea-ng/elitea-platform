@@ -13,6 +13,7 @@
 
 use crate::graph::Graph;
 use elitea_content_source::Acl;
+use elitea_object_ids::{ProjectId, ToolkitId};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -21,8 +22,9 @@ use std::future::Future;
 /// (`application_id`), as the sub-application host sends them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct GraphKey {
-    pub project_id: i64,
-    pub application_id: i64,
+    pub project_id: ProjectId,
+    /// The Inventory toolkit's id.
+    pub application_id: ToolkitId,
 }
 
 /// A graph address that is not a pair of positive integers; the message
@@ -42,8 +44,8 @@ impl GraphKey {
     /// The one graph of a store that holds a single graph (the desktop's
     /// index of one workspace folder).
     pub const LOCAL: Self = Self {
-        project_id: 1,
-        application_id: 1,
+        project_id: ProjectId::from_i64(1),
+        application_id: ToolkitId::from_i64(1),
     };
 
     /// A key from two positive ids.
@@ -58,8 +60,8 @@ impl GraphKey {
             )));
         }
         Ok(Self {
-            project_id,
-            application_id,
+            project_id: ProjectId::from_i64(project_id),
+            application_id: ToolkitId::from_i64(application_id),
         })
     }
 

@@ -18,6 +18,7 @@ import { AIAssistantModalSplitView } from './AIAssistantModalSplitView';
 import { AIPromptInput } from './AIPromptInput';
 import type { PromptInputHandle } from './AIPromptInput';
 import { contentBackgroundSx, contentWrapperSx, errorBannerSx } from './aiAssistantModal.styles';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /**
  * Ported from `apps/elitea-ui/src/[fsd]/features/pipelines/ai-assistant/
@@ -100,7 +101,7 @@ export interface AIAssistantModalProps {
   readonly fieldName?: string;
   readonly specifiedLanguage?: string;
   readonly disabled?: boolean;
-  readonly projectId?: string | number;
+  readonly projectId?: ProjectId;
   readonly modelConfig?: AiAssistantLlmSettings | null;
   readonly fieldBinding?: AiAssistantFieldBinding;
   readonly fStringAutocomplete?: AiAssistantFStringAutocomplete;

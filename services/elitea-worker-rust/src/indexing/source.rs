@@ -932,6 +932,73 @@ mod tests {
         assert!(error.0.contains("ado_plans"), "{error}");
     }
 
+    /// A Bitbucket toolkit saved with no repository (S10-f, #2283) cannot be
+    /// indexed: the run is refused with a plain reason before any request,
+    /// whether the project, the repository or both are missing.
+    #[test]
+    fn a_bitbucket_toolkit_with_no_repository_is_refused_for_indexing() {
+        let transport: Arc<dyn Transport> = Arc::new(
+            elitea_connectors::reqwest012::ReqwestTransport::hardened(
+                &elitea_connectors::github::client::CLIENT_POLICY,
+            )
+            .expect("client"),
+        );
+        let (_runtime, artifacts) = unreachable_artifacts();
+        let platform = PlatformAccess {
+            artifacts: &artifacts,
+            bearer: "pat",
+            project_id: "1",
+        };
+        let build = |settings: Value| {
+            let configuration = ToolkitConfiguration {
+                toolkit_type: "bitbucket".to_owned(),
+                toolkit_name: "kit".to_owned(),
+                settings: settings.as_object().cloned().unwrap_or_default(),
+            };
+            let parameters = IndexParameters {
+                index_name: "x".to_owned(),
+                clean_index: false,
+                chunking_tool: None,
+                chunking_config: Value::Null,
+                branch: None,
+                whitelist: Vec::new(),
+                blacklist: Vec::new(),
+                arguments: serde_json::Map::new(),
+            };
+            IndexSource::build(
+                &configuration,
+                &parameters,
+                &PathFilter::for_run("bitbucket", &parameters).expect("a valid filter"),
+                &platform,
+                &HostAllowlist::parse(Some("*")),
+                Arc::clone(&transport),
+                IndexRunLimits::default(),
+            )
+        };
+        let credential = serde_json::json!({
+            "url": "https://bitbucket.example.test/ctx/", "username": "bot", "password": "x",
+        });
+        let named = serde_json::json!({
+            "bitbucket_configuration": credential, "project": "PROJ", "repository": "app",
+        });
+        assert!(matches!(build(named), Ok(IndexSource::Bitbucket(_))));
+        for settings in [
+            serde_json::json!({"bitbucket_configuration": credential}),
+            serde_json::json!({"bitbucket_configuration": credential, "project": "PROJ"}),
+            serde_json::json!({"bitbucket_configuration": credential, "repository": "app"}),
+            serde_json::json!({"bitbucket_configuration": credential, "project": " ", "repository": null}),
+        ] {
+            let error = build(settings).err().expect("refused");
+            assert!(
+                error
+                    .0
+                    .starts_with("the bitbucket toolkit cannot be indexed:"),
+                "{error}"
+            );
+            assert!(error.0.contains("no repository configured"), "{error}");
+        }
+    }
+
     /// The Atlassian families are built from the toolkit settings and the
     /// `index_data` arguments; a refused configuration or argument names the
     /// toolkit type and the connector's data-free reason.
@@ -1176,6 +1243,7 @@ mod tests {
     async fn the_artifact_source_reaches_the_platform_under_the_default_allowlist() {
         use std::sync::Mutex;
 
+        use elitea_object_ids::ProjectId;
         use elitea_platform_rpc::testing::{FakeArtifactStore, serve};
 
         struct Recording(Mutex<Vec<String>>);
@@ -1216,8 +1284,8 @@ mod tests {
         };
         let filter = PathFilter::for_run("artifact", &parameters).expect("a valid filter");
         let store = FakeArtifactStore::new()
-            .grant("pat", 7)
-            .with_object(7, "docs", "a.md", b"alpha");
+            .grant("pat", ProjectId::from_i64(7))
+            .with_object(ProjectId::from_i64(7), "docs", "a.md", b"alpha");
         let artifacts = ArtifactClient::new(serve(Some(store.clone()), None));
         let connectors_transport = Arc::new(Recording(Mutex::new(Vec::new())));
         let platform = PlatformAccess {
@@ -1241,7 +1309,7 @@ mod tests {
         assert_eq!(calls.len(), 1);
         assert_eq!(calls[0].op, "ListObjects");
         assert_eq!(calls[0].bucket, "docs");
-        assert_eq!(calls[0].project_id, 7);
+        assert_eq!(calls[0].project_id, ProjectId::from_i64(7));
         assert_eq!(calls[0].bearer.as_deref(), Some("pat"));
         assert!(
             connectors_transport.0.lock().expect("lock").is_empty(),

@@ -37,10 +37,11 @@ import { useWorkspaceInfo } from '@/state/workspaceInfo';
 import { runConversationAction, subscribeActionFailures, useConversationOverlay } from '@/sync/appConversationOps';
 import { Button, EmptyState, haptic, ListRow, ListSection, searchBarOptions, SegmentedControl } from '@/ui';
 import { identity } from '@/config/identity';
+import type { ObjectId } from '@/api/ids';
 
 interface DeleteScope {
   workspaceId: string | null;
-  projectId: number | null;
+  projectId: ObjectId | null;
 }
 const sameDeleteScope = (a: DeleteScope, b: DeleteScope) => a.workspaceId === b.workspaceId && a.projectId === b.projectId;
 
@@ -81,7 +82,7 @@ export default function ConversationsScreen() {
   // Fork (client contract 1.11): the whole history into a new chat, opened at once.
   const forkAvailable = speaksContract(workspace?.discovery, 1, 11);
   // The row being forked (busy until the new chat opens); one fork at a time.
-  const [forkingId, setForkingId] = useState<number | null>(null);
+  const [forkingId, setForkingId] = useState<ObjectId | null>(null);
   const overlay = useConversationOverlay(projectId);
   const savedPinned = useSavedPinnedRows(projectId, actionsAvailable);
   const hits = useConversationSearch(projectId, query, localWorkOnly ? 'local_work' : 'chat');

@@ -61,6 +61,11 @@ pub(crate) struct AdoWikiClient {
 }
 
 impl AdoWikiClient {
+    /// The credential this client sends, for redaction only.
+    pub(super) fn credential(&self) -> &str {
+        self.ado.credential_for_redaction()
+    }
+
     pub(crate) fn new(config: AdoToolkitConfig) -> Result<Self, AdoClientError> {
         let (connection, settings) = config.into_parts();
         Ok(Self::with_client(

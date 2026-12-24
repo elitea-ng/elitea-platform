@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -107,9 +108,22 @@ func newEvalRunFixture(t *testing.T) evalRunFixture {
 		`ALTER TABLE p_1.application_versions ADD COLUMN IF NOT EXISTS instructions TEXT`); err != nil {
 		t.Fatalf("widen application_versions: %v", err)
 	}
+	// The run start checks the agent is in the project and the version is its
+	// own (#3455), so the fixture has the agents the tests name (900 and 901), the platform's own application (902)
+	// and a version of agent 900.
+	for _, statement := range []string{
+		`CREATE TABLE IF NOT EXISTS p_1.applications (id INTEGER PRIMARY KEY)`,
+		`ALTER TABLE p_1.application_versions ADD COLUMN IF NOT EXISTS application_id INTEGER`,
+		`ALTER TABLE p_1.applications ADD COLUMN IF NOT EXISTS meta JSONB`,
+		`INSERT INTO p_1.applications (id, meta) VALUES (900, NULL), (901, '{}'), (902, '{"system":"evaluation_code_scorer"}')`,
+	} {
+		if _, err := pool.Exec(ctx, statement); err != nil {
+			t.Fatalf("seed agents: %v", err)
+		}
+	}
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO p_1.application_versions (instructions, llm_settings)
-		VALUES ('be helpful', '{"model_name":"qwen"}'::jsonb)
+		INSERT INTO p_1.application_versions (instructions, llm_settings, application_id)
+		VALUES ('be helpful', '{"model_name":"qwen"}'::jsonb, 900)
 		RETURNING id`).Scan(&fixture.version); err != nil {
 		t.Fatalf("seed version: %v", err)
 	}
@@ -225,6 +239,37 @@ func TestEvalRunStartAcceptsOnlyTheRunAgentsAgentOnlyDimension(t *testing.T) {
 		fixture.dataset, fixture.version, other)
 	if response := callEvalRoute(t, fixture.router, http.MethodPost, "/eval_runs/prompt_lib/1", body); response.Code != http.StatusBadRequest {
 		t.Fatalf("agent 900 started a run with agent 901's dimension: %d %s", response.Code, response.Body.String())
+	}
+}
+
+// #3455: the run start refuses, with a 400 and a named fault, a version that is
+// not the agent's and an agent that is not in the project. The pair is read
+// from the tenant tables, so only the real repository proves it.
+func TestEvalRunStartChecksTheVersionBelongsToTheAgent(t *testing.T) {
+	fixture := newEvalRunFixture(t)
+	dimension := fixture.seedAIDimension(t)
+	start := func(agent int) *httptest.ResponseRecorder {
+		return callEvalRoute(t, fixture.router, http.MethodPost, "/eval_runs/prompt_lib/1", fmt.Sprintf(
+			`{"dataset_id":%q,"application_id":%d,"application_version_id":%d,"dimension_ids":[%q]}`,
+			fixture.dataset, agent, fixture.version, dimension))
+	}
+
+	if response := start(900); response.Code != http.StatusCreated {
+		t.Fatalf("the agent's own version: %d %s", response.Code, response.Body.String())
+	}
+	for agent, code := range map[int]string{
+		901: "evaluation.version_not_of_agent", // in the project, but not this version's agent
+		777: "evaluation.agent_not_in_project", // not in the project
+		902: "evaluation.agent_not_in_project", // the platform's own application
+	} {
+		response := start(agent)
+		if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), code) {
+			t.Fatalf("agent %d: %d %s, want 400 %s", agent, response.Code, response.Body.String(), code)
+		}
+	}
+	var runs int
+	if err := fixture.pool.QueryRow(t.Context(), `SELECT count(*) FROM p_1.eval_runs`).Scan(&runs); err != nil || runs != 1 {
+		t.Fatalf("stored runs = %d, %v; a refused start must store no run", runs, err)
 	}
 }
 

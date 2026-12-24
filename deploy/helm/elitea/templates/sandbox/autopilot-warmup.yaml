@@ -1,0 +1,402 @@
+{{- $w := .Values.sandboxAutopilotWarmup }}
+{{- if eq $w nil }}
+{{- $w = dict }}
+{{- else if not (kindIs "map" $w) }}
+{{- fail (printf "sandboxAutopilotWarmup must be a map, not %s" (kindOf $w)) }}
+{{- end }}
+{{- if and (hasKey $w "enabled") (not (kindIs "bool" $w.enabled)) }}
+{{- fail (printf "sandboxAutopilotWarmup.enabled must be a boolean, not %s" (kindOf $w.enabled)) }}
+{{- end }}
+{{- if $w.enabled }}
+{{- $allowedTop := list "enabled" "replicas" "namespace" "runtimeClassName" "nodeSelector" "tolerations" "imagePullSecrets" "priorityClass" "balloonResources" "secondaryResources" "images" }}
+{{- range $field, $_ := $w }}
+{{- if not (has $field $allowedTop) }}
+{{- fail (printf "sandboxAutopilotWarmup has unknown field %q" $field) }}
+{{- end }}
+{{- end }}
+{{- if not (hasKey $w "replicas") }}{{ fail "sandboxAutopilotWarmup.replicas must be an integer between 1 and 16" }}{{ end }}
+{{- $repRaw := $w.replicas }}
+{{- if not (or (kindIs "int" $repRaw) (kindIs "int64" $repRaw) (kindIs "float64" $repRaw)) }}
+{{- fail (printf "sandboxAutopilotWarmup.replicas must be an integer between 1 and 16, not %s" (kindOf $repRaw)) }}
+{{- end }}
+{{- $repF := float64 $repRaw }}
+{{- if or (lt $repF 1.0) (gt $repF 16.0) (ne $repF (floor $repF)) }}
+{{- fail (printf "sandboxAutopilotWarmup.replicas must be an integer between 1 and 16, got %v" $repRaw) }}
+{{- end }}
+{{- $replicas := int64 $repF }}
+{{- $nsRaw := $w.namespace }}
+{{- if and (ne $nsRaw nil) (not (kindIs "string" $nsRaw)) }}
+{{- fail "sandboxAutopilotWarmup.namespace must be a string" }}
+{{- end }}
+{{- $ns := $nsRaw | default .Release.Namespace }}
+{{- if not (regexMatch "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$" $ns) }}
+{{- fail (printf "sandboxAutopilotWarmup.namespace %q must be a DNS label" $ns) }}
+{{- end }}
+{{- $execNs := toString ((.Values.sandboxKubernetes | default dict).executionNamespace | default "") }}
+{{- $prepNs := toString (((.Values.sandboxKubernetes | default dict).preparation | default dict).namespace | default "") }}
+{{- if or (hasPrefix "kube-" $ns) (eq $ns "default") (and $execNs (eq $ns $execNs)) (and $prepNs (eq $ns $prepNs)) }}
+{{- fail (printf "sandboxAutopilotWarmup.namespace %q must not be default, kube-*, executionNamespace, or preparation.namespace" $ns) }}
+{{- end }}
+{{- $rcRaw := $w.runtimeClassName }}
+{{- if and (ne $rcRaw nil) (not (kindIs "string" $rcRaw)) }}
+{{- fail "sandboxAutopilotWarmup.runtimeClassName must be a string" }}
+{{- end }}
+{{- $rc := $rcRaw | default "" }}
+{{- if not $rc }}
+{{- $rc = toString (((.Values.sandboxKubernetes | default dict).runtimeClass | default dict).name | default "") }}
+{{- end }}
+{{- if not $rc }}
+{{- $rc = "gvisor" }}
+{{- end }}
+{{- if not (and (le (len $rc) 253) (regexMatch "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$" $rc)) }}
+{{- fail (printf "sandboxAutopilotWarmup.runtimeClassName %q must be a DNS subdomain" $rc) }}
+{{- end }}
+{{- $nodeSelector := $w.nodeSelector | default dict }}
+{{- if not (kindIs "map" $nodeSelector) }}
+{{- fail "sandboxAutopilotWarmup.nodeSelector must be a map" }}
+{{- end }}
+{{- if gt (len $nodeSelector) 16 }}
+{{- fail "sandboxAutopilotWarmup.nodeSelector admits at most 16 entries" }}
+{{- end }}
+{{- $labelNameRe := "^[A-Za-z0-9]([A-Za-z0-9._-]{0,61}[A-Za-z0-9])?$" }}
+{{- $labelPrefixRe := "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$" }}
+{{- $labelValRe := "^([A-Za-z0-9]([A-Za-z0-9._-]{0,61}[A-Za-z0-9])?)?$" }}
+{{- range $k, $v := $nodeSelector }}
+{{- if or (not (kindIs "string" $k)) (not $k) }}
+{{- fail "sandboxAutopilotWarmup.nodeSelector keys must be non-empty valid Kubernetes label keys" }}
+{{- end }}
+{{- if contains "/" $k }}
+{{- $parts := splitList "/" $k }}
+{{- if ne (len $parts) 2 }}
+{{- fail (printf "sandboxAutopilotWarmup.nodeSelector key %q must be a valid Kubernetes label key" $k) }}
+{{- end }}
+{{- $prefix := index $parts 0 }}
+{{- $lname := index $parts 1 }}
+{{- if or (not $prefix) (gt (len $prefix) 253) (not (regexMatch $labelPrefixRe $prefix)) (not (regexMatch $labelNameRe $lname)) }}
+{{- fail (printf "sandboxAutopilotWarmup.nodeSelector key %q must be a valid Kubernetes label key" $k) }}
+{{- end }}
+{{- else if not (regexMatch $labelNameRe $k) }}
+{{- fail (printf "sandboxAutopilotWarmup.nodeSelector key %q must be a valid Kubernetes label key" $k) }}
+{{- end }}
+{{- if or (not (kindIs "string" $v)) (not (regexMatch $labelValRe $v)) }}
+{{- fail (printf "sandboxAutopilotWarmup.nodeSelector[%q] must be a valid Kubernetes label value string" $k) }}
+{{- end }}
+{{- end }}
+{{- $tolerationsRaw := $w.tolerations }}
+{{- if and (ne $tolerationsRaw nil) (not (kindIs "slice" $tolerationsRaw)) }}
+{{- fail "sandboxAutopilotWarmup.tolerations must be a list" }}
+{{- end }}
+{{- $tolerations := $tolerationsRaw | default list }}
+{{- if gt (len $tolerations) 16 }}
+{{- fail "sandboxAutopilotWarmup.tolerations admits at most 16 entries" }}
+{{- end }}
+{{- range $tolerations }}
+{{- if not (kindIs "map" .) }}
+{{- fail "sandboxAutopilotWarmup.tolerations entries must be maps with key, operator, value, effect, tolerationSeconds" }}
+{{- end }}
+{{- range $field, $v := . }}
+{{- if not (has $field (list "key" "operator" "value" "effect" "tolerationSeconds")) }}
+{{- fail (printf "sandboxAutopilotWarmup.tolerations entry has unknown field %q (allowed: key, operator, value, effect, tolerationSeconds)" $field) }}
+{{- end }}
+{{- if eq $field "tolerationSeconds" }}
+{{- if not (or (kindIs "int" $v) (kindIs "int64" $v) (kindIs "float64" $v)) }}
+{{- fail (printf "sandboxAutopilotWarmup.tolerations tolerationSeconds must be an integer, not %s" (kindOf $v)) }}
+{{- end }}
+{{- if ne (float64 $v) (floor (float64 $v)) }}
+{{- fail (printf "sandboxAutopilotWarmup.tolerations tolerationSeconds must be an integer, got %v" $v) }}
+{{- end }}
+{{- else if not (kindIs "string" $v) }}
+{{- fail (printf "sandboxAutopilotWarmup.tolerations %s must be a string, not %s (quote values such as \"true\" or \"1\")" $field (kindOf $v)) }}
+{{- end }}
+{{- end }}
+{{- $op := "Equal" }}
+{{- if hasKey . "operator" }}
+{{- if not (has .operator (list "Equal" "Exists")) }}
+{{- fail (printf "sandboxAutopilotWarmup.tolerations operator must be Equal or Exists, not %q" .operator) }}
+{{- end }}
+{{- $op = .operator }}
+{{- end }}
+{{- if hasKey . "effect" }}
+{{- if not (has .effect (list "NoSchedule" "PreferNoSchedule" "NoExecute")) }}
+{{- fail (printf "sandboxAutopilotWarmup.tolerations effect must be NoSchedule, PreferNoSchedule or NoExecute, not %q" .effect) }}
+{{- end }}
+{{- end }}
+{{- if hasKey . "tolerationSeconds" }}
+{{- if ne (get . "effect") "NoExecute" }}
+{{- fail "sandboxAutopilotWarmup.tolerations: tolerationSeconds is only valid with effect NoExecute" }}
+{{- end }}
+{{- $_ := set . "tolerationSeconds" (int64 (get . "tolerationSeconds")) }}
+{{- end }}
+{{- if eq $op "Exists" }}
+{{- if not .key }}
+{{- fail "sandboxAutopilotWarmup.tolerations: operator Exists requires a non-empty key" }}
+{{- end }}
+{{- if .value }}
+{{- fail "sandboxAutopilotWarmup.tolerations: operator Exists must not carry a value" }}
+{{- end }}
+{{- else if not .key }}
+{{- fail "sandboxAutopilotWarmup.tolerations: operator Equal needs a key" }}
+{{- end }}
+{{- end }}
+{{- $pullSecretsRaw := $w.imagePullSecrets }}
+{{- if and (ne $pullSecretsRaw nil) (not (kindIs "slice" $pullSecretsRaw)) }}
+{{- fail "sandboxAutopilotWarmup.imagePullSecrets must be a list" }}
+{{- end }}
+{{- $pullSecrets := $pullSecretsRaw | default list }}
+{{- if gt (len $pullSecrets) 8 }}
+{{- fail "sandboxAutopilotWarmup.imagePullSecrets admits at most 8 entries" }}
+{{- end }}
+{{- $mergedPullSecrets := list }}
+{{- $seenPullSecrets := dict }}
+{{- range $secret := $pullSecrets }}
+{{- if or (not (kindIs "string" $secret)) (not (and (le (len $secret) 253) (regexMatch "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$" $secret))) }}
+{{- fail (printf "sandboxAutopilotWarmup.imagePullSecrets entry %q must be a DNS subdomain (a Secret name)" (toString $secret)) }}
+{{- end }}
+{{- if not (hasKey $seenPullSecrets $secret) }}
+{{- $_ := set $seenPullSecrets $secret true }}
+{{- $mergedPullSecrets = append $mergedPullSecrets $secret }}
+{{- end }}
+{{- end }}
+{{- range (.Values.image.pullSecrets | default list) }}
+{{- $gname := "" }}
+{{- if and (kindIs "map" .) (hasKey . "name") (kindIs "string" .name) }}
+{{- $gname = .name }}
+{{- else if kindIs "string" . }}
+{{- $gname = . }}
+{{- end }}
+{{- if and $gname (not (hasKey $seenPullSecrets $gname)) }}
+{{- $_ := set $seenPullSecrets $gname true }}
+{{- $mergedPullSecrets = append $mergedPullSecrets $gname }}
+{{- end }}
+{{- end }}
+{{- $pc := $w.priorityClass | default dict }}
+{{- if not (kindIs "map" $pc) }}
+{{- fail "sandboxAutopilotWarmup.priorityClass must be a map" }}
+{{- end }}
+{{- range $field, $_ := $pc }}
+{{- if not (has $field (list "create" "name" "value")) }}
+{{- fail (printf "sandboxAutopilotWarmup.priorityClass has unknown field %q (allowed: create, name, value)" $field) }}
+{{- end }}
+{{- end }}
+{{- if or (not (hasKey $pc "create")) (not (kindIs "bool" $pc.create)) }}
+{{- fail "sandboxAutopilotWarmup.priorityClass.create must be a boolean" }}
+{{- end }}
+{{- $pcCreate := $pc.create }}
+{{- $pcNameRaw := $pc.name }}
+{{- if and (ne $pcNameRaw nil) (not (kindIs "string" $pcNameRaw)) }}
+{{- fail "sandboxAutopilotWarmup.priorityClass.name must be a string" }}
+{{- end }}
+{{- $pcName := $pcNameRaw | default "" }}
+{{- if and (not $pcCreate) (not $pcName) }}
+{{- fail "sandboxAutopilotWarmup.priorityClass.name is required when priorityClass.create is false" }}
+{{- end }}
+{{- if not $pcName }}
+{{- $defaultPc := printf "elitea-sandbox-warmup-%s" .Release.Namespace }}
+{{- if gt (len $defaultPc) 63 }}
+{{- $pcName = printf "elitea-sandbox-warmup-%s-%s" (.Release.Namespace | trunc 32 | trimSuffix "-") (.Release.Namespace | sha256sum | trunc 8) }}
+{{- else }}
+{{- $pcName = $defaultPc }}
+{{- end }}
+{{- end }}
+{{- if hasPrefix "system-" $pcName }}
+{{- fail (printf "sandboxAutopilotWarmup.priorityClass.name %q must not use the reserved system- prefix" $pcName) }}
+{{- end }}
+{{- if not (and (le (len $pcName) 253) (regexMatch "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$" $pcName)) }}
+{{- fail (printf "sandboxAutopilotWarmup.priorityClass.name %q must be a DNS subdomain" $pcName) }}
+{{- end }}
+{{- $pcValue := int64 -10 }}
+{{- if or $pcCreate (and (hasKey $pc "value") (ne $pc.value nil)) }}
+{{- $pcValRaw := $pc.value }}
+{{- if or (not (hasKey $pc "value")) (not (or (kindIs "int" $pcValRaw) (kindIs "int64" $pcValRaw) (kindIs "float64" $pcValRaw))) }}
+{{- fail "sandboxAutopilotWarmup.priorityClass.value must be an integer between -1000000 and -1" }}
+{{- end }}
+{{- $pcValF := float64 $pcValRaw }}
+{{- if or (lt $pcValF -1000000.0) (gt $pcValF -1.0) (ne $pcValF (floor $pcValF)) }}
+{{- fail (printf "sandboxAutopilotWarmup.priorityClass.value must be an integer between -1000000 and -1, got %v" $pcValRaw) }}
+{{- end }}
+{{- $pcValue = int64 $pcValF }}
+{{- end }}
+{{- $imagesRaw := $w.images }}
+{{- if or (eq $imagesRaw nil) (not (kindIs "slice" $imagesRaw)) }}
+{{- fail "sandboxAutopilotWarmup.images must be a non-empty list of 1 to 8 pinned runtime images" }}
+{{- end }}
+{{- $images := $imagesRaw }}
+{{- if or (lt (len $images) 1) (gt (len $images) 8) }}
+{{- fail "sandboxAutopilotWarmup.images must contain between 1 and 8 pinned runtime images" }}
+{{- end }}
+{{- $resChecks := list (dict "label" "balloonResources" "res" $w.balloonResources) (dict "label" "secondaryResources" "res" $w.secondaryResources) }}
+{{- $seen := dict }}
+{{- range $idx, $img := $images }}
+{{- if not (kindIs "map" $img) }}
+{{- fail (printf "sandboxAutopilotWarmup.images[%d] must be a map" $idx) }}
+{{- end }}
+{{- range $field, $_ := $img }}
+{{- if not (has $field (list "name" "image" "resources")) }}
+{{- fail (printf "sandboxAutopilotWarmup.images[%d] has unknown field %q (allowed: name, image, resources)" $idx $field) }}
+{{- end }}
+{{- end }}
+{{- if or (not (hasKey $img "name")) (not (kindIs "string" $img.name)) (not (regexMatch "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$" $img.name)) }}
+{{- fail (printf "sandboxAutopilotWarmup.images[%d].name must be a DNS label" $idx) }}
+{{- end }}
+{{- if hasKey $seen $img.name }}
+{{- fail (printf "sandboxAutopilotWarmup.images[%d].name %q must be unique" $idx $img.name) }}
+{{- end }}
+{{- $_ := set $seen $img.name true }}
+{{- if or (not (hasKey $img "image")) (not (kindIs "string" $img.image)) (not (regexMatch "^[^[:space:]@]+@sha256:[a-f0-9]{64}$" $img.image)) }}
+{{- fail (printf "sandboxAutopilotWarmup.images[%d].image must use a registry SHA-256 digest" $idx) }}
+{{- end }}
+{{- if and (hasKey $img "resources") (ne $img.resources nil) }}
+{{- $resChecks = append $resChecks (dict "label" (printf "images[%d].resources" $idx) "res" $img.resources) }}
+{{- end }}
+{{- end }}
+{{- range $chk := $resChecks }}
+{{- $res := $chk.res }}
+{{- if or (eq $res nil) (not (kindIs "map" $res)) }}
+{{- fail (printf "sandboxAutopilotWarmup.%s must be a map with cpu and memory" $chk.label) }}
+{{- end }}
+{{- range $field, $_ := $res }}
+{{- if not (has $field (list "cpu" "memory")) }}
+{{- fail (printf "sandboxAutopilotWarmup.%s has unknown field %q (allowed: cpu, memory)" $chk.label $field) }}
+{{- end }}
+{{- end }}
+{{- $cpu := get $res "cpu" }}
+{{- if or (not (hasKey $res "cpu")) (not (kindIs "string" $cpu)) }}
+{{- fail (printf "sandboxAutopilotWarmup.%s.cpu must be a valid CPU quantity string between 50m and 64" $chk.label) }}
+{{- end }}
+{{- $cpuMilli := int64 0 }}
+{{- if regexMatch "^[1-9][0-9]{0,4}m$" $cpu }}
+{{- $cpuMilli = int64 (trimSuffix "m" $cpu | atoi) }}
+{{- else if regexMatch "^(0|[1-9][0-9]?)(\\.[0-9]{1,3})?$" $cpu }}
+{{- $cparts := splitList "." $cpu }}
+{{- $cpuMilli = mul (int64 (index $cparts 0 | atoi)) 1000 }}
+{{- if eq (len $cparts) 2 }}
+{{- $frac := index $cparts 1 }}
+{{- if eq (len $frac) 1 }}{{ $frac = printf "%s00" $frac }}{{- else if eq (len $frac) 2 }}{{ $frac = printf "%s0" $frac }}{{- end }}
+{{- $cpuMilli = add $cpuMilli (int64 ($frac | atoi)) }}
+{{- end }}
+{{- else }}
+{{- fail (printf "sandboxAutopilotWarmup.%s.cpu %q must be cores (<= 3 decimals) or millicores between 50m and 64" $chk.label $cpu) }}
+{{- end }}
+{{- if or (lt $cpuMilli (int64 50)) (gt $cpuMilli (int64 64000)) }}
+{{- fail (printf "sandboxAutopilotWarmup.%s.cpu %q must be between 50m and 64" $chk.label $cpu) }}
+{{- end }}
+{{- $mem := get $res "memory" }}
+{{- if or (not (hasKey $res "memory")) (not (kindIs "string" $mem)) }}
+{{- fail (printf "sandboxAutopilotWarmup.%s.memory must be a valid memory quantity string between 52Mi and 256Gi" $chk.label) }}
+{{- end }}
+{{- if not (regexMatch "^([0-9]{1,12})(\\.[0-9]{1,3})?(k|M|G|T|Ki|Mi|Gi|Ti)?$" $mem) }}
+{{- fail (printf "sandboxAutopilotWarmup.%s.memory %q must be a memory quantity such as 512Mi, 1.5Gi or 512M, between 52Mi and 256Gi" $chk.label $mem) }}
+{{- end }}
+{{- $memNumStr := regexFind "^[0-9.]+" $mem }}
+{{- $memUnit := trimPrefix $memNumStr $mem }}
+{{- $memFactors := dict "" 1.0 "k" 1000.0 "M" 1000000.0 "G" 1000000000.0 "T" 1000000000000.0 "Ki" 1024.0 "Mi" 1048576.0 "Gi" 1073741824.0 "Ti" 1099511627776.0 }}
+{{- $memBytes := mulf (float64 $memNumStr) (get $memFactors $memUnit) }}
+{{- if or (lt $memBytes 54525952.0) (gt $memBytes 274877906944.0) }}
+{{- fail (printf "sandboxAutopilotWarmup.%s.memory %q must be between 52Mi and 256Gi" $chk.label $mem) }}
+{{- end }}
+{{- end }}
+{{- if $pcCreate }}
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: {{ $pcName | quote }}
+  labels:
+    {{- include "elitea.labels" . | nindent 4 }}
+    app.kubernetes.io/component: sandbox-autopilot-warmup
+value: {{ printf "%d" $pcValue }}
+globalDefault: false
+preemptionPolicy: Never
+description: "Preemptible warm gVisor node balloon and sandbox image pre-pull workload."
+---
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: elitea-sandbox-autopilot-warmup
+  namespace: {{ $ns | quote }}
+  labels:
+    {{- include "elitea.labels" . | nindent 4 }}
+    app.kubernetes.io/component: sandbox-autopilot-warmup
+spec:
+  replicas: {{ printf "%d" $replicas }}
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: sandbox-autopilot-warmup
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: sandbox-autopilot-warmup
+        app.kubernetes.io/instance: {{ .Release.Name }}
+    spec:
+      runtimeClassName: {{ $rc | quote }}
+      priorityClassName: {{ $pcName | quote }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      hostNetwork: false
+      hostPID: false
+      hostIPC: false
+      terminationGracePeriodSeconds: 1
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      {{- with $mergedPullSecrets }}
+      imagePullSecrets:
+        {{- range . }}
+        - name: {{ . | quote }}
+        {{- end }}
+      {{- end }}
+      {{- with $nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        {{- range $idx, $img := $images }}
+        {{- $res := ternary $w.balloonResources $w.secondaryResources (eq $idx 0) }}
+        {{- if and (hasKey $img "resources") (ne $img.resources nil) }}
+        {{- $res = $img.resources }}
+        {{- end }}
+        - name: {{ $img.name }}
+          image: {{ $img.image | quote }}
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sleep", "infinity"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: {{ $res.cpu | quote }}
+              memory: {{ $res.memory | quote }}
+            limits:
+              cpu: {{ $res.cpu | quote }}
+              memory: {{ $res.memory | quote }}
+        {{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: elitea-sandbox-autopilot-warmup
+  namespace: {{ $ns | quote }}
+  labels:
+    {{- include "elitea.labels" . | nindent 4 }}
+    app.kubernetes.io/component: sandbox-autopilot-warmup
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: sandbox-autopilot-warmup
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  policyTypes: ["Ingress", "Egress"]
+  ingress: []
+  egress: []
+{{- end }}

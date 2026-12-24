@@ -201,6 +201,21 @@ interface AdminVisualRoute {
   readonly light?: boolean;
   /** Regions of this page only that move between two runs of the same code. */
   readonly mask?: (page: Page) => Locator[];
+  /** Runs before the page opens, to fix data that moves between two runs of the same code. */
+  readonly prepare?: (page: Page) => Promise<void>;
+}
+
+/**
+ * Answers the background jobs with an empty list. The stack polls Inventory
+ * sources every minute, so the real list holds one more job, with a new id and
+ * time, for each minute the stack has run. The populated table is covered by
+ * `journeys/admin/admin.tasks.spec.ts`.
+ */
+async function serveNoBackgroundJobs(page: Page): Promise<void> {
+  await page.route(
+    (url) => url.pathname.endsWith('/admin/background_jobs/administration'),
+    (route) => route.fulfill({ json: { rows: [], total: 0, truncated: false } }),
+  );
 }
 
 function routeMask(page: Page, route: AdminVisualRoute): Locator[] {
@@ -342,17 +357,16 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     path: '/admin/app/tasks',
     // The row COUNT, not the table and not the empty text.
     //
-    // This stack runs no background jobs, so the union is empty and the table
-    // is not mounted at all — there is nothing with a table role to wait for.
+    // The list is served empty (`serveNoBackgroundJobs`), so the table is not
+    // mounted at all — there is nothing with a table role to wait for.
     // The empty text would be wrong for the opposite reason: it renders only
     // once the query has resolved, but so does `Jobs: 0`, and the count is the
     // one element present in BOTH the empty and the populated screen, so this
-    // landmark keeps working the day the stack does run a job.
+    // landmark also works with jobs in the list.
     //
-    // No mask: every value on the empty screen is a constant. A populated one
-    // would need `Started`/`Finished` masked, and this note is here so that
-    // fact is not rediscovered.
+    // No mask: every value on the empty screen is a constant.
     // Measured: loaded YES, stalled no.
+    prepare: serveNoBackgroundJobs,
     landmark: (page) => page.getByTestId('admin-tasks-count'),
   },
   {
@@ -661,6 +675,7 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
 
 for (const route of ADMIN_ROUTES) {
   test(`@visual ${route.name}`, async ({ page }) => {
+    await route.prepare?.(page);
     await page.goto(BASE_URL + route.path, { waitUntil: 'domcontentloaded' });
     await adminShellSettled(page);
     await expect(route.landmark(page).first()).toBeVisible({ timeout: 20_000 });
@@ -793,7 +808,7 @@ test('@visual admin-command-palette', async ({ page }) => {
   await expect(dialog).toBeVisible({ timeout: 10_000 });
   await dialog.getByTestId('admin-palette-input').fill('audit');
   await expect(dialog.getByTestId('admin-palette-results').getByRole('button', { name: /Access history/ })).toBeVisible();
-  await expect(dialog.getByTestId('admin-palette-status')).toHaveText('', { timeout: 15_000 });
+  await expect(dialog.getByTestId('admin-palette-status')).toHaveText(/^\d+ results?$/, { timeout: 15_000 });
   await shootAdmin(page, 'admin-command-palette');
 });
 
@@ -1379,7 +1394,7 @@ const PERSONA_HOMES = [
   { role: 'super_admin', shot: 'admin-home-global-admin', firstArea: 'people_access', navLabel: 'Schedules and tasks' },
   { role: 'admin', shot: 'admin-home-platform-admin', firstArea: 'people_access', navLabel: 'Schedules and tasks' },
   { role: 'llm_manager', shot: 'admin-home-llm-manager', firstArea: 'projects', navLabel: 'Tool prices' },
-  { role: 'project_administrator', shot: 'admin-home-project-administrator', firstArea: 'people_access', navLabel: 'Access requests' },
+  { role: 'project_administrator', shot: 'admin-home-project-administrator', firstArea: 'people_access', navLabel: 'App and project requests' },
   { role: 'security_auditor', shot: 'admin-home-security-auditor', firstArea: 'people_access', navLabel: 'Audit' },
 ] as const;
 

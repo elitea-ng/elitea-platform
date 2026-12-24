@@ -7,9 +7,11 @@ import (
 	"io"
 	"log/slog"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
@@ -364,6 +366,24 @@ func TestStartGateWithAnUnrunnableSuiteFailsAtOnce(t *testing.T) {
 	result, _ = gate.Result(context.Background(), 1, id)
 	if result.State != StateFailed || result.Failures[0].Code != FailureSuiteNotRunnable {
 		t.Fatalf("refused start: %s %+v", result.State, result.Failures)
+	}
+}
+
+// #3455: the run start refuses a version that is not the agent's with a named
+// fault; the gate fails the suite with that sentence and not with a store error.
+func TestStartGateFailsWhenTheRunStartNamesAForeignVersion(t *testing.T) {
+	gate, store, _, starter := newTestGate(t)
+	store.suites = []SuiteConfig{{ApplicationID: 3, DatasetID: 4, Criteria: []Criterion{threshold("1", 50)}}}
+	starter.refuse = faults.New(faults.EvaluationVersionNotOfAgent, nil)
+
+	id, err := gate.StartGate(context.Background(), 1, 3, 30, nil)
+	if err != nil {
+		t.Fatalf("a refused start is a failed gate, not an error: %v", err)
+	}
+	result, _ := gate.Result(context.Background(), 1, id)
+	if result.State != StateFailed || len(result.Failures) != 1 || result.Failures[0].Code != FailureSuiteNotRunnable ||
+		!strings.Contains(result.Failures[0].Message, faults.EvaluationVersionNotOfAgent.Sentence()) {
+		t.Fatalf("result = %s %+v", result.State, result.Failures)
 	}
 }
 

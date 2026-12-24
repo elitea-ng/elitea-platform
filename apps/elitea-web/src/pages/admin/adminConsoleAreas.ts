@@ -150,7 +150,7 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
     ),
     item('scim', 'people_access', '/scim', t('pages.admin.nav.scim', 'SCIM'), SyncAltOutlinedIcon),
     item('projects', 'projects', '/projects', t('pages.admin.nav.projects', 'Projects'), FolderOutlinedIcon),
-    item('app-requests', 'projects', '/app-requests', t('pages.admin.nav.accessRequests', 'Access requests'), AssignmentOutlinedIcon),
+    item('app-requests', 'projects', '/app-requests', t('pages.admin.nav.accessRequests', 'App and project requests'), AssignmentOutlinedIcon),
     // The seven of decision 6 (R3.5a, issue 2535). Status is a tab of Usage,
     // Budget alerts a tab of Budgets and alerts (`./AdminItemTabs.tsx`).
     item(
@@ -174,7 +174,7 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
       alsoOn: ['/models/status'],
     }),
     item('logs', 'models_spend', '/models/logs', t('pages.admin.console.item.logs', 'Logs'), ReceiptLongOutlinedIcon),
-    item('llm-governance', 'models_spend', '/governance', t('pages.admin.nav.governance', 'LLM Governance'), PolicyOutlinedIcon),
+    item('llm-governance', 'models_spend', '/governance', t('pages.admin.nav.governance', 'Model limits and rules'), PolicyOutlinedIcon),
     item(
       'budgets-alerts',
       'models_spend',
@@ -210,7 +210,7 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
       'credential-inventory',
       'agents_governance',
       '/credential-inventory',
-      t('pages.admin.console.item.credentials', 'Credentials'),
+      t('pages.admin.console.item.credentials', 'Agent credentials'),
       KeyOutlinedIcon,
       {
         alsoOn: ['/permission-trimming'],
@@ -224,7 +224,7 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
       'agent-policies',
       'agents_governance',
       '/agent-policies',
-      t('pages.admin.nav.agentPolicies', 'Agent policies'),
+      t('pages.admin.nav.agentPolicies', 'Agent rules'),
       RuleOutlinedIcon,
     ),
     // Security, the auditor's home (R3.12, issue 2543). The Overview, Signals,

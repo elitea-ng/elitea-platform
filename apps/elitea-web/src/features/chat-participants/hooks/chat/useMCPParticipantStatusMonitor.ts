@@ -10,10 +10,11 @@
 import { useCallback, useEffect } from 'react';
 
 import { useSocketClient } from '@/shared/api/socket/client';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** Shape of the `mcp_status` socket event payload (shared/api/socket/events.ts:620). */
 interface McpStatusPayload {
-  project_id?: string | number;
+  project_id?: ProjectId;
   connected?: boolean;
   type?: string;
 }

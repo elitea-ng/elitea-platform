@@ -44,6 +44,7 @@ import { create } from 'zustand';
 
 import { likeApplication, likeEntity, unlikeApplication, unlikeEntity } from '@/shared/api/generated/social/social';
 import { EliteaApiError } from '@/shared/api/generated/mutator';
+import { wireId, hasId } from '@elitea/client-core/ids';
 
 /* ── Store ──────────────────────────────────────────────────────────── */
 
@@ -141,11 +142,11 @@ export function useCardLike({
     // Optimistic update — reverted below if the server call fails.
     useLikeStore.getState().setEntry(storeKey, { liked: newLiked, count: newCount, baseLiked: initialLiked, baseCount: initialCount });
 
-    const numericApplicationId = Number(applicationId);
+    const numericApplicationId = wireId(applicationId);
     try {
-      if (!Number.isFinite(numericApplicationId)) {
+      if (!hasId(applicationId)) {
         throw new TypeError(
-          `useCardLike: applicationId "${applicationId}" is not numeric — /social/like/prompt_lib requires a numeric path segment`,
+          `useCardLike: applicationId "${String(applicationId)}" is not an id — /social/like/prompt_lib requires a numeric path segment`,
         );
       }
       if (entityType === 'skill') {

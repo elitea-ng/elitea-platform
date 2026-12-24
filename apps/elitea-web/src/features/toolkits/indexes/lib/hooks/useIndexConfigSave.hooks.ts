@@ -5,6 +5,7 @@ import { t } from '@/shared/i18n';
 import { useSaveIndexConfigurationMutation } from '../../api/indexesApi';
 import { useIndexesStore } from '../../model/indexesStore';
 import { isIndexConfigDirty, pickIndexConfigValues } from '../helpers/indexConfigDirty';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /**
  * The Indexes tab's "Save" / "Save & Reindex" behaviour (ELITEA-2880 …
@@ -33,7 +34,7 @@ import { isIndexConfigDirty, pickIndexConfigValues } from '../helpers/indexConfi
  */
 
 export interface IndexConfigSaveParams {
-  readonly projectId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
   readonly toolkitId: string;
   /** The index's `metadata.collection`. Empty for an index that does not exist yet. */
   readonly indexName: string;

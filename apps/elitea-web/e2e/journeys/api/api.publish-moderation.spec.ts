@@ -549,8 +549,8 @@ test('the dashboard lists a published agent with its versions, and counts the pr
     expect(versions.map((version) => String(version['version_id']))).toEqual([
       String(published['public_version_id']),
     ]);
-    expect(versions[0]['version_name']).toBe(release);
-    expect(versions[0]['published_at']).toBeTruthy();
+    expect(versions[0]?.['version_name']).toBe(release);
+    expect(versions[0]?.['published_at']).toBeTruthy();
     expect(entry['total_published_versions']).toBe(1);
 
     // The project counter is measured from the Marketplace (ADR-0051 M5): a

@@ -21,6 +21,7 @@ import { t } from '@/shared/i18n';
 import { usePublicProjectId } from '@/shared/lib/hooks/usePublicProjectId';
 
 import { isApplicationParticipant } from './useChatBoxSend.helpers';
+import type { ChatId, ProjectId } from '@elitea/client-core/ids';
 
 interface ParticipantRow {
   readonly id?: string | number;
@@ -75,8 +76,8 @@ function otherEntitySettings(row: ParticipantRow): Record<string, unknown> {
 }
 
 export function usePublicAgentModel(params: {
-  readonly projectId: string | number | undefined;
-  readonly conversationId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
+  readonly conversationId: ChatId | undefined;
   readonly target: unknown;
   /** The target's fetched `version_details` (its own model), or undefined. */
   readonly versionDetails: unknown;

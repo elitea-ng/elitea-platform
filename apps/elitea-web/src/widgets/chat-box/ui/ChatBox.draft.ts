@@ -1,4 +1,5 @@
 import { carryDraft, rememberDraftAlias } from '@/shared/lib/composerDrafts';
+import type { ChatId, ProjectId } from '@elitea/client-core/ids';
 
 /**
  * What the chat composer's unsent text belongs to (`NewChatInput`'s
@@ -12,8 +13,8 @@ import { carryDraft, rememberDraftAlias } from '@/shared/lib/composerDrafts';
  * "new" test chat would otherwise share the chat page's "new" draft.
  */
 export function chatDraftKey(params: {
-  readonly projectId: string | number | undefined;
-  readonly conversationId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
+  readonly conversationId: ChatId | undefined;
   /**
    * The conversation the page is opening (its URL's id). It wins over the
    * loaded `conversationId`: while the conversation loads that one is not
@@ -21,7 +22,7 @@ export function chatDraftKey(params: {
    * "a new chat" and then flip to the conversation's own, and text typed in
    * between was discarded by the flip. The URL's id never flips.
    */
-  readonly pendingConversationId?: string | number | undefined;
+  readonly pendingConversationId?: ChatId | undefined;
   readonly scratch: readonly unknown[];
 }): string | undefined {
   if (params.scratch.some(Boolean) || params.projectId === undefined) return undefined;
@@ -35,8 +36,8 @@ export function chatDraftKey(params: {
  * one the draft is kept under.
  */
 export function rememberConversationDraftIds(params: {
-  readonly projectId: string | number | undefined;
-  readonly conversationId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
+  readonly conversationId: ChatId | undefined;
   readonly conversationUuid: string | undefined;
   readonly scratch: readonly unknown[];
 }): void {
@@ -55,7 +56,7 @@ type Created = { readonly id?: string | number; readonly uuid?: string };
  */
 export function withDraftCarry<C extends Created>(
   onCreated: ((conversation: C) => void) | undefined,
-  params: { readonly projectId: string | number | undefined; readonly scratch: readonly unknown[]; readonly text: () => string },
+  params: { readonly projectId: ProjectId | undefined; readonly scratch: readonly unknown[]; readonly text: () => string },
 ): (conversation: C) => void {
   return (conversation) => {
     const to = conversation.id === undefined ? undefined : chatDraftKey({ projectId: params.projectId, conversationId: conversation.id, scratch: params.scratch });

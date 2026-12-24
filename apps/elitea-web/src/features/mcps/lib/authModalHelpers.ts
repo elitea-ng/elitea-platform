@@ -13,6 +13,7 @@ import type { StartMcpAuthFlowOptions } from './oauthFlow';
 import { removeSavedCredentials, setSavedCredentials } from './storage';
 import type { McpAuthMetadata, McpProvidedSettings, OAuthServerMetadata } from './types';
 import { openAuthPopup } from './window';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** TS's built-in `Array.isArray` type guard narrows to `any[]` (a `lib.es5.d.ts` imprecision, not this project's doing) — this local guard narrows to the concrete `readonly string[]` the modal actually needs. */
 export function isStringArray(value: unknown): value is readonly string[] {
@@ -116,7 +117,7 @@ export interface BuildStartFlowOptionsParams {
   authWindow: Window;
   credentials: { clientId: string; clientSecret: string };
   scope: string;
-  flowContext: { authorizationReferenceOnly?: boolean | undefined; toolkitId: string | undefined; toolkitType: string | undefined; projectId: string | number | undefined; serverUrl?: string | undefined };
+  flowContext: { authorizationReferenceOnly?: boolean | undefined; toolkitId: string | undefined; toolkitType: string | undefined; projectId: ProjectId | undefined; serverUrl?: string | undefined };
   isPrebuildMcp: boolean;
 }
 

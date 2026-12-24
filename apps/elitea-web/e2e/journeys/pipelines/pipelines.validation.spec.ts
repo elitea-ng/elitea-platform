@@ -328,9 +328,12 @@ test('J16: active interrupt controls roundtrip the exact stored node lists', asy
   const { before, after } = await openInterruptSwitches(page, 'LLM_1');
   await expect(before).toBeEnabled();
   await expect(after).toBeEnabled();
-  await before.check();
-  await after.check();
+  // `check()` reads the state right after the click, but a switch shows the
+  // stored graph, which WebKit can paint one frame later. The click and the
+  // state it must reach are two steps; a lost click still fails here.
+  await before.click();
   await expect(before).toBeChecked();
+  await after.click();
   await expect(after).toBeChecked();
   await saveAndAwaitPersist(page);
   const storedInstructions = await readStoredInstructions(page, id);
@@ -340,8 +343,10 @@ test('J16: active interrupt controls roundtrip the exact stored node lists', asy
   expect(stored['interrupt_after']).toEqual(['LLM_1']);
 
   const reopened = await openInterruptSwitches(page, 'LLM_1');
-  await reopened.before.uncheck();
-  await reopened.after.uncheck();
+  await reopened.before.click();
+  await expect(reopened.before).not.toBeChecked();
+  await reopened.after.click();
+  await expect(reopened.after).not.toBeChecked();
   await saveAndAwaitPersist(page);
   const cleared = parseStoredDocument(await readStoredInstructions(page, id));
   expect(cleared['interrupt_before'] ?? []).toEqual([]);

@@ -17,6 +17,7 @@
  * "not filled" must not read as "disconnected".
  */
 import { createContext, type ComponentType, type ReactNode } from 'react';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** The MCP toolkit row, as every screen that uses one already holds it. */
 export interface McpConnectionTarget {
@@ -41,7 +42,7 @@ export interface McpConnectionState {
 
 export interface McpConnectionProps {
   readonly mcp: McpConnectionTarget;
-  readonly projectId?: string | number | undefined;
+  readonly projectId?: ProjectId | undefined;
   /** `link`: inline text, for a sentence ("… Reconnect it to use. Log in."). Default: a button. */
   readonly variant?: 'button' | 'link' | undefined;
   readonly children: (state: McpConnectionState) => ReactNode;

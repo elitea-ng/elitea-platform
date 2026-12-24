@@ -18,7 +18,6 @@ package credentialchange
 import (
 	"context"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strings"
 
@@ -27,6 +26,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/natsconn"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // Notifier announces credential changes. Every method is called after the
@@ -106,20 +106,20 @@ func (p *Publisher) RowChanged(ctx context.Context, ownerProjectID objectids.Pro
 	if configurationID == "" {
 		// A row without an id names nothing: announce its owner's vault
 		// scope instead, which drops every row of that owner.
-		p.publish(ctx, natsconn.CredentialChange{OwnerProjectID: ownerProjectID.Int64()})
+		p.publish(ctx, natsconn.CredentialChange{OwnerProjectID: ownerProjectID})
 		return
 	}
-	p.publish(ctx, natsconn.CredentialChange{OwnerProjectID: ownerProjectID.Int64(), ConfigurationID: configurationID})
+	p.publish(ctx, natsconn.CredentialChange{OwnerProjectID: ownerProjectID, ConfigurationID: configurationID})
 }
 
 // VaultChanged implements Notifier.
 func (p *Publisher) VaultChanged(ctx context.Context, ownerProjectID objectids.ProjectID) {
-	p.publish(ctx, natsconn.CredentialChange{OwnerProjectID: ownerProjectID.Int64()})
+	p.publish(ctx, natsconn.CredentialChange{OwnerProjectID: ownerProjectID})
 }
 
 // ModelsChanged implements Notifier.
 func (p *Publisher) ModelsChanged(ctx context.Context, ownerProjectID objectids.ProjectID) {
-	p.publish(ctx, natsconn.CredentialChange{OwnerProjectID: ownerProjectID.Int64(), Models: true})
+	p.publish(ctx, natsconn.CredentialChange{OwnerProjectID: ownerProjectID, Models: true})
 }
 
 func (p *Publisher) publish(ctx context.Context, change natsconn.CredentialChange) {

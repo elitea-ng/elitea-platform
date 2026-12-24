@@ -18,6 +18,7 @@
  * `triggerProactiveRefresh` uses, not modelled as a general `Toolkit`.
  */
 import { eliteaFetch } from '@/shared/api/generated/mutator';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 export interface ToolkitOAuthSettings {
   client_id?: string;
@@ -36,7 +37,7 @@ interface ToolkitDetailsResponse {
  * baseline treats this as a best-effort fallback (`mcpAuthFlow.helpers.js:39-41`'s
  * empty `catch`), not a hard dependency.
  */
-export async function getToolkitOAuthSettings(projectId: string | number, toolkitId: string): Promise<ToolkitOAuthSettings | null> {
+export async function getToolkitOAuthSettings(projectId: ProjectId, toolkitId: string): Promise<ToolkitOAuthSettings | null> {
   try {
     // `eliteaFetch<T>` resolves to the enveloped `{data: T, status, headers}`
     // shape (see `mcpOAuthClient.ts`'s header for the same note).

@@ -15,6 +15,7 @@ import { lifecycleErrorMessage } from '../model/useEntityLifecycle';
 import { ChangeRequestActions } from './ChangeRequestActions';
 import { ChangeRequestGate } from './ChangeRequestGate';
 import { changeRequestKindLabel, changeRequestStateLabel, formatUser, formatWhen } from './governanceLabels';
+import type { AgentId } from '@elitea/client-core/ids';
 
 /**
  * One change request: what it proposes, its release gate, who approved it and
@@ -23,7 +24,7 @@ import { changeRequestKindLabel, changeRequestStateLabel, formatUser, formatWhen
  */
 export interface ChangeRequestDetailProps {
   readonly projectId: string;
-  readonly applicationId: number;
+  readonly applicationId: AgentId;
   readonly changeRequestId: number;
 }
 

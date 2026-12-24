@@ -23,14 +23,15 @@ import { unwrapBody } from '@/shared/api/unwrap';
 import { t } from '@/shared/i18n';
 import { invocationIdFrom } from '@/entities/provider-run';
 import type { ChatInvocationPoll, ChatInvokeInput } from '@/features/wiki-chat';
+import { wireId, type ProjectId, type ToolkitId } from '@elitea/client-core/ids';
 
 /** elitea-main's refusal of a tool-level model outside the catalogue (providerhost/material). */
 const MODEL_REFUSAL = /^model not available/i;
 
 /** What the drawer knows about the toolkit it is asking. */
 export interface WikiChatTarget {
-  readonly projectId: number;
-  readonly toolkitId: number;
+  readonly projectId: ProjectId;
+  readonly toolkitId: ToolkitId;
   readonly toolkitName: string;
   readonly toolkitType: string;
   readonly settings: Readonly<Record<string, unknown>>;
@@ -166,7 +167,7 @@ export async function startWikiChat(
   let response: unknown;
   try {
     response = await invokeDeepWikiTool(
-      target.projectId,
+      wireId(target.projectId),
       target.toolkitName,
       input.toolName,
       buildInvokeRequest(target, input),
@@ -193,7 +194,7 @@ export async function startWikiChat(
 
 /** Stop one running invocation (the composer's Stop, issue 3990). */
 export async function cancelWikiChat(target: WikiChatTarget, toolName: string, invocationId: string): Promise<void> {
-  await cancelDeepWikiInvocation(target.projectId, target.toolkitName, toolName, invocationId);
+  await cancelDeepWikiInvocation(wireId(target.projectId), target.toolkitName, toolName, invocationId);
 }
 
 /** Poll one invocation. */
@@ -203,7 +204,7 @@ export async function pollWikiChat(
   invocationId: string,
 ): Promise<ChatInvocationPoll | undefined> {
   const response = await getDeepWikiInvocation(
-    target.projectId,
+    wireId(target.projectId),
     target.toolkitName,
     toolName,
     invocationId,

@@ -40,6 +40,7 @@ import { unwrapBody } from "@/shared/api/unwrap";
 import { reasonFields, reasonHeaders, type AdminReason } from "../adminDangerousAction";
 
 import { keepWhilePaging } from "./keepWhilePaging";
+import { hasId, type ProjectId } from '@elitea/client-core/ids';
 
 /** A binding is a deployment fact; there is no project-scoped view of it. */
 const ADMIN_MODE = "administration";
@@ -92,7 +93,7 @@ export interface AdminScimGroupBinding {
    * change of an administration binding that does not.
    */
   readonly mode?: "project" | "administration";
-  readonly project_id: number;
+  readonly project_id: ProjectId;
   readonly project_name?: string;
   readonly role_name: string;
   readonly members: readonly AdminScimGroupMember[];
@@ -109,7 +110,7 @@ export interface AdminScimGroupBindingDraft {
   readonly displayName: string;
   readonly mode: AdminScimGroupBindingMode;
   /** The project of a project binding; 0 for an administration binding. */
-  readonly projectId: number;
+  readonly projectId: ProjectId;
   readonly roleName: string;
 }
 
@@ -141,7 +142,7 @@ const adminScimGroupBindingKeys = {
   all: ["admin", "scimGroupBindings"] as const,
   list: (offset: number) =>
     ["admin", "scimGroupBindings", "list", { offset }] as const,
-  projectRoles: (projectId: number) =>
+  projectRoles: (projectId: ProjectId) =>
     ["admin", "scimGroupBindings", "projectRoles", projectId] as const,
   administrationRoles: ["admin", "scimGroupBindings", "administrationRoles"] as const,
 };
@@ -206,11 +207,11 @@ export function useAdminScimGroupBindings(
  * zero on its way to asking about a real one.
  */
 export function useAdminScimGroupProjectRoles(
-  projectId: number,
+  projectId: ProjectId,
 ): UseQueryResult<readonly string[], Error> {
   return useQuery({
     queryKey: adminScimGroupBindingKeys.projectRoles(projectId),
-    enabled: Number.isInteger(projectId) && projectId > 0,
+    enabled: hasId(projectId),
     queryFn: async (): Promise<readonly string[]> => {
       const body = unwrapBody(
         await eliteaFetch<unknown>(

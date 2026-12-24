@@ -233,7 +233,7 @@ Six names are not a narrower part of an existing permission. `projects.settings.
 - `runtime.plugins` became `platform.config.view` and `.manage`, `platform.email.manage`, `platform.maintenance.manage`, `platform.operations.view` and `.manage`, `mcp.catalogue.manage`, `identity.sso.view` and `.settings.manage`, `entitlements.export.manage`, `agents.governance.view` and `.manage`, and `llm.policy.view`, `.manage` and `llm.guardrails.manage`.
 - `configuration.governance` became the `llm.*` names for the gateway (`llm.catalogue.view` and `.manage`, `llm.policy.view` and `.manage`, `llm.guardrails.manage`, `llm.usage.view`, `llm.alerts.manage`) and `agents.governance.view` and `.manage` for the agent registry, the delegation review, the worker egress hosts and the agent governance Configuration sections.
 
-A role that held only one of the names now holds the whole set of that name, which can be wider than what it used: narrow it on the **Roles** tab. The egress and MCP allowlists and the credential policy of LLM Governance take `agents.governance.manage` beside the route's own permission.
+A role that held only one of the names now holds the whole set of that name, which can be wider than what it used: narrow it on the **Roles** tab. The egress and MCP allowlists and the credential policy of Model limits and rules take `agents.governance.manage` beside the route's own permission.
 
 A save that names either name is refused with `400` and the code `permission_deprecated`, for every caller, in the Roles matrix and in the personal and team project matrix (`/admin/user_project_permissions`). Grant the narrow permission instead.
 

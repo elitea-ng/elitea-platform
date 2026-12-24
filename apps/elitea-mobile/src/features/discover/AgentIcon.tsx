@@ -8,6 +8,7 @@ import { useDesign } from '@/design/DesignProvider';
 import { monogramStyle, Text } from '@/ui';
 import { fetchPublicAgentIcon } from '@/features/discover/agentIconData';
 import { useSession } from '@/state/session';
+import type { ObjectId } from '@/api/ids';
 
 /** The first letter of the first two words: "Elitea Travel Planner" → "ET". */
 export function monogramOf(name: string): string {
@@ -37,7 +38,7 @@ export function AgentIcon({
   name: string;
   iconPath: string | null;
   /** The active project the catalogue is read under. */
-  projectId: number | null;
+  projectId: ObjectId | null;
   size?: number;
   /** Injectable for tests. */
   fetchIcon?: (uri: string) => Promise<string | null>;

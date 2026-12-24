@@ -1,3 +1,4 @@
+import type { ProjectId } from '@elitea/client-core/ids';
 /**
  * The web push service worker (ADR-0045 decision 6, U3 contract §4).
  *
@@ -31,7 +32,7 @@ interface PushPayload {
   readonly severity?: string;
   readonly link?: string;
   readonly notification_id?: string | number;
-  readonly project_id?: string | number;
+  readonly project_id?: ProjectId;
   readonly conversation_uuid?: string;
   readonly outcome?: string;
 }

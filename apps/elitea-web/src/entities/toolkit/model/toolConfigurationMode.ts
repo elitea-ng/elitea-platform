@@ -1,3 +1,4 @@
+import type { ProjectId } from '@elitea/client-core/ids';
 /**
  * Pure mode logic extracted from
  * `apps/elitea-ui/src/pages/Applications/Components/Tools/
@@ -62,7 +63,7 @@ export function configurationDoesNotMatchAnything(
 
 /** The subset of a listed configuration's shape `matchConfigurationForTitle` needs. */
 export interface ConfigurationRecord {
-  readonly project_id?: string | number;
+  readonly project_id?: ProjectId;
   readonly settings?: { readonly title?: string };
 }
 
@@ -82,7 +83,7 @@ export type ConfigurationMatch =
 export function matchConfigurationForTitle(
   configurations: readonly ConfigurationRecord[],
   title: string | undefined,
-  personalProjectId: string | number | undefined,
+  personalProjectId: ProjectId | undefined,
   isPersonal: boolean | null | undefined,
 ): ConfigurationMatch {
   if (!title) return { kind: 'manual' };
