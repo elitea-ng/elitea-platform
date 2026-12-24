@@ -186,11 +186,12 @@ SELECT t.id, t.event_id::text, t.project_id, t.occurred_at, t.recorded_at, t.can
 // ResolveReference looks a notice reference up in the caller's partition.
 func (s *PostgresStore) ResolveReference(ctx context.Context, reference string, projectID *objectids.ProjectID) (ResolvedReference, error) {
 	var (
-		sigID, sigProject             *int64
+		sigID                         *int64
+		sigProject, winProject        *objectids.ProjectID
 		sigEvent                      *string
 		sigOccurred, sigRecorded      *time.Time
 		canonical                     []byte
-		winID, winProject, winCount   *int64
+		winID, winCount               *int64
 		winType                       *string
 		winStart, winEnd, first, last *time.Time
 		closedAt                      *time.Time
@@ -206,11 +207,11 @@ func (s *PostgresStore) ResolveReference(ctx context.Context, reference string, 
 	}
 	var out ResolvedReference
 	if sigID != nil {
-		out.Signal = &Record{ID: *sigID, EventID: deref(sigEvent), ProjectID: objectids.ProjectIDFromInt64(deref(sigProject)),
+		out.Signal = &Record{ID: *sigID, EventID: deref(sigEvent), ProjectID: deref(sigProject),
 			OccurredAt: deref(sigOccurred), RecordedAt: deref(sigRecorded), Canonical: canonical}
 	}
 	if winID != nil {
-		w := WindowSummary{ProjectID: objectids.ProjectIDFromInt64(deref(winProject)), Type: deref(winType), WindowStart: deref(winStart).UTC(),
+		w := WindowSummary{ProjectID: deref(winProject), Type: deref(winType), WindowStart: deref(winStart).UTC(),
 			WindowEnd: deref(winEnd).UTC(), FirstSeen: deref(first).UTC(), LastSeen: deref(last).UTC(), Count: deref(winCount)}
 		if closedAt != nil {
 			at := closedAt.UTC()
@@ -276,9 +277,10 @@ RETURNING state, reason_code, note, action, suspension_id, response_id, created_
 
 // AppendReview appends one review row.
 func (s *PostgresStore) AppendReview(ctx context.Context, review NewReview) (Review, error) {
-	var project, suspension, responseID *int64
-	if review.Signal.ProjectID > 0 {
-		p := review.Signal.ProjectID.Int64()
+	var project *objectids.ProjectID
+	var suspension, responseID *int64
+	if review.Signal.ProjectID.Valid() {
+		p := review.Signal.ProjectID
 		project = &p
 	}
 	if review.SuspensionID > 0 {

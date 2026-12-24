@@ -197,8 +197,8 @@ func parseAggregateQuery(w http.ResponseWriter, r *http.Request, now time.Time, 
 			return fail("project_id is not a filter of a project's signals")
 		}
 		id, err := objectids.ParseProjectID(raw)
-		if err != nil || id < 0 {
-			return fail("project_id must be a project id, or 0 for the platform partition")
+		if err != nil {
+			return fail("project_id must be a project id (a GUID), or the nil GUID for the platform partition")
 		}
 		q.ProjectID = &id
 	}

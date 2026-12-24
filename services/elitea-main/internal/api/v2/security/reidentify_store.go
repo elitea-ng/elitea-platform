@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -135,14 +135,16 @@ func ReidentificationEvent(rec Reidentification) securityaudit.SecurityEvent {
 	if rec.Signal.ID > 0 {
 		resource = strconv.FormatInt(rec.Signal.ID, 10)
 	}
-	return securityaudit.SecurityEvent{
-		Type:            securityaudit.TypeSubjectReidentified,
-		TenantProjectID: objectids.ProjectIDFromInt64((max(rec.Signal.ProjectID, 0)).Int64()),
-		Action:          ActionReidentifyResolve,
-		Effect:          effect,
-		Reasons:         reasons,
-		PrincipalRef:    "user:" + strconv.FormatInt(rec.ResolverID, 10),
-		ResourceType:    "security_signal",
-		ResourceID:      resource,
+	event := securityaudit.SecurityEvent{
+		Type:         securityaudit.TypeSubjectReidentified,
+		Action:       ActionReidentifyResolve,
+		Effect:       effect,
+		Reasons:      reasons,
+		PrincipalRef: "user:" + strconv.FormatInt(rec.ResolverID, 10),
+		ResourceType: "security_signal",
+		ResourceID:   resource,
 	}
+	// The chain is the project of the signal; an unknown signal or a platform
+	// signal names the nil GUID, the platform chain.
+	return event.InProject(uuid.UUID(rec.Signal.ProjectID))
 }

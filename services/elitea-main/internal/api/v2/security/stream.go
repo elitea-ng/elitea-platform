@@ -29,7 +29,6 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
-	"strconv"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -203,7 +202,7 @@ func (s *Stream) relay(r *http.Request, sse *ssewriter.Writer, frames <-chan nat
 	refresh := time.NewTicker(s.cfg.Refresh)
 	defer refresh.Stop()
 	projects := newProjectScope(func(projectID objectids.ProjectID) bool {
-		held, err := s.cfg.InProject(r, strconv.FormatInt(projectID.Int64(), 10))
+		held, err := s.cfg.InProject(r, projectID.String())
 		if err != nil {
 			slog.DebugContext(ctx, "security signal stream: project scope resolution failed", "err", err)
 		}
@@ -388,7 +387,7 @@ func relayFrame(evt natsbus.Event, scope viewerScope) ([]byte, bool) {
 	case scope.central:
 	case frame.ProjectID == nil:
 		return nil, false
-	case scope.holds == nil || !scope.holds(objectids.ProjectIDFromInt64((*frame.ProjectID).Int64())):
+	case scope.holds == nil || !scope.holds(*frame.ProjectID):
 		return nil, false
 	}
 	out, err := json.Marshal(frame)
@@ -402,7 +401,7 @@ func validFrame(f securitysignal.FeedFrame) bool {
 	if _, err := uuid.Parse(f.SignalID); err != nil || len(f.SignalID) != 36 {
 		return false
 	}
-	if f.ProjectID != nil && *f.ProjectID <= 0 {
+	if f.ProjectID != nil && !f.ProjectID.Valid() {
 		return false
 	}
 	if f.Type == "" || len(f.Type) > maxFrameType || !utf8.ValidString(f.Type) {
@@ -420,23 +419,23 @@ func validFrame(f securitysignal.FeedFrame) bool {
 // the next refresh, bounded by maxScopedProjects.
 type projectScope struct {
 	resolve func(projectID objectids.ProjectID) bool
-	held    map[int64]bool
+	held    map[objectids.ProjectID]bool
 }
 
 func newProjectScope(resolve func(objectids.ProjectID) bool) *projectScope {
-	return &projectScope{resolve: resolve, held: map[int64]bool{}}
+	return &projectScope{resolve: resolve, held: map[objectids.ProjectID]bool{}}
 }
 
 func (p *projectScope) holds(projectID objectids.ProjectID) bool {
-	if held, ok := p.held[projectID.Int64()]; ok {
+	if held, ok := p.held[projectID]; ok {
 		return held
 	}
 	if len(p.held) >= maxScopedProjects {
 		p.reset()
 	}
 	held := p.resolve(projectID)
-	p.held[projectID.Int64()] = held
+	p.held[projectID] = held
 	return held
 }
 
-func (p *projectScope) reset() { p.held = map[int64]bool{} }
+func (p *projectScope) reset() { p.held = map[objectids.ProjectID]bool{} }
