@@ -463,7 +463,8 @@ func (h *Handler) ListWouldDeny(w http.ResponseWriter, r *http.Request) {
 	if raw := r.URL.Query().Get("project_id"); raw != "" {
 		project, parseErr := objectids.ParseProjectID(raw)
 		if parseErr != nil || !project.Valid() {
-			apierr.Write(w, apierr.BadRequest("project_id must be a positive integer"))
+			// Not a project GUID answers like an unknown GUID: nothing (guide 14.4).
+			writeJSON(w, http.StatusOK, WouldDenyList{WouldDeny: []WouldDeny{}, ReasonCount: map[string]int64{}, Limit: limit, Offset: offset})
 			return
 		}
 		filter.TenantProjectID = project

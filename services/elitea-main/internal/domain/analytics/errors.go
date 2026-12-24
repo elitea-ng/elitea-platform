@@ -18,10 +18,9 @@ var ErrNoSource = errors.New("analytics: no data source")
 // ErrBadProject marks a project id the caller sent that cannot name a project.
 //
 // It exists for the reason ErrNoSource does: the API layer has to tell the
-// three cases apart. This one is the CALLER's mistake, so it answers 400 —
-// where a "failed to query analytics" 500 would blame the server for a value it
-// was handed, and invite a retry that cannot succeed. /analytics_costs already
-// answers 400 for the same input; without this its neighbours could not.
+// cases apart. A malformed id answers like an unknown project (404), not 500:
+// a "failed to query analytics" 500 would blame the server for a value it was
+// handed, and invite a retry that cannot succeed.
 var ErrBadProject = errors.New("analytics: invalid project id")
 
 // BadProjectError names the offending value.

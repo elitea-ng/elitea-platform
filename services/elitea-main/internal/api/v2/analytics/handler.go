@@ -86,15 +86,6 @@ func (h *Handler) Routes() chi.Router {
 // functionality required to fulfil the request — and it is one a client can
 // classify as final without parsing a message string.
 func writeRepoFailure(w http.ResponseWriter, err error) {
-	// The caller's mistake, not the server's. A 500 here would blame the
-	// service for a path segment it was handed, and would be retried.
-	if errors.Is(err, analytics.ErrBadProject) {
-		writeJSON(w, http.StatusBadRequest, map[string]any{
-			"error": "project id must be a positive integer",
-			"code":  "bad_project_id",
-		})
-		return
-	}
 	if errors.Is(err, analytics.ErrBadID) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{
 			"error": "the run id is not valid",
@@ -104,7 +95,9 @@ func writeRepoFailure(w http.ResponseWriter, err error) {
 	}
 	// One answer for "no such run" and "a run of another project", so the
 	// route does not confirm that another project's id exists.
-	if errors.Is(err, analytics.ErrNotFound) {
+	// A malformed project id names no project: it answers like an unknown one
+	// (ADR-0068, guide 14.4).
+	if errors.Is(err, analytics.ErrNotFound) || errors.Is(err, analytics.ErrBadProject) {
 		writeJSON(w, http.StatusNotFound, map[string]any{
 			"error": "run not found",
 			"code":  "run_not_found",

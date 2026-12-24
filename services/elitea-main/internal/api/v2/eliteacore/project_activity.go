@@ -77,8 +77,8 @@ func (h *Handler) ProjectUserActivity(w http.ResponseWriter, r *http.Request) {
 	}
 	projectID, projectOK := objectids.Param[objectids.ProjectID](raw)
 	if !projectOK {
-		apierr.WriteStatus(w, http.StatusBadRequest, "project_id must be a project GUID")
-		return
+		// Not a GUID answers like an unknown GUID: nobody was active (guide 14.4).
+		projectID = objectids.ProjectID{}
 	}
 
 	dateFrom, dateTo := optionalTime(query.Get("date_from")), optionalTime(query.Get("date_to"))
@@ -87,7 +87,13 @@ func (h *Handler) ProjectUserActivity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	window := defaultAuditWindow(&dateFrom, &dateTo, time.Now())
-	rows, err := h.listProjectUserActivity(r.Context(), projectID, dateFrom, dateTo)
+	var rows []projectUserActivityRow
+	var err error
+	if projectOK {
+		rows, err = h.listProjectUserActivity(r.Context(), projectID, dateFrom, dateTo)
+	} else {
+		rows = []projectUserActivityRow{}
+	}
 	if err != nil {
 		// Reported as a failure rather than degraded to an empty list: "nobody
 		// was active in this window" and "the query blew up" render identically

@@ -37,7 +37,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
 // auditTable is the one table this file reads. Qualified with the shared
@@ -62,14 +61,17 @@ type auditFilters struct {
 	// projectID is the project_id of the query (ADR-0068). It selects the rows
 	// written after the switch, which carry project_guid; the rows before it name
 	// their project by a number and are in the platform-wide export.
-	projectID   *objectids.ProjectID
-	traceID     string
-	entityName  string
-	action      string
-	dateFrom    *time.Time
-	dateTo      *time.Time
-	durationMin *float64
-	durationMax *float64
+	projectID *objectids.ProjectID
+	// unknownProject is set when project_id was given but is not a project
+	// GUID. It answers like an unknown GUID: no rows (ADR-0068, guide 14.4).
+	unknownProject bool
+	traceID        string
+	entityName     string
+	action         string
+	dateFrom       *time.Time
+	dateTo         *time.Time
+	durationMin    *float64
+	durationMax    *float64
 }
 
 func parseAuditFilters(r *http.Request) auditFilters {
@@ -106,11 +108,10 @@ func parseAuditFilters(r *http.Request) auditFilters {
 // an unknown `via` (400 audit.via_unknown).
 func parseAuditRequest(w http.ResponseWriter, r *http.Request) (auditFilters, bool) {
 	filters := parseAuditFilters(r)
-	// A project that is not a canonical GUID selects nothing; ignoring it would
-	// show every project's rows.
+	// A project that is not a GUID selects nothing, like an unknown GUID;
+	// ignoring it would show every project's rows.
 	if raw := r.URL.Query().Get("project_id"); raw != "" && filters.projectID == nil {
-		apierr.Write(w, apierr.BadRequest("project_id must be a project GUID in lower case with hyphens"))
-		return auditFilters{}, false
+		filters.unknownProject = true
 	}
 	if reversedDateRange(filters.dateFrom, filters.dateTo) {
 		writeInvalidDateRange(w)
@@ -303,6 +304,9 @@ func (f auditFilters) conditions(alias, email string, args *argList, includeDura
 	}
 	if f.userID != nil {
 		where = append(where, fmt.Sprintf("%s.user_id = %s", alias, args.add(*f.userID)))
+	}
+	if f.unknownProject {
+		where = append(where, "FALSE")
 	}
 	if f.projectID != nil {
 		where = append(where, fmt.Sprintf("%s.project_guid = %s::uuid", alias, args.add(f.projectID.String())))
