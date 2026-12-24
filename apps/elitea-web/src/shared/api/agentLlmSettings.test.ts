@@ -21,17 +21,16 @@ describe('toAgentLlmSettings', () => {
     );
   });
 
-  // The export/import path normalises the id to a numeric string, so a stored
-  // version can legitimately hold one.
   it('keeps a GUID model_project_id', () => {
     const guid = '0b9f6a52-3c1e-4f0a-9d57-2a6c8e1b7d44';
     expect(toAgentLlmSettings({ model_name: 'qwen3.5', model_project_id: guid })?.model_project_id).toBe(guid);
   });
 
-  it('coerces a stringified model_project_id to a number', () => {
-    const settings = toAgentLlmSettings({ model_name: 'qwen3.5', model_project_id: '00000017-0000-4000-8001-000000000000' });
-    expect(settings?.model_project_id).toBe('00000017-0000-4000-8001-000000000000');
-    expect(typeof settings?.model_project_id).toBe('number');
+  // A project id saved before contract 2.0 is a number: the settings are dropped, never sent half-filled.
+  it('drops the settings when model_project_id is not a GUID', () => {
+    for (const old of [17, '17', 'abc', '', null]) {
+      expect(toAgentLlmSettings({ model_name: 'qwen3.5', model_project_id: old })).toBeUndefined();
+    }
   });
 
   // Every version written before the model picker existed stores `{}`, and it

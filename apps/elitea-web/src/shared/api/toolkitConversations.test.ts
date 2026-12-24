@@ -98,7 +98,7 @@ describe('findToolkitConversation', () => {
   const SCOPE = { projectId: '00000007-0000-4000-8001-000000000000', toolkitId: '00000042-0000-4000-8001-000000000000', source: 'deepwiki', keyField: 'wiki_chat_key' } as const;
   const detail = (overrides: Record<string, unknown>) =>
     HttpResponse.json({
-      id: 300,
+      id: '00000300-0000-4000-8001-000000000000',
       name: 'Old',
       source: 'deepwiki',
       meta: { wiki_chat_key: 'k-300' },

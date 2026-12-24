@@ -13,7 +13,7 @@ describe('desktopRuntimeConfig', () => {
 });
 
 describe('readPublicProjectId', () => {
-  const configJs = `window.elitea_ui_config = {\n  vite_server_url: "/api/v2",\n  vite_public_project_id: '00000042-0000-4000-8001-000000000000'\n};`;
+  const configJs = `window.elitea_ui_config = {\n  vite_server_url: "/api/v2",\n  vite_public_project_id: "00000042-0000-4000-8001-000000000000"\n};`;
 
   it('reads the id out of the deployment config.js without evaluating it', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response(configJs));

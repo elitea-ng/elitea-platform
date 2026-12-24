@@ -65,14 +65,14 @@ describe('performLogout and web push', () => {
       }),
     );
     const state: FakeWorkerState = { calls: [] };
-    const push = registration(state, 'https://app.example/app/push-sw.js?api=%2Fapi%2Fv2&project=7', 'https://push.example/e1');
+    const push = registration(state, 'https://app.example/app/push-sw.js?api=%2Fapi%2Fv2&project=00000007-0000-4000-8001-000000000000', 'https://push.example/e1');
     const other = registration(state, 'https://app.example/app/other-sw.js', 'https://push.example/not-ours');
     const redirect = vi.fn();
 
     await performLogout({ redirect, origin: 'https://app.example', serviceWorker: serviceWorker([push, other]) });
 
     expect(deleted).toEqual([{ endpoint: 'https://push.example/e1' }]);
-    expect(state.calls).toEqual(['unsubscribe https://push.example/e1', 'unregister https://app.example/app/push-sw.js?api=%2Fapi%2Fv2&project=7']);
+    expect(state.calls).toEqual(['unsubscribe https://push.example/e1', 'unregister https://app.example/app/push-sw.js?api=%2Fapi%2Fv2&project=00000007-0000-4000-8001-000000000000']);
     expect(redirect).toHaveBeenCalledTimes(1);
   });
 
@@ -81,9 +81,9 @@ describe('performLogout and web push', () => {
     const state: FakeWorkerState = { calls: [] };
     const redirect = vi.fn();
 
-    await performLogout({ redirect, serviceWorker: serviceWorker([registration(state, 'https://app.example/app/push-sw.js?project=7', 'https://push.example/e1')]) });
+    await performLogout({ redirect, serviceWorker: serviceWorker([registration(state, 'https://app.example/app/push-sw.js?project=00000007-0000-4000-8001-000000000000', 'https://push.example/e1')]) });
 
-    expect(state.calls).toEqual(['unsubscribe https://push.example/e1', 'unregister https://app.example/app/push-sw.js?project=7']);
+    expect(state.calls).toEqual(['unsubscribe https://push.example/e1', 'unregister https://app.example/app/push-sw.js?project=00000007-0000-4000-8001-000000000000']);
     expect(redirect).toHaveBeenCalledTimes(1);
   });
 
@@ -122,9 +122,9 @@ describe('performLogout and web push', () => {
   it('removes a push worker without a subscription and makes no request', async () => {
     const state: FakeWorkerState = { calls: [] };
     const redirect = vi.fn();
-    await performLogout({ redirect, serviceWorker: serviceWorker([registration(state, 'https://app.example/push-sw.js?project=7', null)]) });
+    await performLogout({ redirect, serviceWorker: serviceWorker([registration(state, 'https://app.example/push-sw.js?project=00000007-0000-4000-8001-000000000000', null)]) });
     expect(deleted).toEqual([]);
-    expect(state.calls).toEqual(['unregister https://app.example/push-sw.js?project=7']);
+    expect(state.calls).toEqual(['unregister https://app.example/push-sw.js?project=00000007-0000-4000-8001-000000000000']);
     expect(redirect).toHaveBeenCalledTimes(1);
   });
 });

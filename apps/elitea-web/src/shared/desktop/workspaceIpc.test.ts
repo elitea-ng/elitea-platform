@@ -7,7 +7,7 @@ const noListen: ListenFn = () => Promise.resolve(() => undefined);
 
 describe('createWorkspaceIpc', () => {
   it('maps every command to its host name and snake_case arguments', async () => {
-    const invoke = vi.fn().mockResolvedValue(null);
+    const invoke = vi.fn().mockImplementation((command: string) => Promise.resolve(command === 'workspace_list' ? [] : null));
     const ipc = createWorkspaceIpc(invoke, noListen);
 
     await ipc.open();

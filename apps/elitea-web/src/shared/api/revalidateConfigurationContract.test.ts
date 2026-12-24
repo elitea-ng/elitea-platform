@@ -1,17 +1,12 @@
 /**
- * revalidateConfigurationContract.test.ts — `project_id` is a NUMBER on the
+ * revalidateConfigurationContract.test.ts — `project_id` is a GUID on the
  * revalidate response.
  *
- * The Go handler answers `POST /configurations/revalidate/{project_id}/{config_id}`
- * with the detail route's `Configuration` projection, whose `ProjectID` is a Go
- * `int` (services/elitea-main/internal/api/v2/configurations/handler.go). It
- * therefore puts a JSON number on the wire.
- *
- * v2.yaml declared `project_id: { type: string }` for that response, so orval
- * generated `zod.string()` here. A zod parse of a CORRECT answer threw. The
- * spec now declares an integer, and this test pins the generated schema to the
- * shape the server sends, so a regeneration that reverts it fails here rather
- * than in a browser.
+ * The route answers `POST /configurations/revalidate/{project_id}/{config_id}`
+ * with the detail route's `Configuration` projection. Since contract 2.0 its
+ * `project_id` is the project's GUID, and this test pins the generated schema
+ * to that shape, so a regeneration that reverts it fails here rather than in
+ * a browser.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -27,14 +22,14 @@ const row = {
 };
 
 describe('RevalidateConfiguration200', () => {
-  it('accepts the integer project_id the server sends', () => {
+  it('accepts the GUID project_id the server sends', () => {
     const parsed = RevalidateConfiguration200.parse({ ...row, project_id: '00000002-0000-4000-8001-000000000000' });
 
     expect(parsed.project_id).toBe('00000002-0000-4000-8001-000000000000');
   });
 
-  it('refuses the string the spec used to declare', () => {
-    expect(() => RevalidateConfiguration200.parse({ ...row, project_id: '00000002-0000-4000-8001-000000000000' })).toThrow();
+  it('refuses the number a version before 2.0 sent', () => {
+    expect(() => RevalidateConfiguration200.parse({ ...row, project_id: 2 })).toThrow();
   });
 
   it('keeps project_id optional, because the projection omits nothing else here', () => {
