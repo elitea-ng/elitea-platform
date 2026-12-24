@@ -58,7 +58,7 @@ func TestAFailedRepairRefusesTheTurn(t *testing.T) {
 	handler.chat = &fakeChatStore{
 		participants: []conversations.Participant{
 			{ID: 4, EntityName: applicationEntityName,
-				EntityMeta: map[string]any{"id": float64(31), "project_id": float64(7)}},
+				EntityMeta: map[string]any{"id": agentText(31), "project_id": projectText(7)}},
 		},
 		updateErr: errors.New("update refused"),
 	}
@@ -74,7 +74,7 @@ func TestTheRepairTargetsTheParticipantItFound(t *testing.T) {
 	handler := NewHandler(nil)
 	store := &fakeChatStore{participants: []conversations.Participant{
 		{ID: 4, EntityName: applicationEntityName,
-			EntityMeta:     map[string]any{"id": float64(31), "project_id": float64(7)},
+			EntityMeta:     map[string]any{"id": agentText(31), "project_id": projectText(7)},
 			EntitySettings: map[string]any{}},
 	}}
 	handler.chat = store
@@ -91,7 +91,7 @@ func TestTheRepairTargetsTheParticipantItFound(t *testing.T) {
 	if len(store.updatedIDs) != 1 || store.updatedIDs[0] != "4" {
 		t.Fatalf("the repair updated %v, want participant 4", store.updatedIDs)
 	}
-	if store.updated[0]["version_id"] != "41" {
+	if store.updated[0]["version_id"] != versionText(41) {
 		t.Fatalf("the repair wrote %+v", store.updated[0])
 	}
 }

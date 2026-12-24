@@ -150,8 +150,8 @@ func TestProjectExtractorRefusesWithoutResolvedSettings(t *testing.T) {
 	resolved = request.WithContext(withSettings(request.Context(),
 		platformconfig.SupportAssistant{ProjectID: objectids.ProjectIDFromTestNumber(42)}))
 	got, ok := projectIDFromContext(resolved)
-	if !ok || got != "42" {
-		t.Fatalf("extractor = (%q, %v), want (\"42\", true)", got, ok)
+	if want := objectids.ProjectIDFromTestNumber(42).String(); !ok || got != want {
+		t.Fatalf("extractor = (%q, %v), want (%q, true)", got, ok, want)
 	}
 }
 
