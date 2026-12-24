@@ -41,6 +41,7 @@ export function tierDefaultValueOf(name: string | undefined, tierProjectId: stri
 export function computeProjectGating(
   isPublic: boolean,
   publicSettled: boolean,
+  serverAllowsProjectLlms?: boolean,
 ): { includeShared: boolean; canCreateConfiguration: boolean } {
   const result = getConfig();
   if (result.status !== 'ok') {
@@ -53,7 +54,10 @@ export function computeProjectGating(
   // button is offered in the public project only once the server has said so.
   return {
     includeShared: !isPublic,
-    canCreateConfiguration: result.config.allow_project_own_llms !== false || (isPublic && publicSettled),
+    // The page's setting and the server's answer (`RuntimeCapabilities.allow_project_own_llms`, #4234) each can
+    // switch it off; an answer that is absent leaves it on. The public project is exempt from both, once the
+    // server has said which project is public.
+    canCreateConfiguration: (result.config.allow_project_own_llms !== false && serverAllowsProjectLlms !== false) || (isPublic && publicSettled),
   };
 }
 

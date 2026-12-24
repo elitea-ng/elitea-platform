@@ -16,6 +16,7 @@ import Box from '@mui/material/Box';
 import type { SxProps, Theme } from '@mui/material/styles';
 import { useViewportStore, type ViewportStore } from '@xyflow/react';
 
+import { definitionIssueForNode, usePipelineDefinitionError } from '../../../lib/flow-editor/definitionErrorContext';
 import {
   FlowEditorContext,
   NodeCardContext,
@@ -72,9 +73,11 @@ export const NodeCard = memo(function NodeCard(props: NodeCardProps): ReactNode 
   const isMiniCard = useViewportStore(selectIsMiniCard);
   const admissionIssues = useNodeAdmissionIssues(id);
 
+  // Issue 4245: the validator's refusal that names this node marks it like an admission issue.
+  const definitionError = usePipelineDefinitionError();
   const issueMessages = useMemo(
-    () => admissionIssues.map((issue) => issue.message),
-    [admissionIssues],
+    () => [...admissionIssues.map((issue) => issue.message), ...definitionIssueForNode(definitionError, id)],
+    [admissionIssues, definitionError, id],
   );
 
   const yamlNode = useMemo(

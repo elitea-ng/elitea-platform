@@ -13,6 +13,7 @@ import Typography from '@mui/material/Typography';
 import { t } from '@/shared/i18n';
 import { usePublicProjectStatus } from '@/shared/lib/hooks/usePublicProjectId';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
+import { useRuntimeCapabilities } from '@/shared/api/runtimeCapabilities';
 import { InfoLabelWithTooltip } from '@/shared/ui/InfoLabelWithTooltip';
 
 import { useDefaultModelSaving } from '../../lib/ai-configuration/useDefaultModelSaving';
@@ -68,10 +69,11 @@ export default memo(function ConfigurationsPanel({
   const ttsConfigs = configurationsBySection['tts'] ?? [];
   const aiCredentialsConfigs = configurationsBySection['ai_credentials'] ?? [];
 
+  const serverAllowsProjectLlms = useRuntimeCapabilities(projectId)?.allow_project_own_llms;
   const { isPublic, settled: publicSettled } = usePublicProjectStatus(projectId);
   const { includeShared, canCreateConfiguration } = useMemo(
-    () => computeProjectGating(isPublic, publicSettled),
-    [isPublic, publicSettled],
+    () => computeProjectGating(isPublic, publicSettled, serverAllowsProjectLlms),
+    [isPublic, publicSettled, serverAllowsProjectLlms],
   );
 
   /*
@@ -199,7 +201,7 @@ export default memo(function ConfigurationsPanel({
                 ? t('ai-configuration.health.checkingAll', 'Checking connections...')
                 : t('ai-configuration.health.checkAll', 'Check connections')}
             </BaseBtn>
-            {canCreateConfiguration && <AddModelButton />}
+            <AddModelButton disabledReason={canCreateConfiguration ? undefined : t('ai-configuration.addModelDisabled', 'This deployment keeps models at the platform level. Ask your administrator to add one.')} />
           </Box>
         </Box>
       </Box>
