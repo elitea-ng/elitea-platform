@@ -62,7 +62,7 @@ describe('listWikiConversations', () => {
       http.get(`${BASE}/elitea_core/conversations/prompt_lib/:projectId`, () =>
         HttpResponse.json({
           total: 1,
-          rows: [{ id: 11, name: 'earlier', meta: { wiki_chat_key: 'chat-1' } }],
+          rows: [{ id: '00000011-0000-4000-8001-000000000000', name: 'earlier', meta: { wiki_chat_key: 'chat-1' } }],
         }),
       ),
     );

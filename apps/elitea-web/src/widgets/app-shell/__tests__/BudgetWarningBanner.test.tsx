@@ -131,11 +131,11 @@ describe('BudgetWarningBanner', () => {
     // sessionStorage, namespaced so the logout sweep reaches it, and carrying
     // both the project and the period end — a different project or a new
     // billing period is a different key and warns again.
-    expect(window.sessionStorage.getItem('el.budgetWarning.dismissed.7.2026-08-31')).toBe('1');
+    expect(window.sessionStorage.getItem('el.budgetWarning.dismissed.00000007-0000-4000-8001-000000000000.2026-08-31')).toBe('1');
   });
 
   it('a dismissal already stored for this project and period suppresses the banner on mount', async () => {
-    window.sessionStorage.setItem('el.budgetWarning.dismissed.7.2026-08-31', '1');
+    window.sessionStorage.setItem('el.budgetWarning.dismissed.00000007-0000-4000-8001-000000000000.2026-08-31', '1');
     serveBudget();
     await renderWithNavigation(<BudgetWarningBanner projectId={'00000007-0000-4000-8001-000000000000'} projectName="alpha-team" />);
 

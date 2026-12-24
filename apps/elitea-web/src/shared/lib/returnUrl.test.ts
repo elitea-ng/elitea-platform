@@ -28,6 +28,6 @@ describe('withNewSkillId', () => {
 
 describe('withNewToolkitId (issue 3684)', () => {
   it('adds the new toolkit id and keeps the other params and the hash', () => {
-    expect(withNewToolkitId('/agents/all/00000005-0000-4000-8001-000000000000?name=a&destTab=Configuration#tools', '00000007-0000-4000-8001-000000000000')).toBe('/agents/all/00000005-0000-4000-8001-000000000000?name=a&destTab=Configuration&newToolkitId=7#tools');
+    expect(withNewToolkitId('/agents/all/00000005-0000-4000-8001-000000000000?name=a&destTab=Configuration#tools', '00000007-0000-4000-8001-000000000000')).toBe('/agents/all/00000005-0000-4000-8001-000000000000?name=a&destTab=Configuration&newToolkitId=00000007-0000-4000-8001-000000000000#tools');
   });
 });

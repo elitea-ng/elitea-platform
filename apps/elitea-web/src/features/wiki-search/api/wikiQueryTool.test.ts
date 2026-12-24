@@ -58,7 +58,7 @@ describe('runWikiQueryTool', () => {
     await expect(runWikiQueryTool(TARGET, 'search_wiki', { query: 'router', k: 8 })).resolves.toBe('the text');
     expect(seen.path).toBe('00000007-0000-4000-8001-000000000000/wikis_query/search_wiki');
     expect(seen.body).toEqual({
-      configuration: { parameters: { wikis_toolkit: 42, llm_model: 'gpt-5-mini', embedding_model: 'text-embedding-3-small' } },
+      configuration: { parameters: { wikis_toolkit: '00000042-0000-4000-8001-000000000000', llm_model: 'gpt-5-mini', embedding_model: 'text-embedding-3-small' } },
       parameters: { query: 'router', k: 8, repo_identifier_override: 'acme/svc:main:0123abcd' },
     });
     expect(seen.polls).toBe(2);

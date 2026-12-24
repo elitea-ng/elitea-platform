@@ -28,7 +28,7 @@ import { ChatsSection } from '../ui/ChatsSection';
 
 const globals = globalThis as unknown as Record<string, unknown>;
 const at = new Date().toISOString();
-const row = (id: string, name: string, extra: Record<string, unknown> = {}) => ({ id: Number(id), name, author_id: 3, updated_at: at, created_at: at, ...extra });
+const row = (id: string, name: string, extra: Record<string, unknown> = {}) => ({ id: /^\d+$/.test(id) ? `${id.padStart(8, '0')}-0000-4000-8001-000000000000` : id, name, author_id: 3, updated_at: at, created_at: at, ...extra });
 
 const LISTING = {
   pinned: { conversations: [row('81', 'Release checklist')] },
@@ -106,7 +106,7 @@ beforeEach(() => {
     http.get('*/elitea_core/conversations/prompt_lib/:projectId', () => HttpResponse.json({ rows: [], total: 0 })),
     http.post('*/elitea_core/conversation_fork/prompt_lib/:projectId/:conversationId', async ({ params, request }) => {
       forked.push({ id: String(params['conversationId']), body: await request.json().catch(() => null) });
-      return HttpResponse.json({ id: 90, uuid: '00000000-0000-4000-8000-000000000090', name: 'Helm values (fork)', source: 'elitea', created_at: at, updated_at: at, duration: -1, message_groups_count: 2, is_pinned: false, is_archived: false, forked_from: { conversation_id: '00000077-0000-4000-8001-000000000000' } }, { status: 201 });
+      return HttpResponse.json({ id: '00000090-0000-4000-8001-000000000000', name: 'Helm values (fork)', source: 'elitea', created_at: at, updated_at: at, duration: -1, message_groups_count: 2, is_pinned: false, is_archived: false, forked_from: { conversation_id: '00000077-0000-4000-8001-000000000000' } }, { status: 201 });
     }),
   );
 });
@@ -133,7 +133,7 @@ describe('ChatsSection', () => {
     // Pinned and Today are open; Yesterday and Previous 7 days are closed and show their counts.
     expect(labels()).toEqual(['Pinned', 'Release checklist', 'Today', 'quick overview', 'Yesterday', 'Previous 7 days']);
     expect(caption('Yesterday')).toHaveAttribute('aria-expanded', 'false');
-    expect(within(caption('Yesterday')).getByTestId('shell-chats-group-count')).toHaveTextContent('00000001-0000-4000-8001-000000000000');
+    expect(within(caption('Yesterday')).getByTestId('shell-chats-group-count')).toHaveTextContent('1');
     expect(caption('Today')).toHaveAttribute('aria-expanded', 'true');
     expect(screen.queryByText('local thread')).not.toBeInTheDocument();
   });
@@ -208,7 +208,7 @@ describe('ChatsSection', () => {
     await user.click(caption('Previous 7 days'));
     expect(screen.getByText('Helm values').closest('button')).not.toHaveAttribute('aria-current');
     await user.click(screen.getByText('Helm values'));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/42/chat/77'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/00000042-0000-4000-8001-000000000000/chat/00000077-0000-4000-8001-000000000000'));
   });
 
   it('archives from the ⋯ menu after a confirmation, and the row leaves the list', async () => {
@@ -285,7 +285,7 @@ describe('ChatsSection', () => {
     const target = screen.getAllByTestId('shell-conversation').find((node) => node.textContent?.includes('Helm'));
     await user.click(within(target as HTMLElement).getByTestId('shell-conversation-more'));
     await user.click(await screen.findByRole('menuitem', { name: 'Fork' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/00000042-0000-4000-8001-000000000000/chat/00000000-0000-4000-8000-000000000090'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/00000042-0000-4000-8001-000000000000/chat/00000090-0000-4000-8001-000000000000'));
     expect(forked).toEqual([{ id: '00000077-0000-4000-8001-000000000000', body: {} }]);
   });
 
@@ -520,7 +520,7 @@ describe('ChatsSection — a folder\'s "N needs you" (issue 3965)', () => {
     const user = userEvent.setup();
     const router = mount('/chat');
     await user.click(await screen.findByRole('button', { name: '1 needs you' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/00000042-0000-4000-8001-000000000000/chat/90'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/00000042-0000-4000-8001-000000000000/chat/00000090-0000-4000-8001-000000000000'));
   });
 
   it('draws no control for a folder with nothing waiting', async () => {

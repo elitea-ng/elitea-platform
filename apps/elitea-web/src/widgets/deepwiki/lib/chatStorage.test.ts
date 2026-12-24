@@ -59,7 +59,7 @@ describe('createWikiChatStorage', () => {
   it('never writes a transcript of its own', () => {
     const storage = createWikiChatStorage('00000001-0000-4000-8001-000000000000', '00000002-0000-4000-8001-000000000000');
     storage.saveCapability('ask');
-    expect(allStorageKeys()).not.toContain(`${STORAGE_NAMESPACE}deepwiki.chat.1.2`);
+    expect(allStorageKeys()).not.toContain(`${STORAGE_NAMESPACE}deepwiki.chat.00000001-0000-4000-8001-000000000000.00000002-0000-4000-8001-000000000000`);
   });
 });
 
@@ -123,7 +123,7 @@ describe('createWikiConversationKey', () => {
 });
 
 describe('the local conversation left by the pre-server drawer', () => {
-  const legacyKey = `${STORAGE_NAMESPACE}deepwiki.chat.1.2`;
+  const legacyKey = `${STORAGE_NAMESPACE}deepwiki.chat.00000001-0000-4000-8001-000000000000.00000002-0000-4000-8001-000000000000`;
 
   it('is still readable, so nothing disappears on upgrade', () => {
     window.localStorage.setItem(

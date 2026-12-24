@@ -184,6 +184,6 @@ describe('what a row shows', () => {
     applyActivityFrame(parseActivityFrame(JSON.stringify({ conversation_id: '00000001-0000-4000-8001-000000000000', state: 'idle', last_activity_at: at(10) }))!);
     expect(countNeedsYou(rows, 3)).toBe(3);
     applyActivityFrame(parseActivityFrame(JSON.stringify({ conversation_id: '00000002-0000-4000-8001-000000000000', state: 'idle', last_activity_at: at(20) }))!);
-    expect(countNeedsYou(rows, 3)).toBe('00000002-0000-4000-8001-000000000000');
+    expect(countNeedsYou(rows, 3)).toBe(2);
   });
 });

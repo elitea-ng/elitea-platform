@@ -120,7 +120,7 @@ describe('AgentModelSettings', () => {
     expect(await screen.findByText('O3 Mini')).toBeInTheDocument();
   });
 
-  it('emits the model name and a NUMERIC project id when a model is chosen', async () => {
+  it('emits the model name and the project GUID when a model is chosen', async () => {
     const { onChange } = renderPicker();
     await screen.findByText('GPT-4o');
 
@@ -130,7 +130,7 @@ describe('AgentModelSettings', () => {
     const emitted = onChange.mock.calls[0]?.[0] as Record<string, unknown>;
     expect(emitted['model_name']).toBe('o3-mini');
     expect(emitted['model_project_id']).toBe('00000017-0000-4000-8001-000000000000');
-    expect(typeof emitted['model_project_id']).toBe('number');
+    expect(typeof emitted['model_project_id']).toBe('string');
   });
 
   it('omits temperature for a reasoning model', async () => {

@@ -163,7 +163,7 @@ describe('startWikiChat', () => {
 
     await expect(startWikiChat(TARGET, INPUT)).resolves.toBe('inv-1');
     expect(seen).not.toBeNull();
-    expect(seen!.url).toBe('7/wiki/ask');
+    expect(seen!.url).toBe('00000007-0000-4000-8001-000000000000/wiki/ask');
     expect(seen!.body).toMatchObject({ parameters: { question: 'Where is the router?' } });
   });
 
@@ -219,7 +219,7 @@ describe('pollWikiChat', () => {
       status: 'InProgress',
       custom_events: [{ data: { message: 'a' } }],
     });
-    expect(seenPath).toBe('7/wiki/ask/inv-1');
+    expect(seenPath).toBe('00000007-0000-4000-8001-000000000000/wiki/ask/inv-1');
   });
 });
 

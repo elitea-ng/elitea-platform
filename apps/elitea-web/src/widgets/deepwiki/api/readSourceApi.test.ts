@@ -41,7 +41,7 @@ function completed(file: SourceFile): string {
 
 const REQUEST = {
   projectId: '00000007-0000-4000-8001-000000000000',
-  settings: { code_toolkit: 42 },
+  settings: { code_toolkit: '00000042-0000-4000-8001-000000000000' },
   path: 'src/storage.py',
   startLine: 3,
   endLine: 5,
@@ -76,7 +76,7 @@ describe('readSource', () => {
     );
     await expect(readSource(REQUEST)).resolves.toEqual(FILE);
     expect(body).toMatchObject({
-      configuration: { parameters: { code_toolkit: 42 } },
+      configuration: { parameters: { code_toolkit: '00000042-0000-4000-8001-000000000000' } },
       parameters: {
         path: 'src/storage.py',
         start_line: 3,
