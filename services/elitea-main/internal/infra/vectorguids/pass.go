@@ -241,7 +241,7 @@ ON CONFLICT (project_id) DO UPDATE
 	p.guid = project.GUID
 	// A number whose deletion is still owed may hold the points of the project
 	// that was deleted: they are not this project's, and must not get its GUID.
-	if owed, err := j.deletionOwed(ctx, p.id); err != nil {
+	if owed, err := j.deletionOwed(ctx, project.ID); err != nil {
 		return err
 	} else if owed {
 		return fmt.Errorf("the project number %d belongs to a deletion that has not finished: its points are not given this project's GUID", p.id)
@@ -313,10 +313,10 @@ func (j *Job) owner(ctx context.Context, project *Project, group *vectorv1.GuidK
 
 // deletionOwed reports that the journal of project deletions holds an
 // unfinished deletion of this number.
-func (j *Job) deletionOwed(ctx context.Context, projectID int64) (bool, error) {
+func (j *Job) deletionOwed(ctx context.Context, projectID objectids.ProjectID) (bool, error) {
 	var owed bool
 	err := j.pool.QueryRow(ctx, `
-SELECT EXISTS (SELECT 1 FROM centry.project_deletions WHERE project_id = $1 AND completed_at IS NULL)`, projectID).Scan(&owed)
+SELECT EXISTS (SELECT 1 FROM centry.project_deletions WHERE project_id = $1 AND completed_at IS NULL)`, projectID.Int64()).Scan(&owed)
 	if err != nil {
 		if isMissing(err) {
 			return false, nil
