@@ -230,7 +230,7 @@ ON CONFLICT (rule_id) DO UPDATE SET responses = EXCLUDED.responses`, fixtureRule
 func (f *fixture) denied(userID int64, origin, route string) string {
 	f.t.Helper()
 	in := securitysignal.Input{
-		EventID: uuid.NewString(), Time: f.clock.Now(), ProjectID: objectids.ProjectIDFromTestNumber(7),
+		EventID: uuid.NewString(), Time: f.clock.Now(), ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](7),
 		Actor: securitysignal.InputActor{Type: "user", UserID: userID, Role: "subject"},
 		Type:  securitysignal.TypeAuthzDenied, Disposition: securitysignal.DispositionRejected,
 		API: route, Origin: origin,

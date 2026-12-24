@@ -14,14 +14,13 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 func TestIngestReportedRefusesTheWholeBatchAndCountsNoOutcome(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	ctx := context.Background()
-	if _, err := pool.Exec(ctx, `INSERT INTO centry.project (id, name, owner_id) VALUES (7, 'seven', 1) ON CONFLICT DO NOTHING`); err != nil {
-		t.Fatal(err)
-	}
+	dbtest.On(pool).CreateProject(t, objectids.ProjectIDFromTestNumber(7), "seven")
 	reader := sdkmetric.NewManualReader()
 	ing := NewIngester(IngesterConfig{
 		Keys: testKeys(), Now: steppingClock(MaxWindow + time.Second),

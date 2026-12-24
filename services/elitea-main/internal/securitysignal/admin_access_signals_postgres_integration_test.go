@@ -108,7 +108,7 @@ func roleAssignment(actor int64, roles []string, elevation string) securityaudit
 
 func membership(actor, project int64, facts securityaudit.MembershipFacts, elevation string) securityaudit.AdminAccessChanged {
 	return securityaudit.AdminAccessChanged{
-		ActorUserID: actor, SubjectType: "user", SubjectID: "9", TenantProjectID: objectids.ProjectIDFromTestNumber(uint64(project)),
+		ActorUserID: actor, SubjectType: "user", SubjectID: "9", TenantProjectID: objectids.V4FromTestNumber[objectids.ProjectID](uint64(project)),
 		Change: securityaudit.AccessChange{
 			Kind: securityaudit.AccessProjectMembership, After: []string{"viewer"}, Membership: &facts, ElevationID: elevation,
 		},

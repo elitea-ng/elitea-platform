@@ -33,7 +33,7 @@ func TestDeletingAUserClearsThemAsSecuritySignalSettingsAuthor(t *testing.T) {
 	}{{61, "access.authz_denied", victim}, {61, "access.authn_failed", other}, {62, "access.authz_denied", victim}} {
 		if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.security_signal_project_settings (project_id, signal_type, row_key, severity, updated_by)
-VALUES ($1, $2, '', 'critical', $3)`, row.project, row.signal, row.author); err != nil {
+VALUES ($1, $2, '', 'critical', $3)`, testProjectOf(row.project), row.signal, row.author); err != nil {
 			t.Fatalf("seed a project override: %v", err)
 		}
 	}
@@ -75,8 +75,8 @@ VALUES ($1, $2, '{"kept": true}'::jsonb, now() AT TIME ZONE 'UTC', $3)`, row[0],
 	}
 
 	rows, err := pool.Query(ctx, `
-SELECT project_id, signal_type, severity, updated_by FROM elitea_runtime.security_signal_project_settings
- WHERE project_id IN (61, 62) ORDER BY project_id, signal_type`)
+SELECT right(project_id::text, 12)::bigint, signal_type, severity, updated_by FROM elitea_runtime.security_signal_project_settings
+ WHERE project_id IN ($1, $2) ORDER BY project_id, signal_type`, testProjectOf(61), testProjectOf(62))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +159,7 @@ SELECT project_id, signal_type, severity, updated_by FROM elitea_runtime.securit
 	var n int
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.security_signal_project_settings
- WHERE project_id = 61 AND updated_by IS NULL`).Scan(&n)
+ WHERE project_id = $1 AND updated_by IS NULL`, testProjectOf(61)).Scan(&n)
 	}); err != nil || n != 1 {
 		t.Fatalf("project 61 rows without an author = %d (%v), want 1", n, err)
 	}
@@ -174,7 +174,7 @@ func TestDeletingAUserClearsTheOverrideAuthorWithoutTheSignalEraser(t *testing.T
 	victim := createUser(t, pool, "settings-noeraser-victim@example.com")
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.security_signal_project_settings (project_id, signal_type, row_key, severity, updated_by)
-VALUES (63, 'access.authz_denied', '', 'critical', $1)`, victim); err != nil {
+VALUES ($2, 'access.authz_denied', '', 'critical', $1)`, victim, testProjectOf(63)); err != nil {
 		t.Fatalf("seed a project override: %v", err)
 	}
 	if code := deleteThroughAdmin(t, pool, nil, caller, victim); code != http.StatusOK {
@@ -183,7 +183,7 @@ VALUES (63, 'access.authz_denied', '', 'critical', $1)`, victim); err != nil {
 	var author *int64
 	var severity string
 	if err := pool.QueryRow(ctx, `SELECT severity, updated_by FROM elitea_runtime.security_signal_project_settings
- WHERE project_id = 63 AND signal_type = 'access.authz_denied'`).Scan(&severity, &author); err != nil {
+ WHERE project_id = $1 AND signal_type = 'access.authz_denied'`, testProjectOf(63)).Scan(&severity, &author); err != nil {
 		t.Fatal(err)
 	}
 	if author != nil || severity != "critical" {
@@ -231,7 +231,7 @@ func TestDeletingAUserClearsThemAsExcerptSwitchAuthor(t *testing.T) {
 	other := createUser(t, pool, "excerpt-author-other@example.com")
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.security_signal_project_content (project_id, excerpt_enabled, updated_by)
-VALUES (71, true, $1), (72, false, $2)`, victim, other); err != nil {
+VALUES ($3, true, $1), ($4, false, $2)`, victim, other, testProjectOf(71), testProjectOf(72)); err != nil {
 		t.Fatalf("seed the switches: %v", err)
 	}
 	if code := deleteThroughAdmin(t, pool, securitysignal.NewEraser(securitysignal.ErasureConfig{}), caller, victim); code != http.StatusOK {
@@ -245,7 +245,7 @@ VALUES (71, true, $1), (72, false, $2)`, victim, other); err != nil {
 			enabled bool
 			author  *int64
 		)
-		if err := pool.QueryRow(ctx, `SELECT excerpt_enabled, updated_by FROM elitea_runtime.security_signal_project_content WHERE project_id = $1`, project).Scan(&enabled, &author); err != nil {
+		if err := pool.QueryRow(ctx, `SELECT excerpt_enabled, updated_by FROM elitea_runtime.security_signal_project_content WHERE project_id = $1`, testProjectOf(project)).Scan(&enabled, &author); err != nil {
 			t.Fatal(err)
 		}
 		if enabled != want.enabled || (author == nil) != (want.author == nil) || (author != nil && *author != *want.author) {

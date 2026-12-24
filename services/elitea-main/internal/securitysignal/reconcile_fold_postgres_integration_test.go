@@ -78,7 +78,7 @@ func insertTimedRefusal(t *testing.T, pool *pgxpool.Pool, project int, start, en
 	if _, err := pool.Exec(context.Background(), `INSERT INTO gateway.llm_request_logs
 		(occurred_at, duration_ms, project_id, user_id, route, method, status, error_code, event_id)
 		VALUES ($1, $2, $3, 7, '/llm/v1/chat/completions', 'POST', 429, 'rate_limit_error', $4::uuid)`,
-		start, end.Sub(start).Milliseconds(), project, eventID); err != nil {
+		start, end.Sub(start).Milliseconds(), testProjectOf(project), eventID); err != nil {
 		t.Fatal(err)
 	}
 }

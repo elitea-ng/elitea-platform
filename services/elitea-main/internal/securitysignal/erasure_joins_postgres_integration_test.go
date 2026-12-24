@@ -129,18 +129,18 @@ func TestTheJoinsThatSurviveErasureAreTheListedOnes(t *testing.T) {
 		 (occurred_at, project_id, user_id, execution_id, route, stage, row_name, detector, detector_type, action, outcome, fail_mode, labels, event_id)
 		 VALUES ($1, $2, $3, $4, '/llm/v1/chat/completions', 'input', 'row', 'det', 'prompt_injection', 'block', 'blocked', 'open', '{}', $5::uuid)`,
 	} {
-		if _, err := pool.Exec(ctx, statement, written, erasureProject, victim, execution, signal.EventID); err != nil {
+		if _, err := pool.Exec(ctx, statement, written, testProjectOf(erasureProject), victim, execution, signal.EventID); err != nil {
 			t.Fatalf("plant a gateway row: %v", err)
 		}
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.run_step_heads (run_id, project_id, actor_user_id, created_at, updated_at) VALUES ($1, $2, $3, $4, $4)`,
-		execution, erasureProject, victim, written); err != nil {
+		execution, testProjectOf(erasureProject), victim, written); err != nil {
 		t.Fatalf("plant the run: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.egress_run_summaries (execution_id, replica, project_id, final, first_reported_at, updated_at)
-VALUES ($1, 'replica-1', $2, true, $3, $3)`, execution, erasureProject, written); err != nil {
+VALUES ($1, 'replica-1', $2, true, $3, $3)`, execution, testProjectOf(erasureProject), written); err != nil {
 		t.Fatalf("plant the egress summary: %v", err)
 	}
 	if got := resolving(t, pool, signal.ID, victim); len(got) != len(signalJoins) {

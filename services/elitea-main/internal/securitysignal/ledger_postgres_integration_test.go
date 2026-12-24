@@ -125,7 +125,7 @@ func testEntry(projectID int64, n int) Entry {
 		Time:      time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC).Add(time.Duration(n) * time.Millisecond),
 		ProjectID: objectids.ProjectIDFromTestNumber(uint64(projectID)),
 		Actor:     Actor{Type: "user", ID: testSurrogate, Role: "subject"},
-		Target:    &Target{Type: "application", ID: "42", ReleaseID: "8"},
+		Target:    &Target{Type: "application", ID: objectids.ApplicationIDFromTestNumber(42).String(), ReleaseID: "8"},
 		Correlation: &Correlation{
 			CorrelationID: fmt.Sprintf("exec-%d", n), ConversationID: uuid.NewString(),
 		},

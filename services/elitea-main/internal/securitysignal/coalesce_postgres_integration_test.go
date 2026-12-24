@@ -309,7 +309,7 @@ func TestCoalesceOneRowPerPersonPerDay(t *testing.T) {
 	// Person 11 signs in three times on day one, with a different agent
 	// and client each time: the subject key ignores them.
 	signin(11, day.Add(8*time.Hour), nil)
-	signin(11, day.Add(13*time.Hour), func(in *Input) { in.Target = &Target{Type: "application", ID: "5"} })
+	signin(11, day.Add(13*time.Hour), func(in *Input) { in.Target = &Target{Type: "application", ID: objectids.ApplicationIDFromTestNumber(5).String()} })
 	signin(11, day.Add(23*time.Hour+59*time.Minute), func(in *Input) { in.ClientKey = "203.0.113.7" })
 	signin(12, day.Add(9*time.Hour), nil)
 	signin(12, day.Add(10*time.Hour), nil)
@@ -505,6 +505,9 @@ func countWindowID(t *testing.T, pool *pgxpool.Pool) int64 {
 func keyed(projectID int64, agent string) Input {
 	in := validInput()
 	in.ProjectID = objectids.ProjectIDFromTestNumber(uint64(projectID))
+	if n, err := strconv.ParseUint(agent, 10, 64); err == nil {
+		agent = objectids.ApplicationIDFromTestNumber(n).String() // an agent is a GUID after the switch
+	}
 	in.Target = &Target{Type: "application", ID: agent}
 	return in
 }
