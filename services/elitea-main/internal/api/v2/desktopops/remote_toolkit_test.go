@@ -167,7 +167,7 @@ func TestRemoteToolkitRunsTheCallersToolThroughTheSharedUseCase(t *testing.T) {
 		t.Fatalf("status = %d, body %s", response.Code, response.Body)
 	}
 	got := runs.request
-	if got.ProjectID != 3 || got.ToolkitID != 61 || got.ActorUserID != 7 || got.ToolName != "create_issue" ||
+	if got.ProjectID != objectids.ProjectIDFromTestNumber(3) || got.ToolkitID != objectids.ToolkitIDFromTestNumber(61) || got.ActorUserID != 7 || got.ToolName != "create_issue" ||
 		string(got.Arguments) != `{"title":"x"}` || got.RequestID != "r1" || got.SensitiveApproval != nil ||
 		!got.EnforceSensitiveGate ||
 		got.LLMModel != "version-model" || string(got.LLMSettings) != `{"temperature":0.2}` {
@@ -190,7 +190,7 @@ func TestRemoteToolkitRunsTheCallersToolThroughTheSharedUseCase(t *testing.T) {
 		t.Fatalf("audit events = %d, want 1", len(recorder.events))
 	}
 	event := recorder.events[0]
-	if event.EntityType != remoteToolkitAuditEntity || *event.EntityID != 61 || event.EntityName != "create_issue" ||
+	if event.EntityType != remoteToolkitAuditEntity || event.EntityGUID == nil || *event.EntityGUID != objectids.ObjectID(objectids.ToolkitIDFromTestNumber(61)) || event.EntityName != "create_issue" ||
 		*event.UserID != 7 || *event.ProjectID != objectids.ProjectIDFromTestNumber(3) || *event.StatusCode != http.StatusOK ||
 		!strings.Contains(event.Action, remoteExecution) || !strings.Contains(event.Action, `"github.create_issue": ok`) ||
 		!strings.Contains(event.Action, "confirmation none") || !strings.Contains(event.Action, "arguments sha256 ") ||
