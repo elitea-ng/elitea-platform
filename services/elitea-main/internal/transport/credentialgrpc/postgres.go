@@ -120,7 +120,27 @@ type modelLink struct {
 	Private                bool        `json:"private"`
 	ConfigurationType      string      `json:"configuration_type"`
 	ConfigurationUUID      string      `json:"configuration_uuid"`
-	ConfigurationProjectID json.Number `json:"configuration_project_id"`
+	ConfigurationProjectID linkProject `json:"configuration_project_id"`
+}
+
+// linkProject is the owner project of a linked row, as the canonical GUID text.
+// A value of another shape (an old number) reads as no owner and never matches,
+// without failing the decode of the rest of the model row.
+type linkProject string
+
+// UnmarshalJSON keeps a canonical project GUID and drops anything else.
+func (p *linkProject) UnmarshalJSON(data []byte) error {
+	var text string
+	if err := json.Unmarshal(data, &text); err != nil {
+		*p = ""
+		return nil
+	}
+	if _, ok := objectids.Param[objectids.ProjectID](text); !ok {
+		*p = ""
+		return nil
+	}
+	*p = linkProject(text)
+	return nil
 }
 
 // grantedLink is the link of a model row granted to caller, when the link
@@ -146,7 +166,7 @@ func grantedLink(data []byte, caller objectids.ProjectID) (modelLink, bool) {
 func (link modelLink) names(row CredentialRow, publicID string) bool {
 	if link.ConfigurationType != "" && link.ConfigurationUUID != "" {
 		// The expanded shape names the row by uuid and owner.
-		return link.ConfigurationUUID == row.ConfigurationID && link.ConfigurationProjectID.String() == publicID
+		return link.ConfigurationUUID == row.ConfigurationID && string(link.ConfigurationProjectID) == publicID
 	}
 	title := link.EliteaTitle
 	if title == "" {

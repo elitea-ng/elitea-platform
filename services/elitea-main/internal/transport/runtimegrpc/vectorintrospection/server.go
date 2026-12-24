@@ -250,7 +250,7 @@ func (s *Server) introspectClaimToken(ctx context.Context, token string, intent 
 		}
 		sources = append(sources, source)
 	}
-	if facts.ProjectID <= 0 || facts.ActorID <= 0 || len(sources) == 0 {
+	if !facts.ProjectID.Valid() || facts.ActorID <= 0 || len(sources) == 0 {
 		return inactive, nil
 	}
 	return &vectorv1.IntrospectTokenResponse{
@@ -287,7 +287,7 @@ func (s *Server) introspectCallbackToken(ctx context.Context, token string) (*ve
 		s.logger.WarnContext(ctx, "vector token introspection: validation unavailable", "error", err)
 		return nil, status.Error(codes.Unavailable, "Token validation is unavailable.")
 	}
-	if user.TokenProjectID == nil || *user.TokenProjectID <= 0 ||
+	if user.TokenProjectID == nil || !user.TokenProjectID.Valid() ||
 		user.TokenProjectActive == nil || !*user.TokenProjectActive {
 		return inactive, nil
 	}

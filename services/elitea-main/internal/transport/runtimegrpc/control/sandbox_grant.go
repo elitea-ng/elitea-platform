@@ -148,7 +148,7 @@ func validateAndDigestSkillScriptSpec(spec *runtimev1.SkillScriptSpecV1, cancelO
 	if cancelOnly || bundleContentOnly || hasUnknownFields(spec.ProtoReflect()) {
 		return nil, status.Error(codes.InvalidArgument, "The skill script specification is incompatible with this grant type.")
 	}
-	if spec.GetSkillVersionId() <= 0 || !isLowerHexSHA256(spec.GetManifestSha256()) ||
+	if _, ok := objectids.Param[objectids.SkillVersionID](spec.GetSkillVersionId()); !ok || !isLowerHexSHA256(spec.GetManifestSha256()) ||
 		!spec.GetEnvEmpty() || !spec.GetNetworkNone() {
 		return nil, status.Error(codes.InvalidArgument, "The skill script specification failed air-gap or manifest invariants.")
 	}

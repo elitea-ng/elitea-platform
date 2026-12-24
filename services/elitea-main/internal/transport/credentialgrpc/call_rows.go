@@ -229,7 +229,7 @@ func admitModel(set *CallRowSet, data []byte, caller objectids.ProjectID, shared
 	}
 	if link := model.Link; link != nil {
 		if link.ConfigurationUUID != "" {
-			if linkOwner, ok := objectids.Param[objectids.ProjectID](link.ConfigurationProjectID); ok {
+			if linkOwner, ok := objectids.Param[objectids.ProjectID](string(link.ConfigurationProjectID)); ok {
 				set.AdmitRow(linkOwner, link.ConfigurationUUID)
 			}
 		}
