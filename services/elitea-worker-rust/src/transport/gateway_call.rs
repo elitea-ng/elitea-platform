@@ -223,7 +223,10 @@ mod tests {
         assert_eq!(request.uri().path(), ROUTE);
         assert_eq!(request.version(), Version::HTTP_2);
         let headers = request.headers();
-        assert_eq!(headers.get(PROJECT_SELECTOR).unwrap(), "7");
+        assert_eq!(
+            headers.get(PROJECT_SELECTOR).unwrap(),
+            "00000000-0000-0000-0000-000000000007"
+        );
         assert_eq!(headers.get(EXECUTION_ID_HEADER).unwrap(), "exec-1");
         assert_eq!(headers.get(AUTHORIZATION).unwrap(), "Bearer pat");
         assert!(headers.get(AUTHORIZATION).unwrap().is_sensitive());

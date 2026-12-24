@@ -357,7 +357,10 @@ async fn native_messages_request_preserves_cache_thinking_identity_and_completio
         request.headers.get(CONTENT_TYPE),
         Some(&HeaderValue::from_static("application/json"))
     );
-    assert_eq!(request.headers["x-project-id"], "17");
+    assert_eq!(
+        request.headers["x-project-id"],
+        "00000000-0000-0000-0000-000000000017"
+    );
     assert_eq!(
         request.headers["x-elitea-execution-id"],
         "0123456789abcdef0123456789abcdef"

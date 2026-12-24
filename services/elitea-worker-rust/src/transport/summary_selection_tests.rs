@@ -117,7 +117,10 @@ async fn dedicated_summary_uses_its_own_adapter_and_keeps_execution_billing_and_
         let requests = captured.lock().unwrap();
         assert_eq!(requests.len(), 2);
         for request in requests.iter() {
-            assert_eq!(request.headers["x-project-id"], "17");
+            assert_eq!(
+                request.headers["x-project-id"],
+                "00000000-0000-0000-0000-000000000017"
+            );
             assert_eq!(
                 request.headers["authorization"],
                 "Bearer summary-fixture-token"

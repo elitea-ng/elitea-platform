@@ -700,7 +700,7 @@ mod preparation_recovery {
         }
         let scope = DispatchScope::from_identity(&ExecutionIdentityV1 {
             tenant_id: "dispatch-test".into(),
-            resource_project_id: "2".into(),
+            resource_project_id: "00000000-0000-0000-0000-000000000002".into(),
             execution_id: "execution-a".into(),
             generation: 1,
             ..Default::default()
@@ -864,7 +864,7 @@ mod preparation_recovery {
         let journal = DispatchJournal::new(lazy);
         let scope = DispatchScope::from_identity(&ExecutionIdentityV1 {
             tenant_id: "t".into(),
-            resource_project_id: "2".into(),
+            resource_project_id: "00000000-0000-0000-0000-000000000002".into(),
             execution_id: "e".into(),
             generation: 1,
             ..Default::default()

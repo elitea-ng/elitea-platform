@@ -384,7 +384,7 @@ mod tests {
         assert_eq!(admission.nano_usd_per_unit, 8_000_000);
         let seen = gateway.seen.lock().expect("seen");
         assert_eq!(seen[0].path, METERED_ADMIT_ROUTE);
-        assert_eq!(seen[0].project, "17");
+        assert_eq!(seen[0].project, "00000000-0000-0000-0000-000000000017");
         assert_eq!(seen[0].authorization, "Bearer claim-pat");
         assert_eq!(seen[0].execution, "claim-execution");
         assert_eq!(

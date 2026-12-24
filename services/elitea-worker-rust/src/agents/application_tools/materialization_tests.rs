@@ -431,8 +431,14 @@ async fn saved_agent_materialization_retains_sealed_identity_and_definition_dige
     assert_eq!(runtime.tools.len(), 1);
     assert_eq!(runtime.tools[0].alias, "worker alias");
     let fingerprint = runtime.tools[0].saved_agent_fingerprint.unwrap();
-    assert_eq!(fingerprint.application_id(), 32);
-    assert_eq!(fingerprint.version_id(), 42);
+    assert_eq!(
+        fingerprint.application_id(),
+        ApplicationId::from_test_number(32)
+    );
+    assert_eq!(
+        fingerprint.version_id(),
+        ApplicationVersionId::from_test_number(42)
+    );
     assert_eq!(fingerprint.definition_digest(), [0x12; 32]);
     assert_eq!(*fixture.reads.lock().unwrap(), vec![(32, 42)]);
     assert!(fixture.models.lock().unwrap().is_empty());
@@ -1166,7 +1172,9 @@ async fn second_scope_resume_refuses_inner_frozen_graph_drift_before_leaf_execut
             (family
                 .catalog()
                 .and_then(|catalog| catalog.root.as_ref())
-                .is_some_and(|revision| revision.application_id == 33))
+                .is_some_and(|revision| {
+                    revision.application_id == ApplicationId::from_test_number(33)
+                }))
             .then_some(family)
         })
         .unwrap();

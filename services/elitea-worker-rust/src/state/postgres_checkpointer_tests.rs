@@ -2465,7 +2465,7 @@ async fn sandbox_dispatch_journal_preserves_exact_pending_identity() {
     .unwrap();
     let identity = ExecutionIdentityV1 {
         tenant_id: "dispatch-test".into(),
-        resource_project_id: "2".into(),
+        resource_project_id: "00000000-0000-0000-0000-000000000002".into(),
         execution_id: "execution-a".into(),
         generation: 1,
         ..Default::default()

@@ -2,6 +2,7 @@ use super::*;
 use crate::sandbox::{
     compiled_snapshot::Control, native_bundle::NativePlatform, request::Language,
 };
+use elitea_object_ids::ProjectId;
 use std::{
     fs,
     os::unix::fs::{PermissionsExt, symlink},
@@ -71,7 +72,7 @@ fn exact_main_manifest_selects_one_profile_and_preserves_every_digest() {
     .unwrap();
     let mut expected = template;
     expected.tenant_id = "tenant-release".into();
-    expected.project_id = 7;
+    expected.project_id = ProjectId::from_test_number(7);
     expected.base_prepared_request_sha256 =
         crate::sandbox::compiled_snapshot::prepared_fingerprint(&job.to_transport().unwrap());
     expected.source_sha256 = ContentSha256::of(b"pub fn run() {}");

@@ -218,7 +218,7 @@ async fn generate_image_calls_the_gateway_under_the_claim_and_stores_the_png() {
     assert_eq!(seen.len(), 1);
     assert_eq!(seen[0].path, "/llm/v1/images/generations");
     assert_eq!(seen[0].content_type, "application/json");
-    assert_eq!(seen[0].project, "42");
+    assert_eq!(seen[0].project, "00000000-0000-0000-0000-000000000042");
     assert_eq!(seen[0].execution, "0123456789abcdef0123456789abcdef");
     assert_eq!(seen[0].authorization, "Bearer pat-token");
     let body: Value = serde_json::from_slice(&seen[0].body).expect("json");

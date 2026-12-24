@@ -1239,8 +1239,8 @@ impl IndexRemovalBinding {
         Self {
             identity: ExecutionIdentityV1 {
                 tenant_id: "tenant-1".to_owned(),
-                resource_project_id: "17".to_owned(),
-                projection_project_id: "17".to_owned(),
+                resource_project_id: "00000000-0000-0000-0000-000000000017".to_owned(),
+                projection_project_id: "00000000-0000-0000-0000-000000000017".to_owned(),
                 command_id: "command-1".to_owned(),
                 execution_id: "execution-one".to_owned(),
                 generation: 2,
@@ -2375,7 +2375,7 @@ pub(crate) fn test_runtime_context_authority() -> ClaimBoundRuntimeContextAuthor
         generation: 2,
         claim_id: "claim-1".to_owned(),
         fence_token: Zeroizing::new(vec![b'f'; 32]),
-        resource_project_id: "17".to_owned(),
+        resource_project_id: "00000000-0000-0000-0000-000000000017".to_owned(),
         vector_token: None,
         index_removal: Box::new(IndexRemovalBinding::fixture()),
         governed_context_digest: None,
@@ -2409,8 +2409,8 @@ pub(crate) fn test_session_authority_for(
 ) -> ClaimBoundSessionAuthority {
     ClaimBoundSessionAuthority {
         tenant_id: "tenant-1".to_owned(),
-        resource_project_id: "17".to_owned(),
-        projection_project_id: "9".to_owned(),
+        resource_project_id: "00000000-0000-0000-0000-000000000017".to_owned(),
+        projection_project_id: "00000000-0000-0000-0000-000000000009".to_owned(),
         execution_id: execution_id.to_owned(),
         generation,
         claim_id: "claim-1".to_owned(),

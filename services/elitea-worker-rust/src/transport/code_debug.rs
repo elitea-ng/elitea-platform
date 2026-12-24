@@ -161,7 +161,7 @@ mod tests {
             generation: 3,
             claim_id: "claim-1",
             fence_token: fence,
-            resource_project_id: "7",
+            resource_project_id: "00000000-0000-0000-0000-000000000007",
         }
     }
     #[tokio::test]

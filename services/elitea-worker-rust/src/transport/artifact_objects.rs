@@ -162,12 +162,18 @@ mod tests {
     async fn refusals_keep_their_status_and_the_hop_is_a_transport_failure() {
         let store = FakeArtifactStore::new().grant("pat", ProjectId::from_test_number(7));
         let client = ArtifactClient::new(serve(Some(store), None));
-        let objects = ProjectObjects::new(client.clone(), "pat", "7").expect("caller");
+        let objects = ProjectObjects::new(
+            client.clone(),
+            "pat",
+            "00000000-0000-0000-0000-000000000007",
+        )
+        .expect("caller");
         assert!(matches!(
             objects.list_page("nope", "", "").await,
             Err(Failure::Status(status)) if status.as_u16() == 404
         ));
-        let other = ProjectObjects::new(client, "pat", "8").expect("caller");
+        let other = ProjectObjects::new(client, "pat", "00000000-0000-0000-0000-000000000008")
+            .expect("caller");
         assert!(matches!(
             other.fetch("docs", "a.md", 10).await,
             Err(Failure::Status(status)) if status.as_u16() == 403
@@ -184,7 +190,14 @@ mod tests {
             down.list_page("docs", "", "").await,
             Err(Failure::Transport(_))
         ));
-        assert!(ProjectObjects::new(ArtifactClient::new(serve(None, None)), "", "7").is_none());
+        assert!(
+            ProjectObjects::new(
+                ArtifactClient::new(serve(None, None)),
+                "",
+                "00000000-0000-0000-0000-000000000007"
+            )
+            .is_none()
+        );
         assert!(ProjectObjects::new(ArtifactClient::new(serve(None, None)), "pat", "x").is_none());
     }
 }

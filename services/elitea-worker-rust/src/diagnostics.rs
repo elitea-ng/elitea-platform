@@ -794,7 +794,7 @@ mod tests {
             execution_id = "exec-7",
             support_ref = "exec-7",
             tenant_id = "tenant-1",
-            resource_project_id = "2",
+            resource_project_id = "00000000-0000-0000-0000-000000000002",
             command_id = "cmd-9",
             outcome = tracing::field::Empty,
         );

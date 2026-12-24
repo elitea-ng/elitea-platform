@@ -1,3 +1,4 @@
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId};
 use std::future::pending;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -53,21 +54,26 @@ fn config(deadline: Duration, max_response_bytes: usize) -> RuntimeContextConfig
     }
 }
 
-fn body(project_id: u64, token: &str) -> String {
+/// The canonical GUID text of test object number `n`.
+fn guid_text(n: u128) -> String {
+    format!("00000000-0000-0000-0000-{n:012}")
+}
+
+fn body(project_id: u128, token: &str) -> String {
     serde_json::json!({
         "schema_version": "elitea.runtime.elitea-client-token.v1",
-        "project_id": project_id,
+        "project_id": guid_text(project_id),
         "token": token,
     })
     .to_string()
 }
 
-fn application_body(project_id: u64, application_id: u64, version_id: u64) -> String {
+fn application_body(project_id: u128, application_id: u128, version_id: u128) -> String {
     serde_json::json!({
         "schema_version": "elitea.runtime.application-version.v1",
-        "project_id": project_id,
-        "application_id": application_id,
-        "version_id": version_id,
+        "project_id": guid_text(project_id),
+        "application_id": guid_text(application_id),
+        "version_id": guid_text(version_id),
         "version_details": {
             "agent_type": "agent",
             "instructions": "Use the configured tools.",
@@ -138,7 +144,7 @@ async fn authorized_claim_redeems_under_its_scope_and_claim_metadata() {
         .await
         .expect("claim-scoped runtime context");
 
-    assert_eq!(context.project_id(), 17);
+    assert_eq!(context.project_id(), ProjectId::from_test_number(17));
     assert_eq!(context.token(), TOKEN);
     assert_eq!(
         *captured.lock().expect("captured call"),
@@ -156,12 +162,22 @@ async fn exact_child_identity_uses_the_claim_bound_platform_call_once() {
     let authority = test_runtime_context_authority();
 
     let resolved = client
-        .load_application_version(&authority, 31, 41)
+        .load_application_version(
+            &authority,
+            ApplicationId::from_test_number(31),
+            ApplicationVersionId::from_test_number(41),
+        )
         .await
         .expect("claim-bound child version");
 
-    assert_eq!(resolved.application_id(), 31);
-    assert_eq!(resolved.version_id(), 41);
+    assert_eq!(
+        resolved.application_id(),
+        ApplicationId::from_test_number(31)
+    );
+    assert_eq!(
+        resolved.version_id(),
+        ApplicationVersionId::from_test_number(41)
+    );
     assert!(resolved.saved_agent_fingerprint().is_none());
     assert_eq!(
         resolved
@@ -225,12 +241,22 @@ async fn saved_agent_fingerprint_uses_only_the_authenticated_top_level_digest() 
         serde_json::json!({"frozen_definition_sha256":"34".repeat(32)});
     let (client, _) = fake_client(ok(&raw.to_string()), Duration::from_secs(1), 32 * 1_024);
     let loaded = client
-        .load_application_version(&test_runtime_context_authority(), 31, 41)
+        .load_application_version(
+            &test_runtime_context_authority(),
+            ApplicationId::from_test_number(31),
+            ApplicationVersionId::from_test_number(41),
+        )
         .await
         .unwrap();
     let fingerprint = loaded.saved_agent_fingerprint().unwrap();
-    assert_eq!(fingerprint.application_id(), 31);
-    assert_eq!(fingerprint.version_id(), 41);
+    assert_eq!(
+        fingerprint.application_id(),
+        ApplicationId::from_test_number(31)
+    );
+    assert_eq!(
+        fingerprint.version_id(),
+        ApplicationVersionId::from_test_number(41)
+    );
     assert_eq!(fingerprint.definition_digest(), [0x12; 32]);
 }
 
@@ -242,7 +268,11 @@ async fn legacy_response_cannot_mint_fingerprint_from_editable_version_metadata(
         serde_json::json!({"frozen_definition_sha256":"34".repeat(32)});
     let (client, _) = fake_client(ok(&raw.to_string()), Duration::from_secs(1), 32 * 1_024);
     let loaded = client
-        .load_application_version(&test_runtime_context_authority(), 31, 41)
+        .load_application_version(
+            &test_runtime_context_authority(),
+            ApplicationId::from_test_number(31),
+            ApplicationVersionId::from_test_number(41),
+        )
         .await
         .unwrap();
     assert!(loaded.saved_agent_fingerprint().is_none());
@@ -269,7 +299,11 @@ async fn present_saved_agent_fingerprint_requires_exact_lowercase_hex() {
         let (client, _) = fake_client(ok(&raw.to_string()), Duration::from_secs(1), 32 * 1_024);
         assert!(matches!(
             client
-                .load_application_version(&test_runtime_context_authority(), 31, 41)
+                .load_application_version(
+                    &test_runtime_context_authority(),
+                    ApplicationId::from_test_number(31),
+                    ApplicationVersionId::from_test_number(41)
+                )
                 .await,
             Err(RuntimeContextError::InvalidResponse(_))
         ));
@@ -288,7 +322,11 @@ async fn saved_agent_fingerprint_preserves_opaque_digest_across_credential_redem
         ]);
         let (client, _) = fake_client(ok(&raw.to_string()), Duration::from_secs(1), 32 * 1_024);
         let loaded = client
-            .load_application_version(&test_runtime_context_authority(), 31, 41)
+            .load_application_version(
+                &test_runtime_context_authority(),
+                ApplicationId::from_test_number(31),
+                ApplicationVersionId::from_test_number(41),
+            )
             .await
             .unwrap();
         observed.push(loaded.saved_agent_fingerprint().unwrap());
@@ -305,7 +343,11 @@ async fn saved_agent_fingerprint_keeps_claim_bound_identity_validation() {
         let (client, _) = fake_client(ok(&raw.to_string()), Duration::from_secs(1), 32 * 1_024);
         assert!(matches!(
             client
-                .load_application_version(&test_runtime_context_authority(), 31, 41)
+                .load_application_version(
+                    &test_runtime_context_authority(),
+                    ApplicationId::from_test_number(31),
+                    ApplicationVersionId::from_test_number(41)
+                )
                 .await,
             Err(RuntimeContextError::AuthorizationFailed(_))
         ));
@@ -319,9 +361,9 @@ async fn saved_agent_fingerprint_accepts_the_main_public_definition_vector() {
     struct Fixture {
         schema_version: String,
         domain_utf8: String,
-        project_id: u64,
-        application_id: u64,
-        version_id: u64,
+        project_id: String,
+        application_id: ApplicationId,
+        version_id: ApplicationVersionId,
         frozen_pre_redemption_json: String,
         frozen_pre_redemption_length: usize,
         frozen_definition_sha256: String,
@@ -363,8 +405,14 @@ async fn saved_agent_fingerprint_accepts_the_main_public_definition_vector() {
         .await
         .unwrap();
     let fingerprint = loaded.saved_agent_fingerprint().unwrap();
-    assert_eq!(fingerprint.application_id(), 31);
-    assert_eq!(fingerprint.version_id(), 41);
+    assert_eq!(
+        fingerprint.application_id(),
+        ApplicationId::from_test_number(31)
+    );
+    assert_eq!(
+        fingerprint.version_id(),
+        ApplicationVersionId::from_test_number(41)
+    );
     assert_eq!(
         fingerprint.definition_digest(),
         [
@@ -381,7 +429,11 @@ async fn syntactically_valid_zero_definition_digest_remains_opaque() {
     raw["frozen_definition_sha256"] = serde_json::json!("0".repeat(64));
     let (client, _) = fake_client(ok(&raw.to_string()), Duration::from_secs(1), 32 * 1_024);
     let loaded = client
-        .load_application_version(&test_runtime_context_authority(), 31, 41)
+        .load_application_version(
+            &test_runtime_context_authority(),
+            ApplicationId::from_test_number(31),
+            ApplicationVersionId::from_test_number(41),
+        )
         .await
         .unwrap();
     assert_eq!(
@@ -397,7 +449,16 @@ async fn syntactically_valid_zero_definition_digest_remains_opaque() {
 async fn child_identity_and_materialized_response_are_exact_and_bounded() {
     let authority = test_runtime_context_authority();
     let raw = application_body(17, 31, 41);
-    for (application_id, version_id) in [(0, 41), (31, 0)] {
+    for (application_id, version_id) in [
+        (
+            ApplicationId::default(),
+            ApplicationVersionId::from_test_number(41),
+        ),
+        (
+            ApplicationId::from_test_number(31),
+            ApplicationVersionId::default(),
+        ),
+    ] {
         let (client, captured) = fake_client(ok(&raw), Duration::from_secs(1), 32 * 1_024);
         assert!(
             client
@@ -417,7 +478,7 @@ async fn child_identity_and_materialized_response_are_exact_and_bounded() {
         let (client, _) = fake_client(ok(&raw), Duration::from_secs(1), 32 * 1_024);
         assert!(
             client
-                .load_application_version(&authority, 31, 41)
+                .load_application_version(&authority, ApplicationId::from_test_number(31), ApplicationVersionId::from_test_number(41))
                 .await
                 .is_err()
         );
@@ -442,7 +503,11 @@ async fn a_deleted_nested_application_version_is_terminal_and_not_retryable() {
     );
 
     let Err(error) = client
-        .load_application_version(&test_runtime_context_authority(), 31, 41)
+        .load_application_version(
+            &test_runtime_context_authority(),
+            ApplicationId::from_test_number(31),
+            ApplicationVersionId::from_test_number(41),
+        )
         .await
     else {
         panic!("a nested application version main no longer has must fail")
@@ -647,10 +712,10 @@ fn runtime_context_failures_preserve_terminal_taxonomy() {
 // The `artifact` toolkit family's four calls (#906)
 // ─────────────────────────────────────────────────────────────────────────────
 
-fn artifact_read_body(project_id: u64, content: &str, over_limit: bool) -> String {
+fn artifact_read_body(project_id: u128, content: &str, over_limit: bool) -> String {
     serde_json::json!({
         "schema_version": "elitea.runtime.artifact-read.v1",
-        "project_id": project_id,
+        "project_id": guid_text(project_id),
         "bucket": "agent-artifacts",
         "name": "reports/one.txt",
         "media_type": "text/plain",

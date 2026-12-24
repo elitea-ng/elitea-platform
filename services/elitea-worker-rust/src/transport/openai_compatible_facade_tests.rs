@@ -2964,7 +2964,10 @@ async fn a_chat_turn_streams_over_the_model_service() {
     let seen = seen.lock().expect("seen");
     let headers = seen.first().expect("one call");
     assert_eq!(headers[AUTHORIZATION], format!("Bearer {TOKEN}").as_str());
-    assert_eq!(headers["x-project-id"], "17");
+    assert_eq!(
+        headers["x-project-id"],
+        "00000000-0000-0000-0000-000000000017"
+    );
     assert_eq!(
         headers["x-elitea-execution-id"],
         "0123456789abcdef0123456789abcdef"

@@ -1,3 +1,4 @@
+use elitea_object_ids::ProjectId;
 use std::collections::BTreeMap;
 use std::io::{self, Write};
 use std::sync::{Arc, Mutex};
@@ -309,7 +310,10 @@ fn application_and_adhoc_ordinary_profiles_normalize_current_main_model_contract
         application.model_provider(),
         OrdinaryModelProvider::OpenAiChat
     );
-    assert_eq!(application.model_project_id(), 17);
+    assert_eq!(
+        application.model_project_id(),
+        ProjectId::from_test_number(17)
+    );
     assert_eq!(application.max_tokens(), Some(4096));
     assert_eq!(
         application.reasoning_effort(),
@@ -322,7 +326,7 @@ fn application_and_adhoc_ordinary_profiles_normalize_current_main_model_contract
     assert_eq!(adhoc.kind(), AgentExecutionKind::Adhoc);
     assert_eq!(adhoc.model_name(), "fixture-model");
     assert_eq!(adhoc.model_provider(), OrdinaryModelProvider::OpenAiChat);
-    assert_eq!(adhoc.model_project_id(), 17);
+    assert_eq!(adhoc.model_project_id(), ProjectId::from_test_number(17));
     assert_eq!(adhoc.max_tokens(), Some(2048));
     assert_eq!(adhoc.reasoning_effort(), None);
     assert_eq!(adhoc.temperature(), Some(0.7));
@@ -1091,7 +1095,10 @@ fn credential_redemption_is_unreachable_until_the_profile_is_admitted() {
     .admit_llm_agent(&empty_tool_policy())
     .expect("admitted assembly");
     assert_eq!(admitted.request().kind, AgentExecutionKind::Application);
-    assert_eq!(admitted.profile().model_project_id(), 17);
+    assert_eq!(
+        admitted.profile().model_project_id(),
+        ProjectId::from_test_number(17)
+    );
 
     let mut unsupported = ordinary_request(AgentExecutionKind::Application);
     unsupported.payload.tools.push(json!({"type": "github"}));
@@ -2393,7 +2400,7 @@ fn trusted_skill_model_override_reconciles_model_provider() {
     let p3 = OrdinaryNoToolProfile::validate(&catalog_switch).expect("catalog switch valid");
     assert_eq!(p3.model_name(), "claude-3-7-sonnet");
     assert_eq!(p3.model_provider(), OrdinaryModelProvider::NativeAnthropic);
-    assert_eq!(p3.model_project_id(), 99);
+    assert_eq!(p3.model_project_id(), ProjectId::from_test_number(99));
 }
 
 /// #4229: Main freezes the catalogue's vision flag into the version, and the

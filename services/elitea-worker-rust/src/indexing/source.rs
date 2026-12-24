@@ -913,7 +913,7 @@ mod tests {
         let platform = PlatformAccess {
             artifacts: &artifacts,
             bearer: "pat",
-            project_id: "1",
+            project_id: "00000000-0000-0000-0000-000000000001",
         };
         let error = IndexSource::build(
             &configuration,
@@ -947,7 +947,7 @@ mod tests {
         let platform = PlatformAccess {
             artifacts: &artifacts,
             bearer: "pat",
-            project_id: "1",
+            project_id: "00000000-0000-0000-0000-000000000001",
         };
         let build = |settings: Value| {
             let configuration = ToolkitConfiguration {
@@ -1014,7 +1014,7 @@ mod tests {
         let platform = PlatformAccess {
             artifacts: &artifacts,
             bearer: "pat",
-            project_id: "1",
+            project_id: "00000000-0000-0000-0000-000000000001",
         };
         let build = |kind: &str, settings: Value, arguments: Value| {
             let configuration = ToolkitConfiguration {
@@ -1115,7 +1115,7 @@ mod tests {
         let platform = PlatformAccess {
             artifacts: &artifacts,
             bearer: "pat",
-            project_id: "1",
+            project_id: "00000000-0000-0000-0000-000000000001",
         };
         let build = |arguments: Value| {
             let configuration = ToolkitConfiguration {
@@ -1181,7 +1181,7 @@ mod tests {
         let platform = PlatformAccess {
             artifacts: &artifacts,
             bearer: "pat",
-            project_id: "1",
+            project_id: "00000000-0000-0000-0000-000000000001",
         };
         let build = |settings: Value, arguments: Value, allowlist: &str| {
             let configuration = ToolkitConfiguration {
@@ -1291,7 +1291,7 @@ mod tests {
         let platform = PlatformAccess {
             artifacts: &artifacts,
             bearer: "pat",
-            project_id: "7",
+            project_id: "00000000-0000-0000-0000-000000000007",
         };
         let source = IndexSource::build(
             &configuration,
