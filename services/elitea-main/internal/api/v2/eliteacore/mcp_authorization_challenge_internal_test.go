@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
@@ -24,9 +25,9 @@ import (
 // as the real resolver does for a row the actor cannot see.
 type challengeResolver struct {
 	mu       sync.Mutex
-	project  int32
+	project  objectids.ProjectID
 	actor    int32
-	toolkit  int32
+	toolkit  objectids.ToolkitID
 	toolType string
 	settings map[string]any
 	calls    int
@@ -36,7 +37,7 @@ func (r *challengeResolver) ResolveDelegatedAuthToolkitSettings(_ context.Contex
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.calls++
-	if int32(project.Int64()) != r.project || actor != r.actor || int32(toolkit.Int64()) != r.toolkit {
+	if project != r.project || actor != r.actor || toolkit != r.toolkit {
 		return toolkitexecutionapp.DelegatedAuthToolkitSettings{}, false, nil
 	}
 	return toolkitexecutionapp.DelegatedAuthToolkitSettings{ToolkitType: r.toolType, Settings: r.settings}, true, nil

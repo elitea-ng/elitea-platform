@@ -30,7 +30,7 @@ func (owner *originalSourceOwnerFixture) CaptureOriginalRootSource(_ context.Con
 	if owner.err != nil {
 		return scope.SourceReference{}, owner.err
 	}
-	wire, err := scope.NewSourceWire(request.ProjectID.Int64(), request.ActorID, request.ApplicationID, request.VersionID, request.VersionDetails)
+	wire, err := scope.NewSourceWire(request.ProjectID.Int64(), request.ActorID, uint64(request.ApplicationID), uint64(request.VersionID), request.VersionDetails)
 	if err != nil {
 		return scope.SourceReference{}, err
 	}

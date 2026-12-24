@@ -3,6 +3,7 @@ package eliteacore
 import (
 	"context"
 	"errors"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
@@ -46,7 +47,7 @@ func (h *Handler) MCPAuthorizationChallenge(w http.ResponseWriter, r *http.Reque
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "authorization_challenge_unavailable"})
 		return
 	}
-	resolved, found, err := h.delegatedAuth.ResolveDelegatedAuthToolkitSettings(r.Context(), objectids.ProjectIDFromInt64(int64(project)), actor, objectids.ToolkitIDFromInt64(toolkitID64))
+	resolved, found, err := h.delegatedAuth.ResolveDelegatedAuthToolkitSettings(r.Context(), project, actor, objectids.ToolkitIDFromInt64(toolkitID64))
 	if err != nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "authorization_challenge_unavailable"})
 		return
@@ -79,14 +80,14 @@ func (h *Handler) MCPAuthorizationChallenge(w http.ResponseWriter, r *http.Reque
 			code, status = "authorization_discovery_timeout", http.StatusGatewayTimeout
 		}
 		slog.WarnContext(r.Context(), "MCP authorization challenge: discovery failed",
-			"project_id", project, "toolkit_id", toolkitID64, "kind", code)
+			"project_id", project.Int64(), "toolkit_id", toolkitID64, "kind", code)
 		writeJSON(w, status, map[string]any{"error": code})
 		return
 	}
 	named, _ := discovered.resource["resource"].(string)
 	if canonical, err := mcpoauth.CanonicalResource(resolved.ToolkitType, named); err != nil || canonical != resource {
 		slog.WarnContext(r.Context(), "MCP authorization challenge: metadata names another resource",
-			"project_id", project, "toolkit_id", toolkitID64)
+			"project_id", project.Int64(), "toolkit_id", toolkitID64)
 		writeJSON(w, http.StatusBadGateway, map[string]any{"error": "authorization_resource_mismatch"})
 		return
 	}

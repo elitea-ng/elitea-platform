@@ -2,6 +2,7 @@ package runtimecomposition
 
 import (
 	"context"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsvc"
@@ -22,9 +23,9 @@ type currentProjectSystemTokenAdapter struct {
 
 func (adapter currentProjectSystemTokenAdapter) MintProjectSystemToken(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 ) (storage.ProjectSystemToken, error) {
-	token, err := adapter.source.MintProjectSystemToken(ctx, objectids.ProjectIDFromInt64(projectID))
+	token, err := adapter.source.MintProjectSystemToken(ctx, projectID)
 	if err != nil {
 		return storage.ProjectSystemToken{}, err
 	}

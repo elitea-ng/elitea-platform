@@ -119,7 +119,9 @@ func TestDeleteErasesTheMappingAndTheChainStillVerifies(t *testing.T) {
 		entry.EventID).Scan(&canonical); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(canonical), s) || strings.Contains(string(canonical), "2001") {
+	// The surrogate is random text and can hold the digits 2001 by chance, so the
+	// number is looked for as a JSON value, not as a substring.
+	if !strings.Contains(string(canonical), s) || strings.Contains(string(canonical), `"2001"`) || strings.Contains(string(canonical), `:2001`) {
 		t.Fatalf("canonical form: %s", canonical)
 	}
 	// Deleting again, or a user with no row, is not an error.

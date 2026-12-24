@@ -862,6 +862,30 @@ const (
 	ToolkitSettingsUnresolved Code = "toolkit.settings_unresolved"
 	// This search provider's terms allow only a project's own key, so its key cannot be set for the whole platform.
 	ToolkitWebProviderNotShareable Code = "toolkit.web_provider_not_shareable"
+	// The owner's connections for this version are not ready for a run without a person.
+	WebhookConnectionsRefused Code = "webhook.connections_refused"
+	// The chosen version is not the same kind as the webhook was made for.
+	WebhookKindDiffers Code = "webhook.kind_differs"
+	// A new webhook cannot be made with the old trigger route.
+	WebhookLegacyCreateRefused Code = "webhook.legacy_create_refused"
+	// A webhook of this version already has this name.
+	WebhookNameTaken Code = "webhook.name_taken"
+	// Only the owner of a webhook may change it.
+	WebhookNotOwner Code = "webhook.not_owner"
+	// The webhook is revoked and cannot be changed.
+	WebhookRevoked Code = "webhook.revoked"
+	// A rotation of the secret of this webhook is still running.
+	WebhookRotationInProgress Code = "webhook.rotation_in_progress"
+	// You may not make or change a webhook for this version because you cannot run it.
+	WebhookRunPermissionRequired Code = "webhook.run_permission_required"
+	// This webhook needs the new secret from the sender to be sent in the request.
+	WebhookSecretRequired Code = "webhook.secret_required"
+	// The stored secret of this webhook could not be read.
+	WebhookSecretUnreadable Code = "webhook.secret_unreadable"
+	// The webhook is not in a state that allows this change.
+	WebhookStateConflict Code = "webhook.state_conflict"
+	// A webhook can only move to another version of the same agent or pipeline.
+	WebhookVersionOtherApplication Code = "webhook.version_other_application"
 	// A runtime server cannot read workload sessions, so Workers are answered retry until the database is back.
 	WorkloadSessionStoreUnavailable Code = "workload.session_store_unavailable"
 )

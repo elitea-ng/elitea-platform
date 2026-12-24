@@ -102,7 +102,7 @@ func (r *CurrentConfigurationsRepository) listCurrentConfigurationOptionScope(
 				Type:        row.Type,
 				Section:     row.Section,
 				Shared:      row.Shared,
-				ProjectID:   row.ProjectID,
+				ProjectID:   objectids.ProjectIDFromInt64(int64(row.ProjectID)),
 			})
 		}
 		return nil

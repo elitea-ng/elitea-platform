@@ -78,7 +78,7 @@ func wantCEF(e auditexport.Event) map[string]string {
 		"Signature ID": e.EventType, "Name": e.Signal.Type, "Severity": sev[e.Signal.Severity],
 		"externalId": e.EventID, "cat": e.Signal.Category, "act": e.Action, "outcome": e.Outcome, "suid": e.Actor.ID,
 		"reason": e.Signal.Disposition, "request": e.Signal.API,
-		"cn1": strconv.FormatInt(*e.Tenant.ProjectID, 10), "cn2": strconv.FormatInt(*e.DeliverySeq, 10), "cs3": e.Chain.Partition,
+		"cn1": e.Tenant.ProjectID.String(), "cn2": strconv.FormatInt(*e.DeliverySeq, 10), "cs3": e.Chain.Partition,
 	}
 }
 

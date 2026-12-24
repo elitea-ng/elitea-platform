@@ -97,7 +97,7 @@ func TestLoadProjectModelDefaultHasNoFallback(t *testing.T) {
 		t.Fatal("a key that is not a default prefix was read")
 	}
 	for _, projectID := range []int32{8, 9} {
-		got, err = reader.LoadProjectModelDefault(context.Background(), projectID, "llm")
+		got, err = reader.LoadProjectModelDefault(context.Background(), objectids.ProjectIDFromInt64(int64(projectID)), "llm")
 		if err != nil || got != (configurationapp.CurrentModelDefault{}) {
 			t.Fatalf("project %d = %+v err=%v; a project read must not fall back to the public value", projectID, got, err)
 		}

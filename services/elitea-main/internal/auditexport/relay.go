@@ -14,6 +14,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // DB is the slice of *pgxpool.Pool the relay uses. Acquire gives the relay a
@@ -1194,7 +1196,8 @@ func scanAuditRows(rows pgx.Rows) ([]Event, []position, error) {
 		var (
 			txid                                              int64
 			row                                               AuditRow
-			userID, projectID                                 *int32
+			userID                                            *int32
+			projectID                                         *objectids.ProjectID
 			entityID                                          *int64
 			statusCode                                        *int16
 			userEmail, method, route, entityType, entityName  *string
@@ -1218,7 +1221,7 @@ func scanAuditRows(rows pgx.Rows) ([]Event, []position, error) {
 			row.ActingRoles = &actingRoles
 		}
 		row.ElevationID, row.CredentialKind, row.ReasonCode = deref(elevationID), deref(credentialKind), deref(reasonCode)
-		row.UserID, row.ProjectID, row.EntityID = widen(userID), widen(projectID), entityID
+		row.UserID, row.ProjectID, row.EntityID = widen(userID), projectID, entityID
 		row.ActorLabel = deref(actorLabel)
 		row.Via, row.MCPClient, row.Tool, row.PlanID = deref(via), deref(mcpClient), deref(tool), deref(planID)
 		row.ApprovalID, row.CriticalApply, row.ConversationID, row.TurnID = deref(approvalID), deref(criticalApply), deref(conversationID), deref(turnID)
@@ -1309,7 +1312,8 @@ func deadLetterProject(e Event) *int64 {
 	if e.Tenant.ProjectID == nil || *e.Tenant.ProjectID <= 0 {
 		return nil
 	}
-	return e.Tenant.ProjectID
+	project := e.Tenant.ProjectID.Int64()
+	return &project
 }
 
 // sinkRecordsLockKey serialises the prune of sink records against dead-letter

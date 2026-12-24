@@ -53,7 +53,7 @@ func TestCurrentModelCatalogRouteBindsCurrentPathAndSafeReadPermission(t *testin
 
 	for name, test := range map[string]struct {
 		reader          handler.CurrentModelCatalogReader
-		publicProjectID int32
+		publicProjectID objectids.ProjectID
 		authConfig      apimw.AuthConfig
 		permissions     auth.PermissionResolver
 	}{
@@ -90,11 +90,11 @@ func TestCurrentModelCatalogRoutePreservesSelectionAndResponse(t *testing.T) {
 				t.Fatalf("unexpected model query: %+v", query)
 			}
 			name := "embed-current"
-			projectID := int32(7)
+			projectID := objectids.ProjectID(7)
 			return configurationapp.CurrentModelCatalogResponse{
 				Total: 1,
 				Items: []configurationapp.CurrentModelCatalogItem{{
-					Name: name, ProjectID: projectID, Shared: false, Default: true,
+					Name: name, ProjectID: objectids.ProjectIDFromInt64(int64(projectID)), Shared: false, Default: true,
 				}},
 				DefaultModelName:      &name,
 				DefaultModelProjectID: &projectID,

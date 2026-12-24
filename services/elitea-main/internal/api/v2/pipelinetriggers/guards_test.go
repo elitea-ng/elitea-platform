@@ -34,10 +34,19 @@ func TestTheSecretCompareIsConstantTimeAndFixedWidth(t *testing.T) {
 		t.Fatalf("read inbound.go: %v", err)
 	}
 	text := string(source)
-	if !strings.Contains(text, "subtle.ConstantTimeCompare(secretDigest(presented), trigger.TokenHash)") {
+	// The compare moved to bearerAccepted (webhook_rotate.go) with the overlap
+	// of a rotation: the current digest, then the previous one, always both.
+	rotateSource, err := os.ReadFile("webhook_rotate.go")
+	if err != nil {
+		t.Fatalf("read webhook_rotate.go: %v", err)
+	}
+	if !strings.Contains(text, "bearerAccepted(secretDigest(presented), trigger, time.Now())") ||
+		!strings.Contains(string(rotateSource), "subtle.ConstantTimeCompare(presented, trigger.TokenHash)") ||
+		!strings.Contains(string(rotateSource), "subtle.ConstantTimeCompare(presented, previousHash)") {
 		t.Fatal("the inbound compare is no longer subtle.ConstantTimeCompare over the two digests. " +
 			"An `==` or bytes.Equal here leaks the correct secret one byte at a time.")
 	}
+	text += string(rotateSource)
 	// A variable-time compare of the two digests, in any of the shapes Go
 	// offers. `presented == ""` is NOT on this list and must not be: refusing a
 	// request that carried no credential at all is not a compare against a

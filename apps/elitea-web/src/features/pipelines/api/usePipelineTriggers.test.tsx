@@ -13,7 +13,6 @@ const PROJECT_ID = '1';
 const VERSION_ID = 7;
 const SCHEDULE_URL = `${BASE}/pipeline_schedules/prompt_lib/${PROJECT_ID}/${VERSION_ID}`;
 const TRIGGER_URL = `${BASE}/pipeline_triggers/prompt_lib/${PROJECT_ID}/${VERSION_ID}`;
-const REVEAL_URL = `${BASE}/pipeline_triggers/secret/prompt_lib/${PROJECT_ID}/${VERSION_ID}`;
 
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: BASE });
@@ -97,35 +96,16 @@ describe('usePipelineTriggers', () => {
     await waitFor(() => expect(result.current.schedule?.configured).toBe(true));
   });
 
-  it('returns the credential the create/rotate answers, which the plain read never carries', async () => {
+  it('has no way to create or rotate the old trigger: a webhook is made on the webhook routes', async () => {
     server.use(
       http.get(SCHEDULE_URL, () => HttpResponse.json({ configured: false, active: false })),
       http.get(TRIGGER_URL, () => HttpResponse.json({ configured: false })),
-      http.post(TRIGGER_URL, () => HttpResponse.json({ configured: true, token_id: 'tok', secret: 'minted' })),
     );
 
     const { result } = renderHookWithProviders(() => usePipelineTriggers(PROJECT_ID, VERSION_ID));
     await waitFor(() => expect(result.current.webhook).toBeDefined());
 
-    const rotated = await result.current.rotateWebhook();
-    expect(rotated.secret).toBe('minted');
-  });
-
-  it('reveals through the separate write-permission operation', async () => {
-    server.use(
-      http.get(SCHEDULE_URL, () => HttpResponse.json({ configured: false, active: false })),
-      http.get(TRIGGER_URL, () => HttpResponse.json({ configured: true, token_id: 'tok' })),
-      http.get(REVEAL_URL, () => HttpResponse.json({ configured: true, token_id: 'tok', secret: 'revealed' })),
-    );
-
-    const { result } = renderHookWithProviders(() => usePipelineTriggers(PROJECT_ID, VERSION_ID));
-    await waitFor(() => expect(result.current.webhook?.configured).toBe(true));
-    // The read that fed `webhook` carried no secret, which is the whole point
-    // of reveal being its own operation.
-    expect(result.current.webhook?.secret).toBeUndefined();
-
-    const revealed = await result.current.revealWebhook();
-    expect(revealed.secret).toBe('revealed');
+    expect(Object.keys(result.current).sort()).toEqual(['isFetching', 'removeSchedule', 'removeWebhook', 'saveSchedule', 'schedule', 'webhook']);
   });
 
   it('revokes and deletes through their own routes', async () => {

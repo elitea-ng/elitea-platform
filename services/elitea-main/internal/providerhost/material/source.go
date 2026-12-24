@@ -25,6 +25,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/url"
 	"strconv"
@@ -63,7 +65,7 @@ type Kind struct {
 // ToolkitReader reads one toolkit row from an authorized project. Satisfied by
 // repos.CurrentToolkitsRepository; narrowed to the one method used.
 type ToolkitReader interface {
-	Get(ctx context.Context, projectID, toolkitID int32) (repos.CurrentToolkit, error)
+	Get(ctx context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) (repos.CurrentToolkit, error)
 }
 
 // SettingsResolver expands a toolkit's saved settings. Satisfied by
@@ -108,9 +110,9 @@ func (e Expander) Expand(
 	if e.Toolkits == nil || e.Settings == nil {
 		return nil, nil, ErrSourceUnavailable
 	}
-	ownerRow, err := e.Toolkits.Get(ctx, project, ownerID)
+	ownerRow, err := e.Toolkits.Get(ctx, objectids.ProjectIDFromInt64(int64(project)), objectids.ToolkitIDFromInt64(int64(ownerID)))
 	if err != nil {
-		return nil, nil, toolkitError(err, ownerID)
+		return nil, nil, toolkitError(err, objectids.ToolkitIDFromInt64(int64(ownerID)))
 	}
 	ownerSettings = ObjectOf(ownerRow.Settings)
 	if !admits(ownerSettings[e.SourcesField], sourceID) {
@@ -118,9 +120,9 @@ func (e Expander) Expand(
 			ErrSourceNotAdmitted, sourceID, ownerID, e.SourcesField)
 	}
 
-	sourceRow, err := e.Toolkits.Get(ctx, project, sourceID)
+	sourceRow, err := e.Toolkits.Get(ctx, objectids.ProjectIDFromInt64(int64(project)), objectids.ToolkitIDFromInt64(int64(sourceID)))
 	if err != nil {
-		return nil, nil, toolkitError(err, sourceID)
+		return nil, nil, toolkitError(err, objectids.ToolkitIDFromInt64(int64(sourceID)))
 	}
 	if e.Confirm != nil {
 		if err := e.Confirm(ctx, sourceID, ownerSettings, sourceRow.Type, ObjectOf(sourceRow.Settings)); err != nil {
@@ -212,13 +214,13 @@ type SourceRewriter struct {
 func (rw SourceRewriter) Rewrite(
 	ctx context.Context,
 	body io.Reader,
-	projectID, userID int64,
+	projectID objectids.ProjectID, userID int64,
 ) ([]byte, Grant, error) {
 	envelope, err := Read(body)
 	if err != nil {
 		return nil, Grant{}, err
 	}
-	project, projectOK := NarrowRowID(projectID)
+	project, projectOK := NarrowRowID(projectID.Int64())
 	user, userOK := NarrowRowID(userID)
 	if !projectOK || !userOK {
 		return nil, Grant{}, fmt.Errorf("%w: project %d user %d is out of range",
@@ -337,7 +339,7 @@ func (e Expander) admitRow(
 	// nothing, which is only true because of the order of these two calls.
 	request = configurationapp.CurrentToolkitSettingsRequest{
 		ToolkitType: sourceRow.Type,
-		ProjectID:   project,
+		ProjectID:   objectids.ProjectIDFromInt64(int64(project)),
 		UserID:      user,
 		Settings:    ObjectOf(sourceRow.Settings),
 		Mode:        configurationapp.CurrentToolkitSettingsReferenceMode,
@@ -427,7 +429,7 @@ func firstPresent(values ...json.RawMessage) json.RawMessage {
 	return nil
 }
 
-func toolkitError(err error, toolkitID int32) error {
+func toolkitError(err error, toolkitID objectids.ToolkitID) error {
 	if errors.Is(err, repos.ErrCurrentToolkitNotFound) ||
 		errors.Is(err, repos.ErrInvalidCurrentToolkitRequest) {
 		return fmt.Errorf("%w: toolkit %d", ErrSourceRefused, toolkitID)

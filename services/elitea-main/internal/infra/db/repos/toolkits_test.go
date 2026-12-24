@@ -195,7 +195,7 @@ func TestCurrentToolkitsRepositoryRejectsInvalidRequestsBeforeDatabase(t *testin
 		t.Fatalf("zero actor error=%v", err)
 	}
 	for _, request := range requests {
-		_, err := repository.Get(request.ctx, request.projectID, request.toolkitID)
+		_, err := repository.Get(request.ctx, objectids.ProjectIDFromInt64(int64(request.projectID)), objectids.ToolkitIDFromInt64(int64(request.toolkitID)))
 		if !errors.Is(err, request.want) {
 			t.Fatalf("request=%#v error=%v", request, err)
 		}

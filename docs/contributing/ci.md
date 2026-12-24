@@ -303,15 +303,17 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
   `map[string]any` must be written with `Int64()`: a typed id there is read as missing by `scalarArgument` and the
   like.
 
-  A package that is not in `CLOSED` still holds plain ids. Under `services/elitea-main` these are
-  `cmd/elitea-migrate`, `adminaccess`, `application/agentexecution`, `application/toolkitcalltool`, `audit`,
-  `auditexport`, `domain/delegationgrant`, `domain/executionchildscope`, `marketplace`, `mcpoauth`,
-  `providerhost/chathistory`, `providerhost/material` and `runtimecomposition`, and the `int32` ids of the
-  configuration family (`application/configurations`, `application/indexregistry`, `application/indexing`) with
-  the packages that implement or call those ports (`infra/db/repos`, `infra/storage`, `api/v2/deepwiki`,
-  `api/adminsurface`). `node scripts/ci/check-numeric-ids.mjs --report` lists the uses. `go` is blocking, so these
-  ids only shrink there (per area, over the changed files), and a package joins `CLOSED` in the pull request that
-  removes the last one. A pull request that renames or removes a closed package changes the list too.
+  No Go package under `services/elitea-main` (the `cmd` and `internal` directories) holds a plain id any more,
+  except the ids listed in `EXCEPTIONS`. A package that only gets its first id of these objects is added to
+  `CLOSED` in the pull request that adds it, and a pull request that renames or removes a closed package changes
+  the list too. `go` is blocking, so a plain id in another Go area still may not grow (per area,
+  over the changed files). `node scripts/ci/check-numeric-ids.mjs --report` lists the uses.
+
+  The configuration family (`application/configurations`, `application/indexregistry`, `application/indexing`)
+  and the packages that implement or call its ports (`infra/db/repos`, `infra/storage`, `api/v2/deepwiki`,
+  `api/adminsurface`) are closed. They hold the project and toolkit ids as types. The id of a configuration stays
+  an `int32`, because configurations do not move to GUIDs (ADR-0068), and its name is not an object name of the
+  check.
 
   An id that names an object by the type or kind beside it (the audit row, a folder item, the MCP builder
   changeset) has no single type. It is listed in `EXCEPTIONS` with the file, the name and the reason. A plain id

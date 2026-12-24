@@ -10,6 +10,7 @@ package auditexport
 import (
 	"context"
 	"errors"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"strconv"
@@ -48,7 +49,7 @@ func TestPostureCountsNoProjectSinkAsTheCheckpointReceiver(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stored := ProjectSinkStoredName(projectA, "posture")
+	stored := ProjectSinkStoredName(objectids.ProjectIDFromInt64(projectA), "posture")
 	// A failing record shows only while it is served.
 	if _, err := h.pool.Exec(ctx, `UPDATE elitea_runtime.audit_export_sinks
    SET last_error_class = 'transient', last_error_at = clock_timestamp() WHERE id = $1::uuid`, sink.ID); err != nil {
@@ -138,7 +139,7 @@ func TestADeletedProjectsSinkGoesAuditedAndWithoutItsDeadLetters(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stored := ProjectSinkStoredName(projectB, "gone")
+	stored := ProjectSinkStoredName(objectids.ProjectIDFromInt64(projectB), "gone")
 	svc, relays := h.exportService(t)
 	exportPass(t, svc, relays, nil, false)
 	id := appendTyped(t, h.pool, projectB, "content.prompt_injection", "content", securitysignal.SeverityHigh, securitysignal.DispositionBlocked, time.Now().UTC())

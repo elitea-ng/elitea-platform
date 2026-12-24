@@ -89,8 +89,8 @@ func (c *defaultModelCompleter) resolveModel(ctx context.Context, req Completion
 		return req, nil, ErrDefaultModelUnavailable
 	}
 	catalog, err := c.models.Get(ctx, configurationapp.CurrentModelCatalogQuery{
-		Section: configurationapp.CurrentModelSectionLLM, ProjectID: int32(projectID.Int64()),
-		PublicProjectID: int32(c.publicProjectID.Int64()), IncludeShared: true,
+		Section: configurationapp.CurrentModelSectionLLM, ProjectID: projectID,
+		PublicProjectID: c.publicProjectID, IncludeShared: true,
 	})
 	if err != nil {
 		return req, nil, fmt.Errorf("predict: resolve default model: %w", err)
@@ -108,5 +108,5 @@ func (c *defaultModelCompleter) resolveModel(ctx context.Context, req Completion
 		}
 		return req, nil, ErrDefaultModelUnavailable
 	}
-	return req, configurationapp.FindModelCatalogItem(catalog.Items, req.Model, int32(projectID)), nil
+	return req, configurationapp.FindModelCatalogItem(catalog.Items, req.Model, projectID), nil
 }

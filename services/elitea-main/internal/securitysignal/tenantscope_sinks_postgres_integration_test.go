@@ -40,6 +40,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport/exporttest"
@@ -93,8 +94,8 @@ func relayAdmits(stored auditexport.StoredFilter, scope auditexport.SinkScope, e
 var tsSinkScopes = []auditexport.SinkScope{
 	{Origin: auditexport.SinkOriginOperator},
 	{Origin: auditexport.SinkOriginAdministrator},
-	{Origin: auditexport.SinkOriginProject, ProjectID: tsProjectA},
-	{Origin: auditexport.SinkOriginProject, ProjectID: tsProjectB},
+	{Origin: auditexport.SinkOriginProject, ProjectID: objectids.ProjectIDFromInt64(tsProjectA)},
+	{Origin: auditexport.SinkOriginProject, ProjectID: objectids.ProjectIDFromInt64(tsProjectB)},
 }
 
 // subsets is every subset of values, the empty one first.
@@ -143,7 +144,7 @@ func (f *tsFixture) exportEvents(t *testing.T) []auditexport.Event {
 		if err != nil {
 			t.Fatalf("seed %d: map row %s: %v", f.seed, r.eventID, err)
 		}
-		if e.EventID != r.eventID || e.Tenant.ProjectID == nil || *e.Tenant.ProjectID != r.partition {
+		if e.EventID != r.eventID || e.Tenant.ProjectID == nil || e.Tenant.ProjectID.Int64() != r.partition {
 			t.Fatalf("seed %d: row %s of partition %d maps to event %s of tenant %v", f.seed, r.eventID, r.partition, e.EventID, e.Tenant.ProjectID)
 		}
 		out[i] = e

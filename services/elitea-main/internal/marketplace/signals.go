@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"log/slog"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // The signals of a listing (ADR-0051 decision 5): active hires, 30-day
@@ -239,10 +241,14 @@ func liveSignals(ctx context.Context, db DB, listingID int64) (SignalsSet, error
 // listing, the number of projects with an active hire of it. An id with a
 // listing and no hire answers zero; an id with no listing is absent. The
 // admin published agents view reads it as its project counter.
-func ActiveProjectCounts(ctx context.Context, db DB, entityIDs []int64) (map[int64]int, error) {
-	out := map[int64]int{}
-	if len(entityIDs) == 0 {
+func ActiveProjectCounts(ctx context.Context, db DB, applicationIDs []objectids.ApplicationID) (map[objectids.ApplicationID]int, error) {
+	out := map[objectids.ApplicationID]int{}
+	if len(applicationIDs) == 0 {
 		return out, nil
+	}
+	entityIDs := make([]int64, len(applicationIDs))
+	for i, id := range applicationIDs {
+		entityIDs[i] = id.Int64()
 	}
 	rows, err := db.Query(ctx, `
 SELECT l.entity_id,
@@ -260,7 +266,7 @@ WHERE l.kind = 'agent' AND l.entity_id = ANY($1::bigint[])`, entityIDs)
 		if err := rows.Scan(&entity, &count); err != nil {
 			return nil, err
 		}
-		out[entity] = count
+		out[objectids.ApplicationIDFromInt64(entity)] = count
 	}
 	return out, rows.Err()
 }

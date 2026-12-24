@@ -1,56 +1,41 @@
 /**
  * The two UNATTENDED pipeline entry points, driven the way their callers
- * really drive them (#939 group 1).
+ * really drive them (#939 group 1, moved to the webhook routes by #4589).
  *
- * `internal/api/v2/pipelinetriggers` serves two independent facilities per
- * pipeline VERSION — an inbound signed trigger and a cron schedule — plus one
- * route that is not part of the API group at all:
+ * A webhook is its own resource. It is made, paused, rotated and revoked on
+ * `/projects/{project}/inbound_webhooks` and
+ * `/projects/{project}/application_versions/{version}/inbound_webhooks`, and a
+ * sender calls the address the create answers:
  *
- *     POST /api/v2/pipeline_trigger/{projectID}/{tokenID}
+ *     POST /api/v2/hooks/{id}
  *
- * That inbound route is mounted on the ROOT mux, ABOVE the Auth group, beside
- * the anonymous shared-chat routes. It is authenticated by a credential the
- * SENDER holds and by nothing else — no session, no cookie, no header the
- * caller chooses. So a fixture that posted at it through `page.request` would
- * be testing a request the real sender can never make: `page.request` carries
- * the persona's session cookie, and a route that quietly started accepting
- * that cookie instead of the secret would still look green.
+ * That route is mounted on the ROOT mux, ABOVE the Auth group. It is
+ * authenticated by a credential the SENDER holds and by nothing else. A
+ * fixture that posted at it through `page.request` would be testing a request
+ * the real sender can never make, because `page.request` carries the
+ * persona's session cookie. {@link webhookSender} therefore mints an
+ * ANONYMOUS context, and every probe below goes through it.
  *
- * {@link webhookSender} therefore mints an ANONYMOUS context — no
- * `storageState` — and every probe below goes through it. That is the whole
- * reason this module exists rather than a few inline `page.request` calls.
+ * The old `/pipeline_triggers/...` create route now answers 409
+ * `webhook_legacy_create_refused`. Only the read and the revoke of an old
+ * trigger remain, and nothing here creates one.
  *
- * ## TWO AUTHENTICATION MODES, AND A TRIGGER IS IN ONE OF THEM
+ * ## AUTHENTICATION MODES
  *
- * A `token` trigger — the default, and every trigger before #970 — accepts the
- * secret in three carriers, in this order (`inbound.go::presentedSecret`):
+ * A `token` webhook accepts the secret in three carriers, in this order:
  * `Authorization: Bearer <secret>`, `X-Elitea-Trigger-Token: <secret>`, then
- * `?token=<secret>`. The stored side is a SHA-256 digest compared in constant
- * time. {@link WebhookCarrier} names exactly those three, and the absence of a
- * fourth is asserted by `pipelines.webhook-trigger.spec.ts` rather than
- * assumed here.
- *
- * An `hmac_sha256` trigger — what `{"type":"github"}` mints — accepts NONE of
- * them. The sender signs the RAW body with the same secret and sends the hex
- * digest in the trigger's `signature_header` (`X-Hub-Signature-256` for the
- * GitHub preset), which is what a repository webhook does: it sends no
- * `Authorization` header and cannot be configured to. {@link sendSignedWebhook}
- * is that sender, and it signs the EXACT bytes it puts on the wire — a signer
- * that re-serialised the body would prove nothing about the route, because the
- * digest would be over a payload the server never saw.
+ * `?token=<secret>`. An `hmac_sha256` webhook (provider `github`) accepts none
+ * of them: the sender signs the RAW body and sends the digest in the
+ * `signature_header`. {@link sendSignedWebhook} signs the EXACT bytes it puts
+ * on the wire.
  *
  * ## WHAT AN ACCEPTED CREDENTIAL LOOKS LIKE ON A RUNTIME-LESS STACK
  *
- * `deploy/docker-compose.e2e-standalone.yml` composes no worker, so
- * `AgentStartUseCase` is nil and `admit()` answers `ErrRuntimeUnavailable`
- * BEFORE it authorizes anything (`run.go::admit`, first line). The inbound
- * route turns that into `503` with its own sentence — NOT the single
- * `refusal` string every credential failure shares. So on this stack an
- * accepted credential is observable, and is observably different from a
- * refused one: 401 + "this trigger cannot be used" versus 503 + "this
- * deployment cannot run pipelines". {@link expectCredentialAccepted} asserts
- * that distinction, and accepts the 202 the full stack answers instead, so
- * the same helper is correct in both lanes and is never vacuous in either.
+ * `deploy/docker-compose.e2e-standalone.yml` composes no worker, so an
+ * accepted credential answers 503 with the runtime's own sentence, and a
+ * refused one answers 401 with the one shared refusal. {@link
+ * expectCredentialAccepted} asserts that distinction, and accepts the 202 the
+ * full stack answers instead.
  */
 import { createHmac } from 'node:crypto';
 
@@ -73,40 +58,31 @@ export const TRIGGER_TOKEN_QUERY_PARAM = 'token';
  * Asserting on it is how a test proves it got the REFUSAL and not some other
  * 401 the platform might grow later.
  */
-export const TRIGGER_REFUSAL = 'this trigger cannot be used';
+export const TRIGGER_REFUSAL = 'this webhook cannot be used';
 
 /** What a runtime-less deployment says instead — see this file's header. */
-export const TRIGGER_NO_RUNTIME = 'this deployment cannot run pipelines';
+export const TRIGGER_NO_RUNTIME = 'this deployment cannot run pipelines or agents';
 
 /** How the secret is presented. `none` sends no credential at all. */
 export type WebhookCarrier = 'bearer' | 'header' | 'gitlab' | 'query' | 'none';
 
-/** One inbound trigger, as create/rotate and reveal answer it (`triggers.go::triggerView`). */
+/** One inbound webhook, as the create, rotate and read routes answer it. */
 export interface InboundTrigger {
-  readonly configured: boolean;
-  /** 32 hex characters. Part of the URL, and the only public handle on the row. */
-  readonly tokenId: string;
-  /** The inbound path, `/api/v2/pipeline_trigger/{projectID}/{tokenID}` — ROOT-relative, no origin. */
+  /** The webhook id (a uuid). Part of the address. */
+  readonly id: string;
+  /** The inbound path, `/api/v2/hooks/{id}` — ROOT-relative, no origin. Not a secret. */
   readonly url: string;
-  /** The live credential. Present ONLY on create/rotate and reveal. */
+  /** The live credential. Present ONLY on create, rotate and regenerate. */
   readonly secret: string;
-  /** The same thing as one copy-pasteable URL, secret in the query string. */
-  readonly secretUrl: string;
-  /** Absent until an inbound call is ADMITTED — `stampTriggerUse` runs on the success path only. */
+  /** `active`, `paused`, `pending_acceptance`, `suspended` or `revoked`. */
+  readonly state: string;
+  /** Absent until an inbound call is ADMITTED. */
   readonly lastUsedAt: string | undefined;
-  /**
-   * When the trigger was revoked, or absent while it is live.
-   *
-   * A revoke does NOT delete the row: it stamps `revoked_at` and removes the
-   * plaintext from the hidden vault (`triggers.go::RevokeTrigger`), so the
-   * plain read still answers `configured: true` and the settings tab decides
-   * what to draw from `revoked_at`. A test that read `configured` as "still
-   * usable" would be asserting the opposite of what the column means.
-   */
+  /** Absent while the webhook is live. */
   readonly revokedAt: string | undefined;
-  /** `token` or `hmac_sha256` (#970). Absent on a row written before the mode existed. */
+  /** `token`, `hmac_sha256` or `standard_webhooks_hmac`. */
   readonly authMode: string | undefined;
-  /** The header a signing trigger reads the digest from. Absent for a bearer trigger. */
+  /** The header a signing webhook reads the digest from. */
   readonly signatureHeader: string | undefined;
 }
 
@@ -121,11 +97,10 @@ function describe(response: APIResponse, body: string): string {
 
 function triggerFrom(raw: Record<string, unknown>): InboundTrigger {
   return {
-    configured: raw['configured'] === true,
-    tokenId: typeof raw['token_id'] === 'string' ? raw['token_id'] : '',
-    url: typeof raw['url'] === 'string' ? raw['url'] : '',
+    id: typeof raw['id'] === 'string' ? raw['id'] : '',
+    url: typeof raw['address'] === 'string' ? raw['address'] : '',
     secret: typeof raw['secret'] === 'string' ? raw['secret'] : '',
-    secretUrl: typeof raw['secret_url'] === 'string' ? raw['secret_url'] : '',
+    state: typeof raw['state'] === 'string' ? raw['state'] : '',
     lastUsedAt: typeof raw['last_used_at'] === 'string' ? raw['last_used_at'] : undefined,
     revokedAt: typeof raw['revoked_at'] === 'string' ? raw['revoked_at'] : undefined,
     authMode: typeof raw['auth_mode'] === 'string' ? raw['auth_mode'] : undefined,
@@ -133,37 +108,60 @@ function triggerFrom(raw: Record<string, unknown>): InboundTrigger {
   };
 }
 
+function versionRoute(scope: TriggerScope): string {
+  return `${API_BASE}/projects/${scope.projectId}/application_versions/${scope.versionId}/inbound_webhooks`;
+}
+
+/** What a create may name. `provider` is the sender (custom, github, gitlab). */
+export interface WebhookPlan {
+  readonly name?: string;
+  readonly provider?: 'custom' | 'github' | 'gitlab';
+  readonly authMode?: 'token' | 'hmac_sha256' | 'standard_webhooks_hmac';
+  readonly signatureHeader?: string;
+  readonly targetKind?: 'pipeline' | 'agent';
+  /** A GitLab signing token cannot be made by the platform, so the sender's own is sent. */
+  readonly secret?: string;
+}
+
+let webhookCounter = 0;
+
 /**
- * Mint (or rotate) the pipeline version's inbound trigger and return it WITH
- * its credential. Carries `models.applications.version.update`, which is the
- * permission the route gates on — the same one editing the pipeline needs.
+ * Make a webhook on the version and return it WITH its credential. Carries the
+ * run permission, because the route refuses an owner who could not run the
+ * version. The name is unique per call, because a name is unique per owner.
  */
 export async function createInboundTrigger(
   request: APIRequestContext,
   scope: TriggerScope,
-  body: Record<string, unknown> = {},
+  plan: WebhookPlan = {},
 ): Promise<InboundTrigger> {
-  const url = `${API_BASE}/pipeline_triggers/prompt_lib/${scope.projectId}/${scope.versionId}`;
-  const response = await request.post(url, { data: body });
+  const url = versionRoute(scope);
+  webhookCounter += 1;
+  const data: Record<string, unknown> = {
+    name: plan.name ?? `e2e-hook-${String(Date.now() % 1e9)}-${String(webhookCounter)}`,
+    target_kind: plan.targetKind ?? 'pipeline',
+    type: plan.provider ?? 'custom',
+    ...(plan.authMode === undefined ? {} : { auth_mode: plan.authMode }),
+    ...(plan.signatureHeader === undefined ? {} : { signature_header: plan.signatureHeader }),
+    ...(plan.secret === undefined ? {} : { secret: plan.secret }),
+  };
+  const response = await request.post(url, { data });
   if (!response.ok()) {
     throw new Error(`createInboundTrigger: POST ${url} -> ${describe(response, await response.text())}`);
   }
   const trigger = triggerFrom((await response.json()) as Record<string, unknown>);
-  if (trigger.tokenId === '' || trigger.secret === '' || trigger.url === '') {
-    throw new Error(`createInboundTrigger: the create answered without a usable trigger: ${JSON.stringify(trigger)}`);
+  if (trigger.id === '' || trigger.secret === '' || trigger.url === '') {
+    throw new Error(`createInboundTrigger: the create answered without a usable webhook: ${JSON.stringify(trigger)}`);
   }
   return trigger;
 }
 
-/**
- * Read the trigger back WITHOUT its credential — the plain read never carries
- * one. This is the server-side read `last_used_at` comes from.
- */
+/** Read one webhook back WITHOUT its credential. The read never carries one. */
 export async function readInboundTrigger(
   request: APIRequestContext,
-  scope: TriggerScope,
+  scope: TriggerScope & { readonly id: string },
 ): Promise<InboundTrigger> {
-  const url = `${API_BASE}/pipeline_triggers/prompt_lib/${scope.projectId}/${scope.versionId}`;
+  const url = `${API_BASE}/projects/${scope.projectId}/inbound_webhooks/${scope.id}`;
   const response = await request.get(url);
   if (!response.ok()) {
     throw new Error(`readInboundTrigger: GET ${url} -> ${describe(response, await response.text())}`);
@@ -171,9 +169,37 @@ export async function readInboundTrigger(
   return triggerFrom((await response.json()) as Record<string, unknown>);
 }
 
-/** Revoke the trigger. Best effort — a cleanup step must not fail the test it is cleaning up after. */
-export async function revokeInboundTrigger(request: APIRequestContext, scope: TriggerScope): Promise<void> {
-  await request.delete(`${API_BASE}/pipeline_triggers/prompt_lib/${scope.projectId}/${scope.versionId}`);
+/** The live webhooks of the version, as the list route answers them. */
+export async function listInboundTriggers(request: APIRequestContext, scope: TriggerScope): Promise<InboundTrigger[]> {
+  const url = versionRoute(scope);
+  const response = await request.get(url);
+  if (!response.ok()) {
+    throw new Error(`listInboundTriggers: GET ${url} -> ${describe(response, await response.text())}`);
+  }
+  const body = (await response.json()) as { items?: unknown };
+  const items = Array.isArray(body.items) ? body.items : [];
+  return items.map((item) => triggerFrom(item as Record<string, unknown>));
+}
+
+/** Revoke one webhook. Best effort — a cleanup step must not fail the test it is cleaning up after. */
+export async function revokeInboundTrigger(
+  request: APIRequestContext,
+  scope: TriggerScope & { readonly id: string },
+): Promise<void> {
+  await request.delete(`${API_BASE}/projects/${scope.projectId}/inbound_webhooks/${scope.id}`);
+}
+
+/** Revoke every live webhook of a version. For an afterEach that does not hold the ids. */
+export async function revokeAllInboundTriggers(request: APIRequestContext, scope: TriggerScope): Promise<void> {
+  const url = versionRoute(scope);
+  const response = await request.get(url);
+  if (!response.ok()) return;
+  const body = (await response.json()) as { items?: Array<{ id?: unknown }> };
+  for (const item of body.items ?? []) {
+    if (typeof item.id === 'string') {
+      await request.delete(`${API_BASE}/projects/${scope.projectId}/inbound_webhooks/${item.id}`);
+    }
+  }
 }
 
 /** Options for {@link savePipelineSchedule}. */

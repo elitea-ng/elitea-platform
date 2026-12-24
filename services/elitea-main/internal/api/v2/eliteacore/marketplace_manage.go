@@ -139,7 +139,7 @@ SELECT state, state_changed_by FROM elitea_marketplace.listing_versions WHERE li
 		})
 	}
 	detail, err := marketplace.Get(ctx, h.pool, marketplace.GetParams{
-		ListingID: listingID, ProjectID: parseProjectID(chi.URLParam(r, "projectID")), UserID: caller,
+		ListingID: listingID, ProjectID: objectids.ProjectIDFromInt64(parseProjectID(chi.URLParam(r, "projectID"))), UserID: caller,
 		PublicSchema: publicTenantSchema(), Moderator: true,
 	})
 	if err != nil {
@@ -216,7 +216,7 @@ func (h *Handler) MarketplaceListingUpdate(w http.ResponseWriter, r *http.Reques
 	}
 	slog.InfoContext(ctx, "marketplace: listing changed by an administrator", "listing_id", listingID, "by", caller)
 	detail, err := marketplace.Get(ctx, h.pool, marketplace.GetParams{
-		ListingID: listingID, ProjectID: parseProjectID(chi.URLParam(r, "projectID")), UserID: caller,
+		ListingID: listingID, ProjectID: objectids.ProjectIDFromInt64(parseProjectID(chi.URLParam(r, "projectID"))), UserID: caller,
 		PublicSchema: publicTenantSchema(), Moderator: true,
 	})
 	if errors.Is(err, marketplace.ErrNotFound) {

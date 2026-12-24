@@ -3,6 +3,8 @@ package inventory
 import (
 	"context"
 	"errors"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -17,8 +19,8 @@ import (
 
 type guardToolkits map[int32]repos.CurrentToolkit
 
-func (g guardToolkits) Get(_ context.Context, _, id int32) (repos.CurrentToolkit, error) {
-	if row, ok := g[id]; ok {
+func (g guardToolkits) Get(_ context.Context, _ objectids.ProjectID, id objectids.ToolkitID) (repos.CurrentToolkit, error) {
+	if row, ok := g[int32(id.Int64())]; ok {
 		return row, nil
 	}
 	return repos.CurrentToolkit{}, errors.New("not found")

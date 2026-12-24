@@ -32,7 +32,7 @@ var ErrInvalidCurrentConfigurationReadRoute = errors.New("invalid current config
 // lifecycle, side effects, and events, not only tenant-row persistence.
 type CurrentConfigurationReader interface {
 	List(context.Context, configurationapp.CurrentConfigurationListRequest) (configurationapp.CurrentConfigurationListResult, error)
-	Get(context.Context, int32, int32) (configurationapp.CurrentConfiguration, error)
+	Get(context.Context, objectids.ProjectID, int32) (configurationapp.CurrentConfiguration, error)
 }
 
 var _ CurrentConfigurationReader = (*configurationapp.CurrentCRUDService)(nil)
@@ -104,7 +104,7 @@ type currentConfigurationReadHandler struct {
 }
 
 func (h *currentConfigurationReadHandler) list(w http.ResponseWriter, r *http.Request) {
-	projectID, ok := currentConfigurationID(chi.URLParam(r, "projectID"))
+	projectID, ok := currentProjectID(chi.URLParam(r, "projectID"))
 	if !ok {
 		writeCurrentConfigurationError(w, http.StatusBadRequest, "invalid project")
 		return
@@ -118,7 +118,7 @@ func (h *currentConfigurationReadHandler) list(w http.ResponseWriter, r *http.Re
 	}
 	result, err := h.reader.List(r.Context(), configurationapp.CurrentConfigurationListRequest{
 		ProjectID:       projectID,
-		PublicProjectID: int32(h.publicProjectID.Int64()),
+		PublicProjectID: h.publicProjectID,
 		IDs:             ids,
 		Types:           append([]string(nil), query["type"]...),
 		Sections:        append([]string(nil), query["section"]...),
@@ -145,7 +145,7 @@ func (h *currentConfigurationReadHandler) list(w http.ResponseWriter, r *http.Re
 }
 
 func (h *currentConfigurationReadHandler) get(w http.ResponseWriter, r *http.Request) {
-	projectID, projectOK := currentConfigurationID(chi.URLParam(r, "projectID"))
+	projectID, projectOK := currentProjectID(chi.URLParam(r, "projectID"))
 	configurationID, configurationOK := currentConfigurationID(chi.URLParam(r, "configID"))
 	if !projectOK || !configurationOK {
 		writeCurrentConfigurationError(w, http.StatusBadRequest, "invalid configuration")
@@ -240,7 +240,7 @@ func currentSettingsOverride(reader CurrentConfigurationReader, permissions auth
 // row through reader, "" for an absent row or an id that is not one.
 func currentStoredType(reader CurrentConfigurationReader) func(*http.Request) (string, error) {
 	return func(r *http.Request) (string, error) {
-		projectID, projectOK := currentConfigurationID(chi.URLParam(r, "projectID"))
+		projectID, projectOK := currentProjectID(chi.URLParam(r, "projectID"))
 		configurationID, configurationOK := currentConfigurationID(chi.URLParam(r, "configID"))
 		if reader == nil || !projectOK || !configurationOK {
 			return "", nil
@@ -258,11 +258,18 @@ func currentStoredType(reader CurrentConfigurationReader) func(*http.Request) (s
 }
 
 func currentConfigurationProjectID(r *http.Request) (string, bool) {
-	projectID, ok := currentConfigurationID(chi.URLParam(r, "projectID"))
+	projectID, ok := currentProjectID(chi.URLParam(r, "projectID"))
 	if !ok {
 		return "", false
 	}
 	return strconv.FormatInt(int64(projectID), 10), true
+}
+
+// currentProjectID reads a project id from a path the way a configuration id is
+// read: digits only, positive, within an int32.
+func currentProjectID(value string) (objectids.ProjectID, bool) {
+	id, ok := currentConfigurationID(value)
+	return objectids.ProjectIDFromInt64(int64(id)), ok
 }
 
 func currentConfigurationID(value string) (int32, bool) {

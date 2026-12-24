@@ -118,7 +118,7 @@ func appendConfigurationLifecycleEventTx(
 	digest := sha256.Sum256(snapshot)
 	queries := sqlcgen.New(tx)
 	revision, err := queries.GetLatestConfigurationLifecycleRevision(ctx, sqlcgen.GetLatestConfigurationLifecycleRevisionParams{
-		ProjectID: identity.ProjectID, ConfigurationUuid: identity.UUID,
+		ProjectID: int32(identity.ProjectID.Int64()), ConfigurationUuid: identity.UUID,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		revision = 0
@@ -129,7 +129,7 @@ func appendConfigurationLifecycleEventTx(
 		return errors.New("configuration lifecycle: the revision is exhausted")
 	}
 	if err := queries.InsertConfigurationLifecycleEvent(ctx, sqlcgen.InsertConfigurationLifecycleEventParams{
-		EventID: eventID.String(), ProjectID: identity.ProjectID, ConfigurationUuid: identity.UUID,
+		EventID: eventID.String(), ProjectID: int32(identity.ProjectID.Int64()), ConfigurationUuid: identity.UUID,
 		Revision: revision + 1, Operation: string(operation), ActorID: int32(actorID),
 		SanitizedSnapshot: snapshot, SnapshotDigest: digest[:],
 	}); err != nil {

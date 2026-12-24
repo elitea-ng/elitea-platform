@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"log/slog"
 	"time"
@@ -178,13 +178,13 @@ func (a toolRunRecorderAdapter) RecordToolRun(
 		return nil
 	}
 	return a.records.Record(ctx, repos.ToolCallRecord{
-		ProjectID: objectids.ProjectIDFromInt64(record.ProjectID),
+		ProjectID: record.ProjectID,
 		Source:    repos.ToolCallSourceExplicitRun,
 		// The execution id IS the natural key: an idempotent re-admission of
 		// the same run returns the same id, so a replay updates one row rather
 		// than counting the call twice.
 		SourceRef:   record.ExecutionID,
-		ToolkitID:   objectids.ToolkitIDFromInt64(record.ToolkitID),
+		ToolkitID:   record.ToolkitID,
 		ToolkitName: record.ToolkitName,
 		ToolkitType: record.ToolkitType,
 		ToolName:    record.ToolName,

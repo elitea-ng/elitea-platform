@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // AgentSource names the published version a snapshot is taken from. Schema is
@@ -18,9 +20,9 @@ import (
 // publish has already copied.
 type AgentSource struct {
 	Schema        string
-	ProjectID     int64
-	ApplicationID int64
-	VersionID     int64
+	ProjectID     objectids.ProjectID
+	ApplicationID objectids.ApplicationID
+	VersionID     objectids.ApplicationVersionID
 }
 
 // maxNesting bounds how deep nested agents are followed, as the publish embed
@@ -134,7 +136,7 @@ func (c *collector) list() []Requirement {
 // requirements, the tier and the digest.
 func BuildAgentSnapshot(ctx context.Context, db DB, src AgentSource) (Snapshot, error) {
 	collect := newCollector()
-	node, version, err := buildNode(ctx, db, src.Schema, src.ApplicationID, src.VersionID, collect, 0, map[int64]bool{})
+	node, version, err := buildNode(ctx, db, src.Schema, src.ApplicationID, src.VersionID, collect, 0, map[objectids.ApplicationVersionID]bool{})
 	if err != nil {
 		return Snapshot{}, err
 	}
@@ -181,7 +183,7 @@ func BuildAgentSnapshot(ctx context.Context, db DB, src AgentSource) (Snapshot, 
 
 // sourceTier is the risk tier of the source agent; an agent with no registry
 // row is low, as a new agent is.
-func sourceTier(ctx context.Context, db DB, projectID, applicationID int64) (string, error) {
+func sourceTier(ctx context.Context, db DB, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (string, error) {
 	var tier string
 	err := db.QueryRow(ctx, `
 SELECT risk_tier FROM elitea_lifecycle.agent_registry
@@ -226,7 +228,7 @@ func soulSummary(soul json.RawMessage) string {
 	return strings.TrimSpace(role + " " + body)
 }
 
-func buildNode(ctx context.Context, db DB, schema string, applicationID, versionID int64, collect *collector, depth int, visiting map[int64]bool) (DefinitionNode, VersionDefinition, error) {
+func buildNode(ctx context.Context, db DB, schema string, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, collect *collector, depth int, visiting map[objectids.ApplicationVersionID]bool) (DefinitionNode, VersionDefinition, error) {
 	if visiting[versionID] {
 		return DefinitionNode{}, VersionDefinition{}, fmt.Errorf("marketplace: version %d uses itself as a tool", versionID)
 	}
@@ -304,9 +306,10 @@ WHERE m.entity_version_id = $1 ORDER BY m.id`, schema, schema), versionID)
 	// publish made. The snapshot keeps one per tool name, the embedded copy
 	// when there is one.
 	type nestedPick struct {
-		name                string
-		childApp, childVers int64
-		embedded            bool
+		name      string
+		childApp  objectids.ApplicationID
+		childVers objectids.ApplicationVersionID
+		embedded  bool
 	}
 	var picks []nestedPick
 	pickAt := map[string]int{}
@@ -324,7 +327,7 @@ WHERE m.entity_version_id = $1 ORDER BY m.id`, schema, schema), versionID)
 			`SELECT COALESCE(status, '') FROM %s.application_versions WHERE id = $1`, schema), childVersion).Scan(&status); err != nil {
 			continue
 		}
-		pick := nestedPick{name: row.name, childApp: childApp, childVers: childVersion, embedded: status == "embedded"}
+		pick := nestedPick{name: row.name, childApp: objectids.ApplicationIDFromInt64(childApp), childVers: objectids.ApplicationVersionIDFromInt64(childVersion), embedded: status == "embedded"}
 		if at, seen := pickAt[row.name]; seen {
 			if pick.embedded && !picks[at].embedded {
 				picks[at] = pick
@@ -410,9 +413,9 @@ func cleanMeta(raw json.RawMessage) json.RawMessage {
 // SkillSource names a published skill version in the source schema.
 type SkillSource struct {
 	Schema    string
-	ProjectID int64
-	SkillID   int64
-	VersionID int64
+	ProjectID objectids.ProjectID
+	SkillID   objectids.SkillID
+	VersionID objectids.SkillVersionID
 }
 
 // BuildSkillSnapshot reads a published skill version. A skill has no tools, so

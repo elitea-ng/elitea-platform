@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
@@ -67,7 +69,7 @@ func TestProjectOwnLLMPolicyFromEnvDecidesStatusOK(t *testing.T) {
 	tests := []struct {
 		name         string
 		env          map[string]string
-		projectID    int32
+		projectID    objectids.ProjectID
 		wantStatusOK bool
 	}{
 		{
@@ -77,7 +79,7 @@ func TestProjectOwnLLMPolicyFromEnvDecidesStatusOK(t *testing.T) {
 				"ELITEA_AI_PROJECT_ID":          "1",
 				"ELITEA_ALLOW_PROJECT_OWN_LLMS": "false",
 			},
-			projectID:    privateProjectID,
+			projectID:    objectids.ProjectIDFromInt64(int64(privateProjectID)),
 			wantStatusOK: false,
 		},
 		{
@@ -89,7 +91,7 @@ func TestProjectOwnLLMPolicyFromEnvDecidesStatusOK(t *testing.T) {
 				"ELITEA_AI_PROJECT_ID":          "1",
 				"ELITEA_ALLOW_PROJECT_OWN_LLMS": "true",
 			},
-			projectID:    privateProjectID,
+			projectID:    objectids.ProjectIDFromInt64(int64(privateProjectID)),
 			wantStatusOK: true,
 		},
 		{
@@ -101,7 +103,7 @@ func TestProjectOwnLLMPolicyFromEnvDecidesStatusOK(t *testing.T) {
 				"ELITEA_AI_PROJECT_ID":          "1",
 				"ELITEA_ALLOW_PROJECT_OWN_LLMS": "false",
 			},
-			projectID:    publicProjectID,
+			projectID:    objectids.ProjectIDFromInt64(int64(publicProjectID)),
 			wantStatusOK: true,
 		},
 	}
@@ -125,7 +127,7 @@ func TestProjectOwnLLMPolicyFromEnvDecidesStatusOK(t *testing.T) {
 				// configuration when it builds the lifecycle reconciler.
 				configurationapp.CurrentProviderProjectPolicy{
 					AllowProjectOwnLLMs: config.AllowProjectOwnLLMs,
-					PublicProjectID:     int32(config.PublicProjectID.Int64()),
+					PublicProjectID:     config.PublicProjectID,
 				},
 			)
 			if err != nil {
@@ -133,7 +135,7 @@ func TestProjectOwnLLMPolicyFromEnvDecidesStatusOK(t *testing.T) {
 			}
 
 			after := configurationapp.CurrentConfigurationLifecycleSnapshot{
-				ID: 9, UUID: "configuration-uuid", ProjectID: test.projectID,
+				ID: 9, UUID: "configuration-uuid", ProjectID: objectids.ProjectIDFromInt64(int64(test.projectID)),
 				EliteaTitle: "OpenAI", Type: "open_ai", Section: "ai_credentials",
 				StatusOK: true, Source: configurationapp.CurrentConfigurationSourceUser,
 				Data: map[string]any{},

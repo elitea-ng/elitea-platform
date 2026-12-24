@@ -11,13 +11,15 @@ import (
 	"log/slog"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // Minter mints the short-lived, project-bound bearer the provider calls back
 // with. Satisfied by v2auth.CallbackTokenMinter through each facade's adapter;
 // narrowed to what a rewrite uses so a facade's tests need no database.
 type Minter interface {
-	Mint(ctx context.Context, ownerID, projectID int64, name string, lifetime time.Duration) (Grant, error)
+	Mint(ctx context.Context, ownerID int64, projectID objectids.ProjectID, name string, lifetime time.Duration) (Grant, error)
 	Revoke(ctx context.Context, ownerID int64, tokenUUID string) error
 }
 
@@ -61,7 +63,7 @@ func RetiredCallbackBaseURL(name string, lookup func(string) (string, bool)) err
 // model is a caller choice, not a credential, so the caller's own model name
 // still decides it. Anything else the client put in llm_settings is discarded
 // with the block.
-func CallbackSettings(base string, grant Grant, projectID int64, model string) map[string]any {
+func CallbackSettings(base string, grant Grant, projectID objectids.ProjectID, model string) map[string]any {
 	settings := map[string]any{
 		"api_base": base + "/llm/v1",
 		"api_key":  grant.Bearer,

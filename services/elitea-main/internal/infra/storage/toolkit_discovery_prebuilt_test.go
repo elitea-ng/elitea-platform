@@ -2,6 +2,8 @@ package storage
 
 import (
 	"context"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
@@ -9,7 +11,7 @@ import (
 )
 
 func TestDiscoveryUsesAdmittedPrebuiltTypeAndTrustedEndpoint(t *testing.T) {
-	vault := &currentMaterializationUnsecreterStub{values: map[int32]map[string]string{7: {"CALLER_SECRET": "must-not-redeem"}}}
+	vault := &currentMaterializationUnsecreterStub{values: map[objectids.ProjectID]map[string]string{7: {"CALLER_SECRET": "must-not-redeem"}}}
 	resolver := &currentAgentPrebuiltMCPResolverStub{found: true, keep: []string{"server_name", "selected_tools"}, result: map[string]any{
 		"server_name": "records", "url": "https://trusted.example.test/mcp", "selected_tools": []any{"query"},
 	}}
@@ -27,7 +29,7 @@ func TestDiscoveryUsesAdmittedPrebuiltTypeAndTrustedEndpoint(t *testing.T) {
 }
 
 func TestDiscoveryPreservesFrozenConfigurationOwner(t *testing.T) {
-	vault := &currentMaterializationUnsecreterStub{values: map[int32]map[string]string{7: {"TOKEN": "wrong-project"}, 1: {"TOKEN": "owner-token"}}}
+	vault := &currentMaterializationUnsecreterStub{values: map[objectids.ProjectID]map[string]string{7: {"TOKEN": "wrong-project"}, 1: {"TOKEN": "owner-token"}}}
 	materializer := newCurrentConfigurationsMaterializerForTest(t, vault)
 	result, err := materializer.MaterializeContent(context.Background(), ContentAuthorization{
 		ResourceProjectID: "7", ActorID: "41", ToolkitType: "openapi", CapabilityID: executiondomain.ToolkitAvailableToolsCapability, SemanticRole: executiondomain.ToolkitAvailableToolsSettingsRole,
@@ -35,5 +37,5 @@ func TestDiscoveryPreservesFrozenConfigurationOwner(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, string(result), "owner-token")
 	require.NotContains(t, string(result), "wrong-project")
-	require.Equal(t, []int32{1, 7}, vault.projects)
+	require.Equal(t, []objectids.ProjectID{1, 7}, vault.projects)
 }

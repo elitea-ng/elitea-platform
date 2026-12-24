@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
@@ -590,7 +591,7 @@ func (h *Handler) userUnpublish(ctx context.Context, w http.ResponseWriter, proj
 	}
 	// The snapshot stays while a project holds it; the version is withdrawn.
 	sourceProject, _ := strconv.ParseInt(projectID, 10, 64)
-	if err := marketplace.Withdraw(ctx, tx, marketplace.KindSkill, sourceProject, []int64{int64(publicVersionID)}); err != nil {
+	if err := marketplace.Withdraw(ctx, tx, marketplace.KindSkill, objectids.ProjectIDFromInt64(sourceProject), []int64{int64(publicVersionID)}); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal_error", "msg": "failed to withdraw the marketplace listing"})
 		return
 	}
@@ -641,7 +642,7 @@ func (h *Handler) adminUnpublish(ctx context.Context, w http.ResponseWriter, sch
 	if withdrawProject <= 0 {
 		withdrawProject = int64(publicIDInt(publicProjectID()))
 	}
-	if err := marketplace.Withdraw(ctx, tx, marketplace.KindSkill, withdrawProject, []int64{int64(publicVersionID)}); err != nil {
+	if err := marketplace.Withdraw(ctx, tx, marketplace.KindSkill, objectids.ProjectIDFromInt64(withdrawProject), []int64{int64(publicVersionID)}); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal_error", "msg": "failed to withdraw the marketplace listing"})
 		return
 	}

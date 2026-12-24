@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sort"
 )
@@ -74,14 +75,14 @@ func (e *CurrentExpansionError) Unwrap() error {
 // platform state. Implementations must not accept caller-selected schema names.
 type CurrentExpansionScope interface {
 	PublicProjectID(context.Context) (objectids.ProjectID, error)
-	PersonalProjectID(context.Context, int32) (int32, error)
+	PersonalProjectID(context.Context, int32) (objectids.ProjectID, error)
 }
 
 // CurrentExpansionConfiguration is the minimum current configuration row used
 // by expansion. Data may contain any JSON-compatible provider schema.
 type CurrentExpansionConfiguration struct {
 	UUID      string
-	ProjectID int32
+	ProjectID objectids.ProjectID
 	Type      string
 	Data      map[string]any
 }
@@ -91,7 +92,7 @@ type CurrentExpansionConfiguration struct {
 type CurrentExpansionFinder interface {
 	FindByEliteaTitle(
 		context.Context,
-		int32,
+		objectids.ProjectID,
 		string,
 		bool,
 	) (CurrentExpansionConfiguration, bool, error)
@@ -100,12 +101,12 @@ type CurrentExpansionFinder interface {
 // CurrentExpansionUnsecreter redeems secret references at claim time using the
 // owning configuration project's vault. It must not log or persist the result.
 type CurrentExpansionUnsecreter interface {
-	Unsecret(context.Context, int32, map[string]any) (map[string]any, error)
+	Unsecret(context.Context, objectids.ProjectID, map[string]any) (map[string]any, error)
 }
 
 type CurrentExpansionRequest struct {
 	Payload          map[string]any
-	CurrentProjectID int32
+	CurrentProjectID objectids.ProjectID
 	UserID           *int32
 	Unsecret         bool
 }
@@ -169,9 +170,9 @@ type currentExpansionWalker struct {
 	seen    map[string]struct{}
 	budget  currentExpansionBudget
 
-	publicProjectID         int32
+	publicProjectID         objectids.ProjectID
 	publicProjectIDResolved bool
-	personalProjectID       int32
+	personalProjectID       objectids.ProjectID
 	personalProjectResolved bool
 }
 
@@ -289,14 +290,14 @@ func (w *currentExpansionWalker) expandReference(
 		payload[key] = value
 	}
 	payload["configuration_uuid"] = configuration.UUID
-	payload["configuration_project_id"] = configuration.ProjectID
+	payload["configuration_project_id"] = int32(configuration.ProjectID.Int64())
 	payload["configuration_type"] = configuration.Type
 	return nil
 }
 
 func (w *currentExpansionWalker) find(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	title string,
 	sharedOnly bool,
 ) (CurrentExpansionConfiguration, bool, error) {
@@ -321,7 +322,7 @@ func (w *currentExpansionWalker) find(
 	return configuration, true, nil
 }
 
-func (w *currentExpansionWalker) resolvePublicProjectID(ctx context.Context) (int32, error) {
+func (w *currentExpansionWalker) resolvePublicProjectID(ctx context.Context) (objectids.ProjectID, error) {
 	if w.publicProjectIDResolved {
 		return w.publicProjectID, nil
 	}
@@ -335,12 +336,12 @@ func (w *currentExpansionWalker) resolvePublicProjectID(ctx context.Context) (in
 	if projectID <= 0 {
 		return 0, newCurrentExpansionError(CurrentExpansionDependencyCode)
 	}
-	w.publicProjectID = int32(projectID.Int64())
+	w.publicProjectID = projectID
 	w.publicProjectIDResolved = true
-	return int32(projectID.Int64()), nil
+	return projectID, nil
 }
 
-func (w *currentExpansionWalker) resolvePersonalProjectID(ctx context.Context, userID int32) (int32, error) {
+func (w *currentExpansionWalker) resolvePersonalProjectID(ctx context.Context, userID int32) (objectids.ProjectID, error) {
 	if w.personalProjectResolved {
 		return w.personalProjectID, nil
 	}

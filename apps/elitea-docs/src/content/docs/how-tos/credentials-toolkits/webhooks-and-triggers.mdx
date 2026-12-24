@@ -3,22 +3,34 @@ title: "Webhooks and pipeline triggers"
 description: "Start a pipeline from an external system with a signed webhook URL, on a cron schedule, or from a chat message."
 ---
 
-A pipeline has two unattended ways to start without a person watching a chat: an inbound webhook trigger and a cron schedule. Both live together in the pipeline editor's **Triggers & schedules** section, and both exist so you can wire a pipeline into an external process — a CI job, an issue-tracker automation, a recurring maintenance task — without anyone opening a conversation to kick it off.
+An agent or a pipeline has unattended ways to start without a person watching a chat. Both have inbound webhooks, and a pipeline also has a cron schedule. They exist so you can wire the work into an external process — a CI job, an issue-tracker automation, a recurring maintenance task — without anyone opening a conversation to kick it off. In the pipeline editor, the webhooks and the schedule are in the **Triggers & schedules** section, and in the **Entrypoint** node's **Trigger** list. In the agent editor, the webhooks are in the **Webhooks** section.
 
-## Pipeline triggers
+## Make a webhook in the editor
 
 <Steps>
-1. Open a pipeline's configuration and expand **Triggers & schedules**.
-2. Reveal the trigger's secret URL (hidden until you explicitly show it) or rotate it if you suspect it's been exposed.
-3. Configure the external system (GitHub, GitLab, or any custom sender) to POST to that URL when the event you want fires.
-4. Under **Webhook type**, choose the sender: Custom, GitHub or GitLab. The help line under the choice says what that sender must send. For a Custom trigger, send the secret as an `Authorization: Bearer` header where the sender supports it — a token embedded in the URL itself is accepted as a fallback, but it's the less safe option since URLs get written to proxy and browser logs.
+1. Open the agent or the pipeline and expand **Webhooks** (agent) or **Triggers & schedules** (pipeline). On a pipeline's **Entrypoint** node, choose **Webhook** in the **Trigger** list to open the same list in a window.
+2. Select **Create webhook**. Give it a name, choose the sender (**Custom sender**, **GitHub** or **GitLab**) and, for a custom or GitLab sender, how the call proves itself. The help line under the choice says what the sender must send. Choose what a run does at a step that needs an approval, and which events it admits.
+3. Select **Create webhook**. The address and the secret are shown once, each with a copy button. Copy the secret now: it is never shown again, and you can only replace it.
+4. Configure the external system (GitHub, GitLab, or any custom sender) to POST to the address when the event you want fires. For a custom sender, send the secret as an `Authorization: Bearer` header where the sender supports it — a token embedded in the URL itself is accepted as a fallback, but it's the less safe option since URLs get written to proxy and browser logs.
 </Steps>
+
+Each row of the list shows the name, the sender and how it proves itself, the state, the address with a copy button, and when it was last called. The **Actions** menu of a row has:
+
+- **Pause** and **Resume.** A paused webhook answers like an address that does not exist, and starts nothing.
+- **Rotate secret.** Makes a new secret and keeps the old one working for the hours you choose (24 by default, 168 at most), so you can update the sender without a gap. The row says when the overlap ends.
+- **Regenerate secret.** Makes a new secret and cuts the old one at once.
+- **Move to version.** Binds the webhook to another version of the same agent or pipeline. The address and the secret stay.
+- **Revoke.** Asks you to confirm, then stops the address for good. The row stays in the history.
+
+A webhook that is **Suspended** shows why. If its owner can no longer run the version, give the owner access again and choose **Resume**. Resume makes a new secret and shows it once. If a connection of the version cannot be used without a person, the list names each connection and why, and nothing is created. Only the owner of a webhook changes it; others see a message that says so.
+
+A trigger made before webhooks were their own resource stays in the list, marked **Ends at the switch**, with the time of its last call. It can only be revoked. Make a webhook to replace it, and revoke the old trigger once the sender uses the new address.
 
 <Screenshot id="pipeline-trigger-schedule-panel" alt="Triggers and schedules panel on a pipeline's configuration form" mask="trigger-url" />
 
 ### Webhook types
 
-The **Webhook type** in the trigger's settings dialog, and in **Triggers & schedules**, sets how an inbound call proves it knows the secret. Changing the type rotates the secret, so give the sender the new one.
+The **Sender** and **Authentication** choices in **Create webhook** set how an inbound call proves it knows the secret. A webhook keeps its type for its whole life. To change it, revoke the webhook and make a new one.
 
 | Type | What the sender sends | Where to configure it |
 | --- | --- | --- |
@@ -35,7 +47,7 @@ The run's first message tells you what started it. It reads `[Webhook triggered:
 
 ### How the last run ended
 
-Under **Next run**, the schedule card says what its last fire did. "The last run started." means the fire started a run; a skipped fire says why it started none. Once the run has written its answer, the card says how that run ended instead, and the trigger card does the same for the run its last call started:
+Under **Next run**, the schedule card says what its last fire did. "The last run started." means the fire started a run; a skipped fire says why it started none. Once the run has written its answer, the card says how that run ended instead, and a webhook row shows when it was last called. A trigger made before the switch is read the same way through the API:
 
 | Line | Meaning |
 | --- | --- |
@@ -69,18 +81,18 @@ When a schedule starts a pipeline run and has no input of its own, the run's fir
 
 ### Run on a handed-off workspace
 
-A schedule or a webhook trigger can start a turn on a desktop thread that you sent to the cloud, in place of a run of the pipeline. Use it for recurring work in a real repository: a nightly check, or a fix that an alert starts. Set it up in the app or through the API (`savePipelineSchedule` or `rotatePipelineInboundTrigger`).
+A schedule or a webhook trigger can start a turn on a desktop thread that you sent to the cloud, in place of a run of the pipeline. Use it for recurring work in a real repository: a nightly check, or a fix that an alert starts. Set a schedule up in the app. Set a webhook up through the API: the Webhooks list does not offer a thread target yet.
 
 #### Set it up in the app
 
 <Steps>
 1. On the desktop, send the thread to the cloud.
-2. Open the pipeline. On the **Entrypoint** node, open the **Schedule** or the **Webhook** settings. For an agent, open **Triggers** in the agent's configuration.
+2. Open the pipeline. On the **Entrypoint** node, open the **Schedule** settings.
 3. Under **Runs**, select **A handed-off workspace thread**. The other choice, **This pipeline** or **This agent**, runs the version.
 4. In **Thread**, select the thread. The list shows only your threads that are in the cloud now.
 5. In **Message**, type the message that each run starts with (1 to 32768 characters).
 6. Optional: open the **Run to completion** settings. Change the chain limits, or turn off the goal check. If you change nothing, the app sends no grant, and the platform default applies.
-7. For a schedule, select **Apply**. For a webhook, select **Apply and rotate**. This replaces the secret: give the new secret to the sender.
+7. Select **Apply**.
 </Steps>
 
 If the save is refused, the app shows the reason on the field. A thread that you never sent to the cloud, or a thread that is not yours, is refused on **Thread**. When credential governance is on, the thread's agent must be this version. The schedule and the trigger then show **Runs on** and the thread's name. Select the name to open the conversation. A schedule that found the thread busy shows **Skipped: the thread was busy**.
@@ -123,13 +135,13 @@ A GitHub trigger on an agent version starts a run of that agent for each deliver
 1. Create the trigger on the agent's version with the GitHub type and an event filter. Through the API:
 
    ```http
-   POST /api/v2/pipeline_triggers/prompt_lib/{project_id}/{version_id}
+   POST /api/v2/projects/{project_id}/application_versions/{version_id}/inbound_webhooks
    Content-Type: application/json
 
-   { "type": "github", "events": ["workflow_run", "pull_request_review"], "on_approval_required": "fail" }
+   { "name": "CI wake-up", "target_kind": "agent", "type": "github", "events": ["workflow_run", "pull_request_review"], "on_approval_required": "fail" }
    ```
 
-   The answer has `secret_url` and `secret`. It shows them only once.
+   The answer has `address`, `secret_url` and `secret`. It shows the last two only once. In the editor, choose the **GitHub** sender and fill in **Events** instead.
 2. In the GitHub repository, open **Settings**, then **Webhooks**, and select **Add webhook**. Set **Payload URL** to `secret_url` (it ends in `/github`), **Content type** to `application/json`, and **Secret** to `secret`.
 3. Select **Let me select individual events**. Select **Workflow runs** and, if the agent reads reviews, **Pull request reviews**. Clear **Pushes**.
 4. Tell the agent in its instructions which deliveries to act on. For example: "Act only when `action` is `completed` and the workflow `name` is `CI`. For any other delivery, end the turn at once."
@@ -156,10 +168,10 @@ This is optional, and it works only where GitHub can reach Elitea. A run that wa
 2. Create a trigger of the re-check kind on an agent or pipeline version in the project that has no trigger yet (the version only anchors the trigger; it does not run). A version has one trigger, so a create that would replace a trigger of another kind is refused with `409`; revoke the old one first. It is GitHub-signed only: a bearer secret is refused.
 
    ```http
-   POST /api/v2/pipeline_triggers/prompt_lib/{project_id}/{version_id}
+   POST /api/v2/projects/{project_id}/application_versions/{version_id}/inbound_webhooks
    Content-Type: application/json
 
-   { "type": "github", "target_kind": "external_condition_recheck" }
+   { "name": "CI re-check", "type": "github", "target_kind": "external_condition_recheck" }
    ```
 
    `events` is optional and takes any of `check_suite`, `check_run`, `workflow_run` and `status`; by default it is all four. Rotating the trigger with no body keeps the kind.
@@ -171,6 +183,38 @@ What it does and does not do:
 - It starts no run, and it matches only waiting runs of the trigger's own project.
 - A repeated delivery (the same signed body) is answered and does nothing a second time. A trigger accepts at most 120 deliveries a minute on each replica; a delivery past that is answered `429` with `Retry-After`, and GitHub does not send it again by itself.
 - A delivery that names no repository and commit, or an event the trigger does not take, is answered `204`.
+
+## Inbound webhooks
+
+An inbound webhook is a named address that runs one agent version when a sender calls it. A version can hold many webhooks, for example one for the monitor and one for the build, and each has its own secret that you can rotate on its own.
+
+- **Address.** A new webhook is addressed by its GUID: `/api/v2/hooks/<id>`, and `/api/v2/hooks/<id>/github` or `/gitlab` for a provider preset. The id is part of the address and does not change when you rotate the secret or move the webhook to another version.
+- **Owner.** The owner is the person who created the webhook. A run uses the owner's authority, so the owner must hold the right to run the agent. This is checked when you create the webhook, and again on every delivery. Only the owner changes, pauses, rotates or revokes a webhook.
+- **Secret.** The secret is shown once, in the answer to create, rotate, regenerate, or the resume of a suspended webhook. It is never in a read or a list.
+- **States.** A webhook is active, paused, suspended or revoked (a fifth state, pending acceptance, is reserved for a later change of owner and is not used yet). You see only your own webhooks, in the project list and in the version list. Delete is a revoke: the record stays, the address stops working at once, and the name is free again. The platform then removes the secrets from its credential store; if that store cannot be reached at that moment, it keeps trying until the secrets are gone. Each list shows at most 500 webhooks, newest first. When there are more, the answer has `truncated: true`; revoke webhooks you no longer use, or list one version.
+- **Unknown addresses.** The hook route answers every unknown address in the same way. A revoked, paused or suspended webhook, a wrong secret, a wrong provider suffix and an id that never existed all get the one answer.
+
+Routes, all under `/api/v2/projects/{project_id}`: `POST application_versions/{version_id}/inbound_webhooks` to create, `GET` on the same path to list a version, `GET inbound_webhooks` for your own, and `GET`, `PATCH` and `DELETE inbound_webhooks/{id}`. The actions are `POST inbound_webhooks/{id}:pause`, `:resume`, `:move_to_version`, `:rotate` and `:regenerate`.
+
+### Before a webhook is made
+
+The platform checks every connection of the version for the owner. A webhook run has nobody to sign in, so a toolkit that needs a person to sign in, or a credential that does not resolve for the owner, is refused with a list of those connections. Nothing is created.
+
+### Rotate with an overlap
+
+**Rotate** makes a new secret and keeps the previous one working for `overlap_hours`: 24 hours by default and 7 days at most. Update the sender inside that time. Only one rotation runs at a time. A background job ends the overlap and removes the old secret, and the read shows when the window ends in `previous_secret_valid_until`. A signed delivery made with the previous secret is accepted until the same moment.
+
+**Regenerate** replaces the secret and cuts the old one, and any previous one, at once. Use it when you think a secret was exposed. A suspended webhook is resumed with a new secret for the same reason.
+
+A GitLab signing token is made by GitLab, not by the platform. For that webhook, paste the new token as `secret` when you create, rotate or regenerate.
+
+### Move to another version
+
+**Move to version** binds the webhook to another version of the same agent. The address and the secret stay. The connections of the target version are checked first. If the target version has different tools, or different tools selected, the webhook's approval setting goes back to the platform default, which pauses and asks.
+
+### The old create route
+
+The route that made one trigger per version, `POST /api/v2/pipeline_triggers/prompt_lib/{project_id}/{version_id}`, no longer makes a new trigger. It answers 409 with `webhook_legacy_create_refused` and the address of the route that creates a webhook. A trigger that already exists is still rotated and revoked there, and its address keeps working.
 
 ## Webhooks
 

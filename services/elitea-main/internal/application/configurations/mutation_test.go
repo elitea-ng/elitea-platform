@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"strings"
 	"testing"
@@ -530,14 +532,14 @@ func (normalizer *currentMutationCapturingNormalizer) Normalize(
 
 type currentMutationRepositoryStub struct {
 	store     *currentMutationStoreStub
-	projectID int32
+	projectID objectids.ProjectID
 	calls     int
 	err       error
 }
 
 func (s *currentMutationRepositoryStub) WithinCurrentConfigurationMutation(
 	_ context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	operation func(CurrentConfigurationMutationStore) error,
 ) error {
 	s.calls++

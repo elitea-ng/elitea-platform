@@ -31,6 +31,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
@@ -145,7 +146,7 @@ func NewInvokeRewriter(
 func (rw *InvokeRewriter) Rewrite(
 	ctx context.Context, body io.Reader, projectID objectids.ProjectID, userID int64,
 ) ([]byte, CallbackGrant, error) {
-	return rw.main.Rewrite(ctx, body, projectID.Int64(), userID)
+	return rw.main.Rewrite(ctx, body, projectID, userID)
 }
 
 // expandCodeToolkit is the `Wikis` toolkit's expansion: the id the CLIENT

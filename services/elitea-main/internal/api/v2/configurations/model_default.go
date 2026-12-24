@@ -78,7 +78,7 @@ type currentModelDefaultHandler struct {
 }
 
 func (h *currentModelDefaultHandler) post(w http.ResponseWriter, r *http.Request) {
-	projectID, ok := currentConfigurationID(chi.URLParam(r, "projectID"))
+	projectID, ok := currentProjectID(chi.URLParam(r, "projectID"))
 	if !ok {
 		writeCurrentConfigurationError(w, http.StatusBadRequest, "invalid project")
 		return
@@ -92,7 +92,7 @@ func (h *currentModelDefaultHandler) post(w http.ResponseWriter, r *http.Request
 	if err := h.writer.SetCurrentModelDefault(r.Context(), configurationapp.CurrentModelDefaultSelection{
 		ProjectID:       projectID,
 		Name:            request.Name,
-		TargetProjectID: request.TargetProjectID.Int64(),
+		TargetProjectID: request.TargetProjectID,
 		Section:         request.Section,
 	}); err != nil {
 		// The current endpoint maps every Vault failure to this stable response.

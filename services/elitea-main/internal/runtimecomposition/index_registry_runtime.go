@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"time"
@@ -156,12 +157,12 @@ func (recorder *registryIndexScheduleFailureRecorder) RecordScheduleFailure(
 	}
 	creatorID := candidate.Schedule.CreatedBy
 	toolkit, found, err := recorder.toolkits.GetCurrentToolkit(
-		ctx, int32(candidate.ProjectID), int32(creatorID), int32(candidate.ToolkitID),
+		ctx, candidate.ProjectID, int32(creatorID), candidate.ToolkitID,
 	)
 	if err != nil {
 		return err
 	}
-	if !found || toolkit.ID != int32(candidate.ToolkitID) ||
+	if !found || toolkit.ID != candidate.ToolkitID ||
 		toolkit.Type != candidate.ToolkitType || toolkit.Settings == nil {
 		return indexscheduleapp.ErrScheduleDependency
 	}

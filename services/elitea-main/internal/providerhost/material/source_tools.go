@@ -31,6 +31,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
@@ -104,12 +105,12 @@ func (rw SourceRewriter) ToolRewriteFor(sourceTool string, grantTools, readTools
 }
 
 func (rw SourceRewriter) recordedGrant(tool string) Rewriter {
-	return func(ctx context.Context, body io.Reader, projectID, userID int64) ([]byte, Grant, error) {
+	return func(ctx context.Context, body io.Reader, projectID objectids.ProjectID, userID int64) ([]byte, Grant, error) {
 		envelope, err := Read(body)
 		if err != nil {
 			return nil, Grant{}, err
 		}
-		project, projectOK := NarrowRowID(projectID)
+		project, projectOK := NarrowRowID(projectID.Int64())
 		user, userOK := NarrowRowID(userID)
 		if !projectOK || !userOK {
 			return nil, Grant{}, fmt.Errorf("%w: project %d user %d is out of range",
@@ -140,7 +141,7 @@ func (rw SourceRewriter) recordedGrant(tool string) Rewriter {
 			return nil, grant, fmt.Errorf("%w: no grant recorder", ErrSourceUnavailable)
 		}
 		if err := rw.Grants.Record(ctx, repos.CallbackTokenGrant{
-			TokenUUID: grant.UUID, OwnerID: userID, ProjectID: objectids.ProjectIDFromInt64(projectID),
+			TokenUUID: grant.UUID, OwnerID: userID, ProjectID: projectID,
 			Provider: rw.Provider, Tool: tool,
 			OwnerToolkitID: objectids.ToolkitIDFromInt64(int64(owner)), SourceToolkitIDs: toolkitIDsOf(sources),
 		}); err != nil {
@@ -239,9 +240,9 @@ func (rw SourceRewriter) grantSources(
 	if toolkits == nil {
 		return 0, nil, rows, ErrSourceUnavailable
 	}
-	row, err := toolkits.Get(ctx, project, owner)
+	row, err := toolkits.Get(ctx, objectids.ProjectIDFromInt64(int64(project)), objectids.ToolkitIDFromInt64(int64(owner)))
 	if err != nil {
-		return 0, nil, rows, toolkitError(err, owner)
+		return 0, nil, rows, toolkitError(err, objectids.ToolkitIDFromInt64(int64(owner)))
 	}
 	if key, references := rw.OwnerReferences[strings.ToLower(row.Type)]; references {
 		// The invoking toolkit names the one whose sources it reads (#4008):
@@ -251,9 +252,9 @@ func (rw SourceRewriter) grantSources(
 		if !ok || referenced == owner {
 			return 0, []int32{}, rows, nil
 		}
-		row, err = toolkits.Get(ctx, project, referenced)
+		row, err = toolkits.Get(ctx, objectids.ProjectIDFromInt64(int64(project)), objectids.ToolkitIDFromInt64(int64(referenced)))
 		if err != nil {
-			return 0, nil, rows, toolkitError(err, referenced)
+			return 0, nil, rows, toolkitError(err, objectids.ToolkitIDFromInt64(int64(referenced)))
 		}
 		// The referenced row must be a toolkit that owns sources of this
 		// provider (OwnerReferenceTypes): any other row's `sources` list is
@@ -279,12 +280,12 @@ func (rw SourceRewriter) grantSources(
 		if lookups++; lookups > maxGrantSourceLookups {
 			break
 		}
-		source, err := toolkits.Get(ctx, project, id)
+		source, err := toolkits.Get(ctx, objectids.ProjectIDFromInt64(int64(project)), objectids.ToolkitIDFromInt64(int64(id)))
 		if err != nil {
 			if isToolkitAbsent(err) {
 				continue
 			}
-			return 0, nil, rows, toolkitError(err, id)
+			return 0, nil, rows, toolkitError(err, objectids.ToolkitIDFromInt64(int64(id)))
 		}
 		if _, known := rw.Expander.Kinds[strings.ToLower(source.Type)]; known &&
 			allowed(rw.Expander.Allowed, source.Type) {
@@ -312,12 +313,12 @@ func referencedRowID(value any) (int32, bool) {
 // callback bearer is minted and no grant is recorded: the engine reads the
 // files itself with each source's own credential and stores nothing.
 func (rw SourceRewriter) ReadRewrite() Rewriter {
-	return func(ctx context.Context, body io.Reader, projectID, userID int64) ([]byte, Grant, error) {
+	return func(ctx context.Context, body io.Reader, projectID objectids.ProjectID, userID int64) ([]byte, Grant, error) {
 		envelope, err := Read(body)
 		if err != nil {
 			return nil, Grant{}, err
 		}
-		project, projectOK := NarrowRowID(projectID)
+		project, projectOK := NarrowRowID(projectID.Int64())
 		user, userOK := NarrowRowID(userID)
 		if !projectOK || !userOK {
 			return nil, Grant{}, fmt.Errorf("%w: project %d user %d is out of range",

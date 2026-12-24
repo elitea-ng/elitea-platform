@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
@@ -36,7 +37,7 @@ func BindingMap(bindings []Binding) map[string]Binding {
 // that are already wired under the version. A hire runs it at once when the
 // agent needs no approval, and the final approval of a hire change request runs
 // it later: until then the agent holds no tool.
-func AttachTools(ctx context.Context, db DB, schema string, applicationID, versionID int64, node DefinitionNode, bindings map[string]Binding) error {
+func AttachTools(ctx context.Context, db DB, schema string, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, node DefinitionNode, bindings map[string]Binding) error {
 	for _, tool := range node.Tools {
 		binding, ok := bindings[tool.Key]
 		if !ok || binding.Disabled || binding.ToolkitID <= 0 {
@@ -88,7 +89,7 @@ ORDER BY m.id DESC LIMIT 1`, schema), versionID, nested.ToolName).Scan(&appText,
 		if appErr != nil || versionErr != nil {
 			continue
 		}
-		if err := AttachTools(ctx, db, schema, childApp, childVersion, nested.Node, bindings); err != nil {
+		if err := AttachTools(ctx, db, schema, objectids.ApplicationIDFromInt64(childApp), objectids.ApplicationVersionIDFromInt64(childVersion), nested.Node, bindings); err != nil {
 			return err
 		}
 	}
@@ -99,16 +100,16 @@ ORDER BY m.id DESC LIMIT 1`, schema), versionID, nested.ToolName).Scan(&appText,
 // final approval of its hire change request. It answers ErrNotHireable when the
 // version was yanked, withdrawn or delisted since the hire: the approvers
 // approved a version that can no longer be hired.
-func ActivateHireTx(ctx context.Context, tx pgx.Tx, projectID, applicationID int64) error {
+func ActivateHireTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, applicationID objectids.ApplicationID) error {
 	var (
-		listingID, versionID int64
-		bindingsRaw          []byte
-		enabled              bool
+		listingID, listingVersionID int64
+		bindingsRaw                 []byte
+		enabled                     bool
 	)
 	err := tx.QueryRow(ctx, `
 SELECT listing_id, version_id, bindings, tools_enabled FROM elitea_marketplace.installs
 WHERE project_id = $1 AND entity_kind = 'agent' AND entity_id = $2 FOR UPDATE`, projectID, applicationID).
-		Scan(&listingID, &versionID, &bindingsRaw, &enabled)
+		Scan(&listingID, &listingVersionID, &bindingsRaw, &enabled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
 	}
@@ -118,7 +119,7 @@ WHERE project_id = $1 AND entity_kind = 'agent' AND entity_id = $2 FOR UPDATE`, 
 	if enabled {
 		return nil
 	}
-	version, err := LoadVersion(ctx, tx, listingID, versionID)
+	version, err := LoadVersion(ctx, tx, listingID, listingVersionID)
 	if err != nil {
 		return err
 	}
@@ -133,11 +134,11 @@ WHERE project_id = $1 AND entity_kind = 'agent' AND entity_id = $2 FOR UPDATE`, 
 	if err := json.Unmarshal(bindingsRaw, &bindings); err != nil {
 		return fmt.Errorf("marketplace: read the stored bindings: %w", err)
 	}
-	schema, err := tenantschema.QuoteInt(projectID)
+	schema, err := tenantschema.QuoteInt(projectID.Int64())
 	if err != nil {
 		return fmt.Errorf("marketplace: project schema: %w", err)
 	}
-	var agentVersionID int64
+	var agentVersionID objectids.ApplicationVersionID
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`
 SELECT id FROM %s.application_versions
 WHERE application_id = $1 AND meta ? 'origin_listing_id' ORDER BY id LIMIT 1`, schema), applicationID).Scan(&agentVersionID); err != nil {
@@ -157,7 +158,7 @@ WHERE project_id = $1 AND entity_kind = 'agent' AND entity_id = $2`, projectID, 
 // DetachTools removes the tool and skill mappings a set of bindings wrote, on
 // the version and on the nested agents wired under it. A re-binding runs it
 // with the old bindings, then AttachTools with the new ones.
-func DetachTools(ctx context.Context, db DB, schema string, versionID int64, node DefinitionNode, bindings map[string]Binding) error {
+func DetachTools(ctx context.Context, db DB, schema string, versionID objectids.ApplicationVersionID, node DefinitionNode, bindings map[string]Binding) error {
 	for _, tool := range node.Tools {
 		binding, ok := bindings[tool.Key]
 		if !ok || binding.Disabled || binding.ToolkitID <= 0 {
@@ -197,7 +198,7 @@ ORDER BY m.id DESC LIMIT 1`, schema), versionID, nested.ToolName).Scan(&versionT
 		if parseErr != nil {
 			continue
 		}
-		if err := DetachTools(ctx, db, schema, childVersion, nested.Node, bindings); err != nil {
+		if err := DetachTools(ctx, db, schema, objectids.ApplicationVersionIDFromInt64(childVersion), nested.Node, bindings); err != nil {
 			return err
 		}
 	}

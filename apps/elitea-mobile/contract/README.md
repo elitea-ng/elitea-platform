@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.153
+
+| Area | What |
+|---|---|
+| Inbound webhooks (ADR-0069, issues 4552, 4556) | The app does not change and has no webhook screen. The spec gains eleven operations under `/projects/{project_id}/inbound_webhooks` and the two public `/hooks/{webhook_id}` routes, with their schemas, and a 409 on `rotatePipelineInboundTrigger`. None of them is in the client subset, so the generated file changes only in the contract version it records. |
+
 ## Client contract 1.152
 
 | Area | What |

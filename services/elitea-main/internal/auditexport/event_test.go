@@ -10,6 +10,7 @@ import (
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -161,7 +162,7 @@ func TestAuditRowMapperOutputConformsToSchema(t *testing.T) {
 	at := time.Date(2026, 10, 28, 9, 30, 0, 0, time.UTC)
 	rows := map[string]AuditRow{
 		"api request": {
-			ID: 1001, Timestamp: at, UserID: ptr(int64(7)), UserEmail: "a@example.com", ProjectID: ptr(int64(3)),
+			ID: 1001, Timestamp: at, UserID: ptr(int64(7)), UserEmail: "a@example.com", ProjectID: ptr(objectids.ProjectID(3)),
 			EventType: "api", Action: "POST /api/v2/applications", HTTPMethod: "POST", HTTPRoute: "/api/v2/applications",
 			StatusCode: ptr(int32(201)), DurationMS: ptr(12.5), EntityType: "application", EntityID: ptr(int64(9)), EntityName: "bot",
 			TraceID: "0af7651916cd43dd8448eb211c80319c", SpanID: "b7ad6b7169203331",
@@ -275,7 +276,7 @@ func adminAuditGoldenRows() map[string]AuditRow {
 		}),
 		// An administration-mode write under an elevation, every field set.
 		"admin_audit_role_use": chain(AuditRow{
-			ID: 42, Timestamp: at, UserID: ptr(int64(7)), UserEmail: "a@example.com", ProjectID: ptr(int64(3)),
+			ID: 42, Timestamp: at, UserID: ptr(int64(7)), UserEmail: "a@example.com", ProjectID: ptr(objectids.ProjectID(3)),
 			EventType: "api", Action: "PUT /api/v2/admin/projects/{project_id}/members",
 			HTTPMethod: "PUT", HTTPRoute: "/api/v2/admin/projects/{project_id}/members",
 			StatusCode: ptr(int32(200)), DurationMS: ptr(12.25),

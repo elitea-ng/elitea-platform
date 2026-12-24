@@ -3,6 +3,7 @@ package configurations
 import (
 	"context"
 	"errors"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 )
@@ -21,7 +22,7 @@ import (
 // is never named.
 type ProjectImageModels struct {
 	catalog         ProjectImageCatalog
-	publicProjectID int32
+	publicProjectID objectids.ProjectID
 }
 
 // ProjectImageCatalog is the model catalogue read the resolver needs
@@ -32,7 +33,7 @@ type ProjectImageCatalog interface {
 
 // NewProjectImageModels builds the resolver. publicProjectID is the platform's
 // shared project.
-func NewProjectImageModels(catalog ProjectImageCatalog, publicProjectID int32) (*ProjectImageModels, error) {
+func NewProjectImageModels(catalog ProjectImageCatalog, publicProjectID objectids.ProjectID) (*ProjectImageModels, error) {
 	if catalog == nil || publicProjectID <= 0 {
 		return nil, errors.New("project image models need the model catalogue and the public project")
 	}
@@ -49,7 +50,7 @@ func (m *ProjectImageModels) ProjectImageModel(ctx context.Context, projectID ob
 	}
 	response, err := m.catalog.Get(ctx, CurrentModelCatalogQuery{
 		Section:         CurrentModelSectionImageGeneration,
-		ProjectID:       int32(projectID.Int64()),
+		ProjectID:       projectID,
 		PublicProjectID: m.publicProjectID,
 		IncludeShared:   true,
 	})

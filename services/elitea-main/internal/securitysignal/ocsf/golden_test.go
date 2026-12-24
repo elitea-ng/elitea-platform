@@ -81,7 +81,7 @@ func signalEnvelope(typ securitysignal.Type, row securitysignal.SeverityRow, n i
 	if err != nil {
 		panic(err)
 	}
-	project := int64(7)
+	project := objectids.ProjectID(7)
 	if typ.Category() == "platform" || typ.Category() == "derived" {
 		project = 0
 	}
@@ -104,7 +104,7 @@ func signalEnvelope(typ securitysignal.Type, row securitysignal.SeverityRow, n i
 	}
 	if typ.Name != "platform.sink_test" {
 		e.Chain = &auditexport.Chain{
-			Partition: securitysignal.PartitionFor(objectids.ProjectIDFromInt64(project)), Sequence: int64(n),
+			Partition: securitysignal.PartitionFor(project), Sequence: int64(n),
 			PrevHash: strings.Repeat("0", 64), Hash: strings.Repeat("2", 64),
 		}
 	}

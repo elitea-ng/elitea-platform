@@ -188,7 +188,7 @@ func writeCloudExecutorEnabled(
 		label := "Cloud executor"
 		author := actorID
 		created, err := store.InsertConfiguration(ctx, configurationapp.CurrentConfigurationCreate{
-			UUID: rowUUID.String(), ProjectID: int32(projectID.Int64()), Label: &label,
+			UUID: rowUUID.String(), ProjectID: projectID, Label: &label,
 			EliteaTitle: configurationapp.CloudExecutorConfigurationType + "_" +
 				strings.ReplaceAll(rowUUID.String(), "-", "")[:12],
 			Type: configurationapp.CloudExecutorConfigurationType, Section: configurationapp.CloudExecutorSection,
@@ -215,7 +215,7 @@ func writeCloudExecutorEnabled(
 			data["enabled"] = *enabled
 		}
 		updated, err := store.ReplaceConfiguration(ctx, configurationapp.CurrentConfigurationReplace{
-			ProjectID: int32(projectID.Int64()), ConfigurationID: id, Label: existing.Label, EliteaTitle: existing.EliteaTitle,
+			ProjectID: projectID, ConfigurationID: id, Label: existing.Label, EliteaTitle: existing.EliteaTitle,
 			Data: data, Meta: existing.Meta, Shared: existing.Shared, StatusOK: existing.StatusOK,
 			StatusLogs: existing.StatusLogs,
 		})

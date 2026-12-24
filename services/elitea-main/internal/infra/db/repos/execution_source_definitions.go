@@ -35,7 +35,7 @@ func (repo *ExecutionChildScopesRepository) CaptureOriginalRootSource(ctx contex
 	var reference scope.SourceReference
 	err := repo.store.WithinTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx sqlExecutor) error {
 		var err error
-		reference, err = captureMainSourceReference(ctx, tx, request.ProjectID.Int64(), request.ActorID, request.ApplicationID, request.VersionID, request.VersionDetails)
+		reference, err = captureMainSourceReference(ctx, tx, request.ProjectID.Int64(), request.ActorID, uint64(request.ApplicationID), uint64(request.VersionID), request.VersionDetails)
 		return err
 	})
 	return reference, err

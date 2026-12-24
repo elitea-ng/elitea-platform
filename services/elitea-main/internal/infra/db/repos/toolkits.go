@@ -86,8 +86,8 @@ func newCurrentToolkitQueries(tx sqlExecutor) (currentToolkitQueries, error) {
 
 func (r *CurrentToolkitsRepository) Get(
 	ctx context.Context,
-	projectID int32,
-	toolkitID int32,
+	projectID objectids.ProjectID,
+	toolkitID objectids.ToolkitID,
 ) (CurrentToolkit, error) {
 	return r.get(ctx, objectids.ProjectIDFromInt64(int64(projectID)), objectids.ToolkitIDFromInt64(int64(toolkitID)), nil)
 }

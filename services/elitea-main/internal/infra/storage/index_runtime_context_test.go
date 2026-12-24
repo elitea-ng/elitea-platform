@@ -40,11 +40,11 @@ func (f actorTokenIssuerFunc) MintActorToken(ctx context.Context, userID int64) 
 	return f(ctx, userID)
 }
 
-type projectSystemTokenIssuerFunc func(context.Context, int64) (ProjectSystemToken, error)
+type projectSystemTokenIssuerFunc func(context.Context, objectids.ProjectID) (ProjectSystemToken, error)
 
 func (f projectSystemTokenIssuerFunc) MintProjectSystemToken(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 ) (ProjectSystemToken, error) {
 	return f(ctx, projectID)
 }
@@ -130,7 +130,7 @@ func TestIndexRuntimeContextUsesProjectSystemPATForScheduledExecution(t *testing
 			actorIssueCalls++
 			return "", errors.New("actor issuer must not be used")
 		}),
-		projectSystemTokenIssuerFunc(func(_ context.Context, projectID int64) (ProjectSystemToken, error) {
+		projectSystemTokenIssuerFunc(func(_ context.Context, projectID objectids.ProjectID) (ProjectSystemToken, error) {
 			projectIssueCalls++
 			require.EqualValues(t, 42, projectID)
 			return ProjectSystemToken{projectID: 42, userID: 777, token: token}, nil
@@ -259,7 +259,7 @@ func TestIndexRuntimeContextScheduledExecutionFailsClosed(t *testing.T) {
 					t.Fatal("actor issuer must not be called")
 					return "", nil
 				}),
-				projectSystemTokenIssuerFunc(func(context.Context, int64) (ProjectSystemToken, error) {
+				projectSystemTokenIssuerFunc(func(context.Context, objectids.ProjectID) (ProjectSystemToken, error) {
 					return test.issued, test.issue
 				}),
 				projectTokenValidatorFunc(func(context.Context, string) (auth.User, error) {
