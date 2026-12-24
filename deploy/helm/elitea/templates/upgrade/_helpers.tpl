@@ -261,6 +261,146 @@ true
 {{- end }}
 
 {{- /*
+  elitea.upgrade.ownEnv — the variables that the upgrade job decides itself,
+  as a JSON list. A main.env or main.secrets entry of one of these names is a
+  second writer and is dropped, and the environment that is taken over from the
+  elitea-main Deployment (elitea.upgrade.mainPod) never brings one in: the job
+  has its own value, or on purpose none. DATABASE_OWNER_URL is on the list because
+  the job connects as the owner through DATABASE_URL and is never given the
+  second owner seam.
+*/ -}}
+{{- define "elitea.upgrade.ownEnv" -}}
+{{- list "ELITEA_UPGRADE_ADMIN_DATABASE_URL" "ELITEA_UPGRADE_NAMESPACE" "ELITEA_UPGRADE_RELEASE" "ELITEA_UPGRADE_POD_NAME" "ELITEA_UPGRADE_COMPONENTS" "ELITEA_UPGRADE_OPEN_REPLICAS" "ELITEA_UPGRADE_EXEMPT" "ELITEA_UPGRADE_WINDOW_MAX_SECONDS" "ELITEA_UPGRADE_DRAIN_RUNS_SECONDS" "ELITEA_UPGRADE_KEEP_DAYS" "AGENTSTATE_DATABASE_URL" "ELITEA_WORKER_DATABASE_URL" "ELITEA_DEEPWIKI_DATABASE_URL" "ELITEA_INVENTORY_DATABASE_URL" "GATEWAY_NATS_URL" "ELITEA_RUNTIME_NATS_URL" "ELITEA_VAULT_KEYRING_FILE" "ELITEA_KEYS_FILE" "DATABASE_OWNER_URL" | toJson -}}
+{{- end }}
+
+{{- /*
+  elitea.upgrade.configDocs — the ConfigMaps of elitea-main that this chart
+  renders, as JSON {name: document}. The upgrade is a hook and runs before the
+  release's own objects exist, so the Job cannot read these; it reads a copy
+  that is a hook one weight before it (main-config.yaml), rendered from the
+  very same files.
+*/ -}}
+{{- define "elitea.upgrade.configDocs" -}}
+{{- $ctx := . -}}
+{{- $docs := dict -}}
+{{- if $ctx.Values.main.enabled -}}
+{{- range $f := list "configmap.yaml" "auth-config.yaml" "audit-export-sinks.yaml" "audit-export-targets.yaml" -}}
+{{- $d := include (print $ctx.Template.BasePath "/main/" $f) $ctx | fromYaml -}}
+{{- if eq (toString (get $d "kind")) "ConfigMap" -}}
+{{- $_ := set $docs (get (get $d "metadata") "name") $d -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- $docs | toJson -}}
+{{- end }}
+
+{{- define "elitea.upgrade.configCopyName" -}}{{ printf "%s-upgrade" . }}{{- end }}
+
+{{- /*
+  elitea.upgrade.mainPod — the pod spec of the elitea-main Deployment, as JSON,
+  made fit for the upgrade Job: the self-check starts the server that will really
+  run, so the Job takes what the Deployment has (the environment, the files, the
+  init containers that prepare them) from the Deployment's own manifest and
+  cannot drift from it. What is changed:
+
+    * a ConfigMap that this chart renders is read from its hook copy;
+    * every other ConfigMap or Secret volume is optional: a Secret that
+      cert-manager makes does not exist yet on a first upgrade, and a missing
+      one then shows as the error of the feature that lacks it and does not
+      hold the pod.
+*/ -}}
+{{- define "elitea.upgrade.mainPod" -}}
+{{- $ctx := . -}}
+{{- $doc := dict -}}
+{{- if $ctx.Values.main.enabled }}{{- $doc = include (print $ctx.Template.BasePath "/main/deployment.yaml") $ctx | fromYaml -}}{{- end -}}
+{{- $pod := dig "spec" "template" "spec" (dict "containers" (list (dict "name" "elitea-main")) "volumes" (list)) $doc -}}
+{{- $docs := include "elitea.upgrade.configDocs" $ctx | fromJson -}}
+{{- range $vol := ($pod.volumes | default list) }}
+{{- if $vol.secret }}{{- $_ := set $vol.secret "optional" true }}{{- end }}
+{{- if $vol.configMap }}
+{{- if hasKey $docs $vol.configMap.name }}{{- $_ := set $vol.configMap "name" (include "elitea.upgrade.configCopyName" $vol.configMap.name) }}
+{{- else }}{{- $_ := set $vol.configMap "optional" true }}{{- end }}
+{{- end }}
+{{- end }}
+{{- range $c := concat ($pod.initContainers | default list) $pod.containers }}
+{{- range $from := ($c.envFrom | default list) }}
+{{- if and $from.configMapRef (hasKey $docs $from.configMapRef.name) }}{{- $_ := set $from.configMapRef "name" (include "elitea.upgrade.configCopyName" $from.configMapRef.name) }}{{- end }}
+{{- end }}
+{{- end }}
+{{- $pod | toJson -}}
+{{- end }}
+
+{{- /*
+  elitea.upgrade.envAll / mountsAll / volumesAll / initAll / envFrom — what the
+  upgrade container has: its own (the templates above and below) and, for the
+  Job that runs the self-check ("stored"), everything the elitea-main pod has
+  that the Job does not set itself. A name that both have keeps the Job's.
+  render-upgrade-parity.sh holds the two together and lists every difference.
+*/ -}}
+{{- define "elitea.upgrade.envAll" -}}
+{{- /* With the ConfigMap copy (stored) main.env is not rendered a second time: the copy is the Deployment's settings, derived values included, and an env entry wins over envFrom, so an empty main.env entry would clobber the derived one. */ -}}
+{{- $own := include "elitea.upgrade.env" (dict "ctx" .ctx "stored" .stored "noMainEnv" .stored) | fromYamlArray -}}
+{{- $out := $own -}}
+{{- if .stored }}
+{{- $have := dict -}}
+{{- range $e := $own }}{{- $_ := set $have $e.name true }}{{- end }}
+{{- range $n := (include "elitea.upgrade.ownEnv" .ctx | fromJsonArray) }}{{- $_ := set $have $n true }}{{- end }}
+{{- $pod := include "elitea.upgrade.mainPod" .ctx | fromJson -}}
+{{- range $e := (index $pod.containers 0).env }}
+{{- if not (hasKey $have $e.name) }}{{- $out = append $out $e }}{{- end }}
+{{- end }}
+{{- end }}
+{{- $out | toYaml -}}
+{{- end }}
+
+{{- define "elitea.upgrade.envFromAll" -}}
+{{- if .stored }}
+{{- $pod := include "elitea.upgrade.mainPod" .ctx | fromJson -}}
+{{- with (index $pod.containers 0).envFrom }}{{ toYaml . }}{{- end }}
+{{- end }}
+{{- end }}
+
+{{- define "elitea.upgrade.mountsAll" -}}
+{{- $own := include "elitea.upgrade.volumeMounts" . | fromYamlArray -}}
+{{- $out := $own -}}
+{{- if .stored }}
+{{- $name := dict -}}
+{{- $path := dict -}}
+{{- range $m := $own }}{{- $_ := set $name $m.name true }}{{- $_ := set $path $m.mountPath true }}{{- end }}
+{{- $pod := include "elitea.upgrade.mainPod" .ctx | fromJson -}}
+{{- range $m := (index $pod.containers 0).volumeMounts }}
+{{- if not (or (hasKey $name $m.name) (hasKey $path $m.mountPath)) }}{{- $out = append $out $m }}{{- end }}
+{{- end }}
+{{- end }}
+{{- $out | toYaml -}}
+{{- end }}
+
+{{- define "elitea.upgrade.volumesAll" -}}
+{{- $own := include "elitea.upgrade.volumes" . | fromYamlArray -}}
+{{- $out := $own -}}
+{{- if .stored }}
+{{- $have := dict -}}
+{{- range $v := $own }}{{- $_ := set $have $v.name true }}{{- end }}
+{{- $pod := include "elitea.upgrade.mainPod" .ctx | fromJson -}}
+{{- range $v := ($pod.volumes | default list) }}
+{{- if not (hasKey $have $v.name) }}{{- $out = append $out $v }}{{- end }}
+{{- end }}
+{{- end }}
+{{- $out | toYaml -}}
+{{- end }}
+
+{{- /* The init containers of the elitea-main pod (they prepare the files the server reads), then the elitea-vector sidecar. */ -}}
+{{- define "elitea.upgrade.initAll" -}}
+{{- $out := list -}}
+{{- $pod := include "elitea.upgrade.mainPod" .ctx | fromJson -}}
+{{- range $c := ($pod.initContainers | default list) }}{{- $out = append $out $c }}{{- end }}
+{{- if $.ctx.Values.vector.enabled }}
+{{- range $c := (include "elitea.upgrade.sidecar" .ctx | fromYamlArray) }}{{- $out = append $out $c }}{{- end }}
+{{- end }}
+{{- if $out }}{{ dict "initContainers" $out | toYaml }}{{- end }}
+{{- end }}
+
+{{- /*
   elitea.upgrade.env — the container's env list. Takes (dict "ctx" $ "stored"
   <bool>): with stored true (the upgrade itself) the vector client dials the
   elitea-vector sidecar of the pod on localhost; without it, the Service.
@@ -269,13 +409,14 @@ true
 {{- $ctx := .ctx -}}
 {{- $v := $ctx.Values -}}
 {{- $env := include "elitea.upgrade.mainEnv" $ctx | fromJson -}}
+{{- if .noMainEnv }}{{- $env = dict }}{{- end -}}
 {{- $secrets := include "elitea.upgrade.mainSecrets" $ctx | fromJson -}}
 {{- /* Only the upgrade job itself (stored) converts, opens sealed secrets and
        signs: the return, the watchdog, the open step and the clean-up never read
        the vault master key, so they do not get it. */ -}}
 {{- if not .stored }}{{- $secrets = omit $secrets "SECRETS_MASTER_KEY" }}{{- end }}
 {{- /* What this template sets itself: a main.env or main.secrets entry of the same name would be a second writer. */ -}}
-{{- range $key := list "ELITEA_UPGRADE_ADMIN_DATABASE_URL" "ELITEA_UPGRADE_NAMESPACE" "ELITEA_UPGRADE_RELEASE" "ELITEA_UPGRADE_POD_NAME" "ELITEA_UPGRADE_COMPONENTS" "ELITEA_UPGRADE_OPEN_REPLICAS" "ELITEA_UPGRADE_EXEMPT" "ELITEA_UPGRADE_WINDOW_MAX_SECONDS" "ELITEA_UPGRADE_DRAIN_RUNS_SECONDS" "ELITEA_UPGRADE_KEEP_DAYS" "AGENTSTATE_DATABASE_URL" "ELITEA_WORKER_DATABASE_URL" "ELITEA_DEEPWIKI_DATABASE_URL" "ELITEA_INVENTORY_DATABASE_URL" "GATEWAY_NATS_URL" "ELITEA_RUNTIME_NATS_URL" "ELITEA_VAULT_KEYRING_FILE" "ELITEA_KEYS_FILE" }}
+{{- range $key := (include "elitea.upgrade.ownEnv" $ctx | fromJsonArray) }}
 {{- $env = omit $env $key }}
 {{- $secrets = omit $secrets $key }}
 {{- end }}
@@ -698,9 +839,8 @@ serviceAccountName: {{ $v.main.migrations.serviceAccountName | default $own }}
 securityContext:
   {{- toYaml . | nindent 2 }}
 {{- end }}
-{{- if and .stored $v.vector.enabled }}
-initContainers:
-  {{- include "elitea.upgrade.sidecar" $ctx | nindent 2 }}
+{{- if .stored }}
+{{- include "elitea.upgrade.initAll" (dict "ctx" $ctx) | nindent 0 }}
 {{- end }}
 containers:
   - name: elitea-upgrade
@@ -719,15 +859,19 @@ containers:
       {{- end }}
     # Rendered from main.env and the Secrets, not from the ConfigMap: this is
     # a hook, and the ConfigMap of the release does not exist before it runs.
+    {{- with include "elitea.upgrade.envFromAll" (dict "ctx" $ctx "stored" .stored) }}
+    envFrom:
+      {{- . | nindent 6 }}
+    {{- end }}
     env:
-      {{- include "elitea.upgrade.env" (dict "ctx" $ctx "stored" .stored) | nindent 6 }}
+      {{- include "elitea.upgrade.envAll" (dict "ctx" $ctx "stored" .stored) | nindent 6 }}
     resources:
       {{- /* The upgrade runs the conversion (8 units at once), the object copy, the row counts and a whole elitea-main for the self-check: not the DDL-only migrate job that main.migrations.resources was sized for. */}}
       {{- toYaml (dig "resources" $v.main.migrations.resources ($v.upgrade | default dict)) | nindent 6 }}
     volumeMounts:
-      {{- include "elitea.upgrade.volumeMounts" (dict "ctx" $ctx "stored" .stored) | nindent 6 }}
+      {{- include "elitea.upgrade.mountsAll" (dict "ctx" $ctx "stored" .stored) | nindent 6 }}
 volumes:
-  {{- include "elitea.upgrade.volumes" (dict "ctx" $ctx "stored" .stored) | nindent 2 }}
+  {{- include "elitea.upgrade.volumesAll" (dict "ctx" $ctx "stored" .stored) | nindent 2 }}
 {{- with $v.main.nodeSelector }}
 nodeSelector:
   {{- toYaml . | nindent 2 }}
