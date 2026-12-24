@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
@@ -86,7 +87,7 @@ func TestSignalRowMapsToAValidEnvelope(t *testing.T) {
 		event.Chain.Hash != hex.EncodeToString(row.Hash) || event.Chain.PrevHash != hex.EncodeToString(row.PrevHash) {
 		t.Fatalf("chain = %+v", event.Chain)
 	}
-	if event.Tenant.ProjectID == nil || *event.Tenant.ProjectID != 3 || event.Ref() != "security_signal:77" {
+	if event.Tenant.ProjectID == nil || *event.Tenant.ProjectID != objectids.ProjectIDFromTestNumber(3) || event.Ref() != "security_signal:77" {
 		t.Fatalf("tenant %v ref %q", event.Tenant.ProjectID, event.Ref())
 	}
 	if event.Signal == nil || event.Signal.Locator == nil || event.Signal.Provenance == nil ||
@@ -121,7 +122,7 @@ func TestMinimalSignalRowMapsToAValidEnvelope(t *testing.T) {
 		t.Fatalf("mapped minimal row does not validate: %v", err)
 	}
 	if event.Outcome != OutcomeUnknown || event.Target != nil || event.Correlation != nil ||
-		event.Tenant.ProjectID == nil || *event.Tenant.ProjectID != 0 {
+		event.Tenant.ProjectID != nil {
 		t.Fatalf("event = %+v", event)
 	}
 }

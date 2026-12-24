@@ -161,6 +161,7 @@ func TestPostgresServiceBackedCancellationControlPlane(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		defer func() { _ = cancelTx.Rollback(context.WithoutCancel(t.Context())) }()
 		finished := false
 		defer func() {
 			if !finished {

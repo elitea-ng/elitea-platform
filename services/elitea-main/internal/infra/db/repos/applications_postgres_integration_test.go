@@ -60,6 +60,7 @@ func applyTenantMigrationFiles(ctx context.Context, t *testing.T, pool *pgxpool.
 		if err != nil {
 			t.Fatal(err)
 		}
+		defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
 		if _, err = tx.Exec(ctx, `SET LOCAL search_path TO p_00000000000000000000000000000001`); err != nil {
 			_ = tx.Rollback(ctx)
 			t.Fatal(err)

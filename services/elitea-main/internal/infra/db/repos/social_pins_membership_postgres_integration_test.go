@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
@@ -26,48 +27,26 @@ var (
 	pinAbsent = objectids.FromTestNumber[objectids.ObjectID](9999).String()
 )
 
-// seedPinAccessTables creates the legacy-owned auth tables the membership
-// predicate reads (auth_core__user only for its suspension flag). The migrated template does not carry them (the legacy
-// runtime owns them in a deployment), so a pin test that needs a member creates the minimum here.
-// They are created once per database; a second call is a no-op.
-func seedPinAccessTables(t *testing.T, pool *pgxpool.Pool) {
+// superAdminRole returns the id of the super_admin role of a mode: the
+// converted catalog has the administration one; the other modes are added.
+func superAdminRole(t *testing.T, pool *pgxpool.Pool, mode string) int {
+	t.Helper()
+	var id int
+	if err := pool.QueryRow(context.Background(), `
+INSERT INTO public.auth_core__role (name, mode) VALUES ('super_admin', $1)
+ON CONFLICT (name, mode) DO UPDATE SET name = EXCLUDED.name RETURNING id`, mode).Scan(&id); err != nil {
+		t.Fatalf("super_admin role of mode %s: %v", mode, err)
+	}
+	return id
+}
+
+// ensurePinUser makes sure the account exists (the member tables reference it).
+func ensurePinUser(t *testing.T, pool *pgxpool.Pool, user int) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), `
-CREATE TABLE IF NOT EXISTS public.auth_core__user (
-    id integer PRIMARY KEY,
-    suspended boolean NOT NULL DEFAULT false
-);
-CREATE TABLE IF NOT EXISTS public.auth_core__role (
-    id integer PRIMARY KEY,
-    name varchar(64) NOT NULL,
-    mode varchar(64) NOT NULL,
-    UNIQUE (name, mode)
-);
-CREATE TABLE IF NOT EXISTS public.auth_core__user_role (
-    id serial PRIMARY KEY,
-    user_id integer NOT NULL,
-    role_id integer NOT NULL,
-    UNIQUE (user_id, role_id)
-);
-CREATE TABLE IF NOT EXISTS public.auth_core__project_role (
-    id serial PRIMARY KEY,
-    project_id uuid NOT NULL,
-    name varchar(64) NOT NULL,
-    UNIQUE (project_id, name)
-);
-CREATE TABLE IF NOT EXISTS public.auth_core__project_user_role (
-    id serial PRIMARY KEY,
-    project_id uuid NOT NULL,
-    user_id integer NOT NULL,
-    role_id integer NOT NULL,
-    UNIQUE (project_id, user_id, role_id)
-);
-INSERT INTO public.auth_core__role (id, name, mode) VALUES
-    (1, 'super_admin', 'administration'),
-    (2, 'super_admin', 'default'),
-    (3, 'super_admin', 'developer')
-ON CONFLICT DO NOTHING;`); err != nil {
-		t.Fatalf("create the auth tables the pin membership predicate reads: %v", err)
+INSERT INTO public.auth_core__user (id, email, name, suspended)
+VALUES ($1, 'pin-user-' || $1::text || '@example.com', 'Pin user', false) ON CONFLICT (id) DO NOTHING`, user); err != nil {
+		t.Fatalf("seed account %d: %v", user, err)
 	}
 }
 
@@ -76,7 +55,6 @@ ON CONFLICT DO NOTHING;`); err != nil {
 func grantPinMembership(t *testing.T, pool *pgxpool.Pool, projectNumber int, users ...int) {
 	t.Helper()
 	projectID := objectids.ProjectIDFromTestNumber(uint64(projectNumber))
-	seedPinAccessTables(t, pool)
 	var role int
 	if err := pool.QueryRow(context.Background(), `
 INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1, 'member')
@@ -84,6 +62,7 @@ ON CONFLICT (project_id, name) DO UPDATE SET name = EXCLUDED.name RETURNING id`,
 		t.Fatalf("seed project %s role: %v", projectID, err)
 	}
 	for _, user := range users {
+		ensurePinUser(t, pool, user)
 		if _, err := pool.Exec(context.Background(), `
 INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
 VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, projectID, user, role); err != nil {
@@ -92,35 +71,21 @@ VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, projectID, user, role); err != nil 
 	}
 }
 
-// seedPinFixtures creates the second project row and the tenant tables the
-// migrated template lacks (the legacy runtime owns `applications` and
-// `elitea_tools`), then one row per backed entity type. It returns the id of
-// the row each type pins.
+// seedPinFixtures creates the second project row and one row per backed entity
+// type in the converted catalog. It returns the id of the row each type pins (a
+// configuration is pinned by its uuid).
 func seedPinFixtures(t *testing.T, pool *pgxpool.Pool) map[string]objectids.ObjectID {
 	t.Helper()
-	ctx := context.Background()
-	for _, statement := range []string{
-		`INSERT INTO centry.project (id, name, owner_id, create_success, suspended) VALUES ('00000000-0000-0000-0000-000000000002', 'project 2', 1, TRUE, FALSE) ON CONFLICT DO NOTHING`,
-		`CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.applications (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name varchar NOT NULL)`,
-		`CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.elitea_tools (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name varchar NOT NULL)`,
-	} {
-		if _, err := pool.Exec(ctx, statement); err != nil {
-			t.Fatalf("%s: %v", statement, err)
-		}
+	if _, err := pool.Exec(context.Background(),
+		`INSERT INTO centry.project (id, name, owner_id, create_success, suspended) VALUES ('00000000-0000-0000-0000-000000000002', 'project 2', 1, TRUE, FALSE) ON CONFLICT DO NOTHING`); err != nil {
+		t.Fatalf("seed project 2: %v", err)
 	}
-	ids := map[string]objectids.ObjectID{}
-	for entity, statement := range map[string]string{
-		"application": `INSERT INTO p_00000000000000000000000000000001.applications (name, created_at) VALUES ('pin-app', (now() AT TIME ZONE 'utc')) RETURNING id`,
-		"toolkit":     `INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, created_at) VALUES ('pin-toolkit', (now() AT TIME ZONE 'utc')) RETURNING id`,
-		"skill":       `INSERT INTO p_00000000000000000000000000000001.skills (name, description, created_at) VALUES ('pin-skill', 'd', (now() AT TIME ZONE 'utc')) RETURNING id`,
-		"configuration": `INSERT INTO p_00000000000000000000000000000001.configuration (uuid, project_id, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
-			VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', 'pin-config', 'openapi', 'credentials', '{}', '{}', false, false, 'user', now() AT TIME ZONE 'UTC') RETURNING id`,
-	} {
-		var id objectids.ObjectID
-		if err := pool.QueryRow(ctx, statement).Scan(&id); err != nil {
-			t.Fatalf("seed %s: %v", entity, err)
-		}
-		ids[entity] = id
+	db := dbtest.On(pool)
+	ids := map[string]objectids.ObjectID{
+		"application":   objectids.ObjectID(db.SeedAgent(t, pinP1, dbtest.AgentSeed{Name: "pin-app"}).ID),
+		"toolkit":       objectids.ObjectID(db.SeedToolkit(t, pinP1, dbtest.ToolkitSeed{Name: "pin-toolkit"})),
+		"skill":         objectids.ObjectID(db.SeedSkill(t, pinP1, dbtest.SkillSeed{Name: "pin-skill"}).ID),
+		"configuration": db.SeedConfiguration(t, pinP1, dbtest.ConfigurationSeed{Title: "pin-config", Type: "openapi"}).UUID,
 	}
 	// Agents and pipelines are rows of `applications`; MCP servers of `elitea_tools`.
 	ids["agent"], ids["pipeline"], ids["mcp"] = ids["application"], ids["application"], ids["toolkit"]
@@ -271,11 +236,13 @@ func TestSocialPinTypesWithNoTenantTableCannotBePinnedButCanBeCleared(t *testing
 func TestSocialPinAdmitsOnlyTheAdministrationModeSuperAdmin(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ids := seedPinFixtures(t, pool)
-	seedPinAccessTables(t, pool)
 	pins := NewCurrentSocialPinsRepository(pool)
 	appID := ids["application"].String()
 	// users 11 (administration), 12 (default), 13 (developer) hold super_admin.
-	for user, role := range map[int]int{11: 1, 12: 2, 13: 3} {
+	for user := range map[int]bool{11: true, 12: true, 13: true} {
+		ensurePinUser(t, pool, user)
+	}
+	for user, role := range map[int]int{11: superAdminRole(t, pool, "administration"), 12: superAdminRole(t, pool, "default"), 13: superAdminRole(t, pool, "developer")} {
 		if _, err := pool.Exec(context.Background(),
 			`INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES ($1, $2)`, user, role); err != nil {
 			t.Fatal(err)
@@ -307,7 +274,7 @@ func TestSocialPinRefusesAfterMembershipIsRevoked(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(context.Background(),
-		`DELETE FROM public.auth_core__project_user_role WHERE project_id = 1 AND user_id = 7`); err != nil {
+		`DELETE FROM public.auth_core__project_user_role WHERE project_id = $1 AND user_id = 7`, pinP1); err != nil {
 		t.Fatal(err)
 	}
 	requirePinStatus(t, pins.Pin(asUser("7"), pinP1.String(), "toolkit", toolkitID), http.StatusForbidden, "Pin after revocation")
@@ -373,7 +340,6 @@ func TestSocialPinWriteStatementEnforcesMembershipOnItsOwn(t *testing.T) {
 // on first use because only the flag matters to the membership predicate.
 func setPinUserSuspended(t *testing.T, pool *pgxpool.Pool, user int, suspended bool) {
 	t.Helper()
-	seedPinAccessTables(t, pool)
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO public.auth_core__user (id, suspended) VALUES ($1, $2)
 ON CONFLICT (id) DO UPDATE SET suspended = EXCLUDED.suspended`, user, suspended); err != nil {
@@ -427,7 +393,6 @@ func TestSocialPinRefusesEveryoneOnASuspendedProject(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ids := seedPinFixtures(t, pool)
 	grantPinMembership(t, pool, 1, 7)
-	seedPinAccessTables(t, pool)
 	if _, err := pool.Exec(context.Background(),
 		`INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES (11, 1)`); err != nil {
 		t.Fatal(err)
@@ -460,7 +425,6 @@ func TestSocialPinWriteStatementRefusesSuspensionOnItsOwn(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ids := seedPinFixtures(t, pool)
 	grantPinMembership(t, pool, 1, 7)
-	seedPinAccessTables(t, pool)
 	if _, err := pool.Exec(context.Background(),
 		`INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES (11, 1)`); err != nil {
 		t.Fatal(err)
@@ -509,7 +473,6 @@ func TestSocialFeedbackCreateStatementRefusesSuspensionOnItsOwn(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	seedPinFixtures(t, pool)
 	grantPinMembership(t, pool, 1, 7)
-	seedPinAccessTables(t, pool)
 	if _, err := pool.Exec(context.Background(), `
 CREATE TABLE IF NOT EXISTS centry.social_feedbacks (
     id serial PRIMARY KEY,

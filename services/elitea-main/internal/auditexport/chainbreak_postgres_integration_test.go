@@ -514,7 +514,7 @@ func appendEpochs(t *testing.T, pool *pgxpool.Pool, signer securitysignal.LinkSi
 		if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 			var err error
 			row, err = appender.Append(ctx, tx, securitysignal.Entry{
-				EventID: uuid.NewString(), Time: time.Now().UTC(), ProjectID: objectids.ProjectIDFromTestNumber(uint64(projectID)),
+				EventID: uuid.NewString(), Time: time.Now().UTC(), ProjectID: testProject(projectID),
 				Actor: securitysignal.Actor{Type: "system", ID: "elitea-main", Role: "subject"},
 				Signal: securitysignal.Signal{
 					Type: "access.authz_denied", TaxonomyVersion: securitysignal.TaxonomyVersion, Category: "access",
@@ -530,7 +530,7 @@ func appendEpochs(t *testing.T, pool *pgxpool.Pool, signer securitysignal.LinkSi
 	first := appendAt(at)
 	appendAt(at)
 	appendAt(at)
-	boundary := securitysignal.EpochBoundary(securitysignal.PartitionFor(objectids.ProjectIDFromTestNumber(uint64(projectID))), first.RecordedAt)
+	boundary := securitysignal.EpochBoundary(securitysignal.PartitionFor(testProject(projectID)), first.RecordedAt)
 	if row := appendAt(boundary); row.Epoch != 2 || row.PartitionSeq != 2 {
 		t.Fatalf("the rotation put the signal at %d/%d", row.Epoch, row.PartitionSeq)
 	}
@@ -566,7 +566,7 @@ func signalStatuses(sink *flakySink) []string {
 func TestChainBreakSignalLedgerRaisesOnceAndMarksTheRest(t *testing.T) {
 	pool := newExportPool(t)
 	appendSignals(t, pool, 7, 5)
-	partition := securitysignal.PartitionFor(objectids.ProjectIDFromTestNumber(uint64(7)))
+	partition := securitysignal.PartitionFor(testProject(7))
 	asReplica(t, pool, `UPDATE elitea_runtime.security_signals SET prev_hash = $1 WHERE partition = $2 AND epoch = 1 AND partition_seq = 3`, wrongHash, partition)
 	raises := &chainRaises{}
 	check := raises.check(t)
@@ -619,7 +619,7 @@ func TestChainBreakSignalEpochLinks(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			pool := newExportPool(t)
 			appendEpochs(t, pool, tc.signer, 9)
-			partition := securitysignal.PartitionFor(objectids.ProjectIDFromTestNumber(uint64(9)))
+			partition := securitysignal.PartitionFor(testProject(9))
 			if tc.plant != nil {
 				tc.plant(t, pool, partition)
 			}

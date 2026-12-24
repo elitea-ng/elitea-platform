@@ -69,7 +69,7 @@ import (
 
 // chatFoldersCorpusProject is the tenant the shared template migrates
 // (postgresIntegrationTenant), so its schema is p_1.
-const chatFoldersCorpusProject = "1"
+const chatFoldersCorpusProject = "00000000-0000-0000-0000-000000000001"
 
 func TestCorpusOnlySchemaSupportsFoldersAndSelectedConversations(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)

@@ -75,11 +75,11 @@ func reportedStep(id string, kind runevidence.Kind, offset time.Duration) runevi
 // (whose evidence_fields keeps "id") and one retrieval.
 func twoToolsAndARetrieval() []runevidence.StepInput {
 	a := reportedStep(stepToolA, runevidence.KindToolCall, 0)
-	a.Name, a.ToolkitID, a.SummaryJSON = "search", "17", `{"status":"ok","latency_ms":1.5e2}`
+	a.Name, a.ToolkitID, a.SummaryJSON = "search", "00000000-0000-0000-0000-000000000017", `{"status":"ok","latency_ms":1.5e2}`
 	a.Inputs = &runevidence.ContentInput{Bytes: []byte(`{"query":"q"}`), MediaType: runevidence.MediaJSON}
 	a.Outputs = &runevidence.ContentInput{Bytes: []byte(`{"id":7,"ssn":"123-45-6789"}`), MediaType: runevidence.MediaJSON}
 	b := reportedStep(stepToolB, runevidence.KindToolCall, time.Second)
-	b.Name, b.ToolkitID = "fetch", "17"
+	b.Name, b.ToolkitID = "fetch", "00000000-0000-0000-0000-000000000017"
 	b.Outputs = &runevidence.ContentInput{Bytes: []byte("plain text result"), MediaType: runevidence.MediaText}
 	r := reportedStep(stepRetrieval, runevidence.KindRetrieval, 2*time.Second)
 	r.Retrieval = &runevidence.Retrieval{IndexName: "docs", Query: "what", TopK: 2, FiltersJSON: `{"lang":"en"}`,
@@ -102,8 +102,8 @@ func setUpRunSteps(t *testing.T) (*pgxpool.Pool, *RunSteps, *runevidence.Service
 	ctx := context.Background()
 	for _, statement := range []string{
 		`CREATE SCHEMA IF NOT EXISTS p_00000000000000000000000000000003`,
-		`CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000003.elitea_tools (id integer PRIMARY KEY, settings jsonb)`,
-		`INSERT INTO p_00000000000000000000000000000003.elitea_tools (id, settings, created_at) VALUES (17, '{"evidence_fields":["id"]}', (now() AT TIME ZONE 'utc')), (18, '{"evidence_fields":"id"}', (now() AT TIME ZONE 'utc'))
+		`CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000003.elitea_tools (id uuid PRIMARY KEY, settings jsonb)`,
+		`INSERT INTO p_00000000000000000000000000000003.elitea_tools (id, settings) VALUES ('00000000-0000-0000-0000-000000000017', '{"evidence_fields":["id"]}'), ('00000000-0000-0000-0000-000000000018', '{"evidence_fields":"id"}')
 		     ON CONFLICT (id) DO UPDATE SET settings = EXCLUDED.settings`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {

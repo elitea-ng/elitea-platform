@@ -116,7 +116,7 @@ func TestSecurityMapperMinimalAndPlatformEventsConform(t *testing.T) {
 	if err := validate(t, schema, event); err != nil {
 		t.Fatalf("minimal platform event: %v", err)
 	}
-	if event.Actor.Type != "unknown" || event.Outcome != OutcomeSuccess || *event.Tenant.ProjectID != 0 {
+	if event.Actor.Type != "unknown" || event.Outcome != OutcomeSuccess || event.Tenant.ProjectID != nil {
 		t.Fatalf("unexpected defaults: %+v", event)
 	}
 }
@@ -163,7 +163,7 @@ func TestAuditRowMapperOutputConformsToSchema(t *testing.T) {
 	at := time.Date(2026, 10, 28, 9, 30, 0, 0, time.UTC)
 	rows := map[string]AuditRow{
 		"api request": {
-			ID: 1001, Timestamp: at, UserID: ptr(int64(7)), UserEmail: "a@example.com", ProjectID: ptr(objectids.ProjectID(3)),
+			ID: 1001, Timestamp: at, UserID: ptr(int64(7)), UserEmail: "a@example.com", ProjectGUID: ptr(uuid.UUID(objectids.V4FromTestNumber[objectids.ProjectID](3))),
 			EventType: "api", Action: "POST /api/v2/applications", HTTPMethod: "POST", HTTPRoute: "/api/v2/applications",
 			StatusCode: ptr(int32(201)), DurationMS: ptr(12.5), EntityType: "application", EntityID: ptr(int64(9)), EntityName: "bot",
 			TraceID: "0af7651916cd43dd8448eb211c80319c", SpanID: "b7ad6b7169203331",

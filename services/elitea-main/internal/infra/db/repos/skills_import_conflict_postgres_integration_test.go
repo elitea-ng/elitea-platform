@@ -71,7 +71,7 @@ CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.folder_access_over
 INSERT INTO p_00000000000000000000000000000001.entity_folders (id, entity_type) VALUES (91, 'skill') ON CONFLICT DO NOTHING;
 INSERT INTO p_00000000000000000000000000000001.folder_access_overrides (id, folder_id, user_id, access_level) VALUES (91, 91, 1, 'no_access') ON CONFLICT DO NOTHING;`)
 	for i, id := range ids {
-		f.exec(`INSERT INTO p_00000000000000000000000000000001.social_folder_items (id, folder_id, entity, entity_id) VALUES ($1, 91, 'skill', $2::int)`, 900+i, id)
+		f.exec(`INSERT INTO p_00000000000000000000000000000001.social_folder_items (id, folder_id, entity, entity_id) VALUES ($1, 91, 'skill', $2::uuid)`, 900+i, id)
 	}
 }
 
@@ -176,13 +176,13 @@ func TestSkillImportCheck_CanReplaceFollowsBaseStatusAndPermission(t *testing.T)
 	f := newImportFixture(t)
 	draft := f.create("Draft Skill", "a")
 	published := f.create("Published Skill", "b")
-	f.exec(`UPDATE p_00000000000000000000000000000001.skill_versions SET status = 'published' WHERE skill_id = $1::int AND name = 'base'`, published.ID)
+	f.exec(`UPDATE p_00000000000000000000000000000001.skill_versions SET status = 'published' WHERE skill_id = $1::uuid AND name = 'base'`, published.ID)
 	// A named version published, base still a draft: still replaceable.
 	named := f.create("Has Published Version", "c")
 	if _, err := f.repo.CreateVersion(f.ctx, skillsProject, named.ID, skills.VersionCreateInput{AuthorID: 1, Name: "v1"}); err != nil {
 		t.Fatal(err)
 	}
-	f.exec(`UPDATE p_00000000000000000000000000000001.skill_versions SET status = 'published' WHERE skill_id = $1::int AND name = 'v1'`, named.ID)
+	f.exec(`UPDATE p_00000000000000000000000000000001.skill_versions SET status = 'published' WHERE skill_id = $1::uuid AND name = 'v1'`, named.ID)
 
 	if m := f.match("Draft Skill", true)[0]; !m.CanReplace || m.ID != draft.ID {
 		t.Errorf("draft: %+v", m)
@@ -208,7 +208,7 @@ func TestSkillImportCheck_BaseStateChangesWithAnEditOfTheSameVersion(t *testing.
 	if before.BaseState != again.BaseState {
 		t.Fatal("base_state must be stable while nothing changes")
 	}
-	f.exec(`UPDATE p_00000000000000000000000000000001.skill_versions SET instructions = 'second' WHERE skill_id = $1::int AND name = 'base'`, sk.ID)
+	f.exec(`UPDATE p_00000000000000000000000000000001.skill_versions SET instructions = 'second' WHERE skill_id = $1::uuid AND name = 'base'`, sk.ID)
 	after := f.match("State Skill", true)[0]
 	if after.BaseVersionID != before.BaseVersionID || after.BaseState == before.BaseState {
 		t.Fatalf("before %+v after %+v", before, after)
@@ -285,7 +285,7 @@ func TestSkillImport_ReplaceOverwritesInPlaceAndSavesTheOldBase(t *testing.T) {
 	f := newImportFixture(t)
 	old := f.create("code review", "old text", "old-tag")
 	f.exec(`UPDATE p_00000000000000000000000000000001.skill_versions SET frontmatter_json = '{"license":"MIT"}', run_settings = '{"ignore_project_context":true}',
-		meta = '{"icon_meta":{"name":"i.png","url":"/i.png"}}' WHERE skill_id = $1::int AND name = 'base'`, old.ID)
+		meta = '{"icon_meta":{"name":"i.png","url":"/i.png"}}' WHERE skill_id = $1::uuid AND name = 'base'`, old.ID)
 	// The old base holds a file; the new one holds another.
 	if _, err := f.repo.PutVersionFile(f.ctx, skillsProject, old.ID, old.VersionDetails.ID, "references/old.md", []byte("old file")); err != nil {
 		t.Fatal(err)
@@ -406,7 +406,7 @@ func TestSkillImport_ReplaceDoesNotTrustAForeignSkill(t *testing.T) {
 	f := newImportFixture(t)
 	applyTenantMigrationFiles(f.ctx, t, f.pool, "tenant/0250_skill_trust.sql")
 	foreign := f.create("Forked Skill", "reviewed text")
-	f.exec(`UPDATE p_00000000000000000000000000000001.skill_versions SET meta = '{"parent_project_id": 2}' WHERE skill_id = $1::int AND name = 'base'`, foreign.ID)
+	f.exec(`UPDATE p_00000000000000000000000000000001.skill_versions SET meta = '{"parent_project_id": 2}' WHERE skill_id = $1::uuid AND name = 'base'`, foreign.ID)
 	schema, err := tenantSchema(skillsProject)
 	if err != nil {
 		t.Fatal(err)
@@ -434,7 +434,7 @@ func TestSkillImport_ReplaceDoesNotTrustAForeignSkill(t *testing.T) {
 	if untrusted() {
 		t.Fatal("the reviewed text starts trusted")
 	}
-	rowsBefore := f.count(`SELECT count(*) FROM p_00000000000000000000000000000001.skill_trust WHERE skill_id = $1::int`, foreign.ID)
+	rowsBefore := f.count(`SELECT count(*) FROM p_00000000000000000000000000000001.skill_trust WHERE skill_id = $1::uuid`, foreign.ID)
 
 	match := f.match("Forked Skill", true)[0]
 	if _, err := f.importChoice(skills.OnConflictReplace, true, foreign.ID, match.BaseState, pkgOf("Forked Skill", "imported text")); err != nil {
@@ -443,7 +443,7 @@ func TestSkillImport_ReplaceDoesNotTrustAForeignSkill(t *testing.T) {
 	if !untrusted() {
 		t.Fatal("the replaced text of a foreign skill must be untrusted")
 	}
-	if rows := f.count(`SELECT count(*) FROM p_00000000000000000000000000000001.skill_trust WHERE skill_id = $1::int`, foreign.ID); rows != rowsBefore {
+	if rows := f.count(`SELECT count(*) FROM p_00000000000000000000000000000001.skill_trust WHERE skill_id = $1::uuid`, foreign.ID); rows != rowsBefore {
 		t.Fatalf("trust rows %d -> %d: replace recorded trust", rowsBefore, rows)
 	}
 }
@@ -455,7 +455,7 @@ func TestSkillImport_ReplaceWithOtherFilesEndsTheTrustInAForeignSkill(t *testing
 	f := newImportFixture(t)
 	applyTenantMigrationFiles(f.ctx, t, f.pool, "tenant/0250_skill_trust.sql")
 	foreign := f.create("Forked Files", "same text")
-	f.exec(`UPDATE p_00000000000000000000000000000001.skill_versions SET meta = '{"parent_project_id": 2}' WHERE skill_id = $1::int AND name = 'base'`, foreign.ID)
+	f.exec(`UPDATE p_00000000000000000000000000000001.skill_versions SET meta = '{"parent_project_id": 2}' WHERE skill_id = $1::uuid AND name = 'base'`, foreign.ID)
 	schema, err := tenantSchema(skillsProject)
 	if err != nil {
 		t.Fatal(err)
@@ -471,7 +471,7 @@ func TestSkillImport_ReplaceWithOtherFilesEndsTheTrustInAForeignSkill(t *testing
 		t.Fatal(err)
 	}
 	active := func() int {
-		return f.count(`SELECT count(*) FROM p_00000000000000000000000000000001.skill_trust WHERE skill_id = $1::int AND revoked_at IS NULL`, foreign.ID)
+		return f.count(`SELECT count(*) FROM p_00000000000000000000000000000001.skill_trust WHERE skill_id = $1::uuid AND revoked_at IS NULL`, foreign.ID)
 	}
 	if active() != 1 {
 		t.Fatalf("the reviewed skill starts trusted: %d active rows", active())
@@ -497,7 +497,7 @@ func TestSkillImport_PluginReplaceWithOneMatchPerCollidingName(t *testing.T) {
 
 	// The second skill was edited after the check: nothing is written, not
 	// even the target that still matches its state.
-	f.exec(`UPDATE p_00000000000000000000000000000001.skill_versions SET instructions = 'edited later' WHERE skill_id = $1::int AND name = 'base'`, two.ID)
+	f.exec(`UPDATE p_00000000000000000000000000000001.skill_versions SET instructions = 'edited later' WHERE skill_id = $1::uuid AND name = 'base'`, two.ID)
 	_, err := f.importChoiceBases(one.ID, stateOne, map[string]string{two.ID: stateTwo}, pkgs...)
 	if c := conflictOf(t, err); c.Code != skills.CodeSkillTargetChanged {
 		t.Fatalf("a skill edited after the check: %+v", c)
@@ -555,7 +555,7 @@ func TestSkillImport_ReplaceRefusesAChangedTarget(t *testing.T) {
 	f.exec(`DELETE FROM p_00000000000000000000000000000001.social_folder_items`)
 
 	// Edited since the check.
-	f.exec(`UPDATE p_00000000000000000000000000000001.skill_versions SET instructions = 'edited' WHERE skill_id = $1::int AND name = 'base'`, visible.ID)
+	f.exec(`UPDATE p_00000000000000000000000000000001.skill_versions SET instructions = 'edited' WHERE skill_id = $1::uuid AND name = 'base'`, visible.ID)
 	_, err = f.importChoice(skills.OnConflictReplace, true, visible.ID, match.BaseState, pkg)
 	c := conflictOf(t, err)
 	if c.Code != skills.CodeSkillTargetChanged || len(c.Matches) != 1 || c.Matches[0].BaseState == match.BaseState {
@@ -564,12 +564,12 @@ func TestSkillImport_ReplaceRefusesAChangedTarget(t *testing.T) {
 	unchanged(visible.ID, "edited")
 
 	// Renamed since the check.
-	f.exec(`UPDATE p_00000000000000000000000000000001.skills SET name = 'Another Name' WHERE id = $1::int`, visible.ID)
+	f.exec(`UPDATE p_00000000000000000000000000000001.skills SET name = 'Another Name' WHERE id = $1::uuid`, visible.ID)
 	_, err = f.importChoice(skills.OnConflictReplace, true, visible.ID, "", pkg)
 	if c := conflictOf(t, err); c.Code != skills.CodeSkillTargetChanged {
 		t.Fatalf("renamed: %+v", c)
 	}
-	f.exec(`UPDATE p_00000000000000000000000000000001.skills SET name = 'Target' WHERE id = $1::int`, visible.ID)
+	f.exec(`UPDATE p_00000000000000000000000000000001.skills SET name = 'Target' WHERE id = $1::uuid`, visible.ID)
 
 	// Gone.
 	_, err = f.importChoice(skills.OnConflictReplace, true, "99999", "", pkg)
@@ -578,7 +578,7 @@ func TestSkillImport_ReplaceRefusesAChangedTarget(t *testing.T) {
 	}
 
 	// A base that is not a draft.
-	f.exec(`UPDATE p_00000000000000000000000000000001.skill_versions SET status = 'published' WHERE skill_id = $1::int AND name = 'base'`, visible.ID)
+	f.exec(`UPDATE p_00000000000000000000000000000001.skill_versions SET status = 'published' WHERE skill_id = $1::uuid AND name = 'base'`, visible.ID)
 	fresh := f.match("Target", true)[0]
 	_, err = f.importChoice(skills.OnConflictReplace, true, visible.ID, fresh.BaseState, pkg)
 	c = conflictOf(t, err)
@@ -586,7 +586,7 @@ func TestSkillImport_ReplaceRefusesAChangedTarget(t *testing.T) {
 		t.Fatalf("published: %+v", c)
 	}
 	unchanged(visible.ID, "edited")
-	if n := f.count(`SELECT count(*) FROM p_00000000000000000000000000000001.skill_versions WHERE skill_id = $1::int`, visible.ID); n != 1 {
+	if n := f.count(`SELECT count(*) FROM p_00000000000000000000000000000001.skill_versions WHERE skill_id = $1::uuid`, visible.ID); n != 1 {
 		t.Fatalf("a refused replace left %d versions", n)
 	}
 }
@@ -680,18 +680,18 @@ func TestSkillImport_ConcurrentReplacesOfOneSkill(t *testing.T) {
 	if won != 1 || lost != 1 {
 		t.Fatalf("won %d lost %d: exactly one replace may follow the state it checked", won, lost)
 	}
-	if n := f.count(`SELECT count(*) FROM p_00000000000000000000000000000001.skill_versions WHERE skill_id = $1::int AND name LIKE 'before-import-%'`, sk.ID); n != 1 {
+	if n := f.count(`SELECT count(*) FROM p_00000000000000000000000000000001.skill_versions WHERE skill_id = $1::uuid AND name LIKE 'before-import-%'`, sk.ID); n != 1 {
 		t.Fatalf("%d saved versions after one replace", n)
 	}
 
 	// No expected_base: refused as a client error, nothing written.
-	before := f.count(`SELECT count(*) FROM p_00000000000000000000000000000001.skill_versions WHERE skill_id = $1::int`, sk.ID)
+	before := f.count(`SELECT count(*) FROM p_00000000000000000000000000000001.skill_versions WHERE skill_id = $1::uuid`, sk.ID)
 	_, err := f.importChoice(skills.OnConflictReplace, true, sk.ID, "", pkgOf("Racy", "blind"))
 	var api *apierr.APIError
 	if !errors.As(err, &api) || api.Status != http.StatusBadRequest {
 		t.Fatalf("replace without expected_base: %v", err)
 	}
-	if after := f.count(`SELECT count(*) FROM p_00000000000000000000000000000001.skill_versions WHERE skill_id = $1::int`, sk.ID); after != before {
+	if after := f.count(`SELECT count(*) FROM p_00000000000000000000000000000001.skill_versions WHERE skill_id = $1::uuid`, sk.ID); after != before {
 		t.Fatalf("a refused replace wrote %d versions", after-before)
 	}
 
@@ -703,14 +703,14 @@ func TestSkillImport_ConcurrentReplacesOfOneSkill(t *testing.T) {
 			t.Fatalf("replace %s: %v", text, err)
 		}
 	}
-	if n := f.count(`SELECT count(*) FROM p_00000000000000000000000000000001.skill_versions WHERE skill_id = $1::int AND name LIKE 'before-import-%'`, sk.ID); n != 5 {
+	if n := f.count(`SELECT count(*) FROM p_00000000000000000000000000000001.skill_versions WHERE skill_id = $1::uuid AND name LIKE 'before-import-%'`, sk.ID); n != 5 {
 		t.Fatalf("%d saved versions, want 5 distinct", n)
 	}
 	got, _ := f.repo.Get(f.ctx, skillsProject, sk.ID)
 	if !map[string]bool{"one": true, "two": true, "three": true, "four": true}[got.Instructions] {
 		t.Fatalf("base = %q", got.Instructions)
 	}
-	if n := f.count(`SELECT count(*) FROM p_00000000000000000000000000000001.skill_versions WHERE skill_id = $1::int AND name = 'base'`, sk.ID); n != 1 {
+	if n := f.count(`SELECT count(*) FROM p_00000000000000000000000000000001.skill_versions WHERE skill_id = $1::uuid AND name = 'base'`, sk.ID); n != 1 {
 		t.Fatalf("%d base versions", n)
 	}
 }

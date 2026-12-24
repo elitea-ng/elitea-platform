@@ -68,7 +68,7 @@ type addressedSignal struct {
 func appendAddressed(t *testing.T, pool *pgxpool.Pool, s addressedSignal) string {
 	t.Helper()
 	e := securitysignal.Entry{
-		EventID: uuid.NewString(), Time: time.Now().UTC(), ProjectID: objectids.ProjectIDFromTestNumber(uint64(7)), Actor: s.actor, ClientKey: s.clientKey,
+		EventID: uuid.NewString(), Time: time.Now().UTC(), ProjectID: testProject(7), Actor: s.actor, ClientKey: s.clientKey,
 		Signal: securitysignal.Signal{
 			Type: s.signalType, TaxonomyVersion: securitysignal.TaxonomyVersion, Category: s.category,
 			Severity: securitysignal.SeverityLow, Disposition: securitysignal.Disposition(s.disposition),

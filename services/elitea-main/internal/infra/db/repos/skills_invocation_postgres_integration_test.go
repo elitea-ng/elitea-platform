@@ -42,7 +42,7 @@ func TestSkillsRepoPostgres_ListAndGetCarryInvocation(t *testing.T) {
 			t.Fatalf("create %s: %v", tc.name, err)
 		}
 		ids[tc.name] = created.ID
-		if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.skill_versions SET frontmatter_json = $1::jsonb WHERE skill_id = $2::int AND name = 'base'`, tc.frontmatter, created.ID); err != nil {
+		if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.skill_versions SET frontmatter_json = $1::jsonb WHERE skill_id = $2::uuid AND name = 'base'`, tc.frontmatter, created.ID); err != nil {
 			t.Fatalf("set frontmatter %s: %v", tc.name, err)
 		}
 	}

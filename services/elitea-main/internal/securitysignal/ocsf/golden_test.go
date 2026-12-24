@@ -81,9 +81,9 @@ func signalEnvelope(typ securitysignal.Type, row securitysignal.SeverityRow, n i
 	if err != nil {
 		panic(err)
 	}
-	project := objectids.ProjectID(7)
+	project := objectids.ProjectIDFromTestNumber(7)
 	if typ.Category() == "platform" || typ.Category() == "derived" {
-		project = 0
+		project = objectids.ProjectID{}
 	}
 	signal := &auditexport.Signal{
 		Type: typ.Name, TaxonomyVersion: securitysignal.TaxonomyVersion, Category: typ.Category(),
@@ -104,7 +104,7 @@ func signalEnvelope(typ securitysignal.Type, row securitysignal.SeverityRow, n i
 	}
 	if typ.Name != "platform.sink_test" {
 		e.Chain = &auditexport.Chain{
-			Partition: securitysignal.PartitionFor(objectids.ProjectIDFromTestNumber(uint64(project))), Sequence: int64(n),
+			Partition: securitysignal.PartitionFor(project), Sequence: int64(n),
 			PrevHash: strings.Repeat("0", 64), Hash: strings.Repeat("2", 64),
 		}
 	}
@@ -457,15 +457,15 @@ func TestAdminAccessProducerFillsItsClass(t *testing.T) {
 		change                 securityaudit.AccessChange
 		class                  int
 	}{
-		{"role", "administration:investigators", 0, securityaudit.AccessChange{
+		{"role", "administration:investigators", objectids.ProjectID{}, securityaudit.AccessChange{
 			Kind: securityaudit.AccessRolePermissions, Mode: "administration", Before: []string{"a"}, After: []string{"a", "b"}}, ClassEntityManagement},
-		{"user", "9", 42, securityaudit.AccessChange{
+		{"user", "9", objectids.ProjectIDFromTestNumber(42), securityaudit.AccessChange{
 			Kind: securityaudit.AccessProjectMembership, After: []string{"viewer"}, Membership: &securityaudit.MembershipFacts{}}, ClassUserAccessManagement},
 	}
 	s := loadSchema(t)
 	for _, tc := range cases {
 		event := securityaudit.NewAdminAccessChanged(securityaudit.AdminAccessChanged{
-			ActorUserID: 7, SubjectType: tc.subjectType, SubjectID: tc.subjectID, TenantProjectID: objectids.ProjectIDFromTestNumber(uint64(tc.project)), Change: tc.change,
+			ActorUserID: 7, SubjectType: tc.subjectType, SubjectID: tc.subjectID, TenantProjectID: tc.project, Change: tc.change,
 		})
 		event.ID, event.Time = "0193a3f1-7c2e-7b6a-9d10-3c4e5f6a7b8c", time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
 		in, ok := securitysignal.DeriveAdminAccessSignal(event)
@@ -639,12 +639,6 @@ func TestAgentAdministrationTypesMapToTheirClass(t *testing.T) {
 	}
 }
 
-// testTenant is the tenant of an envelope event for a test project number; 0 is
+// testTenant is the tenant of an envelope event for a test project; the zero id is
 // the platform, which has no project.
-func testTenant(project int64) auditexport.Tenant {
-	if project == 0 {
-		return auditexport.Tenant{}
-	}
-	text := objectids.ProjectIDFromTestNumber(uint64(project)).String()
-	return auditexport.Tenant{ProjectGUID: &text}
-}
+func testTenant(project objectids.ProjectID) auditexport.Tenant { return auditexport.TenantOf(project) }

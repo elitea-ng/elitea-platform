@@ -99,11 +99,12 @@ UPDATE p_00000000000000000000000000000001.application_versions SET status = 'dra
 	}
 }
 
-func releaseTestSave(t *testing.T, repo *ApplicationsRepo, versionID string, instructions string) {
+func releaseTestSave(t *testing.T, repo *ApplicationsRepo, version uint64, instructions string) {
 	t.Helper()
+	versionID := objectids.ApplicationVersionIDFromTestNumber(version).String()
 	v := applications.Version{Instructions: instructions, EditorID: 11}
 	v.Present.Instructions = true
-	if _, err := repo.UpdateVersion(t.Context(), "1", "31", versionID, v); err != nil {
+	if _, err := repo.UpdateVersion(t.Context(), "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000031", versionID, v); err != nil {
 		t.Fatalf("save version %s: %v", versionID, err)
 	}
 }
@@ -169,8 +170,8 @@ func TestAgentReleases_UnpublishEditRepublishKeepsTheFirstReleaseRunnable(t *tes
 	repo := NewApplicationsRepo(pool)
 
 	// Two draft saves: a baseline plus two saves.
-	releaseTestSave(t, repo, "41", "Be concise. v1")
-	releaseTestSave(t, repo, "41", "Be concise. v1") // no change: no revision
+	releaseTestSave(t, repo, 41, "Be concise. v1")
+	releaseTestSave(t, repo, 41, "Be concise. v1") // no change: no revision
 	first := releaseTestPublish(t, pool, store, 41, 141, "v1")
 	if !first.IsHead || first.State != agentrelease.StatePublished {
 		t.Fatalf("the first release is not the published release: %+v", first)
@@ -210,14 +211,14 @@ UPDATE elitea_lifecycle.application_releases SET definition = '{}'::jsonb WHERE 
 		t.Fatal("a release definition was edited in place")
 	}
 	// A published row is never saved in place.
-	if _, err := repo.UpdateVersion(t.Context(), "1", "31", "141", applications.Version{Instructions: "edited"}); err == nil {
+	if _, err := repo.UpdateVersion(t.Context(), "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000031", "00000000-0000-0000-0000-000000000141", applications.Version{Instructions: "edited"}); err == nil {
 		t.Fatal("a published version was saved in place")
 	}
 
 	// Unpublish: the row goes back to draft and the release is withdrawn.
 	releaseTestUnpublish(t, pool, store, 141)
-	releaseTestSave(t, repo, "141", "Edited after the unpublish")
-	releaseTestSave(t, repo, "41", "Be concise. v2")
+	releaseTestSave(t, repo, 141, "Edited after the unpublish")
+	releaseTestSave(t, repo, 41, "Be concise. v2")
 	second := releaseTestPublish(t, pool, store, 41, 142, "v2")
 
 	releases, err := store.ListReleases(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31))
@@ -295,9 +296,9 @@ func TestAgentReleases_RollbackAndDrift(t *testing.T) {
 	store, resolver := newReleaseTestStores(t, pool)
 	repo := NewApplicationsRepo(pool)
 
-	releaseTestSave(t, repo, "41", "Release A")
+	releaseTestSave(t, repo, 41, "Release A")
 	a := releaseTestPublish(t, pool, store, 41, 141, "a")
-	releaseTestSave(t, repo, "41", "Release B")
+	releaseTestSave(t, repo, 41, "Release B")
 	b := releaseTestPublish(t, pool, store, 41, 142, "b")
 
 	if _, err := store.Rollback(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), b.ID, 11, ""); !errors.Is(err, agentrelease.ErrAlreadyHead) {
@@ -363,7 +364,7 @@ UPDATE p_00000000000000000000000000000001.elitea_tools SET settings = settings |
 	// The current published version whose toolkit was edited in place runs
 	// as it stands, with no release: head is A, a new publish puts B's
 	// successor at the head.
-	releaseTestSave(t, repo, "41", "Release C")
+	releaseTestSave(t, repo, 41, "Release C")
 	c := releaseTestPublish(t, pool, store, 41, 143, "c")
 	if _, err := pool.Exec(t.Context(), `
 UPDATE p_00000000000000000000000000000001.elitea_tools SET settings = settings || '{"base_url":"https://third.example"}'::jsonb WHERE id = '00000000-0000-0000-0000-000000000051'`); err != nil {
@@ -613,7 +614,7 @@ func TestAgentExecutionParticipantReachesTheReplay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	events, err := replay.Replay(ctx, "1", outcome.ExecutionID, 0, 10)
+	events, err := replay.Replay(ctx, "00000000-0000-0000-0000-000000000001", outcome.ExecutionID, 0, 10)
 	if err != nil || len(events) != 1 || events[0].Participant != nil {
 		t.Fatalf("a run without a participant: %+v %v", events, err)
 	}
@@ -621,7 +622,7 @@ func TestAgentExecutionParticipantReachesTheReplay(t *testing.T) {
 SET participant_id = 26, addressed_to = '{27}' WHERE execution_id = $1`, outcome.ExecutionID); err != nil {
 		t.Fatal(err)
 	}
-	events, err = replay.Replay(ctx, "1", outcome.ExecutionID, 0, 10)
+	events, err = replay.Replay(ctx, "00000000-0000-0000-0000-000000000001", outcome.ExecutionID, 0, 10)
 	if err != nil || len(events) != 1 || events[0].Participant == nil ||
 		events[0].Participant.ID != 26 || len(events[0].Participant.AddressedTo) != 1 || events[0].Participant.AddressedTo[0] != 27 {
 		t.Fatalf("a run with a participant: %+v %v", events, err)

@@ -76,6 +76,7 @@ func TestPostgresDirectPipelineHITLHistoryAtomicSegments(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			defer func() { _ = savepoint.Rollback(context.WithoutCancel(t.Context())) }()
 			altered := turn.Clone()
 			altered.PipelineHITLReview.Message = "different review"
 			if err := resumeCurrentAgentHITL(t.Context(), sqlcgen.New(savepoint), "execution-resumed", *altered); !errors.Is(err, agentexecutionapp.ErrCurrentAgentHITLAlreadyResolved) {
@@ -143,6 +144,7 @@ func TestPostgresDirectPipelineHITLHistoryCompetingDecisions(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
+				defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
 				t.Cleanup(func() { _ = tx.Rollback(context.Background()) })
 				if err := tenant.BindProject(ctx, tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 					t.Fatal(err)

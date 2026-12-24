@@ -245,6 +245,7 @@ INSERT INTO elitea_lifecycle.agent_registry (tenant_project_id, application_id, 
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
 	erased, err := EraseApprovalActors(ctx, tx, []int64{7, 12345})
 	if err != nil || erased != 1 {
 		_ = tx.Rollback(ctx)
@@ -372,6 +373,7 @@ INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALU
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
 	erased, err := EraseApprovalActors(ctx, tx, []int64{heldPerson, freeA, freeB})
 	if err != nil || erased != 2 {
 		_ = tx.Rollback(ctx)

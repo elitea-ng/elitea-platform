@@ -13,6 +13,8 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type excerptRefusingSink struct{ sent [][]Event }
@@ -32,7 +34,7 @@ func (c *capturedLetters) RecordDeadLetters(_ context.Context, _ string, events 
 }
 
 func excerptedEvent(id int64) Event {
-	e := signalEvent(id, 3, "exec-1", stepStored.String()+":outputs")
+	e := signalEvent(id, objectids.ProjectIDFromTestNumber(3), "exec-1", stepStored.String()+":outputs")
 	e.EventID = "0193a000-0000-7000-8000-00000000000" + string(rune('0'+id%10))
 	e.Signal.Evidence = &SignalEvidence{Ref: "token", Digest: "d", Excerpt: "masked text around " + excerptMarker}
 	return e
@@ -71,7 +73,7 @@ func TestADeadLetteredBatchHoldsNoExcerpt(t *testing.T) {
 
 // The recorder strips too, so a store reached any other way holds none.
 func TestStripExcerptsCopies(t *testing.T) {
-	events := []Event{excerptedEvent(1), signalEvent(2, 3, "exec-1", "")}
+	events := []Event{excerptedEvent(1), signalEvent(2, objectids.ProjectIDFromTestNumber(3), "exec-1", "")}
 	out := stripExcerpts(events)
 	if excerptOf(out[0]) != "" || out[0].Signal.Evidence.Ref != "token" {
 		t.Fatalf("not stripped: %+v", out[0].Signal.Evidence)
@@ -79,7 +81,7 @@ func TestStripExcerptsCopies(t *testing.T) {
 	if excerptOf(events[0]) == "" {
 		t.Fatal("stripExcerpts changed its input")
 	}
-	plain := []Event{signalEvent(2, 3, "exec-1", "")}
+	plain := []Event{signalEvent(2, objectids.ProjectIDFromTestNumber(3), "exec-1", "")}
 	if got := stripExcerpts(plain); &got[0] != &plain[0] {
 		t.Fatal("a batch with no excerpt was copied")
 	}

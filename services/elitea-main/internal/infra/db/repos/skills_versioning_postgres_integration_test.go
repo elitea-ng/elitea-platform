@@ -478,8 +478,8 @@ func TestSkillsRepoPostgres_WorkerReadPathUnchangedByVersioning(t *testing.T) {
 	// Seed the attachment the same shape AttachSkill writes, pinned to the
 	// NAMED (non-default) version.
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO p_00000000000000000000000000000001.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id)
-		VALUES (4242, 'agent', $1, $2)`, sk.ID, namedID); err != nil {
+		INSERT INTO p_00000000000000000000000000000001.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
+		VALUES ('00000000-0000-4000-8000-000000004242', 'agent', $1, $2, now() AT TIME ZONE 'utc')`, sk.ID, namedID); err != nil {
 		t.Fatalf("seed attachment: %v", err)
 	}
 
@@ -491,7 +491,7 @@ func TestSkillsRepoPostgres_WorkerReadPathUnchangedByVersioning(t *testing.T) {
 		FROM p_00000000000000000000000000000001.entity_skill_mapping AS skill_mapping
 		JOIN p_00000000000000000000000000000001.skills AS skill ON skill.id = skill_mapping.skill_id
 		LEFT JOIN p_00000000000000000000000000000001.skill_versions AS skill_version ON skill_version.id = skill_mapping.skill_version_id
-		WHERE skill_mapping.entity_version_id = 4242 AND skill_mapping.entity_type = 'agent'`,
+		WHERE skill_mapping.entity_version_id = '00000000-0000-4000-8000-000000004242' AND skill_mapping.entity_type = 'agent'`,
 	).Scan(&resolvedInstructions, &resolvedVersionName)
 	if err != nil {
 		t.Fatalf("resolve attached skill: %v", err)

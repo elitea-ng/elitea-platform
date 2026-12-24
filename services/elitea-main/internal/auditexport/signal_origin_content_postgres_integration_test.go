@@ -45,7 +45,7 @@ func appendOriginSignal(t *testing.T, pool *pgxpool.Pool, signalType, origin, ru
 	t.Helper()
 	part := 0
 	e := securitysignal.Entry{
-		EventID: uuid.NewString(), Time: time.Now().UTC(), ProjectID: objectids.ProjectIDFromTestNumber(uint64(3)),
+		EventID: uuid.NewString(), Time: time.Now().UTC(), ProjectID: testProject(3),
 		Actor:       securitysignal.Actor{Type: "system", ID: "elitea-main", Role: "subject"},
 		Correlation: &securitysignal.Correlation{CorrelationID: run},
 		Signal: securitysignal.Signal{Type: signalType, TaxonomyVersion: securitysignal.TaxonomyVersion, Category: "content",

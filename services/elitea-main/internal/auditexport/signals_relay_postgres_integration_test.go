@@ -58,7 +58,7 @@ func appendSignals(t *testing.T, pool *pgxpool.Pool, projectID int64, n int) []l
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		for range n {
 			e := securitysignal.Entry{
-				EventID: uuid.NewString(), Time: time.Now().UTC(), ProjectID: objectids.ProjectIDFromTestNumber(uint64(projectID)),
+				EventID: uuid.NewString(), Time: time.Now().UTC(), ProjectID: testProject(projectID),
 				Actor: securitysignal.Actor{Type: "system", ID: "elitea-main", Role: "subject"},
 				Signal: securitysignal.Signal{
 					Type: "access.authz_denied", TaxonomyVersion: securitysignal.TaxonomyVersion, Category: "access",

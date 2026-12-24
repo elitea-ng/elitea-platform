@@ -56,7 +56,7 @@ func (c *namedCapture) get(t *testing.T, eventID string) Event {
 func appendStepSignal(t *testing.T, pool *pgxpool.Pool, run, stepRef string) string {
 	t.Helper()
 	e := securitysignal.Entry{
-		EventID: uuid.NewString(), Time: time.Now().UTC(), ProjectID: objectids.ProjectIDFromTestNumber(uint64(3)),
+		EventID: uuid.NewString(), Time: time.Now().UTC(), ProjectID: testProject(3),
 		Actor:  securitysignal.Actor{Type: "system", ID: "elitea-main", Role: "subject"},
 		Signal: securitysignal.Signal{Type: "content.prompt_injection", TaxonomyVersion: securitysignal.TaxonomyVersion, Category: "content", Severity: securitysignal.SeverityHigh, Disposition: securitysignal.DispositionBlocked},
 	}
