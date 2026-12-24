@@ -32,7 +32,7 @@ use elitea_agent_runtime::toolkits::{
     ArtifactToolAuthority, FrozenToolSnapshot, IndexToolAuthority, IndexToolsWithheld,
     ToolAdmissionPolicy,
 };
-use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId};
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId, ToolkitId};
 use elitea_platform_rpc::Bearer;
 use elitea_platform_rpc::internal_tools::{
     AdmitDelegatedLaunchRequest, AdmitDelegatedLaunchResponse, DescribeCapabilityRequest,
@@ -121,9 +121,11 @@ in your answer. A `kind=\"skill\"` entry of `<capability_index>` is loaded the s
 /// One entry in the Stage 1 capability catalog.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub(crate) struct CapabilityIndexItem {
-    pub(crate) id: i64,
+    /// The canonical GUID text of the application or skill, by `kind`.
+    pub(crate) id: String,
+    /// The canonical GUID text of its version; empty when it has none.
     #[serde(default)]
-    pub(crate) version_id: i64,
+    pub(crate) version_id: String,
     pub(crate) kind: String,
     pub(crate) name: String,
     #[serde(default)]
@@ -463,8 +465,8 @@ pub(crate) fn compose_orchestrator_instructions(
 /// Formats Stage 2 [`DescribeCapabilityResponse`] inside an explicit XML boundary.
 #[must_use]
 pub(crate) fn format_stage2_capability_spec(
-    id: i64,
-    version_id: i64,
+    id: &str,
+    version_id: &str,
     kind: &str,
     name: &str,
     trust: &str,
@@ -665,7 +667,7 @@ impl Tool for SearchCapabilitiesTool {
 
         tracing::info!(
             event = "orchestrator_stage1_search",
-            project_id = self.runtime.project_id.as_i64(),
+            project_id = %self.runtime.project_id,
             returned = resp.items.len(),
             total_matching = resp.total_matching,
         );
@@ -722,8 +724,8 @@ impl Tool for DescribeCapabilityTool {
             "type": "object",
             "properties": {
                 "kind": { "type": "string", "enum": ["agent", "pipeline", "toolkit"] },
-                "id": { "type": "integer", "minimum": 1 },
-                "version_id": { "type": "integer", "minimum": 0 }
+                "id": { "type": "string", "description": "The GUID of the capability." },
+                "version_id": { "type": "string", "description": "The GUID of a version; leave out for the latest." }
             },
             "required": ["kind", "id"],
             "additionalProperties": false
@@ -750,10 +752,16 @@ impl Tool for DescribeCapabilityTool {
         }
         let id = obj
             .get("id")
-            .and_then(Value::as_i64)
-            .filter(|v| *v > 0)
-            .ok_or_else(|| AdkError::tool("describe_capability requires positive id"))?;
-        let version_id = obj.get("version_id").and_then(Value::as_i64).unwrap_or(0);
+            .and_then(Value::as_str)
+            .and_then(canonical_guid)
+            .ok_or_else(|| AdkError::tool("describe_capability requires the id as a GUID"))?;
+        let version_id = match obj.get("version_id") {
+            None | Some(Value::Null) => String::new(),
+            Some(Value::String(text)) if text.is_empty() => String::new(),
+            Some(value) => value.as_str().and_then(canonical_guid).ok_or_else(|| {
+                AdkError::tool("describe_capability needs version_id as a GUID when it is given")
+            })?,
+        };
 
         let bearer = self.runtime.bearer()?;
         let resp = self
@@ -773,15 +781,15 @@ impl Tool for DescribeCapabilityTool {
 
         tracing::info!(
             event = "orchestrator_stage2_describe",
-            project_id = self.runtime.project_id.as_i64(),
+            project_id = %self.runtime.project_id,
             kind = %resp.kind,
-            capability_id = resp.id,
+            capability_id = %resp.id,
             trust = %resp.trust,
             truncated = resp.truncated,
         );
         Ok(Value::String(format_stage2_capability_spec(
-            resp.id,
-            resp.version_id,
+            &resp.id,
+            &resp.version_id,
             &resp.kind,
             &resp.name,
             &resp.trust,
@@ -814,8 +822,8 @@ impl Tool for LaunchCapabilityTool {
             "type": "object",
             "properties": {
                 "kind": { "type": "string", "enum": ["agent", "pipeline"] },
-                "id": { "type": "integer", "minimum": 1 },
-                "version_id": { "type": "integer", "minimum": 0 },
+                "id": { "type": "string", "description": "The GUID of the agent or pipeline." },
+                "version_id": { "type": "string", "description": "The GUID of a version; leave out for the latest." },
                 "task": { "type": "string", "minLength": 1 },
                 "inputs": { "type": "object" }
             },
@@ -832,6 +840,15 @@ impl Tool for LaunchCapabilityTool {
         let args = parse_launch_args(&arguments)?;
         execute_launch_tool(&self.runtime, Some(context), args).await
     }
+}
+
+/// `text` when it is a canonical GUID (lower case, with dashes, not all zero),
+/// else nothing. For ids the model passes on to elitea-main as text.
+fn canonical_guid(text: &str) -> Option<String> {
+    text.parse::<ApplicationId>()
+        .ok()
+        .filter(|id| id.is_valid())
+        .map(|id| id.to_string())
 }
 
 struct LaunchToolArgs {
@@ -854,12 +871,22 @@ fn parse_launch_args(arguments: &Value) -> adk_rust::Result<LaunchToolArgs> {
         .to_owned();
     let id = obj
         .get("id")
-        .and_then(Value::as_i64)
-        .map(ApplicationId::from_i64)
-        .filter(|v| v.is_valid())
-        .ok_or_else(|| AdkError::tool("launch_capability requires positive id"))?;
-    let version_id =
-        ApplicationVersionId::from_i64(obj.get("version_id").and_then(Value::as_i64).unwrap_or(0));
+        .and_then(Value::as_str)
+        .and_then(|text| text.parse::<ApplicationId>().ok())
+        .filter(|id| id.is_valid())
+        .ok_or_else(|| AdkError::tool("launch_capability requires the id as a GUID"))?;
+    // No version is the nil value of the id type; the request leaves it out.
+    let version_id = match obj.get("version_id") {
+        None | Some(Value::Null) => ApplicationVersionId::default(),
+        Some(Value::String(text)) if text.is_empty() => ApplicationVersionId::default(),
+        Some(value) => value
+            .as_str()
+            .and_then(|text| text.parse::<ApplicationVersionId>().ok())
+            .filter(|id| id.is_valid())
+            .ok_or_else(|| {
+                AdkError::tool("launch_capability needs version_id as a GUID when it is given")
+            })?,
+    };
     let task = obj
         .get("task")
         .and_then(Value::as_str)
@@ -921,9 +948,9 @@ async fn execute_launch_tool(
     if !admission.admitted {
         tracing::warn!(
             event = "orchestrator_stage3_refused",
-            project_id = runtime.project_id.as_i64(),
+            project_id = %runtime.project_id,
             kind = %args.kind,
-            capability_id = args.id.as_i64(),
+            capability_id = %args.id,
             refusal_code = %admission.refusal_code,
         );
         return Ok(launch_refusal_value(
@@ -937,8 +964,8 @@ async fn execute_launch_tool(
         Err(refusal) => {
             tracing::warn!(
                 event = "orchestrator_stage3_delegation_refused",
-                project_id = runtime.project_id.as_i64(),
-                capability_id = admission.application_id.as_i64(),
+                project_id = %runtime.project_id,
+                capability_id = ?admission.application_id,
                 refusal_code = %refusal.code,
             );
             return Ok(launch_refusal_value(
@@ -1010,6 +1037,12 @@ async fn run_admitted_capability(
     admission: AdmitDelegatedLaunchResponse,
     launch_delegation_scope: DelegationScope,
 ) -> adk_rust::Result<Value> {
+    let (Some(application_id), Some(version_id)) = (admission.application_id, admission.version_id)
+    else {
+        return Err(AdkError::tool(
+            "launch_capability failed: the admission names no application version",
+        ));
+    };
     let effective_llm = resolve_launch_llm_settings(
         &admission.frozen_application_json,
         runtime.fallback_llm_settings.as_ref(),
@@ -1022,13 +1055,13 @@ async fn run_admitted_capability(
     let parent_agent_path = vec!["orchestrator".to_owned(), child_name.clone()];
     let saved_tool_context = tool_context.clone();
 
-    let ancestor_guard = AncestorGuard::enter(&runtime.active_ancestors, admission.application_id);
+    let ancestor_guard = AncestorGuard::enter(&runtime.active_ancestors, application_id);
     let outcome = runtime
         .launcher
         .launch(AdmittedCapabilityLaunch {
             kind: admission.kind,
-            application_id: admission.application_id,
-            version_id: admission.version_id,
+            application_id,
+            version_id,
             name: child_name,
             task: args.task,
             inputs: args.inputs,
@@ -1060,9 +1093,9 @@ async fn run_admitted_capability(
     {
         tracing::warn!(
             event = "orchestrator_stage3_pause_unsupported",
-            project_id = runtime.project_id.as_i64(),
-            capability_id = admission.application_id.as_i64(),
-            version_id = admission.version_id.as_i64(),
+            project_id = %runtime.project_id,
+            capability_id = %application_id,
+            version_id = %version_id,
             interrupt_kind = %interrupt_kind,
             interrupt_id = %interrupt_id,
             parent_agent_path = ?parent_agent_path,
@@ -1097,9 +1130,9 @@ async fn run_admitted_capability(
     }
     tracing::info!(
         event = "orchestrator_stage3_completed",
-        project_id = runtime.project_id.as_i64(),
-        capability_id = admission.application_id.as_i64(),
-        version_id = admission.version_id.as_i64(),
+        project_id = %runtime.project_id,
+        capability_id = %application_id,
+        version_id = %version_id,
     );
     Ok(serde_json::to_value(&outcome).unwrap_or_else(|_| json!({"status": "completed"})))
 }
@@ -1112,11 +1145,11 @@ struct LaunchDelegationError {
 #[derive(Deserialize)]
 struct AdmittedGrantRecord {
     id: u64,
-    caller_entity_id: u64,
-    callee_entity_id: u64,
+    caller_entity_id: ApplicationId,
+    callee_entity_id: ApplicationId,
     edge_kind: String,
     #[serde(default)]
-    callee_version_id: Option<u64>,
+    callee_version_id: Option<ApplicationVersionId>,
     grant_set: Value,
     digest: String,
     state: String,
@@ -1132,10 +1165,10 @@ pub(crate) fn parse_and_verify_admitted_grants(
     if trimmed.is_empty() || trimmed == b"null" {
         return Ok(Vec::new());
     }
-    let expected_callee = u64::try_from(expected_callee_id.as_i64())
-        .ok()
-        .filter(|v| *v > 0)
-        .ok_or_else(|| "admitted callee identifier is invalid".to_owned())?;
+    if !expected_callee_id.is_valid() {
+        return Err("admitted callee identifier is invalid".to_owned());
+    }
+    let expected_callee = expected_callee_id;
     let records: Vec<AdmittedGrantRecord> = serde_json::from_slice(trimmed)
         .map_err(|_| "admitted delegation grant payload is malformed JSON".to_owned())?;
     if records.len() > MAX_GRANT_EDGES {
@@ -1173,12 +1206,12 @@ fn scope_with_verified_grants(
     verified: Vec<(EdgeKey, DelegationGrant)>,
 ) -> Result<DelegationScope, LaunchDelegationError> {
     let policy = base.policy();
-    if !policy.grants_enforced() || verified.is_empty() || policy.root_application_id() == 0 {
+    if !policy.grants_enforced() || verified.is_empty() || policy.root_application_id().is_none() {
         return Ok(base.clone());
     }
     let matching: Vec<(EdgeKey, DelegationGrant)> = verified
         .into_iter()
-        .filter(|(edge, _)| edge.caller == policy.root_application_id())
+        .filter(|(edge, _)| Some(edge.caller) == policy.root_application_id())
         .collect();
     if matching.is_empty() {
         return Ok(base.clone());
@@ -1211,19 +1244,22 @@ fn check_launch_delegation(
     runtime: &OrchestratorRuntime,
     admission: &AdmitDelegatedLaunchResponse,
 ) -> Result<DelegationScope, LaunchDelegationError> {
-    let verified_grants =
-        parse_and_verify_admitted_grants(&admission.grant_json, admission.application_id).map_err(
-            |message| LaunchDelegationError {
-                code: DELEGATION_GRANT_INVALID_CODE.to_owned(),
-                message,
-            },
-        )?;
+    let Some(callee_id) = admission.application_id else {
+        return Err(LaunchDelegationError {
+            code: DELEGATION_GRANT_INVALID_CODE.to_owned(),
+            message: "admitted callee identifier is invalid".to_owned(),
+        });
+    };
+    let verified_grants = parse_and_verify_admitted_grants(&admission.grant_json, callee_id)
+        .map_err(|message| LaunchDelegationError {
+            code: DELEGATION_GRANT_INVALID_CODE.to_owned(),
+            message,
+        })?;
     let scope_for_launch = scope_with_verified_grants(&runtime.delegation_scope, verified_grants)?;
     let mut callee_tools = extract_callee_tools(&admission.frozen_application_json);
     let data_classes: BTreeSet<String> = admission.required_data_classes.iter().cloned().collect();
-    let callee_id = u64::try_from(admission.application_id.as_i64()).ok();
     match scope_for_launch.delegate_edge(
-        callee_id,
+        Some(callee_id),
         &mut callee_tools,
         &data_classes,
         runtime.egress.as_ref(),
@@ -1427,20 +1463,19 @@ pub(crate) fn build_synthetic_capability_version_details(
         "agent" | "application" => "agent",
         other => return Err(format!("unsupported launch capability kind '{other}'")),
     };
-    let app_id = u64::try_from(application_id.as_i64())
-        .ok()
-        .filter(|v| *v > 0)
-        .ok_or_else(|| format!("invalid capability application_id {application_id}"))?;
-    let ver_id = u64::try_from(version_id.as_i64())
-        .ok()
-        .filter(|v| *v > 0)
-        .ok_or_else(|| format!("invalid capability version_id {version_id}"))?;
+    if !application_id.is_valid() {
+        return Err(format!("invalid capability application_id {application_id}"));
+    }
+    if !version_id.is_valid() {
+        return Err(format!("invalid capability version_id {version_id}"));
+    }
     let alias = sanitize_capability_alias(name, application_id);
     let mut version_details = Map::new();
     version_details.insert(
         "tools".to_owned(),
         Value::Array(vec![json!({
-            "id": 1_u64,
+            // A fixed toolkit id for this synthetic entry; it names no stored toolkit.
+            "id": ToolkitId::from_uuid(uuid::Uuid::from_u128(1)).to_string(),
             "type": "application",
             "name": alias,
             "toolkit_name": alias,
@@ -1452,8 +1487,8 @@ pub(crate) fn build_synthetic_capability_version_details(
             "variables": [],
             "is_pinned": false,
             "settings": {
-                "application_id": app_id,
-                "application_version_id": ver_id,
+                "application_id": application_id.to_string(),
+                "application_version_id": version_id.to_string(),
             }
         })]),
     );

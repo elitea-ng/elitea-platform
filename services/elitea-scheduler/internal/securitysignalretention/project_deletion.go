@@ -53,7 +53,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -86,8 +85,8 @@ const sideTablesSQL = `SELECT to_regclass('` + windowsTable + `') IS NOT NULL,
 	to_regclass('` + reviewsTable + `') IS NOT NULL`
 
 // deletedPartitionsSQL lists deleted projects that still have a head, a
-// ledger row, a window or a counter, above the project id $1 (a keyset
-// page, so partitions a hold keeps never crowd the others out); the windows
+// ledger row, a window or a counter, above the project GUID $1 (a keyset
+// page, NULL for the first, so partitions a hold keeps never crowd the others out); the windows
 // and counters probes are left out when their table does not exist.
 func deletedPartitionsSQL(windows, counters bool) string {
 	probes := `EXISTS (SELECT 1 FROM elitea_runtime.security_signal_heads AS h WHERE h.partition = d.project_id::text)
@@ -103,7 +102,7 @@ func deletedPartitionsSQL(windows, counters bool) string {
 	return `
 SELECT d.project_id::text
   FROM centry.project_deletions AS d
- WHERE d.project_id > $1
+ WHERE ($1::uuid IS NULL OR d.project_id > $1::uuid)
    AND NOT EXISTS (SELECT 1 FROM centry.project AS p WHERE p.id = d.project_id)
    AND (` + probes + `)
  ORDER BY d.project_id
@@ -168,7 +167,7 @@ DELETE FROM ` + windowsTable + `
 const deleteCountersSQL = `
 DELETE FROM ` + countersTable + `
  WHERE (rule_id, group_key, member_id) IN (
-       SELECT rule_id, group_key, member_id FROM ` + countersTable + ` WHERE project_id = $1::bigint LIMIT $2)`
+       SELECT rule_id, group_key, member_id FROM ` + countersTable + ` WHERE project_id = $1::uuid LIMIT $2)`
 
 // lockHeadSQL waits for an append in flight on the partition (Main locks
 // the head row first); the delete that follows is a new statement, so it
@@ -232,14 +231,16 @@ func (s *Sweeper) SweepProjects(ctx context.Context) (ProjectStats, error) {
 	// One partition whose deletion fails never holds back the others: the
 	// error is kept and the pass goes on.
 	var failures []error
-	after := int64(0)
+	// after is the keyset position: empty for the first page, then the project
+	// GUID of the last partition listed.
+	after := ""
 	for stats.Batches < s.cfg.MaxBatchesPerPass {
 		partitions, err := s.deletedPartitions(ctx, windows, counters, after)
 		if err != nil {
 			return stats, errors.Join(append(failures, err)...)
 		}
 		for _, partition := range partitions {
-			after = mustPartitionID(partition)
+			after = partition
 			if stats.Batches >= s.cfg.MaxBatchesPerPass {
 				break
 			}
@@ -258,15 +259,12 @@ func (s *Sweeper) SweepProjects(ctx context.Context) (ProjectStats, error) {
 	return stats, errors.Join(failures...)
 }
 
-// mustPartitionID is a listed partition's project id (the query reads it
-// from a bigint, so it always parses).
-func mustPartitionID(partition string) int64 {
-	n, _ := strconv.ParseInt(partition, 10, 64)
-	return n
-}
-
-func (s *Sweeper) deletedPartitions(ctx context.Context, windows, counters bool, after int64) ([]string, error) {
-	rows, err := s.store.Query(ctx, deletedPartitionsSQL(windows, counters), after, candidatesPerScan)
+func (s *Sweeper) deletedPartitions(ctx context.Context, windows, counters bool, after string) ([]string, error) {
+	var position any // NULL for the first page
+	if after != "" {
+		position = after
+	}
+	rows, err := s.store.Query(ctx, deletedPartitionsSQL(windows, counters), position, candidatesPerScan)
 	if err != nil {
 		return nil, fmt.Errorf("list deleted projects' signal partitions: %w", err)
 	}

@@ -131,7 +131,7 @@ const notificationSenderSQL = `
 // account table.
 const notificationReadySQL = `
 	SELECT to_regclass('centry.notifications') IS NOT NULL
-	   AND to_regprocedure('centry.notification_held(bigint,bigint)') IS NOT NULL
+	   AND to_regprocedure('centry.notification_held(uuid,bigint)') IS NOT NULL
 	   AND to_regprocedure('centry.notification_user_held(bigint)') IS NOT NULL,
 	       to_regclass('public.auth_core__user') IS NOT NULL`
 

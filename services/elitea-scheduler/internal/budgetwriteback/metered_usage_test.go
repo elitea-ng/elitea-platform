@@ -52,7 +52,7 @@ func TestUsageLedgerWritesOperationAndUnits(t *testing.T) {
 // default records it as "llm".
 func TestOldPayloadDefaultsToLLM(t *testing.T) {
 	var d BudgetDelta
-	raw := `{"event_id":"e1","scope":"project","scope_id":"42","project_id":42,"period_start":1000,` +
+	raw := `{"event_id":"e1","scope":"project","scope_id":"00000000-0000-0000-0000-000000000042","project_id":"00000000-0000-0000-0000-000000000042","period_start":1000,` +
 		`"period_end":2000,"delta_nano_usd":5,"usage":{"provider":"openai","model":"gpt-4o",` +
 		`"prompt_tokens":1,"completion_tokens":2,"occurred_at":1767312000}}`
 	if err := json.Unmarshal([]byte(raw), &d); err != nil {
