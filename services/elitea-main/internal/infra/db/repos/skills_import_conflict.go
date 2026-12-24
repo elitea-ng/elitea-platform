@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -352,7 +353,7 @@ func (r *SkillsRepo) ImportWithChoice(ctx context.Context, projectID string, aut
 				pkg.Name = name
 				outcome = skills.OutcomeDuplicated
 			}
-			id, err := insertImportedSkillInTx(ctx, tx, s, ownerID.ID(), authorID, pid, pkg)
+			id, err := insertImportedSkillInTx(ctx, tx, s, ownerID.ID(), pid, authorID, pkg)
 			if err != nil {
 				return skills.ImportChoiceResult{}, err
 			}
@@ -377,8 +378,8 @@ func (r *SkillsRepo) ImportWithChoice(ctx context.Context, projectID string, aut
 	return result, nil
 }
 
-func skillNamesAdvisoryKeys(pid int64) (int32, int32) {
-	return skillNamesLockNamespace ^ int32(uint64(pid)>>32), int32(uint64(pid) & 0xffffffff)
+func skillNamesAdvisoryKeys(pid objectids.ProjectID) (int32, int32) {
+	return skillNamesLockNamespace ^ int32(binary.BigEndian.Uint32(pid[0:4])), int32(binary.BigEndian.Uint32(pid[4:8]))
 }
 
 func anyTrue(flags []bool) bool {
@@ -513,7 +514,7 @@ func planReplace(in skills.ImportChoice, matches []nameMatchRow, n int) (importP
 // lockReplaceTargets locks the skill rows and their base versions the plan
 // writes, in id order so two imports cannot wait on each other.
 func lockReplaceTargets(ctx context.Context, tx pgx.Tx, s string, plan importPlan) error {
-	ids := make([]int64, 0, len(plan.targets))
+	ids := make([]objectids.SkillID, 0, len(plan.targets))
 	for _, t := range plan.targets {
 		if t != nil {
 			ids = append(ids, t.id)
@@ -522,11 +523,11 @@ func lockReplaceTargets(ctx context.Context, tx pgx.Tx, s string, plan importPla
 	if len(ids) == 0 {
 		return nil
 	}
-	slices.Sort(ids)
-	if _, err := tx.Exec(ctx, fmt.Sprintf(`SELECT 1 FROM %s.skills WHERE id = ANY($1::int[]) ORDER BY id FOR UPDATE`, s), ids); err != nil {
+	slices.SortFunc(ids, objectids.SkillID.Compare)
+	if _, err := tx.Exec(ctx, fmt.Sprintf(`SELECT 1 FROM %s.skills WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`, s), ids); err != nil {
 		return fmt.Errorf("skills: import: lock skills: %w", err)
 	}
-	if _, err := tx.Exec(ctx, fmt.Sprintf(`SELECT 1 FROM %s.skill_versions WHERE skill_id = ANY($1::int[]) AND name = 'base' ORDER BY id FOR UPDATE`, s), ids); err != nil {
+	if _, err := tx.Exec(ctx, fmt.Sprintf(`SELECT 1 FROM %s.skill_versions WHERE skill_id = ANY($1::uuid[]) AND name = 'base' ORDER BY id FOR UPDATE`, s), ids); err != nil {
 		return fmt.Errorf("skills: import: lock base versions: %w", err)
 	}
 	return nil
@@ -540,7 +541,7 @@ func lockReplaceTargets(ctx context.Context, tx pgx.Tx, s string, plan importPla
 // trust is NOT recorded: trust follows the hash of the text, so text nobody
 // reviewed is untrusted until a person trusts it.
 func replaceSkillBaseInTx(
-	ctx context.Context, tx pgx.Tx, s, projectID string, pid int64, target nameMatchRow, pkg skills.SkillPackageImport,
+	ctx context.Context, tx pgx.Tx, s, projectID string, pid objectids.ProjectID, target nameMatchRow, pkg skills.SkillPackageImport,
 ) (string, error) {
 	skillID := target.idString()
 	var (
@@ -589,8 +590,8 @@ func replaceSkillBaseInTx(
 	}
 	var snapshotID objectids.SkillVersionID
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`
-		INSERT INTO %s.skill_versions (skill_id, name, instructions, author_id, parent_version_id, uuid, meta, manifest_sha256, frontmatter_json, run_settings, created_at)
-		VALUES ($1, $2, $3, $4, $5, gen_random_uuid(), $6::jsonb, $7, $8::jsonb, $9::jsonb, now() AT TIME ZONE 'UTC')
+		INSERT INTO %s.skill_versions (skill_id, name, instructions, author_id, parent_version_id, meta, manifest_sha256, frontmatter_json, run_settings, created_at)
+		VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8::jsonb, $9::jsonb, now() AT TIME ZONE 'UTC')
 		RETURNING id`, s), target.id, savedName, instruction, baseAuthor, baseID, metaJSON, manifestArg, fmJSON, rsJSON).Scan(&snapshotID); err != nil {
 		return "", fmt.Errorf("skills: replace: save old base: %w", err)
 	}
@@ -700,7 +701,7 @@ func restoreSkillNameInTx(ctx context.Context, tx pgx.Tx, s, skillID string, ver
 		UPDATE %s.skills
 		SET name = CASE WHEN $2::boolean THEN $1::text ELSE name END,
 			description = CASE WHEN $4::boolean THEN $3::text ELSE description END
-		WHERE id = $5::int`, s), name, hasName, description, hasDescription, skillID); err != nil {
+		WHERE id = $5::uuid`, s), name, hasName, description, hasDescription, skillID); err != nil {
 		return fmt.Errorf("skills: restore name: %w", err)
 	}
 	return nil

@@ -90,8 +90,8 @@ type Repository interface {
 	// answers true.
 	ModelSkills(ctx context.Context, projectID, conversationID string) (bool, error)
 	// SetModelSkills stores the setting and answers the conversation's
-	// numeric id, which the audit event names.
-	SetModelSkills(ctx context.Context, projectID, conversationID string, on bool) (int64, error)
+	// GUID, which the audit event names.
+	SetModelSkills(ctx context.Context, projectID, conversationID string, on bool) (objectids.ConversationID, error)
 }
 
 // Authorize is the conversation rule one route applies, with the route's

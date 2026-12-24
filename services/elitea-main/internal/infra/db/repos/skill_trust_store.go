@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -31,8 +30,8 @@ var _ skilltrust.Repository = (*SkillTrustRepo)(nil)
 // read answers the skill the caller may read and what the project trusts of it.
 // A skill the caller cannot read, or that does not exist, is one not-found.
 func (r *SkillTrustRepo) read(ctx context.Context, projectID string, skillID objectids.SkillID) (skilltrust.Status, string, error) {
-	project, err := strconv.ParseInt(projectID, 10, 64)
-	if err != nil || project <= 0 {
+	project, ok := objectids.Param[objectids.ProjectID](projectID)
+	if !ok {
 		return skilltrust.Status{}, "", apierr.NotFound("project not found")
 	}
 	schema, err := tenantSchema(projectID)
@@ -59,7 +58,7 @@ SELECT COALESCE(meta ->> 'parent_project_id', '') FROM %s.skill_versions WHERE s
 	publisher, foreign := domain.Foreign(parent, project)
 	status.Foreign = foreign
 	if publisher.Valid() {
-		status.PublisherProjectID = typedRef[objectids.ProjectID](publisher)
+		status.PublisherProjectID = &publisher
 	}
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
 SELECT revision, publisher_project_id, trusted_by, trusted_at, revoked_by, revoked_at, source
@@ -71,7 +70,8 @@ FROM %s.skill_trust WHERE skill_id = $1 ORDER BY id`, schema), skillID)
 	var active []string
 	for rows.Next() {
 		var record skilltrust.Record
-		var publisherID, trustedBy, revokedBy *int32
+		var publisherID *objectids.ProjectID
+		var trustedBy, revokedBy *int32
 		var trustedAt time.Time
 		var revokedAt *time.Time
 		if err := rows.Scan(&record.Revision, &publisherID, &trustedBy, &trustedAt, &revokedBy, &revokedAt, &record.Source); err != nil {
@@ -79,7 +79,7 @@ FROM %s.skill_trust WHERE skill_id = $1 ORDER BY id`, schema), skillID)
 		}
 		record.TrustedAt = trustedAt.UTC()
 		if publisherID != nil {
-			record.PublisherProjectID = typedRef[objectids.ProjectID](int64(*publisherID))
+			record.PublisherProjectID = publisherID
 		}
 		if trustedBy != nil {
 			id := int64(*trustedBy)

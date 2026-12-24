@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -86,7 +85,7 @@ func (r *ConversationSkillsRepo) scanPins(ctx context.Context, projectID objecti
 			pin.Available = readErr == nil
 			if publisher, foreign := skilltrust.Foreign(parent, projectID); foreign {
 				if publisher.Valid() {
-					pin.Trust.PublisherProjectID = typedRef[objectids.ProjectID](publisher)
+					pin.Trust.PublisherProjectID = &publisher
 				}
 				if !skilltrust.Trusted(instructions, trusted) && !skilltrust.PublisherTrusted(publisher, publishers) {
 					pin.Trust.State = "untrusted"
@@ -126,10 +125,10 @@ WHERE lv.listing_id = $1 AND lv.version_id = $2
 	return pins, nil
 }
 
-func projectNumber(projectID string) (int64, error) {
-	id, err := strconv.ParseInt(projectID, 10, 64)
-	if err != nil || id <= 0 {
-		return 0, apierr.NotFound("project not found")
+func projectNumber(projectID string) (objectids.ProjectID, error) {
+	id, ok := objectids.Param[objectids.ProjectID](projectID)
+	if !ok {
+		return objectids.ProjectID{}, apierr.NotFound("project not found")
 	}
 	return id, nil
 }
@@ -157,7 +156,7 @@ func (r *ConversationSkillsRepo) List(ctx context.Context, projectID, conversati
 // lockConversation takes the conversation's row lock and answers how many pins
 // it holds, so the five-pin bound holds under concurrent pins.
 func lockConversation(ctx context.Context, tx pgx.Tx, schema string, conversation objectids.ConversationID) (int, error) {
-	var locked int64
+	var locked objectids.ConversationID
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT id FROM %s.chat_conversations WHERE id = $1 FOR UPDATE`, schema), conversation).Scan(&locked); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return 0, apierr.NotFound("conversation not found")
@@ -230,7 +229,7 @@ INSERT INTO %s.conversation_skills (conversation_id, skill_id, pinned_by) VALUES
 	return pin, created, err
 }
 
-func (r *ConversationSkillsRepo) one(ctx context.Context, schema string, project, pinID int64) (conversationskills.Pin, error) {
+func (r *ConversationSkillsRepo) one(ctx context.Context, schema string, project objectids.ProjectID, pinID int64) (conversationskills.Pin, error) {
 	rows, err := r.pool.Query(ctx, pinColumns(schema)+` WHERE cs.id = $1`, pinID)
 	if err != nil {
 		return conversationskills.Pin{}, fmt.Errorf("conversation skills: read pin: %w", err)
@@ -347,25 +346,25 @@ func (r *ConversationSkillsRepo) ModelSkills(ctx context.Context, projectID, con
 }
 
 // SetModelSkills stores the setting for the conversation.
-func (r *ConversationSkillsRepo) SetModelSkills(ctx context.Context, projectID, conversationID string, on bool) (int64, error) {
+func (r *ConversationSkillsRepo) SetModelSkills(ctx context.Context, projectID, conversationID string, on bool) (objectids.ConversationID, error) {
 	actor, err := r.actor(ctx)
 	if err != nil {
-		return 0, err
+		return objectids.ConversationID{}, err
 	}
 	schema, err := tenantSchema(projectID)
 	if err != nil {
-		return 0, err
+		return objectids.ConversationID{}, err
 	}
 	conversation, err := (&ConversationsRepo{pool: r.pool}).resolveConversationID(ctx, projectID, conversationID)
 	if err != nil {
-		return 0, err
+		return objectids.ConversationID{}, err
 	}
 	if _, err := r.pool.Exec(ctx, fmt.Sprintf(`
 INSERT INTO %s.conversation_skill_settings (conversation_id, model_skills, updated_by) VALUES ($1, $2, $3)
 ON CONFLICT (conversation_id) DO UPDATE
 SET model_skills = EXCLUDED.model_skills, updated_by = EXCLUDED.updated_by, updated_at = now() AT TIME ZONE 'UTC'`, schema),
 		conversation, on, actor); err != nil {
-		return 0, fmt.Errorf("conversation skills: set the skill setting: %w", err)
+		return objectids.ConversationID{}, fmt.Errorf("conversation skills: set the skill setting: %w", err)
 	}
 	return conversation, nil
 }
@@ -409,7 +408,10 @@ WHERE c.uuid = $1::uuid ORDER BY cs.id`, schema), conversationUUID)
 	if err != nil {
 		return result, fmt.Errorf("conversation skills: read pins: %w", err)
 	}
-	type listingRef struct{ listing, version int64 }
+	type listingRef struct {
+		listing int64
+		version objectids.SkillVersionID
+	}
 	var listings []listingRef
 	for rows.Next() {
 		var skillID *objectids.SkillID
@@ -433,7 +435,7 @@ WHERE c.uuid = $1::uuid ORDER BY cs.id`, schema), conversationUUID)
 	// A setting that cannot be read (a transient error, a tenant the 0260
 	// migration has not reached yet) gives the turn its pins and picks only:
 	// the catalogue is left out, the turn is not refused.
-	modelSkills, err := readModelSkills(ctx, r.pool, schema, `c.uuid = $1::uuid`, conversationUUID)
+	modelSkills, err := readModelSkills(ctx, r.pool, schema, `c.id = $1::uuid`, conversationUUID)
 	if err != nil {
 		slog.WarnContext(ctx, "conversation skills: the model-skills setting could not be read; the turn gets no catalogue", "error", err)
 		modelSkills = false
