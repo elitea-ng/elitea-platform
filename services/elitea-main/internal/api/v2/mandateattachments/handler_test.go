@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/mandateattachments"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runmandate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runmandate/runmandatetest"
@@ -18,7 +19,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 )
 
-const project = int64(5)
+var project = objectids.ProjectIDFromTestNumber(5)
 
 // targetStore answers one schedule of version 11 in project, and records
 // what was attached.
@@ -27,7 +28,7 @@ type targetStore struct {
 }
 
 func (s *targetStore) Target(_ context.Context, a repos.MandateAttachment) (runmandate.Target, error) {
-	if a.ProjectID.Int64() != project {
+	if a.ProjectID != project {
 		return runmandate.Target{}, repos.ErrAttachmentTargetNotFound
 	}
 	if a.Origin == runmandate.OriginPipelineTrigger {
@@ -56,9 +57,9 @@ func (s *targetStore) Detach(_ context.Context, _ repos.MandateAttachment, targe
 func newServer(t *testing.T) (http.Handler, *targetStore, *runmandatetest.Store) {
 	t.Helper()
 	mandates := runmandatetest.New()
-	mandates.PutBinding("binding-1", project, 11)
+	mandates.PutBinding("binding-1", project, objectids.ApplicationVersionIDFromTestNumber(11))
 	mandates.PutMandate("auto", project, mandate.KindAutonomous, "binding-1", 0)
-	mandates.PutMandate("foreign", project+1, mandate.KindAutonomous, "binding-1", 0)
+	mandates.PutMandate("foreign", objectids.ProjectIDFromTestNumber(6), mandate.KindAutonomous, "binding-1", 0)
 	mandates.PutMandate("interactive", project, mandate.Kind("interactive_delegation"), "binding-1", 9)
 	mandates.PutMandate("narrow", project, mandate.KindAutonomous, "binding-1", 0, runmandate.CronScope("30 2 * * *"))
 	store := &targetStore{attached: map[string]string{}}

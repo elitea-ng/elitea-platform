@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/jackc/pgx/v5"
@@ -44,7 +45,7 @@ INSERT INTO public.auth_core__project_role (project_id, name) VALUES
 		service := newProvisionService(t, pool, identity.ProvisioningPolicy{
 			InitialGlobalAdmins: []string{"Initial-Admin"},
 			ProjectEnrollment: identity.ProjectEnrollmentPolicy{
-				ProjectID:      7,
+				ProjectID:      objectids.ProjectIDFromTestNumber(7),
 				AllowedDomains: "example.test",
 				// This is the effective deployment override, not only the
 				// elitea_core plugin default. Roles absent from project 7 are
@@ -107,7 +108,7 @@ INSERT INTO public.auth_core__user_role (user_id, role_id)
 SELECT $1, id FROM public.auth_core__role WHERE name = 'viewer' AND mode = 'default'`, userID)
 		service := newProvisionService(t, pool, identity.ProvisioningPolicy{
 			InitialGlobalAdmins: []string{"Existing-Ref"},
-			ProjectEnrollment:   identity.ProjectEnrollmentPolicy{ProjectID: 7, AllowedDomains: "example.com"},
+			ProjectEnrollment:   identity.ProjectEnrollmentPolicy{ProjectID: objectids.ProjectIDFromTestNumber(7), AllowedDomains: "example.com"},
 		})
 		result, err := service.Provision(ctx, identity.ProvisionRequest{Assertion: identity.VerifiedAssertion{
 			Provider:          "saml",
@@ -142,7 +143,7 @@ WHERE ur.user_id = $1 AND role.mode = 'administration' AND role.name = 'super_ad
 		mustExec(t, ctx, pool, `INSERT INTO public.auth_core__user_provider (user_id, provider_ref) VALUES ($1, 'raw-mapping')`, mappedID)
 
 		service := newProvisionService(t, pool, identity.ProvisioningPolicy{
-			ProjectEnrollment: identity.ProjectEnrollmentPolicy{ProjectID: 7, AllowedDomains: "example.com"},
+			ProjectEnrollment: identity.ProjectEnrollmentPolicy{ProjectID: objectids.ProjectIDFromTestNumber(7), AllowedDomains: "example.com"},
 		})
 		result, err := service.Provision(ctx, identity.ProvisionRequest{Assertion: identity.VerifiedAssertion{
 			Provider:          "oidc",
@@ -212,7 +213,7 @@ WHERE ur.user_id = $1 AND role.mode = 'administration' AND role.name = 'super_ad
 		service := newProvisionService(t, pool, identity.ProvisioningPolicy{
 			InitialGlobalAdmins: []string{"suspended-ref"},
 			ProjectEnrollment: identity.ProjectEnrollmentPolicy{
-				ProjectID:                  7,
+				ProjectID:                  objectids.ProjectIDFromTestNumber(7),
 				AllowedDomains:             "example.com",
 				AdditionalGlobalAdminRoles: []string{"public_admin"},
 			},
@@ -237,7 +238,7 @@ WHERE ur.user_id = $1 AND role.mode = 'administration' AND role.name = 'super_ad
 			t.Fatal(err)
 		}
 		service := newProvisionService(t, pool, identity.ProvisioningPolicy{
-			ProjectEnrollment: identity.ProjectEnrollmentPolicy{ProjectID: 7, AllowedDomains: "example.com"},
+			ProjectEnrollment: identity.ProjectEnrollmentPolicy{ProjectID: objectids.ProjectIDFromTestNumber(7), AllowedDomains: "example.com"},
 		})
 		_, err := service.Provision(ctx, identity.ProvisionRequest{Assertion: identity.VerifiedAssertion{
 			Provider:          "saml",
@@ -255,7 +256,7 @@ WHERE ur.user_id = $1 AND role.mode = 'administration' AND role.name = 'super_ad
 	t.Run("eligible login ignores all roles missing from target project", func(t *testing.T) {
 		service := newProvisionService(t, pool, identity.ProvisioningPolicy{
 			ProjectEnrollment: identity.ProjectEnrollmentPolicy{
-				ProjectID:                  99,
+				ProjectID:                  objectids.ProjectIDFromTestNumber(99),
 				AllowedDomains:             "*",
 				AdditionalGlobalAdminRoles: []string{"does_not_exist"},
 			},
@@ -273,7 +274,7 @@ WHERE ur.user_id = $1 AND role.mode = 'administration' AND role.name = 'super_ad
 
 	t.Run("concurrent same provider converges on one identity", func(t *testing.T) {
 		service := newProvisionService(t, pool, identity.ProvisioningPolicy{
-			ProjectEnrollment: identity.ProjectEnrollmentPolicy{ProjectID: 7, AllowedDomains: "example.com"},
+			ProjectEnrollment: identity.ProjectEnrollmentPolicy{ProjectID: objectids.ProjectIDFromTestNumber(7), AllowedDomains: "example.com"},
 		})
 		const callers = 12
 		start := make(chan struct{})
@@ -333,7 +334,7 @@ WHERE ur.user_id = $1 AND role.mode = 'administration' AND role.name = 'super_ad
 		}
 		service := newProvisionService(t, pool, identity.ProvisioningPolicy{
 			InitialGlobalAdmins: initialAdmins,
-			ProjectEnrollment:   identity.ProjectEnrollmentPolicy{ProjectID: 7, AllowedDomains: "example.com"},
+			ProjectEnrollment:   identity.ProjectEnrollmentPolicy{ProjectID: objectids.ProjectIDFromTestNumber(7), AllowedDomains: "example.com"},
 		})
 		start := make(chan struct{})
 		results := make(chan identity.ProvisionResult, callers)

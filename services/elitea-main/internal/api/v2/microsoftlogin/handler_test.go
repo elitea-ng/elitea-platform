@@ -17,6 +17,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/microsoftlogin"
 )
@@ -76,7 +77,7 @@ func TestStartDecodesTheBodyAndAnswersTheAuthorizationURL(t *testing.T) {
 		`{"project_id":7,"credential_id":"c1","client_kind":"desktop","client_challenge":"ch","loopback_port":50000}`, true)
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.Equal(t, microsoftlogin.StartRequest{
-		UserID: 11, ProjectID: 7, CredentialID: "c1", ClientKind: "desktop", ClientChallenge: "ch", LoopbackPort: 50000,
+		UserID: 11, ProjectID: objectids.ProjectIDFromTestNumber(7), CredentialID: "c1", ClientKind: "desktop", ClientChallenge: "ch", LoopbackPort: 50000,
 	}, flow.started)
 	require.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
 	var view map[string]any
@@ -140,7 +141,7 @@ func TestRedeemAnswersTheTokenAndEveryRefusalIsTheSame(t *testing.T) {
 	rec := serve(handler(flow), http.MethodPost, RedeemPath,
 		`{"project_id":7,"handoff":"h","state":"s","client_verifier":"v"}`, true)
 	require.Equal(t, http.StatusOK, rec.Code)
-	require.Equal(t, microsoftlogin.RedeemRequest{UserID: 11, ProjectID: 7, Handoff: "h", State: "s", ClientVerifier: "v"}, flow.redeem)
+	require.Equal(t, microsoftlogin.RedeemRequest{UserID: 11, ProjectID: objectids.ProjectIDFromTestNumber(7), Handoff: "h", State: "s", ClientVerifier: "v"}, flow.redeem)
 	require.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
 	require.Equal(t, "no-cache", rec.Header().Get("Pragma"))
 	var view map[string]any

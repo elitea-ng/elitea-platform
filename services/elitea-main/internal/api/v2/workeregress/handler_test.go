@@ -4,13 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/egressaudit"
 )
 
@@ -35,11 +35,11 @@ func serve(t *testing.T, handler *Handler, target string) *httptest.ResponseReco
 }
 
 func TestHostsDefaultsAndShape(t *testing.T) {
-	agent := int64(7)
+	agent := objectids.ApplicationIDFromTestNumber(7)
 	seen := time.Date(2026, 10, 27, 9, 30, 0, 0, time.UTC)
 	store := &storeStub{report: app.HostsReport{
-		Reached:          []app.ReachedHost{{ProjectID: 3, AgentID: new(objectids.ApplicationIDFromInt64(agent)), Host: "api.github.com", Port: 443, Connections: 12, Executions: 4, LastSeen: seen}},
-		Refused:          []app.RefusedHost{{ProjectID: 3, Host: "evil.example", Port: 443, Reason: "egress_host_not_allowed", Count: 2, Executions: 1, LastSeen: seen}},
+		Reached:          []app.ReachedHost{{ProjectID: objectids.ProjectIDFromTestNumber(3), AgentID: new(agent), Host: "api.github.com", Port: 443, Connections: 12, Executions: 4, LastSeen: seen}},
+		Refused:          []app.RefusedHost{{ProjectID: objectids.ProjectIDFromTestNumber(3), Host: "evil.example", Port: 443, Reason: "egress_host_not_allowed", Count: 2, Executions: 1, LastSeen: seen}},
 		RefusedTruncated: true,
 	}}
 	handler := NewHandler(store)
@@ -77,7 +77,7 @@ func TestHostsParameters(t *testing.T) {
 	if response.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", response.Code, response.Body)
 	}
-	want := app.HostsQuery{Since: fixedNow.Add(-90 * 24 * time.Hour), Source: app.SourceAll, ProjectID: 42, Limit: app.MaxHostsRows}
+	want := app.HostsQuery{Since: fixedNow.Add(-90 * 24 * time.Hour), Source: app.SourceAll, ProjectID: objectids.ProjectIDFromTestNumber(42), Limit: app.MaxHostsRows}
 	if !reflect.DeepEqual(store.queries, []app.HostsQuery{want}) {
 		t.Fatalf("queries=%+v", store.queries)
 	}

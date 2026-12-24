@@ -22,6 +22,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitcatalogue"
 )
 
@@ -42,7 +43,7 @@ func TestToolkitTypePolicyIsEmptyOnAVirginDatabase(t *testing.T) {
 		t.Fatalf("a migrated database carries %d policy rows; 0114 must seed none", len(policies))
 	}
 
-	filter, err := store.ProjectFilter(ctx, 1)
+	filter, err := store.ProjectFilter(ctx, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatalf("project filter: %v", err)
 	}
@@ -127,7 +128,7 @@ func TestAGrantNeedsItsPolicy(t *testing.T) {
 
 	_, err := store.SaveGrant(ctx, toolkitcatalogue.Grant{
 		ToolkitType:  "github",
-		ProjectID:    42,
+		ProjectID:    objectids.ProjectIDFromTestNumber(42),
 		Availability: toolkitcatalogue.AvailabilityEnabled,
 		Reason:       "the client bought the connector",
 		GrantedBy:    "operator@example.com",
@@ -158,7 +159,7 @@ func TestRestrictThenGrantReachesExactlyOneProject(t *testing.T) {
 	}
 	if _, err := store.SaveGrant(ctx, toolkitcatalogue.Grant{
 		ToolkitType:  "sql",
-		ProjectID:    7,
+		ProjectID:    objectids.ProjectIDFromTestNumber(7),
 		Availability: toolkitcatalogue.AvailabilityEnabled,
 		Reason:       "contract 4471",
 		GrantedBy:    "operator@example.com",
@@ -166,14 +167,14 @@ func TestRestrictThenGrantReachesExactlyOneProject(t *testing.T) {
 		t.Fatalf("save grant: %v", err)
 	}
 
-	granted, err := store.ProjectFilter(ctx, 7)
+	granted, err := store.ProjectFilter(ctx, objectids.ProjectIDFromTestNumber(7))
 	if err != nil {
 		t.Fatalf("project filter 7: %v", err)
 	}
 	if !granted.Allows("sql") {
 		t.Error("the granted project did not get the restricted type")
 	}
-	other, err := store.ProjectFilter(ctx, 8)
+	other, err := store.ProjectFilter(ctx, objectids.ProjectIDFromTestNumber(8))
 	if err != nil {
 		t.Fatalf("project filter 8: %v", err)
 	}
@@ -198,7 +199,7 @@ func TestRestrictThenGrantReachesExactlyOneProject(t *testing.T) {
 	if len(grants) != 0 {
 		t.Fatalf("deleting the policy left %d grants behind", len(grants))
 	}
-	reverted, err := store.ProjectFilter(ctx, 8)
+	reverted, err := store.ProjectFilter(ctx, objectids.ProjectIDFromTestNumber(8))
 	if err != nil {
 		t.Fatalf("project filter after revert: %v", err)
 	}
@@ -224,7 +225,7 @@ func TestPerProjectDenyAndReplacement(t *testing.T) {
 	}
 	if _, err := store.SaveGrant(ctx, toolkitcatalogue.Grant{
 		ToolkitType:  "slack",
-		ProjectID:    9,
+		ProjectID:    objectids.ProjectIDFromTestNumber(9),
 		Availability: toolkitcatalogue.AvailabilityDisabled,
 		Reason:       "this client has no Slack tenancy",
 		GrantedBy:    "operator@example.com",
@@ -232,7 +233,7 @@ func TestPerProjectDenyAndReplacement(t *testing.T) {
 		t.Fatalf("save grant: %v", err)
 	}
 
-	denied, err := store.ProjectFilter(ctx, 9)
+	denied, err := store.ProjectFilter(ctx, objectids.ProjectIDFromTestNumber(9))
 	if err != nil {
 		t.Fatalf("project filter: %v", err)
 	}
@@ -265,10 +266,10 @@ func TestPerProjectDenyAndReplacement(t *testing.T) {
 
 	// Revoking an exception that is not there is reported, not silently
 	// accepted: a revoke that changed nothing must not read as a change.
-	if err := store.DeleteGrant(ctx, "slack", 4242); err == nil {
+	if err := store.DeleteGrant(ctx, "slack", objectids.ProjectIDFromTestNumber(4242)); err == nil {
 		t.Error("revoking a grant that does not exist reported success")
 	}
-	if err := store.DeleteGrant(ctx, "slack", 9); err != nil {
+	if err := store.DeleteGrant(ctx, "slack", objectids.ProjectIDFromTestNumber(9)); err != nil {
 		t.Fatalf("delete grant: %v", err)
 	}
 }
@@ -284,7 +285,7 @@ func TestAStoreWithNoPoolReportsItRatherThanAnsweringEmpty(t *testing.T) {
 	if _, err := store.ListPolicies(context.Background()); err == nil {
 		t.Fatal("a store with no pool answered a listing")
 	}
-	if _, err := store.ProjectFilter(context.Background(), 1); err == nil {
+	if _, err := store.ProjectFilter(context.Background(), objectids.ProjectIDFromTestNumber(1)); err == nil {
 		t.Fatal("a store with no pool answered a filter")
 	}
 }
