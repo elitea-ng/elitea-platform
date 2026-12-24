@@ -13,11 +13,11 @@ use elitea_platform_rpc::internal_tools::{
 };
 use elitea_platform_rpc::testing::{FakeArtifactStore, FakeInternalTools, serve};
 
-fn project(n: i64) -> ProjectId {
-    ProjectId::from_i64(n)
+fn project(n: u128) -> ProjectId {
+    ProjectId::from_test_number(n)
 }
 
-fn caller(token: &str, project_id: i64) -> Caller {
+fn caller(token: &str, project_id: u128) -> Caller {
     Caller::new(Bearer::new(token).expect("bearer"), project(project_id))
 }
 
@@ -317,7 +317,7 @@ async fn a_toolkit_invocation_skips_progress() {
             &Bearer::new("cb").expect("bearer"),
             InvokeToolkit {
                 project_id: project(7),
-                toolkit_id: "12".to_owned(),
+                toolkit_id: "00000000-0000-0000-0000-000000000012".to_owned(),
                 tool_name: "search".to_owned(),
                 tool_params: Bytes::from_static(b"{}"),
                 request_id: "r-1".to_owned(),
@@ -376,7 +376,7 @@ async fn a_provider_toolkit_lists_and_invokes_as_the_caller() {
         .with_provider_result(pb::ProviderToolResultV1 {
             ok: true,
             result: "an answer".to_owned(),
-            toolkit_id: "41".to_owned(),
+            toolkit_id: "00000000-0000-0000-0000-000000000041".to_owned(),
             toolkit_type: "wikis_query".to_owned(),
             invocation_id: "inv-1".to_owned(),
             ..pb::ProviderToolResultV1::default()
@@ -395,7 +395,7 @@ async fn a_provider_toolkit_lists_and_invokes_as_the_caller() {
             None,
             InvokeProviderTool {
                 project_id: project(7),
-                toolkit_id: "41".to_owned(),
+                toolkit_id: "00000000-0000-0000-0000-000000000041".to_owned(),
                 tool_name: "ask".to_owned(),
                 tool_params: Bytes::from_static(br#"{"question":"q"}"#),
                 request_id: "r-1".to_owned(),

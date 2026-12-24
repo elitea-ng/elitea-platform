@@ -24,6 +24,19 @@ use crate::{code_for_http_status, pb};
 
 type FrameStream<T> = Pin<Box<dyn Stream<Item = Result<T, Status>> + Send>>;
 
+/// Reads an id of a request the way elitea-main does: canonical GUID text
+/// that is not the nil GUID, or the call is invalid.
+fn id_of<T: std::str::FromStr + Copy>(text: &str, is_valid: fn(T) -> bool) -> Result<T, Status> {
+    match text.parse::<T>() {
+        Ok(id) if is_valid(id) => Ok(id),
+        _ => Err(Status::invalid_argument("the id is not a canonical GUID")),
+    }
+}
+
+fn project_of(text: &str) -> Result<ProjectId, Status> {
+    id_of::<ProjectId>(text, ProjectId::is_valid)
+}
+
 fn refused<M: prost::Message>(trailer: &'static str, http_status: u16, refusal: &M) -> Status {
     let mut metadata = MetadataMap::new();
     metadata.insert_bin(trailer, MetadataValue::from_bytes(&refusal.encode_to_vec()));
@@ -392,21 +405,17 @@ impl FakeArtifactStore {
             metadata,
             Self::call(
                 op,
-                ProjectId::from_i64(object.project_id),
+                project_of(&object.project_id)?,
                 &object.bucket,
                 &object.key,
             ),
             object.claim.as_ref(),
         )?;
-        self.require_bucket(ProjectId::from_i64(object.project_id), &object.bucket)?;
+        self.require_bucket(project_of(&object.project_id)?, &object.bucket)?;
         let state = self.state();
         let stored = state
             .objects
-            .get(&state.slot(
-                ProjectId::from_i64(object.project_id),
-                &object.bucket,
-                &object.key,
-            ))
+            .get(&state.slot(project_of(&object.project_id)?, &object.bucket, &object.key))
             .cloned()
             .ok_or_else(|| artifact_refusal(404, "NotFound", "object not found"))?;
         drop(state);
@@ -423,7 +432,7 @@ impl ArtifactObjectService for FakeArtifactStore {
         &self,
         request: Request<pb::ArtifactListBucketsRequestV1>,
     ) -> Result<Response<pb::ArtifactListBucketsResponseV1>, Status> {
-        let project_id = ProjectId::from_i64(request.get_ref().project_id);
+        let project_id = project_of(&request.get_ref().project_id)?;
         self.check(
             request.metadata(),
             Self::call("ListBuckets", project_id, "", ""),
@@ -453,17 +462,14 @@ impl ArtifactObjectService for FakeArtifactStore {
             request.metadata(),
             Self::call(
                 "CreateBucket",
-                ProjectId::from_i64(message.project_id),
+                project_of(&message.project_id)?,
                 &message.name,
                 "",
             ),
             None,
         )?;
         let mut state = self.state();
-        let key = (
-            ProjectId::from_i64(message.project_id),
-            message.name.clone(),
-        );
+        let key = (project_of(&message.project_id)?, message.name.clone());
         if state.buckets.contains_key(&key) {
             return Err(artifact_refusal(
                 409,
@@ -491,13 +497,14 @@ impl ArtifactObjectService for FakeArtifactStore {
             request.metadata(),
             Self::call(
                 "ListObjects",
-                ProjectId::from_i64(message.project_id),
+                project_of(&message.project_id)?,
                 &message.bucket,
                 "",
             ),
             message.claim.as_ref(),
         )?;
-        self.require_bucket(ProjectId::from_i64(message.project_id), &message.bucket)?;
+        let wanted = project_of(&message.project_id)?;
+        self.require_bucket(wanted, &message.bucket)?;
         let state = self.state();
         let page_size = usize::try_from(message.page_size)
             .ok()
@@ -507,7 +514,7 @@ impl ArtifactObjectService for FakeArtifactStore {
             .objects
             .iter()
             .filter(|((project, bucket, key), _)| {
-                *project == ProjectId::from_i64(message.project_id)
+                *project == wanted
                     && (state.flat || *bucket == message.bucket)
                     && key.starts_with(&message.prefix)
                     && key.as_str() > message.cursor.as_str()
@@ -602,14 +609,14 @@ impl ArtifactObjectService for FakeArtifactStore {
                 overwrite: head.overwrite,
                 ..Self::call(
                     "PutObject",
-                    ProjectId::from_i64(head.project_id),
+                    project_of(&head.project_id)?,
                     &head.bucket,
                     &head.key,
                 )
             },
             head.claim.as_ref(),
         )?;
-        self.require_bucket(ProjectId::from_i64(head.project_id), &head.bucket)?;
+        self.require_bucket(project_of(&head.project_id)?, &head.bucket)?;
         let mut body = Vec::new();
         while let Some(frame) = frames.message().await? {
             match frame.frame {
@@ -622,11 +629,7 @@ impl ArtifactObjectService for FakeArtifactStore {
         }
         if !head.overwrite
             && self
-                .object(
-                    ProjectId::from_i64(head.project_id),
-                    &head.bucket,
-                    &head.key,
-                )
+                .object(project_of(&head.project_id)?, &head.bucket, &head.key)
                 .is_some()
         {
             return Err(artifact_refusal(
@@ -636,18 +639,14 @@ impl ArtifactObjectService for FakeArtifactStore {
             ));
         }
         self.insert(
-            ProjectId::from_i64(head.project_id),
+            project_of(&head.project_id)?,
             &head.bucket,
             &head.key,
             &body,
             &head.media_type,
         );
         let stored = self
-            .object(
-                ProjectId::from_i64(head.project_id),
-                &head.bucket,
-                &head.key,
-            )
+            .object(project_of(&head.project_id)?, &head.bucket, &head.key)
             .expect("just stored");
         Ok(Response::new(pb::ArtifactPutObjectResponseV1 {
             info: Some(Self::info(&head.key, &stored)),
@@ -664,11 +663,7 @@ impl ArtifactObjectService for FakeArtifactStore {
             request.metadata(),
         )?;
         let mut state = self.state();
-        let slot = state.slot(
-            ProjectId::from_i64(object.project_id),
-            &object.bucket,
-            &object.key,
-        );
+        let slot = state.slot(project_of(&object.project_id)?, &object.bucket, &object.key);
         state.objects.remove(&slot);
         Ok(Response::new(pb::ArtifactDeleteResponseV1 {}))
     }
@@ -682,21 +677,17 @@ impl ArtifactObjectService for FakeArtifactStore {
             request.metadata(),
             Self::call(
                 "DeleteBatch",
-                ProjectId::from_i64(message.project_id),
+                project_of(&message.project_id)?,
                 &message.bucket,
                 "",
             ),
             message.claim.as_ref(),
         )?;
-        self.require_bucket(ProjectId::from_i64(message.project_id), &message.bucket)?;
+        self.require_bucket(project_of(&message.project_id)?, &message.bucket)?;
         let mut answer = pb::ArtifactDeleteBatchResponseV1::default();
         let mut state = self.state();
         for key in message.keys {
-            let slot = state.slot(
-                ProjectId::from_i64(message.project_id),
-                &message.bucket,
-                &key,
-            );
+            let slot = state.slot(project_of(&message.project_id)?, &message.bucket, &key);
             if state.objects.remove(&slot).is_some() {
                 answer.deleted.push(key);
             } else {
@@ -728,7 +719,8 @@ struct ToolState {
     call_frames: Vec<pb::InternalToolCallFrameV1>,
     invoke_frames: Vec<pb::InternalToolInvokeFrameV1>,
     capabilities: Vec<pb::CapabilityIndexEntryV1>,
-    describe_responses: std::collections::HashMap<(String, i64), pb::DescribeCapabilityResponseV1>,
+    describe_responses:
+        std::collections::HashMap<(String, String), pb::DescribeCapabilityResponseV1>,
     admit_responses:
         std::collections::HashMap<(String, ApplicationId), pb::AdmitDelegatedLaunchResponseV1>,
     skill_files: std::collections::HashMap<
@@ -791,7 +783,7 @@ impl FakeInternalTools {
     pub fn with_describe_capability(self, resp: pb::DescribeCapabilityResponseV1) -> Self {
         self.state()
             .describe_responses
-            .insert((resp.kind.clone(), resp.id), resp);
+            .insert((resp.kind.clone(), resp.id.clone()), resp);
         self
     }
 
@@ -989,7 +981,7 @@ impl InternalToolService for FakeInternalTools {
         let mut state = self.state();
         state.calls.push(RecordedCall {
             bearer,
-            project_id: ProjectId::from_i64(scope.project_id),
+            project_id: project_of(&scope.project_id)?,
             scope: scope.scope,
             name: message.name,
             arguments: message.arguments_json,
@@ -1015,7 +1007,7 @@ impl InternalToolService for FakeInternalTools {
         let mut state = self.state();
         state.calls.push(RecordedCall {
             bearer,
-            project_id: ProjectId::from_i64(message.project_id),
+            project_id: project_of(&message.project_id)?,
             scope: message.toolkit_id,
             name: message.tool_name,
             arguments: message.tool_params_json,
@@ -1076,10 +1068,11 @@ impl InternalToolService for FakeInternalTools {
     ) -> Result<Response<pb::AdmitDelegatedLaunchResponseV1>, Status> {
         self.admit(request.metadata())?;
         let req = request.into_inner();
+        let id = id_of::<ApplicationId>(&req.id, ApplicationId::is_valid)?;
         let state = self.state();
         state
             .admit_responses
-            .get(&(req.kind, ApplicationId::from_i64(req.id)))
+            .get(&(req.kind, id))
             .cloned()
             .map(Response::new)
             .ok_or_else(|| Status::not_found("capability not found"))
@@ -1091,21 +1084,22 @@ impl InternalToolService for FakeInternalTools {
     ) -> Result<Response<pb::ReadSkillFileResponseV1>, Status> {
         self.admit(request.metadata())?;
         let req = request.into_inner();
+        let skill_id = id_of::<SkillId>(&req.skill_id, SkillId::is_valid)?;
+        let skill_version_id =
+            id_of::<SkillVersionId>(&req.skill_version_id, SkillVersionId::is_valid)?;
         let state = self.state();
         let Some(resp) = state
             .skill_files
             .get(&(
-                SkillId::from_i64(req.skill_id),
-                SkillVersionId::from_i64(req.skill_version_id),
+                skill_id,
+                skill_version_id,
                 req.manifest_sha256.clone(),
                 req.path.clone(),
             ))
             .cloned()
         else {
             let drift = state.skill_files.keys().any(|(sid, vid, _, p)| {
-                *sid == SkillId::from_i64(req.skill_id)
-                    && *vid == SkillVersionId::from_i64(req.skill_version_id)
-                    && *p == req.path
+                *sid == skill_id && *vid == skill_version_id && *p == req.path
             });
             let (status_code, body) = if drift {
                 (
@@ -1164,7 +1158,7 @@ impl InternalToolService for FakeInternalTools {
         let mut state = self.state();
         state.calls.push(RecordedCall {
             bearer,
-            project_id: ProjectId::from_i64(message.project_id),
+            project_id: project_of(&message.project_id)?,
             scope: message.toolkit_id,
             name: "ListProviderTools".to_owned(),
             arguments: Bytes::new(),
@@ -1186,7 +1180,7 @@ impl InternalToolService for FakeInternalTools {
         let mut state = self.state();
         state.calls.push(RecordedCall {
             bearer,
-            project_id: ProjectId::from_i64(message.project_id),
+            project_id: project_of(&message.project_id)?,
             scope: message.toolkit_id,
             name: message.tool_name,
             arguments: message.tool_params_json,

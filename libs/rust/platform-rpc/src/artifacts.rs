@@ -139,7 +139,6 @@ impl Caller {
     #[must_use]
     pub fn parse(token: &str, project_id: &str) -> Option<Self> {
         let project_id = project_id
-            .trim()
             .parse::<ProjectId>()
             .ok()
             .filter(|id| id.is_valid())?;
@@ -165,7 +164,7 @@ impl Caller {
 
     fn object(&self, bucket: &str, key: &str) -> pb::ArtifactObjectRefV1 {
         pb::ArtifactObjectRefV1 {
-            project_id: self.project_id.as_i64(),
+            project_id: self.project_id.to_string(),
             bucket: bucket.to_owned(),
             key: key.to_owned(),
             claim: self.claim.clone(),
@@ -307,7 +306,7 @@ impl ArtifactClient {
         caller: &Caller,
     ) -> Result<Vec<pb::ArtifactBucketV1>, ArtifactError> {
         let request = caller.bearer.request(pb::ArtifactListBucketsRequestV1 {
-            project_id: caller.project_id.as_i64(),
+            project_id: caller.project_id.to_string(),
         });
         self.inner
             .clone()
@@ -330,7 +329,7 @@ impl ArtifactClient {
         retention_days: Option<i32>,
     ) -> Result<pb::ArtifactBucketV1, ArtifactError> {
         let request = caller.bearer.request(pb::ArtifactCreateBucketRequestV1 {
-            project_id: caller.project_id.as_i64(),
+            project_id: caller.project_id.to_string(),
             name: name.to_owned(),
             retention_days,
         });
@@ -357,7 +356,7 @@ impl ArtifactClient {
         query: ListObjects,
     ) -> Result<Pages, ArtifactError> {
         let request = caller.bearer.request(pb::ArtifactListObjectsRequestV1 {
-            project_id: caller.project_id.as_i64(),
+            project_id: caller.project_id.to_string(),
             bucket: query.bucket,
             prefix: query.prefix,
             delimiter: query.delimiter,
@@ -450,7 +449,7 @@ impl ArtifactClient {
         use pb::artifact_put_object_request_v1::Frame;
         let head = pb::ArtifactPutObjectRequestV1 {
             frame: Some(Frame::Head(pb::ArtifactPutObjectHeadV1 {
-                project_id: caller.project_id.as_i64(),
+                project_id: caller.project_id.to_string(),
                 bucket: object.bucket,
                 key: object.key,
                 media_type: object.media_type,
@@ -514,7 +513,7 @@ impl ArtifactClient {
         keys: Vec<String>,
     ) -> Result<pb::ArtifactDeleteBatchResponseV1, ArtifactError> {
         let request = caller.bearer.request(pb::ArtifactDeleteBatchRequestV1 {
-            project_id: caller.project_id.as_i64(),
+            project_id: caller.project_id.to_string(),
             bucket: bucket.to_owned(),
             keys,
             claim: caller.claim.clone(),

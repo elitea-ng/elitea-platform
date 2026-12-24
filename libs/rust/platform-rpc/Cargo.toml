@@ -32,6 +32,8 @@ protoc-bin-vendored = "3.3.0"
 tonic-prost-build = "0.14.6"
 
 [dev-dependencies]
+# Readable GUIDs in the tests (`from_test_number`).
+elitea-object-ids = { path = "../object-ids", features = ["fixtures"] }
 # The crate's own fake services, for its end-to-end tests.
 elitea-platform-rpc = { path = ".", features = ["testing"] }
 tokio = { version = "1.54.1", features = ["macros", "net", "rt-multi-thread", "time"] }
