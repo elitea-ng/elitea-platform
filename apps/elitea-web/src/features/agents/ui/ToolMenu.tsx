@@ -124,7 +124,7 @@ import { type AgentId, parseObjectId, type ToolkitId, type VersionId } from '@el
  * (chosen by the fetched row's own `isMcpToolkit`, not the URL's `mcp` flag;
  * the same real-attach path a manual dropdown click uses,
  * `onAttachToolkit`/`onAttachMcp` fired only as their post-success observer)
- * before clearing all four round-trip params from the URL. A non-numeric id,
+ * before clearing all four round-trip params from the URL. A value that is not a GUID,
  * a 404 or any fetch error attaches nothing and still clears the params (once;
  * a failed fetch is not retried), matching baseline's "clean up even on
  * failure" behaviour with no toast, since none is threaded through this
@@ -223,14 +223,16 @@ export function ToolMenu({ applicationId, versionId: pinnedVersionId, currentToo
   const processedReturnedToolkitIds = useRef<Set<string>>(new Set());
   useEffect(() => {
     const rawNewToolkitId = returnSearch[NEW_TOOLKIT_ID_PARAM];
-    // Only a GUID is a toolkit id; an old number in the address is ignored.
-    const newToolkitId = parseObjectId(rawNewToolkitId) ?? undefined;
-    if (newToolkitId === undefined || projectId === undefined || isEntityUnsaved) return;
-    if (processedReturnedToolkitIds.current.has(newToolkitId)) return;
-    processedReturnedToolkitIds.current.add(newToolkitId);
+    if (rawNewToolkitId === undefined || rawNewToolkitId === null || rawNewToolkitId === '') return;
+    if (projectId === undefined || isEntityUnsaved) return;
+    // Only a GUID is a toolkit id; an old number or other text in the address is dropped
+    // from the address without a look-up.
+    const newToolkitId = parseObjectId(rawNewToolkitId);
+    const handledKey = newToolkitId ?? String(rawNewToolkitId);
+    if (processedReturnedToolkitIds.current.has(handledKey)) return;
+    processedReturnedToolkitIds.current.add(handledKey);
 
-    const toolId = parseObjectId(newToolkitId);
-    const resolved = toolId !== null ? getToolkit(projectId, toolId).then((response) => unwrapBody(response) as Toolkit) : Promise.resolve(undefined);
+    const resolved = newToolkitId !== null ? getToolkit(projectId, newToolkitId).then((response) => unwrapBody(response) as Toolkit) : Promise.resolve(undefined);
     void resolved
       .catch(() => undefined)
       .then((toolkit) => {

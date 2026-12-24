@@ -447,7 +447,7 @@ describe('ToolMenu — saved entity', () => {
     const { router } = renderToolMenu(
       { applicationId: '00000042-0000-4000-8001-000000000000', onAttachToolkit: (toolkit) => (attached = toolkit) },
       'proj-1',
-      ['/agents/tab/00000042-0000-4000-8001-000000000000?newToolkitId=9&source_application_id=42&return_url=%2Fagents%2Ftab%2F42'],
+      ['/agents/tab/00000042-0000-4000-8001-000000000000?newToolkitId=00000009-0000-4000-8001-000000000000&source_application_id=42&return_url=%2Fagents%2Ftab%2F42'],
     );
 
     await waitFor(() => expect(attached).toMatchObject({ id: '00000009-0000-4000-8001-000000000000', name: 'GitHub' }));
@@ -475,7 +475,7 @@ describe('ToolMenu — saved entity', () => {
     const { router } = renderToolMenu(
       { applicationId: '00000042-0000-4000-8001-000000000000', onAttachToolkit: () => (observed += 1), onAttachMcp: () => (observed += 1) },
       'proj-1',
-      ['/agents/tab/00000042-0000-4000-8001-000000000000?newToolkitId=777&mcp=%22true%22'],
+      ['/agents/tab/00000042-0000-4000-8001-000000000000?newToolkitId=00000777-0000-4000-8001-000000000000&mcp=%22true%22'],
     );
 
     await waitFor(() => expect(router.state.location.search).not.toHaveProperty('newToolkitId'));
@@ -486,7 +486,7 @@ describe('ToolMenu — saved entity', () => {
     expect(observed).toBe(0);
   });
 
-  it('does not even look up a non-numeric returned id, attaches nothing and clears the URL', async () => {
+  it('does not even look up a returned id that is not a GUID, attaches nothing and clears the URL', async () => {
     server.use(getGetApplicationMockHandler(applicationDetail()));
     let getCalls = 0;
     server.use(
@@ -508,7 +508,7 @@ describe('ToolMenu — saved entity', () => {
   it('attaches a returned MCP that is NOT on the first listing page (25 MCPs, the new one sorts last) as an MCP', async () => {
     server.use(getGetApplicationMockHandler(applicationDetail()));
     // The listing's first page holds 20 of the 25 MCPs; the new one (id 125) is the 25th.
-    const mcps = Array.from({ length: 25 }, (_unused, index) => ({ id: String(101 + index), type: 'mcp', name: `mcp-${String(index).padStart(2, '0')}` }));
+    const mcps = Array.from({ length: 25 }, (_unused, index) => ({ id: `${String(101 + index).padStart(8, '0')}-0000-4000-8001-000000000000`, type: 'mcp', name: `mcp-${String(index).padStart(2, '0')}` }));
     server.use(paginatedToolkitInstances(mcps));
     server.use(getGetToolkitMockHandler(toolkitRow({ id: '00000125-0000-4000-8001-000000000000', type: 'mcp', name: 'mcp-24' })));
     const attachRequests: Array<Readonly<Record<string, string | readonly string[] | undefined>>> = [];
@@ -519,7 +519,7 @@ describe('ToolMenu — saved entity', () => {
     const { router } = renderToolMenu(
       { applicationId: '00000042-0000-4000-8001-000000000000', onAttachToolkit: (toolkit) => (attachedToolkit = toolkit), onAttachMcp: (toolkit) => (attachedMcp = toolkit) },
       'proj-1',
-      ['/agents/tab/00000042-0000-4000-8001-000000000000?newToolkitId=125'],
+      ['/agents/tab/00000042-0000-4000-8001-000000000000?newToolkitId=00000125-0000-4000-8001-000000000000'],
     );
 
     await waitFor(() => expect(attachedMcp).toMatchObject({ id: '00000125-0000-4000-8001-000000000000', name: 'mcp-24' }));
@@ -531,7 +531,7 @@ describe('ToolMenu — saved entity', () => {
 
   it('auto-attaches via onAttachMcp (not onAttachToolkit) when the returned toolkit is an MCP', async () => {
     server.use(getGetApplicationMockHandler(applicationDetail()));
-    server.use(getGetToolkitMockHandler(toolkitRow({ id: '15', type: 'mcp', name: 'Remote MCP Server' })));
+    server.use(getGetToolkitMockHandler(toolkitRow({ id: '00000015-0000-4000-8001-000000000000', type: 'mcp', name: 'Remote MCP Server' })));
 
     let attachedToolkit: unknown;
     let attachedMcp: unknown;
@@ -542,10 +542,10 @@ describe('ToolMenu — saved entity', () => {
       // navigation, which JSON-quotes string search values — see `defaultParseSearch`/
       // `defaultStringifySearch`, `@tanstack/router-core/searchParams.ts`); it is only
       // cleaned up here, the attach kind comes from the fetched row.
-      ['/agents/tab/00000042-0000-4000-8001-000000000000?newToolkitId=15&mcp=%22true%22'],
+      ['/agents/tab/00000042-0000-4000-8001-000000000000?newToolkitId=00000015-0000-4000-8001-000000000000&mcp=%22true%22'],
     );
 
-    await waitFor(() => expect(attachedMcp).toMatchObject({ id: '15', name: 'Remote MCP Server' }));
+    await waitFor(() => expect(attachedMcp).toMatchObject({ id: '00000015-0000-4000-8001-000000000000', name: 'Remote MCP Server' }));
     expect(attachedToolkit).toBeUndefined();
     await waitFor(() => expect(router.state.location.search).not.toHaveProperty('newToolkitId'));
     expect(router.state.location.search).not.toHaveProperty('mcp');
