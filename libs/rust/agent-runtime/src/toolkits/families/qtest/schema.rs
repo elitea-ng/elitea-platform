@@ -27,13 +27,14 @@ pub(super) enum QtestToolKind {
     FindEntityById,
     AddFileToTestCase,
     UploadAttachmentToTestRun,
+    ListProjects,
 }
 
 impl QtestToolKind {
     /// The SDK's `get_available_tools` order without the inherited index
     /// tools. The two artifact uploads are served only when the run lends
     /// artifact authority.
-    pub(super) const ALL: [Self; 19] = [
+    pub(super) const ALL: [Self; 20] = [
         Self::SearchByDql,
         Self::CreateTestCases,
         Self::UpdateTestCase,
@@ -53,6 +54,7 @@ impl QtestToolKind {
         Self::FindEntityById,
         Self::AddFileToTestCase,
         Self::UploadAttachmentToTestRun,
+        Self::ListProjects,
     ];
 
     pub(super) const fn name(self) -> &'static str {
@@ -76,6 +78,7 @@ impl QtestToolKind {
             Self::FindEntityById => "find_entity_by_id",
             Self::AddFileToTestCase => "add_file_to_test_case",
             Self::UploadAttachmentToTestRun => "upload_attachment_to_test_run",
+            Self::ListProjects => "list_projects",
         }
     }
 
@@ -85,6 +88,12 @@ impl QtestToolKind {
             self,
             Self::AddFileToTestCase | Self::UploadAttachmentToTestRun
         )
+    }
+
+    /// Whether the tool works in one project (every tool but the list of
+    /// the account's projects).
+    pub(super) const fn takes_project(self) -> bool {
+        !matches!(self, Self::ListProjects)
     }
 
     pub(super) const fn is_read_only(self) -> bool {
@@ -155,6 +164,9 @@ impl QtestToolKind {
             Self::UploadAttachmentToTestRun => {
                 "Upload a file from artifact storage (filepath /{bucket}/{filename}; at most 50 MiB in this runtime) and attach it to a test run's underlying test case ('test-case') or to its latest test log ('test-log'; needs a status submitted first). qTest keeps every upload, so the same file name attached twice becomes two attachments."
             }
+            Self::ListProjects => {
+                "List the qTest projects the token can see: id (the `target` to pass as project_id), name and description. At most 1000 are read; a toolkit with an allowed list shows only the projects on it. Read-only."
+            }
             Self::FindEntityById => {
                 "Find any QTest entity by its ID.\n\nThis universal lookup tool works for entity types that have ID prefixes. \nThe entity type is automatically determined from the ID prefix.\n\nSUPPORTED ID FORMATS:\n- TC-123: Test Case\n- TR-39: Test Run  \n- DF-100: Defect\n- RQ-15: Requirement\n- TS-5: Test Suite\n- CL-3: Test Cycle\n- RL-1: Release\n- BL-2: Build\n\nNOT SUPPORTED (no ID prefix):\n- Test Logs: Get details from test run's 'Latest Test Log' field (contains Log Id, Status, Execution Start/End Date)\n- Modules: Use 'get_modules' tool instead\n\nParameters:\n- entity_id: Entity ID with prefix (e.g., TC-123, RQ-15, DF-100, TR-39)\n\nReturns: Full entity details including all properties.\n\nExamples:\n- Find test case: entity_id='TC-123'\n- Find requirement: entity_id='RQ-15'\n- Find defect: entity_id='DF-100'\n- Find test run: entity_id='TR-39'\n"
             }
@@ -199,9 +211,14 @@ pub(super) fn schema(kind: QtestToolKind) -> Value {
         QtestToolKind::AddFileToTestCase | QtestToolKind::UploadAttachmentToTestRun => {
             upload_properties(kind)
         }
+        QtestToolKind::ListProjects => no_properties(),
         _ => effect_properties(kind),
     };
     let mut properties = properties;
+    // The list of projects is of the account: it takes no project.
+    if kind == QtestToolKind::ListProjects {
+        return json!({"type":"object","properties":properties,"required":required,"additionalProperties":false});
+    }
     if let Some(properties) = properties.as_object_mut() {
         properties.insert(
             "project_id".to_owned(),
@@ -217,6 +234,11 @@ pub(super) fn schema(kind: QtestToolKind) -> Value {
         "required":required,
         "additionalProperties":false
     })
+}
+
+/// The list of projects takes no argument at all.
+fn no_properties() -> (Value, &'static [&'static str]) {
+    (json!({}), &[])
 }
 
 fn read_properties(kind: QtestToolKind) -> (Value, &'static [&'static str]) {

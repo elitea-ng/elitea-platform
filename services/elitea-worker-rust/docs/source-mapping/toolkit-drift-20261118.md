@@ -20,8 +20,9 @@ against the snapshot entry of the same type. Index tools (`index_data`, `list_in
 | `gitlab` | `list_merge_requests`, `get_merge_request` | ported (S10-b) |
 | `github` | `get_workflow_runs` | ported (S10-c) |
 | `sharepoint` | `read_file_from_url` | open (S10-d) |
-| `ado_boards` | `search_work_items_by_text` | open (S10-e) |
-| `ado_repos` | `list_repositories`, `search_code` | open (S10-e) |
+| `ado_boards` | `search_work_items_by_text` | open (S10-e): needs the Azure DevOps Search service host, an egress decision for the owner |
+| `ado_repos` | `list_repositories` | ported (S10-e, #2282): reads the repositories of one project; a toolkit with no project must name one in the call |
+| `ado_repos` | `search_code` | open (S10-e): needs the Azure DevOps Search service host, an egress decision for the owner |
 
 No other served family (`ado_wiki`, `confluence`, `jira`, `qtest`, `testrail`, `xray_cloud`, `figma`,
 `postman`) declares a tool the Rust family lacks. `ado_plans` has no upstream wrapper on `main` any more.
@@ -38,9 +39,9 @@ family serves the same capabilities as named tools.
 | `bitbucket` | every tool takes per-call `project` and `repository` (multi-repository toolkit) | all 16 + `delete_file` | ported (S10-a); project and repository are optional settings (S10-f, #2283): a call that names none gets the SDK's sentence, and a toolkit without a repository is refused for indexing |
 | `github` | per-call `repo_name` on 16 tools; `get_issue.comments_offset`; `get_workflow_logs.{include_logs,include_artifacts,failed_only}`; `search_code.repo_name`; `generic_github_api_call.repo_name` | 20 tools | partly ported (S10-g, #2284): `repo_name` on `get_issues`, `grep_file`, `list_branches_in_repo`, `list_open_pull_requests`, `read_multiple_files`. Open: `repo_name` on the file listings, `create_branch`, `delete_branch`, `set_active_branch` and `search_code`; `get_issue.comments_offset` (the Rust `get_issue` returns the comment count only, not the thread); `get_workflow_logs` log text and artifacts (needs an egress decision for the log storage host). `generic_github_api_call` stays unported by design |
 | `gitlab` | `get_issues` gained 10 filters (`state`, `labels`, `author_username`, `created_*`, `updated_*`, `page`, `per_page`, `fetch_all`), now returns a list of compact dicts, and `get_issue` comments carry `created_at` | 2 tools | ported (S10-b) |
-| `ado_boards`, `ado_repos`, `ado_wiki` | per-call `project` (and `repository_id` on repos): a toolkit with no configured project | 8 + 16 + 8 tools | open (S10-e) |
+| `ado_boards`, `ado_repos`, `ado_wiki` | per-call `project` (and `repository_id` on repos): a toolkit with no configured project | 8 + 16 + 8 tools | ported (S10-e, #2282, #4584, #4585, #4594): `project` on every `ado_boards`, `ado_wiki`, `ado_plans` and `ado_repos` tool, `repository_id` on the repository tools, resolved by the target resolver and checked against `allowed_targets`; project and repository are optional settings, and a call that names none is refused with `toolkit.target_required`. One read-only list tool per family (`list_projects`, `list_repositories`) is cut to the list; a toolkit with no project or repository is refused for indexing |
 | `confluence` | `space` on 9 tools; `get_page_attachments.max_attachments` | 10 tools | ported (S10-h, #2285): `space` on the eight lookup tools (a toolkit space wins, a call may only repeat it; delete and update by title need one); `max_attachments` was already served |
-| `qtest` | `project_id` on 18 tools; `update_test_run_status.testcase_version_id` is now a numeric string | 19 tools | ported (S10-h, #2285): `project_id` on all 19 served tools (a call runs in that project, with caches of its own); `testcase_version_id` is text, and a decimal version name is resolved to its id |
+| `qtest` | `project_id` on 18 tools; `update_test_run_status.testcase_version_id` is now a numeric string | 19 tools | ported (S10-h, #2285; no default project #4594): `project_id` on all 19 served tools (a call runs in that project, with caches of its own); `testcase_version_id` is text, and a decimal version name is resolved to its id |
 | `testrail` | the snapshot's `output_format` argument on 7 getters is gone upstream (Rust keeps accepting it) | 7 tools | no action (superset) |
 | `jira`, `xray_cloud`, `figma`, `postman` | descriptions only | - | none needed |
 | index tools | per-type `index_data` arguments differ (`chunking_tool`, filters, ...), `remove_index.index_name` is required upstream | index runtime | follow-up (ADR-0030 owns them) |

@@ -36,9 +36,21 @@ fn branch_stats(name: &str, commit: &str) -> Value {
 }
 
 #[test]
-fn repository_configuration_requires_a_repository_and_defaults_branches() {
-    let Err(error) = AdoReposToolkitConfig::parse(&settings(&json!({}))) else {
-        panic!("repository_id is required");
+fn repository_configuration_may_leave_out_the_repository_and_defaults_branches() {
+    // A toolkit with no repository, or no project, takes both from each call.
+    let bare = AdoReposToolkitConfig::parse(&settings(&json!({"project":null})))
+        .expect("a toolkit with no repository");
+    assert!(!bare.has_repository());
+    let no_project = AdoReposToolkitConfig::parse(&settings(&json!({
+        "project":"  ","repository_id":"web"
+    })))
+    .expect("a toolkit with no project");
+    assert!(!no_project.has_repository());
+    let whole = AdoReposToolkitConfig::parse(&settings(&json!({"repository_id":"web"})))
+        .expect("a whole target");
+    assert!(whole.has_repository());
+    let Err(error) = AdoReposToolkitConfig::parse(&settings(&json!({"repository_id":7}))) else {
+        panic!("a repository that is not text is refused");
     };
     assert_eq!(error.code(), AdoConfigErrorCode::InvalidConfiguration);
     let (_, repository) = AdoReposToolkitConfig::parse(&settings(
@@ -562,7 +574,7 @@ async fn effects_fail_closed_and_tools_validate_arguments() {
     let toolset =
         build_with_client("repos", &[], &policy(&[]), Arc::new(repos(transport))).expect("toolset");
     let served = tools(&toolset).await;
-    assert_eq!(served.len(), 15);
+    assert_eq!(served.len(), 16);
     assert_eq!(
         tool(&served, "comment_on_pull_request")
             .execute(context(), json!({"inline_comments":[{"file_path":"a"}]}))

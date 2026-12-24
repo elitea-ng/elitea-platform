@@ -249,6 +249,8 @@ pub(in crate::toolkits) struct QtestCall<'a> {
     pub(super) effect: bool,
     /// The project the request is sent to; the toolkit's own when none.
     pub(super) project: Option<u64>,
+    /// The request is to the account, `/api/v3/{path}`, not below a project.
+    pub(super) account: bool,
 }
 
 impl<'a> QtestCall<'a> {
@@ -260,6 +262,21 @@ impl<'a> QtestCall<'a> {
             body: None,
             effect: false,
             project: None,
+            account: false,
+        }
+    }
+
+    /// A read of the account: `/api/v3/{path}`, whichever project the toolkit
+    /// has.
+    pub(super) const fn account(path: &'a str) -> Self {
+        Self {
+            method: Method::GET,
+            path,
+            query: Vec::new(),
+            body: None,
+            effect: false,
+            project: None,
+            account: true,
         }
     }
 
@@ -284,6 +301,7 @@ impl<'a> QtestCall<'a> {
             body: Some(body),
             effect,
             project: None,
+            account: false,
         }
     }
 }
@@ -363,13 +381,20 @@ impl QtestApi for QtestClient {
         {
             return Err(invalid_input());
         }
-        let mut url = Url::parse(&format!(
-            "{}/api/v3/projects/{}/{}",
-            self.config.base_url(),
-            call.project.unwrap_or_else(|| self.config.project_id()),
-            call.path
-        ))
-        .map_err(|_| invalid_configuration())?;
+        let project = call.project.unwrap_or_else(|| self.config.project_id());
+        if project == 0 && !call.account {
+            return Err(invalid_input());
+        }
+        let address = if call.account {
+            format!("{}/api/v3/{}", self.config.base_url(), call.path)
+        } else {
+            format!(
+                "{}/api/v3/projects/{project}/{}",
+                self.config.base_url(),
+                call.path
+            )
+        };
+        let mut url = Url::parse(&address).map_err(|_| invalid_configuration())?;
         if !call.query.is_empty() {
             let mut pairs = url.query_pairs_mut();
             for (name, value) in &call.query {
@@ -418,10 +443,13 @@ impl QtestApi for QtestClient {
         {
             return Err(invalid_input());
         }
+        let project = project.unwrap_or_else(|| self.config.project_id());
+        if project == 0 {
+            return Err(invalid_input());
+        }
         let url = Url::parse(&format!(
-            "{}/api/v3/projects/{}/{path}",
+            "{}/api/v3/projects/{project}/{path}",
             self.config.base_url(),
-            project.unwrap_or_else(|| self.config.project_id()),
         ))
         .map_err(|_| invalid_configuration())?;
         let mut request = Request::new(Method::POST, url);

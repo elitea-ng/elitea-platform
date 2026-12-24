@@ -57,6 +57,7 @@ const GET_COMBINED_STATUS_FOR_REF: &str = "get_combined_status_for_ref";
 const LIST_PULL_REQUEST_REVIEWS: &str = "list_pull_request_reviews";
 const LIST_PULL_REQUEST_REVIEW_COMMENTS: &str = "list_pull_request_review_comments";
 const LIST_MILESTONES: &str = "list_milestones";
+const LIST_REPOSITORIES: &str = "list_repositories";
 const MAX_DESCRIPTION_BYTES: usize = 1_000;
 const WAIT_FOR_CI: &str = super::external_wait::WAIT_FOR_CI;
 
@@ -223,7 +224,7 @@ fn supported_selection(
     Ok((supported, omitted_count))
 }
 
-const READ_NAMES: [&str; 28] = [
+const READ_NAMES: [&str; 29] = [
     GET_ME,
     LIST_BRANCHES,
     READ_FILE,
@@ -252,6 +253,7 @@ const READ_NAMES: [&str; 28] = [
     LIST_PULL_REQUEST_REVIEWS,
     LIST_PULL_REQUEST_REVIEW_COMMENTS,
     LIST_MILESTONES,
+    LIST_REPOSITORIES,
 ];
 
 /// The CI feedback reads (#3871): this family's own tools, not the SDK's.
@@ -335,6 +337,7 @@ fn build_with_api(
             LIST_PULL_REQUEST_REVIEWS => GitHubReadToolKind::ListPullRequestReviews,
             LIST_PULL_REQUEST_REVIEW_COMMENTS => GitHubReadToolKind::ListPullRequestReviewComments,
             LIST_MILESTONES => GitHubReadToolKind::ListMilestones,
+            LIST_REPOSITORIES => GitHubReadToolKind::ListRepositories,
             _ => {
                 return Err(GitHubToolsetError {
                     code: GitHubToolsetErrorCode::UnsupportedSelection,
@@ -381,6 +384,7 @@ enum GitHubReadToolKind {
     ListPullRequestReviews,
     ListPullRequestReviewComments,
     ListMilestones,
+    ListRepositories,
 }
 
 struct GitHubReadTool {
@@ -474,6 +478,9 @@ impl GitHubReadTool {
             GitHubReadToolKind::ListMilestones => {
                 "List the milestones of a repository, by due date: number, title, state, due date, open and closed issue counts and URL. state is open (default), closed or all; one page of up to 100 (next_page says when there may be more; if entries were left out for size, resume gives the max_count and page to continue from). The number is what create_issue and update_issue take as milestone. Read-only."
             }
+            GitHubReadToolKind::ListRepositories => {
+                "List the repositories the credential reaches: owner/name (the `target` to pass as repo_name), default branch, and whether it is private or archived. A GitHub App lists the repositories of its installation. At most 1000 are read; a toolkit with an allowed list shows only the repositories on it. Read-only."
+            }
             GitHubReadToolKind::ListPullRequestReviewComments => {
                 "List the inline review comments on a pull request's diff: file path, line, the commented diff hunk, body, reviewer and the comment it replies to. One page of up to 100 (next_page says when there may be more; if entries were left out for size, resume gives the max_count and page to continue from). Read-only."
             }
@@ -521,6 +528,7 @@ impl Tool for GitHubReadTool {
             GitHubReadToolKind::ListPullRequestReviews => LIST_PULL_REQUEST_REVIEWS,
             GitHubReadToolKind::ListPullRequestReviewComments => LIST_PULL_REQUEST_REVIEW_COMMENTS,
             GitHubReadToolKind::ListMilestones => LIST_MILESTONES,
+            GitHubReadToolKind::ListRepositories => LIST_REPOSITORIES,
         }
     }
 
@@ -569,6 +577,7 @@ impl Tool for GitHubReadTool {
             GitHubReadToolKind::ListPullRequestReviews
             | GitHubReadToolKind::ListPullRequestReviewComments => pull_request_page_schema(),
             GitHubReadToolKind::ListMilestones => list_milestones_schema(),
+            GitHubReadToolKind::ListRepositories => list_repositories_schema(),
         })
     }
 
@@ -666,6 +675,13 @@ impl Tool for GitHubReadTool {
                 self.execute_pull_request_page(arguments).await
             }
             GitHubReadToolKind::ListMilestones => self.execute_list_milestones(arguments).await,
+            GitHubReadToolKind::ListRepositories => {
+                reject_unknown_keys(arguments, &[])?;
+                self.client
+                    .list_repositories()
+                    .await
+                    .map_err(GitHubClientError::into_adk)
+            }
         }
     }
 }
@@ -1195,6 +1211,17 @@ pub(in crate::toolkits) fn milestone_schemas() -> Vec<(&'static str, Value)> {
             WriteKind::UpdateMilestone.schema(),
         ),
     ]
+}
+
+/// The tool that lists the repositories of the toolkit's credential (#4594):
+/// this family's own, not the SDK's.
+#[cfg(all(test, feature = "toolkit-office"))]
+pub(in crate::toolkits) const REPOSITORY_LIST_TOOL: &str = LIST_REPOSITORIES;
+
+/// The argument schema of `list_repositories`: what the model is given, and
+/// what the toolkit editor lists.
+pub(in crate::toolkits) fn list_repositories_schema() -> Value {
+    json!({"type": "object", "properties": {}, "additionalProperties": false})
 }
 
 fn list_milestones_schema() -> Value {

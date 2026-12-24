@@ -97,6 +97,7 @@ fn catalog_follows_the_sdk_order_without_index_tools() {
             ("close_pull_request", "write"),
             ("read_multiple_files", "read"),
             ("grep_file", "read"),
+            ("list_repositories", "read"),
         ]
     );
 }
@@ -151,6 +152,15 @@ impl BitbucketApi for FixtureApi {
         self.calls.lock().expect("calls").push(name.clone());
         Ok(json!({"call": name}))
     }
+
+    async fn list_repositories(
+        &self,
+        project: Option<&str>,
+    ) -> Result<Value, BitbucketClientError> {
+        let name = format!("list_repositories:{}", project.unwrap_or("default"));
+        self.calls.lock().expect("calls").push(name);
+        Ok(json!([{"target": "PROJ/repo"}]))
+    }
 }
 
 async fn tools_for(
@@ -172,7 +182,7 @@ async fn tools_for(
 async fn schemas_selection_and_arguments_follow_the_sdk() {
     let api = Arc::new(FixtureApi::default());
     let tools = tools_for(&api, &[]).await.expect("complete toolset");
-    assert_eq!(tools.len(), 17);
+    assert_eq!(tools.len(), 18);
     for (tool, (name, group)) in tools.iter().zip(test_catalog()) {
         assert_eq!(tool.name(), name);
         assert_eq!(tool.is_read_only(), group == "read");
@@ -238,7 +248,7 @@ async fn schemas_selection_and_arguments_follow_the_sdk() {
     )
     .expect("policy filtered");
     let readonly: Arc<dyn ReadonlyContext> = context();
-    assert_eq!(blocked.tools(readonly).await.expect("tools").len(), 16);
+    assert_eq!(blocked.tools(readonly).await.expect("tools").len(), 17);
 }
 
 #[tokio::test]
@@ -1003,7 +1013,14 @@ async fn every_tool_takes_the_repository_it_acts_on() {
     let tools = tools_for(&api, &[]).await.expect("complete toolset");
     for tool in &tools {
         let schema = tool.parameters_schema().expect("schema");
-        for argument in ["project", "repository"] {
+        // The list of repositories takes a project only.
+        let targets: &[&str] = if tool.name() == "list_repositories" {
+            assert!(schema["properties"].get("repository").is_none());
+            &["project"]
+        } else {
+            &["project", "repository"]
+        };
+        for &argument in targets {
             assert_eq!(
                 schema["properties"][argument]["type"],
                 json!(["string", "null"]),
@@ -1299,4 +1316,235 @@ async fn a_call_that_names_the_repository_works_on_a_toolkit_without_one() {
             .url
             .ends_with("/projects/PROJ/repos/lib/pull-requests/3")
     );
+}
+
+/// The tools that name a repository (or the list that names a project) take the
+/// two keys the target resolver reads, and no other repository-like key.
+#[tokio::test]
+async fn every_bitbucket_tool_takes_the_target_the_resolver_reads() {
+    let api = Arc::new(FixtureApi::default());
+    let tools = tools_for(&api, &[]).await.expect("complete toolset");
+    assert_eq!(tools.len(), 18);
+    for tool in &tools {
+        let schema = tool.parameters_schema().expect("schema");
+        let properties = schema["properties"].as_object().expect("properties");
+        for key in properties.keys() {
+            let lowercase = key.to_lowercase();
+            if lowercase.contains("repo")
+                || matches!(lowercase.as_str(), "project" | "workspace" | "owner")
+            {
+                assert!(
+                    matches!(key.as_str(), "project" | "repository"),
+                    "{} takes {key}, which the resolver does not read",
+                    tool.name()
+                );
+            }
+        }
+        assert!(properties.contains_key("project"), "{}", tool.name());
+        assert_eq!(
+            properties.contains_key("repository"),
+            tool.name() != "list_repositories",
+            "{}",
+            tool.name()
+        );
+    }
+}
+
+/// The argument, the default, none and a target outside the list, for every
+/// tool, behind the resolver as a run builds it; the list tool is cut.
+#[tokio::test]
+async fn every_bitbucket_tool_is_judged_by_the_resolver() {
+    use super::target_scope::{TARGET_NOT_ALLOWED, TARGET_REQUIRED, guard_toolset};
+
+    let api = Arc::new(FixtureApi::default());
+    let api_trait: Arc<dyn BitbucketApi> = api.clone();
+    let toolset = test_build_with_api("repo", &[], &policy(&[]), &api_trait).expect("toolset");
+    let readonly: Arc<dyn ReadonlyContext> = context();
+    let names: Vec<String> = toolset
+        .tools(readonly)
+        .await
+        .expect("tools")
+        .iter()
+        .map(|tool| tool.name().to_owned())
+        .collect();
+    let guarded = |settings: Value| {
+        let toolset: Arc<dyn Toolset> =
+            Arc::new(test_build_with_api("repo", &[], &policy(&[]), &api_trait).expect("toolset"));
+        let settings = settings.as_object().cloned().expect("settings");
+        guard_toolset("bitbucket", &settings, toolset).expect("a readable list")
+    };
+    let tools_of = |toolset: Arc<dyn Toolset>| async move {
+        let readonly: Arc<dyn ReadonlyContext> = context();
+        toolset.tools(readonly).await.expect("tools")
+    };
+    let with_default = tools_of(guarded(json!({
+        "project": "PRJ", "repository": "app", "allowed_targets": ["PRJ/app", "PRJ/lib"]
+    })))
+    .await;
+    let without_default = tools_of(guarded(json!({"allowed_targets": ["PRJ/app"]}))).await;
+    assert_eq!(with_default.len(), names.len());
+    for tool in &with_default {
+        if tool.name() == "list_repositories" {
+            continue;
+        }
+        // Outside the list: refused before the tool runs.
+        for arguments in [
+            json!({"project": "PRJ", "repository": "other"}),
+            json!({"project": "OTHER", "repository": "app"}),
+        ] {
+            let error = tool
+                .execute(context(), arguments.clone())
+                .await
+                .expect_err("outside the list");
+            assert_eq!(
+                error.code,
+                TARGET_NOT_ALLOWED,
+                "{} {arguments}",
+                tool.name()
+            );
+        }
+        // On the list, and the default: not refused by the resolver.
+        for arguments in [
+            json!({}),
+            json!({"repository": "lib"}),
+            json!({"project": "PRJ", "repository": "lib"}),
+        ] {
+            if let Err(error) = tool.execute(context(), arguments.clone()).await {
+                assert_ne!(
+                    error.code,
+                    TARGET_NOT_ALLOWED,
+                    "{} {arguments}",
+                    tool.name()
+                );
+                assert_ne!(error.code, TARGET_REQUIRED, "{} {arguments}", tool.name());
+            }
+        }
+    }
+    // None: no default and no target is named.
+    for tool in &without_default {
+        if tool.name() == "list_repositories" {
+            continue;
+        }
+        let error = tool
+            .execute(context(), json!({}))
+            .await
+            .expect_err("no repository");
+        assert_eq!(error.code, TARGET_REQUIRED, "{}", tool.name());
+    }
+}
+
+#[tokio::test]
+async fn list_repositories_is_cut_to_the_allowed_list() {
+    use super::target_scope::guard_toolset;
+
+    let api = Arc::new(FixtureApi::default());
+    let api_trait: Arc<dyn BitbucketApi> = api.clone();
+    let toolset: Arc<dyn Toolset> =
+        Arc::new(test_build_with_api("repo", &[], &policy(&[]), &api_trait).expect("toolset"));
+    let settings = json!({"project": "PRJ", "repository": "app", "allowed_targets": ["OTHER/x"]});
+    let guarded = guard_toolset(
+        "bitbucket",
+        settings.as_object().expect("settings"),
+        toolset,
+    )
+    .expect("a readable list");
+    let readonly: Arc<dyn ReadonlyContext> = context();
+    let tools = guarded.tools(readonly).await.expect("tools");
+    let list = tools
+        .iter()
+        .find(|tool| tool.name() == "list_repositories")
+        .expect("the list tool");
+    // The fixture lists PROJ/repo, which the list does not allow.
+    assert_eq!(
+        list.execute(context(), json!({})).await.expect("a list"),
+        json!([])
+    );
+}
+
+#[tokio::test]
+async fn list_repositories_reads_the_project_page_by_page_on_both_hostings() {
+    let tools_over = |config, responses: Vec<BitbucketHttpResponse>| {
+        let (client, transport) = client(config, responses);
+        let api: Arc<dyn BitbucketApi> = Arc::new(client);
+        (api, transport)
+    };
+    // Server: the repositories of the project, 100 at a time.
+    let (api, transport) = tools_over(
+        server_config(),
+        vec![
+            ok(
+                json!({"values": [{"slug": "app", "name": "App"}, {"name": "no slug"}],
+                "isLastPage": false, "nextPageStart": 2}),
+            ),
+            ok(json!({"values": [{"slug": "lib", "name": "Lib"}], "isLastPage": true})),
+        ],
+    );
+    let listed = api.list_repositories(None).await.expect("a list");
+    assert_eq!(
+        listed,
+        json!([
+            {"target": "PROJ/app", "project": "PROJ", "repository": "app", "name": "App", "default_branch": null},
+            {"target": "PROJ/lib", "project": "PROJ", "repository": "lib", "name": "Lib", "default_branch": null}
+        ])
+    );
+    assert_eq!(
+        routes(
+            &transport,
+            "https://bitbucket.example.test/ctx/rest/api/1.0/"
+        ),
+        [
+            "GET projects/PROJ/repos?limit=100&start=0",
+            "GET projects/PROJ/repos?limit=100&start=2"
+        ]
+    );
+    // A project named by the call replaces the toolkit's.
+    let (api, transport) = tools_over(
+        server_config(),
+        vec![ok(json!({"values": [], "isLastPage": true}))],
+    );
+    assert_eq!(
+        api.list_repositories(Some("OTHER")).await.expect("a list"),
+        json!([])
+    );
+    assert_eq!(
+        routes(
+            &transport,
+            "https://bitbucket.example.test/ctx/rest/api/1.0/"
+        ),
+        ["GET projects/OTHER/repos?limit=100&start=0"]
+    );
+    // Cloud: the workspace's repositories, with the default branch.
+    let (api, transport) = tools_over(
+        cloud_config(),
+        vec![ok(json!({"values": [
+            {"slug": "app", "name": "App", "mainbranch": {"name": "main"}}
+        ]}))],
+    );
+    assert_eq!(
+        api.list_repositories(None).await.expect("a list"),
+        json!([{"target": "team/app", "project": "team", "repository": "app",
+            "name": "App", "default_branch": "main"}])
+    );
+    assert_eq!(
+        routes(&transport, "https://api.bitbucket.org/2.0/"),
+        ["GET repositories/team?pagelen=100&page=1"]
+    );
+}
+
+#[tokio::test]
+async fn list_repositories_refuses_a_project_that_is_not_one_and_a_toolkit_with_none() {
+    let (bitbucket, transport) = client(server_config(), Vec::new());
+    let api: Arc<dyn BitbucketApi> = Arc::new(bitbucket);
+    assert!(api.list_repositories(Some("a/b")).await.is_err());
+    assert!(transport.requests.lock().expect("requests").is_empty());
+    let mut bare = settings("https://bitbucket.example.test/ctx/", &Value::Null);
+    bare.remove("project");
+    bare.remove("repository");
+    let (bitbucket, transport) = client(
+        BitbucketToolkitConfig::parse(&bare).expect("no default project"),
+        Vec::new(),
+    );
+    let api: Arc<dyn BitbucketApi> = Arc::new(bitbucket);
+    assert!(api.list_repositories(None).await.is_err());
+    assert!(transport.requests.lock().expect("requests").is_empty());
 }

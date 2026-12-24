@@ -89,7 +89,7 @@ Name the toolkit and select **Create**. It's now available to attach to agents, 
 
 ## Available tools
 
-<Accordion title="Available tools (52)">
+<Accordion title="Available tools (53)">
 
 The category of a tool decides when a run needs human approval to call it. See [Runtime safety](/admin/enterprise-controls/runtime-safety#tool-categories-and-approval-policy).
 
@@ -132,6 +132,7 @@ The category of a tool decides when a run needs human approval to call it. See [
 | List pull request diffs | `read` |
 | List pull request review comments | `read` |
 | List pull request reviews | `read` |
+| List repositories | `read` |
 | Read file | `read` |
 | Read multiple files | `read` |
 | Remove index | `delete` |
@@ -184,6 +185,8 @@ Some tools do not take it yet: the file listings, the branch tools that change t
 In the setting **Allowed Targets**, list the repositories the toolkit may use, each as `owner/name`. Write `owner/*` to allow every repository of one owner. Leave the list empty for no limit: the toolkit then reaches every repository its credential reaches.
 
 When the list is not empty, the toolkit's own **Repository** must be on it, or the toolkit is not saved. A call that names another repository is refused with the code `toolkit.target_not_allowed`. The answer names the toolkit's default repository and the list, so the agent can choose again. A call that names no repository, on a toolkit that has a list and no repository of its own, is refused with `toolkit.target_required`. These checks cover the **repo_name** of each tool, the **board_repo** and **issue_repo** of the project tools and the **repository** of **Wait for CI**. A search that names a scope in its query with `repo:`, `org:` or `user:` is checked too: `repo:` must be on the list, and `org:` or `user:` needs an `owner/*` entry. A scope the list does not cover, or one the toolkit cannot read, is refused. A repository is compared as written, so use the `owner/name` form in a call.
+
+**List repositories** is a read-only tool that takes no argument. It answers with the repositories the credential can reach (for a GitHub App, the repositories of the installation), as `{target, name, ...}` entries, and **target** is `owner/name`. When **Allowed Targets** is not empty, the answer holds only the repositories on the list. At most 1,000 repositories are read before the list is applied, so for a very large account a listed repository may be missing from the answer; name it in the call instead.
 
 The list does not change what the credential can do. It limits where this toolkit sends calls. A toolkit with no list works as it did before.
 
