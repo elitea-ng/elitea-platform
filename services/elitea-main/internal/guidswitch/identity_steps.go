@@ -23,8 +23,11 @@ package guidswitch
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // ShortLivedTables are the tables of sealed values that bind a user id and live
@@ -83,6 +86,32 @@ func (SessionsStep) Units(context.Context, *Env) ([]Unit, error) {
 // is this and the GUID of the user, in the lower-case hyphenated form.
 const PersonalProjectPrefix = "project_user_"
 
+// PersonalProjectName is the name of the personal project of a user: the one
+// builder of it. The upgrade (PersonalProjectsStep) and the server write the name
+// with this and read it with ParsePersonalProjectName.
+func PersonalProjectName(user objectids.UserID) string {
+	return PersonalProjectPrefix + user.String()
+}
+
+// ParsePersonalProjectName is the one parser of the name: it returns the user of
+// a personal project, and false for a name that is not one (a name that holds a
+// number is not one either).
+func ParsePersonalProjectName(name string) (objectids.UserID, bool) {
+	rest, ok := strings.CutPrefix(name, PersonalProjectPrefix)
+	if !ok {
+		return objectids.UserID{}, false
+	}
+	id, err := objectids.ParseUserID(rest)
+	if err != nil || !id.Valid() {
+		return objectids.UserID{}, false
+	}
+	return id, true
+}
+
+// personalNameIndex makes a second personal project of one user impossible: the
+// name is the only link, and the same name is the same person.
+const personalNameIndex = `CREATE UNIQUE INDEX IF NOT EXISTS project_personal_name_uq ON ` + sharedProjectTable + ` (name) WHERE name LIKE 'project\_user\_%'`
+
 // PersonalProjectsStep renames the personal project of every user, from its old
 // name to the new one. It runs after the conversion, while the map of numbers to
 // GUIDs exists. A name that holds the number of a user that is gone is left as
@@ -112,6 +141,9 @@ UPDATE `+sharedProjectTable+` AS project
 		var left int64
 		if err := tx.QueryRow(ctx, `SELECT count(*) FROM `+sharedProjectTable+` WHERE name ~ '^project_user_[0-9]+$'`).Scan(&left); err != nil {
 			return nil, err
+		}
+		if _, err := tx.Exec(ctx, personalNameIndex); err != nil {
+			return nil, fmt.Errorf("guidswitch: no two personal projects may have one name: %w", err)
 		}
 		return map[string]any{"renamed": tag.RowsAffected(), "left (the user is gone)": left}, nil
 	}}}, nil
