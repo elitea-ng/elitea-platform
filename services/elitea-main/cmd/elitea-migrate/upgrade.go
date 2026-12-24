@@ -76,7 +76,7 @@ func logWriter(command string, stdout, stderr io.Writer) io.Writer {
 }
 
 // newUpgradeStore makes the state store. Tests replace it.
-var newUpgradeStore = func(adminDSN string) upgrade.StateStore { return upgrade.NewPgStore(adminDSN) }
+var newUpgradeStore = func(adminDSN, state string) upgrade.StateStore { return upgrade.NewPgStoreIn(adminDSN, state) }
 
 func executeUpgrade(ctx context.Context, command string, logger *slog.Logger, stdout io.Writer) error {
 	return runUpgradeWith(ctx, command, logger, stdout, os.LookupEnv)
@@ -98,7 +98,7 @@ func runUpgradeWith(ctx context.Context, command string, logger *slog.Logger, st
 	if adminDSN == "" {
 		adminDSN, _ = lookup(envUpgradeAdminAlt)
 	}
-	store := newUpgradeStore(adminDSN)
+	store := newUpgradeStore(adminDSN, upgrade.StateDatabaseFor(dbs))
 	defer func() { _ = store.Close() }()
 
 	deps, err := buildDeps(env, command, store)

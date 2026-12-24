@@ -124,7 +124,7 @@ func TestUpgradeCommandOnAPostgresqlStateStore(t *testing.T) {
 	t.Cleanup(func() {
 		c, err := pgx.Connect(ctx, adminDSN)
 		if err == nil {
-			_, _ = c.Exec(ctx, "DROP DATABASE IF EXISTS "+upgrade.StateDatabase+" WITH (FORCE)")
+			_, _ = c.Exec(ctx, "DROP DATABASE IF EXISTS "+upgrade.StateDatabaseFor([]upgrade.Database{{Role: upgrade.RoleMain, Name: mainName}})+" WITH (FORCE)")
 			_ = c.Close(ctx)
 		}
 	})

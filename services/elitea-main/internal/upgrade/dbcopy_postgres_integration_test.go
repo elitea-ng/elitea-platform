@@ -473,6 +473,47 @@ func TestReturnLeavesTheOriginalAsItWas(t *testing.T) {
 	require.NoError(t, c.DropCopies(ctx, env()))
 }
 
+// A CREATE DATABASE that a killed instance left running holds the original as
+// its template, and PostgreSQL holds new connections to it. The return must end
+// that statement before it opens the original, so the old servers start at once.
+func TestReturnEndsACopyThatIsStillBeingMade(t *testing.T) {
+	w := newPGWorld(t)
+	env := w.env(t)
+	ctx := pgCtx(t)
+	c := w.copier()
+
+	// A session on the original keeps CREATE DATABASE waiting (PostgreSQL waits a
+	// few seconds for other sessions on the template before it gives up).
+	blocker := w.connect(ctx, w.main)
+	defer blocker.Close(ctx)
+	admin, err := pgx.Connect(ctx, w.dsnAs(w.admin, w.control))
+	require.NoError(t, err)
+	defer admin.Close(ctx)
+	created := make(chan error, 1)
+	go func() {
+		_, err := admin.Exec(ctx, fmt.Sprintf("CREATE DATABASE %s TEMPLATE %s OWNER %s", pgx.Identifier{w.main + "_guid_new"}.Sanitize(), pgx.Identifier{w.main}.Sanitize(), w.owner))
+		created <- err
+	}()
+	require.Eventually(t, func() bool {
+		var n int
+		require.NoError(t, blocker.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE state = 'active' AND query ILIKE 'CREATE DATABASE%'`).Scan(&n))
+		return n == 1
+	}, 5*time.Second, 20*time.Millisecond, "the CREATE DATABASE is running")
+
+	require.NoError(t, c.Allow(ctx, env()))
+	var running int
+	require.NoError(t, blocker.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE state = 'active' AND query ILIKE 'CREATE DATABASE%'`).Scan(&running))
+	require.Zero(t, running, "the statement was ended before the original was opened")
+	select {
+	case err := <-created:
+		require.Error(t, err, "the cancelled CREATE DATABASE reports it")
+	case <-time.After(5 * time.Second):
+		t.Fatal("the CREATE DATABASE did not end")
+	}
+	require.True(t, w.allows(w.main))
+	require.False(t, w.exists(w.main+"_guid_new"), "a cancelled copy leaves nothing")
+}
+
 func TestACopyThatCannotBeDroppedIsRenamedForTheCleanup(t *testing.T) {
 	w := newPGWorld(t)
 	env := w.env(t)

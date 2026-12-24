@@ -35,10 +35,8 @@ type PgCopier struct {
 	AfterRename func(n int)
 }
 
-// NewPgCopier makes a copier that sits on the state database.
-func NewPgCopier(adminDSN string) *PgCopier { return NewPgCopierIn(adminDSN, StateDatabase) }
-
-// NewPgCopierIn sits on another control database. Tests use it.
+// NewPgCopierIn makes a copier that sits on the control database: the state
+// database of the deployment (StateDatabaseFor).
 func NewPgCopierIn(adminDSN, control string) *PgCopier {
 	return &PgCopier{adminDSN: adminDSN, control: control, SessionWait: 60 * time.Second, Poll: 250 * time.Millisecond}
 }

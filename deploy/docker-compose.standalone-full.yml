@@ -406,7 +406,7 @@ services:
   # `podman system service` (docker-compose talks to it).
   #
   # The admin DSN needs CREATEDB: it makes the copy, the scratch databases of the
-  # probe and the small state database (elitea_upgrade). Disk: the copy needs
+  # probe and the small state database (elitea_upgrade_<main database>). Disk: the copy needs
   # about the size of the database again, and the conversion about as much on top.
   elitea-upgrade:
     image: ghcr.io/elitea-ng/elitea-main:standalone

@@ -169,6 +169,15 @@ func (c *PgCopier) Allow(ctx context.Context, env Env) error {
 	if err := c.requireNamesUnchanged(ctx, conn, env, "open the originals again"); err != nil {
 		return err
 	}
+	// A copy that is still being made holds the original as its template, and
+	// connections to it wait until it ends. Stop it first.
+	copies := make([]string, 0, len(env.Run.Databases))
+	for _, d := range env.Run.Databases {
+		copies = append(copies, d.CopyName())
+	}
+	if err := c.cancelCreates(ctx, conn, copies); err != nil {
+		return err
+	}
 	for _, d := range env.Run.Databases {
 		if _, exists, err := info(ctx, conn, d.Name); err != nil {
 			return err

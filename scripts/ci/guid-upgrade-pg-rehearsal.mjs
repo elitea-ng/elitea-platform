@@ -180,7 +180,7 @@ export async function main(env = process.env) {
   const dbExists = (name) => psql(admin, { sql: `SELECT count(*) FROM pg_database WHERE datname = '${name}'` }) === "1";
   const allowsConnections = (name) => psql(admin, { sql: `SELECT datallowconn FROM pg_database WHERE datname = '${name}'` }) === "t";
   const dropAll = () => {
-    for (const n of [...Object.values(names), "elitea_upgrade"]) psql(admin, { sql: `DROP DATABASE IF EXISTS ${n} WITH (FORCE)` });
+    for (const n of [...Object.values(names), "elitea_upgrade", ...Object.values(names).map((n) => `elitea_upgrade_${n}`)]) psql(admin, { sql: `DROP DATABASE IF EXISTS ${n} WITH (FORCE)` });
     for (const suffix of ["_guid_new", "_pre_guid"]) for (const n of Object.values(names)) psql(admin, { sql: `DROP DATABASE IF EXISTS ${n}${suffix} WITH (FORCE)` });
   };
 
