@@ -268,8 +268,10 @@ func (h *Handler) serveInbound(w http.ResponseWriter, r *http.Request, call inbo
 	// THE BEARER CAP, now that the row says which mode this is. See
 	// `maxSignedInboundBody`: the read above is deliberately larger than a
 	// bearer call is allowed, so the refusal moves here rather than
-	// disappearing.
-	if !inboundBodyWithinCap(trigger, raw) {
+	// disappearing. A webhook applies it only after the credential is accepted
+	// (below): an early 413 for an address that exists, against the single
+	// refusal for one that does not, would tell a caller which ids exist.
+	if !isWebhook && !inboundBodyWithinCap(trigger, raw) {
 		record(http.StatusRequestEntityTooLarge, projectID, trigger.CreatedBy, trigger.VersionID,
 			"body too large")
 		writeError(w, http.StatusRequestEntityTooLarge, "the request body is too large")
@@ -303,6 +305,12 @@ func (h *Handler) serveInbound(w http.ResponseWriter, r *http.Request, call inbo
 	// From here the sender holds the right secret. A webhook writes one row of
 	// its delivery list for every outcome below (webhook_inbound.go).
 	call.note.authenticated(raw, r.Header, modeSigns(trigger.AuthMode))
+	if isWebhook && !inboundBodyWithinCap(trigger, raw) {
+		record(http.StatusRequestEntityTooLarge, projectID, trigger.CreatedBy, trigger.VersionID,
+			"body too large")
+		writeError(w, http.StatusRequestEntityTooLarge, "the request body is too large")
+		return
+	}
 	if trigger.RevokedAt != nil {
 		record(http.StatusUnauthorized, projectID, trigger.CreatedBy, trigger.VersionID, "trigger is revoked")
 		signalRefusal(r, projectID, SignalReasonTriggerRevoked)

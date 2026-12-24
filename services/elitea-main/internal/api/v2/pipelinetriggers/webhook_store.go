@@ -222,7 +222,7 @@ type webhookInput struct {
 	EventFilter            []string
 	AllowVariableOverrides bool
 	MandateID              string
-	// OnApprovalRequired empty takes the starting value, notify_and_wait.
+	// OnApprovalRequired empty stores NULL: the platform default applies at run time.
 	OnApprovalRequired platformconfig.OnApprovalRequired
 }
 
@@ -274,7 +274,7 @@ INSERT INTO %s.inbound_webhooks
 	 auth_mode, provider, signature_header, secret_name, secret_hash,
 	 event_filter, allow_variable_overrides, mandate_id, on_approval_required)
 VALUES ($1::uuid, $2, $3, $4, $5, $6, $7::uuid, $8, $9::jsonb, $10, $11, $12, $13, $14, $15, $16,
-        $17, $18, NULLIF($19, ''), COALESCE(NULLIF($20, ''), 'notify_and_wait'))
+        $17, $18, NULLIF($19, ''), NULLIF($20, ''))
 RETURNING %s`, schema, webhookColumns),
 			id.String(), input.Name, input.Description, input.ApplicationID.Int64(), input.VersionID.Int64(), input.TargetKind,
 			input.Target.ConversationUUID, input.Target.Prompt, input.Target.grantArg(), input.OwnerID, input.CreatedBy,

@@ -63,7 +63,7 @@ CREATE TABLE IF NOT EXISTS inbound_webhooks (
     event_filter             text[],
     allow_variable_overrides boolean NOT NULL DEFAULT false,
     mandate_id               text,
-    on_approval_required     varchar(24) DEFAULT 'notify_and_wait',
+    on_approval_required     varchar(24),
     max_in_flight            integer,
     max_per_window           integer,
     created_by               integer NOT NULL,

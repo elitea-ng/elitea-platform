@@ -164,14 +164,15 @@ func TestAWebhookAndItsDirectoryRowAreWrittenTogether(t *testing.T) {
 		t.Fatalf("directory row of the new webhook: project %d, err %v", project, err)
 	}
 	// The id is a random version 4 uuid, and the row starts as the ADR says.
-	var version, state, action, mode string
+	var version, state, mode string
+	var action *string
 	if err := h.pool.QueryRow(context.Background(), fmt.Sprintf(
 		`SELECT substring(id::text FROM 15 FOR 1), state, on_approval_required, auth_mode FROM %s.inbound_webhooks WHERE id = $1::uuid`,
 		homeSchema), first.id).Scan(&version, &state, &action, &mode); err != nil {
 		t.Fatal(err)
 	}
-	if version != "4" || state != "active" || action != "notify_and_wait" || mode != "token" {
-		t.Fatalf("new webhook: uuid version %s, state %s, on_approval_required %s, mode %s", version, state, action, mode)
+	if version != "4" || state != "active" || action != nil || mode != "token" {
+		t.Fatalf("new webhook: uuid version %s, state %s, on_approval_required %v (want NULL), mode %s", version, state, action, mode)
 	}
 	if h.vault.size() != 1 {
 		t.Fatalf("vault entries = %d, want the one secret", h.vault.size())
@@ -334,6 +335,11 @@ func TestTheHooksRouteAdmitsARunAsTheOwnerAndKeepsMetadataOnly(t *testing.T) {
 	// A second webhook on the SAME version keeps the default action: the
 	// action is the webhook's, not the version's.
 	other := h.seedWebhook(t, webhookSeed{name: "Second", version: hook.version})
+	if _, err := h.pool.Exec(context.Background(), `
+INSERT INTO centry.platform_config (section, key, value, updated_at)
+VALUES ('approvals', 'unattended_default', '"notify_and_wait"', now() AT TIME ZONE 'UTC')`); err != nil {
+		t.Fatal(err)
+	}
 
 	response := h.do(t, http.MethodPost, hookTarget(hook.id), `{"input":"run it"}`,
 		map[string]string{"Authorization": "Bearer " + hook.secret, "X-GitHub-Delivery": "delivery-7"})
@@ -754,4 +760,48 @@ type brokenPermissions struct{}
 
 func (brokenPermissions) ResolvePermissions(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
 	return auth.PermissionResolution{}, errors.New("the resolver is down")
+}
+
+func TestAWebhookWithNoActionFollowsThePlatformDefault(t *testing.T) {
+	h := newWebhookHarness(t)
+	installApprovalTables(t, h.pool)
+	if _, err := h.pool.Exec(context.Background(), `
+INSERT INTO centry.platform_config (section, key, value, updated_at)
+VALUES ('approvals', 'unattended_default', '"fail"', now() AT TIME ZONE 'UTC')`); err != nil {
+		t.Fatal(err)
+	}
+	hook := h.seedWebhook(t, webhookSeed{name: "No action"})
+	response := h.do(t, http.MethodPost, hookTarget(hook.id), `{"input":"run it"}`,
+		map[string]string{"Authorization": "Bearer " + hook.secret})
+	if response.Code != http.StatusAccepted {
+		t.Fatalf("status = %d, want 202; body = %s", response.Code, response.Body.String())
+	}
+	request, _ := h.start.last()
+	var action string
+	if err := h.pool.QueryRow(context.Background(),
+		`SELECT on_approval_required FROM elitea_runtime.unattended_run_policies WHERE project_id = 1 AND conversation_uuid = $1::uuid`,
+		request.ConversationUUID).Scan(&action); err != nil || action != "fail" {
+		t.Fatalf("run snapshot = %q (%v), want the platform default fail", action, err)
+	}
+}
+
+func TestALargeBodyWithoutTheSecretIsRefusedLikeAnUnknownAddress(t *testing.T) {
+	h := newWebhookHarness(t)
+	hook := h.seedWebhook(t, webhookSeed{name: "Custom bearer"})
+	big := strings.Repeat("a", 70*1024)
+	known := h.do(t, http.MethodPost, hookTarget(hook.id), big, nil)
+	unknown := h.do(t, http.MethodPost, hookTarget(uuid.NewString()), big, nil)
+	if known.Code != http.StatusUnauthorized || unknown.Code != http.StatusUnauthorized {
+		t.Fatalf("status known %d, unknown %d, want 401 for both", known.Code, unknown.Code)
+	}
+	if known.Body.String() != unknown.Body.String() || !reflect.DeepEqual(known.Header(), unknown.Header()) {
+		t.Fatalf("the two refusals differ: %q %v / %q %v",
+			known.Body.String(), known.Header(), unknown.Body.String(), unknown.Header())
+	}
+	// With the secret the cap still applies.
+	withSecret := h.do(t, http.MethodPost, hookTarget(hook.id), big,
+		map[string]string{"Authorization": "Bearer " + hook.secret})
+	if withSecret.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("with the secret: %d, want 413", withSecret.Code)
+	}
 }
