@@ -1,9 +1,12 @@
-// Ids of projects, chats, agents, versions, toolkits, skills and teams.
+// Ids of projects, chats, agents, versions, toolkits, skills and teams, and of the objects of epic
+// #4672: users, roles, messages, participants, configurations, releases, listings, buckets,
+// notifications and folders.
 //
 // Each of these is a GUID in its written form (contract 2.0). A client never looks inside one: it
-// does not parse it, count with it or sort by it. Where two ids are compared, use `sameId`. Ids of
-// users, messages, message items, notifications and participants are not GUIDs and stay numbers;
-// they have no type here.
+// does not parse it, count with it or sort by it. Where two ids are compared, use `sameId`. The
+// names of the second set exist before the server sends those ids as GUIDs; a number that is a
+// sequence or a count has no type here. Any other object (an evaluation run, a tag, a rule) uses
+// `ObjectId`.
 
 export type ProjectId = string;
 export type ChatId = string;
@@ -12,6 +15,16 @@ export type VersionId = string;
 export type ToolkitId = string;
 export type SkillId = string;
 export type TeamId = string;
+export type UserId = string;
+export type RoleId = string;
+export type MessageId = string;
+export type ParticipantId = string;
+export type ConfigurationId = string;
+export type ReleaseId = string;
+export type ListingId = string;
+export type BucketId = string;
+export type NotificationId = string;
+export type FolderId = string;
 /** An agent, a skill or a team: the object a folder item or a pin points to. */
 export type EntityId = AgentId | SkillId | TeamId;
 

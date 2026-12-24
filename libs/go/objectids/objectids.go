@@ -1,13 +1,16 @@
 // Package objectids holds one Go type for the id of each object that is a GUID
 // (epic #4459, ADR-0068): ProjectID, ConversationID (a chat), ApplicationID (an
 // agent or a pipeline), ApplicationVersionID, ToolkitID, SkillID,
-// SkillVersionID and AgentTeamID. A handler parses an id once, at the edge, into
-// its type. From there on the id is passed, stored and compared as that type,
-// and two kinds of id cannot be mixed up: a ToolkitID does not compile where a
-// ProjectID is wanted.
+// SkillVersionID and AgentTeamID. The objects of epic #4672 follow: UserID,
+// RoleID, MessageID, ParticipantID, ConfigurationID, ReleaseID, ListingID,
+// BucketID, NotificationID and FolderID. A handler parses an id once, at the
+// edge, into its type. From there on the id is passed, stored and compared as
+// that type, and two kinds of id cannot be mixed up: a ToolkitID does not
+// compile where a ProjectID is wanted.
 //
-// User ids, bucket ids, message ids and every other id that is not a GUID stay
-// plain numbers. They have no type here.
+// The long tail of objects (an evaluation run, a tag, a rule, a trigger) has no
+// type of its own: it uses ObjectID, and the column or the field next to it
+// tells the kind. An id that is a sequence or a count stays a number.
 //
 // # The design
 //

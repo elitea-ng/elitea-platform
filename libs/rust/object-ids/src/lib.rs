@@ -1,7 +1,8 @@
 //! One Rust type for the id of each object that moves from a number to a GUID
 //! (epic #4459, ADR-0068): [`ProjectId`], [`ConversationId`] (a chat),
 //! [`ApplicationId`] (an agent or a pipeline), [`ApplicationVersionId`],
-//! [`ToolkitId`], [`SkillId`], [`SkillVersionId`] and [`AgentTeamId`]. This is
+//! [`ToolkitId`], [`SkillId`], [`SkillVersionId`] and [`AgentTeamId`]. The
+//! objects of epic #4672 follow: [`UserId`], [`RoleId`], [`MessageId`], [`ParticipantId`], [`ConfigurationId`], [`ReleaseId`], [`ListingId`], [`BucketId`], [`NotificationId`], [`FolderId`]. This is
 //! the Rust half of `libs/go/objectids`, which holds the rules in its package
 //! comment; the two follow one design.
 //!
@@ -10,8 +11,9 @@
 //! be mixed up: a [`ToolkitId`] does not compile where a [`ProjectId`] is
 //! wanted.
 //!
-//! User ids, bucket ids, message ids and every other id that does not move
-//! stay plain numbers. They have no type here.
+//! An id that is a sequence or a count stays a plain number. The long tail of
+//! objects (an evaluation run, a tag, a rule) has no type of its own here: a
+//! caller keeps it as a [`uuid::Uuid`] next to the name of its kind.
 //!
 //! # The design
 //!
@@ -266,6 +268,56 @@ object_id!(
     /// The id of an agent team. The nil GUID is no team.
     AgentTeamId,
     "no team"
+);
+object_id!(
+    /// The id of a person (a user account). The nil GUID is no user.
+    UserId,
+    "no user"
+);
+object_id!(
+    /// The id of a role, central or of a project. The nil GUID is no role.
+    RoleId,
+    "no role"
+);
+object_id!(
+    /// The id of a chat message. The nil GUID is no message.
+    MessageId,
+    "no message"
+);
+object_id!(
+    /// The id of a participant of a chat. The nil GUID is no participant.
+    ParticipantId,
+    "no participant"
+);
+object_id!(
+    /// The id of a configuration. The nil GUID is no configuration.
+    ConfigurationId,
+    "no configuration"
+);
+object_id!(
+    /// The id of a release of an agent. The nil GUID is no release.
+    ReleaseId,
+    "no release"
+);
+object_id!(
+    /// The id of a listing of the marketplace. The nil GUID is no listing.
+    ListingId,
+    "no listing"
+);
+object_id!(
+    /// The id of a storage bucket. The nil GUID is no bucket.
+    BucketId,
+    "no bucket"
+);
+object_id!(
+    /// The id of a notification. The nil GUID is no notification.
+    NotificationId,
+    "no notification"
+);
+object_id!(
+    /// The id of a chat folder. The nil GUID is no folder.
+    FolderId,
+    "no folder"
 );
 
 #[cfg(test)]

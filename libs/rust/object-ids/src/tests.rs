@@ -5,8 +5,9 @@ use serde::Deserialize;
 use serde_json::json;
 
 use crate::{
-    AgentTeamId, ApplicationId, ApplicationVersionId, ConversationId, IdError, ProjectId, SkillId,
-    SkillVersionId, ToolkitId, lenient,
+    AgentTeamId, ApplicationId, ApplicationVersionId, BucketId, ConfigurationId, ConversationId,
+    FolderId, IdError, ListingId, MessageId, NotificationId, ParticipantId, ProjectId, ReleaseId,
+    RoleId, SkillId, SkillVersionId, ToolkitId, UserId, lenient,
 };
 
 const A: &str = "254d24d7-d582-43db-8eba-218657890e39";
@@ -32,6 +33,16 @@ fn every_type_reads_the_same_text() {
     assert_eq!(A.parse::<SkillId>().unwrap().to_string(), A);
     assert_eq!(A.parse::<SkillVersionId>().unwrap().to_string(), A);
     assert_eq!(A.parse::<AgentTeamId>().unwrap().to_string(), A);
+    assert_eq!(A.parse::<UserId>().unwrap().to_string(), A);
+    assert_eq!(A.parse::<RoleId>().unwrap().to_string(), A);
+    assert_eq!(A.parse::<MessageId>().unwrap().to_string(), A);
+    assert_eq!(A.parse::<ParticipantId>().unwrap().to_string(), A);
+    assert_eq!(A.parse::<ConfigurationId>().unwrap().to_string(), A);
+    assert_eq!(A.parse::<ReleaseId>().unwrap().to_string(), A);
+    assert_eq!(A.parse::<ListingId>().unwrap().to_string(), A);
+    assert_eq!(A.parse::<BucketId>().unwrap().to_string(), A);
+    assert_eq!(A.parse::<NotificationId>().unwrap().to_string(), A);
+    assert_eq!(A.parse::<FolderId>().unwrap().to_string(), A);
 }
 
 #[test]
@@ -238,4 +249,25 @@ fn the_uuid_goes_in_and_comes_out_unchanged() {
     let id: ConversationId = A.parse().unwrap();
     assert_eq!(ConversationId::from_uuid(id.as_uuid()), id);
     assert_eq!(id.as_uuid().to_string(), A);
+}
+
+#[test]
+fn the_ids_of_the_second_set_are_distinct_types_with_the_same_rules() {
+    let user = UserId::from_test_number(42);
+    assert_eq!(user.to_string(), "00000000-0000-0000-0000-000000000042");
+    assert!(user.is_valid());
+    assert!(UserId::from_test_number(0).is_zero());
+    assert!(!NIL.parse::<MessageId>().unwrap().is_valid());
+    assert_eq!("7".parse::<BucketId>(), Err(IdError));
+    assert!(RoleId::from_test_number(2) < RoleId::from_test_number(10));
+    let listing = ListingId::from_test_number(5);
+    assert_eq!(listing.to_string().parse::<ListingId>(), Ok(listing));
+    assert_eq!(
+        json!(NotificationId::from_test_number(3)),
+        json!("00000000-0000-0000-0000-000000000003")
+    );
+    assert!(ParticipantId::from_test_number(1).is_valid());
+    assert!(ConfigurationId::from_test_number(1).is_valid());
+    assert!(ReleaseId::from_test_number(1).is_valid());
+    assert!(FolderId::from_test_number(1).is_valid());
 }

@@ -9,6 +9,9 @@
 //   node scripts/guid-switch/contract-2.mjs             rewrite v2.yaml
 //   node scripts/guid-switch/contract-2.mjs --check     fail if a rewrite would change it
 //   node scripts/guid-switch/contract-2.mjs --report    one line per id and its decision
+//   node scripts/guid-switch/contract-2.mjs --second --report
+//                                  the same with the second rule set laid over the first
+//                                  (contract-2.second.rules.json); it never writes the spec
 //
 // It works on the text of the file and changes only the nodes it names, so
 // comments, descriptions and the order of keys stay. It needs the `yaml`
@@ -43,6 +46,10 @@ const { isMap, isScalar, isSeq } = YAML;
 
 export const SPEC_PATH = path.resolve(HERE, '../../services/elitea-main/api/openapi/v2.yaml');
 export const RULES_PATH = path.join(HERE, 'contract-2.rules.json');
+// The second set: users, roles, messages, participants, configurations, releases, listings,
+// buckets, notifications, folders and the long tail (epic #4672). It is read only with --second,
+// and it never writes v2.yaml, so the contract stays what the first set made it.
+export const SECOND_RULES_PATH = path.join(HERE, 'contract-2.second.rules.json');
 export const CONTRACT_VERSION = '2.0';
 
 // Keywords of a number or of a digit string: wrong for a uuid string.
@@ -73,8 +80,8 @@ function singular(name) {
   return name.endsWith('_ids') ? name.slice(0, -1) : name === 'ids' ? 'id' : name;
 }
 
-export function loadRules(file = RULES_PATH) {
-  const rules = JSON.parse(readFileSync(file, 'utf8'));
+export function loadRules(file = RULES_PATH, { second = false } = {}) {
+  const rules = second ? mergeSecond(JSON.parse(readFileSync(file, 'utf8')), readSecond()) : JSON.parse(readFileSync(file, 'utf8'));
   return {
     contexts: (rules.contexts ?? []).map((rule) => ({ ...rule, regex: new RegExp(rule.pointer) })),
     ids: rules.ids ?? {},
@@ -83,6 +90,31 @@ export function loadRules(file = RULES_PATH) {
     stay: new Set(rules.stay?.names ?? []),
     stayPatterns: (rules.stay?.patterns ?? []).map((pattern) => new RegExp(pattern)),
     textFixes: rules.textFixes ?? [],
+  };
+}
+
+const readSecond = () => JSON.parse(readFileSync(SECOND_RULES_PATH, 'utf8'));
+
+/**
+ * mergeSecond lays the second rule set over the first. What it says wins: its contexts and
+ * patterns are read first, its names and ids replace the line of the first set, and what it lists
+ * under `unstay` is taken out of the names and patterns that keep a number. The first set is not
+ * changed.
+ */
+export function mergeSecond(first, second) {
+  const unstayNames = new Set(second.unstay?.names ?? []);
+  const unstayPatterns = new Set(second.unstay?.patterns ?? []);
+  return {
+    ...first,
+    contexts: [...(second.contexts ?? []), ...(first.contexts ?? [])],
+    ids: { ...(first.ids ?? {}), ...(second.ids ?? {}) },
+    names: { ...(first.names ?? {}), ...(second.names ?? {}) },
+    patterns: [...(second.patterns ?? []), ...(first.patterns ?? [])],
+    stay: {
+      names: [...(first.stay?.names ?? []).filter((name) => !unstayNames.has(name)), ...(second.stay?.names ?? [])],
+      patterns: [...(first.stay?.patterns ?? []).filter((pattern) => !unstayPatterns.has(pattern)), ...(second.stay?.patterns ?? [])],
+    },
+    textFixes: [...(first.textFixes ?? []), ...(second.textFixes ?? [])],
   };
 }
 
@@ -465,7 +497,12 @@ function main() {
   const args = process.argv.slice(2);
   const specPath = args.includes('--spec') ? path.resolve(args[args.indexOf('--spec') + 1]) : SPEC_PATH;
   const source = readFileSync(specPath, 'utf8');
-  const { text, decisions, problems } = transform(source, loadRules());
+  const second = args.includes('--second');
+  if (second && !args.includes('--report') && !args.includes('--check')) {
+    console.error('contract 2.0: the second rule set is not applied yet. Use --second with --report or --check.');
+    return 1;
+  }
+  const { text, decisions, problems } = transform(source, loadRules(RULES_PATH, { second }));
   if (problems.length) {
     console.error(`contract 2.0: ${problems.length} id(s) the rules do not settle:`);
     for (const problem of problems) console.error(`  ${problem}`);
@@ -478,6 +515,10 @@ function main() {
   }
   const guid = decisions.filter((d) => d.decision === 'guid').length;
   if (args.includes('--check')) {
+    if (second) {
+      console.log(`contract 2.0 (second set): the rules settle every id; ${guid} would be uuid strings. Not applied.`);
+      return 0;
+    }
     if (text !== source) {
       console.error('contract 2.0: v2.yaml is not what the script writes. Run: node scripts/guid-switch/contract-2.mjs');
       return 1;

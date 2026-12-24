@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
-import { CONTRACT_VERSION, SPEC_PATH, applyFixes, classify, guidFor, isIdName, loadRules, snake, transform } from './contract-2.mjs';
+import { CONTRACT_VERSION, RULES_PATH, SPEC_PATH, applyFixes, classify, guidFor, isIdName, loadRules, mergeSecond, snake, transform } from './contract-2.mjs';
 
 const YAML = createRequire(new URL('../ci/package.json', import.meta.url))('yaml');
 
@@ -260,4 +260,40 @@ test('no GUID field and no GUID parameter says that 0 means no object or the pla
   assert.equal(schemas.SecuritySignalRouteWrite.properties.include_platform.type, 'boolean');
   assert.ok(spec.paths['/elitea_core/run_caps/prompt_lib/{project_id}'].get);
   assert.ok(spec.paths['/elitea_core/remote_toolkit_call/prompt_lib/{project_id}/platform_mcp'].post);
+});
+
+test('the second rule set moves users, messages and the other objects, and the first set does not', () => {
+  const first = loadRules();
+  const both = loadRules(RULES_PATH, { second: true });
+  const where = (name) => ({ name, pointer: '#/components/schemas/Thing/properties/x' });
+  for (const [name, kind] of [['user_id', 'user'], ['approver_user_id', 'user'], ['message_group_id', 'message'], ['author_participant_id', 'participant'], ['release_id', 'release'], ['configuration_id', 'configuration'], ['listing_id', 'listing'], ['folder_id', 'folder'], ['notification_id', 'notification'], ['dataset_id', 'object']]) {
+    assert.equal(classify(first, where(name))?.decision, 'stay', `${name} stays in the first set`);
+    assert.deepEqual([classify(both, where(name))?.decision, classify(both, where(name))?.kind], ['guid', kind], name);
+  }
+  // A name the second set does not list keeps its number.
+  assert.equal(classify(both, where('step_id'))?.decision, 'stay');
+  // A name of the first set is not changed by the second.
+  assert.deepEqual([classify(both, where('project_id'))?.decision, classify(both, where('project_id'))?.kind], ['guid', 'project']);
+});
+
+test('the second set is laid over a copy: the first rules and v2.yaml are not changed', () => {
+  const first = { names: { a_id: 'agent' }, stay: { names: ['user_id'], patterns: ['x$'] }, ids: { A: 'stay' } };
+  const merged = mergeSecond(first, { unstay: { names: ['user_id'] }, names: { user_id: 'user' }, ids: { A: 'user' } });
+  assert.deepEqual(first.stay.names, ['user_id']);
+  assert.deepEqual(merged.stay.names, []);
+  assert.deepEqual(merged.stay.patterns, ['x$']);
+  assert.deepEqual([merged.names.user_id, merged.names.a_id, merged.ids.A], ['user', 'agent', 'user']);
+});
+
+test('the second set settles every id of v2.yaml and the spec is only read', () => {
+  const real = readFileSync(SPEC_PATH, 'utf8');
+  const result = transform(real, loadRules(RULES_PATH, { second: true }));
+  assert.deepEqual(result.problems, []);
+  const spec = YAML.parse(result.text);
+  assert.equal(spec.components.schemas.UserRecord.properties.id.format, 'uuid');
+  assert.equal(spec.components.schemas.ConversationMessage.properties.id.format, 'uuid');
+  // The first set leaves them as they are in the file.
+  const base = YAML.parse(transform(real, loadRules()).text);
+  assert.notEqual(base.components.schemas.UserRecord.properties.id.format, 'uuid');
+  assert.equal(transform(real, loadRules()).text, real);
 });

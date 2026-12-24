@@ -132,6 +132,16 @@ func kinds() []kind {
 		kindOf("SkillID", objectids.ParseSkillID, objectids.SkillIDFromTestNumber),
 		kindOf("SkillVersionID", objectids.ParseSkillVersionID, objectids.SkillVersionIDFromTestNumber),
 		kindOf("AgentTeamID", objectids.ParseAgentTeamID, objectids.AgentTeamIDFromTestNumber),
+		kindOf("UserID", objectids.ParseUserID, objectids.UserIDFromTestNumber),
+		kindOf("RoleID", objectids.ParseRoleID, objectids.RoleIDFromTestNumber),
+		kindOf("MessageID", objectids.ParseMessageID, objectids.MessageIDFromTestNumber),
+		kindOf("ParticipantID", objectids.ParseParticipantID, objectids.ParticipantIDFromTestNumber),
+		kindOf("ConfigurationID", objectids.ParseConfigurationID, objectids.ConfigurationIDFromTestNumber),
+		kindOf("ReleaseID", objectids.ParseReleaseID, objectids.ReleaseIDFromTestNumber),
+		kindOf("ListingID", objectids.ParseListingID, objectids.ListingIDFromTestNumber),
+		kindOf("BucketID", objectids.ParseBucketID, objectids.BucketIDFromTestNumber),
+		kindOf("NotificationID", objectids.ParseNotificationID, objectids.NotificationIDFromTestNumber),
+		kindOf("FolderID", objectids.ParseFolderID, objectids.FolderIDFromTestNumber),
 	}
 }
 

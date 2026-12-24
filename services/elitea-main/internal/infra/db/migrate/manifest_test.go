@@ -2019,7 +2019,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	//
 	// 434: shared/0434_notification_held_guid.sql, centry.notification_held for
 	// a project that is a GUID (ADR-0068). No table, no permission.
-	require.EqualValues(t, 434, Head(shared))
+	//
+	// 435: shared/0435_object_guid_columns.sql, a uuid column on the other
+	// object tables, seq (the internal order) on the tables read by their
+	// number, and guid and lookup_no on the tokens (ADR-0068, issue 4673).
+	// No permission.
+	require.EqualValues(t, 435, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
@@ -2452,7 +2457,10 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// chat_sync_tombstones.group_id, the number of a deleted message group, so
 	// the tombstone keeps it when entity_id becomes a uuid (ADR-0068). No
 	// permission.
-	require.EqualValues(t, 273, Head(tenant))
+	//
+	// 274: tenant/0274_object_guid_columns.sql, the same for the project
+	// tables (ADR-0068, issue 4673). No permission.
+	require.EqualValues(t, 274, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own
