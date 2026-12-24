@@ -62,7 +62,7 @@ func TestOriginalRootSourceResolverRetainsRawBeforeNestedSkills(t *testing.T) {
 	if err != nil || !bytes.Equal(target.SourceVersionDetails, rawRootVersionWithNestedSkill()) || bytes.Equal(target.SourceVersionDetails, target.VersionDetails) || !bytes.Contains(target.VersionDetails, []byte("nested_skill_registry")) {
 		t.Fatalf("source=%s runtime=%s err=%v", target.SourceVersionDetails, target.VersionDetails, err)
 	}
-	if len(store.projects) != 1 || store.projects[0] != 7 {
+	if len(store.projects) != 1 || store.projects[0] != objectids.ProjectIDFromTestNumber(7) {
 		t.Fatal("source escaped authorized project read")
 	}
 	target.SourceVersionDetails[0] = '!'
@@ -91,7 +91,7 @@ func TestOriginalRootCatalogueSourceRetainsExactAdmittedReadAndOldWrapper(t *tes
 		t.Fatal("catalogue source captured after runtime additions", err)
 	}
 	old, err := repo.resolveCatalogueApplicationVersion(t.Context(), currentCatalogueApplicationReference{applicationID: objectids.ApplicationIDFromTestNumber(31), versionID: objectids.ApplicationVersionIDFromTestNumber(41)})
-	if err != nil || !bytes.Equal(old, runtime) || len(store.projects) != 2 || store.projects[0] != 1 || store.projects[1] != 1 {
+	if err != nil || !bytes.Equal(old, runtime) || len(store.projects) != 2 || store.projects[0] != objectids.ProjectIDFromTestNumber(1) || store.projects[1] != objectids.ProjectIDFromTestNumber(1) {
 		t.Fatal("runtime-only catalogue wrapper changed")
 	}
 }

@@ -40,7 +40,7 @@ func TestNodeEventsRepositoryProjectsThroughLiveAuthorityAndReplayLog(t *testing
 	if !outcome.Inserted || outcome.Cursor != 17 || outcome.CommittedSequence != 1 || store.txCalls != 1 {
 		t.Fatalf("unexpected node event projection: %+v tx=%d", outcome, store.txCalls)
 	}
-	if agentTrace.calls != 1 || agentTrace.projectID != 42 ||
+	if agentTrace.calls != 1 || agentTrace.projectID != objectids.ProjectIDFromTestNumber(42) ||
 		string(agentTrace.frame.BrowserData) != string(frame.BrowserData) {
 		t.Fatalf("agent trace projector did not share the durable event transaction: %+v", agentTrace)
 	}
@@ -200,7 +200,7 @@ func TestNodeEventsRepositoryProjectsAgentTextInTheReplayTransaction(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !outcome.Inserted || textProjector.calls != 1 || textProjector.projectID != 42 ||
+	if !outcome.Inserted || textProjector.calls != 1 || textProjector.projectID != objectids.ProjectIDFromTestNumber(42) ||
 		string(textProjector.frame.BrowserData) != string(frame.BrowserData) {
 		t.Fatalf("agent text projection = %+v projector=%+v", outcome, textProjector)
 	}

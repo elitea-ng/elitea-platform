@@ -43,12 +43,12 @@ func stampOn(t *testing.T, deployment string, source ProjectImageModelSource, pr
 func TestAdmissionStampsTheProjectsImageModelOnARunThatHasTheTool(t *testing.T) {
 	t.Parallel()
 
-	source := &projectImageModelStub{byProject: map[objectids.ProjectID]string{7: "team-images"}}
+	source := &projectImageModelStub{byProject: map[objectids.ProjectID]string{objectids.ProjectIDFromTestNumber(7): "team-images"}}
 	stamped := stampOn(t, "", source, "7", imageInput(`["planner","image_generation"]`))
 	if got := stamped.GetImageGenerationModel(); got != "team-images" {
 		t.Fatalf("image_generation_model=%q, want team-images", got)
 	}
-	if len(source.asked) != 1 || source.asked[0] != 7 {
+	if len(source.asked) != 1 || source.asked[0] != objectids.ProjectIDFromTestNumber(7) {
 		t.Errorf("read the models of projects %v, want only project 7", source.asked)
 	}
 }
@@ -73,7 +73,7 @@ func TestAdmissionStampsNoImageModelWhereItWouldNotBeUsed(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			source := &projectImageModelStub{byProject: map[objectids.ProjectID]string{7: "team-images", 9: strings.Repeat("m", 257)}}
+			source := &projectImageModelStub{byProject: map[objectids.ProjectID]string{objectids.ProjectIDFromTestNumber(7): "team-images", objectids.ProjectIDFromTestNumber(9): strings.Repeat("m", 257)}}
 			stamped := stampOn(t, tc.deployment, source, tc.project, imageInput(tc.tools))
 			if stamped.ImageGenerationModel != nil {
 				t.Errorf("image_generation_model=%q, want none", stamped.GetImageGenerationModel())
@@ -90,7 +90,7 @@ func TestAdmissionDropsAnImageModelTheInputCarried(t *testing.T) {
 	carried := "from-elsewhere"
 	input := imageInput(`["image_generation"]`)
 	input.ImageGenerationModel = &carried
-	source := &projectImageModelStub{byProject: map[objectids.ProjectID]string{7: "team-images"}}
+	source := &projectImageModelStub{byProject: map[objectids.ProjectID]string{objectids.ProjectIDFromTestNumber(7): "team-images"}}
 	if got := stampOn(t, "", source, "7", input).GetImageGenerationModel(); got != "team-images" {
 		t.Errorf("a carried model must be replaced by the project's, got %q", got)
 	}

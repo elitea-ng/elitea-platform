@@ -147,7 +147,7 @@ VALUES ($1, 'elitea.credential-profile.governed.v1', $2, $3)`, executionID, revi
 		runCtx := securitycontext.WithRunAuthority(ctx, securitycontext.RunAuthority{MandateID: unattendedAutonomous, MandateEpoch: 3})
 		return pgx.BeginFunc(runCtx, pool, func(tx pgx.Tx) error {
 			_, err := recordSecurityContext(runCtx, tx, pgxRows(tx), executionID, securityContextFacts{
-				tenantProjectID: objectids.ProjectIDFromTestNumber(7), applicationVersionID: objectids.ApplicationVersionID(versionID), bindingVersionID: objectids.ApplicationVersionID(bindingVersionID), admittedAt: now,
+				tenantProjectID: objectids.ProjectIDFromTestNumber(7), applicationVersionID: objectids.ApplicationVersionIDFromTestNumber(uint64(versionID)), bindingVersionID: objectids.ApplicationVersionIDFromTestNumber(uint64(bindingVersionID)), admittedAt: now,
 			})
 			return err
 		})

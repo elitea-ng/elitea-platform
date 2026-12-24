@@ -405,7 +405,7 @@ func (service *CurrentApplicationStartService) resolveProjectSkillIDs(
 	if len(skills) != len(skillIDs) {
 		return nil, ErrProjectSkillUnknown
 	}
-	scope := fmt.Sprintf("project:%d", projectID)
+	scope := fmt.Sprintf("project:%s", projectID)
 	snapshots := make([]map[string]any, 0, len(skills))
 	for _, skill := range skills {
 		snapshot, err := buildCurrentProjectSkillSnapshot(scope, actorUserID, skill)
@@ -511,7 +511,7 @@ func (service *CurrentApplicationStartService) resolveSkillCatalogue(
 			seenNames[strings.ToLower(strings.TrimSpace(name))] = struct{}{}
 		}
 	}
-	scope := fmt.Sprintf("project:%d", projectID)
+	scope := fmt.Sprintf("project:%s", projectID)
 	out := make([]map[string]any, 0, min(len(visible), budget.skills))
 	totalBytes := 0
 	for _, skill := range visible {

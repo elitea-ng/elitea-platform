@@ -12,7 +12,7 @@ import (
 func TestAProjectPinTheCallerCannotReadIsSkippedNotRefused(t *testing.T) {
 	// Skill 4 is readable; skill 9 is pinned but the resolver does not find it
 	// for this caller (hidden by folder access).
-	stub := &projectSkillResolverStub{project: 1, skills: map[int64]CurrentProjectSkill{4: projectSkill(4, "Triage", "Triage steps")}}
+	stub := &projectSkillResolverStub{project: objectids.ProjectIDFromTestNumber(1), skills: map[objectids.SkillID]CurrentProjectSkill{objectids.SkillIDFromTestNumber(4): projectSkill(4, "Triage", "Triage steps")}}
 	service, admissions := adhocSkillsService(t, stub)
 	request := adhocRequestWithPicks("go")
 	request.ProjectID = objectids.ProjectIDFromTestNumber(1)

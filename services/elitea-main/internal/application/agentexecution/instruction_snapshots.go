@@ -33,7 +33,7 @@ func currentInstructionRevision(content string) string {
 func (service *CurrentApplicationToolSnapshotService) freezeCurrentInstructionSnapshots(ctx context.Context, request CurrentApplicationVersionFreezeRequest, version map[string]any) error {
 	// Never accept a stored/client snapshot as an authority for this new turn.
 	delete(version, "project_context")
-	scope := fmt.Sprintf("project:%d", request.ProjectID)
+	scope := fmt.Sprintf("project:%s", request.ProjectID)
 	skills, ok := currentAttachedSkillObjects(version["skills"])
 	if !ok {
 		return unsupportedStart("skill snapshots are not objects")
@@ -80,7 +80,7 @@ func (service *CurrentApplicationToolSnapshotService) freezeCurrentInstructionSn
 		return unsupportedStart("project context identity is invalid")
 	}
 	snapshot := &runtimev1.ProjectContextSnapshotV1{
-		Id:       fmt.Sprintf("project-context:%d:%d", request.ProjectID, source.ID),
+		Id:       fmt.Sprintf("project-context:%s:%d", request.ProjectID, source.ID),
 		Revision: currentInstructionRevision(source.Content), Scope: scope,
 		Content: source.Content, ActivationDescription: strings.Join(strings.Fields(source.ActivationDescription), " "),
 	}

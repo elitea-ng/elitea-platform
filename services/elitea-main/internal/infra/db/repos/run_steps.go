@@ -142,8 +142,8 @@ func (s *RunSteps) RunContext(ctx context.Context, executionID string, generatio
 // project (an internal toolkit) sets none. A value that is not a list of
 // strings keeps nothing: minimisation fails closed.
 func (s *RunSteps) EvidenceFields(ctx context.Context, projectID objectids.ProjectID, toolkitID string) ([]string, bool, error) {
-	id, err := strconv.ParseInt(toolkitID, 10, 32)
-	if err != nil || id <= 0 {
+	id, ok := objectids.Param[objectids.ToolkitID](toolkitID)
+	if !ok {
 		return nil, false, nil
 	}
 	project := projectID.String()
@@ -155,7 +155,7 @@ func (s *RunSteps) EvidenceFields(ctx context.Context, projectID objectids.Proje
 		return nil, false, nil
 	}
 	var raw []byte
-	err = s.pool.QueryRow(ctx, fmt.Sprintf(`SELECT settings->'evidence_fields' FROM %s.elitea_tools WHERE id = $1`, schema(project)), id).Scan(&raw)
+	err := s.pool.QueryRow(ctx, fmt.Sprintf(`SELECT settings->'evidence_fields' FROM %s.elitea_tools WHERE id = $1`, schema(project)), id).Scan(&raw)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (raw == nil || string(raw) == "null")) {
 		return nil, false, nil
 	}
@@ -1175,8 +1175,8 @@ SELECT h.updated_at < $2 AND NOT `+runHeldSQL+` AND `+exportReleasedSQL("$3", "$
 // covers keeps its content. Guarded by to_regclass
 // because repository fixtures build tenant tables without the shared schema.
 func expireConversationStepContent(ctx context.Context, tx pgx.Tx, projectID string, conversationUUID string) error {
-	project, err := strconv.ParseInt(projectID, 10, 64)
-	if err != nil || conversationUUID == "" {
+	project, ok := objectids.Param[objectids.ProjectID](projectID)
+	if !ok || conversationUUID == "" {
 		return nil
 	}
 	var present bool

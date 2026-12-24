@@ -174,7 +174,7 @@ func TestRecordCurrentMemoryUsageIsBestEffortAndNeverCalledForZero(t *testing.T)
 			t.Fatalf("recordCurrentMemoryUsage called the resolver %d times, want 1", len(stub.recordCalls))
 		}
 		call := stub.recordCalls[0]
-		if call.projectID != 42 || call.responseMessageID != "resp-id" || call.count != 3 {
+		if call.projectID != objectids.ProjectIDFromTestNumber(42) || call.responseMessageID != "resp-id" || call.count != 3 {
 			t.Errorf("recordCurrentMemoryUsage call = %+v, want {42 resp-id 3}", call)
 		}
 	})

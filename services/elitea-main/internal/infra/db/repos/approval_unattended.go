@@ -637,7 +637,7 @@ WHERE agent.execution_id = $1
   AND agent.generation = $2
   AND message_group.uuid::text = agent.client_message_id
   AND conversation.id = message_group.conversation_id
-  AND conversation.uuid::text = agent.client_stream_id`,
+  AND conversation.id::text = agent.client_stream_id`,
 		schema+".chat_message_group",
 		schema+".chat_conversations",
 	), record.ExecutionID, int64(record.Generation), approvalMessageOf(code), code); err != nil {

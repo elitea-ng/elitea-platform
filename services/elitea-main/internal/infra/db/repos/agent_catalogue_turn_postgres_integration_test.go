@@ -205,7 +205,7 @@ const (
 
 func catalogueTurnRequest(participantID int64) agentexecutionapp.CurrentApplicationStartRequest {
 	return agentexecutionapp.CurrentApplicationStartRequest{
-		ProjectID:           objectids.ProjectID(catalogueTurnProject),
+		ProjectID:           objectids.ProjectIDFromTestNumber(uint64(catalogueTurnProject)),
 		ActorUserID:         11,
 		ConversationUUID:    "10000000-0000-4000-8000-000000000031",
 		TargetParticipantID: participantID,
@@ -391,7 +391,7 @@ func TestPostgresCurrentApplicationTurnInsertAdmitsTheCatalogueParticipant(t *te
 	queries := sqlcgen.New(tx)
 
 	turn := agentexecutionapp.CurrentApplicationTurn{
-		ProjectID: objectids.ProjectID(catalogueTurnProject), ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(uint64(catalogueTurnProject)), ActorUserID: 11,
 		TargetParticipantID: catalogueTurnPublishedParticipant,
 		ApplicationID:       objectids.ApplicationIDFromTestNumber(131), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(141),
 		ConversationUUID:  "10000000-0000-4000-8000-000000000031",
@@ -418,7 +418,7 @@ func TestPostgresCurrentApplicationTurnInsertRefusesAMismatchedCatalogueVersion(
 	// which is the shape a caller could send if the two ids were taken on trust
 	// once the version join could no longer make the comparison.
 	turn := agentexecutionapp.CurrentApplicationTurn{
-		ProjectID: objectids.ProjectID(catalogueTurnProject), ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(uint64(catalogueTurnProject)), ActorUserID: 11,
 		TargetParticipantID: catalogueTurnPublishedParticipant,
 		ApplicationID:       objectids.ApplicationIDFromTestNumber(131), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(142),
 		ConversationUUID:  "10000000-0000-4000-8000-000000000031",
@@ -446,7 +446,7 @@ func TestPostgresCurrentApplicationTurnInsertStillRefusesAStrangersProject(t *te
 	queries := sqlcgen.New(tx)
 
 	turn := agentexecutionapp.CurrentApplicationTurn{
-		ProjectID: objectids.ProjectID(catalogueTurnProject), ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(uint64(catalogueTurnProject)), ActorUserID: 11,
 		TargetParticipantID: catalogueTurnStrangerParticipant,
 		ApplicationID:       objectids.ApplicationIDFromTestNumber(231), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(241),
 		ConversationUUID:  "10000000-0000-4000-8000-000000000031",

@@ -240,7 +240,7 @@ func (s *Mandates) ListMandates(ctx context.Context, filter mandate.ListFilter) 
 	rows, err := s.pool.Query(ctx, `
 SELECT `+mandateSelectColumnList+`
 FROM elitea_identity.mandates
-WHERE ($1::bigint = 0 OR tenant_project_id = $1)
+WHERE ($1::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR tenant_project_id = $1)
   AND ($2::text = '' OR agent_binding_id::text = $2)
   AND (
         $3::text = ''

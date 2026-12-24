@@ -49,7 +49,7 @@ func catalogueStore() *catalogueSkillsStub {
 	foreign.Untrusted = true
 	pinned := projectSkill(14, "Pinned", "Pinned steps")
 	return &catalogueSkillsStub{
-		skills: map[int64]CurrentProjectSkill{14: pinned},
+		skills: map[objectids.SkillID]CurrentProjectSkill{objectids.SkillIDFromTestNumber(14): pinned},
 		visible: map[int64][]CurrentProjectSkill{
 			// The caller (11) reads all four; another person (55) reads one.
 			11: {deploy, hidden, foreign, pinned},
@@ -194,7 +194,7 @@ func TestAMandatedTurnListsTheMandateHoldersSkills(t *testing.T) {
 // Decision 3, model chat: no version, so the conversation setting alone.
 func TestAModelChatGetsTheCatalogueUnderTheConversationSetting(t *testing.T) {
 	store := catalogueStore()
-	resolverStore := &projectSkillResolverStub{project: 7}
+	resolverStore := &projectSkillResolverStub{project: objectids.ProjectIDFromTestNumber(7)}
 	service, admissions := adhocSkillsService(t, resolverStore)
 	service.WithProjectSkills(store)
 	request := adhocRequestWithPicks("hello")

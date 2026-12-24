@@ -421,7 +421,7 @@ func TestPostgresRecheckMovesOnlyMatchingTargetsOncePerInterval(t *testing.T) {
 		"another commit":     {1, "owner/name", other},
 		"a malformed commit": {1, "owner/name", "abc"},
 	} {
-		if moved, err := recheck.Recheck(ctx, objectids.ProjectID(tc.project), tc.repo, tc.sha); err != nil || moved != 0 {
+		if moved, err := recheck.Recheck(ctx, objectids.ProjectIDFromTestNumber(uint64(tc.project)), tc.repo, tc.sha); err != nil || moved != 0 {
 			t.Fatalf("%s moved %d %v", name, moved, err)
 		}
 	}

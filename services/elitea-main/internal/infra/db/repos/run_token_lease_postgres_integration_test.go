@@ -78,7 +78,7 @@ WHERE execution_id = $1 AND generation = $2`, frame.Fence.ExecutionID, int64(fra
 		Generation:  decision.Lease.Fence.Generation,
 		ClaimID:     decision.Lease.ClaimID,
 		FenceToken:  append([]byte(nil), decision.Lease.Fence.Token[:]...),
-		ProjectID:   objectids.ProjectID(projectID),
+		ProjectID:   objectids.ProjectIDFromTestNumber(uint64(projectID)),
 		UserID:      actorID,
 		TokenID:     1,
 	}

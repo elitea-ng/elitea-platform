@@ -145,7 +145,7 @@ func (f editorLifecycleFixture) submitRequest(t *testing.T, c conversations.Conv
 		Identity:       executionapp.AdmissionIdentity{TenantID: "1", ResourceProjectID: "1", ProjectionProjectID: "1", ActorID: "1"},
 		IdempotencyKey: question, CapabilityID: executiondomain.AgentApplicationCapability,
 		ClientStreamID: c.UUID, ClientMessageID: response, SIOEvent: "chat_predict", Input: input,
-		CurrentTurn: &agentapp.CurrentApplicationTurn{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 1, ConversationUUID: c.UUID, TargetParticipantID: target, ApplicationID: objectids.ApplicationID(appID), ApplicationVersionID: objectids.ApplicationVersionID(versionID), QuestionID: question, QuestionItemID: item, ResponseMessageID: response, QuestionMeta: []byte(`{}`), UserInput: "fixture request"},
+		CurrentTurn: &agentapp.CurrentApplicationTurn{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 1, ConversationUUID: c.UUID, TargetParticipantID: target, ApplicationID: objectids.ApplicationIDFromTestNumber(uint64(appID)), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(uint64(versionID)), QuestionID: question, QuestionItemID: item, ResponseMessageID: response, QuestionMeta: []byte(`{}`), UserInput: "fixture request"},
 	}
 }
 
@@ -354,7 +354,7 @@ func TestEditorLifecyclePostgres(t *testing.T) {
 		c := f.create(t, f.first.ID)
 		request := f.submitRequest(t, c)
 		id, _ := strconv.ParseInt(f.second.ID, 10, 64)
-		request.CurrentTurn.ApplicationVersionID = objectids.ApplicationVersionID(id)
+		request.CurrentTurn.ApplicationVersionID = objectids.ApplicationVersionIDFromTestNumber(uint64(id))
 		request.Input.Application = []byte(fmt.Sprintf(`{"id":%s,"version_id":%s}`, f.app.ID, f.second.ID))
 		before := editorLifecycleSnapshot(t, pool)
 		_, err := editorLifecycleAdmissions(t, pool).Submit(t.Context(), request)

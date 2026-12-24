@@ -56,7 +56,7 @@ func recordContextView(ctx context.Context, tx pgx.Tx, responseMessageID string,
 		return upsertContextView(ctx, tx, responseMessageID, view, full, nil)
 	}
 
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('chat_message_context_views:' || current_schema() || ':' || $1::bigint::text, 0))`,
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('chat_message_context_views:' || current_schema() || ':' || $1::uuid::text, 0))`,
 		*conversationID); err != nil {
 		return fmt.Errorf("lock context view chain: %w", err)
 	}

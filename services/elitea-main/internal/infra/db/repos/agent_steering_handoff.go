@@ -243,7 +243,7 @@ func (r *SteeringRepository) takeServerHandOff(ctx context.Context, candidate ha
 		}
 		var capability string
 		err := tx.QueryRow(ctx, `
-SELECT conversation.uuid::text, question.sent_to_id, job.capability_id,
+SELECT conversation.id::text, question.sent_to_id, job.capability_id,
        message.handoff_question_id::text
 FROM elitea_runtime.execution_steering_messages AS message
 JOIN elitea_runtime.execution_jobs AS job

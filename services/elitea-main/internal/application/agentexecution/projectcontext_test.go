@@ -78,7 +78,7 @@ func TestResolveCurrentProjectContextTextFailsOpen(t *testing.T) {
 		if got := service.resolveCurrentProjectContextText(context.Background(), objectids.ProjectIDFromTestNumber(42)); got != "ctx" {
 			t.Errorf("resolveCurrentProjectContextText = %q", got)
 		}
-		if len(stub.projectIDs) != 1 || stub.projectIDs[0] != 42 {
+		if len(stub.projectIDs) != 1 || stub.projectIDs[0] != objectids.ProjectIDFromTestNumber(42) {
 			t.Errorf("resolver was asked for %v, want [42]", stub.projectIDs)
 		}
 	})

@@ -135,8 +135,8 @@ func TestStaticContinuationConsumerRefusesMismatchBeforeWriting(t *testing.T) {
 				name   string
 				change func(*agentexecutionapp.CurrentContinueTurn)
 			}{
-				{"other application", func(turn *agentexecutionapp.CurrentContinueTurn) { turn.ApplicationID++ }},
-				{"unrepresentable project", func(turn *agentexecutionapp.CurrentContinueTurn) { turn.ProjectID = math.MaxInt32 + 1 }},
+				{"other application", func(turn *agentexecutionapp.CurrentContinueTurn) { turn.ApplicationID = objectids.ApplicationIDFromTestNumber(999) }},
+				{"no project", func(turn *agentexecutionapp.CurrentContinueTurn) { turn.ProjectID = objectids.ProjectID{} }},
 				{"mixed HITL", func(turn *agentexecutionapp.CurrentContinueTurn) {
 					turn.HITLDecisions = []byte(`[{"interrupt_id":"other","action":"approve"}]`)
 				}},

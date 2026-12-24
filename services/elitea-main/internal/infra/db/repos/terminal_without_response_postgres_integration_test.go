@@ -237,7 +237,7 @@ var answerDeletes = map[string]func(*terminalHarness) error{
 			h.conversation).Scan(&id); err != nil {
 			return err
 		}
-		outcome, _, err := h.conversations.DeleteExpiredConversation(h.t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ConversationID(id), time.Now().Add(24*time.Hour))
+		outcome, _, err := h.conversations.DeleteExpiredConversation(h.t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ConversationIDFromTestNumber(uint64(id)), time.Now().Add(24*time.Hour))
 		if err == nil && outcome != retentionapp.Deleted {
 			err = errors.New("the sweep kept the conversation: " + string(outcome))
 		}
@@ -492,7 +492,7 @@ func TestARetentionSweepThatKeepsTheConversationKeepsItsRun(t *testing.T) {
 		h.conversation).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
-	outcome, _, err := h.conversations.DeleteExpiredConversation(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ConversationID(id), time.Now().Add(-24*time.Hour))
+	outcome, _, err := h.conversations.DeleteExpiredConversation(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ConversationIDFromTestNumber(uint64(id)), time.Now().Add(-24*time.Hour))
 	if err != nil || outcome != retentionapp.Active {
 		t.Fatalf("sweep of an active conversation = %q %v", outcome, err)
 	}

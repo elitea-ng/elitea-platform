@@ -81,7 +81,7 @@ func catalogueRunSkills(t *testing.T, pool *pgxpool.Pool, versionID int32) (runt
 		t.Fatal(err)
 	}
 	runtimeDetails, sourceDetails, err := repository.resolveCatalogueApplicationSourceAndRuntime(
-		context.Background(), currentCatalogueApplicationReference{applicationID: objectids.ApplicationIDFromInt64(int64(catalogueApplicationOf(versionID))), versionID: objectids.ApplicationVersionIDFromInt64(int64(versionID))})
+		context.Background(), currentCatalogueApplicationReference{applicationID: objectids.ApplicationIDFromTestNumber(uint64(int64(catalogueApplicationOf(versionID)))), versionID: objectids.ApplicationVersionIDFromTestNumber(uint64(int64(versionID)))})
 	if err != nil {
 		t.Fatalf("version %d: %v", versionID, err)
 	}

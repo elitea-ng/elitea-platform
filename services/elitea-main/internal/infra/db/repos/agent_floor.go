@@ -109,7 +109,7 @@ FROM %[1]s.chat_conversations AS conversation
 JOIN %[1]s.chat_participant_mapping AS mapping ON mapping.conversation_id = conversation.id
 JOIN %[1]s.chat_participants AS participant
   ON participant.id = mapping.participant_id AND participant.entity_name = 'application'
-WHERE conversation.uuid = $1::uuid
+WHERE conversation.id = $1::uuid
 ORDER BY participant.id`, schema), conversationUUID)
 	if err != nil {
 		return agentexecutionapp.ConversationFloor{}, fmt.Errorf("agent floor: read the agents: %w", err)
@@ -583,7 +583,7 @@ JOIN %[1]s.chat_participant_mapping AS mapping
   ON mapping.conversation_id = conversation.id AND mapping.participant_id = $2
 JOIN %[1]s.chat_participants AS participant
   ON participant.id = mapping.participant_id AND participant.entity_name = 'application'
-WHERE conversation.uuid = $1::uuid
+WHERE conversation.id = $1::uuid
 LIMIT 1`, schema), conversationUUID, participantID).Scan(&name)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil

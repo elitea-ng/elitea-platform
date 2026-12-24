@@ -36,8 +36,8 @@ func TestCurrentInstructionSnapshotFreezesSourceAndPreservesSkillProjection(t *t
 	require.NoError(t, err)
 	snapshot, err := currentFrozenProjectContext(version)
 	require.NoError(t, err)
-	require.Equal(t, "project-context:7:9", snapshot.Id)
-	require.Equal(t, "project:7", snapshot.Scope)
+	require.Equal(t, "project-context:00000000-0000-0000-0000-000000000007:9", snapshot.Id)
+	require.Equal(t, "project:00000000-0000-0000-0000-000000000007", snapshot.Scope)
 	require.Equal(t, reader.source.Content, snapshot.Content)
 	require.Equal(t, currentInstructionRevision(snapshot.Content), snapshot.Revision)
 	require.Equal(t, "apply when coding", snapshot.ActivationDescription)
@@ -49,9 +49,9 @@ func TestCurrentInstructionSnapshotFreezesSourceAndPreservesSkillProjection(t *t
 		var skills []map[string]any
 		require.NoError(t, json.Unmarshal(raw, &skills))
 		require.Len(t, skills, 1)
-		require.Equal(t, "skill:3:version:4", skills[0]["id"])
+		require.Equal(t, "skill:00000000-0000-0000-0000-000000000003:version:00000000-0000-0000-0000-000000000004", skills[0]["id"])
 		require.Equal(t, currentInstructionRevision("Use tests"), skills[0]["revision"])
-		require.Equal(t, "project:7", skills[0]["scope"])
+		require.Equal(t, "project:00000000-0000-0000-0000-000000000007", skills[0]["scope"])
 	}
 }
 func TestCurrentInstructionSnapshotDeliveryModesAndFailure(t *testing.T) {
@@ -86,7 +86,7 @@ func TestCurrentInstructionSnapshotDeliveryModesAndFailure(t *testing.T) {
 			require.Equal(t, tc.calls, reader.calls)
 		})
 	}
-	require.False(t, validCurrentProjectContextSnapshot(&runtimev1.ProjectContextSnapshotV1{Id: "id", Scope: "project:7", Content: "changed", Revision: currentInstructionRevision("old")}))
+	require.False(t, validCurrentProjectContextSnapshot(&runtimev1.ProjectContextSnapshotV1{Id: "id", Scope: "project:00000000-0000-0000-0000-000000000007", Content: "changed", Revision: currentInstructionRevision("old")}))
 }
 
 // #3572: Project Context reaches only the agent the person talks to. A
@@ -161,11 +161,11 @@ func (s *skillVersionTrustStub) ResolveSkillVersionTrust(_ context.Context, proj
 // taken, and an entry that names no version is left to the worker's own rule.
 func TestCurrentInstructionSnapshotStatesAttachedSkillTrust(t *testing.T) {
 	resolver := &skillVersionTrustStub{trust: map[objectids.SkillVersionID]CurrentSkillVersionTrust{
-		4:  {},
-		6:  {Foreign: true, PublisherProjectID: objectids.ProjectIDFromTestNumber(2)},
-		10: {Foreign: true, PublisherProjectID: objectids.ProjectIDFromTestNumber(2), TrustedRevisions: []string{currentInstructionRevision("Reviewed fork")}},
-		12: {Foreign: true, PublisherProjectID: objectids.ProjectIDFromTestNumber(2), TrustedRevisions: []string{currentInstructionRevision("A later edit")}},
-		14: {Foreign: true, PublisherProjectID: objectids.ProjectIDFromTestNumber(3), PublisherTrusted: true},
+		objectids.SkillVersionIDFromTestNumber(4):  {},
+		objectids.SkillVersionIDFromTestNumber(6):  {Foreign: true, PublisherProjectID: objectids.ProjectIDFromTestNumber(2)},
+		objectids.SkillVersionIDFromTestNumber(10): {Foreign: true, PublisherProjectID: objectids.ProjectIDFromTestNumber(2), TrustedRevisions: []string{currentInstructionRevision("Reviewed fork")}},
+		objectids.SkillVersionIDFromTestNumber(12): {Foreign: true, PublisherProjectID: objectids.ProjectIDFromTestNumber(2), TrustedRevisions: []string{currentInstructionRevision("A later edit")}},
+		objectids.SkillVersionIDFromTestNumber(14): {Foreign: true, PublisherProjectID: objectids.ProjectIDFromTestNumber(3), PublisherTrusted: true},
 	}}
 	service := &CurrentApplicationToolSnapshotService{projectContext: &currentProjectContextStub{}}
 	service = service.WithSkillTrust(resolver)
@@ -238,8 +238,8 @@ func (s *perProjectTrustStub) ResolveSkillVersionTrust(_ context.Context, projec
 // in the project the turn runs in. The flag does not travel on.
 func TestCurrentInstructionSnapshotJudgesSkillsPublishedWithTheAgentInThePublishersProject(t *testing.T) {
 	resolver := &perProjectTrustStub{trust: map[objectids.ProjectID]map[objectids.SkillVersionID]CurrentSkillVersionTrust{
-		7: {6: {}}, // this project has a skill version 6 of its own, and version 4 is unknown to it
-		9: {4: {}, 14: {Foreign: true, PublisherProjectID: objectids.ProjectIDFromTestNumber(3)}, 16: {Foreign: true, PublisherProjectID: objectids.ProjectIDFromTestNumber(3), PublisherTrusted: true}},
+		objectids.ProjectIDFromTestNumber(7): {objectids.SkillVersionIDFromTestNumber(6): {}}, // this project has a skill version 6 of its own, and version 4 is unknown to it
+		objectids.ProjectIDFromTestNumber(9): {objectids.SkillVersionIDFromTestNumber(4): {}, objectids.SkillVersionIDFromTestNumber(14): {Foreign: true, PublisherProjectID: objectids.ProjectIDFromTestNumber(3)}, objectids.SkillVersionIDFromTestNumber(16): {Foreign: true, PublisherProjectID: objectids.ProjectIDFromTestNumber(3), PublisherTrusted: true}},
 	}}
 	service := (&CurrentApplicationToolSnapshotService{projectContext: &currentProjectContextStub{}}).WithSkillTrust(resolver)
 	version, err := decodeCurrentApplicationVersion([]byte(`{"agent_type":"agent","skills":[

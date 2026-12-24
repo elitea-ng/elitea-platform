@@ -721,9 +721,9 @@ func nestedParallelAtStart(t *testing.T) error {
 	inner := applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromTestNumber(2), VersionID: objectids.ApplicationVersionIDFromTestNumber(2)}
 	source := compositionVersions{
 		// An agent's tool: a Parallel cannot run there (FU-249).
-		1: {Kind: applicationcomposition.KindAgent, Name: "Outer",
+		objectids.ApplicationVersionIDFromTestNumber(1): {Kind: applicationcomposition.KindAgent, Name: "Outer",
 			Attachments: []applicationcomposition.Attachment{{Alias: "inner", Identity: inner}}},
-		2: {Kind: applicationcomposition.KindPipeline, Name: "Inner", ParallelNode: "gather"},
+		objectids.ApplicationVersionIDFromTestNumber(2): {Kind: applicationcomposition.KindPipeline, Name: "Inner", ParallelNode: "gather"},
 	}
 	err := applicationcomposition.Check(context.Background(), source, applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(1)}, nil)
 	if err == nil {

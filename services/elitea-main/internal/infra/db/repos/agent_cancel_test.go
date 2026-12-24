@@ -103,7 +103,7 @@ func TestCurrentAgentCancelRepositoryProjectsRetainedSalvagedAndDeletedResponses
 			if calls := executor.rowCalls; len(calls) != 3 || !strings.Contains(calls[2].sql, "execution_interrupt_responses") {
 				t.Fatalf("stop did not close interrupt cards in its transaction: %+v", calls)
 			}
-			if projects.projectID != 2 || projects.options.AccessMode != pgx.ReadWrite ||
+			if projects.projectID != objectids.ProjectIDFromTestNumber(2) || projects.options.AccessMode != pgx.ReadWrite ||
 				executor.cancelParams.ProjectID != objectids.ProjectIDFromTestNumber(2) || executor.cancelParams.ActorUserID != 7 ||
 				executor.projectParams.ResponseMessageGroupID != 51 ||
 				executor.projectParams.QuestionMessageGroupID != 41 ||
@@ -119,7 +119,7 @@ func TestCurrentAgentCancelRepositoryProjectsRetainedSalvagedAndDeletedResponses
 				}
 			}
 			if projection.Deleted {
-				if len(discards) != 3 || discards[0].args[0] != objectids.ConversationID(9) {
+				if len(discards) != 3 || discards[0].args[0] != objectids.ConversationIDFromTestNumber(9) {
 					t.Fatalf("discard calls=%+v, want 3 in conversation 9", discards)
 				}
 			} else if len(discards) != 0 {

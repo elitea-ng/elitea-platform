@@ -38,11 +38,11 @@ func TestCatalogueRunCarriesTheSkillsOfThePublishersClone(t *testing.T) {
 		}
 	}
 	// The catalogue schema, then the publisher's: the skills are read where the frozen text is.
-	if len(store.projects) != 2 || store.projects[0] != 1 || store.projects[1] != 9 {
+	if len(store.projects) != 2 || store.projects[0] != objectids.ProjectIDFromTestNumber(1) || store.projects[1] != objectids.ProjectIDFromTestNumber(9) {
 		t.Fatalf("projects read = %v, want the catalogue (1) then the publisher's (9)", store.projects)
 	}
 	last := e.rowCalls[len(e.rowCalls)-1]
-	if len(last.args) != 3 || last.args[0] != objectids.ApplicationVersionID(77) || last.args[1] != objectids.ApplicationID(5) || last.args[2] != objectids.ProjectID(9) {
+	if len(last.args) != 3 || last.args[0] != objectids.ApplicationVersionIDFromTestNumber(77) || last.args[1] != objectids.ApplicationIDFromTestNumber(5) || last.args[2] != objectids.ProjectIDFromTestNumber(9) {
 		t.Fatalf("skills read args = %v, want clone 77 of application 5 in project 9", last.args)
 	}
 }

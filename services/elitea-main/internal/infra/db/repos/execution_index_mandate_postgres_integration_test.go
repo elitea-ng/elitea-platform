@@ -96,13 +96,13 @@ VALUES ($1, 'elitea.credential-profile.governed.v1', $2, $3)`, executionID, revi
 		t.Fatal(err)
 	}
 	if decoded.GetMandateId() != indexMandateID || decoded.GetAgentBindingId() != indexMandateBinding ||
-		decoded.GetSubjectPrincipalRef() != "" || decoded.GetApplicationId() != 3 || decoded.GetApplicationVersionId() != 4 {
+		decoded.GetSubjectPrincipalRef() != "" || decoded.GetApplicationId() != objectids.ApplicationIDFromTestNumber(3).String() || decoded.GetApplicationVersionId() != objectids.ApplicationVersionIDFromTestNumber(4).String() {
 		t.Fatalf("index context: mandate=%q binding=%q subject=%q application=%d version=%d",
 			decoded.GetMandateId(), decoded.GetAgentBindingId(), decoded.GetSubjectPrincipalRef(),
 			decoded.GetApplicationId(), decoded.GetApplicationVersionId())
 	}
 	refs := decoded.GetCredentialReferences()
-	if len(refs) != 1 || refs[0].GetToolkitId() != 21 || refs[0].GetCredentialReferenceId() != indexMandateRef ||
+	if len(refs) != 1 || refs[0].GetToolkitId() != objectids.ToolkitIDFromTestNumber(21).String() || refs[0].GetCredentialReferenceId() != indexMandateRef ||
 		!bytes.Equal(refs[0].GetToolkitDigest().GetValue(), digest[:]) {
 		t.Fatalf("index credential references: %v", refs)
 	}

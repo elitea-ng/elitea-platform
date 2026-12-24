@@ -46,7 +46,7 @@ func TestBuildCapabilityIndexBoundsAndOverflow(t *testing.T) {
 
 	overflow := make([]CapabilityEntry, MaxCapabilityIndexItems+1)
 	for i := range overflow {
-		overflow[i] = CapabilityEntry{ID: int64(i + 1), Kind: "agent", Name: fmt.Sprintf("Agent %d", i+1)}
+		overflow[i] = CapabilityEntry{ID: objectids.ObjectIDFromTestNumber(uint64(i + 1)), Kind: "agent", Name: fmt.Sprintf("Agent %d", i+1)}
 	}
 	overIdx, err := BuildCapabilityIndex(overflow)
 	if err != nil {
@@ -59,7 +59,7 @@ func TestBuildCapabilityIndexBoundsAndOverflow(t *testing.T) {
 	wide := make([]CapabilityEntry, 64)
 	for i := range wide {
 		wide[i] = CapabilityEntry{
-			ID:      int64(i + 1),
+			ID:      objectids.ObjectIDFromTestNumber(uint64(i + 1)),
 			Kind:    "agent",
 			Name:    strings.Repeat("AgentName", 15) + fmt.Sprintf("-%d", i),
 			Summary: strings.Repeat("s", 160),
@@ -84,7 +84,7 @@ func TestFilterAndRankCapabilities(t *testing.T) {
 		CapabilityEntry{ID: objectids.ObjectIDFromTestNumber(4), Kind: "pipeline", Name: "Deploy Flow", Summary: "syncs jira tickets"},
 	)
 	for i := 5; i <= 25; i++ {
-		entries = append(entries, CapabilityEntry{ID: int64(i), Kind: "agent", Name: fmt.Sprintf("other jira item %02d", i)})
+		entries = append(entries, CapabilityEntry{ID: objectids.ObjectIDFromTestNumber(uint64(i)), Kind: "agent", Name: fmt.Sprintf("other jira item %02d", i)})
 	}
 	matched, total := FilterAndRankCapabilities(entries, SearchCapabilitiesRequest{Query: "jira", Limit: 50})
 	if total < 20 || len(matched) != MaxSearchCapabilitiesLimit {

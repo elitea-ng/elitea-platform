@@ -180,8 +180,8 @@ func TestExecutionSuspensions_OutOfRangeProjectIsRefusedNotNarrowed(t *testing.T
 	repo, pool := newSuspensionRepo(t)
 	seedExecutionJob(t, pool, "susp-narrow", "index.ingest.v1", "RUNNING", "RUNNING", 1)
 	for _, target := range []safety.Target{
-		{Scope: safety.ScopeProject, ProjectID: 1<<32 + 1},
-		{Scope: safety.ScopeAgent, ProjectID: 1<<32 + 1, ApplicationID: objectids.ApplicationIDFromTestNumber(31)},
+		{Scope: safety.ScopeProject, ProjectID: objectids.ProjectIDFromTestNumber(1<<32 + 1)},
+		{Scope: safety.ScopeAgent, ProjectID: objectids.ProjectIDFromTestNumber(1<<32 + 1), ApplicationID: objectids.ApplicationIDFromTestNumber(31)},
 	} {
 		if _, err := repo.CreateSuspension(t.Context(), safety.NewSuspension{
 			Target: target, Reason: "x", ActorID: 7, Source: safety.SourceManual, ResumeRequires: safety.ResumeAnyAdmin,
@@ -196,7 +196,7 @@ func TestExecutionSuspensions_OutOfRangeProjectIsRefusedNotNarrowed(t *testing.T
 	if err != nil || len(active) != 0 {
 		t.Fatalf("active = %+v, %v", active, err)
 	}
-	if listed, err := repo.ListSuspensions(t.Context(), safety.ListFilter{ProjectID: 1<<32 + 1}); err != nil || len(listed) != 0 {
+	if listed, err := repo.ListSuspensions(t.Context(), safety.ListFilter{ProjectID: objectids.ProjectIDFromTestNumber(1<<32 + 1)}); err != nil || len(listed) != 0 {
 		t.Fatalf("list of an out-of-range project = %+v, %v", listed, err)
 	}
 }

@@ -488,7 +488,7 @@ FROM %s AS message_group
 JOIN %s AS conversation
   ON conversation.id = message_group.conversation_id
 WHERE message_group.uuid::text = $1
-  AND conversation.uuid::text = $2
+  AND conversation.id::text = $2
   AND message_group.task_id = $3
   AND message_group.meta->>'execution_generation' = $4
 FOR UPDATE OF message_group`,

@@ -50,14 +50,14 @@ func TestSteeringQueueRejectsCrossProjectCataloguePipeline(t *testing.T) {
 			int64(catalogueProjectID): catalogueExec,
 		},
 	}
-	repo, err := newSteeringRepository(store, callerExec, objectids.ProjectID(catalogueProjectID))
+	repo, err := newSteeringRepository(store, callerExec, objectids.ProjectIDFromTestNumber(uint64(catalogueProjectID)))
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	_, _, err = repo.QueueSteering(t.Context(), agentexecutionapp.SteeringQueueRequest{
 		SteeringTarget: agentexecutionapp.SteeringTarget{
-			ProjectID:         objectids.ProjectID(callerProjectID),
+			ProjectID:         objectids.ProjectIDFromTestNumber(uint64(callerProjectID)),
 			ActorUserID:       11,
 			ResponseMessageID: "40000000-0000-4000-8000-000000000901",
 		},
@@ -81,7 +81,7 @@ func TestSteeringQueueRejectsForeignNonCatalogueProjectTarget(t *testing.T) {
 	}
 	store := &steeringProjectDispatchStore{
 		byProject: map[objectids.ProjectID]*scriptedExecutor{
-			1: callerExec,
+			objectids.ProjectIDFromTestNumber(1): callerExec,
 		},
 	}
 	repo, err := newSteeringRepository(store, callerExec, objectids.ProjectIDFromTestNumber(99))
@@ -119,7 +119,7 @@ func TestSteeringEditAndRemoveAttachChildHierarchyOnEvents(t *testing.T) {
 			{values: []any{int64(42)}},
 		},
 	}
-	repo, err := newSteeringRepository(&steeringProjectDispatchStore{byProject: map[objectids.ProjectID]*scriptedExecutor{1: editExec}}, editExec, objectids.ProjectIDFromTestNumber(99))
+	repo, err := newSteeringRepository(&steeringProjectDispatchStore{byProject: map[objectids.ProjectID]*scriptedExecutor{objectids.ProjectIDFromTestNumber(1): editExec}}, editExec, objectids.ProjectIDFromTestNumber(99))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +155,7 @@ func TestSteeringEditAndRemoveAttachChildHierarchyOnEvents(t *testing.T) {
 		},
 		execTags: []pgconn.CommandTag{pgconn.NewCommandTag("UPDATE 1")},
 	}
-	removeRepo, err := newSteeringRepository(&steeringProjectDispatchStore{byProject: map[objectids.ProjectID]*scriptedExecutor{1: removeExec}}, removeExec, objectids.ProjectIDFromTestNumber(99))
+	removeRepo, err := newSteeringRepository(&steeringProjectDispatchStore{byProject: map[objectids.ProjectID]*scriptedExecutor{objectids.ProjectIDFromTestNumber(1): removeExec}}, removeExec, objectids.ProjectIDFromTestNumber(99))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -247,7 +247,7 @@ WHERE id = (SELECT conversation_id FROM chat_message_group WHERE uuid = $1::uuid
 			response).Scan(&conversationID); err != nil {
 			return err
 		}
-		return DiscardTurnSteering(t.Context(), tx, objectids.ProjectIDFromTestNumber(1), objectids.ConversationID(conversationID), response)
+		return DiscardTurnSteering(t.Context(), tx, objectids.ProjectIDFromTestNumber(1), objectids.ConversationIDFromTestNumber(uint64(conversationID)), response)
 	})
 	if err != nil {
 		t.Fatal(err)

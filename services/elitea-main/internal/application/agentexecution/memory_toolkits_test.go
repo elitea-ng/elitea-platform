@@ -80,8 +80,8 @@ func (n nestedTools) NestedApplicationTools(_ context.Context, project objectids
 func TestRunMemoryToolkitsIncludeSubAgentsRecursively(t *testing.T) {
 	t.Parallel()
 	service := (&AdmissionService{}).WithNestedMemoryToolkits(nestedTools{
-		{31, 41}: `[{"id":5,"type":"memory","settings":{}},{"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000032","application_version_id":"00000000-0000-0000-0000-000000000042"}}]`,
-		{32, 42}: `[{"id":6,"type":"memory","settings":{}},{"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}}]`,
+		{objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41)}: `[{"id":5,"type":"memory","settings":{}},{"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000032","application_version_id":"00000000-0000-0000-0000-000000000042"}}]`,
+		{objectids.ApplicationIDFromTestNumber(32), objectids.ApplicationVersionIDFromTestNumber(42)}: `[{"id":6,"type":"memory","settings":{}},{"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}}]`,
 	})
 	request := SubmitRequest{
 		Identity:     executionapp.AdmissionIdentity{ResourceProjectID: "7"},
@@ -114,7 +114,7 @@ func TestRunMemoryToolkitsIncludeSubAgentsRecursively(t *testing.T) {
 func TestRunToolkitTypesIncludeSubAgents(t *testing.T) {
 	t.Parallel()
 	service := (&AdmissionService{}).WithNestedMemoryToolkits(nestedTools{
-		{31, 41}: `[{"id":5,"type":"Jira","settings":{}},{"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}}]`,
+		{objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41)}: `[{"id":5,"type":"Jira","settings":{}},{"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}}]`,
 	})
 	request := SubmitRequest{
 		Identity:     executionapp.AdmissionIdentity{ResourceProjectID: "7"},
@@ -160,8 +160,8 @@ func (s stubHiddenMemoryToolkits) HiddenApplications(_ context.Context, _ object
 func TestRunMemoryToolkitsExcludePrincipalHiddenToolkits(t *testing.T) {
 	t.Parallel()
 	nested := nestedTools{
-		{31, 41}: `[{"id":5,"type":"memory","settings":{}},{"id":6,"type":"memory","settings":{}},{"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000032","application_version_id":"00000000-0000-0000-0000-000000000042"}}]`,
-		{32, 42}: `[{"id":7,"type":"memory","settings":{}}]`,
+		{objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41)}: `[{"id":5,"type":"memory","settings":{}},{"id":6,"type":"memory","settings":{}},{"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000032","application_version_id":"00000000-0000-0000-0000-000000000042"}}]`,
+		{objectids.ApplicationIDFromTestNumber(32), objectids.ApplicationVersionIDFromTestNumber(42)}: `[{"id":7,"type":"memory","settings":{}}]`,
 	}
 	request := SubmitRequest{
 		Identity:     executionapp.AdmissionIdentity{ResourceProjectID: "7", ActorID: "42"},

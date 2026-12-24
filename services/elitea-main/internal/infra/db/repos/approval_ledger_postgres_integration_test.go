@@ -125,7 +125,7 @@ SELECT count(*) FROM elitea_runtime.security_audit_outbox WHERE event_type = $1`
 	if events < len(rows) {
 		t.Fatalf("audit events = %d, ledger rows = %d", events, len(rows))
 	}
-	report, err := securityaudit.Verify(t.Context(), pool, securityaudit.SourceOutbox, objectids.ProjectID(projectID), 1)
+	report, err := securityaudit.Verify(t.Context(), pool, securityaudit.SourceOutbox, objectids.ProjectIDFromTestNumber(uint64(projectID)), 1)
 	if err != nil {
 		t.Fatal(err)
 	}

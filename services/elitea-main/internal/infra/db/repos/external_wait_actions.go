@@ -79,7 +79,7 @@ func validWaitSelector(selector conditionwait.Selector) bool {
 }
 
 const waitDetailSelect = `
-SELECT w.wait_id::text, w.project_id, COALESCE(w.application_id, 0), w.actor_user_id, w.conversation_uuid::text,
+SELECT w.wait_id::text, w.project_id, COALESCE(w.application_id, '00000000-0000-0000-0000-000000000000'::uuid), w.actor_user_id, w.conversation_uuid::text,
        w.root_response_id::text, w.state, w.interrupt_key IS NOT NULL, w.governed, w.toolkit_id, w.spec::text,
        w.created_at, w.wait_until, w.timeout_lowered, COALESCE(t.host, ''), COALESCE(t.sha, ''), t.last_state,
        w.last_checked_at, w.summary, COALESCE(w.resumed_by, ''), COALESCE(w.resumed_by_user_id, 0),

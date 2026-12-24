@@ -70,7 +70,7 @@ func TestCurrentAgentRegenerationResolverDistinguishesFinalizingResponse(t *test
 	if !errors.Is(err, agentexecutionapp.ErrCurrentAgentRegenerationStillFinalizing) {
 		t.Fatalf("error=%v", err)
 	}
-	if projects.projectID != 1 || projects.options.AccessMode != pgx.ReadOnly ||
+	if projects.projectID != objectids.ProjectIDFromTestNumber(1) || projects.options.AccessMode != pgx.ReadOnly ||
 		executor.params.ActorUserID != 11 || executor.params.ProjectID != 1 {
 		t.Fatalf("project=%d options=%+v params=%+v", projects.projectID, projects.options, executor.params)
 	}
@@ -214,7 +214,7 @@ func TestCurrentAgentRegenerationInAHandedOffThread(t *testing.T) {
 		if !errors.Is(err, tc.want) && (tc.want != nil || err != nil) {
 			t.Fatalf("%s: err=%v, want %v", tc.name, err, tc.want)
 		}
-		if executor.project != 7 {
+		if executor.project != objectids.ProjectIDFromTestNumber(7) {
 			t.Fatalf("%s: the fence read project %d, want the request's", tc.name, executor.project)
 		}
 	}

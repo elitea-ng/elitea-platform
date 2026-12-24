@@ -31,18 +31,18 @@ func (stub *projectSkillResolverStub) ResolveCurrentProjectSkills(_ context.Cont
 }
 
 func projectSkill(id int64, name, instructions string) CurrentProjectSkill {
-	return CurrentProjectSkill{SkillID: objectids.SkillIDFromInt64(id), BaseVersionID: objectids.SkillVersionIDFromInt64(id + 1000), Name: name, Description: name + " d", Instructions: instructions, IconMeta: json.RawMessage(`null`)}
+	return CurrentProjectSkill{SkillID: objectids.SkillIDFromTestNumber(uint64(id)), BaseVersionID: objectids.SkillVersionIDFromTestNumber(uint64(id + 1000)), Name: name, Description: name + " d", Instructions: instructions, IconMeta: json.RawMessage(`null`)}
 }
 
 func startRequestWithPicks(project int64, ids ...objectids.SkillID) CurrentApplicationStartRequest {
 	request := validCurrentApplicationStartRequest()
-	request.ProjectID = objectids.ProjectIDFromInt64(project)
+	request.ProjectID = objectids.ProjectIDFromTestNumber(uint64(project))
 	request.ProjectSkillIDs = ids
 	return request
 }
 
 func TestResolveProjectSkillsFreezesWhatTheServerReadAndNothingElse(t *testing.T) {
-	stub := &projectSkillResolverStub{project: objectids.ProjectIDFromTestNumber(7), skills: map[objectids.SkillID]CurrentProjectSkill{4: projectSkill(4, "Triage", "Triage steps")}}
+	stub := &projectSkillResolverStub{project: objectids.ProjectIDFromTestNumber(7), skills: map[objectids.SkillID]CurrentProjectSkill{objectids.SkillIDFromTestNumber(4): projectSkill(4, "Triage", "Triage steps")}}
 	service := (&CurrentApplicationStartService{}).WithProjectSkills(stub)
 
 	snapshots, err := service.resolveProjectSkills(context.Background(), startRequestWithPicks(7, objectids.SkillIDFromTestNumber(4)))
@@ -53,7 +53,7 @@ func TestResolveProjectSkillsFreezesWhatTheServerReadAndNothingElse(t *testing.T
 		t.Fatalf("snapshots = %#v", snapshots)
 	}
 	got := snapshots[0]
-	if got["id"] != "skill:4:version:1004" || got["scope"] != "project:7" ||
+	if got["id"] != "skill:00000000-0000-0000-0000-000000000004:version:00000000-0000-0000-0000-000000001004" || got["scope"] != "project:00000000-0000-0000-0000-000000000007" ||
 		got["revision"] != currentInstructionRevision("Triage steps") || got["instructions"] != "Triage steps" {
 		t.Fatalf("snapshot = %#v", got)
 	}
@@ -62,7 +62,7 @@ func TestResolveProjectSkillsFreezesWhatTheServerReadAndNothingElse(t *testing.T
 // The permission check: a skill the caller cannot read (another project's, or
 // one folder access hides) is refused as unknown, and the turn does not start.
 func TestResolveProjectSkillsRefusesASkillTheCallerCannotRead(t *testing.T) {
-	stub := &projectSkillResolverStub{project: 8, skills: map[int64]CurrentProjectSkill{4: projectSkill(4, "Triage", "Triage steps")}}
+	stub := &projectSkillResolverStub{project: objectids.ProjectIDFromTestNumber(8), skills: map[objectids.SkillID]CurrentProjectSkill{objectids.SkillIDFromTestNumber(4): projectSkill(4, "Triage", "Triage steps")}}
 	service := (&CurrentApplicationStartService{}).WithProjectSkills(stub)
 
 	if _, err := service.resolveProjectSkills(context.Background(), startRequestWithPicks(7, objectids.SkillIDFromTestNumber(4))); !errors.Is(err, ErrProjectSkillUnknown) {
@@ -76,14 +76,14 @@ func TestResolveProjectSkillsRefusesASkillTheCallerCannotRead(t *testing.T) {
 		t.Fatalf("no resolver: error = %v", err)
 	}
 	// A skill with no instructions is as good as absent.
-	blank := &projectSkillResolverStub{project: 8, skills: map[int64]CurrentProjectSkill{4: projectSkill(4, "Triage", "  ")}}
+	blank := &projectSkillResolverStub{project: objectids.ProjectIDFromTestNumber(8), skills: map[objectids.SkillID]CurrentProjectSkill{objectids.SkillIDFromTestNumber(4): projectSkill(4, "Triage", "  ")}}
 	if _, err := (&CurrentApplicationStartService{}).WithProjectSkills(blank).resolveProjectSkills(context.Background(), startRequestWithPicks(8, objectids.SkillIDFromTestNumber(4))); !errors.Is(err, ErrProjectSkillUnknown) {
 		t.Fatalf("blank skill: error = %v", err)
 	}
 }
 
 func TestResolveProjectSkillsReadsNothingWhenNothingWasPicked(t *testing.T) {
-	stub := &projectSkillResolverStub{project: 7}
+	stub := &projectSkillResolverStub{project: objectids.ProjectIDFromTestNumber(7)}
 	service := (&CurrentApplicationStartService{}).WithProjectSkills(stub)
 	snapshots, err := service.resolveProjectSkills(context.Background(), startRequestWithPicks(7))
 	if err != nil || snapshots != nil || stub.calls != 0 {
@@ -103,7 +103,7 @@ func TestResolveProjectSkillsRefusesSixPicks(t *testing.T) {
 }
 
 func TestRequestValidateRefusesMalformedProjectSkillIDs(t *testing.T) {
-	for name, ids := range map[string][]objectids.SkillID{"zero": {objectids.SkillID{}}, "negative": {-1}, "past int32": {1 << 31}, "repeat": {objectids.SkillIDFromTestNumber(3), objectids.SkillIDFromTestNumber(3)}} {
+	for name, ids := range map[string][]objectids.SkillID{"zero": {objectids.SkillID{}}, "repeat": {objectids.SkillIDFromTestNumber(3), objectids.SkillIDFromTestNumber(3)}} {
 		request := validCurrentApplicationStartRequest()
 		request.ProjectSkillIDs = ids
 		if err := request.Validate(); !errors.Is(err, ErrInvalidCurrentAgentStart) {
@@ -130,7 +130,7 @@ func frozenSnapshot(t *testing.T, ctx context.Context, skills ...CurrentProjectS
 const versionWithOneSkill = `{
 	"agent_type":"agent",
 	"instructions":"Be brief.",
-	"skills":[{"skill_id":"00000000-0000-0000-0000-000000000001","skill_version_id":"00000000-0000-0000-0000-000000000011","id":"skill:1:version:11","revision":"r","scope":"project:7","name":"Release","version_name":"base","description":"d","icon_meta":null,"instructions":"Release steps"}]
+	"skills":[{"skill_id":"00000000-0000-0000-0000-000000000001","skill_version_id":"00000000-0000-0000-0000-000000000011","id":"skill:00000000-0000-0000-0000-000000000001:version:00000000-0000-0000-0000-000000000011","revision":"r","scope":"project:00000000-0000-0000-0000-000000000007","name":"Release","version_name":"base","description":"d","icon_meta":null,"instructions":"Release steps"}]
 }`
 
 func TestProjectedProjectSkillIsInvokedButNotInTheLoadSkillCatalogue(t *testing.T) {
@@ -145,7 +145,7 @@ func TestProjectedProjectSkillIsInvokedButNotInTheLoadSkillCatalogue(t *testing.
 	}
 	invoked := decodeCurrentSkillList(t, projected.invoked)
 	if len(invoked) != 1 || invoked[0]["name"] != "Triage" || invoked[0]["instructions"] != "Triage steps" ||
-		invoked[0]["id"] != "skill:4:version:1004" || invoked[0]["scope"] != "project:7" {
+		invoked[0]["id"] != "skill:00000000-0000-0000-0000-000000000004:version:00000000-0000-0000-0000-000000001004" || invoked[0]["scope"] != "project:00000000-0000-0000-0000-000000000007" {
 		t.Fatalf("invoked = %#v", invoked)
 	}
 	if applied := decodeCurrentSkillList(t, projected.applied); len(applied) != 1 || applied[0]["name"] != "Triage" {
@@ -211,8 +211,8 @@ func TestProjectSkillNamedLikeAnotherVersionSkillIsRefused(t *testing.T) {
 	}
 	// The version's own skill picked again is that skill, not a conflict.
 	same := []map[string]any{{
-		"skill_id": "00000000-0000-0000-0000-000000000001", "skill_version_id": "00000000-0000-0000-0000-000000000011", "id": "skill:1:version:11", "name": "Release",
-		"instructions": "Release steps", "revision": "r", "scope": "project:7",
+		"skill_id": "00000000-0000-0000-0000-000000000001", "skill_version_id": "00000000-0000-0000-0000-000000000011", "id": "skill:00000000-0000-0000-0000-000000000001:version:00000000-0000-0000-0000-000000000011", "name": "Release",
+		"instructions": "Release steps", "revision": "r", "scope": "project:00000000-0000-0000-0000-000000000007",
 	}}
 	projected, err := projectCurrentApplicationSkills("hi", json.RawMessage(versionWithOneSkill), same)
 	if err != nil || len(decodeCurrentSkillList(t, projected.invoked)) != 1 {

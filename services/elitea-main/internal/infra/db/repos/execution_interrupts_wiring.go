@@ -245,7 +245,7 @@ func conversationReadersSQL(streamExpression string) string {
       JOIN chat_participants participant ON participant.id = mapping.participant_id AND participant.entity_name = 'user'
       WHERE mapping.conversation_id = conversation.id AND participant.entity_meta ->> 'id' ~ '^[1-9][0-9]{0,17}$'
     ) reader
-    WHERE conversation.uuid = CASE WHEN ` + streamExpression + ` ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    WHERE conversation.id = CASE WHEN ` + streamExpression + ` ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
                                     THEN (` + streamExpression + `)::uuid END
       AND reader.user_id > 0
     ORDER BY reader.user_id

@@ -85,7 +85,7 @@ VALUES (gen_random_uuid(), $1, $2, (now() AT TIME ZONE 'UTC') - make_interval(mi
 	freshID := seedAt(user, "Prefers dark mode in every editor.", 5)
 
 	const input = "Book a restaurant for dinner, same preference as before."
-	recall, err := repo.ResolveCurrentMemoryRecall(ctx, objectids.ProjectID(projectID), userID, input)
+	recall, err := repo.ResolveCurrentMemoryRecall(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID)), userID, input)
 	if err != nil {
 		t.Fatalf("resolve recall: %v", err)
 	}
@@ -106,7 +106,7 @@ VALUES (gen_random_uuid(), $1, $2, (now() AT TIME ZONE 'UTC') - make_interval(mi
 	// A newer user turn now exists: the same memory is no longer "after the
 	// previous turn", so it has no reservation and overlap ranks it out.
 	userMessageAt(user, 2)
-	later, err := repo.ResolveCurrentMemoryRecall(ctx, objectids.ProjectID(projectID), userID, input)
+	later, err := repo.ResolveCurrentMemoryRecall(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID)), userID, input)
 	if err != nil {
 		t.Fatalf("resolve recall after a newer turn: %v", err)
 	}
@@ -119,7 +119,7 @@ VALUES (gen_random_uuid(), $1, $2, (now() AT TIME ZONE 'UTC') - make_interval(mi
 	if _, err := pool.Exec(ctx, `UPDATE p_1.personal_memory_entries SET enabled = FALSE WHERE id = $1::bigint`, disabledID); err != nil {
 		t.Fatalf("disable memory: %v", err)
 	}
-	afterDisable, err := repo.ResolveCurrentMemoryRecall(ctx, objectids.ProjectID(projectID), userID, input)
+	afterDisable, err := repo.ResolveCurrentMemoryRecall(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID)), userID, input)
 	if err != nil {
 		t.Fatalf("resolve recall after disable: %v", err)
 	}

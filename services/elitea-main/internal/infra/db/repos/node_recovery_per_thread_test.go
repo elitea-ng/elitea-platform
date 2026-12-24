@@ -287,7 +287,7 @@ func TestNodeRecoveryFanoutChildVisitRefusesForeignActorAndForeignProject(t *tes
 				},
 			}
 			sel := app.Selector{
-				ProjectID:         objectids.ProjectID(tc.projectID),
+				ProjectID:         objectids.ProjectIDFromTestNumber(uint64(tc.projectID)),
 				ActorUserID:       tc.actorID,
 				ResponseMessageID: "10000000-0000-4000-8000-000000000043",
 				GraphThread:       childThread,
@@ -328,7 +328,7 @@ func TestNodeRecoveryFanoutChildVisitRefusesForeignActorAndForeignProject(t *tes
 			}
 			sub := app.Submission{
 				Selector: app.Selector{
-					ProjectID:         objectids.ProjectID(tc.projectID),
+					ProjectID:         objectids.ProjectIDFromTestNumber(uint64(tc.projectID)),
 					ActorUserID:       tc.actorID,
 					ResponseMessageID: "10000000-0000-4000-8000-000000000043",
 				},

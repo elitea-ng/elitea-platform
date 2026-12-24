@@ -39,7 +39,7 @@ func (l *stubDBRuleLoader) LoadFrozenRule(_ context.Context, projectID objectids
 func makeTestDBRule(projectID int64, name, dialect, mode, marker string) dbaction.FrozenRule {
 	r := dbaction.Rule{
 		ID:              10,
-		ProjectID:       objectids.ProjectIDFromInt64(projectID),
+		ProjectID:       objectids.ProjectIDFromTestNumber(uint64(projectID)),
 		Revision:        2,
 		SchemaVersion:   dbaction.RuleSchema,
 		Name:            name,

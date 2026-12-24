@@ -57,7 +57,7 @@ func TestAuditOnlyRecordsWhatEnforceWouldRefuseAndChangesNothing(t *testing.T) {
 	audit.EvaluateAuditOnly(context.Background(), request)
 	// 21 is bound and resolves; 22 is not pinned to the identity.
 	got := reasonsOf(recorder.records)
-	want := map[objectids.ToolkitID][]string{22: {"toolkit_not_bound"}}
+	want := map[objectids.ToolkitID][]string{objectids.ToolkitIDFromTestNumber(22): {"toolkit_not_bound"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("would-deny = %v, want %v", got, want)
 	}
@@ -79,7 +79,7 @@ func TestAuditOnlyRecordsEveryCredentialedToolkitOfAnUnboundVersion(t *testing.T
 	bindings.id = ""
 	audit.EvaluateAuditOnly(context.Background(), governedSubmit(t, 21, 22))
 	got := reasonsOf(recorder.records)
-	want := map[objectids.ToolkitID][]string{21: {WouldDenyBindingNotActive}, 22: {WouldDenyBindingNotActive}}
+	want := map[objectids.ToolkitID][]string{objectids.ToolkitIDFromTestNumber(21): {WouldDenyBindingNotActive}, objectids.ToolkitIDFromTestNumber(22): {WouldDenyBindingNotActive}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("would-deny = %v, want %v", got, want)
 	}
@@ -90,7 +90,7 @@ func TestAuditOnlyRecordsAChangedDefinition(t *testing.T) {
 	definitions.digest = [32]byte{0x99}
 	audit.EvaluateAuditOnly(context.Background(), governedSubmit(t, 21))
 	got := reasonsOf(recorder.records)
-	if !slices.Equal(got[21], []string{WouldDenyBindingDigestMismatch}) {
+	if !slices.Equal(got[objectids.ToolkitIDFromTestNumber(21)], []string{WouldDenyBindingDigestMismatch}) {
 		t.Fatalf("would-deny = %v, want the digest mismatch of toolkit 21", got)
 	}
 	if len(definitions.mismatches) != 0 {

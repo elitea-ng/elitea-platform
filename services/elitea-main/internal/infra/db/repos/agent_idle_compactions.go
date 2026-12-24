@@ -582,7 +582,7 @@ WHERE job.execution_id = $1 AND job.generation = $2
 SELECT COALESCE(response.meta ->> 'thread_id', '')
 FROM %[1]s.chat_message_group AS response
 JOIN %[1]s.chat_conversations AS conversation ON conversation.id = response.conversation_id
-WHERE response.uuid = $1::uuid AND conversation.uuid = $2::uuid`, schema),
+WHERE response.uuid = $1::uuid AND conversation.id = $2::uuid`, schema),
 		target.Turn.ResponseMessageID, row.conversationUUID).Scan(&threadID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return target, agentexecutionapp.IdleCompactionSkipSourceInvalid, nil

@@ -766,7 +766,7 @@ func TestCurrentApplicationContinuationAndRegenerationPreserveUntrustedSkillPack
 	versionWithAttachedSkill := json.RawMessage(`{
   "id":41,"application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Run attached skill",
   "llm_settings":{"model_name":"test","model_project_id":"00000000-0000-0000-0000-000000000007","openai_compatible":false},
-  "skills":[{"id":"skill:3:version:2","skill_id":"00000000-0000-0000-0000-000000000003","skill_version_id":"00000000-0000-0000-0000-000000000002","name":"w6b-yaml-ast-skill","description":"YAML skill","instructions":"Run parse_yaml.py","scope":"project:1"}],
+  "skills":[{"id":"skill:00000000-0000-0000-0000-000000000003:version:00000000-0000-0000-0000-000000000002","skill_id":"00000000-0000-0000-0000-000000000003","skill_version_id":"00000000-0000-0000-0000-000000000002","name":"w6b-yaml-ast-skill","description":"YAML skill","instructions":"Run parse_yaml.py","scope":"project:00000000-0000-0000-0000-000000000001"}],
   "meta":{},"tools":[]
 }`)
 	resolver := &currentApplicationResolverStub{
@@ -799,7 +799,7 @@ func TestCurrentApplicationContinuationAndRegenerationPreserveUntrustedSkillPack
 	}
 	pkgStub := &continuationSkillPackageStub{
 		metadata: map[objectids.SkillVersionID]CurrentSkillPackageMetadata{
-			2: {
+			objectids.SkillVersionIDFromTestNumber(2): {
 				SkillVersionID:     objectids.SkillVersionIDFromTestNumber(2),
 				ManifestSHA256:     manifestSHA,
 				Untrusted:          true,
@@ -847,7 +847,7 @@ func TestCurrentApplicationContinuationAndRegenerationPreserveUntrustedSkillPack
 		}
 		item := items[0]
 		if item.GetTrustState() != "untrusted" ||
-			item.GetPublisherProjectId() != 2 ||
+			item.GetPublisherProjectId() != objectids.ProjectIDFromTestNumber(2).String() ||
 			item.GetManifestSha256() != manifestSHA ||
 			len(item.GetFilesManifest()) != 1 ||
 			item.GetFilesManifest()[0].GetPath() != "scripts/parse_yaml.py" ||

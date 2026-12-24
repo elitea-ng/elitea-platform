@@ -177,7 +177,7 @@ func (r *ExternalWaitRepository) InsertWait(ctx context.Context, wait conditionw
 	refusal := ""
 	err = pgx.BeginTxFunc(ctx, r.pool, interruptWriteTx, func(tx pgx.Tx) error {
 		refusal = ""
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('elitea.external_waits:' || $1::bigint::text, 0))`,
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('elitea.external_waits:' || $1::uuid::text, 0))`,
 			wait.Run.ProjectID); err != nil {
 			return err
 		}
@@ -984,7 +984,7 @@ func derefString(value *string) string {
 	return *value
 }
 
-const targetWaitColumns = `w.wait_id::text, w.project_id, COALESCE(w.application_id, 0), w.actor_user_id, w.spec::text,
+const targetWaitColumns = `w.wait_id::text, w.project_id, COALESCE(w.application_id, '00000000-0000-0000-0000-000000000000'::uuid), w.actor_user_id, w.spec::text,
        w.created_at, w.wait_until, w.timeout_lowered, w.governed, w.toolkit_id`
 
 func targetWaitDest(wait *conditionwait.TargetWait, spec *string) []any {
