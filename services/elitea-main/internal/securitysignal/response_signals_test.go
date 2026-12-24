@@ -1,6 +1,7 @@
 package securitysignal
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"testing"
 	"time"
@@ -15,7 +16,7 @@ func TestDeriveUserRestrictedSignal(t *testing.T) {
 	cause := "6f1e0a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b"
 	at := time.Date(2026, 12, 10, 9, 30, 0, 0, time.UTC)
 	start := UserRestriction{ResponseID: 41, Phase: RestrictionStarted, Kind: RestrictionThrottleUser, Cause: "rule",
-		UserID: 9, ProjectID: 7, CauseEventID: cause, At: at}
+		UserID: 9, ProjectID: objectids.ProjectIDFromTestNumber(7), CauseEventID: cause, At: at}
 	in, ok := DeriveUserRestrictedSignal(start)
 	if !ok || in.Type != TypeUserRestricted || in.Disposition != DispositionThrottled || in.ProjectID != 7 ||
 		in.Actor != (InputActor{Type: "user", UserID: 9, Role: "subject"}) || !in.Time.Equal(at) {

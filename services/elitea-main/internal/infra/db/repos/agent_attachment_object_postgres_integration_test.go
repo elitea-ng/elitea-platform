@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/extract"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )

@@ -23,7 +23,7 @@ import (
 // backdate moves a row's sync stamp into the past. The stamp trigger rewrites
 // sync_at on every UPDATE, so the write runs with triggers off
 // (session_replication_role=replica) on one dedicated connection.
-func backdate(t *testing.T, pool *pgxpool.Pool, table string, id int64, ago time.Duration) {
+func backdate(t *testing.T, pool *pgxpool.Pool, table string, id any, ago time.Duration) {
 	t.Helper()
 	ctx := context.Background()
 	conn, err := pool.Acquire(ctx)
