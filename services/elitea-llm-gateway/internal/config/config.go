@@ -17,10 +17,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
+	"google.golang.org/grpc"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	gatewayv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/gateway/v1"
 )
 
 const (
@@ -386,6 +386,9 @@ type Config struct {
 	// value would let a caller name any project and read its rows. See
 	// DECISIONS.md ("Shared/public project scope").
 	PublicProjectID objectids.ProjectID
+	// PublicProjectNumber is an old project number that ELITEA_AI_PROJECT_ID still
+	// holds. ResolvePublicProject replaces it with what the upgrade stored.
+	PublicProjectNumber string
 
 	// RealtimeBudgetRecheck is how often a live realtime session re-asks the
 	// budget gate (LLM_REALTIME_BUDGET_RECHECK_SEC). See
@@ -482,6 +485,11 @@ func FromEnv() (Config, error) {
 	}
 	cfg := fromEnvDefaults()
 	cfg.PublicProjectID = publicProject
+	if !publicProject.Valid() {
+		if raw, _ := os.LookupEnv(publicProjectEnv); oldNumberForm.MatchString(strings.TrimSpace(raw)) {
+			cfg.PublicProjectNumber = strings.TrimSpace(raw)
+		}
+	}
 	cfg.CredentialCacheTTL = ttl
 	cfg.ExpectedReplicas = replicas
 	cfg.FirstPartyEngines = engines
@@ -502,6 +510,9 @@ func PublicProjectIDFromEnv(lookup func(string) (string, bool)) (objectids.Proje
 	if !ok || raw == "" {
 		return objectids.ProjectID{}, nil
 	}
+	if oldNumberForm.MatchString(strings.TrimSpace(raw)) {
+		return objectids.ProjectID{}, nil // an old number: ResolvePublicProject translates it with what the upgrade stored
+	}
 	id, err := objectids.ParseProjectID(raw)
 	if err != nil || !id.Valid() {
 		return objectids.ProjectID{}, fmt.Errorf("%s must be the canonical GUID of the public project "+
@@ -510,40 +521,52 @@ func PublicProjectIDFromEnv(lookup func(string) (string, bool)) (objectids.Proje
 	return id, nil
 }
 
-// RowQuerier is the part of a pool that StoredPublicProjectID needs.
-type RowQuerier interface {
-	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+var oldNumberForm = regexp.MustCompile(`^[1-9][0-9]{0,18}$`)
+
+// PublicProjectAsker is the part of elitea-main's ProviderCredentialService
+// that settles the public project. The gateway reads nothing in centry (its
+// database role has no right there), so it asks the server.
+type PublicProjectAsker interface {
+	GetPublicProject(ctx context.Context, in *gatewayv1.GetPublicProjectRequest, opts ...grpc.CallOption) (*gatewayv1.GetPublicProjectResponse, error)
 }
 
-// StoredPublicProjectID reads the public project that the upgrade to GUIDs
-// stored in the platform database (centry.platform_config, section
-// upgrade_settings, key public_project). elitea-main uses the same entry when
-// ELITEA_AI_PROJECT_ID is empty, so the two services name one project without
-// anyone copying a GUID by hand. An empty setting always meant the first
-// project, and the upgrade (or the first start of a new installation) stores
-// its GUID. ok is false when nothing usable is stored: no table, no row, or an
-// entry whose number named no project.
-func StoredPublicProjectID(ctx context.Context, q RowQuerier) (id objectids.ProjectID, ok bool, err error) {
-	var raw string
-	err = q.QueryRow(ctx, `SELECT COALESCE(value->>'guid', '') FROM centry.platform_config WHERE section = 'upgrade_settings' AND key = 'public_project'`).Scan(&raw)
+// PublicProjectResolution says how the public project was settled.
+type PublicProjectResolution struct {
+	// ID is the project, the zero id when there is none.
+	ID objectids.ProjectID
+	// Message is a plain sentence for the log, empty when there is nothing to say.
+	Message string
+}
+
+// ResolvePublicProject settles the public project the way elitea-main does,
+// because elitea-main answers: for an empty ELITEA_AI_PROJECT_ID its own public
+// project (the first project, when nothing was set), for an old number the GUID
+// that the upgrade to GUIDs stored, and an error when nothing translates it.
+// Main and the gateway never name two projects. A GUID in the environment wins
+// and needs no call.
+func ResolvePublicProject(ctx context.Context, cfg Config, asker PublicProjectAsker) (PublicProjectResolution, error) {
+	if cfg.PublicProjectID.Valid() {
+		return PublicProjectResolution{ID: cfg.PublicProjectID}, nil
+	}
+	if asker == nil {
+		return PublicProjectResolution{}, errors.New("no way to ask elitea-main for the public project")
+	}
+	response, err := asker.GetPublicProject(ctx, &gatewayv1.GetPublicProjectRequest{Value: cfg.PublicProjectNumber})
 	if err != nil {
-		var pgErr *pgconn.PgError
-		switch {
-		case errors.Is(err, pgx.ErrNoRows):
-			return objectids.ProjectID{}, false, nil
-		case errors.As(err, &pgErr) && (pgErr.Code == "42P01" || pgErr.Code == "3F000"):
-			return objectids.ProjectID{}, false, nil
-		}
-		return objectids.ProjectID{}, false, fmt.Errorf("read the stored public project: %w", err)
+		return PublicProjectResolution{}, fmt.Errorf("ask elitea-main for the public project: %w", err)
 	}
-	if raw == "" {
-		return objectids.ProjectID{}, false, nil
+	if response.GetProjectId() == "" {
+		return PublicProjectResolution{Message: response.GetNote()}, nil
 	}
-	id, err = objectids.ParseProjectID(raw)
+	id, err := objectids.ParseProjectID(response.GetProjectId())
 	if err != nil || !id.Valid() {
-		return objectids.ProjectID{}, false, fmt.Errorf("the stored public project %q is not a project GUID", raw)
+		return PublicProjectResolution{}, fmt.Errorf("elitea-main answered %q, which is no project GUID", response.GetProjectId())
 	}
-	return id, true, nil
+	message := response.GetNote()
+	if message == "" && cfg.PublicProjectNumber == "" {
+		message = publicProjectEnv + " is not set; the gateway uses the public project of elitea-main, the first project unless it is named"
+	}
+	return PublicProjectResolution{ID: id, Message: message}, nil
 }
 
 // firstPartyEnginesEnv names the trusted engine list (a named constant, so

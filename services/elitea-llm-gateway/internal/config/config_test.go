@@ -4,11 +4,15 @@ import (
 	"context"
 	"errors"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
+	gatewayv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/gateway/v1"
 )
 
 func TestFromEnvDefaults(t *testing.T) {
@@ -248,7 +252,7 @@ func TestPublicProjectID(t *testing.T) {
 		{name: "unset disables the shared scope", env: "", want: ""},
 		{name: "a GUID arms it", env: guid, want: guid},
 		{name: "the nil GUID is refused", env: "00000000-0000-0000-0000-000000000000", bad: true},
-		{name: "an old number is refused", env: "42", bad: true},
+		{name: "an old number is kept for the translation", env: "42", want: ""},
 		{name: "upper case is refused", env: "0A1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D", bad: true},
 		{name: "no dashes is refused", env: "0a1b2c3d4e5f4a6b8c7d9e0f1a2b3c4d", bad: true},
 		{name: "an injection attempt is refused", env: "1; DROP TABLE", bad: true},
@@ -288,39 +292,89 @@ func TestWorkloadIdentityEnabledIsStrict(t *testing.T) {
 	}
 }
 
-type rowStub struct {
-	guid string
-	err  error
+// askerStub answers GetPublicProject like elitea-main does for the stored
+// entries of the upgrade (see upgradesettings.PublicProjectFor, which holds the
+// same cases in TestThePublicProjectSettingGivesOneResultInBothServices).
+type askerStub struct {
+	first, sev string
+	err        error
+	asked      *[]string
 }
 
-func (r rowStub) QueryRow(context.Context, string, ...any) pgx.Row { return r }
-func (r rowStub) Scan(dest ...any) error {
-	if r.err != nil {
-		return r.err
+func (a askerStub) GetPublicProject(_ context.Context, in *gatewayv1.GetPublicProjectRequest, _ ...grpc.CallOption) (*gatewayv1.GetPublicProjectResponse, error) {
+	if a.asked != nil {
+		*a.asked = append(*a.asked, in.GetValue())
 	}
-	*(dest[0].(*string)) = r.guid
-	return nil
+	if a.err != nil {
+		return nil, a.err
+	}
+	switch in.GetValue() {
+	case "", "1":
+		return &gatewayv1.GetPublicProjectResponse{ProjectId: a.first}, nil
+	case "7":
+		return &gatewayv1.GetPublicProjectResponse{ProjectId: a.sev, Note: "translated"}, nil
+	}
+	return nil, status.Error(codes.FailedPrecondition, "no translation")
 }
 
-func TestStoredPublicProjectIDReadsWhatTheUpgradeStored(t *testing.T) {
-	const guid = "0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10"
-	id, ok, err := StoredPublicProjectID(context.Background(), rowStub{guid: guid})
-	if err != nil || !ok || id.String() != guid {
-		t.Fatalf("got %v %v %v", id, ok, err)
+// TestResolvePublicProject holds the same cases as the table test of
+// internal/upgradesettings: one value, one answer, in elitea-main and in the
+// gateway. The gateway holds no rule of its own: a GUID wins and needs no call,
+// everything else is what elitea-main answers.
+func TestResolvePublicProject(t *testing.T) {
+	const (
+		first = "0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10" // old number 1
+		sev   = "9a0c1d2e-3f40-4a51-8b62-7c8d9e0f1a2b" // old number 7
+		named = "3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01" // a GUID that a person set
+	)
+	cases := []struct {
+		name      string
+		env       string
+		want      string
+		bad       bool
+		wantAsked []string
+	}{
+		{name: "empty uses the stored default", env: "", want: first, wantAsked: []string{""}},
+		{name: "the number of the entry", env: "1", want: first, wantAsked: []string{"1"}},
+		{name: "another number in the stored numbers", env: "7", want: sev, wantAsked: []string{"7"}},
+		{name: "a number nothing translates is refused", env: "99", bad: true, wantAsked: []string{"99"}},
+		{name: "a GUID wins over the stored entry", env: named, want: named},
+		{name: "text is refused", env: "public", bad: true},
 	}
-	for name, stub := range map[string]rowStub{
-		"no row":          {err: pgx.ErrNoRows},
-		"no table":        {err: &pgconn.PgError{Code: "42P01"}},
-		"number named no": {guid: ""},
-	} {
-		if _, ok, err := StoredPublicProjectID(context.Background(), stub); ok || err != nil {
-			t.Errorf("%s: ok=%v err=%v, want unset and no error", name, ok, err)
-		}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("ELITEA_AI_PROJECT_ID", tc.env)
+			cfg, err := FromEnv()
+			var asked []string
+			var res PublicProjectResolution
+			if err == nil {
+				res, err = ResolvePublicProject(context.Background(), cfg, askerStub{first: first, sev: sev, asked: &asked})
+			}
+			if tc.bad {
+				if err == nil {
+					t.Fatalf("accepted %q", tc.env)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := ""
+			if res.ID.Valid() {
+				got = res.ID.String()
+			}
+			if got != tc.want {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+			if strings.Join(asked, ",") != strings.Join(tc.wantAsked, ",") {
+				t.Errorf("asked %v, want %v", asked, tc.wantAsked)
+			}
+		})
 	}
-	if _, _, err := StoredPublicProjectID(context.Background(), rowStub{guid: "1"}); err == nil {
-		t.Error("a stored value that is no GUID must be an error")
+	if _, err := ResolvePublicProject(context.Background(), Config{}, askerStub{err: errors.New("down")}); err == nil {
+		t.Error("an unreachable elitea-main must be an error")
 	}
-	if _, _, err := StoredPublicProjectID(context.Background(), rowStub{err: errors.New("down")}); err == nil {
-		t.Error("a database error must be an error")
+	if _, err := ResolvePublicProject(context.Background(), Config{}, nil); err == nil {
+		t.Error("no way to ask must be an error")
 	}
 }

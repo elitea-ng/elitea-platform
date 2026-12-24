@@ -136,6 +136,14 @@ func main() {
 	// every published variable was unreadable. /metrics serves an allowlist —
 	// see gatewayMetrics for why the full expvar surface stays unpublished.
 
+	// The public project, settled with elitea-main (an empty or old-number
+	// ELITEA_AI_PROJECT_ID means what the upgrade stored, which only elitea-main
+	// may read). It comes before everything that reads cfg.PublicProjectID.
+	if err := settlePublicProject(ctx, &cfg, logger); err != nil {
+		slog.Error("FATAL: refusing to start", "err", err)
+		os.Exit(1)
+	}
+
 	// Open the Postgres pool BEFORE the server: it backs the Account's row
 	// selection (BFF.6), the governance/failmode store (FIX #0), and the
 	// synthetic /llm/v1/models resolver. The pool MUST live for the entire
@@ -165,21 +173,6 @@ func main() {
 		// Defer pool.Close outside the if-block so it is ALWAYS called at
 		// process exit, whether governance is wired or not.
 		defer pool.Close()
-
-		// An empty ELITEA_AI_PROJECT_ID means the public project that the upgrade
-		// stored in the database, the same entry elitea-main uses, so both name
-		// one project with no step by hand. A GUID in the environment wins.
-		if !cfg.PublicProjectID.Valid() {
-			id, ok, err := config.StoredPublicProjectID(ctx, pool)
-			switch {
-			case err != nil:
-				logger.Warn("the stored public project could not be read; platform-shared models are unreachable until it can", "err", err)
-			case ok:
-				cfg.PublicProjectID = id
-				logger.Info("ELITEA_AI_PROJECT_ID is not set; the gateway uses the public project that the upgrade stored in the database, the same one elitea-main uses",
-					"public_project_id", id.String())
-			}
-		}
 
 		modelResolver = llmproxy.NewModelResolver(llmproxy.ModelResolverConfig{
 			DB:              llmproxy.NewModelPoolQuerier(pool),

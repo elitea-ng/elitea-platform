@@ -67,6 +67,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/grpcauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/upgradesettings"
 )
 
 // ClientsEnv lists the workload identities admitted to the service.
@@ -156,6 +157,11 @@ type Config struct {
 	Clients grpcauth.Allowlist
 	// PublicProjectID is the operator-configured public project. A valid GUID.
 	PublicProjectID objectids.ProjectID
+	// PublicProjectFor answers GetPublicProject: the public project for the
+	// value that the gateway holds in ELITEA_AI_PROJECT_ID. Nil serves the public
+	// project of this server for an empty value, a GUID as it is and refuses
+	// anything else.
+	PublicProjectFor func(ctx context.Context, value string) (objectids.ProjectID, string, error)
 	// Logger and Meter may be nil for the default logger and global meter.
 	Logger *slog.Logger
 	Meter  metric.Meter
@@ -165,13 +171,14 @@ type Config struct {
 type Server struct {
 	gatewayv1.UnimplementedProviderCredentialServiceServer
 
-	rows     RowReader
-	vaults   storage.SecretVaultLoader
-	grants   GrantVerifier
-	clients  grpcauth.Allowlist
-	public   objectids.ProjectID
-	logger   *slog.Logger
-	outcomes metric.Int64Counter
+	rows      RowReader
+	vaults    storage.SecretVaultLoader
+	grants    GrantVerifier
+	clients   grpcauth.Allowlist
+	public    objectids.ProjectID
+	publicFor func(ctx context.Context, value string) (objectids.ProjectID, string, error)
+	logger    *slog.Logger
+	outcomes  metric.Int64Counter
 }
 
 // NewServer builds the service.
@@ -201,8 +208,16 @@ func NewServer(cfg Config) (*Server, error) {
 		cfg.Logger.Warn("provider credential resolution counter not registered", "metric", metricResolutions, "error", err)
 		outcomes = nil
 	}
+	publicFor := cfg.PublicProjectFor
+	if publicFor == nil {
+		public := cfg.PublicProjectID
+		publicFor = func(_ context.Context, value string) (objectids.ProjectID, string, error) {
+			return upgradesettings.PublicProjectFor(value, public, nil, nil)
+		}
+	}
 	return &Server{
-		rows: cfg.Rows, vaults: cfg.Vaults, grants: cfg.Grants, clients: cfg.Clients,
+		publicFor: publicFor,
+		rows:      cfg.Rows, vaults: cfg.Vaults, grants: cfg.Grants, clients: cfg.Clients,
 		public: cfg.PublicProjectID, logger: cfg.Logger, outcomes: outcomes,
 	}, nil
 }
@@ -318,6 +333,30 @@ func (s *Server) ResolveGuardrailSecret(ctx context.Context, request *gatewayv1.
 		Refusal:     refusal,
 		Secret:      secret,
 	}, nil
+}
+
+// GetPublicProject implements ProviderCredentialServiceServer. It answers which
+// project is the public project for the value the gateway holds, so that the
+// gateway, which may read nothing in centry, never names another project than
+// this server. A value that names no project is a FailedPrecondition with the
+// reason in plain words.
+func (s *Server) GetPublicProject(ctx context.Context, request *gatewayv1.GetPublicProjectRequest) (*gatewayv1.GetPublicProjectResponse, error) {
+	if _, err := s.clients.Authorize(ctx); err != nil {
+		return nil, err
+	}
+	value := strings.TrimSpace(request.GetValue())
+	if len(value) > 64 {
+		return nil, status.Error(codes.InvalidArgument, "the value is not a project id")
+	}
+	id, note, err := s.publicFor(ctx, value)
+	if err != nil {
+		return nil, status.Error(codes.FailedPrecondition, err.Error())
+	}
+	response := &gatewayv1.GetPublicProjectResponse{Note: note}
+	if id.Valid() {
+		response.ProjectId = id.String()
+	}
+	return response, nil
 }
 
 func (s *Server) verifyGrant(ctx context.Context, encoded, scope string) (gatewaygrant.Claims, bool) {

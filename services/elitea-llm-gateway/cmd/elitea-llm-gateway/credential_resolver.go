@@ -3,9 +3,13 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/account"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/config"
@@ -53,6 +57,72 @@ func newCredentialResolver(cfg config.Config, logger *slog.Logger) (*account.Rem
 	logger.Info("CREDENTIAL SERVICE CLIENT ARMED: provider and guardrail secrets come from elitea-main",
 		"address", cfg.CredentialServiceAddr, "cache_ttl", cfg.CredentialCacheTTL.String())
 	return resolver, conn, nil
+}
+
+// publicProjectAttempts and publicProjectWait bound how long start-up waits for
+// elitea-main to answer which project is the public project.
+//
+// An old number needs the answer, so it waits longer. An empty setting waits
+// briefly: the gateway must open its health listener in time, and without the
+// answer it starts with no shared scope and says so.
+const (
+	publicProjectAttemptsNumber = 12
+	publicProjectAttemptsEmpty  = 3
+	publicProjectWait           = 3 * time.Second
+)
+
+// settlePublicProject asks elitea-main for the public project when
+// ELITEA_AI_PROJECT_ID is empty or an old number, and puts the answer in cfg. A
+// refusal of elitea-main (a number nothing translates) stops the start. When
+// elitea-main cannot be reached, a gateway with an old number stops (it cannot
+// know the project), and a gateway with an empty setting starts without the
+// shared scope and says so, as it did before.
+func settlePublicProject(ctx context.Context, cfg *config.Config, logger *slog.Logger) error {
+	if cfg.PublicProjectID.Valid() {
+		return nil
+	}
+	if err := requireCredentialClient(*cfg); err != nil {
+		return err
+	}
+	client, conn, err := account.DialCredentialService(account.CredentialClientConfig{
+		Address: cfg.CredentialServiceAddr, CertFile: cfg.CredentialTLSCertFile,
+		KeyFile: cfg.CredentialTLSKeyFile, CAFile: cfg.CredentialTLSCAFile,
+	})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close() }()
+	attempts := publicProjectAttemptsEmpty
+	if cfg.PublicProjectNumber != "" {
+		attempts = publicProjectAttemptsNumber
+	}
+	var last error
+	for attempt := 0; attempt < attempts; attempt++ {
+		callCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		res, err := config.ResolvePublicProject(callCtx, *cfg, client)
+		cancel()
+		if err == nil {
+			cfg.PublicProjectID = res.ID
+			if res.Message != "" {
+				logger.Info(res.Message, "public_project_id", res.ID.String())
+			}
+			return nil
+		}
+		last = err
+		if status.Code(err) == codes.FailedPrecondition || ctx.Err() != nil {
+			return fmt.Errorf("%w. Set ELITEA_AI_PROJECT_ID to the GUID of the public project, or remove it", err)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(publicProjectWait):
+		}
+	}
+	if cfg.PublicProjectNumber != "" {
+		return fmt.Errorf("%w; ELITEA_AI_PROJECT_ID holds an old number and only elitea-main can translate it", last)
+	}
+	logger.Warn("elitea-main did not answer which project is the public project; platform-shared models are unreachable until the gateway restarts", "err", last)
+	return nil
 }
 
 // retiredVaultKeyEnv is the vault master key variable the gateway read
