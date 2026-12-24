@@ -70,8 +70,15 @@ func TestThrottleScopeShapeIsValidated(t *testing.T) {
 		scope map[string]any
 		want  string
 	}{
-		{"agent ids without a project", "rate_limit", map[string]any{"agent_ids": []any{3}}, "exactly one entry"},
-		{"agent ids with two projects", "rate_limit", map[string]any{"project_ids": []any{1, 2}, "agent_ids": []any{3}}, "exactly one entry"},
+		{"agent ids without a project", "rate_limit", map[string]any{"agent_ids": []any{govAgent3.String()}}, "exactly one entry"},
+		{"agent ids with two projects", "rate_limit", map[string]any{"project_ids": []any{govProject1.String(), govProject2.String()}, "agent_ids": []any{govAgent3.String()}}, "exactly one entry"},
+		{"an agent by number", "rate_limit", map[string]any{"project_ids": []any{govProject7.String()}, "agent_ids": []any{3}}, "is not the GUID of an agent"},
+		{"an agent by old number text", "rate_limit", map[string]any{"project_ids": []any{govProject7.String()}, "agent_ids": []any{"3"}}, "is not the GUID of an agent"},
+		{"an agent in upper case", "rate_limit", map[string]any{"project_ids": []any{govProject7.String()}, "agent_ids": []any{strings.ToUpper(govAgent3.String())}}, "is not the GUID of an agent"},
+		{"an agent that is the nil GUID", "rate_limit", map[string]any{"project_ids": []any{govProject7.String()}, "agent_ids": []any{"00000000-0000-0000-0000-000000000000"}}, "is not the GUID of an agent"},
+		{"a project by number", "rate_limit", map[string]any{"project_ids": []any{7}}, "is not the GUID of a project"},
+		{"a project by number on a budget", "budget", map[string]any{"project_ids": []any{7}}, "is not the GUID of a project"},
+		{"one bad project among good ones", "rate_limit", map[string]any{"project_ids": []any{govProject7.String(), "x"}}, "is not the GUID of a project"},
 		{"a fractional id", "rate_limit", map[string]any{"user_ids": []any{1.5}}, "positive whole-number"},
 		{"a negative id", "rate_limit", map[string]any{"user_ids": []any{-1}}, "positive whole-number"},
 		{"not a list", "rate_limit", map[string]any{"user_ids": 4}, "must be a list"},
@@ -108,19 +115,19 @@ func TestThrottleIDsMustExist(t *testing.T) {
 	t.Run("an unknown agent", func(t *testing.T) {
 		q := &throttleQuerier{agents: 0}
 		rr := doJSON(NewGovernanceHandler(q), http.MethodPost, "/governance",
-			throttleBody(t, "rate_limit", map[string]any{"project_ids": []any{7}, "agent_ids": []any{3}}))
+			throttleBody(t, "rate_limit", map[string]any{"project_ids": []any{govProject7.String()}, "agent_ids": []any{govAgent3.String()}}))
 		if rr.Code != http.StatusBadRequest || !strings.Contains(rr.Body.String(), "agent that does not exist") {
 			t.Fatalf("status %d body %s", rr.Code, rr.Body.String())
 		}
-		if !strings.Contains(strings.Join(q.countSQL, " "), `"p_7".applications`) &&
-			!strings.Contains(strings.Join(q.countSQL, " "), `p_7.applications`) {
+		if !strings.Contains(strings.Join(q.countSQL, " "), `"`+govSchema7()+`".applications`) &&
+			!strings.Contains(strings.Join(q.countSQL, " "), govSchema7()+`.applications`) {
 			t.Fatalf("the agents were not looked up in project 7's schema: %v", q.countSQL)
 		}
 	})
 	t.Run("a project with no schema", func(t *testing.T) {
 		q := &throttleQuerier{agentErr: &pgconn.PgError{Code: "42P01"}}
 		rr := doJSON(NewGovernanceHandler(q), http.MethodPost, "/governance",
-			throttleBody(t, "rate_limit", map[string]any{"project_ids": []any{7}, "agent_ids": []any{3}}))
+			throttleBody(t, "rate_limit", map[string]any{"project_ids": []any{govProject7.String()}, "agent_ids": []any{govAgent3.String()}}))
 		if rr.Code != http.StatusBadRequest {
 			t.Fatalf("status %d body %s", rr.Code, rr.Body.String())
 		}
@@ -129,7 +136,7 @@ func TestThrottleIDsMustExist(t *testing.T) {
 		q := &throttleQuerier{users: 2, agents: 1}
 		q.rowResult = saved
 		rr := doJSON(NewGovernanceHandler(q), http.MethodPost, "/governance",
-			throttleBody(t, "rate_limit", map[string]any{"project_ids": []any{7}, "agent_ids": []any{3}, "user_ids": []any{4, 5, 4}}))
+			throttleBody(t, "rate_limit", map[string]any{"project_ids": []any{govProject7.String()}, "agent_ids": []any{govAgent3.String()}, "user_ids": []any{4, 5, 4}}))
 		if rr.Code != http.StatusOK {
 			t.Fatalf("status %d body %s", rr.Code, rr.Body.String())
 		}
@@ -168,9 +175,9 @@ func TestTopLevelThrottleKeysAreValidated(t *testing.T) {
 		want string
 	}{
 		{"top-level agent ids without a project", "rate_limit",
-			map[string]any{"agent_ids": []any{3}}, "exactly one entry"},
+			map[string]any{"agent_ids": []any{govAgent3.String()}}, "exactly one entry"},
 		{"top-level agent ids beside an empty scope", "rate_limit",
-			map[string]any{"scope": map[string]any{}, "agent_ids": []any{3}}, "exactly one entry"},
+			map[string]any{"scope": map[string]any{}, "agent_ids": []any{govAgent3.String()}}, "exactly one entry"},
 		{"a top-level fractional user id", "rate_limit",
 			map[string]any{"user_ids": []any{1.5}}, "positive whole-number"},
 		{"top-level user ids on a budget", "budget",
@@ -199,11 +206,11 @@ func TestTopLevelThrottleKeysAreValidated(t *testing.T) {
 	t.Run("a top-level agent of the top-level project is looked up there", func(t *testing.T) {
 		q := &throttleQuerier{agents: 0}
 		rr := doJSON(NewGovernanceHandler(q), http.MethodPost, "/governance",
-			flatThrottleBody(t, "rate_limit", map[string]any{"project_ids": []any{7}, "agent_ids": []any{3}}))
+			flatThrottleBody(t, "rate_limit", map[string]any{"project_ids": []any{govProject7.String()}, "agent_ids": []any{govAgent3.String()}}))
 		if rr.Code != http.StatusBadRequest || !strings.Contains(rr.Body.String(), "agent that does not exist") {
 			t.Fatalf("status %d body %s", rr.Code, rr.Body.String())
 		}
-		if !strings.Contains(strings.Join(q.countSQL, " "), "p_7") {
+		if !strings.Contains(strings.Join(q.countSQL, " "), govSchema7()) {
 			t.Fatalf("the agents were not looked up in project 7's schema: %v", q.countSQL)
 		}
 	})
@@ -214,7 +221,7 @@ func TestTopLevelThrottleKeysAreValidated(t *testing.T) {
 		rr := doJSON(NewGovernanceHandler(q), http.MethodPost, "/governance",
 			flatThrottleBody(t, "rate_limit", map[string]any{
 				"scope":     map[string]any{"user_ids": []any{4}},
-				"agent_ids": []any{3},
+				"agent_ids": []any{govAgent3.String()},
 			}))
 		if rr.Code == http.StatusBadRequest && strings.Contains(rr.Body.String(), "agent_ids") {
 			t.Fatalf("a top-level key the gateway ignores was refused: %s", rr.Body.String())

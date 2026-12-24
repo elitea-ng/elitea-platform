@@ -15,14 +15,14 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-type modelChanges struct{ owners []int64 }
+type modelChanges struct{ owners []objectids.ProjectID }
 
 func (*modelChanges) RowChanged(context.Context, objectids.ProjectID, string) {}
 
 func (*modelChanges) VaultChanged(context.Context, objectids.ProjectID) {}
 
 func (m *modelChanges) ModelsChanged(_ context.Context, owner objectids.ProjectID) {
-	m.owners = append(m.owners, owner.Int64())
+	m.owners = append(m.owners, owner)
 }
 
 func TestGovernanceWritesAnnounceAModelsChange(t *testing.T) {
@@ -46,20 +46,23 @@ func TestGovernanceWritesAnnounceAModelsChange(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			changes := &modelChanges{}
-			h := NewGovernanceHandler(tc.q, WithGovernanceCredentialChanges(changes, 5))
+			h := NewGovernanceHandler(tc.q, WithGovernanceCredentialChanges(changes, objectids.ProjectIDFromTestNumber(5)))
 			if rr := doJSON(h, tc.method, tc.target, tc.body); rr.Code != tc.status {
 				t.Fatalf("status = %d, want %d; body=%s", rr.Code, tc.status, rr.Body.String())
 			}
-			if len(changes.owners) != tc.announced || (tc.announced == 1 && changes.owners[0] != 5) {
+			if len(changes.owners) != tc.announced || (tc.announced == 1 && changes.owners[0] != objectids.ProjectIDFromTestNumber(5)) {
 				t.Fatalf("announced %v, want %d models change(s) of project 5", changes.owners, tc.announced)
 			}
 		})
 	}
-	// No public project id names project 1.
+	// A deployment with no public project has no owner to name: a committed write
+	// announces nothing, and still succeeds.
 	changes := &modelChanges{}
-	h := NewGovernanceHandler(&fakeQuerier{execTag: pgconn.NewCommandTag("DELETE 1")}, WithGovernanceCredentialChanges(changes, 0))
-	doJSON(h, http.MethodDelete, "/governance/id1", "")
-	if len(changes.owners) != 1 || changes.owners[0] != 1 {
-		t.Fatalf("announced %v, want project 1", changes.owners)
+	h := NewGovernanceHandler(&fakeQuerier{execTag: pgconn.NewCommandTag("DELETE 1")}, WithGovernanceCredentialChanges(changes, objectids.ProjectID{}))
+	if rr := doJSON(h, http.MethodDelete, "/governance/id1", ""); rr.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204", rr.Code)
+	}
+	if len(changes.owners) != 0 {
+		t.Fatalf("announced %v, want nothing", changes.owners)
 	}
 }
