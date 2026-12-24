@@ -201,7 +201,7 @@ function mockListing(
     ),
     http.post('/api/v2/elitea_core/conversations/prompt_lib/:projectId', async ({ request }) => {
       createBodies.push(await request.json());
-      return HttpResponse.json({ id: '55', name: LISTING.name }, { status: 201 });
+      return HttpResponse.json({ id: '00000055-0000-4000-8001-000000000000', name: LISTING.name }, { status: 201 });
     }),
     http.post('/api/v2/elitea_core/participants/prompt_lib/:projectId/:conversationId', async ({ request }) => {
       participantBodies.push(await request.json());
@@ -266,7 +266,7 @@ function mount(path: string) {
     ]),
     history: createMemoryHistory({ initialEntries: [path] }),
     // The project the conversation starts in.
-    context: { auth: { getSelectedProjectId: () => '5' } },
+    context: { auth: { getSelectedProjectId: () => '00000005-0000-4000-8001-000000000000' } },
   } as never);
   renderWithTheme(<RouterProvider router={router} />);
   return router;
@@ -322,7 +322,7 @@ describe('MarketplaceListing', () => {
     const user = userEvent.setup();
 
     await user.click(await screen.findByTestId('marketplace-try-in-chat'));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/5/chat/55'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/00000005-0000-4000-8001-000000000000/chat/00000055-0000-4000-8001-000000000000'));
     expect(createBodies).toEqual([{ name: 'Release Notes Writer', participants: [] }]);
     expect(participantBodies).toEqual([
       [
@@ -581,12 +581,12 @@ describe('a skill listing', () => {
     server.use(
       http.get('/api/v2/elitea_core/public_skill/prompt_lib/00000041-0000-4000-8001-000000000000', () =>
         HttpResponse.json({
-          id: 41,
+          id: '00000041-0000-4000-8001-000000000000',
           name: 'PR Reviewer',
           description: 'Reviews pull requests',
           versions: [],
           version_details: {
-            id: 6,
+            id: '00000006-0000-4000-8001-000000000000',
             name: 'v1.1',
             status: 'published',
             instructions: 'Check the diff.',
@@ -617,7 +617,7 @@ describe('a skill listing', () => {
         return HttpResponse.json({ ok: true });
       }),
       http.get('/api/v2/elitea_core/public_skill/prompt_lib/00000041-0000-4000-8001-000000000000', () =>
-        HttpResponse.json({ id: 41, name: 'PR Reviewer', description: 'd', versions: [], version_details: null }),
+        HttpResponse.json({ id: '00000041-0000-4000-8001-000000000000', name: 'PR Reviewer', description: 'd', versions: [], version_details: null }),
       ),
     );
     mockListing(
@@ -645,7 +645,7 @@ describe('a skill listing', () => {
     await waitFor(() => expect(heart).toHaveAttribute('aria-pressed', 'true'));
     expect(within(heart).getByTestId('marketplace-like-count')).toHaveTextContent('4');
     expect(liked).toHaveLength(1);
-    expect(liked[0]).toMatch(/\/skill\/41$/);
+    expect(liked[0]).toMatch(/\/skill\/00000041-0000-4000-8001-000000000000$/);
   });
 });
 
@@ -676,7 +676,7 @@ describe('Try on a skill listing (skills epic 2169)', () => {
       ),
       http.post('/api/v2/elitea_core/conversations/prompt_lib/:projectId', async ({ request }) => {
         calls.push({ url: new URL(request.url).pathname, body: await request.json() });
-        return HttpResponse.json({ id: 55 }, { status: 201 });
+        return HttpResponse.json({ id: '00000055-0000-4000-8001-000000000000' }, { status: 201 });
       }),
       http.post('/api/v2/elitea_core/conversation_skills/prompt_lib/:projectId/:conversationId', async ({ request }) => {
         calls.push({ url: new URL(request.url).pathname, body: await request.json() });
@@ -687,7 +687,7 @@ describe('Try on a skill listing (skills epic 2169)', () => {
         return HttpResponse.json({});
       }),
       http.get('/api/v2/elitea_core/public_skill/prompt_lib/00000041-0000-4000-8001-000000000000', () =>
-        HttpResponse.json({ id: 41, name: 'PR Reviewer', description: 'd', versions: [], version_details: null }),
+        HttpResponse.json({ id: '00000041-0000-4000-8001-000000000000', name: 'PR Reviewer', description: 'd', versions: [], version_details: null }),
       ),
     );
     mount('/marketplace/skills/7');
@@ -700,7 +700,7 @@ describe('Try on a skill listing (skills epic 2169)', () => {
       participants: [{ entity_name: 'dummy', entity_meta: {}, entity_settings: { llm_settings: { model_name: 'gpt-main', model_project_id: '00000001-0000-4000-8001-000000000000' } } }],
       meta: { origin: 'skill_try' },
     });
-    expect(calls[1]?.url).toMatch(/conversation_skills\/prompt_lib\/[^/]+\/55$/);
+    expect(calls[1]?.url).toMatch(/conversation_skills\/prompt_lib\/[^/]+\/00000055-0000-4000-8001-000000000000$/);
     expect(calls[1]?.body).toEqual({ listing_id: 7, listing_version_id: 6 });
     expect(calls.some((call) => call.url === 'attach')).toBe(false);
   });
@@ -740,7 +740,7 @@ describe('Try on a skill listing when the project has no model (issue 3360)', ()
         return HttpResponse.json({ id: 57 }, { status: 201 });
       }),
       http.get('/api/v2/elitea_core/public_skill/prompt_lib/00000041-0000-4000-8001-000000000000', () =>
-        HttpResponse.json({ id: 41, name: 'PR Reviewer', description: 'd', versions: [], version_details: null }),
+        HttpResponse.json({ id: '00000041-0000-4000-8001-000000000000', name: 'PR Reviewer', description: 'd', versions: [], version_details: null }),
       ),
     );
     mount('/marketplace/skills/7');
@@ -781,7 +781,7 @@ describe('Use in a chat and Add to a conversation on a skill listing (A1.4)', ()
         return HttpResponse.json({ results: [], skill_id: '00000904-0000-4000-8001-000000000000', skill_version_id: 905 });
       }),
       http.get('/api/v2/elitea_core/public_skill/prompt_lib/00000041-0000-4000-8001-000000000000', () =>
-        HttpResponse.json({ id: 41, name: 'PR Reviewer', description: 'd', versions: [], version_details: null }),
+        HttpResponse.json({ id: '00000041-0000-4000-8001-000000000000', name: 'PR Reviewer', description: 'd', versions: [], version_details: null }),
       ),
     );
     return { calls };
@@ -822,7 +822,7 @@ describe('Use in a chat and Add to a conversation on a skill listing (A1.4)', ()
     await pickConversation('Release chat', 'Add');
 
     await waitFor(() => expect(calls).toHaveLength(2));
-    expect(calls[0]).toEqual({ url: 'attach', body: { public_skill_id: '00000041-0000-4000-8001-000000000000', public_version_id: 6, fork_only: true } });
+    expect(calls[0]).toEqual({ url: 'attach', body: { public_skill_id: '00000041-0000-4000-8001-000000000000', public_version_id: '6', fork_only: true } });
     expect(calls[1]).toEqual({ url: 'pin:31', body: { skill_id: '00000904-0000-4000-8001-000000000000' } });
   });
 
@@ -838,7 +838,7 @@ describe('Use in a chat and Add to a conversation on a skill listing (A1.4)', ()
 
     await waitFor(() => expect(hostPin).toHaveBeenCalledWith('00000904-0000-4000-8001-000000000000'));
     // Forked (the fork-only Add), and the server's own pin was not written.
-    expect(calls).toEqual([{ url: 'attach', body: { public_skill_id: '00000041-0000-4000-8001-000000000000', public_version_id: 6, fork_only: true } }]);
+    expect(calls).toEqual([{ url: 'attach', body: { public_skill_id: '00000041-0000-4000-8001-000000000000', public_version_id: '6', fork_only: true } }]);
   });
 
   it('on a local thread, says why the host refused the pin', async () => {
@@ -920,7 +920,7 @@ describe('Try on a skill listing that was yanked meanwhile', () => {
         return new HttpResponse(null, { status: 204 });
       }),
       http.get('/api/v2/elitea_core/public_skill/prompt_lib/00000041-0000-4000-8001-000000000000', () =>
-        HttpResponse.json({ id: 41, name: 'PR Reviewer', description: 'd', versions: [], version_details: null }),
+        HttpResponse.json({ id: '00000041-0000-4000-8001-000000000000', name: 'PR Reviewer', description: 'd', versions: [], version_details: null }),
       ),
     );
     mount('/marketplace/skills/7');
