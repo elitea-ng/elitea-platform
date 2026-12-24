@@ -73,8 +73,8 @@ jobs:
         with:
           node-version: "26"
           package-manager-cache: false
-      - name: Unit tests of scripts/ci/guid-upgrade-lib.mjs
-        run: node --test scripts/ci/guid-upgrade-lib.test.mjs
+      - name: Unit tests of scripts/ci/guid-upgrade-lib.mjs and guid-upgrade-content.mjs
+        run: node --test scripts/ci/guid-upgrade-lib.test.mjs scripts/ci/guid-upgrade-content.test.mjs
       # A pull request runs the three cases from 8.1.0, the plain upgrade from
       # 8.0.0 and one compose leg; the schedule and a dispatch add the nightly
       # of 8.2 and the compose leg from 8.0.0 (matrix() in the lib).
