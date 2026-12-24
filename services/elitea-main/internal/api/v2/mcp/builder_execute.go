@@ -484,7 +484,7 @@ func (h *Handler) executeBuilderFind(r *http.Request, projectID objectids.Projec
 		if claims, ok := InternalOBOClaimsFromContext(ctx); ok {
 			sessionID = claims.Ctx
 		} else {
-			sessionID = fmt.Sprintf("user:%d:proj:%d", actorID, projectID)
+			sessionID = fmt.Sprintf("user:%d:proj:%s", actorID, projectID)
 		}
 	}
 	if h.builderSessions.markSeenOnce(sessionID) {

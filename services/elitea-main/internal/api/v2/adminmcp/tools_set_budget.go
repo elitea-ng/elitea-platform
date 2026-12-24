@@ -529,9 +529,9 @@ func (d BudgetDeps) budgetStep(ctx context.Context, in budgetInput) (*plans.Step
 	if err != nil {
 		return nil, nil, "", &ArgumentError{Argument: "monthly_limit"}
 	}
-	kind, entry, target := KindBudgetProject, SetBudgetDecl.entry(projectBudgetRoute), fmt.Sprintf("project %d", projectID)
+	kind, entry, target := KindBudgetProject, SetBudgetDecl.entry(projectBudgetRoute), fmt.Sprintf("project %s", projectID)
 	if member {
-		kind, entry, target = KindBudgetMember, SetBudgetDecl.entry(memberBudgetRoute), fmt.Sprintf("member %d of project %d", *in.UserID, projectID)
+		kind, entry, target = KindBudgetMember, SetBudgetDecl.entry(memberBudgetRoute), fmt.Sprintf("member %d of project %s", *in.UserID, projectID)
 	}
 	sentence := fmt.Sprintf("Set %s of %s.", strings.Join(changed, ", "), target)
 	step, err := SetBudgetDecl.Spec(kind, entry, jsonOf(params), sentence)

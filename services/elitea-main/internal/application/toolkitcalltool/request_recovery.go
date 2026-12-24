@@ -45,7 +45,7 @@ func (s *RunService) resolveResultRequest(ctx context.Context, request ResultReq
 	if !ok {
 		return ResultRequest{}, fmt.Errorf("tool run request lookup unavailable")
 	}
-	scope := fmt.Sprintf("%d/%d/%d", request.ProjectID, request.ProjectID, request.ActorUserID)
+	scope := fmt.Sprintf("%s/%s/%d", request.ProjectID, request.ProjectID, request.ActorUserID)
 	key := recoverableRequestKey(request.ProjectID, request.ActorUserID, request.ToolkitID, request.RequestKey)
 	executionID, err := reader.FindToolkitCallToolExecution(ctx, scope, key)
 	if err != nil {

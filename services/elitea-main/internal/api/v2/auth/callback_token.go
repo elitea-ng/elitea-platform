@@ -120,7 +120,7 @@ func (m *CallbackTokenMinter) Mint(
 	if err != nil {
 		if errors.Is(err, errTokenProjectForbidden) || errors.Is(err, errTokenForbidden) {
 			return CallbackToken{}, fmt.Errorf(
-				"%w: user %d may not act in project %d", ErrCallbackTokenRefused, ownerID, projectID)
+				"%w: user %d may not act in project %s", ErrCallbackTokenRefused, ownerID, projectID)
 		}
 		return CallbackToken{}, fmt.Errorf("mint callback token: %w", err)
 	}

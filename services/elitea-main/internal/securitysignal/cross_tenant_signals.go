@@ -212,7 +212,7 @@ func (r *candidateRepeats) admit(in Input) bool {
 	if c == nil || r == nil {
 		return true
 	}
-	key := fmt.Sprintf("%d|%d|%d|%s|%v", c.check, c.userID, c.pathProj, c.key, in.Labels)
+	key := fmt.Sprintf("%d|%d|%s|%s|%v", c.check, c.userID, c.pathProj, c.key, in.Labels)
 	now := r.now()
 	r.mu.Lock()
 	defer r.mu.Unlock()

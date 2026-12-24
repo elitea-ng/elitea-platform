@@ -656,7 +656,7 @@ func (h *Handler) TokenCreate(w http.ResponseWriter, r *http.Request) {
 			http.StatusForbidden,
 			"permission_error",
 			"project_forbidden",
-			fmt.Sprintf("token owner is not a member of project %d", *projectID),
+			fmt.Sprintf("token owner is not a member of project %s", projectID),
 		)
 		return
 	}
