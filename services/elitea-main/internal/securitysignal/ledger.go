@@ -701,7 +701,8 @@ func (a *Appender) rotate(ctx context.Context, tx pgx.Tx, partition string, epoc
 		return Row{}, false, err
 	}
 	hash := securityaudit.ChainHash(securityaudit.ZeroHash, canonical)
-	projectID, _ := strconv.ParseInt(partition, 10, 64)
+	// The platform partition is "0": the nil GUID.
+	projectID, _ := objectids.ParseProjectID(partition)
 	row := Row{
 		Partition: partition, Epoch: next, PartitionSeq: 1, EventID: eventID,
 		Canonical: canonical, PrevHash: securityaudit.ZeroHash, Hash: hash,

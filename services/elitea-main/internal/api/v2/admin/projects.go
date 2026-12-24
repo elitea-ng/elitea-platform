@@ -63,6 +63,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 	"github.com/go-chi/chi/v5"
 )
@@ -386,9 +387,10 @@ func (h *Handler) ProjectSuspend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	projectID, err := strconv.Atoi(chi.URLParam(r, "projectID"))
-	if err != nil || projectID <= 0 {
-		apierr.WriteStatus(w, http.StatusBadRequest, "invalid project id")
+	// A malformed id answers like an unknown project (ADR-0068).
+	projectID, err := objectids.ParseProjectID(chi.URLParam(r, "projectID"))
+	if err != nil || !projectID.Valid() {
+		apierr.WriteStatus(w, http.StatusNotFound, "project not found")
 		return
 	}
 
