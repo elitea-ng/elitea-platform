@@ -246,7 +246,7 @@ VALUES ($1, $2, 'review', 5, $3, 'person', 12, $4)`, j.listingN, j.v2, hostile, 
 	if got := j.status(j.call(j.run, storage.MarketplaceToolListing, map[string]any{"listing_id": 987654})); got != agentworkforce.OutcomeUnknownListing {
 		t.Errorf("an unknown listing = %q", got)
 	}
-	if got := j.call(j.run, storage.MarketplaceToolListing, map[string]any{"listing_id": j.listingN, "version": 987654}); j.status(got) != agentworkforce.OutcomeUnknownListing {
+	if got := j.call(j.run, storage.MarketplaceToolListing, map[string]any{"listing_id": j.listingN, "version": objectids.ApplicationVersionIDFromTestNumber(987654).String()}); j.status(got) != agentworkforce.OutcomeUnknownListing {
 		t.Errorf("a version the listing does not have = %v: that is not an empty feedback", got)
 	}
 	if raw, _ := json.Marshal(read); strings.Contains(string(raw), `\u003c`) {
