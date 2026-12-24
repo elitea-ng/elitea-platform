@@ -851,7 +851,10 @@ mod tests {
         assert_eq!(line["execution_id"], "exec-7");
         assert_eq!(line["support_ref"], "exec-7");
         assert_eq!(line["tenant_id"], "tenant-1");
-        assert_eq!(line["resource_project_id"], "2");
+        assert_eq!(
+            line["resource_project_id"],
+            "00000000-0000-0000-0000-000000000002"
+        );
         assert_eq!(line["command_id"], "cmd-9");
         assert_eq!(line["generation"], 4);
         let time = line["time"].as_str().expect("time");

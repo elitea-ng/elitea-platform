@@ -775,7 +775,7 @@ async fn the_bound_is_read_through_an_index_condition_on_one_thread() {
         &mut connection,
         &ledger,
         "EXPLAIN SELECT checkpoint_id FROM elitea_runtime.agent_graph_checkpoints \
-         WHERE tenant_id = 'tenant-1' AND resource_project_id = 1 AND projection_project_id = 1 \
+         WHERE tenant_id = 'tenant-1' AND resource_project_id = '00000000-0000-0000-0000-000000000001' AND projection_project_id = '00000000-0000-0000-0000-000000000001' \
            AND capability_id = 'agent.execute.application.v1' \
            AND checkpoint_family = 'adk-graph.2.0.0.v1' \
            AND definition_digest = decode(repeat('41', 32), 'hex') \
@@ -798,7 +798,7 @@ async fn the_bound_is_read_through_an_index_condition_on_one_thread() {
         &mut connection,
         &ledger,
         "EXPLAIN SELECT count(*) FROM elitea_runtime.agent_graph_checkpoint_writers \
-         WHERE tenant_id = 'tenant-1' AND resource_project_id = 1 AND projection_project_id = 1 \
+         WHERE tenant_id = 'tenant-1' AND resource_project_id = '00000000-0000-0000-0000-000000000001' AND projection_project_id = '00000000-0000-0000-0000-000000000001' \
            AND capability_id = 'agent.execute.application.v1' \
            AND checkpoint_family = 'adk-graph.2.0.0.v1' \
            AND definition_digest = decode(repeat('41', 32), 'hex') \

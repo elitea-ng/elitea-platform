@@ -659,7 +659,7 @@ mod shared_tests {
     async fn standalone_discovery_reuses_native_selection_without_provider_execution() {
         let request = DirectToolkitRequest::parse_discovery(
             "openapi",
-            "19",
+            "00000000-0000-0000-0000-000000000019",
             &settings(),
             br#"{"toolkit_security":{}}"#,
         )

@@ -195,7 +195,7 @@ fn nested_sensitive_causes_never_enter_the_owned_failure_event() {
     assert!(output.contains("content_staging"));
     assert!(output.contains("WARN"));
     assert!(output.contains("1111111111111111111111111111111111111111111111111111111111111111"));
-    assert!(output.contains("project_id=7"));
+    assert!(output.contains(&format!("project_id={}", ProjectId::from_test_number(7))));
     assert!(output.contains("compilation_export_lease_epoch=3"));
     assert!(output.contains("duration_ms=35"));
 }

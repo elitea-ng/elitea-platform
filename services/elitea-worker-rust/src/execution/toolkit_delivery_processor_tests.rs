@@ -59,6 +59,8 @@ use crate::transport::{
 };
 
 const NOW: i64 = 1_700_000_000_000;
+/// The project of the claim: a project is named by a GUID.
+const PROJECT: &str = "00000000-0000-0000-0000-000000000007";
 
 fn vector(name: &str) -> Vec<u8> {
     let (_, hex) = include_str!("../../tests/fixtures/agent_control_vectors.txt")
@@ -165,6 +167,13 @@ fn call_command(tool: &str, inputs: &CallInputs) -> (Vec<u8>, ClaimCommandRespon
     receipt.input_bundle_ref = Some(reference.clone());
     receipt.claim_started_at_unix_micros = NOW * 1_000;
     receipt.lease_expires_at_unix_millis = NOW + 600_000;
+    // The vectors name project "7"; a project is a GUID now, and the runtime
+    // context is only redeemed for one.
+    command.resource_project_id = PROJECT.to_owned();
+    command.projection_project_id = PROJECT.to_owned();
+    let identity = receipt.identity.as_mut().expect("identity");
+    identity.resource_project_id = PROJECT.to_owned();
+    identity.projection_project_id = PROJECT.to_owned();
     signed.worker_command_bytes = command.encode_to_vec();
     signed.worker_command_digest = Some(sha256(&signed.worker_command_bytes));
     signed.signature = hmac::sign(
@@ -391,7 +400,7 @@ impl CommandRetirementClient for CallBus {
 struct ArtifactRoutes {
     /// The claim's resource project: Main answers inside it, and the worker
     /// refuses an answer about any other.
-    project_id: u64,
+    project_id: String,
     paths: Mutex<Vec<String>>,
     claim_headers: Mutex<Vec<bool>>,
 }
@@ -501,12 +510,7 @@ async fn run_call(tool: &str, arguments: &Value) -> CallRun {
         .receipt
         .as_ref()
         .and_then(|receipt| receipt.identity.as_ref())
-        .map(|identity| {
-            identity
-                .resource_project_id
-                .parse()
-                .expect("numeric project")
-        })
+        .map(|identity| identity.resource_project_id.clone())
         .expect("claim project");
     let trace = Arc::new(Mutex::new(Vec::new()));
     let control = Arc::new(

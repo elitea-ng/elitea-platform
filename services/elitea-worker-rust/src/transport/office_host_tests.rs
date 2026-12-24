@@ -28,6 +28,9 @@ use super::office_host::{ClaimOfficeHost, OfficeRuntime};
 use crate::indexing::tools::{LazyStepbackModel, StepbackBinding};
 use crate::toolkits::{FrozenToolSnapshot, ToolAdmissionPolicy};
 
+/// The text of project 42, the project of the fake store unless a test names another.
+const PROJECT: &str = "00000000-0000-0000-0000-000000000042";
+
 /// A fake of elitea-main's artifact store, served in process: objects are
 /// keyed by name whatever the bucket, the claim's tokens act in one project
 /// (42 unless a test names another), and some names answer a fixed refusal
@@ -168,7 +171,7 @@ fn host(api: &Arc<ObjectApi>, replies: Vec<&str>) -> (Arc<ClaimOfficeHost>, Arc<
         config: adk_rust::GenerateContentConfig::default(),
         budget: None,
     });
-    let host = ClaimOfficeHost::new(runtime, "pat-token", "42", model).expect("host");
+    let host = ClaimOfficeHost::new(runtime, "pat-token", PROJECT, model).expect("host");
     (Arc::new(host), llm)
 }
 
@@ -445,7 +448,7 @@ async fn an_unbindable_model_is_unusable_not_absent() {
     let failing = LazyStepbackModel::new(Box::new(|| {
         Err(crate::transport::model_facade::ModelFacadeError::InvalidConfiguration)
     }));
-    let host = ClaimOfficeHost::new(Arc::clone(&runtime), "pat", "42", failing).expect("host");
+    let host = ClaimOfficeHost::new(Arc::clone(&runtime), "pat", PROJECT, failing).expect("host");
     assert_eq!(
         host.complete(OfficeModelRequest::default())
             .await
@@ -454,7 +457,7 @@ async fn an_unbindable_model_is_unusable_not_absent() {
         OfficeFailure::ModelUnusable
     );
     let none =
-        ClaimOfficeHost::new(runtime, "pat", "42", LazyStepbackModel::unbound()).expect("host");
+        ClaimOfficeHost::new(runtime, "pat", PROJECT, LazyStepbackModel::unbound()).expect("host");
     assert_eq!(
         none.complete(OfficeModelRequest::default())
             .await
@@ -482,7 +485,7 @@ async fn the_office_host_reports_the_toolkit_cap_and_accepts_an_empty_reply() {
         config: adk_rust::GenerateContentConfig::default(),
         budget: Some(budget),
     });
-    let host = ClaimOfficeHost::new(runtime, "pat-token", "42", model).expect("host");
+    let host = ClaimOfficeHost::new(runtime, "pat-token", PROJECT, model).expect("host");
     let request = || OfficeModelRequest {
         prompt: "summarise".to_owned(),
         images_png: std::sync::Arc::from(Vec::<Vec<u8>>::new()),
@@ -538,7 +541,7 @@ async fn the_model_call_sends_the_prompt_and_images_on_the_runs_model() {
     // deserves.
     let runtime = Arc::new(api.runtime());
     let unbound =
-        ClaimOfficeHost::new(runtime, "pat", "42", LazyStepbackModel::unbound()).expect("host");
+        ClaimOfficeHost::new(runtime, "pat", PROJECT, LazyStepbackModel::unbound()).expect("host");
     let captured = Arc::new(Mutex::new(Vec::<u8>::new()));
     let writer = captured.clone();
     let subscriber = tracing_subscriber::fmt()
@@ -562,7 +565,7 @@ async fn the_model_call_sends_the_prompt_and_images_on_the_runs_model() {
     let failing = ClaimOfficeHost::new(
         runtime,
         "pat",
-        "42",
+        PROJECT,
         LazyStepbackModel::new(Box::new(|| {
             Err(crate::transport::model_facade::ModelFacadeError::InvalidConfiguration)
         })),
@@ -753,7 +756,7 @@ fn an_object_link_is_root_relative_and_never_the_in_cluster_origin() {
         .expect("link");
     assert_eq!(
         link,
-        "/api/v2/artifacts/artifact/default/42/chat-attachments/conv%201/chart_ab.png"
+        "/api/v2/artifacts/artifact/default/00000000-0000-0000-0000-000000000042/chat-attachments/conv%201/chart_ab.png"
     );
     assert!(!link.contains("platform.internal") && !link.contains("://"));
     assert!(host.object_link("chat-attachments", "../x.png").is_none());
@@ -768,13 +771,13 @@ fn with_a_public_base_url_the_link_is_absolute_on_it_and_never_the_edge() {
             .with_public_base_url(Some("https://elitea.example.com".to_owned())),
     );
     let model = LazyStepbackModel::unbound();
-    let host = ClaimOfficeHost::new(runtime, "pat-token", "42", model).expect("host");
+    let host = ClaimOfficeHost::new(runtime, "pat-token", PROJECT, model).expect("host");
     let link = host
         .object_link("chat-attachments", "conv 1/chart_ab.png")
         .expect("link");
     assert_eq!(
         link,
-        "https://elitea.example.com/api/v2/artifacts/artifact/default/42/chat-attachments/conv%201/chart_ab.png"
+        "https://elitea.example.com/api/v2/artifacts/artifact/default/00000000-0000-0000-0000-000000000042/chat-attachments/conv%201/chart_ab.png"
     );
     assert!(!link.contains("platform.internal"));
 }
@@ -786,7 +789,7 @@ fn with_a_public_base_url_the_link_is_absolute_on_it_and_never_the_edge() {
 async fn the_host_reads_text_itself_and_names_what_it_cannot_read() {
     let runtime = Arc::new(ObjectApi::new().runtime());
     let host =
-        ClaimOfficeHost::new(runtime, "pat", "42", LazyStepbackModel::unbound()).expect("host");
+        ClaimOfficeHost::new(runtime, "pat", PROJECT, LazyStepbackModel::unbound()).expect("host");
     for (name, bytes, expected) in [
         ("notes.txt", "hello\nthere\n".as_bytes(), "hello\nthere\n"),
         ("data.json", br#"{"a":1}"#, r#"{"a":1}"#),
@@ -886,7 +889,7 @@ fn a_file_is_refused_by_its_name_before_it_is_downloaded() {
     }
     let runtime = Arc::new(ObjectApi::new().runtime());
     let host =
-        ClaimOfficeHost::new(runtime, "pat", "42", LazyStepbackModel::unbound()).expect("host");
+        ClaimOfficeHost::new(runtime, "pat", PROJECT, LazyStepbackModel::unbound()).expect("host");
     assert_eq!(host.can_read_text("a.txt"), Ok(()));
     assert_eq!(
         host.can_read_text("a.pdf"),
@@ -973,7 +976,7 @@ async fn a_direct_run_serves_each_office_family_reads_and_refuses_its_writes() {
             .expect("settings");
         let discovery = DirectToolkitRequest::parse_discovery(
             family,
-            "5",
+            "00000000-0000-0000-0000-000000000005",
             &settings,
             br#"{"toolkit_security":{}}"#,
         )
@@ -1009,7 +1012,7 @@ async fn artifact_tools_are_listed_without_a_claim() {
         serde_json::to_vec(&json!({"bucket": "files", "selected_tools": []})).expect("settings");
     let discovery = DirectToolkitRequest::parse_discovery(
         "artifact",
-        "6",
+        "00000000-0000-0000-0000-000000000006",
         &settings,
         br#"{"toolkit_security":{}}"#,
     )
@@ -1070,7 +1073,7 @@ fn finishing_host(text: &'static str, finish: adk_rust::FinishReason) -> ClaimOf
         config: adk_rust::GenerateContentConfig::default(),
         budget: None,
     });
-    ClaimOfficeHost::new(runtime, "pat", "42", model).expect("host")
+    ClaimOfficeHost::new(runtime, "pat", PROJECT, model).expect("host")
 }
 
 /// #1292 round 4 (B), through the real `model_text` path (not synthetic
@@ -1126,7 +1129,7 @@ async fn a_bind_failure_names_whether_the_claim_or_the_model_is_at_fault() {
         (E::DependencyUnavailable, OfficeFailure::Unreachable),
     ] {
         let model = LazyStepbackModel::new(Box::new(move || Err(error)));
-        let host = ClaimOfficeHost::new(runtime(), "pat", "42", model).expect("host");
+        let host = ClaimOfficeHost::new(runtime(), "pat", PROJECT, model).expect("host");
         assert_eq!(
             host.complete(OfficeModelRequest::default())
                 .await
@@ -1136,8 +1139,8 @@ async fn a_bind_failure_names_whether_the_claim_or_the_model_is_at_fault() {
             "{error:?}"
         );
     }
-    let none =
-        ClaimOfficeHost::new(runtime(), "pat", "42", LazyStepbackModel::unbound()).expect("host");
+    let none = ClaimOfficeHost::new(runtime(), "pat", PROJECT, LazyStepbackModel::unbound())
+        .expect("host");
     assert_eq!(
         none.complete(OfficeModelRequest::default())
             .await
@@ -1216,7 +1219,7 @@ async fn the_office_host_names_its_claim_and_keeps_to_its_conversation() {
     use super::office_host::OfficeClaim;
     let api = ObjectApi::new();
     let runtime = Arc::new(api.runtime());
-    let host = ClaimOfficeHost::new(runtime, "pat-token", "42", LazyStepbackModel::unbound())
+    let host = ClaimOfficeHost::new(runtime, "pat-token", PROJECT, LazyStepbackModel::unbound())
         .expect("host")
         .with_claim(OfficeClaim::new(
             &crate::protocol::control::test_runtime_context_authority(),
@@ -1296,7 +1299,7 @@ async fn a_reports_bucket_works_on_every_path_and_the_policy_bucket_is_confined(
         let host = ClaimOfficeHost::new(
             Arc::clone(&runtime),
             "pat-token",
-            "42",
+            PROJECT,
             LazyStepbackModel::unbound(),
         )
         .expect("host")
@@ -1410,7 +1413,7 @@ async fn a_sharepoint_discovery_lists_its_readers() {
         .expect("config");
         let request = DirectToolkitRequest::parse_discovery(
             "sharepoint",
-            "9",
+            "00000000-0000-0000-0000-000000000009",
             &config,
             br#"{"toolkit_security":{}}"#,
         )
