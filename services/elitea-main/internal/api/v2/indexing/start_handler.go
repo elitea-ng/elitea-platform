@@ -216,11 +216,11 @@ func decodeCurrentStartBody(reader io.Reader) (currentStartBody, error) {
 
 func toolkitReferenceID(raw json.RawMessage) (objectids.ToolkitID, error) {
 	if !jsonObject(raw) {
-		return 0, indexingapp.ErrInvalidIndexStart
+		return objectids.ToolkitID{}, indexingapp.ErrInvalidIndexStart
 	}
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &fields); err != nil {
-		return 0, err
+		return objectids.ToolkitID{}, err
 	}
 	value := fields["toolkit_id"]
 	if len(value) == 0 {
@@ -230,19 +230,17 @@ func toolkitReferenceID(raw json.RawMessage) (objectids.ToolkitID, error) {
 	return flexiblePositiveToolkitID(value)
 }
 
+// flexiblePositiveToolkitID reads a toolkit id the body names: a JSON string
+// holding a canonical GUID. A number, upper case or the nil GUID names no
+// toolkit.
 func flexiblePositiveToolkitID(raw json.RawMessage) (objectids.ToolkitID, error) {
-	if len(raw) == 0 {
-		return 0, indexingapp.ErrInvalidIndexStart
+	var text string
+	if err := json.Unmarshal(bytes.TrimSpace(raw), &text); err != nil {
+		return objectids.ToolkitID{}, indexingapp.ErrInvalidIndexStart
 	}
-	value := string(bytes.TrimSpace(raw))
-	if len(value) >= 2 && value[0] == '"' && value[len(value)-1] == '"' {
-		if err := json.Unmarshal(raw, &value); err != nil {
-			return 0, err
-		}
-	}
-	id, err := objectids.ParseToolkitID(value)
-	if err != nil || !id.Valid() {
-		return 0, indexingapp.ErrInvalidIndexStart
+	id, ok := objectids.Param[objectids.ToolkitID](text)
+	if !ok {
+		return objectids.ToolkitID{}, indexingapp.ErrInvalidIndexStart
 	}
 	return id, nil
 }
@@ -409,7 +407,7 @@ func (h *StartHandler) runTool(w http.ResponseWriter, r *http.Request, projectID
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, toolkitrun.MaxRequestBodyBytes)
-	request, err := toolkitrun.DecodeRequest(r, projectID, actorUserID, 0)
+	request, err := toolkitrun.DecodeRequest(r, projectID, actorUserID, objectids.ToolkitID{})
 	if err != nil {
 		toolkitrun.WriteInvalidRequest(w)
 		return
