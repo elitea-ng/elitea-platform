@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 
@@ -32,16 +31,16 @@ const maxEditorVersions = 25
 // recorded drift and closure. calleeIDs narrows the list to grants into those
 // callees; nil lists every grant of the project. A tenant schema without the
 // table answers none.
-func (s *DelegationGrants) ListTracked(ctx context.Context, projectID objectids.ProjectID, calleeIDs []int64, callerID int64) ([]dg.Tracked, error) {
+func (s *DelegationGrants) ListTracked(ctx context.Context, projectID objectids.ProjectID, calleeIDs []objectids.ApplicationID, callerID objectids.ApplicationID) ([]dg.Tracked, error) {
 	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return nil, err
 	}
 	rows, err := s.pool.Query(ctx, fmt.Sprintf(`
 SELECT %s, closure FROM %s.delegation_grants
-WHERE state IN ('approved', 'stale') AND ($1::int[] IS NULL OR callee_entity_id = ANY($1))
-  AND ($2::int = 0 OR caller_entity_id = $2)
-ORDER BY caller_entity_id, callee_entity_id, edge_kind`, delegationGrantColumns, schema), driftCalleeFilter(calleeIDs), int32(callerID)) //nolint:gosec // application ids are int4 rows
+WHERE state IN ('approved', 'stale') AND ($1::uuid[] IS NULL OR callee_entity_id = ANY($1))
+  AND ($2::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR caller_entity_id = $2)
+ORDER BY caller_entity_id, callee_entity_id, edge_kind`, delegationGrantColumns, schema), driftCalleeFilter(calleeIDs), callerID)
 	if err != nil {
 		if undefinedTable(err) {
 			return nil, nil
@@ -68,15 +67,13 @@ ORDER BY caller_entity_id, callee_entity_id, edge_kind`, delegationGrantColumns,
 	return out, rows.Err()
 }
 
-func driftCalleeFilter(ids []int64) []int32 {
+// driftCalleeFilter is the callee list as the query binds it: NULL (no
+// filter) for an empty list.
+func driftCalleeFilter(ids []objectids.ApplicationID) []objectids.ApplicationID {
 	if len(ids) == 0 {
 		return nil
 	}
-	out := make([]int32, 0, len(ids))
-	for _, id := range ids {
-		out = append(out, int32(id)) //nolint:gosec // application ids are int4 rows
-	}
-	return out
+	return ids
 }
 
 func parseClosure(raw []byte) (dg.Closure, error) {
@@ -86,9 +83,9 @@ func parseClosure(raw []byte) (dg.Closure, error) {
 	}
 	closure := make(dg.Closure, len(decoded))
 	for key, digest := range decoded {
-		id, err := strconv.ParseInt(key, 10, 64)
-		if err != nil {
-			return nil, fmt.Errorf("delegation grants: closure: %w", err)
+		id, ok := objectids.Param[objectids.ApplicationID](key)
+		if !ok {
+			return nil, fmt.Errorf("delegation grants: closure: %q is not an agent id", key)
 		}
 		closure[id] = digest
 	}
@@ -281,7 +278,7 @@ func callerEditors(ctx context.Context, tx pgx.Tx, schema string, grant dg.Grant
 	}
 	rows, err := tx.Query(ctx, fmt.Sprintf(`
 SELECT DISTINCT author_id FROM (
-    SELECT author_id FROM %s.application_versions WHERE application_id = $1 ORDER BY id DESC LIMIT %d
+    SELECT author_id FROM %s.application_versions WHERE application_id = $1 ORDER BY created_at DESC, id DESC LIMIT %d
 ) AS recent ORDER BY author_id`, schema, maxEditorVersions), grant.Edge.CallerEntityID)
 	if err != nil {
 		return nil, fmt.Errorf("delegation grants: read the editors: %w", err)
