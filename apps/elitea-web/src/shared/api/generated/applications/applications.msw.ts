@@ -120,6 +120,8 @@ import type {
   IconMeta,
   IconUploadResponse,
   ImportWizardResponse,
+  InboundWebhook,
+  InboundWebhookList,
   ListAgentAutomaticActions200,
   ListAgentScorecards200,
   ListAgentWorkforceProposals200,
@@ -17789,6 +17791,871 @@ export const getRunPipelineInboundTriggerResponseMock =
     events_url: "/api/v2/executions/1/9f8e7d6c5b4a39281706f5e4d3c2b1a0/events",
   });
 
+export const getListProjectInboundWebhooksResponseMock = (
+  overrideResponse: Partial<Extract<InboundWebhookList, object>> = {},
+): InboundWebhookList => ({
+  items: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    id: faker.string.uuid(),
+    name: faker.string.alpha({ length: { min: 1, max: 128 } }),
+    description: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 2000 } }),
+      undefined,
+    ]),
+    application_id: faker.number.int(),
+    version_id: faker.number.int(),
+    target_kind: faker.helpers.arrayElement(["pipeline", "agent"] as const),
+    state: faker.helpers.arrayElement([
+      "active",
+      "paused",
+      "pending_acceptance",
+      "suspended",
+      "revoked",
+    ] as const),
+    suspended_reason: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    owner_id: faker.number.int(),
+    address: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    auth_mode: faker.helpers.arrayElement([
+      "token",
+      "hmac_sha256",
+      "standard_webhooks_hmac",
+    ] as const),
+    provider: faker.helpers.arrayElement([
+      "custom",
+      "github",
+      "gitlab",
+    ] as const),
+    signature_header: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    events: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+      undefined,
+    ]),
+    allow_variable_overrides: faker.helpers.arrayElement([
+      faker.datatype.boolean(),
+      undefined,
+    ]),
+    on_approval_required: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    created_by: faker.number.int(),
+    created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+    rotated_at: faker.helpers.arrayElement([
+      faker.date.past().toISOString().slice(0, 19) + "Z",
+      undefined,
+    ]),
+    revoked_at: faker.helpers.arrayElement([
+      faker.date.past().toISOString().slice(0, 19) + "Z",
+      undefined,
+    ]),
+    last_used_at: faker.helpers.arrayElement([
+      faker.date.past().toISOString().slice(0, 19) + "Z",
+      undefined,
+    ]),
+    last_execution_id: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    previous_secret_valid_until: faker.helpers.arrayElement([
+      faker.date.past().toISOString().slice(0, 19) + "Z",
+      undefined,
+    ]),
+    secret: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    secret_url: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+  })),
+  truncated: faker.datatype.boolean(),
+  ...overrideResponse,
+});
+
+export const getListVersionInboundWebhooksResponseMock = (
+  overrideResponse: Partial<Extract<InboundWebhookList, object>> = {},
+): InboundWebhookList => ({
+  items: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    id: faker.string.uuid(),
+    name: faker.string.alpha({ length: { min: 1, max: 128 } }),
+    description: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 2000 } }),
+      undefined,
+    ]),
+    application_id: faker.number.int(),
+    version_id: faker.number.int(),
+    target_kind: faker.helpers.arrayElement(["pipeline", "agent"] as const),
+    state: faker.helpers.arrayElement([
+      "active",
+      "paused",
+      "pending_acceptance",
+      "suspended",
+      "revoked",
+    ] as const),
+    suspended_reason: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    owner_id: faker.number.int(),
+    address: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    auth_mode: faker.helpers.arrayElement([
+      "token",
+      "hmac_sha256",
+      "standard_webhooks_hmac",
+    ] as const),
+    provider: faker.helpers.arrayElement([
+      "custom",
+      "github",
+      "gitlab",
+    ] as const),
+    signature_header: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    events: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+      undefined,
+    ]),
+    allow_variable_overrides: faker.helpers.arrayElement([
+      faker.datatype.boolean(),
+      undefined,
+    ]),
+    on_approval_required: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    created_by: faker.number.int(),
+    created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+    rotated_at: faker.helpers.arrayElement([
+      faker.date.past().toISOString().slice(0, 19) + "Z",
+      undefined,
+    ]),
+    revoked_at: faker.helpers.arrayElement([
+      faker.date.past().toISOString().slice(0, 19) + "Z",
+      undefined,
+    ]),
+    last_used_at: faker.helpers.arrayElement([
+      faker.date.past().toISOString().slice(0, 19) + "Z",
+      undefined,
+    ]),
+    last_execution_id: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    previous_secret_valid_until: faker.helpers.arrayElement([
+      faker.date.past().toISOString().slice(0, 19) + "Z",
+      undefined,
+    ]),
+    secret: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    secret_url: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+  })),
+  truncated: faker.datatype.boolean(),
+  ...overrideResponse,
+});
+
+export const getCreateInboundWebhookResponseMock = (): InboundWebhook => ({
+  id: "4b0e0c1a-6f2d-4c0e-9a57-2f3d1e8b7c10",
+  name: "Alerts",
+  description: "Runs when the monitor fires.",
+  application_id: 7,
+  version_id: 12,
+  target_kind: "agent",
+  state: "active",
+  owner_id: 41,
+  address: "/api/v2/hooks/4b0e0c1a-6f2d-4c0e-9a57-2f3d1e8b7c10/github",
+  auth_mode: "hmac_sha256",
+  provider: "github",
+  allow_variable_overrides: false,
+  on_approval_required: "notify_and_wait",
+  created_by: 41,
+  created_at: "2026-12-23T09:00:00Z",
+  secret: "whsec_7Qm2LrT9xV4kPz1w",
+});
+
+export const getGetInboundWebhookResponseMock = (
+  overrideResponse: Partial<Extract<InboundWebhook, object>> = {},
+): InboundWebhook => ({
+  id: faker.string.uuid(),
+  name: faker.string.alpha({ length: { min: 1, max: 128 } }),
+  description: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 2000 } }),
+    undefined,
+  ]),
+  application_id: faker.number.int(),
+  version_id: faker.number.int(),
+  target_kind: faker.helpers.arrayElement(["pipeline", "agent"] as const),
+  state: faker.helpers.arrayElement([
+    "active",
+    "paused",
+    "pending_acceptance",
+    "suspended",
+    "revoked",
+  ] as const),
+  suspended_reason: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  owner_id: faker.number.int(),
+  address: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  auth_mode: faker.helpers.arrayElement([
+    "token",
+    "hmac_sha256",
+    "standard_webhooks_hmac",
+  ] as const),
+  provider: faker.helpers.arrayElement(["custom", "github", "gitlab"] as const),
+  signature_header: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  events: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+    undefined,
+  ]),
+  allow_variable_overrides: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
+  on_approval_required: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  created_by: faker.number.int(),
+  created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+  rotated_at: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  revoked_at: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  last_used_at: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  last_execution_id: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  previous_secret_valid_until: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  secret: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  secret_url: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  ...overrideResponse,
+});
+
+export const getUpdateInboundWebhookResponseMock = (
+  overrideResponse: Partial<Extract<InboundWebhook, object>> = {},
+): InboundWebhook => ({
+  id: faker.string.uuid(),
+  name: faker.string.alpha({ length: { min: 1, max: 128 } }),
+  description: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 2000 } }),
+    undefined,
+  ]),
+  application_id: faker.number.int(),
+  version_id: faker.number.int(),
+  target_kind: faker.helpers.arrayElement(["pipeline", "agent"] as const),
+  state: faker.helpers.arrayElement([
+    "active",
+    "paused",
+    "pending_acceptance",
+    "suspended",
+    "revoked",
+  ] as const),
+  suspended_reason: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  owner_id: faker.number.int(),
+  address: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  auth_mode: faker.helpers.arrayElement([
+    "token",
+    "hmac_sha256",
+    "standard_webhooks_hmac",
+  ] as const),
+  provider: faker.helpers.arrayElement(["custom", "github", "gitlab"] as const),
+  signature_header: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  events: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+    undefined,
+  ]),
+  allow_variable_overrides: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
+  on_approval_required: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  created_by: faker.number.int(),
+  created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+  rotated_at: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  revoked_at: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  last_used_at: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  last_execution_id: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  previous_secret_valid_until: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  secret: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  secret_url: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  ...overrideResponse,
+});
+
+export const getRevokeInboundWebhookResponseMock = (
+  overrideResponse: Partial<Extract<InboundWebhook, object>> = {},
+): InboundWebhook => ({
+  id: faker.string.uuid(),
+  name: faker.string.alpha({ length: { min: 1, max: 128 } }),
+  description: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 2000 } }),
+    undefined,
+  ]),
+  application_id: faker.number.int(),
+  version_id: faker.number.int(),
+  target_kind: faker.helpers.arrayElement(["pipeline", "agent"] as const),
+  state: faker.helpers.arrayElement([
+    "active",
+    "paused",
+    "pending_acceptance",
+    "suspended",
+    "revoked",
+  ] as const),
+  suspended_reason: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  owner_id: faker.number.int(),
+  address: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  auth_mode: faker.helpers.arrayElement([
+    "token",
+    "hmac_sha256",
+    "standard_webhooks_hmac",
+  ] as const),
+  provider: faker.helpers.arrayElement(["custom", "github", "gitlab"] as const),
+  signature_header: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  events: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+    undefined,
+  ]),
+  allow_variable_overrides: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
+  on_approval_required: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  created_by: faker.number.int(),
+  created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+  rotated_at: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  revoked_at: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  last_used_at: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  last_execution_id: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  previous_secret_valid_until: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  secret: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  secret_url: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  ...overrideResponse,
+});
+
+export const getPauseInboundWebhookResponseMock = (
+  overrideResponse: Partial<Extract<InboundWebhook, object>> = {},
+): InboundWebhook => ({
+  id: faker.string.uuid(),
+  name: faker.string.alpha({ length: { min: 1, max: 128 } }),
+  description: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 2000 } }),
+    undefined,
+  ]),
+  application_id: faker.number.int(),
+  version_id: faker.number.int(),
+  target_kind: faker.helpers.arrayElement(["pipeline", "agent"] as const),
+  state: faker.helpers.arrayElement([
+    "active",
+    "paused",
+    "pending_acceptance",
+    "suspended",
+    "revoked",
+  ] as const),
+  suspended_reason: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  owner_id: faker.number.int(),
+  address: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  auth_mode: faker.helpers.arrayElement([
+    "token",
+    "hmac_sha256",
+    "standard_webhooks_hmac",
+  ] as const),
+  provider: faker.helpers.arrayElement(["custom", "github", "gitlab"] as const),
+  signature_header: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  events: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+    undefined,
+  ]),
+  allow_variable_overrides: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
+  on_approval_required: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  created_by: faker.number.int(),
+  created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+  rotated_at: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  revoked_at: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  last_used_at: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  last_execution_id: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  previous_secret_valid_until: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  secret: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  secret_url: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  ...overrideResponse,
+});
+
+export const getResumeInboundWebhookResponseMock = (
+  overrideResponse: Partial<Extract<InboundWebhook, object>> = {},
+): InboundWebhook => ({
+  id: faker.string.uuid(),
+  name: faker.string.alpha({ length: { min: 1, max: 128 } }),
+  description: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 2000 } }),
+    undefined,
+  ]),
+  application_id: faker.number.int(),
+  version_id: faker.number.int(),
+  target_kind: faker.helpers.arrayElement(["pipeline", "agent"] as const),
+  state: faker.helpers.arrayElement([
+    "active",
+    "paused",
+    "pending_acceptance",
+    "suspended",
+    "revoked",
+  ] as const),
+  suspended_reason: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  owner_id: faker.number.int(),
+  address: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  auth_mode: faker.helpers.arrayElement([
+    "token",
+    "hmac_sha256",
+    "standard_webhooks_hmac",
+  ] as const),
+  provider: faker.helpers.arrayElement(["custom", "github", "gitlab"] as const),
+  signature_header: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  events: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+    undefined,
+  ]),
+  allow_variable_overrides: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
+  on_approval_required: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  created_by: faker.number.int(),
+  created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+  rotated_at: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  revoked_at: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  last_used_at: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  last_execution_id: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  previous_secret_valid_until: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  secret: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  secret_url: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  ...overrideResponse,
+});
+
+export const getMoveInboundWebhookToVersionResponseMock = (
+  overrideResponse: Partial<Extract<InboundWebhook, object>> = {},
+): InboundWebhook => ({
+  id: faker.string.uuid(),
+  name: faker.string.alpha({ length: { min: 1, max: 128 } }),
+  description: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 2000 } }),
+    undefined,
+  ]),
+  application_id: faker.number.int(),
+  version_id: faker.number.int(),
+  target_kind: faker.helpers.arrayElement(["pipeline", "agent"] as const),
+  state: faker.helpers.arrayElement([
+    "active",
+    "paused",
+    "pending_acceptance",
+    "suspended",
+    "revoked",
+  ] as const),
+  suspended_reason: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  owner_id: faker.number.int(),
+  address: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  auth_mode: faker.helpers.arrayElement([
+    "token",
+    "hmac_sha256",
+    "standard_webhooks_hmac",
+  ] as const),
+  provider: faker.helpers.arrayElement(["custom", "github", "gitlab"] as const),
+  signature_header: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  events: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+    undefined,
+  ]),
+  allow_variable_overrides: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
+  on_approval_required: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  created_by: faker.number.int(),
+  created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+  rotated_at: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  revoked_at: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  last_used_at: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  last_execution_id: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  previous_secret_valid_until: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  secret: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  secret_url: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  ...overrideResponse,
+});
+
+export const getRotateInboundWebhookSecretResponseMock = (
+  overrideResponse: Partial<Extract<InboundWebhook, object>> = {},
+): InboundWebhook => ({
+  id: faker.string.uuid(),
+  name: faker.string.alpha({ length: { min: 1, max: 128 } }),
+  description: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 2000 } }),
+    undefined,
+  ]),
+  application_id: faker.number.int(),
+  version_id: faker.number.int(),
+  target_kind: faker.helpers.arrayElement(["pipeline", "agent"] as const),
+  state: faker.helpers.arrayElement([
+    "active",
+    "paused",
+    "pending_acceptance",
+    "suspended",
+    "revoked",
+  ] as const),
+  suspended_reason: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  owner_id: faker.number.int(),
+  address: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  auth_mode: faker.helpers.arrayElement([
+    "token",
+    "hmac_sha256",
+    "standard_webhooks_hmac",
+  ] as const),
+  provider: faker.helpers.arrayElement(["custom", "github", "gitlab"] as const),
+  signature_header: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  events: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+    undefined,
+  ]),
+  allow_variable_overrides: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
+  on_approval_required: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  created_by: faker.number.int(),
+  created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+  rotated_at: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  revoked_at: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  last_used_at: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  last_execution_id: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  previous_secret_valid_until: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  secret: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  secret_url: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  ...overrideResponse,
+});
+
+export const getRegenerateInboundWebhookSecretResponseMock = (
+  overrideResponse: Partial<Extract<InboundWebhook, object>> = {},
+): InboundWebhook => ({
+  id: faker.string.uuid(),
+  name: faker.string.alpha({ length: { min: 1, max: 128 } }),
+  description: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 2000 } }),
+    undefined,
+  ]),
+  application_id: faker.number.int(),
+  version_id: faker.number.int(),
+  target_kind: faker.helpers.arrayElement(["pipeline", "agent"] as const),
+  state: faker.helpers.arrayElement([
+    "active",
+    "paused",
+    "pending_acceptance",
+    "suspended",
+    "revoked",
+  ] as const),
+  suspended_reason: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  owner_id: faker.number.int(),
+  address: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  auth_mode: faker.helpers.arrayElement([
+    "token",
+    "hmac_sha256",
+    "standard_webhooks_hmac",
+  ] as const),
+  provider: faker.helpers.arrayElement(["custom", "github", "gitlab"] as const),
+  signature_header: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  events: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+    undefined,
+  ]),
+  allow_variable_overrides: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
+  on_approval_required: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  created_by: faker.number.int(),
+  created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+  rotated_at: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  revoked_at: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  last_used_at: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  last_execution_id: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  previous_secret_valid_until: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  secret: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  secret_url: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  ...overrideResponse,
+});
+
+export const getReceiveInboundWebhookResponseMock = (
+  overrideResponse: Partial<
+    Extract<PipelineInboundTriggerRunAccepted, object>
+  > = {},
+): PipelineInboundTriggerRunAccepted => ({
+  execution_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  conversation_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  project_id: faker.number.int(),
+  version_id: faker.number.int(),
+  events_url: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  ...overrideResponse,
+});
+
+export const getReceiveInboundWebhookForProviderResponseMock = (
+  overrideResponse: Partial<
+    Extract<PipelineInboundTriggerRunAccepted, object>
+  > = {},
+): PipelineInboundTriggerRunAccepted => ({
+  execution_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  conversation_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  project_id: faker.number.int(),
+  version_id: faker.number.int(),
+  events_url: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  ...overrideResponse,
+});
+
 export const getRunPipelineInboundTriggerForProviderResponseMock =
   (): PipelineInboundTriggerRunAccepted => ({
     execution_id: "9f8e7d6c5b4a39281706f5e4d3c2b1a0",
@@ -22426,6 +23293,354 @@ export const getRunPipelineInboundTriggerMockHandler = (
   );
 };
 
+export const getListProjectInboundWebhooksMockHandler = (
+  overrideResponse?:
+    | InboundWebhookList
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<InboundWebhookList> | InboundWebhookList),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/projects/:projectId/inbound_webhooks",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListProjectInboundWebhooksResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getListVersionInboundWebhooksMockHandler = (
+  overrideResponse?:
+    | InboundWebhookList
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<InboundWebhookList> | InboundWebhookList),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/projects/:projectId/application_versions/:versionId/inbound_webhooks",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListVersionInboundWebhooksResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getCreateInboundWebhookMockHandler = (
+  overrideResponse?:
+    | InboundWebhook
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<InboundWebhook> | InboundWebhook),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/projects/:projectId/application_versions/:versionId/inbound_webhooks",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getCreateInboundWebhookResponseMock(),
+        { status: 201 },
+      );
+    },
+    options,
+  );
+};
+
+export const getGetInboundWebhookMockHandler = (
+  overrideResponse?:
+    | InboundWebhook
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<InboundWebhook> | InboundWebhook),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/projects/:projectId/inbound_webhooks/:webhookId",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetInboundWebhookResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getUpdateInboundWebhookMockHandler = (
+  overrideResponse?:
+    | InboundWebhook
+    | ((
+        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+      ) => Promise<InboundWebhook> | InboundWebhook),
+  options?: RequestHandlerOptions,
+) => {
+  return http.patch(
+    "*/projects/:projectId/inbound_webhooks/:webhookId",
+    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getUpdateInboundWebhookResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getRevokeInboundWebhookMockHandler = (
+  overrideResponse?:
+    | InboundWebhook
+    | ((
+        info: Parameters<Parameters<typeof http.delete>[1]>[0],
+      ) => Promise<InboundWebhook> | InboundWebhook),
+  options?: RequestHandlerOptions,
+) => {
+  return http.delete(
+    "*/projects/:projectId/inbound_webhooks/:webhookId",
+    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getRevokeInboundWebhookResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getPauseInboundWebhookMockHandler = (
+  overrideResponse?:
+    | InboundWebhook
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<InboundWebhook> | InboundWebhook),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/projects/:projectId/inbound_webhooks/:id\\:pause",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getPauseInboundWebhookResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getResumeInboundWebhookMockHandler = (
+  overrideResponse?:
+    | InboundWebhook
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<InboundWebhook> | InboundWebhook),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/projects/:projectId/inbound_webhooks/:id\\:resume",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getResumeInboundWebhookResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getMoveInboundWebhookToVersionMockHandler = (
+  overrideResponse?:
+    | InboundWebhook
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<InboundWebhook> | InboundWebhook),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/projects/:projectId/inbound_webhooks/:id\\:move_to_version",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getMoveInboundWebhookToVersionResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getRotateInboundWebhookSecretMockHandler = (
+  overrideResponse?:
+    | InboundWebhook
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<InboundWebhook> | InboundWebhook),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/projects/:projectId/inbound_webhooks/:id\\:rotate",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getRotateInboundWebhookSecretResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getRegenerateInboundWebhookSecretMockHandler = (
+  overrideResponse?:
+    | InboundWebhook
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<InboundWebhook> | InboundWebhook),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/projects/:projectId/inbound_webhooks/:id\\:regenerate",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getRegenerateInboundWebhookSecretResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getReceiveInboundWebhookMockHandler = (
+  overrideResponse?:
+    | PipelineInboundTriggerRunAccepted
+    | void
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) =>
+        | Promise<PipelineInboundTriggerRunAccepted | void>
+        | PipelineInboundTriggerRunAccepted
+        | void),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/hooks/:webhookId",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      const resolvedBody =
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getReceiveInboundWebhookResponseMock();
+      return resolvedBody === undefined
+        ? new HttpResponse(null, { status: 204 })
+        : HttpResponse.json(resolvedBody, { status: 202 });
+    },
+    options,
+  );
+};
+
+export const getReceiveInboundWebhookForProviderMockHandler = (
+  overrideResponse?:
+    | PipelineInboundTriggerRunAccepted
+    | void
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) =>
+        | Promise<PipelineInboundTriggerRunAccepted | void>
+        | PipelineInboundTriggerRunAccepted
+        | void),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/hooks/:webhookId/:provider",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      const resolvedBody =
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getReceiveInboundWebhookForProviderResponseMock();
+      return resolvedBody === undefined
+        ? new HttpResponse(null, { status: 204 })
+        : HttpResponse.json(resolvedBody, { status: 202 });
+    },
+    options,
+  );
+};
+
 export const getRunPipelineInboundTriggerForProviderMockHandler = (
   overrideResponse?:
     | PipelineInboundTriggerRunAccepted
@@ -22636,5 +23851,18 @@ export const getApplicationsMock = () => [
   getSavePipelineScheduleMockHandler(),
   getDeletePipelineScheduleMockHandler(),
   getRunPipelineInboundTriggerMockHandler(),
+  getListProjectInboundWebhooksMockHandler(),
+  getListVersionInboundWebhooksMockHandler(),
+  getCreateInboundWebhookMockHandler(),
+  getGetInboundWebhookMockHandler(),
+  getUpdateInboundWebhookMockHandler(),
+  getRevokeInboundWebhookMockHandler(),
+  getPauseInboundWebhookMockHandler(),
+  getResumeInboundWebhookMockHandler(),
+  getMoveInboundWebhookToVersionMockHandler(),
+  getRotateInboundWebhookSecretMockHandler(),
+  getRegenerateInboundWebhookSecretMockHandler(),
+  getReceiveInboundWebhookMockHandler(),
+  getReceiveInboundWebhookForProviderMockHandler(),
   getRunPipelineInboundTriggerForProviderMockHandler(),
 ];

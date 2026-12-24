@@ -217,7 +217,16 @@ type Handler struct {
 	rechecks        ExternalConditionRechecker
 	rechecksEnabled func(context.Context) (bool, error)
 	recheckLimiter  recheckLimiter
+	// connections checks that the owner's connections of a version work
+	// before a webhook is made, moved or accepted (webhook_connections.go).
+	// Nil where it is not composed.
+	connections ConnectionChecker
 }
+
+// legacyCreateOpen lets the old create route make a NEW trigger. It is false
+// in every deployment. The package's tests set it (export_test.go) because
+// most of them seed an old trigger through that route.
+var legacyCreateOpen bool
 
 // EventEmitter is the seam to internal/events.Publisher, declared locally so
 // this package does not import internal/events and close a cycle.

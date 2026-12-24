@@ -74,6 +74,7 @@ var tenantMigrations = []string{
 	"tenant/0159_workspace_thread_targets.sql",
 	"tenant/0261_pipeline_schedule_timezone.sql",
 	"tenant/0263_pipeline_trigger_external_condition_recheck.sql",
+	"tenant/0272_inbound_webhooks.sql",
 }
 
 /* ── doubles ───────────────────────────────────────────────────────────── */
@@ -121,6 +122,8 @@ type memoryVault struct {
 	mu      sync.Mutex
 	entries map[string]string
 	fail    bool
+	// failDelete makes every delete fail, as a vault that is down does.
+	failDelete bool
 }
 
 func newMemoryVault() *memoryVault { return &memoryVault{entries: map[string]string{}} }
@@ -148,6 +151,9 @@ func (v *memoryVault) LookupAdminHiddenSecret(_ context.Context, name string) (s
 func (v *memoryVault) DeleteAdminHiddenSecret(_ context.Context, name string) error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
+	if v.failDelete {
+		return fmt.Errorf("vault is closed")
+	}
 	delete(v.entries, name)
 	return nil
 }
@@ -202,6 +208,8 @@ type harness struct {
 	recorder *recordingRecorder
 	handler  *pipelinetriggers.Handler
 	router   chi.Router
+	// versions counts the extra versions a test added, for unique names.
+	versions int
 }
 
 // newHarness builds the handler with the run permission granted to ownerUserID
@@ -265,6 +273,10 @@ func mountRoutes(handler *pipelinetriggers.Handler) *chi.Mux {
 	// them: the provider-suffixed url is the ONE a preset hands a sender, so a
 	// harness without it would test a url nobody is given (#970).
 	router.Post(pipelinetriggers.InboundProviderPath, handler.Trigger)
+	// The hooks route and its provider-suffixed twin, as router.go mounts them.
+	router.Post(pipelinetriggers.WebhookPath, handler.Webhook)
+	router.Post(pipelinetriggers.WebhookProviderPath, handler.Webhook)
+	mountWebhookRoutes(router, handler)
 	return router
 }
 

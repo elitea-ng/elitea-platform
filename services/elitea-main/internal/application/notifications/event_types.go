@@ -27,14 +27,19 @@ const (
 	EventTypeArtifactBucketExpiring EventType = "artifact_bucket_expiring"
 	// EventTypeChatUserAdded tells a user another user added them to a
 	// conversation (issue 3706). Meta: membership.go.
-	EventTypeChatUserAdded                EventType = "chat_user_added"
-	EventTypeChatUserMentioned            EventType = "chat_user_mentioned"
-	EventTypeCredentialRevokedStale       EventType = "credential_revoked_stale"
-	EventTypeCredentialStale              EventType = "credential_stale"
-	EventTypeDelegationClosureGrew        EventType = "delegation_closure_grew"
-	EventTypeDelegationGrantStale         EventType = "delegation_grant_stale"
-	EventTypeDelegationLegacyPending      EventType = "delegation_legacy_pending"
-	EventTypeIndexDataChanged             EventType = "index_data_changed"
+	EventTypeChatUserAdded           EventType = "chat_user_added"
+	EventTypeChatUserMentioned       EventType = "chat_user_mentioned"
+	EventTypeCredentialRevokedStale  EventType = "credential_revoked_stale"
+	EventTypeCredentialStale         EventType = "credential_stale"
+	EventTypeDelegationClosureGrew   EventType = "delegation_closure_grew"
+	EventTypeDelegationGrantStale    EventType = "delegation_grant_stale"
+	EventTypeDelegationLegacyPending EventType = "delegation_legacy_pending"
+	EventTypeIndexDataChanged        EventType = "index_data_changed"
+	// EventTypeInboundWebhookSuspended tells the administrators of a project
+	// that an inbound webhook stopped because its owner has no access any
+	// more (ADR-0069 decision 7, issue 4553). Meta: webhook_id, webhook_name,
+	// application_id, version_id, reason.
+	EventTypeInboundWebhookSuspended      EventType = "inbound_webhook_suspended"
 	EventTypeMarketplaceUpdateAvailable   EventType = "marketplace_update_available"
 	EventTypeMarketplaceUpgradeApplied    EventType = "marketplace_upgrade_applied"
 	EventTypeMarketplaceUpgradeNeedsHuman EventType = "marketplace_upgrade_needs_approval"
@@ -85,6 +90,7 @@ var writtenTypes = []EventType{
 	EventTypeChatUserMentioned,
 	EventTypeCredentialRevokedStale, EventTypeCredentialStale, EventTypeDelegationClosureGrew,
 	EventTypeDelegationGrantStale, EventTypeDelegationLegacyPending, EventTypeIndexDataChanged,
+	EventTypeInboundWebhookSuspended,
 	EventTypeMarketplaceUpdateAvailable, EventTypeMarketplaceUpgradeApplied,
 	EventTypeMarketplaceUpgradeNeedsHuman, EventTypeMarketplaceVersionYanked,
 	EventTypeModerationApproved, EventTypeModerationRejected, EventTypePermissionTrimmingCandidates,

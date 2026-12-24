@@ -16,15 +16,14 @@
  * scoped to one pipeline VERSION, and a pipeline may have both at once:
  *
  *   - a cron schedule  — GET/PUT/DELETE `/pipeline_schedules/prompt_lib/{p}/{v}`
- *   - an inbound trigger — GET/POST/DELETE `/pipeline_triggers/prompt_lib/{p}/{v}`
- *     plus GET `/pipeline_triggers/secret/prompt_lib/{p}/{v}` (reveal)
+ *   - the old inbound trigger — GET/DELETE `/pipeline_triggers/prompt_lib/{p}/{v}`.
+ *     It no longer makes a new trigger (409 `webhook_legacy_create_refused`): a
+ *     webhook is made on the routes of `entities/inbound-webhook`. It ends at the switch,
+ *     so it is read, and revoked, and nothing else.
  *
  * so this hook exposes them as two kinds rather than one `type` field. The
- * secret is returned ONLY by create/rotate and by reveal, both of which
- * carry the write permission — the plain read never carries a live
- * credential (that is the backend's rule, not a choice made here), which is
- * why `revealWebhook` exists at all instead of the secret simply being part
- * of `webhook`.
+ * plain read never carries a live credential (that is the backend's rule,
+ * not a choice made here).
  *
  * A pipeline with neither facility answers 200 with `configured: false` on
  * both reads, never 404 — so "no trigger yet" is a normal state and not an
@@ -38,15 +37,13 @@ import {
   deletePipelineSchedule,
   getGetPipelineInboundTriggerQueryKey,
   getGetPipelineScheduleQueryKey,
-  revealPipelineInboundTrigger,
   revokePipelineInboundTrigger,
-  rotatePipelineInboundTrigger,
   savePipelineSchedule,
   useGetPipelineInboundTrigger,
   useGetPipelineSchedule,
 } from '@/shared/api/generated/applications/applications';
 import type { ThreadTargetFieldsBody } from '@/entities/thread-target';
-import type { PipelineInboundTrigger, PipelineInboundTriggerModeRequest, PipelineSchedule } from '@/shared/api/generated/model';
+import type { PipelineInboundTrigger, PipelineSchedule } from '@/shared/api/generated/model';
 import { wireId, wireIdOrNone, type ProjectId, type VersionId } from '@elitea/client-core/ids';
 
 export interface UsePipelineTriggersResult {
@@ -62,17 +59,7 @@ export interface UsePipelineTriggersResult {
    */
   readonly saveSchedule: (cron: string, target?: ThreadTargetFieldsBody, timezone?: string) => Promise<void>;
   readonly removeSchedule: () => Promise<void>;
-  /**
-   * Create the trigger, or rotate an existing one. Answers WITH the new
-   * credential.
-   *
-   * The mode is passed on EVERY call, including a rotation, because a
-   * rotation rewrites it server-side (#970): omitting it on a rotate would
-   * silently move a signing trigger back to the bearer mode.
-   */
-  readonly rotateWebhook: (mode?: PipelineInboundTriggerModeRequest) => Promise<PipelineInboundTrigger>;
-  /** Hand back the live credential of an existing trigger. */
-  readonly revealWebhook: () => Promise<PipelineInboundTrigger>;
+  /** Revoke the old trigger. A webhook is made and changed in the Webhooks window, never here. */
   readonly removeWebhook: () => Promise<void>;
 }
 
@@ -91,13 +78,6 @@ interface TriggerScope {
  */
 function okBody<T>(answer: { readonly status: number; readonly data: unknown } | undefined): T | undefined {
   return answer !== undefined && answer.status === 200 ? (answer.data as T) : undefined;
-}
-
-/** The write answers narrow the same way the reads do; see {@link okBody}. */
-function requireTrigger(answer: { readonly status: number; readonly data: unknown }): PipelineInboundTrigger {
-  const body = okBody<PipelineInboundTrigger>(answer);
-  if (body === undefined) throw new Error('usePipelineTriggers: the trigger write answered without a trigger');
-  return body;
 }
 
 function toScope(projectId: string | undefined, versionId: VersionId | undefined): TriggerScope | undefined {
@@ -153,25 +133,6 @@ export function usePipelineTriggers(projectId: string | undefined, versionId: Ve
     [requireScope, invalidate],
   );
 
-  const rotateWebhook = useCallback(
-    async (mode?: PipelineInboundTriggerModeRequest): Promise<PipelineInboundTrigger> => {
-      const target = requireScope();
-      const answer = await rotatePipelineInboundTrigger(wireId(target.projectId), wireId(target.versionId), mode);
-      await invalidate(target, 'webhook');
-      return requireTrigger(answer);
-    },
-    [requireScope, invalidate],
-  );
-
-  const revealWebhook = useCallback(
-    async (): Promise<PipelineInboundTrigger> => {
-      const target = requireScope();
-      const answer = await revealPipelineInboundTrigger(wireId(target.projectId), wireId(target.versionId));
-      return requireTrigger(answer);
-    },
-    [requireScope],
-  );
-
   const removeWebhook = useCallback(
     async (): Promise<void> => {
       const target = requireScope();
@@ -187,8 +148,6 @@ export function usePipelineTriggers(projectId: string | undefined, versionId: Ve
     isFetching: scheduleQuery.isFetching || webhookQuery.isFetching,
     saveSchedule,
     removeSchedule,
-    rotateWebhook,
-    revealWebhook,
     removeWebhook,
   };
 }

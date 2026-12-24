@@ -5,7 +5,7 @@
  * two facilities, the reveal, the delete. It never sends the request the
  * credential exists for. This file does, through `e2e/fixtures/
  * pipelineTriggers.ts`'s anonymous sender, which is the capability #939 group 1
- * was deferred for: `POST /api/v2/pipeline_trigger/{projectID}/{tokenID}` is
+ * was deferred for: `POST /api/v2/hooks/{projectID}/{tokenID}` is
  * mounted on the ROOT mux ABOVE the Auth group, so a probe sent through
  * `page.request` — which carries the persona's session cookie — would be
  * testing a request no real sender can make, and a route that started
@@ -48,6 +48,7 @@ import {
   expectCredentialRefused,
   readInboundTrigger,
   readPipelineSchedule,
+  revokeAllInboundTriggers,
   revokeInboundTrigger,
   savePipelineSchedule,
   sendSignedWebhook,
@@ -66,7 +67,7 @@ test.afterEach(async ({ page }) => {
   while (created.length > 0) {
     const pipeline = created.pop();
     if (pipeline === undefined) continue;
-    await revokeInboundTrigger(page.request, { projectId: pipeline.projectId, versionId: pipeline.versionId });
+    await revokeAllInboundTriggers(page.request, { projectId: pipeline.projectId, versionId: pipeline.versionId });
     await deletePipeline(page.request, pipeline);
   }
 });
@@ -153,8 +154,9 @@ test('the inbound trigger refuses a missing or wrong credential, and refuses eve
     const afterRefusals = await readInboundTrigger(page.request, {
       projectId: pipeline.projectId,
       versionId: pipeline.versionId,
+      id: trigger.id,
     });
-    expect(afterRefusals.configured, 'the trigger is still configured after the refusals').toBe(true);
+    expect(afterRefusals.state, 'the webhook is still active after the refusals').toBe('active');
     expect(afterRefusals.lastUsedAt, 'a refused call must never stamp the trigger as used').toBeUndefined();
     expect(
       await countTriggerRunConversations(page.request, pipeline.projectId, name),
@@ -174,7 +176,7 @@ test('the inbound trigger refuses a missing or wrong credential, and refuses eve
  */
 test('the inbound trigger accepts the minted secret in every carrier, and takes an empty, large or absent body', async ({ page }) => {
   test.setTimeout(90_000);
-  const { pipeline, trigger } = await triggeredPipeline(page.request, 'accept');
+  const { trigger } = await triggeredPipeline(page.request, 'accept');
   const sender = await webhookSender();
   try {
     for (const carrier of ['bearer', 'header', 'gitlab', 'query'] as const) {
@@ -223,9 +225,9 @@ test('the inbound trigger accepts the minted secret in every carrier, and takes 
     // contract a sender is configured against.
     expect(TRIGGER_TOKEN_HEADER).toBe('X-Elitea-Trigger-Token');
 
-    // The URL is the stored row's handle and carries no project-selecting
+    // The address is the webhook's id and carries no project-selecting
     // input: the path names WHERE to look, and what runs comes from the row.
-    expect(trigger.url).toBe(`/api/v2/pipeline_trigger/${pipeline.projectId}/${trigger.tokenId}`);
+    expect(trigger.url).toBe(`/api/v2/hooks/${trigger.id}`);
   } finally {
     await sender.dispose();
   }
@@ -244,7 +246,7 @@ test('a GitLab-type webhook trigger accepts X-Gitlab-Token, and a signing-token 
   const scope = { projectId: pipeline.projectId, versionId: pipeline.versionId };
   const sender = await webhookSender();
   try {
-    const tokenTrigger = await createInboundTrigger(page.request, scope, { type: 'gitlab' });
+    const tokenTrigger = await createInboundTrigger(page.request, scope, { provider: 'gitlab' });
     expect(tokenTrigger.url).toMatch(/\/gitlab$/);
     expect(tokenTrigger.authMode).toBe('token');
     const push = '{"object_kind":"push","ref":"refs/heads/main"}';
@@ -257,22 +259,26 @@ test('a GitLab-type webhook trigger accepts X-Gitlab-Token, and a signing-token 
       'a wrong GitLab secret token',
     );
 
-    // Rotating INTO the signing mode replaces the secret with a whsec_ one.
-    const signed = await createInboundTrigger(page.request, scope, { type: 'gitlab', auth_mode: 'standard_webhooks_hmac' });
+    // A GitLab signing token cannot be made by the platform: the sender's own
+    // token is sent in `secret`, and the create answers it back once.
+    const signingToken = `whsec_${Buffer.from('e2e-signing-key-0123456789abcdef').toString('base64')}`;
+    const signed = await createInboundTrigger(page.request, scope, {
+      provider: 'gitlab',
+      authMode: 'standard_webhooks_hmac',
+      secret: signingToken,
+    });
     expect(signed.authMode).toBe('standard_webhooks_hmac');
     expect(signed.signatureHeader).toBe('webhook-signature');
-    expect(signed.secret.startsWith('whsec_')).toBe(true);
-    expect(signed.secretUrl, 'a signing trigger is handed no secret_url').toBe('');
     await expectCredentialAccepted(
-      await sendStandardWebhook(sender, signed, { secret: signed.secret, body: push }),
+      await sendStandardWebhook(sender, signed, { secret: signingToken, body: push }),
       'a GitLab signing-token delivery',
     );
     await expectCredentialRefused(
-      await sendStandardWebhook(sender, signed, { secret: signed.secret, body: push, signedAt: new Date(Date.now() - 10 * 60_000) }),
+      await sendStandardWebhook(sender, signed, { secret: signingToken, body: push, signedAt: new Date(Date.now() - 10 * 60_000) }),
       'a signed delivery replayed after the five-minute window',
     );
     await expectCredentialRefused(
-      await sendWebhook(sender, signed, { carrier: 'gitlab', secret: signed.secret, body: push }),
+      await sendWebhook(sender, signed, { carrier: 'gitlab', secret: signingToken, body: push }),
       'the signing secret presented as a bearer',
     );
   } finally {
@@ -294,7 +300,7 @@ test('a revoked trigger refuses the credential it used to accept', async ({ page
       await sendWebhook(sender, trigger, { secret: trigger.secret, body: '{}' }),
       'POST before the revoke',
     );
-    await revokeInboundTrigger(page.request, { projectId: pipeline.projectId, versionId: pipeline.versionId });
+    await revokeInboundTrigger(page.request, { projectId: pipeline.projectId, versionId: pipeline.versionId, id: trigger.id });
     await expectCredentialRefused(
       await sendWebhook(sender, trigger, { secret: trigger.secret, body: '{}' }),
       'POST after the revoke',
@@ -302,10 +308,11 @@ test('a revoked trigger refuses the credential it used to accept', async ({ page
     const afterRevoke = await readInboundTrigger(page.request, {
       projectId: pipeline.projectId,
       versionId: pipeline.versionId,
+      id: trigger.id,
     });
-    // The row is KEPT and stamped; only the plaintext is destroyed. So the
-    // read still says `configured`, and `revoked_at` is what changed — the
-    // column the settings tab draws the revoked state from.
+    // The row is KEPT and stamped; only the secret is destroyed. So the read
+    // still answers, and `revoked_at` and the state are what changed.
+    expect(afterRevoke.state, 'a revoked webhook reads as revoked').toBe('revoked');
     expect(afterRevoke.revokedAt, 'the revoke stamps revoked_at').toBeDefined();
   } finally {
     await sender.dispose();
@@ -335,7 +342,7 @@ test('a GitHub-type webhook trigger validates an X-Hub-Signature-256 HMAC', asyn
   const pipeline = await createPipelineThroughApi(page.request, name);
   created.push(pipeline);
   const scope = { projectId: pipeline.projectId, versionId: pipeline.versionId };
-  const trigger = await createInboundTrigger(page.request, scope, { type: 'github' });
+  const trigger = await createInboundTrigger(page.request, scope, { provider: 'github' });
   expect(trigger.url, 'a GitHub-type trigger is exposed at a /github URL').toMatch(/\/github$/);
   expect(trigger.authMode, 'the stored row carries the signature mode').toBe('hmac_sha256');
   expect(trigger.signatureHeader, 'the row names the header the sender must sign into').toBe(GITHUB_SIGNATURE_HEADER);
@@ -388,28 +395,28 @@ test('a GitHub-type webhook trigger validates an X-Hub-Signature-256 HMAC', asyn
 /*
  * The trigger's URL is derived from the STORED row, and the project segment
  * only says WHERE TO LOOK — rule 1 of the package's auth story. A well-formed
- * token id that names no row gets the SAME refusal as a wrong secret, so the
+ * address that names no row gets the SAME refusal as a wrong secret, so the
  * response is no oracle for which triggers a deployment holds.
  *
  * onetest: ELITEA-0880 (tenant-selection half).
  */
-test('an unknown token id is refused with the same sentence as a wrong secret', async ({ page }) => {
+test('an unknown webhook address is refused with the same sentence as a wrong secret', async ({ page }) => {
   test.setTimeout(90_000);
   const { trigger } = await triggeredPipeline(page.request, 'tenant');
   const sender = await webhookSender();
   try {
     // Same length, same alphabet, same project — only the row is missing.
-    const unknown = trigger.url.replace(trigger.tokenId, 'f'.repeat(trigger.tokenId.length));
+    const unknown = trigger.url.replace(trigger.id, '00000000-0000-4000-8000-000000000000');
     expect(unknown, 'the probe must actually differ from the live URL').not.toBe(trigger.url);
     await expectCredentialRefused(
       await sendWebhook(sender, { url: unknown }, { secret: trigger.secret, body: '{}' }),
-      'POST at an unknown token id',
+      'POST at an unknown address',
     );
     // And the live one still works, so the refusal above is about the id and
     // not about the sender having been locked out by the probes.
     await expectCredentialAccepted(
       await sendWebhook(sender, trigger, { secret: trigger.secret, body: '{}' }),
-      'POST at the live token id',
+      'POST at the live address',
     );
   } finally {
     await sender.dispose();

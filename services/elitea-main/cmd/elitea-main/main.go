@@ -3327,6 +3327,13 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			v2pipelinetriggers.WithGovernedRuns(governedTriggers.Runs),
 		)
 	}
+	// Every inbound webhook has its directory row and every directory row has
+	// its webhook (ADR-0069 decision 3). They are written and removed together,
+	// so a disagreement is a fault that would answer a sender's call with the
+	// single refusal and no word of why: the process does not start with it.
+	if err := pipelineTriggers.CheckWebhookDirectory(ctx); err != nil {
+		return fmt.Errorf("check the inbound webhook directory: %w", err)
+	}
 
 	// BF0.9c: the browser /llm surface over that client.
 	var gatewayProxy http.Handler
@@ -4798,6 +4805,17 @@ func startPipelineScheduleRunner(
 		PageSize:        1,
 		MaxPagesPerTick: 2,
 	}
+	// The second job of this runner ends the overlap of a rotated webhook
+	// secret (ADR-0069 decision 10, issue 4556). It reads and writes only the
+	// webhook rows and the vault, and runs inside this process.
+	sweepJob, err := v2pipelinetriggers.NewWebhookSecretSweepJob(handler)
+	if err != nil {
+		return fmt.Errorf("construct webhook secret sweep job: %w", err)
+	}
+	sweepCadence, err := schedulingapp.ParseCron(v2pipelinetriggers.WebhookSweepJobCadence)
+	if err != nil {
+		return fmt.Errorf("parse webhook secret sweep cadence: %w", err)
+	}
 	registry, err := schedulingapp.NewRegistry(config.LeaseDuration, schedulingapp.Job{
 		ID:       v2pipelinetriggers.ScheduleJobID,
 		Revision: v2pipelinetriggers.ScheduleJobRevision,
@@ -4808,6 +4826,17 @@ func startPipelineScheduleRunner(
 
 		Description: "Starts the pipeline runs whose schedules are due.",
 		Cadence:     v2pipelinetriggers.ScheduleJobCadence,
+		MinInterval: time.Minute,
+	}, schedulingapp.Job{
+		ID:       v2pipelinetriggers.WebhookSweepJobID,
+		Revision: v2pipelinetriggers.WebhookSweepJobRevision,
+		Mode:     schedulingapp.ModeLocalBounded,
+		Schedule: sweepCadence,
+		Timeout:  v2pipelinetriggers.WebhookSweepJobTimeout,
+		Handler:  sweepJob,
+
+		Description: "Ends the overlap of a rotated webhook secret and removes the old secret.",
+		Cadence:     v2pipelinetriggers.WebhookSweepJobCadence,
 		MinInterval: time.Minute,
 	})
 	if err != nil {
