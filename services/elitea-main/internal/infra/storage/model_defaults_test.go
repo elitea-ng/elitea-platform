@@ -250,7 +250,7 @@ func TestCurrentModelDefaultsReaderValidatesAndPreservesCancellation(t *testing.
 
 	invalid := []struct {
 		ctx       context.Context
-		projectID int32
+		projectID objectids.ProjectID
 		publicID  int32
 		section   configurationapp.CurrentModelSection
 	}{
@@ -260,7 +260,7 @@ func TestCurrentModelDefaultsReaderValidatesAndPreservesCancellation(t *testing.
 		{ctx: context.Background(), projectID: 7, publicID: 1, section: configurationapp.CurrentModelSection("credentials")},
 	}
 	for _, request := range invalid {
-		_, err := reader.Load(request.ctx, request.projectID, request.publicID, request.section)
+		_, err := reader.Load(request.ctx, request.projectID, objectids.ProjectIDFromInt64(int64(request.publicID)), request.section)
 		if !errors.Is(err, configurationapp.ErrInvalidCurrentModelCatalogRequest) {
 			t.Fatalf("invalid request error=%v", err)
 		}

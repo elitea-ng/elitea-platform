@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"strings"
 	"testing"
@@ -15,11 +17,11 @@ import (
 )
 
 type currentMaterializationUnsecreterStub struct {
-	values   map[int32]map[string]string
-	projects []int32
+	values   map[objectids.ProjectID]map[string]string
+	projects []objectids.ProjectID
 	inputs   []map[string]any
 	err      error
-	fn       func(int32, map[string]any) (map[string]any, error)
+	fn       func(objectids.ProjectID, map[string]any) (map[string]any, error)
 }
 
 type currentAgentPrebuiltMCPResolverStub struct {
@@ -34,7 +36,7 @@ type currentAgentPrebuiltMCPResolverStub struct {
 
 func (stub *currentAgentPrebuiltMCPResolverStub) ResolveCurrentAgentPrebuiltMCP(
 	_ context.Context,
-	_ int32,
+	_ objectids.ProjectID,
 	_ int32,
 	toolType string,
 	settings map[string]any,
@@ -56,7 +58,7 @@ func (stub *currentAgentPrebuiltMCPResolverStub) ResolveCurrentAgentPrebuiltMCP(
 
 func (s *currentMaterializationUnsecreterStub) Unsecret(
 	_ context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	value map[string]any,
 ) (map[string]any, error) {
 	s.projects = append(s.projects, projectID)
@@ -71,7 +73,7 @@ func (s *currentMaterializationUnsecreterStub) Unsecret(
 }
 
 func TestCurrentConfigurationsMaterializerRedeemsFrozenConfigurationOwnersWithoutLookup(t *testing.T) {
-	unsecreter := &currentMaterializationUnsecreterStub{values: map[int32]map[string]string{
+	unsecreter := &currentMaterializationUnsecreterStub{values: map[objectids.ProjectID]map[string]string{
 		7: {
 			"PROJECT_NOTE": "project-note",
 		},
@@ -112,7 +114,7 @@ func TestCurrentConfigurationsMaterializerRedeemsFrozenConfigurationOwnersWithou
 		settings["note"] != "project-note" || settings["integer_id"] != json.Number("9007199254740993") {
 		t.Fatalf("unexpected materialized settings: %#v", settings)
 	}
-	if !reflect.DeepEqual(unsecreter.projects, []int32{700, 1, 7}) {
+	if !reflect.DeepEqual(unsecreter.projects, []objectids.ProjectID{700, 1, 7}) {
 		t.Fatalf("unsecret project ownership=%v, want [700 1 7]", unsecreter.projects)
 	}
 	if encoded, marshalErr := json.Marshal(unsecreter.inputs[1]); marshalErr != nil || strings.Contains(string(encoded), "PGVECTOR_CONN") {
@@ -131,7 +133,7 @@ func TestCurrentConfigurationsMaterializerRedeemsFrozenConfigurationOwnersWithou
 }
 
 func TestCurrentConfigurationsMaterializerRedeemsConfiguredAgentToolsAtClaimTime(t *testing.T) {
-	unsecreter := &currentMaterializationUnsecreterStub{values: map[int32]map[string]string{
+	unsecreter := &currentMaterializationUnsecreterStub{values: map[objectids.ProjectID]map[string]string{
 		7: {"PROJECT_NOTE": "project-note"},
 		1: {"SHAREPOINT_TOKEN": "sharepoint-secret"},
 	}}
@@ -186,7 +188,7 @@ func TestCurrentConfigurationsMaterializerRedeemsConfiguredAgentToolsAtClaimTime
 		strings.Contains(string(result), configurationapp.CurrentFrozenConfigurationMarker) {
 		t.Fatalf("materialized settings=%#v", settings)
 	}
-	if !reflect.DeepEqual(unsecreter.projects, []int32{1, 7}) {
+	if !reflect.DeepEqual(unsecreter.projects, []objectids.ProjectID{1, 7}) {
 		t.Fatalf("unsecret project ownership=%v, want [1 7]", unsecreter.projects)
 	}
 	if strings.Contains(string(source), "sharepoint-secret") {
@@ -195,7 +197,7 @@ func TestCurrentConfigurationsMaterializerRedeemsConfiguredAgentToolsAtClaimTime
 }
 
 func TestCurrentConfigurationsMaterializerRedeemsAdhocAgentToolsAtClaimTime(t *testing.T) {
-	unsecreter := &currentMaterializationUnsecreterStub{values: map[int32]map[string]string{
+	unsecreter := &currentMaterializationUnsecreterStub{values: map[objectids.ProjectID]map[string]string{
 		7: {"PROJECT_NOTE": "project-note"},
 		1: {"AHA_TOKEN": "aha-secret"},
 	}}
@@ -262,7 +264,7 @@ func TestCurrentConfigurationsMaterializerRedeemsAdhocAgentToolsAtClaimTime(t *t
 		strings.Contains(string(result), configurationapp.CurrentFrozenConfigurationMarker) {
 		t.Fatalf("materialized settings=%#v", settings)
 	}
-	if !reflect.DeepEqual(unsecreter.projects, []int32{1, 7}) {
+	if !reflect.DeepEqual(unsecreter.projects, []objectids.ProjectID{1, 7}) {
 		t.Fatalf("unsecret project ownership=%v, want [1 7]", unsecreter.projects)
 	}
 	if strings.Contains(string(source), "aha-secret") {
@@ -271,7 +273,7 @@ func TestCurrentConfigurationsMaterializerRedeemsAdhocAgentToolsAtClaimTime(t *t
 }
 
 func TestCurrentConfigurationsMaterializerRedeemsDirectToolkitAtClaimTime(t *testing.T) {
-	unsecreter := &currentMaterializationUnsecreterStub{values: map[int32]map[string]string{
+	unsecreter := &currentMaterializationUnsecreterStub{values: map[objectids.ProjectID]map[string]string{
 		7: {"GITHUB_TOKEN": "plain-token"},
 	}}
 	materializer := newCurrentConfigurationsMaterializerForTest(t, unsecreter)
@@ -320,7 +322,7 @@ func TestCurrentConfigurationsMaterializerRedeemsDirectToolkitAtClaimTime(t *tes
 }
 
 func TestCurrentAgentMaterializerUsesOnlyResolvedPrebuiltMCPAuthority(t *testing.T) {
-	unsecreter := &currentMaterializationUnsecreterStub{values: map[int32]map[string]string{
+	unsecreter := &currentMaterializationUnsecreterStub{values: map[objectids.ProjectID]map[string]string{
 		7: {"CALLER_SECRET": "must-not-be-redeemed"},
 	}}
 	resolver := &currentAgentPrebuiltMCPResolverStub{
@@ -463,7 +465,7 @@ func TestCurrentConfigurationsMaterializerRejectsIncompleteFrozenConfigurationMe
 }
 
 func TestCurrentConfigurationsMaterializerUnsecretsProjectInvocationObjects(t *testing.T) {
-	unsecreter := &currentMaterializationUnsecreterStub{values: map[int32]map[string]string{
+	unsecreter := &currentMaterializationUnsecreterStub{values: map[objectids.ProjectID]map[string]string{
 		7: {"QUERY": "resolved-query"},
 	}}
 	materializer := newCurrentConfigurationsMaterializerForTest(t, unsecreter)

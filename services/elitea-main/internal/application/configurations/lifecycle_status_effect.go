@@ -1,12 +1,16 @@
 package configurations
 
-import "context"
+import (
+	"context"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+)
 
 // CurrentConfigurationLifecycleStatusTarget is the exact row fence for an
 // internal status mutation. ProjectID is trusted tenant identity; UUID prevents
 // a delayed lifecycle event from changing a replacement row that reused an ID.
 type CurrentConfigurationLifecycleStatusTarget struct {
-	ProjectID         int32
+	ProjectID         objectids.ProjectID
 	ConfigurationID   int32
 	ConfigurationUUID string
 	StatusOK          bool

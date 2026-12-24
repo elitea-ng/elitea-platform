@@ -97,7 +97,7 @@ type currentModelCandidateStub struct{}
 
 func (currentModelCandidateStub) List(
 	_ context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	_ configurationapp.CurrentModelSection,
 	sharedOnly bool,
 ) ([]configurationapp.CurrentModelCatalogItem, error) {

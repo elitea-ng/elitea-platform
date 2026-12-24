@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
@@ -21,13 +22,13 @@ import (
 type currentIndexTypesReaderStub struct {
 	result    handler.CurrentIndexTypes
 	err       error
-	projectID int32
+	projectID objectids.ProjectID
 	calls     int
 }
 
 func (stub *currentIndexTypesReaderStub) GetCurrentIndexTypes(_ context.Context, projectID objectids.ProjectID) (handler.CurrentIndexTypes, error) {
 	stub.calls++
-	stub.projectID = int32(projectID.Int64())
+	stub.projectID = projectID
 	return stub.result, stub.err
 }
 

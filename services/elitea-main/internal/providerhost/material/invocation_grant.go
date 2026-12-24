@@ -79,13 +79,13 @@ type grantingMinter struct {
 	provider string
 }
 
-func (m grantingMinter) Mint(ctx context.Context, ownerID, projectID int64, name string, lifetime time.Duration) (Grant, error) {
+func (m grantingMinter) Mint(ctx context.Context, ownerID int64, projectID objectids.ProjectID, name string, lifetime time.Duration) (Grant, error) {
 	grant, err := m.minter.Mint(ctx, ownerID, projectID, name, lifetime)
 	if err != nil {
 		return Grant{}, err
 	}
 	if err := m.grants.RecordInvocation(ctx, repos.CallbackInvocationGrant{
-		TokenUUID: grant.UUID, OwnerID: ownerID, ProjectID: objectids.ProjectIDFromInt64(projectID),
+		TokenUUID: grant.UUID, OwnerID: ownerID, ProjectID: projectID,
 		Provider: m.provider, Tool: InvocationTool(ctx),
 	}); err != nil {
 		// The caller never sees this bearer (the mint fails), so nothing else

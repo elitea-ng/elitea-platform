@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"testing"
@@ -149,7 +150,7 @@ func (j *countingJournal) Enqueue(context.Context, pgx.Tx, objectids.ProjectID, 
 
 // seedRegistryIndex writes one live index_registry row for the toolkit, as the
 // Rust indexing runtime's admission does, and returns its id.
-func seedRegistryIndex(ctx context.Context, t *testing.T, repo *pgRepo, toolkitID int32, name string) string {
+func seedRegistryIndex(ctx context.Context, t *testing.T, repo *pgRepo, toolkitID objectids.ToolkitID, name string) string {
 	t.Helper()
 	registry, err := repos.NewIndexRegistryRepository(repo.pool)
 	if err != nil {
@@ -200,9 +201,9 @@ VALUES ('other', 'github', '', 1, 1, now() AT TIME ZONE 'UTC') RETURNING id::tex
 	}
 	toolkit, _ := strconv.ParseInt(id, 10, 32)
 	other, _ := strconv.ParseInt(otherID, 10, 32)
-	docs := seedRegistryIndex(ctx, t, repo, int32(toolkit), "docs")
-	code := seedRegistryIndex(ctx, t, repo, int32(toolkit), "code")
-	kept := seedRegistryIndex(ctx, t, repo, int32(other), "kept")
+	docs := seedRegistryIndex(ctx, t, repo, objectids.ToolkitIDFromInt64(int64(toolkit)), "docs")
+	code := seedRegistryIndex(ctx, t, repo, objectids.ToolkitIDFromInt64(int64(toolkit)), "code")
+	kept := seedRegistryIndex(ctx, t, repo, objectids.ToolkitIDFromInt64(int64(other)), "kept")
 
 	// A journal failure rolls everything back: the row and the tombstones.
 	if err := repo.DeleteToolkitRowFirst(ctx, "1", id, &txJournal{err: errors.New("journal down")}); err == nil {
@@ -238,7 +239,7 @@ VALUES ('other', 'github', '', 1, 1, now() AT TIME ZONE 'UTC') RETURNING id::tex
 		t.Fatalf("claimed %+v err=%v, want the two tombstones", claimed, err)
 	}
 	for _, tombstone := range claimed {
-		if tombstone.ToolkitID != int32(toolkit) || tombstone.ProjectID != 1 {
+		if tombstone.ToolkitID != objectids.ToolkitIDFromInt64(int64(int32(toolkit))) || tombstone.ProjectID != 1 {
 			t.Fatalf("tombstone %+v names another toolkit", tombstone)
 		}
 	}

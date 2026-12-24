@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"strconv"
@@ -92,7 +93,7 @@ func (p *PostgresRows) PublishedModelLinks(ctx context.Context, publicProjectID,
 		if err := rows.Scan(&data); err != nil {
 			return nil, fmt.Errorf("scan published model: %w", err)
 		}
-		if link, ok := grantedLink(data, int32(caller)); ok {
+		if link, ok := grantedLink(data, callerProjectID); ok {
 			links = append(links, link)
 		}
 	}
@@ -127,7 +128,7 @@ type modelLink struct {
 
 // grantedLink is the link of a model row granted to caller, when the link
 // is not private.
-func grantedLink(data []byte, caller int32) (modelLink, bool) {
+func grantedLink(data []byte, caller objectids.ProjectID) (modelLink, bool) {
 	var decoded map[string]any
 	if err := json.Unmarshal(data, &decoded); err != nil {
 		return modelLink{}, false

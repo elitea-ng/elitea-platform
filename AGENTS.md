@@ -288,9 +288,10 @@ that nothing can tell from a user id), checks `Valid()` where it needs a positiv
 id, and passes the typed value on. It writes `Int64()` only at a call into code
 that takes a number for another reason (a generated query, a map of arguments, a
 wire message), and never the conversion `ProjectID(n)`. In the Go packages listed
-in `CLOSED` (`scripts/ci/check-numeric-ids.mjs`, ports included) a plain integer id
-fails the pull request wherever it stands, and `go` is blocking elsewhere for
-growth; the package comment of `objectids` says what the types guarantee. A typed
+in `CLOSED` (`scripts/ci/check-numeric-ids.mjs`, ports included; no package under
+`services/elitea-main` is left out) a plain integer id fails the pull request wherever
+it stands, and `go` is blocking elsewhere for growth; the package comment of `objectids`
+says what the types guarantee. A typed
 id inside a `map[string]any` is read as missing by the executors: write `Int64()`
 there.
 

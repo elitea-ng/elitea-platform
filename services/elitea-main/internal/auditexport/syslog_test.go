@@ -18,6 +18,8 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"math/big"
 	"net"
@@ -278,7 +280,7 @@ func TestCEFMappingMatchesTheSchemaReference(t *testing.T) {
 		}
 	}
 	ten := int64(10)
-	project := int64(42)
+	project := objectids.ProjectID(42)
 	full := Event{Time: "2026-12-12T09:00:00Z", EventID: "e1", EventType: "security_signal.access.authn_failed", Source: SourceSecuritySignal,
 		Action: "signin", Outcome: OutcomeDeny, DeliverySeq: &ten, Tenant: Tenant{ProjectID: &project},
 		Actor:       Actor{Type: "user", ID: "user:7", Email: "a@acme.example"},

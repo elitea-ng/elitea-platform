@@ -14,6 +14,8 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -52,7 +54,7 @@ nodes:
 
 type sentinelUnsecreter struct{}
 
-func (sentinelUnsecreter) Unsecret(_ context.Context, _ int32, data map[string]any) (map[string]any, error) {
+func (sentinelUnsecreter) Unsecret(_ context.Context, _ objectids.ProjectID, data map[string]any) (map[string]any, error) {
 	out := map[string]any{}
 	for key, value := range data {
 		if text, ok := value.(string); ok {

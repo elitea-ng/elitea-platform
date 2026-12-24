@@ -2,6 +2,8 @@ package storage
 
 import (
 	"context"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
@@ -77,7 +79,7 @@ func TestMCPHeaderSecretReferencesResolveForTheRunAndItsDiscovery(t *testing.T) 
 // An unsecreter that cannot leave the admin vault out refuses a header that
 // names a secret rather than redeeming it with the fallback.
 func TestMCPHeaderSecretReferencesFailClosedWithoutAProjectOnlyReader(t *testing.T) {
-	vault := &currentMaterializationUnsecreterStub{values: map[int32]map[string]string{7: {"TOKEN": "redeemed"}}}
+	vault := &currentMaterializationUnsecreterStub{values: map[objectids.ProjectID]map[string]string{7: {"TOKEN": "redeemed"}}}
 	materializer := newCurrentConfigurationsMaterializerForTest(t, vault)
 	call := ContentAuthorization{ResourceProjectID: "7", ActorID: "42",
 		CapabilityID: executiondomain.ToolkitCallToolCapability, SemanticRole: executiondomain.ToolkitCallToolSettingsRole}

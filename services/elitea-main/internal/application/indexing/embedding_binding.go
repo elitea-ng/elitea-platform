@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"strconv"
@@ -51,7 +52,7 @@ var (
 // unsecreted or gateway-expanded value.
 type CurrentEmbeddingConfiguration struct {
 	UUID      string
-	ProjectID int32
+	ProjectID objectids.ProjectID
 	Type      string
 	Section   string
 	Data      json.RawMessage
@@ -81,8 +82,8 @@ type EmbeddingBinding struct {
 	ModelName              string
 	ResolvedModelGroup     string
 	Route                  string
-	ModelProjectID         int32
-	ConfigurationProjectID int32
+	ModelProjectID         objectids.ProjectID
+	ConfigurationProjectID objectids.ProjectID
 	ConfigurationUUID      string
 	ConfigurationDigest    runtimedomain.Digest
 }
@@ -136,14 +137,14 @@ func (b EmbeddingBinding) MarshalCanonical() ([]byte, error) {
 		return nil, err
 	}
 	document := struct {
-		SchemaVersion          string `json:"schema_version"`
-		ModelName              string `json:"model_name"`
-		ResolvedModelGroup     string `json:"resolved_model_group"`
-		Route                  string `json:"route"`
-		ModelProjectID         int32  `json:"model_project_id,omitempty"`
-		ConfigurationProjectID int32  `json:"configuration_project_id,omitempty"`
-		ConfigurationUUID      string `json:"configuration_uuid,omitempty"`
-		ConfigurationDigest    string `json:"configuration_digest,omitempty"`
+		SchemaVersion          string              `json:"schema_version"`
+		ModelName              string              `json:"model_name"`
+		ResolvedModelGroup     string              `json:"resolved_model_group"`
+		Route                  string              `json:"route"`
+		ModelProjectID         objectids.ProjectID `json:"model_project_id,omitempty"`
+		ConfigurationProjectID objectids.ProjectID `json:"configuration_project_id,omitempty"`
+		ConfigurationUUID      string              `json:"configuration_uuid,omitempty"`
+		ConfigurationDigest    string              `json:"configuration_digest,omitempty"`
 	}{
 		SchemaVersion:          b.SchemaVersion,
 		ModelName:              b.ModelName,
@@ -165,12 +166,12 @@ func (b EmbeddingBinding) Clone() EmbeddingBinding {
 
 type CurrentEmbeddingBindingResolver struct {
 	configurations CurrentEmbeddingConfigurationReader
-	publicProject  int32
+	publicProject  objectids.ProjectID
 }
 
 func NewCurrentEmbeddingBindingResolver(
 	configurations CurrentEmbeddingConfigurationReader,
-	publicProjectID int32,
+	publicProjectID objectids.ProjectID,
 ) (*CurrentEmbeddingBindingResolver, error) {
 	if configurations == nil || publicProjectID <= 0 {
 		return nil, errors.New("current embedding binding dependencies are required")
@@ -193,9 +194,9 @@ func NewCurrentEmbeddingBindingResolver(
 // authoritative default tuple; it scopes the single search to that owner.
 func (r *CurrentEmbeddingBindingResolver) Resolve(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	modelName string,
-	preferredProjectID *int32,
+	preferredProjectID *objectids.ProjectID,
 ) (EmbeddingBinding, error) {
 	if ctx == nil || projectID <= 0 || !validEmbeddingBindingIdentity(modelName) {
 		return EmbeddingBinding{}, ErrInvalidCurrentEmbeddingBinding
@@ -272,14 +273,14 @@ func (r *CurrentEmbeddingBindingResolver) Resolve(
 // public-project row can never be bound by another tenant.
 func (r *CurrentEmbeddingBindingResolver) resolveCurrentEmbeddingConfiguration(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	modelName string,
-	preferredProjectID *int32,
+	preferredProjectID *objectids.ProjectID,
 ) (CurrentEmbeddingConfiguration, bool, error) {
 	if preferredProjectID != nil {
 		configuration, found, err := r.configurations.FindCurrentEmbeddingConfiguration(
 			ctx,
-			objectids.ProjectIDFromInt64(int64(*preferredProjectID)),
+			*preferredProjectID,
 			modelName,
 			*preferredProjectID == r.publicProject && projectID != r.publicProject,
 		)
@@ -300,7 +301,7 @@ func (r *CurrentEmbeddingBindingResolver) resolveCurrentEmbeddingConfiguration(
 
 	configuration, found, err := r.configurations.FindCurrentEmbeddingConfiguration(
 		ctx,
-		objectids.ProjectIDFromInt64(int64(projectID)),
+		projectID,
 		modelName,
 		false,
 	)
@@ -312,7 +313,7 @@ func (r *CurrentEmbeddingBindingResolver) resolveCurrentEmbeddingConfiguration(
 	}
 	configuration, found, err = r.configurations.FindCurrentEmbeddingConfiguration(
 		ctx,
-		objectids.ProjectIDFromInt64(int64(r.publicProject)),
+		r.publicProject,
 		modelName,
 		true,
 	)
@@ -339,7 +340,7 @@ func (r *CurrentEmbeddingBindingResolver) resolveCurrentEmbeddingConfiguration(
 // catalogue and the admin surface are the others — and it is here because the
 // index plane resolves a platform embedding model on its own path. Without it a
 // project could not SEE a model it could still build an index against.
-func platformModelGrantsProject(data json.RawMessage, projectID int32) bool {
+func platformModelGrantsProject(data json.RawMessage, projectID objectids.ProjectID) bool {
 	var decoded map[string]any
 	if err := json.Unmarshal(data, &decoded); err != nil {
 		return true
@@ -363,7 +364,7 @@ func currentEmbeddingConfigurationDigest(
 	}
 	canonical := struct {
 		UUID          string                               `json:"uuid"`
-		ProjectID     int32                                `json:"project_id"`
+		ProjectID     objectids.ProjectID                  `json:"project_id"`
 		Type          string                               `json:"type"`
 		Section       string                               `json:"section"`
 		Shared        bool                                 `json:"shared"`

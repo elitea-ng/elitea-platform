@@ -250,7 +250,7 @@ func TestCurrentConfigurationsRepositoryMapsAllCurrentColumnsAndCopiesJSON(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	if configuration.ID != row.ID || configuration.UUID != row.ConfigurationUuid || configuration.ProjectID != row.ProjectID ||
+	if configuration.ID != row.ID || configuration.UUID != row.ConfigurationUuid || configuration.ProjectID != objectids.ProjectIDFromInt64(int64(row.ProjectID)) ||
 		configuration.Label == nil || *configuration.Label != *row.Label || configuration.EliteaTitle != row.EliteaTitle ||
 		configuration.Type != row.Type || configuration.Section != row.Section || configuration.Shared != row.Shared ||
 		configuration.StatusOK != row.StatusOk || configuration.StatusLogs == nil || *configuration.StatusLogs != *row.StatusLogs ||

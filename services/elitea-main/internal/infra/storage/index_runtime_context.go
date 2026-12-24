@@ -158,7 +158,7 @@ func (t ProjectSystemToken) GoString() string               { return t.String() 
 // issue 2961). It must never create an identity or fall back to an
 // administrator.
 type ProjectSystemTokenIssuer interface {
-	MintProjectSystemToken(context.Context, int64) (ProjectSystemToken, error)
+	MintProjectSystemToken(context.Context, objectids.ProjectID) (ProjectSystemToken, error)
 }
 
 // ProjectSystemIdentityChecker answers the user id of a project's active
@@ -544,7 +544,7 @@ func issueProjectSystemToken(
 	issuer ProjectSystemTokenIssuer,
 	projectID objectids.ProjectID,
 ) (string, int64, error) {
-	projectToken, err := issuer.MintProjectSystemToken(ctx, projectID.Int64())
+	projectToken, err := issuer.MintProjectSystemToken(ctx, projectID)
 	token := projectToken.Token()
 	principalID := projectToken.UserID()
 	if err != nil ||

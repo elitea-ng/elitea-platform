@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"os/exec"
@@ -260,10 +261,10 @@ func assertScoped(t *testing.T, name string, project int64, events []Event) {
 	t.Helper()
 	own := strconv.FormatInt(project, 10)
 	for _, e := range events {
-		if e.Tenant.ProjectID == nil || *e.Tenant.ProjectID != project {
+		if e.Tenant.ProjectID == nil || e.Tenant.ProjectID.Int64() != project {
 			tenant := "none"
 			if e.Tenant.ProjectID != nil {
-				tenant = strconv.FormatInt(*e.Tenant.ProjectID, 10)
+				tenant = e.Tenant.ProjectID.String()
 			}
 			t.Fatalf("%s (project %d) received %s %s of tenant %s", name, project, e.EventType, e.EventID, tenant)
 		}
@@ -436,7 +437,7 @@ func TestProjectSinkServiceNarrowingAndCeilings(t *testing.T) {
 		t.Fatalf("created %+v: want the bare name, pseudonymous and the signal switch on", created)
 	}
 	var stored string
-	if err := h.pool.QueryRow(ctx, `SELECT name FROM elitea_runtime.audit_export_sinks WHERE id = $1::uuid`, created.ID).Scan(&stored); err != nil || stored != ProjectSinkStoredName(projectA, "team") {
+	if err := h.pool.QueryRow(ctx, `SELECT name FROM elitea_runtime.audit_export_sinks WHERE id = $1::uuid`, created.ID).Scan(&stored); err != nil || stored != ProjectSinkStoredName(objectids.ProjectIDFromInt64(projectA), "team") {
 		t.Fatalf("stored name %q (%v)", stored, err)
 	}
 	// The same bare name in another project is its own sink.
@@ -448,7 +449,7 @@ func TestProjectSinkServiceNarrowingAndCeilings(t *testing.T) {
 		t.Fatalf("a taken name: %v", err)
 	}
 	// The stored form is not accepted back as a bare name.
-	if _, err := h.projects.Create(ctx, objectids.ProjectIDFromInt64(projectA), projectWebhook(ProjectSinkStoredName(projectA, "x")+"_", rcv.URL()), h.actor()); err == nil {
+	if _, err := h.projects.Create(ctx, objectids.ProjectIDFromInt64(projectA), projectWebhook(ProjectSinkStoredName(objectids.ProjectIDFromInt64(projectA), "x")+"_", rcv.URL()), h.actor()); err == nil {
 		// p9101_x_ is a valid bare name: its stored form is p9101_p9101_x_.
 		var name string
 		_ = h.pool.QueryRow(ctx, `SELECT name FROM elitea_runtime.audit_export_sinks WHERE name LIKE 'p9101_p9101%'`).Scan(&name)
@@ -613,7 +614,7 @@ ON CONFLICT (stream, sink_id, partition_key) DO UPDATE SET chain_status = 'delet
 		t.Fatal(err)
 	}
 	names, err = DeleteGoneProjectSinks(ctx, h.pool)
-	if err != nil || !slices.Equal(names, []string{ProjectSinkStoredName(projectB, "gone")}) {
+	if err != nil || !slices.Equal(names, []string{ProjectSinkStoredName(objectids.ProjectIDFromInt64(projectB), "gone")}) {
 		t.Fatalf("after the final checkpoint: deleted %v (%v)", names, err)
 	}
 	var left int

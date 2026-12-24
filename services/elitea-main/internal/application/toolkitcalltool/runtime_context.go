@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/guardrails"
 )
 
@@ -105,10 +106,10 @@ func validRuntimeContext(raw []byte) bool {
 
 // MCPTokenReference binds an opaque immutable grant to the saved toolkit resource.
 type MCPTokenReference struct {
-	Reference string `json:"reference"`
-	Revision  int64  `json:"revision"`
-	ToolkitID int64  `json:"toolkit_id"`
-	Resource  string `json:"resource"`
+	Reference string              `json:"reference"`
+	Revision  int64               `json:"revision"`
+	ToolkitID objectids.ToolkitID `json:"toolkit_id"`
+	Resource  string              `json:"resource"`
 }
 
 func (r MCPTokenReference) valid() bool {

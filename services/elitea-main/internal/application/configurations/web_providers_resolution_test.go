@@ -2,12 +2,13 @@ package configurations
 
 import (
 	"context"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"testing"
 )
 
-const webTestPublicProject int32 = 1
+const webTestPublicProject objectids.ProjectID = 1
 
 type webProviderSourceStub struct {
 	policy  WebProviderPolicy
@@ -38,9 +39,9 @@ func (s *webProviderSourceStub) ToolkitTypeAllowed(_ context.Context, _ objectid
 	return s.allowed[toolkitType], nil
 }
 
-type anyProjectUnsecreter struct{ projects []int32 }
+type anyProjectUnsecreter struct{ projects []objectids.ProjectID }
 
-func (u *anyProjectUnsecreter) Unsecret(_ context.Context, projectID int32, data map[string]any) (map[string]any, error) {
+func (u *anyProjectUnsecreter) Unsecret(_ context.Context, projectID objectids.ProjectID, data map[string]any) (map[string]any, error) {
 	u.projects = append(u.projects, projectID)
 	out := cloneCurrentJSONObject(data)
 	if _, sealed := out["api_key"]; sealed {
@@ -49,9 +50,9 @@ func (u *anyProjectUnsecreter) Unsecret(_ context.Context, projectID int32, data
 	return out, nil
 }
 
-func webRow(project int32, configurationType, key string) CurrentExpansionConfiguration {
+func webRow(project objectids.ProjectID, configurationType, key string) CurrentExpansionConfiguration {
 	return CurrentExpansionConfiguration{
-		UUID: configurationType + "-uuid", ProjectID: project, Type: configurationType,
+		UUID: configurationType + "-uuid", ProjectID: objectids.ProjectIDFromInt64(int64(project)), Type: configurationType,
 		Data: map[string]any{"api_key": key},
 	}
 }
@@ -117,10 +118,10 @@ func TestWebProjectConfigBeatsShared(t *testing.T) {
 	source := &webProviderSourceStub{
 		policy: WebProviderPolicy{EnabledProviders: []string{"tavily", "brave"}},
 		rows: map[int32]map[string]CurrentExpansionConfiguration{
-			7:                    {"tavily": webRow(7, "tavily", "own")},
-			webTestPublicProject: {"tavily": webRow(1, "tavily", "shared"), "brave_search": webRow(1, "brave_search", "shared-brave")},
+			7:                                   {"tavily": webRow(7, "tavily", "own")},
+			int32(webTestPublicProject.Int64()): {"tavily": webRow(1, "tavily", "shared"), "brave_search": webRow(1, "brave_search", "shared-brave")},
 		},
-		shared: map[int32]map[string]bool{webTestPublicProject: {"tavily": true, "brave_search": true}},
+		shared: map[int32]map[string]bool{int32(webTestPublicProject.Int64()): {"tavily": true, "brave_search": true}},
 	}
 	unsecreter := &anyProjectUnsecreter{}
 	got := resolveWeb(t, webResolver(t, source, unsecreter), WebToolkitType, CurrentToolkitSettingsClaimMode, map[string]any{})
@@ -129,13 +130,13 @@ func TestWebProjectConfigBeatsShared(t *testing.T) {
 		t.Fatalf("tavily key = %v, want the project's own", key)
 	}
 	brave := providers["brave"].(map[string]any)
-	if brave["api_key"] != "plain-shared-brave" || brave["configuration_project_id"] != webTestPublicProject {
+	if brave["api_key"] != "plain-shared-brave" || brave["configuration_project_id"] != int32(webTestPublicProject.Int64()) {
 		t.Fatalf("brave = %#v, want the public project's shared row", brave)
 	}
 	if _, marked := brave[CurrentFrozenConfigurationMarker]; marked {
 		t.Fatal("claim mode must not stamp the frozen marker")
 	}
-	if !reflect.DeepEqual(unsecreter.projects, []int32{7, webTestPublicProject}) {
+	if !reflect.DeepEqual(unsecreter.projects, []objectids.ProjectID{7, webTestPublicProject}) {
 		t.Fatalf("vaults opened = %v; each row must be redeemed through its own project", unsecreter.projects)
 	}
 }
@@ -144,8 +145,8 @@ func TestShodanIgnoresSharedConfig(t *testing.T) {
 	t.Parallel()
 	source := &webProviderSourceStub{
 		policy:  WebProviderPolicy{EnabledProviders: []string{"shodan"}, HostMaxResultsCap: 20},
-		rows:    map[int32]map[string]CurrentExpansionConfiguration{webTestPublicProject: {"shodan": webRow(1, "shodan", "shared")}},
-		shared:  map[int32]map[string]bool{webTestPublicProject: {"shodan": true}},
+		rows:    map[int32]map[string]CurrentExpansionConfiguration{int32(webTestPublicProject.Int64()): {"shodan": webRow(1, "shodan", "shared")}},
+		shared:  map[int32]map[string]bool{int32(webTestPublicProject.Int64()): {"shodan": true}},
 		allowed: map[string]bool{HostIntelToolkitType: true},
 	}
 	got := resolveWeb(t, webResolver(t, source, &anyProjectUnsecreter{}), HostIntelToolkitType, CurrentToolkitSettingsReferenceMode, map[string]any{})

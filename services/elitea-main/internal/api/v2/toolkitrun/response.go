@@ -122,9 +122,9 @@ func DecodeRequest(
 	request := toolkitcalltoolapp.RunRequest{
 		RequestID:                 body.RequestID,
 		IdempotencyKey:            r.Header.Get("Idempotency-Key"),
-		ProjectID:                 projectID.Int64(),
+		ProjectID:                 projectID,
 		ActorUserID:               actorUserID,
-		ToolkitID:                 toolkitID.Int64(),
+		ToolkitID:                 toolkitID,
 		ToolName:                  strings.TrimSpace(body.ToolName),
 		Arguments:                 arguments,
 		LLMModel:                  body.LLMModel,

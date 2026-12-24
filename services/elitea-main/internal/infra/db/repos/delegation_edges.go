@@ -524,7 +524,7 @@ func (e *DelegationEdges) notifyCallers(ctx context.Context, tx pgx.Tx, schema s
 		meta["grant_ids"] = ids
 		for _, person := range people {
 			key := fmt.Sprintf("delegation-legacy-%d-%d-%d-%d", projectID, caller, group[0].ID, person)
-			if err := marketplace.Notify(ctx, tx, key, projectID.Int64(), person, NotifyLegacyPending, meta); err != nil {
+			if err := marketplace.Notify(ctx, tx, key, projectID, person, NotifyLegacyPending, meta); err != nil {
 				return 0, err
 			}
 			told++

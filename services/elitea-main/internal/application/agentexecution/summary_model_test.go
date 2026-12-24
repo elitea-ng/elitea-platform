@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"testing"
 
@@ -117,7 +119,7 @@ func TestSummaryModelRejectsInvalidAndForeignSelections(t *testing.T) {
 		{"model_name": "claude-summary", "api_key": "must-not-be-accepted"},
 	} {
 		service, models := summaryFreezer(t)
-		name, project := "model", int32(7)
+		name, project := "model", objectids.ProjectID(7)
 		models.response.DefaultModelName, models.response.DefaultModelProjectID = &name, &project
 		if _, err := service.FreezeCurrentApplicationVersion(context.Background(), summaryFreezeRequest(selection)); err == nil {
 			t.Fatalf("accepted invalid summary selection: %v", selection)

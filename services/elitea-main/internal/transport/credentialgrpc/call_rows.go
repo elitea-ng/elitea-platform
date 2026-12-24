@@ -29,6 +29,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"strconv"
@@ -156,7 +157,7 @@ func (p *PostgresRows) CallRows(ctx context.Context, publicProjectID, callerProj
 		}{public, true})
 	}
 	for _, scope := range scopes {
-		found, err := p.admitModels(ctx, set, scope.owner, int32(caller), scope.sharedOnly, candidates, requestProvider)
+		found, err := p.admitModels(ctx, set, scope.owner, callerProjectID, scope.sharedOnly, candidates, requestProvider)
 		if err != nil {
 			return nil, err
 		}
@@ -174,7 +175,7 @@ func (p *PostgresRows) CallRows(ctx context.Context, publicProjectID, callerProj
 
 // admitModels admits the rows the matching model rows of one schema can
 // use, and reports whether any model row matched.
-func (p *PostgresRows) admitModels(ctx context.Context, set *CallRowSet, owner int64, caller int32, sharedOnly bool,
+func (p *PostgresRows) admitModels(ctx context.Context, set *CallRowSet, owner int64, caller objectids.ProjectID, sharedOnly bool,
 	candidates []string, requestProvider string,
 ) (bool, error) {
 	schema, err := tenantschema.QuoteInt(owner)
@@ -213,7 +214,7 @@ func (p *PostgresRows) admitModels(ctx context.Context, set *CallRowSet, owner i
 
 // admitModel admits what one model row can use. A published row that is
 // not granted to caller is not the caller's model.
-func admitModel(set *CallRowSet, data []byte, caller int32, sharedOnly bool, requestProvider string) bool {
+func admitModel(set *CallRowSet, data []byte, caller objectids.ProjectID, sharedOnly bool, requestProvider string) bool {
 	var decoded map[string]any
 	if err := json.Unmarshal(data, &decoded); err != nil {
 		decoded = nil

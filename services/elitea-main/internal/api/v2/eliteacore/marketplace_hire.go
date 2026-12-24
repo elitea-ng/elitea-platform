@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
@@ -347,7 +348,7 @@ func (h *Handler) performHire(ctx context.Context, external pgx.Tx, in hireInput
 	}
 	selfApprove := false
 	if needsApproval {
-		personal, perr := marketplace.IsPersonalProject(ctx, h.pool, projectID)
+		personal, perr := marketplace.IsPersonalProject(ctx, h.pool, objectids.ProjectIDFromInt64(projectID))
 		if perr != nil {
 			slog.ErrorContext(ctx, "marketplace hire: read the project failed", "project_id", projectID, "error", perr)
 			return nil, failHire(http.StatusInternalServerError, "internal_error", "Failed to hire.")
@@ -476,7 +477,7 @@ INSERT INTO %s.application_version_tag_association (version_id, tag_id) VALUES (
 
 	toolsEnabled := !needsApproval || selfApprove
 	if toolsEnabled {
-		if err := marketplace.AttachTools(ctx, tx, schema, appID.Int64(), versionRow, node, marketplace.BindingMap(bindings)); err != nil {
+		if err := marketplace.AttachTools(ctx, tx, schema, appID, objectids.ApplicationVersionIDFromInt64(versionRow), node, marketplace.BindingMap(bindings)); err != nil {
 			slog.ErrorContext(ctx, "marketplace hire: attach the tools failed", "schema", schema, "error", err)
 			return nil, fail()
 		}
@@ -497,7 +498,7 @@ INSERT INTO %s.application_version_tag_association (version_id, tag_id) VALUES (
 		return nil, fail()
 	}
 	if err := marketplace.RecordInstall(ctx, tx, marketplace.Install{
-		ProjectID: projectID, EntityKind: marketplace.KindAgent, EntityID: appID.Int64(), ListingID: listingID, VersionID: versionID.Int64(),
+		ProjectID: objectids.ProjectIDFromInt64(projectID), EntityKind: marketplace.KindAgent, EntityID: appID.Int64(), ListingID: listingID, VersionID: versionID.Int64(),
 		Digest: version.Digest, Mode: in.Mode, Bindings: bindingsJSON, ToolsOn: toolsEnabled, InstalledBy: in.ActorID,
 	}); err != nil {
 		slog.ErrorContext(ctx, "marketplace hire: record the hire failed", "error", err)
@@ -529,7 +530,7 @@ INSERT INTO %s.application_version_tag_association (version_id, tag_id) VALUES (
 	// A hire made from a workforce manager's proposal settles it in the same
 	// transaction: the person who hires is the one who approves it.
 	if in.ProposalID > 0 {
-		if err := marketplace.SettleHireProposalTx(ctx, tx, projectID, in.ProposalID, listingID, 0, in.ActorID, map[string]any{
+		if err := marketplace.SettleHireProposalTx(ctx, tx, objectids.ProjectIDFromInt64(projectID), in.ProposalID, listingID, 0, in.ActorID, map[string]any{
 			"application_id": appID, "version_id": versionID, "mode": in.Mode, "automatic": in.Automatic,
 		}); err != nil {
 			switch {

@@ -464,11 +464,11 @@ func (r *IndexRegistryRepository) StopRegistryRun(
 	if err := request.Validate(); err != nil {
 		return false, err
 	}
-	projectID, ok := currentIndexCancellationDatabaseID(request.ProjectID)
+	projectID, ok := currentIndexCancellationDatabaseID(request.ProjectID.Int64())
 	if !ok {
 		return false, indexingapp.ErrInvalidCurrentIndexCancel
 	}
-	toolkitID, ok := currentIndexCancellationDatabaseID(request.ToolkitID)
+	toolkitID, ok := currentIndexCancellationDatabaseID(request.ToolkitID.Int64())
 	if !ok {
 		return false, indexingapp.ErrInvalidCurrentIndexCancel
 	}
@@ -645,7 +645,7 @@ func (r *IndexRegistryRepository) RecordScheduledFailure(
 // index_registry_list_idx. This is a deliberate rule of this registry, not a
 // copy of the Python index_meta order; the Indexes tab no longer depends on the
 // order (it keeps the selection on the index the user acted on).
-func (r *IndexRegistryRepository) List(ctx context.Context, projectID int32, toolkitID int32) ([]indexregistryapp.Row, error) {
+func (r *IndexRegistryRepository) List(ctx context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) ([]indexregistryapp.Row, error) {
 	rows, err := r.pool.Query(ctx, indexRegistrySelect+`
 WHERE index_registry.project_id = $1 AND index_registry.toolkit_id = $2
   AND index_registry.deleted_at IS NULL
@@ -679,7 +679,7 @@ LIMIT 10001`, projectID, toolkitID)
 func (r *IndexRegistryRepository) CatalogEntries(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	toolkitIDs []int32,
+	toolkitIDs []objectids.ToolkitID,
 ) ([]indexregistryapp.CatalogRow, error) {
 	if len(toolkitIDs) == 0 {
 		return []indexregistryapp.CatalogRow{}, nil
@@ -721,8 +721,8 @@ ORDER BY toolkit_id, position`, projectID, toolkitIDs, indexcatalog.MaxEntries+1
 // FindByName implements indexregistry.Store.
 func (r *IndexRegistryRepository) FindByName(
 	ctx context.Context,
-	projectID int32,
-	toolkitID int32,
+	projectID objectids.ProjectID,
+	toolkitID objectids.ToolkitID,
 	name string,
 ) (indexregistryapp.Row, bool, error) {
 	row, err := scanIndexRegistryRow(r.pool.QueryRow(ctx, indexRegistrySelect+`
@@ -743,8 +743,8 @@ WHERE index_registry.project_id = $1 AND index_registry.toolkit_id = $2
 // belong to the run path.
 func (r *IndexRegistryRepository) SaveConfiguration(
 	ctx context.Context,
-	projectID int32,
-	toolkitID int32,
+	projectID objectids.ProjectID,
+	toolkitID objectids.ToolkitID,
 	name string,
 	configuration []byte,
 ) error {
@@ -765,8 +765,8 @@ WHERE project_id = $1 AND toolkit_id = $2 AND name = $3 AND deleted_at IS NULL`,
 // MarkDeleted implements indexregistry.Store.
 func (r *IndexRegistryRepository) MarkDeleted(
 	ctx context.Context,
-	projectID int32,
-	toolkitID int32,
+	projectID objectids.ProjectID,
+	toolkitID objectids.ToolkitID,
 	indexID string,
 ) (indexregistryapp.Row, error) {
 	var deleted indexregistryapp.Row

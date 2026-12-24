@@ -3,6 +3,8 @@ package control
 import (
 	"context"
 	"errors"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"unicode/utf8"
 
@@ -65,7 +67,7 @@ func (s *Server) RemoveIndex(ctx context.Context, request *runtimev1.RemoveIndex
 		FenceToken:       append([]byte(nil), fence.Token[:]...),
 		WorkloadIdentity: fence.WorkloadIdentity,
 	}, indexregistryapp.ClaimRemovalRequest{
-		ToolkitID: request.GetToolkitId(),
+		ToolkitID: objectids.ToolkitIDFromInt64(request.GetToolkitId()),
 		IndexName: request.GetIndexName(),
 		IndexID:   request.GetIndexId(),
 	})

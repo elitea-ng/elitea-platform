@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"time"
 )
@@ -29,7 +31,7 @@ var (
 type CurrentConfiguration struct {
 	ID          int32
 	UUID        string
-	ProjectID   int32
+	ProjectID   objectids.ProjectID
 	Label       *string
 	EliteaTitle string
 	Type        string
@@ -49,7 +51,7 @@ type CurrentConfiguration struct {
 
 type CurrentConfigurationCreate struct {
 	UUID        string
-	ProjectID   int32
+	ProjectID   objectids.ProjectID
 	Label       *string
 	EliteaTitle string
 	Type        string
@@ -68,7 +70,7 @@ type CurrentConfigurationCreate struct {
 // secret handling, and lifecycle events deliberately remain outside this
 // unmounted row-parity seam.
 type CurrentConfigurationReplace struct {
-	ProjectID       int32
+	ProjectID       objectids.ProjectID
 	ConfigurationID int32
 	Label           *string
 	EliteaTitle     string
@@ -81,8 +83,8 @@ type CurrentConfigurationReplace struct {
 
 type CurrentConfigurationListRequest struct {
 	IDs             []int32
-	ProjectID       int32
-	PublicProjectID int32
+	ProjectID       objectids.ProjectID
+	PublicProjectID objectids.ProjectID
 	Types           []string
 	Sections        []string
 	Offset          int
@@ -106,7 +108,7 @@ type CurrentConfigurationListRequest struct {
 // project, matching the current Python implementation.
 type CurrentConfigurationListFilter struct {
 	IDs        []int32
-	ProjectID  int32
+	ProjectID  objectids.ProjectID
 	Types      []string
 	Sections   []string
 	Offset     int
@@ -146,10 +148,10 @@ type CurrentConfigurationListResult struct {
 type CurrentConfigurationRepository interface {
 	Count(context.Context, CurrentConfigurationListFilter) (int64, error)
 	List(context.Context, CurrentConfigurationListFilter) ([]CurrentConfiguration, error)
-	Get(context.Context, int32, int32) (CurrentConfiguration, error)
+	Get(context.Context, objectids.ProjectID, int32) (CurrentConfiguration, error)
 	Create(context.Context, CurrentConfigurationCreate) (CurrentConfiguration, error)
 	Replace(context.Context, CurrentConfigurationReplace) (CurrentConfiguration, error)
-	Delete(context.Context, int32, int32) error
+	Delete(context.Context, objectids.ProjectID, int32) error
 }
 
 type CurrentCRUDService struct {
@@ -244,7 +246,7 @@ func (s *CurrentCRUDService) listPage(ctx context.Context, filter CurrentConfigu
 	}, nil
 }
 
-func (s *CurrentCRUDService) Get(ctx context.Context, projectID, configurationID int32) (CurrentConfiguration, error) {
+func (s *CurrentCRUDService) Get(ctx context.Context, projectID objectids.ProjectID, configurationID int32) (CurrentConfiguration, error) {
 	if err := validateCurrentConfigurationIdentity(ctx, projectID, configurationID); err != nil {
 		return CurrentConfiguration{}, err
 	}
@@ -280,7 +282,7 @@ func (s *CurrentCRUDService) Replace(ctx context.Context, input CurrentConfigura
 	return configuration, nil
 }
 
-func (s *CurrentCRUDService) Delete(ctx context.Context, projectID, configurationID int32) error {
+func (s *CurrentCRUDService) Delete(ctx context.Context, projectID objectids.ProjectID, configurationID int32) error {
 	if err := validateCurrentConfigurationIdentity(ctx, projectID, configurationID); err != nil {
 		return err
 	}
@@ -365,7 +367,7 @@ func normalizeCurrentConfigurationSortOrder(sortOrder string) string {
 	return "desc"
 }
 
-func validateCurrentConfigurationIdentity(ctx context.Context, projectID, configurationID int32) error {
+func validateCurrentConfigurationIdentity(ctx context.Context, projectID objectids.ProjectID, configurationID int32) error {
 	if ctx == nil || projectID <= 0 || configurationID <= 0 {
 		return ErrInvalidCurrentConfigurationRequest
 	}

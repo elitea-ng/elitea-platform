@@ -39,7 +39,7 @@ func (stub *currentModelDefaultWriterStub) SetCurrentModelDefault(
 	stub.writes = append(stub.writes, currentModelDefaultWrite{
 		ProjectID:       int64(selection.ProjectID),
 		Name:            selection.Name,
-		TargetProjectID: selection.TargetProjectID,
+		TargetProjectID: selection.TargetProjectID.Int64(),
 		Section:         selection.Section,
 	})
 	return stub.err

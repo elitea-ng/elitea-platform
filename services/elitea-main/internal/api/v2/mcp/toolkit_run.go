@@ -69,9 +69,9 @@ func (h *Handler) runToolkitTool(
 		arguments = json.RawMessage(`{}`)
 	}
 	outcome, err := h.toolRuns.RunTool(ctx, toolkitcalltoolapp.RunRequest{
-		ProjectID:   projectID.Int64(),
+		ProjectID:   projectID,
 		ActorUserID: actorUserID,
-		ToolkitID:   tool.toolkitID.Int64(),
+		ToolkitID:   tool.toolkitID,
 		// The SDK tool name, not the MCP tool name. `tools/list` publishes
 		// `<toolkit>_<tool>` with the legacy sanitiser applied, and handing that
 		// composed string to the worker would name a tool no toolkit has.

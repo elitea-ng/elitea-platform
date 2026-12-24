@@ -52,7 +52,7 @@ const (
 // HTTPActionUnsecreter resolves {{secret.NAME}} placeholders of one
 // configuration's data from the project vault (storage.CurrentVaultUnsecreter).
 type HTTPActionUnsecreter interface {
-	Unsecret(ctx context.Context, projectID int32, data map[string]any) (map[string]any, error)
+	Unsecret(ctx context.Context, projectID objectids.ProjectID, data map[string]any) (map[string]any, error)
 }
 
 // HTTPActionCredentials implements app.Credentials.
@@ -175,7 +175,7 @@ func (c *HTTPActionCredentials) Resolve(ctx context.Context, admitted app.Admiss
 	if json.Unmarshal(configuration.data, &data) != nil || data == nil {
 		return app.Credential{}, httpPolicyDenied(nil)
 	}
-	resolved, err := c.unsecreter.Unsecret(ctx, int32(admitted.ProjectID), data)
+	resolved, err := c.unsecreter.Unsecret(ctx, objectids.ProjectIDFromInt64(int64(admitted.ProjectID)), data)
 	if err != nil {
 		return app.Credential{}, app.ErrUnavailable
 	}

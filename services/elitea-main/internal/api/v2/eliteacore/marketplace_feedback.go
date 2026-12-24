@@ -3,6 +3,7 @@ package eliteacore
 import (
 	"encoding/json"
 	"errors"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
@@ -80,7 +81,7 @@ func (h *Handler) readableListing(w http.ResponseWriter, r *http.Request, projec
 	ctx := r.Context()
 	h.ensureListings(ctx)
 	detail, err := marketplace.Get(ctx, h.pool, marketplace.GetParams{
-		ListingID: listingID, ProjectID: projectID.Int64(), UserID: callerUserID(ctx), PublicSchema: publicTenantSchema(),
+		ListingID: listingID, ProjectID: projectID, UserID: callerUserID(ctx), PublicSchema: publicTenantSchema(),
 		Moderator: h.holdsModerationPermission(ctx),
 	})
 	if errors.Is(err, marketplace.ErrNotFound) {
@@ -115,7 +116,7 @@ func (h *Handler) MarketplaceFeedback(w http.ResponseWriter, r *http.Request) {
 	}
 	values := r.URL.Query()
 	query := marketplace.FeedbackQuery{
-		ListingID: listingID, Kind: values.Get("kind"), UserID: callerUserID(ctx), ProjectID: projectID.Int64(),
+		ListingID: listingID, Kind: values.Get("kind"), UserID: callerUserID(ctx), ProjectID: projectID,
 		Moderator: detail.CanModerate, Publisher: detail.CanManage,
 	}
 	if raw := values.Get("version_id"); raw != "" {
@@ -159,14 +160,14 @@ func (h *Handler) MarketplaceFeedback(w http.ResponseWriter, r *http.Request) {
 		CanReply: detail.CanManage, CanFlag: detail.CanManage || detail.CanModerate, CanModerate: detail.CanModerate,
 	}
 	if !detail.CanManage {
-		view.ReviewVersions, err = marketplace.ReviewableVersions(ctx, h.pool, projectID.Int64(), listingID)
+		view.ReviewVersions, err = marketplace.ReviewableVersions(ctx, h.pool, projectID, listingID)
 		if err != nil {
 			slog.ErrorContext(ctx, "marketplace: read the reviewable versions failed", "listing_id", listingID, "error", err)
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to read the feedback"})
 			return
 		}
 		view.CanReview = len(view.ReviewVersions) > 0
-		if view.MyReview, err = marketplace.MyReview(ctx, h.pool, listingID, query.UserID, projectID.Int64()); err != nil {
+		if view.MyReview, err = marketplace.MyReview(ctx, h.pool, listingID, query.UserID, projectID); err != nil {
 			slog.ErrorContext(ctx, "marketplace: read the caller's review failed", "listing_id", listingID, "error", err)
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to read the feedback"})
 			return
@@ -214,7 +215,7 @@ func (h *Handler) MarketplaceFeedbackReview(w http.ResponseWriter, r *http.Reque
 		versionID = objectids.ApplicationVersionIDFromInt64(parsed)
 	}
 	id, created, err := marketplace.SaveReview(ctx, h.pool, marketplace.ReviewInput{
-		ListingID: listingID, VersionID: versionID.Int64(), ProjectID: projectID.Int64(), UserID: caller,
+		ListingID: listingID, VersionID: versionID.Int64(), ProjectID: projectID, UserID: caller,
 		Rating: body.Rating, Body: body.Body,
 	})
 	if writeFeedbackError(w, err) {
@@ -290,7 +291,7 @@ func (h *Handler) MarketplaceFeedbackReport(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	id, err := marketplace.PublishReportProposal(ctx, h.pool, marketplace.PublishReportInput{
-		ProjectID: projectID.Int64(), ProposalID: proposalID, ListingID: listingID, ApprovedBy: caller, Text: body.Text,
+		ProjectID: projectID, ProposalID: proposalID, ListingID: listingID, ApprovedBy: caller, Text: body.Text,
 	})
 	if writeFeedbackError(w, err) {
 		return

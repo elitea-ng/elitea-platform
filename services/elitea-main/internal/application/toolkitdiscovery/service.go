@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"strconv"
@@ -96,7 +97,7 @@ type Request struct {
 }
 
 func (r Request) toolRequest() call.RunRequest {
-	return call.RunRequest{ProjectID: r.ProjectID.Int64(), ActorUserID: r.ActorUserID, ToolkitID: r.ToolkitID.Int64(),
+	return call.RunRequest{ProjectID: r.ProjectID, ActorUserID: r.ActorUserID, ToolkitID: r.ToolkitID,
 		ToolName: "available_tools", Arguments: json.RawMessage(`{}`), MCPAuthorizationReference: r.MCPAuthorizationReference}
 }
 

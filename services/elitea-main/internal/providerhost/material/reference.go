@@ -24,6 +24,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"maps"
 	"slices"
@@ -102,7 +104,7 @@ type ReferenceRewriter struct {
 
 // Rewrite is the Rewriter this configuration describes.
 func (rw ReferenceRewriter) Rewrite(
-	ctx context.Context, body io.Reader, projectID, userID int64,
+	ctx context.Context, body io.Reader, projectID objectids.ProjectID, userID int64,
 ) ([]byte, Grant, error) {
 	envelope, err := Read(body)
 	if err != nil {
@@ -112,7 +114,7 @@ func (rw ReferenceRewriter) Rewrite(
 	// bounds it; this covers a caller that does not come through the route
 	// and is local enough for CodeQL's dataflow to see
 	// (go/incorrect-integer-conversion).
-	project, ok := NarrowRowID(projectID)
+	project, ok := NarrowRowID(projectID.Int64())
 	if !ok {
 		return nil, Grant{}, fmt.Errorf("%w: project %d is out of range", rw.Refused, projectID)
 	}
@@ -140,7 +142,7 @@ func (rw ReferenceRewriter) Rewrite(
 // `organization` (the host's documented fallback; the facade writes it from
 // the path it authorised, as CallbackSettings does); with no `api_base` and
 // no `api_key` the block reaches no model and no artifact transport.
-func Unsettled(envelope *Envelope, projectID int64) ([]byte, Grant, error) {
+func Unsettled(envelope *Envelope, projectID objectids.ProjectID) ([]byte, Grant, error) {
 	if err := envelope.DropToolParameter("llm_settings"); err != nil {
 		return nil, Grant{}, err
 	}
@@ -208,7 +210,7 @@ func (rw ReferenceRewriter) expandInto(ctx context.Context, envelope *Envelope, 
 	}
 	var owner map[string]any
 	if rw.Owner != nil {
-		if reference, owner, err = rw.Owner.reference(ctx, project, reference, rw.Refused, rw.Unavailable); err != nil {
+		if reference, owner, err = rw.Owner.reference(ctx, project, objectids.ToolkitIDFromInt64(int64(reference)), rw.Refused, rw.Unavailable); err != nil {
 			return err
 		}
 	}
@@ -227,13 +229,13 @@ func (rw ReferenceRewriter) expandInto(ctx context.Context, envelope *Envelope, 
 
 // reference reads the owning toolkit row and the id it stores.
 func (o Owner) reference(
-	ctx context.Context, project, toolkitID int32, refused, unavailable error,
+	ctx context.Context, project int32, toolkitID objectids.ToolkitID, refused, unavailable error,
 ) (int32, map[string]any, error) {
 	if o.Toolkits == nil {
 		return 0, nil, fmt.Errorf(
 			"%w: this deployment cannot expand a toolkit reference", unavailable)
 	}
-	row, err := o.Toolkits.Get(ctx, project, toolkitID)
+	row, err := o.Toolkits.Get(ctx, objectids.ProjectIDFromInt64(int64(project)), toolkitID)
 	if err != nil {
 		if errors.Is(err, repos.ErrCurrentToolkitNotFound) ||
 			errors.Is(err, repos.ErrInvalidCurrentToolkitRequest) {
@@ -274,7 +276,7 @@ var ErrModelNotAvailable = fmt.Errorf("%w: model not available", ErrRejected)
 // so a refused model leaves no bearer behind.
 func Settle(
 	ctx context.Context, envelope *Envelope, minter Minter, reasoning ModelReasoning,
-	provider, callbackBase string, lifetime time.Duration, projectID, userID int64,
+	provider, callbackBase string, lifetime time.Duration, projectID objectids.ProjectID, userID int64,
 ) ([]byte, Grant, error) {
 	model, err := SettleModel(ctx, envelope, availabilityFor(reasoning, minter), projectID)
 	if err != nil {
@@ -288,7 +290,7 @@ func Settle(
 // once.
 func settleAs(
 	ctx context.Context, envelope *Envelope, minter Minter, reasoning ModelReasoning,
-	provider, callbackBase string, lifetime time.Duration, projectID, userID int64, model string,
+	provider, callbackBase string, lifetime time.Duration, projectID objectids.ProjectID, userID int64, model string,
 ) ([]byte, Grant, error) {
 	grant, err := minter.Mint(ctx, userID, projectID,
 		fmt.Sprintf("%s callback (project %d)", provider, projectID), lifetime)
@@ -325,7 +327,7 @@ func settleAs(
 // reader or an unreadable catalogue is ErrSourceUnavailable, never an
 // admission. With no choice, the configured `llm_model` is the answer, as
 // before.
-func SettleModel(ctx context.Context, envelope *Envelope, catalogue ModelAvailability, projectID int64) (string, error) {
+func SettleModel(ctx context.Context, envelope *Envelope, catalogue ModelAvailability, projectID objectids.ProjectID) (string, error) {
 	config := envelope.Parameters()
 	configured := String(config, "llm_model")
 	tool, err := envelope.ToolParameters()

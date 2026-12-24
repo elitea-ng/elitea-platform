@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentrelease"
 )
 
@@ -178,8 +179,8 @@ func diffView(version StoredVersion) (map[string]any, error) {
 
 // Held is the install record of one agent: what a project holds of a listing.
 type Held struct {
-	ProjectID    int64
-	EntityID     int64
+	ProjectID    objectids.ProjectID
+	EntityID     objectids.ApplicationID
 	ListingID    int64
 	VersionID    int64
 	Digest       [32]byte
@@ -191,7 +192,7 @@ type Held struct {
 
 // LoadHeld reads the install record of an agent. lock takes the row lock.
 // It answers ErrNotFound for an agent that was not hired from the Marketplace.
-func LoadHeld(ctx context.Context, db DB, projectID, applicationID int64, lock bool) (Held, error) {
+func LoadHeld(ctx context.Context, db DB, projectID objectids.ProjectID, applicationID objectids.ApplicationID, lock bool) (Held, error) {
 	sql := `SELECT listing_id, version_id, digest, mode, bindings, tools_enabled, upgrade_policy
 FROM elitea_marketplace.installs WHERE project_id = $1 AND entity_kind = 'agent' AND entity_id = $2`
 	if lock {
@@ -214,7 +215,7 @@ FROM elitea_marketplace.installs WHERE project_id = $1 AND entity_kind = 'agent'
 
 // SetPolicy sets the upgrade policy of an installed agent. It answers false
 // for an agent that is not an install (a fork has no policy).
-func SetPolicy(ctx context.Context, db DB, projectID, applicationID int64, policy string) (bool, error) {
+func SetPolicy(ctx context.Context, db DB, projectID objectids.ProjectID, applicationID objectids.ApplicationID, policy string) (bool, error) {
 	if !ValidPolicy(policy) {
 		return false, ErrInvalidRequest
 	}
@@ -255,14 +256,14 @@ type UpgradePayload struct {
 // MergePayload is what an upstream merge change request carries: the draft the
 // merge wrote and how each field was resolved.
 type MergePayload struct {
-	DraftVersionID int64             `json:"draft_version_id"`
-	Resolutions    map[string]string `json:"resolutions"`
+	DraftVersionID objectids.ApplicationVersionID `json:"draft_version_id"`
+	Resolutions    map[string]string              `json:"resolutions"`
 }
 
 // Holder is a project agent that holds a listing version, installed or forked.
 type Holder struct {
-	ProjectID   int64
-	EntityID    int64
+	ProjectID   objectids.ProjectID
+	EntityID    objectids.ApplicationID
 	InstalledBy int64
 	Mode        string
 }

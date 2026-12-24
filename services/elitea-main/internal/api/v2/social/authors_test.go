@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
@@ -19,7 +20,7 @@ import (
 )
 
 type currentAuthorsReaderStub struct {
-	list  func(context.Context, int32) ([]socialapp.CurrentAuthor, error)
+	list  func(context.Context, objectids.ProjectID) ([]socialapp.CurrentAuthor, error)
 	calls int
 }
 
@@ -28,7 +29,7 @@ func (stub *currentAuthorsReaderStub) ListCurrentProjectAuthors(ctx context.Cont
 	if stub.list == nil {
 		return nil, nil
 	}
-	return stub.list(ctx, int32(projectID.Int64()))
+	return stub.list(ctx, projectID)
 }
 
 type currentAuthorsPrincipalValidatorFunc func(context.Context, auth.User) (auth.User, error)
@@ -75,7 +76,7 @@ func TestCurrentAuthorsRoutePreservesPathsRBACAndPlainArrayDTO(t *testing.T) {
 	} {
 		t.Run(target, func(t *testing.T) {
 			reader := &currentAuthorsReaderStub{
-				list: func(ctx context.Context, projectID int32) ([]socialapp.CurrentAuthor, error) {
+				list: func(ctx context.Context, projectID objectids.ProjectID) ([]socialapp.CurrentAuthor, error) {
 					if ctx == nil || projectID != 7 {
 						t.Fatalf("reader input context=%v project=%d", ctx, projectID)
 					}
@@ -141,7 +142,7 @@ func TestCurrentAuthorsRouteReturnsEmptyArrayAndHidesFailures(t *testing.T) {
 
 	privateFailure := errors.New("postgres password and private SQL")
 	reader = &currentAuthorsReaderStub{
-		list: func(context.Context, int32) ([]socialapp.CurrentAuthor, error) {
+		list: func(context.Context, objectids.ProjectID) ([]socialapp.CurrentAuthor, error) {
 			return nil, privateFailure
 		},
 	}

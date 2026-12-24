@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitcalltool"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialuse"
@@ -58,7 +59,7 @@ func (m *CurrentConfigurationsMaterializer) materializeToolkitRuntimeContext(ctx
 	if !ok {
 		return nil, ErrContentRejected
 	}
-	binding := mcpoauth.TokenBinding{ProjectID: projectID, ActorID: actorID, ToolkitID: reference.ToolkitID, Resource: reference.Resource}
+	binding := mcpoauth.TokenBinding{ProjectID: objectids.ProjectIDFromInt64(int64(projectID)), ActorID: actorID, ToolkitID: reference.ToolkitID, Resource: reference.Resource}
 	projected, err := m.resolveMCPTokenReference(ctx, binding, reference.Reference, reference.Revision)
 	if err != nil {
 		return nil, toolkitTokenMaterializationError(ctx, err)

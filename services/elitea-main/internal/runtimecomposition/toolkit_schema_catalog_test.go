@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"sort"
 	"strings"
@@ -18,14 +20,14 @@ type currentActorVisibleSchemaSourceStub struct {
 	found     bool
 	err       error
 	calls     int
-	projectID int32
+	projectID objectids.ProjectID
 	userID    int32
 	typeName  string
 }
 
 func (s *currentActorVisibleSchemaSourceStub) FindCurrentActorVisibleToolkitSchema(
 	_ context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	userID int32,
 	typeName string,
 ) (configurationapp.CurrentToolkitSchema, bool, error) {
@@ -339,7 +341,7 @@ func TestCurrentToolkitSchemaCatalogRejectsInvalidRequestsAndDynamicSchemas(t *t
 	}
 	for _, request := range []struct {
 		ctx       context.Context
-		projectID int32
+		projectID objectids.ProjectID
 		userID    int32
 		typeName  string
 	}{

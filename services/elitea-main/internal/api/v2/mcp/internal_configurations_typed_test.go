@@ -28,7 +28,7 @@ func (f *typedConfigurationFixture) List(_ context.Context, query configapp.Curr
 
 func (f *typedConfigurationFixture) Get(_ context.Context, query configapp.CurrentModelCatalogQuery) (configapp.CurrentModelCatalogResponse, error) {
 	f.models = append(f.models, query)
-	name, project := "selected-model", int32(7)
+	name, project := "selected-model", objectids.ProjectID(7)
 	return configapp.CurrentModelCatalogResponse{
 		Items:            []configapp.CurrentModelCatalogItem{},
 		DefaultModelName: &name, DefaultModelProjectID: &project,

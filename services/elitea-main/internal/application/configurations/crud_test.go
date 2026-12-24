@@ -3,6 +3,8 @@ package configurations
 import (
 	"context"
 	"errors"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"testing"
 )
@@ -206,11 +208,11 @@ type currentConfigurationRepositoryStub struct {
 	countFilters []CurrentConfigurationListFilter
 	listFilters  []CurrentConfigurationListFilter
 
-	getProjectID          int32
+	getProjectID          objectids.ProjectID
 	getConfigurationID    int32
 	createInput           CurrentConfigurationCreate
 	replaceInput          CurrentConfigurationReplace
-	deleteProjectID       int32
+	deleteProjectID       objectids.ProjectID
 	deleteConfigurationID int32
 }
 
@@ -232,10 +234,10 @@ func (s *currentConfigurationRepositoryStub) List(_ context.Context, filter Curr
 	return nil, nil
 }
 
-func (s *currentConfigurationRepositoryStub) Get(_ context.Context, projectID, configurationID int32) (CurrentConfiguration, error) {
+func (s *currentConfigurationRepositoryStub) Get(_ context.Context, projectID objectids.ProjectID, configurationID int32) (CurrentConfiguration, error) {
 	s.getProjectID = projectID
 	s.getConfigurationID = configurationID
-	return CurrentConfiguration{ID: configurationID, ProjectID: projectID}, nil
+	return CurrentConfiguration{ID: configurationID, ProjectID: objectids.ProjectIDFromInt64(int64(projectID))}, nil
 }
 
 func (s *currentConfigurationRepositoryStub) Create(_ context.Context, input CurrentConfigurationCreate) (CurrentConfiguration, error) {
@@ -248,7 +250,7 @@ func (s *currentConfigurationRepositoryStub) Replace(_ context.Context, input Cu
 	return CurrentConfiguration{ID: input.ConfigurationID, ProjectID: input.ProjectID, EliteaTitle: input.EliteaTitle}, nil
 }
 
-func (s *currentConfigurationRepositoryStub) Delete(_ context.Context, projectID, configurationID int32) error {
+func (s *currentConfigurationRepositoryStub) Delete(_ context.Context, projectID objectids.ProjectID, configurationID int32) error {
 	s.deleteProjectID = projectID
 	s.deleteConfigurationID = configurationID
 	return nil

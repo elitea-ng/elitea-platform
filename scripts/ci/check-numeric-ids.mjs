@@ -83,19 +83,37 @@ export const TS_CLIENTS = ['apps/elitea-web/', 'apps/elitea-mobile/', 'apps/elit
 // converts a package adds it here; nothing leaves the list except by deleting or
 // renaming the package. Every Go package of the repository is either here or
 // holds plain ids that the base-commit rule only lets shrink (BLOCKING.go). What
-// is not here, under services/elitea-main (the cmd and internal directories):
-// cmd/elitea-migrate, adminaccess, api/adminsurface, api/v2/deepwiki,
-// application/agentexecution, application/configurations, application/indexing,
-// application/indexregistry, application/toolkitcalltool, audit, auditexport,
-// domain/delegationgrant, domain/executionchildscope, infra/db/repos,
-// infra/storage, marketplace, mcpoauth, providerhost/chathistory,
-// providerhost/material and runtimecomposition. The int32 ids of the
-// configuration family (configurations, indexregistry, indexing) block the
-// packages that implement or call those ports (infra/db/repos, infra/storage,
-// api/v2/deepwiki, api/adminsurface). Some fields hold the id of an object by
-// the kind beside it (a version of an agent, a pipeline or a skill; the caller of
-// a delegation edge). A package joins when its last plain id is typed.
+// is not here: nothing. No package under services/elitea-main (the cmd and
+// internal directories) holds a plain id outside EXCEPTIONS. Some fields hold the id of an object by
+// the kind beside it (a version of an agent, a pipeline or a skill; an audit row;
+// the caller of a delegation edge): they are in EXCEPTIONS with their reason. The
+// configuration family (configurations, indexregistry, indexing) and the
+// packages that implement or call its ports (infra/db/repos, infra/storage,
+// api/v2/deepwiki, api/adminsurface) are closed: the id of a configuration is
+// not one of the objects that move to GUIDs (ADR-0068, "Configurations and
+// credentials stay"), so it stays an int32, and its name is not an object name
+// of this check.
 export const CLOSED = [
+  'services/elitea-main/internal/application/agentexecution',
+  'services/elitea-main/internal/application/toolkitcalltool',
+  'services/elitea-main/internal/domain/delegationgrant',
+  'services/elitea-main/internal/domain/executionchildscope',
+  'services/elitea-main/internal/marketplace',
+  'services/elitea-main/internal/providerhost/chathistory',
+  'services/elitea-main/internal/providerhost/material',
+  'services/elitea-main/internal/runtimecomposition',
+  'services/elitea-main/internal/auditexport',
+  'services/elitea-main/internal/audit',
+  'services/elitea-main/internal/adminaccess',
+  'services/elitea-main/internal/mcpoauth',
+  'services/elitea-main/cmd/elitea-migrate',
+  'services/elitea-main/internal/application/configurations',
+  'services/elitea-main/internal/application/indexregistry',
+  'services/elitea-main/internal/application/indexing',
+  'services/elitea-main/internal/infra/db/repos',
+  'services/elitea-main/internal/infra/storage',
+  'services/elitea-main/internal/api/v2/deepwiki',
+  'services/elitea-main/internal/api/adminsurface',
   'services/elitea-main/internal/transport/credentialgrpc',
   'services/elitea-main/internal/transport/internaltoolgrpc',
   'services/elitea-main/internal/api/v2/mcp',
@@ -337,6 +355,7 @@ export const CLOSED = [
   'services/elitea-main/internal/infra/legacypgvector',
   'services/elitea-main/internal/infra/legacyrbac',
   'services/elitea-main/internal/infra/storage/guidnames',
+  'services/elitea-main/internal/infra/vectorguids',
   'services/elitea-main/internal/infra/vectorclient',
   'services/elitea-main/internal/llmproxy',
   'services/elitea-main/internal/mcpregistry',
@@ -667,6 +686,12 @@ export const CLOSED_RUST = [
 const BY_KIND = 'the id names an agent, a pipeline, a toolkit or a skill by the kind beside it, and no one id type fits';
 const MCP = 'services/elitea-main/internal/api/v2/mcp';
 const API = 'services/elitea-main/internal/api/v2';
+const REPOS = 'services/elitea-main/internal/infra/db/repos';
+const LISTING_VERSION = 'the id is the one of a Marketplace listing version, and listings do not move to GUIDs (ADR-0068)';
+const CATALOGUE = 'the id names the public catalogue agent or skill, or its catalogue version, by the listing or install kind beside it, and no one id type fits';
+const WIRE = 'the id is carried as a uint64 by the scope library wire messages (SourceReference, SourceWire), and their canonical bytes pin it';
+const AUDIT_ROW = 'the id is the one of an audit row, which names its object by the EntityType beside it';
+const MARKET = 'services/elitea-main/internal/marketplace';
 export const EXCEPTIONS = [
   { file: `${API}/conversations/changes.go`, name: 'entityID', reason: 'the id of a tombstone row names a message or a conversation by its kind, and its consumer is changesync.Tombstone.ID' },
   { file: `${MCP}/builder_apply_link.go`, name: 'entityID', reason: BY_KIND },
@@ -679,7 +704,45 @@ export const EXCEPTIONS = [
   { file: `${API}/admin/identity_trust.go`, name: 'entityID', reason: 'the id is the one of the audit row, which names an identity provider or a SCIM client by its EntityType' },
   { file: `${API}/adminaccess/reviews.go`, name: 'EntityID', reason: 'the id is the one of an audit row, which names its object by the EntityType beside it' },
   { file: `${API}/entityfolders/handler.go`, name: 'entityID', reason: 'the id names an agent, a pipeline, a skill, a toolkit or an MCP server by the folder Kind beside it' },
+  { file: `${REPOS}/entity_folders.go`, name: 'entityID', reason: 'the id names an agent, a pipeline, a skill, a toolkit or an MCP server by the folder Kind beside it' },
+  { file: `${REPOS}/agent_workforce.go`, name: 'ListingVersionID', reason: 'the id is the one of a Marketplace listing version, and listings do not move to GUIDs (ADR-0068)' },
+  { file: `${REPOS}/code_source_saved_child.go`, name: 'ApplicationID', reason: 'the selector is read from JSON and compared with the uint64 ids of the scope library wire messages (SourceReference, SourceWire)' },
+  { file: `${REPOS}/code_source_saved_child.go`, name: 'VersionID', reason: 'the selector is read from JSON and compared with the uint64 ids of the scope library wire messages (SourceReference, SourceWire)' },
+  { file: `${REPOS}/execution_source_definitions.go`, name: 'VersionID', reason: 'the id is read from the application JSON and compared with the uint64 id of the scope library wire message (SourceReference)' },
   { file: `${API}/supportassistant/predict.go`, name: 'CurrentEntityID', reason: 'the page context names its object by the CurrentEntityType beside it' },
+  { file: `${MARKET}/attach.go`, name: 'ToolkitID', reason: 'a binding names a project toolkit for a toolkit or MCP requirement and a project skill for a skill requirement, by the requirement kind' },
+  { file: `${MARKET}/attach.go`, name: 'listingVersionID', reason: LISTING_VERSION },
+  { file: `${MARKET}/feedback.go`, name: 'VersionID', reason: LISTING_VERSION },
+  { file: `${MARKET}/feedback.go`, name: 'entityID', reason: 'the id names a hired agent, skill or team by the entityKind beside it' },
+  { file: `${MARKET}/origin.go`, name: 'EntityID', reason: 'the id names a hired agent, skill or team by the entity kind beside it, or the catalogue entity of a listing by its kind' },
+  { file: `${MARKET}/origin.go`, name: 'VersionID', reason: LISTING_VERSION },
+  { file: `${MARKET}/origin.go`, name: 'versionID', reason: LISTING_VERSION },
+  { file: `${MARKET}/origin.go`, name: 'catalogueVersionID', reason: CATALOGUE },
+  { file: `${MARKET}/search.go`, name: 'EntityID', reason: CATALOGUE },
+  { file: `${MARKET}/signals.go`, name: 'VersionID', reason: LISTING_VERSION },
+  { file: `${MARKET}/store.go`, name: 'SourceEntityID', reason: 'the id names the agent, skill or team in the source project by the listing kind beside it' },
+  { file: `${MARKET}/store.go`, name: 'EntityID', reason: CATALOGUE },
+  { file: `${MARKET}/store.go`, name: 'VersionID', reason: CATALOGUE },
+  { file: `${MARKET}/store.go`, name: 'catalogueVersionIDs', reason: CATALOGUE },
+  { file: `${MARKET}/store.go`, name: 'versionID', reason: LISTING_VERSION },
+  { file: `${MARKET}/teams.go`, name: 'VersionID', reason: LISTING_VERSION },
+  { file: `${MARKET}/teams.go`, name: 'versionID', reason: LISTING_VERSION },
+  { file: `${MARKET}/upgrade.go`, name: 'VersionID', reason: LISTING_VERSION },
+  { file: `${MARKET}/upgrade.go`, name: 'versionID', reason: LISTING_VERSION },
+  { file: `${MARKET}/upgrade_store.go`, name: 'versionID', reason: LISTING_VERSION },
+  { file: `${MARKET}/workforce.go`, name: 'versionID', reason: LISTING_VERSION },
+  { file: 'services/elitea-main/internal/application/agentexecution/orchestrator.go', name: 'VersionID', reason: 'the id is an agent version for an agent or a pipeline and a skill version for a skill, by the Kind beside it' },
+  { file: 'services/elitea-main/internal/domain/delegationgrant/grant.go', name: 'CallerEntityID', reason: 'an edge joins two entities by the Kind of the edge, and the columns of delegation_grants are named by entity' },
+  { file: 'services/elitea-main/internal/domain/delegationgrant/grant.go', name: 'CalleeEntityID', reason: 'an edge joins two entities by the Kind of the edge, and the columns of delegation_grants are named by entity' },
+  { file: 'services/elitea-main/internal/domain/executionchildscope/contract.go', name: 'ApplicationID', reason: WIRE },
+  { file: 'services/elitea-main/internal/domain/executionchildscope/contract.go', name: 'VersionID', reason: WIRE },
+  { file: 'services/elitea-main/internal/domain/executionchildscope/source.go', name: 'ApplicationID', reason: WIRE },
+  { file: 'services/elitea-main/internal/domain/executionchildscope/source.go', name: 'VersionID', reason: WIRE },
+  { file: 'services/elitea-main/internal/audit/event.go', name: 'EntityID', reason: AUDIT_ROW },
+  { file: 'services/elitea-main/internal/adminaccess/elevation_review.go', name: 'EntityID', reason: AUDIT_ROW },
+  { file: 'services/elitea-main/internal/adminaccess/elevation_review.go', name: 'entityID', reason: AUDIT_ROW },
+  { file: 'services/elitea-main/internal/auditexport/event.go', name: 'EntityID', reason: AUDIT_ROW },
+  { file: 'services/elitea-main/internal/auditexport/relay.go', name: 'entityID', reason: AUDIT_ROW },
 ];
 
 const OBJECT = '(?:project|conversation|chat|application|agent|version|toolkit|skill|tool|entity|team)';

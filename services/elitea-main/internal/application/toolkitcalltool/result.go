@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 )
@@ -14,9 +15,9 @@ import (
 var ErrToolRunNotFound = errors.New("tool run not found")
 
 type ResultRequest struct {
-	ProjectID   int64
+	ProjectID   objectids.ProjectID
 	ActorUserID int64
-	ToolkitID   int64
+	ToolkitID   objectids.ToolkitID
 	ExecutionID string
 	RequestKey  string
 }

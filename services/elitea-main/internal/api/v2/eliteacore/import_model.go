@@ -3,6 +3,7 @@ package eliteacore
 import (
 	"context"
 	"encoding/json"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"math"
@@ -73,8 +74,8 @@ func (h *Handler) importModelResolverFor(ctx context.Context, projectID string) 
 		return importModelResolver{}
 	}
 	catalog, err := h.importModels.Get(ctx, configurationapp.CurrentModelCatalogQuery{
-		Section: configurationapp.CurrentModelSectionLLM, ProjectID: int32(project),
-		PublicProjectID: int32(public), IncludeShared: true,
+		Section: configurationapp.CurrentModelSectionLLM, ProjectID: objectids.ProjectIDFromInt64(int64(project)),
+		PublicProjectID: objectids.ProjectIDFromInt64(int64(public)), IncludeShared: true,
 	})
 	if err != nil {
 		// The run resolves the model again; an import is not refused because
@@ -88,7 +89,7 @@ func (h *Handler) importModelResolverFor(ctx context.Context, projectID string) 
 
 // importedModelProjectID reads `model_project_id` as an export writes it (a
 // decimal string) or as the editor does (a number).
-func importedModelProjectID(value any) (int32, bool) {
+func importedModelProjectID(value any) (objectids.ProjectID, bool) {
 	var parsed int64
 	switch typed := value.(type) {
 	case string:
@@ -118,7 +119,7 @@ func importedModelProjectID(value any) (int32, bool) {
 	if parsed <= 0 || parsed > math.MaxInt32 {
 		return 0, false
 	}
-	return int32(parsed), true
+	return objectids.ProjectIDFromInt64(parsed), true
 }
 
 // find is the catalogue item the settings name: the exact (name, project)
@@ -135,7 +136,7 @@ func (r importModelResolver) find(name string, settings map[string]any) *configu
 			}
 		}
 	}
-	return configurationapp.FindModelCatalogItem(r.catalog.Items, name, int32(r.projectID.Int64()))
+	return configurationapp.FindModelCatalogItem(r.catalog.Items, name, r.projectID)
 }
 
 // defaultItem is the project's default model, when the catalogue holds it.

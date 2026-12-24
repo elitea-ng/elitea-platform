@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 
@@ -16,7 +17,7 @@ import (
 var errInvalidCurrentToolkitAdapterRow = errors.New("current toolkit adapter row is invalid")
 
 type currentToolkitStore interface {
-	Get(context.Context, int32, int32) (repos.CurrentToolkit, error)
+	Get(context.Context, objectids.ProjectID, objectids.ToolkitID) (repos.CurrentToolkit, error)
 	GetMCPVisible(context.Context, objectids.ProjectID, int32, objectids.ToolkitID) (repos.CurrentToolkit, error)
 }
 
@@ -50,11 +51,11 @@ func newCurrentToolkitReaderAdapter(
 
 func (r *CurrentToolkitReaderAdapter) GetCurrentToolkit(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	userID int32,
-	toolkitID int32,
+	toolkitID objectids.ToolkitID,
 ) (indexingapp.CurrentToolkitSnapshot, bool, error) {
-	toolkit, found, err := readCurrentToolkit(ctx, r.repository, objectids.ProjectIDFromInt64(int64(projectID)), objectids.ToolkitIDFromInt64(int64(toolkitID)))
+	toolkit, found, err := readCurrentToolkit(ctx, r.repository, projectID, toolkitID)
 	if err != nil || !found {
 		return indexingapp.CurrentToolkitSnapshot{}, found, err
 	}
@@ -64,7 +65,7 @@ func (r *CurrentToolkitReaderAdapter) GetCurrentToolkit(
 	}
 
 	name, err := r.names.DeriveCurrentToolkitName(ctx, CurrentToolkitNameInput{
-		ProjectID:   objectids.ProjectIDFromInt64(int64(projectID)),
+		ProjectID:   projectID,
 		UserID:      userID,
 		ToolkitType: toolkit.Type,
 		StoredName:  toolkit.Name,
@@ -74,7 +75,7 @@ func (r *CurrentToolkitReaderAdapter) GetCurrentToolkit(
 		return indexingapp.CurrentToolkitSnapshot{}, false, fmt.Errorf("derive current toolkit name: %w", err)
 	}
 	return indexingapp.CurrentToolkitSnapshot{
-		ID:       toolkit.ID,
+		ID:       objectids.ToolkitIDFromInt64(int64(toolkit.ID)),
 		Type:     toolkit.Type,
 		Name:     name,
 		Settings: settings,
@@ -141,7 +142,7 @@ func readCurrentToolkit(
 	projectID objectids.ProjectID,
 	toolkitID objectids.ToolkitID,
 ) (repos.CurrentToolkit, bool, error) {
-	toolkit, err := repository.Get(ctx, int32(projectID.Int64()), int32(toolkitID.Int64()))
+	toolkit, err := repository.Get(ctx, projectID, toolkitID)
 	if errors.Is(err, repos.ErrCurrentToolkitNotFound) {
 		return repos.CurrentToolkit{}, false, nil
 	}
@@ -198,11 +199,11 @@ func newCurrentNestedToolkitReaderAdapter(
 
 func (r *CurrentNestedToolkitReaderAdapter) GetCurrentNestedToolkit(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	userID int32,
-	toolkitID int32,
+	toolkitID objectids.ToolkitID,
 ) (configurationapp.CurrentNestedToolkit, bool, error) {
-	toolkit, found, err := readCurrentToolkit(ctx, r.repository, objectids.ProjectIDFromInt64(int64(projectID)), objectids.ToolkitIDFromInt64(int64(toolkitID)))
+	toolkit, found, err := readCurrentToolkit(ctx, r.repository, projectID, toolkitID)
 	if err != nil || !found {
 		return configurationapp.CurrentNestedToolkit{}, found, err
 	}
@@ -211,7 +212,7 @@ func (r *CurrentNestedToolkitReaderAdapter) GetCurrentNestedToolkit(
 		return configurationapp.CurrentNestedToolkit{}, false, errInvalidCurrentToolkitAdapterRow
 	}
 	toolkitName, err := r.names.DeriveCurrentToolkitName(ctx, CurrentToolkitNameInput{
-		ProjectID:   objectids.ProjectIDFromInt64(int64(projectID)),
+		ProjectID:   projectID,
 		UserID:      userID,
 		ToolkitType: toolkit.Type,
 		StoredName:  toolkit.Name,
@@ -224,7 +225,7 @@ func (r *CurrentNestedToolkitReaderAdapter) GetCurrentNestedToolkit(
 	authorID := toolkit.AuthorID
 	createdAt := currentPythonTimestampISOFormat(toolkit.CreatedAt)
 	return configurationapp.CurrentNestedToolkit{
-		ID:          toolkit.ID,
+		ID:          objectids.ToolkitIDFromInt64(int64(toolkit.ID)),
 		ToolkitName: toolkitName,
 		Type:        toolkit.Type,
 		Settings:    settings,
@@ -291,8 +292,8 @@ func (a *CurrentModelVisibilityAdapter) IsCurrentModelVisible(
 	}
 	catalog, err := a.catalog.Get(ctx, configurationapp.CurrentModelCatalogQuery{
 		Section:         modelSection,
-		ProjectID:       int32(projectID.Int64()),
-		PublicProjectID: int32(a.publicProjectID.Int64()),
+		ProjectID:       projectID,
+		PublicProjectID: a.publicProjectID,
 		IncludeShared:   true,
 	})
 	if err != nil {

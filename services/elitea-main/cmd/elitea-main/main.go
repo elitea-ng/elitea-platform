@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
@@ -3793,7 +3794,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	}
 	if currentConfigurationsRoot != nil {
 		if catalog := currentConfigurationsRoot.ModelCatalog(); catalog != nil {
-			models, modelsErr := configurationapp.NewProjectImageModels(catalog, int32(currentConfigurationsConfig.PublicProjectID.Int64()))
+			models, modelsErr := configurationapp.NewProjectImageModels(catalog, currentConfigurationsConfig.PublicProjectID)
 			if modelsErr != nil {
 				return fmt.Errorf("compose the project image models: %w", modelsErr)
 			}
@@ -4859,5 +4860,5 @@ func engineModelReasoning(root *runtimecomposition.CurrentConfigurationsRuntime,
 	if root == nil {
 		return nil
 	}
-	return material.CatalogueReasoning{Models: root.ModelCatalog(), PublicProjectID: int32(publicProjectID.Int64())}
+	return material.CatalogueReasoning{Models: root.ModelCatalog(), PublicProjectID: publicProjectID}
 }

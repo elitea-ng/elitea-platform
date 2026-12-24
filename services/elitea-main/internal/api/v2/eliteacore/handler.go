@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
@@ -4780,7 +4781,7 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 			createdVersionID = objectids.ApplicationVersionIDFromInt64(int64(vID))
 			if originListing > 0 {
 				if err := marketplace.RecordInstall(ctx, h.pool, marketplace.Install{
-					ProjectID: parseProjectID(projectID), EntityKind: marketplace.KindAgent, EntityID: int64(appID),
+					ProjectID: objectids.ProjectIDFromInt64(parseProjectID(projectID)), EntityKind: marketplace.KindAgent, EntityID: int64(appID),
 					ListingID: originListing, VersionID: originVersion, Digest: originDigest,
 					Mode: marketplace.ModeFork, ToolsOn: true, InstalledBy: userID.Int64(),
 				}); err != nil {

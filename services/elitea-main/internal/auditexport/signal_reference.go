@@ -53,6 +53,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strconv"
@@ -104,7 +105,7 @@ func (r SignalReferencer) Apply(ctx context.Context, ceiling, sink string, event
 		e.Signal = &sig
 		dropReference(e.Signal)
 		level := securitysignal.EffectiveContentLevel(securitysignal.ContentLevelInputs{
-			Ceiling: ceiling, Sink: sink, ProjectID: objectids.ProjectIDFromInt64(projectOf(*e)),
+			Ceiling: ceiling, Sink: sink, ProjectID: projectOf(*e),
 		})
 		if !securitysignal.CarriesReference(level) {
 			continue
@@ -173,7 +174,7 @@ func candidateOf(index int, e Event) (referenceCandidate, bool) {
 	if !ok || e.Signal.Locator == nil || e.Correlation == nil {
 		return referenceCandidate{}, false
 	}
-	key, ok := securitysignal.StepReferenceKey(objectids.ProjectIDFromInt64(projectOf(e)), e.Correlation.CorrelationID, e.Signal.Locator.StepRef)
+	key, ok := securitysignal.StepReferenceKey(projectOf(e), e.Correlation.CorrelationID, e.Signal.Locator.StepRef)
 	if !ok {
 		return referenceCandidate{}, false
 	}
@@ -196,7 +197,7 @@ func signalRowID(e Event) (int64, bool) {
 	return id, err == nil && id > 0
 }
 
-func projectOf(e Event) int64 {
+func projectOf(e Event) objectids.ProjectID {
 	if e.Tenant.ProjectID == nil {
 		return 0
 	}

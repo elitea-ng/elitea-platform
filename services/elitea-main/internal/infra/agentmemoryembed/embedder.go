@@ -83,8 +83,8 @@ func (e *Embedder) model(ctx context.Context, projectID objectids.ProjectID) (st
 	}
 	catalog, err := e.catalog.Get(ctx, configurationapp.CurrentModelCatalogQuery{
 		Section:         configurationapp.CurrentModelSectionEmbedding,
-		ProjectID:       int32(projectID),
-		PublicProjectID: int32(e.publicProjectID.Int64()),
+		ProjectID:       projectID,
+		PublicProjectID: e.publicProjectID,
 		IncludeShared:   true,
 	})
 	if err != nil {

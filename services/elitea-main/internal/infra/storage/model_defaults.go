@@ -27,8 +27,8 @@ func NewCurrentModelDefaultsReader(vaults SecretVaultLoader) (*CurrentModelDefau
 
 func (r *CurrentModelDefaultsReader) Load(
 	ctx context.Context,
-	projectID int32,
-	publicProjectID int32,
+	projectID objectids.ProjectID,
+	publicProjectID objectids.ProjectID,
 	section configurationapp.CurrentModelSection,
 ) (configurationapp.CurrentModelCatalogDefaults, error) {
 	if ctx == nil || projectID <= 0 || publicProjectID <= 0 || !configurationapp.IsSupportedCurrentModelSection(section) {
@@ -290,7 +290,7 @@ func currentModelDefaultsFailure(ctx context.Context, err error) error {
 // An absent vault is "not set".
 func (r *CurrentModelDefaultsReader) LoadPlatformModelDefault(
 	ctx context.Context,
-	publicProjectID int32,
+	publicProjectID objectids.ProjectID,
 	section configurationapp.CurrentModelSection,
 ) (configurationapp.CurrentModelDefault, error) {
 	if ctx == nil || publicProjectID <= 0 || !configurationapp.IsSupportedCurrentModelSection(section) {
@@ -326,7 +326,7 @@ func (r *CurrentModelDefaultsReader) LoadPlatformModelDefault(
 // fallback and no lock. A project with no vault answers "not set".
 func (r *CurrentModelDefaultsReader) LoadProjectModelDefault(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	key string,
 ) (configurationapp.CurrentModelDefault, error) {
 	if ctx == nil || projectID <= 0 || !configurationapp.IsCurrentModelDefaultKey(key) {

@@ -3,6 +3,8 @@ package agentexecution
 import (
 	"context"
 	"encoding/json"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -161,7 +163,7 @@ func TestCurrentModelContextLimitsPreserveExplicitInputCeiling(t *testing.T) {
 func TestImportedAgentContextWindowFollowsThePinnedModel(t *testing.T) {
 	small, large, output := 262_144, 1_000_000, 32_000
 	reasoning := false
-	defaultName, defaultProject := "local-qwen", int32(7)
+	defaultName, defaultProject := "local-qwen", objectids.ProjectID(7)
 	models := &currentAgentModelCatalogStub{response: configurationapp.CurrentModelCatalogResponse{
 		Items: []configurationapp.CurrentModelCatalogItem{
 			{Name: "local-qwen", ProjectID: 7, ContextWindow: &small, MaxOutputTokens: &output, SupportsReasoning: &reasoning},
