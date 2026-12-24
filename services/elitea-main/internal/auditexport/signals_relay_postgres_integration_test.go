@@ -13,7 +13,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"net/http"
@@ -28,6 +27,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -402,13 +402,13 @@ func TestSignalStreamDeadLettersAMalformedEventAndDeliversItsNeighbours(t *testi
 	}
 	var (
 		stream, sink string
-		project      *int64
+		project      *objectids.ProjectID
 	)
 	if err := h.pool.QueryRow(ctx, `SELECT stream, sink, project_id FROM elitea_runtime.audit_export_dead_letters WHERE source_ref = $1`,
 		"security_signal:"+strconv.FormatInt(bad.id, 10)).Scan(&stream, &sink, &project); err != nil {
 		t.Fatalf("no dead letter for the refused signal: %v", err)
 	}
-	if stream != StreamSecuritySignals || sink != "webhook" || project == nil || *project != 7 {
+	if stream != StreamSecuritySignals || sink != "webhook" || project == nil || *project != testProject(7) {
 		t.Fatalf("dead letter stream %q sink %q project %v", stream, sink, project)
 	}
 	if got := h.metrics.DeadLettered("webhook", SourceSecuritySignal); got != 1 {
@@ -504,8 +504,8 @@ func TestSignalPositionsOfADeletedPartitionAreDropped(t *testing.T) {
 	}
 	count := func() int {
 		var n int
-		if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.audit_export_cursors WHERE stream = $1 AND partition_key = '9005'`,
-			StreamSecuritySignals).Scan(&n); err != nil {
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.audit_export_cursors WHERE stream = $1 AND partition_key = $2`,
+			StreamSecuritySignals, testPartition(9005)).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		return n
@@ -515,12 +515,15 @@ func TestSignalPositionsOfADeletedPartitionAreDropped(t *testing.T) {
 	}
 	// The project deletion pass removes the rows and then the head; the
 	// guards admit it for a recorded deletion of a project with no row.
-	for _, sql := range []string{
-		`INSERT INTO centry.project_deletions (project_id, cleanup) VALUES (9005, '{}')`,
-		`DELETE FROM elitea_runtime.security_signals WHERE partition = '9005'`,
-		`DELETE FROM elitea_runtime.security_signal_heads WHERE partition = '9005'`,
+	for _, step := range []struct {
+		sql string
+		arg any
+	}{
+		{`INSERT INTO centry.project_deletions (project_id, cleanup) VALUES ($1, '{}')`, testProject(9005)},
+		{`DELETE FROM elitea_runtime.security_signals WHERE partition = $1`, testPartition(9005)},
+		{`DELETE FROM elitea_runtime.security_signal_heads WHERE partition = $1`, testPartition(9005)},
 	} {
-		if _, err := pool.Exec(ctx, sql); err != nil {
+		if _, err := pool.Exec(ctx, step.sql, step.arg); err != nil {
 			t.Fatal(err)
 		}
 	}

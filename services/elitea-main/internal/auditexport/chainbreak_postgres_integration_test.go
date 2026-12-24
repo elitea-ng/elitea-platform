@@ -19,7 +19,6 @@ import (
 	"crypto/ed25519"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"strconv"

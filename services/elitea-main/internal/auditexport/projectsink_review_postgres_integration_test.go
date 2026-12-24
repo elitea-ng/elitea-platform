@@ -11,9 +11,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
-	"strconv"
 	"testing"
 	"time"
 
@@ -155,7 +153,7 @@ INSERT INTO elitea_runtime.audit_export_dead_letters (source_ref, event_id, sink
 VALUES ('security_signal:1', 'dead-1', $1, 'refused', 1, '{}'::jsonb)`, stored); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.pool.Exec(ctx, `INSERT INTO centry.project_deletions (project_id, cleanup) VALUES ($1, '{}')`, projectB); err != nil {
+	if _, err := h.pool.Exec(ctx, `INSERT INTO centry.project_deletions (project_id, cleanup) VALUES ($1, '{}')`, testProject(projectB)); err != nil {
 		t.Fatal(err)
 	}
 	// Served: held for the final checkpoint.
@@ -172,7 +170,7 @@ VALUES ('security_signal:1', 'dead-1', $1, 'refused', 1, '{}'::jsonb)`, stored);
 	if err := h.pool.QueryRow(ctx, `SELECT
   (SELECT count(*) FROM elitea_runtime.audit_export_cursors WHERE stream = 'security_signal' AND partition_key = $1),
   (SELECT count(*) FROM elitea_runtime.audit_export_dead_letters WHERE sink = $2)`,
-		strconv.FormatInt(projectB, 10), stored).Scan(&cursors, &dead); err != nil {
+		testPartition(projectB), stored).Scan(&cursors, &dead); err != nil {
 		t.Fatal(err)
 	}
 	if cursors != 0 || dead != 0 {
