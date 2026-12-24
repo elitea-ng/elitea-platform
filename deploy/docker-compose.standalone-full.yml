@@ -726,26 +726,27 @@ services:
 
       # Issue #458 — the platform's SHARED ("public") project.
       #
-      # This MUST hold the same value as the elitea-main service below, which
-      # sets "1". It did not: the value was set on elitea-main only, so the
-      # gateway read the caller's project alone. The model picker offered every
-      # model that project 1 published with shared = true, and a request for one
-      # of them then found no credential and answered 404 model_not_found.
+      # This MUST hold the same value as the elitea-main service below. The
+      # value is the GUID of the public project (ADR-0068): there is no default,
+      # because a project has no number any more and a GUID that this file
+      # invented would name no project. Give it with the environment of the
+      # compose run (`ELITEA_AI_PROJECT_ID=<guid> podman compose up -d`) or an
+      # env file. Read the GUID from the database after the first start:
+      #   SELECT id, name FROM centry.project ORDER BY name;
+      # An old number is translated by the upgrade (elitea-upgrade) and the
+      # server uses the stored GUID, so an upgraded stack may leave it empty.
       #
-      # This stack creates schema p_1 (see the database seed above), so "1"
-      # names a project that exists. An id that names a schema which does not
-      # exist makes every credential read fail, which is why the Helm chart
-      # leaves the same key empty and this file does not.
+      # It must be the same on both services. When only one holds it, the model
+      # picker offers models that the gateway cannot resolve a credential for,
+      # and a request for one of them answers 404 model_not_found.
       #
       # deploy/helm/tests/render-llm-path.sh asserts the two services agree, and
       # fails when one holds the value and the other does not.
       #
       # deploy/scripts/embedding-path-check.sh asserts the shared scope against a
-      # live stack (issue #470), so an empty value here fails a check rather than
-      # a production run. The index plane makes an empty value worse: the
-      # platform writes a durable admission record, dispatches the command, and
-      # the run then dies inside the worker.
-      ELITEA_AI_PROJECT_ID: "${ELITEA_AI_PROJECT_ID:-1}"
+      # live stack (issue #470), so an empty value fails a check rather than a
+      # production run.
+      ELITEA_AI_PROJECT_ID: "${ELITEA_AI_PROJECT_ID:-}"
 
       # Issue #467 — circular-routing guard #1 at request time. Names every
       # origin that reaches this stack's /llm surface, so a credential whose
@@ -1259,13 +1260,14 @@ services:
       # cannot happen anyway — CurrentModelCatalogService.Get skips the public
       # listing entirely when ProjectID == PublicProjectID.
       #
-      # So it points at the seeded project. Unlike VITE_PUBLIC_PROJECT_ID below,
-      # which selects a UI view and must NOT be 1, this must name a project that
-      # exists.
+      # So it points at a project that exists (see the note at the gateway
+      # service above for how to give the GUID). Unlike VITE_PUBLIC_PROJECT_ID
+      # below, which selects a UI view and must NOT name the working project,
+      # this must name a project that exists.
       # Issue #458: the elitea-llm-gateway service above MUST hold this same
       # value, or the gateway serves a different model set from the one this
       # service's model picker offers.
-      ELITEA_AI_PROJECT_ID: "${ELITEA_AI_PROJECT_ID:-1}"
+      ELITEA_AI_PROJECT_ID: "${ELITEA_AI_PROJECT_ID:-}"
 
       # Issue #467 — circular-routing guard #1 at upsert time. The platform's
       # own /llm origins. With this and DEPLOYMENT_URL both empty,
@@ -2141,20 +2143,21 @@ services:
       VITE_SOCKET_PATH: "/socket.io"
       # "true" sends W3C trace context from the browser (ADR-0058 E8.13a); off by default.
       VITE_CLIENT_TRACE_CONTEXT: "${VITE_CLIENT_TRACE_CONTEXT:-false}"
-      # NOT "1". isPublicAgentsProject compares the selected project against this
-      # value, and the seeded working project IS 1 — so setting both to 1 renders
-      # the PUBLIC view on every agents/pipelines/skills page and makes the
-      # private list unreachable. 99 is an id no fixture creates.
+      # NOT the working project. isPublicAgentsProject compares the selected
+      # project against this value, so naming the working project renders the
+      # PUBLIC view on every agents/pipelines/skills page and makes the private
+      # list unreachable. Empty names no project, so no page shows the public
+      # view from this value (the server's `public_project_id` still does).
       #
       # This is a DEMO-ONLY divergence, and it no longer covers the whole app.
       # elitea-main publishes the real public project id on `platform_settings`
       # (`public_project_id`), and a page that asks
       # `shared/lib/hooks/usePublicProjectId` gets THAT — currently Settings >
       # Environment and Settings > Service Prompts, which both belong to the
-      # public project and are correct to appear for project 1 here. The pages
-      # that still read this value are the ones the "99" trick is for. On a real
-      # deployment the two are the same number and nothing diverges.
-      VITE_PUBLIC_PROJECT_ID: "${VITE_PUBLIC_PROJECT_ID:-99}"
+      # public project and are correct to appear for the working project here.
+      # The pages that still read this value are the ones this divergence is
+      # for. On a real deployment the two are the same GUID and nothing diverges.
+      VITE_PUBLIC_PROJECT_ID: "${VITE_PUBLIC_PROJECT_ID:-}"
     depends_on:
       elitea-upgrade:
         condition: service_completed_successfully

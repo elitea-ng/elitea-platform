@@ -503,7 +503,7 @@ export default function table(ctx) {
           // Every name here resolves to loopback on the pool, which the egress guard refuses unless a CIDR
           // names it, as compose's private ranges name Docker's network.
           GATEWAY_EGRESS_ALLOWLIST: egress.split(",").includes("127.0.0.0/8") ? egress : `${egress},127.0.0.0/8`,
-          ELITEA_AI_PROJECT_ID: d("ELITEA_AI_PROJECT_ID", "1"),
+          ELITEA_AI_PROJECT_ID: d("ELITEA_AI_PROJECT_ID", ""),
           GATEWAY_SELF_LLM_ORIGINS: dd("GATEWAY_SELF_LLM_ORIGINS", "http://elitea-main:8080/llm/v1,http://localhost:8080/llm/v1"),
           GATEWAY_LOG_LEVEL: d("GATEWAY_LOG_LEVEL", "info"),
           OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4318",
@@ -625,7 +625,7 @@ export default function table(ctx) {
           ...providerClient("DEEPWIKI", "deepwiki"),
           ...providerClient("INVENTORY", "inventory"),
           ELITEA_TOOLKIT_DELETION_RECONCILER_ENABLED: d("ELITEA_TOOLKIT_DELETION_RECONCILER_ENABLED", "true"),
-          ELITEA_AI_PROJECT_ID: d("ELITEA_AI_PROJECT_ID", "1"),
+          ELITEA_AI_PROJECT_ID: d("ELITEA_AI_PROJECT_ID", ""),
           ELITEA_SELF_LLM_ORIGINS: dd("ELITEA_SELF_LLM_ORIGINS", "http://elitea-main:8080/llm/v1,http://localhost:8080/llm/v1"),
           ELITEA_HTTP_ACTION_EGRESS_ALLOWLIST: d("ELITEA_HTTP_ACTION_EGRESS_ALLOWLIST", ""),
           ELITEA_DB_EGRESS_ALLOWLIST: d("ELITEA_DB_EGRESS_ALLOWLIST", ""),
@@ -798,7 +798,7 @@ export default function table(ctx) {
           VITE_BASE_URI: "/app/",
           VITE_SOCKET_SERVER: "",
           VITE_SOCKET_PATH: "/socket.io",
-          VITE_PUBLIC_PROJECT_ID: d("VITE_PUBLIC_PROJECT_ID", "99"),
+          VITE_PUBLIC_PROJECT_ID: d("VITE_PUBLIC_PROJECT_ID", ""),
           VITE_CLIENT_TRACE_CONTEXT: d("VITE_CLIENT_TRACE_CONTEXT", "false"),
           ELITEA_WEB_CONFIG_JS: path.join(web, "html", "config.js"),
         },
