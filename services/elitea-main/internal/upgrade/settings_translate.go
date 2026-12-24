@@ -57,10 +57,6 @@ func (t *SettingsTranslatorPg) translateIn(ctx context.Context, env Env, databas
 	if err != nil {
 		return err
 	}
-	if len(held) == 0 {
-		log.Info("no setting of the environment names an object by its number; nothing to translate")
-		return nil
-	}
 	conn, err := t.connect(ctx, database)
 	if err != nil {
 		return err
@@ -71,6 +67,19 @@ func (t *SettingsTranslatorPg) translateIn(ctx context.Context, env Env, databas
 		return fmt.Errorf("translate the settings: %w", err)
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	// The number of every project, with its GUID, is stored whatever the
+	// environment holds: a mounted file that names a project by number is read by
+	// the server, not by this job, and the server translates it with this map.
+	numbers, err := allMappedGUIDs(ctx, tx, upgradesettings.KindProject)
+	if err != nil {
+		return fmt.Errorf("store the project numbers: %w", err)
+	}
+	if err := upgradesettings.SaveProjectNumbers(ctx, tx, numbers); err != nil {
+		return err
+	}
+	if len(held) == 0 {
+		log.Info("no setting of the environment names an object by its number; the project numbers are stored for the files that do", "projects", len(numbers))
+	}
 	for _, h := range held {
 		var guid string
 		var exists bool
@@ -217,4 +226,41 @@ func mappedGUID(ctx context.Context, q interface {
 		return "", false, fmt.Errorf("read the mapping of the conversion: %w", err)
 	}
 	return "", false, errors.New("the mapping of old numbers to GUIDs is not in the database: the conversion has not run")
+}
+
+// allMappedGUIDs reads every number of one kind with its GUID from the same
+// mapping as mappedGUID.
+func allMappedGUIDs(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+}, kind string) (map[int64]string, error) {
+	var kept, helper bool
+	if err := q.QueryRow(ctx, `SELECT to_regclass('elitea_audit.guid_number_map') IS NOT NULL, to_regclass('elitea_switch.guid_map') IS NOT NULL`).
+		Scan(&kept, &helper); err != nil {
+		return nil, fmt.Errorf("look for the mapping: %w", err)
+	}
+	var query string
+	switch {
+	case kept:
+		query = `SELECT old_number, guid::text FROM elitea_audit.guid_number_map WHERE kind = $1`
+	case helper:
+		query = `SELECT old_id, guid::text FROM elitea_switch.guid_map WHERE kind = $1 AND project_id = old_id`
+	default:
+		return nil, errors.New("the mapping of old numbers to GUIDs is not in the database: the conversion has not run")
+	}
+	rows, err := q.Query(ctx, query, kind)
+	if err != nil {
+		return nil, fmt.Errorf("read the mapping: %w", err)
+	}
+	defer rows.Close()
+	out := map[int64]string{}
+	for rows.Next() {
+		var number int64
+		var guid string
+		if err := rows.Scan(&number, &guid); err != nil {
+			return nil, err
+		}
+		out[number] = guid
+	}
+	return out, rows.Err()
 }

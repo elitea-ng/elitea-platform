@@ -7,6 +7,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -23,6 +24,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identity/entra/agentid"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identity/entra/delegationstore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identity/entra/obo"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/upgradesettings"
 )
 
 const (
@@ -85,6 +87,7 @@ func entraAgentIdentityAtBoot(
 	admission profile.Admission,
 	revision profile.PolicyRevision,
 	lookup func(string) (string, bool),
+	projectNumbers projectNumbersFunc,
 	sessions *repos.AgentSessions,
 	delegations *delegationstore.Store,
 	logger *slog.Logger,
@@ -109,6 +112,9 @@ func entraAgentIdentityAtBoot(
 	}
 	if sessions == nil {
 		return nil, nil, fmt.Errorf("%w: the Entra Agent ID provider needs the agent session store", profile.ErrBootRefused)
+	}
+	if err := block.translateSponsorKeys(context.Background(), projectNumbers, logger); err != nil {
+		return nil, nil, fmt.Errorf("%w: %w", profile.ErrBootRefused, err)
 	}
 	cfg, err := block.config()
 	if err != nil {
@@ -231,6 +237,7 @@ func entraAgentIdentitySource(
 	admission profile.Admission,
 	revision profile.PolicyRevision,
 	lookup func(string) (string, bool),
+	projectNumbers projectNumbersFunc,
 	entra *entraGovernance,
 	logger *slog.Logger,
 ) func(*repos.AgentSessions) (agentidentitycore.Provider, error) {
@@ -239,7 +246,61 @@ func entraAgentIdentitySource(
 		delegations = entra.Delegations
 	}
 	return func(sessions *repos.AgentSessions) (agentidentitycore.Provider, error) {
-		provider, _, err := entraAgentIdentityAtBoot(admission, revision, lookup, sessions, delegations, logger)
+		provider, _, err := entraAgentIdentityAtBoot(admission, revision, lookup, projectNumbers, sessions, delegations, logger)
 		return provider, err
 	}
+}
+
+// projectNumbersFunc reads what the upgrade to GUIDs stored: the GUID of every
+// old project number. It is called only when a sponsor group key is a number.
+type projectNumbersFunc func(ctx context.Context) (map[int64]string, error)
+
+// translateSponsorKeys makes the keys of the sponsor groups GUIDs, whichever
+// source the block came from (the variable or the mounted file), with the
+// numbers that the upgrade stored. An operator cannot know a GUID before the
+// upgrade, so a number key is not a reason to refuse boot:
+//
+//   - a number that names a project is replaced by its GUID, and the log says
+//     that the setting should hold the GUID;
+//   - a number that names no project never worked: the entry is dropped and the
+//     log names it;
+//   - a key that is neither default, a GUID nor a number stays, and config()
+//     refuses it as before.
+func (b *entraAgentIDBlock) translateSponsorKeys(ctx context.Context, numbers projectNumbersFunc, logger *slog.Logger) error {
+	var loaded map[int64]string
+	for key, group := range b.SponsorGroups {
+		if key == "default" {
+			continue
+		}
+		if _, ok := objectids.Param[objectids.ProjectID](key); ok {
+			continue
+		}
+		number, ok := upgradesettings.ParseNumber(key)
+		if !ok {
+			continue
+		}
+		if loaded == nil {
+			loaded = map[int64]string{}
+			if numbers != nil {
+				var err error
+				if loaded, err = numbers(ctx); err != nil {
+					return fmt.Errorf("read the project numbers that the upgrade stored: %w", err)
+				}
+			}
+		}
+		delete(b.SponsorGroups, key)
+		guid, named := loaded[number]
+		if !named {
+			logger.Warn("a sponsor group names a project number that is no project of the platform; it never worked and is left out",
+				"setting", "entra.agentid sponsor_groups", "number", key)
+			continue
+		}
+		if _, clash := b.SponsorGroups[guid]; clash {
+			continue // the GUID is already there: the person's own entry wins
+		}
+		b.SponsorGroups[guid] = group
+		logger.Warn("a sponsor group names a project by its old number; the server uses the GUID the upgrade stored. Replace the number by the GUID in the setting",
+			"setting", "entra.agentid sponsor_groups", "number", key, "guid", guid)
+	}
+	return nil
 }

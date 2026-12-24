@@ -217,6 +217,14 @@ describe('the GUID upgrade page', () => {
     assert.ok(!/is not: a key that is not/.test(PAGE), 'the page still says the sponsor groups are not translated');
     assert.match(PAGE, /project keys inside `ELITEA_ENTRA_AGENT_ID_SPONSOR_GROUPS`/);
     assert.ok(PAGE.includes('ELITEA_ENTRA_AGENT_ID_CONFIG_FILE'));
+    // The file is translated by the server with the numbers the job stores.
+    const entra = read('services/elitea-main/cmd/elitea-main/agent_identity_entra.go');
+    assert.ok(entra.includes('translateSponsorKeys('), 'the server does not translate the number keys of the sponsor groups');
+    const numbersGo = read('services/elitea-main/internal/upgradesettings/numbers.go');
+    const numbersSection = /NumbersSection = "([a-z_]+)"/.exec(numbersGo)?.[1];
+    assert.ok(numbersSection && PAGE.includes(numbersSection), 'the page does not name the section of the stored project numbers');
+    assert.ok(goSources.includes('SaveProjectNumbers('), 'the job does not store the project numbers');
+    assert.ok(!/stops elitea-main at start and the message names the key/.test(PAGE), 'the page still says that a number key in the file stops the server');
   });
 
   it('describes the new installation from the code, the compose file and the chart', () => {

@@ -1333,7 +1333,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	agentIdentity, err := agentIdentityAdmin(credentialAdmission, credentialRevision, pool, securityInvalidations,
 		agentIdentityProviderSources{
 			Native: eliteaNative.Provider,
-			Entra:  entraAgentIdentitySource(credentialAdmission, credentialRevision, os.LookupEnv, entraGoverned, logger),
+			Entra: entraAgentIdentitySource(credentialAdmission, credentialRevision, os.LookupEnv, func(ctx context.Context) (map[int64]string, error) {
+				return upgradesettings.LoadProjectNumbers(ctx, pool)
+			}, entraGoverned, logger),
 		})
 	if err != nil {
 		return err

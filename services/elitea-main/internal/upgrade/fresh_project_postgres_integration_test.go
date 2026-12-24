@@ -171,7 +171,10 @@ func TestASettingNeverRenamesAProjectOfAnExistingDatabase(t *testing.T) {
 	// The translation of an upgrade (the window's step) holds no part that names
 	// a project: a setting that already is a GUID is left alone, and the run needs
 	// no copy for it.
-	require.NoError(t, w.translator(map[string]string{"ELITEA_AI_PROJECT_ID": freshNamed}).Translate(context.Background(), w.env()))
+	tr := w.translator(map[string]string{"ELITEA_AI_PROJECT_ID": freshNamed})
+	// The window writes to the copy; here the database of the test stands in for it.
+	tr.Connect = func(ctx context.Context, _ string) (*pgx.Conn, error) { return pgx.Connect(ctx, w.dsn) }
+	require.NoError(t, tr.Translate(context.Background(), w.env()))
 	require.Equal(t, freshRandom, w.firstProject())
 	require.Empty(t, w.stored())
 }

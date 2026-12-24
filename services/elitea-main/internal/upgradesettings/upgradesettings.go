@@ -76,8 +76,9 @@ func Catalog() []Setting {
 		// and stops at start on a number (cmd/elitea-main/agent_identity_entra.go).
 		// The upgrade translates the keys and keeps the other entries. The same
 		// block in the file named by ELITEA_ENTRA_AGENT_ID_CONFIG_FILE is not a
-		// variable: the job cannot overlay it, and the server's refusal names the
-		// key to change.
+		// variable: the job cannot overlay it. The server translates a number key
+		// of either source with the project numbers that the job stores
+		// (SaveProjectNumbers), so the file needs no change before the upgrade.
 		{Key: "entra_sponsor_groups", Kind: KindProject, Form: FormSponsorGroups, Names: []string{"ELITEA_ENTRA_AGENT_ID_SPONSOR_GROUPS"}, ServedByGUID: true},
 	}
 }
