@@ -9714,7 +9714,7 @@ type AgentAttestationCreate struct {
 	Kind        AgentAttestationCreateKind `json:"kind"`
 	Note        *string                    `json:"note,omitempty"`
 
-	// SubjectId The numeric id of an agent or a release; the reference of a toolkit or an index.
+	// SubjectId The GUID of an agent or the number of a release; the reference of a toolkit or an index.
 	SubjectId   string                      `json:"subject_id"`
 	SubjectType AgentAttestationSubjectType `json:"subject_type"`
 	ValidUntil  *time.Time                  `json:"valid_until,omitempty"`
