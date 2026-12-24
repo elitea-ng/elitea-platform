@@ -30,6 +30,8 @@ import { AdminScimGroupBindingsEditor } from "./AdminScimGroupBindingsEditor";
 import { confirmDangerousAction } from "./__tests__/dangerousDialog";
 import { renderAdminRoute } from "./__tests__/testRouter";
 
+const PLATFORM_ID = '00000012-0000-4000-8001-000000000000';
+
 const BINDING_TEMPLATE = {
   id: "7",
   display_name: "Platform Team",
@@ -188,7 +190,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
     renderAdminRoute(<AdminScimGroupBindingsEditor />);
 
     expect(await screen.findByText("Platform Team")).toBeInTheDocument();
-    expect(screen.getByText("Platform (#00000012-0000-4000-8001-000000000000)")).toBeInTheDocument();
+    expect(screen.getByText(`Platform (#${PLATFORM_ID})`)).toBeInTheDocument();
     expect(screen.getByText("editor")).toBeInTheDocument();
   });
 
@@ -238,7 +240,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
     await user.type(screen.getByTestId("admin-scim-binding-name"), "Finance");
     await user.click(screen.getByLabelText("Project"));
     await user.click(
-      await screen.findByText("Platform (#00000012-0000-4000-8001-000000000000)", { selector: "li" }),
+      await screen.findByText(`Platform (#${PLATFORM_ID})`, { selector: "li" }),
     );
     await user.click(screen.getByLabelText("Role"));
     await user.click(await screen.findByRole("option", { name: "viewer" }));
@@ -339,7 +341,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
     await user.click(screen.getByTestId("admin-scim-group-bindings-add"));
     await user.click(screen.getByLabelText("Project"));
     await user.click(
-      await screen.findByText("Platform (#00000012-0000-4000-8001-000000000000)", { selector: "li" }),
+      await screen.findByText(`Platform (#${PLATFORM_ID})`, { selector: "li" }),
     );
     await user.click(screen.getByLabelText("Role"));
 
@@ -362,7 +364,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
     await user.click(screen.getByTestId("admin-scim-group-bindings-add"));
     await user.click(screen.getByLabelText("Project"));
     await user.click(
-      await screen.findByText("Platform (#00000012-0000-4000-8001-000000000000)", { selector: "li" }),
+      await screen.findByText(`Platform (#${PLATFORM_ID})`, { selector: "li" }),
     );
 
     // A control that offered a role here would offer a value its own save

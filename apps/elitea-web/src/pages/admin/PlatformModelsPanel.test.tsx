@@ -76,7 +76,7 @@ function useModels(items: unknown[], extra: Record<string, unknown> = {}): void 
  * would fail them if the picker asked anyway, which is the check that keeps the
  * query where it belongs.
  */
-function useProjects(rows: readonly { id: number; name: string }[]): void {
+function useProjects(rows: readonly { id: string; name: string }[]): void {
   server.use(
     http.get('*/admin/projects/administration', () =>
       HttpResponse.json({
@@ -655,7 +655,7 @@ describe('PlatformModelsPanel — who the model is available to', () => {
     useModels([]);
     useProjects([
       { id: '00090500-0000-4000-8001-000000000000', name: 'autotest-alpha' },
-      { id: 42, name: 'autotest-beta' },
+      { id: '00000042-0000-4000-8001-000000000000', name: 'autotest-beta' },
     ]);
     const bodies: unknown[] = [];
     captureCreates(bodies);
