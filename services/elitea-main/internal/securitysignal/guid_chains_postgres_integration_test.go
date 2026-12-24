@@ -303,3 +303,93 @@ func TestErasingASubjectKeepsOldAndNewChainsValid(t *testing.T) {
 		}
 	}
 }
+
+// A hold made after the switch names the project by GUID only. It pins the old
+// closed epochs of the project as well as the new ones; an agent hold, which
+// cannot be matched to an old row by number, pins the whole old partition.
+func TestAHoldMadeAfterTheSwitchPinsTheOldClosedChain(t *testing.T) {
+	pool, guid := oldAndNew(t)
+	ctx := context.Background()
+	if pinned(t, pool, "5", 1) || pinned(t, pool, guid, 1) {
+		t.Fatal("pinned without a hold")
+	}
+	var holdID int64
+	if err := pool.QueryRow(ctx, `
+INSERT INTO elitea_runtime.legal_holds (scope, project_guid, reason, created_by)
+VALUES ('project', $1::uuid, 'matter 17', 1) RETURNING id`, guid).Scan(&holdID); err != nil {
+		t.Fatal(err)
+	}
+	if !pinned(t, pool, "5", 1) || !pinned(t, pool, guid, 1) {
+		t.Fatal("a project hold by GUID did not pin the old and the new epoch")
+	}
+	var deletable bool
+	if err := pool.QueryRow(ctx, `SELECT elitea_runtime.security_signal_row_deletable('5', 1)`).Scan(&deletable); err != nil || deletable {
+		t.Fatalf("the old epoch of a held project is deletable: %v %v", deletable, err)
+	}
+	releaseHold(t, pool, holdID)
+	if pinned(t, pool, "5", 1) {
+		t.Fatal("a released hold still pins")
+	}
+	if _, err := pool.Exec(ctx, `
+INSERT INTO elitea_runtime.legal_holds (scope, project_guid, agent_guid, reason, created_by)
+VALUES ('agent', $1::uuid, gen_random_uuid(), 'matter 18', 1)`, guid); err != nil {
+		t.Fatal(err)
+	}
+	if !pinned(t, pool, "5", 1) {
+		t.Fatal("an agent hold by GUID did not pin the old partition of its project")
+	}
+	// Another project's old partition stays free.
+	writeOldChain(t, pool, 6, 1)
+	closeOldChain(t, pool, "6", objectids.ProjectIDFromTestNumber(6).String())
+	if pinned(t, pool, "6", 1) {
+		t.Fatal("a hold of another project pinned this partition")
+	}
+}
+
+// A new head is refused while an old head is open, and while the old head closed
+// to it has no closure record: the chain would start at the zero hash.
+func TestANewHeadIsRefusedUntilTheOldChainIsClosed(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	ctx := context.Background()
+	project := objectids.ProjectIDFromTestNumber(5)
+	guid := project.String()
+	writeOldChain(t, pool, 5, 2)
+	create := func() error {
+		return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return createHead(ctx, tx, guid) })
+	}
+	if err := create(); err == nil {
+		t.Fatal("a head was created while the old head is open")
+	}
+	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.security_signal_heads SET closed_to = $1 WHERE partition = '5'`, guid); err != nil {
+		t.Fatal(err)
+	}
+	if err := create(); err == nil {
+		t.Fatal("a head was created for an old head with no closure record")
+	}
+}
+
+// An old platform window has project_id NULL after the switch and is still swept.
+func TestAnOldPlatformWindowWithNullProjectIsClaimed(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, `ALTER TABLE elitea_runtime.security_signal_windows ALTER COLUMN project_id DROP NOT NULL`); err != nil {
+		t.Skipf("the window column cannot hold NULL here: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `ALTER TABLE elitea_runtime.security_signal_windows ALTER COLUMN project_id TYPE uuid USING NULL`); err != nil {
+		t.Skipf("the window column is not converted here: %v", err)
+	}
+	var id int64
+	if err := pool.QueryRow(ctx, `
+INSERT INTO elitea_runtime.security_signal_windows (window_key, window_start, window_end, partition, project_id, signal_type, first_event_id, first_seen, last_seen)
+VALUES ('k', now() - interval '2 hours', now() - interval '1 hour', '0', NULL, 'platform.sink_changed', gen_random_uuid(), now(), now()) RETURNING id`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	var project objectids.ProjectID
+	if err := pool.QueryRow(ctx, claimSQL, id, time.Now()).Scan(new(int64), new(string), new(time.Time), new(string), &project,
+		new(string), new(string), new(time.Time), new(time.Time), new(int64), new([]string), new([]byte), new(*string)); err != nil {
+		t.Fatalf("claim: %v", err)
+	}
+	if project != (objectids.ProjectID{}) {
+		t.Fatalf("project %s, want the nil GUID", project)
+	}
+}

@@ -426,7 +426,7 @@ func ChainChecks(db TxBeginner, keys LinkKeySource) []ChainCheck {
 	return []ChainCheck{
 		{
 			Chain:      ChainSignalLedger,
-			Partitions: listPartitions(db, `SELECT partition FROM elitea_runtime.security_signal_heads ORDER BY partition`),
+			Partitions: listPartitions(db, `SELECT partition FROM elitea_runtime.security_signal_heads UNION SELECT partition FROM elitea_runtime.security_signals ORDER BY partition`),
 			Verify: func(ctx context.Context, partition string, full bool) (*ChainFault, error) {
 				return verifySignalLedger(ctx, db, keys, partition, full)
 			},

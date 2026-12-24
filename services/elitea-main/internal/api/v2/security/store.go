@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -97,6 +98,17 @@ const triageStateSQL = `coalesce((SELECT r.state FROM elitea_runtime.security_si
 // after the switch, the project the switch closed its old partition to before.
 var rowProjectSQL = securitysignal.RowProjectSQL("s")
 
+// oldAgentSQL is the agent GUID of a row of the old form: the number it names, read
+// through the table that the switch wrote.
+const oldAgentSQL = `(SELECT a.agent_guid FROM elitea_runtime.security_signal_agent_guids a
+   WHERE a.agent_id = coalesce(s.agent_id, s.actor_agent_id) AND a.project_guid = %s)`
+
+// oldAgent is the agent GUID of the old row s.
+var oldAgent = strings.Replace(oldAgentSQL, "%s", securitysignal.RowProjectSQL("s"), 1)
+
+// oldAgentIs is true when the old row names the agent $8.
+var oldAgentIs = strings.Replace(oldAgentSQL, "%s", securitysignal.RowProjectSQL("s"), 1) + ` = $8`
+
 var listSQL = `
 SELECT s.id, s.event_id::text, ` + rowProjectSQL + `, s.occurred_at, s.recorded_at, s.canonical, t.state
   FROM elitea_runtime.security_signals AS s
@@ -110,7 +122,7 @@ SELECT s.id, s.event_id::text, ` + rowProjectSQL + `, s.occurred_at, s.recorded_
    AND ($5::text = '' OR s.signal_type = $5)
    AND (cardinality($6::text[]) = 0 OR s.severity = ANY($6::text[]))
    AND ($7::int IS NULL OR ` + confidenceRankSQL + ` >= $7)
-   AND ($8::uuid IS NULL OR s.agent_guid = $8 OR s.actor_agent_guid = $8)
+   AND ($8::uuid IS NULL OR s.agent_guid = $8 OR s.actor_agent_guid = $8 OR ` + oldAgentIs + `)
    AND ($9::text = '' OR coalesce(nullif(c.d #>> '{actor,role}', ''), 'subject') = $9)
    AND ($10::timestamptz IS NULL OR (s.occurred_at, s.id) < ($10, $11::bigint))
    AND ($13::text = '' OR t.state = $13
@@ -245,7 +257,7 @@ func deref[T any](p *T) T {
 }
 
 var reviewedSignalSQL = `
-SELECT s.id, s.event_id::text, ` + rowProjectSQL + `, coalesce(s.agent_guid, s.actor_agent_guid, ` + securitysignal.NilGUIDSQL + `),
+SELECT s.id, s.event_id::text, ` + rowProjectSQL + `, coalesce(s.agent_guid, s.actor_agent_guid, ` + oldAgent + `, ` + securitysignal.NilGUIDSQL + `),
        (s.actor_surrogate IS NOT NULL OR s.target_surrogate IS NOT NULL)
   FROM elitea_runtime.security_signals AS s
  WHERE s.event_id = $1::uuid

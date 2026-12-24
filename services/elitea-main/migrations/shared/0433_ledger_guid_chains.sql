@@ -296,6 +296,8 @@ RETURNS boolean LANGUAGE plpgsql STABLE AS $fn$
 DECLARE
     v_project bigint;
     v_guid    uuid;
+    v_closed  text;
+    v_old     uuid;
 BEGIN
     -- Without the holds table no hold exists.
     IF to_regclass('elitea_runtime.legal_holds') IS NULL THEN
@@ -316,6 +318,30 @@ BEGIN
     IF NOT p_released AND NOT EXISTS (
         SELECT 1 FROM elitea_runtime.legal_holds WHERE released_at IS NULL) THEN
         RETURN false;
+    END IF;
+    -- An old partition that the switch closed belongs to the project of the GUID
+    -- it is closed to. A hold made after the switch names that project by GUID
+    -- only, so the old epochs are pinned through the closure.
+    IF v_project > 0 AND to_regclass('elitea_runtime.security_signal_heads') IS NOT NULL THEN
+        SELECT h.closed_to INTO v_closed FROM elitea_runtime.security_signal_heads h WHERE h.partition = p_partition;
+        IF v_closed ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+           AND v_closed <> '00000000-0000-0000-0000-000000000000' THEN
+            v_old := v_closed::uuid;
+        END IF;
+    END IF;
+    IF v_old IS NOT NULL THEN
+        IF EXISTS (SELECT 1 FROM elitea_runtime.legal_holds AS lh
+                    WHERE (lh.released_at IS NULL OR p_released)
+                      AND lh.scope = 'project' AND lh.project_guid = v_old) THEN
+            RETURN true;
+        END IF;
+        -- An agent hold carries the agent GUID only and an old row only the
+        -- number, so any agent hold of the project pins the whole old partition.
+        IF EXISTS (SELECT 1 FROM elitea_runtime.legal_holds AS lh
+                    WHERE (lh.released_at IS NULL OR p_released)
+                      AND lh.scope = 'agent' AND lh.project_guid = v_old) THEN
+            RETURN true;
+        END IF;
     END IF;
     -- A project or agent hold names a project above 0 (a number) or a GUID that
     -- is not the nil GUID, so neither ever pins the platform partition.
@@ -441,6 +467,22 @@ BEGIN
     RETURN v_found;
 END
 $fn$;
+
+-- ── the agents of the old rows ──────────────────────────────────────────────
+-- An old row names its agent by number; the switch writes, for each agent of an
+-- old partition, the GUID the number became, so that a read by agent GUID finds
+-- the old rows too. The rows themselves are not changed. Written once by the
+-- switch, never changed.
+
+CREATE TABLE IF NOT EXISTS elitea_runtime.security_signal_agent_guids (
+    project_guid uuid   NOT NULL,
+    agent_id     bigint NOT NULL,
+    agent_guid   uuid   NOT NULL,
+    PRIMARY KEY (project_guid, agent_id)
+);
+COMMENT ON TABLE elitea_runtime.security_signal_agent_guids IS
+    'ADR-0068: the GUID that the number of an agent became, for each project the switch closed an old partition to. Lets a read by agent GUID find the old rows of the ledger.';
+CREATE INDEX IF NOT EXISTS security_signal_agent_guids_guid_ix ON elitea_runtime.security_signal_agent_guids (agent_guid);
 
 -- ── the step records of a run ──────────────────────────────────────────────
 
