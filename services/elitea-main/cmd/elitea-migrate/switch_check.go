@@ -56,6 +56,25 @@ type checkResult struct {
 	Blocking []string `json:"blocking,omitempty"`
 }
 
+// startedBlocking is the line for a database where the run has already begun.
+// Exit 0 of the check means "the run can start", which is not true for a database
+// that is half converted: that one is resumed with -confirm-switch or restored.
+func startedBlocking(finished bool) string {
+	if finished {
+		return ""
+	}
+	return "the switch has already started and is not finished: resume it with -confirm-switch, or restore the snapshot"
+}
+
+// agentStateHint points at the usual cause of columns that no step converts: the
+// run converts the agent-state columns only when it has the agent-state database.
+func agentStateHint(columnsLeft, haveAgentState bool) string {
+	if !columnsLeft || haveAgentState {
+		return ""
+	}
+	return "AGENTSTATE_DATABASE_URL is not set: the run converts the agent-state columns with that database, set it for the check as for the run"
+}
+
 // runSwitchCheck is "elitea-migrate switch -check". It exits 0 when only work
 // that the confirmed run does is left, and 3 with the list of what an operator
 // must do first.
@@ -76,6 +95,15 @@ func runSwitchCheck(ctx context.Context, pool *pgxpool.Pool, list []byte, rules 
 		return fail(err)
 	}
 	result := checkResult{Started: started, Check: report}
+	if started {
+		finished, err := guidswitch.Finished(ctx, pool)
+		if err != nil {
+			return fail(err)
+		}
+		if line := startedBlocking(finished); line != "" {
+			result.Blocking = append(result.Blocking, line)
+		}
+	}
 	if off, err := guidswitch.ReleaseGuardOff(ctx, pool); err != nil {
 		return fail(err)
 	} else if off {
@@ -152,6 +180,9 @@ func runSwitchCheck(ctx context.Context, pool *pgxpool.Pool, list []byte, rules 
 	}
 	for _, f := range result.Left {
 		result.Blocking = append(result.Blocking, "no step converts "+f.Column+": "+f.Problem)
+	}
+	if hint := agentStateHint(len(result.Left) > 0, os.Getenv("AGENTSTATE_DATABASE_URL") != ""); hint != "" {
+		result.Blocking = append(result.Blocking, hint)
 	}
 	if result.Guids != nil && !result.Guids.Complete() {
 		result.Blocking = append(result.Blocking, "the GUIDs of the objects are not complete: run elitea-migrate -guid-status")

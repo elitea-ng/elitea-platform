@@ -2,8 +2,11 @@ package guidswitch_test
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -91,7 +94,7 @@ INSERT INTO p_2.application_versions (application_id, name, author_id) VALUES (1
 	exec(t, pool, `INSERT INTO elitea_lifecycle.change_requests (tenant_project_id, application_id, kind, risk_tier, proposed_by, summary, marketplace_listing_id, marketplace_version_id, marketplace_digest)
 VALUES (1, 2, 'hire', 'low', 1, 's', 1, 1, $1)`, digest[:])
 
-	runCore(t, pool, 2)
+	options := runCore(t, pool, 2)
 
 	var stored []byte
 	var stored2 []byte
@@ -106,6 +109,18 @@ VALUES (1, 2, 'hire', 'low', 1, 's', 1, 1, $1)`, digest[:])
 	require.Equal(t, want[:], scalar[[]byte](t, pool, `SELECT digest FROM elitea_marketplace.installs`), "the install pins the new digest")
 	require.Equal(t, want[:], scalar[[]byte](t, pool, `SELECT marketplace_digest FROM elitea_lifecycle.change_requests`), "the request pins the new digest")
 	require.Equal(t, scalar[[]byte](t, pool, `SELECT decode(repeat('ee', 32), 'hex')`), stored2, "a digest that did not match before still does not")
+
+	// The file of old numbers carries the old and the new digest of the version
+	// whose digest moved, and none for the one that was not valid before.
+	raw, err := os.ReadFile(options.MappingFile)
+	require.NoError(t, err)
+	moved := 0
+	for _, line := range strings.Split(string(raw), "\n") {
+		if strings.HasPrefix(line, "listing_version,") && strings.HasSuffix(line, ","+hex.EncodeToString(digest[:])+","+hex.EncodeToString(want[:])) {
+			moved++
+		}
+	}
+	require.Equal(t, 1, moved, "one listing version row holds the old and the new digest")
 }
 
 // A public project that is given and does not fit is refused before the first

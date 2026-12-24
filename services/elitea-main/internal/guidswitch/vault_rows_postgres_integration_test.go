@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/guidswitch"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/idforms"
 )
 
 // ADR-0068: after the window no vault row is left under a name from a number, and
@@ -26,8 +27,8 @@ CREATE TABLE centry.secrets_key (id text PRIMARY KEY, data bytea NOT NULL);
 CREATE TABLE centry.secrets_data (id text PRIMARY KEY, data bytea NOT NULL);
 INSERT INTO centry.project DEFAULT VALUES;
 INSERT INTO centry.project DEFAULT VALUES;
-INSERT INTO centry.secrets_key (id, data) VALUES ('project-1', '\x01'), ('project-2', '\x02'), ('admin', '\x03'), ('project-99', '\x04');
-INSERT INTO centry.secrets_data (id, data) VALUES ('project-1', '\x11'), ('project-2', '\x12'), ('admin', '\x13'), ('project-99', '\x14');`)
+INSERT INTO centry.secrets_key (id, data) VALUES ('project-1', '\x01'), ('project-2', '\x02'), ('admin', '\x03'), ('project-99', '\x04'), ('project-0', '\x05');
+INSERT INTO centry.secrets_data (id, data) VALUES ('project-1', '\x11'), ('project-2', '\x12'), ('admin', '\x13'), ('project-99', '\x14'), ('project-0', '\x15');`)
 	project1 := scalar[string](t, pool, `SELECT uuid::text FROM centry.project WHERE id = 1`)
 	project2 := scalar[string](t, pool, `SELECT uuid::text FROM centry.project WHERE id = 2`)
 	list := `[
@@ -39,11 +40,11 @@ INSERT INTO centry.secrets_data (id, data) VALUES ('project-1', '\x11'), ('proje
 	require.NoError(t, guidswitch.Run(context.Background(), pool, []byte(list), options))
 
 	for _, table := range []string{"secrets_key", "secrets_data"} {
-		require.Zero(t, scalar[int](t, pool, `SELECT count(*) FROM centry.`+table+` WHERE id ~ '^project-[0-9]+$'`), "%s: no row has a name from a number", table)
-		require.ElementsMatch(t, []string{"project-" + project1, "project-" + project2, "admin"}, column(t, pool, `SELECT id FROM centry.`+table), "%s: a row per project, under the GUID", table)
+		require.Zero(t, scalar[int](t, pool, `SELECT count(*) FROM centry.`+table+` WHERE id ~ '^project-[1-9][0-9]*$'`), "%s: no row has a name from a number", table)
+		require.ElementsMatch(t, []string{idforms.ProjectVaultRowID(project1), idforms.ProjectVaultRowID(project2), "admin", "project-0"}, column(t, pool, `SELECT id FROM centry.`+table), "%s: a row per project, under the GUID; project-0 keeps its name by design", table)
 	}
 	// The bytes are the ones that were stored under the number.
-	for name, want := range map[string][2]string{"project-" + project1: {`\x01`, `\x11`}, "project-" + project2: {`\x02`, `\x12`}, "admin": {`\x03`, `\x13`}} {
+	for name, want := range map[string][2]string{idforms.ProjectVaultRowID(project1): {`\x01`, `\x11`}, idforms.ProjectVaultRowID(project2): {`\x02`, `\x12`}, "admin": {`\x03`, `\x13`}} {
 		require.Equal(t, 1, scalar[int](t, pool, `SELECT count(*) FROM centry.secrets_key WHERE id = $1 AND data = $2::text::bytea`, name, want[0]), "the wrapped key of %s", name)
 		require.Equal(t, 1, scalar[int](t, pool, `SELECT count(*) FROM centry.secrets_data WHERE id = $1 AND data = $2::text::bytea`, name, want[1]), "the data of %s", name)
 	}

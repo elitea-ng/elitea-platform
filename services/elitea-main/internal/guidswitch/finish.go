@@ -54,7 +54,7 @@ func writeMapping(ctx context.Context, tx pgx.Tx, path string) (map[string]any, 
 	if exists, err := tableExists(ctx, tx, digestMovesTable); err != nil {
 		return nil, err
 	} else if exists {
-		moves = `(SELECT DISTINCT ON (kind, guid) kind, guid, old_digest, new_digest FROM ` + digestMovesTable + ` ORDER BY kind, guid, source, row_key)`
+		moves = `(SELECT DISTINCT ON (kind, guid) kind, guid, old_digest, new_digest FROM ` + digestMovesTable + ` ORDER BY kind, guid, (source = '` + releasesTable + `') DESC, source, row_key)`
 	}
 	rows, err := tx.Query(ctx, `SELECT m.kind, m.project_id, m.old_id, m.guid::text, COALESCE(encode(d.old_digest, 'hex'), ''), COALESCE(encode(d.new_digest, 'hex'), '')
   FROM elitea_switch.guid_map AS m LEFT JOIN `+moves+` AS d ON d.kind = m.kind AND d.guid = m.guid

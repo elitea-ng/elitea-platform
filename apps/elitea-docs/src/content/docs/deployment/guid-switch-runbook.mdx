@@ -362,7 +362,7 @@ The announcement needs the total, and the time of `convert` against the size of 
 
 ## The mapping file
 
-The file written by `-mapping-file` is a CSV with the columns `kind,project_number,old_number,guid,old_digest,new_digest`: the kind of the object, the number of its project (for a listing version, the number of its listing), its old number and its GUID. `old_digest` and `new_digest` are the definition digest of the object before and after the switch, in 64 hexadecimal digits. They are set for each version whose digest the run computed again (a version that a release or an identity binding pins, and a version of a Marketplace listing) and empty for every other row, also for a version whose digest did not match before. A `.sha256` file stands beside it, in the form that `sha256sum -c` reads.
+The file written by `-mapping-file` is a CSV with the columns `kind,project_number,old_number,guid,old_digest,new_digest`: the kind of the object, the number of its project (for a listing version, the number of its listing), its old number and its GUID. `old_digest` and `new_digest` are the definition digest of the object before and after the switch, in 64 hexadecimal digits. They are set for each version whose digest the run computed again (a version that a release or an identity binding pins, and a version of a Marketplace listing) and empty for every other row, also for a version whose digest did not match before. When a release and an identity binding pin the same version, the row shows the digest of the release. A `.sha256` file stands beside it, in the form that `sha256sum -c` reads.
 
 - It is written before the helper tables go. After the run the numbers exist nowhere else.
 - Its SHA-256 is also written into the closing events of the old audit chains.
@@ -378,6 +378,7 @@ These belong to the window but are not done by the command. Do them yourself, or
 - It does **not** turn maintenance mode on, stop servers, take snapshots or restart pools.
 - It does **not** change the names of stored objects or the keys of the vector store. The copies were made before; the release that reads the new names is the one you start in step 9.
 - It does **not** run the checks of step 10.
+- It does **not** change the code that reads the project vault. The command renames each project row (`project-<number>` to `project-<GUID>`, bytes unchanged, nothing copied), so no row keeps a number in its name. Reading a secret under the new name is done by the release of step 9; a server that still builds the row name from a number does not find it. The row `project-0` (written once by mistake for the platform, no project has that number) and the platform row `admin` keep their names.
 - It does **not** convert secrets that it cannot open or whose store has no new form yet: it stops while such a secret is live.
 
 ## The Marketplace
