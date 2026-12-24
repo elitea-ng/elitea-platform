@@ -42,7 +42,7 @@ func TestInternalSecretToolsLeaveEncryptedVaultToTheForm(t *testing.T) {
 
 	// The person saves the value in the form (the same vault handler).
 	seeded, err := invokeInternalHandler(ctx, http.MethodPost, nil,
-		map[string]any{"name": name, "value": formValue}, map[string]string{"projectID": "1"}, handler.Create)
+		map[string]any{"name": name, "value": formValue}, map[string]string{"projectID": homeProjectText}, handler.Create)
 	if err != nil || seeded.status != http.StatusCreated {
 		t.Fatalf("form create: status=%d error=%v body=%s", seeded.status, err, seeded.body)
 	}
@@ -73,7 +73,7 @@ func TestInternalSecretToolsLeaveEncryptedVaultToTheForm(t *testing.T) {
 	}
 
 	plain, err := invokeInternalHandler(ctx, http.MethodGet, nil, nil,
-		map[string]string{"projectID": "1", "name": name}, handler.Get)
+		map[string]string{"projectID": homeProjectText, "name": name}, handler.Get)
 	if err != nil || plain.status != http.StatusOK || !bytes.Contains(plain.body, []byte(formValue)) {
 		t.Fatalf("direct vault verification: status=%d error=%v body=%s", plain.status, err, plain.body)
 	}
@@ -85,7 +85,7 @@ func TestInternalSecretToolsLeaveEncryptedVaultToTheForm(t *testing.T) {
 func readProjectVault(ctx context.Context, t *testing.T, pool *pgxpool.Pool) []byte {
 	t.Helper()
 	var encrypted []byte
-	if err := pool.QueryRow(ctx, `SELECT data FROM centry.secrets_data WHERE id = 'project-1'`).Scan(&encrypted); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT data FROM centry.secrets_data WHERE id = $1`, "project-"+homeProjectText).Scan(&encrypted); err != nil {
 		t.Fatalf("read encrypted vault: %v", err)
 	}
 	return encrypted

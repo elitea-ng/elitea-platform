@@ -169,7 +169,7 @@ func TestToolsListServesTheStoredServerAndItsTools(t *testing.T) {
 		SELECT count(*)
 		FROM elitea_mcp.registered_tools AS tool
 		JOIN elitea_mcp.registered_servers AS server ON server.id = tool.server_id
-		WHERE server.project_id = 1 AND server.name = 'mcp_github'`).Scan(&storedTools); err != nil {
+		WHERE server.project_id = $1 AND server.name = 'mcp_github'`, homeProjectID).Scan(&storedTools); err != nil {
 		t.Fatalf("count stored tools: %v", err)
 	}
 	if storedTools != 2 {
@@ -266,7 +266,7 @@ func TestToolsListDoesNotServeAnotherProjectsServers(t *testing.T) {
 	// stored nothing.
 	var stored int
 	if err := pool.QueryRow(context.Background(),
-		`SELECT count(*) FROM elitea_mcp.registered_servers WHERE project_id = 2`).Scan(&stored); err != nil {
+		`SELECT count(*) FROM elitea_mcp.registered_servers WHERE project_id = $1`, otherProjectID).Scan(&stored); err != nil {
 		t.Fatalf("count project 2 servers: %v", err)
 	}
 	if stored != 1 {
@@ -425,8 +425,8 @@ func TestMCPSyncToolsStoresTheToolsAndToolsListServesThem(t *testing.T) {
 		SELECT tool.name, tool.description, tool.input_schema #>> '{properties,title,type}'
 		FROM elitea_mcp.registered_tools AS tool
 		JOIN elitea_mcp.registered_servers AS server ON server.id = tool.server_id
-		WHERE server.project_id = 1 AND server.name = 'mcp_confluence'
-		ORDER BY tool.ordinal`)
+		WHERE server.project_id = $1 AND server.name = 'mcp_confluence'
+		ORDER BY tool.ordinal`, homeProjectID)
 	if err != nil {
 		t.Fatalf("read stored tools: %v", err)
 	}
@@ -501,8 +501,8 @@ func TestMCPSyncToolsReplacesTheStoredToolSet(t *testing.T) {
 		SELECT tool.name
 		FROM elitea_mcp.registered_tools AS tool
 		JOIN elitea_mcp.registered_servers AS server ON server.id = tool.server_id
-		WHERE server.project_id = 1 AND server.name = 'mcp_confluence'
-		ORDER BY tool.name`)
+		WHERE server.project_id = $1 AND server.name = 'mcp_confluence'
+		ORDER BY tool.name`, homeProjectID)
 	if err != nil {
 		t.Fatalf("read stored tools: %v", err)
 	}
@@ -525,7 +525,7 @@ func TestMCPSyncToolsReplacesTheStoredToolSet(t *testing.T) {
 	// One server row, not two: a re-registration updates rather than duplicates.
 	var servers int
 	if err := pool.QueryRow(ctx,
-		`SELECT count(*) FROM elitea_mcp.registered_servers WHERE project_id = 1`).Scan(&servers); err != nil {
+		`SELECT count(*) FROM elitea_mcp.registered_servers WHERE project_id = $1`, homeProjectID).Scan(&servers); err != nil {
 		t.Fatalf("count servers: %v", err)
 	}
 	if servers != 1 {
@@ -562,7 +562,7 @@ func TestFailedDiscoveryKeepsTheStoredToolSet(t *testing.T) {
 		SELECT count(*)
 		FROM elitea_mcp.registered_tools AS tool
 		JOIN elitea_mcp.registered_servers AS server ON server.id = tool.server_id
-		WHERE server.project_id = 1 AND server.name = 'mcp_confluence'`).Scan(&stored); err != nil {
+		WHERE server.project_id = $1 AND server.name = 'mcp_confluence'`, homeProjectID).Scan(&stored); err != nil {
 		t.Fatalf("count stored tools: %v", err)
 	}
 	if stored != 1 {

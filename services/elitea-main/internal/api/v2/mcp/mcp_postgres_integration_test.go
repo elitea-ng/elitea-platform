@@ -364,7 +364,7 @@ func TestToolsListAndResourceScopesHideNoAccessFolderEntities(t *testing.T) {
 	toolkitID := seedToolkit(
 		t, pool, homeSchema, "Restricted Toolkit", "github", availableByMCP, "get_issue",
 	)
-	var applicationID int64
+	var applicationID objectids.ApplicationID
 	if err := pool.QueryRow(context.Background(), `
 		SELECT application_id FROM p_00000000000000000000000000000001.application_versions WHERE id = $1`,
 		versionID,
@@ -381,7 +381,7 @@ CREATE TABLE p_00000000000000000000000000000001.social_folder_items (
     id INTEGER PRIMARY KEY,
     folder_id INTEGER NOT NULL,
     entity VARCHAR(32) NOT NULL,
-    entity_id INTEGER NOT NULL
+    entity_id UUID NOT NULL
 );
 CREATE TABLE p_00000000000000000000000000000001.folder_access_overrides (
     id INTEGER PRIMARY KEY,

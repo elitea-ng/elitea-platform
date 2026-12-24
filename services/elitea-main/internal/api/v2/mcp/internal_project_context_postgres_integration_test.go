@@ -59,7 +59,7 @@ func TestInternalProjectContextLifecycleMatchesCurrentBuilderContract(t *testing
 	); err != nil {
 		t.Fatalf("read stored project context: %v", err)
 	}
-	if storedLabel == nil || *storedLabel != "Project Context" || storedTitle != "project_context_1" ||
+	if storedLabel == nil || *storedLabel != "Project Context" || storedTitle != "project_context_"+homeProjectText ||
 		storedType != "project_context" || storedSection != "project_settings" || storedShared ||
 		!storedStatusOK || storedSource != "system" || storedAuthorID != nil {
 		t.Fatalf("stored project context identity = label:%v title:%q type:%q section:%q shared:%v status:%v source:%q author:%v",
