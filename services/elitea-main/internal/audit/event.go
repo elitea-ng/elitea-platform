@@ -108,7 +108,14 @@ type Event struct {
 	IsError    bool
 
 	EntityType string
-	EntityID   *int64
+	// EntityID is the number of an entity that keeps its number: a user, a
+	// proposal, a listing. An entity with a GUID (a project, agent, version,
+	// toolkit, skill or chat) goes in EntityGUID, never in this field.
+	EntityID *int64
+	// EntityGUID is the GUID of the entity of the row (shared 0432, column
+	// entity_guid). EntityType tells its kind. The chain hashes it in form v5.
+	// A row names its entity by EntityID or by EntityGUID, not both.
+	EntityGUID *objectids.ObjectID
 	EntityName string
 
 	// TraceID and SpanID are the row's trace identity. Left empty, Record
@@ -260,6 +267,8 @@ type Annotation struct {
 	Action     string
 	EntityType string
 	EntityID   *int64
+	// EntityGUID names an entity that has a GUID; see Event.EntityGUID.
+	EntityGUID *objectids.ObjectID
 	EntityName string
 	ProjectID  *objectids.ProjectID
 	// Actor names a NON-USER caller, for example `scim:<client name>` for a
@@ -350,6 +359,9 @@ func Annotate(ctx context.Context, a Annotation) {
 	}
 	if a.EntityID != nil {
 		slot.annotation.EntityID = a.EntityID
+	}
+	if a.EntityGUID != nil {
+		slot.annotation.EntityGUID = a.EntityGUID
 	}
 	if a.EntityName != "" {
 		slot.annotation.EntityName = a.EntityName
@@ -451,8 +463,20 @@ func (s *AnnotationSlot) ElevationID() string {
 	return s.elevationID
 }
 
-// ID is a convenience for the pointer fields above.
+// ID is a convenience for the pointer fields above. It is for numbers only
+// (a user, a proposal, a listing); an entity with a GUID uses GUID.
 func ID[T ~int64](value T) *T { return &value }
+
+// GUID is the value of Event.EntityGUID and Annotation.EntityGUID for any
+// typed id (a project, agent, version, toolkit, skill, chat). The zero id
+// names no entity and gives nil.
+func GUID[T ~[16]byte](id T) *objectids.ObjectID {
+	if id == (T{}) {
+		return nil
+	}
+	object := objectids.ObjectID(id)
+	return &object
+}
 
 type reasonCodeKey struct{}
 
