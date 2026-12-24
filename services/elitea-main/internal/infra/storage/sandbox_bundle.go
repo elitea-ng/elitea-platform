@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 )
 
 const (
@@ -405,4 +407,58 @@ func (store *SandboxBundleStore) OpenBundle(ctx context.Context, scope SandboxBu
 		return nil, ErrContentRejected
 	}
 	return ParsePythonSandboxBundle(native, root)
+}
+
+// DeleteBundle removes every recorded file blob first, then removes the bundle
+// metadata object only after all file deletes succeed. If any file delete fails,
+// metadata stays in place so GC can retry idempotently without orphaning blobs.
+// Missing metadata or file objects are treated as already deleted. Callers must
+// own authorization and ref-count fencing before invoking DeleteBundle.
+func (store *SandboxBundleStore) DeleteBundle(ctx context.Context, scope SandboxBundleScope, kind runtimev1.SandboxBundleKindV1, root string) error {
+	if store == nil || scope.key == "" || !sandboxDigest(root) {
+		return ErrContentUnauthorized
+	}
+	var bundle sandboxStoredBundle
+	var err error
+	switch kind {
+	case runtimev1.SandboxBundleKindV1_SANDBOX_BUNDLE_KIND_V1_PYTHON:
+		bundle, err = store.OpenBundle(ctx, scope, root)
+	case runtimev1.SandboxBundleKindV1_SANDBOX_BUNDLE_KIND_V1_NATIVE:
+		bundle, err = store.OpenNativeBundle(ctx, scope, root)
+	default:
+		return ErrContentRejected
+	}
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	release, err := store.admit(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	var failures error
+	for _, file := range bundle.recordedFiles() {
+		ref, refErr := sandboxRef(scope, bundle, file.Name)
+		if refErr != nil {
+			failures = errors.Join(failures, refErr)
+			continue
+		}
+		if delErr := store.store.Delete(ctx, ref); delErr != nil && !errors.Is(delErr, ErrNotFound) {
+			failures = errors.Join(failures, delErr)
+		}
+	}
+	if failures != nil {
+		return failures
+	}
+	metaRef, err := sandboxRef(scope, bundle, bundle.metadataName())
+	if err != nil {
+		return err
+	}
+	if delErr := store.store.Delete(ctx, metaRef); delErr != nil && !errors.Is(delErr, ErrNotFound) {
+		return delErr
+	}
+	return nil
 }
