@@ -164,7 +164,7 @@ func TestAProjectSinkHoldsForItsFinalCheckpoint(t *testing.T) {
 	createProject(t, pool, gp(15))
 	insertEpoch(t, pool, gp(15), 1, 2, time.Now().Add(-time.Hour))
 	setHead(t, pool, gp(15), 1, 2, nil)
-	signalSink(t, pool, "p15_siem", true, "15", 1, 2)
+	signalSink(t, pool, "p15_siem", true, gp(15), 1, 2)
 	delivered(t, pool, "p15_siem", gp(15), 2)
 	exec(t, pool, `UPDATE elitea_runtime.audit_export_sinks SET origin = 'project', project_id = $1 WHERE name = 'p15_siem'`, gp(15))
 	recordDeletion(t, pool, gp(15))
