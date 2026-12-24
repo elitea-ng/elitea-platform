@@ -597,7 +597,7 @@ jobs:
           # A throwaway key pair and one token for example.com (test tool;
           # production tokens are minted by elitea-main).
           go run ./libs/go/egresslib/cmd/egress-test-token -keys-dir "$keys" \
-            -execution ci-proxy-proof -project 1 -allow example.com -ttl 30m > "${RUNNER_TEMP}/egress-token"
+            -execution ci-proxy-proof -project 00000000-0000-0000-0000-000000000001 -allow example.com -ttl 30m > "${RUNNER_TEMP}/egress-token"
           chmod 0644 "$keys/test.pem"
           docker build -f services/elitea-egress-proxy/Containerfile -t elitea-egress-proxy:ci .
           docker run -d --name egress-proxy --network bridge \

@@ -3,7 +3,7 @@
 // workspace-run-docker). It is a test tool: production tokens are minted by
 // elitea-main (internal/application/egresstoken) with an operator's key.
 //
-//	egress-test-token -keys-dir DIR -execution ID -project N -allow HOST[,HOST] [-ttl 30m]
+//	egress-test-token -keys-dir DIR -execution ID -project GUID -allow HOST[,HOST] [-ttl 30m]
 //
 // It writes DIR/test.pem (the PUBLIC key, for ELITEA_EGRESS_PROXY_PUBLIC_KEYS)
 // and prints the token on stdout. The private key is never written.
@@ -26,7 +26,7 @@ import (
 func main() {
 	keysDir := flag.String("keys-dir", "", "directory for the public key")
 	execution := flag.String("execution", "ci-execution", "execution id")
-	project := flag.Int64("project", 1, "project id")
+	project := flag.String("project", "00000000-0000-0000-0000-000000000001", "project id (a GUID)")
 	allow := flag.String("allow", "", "comma-separated allowlist")
 	ttl := flag.Duration("ttl", 30*time.Minute, "token lifetime")
 	flag.Parse()
@@ -52,13 +52,17 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
+	projectID, err := objectids.ParseProjectID(*project)
+	if err != nil || !projectID.Valid() {
+		fail(fmt.Errorf("-project must be a canonical GUID: %q", *project))
+	}
 	nonce, err := runtoken.NewNonce()
 	if err != nil {
 		fail(err)
 	}
 	now := time.Now().Truncate(time.Second)
 	token, err := signer.Sign(runtoken.Claims{
-		ExecutionID: *execution, ProjectID: objectids.ProjectIDFromInt64(*project), Allowlist: strings.Split(*allow, ","),
+		ExecutionID: *execution, ProjectID: projectID, Allowlist: strings.Split(*allow, ","),
 		IssuedAt: now, NotBefore: now, ExpiresAt: now.Add(*ttl), Nonce: nonce,
 	})
 	if err != nil {
