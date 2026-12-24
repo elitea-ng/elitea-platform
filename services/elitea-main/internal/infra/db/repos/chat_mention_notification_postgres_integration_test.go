@@ -242,14 +242,14 @@ func TestProjectMemberUserIDsExcludesAMemberOfAnotherProject(t *testing.T) {
 
 	homeProject := objectids.ProjectIDFromTestNumber(910_984)
 	otherProject := objectids.ProjectIDFromTestNumber(910_985)
-	roleOf := func(projectID int64) int64 {
+	roleOf := func(projectID objectids.ProjectID) int64 {
 		var roleID int64
 		if err := pool.QueryRow(ctx, `
 INSERT INTO public.auth_core__project_role (project_id, name)
 VALUES ($1, 'member')
 ON CONFLICT (project_id, name) DO UPDATE SET name = EXCLUDED.name
 RETURNING id`, projectID).Scan(&roleID); err != nil {
-			t.Fatalf("seed project role for %d: %v", projectID, err)
+			t.Fatalf("seed project role for %s: %v", projectID, err)
 		}
 		return roleID
 	}
