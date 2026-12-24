@@ -86,7 +86,7 @@ func (h *Handler) loadWebhook(w http.ResponseWriter, r *http.Request) (webhookRo
 	if !ok {
 		return route, webhookRow{}, false
 	}
-	id, valid := parseWebhookID(chi.URLParam(r, "webhookID"))
+	id, valid := parseWebhookID(webhookParam(r))
 	if !valid {
 		writeError(w, http.StatusNotFound, "no such webhook in this project")
 		return route, webhookRow{}, false
@@ -596,4 +596,15 @@ func (h *Handler) legacyCreateAllowed(
 		writeError(w, http.StatusInternalServerError, "the trigger could not be read")
 		return false
 	}
+}
+
+// webhookParam reads the webhook id out of the route. The plain routes name it
+// `webhookID`; the `:action` routes name it `id`, as every other `{id}:action`
+// route does, because the spec conformance test compares the spelling of a
+// parameter that shares its segment with a literal.
+func webhookParam(r *http.Request) string {
+	if id := chi.URLParam(r, "webhookID"); id != "" {
+		return id
+	}
+	return chi.URLParam(r, "id")
 }

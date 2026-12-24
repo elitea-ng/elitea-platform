@@ -14,24 +14,30 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 )
 
-// The codes of the webhook routes. The registry holds them dotted; the wire
-// carries them in snake_case, as the skill import codes do.
-const (
-	codeLegacyCreateRefused   = "webhook_legacy_create_refused"
-	codeNameTaken             = "webhook_name_taken"
-	codeConnectionsRefused    = "webhook_connections_refused"
-	codeRunPermissionRequired = "webhook_run_permission_required"
-	codeNotOwner              = "webhook_not_owner"
-	codeRevoked               = "webhook_revoked"
-	codeStateConflict         = "webhook_state_conflict"
-	codeVersionOtherApp       = "webhook_version_other_application"
-	codeKindDiffers           = "webhook_kind_differs"
-	codeRotationInProgress    = "webhook_rotation_in_progress"
-	codeSecretRequired        = "webhook_secret_required"
-	codeSecretUnreadable      = "webhook_secret_unreadable"
+// The codes of the webhook routes. The registry holds them dotted
+// (libs/go/faults/registry/main.json); the wire carries them in snake_case, as
+// the skill import codes do.
+var (
+	codeLegacyCreateRefused   = wireCode(faults.WebhookLegacyCreateRefused)
+	codeNameTaken             = wireCode(faults.WebhookNameTaken)
+	codeConnectionsRefused    = wireCode(faults.WebhookConnectionsRefused)
+	codeRunPermissionRequired = wireCode(faults.WebhookRunPermissionRequired)
+	codeNotOwner              = wireCode(faults.WebhookNotOwner)
+	codeRevoked               = wireCode(faults.WebhookRevoked)
+	codeStateConflict         = wireCode(faults.WebhookStateConflict)
+	codeVersionOtherApp       = wireCode(faults.WebhookVersionOtherApplication)
+	codeKindDiffers           = wireCode(faults.WebhookKindDiffers)
+	codeRotationInProgress    = wireCode(faults.WebhookRotationInProgress)
+	codeSecretRequired        = wireCode(faults.WebhookSecretRequired)
+	codeSecretUnreadable      = wireCode(faults.WebhookSecretUnreadable)
 )
+
+// wireCode is the snake_case form of a registered code.
+func wireCode(code faults.Code) string { return strings.ReplaceAll(code.String(), ".", "_") }
 
 const (
 	maxWebhookName        = 128

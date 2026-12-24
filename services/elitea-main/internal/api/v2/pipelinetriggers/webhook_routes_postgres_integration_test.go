@@ -39,11 +39,11 @@ func mountWebhookRoutes(router *chi.Mux, handler *pipelinetriggers.Handler) {
 	router.Get("/api/v2/projects/{projectID}/inbound_webhooks/{webhookID}", handler.GetWebhook)
 	router.Patch("/api/v2/projects/{projectID}/inbound_webhooks/{webhookID}", handler.PatchWebhook)
 	router.Delete("/api/v2/projects/{projectID}/inbound_webhooks/{webhookID}", handler.RevokeWebhook)
-	router.Post("/api/v2/projects/{projectID}/inbound_webhooks/{webhookID}:pause", handler.PauseWebhook)
-	router.Post("/api/v2/projects/{projectID}/inbound_webhooks/{webhookID}:resume", handler.ResumeWebhook)
-	router.Post("/api/v2/projects/{projectID}/inbound_webhooks/{webhookID}:move_to_version", handler.MoveWebhookToVersion)
-	router.Post("/api/v2/projects/{projectID}/inbound_webhooks/{webhookID}:rotate", handler.RotateWebhook)
-	router.Post("/api/v2/projects/{projectID}/inbound_webhooks/{webhookID}:regenerate", handler.RegenerateWebhook)
+	router.Post("/api/v2/projects/{projectID}/inbound_webhooks/{id}:pause", handler.PauseWebhook)
+	router.Post("/api/v2/projects/{projectID}/inbound_webhooks/{id}:resume", handler.ResumeWebhook)
+	router.Post("/api/v2/projects/{projectID}/inbound_webhooks/{id}:move_to_version", handler.MoveWebhookToVersion)
+	router.Post("/api/v2/projects/{projectID}/inbound_webhooks/{id}:rotate", handler.RotateWebhook)
+	router.Post("/api/v2/projects/{projectID}/inbound_webhooks/{id}:regenerate", handler.RegenerateWebhook)
 }
 
 func versionHooksPath(versionID int64) string {
