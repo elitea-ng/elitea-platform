@@ -23,6 +23,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitcleanup"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/platformops"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
@@ -112,15 +113,18 @@ func newJournalPool(t *testing.T) *pgxpool.Pool {
 }
 
 type fakeRemover struct {
-	calls   [][2]int64
+	calls   [][2]string
 	deleted bool
 	err     error
 }
 
 func (f *fakeRemover) DeleteToolkitData(_ context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) (platformops.ToolkitDeletion, error) {
-	f.calls = append(f.calls, [2]int64{projectID.Int64(), toolkitID.Int64()})
+	f.calls = append(f.calls, [2]string{projectID.String(), toolkitID.String()})
 	return platformops.ToolkitDeletion{Deleted: f.deleted}, f.err
 }
+
+func pid(n uint64) objectids.ProjectID { return objectids.ProjectIDFromTestNumber(n) }
+func tid(n uint64) objectids.ToolkitID { return objectids.ToolkitIDFromTestNumber(n) }
 
 func quiet() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
 
@@ -133,7 +137,7 @@ type journalRow struct {
 	claimedUntil, completed  *time.Time
 }
 
-func readRow(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID, toolkitID int64) journalRow {
+func readRow(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) journalRow {
 	t.Helper()
 	var r journalRow
 	if err := pool.QueryRow(ctx, `
@@ -145,13 +149,13 @@ FROM centry.toolkit_deletions WHERE project_id = $1 AND toolkit_id = $2`, projec
 	return r
 }
 
-func enqueue(ctx context.Context, t *testing.T, pool *pgxpool.Pool, journal *toolkitcleanup.Journal, projectID, toolkitID int64) {
+func enqueue(ctx context.Context, t *testing.T, pool *pgxpool.Pool, journal *toolkitcleanup.Journal, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) {
 	t.Helper()
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	app, err := journal.Enqueue(ctx, tx, objectids.ProjectIDFromInt64(projectID), objectids.ToolkitIDFromInt64(toolkitID), "inventory")
+	app, err := journal.Enqueue(ctx, tx, projectID, toolkitID, "inventory")
 	if err != nil {
 		t.Fatalf("enqueue: %v", err)
 	}
@@ -206,7 +210,7 @@ func TestEnqueueIsPartOfTheCallersTransaction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := journal.Enqueue(ctx, tx, 7, 70, "inventory"); err != nil {
+	if _, err := journal.Enqueue(ctx, tx, pid(7), tid(70), "inventory"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Rollback(ctx); err != nil {
@@ -229,7 +233,7 @@ func TestAClaimedRowIsResumedAndClosedWithTheEnginesOutcome(t *testing.T) {
 	defer cancel()
 	remover := &fakeRemover{deleted: true}
 	journal := toolkitcleanup.New(pool, quiet(), toolkitcleanup.WithRemover(platformops.AppInventory, remover))
-	enqueue(ctx, t, pool, journal, 7, 70)
+	enqueue(ctx, t, pool, journal, pid(7), tid(70))
 
 	claimed, ok, err := journal.ClaimNext(ctx, 0)
 	if err != nil || !ok {
@@ -238,7 +242,7 @@ func TestAClaimedRowIsResumedAndClosedWithTheEnginesOutcome(t *testing.T) {
 	if claimed.Generation != 1 {
 		t.Fatalf("a fresh row's claim is at generation %d, want 1", claimed.Generation)
 	}
-	if leased := readRow(ctx, t, pool, 7, 70); leased.claimedUntil == nil || !leased.claimedUntil.After(time.Now()) {
+	if leased := readRow(ctx, t, pool, pid(7), tid(70)); leased.claimedUntil == nil || !leased.claimedUntil.After(time.Now()) {
 		t.Fatalf("a claimed row carries no lease: %+v", leased)
 	}
 	if _, again, _ := journal.ClaimNext(ctx, 0); again {
@@ -248,11 +252,11 @@ func TestAClaimedRowIsResumedAndClosedWithTheEnginesOutcome(t *testing.T) {
 	if err != nil || !completed {
 		t.Fatalf("resume: completed=%v err=%v", completed, err)
 	}
-	row := readRow(ctx, t, pool, 7, 70)
+	row := readRow(ctx, t, pool, pid(7), tid(70))
 	if deref(row.outcome) != toolkitcleanup.OutcomeDeleted || row.completed == nil || row.claimedUntil != nil || row.attempts != 1 {
 		t.Fatalf("closed row = %+v outcome=%q", row, deref(row.outcome))
 	}
-	if len(remover.calls) != 1 || remover.calls[0] != [2]int64{7, 70} {
+	if len(remover.calls) != 1 || remover.calls[0] != [2]string{pid(7).String(), tid(70).String()} {
 		t.Fatalf("engine called with %v", remover.calls)
 	}
 	if _, more, _ := journal.ClaimNext(ctx, 0); more {
@@ -272,13 +276,13 @@ func TestATransientFailureBacksOffAndIsRetried(t *testing.T) {
 	defer cancel()
 	remover := &fakeRemover{err: fmt.Errorf("%w: inventory delete_toolkit: ingest running at 10.0.7.3 (FailedPrecondition)", platformops.ErrRetryLater)}
 	journal := toolkitcleanup.New(pool, quiet(), toolkitcleanup.WithRemover(platformops.AppInventory, remover))
-	enqueue(ctx, t, pool, journal, 7, 70)
+	enqueue(ctx, t, pool, journal, pid(7), tid(70))
 
 	completed, err := claimAndResume(ctx, t, journal)
 	if completed || !errors.Is(err, platformops.ErrRetryLater) {
 		t.Fatalf("resume: completed=%v err=%v", completed, err)
 	}
-	row := readRow(ctx, t, pool, 7, 70)
+	row := readRow(ctx, t, pool, pid(7), tid(70))
 	if row.completed != nil || row.claimedUntil != nil || row.attempts != 1 {
 		t.Fatalf("open row = %+v", row)
 	}
@@ -299,7 +303,7 @@ func TestATransientFailureBacksOffAndIsRetried(t *testing.T) {
 	if completed, err := claimAndResume(ctx, t, journal); err != nil || !completed {
 		t.Fatalf("second run: completed=%v err=%v", completed, err)
 	}
-	row = readRow(ctx, t, pool, 7, 70)
+	row = readRow(ctx, t, pool, pid(7), tid(70))
 	if deref(row.outcome) != toolkitcleanup.OutcomeNothingToDelete || row.attempts != 2 || deref(row.lastError) != "" {
 		t.Fatalf("closed row = %+v outcome=%q", row, deref(row.outcome))
 	}
@@ -323,13 +327,13 @@ func TestAnUnwiredReplicaEnqueuesAndLeavesTheRowForOneThatIsWired(t *testing.T) 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	unwired := toolkitcleanup.New(pool, quiet())
-	enqueue(ctx, t, pool, unwired, 7, 70)
+	enqueue(ctx, t, pool, unwired, pid(7), tid(70))
 
 	completed, err := claimAndResume(ctx, t, unwired)
 	if completed || err == nil {
 		t.Fatalf("an unwired replica closed the row: completed=%v err=%v", completed, err)
 	}
-	row := readRow(ctx, t, pool, 7, 70)
+	row := readRow(ctx, t, pool, pid(7), tid(70))
 	if row.completed != nil || row.outcome != nil || row.claimedUntil != nil || row.attempts != 1 {
 		t.Fatalf("row after the unwired run = %+v", row)
 	}
@@ -343,7 +347,7 @@ func TestAnUnwiredReplicaEnqueuesAndLeavesTheRowForOneThatIsWired(t *testing.T) 
 	if completed, err := claimAndResume(ctx, t, wired); err != nil || !completed {
 		t.Fatalf("the wired replica did not finish it: completed=%v err=%v", completed, err)
 	}
-	if row := readRow(ctx, t, pool, 7, 70); deref(row.outcome) != toolkitcleanup.OutcomeDeleted {
+	if row := readRow(ctx, t, pool, pid(7), tid(70)); deref(row.outcome) != toolkitcleanup.OutcomeDeleted {
 		t.Fatalf("outcome = %q", deref(row.outcome))
 	}
 }
@@ -356,11 +360,11 @@ func TestTerminalAnswersCloseTheRowWithTheReasonsClass(t *testing.T) {
 	defer cancel()
 	refused := fmt.Errorf("%w: inventory delete_toolkit: CN=elitea-main is not in the allowlist (PermissionDenied)", platformops.ErrNotAllowed)
 	journal := toolkitcleanup.New(pool, quiet(), toolkitcleanup.WithRemover(platformops.AppInventory, &fakeRemover{err: refused}))
-	enqueue(ctx, t, pool, journal, 7, 70)
+	enqueue(ctx, t, pool, journal, pid(7), tid(70))
 	if completed, err := claimAndResume(ctx, t, journal); err != nil || !completed {
 		t.Fatalf("resume: completed=%v err=%v", completed, err)
 	}
-	row := readRow(ctx, t, pool, 7, 70)
+	row := readRow(ctx, t, pool, pid(7), tid(70))
 	if deref(row.outcome) != toolkitcleanup.OutcomeFailedPermanent || row.completed == nil {
 		t.Fatalf("row = %+v outcome=%q", row, deref(row.outcome))
 	}
@@ -370,11 +374,11 @@ func TestTerminalAnswersCloseTheRowWithTheReasonsClass(t *testing.T) {
 
 	unsupported := toolkitcleanup.New(pool, quiet(), toolkitcleanup.WithRemover(platformops.AppInventory,
 		&fakeRemover{err: fmt.Errorf("%w: inventory delete_toolkit", platformops.ErrNotSupported)}))
-	enqueue(ctx, t, pool, unsupported, 7, 71)
+	enqueue(ctx, t, pool, unsupported, pid(7), tid(71))
 	if completed, err := claimAndResume(ctx, t, unsupported); err != nil || !completed {
 		t.Fatalf("resume: completed=%v err=%v", completed, err)
 	}
-	if row := readRow(ctx, t, pool, 7, 71); deref(row.outcome) != toolkitcleanup.OutcomeUnsupported || deref(row.note) != toolkitcleanup.NoteUnsupported {
+	if row := readRow(ctx, t, pool, pid(7), tid(71)); deref(row.outcome) != toolkitcleanup.OutcomeUnsupported || deref(row.note) != toolkitcleanup.NoteUnsupported {
 		t.Fatalf("row = %+v outcome=%q note=%q", row, deref(row.outcome), deref(row.note))
 	}
 }
@@ -394,12 +398,12 @@ func TestEnqueueReopensAClosedRow(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	journal := toolkitcleanup.New(pool, quiet(), toolkitcleanup.WithRemover(platformops.AppInventory, &fakeRemover{deleted: true}))
-	enqueue(ctx, t, pool, journal, 7, 70)
+	enqueue(ctx, t, pool, journal, pid(7), tid(70))
 	if completed, err := claimAndResume(ctx, t, journal); err != nil || !completed {
 		t.Fatalf("resume: completed=%v err=%v", completed, err)
 	}
-	enqueue(ctx, t, pool, journal, 7, 70)
-	row := readRow(ctx, t, pool, 7, 70)
+	enqueue(ctx, t, pool, journal, pid(7), tid(70))
+	row := readRow(ctx, t, pool, pid(7), tid(70))
 	if row.completed != nil || row.outcome != nil || row.attempts != 0 || row.claimedUntil != nil || row.generation != 2 {
 		t.Fatalf("the row was not reopened at the next generation: %+v", row)
 	}
@@ -420,15 +424,22 @@ func TestAToolkitThatExistsAgainSupersedesTheRow(t *testing.T) {
 	defer cancel()
 	remover := &fakeRemover{deleted: true}
 	journal := toolkitcleanup.New(pool, quiet(), toolkitcleanup.WithRemover(platformops.AppInventory, remover))
-	enqueue(ctx, t, pool, journal, 7, 70)
-	for _, statement := range []string{
-		`INSERT INTO centry.project (id, name, owner_id, create_success) VALUES (7, 'restored', 1, true)`,
-		`CREATE SCHEMA p_7`,
-		`CREATE TABLE p_7.elitea_tools (id INTEGER PRIMARY KEY, type TEXT NOT NULL)`,
-		`INSERT INTO p_7.elitea_tools (id, type) VALUES (70, 'inventory')`,
+	enqueue(ctx, t, pool, journal, pid(7), tid(70))
+	schema, err := tenantschema.Name(pid(7).String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range []struct {
+		query string
+		args  []any
+	}{
+		{`INSERT INTO centry.project (id, name, owner_id, create_success) VALUES ($1, 'restored', 1, true)`, []any{pid(7)}},
+		{`CREATE SCHEMA ` + schema, nil},
+		{`CREATE TABLE ` + schema + `.elitea_tools (id uuid PRIMARY KEY, type TEXT NOT NULL)`, nil},
+		{`INSERT INTO ` + schema + `.elitea_tools (id, type) VALUES ($1, 'inventory')`, []any{tid(70)}},
 	} {
-		if _, err := pool.Exec(ctx, statement); err != nil {
-			t.Fatalf("%s: %v", statement, err)
+		if _, err := pool.Exec(ctx, statement.query, statement.args...); err != nil {
+			t.Fatalf("%s: %v", statement.query, err)
 		}
 	}
 	if completed, err := claimAndResume(ctx, t, journal); err != nil || !completed {
@@ -437,7 +448,7 @@ func TestAToolkitThatExistsAgainSupersedesTheRow(t *testing.T) {
 	if len(remover.calls) != 0 {
 		t.Fatalf("the engine was called for a live toolkit: %v", remover.calls)
 	}
-	if row := readRow(ctx, t, pool, 7, 70); deref(row.outcome) != toolkitcleanup.OutcomeSuperseded {
+	if row := readRow(ctx, t, pool, pid(7), tid(70)); deref(row.outcome) != toolkitcleanup.OutcomeSuperseded {
 		t.Fatalf("outcome = %q", deref(row.outcome))
 	}
 }
@@ -450,7 +461,7 @@ func TestAnInterruptedRunReleasesTheLeaseWithoutAnAttempt(t *testing.T) {
 	stopping, stop := context.WithCancel(ctx)
 	remover := &stoppingRemover{stop: stop}
 	journal := toolkitcleanup.New(pool, quiet(), toolkitcleanup.WithRemover(platformops.AppInventory, remover))
-	enqueue(ctx, t, pool, journal, 7, 70)
+	enqueue(ctx, t, pool, journal, pid(7), tid(70))
 	claimed, ok, err := journal.ClaimNext(ctx, 0)
 	if err != nil || !ok {
 		t.Fatalf("claim: %v %v", ok, err)
@@ -459,7 +470,7 @@ func TestAnInterruptedRunReleasesTheLeaseWithoutAnAttempt(t *testing.T) {
 	if completed || err != nil {
 		t.Fatalf("an interrupted run reported completed=%v err=%v", completed, err)
 	}
-	row := readRow(ctx, t, pool, 7, 70)
+	row := readRow(ctx, t, pool, pid(7), tid(70))
 	if row.attempts != 0 || row.claimedUntil != nil || deref(row.lastError) != "interrupted" {
 		t.Fatalf("row after the interruption = %+v last_error=%q", row, deref(row.lastError))
 	}
@@ -484,13 +495,13 @@ func TestAReopenedRowIsNotTheStaleClaimsToResume(t *testing.T) {
 	defer cancel()
 	remover := &fakeRemover{deleted: true}
 	journal := toolkitcleanup.New(pool, quiet(), toolkitcleanup.WithRemover(platformops.AppInventory, remover))
-	enqueue(ctx, t, pool, journal, 7, 70)
+	enqueue(ctx, t, pool, journal, pid(7), tid(70))
 	stale := claim(ctx, t, journal)
 
 	// The toolkit id came back and was deleted again while the claim is held:
 	// the reopen clears the lease and bumps the generation.
-	enqueue(ctx, t, pool, journal, 7, 70)
-	reopened := readRow(ctx, t, pool, 7, 70)
+	enqueue(ctx, t, pool, journal, pid(7), tid(70))
+	reopened := readRow(ctx, t, pool, pid(7), tid(70))
 	if reopened.generation != stale.Generation+1 || reopened.claimedUntil != nil {
 		t.Fatalf("reopened row = %+v, want generation %d and no lease", reopened, stale.Generation+1)
 	}
@@ -501,7 +512,7 @@ func TestAReopenedRowIsNotTheStaleClaimsToResume(t *testing.T) {
 	if len(remover.calls) != 0 {
 		t.Fatalf("the stale run called the engine: %v", remover.calls)
 	}
-	if row := readRow(ctx, t, pool, 7, 70); row.attempts != 0 || row.completed != nil || row.lastError != nil {
+	if row := readRow(ctx, t, pool, pid(7), tid(70)); row.attempts != 0 || row.completed != nil || row.lastError != nil {
 		t.Fatalf("the stale run touched the reopened row: %+v", row)
 	}
 
@@ -512,7 +523,7 @@ func TestAReopenedRowIsNotTheStaleClaimsToResume(t *testing.T) {
 	if completed, err := journal.Resume(ctx, fresh); err != nil || !completed {
 		t.Fatalf("fresh resume: completed=%v err=%v", completed, err)
 	}
-	if row := readRow(ctx, t, pool, 7, 70); deref(row.outcome) != toolkitcleanup.OutcomeDeleted || row.attempts != 1 {
+	if row := readRow(ctx, t, pool, pid(7), tid(70)); deref(row.outcome) != toolkitcleanup.OutcomeDeleted || row.attempts != 1 {
 		t.Fatalf("row after the fresh run = %+v outcome=%q", row, deref(row.outcome))
 	}
 }
@@ -525,15 +536,15 @@ func TestAReopenDuringTheRunKeepsTheStaleRunFromClosingTheNewObligation(t *testi
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	journal := toolkitcleanup.New(pool, quiet())
-	remover := &reopeningRemover{reopen: func() { enqueue(ctx, t, pool, journal, 7, 70) }}
+	remover := &reopeningRemover{reopen: func() { enqueue(ctx, t, pool, journal, pid(7), tid(70)) }}
 	journal = toolkitcleanup.New(pool, quiet(), toolkitcleanup.WithRemover(platformops.AppInventory, remover))
-	enqueue(ctx, t, pool, journal, 7, 70)
+	enqueue(ctx, t, pool, journal, pid(7), tid(70))
 
 	completed, err := claimAndResume(ctx, t, journal)
 	if completed || !errors.Is(err, toolkitcleanup.ErrClaimLost) {
 		t.Fatalf("resume across a reopen: completed=%v err=%v, want ErrClaimLost", completed, err)
 	}
-	row := readRow(ctx, t, pool, 7, 70)
+	row := readRow(ctx, t, pool, pid(7), tid(70))
 	// No backoff either: the reopen set next_attempt_at to now (a few seconds
 	// of clock difference between the database and this process allowed).
 	if row.completed != nil || row.outcome != nil || row.attempts != 0 || row.generation != 2 || row.nextAttemptAt.After(time.Now().Add(5*time.Second)) {
@@ -543,7 +554,7 @@ func TestAReopenDuringTheRunKeepsTheStaleRunFromClosingTheNewObligation(t *testi
 	if completed, err := claimAndResume(ctx, t, journal); err != nil || !completed {
 		t.Fatalf("the next run did not close the new obligation: completed=%v err=%v", completed, err)
 	}
-	if row := readRow(ctx, t, pool, 7, 70); deref(row.outcome) != toolkitcleanup.OutcomeDeleted || row.generation != 2 || row.attempts != 1 {
+	if row := readRow(ctx, t, pool, pid(7), tid(70)); deref(row.outcome) != toolkitcleanup.OutcomeDeleted || row.generation != 2 || row.attempts != 1 {
 		t.Fatalf("row after the next run = %+v outcome=%q", row, deref(row.outcome))
 	}
 }
@@ -569,7 +580,7 @@ func TestACloseThatCannotBeWrittenIsAFailedRun(t *testing.T) {
 	defer cancel()
 	remover := &fakeRemover{deleted: true}
 	journal := toolkitcleanup.New(pool, quiet(), toolkitcleanup.WithRemover(platformops.AppInventory, remover))
-	enqueue(ctx, t, pool, journal, 7, 70)
+	enqueue(ctx, t, pool, journal, pid(7), tid(70))
 	for _, statement := range []string{
 		`CREATE FUNCTION centry.refuse_close_for_test() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'the test refuses the close'; END $$`,
 		`CREATE TRIGGER refuse_close_for_test BEFORE UPDATE OF completed_at ON centry.toolkit_deletions
@@ -584,7 +595,7 @@ func TestACloseThatCannotBeWrittenIsAFailedRun(t *testing.T) {
 	if completed || err == nil || !contains(err.Error(), "could not be closed") {
 		t.Fatalf("resume with a refused close: completed=%v err=%v, want the close failure", completed, err)
 	}
-	row := readRow(ctx, t, pool, 7, 70)
+	row := readRow(ctx, t, pool, pid(7), tid(70))
 	if row.completed != nil || row.outcome != nil || row.claimedUntil != nil || row.attempts != 1 {
 		t.Fatalf("row after the refused close = %+v", row)
 	}
@@ -602,7 +613,7 @@ func TestACloseThatCannotBeWrittenIsAFailedRun(t *testing.T) {
 	if completed, err := claimAndResume(ctx, t, journal); err != nil || !completed {
 		t.Fatalf("the retry did not close the row: completed=%v err=%v", completed, err)
 	}
-	if row := readRow(ctx, t, pool, 7, 70); deref(row.outcome) != toolkitcleanup.OutcomeDeleted || row.attempts != 2 || len(remover.calls) != 2 {
+	if row := readRow(ctx, t, pool, pid(7), tid(70)); deref(row.outcome) != toolkitcleanup.OutcomeDeleted || row.attempts != 2 || len(remover.calls) != 2 {
 		t.Fatalf("row after the retry = %+v outcome=%q calls=%d", row, deref(row.outcome), len(remover.calls))
 	}
 }
