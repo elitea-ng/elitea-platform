@@ -362,9 +362,11 @@ func TestCurrentRoutesAuthenticateAndAuthorizeBeforeReads(t *testing.T) {
 		{name: "forged X-Auth-* identity without a session", path: "/api/v2/elitea_core/chat_config/prompt_lib/" + testProject.String(), want: http.StatusUnauthorized},
 		{name: "chat permission denied", path: "/api/v2/elitea_core/chat_config/prompt_lib/" + testProject.String(), auth: true, trusted: true, permissions: []string{CurrentProjectContextPermission}, want: http.StatusForbidden},
 		{name: "context permission denied", path: "/api/v2/elitea_core/project_context/prompt_lib/" + testProject.String() + "/project-context", auth: true, trusted: true, permissions: []string{CurrentChatConfigPermission}, want: http.StatusForbidden},
-		{name: "invalid converter path", path: "/api/v2/elitea_core/chat_config/prompt_lib/not-an-id", auth: true, trusted: true, permissions: []string{CurrentChatConfigPermission}, want: http.StatusNotFound},
-		{name: "unicode numeric but non-decimal path", path: "/api/v2/elitea_core/project_context/prompt_lib/²/project-context", auth: true, trusted: true, permissions: []string{CurrentProjectContextPermission}, want: http.StatusNotFound},
-		{name: "overflowing decimal path", path: "/api/v2/elitea_core/chat_config/prompt_lib/9223372036854775808", auth: true, trusted: true, permissions: []string{CurrentChatConfigPermission}, want: http.StatusNotFound},
+		// A project that is not a GUID reads as a project nobody holds a permission in
+		// (ADR-0068): the same 403 an unknown GUID gets, never a 404 of its own.
+		{name: "invalid converter path", path: "/api/v2/elitea_core/chat_config/prompt_lib/not-an-id", auth: true, trusted: true, permissions: []string{CurrentChatConfigPermission}, want: http.StatusForbidden},
+		{name: "unicode numeric but non-decimal path", path: "/api/v2/elitea_core/project_context/prompt_lib/²/project-context", auth: true, trusted: true, permissions: []string{CurrentProjectContextPermission}, want: http.StatusForbidden},
+		{name: "overflowing decimal path", path: "/api/v2/elitea_core/chat_config/prompt_lib/9223372036854775808", auth: true, trusted: true, permissions: []string{CurrentChatConfigPermission}, want: http.StatusForbidden},
 		{name: "wrong mode", path: "/api/v2/elitea_core/chat_config/default/7", auth: true, trusted: true, permissions: []string{CurrentChatConfigPermission}, want: http.StatusNotFound},
 	} {
 		t.Run(test.name, func(t *testing.T) {
