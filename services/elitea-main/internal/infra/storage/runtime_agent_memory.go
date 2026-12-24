@@ -61,23 +61,23 @@ type RuntimeAgentMemoryRememberRequest struct {
 	// saved agent reached from the claimed execution (FU-353). Both must be
 	// omitted (0) for a root call, or both positive for a nested call. Main
 	// proves composition reachability and principal visibility server-side.
-	TargetApplicationID objectids.ApplicationID        `json:"target_application_id,omitempty"`
-	TargetVersionID     objectids.ApplicationVersionID `json:"target_version_id,omitempty"`
+	TargetApplicationID objectids.ApplicationID        `json:"target_application_id,omitzero"`
+	TargetVersionID     objectids.ApplicationVersionID `json:"target_version_id,omitzero"`
 }
 
 // RuntimeAgentMemoryRecallRequest is the recall tool's body.
 type RuntimeAgentMemoryRecallRequest struct {
 	Query               string                         `json:"query"`
 	Limit               int                            `json:"limit"`
-	TargetApplicationID objectids.ApplicationID        `json:"target_application_id,omitempty"`
-	TargetVersionID     objectids.ApplicationVersionID `json:"target_version_id,omitempty"`
+	TargetApplicationID objectids.ApplicationID        `json:"target_application_id,omitzero"`
+	TargetVersionID     objectids.ApplicationVersionID `json:"target_version_id,omitzero"`
 }
 
 // RuntimeAgentMemoryForgetRequest is the forget tool's body.
 type RuntimeAgentMemoryForgetRequest struct {
 	EntryID             string                         `json:"entry_id"`
-	TargetApplicationID objectids.ApplicationID        `json:"target_application_id,omitempty"`
-	TargetVersionID     objectids.ApplicationVersionID `json:"target_version_id,omitempty"`
+	TargetApplicationID objectids.ApplicationID        `json:"target_application_id,omitzero"`
+	TargetVersionID     objectids.ApplicationVersionID `json:"target_version_id,omitzero"`
 }
 
 // AgentMemoryTarget names a nested saved agent reached from the claimed run.

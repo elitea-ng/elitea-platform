@@ -96,12 +96,12 @@ func newThreadHarness(t *testing.T) (*harness, *fakeThreadRuns) {
 func seedThread(t *testing.T, h *harness, user int64) string {
 	t.Helper()
 	ctx := context.Background()
-	var conversationID int64
+	var conversationID objectids.ConversationID
 	var conversationUUID string
 	if err := h.pool.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.chat_conversations (uuid, name, is_private, author_id, meta, source, created_at)
-VALUES (gen_random_uuid(), 'Local work', TRUE, $1, '{}'::jsonb, 'elitea', now() AT TIME ZONE 'UTC')
-RETURNING id, uuid::text`, homeSchema), user).Scan(&conversationID, &conversationUUID); err != nil {
+INSERT INTO %s.chat_conversations (name, is_private, author_id, meta, source, created_at)
+VALUES ('Local work', TRUE, $1, '{}'::jsonb, 'elitea', now() AT TIME ZONE 'UTC')
+RETURNING id, id::text`, homeSchema), user).Scan(&conversationID, &conversationUUID); err != nil {
 		t.Fatalf("seed thread: %v", err)
 	}
 	var participantID int64
@@ -642,7 +642,7 @@ func TestAThreadOccurrenceChecksTheWriterAgain(t *testing.T) {
 
 	// A conversation that is gone keeps the existing missing result.
 	if _, err := h.pool.Exec(context.Background(), fmt.Sprintf(
-		`DELETE FROM %s.chat_conversations WHERE uuid = $1::uuid`, homeSchema), thread); err != nil {
+		`DELETE FROM %s.chat_conversations WHERE id = $1::uuid`, homeSchema), thread); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.handler.RunDueSchedules(context.Background(), time.Now().UTC().Truncate(time.Minute).Add(65*time.Second)); err != nil {

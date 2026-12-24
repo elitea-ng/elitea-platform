@@ -602,7 +602,7 @@ func writeAccepted(w http.ResponseWriter, projectID objectids.ProjectID, outcome
 // built here rather than being hardcoded in the spec description so that the
 // two cannot drift.
 func EventsURL(projectID objectids.ProjectID, executionID string) string {
-	return fmt.Sprintf("/api/v2/executions/%d/%s/events", projectID, executionID)
+	return fmt.Sprintf("/api/v2/executions/%s/%s/events", projectID, executionID)
 }
 
 // presentedSecret reads the credential from the five accepted carriers.
