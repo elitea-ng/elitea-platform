@@ -113,14 +113,14 @@ func TestPostgresCurrentAgentTextSurvivesAWorkerFailure(t *testing.T) {
 
 	var content, metadata string
 	var isStreaming bool
-	if err := pool.QueryRow(t.Context(), `
+	if err := pool.QueryRow(t.Context(), tq(`
 SELECT text_item.content, message_group.meta::text, message_group.is_streaming
 FROM p_1.chat_message_group AS message_group
 JOIN p_1.chat_message_items AS item
   ON item.message_group_id = message_group.id
 JOIN p_1.chat_messages_text AS text_item ON text_item.id = item.id
 WHERE message_group.uuid::text = $1
-  AND item.meta ->> 'runtime_stream_execution_id' = $2`,
+  AND item.meta ->> 'runtime_stream_execution_id' = $2`),
 		responseID,
 		admitted.ExecutionID,
 	).Scan(&content, &metadata, &isStreaming); err != nil {
@@ -156,13 +156,13 @@ WHERE message_group.uuid::text = $1
 		t.Fatal(err)
 	}
 	var remaining int
-	if err := pool.QueryRow(t.Context(), `
+	if err := pool.QueryRow(t.Context(), tq(`
 SELECT count(*)
 FROM p_1.chat_message_items AS item
 JOIN p_1.chat_message_group AS message_group
   ON message_group.id = item.message_group_id
 WHERE message_group.uuid::text = $1
-  AND item.meta ->> 'runtime_stream_execution_id' = $2`,
+  AND item.meta ->> 'runtime_stream_execution_id' = $2`),
 		responseID,
 		admitted.ExecutionID,
 	).Scan(&remaining); err != nil {
@@ -196,8 +196,8 @@ func currentAgentTextFrame(
 func currentResponseGroupID(t *testing.T, pool *pgxpool.Pool, responseID string) int64 {
 	t.Helper()
 	var id int64
-	if err := pool.QueryRow(t.Context(), `
-SELECT id FROM p_1.chat_message_group WHERE uuid::text = $1`, responseID).Scan(&id); err != nil {
+	if err := pool.QueryRow(t.Context(), tq(`
+SELECT id FROM p_1.chat_message_group WHERE uuid::text = $1`), responseID).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	return id
@@ -214,12 +214,12 @@ func TestPostgresPipelineTerminalClearsPausedProvisionalTextButKeepsCommittedHis
 			admitted := admitPostgresAgentExecution(t, pool, conversationID, responseID, generationID)
 			seedCurrentAgentResponseGroup(t, pool, conversationID, responseID, generationID, admitted.ExecutionID)
 			groupID := currentResponseGroupID(t, pool, responseID)
-			_, err := pool.Exec(t.Context(), `
+			_, err := pool.Exec(t.Context(), tq(`
 INSERT INTO p_1.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
 VALUES
 (gen_random_uuid(), 'text_message', 0, jsonb_build_object('runtime_stream_provisional', true, 'runtime_stream_execution_id', 'paused-execution', 'runtime_stream_generation', '1'), $1, now() AT TIME ZONE 'UTC'),
 (gen_random_uuid(), 'text_message', 1, jsonb_build_object('runtime_stream_provisional', true, 'runtime_stream_execution_id', $2::text, 'runtime_stream_generation', '1'), $1, now() AT TIME ZONE 'UTC'),
-(gen_random_uuid(), 'text_message', 2, '{}'::jsonb, $1, now() AT TIME ZONE 'UTC')`, groupID, admitted.ExecutionID)
+(gen_random_uuid(), 'text_message', 2, '{}'::jsonb, $1, now() AT TIME ZONE 'UTC')`), groupID, admitted.ExecutionID)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -239,7 +239,7 @@ VALUES
 				t.Fatal(err)
 			}
 			var total, committed int
-			err = pool.QueryRow(t.Context(), `SELECT count(*), count(*) FILTER (WHERE meta = '{}'::jsonb) FROM p_1.chat_message_items WHERE message_group_id=$1`, groupID).Scan(&total, &committed)
+			err = pool.QueryRow(t.Context(), tq(`SELECT count(*), count(*) FILTER (WHERE meta = '{}'::jsonb) FROM p_1.chat_message_items WHERE message_group_id=$1`), groupID).Scan(&total, &committed)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -24,10 +24,10 @@ import (
 func seedContextViewMessage(t *testing.T, repo *ConversationsRepo, conversationID string, authorID int, text string) string {
 	t.Helper()
 	var id string
-	if err := repo.pool.QueryRow(context.Background(), `
+	if err := repo.pool.QueryRow(context.Background(), tq(`
 INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, meta, created_at)
 VALUES (gen_random_uuid(), $1, $2::int, jsonb_build_object('note', $3::text), now() AT TIME ZONE 'UTC')
-RETURNING uuid::text`, authorID, conversationID, text).Scan(&id); err != nil {
+RETURNING uuid::text`), authorID, conversationID, text).Scan(&id); err != nil {
 		t.Fatalf("seed message: %v", err)
 	}
 	return id
@@ -36,8 +36,8 @@ RETURNING uuid::text`, authorID, conversationID, text).Scan(&id); err != nil {
 func participantIDOf(t *testing.T, repo *ConversationsRepo, entityName string, id int) int {
 	t.Helper()
 	var participantID int
-	if err := repo.pool.QueryRow(context.Background(), `
-SELECT id FROM p_1.chat_participants WHERE entity_name = $1 AND entity_meta->>'id' = $2::int::text`,
+	if err := repo.pool.QueryRow(context.Background(), tq(`
+SELECT id FROM p_1.chat_participants WHERE entity_name = $1 AND entity_meta->>'id' = $2::int::text`),
 		entityName, id).Scan(&participantID); err != nil {
 		t.Fatalf("participant %s %d: %v", entityName, id, err)
 	}
@@ -52,7 +52,7 @@ func recordView(t *testing.T, repo *ConversationsRepo, answer string, view agent
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, `SET LOCAL search_path TO p_1, public`); err != nil {
+	if _, err := tx.Exec(ctx, tq(`SET LOCAL search_path TO p_1, public`)); err != nil {
 		t.Fatal(err)
 	}
 	if err := recordContextView(ctx, tx, answer, &view); err != nil {
@@ -131,19 +131,19 @@ func TestContextViewReadsBackTheAnswersOwnView(t *testing.T) {
 	// The compaction measurement is this run's only: one stamped with the
 	// current task and generation shows, one left from an earlier run does not.
 	measurement := `{"phase":"compacted","estimated_input_tokens":90000,"usable_input_tokens":100000,"compaction_trigger_tokens":80000}`
-	if _, err := pool.Exec(ctx, `
+	if _, err := pool.Exec(ctx, tq(`
 UPDATE p_1.chat_message_group
 SET task_id = 'run-2',
     meta = meta || jsonb_build_object('execution_generation', '2',
         'runtime_context', jsonb_build_object('execution_id', $2::text, 'execution_generation', '2', 'measurement', $3::jsonb))
-WHERE uuid = $1::uuid`, answer, "run-2", measurement); err != nil {
+WHERE uuid = $1::uuid`), answer, "run-2", measurement); err != nil {
 		t.Fatal(err)
 	}
 	if view, err = store.MessageContextView(ctx, "1", answer); err != nil || view.Compaction == nil ||
 		view.Compaction.Phase != "compacted" || view.Compaction.EstimatedInputTokens != 90000 {
 		t.Fatalf("current run's measurement: %+v %v", view.Compaction, err)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE p_1.chat_message_group SET task_id = 'run-3' WHERE uuid = $1::uuid`, answer); err != nil {
+	if _, err := pool.Exec(ctx, tq(`UPDATE p_1.chat_message_group SET task_id = 'run-3' WHERE uuid = $1::uuid`), answer); err != nil {
 		t.Fatal(err)
 	}
 	if view, err = store.MessageContextView(ctx, "1", answer); err != nil || view.Compaction != nil {
@@ -175,9 +175,9 @@ func TestReAddWithShareFromNowMovesTheJoinTime(t *testing.T) {
 		var history *string
 		var joined time.Time
 		var version *string
-		if err := pool.QueryRow(ctx, `
+		if err := pool.QueryRow(ctx, tq(`
 SELECT m.entity_settings->>'context_history', m.created_at, m.entity_settings->>'pinned'
-FROM p_1.chat_participant_mapping m WHERE m.conversation_id = $1::int`, conversationID).Scan(&history, &joined, &version); err != nil {
+FROM p_1.chat_participant_mapping m WHERE m.conversation_id = $1::int`), conversationID).Scan(&history, &joined, &version); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				t.Fatal("no mapping")
 			}
@@ -196,8 +196,8 @@ FROM p_1.chat_participant_mapping m WHERE m.conversation_id = $1::int`, conversa
 	if err := repo.AddParticipant(ctx, "1", conversationID, agent(map[string]any{"pinned": "a"})); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE p_1.chat_participant_mapping SET created_at = created_at - interval '1 hour'
-WHERE conversation_id = $1::int`, conversationID); err != nil {
+	if _, err := pool.Exec(ctx, tq(`UPDATE p_1.chat_participant_mapping SET created_at = created_at - interval '1 hour'
+WHERE conversation_id = $1::int`), conversationID); err != nil {
 		t.Fatal(err)
 	}
 	_, firstJoined, _ := read()

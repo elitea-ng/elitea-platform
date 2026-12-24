@@ -132,12 +132,12 @@ func (h *actionHarness) parked() (response, waitID string) {
 }
 
 func (h *actionHarness) addParticipant(user int64) {
-	h.exec(`
+	h.exec(tq(`
 WITH participant AS (
   INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta)
   VALUES (gen_random_uuid(), 'user', jsonb_build_object('id', $2::bigint, 'user_name', 'Pat Participant')) RETURNING id)
 INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, created_at)
-SELECT $1, id, now() AT TIME ZONE 'UTC' FROM participant`, h.conversationID, user)
+SELECT $1, id, now() AT TIME ZONE 'UTC' FROM participant`), h.conversationID, user)
 }
 
 // TestPostgresWaitActionsAuthorizeLikeTheLedger: Check now and the list are for
@@ -309,7 +309,7 @@ AND event::text LIKE '%resumed_by:person%' AND event::text LIKE '%person:8%'`); 
 		t.Fatal(err)
 	}
 	var meta string
-	if err := h.pool.QueryRow(ctx, `SELECT meta::text FROM p_1.chat_message_group WHERE uuid = $1::uuid`, response).Scan(&meta); err != nil {
+	if err := h.pool.QueryRow(ctx, tq(`SELECT meta::text FROM p_1.chat_message_group WHERE uuid = $1::uuid`), response).Scan(&meta); err != nil {
 		t.Fatal(err)
 	}
 	var line struct {

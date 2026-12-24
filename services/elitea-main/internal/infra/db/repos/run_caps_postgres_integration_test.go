@@ -31,9 +31,9 @@ func newRunCapsRepo(t *testing.T, h *interruptHarness) *RunCapsRepository {
 
 // capResponse marks a response as stopped at cap, as the projection writes it.
 func (h *interruptHarness) capResponse(responseID, cap string) {
-	h.exec(`UPDATE p_1.chat_message_group SET is_streaming = false,
+	h.exec(tq(`UPDATE p_1.chat_message_group SET is_streaming = false,
 meta = coalesce(meta, '{}'::jsonb) || jsonb_build_object('error_code', 'CAP_REACHED', 'cap', $2::text),
-task_id = $3 WHERE uuid = $1::uuid`, responseID, cap, h.executions[responseID])
+task_id = $3 WHERE uuid = $1::uuid`), responseID, cap, h.executions[responseID])
 }
 
 // bindToConversation makes the response's run a run of the harness
@@ -41,7 +41,7 @@ task_id = $3 WHERE uuid = $1::uuid`, responseID, cap, h.executions[responseID])
 func (h *interruptHarness) bindToConversation(responseID string) string {
 	h.t.Helper()
 	var conversation string
-	if err := h.pool.QueryRow(h.t.Context(), `SELECT uuid::text FROM p_1.chat_conversations WHERE id = $1`,
+	if err := h.pool.QueryRow(h.t.Context(), tq(`SELECT uuid::text FROM p_1.chat_conversations WHERE id = $1`),
 		h.conversationID).Scan(&conversation); err != nil {
 		h.t.Fatal(err)
 	}
@@ -326,8 +326,8 @@ func TestRunCaps_StoppedResponseNamesItsCap(t *testing.T) {
 	response := h.newResponse()
 	h.bindToConversation(response)
 	executionID := h.executions[response]
-	h.exec(`UPDATE p_1.chat_message_group SET task_id = $2,
-meta = coalesce(meta, '{}'::jsonb) || '{"execution_generation": "1"}'::jsonb WHERE uuid = $1::uuid`, response, executionID)
+	h.exec(tq(`UPDATE p_1.chat_message_group SET task_id = $2,
+meta = coalesce(meta, '{}'::jsonb) || '{"execution_generation": "1"}'::jsonb WHERE uuid = $1::uuid`), response, executionID)
 
 	ctx := t.Context()
 	if cap, err := capInTx(t, h, func(tx sqlExecutor) (string, error) {

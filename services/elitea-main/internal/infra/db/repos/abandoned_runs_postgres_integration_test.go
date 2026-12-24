@@ -57,13 +57,13 @@ func (h *terminalHarness) sweepAbandoned() []SettledAbandonedRun {
 func (h *terminalHarness) runRecord() string {
 	h.t.Helper()
 	var job, claims, answer, replay, settlements string
-	if err := h.pool.QueryRow(h.t.Context(), `
+	if err := h.pool.QueryRow(h.t.Context(), tq(`
 SELECT (SELECT state || '/' || desired_state || '/' || COALESCE(settled_at::text, '') FROM elitea_runtime.execution_jobs WHERE execution_id = $1),
        COALESCE((SELECT string_agg(claim_id || ':' || COALESCE(released_at::text, '') || ':' || COALESCE(release_reason, ''), ',' ORDER BY claim_id)
                  FROM elitea_runtime.execution_claims WHERE execution_id = $1), ''),
        COALESCE((SELECT is_streaming::text || meta::text FROM p_1.chat_message_group WHERE uuid = $2::uuid), 'gone'),
        (SELECT count(*)::text FROM elitea_runtime.execution_replay_events WHERE execution_id = $1),
-       (SELECT count(*)::text FROM elitea_runtime.execution_settlements WHERE execution_id = $1)`,
+       (SELECT count(*)::text FROM elitea_runtime.execution_settlements WHERE execution_id = $1)`),
 		h.execution, h.response).Scan(&job, &claims, &answer, &replay, &settlements); err != nil {
 		h.t.Fatal(err)
 	}
@@ -73,9 +73,9 @@ SELECT (SELECT state || '/' || desired_state || '/' || COALESCE(settled_at::text
 // answerState reads the run's answer.
 func (h *terminalHarness) answerState() (streaming bool, isError bool, code, text string) {
 	h.t.Helper()
-	if err := h.pool.QueryRow(h.t.Context(), `
+	if err := h.pool.QueryRow(h.t.Context(), tq(`
 SELECT is_streaming, COALESCE((meta->>'is_error')::boolean, false), COALESCE(meta->>'error_code', ''), COALESCE(meta->>'error', '')
-FROM p_1.chat_message_group WHERE uuid = $1::uuid`, h.response).Scan(&streaming, &isError, &code, &text); err != nil {
+FROM p_1.chat_message_group WHERE uuid = $1::uuid`), h.response).Scan(&streaming, &isError, &code, &text); err != nil {
 		h.t.Fatal(err)
 	}
 	return streaming, isError, code, text
@@ -272,8 +272,8 @@ func TestAbandonedRunsAreSettledOnceAcrossReplicas(t *testing.T) {
 		generation := fmt.Sprintf("11111111-2222-4333-8444-%012d", len(executions))
 		h.exec(`UPDATE elitea_runtime.agent_execution_jobs SET client_stream_id = $2, client_execution_generation = $3
 WHERE execution_id = $1`, execution, h.conversation, generation)
-		h.exec(`UPDATE p_1.chat_message_group SET task_id = $2, meta = COALESCE(meta, '{}'::jsonb) ||
-jsonb_build_object('execution_generation', $3::text) WHERE uuid = $1::uuid`, response, execution, generation)
+		h.exec(tq(`UPDATE p_1.chat_message_group SET task_id = $2, meta = COALESCE(meta, '{}'::jsonb) ||
+jsonb_build_object('execution_generation', $3::text) WHERE uuid = $1::uuid`), response, execution, generation)
 		h.bindLiveClaim(response)
 		executions = append(executions, execution)
 	}
@@ -577,11 +577,11 @@ WHERE execution_id = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' AND committed_at IS NULL
 // answer that no longer streams stays as it is when its run is settled.
 func TestAbandonedRunDoesNotRewriteAnAnswerThatNoLongerStreams(t *testing.T) {
 	h := newTerminalHarness(t)
-	h.exec(`UPDATE p_1.chat_message_group SET is_streaming = FALSE,
-meta = meta || '{"hitl_interrupt":{"type":"hitl"}}'::jsonb WHERE uuid = $1::uuid`, h.response)
+	h.exec(tq(`UPDATE p_1.chat_message_group SET is_streaming = FALSE,
+meta = meta || '{"hitl_interrupt":{"type":"hitl"}}'::jsonb WHERE uuid = $1::uuid`), h.response)
 	_, _, _, _ = h.answerState()
 	answer := ""
-	if err := h.pool.QueryRow(t.Context(), `SELECT meta::text FROM p_1.chat_message_group WHERE uuid = $1::uuid`, h.response).Scan(&answer); err != nil {
+	if err := h.pool.QueryRow(t.Context(), tq(`SELECT meta::text FROM p_1.chat_message_group WHERE uuid = $1::uuid`), h.response).Scan(&answer); err != nil {
 		t.Fatal(err)
 	}
 	h.ageRun(abandonedHour)
@@ -589,7 +589,7 @@ meta = meta || '{"hitl_interrupt":{"type":"hitl"}}'::jsonb WHERE uuid = $1::uuid
 		t.Fatalf("settled = %+v", settled)
 	}
 	var after string
-	if err := h.pool.QueryRow(t.Context(), `SELECT meta::text FROM p_1.chat_message_group WHERE uuid = $1::uuid`, h.response).Scan(&after); err != nil {
+	if err := h.pool.QueryRow(t.Context(), tq(`SELECT meta::text FROM p_1.chat_message_group WHERE uuid = $1::uuid`), h.response).Scan(&after); err != nil {
 		t.Fatal(err)
 	}
 	if after != answer {

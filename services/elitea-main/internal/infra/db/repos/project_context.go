@@ -63,7 +63,7 @@ func (r *ProjectContextRepo) ResolveCurrentProjectContext(
 	if !projectID.Valid() {
 		return agentexecutionapp.CurrentProjectContext{}, errors.New("project context: invalid project id")
 	}
-	schema, err := tenantSchema(fmt.Sprintf("%s", projectID))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return agentexecutionapp.CurrentProjectContext{}, err
 	}

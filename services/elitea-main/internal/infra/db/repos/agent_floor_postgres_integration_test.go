@@ -34,25 +34,25 @@ func newFloorHarness(t *testing.T) *floorHarness {
 		t.Fatal(err)
 	}
 	f := &floorHarness{interruptHarness: h, floors: floors}
-	if err := h.pool.QueryRow(t.Context(), `SELECT uuid::text FROM p_1.chat_conversations WHERE id = $1`,
+	if err := h.pool.QueryRow(t.Context(), tq(`SELECT uuid::text FROM p_1.chat_conversations WHERE id = $1`),
 		h.conversationID).Scan(&f.conversation); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.pool.QueryRow(t.Context(), `
+	if err := h.pool.QueryRow(t.Context(), tq(`
 SELECT participant.id FROM p_1.chat_participants participant
 JOIN p_1.chat_participant_mapping mapping ON mapping.participant_id = participant.id AND mapping.conversation_id = $1
-WHERE participant.entity_name = 'application'`, h.conversationID).Scan(&f.agents[0]); err != nil {
+WHERE participant.entity_name = 'application'`), h.conversationID).Scan(&f.agents[0]); err != nil {
 		t.Fatal(err)
 	}
 	for index, name := range []string{"Bo", "Cy"} {
-		if err := h.pool.QueryRow(t.Context(), `
+		if err := h.pool.QueryRow(t.Context(), tq(`
 WITH participant AS (
   INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta, meta)
   VALUES (gen_random_uuid(), 'application', '{"id": 2}'::jsonb, json_build_object('name', $2::text)) RETURNING id),
 mapped AS (
   INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, created_at)
   SELECT $1, id, now() AT TIME ZONE 'UTC' FROM participant)
-SELECT id FROM participant`, h.conversationID, name).Scan(&f.agents[index+1]); err != nil {
+SELECT id FROM participant`), h.conversationID, name).Scan(&f.agents[index+1]); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -196,10 +196,10 @@ func TestAgentFloorHandQueuesThenTheGuardStops(t *testing.T) {
 	if got := f.turnStates(floorQuestion1); len(got) != 3 || got[1] != "SKIPPED:consecutive_turns" || got[2] != "SKIPPED:consecutive_turns" {
 		t.Fatalf("turns = %v", got)
 	}
-	if messages := f.count(`
+	if messages := f.count(tq(`
 SELECT count(*) FROM p_1.chat_message_group message
 JOIN p_1.chat_participants author ON author.id = message.author_participant_id
-WHERE message.conversation_id = $1 AND author.entity_name = 'system' AND author.entity_meta ->> 'kind' = 'turn_taking'`,
+WHERE message.conversation_id = $1 AND author.entity_name = 'system' AND author.entity_meta ->> 'kind' = 'turn_taking'`),
 		f.conversationID); messages != 1 {
 		t.Fatalf("system messages = %d", messages)
 	}
@@ -242,8 +242,8 @@ func TestAgentFloorSettlePreCheckAndHandingName(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The handing agent's persona name wins over its participant name.
-	f.exec(`UPDATE p_1.chat_participant_mapping SET persona = '{"display_name": "Ada Lead"}'::jsonb
-WHERE participant_id = $1`, f.agents[0])
+	f.exec(tq(`UPDATE p_1.chat_participant_mapping SET persona = '{"display_name": "Ada Lead"}'::jsonb
+WHERE participant_id = $1`), f.agents[0])
 	view, found, err := f.floors.FloorSettle(t.Context(), run.ExecutionID)
 	if err != nil || !found || view.Next == nil || view.Next.ToParticipantID != f.agents[2] ||
 		view.Next.FromParticipantID != f.agents[0] || view.Next.FromName != "Ada Lead" {

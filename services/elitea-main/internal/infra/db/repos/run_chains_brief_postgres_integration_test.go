@@ -177,13 +177,13 @@ func TestPostgresRunBriefReplayedAdmissionKeepsTheSettledMeta(t *testing.T) {
 	const user int64 = 4704
 	conversation := seedLocalTurnConversation(t, pool, user)
 	var response string
-	if err := pool.QueryRow(ctx, `
+	if err := pool.QueryRow(ctx, tq(`
 INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, meta, created_at)
 SELECT gen_random_uuid(), m.participant_id, c.id, '{}'::jsonb, now() AT TIME ZONE 'UTC'
 FROM p_1.chat_conversations AS c
 JOIN p_1.chat_participant_mapping AS m ON m.conversation_id = c.id
 WHERE c.uuid = $1::uuid LIMIT 1
-RETURNING uuid::text`, conversation).Scan(&response); err != nil {
+RETURNING uuid::text`), conversation).Scan(&response); err != nil {
 		t.Fatal(err)
 	}
 	root := strings.Repeat("e", 32)
@@ -208,8 +208,8 @@ RETURNING uuid::text`, conversation).Scan(&response); err != nil {
 	state := func() string {
 		t.Helper()
 		var value string
-		if err := pool.QueryRow(ctx, `
-SELECT COALESCE(meta->'run_brief'->>'state', '') FROM p_1.chat_message_group WHERE uuid = $1::uuid`,
+		if err := pool.QueryRow(ctx, tq(`
+SELECT COALESCE(meta->'run_brief'->>'state', '') FROM p_1.chat_message_group WHERE uuid = $1::uuid`),
 			response).Scan(&value); err != nil {
 			t.Fatal(err)
 		}
@@ -251,32 +251,32 @@ func TestPostgresRunBriefTranscriptCarriesRedactedToolArguments(t *testing.T) {
 			id   int
 			uuid string
 		)
-		if err := pool.QueryRow(ctx, `
+		if err := pool.QueryRow(ctx, tq(`
 INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, reply_to_id, is_streaming, created_at)
 SELECT gen_random_uuid(), m.participant_id, c.id, $2, FALSE, now() AT TIME ZONE 'UTC'
 FROM p_1.chat_conversations AS c JOIN p_1.chat_participant_mapping AS m ON m.conversation_id = c.id
 WHERE c.uuid = $1::uuid LIMIT 1
-RETURNING id, uuid::text`, conversation, reply).Scan(&id, &uuid); err != nil {
+RETURNING id, uuid::text`), conversation, reply).Scan(&id, &uuid); err != nil {
 			t.Fatal(err)
 		}
 		var item int
-		if err := pool.QueryRow(ctx, `
+		if err := pool.QueryRow(ctx, tq(`
 INSERT INTO p_1.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
-VALUES (gen_random_uuid(), 'text_message', 0, '{}'::jsonb, $1, now() AT TIME ZONE 'UTC') RETURNING id`, id).
+VALUES (gen_random_uuid(), 'text_message', 0, '{}'::jsonb, $1, now() AT TIME ZONE 'UTC') RETURNING id`), id).
 			Scan(&item); err != nil {
 			t.Fatal(err)
 		}
-		exec(`INSERT INTO p_1.chat_messages_text (id, content) VALUES ($1, $2)`, item, text)
+		exec(tq(`INSERT INTO p_1.chat_messages_text (id, content) VALUES ($1, $2)`), item, text)
 		return id, uuid
 	}
 	question, _ := group(nil, "Create a skill called qa5-chlog-1.")
 	answer, answerUUID := group(&question, "Created the skill qa5-chlog-1.")
 	instructions := strings.Repeat("Group commits into Added, Changed and Fixed. ", 400)
-	exec(`INSERT INTO p_1.chat_message_trace_step (message_group_id, kind, tool_name, tool_inputs, tool_output)
+	exec(tq(`INSERT INTO p_1.chat_message_trace_step (message_group_id, kind, tool_name, tool_inputs, tool_output)
 VALUES ($1, 'tool', 'create_or_update_skill', jsonb_build_object('name', 'qa5-chlog-1',
         'description', 'Turns git commit messages into a changelog.', 'instructions', $2::text,
         'api_token', 'plain-value'), 'Created Skill: [qa5-chlog-1](/app/skills/all/58).'),
-       ($1, 'tool', 'list_files', NULL, 'a.txt')`, answer, instructions)
+       ($1, 'tool', 'list_files', NULL, 'a.txt')`), answer, instructions)
 	exec(`
 INSERT INTO elitea_runtime.run_chains (root_execution_id, project_id, owner_user_id, conversation_uuid, origin,
   grant_id, grant_json, max_continuations, deadline, last_execution_id)

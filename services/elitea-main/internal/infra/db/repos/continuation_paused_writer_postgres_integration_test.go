@@ -163,10 +163,11 @@ func TestPostgresPausedWriterIsTheResponsesSettledPausedExecution(t *testing.T) 
 func TestPostgresPausedWriterIsReadOnlyInTheDecidingProject(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	seedCurrentAgentContinuationSchema(t, pool)
-	if _, err := pool.Exec(t.Context(), `
-INSERT INTO centry.project (id, create_success, suspended) VALUES (2, TRUE, FALSE) ON CONFLICT (id) DO NOTHING;
-CREATE SCHEMA IF NOT EXISTS p_2;
-CREATE TABLE IF NOT EXISTS p_2.chat_message_group (LIKE p_1.chat_message_group INCLUDING DEFAULTS)`); err != nil {
+	other := schema(pn(2).String())
+	if _, err := pool.Exec(t.Context(), tq(`
+INSERT INTO centry.project (id, create_success, suspended) VALUES ($1, TRUE, FALSE) ON CONFLICT (id) DO NOTHING;
+CREATE SCHEMA IF NOT EXISTS `+other+`;
+CREATE TABLE IF NOT EXISTS `+other+`.chat_message_group (LIKE p_1.chat_message_group INCLUDING DEFAULTS)`), pn(2)); err != nil {
 		t.Fatal(err)
 	}
 	tx, err := pool.BeginTx(t.Context(), pgx.TxOptions{})

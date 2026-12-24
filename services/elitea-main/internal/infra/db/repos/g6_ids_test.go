@@ -42,10 +42,6 @@ func tq(statement string) string {
 // toolkitKey is the key a grant set gives a toolkit: "toolkit:<GUID>".
 func toolkitKey(n uint64) string { return "toolkit:" + tn(n).String() }
 
-// guidText is the canonical text of test number n, for statements that cannot
-// bind a typed id (multi-statement fixtures).
-func guidText(n uint64) string { return objectids.ObjectIDFromTestNumber(n).String() }
-
 // mustVersionID reads the GUID text a version carries on the wire.
 func mustVersionID(t *testing.T, text string) objectids.ApplicationVersionID {
 	t.Helper()

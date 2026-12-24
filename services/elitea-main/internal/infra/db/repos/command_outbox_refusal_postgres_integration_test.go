@@ -149,9 +149,9 @@ INSERT INTO elitea_runtime.command_outbox (
 	}
 	var isStreaming bool
 	var isError, errorText, errorCode *string
-	if err := pool.QueryRow(t.Context(), `
+	if err := pool.QueryRow(t.Context(), tq(`
 SELECT is_streaming, meta ->> 'is_error', meta ->> 'error', meta ->> 'error_code'
-FROM p_1.chat_message_group WHERE uuid = $1`, responseMessageID).Scan(&isStreaming, &isError, &errorText, &errorCode); err != nil {
+FROM p_1.chat_message_group WHERE uuid = $1`), responseMessageID).Scan(&isStreaming, &isError, &errorText, &errorCode); err != nil {
 		t.Fatal(err)
 	}
 	if isStreaming || isError == nil || *isError != "true" || errorText == nil || *errorText != refusalTestMessage ||

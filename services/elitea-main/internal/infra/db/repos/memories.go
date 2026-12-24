@@ -267,7 +267,7 @@ func (r *MemoriesRepo) ResolveCurrentMemoryRecall(
 	projectID objectids.ProjectID, actorUserID int64,
 	userInput string,
 ) (agentexecutionapp.CurrentMemoryRecall, error) {
-	s, err := tenantSchema(fmt.Sprintf("%s", projectID))
+	s, err := tenantSchema(projectID.String())
 	if err != nil {
 		return agentexecutionapp.CurrentMemoryRecall{}, err
 	}
@@ -440,7 +440,7 @@ func (r *MemoriesRepo) RecordCurrentMemoryUsage(
 	if count <= 0 {
 		return nil
 	}
-	s, err := tenantSchema(fmt.Sprintf("%s", projectID))
+	s, err := tenantSchema(projectID.String())
 	if err != nil {
 		return err
 	}

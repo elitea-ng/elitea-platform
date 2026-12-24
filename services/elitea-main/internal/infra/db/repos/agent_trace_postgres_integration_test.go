@@ -64,14 +64,14 @@ func TestPostgresCurrentAgentTraceUsesExistingTenantAccumulatorAndStableRows(t *
 	projectCurrentAgentFrame(t, store, projector, start)
 
 	var firstID int64
-	if err := pool.QueryRow(t.Context(), `
+	if err := pool.QueryRow(t.Context(), tq(`
 SELECT trace.id
 FROM p_1.chat_message_trace_step AS trace
 JOIN p_1.chat_message_group AS message_group
   ON message_group.id = trace.message_group_id
 WHERE message_group.uuid::text = $1
   AND trace.kind = 'tool_call'
-  AND trace.run_id = 'tool-run'`, responseID).Scan(&firstID); err != nil {
+  AND trace.run_id = 'tool-run'`), responseID).Scan(&firstID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -97,7 +97,7 @@ WHERE message_group.uuid::text = $1
 	var toolID, rowCount int64
 	var output, parentName, parentCallID, thinking, modelName string
 	var attrs string
-	if err := pool.QueryRow(t.Context(), `
+	if err := pool.QueryRow(t.Context(), tq(`
 SELECT
     max(trace.id) FILTER (WHERE trace.kind = 'tool_call'),
     count(*),
@@ -110,7 +110,7 @@ SELECT
 FROM p_1.chat_message_trace_step AS trace
 JOIN p_1.chat_message_group AS message_group
   ON message_group.id = trace.message_group_id
-WHERE message_group.uuid::text = $1`, responseID).Scan(
+WHERE message_group.uuid::text = $1`), responseID).Scan(
 		&toolID,
 		&rowCount,
 		&output,
@@ -131,10 +131,10 @@ WHERE message_group.uuid::text = $1`, responseID).Scan(
 			thinking, modelName, attrs)
 	}
 	var invokedSkills string
-	if err := pool.QueryRow(t.Context(), `
+	if err := pool.QueryRow(t.Context(), tq(`
 SELECT message_group.meta -> 'invoked_skills'
 FROM p_1.chat_message_group AS message_group
-WHERE message_group.uuid::text = $1`, responseID).Scan(&invokedSkills); err != nil {
+WHERE message_group.uuid::text = $1`), responseID).Scan(&invokedSkills); err != nil {
 		t.Fatal(err)
 	}
 	if invokedSkills != `[{"name": "Repository review", "skill_id": "00000000-0000-0000-0000-000000000051", "icon_meta": {"name": "search"}}]` {
@@ -297,7 +297,7 @@ func seedCurrentAgentResponseGroup(
 	executionID string,
 ) {
 	t.Helper()
-	if _, err := pool.Exec(t.Context(), `
+	if _, err := pool.Exec(t.Context(), tq(`
 WITH conversation AS (
     INSERT INTO p_1.chat_conversations (uuid, name, author_id, source, created_at)
     VALUES ($1, 'trace', 7, 'agent', now() AT TIME ZONE 'UTC')
@@ -314,7 +314,7 @@ INSERT INTO p_1.chat_message_group (
 , created_at)
 SELECT $2, participant.id, conversation.id,
        jsonb_build_object('execution_generation', $3::text), TRUE, $4, now() AT TIME ZONE 'UTC'
-FROM conversation, participant`,
+FROM conversation, participant`),
 		conversationID,
 		responseID,
 		clientGeneration,

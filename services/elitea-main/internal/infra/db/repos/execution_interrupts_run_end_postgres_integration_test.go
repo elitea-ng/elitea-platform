@@ -171,8 +171,8 @@ func TestAFailedWakeClosesTheCardsAndEndsTheResponseReadably(t *testing.T) {
 	h.bindLiveClaim(response)
 	decided := h.raise(response, "fanout-interrupt-card-v1.json")
 	pending := h.raise(response, "fanout-interrupt-card-v1.map-ask-user.json")
-	h.exec(`UPDATE p_1.chat_message_group SET meta = COALESCE(meta, '{}'::jsonb) || '{"fanout_parked_v1":{"x":1}}'::jsonb
-WHERE uuid = $1::uuid`, response)
+	h.exec(tq(`UPDATE p_1.chat_message_group SET meta = COALESCE(meta, '{}'::jsonb) || '{"fanout_parked_v1":{"x":1}}'::jsonb
+WHERE uuid = $1::uuid`), response)
 	if _, err := h.park(response, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -191,8 +191,8 @@ WHERE uuid = $1::uuid`, response)
 	}
 	var parkedLeft bool
 	var code, message string
-	if err := h.pool.QueryRow(t.Context(), `SELECT meta ? 'fanout_parked_v1', meta ->> 'error_code', meta ->> 'error'
-FROM p_1.chat_message_group WHERE uuid = $1::uuid`, response).Scan(&parkedLeft, &code, &message); err != nil {
+	if err := h.pool.QueryRow(t.Context(), tq(`SELECT meta ? 'fanout_parked_v1', meta ->> 'error_code', meta ->> 'error'
+FROM p_1.chat_message_group WHERE uuid = $1::uuid`), response).Scan(&parkedLeft, &code, &message); err != nil {
 		t.Fatal(err)
 	}
 	if parkedLeft || code != "graph.fanout.wake_failed.actor_not_allowed" ||
@@ -374,7 +374,7 @@ func TestAWakeRefusedForGovernedCredentialsEndsReadably(t *testing.T) {
 		t.Fatalf("card = %s", state)
 	}
 	var code string
-	if err := w.pool.QueryRow(t.Context(), `SELECT meta ->> 'error_code' FROM p_1.chat_message_group WHERE uuid = $1::uuid`, response).Scan(&code); err != nil {
+	if err := w.pool.QueryRow(t.Context(), tq(`SELECT meta ->> 'error_code' FROM p_1.chat_message_group WHERE uuid = $1::uuid`), response).Scan(&code); err != nil {
 		t.Fatal(err)
 	}
 	if code != "graph.fanout.wake_failed.governed_credential_refused" {

@@ -382,7 +382,7 @@ func TestDecideVersusParkExactlyOneContinuation(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := holder.Exec(t.Context(), `SELECT 1 FROM p_1.chat_message_group WHERE uuid = $1::uuid FOR UPDATE`, response); err != nil {
+		if _, err := holder.Exec(t.Context(), tq(`SELECT 1 FROM p_1.chat_message_group WHERE uuid = $1::uuid FOR UPDATE`), response); err != nil {
 			t.Fatal(err)
 		}
 		var wg sync.WaitGroup

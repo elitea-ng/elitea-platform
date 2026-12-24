@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"strconv"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 )
 
@@ -62,7 +62,7 @@ func (service *CurrentApplicationToolSnapshotService) unavailableToolkitEntry(
 	request CurrentApplicationVersionFreezeRequest,
 	tool map[string]any,
 	toolType string,
-	toolID int64,
+	toolID objectids.ToolkitID,
 	settings map[string]any,
 ) (map[string]any, error) {
 	var storedName *string
@@ -88,7 +88,7 @@ func (service *CurrentApplicationToolSnapshotService) unavailableToolkitEntry(
 	if name == "" {
 		// The id keeps two unnamed toolkits of one type apart on the notice,
 		// so the person can tell which one to repair.
-		name = toolType + "_" + strconv.FormatInt(toolID, 10)
+		name = toolType + "_" + toolID.String()
 	}
 	slog.WarnContext(ctx, "agent toolkit credential is unavailable; the toolkit was left out of the turn and is named on its notice",
 		"event", "agent_toolkit_skipped",

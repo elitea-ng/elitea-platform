@@ -80,7 +80,7 @@ func ComposeRunSteps(pool *pgxpool.Pool) (*RunSteps, error) {
 // governed and the agent has an active binding for the released version),
 // else the user the run was admitted for.
 const runContextSQL = `
-SELECT j.resource_project_id::bigint, j.actor_id, a.application_id, a.release_id,
+SELECT j.resource_project_id, j.actor_id, a.application_id, a.release_id,
        r.definition_digest, a.client_stream_id, a.client_message_id,
        (SELECT b.id::text
           FROM elitea_runtime.execution_admission_profiles p

@@ -112,9 +112,9 @@ func TestPostgresAgentResultChunksResumeAndFinalizeExactlyOnce(t *testing.T) {
 	var count int
 	var content string
 	var streaming bool
-	err = pool.QueryRow(t.Context(), `SELECT count(*) OVER (), text_item.content, g.is_streaming
+	err = pool.QueryRow(t.Context(), tq(`SELECT count(*) OVER (), text_item.content, g.is_streaming
 FROM p_1.chat_message_group g JOIN p_1.chat_message_items item ON item.message_group_id=g.id
-JOIN p_1.chat_messages_text text_item ON text_item.id=item.id WHERE g.uuid::text=$1`, response).Scan(&count, &content, &streaming)
+JOIN p_1.chat_messages_text text_item ON text_item.id=item.id WHERE g.uuid::text=$1`), response).Scan(&count, &content, &streaming)
 	if err != nil || count != 1 || content != answer || streaming {
 		t.Fatalf("rows=%d bytes=%d streaming=%t error=%v", count, len(content), streaming, err)
 	}
