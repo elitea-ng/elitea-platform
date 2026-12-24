@@ -66,10 +66,27 @@ func (t *SettingsTranslatorPg) Translate(ctx context.Context, env Env) error {
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 	for _, h := range held {
-		n, _ := upgradesettings.ParseNumber(h.old)
-		guid, exists, err := mappedGUID(ctx, tx, h.setting.Kind, n)
-		if err != nil {
-			return fmt.Errorf("translate %s: %w", h.names[0], err)
+		var guid string
+		var exists bool
+		if h.setting.Form == upgradesettings.FormSponsorGroups {
+			value, dropped, err := upgradesettings.TranslateSponsorGroups(h.old, func(number int64) (string, bool, error) {
+				return mappedGUID(ctx, tx, h.setting.Kind, number)
+			})
+			if err != nil {
+				return fmt.Errorf("translate %s: %w", h.names[0], err)
+			}
+			for _, number := range dropped {
+				log.Warn("an entry of a setting names a project number that is no project of the platform; it never worked and is left out",
+					"setting", h.setting.Key, "variable", h.names[0], "number", number)
+			}
+			guid, exists = value, value != ""
+		} else {
+			n, _ := upgradesettings.ParseNumber(h.old)
+			var err error
+			guid, exists, err = mappedGUID(ctx, tx, h.setting.Kind, n)
+			if err != nil {
+				return fmt.Errorf("translate %s: %w", h.names[0], err)
+			}
 		}
 		entry := upgradesettings.Entry{GUID: guid, Old: h.old, Names: h.names, Run: env.Run.ID}
 		if !exists {
@@ -99,6 +116,16 @@ func (t *SettingsTranslatorPg) collect() ([]heldSetting, error) {
 			raw, present := t.Lookup(name)
 			raw = strings.TrimSpace(raw)
 			if !present || raw == "" {
+				continue
+			}
+			if s.Form == upgradesettings.FormSponsorGroups {
+				// Several objects in one value: only a value with a project
+				// number in it needs the translation, and the other entries stay.
+				if !upgradesettings.SponsorGroupsHaveNumbers(raw) {
+					continue
+				}
+				f.old = raw
+				f.names = append(f.names, name)
 				continue
 			}
 			if upgradesettings.IsGUID(raw) {

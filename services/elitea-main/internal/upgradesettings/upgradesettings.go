@@ -52,6 +52,9 @@ type Setting struct {
 	// Unserved): a converted platform would start with a project number that names
 	// nothing, or not start at all.
 	ServedByGUID bool
+	// Form is "" for a value that is one object, or the form of a composite value
+	// that holds objects inside it (FormSponsorGroups).
+	Form string
 }
 
 // Catalog lists every setting that can hold the number of a project or of
@@ -68,6 +71,14 @@ func Catalog() []Setting {
 		// (internal/api/v2/admin/roles.go). Apply puts the stored GUID in place of
 		// the number before any request is served, so that reader sees a GUID.
 		{Key: "support_project", Kind: KindProject, Names: []string{"SUPPORT_PROJECT_ID"}, ServedByGUID: true},
+		// The Entra sponsor groups name projects by number INSIDE one value
+		// (default=<group>,<project>=<group>). The server reads the keys as GUIDs
+		// and stops at start on a number (cmd/elitea-main/agent_identity_entra.go).
+		// The upgrade translates the keys and keeps the other entries. The same
+		// block in the file named by ELITEA_ENTRA_AGENT_ID_CONFIG_FILE is not a
+		// variable: the job cannot overlay it, and the server's refusal names the
+		// key to change.
+		{Key: "entra_sponsor_groups", Kind: KindProject, Form: FormSponsorGroups, Names: []string{"ELITEA_ENTRA_AGENT_ID_SPONSOR_GROUPS"}, ServedByGUID: true},
 	}
 }
 

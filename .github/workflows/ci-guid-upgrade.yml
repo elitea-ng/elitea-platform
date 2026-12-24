@@ -206,10 +206,15 @@ jobs:
             *.platform=linux/amd64
             elitea-main.target=e2e
             elitea-main.tags=ghcr.io/elitea-ng/elitea-main:kind-guid
+            elitea-main.cache-to=
             elitea-subapp-host.tags=ghcr.io/elitea-ng/elitea-subapp-host:kind-guid
+            elitea-subapp-host.cache-to=
             elitea-deepwiki-engine-native.tags=ghcr.io/elitea-ng/elitea-deepwiki-engine-native:kind-guid
+            elitea-deepwiki-engine-native.cache-to=
             elitea-inventory-engine.tags=ghcr.io/elitea-ng/elitea-inventory-engine:kind-guid
+            elitea-inventory-engine.cache-to=
             elitea-vector.tags=ghcr.io/elitea-ng/elitea-vector:kind-guid
+            elitea-vector.cache-to=
 
       - uses: actions/setup-node@v7
         with:
