@@ -548,7 +548,7 @@ if pb:
             for n, l in pods.items():
                 if all(l.get(k) == v for k, v in (ps.get("matchLabels") or {}).items()) and (names is None or l.get("app.kubernetes.io/name") in names):
                     admitted.add(n)
-        for n in (MAIN, SCHED, GW, "Job/elitea-main-migrate"):
+        for n in (MAIN, SCHED, GW, "Job/elitea-main-upgrade"):
             if n in pods:
                 check(n in admitted, f"pgbouncer: {n} reads the database Secret but is not admitted")
         for n in (WEB, "Deployment/elitea-otel-collector", VEC, QDRANT, "StatefulSet/elitea-nats", PGB):

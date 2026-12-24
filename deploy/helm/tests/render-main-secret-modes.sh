@@ -76,8 +76,8 @@ def pod(kind, name):
 
 pods = {
     "Deployment elitea-main": pod("Deployment", "elitea-main"),
-    "Job elitea-main-migrate": pod("Job", "elitea-main-migrate"),
-    "Job elitea-main-agentstate-migrate": pod("Job", "elitea-main-agentstate-migrate"),
+    "Job elitea-main-upgrade": pod("Job", "elitea-main-upgrade"),
+    "Job elitea-main-upgrade-open": pod("Job", "elitea-main-upgrade-open"),
 }
 for name, spec in pods.items():
     if spec is None:
@@ -144,7 +144,7 @@ if render "$WORK/defaults.yaml" "${ALL[@]}"; then
   if grep -q "^kind: Job" "$WORK/defaults.yaml" && python3 - "$WORK/defaults.yaml" <<'PY'
 import sys, yaml
 names = [d["metadata"]["name"] for d in yaml.safe_load_all(open(sys.argv[1])) if d and d.get("kind") == "Job"]
-sys.exit(0 if "elitea-main-migrate" in names else 1)
+sys.exit(0 if "elitea-main-upgrade" in names else 1)
 PY
   then pass "the main migrate Job is rendered and checked"
   else fail "the main migrate Job is not rendered"; fi

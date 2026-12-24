@@ -875,6 +875,15 @@ if [ -z "$(yq eval-all 'select(.kind == "Job") | select(.metadata.name | test("a
 else
   fail "a default install renders an agentstate migration Job without an agentstate credential"
 fi
+# The agent-state history is applied by the upgrade Job (ADR-0068 Amendment 2);
+# a Job of its own no longer exists, and without the credential the upgrade
+# Job carries none of it.
+if [ -z "$(yq eval-all 'select(.kind == "Job") | select(.metadata.name == "elitea-main-upgrade") | .spec.template.spec.containers[0].env[] | select(.name == "AGENTSTATE_DATABASE_URL") | .name' "$WORK/default.yaml")" ] \
+  && ! grep -q "agentstate" <<<"$(yq eval-all 'select(.kind == "Job") | select(.metadata.name == "elitea-main-upgrade") | .spec.template.spec.containers[0].env[] | select(.name == "ELITEA_UPGRADE_COMPONENTS") | .value' "$WORK/default.yaml")"; then
+  pass "a default install's upgrade Job carries no agent-state credential"
+else
+  fail "a default install's upgrade Job carries an agent-state credential or component"
+fi
 
 cat >"$WORK/agentstate-migration.yaml" <<'YAML'
 agentStateMigrations:
@@ -886,11 +895,16 @@ YAML
 helm template --api-versions cert-manager.io/v1 ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$CHART" \
   -f "$CHART/values-standalone.yaml" \
   -f "$WORK/agentstate-migration.yaml" >"$WORK/agentstate-migration-render.yaml"
-agentstate_job='select(.kind == "Job") | select(.metadata.name | test("agentstate-migrate$"))'
-if [ "$(yq eval-all "$agentstate_job | .spec.template.spec.containers[0].args[0]" "$WORK/agentstate-migration-render.yaml")" = "-agentstate" ]; then
-  pass "the agentstate migration Job selects the independent native history"
+agentstate_job='select(.kind == "Job") | select(.metadata.name == "elitea-main-upgrade")'
+if [ -z "$(yq eval-all 'select(.kind == "Job") | select(.metadata.name | test("agentstate-migrate$")) | .metadata.name' "$WORK/agentstate-migration-render.yaml")" ]; then
+  pass "no Job of its own migrates the agent-state history any more"
 else
-  fail "the agentstate migration Job does not run /elitea-migrate -agentstate"
+  fail "a Job of its own still migrates the agent-state history"
+fi
+if yq eval-all "$agentstate_job | .spec.template.spec.containers[0].env[] | select(.name == \"ELITEA_UPGRADE_COMPONENTS\") | .value" "$WORK/agentstate-migration-render.yaml" | grep -q "agentstate"; then
+  pass "the upgrade Job names the agent-state history as a component"
+else
+  fail "the upgrade Job does not name the agent-state history as a component"
 fi
 if [ "$(yq eval-all "$agentstate_job | .spec.template.spec.containers[0].env[] | select(.name == \"AGENTSTATE_DATABASE_URL\") | .valueFrom.secretKeyRef.name" "$WORK/agentstate-migration-render.yaml")" = "elitea-agentstate-database" ]; then
   pass "the agentstate migration Job reads its separate database Secret"
