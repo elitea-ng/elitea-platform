@@ -815,7 +815,8 @@ seed_llm_main() {
     # and fail the second — a tenant-isolation fault, not a routing one.
     # deploy/scripts/embedding-path-check.sh asserts both directions.
     PUBLIC_PAIR=""
-    if [ "$TARGET" = "1" ]; then
+    # The public project of this stack is the default project of the install.
+    if [ "$TARGET" = "$(stack_service_psql -U elitea -d elitea -tAc "$(test_default_project_query)" </dev/null | tr -d '[:space:]')" ]; then
       PUBLIC_PAIR="--public-embedding-pair"
     fi
 
