@@ -82,7 +82,7 @@ func (c PlatformGrantClaims) Validate() error {
 		if c.RequestDigest != c.PreparedFingerprint {
 			return ErrRejected
 		}
-	} else if !c.CompiledExecute.MatchesRequest(c.TenantID, c.ProjectID.Int64(), c.RequestDigest, c.PreparedFingerprint) {
+	} else if !c.CompiledExecute.MatchesRequest(c.TenantID, c.ProjectID, c.RequestDigest, c.PreparedFingerprint) {
 		return ErrRejected
 	}
 	switch c.Operation {

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentidentity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/mandate"
@@ -123,7 +124,7 @@ func (m *memoryMandates) TransitionMandate(ctx context.Context, id string, apply
 
 type externalStates map[string]agentidentity.ExternalIdentityState
 
-func (e externalStates) ExternalIdentityState(_ context.Context, _ int64, id string) (agentidentity.ExternalIdentityState, error) {
+func (e externalStates) ExternalIdentityState(_ context.Context, _ objectids.ProjectID, id string) (agentidentity.ExternalIdentityState, error) {
 	state, ok := e[id]
 	if !ok {
 		return "", errors.New("unknown")
@@ -194,9 +195,11 @@ func newFixture(t *testing.T) *fixture {
 	return f
 }
 
+func tenant(n uint64) objectids.ProjectID { return objectids.ProjectIDFromTestNumber(n) }
+
 func proposal(external string) agentidentity.Proposal {
 	return agentidentity.Proposal{
-		TenantProjectID: 7, ApplicationID: 1, ApplicationVersionID: 2, DefinitionDigest: [32]byte{9},
+		TenantProjectID: tenant(7), ApplicationID: objectids.ApplicationIDFromTestNumber(1), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(2), DefinitionDigest: [32]byte{9},
 		Mode: agentidentity.IdentityModeDedicatedAgent, ExternalAgentIdentityID: external,
 	}
 }
@@ -290,11 +293,11 @@ func TestMandateIssueAndApprovalFollowTheBinding(t *testing.T) {
 		t.Fatal(err)
 	}
 	req := mandate.Request{
-		TenantProjectID: 7, Kind: mandate.KindAutonomous, AgentBindingID: b.ID,
+		TenantProjectID: tenant(7), Kind: mandate.KindAutonomous, AgentBindingID: b.ID,
 		OperationScopes: []string{"github.issues.read"}, ExpiresAt: f.now.Add(2 * time.Hour),
 	}
 	other := req
-	other.TenantProjectID = 8
+	other.TenantProjectID = tenant(8)
 	if _, err := f.service.IssueMandate(ctx, other, "100"); !errors.Is(err, mandate.ErrBindingNotUsable) {
 		t.Fatalf("mandate for another tenant's binding: %v", err)
 	}
@@ -347,18 +350,18 @@ func TestIssueMandateRefusesADelegationOfAnotherTenantOrBinding(t *testing.T) {
 		revoked     = "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0d04"
 		missing     = "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0d05"
 	)
-	live := func(id string, tenant int64, binding string, state mandate.State) mandate.Delegation {
+	live := func(id string, tenant objectids.ProjectID, binding string, state mandate.State) mandate.Delegation {
 		return mandate.Delegation{ID: id, TenantProjectID: tenant, AgentBindingID: binding, State: state, ExpiresAt: f.now.Add(time.Hour)}
 	}
-	f.mandates.delegations[sameScope] = live(sameScope, 7, b.ID, mandate.StateActive)
-	f.mandates.delegations[otherTenant] = live(otherTenant, 8, b.ID, mandate.StateActive)
-	f.mandates.delegations[otherBind] = live(otherBind, 7, "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0fff", mandate.StateActive)
-	f.mandates.delegations[revoked] = live(revoked, 7, b.ID, mandate.StateRevoked)
+	f.mandates.delegations[sameScope] = live(sameScope, tenant(7), b.ID, mandate.StateActive)
+	f.mandates.delegations[otherTenant] = live(otherTenant, tenant(8), b.ID, mandate.StateActive)
+	f.mandates.delegations[otherBind] = live(otherBind, tenant(7), "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0fff", mandate.StateActive)
+	f.mandates.delegations[revoked] = live(revoked, tenant(7), b.ID, mandate.StateRevoked)
 
 	subject := int64(5)
 	request := func(delegation string) mandate.Request {
 		return mandate.Request{
-			TenantProjectID: 7, Kind: mandate.KindDelegatedBackground, AgentBindingID: b.ID,
+			TenantProjectID: tenant(7), Kind: mandate.KindDelegatedBackground, AgentBindingID: b.ID,
 			SubjectUserID: &subject, DelegationID: &delegation,
 			OperationScopes: []string{"github.issues.read"}, ExpiresAt: f.now.Add(time.Hour),
 		}
@@ -390,7 +393,7 @@ func TestMandateApprovalReadsTheBindingTheStoreLocked(t *testing.T) {
 		t.Fatal(err)
 	}
 	m, err := f.service.IssueMandate(ctx, mandate.Request{
-		TenantProjectID: 7, Kind: mandate.KindAutonomous, AgentBindingID: b.ID,
+		TenantProjectID: tenant(7), Kind: mandate.KindAutonomous, AgentBindingID: b.ID,
 		OperationScopes: []string{"a"}, ExpiresAt: f.now.Add(time.Hour),
 	}, "100")
 	if err != nil {

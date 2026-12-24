@@ -26,7 +26,7 @@ var ErrBadProject = errors.New("analytics: invalid project id")
 
 // BadProjectError names the offending value.
 func BadProjectError(raw string) error {
-	return fmt.Errorf("%w: %q is not a positive integer", ErrBadProject, raw)
+	return fmt.Errorf("%w: %q is not a project GUID", ErrBadProject, raw)
 }
 
 // NoSourceError names the figure and why it cannot be sourced. The reason is

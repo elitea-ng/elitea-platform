@@ -63,7 +63,7 @@ func TestRuntimePresetsIgnoreLegacyNumbersAndPreserveLayerPrecedence(t *testing.
 }
 
 func TestRuntimePresetUpdatesAndSummarySelection(t *testing.T) {
-	strategy := contextsettings.Resolve([]byte(`{"max_context_tokens":64000,"summary_llm_settings":{"model_name":"summary","model_project_id":7,"max_tokens":4000}}`), contextsettings.UserDefaults{})
+	strategy := contextsettings.Resolve([]byte(`{"max_context_tokens":64000,"summary_llm_settings":{"model_name":"summary","model_project_id":"00000000-0000-0000-0000-000000000007","max_tokens":4000}}`), contextsettings.UserDefaults{})
 	for _, body := range []string{`{"budget_mode":"full"}`, `{"preserve_recent_messages":9}`, `{"budget_mode":"balanced"}`} {
 		update, err := contextsettings.DecodeStrategyUpdate([]byte(body))
 		if err != nil {
@@ -112,10 +112,10 @@ func TestPresetStatusDoesNotInventUsableModelCapacity(t *testing.T) {
 }
 
 func TestDefaultSummaryUsesTaskModelWhenNoModelIsSelected(t *testing.T) {
-	empty, owner, output := "", 2, 4096
+	empty, owner, output := "", objectids.ProjectIDFromTestNumber(2), 4096
 	strategy := contextsettings.Resolve(nil, contextsettings.UserDefaults{
 		Summarization: &contextsettings.Summarization{
-			SummaryModelName: &empty, SummaryModelProjectID: new(objectids.ProjectIDFromInt64(int64(owner))), TargetSummaryTokens: &output,
+			SummaryModelName: &empty, SummaryModelProjectID: &owner, TargetSummaryTokens: &output,
 		},
 	})
 	_, selection, err := strategy.Runtime()

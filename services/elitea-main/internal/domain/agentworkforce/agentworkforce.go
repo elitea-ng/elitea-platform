@@ -235,7 +235,7 @@ func (e *RetiredError) Code() string {
 }
 
 func (e *RetiredError) Error() string {
-	return fmt.Sprintf("%s: agent %d", e.Code(), e.ApplicationID)
+	return fmt.Sprintf("%s: agent %s", e.Code(), e.ApplicationID)
 }
 
 // Message is the caller-safe sentence.

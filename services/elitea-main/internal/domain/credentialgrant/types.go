@@ -285,11 +285,11 @@ func validScopes(name string, scopes []string, required bool, check func(string)
 
 // Validate checks the shape of a proposal against now.
 func (p Proposal) Validate(now time.Time) error {
-	if p.TenantProjectID <= 0 {
-		return fmt.Errorf("%w: tenant_project_id must be positive", ErrInvalidGrant)
+	if !p.TenantProjectID.Valid() {
+		return fmt.Errorf("%w: tenant_project_id must be a GUID", ErrInvalidGrant)
 	}
-	if p.ToolkitID <= 0 {
-		return fmt.Errorf("%w: toolkit_id must be positive", ErrInvalidGrant)
+	if !p.ToolkitID.Valid() {
+		return fmt.Errorf("%w: toolkit_id must be a GUID", ErrInvalidGrant)
 	}
 	for name, value := range map[string]string{
 		"agent_binding_id":        p.AgentBindingID,
