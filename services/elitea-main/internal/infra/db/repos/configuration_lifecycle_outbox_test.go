@@ -228,9 +228,9 @@ func TestCurrentConfigurationLifecycleSQLContainsOrderingAndLeaseFences(t *testi
 		"candidate.lease_expires_at <= authority_clock.observed_at",
 		"attempt_count = outbox.attempt_count + 1",
 		"outbox.state = 'PROCESSING'",
-		"outbox.lease_owner = sqlc.arg('lease_token')::text",
+		"outbox.lease_owner = sqlc.arg(lease_token)::text",
 		"outbox.lease_expires_at > authority_clock.observed_at",
-		"sqlc.arg('retry_delay_millis')::bigint * interval '1 millisecond'",
+		"sqlc.arg(retry_delay_millis)::bigint * interval '1 millisecond'",
 	}
 	for _, fragment := range fragments {
 		if !strings.Contains(source, fragment) {

@@ -149,13 +149,13 @@ func TestConversationArchiveIsSharedByTheProjectAndNamesTheArchiver(t *testing.T
 		t.Fatalf("archive answered %d %q, want 200 {\"ok\":true}", code, body)
 	}
 
-	// No user table carries names yet: the row still names the archiver,
-	// with an empty name.
+	// The membership fixture's users carry the name "Pin user": the row names
+	// the archiver with it.
 	only := mustArchiveList(t, pool, "8", url.Values{"archived": {"only"}})
 	if row := pinSyncRow(only, public); row == nil {
 		t.Fatalf("user 8's archived list = %+v, want the public row", only.Rows)
-	} else if id, name := archivedBy(t, row); id != 7 || name != "" {
-		t.Fatalf("archived_by = (%d, %q), want (7, \"\") without a name source", id, name)
+	} else if id, name := archivedBy(t, row); id != 7 || name != "Pin user" {
+		t.Fatalf("archived_by = (%d, %q), want (7, \"Pin user\")", id, name)
 	}
 	if _, err := pool.Exec(context.Background(), `ALTER TABLE public.auth_core__user ADD COLUMN IF NOT EXISTS name text;
 		INSERT INTO public.auth_core__user (id, name) VALUES (7, 'Alice'), (8, 'Bob'), (9, 'Carol')

@@ -29,7 +29,7 @@ import { unwrapBody } from '@/shared/api/unwrap';
 import { applyChoice, bindingsOf, choicesOf, unboundRequirements, type BindingChoices } from '../hire/hireModel';
 import { invalidateMarketplace } from '../invalidate';
 import { type AgentId } from '@elitea/client-core/ids';
-import { listingNumber } from '../listingNumber';
+import { listingVersionGuid } from '../listingNumber';
 
 export interface UpgradeFlowInput {
   readonly open: boolean;
@@ -72,8 +72,8 @@ function useOfferedVersions(input: UpgradeFlowInput) {
 
 function useUpgradePlan(input: UpgradeFlowInput, versionId: string) {
   const { open, projectId, applicationId } = input;
-  // A listing version keeps its whole-number id.
-  const version = listingNumber(versionId);
+  // A listing version is a GUID.
+  const version = listingVersionGuid(versionId);
   return useQuery({
     queryKey: ['marketplace', 'upgrade-plan', projectId, applicationId, versionId],
     enabled: open && projectId !== undefined && version !== undefined,

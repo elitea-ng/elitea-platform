@@ -534,7 +534,7 @@ func TestMarkConversationReadRoute(t *testing.T) {
 		t.Fatalf("read frames = %v, want one per accepted read", spy.reads)
 	}
 	for _, read := range spy.reads {
-		if !strings.HasPrefix(read, "1/8/"+c.id.String()+"@") {
+		if !strings.HasPrefix(read, pn(1).String()+"/8/"+c.id.String()+"@") {
 			t.Fatalf("read frame %q, want project 1, reader 8", read)
 		}
 	}

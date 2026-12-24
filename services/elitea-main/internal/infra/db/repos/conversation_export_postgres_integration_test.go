@@ -202,9 +202,9 @@ func TestConversationExportJSONCarriesTheWholeTranscript(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &document); err != nil {
 		t.Fatalf("decode the export document: %v\n%s", err, response.Body.String())
 	}
-	if document.Name != "autotest_export_json" || document.ID != id || document.ProjectID != "1" {
-		t.Errorf("the document names conversation %q/%q in project %q, want %q/%q in 1",
-			document.ID, document.Name, document.ProjectID, id, "autotest_export_json")
+	if document.Name != "autotest_export_json" || document.ID != id || document.ProjectID != pn(1).String() {
+		t.Errorf("the document names conversation %q/%q in project %q, want %q/%q in %s",
+			document.ID, document.Name, document.ProjectID, id, "autotest_export_json", pn(1))
 	}
 	if document.MessageCount != 3 || len(document.Messages) != 3 {
 		t.Fatalf("message_count=%d with %d messages, want 3 and 3", document.MessageCount, len(document.Messages))

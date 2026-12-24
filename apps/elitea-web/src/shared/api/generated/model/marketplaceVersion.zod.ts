@@ -45,7 +45,7 @@ import { MarketplaceRequirements } from "./marketplaceRequirements.zod";
 
 export const MarketplaceVersion = zod
   .object({
-    id: zod.string(),
+    id: zod.uuid(),
     name: zod.string(),
     state: zod
       .string()

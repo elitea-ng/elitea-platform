@@ -52,8 +52,8 @@ VALUES (gen_random_uuid(), 'user', '{"id": 1}'::jsonb) RETURNING id`).Scan(&part
 	}
 	if err := pool.QueryRow(ctx, `
 INSERT INTO `+schemaName+`.chat_message_group
-    (uuid, author_participant_id, conversation_id, meta, is_streaming)
-VALUES (gen_random_uuid(), $1, $2, '{}'::jsonb, false) RETURNING id`,
+    (uuid, author_participant_id, conversation_id, meta, is_streaming, created_at)
+VALUES (gen_random_uuid(), $1, $2, '{}'::jsonb, false, now() AT TIME ZONE 'UTC') RETURNING id`,
 		participantID, conversationID).Scan(&groupID); err != nil {
 		t.Fatalf("insert message group into %s: %v", schemaName, err)
 	}
@@ -92,8 +92,8 @@ VALUES (gen_random_uuid(), 'user', '{"id": 1}'::jsonb) RETURNING id`).Scan(&part
 	}
 	if err := pool.QueryRow(ctx, `
 INSERT INTO `+schemaName+`.chat_message_group
-    (uuid, author_participant_id, conversation_id, meta, is_streaming)
-VALUES (gen_random_uuid(), $1, $2, '{}'::jsonb, false) RETURNING id`,
+    (uuid, author_participant_id, conversation_id, meta, is_streaming, created_at)
+VALUES (gen_random_uuid(), $1, $2, '{}'::jsonb, false, now() AT TIME ZONE 'UTC') RETURNING id`,
 		participantID, conversationID).Scan(&groupID); err != nil {
 		t.Fatalf("insert message group: %v", err)
 	}

@@ -592,8 +592,8 @@ func testValidationFrame(t *testing.T) outputapp.ConfigurationValidationFrame {
 	frame := outputapp.ConfigurationValidationFrame{
 		StreamID:            "execution-1:1",
 		TenantID:            "tenant-1",
-		ResourceProjectID:   "42",
-		ProjectionProjectID: "42",
+		ResourceProjectID:   g7Project(42).String(),
+		ProjectionProjectID: g7Project(42).String(),
 		WorkloadSessionID:   "session-1",
 		ProducerID:          "producer-1",
 		EventID:             "command-1:1",

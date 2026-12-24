@@ -607,7 +607,9 @@ const WorkforceReportLabel = "Workforce report from a hiring project"
 
 // RatingBucket is the rating distribution and the report count of one version.
 type RatingBucket struct {
-	VersionID   string   `json:"version_id"`
+	// VersionID is the listing version of the bucket; null on the overall
+	// bucket, which sums every version.
+	VersionID   *string  `json:"version_id"`
 	VersionName string   `json:"version_name"`
 	RatingAvg   *float64 `json:"rating_avg"`
 	RatingCount int      `json:"rating_count"`
@@ -771,7 +773,7 @@ ORDER BY v.published_at DESC, v.version_id DESC`, listingID)
 	}
 	defer rows.Close()
 	buckets := []RatingBucket{}
-	overall := RatingBucket{VersionID: "0"}
+	overall := RatingBucket{}
 	for rows.Next() {
 		var bucket RatingBucket
 		var id objectids.ObjectID
@@ -779,7 +781,8 @@ ORDER BY v.published_at DESC, v.version_id DESC`, listingID)
 			&bucket.Distribution[3], &bucket.Distribution[4], &bucket.ReportCount); err != nil {
 			return nil, RatingBucket{}, err
 		}
-		bucket.VersionID = id.String()
+		versionText := id.String()
+		bucket.VersionID = &versionText
 		bucket.finish()
 		for i, n := range bucket.Distribution {
 			overall.Distribution[i] += n

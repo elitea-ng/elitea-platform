@@ -30,7 +30,8 @@
     "shared_id": "agent",
     "shared_owner_id": "project",
     "parent_entity_id": "entity",
-    "entity_meta_id": "entity"
+    "entity_meta_id": "entity",
+    "listing_version_id": "version"
   },
   "patterns": [
     {
@@ -99,7 +100,6 @@
       "release_id",
       "certified_release_id",
       "listing_id",
-      "listing_version_id",
       "config_id",
       "configuration_id",
       "folder_id",
@@ -222,11 +222,11 @@
     "MarketplaceFeedbackItem": "stay",
     "MarketplaceFeedbackSaved": "stay",
     "MarketplaceListingSummary": "stay",
-    "MarketplacePlanVersion": "stay",
+    "MarketplacePlanVersion": "version",
     "MarketplacePublisher": "stay",
-    "MarketplaceReviewVersion": "stay",
-    "MarketplaceVersion": "stay",
-    "MarketplaceVersionRef": "stay",
+    "MarketplaceReviewVersion": "version",
+    "MarketplaceVersion": "version",
+    "MarketplaceVersionRef": "version",
     "MemoryEntry": "stay",
     "MessageTraceStep": "stay",
     "MicrosoftApp": "stay",
@@ -307,18 +307,6 @@
       "pointer": "^#/paths/~1admin~1",
       "decision": "stay",
       "why": "an item of the administration console"
-    },
-    {
-      "name": "version_id",
-      "pointer": "^#/components/schemas/Marketplace(?!HireResult|TeamHireMemberResult|UpstreamResult)[A-Za-z]*/",
-      "decision": "stay",
-      "why": "a listing version is the listing's own object"
-    },
-    {
-      "name": "version_id",
-      "pointer": "^#/paths/~1elitea_core~1marketplace_",
-      "decision": "stay",
-      "why": "a listing version"
     },
     {
       "name": "agent_id",
@@ -698,6 +686,16 @@
       "why": "run caps description",
       "from": "        application_id 0 answers the tier of a new agent (low), the tier an\n        imported agent is checked against. Requires",
       "to": "        An agent not saved yet has no id: getNewAgentRunCaps answers the tier\n        of a new agent (low), the tier an imported agent is checked against.\n        Requires"
+    },
+    {
+      "why": "the id of an option is a GUID for an agent, pipeline, skill or toolkit and the number of a configuration row for a credential (the rows are the row JSON of each table)",
+      "from": "    SearchOption:\n      type: object\n      required: [id, name]\n      properties:\n        id: { type: integer }\n",
+      "to": "    SearchOption:\n      type: object\n      required: [id, name]\n      properties:\n        id:\n          oneOf:\n            - { type: string, format: uuid }\n            - { type: integer, format: int64 }\n          description: The GUID of an agent, pipeline, skill or toolkit; the number of a credential (a configuration row).\n"
+    },
+    {
+      "why": "the overall bucket sums every version and has no version: its version_id is null (a GUID field has no 0)",
+      "from": "        version_id: { type: string, format: uuid, description: '`0` for every version together.' }\n",
+      "to": "        version_id: { type: string, format: uuid, nullable: true, description: 'The listing version of the bucket; null on the overall bucket, which sums every version.' }\n"
     }
   ]
 }

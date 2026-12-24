@@ -59,7 +59,7 @@ func recordView(t *testing.T, repo *ConversationsRepo, answer string, view agent
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, tq(`SET LOCAL search_path TO p_1, public`)); err != nil {
+	if _, err := tx.Exec(ctx, `SET LOCAL search_path TO p_00000000000000000000000000000001, public`); err != nil {
 		t.Fatal(err)
 	}
 	if err := recordContextView(ctx, tx, answer, &view); err != nil {

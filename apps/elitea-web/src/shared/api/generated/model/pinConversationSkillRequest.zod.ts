@@ -46,7 +46,7 @@ export const PinConversationSkillRequest = zod
   .object({
     skill_id: zod.uuid().optional(),
     listing_id: zod.int().min(1).optional(),
-    listing_version_id: zod.int().min(1).optional(),
+    listing_version_id: zod.uuid().optional(),
   })
   .describe(
     "The body of pinConversationSkill: either `skill_id` alone, or `listing_id` with `listing_version_id`. Any other key, or both forms, answers 400.\n",

@@ -209,7 +209,7 @@ func admitPostgresToolkitReadIn(ctx context.Context, t *testing.T, pool *pgxpool
 		IdempotencyKey: "toolkit-read-" + suffix,
 		Frozen: toolkitexecutionapp.FrozenCurrentReadTool{
 			ToolkitType: "openapi", ToolkitName: "echo", ToolName: "echo_marker",
-			ToolkitJSON:    []byte(`{"id":20,"type":"openapi","toolkit_name":"echo","settings":{"selected_tools":["echo_marker"]}}`),
+			ToolkitJSON:    []byte(`{"id":"00000000-0000-0000-0000-000000000020","type":"openapi","toolkit_name":"echo","settings":{"selected_tools":["echo_marker"]}}`),
 			ArgumentsJSON:  []byte(`{"marker":"trace"}`),
 			GuardrailsJSON: []byte(`{"blocked_toolkits":[],"blocked_tools":{},"sensitive_tools":{},"sensitive_action_company_name":"","sensitive_action_message_template":""}`),
 		},

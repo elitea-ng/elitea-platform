@@ -266,19 +266,19 @@ func TestCurrentConfigurationLifecycleEffectsSQLHasBoundsFencesAndAtomicGate(t *
 	}
 	source := string(sourceBytes)
 	fragments := []string{
-		"AND id = sqlc.arg('configuration_id')::integer",
-		"AND uuid = sqlc.arg('configuration_uuid')::text::uuid",
+		"AND id = sqlc.arg(configuration_id)::integer",
+		"AND uuid = sqlc.arg(configuration_uuid)::text::uuid",
 		"ORDER BY toolkit.id",
-		"LIMIT sqlc.arg('limit_rows')::integer",
+		"LIMIT sqlc.arg(limit_rows)::integer",
 		"octet_length(settings::text)",
 		"ELSE NULL::jsonb",
 		"md5(settings::text)",
-		"AND md5(settings::text) = sqlc.arg('expected_version')::text",
+		"AND md5(settings::text) = sqlc.arg(expected_version)::text",
 		"project.create_success IS TRUE",
 		"project.suspended IS FALSE",
-		"LIMIT sqlc.arg('scan_limit')::integer",
+		"LIMIT sqlc.arg(scan_limit)::integer",
 		"FOR UPDATE",
-		"count(*) FROM matched) <= sqlc.arg('max_rows')::integer",
+		"count(*) FROM matched) <= sqlc.arg(max_rows)::integer",
 		"version.llm_settings::jsonb || jsonb_build_object",
 	}
 	for _, fragment := range fragments {

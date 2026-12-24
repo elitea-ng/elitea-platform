@@ -40,7 +40,7 @@ func ensureApplicationVersionPublicationColumns(t *testing.T, repo *Conversation
 func seedApplicationVersion(t *testing.T, repo *ConversationsRepo, name, status, meta string) string {
 	t.Helper()
 	agent := dbtest.On(repo.pool).SeedAgent(t, objectids.ProjectIDFromTestNumber(1), dbtest.AgentSeed{
-		Name: "withdrawn fixture", VersionName: name, Status: status,
+		ID: objectids.ApplicationIDFromTestNumber(4242), Name: "withdrawn fixture", VersionName: name, Status: status,
 	})
 	if _, err := repo.pool.Exec(context.Background(),
 		`UPDATE p_00000000000000000000000000000001.application_versions SET meta = $2::jsonb WHERE id = $1::uuid`, agent.VersionID, meta); err != nil {

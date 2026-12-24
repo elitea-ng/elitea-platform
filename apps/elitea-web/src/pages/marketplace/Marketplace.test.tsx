@@ -232,7 +232,7 @@ describe('Marketplace', () => {
       http.get('/api/v2/elitea_core/marketplace_listings/prompt_lib/:projectId', () =>
         HttpResponse.json({
           rows: [
-            row('9', 'PR Reviewer', { kind: 'skill', entity_id: '00000501-0000-4000-8001-000000000000', current_version: { id: '311', name: 'v1', published_at: '2026-10-30T09:00:00Z' } }),
+            row('9', 'PR Reviewer', { kind: 'skill', entity_id: '00000501-0000-4000-8001-000000000000', current_version: { id: '00000311-0000-4000-8001-000000000000', name: 'v1', published_at: '2026-10-30T09:00:00Z' } }),
             row('2', 'Support Bot'),
           ],
           total: 2,
@@ -265,7 +265,7 @@ describe('Marketplace', () => {
 
     await waitFor(() => expect(calls).toHaveLength(2));
     expect(calls[0]?.body).toMatchObject({ participants: [{ entity_name: 'dummy', entity_settings: { llm_settings: { model_name: 'gpt-main' } } }], meta: { origin: 'skill_try' } });
-    expect(calls[1]).toEqual({ url: 'pin:00000055-0000-4000-8001-000000000000', body: { listing_id: 9, listing_version_id: 311 } });
+    expect(calls[1]).toEqual({ url: 'pin:00000055-0000-4000-8001-000000000000', body: { listing_id: 9, listing_version_id: '00000311-0000-4000-8001-000000000000' } });
     expect(await screen.findByTestId('chat-page')).toBeInTheDocument();
   });
 

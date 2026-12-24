@@ -235,7 +235,7 @@ WHERE m.conversation_id = $1`, conversationID)
 		}
 		got[id] = name
 	}
-	if got["3363"] != "ado-board-tools" || got["3364"] != "sent-name" {
+	if got["00000000-0000-0000-0000-000000003363"] != "ado-board-tools" || got["00000000-0000-0000-0000-000000003364"] != "sent-name" {
 		t.Fatalf("participant names = %v, want 3363 filled from the toolkit and 3364 keeping the sent name", got)
 	}
 }
@@ -258,7 +258,7 @@ func TestAddParticipantBackfillsANamelessToolkitParticipant(t *testing.T) {
 		t.Fatal(err)
 	}
 	var name string
-	if err := pool.QueryRow(ctx, `SELECT meta->>'name' FROM p_00000000000000000000000000000001.chat_participants WHERE entity_meta->>'id' = '3365'`).Scan(&name); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT meta->>'name' FROM p_00000000000000000000000000000001.chat_participants WHERE entity_meta->>'id' = '00000000-0000-0000-0000-000000003365'`).Scan(&name); err != nil {
 		t.Fatal(err)
 	}
 	if name != "late-name" {

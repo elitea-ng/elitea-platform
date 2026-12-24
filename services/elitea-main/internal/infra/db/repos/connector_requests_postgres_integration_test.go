@@ -135,7 +135,7 @@ func agentCommand(t *testing.T, tools []map[string]any, governed bool) (*runtime
 		t.Fatal(err)
 	}
 	command := &runtimev1.WorkerCommandV1{
-		ResourceProjectId: "1",
+		ResourceProjectId: auditedProject.String(),
 		InputBundleRef:    &runtimev1.ExecutionInputBundleReferenceV1{InputBundleId: "bundle-1"},
 		CapabilityCommand: &runtimev1.WorkerCommandV1_AgentExecution{
 			AgentExecution: &runtimev1.AgentExecutionCommandV1{RequestEntryId: "request"},
@@ -166,7 +166,7 @@ func rawToolCallCommand(t *testing.T, document map[string]any, tool string) (*ru
 		t.Fatal(err)
 	}
 	return &runtimev1.WorkerCommandV1{
-		ResourceProjectId: "1",
+		ResourceProjectId: auditedProject.String(),
 		InputBundleRef:    &runtimev1.ExecutionInputBundleReferenceV1{InputBundleId: "bundle-1"},
 		CapabilityCommand: &runtimev1.WorkerCommandV1_ToolkitCallTool{
 			ToolkitCallTool: &runtimev1.ToolkitCallToolCommandV1{ToolkitType: "mcp", SettingsEntryId: "settings", ToolName: tool},
@@ -542,7 +542,7 @@ func TestConnectorCatalogue_ArchitectureAttestationGatesApproval(t *testing.T) {
 	var attestationID int64
 	if err := pool.QueryRow(t.Context(), `
 INSERT INTO elitea_lifecycle.attestations (tenant_project_id, kind, subject_type, subject_id, attester, recorded_by)
-VALUES (1, 'architecture', 'connector', $1, 'arch board', 12) RETURNING id`, fmt.Sprint(request.ID)).Scan(&attestationID); err != nil {
+VALUES ($2::uuid, 'architecture', 'connector', $1, 'arch board', 12) RETURNING id`, fmt.Sprint(request.ID), auditedProject).Scan(&attestationID); err != nil {
 		t.Fatalf("record the attestation: %v", err)
 	}
 	outcome, err := store.Approve(t.Context(), request.ID, connectorApprover, "")

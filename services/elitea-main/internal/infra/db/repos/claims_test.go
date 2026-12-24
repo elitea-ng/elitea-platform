@@ -246,7 +246,7 @@ func TestPublishedBeforeDeadlineClaimedAfterDeadlineRetiresWithoutAuthority(t *t
 				"command-1", "RUNNING", "DISPATCHED", "NOT_STARTED", "", "outbox-1", true,
 				digest[:], digest[:], false, "", true, false, objectids.ProjectIDFromTestNumber(1), false,
 			}},
-			{values: []any{int64(1), "", ""}},
+			{values: []any{objectids.ProjectIDFromTestNumber(1), "", ""}},
 		},
 	}}
 	generated := false
@@ -478,7 +478,7 @@ func TestNeverStartedCancellationFinalizesWithoutLease(t *testing.T) {
 			store := &scriptedStore{scriptedExecutor: &scriptedExecutor{
 				rowResults: []scriptedRow{
 					claimExecutionRow("CANCELLED", state, true, publishedDigest[:], publishedDigest[:], false),
-					{values: []any{int64(1), "", ""}},
+					{values: []any{objectids.ProjectIDFromTestNumber(1), "", ""}},
 				},
 			}}
 			repository, err := newClaimsRepository(

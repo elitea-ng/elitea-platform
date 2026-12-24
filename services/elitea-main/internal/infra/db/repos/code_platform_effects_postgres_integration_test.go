@@ -143,7 +143,7 @@ func (w *effectsWorld) toolkitChild(effect, child, childState string, project ob
 	w.t.Helper()
 	w.job(child, project, childState)
 	w.exec(`INSERT INTO elitea_runtime.code_platform_toolkit_children (effect_id, child_execution_id, child_generation, toolkit_id, toolkit_revision, arguments_sha256)
-VALUES ($1, $2, 1, 5, $3, sha256('a'::bytea))`, effect, child, effectsHex("5"))
+VALUES ($1, $2, 1, '00000000-0000-0000-0000-000000000005'::uuid, $3, sha256('a'::bytea))`, effect, child, effectsHex("5"))
 }
 
 func (w *effectsWorld) read(execution string, generation uint64, dispatch, fingerprint string) (bool, error) {

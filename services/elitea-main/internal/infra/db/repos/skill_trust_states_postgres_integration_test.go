@@ -7,7 +7,6 @@ package repos
 import (
 	"context"
 	"fmt"
-	"strconv"
 	"testing"
 	"time"
 
@@ -49,11 +48,11 @@ func TestSkillListRowsAndReadsCarryTheTrustState(t *testing.T) {
 	}
 
 	want := map[string]skills.SkillTrust{
-		"1100": {Foreign: true, State: "untrusted"},
-		"1101": {Foreign: true, State: "trusted"},
-		"1102": {Foreign: false, State: "not_required"},
-		"1103": {Foreign: true, State: "untrusted"},
-		"1104": {Foreign: true, State: "untrusted"},
+		objectids.SkillIDFromTestNumber(1100).String(): {Foreign: true, State: "untrusted"},
+		objectids.SkillIDFromTestNumber(1101).String(): {Foreign: true, State: "trusted"},
+		objectids.SkillIDFromTestNumber(1102).String(): {Foreign: false, State: "not_required"},
+		objectids.SkillIDFromTestNumber(1103).String(): {Foreign: true, State: "untrusted"},
+		objectids.SkillIDFromTestNumber(1104).String(): {Foreign: true, State: "untrusted"},
 	}
 	repo := NewSkillsRepo(pool)
 	list, err := repo.List(ctx, projectOneText, skills.ListParams{Page: 1, PageSize: 50})
@@ -90,8 +89,8 @@ func TestSkillListRowsAndReadsCarryTheTrustState(t *testing.T) {
 	// Agreement with the trust route: the row says what getSkillTrust says.
 	route := NewSkillTrustRepo(pool)
 	for id, expected := range want {
-		n, _ := strconv.ParseInt(id, 10, 64)
-		status, err := route.Get(ctx, projectOneText, objectids.SkillIDFromTestNumber(uint64(n)))
+		skill, _ := objectids.Param[objectids.SkillID](id)
+		status, err := route.Get(ctx, projectOneText, skill)
 		if err != nil || status.State != expected.State {
 			t.Errorf("trust route %s: %+v err=%v, want %s", id, status, err, expected.State)
 		}

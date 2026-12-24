@@ -90,7 +90,7 @@ const EMPTY_FEEDBACK = {
   items: [],
   total: 0,
   versions: [],
-  overall: { version_id: '0', version_name: '', rating_avg: null, rating_count: 0, distribution: [0, 0, 0, 0, 0], report_count: 0 },
+  overall: { version_id: null, version_name: '', rating_avg: null, rating_count: 0, distribution: [0, 0, 0, 0, 0], report_count: 0 },
   signals: {
     listing: {
       day: '2026-11-26',

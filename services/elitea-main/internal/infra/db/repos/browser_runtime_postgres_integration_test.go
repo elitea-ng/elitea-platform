@@ -23,22 +23,22 @@ func TestBrowserSecondsSinceSumsTheProjectsLedgerRows(t *testing.T) {
 	}
 	monthStart := time.Date(2026, time.November, 1, 0, 0, 0, 0, time.UTC)
 	for _, row := range []struct {
-		project   int
+		project   objectids.ProjectID
 		at        time.Time
 		provider  string
 		model     string
 		operation string
 		units     any
 	}{
-		{41, monthStart.Add(time.Hour), "browser", "engine_seconds", "tool", 120},
-		{41, monthStart.Add(2 * time.Hour), "browser", "engine_seconds", "tool", 30},
+		{pn(41), monthStart.Add(time.Hour), "browser", "engine_seconds", "tool", 120},
+		{pn(41), monthStart.Add(2 * time.Hour), "browser", "engine_seconds", "tool", 30},
 		// Last month, another provider, an llm row, another project, a
 		// zero-second refusal: not counted.
-		{41, monthStart.Add(-time.Minute), "browser", "engine_seconds", "tool", 999},
-		{41, monthStart.Add(time.Hour), "firecrawl", "scrape", "tool", 5},
-		{41, monthStart.Add(time.Hour), "browser", "engine_seconds", "llm", nil},
-		{42, monthStart.Add(time.Hour), "browser", "engine_seconds", "tool", 7},
-		{41, monthStart.Add(time.Hour), "browser", "engine_seconds", "tool", 0},
+		{pn(41), monthStart.Add(-time.Minute), "browser", "engine_seconds", "tool", 999},
+		{pn(41), monthStart.Add(time.Hour), "firecrawl", "scrape", "tool", 5},
+		{pn(41), monthStart.Add(time.Hour), "browser", "engine_seconds", "llm", nil},
+		{pn(42), monthStart.Add(time.Hour), "browser", "engine_seconds", "tool", 7},
+		{pn(41), monthStart.Add(time.Hour), "browser", "engine_seconds", "tool", 0},
 	} {
 		if _, err := pool.Exec(ctx, `
 INSERT INTO gateway.llm_usage_events
@@ -55,7 +55,7 @@ VALUES (gen_random_uuid(), $1, 7, $2, $3, 0, $4::timestamptz, $4::timestamptz + 
 	if _, err := pool.Exec(ctx, `
 INSERT INTO gateway.llm_request_logs
     (occurred_at, project_id, user_id, route, method, status, duration_ms, provider, model, operation, units, unit)
-VALUES ($1, 41, 7, '/llm/v1/metered/settle', 'POST', 200, 10, 'browser', 'engine_seconds', 'tool', 500, 'second')`,
+VALUES ($1, '00000000-0000-0000-0000-000000000041', 7, '/llm/v1/metered/settle', 'POST', 200, 10, 'browser', 'engine_seconds', 'tool', 500, 'second')`,
 		monthStart.Add(time.Hour)); err != nil {
 		t.Fatalf("seed the request log: %v", err)
 	}
@@ -83,7 +83,7 @@ func TestBrowserUnattendedGrantReadsTheRunChain(t *testing.T) {
 INSERT INTO elitea_runtime.run_chains (
     root_execution_id, project_id, owner_user_id, conversation_uuid, origin, trigger_origin,
     grant_id, grant_json, max_continuations, max_spend_usd, deadline, last_execution_id)
-VALUES ($1, 9, 7, gen_random_uuid(), 'cloud', 'manual', gen_random_uuid(), '{}'::jsonb, 3, 0,
+VALUES ($1, '00000000-0000-0000-0000-000000000001', 7, gen_random_uuid(), 'cloud', 'manual', gen_random_uuid(), '{}'::jsonb, 3, 0,
         clock_timestamp() + interval '1 hour', $1)`, root); err != nil {
 		t.Fatalf("seed the chain: %v", err)
 	}
