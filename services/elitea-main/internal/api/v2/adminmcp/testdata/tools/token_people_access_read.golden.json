@@ -633,7 +633,7 @@
                             "type": "string"
                           },
                           "project_id": {
-                            "type": "integer"
+                            "type": "string"
                           },
                           "reason": {
                             "type": "string"

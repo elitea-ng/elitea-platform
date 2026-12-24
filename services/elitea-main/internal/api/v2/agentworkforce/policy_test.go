@@ -65,7 +65,7 @@ func (f *fakePolicyStore) ObjectToAction(_ context.Context, _ objectids.ProjectI
 func servePolicy(t *testing.T, store *fakePolicyStore, manager bool, method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	handler := NewHandler(store, func(_ *http.Request, projectID, permission string) (bool, error) {
-		return manager && projectID == "7" && permission == ManagePermission, nil
+		return manager && projectID == objectids.ProjectIDFromTestNumber(7).String() && permission == ManagePermission, nil
 	})
 	router := chi.NewRouter()
 	router.Get(PolicyPath, handler.GetPolicy)
@@ -142,7 +142,7 @@ func TestUndoHireIsRefusedWithoutTheWorkforcePermission(t *testing.T) {
 
 func TestActionRoutes(t *testing.T) {
 	store := &fakePolicyStore{}
-	if recorder := servePolicy(t, store, true, http.MethodGet, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/automatic_actions?status=open&application_id=3", ""); recorder.Code != http.StatusOK ||
+	if recorder := servePolicy(t, store, true, http.MethodGet, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/automatic_actions?status=open&application_id=00000000-0000-0000-0000-000000000003", ""); recorder.Code != http.StatusOK ||
 		store.filter.Status != "open" || store.filter.ApplicationID != objectids.ApplicationIDFromTestNumber(3) {
 		t.Fatalf("list: %d %+v", recorder.Code, store.filter)
 	}

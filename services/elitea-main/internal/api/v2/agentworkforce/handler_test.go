@@ -52,7 +52,7 @@ func (f *fakeStore) ListProposals(context.Context, objectids.ProjectID, repos.Wo
 func serve(t *testing.T, store *fakeStore, manager bool, method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	handler := NewHandler(store, func(_ *http.Request, projectID, permission string) (bool, error) {
-		return manager && projectID == "7" && permission == ManagePermission, nil
+		return manager && projectID == objectids.ProjectIDFromTestNumber(7).String() && permission == ManagePermission, nil
 	})
 	router := chi.NewRouter()
 	router.Get(ProposalsPath, handler.List)
@@ -119,7 +119,7 @@ func TestAppealDecisionAndListValidation(t *testing.T) {
 	if got := serve(t, store, true, http.MethodGet, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/proposals?status=open", ""); got.Code != http.StatusBadRequest {
 		t.Fatalf("status=open: %d", got.Code)
 	}
-	if got := serve(t, store, true, http.MethodGet, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/proposals?status=all&application_id=9", ""); got.Code != http.StatusOK {
+	if got := serve(t, store, true, http.MethodGet, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/proposals?status=all&application_id=00000000-0000-0000-0000-000000000009", ""); got.Code != http.StatusOK {
 		t.Fatalf("status=all: %d", got.Code)
 	}
 	if got := serve(t, store, true, http.MethodGet, "/agent_workforce/prompt_lib/x/proposals", ""); got.Code != http.StatusNotFound {
@@ -216,7 +216,7 @@ func TestReadsNeedAManagerOrTheOwner(t *testing.T) {
 		"/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/agents/00000000-0000-0000-0000-000000000009/scorecards",
 		"/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/agents/00000000-0000-0000-0000-000000000009/impact",
 		"/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/proposals/3",
-		"/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/proposals?application_id=9",
+		"/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/proposals?application_id=00000000-0000-0000-0000-000000000009",
 		"/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/proposals",
 	}
 	for _, path := range reads {

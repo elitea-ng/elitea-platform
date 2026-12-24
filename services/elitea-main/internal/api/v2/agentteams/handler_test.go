@@ -138,8 +138,8 @@ func TestStartAddsTheTeamsAgentsThroughTheOrdinaryCreate(t *testing.T) {
 		t.Fatalf("created = %+v", conv)
 	}
 	second := conv.Participants[1]
-	if second.EntityName != "application" || second.EntityMeta["id"] != int64(6) || second.EntityMeta["project_id"] != int64(2) ||
-		second.EntitySettings["version_id"] != int64(60) {
+	if second.EntityName != "application" || second.EntityMeta["id"] != objectids.ApplicationIDFromTestNumber(6).String() || second.EntityMeta["project_id"] != objectids.ProjectIDFromTestNumber(2).String() ||
+		second.EntitySettings["version_id"] != objectids.ApplicationVersionIDFromTestNumber(60).String() {
 		t.Fatalf("participant = %+v", second)
 	}
 }

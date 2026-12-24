@@ -287,7 +287,7 @@
                             "type": "string"
                           },
                           "project_id": {
-                            "type": "integer"
+                            "type": "string"
                           },
                           "span_id": {
                             "type": "string"
@@ -388,7 +388,7 @@
                             "type": "string"
                           },
                           "project_id": {
-                            "type": "integer"
+                            "type": "string"
                           },
                           "recorded_at": {
                             "type": "string"
@@ -488,7 +488,7 @@
                       "type": "string"
                     },
                     "project_id": {
-                      "type": "integer"
+                      "type": "string"
                     },
                     "recorded_at": {
                       "type": "string"
@@ -690,7 +690,7 @@
                       "items": {
                         "properties": {
                           "agent_id": {
-                            "type": "integer"
+                            "type": "string"
                           },
                           "count": {
                             "type": "integer"
@@ -707,7 +707,7 @@
                             "type": "integer"
                           },
                           "project_id": {
-                            "type": "integer"
+                            "type": "string"
                           }
                         },
                         "type": "object"

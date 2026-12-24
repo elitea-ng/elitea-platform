@@ -205,7 +205,7 @@ func TestCurrentApplicationSkillsRouteAuthenticatesAndAuthorizesBeforeTenantRead
 			remoteAddr: "10.0.0.8:43120",
 			auth:       true,
 			allowed:    true,
-			wantStatus: http.StatusNotFound,
+			wantStatus: http.StatusForbidden,
 		},
 		{
 			name:       "invalid application version",
@@ -214,7 +214,7 @@ func TestCurrentApplicationSkillsRouteAuthenticatesAndAuthorizesBeforeTenantRead
 			remoteAddr: "10.0.0.8:43120",
 			auth:       true,
 			allowed:    true,
-			wantStatus: http.StatusNotFound,
+			wantStatus: http.StatusOK,
 		},
 		{
 			name:       "wrong mode is not exposed",
@@ -330,7 +330,7 @@ func TestCurrentApplicationSkillsRouteReadsOnlyGUIDs(
 	t *testing.T,
 ) {
 	const tooLarge = "9999999999999999999999999999999999999999"
-	upper := strings.ToUpper(pathProject)
+	upper := strings.ToUpper("00000000-0000-0000-0000-00000000000a")
 	nilGUID := "00000000-0000-0000-0000-000000000000"
 	tests := []struct {
 		name              string
@@ -384,9 +384,10 @@ func TestCurrentApplicationSkillsRouteReadsOnlyGUIDs(
 				"10.0.0.8:43120",
 			))
 			// A project that is not a GUID never reaches the permission
-			// check; the answer is the one for a project nobody has.
+			// resolver; it is refused like a project the caller holds no
+			// permission in (an unknown project).
 			if test.wantRBACProject == "" {
-				if response.Code != http.StatusNotFound || reader.calls != 0 {
+				if response.Code != http.StatusForbidden || reader.calls != 0 {
 					t.Fatalf("status=%d reader_calls=%d", response.Code, reader.calls)
 				}
 				return

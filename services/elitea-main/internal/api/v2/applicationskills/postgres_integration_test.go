@@ -310,12 +310,12 @@ func TestCurrentApplicationSkillsHTTPPostgresRBACAndTenantMatrix(t *testing.T) {
 			exactBody:  "{\"items\":[],\"total\":0,\"page\":1,\"page_size\":0,\"total_pages\":0,\"skills\":[],\"max_skills\":50}\n",
 		},
 		{
-			name:       "nonnumeric version follows current routing 404",
+			name:       "a version that is not a GUID reads as an unknown version",
 			projectID:  "00000000-0000-0000-0000-000000000001",
 			appVersion: "not-an-id",
 			userID:     "11",
-			wantStatus: http.StatusNotFound,
-			exactBody:  "{\"message\":\"The requested URL was not found on the server. If you entered the URL manually please check your spelling and try again.\"}\n",
+			wantStatus: http.StatusOK,
+			exactBody:  "{\"items\":[],\"total\":0,\"page\":1,\"page_size\":0,\"total_pages\":0,\"skills\":[],\"max_skills\":50}\n",
 		},
 		{
 			name:       "cross-project membership",
@@ -488,13 +488,13 @@ func prepareCurrentApplicationSkillsProjects(t *testing.T, pool *pgxpool.Pool) {
 	if _, err := pool.Exec(ctx, `
 CREATE SCHEMA centry;
 CREATE TABLE centry.project (
-    id INTEGER PRIMARY KEY,
+    id UUID PRIMARY KEY,
     suspended BOOLEAN NOT NULL DEFAULT FALSE
 );
 INSERT INTO centry.project (id, suspended) VALUES
-    (1, FALSE),
-    (2, FALSE),
-    (3, TRUE);
+    ('00000000-0000-0000-0000-000000000001', FALSE),
+    ('00000000-0000-0000-0000-000000000002', FALSE),
+    ('00000000-0000-0000-0000-000000000003', TRUE);
 
 CREATE TABLE public.auth_core__user (
     id INTEGER PRIMARY KEY,
