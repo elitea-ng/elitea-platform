@@ -39,6 +39,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -98,9 +99,9 @@ type ElevationNotice struct {
 	// requester).
 	Elevation ElevationRecord
 	// ActorUserID is who acted: the person behind a critical change, the
-	// reviewer of an `unauthorized` outcome. 0 for the platform, and for a
+	// reviewer of an `unauthorized` outcome. The zero id for the platform, and for a
 	// request or an activation, whose person is the elevation's.
-	ActorUserID int64
+	ActorUserID objectids.UserID
 	// Action is the administration action of a critical change (its action
 	// table name). Required for NoticeCriticalChange, ignored otherwise.
 	Action string
@@ -117,9 +118,6 @@ func (n ElevationNotice) validate() error {
 	}
 	if n.At.IsZero() {
 		return fmt.Errorf("%w: no time given", ErrNoticeInvalid)
-	}
-	if n.ActorUserID < 0 {
-		return fmt.Errorf("%w: a negative actor", ErrNoticeInvalid)
 	}
 	if n.Kind == NoticeCriticalChange && strings.TrimSpace(n.Action) == "" {
 		return fmt.Errorf("%w: a critical change names its action", ErrNoticeInvalid)
@@ -210,7 +208,7 @@ func WriteElevationNotices(ctx context.Context, tx pgx.Tx, notice ElevationNotic
 	if err != nil {
 		return 0, fmt.Errorf("write access notices: %w", err)
 	}
-	excluded := []int64{}
+	excluded := []objectids.UserID{}
 	recipients := standingHolder("$7") + ` OR ` + administratorRoleHolder + ` OR ` + standingHolder("$8")
 	if notice.Kind == NoticeRequest {
 		excluded = append(excluded, notice.Elevation.RequesterUserID, notice.Elevation.UserID)
@@ -223,13 +221,13 @@ INSERT INTO elitea_auth.admin_access_notices
      include_reason, actor_user_id, detail, created_at, next_attempt_at)
 SELECT $1, '`+NoticeChannelEmail+`', $2, account.id, btrim(account.email), COALESCE(account.name, ''),
        `+standingHolder("$7")+` OR `+standingHolder("$8")+`,
-       NULLIF($3::bigint, 0), $4::jsonb, $5, $5
+       NULLIF($3::uuid, '00000000-0000-0000-0000-000000000000'::uuid), $4::jsonb, $5, $5
 FROM public.auth_core__user account
 WHERE account.suspended = false
   AND account.email IS NOT NULL AND btrim(account.email) <> ''
-  AND account.id <> ALL($6::bigint[])
+  AND account.id <> ALL($6::uuid[])
   AND (`+recipients+`)
-ORDER BY account.id`,
+ORDER BY account.seq`,
 		string(notice.Kind), notice.Elevation.ID, notice.ActorUserID, encoded, at, excluded,
 		AccessBreakglassApprove, AccessBreakglassReview)
 	if err != nil {

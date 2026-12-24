@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -112,8 +113,8 @@ func ParseAssemblerKeyRegistration(deviceID, publicKey, proof string) (ed25519.P
 // userID whose anchor is the token that authenticated the call. Any other
 // device, a revoked one included, is ErrDeviceNotFound; a device that is not
 // a desktop is ErrAssemblerKeyDesktopOnly.
-func callerDevice(ctx context.Context, q pgx.Tx, userID int64, tokenID, deviceID string, lock bool) error {
-	if !validUUID(deviceID) || tokenID == "" || userID <= 0 {
+func callerDevice(ctx context.Context, q pgx.Tx, userID objectids.UserID, tokenID, deviceID string, lock bool) error {
+	if !validUUID(deviceID) || tokenID == "" || !userID.Valid() {
 		return ErrDeviceNotFound
 	}
 	query := `
@@ -140,7 +141,7 @@ func callerDevice(ctx context.Context, q pgx.Tx, userID int64, tokenID, deviceID
 // RegisterAssemblerKey registers key for the caller's own desktop device, or
 // replaces the key it has (the replacement takes effect at once; there is no
 // history). It answers the stored key's info and whether a key was replaced.
-func (s *Store) RegisterAssemblerKey(ctx context.Context, userID int64, tokenID, deviceID string,
+func (s *Store) RegisterAssemblerKey(ctx context.Context, userID objectids.UserID, tokenID, deviceID string,
 	key ed25519.PublicKey) (AssemblerKeyInfo, bool, error) {
 	if len(key) != ed25519.PublicKeySize {
 		return AssemblerKeyInfo{}, false, ErrAssemblerKeyInvalid
@@ -178,7 +179,7 @@ func (s *Store) RegisterAssemblerKey(ctx context.Context, userID int64, tokenID,
 // own desktop device: ErrDeviceNotFound for any other device,
 // ErrAssemblerKeyDesktopOnly for a mobile one, ErrAssemblerKeyNotRegistered
 // when it has none.
-func (s *Store) AssemblerKeyOf(ctx context.Context, userID int64, tokenID, deviceID string) (AssemblerKeyInfo, error) {
+func (s *Store) AssemblerKeyOf(ctx context.Context, userID objectids.UserID, tokenID, deviceID string) (AssemblerKeyInfo, error) {
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return AssemblerKeyInfo{}, unavailable("begin assembler key read", err)

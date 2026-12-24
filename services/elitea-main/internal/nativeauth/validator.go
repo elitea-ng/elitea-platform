@@ -4,9 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -52,8 +53,8 @@ type accessRow struct {
 	sessionID          string
 	clientID           string
 	platform           string
-	userID             int64
-	tokenID            *int64
+	userID             objectids.UserID
+	tokenID            *objectids.TokenID
 	revokedAt          *time.Time
 	expiresAt          *time.Time
 	lastSeenAt         time.Time
@@ -123,7 +124,7 @@ func (row accessRow) live(now time.Time) error {
 	if !now.Before(row.accessExpiresAt) {
 		return fmt.Errorf("%w: native access token expired", auth.ErrCredentialRejected)
 	}
-	if *row.tokenID <= 0 || row.userID <= 0 {
+	if !row.tokenID.Valid() || !row.userID.Valid() {
 		return fmt.Errorf("%w: native principal has invalid identity data", auth.ErrCredentialValidationUnavailable)
 	}
 	return nil
@@ -162,9 +163,9 @@ func (v *AccessValidator) ValidateToken(ctx context.Context, token string) (auth
 	row.touch(ctx, v.pool, now)
 
 	user := auth.User{
-		ID:       formatID(row.userID),
-		UserID:   formatID(row.userID),
-		TokenID:  formatID(*row.tokenID),
+		ID:       row.userID.String(),
+		UserID:   row.userID.String(),
+		TokenID:  row.tokenID.String(),
 		Email:    row.email,
 		AuthType: "token",
 		// Read from the session row, here and in ResourceValidator only.
@@ -252,9 +253,9 @@ func (v *ResourceValidator) Authenticate(ctx context.Context, token string) (aut
 		return auth.User{}, err
 	}
 	user := auth.User{
-		ID:               formatID(row.userID),
-		UserID:           formatID(row.userID),
-		TokenID:          formatID(*row.tokenID),
+		ID:               row.userID.String(),
+		UserID:           row.userID.String(),
+		TokenID:          row.tokenID.String(),
 		Email:            row.email,
 		AuthType:         "token",
 		NativeClientID:   row.clientID,

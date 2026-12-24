@@ -28,10 +28,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -77,7 +78,7 @@ const posturePrefix = "admin.access.posture."
 
 // PosturePerson is a person a finding names.
 type PosturePerson struct {
-	ID    int64
+	ID    objectids.UserID
 	Name  string
 	Email string
 }

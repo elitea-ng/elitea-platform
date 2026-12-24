@@ -35,6 +35,7 @@ import (
 	"net/http"
 	"slices"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -58,7 +59,7 @@ type ElevationCaller struct {
 	// UserID is the elevated person; ElevationIDs the active elevations
 	// that took part; SessionRef the browser session they are bound to.
 	// The announcement of a critical change names them (R2.8b).
-	UserID       int64
+	UserID       objectids.UserID
 	ElevationIDs []string
 	SessionRef   int64
 	// Announcer writes the announcement of a critical change; nil refuses

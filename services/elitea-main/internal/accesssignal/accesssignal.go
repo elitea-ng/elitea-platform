@@ -20,11 +20,12 @@ package accesssignal
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 	"go.opentelemetry.io/otel/trace"
@@ -118,8 +119,8 @@ type Refusal struct {
 	// project-plane role change; 0 for the platform partition (the central
 	// administration gate, the administration plane).
 	ProjectID objectids.ProjectID
-	// UserID is the authenticated caller (0 when the request has none).
-	UserID int64
+	// UserID is the authenticated caller (the zero id when the request has none).
+	UserID objectids.UserID
 	// Route is the matched route template (chi's RoutePattern), never the
 	// path with its ids.
 	Route string

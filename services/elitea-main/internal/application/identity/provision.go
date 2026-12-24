@@ -5,11 +5,12 @@ package identity
 import (
 	"context"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
@@ -120,7 +121,7 @@ type ProvisionCommand struct {
 }
 
 type ProvisionResult struct {
-	UserID    int64
+	UserID    objectids.UserID
 	Suspended bool
 }
 
@@ -174,7 +175,7 @@ func (s *ProvisionService) Provision(ctx context.Context, request ProvisionReque
 	if result.Suspended {
 		return ProvisionResult{}, &SuspendedIdentityError{UserID: result.UserID}
 	}
-	if result.UserID <= 0 {
+	if !result.UserID.Valid() {
 		return ProvisionResult{}, ErrInvalidProvisioningResult
 	}
 	return result, nil
@@ -454,7 +455,7 @@ func sanitizedRepositoryError(ctx context.Context, err error) error {
 // SuspendedIdentityError is ErrIdentitySuspended for the account the
 // identity resolved to: the identity authenticated and the account is
 // refused, so a sign-in failure signal can name it as the actor.
-type SuspendedIdentityError struct{ UserID int64 }
+type SuspendedIdentityError struct{ UserID objectids.UserID }
 
 func (e *SuspendedIdentityError) Error() string        { return ErrIdentitySuspended.Error() }
 func (e *SuspendedIdentityError) Is(target error) bool { return target == ErrIdentitySuspended }

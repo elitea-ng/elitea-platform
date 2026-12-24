@@ -153,7 +153,7 @@ func (s *PostgresStore) Revoke(ctx context.Context, id string, revokedAt time.Ti
 	// transaction, with the end reason `logout` (ADR-0059 R2.11). Only THAT
 	// session's elevation: another session of the same person keeps its own.
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		adminaccess.LockSessionElevations(ctx, tx, IDHash(id), 0)
+		adminaccess.LockSessionElevations(ctx, tx, IDHash(id), objectids.UserID{})
 		refs, err := revokeReturningRefs(ctx, tx, `
 		UPDATE elitea_auth.browser_sessions
 		SET revoked_at = $2,

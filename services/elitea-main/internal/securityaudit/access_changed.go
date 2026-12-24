@@ -2,11 +2,11 @@ package securityaudit
 
 import (
 	"fmt"
-	"strconv"
 
 	"github.com/google/uuid"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 )
 
 // TypeAdminAccessChanged is a change of who holds what on the administration
@@ -296,9 +296,9 @@ func (c *AccessChange) validate(e SecurityEvent) error {
 
 // AdminAccessChanged is the input of NewAdminAccessChanged: who changed what.
 type AdminAccessChanged struct {
-	// ActorUserID is the person who made the change, 0 for none (the
+	// ActorUserID is the person who made the change, the zero id for none (the
 	// first-login bootstrap, a migration).
-	ActorUserID int64
+	ActorUserID objectids.UserID
 	// SubjectType and SubjectID name what changed: "user"/<id>, "role"/
 	// "<mode>:<name>", "project_roles"/"<target>:<name>", "token"/<id>, "global_provider"/<id>,
 	// "identity_provider"/<key>, "scim_client"/<id>.
@@ -321,8 +321,8 @@ type AdminAccessChanged struct {
 func NewAdminAccessChanged(c AdminAccessChanged) SecurityEvent {
 	change := c.Change
 	principal := ""
-	if c.ActorUserID > 0 {
-		principal = "user:" + strconv.FormatInt(c.ActorUserID, 10)
+	if c.ActorUserID.Valid() {
+		principal = userref.Ref(c.ActorUserID)
 	}
 	return SecurityEvent{
 		Type:              TypeAdminAccessChanged,
