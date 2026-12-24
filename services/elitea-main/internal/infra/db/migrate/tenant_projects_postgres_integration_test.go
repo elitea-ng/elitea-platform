@@ -16,7 +16,7 @@ import (
 )
 
 // throwawayDatabase makes a database for one test and returns a pool on it.
-func throwawayDatabase(t *testing.T, ctx context.Context, label string) *pgxpool.Pool {
+func throwawayDatabase(ctx context.Context, t *testing.T, label string) *pgxpool.Pool {
 	t.Helper()
 	url := testpg.DSN(os.Getenv("ELITEA_TEST_DATABASE_URL"))
 	if url == "" {
@@ -60,7 +60,7 @@ func TestTenantProjectsServeANumberAndAGUID(t *testing.T) {
 		t.Run(form.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 			defer cancel()
-			pool := throwawayDatabase(t, ctx, form.name)
+			pool := throwawayDatabase(ctx, t, form.name)
 			_, err := pool.Exec(ctx, fmt.Sprintf(`CREATE SCHEMA centry; CREATE SCHEMA elitea_runtime;
 CREATE TABLE centry.project (id %s PRIMARY KEY, create_success boolean NOT NULL DEFAULT true);
 INSERT INTO centry.project (id) VALUES (%s);
