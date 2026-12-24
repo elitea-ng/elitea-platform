@@ -7778,8 +7778,8 @@
                         "nullable": true
                       },
                       "listing_version_id": {
-                        "type": "integer",
-                        "format": "int64",
+                        "type": "string",
+                        "format": "uuid",
                         "nullable": true
                       },
                       "narrowing": {
@@ -11774,8 +11774,8 @@
                         "format": "int64"
                       },
                       "listing_version_id": {
-                        "type": "integer",
-                        "format": "int64"
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "name": {
                         "type": "string"
@@ -12267,8 +12267,16 @@
                         "format": "date-time"
                       },
                       "id": {
-                        "type": "integer",
-                        "format": "int64"
+                        "one_of": [
+                          {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        ]
                       },
                       "reason": {
                         "type": "string",
@@ -14244,7 +14252,8 @@
         },
         "query:version_id": {
           "schema": {
-            "type": "string"
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -14394,7 +14403,8 @@
                         "format": "date-time"
                       },
                       "version_id": {
-                        "type": "string"
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "version_name": {
                         "type": "string"
@@ -14516,7 +14526,8 @@
                       "format": "date-time"
                     },
                     "version_id": {
-                      "type": "string"
+                      "type": "string",
+                      "format": "uuid"
                     },
                     "version_name": {
                       "type": "string"
@@ -14553,7 +14564,9 @@
                       "type": "integer"
                     },
                     "version_id": {
-                      "type": "string"
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
                     },
                     "version_name": {
                       "type": "string"
@@ -14570,7 +14583,8 @@
                     ],
                     "properties": {
                       "id": {
-                        "type": "string"
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "name": {
                         "type": "string"
@@ -14676,7 +14690,9 @@
                         "type": "integer"
                       },
                       "version_id": {
-                        "type": "string"
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
                       },
                       "version_name": {
                         "type": "string"
@@ -15122,7 +15138,8 @@
                         ],
                         "properties": {
                           "id": {
-                            "type": "string"
+                            "type": "string",
+                            "format": "uuid"
                           },
                           "name": {
                             "type": "string"
@@ -15165,7 +15182,8 @@
                               "type": "string"
                             },
                             "version_id": {
-                              "type": "string"
+                              "type": "string",
+                              "format": "uuid"
                             },
                             "version_name": {
                               "type": "string"
@@ -17249,8 +17267,16 @@
                         "format": "date-time"
                       },
                       "id": {
-                        "type": "integer",
-                        "format": "int64"
+                        "one_of": [
+                          {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        ]
                       },
                       "reason": {
                         "type": "string",
@@ -26959,8 +26985,16 @@
                         "format": "date-time"
                       },
                       "id": {
-                        "type": "integer",
-                        "format": "int64"
+                        "one_of": [
+                          {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        ]
                       },
                       "reason": {
                         "type": "string",
@@ -33218,9 +33252,8 @@
                 "minimum": 1
               },
               "listing_version_id": {
-                "type": "integer",
-                "format": "int64",
-                "minimum": 1
+                "type": "string",
+                "format": "uuid"
               },
               "skill_id": {
                 "type": "string",
@@ -33264,8 +33297,8 @@
                   "format": "int64"
                 },
                 "listing_version_id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "name": {
                   "type": "string"
@@ -33337,8 +33370,8 @@
                   "format": "int64"
                 },
                 "listing_version_id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "name": {
                   "type": "string"
