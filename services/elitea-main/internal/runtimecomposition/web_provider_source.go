@@ -26,7 +26,7 @@ func newCurrentWebProviderSource(
 	pool *pgxpool.Pool,
 	configurations *CurrentConfigurationsRuntime,
 ) (*currentWebProviderSource, error) {
-	if pool == nil || configurations == nil || configurations.rows == nil || configurations.publicProjectID <= 0 {
+	if pool == nil || configurations == nil || configurations.rows == nil || !configurations.publicProjectID.Valid() {
 		return nil, errors.New("current web provider source dependencies are required")
 	}
 	return &currentWebProviderSource{
@@ -68,7 +68,7 @@ func (s *currentWebProviderSource) PublicProjectID(context.Context) (objectids.P
 }
 
 func (s *currentWebProviderSource) ToolkitTypeAllowed(ctx context.Context, projectID objectids.ProjectID, toolkitType string) (bool, error) {
-	filter, err := s.types.ProjectFilter(ctx, objectids.ProjectIDFromInt64(int64(projectID)))
+	filter, err := s.types.ProjectFilter(ctx, projectID)
 	if err != nil {
 		return false, err
 	}

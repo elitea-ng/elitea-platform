@@ -59,7 +59,7 @@ func (resolution *currentProviderConfigurationResolution) ResolveCurrentProvider
 ) error {
 	snapshot := request.Configuration
 	if ctx == nil || resolution == nil || resolution.expander == nil || resolution.unsecreter == nil ||
-		snapshot.ProjectID <= 0 || snapshot.UUID == "" || snapshot.Type == "" || snapshot.Data == nil {
+		!snapshot.ProjectID.Valid() || snapshot.UUID == "" || snapshot.Type == "" || snapshot.Data == nil {
 		return errCurrentProviderConfigurationResolution
 	}
 	if err := ctx.Err(); err != nil {

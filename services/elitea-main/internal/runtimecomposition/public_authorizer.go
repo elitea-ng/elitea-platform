@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 	executionapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/executions"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
@@ -26,7 +27,7 @@ type publicOutputAuthorizationQuerier interface {
 // the execution: its starter, or a principal who may read its conversation.
 // repos.ExecutionObserverAuthority is the production implementation.
 type agentExecutionObserverAuthority interface {
-	MayObserveAgentExecution(ctx context.Context, project int64, executionID string, principal auth.User) (bool, error)
+	MayObserveAgentExecution(ctx context.Context, project objectids.ProjectID, executionID string, principal auth.User) (bool, error)
 }
 
 // postgresPublicAuthorizer accepts only a principal with server-derived
@@ -68,7 +69,7 @@ func (a *postgresPublicAuthorizer) AuthorizeValidation(ctx context.Context, proj
 	authorized, err := a.admissionStore.AuthorizeRuntimeValidationProject(
 		ctx,
 		sqlcgen.AuthorizeRuntimeValidationProjectParams{
-			ProjectID: int32(project),
+			ProjectID: project,
 			UserID:    int32(user),
 		},
 	)
@@ -78,7 +79,7 @@ func (a *postgresPublicAuthorizer) AuthorizeValidation(ctx context.Context, proj
 	if !authorized {
 		return executionapp.AdmissionIdentity{}, configurationapi.ErrValidationForbidden
 	}
-	canonicalProject := strconv.FormatInt(project, 10)
+	canonicalProject := project.String()
 	canonicalUser := strconv.FormatInt(user, 10)
 	return executionapp.AdmissionIdentity{
 		TenantID:            canonicalProject,
@@ -106,7 +107,7 @@ func (a *postgresPublicAuthorizer) AuthorizeExecutionEvents(ctx context.Context,
 		ctx,
 		sqlcgen.ResolveRuntimeExecutionEventCapabilityParams{
 			ExecutionID: executionID,
-			ProjectID:   int32(project),
+			ProjectID:   project,
 		},
 	)
 	if err != nil {
@@ -124,7 +125,7 @@ func (a *postgresPublicAuthorizer) AuthorizeExecutionEvents(ctx context.Context,
 		ctx,
 		principal,
 		auth.PermissionModeDefault,
-		strconv.FormatInt(project, 10),
+		project.String(),
 	)
 	if err != nil {
 		return executionapi.ErrExecutionEventsForbidden
@@ -191,7 +192,7 @@ func (a *postgresPublicAuthorizer) AuthorizeExecutionEvents(ctx context.Context,
 // principal carries an identifier that PostgreSQL cannot hold.
 func (a *postgresPublicAuthorizer) authorizeValidationMembership(
 	ctx context.Context,
-	project int64,
+	project objectids.ProjectID,
 	principal auth.User,
 ) (bool, error) {
 	user, err := canonicalPositiveInteger(principal.ID)
@@ -201,7 +202,7 @@ func (a *postgresPublicAuthorizer) authorizeValidationMembership(
 	authorized, err := a.admissionStore.AuthorizeRuntimeValidationProject(
 		ctx,
 		sqlcgen.AuthorizeRuntimeValidationProjectParams{
-			ProjectID: int32(project),
+			ProjectID: project,
 			UserID:    int32(user),
 		},
 	)
@@ -211,14 +212,14 @@ func (a *postgresPublicAuthorizer) authorizeValidationMembership(
 	return authorized, nil
 }
 
-func runtimePrincipalDetails(ctx context.Context, projectID string) (int64, auth.User, bool) {
+func runtimePrincipalDetails(ctx context.Context, projectID string) (objectids.ProjectID, auth.User, bool) {
 	principal, ok := auth.RuntimePrincipalFromContext(ctx)
 	if !ok {
-		return 0, auth.User{}, false
+		return objectids.ProjectID{}, auth.User{}, false
 	}
-	project, err := canonicalPositiveInteger(projectID)
-	if err != nil {
-		return 0, auth.User{}, false
+	project, ok := objectids.Param[objectids.ProjectID](projectID)
+	if !ok {
+		return objectids.ProjectID{}, auth.User{}, false
 	}
 	return project, principal, true
 }
@@ -232,18 +233,18 @@ func containsPermission(permissions []string, required string) bool {
 	return false
 }
 
-func runtimePrincipal(ctx context.Context, projectID string) (int64, int64, bool) {
+func runtimePrincipal(ctx context.Context, projectID string) (objectids.ProjectID, int64, bool) {
 	principal, ok := auth.RuntimePrincipalFromContext(ctx)
 	if !ok {
-		return 0, 0, false
+		return objectids.ProjectID{}, 0, false
 	}
-	project, err := canonicalPositiveInteger(projectID)
-	if err != nil {
-		return 0, 0, false
+	project, ok := objectids.Param[objectids.ProjectID](projectID)
+	if !ok {
+		return objectids.ProjectID{}, 0, false
 	}
 	user, err := canonicalPositiveInteger(principal.ID)
 	if err != nil {
-		return 0, 0, false
+		return objectids.ProjectID{}, 0, false
 	}
 	return project, user, true
 }

@@ -951,7 +951,7 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		// shared model from cannot drift apart. Both the resolve and the turn
 		// INSERT read it, and both are built here.
 		if dependencies.CurrentConfigurations == nil ||
-			dependencies.CurrentConfigurations.publicProjectID <= 0 {
+			!dependencies.CurrentConfigurations.publicProjectID.Valid() {
 			return nil, errors.New("the agent execution plane needs the public project id")
 		}
 		catalogueProjectID := dependencies.CurrentConfigurations.publicProjectID

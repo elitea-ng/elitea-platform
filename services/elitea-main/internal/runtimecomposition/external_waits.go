@@ -42,8 +42,7 @@ type conditionWaitToolkits struct {
 }
 
 func (t conditionWaitToolkits) Toolkit(ctx context.Context, projectID objectids.ProjectID, actorUserID int64, toolkitID objectids.ToolkitID) (conditionwait.Toolkit, error) {
-	if projectID <= 0 || projectID > 1<<31-1 || actorUserID <= 0 || actorUserID > 1<<31-1 || toolkitID <= 0 ||
-		toolkitID > 1<<31-1 {
+	if !projectID.Valid() || actorUserID <= 0 || actorUserID > 1<<31-1 || !toolkitID.Valid() {
 		return conditionwait.Toolkit{}, conditionwait.ErrToolkitNotFound
 	}
 	actor := int32(actorUserID)
@@ -51,7 +50,7 @@ func (t conditionWaitToolkits) Toolkit(ctx context.Context, projectID objectids.
 	if err != nil {
 		return conditionwait.Toolkit{}, err
 	}
-	if !found || objectids.ToolkitIDFromInt64(int64(toolkit.ID)) != toolkitID {
+	if !found || toolkit.ID != toolkitID {
 		return conditionwait.Toolkit{}, conditionwait.ErrToolkitNotFound
 	}
 	// A resolve failure is returned as it is: a vault or database blip is
@@ -67,7 +66,7 @@ func (t conditionWaitToolkits) Toolkit(ctx context.Context, projectID objectids.
 	if err != nil {
 		return conditionwait.Toolkit{}, fmt.Errorf("resolve toolkit credential: %w", err)
 	}
-	out := conditionwait.Toolkit{ID: toolkitID.Int64(), Type: toolkit.Type}
+	out := conditionwait.Toolkit{ID: toolkitID, Type: toolkit.Type}
 	if toolkit.Type != "github" {
 		return out, nil
 	}
