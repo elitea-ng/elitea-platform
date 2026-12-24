@@ -289,7 +289,7 @@ func (w *currentExpansionWalker) expandReference(
 		payload[key] = value
 	}
 	payload["configuration_uuid"] = configuration.UUID
-	payload["configuration_project_id"] = configuration.ProjectID
+	payload["configuration_project_id"] = int32(configuration.ProjectID.Int64())
 	payload["configuration_type"] = configuration.Type
 	return nil
 }

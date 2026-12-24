@@ -402,7 +402,7 @@ func populateCurrentLLMTierDefaults(response *CurrentModelCatalogResponse, items
 	})
 	if lowName != nil && lowProjectID != nil {
 		response.LowTierDefaultModelName = lowName
-		response.LowTierDefaultModelProjectID = *lowProjectID
+		response.LowTierDefaultModelProjectID = int32(lowProjectID.Int64())
 	}
 
 	highName, highProjectID := selectCurrentModelDefault(items, resolveCurrentModelDefault(defaults.HighTier), false, func(item CurrentModelCatalogItem) bool {
@@ -410,7 +410,7 @@ func populateCurrentLLMTierDefaults(response *CurrentModelCatalogResponse, items
 	})
 	if highName != nil && highProjectID != nil {
 		response.HighTierDefaultModelName = highName
-		response.HighTierDefaultModelProjectID = *highProjectID
+		response.HighTierDefaultModelProjectID = int32(highProjectID.Int64())
 	}
 }
 

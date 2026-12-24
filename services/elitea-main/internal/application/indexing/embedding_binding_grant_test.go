@@ -16,6 +16,7 @@ package indexing
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 )
@@ -132,7 +133,7 @@ func TestAPinnedPublicEmbeddingModelIsStillSubjectToTheGrant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	public := int32(1)
+	public := objectids.ProjectID(1)
 	if _, err := resolver.Resolve(context.Background(), 7, "embed", &public); err == nil {
 		t.Fatal("a pinned public model was bound for a project holding no grant")
 	}

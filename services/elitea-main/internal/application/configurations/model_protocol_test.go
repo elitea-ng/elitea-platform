@@ -3,6 +3,7 @@ package configurations
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"testing"
 )
@@ -11,7 +12,7 @@ import (
 // its name.
 
 type credentialReaderCall struct {
-	projectID  int32
+	projectID  objectids.ProjectID
 	sharedOnly bool
 }
 
@@ -25,15 +26,15 @@ type credentialCandidateRepositoryStub struct {
 }
 
 func (s *credentialCandidateRepositoryStub) CredentialTypes(
-	_ context.Context, projectID int32, sharedOnly bool,
+	_ context.Context, projectID objectids.ProjectID, sharedOnly bool,
 ) (map[string]string, error) {
 	call := credentialReaderCall{projectID, sharedOnly}
 	s.readCalls = append(s.readCalls, call)
 	return s.types[call], s.err
 }
 
-func linkedItem(name string, projectID int32, shared bool, link ModelCredentialLink) CurrentModelCatalogItem {
-	return CurrentModelCatalogItem{Name: name, ProjectID: projectID, Shared: shared, Credential: link}
+func linkedItem(name string, projectID objectids.ProjectID, shared bool, link ModelCredentialLink) CurrentModelCatalogItem {
+	return CurrentModelCatalogItem{Name: name, ProjectID: objectids.ProjectIDFromInt64(int64(projectID)), Shared: shared, Credential: link}
 }
 
 func catalogueCompatible(t *testing.T, response CurrentModelCatalogResponse) map[string]bool {
@@ -52,7 +53,7 @@ func TestAnthropicNamedModelOnAnOpenAICompatibleProviderIsOpenAICompatible(t *te
 	const haiku = "global.anthropic.claude-haiku-5-5"
 	repository := &credentialCandidateRepositoryStub{
 		currentModelCandidateRepositoryStub: currentModelCandidateRepositoryStub{list: func(
-			_ context.Context, projectID int32, _ CurrentModelSection, sharedOnly bool,
+			_ context.Context, projectID objectids.ProjectID, _ CurrentModelSection, sharedOnly bool,
 		) ([]CurrentModelCatalogItem, error) {
 			if sharedOnly {
 				return []CurrentModelCatalogItem{
@@ -136,7 +137,7 @@ func TestCatalogueKeepsTheRowFlagWhenTheProviderCredentialsCannotBeRead(t *testi
 	boom := errors.New("credential read failed")
 	repository := &credentialCandidateRepositoryStub{
 		currentModelCandidateRepositoryStub: currentModelCandidateRepositoryStub{list: func(
-			_ context.Context, projectID int32, _ CurrentModelSection, _ bool,
+			_ context.Context, projectID objectids.ProjectID, _ CurrentModelSection, _ bool,
 		) ([]CurrentModelCatalogItem, error) {
 			return []CurrentModelCatalogItem{linkedItem("claude", projectID, false, ModelCredentialLink{Title: "proxy"})}, nil
 		}},
@@ -171,7 +172,7 @@ func TestCatalogueKeepsTheRowFlagWhenTheProviderCredentialsCannotBeRead(t *testi
 func TestOnlyTheLLMSectionReadsProviderCredentials(t *testing.T) {
 	repository := &credentialCandidateRepositoryStub{
 		currentModelCandidateRepositoryStub: currentModelCandidateRepositoryStub{list: func(
-			_ context.Context, projectID int32, _ CurrentModelSection, _ bool,
+			_ context.Context, projectID objectids.ProjectID, _ CurrentModelSection, _ bool,
 		) ([]CurrentModelCatalogItem, error) {
 			return []CurrentModelCatalogItem{linkedItem("embed", projectID, false, ModelCredentialLink{Title: "proxy"})}, nil
 		}},

@@ -211,7 +211,7 @@ func (w *currentToolkitSettingsWalker) resolveWebProviderConfiguration(
 		data = unsecreted
 	}
 	data["configuration_uuid"] = configuration.UUID
-	data["configuration_project_id"] = configuration.ProjectID
+	data["configuration_project_id"] = int32(configuration.ProjectID.Int64())
 	data["configuration_type"] = configuration.Type
 	if w.request.Mode == CurrentToolkitSettingsReferenceMode {
 		data[CurrentFrozenConfigurationMarker] = true

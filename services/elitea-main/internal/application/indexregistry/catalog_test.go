@@ -63,11 +63,15 @@ func TestToolkitIndexCatalogAppliesTheWorkersEntryRuleAndCap(t *testing.T) {
 type catalogStoreStub struct {
 	rows []CatalogRow
 	err  error
-	seen [][]int32
+	seen [][]int64
 }
 
-func (s *catalogStoreStub) CatalogEntries(_ context.Context, projectID objectids.ProjectID, toolkitIDs []int32) ([]CatalogRow, error) {
-	s.seen = append(s.seen, append([]int32{int32(projectID.Int64())}, toolkitIDs...))
+func (s *catalogStoreStub) CatalogEntries(_ context.Context, projectID objectids.ProjectID, toolkitIDs []objectids.ToolkitID) ([]CatalogRow, error) {
+	ids := []int64{projectID.Int64()}
+	for _, toolkitID := range toolkitIDs {
+		ids = append(ids, toolkitID.Int64())
+	}
+	s.seen = append(s.seen, ids)
 	if s.err != nil {
 		return nil, s.err
 	}
@@ -76,7 +80,7 @@ func (s *catalogStoreStub) CatalogEntries(_ context.Context, projectID objectids
 	rows := make([]CatalogRow, 0, len(s.rows))
 	for _, row := range s.rows {
 		for _, toolkitID := range toolkitIDs {
-			if row.ToolkitID == toolkitID || row.ToolkitID == 99 {
+			if row.ToolkitID == objectids.ToolkitIDFromInt64(int64(toolkitID)) || row.ToolkitID == 99 {
 				rows = append(rows, row)
 				break
 			}
@@ -104,7 +108,7 @@ func TestCatalogResolverAsksOnceForEveryToolkitAndRefusesBadIdentities(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(store.seen, [][]int32{{7, 41, 42, 43}}) {
+	if !reflect.DeepEqual(store.seen, [][]int64{{7, 41, 42, 43}}) {
 		t.Fatalf("store asked %v, want one query for the distinct toolkits", store.seen)
 	}
 	if len(catalogs) != 3 || len(catalogs[41]) != 1 || catalogs[41][0]["name"] != "docs" ||

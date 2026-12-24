@@ -20,14 +20,14 @@ type embeddingConfigurationReaderStub struct {
 }
 
 type embeddingConfigurationCall struct {
-	projectID  int32
+	projectID  objectids.ProjectID
 	modelName  string
 	sharedOnly bool
 }
 
 func (s *embeddingConfigurationReaderStub) FindCurrentEmbeddingConfiguration(_ context.Context, projectID objectids.ProjectID, modelName string, sharedOnly bool) (CurrentEmbeddingConfiguration, bool, error) {
 	s.calls = append(s.calls, embeddingConfigurationCall{
-		projectID: int32(projectID.Int64()), modelName: modelName, sharedOnly: sharedOnly,
+		projectID: projectID, modelName: modelName, sharedOnly: sharedOnly,
 	})
 	if s.err != nil {
 		return CurrentEmbeddingConfiguration{}, false, s.err
@@ -292,7 +292,7 @@ func TestCurrentEmbeddingBindingResolverRetainsAuthoritativeDefaultTupleWithDupl
 	if err != nil {
 		t.Fatal(err)
 	}
-	preferredProjectID := int32(1)
+	preferredProjectID := objectids.ProjectID(1)
 	first, err := resolver.Resolve(context.Background(), 7, "embed", &preferredProjectID)
 	if err != nil {
 		t.Fatal(err)
@@ -333,7 +333,7 @@ func TestCurrentEmbeddingBindingResolverRejectsDefaultFromUnrelatedProject(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	unrelatedProjectID := int32(8)
+	unrelatedProjectID := objectids.ProjectID(8)
 	if _, err := resolver.Resolve(
 		context.Background(),
 		7,
@@ -450,14 +450,14 @@ func TestEmbeddingBindingValidationSharedGoPythonFixture(t *testing.T) {
 		Name     string `json:"name"`
 		Valid    bool   `json:"valid"`
 		Document struct {
-			SchemaVersion          string `json:"schema_version"`
-			ModelName              string `json:"model_name"`
-			ResolvedModelGroup     string `json:"resolved_model_group"`
-			Route                  string `json:"route"`
-			ModelProjectID         int32  `json:"model_project_id"`
-			ConfigurationProjectID int32  `json:"configuration_project_id"`
-			ConfigurationUUID      string `json:"configuration_uuid"`
-			ConfigurationDigest    string `json:"configuration_digest"`
+			SchemaVersion          string              `json:"schema_version"`
+			ModelName              string              `json:"model_name"`
+			ResolvedModelGroup     string              `json:"resolved_model_group"`
+			Route                  string              `json:"route"`
+			ModelProjectID         objectids.ProjectID `json:"model_project_id"`
+			ConfigurationProjectID objectids.ProjectID `json:"configuration_project_id"`
+			ConfigurationUUID      string              `json:"configuration_uuid"`
+			ConfigurationDigest    string              `json:"configuration_digest"`
 		} `json:"document"`
 	}
 	if err := json.Unmarshal(raw, &cases); err != nil {
@@ -478,8 +478,8 @@ func TestEmbeddingBindingValidationSharedGoPythonFixture(t *testing.T) {
 				ModelName:              test.Document.ModelName,
 				ResolvedModelGroup:     test.Document.ResolvedModelGroup,
 				Route:                  test.Document.Route,
-				ModelProjectID:         test.Document.ModelProjectID,
-				ConfigurationProjectID: test.Document.ConfigurationProjectID,
+				ModelProjectID:         objectids.ProjectIDFromInt64(int64(test.Document.ModelProjectID)),
+				ConfigurationProjectID: objectids.ProjectIDFromInt64(int64(test.Document.ConfigurationProjectID)),
 				ConfigurationUUID:      test.Document.ConfigurationUUID,
 				ConfigurationDigest:    digest,
 			}
@@ -491,7 +491,7 @@ func TestEmbeddingBindingValidationSharedGoPythonFixture(t *testing.T) {
 }
 
 func currentEmbeddingConfiguration(
-	projectID int32,
+	projectID objectids.ProjectID,
 	uuid string,
 	modelName string,
 	shared bool,
@@ -506,7 +506,7 @@ func currentEmbeddingConfiguration(
 	})
 	return CurrentEmbeddingConfiguration{
 		UUID:      uuid,
-		ProjectID: projectID,
+		ProjectID: objectids.ProjectIDFromInt64(int64(projectID)),
 		Type:      "embedding_model",
 		Section:   "embedding",
 		Data:      data,

@@ -24,9 +24,9 @@ type scheduledToolkitReaderStub struct {
 
 func (stub *scheduledToolkitReaderStub) GetCurrentToolkit(
 	_ context.Context,
-	_ int32,
+	_ objectids.ProjectID,
 	userID int32,
-	_ int32,
+	_ objectids.ToolkitID,
 ) (indexingapp.CurrentToolkitSnapshot, bool, error) {
 	stub.calls++
 	stub.userID = userID
@@ -550,7 +550,7 @@ func validCurrentExecutor(
 		toolkits: &scheduledToolkitReaderStub{
 			found: true,
 			toolkit: indexingapp.CurrentToolkitSnapshot{
-				ID: int32(candidate.ToolkitID), Type: candidate.ToolkitType,
+				ID: objectids.ToolkitIDFromInt64(int64(candidate.ToolkitID)), Type: candidate.ToolkitType,
 				Name: "repository",
 				Settings: map[string]any{
 					"github_configuration": map[string]any{

@@ -3,24 +3,25 @@ package configurations
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"testing"
 )
 
 type currentModelCandidateCall struct {
-	projectID  int32
+	projectID  objectids.ProjectID
 	section    CurrentModelSection
 	sharedOnly bool
 }
 
 type currentModelCandidateRepositoryStub struct {
-	list  func(context.Context, int32, CurrentModelSection, bool) ([]CurrentModelCatalogItem, error)
+	list  func(context.Context, objectids.ProjectID, CurrentModelSection, bool) ([]CurrentModelCatalogItem, error)
 	calls []currentModelCandidateCall
 }
 
 func (s *currentModelCandidateRepositoryStub) List(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	section CurrentModelSection,
 	sharedOnly bool,
 ) ([]CurrentModelCatalogItem, error) {
@@ -32,13 +33,14 @@ func (s *currentModelCandidateRepositoryStub) List(
 }
 
 type currentModelDefaultsLoaderStub struct {
-	load  func(context.Context, int32, int32, CurrentModelSection) (CurrentModelCatalogDefaults, error)
+	load  func(context.Context, objectids.ProjectID, objectids.ProjectID, CurrentModelSection) (CurrentModelCatalogDefaults, error)
 	calls int
 }
 
 func (s *currentModelDefaultsLoaderStub) Load(
 	ctx context.Context,
-	projectID, publicProjectID int32,
+	projectID objectids.ProjectID,
+	publicProjectID objectids.ProjectID,
 	section CurrentModelSection,
 ) (CurrentModelCatalogDefaults, error) {
 	s.calls++
@@ -53,18 +55,18 @@ func TestCurrentModelCatalogServiceOrchestratesProjectPublicAndDefaults(t *testi
 	publicDisplay := "Alpha"
 	repository := &currentModelCandidateRepositoryStub{list: func(
 		_ context.Context,
-		projectID int32,
+		projectID objectids.ProjectID,
 		_ CurrentModelSection,
 		sharedOnly bool,
 	) ([]CurrentModelCatalogItem, error) {
 		if sharedOnly {
-			return []CurrentModelCatalogItem{{Name: "public", DisplayName: &publicDisplay, ProjectID: projectID, Shared: true}}, nil
+			return []CurrentModelCatalogItem{{Name: "public", DisplayName: &publicDisplay, ProjectID: objectids.ProjectIDFromInt64(int64(projectID)), Shared: true}}, nil
 		}
-		return []CurrentModelCatalogItem{{Name: "project", DisplayName: &projectDisplay, ProjectID: projectID}}, nil
+		return []CurrentModelCatalogItem{{Name: "project", DisplayName: &projectDisplay, ProjectID: objectids.ProjectIDFromInt64(int64(projectID))}}, nil
 	}}
 	defaults := &currentModelDefaultsLoaderStub{load: func(
 		_ context.Context,
-		projectID, publicProjectID int32,
+		projectID, publicProjectID objectids.ProjectID,
 		section CurrentModelSection,
 	) (CurrentModelCatalogDefaults, error) {
 		if projectID != 7 || publicProjectID != 1 || section != CurrentModelSectionEmbedding {
@@ -188,7 +190,7 @@ func TestCurrentModelCatalogServiceRejectsInvalidRequestsBeforeDependencies(t *t
 func TestCurrentModelCatalogServicePreservesFailureAndCancellation(t *testing.T) {
 	dependencyFailure := errors.New("candidate store unavailable")
 	repository := &currentModelCandidateRepositoryStub{list: func(
-		context.Context, int32, CurrentModelSection, bool,
+		context.Context, objectids.ProjectID, CurrentModelSection, bool,
 	) ([]CurrentModelCatalogItem, error) {
 		return nil, dependencyFailure
 	}}
@@ -215,7 +217,7 @@ func TestCurrentModelCatalogServicePreservesFailureAndCancellation(t *testing.T)
 	}
 
 	afterList, cancelAfterList := context.WithCancel(context.Background())
-	repository.list = func(context.Context, int32, CurrentModelSection, bool) ([]CurrentModelCatalogItem, error) {
+	repository.list = func(context.Context, objectids.ProjectID, CurrentModelSection, bool) ([]CurrentModelCatalogItem, error) {
 		cancelAfterList()
 		return []CurrentModelCatalogItem{{Name: "must-not-be-returned", ProjectID: 7}}, nil
 	}
@@ -231,12 +233,12 @@ func TestCurrentModelCatalogServicePreservesFailureAndCancellation(t *testing.T)
 func TestCurrentModelCatalogServiceReturnsNoPartialResultAfterLaterDependencyFailure(t *testing.T) {
 	publicFailure := errors.New("public candidate store unavailable")
 	repository := &currentModelCandidateRepositoryStub{list: func(
-		_ context.Context, projectID int32, _ CurrentModelSection, sharedOnly bool,
+		_ context.Context, projectID objectids.ProjectID, _ CurrentModelSection, sharedOnly bool,
 	) ([]CurrentModelCatalogItem, error) {
 		if sharedOnly {
 			return nil, publicFailure
 		}
-		return []CurrentModelCatalogItem{{Name: "project", ProjectID: projectID}}, nil
+		return []CurrentModelCatalogItem{{Name: "project", ProjectID: objectids.ProjectIDFromInt64(int64(projectID))}}, nil
 	}}
 	defaults := &currentModelDefaultsLoaderStub{}
 	service, err := NewCurrentModelCatalogService(repository, defaults)
@@ -251,11 +253,11 @@ func TestCurrentModelCatalogServiceReturnsNoPartialResultAfterLaterDependencyFai
 	}
 
 	defaultsFailure := errors.New("model defaults unavailable")
-	repository.list = func(_ context.Context, projectID int32, _ CurrentModelSection, _ bool) ([]CurrentModelCatalogItem, error) {
-		return []CurrentModelCatalogItem{{Name: "project", ProjectID: projectID}}, nil
+	repository.list = func(_ context.Context, projectID objectids.ProjectID, _ CurrentModelSection, _ bool) ([]CurrentModelCatalogItem, error) {
+		return []CurrentModelCatalogItem{{Name: "project", ProjectID: objectids.ProjectIDFromInt64(int64(projectID))}}, nil
 	}
 	repository.calls = nil
-	defaults.load = func(context.Context, int32, int32, CurrentModelSection) (CurrentModelCatalogDefaults, error) {
+	defaults.load = func(context.Context, objectids.ProjectID, objectids.ProjectID, CurrentModelSection) (CurrentModelCatalogDefaults, error) {
 		return CurrentModelCatalogDefaults{}, defaultsFailure
 	}
 	response, err = service.Get(context.Background(), CurrentModelCatalogQuery{

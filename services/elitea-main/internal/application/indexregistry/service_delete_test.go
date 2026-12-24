@@ -3,6 +3,7 @@ package indexregistry
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -12,8 +13,8 @@ import (
 
 type deleteToolkits struct{}
 
-func (deleteToolkits) GetCurrentToolkit(_ context.Context, _, _, toolkit int32) (indexingapp.CurrentToolkitSnapshot, bool, error) {
-	return indexingapp.CurrentToolkitSnapshot{ID: toolkit, Type: "github"}, true, nil
+func (deleteToolkits) GetCurrentToolkit(_ context.Context, _ objectids.ProjectID, _ int32, toolkit objectids.ToolkitID) (indexingapp.CurrentToolkitSnapshot, bool, error) {
+	return indexingapp.CurrentToolkitSnapshot{ID: objectids.ToolkitIDFromInt64(int64(toolkit)), Type: "github"}, true, nil
 }
 
 type deleteStore struct {
@@ -21,14 +22,16 @@ type deleteStore struct {
 	purged []string
 }
 
-func (s *deleteStore) List(context.Context, int32, int32) ([]Row, error) { return nil, nil }
-func (s *deleteStore) FindByName(context.Context, int32, int32, string) (Row, bool, error) {
+func (s *deleteStore) List(context.Context, objectids.ProjectID, objectids.ToolkitID) ([]Row, error) {
+	return nil, nil
+}
+func (s *deleteStore) FindByName(context.Context, objectids.ProjectID, objectids.ToolkitID, string) (Row, bool, error) {
 	return Row{}, false, nil
 }
-func (s *deleteStore) SaveConfiguration(context.Context, int32, int32, string, []byte) error {
+func (s *deleteStore) SaveConfiguration(context.Context, objectids.ProjectID, objectids.ToolkitID, string, []byte) error {
 	return nil
 }
-func (s *deleteStore) MarkDeleted(context.Context, int32, int32, string) (Row, error) {
+func (s *deleteStore) MarkDeleted(context.Context, objectids.ProjectID, objectids.ToolkitID, string) (Row, error) {
 	return s.row, nil
 }
 func (s *deleteStore) PurgeDeleted(_ context.Context, indexID string) error {
@@ -38,7 +41,7 @@ func (s *deleteStore) PurgeDeleted(_ context.Context, indexID string) error {
 
 type deleteSchedules struct{ deleted []string }
 
-func (s *deleteSchedules) DeleteCurrentIndexSchedule(_ context.Context, _, _ int32, name string) error {
+func (s *deleteSchedules) DeleteCurrentIndexSchedule(_ context.Context, _ objectids.ProjectID, _ objectids.ToolkitID, name string) error {
 	s.deleted = append(s.deleted, name)
 	return nil
 }

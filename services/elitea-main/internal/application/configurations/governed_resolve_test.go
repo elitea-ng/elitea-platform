@@ -91,7 +91,7 @@ func TestGovernedResolverResolvesTheExactReference(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := GovernedResolution{ToolkitID: governedToolkit, CredentialReferenceID: governedReference, TargetBindingID: governedTarget, Generation: 3}
+	want := GovernedResolution{ToolkitID: objectids.ToolkitIDFromInt64(governedToolkit), CredentialReferenceID: governedReference, TargetBindingID: governedTarget, Generation: 3}
 	if got != want {
 		t.Fatalf("resolution = %+v, want %+v", got, want)
 	}
@@ -182,7 +182,7 @@ func TestGovernedResolverNeverLeavesTheRunsTenant(t *testing.T) {
 	userID := int32(5)
 	_, err = legacy.Expand(ctx, CurrentExpansionRequest{
 		Payload:          map[string]any{"elitea_title": "jira-prod", "private": true},
-		CurrentProjectID: int32(governedTenant), UserID: &userID,
+		CurrentProjectID: objectids.ProjectIDFromInt64(int64(governedTenant)), UserID: &userID,
 	})
 	if !errors.Is(err, ErrLegacyResolverInGovernedRun) {
 		t.Fatalf("legacy expansion under a governed run: %v", err)
@@ -212,13 +212,13 @@ func TestGovernedResolverIgnoresTheTitle(t *testing.T) {
 func TestGovernedResolverBindToolkit(t *testing.T) {
 	readers := newGovernedReaders()
 	resolver := newGovernedResolverForTest(t, readers)
-	if bound, err := resolver.BindToolkit(context.Background(), governedTenant, governedBinding, objectids.ToolkitIDFromInt64(governedToolkit), governedDigest); !bound || err != nil {
+	if bound, err := resolver.BindToolkit(context.Background(), objectids.ProjectIDFromInt64(governedTenant), governedBinding, objectids.ToolkitIDFromInt64(governedToolkit), governedDigest); !bound || err != nil {
 		t.Fatalf("bound toolkit: %v %v", bound, err)
 	}
-	if _, err := resolver.BindToolkit(context.Background(), governedTenant, governedBinding, objectids.ToolkitIDFromInt64(governedToolkit), [32]byte{1}); !errors.Is(err, ErrGovernedToolkitDigestMismatch) {
+	if _, err := resolver.BindToolkit(context.Background(), objectids.ProjectIDFromInt64(governedTenant), governedBinding, objectids.ToolkitIDFromInt64(governedToolkit), [32]byte{1}); !errors.Is(err, ErrGovernedToolkitDigestMismatch) {
 		t.Fatalf("digest mismatch: %v", err)
 	}
-	if bound, err := resolver.BindToolkit(context.Background(), governedTenant, governedBinding, objectids.ToolkitIDFromInt64(governedToolkit+1), governedDigest); bound || err != nil {
+	if bound, err := resolver.BindToolkit(context.Background(), objectids.ProjectIDFromInt64(governedTenant), governedBinding, objectids.ToolkitIDFromInt64(governedToolkit+1), governedDigest); bound || err != nil {
 		t.Fatalf("unbound toolkit: %v %v", bound, err)
 	}
 }

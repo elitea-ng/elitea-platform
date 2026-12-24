@@ -18,7 +18,7 @@ type currentToolkitSchemaCatalogStub struct {
 
 func (s *currentToolkitSchemaCatalogStub) FindEffectiveToolkitSchema(
 	_ context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	userID int32,
 	toolkitType string,
 ) (CurrentToolkitSchema, bool, error) {
@@ -41,18 +41,18 @@ type currentNestedToolkitReaderStub struct {
 
 func (s *currentNestedToolkitReaderStub) GetCurrentNestedToolkit(
 	_ context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	userID int32,
-	toolkitID int32,
+	toolkitID objectids.ToolkitID,
 ) (CurrentNestedToolkit, bool, error) {
 	if projectID != 7 || userID != 42 {
 		return CurrentNestedToolkit{}, false, errors.New("unexpected toolkit scope")
 	}
-	s.calls = append(s.calls, toolkitID)
+	s.calls = append(s.calls, int32(toolkitID.Int64()))
 	if s.err != nil {
 		return CurrentNestedToolkit{}, false, s.err
 	}
-	toolkit, found := s.toolkits[toolkitID]
+	toolkit, found := s.toolkits[int32(toolkitID.Int64())]
 	return toolkit, found, nil
 }
 
@@ -103,7 +103,7 @@ type currentToolkitUnsecreterStub struct {
 
 func (s *currentToolkitUnsecreterStub) Unsecret(
 	_ context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	data map[string]any,
 ) (map[string]any, error) {
 	if projectID != 7 {

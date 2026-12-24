@@ -630,7 +630,7 @@ func (w *currentToolkitSettingsWalker) resolveToolkitReferenceValue(
 	}
 
 	result := map[string]any{
-		"id":           toolkit.ID,
+		"id":           int32(toolkit.ID.Int64()),
 		"toolkit_name": toolkit.ToolkitName,
 		"type":         toolkit.Type,
 		"settings":     expandedSettings,

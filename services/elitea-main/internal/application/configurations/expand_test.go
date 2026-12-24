@@ -306,7 +306,7 @@ func TestCurrentExpansionUnsecretsWithConfigurationOwner(t *testing.T) {
 			UUID: "22222222-2222-2222-2222-222222222222", ProjectID: 1, Type: "company_custom", Data: rowData,
 		},
 	}}
-	unsecreter := &currentExpansionUnsecreterStub{fn: func(_ context.Context, projectID int32, data map[string]any) (map[string]any, error) {
+	unsecreter := &currentExpansionUnsecreterStub{fn: func(_ context.Context, projectID objectids.ProjectID, data map[string]any) (map[string]any, error) {
 		if projectID != 1 {
 			t.Fatalf("unsecret project=%d, want configuration owner 1", projectID)
 		}
@@ -343,7 +343,7 @@ func TestCurrentExpansionReturnsNoPartialValueOrSensitiveDependencyError(t *test
 		{projectID: 7, title: "first"}:           expansionConfiguration(7, "github", "first"),
 		{projectID: 7, title: "sensitive-title"}: expansionConfiguration(7, "openapi", "raw-secret-value"),
 	}}
-	unsecreter := &currentExpansionUnsecreterStub{fn: func(_ context.Context, _ int32, data map[string]any) (map[string]any, error) {
+	unsecreter := &currentExpansionUnsecreterStub{fn: func(_ context.Context, _ objectids.ProjectID, data map[string]any) (map[string]any, error) {
 		if data["value"] == "raw-secret-value" {
 			return nil, dependencyFailure
 		}
@@ -471,7 +471,7 @@ func TestCurrentExpansionBoundsValidationAndCancellation(t *testing.T) {
 }
 
 type currentExpansionLookup struct {
-	projectID  int32
+	projectID  objectids.ProjectID
 	title      string
 	sharedOnly bool
 }
@@ -490,9 +490,9 @@ func (s *currentExpansionScopeStub) PublicProjectID(context.Context) (objectids.
 	return objectids.ProjectIDFromInt64(int64(s.publicID)), s.publicErr
 }
 
-func (s *currentExpansionScopeStub) PersonalProjectID(context.Context, int32) (int32, error) {
+func (s *currentExpansionScopeStub) PersonalProjectID(context.Context, int32) (objectids.ProjectID, error) {
 	s.personalCalls++
-	return s.personalID, s.personalErr
+	return objectids.ProjectIDFromInt64(int64(s.personalID)), s.personalErr
 }
 
 type currentExpansionFinderStub struct {
@@ -503,7 +503,7 @@ type currentExpansionFinderStub struct {
 
 func (s *currentExpansionFinderStub) FindByEliteaTitle(
 	_ context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	title string,
 	sharedOnly bool,
 ) (CurrentExpansionConfiguration, bool, error) {
@@ -517,18 +517,18 @@ func (s *currentExpansionFinderStub) FindByEliteaTitle(
 }
 
 type currentExpansionUnsecretCall struct {
-	projectID int32
+	projectID objectids.ProjectID
 	data      map[string]any
 }
 
 type currentExpansionUnsecreterStub struct {
-	fn    func(context.Context, int32, map[string]any) (map[string]any, error)
+	fn    func(context.Context, objectids.ProjectID, map[string]any) (map[string]any, error)
 	calls []currentExpansionUnsecretCall
 }
 
 func (s *currentExpansionUnsecreterStub) Unsecret(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	data map[string]any,
 ) (map[string]any, error) {
 	s.calls = append(s.calls, currentExpansionUnsecretCall{projectID: projectID, data: cloneCurrentJSONObject(data)})
@@ -555,10 +555,10 @@ func newCurrentExpansionTestService(
 	return service
 }
 
-func expansionConfiguration(projectID int32, configurationType, value string) CurrentExpansionConfiguration {
+func expansionConfiguration(projectID objectids.ProjectID, configurationType, value string) CurrentExpansionConfiguration {
 	return CurrentExpansionConfiguration{
 		UUID:      "11111111-1111-1111-1111-111111111111",
-		ProjectID: projectID,
+		ProjectID: objectids.ProjectIDFromInt64(int64(projectID)),
 		Type:      configurationType,
 		Data:      map[string]any{"value": value},
 	}

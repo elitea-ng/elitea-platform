@@ -3,6 +3,7 @@ package configurations
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"sort"
 	"strconv"
@@ -76,7 +77,7 @@ func TestDefaultPrecedenceEmptyCatalogueHasNoDefault(t *testing.T) {
 	}
 }
 
-func assertCatalogDefault(t *testing.T, response CurrentModelCatalogResponse, name string, projectID int32) {
+func assertCatalogDefault(t *testing.T, response CurrentModelCatalogResponse, name string, projectID objectids.ProjectID) {
 	t.Helper()
 	if response.DefaultModelName == nil || *response.DefaultModelName != name ||
 		response.DefaultModelProjectID == nil || *response.DefaultModelProjectID != projectID {
@@ -92,7 +93,7 @@ type platformAwareDefaultsLoader struct {
 }
 
 func (l *platformAwareDefaultsLoader) LoadPlatformModelDefault(
-	context.Context, int32, CurrentModelSection,
+	context.Context, objectids.ProjectID, CurrentModelSection,
 ) (CurrentModelDefault, error) {
 	l.platformCalls++
 	return l.platform, l.platformErr
@@ -100,7 +101,7 @@ func (l *platformAwareDefaultsLoader) LoadPlatformModelDefault(
 
 func TestCatalogServiceReadsThePlatformDefaultOnlyForADanglingProjectDefault(t *testing.T) {
 	repository := &currentModelCandidateRepositoryStub{list: func(
-		_ context.Context, projectID int32, _ CurrentModelSection, sharedOnly bool,
+		_ context.Context, projectID objectids.ProjectID, _ CurrentModelSection, sharedOnly bool,
 	) ([]CurrentModelCatalogItem, error) {
 		if sharedOnly {
 			return []CurrentModelCatalogItem{{Name: "platform-model", ProjectID: projectID, Shared: true}}, nil
@@ -121,7 +122,7 @@ func TestCatalogServiceReadsThePlatformDefaultOnlyForADanglingProjectDefault(t *
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			loader := &platformAwareDefaultsLoader{platform: CurrentModelDefault{Name: "platform-model", ProjectID: "1"}}
-			loader.load = func(context.Context, int32, int32, CurrentModelSection) (CurrentModelCatalogDefaults, error) {
+			loader.load = func(context.Context, objectids.ProjectID, objectids.ProjectID, CurrentModelSection) (CurrentModelCatalogDefaults, error) {
 				return CurrentModelCatalogDefaults{Model: CurrentModelDefaultSources{Project: tc.own}}, nil
 			}
 			service, err := NewCurrentModelCatalogService(repository, loader)
@@ -146,12 +147,12 @@ func TestCatalogServiceReadsThePlatformDefaultOnlyForADanglingProjectDefault(t *
 
 func TestCatalogServiceReportsAPlatformDefaultReadFailure(t *testing.T) {
 	repository := &currentModelCandidateRepositoryStub{list: func(
-		context.Context, int32, CurrentModelSection, bool,
+		context.Context, objectids.ProjectID, CurrentModelSection, bool,
 	) ([]CurrentModelCatalogItem, error) {
 		return []CurrentModelCatalogItem{{Name: "own-model", ProjectID: 7}}, nil
 	}}
 	loader := &platformAwareDefaultsLoader{platformErr: errors.New("vault down")}
-	loader.load = func(context.Context, int32, int32, CurrentModelSection) (CurrentModelCatalogDefaults, error) {
+	loader.load = func(context.Context, objectids.ProjectID, objectids.ProjectID, CurrentModelSection) (CurrentModelCatalogDefaults, error) {
 		return CurrentModelCatalogDefaults{Model: CurrentModelDefaultSources{
 			Project: CurrentModelDefault{Name: "deleted", ProjectID: "7"},
 		}}, nil
@@ -173,20 +174,20 @@ type fakeDefaultStore struct {
 	mu       sync.Mutex
 	platform CurrentModelDefault
 	// projects holds each project's own default of the section key.
-	projects map[int32]CurrentModelDefault
+	projects map[objectids.ProjectID]CurrentModelDefault
 	// keyed holds the defaults of the other keys, by "<project>/<key>".
 	keyed        map[string]CurrentModelDefault
 	err          error
 	projectLoads int
 }
 
-func (s *fakeDefaultStore) LoadPlatformModelDefault(context.Context, int32, CurrentModelSection) (CurrentModelDefault, error) {
+func (s *fakeDefaultStore) LoadPlatformModelDefault(context.Context, objectids.ProjectID, CurrentModelSection) (CurrentModelDefault, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.platform, s.err
 }
 
-func (s *fakeDefaultStore) LoadProjectModelDefault(_ context.Context, projectID int32, key string) (CurrentModelDefault, error) {
+func (s *fakeDefaultStore) LoadProjectModelDefault(_ context.Context, projectID objectids.ProjectID, key string) (CurrentModelDefault, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.projectLoads++
@@ -203,7 +204,7 @@ type fakeDefaultWriter struct {
 	setErr  error
 	clearOK bool
 	// fail makes a clear of these projects fail; -1 is the admin vault.
-	fail map[int32]bool
+	fail map[objectids.ProjectID]bool
 }
 
 func (w *fakeDefaultWriter) SetCurrentModelDefault(_ context.Context, selection CurrentModelDefaultSelection) error {
@@ -227,11 +228,11 @@ func (w *fakeDefaultWriter) ClearCurrentModelDefault(_ context.Context, request 
 	return w.clearOK, nil
 }
 
-func (w *fakeDefaultWriter) clearedProjects() []int32 {
+func (w *fakeDefaultWriter) clearedProjects() []objectids.ProjectID {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	seen := map[int32]bool{}
-	var projects []int32
+	seen := map[objectids.ProjectID]bool{}
+	var projects []objectids.ProjectID
 	for _, clear := range w.clears {
 		if clear.Admin || seen[clear.ProjectID] {
 			continue
@@ -244,19 +245,19 @@ func (w *fakeDefaultWriter) clearedProjects() []int32 {
 }
 
 type fakeProjectLister struct {
-	ids   []int32
+	ids   []objectids.ProjectID
 	err   error
 	pages int
 }
 
-func (l *fakeProjectLister) ListActiveProjectIDsAfter(_ context.Context, after int32, limit int) ([]int32, error) {
+func (l *fakeProjectLister) ListActiveProjectIDsAfter(_ context.Context, after objectids.ProjectID, limit int) ([]objectids.ProjectID, error) {
 	l.pages++
 	if l.err != nil {
 		return nil, l.err
 	}
-	sorted := append([]int32(nil), l.ids...)
+	sorted := append([]objectids.ProjectID(nil), l.ids...)
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i] < sorted[j] })
-	var page []int32
+	var page []objectids.ProjectID
 	for _, id := range sorted {
 		if id > after && len(page) < limit {
 			page = append(page, id)
@@ -287,7 +288,7 @@ func (c *fakeVaultCreator) EnsureProjectVault(_ context.Context, projectID strin
 
 func platformCandidates() *currentModelCandidateRepositoryStub {
 	return &currentModelCandidateRepositoryStub{list: func(
-		_ context.Context, projectID int32, _ CurrentModelSection, sharedOnly bool,
+		_ context.Context, projectID objectids.ProjectID, _ CurrentModelSection, sharedOnly bool,
 	) ([]CurrentModelCatalogItem, error) {
 		if projectID != 1 || !sharedOnly {
 			return nil, errors.New("the candidates must be the public project's shared rows")
@@ -295,7 +296,7 @@ func platformCandidates() *currentModelCandidateRepositoryStub {
 		label := "Zeta"
 		return []CurrentModelCatalogItem{
 			{Name: "gpt-all", ProjectID: 1, Shared: true, Grant: ModelGrant{Scope: ModelShareScopeAll}},
-			{Name: "gpt-narrow", ProjectID: 1, Shared: true, Grant: ModelGrant{Scope: ModelShareScopeProjects, Projects: []int32{7}}},
+			{Name: "gpt-narrow", ProjectID: 1, Shared: true, Grant: ModelGrant{Scope: ModelShareScopeProjects, Projects: []objectids.ProjectID{7}}},
 			{Name: "gpt-none", ProjectID: 1, Shared: true, Grant: ModelGrant{Scope: ModelShareScopeNone}},
 			{Name: "alpha", DisplayName: &label, ProjectID: 1, Shared: true, Grant: ModelGrant{Scope: ModelShareScopeAll}},
 		}, nil
@@ -311,7 +312,7 @@ type platformDefaultFixture struct {
 }
 
 func newPlatformDefaultFixture(
-	t *testing.T, store *fakeDefaultStore, writer *fakeDefaultWriter, projects []int32, vaults *fakeVaultCreator,
+	t *testing.T, store *fakeDefaultStore, writer *fakeDefaultWriter, projects []objectids.ProjectID, vaults *fakeVaultCreator,
 ) platformDefaultFixture {
 	t.Helper()
 	var creator PlatformModelDefaultVaultCreator
@@ -328,7 +329,7 @@ func newPlatformDefaultFixture(
 }
 
 func newTestPlatformDefaultService(
-	t *testing.T, store *fakeDefaultStore, writer *fakeDefaultWriter, projects []int32, vaults *fakeVaultCreator,
+	t *testing.T, store *fakeDefaultStore, writer *fakeDefaultWriter, projects []objectids.ProjectID, vaults *fakeVaultCreator,
 ) *PlatformModelDefaultService {
 	t.Helper()
 	return newPlatformDefaultFixture(t, store, writer, projects, vaults).service
@@ -468,7 +469,7 @@ func TestPlatformDefaultSeedWritesNothingWithoutAnAvailableDefault(t *testing.T)
 func TestPlatformDefaultUsageCountsProjectsAndThePlatform(t *testing.T) {
 	store := &fakeDefaultStore{
 		platform: CurrentModelDefault{Name: "gpt-all", ProjectID: "1"},
-		projects: map[int32]CurrentModelDefault{
+		projects: map[objectids.ProjectID]CurrentModelDefault{
 			1: {Name: "gpt-all", ProjectID: "1"},
 			2: {Name: "gpt-all", ProjectID: "1"},
 			3: {Name: "gpt-all", ProjectID: "3"},
@@ -478,7 +479,7 @@ func TestPlatformDefaultUsageCountsProjectsAndThePlatform(t *testing.T) {
 		// Project 6 names the model only as its low-tier default.
 		keyed: map[string]CurrentModelDefault{"6/llm_low_tier": {Name: "gpt-all", ProjectID: "1"}},
 	}
-	service := newTestPlatformDefaultService(t, store, &fakeDefaultWriter{}, []int32{1, 2, 3, 4, 5, 6}, nil)
+	service := newTestPlatformDefaultService(t, store, &fakeDefaultWriter{}, []objectids.ProjectID{1, 2, 3, 4, 5, 6}, nil)
 
 	usage, err := service.Usage(context.Background(), PlatformModelDefaultModelRow{
 		OwnerProjectID: 1, RowID: 9, Section: CurrentModelSectionLLM, Name: "gpt-all", Shared: true,
@@ -505,9 +506,9 @@ func TestPlatformDefaultUsageCountsProjectsAndThePlatform(t *testing.T) {
 func TestPlatformDefaultUsageOfAModelAnotherRowServesIsEmpty(t *testing.T) {
 	store := &fakeDefaultStore{
 		platform: CurrentModelDefault{Name: "gpt-all", ProjectID: "1"},
-		projects: map[int32]CurrentModelDefault{2: {Name: "gpt-all", ProjectID: "1"}},
+		projects: map[objectids.ProjectID]CurrentModelDefault{2: {Name: "gpt-all", ProjectID: "1"}},
 	}
-	fixture := newPlatformDefaultFixture(t, store, &fakeDefaultWriter{}, []int32{2}, nil)
+	fixture := newPlatformDefaultFixture(t, store, &fakeDefaultWriter{}, []objectids.ProjectID{2}, nil)
 	fixture.rows.exists = true
 
 	usage, err := fixture.service.Usage(context.Background(), PlatformModelDefaultModelRow{
@@ -533,9 +534,9 @@ func TestPlatformDefaultUsageOfAModelAnotherRowServesIsEmpty(t *testing.T) {
 func TestPlatformDefaultUsageOfANonSharedPublicRowReadsNoProject(t *testing.T) {
 	store := &fakeDefaultStore{
 		platform: CurrentModelDefault{Name: "scratch", ProjectID: "1"},
-		projects: map[int32]CurrentModelDefault{2: {Name: "scratch", ProjectID: "1"}},
+		projects: map[objectids.ProjectID]CurrentModelDefault{2: {Name: "scratch", ProjectID: "1"}},
 	}
-	service := newTestPlatformDefaultService(t, store, &fakeDefaultWriter{}, []int32{2}, nil)
+	service := newTestPlatformDefaultService(t, store, &fakeDefaultWriter{}, []objectids.ProjectID{2}, nil)
 	row := platformRow("scratch")
 	row.Shared = false
 	usage, err := service.Usage(context.Background(), row)
@@ -548,8 +549,8 @@ func TestPlatformDefaultUsageOfANonSharedPublicRowReadsNoProject(t *testing.T) {
 }
 
 func TestPlatformDefaultUsageIsCachedUntilAWrite(t *testing.T) {
-	store := &fakeDefaultStore{projects: map[int32]CurrentModelDefault{2: {Name: "gpt-all", ProjectID: "1"}}}
-	fixture := newPlatformDefaultFixture(t, store, &fakeDefaultWriter{}, []int32{2}, nil)
+	store := &fakeDefaultStore{projects: map[objectids.ProjectID]CurrentModelDefault{2: {Name: "gpt-all", ProjectID: "1"}}}
+	fixture := newPlatformDefaultFixture(t, store, &fakeDefaultWriter{}, []objectids.ProjectID{2}, nil)
 	now := time.Unix(1_700_000_000, 0)
 	fixture.service.now = func() time.Time { return now }
 	row := platformRow("gpt-all")
@@ -586,14 +587,14 @@ func TestPlatformDefaultUsageIsCachedUntilAWrite(t *testing.T) {
 
 func TestPlatformDefaultReleaseClearsThePlatformFirstAndOnlyMatchingProjects(t *testing.T) {
 	store := &fakeDefaultStore{
-		projects: map[int32]CurrentModelDefault{
+		projects: map[objectids.ProjectID]CurrentModelDefault{
 			2: {Name: "gpt-all", ProjectID: "1"},
 			3: {Name: "other", ProjectID: "1"},
 		},
 		keyed: map[string]CurrentModelDefault{"4/llm_high_tier": {Name: "gpt-all", ProjectID: "1"}},
 	}
 	writer := &fakeDefaultWriter{}
-	service := newTestPlatformDefaultService(t, store, writer, []int32{1, 2, 3, 4, 5}, nil)
+	service := newTestPlatformDefaultService(t, store, writer, []objectids.ProjectID{1, 2, 3, 4, 5}, nil)
 
 	if err := service.ReleaseDeletedModelDefault(context.Background(), platformRow("gpt-all")); err != nil {
 		t.Fatal(err)
@@ -622,13 +623,13 @@ func TestPlatformDefaultReleaseClearsThePlatformFirstAndOnlyMatchingProjects(t *
 }
 
 func TestPlatformDefaultReleaseOfAModelNobodyChoseLocksNoProjectVault(t *testing.T) {
-	store := &fakeDefaultStore{projects: map[int32]CurrentModelDefault{2: {Name: "other", ProjectID: "1"}}}
+	store := &fakeDefaultStore{projects: map[objectids.ProjectID]CurrentModelDefault{2: {Name: "other", ProjectID: "1"}}}
 	writer := &fakeDefaultWriter{}
-	service := newTestPlatformDefaultService(t, store, writer, []int32{2, 3, 4}, nil)
+	service := newTestPlatformDefaultService(t, store, writer, []objectids.ProjectID{2, 3, 4}, nil)
 	if err := service.ReleaseDeletedModelDefault(context.Background(), platformRow("gpt-all")); err != nil {
 		t.Fatal(err)
 	}
-	if projects := writer.clearedProjects(); !reflect.DeepEqual(projects, []int32{1}) {
+	if projects := writer.clearedProjects(); !reflect.DeepEqual(projects, []objectids.ProjectID{1}) {
 		t.Fatalf("cleared vaults = %v, want the public vault only", projects)
 	}
 }
@@ -636,9 +637,9 @@ func TestPlatformDefaultReleaseOfAModelNobodyChoseLocksNoProjectVault(t *testing
 func TestPlatformDefaultReleaseSkipsAModelAnotherRowServes(t *testing.T) {
 	store := &fakeDefaultStore{
 		platform: CurrentModelDefault{Name: "gpt-4o", ProjectID: "1"},
-		projects: map[int32]CurrentModelDefault{2: {Name: "gpt-4o", ProjectID: "1"}},
+		projects: map[objectids.ProjectID]CurrentModelDefault{2: {Name: "gpt-4o", ProjectID: "1"}},
 	}
-	fixture := newPlatformDefaultFixture(t, store, &fakeDefaultWriter{}, []int32{2}, nil)
+	fixture := newPlatformDefaultFixture(t, store, &fakeDefaultWriter{}, []objectids.ProjectID{2}, nil)
 	fixture.rows.exists = true
 
 	fanOut, err := fixture.service.ReleaseDeletedPlatformModelDefault(context.Background(), platformRow("gpt-4o"))
@@ -658,33 +659,33 @@ func TestPlatformDefaultReleaseSkipsAModelAnotherRowServes(t *testing.T) {
 
 func TestPlatformDefaultReleaseOfANonSharedPublicRowClearsOnlyThePlatform(t *testing.T) {
 	writer := &fakeDefaultWriter{}
-	store := &fakeDefaultStore{projects: map[int32]CurrentModelDefault{2: {Name: "scratch", ProjectID: "1"}}}
-	fixture := newPlatformDefaultFixture(t, store, writer, []int32{2}, nil)
+	store := &fakeDefaultStore{projects: map[objectids.ProjectID]CurrentModelDefault{2: {Name: "scratch", ProjectID: "1"}}}
+	fixture := newPlatformDefaultFixture(t, store, writer, []objectids.ProjectID{2}, nil)
 	row := platformRow("scratch")
 	row.Shared = false
 	if err := fixture.service.ReleaseDeletedModelDefault(context.Background(), row); err != nil {
 		t.Fatal(err)
 	}
-	if projects := writer.clearedProjects(); !reflect.DeepEqual(projects, []int32{1}) || fixture.lister.pages != 0 {
+	if projects := writer.clearedProjects(); !reflect.DeepEqual(projects, []objectids.ProjectID{1}) || fixture.lister.pages != 0 {
 		t.Fatalf("cleared = %v pages=%d; a non-shared row must not fan out", projects, fixture.lister.pages)
 	}
 }
 
 func TestPlatformDefaultReleaseIsBestEffortAcrossProjects(t *testing.T) {
-	store := &fakeDefaultStore{projects: map[int32]CurrentModelDefault{
+	store := &fakeDefaultStore{projects: map[objectids.ProjectID]CurrentModelDefault{
 		2: {Name: "gpt-all", ProjectID: "1"},
 		3: {Name: "gpt-all", ProjectID: "1"},
 		4: {Name: "gpt-all", ProjectID: "1"},
 	}}
 	// The admin vault and project 3 will not open.
-	writer := &fakeDefaultWriter{fail: map[int32]bool{-1: true, 3: true}}
-	service := newTestPlatformDefaultService(t, store, writer, []int32{2, 3, 4}, nil)
+	writer := &fakeDefaultWriter{fail: map[objectids.ProjectID]bool{-1: true, 3: true}}
+	service := newTestPlatformDefaultService(t, store, writer, []objectids.ProjectID{2, 3, 4}, nil)
 
 	err := service.ReleaseDeletedModelDefault(context.Background(), platformRow("gpt-all"))
 	if err == nil {
 		t.Fatal("the failures were not reported")
 	}
-	if projects := writer.clearedProjects(); !reflect.DeepEqual(projects, []int32{1, 2, 3, 4}) {
+	if projects := writer.clearedProjects(); !reflect.DeepEqual(projects, []objectids.ProjectID{1, 2, 3, 4}) {
 		t.Fatalf("cleared = %v; one failure must not stop the other projects", projects)
 	}
 }
@@ -703,16 +704,16 @@ func TestPlatformDefaultReleaseClearsThePlatformWhenTheProjectListFails(t *testi
 			admin++
 		}
 	}
-	if projects := writer.clearedProjects(); !reflect.DeepEqual(projects, []int32{1}) || admin != 3 {
+	if projects := writer.clearedProjects(); !reflect.DeepEqual(projects, []objectids.ProjectID{1}) || admin != 3 {
 		t.Fatalf("cleared = %v admin=%d; the platform default must be cleared first", projects, admin)
 	}
 }
 
 func TestPlatformDefaultReleasePagesThroughEveryProject(t *testing.T) {
 	total := PlatformModelDefaultProjectPage*2 + 17
-	ids := make([]int32, 0, total)
-	defaults := map[int32]CurrentModelDefault{}
-	for id := int32(2); len(ids) < total; id++ {
+	ids := make([]objectids.ProjectID, 0, total)
+	defaults := map[objectids.ProjectID]CurrentModelDefault{}
+	for id := objectids.ProjectID(2); len(ids) < total; id++ {
 		ids = append(ids, id)
 		defaults[id] = CurrentModelDefault{Name: "gpt-all", ProjectID: "1"}
 	}
@@ -731,7 +732,7 @@ func TestPlatformDefaultReleasePagesThroughEveryProject(t *testing.T) {
 
 func TestPlatformDefaultReleaseOfAProjectModelTouchesOnlyThatProject(t *testing.T) {
 	writer := &fakeDefaultWriter{}
-	fixture := newPlatformDefaultFixture(t, &fakeDefaultStore{}, writer, []int32{1, 2, 3}, nil)
+	fixture := newPlatformDefaultFixture(t, &fakeDefaultStore{}, writer, []objectids.ProjectID{1, 2, 3}, nil)
 
 	if err := fixture.service.ReleaseDeletedModelDefault(context.Background(), PlatformModelDefaultModelRow{
 		OwnerProjectID: 3, Section: CurrentModelSectionLLM, Name: "mine",

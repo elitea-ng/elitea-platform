@@ -3,6 +3,7 @@ package configurations
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"sync"
 	"testing"
@@ -33,7 +34,7 @@ func TestCurrentDeletedLLMReferenceEffectSkipsRepairWhileBareNameRemainsAvailabl
 func TestCurrentDeletedLLMReferenceEffectReplacesWithCurrentCatalogDefault(t *testing.T) {
 	projects := &currentDeletedLLMProjectsStub{}
 	defaultName := "fallback-model"
-	defaultProjectID := int32(1)
+	defaultProjectID := objectids.ProjectID(1)
 	catalog := &currentDeletedLLMCatalogStub{responses: map[int32]CurrentModelCatalogResponse{
 		7: {
 			Items:                 []CurrentModelCatalogItem{{Name: defaultName, ProjectID: defaultProjectID}},
@@ -60,10 +61,10 @@ func TestCurrentDeletedLLMReferenceEffectReplacesWithCurrentCatalogDefault(t *te
 }
 
 func TestCurrentDeletedLLMReferenceEffectPublicDeleteFansOutWithBoundedConcurrency(t *testing.T) {
-	projectIDs := []int32{10, 9, 8, 7, 6, 5, 4, 3, 2, 2}
+	projectIDs := []objectids.ProjectID{10, 9, 8, 7, 6, 5, 4, 3, 2, 2}
 	projects := &currentDeletedLLMProjectsStub{ids: projectIDs}
 	defaultName := "fallback-model"
-	defaultProjectID := int32(1)
+	defaultProjectID := objectids.ProjectID(1)
 	catalog := &currentDeletedLLMCatalogStub{
 		fallback: CurrentModelCatalogResponse{
 			Items:                 []CurrentModelCatalogItem{{Name: defaultName, ProjectID: defaultProjectID}},
@@ -124,7 +125,7 @@ func TestCurrentDeletedLLMReferenceEffectPublicDeleteFansOutWithBoundedConcurren
 	}
 	seen := make(map[int32]struct{}, len(calls))
 	for _, call := range calls {
-		seen[call.ProjectID] = struct{}{}
+		seen[int32(call.ProjectID.Int64())] = struct{}{}
 	}
 	for projectID := int32(1); projectID <= 10; projectID++ {
 		if _, ok := seen[projectID]; !ok {
@@ -153,7 +154,7 @@ func TestCurrentDeletedLLMReferenceEffectFailsSafelyWhenNoDefaultExists(t *testi
 func TestCurrentDeletedLLMReferenceEffectEnforcesProjectAndApplicationBounds(t *testing.T) {
 	t.Run("projects", func(t *testing.T) {
 		projects := &currentDeletedLLMProjectsStub{
-			ids: make([]int32, MaxCurrentDeletedLLMProjects+1),
+			ids: make([]objectids.ProjectID, MaxCurrentDeletedLLMProjects+1),
 		}
 		effect := currentDeletedLLMReferenceEffectForTest(
 			t,
@@ -170,7 +171,7 @@ func TestCurrentDeletedLLMReferenceEffectEnforcesProjectAndApplicationBounds(t *
 
 	t.Run("application versions", func(t *testing.T) {
 		defaultName := "fallback"
-		defaultProjectID := int32(1)
+		defaultProjectID := objectids.ProjectID(1)
 		effect := currentDeletedLLMReferenceEffectForTest(
 			t,
 			&currentDeletedLLMProjectsStub{},
@@ -249,28 +250,28 @@ func currentDeletedLLMReferenceEffectForTest(
 	projects CurrentDeletedLLMProjectRepository,
 	catalog CurrentDeletedLLMModelCatalog,
 	applications CurrentDeletedLLMApplicationRepository,
-	publicProjectID int32,
+	publicProjectID objectids.ProjectID,
 ) *CurrentDeletedLLMReferenceEffect {
 	t.Helper()
-	effect, err := NewCurrentDeletedLLMReferenceEffect(projects, catalog, applications, publicProjectID)
+	effect, err := NewCurrentDeletedLLMReferenceEffect(projects, catalog, applications, objectids.ProjectIDFromInt64(int64(publicProjectID)))
 	if err != nil {
 		t.Fatalf("NewCurrentDeletedLLMReferenceEffect() error = %v", err)
 	}
 	return effect
 }
 
-func currentDeletedLLMTestEffect(projectID int32) CurrentDeletedLLMEffect {
+func currentDeletedLLMTestEffect(projectID objectids.ProjectID) CurrentDeletedLLMEffect {
 	return CurrentDeletedLLMEffect{
 		EffectID:  "event-1:dependents:deleted-llm",
 		EventID:   "event-1",
 		Revision:  4,
-		ProjectID: projectID,
+		ProjectID: objectids.ProjectIDFromInt64(int64(projectID)),
 		ModelName: "deleted-model",
 	}
 }
 
 type currentDeletedLLMProjectsStub struct {
-	ids     []int32
+	ids     []objectids.ProjectID
 	err     error
 	calls   int
 	maxRows int
@@ -279,10 +280,10 @@ type currentDeletedLLMProjectsStub struct {
 func (s *currentDeletedLLMProjectsStub) ListActiveCurrentProjectIDs(
 	_ context.Context,
 	maxRows int,
-) ([]int32, error) {
+) ([]objectids.ProjectID, error) {
 	s.calls++
 	s.maxRows = maxRows
-	return append([]int32(nil), s.ids...), s.err
+	return append([]objectids.ProjectID(nil), s.ids...), s.err
 }
 
 type currentDeletedLLMCatalogStub struct {
@@ -316,7 +317,7 @@ func (s *currentDeletedLLMCatalogStub) Get(
 
 	if s.entered != nil {
 		select {
-		case s.entered <- query.ProjectID:
+		case s.entered <- int32(query.ProjectID.Int64()):
 		case <-ctx.Done():
 			return CurrentModelCatalogResponse{}, ctx.Err()
 		}
@@ -331,10 +332,10 @@ func (s *currentDeletedLLMCatalogStub) Get(
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := s.errors[query.ProjectID]; err != nil {
+	if err := s.errors[int32(query.ProjectID.Int64())]; err != nil {
 		return CurrentModelCatalogResponse{}, err
 	}
-	if response, ok := s.responses[query.ProjectID]; ok {
+	if response, ok := s.responses[int32(query.ProjectID.Int64())]; ok {
 		return response, nil
 	}
 	return s.fallback, nil
