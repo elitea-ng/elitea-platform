@@ -28,6 +28,7 @@
 //!
 //! A thread of one agent keeps the cloud child turns of #1239 unchanged.
 
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -41,7 +42,6 @@ use elitea_agent_runtime::text::clip_bytes;
 use elitea_local_tools::approvals::PermissionProfile;
 use elitea_local_tools::project_instructions::ProjectInstructions;
 use elitea_local_tools::session::LocalSession;
-use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId};
 use futures::StreamExt;
 use serde_json::{Value, json};
 
@@ -319,7 +319,7 @@ impl LocalConsults {
                     admitted
                         .remote_tools
                         .iter()
-                        .all(|tool| !tool.toolkit_id.is_zero())
+                        .all(|tool| tool.toolkit_id.is_some())
                 }),
             _ => None,
         };
@@ -580,12 +580,12 @@ impl<S: ProfileSwitch + ?Sized> Drop for ProfileGuard<S> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use elitea_object_ids::ToolkitId;
+    use crate::testutil::guid;
 
     fn spec(toolkit_type: &str, tool: Option<&str>) -> RemoteToolSpec {
         RemoteToolSpec {
             exposed_name: format!("{toolkit_type}_x"),
-            toolkit_id: ToolkitId::from_i64(1),
+            toolkit_id: Some(guid(1)),
             toolkit_ref: String::new(),
             toolkit_name: String::new(),
             toolkit_type: toolkit_type.to_owned(),

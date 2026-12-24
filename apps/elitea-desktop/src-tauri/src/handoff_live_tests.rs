@@ -5,7 +5,7 @@
 //! ```text
 //! ELITEA_HANDOFF_LIVE_URL=http://127.0.0.1:39880 \
 //! ELITEA_HANDOFF_LIVE_TOKEN=elnat_… ELITEA_HANDOFF_LIVE_OTHER_TOKEN=elnat_… \
-//! ELITEA_HANDOFF_LIVE_PROJECT=1 ELITEA_HANDOFF_LIVE_SIM=/path/to/cloudturn-sim \
+//! ELITEA_HANDOFF_LIVE_PROJECT=<project guid> ELITEA_HANDOFF_LIVE_SIM=/path/to/cloudturn-sim \
 //! cargo test -p elitea-desktop --lib handoff::tests::live -- --ignored --test-threads=1
 //! ```
 //!
@@ -55,10 +55,9 @@ fn live() -> Live {
             .to_owned(),
         token: var("ELITEA_HANDOFF_LIVE_TOKEN"),
         other_token: std::env::var("ELITEA_HANDOFF_LIVE_OTHER_TOKEN").ok(),
-        project: std::env::var("ELITEA_HANDOFF_LIVE_PROJECT")
-            .ok()
-            .and_then(|p| p.parse().ok())
-            .unwrap_or(ProjectId::from_i64(1)),
+        project: var("ELITEA_HANDOFF_LIVE_PROJECT")
+            .parse()
+            .unwrap_or_else(|_| panic!("ELITEA_HANDOFF_LIVE_PROJECT must be a GUID")),
         sim: var("ELITEA_HANDOFF_LIVE_SIM"),
     }
 }

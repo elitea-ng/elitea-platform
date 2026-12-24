@@ -6,6 +6,7 @@
 //! header and the same request otherwise, and one changed byte or part kind
 //! changes the signature.
 
+use crate::testutil::guid;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -15,7 +16,6 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use ed25519_dalek::{Signature, VerifyingKey};
 use elitea_agent_runtime::host::ModelRequest;
-use elitea_object_ids::ProjectId;
 use serde_json::{Value, json};
 
 use super::super::api::{ApiError, Bearer, Credentials};
@@ -180,7 +180,7 @@ fn model(
             device_id: device_id.to_owned(),
             keys,
         }),
-        project_id: ProjectId::from_i64(1),
+        project_id: guid(1),
         execution_id: execution_id.to_owned(),
         events: Arc::new(TurnEvents::new("t".into(), Arc::new(VecEmitter::default()))),
         quiet: true,

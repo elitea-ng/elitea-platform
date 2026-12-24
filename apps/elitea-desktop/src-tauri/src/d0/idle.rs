@@ -44,6 +44,7 @@
 //!   change, the thread's deletion, the workspace's removal, a sign-out and
 //!   the app's exit.
 
+use elitea_object_ids::ApplicationId;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
@@ -57,7 +58,6 @@ use elitea_agent_runtime::context_management::{
 };
 use elitea_agent_runtime::context_summary;
 use elitea_agent_runtime::host::ModelRequest;
-use elitea_object_ids::ApplicationId;
 use serde_json::{Value, json};
 
 use super::context::{MeasuredParts, files_called, marker_for};

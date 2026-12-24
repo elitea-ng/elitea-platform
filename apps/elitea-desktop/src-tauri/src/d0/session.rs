@@ -6,13 +6,13 @@
 //! The call sites are in `turn.rs`; the storage is `crate::sessions` behind
 //! the runtime's `StateStore`, so extraction stage 5 adopts it unchanged.
 
+use elitea_object_ids::ProjectId;
 use std::sync::Arc;
 
 use adk_core::Event;
 use adk_session::{CreateRequest, GetRequest, InMemorySessionService, SessionService};
 use elitea_agent_runtime::host::StateStore as _;
 use elitea_local_tools::policy::LocalWorkPolicy;
-use elitea_object_ids::ProjectId;
 
 use super::api::{AnsweringParticipant, ApiError, PlatformApi};
 use super::definition::{MODEL_CHOICE_KEY, ModelChoice};
@@ -178,7 +178,7 @@ impl SessionPlan {
                 .server_transcript(
                     project_id,
                     &answering.conversation_uuid,
-                    answering.numeric_id,
+                    answering.chat_id,
                     SEED_MESSAGE_GROUPS,
                 )
                 .await

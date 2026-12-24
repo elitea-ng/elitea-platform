@@ -28,6 +28,7 @@
 //! a family that requires it ([`ReasoningReplay`]): never on the
 //! OpenAI-compatible chat route, whose schema has no reasoning items.
 
+use elitea_object_ids::ProjectId;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -52,7 +53,6 @@ use elitea_llm_wire::sse::{SseOptions, SseSplitter};
 use elitea_llm_wire::tool_calls::{
     ToolCallAssembler, ToolCallLimits, ToolCallProfile, parse_lenient_delta,
 };
-use elitea_object_ids::ProjectId;
 use futures::StreamExt as _;
 use serde_json::{Map, Value, json};
 

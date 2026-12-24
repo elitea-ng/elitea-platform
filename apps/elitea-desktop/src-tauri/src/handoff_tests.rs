@@ -11,6 +11,7 @@
 //! with other bytes, is refused as S3 refuses it), the state's
 //! `excluded_count`, and `handoff_erased` for a release an erase beat.
 
+use crate::testutil::{guid, guid_text};
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::process::Command;
@@ -19,7 +20,6 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use elitea_local_tools::handoff::apply::{Mode, Outcome};
-use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId};
 use elitea_workspace_store::digest::sha256_hex;
 use elitea_workspace_store::sync::Backoff;
 use serde_json::{Value, json};
@@ -153,7 +153,7 @@ fn checksum_header(bytes: &[u8]) -> String {
 
 fn handle(platform: &Mutex<Platform>, req: &Req) -> Res {
     let mut p = platform.lock().unwrap();
-    let conv = format!("prompt_lib/1/{CONVERSATION}");
+    let conv = format!("prompt_lib/00000000-0000-0000-0000-000000000001/{CONVERSATION}");
     let path = req.path.split('?').next().unwrap_or_default().to_owned();
     let body: Value = serde_json::from_str(&req.body).unwrap_or(Value::Null);
     let state = |p: &Platform| {
@@ -228,7 +228,11 @@ fn handle(platform: &Mutex<Platform>, req: &Req) -> Res {
                                 "headers": {"Content-Type": "application/x-git-bundle", "x-amz-checksum-sha256": bound}}}),
             )
         }
-        ("GET", x) if x == format!("{PREFIX}/workspace_handoff_policy/prompt_lib/1") => {
+        ("GET", x)
+            if x == format!(
+                "{PREFIX}/workspace_handoff_policy/prompt_lib/00000000-0000-0000-0000-000000000001"
+            ) =>
+        {
             match p.policy.clone() {
                 Some(policy) => Res::json(200, &policy),
                 None => Res::json(404, &json!({"error": "not_found", "message": "no route"})),
@@ -295,7 +299,11 @@ fn handle(platform: &Mutex<Platform>, req: &Req) -> Res {
             p.segment = Some((sha, len, refs.clone()));
             Res::json(200, &json!({"seq": p.seq, "refs": refs, "superseded": []}))
         }
-        ("POST", x) if x == format!("{PREFIX}/workspace_handoff_complete/prompt_lib/1/h1") => {
+        ("POST", x)
+            if x == format!(
+                "{PREFIX}/workspace_handoff_complete/prompt_lib/00000000-0000-0000-0000-000000000001/h1"
+            ) =>
+        {
             assert_eq!(
                 body["sha"].as_str(),
                 p.refs.get("refs/elitea/handoff/1").map(String::as_str)
@@ -508,17 +516,22 @@ fn agent_platform(
     req: &Req,
 ) -> Res {
     let path = req.path.split('?').next().unwrap_or_default();
-    if req.method == "GET" && path == format!("{PREFIX}/conversation/prompt_lib/1/{CONVERSATION}") {
+    if req.method == "GET"
+        && path
+            == format!(
+                "{PREFIX}/conversation/prompt_lib/00000000-0000-0000-0000-000000000001/{CONVERSATION}"
+            )
+    {
         let p = platform.lock().unwrap();
         let c = convo.lock().unwrap();
         let mut groups: Vec<Value> = c.groups.iter().chain(p.groups.iter()).cloned().collect();
         groups.sort_by_key(|g| g["id"].as_i64().unwrap_or(i64::MAX));
         let mut detail = json!({
-            "id": 42, "uuid": CONVERSATION, "message_count": groups.len(),
+            "id": guid_text(42), "uuid": CONVERSATION, "message_count": groups.len(),
             "participants": [
                 {"id": 70, "entity_name": "user", "entity_meta": {"id": 1}},
-                {"id": 77, "entity_name": "application", "entity_meta": {"id": 5, "project_id": 1},
-                 "entity_settings": {"version_id": 9}}
+                {"id": 77, "entity_name": "application", "entity_meta": {"id": guid_text(5), "project_id": guid_text(1)},
+                 "entity_settings": {"version_id": guid_text(9)}}
             ]
         });
         if let Some(limit) = crate::d0::tests::query_of(&req.path, "messages_limit")
@@ -600,9 +613,7 @@ async fn harness_scripted(
     std::fs::write(folder.join("notes.md"), "uncommitted\n").unwrap();
     let workspaces = Arc::new(WorkspaceStore::new(app.path().to_owned()));
     let workspace_id = workspaces.add(&folder).unwrap().id;
-    workspaces
-        .bind_project(&workspace_id, ProjectId::from_i64(1))
-        .unwrap();
+    workspaces.bind_project(&workspace_id, guid(1)).unwrap();
     let policy = Arc::new(Policy(Mutex::new(
         json!({"allowed": true, "cloud_handoff": true}),
     )));
@@ -1264,10 +1275,10 @@ async fn a_retried_release_marks_the_session_for_reseeding() {
     .await;
     let local = |prompt: &str| TurnRequest {
         workspace_id: h.workspace_id.clone(),
-        project_id: ProjectId::from_i64(1),
+        project_id: guid(1),
         conversation_id: json!(CONVERSATION),
-        application_id: ApplicationId::from_i64(5),
-        version_id: ApplicationVersionId::from_i64(9),
+        application_id: guid(5),
+        version_id: guid(9),
         prompt: prompt.to_owned(),
         plan_mode: false,
         bypass: false,
@@ -2187,7 +2198,7 @@ async fn a_lost_begin_answer_does_not_strand_the_thread() {
     let h = harness_lossy(
         Arc::new(crate::handoff_settings::FixedEnv(Vec::new())),
         Some((
-            "/api/v2/elitea_core/workspace_handoff/prompt_lib/1/c0ffee00-0000-4000-8000-000000000001",
+            "/api/v2/elitea_core/workspace_handoff/prompt_lib/00000000-0000-0000-0000-000000000001/c0ffee00-0000-4000-8000-000000000001",
             1,
         )),
     )
@@ -2249,7 +2260,7 @@ async fn an_abandon_never_deletes_a_completed_handoff() {
     let h = harness().await;
     h.platform.lock().unwrap().state = "CLOUD_IDLE".into();
     h.platform.lock().unwrap().epoch = 3;
-    h.host.abandon(ProjectId::from_i64(1), CONVERSATION).await;
+    h.host.abandon(1, CONVERSATION).await;
     assert_eq!(h.platform.lock().unwrap().deletes, 0);
 }
 
@@ -2269,10 +2280,10 @@ async fn a_take_back_makes_the_next_local_turn_see_the_cloud_turns() {
     .await;
     let local = |prompt: &str| TurnRequest {
         workspace_id: h.workspace_id.clone(),
-        project_id: ProjectId::from_i64(1),
+        project_id: guid(1),
         conversation_id: json!(CONVERSATION),
-        application_id: ApplicationId::from_i64(5),
-        version_id: ApplicationVersionId::from_i64(9),
+        application_id: guid(5),
+        version_id: guid(9),
         prompt: prompt.to_owned(),
         plan_mode: false,
         bypass: false,
@@ -2454,10 +2465,10 @@ async fn a_partial_take_back_never_seeds_the_later_cloud_turns() {
     .await;
     let request = TurnRequest {
         workspace_id: h.workspace_id.clone(),
-        project_id: ProjectId::from_i64(1),
+        project_id: guid(1),
         conversation_id: json!(CONVERSATION),
-        application_id: ApplicationId::from_i64(5),
-        version_id: ApplicationVersionId::from_i64(9),
+        application_id: guid(5),
+        version_id: guid(9),
         prompt: "what did the cloud do?".to_owned(),
         plan_mode: false,
         bypass: false,
@@ -2706,10 +2717,10 @@ async fn running_turn_in(
         .agents
         .start(TurnRequest {
             workspace_id: h.workspace_id.clone(),
-            project_id: ProjectId::from_i64(1),
+            project_id: guid(1),
             conversation_id: json!(CONVERSATION),
-            application_id: ApplicationId::from_i64(5),
-            version_id: ApplicationVersionId::from_i64(9),
+            application_id: guid(5),
+            version_id: guid(9),
             prompt: "keep going until it is done".into(),
             plan_mode,
             bypass: false,
@@ -2827,7 +2838,7 @@ async fn a_send_stops_the_running_turn_at_a_step_boundary_commits_it_and_continu
         .into_iter()
         .find(|r| {
             r.path.contains(&format!(
-                "/local_turn_commit/prompt_lib/1/{}",
+                "/local_turn_commit/prompt_lib/00000000-0000-0000-0000-000000000001/{}",
                 run.execution_id
             ))
         })
@@ -3350,4 +3361,39 @@ async fn a_pending_take_back_goes_on_once_reclaimed() {
     h.host.catch_up().await;
     assert_eq!(h.platform.lock().unwrap().state, "LOCAL");
     assert!(h.history.take_back_of(CONVERSATION).unwrap().is_none());
+}
+
+/// ADR-0068: a record of the previous version holds its project as a number. It names no
+/// project now, so it is dropped as if the thread had never been sent from here; a record
+/// that is just broken still fails loud.
+#[test]
+fn a_record_of_the_previous_version_is_dropped_not_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let records = super::Records {
+        dir: dir.path().join("threads"),
+        lock: Mutex::new(()),
+    };
+    std::fs::create_dir_all(&records.dir).unwrap();
+    let old = records.path(CONVERSATION);
+    std::fs::write(
+        &old,
+        br#"{"conversation_uuid": "c0ffee00-0000-4000-8000-000000000001", "project_id": 7}"#,
+    )
+    .unwrap();
+    assert!(records.get(CONVERSATION).unwrap().is_none());
+    assert!(!old.exists(), "the old record is removed");
+
+    std::fs::write(&old, b"not json").unwrap();
+    assert_eq!(records.get(CONVERSATION).unwrap_err().code, "storage");
+    assert!(old.exists(), "a broken file is left for the person to see");
+}
+
+#[test]
+fn only_an_id_that_is_a_guid_names_a_project() {
+    assert!(super::names_an_old_project(br#"{"project_id": 7}"#));
+    assert!(super::names_an_old_project(br#"{"project_id": "7"}"#));
+    assert!(!super::names_an_old_project(
+        format!(r#"{{"project_id": "{}"}}"#, guid_text(1)).as_bytes()
+    ));
+    assert!(!super::names_an_old_project(br#"{"other": 1}"#));
 }
