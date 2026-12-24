@@ -289,7 +289,7 @@ WITH resolved AS MATERIALIZED (
     JOIN chat_participants AS author_participant
       ON author_participant.id = author_mapping.participant_id
      AND author_participant.entity_name = 'user'
-     AND (author_participant.entity_meta ->> 'id')::bigint = $1::bigint
+     AND author_participant.entity_meta ->> 'id' = $1::bigint::text
     JOIN chat_participant_mapping AS target_mapping
       ON target_mapping.conversation_id = conversation.id
      AND target_mapping.participant_id = $2::integer
@@ -689,7 +689,7 @@ WITH resolved AS MATERIALIZED (
     JOIN chat_participants AS author_participant
       ON author_participant.id = author_mapping.participant_id
      AND author_participant.entity_name = 'user'
-     AND (author_participant.entity_meta ->> 'id')::bigint = $1::bigint
+     AND author_participant.entity_meta ->> 'id' = $1::bigint::text
     JOIN chat_participant_mapping AS target_mapping
       ON target_mapping.conversation_id = conversation.id
      AND target_mapping.participant_id = $2::integer
@@ -1113,7 +1113,7 @@ WITH resolved AS MATERIALIZED (
       AND NOT response.is_streaming
       AND (
           conversation.author_id = $7::bigint
-          OR (question_author.entity_meta ->> 'id')::bigint = $7::bigint
+          OR question_author.entity_meta ->> 'id' = $7::bigint::text
       )
       AND (
           (
@@ -1299,7 +1299,7 @@ JOIN chat_participant_mapping AS author_mapping
 JOIN chat_participants AS author_participant
   ON author_participant.id = author_mapping.participant_id
  AND author_participant.entity_name = 'user'
- AND (author_participant.entity_meta ->> 'id')::bigint = $1::bigint
+ AND author_participant.entity_meta ->> 'id' = $1::bigint::text
 JOIN chat_participant_mapping AS target_mapping
   ON target_mapping.conversation_id = conversation.id
 JOIN chat_participants AS target_participant
@@ -2480,7 +2480,7 @@ JOIN chat_participant_mapping AS author_mapping
 JOIN chat_participants AS author_participant
   ON author_participant.id = author_mapping.participant_id
  AND author_participant.entity_name = 'user'
- AND (author_participant.entity_meta ->> 'id')::bigint = $1::bigint
+ AND author_participant.entity_meta ->> 'id' = $1::bigint::text
 JOIN chat_participant_mapping AS target_mapping
   ON target_mapping.conversation_id = conversation.id
  AND target_mapping.participant_id = $2::integer
@@ -3616,7 +3616,7 @@ JOIN chat_participant_mapping AS actor_mapping
 JOIN chat_participants AS actor_participant
   ON actor_participant.id = actor_mapping.participant_id
  AND actor_participant.entity_name = 'user'
- AND (actor_participant.entity_meta ->> 'id')::bigint = $1::bigint
+ AND actor_participant.entity_meta ->> 'id' = $1::bigint::text
 JOIN LATERAL (
     SELECT text_item.content
     FROM chat_message_items AS item
@@ -3638,7 +3638,7 @@ WHERE conversation.id = $2
   AND NOT response.is_streaming
   AND (
       conversation.author_id = $1::bigint
-      OR (question_author.entity_meta ->> 'id')::bigint = $1::bigint
+      OR question_author.entity_meta ->> 'id' = $1::bigint::text
   )
   AND (
       response_author.entity_name = 'dummy'
@@ -3759,7 +3759,7 @@ JOIN chat_participant_mapping AS actor_mapping
 JOIN chat_participants AS actor_participant
   ON actor_participant.id = actor_mapping.participant_id
  AND actor_participant.entity_name = 'user'
- AND (actor_participant.entity_meta ->> 'id')::bigint = $1::bigint
+ AND actor_participant.entity_meta ->> 'id' = $1::bigint::text
 JOIN LATERAL (
     SELECT text_item.content
     FROM chat_message_items AS item
@@ -3783,7 +3783,7 @@ WHERE conversation.id = $2
   AND NOT response.is_streaming
   AND (
       conversation.author_id = $1::bigint
-      OR (question_author.entity_meta ->> 'id')::bigint = $1::bigint
+      OR question_author.entity_meta ->> 'id' = $1::bigint::text
   )
   AND (
       response_author.entity_name = 'dummy'
@@ -3885,7 +3885,7 @@ JOIN chat_participant_mapping AS actor_mapping
 JOIN chat_participants AS actor_participant
   ON actor_participant.id = actor_mapping.participant_id
  AND actor_participant.entity_name = 'user'
- AND (actor_participant.entity_meta ->> 'id')::bigint = $1::bigint
+ AND actor_participant.entity_meta ->> 'id' = $1::bigint::text
 LEFT JOIN LATERAL (
     SELECT text_item.content
     FROM chat_message_items AS item
@@ -3915,7 +3915,7 @@ WHERE conversation.id = $2
   AND NOT (response.meta ? 'fanout_parked_v1')
   AND (
       conversation.author_id = $1::bigint
-      OR (question_author.entity_meta ->> 'id')::bigint = $1::bigint
+      OR question_author.entity_meta ->> 'id' = $1::bigint::text
   )
   AND (
       response_author.entity_name = 'dummy'
@@ -4042,7 +4042,7 @@ JOIN chat_participant_mapping AS actor_mapping
 JOIN chat_participants AS actor_participant
   ON actor_participant.id = actor_mapping.participant_id
  AND actor_participant.entity_name = 'user'
- AND (actor_participant.entity_meta ->> 'id')::bigint = $1::bigint
+ AND actor_participant.entity_meta ->> 'id' = $1::bigint::text
 JOIN LATERAL (
     SELECT text_item.content
     FROM chat_message_items AS item
@@ -4055,7 +4055,7 @@ JOIN LATERAL (
 WHERE response.uuid = $2::uuid
   AND (
       conversation.author_id = $1::bigint
-      OR (question_author.entity_meta ->> 'id')::bigint = $1::bigint
+      OR question_author.entity_meta ->> 'id' = $1::bigint::text
   )
   AND (
       response_author.entity_name = 'dummy'
@@ -4225,7 +4225,7 @@ WITH resolved AS MATERIALIZED (
       )
       AND (
           conversation.author_id = $10::bigint
-          OR (question_author.entity_meta ->> 'id')::bigint = $10::bigint
+          OR question_author.entity_meta ->> 'id' = $10::bigint::text
       )
       AND (
           (
@@ -4396,7 +4396,7 @@ WITH resolved AS MATERIALIZED (
       )
       AND (
           conversation.author_id = $10::bigint
-          OR (question_author.entity_meta ->> 'id')::bigint = $10::bigint
+          OR question_author.entity_meta ->> 'id' = $10::bigint::text
       )
       AND (
           (
@@ -4528,7 +4528,7 @@ WITH resolved AS MATERIALIZED (
       AND NOT (response.meta ? 'fanout_parked_v1')
       AND (
           conversation.author_id = $10::bigint
-          OR (question_author.entity_meta ->> 'id')::bigint = $10::bigint
+          OR question_author.entity_meta ->> 'id' = $10::bigint::text
       )
       AND (
           (
@@ -4615,7 +4615,7 @@ WITH resolved AS MATERIALIZED (
       AND question.uuid = $2::uuid
       AND (
           conversation.author_id = $3::bigint
-          OR (question_author.entity_meta ->> 'id')::bigint = $3::bigint
+          OR question_author.entity_meta ->> 'id' = $3::bigint::text
       )
     FOR UPDATE OF question
 ), target AS (

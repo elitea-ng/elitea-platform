@@ -42,7 +42,7 @@ WHERE response.uuid = $1::uuid
    SELECT 1 FROM chat_participant_mapping mapping
    JOIN chat_participants participant ON participant.id = mapping.participant_id AND participant.entity_name = 'user'
    WHERE mapping.conversation_id = conversation.id
-    AND participant.entity_meta->>'id' ~ '^[1-9][0-9]{0,17}$' AND (participant.entity_meta->>'id')::bigint = $2)`
+    AND participant.entity_meta->>'id' ~ '^[1-9][0-9]{0,17}$' AND participant.entity_meta->>'id' = $2::bigint::text)`
 
 // authorizeWaitCaller checks the caller on the transaction: a user
 // participant of the response's conversation, and with author the person who
@@ -452,7 +452,7 @@ SELECT NULLIF(left(btrim(COALESCE(NULLIF(btrim(participant.entity_meta ->> 'user
                                   NULLIF(btrim(participant.entity_meta ->> 'name'), ''), '')), 128), '')
 FROM chat_participants participant
 WHERE participant.entity_name = 'user' AND participant.entity_meta ->> 'id' ~ '^[1-9][0-9]{0,17}$'
-  AND (participant.entity_meta ->> 'id')::bigint = $1
+  AND participant.entity_meta ->> 'id' = $1::bigint::text
 ORDER BY participant.id LIMIT 1`, personID).Scan(&name); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("read the person's name: %w", err)
 		}
