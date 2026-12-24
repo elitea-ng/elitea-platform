@@ -454,6 +454,7 @@
         "ci-web-e2e",
         "ci-governed-conformance",
         "helm-install-smoke",
+        "ci-guid-upgrade",
         "ci-rust",
         "ci-rust-shared",
         "ci-deepwiki-engine",
@@ -964,6 +965,39 @@
         "services/elitea-main/migrations/shared/0179_workspace_handoff_forge_credential.sql",
         "services/elitea-main/migrations/shared/0224_handoff_take_back_when_done.sql",
         ".github/workflows/ci-handoff-loadgate.yml"
+      ]
+    },
+    "ci-guid-upgrade": {
+      "tier": "heavy",
+      "paths": [
+        "services/elitea-main/cmd/elitea-migrate/**",
+        "services/elitea-main/internal/upgrade/**",
+        "services/elitea-main/internal/upgradesettings/**",
+        "services/elitea-main/internal/guidswitch/**",
+        "services/elitea-main/internal/guidswitchstores/**",
+        "services/elitea-main/internal/guids/**",
+        "services/elitea-main/internal/infra/storage/guidnames/**",
+        "services/elitea-main/internal/infra/vectorguids/**",
+        "services/elitea-main/migrations/id_columns.json",
+        "services/elitea-main/migrations/shared/**",
+        "services/elitea-main/migrations/tenant/**",
+        "services/elitea-main/migrations/agentstate/**",
+        "deploy/helm/**",
+        "!deploy/helm/tests/**",
+        "!deploy/helm/**/*.md",
+        "deploy/kind/**",
+        "deploy/docker-compose.standalone-full.yml",
+        "deploy/docker-compose.standalone-rust-agent.yml",
+        "deploy/native/standalone-full.mjs",
+        "deploy/scripts/standalone-stack.sh",
+        "docker-bake.hcl",
+        "libs/go/tenantschema/**",
+        "scripts/ci/guid-upgrade-*.mjs",
+        "scripts/ci/stack-images.mjs",
+        ".github/workflows/ci-guid-upgrade.yml",
+        ".github/workflows/ci-build-once.yml",
+        ".github/actions/stack-images/**",
+        ".github/actions/pull-stack-images/**"
       ]
     },
     "ci-guid-switch-rehearsal": {

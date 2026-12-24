@@ -236,7 +236,7 @@ jobs:
       packages: write
     uses: ./.github/workflows/ci-build-once.yml
     with:
-      force: ${{ fromJSON(needs.changes.outputs.run)['ci-governed-conformance'] || fromJSON(needs.changes.outputs.run)['helm-install-smoke'] || fromJSON(needs.changes.outputs.run)['ci-rust'] || fromJSON(needs.changes.outputs.run)['ci-rust-shared'] || fromJSON(needs.changes.outputs.run)['ci-deepwiki-engine'] || fromJSON(needs.changes.outputs.run)['ci-inventory-engine'] || fromJSON(needs.changes.outputs.run)['ci-vector'] || fromJSON(needs.changes.outputs.run)['ci-doc-extractor'] }}
+      force: ${{ fromJSON(needs.changes.outputs.run)['ci-governed-conformance'] || fromJSON(needs.changes.outputs.run)['helm-install-smoke'] || fromJSON(needs.changes.outputs.run)['ci-guid-upgrade'] || fromJSON(needs.changes.outputs.run)['ci-rust'] || fromJSON(needs.changes.outputs.run)['ci-rust-shared'] || fromJSON(needs.changes.outputs.run)['ci-deepwiki-engine'] || fromJSON(needs.changes.outputs.run)['ci-inventory-engine'] || fromJSON(needs.changes.outputs.run)['ci-vector'] || fromJSON(needs.changes.outputs.run)['ci-doc-extractor'] }}
       # ci-rust's `test` pulls the code runner images this publishes.
       code-runner: ${{ fromJSON(needs.changes.outputs.run)['ci-rust'] }}
     secrets: inherit
@@ -413,9 +413,24 @@ jobs:
     uses: ./.github/workflows/ci-guid-switch-rehearsal.yml
     secrets: inherit
 
+  # The upgrade to GUIDs on real stacks (kind and compose), from released
+  # versions. It pulls ci-build-once's images like the helm smoke does.
+  ci-guid-upgrade:
+    needs: [changes, fast-gate, ci-build-once]
+    if: ${{ !cancelled() && needs.fast-gate.result == 'success' && github.event.pull_request.draft == false && fromJSON(needs.changes.outputs.run)['ci-guid-upgrade'] }}
+    permissions:
+      contents: read
+      # Pulls the ci-* images ci-build-once pushed, by digest.
+      packages: read
+    uses: ./.github/workflows/ci-guid-upgrade.yml
+    with:
+      web-images: ${{ needs.ci-build-once.outputs.web-images }}
+      stack-images: ${{ needs.ci-build-once.outputs.stack-images }}
+    secrets: inherit
+
   ci-gate:
     name: ci-gate
-    needs: [changes, fast-gate, no-binaries, dependency-scanning, helm-lint, ci-docs, ci-pi-elitea, ci-elitea-cli, ci-go, ci-web, ci-contract, ci-gateway, ci-mock-llm, ci-code-runner-adapters, ci-mobile, ci-deepwiki-conformance, image-matrix, ci-rust-lint, ci-build-once, ci-web-e2e, ci-web-e2e-native, ci-web-coverage, ci-rust, ci-rust-shared, ci-deepwiki-engine, ci-inventory-engine, ci-doc-extractor, ci-vector, ci-browser-session, ci-desktop, ci-desktop-control, ci-local-tools-macos, desktop-package, helm-install-smoke, ci-governed-conformance, ci-handoff-loadgate, ci-guid-switch-rehearsal]
+    needs: [changes, fast-gate, no-binaries, dependency-scanning, helm-lint, ci-docs, ci-pi-elitea, ci-elitea-cli, ci-go, ci-web, ci-contract, ci-gateway, ci-mock-llm, ci-code-runner-adapters, ci-mobile, ci-deepwiki-conformance, image-matrix, ci-rust-lint, ci-build-once, ci-web-e2e, ci-web-e2e-native, ci-web-coverage, ci-rust, ci-rust-shared, ci-deepwiki-engine, ci-inventory-engine, ci-doc-extractor, ci-vector, ci-browser-session, ci-desktop, ci-desktop-control, ci-local-tools-macos, desktop-package, helm-install-smoke, ci-governed-conformance, ci-handoff-loadgate, ci-guid-switch-rehearsal, ci-guid-upgrade]
     # Skipped (grey) on a draft, never red: a red gate on a draft read as a
     # failure to watchers (#2721). fast-gate is the draft's signal. A draft
     # cannot be merged, and `ready_for_review` starts this workflow again on
