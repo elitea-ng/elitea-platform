@@ -940,7 +940,7 @@ func (h *Handler) readBuilderState(
 		}
 		readArgs := map[string]any{"skill_id": entityID}
 		if versionID > 0 {
-			readArgs["version_id"] = versionID
+			readArgs["version_id"] = versionID.Int64()
 		}
 		res, err := h.internalSkills.Execute(ctx, projectID, actorID, internalGetSkill, readArgs)
 		if err != nil {
