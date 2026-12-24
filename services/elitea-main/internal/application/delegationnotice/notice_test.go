@@ -10,12 +10,12 @@ import (
 )
 
 const refusedJSON = `{"id":"call-1","kind":"refused","reason":"no_grant","code":"DELEGATION_GRANT_MISSING",
-"edge":{"caller_id":2,"caller_name":"Agent2","callee_id":1,"callee_name":"Agent1","kind":"agent_tool"},
+"edge":{"caller_id":"00000000-0000-0000-0000-000000000002","caller_name":"Agent2","callee_id":"00000000-0000-0000-0000-000000000001","callee_name":"Agent1","kind":"agent_tool"},
 "missing":[{"kind":"toolkit","name":"Git"}]}`
 
 func TestSanitizeRebuildsAClosedBoundedShape(t *testing.T) {
 	notice, ok := Sanitize(json.RawMessage(refusedJSON))
-	if !ok || notice.Edge.CalleeName != "Agent1" || notice.Missing[0].Name != "Git" || notice.Edge.CallerID != 2 {
+	if !ok || notice.Edge.CalleeName != "Agent1" || notice.Missing[0].Name != "Git" || notice.Edge.CallerID != objectids.ApplicationIDFromTestNumber(2) {
 		t.Fatalf("notice = %+v, %v", notice, ok)
 	}
 	// An unknown key (a credential value, say) never survives.
@@ -103,14 +103,14 @@ type fakeReviewer struct {
 	calls  int
 }
 
-func (f *fakeReviewer) DelegationReview(context.Context, objectids.ProjectID, int64, int64) (Review, error) {
+func (f *fakeReviewer) DelegationReview(context.Context, objectids.ProjectID, int64, objectids.ApplicationID) (Review, error) {
 	f.calls++
 	return f.review, f.err
 }
 
 func TestStampFrameAddsTheViewersReviewAndNothingElse(t *testing.T) {
 	frame := `{"type":"delegation_refused","stream_id":"s","response_metadata":{"delegation_v1":` + refusedJSON + `},"n":12345678901234567890}`
-	out := StampFrame(t.Context(), []byte(frame), 7, 9, &fakeReviewer{review: Review{CanReview: true}})
+	out := StampFrame(t.Context(), []byte(frame), objectids.ProjectIDFromTestNumber(7), 9, &fakeReviewer{review: Review{CanReview: true}})
 	var decoded struct {
 		ResponseMetadata struct {
 			Notice map[string]any `json:"delegation_v1"`
@@ -128,19 +128,19 @@ func TestStampFrameAddsTheViewersReviewAndNothingElse(t *testing.T) {
 	// A frame without a notice, an unreadable one and a failing reviewer pass through.
 	for _, data := range []string{`{"type":"agent_tool_end"}`, `{"response_metadata":{"delegation_v1":`, frame} {
 		reviewer := &fakeReviewer{err: errors.New("down")}
-		if got := StampFrame(t.Context(), []byte(data), 7, 9, reviewer); string(got) != data {
+		if got := StampFrame(t.Context(), []byte(data), objectids.ProjectIDFromTestNumber(7), 9, reviewer); string(got) != data {
 			t.Errorf("%q changed to %q", data, got)
 		}
 	}
-	if got := StampFrame(t.Context(), []byte(frame), 7, 9, nil); string(got) != frame {
+	if got := StampFrame(t.Context(), []byte(frame), objectids.ProjectIDFromTestNumber(7), 9, nil); string(got) != frame {
 		t.Error("a nil reviewer changed the frame")
 	}
 }
 
 func TestStampMetaCopiesAndStamps(t *testing.T) {
-	notice := map[string]any{"reason": "no_grant", "edge": map[string]any{"caller_id": float64(2)}}
+	notice := map[string]any{"reason": "no_grant", "edge": map[string]any{"caller_id": "00000000-0000-0000-0000-000000000002"}}
 	meta := map[string]any{MetaKey: []any{notice}}
-	served := StampMeta(t.Context(), meta, 7, 9, &fakeReviewer{review: Review{Editors: []string{"Ada"}}})
+	served := StampMeta(t.Context(), meta, objectids.ProjectIDFromTestNumber(7), 9, &fakeReviewer{review: Review{Editors: []string{"Ada"}}})
 	stamped := served[MetaKey].([]any)[0].(map[string]any)
 	if stamped["can_review"] != false || stamped["editors"].([]string)[0] != "Ada" {
 		t.Fatalf("stamped = %+v", stamped)
@@ -174,23 +174,23 @@ func (f fakeEditors) EditorNames(context.Context, objectids.ProjectID, objectids
 func TestServiceReviewIsTheEditPermissionAndOwnersOtherwise(t *testing.T) {
 	ctx := t.Context()
 	editors := fakeEditors{names: []string{"Ada"}}
-	review, err := NewService(fakePermissions{allowed: true}, editors).DelegationReview(ctx, 1, 2, 3)
+	review, err := NewService(fakePermissions{allowed: true}, editors).DelegationReview(ctx, objectids.ProjectIDFromTestNumber(1), 2, objectids.ApplicationIDFromTestNumber(3))
 	if err != nil || !review.CanReview || len(review.Editors) != 0 {
 		t.Fatalf("an editor: %+v %v", review, err)
 	}
-	review, _ = NewService(fakePermissions{}, editors).DelegationReview(ctx, 1, 2, 3)
+	review, _ = NewService(fakePermissions{}, editors).DelegationReview(ctx, objectids.ProjectIDFromTestNumber(1), 2, objectids.ApplicationIDFromTestNumber(3))
 	if review.CanReview || len(review.Editors) != 1 {
 		t.Fatalf("a reader: %+v", review)
 	}
-	review, _ = NewService(fakePermissions{allowed: true}, editors).DelegationReview(ctx, 1, 2, 0)
+	review, _ = NewService(fakePermissions{allowed: true}, editors).DelegationReview(ctx, objectids.ProjectIDFromTestNumber(1), 2, objectids.ApplicationIDFromTestNumber(0))
 	if review.CanReview {
 		t.Fatal("an ad hoc caller has no grant to review")
 	}
-	review, err = NewService(fakePermissions{}, fakeEditors{err: errors.New("down")}).DelegationReview(ctx, 1, 2, 3)
+	review, err = NewService(fakePermissions{}, fakeEditors{err: errors.New("down")}).DelegationReview(ctx, objectids.ProjectIDFromTestNumber(1), 2, objectids.ApplicationIDFromTestNumber(3))
 	if err != nil || review.CanReview || len(review.Editors) != 0 {
 		t.Fatalf("a failed owner lookup: %+v %v", review, err)
 	}
-	if _, err = NewService(fakePermissions{err: errors.New("down")}, editors).DelegationReview(ctx, 1, 2, 3); err == nil {
+	if _, err = NewService(fakePermissions{err: errors.New("down")}, editors).DelegationReview(ctx, objectids.ProjectIDFromTestNumber(1), 2, objectids.ApplicationIDFromTestNumber(3)); err == nil {
 		t.Fatal("a failed permission check was read as an answer")
 	}
 	if NewService(nil, editors) != nil || NewService(fakePermissions{}, nil) != nil {
@@ -202,11 +202,11 @@ func TestCachedAsksOncePerCaller(t *testing.T) {
 	inner := &fakeReviewer{review: Review{CanReview: true}}
 	reviewer := Cached(inner)
 	for i := 0; i < 3; i++ {
-		if _, err := reviewer.DelegationReview(t.Context(), 1, 2, 3); err != nil {
+		if _, err := reviewer.DelegationReview(t.Context(), objectids.ProjectIDFromTestNumber(1), 2, objectids.ApplicationIDFromTestNumber(3)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := reviewer.DelegationReview(t.Context(), 1, 2, 4); err != nil {
+	if _, err := reviewer.DelegationReview(t.Context(), objectids.ProjectIDFromTestNumber(1), 2, objectids.ApplicationIDFromTestNumber(4)); err != nil {
 		t.Fatal(err)
 	}
 	if inner.calls != 2 {
@@ -245,18 +245,18 @@ func (n namingEditors) AgentName(context.Context, objectids.ProjectID, objectids
 }
 
 func TestALiveFrameNamesTheCallingAgentAndAStoredNoticeKeepsItsName(t *testing.T) {
-	edge := map[string]any{"caller_id": float64(2), "caller_name": "elitea-agent"}
+	edge := map[string]any{"caller_id": "00000000-0000-0000-0000-000000000002", "caller_name": "elitea-agent"}
 	meta := map[string]any{MetaKey: []any{map[string]any{"reason": "no_grant", "edge": edge}}}
-	review, err := NewService(fakePermissions{allowed: true}, namingEditors{name: "Release helper"}).DelegationReview(t.Context(), 1, 2, 2)
+	review, err := NewService(fakePermissions{allowed: true}, namingEditors{name: "Release helper"}).DelegationReview(t.Context(), objectids.ProjectIDFromTestNumber(1), 2, objectids.ApplicationIDFromTestNumber(2))
 	if err != nil || review.CallerName != "Release helper" {
 		t.Fatalf("review = %+v %v", review, err)
 	}
-	served := StampMeta(t.Context(), meta, 1, 2, &fakeReviewer{review: review})
+	served := StampMeta(t.Context(), meta, objectids.ProjectIDFromTestNumber(1), 2, &fakeReviewer{review: review})
 	if got := served[MetaKey].([]any)[0].(map[string]any)["edge"].(map[string]any)["caller_name"]; got != "elitea-agent" || edge["caller_name"] != "elitea-agent" {
 		t.Fatalf("a stored notice keeps the name it was saved with: %v", got)
 	}
 	frame := `{"type":"delegation_refused","response_metadata":{"delegation_v1":` + refusedJSON + `}}`
-	out := StampFrame(t.Context(), []byte(frame), 1, 2, &fakeReviewer{review: Review{CallerName: "Release helper"}})
+	out := StampFrame(t.Context(), []byte(frame), objectids.ProjectIDFromTestNumber(1), 2, &fakeReviewer{review: Review{CallerName: "Release helper"}})
 	if !strings.Contains(string(out), `"caller_name":"Release helper"`) {
 		t.Fatalf("a live frame keeps the runtime label: %s", out)
 	}
@@ -266,8 +266,28 @@ func TestALiveFrameNamesTheCallingAgentAndAStoredNoticeKeepsItsName(t *testing.T
 		`{"type":"delegation_narrowed","response_metadata":{"delegation_v1":` + refusedJSON + `}}`,
 		`{"response_metadata":{"delegation_v1":` + refusedJSON + `}}`,
 	} {
-		if got := StampFrame(t.Context(), []byte(bad), 1, 2, &fakeReviewer{review: Review{CanReview: true}}); string(got) != bad {
+		if got := StampFrame(t.Context(), []byte(bad), objectids.ProjectIDFromTestNumber(1), 2, &fakeReviewer{review: Review{CanReview: true}}); string(got) != bad {
 			t.Fatalf("mismatched/unrelated frame was stamped: %s", got)
+		}
+	}
+}
+
+func TestCallerOfReadsOnlyAGUID(t *testing.T) {
+	for name, value := range map[string]any{
+		"guid":      "00000000-0000-0000-0000-000000000002",
+		"number":    float64(2),
+		"json num":  json.Number("2"),
+		"upper":     "0000000A-0000-0000-0000-000000000002",
+		"nil guid":  "00000000-0000-0000-0000-000000000000",
+		"not given": nil,
+	} {
+		got := CallerOf(map[string]any{"edge": map[string]any{"caller_id": value}})
+		want := objectids.ApplicationID{}
+		if name == "guid" {
+			want = objectids.ApplicationIDFromTestNumber(2)
+		}
+		if got != want {
+			t.Errorf("%s: CallerOf = %s, want %s", name, got, want)
 		}
 	}
 }

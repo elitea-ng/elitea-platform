@@ -42,7 +42,13 @@ type Service struct {
 	now         func() time.Time
 
 	mu   sync.Mutex
-	memo map[[2]int64]memoed
+	memo map[reviewKey]memoed
+}
+
+// reviewKey is one viewer in one project.
+type reviewKey struct {
+	projectID objectids.ProjectID
+	userID    int64
 }
 
 type memoed struct {
@@ -58,13 +64,13 @@ func NewService(permissions PermissionChecker, editors EditorLister) *Service {
 	if permissions == nil || editors == nil {
 		return nil
 	}
-	return &Service{permissions: permissions, editors: editors, now: time.Now, memo: map[[2]int64]memoed{}}
+	return &Service{permissions: permissions, editors: editors, now: time.Now, memo: map[reviewKey]memoed{}}
 }
 
 // allowed is the project's edit permission of one viewer, remembered briefly:
 // it is the same for every calling agent of a page.
 func (s *Service) allowed(ctx context.Context, projectID objectids.ProjectID, userID int64) (bool, error) {
-	key := [2]int64{projectID.Int64(), userID}
+	key := reviewKey{projectID: projectID, userID: userID}
 	s.mu.Lock()
 	hit, ok := s.memo[key]
 	s.mu.Unlock()
@@ -77,7 +83,7 @@ func (s *Service) allowed(ctx context.Context, projectID objectids.ProjectID, us
 	}
 	s.mu.Lock()
 	if len(s.memo) >= maxMemo {
-		s.memo = map[[2]int64]memoed{}
+		s.memo = map[reviewKey]memoed{}
 	}
 	s.memo[key] = memoed{allowed: allowed, until: s.now().Add(reviewTTL)}
 	s.mu.Unlock()
@@ -88,8 +94,8 @@ func (s *Service) allowed(ctx context.Context, projectID objectids.ProjectID, us
 // ad hoc root) has no grant to review. A viewer who may edit agents may
 // review; a viewer who may not is told who to ask. Looking the names up is
 // best effort: a failed lookup shows the notice without them.
-func (s *Service) DelegationReview(ctx context.Context, projectID objectids.ProjectID, userID, callerID int64) (Review, error) {
-	if callerID <= 0 {
+func (s *Service) DelegationReview(ctx context.Context, projectID objectids.ProjectID, userID int64, callerID objectids.ApplicationID) (Review, error) {
+	if !callerID.Valid() {
 		return Review{}, nil
 	}
 	allowed, err := s.allowed(ctx, projectID, userID)
@@ -99,7 +105,7 @@ func (s *Service) DelegationReview(ctx context.Context, projectID objectids.Proj
 	callerName := ""
 	if lister, ok := s.editors.(NameLister); ok {
 		// Best effort: a failed lookup keeps the worker's label.
-		name, nameErr := lister.AgentName(ctx, projectID, objectids.ApplicationIDFromInt64(callerID))
+		name, nameErr := lister.AgentName(ctx, projectID, callerID)
 		if nameErr != nil {
 			slog.WarnContext(ctx, "delegation notice: keep the worker's caller name", "application_id", callerID, "error", nameErr)
 		}
@@ -108,7 +114,7 @@ func (s *Service) DelegationReview(ctx context.Context, projectID objectids.Proj
 	if allowed {
 		return Review{CanReview: true, CallerName: callerName}, nil
 	}
-	names, err := s.editors.EditorNames(ctx, projectID, objectids.ApplicationIDFromInt64(callerID), MaxEditors)
+	names, err := s.editors.EditorNames(ctx, projectID, callerID, MaxEditors)
 	if err != nil {
 		return Review{CallerName: callerName}, nil
 	}
@@ -122,7 +128,7 @@ type cached struct {
 	now   func() time.Time
 
 	mu   sync.Mutex
-	seen map[int64]cachedReview
+	seen map[objectids.ApplicationID]cachedReview
 }
 
 type cachedReview struct {
@@ -137,10 +143,10 @@ func Cached(inner Reviewer) Reviewer {
 	if inner == nil {
 		return nil
 	}
-	return &cached{inner: inner, now: time.Now, seen: map[int64]cachedReview{}}
+	return &cached{inner: inner, now: time.Now, seen: map[objectids.ApplicationID]cachedReview{}}
 }
 
-func (c *cached) DelegationReview(ctx context.Context, projectID objectids.ProjectID, userID, callerID int64) (Review, error) {
+func (c *cached) DelegationReview(ctx context.Context, projectID objectids.ProjectID, userID int64, callerID objectids.ApplicationID) (Review, error) {
 	c.mu.Lock()
 	hit, ok := c.seen[callerID]
 	c.mu.Unlock()
