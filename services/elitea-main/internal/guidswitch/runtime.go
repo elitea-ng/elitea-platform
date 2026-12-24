@@ -123,7 +123,7 @@ type RuntimeOptions struct {
 
 // RuntimeSteps returns the steps for Options.Before, in the order they must run.
 func RuntimeSteps(o RuntimeOptions) []Step {
-	steps := []Step{signalCountersStep{}, cancelRunsStep{reason: o.CancelReason}}
+	steps := []Step{signalCountersStep{}, sandboxDependencyCacheStep{}, cancelRunsStep{reason: o.CancelReason}}
 	if o.AgentState != nil {
 		steps = append(steps, agentSessionsStep{pool: o.AgentState})
 	}
