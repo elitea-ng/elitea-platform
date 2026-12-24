@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"math"
 	"strconv"
 	"strings"
 	"unicode"
@@ -302,33 +301,18 @@ func validFrozenUUID(uuid string) bool {
 	return true
 }
 
+// frozenProjectID reads the owner project of a frozen configuration: the
+// canonical GUID text a snapshot stores (or the id itself, in memory). A
+// number, upper case and the nil GUID are not a project.
 func frozenProjectID(raw any) (objectids.ProjectID, bool) {
-	var parsed int64
 	switch v := raw.(type) {
-	case int32:
-		parsed = int64(v)
-	case int64:
-		parsed = v
-	case int:
-		parsed = int64(v)
-	case json.Number:
-		n, err := strconv.ParseInt(string(v), 10, 64)
-		if err != nil {
-			return objectids.ProjectID{}, false
-		}
-		parsed = n
-	case float64:
-		if math.IsNaN(v) || math.IsInf(v, 0) || math.Trunc(v) != v || v < 1 || v > math.MaxInt32 {
-			return objectids.ProjectID{}, false
-		}
-		parsed = int64(v)
+	case objectids.ProjectID:
+		return v, v.Valid()
+	case string:
+		return objectids.Param[objectids.ProjectID](v)
 	default:
 		return objectids.ProjectID{}, false
 	}
-	if parsed < 1 || parsed > math.MaxInt32 {
-		return objectids.ProjectID{}, false
-	}
-	return int64(int32(parsed)), true
 }
 
 func isContextErr(ctx context.Context, err error) bool {
