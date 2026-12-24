@@ -50,6 +50,11 @@
 //     with the new schema name, and the functions that expect digits after "p_"
 //     or keep an id in a number type are replaced (story 4493). A scan at the end
 //     names any function that still expects digits, and stops the run.
+//     The step "tenant-baseline" follows (tenant_baseline.go): it copies the
+//     structure of a converted project to the template schema
+//     elitea_tenant_baseline and replaces create_tenant_schema(text), so that a
+//     project made after the switch gets the converted shape (see "New projects"
+//     below).
 //  10. Plug-in steps in Options.After. The sealed secrets, digests, NATS counters,
 //     audit chain and paused runs (stories 4478 to 4481) run here, while the map
 //     still exists.
@@ -62,6 +67,34 @@
 //     guid_of, guids_of, scope_via) are dropped. elitea_switch.run and
 //     elitea_switch.progress stay: they are the record that the switch finished,
 //     and a second run, and -check, read it and do nothing.
+//
+// # New projects after the switch
+//
+// Project provisioning calls create_tenant_schema('p_<GUID>') and then applies the
+// tenant migrations that are newer than what the schema holds. Before the switch
+// that function builds the tables with number keys, and the switch converts only
+// the schemas that exist. The step "tenant-baseline" settles it:
+//
+//   - elitea_tenant_baseline is an empty copy of the converted tables, made from
+//     the catalog by elitea_runtime.clone_tenant_structure. It is a template, not
+//     a project (its name does not match ^p_[0-9a-f]{32}$), so no scan of projects,
+//     tenant migration or grant per project sees it. Compare, the row counts and
+//     the catalog signature leave it out.
+//   - create_tenant_schema(text) copies it, writes the one seed row (the read
+//     settings of the chats, a time) and records the tenant migrations that the
+//     baseline holds in the ledger of the new project (the list is in the body of
+//     the function, from the project that was copied). Later tenant migrations are
+//     not in it: ApplyTenant applies them to a new project as to any other.
+//   - It is the same on a fresh install (migrations, then the conversion in place)
+//     and on an upgraded installation (the copy of the database). Both end the
+//     run with the step, so there is one definition of a new project.
+//   - A stop in the middle of the step rolls its unit back; the next run builds it
+//     again. Before the swap the copy is dropped with the template inside it.
+//   - What the copy cannot carry (a view, a policy, a rule, a partition, a type,
+//     statistics, a grant on a function) is refused with a message, so a later
+//     tenant migration that adds one is found by the dry run of the step and by
+//     CheckNewProject, which builds a project in a transaction and rolls it back.
+//     The check of a finished database reads the template and the function.
 //
 // # DeepWiki and Inventory keep their content
 //

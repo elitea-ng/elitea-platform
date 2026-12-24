@@ -11,15 +11,17 @@ import (
 // row. The column is a uuid after the switch, so the functions take a uuid too;
 // the old ones are dropped and the trigger finds the new ones by name.
 const (
-	approvalLedgerHeldOld    = `elitea_runtime.approval_ledger_held(bigint, text, bigint)`
-	approvalLedgerDeletedOld = `elitea_runtime.approval_ledger_project_deleted(bigint)`
+	approvalLedgerHeldName    = `elitea_runtime.approval_ledger_held`
+	approvalLedgerDeletedName = `elitea_runtime.approval_ledger_project_deleted`
+	approvalLedgerHeldOld     = `elitea_runtime.approval_ledger_held(bigint, text, bigint)`
+	approvalLedgerDeletedOld  = `elitea_runtime.approval_ledger_project_deleted(bigint)`
 )
 
 // approvalLedgerHeldUUID is approval_ledger_held for a uuid project. A hold names
-// its project by project_guid. The run records still name the agent of a run by
-// its number, which a hold cannot be compared with, so an agent hold on the
-// project holds every row of the project until the run records have a GUID
-// column: a row that is kept too long is the safe mistake.
+// its project by project_guid and its agent by agent_guid. The head of a run
+// (run_step_heads) has project_id and application_id as uuids after the switch
+// (shared 0433 leaves them to it), so an agent hold compares the agent, as the
+// function of shared 0315 did with the numbers.
 const approvalLedgerHeldUUID = `CREATE FUNCTION elitea_runtime.approval_ledger_held(
     p_project uuid, p_execution text, p_actor bigint)
 RETURNS boolean LANGUAGE plpgsql STABLE AS $fn$
@@ -34,9 +36,9 @@ BEGIN
               FROM elitea_runtime.run_step_heads h
               JOIN elitea_runtime.legal_holds lh
                 ON lh.released_at IS NULL
-               AND (   (lh.scope = 'project' AND lh.project_guid = p_project)
+               AND (   (lh.scope = 'project' AND lh.project_guid IN (h.project_id, p_project))
                     OR (lh.scope = 'user' AND lh.user_id = h.actor_user_id)
-                    OR (lh.scope = 'agent' AND lh.project_guid = p_project))
+                    OR (lh.scope = 'agent' AND lh.project_guid = h.project_id AND lh.agent_guid = h.application_id))
              WHERE h.run_id = p_execution);
     END IF;
     RETURN EXISTS (

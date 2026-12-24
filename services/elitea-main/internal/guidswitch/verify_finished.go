@@ -21,7 +21,9 @@ import (
 //     such a name;
 //   - no number is left at a listed JSON path or in a listed text column of the
 //     shared tables and of every project schema (the verify step of the run reads
-//     every schema too).
+//     every schema too);
+//   - the template of a new project (BaselineSchema) exists and
+//     create_tenant_schema copies it (tenant_baseline.go).
 //
 // A finding is a Problem of the report, so "ready" turns false and the command
 // exits with 3.
@@ -93,6 +95,13 @@ SELECT want.scope, want.tbl, want.col, format_type(a.atttypid, a.atttypmod), cou
 	for _, name := range first(left) {
 		problems = append(problems, Finding{Column: "function " + name, Problem: "the function names a project schema by its number or tests for such a name"})
 	}
+
+	// The template of a new project, and the function that copies it.
+	baseline, err := baselineProblems(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	problems = append(problems, baseline...)
 
 	// The numbers left in JSON and text.
 	samples, err := allProjectSchemas(ctx, tx)

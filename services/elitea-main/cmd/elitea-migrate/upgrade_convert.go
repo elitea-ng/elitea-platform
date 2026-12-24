@@ -469,7 +469,8 @@ func (c *converter) Convert(ctx context.Context, env upgrade.Env, place upgrade.
 }
 
 // Verify checks the converted copy (B6.8): every schema, the rows, the catalog
-// against a fresh install, the release guard and the rights on the mapping table.
+// against a fresh install, the release guard, the rights on the mapping table
+// and that a new project gets the converted tables.
 func (c *converter) Verify(ctx context.Context, env upgrade.Env) error {
 	main, err := c.mainDatabase(env)
 	if err != nil {
@@ -506,6 +507,11 @@ func (c *converter) Verify(ctx context.Context, env upgrade.Env) error {
 	}
 	if err := c.checkRowCounts(ctx, pool, env, list); err != nil {
 		return err
+	}
+	// A project made after the swap must get the converted tables: build one in a
+	// transaction and roll it back.
+	if err := guidswitch.CheckNewProject(ctx, pool); err != nil {
+		return fmt.Errorf("verify: %w", err)
 	}
 	agentName, err := c.agentStateName(env, upgrade.OnCopy)
 	if err != nil {

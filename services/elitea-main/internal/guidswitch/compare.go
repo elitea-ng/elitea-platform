@@ -21,7 +21,7 @@ WITH rel AS (
   SELECT c.oid, c.relkind, c.relname,
          CASE WHEN ` + tenantschema.SQLIsAnySchema("n.nspname") + ` THEN 'p_*' ELSE n.nspname END AS schema_name
     FROM pg_class AS c JOIN pg_namespace AS n ON n.oid = c.relnamespace
-   WHERE n.nspname NOT LIKE 'pg\_%' AND n.nspname NOT IN ('information_schema', 'elitea_switch')
+   WHERE n.nspname NOT LIKE 'pg\_%' AND n.nspname NOT IN ('information_schema', 'elitea_switch', '` + BaselineSchema + `')
      AND c.relkind IN ('r', 'p', 'v', 'm')
      AND NOT (n.nspname = '` + MappingSchema + `' AND c.relname = '` + MappingTable + `')
 )
@@ -47,7 +47,7 @@ SELECT 'trigger ' || rel.schema_name || '.' || rel.relname || '.' || t.tgname, '
 UNION ALL
 SELECT 'function ' || CASE WHEN ` + tenantschema.SQLIsAnySchema("n.nspname") + ` THEN 'p_*' ELSE n.nspname END || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')', ''
   FROM pg_proc AS p JOIN pg_namespace AS n ON n.oid = p.pronamespace
- WHERE n.nspname NOT LIKE 'pg\_%' AND n.nspname NOT IN ('information_schema', 'elitea_switch')
+ WHERE n.nspname NOT LIKE 'pg\_%' AND n.nspname NOT IN ('information_schema', 'elitea_switch', '` + BaselineSchema + `')
    AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')`
 
 // ReadSignature reads the catalog of one database.
@@ -144,6 +144,12 @@ func Compare(converted, fresh Signature, rawList []byte) ([]string, error) {
 	for key, want := range fresh {
 		have, ok := converted[key]
 		if !ok {
+			if replacement, replaced := replacedBySwitch[key]; replaced {
+				if _, there := converted[replacement]; !there {
+					diffs = append(diffs, fmt.Sprintf("%s: replaced by %s, which is missing in the converted database", key, replacement))
+				}
+				continue
+			}
 			if !allowedGone(key) {
 				diffs = append(diffs, fmt.Sprintf("%s: missing in the converted database", key))
 			}
@@ -214,6 +220,21 @@ func cutLast(s, sep string) (string, string, bool) {
 // other.
 var addedBySwitch = map[string]bool{
 	"column " + listingVersionsTable + "." + VersionNumberColumn: true,
+	// The helper that create_tenant_schema calls (tenant_baseline.go). The template
+	// schema itself is left out of the catalog read above.
+	"function " + CloneFunction + "(src text, dst text)": true,
+	// The functions that replace the two of the approval ledger (replacedBySwitch).
+	"function " + approvalLedgerHeldName + "(p_project uuid, p_execution text, p_actor bigint)": true,
+	"function " + approvalLedgerDeletedName + "(p_project uuid)":                                true,
+}
+
+// replacedBySwitch are the functions that the switch drops on purpose and
+// replaces with one of another parameter type (approval_ledger_functions.go). The
+// key is the function of a fresh install, the value the one the converted database
+// must have; a database that has lost the function still differs.
+var replacedBySwitch = map[string]string{
+	"function " + approvalLedgerHeldName + "(p_project bigint, p_execution text, p_actor bigint)": "function " + approvalLedgerHeldName + "(p_project uuid, p_execution text, p_actor bigint)",
+	"function " + approvalLedgerDeletedName + "(p_project bigint)":                                "function " + approvalLedgerDeletedName + "(p_project uuid)",
 }
 
 // withoutRetypedFunctions gives the functions whose parameter type the switch

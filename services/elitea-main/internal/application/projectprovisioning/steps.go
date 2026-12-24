@@ -671,10 +671,13 @@ WHERE l.project_id = $1
 // createProjectSchema builds the tenant.
 //
 // create_tenant_schema is the repository's single definition of the baseline
-// tenant tables (internal/infra/db/migrations/001_initial.sql) and is idempotent
-// throughout — every statement in it is CREATE ... IF NOT EXISTS. ApplyTenant
-// then brings the schema to the head of migrations/tenant/. No table definition
-// is restated in Go, which is what issue #333 requires.
+// tenant tables and is idempotent: a schema that is built is left as it is. On
+// a database that has not been switched it is 001_initial.sql's function (number
+// keys). The switch to GUIDs replaces it with a copy of the converted shape
+// (internal/guidswitch/tenant_baseline.go), which also records the tenant
+// migrations that the shape holds, so that ApplyTenant, which then brings the
+// schema to the head of migrations/tenant/, applies only the newer ones. No
+// table definition is restated in Go, which is what issue #333 requires.
 func createProjectSchema(ctx context.Context, p *Provisioner, state *provisionState) error {
 	// Both halves are DDL, so both run through the owner seam (issue 2965):
 	// on the owner pool when one is configured, each with its audit event.

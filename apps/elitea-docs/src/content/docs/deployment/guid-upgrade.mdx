@@ -193,6 +193,15 @@ From the first rename the upgrade only goes forward. If the open step fails:
 - **Do not roll back.** `helm rollback`, `--atomic`, Argo CD auto-rollback and an old image all put an old server on the converted database. It refuses to start (an unknown migration), which is a safe stop, but the platform is down until the upgrade runs again.
 - A hand restore of `<name>_pre_guid` loses everything written since the swap.
 
+## New projects after the upgrade
+
+A project that is made after the upgrade has the same tables as a project that the upgrade converted: GUID keys, `gen_random_uuid()` defaults, the same keys, indexes, triggers and functions. The upgrade ends with one more step, `tenant-baseline`, which does two things in the converted copy.
+
+- It makes the schema `elitea_tenant_baseline`: an empty copy of the converted tables of one project. It is a template, not a project: it has no rows, it is not in any list of projects, and `elitea-migrate` does not migrate it. Do not change it by hand, and keep it in your backups (it is a normal schema in the database, so a dump and a restore carry it).
+- It replaces the database function `create_tenant_schema(text)`, which project creation calls. The new function copies the template, writes the one starting row of a new project, and records in the ledger the tenant migrations that the template already holds. A tenant migration of a later release is then applied to the new project like to every other project.
+
+A fresh install does the same at the end of its first run. The function accepts only the schema name of a project (`p_` and the 32 hexadecimal digits of its GUID); a call with an old project number fails with a message. The step builds a test project in a transaction that it rolls back, and stops the upgrade when that project differs from the converted one. Before the swap the copy of the database holds the template, so the return needs nothing extra.
+
 ## What stays after the upgrade, and the clean-up
 
 For `upgrade.keepDays` (default 14) the job keeps the old database `<name>_pre_guid` with `ALLOW_CONNECTIONS false`, the old file names, the old vector points and the old counter subjects. This is your way back for a person who must restore by hand. A daily CronJob (`elitea-main-upgrade-cleanup`) then removes them. It:

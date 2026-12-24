@@ -277,13 +277,13 @@ var ErrDeferred = errors.New("guidswitch: the list has columns that this command
 var ErrBlocked = errors.New("blocked")
 
 // orderSteps puts the plug-ins around the built-in steps: Before steps run
-// after the map and before drop, After steps run after rename and the functions
-// step and before the file and the clean-up.
+// after the map and before drop, After steps run after rename, the functions
+// step and the tenant baseline, and before the file and the clean-up.
 func orderSteps(before, after, last []Step, cleanup bool) []Step {
 	var all []Step
 	all = append(all, mapStep{}, marketplaceDigestsBefore{})
 	all = append(all, before...)
-	all = append(all, dropStep{}, convertStep{}, restoreStep{}, verifyStep{}, renameStep{}, functionsStep{}, marketplaceDigestsAfter{})
+	all = append(all, dropStep{}, convertStep{}, restoreStep{}, verifyStep{}, renameStep{}, functionsStep{}, tenantBaselineStep{}, marketplaceDigestsAfter{})
 	all = append(all, after...)
 	all = append(all, exportStep{})
 	all = append(all, last...)
