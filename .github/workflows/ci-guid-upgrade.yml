@@ -253,7 +253,13 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: guid-upgrade-kind-${{ matrix.case }}-${{ matrix.from }}
-          path: ${{ env.GUID_UPGRADE_OUT }}
+          # The reports, logs, diagnostics and values only. The directory also holds the
+          # tree of the old release (about 140 MB) and saved images: they are not evidence.
+          path: |
+            ${{ env.GUID_UPGRADE_OUT }}/report.md
+            ${{ env.GUID_UPGRADE_OUT }}/diagnostics.txt
+            ${{ env.GUID_UPGRADE_OUT }}/logs/
+            ${{ env.GUID_UPGRADE_OUT }}/values-*.yaml
           if-no-files-found: ignore
           retention-days: 14
 
@@ -318,7 +324,13 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: guid-upgrade-compose-${{ matrix.from }}
-          path: ${{ env.GUID_UPGRADE_OUT }}
+          # The reports, logs, diagnostics and values only. The directory also holds the
+          # tree of the old release (about 140 MB) and saved images: they are not evidence.
+          path: |
+            ${{ env.GUID_UPGRADE_OUT }}/report.md
+            ${{ env.GUID_UPGRADE_OUT }}/diagnostics.txt
+            ${{ env.GUID_UPGRADE_OUT }}/logs/
+            ${{ env.GUID_UPGRADE_OUT }}/values-*.yaml
           if-no-files-found: ignore
           retention-days: 14
       - name: Take the stack down
