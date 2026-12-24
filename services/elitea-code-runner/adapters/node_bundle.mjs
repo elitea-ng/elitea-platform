@@ -568,9 +568,9 @@ export function validatePackageLock(lock, registryHosts) {
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
       fail("package-lock.json contains an invalid package entry");
     }
-    if (entry.link === true) fail("package-lock.json contains a forbidden symlink entry");
+    if (entry.link === true) fail(`Package ${pkgName} is a link to another folder; links are not allowed in the packages of a Code node`);
     if (entry.name !== undefined && entry.name !== pkgName) {
-      fail("package-lock.json contains a forbidden aliased package entry");
+      fail(`Package ${key} is installed under another name (${entry.name}); aliased packages are not allowed`);
     }
     if (
       typeof entry.version !== "string" ||
@@ -606,7 +606,11 @@ export function validatePackageLock(lock, registryHosts) {
       fail("package-lock.json resolved URL uses an unapproved registry host");
     }
     if (!isValidIntegrity(entry.integrity)) {
-      fail("package-lock.json contains a missing or invalid integrity digest");
+      fail(
+        typeof entry.integrity === "string" && entry.integrity.startsWith("sha1-")
+          ? `Package ${pkgName}@${entry.version} has only a sha1 checksum; a sha256 or sha512 checksum is required`
+          : `Package ${pkgName}@${entry.version} has no valid sha256 or sha512 checksum`,
+      );
     }
     if (isJsr) {
       const jsrMatch = /^@jsr\/([a-z0-9][a-z0-9_-]*)__([a-z0-9][a-z0-9_-]*)$/.exec(pkgName);
@@ -1326,7 +1330,11 @@ export async function extractNodeModulesTarGz(archivePath, destDir, checkDeadlin
     }
     const lower = relPath.toLowerCase();
     if (seenEntries.has(relPath) || seenLower.has(lower)) {
-      fail("Archive contains duplicate or case-colliding entry");
+      fail(
+        seenEntries.has(relPath)
+          ? `Package files contain the path ${relPath} twice`
+          : `Package files contain two paths that differ only in letter case (${relPath})`,
+      );
     }
     seenEntries.add(relPath);
     seenLower.add(lower);

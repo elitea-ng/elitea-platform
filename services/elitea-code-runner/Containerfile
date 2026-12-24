@@ -63,7 +63,9 @@ USER root
 COPY --from=deno /deno /usr/local/bin/deno
 COPY --from=node-toolchain /usr/local/bin/node /usr/local/bin/node
 COPY --from=node-toolchain /usr/local/lib/node_modules /usr/local/lib/node_modules
-RUN ln -sf ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && \
+# npm installs the packages at preparation; corepack is not used at run time.
+RUN rm -rf /usr/local/lib/node_modules/corepack && \
+    ln -sf ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && \
     chmod -R go-w /usr/local/lib/node_modules
 COPY --from=builder /usr/local/bin/elitea-code-execute /usr/local/bin/elitea-code-execute
 COPY adapters /opt/elitea-code

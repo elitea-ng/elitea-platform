@@ -845,3 +845,35 @@ test("runNodePreparation enforces allowlist, mirror refusal, author lock, and hy
     }
   }
 });
+
+test("validatePackageLock names the package and the reason for a refused entry", () => {
+  const hosts = resolveNodeRegistries(undefined).hosts;
+  const lockWith = (entry) => ({
+    lockfileVersion: 3,
+    packages: {
+      "": {},
+      "node_modules/is-number": {
+        version: "7.0.0",
+        resolved: "https://registry.npmjs.org/is-number/-/is-number-7.0.0.tgz",
+        integrity: VALID_SHA512,
+        ...entry,
+      },
+    },
+  });
+  assert.throws(
+    () => validatePackageLock(lockWith({ integrity: "sha1-AAAAAAAAAAAAAAAAAAAAAAAAAAA=" }), hosts),
+    /is-number@7\.0\.0 has only a sha1 checksum/,
+  );
+  assert.throws(
+    () => validatePackageLock(lockWith({ integrity: undefined }), hosts),
+    /is-number@7\.0\.0 has no valid sha256 or sha512 checksum/,
+  );
+  assert.throws(
+    () => validatePackageLock(lockWith({ link: true }), hosts),
+    /Package is-number is a link to another folder/,
+  );
+  assert.throws(
+    () => validatePackageLock(lockWith({ name: "other" }), hosts),
+    /installed under another name \(other\)/,
+  );
+});
