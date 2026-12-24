@@ -2,11 +2,12 @@ package entitlements
 
 import (
 	"encoding/csv"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // The scope of a grant.
@@ -42,7 +43,7 @@ const (
 // no governance capability is one row with an empty Capability, so the
 // export still says who holds which role.
 type Grant struct {
-	UserID      int64
+	UserID      objectids.UserID
 	UserName    string
 	DisplayName string
 	UserActive  bool
@@ -62,7 +63,7 @@ type Grant struct {
 	Role string
 	// RoleID is the auth_core__role id (platform) or auth_core__project_role
 	// id (project); 0 for an owner. It names the SCIM group.
-	RoleID int64
+	RoleID objectids.RoleID
 
 	Capability  string
 	Permissions []string
@@ -86,7 +87,7 @@ func (g Grant) Record() []string {
 		project = g.ProjectID.String()
 	}
 	return []string{
-		strconv.FormatInt(g.UserID, 10), formulaSafe(g.UserName), formulaSafe(g.DisplayName),
+		g.UserID.String(), formulaSafe(g.UserName), formulaSafe(g.DisplayName),
 		strconv.FormatBool(g.UserActive),
 		g.ScopeType, formulaSafe(g.ScopeID), formulaSafe(g.ScopeName), project, strconv.FormatBool(g.ScopeActive),
 		formulaSafe(g.Role), g.Capability, strings.Join(g.Permissions, " "), g.GrantedVia,
@@ -144,7 +145,7 @@ func (c *CSVWriter) Rows() int { return c.rows }
 
 // UserEntitlements is one account and every grant it holds.
 type UserEntitlements struct {
-	UserID      int64
+	UserID      objectids.UserID
 	UserName    string
 	DisplayName string
 	Active      bool
@@ -163,7 +164,7 @@ type Group struct {
 	ProjectID   objectids.ProjectID
 	ScopeActive bool
 	Role        string
-	RoleID      int64
+	RoleID      objectids.RoleID
 	// Permissions are what the role grants: a project role's own rows when
 	// the project saved a matrix for it, else the central default-mode role
 	// of the same name (internal/infra/legacyrbac projectPermissions).
@@ -174,7 +175,7 @@ type Group struct {
 
 // Member is one account in a group.
 type Member struct {
-	UserID   int64
+	UserID   objectids.UserID
 	UserName string
 }
 
@@ -186,30 +187,30 @@ const (
 
 // GroupID names the SCIM group of a role, or "" for a scope with no group
 // (an agent ownership).
-func GroupID(scopeType string, roleID int64) string {
+func GroupID(scopeType string, roleID objectids.RoleID) string {
 	switch {
-	case roleID <= 0:
+	case !roleID.Valid():
 		return ""
 	case scopeType == ScopePlatform:
-		return platformGroupPrefix + strconv.FormatInt(roleID, 10)
+		return platformGroupPrefix + roleID.String()
 	case scopeType == ScopeProject:
-		return projectGroupPrefix + strconv.FormatInt(roleID, 10)
+		return projectGroupPrefix + roleID.String()
 	}
 	return ""
 }
 
 // ParseGroupID reads a SCIM group id back into its scope type and role id.
-func ParseGroupID(id string) (scopeType string, roleID int64, ok bool) {
+func ParseGroupID(id string) (scopeType string, roleID objectids.RoleID, ok bool) {
 	for prefix, scope := range map[string]string{platformGroupPrefix: ScopePlatform, projectGroupPrefix: ScopeProject} {
 		if rest, found := strings.CutPrefix(id, prefix); found {
-			value, err := strconv.ParseInt(rest, 10, 64)
-			if err != nil || value <= 0 || strconv.FormatInt(value, 10) != rest {
-				return "", 0, false
+			value, found := objectids.Param[objectids.RoleID](rest)
+			if !found {
+				return "", objectids.RoleID{}, false
 			}
 			return scope, value, true
 		}
 	}
-	return "", 0, false
+	return "", objectids.RoleID{}, false
 }
 
 // CapabilitiesOf maps permissions to their sorted, distinct capabilities.

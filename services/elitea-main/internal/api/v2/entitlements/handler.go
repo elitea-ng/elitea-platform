@@ -18,10 +18,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pathproject"
 	"log/slog"
 	"net/http"
 	"strconv"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pathproject"
 
 	"github.com/go-chi/chi/v5"
 
@@ -64,7 +65,7 @@ func NewHandler(store Store) *Handler {
 
 // Grant is one JSON row; the fields are the CSV columns.
 type Grant struct {
-	UserID      int64                `json:"user_id"`
+	UserID      objectids.UserID     `json:"user_id"`
 	UserName    string               `json:"user_name"`
 	DisplayName string               `json:"display_name"`
 	UserActive  bool                 `json:"user_active"`
@@ -99,11 +100,9 @@ func view(g domain.Grant) Grant {
 	return out
 }
 
-// positiveUserID reads the user filter of the export: a decimal number above
-// zero.
-func positiveUserID(raw string) (int64, bool) {
-	value, err := strconv.ParseInt(raw, 10, 64)
-	return value, err == nil && value > 0
+// userFilter reads the user filter of the export: the GUID of a user.
+func userFilter(raw string) (objectids.UserID, bool) {
+	return objectids.Param[objectids.UserID](raw)
 }
 
 var errNotRecorded = errors.New("entitlements: the export could not be recorded")
@@ -116,7 +115,7 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 	}
 	principal, _ := auth.UserFromContext(r.Context())
 	userID, ok := principal.OwningUserID()
-	if !ok || userID <= 0 {
+	if !ok || !userID.Valid() {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "the entitlement export needs a signed-in user")
 		return
 	}
@@ -131,9 +130,9 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 	}
 	var filter repos.EntitlementFilter
 	if raw := query.Get("user_id"); raw != "" {
-		value, ok := positiveUserID(raw)
+		value, ok := userFilter(raw)
 		if !ok {
-			apierr.WriteStatus(w, http.StatusBadRequest, "user_id is a positive id")
+			apierr.WriteStatus(w, http.StatusBadRequest, "user_id is the id of a user")
 			return
 		}
 		filter.UserID = value

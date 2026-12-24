@@ -17,6 +17,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // The access review sets, in the order the export writes them.
@@ -51,72 +53,72 @@ type AccessReviewPeriod struct {
 // history for the assignment; they are empty for an assignment older than
 // the history (shared 0260).
 type RoleHolder struct {
-	UserID         int64      `json:"user_id"`
-	UserName       string     `json:"user_name"`
-	UserEmail      string     `json:"user_email"`
-	UserActive     bool       `json:"user_active"`
-	RoleName       string     `json:"role_name"`
-	Since          *time.Time `json:"since"`
-	GrantedByID    *int64     `json:"granted_by_user_id"`
-	GrantedByEmail *string    `json:"granted_by_email"`
-	Source         *string    `json:"source"`
+	UserID         objectids.UserID  `json:"user_id"`
+	UserName       string            `json:"user_name"`
+	UserEmail      string            `json:"user_email"`
+	UserActive     bool              `json:"user_active"`
+	RoleName       string            `json:"role_name"`
+	Since          *time.Time        `json:"since"`
+	GrantedByID    *objectids.UserID `json:"granted_by_user_id"`
+	GrantedByEmail *string           `json:"granted_by_email"`
+	Source         *string           `json:"source"`
 }
 
 // RoleChange is one row of the grant history (elitea_auth.admin_role_grants).
 type RoleChange struct {
-	ID          int64     `json:"id"`
-	OccurredAt  time.Time `json:"occurred_at"`
-	UserID      int64     `json:"user_id"`
-	UserName    *string   `json:"user_name"`
-	UserEmail   *string   `json:"user_email"`
-	RoleName    string    `json:"role_name"`
-	RoleMode    string    `json:"role_mode"`
-	Action      string    `json:"action"`
-	ActorUserID *int64    `json:"actor_user_id"`
-	ActorEmail  *string   `json:"actor_email"`
-	Source      string    `json:"source"`
-	SourceRef   *string   `json:"source_ref"`
+	ID          int64             `json:"id"`
+	OccurredAt  time.Time         `json:"occurred_at"`
+	UserID      objectids.UserID  `json:"user_id"`
+	UserName    *string           `json:"user_name"`
+	UserEmail   *string           `json:"user_email"`
+	RoleName    string            `json:"role_name"`
+	RoleMode    string            `json:"role_mode"`
+	Action      string            `json:"action"`
+	ActorUserID *objectids.UserID `json:"actor_user_id"`
+	ActorEmail  *string           `json:"actor_email"`
+	Source      string            `json:"source"`
+	SourceRef   *string           `json:"source_ref"`
 }
 
 // AdminToken is one personal access token with administration access, now.
 type AdminToken struct {
-	ID             int64      `json:"id"`
-	Name           *string    `json:"name"`
-	OwnerID        int64      `json:"owner_id"`
-	OwnerName      string     `json:"owner_name"`
-	OwnerEmail     string     `json:"owner_email"`
-	OwnerSuspended bool       `json:"owner_suspended"`
-	AdminAccess    string     `json:"admin_access"`
-	AdminScopes    []string   `json:"admin_scopes"`
-	Expires        *time.Time `json:"expires"`
+	ID             objectids.TokenID `json:"id"`
+	Name           *string           `json:"name"`
+	OwnerID        objectids.UserID  `json:"owner_id"`
+	OwnerName      string            `json:"owner_name"`
+	OwnerEmail     string            `json:"owner_email"`
+	OwnerSuspended bool              `json:"owner_suspended"`
+	AdminAccess    string            `json:"admin_access"`
+	AdminScopes    []string          `json:"admin_scopes"`
+	Expires        *time.Time        `json:"expires"`
 }
 
 // Elevation is one elevation of the period with its review outcome.
 type Elevation struct {
-	ID               string     `json:"id"`
-	UserID           int64      `json:"user_id"`
-	UserEmail        *string    `json:"user_email"`
-	RequesterUserID  int64      `json:"requester_user_id"`
-	ApproverUserID   *int64     `json:"approver_user_id"`
-	ApproverEmail    *string    `json:"approver_email"`
-	Path             string     `json:"path"`
-	Level            *string    `json:"level"`
-	ReasonCode       string     `json:"reason_code"`
-	Ticket           *string    `json:"ticket"`
-	RequestedAt      time.Time  `json:"requested_at"`
-	Decision         *string    `json:"decision"`
-	DenialReasonCode *string    `json:"denial_reason_code"`
-	DecidedAt        *time.Time `json:"decided_at"`
-	StartedAt        *time.Time `json:"started_at"`
-	ExpiresAt        *time.Time `json:"expires_at"`
-	EndedAt          *time.Time `json:"ended_at"`
-	EndReason        *string    `json:"end_reason"`
-	ReviewState      *string    `json:"review_state"`
-	ReviewOutcome    *string    `json:"review_outcome"`
-	ReviewedByUserID *int64     `json:"reviewed_by_user_id"`
-	ReviewedByEmail  *string    `json:"reviewed_by_email"`
-	ReviewedAt       *time.Time `json:"reviewed_at"`
-	Acknowledged     bool       `json:"acknowledged"`
+	ID               string            `json:"id"`
+	UserID           objectids.UserID  `json:"user_id"`
+	UserEmail        *string           `json:"user_email"`
+	RequesterUserID  objectids.UserID  `json:"requester_user_id"`
+	ApproverUserID   *objectids.UserID `json:"approver_user_id"`
+	ApproverEmail    *string           `json:"approver_email"`
+	Path             string            `json:"path"`
+	Level            *string           `json:"level"`
+	ReasonCode       string            `json:"reason_code"`
+	Ticket           *string           `json:"ticket"`
+	RequestedAt      time.Time         `json:"requested_at"`
+	Decision         *string           `json:"decision"`
+	DenialReasonCode *string           `json:"denial_reason_code"`
+	DecidedAt        *time.Time        `json:"decided_at"`
+	StartedAt        *time.Time        `json:"started_at"`
+	ExpiresAt        *time.Time        `json:"expires_at"`
+	EndedAt          *time.Time        `json:"ended_at"`
+	EndReason        *string           `json:"end_reason"`
+	ReviewState      *string           `json:"review_state"`
+	ReviewOutcome    *string           `json:"review_outcome"`
+	ReviewedByUserID *objectids.UserID `json:"reviewed_by_user_id"`
+	ReviewedByEmail  *string           `json:"reviewed_by_email"`
+	ReviewedAt       *time.Time        `json:"reviewed_at"`
+	Acknowledged     bool              `json:"acknowledged"`
 }
 
 // AccessReviewHeaders are the CSV header rows of the sets.
@@ -141,9 +143,9 @@ type AccessReviewRow interface {
 // Record renders the row in AccessReviewHeaders order.
 func (h RoleHolder) Record() []string {
 	return []string{
-		strconv.FormatInt(h.UserID, 10), formulaSafe(h.UserName), formulaSafe(h.UserEmail),
+		h.UserID.String(), formulaSafe(h.UserName), formulaSafe(h.UserEmail),
 		strconv.FormatBool(h.UserActive), formulaSafe(h.RoleName),
-		timeCell(h.Since), int64Cell(h.GrantedByID), textCell(h.GrantedByEmail), textCell(h.Source),
+		timeCell(h.Since), idCell(h.GrantedByID), textCell(h.GrantedByEmail), textCell(h.Source),
 	}
 }
 
@@ -151,9 +153,9 @@ func (h RoleHolder) Record() []string {
 func (c RoleChange) Record() []string {
 	return []string{
 		strconv.FormatInt(c.ID, 10), c.OccurredAt.UTC().Format(time.RFC3339Nano),
-		strconv.FormatInt(c.UserID, 10), textCell(c.UserName), textCell(c.UserEmail),
+		c.UserID.String(), textCell(c.UserName), textCell(c.UserEmail),
 		formulaSafe(c.RoleName), c.RoleMode, c.Action,
-		int64Cell(c.ActorUserID), textCell(c.ActorEmail), c.Source, textCell(c.SourceRef),
+		idCell(c.ActorUserID), textCell(c.ActorEmail), c.Source, textCell(c.SourceRef),
 	}
 }
 
@@ -161,7 +163,7 @@ func (c RoleChange) Record() []string {
 // space-separated (a permission name holds no space).
 func (t AdminToken) Record() []string {
 	return []string{
-		strconv.FormatInt(t.ID, 10), textCell(t.Name), strconv.FormatInt(t.OwnerID, 10),
+		t.ID.String(), textCell(t.Name), t.OwnerID.String(),
 		formulaSafe(t.OwnerName), formulaSafe(t.OwnerEmail), strconv.FormatBool(t.OwnerSuspended),
 		t.AdminAccess, strings.Join(t.AdminScopes, " "), timeCell(t.Expires),
 	}
@@ -170,13 +172,13 @@ func (t AdminToken) Record() []string {
 // Record renders the row in AccessReviewHeaders order.
 func (e Elevation) Record() []string {
 	return []string{
-		e.ID, strconv.FormatInt(e.UserID, 10), textCell(e.UserEmail),
-		strconv.FormatInt(e.RequesterUserID, 10), int64Cell(e.ApproverUserID), textCell(e.ApproverEmail),
+		e.ID, e.UserID.String(), textCell(e.UserEmail),
+		e.RequesterUserID.String(), idCell(e.ApproverUserID), textCell(e.ApproverEmail),
 		e.Path, textCell(e.Level), e.ReasonCode, textCell(e.Ticket),
 		e.RequestedAt.UTC().Format(time.RFC3339Nano), textCell(e.Decision), textCell(e.DenialReasonCode),
 		timeCell(e.DecidedAt), timeCell(e.StartedAt), timeCell(e.ExpiresAt), timeCell(e.EndedAt),
 		textCell(e.EndReason), textCell(e.ReviewState), textCell(e.ReviewOutcome),
-		int64Cell(e.ReviewedByUserID), textCell(e.ReviewedByEmail), timeCell(e.ReviewedAt),
+		idCell(e.ReviewedByUserID), textCell(e.ReviewedByEmail), timeCell(e.ReviewedAt),
 		strconv.FormatBool(e.Acknowledged),
 	}
 }
@@ -188,11 +190,11 @@ func textCell(value *string) string {
 	return formulaSafe(*value)
 }
 
-func int64Cell(value *int64) string {
+func idCell[T ~[16]byte](value *T) string {
 	if value == nil {
 		return ""
 	}
-	return strconv.FormatInt(*value, 10)
+	return objectids.ObjectID(*value).String()
 }
 
 func timeCell(value *time.Time) string {

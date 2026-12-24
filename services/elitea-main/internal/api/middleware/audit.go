@@ -373,7 +373,7 @@ func buildEvent(r *http.Request, status int, elapsed time.Duration, slot *audit.
 		// the account's current email from the id. A token with no owning
 		// user is named by its token id, never by an address.
 		if id, resolved := user.OwningUserID(); resolved {
-			event.UserID = &id
+			event.UserGUID = &id
 		} else if user.TokenID != "" {
 			event.ActorLabel = "token:" + user.TokenID
 		} else if user.AuthType != "" {
