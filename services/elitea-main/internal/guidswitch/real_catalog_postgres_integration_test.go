@@ -260,8 +260,8 @@ VALUES (gen_random_uuid(), 1, '0b0d9d3e-5a53-4a52-9a43-0e7f6c1d8a01', 1, '9c2f3b
 	const none = `'00000000-0000-0000-0000-000000000000'::uuid`
 	require.Equal(t, `'{}'::uuid[]`, scalar[string](t, pool, defaultOf, "elitea_runtime.execution_jobs", "memory_toolkit_ids"))
 	require.Equal(t, `'{}'::uuid[]`, scalar[string](t, pool, defaultOf, "elitea_runtime.vector_claim_tokens", "memory_toolkit_ids"))
-	require.Equal(t, none, scalar[string](t, pool, defaultOf, "elitea_identity.credential_would_deny", "toolkit_id"))
-	require.Equal(t, none, scalar[string](t, pool, defaultOf, "elitea_identity.credential_would_deny", "application_version_id"))
+	require.Equal(t, none, scalar[string](t, pool, defaultOf, "elitea_runtime.credential_would_deny", "toolkit_id"))
+	require.Equal(t, none, scalar[string](t, pool, defaultOf, "elitea_runtime.credential_would_deny", "application_version_id"))
 
 	// The catalog is a fresh install after the changes that the list allows, and
 	// what differs is only what the report called deferred.
