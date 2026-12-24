@@ -342,6 +342,10 @@ ON CONFLICT (project_id) DO UPDATE
 			target, ok := project.Target(group.GetSource(), group.GetNamespaceId())
 			if !ok {
 				unresolved += int64(group.GetPoints())
+				// The object of the group is gone, or a memory toolkit has another label
+				// now: the label is part of the namespace and cannot be read back from it.
+				j.logger.WarnContext(ctx, "vector guids: a group of points belongs to no object that exists; it is not moved",
+					"project_id", p.id, "source", group.GetSource().String(), "namespace_id", group.GetNamespaceId(), "points", group.GetPoints())
 				continue
 			}
 			oldCount, doneCount, err := j.counts(ctx, project, group, target)
