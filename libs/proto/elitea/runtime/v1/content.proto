@@ -371,9 +371,9 @@ message ProposeAgentResponseV1 {
 
 message ProposeDismissalRequestV1 {
   RuntimeContentScopeV1 scope = 1;
-  // {"application_id": int64, "stage": "watch" | "demote" | "suspend" |
+  // {"application_id": string, "stage": "watch" | "demote" | "suspend" |
   // "retire", "rationale": string, "narrowing": {"remove_toolkit_ids":
-  // [int64], "memory_review": bool, "proactivity_off": bool,
+  // [string], "memory_review": bool, "proactivity_off": bool,
   // "remove_capabilities": [string], "remove_lead": bool,
   // "toolkit_type_ceiling": [string]}}
   bytes request_json = 2;

@@ -1782,9 +1782,9 @@ func (x *ProposeAgentResponseV1) GetResponseJson() []byte {
 type ProposeDismissalRequestV1 struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Scope *RuntimeContentScopeV1 `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
-	// {"application_id": int64, "stage": "watch" | "demote" | "suspend" |
+	// {"application_id": string, "stage": "watch" | "demote" | "suspend" |
 	// "retire", "rationale": string, "narrowing": {"remove_toolkit_ids":
-	// [int64], "memory_review": bool, "proactivity_off": bool,
+	// [string], "memory_review": bool, "proactivity_off": bool,
 	// "remove_capabilities": [string], "remove_lead": bool,
 	// "toolkit_type_ceiling": [string]}}
 	RequestJson   []byte `protobuf:"bytes,2,opt,name=request_json,json=requestJson,proto3" json:"request_json,omitempty"`
