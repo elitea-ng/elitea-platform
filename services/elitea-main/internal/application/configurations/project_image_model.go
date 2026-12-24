@@ -34,7 +34,7 @@ type ProjectImageCatalog interface {
 // NewProjectImageModels builds the resolver. publicProjectID is the platform's
 // shared project.
 func NewProjectImageModels(catalog ProjectImageCatalog, publicProjectID objectids.ProjectID) (*ProjectImageModels, error) {
-	if catalog == nil || publicProjectID <= 0 {
+	if catalog == nil || !publicProjectID.Valid() {
 		return nil, errors.New("project image models need the model catalogue and the public project")
 	}
 	return &ProjectImageModels{catalog: catalog, publicProjectID: publicProjectID}, nil
@@ -45,7 +45,7 @@ func NewProjectImageModels(catalog ProjectImageCatalog, publicProjectID objectid
 // addresses from the project: the project's default when it has one, else the
 // platform default, else the first model of the catalogue.
 func (m *ProjectImageModels) ProjectImageModel(ctx context.Context, projectID objectids.ProjectID) (string, error) {
-	if m == nil || projectID <= 0 {
+	if m == nil || !projectID.Valid() {
 		return "", nil
 	}
 	response, err := m.catalog.Get(ctx, CurrentModelCatalogQuery{

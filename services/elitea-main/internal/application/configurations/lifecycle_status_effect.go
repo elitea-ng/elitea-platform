@@ -49,7 +49,7 @@ func (e *CurrentConfigurationLifecycleStatusEffect) SetCurrentConfigurationLifec
 	if ctx == nil || e == nil || e.repository == nil ||
 		!validCurrentConfigurationLifecycleIdentity(update.EffectID) ||
 		!validCurrentConfigurationLifecycleIdentity(update.EventID) ||
-		update.Revision <= 0 || update.ProjectID <= 0 || update.ConfigurationID <= 0 ||
+		update.Revision <= 0 || !update.ProjectID.Valid() || update.ConfigurationID <= 0 ||
 		!validCurrentConfigurationLifecycleIdentity(update.ConfigurationUUID) ||
 		!validCurrentConfigurationLifecycleErrorCode(update.SafeCode) {
 		return ErrInvalidCurrentConfigurationLifecycleInternalEffect
