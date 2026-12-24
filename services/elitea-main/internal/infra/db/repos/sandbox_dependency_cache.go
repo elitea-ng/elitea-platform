@@ -149,7 +149,7 @@ WHERE c.claim_id = $1
   )
 FOR SHARE OF j, c, ws, command`
 
-func (r *SandboxDependencyCacheRepository) lockAccess(ctx context.Context, tx sqlExecutor, claim storage.ContentClaim) (string, int32, error) {
+func (r *SandboxDependencyCacheRepository) lockAccess(ctx context.Context, tx sqlExecutor, claim storage.ContentClaim) (string, objectids.ProjectID, error) {
 	if r == nil || r.permissions == nil || tx == nil {
 		return "", 0, storage.ErrContentUnauthorized
 	}
@@ -242,7 +242,7 @@ func (r *SandboxDependencyCacheRepository) lockAccess(ctx context.Context, tx sq
 			return "", 0, storage.ErrContentUnauthorized
 		}
 	}
-	return tenant, int32(project), nil
+	return tenant, objectids.ProjectIDFromInt64(project), nil
 }
 
 func validateDepCacheKind(kind string) error {
@@ -296,16 +296,12 @@ func (r *SandboxDependencyCacheRepository) ResolveClaimScope(ctx context.Context
 		projectID objectids.ProjectID
 	)
 	err := r.shared.WithinTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite}, func(tx sqlExecutor) error {
-		var (
-			rawProjectID int32
-			authErr      error
-		)
-		tenantID, rawProjectID, authErr = r.lockAccess(ctx, tx, claim)
+		var authErr error
+		tenantID, projectID, authErr = r.lockAccess(ctx, tx, claim)
 		if authErr != nil {
 			return authErr
 		}
-		projectID = objectids.ProjectIDFromInt64(int64(rawProjectID))
-		scope, authErr = storage.NewSandboxBundleScope(tenantID, rawProjectID)
+		scope, authErr = storage.NewSandboxBundleScope(tenantID, int32(projectID.Int64()))
 		return authErr
 	})
 	if err != nil {
@@ -374,7 +370,7 @@ func (r *SandboxDependencyCacheRepository) Lookup(ctx context.Context, claim sto
 		}
 		entry = storage.SandboxDependencyCacheEntry{
 			TenantID:     tenantID,
-			ProjectID:    objectids.ProjectIDFromInt64(int64(projectID)),
+			ProjectID:    projectID,
 			Kind:         kind,
 			BundleRoot:   hex.EncodeToString(rootBytes),
 			BundleJSON:   bundleJSON,
@@ -410,7 +406,7 @@ func (r *SandboxDependencyCacheRepository) MarkStaleMissing(ctx context.Context,
 		if err != nil {
 			return err
 		}
-		if err := lockDepCacheProject(ctx, tx, tenantID, objectids.ProjectIDFromInt64(int64(projectID))); err != nil {
+		if err := lockDepCacheProject(ctx, tx, tenantID, projectID); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `
@@ -470,7 +466,7 @@ func (r *SandboxDependencyCacheRepository) Record(ctx context.Context, claim sto
 		if err != nil {
 			return err
 		}
-		if err := lockDepCacheProject(ctx, tx, tenantID, objectids.ProjectIDFromInt64(int64(projectID))); err != nil {
+		if err := lockDepCacheProject(ctx, tx, tenantID, projectID); err != nil {
 			return err
 		}
 		var rootDeleting bool
@@ -543,7 +539,7 @@ func (r *SandboxDependencyCacheRepository) Record(ctx context.Context, claim sto
 				slog.WarnContext(ctx, "sandbox dependency cache record skipped", "kind", kind, "reason", "quota_or_evicting")
 				return nil
 			}
-			evicted, err := evictOldestDepCacheBatch(ctx, tx, tenantID, objectids.ProjectIDFromInt64(int64(projectID)), kind, cacheKey, maxEntries, r.cfg.MaxBytes, contentBytes, graceMillis, &readyCount, &readyBytes)
+			evicted, err := evictOldestDepCacheBatch(ctx, tx, tenantID, projectID, kind, cacheKey, maxEntries, r.cfg.MaxBytes, contentBytes, graceMillis, &readyCount, &readyBytes)
 			if err != nil {
 				return err
 			}

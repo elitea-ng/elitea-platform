@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	recoveryapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/noderecovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/jackc/pgx/v5"
@@ -194,7 +195,7 @@ func TestSandboxDepCacheLockAccessChecks(t *testing.T) {
 	tenant, project, err := repo.lockAccess(ctx, stub, claim)
 	require.NoError(t, err)
 	require.Equal(t, "7", tenant)
-	require.Equal(t, int32(7), project)
+	require.Equal(t, objectids.ProjectIDFromInt64(7), project)
 	require.Equal(t, 2, stub.queries)
 
 	// Mismatched fence token -> Unauthorized.
