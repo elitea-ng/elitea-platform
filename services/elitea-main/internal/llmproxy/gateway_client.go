@@ -406,18 +406,19 @@ func (c *GatewayClient) credentialGrant(ctx context.Context, id Identity, bindin
 		c.logger.WarnContext(ctx, "credential grant not minted; the gateway call carries none", "reason", reason)
 		return "", ""
 	}
-	projectID, err := strconv.ParseInt(id.ProjectID, 10, 64)
-	if err != nil || projectID <= 0 {
+	projectID, ok := objectids.Param[objectids.ProjectID](id.ProjectID)
+	if !ok {
 		return noGrant("bad_project")
 	}
 	var userID int64
+	var err error
 	if id.UserID != "" {
 		if userID, err = strconv.ParseInt(id.UserID, 10, 64); err != nil || userID < 0 {
 			return noGrant("bad_user")
 		}
 	}
 	deadline, _ := ctx.Deadline()
-	grant, _, err := c.grants.Mint(objectids.ProjectIDFromInt64(projectID), userID, deadline)
+	grant, _, err := c.grants.Mint(projectID, userID, deadline)
 	if err != nil {
 		return noGrant("mint_failed")
 	}

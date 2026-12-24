@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -20,9 +19,9 @@ import (
 // The bound project, the caller's personal project (7) and the project a
 // selector names are three different numbers, so every assertion below states
 // which of the three decided the outcome.
-const (
-	edgeBoundProject = 512
-	edgeRivalProject = 613
+var (
+	edgeBoundProject = pid(512)
+	edgeRivalProject = pid(613)
 )
 
 // refusingMembershipChecker fails the test when the edge asks a membership
@@ -32,7 +31,7 @@ type refusingMembershipChecker struct{ t *testing.T }
 
 func (c refusingMembershipChecker) IsProjectMember(_ context.Context, userID int64, projectID objectids.ProjectID) (bool, error) {
 	c.t.Helper()
-	c.t.Errorf("the edge ran a membership query for a bound token (user %d, project %d)", userID, projectID)
+	c.t.Errorf("the edge ran a membership query for a bound token (user %d, project %s)", userID, projectID)
 	return false, nil
 }
 
@@ -40,8 +39,8 @@ func (c refusingMembershipChecker) IsProjectMember(_ context.Context, userID int
 // project.
 type failingPersonalResolver struct{}
 
-func (failingPersonalResolver) PersonalProjectID(context.Context, string) (int, error) {
-	return 0, errors.New("no personal project")
+func (failingPersonalResolver) PersonalProjectID(context.Context, string) (objectids.ProjectID, error) {
+	return objectids.ProjectID{}, errors.New("no personal project")
 }
 
 // boundEdgeStack builds the real /llm chain — the project middleware in front
@@ -63,7 +62,7 @@ func boundEdgeStack(
 
 	mw := middleware.Project(middleware.ProjectConfig{
 		Resolver:        resolver,
-		PublicProjectID: 1,
+		PublicProjectID: pid(1),
 		Membership:      refusingMembershipChecker{t: t},
 	})
 	return mw(proxyTo(t, backend, "sekret"))
@@ -71,7 +70,7 @@ func boundEdgeStack(
 
 // boundEdgeRequest builds an authenticated /llm request from a token bound to
 // binding. A blank header name sends no selector.
-func boundEdgeRequest(binding int64, header, value string) *http.Request {
+func boundEdgeRequest(binding objectids.ProjectID, header, value string) *http.Request {
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions",
 		strings.NewReader(`{"model":"gpt-4o-mini"}`))
 	if header != "" {
@@ -83,7 +82,7 @@ func boundEdgeRequest(binding int64, header, value string) *http.Request {
 		TokenID:        "900",
 		Name:           "Regular User",
 		AuthType:       "token",
-		TokenProjectID: new(objectids.ProjectIDFromInt64(binding)),
+		TokenProjectID: &binding,
 	}
 	return withEdgeProvenance(req, user)
 }
@@ -101,9 +100,9 @@ func TestEdge_BoundTokenBillsTheBoundProject(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body = %s", rec.Code, rec.Body.String())
 	}
-	assertBilledProject(t, gotHeaders, strconv.Itoa(edgeBoundProject))
-	if got := gotHeaders.Get(HeaderProjectID); got == strconv.Itoa(edgePersonalProject) {
-		t.Errorf("the gateway billed the personal project %d over the binding %d",
+	assertBilledProject(t, gotHeaders, edgeBoundProject.String())
+	if got := gotHeaders.Get(HeaderProjectID); got == edgePersonalProject.String() {
+		t.Errorf("the gateway billed the personal project %s over the binding %s",
 			edgePersonalProject, edgeBoundProject)
 	}
 }
@@ -116,12 +115,12 @@ func TestEdge_BoundTokenMatchingSelectorBillsTheBoundProject(t *testing.T) {
 			stack := boundEdgeStack(t, stubPersonalResolver{id: edgePersonalProject}, &gotHeaders)
 
 			rec := httptest.NewRecorder()
-			stack.ServeHTTP(rec, boundEdgeRequest(edgeBoundProject, header, strconv.Itoa(edgeBoundProject)))
+			stack.ServeHTTP(rec, boundEdgeRequest(edgeBoundProject, header, edgeBoundProject.String()))
 
 			if rec.Code != http.StatusOK {
 				t.Fatalf("status = %d, want 200; body = %s", rec.Code, rec.Body.String())
 			}
-			assertBilledProject(t, gotHeaders, strconv.Itoa(edgeBoundProject))
+			assertBilledProject(t, gotHeaders, edgeBoundProject.String())
 		})
 	}
 }
@@ -136,7 +135,7 @@ func TestEdge_BoundTokenConflictingSelectorIsRefused(t *testing.T) {
 			stack := boundEdgeStack(t, stubPersonalResolver{id: edgePersonalProject}, &gotHeaders)
 
 			rec := httptest.NewRecorder()
-			stack.ServeHTTP(rec, boundEdgeRequest(edgeBoundProject, header, strconv.Itoa(edgeRivalProject)))
+			stack.ServeHTTP(rec, boundEdgeRequest(edgeBoundProject, header, edgeRivalProject.String()))
 
 			if rec.Code != http.StatusBadRequest {
 				t.Fatalf("status = %d, want 400; body = %s", rec.Code, rec.Body.String())
@@ -162,9 +161,9 @@ func TestEdge_BoundTokenConflictingSelectorIsRefused(t *testing.T) {
 			if envelope.Error.Type != "invalid_request_error" {
 				t.Errorf("error.type = %q, want invalid_request_error", envelope.Error.Type)
 			}
-			for _, id := range []int{edgeBoundProject, edgeRivalProject} {
-				if !strings.Contains(envelope.Error.Message, strconv.Itoa(id)) {
-					t.Errorf("error.message %q does not name project %d", envelope.Error.Message, id)
+			for _, id := range []objectids.ProjectID{edgeBoundProject, edgeRivalProject} {
+				if !strings.Contains(envelope.Error.Message, id.String()) {
+					t.Errorf("error.message %q does not name project %s", envelope.Error.Message, id)
 				}
 			}
 		})
@@ -175,7 +174,7 @@ func TestEdge_BoundTokenConflictingSelectorIsRefused(t *testing.T) {
 // selector that names no project is absent, so the request proceeds on the
 // binding.
 func TestEdge_BoundTokenUnusableSelectorIsNotAConflict(t *testing.T) {
-	for _, value := range []string{"org-abc123", "0", "-3", "2147483648", "   "} {
+	for _, value := range []string{"org-abc123", "0", "-3", "2147483648", "   ", "512", "00000000-0000-0000-0000-000000000000"} {
 		t.Run("value="+value, func(t *testing.T) {
 			var gotHeaders http.Header
 			stack := boundEdgeStack(t, stubPersonalResolver{id: edgePersonalProject}, &gotHeaders)
@@ -186,7 +185,7 @@ func TestEdge_BoundTokenUnusableSelectorIsNotAConflict(t *testing.T) {
 			if rec.Code != http.StatusOK {
 				t.Fatalf("status = %d, want 200; body = %s", rec.Code, rec.Body.String())
 			}
-			assertBilledProject(t, gotHeaders, strconv.Itoa(edgeBoundProject))
+			assertBilledProject(t, gotHeaders, edgeBoundProject.String())
 		})
 	}
 
@@ -195,8 +194,8 @@ func TestEdge_BoundTokenUnusableSelectorIsNotAConflict(t *testing.T) {
 		stack := boundEdgeStack(t, stubPersonalResolver{id: edgePersonalProject}, &gotHeaders)
 
 		req := boundEdgeRequest(edgeBoundProject, "", "")
-		req.Header.Add(middleware.HeaderProjectSelector, strconv.Itoa(edgeRivalProject))
-		req.Header.Add(middleware.HeaderProjectSelector, strconv.Itoa(edgeRivalProject))
+		req.Header.Add(middleware.HeaderProjectSelector, edgeRivalProject.String())
+		req.Header.Add(middleware.HeaderProjectSelector, edgeRivalProject.String())
 
 		rec := httptest.NewRecorder()
 		stack.ServeHTTP(rec, req)
@@ -204,7 +203,7 @@ func TestEdge_BoundTokenUnusableSelectorIsNotAConflict(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200; body = %s", rec.Code, rec.Body.String())
 		}
-		assertBilledProject(t, gotHeaders, strconv.Itoa(edgeBoundProject))
+		assertBilledProject(t, gotHeaders, edgeBoundProject.String())
 	})
 }
 
@@ -221,7 +220,7 @@ func TestEdge_BoundTokenWithoutAPersonalProjectSucceeds(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body = %s", rec.Code, rec.Body.String())
 	}
-	assertBilledProject(t, gotHeaders, strconv.Itoa(edgeBoundProject))
+	assertBilledProject(t, gotHeaders, edgeBoundProject.String())
 }
 
 // TestEdge_BoundTokenSelectorIsNotForwarded proves the edge consumes the
@@ -231,9 +230,9 @@ func TestEdge_BoundTokenSelectorIsNotForwarded(t *testing.T) {
 	var gotHeaders http.Header
 	stack := boundEdgeStack(t, stubPersonalResolver{id: edgePersonalProject}, &gotHeaders)
 
-	req := boundEdgeRequest(edgeBoundProject, middleware.HeaderProjectSelector, strconv.Itoa(edgeBoundProject))
-	req.Header.Set(middleware.HeaderProjectSelectorOpenAIProject, strconv.Itoa(edgeRivalProject))
-	req.Header.Set(middleware.HeaderProjectSelectorOpenAIOrg, strconv.Itoa(edgeBoundProject))
+	req := boundEdgeRequest(edgeBoundProject, middleware.HeaderProjectSelector, edgeBoundProject.String())
+	req.Header.Set(middleware.HeaderProjectSelectorOpenAIProject, edgeRivalProject.String())
+	req.Header.Set(middleware.HeaderProjectSelectorOpenAIOrg, edgeBoundProject.String())
 
 	rec := httptest.NewRecorder()
 	stack.ServeHTTP(rec, req)
@@ -246,5 +245,5 @@ func TestEdge_BoundTokenSelectorIsNotForwarded(t *testing.T) {
 			t.Errorf("project header %s reached the gateway with %q", name, got)
 		}
 	}
-	assertBilledProject(t, gotHeaders, strconv.Itoa(edgeBoundProject))
+	assertBilledProject(t, gotHeaders, edgeBoundProject.String())
 }

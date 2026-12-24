@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
@@ -19,21 +20,21 @@ import (
 // different numbers. The edge resolves the caller's personal project by itself,
 // so a test that names the personal project passes whether or not the selector
 // is honoured (the personal-project selection trap).
-const (
-	edgePersonalProject = 7
-	edgeTeamProject     = 4321
+var (
+	edgePersonalProject = pid(7)
+	edgeTeamProject     = pid(4321)
 )
 
 // stubPersonalResolver returns a fixed personal project for any user.
-type stubPersonalResolver struct{ id int }
+type stubPersonalResolver struct{ id objectids.ProjectID }
 
-func (s stubPersonalResolver) PersonalProjectID(context.Context, string) (int, error) {
+func (s stubPersonalResolver) PersonalProjectID(context.Context, string) (objectids.ProjectID, error) {
 	return s.id, nil
 }
 
 // stubMemberQuerier answers the membership query without a database.
 type stubMemberQuerier struct {
-	allow map[int32]bool
+	allow map[objectids.ProjectID]bool
 	err   error
 }
 
@@ -49,7 +50,7 @@ func (s stubMemberQuerier) IsCurrentUserProjectMember(
 
 // edgeStack builds the real /llm chain: the project middleware in front of the
 // streaming proxy, pointed at a backend that records what the gateway received.
-func edgeStack(t *testing.T, allow map[int32]bool, gotHeaders *http.Header) http.Handler {
+func edgeStack(t *testing.T, allow map[objectids.ProjectID]bool, gotHeaders *http.Header) http.Handler {
 	t.Helper()
 	return edgeStackWith(t, stubMemberQuerier{allow: allow}, gotHeaders)
 }
@@ -68,7 +69,7 @@ func edgeStackWith(t *testing.T, queries middleware.ProjectMemberQuerier, gotHea
 
 	mw := middleware.Project(middleware.ProjectConfig{
 		Resolver:        stubPersonalResolver{id: edgePersonalProject},
-		PublicProjectID: 1,
+		PublicProjectID: pid(1),
 		Membership:      middleware.NewProjectMembershipWith(queries),
 	})
 	return mw(proxyTo(t, backend, "sekret"))
@@ -107,30 +108,30 @@ func assertBilledProject(t *testing.T, gotHeaders http.Header, want string) {
 // X-Elitea-Project-Id, so this asserts the money lands on the named project.
 func TestEdge_NamedProjectReachesTheGatewayIdentity(t *testing.T) {
 	var gotHeaders http.Header
-	stack := edgeStack(t, map[int32]bool{edgeTeamProject: true}, &gotHeaders)
+	stack := edgeStack(t, map[objectids.ProjectID]bool{edgeTeamProject: true}, &gotHeaders)
 
 	rec := httptest.NewRecorder()
-	stack.ServeHTTP(rec, edgeRequest(middleware.HeaderProjectSelector, "4321"))
+	stack.ServeHTTP(rec, edgeRequest(middleware.HeaderProjectSelector, edgeTeamProject.String()))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body = %s", rec.Code, rec.Body.String())
 	}
-	assertBilledProject(t, gotHeaders, "4321")
+	assertBilledProject(t, gotHeaders, edgeTeamProject.String())
 }
 
 // TestEdge_OpenAIOrganizationIsTheSelector covers the second accepted name end
 // to end.
 func TestEdge_OpenAIOrganizationIsTheSelector(t *testing.T) {
 	var gotHeaders http.Header
-	stack := edgeStack(t, map[int32]bool{edgeTeamProject: true}, &gotHeaders)
+	stack := edgeStack(t, map[objectids.ProjectID]bool{edgeTeamProject: true}, &gotHeaders)
 
 	rec := httptest.NewRecorder()
-	stack.ServeHTTP(rec, edgeRequest(middleware.HeaderProjectSelectorOpenAIOrg, "4321"))
+	stack.ServeHTTP(rec, edgeRequest(middleware.HeaderProjectSelectorOpenAIOrg, edgeTeamProject.String()))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body = %s", rec.Code, rec.Body.String())
 	}
-	assertBilledProject(t, gotHeaders, "4321")
+	assertBilledProject(t, gotHeaders, edgeTeamProject.String())
 }
 
 // TestEdge_NonMemberBillsThePersonalProject is the end-to-end form of the second
@@ -143,10 +144,10 @@ func TestEdge_OpenAIOrganizationIsTheSelector(t *testing.T) {
 // samples.
 func TestEdge_NonMemberBillsThePersonalProject(t *testing.T) {
 	var gotHeaders http.Header
-	stack := edgeStack(t, map[int32]bool{}, &gotHeaders) // member of nothing
+	stack := edgeStack(t, map[objectids.ProjectID]bool{}, &gotHeaders) // member of nothing
 
 	rec := httptest.NewRecorder()
-	stack.ServeHTTP(rec, edgeRequest(middleware.HeaderProjectSelector, "4321"))
+	stack.ServeHTTP(rec, edgeRequest(middleware.HeaderProjectSelector, edgeTeamProject.String()))
 
 	if rec.Code == http.StatusForbidden {
 		t.Fatalf("status = 403; a non-member selector must be ignored, not refused")
@@ -157,9 +158,9 @@ func TestEdge_NonMemberBillsThePersonalProject(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body = %s", rec.Code, rec.Body.String())
 	}
-	assertBilledProject(t, gotHeaders, "7")
-	if got := gotHeaders.Get(HeaderProjectID); got == "4321" {
-		t.Errorf("gateway billed project 4321, which the caller may not use")
+	assertBilledProject(t, gotHeaders, edgePersonalProject.String())
+	if got := gotHeaders.Get(HeaderProjectID); got == edgeTeamProject.String() {
+		t.Errorf("gateway billed project %s, which the caller may not use", edgeTeamProject)
 	}
 }
 
@@ -170,12 +171,12 @@ func TestEdge_MembershipErrorBillsThePersonalProject(t *testing.T) {
 	stack := edgeStackWith(t, stubMemberQuerier{err: errors.New("connection refused")}, &gotHeaders)
 
 	rec := httptest.NewRecorder()
-	stack.ServeHTTP(rec, edgeRequest(middleware.HeaderProjectSelector, "4321"))
+	stack.ServeHTTP(rec, edgeRequest(middleware.HeaderProjectSelector, edgeTeamProject.String()))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body = %s", rec.Code, rec.Body.String())
 	}
-	assertBilledProject(t, gotHeaders, "7")
+	assertBilledProject(t, gotHeaders, edgePersonalProject.String())
 }
 
 // TestEdge_OpenAIProjectDoesNotBill is the ADR-0018 refusal end to end. The UI
@@ -184,17 +185,17 @@ func TestEdge_MembershipErrorBillsThePersonalProject(t *testing.T) {
 // reason the money stays on the personal project is the header name.
 func TestEdge_OpenAIProjectDoesNotBill(t *testing.T) {
 	var gotHeaders http.Header
-	stack := edgeStack(t, map[int32]bool{edgeTeamProject: true}, &gotHeaders)
+	stack := edgeStack(t, map[objectids.ProjectID]bool{edgeTeamProject: true}, &gotHeaders)
 
 	rec := httptest.NewRecorder()
-	stack.ServeHTTP(rec, edgeRequest(middleware.HeaderProjectSelectorOpenAIProject, "4321"))
+	stack.ServeHTTP(rec, edgeRequest(middleware.HeaderProjectSelectorOpenAIProject, edgeTeamProject.String()))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body = %s", rec.Code, rec.Body.String())
 	}
-	assertBilledProject(t, gotHeaders, "7")
-	if got := gotHeaders.Get(HeaderProjectID); got == "4321" {
-		t.Errorf("OpenAI-Project billed project 4321; that header names the model owner, not the payer")
+	assertBilledProject(t, gotHeaders, edgePersonalProject.String())
+	if got := gotHeaders.Get(HeaderProjectID); got == edgeTeamProject.String() {
+		t.Errorf("OpenAI-Project billed project %s; that header names the model owner, not the payer", edgeTeamProject)
 	}
 }
 
@@ -202,7 +203,7 @@ func TestEdge_OpenAIProjectDoesNotBill(t *testing.T) {
 // end to end.
 func TestEdge_AbsentSelectorBillsThePersonalProject(t *testing.T) {
 	var gotHeaders http.Header
-	stack := edgeStack(t, map[int32]bool{edgeTeamProject: true}, &gotHeaders)
+	stack := edgeStack(t, map[objectids.ProjectID]bool{edgeTeamProject: true}, &gotHeaders)
 
 	rec := httptest.NewRecorder()
 	stack.ServeHTTP(rec, edgeRequest("", ""))
@@ -210,7 +211,7 @@ func TestEdge_AbsentSelectorBillsThePersonalProject(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
 	}
-	assertBilledProject(t, gotHeaders, "7")
+	assertBilledProject(t, gotHeaders, edgePersonalProject.String())
 }
 
 // TestEdge_ProjectHeadersAreNotForwarded proves the edge consumes every project
@@ -218,11 +219,11 @@ func TestEdge_AbsentSelectorBillsThePersonalProject(t *testing.T) {
 // provider reads.
 func TestEdge_ProjectHeadersAreNotForwarded(t *testing.T) {
 	var gotHeaders http.Header
-	stack := edgeStack(t, map[int32]bool{edgeTeamProject: true}, &gotHeaders)
+	stack := edgeStack(t, map[objectids.ProjectID]bool{edgeTeamProject: true}, &gotHeaders)
 
-	req := edgeRequest(middleware.HeaderProjectSelector, "4321")
-	req.Header.Set(middleware.HeaderProjectSelectorOpenAIProject, "4321")
-	req.Header.Set(middleware.HeaderProjectSelectorOpenAIOrg, "4321")
+	req := edgeRequest(middleware.HeaderProjectSelector, edgeTeamProject.String())
+	req.Header.Set(middleware.HeaderProjectSelectorOpenAIProject, edgeTeamProject.String())
+	req.Header.Set(middleware.HeaderProjectSelectorOpenAIOrg, edgeTeamProject.String())
 
 	rec := httptest.NewRecorder()
 	stack.ServeHTTP(rec, req)
@@ -242,5 +243,30 @@ func TestEdge_ProjectHeadersAreNotForwarded(t *testing.T) {
 			t.Errorf("project header %s reached the gateway with %q", name, got)
 		}
 	}
-	assertBilledProject(t, gotHeaders, "4321")
+	assertBilledProject(t, gotHeaders, edgeTeamProject.String())
+}
+
+// A project number, an upper-case GUID and the nil GUID in the selector answer
+// exactly like a GUID nobody belongs to: the caller's own project is billed,
+// with the same status, and the gateway is never asked about a number.
+func TestEdge_ASelectorThatIsNotAProjectGUIDBillsThePersonalProject(t *testing.T) {
+	for name, value := range map[string]string{
+		"number":     "4321",
+		"upper case": strings.ToUpper(edgeTeamProject.String()),
+		"nil GUID":   "00000000-0000-0000-0000-000000000000",
+		"unknown":    pid(999).String(),
+	} {
+		t.Run(name, func(t *testing.T) {
+			var gotHeaders http.Header
+			stack := edgeStack(t, map[objectids.ProjectID]bool{edgeTeamProject: true}, &gotHeaders)
+
+			rec := httptest.NewRecorder()
+			stack.ServeHTTP(rec, edgeRequest(middleware.HeaderProjectSelector, value))
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200; body = %s", rec.Code, rec.Body.String())
+			}
+			assertBilledProject(t, gotHeaders, edgePersonalProject.String())
+		})
+	}
 }
