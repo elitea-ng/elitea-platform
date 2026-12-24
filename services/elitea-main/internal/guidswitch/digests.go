@@ -405,6 +405,7 @@ SELECT r.id::text, m.old_id, r.definition::text
 		return 0, nil, fmt.Errorf("guidswitch: read the definitions of the releases: %w", err)
 	}
 	changed := 0
+	resolveMedia := mediaProjectGUID(ctx, tx, map[string]string{})
 	for _, r := range list {
 		document := r.definition
 		for _, p := range releaseDefinitionPaths {
@@ -436,6 +437,14 @@ SELECT r.id::text, m.old_id, r.definition::text
 				document = next
 			}
 		}
+		// A stored URL of the media or the artifacts names its project by number.
+		text, done, left, err := rewriteMediaURLs(string(document), resolveMedia)
+		if err != nil {
+			return changed, nil, fmt.Errorf("guidswitch: the definition of release %s: %w", r.key, err)
+		}
+		perPath["media urls converted"] += done
+		perPath["media urls kept (project gone)"] += left
+		document = []byte(text)
 		if !json.Valid(document) {
 			return changed, nil, fmt.Errorf("guidswitch: the definition of release %s is not JSON after the rewrite", r.key)
 		}

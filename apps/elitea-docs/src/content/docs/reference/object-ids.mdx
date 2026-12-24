@@ -51,6 +51,8 @@ Client contract 2.0 is a new major version. It changes the type of an id, which 
 - The generated web and mobile clients and the Go server types come from the same file.
 - A tool of the MCP servers takes the GUID as a string argument, for example `{"toolkit_id": "0190f2a6-7d1c-7cc1-9a35-3f4b4d2a1b11"}`. A number is refused.
 
+An address that was stored with a project number, such as `/api/v2/agent_media/7/<file>`, is rewritten by the upgrade to the GUID of the project, so an avatar, an icon or an attachment shown before the upgrade shows after it. The address of a project that was deleted stays as it was and shows nothing.
+
 A call that passes an id as a number, for example in an old script of the Python SDK, fails after the upgrade. Pass the id as a string and read the new ids from the API.
 
 ## Names in the database and in events

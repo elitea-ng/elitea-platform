@@ -84,7 +84,7 @@ func (marketplaceDigestsAfter) Units(context.Context, *Env) ([]Unit, error) {
 		if exists, err := tableExists(ctx, tx, digestHelperTable); err != nil || !exists {
 			return detail, err
 		}
-		versions, err := readDigestVersions(ctx, tx)
+		versions, err := readKeptDigestVersions(ctx, tx)
 		if err != nil {
 			return nil, err
 		}
@@ -139,12 +139,26 @@ type digestVersion struct {
 	requirements []byte
 }
 
-// readDigestVersions reads the versions whose definition holds the rewritten path.
+// readDigestVersions reads the versions that the switch can change: the
+// definition holds the rewritten path (model_project_id) or a stored URL that
+// the step media-urls rewrites (it runs between the two reads).
 func readDigestVersions(ctx context.Context, tx pgx.Tx) ([]digestVersion, error) {
+	return queryDigestVersions(ctx, tx, `
+ WHERE definition::text LIKE '%model_project_id%' OR definition::text ~ $1`, mediaURLFilter)
+}
+
+// readKeptDigestVersions reads, after the rewrite, the versions whose old digest
+// was valid at the start: the helper table names them by listing and digest, and
+// the digest is still the old one until it is computed again.
+func readKeptDigestVersions(ctx context.Context, tx pgx.Tx) ([]digestVersion, error) {
+	return queryDigestVersions(ctx, tx, `
+ WHERE (listing_id, digest) IN (SELECT listing_id, old_digest FROM `+digestHelperTable+`)`)
+}
+
+func queryDigestVersions(ctx context.Context, tx pgx.Tx, where string, args ...any) ([]digestVersion, error) {
 	rows, err := tx.Query(ctx, `
 SELECT listing_id, version_id::text, digest, definition, requirements
-  FROM `+listingVersionsTable+`
- WHERE definition::text LIKE '%model_project_id%'`)
+  FROM `+listingVersionsTable+where, args...)
 	if err != nil {
 		return nil, fmt.Errorf("read the digests of the listing versions: %w", err)
 	}
