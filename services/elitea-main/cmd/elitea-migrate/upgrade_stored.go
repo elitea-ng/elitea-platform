@@ -8,14 +8,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage/guidnames"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage/storagefactory"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/vectorclient"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/vectorguids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/upgrade"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/upgrade/stored"
 )
@@ -27,8 +25,8 @@ func init() {
 }
 
 // The settings of the elitea-vector client are the ones elitea-main reads
-// (cmd/elitea-main/vector_client_config.go). Without a target the deployment has
-// no vector store and the vector pass is skipped.
+// (cmd/elitea-main/vector_client_config.go). The survey checks that they are
+// usable; no pass of this step calls the vector store.
 const (
 	vectorTargetEnv     = "ELITEA_VECTOR_GRPC_TARGET"
 	vectorClientCertEnv = "ELITEA_VECTOR_GRPC_CLIENT_CERT_FILE"
@@ -37,12 +35,12 @@ const (
 	vectorServerNameEnv = "ELITEA_VECTOR_GRPC_SERVER_NAME"
 )
 
-// storedPoolConns bounds the pool of the pass: 32 object workers, the vector
-// workers and the status reads.
+// storedPoolConns bounds the pool of the pass: 32 object workers and the status
+// reads.
 const storedPoolConns = 48
 
-// storedPart is upgrade.StoredObjects on the real database, store and vector
-// service. It works on the copy.
+// storedPart is upgrade.StoredObjects on the real database and store. It works
+// on the copy.
 type storedPart struct {
 	env *upgradeEnv
 }
@@ -57,7 +55,7 @@ func (s *storedPart) Run(ctx context.Context, env upgrade.Env, in upgrade.Stored
 		return err
 	}
 	defer res.close()
-	r := &stored.Runner{Objects: res.objectPass(), Vectors: res.vectorPass()}
+	r := &stored.Runner{Objects: res.objectPass()}
 	// No object store means no object to copy and no upload address to wait for.
 	r.NoObjectStore = !artifactsEnabled(s.env.Lookup)
 	return r.Run(ctx, env, in)
@@ -67,8 +65,6 @@ func (s *storedPart) Run(ctx context.Context, env upgrade.Env, in upgrade.Stored
 type storedResources struct {
 	pool    *pgxpool.Pool
 	set     *guidnames.Set
-	vectors *vectorclient.Client
-	job     *vectorguids.Job
 	log     *slog.Logger
 	closers []func()
 }
@@ -79,8 +75,7 @@ func (r *storedResources) close() {
 	}
 }
 
-// openStored opens the pool of the named database, the object stores and, when a
-// target is set, the vector client. copies is true for the pass: every physical
+// openStored opens the pool of the named database and the object stores. copies is true for the pass: every physical
 // store is wrapped, in the mode that copies. Without it the stores are not
 // wrapped (a count, or the clean-up).
 func openStored(ctx context.Context, lookup func(string) (string, bool), log *slog.Logger, database string, copies bool) (*storedResources, error) {
@@ -104,16 +99,6 @@ func openStored(ctx context.Context, lookup func(string) (string, bool), log *sl
 				return nil, fmt.Errorf("stored objects: open the object store %q: %w", physical.Container, err)
 			}
 		}
-	}
-	client, err := openVectorClient(lookup, log)
-	if err != nil {
-		r.close()
-		return nil, err
-	}
-	if client != nil {
-		r.vectors = client
-		r.closers = append(r.closers, func() { _ = client.Close() })
-		r.job = vectorguids.New(pool, client.Vectors(), log)
 	}
 	return r, nil
 }
@@ -182,13 +167,6 @@ func openVectorClient(lookup func(string) (string, bool), log *slog.Logger) (*ve
 
 func (r *storedResources) objectPass() stored.Objects { return objectsPass{pool: r.pool, set: r.set} }
 
-func (r *storedResources) vectorPass() stored.Vectors {
-	if r.job == nil {
-		return nil // a nil interface, so the runner skips the vector pass
-	}
-	return vectorsPass{pool: r.pool, job: r.job}
-}
-
 // objectsPass is stored.Objects on the pool of the copy.
 type objectsPass struct {
 	pool *pgxpool.Pool
@@ -213,25 +191,12 @@ func (o objectsPass) Status(ctx context.Context) (guidnames.Status, error) {
 	return guidnames.ReadStatus(ctx, o.pool)
 }
 
-// vectorsPass is stored.Vectors on the pool of the copy.
-type vectorsPass struct {
-	pool *pgxpool.Pool
-	job  *vectorguids.Job
-}
-
-func (v vectorsPass) Pass(ctx context.Context, opts vectorguids.Options) error {
-	return v.job.PassWith(ctx, opts)
-}
-
-func (v vectorsPass) Status(ctx context.Context) (vectorguids.Status, error) {
-	return vectorguids.ReadStatus(ctx, v.pool)
-}
-
-// storedCounts reads what A2 needs of the stored objects and the vector points:
-// how many objects the stores hold under the projects' numbers and how many
-// points the vector store holds. The survey saves them with
-// stored.SurveyObjects and stored.SurveyPoints. It only reads, and it works on a
-// database from before the GUIDs.
+// storedCounts reads what A2 needs of the stored objects: how many objects the
+// stores hold under the projects' numbers. The points are not counted: the
+// vector store keeps its own keys and no call lists them, so the estimate leaves
+// them out (zero). The survey saves the counts with stored.SurveyObjects and
+// stored.SurveyPoints. It only reads, and it works on a database from before the
+// GUIDs.
 func storedCounts(ctx context.Context, lookup func(string) (string, bool), log *slog.Logger, database string) (objects, points int64, err error) {
 	res, err := openStored(ctx, lookup, log, database, false)
 	if err != nil {
@@ -260,13 +225,6 @@ func storedCounts(ctx context.Context, lookup func(string) (string, bool), log *
 			return 0, 0, err
 		}
 		objects += n
-	}
-	if res.vectors != nil {
-		// The listing needs a valid GUID in the request and does not use it.
-		points, err = vectorguids.CountPoints(ctx, res.vectors.Vectors(), numbers, uuid.NewString())
-		if err != nil {
-			return 0, 0, err
-		}
 	}
 	return objects, points, nil
 }

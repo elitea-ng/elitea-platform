@@ -33,17 +33,9 @@ var inventoryGraphNamespaceRoot = uuid.MustParse("634fdd4c-7b6b-5648-80b0-46de40
 
 // InventoryGraphNamespace is the elitea-vector namespace_id of the Inventory
 // graph of toolkit toolkitID in project projectID: the canonical lower-case
-// text of UUIDv5(inventoryGraphNamespaceRoot, "<projectID>/<toolkitID>").
+// text of UUIDv5(inventoryGraphNamespaceRoot, "<project GUID>/<toolkit GUID>").
 func InventoryGraphNamespace(projectID objectids.ProjectID, toolkitID objectids.ToolkitID) string {
-	return uuid.NewSHA1(inventoryGraphNamespaceRoot, fmt.Appendf(nil, "%d/%d", projectID, toolkitID)).String()
-}
-
-// LegacyInventoryGraphNamespace is InventoryGraphNamespace as it was written
-// before the switch to GUIDs, from the numbers of the project and the toolkit.
-// Only the pass that gives the stored points their GUID keys calls it: it reads
-// points that still sit under the old name. The server never writes it.
-func LegacyInventoryGraphNamespace(projectNumber, toolkitNumber int64) string {
-	return uuid.NewSHA1(inventoryGraphNamespaceRoot, fmt.Appendf(nil, "%d/%d", projectNumber, toolkitNumber)).String()
+	return uuid.NewSHA1(inventoryGraphNamespaceRoot, fmt.Appendf(nil, "%s/%s", projectID, toolkitID)).String()
 }
 
 // DeleteInventoryGraph removes every entity vector of one Inventory toolkit's
@@ -54,14 +46,14 @@ func (c *Client) DeleteInventoryGraph(ctx context.Context, projectID objectids.P
 	if c == nil {
 		return fmt.Errorf("%w: no elitea-vector client", platformops.ErrConfig)
 	}
-	if projectID <= 0 || projectID > 1<<31-1 || toolkitID <= 0 {
-		return fmt.Errorf("%w: project %d and toolkit %d must be positive", platformops.ErrConfig, projectID, toolkitID)
+	if !projectID.Valid() || !toolkitID.Valid() {
+		return fmt.Errorf("%w: project %s and toolkit %s must be positive", platformops.ErrConfig, projectID, toolkitID)
 	}
 	namespace := InventoryGraphNamespace(projectID, toolkitID)
 	callCtx, cancel := context.WithTimeout(ctx, c.indexTimeout)
 	defer cancel()
 	response, err := c.vectors.Delete(callCtx, &vectorv1.DeleteRequest{
-		ProjectId: projectID.Int64(),
+		ProjectId: projectID.String(),
 		Namespace: &vectorv1.Namespace{
 			Source:      vectorv1.Source_SOURCE_INVENTORY,
 			NamespaceId: namespace,
@@ -86,17 +78,17 @@ func (c *Client) classifyInventoryDelete(projectID objectids.ProjectID, toolkitI
 	message := status.Convert(err).Message()
 	switch code {
 	case codes.FailedPrecondition, codes.Aborted, codes.Unavailable, codes.DeadlineExceeded, codes.ResourceExhausted:
-		return fmt.Errorf("%w: elitea-vector delete of inventory toolkit %d (project %d): %s (%s)",
+		return fmt.Errorf("%w: elitea-vector delete of inventory toolkit %s (project %s): %s (%s)",
 			platformops.ErrRetryLater, toolkitID, projectID, message, code)
 	case codes.Unauthenticated, codes.PermissionDenied:
 		c.logger.Error("elitea-vector refused this process's client certificate; its ELITEA_VECTOR_ADMIN_IDENTITIES must name this process's identity, and the deleted Inventory toolkit's vectors wait until it does",
 			"project_id", projectID, "toolkit_id", toolkitID, "code", code.String(), "message", message)
-		return fmt.Errorf("%w: elitea-vector delete of inventory toolkit %d (project %d): %s (%s). Its ELITEA_VECTOR_ADMIN_IDENTITIES must name this process's client certificate identity",
+		return fmt.Errorf("%w: elitea-vector delete of inventory toolkit %s (project %s): %s (%s). Its ELITEA_VECTOR_ADMIN_IDENTITIES must name this process's client certificate identity",
 			platformops.ErrNotAllowed, toolkitID, projectID, message, code)
 	case codes.InvalidArgument:
-		return fmt.Errorf("%w: elitea-vector delete of inventory toolkit %d (project %d): %s (%s)",
+		return fmt.Errorf("%w: elitea-vector delete of inventory toolkit %s (project %s): %s (%s)",
 			platformops.ErrConfig, toolkitID, projectID, message, code)
 	}
-	return fmt.Errorf("elitea-vector delete of inventory toolkit %d (project %d) failed: %s (%s)",
+	return fmt.Errorf("elitea-vector delete of inventory toolkit %s (project %s) failed: %s (%s)",
 		toolkitID, projectID, message, code)
 }
