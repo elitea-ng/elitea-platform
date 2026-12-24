@@ -217,22 +217,11 @@ func TestPostgresIndexScheduleTargetReadsItsCrons(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// elitea_tools is created with the tenant schema itself (001_initial.sql),
-	// not by the ledgered corpus this template is built from.
+	// elitea_tools belongs to the converted tenant schema; the row only needs
+	// the schedules the target reads.
 	if _, err := pool.Exec(ctx, `
-CREATE TABLE p_00000000000000000000000000000001.elitea_tools (
-    id SERIAL PRIMARY KEY,
-    name VARCHAR(128) NOT NULL,
-    type VARCHAR(64) NOT NULL,
-    description TEXT,
-    owner_id INTEGER NOT NULL,
-    author_id INTEGER NOT NULL,
-    created_at TIMESTAMP NOT NULL DEFAULT now(),
-    meta JSONB DEFAULT '{}'::jsonb,
-    settings JSONB DEFAULT '{}'::jsonb
-);
 INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, name, type, owner_id, author_id, meta, created_at) VALUES
-    (941, 'repo', 'github', 1, 1,
+    ('00000000-0000-0000-0000-000000000941', 'repo', 'github', '00000000-0000-0000-0000-000000000001', 1,
      '{"indexes_meta":{"docs":{"schedules":{"-1":{"cron":"0 3 * * *","enabled":true},"17":{"cron":"30 2 * * *","enabled":true}}},"empty":{}}}',
      now() AT TIME ZONE 'UTC')`); err != nil {
 		t.Fatal(err)
@@ -240,7 +229,7 @@ INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, name, type, own
 	mandates := NewUnattendedRunMandates(pool, appender)
 	attachment := MandateAttachment{Origin: runmandate.OriginIndexSchedule, ProjectID: objectids.ProjectIDFromTestNumber(1), ToolkitID: objectids.ToolkitIDFromTestNumber(941), IndexName: "docs", ActorID: 1}
 	target, err := mandates.Target(ctx, attachment)
-	if err != nil || target.ResourceID != "941:docs" || len(target.Crons) != 2 ||
+	if err != nil || target.ResourceID != "00000000-0000-0000-0000-000000000941:docs" || len(target.Crons) != 2 ||
 		target.Crons[0] != "0 3 * * *" || target.Crons[1] != "30 2 * * *" {
 		t.Fatalf("target %+v err=%v", target, err)
 	}
@@ -281,9 +270,9 @@ func TestPostgresUnattendedRunMandatesAudit(t *testing.T) {
 	// The template's application_versions holds only what the tenant history
 	// alters; the schedule's foreign key needs nothing more than the id.
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_00000000000000000000000000000001.application_versions (id) VALUES (932);
+INSERT INTO p_00000000000000000000000000000001.application_versions (id) VALUES ('00000000-0000-0000-0000-000000000932');
 INSERT INTO p_00000000000000000000000000000001.pipeline_schedules (application_id, version_id, cron, active, user_input, author_id)
-VALUES (931, 932, '0 * * * *', true, 'scheduled', 41);`); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000931', '00000000-0000-0000-0000-000000000932', '0 * * * *', true, 'scheduled', 41);`); err != nil {
 		t.Fatal(err)
 	}
 	var indexTable bool
@@ -362,11 +351,11 @@ func TestPostgresThreadScheduleAttachReadsThePrompt(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_00000000000000000000000000000001.application_versions (id) VALUES (942);
+INSERT INTO p_00000000000000000000000000000001.application_versions (id) VALUES ('00000000-0000-0000-0000-000000000942');
 INSERT INTO p_00000000000000000000000000000001.pipeline_schedules
     (application_id, version_id, cron, active, user_input, author_id,
      target_kind, target_conversation_uuid, target_prompt)
-VALUES (941, 942, '0 * * * *', true, 'stale input', 41,
+VALUES ('00000000-0000-0000-0000-000000000941', '00000000-0000-0000-0000-000000000942', '0 * * * *', true, 'stale input', 41,
         'workspace_thread', '6f1c4a0e-1b2d-4c3e-8f4a-5b6c7d8e9f01', 'Run the nightly checks.');`); err != nil {
 		t.Fatal(err)
 	}

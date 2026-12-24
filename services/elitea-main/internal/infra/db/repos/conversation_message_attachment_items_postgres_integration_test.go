@@ -38,7 +38,7 @@ func seedAttachmentTranscript(t *testing.T, repo *ConversationsRepo) (conversati
 WITH conversation AS (
     INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
     VALUES (gen_random_uuid(), 'attachment transcript', 7, 'agent', now() AT TIME ZONE 'UTC')
-    RETURNING id, uuid
+    RETURNING id
 ), participant AS (
     INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
     VALUES (gen_random_uuid(), 'user', '{"id": 42, "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
@@ -46,7 +46,7 @@ WITH conversation AS (
 )
 INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
 SELECT gen_random_uuid(), participant.id, conversation.id, now() AT TIME ZONE 'UTC' FROM conversation, participant
-RETURNING id, (SELECT uuid::text FROM conversation)`).Scan(&groupID, &conversationUUID); err != nil {
+RETURNING id, (SELECT id::text FROM conversation)`).Scan(&groupID, &conversationUUID); err != nil {
 		t.Fatalf("seed conversation and message group: %v", err)
 	}
 	return conversationUUID, groupID

@@ -136,7 +136,7 @@ func TestAdmissionFence_AdmissionAfterSuspensionIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := suspension.Exec(ctx, `INSERT INTO elitea_runtime.execution_suspensions
-		(scope, project_id, scope_key, reason, actor_id) VALUES ('project', 1, '1', 'incident', 7)`); err != nil {
+		(scope, project_id, scope_key, reason, actor_id) VALUES ('project', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'incident', 7)`); err != nil {
 		t.Fatal(err)
 	}
 

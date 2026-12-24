@@ -229,7 +229,7 @@ func TestEvaluationConversationsAreHiddenAndAValidationsIsDeleted(t *testing.T) 
 	var source string
 	var hidden bool
 	require.NoError(t, repo.pool.QueryRow(ctx, `
-SELECT source, COALESCE(meta ->> 'is_hidden', '') = 'true' FROM p_00000000000000000000000000000001.chat_conversations WHERE uuid = $1::uuid`,
+SELECT source, COALESCE(meta ->> 'is_hidden', '') = 'true' FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid`,
 		conversation).Scan(&source, &hidden))
 	require.Equal(t, EvalConversationSource, source)
 	require.True(t, hidden, "an evaluation conversation must be hidden from the chat list")
@@ -240,6 +240,6 @@ SELECT source, COALESCE(meta ->> 'is_hidden', '') = 'true' FROM p_00000000000000
 
 	runtime.ForgetConversation(ctx, objectids.ProjectIDFromTestNumber(1), conversation)
 	var left int
-	require.NoError(t, repo.pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_conversations WHERE uuid = $1::uuid`, conversation).Scan(&left))
+	require.NoError(t, repo.pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid`, conversation).Scan(&left))
 	require.Zero(t, left, "the validation's conversation must be deleted")
 }

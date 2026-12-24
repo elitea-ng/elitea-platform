@@ -60,7 +60,7 @@ func TestEphemeralAgentsOneRowPerSpawn(t *testing.T) {
 		t.Fatalf("rows=%d, want one per spawn", count)
 	}
 	var (
-		project, parent  int64
+		project, parent  string
 		status, refs     string
 		steps            int
 		label, digest    *string
@@ -68,14 +68,14 @@ func TestEphemeralAgentsOneRowPerSpawn(t *testing.T) {
 		retention, cmdID string
 	)
 	if err := pool.QueryRow(ctx, `
-SELECT project_id, parent_application_id, status, steps, brief_refs::text, finished_at, retention_class, command_id
+SELECT project_id::text, parent_application_id::text, status, steps, brief_refs::text, finished_at, retention_class, command_id
 FROM elitea_runtime.ephemeral_agents WHERE execution_id = $1 AND agent_id = 'a_0011aabb'`, execution).Scan(
 		&project, &parent, &status, &steps, &refs, &finished, &retention, &cmdID); err != nil {
 		t.Fatal(err)
 	}
-	if project != 7 || parent != 31 || status != "completed" || steps != 4 || finished == nil ||
+	if project != "00000000-0000-0000-0000-000000000007" || parent != "00000000-0000-0000-0000-000000000031" || status != "completed" || steps != 4 || finished == nil ||
 		!strings.Contains(refs, "m-1") || retention != "step_record" || cmdID != "cmd-"+execution {
-		t.Fatalf("project=%d parent=%d status=%s steps=%d refs=%s finished=%v retention=%s command=%s",
+		t.Fatalf("project=%s parent=%s status=%s steps=%d refs=%s finished=%v retention=%s command=%s",
 			project, parent, status, steps, refs, finished, retention, cmdID)
 	}
 	if err := pool.QueryRow(ctx, `
