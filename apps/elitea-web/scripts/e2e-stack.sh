@@ -2978,8 +2978,9 @@ VALUES (
     'Seeded by scripts/e2e-stack.sh for the Inventory browsing journeys',
     pg_temp.e2e_guid(90300),
     1,
-    '{"bucket": "inventory-graph", "llm_model": "gpt-4o-mini",
-      "sources": [9110], "source_configs": {"9110": {"branch": "main"}}}'::jsonb
+    jsonb_build_object('bucket', 'inventory-graph', 'llm_model', 'gpt-4o-mini',
+      'sources', jsonb_build_array(pg_temp.e2e_guid(9110)::text),
+      'source_configs', jsonb_build_object(pg_temp.e2e_guid(9110)::text, jsonb_build_object('branch', 'main')))
 )
 ON CONFLICT (id) DO UPDATE
     SET type = EXCLUDED.type, name = EXCLUDED.name, settings = EXCLUDED.settings;
@@ -2996,8 +2997,9 @@ VALUES (
     'Seeded by scripts/e2e-stack.sh for the Inventory ingestion journey',
     pg_temp.e2e_guid(90300),
     1,
-    '{"bucket": "inventory-graph-mutable", "llm_model": "gpt-4o-mini",
-      "sources": [9110], "source_configs": {"9110": {"branch": "main"}}}'::jsonb
+    jsonb_build_object('bucket', 'inventory-graph-mutable', 'llm_model', 'gpt-4o-mini',
+      'sources', jsonb_build_array(pg_temp.e2e_guid(9110)::text),
+      'source_configs', jsonb_build_object(pg_temp.e2e_guid(9110)::text, jsonb_build_object('branch', 'main')))
 )
 ON CONFLICT (id) DO UPDATE
     SET type = EXCLUDED.type, name = EXCLUDED.name, settings = EXCLUDED.settings;
@@ -3042,10 +3044,13 @@ ON CONFLICT (project_id, role_id, permission) DO NOTHING;
 
 -- The source toolkit both Inventory toolkits name in `sources`. THE FACADE
 -- REQUIRES IT: `run_ingestion` is one of the three ExpandingTools, and the
--- expander resolves `toolkit_id: 9110` against a p_90300.configuration row of
--- an admitted type through the project's vault before the request reaches the
--- provider (internal/api/v2/inventory/sources.go). An id naming no row is
--- refused with 403 "not one of this Inventory toolkit's configured sources".
+-- expander reads the source as a TOOLKIT row of an admitted type (a toolkit id
+-- is a GUID, ADR-0068), expands the configuration that row names through the
+-- project's vault, and only then the request reaches the provider
+-- (internal/api/v2/inventory/sources.go). An id naming no row is refused with
+-- 403 "not one of this Inventory toolkit's configured sources", and an id that
+-- is not a GUID with 400 "cannot expand". The configuration row below is the
+-- one the toolkit row references by title; its id stays a number.
 --
 -- `github`, because SourceKinds wires exactly two types and its DefaultHost
 -- (https://api.github.com) is what the stack's ELITEA_INVENTORY_GIT_ALLOWLIST
@@ -3063,6 +3068,20 @@ VALUES
      '{}', false, true, 'user', NOW(), NOW())
 ON CONFLICT (id) DO UPDATE
     SET type = EXCLUDED.type, section = EXCLUDED.section, data = EXCLUDED.data, updated_at = NOW();
+
+INSERT INTO :"schema_90300".elitea_tools (id, name, type, description, owner_id, author_id, settings)
+VALUES (
+    pg_temp.e2e_guid(9110),
+    'E2E Inventory Source',
+    'github',
+    'Seeded by scripts/e2e-stack.sh as the source of the Inventory journeys',
+    pg_temp.e2e_guid(90300),
+    1,
+    '{"github_configuration": {"elitea_title": "e2e-inventory-source"},
+      "repository": "acme/e2e-source", "active_branch": "main"}'::jsonb
+)
+ON CONFLICT (id) DO UPDATE
+    SET type = EXCLUDED.type, name = EXCLUDED.name, settings = EXCLUDED.settings;
 
 -- The project's MODEL CATALOGUE row (`section = 'llm'`), for INV-012: the Ask
 -- panel's model picker offers "Default (<the toolkit's model>)" and then this
@@ -3115,6 +3134,7 @@ DECLARE
     grants INTEGER;
     buckets INTEGER;
     sources INTEGER;
+    source_toolkits INTEGER;
     vaults INTEGER;
 BEGIN
     EXECUTE format('SELECT count(*) FROM %I.elitea_tools WHERE id IN ($1, $2) AND type = ''inventory''',
@@ -3129,13 +3149,16 @@ BEGIN
     EXECUTE format('SELECT count(*) FROM %I.configuration WHERE id = 9110 AND type = ''github''',
                    pg_temp.e2e_schema(90300))
       INTO sources;
+    EXECUTE format('SELECT count(*) FROM %I.elitea_tools WHERE id = $1 AND type = ''github''',
+                   pg_temp.e2e_schema(90300))
+      INTO source_toolkits USING pg_temp.e2e_guid(9110);
     SELECT count(*) INTO vaults
       FROM centry.secrets_key WHERE id = 'project-' || pg_temp.e2e_guid(90300)::text;
 
-    IF toolkits <> 2 OR grants < 5 OR buckets <> 2 OR sources <> 1 OR vaults <> 1 THEN
+    IF toolkits <> 2 OR grants < 5 OR buckets <> 2 OR sources <> 1 OR source_toolkits <> 1 OR vaults <> 1 THEN
         RAISE EXCEPTION
-            'Inventory seed incomplete: % toolkits (want 2), % grants (want >=5), % buckets (want 2), % sources (want 1), % vaults (want 1)',
-            toolkits, grants, buckets, sources, vaults;
+            'Inventory seed incomplete: % toolkits (want 2), % grants (want >=5), % buckets (want 2), % sources (want 1), % source toolkits (want 1), % vaults (want 1)',
+            toolkits, grants, buckets, sources, source_toolkits, vaults;
     END IF;
 END
 $inventory$;

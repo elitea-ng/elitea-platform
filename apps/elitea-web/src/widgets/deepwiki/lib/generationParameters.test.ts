@@ -49,8 +49,8 @@ describe('the saved planner and skip-tests (issue 3994 L8)', () => {
   });
 
   it('are left out of the configuration, so the run argument decides (a configured true would overrule false)', () => {
-    const repo = generationParameters({ code_toolkit: '00000009-0000-4000-8001-000000000000', planner_type: 'deepagents', planner_mode: 'x', exclude_tests: true, branch: 'main' });
-    expect(repo).toEqual({ code_toolkit: '00000009-0000-4000-8001-000000000000', branch: 'main' });
+    const repo = generationParameters({ code_toolkit: 9, planner_type: 'deepagents', planner_mode: 'x', exclude_tests: true, branch: 'main' });
+    expect(repo).toEqual({ code_toolkit: 9, branch: 'main' });
     const folder = generationParameters({ artifact_configuration: { bucket: 'docs', prefix: '' }, exclude_tests: true });
     expect(folder).toEqual({ artifact_configuration: { bucket: 'docs', prefix: '' } });
   });
