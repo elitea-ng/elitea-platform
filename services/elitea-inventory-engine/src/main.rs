@@ -938,7 +938,8 @@ mod tests {
 
     #[test]
     fn a_bad_line_is_an_error_not_a_skip() {
-        let upper = guid(1).to_uppercase();
+        // `guid(1)` holds only digits, which upper-casing leaves alone: this one has letters.
+        let upper = "00000000-0000-0000-0000-0000000000AB".to_owned();
         let nil = guid(0);
         for bad in ["abc", "0", "-4", "1", upper.as_str(), nil.as_str()] {
             assert!(parse_project_ids(bad).is_err(), "{bad}");
