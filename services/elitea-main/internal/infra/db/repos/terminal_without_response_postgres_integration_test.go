@@ -37,7 +37,14 @@ type terminalHarness struct {
 
 func newTerminalHarness(t *testing.T) *terminalHarness {
 	t.Helper()
-	w := newWakeHarness(t)
+	return newTerminalHarnessIn(t, postgresIntegrationTenantID)
+}
+
+// newTerminalHarnessIn is newTerminalHarness in another project (auditedProject
+// for the tests whose code appends to the security audit chain).
+func newTerminalHarnessIn(t *testing.T, project objectids.ProjectID) *terminalHarness {
+	t.Helper()
+	w := newWakeHarnessIn(t, project)
 	h := &terminalHarness{wakeHarness: w, conversations: NewConversationsRepo(w.pool), response: w.newResponse()}
 	h.execution = w.executions[h.response]
 	h.generation = "11111111-2222-4333-8444-555555555555"
@@ -111,7 +118,7 @@ func (h *terminalHarness) failureAt(sequence uint64) outputapp.RuntimeFailurePro
 		CapabilityID: executiondomain.AgentApplicationCapability,
 		BrowserData:  []byte(`{"code":"INTERNAL","safe_message":"The runtime operation failed.","retryable":false}`),
 		Frame: outputapp.RuntimeFailureFrame{
-			StreamID: h.execution + ":1", TenantID: objectids.ProjectIDFromTestNumber(1).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(1).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(1).String(),
+			StreamID: h.execution + ":1", TenantID: h.project.String(), ResourceProjectID: h.project.String(), ProjectionProjectID: h.project.String(),
 			WorkloadSessionID: h.fence.WorkloadSessionID, ProducerID: h.fence.ProducerID,
 			EventID: terminalEventID(h.fence, sequence), LogicalOutputID: "agent-execution:" + h.execution, Sequence: sequence,
 			OccurredAt: time.Now().UTC().Truncate(time.Millisecond), Fence: h.fence, PayloadDigest: digest,
@@ -154,14 +161,14 @@ SELECT $1, 1, '00000000-0000-0000-0000-000000000001'::uuid, 1, $2, $3, $4, event
 		runtimev1.ExecutionOutcomeV1_EXECUTION_OUTCOME_V1_SUCCEEDED, digest)
 	return outputapp.AgentExecutionProjection{
 		Expected: outputapp.ExpectedAgentExecution{
-			TenantID: objectids.ProjectIDFromTestNumber(1).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(1).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(1).String(),
+			TenantID: h.project.String(), ResourceProjectID: h.project.String(), ProjectionProjectID: h.project.String(),
 			CapabilityID: executiondomain.AgentApplicationCapability, CommandID: h.fence.CommandID,
 			ExecutionID: h.execution, Generation: 1, LogicalOutputID: "agent-execution:" + h.execution,
 			ClientStreamID: h.conversation, ClientMessageID: h.response,
 			ClientExecutionGeneration: h.generation, SIOEvent: "chat_predict",
 		},
 		Frame: outputapp.AgentExecutionFrame{
-			StreamID: h.execution + ":1", TenantID: objectids.ProjectIDFromTestNumber(1).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(1).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(1).String(),
+			StreamID: h.execution + ":1", TenantID: h.project.String(), ResourceProjectID: h.project.String(), ProjectionProjectID: h.project.String(),
 			WorkloadSessionID: h.fence.WorkloadSessionID, ProducerID: h.fence.ProducerID,
 			EventID: terminalEventID(h.fence, 2), LogicalOutputID: "agent-execution:" + h.execution, Sequence: 2,
 			OccurredAt: time.Now().UTC().Truncate(time.Millisecond), Fence: h.fence, PayloadDigest: digest,
@@ -232,12 +239,12 @@ var answerDeletes = map[string]func(*terminalHarness) error{
 		return err
 	},
 	"retention sweep": func(h *terminalHarness) error {
-		var id int64
+		var id objectids.ConversationID
 		if err := h.pool.QueryRow(h.t.Context(), `SELECT id FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid`,
 			h.conversation).Scan(&id); err != nil {
 			return err
 		}
-		outcome, _, err := h.conversations.DeleteExpiredConversation(h.t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ConversationIDFromTestNumber(uint64(id)), time.Now().Add(24*time.Hour))
+		outcome, _, err := h.conversations.DeleteExpiredConversation(h.t.Context(), h.project, id, time.Now().Add(24*time.Hour))
 		if err == nil && outcome != retentionapp.Deleted {
 			err = errors.New("the sweep kept the conversation: " + string(outcome))
 		}
@@ -487,12 +494,12 @@ WHERE task_id = $1 AND NOT is_streaming AND meta @> '{"is_error": true, "error":
 // A sweep that keeps the conversation keeps its run too.
 func TestARetentionSweepThatKeepsTheConversationKeepsItsRun(t *testing.T) {
 	h := newTerminalHarness(t)
-	var id int64
+	var id objectids.ConversationID
 	if err := h.pool.QueryRow(t.Context(), `SELECT id FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid`,
 		h.conversation).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
-	outcome, _, err := h.conversations.DeleteExpiredConversation(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ConversationIDFromTestNumber(uint64(id)), time.Now().Add(-24*time.Hour))
+	outcome, _, err := h.conversations.DeleteExpiredConversation(t.Context(), h.project, id, time.Now().Add(-24*time.Hour))
 	if err != nil || outcome != retentionapp.Active {
 		t.Fatalf("sweep of an active conversation = %q %v", outcome, err)
 	}

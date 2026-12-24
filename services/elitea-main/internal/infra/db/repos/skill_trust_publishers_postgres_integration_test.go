@@ -61,7 +61,7 @@ func TestATrustedPublisherMakesItsSkillsTrustedEverywhere(t *testing.T) {
 	}
 
 	// An administrator trusts project 2.
-	if _, err := pool.Exec(context.Background(), `INSERT INTO centry.platform_config (section, key, value) VALUES ($1, $2, '[2]'::jsonb)`,
+	if _, err := pool.Exec(context.Background(), `INSERT INTO centry.platform_config (section, key, value, updated_at) VALUES ($1, $2, '["00000000-0000-0000-0000-000000000002"]'::jsonb, now() AT TIME ZONE 'utc')`,
 		platformconfig.SectionSkillPublishing, platformconfig.KeyTrustedSkillPublisherProjectIDs); err != nil {
 		t.Fatalf("write the setting: %v", err)
 	}
@@ -92,7 +92,7 @@ func TestATrustedPublisherMakesItsSkillsTrustedEverywhere(t *testing.T) {
 	}
 
 	// Removing the publisher puts the skill back to quoted data.
-	if _, err := pool.Exec(context.Background(), `UPDATE centry.platform_config SET value = '[]'::jsonb WHERE section = $1 AND key = $2`,
+	if _, err := pool.Exec(context.Background(), `UPDATE centry.platform_config SET value = '[]'::jsonb, updated_at = now() AT TIME ZONE 'utc' WHERE section = $1 AND key = $2`,
 		platformconfig.SectionSkillPublishing, platformconfig.KeyTrustedSkillPublisherProjectIDs); err != nil {
 		t.Fatal(err)
 	}

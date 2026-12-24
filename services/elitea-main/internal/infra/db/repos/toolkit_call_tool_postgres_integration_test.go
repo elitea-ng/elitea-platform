@@ -273,7 +273,7 @@ func TestPostgresToolkitCallToolAuthorizationIdentityComesFromFrozenSettings(t *
 	if err != nil {
 		t.Fatal(err)
 	}
-	if expected.ToolkitID != "19" || expected.ToolkitType != "mcp" || expected.ToolkitName != "saved" || expected.ServerURL != "https://mcp.example.test/tools" {
+	if expected.ToolkitID != "00000000-0000-0000-0000-000000000019" || expected.ToolkitType != "mcp" || expected.ToolkitName != "saved" || expected.ServerURL != "https://mcp.example.test/tools" {
 		t.Fatal("authorization subject differs from frozen saved toolkit")
 	}
 }

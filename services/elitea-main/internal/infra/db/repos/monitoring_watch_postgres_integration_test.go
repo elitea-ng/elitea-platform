@@ -144,7 +144,7 @@ func TestWatchListNeverShowsAnotherProjectsAgents(t *testing.T) {
 	f.exec(`INSERT INTO p_00000000000040008000000000000002.monitoring_runs (application_id, application_version_id, mode, status, outcome, headline_score, finished_at)
 VALUES ('00000000-0000-0000-0000-000000000302', '00000000-0000-0000-0000-000000000005', 'history', 'finished', 'passed', 91, now())`)
 	for project, want := range map[int64]int64{1: 301, 2: 302} {
-		list, err := store.ListWatched(t.Context(), objectids.ProjectIDFromTestNumber(uint64(project)))
+		list, err := store.ListWatched(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](uint64(project)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -193,7 +193,7 @@ func TestConsentRecordIsAppendOnlyAndIdempotent(t *testing.T) {
 	// One audit event per decision, in the project's chain, with no note in it.
 	var events int
 	f.scan(&events, `SELECT count(*) FROM elitea_runtime.security_audit_outbox
-WHERE partition_key = '1' AND (event::text LIKE '%' || $1 || '%' OR event::text LIKE '%' || $2 || '%')`,
+WHERE partition_key = '00000000-0000-4000-8000-000000000001' AND (event::text LIKE '%' || $1 || '%' OR event::text LIKE '%' || $2 || '%')`,
 		ActionConsentGranted, ActionConsentRevoked)
 	if events != 2 {
 		t.Fatalf("audit events = %d, want 2", events)

@@ -141,20 +141,21 @@ func TestTrustingAnEditedForeignBaseRecordsTheCallerOnce(t *testing.T) {
 	seedTrustSkill(t, pool, 822, "own", "Own steps", `{}`)
 	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "7", UserID: "7"}), 30*time.Second)
 	defer cancel()
-	schema, err := tenantSchema("1")
+	schema, err := tenantSchema(projectOneText)
 	if err != nil {
 		t.Fatal(err)
 	}
-	edit := func(id string, text string) {
+	edit := func(number string, text string) {
 		t.Helper()
+		id := objectids.SkillIDFromTestNumber(map[string]uint64{"821": 821, "822": 822}[number]).String()
 		tx, err := pool.Begin(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := tx.Exec(ctx, `UPDATE p_00000000000000000000000000000001.skill_versions SET instructions = $1 WHERE skill_id = $2::int`, text, id); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE p_00000000000000000000000000000001.skill_versions SET instructions = $1 WHERE skill_id = $2::uuid`, text, id); err != nil {
 			t.Fatal(err)
 		}
-		if err := trustEditedForeignBase(ctx, tx, schema, "1", id); err != nil {
+		if err := trustEditedForeignBase(ctx, tx, schema, projectOneText, id); err != nil {
 			t.Fatalf("trustEditedForeignBase: %v", err)
 		}
 		if err := tx.Commit(ctx); err != nil {

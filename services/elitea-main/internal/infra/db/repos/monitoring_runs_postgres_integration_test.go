@@ -398,7 +398,7 @@ func TestTwoServersStartingTheSameAgentRunItOnce(t *testing.T) {
 	}
 	// A watch row of a deleted agent is on no list anyone sees, and its saver
 	// is not the actor of the agents that are.
-	f.exec(`DELETE FROM p_00000000000040008000000000000001.applications WHERE id = 4`)
+	f.exec(`DELETE FROM p_00000000000040008000000000000001.applications WHERE id = '00000000-0000-0000-0000-000000000004'`)
 	ghost, err := watch.Targets(t.Context())
 	if err != nil || len(ghost) != 1 || !reflect.DeepEqual(ghost[0], agentmonitoring.Target{ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), Mode: "history", Actor: 7}) {
 		t.Fatalf("targets with a deleted agent's row = %+v err = %v", ghost, err)
@@ -423,7 +423,7 @@ func TestAPipelineCannotBeWatched(t *testing.T) {
 	f := newMonitoringFixture(t)
 	watch := newWatchStore(t, f)
 	f.exec(`INSERT INTO p_00000000000040008000000000000001.applications (id, name, owner_id, created_at, updated_at) VALUES ('00000000-0000-0000-0000-000000000003', 'Agent', '00000000-0000-4000-8000-000000000001', (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc')), ('00000000-0000-0000-0000-000000000006', 'Flow', '00000000-0000-4000-8000-000000000001', (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc')) ON CONFLICT (id) DO NOTHING`)
-	f.exec(`INSERT INTO p_00000000000040008000000000000001.application_versions (application_id, agent_type, created_at) VALUES ('00000000-0000-0000-0000-000000000003', 'openai', (now() AT TIME ZONE 'utc')), ('00000000-0000-0000-0000-000000000006', 'pipeline', (now() AT TIME ZONE 'utc'))`)
+	f.exec(`INSERT INTO p_00000000000040008000000000000001.application_versions (application_id, name, agent_type, created_at) VALUES ('00000000-0000-0000-0000-000000000003', 'base', 'openai', (now() AT TIME ZONE 'utc')), ('00000000-0000-0000-0000-000000000006', 'base', 'pipeline', (now() AT TIME ZONE 'utc'))`)
 	if _, _, err := watch.SaveAgent(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(3), agentmonitoring.ModeHistory, 7, 25); err != nil {
 		t.Fatalf("an agent: %v", err)
 	}

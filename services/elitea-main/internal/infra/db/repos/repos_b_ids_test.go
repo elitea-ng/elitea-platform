@@ -68,3 +68,7 @@ SELECT event_type, event FROM elitea_runtime.security_audit_outbox WHERE event_i
 		t.Fatalf("audit chain: %+v", report)
 	}
 }
+
+// projectOneV4Text is the text of the version 4 test project 1, the project of
+// the tests whose writes reach the audit mirror.
+const projectOneV4Text = "00000000-0000-4000-8000-000000000001"
