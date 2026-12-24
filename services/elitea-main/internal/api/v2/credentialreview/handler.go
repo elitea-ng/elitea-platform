@@ -379,15 +379,7 @@ func validRemove(body RemoveBody) bool {
 }
 
 func (h *Handler) remove(w http.ResponseWriter, r *http.Request, request repos.RemoveRequest) {
-	annotation := audit.Annotation{Action: "permission.trim", EntityType: "agent." + request.Kind, EntityName: request.Key}
-	if request.ApplicationID.Valid() {
-		// The audit entity id is a number; the agent is a GUID, so it goes in the name.
-		annotation.EntityName += " (agent " + request.ApplicationID.String() + ")"
-	}
-	if request.ProjectID.Valid() {
-		annotation.ProjectID = &request.ProjectID
-	}
-	audit.Annotate(r.Context(), annotation)
+	audit.Annotate(r.Context(), removeAnnotation(request))
 	result, err := h.trimming.Remove(r.Context(), request)
 	if err != nil {
 		writeStoreError(w, r, err)
@@ -448,4 +440,17 @@ func (h *Handler) ProjectRemove(w http.ResponseWriter, r *http.Request) {
 	}
 	h.remove(w, r, repos.RemoveRequest{ProjectID: project, ApplicationID: body.ApplicationID,
 		Kind: body.Kind, Key: body.Key, ActorID: actorID(r)})
+}
+
+// removeAnnotation is the audit annotation of a permission trim: the key is
+// the entity name, the agent is the entity GUID, the project is the project.
+func removeAnnotation(request repos.RemoveRequest) audit.Annotation {
+	annotation := audit.Annotation{Action: "permission.trim", EntityType: "agent." + request.Kind, EntityName: request.Key}
+	if request.ApplicationID.Valid() {
+		annotation.EntityGUID = audit.GUID(request.ApplicationID)
+	}
+	if request.ProjectID.Valid() {
+		annotation.ProjectID = &request.ProjectID
+	}
+	return annotation
 }

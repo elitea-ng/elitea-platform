@@ -120,7 +120,7 @@ func TestANewVersionIsNotGivenUseProjectSkills(t *testing.T) {
 		"name": "draft-3", "meta": map[string]any{projectskills.MetaKey: true},
 	})
 	if len(sink.events) != 1 || !strings.Contains(sink.events[0].Action, "Turned on") ||
-		sink.events[0].EntityID == nil || *sink.events[0].EntityID != 88 {
+		sink.events[0].EntityGUID == nil || sink.events[0].EntityID != nil {
 		t.Fatalf("events = %+v", sink.events)
 	}
 }
@@ -159,7 +159,7 @@ func TestAVersionSaveThatChangesUseProjectSkillsIsAudited(t *testing.T) {
 	}
 	event := sink.events[0]
 	if event.UserID == nil || *event.UserID != 1 || event.ProjectID == nil || *event.ProjectID != objectids.ProjectIDFromTestNumber(1) ||
-		event.EntityType != "application_version" || event.EntityName != "00000000-0000-0000-0000-000000000003" ||
+		event.EntityType != "application_version" || event.EntityGUID == nil || event.EntityGUID.String() != "00000000-0000-0000-0000-000000000003" || event.EntityName != "" ||
 		!strings.Contains(event.Action, "Turned on \"Use project skills\"") {
 		t.Fatalf("event = %+v", event)
 	}

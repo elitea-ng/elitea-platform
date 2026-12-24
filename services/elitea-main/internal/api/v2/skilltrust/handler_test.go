@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
@@ -103,6 +104,28 @@ func TestAStaleRevisionAndOtherRefusalsReachTheCaller(t *testing.T) {
 		var apiErr *apierr.APIError
 		if !asAPIError(err, &apiErr) || response.Code != apiErr.Status {
 			t.Errorf("%s: status = %d, want %v", name, response.Code, err)
+		}
+	}
+}
+
+// A trust and a revoke are audited with the skill as the entity GUID.
+func TestTrustAndRevokeAnnotateTheSkillGUID(t *testing.T) {
+	target := "/skill_trust/prompt_lib/" + testProject.String() + "/" + testSkill.String()
+	repo := &repoStub{status: Status{SkillID: testSkill, Name: "Triage", State: "trusted"}, changed: true, revoked: 1}
+	for name, serve := range map[string]func(ctx context.Context){
+		"trust": func(ctx context.Context) {
+			router(repo).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, target, strings.NewReader(`{"revision": "`+revision+`"}`)).WithContext(ctx))
+		},
+		"revoke": func(ctx context.Context) {
+			router(repo).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodDelete, target, nil).WithContext(ctx))
+		},
+	} {
+		ctx, slot := audit.ContextWithAnnotationSlot(context.Background())
+		serve(ctx)
+		annotation, ok := slot.Read()
+		if !ok || annotation.EntityType != "skill" || annotation.EntityGUID == nil ||
+			annotation.EntityGUID.String() != testSkill.String() || annotation.EntityName != "" {
+			t.Errorf("%s: annotation = %+v ok=%v", name, annotation, ok)
 		}
 	}
 }
