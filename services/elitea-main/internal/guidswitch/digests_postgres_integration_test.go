@@ -129,7 +129,7 @@ INSERT INTO public.auth_core__user (email) VALUES ('system_user_1@centry.user'),
 
 func oldDigest(t *testing.T, project, app, version int64) []byte {
 	t.Helper()
-	digest, err := agentidentity.VersionDefinitionDigest(project, app, version, body(project, app, version))
+	digest, err := agentidentity.LegacyVersionDefinitionDigest(project, app, version, body(project, app, version))
 	require.NoError(t, err)
 	return digest[:]
 }

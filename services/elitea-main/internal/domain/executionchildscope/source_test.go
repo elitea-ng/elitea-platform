@@ -130,20 +130,27 @@ func TestSourceWireWritesGUIDsAndOmitsAnAbsentObject(t *testing.T) {
 	}
 }
 
-// The digest frame: domain, the three GUIDs as canonical text, the length as
-// 64-bit big endian, the bytes. The Rust side never recomputes it, so this
+// The digest frame: domain v2, the three GUIDs as 16 raw bytes, the length as
+// 64-bit big endian, the bytes. The switch command writes the same bytes for
+// the rows it computes again, and the Rust side never recomputes it, so this
 // test is the one pin of the layout.
 func TestFrozenDefinitionDigestFrame(t *testing.T) {
 	definition := []byte(`{"agent_type":"agent","instructions":"Return fixture","tools":[]}`)
+	p, a, v := proj(17), app(31), ver(41)
 	hash := sha256.New()
-	hash.Write([]byte("elitea.runtime.application-definition.v1\x00"))
-	hash.Write([]byte("00000000-0000-0000-0000-000000000017"))
-	hash.Write([]byte("00000000-0000-0000-0000-000000000031"))
-	hash.Write([]byte("00000000-0000-0000-0000-000000000041"))
+	hash.Write([]byte("elitea.runtime.application-definition.v2\x00"))
+	hash.Write(p[:])
+	hash.Write(a[:])
+	hash.Write(v[:])
 	hash.Write([]byte{0, 0, 0, 0, 0, 0, 0, byte(len(definition))})
 	hash.Write(definition)
 	want := hex.EncodeToString(hash.Sum(nil))
-	if got := FrozenDefinitionDigest(proj(17), app(31), ver(41), definition); got != want {
+	if got := FrozenDefinitionDigest(p, a, v, definition); got != want {
 		t.Fatalf("digest %s, want %s", got, want)
+	}
+	// The public vector (libs/proto/elitea/runtime/v1 and the worker fixture
+	// saved-agent-fingerprint-v1.json) holds the same value.
+	if want != "f3913c1eaff48d11d0323d471eae41f3228d2288b60dd47f943f0a8519895510" {
+		t.Fatalf("the vector digest is %s", want)
 	}
 }

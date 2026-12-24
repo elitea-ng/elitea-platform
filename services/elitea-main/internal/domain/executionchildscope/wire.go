@@ -64,20 +64,22 @@ func (wire Wire) CanonicalBytes() []byte {
 }
 
 // FrozenDefinitionDigest is the one framing of a frozen definition's digest
-// (libs/proto/elitea/runtime/v1/runtime_application_version_v1.md): the domain
-// "elitea.runtime.application-definition.v1\x00", then the canonical text of
-// the project, application and version GUIDs (36 bytes each, lower case, so the
-// frame has a fixed width), then the definition length as 64-bit big endian,
-// then the definition bytes. Number tokens inside the definition bytes are
+// (libs/proto/elitea/runtime/v1/runtime_application_version_v1.md): SHA-256
+// over the domain "elitea.runtime.application-definition.v2\x00", the 16 raw
+// bytes of the project, application and version GUIDs, the definition length
+// as 64-bit big endian, then the definition bytes. It is the framing the switch
+// command writes for the digests it computes again
+// (agentidentity.VersionDefinitionDigestGUID), so a digest of the old form can
+// never be read as this one. Number tokens inside the definition bytes are
 // opaque; there is no cross-language JSON equality.
 func FrozenDefinitionDigest(project objectids.ProjectID, application objectids.ApplicationID, version objectids.ApplicationVersionID, raw []byte) string {
 	var length [8]byte
 	binary.BigEndian.PutUint64(length[:], uint64(len(raw)))
 	hash := sha256.New()
-	_, _ = hash.Write([]byte("elitea.runtime.application-definition.v1\x00"))
-	_, _ = hash.Write([]byte(project.String()))
-	_, _ = hash.Write([]byte(application.String()))
-	_, _ = hash.Write([]byte(version.String()))
+	_, _ = hash.Write([]byte("elitea.runtime.application-definition.v2\x00"))
+	_, _ = hash.Write(project[:])
+	_, _ = hash.Write(application[:])
+	_, _ = hash.Write(version[:])
 	_, _ = hash.Write(length[:])
 	_, _ = hash.Write(raw)
 	return hex.EncodeToString(hash.Sum(nil))

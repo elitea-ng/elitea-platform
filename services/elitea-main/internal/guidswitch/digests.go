@@ -155,7 +155,7 @@ func digestIsValid(ctx context.Context, readers DigestReaders, project, applicat
 	if !found {
 		return false, nil
 	}
-	digest, err := agentidentity.VersionDefinitionDigest(project, application, version, definition)
+	digest, err := agentidentity.LegacyVersionDefinitionDigest(project, application, version, definition)
 	if err != nil {
 		return false, nil
 	}

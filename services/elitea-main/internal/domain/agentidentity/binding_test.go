@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type allowModes []IdentityMode
@@ -24,7 +26,7 @@ const testBindingID = "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f11"
 
 func validProposal(mode IdentityMode) Proposal {
 	p := Proposal{
-		TenantProjectID: 7, ApplicationID: 11, ApplicationVersionID: 13,
+		TenantProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(11), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(13),
 		DefinitionDigest: [32]byte{1, 2, 3}, Mode: mode,
 		ExternalAgentIdentityID: "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f22",
 	}
@@ -143,9 +145,9 @@ func TestNewBindingRefusesAModeThePolicyDoesNotAllow(t *testing.T) {
 
 func TestProposalValidation(t *testing.T) {
 	cases := map[string]func(*Proposal){
-		"tenant":            func(p *Proposal) { p.TenantProjectID = 0 },
-		"application":       func(p *Proposal) { p.ApplicationID = -1 },
-		"version":           func(p *Proposal) { p.ApplicationVersionID = 0 },
+		"tenant":            func(p *Proposal) { p.TenantProjectID = objectids.ProjectID{} },
+		"application":       func(p *Proposal) { p.ApplicationID = objectids.ApplicationID{} },
+		"version":           func(p *Proposal) { p.ApplicationVersionID = objectids.ApplicationVersionID{} },
 		"digest":            func(p *Proposal) { p.DefinitionDigest = [32]byte{} },
 		"mode":              func(p *Proposal) { p.Mode = "personal" },
 		"external id":       func(p *Proposal) { p.ExternalAgentIdentityID = "not-a-uuid" },

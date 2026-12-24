@@ -39,7 +39,7 @@ func TestVersionDefinitionDigestGUIDBindsEveryInputAndIsNotTheOldForm(t *testing
 	others["app"], _ = VersionDefinitionDigestGUID(a, d, c, definition)
 	others["version"], _ = VersionDefinitionDigestGUID(a, b, d, definition)
 	others["definition"], _ = VersionDefinitionDigestGUID(a, b, c, []byte(`{"instructions":"b"}`))
-	others["old form"], _ = VersionDefinitionDigest(1, 1, 1, definition)
+	others["old form"], _ = LegacyVersionDefinitionDigest(1, 1, 1, definition)
 	for name, other := range others {
 		if other == base {
 			t.Fatalf("%s does not change the digest", name)

@@ -40,15 +40,15 @@ It does not select a digest from stored metadata, aliases, names, or request fie
 The domain is these exact UTF-8 bytes, including the final zero byte:
 
 ```text
-elitea.runtime.application-definition.v1\0
+elitea.runtime.application-definition.v2\0
 ```
 
 The SHA-256 input concatenates these fields in this order:
 
 1. Domain bytes.
-2. Claim-authorized project GUID as canonical lower-case text (36 bytes).
-3. Resolved application GUID as canonical lower-case text (36 bytes).
-4. Resolved version GUID as canonical lower-case text (36 bytes).
+2. Claim-authorized project GUID as its 16 raw bytes.
+3. Resolved application GUID as its 16 raw bytes.
+4. Resolved version GUID as its 16 raw bytes.
 5. Frozen JSON byte length as unsigned 64-bit big-endian bytes.
 6. Exact frozen pre-redemption JSON bytes.
 

@@ -137,12 +137,12 @@ type Proposal struct {
 // (ModePolicy), because the domain does not read the policy revision.
 func (p Proposal) Validate() error {
 	switch {
-	case p.TenantProjectID <= 0:
-		return fmt.Errorf("%w: tenant_project_id must be positive", ErrInvalidBinding)
-	case p.ApplicationID <= 0:
-		return fmt.Errorf("%w: application_id must be positive", ErrInvalidBinding)
-	case p.ApplicationVersionID <= 0:
-		return fmt.Errorf("%w: application_version_id must be positive", ErrInvalidBinding)
+	case !p.TenantProjectID.Valid():
+		return fmt.Errorf("%w: tenant_project_id must be a GUID", ErrInvalidBinding)
+	case !p.ApplicationID.Valid():
+		return fmt.Errorf("%w: application_id must be a GUID", ErrInvalidBinding)
+	case !p.ApplicationVersionID.Valid():
+		return fmt.Errorf("%w: application_version_id must be a GUID", ErrInvalidBinding)
 	case p.DefinitionDigest == [32]byte{}:
 		return fmt.Errorf("%w: definition_digest must be a sha256 digest", ErrInvalidBinding)
 	case !p.Mode.Valid():

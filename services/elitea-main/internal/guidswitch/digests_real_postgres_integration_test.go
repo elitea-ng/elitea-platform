@@ -39,7 +39,7 @@ VALUES ('policy-1', decode(repeat('11', 32), 'hex'), '\x7b7d', '{"schema": "elit
 	digestOfVersion := func(version int64) []byte {
 		record, err := versions.ReadCurrentApplicationVersion(ctx, 1, 1, version)
 		require.NoError(t, err)
-		digest, err := agentidentity.VersionDefinitionDigest(1, 1, version, record.VersionDetails)
+		digest, err := agentidentity.LegacyVersionDefinitionDigest(1, 1, version, record.VersionDetails)
 		require.NoError(t, err)
 		return digest[:]
 	}

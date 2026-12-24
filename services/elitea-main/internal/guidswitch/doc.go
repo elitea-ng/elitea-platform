@@ -119,7 +119,7 @@
 //
 // A binding of an agent identity and a release hold a digest of the stored
 // definition of their version, over the project, agent and version numbers
-// (agentidentity.VersionDefinitionDigest). DigestSteps gives two steps.
+// (agentidentity.LegacyVersionDefinitionDigest). DigestSteps gives two steps.
 //
 //   - "digests-audit" (Options.Before, numbers still exist): reads every row of
 //     elitea_identity.agent_identity_bindings and
