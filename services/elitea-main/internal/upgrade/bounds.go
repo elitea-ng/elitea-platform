@@ -32,8 +32,9 @@ type Bounds struct {
 	// LockWait is how long a second instance waits for the run lock. It is the
 	// longest a first instance can run.
 	LockWait time.Duration
-	// GrantMargin is added to the lifetime of an upload address (60 s).
-	GrantMargin time.Duration
+	// ClockMargin is how far the clock of the database may differ from the clock
+	// of the job before the proof of the stored files is not trusted (60 s).
+	ClockMargin time.Duration
 	// KeepDays is how long the old databases and names are kept
 	// (upgrade.keepDays, 14).
 	KeepDays int
@@ -63,7 +64,7 @@ func DefaultBounds() Bounds {
 		Heartbeat:      30 * time.Second,
 		StaleHeartbeat: 10 * time.Minute,
 		LockWait:       14400*time.Second + 900*time.Second,
-		GrantMargin:    60 * time.Second,
+		ClockMargin:    60 * time.Second,
 		KeepDays:       14,
 		SwapBound:      10 * time.Minute,
 		Open:           30 * time.Minute,

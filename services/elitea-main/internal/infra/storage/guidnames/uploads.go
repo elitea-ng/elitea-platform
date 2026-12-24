@@ -3,8 +3,6 @@ package guidnames
 import (
 	"context"
 	"fmt"
-	"log/slog"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -12,44 +10,6 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
-
-// UploadsClosedAt is the moment after which no upload address that a server gave
-// out before lastWriterStopped can still be used: the address lives
-// storage.UploadGrantTTL, and margin is added for a clock that is a little off.
-//
-// An old server does not record the addresses it gives out (uploads_until is
-// written only by the wrapper), so the upgrade cannot ask which are open. It
-// waits until this moment, and only a pass that starts after it proves that the
-// two names are equal (Status.EqualSince).
-func UploadsClosedAt(lastWriterStopped time.Time, margin time.Duration) time.Time {
-	return lastWriterStopped.Add(storage.UploadGrantTTL + margin)
-}
-
-// WaitUntil waits until the clock reaches t and says so in its own line, so the
-// window table shows what the time was spent on. It returns at once when t has
-// passed, and with the cause of the context when that ends first.
-func WaitUntil(ctx context.Context, logger *slog.Logger, now func() time.Time, t time.Time) error {
-	left := t.Sub(now())
-	if left <= 0 {
-		return nil
-	}
-	logger.InfoContext(ctx, "stored objects: waiting for the upload addresses that the old servers gave out to expire",
-		"until", t.UTC().Format(time.RFC3339), "seconds", int64(left.Seconds()))
-	timer := time.NewTimer(left)
-	defer timer.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return context.Cause(ctx)
-		case <-timer.C:
-			if rest := t.Sub(now()); rest > 0 {
-				timer.Reset(rest) // a clock that was set back
-				continue
-			}
-			return nil
-		}
-	}
-}
 
 // Project is a project's number and the GUID it has now.
 type Project struct {

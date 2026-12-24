@@ -3,10 +3,20 @@
 //
 // Two passes run side by side. The object pass copies each file under the name
 // that holds the project's GUID, on the storage side, many at a time. The vector
-// pass writes the GUID keys onto the points. The object pass runs twice: a bulk
-// pass at once, and a last pass after the upload addresses that the old servers
-// gave out have expired (see guidnames.UploadsClosedAt). Only the last pass can
-// prove that the two names are equal.
+// pass writes the GUID keys onto the points. The object pass must start after the
+// last old server stopped; the pass that does so, and finds the two names equal,
+// is the proof.
+//
+// The step does not wait for the upload addresses that old servers gave out
+// (valid for 15 minutes). Bytes that a client sends to such an address after the
+// servers stopped land under the old name, and they count only if the client
+// then tells the platform that the upload is done. The old servers are gone by
+// then, and the new platform does not accept the old project number that the
+// client holds (objectids.ParseProjectID refuses it), so the file is not
+// registered whatever the objects look like. A file that was registered had its
+// bytes in the store before the server wrote its row, so before the servers
+// stopped, and the pass sees it. If the platform goes back, the old names are the
+// ones in use and every such upload lands where it should.
 //
 // The package knows the passes only through two small interfaces, so its order
 // and its proofs are tested without a database or a store.
@@ -73,22 +83,20 @@ type Runner struct {
 	// Vectors is nil for a deployment that has no vector store.
 	Vectors Vectors
 	// NoObjectStore is for a deployment with no object store (the artifacts are
-	// switched off). It has no stored object to copy, so no object pass runs, no
-	// upload address of an old server exists to wait for, and no proof of equal
-	// names is asked. The vector pass is not affected.
+	// switched off). It has no stored object to copy, so no object pass runs and
+	// no proof of equal names is asked. The vector pass is not affected.
 	NoObjectStore bool
 	// Every is how often a pass logs its speed. Zero is ProgressEvery.
 	Every time.Duration
-	// Wait waits until a moment. Tests replace it. Zero is guidnames.WaitUntil.
-	Wait func(ctx context.Context, until time.Time) error
 }
 
 var _ upgrade.StoredObjects = (*Runner)(nil)
 
-// Run does both passes and returns when each project is equal.
+// Run does both passes and returns when each project is equal, proven by a pass
+// that started after the last old server stopped.
 func (r *Runner) Run(ctx context.Context, env upgrade.Env, in upgrade.StoredObjectsInput) error {
 	if in.LastWriterStopped.IsZero() {
-		return errors.New("stored objects: the moment the last writer stopped is not known, so the upload addresses cannot be waited for")
+		return errors.New("stored objects: the moment the last writer stopped is not known, so the proof of equal names cannot be asked")
 	}
 	every := r.Every
 	if every <= 0 {
@@ -99,14 +107,13 @@ func (r *Runner) Run(ctx context.Context, env upgrade.Env, in upgrade.StoredObje
 	if err := r.recordPrefixes(ctx, env); err != nil {
 		return err
 	}
-	closeAt, err := r.closeAt(ctx, env, in.LastWriterStopped)
+	provenFrom, err := r.provenFrom(ctx, env, in.LastWriterStopped)
 	if err != nil {
 		return err
 	}
 	expectedObjects, expectedPoints := surveyed(ctx, env)
 
-	// The bulk pass, the vector pass and the wait run side by side. The wait is
-	// logged on its own line, and costs nothing when the passes take longer.
+	// The object pass and the vector pass run side by side.
 	group, gctx := errgroup.WithContext(ctx)
 	if !r.NoObjectStore {
 		group.Go(func() error {
@@ -130,28 +137,19 @@ func (r *Runner) Run(ctx context.Context, env upgrade.Env, in upgrade.StoredObje
 			return nil
 		})
 	}
-	if !r.NoObjectStore {
-		group.Go(func() error { return r.wait(gctx, env, closeAt) })
-	}
 	if err := group.Wait(); err != nil {
 		return err
 	}
 
 	if r.NoObjectStore {
-		log.InfoContext(ctx, "stored objects: the deployment has no object store; there are no objects to copy and no upload address to wait for")
+		log.InfoContext(ctx, "stored objects: the deployment has no object store; there are no objects to copy")
 	} else {
-		// The last object pass: after the wait, with the fence proven again. A pass
-		// that starts now finds every object that an old address wrote.
+		// The pass started after the last writer stopped, so it saw every file that the
+		// platform had registered. The fence is proven once more before the proof is read.
 		if err := env.ProveFence(ctx); err != nil {
-			return fmt.Errorf("stored objects: the fence is not proven before the last pass: %w", err)
+			return fmt.Errorf("stored objects: the fence is not proven before the proof of equal names: %w", err)
 		}
-		log.InfoContext(ctx, "stored objects: the last pass over the objects starts")
-		if err := r.Objects.Pass(ctx, guidnames.PassOptions{
-			ObjectWorkers: ObjectWorkers, ProjectWorkers: ProjectWorkers, ProgressEvery: every, ExpectedObjects: expectedObjects,
-		}); err != nil {
-			return objectsError(err)
-		}
-		if err := r.proveObjects(ctx, env, closeAt); err != nil {
+		if err := r.proveObjects(ctx, env, provenFrom); err != nil {
 			return err
 		}
 	}
@@ -162,27 +160,21 @@ func (r *Runner) Run(ctx context.Context, env upgrade.Env, in upgrade.StoredObje
 	return nil
 }
 
-func (r *Runner) wait(ctx context.Context, env upgrade.Env, until time.Time) error {
-	if r.Wait != nil {
-		return r.Wait(ctx, until)
-	}
-	return guidnames.WaitUntil(ctx, env.Log, env.Clock.Now, until)
-}
-
-// closeAt is the moment the last upload address of an old server has expired,
-// seen with the clock of the database: the proof compares it with times that the
-// database wrote, so a database clock that is ahead pushes it back. A clock that
-// differs by more than the margin is not trusted.
-func (r *Runner) closeAt(ctx context.Context, env upgrade.Env, lastWriterStopped time.Time) (time.Time, error) {
-	margin := env.Bounds.GrantMargin
-	at := guidnames.UploadsClosedAt(lastWriterStopped, margin)
+// provenFrom is the moment that the pass which proves the names equal must start
+// after: the moment the last writer stopped, seen with the clock of the database.
+// The proof compares it with times that the database wrote, so a database clock
+// that is ahead pushes it back. A clock that differs by more than the margin is
+// not trusted.
+func (r *Runner) provenFrom(ctx context.Context, env upgrade.Env, lastWriterStopped time.Time) (time.Time, error) {
+	margin := env.Bounds.ClockMargin
+	at := lastWriterStopped
 	dbNow, err := r.Objects.DBTime(ctx)
 	if err != nil {
 		return time.Time{}, fmt.Errorf("stored objects: read the clock of the database: %w", err)
 	}
 	skew := dbNow.Sub(env.Clock.Now())
 	if skew > margin || -skew > margin {
-		return time.Time{}, fmt.Errorf("stored objects: the clock of the database differs from the clock of the job by %s, more than the %s margin; the upload addresses cannot be waited for safely", skew.Round(time.Second), margin)
+		return time.Time{}, fmt.Errorf("stored objects: the clock of the database differs from the clock of the job by %s, more than the %s margin; the proof of equal names would not be safe", skew.Round(time.Second), margin)
 	}
 	if skew > 0 {
 		at = at.Add(skew)
@@ -235,13 +227,13 @@ func contains(list []string, s string) bool {
 }
 
 // proveObjects asks for the equality proof: both lists compared and found equal
-// by a pass that started after the upload addresses were closed.
-func (r *Runner) proveObjects(ctx context.Context, env upgrade.Env, closeAt time.Time) error {
+// by a pass that started after the last writer stopped.
+func (r *Runner) proveObjects(ctx context.Context, env upgrade.Env, since time.Time) error {
 	st, err := r.Objects.Status(ctx)
 	if err != nil {
 		return fmt.Errorf("stored objects: read the state of the copies: %w", err)
 	}
-	if st.EqualSince(closeAt) {
+	if st.EqualSince(since) {
 		return nil
 	}
 	var why []string
@@ -258,7 +250,7 @@ func (r *Runner) proveObjects(ctx context.Context, env upgrade.Env, closeAt time
 	if len(st.Stores) == 0 {
 		why = append(why, "no object store is registered")
 	}
-	err = fmt.Errorf("stored objects: the two names of the objects are not proven equal by a pass that started after %s (%s)", closeAt.UTC().Format(time.RFC3339), strings.Join(why, " | "))
+	err = fmt.Errorf("stored objects: the two names of the objects are not proven equal by a pass that started after %s (%s)", since.UTC().Format(time.RFC3339), strings.Join(why, " | "))
 	env.Log.ErrorContext(ctx, "stored objects: no proof of equal names", "err", err)
 	return err
 }
