@@ -534,8 +534,11 @@ func TestTheEventOfAStagedSecretLeavesTheOutboxOnlyWithItsAuditRow(t *testing.T)
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if report, err := audit.VerifyChain(ctx, tx, 0, 0); err != nil || report.Break != nil || report.Checked < 2 {
-		t.Fatalf("the hash chain: %+v %v", report, err)
+	// The two audit rows are in the chain the switch went on in; it is linked
+	// to the closed old chain.
+	series, err := audit.VerifyChainSeries(ctx, tx, 0, nil)
+	if err != nil || series.Break != nil || !series.Linked || len(series.Reports) != 2 || series.Reports[1].Checked < 2 {
+		t.Fatalf("the hash chain: %+v %v", series, err)
 	}
 }
 
