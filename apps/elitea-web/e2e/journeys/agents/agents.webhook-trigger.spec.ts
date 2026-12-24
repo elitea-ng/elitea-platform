@@ -19,6 +19,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { BASE_URL } from '../../../playwright.config';
 import { AUTOTEST_PREFIX, DEFAULT_PROJECT_ID, createAgent, deleteAgent, type CreatedAgent } from '../../fixtures/api';
+import { openMuiSelect } from '../../fixtures/muiSelect';
 import {
   GITHUB_SIGNATURE_HEADER,
   expectCredentialAccepted,
@@ -56,7 +57,7 @@ async function createFromEditor(page: Page, name: string, sender?: string): Prom
   await page.getByTestId('inbound-webhook-create').click();
   await page.getByTestId('inbound-webhook-name').fill(name);
   if (sender !== undefined) {
-    await page.getByRole('combobox', { name: 'Sender' }).click();
+    await openMuiSelect(page.getByRole('combobox', { name: 'Sender' }));
     await page.getByRole('option', { name: sender }).click();
   }
   await page.getByTestId('inbound-webhook-create-dialog').getByRole('button', { name: 'Create webhook' }).click();
@@ -117,7 +118,7 @@ test('a GitHub-sender agent webhook is made from the editor and verifies the sig
 
   await page.getByTestId('inbound-webhook-create').click();
   await page.getByTestId('inbound-webhook-name').fill(`${AUTOTEST_PREFIX}agent-github`);
-  await page.getByRole('combobox', { name: 'Sender' }).click();
+  await openMuiSelect(page.getByRole('combobox', { name: 'Sender' }));
   await page.getByRole('option', { name: 'GitHub' }).click();
   await expect(page.getByTestId('inbound-webhook-mode-hint')).toContainText(GITHUB_SIGNATURE_HEADER);
   await page.getByTestId('inbound-webhook-create-dialog').getByRole('button', { name: 'Create webhook' }).click();
