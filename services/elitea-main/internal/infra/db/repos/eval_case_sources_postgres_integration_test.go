@@ -266,6 +266,7 @@ func TestCaseTurnsDoNotOpenPrivateChatsToAdministrators(t *testing.T) {
 	dataset := createEvalDataset(t, router, `{"name":"d"}`)
 	// The converted catalogue has the project roles; the administrator takes its admin role.
 	if _, err := pool.Exec(context.Background(), `
+		INSERT INTO public.auth_core__user (id, email, name) VALUES (77, 'admin77@example.test', 'Admin 77') ON CONFLICT (id) DO NOTHING;
 		INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
 		SELECT project_id, 77, id FROM public.auth_core__project_role
 		WHERE project_id = '00000000-0000-0000-0000-000000000001' AND name = 'admin'`); err != nil {
