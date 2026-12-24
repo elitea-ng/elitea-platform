@@ -58,21 +58,23 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	VectorService_Upsert_FullMethodName                = "/elitea.vector.v1.VectorService/Upsert"
-	VectorService_Delete_FullMethodName                = "/elitea.vector.v1.VectorService/Delete"
-	VectorService_DropProject_FullMethodName           = "/elitea.vector.v1.VectorService/DropProject"
-	VectorService_Search_FullMethodName                = "/elitea.vector.v1.VectorService/Search"
-	VectorService_HybridSearch_FullMethodName          = "/elitea.vector.v1.VectorService/HybridSearch"
-	VectorService_Count_FullMethodName                 = "/elitea.vector.v1.VectorService/Count"
-	VectorService_ListIndexes_FullMethodName           = "/elitea.vector.v1.VectorService/ListIndexes"
-	VectorService_ListDocuments_FullMethodName         = "/elitea.vector.v1.VectorService/ListDocuments"
-	VectorService_ReadMemory_FullMethodName            = "/elitea.vector.v1.VectorService/ReadMemory"
-	VectorService_SetMemoryMetadata_FullMethodName     = "/elitea.vector.v1.VectorService/SetMemoryMetadata"
-	VectorService_DeleteMemoryUser_FullMethodName      = "/elitea.vector.v1.VectorService/DeleteMemoryUser"
-	VectorService_DeleteMemoryToolkit_FullMethodName   = "/elitea.vector.v1.VectorService/DeleteMemoryToolkit"
-	VectorService_ListGuidKeyWork_FullMethodName       = "/elitea.vector.v1.VectorService/ListGuidKeyWork"
-	VectorService_StampGuidKeys_FullMethodName         = "/elitea.vector.v1.VectorService/StampGuidKeys"
-	VectorService_ListUnstampedProjects_FullMethodName = "/elitea.vector.v1.VectorService/ListUnstampedProjects"
+	VectorService_Upsert_FullMethodName              = "/elitea.vector.v1.VectorService/Upsert"
+	VectorService_Delete_FullMethodName              = "/elitea.vector.v1.VectorService/Delete"
+	VectorService_DropProject_FullMethodName         = "/elitea.vector.v1.VectorService/DropProject"
+	VectorService_Search_FullMethodName              = "/elitea.vector.v1.VectorService/Search"
+	VectorService_HybridSearch_FullMethodName        = "/elitea.vector.v1.VectorService/HybridSearch"
+	VectorService_Count_FullMethodName               = "/elitea.vector.v1.VectorService/Count"
+	VectorService_ListIndexes_FullMethodName         = "/elitea.vector.v1.VectorService/ListIndexes"
+	VectorService_ListDocuments_FullMethodName       = "/elitea.vector.v1.VectorService/ListDocuments"
+	VectorService_ReadMemory_FullMethodName          = "/elitea.vector.v1.VectorService/ReadMemory"
+	VectorService_SetMemoryMetadata_FullMethodName   = "/elitea.vector.v1.VectorService/SetMemoryMetadata"
+	VectorService_DeleteMemoryUser_FullMethodName    = "/elitea.vector.v1.VectorService/DeleteMemoryUser"
+	VectorService_DeleteMemoryToolkit_FullMethodName = "/elitea.vector.v1.VectorService/DeleteMemoryToolkit"
+	VectorService_ListOldKeyProjects_FullMethodName  = "/elitea.vector.v1.VectorService/ListOldKeyProjects"
+	VectorService_ListOldKeyGroups_FullMethodName    = "/elitea.vector.v1.VectorService/ListOldKeyGroups"
+	VectorService_RewriteKeys_FullMethodName         = "/elitea.vector.v1.VectorService/RewriteKeys"
+	VectorService_PurgeKeyCopies_FullMethodName      = "/elitea.vector.v1.VectorService/PurgeKeyCopies"
+	VectorService_DropOldKeys_FullMethodName         = "/elitea.vector.v1.VectorService/DropOldKeys"
 )
 
 // VectorServiceClient is the client API for VectorService service.
@@ -123,23 +125,37 @@ type VectorServiceClient interface {
 	// it, in every collection. Only an administrator caller can use it: a toolkit
 	// delete.
 	DeleteMemoryToolkit(ctx context.Context, in *DeleteMemoryToolkitRequest, opts ...grpc.CallOption) (*DeleteMemoryToolkitResponse, error)
-	// ListGuidKeyWork lists the groups of points of one project, every group
-	// that holds a point (ADR-0068, story 12), with the number of points of each
-	// that lack a GUID key or hold a wrong one. A group is the points of one
-	// source and namespace (memory: one toolkit). It reads only. Only an
-	// administrator caller can use it.
-	ListGuidKeyWork(ctx context.Context, in *ListGuidKeyWorkRequest, opts ...grpc.CallOption) (*ListGuidKeyWorkResponse, error)
-	// StampGuidKeys writes the GUID keys onto the points of one group. It sets
-	// keys only: no vector, text or other payload key changes, and nothing is
-	// embedded again. The caller derives the GUIDs from its database; the points
-	// are chosen by the project number and the namespace (or memory toolkit) at
-	// the moment of the write. Only an administrator caller can use it.
-	StampGuidKeys(ctx context.Context, in *StampGuidKeysRequest, opts ...grpc.CallOption) (*StampGuidKeysResponse, error)
-	// ListUnstampedProjects lists the project numbers that hold points without a
-	// `project_guid`, with the number of points each. The caller compares them
-	// with its projects: a number that is no project any more is a point that
-	// will never get a GUID. Only an administrator caller can use it.
-	ListUnstampedProjects(ctx context.Context, in *ListUnstampedProjectsRequest, opts ...grpc.CallOption) (*ListUnstampedProjectsResponse, error)
+	// The five calls below belong to the one automatic upgrade to GUIDs (ADR-0068).
+	// Points that an earlier release wrote hold the project's NUMBER (payload key
+	// `project_id`), and for memory the toolkit's number (`toolkit_id`), and their
+	// namespace ids are hashes of numbers. The upgrade moves them to the GUID keys
+	// without a call to an embedding model: a point keeps its vector. A toolkit
+	// index keeps its namespace and gets `project_guid` on the same point. A
+	// DeepWiki, Inventory, memory or agent memory point is COPIED, with its vector
+	// and payload, under the new namespace and `project_guid`, so the old point
+	// stays and a return to the old platform finds it unchanged. The old points
+	// and the number keys go in the clean-up, after the keep time. Only an
+	// administrator caller can use them.
+	//
+	// ListOldKeyProjects lists the project numbers that hold points with number
+	// keys, with the number of points of each.
+	ListOldKeyProjects(ctx context.Context, in *ListOldKeyProjectsRequest, opts ...grpc.CallOption) (*ListOldKeyProjectsResponse, error)
+	// ListOldKeyGroups lists the groups of points of one project number: one
+	// group per collection, source and namespace.
+	ListOldKeyGroups(ctx context.Context, in *ListOldKeyGroupsRequest, opts ...grpc.CallOption) (*ListOldKeyGroupsResponse, error)
+	// RewriteKeys moves a page of one group to the GUID keys, or, with
+	// check_only, counts what is moved. It never changes a vector or a text.
+	// It is safe to repeat: the points it writes have fixed ids.
+	RewriteKeys(ctx context.Context, in *RewriteKeysRequest, opts ...grpc.CallOption) (*RewriteKeysResponse, error)
+	// PurgeKeyCopies deletes the points of a project GUID that hold no number
+	// key: what an earlier attempt of the upgrade copied. A point that was
+	// deleted from the old platform in the meantime must not come back.
+	PurgeKeyCopies(ctx context.Context, in *PurgeKeyCopiesRequest, opts ...grpc.CallOption) (*PurgeKeyCopiesResponse, error)
+	// DropOldKeys is the clean-up after the keep time. For a group of a source
+	// whose points were copied it deletes the old points. For a toolkit index it
+	// deletes the points that never got a project GUID (their project was gone)
+	// and removes the number keys from the others.
+	DropOldKeys(ctx context.Context, in *DropOldKeysRequest, opts ...grpc.CallOption) (*DropOldKeysResponse, error)
 }
 
 type vectorServiceClient struct {
@@ -282,30 +298,50 @@ func (c *vectorServiceClient) DeleteMemoryToolkit(ctx context.Context, in *Delet
 	return out, nil
 }
 
-func (c *vectorServiceClient) ListGuidKeyWork(ctx context.Context, in *ListGuidKeyWorkRequest, opts ...grpc.CallOption) (*ListGuidKeyWorkResponse, error) {
+func (c *vectorServiceClient) ListOldKeyProjects(ctx context.Context, in *ListOldKeyProjectsRequest, opts ...grpc.CallOption) (*ListOldKeyProjectsResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ListGuidKeyWorkResponse)
-	err := c.cc.Invoke(ctx, VectorService_ListGuidKeyWork_FullMethodName, in, out, cOpts...)
+	out := new(ListOldKeyProjectsResponse)
+	err := c.cc.Invoke(ctx, VectorService_ListOldKeyProjects_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *vectorServiceClient) StampGuidKeys(ctx context.Context, in *StampGuidKeysRequest, opts ...grpc.CallOption) (*StampGuidKeysResponse, error) {
+func (c *vectorServiceClient) ListOldKeyGroups(ctx context.Context, in *ListOldKeyGroupsRequest, opts ...grpc.CallOption) (*ListOldKeyGroupsResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(StampGuidKeysResponse)
-	err := c.cc.Invoke(ctx, VectorService_StampGuidKeys_FullMethodName, in, out, cOpts...)
+	out := new(ListOldKeyGroupsResponse)
+	err := c.cc.Invoke(ctx, VectorService_ListOldKeyGroups_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *vectorServiceClient) ListUnstampedProjects(ctx context.Context, in *ListUnstampedProjectsRequest, opts ...grpc.CallOption) (*ListUnstampedProjectsResponse, error) {
+func (c *vectorServiceClient) RewriteKeys(ctx context.Context, in *RewriteKeysRequest, opts ...grpc.CallOption) (*RewriteKeysResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ListUnstampedProjectsResponse)
-	err := c.cc.Invoke(ctx, VectorService_ListUnstampedProjects_FullMethodName, in, out, cOpts...)
+	out := new(RewriteKeysResponse)
+	err := c.cc.Invoke(ctx, VectorService_RewriteKeys_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *vectorServiceClient) PurgeKeyCopies(ctx context.Context, in *PurgeKeyCopiesRequest, opts ...grpc.CallOption) (*PurgeKeyCopiesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PurgeKeyCopiesResponse)
+	err := c.cc.Invoke(ctx, VectorService_PurgeKeyCopies_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *vectorServiceClient) DropOldKeys(ctx context.Context, in *DropOldKeysRequest, opts ...grpc.CallOption) (*DropOldKeysResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DropOldKeysResponse)
+	err := c.cc.Invoke(ctx, VectorService_DropOldKeys_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -360,23 +396,37 @@ type VectorServiceServer interface {
 	// it, in every collection. Only an administrator caller can use it: a toolkit
 	// delete.
 	DeleteMemoryToolkit(context.Context, *DeleteMemoryToolkitRequest) (*DeleteMemoryToolkitResponse, error)
-	// ListGuidKeyWork lists the groups of points of one project, every group
-	// that holds a point (ADR-0068, story 12), with the number of points of each
-	// that lack a GUID key or hold a wrong one. A group is the points of one
-	// source and namespace (memory: one toolkit). It reads only. Only an
-	// administrator caller can use it.
-	ListGuidKeyWork(context.Context, *ListGuidKeyWorkRequest) (*ListGuidKeyWorkResponse, error)
-	// StampGuidKeys writes the GUID keys onto the points of one group. It sets
-	// keys only: no vector, text or other payload key changes, and nothing is
-	// embedded again. The caller derives the GUIDs from its database; the points
-	// are chosen by the project number and the namespace (or memory toolkit) at
-	// the moment of the write. Only an administrator caller can use it.
-	StampGuidKeys(context.Context, *StampGuidKeysRequest) (*StampGuidKeysResponse, error)
-	// ListUnstampedProjects lists the project numbers that hold points without a
-	// `project_guid`, with the number of points each. The caller compares them
-	// with its projects: a number that is no project any more is a point that
-	// will never get a GUID. Only an administrator caller can use it.
-	ListUnstampedProjects(context.Context, *ListUnstampedProjectsRequest) (*ListUnstampedProjectsResponse, error)
+	// The five calls below belong to the one automatic upgrade to GUIDs (ADR-0068).
+	// Points that an earlier release wrote hold the project's NUMBER (payload key
+	// `project_id`), and for memory the toolkit's number (`toolkit_id`), and their
+	// namespace ids are hashes of numbers. The upgrade moves them to the GUID keys
+	// without a call to an embedding model: a point keeps its vector. A toolkit
+	// index keeps its namespace and gets `project_guid` on the same point. A
+	// DeepWiki, Inventory, memory or agent memory point is COPIED, with its vector
+	// and payload, under the new namespace and `project_guid`, so the old point
+	// stays and a return to the old platform finds it unchanged. The old points
+	// and the number keys go in the clean-up, after the keep time. Only an
+	// administrator caller can use them.
+	//
+	// ListOldKeyProjects lists the project numbers that hold points with number
+	// keys, with the number of points of each.
+	ListOldKeyProjects(context.Context, *ListOldKeyProjectsRequest) (*ListOldKeyProjectsResponse, error)
+	// ListOldKeyGroups lists the groups of points of one project number: one
+	// group per collection, source and namespace.
+	ListOldKeyGroups(context.Context, *ListOldKeyGroupsRequest) (*ListOldKeyGroupsResponse, error)
+	// RewriteKeys moves a page of one group to the GUID keys, or, with
+	// check_only, counts what is moved. It never changes a vector or a text.
+	// It is safe to repeat: the points it writes have fixed ids.
+	RewriteKeys(context.Context, *RewriteKeysRequest) (*RewriteKeysResponse, error)
+	// PurgeKeyCopies deletes the points of a project GUID that hold no number
+	// key: what an earlier attempt of the upgrade copied. A point that was
+	// deleted from the old platform in the meantime must not come back.
+	PurgeKeyCopies(context.Context, *PurgeKeyCopiesRequest) (*PurgeKeyCopiesResponse, error)
+	// DropOldKeys is the clean-up after the keep time. For a group of a source
+	// whose points were copied it deletes the old points. For a toolkit index it
+	// deletes the points that never got a project GUID (their project was gone)
+	// and removes the number keys from the others.
+	DropOldKeys(context.Context, *DropOldKeysRequest) (*DropOldKeysResponse, error)
 	mustEmbedUnimplementedVectorServiceServer()
 }
 
@@ -423,14 +473,20 @@ func (UnimplementedVectorServiceServer) DeleteMemoryUser(context.Context, *Delet
 func (UnimplementedVectorServiceServer) DeleteMemoryToolkit(context.Context, *DeleteMemoryToolkitRequest) (*DeleteMemoryToolkitResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DeleteMemoryToolkit not implemented")
 }
-func (UnimplementedVectorServiceServer) ListGuidKeyWork(context.Context, *ListGuidKeyWorkRequest) (*ListGuidKeyWorkResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method ListGuidKeyWork not implemented")
+func (UnimplementedVectorServiceServer) ListOldKeyProjects(context.Context, *ListOldKeyProjectsRequest) (*ListOldKeyProjectsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListOldKeyProjects not implemented")
 }
-func (UnimplementedVectorServiceServer) StampGuidKeys(context.Context, *StampGuidKeysRequest) (*StampGuidKeysResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method StampGuidKeys not implemented")
+func (UnimplementedVectorServiceServer) ListOldKeyGroups(context.Context, *ListOldKeyGroupsRequest) (*ListOldKeyGroupsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListOldKeyGroups not implemented")
 }
-func (UnimplementedVectorServiceServer) ListUnstampedProjects(context.Context, *ListUnstampedProjectsRequest) (*ListUnstampedProjectsResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method ListUnstampedProjects not implemented")
+func (UnimplementedVectorServiceServer) RewriteKeys(context.Context, *RewriteKeysRequest) (*RewriteKeysResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RewriteKeys not implemented")
+}
+func (UnimplementedVectorServiceServer) PurgeKeyCopies(context.Context, *PurgeKeyCopiesRequest) (*PurgeKeyCopiesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method PurgeKeyCopies not implemented")
+}
+func (UnimplementedVectorServiceServer) DropOldKeys(context.Context, *DropOldKeysRequest) (*DropOldKeysResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DropOldKeys not implemented")
 }
 func (UnimplementedVectorServiceServer) mustEmbedUnimplementedVectorServiceServer() {}
 func (UnimplementedVectorServiceServer) testEmbeddedByValue()                       {}
@@ -651,56 +707,92 @@ func _VectorService_DeleteMemoryToolkit_Handler(srv interface{}, ctx context.Con
 	return interceptor(ctx, in, info, handler)
 }
 
-func _VectorService_ListGuidKeyWork_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ListGuidKeyWorkRequest)
+func _VectorService_ListOldKeyProjects_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListOldKeyProjectsRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(VectorServiceServer).ListGuidKeyWork(ctx, in)
+		return srv.(VectorServiceServer).ListOldKeyProjects(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: VectorService_ListGuidKeyWork_FullMethodName,
+		FullMethod: VectorService_ListOldKeyProjects_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(VectorServiceServer).ListGuidKeyWork(ctx, req.(*ListGuidKeyWorkRequest))
+		return srv.(VectorServiceServer).ListOldKeyProjects(ctx, req.(*ListOldKeyProjectsRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _VectorService_StampGuidKeys_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(StampGuidKeysRequest)
+func _VectorService_ListOldKeyGroups_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListOldKeyGroupsRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(VectorServiceServer).StampGuidKeys(ctx, in)
+		return srv.(VectorServiceServer).ListOldKeyGroups(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: VectorService_StampGuidKeys_FullMethodName,
+		FullMethod: VectorService_ListOldKeyGroups_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(VectorServiceServer).StampGuidKeys(ctx, req.(*StampGuidKeysRequest))
+		return srv.(VectorServiceServer).ListOldKeyGroups(ctx, req.(*ListOldKeyGroupsRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _VectorService_ListUnstampedProjects_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ListUnstampedProjectsRequest)
+func _VectorService_RewriteKeys_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RewriteKeysRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(VectorServiceServer).ListUnstampedProjects(ctx, in)
+		return srv.(VectorServiceServer).RewriteKeys(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: VectorService_ListUnstampedProjects_FullMethodName,
+		FullMethod: VectorService_RewriteKeys_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(VectorServiceServer).ListUnstampedProjects(ctx, req.(*ListUnstampedProjectsRequest))
+		return srv.(VectorServiceServer).RewriteKeys(ctx, req.(*RewriteKeysRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _VectorService_PurgeKeyCopies_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PurgeKeyCopiesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(VectorServiceServer).PurgeKeyCopies(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: VectorService_PurgeKeyCopies_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(VectorServiceServer).PurgeKeyCopies(ctx, req.(*PurgeKeyCopiesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _VectorService_DropOldKeys_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DropOldKeysRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(VectorServiceServer).DropOldKeys(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: VectorService_DropOldKeys_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(VectorServiceServer).DropOldKeys(ctx, req.(*DropOldKeysRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -753,16 +845,24 @@ var VectorService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _VectorService_DeleteMemoryToolkit_Handler,
 		},
 		{
-			MethodName: "ListGuidKeyWork",
-			Handler:    _VectorService_ListGuidKeyWork_Handler,
+			MethodName: "ListOldKeyProjects",
+			Handler:    _VectorService_ListOldKeyProjects_Handler,
 		},
 		{
-			MethodName: "StampGuidKeys",
-			Handler:    _VectorService_StampGuidKeys_Handler,
+			MethodName: "ListOldKeyGroups",
+			Handler:    _VectorService_ListOldKeyGroups_Handler,
 		},
 		{
-			MethodName: "ListUnstampedProjects",
-			Handler:    _VectorService_ListUnstampedProjects_Handler,
+			MethodName: "RewriteKeys",
+			Handler:    _VectorService_RewriteKeys_Handler,
+		},
+		{
+			MethodName: "PurgeKeyCopies",
+			Handler:    _VectorService_PurgeKeyCopies_Handler,
+		},
+		{
+			MethodName: "DropOldKeys",
+			Handler:    _VectorService_DropOldKeys_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

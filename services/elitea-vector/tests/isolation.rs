@@ -5558,22 +5558,51 @@ async fn a_project_id_that_is_not_a_canonical_guid_is_refused() {
 }
 
 #[tokio::test]
-async fn the_key_job_calls_are_gone_and_no_caller_can_filter_on_a_guid_key() {
+async fn the_key_move_calls_are_for_the_administrator_and_no_caller_can_filter_on_a_guid_key() {
     let _ = require_qdrant!();
     let mut h = harness().await.expect("harness");
     h.seed().await;
-    let list = h
-        .admin
-        .list_guid_key_work(pb::ListGuidKeyWorkRequest::default())
-        .await
-        .expect_err("no job");
-    assert_eq!(list.code(), Code::Unimplemented);
-    let stamp = h
-        .admin
-        .stamp_guid_keys(pb::StampGuidKeysRequest::default())
-        .await
-        .expect_err("no job");
-    assert_eq!(stamp.code(), Code::Unimplemented);
+    let mut statuses = vec![
+        h.worker
+            .list_old_key_projects(with_token(TOKEN_A, pb::ListOldKeyProjectsRequest {}))
+            .await
+            .expect_err("a token cannot list"),
+        h.worker
+            .list_old_key_groups(with_token(TOKEN_A, pb::ListOldKeyGroupsRequest::default()))
+            .await
+            .expect_err("a token cannot list"),
+        h.worker
+            .rewrite_keys(with_token(TOKEN_A, pb::RewriteKeysRequest::default()))
+            .await
+            .expect_err("a token cannot move"),
+        h.worker
+            .purge_key_copies(with_token(TOKEN_A, pb::PurgeKeyCopiesRequest::default()))
+            .await
+            .expect_err("a token cannot purge"),
+        h.worker
+            .drop_old_keys(with_token(TOKEN_A, pb::DropOldKeysRequest::default()))
+            .await
+            .expect_err("a token cannot clean up"),
+    ];
+    // The administrator is refused a request that names no points.
+    statuses.push(
+        h.admin
+            .rewrite_keys(pb::RewriteKeysRequest::default())
+            .await
+            .expect_err("no group"),
+    );
+    let codes: Vec<Code> = statuses.iter().map(tonic::Status::code).collect();
+    assert_eq!(
+        codes,
+        [
+            Code::PermissionDenied,
+            Code::PermissionDenied,
+            Code::PermissionDenied,
+            Code::PermissionDenied,
+            Code::PermissionDenied,
+            Code::InvalidArgument,
+        ]
+    );
     for key in ["project_guid", "toolkit_guid", "agent_guid"] {
         let status = h
             .search(
@@ -5587,5 +5616,321 @@ async fn the_key_job_calls_are_gone_and_no_caller_can_filter_on_a_guid_key() {
             .await
             .expect_err("a GUID key is the service's own");
         assert_eq!(status.code(), Code::InvalidArgument, "{key}");
+    }
+}
+
+// ── the move of old points to the GUID keys (ADR-0068) ─────────────────────
+
+mod key_move {
+    use super::*;
+    use qdrant_client::Payload;
+    use qdrant_client::qdrant::{
+        Condition, CountPointsBuilder, DeletePayloadPointsBuilder, Filter, SetPayloadPointsBuilder,
+    };
+
+    /// A project number that no other run of this suite uses: the Qdrant of a
+    /// run outlives it.
+    fn unique_number() -> String {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(1, |elapsed| elapsed.as_nanos());
+        (nanos % 1_000_000_000_000_000 + 1).to_string()
+    }
+
+    impl Harness {
+        fn collection(&self) -> String {
+            format!("emb_{}_{DIMENSION}", self.slug)
+        }
+
+        /// The points that match `must`, counted in Qdrant itself.
+        async fn count_of(&self, must: Vec<Condition>) -> u64 {
+            self.qdrant
+                .count(
+                    CountPointsBuilder::new(self.collection())
+                        .filter(Filter::must(must))
+                        .exact(true),
+                )
+                .await
+                .expect("count")
+                .result
+                .map_or(0, |result| result.count)
+        }
+
+        /// The points of a project NUMBER and a source.
+        async fn old_truth(&self, number: &str, source: &str) -> u64 {
+            self.count_of(vec![
+                Condition::matches("project_id", number.to_owned()),
+                Condition::matches("source", source.to_owned()),
+            ])
+            .await
+        }
+
+        /// Gives the points of `project` and `source` the keys that the release
+        /// before the switch wrote: the number in `project_id`, no `project_guid`.
+        async fn make_old(&self, project: i64, source: &str, number: &str) {
+            let mut payload = Payload::new();
+            payload.insert("project_id", number.to_owned());
+            self.qdrant
+                .set_payload(
+                    SetPayloadPointsBuilder::new(self.collection(), payload)
+                        .points_selector(Filter::must([
+                            Condition::matches("project_guid", guid(project)),
+                            Condition::matches("source", source.to_owned()),
+                        ]))
+                        .wait(true),
+                )
+                .await
+                .expect("the number key");
+            self.qdrant
+                .delete_payload(
+                    DeletePayloadPointsBuilder::new(
+                        self.collection(),
+                        vec!["project_guid".to_owned()],
+                    )
+                    .points_selector(Filter::must([
+                        Condition::matches("project_id", number.to_owned()),
+                        Condition::matches("source", source.to_owned()),
+                    ]))
+                    .wait(true),
+                )
+                .await
+                .expect("no project GUID");
+        }
+
+        /// Moves one group, a page of `limit` points at a time; the points
+        /// written and the number of calls.
+        async fn move_group(
+            &mut self,
+            number: &str,
+            group: &pb::OldKeyGroup,
+            new_namespace_id: &str,
+            limit: u32,
+        ) -> (u64, u32) {
+            let (mut written, mut calls, mut cursor) = (0, 0, String::new());
+            loop {
+                let response = self
+                    .admin
+                    .rewrite_keys(pb::RewriteKeysRequest {
+                        project_number: number.to_owned(),
+                        project_guid: guid(PROJECT_A),
+                        group: Some(group.clone()),
+                        new_namespace_id: new_namespace_id.to_owned(),
+                        cursor: cursor.clone(),
+                        limit,
+                        ..pb::RewriteKeysRequest::default()
+                    })
+                    .await
+                    .expect("a page")
+                    .into_inner();
+                written += response.written;
+                calls += 1;
+                assert!(calls < 20, "the cursor must end");
+                if response.next_cursor.is_empty() {
+                    return (written, calls);
+                }
+                cursor = response.next_cursor;
+            }
+        }
+
+        async fn counts(
+            &mut self,
+            number: &str,
+            group: &pb::OldKeyGroup,
+            new_namespace_id: &str,
+        ) -> (u64, u64) {
+            let response = self
+                .admin
+                .rewrite_keys(pb::RewriteKeysRequest {
+                    project_number: number.to_owned(),
+                    project_guid: guid(PROJECT_A),
+                    group: Some(group.clone()),
+                    new_namespace_id: new_namespace_id.to_owned(),
+                    check_only: true,
+                    ..pb::RewriteKeysRequest::default()
+                })
+                .await
+                .expect("counts")
+                .into_inner();
+            (response.old_points, response.done_points)
+        }
+    }
+
+    async fn group_of(h: &mut Harness, number: &str, source: pb::Source) -> pb::OldKeyGroup {
+        let listed = h
+            .admin
+            .list_old_key_groups(pb::ListOldKeyGroupsRequest {
+                project_number: number.to_owned(),
+            })
+            .await
+            .expect("groups")
+            .into_inner();
+        assert!(!listed.truncated);
+        let mut groups: Vec<_> = listed
+            .groups
+            .into_iter()
+            .filter(|group| group.source == source as i32)
+            .collect();
+        assert_eq!(groups.len(), 1, "one group of {source:?}");
+        groups.remove(0)
+    }
+
+    #[tokio::test]
+    async fn old_points_move_with_their_vectors_and_the_old_points_stay_until_the_clean_up() {
+        let _ = require_qdrant!();
+        let mut h = harness().await.expect("harness");
+        h.seed_both_sources().await;
+        let number = unique_number();
+        h.make_old(PROJECT_A, "deepwiki", &number).await;
+        h.make_old(PROJECT_A, "toolkit_index", &number).await;
+        // The platform reads nothing of them now.
+        assert_eq!(h.truth(PROJECT_A).await, 0);
+
+        let projects = h
+            .admin
+            .list_old_key_projects(pb::ListOldKeyProjectsRequest {})
+            .await
+            .expect("projects")
+            .into_inner();
+        let listed = projects
+            .projects
+            .iter()
+            .find(|project| project.project_number == number)
+            .expect("the project is listed");
+        assert_eq!(listed.points, 4);
+
+        // A wiki is copied under its new namespace, one point a call.
+        let wiki = group_of(&mut h, &number, pb::Source::Deepwiki).await;
+        assert_eq!(
+            (wiki.namespace_id.as_str(), wiki.points),
+            (NAMESPACE_A, 2),
+            "the group is listed by its old namespace"
+        );
+        assert_eq!(h.counts(&number, &wiki, NAMESPACE_B).await, (2, 0));
+        let (written, calls) = h.move_group(&number, &wiki, NAMESPACE_B, 1).await;
+        assert_eq!((written, calls), (2, 2));
+        assert_eq!(h.counts(&number, &wiki, NAMESPACE_B).await, (2, 2));
+        // The old points are as they were; the copies are the platform's.
+        assert_eq!(h.old_truth(&number, "deepwiki").await, 2);
+        assert_eq!(h.truth_of(PROJECT_A, "deepwiki").await, 2);
+
+        // The copies answer a search by vector and by text: the vector was kept
+        // and the BM25 vector was made again from the text.
+        let found = h
+            .search(TOKEN_A_WIKI, wiki_scope(&[NAMESPACE_B]), None)
+            .await
+            .expect("the new namespace");
+        assert_eq!(found.len(), 2);
+        assert_eq!(found[0].document_key, "doc-1");
+        assert!(found[0].score > 0.99, "{}", found[0].score);
+        assert!(found.iter().all(|point| point.namespace_id == NAMESPACE_B));
+        let hybrid = h
+            .worker
+            .hybrid_search(with_token(
+                TOKEN_A_WIKI,
+                pb::HybridSearchRequest {
+                    scope: Some(wiki_scope(&[NAMESPACE_B])),
+                    space: Some(h.space()),
+                    vector: vec![0.0, 0.0, 1.0, 0.0],
+                    text: "other".to_owned(),
+                    limit: 10,
+                    ..pb::HybridSearchRequest::default()
+                },
+            ))
+            .await
+            .expect("hybrid")
+            .into_inner()
+            .points;
+        assert_eq!(hybrid[0].document_key, "doc-2");
+
+        // A repeat writes the same points.
+        h.move_group(&number, &wiki, NAMESPACE_B, 512).await;
+        assert_eq!(h.truth_of(PROJECT_A, "deepwiki").await, 2);
+
+        // A toolkit index keeps its namespace and gets its project GUID where it is.
+        let index = group_of(&mut h, &number, pb::Source::ToolkitIndex).await;
+        assert_eq!(h.counts(&number, &index, "").await, (2, 0));
+        assert_eq!(h.move_group(&number, &index, "", 512).await, (2, 1));
+        assert_eq!(h.counts(&number, &index, "").await, (2, 2));
+        assert_eq!(h.truth_of(PROJECT_A, "toolkit_index").await, 2);
+
+        // The copies of an earlier attempt are removed before a new one, and
+        // the old points are not touched.
+        h.admin
+            .purge_key_copies(pb::PurgeKeyCopiesRequest {
+                project_guid: guid(PROJECT_A),
+            })
+            .await
+            .expect("purge");
+        assert_eq!(h.truth_of(PROJECT_A, "deepwiki").await, 0);
+        assert_eq!(h.old_truth(&number, "deepwiki").await, 2);
+        assert_eq!(
+            h.truth_of(PROJECT_A, "toolkit_index").await,
+            2,
+            "a point that holds a number key is not a copy"
+        );
+        // With no copy the old points are not deleted, whoever asks.
+        let refused = h
+            .admin
+            .drop_old_keys(pb::DropOldKeysRequest {
+                project_number: number.clone(),
+                group: Some(wiki.clone()),
+                project_guid: guid(PROJECT_A),
+            })
+            .await
+            .expect_err("no copy");
+        assert_eq!(refused.code(), Code::FailedPrecondition);
+        assert_eq!(h.old_truth(&number, "deepwiki").await, 2);
+        h.move_group(&number, &wiki, NAMESPACE_B, 512).await;
+        assert_eq!(h.truth_of(PROJECT_A, "deepwiki").await, 2);
+
+        // The clean-up deletes the old wiki points and only strips the number
+        // keys of the toolkit index, whose points are the live ones.
+        for group in [&wiki, &index] {
+            h.admin
+                .drop_old_keys(pb::DropOldKeysRequest {
+                    project_number: number.clone(),
+                    group: Some(group.clone()),
+                    project_guid: guid(PROJECT_A),
+                })
+                .await
+                .expect("clean up");
+        }
+        assert_eq!(h.old_truth(&number, "deepwiki").await, 0);
+        assert_eq!(h.old_truth(&number, "toolkit_index").await, 0);
+        assert_eq!(h.truth_of(PROJECT_A, "deepwiki").await, 2);
+        assert_eq!(h.truth_of(PROJECT_A, "toolkit_index").await, 2);
+    }
+
+    #[tokio::test]
+    async fn a_request_that_does_not_fit_its_source_is_refused_before_anything_is_read() {
+        let _ = require_qdrant!();
+        let mut h = harness().await.expect("harness");
+        let group = pb::OldKeyGroup {
+            space: Some(h.space()),
+            source: pb::Source::Deepwiki as i32,
+            namespace_id: NAMESPACE_A.to_owned(),
+            points: 0,
+        };
+        let refused = [
+            // A wiki needs its new namespace.
+            pb::RewriteKeysRequest {
+                project_number: "7".to_owned(),
+                project_guid: guid(PROJECT_A),
+                group: Some(group.clone()),
+                ..pb::RewriteKeysRequest::default()
+            },
+            // A number is no GUID.
+            pb::RewriteKeysRequest {
+                project_number: "7".to_owned(),
+                project_guid: "7".to_owned(),
+                group: Some(group),
+                new_namespace_id: NAMESPACE_B.to_owned(),
+                ..pb::RewriteKeysRequest::default()
+            },
+        ];
+        for request in refused {
+            let status = h.admin.rewrite_keys(request).await.expect_err("refused");
+            assert_eq!(status.code(), Code::InvalidArgument);
+        }
     }
 }
