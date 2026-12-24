@@ -43,7 +43,8 @@ describe('the GUID switch runbook', () => {
     const inline = [...runbook.matchAll(/`-([a-z][a-z-]*)`/g)].map((m) => m[1]);
     const onCommandLines = runbook
       .split('\n')
-      .filter((line) => /(?:\bswitch\b|\bsw\b|"switch")/.test(line) && !line.startsWith('|') && !line.startsWith('sw()'))
+      .map((line) => line.replace(/\s#\s.*$/, ''))
+      .filter((line) => /(?<![\w-])(?:switch|sw)(?![\w-])/.test(line) && !line.startsWith('|') && !line.startsWith('sw()'))
       .flatMap((line) => [...line.matchAll(/(?:^|[\s"])-([a-z][a-z-]*)/g)].map((m) => m[1]));
     const known = new Set([...flagsOfCommand, 'guid-status']);
     assert.ok(inline.length > 10 && onCommandLines.length > 5, 'the scan stopped finding flags');
