@@ -43,7 +43,7 @@ CREATE TABLE IF NOT EXISTS centry.platform_config (
 		t.Fatal(err)
 	}
 	// Nothing saved: off.
-	if got, err := policy.Effective(ctx, 1); err != nil || got.Enabled {
+	if got, err := policy.Effective(ctx, g7Project(1)); err != nil || got.Enabled {
 		t.Fatalf("defaults = %+v, %v; want off", got, err)
 	}
 	for key, value := range map[string]string{"enabled": "true", "max_segment_mb": "100", "network_allowlist": `["github.com","pypi.org"]`} {
@@ -54,7 +54,7 @@ INSERT INTO centry.platform_config (section, key, value, updated_at) VALUES ('cl
 	}
 	// The upgrade rule: the platform on and its project default never saved
 	// (a deployment from before the key) keeps a project that set nothing on.
-	got, err := policy.Effective(ctx, 1)
+	got, err := policy.Effective(ctx, g7Project(1))
 	if err != nil || !got.Enabled {
 		t.Fatalf("platform on, default never saved = %+v, %v; want on", got, err)
 	}
@@ -64,26 +64,26 @@ INSERT INTO centry.platform_config (section, key, value, updated_at)
 VALUES ('cloud_executor', 'project_default_enabled', 'false'::jsonb, now() AT TIME ZONE 'UTC')`); err != nil {
 		t.Fatal(err)
 	}
-	got, err = policy.Effective(ctx, 1)
+	got, err = policy.Effective(ctx, g7Project(1))
 	if err != nil || got.Enabled || got.DisabledReason != workspacehandoff.DisabledProjectOff {
 		t.Fatalf("platform on, default saved off = %+v, %v; want project_off", got, err)
 	}
 	if _, err := pool.Exec(ctx, `UPDATE centry.platform_config SET value = 'true'::jsonb WHERE section = 'cloud_executor' AND key = 'project_default_enabled'`); err != nil {
 		t.Fatal(err)
 	}
-	got, err = policy.Effective(ctx, 1)
+	got, err = policy.Effective(ctx, g7Project(1))
 	if err != nil || !got.Enabled || got.Limits.MaxSegmentBytes != 100<<20 || len(got.NetworkAllowlist) != 2 {
 		t.Fatalf("platform only = %+v, %v", got, err)
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
+INSERT INTO p_00000000000000000000000000000001.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
 VALUES (gen_random_uuid(), 1, 'Cloud executor', 'cloud_executor', 'cloud_executor', 'project_settings',
         '{"shell": false, "network_allowlist": ["pypi.org"], "max_segment_mb": 500, "max_project_workspace_gb": 3,
           "exclusions_add": ["secrets/**"], "allow_user_include": false, "env_harvest": true, "env_deny_add": ["AWS_*"]}'::jsonb,
         '{}'::jsonb, false, true, 'user', now() AT TIME ZONE 'UTC')`); err != nil {
 		t.Fatal(err)
 	}
-	got, err = policy.Effective(ctx, 1)
+	got, err = policy.Effective(ctx, g7Project(1))
 	if err != nil || !got.Enabled || got.Shell || !got.Network || len(got.NetworkAllowlist) != 1 ||
 		got.NetworkAllowlist[0] != "pypi.org" || got.Limits.MaxSegmentBytes != 100<<20 ||
 		got.Limits.MaxProjectWorkspaceBytes != 3<<30 {
@@ -105,38 +105,38 @@ VALUES (gen_random_uuid(), 1, 'Cloud executor', 'cloud_executor', 'cloud_executo
 		t.Fatalf("exclusions split = platform %v, project %v", got.ExclusionsPlatform, got.ExclusionsProject)
 	}
 	// An explicit off in the row wins over the default that is on.
-	if _, err := pool.Exec(ctx, `UPDATE p_1.configuration SET data = data || '{"enabled": false}'::jsonb WHERE type = 'cloud_executor'`); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.configuration SET data = data || '{"enabled": false}'::jsonb WHERE type = 'cloud_executor'`); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := policy.Effective(ctx, 1); err != nil || got.Enabled || got.DisabledReason != workspacehandoff.DisabledProjectOff {
+	if got, err := policy.Effective(ctx, g7Project(1)); err != nil || got.Enabled || got.DisabledReason != workspacehandoff.DisabledProjectOff {
 		t.Fatalf("explicit off = %+v, %v", got, err)
 	}
 	// An explicit on wins over a default that is off, and the platform's off
 	// wins over it.
-	if _, err := pool.Exec(ctx, `UPDATE p_1.configuration SET data = data || '{"enabled": true}'::jsonb WHERE type = 'cloud_executor'`); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.configuration SET data = data || '{"enabled": true}'::jsonb WHERE type = 'cloud_executor'`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `UPDATE centry.platform_config SET value = 'false'::jsonb WHERE section = 'cloud_executor' AND key = 'project_default_enabled'`); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := policy.Effective(ctx, 1); err != nil || !got.Enabled {
+	if got, err := policy.Effective(ctx, g7Project(1)); err != nil || !got.Enabled {
 		t.Fatalf("explicit on under a default off = %+v, %v", got, err)
 	}
 	if _, err := pool.Exec(ctx, `UPDATE centry.platform_config SET value = 'false'::jsonb WHERE section = 'cloud_executor' AND key = 'enabled'`); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := policy.Effective(ctx, 1); err != nil || got.Enabled || got.DisabledReason != workspacehandoff.DisabledPlatformOff {
+	if got, err := policy.Effective(ctx, g7Project(1)); err != nil || got.Enabled || got.DisabledReason != workspacehandoff.DisabledPlatformOff {
 		t.Fatalf("explicit on under the platform off = %+v, %v", got, err)
 	}
 	if _, err := pool.Exec(ctx, `UPDATE centry.platform_config SET value = 'true'::jsonb WHERE section = 'cloud_executor' AND key = 'enabled'`); err != nil {
 		t.Fatal(err)
 	}
 	off, _ := workspacehandoff.NewPolicyService(repo, repo, devicePolicy{cloudHandoff: false}, true, platformconfig.CloudExecutorResources{})
-	if got, _ := off.Effective(ctx, 1); got.Enabled {
+	if got, _ := off.Effective(ctx, g7Project(1)); got.Enabled {
 		t.Fatalf("the device switch off left the executor on")
 	}
 	unencrypted, _ := workspacehandoff.NewPolicyService(repo, repo, devicePolicy{cloudHandoff: true}, false, platformconfig.CloudExecutorResources{})
-	if got, _ := unencrypted.Effective(ctx, 1); got.Enabled {
+	if got, _ := unencrypted.Effective(ctx, g7Project(1)); got.Enabled {
 		t.Fatalf("an unconfirmed bucket encryption left the executor on")
 	}
 }
@@ -157,7 +157,7 @@ CREATE TABLE IF NOT EXISTS centry.secrets_data (id TEXT PRIMARY KEY, data BYTEA)
 	// A row of another type already holds the plain title `cloud_executor`,
 	// and elitea_title is UNIQUE across the table.
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
+INSERT INTO p_00000000000000000000000000000001.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
 VALUES (gen_random_uuid(), 1, 'Icon', 'cloud_executor', 'project_icon', 'project_settings', '{"url": "x"}'::jsonb,
         '{}'::jsonb, false, true, 'user', now() AT TIME ZONE 'UTC')`); err != nil {
 		t.Fatal(err)
@@ -169,20 +169,20 @@ VALUES (gen_random_uuid(), 1, 'Icon', 'cloud_executor', 'project_icon', 'project
 	const actor = 77
 	on, off := true, false
 	// nil without a row writes nothing, not even an event.
-	if err := repo.SetCloudExecutorProjectEnabled(ctx, 1, actor, nil); err != nil {
+	if err := repo.SetCloudExecutorProjectEnabled(ctx, g7Project(1), actor, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, found, err := repo.CloudExecutorSetting(ctx, 1); err != nil || found {
+	if _, found, err := repo.CloudExecutorSetting(ctx, g7Project(1)); err != nil || found {
 		t.Fatalf("nil created a row: found %v, %v", found, err)
 	}
 	// No acting user, no write.
-	if err := repo.SetCloudExecutorProjectEnabled(ctx, 1, 0, &on); err == nil {
+	if err := repo.SetCloudExecutorProjectEnabled(ctx, g7Project(1), 0, &on); err == nil {
 		t.Fatal("a write without an actor was accepted")
 	}
 	// Concurrent first writes create exactly one row.
 	errs := make(chan error, 8)
 	for i := 0; i < 8; i++ {
-		go func() { errs <- repo.SetCloudExecutorProjectEnabled(ctx, 1, actor, &on) }()
+		go func() { errs <- repo.SetCloudExecutorProjectEnabled(ctx, g7Project(1), actor, &on) }()
 	}
 	for i := 0; i < 8; i++ {
 		if err := <-errs; err != nil {
@@ -191,7 +191,7 @@ VALUES (gen_random_uuid(), 1, 'Icon', 'cloud_executor', 'project_icon', 'project
 	}
 	var rows int
 	var title, rowUUID, source string
-	if err := pool.QueryRow(ctx, `SELECT count(*) OVER (), elitea_title, uuid::text, source FROM p_1.configuration
+	if err := pool.QueryRow(ctx, `SELECT count(*) OVER (), elitea_title, uuid::text, source FROM p_00000000000000000000000000000001.configuration
 WHERE type = 'cloud_executor'`).Scan(&rows, &title, &rowUUID, &source); err != nil || rows != 1 {
 		t.Fatalf("rows = %d, %v; want one", rows, err)
 	}
@@ -226,13 +226,13 @@ WHERE resource_project_id = 1 AND configuration_uuid = $1::uuid ORDER BY revisio
 	if count, _, operations := events(); count != 8 || operations[0] != "configuration_created" || operations[7] != "configuration_updated" {
 		t.Fatalf("events = %d %v; want a create and seven updates", count, operations)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE p_1.configuration SET data = data || '{"network": false}'::jsonb WHERE type = 'cloud_executor'`); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.configuration SET data = data || '{"network": false}'::jsonb WHERE type = 'cloud_executor'`); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.SetCloudExecutorProjectEnabled(ctx, 1, actor, &off); err != nil {
+	if err := repo.SetCloudExecutorProjectEnabled(ctx, g7Project(1), actor, &off); err != nil {
 		t.Fatal(err)
 	}
-	setting, _, err := repo.CloudExecutorSetting(ctx, 1)
+	setting, _, err := repo.CloudExecutorSetting(ctx, g7Project(1))
 	if err != nil || setting.Enabled == nil || *setting.Enabled || setting.Network == nil || *setting.Network {
 		t.Fatalf("after off = %+v, %v; want enabled false and network kept", setting, err)
 	}
@@ -242,10 +242,10 @@ WHERE configuration_uuid = $1::uuid AND revision = 9`, rowUUID).Scan(&snapshot);
 		!strings.Contains(string(snapshot), `"enabled":false`) || !strings.Contains(string(snapshot), `"enabled":true`) {
 		t.Fatalf("the off event's snapshot = %s, %v; want before on and after off", snapshot, err)
 	}
-	if err := repo.SetCloudExecutorProjectEnabled(ctx, 1, actor, nil); err != nil {
+	if err := repo.SetCloudExecutorProjectEnabled(ctx, g7Project(1), actor, nil); err != nil {
 		t.Fatal(err)
 	}
-	setting, found, err := repo.CloudExecutorSetting(ctx, 1)
+	setting, found, err := repo.CloudExecutorSetting(ctx, g7Project(1))
 	if err != nil || !found || setting.Enabled != nil || setting.Network == nil {
 		t.Fatalf("after nil = %+v, %v, %v; want enabled unset and the row kept", setting, found, err)
 	}
@@ -254,15 +254,15 @@ WHERE configuration_uuid = $1::uuid AND revision = 9`, rowUUID).Scan(&snapshot);
 	}
 	// The other type's row is untouched.
 	var icon []byte
-	if err := pool.QueryRow(ctx, `SELECT data FROM p_1.configuration WHERE elitea_title = 'cloud_executor'`).Scan(&icon); err != nil ||
+	if err := pool.QueryRow(ctx, `SELECT data FROM p_00000000000000000000000000000001.configuration WHERE elitea_title = 'cloud_executor'`).Scan(&icon); err != nil ||
 		string(icon) != `{"url": "x"}` {
 		t.Fatalf("the project_icon row = %s, %v", icon, err)
 	}
 	// A project with no tenant schema.
-	if err := repo.SetCloudExecutorProjectEnabled(ctx, 424242, actor, &on); !errors.Is(err, workspacehandoff.ErrProjectNotFound) {
+	if err := repo.SetCloudExecutorProjectEnabled(ctx, g7Project(424242), actor, &on); !errors.Is(err, workspacehandoff.ErrProjectNotFound) {
 		t.Fatalf("unknown project write = %v", err)
 	}
-	if _, _, err := repo.CloudExecutorSetting(ctx, 424242); !errors.Is(err, workspacehandoff.ErrProjectNotFound) {
+	if _, _, err := repo.CloudExecutorSetting(ctx, g7Project(424242)); !errors.Is(err, workspacehandoff.ErrProjectNotFound) {
 		t.Fatalf("unknown project read = %v", err)
 	}
 }

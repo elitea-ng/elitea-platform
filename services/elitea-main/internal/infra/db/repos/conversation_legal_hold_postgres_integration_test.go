@@ -9,6 +9,7 @@ package repos
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/google/uuid"
@@ -75,8 +76,8 @@ func TestLegalHoldRefusesEveryDestructivePath(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = resetCurrentAgentResponse(ctx, tx, nil, uuid.NewString(), agentexecutionapp.CurrentRegenerateTurn{
-		ProjectID: 1, ActorUserID: 7, ConversationUUID: conversationUUID, TargetParticipantID: 1,
-		ApplicationID: 1, ApplicationVersionID: 1,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 7, ConversationUUID: conversationUUID, TargetParticipantID: 1,
+		ApplicationID: objectids.ApplicationIDFromTestNumber(1), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(1),
 		QuestionID: groups[0], ResponseMessageID: groups[1],
 	})
 	_ = tx.Rollback(ctx)

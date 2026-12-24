@@ -85,12 +85,12 @@ VALUES (31, 41, 'history', 'on_demand', 'running') RETURNING id`).Scan(&f.run); 
 	}
 	// The judge read the turn as it is now.
 	f.judged = digestsNow(t, pool, regenCanvasQuestion, regenCanvasResponse)
-	startRepo, err := NewCurrentAgentStartRepository(pool, 1)
+	startRepo, err := NewCurrentAgentStartRepository(pool, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
 	f.target, err = startRepo.ResolveCurrentRegeneration(t.Context(), agentexecutionapp.CurrentRegenerationResolveRequest{
-		ProjectID: 1, ActorUserID: 11, ResponseMessageID: regenCanvasResponse,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ResponseMessageID: regenCanvasResponse,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -98,9 +98,9 @@ VALUES (31, 41, 'history', 'on_demand', 'running') RETURNING id`).Scan(&f.run); 
 	f.storeResult = func() error {
 		score := 80.0
 		return NewMonitoringRuns(pool).RecordResults(t.Context(), "1", f.run, []agentmonitoring.TurnResult{{
-			ConversationID: objectids.ConversationID(f.conversationID), ConversationUUID: f.conversationUUID,
+			ConversationID: objectids.ConversationIDFromTestNumber(uint64(f.conversationID)), ConversationUUID: f.conversationUUID,
 			QuestionGroupUUID: regenCanvasQuestion, ResponseGroupUUID: regenCanvasResponse,
-			Digest: f.judged, AnsweringVersionID: 41, Label: "User 1", Status: agentmonitoring.StatusOK,
+			Digest: f.judged, AnsweringVersionID: objectids.ApplicationVersionIDFromTestNumber(41), Label: "User 1", Status: agentmonitoring.StatusOK,
 			Score: &score, DimensionScores: map[string]float64{"5": 80}, Rationale: "about the old answer",
 		}})
 	}
@@ -200,7 +200,7 @@ func TestAResultForAnEditedTurnKeepsNoTextAndAnUntouchedOneKeepsIt(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	row, err := runs.StartLive(t.Context(), agentmonitoring.NewLiveRun{ProjectID: 1, ApplicationID: 3, VersionID: 9, Mode: "live", Trigger: "on_demand"})
+	row, err := runs.StartLive(t.Context(), agentmonitoring.NewLiveRun{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(9), Mode: "live", Trigger: "on_demand"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +221,7 @@ func TestAResultForAnEditedTurnKeepsNoTextAndAnUntouchedOneKeepsIt(t *testing.T)
 		score := 80.0
 		tn.result = agentmonitoring.TurnResult{
 			ConversationID: objectids.ConversationID(int64(conversation)), ConversationUUID: cUUID, QuestionGroupUUID: qUUID, ResponseGroupUUID: rUUID,
-			Digest: digestsNow(t, f.pool, qUUID, rUUID), AnsweringVersionID: 9, Label: "User 1", Status: agentmonitoring.StatusOK,
+			Digest: digestsNow(t, f.pool, qUUID, rUUID), AnsweringVersionID: objectids.ApplicationVersionIDFromTestNumber(9), Label: "User 1", Status: agentmonitoring.StatusOK,
 			Score: &score, DimensionScores: map[string]float64{"5": 80}, Rationale: "masked reading",
 		}
 		results = append(results, tn.result)
@@ -230,7 +230,7 @@ func TestAResultForAnEditedTurnKeepsNoTextAndAnUntouchedOneKeepsIt(t *testing.T)
 SELECT i.id FROM p_1.chat_message_items i WHERE i.message_group_id = $1 AND i.item_type = 'text_message')`, turns[0].questionGroup)
 	f.exec(`UPDATE p_1.chat_messages_text SET content = 'A, edited' WHERE id IN (
 SELECT i.id FROM p_1.chat_message_items i WHERE i.message_group_id = $1 AND i.item_type = 'text_message')`, turns[1].responseGroup)
-	if err := runs.AddResults(t.Context(), 1, row.ID, results); err != nil {
+	if err := runs.AddResults(t.Context(), objectids.ProjectIDFromTestNumber(1), row.ID, results); err != nil {
 		t.Fatal(err)
 	}
 	for _, tn := range turns {

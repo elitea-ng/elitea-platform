@@ -79,7 +79,7 @@ WHERE entity_version_id = $1 ORDER BY id`, sourceID, cloneID); err != nil {
 		t.Fatal(err)
 	}
 	release, err := store.RecordRelease(t.Context(), RecordReleaseRequest{
-		ProjectID: 1, ApplicationID: 31, VersionID: objectids.ApplicationVersionID(cloneID), SourceVersionID: objectids.ApplicationVersionID(sourceID), Name: name, ActorID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31), VersionID: objectids.ApplicationVersionIDFromTestNumber(uint64(cloneID)), SourceVersionID: objectids.ApplicationVersionIDFromTestNumber(uint64(sourceID)), Name: name, ActorID: 11,
 	})
 	if err != nil {
 		t.Fatalf("record the release of version %d: %v", cloneID, err)
@@ -95,7 +95,7 @@ func releaseTestUnpublish(t *testing.T, pool *pgxpool.Pool, store *AgentReleases
 UPDATE p_1.application_versions SET status = 'draft', name = name || '-withdrawn' WHERE id = $1`, versionID); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.WithdrawVersions(t.Context(), 1, []objectids.ApplicationVersionID{objectids.ApplicationVersionID(versionID)}, 11); err != nil {
+	if err := store.WithdrawVersions(t.Context(), objectids.ProjectIDFromTestNumber(1), []objectids.ApplicationVersionID{objectids.ApplicationVersionIDFromTestNumber(uint64(versionID))}, 11); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -122,7 +122,7 @@ WHERE conversation_id = 1 AND participant_id = 21`, versionID); err != nil {
 func releaseTestResolve(t *testing.T, resolver *CurrentAgentStartRepository, releaseID int64) (agentapp.CurrentApplicationTarget, error) {
 	t.Helper()
 	return resolver.ResolveCurrentApplication(t.Context(), agentapp.CurrentApplicationStartRequest{
-		ProjectID: 1, ActorUserID: 11, TargetParticipantID: 21,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, TargetParticipantID: 21,
 		ConversationUUID: "10000000-0000-4000-8000-000000000031",
 		QuestionID:       uuid.NewString(), UserInput: "release run", ReleaseID: releaseID,
 	})
@@ -176,7 +176,7 @@ func TestAgentReleases_UnpublishEditRepublishKeepsTheFirstReleaseRunnable(t *tes
 	if !first.IsHead || first.State != agentrelease.StatePublished {
 		t.Fatalf("the first release is not the published release: %+v", first)
 	}
-	if len(first.ToolkitPins) != 1 || first.ToolkitPins[0].ToolkitID != 51 {
+	if len(first.ToolkitPins) != 1 || first.ToolkitPins[0].ToolkitID != objectids.ToolkitIDFromTestNumber(51) {
 		t.Fatalf("pins = %+v", first.ToolkitPins)
 	}
 	pin := first.ToolkitPins[0]
@@ -201,7 +201,7 @@ SELECT definition::text || toolkit_pins::text FROM elitea_lifecycle.application_
 		t.Fatalf("the release stored toolkit settings: %s", stored)
 	}
 	// Recording the same publish twice answers the same release.
-	again, err := store.RecordRelease(t.Context(), RecordReleaseRequest{ProjectID: 1, ApplicationID: 31, VersionID: 141, Name: "v1"})
+	again, err := store.RecordRelease(t.Context(), RecordReleaseRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31), VersionID: objectids.ApplicationVersionIDFromTestNumber(141), Name: "v1"})
 	if err != nil || again.ID != first.ID {
 		t.Fatalf("a repeated record made release %d (%v), want %d", again.ID, err, first.ID)
 	}
@@ -221,7 +221,7 @@ UPDATE elitea_lifecycle.application_releases SET definition = '{}'::jsonb WHERE 
 	releaseTestSave(t, repo, "41", "Be concise. v2")
 	second := releaseTestPublish(t, pool, store, 41, 142, "v2")
 
-	releases, err := store.ListReleases(t.Context(), 1, 31)
+	releases, err := store.ListReleases(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +231,7 @@ UPDATE elitea_lifecycle.application_releases SET definition = '{}'::jsonb WHERE 
 	if !releases[0].IsHead || releases[1].State != agentrelease.StateWithdrawn || releases[1].WithdrawnAt == nil || releases[1].IsHead {
 		t.Fatalf("release states = %+v", releases)
 	}
-	revisions, err := store.ListRevisions(t.Context(), 1, 31, 41)
+	revisions, err := store.ListRevisions(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -243,7 +243,7 @@ UPDATE elitea_lifecycle.application_releases SET definition = '{}'::jsonb WHERE 
 	if err := json.Unmarshal(revisions[0].Diff, &diff); err != nil || len(diff) != 1 || diff[0].Path != "/instructions" {
 		t.Fatalf("revision diff = %s (%v)", revisions[0].Diff, err)
 	}
-	detail, err := store.GetRelease(t.Context(), 1, 31, second.ID)
+	detail, err := store.GetRelease(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), second.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -263,7 +263,7 @@ UPDATE elitea_lifecycle.application_releases SET definition = '{}'::jsonb WHERE 
 	if got := releaseTestInstructions(t, target.SourceVersionDetails); got != "Be concise. v1" {
 		t.Fatalf("release 1 ran instructions %q", got)
 	}
-	digest, err := agentidentity.VersionDefinitionDigest(1, 31, 141, target.SourceVersionDetails)
+	digest, err := agentidentity.VersionDefinitionDigest(objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(141), target.SourceVersionDetails)
 	if err != nil || digest != first.DefinitionDigest {
 		t.Fatal("the run definition is not the definition release 1 addresses")
 	}
@@ -301,13 +301,13 @@ func TestAgentReleases_RollbackAndDrift(t *testing.T) {
 	releaseTestSave(t, repo, "41", "Release B")
 	b := releaseTestPublish(t, pool, store, 41, 142, "b")
 
-	if _, err := store.Rollback(t.Context(), 1, 31, b.ID, 11, ""); !errors.Is(err, agentrelease.ErrAlreadyHead) {
+	if _, err := store.Rollback(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), b.ID, 11, ""); !errors.Is(err, agentrelease.ErrAlreadyHead) {
 		t.Fatalf("rollback to the published release: %v", err)
 	}
-	if _, err := store.Rollback(t.Context(), 1, 32, a.ID, 11, ""); !errors.Is(err, agentrelease.ErrNotPublished) {
+	if _, err := store.Rollback(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(32), a.ID, 11, ""); !errors.Is(err, agentrelease.ErrNotPublished) {
 		t.Fatalf("rollback of an agent with no release: %v", err)
 	}
-	outcome, err := store.Rollback(t.Context(), 1, 31, a.ID, 11, "B answers wrong")
+	outcome, err := store.Rollback(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), a.ID, 11, "B answers wrong")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -339,7 +339,7 @@ UPDATE p_1.configuration SET data = '{"token":"rotated"}'::jsonb WHERE elitea_ti
 	}
 	_, err = releaseTestResolve(t, resolver, b.ID)
 	var drift *agentrelease.DriftError
-	if !errors.As(err, &drift) || drift.Reason != agentrelease.DriftConfigurationChanged || drift.ToolkitID != 51 {
+	if !errors.As(err, &drift) || drift.Reason != agentrelease.DriftConfigurationChanged || drift.ToolkitID != objectids.ToolkitIDFromTestNumber(51) {
 		t.Fatalf("a run of a release whose configuration changed: %v", err)
 	}
 	// The rolled-back published release is drifted too: a run on 142 is
@@ -348,7 +348,7 @@ UPDATE p_1.configuration SET data = '{"token":"rotated"}'::jsonb WHERE elitea_ti
 		t.Fatalf("a run of the drifted published release: %v", err)
 	}
 	// A rollback to a drifted release is refused, and the head stays.
-	if _, err := store.Rollback(t.Context(), 1, 31, b.ID, 11, ""); !errors.As(err, &drift) {
+	if _, err := store.Rollback(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), b.ID, 11, ""); !errors.As(err, &drift) {
 		t.Fatalf("rollback to a drifted release: %v", err)
 	}
 
@@ -379,14 +379,14 @@ UPDATE p_1.elitea_tools SET settings = settings || '{"base_url":"https://third.e
 	// Unpublishing the head's version moves the head to the newest
 	// published release; a withdrawn release cannot be rolled back to.
 	releaseTestUnpublish(t, pool, store, 143)
-	releases, err := store.ListReleases(t.Context(), 1, 31)
+	releases, err := store.ListReleases(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if releases[0].ID != c.ID || releases[0].State != agentrelease.StateWithdrawn || !releases[1].IsHead || releases[1].ID != b.ID {
 		t.Fatalf("after the unpublish: %+v", releases)
 	}
-	if _, err := store.Rollback(t.Context(), 1, 31, c.ID, 11, ""); !errors.Is(err, agentrelease.ErrWithdrawn) {
+	if _, err := store.Rollback(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), c.ID, 11, ""); !errors.Is(err, agentrelease.ErrWithdrawn) {
 		t.Fatalf("rollback to a withdrawn release: %v", err)
 	}
 }
@@ -399,7 +399,7 @@ func TestAgentReleases_AdmissionRecordsTheRelease(t *testing.T) {
 	defer cancel()
 	policy := testAgentDispatchPolicy()
 	policy.MaxOutstanding = 8
-	repository, err := NewAgentExecutionJobsRepository(pool, policy, 1)
+	repository, err := NewAgentExecutionJobsRepository(pool, policy, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -482,10 +482,10 @@ INSERT INTO p_1.entity_tool_mapping (tool_id, entity_id, entity_version_id, enti
 			byTitle[configuration.Title] = configuration
 		}
 	}
-	if got := byTitle["catalogue-jira"]; got.ProjectID != 99 || got.ConfigurationUUID != "0d4f1c2b-3a5e-4f60-8b7a-9c8d7e6f5a41" {
+	if got := byTitle["catalogue-jira"]; got.ProjectID != objectids.ProjectIDFromTestNumber(99) || got.ConfigurationUUID != "0d4f1c2b-3a5e-4f60-8b7a-9c8d7e6f5a41" {
 		t.Fatalf("catalogue configuration pin = %+v", got)
 	}
-	if got := byTitle["team-git"]; got.ProjectID != 1 || got.ConfigurationUUID == "" || got.DataSHA256 == "" {
+	if got := byTitle["team-git"]; got.ProjectID != objectids.ProjectIDFromTestNumber(1) || got.ConfigurationUUID == "" || got.DataSHA256 == "" {
 		t.Fatalf("project configuration pin = %+v", got)
 	}
 	if got := byTitle["nowhere"]; got.ConfigurationUUID != "" {
@@ -500,7 +500,7 @@ INSERT INTO p_1.entity_tool_mapping (tool_id, entity_id, entity_version_id, enti
 		)
 		err := pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
 			counter := &countingExecutor{sqlExecutor: pgxExecutor{queryer: tx}}
-			verifyErr = verifyReleasePins(t.Context(), counter, store.publicProjectID, 1, release.ToolkitPins, map[int]any{})
+			verifyErr = verifyReleasePins(t.Context(), counter, store.publicProjectID, objectids.ProjectIDFromTestNumber(1), release.ToolkitPins, map[int]any{})
 			statements = counter.statements
 			return nil
 		})
@@ -527,7 +527,7 @@ INSERT INTO p_1.entity_tool_mapping (tool_id, entity_id, entity_version_id, enti
 	if _, err := pool.Exec(t.Context(), `UPDATE p_99.configuration SET data = '{"token":"rotated"}'::jsonb`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := verify(); !errors.As(err, &drift) || drift.ToolkitID != 52 || drift.Reason != agentrelease.DriftConfigurationChanged {
+	if _, err := verify(); !errors.As(err, &drift) || drift.ToolkitID != objectids.ToolkitIDFromTestNumber(52) || drift.Reason != agentrelease.DriftConfigurationChanged {
 		t.Fatalf("catalogue configuration changed: %v", err)
 	}
 	if _, err := pool.Exec(t.Context(), `
@@ -537,7 +537,7 @@ VALUES ('2f6b3e4d-5c70-4182-ad9c-be0f9a8b7c63', 1, 'Now', 'nowhere', 'github', '
         '{}'::jsonb, '{}'::jsonb, false, true, 'user', 11, now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := verify(); !errors.As(err, &drift) || drift.ToolkitID != 53 || drift.Reason != agentrelease.DriftConfigurationChanged {
+	if _, err := verify(); !errors.As(err, &drift) || drift.ToolkitID != objectids.ToolkitIDFromTestNumber(53) || drift.Reason != agentrelease.DriftConfigurationChanged {
 		t.Fatalf("a reference that resolved to none now resolves: %v", err)
 	}
 	if _, err := pool.Exec(t.Context(), `
@@ -546,7 +546,7 @@ DELETE FROM p_1.entity_tool_mapping WHERE tool_id = 54;
 DELETE FROM p_1.elitea_tools WHERE id = 54;`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := verify(); !errors.As(err, &drift) || drift.ToolkitID != 54 || drift.Reason != agentrelease.DriftToolkitMissing {
+	if _, err := verify(); !errors.As(err, &drift) || drift.ToolkitID != objectids.ToolkitIDFromTestNumber(54) || drift.Reason != agentrelease.DriftToolkitMissing {
 		t.Fatalf("a deleted toolkit: %v", err)
 	}
 }
@@ -602,7 +602,7 @@ func TestAgentExecutionParticipantReachesTheReplay(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	repository, err := NewAgentExecutionJobsRepository(pool, testAgentDispatchPolicy(), 1)
+	repository, err := NewAgentExecutionJobsRepository(pool, testAgentDispatchPolicy(), objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}

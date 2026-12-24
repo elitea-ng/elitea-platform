@@ -21,8 +21,8 @@ func seedConnectorsInUse(t *testing.T, store *ConnectorRequests) {
 	t.Helper()
 	seedCurrentAgentContinuationSchema(t, store.pool)
 	if _, err := store.pool.Exec(t.Context(), `
-DELETE FROM p_1.elitea_tools;
-INSERT INTO p_1.elitea_tools (id, type, name, description, settings, author_id, meta, created_at) VALUES
+DELETE FROM p_00000000000000000000000000000001.elitea_tools;
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, author_id, meta, created_at) VALUES
     (71, 'jira', 'jira', '', '{"selected_tools":["search_issues"],"base_url":"https://jira.example.com"}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
     (72, 'mcp', 'docs', '', '{"url":"https://MCP.example.com:443/mcp/","selected_tools":["search"]}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
     (73, 'memory', 'mem', '', '{}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC');
@@ -61,7 +61,7 @@ func TestConnectorInventory_CreatesAuditedRequestsOnceAndKeepsFourEyes(t *testin
 	byKind := map[connectorapproval.TargetKind]connectorapproval.Request{}
 	for _, request := range outcome.Created {
 		if request.State != connectorapproval.StateSubmitted || request.Origin != connectorapproval.OriginInventory ||
-			request.RequestedBy != 0 || request.CreatedBy != admin || !slices.Equal(request.ProjectIDs, []objectids.ProjectID{1}) {
+			request.RequestedBy != 0 || request.CreatedBy != admin || !slices.Equal(request.ProjectIDs, []objectids.ProjectID{g7Project(1)}) {
 			t.Fatalf("inventory request %+v", request)
 		}
 		byKind[request.TargetKind] = request
@@ -133,26 +133,27 @@ VALUES (1, 'toolkit_type', 'jira', 'jira', '{1}', $1)`, origin)
 	}
 }
 
-// seedJiraInProjects configures jira in each project (p_1 from the
+// seedJiraInProjects configures jira in each project (p_00000000000000000000000000000001 from the
 // continuation seed, the others created here).
 func seedJiraInProjects(t *testing.T, store *ConnectorRequests, projects ...int64) {
 	t.Helper()
 	seedCurrentAgentContinuationSchema(t, store.pool)
-	if _, err := store.pool.Exec(t.Context(), `DELETE FROM p_1.elitea_tools`); err != nil {
+	if _, err := store.pool.Exec(t.Context(), `DELETE FROM p_00000000000000000000000000000001.elitea_tools`); err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range projects {
+		schema := g7Schema(uint64(id))
 		if id != 1 {
 			if _, err := store.pool.Exec(t.Context(), fmt.Sprintf(`
-INSERT INTO centry.project (id, create_success, suspended) VALUES (%[1]d, TRUE, FALSE) ON CONFLICT DO NOTHING;
-CREATE SCHEMA IF NOT EXISTS p_%[1]d;
-CREATE TABLE IF NOT EXISTS p_%[1]d.elitea_tools (LIKE p_1.elitea_tools INCLUDING DEFAULTS)`, id)); err != nil {
+INSERT INTO centry.project (id, create_success, suspended) VALUES ('%[2]s'::uuid, TRUE, FALSE) ON CONFLICT DO NOTHING;
+CREATE SCHEMA IF NOT EXISTS %[1]s;
+CREATE TABLE IF NOT EXISTS %[1]s.elitea_tools (LIKE p_00000000000000000000000000000001.elitea_tools INCLUDING DEFAULTS)`, schema, g7Project(uint64(id)))); err != nil {
 				t.Fatal(err)
 			}
 		}
 		if _, err := store.pool.Exec(t.Context(), fmt.Sprintf(`
-INSERT INTO p_%d.elitea_tools (type, name, description, settings, author_id, meta, created_at)
-VALUES ('jira', 'jira', '', '{"selected_tools":["search_issues"],"base_url":"https://jira.example.com"}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC')`, id)); err != nil {
+INSERT INTO %s.elitea_tools (type, name, description, settings, author_id, meta, created_at)
+VALUES ('jira', 'jira', '', '{"selected_tools":["search_issues"],"base_url":"https://jira.example.com"}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC')`, schema)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -180,7 +181,7 @@ func TestConnectorInventory_RequestsTheUncoveredProjects(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(outcome.Created) != 1 || !slices.Equal(outcome.Created[0].ProjectIDs, []objectids.ProjectID{2, 3}) {
+	if len(outcome.Created) != 1 || !slices.Equal(outcome.Created[0].ProjectIDs, []objectids.ProjectID{g7Project(2), g7Project(3)}) {
 		t.Fatalf("outcome %+v, want one request for projects 2 and 3", outcome)
 	}
 	again, err := store.CreateInventoryRequests(t.Context(), 13)
@@ -200,7 +201,7 @@ func TestConnectorInventory_OneBadConnectorDoesNotAbortTheOthers(t *testing.T) {
 	_, store := newConnectorTestStore(t, pool, false)
 	seedConnectorsInUse(t, store)
 	if _, err := pool.Exec(t.Context(), `
-INSERT INTO p_1.elitea_tools (id, type, name, description, settings, author_id, meta, created_at) VALUES
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, author_id, meta, created_at) VALUES
     (74, 'github', 'github', '', '{"selected_tools":["get me", "list_repos"],"base_url":"https://api.github.com","proxy":"not a host!"}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC')`); err != nil {
 		t.Fatal(err)
 	}

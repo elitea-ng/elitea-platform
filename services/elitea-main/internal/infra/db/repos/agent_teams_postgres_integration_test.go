@@ -54,8 +54,8 @@ func newAgentTeamsPool(t *testing.T) (*pgxpool.Pool, context.Context) {
 
 func teamOfTwo(name string) agentteams.Team {
 	return agentteams.Team{Name: name, Policy: turntaking.PolicyLead, Lead: 2, Members: []agentteams.Member{
-		{ApplicationID: 131, ProjectID: 1, VersionID: 141, Name: "Mira"},
-		{ApplicationID: 132, ProjectID: 1, VersionID: 142, Name: "CI Doctor"},
+		{ApplicationID: objectids.ApplicationIDFromTestNumber(131), ProjectID: objectids.ProjectIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(141), Name: "Mira"},
+		{ApplicationID: objectids.ApplicationIDFromTestNumber(132), ProjectID: objectids.ProjectIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(142), Name: "CI Doctor"},
 	}}
 }
 
@@ -63,48 +63,48 @@ func TestAgentTeamsCrudAndUniqueName(t *testing.T) {
 	pool, ctx := newAgentTeamsPool(t)
 	store := NewAgentTeams(pool)
 
-	created, err := store.CreateTeam(ctx, 1, teamActor, teamOfTwo("Release crew"))
-	if err != nil || created.ID == 0 || created.CreatedBy != teamActor {
+	created, err := store.CreateTeam(ctx, objectids.ProjectIDFromTestNumber(1), teamActor, teamOfTwo("Release crew"))
+	if err != nil || created.ID == objectids.AgentTeamIDFromTestNumber(0) || created.CreatedBy != teamActor {
 		t.Fatalf("created=%+v err=%v", created, err)
 	}
-	if _, err := store.CreateTeam(ctx, 1, teamActor, teamOfTwo("release CREW")); !errors.Is(err, agentteams.ErrNameTaken) {
+	if _, err := store.CreateTeam(ctx, objectids.ProjectIDFromTestNumber(1), teamActor, teamOfTwo("release CREW")); !errors.Is(err, agentteams.ErrNameTaken) {
 		t.Fatalf("duplicate name err = %v", err)
 	}
-	got, err := store.GetTeam(ctx, 1, objectids.AgentTeamID(created.ID))
+	got, err := store.GetTeam(ctx, objectids.ProjectIDFromTestNumber(1), objectids.AgentTeamID(created.ID))
 	if err != nil || got.Lead != 2 || got.Policy != turntaking.PolicyLead || len(got.Members) != 2 || got.Members[1].Name != "CI Doctor" {
 		t.Fatalf("got=%+v err=%v", got, err)
 	}
 	// Another project does not see it.
-	if _, err := store.GetTeam(ctx, 2, objectids.AgentTeamID(created.ID)); !errors.Is(err, agentteams.ErrNotFound) {
+	if _, err := store.GetTeam(ctx, objectids.ProjectIDFromTestNumber(2), objectids.AgentTeamID(created.ID)); !errors.Is(err, agentteams.ErrNotFound) {
 		t.Fatalf("other project err = %v", err)
 	}
 
-	rows, total, err := store.ListTeams(ctx, 1, "100%_crew", 50, 0, nil)
+	rows, total, err := store.ListTeams(ctx, objectids.ProjectIDFromTestNumber(1), "100%_crew", 50, 0, nil)
 	if err != nil || total != 0 || len(rows) != 0 {
 		t.Fatalf("a LIKE metacharacter matched: rows=%d total=%d err=%v", len(rows), total, err)
 	}
-	rows, total, err = store.ListTeams(ctx, 1, "lease", 50, 0, nil)
+	rows, total, err = store.ListTeams(ctx, objectids.ProjectIDFromTestNumber(1), "lease", 50, 0, nil)
 	if err != nil || total != 1 || len(rows) != 1 || len(rows[0].Members) != 2 {
 		t.Fatalf("rows=%+v total=%d err=%v", rows, total, err)
 	}
 
 	update := agentteams.Team{Name: "Solo", Policy: turntaking.PolicyAddressed,
-		Members: []agentteams.Member{{ApplicationID: 132, ProjectID: 1, VersionID: 142}}}
-	updated, err := store.UpdateTeam(ctx, 1, objectids.AgentTeamID(created.ID), update)
+		Members: []agentteams.Member{{ApplicationID: objectids.ApplicationIDFromTestNumber(132), ProjectID: objectids.ProjectIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(142)}}}
+	updated, err := store.UpdateTeam(ctx, objectids.ProjectIDFromTestNumber(1), objectids.AgentTeamID(created.ID), update)
 	if err != nil || updated.Name != "Solo" {
 		t.Fatalf("updated=%+v err=%v", updated, err)
 	}
-	got, err = store.GetTeam(ctx, 1, objectids.AgentTeamID(created.ID))
-	if err != nil || got.Lead != 0 || len(got.Members) != 1 || got.Members[0].ApplicationID != 132 {
+	got, err = store.GetTeam(ctx, objectids.ProjectIDFromTestNumber(1), objectids.AgentTeamID(created.ID))
+	if err != nil || got.Lead != 0 || len(got.Members) != 1 || got.Members[0].ApplicationID != objectids.ApplicationIDFromTestNumber(132) {
 		t.Fatalf("after update=%+v err=%v", got, err)
 	}
-	if _, err := store.UpdateTeam(ctx, 2, objectids.AgentTeamID(created.ID), update); !errors.Is(err, agentteams.ErrNotFound) {
+	if _, err := store.UpdateTeam(ctx, objectids.ProjectIDFromTestNumber(2), objectids.AgentTeamID(created.ID), update); !errors.Is(err, agentteams.ErrNotFound) {
 		t.Fatalf("update in another project err = %v", err)
 	}
-	if err := store.DeleteTeam(ctx, 1, objectids.AgentTeamID(created.ID)); err != nil {
+	if err := store.DeleteTeam(ctx, objectids.ProjectIDFromTestNumber(1), objectids.AgentTeamID(created.ID)); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.DeleteTeam(ctx, 1, objectids.AgentTeamID(created.ID)); !errors.Is(err, agentteams.ErrNotFound) {
+	if err := store.DeleteTeam(ctx, objectids.ProjectIDFromTestNumber(1), objectids.AgentTeamID(created.ID)); !errors.Is(err, agentteams.ErrNotFound) {
 		t.Fatalf("second delete err = %v", err)
 	}
 	var members int
@@ -117,16 +117,16 @@ func TestAgentTeamsMissingMembers(t *testing.T) {
 	pool, ctx := newAgentTeamsPool(t)
 	store := NewAgentTeams(pool)
 	team := teamOfTwo("x").Members
-	if missing, err := store.MissingMembers(ctx, 1, team); err != nil || missing != 0 {
+	if missing, err := store.MissingMembers(ctx, objectids.ProjectIDFromTestNumber(1), team); err != nil || missing != 0 {
 		t.Fatalf("missing=%d err=%v", missing, err)
 	}
-	team[1].VersionID = 99
-	if missing, err := store.MissingMembers(ctx, 1, team); err != nil || missing != 2 {
+	team[1].VersionID = objectids.ApplicationVersionIDFromTestNumber(99)
+	if missing, err := store.MissingMembers(ctx, objectids.ProjectIDFromTestNumber(1), team); err != nil || missing != 2 {
 		t.Fatalf("missing=%d err=%v, want 2", missing, err)
 	}
 	// A member of another project is left to the participant path.
-	other := []agentteams.Member{{ApplicationID: 5, ProjectID: 2, VersionID: 6}}
-	if missing, err := store.MissingMembers(ctx, 1, other); err != nil || missing != 0 {
+	other := []agentteams.Member{{ApplicationID: objectids.ApplicationIDFromTestNumber(5), ProjectID: objectids.ProjectIDFromTestNumber(2), VersionID: objectids.ApplicationVersionIDFromTestNumber(6)}}
+	if missing, err := store.MissingMembers(ctx, objectids.ProjectIDFromTestNumber(1), other); err != nil || missing != 0 {
 		t.Fatalf("missing=%d err=%v", missing, err)
 	}
 }
@@ -160,11 +160,11 @@ func TestAConversationFromATeamRoundTrips(t *testing.T) {
 	}
 
 	// Saving that conversation as a team gives the same roster and lead back.
-	members, lead, err := store.ConversationRoster(ctx, 1, created.ID)
-	if err != nil || lead != 2 || len(members) != 2 || members[0].ApplicationID != 131 || members[1].VersionID != 142 {
+	members, lead, err := store.ConversationRoster(ctx, objectids.ProjectIDFromTestNumber(1), created.ID)
+	if err != nil || lead != 2 || len(members) != 2 || members[0].ApplicationID != objectids.ApplicationIDFromTestNumber(131) || members[1].VersionID != objectids.ApplicationVersionIDFromTestNumber(142) {
 		t.Fatalf("members=%+v lead=%d err=%v", members, lead, err)
 	}
-	if _, _, err := store.ConversationRoster(ctx, 1, "999999"); !errors.Is(err, agentteams.ErrNotFound) {
+	if _, _, err := store.ConversationRoster(ctx, objectids.ProjectIDFromTestNumber(1), "999999"); !errors.Is(err, agentteams.ErrNotFound) {
 		t.Fatalf("unknown conversation err = %v", err)
 	}
 
@@ -175,7 +175,7 @@ func TestAConversationFromATeamRoundTrips(t *testing.T) {
 		WHERE participant_id = $1`, floor.Lead); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := store.ConversationRoster(ctx, 1, created.ID); !errors.Is(err, agentteams.ErrInvalid) {
+	if _, _, err := store.ConversationRoster(ctx, objectids.ProjectIDFromTestNumber(1), created.ID); !errors.Is(err, agentteams.ErrInvalid) {
 		t.Fatalf("unpinned lead err = %v, want ErrInvalid", err)
 	}
 }
@@ -186,20 +186,20 @@ func TestAgentTeamsKeysetPaging(t *testing.T) {
 	pool, ctx := newAgentTeamsPool(t)
 	store := NewAgentTeams(pool)
 	for _, name := range []string{"Alpha", "bravo", "Charlie", "delta"} {
-		if _, err := store.CreateTeam(ctx, 1, teamActor, teamOfTwo(name)); err != nil {
+		if _, err := store.CreateTeam(ctx, objectids.ProjectIDFromTestNumber(1), teamActor, teamOfTwo(name)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	first, total, err := store.ListTeams(ctx, 1, "", 2, 0, nil)
+	first, total, err := store.ListTeams(ctx, objectids.ProjectIDFromTestNumber(1), "", 2, 0, nil)
 	if err != nil || total != 4 || len(first) != 2 || first[1].Name != "bravo" {
 		t.Fatalf("first=%+v total=%d err=%v", first, total, err)
 	}
 	// The team the first page ended on is deleted before the second is read:
 	// an offset of 2 would now skip "Charlie"; the cursor does not.
-	if err := store.DeleteTeam(ctx, 1, objectids.AgentTeamID(first[0].ID)); err != nil {
+	if err := store.DeleteTeam(ctx, objectids.ProjectIDFromTestNumber(1), objectids.AgentTeamID(first[0].ID)); err != nil {
 		t.Fatal(err)
 	}
-	second, _, err := store.ListTeams(ctx, 1, "", 2, 0, &agentteams.ListCursor{Name: first[1].Name, ID: first[1].ID})
+	second, _, err := store.ListTeams(ctx, objectids.ProjectIDFromTestNumber(1), "", 2, 0, &agentteams.ListCursor{Name: first[1].Name, ID: first[1].ID})
 	if err != nil || len(second) != 2 || second[0].Name != "Charlie" || second[1].Name != "delta" {
 		t.Fatalf("second=%+v err=%v", second, err)
 	}

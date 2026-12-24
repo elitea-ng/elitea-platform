@@ -27,7 +27,7 @@ func TestRunStartChecksTheVersionBelongsToTheAgent(t *testing.T) {
 	router := runRouter(t, pairedRepo{repo}, dimensionLibrary{rows: []Dimension{aiLibraryDimension()}}, queue)
 
 	post := func(agent, version string) (int, map[string]any) {
-		response := call(t, router, http.MethodPost, "/eval_runs/prompt_lib/1",
+		response := call(t, router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001",
 			`{"dataset_id":"5","application_id":`+agent+`,"application_version_id":`+version+`,"dimension_ids":["3"]}`)
 		var body map[string]any
 		_ = json.Unmarshal(response.Body.Bytes(), &body)

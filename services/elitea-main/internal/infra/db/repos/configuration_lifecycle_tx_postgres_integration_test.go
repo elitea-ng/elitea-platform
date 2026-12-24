@@ -31,7 +31,7 @@ func workerEgressLifecycleEvents(t *testing.T, pool *pgxpool.Pool) []egressLifec
 	rows, err := pool.Query(t.Context(), `
 SELECT o.revision, o.operation, o.actor_id, o.sanitized_snapshot::text, o.snapshot_digest
 FROM elitea_runtime.configuration_lifecycle_outbox AS o
-JOIN p_1.configuration AS c ON c.uuid::text = o.configuration_uuid::text
+JOIN p_00000000000000000000000000000001.configuration AS c ON c.uuid::text = o.configuration_uuid::text
 WHERE o.resource_project_id = 1 AND c.type = 'worker_egress'
 ORDER BY o.revision`)
 	if err != nil {
@@ -135,10 +135,10 @@ func TestPermissionTrimming_EgressRemovalAppendsTheLifecycleEvent(t *testing.T) 
 	if _, err := pool.Exec(t.Context(), `
 INSERT INTO elitea_lifecycle.permission_trimming_observed
     (tenant_project_id, application_id, item_kind, item_key, first_seen_at, last_seen_at)
-VALUES (1, 0, 'egress_host', 'project:jira.example.com', now() - interval '40 days', now())`); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000001', 0, 'egress_host', 'project:jira.example.com', now() - interval '40 days', now())`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := trimming.Remove(t.Context(), RemoveRequest{ProjectID: 1, Kind: TrimEgressHost,
+	if _, err := trimming.Remove(t.Context(), RemoveRequest{ProjectID: g7Project(1), Kind: TrimEgressHost,
 		Key: "project:jira.example.com", ActorID: remover}); err != nil {
 		t.Fatalf("remove: %v", err)
 	}
@@ -168,7 +168,7 @@ func TestEgressEntryRemovalForgetsItsSighting(t *testing.T) {
 	if _, err := pool.Exec(t.Context(), `
 INSERT INTO elitea_lifecycle.permission_trimming_observed
     (tenant_project_id, application_id, item_kind, item_key, first_seen_at, last_seen_at)
-VALUES (1, 0, 'egress_host', 'project:jira.example.com', now() - interval '40 days', now()),
+VALUES ('00000000-0000-0000-0000-000000000001', 0, 'egress_host', 'project:jira.example.com', now() - interval '40 days', now()),
        (1, 0, 'egress_host', 'project:api.atlassian.com', now() - interval '40 days', now())`); err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +177,7 @@ VALUES (1, 0, 'egress_host', 'project:jira.example.com', now() - interval '40 da
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(t.Context()) }()
-	if err := removeProjectEgressEntry(t.Context(), tx, 1, "jira.example.com", 13); err != nil {
+	if err := removeProjectEgressEntry(t.Context(), tx, g7Project(1), "jira.example.com", 13); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(t.Context()); err != nil {

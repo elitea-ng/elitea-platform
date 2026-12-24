@@ -19,7 +19,7 @@ func TestCurrentIndexMetaScheduleRepositoryPostgresTenantParity(
 	defer cancel()
 
 	if _, err := pool.Exec(ctx, `
-CREATE TABLE p_1.elitea_tools (
+CREATE TABLE p_00000000000000000000000000000001.elitea_tools (
     id SERIAL PRIMARY KEY,
     created_at TIMESTAMP NOT NULL DEFAULT now(),
     updated_at TIMESTAMP,
@@ -32,7 +32,7 @@ CREATE TABLE p_1.elitea_tools (
     shared_id INTEGER,
     meta JSONB NOT NULL
 );
-INSERT INTO p_1.elitea_tools (
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (
     id, type, name, settings, author_id, meta
 , created_at) VALUES (
     19,
@@ -51,8 +51,8 @@ INSERT INTO p_1.elitea_tools (
 
 INSERT INTO centry.project (id, create_success, suspended)
 VALUES (2, TRUE, FALSE);
-CREATE SCHEMA p_2;
-CREATE TABLE p_2.elitea_tools (
+CREATE SCHEMA p_00000000000000000000000000000002;
+CREATE TABLE p_00000000000000000000000000000002.elitea_tools (
     id SERIAL PRIMARY KEY,
     created_at TIMESTAMP NOT NULL DEFAULT now(),
     updated_at TIMESTAMP,
@@ -65,7 +65,7 @@ CREATE TABLE p_2.elitea_tools (
     shared_id INTEGER,
     meta JSONB NOT NULL
 );
-INSERT INTO p_2.elitea_tools (
+INSERT INTO p_00000000000000000000000000000002.elitea_tools (
     id, type, name, settings, author_id, meta
 , created_at) VALUES (
     19,
@@ -84,15 +84,15 @@ INSERT INTO p_2.elitea_tools (
 	}
 	if err := repository.DeleteCurrentIndexSchedule(
 		ctx,
-		1,
-		19,
+		g7Project(1),
+		g7Toolkit(19),
 		"Docs",
 	); err != nil {
 		t.Fatal(err)
 	}
 
-	projectOne := loadCurrentIndexScheduleMeta(t, ctx, pool, "p_1", 19)
-	projectTwo := loadCurrentIndexScheduleMeta(t, ctx, pool, "p_2", 19)
+	projectOne := loadCurrentIndexScheduleMeta(t, ctx, pool, "p_00000000000000000000000000000001", 19)
+	projectTwo := loadCurrentIndexScheduleMeta(t, ctx, pool, "p_00000000000000000000000000000002", 19)
 	projectOneIndexes := projectOne["indexes_meta"].(map[string]any)
 	projectTwoIndexes := projectTwo["indexes_meta"].(map[string]any)
 	if _, present := projectOneIndexes["Docs"]; present ||
@@ -107,16 +107,16 @@ INSERT INTO p_2.elitea_tools (
 	// The current cleanup is idempotent when the schedule entry is absent.
 	if err := repository.DeleteCurrentIndexSchedule(
 		ctx,
-		1,
-		19,
+		g7Project(1),
+		g7Toolkit(19),
 		"Docs",
 	); err != nil {
 		t.Fatalf("absent schedule cleanup error=%v", err)
 	}
 	if err := repository.DeleteCurrentIndexSchedule(
 		ctx,
-		1,
-		999,
+		g7Project(1),
+		g7Toolkit(999),
 		"Docs",
 	); !errors.Is(err, indexmetaapp.ErrCurrentIndexScheduleToolkitMissing) {
 		t.Fatalf("missing toolkit error=%v", err)

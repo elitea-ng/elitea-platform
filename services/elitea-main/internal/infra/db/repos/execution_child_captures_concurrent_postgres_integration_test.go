@@ -15,9 +15,9 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-const (
-	captureApplication = 23
-	captureVersion     = 29
+var (
+	captureApplication = na(23)
+	captureVersion     = nv(29)
 )
 
 // captureWorld holds running executions of one project and one person.
@@ -37,8 +37,8 @@ func newCaptureWorld(t *testing.T, executions int) *captureWorld {
 	w := &captureWorld{effectsWorld: &effectsWorld{t: t, pool: pool}, repo: repo}
 	for index := range executions {
 		execution := fmt.Sprintf("%032x", 0xa000+index)
-		w.job(execution, 1, "RUNNING")
-		w.claims = append(w.claims, w.access(execution, 1, fmt.Sprintf("%032x", 0xb000+index), 1, byte(0x21+index)))
+		w.job(execution, pn(1), "RUNNING")
+		w.claims = append(w.claims, w.access(execution, pn(1), fmt.Sprintf("%032x", 0xb000+index), 1, byte(0x21+index)))
 		w.admit(execution)
 	}
 	return w
@@ -56,7 +56,7 @@ func newSavedVersion(instructions string) savedVersion {
 }
 
 func (w *captureWorld) capture(ctx context.Context, claim storage.ContentClaim, version savedVersion) error {
-	digest := scope.FrozenDefinitionDigest(1, captureApplication, captureVersion, version.frozen)
+	digest := scope.FrozenDefinitionDigest(pn(1), captureApplication, captureVersion, version.frozen)
 	return w.repo.CaptureFrozenSavedChildVersion(ctx, claim, captureApplication, captureVersion, digest, version.frozen, version.source)
 }
 
@@ -195,7 +195,7 @@ func TestPostgresCaptureOfASavedChildWaitsAndChecksItsClaimAgain(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() { _ = first.Rollback(context.WithoutCancel(t.Context())) }()
-			if _, err := captureMainSourceReference(t.Context(), pgxExecutor{queryer: first}, 1, 11, captureApplication, captureVersion, version.source); err != nil {
+			if _, err := captureMainSourceReference(t.Context(), pgxExecutor{queryer: first}, pn(1), 11, captureApplication, captureVersion, version.source); err != nil {
 				t.Fatal(err)
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)

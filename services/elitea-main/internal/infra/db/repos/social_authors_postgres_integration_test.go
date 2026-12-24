@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"strings"
 	"testing"
@@ -104,7 +105,7 @@ INSERT INTO centry.social_users (id, user_id, avatar) VALUES
 	if err != nil {
 		t.Fatal(err)
 	}
-	authors, err := repository.ListCurrentProjectAuthors(ctx, 7)
+	authors, err := repository.ListCurrentProjectAuthors(ctx, objectids.ProjectIDFromTestNumber(7))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,11 +122,11 @@ INSERT INTO centry.social_users (id, user_id, avatar) VALUES
 		t.Fatalf("nullable/suspended author=%+v", authors[1])
 	}
 
-	empty, err := repository.ListCurrentProjectAuthors(ctx, 99)
+	empty, err := repository.ListCurrentProjectAuthors(ctx, objectids.ProjectIDFromTestNumber(99))
 	if err != nil || empty == nil || len(empty) != 0 {
 		t.Fatalf("empty-membership authors=%#v error=%v", empty, err)
 	}
-	otherProject, err := repository.ListCurrentProjectAuthors(ctx, 8)
+	otherProject, err := repository.ListCurrentProjectAuthors(ctx, objectids.ProjectIDFromTestNumber(8))
 	if err != nil || len(otherProject) != 1 || otherProject[0].ID != 4 {
 		t.Fatalf("other-project authors=%+v error=%v", otherProject, err)
 	}

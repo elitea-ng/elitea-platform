@@ -179,16 +179,16 @@ func decode[T any](t *testing.T, recorder *httptest.ResponseRecorder) T {
 func TestVerifyNamesTheFirstBrokenSeq(t *testing.T) {
 	store := chain(t, []byte(`{"q":1}`))
 	handler := NewHandler(store, nil)
-	ok := decode[Verification](t, serve(t, VerifyPath, "/run_steps/prompt_lib/3/run-1/verify", handler.Verify))
+	ok := decode[Verification](t, serve(t, VerifyPath, "/run_steps/prompt_lib/00000000-0000-0000-0000-000000000003/run-1/verify", handler.Verify))
 	if !ok.OK || ok.Break != nil || ok.Verified != 2 {
 		t.Fatalf("intact chain: %+v", ok)
 	}
 	store.records[1].Name = "rewritten"
-	broken := decode[Verification](t, serve(t, VerifyPath, "/run_steps/prompt_lib/3/run-1/verify", handler.Verify))
+	broken := decode[Verification](t, serve(t, VerifyPath, "/run_steps/prompt_lib/00000000-0000-0000-0000-000000000003/run-1/verify", handler.Verify))
 	if broken.OK || broken.Break == nil || broken.Break.Seq != 2 {
 		t.Fatalf("tampered chain: %+v", broken)
 	}
-	if recorder := serve(t, VerifyPath, "/run_steps/prompt_lib/4/run-1/verify", handler.Verify); recorder.Code != http.StatusNotFound {
+	if recorder := serve(t, VerifyPath, "/run_steps/prompt_lib/00000000-0000-0000-0000-000000000004/run-1/verify", handler.Verify); recorder.Code != http.StatusNotFound {
 		t.Fatalf("another project's run: %d", recorder.Code)
 	}
 }
@@ -198,11 +198,11 @@ func TestVerifyNamesTheFirstBrokenSeq(t *testing.T) {
 func TestVerifyListsAcknowledgedBreaks(t *testing.T) {
 	store := chain(t, []byte(`{"q":1}`))
 	handler := NewHandler(store, nil)
-	if body := serve(t, VerifyPath, "/run_steps/prompt_lib/3/run-1/verify", handler.Verify).Body.String(); strings.Contains(body, "acknowledged_breaks") {
+	if body := serve(t, VerifyPath, "/run_steps/prompt_lib/00000000-0000-0000-0000-000000000003/run-1/verify", handler.Verify).Body.String(); strings.Contains(body, "acknowledged_breaks") {
 		t.Fatalf("no acknowledged break, but the field is present: %s", body)
 	}
 	store.acknowledged = []chainlink.Acknowledgement{{LinkID: 7, Break: chainlink.Position{Sequence: 1}, Acknowledged: chainlink.Position{Sequence: 1}, KeyID: "k1"}}
-	got := decode[Verification](t, serve(t, VerifyPath, "/run_steps/prompt_lib/3/run-1/verify", handler.Verify))
+	got := decode[Verification](t, serve(t, VerifyPath, "/run_steps/prompt_lib/00000000-0000-0000-0000-000000000003/run-1/verify", handler.Verify))
 	want := chainlink.AcknowledgedBreak{BreakSequence: 1, AcknowledgedAtSequence: 1, LinkID: 7, KeyID: "k1"}
 	if !got.OK || len(got.AcknowledgedBreaks) != 1 || got.AcknowledgedBreaks[0] != want {
 		t.Fatalf("acknowledged breaks %+v", got)
@@ -211,7 +211,7 @@ func TestVerifyListsAcknowledgedBreaks(t *testing.T) {
 
 func TestListStepsPagesAndCarriesNoContent(t *testing.T) {
 	handler := NewHandler(chain(t, []byte(`{"secret":1}`)), nil)
-	recorder := serve(t, StepsPath, "/run_steps/prompt_lib/3/run-1?limit=1", handler.ListSteps)
+	recorder := serve(t, StepsPath, "/run_steps/prompt_lib/00000000-0000-0000-0000-000000000003/run-1?limit=1", handler.ListSteps)
 	page := decode[StepsPage](t, recorder)
 	if len(page.Steps) != 1 || page.NextSeq == nil || *page.NextSeq != 1 || page.Run.Steps != 2 {
 		t.Fatalf("page = %+v", page)
@@ -222,7 +222,7 @@ func TestListStepsPagesAndCarriesNoContent(t *testing.T) {
 	if strings.Contains(recorder.Body.String(), "secret") {
 		t.Fatal("a step list carries content")
 	}
-	if serve(t, StepsPath, "/run_steps/prompt_lib/3/run-1?limit=5000", handler.ListSteps).Code != http.StatusBadRequest {
+	if serve(t, StepsPath, "/run_steps/prompt_lib/00000000-0000-0000-0000-000000000003/run-1?limit=5000", handler.ListSteps).Code != http.StatusBadRequest {
 		t.Fatal("limit over the bound accepted")
 	}
 }
@@ -231,7 +231,7 @@ func TestGetContentAuditsBeforeAnswering(t *testing.T) {
 	body := []byte(`{"q":1}`)
 	store := chain(t, body)
 	handler := NewHandler(store, fakeContent{"3/runs/run-1/a1/inputs": body})
-	recorder := serve(t, ContentPath, "/run_steps/prompt_lib/3/run-1/"+stepOne+"/inputs", handler.GetContent)
+	recorder := serve(t, ContentPath, "/run_steps/prompt_lib/00000000-0000-0000-0000-000000000003/run-1/"+stepOne+"/inputs", handler.GetContent)
 	answer := decode[Content](t, recorder)
 	if answer.Status != "stored" || answer.Content == nil || *answer.Content != string(body) || *answer.Encoding != "utf-8" {
 		t.Fatalf("content = %+v", answer)
@@ -241,21 +241,21 @@ func TestGetContentAuditsBeforeAnswering(t *testing.T) {
 	}
 
 	store.auditErr = errors.New("db down")
-	if recorder := serve(t, ContentPath, "/run_steps/prompt_lib/3/run-1/"+stepOne+"/inputs", handler.GetContent); recorder.Code != http.StatusServiceUnavailable {
+	if recorder := serve(t, ContentPath, "/run_steps/prompt_lib/00000000-0000-0000-0000-000000000003/run-1/"+stepOne+"/inputs", handler.GetContent); recorder.Code != http.StatusServiceUnavailable {
 		t.Fatalf("unaudited read answered %d", recorder.Code)
 	}
 	store.auditErr = nil
 
 	tampered := NewHandler(store, fakeContent{"3/runs/run-1/a1/inputs": []byte(`{"q":2}`)})
-	if recorder := serve(t, ContentPath, "/run_steps/prompt_lib/3/run-1/"+stepOne+"/inputs", tampered.GetContent); recorder.Code != http.StatusConflict {
+	if recorder := serve(t, ContentPath, "/run_steps/prompt_lib/00000000-0000-0000-0000-000000000003/run-1/"+stepOne+"/inputs", tampered.GetContent); recorder.Code != http.StatusConflict {
 		t.Fatalf("content not matching its digest answered %d", recorder.Code)
 	}
 
-	expired := decode[Content](t, serve(t, ContentPath, "/run_steps/prompt_lib/3/run-1/"+stepTwo+"/outputs", handler.GetContent))
+	expired := decode[Content](t, serve(t, ContentPath, "/run_steps/prompt_lib/00000000-0000-0000-0000-000000000003/run-1/"+stepTwo+"/outputs", handler.GetContent))
 	if expired.Status != "expired" || expired.ExpiredAt == nil || expired.Policy == nil || *expired.Policy != "retention.step_content:30d" || expired.Content != nil {
 		t.Fatalf("expired = %+v", expired)
 	}
-	if serve(t, ContentPath, "/run_steps/prompt_lib/3/run-1/"+stepOne+"/everything", handler.GetContent).Code != http.StatusBadRequest {
+	if serve(t, ContentPath, "/run_steps/prompt_lib/00000000-0000-0000-0000-000000000003/run-1/"+stepOne+"/everything", handler.GetContent).Code != http.StatusBadRequest {
 		t.Fatal("unknown side accepted")
 	}
 }
@@ -263,7 +263,7 @@ func TestGetContentAuditsBeforeAnswering(t *testing.T) {
 func TestNilStoreAnswers503(t *testing.T) {
 	var typed *repos.RunSteps
 	handler := NewHandler(typed, nil)
-	if serve(t, ConversationRunsPath, "/conversation_runs/prompt_lib/3/x", handler.ListConversationRuns).Code != http.StatusServiceUnavailable {
+	if serve(t, ConversationRunsPath, "/conversation_runs/prompt_lib/00000000-0000-0000-0000-000000000003/x", handler.ListConversationRuns).Code != http.StatusServiceUnavailable {
 		t.Fatal("nil store did not answer 503")
 	}
 }
@@ -278,7 +278,7 @@ func TestListStepsCarriesGuardrailVerdicts(t *testing.T) {
 		Outcome: "masked", FailMode: "closed", Labels: []string{"github-token"}, Findings: 1, LatencyMS: 2, Runs: 3,
 	}}
 	handler := NewHandler(store, nil)
-	recorder := serve(t, StepsPath, "/run_steps/prompt_lib/3/run-1", handler.ListSteps)
+	recorder := serve(t, StepsPath, "/run_steps/prompt_lib/00000000-0000-0000-0000-000000000003/run-1", handler.ListSteps)
 	page := decode[StepsPage](t, recorder)
 	if len(page.GuardrailVerdicts) != 1 || page.GuardrailVerdicts[0].Outcome != "masked" || page.GuardrailVerdicts[0].Labels[0] != "github-token" {
 		t.Fatalf("verdicts = %+v", page.GuardrailVerdicts)
@@ -294,7 +294,7 @@ func TestListStepsCarriesGuardrailVerdicts(t *testing.T) {
 			t.Fatalf("verdict field %q could carry content", key)
 		}
 	}
-	later := decode[map[string]any](t, serve(t, StepsPath, "/run_steps/prompt_lib/3/run-1?after_seq=1", handler.ListSteps))
+	later := decode[map[string]any](t, serve(t, StepsPath, "/run_steps/prompt_lib/00000000-0000-0000-0000-000000000003/run-1?after_seq=1", handler.ListSteps))
 	if _, present := later["guardrail_verdicts"]; present {
 		t.Fatal("a later page carries the verdicts again")
 	}

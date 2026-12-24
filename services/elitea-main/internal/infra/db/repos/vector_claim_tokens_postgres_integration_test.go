@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
 // The per-claim worker token for elitea-vector (ADR-0031 decision 1,
@@ -119,7 +120,7 @@ func TestPostgresVectorClaimTokenIsBoundToTheLiveClaim(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The binding comes from the execution, never from the caller.
-	if !minted.Minted || minted.ProjectID != 1 || minted.ActorID != 42 ||
+	if !minted.Minted || minted.ProjectID != g7Project(1) || minted.ActorID != 42 ||
 		!slices.Equal(minted.Sources, []string{"toolkit_index"}) {
 		t.Fatalf("unexpected mint %+v", minted)
 	}
@@ -134,7 +135,7 @@ func TestPostgresVectorClaimTokenIsBoundToTheLiveClaim(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if facts.ProjectID != 1 || facts.ActorID != 42 || !facts.ExpiresAt.Equal(minted.ExpiresAt) ||
+	if facts.ProjectID != g7Project(1) || facts.ActorID != 42 || !facts.ExpiresAt.Equal(minted.ExpiresAt) ||
 		!slices.Equal(facts.Sources, []string{"toolkit_index"}) {
 		t.Fatalf("unexpected facts %+v", facts)
 	}
@@ -403,16 +404,25 @@ type memoryFixture struct {
 	schema string
 }
 
+func projectSchemaName(t *testing.T, project objectids.ProjectID) string {
+	t.Helper()
+	name, err := tenantschema.Name(project.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return name
+}
+
 func newMemoryFixture(t *testing.T, name string) memoryFixture {
 	t.Helper()
 	f := newVectorClaimFixture(t, name)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	var projection int64
+	var projection objectids.ProjectID
 	if err := f.pool.QueryRow(ctx, `SELECT projection_project_id FROM elitea_runtime.execution_jobs WHERE execution_id = $1`, f.fence.ExecutionID).Scan(&projection); err != nil {
 		t.Fatal(err)
 	}
-	m := memoryFixture{vectorClaimFixture: f, schema: fmt.Sprintf("p_%d", projection)}
+	m := memoryFixture{vectorClaimFixture: f, schema: projectSchemaName(t, projection)}
 	// The fixture database is private: its tenant schema is replaced by the
 	// four tables the check reads. Actor is user 42.
 	//  1: private chat, the actor alone (and an agent) -- the turn's response
@@ -815,7 +825,7 @@ FROM elitea_runtime.execution_jobs WHERE execution_id = $1`,
 		t.Fatalf("an admitted memory toolkit: sources %v", got)
 	}
 	facts, err := f.store.Facts(ctx, sha256.Sum256([]byte("bearer-memory")), MemoryIntentNone)
-	if err != nil || !slices.Equal(facts.MemoryToolkits, []objectids.ToolkitID{9}) {
+	if err != nil || !slices.Equal(facts.MemoryToolkits, []objectids.ToolkitID{g7Toolkit(9)}) {
 		t.Fatalf("memory toolkits = %v, %v; want [9]", facts.MemoryToolkits, err)
 	}
 	// A re-mint decodes nothing: an unreadable bundle entry does not matter.

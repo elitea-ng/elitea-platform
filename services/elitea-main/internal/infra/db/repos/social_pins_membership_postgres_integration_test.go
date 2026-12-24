@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"testing"
 
@@ -526,7 +527,7 @@ CREATE TABLE IF NOT EXISTS centry.social_feedbacks (
 		return n
 	}
 	create := func() error {
-		_, err := feedback.CreateCurrentFeedback(context.Background(), 7, 1, "text", 4, nil, "agent")
+		_, err := feedback.CreateCurrentFeedback(context.Background(), 7, objectids.ProjectIDFromTestNumber(1), "text", 4, nil, "agent")
 		return err
 	}
 

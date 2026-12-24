@@ -36,7 +36,7 @@ const (
 	resolutionForeignR  = "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e1b07"
 )
 
-type storedToolkits map[int64]map[string]any
+type storedToolkits map[objectids.ToolkitID]map[string]any
 
 // fixedDefinitions computes one digest for every version (#1462).
 type fixedDefinitions struct {
@@ -54,7 +54,7 @@ func (d *fixedDefinitions) RecordDefinitionMismatch(_ context.Context, _ objecti
 }
 
 func (s storedToolkits) StoredToolkit(_ context.Context, _ objectids.ProjectID, id objectids.ToolkitID) (string, map[string]any, bool, error) {
-	settings, ok := s[id.Int64()]
+	settings, ok := s[id]
 	return "jira", settings, ok, nil
 }
 
@@ -74,10 +74,10 @@ func TestPostgresGovernedCredentialResolutionFreezesTheList(t *testing.T) {
 		}
 	}
 	stored := storedToolkits{
-		21: {"jira_configuration": map[string]any{"elitea_title": "jira-prod", "private": false, "credential_reference_id": resolutionReference}},
-		22: {"jira_configuration": map[string]any{"elitea_title": "jira-prod", "private": false, "credential_reference_id": resolutionForeignR}},
+		objectids.ToolkitIDFromTestNumber(21): {"jira_configuration": map[string]any{"elitea_title": "jira-prod", "private": false, "credential_reference_id": resolutionReference}},
+		objectids.ToolkitIDFromTestNumber(22): {"jira_configuration": map[string]any{"elitea_title": "jira-prod", "private": false, "credential_reference_id": resolutionForeignR}},
 	}
-	digest, err := credentialgrant.ToolkitDigest("jira", stored[21])
+	digest, err := credentialgrant.ToolkitDigest("jira", stored[objectids.ToolkitIDFromTestNumber(21)])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +127,7 @@ VALUES ($1::uuid, 7, $2::uuid, 21, $3::uuid, $4::uuid, ARRAY['use'], ARRAY['jira
 			Identity:     executionapp.AdmissionIdentity{TenantID: "t", ResourceProjectID: "7", ProjectionProjectID: "7", ActorID: "5"},
 			CapabilityID: executiondomain.AgentApplicationCapability,
 			Input:        &runtimev1.AgentExecutionInputV1{Application: application},
-			CurrentTurn:  &agentexecutionapp.CurrentApplicationTurn{ApplicationID: 3, ApplicationVersionID: 4},
+			CurrentTurn:  &agentexecutionapp.CurrentApplicationTurn{ApplicationID: objectids.ApplicationIDFromTestNumber(3), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(4)},
 		}
 	}
 
@@ -147,7 +147,7 @@ VALUES ($1::uuid, 7, $2::uuid, 21, $3::uuid, $4::uuid, ARRAY['use'], ARRAY['jira
 		t.Fatalf("frozen settings %s err=%v", input.GetApplication(), err)
 	}
 	want := agentexecutionapp.GovernedCredentialReference{
-		ToolkitID: 21, CredentialReferenceID: resolutionReference, TargetBindingID: resolutionTarget, Generation: 3, ToolkitDigest: digest,
+		ToolkitID: objectids.ToolkitIDFromTestNumber(21), CredentialReferenceID: resolutionReference, TargetBindingID: resolutionTarget, Generation: 3, ToolkitDigest: digest,
 	}
 	if freeze == nil || freeze.AgentBindingID != resolutionBinding || len(freeze.References) != 1 || freeze.References[0] != want {
 		t.Fatalf("freeze %+v", freeze)
@@ -164,7 +164,7 @@ VALUES ('resolution-1', 'elitea.credential-profile.governed.v1', $1, $2), ('reso
 		err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 			var err error
 			ref, err = recordSecurityContext(ctx, tx, pgxRows(tx), executionID, securityContextFacts{
-				tenantProjectID: 7, actorID: "5", applicationID: 3, applicationVersionID: 4, admittedAt: time.Now().UTC(), governed: freeze,
+				tenantProjectID: objectids.ProjectIDFromTestNumber(7), actorID: "5", applicationID: objectids.ApplicationIDFromTestNumber(3), applicationVersionID: objectids.ApplicationVersionIDFromTestNumber(4), admittedAt: time.Now().UTC(), governed: freeze,
 			})
 			return err
 		})
@@ -179,10 +179,10 @@ VALUES ('resolution-1', 'elitea.credential-profile.governed.v1', $1, $2), ('reso
 		t.Fatal(err)
 	}
 	decoded, err := securitycontext.Verify(bytesStored, ref)
-	if err != nil || decoded.GetApplicationId() != 3 || decoded.GetApplicationVersionId() != 4 {
+	if err != nil || decoded.GetApplicationId() != objectids.ApplicationIDFromTestNumber(3).String() || decoded.GetApplicationVersionId() != objectids.ApplicationVersionIDFromTestNumber(4).String() {
 		t.Fatalf("context %+v err=%v", decoded, err)
 	}
-	if got, ok := securitycontext.CredentialReferenceFor(decoded, 21); !ok || got.CredentialReferenceID != resolutionReference ||
+	if got, ok := securitycontext.CredentialReferenceFor(decoded, objectids.ToolkitIDFromTestNumber(21)); !ok || got.CredentialReferenceID != resolutionReference ||
 		got.TargetBindingID != resolutionTarget || got.Generation != 3 || got.ToolkitDigest != digest {
 		t.Fatalf("frozen reference %+v %v", got, ok)
 	}

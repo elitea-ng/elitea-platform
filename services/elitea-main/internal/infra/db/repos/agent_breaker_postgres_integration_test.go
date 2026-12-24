@@ -124,7 +124,7 @@ func TestAgentBreaker_FailuresTripTheBreakerAndTheWrongRoleCannotResume(t *testi
 	lifecycle := newLifecycleTestStore(t, pool, agentlifecycle.DefaultPolicy())
 	ctx := t.Context()
 	high := agentlifecycle.TierHigh
-	if _, err := lifecycle.UpdateRegistry(ctx, 1, 31, RegistryActor{UserID: 11}, agentlifecycle.RegistryUpdate{Tier: &high}); err != nil {
+	if _, err := lifecycle.UpdateRegistry(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), RegistryActor{UserID: 11}, agentlifecycle.RegistryUpdate{Tier: &high}); err != nil {
 		t.Fatalf("set the tier: %v", err)
 	}
 
@@ -165,7 +165,7 @@ func TestAgentBreaker_FailuresTripTheBreakerAndTheWrongRoleCannotResume(t *testi
 		t.Fatalf("active = %+v, %v", active, err)
 	}
 	trip := active[0]
-	if trip.Source != safety.SourceBreaker || trip.Target.Scope != safety.ScopeAgent || trip.Target.ApplicationID != 31 ||
+	if trip.Source != safety.SourceBreaker || trip.Target.Scope != safety.ScopeAgent || trip.Target.ApplicationID != objectids.ApplicationIDFromTestNumber(31) ||
 		trip.ResumeRequires != safety.ResumeGovernanceRole || trip.ActorID != 0 {
 		t.Fatalf("suspension = %+v", trip)
 	}
@@ -195,7 +195,7 @@ WHERE event_type = $1 AND event->'data'->>'action' = 'agent.breaker.tripped'`, s
 	if err != nil {
 		t.Fatal(err)
 	}
-	projectAdmin := safety.Actor{UserID: 5, ProjectID: 1}
+	projectAdmin := safety.Actor{UserID: 5, ProjectID: objectids.ProjectIDFromTestNumber(1)}
 	if _, err := service.Resume(ctx, projectAdmin, safety.ResumeRequest{ID: trip.ID}); !errors.Is(err, safety.ErrResumeForbidden) {
 		t.Fatalf("project admin resume: %v, want ErrResumeForbidden", err)
 	}
@@ -209,7 +209,7 @@ WHERE event_type = $1 AND event->'data'->>'action' = 'agent.breaker.tripped'`, s
 	if summary, err := breakerPass(store, metrics).Run(ctx); err != nil || summary.Tripped != 0 {
 		t.Fatalf("pass after the resume = %s, %v", summary.String(), err)
 	}
-	observation, err := store.Observe(ctx, breaker.AgentKey{ProjectID: 1, ApplicationID: 31}, 20)
+	observation, err := store.Observe(ctx, breaker.AgentKey{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31)}, 20)
 	if err != nil || len(observation.Outcomes) != 1 || observation.Suspended {
 		t.Fatalf("observation after the resume = %+v, %v", observation, err)
 	}
@@ -224,7 +224,7 @@ func TestAgentBreaker_ToolStreakTripsACriticalAgentAndNeedsTwoPeople(t *testing.
 	lifecycle := newLifecycleTestStore(t, pool, agentlifecycle.DefaultPolicy())
 	ctx := t.Context()
 	critical := agentlifecycle.TierCritical
-	if _, err := lifecycle.UpdateRegistry(ctx, 1, 31, RegistryActor{UserID: 11}, agentlifecycle.RegistryUpdate{Tier: &critical}); err != nil {
+	if _, err := lifecycle.UpdateRegistry(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), RegistryActor{UserID: 11}, agentlifecycle.RegistryUpdate{Tier: &critical}); err != nil {
 		t.Fatalf("set the tier: %v", err)
 	}
 	// search fails 5 times in a row; another tool between the failures does
@@ -256,7 +256,7 @@ func TestAgentBreaker_ToolStreakTripsACriticalAgentAndNeedsTwoPeople(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.Resume(ctx, safety.Actor{UserID: 5, ProjectID: 1}, safety.ResumeRequest{ID: trip.ID}); !errors.Is(err, safety.ErrResumeForbidden) {
+	if _, err := service.Resume(ctx, safety.Actor{UserID: 5, ProjectID: objectids.ProjectIDFromTestNumber(1)}, safety.ResumeRequest{ID: trip.ID}); !errors.Is(err, safety.ErrResumeForbidden) {
 		t.Fatalf("project admin: %v", err)
 	}
 	first := safety.Actor{UserID: 8, PlatformAdmin: true}
@@ -293,14 +293,14 @@ func TestAgentBreaker_RegistryOverrideOnlyTightens(t *testing.T) {
 	lifecycle := newLifecycleTestStore(t, pool, agentlifecycle.DefaultPolicy())
 	ctx := t.Context()
 
-	_, err := lifecycle.UpdateRegistry(ctx, 1, 31, RegistryActor{UserID: 11},
+	_, err := lifecycle.UpdateRegistry(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), RegistryActor{UserID: 11},
 		agentlifecycle.RegistryUpdate{CircuitBreaker: []byte(`{"error_rate_percent":80}`)})
 	requireRefusal(t, err, agentlifecycle.BreakerOverrideLoosensCode)
-	_, err = lifecycle.UpdateRegistry(ctx, 1, 31, RegistryActor{UserID: 11},
+	_, err = lifecycle.UpdateRegistry(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), RegistryActor{UserID: 11},
 		agentlifecycle.RegistryUpdate{CircuitBreaker: []byte(`{"error_rate":30}`)})
 	requireRefusal(t, err, agentlifecycle.InvalidCode)
 
-	registry, err := lifecycle.UpdateRegistry(ctx, 1, 31, RegistryActor{UserID: 11},
+	registry, err := lifecycle.UpdateRegistry(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), RegistryActor{UserID: 11},
 		agentlifecycle.RegistryUpdate{CircuitBreaker: []byte(`{"error_rate_percent":30,"spend_per_hour_usd":2.5}`)})
 	if err != nil {
 		t.Fatal(err)
@@ -320,7 +320,7 @@ func TestAgentBreaker_RegistryOverrideOnlyTightens(t *testing.T) {
 	if any, err := store.AnySpendOverride(ctx); err != nil || !any {
 		t.Fatalf("AnySpendOverride = %v, %v", any, err)
 	}
-	observation, err := store.Observe(ctx, breaker.AgentKey{ProjectID: 1, ApplicationID: 31}, 20)
+	observation, err := store.Observe(ctx, breaker.AgentKey{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31)}, 20)
 	if err != nil || observation.Override.ErrorRatePercent == nil || *observation.Override.ErrorRatePercent != 30 {
 		t.Fatalf("observation = %+v, %v", observation, err)
 	}
@@ -370,7 +370,7 @@ WHERE execution_id = 'brk-cap-main'`); err != nil {
 	if n := countRows(t, pool, `SELECT count(*) FROM elitea_runtime.agent_breaker_runs WHERE cap_reached`); n != 17 {
 		t.Fatalf("cap stops in the window = %d, want 17", n)
 	}
-	observation, err := store.Observe(ctx, breaker.AgentKey{ProjectID: 1, ApplicationID: 31}, 20)
+	observation, err := store.Observe(ctx, breaker.AgentKey{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31)}, 20)
 	if err != nil || len(observation.Outcomes) != 4 || observation.ToolStreak != 4 {
 		t.Fatalf("observation = %+v, %v", observation, err)
 	}
@@ -406,7 +406,7 @@ WHERE execution_id = 'brk-once'`); err != nil {
 	seedEndedAgentRun(t, pool, "brk-fresh", 1, 32, "SUCCEEDED")
 
 	touched, err := store.IngestRuns(ctx, breaker.IngestLookback)
-	if err != nil || len(touched) != 1 || touched[0] != (breaker.AgentKey{ProjectID: 1, ApplicationID: 31}) {
+	if err != nil || len(touched) != 1 || touched[0] != (breaker.AgentKey{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31)}) {
 		t.Fatalf("first ingest = %v, %v", touched, err)
 	}
 	var recorded string
@@ -439,7 +439,7 @@ UPDATE elitea_runtime.execution_jobs SET settled_at = clock_timestamp() - interv
 		t.Fatal(err)
 	}
 	touched, err = store.IngestRuns(ctx, breaker.IngestLookback)
-	if err != nil || len(touched) != 1 || touched[0] != (breaker.AgentKey{ProjectID: 1, ApplicationID: 32}) {
+	if err != nil || len(touched) != 1 || touched[0] != (breaker.AgentKey{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(32)}) {
 		t.Fatalf("ingest after the grace = %v, %v", touched, err)
 	}
 	if n := countRows(t, pool, `SELECT count(*) FROM elitea_runtime.agent_breaker_runs`); n != 2 {
@@ -459,7 +459,7 @@ func TestAgentBreaker_SpendOverLimitSelectsOnlyAgentsOverTheirLimit(t *testing.T
 	// 31: high tier, override 1 USD, spends 2. 33: no registry record (low
 	// tier, no override), spends 50.
 	high := agentlifecycle.TierHigh
-	if _, err := lifecycle.UpdateRegistry(ctx, 1, 31, RegistryActor{UserID: 11},
+	if _, err := lifecycle.UpdateRegistry(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), RegistryActor{UserID: 11},
 		agentlifecycle.RegistryUpdate{Tier: &high, CircuitBreaker: []byte(`{"spend_per_hour_usd":1}`)}); err != nil {
 		t.Fatal(err)
 	}
@@ -488,14 +488,14 @@ VALUES (now(), 1, 7, '/tools', 'POST', 200, 10, 'firecrawl', 'scrape', $1, 'tool
 			}
 		}
 	}
-	over, noRecord := breaker.AgentKey{ProjectID: 1, ApplicationID: 31}, breaker.AgentKey{ProjectID: 1, ApplicationID: 33}
+	over, noRecord := breaker.AgentKey{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31)}, breaker.AgentKey{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(33)}
 	// No tier limit: 31 is over its override; 33 has no limit.
 	check(map[agentlifecycle.Tier]float64{}, map[breaker.AgentKey]float64{over: 2})
 	// A low tier limit applies to the agent with no registry record.
 	check(map[agentlifecycle.Tier]float64{agentlifecycle.TierLow: 40}, map[breaker.AgentKey]float64{over: 2, noRecord: 50})
 	// 31's override raised to 5 under a high tier limit of 10: the tighter
 	// is 5 and 31 spends 2, so nobody is over.
-	if _, err := lifecycle.UpdateRegistry(ctx, 1, 31, RegistryActor{UserID: 11},
+	if _, err := lifecycle.UpdateRegistry(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), RegistryActor{UserID: 11},
 		agentlifecycle.RegistryUpdate{CircuitBreaker: []byte(`{"spend_per_hour_usd":5}`)}); err != nil {
 		t.Fatal(err)
 	}
@@ -613,7 +613,7 @@ func TestAgentBreaker_PlatformRefusalsAreNotTheAgentsFailuresAndAnOldTripIsLifte
 	ctx := t.Context()
 	store := newBreakerTestStore(t, pool)
 	metrics := breaker.NewMetrics()
-	key := breaker.AgentKey{ProjectID: 1, ApplicationID: 31}
+	key := breaker.AgentKey{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31)}
 
 	// 20 ended runs, all FAILED with INVALID_INPUT: nothing the agent did.
 	for i := range 20 {
@@ -742,7 +742,7 @@ func TestAgentBreaker_GuardrailBlockRateTripsAndCountsARunOnce(t *testing.T) {
 	}
 	// Agent 32: 20 runs, 10 blocked; several blocks in one run count once,
 	// and the other outcomes count none.
-	observation, err := store.Observe(ctx, breaker.AgentKey{ProjectID: 1, ApplicationID: 32}, breaker.DefaultWindowRuns)
+	observation, err := store.Observe(ctx, breaker.AgentKey{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(32)}, breaker.DefaultWindowRuns)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -757,7 +757,7 @@ func TestAgentBreaker_GuardrailBlockRateTripsAndCountsARunOnce(t *testing.T) {
 	}
 	// The default install: no tier has a value, so neither window trips.
 	for _, app := range []int64{31, 32} {
-		window, err := store.ObserveWindow(ctx, breaker.AgentKey{ProjectID: 1, ApplicationID: objectids.ApplicationID(app)}, breaker.DefaultWindowRuns)
+		window, err := store.ObserveWindow(ctx, breaker.AgentKey{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(uint64(app))}, breaker.DefaultWindowRuns)
 		if err != nil || len(window.Outcomes) != 20 {
 			t.Fatalf("agent %d window: %+v, %v", app, window, err)
 		}
@@ -774,7 +774,7 @@ func TestAgentBreaker_GuardrailBlockRateTripsAndCountsARunOnce(t *testing.T) {
 		t.Fatalf("active = %+v, %v", active, err)
 	}
 	trip := active[0]
-	if trip.Source != safety.SourceBreaker || trip.Target.ApplicationID != 31 ||
+	if trip.Source != safety.SourceBreaker || trip.Target.ApplicationID != objectids.ApplicationIDFromTestNumber(31) ||
 		trip.Detail["rule"] != "guardrail_block_rate" || trip.Detail["observed"] != float64(55) ||
 		trip.Detail["blocked_runs"] != float64(11) || trip.Detail["window_runs"] != float64(20) {
 		t.Fatalf("suspension = %+v", trip)

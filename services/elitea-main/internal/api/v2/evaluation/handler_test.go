@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 )
 
@@ -121,12 +122,12 @@ func TestCreatedDimensionIsReadableBackThroughTheListRoute(t *testing.T) {
 	repo := &recordingRepo{}
 	router := newTestRouter(repo)
 
-	created := do(t, router, http.MethodPost, "/eval_dimensions/prompt_lib/1", validBody)
+	created := do(t, router, http.MethodPost, "/eval_dimensions/prompt_lib/00000000-0000-0000-0000-000000000001", validBody)
 	if created.Code != http.StatusCreated {
 		t.Fatalf("create: expected 201, got %d: %s", created.Code, created.Body.String())
 	}
 
-	listed := do(t, router, http.MethodGet, "/eval_dimensions/prompt_lib/1", "")
+	listed := do(t, router, http.MethodGet, "/eval_dimensions/prompt_lib/00000000-0000-0000-0000-000000000001", "")
 	if listed.Code != http.StatusOK {
 		t.Fatalf("list: expected 200, got %d: %s", listed.Code, listed.Body.String())
 	}
@@ -160,12 +161,12 @@ func TestListAnswersRowsEnvelope(t *testing.T) {
 
 	repo := &recordingRepo{}
 	router := newTestRouter(repo)
-	if code := do(t, router, http.MethodPost, "/eval_dimensions/prompt_lib/1", validBody).Code; code != http.StatusCreated {
+	if code := do(t, router, http.MethodPost, "/eval_dimensions/prompt_lib/00000000-0000-0000-0000-000000000001", validBody).Code; code != http.StatusCreated {
 		t.Fatalf("create: expected 201, got %d", code)
 	}
 
 	var raw map[string]json.RawMessage
-	body := do(t, router, http.MethodGet, "/eval_dimensions/prompt_lib/1", "").Body.Bytes()
+	body := do(t, router, http.MethodGet, "/eval_dimensions/prompt_lib/00000000-0000-0000-0000-000000000001", "").Body.Bytes()
 	if err := json.Unmarshal(body, &raw); err != nil {
 		t.Fatalf("decode the listing as a raw object: %v", err)
 	}
@@ -192,7 +193,7 @@ func TestEmptyLibraryIsAnEmptyArray(t *testing.T) {
 	t.Parallel()
 
 	router := newTestRouter(&recordingRepo{})
-	body := do(t, router, http.MethodGet, "/eval_dimensions/prompt_lib/1", "").Body.String()
+	body := do(t, router, http.MethodGet, "/eval_dimensions/prompt_lib/00000000-0000-0000-0000-000000000001", "").Body.String()
 	if !strings.Contains(body, `"rows":[]`) {
 		t.Fatalf("expected an empty array, got %s", body)
 	}
@@ -209,7 +210,7 @@ func TestMixedEngineSetIsRefusedBeforeStorage(t *testing.T) {
 	router := newTestRouter(repo)
 
 	mixed := strings.Replace(validBody, `"allowed_engines": ["ai"]`, `"allowed_engines": ["ai", "code"]`, 1)
-	response := do(t, router, http.MethodPost, "/eval_dimensions/prompt_lib/1", mixed)
+	response := do(t, router, http.MethodPost, "/eval_dimensions/prompt_lib/00000000-0000-0000-0000-000000000001", mixed)
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 for a mixed engine set, got %d: %s", response.Code, response.Body.String())
 	}
@@ -228,7 +229,7 @@ func TestListPassesTheAgentFilterThrough(t *testing.T) {
 	repo := &recordingRepo{}
 	router := newTestRouter(repo)
 
-	do(t, router, http.MethodGet, "/eval_dimensions/prompt_lib/1?agent_id=42&include_platform=false", "")
+	do(t, router, http.MethodGet, "/eval_dimensions/prompt_lib/00000000-0000-0000-0000-000000000001?agent_id=42&include_platform=false", "")
 	if repo.lastFilter.ApplicationID == nil || *repo.lastFilter.ApplicationID != objectids.ApplicationIDFromTestNumber(42) {
 		t.Fatalf("agent_id must reach the repository, got %+v", repo.lastFilter)
 	}
@@ -236,7 +237,7 @@ func TestListPassesTheAgentFilterThrough(t *testing.T) {
 		t.Fatalf("include_platform=false must reach the repository, got %+v", repo.lastFilter)
 	}
 
-	do(t, router, http.MethodGet, "/eval_dimensions/prompt_lib/1", "")
+	do(t, router, http.MethodGet, "/eval_dimensions/prompt_lib/00000000-0000-0000-0000-000000000001", "")
 	if repo.lastFilter.ApplicationID != nil {
 		t.Fatalf("an absent agent_id must not become an agent filter, got %+v", repo.lastFilter)
 	}
@@ -244,7 +245,7 @@ func TestListPassesTheAgentFilterThrough(t *testing.T) {
 		t.Fatalf("include_platform defaults to true, got %+v", repo.lastFilter)
 	}
 
-	bad := do(t, router, http.MethodGet, "/eval_dimensions/prompt_lib/1?agent_id=all", "")
+	bad := do(t, router, http.MethodGet, "/eval_dimensions/prompt_lib/00000000-0000-0000-0000-000000000001?agent_id=all", "")
 	if bad.Code != http.StatusBadRequest {
 		t.Fatalf("a non-integer agent_id must be refused, got %d", bad.Code)
 	}
@@ -261,7 +262,7 @@ func TestUnknownFieldIsRefused(t *testing.T) {
 
 	withBinding := strings.Replace(validBody, `"name": "Helpfulness"`,
 		`"name": "Helpfulness", "evidence_scope": {"output": true}`, 1)
-	response := do(t, router, http.MethodPost, "/eval_dimensions/prompt_lib/1", withBinding)
+	response := do(t, router, http.MethodPost, "/eval_dimensions/prompt_lib/00000000-0000-0000-0000-000000000001", withBinding)
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 for an unimplemented field, got %d: %s", response.Code, response.Body.String())
 	}
@@ -275,9 +276,9 @@ func TestDeleteAnswersNoContent(t *testing.T) {
 
 	repo := &recordingRepo{}
 	router := newTestRouter(repo)
-	do(t, router, http.MethodPost, "/eval_dimensions/prompt_lib/1", validBody)
+	do(t, router, http.MethodPost, "/eval_dimensions/prompt_lib/00000000-0000-0000-0000-000000000001", validBody)
 
-	response := do(t, router, http.MethodDelete, "/eval_dimension/prompt_lib/1/1", "")
+	response := do(t, router, http.MethodDelete, "/eval_dimension/prompt_lib/00000000-0000-0000-0000-000000000001/1", "")
 	if response.Code != http.StatusNoContent {
 		t.Fatalf("expected 204, got %d: %s", response.Code, response.Body.String())
 	}

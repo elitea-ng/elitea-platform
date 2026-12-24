@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // TestCurrentExpansionAdaptersPostgresParity crosses the SQLC finder and scope
@@ -21,7 +23,7 @@ func TestCurrentExpansionAdaptersPostgresParity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	scope, err := NewCurrentExpansionScopeRepository(pool, 41)
+	scope, err := NewCurrentExpansionScopeRepository(pool, objectids.ProjectIDFromTestNumber(41))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,27 +31,27 @@ func TestCurrentExpansionAdaptersPostgresParity(t *testing.T) {
 	defer cancel()
 
 	publicProjectID, err := scope.PublicProjectID(ctx)
-	if err != nil || publicProjectID != 41 {
+	if err != nil || publicProjectID != objectids.ProjectIDFromTestNumber(41) {
 		t.Fatalf("injected public project=%d err=%v", publicProjectID, err)
 	}
 
-	team, found, err := finder.FindByEliteaTitle(ctx, 7, "github_exact", false)
+	team, found, err := finder.FindByEliteaTitle(ctx, objectids.ProjectIDFromTestNumber(7), "github_exact", false)
 	if err != nil || !found || team.ProjectID != 7 || team.Type != "github" ||
 		team.Data["large"] != json.Number("9007199254740993") {
 		t.Fatalf("team configuration=%#v found=%t err=%v", team, found, err)
 	}
 	for _, nonExact := range []string{"github", "GitHub_exact", "github_exact "} {
-		configuration, found, err := finder.FindByEliteaTitle(ctx, 7, nonExact, false)
+		configuration, found, err := finder.FindByEliteaTitle(ctx, objectids.ProjectIDFromTestNumber(7), nonExact, false)
 		if err != nil || found || configuration.ProjectID != 0 {
 			t.Fatalf("non-exact title %q returned configuration=%#v found=%t err=%v", nonExact, configuration, found, err)
 		}
 	}
 
-	shared, found, err := finder.FindByEliteaTitle(ctx, 41, "public_shared", true)
+	shared, found, err := finder.FindByEliteaTitle(ctx, objectids.ProjectIDFromTestNumber(41), "public_shared", true)
 	if err != nil || !found || shared.ProjectID != 41 || shared.Type != "openapi" {
 		t.Fatalf("public shared configuration=%#v found=%t err=%v", shared, found, err)
 	}
-	privatePublic, found, err := finder.FindByEliteaTitle(ctx, 41, "public_private", true)
+	privatePublic, found, err := finder.FindByEliteaTitle(ctx, objectids.ProjectIDFromTestNumber(41), "public_private", true)
 	if err != nil || found || privatePublic.ProjectID != 0 {
 		t.Fatalf("non-shared public row escaped filter: configuration=%#v found=%t err=%v", privatePublic, found, err)
 	}

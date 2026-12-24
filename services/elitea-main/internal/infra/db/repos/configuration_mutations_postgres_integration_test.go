@@ -38,7 +38,7 @@ func TestCurrentConfigurationMutationRepositoryPostgresAtomicityAndOrdering(t *t
 	}
 
 	var storedTitle string
-	if err := pool.QueryRow(ctx, `SELECT elitea_title FROM p_1.configuration WHERE uuid = $1`, created.UUID).Scan(&storedTitle); err != nil || storedTitle != "committed_config" {
+	if err := pool.QueryRow(ctx, `SELECT elitea_title FROM p_00000000000000000000000000000001.configuration WHERE uuid = $1`, created.UUID).Scan(&storedTitle); err != nil || storedTitle != "committed_config" {
 		t.Fatalf("stored title=%q err=%v", storedTitle, err)
 	}
 	assertCurrentLifecycleEvent(t, pool, created.UUID, 1, committedSecret)
@@ -48,7 +48,7 @@ func TestCurrentConfigurationMutationRepositoryPostgresAtomicityAndOrdering(t *t
 	rollbackUUID := "00000000-0000-0000-0000-000000000202"
 	rollbackSecretName := "22222222222222222222222222222222"
 	rollbackSecret := "rollback-secret-value"
-	err = repository.WithinCurrentConfigurationMutation(ctx, 1, func(store configurationapp.CurrentConfigurationMutationStore) error {
+	err = repository.WithinCurrentConfigurationMutation(ctx, g7Project(1), func(store configurationapp.CurrentConfigurationMutationStore) error {
 		created, err := store.InsertConfiguration(ctx, currentPostgresCreateInput(rollbackUUID, "rollback_config", rollbackSecretName))
 		if err != nil {
 			return err
@@ -70,7 +70,7 @@ func TestCurrentConfigurationMutationRepositoryPostgresAtomicityAndOrdering(t *t
 		t.Fatalf("fault error=%v", err)
 	}
 	var rolledBackRows int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_1.configuration WHERE uuid = $1`, rollbackUUID).Scan(&rolledBackRows); err != nil || rolledBackRows != 0 {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.configuration WHERE uuid = $1`, rollbackUUID).Scan(&rolledBackRows); err != nil || rolledBackRows != 0 {
 		t.Fatalf("rolled-back configuration count=%d err=%v", rolledBackRows, err)
 	}
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.configuration_lifecycle_outbox WHERE configuration_uuid = $1`, rollbackUUID).Scan(&rolledBackRows); err != nil || rolledBackRows != 0 {
@@ -92,7 +92,7 @@ func createCurrentConfigurationAtomically(
 	secretValue string,
 ) (configurationapp.CurrentConfiguration, error) {
 	var created configurationapp.CurrentConfiguration
-	err := repository.WithinCurrentConfigurationMutation(ctx, 1, func(store configurationapp.CurrentConfigurationMutationStore) error {
+	err := repository.WithinCurrentConfigurationMutation(ctx, g7Project(1), func(store configurationapp.CurrentConfigurationMutationStore) error {
 		var err error
 		created, err = store.InsertConfiguration(ctx, currentPostgresCreateInput(configurationUUID, title, secretName))
 		if err != nil {
@@ -235,7 +235,7 @@ func concurrentCurrentConfigurationUpdates(
 		go func() {
 			defer workers.Done()
 			<-start
-			err := repository.WithinCurrentConfigurationMutation(ctx, 1, func(store configurationapp.CurrentConfigurationMutationStore) error {
+			err := repository.WithinCurrentConfigurationMutation(ctx, g7Project(1), func(store configurationapp.CurrentConfigurationMutationStore) error {
 				existing, err := store.GetForMutation(ctx, 1)
 				if err != nil {
 					return err

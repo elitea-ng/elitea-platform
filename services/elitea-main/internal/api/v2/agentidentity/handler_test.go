@@ -219,7 +219,7 @@ func TestTypedErrorsMapToSafeStatuses(t *testing.T) {
 	}
 	for _, tc := range mandateCases {
 		router := newRouter(t, &fakeService{err: tc.err}, PermissionMandatesManage)
-		body := `{"tenant_project_id":7,"kind":"autonomous","agent_binding_id":"` + bindingID + `","operation_scopes":["a"]}`
+		body := `{"tenant_project_id":"00000000-0000-0000-0000-000000000007","kind":"autonomous","agent_binding_id":"` + bindingID + `","operation_scopes":["a"]}`
 		if got := serve(router, http.MethodPost, "/api/v2/admin/mandates", body).Code; got != tc.want {
 			t.Errorf("%v = %d, want %d", tc.err, got, tc.want)
 		}
@@ -231,7 +231,7 @@ func TestCreateBindingDecodesStrictly(t *testing.T) {
 	router := newRouter(t, service, PermissionBindingsManage)
 	digest := strings.Repeat("ab", 32)
 	ok := serve(router, http.MethodPost, "/api/v2/admin/agent_identities",
-		`{"tenant_project_id":7,"application_id":1,"application_version_id":2,"definition_digest":"`+digest+`","mode":"dedicated_agent"}`)
+		`{"tenant_project_id":"00000000-0000-0000-0000-000000000007","application_id":"00000000-0000-0000-0000-000000000001","application_version_id":"00000000-0000-0000-0000-000000000002","definition_digest":"`+digest+`","mode":"dedicated_agent"}`)
 	if ok.Code != http.StatusCreated || service.lastActor != "42" {
 		t.Fatalf("create = %d actor %q: %s", ok.Code, service.lastActor, ok.Body.String())
 	}
@@ -270,12 +270,12 @@ func TestActorIsOnlyTheResolvedUserID(t *testing.T) {
 		body         string
 	}{
 		{http.MethodPost, "/api/v2/admin/agent_identities", h.CreateBinding,
-			`{"tenant_project_id":7,"application_id":1,"application_version_id":2,"definition_digest":"` + strings.Repeat("ab", 32) + `","mode":"dedicated_agent"}`},
+			`{"tenant_project_id":"00000000-0000-0000-0000-000000000007","application_id":"00000000-0000-0000-0000-000000000001","application_version_id":"00000000-0000-0000-0000-000000000002","definition_digest":"` + strings.Repeat("ab", 32) + `","mode":"dedicated_agent"}`},
 		{http.MethodPost, "/api/v2/admin/agent_identities/" + bindingID + ":approve", h.ApproveBinding, ""},
 		{http.MethodPost, "/api/v2/admin/agent_identities/" + bindingID + ":revoke", h.RevokeBinding, ""},
 		{http.MethodPost, "/api/v2/admin/agent_identities/" + bindingID + ":repin", h.RepinBinding, ""},
 		{http.MethodPost, "/api/v2/admin/mandates", h.CreateMandate,
-			`{"tenant_project_id":7,"kind":"autonomous","agent_binding_id":"` + bindingID + `","operation_scopes":["a"]}`},
+			`{"tenant_project_id":"00000000-0000-0000-0000-000000000007","kind":"autonomous","agent_binding_id":"` + bindingID + `","operation_scopes":["a"]}`},
 		{http.MethodPost, "/api/v2/admin/mandates/" + bindingID + ":approve", h.ApproveMandate, ""},
 		{http.MethodPost, "/api/v2/admin/mandates/" + bindingID + ":suspend", h.SuspendMandate, ""},
 	}
@@ -309,7 +309,7 @@ func TestActorIsOnlyTheResolvedUserID(t *testing.T) {
 
 func TestDelegationNotUsableIsAConflict(t *testing.T) {
 	router := newRouter(t, &fakeService{err: mandate.ErrDelegationNotUsable}, PermissionMandatesManage)
-	body := `{"tenant_project_id":7,"kind":"delegated_background","agent_binding_id":"` + bindingID +
+	body := `{"tenant_project_id":"00000000-0000-0000-0000-000000000007","kind":"delegated_background","agent_binding_id":"` + bindingID +
 		`","subject_user_id":5,"delegation_id":"` + bindingID + `","operation_scopes":["a"]}`
 	if got := serve(router, http.MethodPost, "/api/v2/admin/mandates", body).Code; got != http.StatusConflict {
 		t.Fatalf("ErrDelegationNotUsable = %d, want 409", got)

@@ -32,7 +32,7 @@ func TestGuardrailNoticesMergeTheRunsVerdicts(t *testing.T) {
 		{OccurredAt: at.Add(4 * time.Second), Stage: "input", Row: "cloud", Detector: "azure", Action: "block", Outcome: "error_closed", Labels: []string{"detector_error"}},
 		{OccurredAt: at.Add(5 * time.Second), Stage: "input", Row: "audit", Detector: "regex", Action: "flag", Outcome: "flagged", Labels: []string{"x"}},
 	}
-	recorder := serve(t, NoticesPath, "/guardrail_notices/prompt_lib/3/run-1", NewHandler(store, nil).GuardrailNotices)
+	recorder := serve(t, NoticesPath, "/guardrail_notices/prompt_lib/00000000-0000-0000-0000-000000000003/run-1", NewHandler(store, nil).GuardrailNotices)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status %d %s", recorder.Code, recorder.Body)
 	}
@@ -74,7 +74,7 @@ func TestGuardrailNoticesMergeTheRunsVerdicts(t *testing.T) {
 
 func TestGuardrailNoticesOfAnUnknownRunAreEmpty(t *testing.T) {
 	store := chain(t, []byte(`{"q":1}`))
-	recorder := serve(t, NoticesPath, "/guardrail_notices/prompt_lib/3/other-run", NewHandler(store, nil).GuardrailNotices)
+	recorder := serve(t, NoticesPath, "/guardrail_notices/prompt_lib/00000000-0000-0000-0000-000000000003/other-run", NewHandler(store, nil).GuardrailNotices)
 	got := decode[map[string]any](t, recorder)
 	notices, ok := got["notices"].([]any)
 	if recorder.Code != http.StatusOK || !ok || len(notices) != 0 {
@@ -83,7 +83,7 @@ func TestGuardrailNoticesOfAnUnknownRunAreEmpty(t *testing.T) {
 }
 
 func TestGuardrailNoticesWithoutStoreAre503(t *testing.T) {
-	recorder := serve(t, NoticesPath, "/guardrail_notices/prompt_lib/3/run-1", NewHandler(nil, nil).GuardrailNotices)
+	recorder := serve(t, NoticesPath, "/guardrail_notices/prompt_lib/00000000-0000-0000-0000-000000000003/run-1", NewHandler(nil, nil).GuardrailNotices)
 	if recorder.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status %d", recorder.Code)
 	}
@@ -99,7 +99,7 @@ func TestGuardrailNoticesAreScopedToTheCaller(t *testing.T) {
 	router := chi.NewRouter()
 	router.Get(NoticesPath, handler.GuardrailNotices)
 	as := func(user auth.User) *httptest.ResponseRecorder {
-		request := httptest.NewRequest(http.MethodGet, "/guardrail_notices/prompt_lib/3/run-1", nil)
+		request := httptest.NewRequest(http.MethodGet, "/guardrail_notices/prompt_lib/00000000-0000-0000-0000-000000000003/run-1", nil)
 		request = request.WithContext(auth.ContextWithUser(request.Context(), user))
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, request)
@@ -126,7 +126,7 @@ func TestGuardrailNoticesSumTheGroupsRequests(t *testing.T) {
 		{Stage: "input", Row: "pii", Detector: "p", Action: "mask", Outcome: "masked", Labels: []string{"email"}, Requests: 40},
 		{Stage: "input", Row: "pii", Detector: "p", Action: "mask", Outcome: "masked", Labels: []string{"iban"}, Requests: 2},
 	}
-	got := decode[NoticesResponse](t, serve(t, NoticesPath, "/guardrail_notices/prompt_lib/3/run-1", NewHandler(store, nil).GuardrailNotices))
+	got := decode[NoticesResponse](t, serve(t, NoticesPath, "/guardrail_notices/prompt_lib/00000000-0000-0000-0000-000000000003/run-1", NewHandler(store, nil).GuardrailNotices))
 	if len(got.Notices) != 1 || got.Notices[0].Requests != 42 || strings.Join(got.Notices[0].Labels, ",") != "email,iban" {
 		t.Fatalf("notices = %+v", got.Notices)
 	}
@@ -165,7 +165,7 @@ func blockedNoticeStore(t *testing.T) *fakeStore {
 
 func readNotices(t *testing.T, handler *Handler) (NoticesResponse, []byte) {
 	t.Helper()
-	recorder := serve(t, NoticesPath, "/guardrail_notices/prompt_lib/3/run-1", handler.GuardrailNotices)
+	recorder := serve(t, NoticesPath, "/guardrail_notices/prompt_lib/00000000-0000-0000-0000-000000000003/run-1", handler.GuardrailNotices)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status %d %s", recorder.Code, recorder.Body)
 	}
@@ -332,7 +332,7 @@ func TestBlockedNoticesAreBounded(t *testing.T) {
 		t.Fatalf("policy has %d characters", len([]rune(p)))
 	}
 	empty := chain(t, []byte(`{"q":1}`))
-	recorder := serve(t, NoticesPath, "/guardrail_notices/prompt_lib/3/run-1", NewHandler(empty, nil).GuardrailNotices)
+	recorder := serve(t, NoticesPath, "/guardrail_notices/prompt_lib/00000000-0000-0000-0000-000000000003/run-1", NewHandler(empty, nil).GuardrailNotices)
 	if !strings.Contains(recorder.Body.String(), `"blocked_notices":[]`) {
 		t.Fatalf("empty = %s", recorder.Body)
 	}

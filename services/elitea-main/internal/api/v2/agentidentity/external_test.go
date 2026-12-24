@@ -141,7 +141,7 @@ func TestCreateExternalIdentityRefusesUnknownFieldsAndRecordsTheCaller(t *testin
 		t.Fatalf("unknown field = %d", bad.Code)
 	}
 	got := serve(router, http.MethodPost, "/api/v2/admin/external_agent_identities",
-		`{"tenant_project_id":7,"application_id":11,"mode":"dedicated_agent","provider":"entra","provider_tenant":"t1"}`)
+		`{"tenant_project_id":"00000000-0000-0000-0000-000000000007","application_id":"00000000-0000-0000-0000-000000000011","mode":"dedicated_agent","provider":"entra","provider_tenant":"t1"}`)
 	if got.Code != http.StatusCreated || service.lastActor != "42" {
 		t.Fatalf("create = %d %s", got.Code, got.Body)
 	}

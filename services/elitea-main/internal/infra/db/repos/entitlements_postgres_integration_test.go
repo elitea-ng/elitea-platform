@@ -164,7 +164,7 @@ func TestEntitlements_CSVRowsAreExact(t *testing.T) {
 	if strings.Count(alice, "\r\n") != 1+7 {
 		t.Fatalf("user filter: %q", alice)
 	}
-	beta, _ := streamCSV(t, store, EntitlementFilter{ProjectID: 202})
+	beta, _ := streamCSV(t, store, EntitlementFilter{ProjectID: objectids.ProjectIDFromTestNumber(202)})
 	if strings.Count(beta, "\r\n") != 1+3 || strings.Contains(beta, "platform") {
 		t.Fatalf("project filter: %q", beta)
 	}
@@ -199,7 +199,7 @@ func TestEntitlements_AgreeWithTheResolver(t *testing.T) {
 		if err != nil {
 			t.Fatalf("resolve %+v: %v", check, err)
 		}
-		filter := EntitlementFilter{UserID: check.user, ProjectID: objectids.ProjectID(check.project)}
+		filter := EntitlementFilter{UserID: check.user, ProjectID: objectids.ProjectIDFromTestNumber(uint64(check.project))}
 		var exported []string
 		if err := store.Stream(ctx, filter, func(int) error { return nil }, func(g entitlements.Grant) error {
 			wanted := entitlements.ScopeProject

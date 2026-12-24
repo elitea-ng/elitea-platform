@@ -75,12 +75,12 @@ func newScheduledEvaluationFixture(t *testing.T) *scheduledEvaluationFixture {
 func (f *scheduledEvaluationFixture) suite(t *testing.T, project, application, dataset int64, days int) {
 	t.Helper()
 	actor, score := int64(11), 50.0
-	config := releasegate.SuiteConfig{ApplicationID: objectids.ApplicationID(application), DatasetID: dataset, UpdatedBy: &actor,
+	config := releasegate.SuiteConfig{ApplicationID: objectids.ApplicationIDFromTestNumber(uint64(application)), DatasetID: dataset, UpdatedBy: &actor,
 		Criteria: []releasegate.Criterion{{DimensionID: f.dimension, Kind: releasegate.CriterionThreshold, MinScore: &score}}}
 	if days > 0 {
 		config.ReevaluateEveryDays = &days
 	}
-	if _, err := f.store.PutSuite(t.Context(), objectids.ProjectID(project), config); err != nil {
+	if _, err := f.store.PutSuite(t.Context(), objectids.ProjectIDFromTestNumber(uint64(project)), config); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -117,7 +117,7 @@ func (f *scheduledEvaluationFixture) pass(t *testing.T, step time.Duration) sche
 // scheduledRuns answers the runs of an agent, oldest first.
 func (f *scheduledEvaluationFixture) scheduledRuns(t *testing.T, application int) []evaluation.Run {
 	t.Helper()
-	runs, err := f.runs.ListRuns(t.Context(), "1", evaluation.RunListFilter{ApplicationID: new(objectids.ApplicationIDFromInt64(int64(application))), Limit: 50})
+	runs, err := f.runs.ListRuns(t.Context(), "1", evaluation.RunListFilter{ApplicationID: new(objectids.ApplicationIDFromTestNumber(uint64(int64(application)))), Limit: 50})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -261,16 +261,16 @@ func TestScheduledEvaluationIsNoReleaseEvidencePostgres(t *testing.T) {
 	// A change gate that passed, then a scheduled score of the draft in which
 	// every case fails its target.
 	releaseID := f.releaseID
-	gateID, err := f.gate.StartGate(t.Context(), 1, 3, objectids.ApplicationVersionID(f.draft), &releaseID)
+	gateID, err := f.gate.StartGate(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(3), objectids.ApplicationVersionIDFromTestNumber(uint64(f.draft)), &releaseID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	gate, err := f.gate.Result(t.Context(), 1, gateID)
+	gate, err := f.gate.Result(t.Context(), objectids.ProjectIDFromTestNumber(1), gateID)
 	if err != nil || len(gate.Runs) != 1 {
 		t.Fatalf("gate = %+v, %v", gate, err)
 	}
 	f.finish(t, gate.Runs[0].EvalRunID, map[string]float64{f.cases[0]: 5, f.cases[1]: 5})
-	if gate, err = f.gate.Result(t.Context(), 1, gateID); err != nil || gate.State != releasegate.StatePassed {
+	if gate, err = f.gate.Result(t.Context(), objectids.ProjectIDFromTestNumber(1), gateID); err != nil || gate.State != releasegate.StatePassed {
 		t.Fatalf("gate = %+v, %v", gate, err)
 	}
 	before := evidence()
@@ -291,10 +291,10 @@ func TestScheduledEvaluationIsNoReleaseEvidencePostgres(t *testing.T) {
 	if after := evidence(); after != before {
 		t.Fatalf("the score changed release evidence:\nbefore %s\nafter  %s", before, after)
 	}
-	if regressed, err := f.gate.RegressedSince(t.Context(), 1, 3, time.Time{}); err != nil || regressed != nil {
+	if regressed, err := f.gate.RegressedSince(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(3), time.Time{}); err != nil || regressed != nil {
 		t.Fatalf("RegressedSince = %+v, %v", regressed, err)
 	}
-	if gate, err = f.gate.Result(t.Context(), 1, gateID); err != nil || gate.Blocks() {
+	if gate, err = f.gate.Result(t.Context(), objectids.ProjectIDFromTestNumber(1), gateID); err != nil || gate.Blocks() {
 		t.Fatalf("the gate blocks after the score: %+v, %v", gate, err)
 	}
 }
@@ -382,7 +382,7 @@ func TestTwoReplicasStartOneScheduledGatePostgres(t *testing.T) {
 	if err := errors.Join(errs...); err != nil {
 		t.Fatal(err)
 	}
-	gates, err := f.store.ListGates(t.Context(), 1, 3, 10)
+	gates, err := f.store.ListGates(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(3), 10)
 	if err != nil || len(gates) != 1 || len(f.scheduledRuns(t, 3)) != 1 {
 		t.Fatalf("%d gates, %d runs, %v; want one of each", len(gates), len(f.scheduledRuns(t, 3)), err)
 	}

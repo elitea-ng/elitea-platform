@@ -9,6 +9,7 @@ package repos
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -143,7 +144,7 @@ func TestAThreadTheCloudExecutorOwnsIsNotForked(t *testing.T) {
 	if _, err := f.pool.Exec(context.Background(), `UPDATE p_1.chat_conversations SET source = 'local_work' WHERE id = $1::int`, f.sourceID); err != nil {
 		t.Fatal(err)
 	}
-	thread := workspacestore.Thread{ProjectID: 1, ConversationUUID: f.sourceUUID}
+	thread := workspacestore.Thread{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: f.sourceUUID}
 	seedHandoffRow(t, f.pool, thread, 7, workspacestore.StateCloudIdle, 1, false, "")
 	code, decoded, raw := f.do(t, http.MethodPost, "7", "/fork/1/"+f.sourceUUID, `{"message_id": "`+f.groups[1]+`", "mode": "rewind"}`)
 	if code != http.StatusConflict || decoded["error"] != "thread_executor_is_cloud" {

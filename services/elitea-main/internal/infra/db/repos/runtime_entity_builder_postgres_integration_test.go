@@ -2,6 +2,7 @@ package repos
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"testing"
 	"time"
@@ -16,7 +17,7 @@ func TestRuntimeEntityBuilderPostgresSkillCreateAndUpdateKeepOwnerAndAuthorSepar
 	repo, err := NewCurrentRuntimeEntityBuilderRepository(pool)
 	require.NoError(t, err)
 
-	created, err := repo.UpsertRuntimeSkillByName(ctx, 1, 11, "Runtime Skill", "Initial description", "Initial instructions")
+	created, err := repo.UpsertRuntimeSkillByName(ctx, objectids.ProjectIDFromTestNumber(1), 11, "Runtime Skill", "Initial description", "Initial instructions")
 	require.NoError(t, err)
 	require.True(t, created.Created)
 	require.NotEmpty(t, created.SkillID)
@@ -29,7 +30,7 @@ func TestRuntimeEntityBuilderPostgresSkillCreateAndUpdateKeepOwnerAndAuthorSepar
 		SELECT sv.id, tag.id FROM p_1.skill_versions sv, tag
 		WHERE sv.skill_id = $1 AND sv.name = 'base'`, created.SkillID)
 	require.NoError(t, err)
-	updated, err := repo.UpsertRuntimeSkillByName(ctx, 1, 17, "Runtime Skill", "Updated description", "Updated instructions")
+	updated, err := repo.UpsertRuntimeSkillByName(ctx, objectids.ProjectIDFromTestNumber(1), 17, "Runtime Skill", "Updated description", "Updated instructions")
 	require.NoError(t, err)
 	require.False(t, updated.Created)
 	require.Equal(t, created.SkillID, updated.SkillID)
@@ -74,7 +75,7 @@ func TestRuntimeEntityBuilderRejectsInvalidSkillAuthorBeforeOpeningStorage(t *te
 		t.Run(strconv.FormatInt(actorID, 10), func(t *testing.T) {
 			t.Parallel()
 			repo := &CurrentRuntimeEntityBuilderRepository{}
-			_, err := repo.UpsertRuntimeSkillByName(t.Context(), 1, actorID, "Name", "Description", "Instructions")
+			_, err := repo.UpsertRuntimeSkillByName(t.Context(), objectids.ProjectIDFromTestNumber(1), actorID, "Name", "Description", "Instructions")
 			require.Error(t, err)
 		})
 	}
@@ -93,7 +94,7 @@ func TestRuntimeProjectContextFirstWriteStampsUpdatedAt(t *testing.T) {
 
 	_, err = pool.Exec(ctx, `DELETE FROM p_1.configuration WHERE type = 'project_context'`)
 	require.NoError(t, err)
-	require.NoError(t, repo.WriteRuntimeProjectContext(ctx, 1, "first save from chat", true))
+	require.NoError(t, repo.WriteRuntimeProjectContext(ctx, objectids.ProjectIDFromTestNumber(1), "first save from chat", true))
 
 	var nullUpdatedAt, rows int
 	require.NoError(t, pool.QueryRow(ctx, `

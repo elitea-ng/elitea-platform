@@ -39,18 +39,18 @@ VALUES ($1, 'preference', 'Prefers 100% short answers', 7, 'active', 'agent'),
 	store := &AgentMemory{pool: pool}
 	manager := AgentMemoryViewer{UserID: 1, Manager: true}
 
-	rows, total, err := store.ListMemory(ctx, objectids.ProjectID(project), objectids.ApplicationID(application), manager, AgentMemoryFilter{})
+	rows, total, err := store.ListMemory(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), objectids.ApplicationIDFromTestNumber(uint64(application)), manager, AgentMemoryFilter{})
 	require.NoError(t, err)
 	require.Equal(t, 2, total)
 	require.Len(t, rows, 2)
 
 	// The search escapes its own wildcard: "100%" matches the text, not everything.
-	rows, total, err = store.ListMemory(ctx, objectids.ProjectID(project), objectids.ApplicationID(application), manager, AgentMemoryFilter{Query: "100%"})
+	rows, total, err = store.ListMemory(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), objectids.ApplicationIDFromTestNumber(uint64(application)), manager, AgentMemoryFilter{Query: "100%"})
 	require.NoError(t, err)
 	require.Equal(t, 1, total)
 	require.Equal(t, "Prefers 100% short answers", rows[0].Content)
 
-	rows, _, err = store.ListMemory(ctx, objectids.ProjectID(project), objectids.ApplicationID(application), manager, AgentMemoryFilter{
+	rows, _, err = store.ListMemory(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), objectids.ApplicationIDFromTestNumber(uint64(application)), manager, AgentMemoryFilter{
 		Source: "person", Status: "pending", Kind: "fact",
 		CreatedAfter: time.Now().Add(-time.Hour), CreatedBefore: time.Now().Add(time.Hour), Limit: 10,
 	})
@@ -59,7 +59,7 @@ VALUES ($1, 'preference', 'Prefers 100% short answers', 7, 'active', 'agent'),
 	require.Equal(t, "Uses Go", rows[0].Content)
 
 	// A person who is not a manager does not see a note about someone else.
-	_, total, err = store.ListMemory(ctx, objectids.ProjectID(project), objectids.ApplicationID(application), AgentMemoryViewer{UserID: 3}, AgentMemoryFilter{})
+	_, total, err = store.ListMemory(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), objectids.ApplicationIDFromTestNumber(uint64(application)), AgentMemoryViewer{UserID: 3}, AgentMemoryFilter{})
 	require.NoError(t, err)
 	require.Equal(t, 1, total)
 }
@@ -166,9 +166,9 @@ func TestPostgresNestedAgentMemoryIsolationAndOptOut(t *testing.T) {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM p_1.agent_memory_subject_optouts WHERE application_id IN ($1, $2, $3)`, rootApp, nestedApp, siblingApp)
 	})
 	run := storage.AgentMemoryRun{
-		ProjectID:                  objectids.ProjectID(project),
-		ApplicationID:              objectids.ApplicationID(nestedApp),
-		DelegatedFromApplicationID: objectids.ApplicationID(rootApp),
+		ProjectID:                  objectids.ProjectIDFromTestNumber(uint64(project)),
+		ApplicationID:              objectids.ApplicationIDFromTestNumber(uint64(nestedApp)),
+		DelegatedFromApplicationID: objectids.ApplicationIDFromTestNumber(uint64(rootApp)),
 		ActorID:                    7,
 		ConversationUUID:           "11111111-1111-4111-8111-111111111111",
 		ExecutionID:                "exec-fu353-iso",
@@ -183,19 +183,19 @@ func TestPostgresNestedAgentMemoryIsolationAndOptOut(t *testing.T) {
 	require.Greater(t, id, int64(0))
 
 	// Only nestedApp sees the entry; rootApp and siblingApp see none.
-	nestedEntries, err := store.ActiveAgentMemory(ctx, objectids.ProjectID(project), objectids.ApplicationID(nestedApp))
+	nestedEntries, err := store.ActiveAgentMemory(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), objectids.ApplicationIDFromTestNumber(uint64(nestedApp)))
 	require.NoError(t, err)
 	require.Len(t, nestedEntries, 1)
-	rootEntries, err := store.ActiveAgentMemory(ctx, objectids.ProjectID(project), objectids.ApplicationID(rootApp))
+	rootEntries, err := store.ActiveAgentMemory(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), objectids.ApplicationIDFromTestNumber(uint64(rootApp)))
 	require.NoError(t, err)
 	require.Empty(t, rootEntries)
-	siblingEntries, err := store.ActiveAgentMemory(ctx, objectids.ProjectID(project), objectids.ApplicationID(siblingApp))
+	siblingEntries, err := store.ActiveAgentMemory(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), objectids.ApplicationIDFromTestNumber(uint64(siblingApp)))
 	require.NoError(t, err)
 	require.Empty(t, siblingEntries)
 
 	// Root cannot forget nestedApp's entry.
 	rootRun := run
-	rootRun.ApplicationID = objectids.ApplicationID(rootApp)
+	rootRun.ApplicationID = objectids.ApplicationIDFromTestNumber(uint64(rootApp))
 	forgotten, err := store.ForgetAgentMemory(ctx, rootRun, id)
 	require.NoError(t, err)
 	require.False(t, forgotten)

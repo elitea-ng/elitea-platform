@@ -26,6 +26,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/analytics"
 )
 
@@ -222,7 +223,7 @@ func TestCostEstimateExcludesToolCallsWithoutAnExecutionID(t *testing.T) {
 	})
 	recordToolCallForTest(t, pool, ToolCallRecord{
 		ProjectID: agentAnalyticsProject, Source: ToolCallSourceExplicitRun, SourceRef: "exec-explicit-1",
-		ToolkitID: 9, ToolkitType: "github", ToolName: "list_issues",
+		ToolkitID: objectids.ToolkitIDFromTestNumber(9), ToolkitType: "github", ToolName: "list_issues",
 		StartedAt: started, FinishedAt: started.Add(200 * time.Millisecond),
 		ActorUserID: 1, ExecutionID: "exec-explicit-1",
 	})

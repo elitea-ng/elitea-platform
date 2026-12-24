@@ -16,8 +16,8 @@ type fakeJournal struct {
 	failed    []Job
 	class     string
 	backoff   time.Duration
-	models    map[int64]string
-	requeued  []int64
+	models    map[objectids.ProjectID]string
+	requeued  []objectids.ProjectID
 }
 
 func (j *fakeJournal) Claim(context.Context, int, time.Duration) ([]Job, error) {
@@ -43,15 +43,15 @@ func (j *fakeJournal) Complete(_ context.Context, jobs []Job) error {
 
 func (j *fakeJournal) NoteModel(_ context.Context, projectID objectids.ProjectID, slug string) (bool, error) {
 	if j.models == nil {
-		j.models = map[int64]string{}
+		j.models = map[objectids.ProjectID]string{}
 	}
-	previous, seen := j.models[projectID.Int64()]
-	j.models[projectID.Int64()] = slug
+	previous, seen := j.models[projectID]
+	j.models[projectID] = slug
 	return seen && previous != slug, nil
 }
 
 func (j *fakeJournal) Requeue(_ context.Context, projectID objectids.ProjectID) error {
-	j.requeued = append(j.requeued, projectID.Int64())
+	j.requeued = append(j.requeued, projectID)
 	return nil
 }
 
@@ -79,10 +79,10 @@ func (e *fakeEmbedder) Embed(_ context.Context, _ objectids.ProjectID, inputs []
 }
 
 type fakeStore struct {
-	upserts   map[int64][]Point // by agent
+	upserts   map[objectids.ApplicationID][]Point // by agent
 	space     Space
 	token     string
-	deleted   map[int64][]int64 // by agent
+	deleted   map[objectids.ApplicationID][]int64 // by agent
 	hits      []Hit
 	upsertErr error
 	deleteErr error
@@ -94,10 +94,10 @@ func (s *fakeStore) UpsertAgentMemory(_ context.Context, token string, _ objecti
 		return s.upsertErr
 	}
 	if s.upserts == nil {
-		s.upserts = map[int64][]Point{}
+		s.upserts = map[objectids.ApplicationID][]Point{}
 	}
 	s.token, s.space = token, space
-	s.upserts[applicationID.Int64()] = append(s.upserts[applicationID.Int64()], points...)
+	s.upserts[applicationID] = append(s.upserts[applicationID], points...)
 	return nil
 }
 
@@ -110,9 +110,9 @@ func (s *fakeStore) DeleteAgentMemoryEntries(_ context.Context, _ objectids.Proj
 		return s.deleteErr
 	}
 	if s.deleted == nil {
-		s.deleted = map[int64][]int64{}
+		s.deleted = map[objectids.ApplicationID][]int64{}
 	}
-	s.deleted[applicationID.Int64()] = append(s.deleted[applicationID.Int64()], ids...)
+	s.deleted[applicationID] = append(s.deleted[applicationID], ids...)
 	return nil
 }
 
@@ -153,14 +153,14 @@ func TestRunOnceEmbedsActiveEntriesAndRemovesTheRest(t *testing.T) {
 	if err != nil || closed != 3 {
 		t.Fatalf("closed %d, err %v", closed, err)
 	}
-	if got := store.deleted[10]; len(got) != 1 || got[0] != 2 {
+	if got := store.deleted[objectids.ApplicationIDFromTestNumber(10)]; len(got) != 1 || got[0] != 2 {
 		t.Fatalf("removals: %v", store.deleted)
 	}
-	if len(store.upserts[10]) != 1 || store.upserts[10][0].EntryID != 1 || store.upserts[10][0].Version != 2 {
-		t.Fatalf("agent 10 points: %+v", store.upserts[10])
+	if len(store.upserts[objectids.ApplicationIDFromTestNumber(10)]) != 1 || store.upserts[objectids.ApplicationIDFromTestNumber(10)][0].EntryID != 1 || store.upserts[objectids.ApplicationIDFromTestNumber(10)][0].Version != 2 {
+		t.Fatalf("agent 10 points: %+v", store.upserts[objectids.ApplicationIDFromTestNumber(10)])
 	}
-	if len(store.upserts[11]) != 1 || store.upserts[11][0].Text != "three" {
-		t.Fatalf("agent 11 points: %+v", store.upserts[11])
+	if len(store.upserts[objectids.ApplicationIDFromTestNumber(11)]) != 1 || store.upserts[objectids.ApplicationIDFromTestNumber(11)][0].Text != "three" {
+		t.Fatalf("agent 11 points: %+v", store.upserts[objectids.ApplicationIDFromTestNumber(11)])
 	}
 	if store.space.ModelSlug != "text-embedding-3-small" || store.space.Dimension != 3 || store.token != "tok-agent_memory" {
 		t.Fatalf("space %+v token %q", store.space, store.token)
@@ -190,7 +190,7 @@ func TestAnEmbeddingOutageKeepsTheRowButNeverBlocksARemoval(t *testing.T) {
 		t.Fatal("the outage was not reported")
 	}
 	// The removal of entry 2 needs no embedding: it went through.
-	if closed != 1 || len(store.deleted[10]) != 1 || store.deleted[10][0] != 2 {
+	if closed != 1 || len(store.deleted[objectids.ApplicationIDFromTestNumber(10)]) != 1 || store.deleted[objectids.ApplicationIDFromTestNumber(10)][0] != 2 {
 		t.Fatalf("closed %d, deleted %v", closed, store.deleted)
 	}
 	// The embedding of entry 1 is retried later, with its backoff.
@@ -323,8 +323,8 @@ func TestOneRefusedEntryDoesNotHoldBackItsNeighbours(t *testing.T) {
 	if err == nil || closed != 2 {
 		t.Fatalf("closed %d err %v", closed, err)
 	}
-	if len(store.upserts[10]) != 2 {
-		t.Fatalf("the neighbours were not written: %+v", store.upserts[10])
+	if len(store.upserts[objectids.ApplicationIDFromTestNumber(10)]) != 2 {
+		t.Fatalf("the neighbours were not written: %+v", store.upserts[objectids.ApplicationIDFromTestNumber(10)])
 	}
 	if len(journal.failed) != 1 || journal.failed[0].EntryID != 2 {
 		t.Fatalf("only the refused entry should wait: %v", journal.failed)
@@ -396,7 +396,7 @@ func TestAChangeOfTheDefaultModelQueuesTheProjectsEntriesAgain(t *testing.T) {
 	}
 	// The default model changes: the next use queues the project once.
 	embedder.model = "model-b"
-	if _, err := service.Rank(ctx, objectids.ProjectIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(10), "x"); err != nil || len(journal.requeued) != 1 || journal.requeued[0] != 7 {
+	if _, err := service.Rank(ctx, objectids.ProjectIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(10), "x"); err != nil || len(journal.requeued) != 1 || journal.requeued[0] != objectids.ProjectIDFromTestNumber(7) {
 		t.Fatalf("changed model: %v %v", err, journal.requeued)
 	}
 	if _, err := service.Rank(ctx, objectids.ProjectIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(10), "x"); err != nil || len(journal.requeued) != 1 {

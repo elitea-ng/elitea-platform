@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"strings"
 	"testing"
@@ -38,17 +39,17 @@ func TestTenantBoundariesRejectMissingLegacySchema(t *testing.T) {
 	}
 
 	runner := migrate.New(pool, platformmigrations.Files)
-	if err := runner.ApplyTenant(ctx, 2); err == nil || !strings.Contains(err.Error(), "tenant schema p_2 does not exist") {
+	if err := runner.ApplyTenant(ctx, g7Project(2)); err == nil || !strings.Contains(err.Error(), "tenant schema p_00000000000000000000000000000002 does not exist") {
 		t.Fatalf("missing-schema migration error = %v", err)
 	}
 
 	callbackCalled := false
 	executor := tenant.NewExecutor(pool)
-	err := executor.WithinTx(ctx, tenant.Project{ID: 2}, pgx.TxOptions{}, func(context.Context, pgx.Tx) error {
+	err := executor.WithinTx(ctx, tenant.Project{ID: g7Project(2)}, pgx.TxOptions{}, func(context.Context, pgx.Tx) error {
 		callbackCalled = true
 		return nil
 	})
-	if err == nil || !strings.Contains(err.Error(), "schema p_2 does not exist") {
+	if err == nil || !strings.Contains(err.Error(), "schema p_00000000000000000000000000000002 does not exist") {
 		t.Fatalf("missing-schema transaction error = %v", err)
 	}
 	if callbackCalled {
@@ -73,7 +74,7 @@ func TestTenantMigrationPreservesLegacyConfigurationDelete(t *testing.T) {
 	digest := make([]byte, 32)
 
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.configuration_revisions (
+INSERT INTO p_00000000000000000000000000000001.configuration_revisions (
     revision_id, configuration_id, configuration_type, settings_entry_id,
     settings_entry_version, settings_content_digest, input_bundle_id,
     catalog_revision, catalog_digest, schema_id, schema_revision,
@@ -84,13 +85,13 @@ INSERT INTO p_1.configuration_revisions (
 )`, digest); err != nil {
 		t.Fatalf("seed shadow revision: %v", err)
 	}
-	if _, err := pool.Exec(ctx, `DELETE FROM p_1.configuration WHERE id = 1`); err != nil {
+	if _, err := pool.Exec(ctx, `DELETE FROM p_00000000000000000000000000000001.configuration WHERE id = 1`); err != nil {
 		t.Fatalf("tenant expansion blocked legacy configuration delete: %v", err)
 	}
 	var configurationID *int
 	if err := pool.QueryRow(ctx, `
 SELECT configuration_id
-FROM p_1.configuration_revisions
+FROM p_00000000000000000000000000000001.configuration_revisions
 WHERE revision_id = 'legacy-delete-shadow'`).Scan(&configurationID); err != nil {
 		t.Fatalf("read detached shadow revision: %v", err)
 	}
@@ -701,6 +702,10 @@ const postgresIntegrationDeadline = 120 * time.Second
 // seed and the template cover.
 const postgresIntegrationTenant int64 = 1
 
+// postgresIntegrationTenantID is the GUID of that tenant (test number 1): the
+// template migrates its schema, whose name is tenantschema.Name of it.
+var postgresIntegrationTenantID = objectids.ProjectIDFromTestNumber(uint64(postgresIntegrationTenant))
+
 // postgresIntegrationTemplate names the template database that
 // newMigratedPostgresIntegrationPool copies. TestMain sets it.
 var postgresIntegrationTemplate string
@@ -763,7 +768,7 @@ func postgresIntegrationSpec() dbtest.Spec {
 	return dbtest.Spec{
 		Files:   platformmigrations.Files,
 		Seed:    postgresIntegrationSeedSQL,
-		Tenants: []int64{postgresIntegrationTenant},
+		Tenants: []objectids.ProjectID{postgresIntegrationTenantID},
 	}
 }
 
@@ -891,8 +896,8 @@ CREATE TABLE centry.notifications (
 );
 CREATE INDEX ix_centry_notifications_user_id
     ON centry.notifications (user_id);
-CREATE SCHEMA p_1;
-CREATE TABLE p_1.application_versions (
+CREATE SCHEMA p_00000000000000000000000000000001;
+CREATE TABLE p_00000000000000000000000000000001.application_versions (
     id SERIAL PRIMARY KEY,
     llm_settings JSONB NOT NULL DEFAULT '{}'::jsonb
 );
@@ -903,7 +908,7 @@ CREATE TABLE p_1.application_versions (
 -- to declare its own copy, and two CREATE TABLEs for one table is a duplicate-
 -- relation error for every test that runs both. The author/owner columns carry
 -- fixture defaults so the terser inserts in that seed still work.
-CREATE TABLE p_1.skills (
+CREATE TABLE p_00000000000000000000000000000001.skills (
     id SERIAL PRIMARY KEY,
     name VARCHAR(128) NOT NULL,
     description VARCHAR(2304) NOT NULL,
@@ -911,15 +916,15 @@ CREATE TABLE p_1.skills (
     author_id INTEGER NOT NULL DEFAULT 1,
     meta JSONB DEFAULT '{}'::jsonb
 );
-CREATE TABLE p_1.skill_versions (
+CREATE TABLE p_00000000000000000000000000000001.skill_versions (
     id SERIAL PRIMARY KEY,
-    skill_id INTEGER NOT NULL REFERENCES p_1.skills(id) ON DELETE CASCADE,
+    skill_id INTEGER NOT NULL REFERENCES p_00000000000000000000000000000001.skills(id) ON DELETE CASCADE,
     name VARCHAR(128) NOT NULL DEFAULT 'base',
     instructions TEXT NOT NULL,
     author_id INTEGER NOT NULL DEFAULT 1,
     meta JSONB DEFAULT '{}'::jsonb
 );
-CREATE TABLE p_1.configuration (
+CREATE TABLE p_00000000000000000000000000000001.configuration (
     id SERIAL PRIMARY KEY,
     uuid UUID NOT NULL UNIQUE,
     project_id INTEGER NOT NULL,
@@ -937,7 +942,7 @@ CREATE TABLE p_1.configuration (
     created_at TIMESTAMP NOT NULL DEFAULT now(),
     updated_at TIMESTAMP
 );
-INSERT INTO p_1.configuration (
+INSERT INTO p_00000000000000000000000000000001.configuration (
     id, uuid, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, status_logs, source, author_id
 , created_at) VALUES (
@@ -945,7 +950,7 @@ INSERT INTO p_1.configuration (
     'integration_fixture', 'openapi', 'credentials', '{}'::jsonb, '{}'::jsonb,
     false, false, NULL, 'user', 1
 , now() AT TIME ZONE 'UTC');
-SELECT setval(pg_get_serial_sequence('p_1.configuration', 'id'), (SELECT MAX(id) FROM p_1.configuration));`
+SELECT setval(pg_get_serial_sequence('p_00000000000000000000000000000001.configuration', 'id'), (SELECT MAX(id) FROM p_00000000000000000000000000000001.configuration));`
 
 // verifyPostgresIntegrationSchema proves that the database this test received
 // carries the ledgered migration history, not a copy that drifted from it.
@@ -975,7 +980,7 @@ func verifyPostgresIntegrationSchema(t *testing.T, pool *pgxpool.Pool) {
 	if err := pool.QueryRow(ctx, `
 SELECT array_agg(column_name::text ORDER BY ordinal_position)
 FROM information_schema.columns
-WHERE table_schema = 'p_1' AND table_name = 'configuration'`).Scan(&configurationColumns); err != nil {
+WHERE table_schema = 'p_00000000000000000000000000000001' AND table_name = 'configuration'`).Scan(&configurationColumns); err != nil {
 		t.Fatalf("read legacy configuration columns after tenant migration: %v", err)
 	}
 	if strings.Join(configurationColumns, ",") != strings.Join(expectedConfigurationColumns, ",") {
@@ -1364,7 +1369,7 @@ INSERT INTO elitea_runtime.input_bundle_entries (
 		settingsBytes,
 	)
 	postgresMustExec(t, ctx, tx, `
-INSERT INTO p_1.configuration_revisions (
+INSERT INTO p_00000000000000000000000000000001.configuration_revisions (
     revision_id, configuration_id, configuration_type, settings_entry_id,
     settings_entry_version, settings_content_digest, input_bundle_id,
     catalog_revision, catalog_digest, schema_id, schema_revision,
@@ -1697,7 +1702,7 @@ WHERE execution_id = $1 AND generation = $2`, frame.Fence.ExecutionID, int64(fra
 SELECT count(*) FROM elitea_runtime.configuration_validation_results
 WHERE execution_id = $1 AND generation = $2`, frame.Fence.ExecutionID, int64(frame.Fence.Generation))
 	assertPostgresCount(t, ctx, pool, 0, `
-SELECT count(*) FROM p_1.configuration_validation_projection
+SELECT count(*) FROM p_00000000000000000000000000000001.configuration_validation_projection
 WHERE execution_id = $1 AND execution_generation = $2`, frame.Fence.ExecutionID, int64(frame.Fence.Generation))
 }
 

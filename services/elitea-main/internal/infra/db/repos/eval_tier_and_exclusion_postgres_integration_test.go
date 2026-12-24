@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 )
 
@@ -375,7 +376,7 @@ func TestEvalDimensionUpdateCannotRebindTheAgent(t *testing.T) {
 			t.Fatalf("%s: the dimension moved to agent 22: %+v", name, other)
 		}
 		own := listEvalDimensions(t, router, "?agent_id=11")
-		if len(own) != 1 || own[0].Tier != evaluation.TierAgentAdhoc || own[0].ApplicationID == nil || *own[0].ApplicationID != 11 {
+		if len(own) != 1 || own[0].Tier != evaluation.TierAgentAdhoc || own[0].ApplicationID == nil || *own[0].ApplicationID != objectids.ApplicationIDFromTestNumber(11) {
 			t.Fatalf("%s: agent 11's listing = %+v, want the dimension still bound to 11", name, own)
 		}
 	}

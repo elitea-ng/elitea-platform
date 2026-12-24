@@ -20,7 +20,7 @@ import (
 // outcome is written once and an override once.
 type fakeStore struct {
 	suites   []SuiteConfig
-	versions map[int64]int64
+	versions map[objectids.ApplicationVersionID]objectids.ApplicationID
 	releases map[int64]Release
 	head     *Release
 	gates    map[int64]*GateResult
@@ -30,7 +30,7 @@ type fakeStore struct {
 }
 
 func newFakeStore() *fakeStore {
-	return &fakeStore{versions: map[int64]int64{}, releases: map[int64]Release{}, gates: map[int64]*GateResult{}}
+	return &fakeStore{versions: map[objectids.ApplicationVersionID]objectids.ApplicationID{}, releases: map[int64]Release{}, gates: map[int64]*GateResult{}}
 }
 
 func (s *fakeStore) ListSuites(context.Context, objectids.ProjectID, objectids.ApplicationID) ([]SuiteConfig, error) {
@@ -43,13 +43,13 @@ func (s *fakeStore) PutSuite(_ context.Context, _ objectids.ProjectID, suite Sui
 func (s *fakeStore) DeleteSuite(context.Context, objectids.ProjectID, objectids.ApplicationID, int64) (bool, error) {
 	return false, nil
 }
-func (s *fakeStore) DatasetApplication(context.Context, objectids.ProjectID, int64) (*int64, error) {
+func (s *fakeStore) DatasetApplication(context.Context, objectids.ProjectID, int64) (*objectids.ApplicationID, error) {
 	return nil, nil
 }
-func (s *fakeStore) VersionApplication(_ context.Context, _ objectids.ProjectID, versionID objectids.ApplicationVersionID) (int64, error) {
-	application, found := s.versions[versionID.Int64()]
+func (s *fakeStore) VersionApplication(_ context.Context, _ objectids.ProjectID, versionID objectids.ApplicationVersionID) (objectids.ApplicationID, error) {
+	application, found := s.versions[versionID]
 	if !found {
-		return 0, ErrVersionNotFound
+		return objectids.ApplicationID{}, ErrVersionNotFound
 	}
 	return application, nil
 }
@@ -169,7 +169,7 @@ func (r *fakeRuns) DatasetCases(_ context.Context, _, datasetID string) ([]evalu
 	return r.cases[datasetID], nil
 }
 func (r *fakeRuns) AgentVersion(_ context.Context, _ string, versionID objectids.ApplicationVersionID) (evaluation.AgentVersion, error) {
-	return evaluation.AgentVersion{ID: int(versionID.Int64()), Instructions: "draft instructions", ModelName: "m"}, nil
+	return evaluation.AgentVersion{ID: versionID, Instructions: "draft instructions", ModelName: "m"}, nil
 }
 
 func (r *fakeRuns) finish(runID string, status string, results ...evaluation.RunResult) {
@@ -216,7 +216,7 @@ func newTestGate(t *testing.T) (*Gate, *fakeStore, *fakeRuns, *fakeStarter) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store.versions[30] = 3
+	store.versions[objectids.ApplicationVersionIDFromTestNumber(30)] = objectids.ApplicationIDFromTestNumber(3)
 	store.releases[5] = Release{ID: 5, ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(20), Instructions: "released instructions", ModelName: "m"}
 	runs.cases["4"] = []evaluation.DatasetCase{{ID: "7", Input: "What is Go?"}, {ID: "8", Input: "And Rust?"}}
 	return gate, store, runs, starter
@@ -389,7 +389,7 @@ func TestStartGateFailsWhenTheRunStartNamesAForeignVersion(t *testing.T) {
 
 func TestStartGateRefusesAVersionOfAnotherAgent(t *testing.T) {
 	gate, store, _, _ := newTestGate(t)
-	store.versions[31] = 99
+	store.versions[objectids.ApplicationVersionIDFromTestNumber(31)] = objectids.ApplicationIDFromTestNumber(99)
 	if _, err := gate.StartGate(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(3), objectids.ApplicationVersionIDFromTestNumber(31), nil); !errors.Is(err, ErrVersionNotFound) {
 		t.Fatalf("err = %v", err)
 	}

@@ -20,6 +20,7 @@ import (
 	codeplatformdomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codeplatform"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
@@ -35,17 +36,17 @@ func TestPostgresCodeToolkitChildInheritsItsParentsConversation(t *testing.T) {
 	w.job("parent", project, "RUNNING")
 	w.admit("parent")
 	w.exec(`UPDATE elitea_runtime.agent_execution_jobs SET client_stream_id = $2 WHERE execution_id = $1`, "parent", conversation)
-	w.exec(`UPDATE elitea_runtime.execution_jobs SET memory_toolkit_ids = '{5}' WHERE execution_id = 'parent'`)
+	w.exec(`UPDATE elitea_runtime.execution_jobs SET memory_toolkit_ids = ARRAY[$1::uuid] WHERE execution_id = 'parent'`, g7Toolkit(5))
 	// Its code calls a toolkit: the child run (toolkit.call_tool.v1).
 	w.registration("parent", effectsHex("a"), effectsHex("b"), project)
 	w.access("parent", project, "claim-parent", 1, 0x01)
 	w.call("parent", effectsHex("a"), 1, "dispatching", effectID(1), "claim-parent")
 	w.toolkitChild(effectID(1), "child", "RUNNING", project)
-	w.exec(`UPDATE elitea_runtime.execution_jobs SET capability_id = 'toolkit.call_tool.v1', memory_toolkit_ids = '{5}' WHERE execution_id = 'child'`)
+	w.exec(`UPDATE elitea_runtime.execution_jobs SET capability_id = 'toolkit.call_tool.v1', memory_toolkit_ids = ARRAY[$1::uuid] WHERE execution_id = 'child'`, g7Toolkit(5))
 
 	store := NewVectorClaimTokens(w.pool)
 	turn, err := store.executionConversation(ctx, "child", 1)
-	if err != nil || turn.conversation != conversation || turn.root != "parent" || turn.origin != "manual" {
+	if err != nil || turn.conversation.String() != conversation || turn.root != "parent" || turn.origin != "manual" {
 		t.Fatalf("the child's binding = %+v, %v; want the parent's conversation", turn, err)
 	}
 
@@ -82,8 +83,12 @@ VALUES ('outbox-child', 'child', 1, 'commands', 'toolkit', 'project', 1, clock_t
 	if !facts(MemoryIntentProjectWrite).ProjectMemoryWriteRefused {
 		t.Fatal("a child of a run whose conversation is gone wrote project memory")
 	}
-	w.exec(fmt.Sprintf(`CREATE SCHEMA p_%[1]d; CREATE TABLE p_%[1]d.chat_conversations (id serial PRIMARY KEY, uuid uuid NOT NULL)`, project))
-	w.exec(fmt.Sprintf(`INSERT INTO p_%d.chat_conversations (uuid) VALUES ($1::uuid)`, project), conversation)
+	schema, err := tenantschema.Quote(project.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.exec(fmt.Sprintf(`CREATE SCHEMA %[1]s; CREATE TABLE %[1]s.chat_conversations (id uuid PRIMARY KEY)`, schema))
+	w.exec(fmt.Sprintf(`INSERT INTO %s.chat_conversations (id) VALUES ($1::uuid)`, schema), conversation)
 	if facts(MemoryIntentProjectWrite).ProjectMemoryWriteRefused {
 		t.Fatal("precondition: an untainted parent's child may write project memory")
 	}
@@ -111,18 +116,18 @@ func TestPostgresCodeToolkitChildReachesOnlyItsParentsMemoryToolkits(t *testing.
 	defer cancel()
 	project := w.project()
 	w.job("parent", project, "RUNNING")
-	w.exec(`UPDATE elitea_runtime.execution_jobs SET memory_toolkit_ids = '{5}' WHERE execution_id = 'parent'`)
-	given := func(toolkit int64, parent bool) []int64 {
+	w.exec(`UPDATE elitea_runtime.execution_jobs SET memory_toolkit_ids = ARRAY[$1::uuid] WHERE execution_id = 'parent'`, g7Toolkit(5))
+	given := func(toolkit objectids.ToolkitID, parent bool) []objectids.ToolkitID {
 		t.Helper()
 		admission := toolkitcalltoolapp.Admission{
-			Binding: executiondomain.ToolkitCallToolBinding{ToolkitType: "memory", ToolkitID: objectids.ToolkitID(toolkit)},
+			Binding: executiondomain.ToolkitCallToolBinding{ToolkitType: "memory", ToolkitID: toolkit},
 		}
 		if parent {
 			admission.CodeParent = &codeplatformdomain.ParentEffect{}
 			admission.CodeParent.Admission.Job.ExecutionID = "parent"
 			admission.CodeParent.Admission.Job.OriginalGeneration = 1
 		}
-		var ids []int64
+		var ids []objectids.ToolkitID
 		if err := pgx.BeginFunc(ctx, w.pool, func(tx pgx.Tx) error {
 			var err error
 			ids, err = callToolChildMemoryToolkits(ctx, tx, admission)
@@ -132,14 +137,14 @@ func TestPostgresCodeToolkitChildReachesOnlyItsParentsMemoryToolkits(t *testing.
 		}
 		return ids
 	}
-	if got := given(5, true); !slices.Equal(got, []int64{5}) {
-		t.Fatalf("the parent's own memory toolkit = %v, want [5]", got)
+	if got := given(g7Toolkit(5), true); !slices.Equal(got, []objectids.ToolkitID{g7Toolkit(5)}) {
+		t.Fatalf("the parent's own memory toolkit = %v, want toolkit 5", got)
 	}
-	if got := given(6, true); got == nil || len(got) != 0 {
+	if got := given(g7Toolkit(6), true); got == nil || len(got) != 0 {
 		t.Fatalf("a memory toolkit the parent was not given = %v, want none", got)
 	}
 	// A direct call (no parent: the UI's tool test) keeps its resolved toolkit.
-	if got := given(6, false); !slices.Equal(got, []int64{6}) {
-		t.Fatalf("a direct call = %v, want [6]", got)
+	if got := given(g7Toolkit(6), false); !slices.Equal(got, []objectids.ToolkitID{g7Toolkit(6)}) {
+		t.Fatalf("a direct call = %v, want toolkit 6", got)
 	}
 }

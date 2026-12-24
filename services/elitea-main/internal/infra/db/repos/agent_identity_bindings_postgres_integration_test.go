@@ -74,7 +74,7 @@ func proposedTestBinding(t *testing.T, id string, version int64, digestByte byte
 func proposedTestBindingIn(t *testing.T, tenant int64, id string, version int64, digestByte byte) agentidentity.AgentIdentityBinding {
 	t.Helper()
 	b, err := agentidentity.NewBinding(id, agentidentity.Proposal{
-		TenantProjectID: objectids.ProjectID(tenant), ApplicationID: 3, ApplicationVersionID: objectids.ApplicationVersionID(version),
+		TenantProjectID: objectids.ProjectIDFromTestNumber(uint64(tenant)), ApplicationID: objectids.ApplicationIDFromTestNumber(3), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(uint64(version)),
 		DefinitionDigest: [32]byte{digestByte}, Mode: agentidentity.IdentityModeDedicatedAgent,
 		ExternalAgentIdentityID: agentIdentityTestExternalIDs[tenant],
 	}, agentIdentityAllowAll{}, agentIdentityTestRevision, "100", time.Now().UTC().Truncate(time.Microsecond))
@@ -127,7 +127,7 @@ func newTestMandate(t *testing.T, id, bindingID string, delegationID *string) ma
 	t.Helper()
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	req := mandate.Request{
-		TenantProjectID: 7, Kind: mandate.KindAutonomous, AgentBindingID: bindingID,
+		TenantProjectID: objectids.ProjectIDFromTestNumber(7), Kind: mandate.KindAutonomous, AgentBindingID: bindingID,
 		OperationScopes: []string{"github.issues.read"}, ExpiresAt: now.Add(time.Hour),
 	}
 	if delegationID != nil {
@@ -284,7 +284,7 @@ func TestAgentIdentityBindingConcurrentApprovalsGiveOneSuccess(t *testing.T) {
 	require.Equal(t, agentidentity.BindingActive, stored.State)
 	require.Equal(t, int64(1), stored.RevocationEpoch, "exactly one transition was written")
 
-	active, err := store.ActiveForDefinition(ctx, 7, 1, [32]byte{2})
+	active, err := store.ActiveForDefinition(ctx, objectids.ProjectIDFromTestNumber(7), objectids.ApplicationVersionIDFromTestNumber(1), [32]byte{2})
 	require.NoError(t, err)
 	require.Equal(t, created.ID, active.ID)
 	require.Equal(t, [32]byte{2}, active.DefinitionDigest)
@@ -324,7 +324,7 @@ func TestAgentIdentityBindingRepinWritesDigestAndProposer(t *testing.T) {
 	active, err := store.TransitionBinding(ctx, created.ID, approveBy("100"))
 	require.NoError(t, err)
 	require.Equal(t, agentidentity.BindingActive, active.State)
-	found, err := store.ActiveForDefinition(ctx, 7, 8, [32]byte{3})
+	found, err := store.ActiveForDefinition(ctx, objectids.ProjectIDFromTestNumber(7), objectids.ApplicationVersionIDFromTestNumber(8), [32]byte{3})
 	require.NoError(t, err)
 	require.Equal(t, created.ID, found.ID)
 
@@ -345,7 +345,7 @@ func TestMandatesRoundTripAndApproverCheck(t *testing.T) {
 	require.NoError(t, err)
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	m, err := mandate.New("0192f5e2-7c3a-7b1e-8a9d-000000000032", mandate.Request{
-		TenantProjectID: 7, Kind: mandate.KindAutonomous, AgentBindingID: binding.ID,
+		TenantProjectID: objectids.ProjectIDFromTestNumber(7), Kind: mandate.KindAutonomous, AgentBindingID: binding.ID,
 		OperationScopes: []string{"github.issues.read"}, ExpiresAt: now.Add(time.Hour),
 	}, agentIdentityTTL(24*time.Hour), agentIdentityTestRevision, "100", now)
 	require.NoError(t, err)
@@ -371,7 +371,7 @@ func TestMandatesRoundTripAndApproverCheck(t *testing.T) {
 	require.Equal(t, mandate.StateActive, approved.State)
 	require.Equal(t, int64(1), approved.RevocationEpoch)
 
-	listed, err := mandates.ListMandates(ctx, mandate.ListFilter{TenantProjectID: 7, State: mandate.StateActive})
+	listed, err := mandates.ListMandates(ctx, mandate.ListFilter{TenantProjectID: objectids.ProjectIDFromTestNumber(7), State: mandate.StateActive})
 	require.NoError(t, err)
 	require.Len(t, listed, 1)
 
@@ -414,7 +414,7 @@ func TestAgentIdentityChangesAppendAuditEventsInTheirTransaction(t *testing.T) {
 
 	const bindingID = "0192f5e2-7c3a-7b1e-8a9d-000000000041"
 	binding := activeTestBinding(t, bindings, bindingID, 1, 4)
-	m, err := mandates.CreateMandate(ctx, newTestMandate(t, "0192f5e2-7c3a-7b1e-8a9d-000000000042", binding.ID, nil), governedMandateCheck(mandate.Mandate{TenantProjectID: 7}))
+	m, err := mandates.CreateMandate(ctx, newTestMandate(t, "0192f5e2-7c3a-7b1e-8a9d-000000000042", binding.ID, nil), governedMandateCheck(mandate.Mandate{TenantProjectID: objectids.ProjectIDFromTestNumber(7)}))
 	require.NoError(t, err)
 	_, err = mandates.TransitionMandate(ctx, m.ID, approveMandateBy("200"))
 	require.NoError(t, err)
@@ -548,7 +548,7 @@ func TestBindingRevokeAndSuspendCascadeToItsMandates(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, gone.RevocationEpoch, untouched.RevocationEpoch, "an already revoked mandate is not touched")
 	_, err = mandates.CreateMandate(ctx, newTestMandate(t, "0192f5e2-7c3a-7b1e-8a9d-000000000066", revokedBinding, nil),
-		governedMandateCheck(mandate.Mandate{TenantProjectID: 7}))
+		governedMandateCheck(mandate.Mandate{TenantProjectID: objectids.ProjectIDFromTestNumber(7)}))
 	require.ErrorIs(t, err, mandate.ErrBindingNotUsable)
 
 	// Suspend: the active mandate is suspended; the proposed one stays

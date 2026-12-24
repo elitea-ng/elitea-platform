@@ -77,7 +77,7 @@ func TestWatchListCapHoldsUnderConcurrentAdds(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, made, err := store.SaveAgent(t.Context(), 1, objectids.ApplicationID(int64(id)), "live", 7, 25)
+			_, made, err := store.SaveAgent(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationID(int64(id)), "live", 7, 25)
 			mu.Lock()
 			defer mu.Unlock()
 			switch {
@@ -100,7 +100,7 @@ func TestWatchListCapHoldsUnderConcurrentAdds(t *testing.T) {
 	// Changing the mode of a watched agent is not an add: it works at the cap.
 	var watched int64
 	f.scan(&watched, `SELECT application_id FROM elitea_lifecycle.monitored_agents WHERE tenant_project_id = 1 LIMIT 1`)
-	if _, made, err := store.SaveAgent(t.Context(), 1, objectids.ApplicationID(watched), "history", 7, 25); err != nil || made {
+	if _, made, err := store.SaveAgent(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(uint64(watched)), "history", 7, 25); err != nil || made {
 		t.Fatalf("mode change at the cap: made = %v, err = %v", made, err)
 	}
 }
@@ -116,7 +116,7 @@ func TestWatchListCapFollowsTheLoweredPlatformValueUnderTwoStartsAtOnce(t *testi
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, _, results[i] = store.SaveAgent(t.Context(), 1, objectids.ApplicationID(id), "live", 7, 1)
+			_, _, results[i] = store.SaveAgent(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(uint64(id)), "live", 7, 1)
 		}()
 	}
 	wg.Wait()
@@ -140,14 +140,14 @@ func TestWatchListNeverShowsAnotherProjectsAgents(t *testing.T) {
 	store := newWatchStore(t, f)
 	f.applications("p_1", 301)
 	f.applications("p_2", 302)
-	if _, _, err := store.SaveAgent(t.Context(), 1, 301, "live", 7, 25); err != nil {
+	if _, _, err := store.SaveAgent(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(301), "live", 7, 25); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := store.SaveAgent(t.Context(), 2, 302, "history", 7, 25); err != nil {
+	if _, _, err := store.SaveAgent(t.Context(), objectids.ProjectIDFromTestNumber(2), objectids.ApplicationIDFromTestNumber(302), "history", 7, 25); err != nil {
 		t.Fatal(err)
 	}
 	// The id of project 2's agent, offered to project 1.
-	if _, _, err := store.SaveAgent(t.Context(), 1, 302, "live", 7, 25); !errors.Is(err, agentmonitoring.ErrAgentNotFound) {
+	if _, _, err := store.SaveAgent(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(302), "live", 7, 25); !errors.Is(err, agentmonitoring.ErrAgentNotFound) {
 		t.Fatalf("an agent of another project was accepted: %v", err)
 	}
 	// A watch row whose application id exists only in another project's schema
@@ -156,7 +156,7 @@ func TestWatchListNeverShowsAnotherProjectsAgents(t *testing.T) {
 	f.exec(`INSERT INTO p_2.monitoring_runs (application_id, application_version_id, mode, status, outcome, headline_score, finished_at)
 VALUES (302, 5, 'history', 'finished', 'passed', 91, now())`)
 	for project, want := range map[int64]int64{1: 301, 2: 302} {
-		list, err := store.ListWatched(t.Context(), objectids.ProjectID(project))
+		list, err := store.ListWatched(t.Context(), objectids.ProjectIDFromTestNumber(uint64(project)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -164,14 +164,14 @@ VALUES (302, 5, 'history', 'finished', 'passed', 91, now())`)
 			t.Fatalf("project %d lists %+v, want only agent %d", project, list, want)
 		}
 	}
-	runs, err := store.RecentRuns(t.Context(), 1, []objectids.ApplicationID{301, 302}, 10)
+	runs, err := store.RecentRuns(t.Context(), objectids.ProjectIDFromTestNumber(1), []objectids.ApplicationID{objectids.ApplicationIDFromTestNumber(301), objectids.ApplicationIDFromTestNumber(302)}, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(runs) != 0 {
 		t.Fatalf("project 1 read the runs of project 2: %+v", runs)
 	}
-	if runs, _ := store.RecentRuns(t.Context(), 2, []objectids.ApplicationID{302}, 10); len(runs[302]) != 1 {
+	if runs, _ := store.RecentRuns(t.Context(), objectids.ProjectIDFromTestNumber(2), []objectids.ApplicationID{objectids.ApplicationIDFromTestNumber(302)}, 10); len(runs[objectids.ApplicationIDFromTestNumber(302)]) != 1 {
 		t.Fatalf("project 2 runs = %+v", runs)
 	}
 }
@@ -179,17 +179,17 @@ VALUES (302, 5, 'history', 'finished', 'passed', 91, now())`)
 func TestConsentRecordIsAppendOnlyAndIdempotent(t *testing.T) {
 	f := newMonitoringFixture(t)
 	store := newWatchStore(t, f)
-	if _, found, err := store.LatestConsent(t.Context(), 1); err != nil || found {
+	if _, found, err := store.LatestConsent(t.Context(), objectids.ProjectIDFromTestNumber(1)); err != nil || found {
 		t.Fatalf("a project that never decided: found = %v, err = %v", found, err)
 	}
-	if _, changed, err := store.AppendConsent(t.Context(), 1, "revoked", 7, "", time.Time{}); err != nil || changed {
+	if _, changed, err := store.AppendConsent(t.Context(), objectids.ProjectIDFromTestNumber(1), "revoked", 7, "", time.Time{}); err != nil || changed {
 		t.Fatalf("revoking what was never granted wrote a row: changed = %v, err = %v", changed, err)
 	}
-	granted, changed, err := store.AppendConsent(t.Context(), 1, "granted", 7, "agreed in the steering group", time.Time{})
+	granted, changed, err := store.AppendConsent(t.Context(), objectids.ProjectIDFromTestNumber(1), "granted", 7, "agreed in the steering group", time.Time{})
 	if err != nil || !changed || !granted.Granted() {
 		t.Fatalf("grant: %+v changed = %v err = %v", granted, changed, err)
 	}
-	if again, changed, err := store.AppendConsent(t.Context(), 1, "granted", 8, "", time.Time{}); err != nil || changed || again.ID != granted.ID {
+	if again, changed, err := store.AppendConsent(t.Context(), objectids.ProjectIDFromTestNumber(1), "granted", 8, "", time.Time{}); err != nil || changed || again.ID != granted.ID {
 		t.Fatalf("a second grant wrote a row: %+v changed = %v err = %v", again, changed, err)
 	}
 	if _, err := f.pool.Exec(t.Context(), `UPDATE elitea_lifecycle.monitoring_consents SET state = 'revoked'`); err == nil {
@@ -198,7 +198,7 @@ func TestConsentRecordIsAppendOnlyAndIdempotent(t *testing.T) {
 	if _, err := f.pool.Exec(t.Context(), `DELETE FROM elitea_lifecycle.monitoring_consents`); err == nil {
 		t.Fatal("a consent row was deleted")
 	}
-	revoked, changed, err := store.AppendConsent(t.Context(), 1, "revoked", 7, "", time.Time{})
+	revoked, changed, err := store.AppendConsent(t.Context(), objectids.ProjectIDFromTestNumber(1), "revoked", 7, "", time.Time{})
 	if err != nil || !changed || revoked.Granted() || revoked.ID <= granted.ID {
 		t.Fatalf("revoke: %+v changed = %v err = %v", revoked, changed, err)
 	}
@@ -238,7 +238,7 @@ func TestWithdrawingConsentStopsTheNextRead(t *testing.T) {
 VALUES (1, 'granted', 7, now() - interval '3 hours')`)
 
 	read := func() (int64, error) {
-		consent, _, err := gate.Open(t.Context(), 1)
+		consent, _, err := gate.Open(t.Context(), objectids.ProjectIDFromTestNumber(1))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -249,7 +249,7 @@ VALUES (1, 'granted', 7, now() - interval '3 hours')`)
 		t.Fatalf("with the consent: rows = %d, err = %v", rows, err)
 	}
 
-	if _, changed, err := store.AppendConsent(t.Context(), 1, "revoked", 7, "", time.Time{}); err != nil || !changed {
+	if _, changed, err := store.AppendConsent(t.Context(), objectids.ProjectIDFromTestNumber(1), "revoked", 7, "", time.Time{}); err != nil || !changed {
 		t.Fatalf("revoke: changed = %v err = %v", changed, err)
 	}
 	rows, err := read()
@@ -275,7 +275,7 @@ VALUES (1, 'granted', 7, now() - interval '2 hours')`)
 		t.Fatalf("switch back on: rows = %d, err = %v", rows, err)
 	}
 	// A project that never decided reads nothing.
-	consent, _, err := gate.Open(t.Context(), 2)
+	consent, _, err := gate.Open(t.Context(), objectids.ProjectIDFromTestNumber(2))
 	if err != nil || consent.Allows() == nil {
 		t.Fatalf("project 2 never decided but is allowed: %+v err = %v", consent, err)
 	}
@@ -291,7 +291,7 @@ func TestGateIsOffWhenTheSettingOrTheConsentCannotBeRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	consent, platform, err := gate.Open(t.Context(), 1)
+	consent, platform, err := gate.Open(t.Context(), objectids.ProjectIDFromTestNumber(1))
 	if err != nil || platform.Enabled || consent.Allows() == nil {
 		t.Fatalf("unset section: %+v %+v err = %v", consent, platform, err)
 	}
@@ -302,7 +302,7 @@ func TestGateIsOffWhenTheSettingOrTheConsentCannotBeRead(t *testing.T) {
 ('agent_monitoring', 'max_turns_per_agent', '"many"'::jsonb, now() AT TIME ZONE 'UTC', 'test')`)
 	f.exec(`INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by, decided_at)
 VALUES (1, 'granted', 7, now() - interval '3 hours')`)
-	consent, platform, err = gate.Open(t.Context(), 1)
+	consent, platform, err = gate.Open(t.Context(), objectids.ProjectIDFromTestNumber(1))
 	if err != nil || consent.Allows() != nil {
 		t.Fatalf("a valid switch and consent: %+v err = %v", consent, err)
 	}
@@ -321,7 +321,7 @@ VALUES (1, 'granted', 7, now() - interval '3 hours')`)
 	}
 	reader := agentmonitoring.NewReader(tx, nil)
 	_, err = reader.Read(ctx, consent, agentmonitoring.Request{
-		ApplicationID: 3, VersionID: 9, RunID: 21, Now: time.Now(), Caps: platform.Caps,
+		ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(9), RunID: 21, Now: time.Now(), Caps: platform.Caps,
 	})
 	if code, _ := agentmonitoring.RefusalCode(err); code != faults.MonitoringCapsInvalid || reader.TextRows() != 0 {
 		t.Fatalf("a read ran with caps %+v: err %v rows %d", platform.Caps, err, reader.TextRows())
@@ -343,24 +343,24 @@ VALUES (1, 'granted', 7, now() - interval '3 hours')`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if consent, _, err := gate.Open(t.Context(), 1); err != nil || consent.Allows() != nil {
+	if consent, _, err := gate.Open(t.Context(), objectids.ProjectIDFromTestNumber(1)); err != nil || consent.Allows() != nil {
 		t.Fatalf("control: with every table present the read is allowed: %+v err = %v", consent, err)
 	}
 
 	f.exec(`DROP TABLE elitea_lifecycle.monitoring_consents`)
-	consent, _, err := gate.Open(t.Context(), 1)
+	consent, _, err := gate.Open(t.Context(), objectids.ProjectIDFromTestNumber(1))
 	if err != nil || consent.Allows() == nil {
 		t.Fatalf("no consent table must mean no consent: %+v err = %v", consent, err)
 	}
 
 	f.exec(`DROP TABLE centry.platform_config`)
-	consent, platform, err := gate.Open(t.Context(), 1)
+	consent, platform, err := gate.Open(t.Context(), objectids.ProjectIDFromTestNumber(1))
 	if err != nil || platform.Enabled || consent.Allows() == nil {
 		t.Fatalf("no config table must mean the switch is off: %+v %+v err = %v", consent, platform, err)
 	}
 
 	f.exec(`DROP TABLE elitea_lifecycle.monitored_agents`)
-	rows, err := store.ListWatched(t.Context(), 1)
+	rows, err := store.ListWatched(t.Context(), objectids.ProjectIDFromTestNumber(1))
 	if err != nil || len(rows) != 0 {
 		t.Fatalf("no watch table must list nothing: %v err = %v", rows, err)
 	}

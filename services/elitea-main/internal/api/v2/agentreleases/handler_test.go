@@ -68,7 +68,7 @@ func serve(t *testing.T, handler *Handler, method, target, body string, signedIn
 func TestRollbackAnnotatesTheAuditRecord(t *testing.T) {
 	store := &fakeStore{}
 	recorder, slot := serve(t, NewHandler(store), http.MethodPost,
-		"/application_releases/prompt_lib/7/31/5/rollback", `{"reason":"  v3 is wrong "}`, true)
+		"/application_releases/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000031/5/rollback", `{"reason":"  v3 is wrong "}`, true)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", recorder.Code, recorder.Body)
 	}
@@ -94,7 +94,7 @@ func TestRollbackReasonAtTheLimitFitsTheAuditName(t *testing.T) {
 	reason := strings.Repeat("r", maxReasonLength)
 	store := &fakeStore{}
 	recorder, slot := serve(t, NewHandler(store), http.MethodPost,
-		"/application_releases/prompt_lib/7/2147483647/5/rollback", `{"reason":"`+reason+`"}`, true)
+		"/application_releases/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-002147483647/5/rollback", `{"reason":"`+reason+`"}`, true)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", recorder.Code, recorder.Body)
 	}
@@ -125,7 +125,7 @@ func TestRollbackRefusals(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			recorder, slot := serve(t, NewHandler(&fakeStore{rollbackErr: c.err}), http.MethodPost,
-				"/application_releases/prompt_lib/7/31/5/rollback", c.body, c.signed)
+				"/application_releases/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000031/5/rollback", c.body, c.signed)
 			if recorder.Code != c.status {
 				t.Fatalf("status %d: %s", recorder.Code, recorder.Body)
 			}
@@ -140,29 +140,29 @@ func TestRollbackRefusals(t *testing.T) {
 }
 
 func TestReadsAndUnavailableStore(t *testing.T) {
-	recorder, _ := serve(t, NewHandler(&fakeStore{}), http.MethodGet, "/application_releases/prompt_lib/7/31", "", true)
+	recorder, _ := serve(t, NewHandler(&fakeStore{}), http.MethodGet, "/application_releases/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000031", "", true)
 	if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), `"total":1`) {
 		t.Fatalf("list %d %s", recorder.Code, recorder.Body)
 	}
-	recorder, _ = serve(t, NewHandler(&fakeStore{}), http.MethodGet, "/application_releases/prompt_lib/7/31/5", "", true)
+	recorder, _ = serve(t, NewHandler(&fakeStore{}), http.MethodGet, "/application_releases/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000031/5", "", true)
 	if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), `"toolkit_pins":[]`) ||
 		!strings.Contains(recorder.Body.String(), `"changes":[]`) || !strings.Contains(recorder.Body.String(), `"previous_release_id":null`) {
 		t.Fatalf("get %d %s", recorder.Code, recorder.Body)
 	}
-	recorder, _ = serve(t, NewHandler(&fakeStore{getErr: agentrelease.ErrNotFound}), http.MethodGet, "/application_releases/prompt_lib/7/31/5", "", true)
+	recorder, _ = serve(t, NewHandler(&fakeStore{getErr: agentrelease.ErrNotFound}), http.MethodGet, "/application_releases/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000031/5", "", true)
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("missing release %d", recorder.Code)
 	}
-	recorder, _ = serve(t, NewHandler(&fakeStore{}), http.MethodGet, "/version_revisions/prompt_lib/7/31/41", "", true)
+	recorder, _ = serve(t, NewHandler(&fakeStore{}), http.MethodGet, "/version_revisions/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000031/41", "", true)
 	if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), `"rows":[]`) {
 		t.Fatalf("revisions %d %s", recorder.Code, recorder.Body)
 	}
-	recorder, _ = serve(t, NewHandler(&fakeStore{}), http.MethodGet, "/application_releases/prompt_lib/7/0", "", true)
+	recorder, _ = serve(t, NewHandler(&fakeStore{}), http.MethodGet, "/application_releases/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000000", "", true)
 	if recorder.Code != http.StatusBadRequest {
 		t.Fatalf("bad id %d", recorder.Code)
 	}
 	var none *repos.AgentReleases
-	recorder, _ = serve(t, NewHandler(none), http.MethodGet, "/application_releases/prompt_lib/7/31", "", true)
+	recorder, _ = serve(t, NewHandler(none), http.MethodGet, "/application_releases/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000031", "", true)
 	if recorder.Code != http.StatusServiceUnavailable {
 		t.Fatalf("no store %d", recorder.Code)
 	}
@@ -202,7 +202,7 @@ func TestRollbackOfGovernedAgentNeedsTheGovernanceRole(t *testing.T) {
 			store := &fakeStore{}
 			holds := func(*http.Request) (bool, error) { return c.governance, nil }
 			recorder, slot := serve(t, NewHandler(store, WithGovernance(c.governor, holds)), http.MethodPost,
-				"/application_releases/prompt_lib/7/31/5/rollback", `{"reason":"bad"}`, true)
+				"/application_releases/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000031/5/rollback", `{"reason":"bad"}`, true)
 			if recorder.Code != c.want {
 				t.Fatalf("status %d, want %d: %s", recorder.Code, c.want, recorder.Body)
 			}

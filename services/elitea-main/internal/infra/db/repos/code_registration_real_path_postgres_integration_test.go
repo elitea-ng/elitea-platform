@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"strings"
 	"sync"
@@ -85,7 +86,7 @@ CREATE TABLE IF NOT EXISTS public.auth_core__project_role_permission (id serial 
 		root["tools"] = tools
 	}
 	version, _ := json.Marshal(root)
-	wire, err := scope.NewSourceWire(project, realPathActor, 17, 19, version)
+	wire, err := scope.NewSourceWire(project, realPathActor, g7App(17), g7Version(19), version)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +108,7 @@ VALUES ($1, '1', 'application/x-protobuf', $2::int, sha256('m'::bytea), 1, 'm'::
 	w.exec(`INSERT INTO elitea_runtime.input_bundle_entries (input_bundle_id, entry_id, entry_version, semantic_role, media_type, content_digest, content_size, content_reference, classification, required_grant_audience, content_bytes)
 VALUES ($1, 'request', '1', 'agent.execution_request', 'application/vnd.elitea.agent-execution-input.v1+protobuf', $2, $3, 'inline://request', 'internal', 'worker', $4)`, bundle, digest[:], len(input), input)
 	w.exec(`INSERT INTO elitea_runtime.execution_jobs (execution_id, generation, command_id, tenant_id, resource_project_id, projection_project_id, actor_id, principal_ref, capability_id, capability_version, input_bundle_id, request_digest, idempotency_scope, idempotency_key, state, desired_state, invocation_state, admitted_at)
-VALUES ($1, 1, 'command-'||$1, ($2::int)::text, $2::int, $2::int, $3, 'user:'||$3, 'agent.execute.application.v1', '1', $4, sha256(convert_to($1::text,'UTF8')), 'real-'||$1, $1, 'RUNNING', 'RUNNING', 'MAY_HAVE_STARTED', clock_timestamp())`, execution, project, fmt.Sprint(realPathActor), bundle)
+VALUES ($1, 1, 'command-'||$1, ($2::uuid)::text, $2::int, $2::int, $3, 'user:'||$3, 'agent.execute.application.v1', '1', $4, sha256(convert_to($1::text,'UTF8')), 'real-'||$1, $1, 'RUNNING', 'RUNNING', 'MAY_HAVE_STARTED', clock_timestamp())`, execution, project, fmt.Sprint(realPathActor), bundle)
 	w.admit(execution)
 	claim := w.access(execution, project, claimID, 1, fence)
 
@@ -127,7 +128,7 @@ VALUES ($1, 1, 'command-'||$1, ($2::int)::text, $2::int, $2::int, $3, 'user:'||$
 	// client (the visit and intent never call it).
 	repo := &CodeIntentRepository{shared: shared, permissions: checkRecoveryPermission, signer: signer, sources: sources}
 	return &realPathWorld{w: w, repo: repo, claim: claim,
-		root:         httpapp.RootGraphThread(fmt.Sprint(project), project, project, "map-thread"),
+		root:         httpapp.RootGraphThread(project.String(), project, project, "map-thread"),
 		yamlSHA:      code.Digest([]byte(fanoutInstructions)),
 		instructions: fanoutInstructions}
 }
@@ -284,7 +285,7 @@ func TestATakeoverReRegistersEveryMapItemOnTheProductionPathPostgres(t *testing.
 	// The takeover: the old claim is released and a new claim of the same
 	// generation (the next attempt and lease epoch) owns the run.
 	r.w.exec(`UPDATE elitea_runtime.execution_claims SET released_at=clock_timestamp() WHERE claim_id=$1`, effectsClaim2)
-	var project int64
+	var project objectids.ProjectID
 	if err := r.w.pool.QueryRow(t.Context(), `SELECT resource_project_id FROM elitea_runtime.execution_jobs WHERE execution_id=$1`, effectsParent).Scan(&project); err != nil {
 		t.Fatal(err)
 	}

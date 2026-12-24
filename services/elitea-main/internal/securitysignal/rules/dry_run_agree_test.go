@@ -154,7 +154,7 @@ func TestTheMemoryStoreFollowsTheCounterStatements(t *testing.T) {
 	rec("b", t0.Add(20*time.Minute), 1, true)
 	_, c, _ := m.countGroup(ctx, groupQuery{ruleID: "r", keyDigest: "g", fireID: "f",
 		since: t0.Add(-time.Minute), now: t0.Add(30 * time.Minute), start: t0})
-	if c.members != 2 || c.projects != 2 || c.projectID != objectids.ProjectIDFromTestNumber(1) || c.serverMembers != objectids.ProjectIDFromTestNumber(1) || !c.firstSeen.Equal(t0) ||
+	if c.members != 2 || c.projects != 2 || c.projectID != objectids.ProjectIDFromTestNumber(1) || c.serverMembers != 1 || !c.firstSeen.Equal(t0) ||
 		!c.lastSeen.Equal(t0.Add(20*time.Minute)) || len(c.contributing) != 2 || c.contributing[0] != "b0920" {
 		t.Fatalf("count %+v", c)
 	}

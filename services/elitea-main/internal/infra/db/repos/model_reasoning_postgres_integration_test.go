@@ -17,7 +17,7 @@ func TestCurrentModelsRepositoryResolvesTheReasoningControl(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_2.configuration (
+INSERT INTO p_00000000000000000000000000000002.configuration (
     id, uuid, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source, created_at) VALUES
     (11, '00000000-0000-0000-0000-000000000211', 2, 'Qwen', 'p2_qwen', 'llm_model', 'llm',
@@ -36,7 +36,7 @@ INSERT INTO p_2.configuration (
 	if err != nil {
 		t.Fatal(err)
 	}
-	items, err := repository.List(ctx, 2, configurationapp.CurrentModelSectionLLM, false)
+	items, err := repository.List(ctx, g7Project(2), configurationapp.CurrentModelSectionLLM, false)
 	if err != nil {
 		t.Fatal(err)
 	}

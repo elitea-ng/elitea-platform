@@ -677,7 +677,7 @@ func TestEvalRunAgentVersionIsPerProject(t *testing.T) {
 	fixture := newEvalRunFixture(t)
 	ctx := context.Background()
 
-	version, err := fixture.repo.AgentVersion(ctx, "1", objectids.ApplicationVersionID(fixture.version))
+	version, err := fixture.repo.AgentVersion(ctx, "1", objectids.ApplicationVersionIDFromTestNumber(uint64(fixture.version)))
 	if err != nil {
 		t.Fatalf("agent version: %v", err)
 	}
@@ -687,7 +687,7 @@ func TestEvalRunAgentVersionIsPerProject(t *testing.T) {
 
 	// p_2 does not exist in this template, so the read must FAIL rather than
 	// answer p_1's row. Failing closed is the requirement.
-	if _, err := fixture.repo.AgentVersion(ctx, "2", objectids.ApplicationVersionID(fixture.version)); err == nil {
+	if _, err := fixture.repo.AgentVersion(ctx, "2", objectids.ApplicationVersionIDFromTestNumber(uint64(fixture.version))); err == nil {
 		t.Fatal("project 2 was served project 1's agent version")
 	}
 }

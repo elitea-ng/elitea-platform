@@ -22,19 +22,19 @@ import (
 func TestGrantAgainAfterThePlatformSwitchWasCycledWritesANewRow(t *testing.T) {
 	f := newMonitoringFixture(t)
 	store := newWatchStore(t, f)
-	old, changed, err := store.AppendConsent(t.Context(), 1, "granted", 7, "", time.Time{})
+	old, changed, err := store.AppendConsent(t.Context(), objectids.ProjectIDFromTestNumber(1), "granted", 7, "", time.Time{})
 	if err != nil || !changed {
 		t.Fatalf("first grant: %+v changed = %v err = %v", old, changed, err)
 	}
 	// The switch is turned on again after the grant.
 	since := time.Now()
-	renewed, changed, err := store.AppendConsent(t.Context(), 1, "granted", 7, "", since)
+	renewed, changed, err := store.AppendConsent(t.Context(), objectids.ProjectIDFromTestNumber(1), "granted", 7, "", since)
 	if err != nil || !changed || renewed.ID <= old.ID {
 		t.Fatalf("a grant the switch cycle voided was not renewed: %+v changed = %v err = %v", renewed, changed, err)
 	}
 	// A grant newer than the switch is the state the project is in: a second
 	// request changes nothing.
-	again, changed, err := store.AppendConsent(t.Context(), 1, "granted", 8, "", since)
+	again, changed, err := store.AppendConsent(t.Context(), objectids.ProjectIDFromTestNumber(1), "granted", 8, "", since)
 	if err != nil || changed || again.ID != renewed.ID {
 		t.Fatalf("a grant that counts was written twice: %+v changed = %v err = %v", again, changed, err)
 	}
@@ -61,12 +61,12 @@ func TestAgentInAFolderThatDeniesAPersonIsHiddenFromThem(t *testing.T) {
 	f.foldersDenying(8, 402)
 	// A project admin who sees both agents watches both.
 	for _, id := range []int64{401, 402} {
-		if _, _, err := store.SaveAgent(t.Context(), 1, objectids.ApplicationID(id), "live", 7, 25); err != nil {
+		if _, _, err := store.SaveAgent(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(uint64(id)), "live", 7, 25); err != nil {
 			t.Fatalf("admin 7 watches %d: %v", id, err)
 		}
 	}
 	names := func(viewer int64) []int64 {
-		list, err := store.ListWatchedFor(t.Context(), 1, viewer)
+		list, err := store.ListWatchedFor(t.Context(), objectids.ProjectIDFromTestNumber(1), viewer)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -83,14 +83,14 @@ func TestAgentInAFolderThatDeniesAPersonIsHiddenFromThem(t *testing.T) {
 		t.Fatalf("a person denied the folder of agent 402 sees %v, want only 401", got)
 	}
 	// The server's own view (the run starter) lists both.
-	if all, err := store.ListWatched(t.Context(), 1); err != nil || len(all) != 2 {
+	if all, err := store.ListWatched(t.Context(), objectids.ProjectIDFromTestNumber(1)); err != nil || len(all) != 2 {
 		t.Fatalf("the server view lists %+v err = %v", all, err)
 	}
 	// The denied person cannot watch it (and is not told it exists), nor take it off.
-	if _, _, err := store.SaveAgent(t.Context(), 1, 402, "history", 8, 25); !errors.Is(err, agentmonitoring.ErrAgentNotFound) {
+	if _, _, err := store.SaveAgent(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(402), "history", 8, 25); !errors.Is(err, agentmonitoring.ErrAgentNotFound) {
 		t.Fatalf("a person denied the agent watched it: %v", err)
 	}
-	if removed, err := store.RemoveAgent(t.Context(), 1, 402, 8); err != nil || removed {
+	if removed, err := store.RemoveAgent(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(402), 8); err != nil || removed {
 		t.Fatalf("a person denied the agent removed it: removed = %v err = %v", removed, err)
 	}
 	var mode string
@@ -98,7 +98,7 @@ func TestAgentInAFolderThatDeniesAPersonIsHiddenFromThem(t *testing.T) {
 	if mode != "live" {
 		t.Fatalf("the mode of the hidden agent changed to %q", mode)
 	}
-	if removed, err := store.RemoveAgent(t.Context(), 1, 402, 7); err != nil || !removed {
+	if removed, err := store.RemoveAgent(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(402), 7); err != nil || !removed {
 		t.Fatalf("a person who sees the agent could not remove it: removed = %v err = %v", removed, err)
 	}
 }
@@ -109,7 +109,7 @@ func TestConsentRowsAreDeletedOnlyWithTheProjectTheTransactionNames(t *testing.T
 	f := newMonitoringFixture(t)
 	store := newWatchStore(t, f)
 	for _, project := range []int64{1, 2} {
-		if _, _, err := store.AppendConsent(t.Context(), objectids.ProjectID(project), "granted", 7, "", time.Time{}); err != nil {
+		if _, _, err := store.AppendConsent(t.Context(), objectids.ProjectIDFromTestNumber(uint64(project)), "granted", 7, "", time.Time{}); err != nil {
 			t.Fatal(err)
 		}
 	}

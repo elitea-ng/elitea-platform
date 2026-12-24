@@ -70,8 +70,8 @@ func TestRunStartMarksTheWeightedHeadlineRule(t *testing.T) {
 
 	repo, _ := twoCaseRun()
 	router := runRouter(t, repo, dimensionLibrary{rows: []Dimension{aiLibraryDimension()}}, &recordingEnqueuer{})
-	response := call(t, router, http.MethodPost, "/eval_runs/prompt_lib/1",
-		`{"dataset_id":"5","application_version_id":9,"dimension_ids":["3"]}`)
+	response := call(t, router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001",
+		`{"dataset_id":"5","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["3"]}`)
 	if response.Code != http.StatusCreated {
 		t.Fatalf("start: %d %s", response.Code, response.Body.String())
 	}
@@ -221,8 +221,8 @@ func TestRunStartIsRefusedWhenTheProjectBudgetIsUsedUp(t *testing.T) {
 	queue := &recordingEnqueuer{}
 	router := runRouter(t, repo, dimensionLibrary{rows: []Dimension{aiLibraryDimension()}}, queue)
 
-	response := call(t, router, http.MethodPost, "/eval_runs/prompt_lib/1",
-		`{"dataset_id":"5","application_version_id":9,"dimension_ids":["3"]}`)
+	response := call(t, router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001",
+		`{"dataset_id":"5","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["3"]}`)
 	if response.Code != http.StatusPaymentRequired {
 		t.Fatalf("start: %d %s, want 402", response.Code, response.Body.String())
 	}
@@ -235,8 +235,8 @@ func TestRunStartIsRefusedWhenTheProjectBudgetIsUsedUp(t *testing.T) {
 
 	// With budget left, the same request starts.
 	repo.exhausted = false
-	if response := call(t, router, http.MethodPost, "/eval_runs/prompt_lib/1",
-		`{"dataset_id":"5","application_version_id":9,"dimension_ids":["3"]}`); response.Code != http.StatusCreated {
+	if response := call(t, router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001",
+		`{"dataset_id":"5","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["3"]}`); response.Code != http.StatusCreated {
 		t.Fatalf("start with budget left: %d %s", response.Code, response.Body.String())
 	}
 }

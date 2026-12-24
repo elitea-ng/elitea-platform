@@ -7,6 +7,7 @@ package repos
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 )
 
@@ -16,7 +17,7 @@ func TestTheConversationSkillSettingIsOnUntilTurnedOff(t *testing.T) {
 	if err != nil || !on {
 		t.Fatalf("a conversation that never changed it: on=%v err=%v", on, err)
 	}
-	resolved, err := f.repo.ResolveConversationSkills(f.ctx, 1, f.uuid)
+	resolved, err := f.repo.ResolveConversationSkills(f.ctx, objectids.ProjectIDFromTestNumber(1), f.uuid)
 	if err != nil || resolved.CatalogueOff {
 		t.Fatalf("resolve: %+v err=%v", resolved, err)
 	}
@@ -26,7 +27,7 @@ func TestTheConversationSkillSettingIsOnUntilTurnedOff(t *testing.T) {
 	if on, _ := f.repo.ModelSkills(f.ctx, pinProject, f.conversation); on {
 		t.Fatal("still on after turning off")
 	}
-	if resolved, err := f.repo.ResolveConversationSkills(f.ctx, 1, f.uuid); err != nil || !resolved.CatalogueOff {
+	if resolved, err := f.repo.ResolveConversationSkills(f.ctx, objectids.ProjectIDFromTestNumber(1), f.uuid); err != nil || !resolved.CatalogueOff {
 		t.Fatalf("a turn of the conversation: %+v err=%v", resolved, err)
 	}
 	var updatedBy int64
@@ -73,7 +74,7 @@ INSERT INTO p_1.folder_access_overrides (id, folder_id, user_id, access_level) V
 	repo := NewProjectSkillsRepo(pool)
 	names := func(person int64) map[string]bool {
 		t.Helper()
-		listed, err := repo.ListActorVisibleProjectSkills(ctx, 1, person, 64)
+		listed, err := repo.ListActorVisibleProjectSkills(ctx, objectids.ProjectIDFromTestNumber(1), person, 64)
 		if err != nil {
 			t.Fatalf("list for %d: %v", person, err)
 		}

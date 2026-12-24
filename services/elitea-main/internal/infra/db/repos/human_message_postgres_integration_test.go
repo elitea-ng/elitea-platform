@@ -8,6 +8,7 @@ package repos
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -42,7 +43,7 @@ SELECT id FROM participant`, conversationID).Scan(&sender); err != nil {
 	}
 
 	message := agentexecutionapp.HumanMessage{
-		ProjectID: 1, AuthorUserID: 42, ConversationUUID: conversationUUID,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), AuthorUserID: 42, ConversationUUID: conversationUUID,
 		QuestionID:     "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 		QuestionItemID: "31df012a-300d-4722-9be2-521d987c63a8",
 		UserInput:      "@Aksana can you see this?",
@@ -133,7 +134,7 @@ SELECT $1, participant.id, '{}'::jsonb, now() AT TIME ZONE 'UTC' FROM participan
 	secondUUID := conversation("second")
 
 	message := agentexecutionapp.HumanMessage{
-		ProjectID: 1, AuthorUserID: 42, ConversationUUID: firstUUID,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), AuthorUserID: 42, ConversationUUID: firstUUID,
 		QuestionID:     "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 		QuestionItemID: "31df012a-300d-4722-9be2-521d987c63a8",
 		UserInput:      "hello people",

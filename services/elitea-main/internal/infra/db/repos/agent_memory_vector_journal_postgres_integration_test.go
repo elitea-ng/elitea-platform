@@ -66,7 +66,7 @@ VALUES ($1, $2, $3, $4, 'agent') RETURNING id`, application, kind, content, stat
 	var mine []int64
 	for _, job := range jobs {
 		if job.ApplicationID.Int64() == application {
-			require.Equal(t, objectids.ProjectID(project), job.ProjectID)
+			require.Equal(t, objectids.ProjectIDFromTestNumber(uint64(project)), job.ProjectID)
 			require.Equal(t, int64(1), job.Generation)
 			require.Equal(t, 1, job.Attempts)
 			mine = append(mine, job.EntryID)
@@ -82,11 +82,11 @@ VALUES ($1, $2, $3, $4, 'agent') RETURNING id`, application, kind, content, stat
 	}
 
 	// The entry as the index must hold it.
-	entries, err := journal.Entries(ctx, objectids.ProjectID(project), []int64{active, pending})
+	entries, err := journal.Entries(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), []int64{active, pending})
 	require.NoError(t, err)
 	require.Len(t, entries, 1)
 	require.Equal(t, "deploys run on friday", entries[active].Content)
-	require.Equal(t, objectids.ApplicationID(application), entries[active].ApplicationID)
+	require.Equal(t, objectids.ApplicationIDFromTestNumber(uint64(application)), entries[active].ApplicationID)
 
 	// An edit while the row is worked reopens it at a higher generation, and
 	// closing at the generation that was read leaves it open.
@@ -122,7 +122,7 @@ SELECT last_error, next_attempt_at <= now() FROM centry.agent_memory_vector_jour
 	_, err = pool.Exec(ctx, `UPDATE p_1.agent_memory_entries SET status = 'archived' WHERE id = $1`, active)
 	require.NoError(t, err)
 	require.Equal(t, int64(3), generation(active))
-	entries, err = journal.Entries(ctx, objectids.ProjectID(project), []int64{active})
+	entries, err = journal.Entries(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), []int64{active})
 	require.NoError(t, err)
 	require.Empty(t, entries, "an archived entry must not be embedded")
 	_, err = pool.Exec(ctx, `DELETE FROM p_1.agent_memory_entries WHERE id = $1`, active)
@@ -137,7 +137,7 @@ SELECT last_error, next_attempt_at <= now() FROM centry.agent_memory_vector_jour
 	// The insert wrote generation 1 and the delete reopened it.
 	require.Equal(t, int64(2), generation(first))
 	require.Equal(t, int64(2), generation(second))
-	entries, err = journal.Entries(ctx, objectids.ProjectID(project), []int64{first, second})
+	entries, err = journal.Entries(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), []int64{first, second})
 	require.NoError(t, err)
 	require.Empty(t, entries, "a deleted entry is no entry")
 }
@@ -173,17 +173,17 @@ VALUES ($1, 'fact', 'one', 'active', 'agent') RETURNING id`, application).Scan(&
 	_, err = pool.Exec(ctx, `DELETE FROM centry.agent_memory_vector_journal WHERE entry_id = $1`, id)
 	require.NoError(t, err)
 
-	changed, err := journal.NoteModel(ctx, objectids.ProjectID(project), "model-a")
+	changed, err := journal.NoteModel(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), "model-a")
 	require.NoError(t, err)
 	require.False(t, changed, "the first record is not a change")
-	changed, err = journal.NoteModel(ctx, objectids.ProjectID(project), "model-a")
+	changed, err = journal.NoteModel(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), "model-a")
 	require.NoError(t, err)
 	require.False(t, changed)
-	changed, err = journal.NoteModel(ctx, objectids.ProjectID(project), "model-b")
+	changed, err = journal.NoteModel(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), "model-b")
 	require.NoError(t, err)
 	require.True(t, changed)
 
-	require.NoError(t, journal.Requeue(ctx, objectids.ProjectID(project)))
+	require.NoError(t, journal.Requeue(ctx, objectids.ProjectIDFromTestNumber(uint64(project))))
 	var generation int64
 	require.NoError(t, pool.QueryRow(ctx,
 		`SELECT generation FROM centry.agent_memory_vector_journal WHERE project_id = $1 AND entry_id = $2`,

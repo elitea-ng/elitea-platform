@@ -32,7 +32,7 @@ func TestLegalHoldsMatchByNumberByGUIDAndByBoth(t *testing.T) {
 	// the run is not changed, so it is found by the number).
 	var holdID int64
 	require.NoError(t, pool.QueryRow(ctx, `
-INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, reason, created_by) VALUES ('agent', 3, 32, 'old hold', 1) RETURNING id`).Scan(&holdID))
+INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, reason, created_by) VALUES ('agent', '00000000-0000-0000-0000-000000000003', 32, 'old hold', 1) RETURNING id`).Scan(&holdID))
 	require.True(t, held("exec-hold-a"), "an old hold holds old evidence")
 	require.False(t, held("exec-hold-b"), "another agent of the project is not held")
 	project, agent := uuid.New(), uuid.New()
@@ -57,16 +57,16 @@ INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, reason, cre
 	require.False(t, byGUID, "another GUID is not held")
 
 	// The workforce readers: the project and its agents by either form.
-	projectHeld, agents, err := legalHolds(ctx, pool, 3)
+	projectHeld, agents, err := legalHolds(ctx, pool, g7Project(3))
 	require.NoError(t, err)
 	require.False(t, projectHeld)
 	require.Empty(t, agents)
-	_, err = pool.Exec(ctx, `INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_guid, reason, created_by) VALUES ('agent', 3, $1, 'agent by guid', 1)`, agent)
+	_, err = pool.Exec(ctx, `INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_guid, reason, created_by) VALUES ('agent', '00000000-0000-0000-0000-000000000003', $1, 'agent by guid', 1)`, agent)
 	require.NoError(t, err)
-	_, agents, err = legalHolds(ctx, pool, 3)
+	_, agents, err = legalHolds(ctx, pool, g7Project(3))
 	require.NoError(t, err)
 	require.True(t, agents[agent.String()])
-	isHeld, err := legalHold(ctx, pool, 3, 32)
+	isHeld, err := legalHold(ctx, pool, g7Project(3), g7App(32))
 	require.NoError(t, err)
 	require.False(t, isHeld, "a GUID hold does not name agent number 32")
 }

@@ -24,38 +24,38 @@ func TestCurrentToolkitTypesRepositoryPostgresParity(t *testing.T) {
 
 	tests := []struct {
 		name              string
-		projectID         int32
+		projectID         objectids.ProjectID
 		filterMCP         bool
 		filterApplication bool
 		want              []string
 	}{
 		{
 			name:      "default excludes MCP and application",
-			projectID: 1,
+			projectID: g7Project(1),
 			want:      []string{"github"},
 		},
 		{
 			name:      "MCP filter remains independent",
-			projectID: 1,
+			projectID: g7Project(1),
 			filterMCP: true,
 			want:      []string{"mcp", "mcp_flag"},
 		},
 		{
 			name:              "application filter remains independent",
-			projectID:         1,
+			projectID:         g7Project(1),
 			filterApplication: true,
 			want:              []string{"app_flag", "application"},
 		},
 		{
 			name:              "both filters require both classifications",
-			projectID:         1,
+			projectID:         g7Project(1),
 			filterMCP:         true,
 			filterApplication: true,
 			want:              []string{"application", "both_flag", "mcp"},
 		},
 		{
 			name:      "tenant project remains isolated",
-			projectID: 2,
+			projectID: g7Project(2),
 			want:      []string{"private_type"},
 		},
 	}
@@ -64,7 +64,7 @@ func TestCurrentToolkitTypesRepositoryPostgresParity(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			rows, err := repository.ListCurrentToolkitTypes(
 				ctx,
-				objectids.ProjectID(test.projectID),
+				test.projectID,
 				test.filterMCP,
 				test.filterApplication,
 			)
@@ -84,7 +84,7 @@ func prepareCurrentToolkitTypesProjects(t *testing.T, pool *pgxpool.Pool) {
 	defer cancel()
 
 	if _, err := pool.Exec(ctx, `
-CREATE TABLE p_1.elitea_tools (
+CREATE TABLE p_00000000000000000000000000000001.elitea_tools (
     id SERIAL PRIMARY KEY,
     created_at TIMESTAMP NOT NULL DEFAULT now(),
     updated_at TIMESTAMP,
@@ -97,7 +97,7 @@ CREATE TABLE p_1.elitea_tools (
     shared_id INTEGER,
     meta JSONB NOT NULL
 );
-INSERT INTO p_1.elitea_tools (type, settings, author_id, meta, created_at) VALUES
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (type, settings, author_id, meta, created_at) VALUES
     ('github', '{}'::jsonb, 1, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
     ('mcp', '{}'::jsonb, 1, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
     ('mcp_flag', '{}'::jsonb, 1, '{"mcp":true}'::jsonb, now() AT TIME ZONE 'UTC'),
@@ -109,8 +109,8 @@ INSERT INTO p_1.elitea_tools (type, settings, author_id, meta, created_at) VALUE
 
 INSERT INTO centry.project (id, create_success, suspended)
 VALUES (2, TRUE, FALSE);
-CREATE SCHEMA p_2;
-CREATE TABLE p_2.elitea_tools (
+CREATE SCHEMA p_00000000000000000000000000000002;
+CREATE TABLE p_00000000000000000000000000000002.elitea_tools (
     id SERIAL PRIMARY KEY,
     created_at TIMESTAMP NOT NULL DEFAULT now(),
     updated_at TIMESTAMP,
@@ -123,7 +123,7 @@ CREATE TABLE p_2.elitea_tools (
     shared_id INTEGER,
     meta JSONB NOT NULL
 );
-INSERT INTO p_2.elitea_tools (type, settings, author_id, meta, created_at)
+INSERT INTO p_00000000000000000000000000000002.elitea_tools (type, settings, author_id, meta, created_at)
 VALUES ('private_type', '{}'::jsonb, 2, '{}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatalf("prepare current toolkit types projects: %v", err)
 	}

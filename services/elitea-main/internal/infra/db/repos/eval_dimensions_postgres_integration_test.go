@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 )
 
@@ -202,7 +203,7 @@ func TestEvalDimensionUpdateIsReadBackAndDoesNotChangeScope(t *testing.T) {
 	if rows[0].Tier != evaluation.TierAgentAdhoc {
 		t.Fatalf("an update without a tier changed the tier to %q; an absent tier keeps the stored scope", rows[0].Tier)
 	}
-	if rows[0].ApplicationID == nil || *rows[0].ApplicationID != 77 {
+	if rows[0].ApplicationID == nil || *rows[0].ApplicationID != objectids.ApplicationIDFromTestNumber(77) {
 		t.Fatalf("the update dropped the agent scope: %v", rows[0].ApplicationID)
 	}
 

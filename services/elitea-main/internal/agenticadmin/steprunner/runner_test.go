@@ -663,7 +663,7 @@ func TestTheStepsRowIsBuiltFromTheAnnotationSlot(t *testing.T) {
 	_, err := r.runner.Run(r.ctx(), mcpPerson(), readStep("read_users"),
 		func(ctx context.Context, _ steprunner.Facts) (steprunner.Outcome, error) {
 			audit.RecordAdministration(ctx, audit.Administration{ActingRoles: []string{"user_admin"}})
-			audit.Annotate(ctx, audit.Annotation{ProjectID: audit.ID(objectids.ProjectIDFromTestNumber(12))})
+			audit.Annotate(ctx, audit.Annotation{ProjectID: new(objectids.ProjectIDFromTestNumber(12))})
 			return steprunner.Outcome{Count: 1}, nil
 		})
 	if err != nil {
@@ -685,7 +685,7 @@ func TestAFunctionsAnnotationCannotRewriteWhatTheRowIs(t *testing.T) {
 		func(ctx context.Context, _ steprunner.Facts) (steprunner.Outcome, error) {
 			audit.Annotate(ctx, audit.Annotation{
 				EventType: "config", Action: "Something else", EntityType: "project", EntityID: audit.ID(int64(99)),
-				EntityName: "another", ProjectID: audit.ID(objectids.ProjectIDFromTestNumber(12)), Actor: "scim:other", ActorCredentialKind: "scim",
+				EntityName: "another", ProjectID: new(objectids.ProjectIDFromTestNumber(12)), Actor: "scim:other", ActorCredentialKind: "scim",
 			})
 			return steprunner.Outcome{Count: 2}, nil
 		})

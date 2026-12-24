@@ -194,7 +194,7 @@ func TestIndexStopEndsTheRegistryRow(t *testing.T) {
 			if err := registry.ApplyRegistryTerminal(ctx, terminal); err != nil {
 				t.Fatalf("late terminal effect: %v", err)
 			}
-			if _, err := registry.ApplyResult(ctx, 1, indexregistryapp.Result{
+			if _, err := registry.ApplyResult(ctx, g7Project(1), indexregistryapp.Result{
 				ExecutionID: run.executionID, Generation: run.outcome.Generation,
 				OccurredAt: time.Now().UTC(), Summary: registrySummary(8, "m"),
 			}); err != nil {
@@ -234,7 +234,7 @@ func TestIndexStopEndsTheRegistryRow(t *testing.T) {
 		setJobState(t, pool, run.executionID, "SUCCEEDED")
 		stop(run.executionID, run.name)
 		assertListedState(t, registry, run.name, indexregistryapp.StateInProgress)
-		if _, err := registry.ApplyResult(ctx, 1, indexregistryapp.Result{
+		if _, err := registry.ApplyResult(ctx, g7Project(1), indexregistryapp.Result{
 			ExecutionID: run.executionID, Generation: run.outcome.Generation,
 			OccurredAt: time.Now().UTC(), Summary: registrySummary(8, "m"),
 		}); err != nil {

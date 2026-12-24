@@ -55,7 +55,7 @@ VALUES ($1::uuid, 11, 7, $2)`, grantTestBinding, make([]byte, 32))
 func proposedTestGrant(t *testing.T, id, target string) credentialgrant.CredentialUseGrant {
 	t.Helper()
 	g, err := credentialgrant.NewGrant(id, credentialgrant.Proposal{
-		TenantProjectID: 7, AgentBindingID: grantTestBinding, ToolkitID: 11,
+		TenantProjectID: objectids.ProjectIDFromTestNumber(7), AgentBindingID: grantTestBinding, ToolkitID: objectids.ToolkitIDFromTestNumber(11),
 		CredentialReferenceID: grantTestCredential, TargetBindingID: target,
 		Capabilities:    []credentialgrant.Capability{credentialgrant.CapUse},
 		OperationScopes: []string{"jira.issue.read"},
@@ -87,7 +87,7 @@ UPDATE elitea_identity.credential_use_grants SET approved_by = proposed_by, stat
 	require.Equal(t, credentialGrantApproverCheck, pgErr.ConstraintName)
 
 	// A transition whose apply skipped the domain check maps to the typed error.
-	_, err = store.TransitionGrant(ctx, 7, created.ID, func(current credentialgrant.CredentialUseGrant) (credentialgrant.CredentialUseGrant, error) {
+	_, err = store.TransitionGrant(ctx, objectids.ProjectIDFromTestNumber(7), created.ID, func(current credentialgrant.CredentialUseGrant) (credentialgrant.CredentialUseGrant, error) {
 		next := current
 		next.State, next.ApprovedBy, next.Epoch = credentialgrant.GrantActive, current.ProposedBy, current.Epoch+1
 		return next, nil
@@ -115,16 +115,16 @@ func TestCredentialGrantKeyTargetAndLifecycle(t *testing.T) {
 	require.ErrorIs(t, err, credentialgrant.ErrDuplicateGrant)
 
 	// Another tenant cannot reach the row.
-	_, err = store.TransitionGrant(ctx, 8, created.ID, grantTransitionBy(credentialgrant.ActionApprove, "200"))
+	_, err = store.TransitionGrant(ctx, objectids.ProjectIDFromTestNumber(8), created.ID, grantTransitionBy(credentialgrant.ActionApprove, "200"))
 	require.ErrorIs(t, err, credentialgrant.ErrGrantNotFound)
 
-	active, err := store.TransitionGrant(ctx, 7, created.ID, grantTransitionBy(credentialgrant.ActionApprove, "200"))
+	active, err := store.TransitionGrant(ctx, objectids.ProjectIDFromTestNumber(7), created.ID, grantTransitionBy(credentialgrant.ActionApprove, "200"))
 	require.NoError(t, err)
 	require.Equal(t, credentialgrant.GrantActive, active.State)
 	require.EqualValues(t, 1, active.Epoch)
 
 	key := credentialgrant.GrantKey{
-		TenantProjectID: 7, AgentBindingID: grantTestBinding, ToolkitID: 11,
+		TenantProjectID: objectids.ProjectIDFromTestNumber(7), AgentBindingID: grantTestBinding, ToolkitID: objectids.ToolkitIDFromTestNumber(11),
 		CredentialReferenceID: grantTestCredential, TargetBindingID: grantTestTargetA,
 	}
 	read, err := store.GrantForKey(ctx, key)
@@ -134,25 +134,25 @@ func TestCredentialGrantKeyTargetAndLifecycle(t *testing.T) {
 	_, err = store.GrantForKey(ctx, key)
 	require.ErrorIs(t, err, credentialgrant.ErrGrantNotFound)
 
-	ref, err := store.CredentialReference(ctx, 7, grantTestCredential)
+	ref, err := store.CredentialReference(ctx, objectids.ProjectIDFromTestNumber(7), grantTestCredential)
 	require.NoError(t, err)
 	require.Equal(t, grantTestTargetA, ref.TargetBindingID)
-	_, err = store.CredentialReference(ctx, 8, grantTestCredential)
+	_, err = store.CredentialReference(ctx, objectids.ProjectIDFromTestNumber(8), grantTestCredential)
 	require.ErrorIs(t, err, credentialgrant.ErrReferenceNotFound)
-	toolkit, err := store.AgentToolkitBinding(ctx, grantTestBinding, 11)
+	toolkit, err := store.AgentToolkitBinding(ctx, grantTestBinding, objectids.ToolkitIDFromTestNumber(11))
 	require.NoError(t, err)
 	require.EqualValues(t, 7, toolkit.TenantProjectID)
-	_, err = store.AgentToolkitBinding(ctx, grantTestBinding, 12)
+	_, err = store.AgentToolkitBinding(ctx, grantTestBinding, objectids.ToolkitIDFromTestNumber(12))
 	require.ErrorIs(t, err, credentialgrant.ErrToolkitNotBound)
 
-	revoked, err := store.TransitionGrant(ctx, 7, created.ID, grantTransitionBy(credentialgrant.ActionRevoke, "100"))
+	revoked, err := store.TransitionGrant(ctx, objectids.ProjectIDFromTestNumber(7), created.ID, grantTransitionBy(credentialgrant.ActionRevoke, "100"))
 	require.NoError(t, err)
 	require.Equal(t, credentialgrant.GrantRevoked, revoked.State)
 	// A revoked grant frees the key for a new proposal.
 	_, err = store.CreateGrant(ctx, proposedTestGrant(t, "0192f5e2-7c3a-7b1e-8a9d-000000001184", grantTestTargetA))
 	require.NoError(t, err)
 
-	rows, err := store.ListGrants(ctx, credentialgrant.ListFilter{TenantProjectID: 7, State: credentialgrant.GrantRevoked})
+	rows, err := store.ListGrants(ctx, credentialgrant.ListFilter{TenantProjectID: objectids.ProjectIDFromTestNumber(7), State: credentialgrant.GrantRevoked})
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
 
@@ -207,7 +207,7 @@ INSERT INTO p_7.applications (id) VALUES (3) ON CONFLICT DO NOTHING`)
 		{"project without a tenant schema", 41, 8, 3, false},
 		{"no user", 0, 7, 3, false},
 	} {
-		ok, err := access.AgentAccessible(t.Context(), tc.user, objectids.ProjectID(tc.project), objectids.ApplicationID(tc.app))
+		ok, err := access.AgentAccessible(t.Context(), tc.user, objectids.ProjectIDFromTestNumber(uint64(tc.project)), objectids.ApplicationIDFromTestNumber(uint64(tc.app)))
 		require.NoError(t, err, tc.name)
 		require.Equal(t, tc.want, ok, tc.name)
 	}

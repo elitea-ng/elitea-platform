@@ -34,19 +34,19 @@ func TestCurrentIndexScheduleCatalogPostgresKeysetAndDeleteWins(t *testing.T) {
 		t.Fatalf("last project page=%v error=%v", lastProjects, err)
 	}
 
-	firstToolkits, err := catalog.ListToolkitSchedulePage(ctx, 1, 0, 1)
-	if err != nil || len(firstToolkits) != 1 || firstToolkits[0].ToolkitID != 1 ||
+	firstToolkits, err := catalog.ListToolkitSchedulePage(ctx, g7Project(1), 0, 1)
+	if err != nil || len(firstToolkits) != 1 || firstToolkits[0].ToolkitID != g7Toolkit(1) ||
 		len(firstToolkits[0].Candidates) != 2 {
 		t.Fatalf("first toolkit page=%+v error=%v", firstToolkits, err)
 	}
-	secondToolkits, err := catalog.ListToolkitSchedulePage(ctx, 1, 1, 1)
-	if err != nil || len(secondToolkits) != 1 || secondToolkits[0].ToolkitID != 3 ||
+	secondToolkits, err := catalog.ListToolkitSchedulePage(ctx, g7Project(1), 1, 1)
+	if err != nil || len(secondToolkits) != 1 || secondToolkits[0].ToolkitID != g7Toolkit(3) ||
 		len(secondToolkits[0].Candidates) != 1 {
 		t.Fatalf("second toolkit page=%+v error=%v", secondToolkits, err)
 	}
-	projectTwo, err := catalog.ListToolkitSchedulePage(ctx, 2, 0, 2)
+	projectTwo, err := catalog.ListToolkitSchedulePage(ctx, g7Project(2), 0, 2)
 	if err != nil || len(projectTwo) != 1 ||
-		projectTwo[0].Candidates[0].ProjectID != 2 {
+		projectTwo[0].Candidates[0].ProjectID != g7Project(2) {
 		t.Fatalf("project-two page=%+v error=%v", projectTwo, err)
 	}
 
@@ -56,14 +56,14 @@ func TestCurrentIndexScheduleCatalogPostgresKeysetAndDeleteWins(t *testing.T) {
 	if err != nil || !updated {
 		t.Fatalf("MarkLastRun() updated=%v error=%v", updated, err)
 	}
-	stored := readRunnerSchedule(t, pool, "p_1", 1, candidate.IndexMetaID, "-1")
+	stored := readRunnerSchedule(t, pool, "p_00000000000000000000000000000001", 1, candidate.IndexMetaID, "-1")
 	if stored.LastRun != "2026-07-28T03:00:00.123456+00:00" {
 		t.Fatalf("last_run=%q", stored.LastRun)
 	}
 	rawStored := readRunnerScheduleObject(
 		t,
 		pool,
-		"p_1",
+		"p_00000000000000000000000000000001",
 		1,
 		candidate.IndexMetaID,
 		"-1",
@@ -80,7 +80,7 @@ func TestCurrentIndexScheduleCatalogPostgresKeysetAndDeleteWins(t *testing.T) {
 
 	edited := secondToolkits[0].Candidates[0]
 	if _, err := pool.Exec(ctx, `
-UPDATE p_1.elitea_tools
+UPDATE p_00000000000000000000000000000001.elitea_tools
 SET meta = jsonb_set(
     meta,
     '{indexes_meta,wiki,schedules,-1,cron}',
@@ -93,12 +93,12 @@ WHERE id = 3`); err != nil {
 	if err != nil || updated {
 		t.Fatalf("edited MarkLastRun() updated=%v error=%v", updated, err)
 	}
-	liveEdited := readRunnerSchedule(t, pool, "p_1", 3, "wiki", "-1")
+	liveEdited := readRunnerSchedule(t, pool, "p_00000000000000000000000000000001", 3, "wiki", "-1")
 	if liveEdited.Cron != "15 5 * * *" {
 		t.Fatalf("last_run CAS overwrote a live edit: %+v", liveEdited)
 	}
 
-	deleteRunnerSchedule(t, pool, "p_1", 1, candidate.IndexMetaID, "12")
+	deleteRunnerSchedule(t, pool, "p_00000000000000000000000000000001", 1, candidate.IndexMetaID, "12")
 	refreshed := firstToolkits[0].Candidates[1]
 	updated, err = catalog.MarkLastRun(ctx, refreshed, markedAt)
 	if err != nil || updated {
@@ -114,7 +114,7 @@ func prepareCurrentIndexScheduleRunnerFixtures(
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
-UPDATE p_1.elitea_tools
+UPDATE p_00000000000000000000000000000001.elitea_tools
 SET settings = '{"pgvector_configuration":{"private":false}}'::jsonb,
     meta = '{
       "indexes_meta": {
@@ -137,7 +137,7 @@ SET settings = '{"pgvector_configuration":{"private":false}}'::jsonb,
     }'::jsonb
 WHERE id = 1;
 
-INSERT INTO p_1.elitea_tools (
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (
     id, type, name, settings, author_id, meta
 , created_at) VALUES
     (2, 'github', 'without-indexes', '{}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
@@ -155,7 +155,7 @@ INSERT INTO p_1.elitea_tools (
       }
     }'::jsonb, now() AT TIME ZONE 'UTC');
 
-UPDATE p_2.elitea_tools
+UPDATE p_00000000000000000000000000000002.elitea_tools
 SET settings = '{"pgvector_configuration":{"private":true}}'::jsonb,
     meta = '{
       "indexes_meta": {

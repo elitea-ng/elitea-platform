@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // The chat-side SQL of a runtime_plane evaluation case (tenant schema p_1)
@@ -29,7 +31,7 @@ func TestEvalRuntimeStorePreparesAConversationTheTurnResolverCanUse(t *testing.T
 	store, _ := newCaseStore(t)
 	ctx := context.Background()
 
-	conversation, participant, err := store.PrepareConversation(ctx, 1, 7, 4001, 4002, "Evaluation run 3, case 21")
+	conversation, participant, err := store.PrepareConversation(ctx, objectids.ProjectIDFromTestNumber(1), 7, objectids.ApplicationIDFromTestNumber(4001), objectids.ApplicationVersionIDFromTestNumber(4002), "Evaluation run 3, case 21")
 	require.NoError(t, err)
 	require.NotEmpty(t, conversation)
 	require.NotZero(t, participant)
@@ -57,12 +59,12 @@ WHERE c.uuid = $1::uuid AND p.entity_name = 'user' AND p.entity_meta ->> 'id' = 
 	require.Equal(t, 1, users)
 
 	// A second case of the same agent reuses the participant.
-	_, again, err := store.PrepareConversation(ctx, 1, 7, 4001, 4002, "Evaluation run 3, case 22")
+	_, again, err := store.PrepareConversation(ctx, objectids.ProjectIDFromTestNumber(1), 7, objectids.ApplicationIDFromTestNumber(4001), objectids.ApplicationVersionIDFromTestNumber(4002), "Evaluation run 3, case 22")
 	require.NoError(t, err)
 	require.Equal(t, participant, again)
 
 	// A refused start leaves nothing behind.
-	store.DiscardConversation(ctx, 1, conversation)
+	store.DiscardConversation(ctx, objectids.ProjectIDFromTestNumber(1), conversation)
 	var left int
 	require.NoError(t, store.pool.QueryRow(ctx,
 		`SELECT count(*) FROM p_1.chat_conversations WHERE uuid = $1::uuid`, conversation).Scan(&left))
@@ -72,7 +74,7 @@ WHERE c.uuid = $1::uuid AND p.entity_name = 'user' AND p.entity_meta ->> 'id' = 
 func TestEvalRuntimeStoreReadsTheProjectedTurn(t *testing.T) {
 	store, exec := newCaseStore(t)
 	ctx := context.Background()
-	conversation, participant, err := store.PrepareConversation(ctx, 1, 7, 4001, 4002, "case")
+	conversation, participant, err := store.PrepareConversation(ctx, objectids.ProjectIDFromTestNumber(1), 7, objectids.ApplicationIDFromTestNumber(4001), objectids.ApplicationVersionIDFromTestNumber(4002), "case")
 	require.NoError(t, err)
 
 	group := func(uuid, meta string, streaming bool, chunks ...string) {
@@ -104,29 +106,29 @@ VALUES (gen_random_uuid(), 'text_message', $1, '{}'::jsonb, $2, now() AT TIME ZO
 	group(failed, `{"is_error": true, "error": "model refused"}`, false)
 	group(hitl, `{"hitl_interrupt": {"id": "x"}}`, false)
 
-	turn, err := store.ReadTurn(ctx, 1, streaming)
+	turn, err := store.ReadTurn(ctx, objectids.ProjectIDFromTestNumber(1), streaming)
 	require.NoError(t, err)
 	require.False(t, turn.Settled, "a streaming group is not settled")
 
-	turn, err = store.ReadTurn(ctx, 1, done)
+	turn, err = store.ReadTurn(ctx, objectids.ProjectIDFromTestNumber(1), done)
 	require.NoError(t, err)
 	require.True(t, turn.Settled)
 	require.Equal(t, "Go is a language", turn.Text, "the text items, in order")
 	require.False(t, turn.Failed)
 	require.Empty(t, turn.Paused)
 
-	turn, err = store.ReadTurn(ctx, 1, failed)
+	turn, err = store.ReadTurn(ctx, objectids.ProjectIDFromTestNumber(1), failed)
 	require.NoError(t, err)
 	require.True(t, turn.Failed)
 	require.Equal(t, "model refused", turn.Failure)
 
-	turn, err = store.ReadTurn(ctx, 1, hitl)
+	turn, err = store.ReadTurn(ctx, objectids.ProjectIDFromTestNumber(1), hitl)
 	require.NoError(t, err)
 	require.Equal(t, "human approval", turn.Paused)
 
 	// A removed turn (a cancel deletes an empty response group) is settled with
 	// a reason, not a row to poll for ever.
-	turn, err = store.ReadTurn(ctx, 1, gone)
+	turn, err = store.ReadTurn(ctx, objectids.ProjectIDFromTestNumber(1), gone)
 	require.NoError(t, err)
 	require.True(t, turn.Settled)
 	require.True(t, turn.Failed)
@@ -147,11 +149,11 @@ VALUES ('exec-steps', %d, gen_random_uuid(), 1, 1, '%s', 'user:7', now(), now(),
 INSERT INTO elitea_runtime.run_steps (run_id, seq, step_id, generation, project_id, kind, actor, started_at, ended_at, prev_hash, hash)
 VALUES ('exec-other', 1, gen_random_uuid(), 1, 1, 'model_call', 'user:7', now(), now(), %s, %s)`, hash, hash))
 
-	count, err := store.StepCount(ctx, 1, "exec-steps")
+	count, err := store.StepCount(ctx, objectids.ProjectIDFromTestNumber(1), "exec-steps")
 	require.NoError(t, err)
 	require.Equal(t, 4, count, "model, tool, retrieval and delegation steps; not approval, output, error or cap")
 
-	none, err := store.StepCount(ctx, 1, "exec-missing")
+	none, err := store.StepCount(ctx, objectids.ProjectIDFromTestNumber(1), "exec-missing")
 	require.NoError(t, err)
 	require.Zero(t, none)
 }
@@ -162,13 +164,13 @@ func TestEvalRuntimeStoreStepsSettledOnceTheSettlementIsPrepared(t *testing.T) {
 	exec(`INSERT INTO elitea_runtime.run_step_heads (run_id, project_id) VALUES ('exec-open', 1)`)
 	exec(`INSERT INTO elitea_runtime.run_step_heads (run_id, project_id, anchor_requested_at) VALUES ('exec-done', 1, now())`)
 
-	open, err := store.StepsSettled(ctx, 1, "exec-open")
+	open, err := store.StepsSettled(ctx, objectids.ProjectIDFromTestNumber(1), "exec-open")
 	require.NoError(t, err)
 	require.False(t, open)
-	done, err := store.StepsSettled(ctx, 1, "exec-done")
+	done, err := store.StepsSettled(ctx, objectids.ProjectIDFromTestNumber(1), "exec-done")
 	require.NoError(t, err)
 	require.True(t, done)
-	none, err := store.StepsSettled(ctx, 1, "exec-none")
+	none, err := store.StepsSettled(ctx, objectids.ProjectIDFromTestNumber(1), "exec-none")
 	require.NoError(t, err)
 	require.False(t, none, "a run with no step record is not settled")
 }

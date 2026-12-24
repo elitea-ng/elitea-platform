@@ -3,6 +3,7 @@ package repos
 import (
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 )
 
@@ -26,12 +27,12 @@ SELECT (SELECT max(id) FROM p_1.monitoring_runs), 1, gen_random_uuid(), gen_rand
 FROM (VALUES ($1::uuid, 80.0, 'about the old answer'), (gen_random_uuid(), 70.0, 'about another turn')) AS r(uuid, score, text)`, regenCanvasResponse); err != nil {
 		t.Fatal(err)
 	}
-	startRepo, err := NewCurrentAgentStartRepository(pool, 1)
+	startRepo, err := NewCurrentAgentStartRepository(pool, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
 	target, err := startRepo.ResolveCurrentRegeneration(ctx, agentexecutionapp.CurrentRegenerationResolveRequest{
-		ProjectID: 1, ActorUserID: 11, ResponseMessageID: regenCanvasResponse,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ResponseMessageID: regenCanvasResponse,
 	})
 	if err != nil {
 		t.Fatal(err)

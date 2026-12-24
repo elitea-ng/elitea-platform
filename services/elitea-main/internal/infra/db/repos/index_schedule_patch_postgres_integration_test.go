@@ -26,7 +26,7 @@ func TestCurrentIndexSchedulePatchRepositoryPostgresTenantAndConcurrentParity(t 
 	privateCredential := true
 	mutations := []indexscheduleapp.Mutation{
 		{
-			ProjectID: 1, ActorUserID: 11, ToolkitID: 1, IndexMetaID: "docs",
+			ProjectID: g7Project(1), ActorUserID: 11, ToolkitID: g7Toolkit(1), IndexMetaID: "docs",
 			RequestedUserID: -1,
 			Schedule: indexscheduleapp.Schedule{
 				Cron: "0 3 * * *", Enabled: true, CreatedBy: 11, Timezone: "UTC",
@@ -37,7 +37,7 @@ func TestCurrentIndexSchedulePatchRepositoryPostgresTenantAndConcurrentParity(t 
 			},
 		},
 		{
-			ProjectID: 1, ActorUserID: 11, ToolkitID: 1, IndexMetaID: "wiki",
+			ProjectID: g7Project(1), ActorUserID: 11, ToolkitID: g7Toolkit(1), IndexMetaID: "wiki",
 			RequestedUserID: -1,
 			Schedule: indexscheduleapp.Schedule{
 				Cron: "0 4 * * *", Enabled: false, CreatedBy: 11, Timezone: "Europe/Kyiv",
@@ -70,7 +70,7 @@ func TestCurrentIndexSchedulePatchRepositoryPostgresTenantAndConcurrentParity(t 
 		}
 	}
 
-	projectOne := readCurrentScheduleMeta(t, pool, "p_1")
+	projectOne := readCurrentScheduleMeta(t, pool, "p_00000000000000000000000000000001")
 	if projectOne["root"] != "project-one" {
 		t.Fatalf("project-one unrelated metadata=%#v", projectOne)
 	}
@@ -87,7 +87,7 @@ func TestCurrentIndexSchedulePatchRepositoryPostgresTenantAndConcurrentParity(t 
 	}
 
 	projectTwoResult, err := repository.Patch(ctx, indexscheduleapp.Mutation{
-		ProjectID: 2, ActorUserID: 12, ToolkitID: 1, IndexMetaID: "docs",
+		ProjectID: g7Project(2), ActorUserID: 12, ToolkitID: g7Toolkit(1), IndexMetaID: "docs",
 		RequestedUserID: -1,
 		Schedule: indexscheduleapp.Schedule{
 			Cron: "0 5 * * *", Enabled: true, CreatedBy: 12, Timezone: "UTC",
@@ -100,7 +100,7 @@ func TestCurrentIndexSchedulePatchRepositoryPostgresTenantAndConcurrentParity(t 
 	if projectTwoResult.EffectiveUserID != 12 {
 		t.Fatalf("private effective user=%d", projectTwoResult.EffectiveUserID)
 	}
-	projectTwo := readCurrentScheduleMeta(t, pool, "p_2")
+	projectTwo := readCurrentScheduleMeta(t, pool, "p_00000000000000000000000000000002")
 	if projectTwo["root"] != "project-two" {
 		t.Fatalf("project-two unrelated metadata=%#v", projectTwo)
 	}
@@ -110,7 +110,7 @@ func TestCurrentIndexSchedulePatchRepositoryPostgresTenantAndConcurrentParity(t 
 		t.Fatalf("project-one metadata leaked into project two: %#v", projectTwoIndexes)
 	}
 
-	projectOneAfter := readCurrentScheduleMeta(t, pool, "p_1")
+	projectOneAfter := readCurrentScheduleMeta(t, pool, "p_00000000000000000000000000000001")
 	projectOneDocs := projectOneAfter["indexes_meta"].(map[string]any)["docs"].(map[string]any)
 	if _, leaked := projectOneDocs["schedules"].(map[string]any)["12"]; leaked {
 		t.Fatalf("project-two schedule leaked into project one: %#v", projectOneDocs)
@@ -122,7 +122,7 @@ func prepareCurrentIndexSchedulePatchProjects(t *testing.T, pool *pgxpool.Pool) 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
-CREATE TABLE p_1.elitea_tools (
+CREATE TABLE p_00000000000000000000000000000001.elitea_tools (
     id SERIAL PRIMARY KEY,
     created_at TIMESTAMP NOT NULL DEFAULT now(),
     updated_at TIMESTAMP,
@@ -135,7 +135,7 @@ CREATE TABLE p_1.elitea_tools (
     shared_id INTEGER,
     meta JSONB NOT NULL
 );
-INSERT INTO p_1.elitea_tools (
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (
     id, type, name, settings, author_id, meta
 , created_at) VALUES (
     1, 'github', 'project-one', '{}'::jsonb, 11, '{}'::jsonb
@@ -143,8 +143,8 @@ INSERT INTO p_1.elitea_tools (
 
 INSERT INTO centry.project (id, create_success, suspended)
 VALUES (2, TRUE, FALSE);
-CREATE SCHEMA p_2;
-CREATE TABLE p_2.elitea_tools (
+CREATE SCHEMA p_00000000000000000000000000000002;
+CREATE TABLE p_00000000000000000000000000000002.elitea_tools (
     id SERIAL PRIMARY KEY,
     created_at TIMESTAMP NOT NULL DEFAULT now(),
     updated_at TIMESTAMP,
@@ -157,7 +157,7 @@ CREATE TABLE p_2.elitea_tools (
     shared_id INTEGER,
     meta JSONB NOT NULL
 );
-INSERT INTO p_2.elitea_tools (
+INSERT INTO p_00000000000000000000000000000002.elitea_tools (
     id, type, name, settings, author_id, meta
 , created_at) VALUES (
     1, 'github', 'project-two', '{}'::jsonb, 12, '{}'::jsonb
@@ -171,7 +171,7 @@ func prepareCurrentIndexSchedulePatchFixtures(t *testing.T, pool *pgxpool.Pool) 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
-UPDATE p_1.elitea_tools
+UPDATE p_00000000000000000000000000000001.elitea_tools
 SET settings = '{"pgvector_configuration":{"private":false},"keep":1}'::jsonb,
     meta = '{
       "root":"project-one",
@@ -182,7 +182,7 @@ SET settings = '{"pgvector_configuration":{"private":false},"keep":1}'::jsonb,
     }'::jsonb
 WHERE id = 1;
 
-UPDATE p_2.elitea_tools
+UPDATE p_00000000000000000000000000000002.elitea_tools
 SET settings = '{"pgvector_configuration":{"private":true},"keep":2}'::jsonb,
     meta = '{
       "root":"project-two",

@@ -1,6 +1,7 @@
 package repos
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
@@ -19,7 +20,7 @@ func TestApplyResolvedAgentType(t *testing.T) {
 
 	// Populates missing entity_settings and agent_type for owned application.
 	item := owned
-	applyResolvedAgentType(&item, schema("7"), 42, "pipeline")
+	applyResolvedAgentType(&item, schema("7"), objectids.ApplicationIDFromTestNumber(42), "pipeline")
 	if got := item.EntitySettings["agent_type"]; got != "pipeline" {
 		t.Fatalf("expected agent_type=pipeline, got %v", got)
 	}
@@ -27,7 +28,7 @@ func TestApplyResolvedAgentType(t *testing.T) {
 	// Does not overwrite an existing non-blank agent_type.
 	explicit := owned
 	explicit.EntitySettings = map[string]any{"agent_type": "agent"}
-	applyResolvedAgentType(&explicit, schema("7"), 42, "pipeline")
+	applyResolvedAgentType(&explicit, schema("7"), objectids.ApplicationIDFromTestNumber(42), "pipeline")
 	if got := explicit.EntitySettings["agent_type"]; got != "agent" {
 		t.Fatalf("expected existing agent_type preserved, got %v", got)
 	}
@@ -35,20 +36,20 @@ func TestApplyResolvedAgentType(t *testing.T) {
 	// Replaces blank agent_type when version lookup succeeds.
 	blank := owned
 	blank.EntitySettings = map[string]any{"agent_type": "   "}
-	applyResolvedAgentType(&blank, schema("7"), 42, "pipeline")
+	applyResolvedAgentType(&blank, schema("7"), objectids.ApplicationIDFromTestNumber(42), "pipeline")
 	if got := blank.EntitySettings["agent_type"]; got != "pipeline" {
 		t.Fatalf("expected blank agent_type filled with pipeline, got %v", got)
 	}
 
 	// Fails closed against cross-project or application mismatch.
 	foreignProject := owned
-	applyResolvedAgentType(&foreignProject, schema("99"), 42, "pipeline")
+	applyResolvedAgentType(&foreignProject, schema("99"), objectids.ApplicationIDFromTestNumber(42), "pipeline")
 	if foreignProject.EntitySettings != nil {
 		t.Fatalf("expected foreign project participant untouched, got %v", foreignProject.EntitySettings)
 	}
 
 	otherApp := owned
-	applyResolvedAgentType(&otherApp, schema("7"), 99, "pipeline")
+	applyResolvedAgentType(&otherApp, schema("7"), objectids.ApplicationIDFromTestNumber(99), "pipeline")
 	if otherApp.EntitySettings != nil {
 		t.Fatalf("expected mismatched application untouched, got %v", otherApp.EntitySettings)
 	}

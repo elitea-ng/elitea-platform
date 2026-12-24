@@ -152,8 +152,8 @@ func TestReleaseGateStorePostgres(t *testing.T) {
 
 	// Suite config: one regression suite per agent.
 	threshold := 50.0
-	regression, err := gate.PutSuite(ctx, 1, releasegate.SuiteConfig{
-		ApplicationID: 3, DatasetID: fixture.datasetA, Regression: true, UpdatedBy: &actor,
+	regression, err := gate.PutSuite(ctx, objectids.ProjectIDFromTestNumber(1), releasegate.SuiteConfig{
+		ApplicationID: objectids.ApplicationIDFromTestNumber(3), DatasetID: fixture.datasetA, Regression: true, UpdatedBy: &actor,
 		Criteria: []releasegate.Criterion{{DimensionID: fixture.dimension, Kind: releasegate.CriterionThreshold, MinScore: &threshold}},
 	})
 	if err != nil {
@@ -163,13 +163,13 @@ func TestReleaseGateStorePostgres(t *testing.T) {
 		t.Fatalf("stored suite = %+v", regression)
 	}
 	second := releasegate.SuiteConfig{
-		ApplicationID: 3, DatasetID: fixture.datasetB, Regression: true,
+		ApplicationID: objectids.ApplicationIDFromTestNumber(3), DatasetID: fixture.datasetB, Regression: true,
 		Criteria: []releasegate.Criterion{{DimensionID: fixture.dimension, Kind: releasegate.CriterionThreshold, MinScore: &threshold}},
 	}
-	if _, err := store.PutSuite(ctx, 1, second); !errors.Is(err, releasegate.ErrRegressionTaken) {
+	if _, err := store.PutSuite(ctx, objectids.ProjectIDFromTestNumber(1), second); !errors.Is(err, releasegate.ErrRegressionTaken) {
 		t.Fatalf("a second regression suite: %v", err)
 	}
-	if _, err := gate.PutSuite(ctx, 1, releasegate.SuiteConfig{ApplicationID: 4, DatasetID: fixture.datasetA,
+	if _, err := gate.PutSuite(ctx, objectids.ProjectIDFromTestNumber(1), releasegate.SuiteConfig{ApplicationID: objectids.ApplicationIDFromTestNumber(4), DatasetID: fixture.datasetA,
 		Criteria: second.Criteria}); !errors.Is(err, releasegate.ErrDatasetNotFound) {
 		t.Fatalf("a dataset of another agent: %v", err)
 	}
@@ -177,11 +177,11 @@ func TestReleaseGateStorePostgres(t *testing.T) {
 	// The change gate: the regression suite runs against the candidate and
 	// against the current release, each with its agent frozen.
 	releaseID := fixture.releaseID
-	gateID, err := gate.StartGate(ctx, 1, 3, objectids.ApplicationVersionID(fixture.draft), &releaseID)
+	gateID, err := gate.StartGate(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(3), objectids.ApplicationVersionIDFromTestNumber(uint64(fixture.draft)), &releaseID)
 	if err != nil {
 		t.Fatalf("start gate: %v", err)
 	}
-	result, err := gate.Result(ctx, 1, gateID)
+	result, err := gate.Result(ctx, objectids.ProjectIDFromTestNumber(1), gateID)
 	if err != nil || result.State != releasegate.StatePending || len(result.Runs) != 2 {
 		t.Fatalf("started gate = %+v, %v", result, err)
 	}
@@ -200,12 +200,12 @@ func TestReleaseGateStorePostgres(t *testing.T) {
 
 	// Case 2 passed on the release and fails on the candidate.
 	fixture.finish(t, runs[releasegate.RoleBaseline].EvalRunID, map[string]float64{fixture.cases[0]: 5, fixture.cases[1]: 5})
-	if result, _ := gate.Result(ctx, 1, gateID); result.State != releasegate.StatePending {
+	if result, _ := gate.Result(ctx, objectids.ProjectIDFromTestNumber(1), gateID); result.State != releasegate.StatePending {
 		t.Fatalf("one run still queued: state = %s", result.State)
 	}
 	fixture.finish(t, runs[releasegate.RoleCandidate].EvalRunID, map[string]float64{fixture.cases[0]: 5, fixture.cases[1]: 2})
 
-	result, err = gate.Result(ctx, 1, gateID)
+	result, err = gate.Result(ctx, objectids.ProjectIDFromTestNumber(1), gateID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -230,22 +230,22 @@ func TestReleaseGateStorePostgres(t *testing.T) {
 
 	// The override is recorded once, with its reason, and the gate stays
 	// failed.
-	if err := gate.Override(ctx, 1, gateID, actor, "case 2 asks about a retired product"); err != nil {
+	if err := gate.Override(ctx, objectids.ProjectIDFromTestNumber(1), gateID, actor, "case 2 asks about a retired product"); err != nil {
 		t.Fatalf("override: %v", err)
 	}
-	if err := store.OverrideGate(ctx, 1, gateID, actor, "again"); !errors.Is(err, releasegate.ErrAlreadyOverridden) {
+	if err := store.OverrideGate(ctx, objectids.ProjectIDFromTestNumber(1), gateID, actor, "again"); !errors.Is(err, releasegate.ErrAlreadyOverridden) {
 		t.Fatalf("second override: %v", err)
 	}
-	result, _ = gate.Result(ctx, 1, gateID)
+	result, _ = gate.Result(ctx, objectids.ProjectIDFromTestNumber(1), gateID)
 	if result.State != releasegate.StateFailed || result.Override == nil ||
 		result.Override.Reason != "case 2 asks about a retired product" || result.Override.ActorID != actor {
 		t.Fatalf("overridden gate = %+v", result)
 	}
-	listedGates, err := store.ListGates(ctx, 1, 3, 10)
+	listedGates, err := store.ListGates(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(3), 10)
 	if err != nil || len(listedGates) != 1 || len(listedGates[0].Runs) != 2 {
 		t.Fatalf("list gates = %+v, %v", listedGates, err)
 	}
-	if _, err := store.GetGate(ctx, 2, gateID); !errors.Is(err, releasegate.ErrGateNotFound) {
+	if _, err := store.GetGate(ctx, objectids.ProjectIDFromTestNumber(2), gateID); !errors.Is(err, releasegate.ErrGateNotFound) {
 		t.Fatalf("a gate of another project: %v", err)
 	}
 
@@ -254,11 +254,11 @@ func TestReleaseGateStorePostgres(t *testing.T) {
 	// pending.
 	days := 7
 	regression.ReevaluateEveryDays = &days
-	if _, err := gate.PutSuite(ctx, 1, regression); err != nil {
+	if _, err := gate.PutSuite(ctx, objectids.ProjectIDFromTestNumber(1), regression); err != nil {
 		t.Fatal(err)
 	}
 	due, err := store.DueScheduled(ctx, time.Now(), 10)
-	if err != nil || len(due) != 1 || due[0].ApplicationID != 3 || due[0].ReleaseID != fixture.releaseID ||
+	if err != nil || len(due) != 1 || due[0].ApplicationID != objectids.ApplicationIDFromTestNumber(3) || due[0].ReleaseID != fixture.releaseID ||
 		due[0].ActorID == nil || *due[0].ActorID != actor {
 		t.Fatalf("due = %+v, %v", due, err)
 	}
@@ -269,21 +269,21 @@ func TestReleaseGateStorePostgres(t *testing.T) {
 	if due, _ := store.DueScheduled(ctx, time.Now(), 10); len(due) != 0 {
 		t.Fatalf("due while a scheduled gate is pending: %+v", due)
 	}
-	scheduled, err := store.ScheduledGatesSince(ctx, 1, 3, fixture.releaseID, time.Now().Add(-time.Hour), 10)
+	scheduled, err := store.ScheduledGatesSince(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(3), fixture.releaseID, time.Now().Add(-time.Hour), 10)
 	if err != nil || len(scheduled) != 1 {
 		t.Fatalf("scheduled gates = %v, %v", scheduled, err)
 	}
-	scheduledGate, _ := gate.Result(ctx, 1, scheduled[0])
+	scheduledGate, _ := gate.Result(ctx, objectids.ProjectIDFromTestNumber(1), scheduled[0])
 	if scheduledGate.Kind != releasegate.KindScheduled || len(scheduledGate.Runs) != 1 ||
 		scheduledGate.CandidateVersionID.Int64() != fixture.released {
 		t.Fatalf("scheduled gate = %+v", scheduledGate)
 	}
 	fixture.finish(t, scheduledGate.Runs[0].EvalRunID, map[string]float64{fixture.cases[0]: 1, fixture.cases[1]: 1})
-	regressed, err := gate.RegressedSince(ctx, 1, 3, time.Now().Add(-time.Hour))
+	regressed, err := gate.RegressedSince(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(3), time.Now().Add(-time.Hour))
 	if err != nil || regressed == nil || regressed.ID != scheduled[0] {
 		t.Fatalf("RegressedSince = %+v, %v", regressed, err)
 	}
-	if references, _ := store.ReferenceRuns(ctx, 1, 3, fixture.releaseID); len(references) != 0 {
+	if references, _ := store.ReferenceRuns(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(3), fixture.releaseID); len(references) != 0 {
 		t.Fatalf("a failed scheduled gate is not a reference: %+v", references)
 	}
 
@@ -291,7 +291,7 @@ func TestReleaseGateStorePostgres(t *testing.T) {
 	if _, err := fixture.pool.Exec(ctx, `DELETE FROM p_1.eval_datasets WHERE id = $1`, fixture.datasetA); err != nil {
 		t.Fatal(err)
 	}
-	suites, err := store.ListSuites(ctx, 1, 3)
+	suites, err := store.ListSuites(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(3))
 	if err != nil || len(suites) != 1 || !suites[0].DatasetMissing {
 		t.Fatalf("suites after the dataset was deleted = %+v, %v", suites, err)
 	}
@@ -305,32 +305,32 @@ func TestReleaseGateStartingPostgres(t *testing.T) {
 	ctx := t.Context()
 	store := fixture.store
 	id, err := store.CreateGate(ctx, releasegate.GateResult{
-		TenantProjectID: 1, ApplicationID: 3, Kind: releasegate.KindChange, CandidateVersionID: objectids.ApplicationVersionID(fixture.draft),
+		TenantProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), Kind: releasegate.KindChange, CandidateVersionID: objectids.ApplicationVersionIDFromTestNumber(uint64(fixture.draft)),
 		State: releasegate.StatePending, Starting: true,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	gate, err := store.GetGate(ctx, 1, id)
+	gate, err := store.GetGate(ctx, objectids.ProjectIDFromTestNumber(1), id)
 	if err != nil || !gate.Starting || len(gate.Runs) != 0 {
 		t.Fatalf("starting gate = %+v, %v", gate, err)
 	}
-	version := objectids.ApplicationVersionID(fixture.draft)
-	if err := store.AddGateRuns(ctx, 1, id, []releasegate.GateRun{{DatasetID: fixture.datasetA,
+	version := objectids.ApplicationVersionIDFromTestNumber(uint64(fixture.draft))
+	if err := store.AddGateRuns(ctx, objectids.ProjectIDFromTestNumber(1), id, []releasegate.GateRun{{DatasetID: fixture.datasetA,
 		Role: releasegate.RoleCandidate, ApplicationVersionID: &version, EvalRunID: 901}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.AddGateRuns(ctx, 2, id, nil); err != nil {
+	if err := store.AddGateRuns(ctx, objectids.ProjectIDFromTestNumber(2), id, nil); err != nil {
 		t.Fatalf("an empty batch: %v", err)
 	}
-	if err := store.AddGateRuns(ctx, 2, id, []releasegate.GateRun{{DatasetID: fixture.datasetB,
+	if err := store.AddGateRuns(ctx, objectids.ProjectIDFromTestNumber(2), id, []releasegate.GateRun{{DatasetID: fixture.datasetB,
 		Role: releasegate.RoleCandidate, EvalRunID: 902}}); !errors.Is(err, releasegate.ErrGateNotFound) {
 		t.Fatalf("a run on another project's gate: %v", err)
 	}
-	if err := store.FinishStart(ctx, 1, id); err != nil {
+	if err := store.FinishStart(ctx, objectids.ProjectIDFromTestNumber(1), id); err != nil {
 		t.Fatal(err)
 	}
-	gate, err = store.GetGate(ctx, 1, id)
+	gate, err = store.GetGate(ctx, objectids.ProjectIDFromTestNumber(1), id)
 	if err != nil || gate.Starting || len(gate.Runs) != 1 {
 		t.Fatalf("started gate = %+v, %v", gate, err)
 	}

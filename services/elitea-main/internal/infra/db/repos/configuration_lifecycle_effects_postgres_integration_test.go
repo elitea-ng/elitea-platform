@@ -37,7 +37,7 @@ func TestCurrentConfigurationLifecycleEffectsPostgresParity(t *testing.T) {
 	}
 	var statusOK bool
 	var label string
-	if err := pool.QueryRow(ctx, `SELECT status_ok, label FROM p_1.configuration WHERE id = 11`).Scan(&statusOK, &label); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT status_ok, label FROM p_00000000000000000000000000000001.configuration WHERE id = 11`).Scan(&statusOK, &label); err != nil {
 		t.Fatal(err)
 	}
 	if statusOK || label != "preserved-label" {
@@ -46,7 +46,7 @@ func TestCurrentConfigurationLifecycleEffectsPostgresParity(t *testing.T) {
 
 	toolkits, err := repository.ListCurrentConfigurationRenameToolkits(
 		ctx,
-		1,
+		g7Project(1),
 		configurationapp.CurrentConfigurationRenameScanLimits{MaxRows: 3, MaxSettingsBytes: 1024, MaxTotalBytes: 2048},
 	)
 	if err != nil {
@@ -74,7 +74,7 @@ func TestCurrentConfigurationLifecycleEffectsPostgresParity(t *testing.T) {
 	if err != nil || replaced != 2 {
 		t.Fatalf("replaced=%d error=%v", replaced, err)
 	}
-	rows, err := pool.Query(ctx, `SELECT id, llm_settings FROM p_1.application_versions ORDER BY id`)
+	rows, err := pool.Query(ctx, `SELECT id, llm_settings FROM p_00000000000000000000000000000001.application_versions ORDER BY id`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func TestCurrentConfigurationLifecycleEffectsPostgresOverflowMakesNoPartialUpdat
 
 	_, err := repository.ListCurrentConfigurationRenameToolkits(
 		ctx,
-		1,
+		g7Project(1),
 		configurationapp.CurrentConfigurationRenameScanLimits{MaxRows: 3, MaxSettingsBytes: 8, MaxTotalBytes: 2048},
 	)
 	if !errors.Is(err, configurationapp.ErrCurrentConfigurationLifecycleInternalLimit) {
@@ -136,7 +136,7 @@ func TestCurrentConfigurationLifecycleEffectsPostgresOverflowMakesNoPartialUpdat
 	var unchanged int
 	if err := pool.QueryRow(ctx, `
 SELECT count(*)
-FROM p_1.application_versions
+FROM p_00000000000000000000000000000001.application_versions
 WHERE llm_settings ->> 'model_name' = 'old-model'
   AND llm_settings ->> 'model_project_id' = '1'`).Scan(&unchanged); err != nil {
 		t.Fatal(err)
@@ -153,7 +153,7 @@ func TestCurrentConfigurationLifecycleEffectsPostgresCASConcurrency(t *testing.T
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
-	toolkit, found, err := repository.GetCurrentConfigurationRenameToolkit(ctx, 1, 2)
+	toolkit, found, err := repository.GetCurrentConfigurationRenameToolkit(ctx, g7Project(1), g7Toolkit(2))
 	if err != nil || !found {
 		t.Fatalf("get toolkit found=%t error=%v", found, err)
 	}
@@ -201,7 +201,7 @@ func TestCurrentConfigurationLifecycleEffectsPostgresCASConcurrency(t *testing.T
 		t.Fatalf("CAS winners=%d", winners)
 	}
 
-	current, found, err := repository.GetCurrentConfigurationRenameToolkit(ctx, 1, 2)
+	current, found, err := repository.GetCurrentConfigurationRenameToolkit(ctx, g7Project(1), g7Toolkit(2))
 	if err != nil || !found {
 		t.Fatalf("get winning toolkit found=%t error=%v", found, err)
 	}
@@ -248,8 +248,8 @@ INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success,
     (3, 'suspended', 1, '[]', true, true),
     (4, 'active-four', 1, '[]', true, false);
 
-CREATE SCHEMA p_1;
-CREATE TABLE p_1.configuration (
+CREATE SCHEMA p_00000000000000000000000000000001;
+CREATE TABLE p_00000000000000000000000000000001.configuration (
     id SERIAL PRIMARY KEY,
     uuid UUID NOT NULL UNIQUE,
     project_id INTEGER NOT NULL,
@@ -267,7 +267,7 @@ CREATE TABLE p_1.configuration (
     created_at TIMESTAMP NOT NULL DEFAULT now(),
     updated_at TIMESTAMP
 );
-INSERT INTO p_1.configuration (
+INSERT INTO p_00000000000000000000000000000001.configuration (
     id, uuid, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source
 , created_at) VALUES (
@@ -275,7 +275,7 @@ INSERT INTO p_1.configuration (
     'configuration-one', 'openai', 'credentials', '{}', '{}', false, true, 'user'
 , now() AT TIME ZONE 'UTC');
 
-CREATE TABLE p_1.elitea_tools (
+CREATE TABLE p_00000000000000000000000000000001.elitea_tools (
     id SERIAL PRIMARY KEY,
     created_at TIMESTAMP NOT NULL DEFAULT now(),
     updated_at TIMESTAMP,
@@ -288,11 +288,11 @@ CREATE TABLE p_1.elitea_tools (
     shared_id INTEGER,
     meta JSONB NOT NULL
 );
-INSERT INTO p_1.elitea_tools (id, type, name, settings, author_id, meta, created_at) VALUES
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, settings, author_id, meta, created_at) VALUES
     (5, 'jira', 'later-id', '{"configuration":{"elitea_title":"before","private":true}}', 1, '{}', now() AT TIME ZONE 'UTC'),
     (2, 'github', 'earlier-id', '{"configuration":{"elitea_title":"before","private":true}}', 1, '{}', now() AT TIME ZONE 'UTC');
 
-CREATE TABLE p_1.application_versions (
+CREATE TABLE p_00000000000000000000000000000001.application_versions (
     id SERIAL PRIMARY KEY,
     application_id INTEGER NOT NULL,
     name VARCHAR(128) NOT NULL,
@@ -313,7 +313,7 @@ CREATE TABLE p_1.application_versions (
     UNIQUE (application_id, name),
     UNIQUE (shared_owner_id, shared_id)
 );
-INSERT INTO p_1.application_versions (
+INSERT INTO p_00000000000000000000000000000001.application_versions (
     id, application_id, name, status, author_id, uuid, llm_settings,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings
 , created_at) VALUES

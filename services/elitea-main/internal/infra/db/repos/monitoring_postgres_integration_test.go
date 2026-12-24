@@ -180,7 +180,7 @@ func (f *monitoringFixture) read(consent agentmonitoring.Consent, version int64,
 	}
 	reader := agentmonitoring.NewReader(tx, log)
 	sample, err := reader.Read(ctx, consent, agentmonitoring.Request{
-		ApplicationID: 3, VersionID: objectids.ApplicationVersionID(version), RunID: 21, Now: time.Now(), Caps: agentmonitoring.DefaultCaps(),
+		ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(uint64(version)), RunID: 21, Now: time.Now(), Caps: agentmonitoring.DefaultCaps(),
 	})
 	return sample, reader, err
 }
@@ -223,7 +223,7 @@ func TestTurnReaderReadsOnlyEligibleTurnsOfTheAnsweringVersion(t *testing.T) {
 			strings.Contains(turn.Answer, "CONTEXT-ITEM") || strings.Contains(turn.Question, "TOOL-OUTPUT") {
 			t.Fatalf("turn %+v should not have been read", turn)
 		}
-		if turn.AnsweringVersionID != 9 {
+		if turn.AnsweringVersionID != objectids.ApplicationVersionIDFromTestNumber(9) {
 			t.Fatalf("version = %d", turn.AnsweringVersionID)
 		}
 		if turn.Error {
@@ -277,7 +277,7 @@ func TestSeededValuesNeverReachTheJudgeTheStoredRowsOrTheLog(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := NewMonitoringRuns(f.pool)
-	runID, err := store.CreateRun(t.Context(), "1", MonitoringRunStart{ApplicationID: 3, ApplicationVersionID: 9, Mode: "history", Trigger: "on_demand", ConsentID: 4, CreatedBy: 7})
+	runID, err := store.CreateRun(t.Context(), "1", MonitoringRunStart{ApplicationID: objectids.ApplicationIDFromTestNumber(3), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(9), Mode: "history", Trigger: "on_demand", ConsentID: 4, CreatedBy: 7})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -416,10 +416,10 @@ VALUES ($1, 1, 'published', 'published', 7, gen_random_uuid(), '{"model_name":"t
 	ids := f.newTurnIDs()
 	// The turn names the draft version 41; the release runs the version row 40.
 	if _, err := f.submit(agentexecutionapp.SubmitRequest{IdempotencyKey: ids.question,
-		Release: &agentexecutionapp.ReleaseRun{ID: 501, ApplicationVersionID: 40},
+		Release: &agentexecutionapp.ReleaseRun{ID: 501, ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(40)},
 		CurrentTurn: &agentexecutionapp.CurrentApplicationTurn{
-			ProjectID: 1, ActorUserID: interruptAsker, ConversationUUID: f.conversation,
-			TargetParticipantID: f.application, ApplicationID: 1, ApplicationVersionID: 41,
+			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: interruptAsker, ConversationUUID: f.conversation,
+			TargetParticipantID: f.application, ApplicationID: objectids.ApplicationIDFromTestNumber(1), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			QuestionID: ids.question, QuestionItemID: ids.item, ResponseMessageID: ids.response,
 			QuestionMeta: []byte(`{}`), UserInput: "And now?",
 		}}, ids.response, ids.question, true); err != nil {
@@ -432,11 +432,11 @@ VALUES ($1, 1, 'published', 'published', 7, gen_random_uuid(), '{"model_name":"t
 	f.exec(`UPDATE p_1.chat_message_group SET is_streaming = FALSE WHERE uuid = $1::uuid`, ids.response)
 	generation := f.uuid()
 	if _, err := f.submit(agentexecutionapp.SubmitRequest{IdempotencyKey: generation,
-		Release: &agentexecutionapp.ReleaseRun{ID: 502, ApplicationVersionID: 42},
+		Release: &agentexecutionapp.ReleaseRun{ID: 502, ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(42)},
 		CurrentRegenerateTurn: &agentexecutionapp.CurrentRegenerateTurn{
-			ProjectID: 1, ActorUserID: interruptAsker, ConversationUUID: f.conversation,
+			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: interruptAsker, ConversationUUID: f.conversation,
 			TargetParticipantID: f.application, Kind: agentexecutionapp.CurrentRegenerationApplication,
-			ApplicationID: 1, ApplicationVersionID: 41, QuestionID: ids.question,
+			ApplicationID: objectids.ApplicationIDFromTestNumber(1), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), QuestionID: ids.question,
 			ResponseMessageID: ids.response, ExecutionGeneration: generation,
 		}}, ids.response, generation, true); err != nil {
 		t.Fatal(err)

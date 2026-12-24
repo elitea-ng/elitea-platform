@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -111,15 +112,15 @@ func TestCredentialLastUse_TwoUsesInAnHourAreOneWrite(t *testing.T) {
 	store := newCredentialReviewTestStore(t, pool, now, platformconfig.DefaultCredentialReviewPolicy())
 	recorder := credentialuse.New(store, nil).WithClock(func() time.Time { return now })
 
-	recorder.TouchID(credentialuse.KindPAT, 501, 0)
+	recorder.TouchID(credentialuse.KindPAT, 501, objectids.ProjectID{})
 	now = now.Add(20 * time.Minute)
-	recorder.TouchID(credentialuse.KindPAT, 501, 0)
+	recorder.TouchID(credentialuse.KindPAT, 501, objectids.ProjectID{})
 	written, err := recorder.Flush(t.Context())
 	if err != nil || written != 1 {
 		t.Fatalf("first flush wrote %d (err %v), want 1", written, err)
 	}
 	now = now.Add(20 * time.Minute)
-	recorder.TouchID(credentialuse.KindPAT, 501, 0)
+	recorder.TouchID(credentialuse.KindPAT, 501, objectids.ProjectID{})
 	if written, err := recorder.Flush(t.Context()); err != nil || written != 0 {
 		t.Fatalf("a use inside the hour wrote %d (err %v)", written, err)
 	}
@@ -188,8 +189,8 @@ func TestCredentialInventory_ListsCredentialsWithoutSecrets(t *testing.T) {
 		t.Fatalf("pat 502 unused since a pass saw it 100 days ago is not stale: %+v", old)
 	}
 	secret := findCredential(rows, credentialuse.KindToolkitSecret, "1:aha_token")
-	if secret == nil || secret.Revocable || projectOf(secret.ProjectID) != 1 || len(secret.Agents) != 1 ||
-		secret.Agents[0].ApplicationID != 31 || secret.Agents[0].Name != "Parent Agent" {
+	if secret == nil || secret.Revocable || projectOf(secret.ProjectID) != objectids.ProjectIDFromTestNumber(1) || len(secret.Agents) != 1 ||
+		secret.Agents[0].ApplicationID != objectids.ApplicationIDFromTestNumber(31) || secret.Agents[0].Name != "Parent Agent" {
 		t.Fatalf("toolkit secret = %+v", secret)
 	}
 	encoded, err := json.Marshal(rows)
@@ -208,7 +209,7 @@ func TestCredentialInventory_ListsCredentialsWithoutSecrets(t *testing.T) {
 	if len(staleRows) != 1 || staleRows[0].CredentialID != "502" {
 		t.Fatalf("stale PATs = %+v", staleRows)
 	}
-	project, _, err := store.Inventory(t.Context(), InventoryFilter{ProjectID: 1, Kind: credentialuse.KindToolkitSecret})
+	project, _, err := store.Inventory(t.Context(), InventoryFilter{ProjectID: objectids.ProjectIDFromTestNumber(1), Kind: credentialuse.KindToolkitSecret})
 	if err != nil || len(project) != 1 {
 		t.Fatalf("project 1 secrets = %+v (err %v)", project, err)
 	}
@@ -356,7 +357,7 @@ WHERE entity_version_id = 41 AND tool_id = 51;`); err != nil {
 		t.Fatal(err)
 	}
 
-	report, err := trimming.Report(t.Context(), TrimmingFilter{ProjectID: 1, ApplicationID: 31})
+	report, err := trimming.Report(t.Context(), TrimmingFilter{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -370,7 +371,7 @@ WHERE entity_version_id = 41 AND tool_id = 51;`); err != nil {
 		t.Fatalf("report = %+v", report.Items)
 	}
 
-	if _, err := trimming.Remove(t.Context(), RemoveRequest{ProjectID: 1, ApplicationID: 31, Kind: TrimTool,
+	if _, err := trimming.Remove(t.Context(), RemoveRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: TrimTool,
 		Key: "41/51/list_features", ActorID: 11}); err != nil {
 		t.Fatal(err)
 	}
@@ -384,7 +385,7 @@ SELECT selected_tools::text FROM p_1.entity_tool_mapping WHERE entity_version_id
 	}
 	// list_products ran in the window: not a candidate.
 	var refusal *TrimRefusal
-	if _, err := trimming.Remove(t.Context(), RemoveRequest{ProjectID: 1, ApplicationID: 31, Kind: TrimTool,
+	if _, err := trimming.Remove(t.Context(), RemoveRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: TrimTool,
 		Key: "41/51/list_products", ActorID: 11}); !errors.As(err, &refusal) || refusal.Code != TrimRefusalUsed {
 		t.Fatalf("removing a used tool = %v, want %s", err, TrimRefusalUsed)
 	}
@@ -402,7 +403,7 @@ VALUES (1, 31, 'tool', '41/51/list_products', now() - interval '60 days', now())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := later.Remove(t.Context(), RemoveRequest{ProjectID: 1, ApplicationID: 31, Kind: TrimTool,
+	if _, err := later.Remove(t.Context(), RemoveRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: TrimTool,
 		Key: "41/51/list_products", ActorID: 11}); !errors.As(err, &refusal) || refusal.Code != TrimRefusalNotRemovable ||
 		!strings.Contains(err.Error(), "last selected tool") {
 		t.Fatalf("removing the last tool = %v", err)
@@ -411,7 +412,7 @@ VALUES (1, 31, 'tool', '41/51/list_products', now() - interval '60 days', now())
 	if _, err := pool.Exec(t.Context(), `UPDATE p_1.application_versions SET status = 'published' WHERE id = 41`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := trimming.Remove(t.Context(), RemoveRequest{ProjectID: 1, ApplicationID: 31, Kind: TrimToolkit,
+	if _, err := trimming.Remove(t.Context(), RemoveRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: TrimToolkit,
 		Key: "41/51", ActorID: 11}); err == nil {
 		t.Fatal("a published version's toolkit was removed")
 	}
@@ -420,16 +421,16 @@ VALUES (1, 31, 'tool', '41/51/list_products', now() - interval '60 days', now())
 	}
 	// The toolkit's list_products ran two days ago: it is not a candidate,
 	// and Remove re-judges the item rather than trusting the caller.
-	if _, err := trimming.Remove(t.Context(), RemoveRequest{ProjectID: 1, ApplicationID: 31, Kind: TrimToolkit,
+	if _, err := trimming.Remove(t.Context(), RemoveRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: TrimToolkit,
 		Key: "41/51", ActorID: 11}); !errors.As(err, &refusal) || refusal.Code != TrimRefusalUsed {
 		t.Fatalf("removing a used toolkit = %v, want %s", err, TrimRefusalUsed)
 	}
-	if _, err := trimming.Remove(t.Context(), RemoveRequest{ProjectID: 1, ApplicationID: 31, Kind: TrimToolkit,
+	if _, err := trimming.Remove(t.Context(), RemoveRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: TrimToolkit,
 		Key: "41/99", ActorID: 11}); err == nil {
 		t.Fatal("an unknown toolkit was removed")
 	}
 	// 40 days on the run is outside the window: the toolkit is a candidate.
-	if _, err := later.Remove(t.Context(), RemoveRequest{ProjectID: 1, ApplicationID: 31, Kind: TrimToolkit,
+	if _, err := later.Remove(t.Context(), RemoveRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: TrimToolkit,
 		Key: "41/51", ActorID: 11}); err != nil {
 		t.Fatal(err)
 	}
@@ -541,7 +542,7 @@ VALUES ('70000000-0000-4000-8000-000000001501', 1, 'Egress', 'worker_egress', 'w
 	if err != nil {
 		t.Fatal(err)
 	}
-	report, err := trimming.Report(ctx, TrimmingFilter{ProjectID: 1})
+	report, err := trimming.Report(ctx, TrimmingFilter{ProjectID: objectids.ProjectIDFromTestNumber(1)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -559,11 +560,11 @@ VALUES ('70000000-0000-4000-8000-000000001501', 1, 'Egress', 'worker_egress', 'w
 	}
 
 	var refusal *TrimRefusal
-	if _, err := trimming.Remove(ctx, RemoveRequest{ProjectID: 1, Kind: TrimEgressHost,
+	if _, err := trimming.Remove(ctx, RemoveRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), Kind: TrimEgressHost,
 		Key: "project:api.unused.example", ActorID: 11}); !errors.As(err, &refusal) || refusal.Code != TrimRefusalTooNew {
 		t.Fatalf("removing a too-new egress entry = %v, want %s", err, TrimRefusalTooNew)
 	}
-	if _, err := trimming.Remove(ctx, RemoveRequest{ProjectID: 1, Kind: TrimEgressHost,
+	if _, err := trimming.Remove(ctx, RemoveRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), Kind: TrimEgressHost,
 		Key: "project:never.listed.example", ActorID: 11}); !errors.As(err, &refusal) || refusal.Code != TrimRefusalUnknown {
 		t.Fatalf("removing an unlisted entry = %v, want %s", err, TrimRefusalUnknown)
 	}
@@ -581,7 +582,7 @@ VALUES ('70000000-0000-4000-8000-000000001501', 1, 'Egress', 'worker_egress', 'w
 UPDATE elitea_lifecycle.permission_trimming_observed SET first_seen_at = now() - interval '31 days'`); err != nil {
 		t.Fatal(err)
 	}
-	report, err = trimming.Report(ctx, TrimmingFilter{ProjectID: 1})
+	report, err = trimming.Report(ctx, TrimmingFilter{ProjectID: objectids.ProjectIDFromTestNumber(1)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -594,7 +595,7 @@ UPDATE elitea_lifecycle.permission_trimming_observed SET first_seen_at = now() -
 		t.Fatalf("egress entry seen 31 days ago = %+v, want a removable candidate", egress)
 	}
 	// Removing it forgets the sighting: a re-grant starts over.
-	if _, err := trimming.Remove(ctx, RemoveRequest{ProjectID: 1, Kind: TrimEgressHost,
+	if _, err := trimming.Remove(ctx, RemoveRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), Kind: TrimEgressHost,
 		Key: "project:api.unused.example", ActorID: 11}); err != nil {
 		t.Fatal(err)
 	}

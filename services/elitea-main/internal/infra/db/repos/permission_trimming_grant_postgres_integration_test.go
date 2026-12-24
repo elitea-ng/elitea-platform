@@ -3,6 +3,7 @@ package repos
 import (
 	"bytes"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -69,7 +70,7 @@ VALUES ($1::uuid, 1, $2::uuid, 51, $3::uuid, $4::uuid, ARRAY['use'], ARRAY['jira
 	if err != nil {
 		t.Fatal(err)
 	}
-	report, err := trimming.Report(ctx, TrimmingFilter{ProjectID: 1, ApplicationID: 31})
+	report, err := trimming.Report(ctx, TrimmingFilter{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,13 +79,13 @@ VALUES ($1::uuid, 1, $2::uuid, 51, $3::uuid, $4::uuid, ARRAY['use'], ARRAY['jira
 		t.Fatalf("grant changed yesterday = %+v, want too new", grant)
 	}
 	var refusal *TrimRefusal
-	if _, err := trimming.Remove(ctx, RemoveRequest{ProjectID: 1, ApplicationID: 31, Kind: TrimCredentialGrant,
+	if _, err := trimming.Remove(ctx, RemoveRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: TrimCredentialGrant,
 		Key: key, ActorID: 11}); !errors.As(err, &refusal) || refusal.Code != TrimRefusalTooNew {
 		t.Fatalf("removing a too-new grant = %v, want %s", err, TrimRefusalTooNew)
 	}
 
 	exec(`UPDATE elitea_identity.credential_use_grants SET updated_at = now() - interval '40 days' WHERE id = $1::uuid`, trimGrantID)
-	report, err = trimming.Report(ctx, TrimmingFilter{ProjectID: 1, ApplicationID: 31})
+	report, err = trimming.Report(ctx, TrimmingFilter{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +93,7 @@ VALUES ($1::uuid, 1, $2::uuid, 51, $3::uuid, $4::uuid, ARRAY['use'], ARRAY['jira
 	if grant == nil || !grant.Candidate || !grant.Removable || grant.TooNew {
 		t.Fatalf("grant unchanged for 40 days = %+v, want a removable candidate", grant)
 	}
-	if _, err := trimming.Remove(ctx, RemoveRequest{ProjectID: 1, ApplicationID: 31, Kind: TrimCredentialGrant,
+	if _, err := trimming.Remove(ctx, RemoveRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: TrimCredentialGrant,
 		Key: key, ActorID: 11}); err != nil {
 		t.Fatal(err)
 	}

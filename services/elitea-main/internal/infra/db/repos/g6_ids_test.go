@@ -1,6 +1,12 @@
 package repos
 
-import "github.com/elitea-ng/elitea-platform/libs/go/objectids"
+import (
+	"strings"
+	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
+)
 
 // Test ids of the delegation, nesting and child-scope tests: the number only
 // tells the ids apart, it is not an identifier.
@@ -22,3 +28,30 @@ func svn(n uint64) objectids.SkillVersionID { return objectids.SkillVersionIDFro
 func cn(n uint64) objectids.ConversationID { return objectids.ConversationIDFromTestNumber(n) }
 
 func on(n uint64) objectids.ObjectID { return objectids.ObjectIDFromTestNumber(n) }
+
+// tq writes the tenant schema of project 1 (the schema the shared PostgreSQL
+// template migrates) into a statement that spells it `p_1.`.
+func tq(statement string) string {
+	quoted, err := tenantschema.Quote(pn(1).String())
+	if err != nil {
+		panic(err)
+	}
+	return strings.ReplaceAll(statement, "p_1.", quoted+".")
+}
+
+// toolkitKey is the key a grant set gives a toolkit: "toolkit:<GUID>".
+func toolkitKey(n uint64) string { return "toolkit:" + tn(n).String() }
+
+// guidText is the canonical text of test number n, for statements that cannot
+// bind a typed id (multi-statement fixtures).
+func guidText(n uint64) string { return objectids.ObjectIDFromTestNumber(n).String() }
+
+// mustVersionID reads the GUID text a version carries on the wire.
+func mustVersionID(t *testing.T, text string) objectids.ApplicationVersionID {
+	t.Helper()
+	id, err := objectids.ParseApplicationVersionID(text)
+	if err != nil {
+		t.Fatalf("not a version GUID %q: %v", text, err)
+	}
+	return id
+}

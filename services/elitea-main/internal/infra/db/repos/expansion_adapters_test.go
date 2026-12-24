@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5"
@@ -29,14 +30,14 @@ func TestCurrentConfigurationsRepositoryFindByEliteaTitleIsProviderNeutral(t *te
 			projects := &currentConfigurationProjectStore{}
 			queries := &currentConfigurationQueriesStub{findRow: sqlcgen.FindCurrentConfigurationByEliteaTitleRow{
 				ConfigurationUuid: "11111111-1111-1111-1111-111111111111",
-				ProjectID:         73,
+				ProjectID:         objectids.ProjectIDFromTestNumber(73),
 				Type:              test.configurationType,
 				Data:              []byte(test.data),
 				Shared:            true,
 			}}
 			repository := newCurrentConfigurationsRepositoryForTest(t, projects, queries)
 
-			configuration, found, err := repository.FindByEliteaTitle(context.Background(), 73, "exact-title", true)
+			configuration, found, err := repository.FindByEliteaTitle(context.Background(), objectids.ProjectIDFromTestNumber(73), "exact-title", true)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -45,7 +46,7 @@ func TestCurrentConfigurationsRepositoryFindByEliteaTitleIsProviderNeutral(t *te
 				t.Fatalf("configuration=%#v found=%t", configuration, found)
 			}
 			if queries.findParams != (sqlcgen.FindCurrentConfigurationByEliteaTitleParams{
-				ProjectID: 73, EliteaTitle: "exact-title", SharedOnly: true,
+				ProjectID: objectids.ProjectIDFromTestNumber(73), EliteaTitle: "exact-title", SharedOnly: true,
 			}) {
 				t.Fatalf("query params=%#v", queries.findParams)
 			}
@@ -84,28 +85,28 @@ func TestCurrentConfigurationsRepositoryFindByEliteaTitleEnforcesScopeAndAbsence
 		{
 			name: "wrong project row", projectID: 7, title: "credential", wantErr: true,
 			row: sqlcgen.FindCurrentConfigurationByEliteaTitleRow{
-				ConfigurationUuid: "11111111-1111-1111-1111-111111111111", ProjectID: 8,
+				ConfigurationUuid: "11111111-1111-1111-1111-111111111111", ProjectID: objectids.ProjectIDFromTestNumber(8),
 				Type: "github", Data: []byte(`{}`), Shared: true,
 			},
 		},
 		{
 			name: "non-shared row from shared query", projectID: 7, title: "credential", sharedOnly: true, wantErr: true,
 			row: sqlcgen.FindCurrentConfigurationByEliteaTitleRow{
-				ConfigurationUuid: "11111111-1111-1111-1111-111111111111", ProjectID: 7,
+				ConfigurationUuid: "11111111-1111-1111-1111-111111111111", ProjectID: objectids.ProjectIDFromTestNumber(7),
 				Type: "github", Data: []byte(`{}`), Shared: false,
 			},
 		},
 		{
 			name: "malformed provider data", projectID: 7, title: "credential", wantErr: true,
 			row: sqlcgen.FindCurrentConfigurationByEliteaTitleRow{
-				ConfigurationUuid: "11111111-1111-1111-1111-111111111111", ProjectID: 7,
+				ConfigurationUuid: "11111111-1111-1111-1111-111111111111", ProjectID: objectids.ProjectIDFromTestNumber(7),
 				Type: "github", Data: []byte(`{"token":"raw-sensitive-token"`), Shared: true,
 			},
 		},
 		{
 			name: "valid exact row", projectID: 7, title: "credential", wantFound: true,
 			row: sqlcgen.FindCurrentConfigurationByEliteaTitleRow{
-				ConfigurationUuid: "11111111-1111-1111-1111-111111111111", ProjectID: 7,
+				ConfigurationUuid: "11111111-1111-1111-1111-111111111111", ProjectID: objectids.ProjectIDFromTestNumber(7),
 				Type: "github", Data: []byte(`{}`), Shared: false,
 			},
 		},
@@ -157,7 +158,7 @@ func TestCurrentConfigurationsRepositoryFindByEliteaTitleValidatesBeforeDatabase
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, _, err := repository.FindByEliteaTitle(ctx, 7, "title", false)
+	_, _, err := repository.FindByEliteaTitle(ctx, objectids.ProjectIDFromTestNumber(7), "title", false)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancellation error=%v", err)
 	}
@@ -165,13 +166,13 @@ func TestCurrentConfigurationsRepositoryFindByEliteaTitleValidatesBeforeDatabase
 
 func TestCurrentExpansionScopeUsesInjectedPublicAndCurrentPersonalResolution(t *testing.T) {
 	queries := &currentExpansionScopeQueriesStub{projectID: 73}
-	repository, err := newCurrentExpansionScopeRepository(queries, 41)
+	repository, err := newCurrentExpansionScopeRepository(queries, objectids.ProjectIDFromTestNumber(41))
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	publicProjectID, err := repository.PublicProjectID(context.Background())
-	if err != nil || publicProjectID != 41 {
+	if err != nil || publicProjectID != objectids.ProjectIDFromTestNumber(41) {
 		t.Fatalf("public project=%d err=%v", publicProjectID, err)
 	}
 	personalProjectID, err := repository.PersonalProjectID(context.Background(), 100)
@@ -201,7 +202,7 @@ func TestCurrentExpansionScopeAbsenceFailureAndCancellation(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			queries := &currentExpansionScopeQueriesStub{projectID: test.projectID, err: test.queryErr}
-			repository, err := newCurrentExpansionScopeRepository(queries, 41)
+			repository, err := newCurrentExpansionScopeRepository(queries, objectids.ProjectIDFromTestNumber(41))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -223,7 +224,7 @@ func TestCurrentExpansionScopeAbsenceFailureAndCancellation(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	repository, err := newCurrentExpansionScopeRepository(&currentExpansionScopeQueriesStub{}, 41)
+	repository, err := newCurrentExpansionScopeRepository(&currentExpansionScopeQueriesStub{}, objectids.ProjectIDFromTestNumber(41))
 	if err != nil {
 		t.Fatal(err)
 	}

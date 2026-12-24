@@ -17,7 +17,7 @@ func TestRunReadsDoNotAnswerTheFrozenAgent(t *testing.T) {
 	repo.seedRun(run)
 	router := runRouter(t, repo, nil, nil)
 
-	for _, path := range []string{"/eval_run/prompt_lib/1/1", "/eval_results/prompt_lib/1/1"} {
+	for _, path := range []string{"/eval_run/prompt_lib/00000000-0000-0000-0000-000000000001/1", "/eval_results/prompt_lib/00000000-0000-0000-0000-000000000001/1"} {
 		response := call(t, router, http.MethodGet, path, "")
 		if response.Code != http.StatusOK {
 			t.Fatalf("%s: %d %s", path, response.Code, response.Body.String())

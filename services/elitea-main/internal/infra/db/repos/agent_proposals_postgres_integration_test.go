@@ -141,7 +141,7 @@ func TestAgentProposalsReadTheRunFromTheExecutionKernel(t *testing.T) {
 	now := time.Now().UTC()
 	store := proposalStore(t, pool, &now)
 	conversation := seedProposingRun(t, pool, "exec-propose-run-1615", true)
-	run, err := store.ResolveProposeAgentRun(ctx, objectids.ProjectID(proposalProject), "exec-propose-run-1615", 1)
+	run, err := store.ResolveProposeAgentRun(ctx, objectids.ProjectIDFromTestNumber(uint64(proposalProject)), "exec-propose-run-1615", 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,11 +149,11 @@ func TestAgentProposalsReadTheRunFromTheExecutionKernel(t *testing.T) {
 		t.Fatalf("run %+v", run)
 	}
 	seedProposingRun(t, pool, "exec-propose-run-off-1615", false)
-	run, err = store.ResolveProposeAgentRun(ctx, objectids.ProjectID(proposalProject), "exec-propose-run-off-1615", 1)
+	run, err = store.ResolveProposeAgentRun(ctx, objectids.ProjectIDFromTestNumber(uint64(proposalProject)), "exec-propose-run-off-1615", 1)
 	if err != nil || run.CanPropose {
 		t.Fatalf("a version without the capability: %+v %v", run, err)
 	}
-	if _, err := store.ResolveProposeAgentRun(ctx, 2, "exec-propose-run-1615", 1); !errors.Is(err, storage.ErrContentUnauthorized) {
+	if _, err := store.ResolveProposeAgentRun(ctx, objectids.ProjectIDFromTestNumber(2), "exec-propose-run-1615", 1); !errors.Is(err, storage.ErrContentUnauthorized) {
 		t.Fatalf("another project's claim: %v", err)
 	}
 }
@@ -168,7 +168,7 @@ func TestAgentProposalsLimitsSuppressionAndDecisions(t *testing.T) {
 	now := time.Now().UTC()
 	store := proposalStore(t, pool, &now)
 	conversation := seedProposingRun(t, pool, "exec-propose-1615", true)
-	run, err := store.ResolveProposeAgentRun(ctx, objectids.ProjectID(proposalProject), "exec-propose-1615", 1)
+	run, err := store.ResolveProposeAgentRun(ctx, objectids.ProjectIDFromTestNumber(uint64(proposalProject)), "exec-propose-1615", 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +191,7 @@ func TestAgentProposalsLimitsSuppressionAndDecisions(t *testing.T) {
 	}
 
 	// The inbox: three open, the conversation's three, nothing created yet.
-	rows, total, err := store.ListProposals(ctx, objectids.ProjectID(proposalProject), AgentProposalFilter{ConversationUUID: conversation})
+	rows, total, err := store.ListProposals(ctx, objectids.ProjectIDFromTestNumber(uint64(proposalProject)), AgentProposalFilter{ConversationUUID: conversation})
 	if err != nil || total != 3 || len(rows) != 3 {
 		t.Fatalf("inbox: %d %d %v", total, len(rows), err)
 	}
@@ -205,10 +205,10 @@ func TestAgentProposalsLimitsSuppressionAndDecisions(t *testing.T) {
 	}
 
 	// Dismiss the first: a slot frees, and its spec is suppressed.
-	if err := store.DismissProposal(ctx, objectids.ProjectID(proposalProject), ids[0], 4); err != nil {
+	if err := store.DismissProposal(ctx, objectids.ProjectIDFromTestNumber(uint64(proposalProject)), ids[0], 4); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.DismissProposal(ctx, objectids.ProjectID(proposalProject), ids[0], 4); !errors.Is(err, ErrProposalDecided) {
+	if err := store.DismissProposal(ctx, objectids.ProjectIDFromTestNumber(uint64(proposalProject)), ids[0], 4); !errors.Is(err, ErrProposalDecided) {
 		t.Fatalf("dismissing twice: %v", err)
 	}
 	suppressed, err := store.Propose(ctx, run, proposalWrite("a_00000004", "Soul 0."))
@@ -219,7 +219,7 @@ func TestAgentProposalsLimitsSuppressionAndDecisions(t *testing.T) {
 	if err != nil || other.Status != agentproposal.OutcomeProposed {
 		t.Fatalf("another spec in the freed slot: %+v %v", other, err)
 	}
-	if err := store.DismissProposal(ctx, objectids.ProjectID(proposalProject), other.ProposalID, 4); err != nil {
+	if err := store.DismissProposal(ctx, objectids.ProjectIDFromTestNumber(uint64(proposalProject)), other.ProposalID, 4); err != nil {
 		t.Fatal(err)
 	}
 	now = now.Add(agentproposal.SuppressFor + time.Hour)
@@ -229,33 +229,33 @@ func TestAgentProposalsLimitsSuppressionAndDecisions(t *testing.T) {
 	}
 
 	// Create: the agent must exist; the proposal links it, once.
-	if err := store.MarkProposalCreated(ctx, objectids.ProjectID(proposalProject), ids[1], 4, 999999999); !errors.Is(err, ErrProposalNotFound) {
+	if err := store.MarkProposalCreated(ctx, objectids.ProjectIDFromTestNumber(uint64(proposalProject)), ids[1], 4, objectids.ApplicationIDFromTestNumber(999999999)); !errors.Is(err, ErrProposalNotFound) {
 		t.Fatalf("an agent that does not exist: %v", err)
 	}
 	// Only an agent the caller just made: not one older than the proposal,
 	// not one whose first version another person wrote.
 	for _, agent := range []int64{proposalOldAgent, proposalOthersAgent} {
-		if err := store.MarkProposalCreated(ctx, objectids.ProjectID(proposalProject), ids[1], 4, objectids.ApplicationID(agent)); !errors.Is(err, ErrNotYourNewAgent) {
+		if err := store.MarkProposalCreated(ctx, objectids.ProjectIDFromTestNumber(uint64(proposalProject)), ids[1], 4, objectids.ApplicationIDFromTestNumber(uint64(agent))); !errors.Is(err, ErrNotYourNewAgent) {
 			t.Fatalf("linking agent %d: %v", agent, err)
 		}
 	}
-	if err := store.MarkProposalCreated(ctx, objectids.ProjectID(proposalProject), ids[1], 5, objectids.ApplicationID(proposalNewAgent)); !errors.Is(err, ErrNotYourNewAgent) {
+	if err := store.MarkProposalCreated(ctx, objectids.ProjectIDFromTestNumber(uint64(proposalProject)), ids[1], 5, objectids.ApplicationIDFromTestNumber(uint64(proposalNewAgent))); !errors.Is(err, ErrNotYourNewAgent) {
 		t.Fatalf("another person linking person 4's new agent: %v", err)
 	}
-	if err := store.MarkProposalCreated(ctx, objectids.ProjectID(proposalProject), ids[1], 4, objectids.ApplicationID(proposalNewAgent)); err != nil {
+	if err := store.MarkProposalCreated(ctx, objectids.ProjectIDFromTestNumber(uint64(proposalProject)), ids[1], 4, objectids.ApplicationIDFromTestNumber(uint64(proposalNewAgent))); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.MarkProposalCreated(ctx, objectids.ProjectID(proposalProject), ids[2], 4, objectids.ApplicationID(proposalNewAgent)); !errors.Is(err, ErrNotYourNewAgent) {
+	if err := store.MarkProposalCreated(ctx, objectids.ProjectIDFromTestNumber(uint64(proposalProject)), ids[2], 4, objectids.ApplicationIDFromTestNumber(uint64(proposalNewAgent))); !errors.Is(err, ErrNotYourNewAgent) {
 		t.Fatalf("one agent linked to a second proposal: %v", err)
 	}
-	created, err := store.GetProposal(ctx, objectids.ProjectID(proposalProject), ids[1])
-	if err != nil || created.Status != "created" || created.CreatedApplicationID == nil || *created.CreatedApplicationID != objectids.ApplicationID(proposalNewAgent) {
+	created, err := store.GetProposal(ctx, objectids.ProjectIDFromTestNumber(uint64(proposalProject)), ids[1])
+	if err != nil || created.Status != "created" || created.CreatedApplicationID == nil || *created.CreatedApplicationID != objectids.ApplicationIDFromTestNumber(uint64(proposalNewAgent)) {
 		t.Fatalf("created: %+v %v", created, err)
 	}
-	if err := store.MarkProposalCreated(ctx, objectids.ProjectID(proposalProject), ids[1], 4, objectids.ApplicationID(proposalNewAgent)); !errors.Is(err, ErrProposalDecided) {
+	if err := store.MarkProposalCreated(ctx, objectids.ProjectIDFromTestNumber(uint64(proposalProject)), ids[1], 4, objectids.ApplicationIDFromTestNumber(uint64(proposalNewAgent))); !errors.Is(err, ErrProposalDecided) {
 		t.Fatalf("creating twice: %v", err)
 	}
-	seeded, err := store.SeedAgentMemory(ctx, objectids.ProjectID(proposalProject), objectids.ApplicationID(proposalNewAgent), 4,
+	seeded, err := store.SeedAgentMemory(ctx, objectids.ProjectIDFromTestNumber(uint64(proposalProject)), objectids.ApplicationIDFromTestNumber(uint64(proposalNewAgent)), 4,
 		[]CopiedMemory{{Kind: "fact", Content: "The repo uses Go."}, {Kind: "cursor", Content: "skipped"}}, "agent.proposal.seeded", "x")
 	if err != nil || seeded != 1 {
 		t.Fatalf("seeding: %d %v", seeded, err)
@@ -311,11 +311,11 @@ RETURNING id`, proposalPersonalSrc)
 			[]int64{proposalPersonalSrc, proposalTeamCopy})
 	})
 
-	entries, err := store.MemoryEntriesForCopy(ctx, objectids.ProjectID(proposalProject), objectids.ApplicationID(proposalPersonalSrc), ids)
+	entries, err := store.MemoryEntriesForCopy(ctx, objectids.ProjectIDFromTestNumber(uint64(proposalProject)), objectids.ApplicationIDFromTestNumber(uint64(proposalPersonalSrc)), ids)
 	if err != nil || len(entries) != 1 || entries[0].Content != "Uses pnpm" || !entries[0].Pinned {
 		t.Fatalf("only the active entry about nobody: %+v %v", entries, err)
 	}
-	copied, err := store.SeedAgentMemory(ctx, objectids.ProjectID(proposalProject), objectids.ApplicationID(proposalTeamCopy), 4, entries, "agent.copied_to_project", "1:x")
+	copied, err := store.SeedAgentMemory(ctx, objectids.ProjectIDFromTestNumber(uint64(proposalProject)), objectids.ApplicationIDFromTestNumber(uint64(proposalTeamCopy)), 4, entries, "agent.copied_to_project", "1:x")
 	if err != nil || copied != 1 {
 		t.Fatalf("copied %d %v", copied, err)
 	}
@@ -337,7 +337,7 @@ RETURNING id`, proposalPersonalSrc)
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_1.agent_memory_entry_versions WHERE entry_id = $1`, copyID).Scan(&versions); err != nil || versions != 1 {
 		t.Fatalf("the copy's first version: %d %v", versions, err)
 	}
-	if _, err := store.SeedAgentMemory(ctx, objectids.ProjectID(proposalProject), 999999999, 4, entries, "agent.copied_to_project", "x"); !errors.Is(err, ErrProposalNotFound) {
+	if _, err := store.SeedAgentMemory(ctx, objectids.ProjectIDFromTestNumber(uint64(proposalProject)), objectids.ApplicationIDFromTestNumber(999999999), 4, entries, "agent.copied_to_project", "x"); !errors.Is(err, ErrProposalNotFound) {
 		t.Fatalf("a copy into an agent that does not exist: %v", err)
 	}
 
@@ -352,7 +352,7 @@ RETURNING id`, proposalPersonalSrc)
 		{proposalNewAgent, 4, 3, proposalPersonalSrc, false},
 		{999999999, 4, 3, proposalPersonalSrc, false},
 	} {
-		fork, err := store.IsForkOfBy(ctx, objectids.ProjectID(proposalProject), objectids.ApplicationID(check.application), int64(check.user), objectids.ProjectID(check.sourceProject), objectids.ApplicationID(check.sourceApplication))
+		fork, err := store.IsForkOfBy(ctx, objectids.ProjectIDFromTestNumber(uint64(proposalProject)), objectids.ApplicationIDFromTestNumber(uint64(check.application)), int64(check.user), objectids.ProjectIDFromTestNumber(uint64(check.sourceProject)), objectids.ApplicationIDFromTestNumber(uint64(check.sourceApplication)))
 		if err != nil || fork != check.want {
 			t.Fatalf("IsForkOfBy%+v = %t %v", check, fork, err)
 		}
@@ -361,7 +361,7 @@ RETURNING id`, proposalPersonalSrc)
 	// Seeding keeps the active limit: the oldest unpinned episodes go.
 	limited := proposalStore(t, pool, &now).WithActiveLimit(2)
 	episodes := []CopiedMemory{{Kind: "episode", Content: "first"}, {Kind: "episode", Content: "second"}, {Kind: "episode", Content: "third"}}
-	if _, err := limited.SeedAgentMemory(ctx, objectids.ProjectID(proposalProject), objectids.ApplicationID(proposalTeamCopy), 4, episodes, "agent.copied_to_project", "x"); err != nil {
+	if _, err := limited.SeedAgentMemory(ctx, objectids.ProjectIDFromTestNumber(uint64(proposalProject)), objectids.ApplicationIDFromTestNumber(uint64(proposalTeamCopy)), 4, episodes, "agent.copied_to_project", "x"); err != nil {
 		t.Fatal(err)
 	}
 	var active int

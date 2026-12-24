@@ -151,7 +151,7 @@ func agentCommand(t *testing.T, tools []map[string]any, governed bool) (*runtime
 // its settings pinned as the tool-run resolver pins them.
 func toolCallCommand(t *testing.T, gate *connectorapproval.Gate, url, tool string) (*runtimev1.WorkerCommandV1, connectorInputs) {
 	t.Helper()
-	pinned, err := connectorapproval.PinDirectSettings(t.Context(), gate, 1, "mcp", map[string]any{"url": url})
+	pinned, err := connectorapproval.PinDirectSettings(t.Context(), gate, objectids.ProjectIDFromTestNumber(1), "mcp", map[string]any{"url": url})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +201,7 @@ func requireNotApproved(t *testing.T, err error) {
 
 func approvedToolkitRequest(t *testing.T, store *ConnectorRequests, toolkitType string, hosts ...string) connectorapproval.Request {
 	t.Helper()
-	request, err := store.Create(t.Context(), 1, connectorRequester, connectorapproval.Draft{
+	request, err := store.Create(t.Context(), objectids.ProjectIDFromTestNumber(1), connectorRequester, connectorapproval.Draft{
 		TargetKind: connectorapproval.TargetToolkitType, Target: toolkitType,
 		Tools:         []connectorapproval.DeclaredTool{{Name: "search_issues", Category: "read"}},
 		EgressHosts:   hosts,
@@ -211,7 +211,7 @@ func approvedToolkitRequest(t *testing.T, store *ConnectorRequests, toolkitType 
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	if request.State != connectorapproval.StateSubmitted || !slices.Equal(request.ProjectIDs, []objectids.ProjectID{1}) {
+	if request.State != connectorapproval.StateSubmitted || !slices.Equal(request.ProjectIDs, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1)}) {
 		t.Fatalf("created %+v", request)
 	}
 	return request
@@ -223,7 +223,7 @@ func approvedToolkitRequest(t *testing.T, store *ConnectorRequests, toolkitType 
 func TestConnectorCatalogue_OpenModeIsUnchanged(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	gate, _ := newConnectorTestStore(t, pool, false)
-	view, err := gate.ForProject(t.Context(), 1, false)
+	view, err := gate.ForProject(t.Context(), objectids.ProjectIDFromTestNumber(1), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -250,7 +250,7 @@ func TestConnectorCatalogue_ApprovedOnlyRefusesAnUnapprovedType(t *testing.T) {
 	setCatalogueSetting(t, pool, platformconfig.KeyCatalogueMode, "approved_only")
 	gate, store := newConnectorTestStore(t, pool, false)
 
-	view, err := gate.ForProject(t.Context(), 1, false)
+	view, err := gate.ForProject(t.Context(), objectids.ProjectIDFromTestNumber(1), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,7 +271,7 @@ func TestConnectorCatalogue_ApprovedOnlyRefusesAnUnapprovedType(t *testing.T) {
 	if _, err := store.Approve(t.Context(), request.ID, connectorApprover, "fine"); err != nil {
 		t.Fatalf("approve: %v", err)
 	}
-	view, err = gate.ForProject(t.Context(), 1, false)
+	view, err = gate.ForProject(t.Context(), objectids.ProjectIDFromTestNumber(1), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -285,7 +285,7 @@ func TestConnectorCatalogue_ApprovedOnlyRefusesAnUnapprovedType(t *testing.T) {
 		t.Fatalf("an approved run is refused: %v", err)
 	}
 	// Another project is not granted by project 1's approval.
-	other, err := gate.ForProject(t.Context(), 2, false)
+	other, err := gate.ForProject(t.Context(), objectids.ProjectIDFromTestNumber(2), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,7 +308,7 @@ func TestConnectorCatalogue_ApprovalWritesGrantsAndEgressAtomically(t *testing.T
 		t.Fatalf("approve: %v", err)
 	}
 	if outcome.Request.State != connectorapproval.StateApproved || outcome.Request.DecidedBy != connectorApprover ||
-		!slices.Equal(outcome.GrantedProjects, []objectids.ProjectID{1}) {
+		!slices.Equal(outcome.GrantedProjects, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1)}) {
 		t.Fatalf("outcome %+v", outcome)
 	}
 	var policy, grant string
@@ -356,7 +356,7 @@ SELECT (SELECT count(*) FROM centry.toolkit_type_policy WHERE toolkit_type = 'co
 	if grants != 0 {
 		t.Fatalf("a failed approval left %d grant rows", grants)
 	}
-	stored, err := store.Get(t.Context(), 1, second.ID)
+	stored, err := store.Get(t.Context(), objectids.ProjectIDFromTestNumber(1), second.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -402,7 +402,7 @@ SET state = 'approved', decided_by = requested_by, decided_at = now()
 WHERE id = $1`, request.ID)
 	requirePgCode(t, err, "23514", "self-approval bypassing the store")
 
-	if _, err := store.Withdraw(t.Context(), 1, request.ID, connectorApprover, ""); err == nil {
+	if _, err := store.Withdraw(t.Context(), objectids.ProjectIDFromTestNumber(1), request.ID, connectorApprover, ""); err == nil {
 		t.Fatal("someone other than the requester withdrew the request")
 	}
 }
@@ -428,7 +428,7 @@ func TestConnectorCatalogue_NewMCPToolIsHiddenUntilReapproved(t *testing.T) {
 			declared = append(declared, connectorapproval.DeclaredTool{Name: tool.Name, Description: tool.Description,
 				InputSchema: tool.InputSchema, Category: "read"})
 		}
-		request, err := store.Create(t.Context(), 1, connectorRequester, connectorapproval.Draft{
+		request, err := store.Create(t.Context(), objectids.ProjectIDFromTestNumber(1), connectorRequester, connectorapproval.Draft{
 			TargetKind: connectorapproval.TargetCustomMCP, Target: url, Tools: declared, Justification: "docs search",
 		}, true)
 		if err != nil {
@@ -440,7 +440,7 @@ func TestConnectorCatalogue_NewMCPToolIsHiddenUntilReapproved(t *testing.T) {
 	}
 	decide := func() connectorapproval.Decision {
 		t.Helper()
-		view, err := gate.ForProject(t.Context(), 1, false)
+		view, err := gate.ForProject(t.Context(), objectids.ProjectIDFromTestNumber(1), false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -509,7 +509,7 @@ func TestConnectorCatalogue_GovernedForcesApprovedOnly(t *testing.T) {
 	setCatalogueSetting(t, pool, platformconfig.KeyCatalogueMode, "open")
 
 	governed, _ := newConnectorTestStore(t, pool, true)
-	view, err := governed.ForProject(t.Context(), 1, false)
+	view, err := governed.ForProject(t.Context(), objectids.ProjectIDFromTestNumber(1), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -597,7 +597,7 @@ ON CONFLICT (toolkit_type) DO UPDATE SET availability = 'restricted'`); err != n
 			Tools:         []connectorapproval.DeclaredTool{{Name: "search", Category: "read", InputSchema: map[string]any{"type": "object"}}},
 			Justification: "docs search",
 		}
-		request, err := store.Create(t.Context(), 1, connectorRequester, draft, true)
+		request, err := store.Create(t.Context(), objectids.ProjectIDFromTestNumber(1), connectorRequester, draft, true)
 		if err != nil {
 			t.Fatalf("create: %v", err)
 		}

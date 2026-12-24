@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/analytics"
 )
 
@@ -52,21 +53,21 @@ func TestGetToolAnalytics_AttributesBothProducers(t *testing.T) {
 
 	// OUTSIDE a chat turn — the toolkit test button / MCP tools/call.
 	recordToolCallForTest(t, pool, ToolCallRecord{
-		ProjectID: 1, Source: ToolCallSourceExplicitRun, SourceRef: "exec-outside-1",
-		ToolkitID: 7, ToolkitType: "github", ToolName: "list_issues",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), Source: ToolCallSourceExplicitRun, SourceRef: "exec-outside-1",
+		ToolkitID: objectids.ToolkitIDFromTestNumber(7), ToolkitType: "github", ToolName: "list_issues",
 		StartedAt: started, FinishedAt: started.Add(400 * time.Millisecond),
 		ActorUserID: 1, ExecutionID: "exec-outside-1",
 	})
 	recordToolCallForTest(t, pool, ToolCallRecord{
-		ProjectID: 1, Source: ToolCallSourceExplicitRun, SourceRef: "exec-outside-2",
-		ToolkitID: 7, ToolkitType: "github", ToolName: "list_issues",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), Source: ToolCallSourceExplicitRun, SourceRef: "exec-outside-2",
+		ToolkitID: objectids.ToolkitIDFromTestNumber(7), ToolkitType: "github", ToolName: "list_issues",
 		StartedAt: started, FinishedAt: started.Add(600 * time.Millisecond),
 		IsError: true, ActorUserID: 1, ExecutionID: "exec-outside-2",
 	})
 	// INSIDE a chat turn — the agent's own tool call. It knows a toolkit name
 	// and no id, which is why the row groups on both.
 	recordToolCallForTest(t, pool, ToolCallRecord{
-		ProjectID: 1, Source: ToolCallSourceAgentTurn, SourceRef: "41:run-a",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), Source: ToolCallSourceAgentTurn, SourceRef: "41:run-a",
 		ToolkitName: "Jira", ToolName: "create_issue",
 		StartedAt: started, FinishedAt: started.Add(time.Second),
 	})
@@ -110,12 +111,12 @@ func TestGetToolAnalytics_CountsAReplayedCallOnce(t *testing.T) {
 	started := time.Now().UTC().Add(-30 * time.Minute)
 
 	recordToolCallForTest(t, pool, ToolCallRecord{
-		ProjectID: 1, Source: ToolCallSourceAgentTurn, SourceRef: "77:run-b",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), Source: ToolCallSourceAgentTurn, SourceRef: "77:run-b",
 		ToolName: "search", StartedAt: started,
 	})
 	// The same call again, now finished. Same natural key.
 	recordToolCallForTest(t, pool, ToolCallRecord{
-		ProjectID: 1, Source: ToolCallSourceAgentTurn, SourceRef: "77:run-b",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), Source: ToolCallSourceAgentTurn, SourceRef: "77:run-b",
 		ToolName: "search", StartedAt: started, FinishedAt: started.Add(250 * time.Millisecond),
 	})
 
@@ -137,12 +138,12 @@ func TestGetToolAnalytics_HonoursTheWindow(t *testing.T) {
 	now := time.Now().UTC()
 
 	recordToolCallForTest(t, pool, ToolCallRecord{
-		ProjectID: 1, Source: ToolCallSourceExplicitRun, SourceRef: "exec-recent",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), Source: ToolCallSourceExplicitRun, SourceRef: "exec-recent",
 		ToolName: "recent", StartedAt: now.Add(-time.Hour), FinishedAt: now.Add(-time.Hour),
 		ExecutionID: "exec-recent",
 	})
 	recordToolCallForTest(t, pool, ToolCallRecord{
-		ProjectID: 1, Source: ToolCallSourceExplicitRun, SourceRef: "exec-old",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), Source: ToolCallSourceExplicitRun, SourceRef: "exec-old",
 		ToolName: "old", StartedAt: now.Add(-72 * time.Hour), FinishedAt: now.Add(-72 * time.Hour),
 		ExecutionID: "exec-old",
 	})
@@ -162,11 +163,11 @@ func TestGetToolAnalytics_ScopesToTheProject(t *testing.T) {
 	started := time.Now().UTC().Add(-time.Hour)
 
 	recordToolCallForTest(t, pool, ToolCallRecord{
-		ProjectID: 1, Source: ToolCallSourceExplicitRun, SourceRef: "exec-mine",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), Source: ToolCallSourceExplicitRun, SourceRef: "exec-mine",
 		ToolName: "mine", StartedAt: started, ExecutionID: "exec-mine",
 	})
 	recordToolCallForTest(t, pool, ToolCallRecord{
-		ProjectID: 2, Source: ToolCallSourceExplicitRun, SourceRef: "exec-theirs",
+		ProjectID: objectids.ProjectIDFromTestNumber(2), Source: ToolCallSourceExplicitRun, SourceRef: "exec-theirs",
 		ToolName: "theirs", StartedAt: started, ExecutionID: "exec-theirs",
 	})
 
@@ -187,7 +188,7 @@ func TestGetToolAnalytics_RefusesAWindowThatPredatesTheProducer(t *testing.T) {
 	repo := NewAnalyticsRepo(pool)
 
 	recordToolCallForTest(t, pool, ToolCallRecord{
-		ProjectID: 1, Source: ToolCallSourceExplicitRun, SourceRef: "exec-now",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), Source: ToolCallSourceExplicitRun, SourceRef: "exec-now",
 		ToolName: "now", StartedAt: time.Now().UTC(), ExecutionID: "exec-now",
 	})
 
@@ -239,11 +240,11 @@ func TestRecordToolCall_RefusesAnIncompleteRecord(t *testing.T) {
 
 	for name, record := range map[string]ToolCallRecord{
 		"no project":   {Source: ToolCallSourceExplicitRun, SourceRef: "a", ToolName: "t", StartedAt: time.Now()},
-		"no source":    {ProjectID: 1, SourceRef: "a", ToolName: "t", StartedAt: time.Now()},
-		"bad source":   {ProjectID: 1, Source: "guessed", SourceRef: "a", ToolName: "t", StartedAt: time.Now()},
-		"no reference": {ProjectID: 1, Source: ToolCallSourceAgentTurn, ToolName: "t", StartedAt: time.Now()},
-		"no tool":      {ProjectID: 1, Source: ToolCallSourceAgentTurn, SourceRef: "a", StartedAt: time.Now()},
-		"no clock":     {ProjectID: 1, Source: ToolCallSourceAgentTurn, SourceRef: "a", ToolName: "t"},
+		"no source":    {ProjectID: objectids.ProjectIDFromTestNumber(1), SourceRef: "a", ToolName: "t", StartedAt: time.Now()},
+		"bad source":   {ProjectID: objectids.ProjectIDFromTestNumber(1), Source: "guessed", SourceRef: "a", ToolName: "t", StartedAt: time.Now()},
+		"no reference": {ProjectID: objectids.ProjectIDFromTestNumber(1), Source: ToolCallSourceAgentTurn, ToolName: "t", StartedAt: time.Now()},
+		"no tool":      {ProjectID: objectids.ProjectIDFromTestNumber(1), Source: ToolCallSourceAgentTurn, SourceRef: "a", StartedAt: time.Now()},
+		"no clock":     {ProjectID: objectids.ProjectIDFromTestNumber(1), Source: ToolCallSourceAgentTurn, SourceRef: "a", ToolName: "t"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			require.ErrorIs(t, RecordToolCall(context.Background(), store, record), ErrInvalidToolCallRecord)

@@ -82,7 +82,7 @@ func managerActor(id int64) WorkforceActor { return WorkforceActor{UserID: id, M
 func propose(t *testing.T, store *AgentWorkforce, app int64, stage agentworkforce.Stage, narrowing agentworkforce.Narrowing) WorkforceProposal {
 	t.Helper()
 	proposal, err := store.ProposeByPerson(context.Background(), NewWorkforceProposal{
-		ProjectID: objectids.ProjectID(wfProject), ApplicationID: objectids.ApplicationID(app), Actor: managerActor(wfManager),
+		ProjectID: objectids.ProjectIDFromTestNumber(uint64(wfProject)), ApplicationID: objectids.ApplicationIDFromTestNumber(uint64(app)), Actor: managerActor(wfManager),
 		Input: agentworkforce.ProposalInput{Stage: stage, Rationale: "The scorecard is poor.", Narrowing: narrowing},
 	})
 	if err != nil {
@@ -94,7 +94,7 @@ func propose(t *testing.T, store *AgentWorkforce, app int64, stage agentworkforc
 func approve(t *testing.T, store *AgentWorkforce, proposal WorkforceProposal, confirmNested bool) WorkforceProposal {
 	t.Helper()
 	decided, err := store.Approve(context.Background(), Decision{
-		ProjectID: objectids.ProjectID(wfProject), ProposalID: proposal.ID, Actor: managerActor(wfManager), ConfirmNested: confirmNested,
+		ProjectID: objectids.ProjectIDFromTestNumber(uint64(wfProject)), ProposalID: proposal.ID, Actor: managerActor(wfManager), ConfirmNested: confirmNested,
 	})
 	if err != nil {
 		t.Fatalf("approve %s: %v", proposal.Stage, err)
@@ -124,20 +124,20 @@ func TestWorkforceWatchStageAndRejection(t *testing.T) {
 
 	// A rejection keeps the agent and frees the slot.
 	first := propose(t, store, app, agentworkforce.StageWatch, agentworkforce.Narrowing{})
-	if _, err := store.ProposeByPerson(ctx, NewWorkforceProposal{ProjectID: objectids.ProjectID(wfProject), ApplicationID: objectids.ApplicationID(app), Actor: managerActor(wfManager),
+	if _, err := store.ProposeByPerson(ctx, NewWorkforceProposal{ProjectID: objectids.ProjectIDFromTestNumber(uint64(wfProject)), ApplicationID: objectids.ApplicationIDFromTestNumber(uint64(app)), Actor: managerActor(wfManager),
 		Input: agentworkforce.ProposalInput{Stage: agentworkforce.StageRetire, Rationale: "again"}}); refusalCode(err) != agentworkforce.OpenProposalCode {
 		t.Fatalf("second open proposal: %v", err)
 	}
-	if _, err := store.Reject(ctx, Decision{ProjectID: objectids.ProjectID(wfProject), ProposalID: first.ID, Actor: WorkforceActor{UserID: 99}}); refusalCode(err) != agentworkforce.ForbiddenCode {
+	if _, err := store.Reject(ctx, Decision{ProjectID: objectids.ProjectIDFromTestNumber(uint64(wfProject)), ProposalID: first.ID, Actor: WorkforceActor{UserID: 99}}); refusalCode(err) != agentworkforce.ForbiddenCode {
 		t.Fatalf("a stranger decided: %v", err)
 	}
-	rejected, err := store.Reject(ctx, Decision{ProjectID: objectids.ProjectID(wfProject), ProposalID: first.ID, Actor: managerActor(wfManager)})
+	rejected, err := store.Reject(ctx, Decision{ProjectID: objectids.ProjectIDFromTestNumber(uint64(wfProject)), ProposalID: first.ID, Actor: managerActor(wfManager)})
 	if err != nil || rejected.Status != agentworkforce.StatusRejected {
 		t.Fatalf("reject: %v %q", err, rejected.Status)
 	}
 
 	watch := approve(t, store, propose(t, store, app, agentworkforce.StageWatch, agentworkforce.Narrowing{}), false)
-	agent, err := store.Agent(ctx, objectids.ProjectID(wfProject), objectids.ApplicationID(app))
+	agent, err := store.Agent(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), objectids.ApplicationIDFromTestNumber(uint64(app)))
 	if err != nil || !agent.UnderReview || agent.UnderReviewSince == nil || agent.State != agentworkforce.StateActive {
 		t.Fatalf("watch: %+v %v", agent, err)
 	}
@@ -175,7 +175,7 @@ func seedWorkforceReleases(t *testing.T, pool *pgxpool.Pool) *AgentReleases {
 func wfRecordRelease(t *testing.T, releases *AgentReleases, app, version int64) int64 {
 	t.Helper()
 	release, err := releases.RecordRelease(context.Background(), RecordReleaseRequest{
-		ProjectID: objectids.ProjectID(wfProject), ApplicationID: objectids.ApplicationID(app), VersionID: objectids.ApplicationVersionID(version), SourceVersionID: objectids.ApplicationVersionID(version), Name: "v" + strconv.FormatInt(version, 10), ActorID: wfOwner,
+		ProjectID: objectids.ProjectIDFromTestNumber(uint64(wfProject)), ApplicationID: objectids.ApplicationIDFromTestNumber(uint64(app)), VersionID: objectids.ApplicationVersionIDFromTestNumber(uint64(version)), SourceVersionID: objectids.ApplicationVersionIDFromTestNumber(uint64(version)), Name: "v" + strconv.FormatInt(version, 10), ActorID: wfOwner,
 	})
 	if err != nil {
 		t.Fatalf("record the release of version %d: %v", version, err)
@@ -246,7 +246,7 @@ VALUES (9917021, $1, $2, 'agent', '[]'::jsonb)`, app, older)
 	conversation, _ := seedRoster(t, pool, app, true)
 
 	decided := approve(t, store, propose(t, store, app, agentworkforce.StageDemote, agentworkforce.Narrowing{
-		RemoveToolkitIDs: []objectids.ToolkitID{9917021}, MemoryReview: true, RemoveCapabilities: []string{"can_review_agents"}, RemoveLead: true, ProactivityOff: true,
+		RemoveToolkitIDs: []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(9917021)}, MemoryReview: true, RemoveCapabilities: []string{"can_review_agents"}, RemoveLead: true, ProactivityOff: true,
 	}), false)
 	narrowed, ok := appliedInt(decided.Applied, "release_id")
 	if decided.Kind != "demote" || !ok || narrowed == wide || decided.Applied["published"] != true ||
@@ -364,7 +364,7 @@ func wfResolveRelease(t *testing.T, pool *pgxpool.Pool, app, version int64) (*ag
 	if err != nil {
 		t.Fatal(err)
 	}
-	return resolveRunRelease(ctx, executor, func() objectids.ProjectID { return 99 }, objectids.ProjectID(wfProject), objectids.ApplicationID(app), objectids.ApplicationVersionID(version), []byte(row.ApplicationVersionDetailsJson), 0)
+	return resolveRunRelease(ctx, executor, func() objectids.ProjectID { return objectids.ProjectIDFromTestNumber(99) }, objectids.ProjectIDFromTestNumber(uint64(wfProject)), objectids.ApplicationIDFromTestNumber(uint64(app)), objectids.ApplicationVersionIDFromTestNumber(uint64(version)), []byte(row.ApplicationVersionDetailsJson), 0)
 }
 
 // An agent with no published version: only the draft is narrowed, and no
@@ -402,7 +402,7 @@ func TestWorkforceDemoteWithoutAPublishedVersionNarrowsTheDraftOnly(t *testing.T
 	gonePublished, goneDraft := seedWorkforceAgent(t, pool, empty, "low", meta)
 	wfExec(t, pool, `DELETE FROM p_1.application_versions WHERE id IN ($1, $2)`, gonePublished, goneDraft)
 	proposal := propose(t, store, empty, agentworkforce.StageDemote, agentworkforce.Narrowing{RemoveCapabilities: []string{"can_review_agents"}})
-	if _, err := store.Approve(ctx, Decision{ProjectID: objectids.ProjectID(wfProject), ProposalID: proposal.ID, Actor: managerActor(wfManager)}); refusalCode(err) != agentworkforce.StateConflictCode {
+	if _, err := store.Approve(ctx, Decision{ProjectID: objectids.ProjectIDFromTestNumber(uint64(wfProject)), ProposalID: proposal.ID, Actor: managerActor(wfManager)}); refusalCode(err) != agentworkforce.StateConflictCode {
 		t.Fatalf("a demotion with nothing to narrow: %v", err)
 	}
 }
@@ -449,7 +449,7 @@ VALUES (88, 87, 'v1', 'published', 4, 1, $1, 'twin', gen_random_uuid(), '{}'::js
         '{"capabilities":{"can_review_agents":true},"category":"Other"}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC')`, older)
 
 	decided := approve(t, store, propose(t, store, app, agentworkforce.StageDemote, agentworkforce.Narrowing{
-		RemoveToolkitIDs: []objectids.ToolkitID{9917101}, RemoveCapabilities: []string{"can_review_agents"},
+		RemoveToolkitIDs: []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(9917101)}, RemoveCapabilities: []string{"can_review_agents"},
 	}), false)
 	if got := wfToolkits(t, pool, older); len(got) != 0 {
 		t.Fatalf("toolkits on the older published version = %v", got)
@@ -523,31 +523,31 @@ func TestWorkforceSuspendWritesADismissalSuspensionAndTheAppealResumesIt(t *test
 	seedWorkforceAgent(t, pool, app, "medium", `{}`)
 
 	decided := approve(t, store, propose(t, store, app, agentworkforce.StageSuspend, agentworkforce.Narrowing{}), false)
-	agent, err := store.Agent(ctx, objectids.ProjectID(wfProject), objectids.ApplicationID(app))
+	agent, err := store.Agent(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), objectids.ApplicationIDFromTestNumber(uint64(app)))
 	if err != nil || agent.SuspensionID == 0 || agent.SuspensionSource != "dismissal" {
 		t.Fatalf("suspend: %+v %v", agent, err)
 	}
 
 	// Only the owner appeals; the manager who decided cannot review it.
-	if _, err := store.Appeal(ctx, objectids.ProjectID(wfProject), decided.ID, wfManager2, "unfair"); refusalCode(err) != agentworkforce.ForbiddenCode {
+	if _, err := store.Appeal(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), decided.ID, wfManager2, "unfair"); refusalCode(err) != agentworkforce.ForbiddenCode {
 		t.Fatalf("a non-owner appealed: %v", err)
 	}
-	appealed, err := store.Appeal(ctx, objectids.ProjectID(wfProject), decided.ID, wfOwner, "The failures were an upstream outage.")
+	appealed, err := store.Appeal(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), decided.ID, wfOwner, "The failures were an upstream outage.")
 	if err != nil || appealed.AppealState == nil || *appealed.AppealState != agentworkforce.AppealOpen {
 		t.Fatalf("appeal: %v %+v", err, appealed.AppealState)
 	}
-	if _, err := store.DecideAppeal(ctx, AppealDecision{ProjectID: objectids.ProjectID(wfProject), ProposalID: decided.ID, Actor: managerActor(wfManager), Grant: true}); refusalCode(err) != agentworkforce.ForbiddenCode {
+	if _, err := store.DecideAppeal(ctx, AppealDecision{ProjectID: objectids.ProjectIDFromTestNumber(uint64(wfProject)), ProposalID: decided.ID, Actor: managerActor(wfManager), Grant: true}); refusalCode(err) != agentworkforce.ForbiddenCode {
 		t.Fatalf("the deciding manager reviewed the appeal: %v", err)
 	}
-	granted, err := store.DecideAppeal(ctx, AppealDecision{ProjectID: objectids.ProjectID(wfProject), ProposalID: decided.ID, Actor: managerActor(wfManager2), Grant: true, Note: "Outage confirmed."})
+	granted, err := store.DecideAppeal(ctx, AppealDecision{ProjectID: objectids.ProjectIDFromTestNumber(uint64(wfProject)), ProposalID: decided.ID, Actor: managerActor(wfManager2), Grant: true, Note: "Outage confirmed."})
 	if err != nil || *granted.AppealState != agentworkforce.AppealGranted {
 		t.Fatalf("grant: %v", err)
 	}
-	agent, _ = store.Agent(ctx, objectids.ProjectID(wfProject), objectids.ApplicationID(app))
+	agent, _ = store.Agent(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), objectids.ApplicationIDFromTestNumber(uint64(app)))
 	if agent.SuspensionID != 0 {
 		t.Fatalf("the dismissal suspension is still active: %+v", agent)
 	}
-	if _, err := store.Appeal(ctx, objectids.ProjectID(wfProject), decided.ID, wfOwner, "again"); refusalCode(err) != agentworkforce.AppealClosedCode {
+	if _, err := store.Appeal(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), decided.ID, wfOwner, "again"); refusalCode(err) != agentworkforce.AppealClosedCode {
 		t.Fatalf("a second appeal: %v", err)
 	}
 
@@ -555,17 +555,17 @@ func TestWorkforceSuspendWritesADismissalSuspensionAndTheAppealResumesIt(t *test
 	// an administrator resumes it, suspension B follows on a new proposal;
 	// granting A's appeal leaves B in force.
 	first := approve(t, store, propose(t, store, app, agentworkforce.StageSuspend, agentworkforce.Narrowing{}), false)
-	if _, err := store.Appeal(ctx, objectids.ProjectID(wfProject), first.ID, wfOwner, "unfair"); err != nil {
+	if _, err := store.Appeal(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), first.ID, wfOwner, "unfair"); err != nil {
 		t.Fatal(err)
 	}
 	wfExec(t, pool, `UPDATE elitea_runtime.execution_suspensions SET resumed_at = clock_timestamp(), resumed_by = 1, resume_reason = 'admin'
 WHERE scope = 'agent' AND project_id = 1 AND scope_key = $1 AND resumed_at IS NULL`, strconv.FormatInt(app, 10))
 	approve(t, store, propose(t, store, app, agentworkforce.StageSuspend, agentworkforce.Narrowing{}), false)
-	second, _ := store.Agent(ctx, objectids.ProjectID(wfProject), objectids.ApplicationID(app))
-	if _, err := store.DecideAppeal(ctx, AppealDecision{ProjectID: objectids.ProjectID(wfProject), ProposalID: first.ID, Actor: managerActor(wfManager2), Grant: true}); err != nil {
+	second, _ := store.Agent(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), objectids.ApplicationIDFromTestNumber(uint64(app)))
+	if _, err := store.DecideAppeal(ctx, AppealDecision{ProjectID: objectids.ProjectIDFromTestNumber(uint64(wfProject)), ProposalID: first.ID, Actor: managerActor(wfManager2), Grant: true}); err != nil {
 		t.Fatal(err)
 	}
-	if agent, _ := store.Agent(ctx, objectids.ProjectID(wfProject), objectids.ApplicationID(app)); agent.SuspensionID == 0 || agent.SuspensionID != second.SuspensionID {
+	if agent, _ := store.Agent(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), objectids.ApplicationIDFromTestNumber(uint64(app))); agent.SuspensionID == 0 || agent.SuspensionID != second.SuspensionID {
 		t.Fatalf("a stale appeal resumed the later suspension: %+v (was %d)", agent, second.SuspensionID)
 	}
 }
@@ -625,19 +625,19 @@ ON CONFLICT (id) DO NOTHING`, app, published)
 	wfExec(t, pool, `INSERT INTO p_1.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools)
 VALUES (9917051, $1, $2, 'agent', '[]'::jsonb)`, parent, parentDraft)
 
-	impact, err := store.Impact(ctx, objectids.ProjectID(wfProject), objectids.ApplicationID(app))
+	impact, err := store.Impact(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), objectids.ApplicationIDFromTestNumber(uint64(app)))
 	if err != nil || impact.Conversations != 1 || impact.ConversationsLed != 1 || impact.Schedules != 1 ||
-		len(impact.NestedBy) != 1 || impact.NestedBy[0].ApplicationID != objectids.ApplicationID(parent) || impact.PublishedVersions != 1 {
+		len(impact.NestedBy) != 1 || impact.NestedBy[0].ApplicationID != objectids.ApplicationIDFromTestNumber(uint64(parent)) || impact.PublishedVersions != objectids.ApplicationVersionIDFromTestNumber(1) {
 		t.Fatalf("impact = %+v %v", impact, err)
 	}
 
 	retire := propose(t, store, app, agentworkforce.StageRetire, agentworkforce.Narrowing{})
-	if _, err := store.Approve(ctx, Decision{ProjectID: objectids.ProjectID(wfProject), ProposalID: retire.ID, Actor: managerActor(wfManager)}); refusalCode(err) != agentworkforce.ConfirmNestedCode {
+	if _, err := store.Approve(ctx, Decision{ProjectID: objectids.ProjectIDFromTestNumber(uint64(wfProject)), ProposalID: retire.ID, Actor: managerActor(wfManager)}); refusalCode(err) != agentworkforce.ConfirmNestedCode {
 		t.Fatalf("retire without confirming the nesting: %v", err)
 	}
 	approve(t, store, retire, true)
 
-	agent, _ := store.Agent(ctx, objectids.ProjectID(wfProject), objectids.ApplicationID(app))
+	agent, _ := store.Agent(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), objectids.ApplicationIDFromTestNumber(uint64(app)))
 	if agent.State != agentworkforce.StateRetired || agent.ReinstateUntil == nil || agent.PurgeAfter == nil {
 		t.Fatalf("retired = %+v", agent)
 	}
@@ -663,25 +663,25 @@ VALUES (9917051, $1, $2, 'agent', '[]'::jsonb)`, parent, parentDraft)
 	}
 
 	// Admission's read: the agent and its parent are refused.
-	retired, err := store.RetiredAgents(ctx, objectids.ProjectID(wfProject), []objectids.ApplicationID{objectids.ApplicationID(app), objectids.ApplicationID(parent)})
-	if err != nil || !retired[objectids.ApplicationID(app)] || retired[objectids.ApplicationID(parent)] {
+	retired, err := store.RetiredAgents(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), []objectids.ApplicationID{objectids.ApplicationIDFromTestNumber(uint64(app)), objectids.ApplicationIDFromTestNumber(uint64(parent))})
+	if err != nil || !retired[objectids.ApplicationIDFromTestNumber(uint64(app))] || retired[objectids.ApplicationIDFromTestNumber(uint64(parent))] {
 		t.Fatalf("retired agents = %v %v", retired, err)
 	}
 
 	// Delete is refused inside the reinstate window.
 	del := propose(t, store, app, agentworkforce.StageDelete, agentworkforce.Narrowing{})
-	if _, err := store.Approve(ctx, Decision{ProjectID: objectids.ProjectID(wfProject), ProposalID: del.ID, Actor: managerActor(wfManager)}); refusalCode(err) != agentworkforce.RetentionCode {
+	if _, err := store.Approve(ctx, Decision{ProjectID: objectids.ProjectIDFromTestNumber(uint64(wfProject)), ProposalID: del.ID, Actor: managerActor(wfManager)}); refusalCode(err) != agentworkforce.RetentionCode {
 		t.Fatalf("delete inside the window: %v", err)
 	}
-	if _, err := store.Reject(ctx, Decision{ProjectID: objectids.ProjectID(wfProject), ProposalID: del.ID, Actor: managerActor(wfManager)}); err != nil {
+	if _, err := store.Reject(ctx, Decision{ProjectID: objectids.ProjectIDFromTestNumber(uint64(wfProject)), ProposalID: del.ID, Actor: managerActor(wfManager)}); err != nil {
 		t.Fatal(err)
 	}
 
 	// Reinstate restores what retirement changed.
-	if _, err := store.Reinstate(ctx, objectids.ProjectID(wfProject), objectids.ApplicationID(app), WorkforceActor{UserID: wfOwner}, ""); refusalCode(err) != agentworkforce.ForbiddenCode {
+	if _, err := store.Reinstate(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), objectids.ApplicationIDFromTestNumber(uint64(app)), WorkforceActor{UserID: wfOwner}, ""); refusalCode(err) != agentworkforce.ForbiddenCode {
 		t.Fatalf("the owner reinstated: %v", err)
 	}
-	reinstated, err := store.Reinstate(ctx, objectids.ProjectID(wfProject), objectids.ApplicationID(app), managerActor(wfManager2), "Mistake.")
+	reinstated, err := store.Reinstate(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), objectids.ApplicationIDFromTestNumber(uint64(app)), managerActor(wfManager2), "Mistake.")
 	if err != nil || reinstated.State != agentworkforce.StateActive {
 		t.Fatalf("reinstate: %+v %v", reinstated, err)
 	}
@@ -700,8 +700,8 @@ VALUES (9917051, $1, $2, 'agent', '[]'::jsonb)`, parent, parentDraft)
 	if apps, versions := twins(); apps != 1 || versions != 1 {
 		t.Fatalf("after reinstate: catalogue twin %d %d", apps, versions)
 	}
-	retired, _ = store.RetiredAgents(ctx, objectids.ProjectID(wfProject), []objectids.ApplicationID{objectids.ApplicationID(app)})
-	if retired[objectids.ApplicationID(app)] {
+	retired, _ = store.RetiredAgents(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), []objectids.ApplicationID{objectids.ApplicationIDFromTestNumber(uint64(app))})
+	if retired[objectids.ApplicationIDFromTestNumber(uint64(app))] {
 		t.Fatal("still retired")
 	}
 }
@@ -717,17 +717,17 @@ func TestWorkforceDeleteAfterRetentionAndLegalHold(t *testing.T) {
 	approve(t, store, propose(t, store, app, agentworkforce.StageRetire, agentworkforce.Narrowing{}), false)
 
 	now = now.Add(agentworkforce.ReinstateWindow + time.Hour)
-	if _, err := store.Reinstate(ctx, objectids.ProjectID(wfProject), objectids.ApplicationID(app), managerActor(wfManager), ""); refusalCode(err) != agentworkforce.ReinstateClosedCode {
+	if _, err := store.Reinstate(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), objectids.ApplicationIDFromTestNumber(uint64(app)), managerActor(wfManager), ""); refusalCode(err) != agentworkforce.ReinstateClosedCode {
 		t.Fatalf("reinstate after the window: %v", err)
 	}
 	wfExec(t, pool, `INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, reason, created_by) VALUES ('agent', 1, $1, 'litigation', 1)`, app)
 	del := propose(t, store, app, agentworkforce.StageDelete, agentworkforce.Narrowing{})
-	if _, err := store.Approve(ctx, Decision{ProjectID: objectids.ProjectID(wfProject), ProposalID: del.ID, Actor: managerActor(wfManager)}); refusalCode(err) != agentworkforce.LegalHoldCode {
+	if _, err := store.Approve(ctx, Decision{ProjectID: objectids.ProjectIDFromTestNumber(uint64(wfProject)), ProposalID: del.ID, Actor: managerActor(wfManager)}); refusalCode(err) != agentworkforce.LegalHoldCode {
 		t.Fatalf("delete under a legal hold: %v", err)
 	}
 	wfExec(t, pool, `UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = 1 WHERE agent_id = $1`, app)
 	approve(t, store, del, false)
-	agent, _ := store.Agent(ctx, objectids.ProjectID(wfProject), objectids.ApplicationID(app))
+	agent, _ := store.Agent(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), objectids.ApplicationIDFromTestNumber(uint64(app)))
 	var versions int
 	_ = pool.QueryRow(ctx, `SELECT count(*) FROM p_1.application_versions WHERE application_id = $1`, app).Scan(&versions)
 	if agent.State != agentworkforce.StateDeleted || versions != 0 {
@@ -778,24 +778,24 @@ VALUES (1, $1, 4, 'exec-hire', 'a_0000abcd', repeat('a', 64), 'hire', '{}'::json
 
 	seedManagerRun(t, pool, "exec-wfm-1616", wfm, true)
 	seedManagerRun(t, pool, "exec-plain-1616", plain, false)
-	run, err := store.ResolveProposeDismissalRun(ctx, objectids.ProjectID(wfProject), "exec-wfm-1616", 1)
+	run, err := store.ResolveProposeDismissalRun(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), "exec-wfm-1616", 1)
 	if err != nil || !run.IsWorkforceManager || run.ApplicationID.Int64() != wfm || run.ActorID != 4 {
 		t.Fatalf("run = %+v %v", run, err)
 	}
-	notManager, err := store.ResolveProposeDismissalRun(ctx, objectids.ProjectID(wfProject), "exec-plain-1616", 1)
+	notManager, err := store.ResolveProposeDismissalRun(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), "exec-plain-1616", 1)
 	if err != nil || notManager.IsWorkforceManager {
 		t.Fatalf("plain run = %+v %v", notManager, err)
 	}
 	// A draft that claims can_review_agents (the run's frozen meta says so)
 	// is not a workforce manager until a published version carries it.
 	seedManagerRun(t, pool, "exec-draft-wfm-1616", plain, true)
-	draftManager, err := store.ResolveProposeDismissalRun(ctx, objectids.ProjectID(wfProject), "exec-draft-wfm-1616", 1)
+	draftManager, err := store.ResolveProposeDismissalRun(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), "exec-draft-wfm-1616", 1)
 	if err != nil || !draftManager.IsWorkforceManager {
 		t.Fatalf("draft-manager run = %+v %v", draftManager, err)
 	}
 	ask := func(r storage.ProposeDismissalRun, app int64, stage string) storage.DismissalOutcome {
 		t.Helper()
-		outcome, err := store.ProposeDismissal(ctx, r, storage.DismissalRequest{ApplicationID: objectids.ApplicationID(app), Stage: stage, Rationale: "Fails half its runs."})
+		outcome, err := store.ProposeDismissal(ctx, r, storage.DismissalRequest{ApplicationID: objectids.ApplicationIDFromTestNumber(uint64(app)), Stage: stage, Rationale: "Fails half its runs."})
 		if err != nil {
 			t.Fatalf("propose against %d: %v", app, err)
 		}
@@ -836,13 +836,13 @@ VALUES (1, $1, 4, 'exec-hire', 'a_0000abcd', repeat('a', 64), 'hire', '{}'::json
 	if again := ask(run, target, "retire"); again.Status != agentworkforce.OutcomeAlreadyOpen {
 		t.Fatalf("second = %+v", again)
 	}
-	proposal, err := store.GetProposal(ctx, objectids.ProjectID(wfProject), proposed.ProposalID)
+	proposal, err := store.GetProposal(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), proposed.ProposalID)
 	if err != nil || proposal.Source != agentworkforce.SourceWorkforceManager || proposal.ProposerApplicationID == nil ||
 		proposal.ProposerApplicationID.Int64() != wfm || proposal.Status != agentworkforce.StatusProposed || len(proposal.EvidenceDigest) != 64 {
 		t.Fatalf("proposal = %+v %v", proposal, err)
 	}
 	// Nothing applied until a person approves.
-	agent, _ := store.Agent(ctx, objectids.ProjectID(wfProject), objectids.ApplicationID(target))
+	agent, _ := store.Agent(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), objectids.ApplicationIDFromTestNumber(uint64(target)))
 	if agent.SuspensionID != 0 {
 		t.Fatal("a workforce manager's proposal suspended the agent")
 	}
@@ -850,13 +850,13 @@ VALUES (1, $1, 4, 'exec-hire', 'a_0000abcd', repeat('a', 64), 'hire', '{}'::json
 	// The guards hold at the decision too: a legal hold placed after the
 	// workforce manager proposed stops the approval; nothing is applied.
 	wfExec(t, pool, `INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, reason, created_by) VALUES ('agent', 1, $1, 'later', 1)`, target)
-	if _, err := store.Approve(ctx, Decision{ProjectID: objectids.ProjectID(wfProject), ProposalID: proposed.ProposalID, Actor: managerActor(wfManager)}); refusalCode(err) != agentworkforce.StateConflictCode {
+	if _, err := store.Approve(ctx, Decision{ProjectID: objectids.ProjectIDFromTestNumber(uint64(wfProject)), ProposalID: proposed.ProposalID, Actor: managerActor(wfManager)}); refusalCode(err) != agentworkforce.StateConflictCode {
 		t.Fatalf("approving a stale workforce-manager proposal under legal hold: %v", err)
 	}
-	if agent, _ := store.Agent(ctx, objectids.ProjectID(wfProject), objectids.ApplicationID(target)); agent.SuspensionID != 0 {
+	if agent, _ := store.Agent(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), objectids.ApplicationIDFromTestNumber(uint64(target))); agent.SuspensionID != 0 {
 		t.Fatal("the stale workforce-manager proposal suspended a held agent")
 	}
-	if _, err := store.Reject(ctx, Decision{ProjectID: objectids.ProjectID(wfProject), ProposalID: proposed.ProposalID, Actor: managerActor(wfManager)}); err != nil {
+	if _, err := store.Reject(ctx, Decision{ProjectID: objectids.ProjectIDFromTestNumber(uint64(wfProject)), ProposalID: proposed.ProposalID, Actor: managerActor(wfManager)}); err != nil {
 		t.Fatalf("rejecting it: %v", err)
 	}
 }
@@ -879,7 +879,7 @@ func TestWorkforceScorecardPass(t *testing.T) {
 	if err != nil || summary.Agents == 0 {
 		t.Fatalf("pass: %+v %v", summary, err)
 	}
-	cards, err := store.Scorecards(ctx, objectids.ProjectID(wfProject), objectids.ApplicationID(app), 7)
+	cards, err := store.Scorecards(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), objectids.ApplicationIDFromTestNumber(uint64(app)), 7)
 	if err != nil || len(cards) != 1 {
 		t.Fatalf("cards = %+v %v", cards, err)
 	}
@@ -891,7 +891,7 @@ func TestWorkforceScorecardPass(t *testing.T) {
 	if _, err := store.ScorecardPass(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if again, _ := store.Scorecards(ctx, objectids.ProjectID(wfProject), objectids.ApplicationID(app), 7); len(again) != 1 {
+	if again, _ := store.Scorecards(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), objectids.ApplicationIDFromTestNumber(uint64(app)), 7); len(again) != 1 {
 		t.Fatalf("rows = %d", len(again))
 	}
 }

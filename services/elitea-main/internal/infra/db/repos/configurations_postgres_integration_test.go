@@ -22,7 +22,7 @@ func TestCurrentEmbeddingConfigurationPostgresResolutionIsTenantRoutedAndAmbigui
 	defer cancel()
 
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.configuration (
+INSERT INTO p_00000000000000000000000000000001.configuration (
     id, uuid, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source
 , created_at) VALUES (
@@ -35,7 +35,7 @@ INSERT INTO p_1.configuration (
 	}
 
 	configuration, found, err := repository.FindCurrentEmbeddingConfiguration(
-		ctx, 1, "text-embedding-3-small", true,
+		ctx, g7Project(1), "text-embedding-3-small", true,
 	)
 	if err != nil || !found {
 		t.Fatalf("configuration=%#v found=%t err=%v", configuration, found, err)
@@ -47,7 +47,7 @@ INSERT INTO p_1.configuration (
 	}
 
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.configuration (
+INSERT INTO p_00000000000000000000000000000001.configuration (
     id, uuid, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source
 , created_at) VALUES (
@@ -59,7 +59,7 @@ INSERT INTO p_1.configuration (
 		t.Fatal(err)
 	}
 	if _, _, err := repository.FindCurrentEmbeddingConfiguration(
-		ctx, 1, "text-embedding-3-small", true,
+		ctx, g7Project(1), "text-embedding-3-small", true,
 	); !errors.Is(err, indexingapp.ErrCurrentEmbeddingBindingAmbiguous) {
 		t.Fatalf("duplicate error=%v", err)
 	}
@@ -117,11 +117,11 @@ func TestCurrentConfigurationsRepositoryPostgresParity(t *testing.T) {
 		t.Fatalf("created metadata=%#v", created.Meta)
 	}
 
-	projectOne, err := repository.Get(ctx, 1, created.ID)
+	projectOne, err := repository.Get(ctx, g7Project(1), created.ID)
 	if err != nil {
 		t.Fatalf("read same row ID from project one: %v", err)
 	}
-	projectTwo, err := repository.Get(ctx, 2, created.ID)
+	projectTwo, err := repository.Get(ctx, g7Project(2), created.ID)
 	if err != nil {
 		t.Fatalf("read same row ID from project two: %v", err)
 	}
@@ -153,11 +153,11 @@ INSERT INTO centry.social_pins (
 , created_at) VALUES ('configuration', 77, 2, $1, (clock_timestamp() AT TIME ZONE 'UTC'), now() AT TIME ZONE 'UTC')`, companion.ID); err != nil {
 		t.Fatalf("pin companion configuration: %v", err)
 	}
-	pinnedCompanion, err := repository.Get(ctx, 2, companion.ID)
+	pinnedCompanion, err := repository.Get(ctx, g7Project(2), companion.ID)
 	if err != nil || !pinnedCompanion.IsPinned {
 		t.Fatalf("pinned detail=%#v err=%v", pinnedCompanion, err)
 	}
-	sameIDInPublicProject, err := repository.Get(ctx, 1, companion.ID)
+	sameIDInPublicProject, err := repository.Get(ctx, g7Project(1), companion.ID)
 	if err != nil || sameIDInPublicProject.IsPinned {
 		t.Fatalf("project-two pin crossed tenant boundary: detail=%#v err=%v", sameIDInPublicProject, err)
 	}
@@ -284,13 +284,13 @@ INSERT INTO centry.social_pins (
 		t.Fatalf("replacement JSON data=%#v metadata=%#v", replaced.Data, replaced.Meta)
 	}
 
-	if err := repository.Delete(ctx, 2, created.ID); err != nil {
+	if err := repository.Delete(ctx, g7Project(2), created.ID); err != nil {
 		t.Fatalf("delete project-two configuration: %v", err)
 	}
-	if _, err := repository.Get(ctx, 2, created.ID); !errors.Is(err, configurationapp.ErrCurrentConfigurationNotFound) {
+	if _, err := repository.Get(ctx, g7Project(2), created.ID); !errors.Is(err, configurationapp.ErrCurrentConfigurationNotFound) {
 		t.Fatalf("deleted project-two row error=%v", err)
 	}
-	projectOneAfterDelete, err := repository.Get(ctx, 1, created.ID)
+	projectOneAfterDelete, err := repository.Get(ctx, g7Project(1), created.ID)
 	if err != nil || projectOneAfterDelete.EliteaTitle != "integration_fixture" {
 		t.Fatalf("project-one row changed by project-two delete: row=%#v err=%v", projectOneAfterDelete, err)
 	}
@@ -351,8 +351,8 @@ func prepareCurrentConfigurationsProjectTwo(t *testing.T, pool *pgxpool.Pool) {
 -- relation. The transcribed shape was identical, which is why this only broke
 -- once the shared history reached 0064.
 INSERT INTO centry.project (id) VALUES (2);
-CREATE SCHEMA p_2;
-CREATE TABLE p_2.configuration (
+CREATE SCHEMA p_00000000000000000000000000000002;
+CREATE TABLE p_00000000000000000000000000000002.configuration (
     id SERIAL PRIMARY KEY,
     uuid UUID NOT NULL UNIQUE,
     project_id INTEGER NOT NULL,
@@ -370,7 +370,7 @@ CREATE TABLE p_2.configuration (
     created_at TIMESTAMP NOT NULL DEFAULT now(),
     updated_at TIMESTAMP
 );
-INSERT INTO p_1.configuration (
+INSERT INTO p_00000000000000000000000000000001.configuration (
     id, uuid, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, status_logs, source, author_id
 , created_at) VALUES (
@@ -378,7 +378,7 @@ INSERT INTO p_1.configuration (
     'public_shared_github', 'github', 'credentials', '{}'::jsonb,
     '{"scope":"public"}'::jsonb, true, true, 'validated', 'system', 1
 , now() AT TIME ZONE 'UTC');
-SELECT setval(pg_get_serial_sequence('p_1.configuration', 'id'), (SELECT MAX(id) FROM p_1.configuration));`); err != nil {
+SELECT setval(pg_get_serial_sequence('p_00000000000000000000000000000001.configuration', 'id'), (SELECT MAX(id) FROM p_00000000000000000000000000000001.configuration));`); err != nil {
 		t.Fatalf("prepare current configuration project two: %v", err)
 	}
 
@@ -390,7 +390,7 @@ SELECT setval(pg_get_serial_sequence('p_1.configuration', 'id'), (SELECT MAX(id)
 	if err := pool.QueryRow(ctx, `
 SELECT array_agg(column_name::text ORDER BY ordinal_position)
 FROM information_schema.columns
-WHERE table_schema = 'p_2' AND table_name = 'configuration'`).Scan(&columns); err != nil {
+WHERE table_schema = 'p_00000000000000000000000000000002' AND table_name = 'configuration'`).Scan(&columns); err != nil {
 		t.Fatalf("read project-two configuration columns: %v", err)
 	}
 	if !reflect.DeepEqual(columns, expectedColumns) {

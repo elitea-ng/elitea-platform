@@ -6,6 +6,7 @@ package repos
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"testing"
 	"time"
@@ -24,28 +25,28 @@ func TestTrustingAForeignSkillByRevision(t *testing.T) {
 	seedTrustSkill(t, pool, 960, "Forked", text, `{"parent_project_id": 2}`)
 	seedTrustSkill(t, pool, 961, "Own", "Own steps", `{}`)
 
-	status, err := repo.Get(ctx, "1", 960)
+	status, err := repo.Get(ctx, "1", objectids.SkillIDFromTestNumber(960))
 	if err != nil || !status.Foreign || status.State != "untrusted" || status.Revision != skilltrust.Revision(text) ||
-		status.PublisherProjectID == nil || *status.PublisherProjectID != 2 || len(status.History) != 0 {
+		status.PublisherProjectID == nil || *status.PublisherProjectID != objectids.ProjectIDFromTestNumber(2) || len(status.History) != 0 {
 		t.Fatalf("a fresh fork: %+v err=%v", status, err)
 	}
 
 	// A review of other text must not trust this text.
 	var apiErr *apierr.APIError
-	if _, _, err := repo.Trust(ctx, "1", 960, skilltrust.Revision("something else")); !errors.As(err, &apiErr) || apiErr.Status != http.StatusConflict {
+	if _, _, err := repo.Trust(ctx, "1", objectids.SkillIDFromTestNumber(960), skilltrust.Revision("something else")); !errors.As(err, &apiErr) || apiErr.Status != http.StatusConflict {
 		t.Fatalf("a stale revision: error = %v, want 409", err)
 	}
-	if got, _ := repo.Get(ctx, "1", 960); got.State != "untrusted" {
+	if got, _ := repo.Get(ctx, "1", objectids.SkillIDFromTestNumber(960)); got.State != "untrusted" {
 		t.Fatal("a refused trust must not trust")
 	}
 
-	trusted, changed, err := repo.Trust(ctx, "1", 960, status.Revision)
+	trusted, changed, err := repo.Trust(ctx, "1", objectids.SkillIDFromTestNumber(960), status.Revision)
 	if err != nil || !changed || trusted.State != "trusted" || len(trusted.History) != 1 ||
 		trusted.History[0].TrustedBy == nil || *trusted.History[0].TrustedBy != 7 || trusted.History[0].Source != "user" {
 		t.Fatalf("trust: %+v changed=%v err=%v", trusted, changed, err)
 	}
 	// Trusting what is trusted already changes nothing and adds no row.
-	if _, changed, err := repo.Trust(ctx, "1", 960, status.Revision); err != nil || changed {
+	if _, changed, err := repo.Trust(ctx, "1", objectids.SkillIDFromTestNumber(960), status.Revision); err != nil || changed {
 		t.Fatalf("trusting twice: changed=%v err=%v", changed, err)
 	}
 	var rows int
@@ -57,7 +58,7 @@ func TestTrustingAForeignSkillByRevision(t *testing.T) {
 	if _, err := pool.Exec(context.Background(), `UPDATE p_1.skill_versions SET instructions = $1 WHERE skill_id = 960`, text+" Then merge it."); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := repo.Get(ctx, "1", 960); err != nil || got.State != "untrusted" || got.Revision == status.Revision || len(got.History) != 1 {
+	if got, err := repo.Get(ctx, "1", objectids.SkillIDFromTestNumber(960)); err != nil || got.State != "untrusted" || got.Revision == status.Revision || len(got.History) != 1 {
 		t.Fatalf("after an edit: %+v err=%v", got, err)
 	}
 	if _, err := pool.Exec(context.Background(), `UPDATE p_1.skill_versions SET instructions = $1 WHERE skill_id = 960`, text); err != nil {
@@ -65,16 +66,16 @@ func TestTrustingAForeignSkillByRevision(t *testing.T) {
 	}
 
 	// Revoke: untrusted again, the row kept with who and when.
-	revoked, count, err := repo.Revoke(ctx, "1", 960)
+	revoked, count, err := repo.Revoke(ctx, "1", objectids.SkillIDFromTestNumber(960))
 	if err != nil || count != 1 || revoked.State != "untrusted" || len(revoked.History) != 1 ||
 		revoked.History[0].RevokedBy == nil || *revoked.History[0].RevokedBy != 7 || revoked.History[0].RevokedAt == nil {
 		t.Fatalf("revoke: %+v count=%d err=%v", revoked, count, err)
 	}
-	if _, count, err := repo.Revoke(ctx, "1", 960); err != nil || count != 0 {
+	if _, count, err := repo.Revoke(ctx, "1", objectids.SkillIDFromTestNumber(960)); err != nil || count != 0 {
 		t.Fatalf("revoking twice: count=%d err=%v", count, err)
 	}
 	// And it can be trusted again: a new row, two in the history.
-	if again, changed, err := repo.Trust(ctx, "1", 960, status.Revision); err != nil || !changed || again.State != "trusted" || len(again.History) != 2 {
+	if again, changed, err := repo.Trust(ctx, "1", objectids.SkillIDFromTestNumber(960), status.Revision); err != nil || !changed || again.State != "trusted" || len(again.History) != 2 {
 		t.Fatalf("trusting after a revoke: %+v changed=%v err=%v", again, changed, err)
 	}
 }
@@ -86,19 +87,19 @@ func TestASkillMadeInTheProjectNeedsNoTrustAndAnUnreadableOneIsNotFound(t *testi
 	defer cancel()
 	seedTrustSkill(t, pool, 970, "Own", "Own steps", `{}`)
 
-	status, err := repo.Get(ctx, "1", 970)
+	status, err := repo.Get(ctx, "1", objectids.SkillIDFromTestNumber(970))
 	if err != nil || status.Foreign || status.State != "not_required" {
 		t.Fatalf("an own skill: %+v err=%v", status, err)
 	}
 	var apiErr *apierr.APIError
-	if _, _, err := repo.Trust(ctx, "1", 970, status.Revision); !errors.As(err, &apiErr) || apiErr.Status != http.StatusBadRequest {
+	if _, _, err := repo.Trust(ctx, "1", objectids.SkillIDFromTestNumber(970), status.Revision); !errors.As(err, &apiErr) || apiErr.Status != http.StatusBadRequest {
 		t.Fatalf("trusting an own skill: error = %v, want 400", err)
 	}
-	if _, err := repo.Get(ctx, "1", 99999); !errors.As(err, &apiErr) || apiErr.Status != http.StatusNotFound {
+	if _, err := repo.Get(ctx, "1", objectids.SkillIDFromTestNumber(99999)); !errors.As(err, &apiErr) || apiErr.Status != http.StatusNotFound {
 		t.Fatalf("a skill that does not exist: error = %v, want 404", err)
 	}
 	// Trust is recorded for a person: a token without an owning user records none.
-	if _, _, err := repo.Trust(context.Background(), "1", 970, status.Revision); err == nil {
+	if _, _, err := repo.Trust(context.Background(), "1", objectids.SkillIDFromTestNumber(970), status.Revision); err == nil {
 		t.Fatal("trust without a caller must fail")
 	}
 }

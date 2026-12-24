@@ -123,15 +123,15 @@ func TestPostgresCurrentIndexActivityPreservesOrderedStepsAndTenantIsolation(t *
 		if index == 0 {
 			var groupCount, traceCount int
 			if err := pool.QueryRow(t.Context(), `
-SELECT (SELECT count(*) FROM p_1.chat_message_group),
-       (SELECT count(*) FROM p_1.chat_message_trace_step)`).Scan(&groupCount, &traceCount); err != nil {
+SELECT (SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group),
+       (SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_trace_step)`).Scan(&groupCount, &traceCount); err != nil {
 				t.Fatal(err)
 			}
 			var attrs []byte
 			if err := pool.QueryRow(t.Context(), `
 SELECT trace.attrs
-FROM p_1.chat_message_trace_step AS trace
-JOIN p_1.chat_message_group AS message_group
+FROM p_00000000000000000000000000000001.chat_message_trace_step AS trace
+JOIN p_00000000000000000000000000000001.chat_message_group AS message_group
   ON message_group.id = trace.message_group_id
 WHERE message_group.uuid = $1
   AND trace.kind = 'tool_call'`, request.ClientMessageID).Scan(&attrs); err != nil {
@@ -161,12 +161,12 @@ WHERE message_group.uuid = $1
 	// ordered SSE deltas remain in replay, while reload shows the latest state
 	// for the one SDK run exactly as elitea_core trace_step_writer does.
 	assertCurrentActivityProjection(
-		t, pool, "p_1", request.ClientMessageID, 1, "130 files processed",
+		t, pool, "p_00000000000000000000000000000001", request.ClientMessageID, 1, "130 files processed",
 		base.Add(13*time.Millisecond), "Successfully indexed 130 files.",
 	)
-	assertCurrentActivityUIReloadFixture(t, pool, "p_1", request.ClientMessageID)
+	assertCurrentActivityUIReloadFixture(t, pool, "p_00000000000000000000000000000001", request.ClientMessageID)
 	var otherTenantGroups int
-	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM p_2.chat_message_group`).Scan(&otherTenantGroups); err != nil {
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM p_00000000000000000000000000000002.chat_message_group`).Scan(&otherTenantGroups); err != nil {
 		t.Fatal(err)
 	}
 	if otherTenantGroups != 0 {
@@ -224,10 +224,10 @@ WHERE event_id = $1`, malformed.EventID).Scan(&malformedReplay); err != nil {
 		t.Fatal(err)
 	}
 	var p1Groups, p2Groups int
-	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM p_1.chat_message_group`).Scan(&p1Groups); err != nil {
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group`).Scan(&p1Groups); err != nil {
 		t.Fatal(err)
 	}
-	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM p_2.chat_message_group`).Scan(&p2Groups); err != nil {
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM p_00000000000000000000000000000002.chat_message_group`).Scan(&p2Groups); err != nil {
 		t.Fatal(err)
 	}
 	if p1Groups != 1 || p2Groups != 1 {
@@ -367,7 +367,7 @@ func assertCurrentActivityPostgresQueryBudget(
 			projector := &postgresCurrentIndexActivityProjector{}
 			started := time.Now()
 			for _, frame := range frames {
-				if err := projector.projectNodeEvent(t.Context(), executor, 1, frame); err != nil {
+				if err := projector.projectNodeEvent(t.Context(), executor, g7Project(1), frame); err != nil {
 					t.Fatalf("project budget event %d: %v", frame.Sequence, err)
 				}
 			}
@@ -509,20 +509,20 @@ func seedCurrentActivitySchemas(t *testing.T, pool *pgxpool.Pool) {
 	if _, err := pool.Exec(t.Context(), `
 INSERT INTO centry.project (id, create_success, suspended)
 VALUES (2, TRUE, FALSE);
-CREATE SCHEMA p_2;`); err != nil {
+CREATE SCHEMA p_00000000000000000000000000000002;`); err != nil {
 		t.Fatal(err)
 	}
-	// p_1 only: tenant/0123 (#287) now owns the chat tables, and
+	// p_00000000000000000000000000000001 only: tenant/0123 (#287) now owns the chat tables, and
 	// newMigratedPostgresIntegrationPool gives a database that already holds the
 	// tenant history of project 1 before this seed runs — creating them again
 	// there is a duplicate relation.
-	// p_2 exists purely to prove tenant isolation and gets no tenant history, so
+	// p_00000000000000000000000000000002 exists purely to prove tenant isolation and gets no tenant history, so
 	// it still needs the tables declared by hand. The two shapes differ slightly
-	// (p_2 keeps the deployed-legacy extras attachment_participant_id and
+	// (p_00000000000000000000000000000002 keeps the deployed-legacy extras attachment_participant_id and
 	// folder_id, which no query in this repository reads); that difference is not
 	// what any assertion here turns on.
 	for _, projectID := range []int64{2} {
-		schema := pgx.Identifier{fmt.Sprintf("p_%d", projectID)}.Sanitize()
+		schema := pgx.Identifier{g7Schema(uint64(projectID))}.Sanitize()
 		if _, err := pool.Exec(t.Context(), fmt.Sprintf(`
 CREATE TABLE %s.chat_conversations (
     id SERIAL PRIMARY KEY, uuid UUID NOT NULL UNIQUE, name VARCHAR,
@@ -591,7 +591,7 @@ func seedCurrentActivityConversation(
 	toolkitID int,
 ) {
 	t.Helper()
-	schema := pgx.Identifier{fmt.Sprintf("p_%d", projectID)}.Sanitize()
+	schema := pgx.Identifier{g7Schema(uint64(projectID))}.Sanitize()
 	if _, err := pool.Exec(t.Context(), fmt.Sprintf(`
 WITH conversation AS (
     INSERT INTO %s.chat_conversations (uuid, name, author_id, source, created_at)

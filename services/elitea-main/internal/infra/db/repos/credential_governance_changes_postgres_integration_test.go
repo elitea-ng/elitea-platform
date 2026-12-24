@@ -7,6 +7,7 @@ package repos
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -285,7 +286,7 @@ func TestPostgresWouldDenyAggregateWritesOneEventPerGroupPerDay(t *testing.T) {
 	}
 	now := time.Now().UTC()
 	store.now = func() time.Time { return now }
-	denied := WouldDeny{TenantProjectID: 1, ApplicationVersionID: 5, ToolkitID: 11, Reasons: []string{"credential_grant_missing", "toolkit_not_bound"}}
+	denied := WouldDeny{TenantProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(5), ToolkitID: objectids.ToolkitIDFromTestNumber(11), Reasons: []string{"credential_grant_missing", "toolkit_not_bound"}}
 	for range 3 {
 		if err := store.Record(ctx, denied); err != nil {
 			t.Fatal(err)
@@ -309,7 +310,7 @@ func TestPostgresWouldDenyAggregateWritesOneEventPerGroupPerDay(t *testing.T) {
 	if n := events(); n != 2 {
 		t.Fatalf("events after a day: %d", n)
 	}
-	if err := store.Record(ctx, WouldDeny{TenantProjectID: 1, ApplicationVersionID: 5, ToolkitID: 12, Reasons: []string{"binding_not_active"}}); err != nil {
+	if err := store.Record(ctx, WouldDeny{TenantProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(5), ToolkitID: objectids.ToolkitIDFromTestNumber(12), Reasons: []string{"binding_not_active"}}); err != nil {
 		t.Fatal(err)
 	}
 	page, err := store.List(ctx, WouldDenyFilter{Limit: 50})

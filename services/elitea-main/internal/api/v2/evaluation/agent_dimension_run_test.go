@@ -72,8 +72,8 @@ func scopedRouter(t *testing.T) http.Handler {
 func TestRunStartAcceptsTheRunAgentsOwnAgentOnlyDimension(t *testing.T) {
 	t.Parallel()
 
-	response := call(t, scopedRouter(t), http.MethodPost, "/eval_runs/prompt_lib/1",
-		`{"dataset_id":"5","application_id":168,"application_version_id":9,"dimension_ids":["12","3","7"]}`)
+	response := call(t, scopedRouter(t), http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001",
+		`{"dataset_id":"5","application_id":"00000000-0000-0000-0000-000000000168","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["12","3","7"]}`)
 	if response.Code != http.StatusCreated {
 		t.Fatalf("start: %d %s", response.Code, response.Body.String())
 	}
@@ -98,17 +98,17 @@ func TestRunStartStillRefusesAgentOnlyDimensionsOfOtherAgents(t *testing.T) {
 
 	for name, tc := range map[string]struct{ body, message string }{
 		"another agent": {
-			body:    `{"dataset_id":"5","application_id":168,"application_version_id":9,"dimension_ids":["13"]}`,
+			body:    `{"dataset_id":"5","application_id":"00000000-0000-0000-0000-000000000168","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["13"]}`,
 			message: "dimension 13 is not in this project's library or this agent's own dimensions",
 		},
 		// A run with no agent has no agent dimensions, so the message does not
 		// point at them.
 		"no agent": {
-			body:    `{"dataset_id":"5","application_version_id":9,"dimension_ids":["12"]}`,
+			body:    `{"dataset_id":"5","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["12"]}`,
 			message: "dimension 12 is not in this project's library",
 		},
 	} {
-		response := call(t, scopedRouter(t), http.MethodPost, "/eval_runs/prompt_lib/1", tc.body)
+		response := call(t, scopedRouter(t), http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001", tc.body)
 		if response.Code != http.StatusBadRequest {
 			t.Errorf("%s: code = %d, want 400: %s", name, response.Code, response.Body.String())
 			continue
@@ -127,10 +127,10 @@ func TestRunStartKeepsProjectAndPlatformDimensionsForEveryRun(t *testing.T) {
 	t.Parallel()
 
 	for name, body := range map[string]string{
-		"with agent": `{"dataset_id":"5","application_id":168,"application_version_id":9,"dimension_ids":["3","7"]}`,
-		"no agent":   `{"dataset_id":"5","application_version_id":9,"dimension_ids":["3","7"]}`,
+		"with agent": `{"dataset_id":"5","application_id":"00000000-0000-0000-0000-000000000168","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["3","7"]}`,
+		"no agent":   `{"dataset_id":"5","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["3","7"]}`,
 	} {
-		response := call(t, scopedRouter(t), http.MethodPost, "/eval_runs/prompt_lib/1", body)
+		response := call(t, scopedRouter(t), http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001", body)
 		if response.Code != http.StatusCreated {
 			t.Errorf("%s: code = %d, want 201: %s", name, response.Code, response.Body.String())
 		}

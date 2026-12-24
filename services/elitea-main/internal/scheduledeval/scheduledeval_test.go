@@ -71,7 +71,7 @@ func (s *fakeStore) RecordRun(_ context.Context, _ Agent, _ int64, run Run, now 
 	if !s.candidate.Scored.matches(run.Version) {
 		s.candidate.SuiteScores = map[int64]time.Time{}
 	}
-	s.candidate.Scored = &Mark{VersionID: objectids.ApplicationVersionIDFromTestNumber(run.Version.ID), Digest: run.Version.Digest()}
+	s.candidate.Scored = &Mark{VersionID: run.Version.ID, Digest: run.Version.Digest()}
 	s.candidate.SuiteScores[run.DatasetID] = now
 	return nil
 }
@@ -135,7 +135,7 @@ func (s *fakeStarter) Start(_ context.Context, _ string, input evaluation.RunSta
 	id := int64(100 + len(s.inputs))
 	dataset, _ := strconv.ParseInt(input.DatasetID, 10, 64)
 	s.store.runs[input.UUID] = Run{ID: id, DatasetID: dataset, Version: Version{
-		ID: int64(*input.ApplicationVersionID), Instructions: agent.Instructions, ModelName: agent.ModelName}}
+		ID: *input.ApplicationVersionID, Instructions: agent.Instructions, ModelName: agent.ModelName}}
 	if s.loseAnswer {
 		return evaluation.Run{}, errors.New("the answer was lost")
 	}
@@ -279,7 +279,7 @@ func TestDue(t *testing.T) {
 	day := 24 * time.Hour
 	version := Version{ID: objectids.ApplicationVersionIDFromTestNumber(30), Instructions: "draft", ModelName: "m"}
 	scored := func(v Version, four, eight time.Duration) Candidate {
-		return Candidate{Scored: &Mark{VersionID: objectids.ApplicationVersionIDFromTestNumber(v.ID), Digest: v.Digest()},
+		return Candidate{Scored: &Mark{VersionID: v.ID, Digest: v.Digest()},
 			SuiteScores: map[int64]time.Time{4: now.Add(-four), 8: now.Add(-eight)}}
 	}
 	covered := scored(version, 90*day, 90*day)

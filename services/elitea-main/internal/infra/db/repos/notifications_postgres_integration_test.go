@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -41,7 +42,7 @@ INSERT INTO centry.notifications (
 	}
 	rows, err := repository.List(ctx, 42, filter)
 	if err != nil || len(rows) != 1 || rows[0].EventType != "budget_threshold" ||
-		(rows[0].ProjectID == nil || *rows[0].ProjectID != 7) || rows[0].UserID != 42 {
+		(rows[0].ProjectID == nil || *rows[0].ProjectID != objectids.ProjectIDFromTestNumber(7)) || rows[0].UserID != 42 {
 		t.Fatalf("filtered rows=%+v error=%v", rows, err)
 	}
 
@@ -130,7 +131,7 @@ SELECT count(*) FROM public.auth_core__project_user_role WHERE user_id = $1`, au
 	}
 
 	memberRows, err := repository.List(ctx, member, all)
-	if err != nil || len(memberRows) != 1 || memberRows[0].ProjectID == nil || *memberRows[0].ProjectID != 7 {
+	if err != nil || len(memberRows) != 1 || memberRows[0].ProjectID == nil || *memberRows[0].ProjectID != objectids.ProjectIDFromTestNumber(7) {
 		t.Fatalf("member list = %+v (%v), want only their project row", memberRows, err)
 	}
 	memberChanges, err := repository.ListChanges(ctx, member, "", 50)

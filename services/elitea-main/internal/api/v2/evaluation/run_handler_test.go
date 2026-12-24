@@ -80,8 +80,8 @@ func TestRunStartFreezesTheDimensionDefaultsIntoTheSnapshot(t *testing.T) {
 	queue := &recordingEnqueuer{}
 	router := runRouter(t, repo, dimensionLibrary{rows: []Dimension{aiLibraryDimension()}}, queue)
 
-	response := call(t, router, http.MethodPost, "/eval_runs/prompt_lib/1",
-		`{"dataset_id":"5","application_version_id":9,"dimension_ids":["3"]}`)
+	response := call(t, router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001",
+		`{"dataset_id":"5","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["3"]}`)
 	if response.Code != http.StatusCreated {
 		t.Fatalf("start: %d %s", response.Code, response.Body.String())
 	}
@@ -143,8 +143,8 @@ func TestRunStartRefusesANonAIDimensionWithAReason(t *testing.T) {
 	}
 	router := runRouter(t, repo, dimensionLibrary{rows: []Dimension{codeDimension}}, &recordingEnqueuer{})
 
-	response := call(t, router, http.MethodPost, "/eval_runs/prompt_lib/1",
-		`{"dataset_id":"5","application_version_id":9,"dimension_ids":["4"]}`)
+	response := call(t, router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001",
+		`{"dataset_id":"5","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["4"]}`)
 	if response.Code != http.StatusNotImplemented {
 		t.Fatalf("code = %d, want 501: %s", response.Code, response.Body.String())
 	}
@@ -165,8 +165,8 @@ func TestRunStartRefusesADimensionOutsideTheLibrary(t *testing.T) {
 	repo, _ := twoCaseRun()
 	router := runRouter(t, repo, dimensionLibrary{rows: []Dimension{aiLibraryDimension()}}, &recordingEnqueuer{})
 
-	response := call(t, router, http.MethodPost, "/eval_runs/prompt_lib/1",
-		`{"dataset_id":"5","application_version_id":9,"dimension_ids":["3","999"]}`)
+	response := call(t, router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001",
+		`{"dataset_id":"5","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["3","999"]}`)
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("code = %d, want 400: %s", response.Code, response.Body.String())
 	}
@@ -182,17 +182,17 @@ func TestRunStartValidatesTheBody(t *testing.T) {
 	router := runRouter(t, repo, dimensionLibrary{rows: []Dimension{aiLibraryDimension()}}, &recordingEnqueuer{})
 
 	cases := map[string]string{
-		"no dataset":    `{"application_version_id":9,"dimension_ids":["3"]}`,
-		"no dimensions": `{"dataset_id":"5","application_version_id":9,"dimension_ids":[]}`,
+		"no dataset":    `{"application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["3"]}`,
+		"no dimensions": `{"dataset_id":"5","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":[]}`,
 		"no version":    `{"dataset_id":"5","dimension_ids":["3"]}`,
-		"bad trigger":   `{"dataset_id":"5","application_version_id":9,"dimension_ids":["3"],"trigger_type":"whenever"}`,
-		"unknown field": `{"dataset_id":"5","application_version_id":9,"dimension_ids":["3"],"suite":"1"}`,
-		"too many dims": `{"dataset_id":"5","application_version_id":9,"dimension_ids":["1","2","3","4","5","6"]}`,
+		"bad trigger":   `{"dataset_id":"5","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["3"],"trigger_type":"whenever"}`,
+		"unknown field": `{"dataset_id":"5","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["3"],"suite":"1"}`,
+		"too many dims": `{"dataset_id":"5","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["1","2","3","4","5","6"]}`,
 	}
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			if response := call(t, router, http.MethodPost, "/eval_runs/prompt_lib/1", body); response.Code != http.StatusBadRequest {
+			if response := call(t, router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001", body); response.Code != http.StatusBadRequest {
 				t.Errorf("code = %d, want 400: %s", response.Code, response.Body.String())
 			}
 		})
@@ -207,8 +207,8 @@ func TestRunStartRefusesAnEmptyDataset(t *testing.T) {
 	repo := newFakeRunRepo()
 	router := runRouter(t, repo, dimensionLibrary{rows: []Dimension{aiLibraryDimension()}}, &recordingEnqueuer{})
 
-	response := call(t, router, http.MethodPost, "/eval_runs/prompt_lib/1",
-		`{"dataset_id":"5","application_version_id":9,"dimension_ids":["3"]}`)
+	response := call(t, router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001",
+		`{"dataset_id":"5","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["3"]}`)
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("code = %d, want 400: %s", response.Code, response.Body.String())
 	}
@@ -227,7 +227,7 @@ func TestScorecardNamesWhatItCannotServeInsteadOfAnsweringEmpty(t *testing.T) {
 	repo.seedRun(Run{ID: "1", DatasetID: "5", Status: RunStatusFinished, HeadlineScore: &score})
 	router := runRouter(t, repo, dimensionLibrary{}, &recordingEnqueuer{})
 
-	response := call(t, router, http.MethodGet, "/eval_results/prompt_lib/1/1", "")
+	response := call(t, router, http.MethodGet, "/eval_results/prompt_lib/00000000-0000-0000-0000-000000000001/1", "")
 	if response.Code != http.StatusOK {
 		t.Fatalf("code = %d: %s", response.Code, response.Body.String())
 	}
@@ -259,7 +259,7 @@ func TestScorecardForAMissingRunIs404(t *testing.T) {
 	t.Parallel()
 
 	router := runRouter(t, newFakeRunRepo(), dimensionLibrary{}, &recordingEnqueuer{})
-	if response := call(t, router, http.MethodGet, "/eval_results/prompt_lib/1/404", ""); response.Code == http.StatusOK {
+	if response := call(t, router, http.MethodGet, "/eval_results/prompt_lib/00000000-0000-0000-0000-000000000001/404", ""); response.Code == http.StatusOK {
 		t.Fatalf("code = %d, want a refusal: %s", response.Code, response.Body.String())
 	}
 }
@@ -275,7 +275,7 @@ func TestCancelWritesTheRowAndSignalsTheWorker(t *testing.T) {
 	queue := &recordingEnqueuer{}
 	router := runRouter(t, repo, dimensionLibrary{}, queue)
 
-	response := call(t, router, http.MethodPost, "/eval_run_cancel/prompt_lib/1/1", "")
+	response := call(t, router, http.MethodPost, "/eval_run_cancel/prompt_lib/00000000-0000-0000-0000-000000000001/1", "")
 	if response.Code != http.StatusOK {
 		t.Fatalf("code = %d: %s", response.Code, response.Body.String())
 	}
@@ -292,7 +292,7 @@ func TestRunListRejectsAnOutOfRangeLimit(t *testing.T) {
 
 	router := runRouter(t, newFakeRunRepo(), dimensionLibrary{}, &recordingEnqueuer{})
 	for _, query := range []string{"?limit=0", "?limit=201", "?limit=many", "?application_id=x"} {
-		if response := call(t, router, http.MethodGet, "/eval_runs/prompt_lib/1"+query, ""); response.Code != http.StatusBadRequest {
+		if response := call(t, router, http.MethodGet, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001"+query, ""); response.Code != http.StatusBadRequest {
 			t.Errorf("%s: code = %d, want 400", query, response.Code)
 		}
 	}
@@ -305,7 +305,7 @@ func TestRunListAnswersRowsEnvelope(t *testing.T) {
 	t.Parallel()
 
 	router := runRouter(t, newFakeRunRepo(), dimensionLibrary{}, &recordingEnqueuer{})
-	response := call(t, router, http.MethodGet, "/eval_runs/prompt_lib/1", "")
+	response := call(t, router, http.MethodGet, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001", "")
 	if response.Code != http.StatusOK {
 		t.Fatalf("code = %d", response.Code)
 	}

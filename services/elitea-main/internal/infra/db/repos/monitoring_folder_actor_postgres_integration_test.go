@@ -17,7 +17,7 @@ import (
 type fixedPlanner struct{}
 
 func (fixedPlanner) Plan(context.Context, objectids.ProjectID, objectids.ApplicationID) (agentmonitoring.Plan, error) {
-	return agentmonitoring.Plan{VersionID: 9, Dimensions: monitoringRunRequest(agentmonitoring.TriggerScheduled).Dimensions}, nil
+	return agentmonitoring.Plan{VersionID: objectids.ApplicationVersionIDFromTestNumber(9), Dimensions: monitoringRunRequest(agentmonitoring.TriggerScheduled).Dimensions}, nil
 }
 
 func (fixedPlanner) LastRun(context.Context, objectids.ProjectID, objectids.ApplicationID, string) (*agentmonitoring.LastRun, error) {
@@ -49,7 +49,7 @@ func TestAScheduledRunActsForAPersonWhoCanStillOpenTheFolderOrEndsWithTheReason(
 	// project's agents, 8 the next person by the same rule.
 	f.applications("p_1", 4)
 	for _, save := range []struct{ app, by int64 }{{3, 8}, {4, 7}} {
-		if _, _, err := watch.SaveAgent(t.Context(), 1, objectids.ApplicationID(save.app), agentmonitoring.ModeHistory, save.by, 25); err != nil {
+		if _, _, err := watch.SaveAgent(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(uint64(save.app)), agentmonitoring.ModeHistory, save.by, 25); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -97,20 +97,20 @@ func TestHiddenAgentsAnswersForTheWholeProjectAndOnlyWhereAFolderDenies(t *testi
 	watch := newWatchStore(t, f)
 	f.applications("p_1", 401, 402, 403)
 	for _, id := range []int64{401, 402, 403} {
-		if _, _, err := watch.SaveAgent(t.Context(), 1, objectids.ApplicationID(id), agentmonitoring.ModeLive, 7, 25); err != nil {
+		if _, _, err := watch.SaveAgent(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(uint64(id)), agentmonitoring.ModeLive, 7, 25); err != nil {
 			t.Fatal(err)
 		}
 	}
 	// No folder tables: nothing is hidden.
-	if hidden, err := watch.HiddenAgents(t.Context(), 1, 8); err != nil || len(hidden) != 0 {
+	if hidden, err := watch.HiddenAgents(t.Context(), objectids.ProjectIDFromTestNumber(1), 8); err != nil || len(hidden) != 0 {
 		t.Fatalf("without a folder projection: %v err = %v", hidden, err)
 	}
 	f.foldersDenying(8, 402)
-	hidden, err := watch.HiddenAgents(t.Context(), 1, 8)
-	if err != nil || len(hidden) != 1 || !hidden[402] {
+	hidden, err := watch.HiddenAgents(t.Context(), objectids.ProjectIDFromTestNumber(1), 8)
+	if err != nil || len(hidden) != 1 || !hidden[objectids.ApplicationIDFromTestNumber(402)] {
 		t.Fatalf("person 8: %v err = %v", hidden, err)
 	}
-	if other, err := watch.HiddenAgents(t.Context(), 1, 7); err != nil || len(other) != 0 {
+	if other, err := watch.HiddenAgents(t.Context(), objectids.ProjectIDFromTestNumber(1), 7); err != nil || len(other) != 0 {
 		t.Fatalf("person 7 is denied nothing: %v err = %v", other, err)
 	}
 }

@@ -226,7 +226,7 @@ func TestAdminBackgroundJobs_FiltersByKindStatusAndProject(t *testing.T) {
 	// The project filter must also EXCLUDE the rows that have no project at
 	// all — a scheduled occurrence belongs to none, and `project_id = 1` is
 	// not true of NULL.
-	projectID := objectids.ProjectID(1)
+	projectID := objectids.ProjectIDFromTestNumber(1)
 	byProject, err := repo.ListBackgroundJobs(t.Context(), BackgroundJobFilter{
 		ProjectID: &projectID, Limit: 100,
 	})

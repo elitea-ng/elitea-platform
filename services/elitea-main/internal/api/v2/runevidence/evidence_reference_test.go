@@ -156,7 +156,7 @@ func requestBody(t *testing.T, reference, reason string) string {
 }
 
 const (
-	projectTarget = "/evidence_references/prompt_lib/3/resolve"
+	projectTarget = "/evidence_references/prompt_lib/00000000-0000-0000-0000-000000000003/resolve"
 	centralTarget = "/evidence_references/administration/resolve"
 )
 
@@ -227,8 +227,8 @@ func TestCentralReferenceNeedsTheViewAndAReason(t *testing.T) {
 	keys := newRefKeys(t)
 	store, content := referenceFixture()
 	signals := &countingBuffer{}
-	viewOf := map[int64]bool{3: true}
-	view := func(_ *http.Request, project objectids.ProjectID) (bool, error) { return viewOf[project.Int64()], nil }
+	viewOf := map[objectids.ProjectID]bool{objectids.ProjectIDFromTestNumber(3): true}
+	view := func(_ *http.Request, project objectids.ProjectID) (bool, error) { return viewOf[project], nil }
 	h := NewReferenceHandler(ReferenceConfig{Store: store, Content: content, Keys: keys, View: view, Signals: signals, Now: func() time.Time { return refNow }})
 	token := keys.mint(t, 41, refStepOne, securitysignal.SideInputs, refNow)
 

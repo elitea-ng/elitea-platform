@@ -185,7 +185,7 @@ func TestGuardrailNoticesResolveTheReferenceFromTheLedger(t *testing.T) {
 		t.Fatal(err)
 	}
 	handler := NewHandler(steps, nil, WithNoticeSettings(platformconfig.NewSecurityNoticeReader(pool)))
-	recorder := serve(t, NoticesPath, "/guardrail_notices/prompt_lib/3/exec-bn-1", handler.GuardrailNotices)
+	recorder := serve(t, NoticesPath, "/guardrail_notices/prompt_lib/00000000-0000-0000-0000-000000000003/exec-bn-1", handler.GuardrailNotices)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("%d %s", recorder.Code, recorder.Body)
 	}
@@ -220,7 +220,7 @@ func TestGuardrailNoticesResolveTheReferenceFromTheLedger(t *testing.T) {
 	// Another member of the project reads nothing of the run.
 	router := chi.NewRouter()
 	router.Get(NoticesPath, handler.GuardrailNotices)
-	request := httptest.NewRequest(http.MethodGet, "/guardrail_notices/prompt_lib/3/exec-bn-1", nil)
+	request := httptest.NewRequest(http.MethodGet, "/guardrail_notices/prompt_lib/00000000-0000-0000-0000-000000000003/exec-bn-1", nil)
 	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "9", UserID: "9"}))
 	other := httptest.NewRecorder()
 	router.ServeHTTP(other, request)

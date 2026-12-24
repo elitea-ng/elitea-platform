@@ -162,7 +162,7 @@ func TestBindingViewsCarryTheComputedDefinitionDigest(t *testing.T) {
 		t.Fatalf("reads = %d, want one per version", definitions.reads)
 	}
 
-	body := `{"tenant_project_id":7,"application_id":3,"application_version_id":4,"definition_digest":"` +
+	body := `{"tenant_project_id":"00000000-0000-0000-0000-000000000007","application_id":"00000000-0000-0000-0000-000000000003","application_version_id":"00000000-0000-0000-0000-000000000004","definition_digest":"` +
 		strings.Repeat("0", 64) + `","mode":"dedicated_agent"}`
 	rec = serve(h, http.MethodPost, "/agent_identities", body)
 	var created bindingView

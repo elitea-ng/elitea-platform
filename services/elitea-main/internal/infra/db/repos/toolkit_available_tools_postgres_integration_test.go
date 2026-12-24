@@ -29,7 +29,7 @@ func TestPostgresToolkitDiscoveryAdmissionBindsScopeInputsAndReplay(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	request := discovery.SubmitRequest{Identity: executionapp.AdmissionIdentity{TenantID: "tenant-postgres", ResourceProjectID: "1", ProjectionProjectID: "1", ActorID: "7"}, IdempotencyKey: "discovery-replay", Inputs: discovery.AuthoritativeInputs{ToolkitType: "github", ToolkitID: 19, Settings: json.RawMessage(`{"selected_tools":["list_issues"]}`), RuntimeContext: json.RawMessage(`{"toolkit_security":{"blocked_toolkits":[],"blocked_tools":{},"sensitive_tools":{}}}`)}}
+	request := discovery.SubmitRequest{Identity: executionapp.AdmissionIdentity{TenantID: "tenant-postgres", ResourceProjectID: "1", ProjectionProjectID: "1", ActorID: "7"}, IdempotencyKey: "discovery-replay", Inputs: discovery.AuthoritativeInputs{ToolkitType: "github", ToolkitID: g7Toolkit(19), Settings: json.RawMessage(`{"selected_tools":["list_issues"]}`), RuntimeContext: json.RawMessage(`{"toolkit_security":{"blocked_toolkits":[],"blocked_tools":{},"sensitive_tools":{}}}`)}}
 	admitted, err := admission.Submit(ctx, request)
 	if err != nil {
 		t.Fatal(err)
