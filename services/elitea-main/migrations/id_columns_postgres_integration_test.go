@@ -128,6 +128,94 @@ func TestIDColumnListMatchesTheMigratedDatabase(t *testing.T) {
 	require.Empty(t, problems, "services/elitea-main/migrations/%s; see docs/contributing/ci.md, \"Numeric ids only shrink\"", idColumnsPath)
 }
 
+const idStatementsPath = "id_statements.json"
+
+// idStatement says that a jsonb column holds no id of an object, and why.
+type idStatement struct {
+	Scope  string `json:"scope"`
+	Table  string `json:"table"`
+	Column string `json:"column"`
+	Holds  string `json:"holds"`
+	Reason string `json:"reason"`
+}
+
+func (s idStatement) key() string { return s.Scope + " " + s.Table + "." + s.Column }
+
+// jsonColumnsOfAnotherStory are jsonb columns whose ids the security signal and run
+// step stories (F1) list or declare. Remove a column from here when that story
+// lists it or writes its statement: the test fails while it is in both.
+var jsonColumnsOfAnotherStory = map[string]bool{
+	"shared elitea_runtime.run_steps.retrieval":                             true,
+	"shared elitea_runtime.run_steps.summary":                               true,
+	"shared elitea_runtime.security_signal_notification_deliveries.payload": true,
+	"shared elitea_runtime.security_signal_notification_digests.payload":    true,
+	"shared elitea_runtime.security_signal_rules.params":                    true,
+	"shared elitea_runtime.security_signal_rules.responses":                 true,
+}
+
+// TestEveryJSONColumnSaysWhetherItHoldsIDs: a jsonb column can hold the id of an
+// object at any path, and the integer test above cannot see it. So every jsonb
+// column has lines in id_columns.json (one for each path that holds an id), or a
+// statement in id_statements.json that it holds none. A new jsonb column without
+// either fails here, and the author has to look at what the code writes into it.
+func TestEveryJSONColumnSaysWhetherItHoldsIDs(t *testing.T) {
+	pool := newMigratedPool(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	var entries []idColumn
+	raw, err := os.ReadFile(idColumnsPath)
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(raw, &entries))
+	var statements []idStatement
+	raw, err = os.ReadFile(idStatementsPath)
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(raw, &statements))
+
+	catalogue := readCatalogue(t, ctx, pool, idScopeShared)
+	for key, column := range readCatalogue(t, ctx, newAgentStatePool(t, ctx, pool), idScopeAgentState) {
+		catalogue[key] = column
+	}
+	withLines := map[string]bool{}
+	for _, entry := range entries {
+		if entry.Type == "jsonb" {
+			withLines[entry.key()] = true
+		}
+	}
+	stated := map[string]bool{}
+	var problems []string
+	for _, statement := range statements {
+		column, exists := catalogue[statement.key()]
+		switch {
+		case !exists:
+			problems = append(problems, "a statement for a column that is not in the database, remove it: "+statement.key())
+		case column.Type != "jsonb":
+			problems = append(problems, "a statement for a column that is not jsonb: "+statement.key())
+		case statement.Holds != "no object id" || strings.TrimSpace(statement.Reason) == "":
+			problems = append(problems, `a statement needs holds "no object id" and a reason: `+statement.key())
+		case withLines[statement.key()]:
+			problems = append(problems, "the column has lines in the list and a statement that it holds no id; remove one: "+statement.key())
+		case stated[statement.key()]:
+			problems = append(problems, "two statements for the column: "+statement.key())
+		}
+		stated[statement.key()] = true
+	}
+	for key, column := range catalogue {
+		if column.Type != "jsonb" {
+			continue
+		}
+		switch {
+		case jsonColumnsOfAnotherStory[key] && (withLines[key] || stated[key]):
+			problems = append(problems, "the column is listed or stated now, remove it from jsonColumnsOfAnotherStory: "+key)
+		case jsonColumnsOfAnotherStory[key], withLines[key], stated[key]:
+		default:
+			problems = append(problems, "a jsonb column without a line in id_columns.json or a statement in id_statements.json (read what the code writes into it): "+key)
+		}
+	}
+	sort.Strings(problems)
+	require.Empty(t, problems, "services/elitea-main/migrations/%s and %s", idColumnsPath, idStatementsPath)
+}
+
 // needsIDEntry reports whether the column holds the integer id of some object.
 func needsIDEntry(column catalogueColumn) bool {
 	if !column.Integer {
