@@ -128,7 +128,7 @@ func projectSinkScopingProperty(t *testing.T, seed uint64) {
 				rcv := exporttest.NewWebhookReceiver(t, registryKey)
 				in := projectWebhook(name, rcv.URL())
 				in.Framing, in.Filter = framing, f
-				if _, err := h.projects.Create(ctx, objectids.ProjectIDFromInt64(p), in, h.actor()); err != nil {
+				if _, err := h.projects.Create(ctx, objectids.ProjectIDFromTestNumber(uint64(p)), in, h.actor()); err != nil {
 					t.Fatalf("create %s in %d: %v", name, p, err)
 				}
 				cases = append(cases, sinkCase{name: name, project: p, rcv: rcv})
@@ -156,7 +156,7 @@ func projectSinkScopingProperty(t *testing.T, seed uint64) {
 			g.Projects = nil
 			in.Filter = &g
 		}
-		created, err := h.projects.Create(ctx, objectids.ProjectIDFromInt64(p), in, h.actor())
+		created, err := h.projects.Create(ctx, objectids.ProjectIDFromTestNumber(uint64(p)), in, h.actor())
 		if err != nil {
 			t.Fatalf("seed %d: create %s in %d: %v", seed, name, p, err)
 		}
@@ -172,7 +172,7 @@ func projectSinkScopingProperty(t *testing.T, seed uint64) {
 	// other project and the platform, the signal switch on.
 	raw := exporttest.NewWebhookReceiver(t, registryKey)
 	rawIn := projectWebhook("by_sql", raw.URL())
-	created, err := h.projects.Create(ctx, objectids.ProjectIDFromInt64(projectA), rawIn, h.actor())
+	created, err := h.projects.Create(ctx, objectids.ProjectIDFromTestNumber(uint64(projectA)), rawIn, h.actor())
 	if err != nil {
 		t.Fatal(err)
 	}
