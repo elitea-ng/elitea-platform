@@ -456,19 +456,19 @@ func (e *onboardingEnvironment) deleteProject(ctx context.Context, t *testing.T,
 
 // listProjects reads the maker's own project list through the route the web
 // client's project switcher calls.
-func (e *onboardingEnvironment) listProjects(ctx context.Context, t *testing.T) []int64 {
+func (e *onboardingEnvironment) listProjects(ctx context.Context, t *testing.T) []objectids.ProjectID {
 	t.Helper()
 	recorder := e.do(ctx, t, http.MethodGet, "/projects/project/default/1", nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("project list status = %d, want 200; body = %s", recorder.Code, recorder.Body.String())
 	}
 	var decoded []struct {
-		ID int64 `json:"id"`
+		ID objectids.ProjectID `json:"id"`
 	}
 	if err := json.Unmarshal(recorder.Body.Bytes(), &decoded); err != nil {
 		t.Fatalf("decode project list %s: %v", recorder.Body.String(), err)
 	}
-	ids := make([]int64, 0, len(decoded))
+	ids := make([]objectids.ProjectID, 0, len(decoded))
 	for _, project := range decoded {
 		ids = append(ids, project.ID)
 	}

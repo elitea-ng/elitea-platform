@@ -25,11 +25,11 @@ package moderation_test
 //	    the row lock in decideProjectRequest: a second decision on an
 //	    already-decided row is refused, not re-run.
 import (
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
@@ -214,7 +214,7 @@ ON CONFLICT (id) DO NOTHING`, id, email, email); err != nil {
 	}
 }
 
-func projectRow(t *testing.T, pool *pgxpool.Pool, id int64) (name string, ok bool) {
+func projectRow(t *testing.T, pool *pgxpool.Pool, id objectids.ProjectID) (name string, ok bool) {
 	t.Helper()
 	err := pool.QueryRow(context.Background(),
 		`SELECT name FROM centry.project WHERE id = $1`, id).Scan(&name)
@@ -224,7 +224,7 @@ func projectRow(t *testing.T, pool *pgxpool.Pool, id int64) (name string, ok boo
 	return name, true
 }
 
-func isProjectAdmin(t *testing.T, pool *pgxpool.Pool, projectID, userID int64) bool {
+func isProjectAdmin(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, userID int64) bool {
 	t.Helper()
 	var exists bool
 	err := pool.QueryRow(context.Background(), `
@@ -267,11 +267,11 @@ func TestProjectRequestIsScopedToTheRequestersPersonalProject(t *testing.T) {
 		t.Fatalf("create: status = %d, body = %s", recorder.Code, recorder.Body.String())
 	}
 	var created struct {
-		ID        int64  `json:"id"`
-		ProjectID int64  `json:"project_id"`
-		IssueType string `json:"issue_type"`
-		EntityID  string `json:"entity_id"`
-		Status    string `json:"status"`
+		ID        int64               `json:"id"`
+		ProjectID objectids.ProjectID `json:"project_id"`
+		IssueType string              `json:"issue_type"`
+		EntityID  string              `json:"entity_id"`
+		Status    string              `json:"status"`
 	}
 	if err := json.Unmarshal(recorder.Body.Bytes(), &created); err != nil {
 		t.Fatalf("decode create response: %v", err)
@@ -285,13 +285,13 @@ func TestProjectRequestIsScopedToTheRequestersPersonalProject(t *testing.T) {
 	if created.Status != "pending" {
 		t.Errorf("status = %q, want pending", created.Status)
 	}
-	if created.ProjectID <= 0 {
-		t.Fatalf("project_id = %d, want the requester's own personal project", created.ProjectID)
+	if created.ProjectID.IsZero() {
+		t.Fatalf("project_id = %s, want the requester's own personal project", created.ProjectID)
 	}
 	// The row's project_id really is a project: the ensurer provisioned it
 	// (this user had none) rather than the handler inventing a number.
 	if _, ok := projectRow(t, pool, created.ProjectID); !ok {
-		t.Fatalf("project_id %d names no row in centry.project", created.ProjectID)
+		t.Fatalf("project_id %s names no row in centry.project", created.ProjectID)
 	}
 
 	// The requester's own read agrees.
@@ -412,8 +412,8 @@ func TestApprovingAProjectRequestProvisionsTheProjectWithTheRequesterAsAdmin(t *
 		t.Fatalf("approve: status = %d, body = %s", decision.Code, decision.Body.String())
 	}
 	var decided struct {
-		Status           string `json:"status"`
-		CreatedProjectID int64  `json:"created_project_id"`
+		Status           string              `json:"status"`
+		CreatedProjectID objectids.ProjectID `json:"created_project_id"`
 	}
 	if err := json.Unmarshal(decision.Body.Bytes(), &decided); err != nil {
 		t.Fatalf("decode decision response: %v", err)
@@ -421,8 +421,8 @@ func TestApprovingAProjectRequestProvisionsTheProjectWithTheRequesterAsAdmin(t *
 	if decided.Status != "approved" {
 		t.Fatalf("status = %q, want approved", decided.Status)
 	}
-	if decided.CreatedProjectID <= 0 {
-		t.Fatalf("created_project_id = %d, want a real project id", decided.CreatedProjectID)
+	if decided.CreatedProjectID.IsZero() {
+		t.Fatalf("created_project_id = %s, want a real project id", decided.CreatedProjectID)
 	}
 
 	// The project is REAL: it has the requested name, and it exists as more
@@ -430,13 +430,13 @@ func TestApprovingAProjectRequestProvisionsTheProjectWithTheRequesterAsAdmin(t *
 	// uses provisions a tenant schema, a vault and RBAC roles for it too.
 	name, ok := projectRow(t, pool, decided.CreatedProjectID)
 	if !ok {
-		t.Fatalf("project %d does not exist", decided.CreatedProjectID)
+		t.Fatalf("project %s does not exist", decided.CreatedProjectID)
 	}
 	if name != projectName {
 		t.Errorf("project name = %q, want %q", name, projectName)
 	}
 	if !isProjectAdmin(t, pool, decided.CreatedProjectID, requesterID) {
-		t.Errorf("requester %d is not an admin of project %d", requesterID, decided.CreatedProjectID)
+		t.Errorf("requester %d is not an admin of project %s", requesterID, decided.CreatedProjectID)
 	}
 	// The operator who approved it did NOT thereby become its admin.
 	if isProjectAdmin(t, pool, decided.CreatedProjectID, operatorID) {
@@ -481,13 +481,13 @@ func TestAdminQueueSurfacesTheCreatedProjectID(t *testing.T) {
 		t.Fatalf("approve: status = %d, body = %s", decision.Code, decision.Body.String())
 	}
 	var decided struct {
-		CreatedProjectID int64 `json:"created_project_id"`
+		CreatedProjectID objectids.ProjectID `json:"created_project_id"`
 	}
 	if err := json.Unmarshal(decision.Body.Bytes(), &decided); err != nil {
 		t.Fatalf("decode decision response: %v", err)
 	}
-	if decided.CreatedProjectID <= 0 {
-		t.Fatalf("created_project_id = %d, want a real project id", decided.CreatedProjectID)
+	if decided.CreatedProjectID.IsZero() {
+		t.Fatalf("created_project_id = %s, want a real project id", decided.CreatedProjectID)
 	}
 
 	// THE ASSERTION #882 CI CAUGHT: the SAME id, read back through the
@@ -507,7 +507,7 @@ func TestAdminQueueSurfacesTheCreatedProjectID(t *testing.T) {
 		t.Fatalf("queue row for request %d carries no created_project_id", createdRow.ID)
 	}
 	if *found.CreatedProjectID != decided.CreatedProjectID {
-		t.Errorf("queue row created_project_id = %d, want %d (the decide response's own answer)",
+		t.Errorf("queue row created_project_id = %s, want %s (the decide response's own answer)",
 			*found.CreatedProjectID, decided.CreatedProjectID)
 	}
 }
@@ -544,9 +544,9 @@ func TestRejectingAProjectRequestProvisionsNothing(t *testing.T) {
 		t.Fatalf("reject: status = %d, body = %s", decision.Code, decision.Body.String())
 	}
 	var decided struct {
-		Status           string `json:"status"`
-		RejectionComment string `json:"rejection_comment"`
-		CreatedProjectID *int64 `json:"created_project_id"`
+		Status           string               `json:"status"`
+		RejectionComment string               `json:"rejection_comment"`
+		CreatedProjectID *objectids.ProjectID `json:"created_project_id"`
 	}
 	if err := json.Unmarshal(decision.Body.Bytes(), &decided); err != nil {
 		t.Fatalf("decode decision response: %v", err)

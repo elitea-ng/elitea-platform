@@ -29,6 +29,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
@@ -52,18 +53,18 @@ import (
 /* ── harness ───────────────────────────────────────────────────────────── */
 
 type requestRow struct {
-	ID               int64     `json:"id"`
-	UserID           int64     `json:"user_id"`
-	UserEmail        string    `json:"user_email"`
-	ProjectID        int64     `json:"project_id"`
-	IssueType        string    `json:"issue_type"`
-	EntityID         string    `json:"entity_id"`
-	Description      string    `json:"description"`
-	Status           string    `json:"status"`
-	RejectionComment *string   `json:"rejection_comment"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
-	CreatedProjectID *int64    `json:"created_project_id,omitempty"`
+	ID               int64                `json:"id"`
+	UserID           int64                `json:"user_id"`
+	UserEmail        string               `json:"user_email"`
+	ProjectID        objectids.ProjectID  `json:"project_id"`
+	IssueType        string               `json:"issue_type"`
+	EntityID         string               `json:"entity_id"`
+	Description      string               `json:"description"`
+	Status           string               `json:"status"`
+	RejectionComment *string              `json:"rejection_comment"`
+	CreatedAt        time.Time            `json:"created_at"`
+	UpdatedAt        time.Time            `json:"updated_at"`
+	CreatedProjectID *objectids.ProjectID `json:"created_project_id,omitempty"`
 }
 
 type requestListing struct {
@@ -262,8 +263,8 @@ func TestARequestFiledByTheProductAppearsInTheAdminQueue(t *testing.T) {
 	if row.IssueType != "Wikis" {
 		t.Errorf("issue_type = %q, want Wikis", row.IssueType)
 	}
-	if row.ProjectID != 1 {
-		t.Errorf("project_id = %d, want 1", row.ProjectID)
+	if row.ProjectID != objectids.ProjectIDFromTestNumber(1) {
+		t.Errorf("project_id = %s, want 1", row.ProjectID)
 	}
 	// Authorship comes from the principal, never from the body.
 	if row.UserID != 4001 {
