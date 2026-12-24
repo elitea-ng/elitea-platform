@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { AgentId, ToolkitId, VersionId } from '@elitea/client-core/ids';
 
 /**
  * Shared local types for the A1h sub-unit ("Tool-card composition UI") —
@@ -41,8 +42,8 @@ interface AgentToolSettings {
   readonly configuration_title?: string | undefined;
   readonly selected_tools?: readonly string[] | undefined;
   readonly available_tools?: readonly (string | AgentToolAvailableToolOption)[] | undefined;
-  readonly application_id?: string | number | undefined;
-  readonly application_version_id?: string | number | undefined;
+  readonly application_id?: AgentId | undefined;
+  readonly application_version_id?: VersionId | undefined;
 }
 
 /** Structural only, see `AgentToolSettings` above; nested inside `AgentToolAssociation.icon_meta`. */
@@ -71,7 +72,7 @@ export interface AgentToolAssociation {
    * the id the attach/detach relation endpoint is keyed by; see
    * `lib/toolRelation.ts`'s `resolveToolkitId`.
    */
-  readonly tool_id?: string | number | undefined;
+  readonly tool_id?: ToolkitId | undefined;
   readonly type?: string | undefined;
   readonly name?: string | undefined;
   readonly elitea_title?: string | undefined;

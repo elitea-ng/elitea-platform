@@ -1,6 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react';
 
 import { registerWipeHook } from '@/security/endSession';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * The agent a conversation's messages go to, as the user last picked it
@@ -15,7 +16,7 @@ function emit() {
   for (const listener of [...listeners]) listener();
 }
 
-export function targetKey(projectId: number, conversationRef: string): string {
+export function targetKey(projectId: ObjectId, conversationRef: string): string {
   return `${projectId}:${conversationRef}`;
 }
 

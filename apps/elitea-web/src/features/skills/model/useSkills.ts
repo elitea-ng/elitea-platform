@@ -14,6 +14,7 @@ import {
   setDefaultSkillVersion,
   updateSkill,
 } from '../api/skillsApi';
+import type { VersionId } from '@elitea/client-core/ids';
 
 export const skillQueryKeys = {
   all: (projectId: string) => ['skills', projectId] as const,
@@ -123,12 +124,12 @@ export function useSkillMutations(projectId: string | undefined) {
       onSuccess: invalidate,
     }),
     setDefault: useMutation({
-      mutationFn: (args: { readonly skillId: string; readonly versionId: string | number }) =>
+      mutationFn: (args: { readonly skillId: string; readonly versionId: VersionId }) =>
         setDefaultSkillVersion(projectId ?? '', args.skillId, args.versionId),
       onSuccess: invalidate,
     }),
     restoreVersion: useMutation({
-      mutationFn: (args: { readonly skillId: string; readonly versionId: string | number }) =>
+      mutationFn: (args: { readonly skillId: string; readonly versionId: VersionId }) =>
         restoreSkillVersion(projectId ?? '', args.skillId, args.versionId),
       onSuccess: invalidate,
     }),

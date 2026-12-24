@@ -1,6 +1,7 @@
 /** `elitea token`, `elitea whoami`: the commands that read the stored session. */
 import { ApiError } from "./core/api.ts";
 import { safeLine } from "./core/safe-text.ts";
+import type { ObjectId } from "./core/ids.ts";
 import { NOT_SIGNED_IN, EXIT } from "./failure.ts";
 import { OVERRIDE_CODE, connect, resolveProject, sourceNote } from "./connection.ts";
 import type { Runtime } from "./io.ts";
@@ -42,7 +43,7 @@ export async function whoami(rt: Runtime, options: { url?: string; project?: str
   const me = await connection.api.get<Record<string, unknown>>("/social/author", { signal: rt.signal });
   const text = (value: unknown) => (typeof value === "string" && value !== "" ? safeLine(value, 120) : null);
   const user = { id: text(me?.id), name: text(me?.name), email: text(me?.email) };
-  let project: { id: number; name: string; source: string } | null = null;
+  let project: { id: ObjectId; name: string; source: string } | null = null;
   let projectNote = "";
   try {
     const resolution = await resolveProject(rt, connection, options.project);

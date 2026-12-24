@@ -41,6 +41,7 @@
  * duplicating the verification would not change the answer.
  */
 import { eliteaFetch } from '@/shared/api/generated/mutator';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** Envelope-unwrap, matching every hand-registered endpoint in this codebase (e.g. `features/credentials/api/configurations.ts#fetchData`). */
 async function fetchData<T>(url: string, options?: RequestInit): Promise<T> {
@@ -121,7 +122,7 @@ export interface AiAssistantConfigurationPageWire {
 }
 
 export interface GetConfigurationsListParams {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly section: string;
   readonly includeShared?: boolean;
   readonly pageSize?: number;

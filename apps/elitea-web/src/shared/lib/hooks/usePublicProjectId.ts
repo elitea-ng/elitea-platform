@@ -39,6 +39,7 @@
  */
 import { useGetPlatformSettings } from '@/shared/api/generated/admin/admin';
 import { getConfig } from '@/shared/config';
+import { parseObjectId } from '@elitea/client-core/ids';
 
 /**
  * `platform_settings` declares `additionalProperties: true`, so this key is a
@@ -51,13 +52,10 @@ interface RawPublicProject {
   readonly public_project_id?: unknown;
 }
 
-/** Accepts the number the server sends, and a numeric string, and nothing else. */
+/** Accepts the number the server sends, a numeric string and a GUID, and nothing else. */
 function normalisePublicProjectId(raw: unknown): string {
-  if (typeof raw === 'number') {
-    return Number.isInteger(raw) && raw > 0 ? String(raw) : '';
-  }
-  if (typeof raw === 'string' && /^[1-9][0-9]*$/.test(raw)) return raw;
-  return '';
+  const id = parseObjectId(raw);
+  return id === null ? '' : String(id);
 }
 
 /** The build-time copy in `config.js`, or `''` when the config never resolved. */

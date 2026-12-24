@@ -268,6 +268,26 @@ test("publish: Replace sends the target and the base state the person saw, and n
   });
 });
 
+/** The form of an id after the platform moves from numbers to GUIDs. */
+const GUID_ID = "0198c1de-7a10-7000-8000-00000000000a";
+
+test("sync: a skill with a GUID for an id is written like one with a number", async () => {
+  await scene([{ ...own, id: GUID_ID }], {}, async (s) => {
+    s.h.answers.push("yes");
+    await s.h.run("elitea-skill", "sync");
+    assert.deepEqual((await readdir(cacheOf(s))).sort(), ["manifest.json", `s${GUID_ID}`]);
+  });
+});
+
+test("publish: a taken name is found when the existing skill has a GUID for an id", async () => {
+  await scene([{ ...plain, id: GUID_ID }], {}, async (s) => {
+    await writeFile(join(s.cwd, "SKILL.md"), SKILL_MD.replace("My Review Skill", "plain-skill"));
+    s.h.answers.push("yes", "Replace");
+    await s.h.run("elitea-skill", "publish SKILL.md");
+    assert.deepEqual([s.server.imported[0]?.onConflict, s.server.imported[0]?.targetId], ["replace", GUID_ID]);
+  });
+});
+
 test("publish: Replace is not offered for a skill that cannot be replaced, and the reason is given", async () => {
   await scene([{ ...plain, basePublished: true }], {}, async (s) => {
     await writeFile(join(s.cwd, "SKILL.md"), SKILL_MD.replace("My Review Skill", "plain-skill"));

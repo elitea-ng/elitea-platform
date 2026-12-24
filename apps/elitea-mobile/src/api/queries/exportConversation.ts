@@ -1,5 +1,6 @@
 import { sessionApiClient, type ApiClient } from '@/api/client';
 import { ApiError } from '@/api/errors';
+import { type ObjectId, isObjectId } from '@/api/ids';
 
 /**
  * The whole transcript as a Markdown document (client contract 1.3,
@@ -70,11 +71,11 @@ export function exportFileName(disposition: string | null, conversationId: strin
 }
 
 export async function fetchTranscriptMarkdown(
-  projectId: number,
+  projectId: ObjectId,
   conversationId: string,
   client: ApiClient = sessionApiClient(),
 ): Promise<ExportedTranscript> {
-  if (!Number.isSafeInteger(projectId) || projectId <= 0 || !/^[0-9A-Za-z-]{1,64}$/.test(conversationId)) {
+  if (!isObjectId(projectId) || !/^[0-9A-Za-z-]{1,64}$/.test(conversationId)) {
     throw new ExportError('failed');
   }
   let result;

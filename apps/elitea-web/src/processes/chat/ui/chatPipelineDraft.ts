@@ -4,6 +4,7 @@
  * which owns the queries, the save and the dirty state.
  */
 import type { ApplicationVersionDetail } from '@/shared/api/generated/model';
+import type { VersionId } from '@elitea/client-core/ids';
 
 /**
  * The placeholder id a tag typed in the editor carries.
@@ -32,7 +33,7 @@ export interface ChatPipelineDraft {
   readonly name: string;
   readonly description: string;
   readonly version_details: {
-    readonly id?: number | undefined;
+    readonly id?: VersionId | undefined;
     readonly instructions?: string | undefined;
     readonly welcome_message?: string | undefined;
     readonly conversation_starters?: readonly string[] | undefined;
@@ -97,7 +98,7 @@ export const EMPTY_DRAFT: ChatPipelineDraft = { name: '', description: '', versi
 /** The stored version and application, as the form's draft. Its own function for the oxlint complexity budget (12). */
 export function seedDraft(
   version: ApplicationVersionDetail,
-  versionId: number | undefined,
+  versionId: VersionId | undefined,
   application: { readonly name?: string; readonly description?: string } | undefined,
 ): ChatPipelineDraft {
   return {

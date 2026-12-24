@@ -50,6 +50,7 @@ import { SecuritySignalStepList } from './SecuritySignalStepList';
 import { SIGNAL_ACTION, useSignalActions } from './securitySignalAccess';
 import { accessReasonLabel, contentStatusText } from './securitySignalTriageCopy';
 import { signalTime } from './securitySignalLabels';
+import { hasId, type ProjectId } from '@elitea/client-core/ids';
 
 const EVIDENCE_READ = 'runs.evidence.read';
 
@@ -64,8 +65,8 @@ const EVIDENCE_READ = 'runs.evidence.read';
  * be worse (a refusal raises an access.authz_denied signal about the
  * viewer), so the self-read stays the only question asked.
  */
-function useMemberReadsEvidence(projectId: number, skip: boolean): boolean | undefined {
-  const query = usePermissionList(String(projectId), { query: { enabled: !skip && projectId > 0 } });
+function useMemberReadsEvidence(projectId: ProjectId, skip: boolean): boolean | undefined {
+  const query = usePermissionList(String(projectId), { query: { enabled: !skip && hasId(projectId) } });
   if (skip) return true;
   if (query.data === undefined) return undefined;
   const list = unwrapBody(query.data);

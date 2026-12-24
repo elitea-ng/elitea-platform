@@ -1,6 +1,7 @@
 import { eliteaFetch } from '@/shared/api/generated/mutator';
 import type { MessageTraceStep } from '@/shared/api/generated/model';
 import { unwrapList } from '@/shared/api/unwrap';
+import { type ChatId, type ProjectId, parseObjectId } from '@elitea/client-core/ids';
 
 function record(value: unknown): Record<string, unknown> | undefined {
   return typeof value === 'object' && value !== null ? value as Record<string, unknown> : undefined;
@@ -11,7 +12,7 @@ function messageRows(payload: unknown): readonly unknown[] | undefined {
   catch { return undefined; } // Keep invalid-envelope handling at the existing caller boundary.
 }
 
-async function fetchTracePage(projectId: string | number, conversationId: string | number, groupIds: readonly number[], offset: number, signal?: AbortSignal): Promise<MessageTraceStep[]> {
+async function fetchTracePage(projectId: ProjectId, conversationId: ChatId, groupIds: readonly number[], offset: number, signal?: AbortSignal): Promise<MessageTraceStep[]> {
   const query = new URLSearchParams({ message_group_ids: groupIds.join(','), limit: '500', offset: String(offset) });
   const response = await eliteaFetch<{ data: { rows: MessageTraceStep[] } }>(
     `/elitea_core/message_traces/prompt_lib/${String(projectId)}/${String(conversationId)}?${query.toString()}`,
@@ -21,15 +22,15 @@ async function fetchTracePage(projectId: string | number, conversationId: string
 }
 
 // Message routes accept UUIDs; trace routes require the numeric database ID.
-function traceConversationIdentity(rows: readonly unknown[], requested: string | number): number | undefined {
-  const ids = [...new Set(rows.map(row => record(row)?.['conversation_id']).filter(id => id != null).map(Number))];
+function traceConversationIdentity(rows: readonly unknown[], requested: string | number): ChatId | undefined {
+  const parsed = rows.map(row => record(row)?.['conversation_id']).filter(id => id != null).map(parseObjectId);
+  const ids = [...new Set(parsed)];
   if (ids.length > 1) return undefined;
-  const id = ids.length === 1 ? Number(ids[0]) : Number(requested);
-  return Number.isSafeInteger(id) && id > 0 ? id : undefined;
+  return (ids.length === 1 ? ids[0] : parseObjectId(requested)) ?? undefined;
 }
 
 /** Read light summaries for this message page. Heavy detail stays behind the step endpoint. */
-export async function attachMessageTraces(payload: unknown, projectId: string | number, conversationId: string | number, signal?: AbortSignal): Promise<unknown> {
+export async function attachMessageTraces(payload: unknown, projectId: ProjectId, conversationId: ChatId, signal?: AbortSignal): Promise<unknown> {
   const rows = messageRows(payload);
   if (!rows) return payload;
   const ids = [...new Set(rows.map(row => Number(record(row)?.['id'])).filter(id => Number.isSafeInteger(id) && id > 0))];
@@ -49,7 +50,7 @@ export async function attachMessageTraces(payload: unknown, projectId: string | 
   return enrichPayload(payload, rows, byGroup, String(projectId), String(traceConversationId ?? conversationId), failed);
 }
 
-async function collectTracePages(projectId: string | number, traceConversationId: number, ids: readonly number[], byGroup: Map<number, MessageTraceStep[]>, signal?: AbortSignal): Promise<void> {
+async function collectTracePages(projectId: ProjectId, traceConversationId: ChatId, ids: readonly number[], byGroup: Map<number, MessageTraceStep[]>, signal?: AbortSignal): Promise<void> {
     for (let start = 0; start < ids.length; start += 200) {
       const groupIds = ids.slice(start, start + 200);
       for (let offset = 0; ; offset += 500) {

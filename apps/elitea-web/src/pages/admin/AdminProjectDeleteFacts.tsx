@@ -35,10 +35,11 @@ import Typography from '@mui/material/Typography';
 import { t } from '@/shared/i18n';
 
 import type { AdminProjectRow } from './api/adminProjectsApi';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** One project's outcome from the per-project delete loop. */
 export interface ProjectDeleteFailure {
-  readonly projectId: number;
+  readonly projectId: ProjectId;
   readonly name: string;
   readonly message: string;
 }

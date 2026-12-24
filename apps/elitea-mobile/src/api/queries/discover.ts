@@ -8,6 +8,7 @@ import { unwrap } from '@/api/errors';
 import type { components } from '@/api/generated/elitea.gen';
 import { queryKeys } from '@/api/queries/keys';
 import { addParticipants } from '@/api/queries/participants';
+import { type ObjectId, wireId } from '@/api/ids';
 
 /**
  * Discover (client contract 1.3): the workspace's public agent catalogue.
@@ -68,13 +69,13 @@ export interface PublicAgentTag {
 }
 
 export interface PublicAgent {
-  id: number;
+  id: ObjectId;
   /** The public project the agent lives in (a participant's `entity_meta.project_id`). */
-  publicProjectId: number;
+  publicProjectId: ObjectId;
   name: string;
   description: string;
   /** The published version a chat runs. */
-  versionId: number;
+  versionId: ObjectId;
   versionName: string;
   /** `pipeline` or an agent type such as `openai`. */
   agentType: string;
@@ -150,7 +151,7 @@ export function nextPublicAgentOffset(last: PublicAgentPage): number | undefined
 
 /** Flattens pages, dropping an agent a later page repeats (the catalogue changed while paging). */
 export function flattenPublicAgentPages(pages: readonly PublicAgentPage[] | undefined): PublicAgent[] {
-  const seen = new Set<number>();
+  const seen = new Set<ObjectId>();
   const out: PublicAgent[] = [];
   for (const page of pages ?? []) {
     for (const agent of page.agents) {
@@ -191,7 +192,7 @@ export async function fetchPublicAgents(
  * project or workspace switch (which drops that project's queries) reads it
  * afresh with the new identity.
  */
-export function usePublicAgents(projectId: number | null, search: string, enabled: boolean) {
+export function usePublicAgents(projectId: ObjectId | null, search: string, enabled: boolean) {
   const needle = search.trim();
   return useInfiniteQuery({
     queryKey: [...queryKeys.discover(projectId ?? 0), 'list', needle],
@@ -267,14 +268,14 @@ export async function fetchPublicAgentDetail(
 ): Promise<PublicAgentDetail | null> {
   if (agent.versionName === '') return null;
   const { data, response } = await client.GET('/elitea_core/public_application/prompt_lib/{application_id}/{version_name}', {
-    params: { path: { application_id: agent.id, version_name: agent.versionName } },
+    params: { path: { application_id: wireId(agent.id), version_name: agent.versionName } },
     signal,
   });
   if (!response.ok) return null;
   return publicAgentDetailOf(data);
 }
 
-export function usePublicAgentDetail(projectId: number | null, agent: PublicAgent | null) {
+export function usePublicAgentDetail(projectId: ObjectId | null, agent: PublicAgent | null) {
   return useQuery({
     queryKey: [...queryKeys.discover(projectId ?? 0), 'detail', agent?.id ?? 0, agent?.versionName ?? ''],
     enabled: projectId !== null && agent !== null,
@@ -287,7 +288,7 @@ export function usePublicAgentDetail(projectId: number | null, agent: PublicAgen
 /** Looks one agent up in the cached catalogue pages (the details screen is opened from the list). */
 export function findCachedPublicAgent(
   pages: readonly (PublicAgentPage[] | undefined)[],
-  agentId: number,
+  agentId: ObjectId,
 ): PublicAgent | null {
   for (const list of pages) {
     for (const page of list ?? []) {
@@ -305,7 +306,7 @@ export function findCachedPublicAgent(
  * re-renders it with the row as it is now, and a chat pins the published
  * version the server answers today, not the one seen when the page opened.
  */
-export function useCachedPublicAgent(projectId: number | null, agentId: number | null): PublicAgent | null {
+export function useCachedPublicAgent(projectId: ObjectId | null, agentId: ObjectId | null): PublicAgent | null {
   const queryClient = useQueryClient();
   const subscribe = useCallback((onChange: () => void) => queryClient.getQueryCache().subscribe(onChange), [queryClient]);
   const read = useCallback((): PublicAgent | null => {
@@ -381,10 +382,10 @@ function addFailureOf(status: number | undefined): StartPublicChatFailure {
  * says an empty conversation may be in it.
  */
 export async function startConversationWithPublicAgent(
-  projectId: number,
+  projectId: ObjectId,
   agent: Pick<PublicAgent, 'id' | 'publicProjectId' | 'name' | 'versionId'>,
   client: ApiClient = sessionApiClient(),
-): Promise<{ id: number; uuid: string }> {
+): Promise<{ id: ObjectId; uuid: string }> {
   const body: CreateConversationBody = { name: clipToLimit(agent.name, NAME_MAX_LENGTH), is_private: true, participants: [] };
   const create = await client.POST('/elitea_core/conversations/prompt_lib/{project_id}', {
     params: { path: { project_id: String(projectId) } },
@@ -400,8 +401,8 @@ export async function startConversationWithPublicAgent(
       [
         {
           entity_name: 'application',
-          entity_meta: { id: agent.id, project_id: agent.publicProjectId, name: agent.name },
-          entity_settings: { version_id: agent.versionId },
+          entity_meta: { id: wireId(agent.id), project_id: wireId(agent.publicProjectId), name: agent.name },
+          entity_settings: { version_id: wireId(agent.versionId) },
         },
       ],
       client,

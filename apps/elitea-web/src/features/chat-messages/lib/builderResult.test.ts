@@ -41,6 +41,27 @@ describe('builderEntityOf', () => {
   });
 });
 
+describe('builder entity with GUID ids', () => {
+  const guid = '0B9F6A52-3C1E-4F0A-9D57-2A6C8E1B7D44';
+
+  it('reads a GUID entity_id', () => {
+    expect(builderEntityOf({ entity_type: 'agent', entity_id: guid, name: 'Reviewer', op: 'create' })).toEqual({
+      type: 'agent',
+      id: guid.toLowerCase(),
+      name: 'Reviewer',
+      op: 'created',
+    });
+  });
+
+  it('reads a GUID in a skill link', () => {
+    expect(builderEntityOf(`Created Skill: [Docs](/app/skills/all/${guid})`)?.id).toBe(guid.toLowerCase());
+  });
+
+  it('still refuses text that is neither a number nor a GUID', () => {
+    expect(builderEntityOf({ entity_type: 'agent', entity_id: 'abc' })).toBeUndefined();
+  });
+});
+
 describe('builder tool names', () => {
   it('matches the two write tools, prefixed or not', () => {
     expect(isBuilderToolName('builder_apply')).toBe(true);

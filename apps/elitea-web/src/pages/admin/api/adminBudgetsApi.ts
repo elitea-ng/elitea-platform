@@ -52,19 +52,20 @@ import { unwrapBody, unwrapListPage } from '@/shared/api/unwrap';
 
 import { useGatewayStatus } from './adminLlmProxyApi';
 import { keepWhilePaging } from './keepWhilePaging';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 const ADMIN_MODE = 'administration';
 const LIST_URL = `/elitea_core/project_budgets/${ADMIN_MODE}`;
 
-function projectBudgetUrl(projectId: number): string {
+function projectBudgetUrl(projectId: ProjectId): string {
   return `/elitea_core/project_budget/${ADMIN_MODE}/${projectId}/budget`;
 }
 
-function memberBudgetListUrl(projectId: number): string {
+function memberBudgetListUrl(projectId: ProjectId): string {
   return `/elitea_core/user_budgets/${ADMIN_MODE}/${projectId}`;
 }
 
-function memberBudgetUrl(projectId: number, userId: number): string {
+function memberBudgetUrl(projectId: ProjectId, userId: number): string {
   return `/elitea_core/user_budget/${ADMIN_MODE}/${projectId}/user_budget/${userId}`;
 }
 
@@ -119,7 +120,7 @@ interface BudgetState {
 
 /** One row of the Admin → Budgets table. */
 export interface ProjectBudgetRow extends BudgetState {
-  readonly project_id: number;
+  readonly project_id: ProjectId;
   readonly name: string;
   /** The owner's identity for a personal project; `project_user_<n>` is not a name. */
   readonly display_name: string;
@@ -137,7 +138,7 @@ export interface ProjectBudgetListing {
 
 /** A single project's budget, with the two project-only policy columns. */
 export interface ProjectBudget extends BudgetState {
-  readonly project_id: number;
+  readonly project_id: ProjectId;
   readonly budget_period: string;
   /** `null` means this project authors none and inherits the platform baseline. */
   readonly nats_fail_mode: NatsFailMode | null;
@@ -168,8 +169,8 @@ export interface ProjectBudgetsQueryParams {
 const adminBudgetsKeys = {
   all: ['admin', 'budgets'] as const,
   list: (params: ProjectBudgetsQueryParams) => ['admin', 'budgets', 'list', params] as const,
-  project: (projectId: number) => ['admin', 'budgets', 'project', projectId] as const,
-  members: (projectId: number) => ['admin', 'budgets', 'members', projectId] as const,
+  project: (projectId: ProjectId) => ['admin', 'budgets', 'project', projectId] as const,
+  members: (projectId: ProjectId) => ['admin', 'budgets', 'members', projectId] as const,
 };
 
 /** The server's own explanation of a refusal, when it gave one. */
@@ -235,7 +236,7 @@ export function useProjectBudgets(
  * one that was already stored.
  */
 export function useProjectBudget(
-  projectId: number | undefined,
+  projectId: ProjectId | undefined,
 ): UseQueryResult<ProjectBudget, Error> {
   return useQuery({
     queryKey: adminBudgetsKeys.project(projectId ?? 0),
@@ -246,7 +247,7 @@ export function useProjectBudget(
 }
 
 export function useMemberBudgets(
-  projectId: number | undefined,
+  projectId: ProjectId | undefined,
 ): UseQueryResult<MemberBudgetListing, Error> {
   return useQuery({
     queryKey: adminBudgetsKeys.members(projectId ?? 0),
@@ -290,7 +291,7 @@ function buildBudgetWrite(values: BudgetFormValues): Record<string, unknown> {
 }
 
 export interface ProjectBudgetWrite {
-  readonly projectId: number;
+  readonly projectId: ProjectId;
   readonly values: BudgetFormValues;
 }
 
@@ -316,10 +317,10 @@ export function useSaveProjectBudget(): UseMutationResult<void, Error, ProjectBu
  * with it. A cleared project has no authored row and follows the platform as it
  * changes.
  */
-export function useClearProjectBudget(): UseMutationResult<void, Error, number> {
+export function useClearProjectBudget(): UseMutationResult<void, Error, ProjectId> {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (projectId: number) => {
+    mutationFn: async (projectId: ProjectId) => {
       await eliteaFetch<unknown>(projectBudgetUrl(projectId), { method: 'DELETE' });
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: adminBudgetsKeys.all }),
@@ -327,7 +328,7 @@ export function useClearProjectBudget(): UseMutationResult<void, Error, number> 
 }
 
 export interface MemberBudgetWrite {
-  readonly projectId: number;
+  readonly projectId: ProjectId;
   readonly userId: number;
   readonly values: BudgetFormValues;
 }
@@ -347,7 +348,7 @@ export function useSaveMemberBudget(): UseMutationResult<void, Error, MemberBudg
 }
 
 export interface MemberBudgetClear {
-  readonly projectId: number;
+  readonly projectId: ProjectId;
   readonly userId: number;
 }
 

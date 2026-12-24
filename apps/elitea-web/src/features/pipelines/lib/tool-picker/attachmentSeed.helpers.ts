@@ -1,4 +1,4 @@
-import { getToolkitAvailableTools, toPositiveInt } from './attachmentTool.helpers';
+import { getToolkitAvailableTools, toObjectId } from './attachmentTool.helpers';
 import { isApplicationTool } from './pipelineToolUsage.helpers';
 import { APPLICATION_TOOL_TYPE } from './toolPicker.constants';
 import type { PickerToolEntry } from './toolPicker.types';
@@ -35,8 +35,8 @@ function applicationEntry(row: Row, blob: Row): PickerToolEntry {
     name: asText(row['name']) ?? '',
     ...(agentType === undefined ? {} : { agent_type: agentType }),
     settings: {
-      application_id: toPositiveInt(blob['application_id']),
-      application_version_id: toPositiveInt(blob['application_version_id']),
+      application_id: toObjectId(blob['application_id']),
+      application_version_id: toObjectId(blob['application_version_id']),
     },
   };
 }

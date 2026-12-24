@@ -6,6 +6,7 @@ import { sessionApiClient, type ApiClient } from '@/api/client';
 import { unwrap } from '@/api/errors';
 import type { components } from '@/api/generated/elitea.gen';
 import { queryKeys } from '@/api/queries/keys';
+import { type ObjectId, wireId } from '@/api/ids';
 
 /**
  * Agents (applications) a new conversation can be started with, and the
@@ -26,7 +27,7 @@ const AgentRow = z.looseObject({
 });
 
 export interface Agent {
-  id: number;
+  id: ObjectId;
   name: string;
   description: string;
 }
@@ -34,7 +35,7 @@ export interface Agent {
 export const AGENTS_PAGE_SIZE = 50;
 
 export async function fetchAgents(
-  projectId: number,
+  projectId: ObjectId,
   search: string = '',
   client: ApiClient = sessionApiClient(),
   signal?: AbortSignal,
@@ -62,7 +63,7 @@ export async function fetchAgents(
   return agents;
 }
 
-export function useAgents(projectId: number | null, search: string = '') {
+export function useAgents(projectId: ObjectId | null, search: string = '') {
   return useQuery({
     queryKey: [...queryKeys.agents(projectId ?? 0), search],
     enabled: projectId !== null,
@@ -90,7 +91,7 @@ const AgentDetail = z.looseObject({
 /** What a conversation needs to know about an agent's current version. */
 export interface AgentVersion {
   /** The version a participant runs (`entity_settings.version_id`). */
-  versionId: number;
+  versionId: ObjectId;
   /** The version's enabled internal tools (`attachments`, `ask_user`, …). */
   internalTools: string[];
   /** The agent's icon (`meta.icon_meta.url`, a path on the workspace origin), or null. */
@@ -106,14 +107,14 @@ export const MAX_STARTERS = 4;
 
 /** The agent's current (default) version, or null when it has none. */
 export async function fetchAgentVersion(
-  projectId: number,
-  agentId: number,
+  projectId: ObjectId,
+  agentId: ObjectId,
   client: ApiClient = sessionApiClient(),
   signal?: AbortSignal,
 ): Promise<AgentVersion | null> {
   const detail = await unwrap(
     client.GET('/elitea_core/application/prompt_lib/{project_id}/{application_id}', {
-      params: { path: { project_id: String(projectId), application_id: agentId } },
+      params: { path: { project_id: String(projectId), application_id: wireId(agentId) } },
       signal,
     }),
   );
@@ -136,14 +137,14 @@ export async function fetchAgentVersion(
 
 /** The version a new conversation addresses: the agent's current (default) version. */
 export async function fetchAgentVersionId(
-  projectId: number,
-  agentId: number,
+  projectId: ObjectId,
+  agentId: ObjectId,
   client: ApiClient = sessionApiClient(),
-): Promise<number | null> {
+): Promise<ObjectId | null> {
   return (await fetchAgentVersion(projectId, agentId, client))?.versionId ?? null;
 }
 
-export function useAgentVersion(projectId: number | null, agentId: number | null) {
+export function useAgentVersion(projectId: ObjectId | null, agentId: ObjectId | null) {
   return useQuery({
     queryKey: [...queryKeys.agents(projectId ?? 0), 'version', agentId ?? 0],
     enabled: projectId !== null && agentId !== null,
@@ -181,10 +182,10 @@ export class StartConversationError extends Error {
  * executed). Returns the new conversation's id (route reference).
  */
 export async function startConversationWithAgent(
-  projectId: number,
+  projectId: ObjectId,
   agent: Agent,
   client: ApiClient = sessionApiClient(),
-): Promise<{ id: number; uuid: string | null }> {
+): Promise<{ id: ObjectId; uuid: string | null }> {
   const versionId = await fetchAgentVersionId(projectId, agent.id, client);
   if (versionId === null) throw new StartConversationError('no_version');
   const body: CreateConversationRequest = {
@@ -193,8 +194,8 @@ export async function startConversationWithAgent(
     participants: [
       {
         entity_name: 'application',
-        entity_meta: { id: agent.id, project_id: projectId },
-        entity_settings: { version_id: versionId },
+        entity_meta: { id: wireId(agent.id), project_id: wireId(projectId) },
+        entity_settings: { version_id: wireId(versionId) },
       },
     ],
   };

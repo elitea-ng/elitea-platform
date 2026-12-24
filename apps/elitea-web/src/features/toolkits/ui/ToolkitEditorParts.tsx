@@ -20,6 +20,7 @@ import type { UseToolkitFormSlots } from './ToolkitEditorSlots';
 import { ToolkitTypeSelector } from './ToolkitTypeSelector';
 import type { ToolBaseSlots } from './form/ToolBase/ToolBase.types';
 import { ToolkitForm, type ToolkitFormEditDetail, type ToolkitValidationInjected } from './form/ToolkitForm/ToolkitForm';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /**
  * `ToolkitEditor.tsx`'s own supporting pieces (prop-shape types, state
@@ -81,7 +82,7 @@ export interface ToolkitEditorParticipant {
   readonly isCreating?: boolean;
   readonly isMCP?: boolean;
   readonly id?: string | number;
-  readonly entity_meta?: { readonly id?: string | number; readonly project_id?: string | number; readonly name?: string | undefined };
+  readonly entity_meta?: { readonly id?: string | number; readonly project_id?: ProjectId; readonly name?: string | undefined };
   readonly meta?: { readonly id?: string | number; readonly mcp?: boolean; readonly name?: string | undefined };
   readonly name?: string;
 }

@@ -6,6 +6,7 @@ import { useDesign } from '@/design/DesignProvider';
 import { AgentIcon } from '@/features/discover/AgentIcon';
 import { TagList } from '@/features/discover/TagList';
 import { ArrowButton, Chip, EmptyState, ListRow, pressedOverlay, ripple, Text, uiPlatform, useLayoutMargin } from '@/ui';
+import type { ObjectId } from '@/api/ids';
 
 export type DiscoverLayout = 'grid' | 'list';
 
@@ -41,7 +42,7 @@ export type DiscoverStatus = 'loading' | 'error' | 'ready';
 export interface DiscoverViewProps {
   agents: readonly PublicAgent[];
   /** The active project (the icon cache lives under it). */
-  projectId: number | null;
+  projectId: ObjectId | null;
   layout: DiscoverLayout;
   status: DiscoverStatus;
   /** The search as sent to the server (trimmed); '' when not searching. */
@@ -163,7 +164,7 @@ export function DiscoverView({
  * top-end (visual only), the name (headline, two lines), two lines of description and the
  * category. `surface` with e1 on the flat ground; the whole card is one 44 pt+ button.
  */
-export function AgentCard({ agent, projectId, onPress }: { agent: PublicAgent; projectId: number | null; onPress: () => void }) {
+export function AgentCard({ agent, projectId, onPress }: { agent: PublicAgent; projectId: ObjectId | null; onPress: () => void }) {
   const design = useDesign();
   const { colors, scheme, radius, space, accessibilityLayout } = design;
   return (
@@ -221,7 +222,7 @@ function AgentListRow({
   onPress,
 }: {
   agent: PublicAgent;
-  projectId: number | null;
+  projectId: ObjectId | null;
   first: boolean;
   last: boolean;
   margin: number;

@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 
 import { conversationEdit } from '../../api/conversationApi';
+import type { ChatId, ProjectId } from '@elitea/client-core/ids';
 
 /**
  * Ported from `apps/elitea-ui/src/hooks/chat/useUpdateConversationTimestamp.js`
@@ -11,9 +12,9 @@ import { conversationEdit } from '../../api/conversationApi';
  * hook): this is a fire-and-forget background call with no loading/error UI
  * of its own, matching the baseline's own `catch {}` swallow.
  */
-export function useUpdateConversationTimestamp(projectId: string | number | undefined): { readonly updateConversationTimestamp: (conversationId: string | number | undefined) => Promise<void> } {
+export function useUpdateConversationTimestamp(projectId: ProjectId | undefined): { readonly updateConversationTimestamp: (conversationId: ChatId | undefined) => Promise<void> } {
   const updateConversationTimestamp = useCallback(
-    async (conversationId: string | number | undefined): Promise<void> => {
+    async (conversationId: ChatId | undefined): Promise<void> => {
       if (!conversationId || !projectId) return;
       try {
         await conversationEdit({ projectId, id: conversationId, _timestamp_update: new Date().toISOString() });

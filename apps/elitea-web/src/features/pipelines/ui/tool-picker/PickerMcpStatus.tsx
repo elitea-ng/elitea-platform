@@ -10,6 +10,7 @@ import { BaseBtn, BUTTON_VARIANTS } from '@/shared/ui/BaseBtn';
 import { OfflineIcon } from '@/shared/ui/icons/offline-icon';
 
 import type { PickerToolEntry, ToolkitListRow } from '../../lib/tool-picker/toolPicker.types';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 export interface PickerMcpStatusProps {
   readonly mcp?: PickerToolEntry | ToolkitListRow | null | undefined;
@@ -20,7 +21,7 @@ export interface PickerMcpStatusProps {
   /** Optional custom login action slot (e.g. `McpLogInButton` injected from a higher layer). */
   readonly renderLoginAction?: ((mcp: PickerToolEntry | ToolkitListRow) => ReactNode) | undefined;
   /** The project the "Log in" of the connection slot loads the MCP's tools in. */
-  readonly projectId?: string | number | undefined;
+  readonly projectId?: ProjectId | undefined;
   readonly 'data-testid'?: string | undefined;
 }
 

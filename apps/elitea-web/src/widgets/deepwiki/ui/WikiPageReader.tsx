@@ -41,9 +41,10 @@ import { MermaidDiagram } from '@/shared/ui/MermaidDiagram';
 
 import type { CitationSource } from '../lib/citationMarkup';
 import { WikiReaderLayout, type WikiReaderLayoutProps } from './WikiReaderLayout';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 interface WikiPageReaderProps {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   /** `{wiki_id}/wiki_pages/...` — the object key the page is saved back under. */
   readonly pageKey: string;
   readonly markdown: string;

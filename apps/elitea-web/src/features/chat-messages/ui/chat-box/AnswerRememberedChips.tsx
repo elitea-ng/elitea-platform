@@ -18,11 +18,12 @@ import { ProposalCards } from '@/features/agent-proposals';
 import type { BuilderEntityOpener } from '../../lib/builderResult';
 import { useTraceStepDetail } from '../../model/traceStepDetail';
 import { BuilderResultChips } from './BuilderResultChips';
+import type { AgentId } from '@elitea/client-core/ids';
 
 export interface AnswerRememberedChipsProps {
   readonly toolActions: readonly RememberToolAction[];
   readonly projectId: string | undefined;
-  readonly applicationId: number | undefined;
+  readonly applicationId: AgentId | undefined;
   readonly agentName: string | undefined;
   readonly onOpenBuilderEntity?: BuilderEntityOpener | undefined;
 }

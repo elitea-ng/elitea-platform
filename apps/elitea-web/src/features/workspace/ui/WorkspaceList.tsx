@@ -15,9 +15,10 @@ import Typography from '@mui/material/Typography';
 
 import type { Workspace } from '@/shared/desktop/workspaceIpc';
 import { t } from '@/shared/i18n';
+import { sameId, type ProjectId } from '@elitea/client-core/ids';
 
 interface ProjectChoice {
-  id: number;
+  id: ProjectId;
   name: string;
 }
 
@@ -61,7 +62,7 @@ function FolderKindChip({ workspace }: { workspace: Workspace }): React.JSX.Elem
 
 export function WorkspaceList({ workspaces, projects, onSelect, onContextMenu, indexCell }: WorkspaceListProps): React.JSX.Element {
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const projectName = (workspace: Workspace): string | undefined => projects.find((p) => p.id === workspace.project_id)?.name;
+  const projectName = (workspace: Workspace): string | undefined => projects.find((p) => sameId(p.id, workspace.project_id))?.name;
 
   const onKeyDown = (event: KeyboardEvent<HTMLTableRowElement>, workspace: Workspace, index: number): void => {
     if (event.key === 'Enter') {

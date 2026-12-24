@@ -9,6 +9,7 @@
  * The chat's name is not in the row and is not fetched.
  */
 import type { FullNotificationMeta } from '../api/normalize';
+import { idOrNone } from '@elitea/client-core/ids';
 
 interface MentionTarget {
   readonly projectId: string;
@@ -28,8 +29,8 @@ export function mentionSender(meta: FullNotificationMeta | undefined): string | 
 }
 
 function present(value: unknown): string | undefined {
-  if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) return String(value);
-  return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined;
+  const id = idOrNone(typeof value === 'string' ? value.trim() : value);
+  return id === undefined ? undefined : String(id);
 }
 
 /** Where the row opens: the conversation (uuid or a pre-Go numeric id) in the mention's project, or `null`. */

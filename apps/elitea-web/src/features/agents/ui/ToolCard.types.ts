@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 import type { AgentPipelineVersionOption, AgentToolAssociation } from '../lib/types';
+import type { ProjectId, ToolkitId, VersionId } from '@elitea/client-core/ids';
 
 /**
  * `ToolCard`'s prop-group types, split out of `ToolCard.tsx` purely to keep
@@ -58,14 +59,14 @@ import type { AgentPipelineVersionOption, AgentToolAssociation } from '../lib/ty
  */
 export interface ToolCardContext {
   /** Replaces `useSelectedProjectId()` — `features/` cannot reactively read the selected project id yet, see `src/app/router-context.ts`'s own doc comment ("this almost certainly blocks every OTHER Wave-2 A* unit the same way"). */
-  readonly selectedProjectId?: string | number | undefined;
-  readonly entityProjectId?: string | number | undefined;
+  readonly selectedProjectId?: ProjectId | undefined;
+  readonly entityProjectId?: ProjectId | undefined;
   /** Replaces `viewModeFromUrl` (`useSearchParamValue`) + the permission-based fallback (`useCheckPermission`) — same `string` (not a union) contract `entities/application-form`'s `ApplicationConfigurationLayoutProps.viewMode` already established for this exact value, one layer up in the same slot tree. */
   readonly viewMode: string;
   /** Replaces `useFormikContext().values.version_details.id`. */
-  readonly versionId?: number | string | undefined;
+  readonly versionId?: VersionId | string | undefined;
   /** Replaces `useFormikContext().values.version_details.meta.attachment_toolkit_id`. */
-  readonly attachmentToolkitId?: number | string | undefined;
+  readonly attachmentToolkitId?: ToolkitId | string | undefined;
   /**
    * The guardrails blocklist, as canonical comparison keys.
    *

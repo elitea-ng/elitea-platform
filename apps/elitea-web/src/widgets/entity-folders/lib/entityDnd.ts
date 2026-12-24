@@ -7,26 +7,26 @@ import { t } from '@/shared/i18n';
 import type { DndAnnouncementLabels, DndPolicy, DropAreaState } from '@/shared/lib/dnd';
 
 import { positionLabel, type FolderReorder } from './useFolderReorder';
+import { type EntityId, parseObjectId, sameId } from '@elitea/client-core/ids';
 
 /** The draggable id of an entity, and the droppable ids of a folder and of "no folder". */
 const ENTITY_PREFIX = 'entity-';
 const FOLDER_DROP_PREFIX = 'folder-drop-';
 const ROOT_DROP_ID = 'folder-drop-root';
 
-export const entityDragId = (entityId: number): string => `${ENTITY_PREFIX}${entityId}`;
+export const entityDragId = (entityId: EntityId): string => `${ENTITY_PREFIX}${entityId}`;
 export const folderDropId = (folderId: string): string => `${FOLDER_DROP_PREFIX}${folderId}`;
 export { ROOT_DROP_ID };
 
 /** The entity an `entity-<n>` draggable id names, or undefined for any other id. */
-export function entityIdOfDragId(id: UniqueIdentifier): number | undefined {
+export function entityIdOfDragId(id: UniqueIdentifier): EntityId | undefined {
   if (typeof id !== 'string' || !id.startsWith(ENTITY_PREFIX)) return undefined;
-  const n = Number(id.slice(ENTITY_PREFIX.length));
-  return Number.isInteger(n) ? n : undefined;
+  return parseObjectId(id.slice(ENTITY_PREFIX.length)) ?? undefined;
 }
 
 /** A dragged entity: its id and the name the screen reader and the overlay say. */
 export interface EntityDragItem {
-  readonly id: number;
+  readonly id: EntityId;
   readonly name: string;
 }
 
@@ -38,7 +38,7 @@ interface EntityFolderDndState {
   readonly draggedFromFolder: boolean;
   readonly getDropAreaState: (dropAreaId: string) => DropAreaState;
   /** Rows tell the scope their name, for the overlay and the announcements. */
-  readonly register: (entityId: number, name: string) => void;
+  readonly register: (entityId: EntityId, name: string) => void;
   /** Set while the list shows the open folder's own order: cards are then sortable, and their menu has Move up / Move down. */
   readonly reorder: FolderReorder | undefined;
 }
@@ -53,8 +53,8 @@ interface PolicyInputs {
   readonly folders: readonly EntityFolder[];
   /** The ids of the multi-selection; a drag that starts on one of them carries all of them. */
   readonly selectedIds: readonly string[];
-  readonly nameOf: (entityId: number) => string;
-  readonly move: (entityId: number, folderId: string | null) => Promise<unknown>;
+  readonly nameOf: (entityId: EntityId) => string;
+  readonly move: (entityId: EntityId, folderId: string | null) => Promise<unknown>;
 }
 
 const folderNameOf = (folders: readonly EntityFolder[], dropId: UniqueIdentifier): string | undefined => {
@@ -70,8 +70,8 @@ export function entityDndPolicy({ folders, selectedIds, nameOf, move }: PolicyIn
     resolveDrag: (activeId) => {
       const entityId = entityIdOfDragId(activeId);
       if (entityId === undefined) return undefined;
-      const selected = selectedIds.map(Number).filter((n) => Number.isInteger(n));
-      const ids = selected.includes(entityId) && selected.length > 1 ? selected : [entityId];
+      const selected = selectedIds.flatMap((id) => parseObjectId(id) ?? []);
+      const ids = selected.some((id) => sameId(id, entityId)) && selected.length > 1 ? selected : [entityId];
       return {
         items: ids.map((id) => ({ id, name: nameOf(id) })),
         source: folderOfEntity(folders, entityId) ?? null,
@@ -116,7 +116,7 @@ function pickedUpText(name: string, sortable: boolean): string {
 /** The screen reader's words for a drag of an entity: picked up, over a folder (or a place in the open one), dropped, cancelled. */
 export function entityAnnouncementLabels(
   folders: readonly EntityFolder[],
-  nameOf: (entityId: number) => string,
+  nameOf: (entityId: EntityId) => string,
   reorder?: FolderReorder,
 ): DndAnnouncementLabels {
   return {

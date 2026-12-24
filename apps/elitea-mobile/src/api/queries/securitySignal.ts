@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { sessionApiClient, type ApiClient } from '@/api/client';
 import { isApiError } from '@/api/errors';
 import type { SignalLink } from '@/linking/securitySignalLink';
+import { type ObjectId, projectOrPlatformIdSchema } from '@/api/ids';
 
 /**
  * One security signal, read-only (ADR-0058 E5.16, client contract 1.87:
@@ -25,7 +26,7 @@ export const SECURITY_SIGNAL_COPY = {
   unsupported: "This workspace doesn't show security signals in the app yet.",
   failed: "Couldn't load this signal. Go back and open it again.",
   platform: 'Platform',
-  project: (id: number) => `Project ${id}`,
+  project: (id: ObjectId) => `Project ${id}`,
   sectionSignal: 'Signal',
   sectionActor: 'Who and where from',
   type: 'Type',
@@ -68,7 +69,7 @@ export interface SecuritySignalView {
   category: string;
   time: string;
   /** 0 is the platform partition. */
-  projectId: number;
+  projectId: ObjectId;
   /** subject, affected, or what a later server sends. */
   actorRole: string;
   /** server, client or client_attested. */
@@ -85,7 +86,7 @@ const Detail = z.looseObject({
   confidence: Text.nullish(),
   category: Text,
   time: Text,
-  project_id: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+  project_id: projectOrPlatformIdSchema,
   origin: Text.catch(''),
   actor: z.looseObject({ role: Text.catch('') }).catch({ role: '' }),
   signal: z

@@ -4,26 +4,19 @@ import { useGetApplication } from '@/shared/api/generated/applications/applicati
 import type { ApplicationDetail } from '@/shared/api/generated/model';
 
 import { useSelectedProjectId } from './useSelectedProjectId';
+import { wireId } from '@elitea/client-core/ids';
 
 /**
- * Converts the route's `:appId` string param into the numeric id
- * `useGetApplication` requires. Deliberately does NOT validate digit-ness
- * (an earlier version rejected non-numeric strings back to `undefined`,
- * which fed `enabled: false` below and silently disabled the query) — a
- * bad or stale app-detail link (non-numeric `appId`) must still reach the
- * backend and come back as a real query error, exactly like the baseline
- * (`useAppDetail.hooks.js:23-26`'s `useToolkitsDetailsQuery` passes
- * `toolkitId: appId` straight through with no client-side shape check at
- * all — any rejection is the backend's to make). `Number('not-a-number')`
- * is `NaN`, which is a `number` (so `applicationId !== undefined` below
- * still holds and the query stays enabled); `NaN` embedded in the request
- * URL reliably 4xxs server-side instead of the UI going blank with no
- * loading/error indication (`pages/apps/AppDetail.tsx`'s `isFetching`/
- * `isError` branches, both already wired, now actually reachable for this
- * case).
+ * Converts the route's `:appId` string param into the id `useGetApplication`
+ * takes. It deliberately does NOT validate the shape (an earlier version
+ * rejected bad strings to `undefined`, which fed `enabled: false` below and
+ * silently disabled the query): a bad or stale app-detail link must still
+ * reach the backend and come back as a real query error, so every rejection
+ * is the backend's to make. `wireId` turns digit text into the number the
+ * server takes today and passes any other text on unchanged.
  */
 function toApplicationId(appId: string | undefined): number | undefined {
-  return appId === undefined ? undefined : Number(appId);
+  return appId === undefined ? undefined : wireId(appId);
 }
 
 /**

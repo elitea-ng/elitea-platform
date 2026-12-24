@@ -40,6 +40,7 @@
  * `meta` payload (no single event type uses every key).
  */
 import { eliteaFetch } from '@/shared/api/generated/mutator';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /**
  * `fetchData<T>` resolves to orval's enveloped shape
@@ -138,7 +139,7 @@ export interface NotificationWire {
   readonly meta?: NotificationMetaWire;
   readonly created_at: string;
   readonly is_seen: boolean;
-  readonly project_id?: string | number;
+  readonly project_id?: ProjectId;
   /** Client contract 1.75 (issue 2485): `platform` or `project`. Read leniently — see `notificationScope`. */
   readonly scope?: string;
   readonly [key: string]: unknown;
@@ -155,7 +156,7 @@ export interface NotificationListWire {
 const NOTIFICATION_PAGE_SIZE = 20;
 
 export interface ListNotificationsParams {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly page?: number;
   readonly pageSize?: number;
   /** Extra query params spread verbatim (old app: `...params`) — the one
@@ -196,7 +197,7 @@ export async function listNotifications(
 
 /** No UI call site in the baseline (see file header) — implemented for parity. */
 export async function readNotification(
-  projectId: string | number,
+  projectId: ProjectId,
   id: string | number,
 ): Promise<unknown> {
   return fetchData<unknown>(`/notifications/notification/prompt_lib/${projectId}/${id}`, { method: 'PUT' });
@@ -206,7 +207,7 @@ export async function readNotification(
 
 /** No UI call site in the baseline (see file header) — implemented for parity. */
 export async function deleteNotification(
-  projectId: string | number,
+  projectId: ProjectId,
   id: string | number,
 ): Promise<unknown> {
   return fetchData<unknown>(`/notifications/notification/prompt_lib/${projectId}/${id}`, { method: 'DELETE' });
@@ -225,7 +226,7 @@ function toWireIds(ids: readonly (string | number)[]): number[] {
 }
 
 export async function bulkDeleteNotifications(
-  projectId: string | number,
+  projectId: ProjectId,
   ids: readonly (string | number)[],
 ): Promise<unknown> {
   return fetchData<unknown>(`/notifications/notifications/prompt_lib/${projectId}`, {
@@ -245,7 +246,7 @@ export async function bulkDeleteNotifications(
  * ownership fence).
  */
 export async function bulkMarkSeenNotifications(
-  projectId: string | number,
+  projectId: ProjectId,
   ids: readonly (string | number)[] | 'all',
   isSeen: boolean,
 ): Promise<unknown> {

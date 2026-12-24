@@ -24,6 +24,7 @@ import {
 import { unwrapListPage } from '@/shared/api/unwrap';
 
 import { keepWhilePaging } from './keepWhilePaging';
+import { wireId, type ProjectId } from '@elitea/client-core/ids';
 
 /** The kinds the server serves and filters on. */
 export const TASK_KINDS = ['index', 'agent', 'toolkit', 'execution', 'schedule', 'eval'] as const;
@@ -37,7 +38,7 @@ export interface AdminTaskRow {
   readonly status: string;
   readonly started_at: string | null;
   readonly finished_at: string | null;
-  readonly project_id: number | null;
+  readonly project_id: ProjectId | null;
   readonly user: string;
   readonly cancellable: boolean;
 }
@@ -96,7 +97,7 @@ export interface CancelTaskInput {
   readonly kind: TaskKind;
   readonly taskId: string;
   /** Required for `eval`, ignored otherwise — see the Go handler. */
-  readonly projectId: number | null;
+  readonly projectId: ProjectId | null;
 }
 
 /**
@@ -112,7 +113,7 @@ export function useCancelAdminTask() {
         input.kind,
         input.taskId,
         input.kind === 'eval' && input.projectId !== null
-          ? { project_id: input.projectId }
+          ? { project_id: wireId(input.projectId) }
           : undefined,
       );
     },

@@ -25,6 +25,7 @@ import {
   versionTextSx,
   warningIconSx,
 } from './AgentPipelineVersionSelector.styles';
+import type { VersionId } from '@elitea/client-core/ids';
 
 /**
  * Ported from `apps/elitea-ui/src/pages/Applications/Components/Tools/AgentPipelineVersionSelector.jsx`.
@@ -73,7 +74,7 @@ import {
  * the §3.5 400-line file budget.
  */
 export interface AgentPipelineVersionSelectorProps {
-  readonly applicationVersionId: number | string | undefined;
+  readonly applicationVersionId: VersionId | string | undefined;
   readonly disabled?: boolean | undefined;
   readonly versions: readonly AgentPipelineVersionOption[];
   readonly isRefreshingVersions?: boolean | undefined;
@@ -104,7 +105,7 @@ export interface AgentPipelineVersionSelectorProps {
    * the read-only viewer and the tool card (`ToolCardBody`) keep the plain
    * version list they had.
    */
-  readonly defaultVersionId?: number | undefined;
+  readonly defaultVersionId?: VersionId | undefined;
   readonly onSetDefaultVersion?: ((version: AgentPipelineVersionOption) => void) | undefined;
   /**
    * #147 — the "delete version" item, the other half of JRNY-015's middle

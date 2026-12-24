@@ -13,6 +13,7 @@ import type { ApplicationRelationList } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 
 import { applicationServerErrorMessage } from '../lib/errorMessage';
+import { wireId, type AgentId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * The message shown when the server refused the delete and explained nothing.
@@ -115,8 +116,8 @@ interface CheckVersionInUseResult {
 
 export interface UseDeleteVersionInput {
   readonly projectId: string;
-  readonly applicationId: number;
-  readonly versionId: number;
+  readonly applicationId: AgentId;
+  readonly versionId: VersionId;
 }
 
 /**
@@ -144,7 +145,7 @@ export interface UseDeleteVersionResult {
   readonly doCheckVersionInUse: () => Promise<CheckVersionInUseResult | undefined>;
   readonly isCheckingInUse: boolean;
   /** `undefined` when a replacement version id is supplied — deletion happens via the batch-replace endpoint in that case, not this one; see the module doc comment. */
-  readonly doDeleteVersion: (replacementVersionId?: number) => Promise<DeleteVersionOutcome>;
+  readonly doDeleteVersion: (replacementVersionId?: VersionId) => Promise<DeleteVersionOutcome>;
   readonly isDeletingVersion: boolean;
   readonly error: unknown;
   readonly errorMessage: string | undefined;
@@ -170,7 +171,7 @@ export function useDeleteVersion(input: UseDeleteVersionInput): UseDeleteVersion
     setIsCheckingInUse(true);
     setError(undefined);
     try {
-      const options = getCheckVersionInUseQueryOptions(input.projectId, input.applicationId, input.versionId);
+      const options = getCheckVersionInUseQueryOptions(input.projectId, wireId(input.applicationId), wireId(input.versionId));
       const response = await queryClient.query(options);
       const body = (response as { data: ApplicationRelationList }).data;
       return {
@@ -191,7 +192,7 @@ export function useDeleteVersion(input: UseDeleteVersionInput): UseDeleteVersion
   }, [input.applicationId, input.projectId, input.versionId, queryClient]);
 
   const doDeleteVersion = useCallback(
-    async (replacementVersionId?: number): Promise<DeleteVersionOutcome> => {
+    async (replacementVersionId?: VersionId): Promise<DeleteVersionOutcome> => {
       setIsDeletingVersion(true);
       setError(undefined);
       try {
@@ -211,9 +212,9 @@ export function useDeleteVersion(input: UseDeleteVersionInput): UseDeleteVersion
         await queryClient.query(
           getDeleteApplicationVersionQueryOptions(
             input.projectId,
-            input.applicationId,
-            input.versionId,
-            replacementVersionId === undefined ? undefined : { replacement_version_id: replacementVersionId },
+            wireId(input.applicationId),
+            wireId(input.versionId),
+            replacementVersionId === undefined ? undefined : { replacement_version_id: wireId(replacementVersionId) },
           ),
         );
         return { ok: true, errorMessage: undefined };

@@ -13,6 +13,7 @@ import { toggleEngine, validateDimensionForm } from '../lib/dimensionForm';
 import { EVAL_ENGINE, type EvalDimensionForm } from '../model/types';
 import { DimensionEditorFields } from './DimensionEditorFields';
 import { secondaryTextSx } from './secondaryText';
+import type { AgentId } from '@elitea/client-core/ids';
 
 export interface DimensionDraftItem {
   readonly id: number;
@@ -47,7 +48,7 @@ function summary(form: EvalDimensionForm): string {
 
 export interface DimensionDraftListProps {
   readonly drafts: readonly DimensionDraftItem[];
-  readonly applicationId: number | undefined;
+  readonly applicationId: AgentId | undefined;
   readonly isSaving: boolean;
   readonly onChange: (draft: DimensionDraftItem) => void;
 }

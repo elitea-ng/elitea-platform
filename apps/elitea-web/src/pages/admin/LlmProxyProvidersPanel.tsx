@@ -60,6 +60,7 @@ import {
   type LlmProviderCheckResult,
   type LlmProviderDraft,
 } from './api/adminLlmProvidersApi';
+import { hasId } from '@elitea/client-core/ids';
 
 /** A stable empty list, so a pending query does not invalidate every memo. */
 const EMPTY_PROVIDERS: readonly LlmProvider[] = [];
@@ -232,7 +233,7 @@ export function LlmProxyProvidersPanel(): ReactNode {
         >
           {t('pages.admin.llmProviders.add', 'Add a platform provider')}
         </Button>
-        {data !== undefined && data.public_project_id > 0 ? (
+        {data !== undefined && hasId(data.public_project_id) ? (
           // Echoed because getting it wrong is the failure where every
           // credential is published correctly into a schema the gateway never
           // reads, and every other signal on this screen still looks right.

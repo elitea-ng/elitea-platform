@@ -7,6 +7,7 @@ import { ExportError, fetchTranscriptMarkdown } from '@/api/queries/exportConver
 import { log } from '@/lib/log';
 import { getPolicy } from '@/security/policy';
 import { getSession } from '@/state/session';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * Export a transcript to the share sheet (client contract 1.3, gated by
@@ -83,7 +84,7 @@ function assertStillShareable(started: { serverOrigin: string | null; workspaceI
 }
 
 /** Fetches, shares and (on iOS) deletes. Throws ExportError or the share sheet's error. */
-export async function shareTranscript(projectId: number, conversationId: string, deps: ExportDeps = {}): Promise<void> {
+export async function shareTranscript(projectId: ObjectId, conversationId: string, deps: ExportDeps = {}): Promise<void> {
   const { serverOrigin, workspaceId } = getSession();
   (deps.sweep ?? sweepExportTemp)();
   const { markdown, fileName } = await (deps.fetchTranscript ?? fetchTranscriptMarkdown)(projectId, conversationId);

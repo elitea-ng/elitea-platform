@@ -4,13 +4,14 @@ import { getSkill } from '@/shared/api/generated/skills/skills';
 import { unwrapBody } from '@/shared/api/unwrap';
 
 import type { AgentSkillsState } from './useAgentSkills';
+import { wireId, type SkillId, type VersionId, parseObjectId } from '@elitea/client-core/ids';
 
 export interface ReturnedSkillInput {
   readonly projectId: string | undefined;
-  readonly versionId: number | undefined;
+  readonly versionId: VersionId | undefined;
   readonly skills: Pick<AgentSkillsState, 'attached' | 'isLoading' | 'isError' | 'isFull' | 'attach'>;
   /** The skill New Skill created and came back with (`?newSkillId=`), if any. */
-  readonly skillId: number | undefined;
+  readonly skillId: SkillId | undefined;
   /** A read-only view attaches nothing; the param is still dropped. */
   readonly readOnly: boolean;
   /** Called once the returned skill is attached, already there, refused or skipped. */
@@ -23,10 +24,10 @@ export type ReturnedSkillProblem = 'full' | 'failed';
 class NoVersionError extends Error {}
 
 /** The version an attachment carries: the skill's `base`, which the server lists first. */
-async function baseVersionId(projectId: string, skillId: number): Promise<number> {
-  const skill = unwrapBody(await getSkill(projectId, skillId)) as { readonly versions?: readonly { readonly id?: string | number }[] } | undefined;
-  const id = Number(skill?.versions?.[0]?.id);
-  if (!Number.isInteger(id) || id <= 0) throw new NoVersionError();
+async function baseVersionId(projectId: string, skillId: SkillId): Promise<VersionId> {
+  const skill = unwrapBody(await getSkill(projectId, wireId(skillId))) as { readonly versions?: readonly { readonly id?: string | number }[] } | undefined;
+  const id = parseObjectId(skill?.versions?.[0]?.id);
+  if (id === null) throw new NoVersionError();
   return id;
 }
 
@@ -55,14 +56,14 @@ export function useReturnedSkill({ projectId, versionId, skills, skillId, readOn
   onHandledRef.current = onHandled;
 
   useEffect(() => {
-    if (skillId === undefined || handled.current.has(skillId)) return;
+    if (skillId === undefined || handled.current.has(wireId(skillId))) return;
     if (readOnly) {
-      handled.current.add(skillId);
+      handled.current.add(wireId(skillId));
       onHandledRef.current?.();
       return;
     }
     if (projectId === undefined || versionId === undefined || isLoading) return;
-    handled.current.add(skillId);
+    handled.current.add(wireId(skillId));
 
     const finish = (next: ReturnedSkillProblem | undefined): void => {
       setProblem(next);

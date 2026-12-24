@@ -23,6 +23,7 @@ import type {
   MonitoringRunStarted,
   MonitoringTurnReading,
 } from '@/shared/api/generated/model';
+import { wireId, type AgentId } from '@elitea/client-core/ids';
 
 function bodyOf<T>(envelope: unknown): T {
   return (envelope as { readonly data: T }).data;
@@ -39,13 +40,13 @@ export async function fetchNotice(projectId: string): Promise<MonitoringNotice> 
 }
 
 /* manifest: agentMonitoring.watch */
-export async function watchAgent(projectId: string, applicationId: number, body: MonitoringAgentRequest): Promise<MonitoringAgent> {
-  return bodyOf<MonitoringAgent>(await putMonitoredAgent(projectId, applicationId, body));
+export async function watchAgent(projectId: string, applicationId: AgentId, body: MonitoringAgentRequest): Promise<MonitoringAgent> {
+  return bodyOf<MonitoringAgent>(await putMonitoredAgent(projectId, wireId(applicationId), body));
 }
 
 /* manifest: agentMonitoring.unwatch */
-export async function unwatchAgent(projectId: string, applicationId: number): Promise<void> {
-  await deleteMonitoredAgent(projectId, applicationId);
+export async function unwatchAgent(projectId: string, applicationId: AgentId): Promise<void> {
+  await deleteMonitoredAgent(projectId, wireId(applicationId));
 }
 
 /* manifest: agentMonitoring.consent */
@@ -54,16 +55,16 @@ export async function decideConsent(projectId: string, granted: boolean): Promis
 }
 
 /* manifest: agentMonitoring.runNow */
-export async function runNow(projectId: string, applicationId: number): Promise<MonitoringRunStarted> {
-  return bodyOf<MonitoringRunStarted>(await runMonitoredAgentNow(projectId, applicationId));
+export async function runNow(projectId: string, applicationId: AgentId): Promise<MonitoringRunStarted> {
+  return bodyOf<MonitoringRunStarted>(await runMonitoredAgentNow(projectId, wireId(applicationId)));
 }
 
 /* manifest: agentMonitoring.run */
-export async function fetchRun(projectId: string, applicationId: number, runId: number): Promise<MonitoringRunFigures> {
-  return bodyOf<MonitoringRunFigures>(await getMonitoringRun(projectId, applicationId, runId));
+export async function fetchRun(projectId: string, applicationId: AgentId, runId: number): Promise<MonitoringRunFigures> {
+  return bodyOf<MonitoringRunFigures>(await getMonitoringRun(projectId, wireId(applicationId), runId));
 }
 
 /* manifest: agentMonitoring.turn */
-export async function fetchTurn(projectId: string, applicationId: number, runId: number, turnId: number): Promise<MonitoringTurnReading> {
-  return bodyOf<MonitoringTurnReading>(await getMonitoringTurn(projectId, applicationId, runId, turnId));
+export async function fetchTurn(projectId: string, applicationId: AgentId, runId: number, turnId: number): Promise<MonitoringTurnReading> {
+  return bodyOf<MonitoringTurnReading>(await getMonitoringTurn(projectId, wireId(applicationId), runId, turnId));
 }

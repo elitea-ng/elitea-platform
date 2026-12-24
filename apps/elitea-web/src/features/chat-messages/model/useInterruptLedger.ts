@@ -33,6 +33,7 @@ import { listLedgerInterrupts } from '../api/interruptLedgerApi';
 import { readInterruptResolved } from '../lib/fanoutFrames';
 import { applyInterruptList, dropLedgerCardFromMessage, holdsLedgerWork } from '../lib/interruptLedger';
 import type { ChatMessage } from '../lib/convertMessagesToChatHistory';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** The SSE `event:` names Main publishes on the project plane. */
 export const LEDGER_RESOLVED_EVENT = 'agent_hitl_resolved';
@@ -55,7 +56,7 @@ interface LedgerWakeTarget {
 }
 
 export interface UseInterruptLedgerParams {
-  readonly projectId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
   /** The conversation uuid project-plane events name the conversation by. */
   readonly conversationUuid: string | undefined;
   readonly messages: readonly ChatMessage[];
@@ -66,7 +67,7 @@ export interface UseInterruptLedgerParams {
 
 /** Re-read one response's open cards and fold them in. A failed read changes nothing. */
 export async function reconcileLedgerMessage(
-  projectId: string | number | undefined,
+  projectId: ProjectId | undefined,
   messageId: string,
   setChatHistory: SetChatHistory,
 ): Promise<void> {

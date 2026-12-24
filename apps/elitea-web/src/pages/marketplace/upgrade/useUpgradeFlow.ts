@@ -28,11 +28,12 @@ import { unwrapBody } from '@/shared/api/unwrap';
 
 import { applyChoice, bindingsOf, choicesOf, unboundRequirements, type BindingChoices } from '../hire/hireModel';
 import { invalidateMarketplace } from '../invalidate';
+import { wireId, type AgentId } from '@elitea/client-core/ids';
 
 export interface UpgradeFlowInput {
   readonly open: boolean;
   readonly projectId: string | undefined;
-  readonly applicationId: number;
+  readonly applicationId: AgentId;
   readonly listingId: string;
   readonly pinnedVersionId: string;
   readonly initialVersionId: string | undefined;
@@ -76,7 +77,7 @@ function useUpgradePlan(input: UpgradeFlowInput, versionId: string) {
     retry: false,
     queryFn: async ({ signal }) =>
       unwrapBody(
-        await getMarketplaceUpgradePlan(projectId ?? '', applicationId, { version_id: Number(versionId) }, { signal }),
+        await getMarketplaceUpgradePlan(projectId ?? '', wireId(applicationId), { version_id: wireId(versionId) }, { signal }),
       ) as MarketplaceUpgradePlan,
   });
 }
@@ -97,7 +98,7 @@ export function useUpgradeFlow(input: UpgradeFlowInput): UpgradeFlow {
   const upgrade = useMutation({
     mutationFn: async () => {
       if (planned === undefined) throw new Error('The plan did not load');
-      const response = await upgradeMarketplaceAgent(projectId ?? '', applicationId, {
+      const response = await upgradeMarketplaceAgent(projectId ?? '', wireId(applicationId), {
         version_id: versionId,
         bindings: bindingsOf(planned.requirements, choices),
       });

@@ -1,6 +1,7 @@
 import type { Participant } from '@/entities/participant';
 
 import type { UsePipelineAttachmentsResult } from './usePipelineAttachments';
+import type { ChatId, ProjectId } from '@elitea/client-core/ids';
 
 /**
  * Shared types for `usePipelineChat` and its sub-hooks
@@ -64,7 +65,7 @@ export interface ChatPipelineVersionDetails {
   readonly meta?: { readonly icon_meta?: unknown; readonly internal_tools?: readonly string[] };
   readonly llm_settings?: {
     readonly model_name?: string;
-    readonly model_project_id?: string | number;
+    readonly model_project_id?: ProjectId;
     readonly max_tokens?: number;
     readonly temperature?: number;
     readonly reasoning_effort?: string;
@@ -109,12 +110,12 @@ export interface ChatConversationAdapter {
    * requested id.
    */
   readonly deleteMessage: (input: {
-    readonly conversationId: string | number | undefined;
+    readonly conversationId: ChatId | undefined;
     readonly projectId: string | undefined;
     readonly id: string | number;
   }) => Promise<{ readonly error?: unknown; readonly deleted?: readonly string[] }>;
   readonly deleteAllMessages: (input: {
-    readonly conversationId: string | number | undefined;
+    readonly conversationId: ChatId | undefined;
     readonly projectId: string | undefined;
   }) => Promise<{ readonly error?: unknown }>;
   readonly stopChatTask: (input: {
@@ -130,7 +131,7 @@ export interface UsePipelineChatParams {
   readonly projectId: string | undefined;
   readonly setFieldValue: (field: string, value: unknown) => void;
   /** Caller-fetched, not fetched by this hook (same adapter-gap reasoning as `createConversation`). */
-  readonly restoredConversationID?: string | number | null;
+  readonly restoredConversationID?: ChatId | null;
   readonly restoredConversationData?: ChatConversation | undefined;
   readonly isLoadingRestoredConversation?: boolean;
   readonly isErrorRestoredConversation?: boolean;

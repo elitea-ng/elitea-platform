@@ -13,6 +13,7 @@ import type { MentionableTool } from '../lib/hooks/instructionsMention.helpers';
 import { toMentionableTools } from '../lib/versionTools';
 import type { AgentDraftValues } from '../model/types';
 import type { useCreateAgentFormState } from '../model/useCreateAgentFormState';
+import type { AgentId, VersionId } from '@elitea/client-core/ids';
 
 /** The version meta controls a page that saves the meta shows (issue 1895). */
 export interface CreateAgentMetaControls {
@@ -52,7 +53,7 @@ export interface CreateAgentFormInstructions {
   /** The agent's project: the "~" skill list reads the version's skills from it. */
   readonly projectId?: string | undefined;
   /** The version being edited: the "~" skill list is that version's, and the "/" list's validation key names it. */
-  readonly versionId?: number | string | undefined;
+  readonly versionId?: VersionId | string | undefined;
   /**
    * The version's attached toolkits, MCPs, agents and pipelines as the server sends them. Typing
    * "/" lists them (issue 3423); without them the list has nothing to offer.
@@ -68,9 +69,9 @@ export interface CreateAgentFormInstructions {
 
 /** The Instructions field's mention inputs, as `InstructionsInput` takes them. */
 interface InstructionsMentionProps {
-  readonly applicationId: number | undefined;
+  readonly applicationId: AgentId | undefined;
   readonly entityProjectId: string | undefined;
-  readonly versionId: number | string | undefined;
+  readonly versionId: VersionId | string | undefined;
   readonly tools: readonly MentionableTool[];
 }
 

@@ -22,18 +22,19 @@ import {
   setAgentMemoryOptedOut,
 } from '../api/agentMemoryApi';
 import { filtersToParams, MEMORY_EXPORT_PAGE_SIZE, type MemoryFilters } from '../lib/memoryFilters';
+import { hasId, wireId, type AgentId } from '@elitea/client-core/ids';
 
 /** The prefix every read of one agent's memory is cached under. */
-function agentMemoryKey(projectId: string, applicationId: number): readonly unknown[] {
-  return getListAgentMemoryQueryKey(projectId, applicationId);
+function agentMemoryKey(projectId: string, applicationId: AgentId): readonly unknown[] {
+  return getListAgentMemoryQueryKey(projectId, wireId(applicationId));
 }
 
-function enabledFor(projectId: string | undefined, applicationId: number | undefined): boolean {
-  return projectId !== undefined && projectId !== '' && applicationId !== undefined && applicationId > 0;
+function enabledFor(projectId: string | undefined, applicationId: AgentId | undefined): boolean {
+  return projectId !== undefined && projectId !== '' && hasId(applicationId);
 }
 
 /** One page of the filtered list, with what the caller may do. */
-export function useAgentMemoryList(projectId: string | undefined, applicationId: number | undefined, filters: MemoryFilters, offset: number) {
+export function useAgentMemoryList(projectId: string | undefined, applicationId: AgentId | undefined, filters: MemoryFilters, offset: number) {
   const params = filtersToParams(filters, offset);
   return useQuery<AgentMemoryList>({
     queryKey: [...agentMemoryKey(projectId ?? '', applicationId ?? 0), 'list', params],
@@ -48,7 +49,7 @@ export function useAgentMemoryList(projectId: string | undefined, applicationId:
  * What the caller may do with this agent's memory, from a one-row read. The
  * chat chip asks only when it has a pending entry to offer approval for.
  */
-export function useAgentMemoryAbilities(projectId: string | undefined, applicationId: number | undefined, enabled: boolean) {
+export function useAgentMemoryAbilities(projectId: string | undefined, applicationId: AgentId | undefined, enabled: boolean) {
   const query = useQuery<AgentMemoryList>({
     queryKey: [...agentMemoryKey(projectId ?? '', applicationId ?? 0), 'abilities'],
     queryFn: () => fetchAgentMemory(projectId ?? '', applicationId ?? 0, { limit: 1 }),
@@ -60,17 +61,17 @@ export function useAgentMemoryAbilities(projectId: string | undefined, applicati
 }
 
 /** One entry as it is now; `history` holds every version, newest first. */
-export function useAgentMemoryEntry(projectId: string | undefined, applicationId: number | undefined, entryId: number | undefined) {
+export function useAgentMemoryEntry(projectId: string | undefined, applicationId: AgentId | undefined, entryId: number | undefined) {
   return useQuery<AgentMemoryEntry>({
     queryKey: [...agentMemoryKey(projectId ?? '', applicationId ?? 0), 'entry', entryId],
     queryFn: () => fetchAgentMemoryEntry(projectId ?? '', applicationId ?? 0, entryId ?? 0),
-    enabled: enabledFor(projectId, applicationId) && entryId !== undefined && entryId > 0,
+    enabled: enabledFor(projectId, applicationId) && hasId(entryId),
     retry: false,
   });
 }
 
 /** The writes, each invalidating this agent's cached memory reads. */
-export function useAgentMemoryWrites(projectId: string, applicationId: number) {
+export function useAgentMemoryWrites(projectId: string, applicationId: AgentId) {
   const queryClient = useQueryClient();
   const invalidate = useCallback(
     () => queryClient.invalidateQueries({ queryKey: agentMemoryKey(projectId, applicationId) }),
@@ -101,7 +102,7 @@ export function useAgentMemoryWrites(projectId: string, applicationId: number) {
  * 200 a page). Bounded: an agent keeps at most 2,000 active entries, and the
  * loop stops at 50 pages whatever the total says.
  */
-export async function readAllAgentMemory(projectId: string, applicationId: number, filters: MemoryFilters): Promise<AgentMemoryEntry[]> {
+export async function readAllAgentMemory(projectId: string, applicationId: AgentId, filters: MemoryFilters): Promise<AgentMemoryEntry[]> {
   const rows: AgentMemoryEntry[] = [];
   for (let page = 0; page < 50; page += 1) {
     const list = await fetchAgentMemory(projectId, applicationId, filtersToParams(filters, rows.length, MEMORY_EXPORT_PAGE_SIZE));

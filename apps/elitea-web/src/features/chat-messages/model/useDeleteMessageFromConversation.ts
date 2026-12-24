@@ -8,6 +8,7 @@
 import { useCallback } from 'react';
 
 import { conversationApi } from '@/entities/conversation';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /**
  * `useDeleteMessageFromConversation` — provides a function to delete
@@ -18,7 +19,7 @@ import { conversationApi } from '@/entities/conversation';
  */
 export function useDeleteMessageFromConversation() {
   const deleteMessages = useCallback(
-    async (params: { projectId: string | number; messageIds: readonly string[] }): Promise<void> => {
+    async (params: { projectId: ProjectId; messageIds: readonly string[] }): Promise<void> => {
       const deletePromises = Array.from(params.messageIds).map((id) =>
         conversationApi.deleteMessage({
           projectId: String(params.projectId),

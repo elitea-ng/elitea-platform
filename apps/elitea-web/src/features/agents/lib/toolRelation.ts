@@ -1,6 +1,7 @@
 import { eliteaFetch } from '@/shared/api/generated/mutator';
 
 import type { AgentToolAssociation } from './types';
+import { wireId, type AgentId, type ToolkitId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * The ONE real "attach/detach a toolkit instance to a version" call, shared
@@ -39,10 +40,10 @@ import type { AgentToolAssociation } from './types';
  */
 export interface ToolkitRelationParams {
   readonly projectId: string;
-  readonly applicationId: number;
-  readonly versionId: number;
+  readonly applicationId: AgentId;
+  readonly versionId: VersionId;
   /** `elitea_tools.id` — use {@link resolveToolkitId} when starting from a version's `tools[]` row. */
-  readonly toolkitId: string | number;
+  readonly toolkitId: ToolkitId;
   readonly hasRelation: boolean;
   /** The FULL resulting `selected_tools` list. Omit it (do not pass `[]`) when the request is not about the selection — see the module doc comment. Ignored when `hasRelation` is false. */
   readonly selectedTools?: readonly string[] | undefined;
@@ -61,8 +62,8 @@ export async function setToolkitRelation({
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      entity_version_id: versionId,
-      entity_id: applicationId,
+      entity_version_id: wireId(versionId),
+      entity_id: wireId(applicationId),
       // Hardcoded to 'agent' for both agents and pipelines, exactly as the
       // baseline's own `useAssociateToolkit`/`useDisassociateToolkit` did
       // (verified against `apps/elitea-ui/src/hooks/application/

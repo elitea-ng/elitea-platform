@@ -2,6 +2,7 @@ import { clipToLimit, NAME_MAX_LENGTH } from '@elitea/client-core/limits';
 import { sessionApiClient, type ApiClient } from '@/api/client';
 import { isApiError, parseRetryAfter } from '@/api/errors';
 import { metaWithLead } from '@elitea/client-core/conversation';
+import { type ObjectId, wireId } from '@/api/ids';
 
 /**
  * The Chats list's actions on one conversation, as requests:
@@ -72,8 +73,8 @@ function classifyThrown(error: unknown): ActionOutcome {
 
 /** Sends one action. Never throws. */
 export async function sendConversationAction(
-  projectId: number,
-  conversationId: number,
+  projectId: ObjectId,
+  conversationId: ObjectId,
   action: ConversationAction,
   client: ApiClient = sessionApiClient(),
 ): Promise<ActionOutcome> {
@@ -91,7 +92,7 @@ export async function sendConversationAction(
         break;
       }
       case 'pin': {
-        const pinPath = { project_id: String(projectId), entity_type: 'conversation', entity_id: conversationId };
+        const pinPath = { project_id: String(projectId), entity_type: 'conversation', entity_id: wireId(conversationId) };
         ({ response } = action.pinned
           ? await client.POST('/social/pin/prompt_lib/{project_id}/{entity_type}/{entity_id}', { params: { path: pinPath } })
           : await client.DELETE('/social/pin/prompt_lib/{project_id}/{entity_type}/{entity_id}', { params: { path: pinPath } }));
@@ -121,8 +122,8 @@ export async function sendConversationAction(
  * route replaces the settings document. Throws when the workspace did not take it.
  */
 export async function setConversationLead(
-  projectId: number,
-  conversationId: number,
+  projectId: ObjectId,
+  conversationId: ObjectId,
   currentMeta: unknown,
   leadParticipantId: number,
   client: ApiClient = sessionApiClient(),

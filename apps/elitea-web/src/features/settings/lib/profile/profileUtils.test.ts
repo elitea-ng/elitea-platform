@@ -106,6 +106,15 @@ describe('parseModelValue', () => {
     expect(result.modelProjectId).toBe(42);
   });
 
+  it('keeps a GUID project id as it is, in lower case', () => {
+    const result = parseModelValue('gpt-4$$$0F8FAD5B-D9CB-469F-A165-70867728950E');
+    expect(result.modelProjectId).toBe('0f8fad5b-d9cb-469f-a165-70867728950e');
+  });
+
+  it('returns null for a project id that is neither a number nor a GUID', () => {
+    expect(parseModelValue('gpt-4$$$abc').modelProjectId).toBeNull();
+  });
+
   it('returns null project id when no separator', () => {
     const result = parseModelValue('claude-3');
     expect(result.modelName).toBe('claude-3');

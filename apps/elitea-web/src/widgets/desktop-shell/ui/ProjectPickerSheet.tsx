@@ -15,12 +15,13 @@ import MenuList from '@mui/material/MenuList';
 import { t } from '@/shared/i18n';
 
 import { bindable } from '../lib/folderMenu';
+import { sameId, type ProjectId } from '@elitea/client-core/ids';
 
 export interface ProjectPickerSheetProps {
   open: boolean;
-  projects: readonly { id: number; name: string; suspended?: boolean }[];
-  currentId: number | null;
-  onPick: (projectId: number) => void;
+  projects: readonly { id: ProjectId; name: string; suspended?: boolean }[];
+  currentId: ProjectId | null;
+  onPick: (projectId: ProjectId) => void;
   onClose: () => void;
 }
 
@@ -34,14 +35,14 @@ export function ProjectPickerSheet({ open, projects, currentId, onPick, onClose 
             <MenuItem
               key={project.id}
               role="menuitemradio"
-              aria-checked={project.id === currentId}
+              aria-checked={sameId(project.id, currentId)}
               onClick={() => {
                 if (project.id !== currentId) onPick(project.id);
                 onClose();
               }}
             >
               <Box component="span" sx={{ width: 18, display: 'inline-flex' }}>
-                {project.id === currentId && <CheckOutlinedIcon fontSize="inherit" />}
+                {sameId(project.id, currentId) && <CheckOutlinedIcon fontSize="inherit" />}
               </Box>
               {project.name}
             </MenuItem>

@@ -34,6 +34,7 @@ import { eliteaFetch } from '@/shared/api/generated/mutator';
 import { unwrapList } from '@/shared/api/unwrap';
 
 import type { EvalDimension, EvalDimensionWriteInput } from '../model/types';
+import type { AgentId } from '@elitea/client-core/ids';
 
 /**
  * `eliteaFetch` resolves the TRANSPORT envelope `{data, status, headers}`, and
@@ -60,7 +61,7 @@ function jsonOptions(method: 'POST' | 'PUT', body: unknown): RequestInit {
 
 export interface ListDimensionsOptions {
   /** Narrows the ad-hoc half of the library to ONE agent's own dimensions. */
-  readonly applicationId?: number;
+  readonly applicationId?: AgentId;
   /** Whether platform-tier rows are included. Defaults to true, as the baseline does. */
   readonly includePlatform?: boolean;
 }

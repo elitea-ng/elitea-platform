@@ -26,6 +26,7 @@ import {
   type ExternalWait,
   type ExternalWaitCheckAnswer,
 } from '../lib/externalWait';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 const PROJECT_ID = /^[1-9][0-9]{0,18}$/u;
 /** Seconds to wait when a 429 names none. */
@@ -44,7 +45,7 @@ export type ExternalWaitContinueOutcome =
   | { readonly kind: 'closed' }
   | { readonly kind: 'refused'; readonly reason: ExternalWaitRefusal };
 
-function projectOf(projectId: string | number | undefined, responseMessageId: string): string | undefined {
+function projectOf(projectId: ProjectId | undefined, responseMessageId: string): string | undefined {
   const project = String(projectId ?? '');
   return PROJECT_ID.test(project) && UUID.test(responseMessageId) ? project : undefined;
 }
@@ -91,7 +92,7 @@ function classify(error: unknown): Classified {
 
 /** The open waits of one response, or `undefined` when they could not be read. */
 export async function listExternalWaits(
-  projectId: string | number | undefined,
+  projectId: ProjectId | undefined,
   responseMessageId: string,
 ): Promise<readonly ExternalWait[] | undefined> {
   const project = projectOf(projectId, responseMessageId);
@@ -106,7 +107,7 @@ export async function listExternalWaits(
 
 /** "Check now": poll the wait's pull request once, ahead of the schedule. */
 export async function checkExternalWait(
-  projectId: string | number | undefined,
+  projectId: ProjectId | undefined,
   responseMessageId: string,
   waitId: string,
 ): Promise<ExternalWaitCheckOutcome> {
@@ -122,7 +123,7 @@ export async function checkExternalWait(
 
 /** "Continue now": end the wait and resume the run without waiting for CI. */
 export async function continueExternalWait(
-  projectId: string | number | undefined,
+  projectId: ProjectId | undefined,
   responseMessageId: string,
   waitId: string,
 ): Promise<ExternalWaitContinueOutcome> {

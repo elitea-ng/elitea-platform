@@ -71,6 +71,7 @@ import { MemorySettingsSection } from './meta/MemorySettingsSection';
 import type { MetaSectionProps } from './meta/metaControls';
 import { MetaSectionSlot } from './meta/MetaSectionSlot';
 import { WorkforceControlsSection } from './meta/WorkforceControlsSection';
+import type { AgentId, VersionId } from '@elitea/client-core/ids';
 
 const EDITOR_TABS = {
   configuration: 'configuration',
@@ -119,13 +120,13 @@ function MetaTabBody({
 
 export interface EditApplicationEditorTabsProps {
   readonly projectId: string | undefined;
-  readonly applicationId: number | undefined;
+  readonly applicationId: AgentId | undefined;
   /**
    * The version a run scores. Passed THROUGH rather than resolved inside the
    * evaluation feature: the editor already knows which version is open, and a
    * second resolution here could disagree with the one the Save button writes.
    */
-  readonly applicationVersionId: number | undefined;
+  readonly applicationVersionId: VersionId | undefined;
   /** The existing configuration panel, passed in rather than rebuilt here. */
   readonly configurationPanel: ReactNode;
   /**

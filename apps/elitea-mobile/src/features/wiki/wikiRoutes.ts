@@ -1,4 +1,5 @@
 import type { WikiTree, WikiTreePage } from '@elitea/client-core/wiki';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * The page a link names in the open version's tree, by tree id
@@ -14,6 +15,6 @@ export function pageOf(tree: WikiTree, wanted: string | null): { page: WikiTreeP
 }
 
 /** The web reader at a page (`/deepwiki/{toolkit}?page=`): where its diagrams are drawn. */
-export function wikiWebUrl(origin: string, toolkitId: number, page: string): string {
+export function wikiWebUrl(origin: string, toolkitId: ObjectId, page: string): string {
   return `${origin}/deepwiki/${encodeURIComponent(String(toolkitId))}?page=${encodeURIComponent(page)}`;
 }

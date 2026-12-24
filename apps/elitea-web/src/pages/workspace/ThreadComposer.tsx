@@ -90,6 +90,7 @@ import { selectionSeed } from './useAgentSelection';
 import { useFirstSend } from './useFirstSend';
 import { prefetchStepLimit } from './StepLimitMenu';
 import { skillPicks, WorkspaceComposer, type WorkspaceComposerProps } from './WorkspaceComposer';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 const UsageChip = lazy(() => import('./UsageChip'));
 const LspChip = lazy(() => import('./LspChip'));
@@ -98,7 +99,7 @@ export interface ThreadComposerProps {
   ipc: WorkspaceIpc;
   workspaceId: string;
   /** The folder's project: the model chip offers its chat models, and the "/" menu its own skills too. */
-  projectId: number;
+  projectId: ProjectId;
   conversationId: string;
   session: ThreadSession;
   turn: WorkspaceTurn;
@@ -179,7 +180,7 @@ const canSendHere = (session: ThreadSession, steering: Steering, offLaptop: bool
 
 interface ComposerMetersProps {
   usages: NonNullable<Usage>[];
-  projectId: number;
+  projectId: ProjectId;
   workspaceId: string;
   /** A local thread: the folder's language servers show (not for the cloud copy). */
   local: boolean;
@@ -223,7 +224,7 @@ function ComposerMeters({ usages, projectId, workspaceId, local, contextPercent 
  * agent's), both the local host's only (`local`: none for the cloud copy). The project's skills are read once the
  * composer got focus (which also prewarms the send) or `/help` is open (`helpOpen`), which lists them too.
  */
-function useSlashSources(ipc: WorkspaceIpc, workspaceId: string, projectId: number, local: boolean, skills: readonly ComposerSkill[], prewarm: () => void, helpOpen: boolean) {
+function useSlashSources(ipc: WorkspaceIpc, workspaceId: string, projectId: ProjectId, local: boolean, skills: readonly ComposerSkill[], prewarm: () => void, helpOpen: boolean) {
   const customCommands = useCustomCommands(ipc, workspaceId, local);
   const [focused, setFocused] = useState(false);
   const projectSkills = useProjectSkills(projectId, (focused || helpOpen) && local, skills);

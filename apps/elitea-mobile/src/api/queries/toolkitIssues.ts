@@ -14,6 +14,7 @@ import type { Participant } from '@/api/queries/participants';
 import { fetchToolkitRecord, toolkitSettingsOf } from '@/api/queries/wikis';
 import { participantName } from '@/features/chat/messageModel';
 import { leftOutToolkitReasons } from '@/features/chat/skippedNotice';
+import { type ObjectId, parseObjectId } from '@/api/ids';
 
 /**
  * Why an attached toolkit cannot run (#4010), for the participants sheet:
@@ -35,13 +36,10 @@ const MAX_CREDENTIAL_PAGES = 20;
 /** The most toolkit participants one sheet checks. */
 const MAX_CHECKED_TOOLKITS = 20;
 
-const asId = (value: unknown): number | null => {
-  const id = typeof value === 'string' && /^\d{1,15}$/.test(value) ? Number(value) : value;
-  return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : null;
-};
+const asId = (value: unknown): ObjectId | null => parseObjectId(value);
 
 /** Every credential title the project answers to (its own and the ones shared into it), or null past the read's cap. */
-export async function fetchCredentialTitles(projectId: number, client: ApiClient = sessionApiClient(), signal?: AbortSignal): Promise<ReadonlySet<string> | null> {
+export async function fetchCredentialTitles(projectId: ObjectId, client: ApiClient = sessionApiClient(), signal?: AbortSignal): Promise<ReadonlySet<string> | null> {
   const own: CredentialTitleSource[] = [];
   const shared: CredentialTitleSource[] = [];
   let ownMore = true;
@@ -81,12 +79,12 @@ function more(read: number, pageLength: number, total: number | undefined): bool
 
 interface ToolkitRef {
   participantId: number;
-  toolkitId: number;
-  projectId: number;
+  toolkitId: ObjectId;
+  projectId: ObjectId;
 }
 
 /** The toolkit participants a sheet checks: their toolkit and the project it lives in. */
-export function toolkitRefs(participants: readonly Participant[], conversationProjectId: number): ToolkitRef[] {
+export function toolkitRefs(participants: readonly Participant[], conversationProjectId: ObjectId): ToolkitRef[] {
   return participants
     .filter((p) => p?.entity_name === 'toolkit')
     .flatMap((p) => {
@@ -105,18 +103,18 @@ export function credentialNotFoundText(title: string): string {
 /** Participant id → why its toolkit's credential is missing. */
 export async function fetchCredentialIssues(
   refs: readonly ToolkitRef[],
-  personalProjectId: number | null,
+  personalProjectId: ObjectId | null,
   client: ApiClient = sessionApiClient(),
   signal?: AbortSignal,
 ): Promise<Map<number, string>> {
-  const checks: { participantId: number; reference: ToolkitCredentialReference; lookup: number }[] = [];
+  const checks: { participantId: number; reference: ToolkitCredentialReference; lookup: ObjectId }[] = [];
   for (const ref of refs) {
     const record = await fetchToolkitRecord(ref.projectId, ref.toolkitId, client, signal).catch(() => null);
     const reference = readToolkitCredentialReference(toolkitSettingsOf(record));
     const lookup = reference?.isPrivate ? personalProjectId : ref.projectId;
     if (reference !== null && lookup !== null) checks.push({ participantId: ref.participantId, reference, lookup });
   }
-  const titles = new Map<number, ReadonlySet<string> | undefined>();
+  const titles = new Map<ObjectId, ReadonlySet<string> | undefined>();
   for (const project of new Set(checks.map((check) => check.lookup))) {
     // A failed read is not evidence: that project's toolkits are not marked.
     titles.set(project, (await fetchCredentialTitles(project, client, signal).catch(() => null)) ?? undefined);
@@ -158,10 +156,10 @@ const NO_ISSUES: ReadonlyMap<number, string> = new Map();
  * its inputs change.
  */
 export function useToolkitIssues(
-  projectId: number | null,
+  projectId: ObjectId | null,
   participants: readonly Participant[],
   newestSkipped: unknown,
-  personalProjectId: number | null,
+  personalProjectId: ObjectId | null,
   enabled: boolean,
 ): ReadonlyMap<number, string> {
   const refs = useMemo(() => (projectId === null || !enabled ? [] : toolkitRefs(participants, projectId)), [participants, projectId, enabled]);

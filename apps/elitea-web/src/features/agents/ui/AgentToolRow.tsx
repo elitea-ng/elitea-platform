@@ -22,6 +22,7 @@ import type { AgentToolAssociation } from '../lib/types';
 import { DelegationGrantStatus } from './DelegationGrantStatus';
 import { ToolCard } from './ToolCard';
 import type { ToolCardDelegatedAuthProps, ToolCardValidationProps } from './ToolCard.types';
+import type { AgentId, ToolkitId, VersionId } from '@elitea/client-core/ids';
 
 /**
  * ONE attached tool, as a component rather than a `renderToolCard` inline
@@ -83,11 +84,11 @@ import type { ToolCardDelegatedAuthProps, ToolCardValidationProps } from './Tool
  */
 /** Structural only — a caller builds this inline against `AgentToolRowProps`; un-exported so knip does not flag an unused named export (the `ToolCardIcon` precedent in `ToolCard.types.ts`). */
 interface AgentToolRowEntity {
-  readonly applicationId: number | undefined;
-  readonly versionId: number | undefined;
+  readonly applicationId: AgentId | undefined;
+  readonly versionId: VersionId | undefined;
   readonly projectId: string | undefined;
   /** `version_details.meta.attachment_toolkit_id` — drives the attachment-toolkit paperclip and remove-dialog copy. */
-  readonly attachmentToolkitId?: number | string | undefined;
+  readonly attachmentToolkitId?: ToolkitId | string | undefined;
 }
 
 /** Structural only, see `AgentToolRowEntity` above. */
@@ -106,7 +107,7 @@ interface AgentToolRowDelegation {
   readonly grant: DelegationGrant;
   readonly projectId: string;
   /** The caller: the agent or pipeline whose panel this is. */
-  readonly applicationId: number;
+  readonly applicationId: AgentId;
   readonly readOnly: boolean;
   /** The deep link names this edge: open its review dialog on arrival. */
   readonly autoOpen?: boolean | undefined;

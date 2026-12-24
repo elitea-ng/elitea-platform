@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { sessionApiClient, type ApiClient } from '@/api/client';
 import type { components } from '@/api/generated/elitea.gen';
 import { queryKeys } from '@/api/queries/keys';
+import { type ObjectId, wireId, objectIdSchema, parseObjectId } from '@/api/ids';
 
 /**
  * The skills pinned to a conversation (client contract 1.57, ADR-0050 amendment 1):
@@ -53,7 +54,7 @@ function failureOf(status: number): SkillPinError {
 }
 
 const RowId = z.number().int().positive();
-const SkillId = z.number().int().positive().max(2147483647);
+const SkillId = objectIdSchema;
 
 /**
  * A conversation's skills: its pins, oldest first, and "Let the model use project skills"
@@ -66,7 +67,7 @@ export interface ConversationSkillsRead {
 
 /** The conversation's skills; null when the workspace has no conversation skills (before 1.57). */
 export async function fetchConversationSkillsRead(
-  projectId: number,
+  projectId: ObjectId,
   conversationId: string,
   client: ApiClient = sessionApiClient(),
   signal?: AbortSignal,
@@ -87,7 +88,7 @@ export async function fetchConversationSkillsRead(
 
 /** The pins of a conversation, oldest first; null when the workspace has no conversation skills (before 1.57). */
 export async function fetchConversationSkills(
-  projectId: number,
+  projectId: ObjectId,
   conversationId: string,
   client: ApiClient = sessionApiClient(),
   signal?: AbortSignal,
@@ -95,11 +96,11 @@ export async function fetchConversationSkills(
   return (await fetchConversationSkillsRead(projectId, conversationId, client, signal))?.pins ?? null;
 }
 
-const conversationSkillsKey = (projectId: number | null, conversationId: string | null) =>
+const conversationSkillsKey = (projectId: ObjectId | null, conversationId: string | null) =>
   [...queryKeys.projectRoot(projectId ?? 0), 'conversation-skills', conversationId ?? ''] as const;
 
 function useConversationSkillsRead<T>(
-  projectId: number | null,
+  projectId: ObjectId | null,
   conversationId: string | null,
   enabled: boolean,
   select: (read: ConversationSkillsRead | null) => T,
@@ -116,18 +117,18 @@ function useConversationSkillsRead<T>(
 const selectPins = (read: ConversationSkillsRead | null) => read?.pins ?? null;
 const selectModelSkills = (read: ConversationSkillsRead | null) => (read === null ? null : read.modelSkills);
 
-export function useConversationSkills(projectId: number | null, conversationId: string | null, enabled: boolean) {
+export function useConversationSkills(projectId: ObjectId | null, conversationId: string | null, enabled: boolean) {
   return useConversationSkillsRead(projectId, conversationId, enabled, selectPins);
 }
 
 /** "Let the model use project skills"; null when the workspace has no conversation skills. */
-export function useConversationModelSkills(projectId: number | null, conversationId: string | null, enabled: boolean) {
+export function useConversationModelSkills(projectId: ObjectId | null, conversationId: string | null, enabled: boolean) {
   return useConversationSkillsRead(projectId, conversationId, enabled, selectModelSkills);
 }
 
 /** Sets "Let the model use project skills" (client contract 1.121); the server audits the change. */
 export async function updateConversationModelSkills(
-  projectId: number,
+  projectId: ObjectId,
   conversationId: string,
   on: boolean,
   client: ApiClient = sessionApiClient(),
@@ -140,7 +141,7 @@ export async function updateConversationModelSkills(
   return data.model_skills;
 }
 
-export function useSetConversationModelSkills(projectId: number | null, conversationId: string | null) {
+export function useSetConversationModelSkills(projectId: ObjectId | null, conversationId: string | null) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (on: boolean) => updateConversationModelSkills(projectId as number, conversationId as string, on),
@@ -150,22 +151,22 @@ export function useSetConversationModelSkills(projectId: number | null, conversa
 
 /** Pins a project skill. Pinning what is pinned already answers the existing pin. */
 export async function pinConversationSkill(
-  projectId: number,
+  projectId: ObjectId,
   conversationId: string,
-  skillId: number,
+  skillId: ObjectId,
   client: ApiClient = sessionApiClient(),
 ): Promise<ConversationSkillPin> {
   if (!SkillId.safeParse(skillId).success) throw new SkillPinError('failed');
   const { data, response } = await client.POST('/elitea_core/conversation_skills/prompt_lib/{project_id}/{conversation_id}', {
     params: { path: { project_id: String(projectId), conversation_id: conversationId } },
-    body: { skill_id: skillId },
+    body: { skill_id: wireId(skillId) },
   });
   if (!response.ok || !data) throw failureOf(response.status);
   return data;
 }
 
 export async function unpinConversationSkill(
-  projectId: number,
+  projectId: ObjectId,
   conversationId: string,
   pinId: number,
   client: ApiClient = sessionApiClient(),
@@ -178,7 +179,7 @@ export async function unpinConversationSkill(
 }
 
 export interface ProjectSkillOption {
-  id: number;
+  id: ObjectId;
   name: string;
   description: string;
   /** A skill written in another project that this project has not trusted (client contract 1.63; a server before it never says). */
@@ -195,7 +196,7 @@ export interface ProjectSkillOption {
  * and the pickers leave it out unless it is pinned; a server before 1.134 never says, so every skill is offered.
  */
 export async function fetchProjectSkills(
-  projectId: number,
+  projectId: ObjectId,
   client: ApiClient = sessionApiClient(),
   signal?: AbortSignal,
 ): Promise<ProjectSkillOption[]> {
@@ -207,9 +208,9 @@ export async function fetchProjectSkills(
   const rows = Array.isArray(data?.items) ? data.items : [];
   return rows
     .flatMap((row): ProjectSkillOption[] => {
-      const id = Number(row.id);
+      const id = parseObjectId(row.id);
       const hint = typeof row.argument_hint === 'string' ? row.argument_hint.trim().slice(0, 256) : '';
-      return SkillId.safeParse(id).success && typeof row.name === 'string' && row.name.trim() !== ''
+      return id !== null && SkillId.safeParse(id).success && typeof row.name === 'string' && row.name.trim() !== ''
         ? [
             {
               id,
@@ -225,7 +226,7 @@ export async function fetchProjectSkills(
     .sort((left, right) => left.name.localeCompare(right.name));
 }
 
-export function useProjectSkills(projectId: number | null, enabled: boolean) {
+export function useProjectSkills(projectId: ObjectId | null, enabled: boolean) {
   return useQuery({
     queryKey: [...queryKeys.projectRoot(projectId ?? 0), 'skill-options'],
     enabled: enabled && projectId !== null,

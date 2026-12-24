@@ -13,6 +13,7 @@ import {
 import { usePublicProjectId } from '@/shared/lib/hooks/usePublicProjectId';
 
 import { ChatParticipantType } from '../../model/constants';
+import { wireId } from '@elitea/client-core/ids';
 
 // ---------------------------------------------------------------------------
 // UseFetchParticipantDetailsResult — return shape
@@ -73,7 +74,7 @@ async function fetchApplicationOrPipeline(
   options: { staleTime?: number } | undefined,
 ): Promise<Record<string, unknown>> {
   if (projectId !== publicProjectId) {
-    const opts = getGetApplicationQueryOptions(projectId, Number(id), undefined, undefined, options);
+    const opts = getGetApplicationQueryOptions(projectId, wireId(id), undefined, undefined, options);
     const result = await queryClient.query(opts);
     return result?.data || {};
   }
@@ -99,8 +100,8 @@ async function fetchVersionDetails(
   const result = await queryClient.query(
     getGetApplicationVersionDetailQueryOptions(
       projectId,
-      Number(id),
-      Number(versionId),
+      wireId(id),
+      wireId(versionId),
       undefined,
       { staleTime: 0 },
     ),

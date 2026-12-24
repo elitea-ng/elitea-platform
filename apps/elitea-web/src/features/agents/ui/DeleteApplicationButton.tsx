@@ -12,6 +12,7 @@ import { DeleteEntityModal } from '@/shared/ui/DeleteEntityModal';
 
 import { useSelectedProjectId } from '../api/useSelectedProjectId';
 import { applicationServerErrorMessage } from '../lib/errorMessage';
+import { wireId } from '@elitea/client-core/ids';
 
 /** @public */
 export interface DeleteApplicationButtonProps {
@@ -90,7 +91,7 @@ export function DeleteApplicationButton({
     setIsDeleting(true);
     setRefusal(undefined);
     try {
-      const options = getDeleteApplicationQueryOptions(projectId, Number(applicationId));
+      const options = getDeleteApplicationQueryOptions(projectId, wireId(applicationId));
       await queryClient.query(options);
       // Issue 3394: the Agents list kept rendering its cached rows, the deleted agent among them,
       // until a reload. Every list of this project's agents is under this key.

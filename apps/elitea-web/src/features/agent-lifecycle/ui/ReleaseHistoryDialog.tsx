@@ -30,6 +30,7 @@ import {
 } from '../api/releasesApi';
 import { lifecycleErrorMessage } from '../model/useEntityLifecycle';
 import { RollbackReleaseDialog } from './RollbackReleaseDialog';
+import type { AgentId, VersionId } from '@elitea/client-core/ids';
 
 /**
  * The agent's release history (ADR-0040 decision 2, #1492).
@@ -43,9 +44,9 @@ import { RollbackReleaseDialog } from './RollbackReleaseDialog';
 export interface ReleaseHistoryDialogProps {
   readonly open: boolean;
   readonly projectId: string | undefined;
-  readonly applicationId: number | undefined;
+  readonly applicationId: AgentId | undefined;
   /** The open version, whose draft revisions the second tab lists. */
-  readonly versionId: number | undefined;
+  readonly versionId: VersionId | undefined;
   readonly onClose: () => void;
 }
 
@@ -110,7 +111,7 @@ function ReleasesTab({
 }: {
   readonly open: boolean;
   readonly projectId: string | undefined;
-  readonly applicationId: number | undefined;
+  readonly applicationId: AgentId | undefined;
 }): ReactNode {
   const releases = useApplicationReleases(projectId, applicationId, open);
   const [selected, setSelected] = useState<number>();
@@ -230,7 +231,7 @@ function ReleaseChanges({
   releaseId,
 }: {
   readonly projectId: string | undefined;
-  readonly applicationId: number | undefined;
+  readonly applicationId: AgentId | undefined;
   readonly releaseId: number;
 }): ReactNode {
   const detail = useApplicationRelease(projectId, applicationId, releaseId);
@@ -261,8 +262,8 @@ function RevisionsTab({
   versionId,
 }: {
   readonly projectId: string | undefined;
-  readonly applicationId: number | undefined;
-  readonly versionId: number | undefined;
+  readonly applicationId: AgentId | undefined;
+  readonly versionId: VersionId | undefined;
 }): ReactNode {
   const revisions = useVersionRevisions(projectId, applicationId, versionId, true);
   if (projectId === undefined || applicationId === undefined || versionId === undefined) return <NotSaved />;
