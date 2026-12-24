@@ -290,6 +290,18 @@ packages listed in `CLOSED` (`scripts/ci/check-numeric-ids.mjs`) a plain integer
 fails the pull request wherever it stands; the package comment of `objectids`
 says what the types guarantee.
 
+**Ids of these objects have a Rust type too.** `libs/rust/object-ids` (crate
+`elitea-object-ids`) holds `ProjectId`, `ConversationId`, `ApplicationId`,
+`ApplicationVersionId`, `ToolkitId`, `SkillId`, `SkillVersionId` and `AgentTeamId`:
+one newtype over the number used today, `serde(transparent)`, `Display` and
+`FromStr` as the number, `Copy`, `Ord`, `Hash`. Build one with `from_i64` (or
+`str::parse` or `parse_i32` for text), read the number with `as_i64` only where code or a
+wire format still takes one, check `is_valid()` where a positive id is needed, and
+never write a bare `i64`/`u64` for such an id. The crates in `CLOSED_RUST`
+(`scripts/ci/check-numeric-ids.mjs`) fail the pull request on any plain id; `rust`
+is blocking elsewhere for growth. User ids, message ids and bucket ids stay
+numbers.
+
 **Upgrade notes are one file per change.** A change that needs an operator to
 act on upgrade adds `docs/upgrading/YYYY-MM-DD-<issue>-<slug>.md`
 (`docs/upgrading/README.md`). Do not edit `docs/UPGRADING.md`: it is the closed

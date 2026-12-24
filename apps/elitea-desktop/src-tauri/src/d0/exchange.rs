@@ -25,6 +25,8 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use elitea_object_ids::ProjectId;
+
 use super::api::{FloorAgent, FloorStarted, HandedTo};
 use super::events::TurnEvents;
 use super::floor::FloorNext;
@@ -112,7 +114,7 @@ struct Exchange {
     consult_count: usize,
     started: Instant,
     /// The project of the queued hand-offs (Main's skip route).
-    project_id: i64,
+    project_id: ProjectId,
 }
 
 impl Exchange {
@@ -130,7 +132,7 @@ impl Exchange {
             consults: Vec::new(),
             consult_count: 0,
             started: Instant::now(),
-            project_id: 0,
+            project_id: ProjectId::default(),
         }
     }
 
@@ -215,7 +217,7 @@ pub struct Stopped {
     /// `stopped_by_person`.
     pub hands: Vec<String>,
     /// Their project.
-    pub project_id: i64,
+    pub project_id: ProjectId,
 }
 
 /// What a Skip did.
@@ -228,7 +230,7 @@ pub struct Skipped {
     /// records it `skipped_by_person`. With its message.
     pub hand: Option<(String, String)>,
     /// The hand-off's project.
-    pub project_id: i64,
+    pub project_id: ProjectId,
 }
 
 /// The person's controls over the host's exchanges.
@@ -289,7 +291,7 @@ impl Exchanges {
         &self,
         question: &str,
         from: i64,
-        project_id: i64,
+        project_id: ProjectId,
         handed: &[HandedTo],
     ) -> Option<Vec<i64>> {
         let mut inner = self.inner();
@@ -659,7 +661,7 @@ mod tests {
             name: String::new(),
             cloud: false,
             workspace_id: "w1".into(),
-            project_id: 1,
+            project_id: ProjectId::from_i64(1),
             conversation_id: serde_json::json!(42),
             conversation_uuid: "u".into(),
             bypass: false,
@@ -764,7 +766,12 @@ mod tests {
         let exchanges = Exchanges::default();
         exchanges.begin("t1", &floor(1), events());
         let remaining = exchanges
-            .push_hands("q1", 77, 1, &[handed("h1", 88), handed("h2", 99)])
+            .push_hands(
+                "q1",
+                77,
+                ProjectId::from_i64(1),
+                &[handed("h1", 88), handed("h2", 99)],
+            )
             .expect("open");
         assert_eq!(remaining, vec![99, 88, 99]);
         // Skipping 99 skips the routed agent first, then its hand-off.
@@ -800,13 +807,13 @@ mod tests {
     fn a_stop_names_the_queued_hand_offs_and_starts_none() {
         let exchanges = Exchanges::default();
         exchanges.begin("t1", &floor(2), events());
-        exchanges.push_hands("q1", 99, 1, &[handed("h1", 77)]);
+        exchanges.push_hands("q1", 99, ProjectId::from_i64(1), &[handed("h1", 77)]);
         let stopped = exchanges.stop("t1").expect("known");
         assert_eq!(stopped.hands, vec!["h1".to_owned()]);
         assert_eq!(stopped.question_id, "q1");
         assert!(
             exchanges
-                .push_hands("q1", 99, 1, &[handed("h2", 88)])
+                .push_hands("q1", 99, ProjectId::from_i64(1), &[handed("h2", 88)])
                 .is_none()
         );
         assert!(exchanges.next_hand(next(0, 0)).is_none());

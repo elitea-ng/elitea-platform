@@ -14,6 +14,7 @@ use base64::Engine as _;
 use elitea_agent_runtime::instruction_authority::{ResolvedSkillSnapshot, SkillFileManifestEntry};
 use elitea_agent_runtime::toolkits::AttachmentBucketResolver as _;
 use elitea_agent_runtime::untrusted::envelope;
+use elitea_object_ids::{ProjectId, SkillId, SkillVersionId};
 use elitea_platform_rpc::Bearer;
 use elitea_platform_rpc::artifacts::{ArtifactClient, Caller, PutObject, RuntimeClaim};
 use elitea_platform_rpc::internal_tools::{
@@ -146,7 +147,7 @@ pub(crate) trait SkillArtifactStore: Send + Sync {
 pub(crate) struct ClaimArtifactStore {
     client: ArtifactClient,
     bearer: Bearer,
-    project_id: i64,
+    project_id: ProjectId,
     claim: RuntimeClaim,
     bucket_resolver: Option<ClaimAttachmentBucket>,
     cached_bucket: tokio::sync::OnceCell<String>,
@@ -156,7 +157,7 @@ impl ClaimArtifactStore {
     pub(crate) fn new(
         client: ArtifactClient,
         bearer: Bearer,
-        project_id: i64,
+        project_id: ProjectId,
         authority: &ClaimBoundRuntimeContextAuthority,
         bucket_resolver: Option<ClaimAttachmentBucket>,
     ) -> Self {
@@ -378,7 +379,7 @@ impl SkillScriptReceiptCache {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct UntrustedSkillScriptEntry {
     pub skill_name: String,
-    pub publisher_project_id: Option<i64>,
+    pub publisher_project_id: Option<ProjectId>,
     pub file_hashes: BTreeMap<String, String>,
 }
 
@@ -519,7 +520,7 @@ impl ToolCallConfirmation for UntrustedSkillScriptGate {
 /// Runtime context passed into Stage 3 skill tools.
 #[derive(Clone)]
 pub(crate) struct SkillRuntimeContext {
-    pub project_id: i64,
+    pub project_id: ProjectId,
     pub execution_id: String,
     #[allow(dead_code, reason = "Retained on turn context for diagnostics")]
     pub generation: u64,
@@ -756,8 +757,8 @@ impl RunSkillScriptTool {
 
     async fn fetch_verified_skill_file_bytes(
         &self,
-        skill_id: i64,
-        skill_version_id: i64,
+        skill_id: SkillId,
+        skill_version_id: SkillVersionId,
         manifest_sha256: &str,
         entry: &SkillFileManifestEntry,
     ) -> Result<Vec<u8>, Value> {

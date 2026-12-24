@@ -29,6 +29,8 @@ elitea-code-parsers = { path = "../../libs/rust/code-parsers" }
 # The graph, the store-free ingestion steps and the retrieval tools, shared
 # with the desktop's local workspace index (ADR-0029 decision 7).
 elitea-inventory-core = { path = "../../libs/rust/inventory-core" }
+# The id types of the project and the toolkit of a graph (ADR-0068).
+elitea-object-ids = { path = "../../libs/rust/object-ids" }
 # adk's model over the gateway client.
 elitea-adk-gateway = { path = "../../libs/rust/adk-gateway" }
 # investigate's conversation and its summarisation (shared with DeepWiki).

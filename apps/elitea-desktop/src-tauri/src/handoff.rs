@@ -60,6 +60,7 @@ use elitea_local_tools::handoff::snapshot::{self, SendConfig, Snapshot, Source};
 use elitea_local_tools::handoff::{SendRecord, check_conversation};
 use elitea_local_tools::policy::LocalWorkPolicy;
 use elitea_local_tools::sandbox::SandboxConfig;
+use elitea_object_ids::ProjectId;
 use elitea_workspace_store::StoreError;
 use elitea_workspace_store::bundle::Limits;
 use elitea_workspace_store::refs::{self as store_refs, Allowlist, Writer};
@@ -203,7 +204,7 @@ fn joined<T>(result: Result<T, tokio::task::JoinError>) -> Result<T, HandoffErro
 struct ThreadRecord {
     conversation_uuid: String,
     workspace_id: String,
-    project_id: i64,
+    project_id: ProjectId,
     handoff_id: String,
     /// The epoch the server answered last.
     epoch: u64,
@@ -756,7 +757,7 @@ impl HandoffHost {
     }
 
     /// The workspace's folder and project.
-    fn workspace(&self, workspace_id: &str) -> Result<(PathBuf, i64), HandoffError> {
+    fn workspace(&self, workspace_id: &str) -> Result<(PathBuf, ProjectId), HandoffError> {
         let workspace = self
             .deps
             .workspaces
@@ -807,13 +808,13 @@ impl HandoffHost {
         .map_err(|e| tool_error(&e))
     }
 
-    async fn store(&self, project_id: i64, uuid: &str) -> Result<RestStore, HandoffError> {
+    async fn store(&self, project_id: ProjectId, uuid: &str) -> Result<RestStore, HandoffError> {
         let bearer = self.deps.credentials.bearer().await?;
         let client = self.deps.http.client().await.clone();
         Ok(RestStore::new(
             client,
             &bearer.origin,
-            project_id,
+            project_id.as_i64(),
             uuid,
             Arc::new(Tokens(self.deps.credentials.clone())),
         )
@@ -850,7 +851,10 @@ impl HandoffHost {
     ///
     /// The platform refused or did not answer; `cloud_handoff_disabled`
     /// when the policy is off.
-    async fn effective_policy(&self, project_id: i64) -> Result<EffectivePolicy, HandoffError> {
+    async fn effective_policy(
+        &self,
+        project_id: ProjectId,
+    ) -> Result<EffectivePolicy, HandoffError> {
         let answer = self
             .api
             .send(
@@ -1158,7 +1162,7 @@ impl HandoffHost {
     /// deleted: a handoff that already completed (a lost `complete` answer)
     /// holds the fresh cloud copy, which a delete would erase. A 404 or 409
     /// is fine (nothing to cancel).
-    async fn abandon(&self, project_id: i64, uuid: &str) {
+    async fn abandon(&self, project_id: ProjectId, uuid: &str) {
         let path = format!("/api/v2/elitea_core/workspace_handoff/prompt_lib/{project_id}/{uuid}");
         // An unreadable state falls through to the delete: the server only
         // accepts it in HANDING_OFF.
@@ -1614,7 +1618,7 @@ impl HandoffHost {
     #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
     async fn after_begin(
         &self,
-        project_id: i64,
+        project_id: ProjectId,
         workspace_id: &str,
         uuid: &str,
         begin: &Value,
@@ -1827,7 +1831,7 @@ impl HandoffHost {
     }
 
     /// The server's state of a thread (and a pending release sent again).
-    async fn server_state(&self, project_id: i64, uuid: &str) -> Result<Value, HandoffError> {
+    async fn server_state(&self, project_id: ProjectId, uuid: &str) -> Result<Value, HandoffError> {
         self.call(
             Method::GET,
             &format!("/api/v2/elitea_core/workspace_handoff/prompt_lib/{project_id}/{uuid}"),
@@ -1845,7 +1849,7 @@ impl HandoffHost {
     pub async fn status(
         &self,
         conversation_uuid: &str,
-        project_id: Option<i64>,
+        project_id: Option<ProjectId>,
     ) -> Result<Value, HandoffError> {
         let uuid = canonical_uuid(conversation_uuid)?;
         let record = self.records.get(&uuid)?;
@@ -1904,7 +1908,7 @@ impl HandoffHost {
     /// Storage.
     pub async fn status_many(&self, conversation_uuids: &[String]) -> Result<Value, HandoffError> {
         let mut out = serde_json::Map::new();
-        let mut by_project: BTreeMap<i64, Vec<(String, String)>> = BTreeMap::new();
+        let mut by_project: BTreeMap<ProjectId, Vec<(String, String)>> = BTreeMap::new();
         for raw in conversation_uuids.iter().take(500) {
             let Ok(uuid) = canonical_uuid(raw) else {
                 continue;
@@ -2588,7 +2592,7 @@ impl HandoffHost {
     pub async fn erase(
         &self,
         conversation_uuid: &str,
-        project_id: Option<i64>,
+        project_id: Option<ProjectId>,
     ) -> Result<Value, HandoffError> {
         let uuid = canonical_uuid(conversation_uuid)?;
         let record = self.records.get(&uuid)?;
@@ -2705,7 +2709,7 @@ struct Sending<'a> {
     workspace_id: &'a str,
     uuid: &'a str,
     root: &'a Path,
-    project_id: i64,
+    project_id: ProjectId,
     device: &'a LocalWorkPolicy,
     effective: &'a EffectivePolicy,
     folder: &'a FolderSettings,
@@ -2816,7 +2820,7 @@ impl HandoffHost {
         &self,
         uuid: &str,
         workspace_id: &str,
-        project_id: i64,
+        project_id: ProjectId,
         title: Option<&str>,
     ) -> bool {
         let Some(history) = self.deps.history.clone() else {
@@ -3582,7 +3586,7 @@ pub async fn handoff_settings_set(
 pub async fn handoff_status(
     state: tauri::State<'_, HandoffState>,
     conversation_uuid: String,
-    project_id: Option<i64>,
+    project_id: Option<ProjectId>,
 ) -> Result<Value, HandoffError> {
     state.0.status(&conversation_uuid, project_id).await
 }
@@ -3631,7 +3635,7 @@ pub async fn handoff_undo(
 pub async fn handoff_erase(
     state: tauri::State<'_, HandoffState>,
     conversation_uuid: String,
-    project_id: Option<i64>,
+    project_id: Option<ProjectId>,
 ) -> Result<Value, HandoffError> {
     state.0.erase(&conversation_uuid, project_id).await
 }

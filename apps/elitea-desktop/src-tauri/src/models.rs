@@ -16,6 +16,7 @@ use elitea_local_embed::catalog::{self, HUGGING_FACE, ModelSpec};
 use elitea_local_embed::manager::{ModelState, ModelStore, Progress};
 use elitea_local_index::embed_caps::EmbedCaps;
 use elitea_local_index::embedding::EmbedStatus;
+use elitea_object_ids::ProjectId;
 use serde::Serialize;
 use serde_json::json;
 use tauri::State;
@@ -297,7 +298,7 @@ impl ModelHost {
     /// `embeddings_not_allowed`, `workspace_unbound`, `models_unavailable`.
     pub async fn remote_models(
         &self,
-        project_id: Option<i64>,
+        project_id: Option<ProjectId>,
     ) -> Result<Vec<crate::embeddings::RemoteModel>, IpcError> {
         let (true, Some(remote)) = (self.allowed().remote, self.remote.as_ref()) else {
             return Err(error(
@@ -326,7 +327,7 @@ impl ModelHost {
     /// `workspace_unbound`, `embeddings_probe_failed`.
     pub async fn resolve_choice(
         &self,
-        project_id: Option<i64>,
+        project_id: Option<ProjectId>,
         value: &str,
     ) -> Result<String, IpcError> {
         let Some(model) = value.strip_prefix(REMOTE) else {
@@ -755,25 +756,30 @@ mod tests {
     async fn a_remote_choice_needs_the_policy_and_a_project() {
         let (_dir, host) = host(json!({"allowed": true, "local_index": true}));
         assert_eq!(
-            host.resolve_choice(Some(1), "local:multilingual-e5-small")
+            host.resolve_choice(Some(ProjectId::from_i64(1)), "local:multilingual-e5-small")
                 .await
                 .unwrap(),
             "local:multilingual-e5-small"
         );
         assert_eq!(
-            host.resolve_choice(Some(1), "remote:8:m").await.unwrap(),
+            host.resolve_choice(Some(ProjectId::from_i64(1)), "remote:8:m")
+                .await
+                .unwrap(),
             "remote:8:m",
             "already probed"
         );
         assert_eq!(
-            host.resolve_choice(Some(1), "remote:text-embedding-3-small")
-                .await
-                .unwrap_err()
-                .code,
+            host.resolve_choice(
+                Some(ProjectId::from_i64(1)),
+                "remote:text-embedding-3-small"
+            )
+            .await
+            .unwrap_err()
+            .code,
             "embeddings_not_allowed"
         );
         assert_eq!(
-            host.resolve_choice(Some(1), "remote:bad name")
+            host.resolve_choice(Some(ProjectId::from_i64(1)), "remote:bad name")
                 .await
                 .unwrap_err()
                 .code,
