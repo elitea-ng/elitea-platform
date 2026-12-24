@@ -161,11 +161,11 @@ const ADMIN_SCREENSHOT_STYLE = fileURLToPath(new URL('./admin-screenshot.css', i
  * `admin-nav` proves the SPA mounted (the Go handler serves the same
  * `index.html` for every path under the basepath, so a 200 alone proves
  * nothing about the router). The expanded-rail assertion is the load-bearing
- * half: the "Schedules and tasks" nav label is rendered only when the rail is expanded,
+ * half: the "Home" nav label is in every work view and rendered only when the rail is expanded,
  * so its visibility is the inverse of the collapsed state, read off the real
  * DOM rather than off `localStorage`.
  */
-async function adminShellSettled(page: Page, navLabel = 'Schedules and tasks'): Promise<void> {
+async function adminShellSettled(page: Page, navLabel = 'Home'): Promise<void> {
   await expect(page.getByTestId('admin-nav')).toBeVisible({ timeout: 20_000 });
   // The link by its exact name, then its visible label: "Audit" is also a part of other labels.
   const link = page.getByRole('navigation', { name: 'Admin navigation' }).getByRole('link', { name: navLabel, exact: true });
@@ -1356,7 +1356,7 @@ for (const scheme of ['dark', 'light'] as const) {
           }),
       );
       await page.goto(BASE_URL + '/admin/app/', { waitUntil: 'domcontentloaded' });
-      // The persona's console has one item: its expanded rail shows "Break-glass", not "Schedules and tasks".
+      // The persona's console has one item: its expanded rail shows "Break-glass", not "Home".
       await adminShellSettled(page, 'Break-glass');
       if (scheme === 'light') await useLightScheme(page, 'Break-glass');
       await expect(page.getByTestId('admin-home-emergency')).toBeVisible({ timeout: 20_000 });
@@ -1380,7 +1380,7 @@ const PERSONA_HOMES = [
   { role: 'admin', shot: 'admin-home-platform-admin', firstView: 'people_projects', navLabel: 'Users' },
   { role: 'llm_manager', shot: 'admin-home-llm-manager', firstView: 'people_projects', navLabel: 'Tool prices' },
   { role: 'project_administrator', shot: 'admin-home-project-administrator', firstView: 'people_projects', navLabel: 'App and project requests' },
-  { role: 'security_auditor', shot: 'admin-home-security-auditor', firstView: 'people_projects', navLabel: 'Audit' },
+  { role: 'security_auditor', shot: 'admin-home-security-auditor', firstView: 'people_projects', navLabel: 'Home' },
 ] as const;
 
 for (const persona of PERSONA_HOMES) {
