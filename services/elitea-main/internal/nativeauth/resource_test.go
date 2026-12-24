@@ -5,9 +5,20 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 const tableOrigin = "https://elitea.example.test"
+
+// Projects the tests name by their GUID, never by a number.
+var (
+	project1  = objectids.ProjectIDFromTestNumber(1)
+	project7  = objectids.ProjectIDFromTestNumber(7)
+	project9  = objectids.ProjectIDFromTestNumber(9)
+	project10 = objectids.ProjectIDFromTestNumber(10)
+	project42 = objectids.ProjectIDFromTestNumber(42)
+)
 
 func TestTheTableHoldsTheThreeResourcesWithTheirLifetimes(t *testing.T) {
 	resources := NewResources(tableOrigin)
@@ -15,16 +26,16 @@ func TestTheTableHoldsTheThreeResourcesWithTheirLifetimes(t *testing.T) {
 	for _, test := range []struct {
 		uri       string
 		kind      ResourceKind
-		project   int64
+		project   objectids.ProjectID
 		lifetimes ResourceLifetimes
 	}{
 		// The administration lifetimes are the ones of before this table grew.
-		{tableOrigin + "/mcp/admin", ResourceAdminMCP, 0, ResourceLifetimes{Access: 10 * time.Minute, Idle: 8 * time.Hour, Session: 8 * time.Hour}},
-		{tableOrigin + "/app/42/mcp", ResourceProjectMCP, 42, coding},
-		{tableOrigin + "/llm", ResourceModel, 0, coding},
+		{tableOrigin + "/mcp/admin", ResourceAdminMCP, objectids.ProjectID{}, ResourceLifetimes{Access: 10 * time.Minute, Idle: 8 * time.Hour, Session: 8 * time.Hour}},
+		{tableOrigin + "/app/" + project42.String() + "/mcp", ResourceProjectMCP, project42, coding},
+		{tableOrigin + "/llm", ResourceModel, objectids.ProjectID{}, coding},
 	} {
 		got, ok := resources.Lookup(test.uri)
-		if !ok || got.Kind != test.kind || got.ProjectID.Int64() != test.project || got.Lifetimes != test.lifetimes || got.URI != test.uri {
+		if !ok || got.Kind != test.kind || got.ProjectID != test.project || got.Lifetimes != test.lifetimes || got.URI != test.uri {
 			t.Errorf("Lookup(%q) = %+v, %v", test.uri, got, ok)
 		}
 	}
@@ -43,8 +54,10 @@ func TestEveryWritingOfOneResourceIsTheSameResource(t *testing.T) {
 			// percent-encoding of unreserved characters, in either case of the digits
 			tableOrigin + "/%6dcp/admin", tableOrigin + "/mcp/%61dmin", tableOrigin + "/m%63p/admin",
 		},
-		tableOrigin + "/app/7/mcp": {
-			tableOrigin + "/app/7/mcp/", tableOrigin + "/app/%37/mcp", tableOrigin + "/%61pp/7/mcp",
+		tableOrigin + "/app/" + project7.String() + "/mcp": {
+			// trailing slash, the first digit of the GUID encoded, the first letter of the path encoded
+			tableOrigin + "/app/" + project7.String() + "/mcp/", tableOrigin + "/app/%30" + project7.String()[1:] + "/mcp",
+			tableOrigin + "/%61pp/" + project7.String() + "/mcp",
 		},
 		tableOrigin + "/llm": {tableOrigin + "/llm/", tableOrigin + "/%6clm", "https://elitea.example.test:443/llm/"},
 	} {
@@ -86,10 +99,10 @@ func TestNoOtherWritingNamesAResource(t *testing.T) {
 		"two slashes at the end":   tableOrigin + "/llm//",
 		"a double slash":           tableOrigin + "//llm",
 		"a dot segment":            tableOrigin + "/mcp/./admin",
-		"a dot dot segment":        tableOrigin + "/app/1/../2/mcp",
+		"a dot dot segment":        tableOrigin + "/app/" + project1.String() + "/../" + project7.String() + "/mcp",
 		"a dot dot to the admin":   tableOrigin + "/llm/../mcp/admin",
 		"an encoded dot":           tableOrigin + "/mcp/%2e/admin",
-		"an encoded dot dot":       tableOrigin + "/app/1/%2E%2e/2/mcp",
+		"an encoded dot dot":       tableOrigin + "/app/" + project1.String() + "/%2E%2e/" + project7.String() + "/mcp",
 		"an encoded slash":         tableOrigin + "/mcp%2Fadmin",
 		"an encoded slash, lower":  tableOrigin + "/mcp%2fadmin",
 		"an encoded backslash":     tableOrigin + "/mcp%5Cadmin",
@@ -102,16 +115,17 @@ func TestNoOtherWritingNamesAResource(t *testing.T) {
 		"a non-ASCII letter":       tableOrigin + "/llm\u00e9",
 		"a prefix":                 tableOrigin + "/llm/v1",
 		"a suffix":                 tableOrigin + "/mcp/admin/extra",
-		"the admin of a project":   tableOrigin + "/app/1/mcp/admin",
-		"a tool path":              tableOrigin + "/app/1/mcp/tools",
-		"a project of zero":        tableOrigin + "/app/0/mcp",
-		"a project with a zero":    tableOrigin + "/app/01/mcp",
-		"a signed project":         tableOrigin + "/app/+1/mcp",
-		"a negative project":       tableOrigin + "/app/-1/mcp",
+		"the admin of a project":   tableOrigin + "/app/" + project1.String() + "/mcp/admin",
+		"a tool path":              tableOrigin + "/app/" + project1.String() + "/mcp/tools",
+		"the nil GUID":             tableOrigin + "/app/00000000-0000-0000-0000-000000000000/mcp",
+		"an old number":            tableOrigin + "/app/1/mcp",
+		"an old number, large":     tableOrigin + "/app/2147483647/mcp",
+		"a GUID in upper case":     tableOrigin + "/app/" + strings.ToUpper(project1.String()) + "/mcp",
+		"a GUID without dashes":    tableOrigin + "/app/" + strings.ReplaceAll(project1.String(), "-", "") + "/mcp",
+		"a GUID in braces":         tableOrigin + "/app/{" + project1.String() + "}/mcp",
+		"a signed number":          tableOrigin + "/app/+1/mcp",
 		"a text project":           tableOrigin + "/app/x/mcp",
 		"no project":               tableOrigin + "/app//mcp",
-		"too large a project":      tableOrigin + "/app/99999999999/mcp",
-		"past the int32 project":   tableOrigin + "/app/2147483648/mcp",
 		"a long project":           tableOrigin + "/app/" + strings.Repeat("9", 400) + "/mcp",
 		"a very long URI":          tableOrigin + "/" + strings.Repeat("a", 3000),
 		"a control character":      tableOrigin + "/llm\x01",
@@ -140,10 +154,10 @@ func TestNoOtherWritingNamesAResource(t *testing.T) {
 
 func TestAPathIsOnlyEverTheCanonicalOne(t *testing.T) {
 	resources := NewResources(tableOrigin)
-	if got, ok := resources.ByPath(ProjectMCPPath(9)); !ok || got.Path != "/app/9/mcp" || got.ProjectID != 9 {
+	if got, ok := resources.ByPath(ProjectMCPPath(project9)); !ok || got.Path != "/app/"+project9.String()+"/mcp" || got.ProjectID != project9 {
 		t.Errorf("ByPath(project) = %+v, %v", got, ok)
 	}
-	for _, path := range []string{"", "/", "/llm/", "/LLM", "/app/9/mcp/", "/app/09/mcp", "mcp/admin"} {
+	for _, path := range []string{"", "/", "/llm/", "/LLM", "/app/" + project9.String() + "/mcp/", "/app/9/mcp", "/app/09/mcp", "mcp/admin"} {
 		if got, ok := resources.ByPath(path); ok {
 			t.Errorf("ByPath(%q) = %+v", path, got)
 		}
@@ -152,8 +166,8 @@ func TestAPathIsOnlyEverTheCanonicalOne(t *testing.T) {
 
 func TestOneProjectIsOneAudienceAndTwoProjectsAreTwo(t *testing.T) {
 	resources := NewResources(tableOrigin)
-	one, _ := resources.Lookup(tableOrigin + "/app/1/mcp")
-	ten, _ := resources.Lookup(tableOrigin + "/app/10/mcp")
+	one, _ := resources.Lookup(tableOrigin + "/app/" + project1.String() + "/mcp")
+	ten, _ := resources.Lookup(tableOrigin + "/app/" + project10.String() + "/mcp")
 	if one.URI == ten.URI || one.ProjectID == ten.ProjectID {
 		t.Fatalf("projects 1 and 10 share an audience: %+v %+v", one, ten)
 	}
@@ -167,7 +181,7 @@ func TestConfiguredLifetimesUpToTheCeilingAndNeverCut(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	project, _ := configured.Lookup(tableOrigin + "/app/1/mcp")
+	project, _ := configured.Lookup(tableOrigin + "/app/" + project1.String() + "/mcp")
 	if want := (ResourceLifetimes{Access: 15 * time.Minute, Idle: 45 * 24 * time.Hour, Session: 90 * 24 * time.Hour}); project.Lifetimes != want {
 		t.Errorf("project MCP = %+v, want %+v (a zero field keeps the default)", project.Lifetimes, want)
 	}

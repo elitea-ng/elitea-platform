@@ -34,7 +34,7 @@ type Device struct {
 	Scopes []string `json:"scopes,omitempty"`
 	// DefaultProjectID is the project a model endpoint session bills to when
 	// a call names none; 0 for every other session.
-	DefaultProjectID objectids.ProjectID `json:"default_project_id,omitempty"`
+	DefaultProjectID objectids.ProjectID `json:"default_project_id,omitzero"`
 	// anchor is the live auth_core__token id; it decides `current`.
 	anchor *int64
 }
@@ -60,7 +60,7 @@ var ErrDeviceNotFound = errors.New("nativeauth: device not found")
 
 const deviceColumns = `s.id::text, s.user_id, COALESCE(owner.email, ''), s.client_id, s.device_name, s.platform,
 	s.client_version, s.created_at, s.last_seen_at, s.revoked_at, s.revoke_reason, s.token_id,
-	COALESCE(s.resource, ''), COALESCE(s.default_project_id, 0), s.scopes`
+	COALESCE(s.resource, ''), s.default_project_id, s.scopes`
 
 func scanDevices(rows pgx.Rows) ([]Device, error) {
 	defer rows.Close()

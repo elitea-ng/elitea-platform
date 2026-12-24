@@ -173,8 +173,8 @@ func (v *AccessValidator) ValidateToken(ctx context.Context, token string) (auth
 		NativePlatform: row.platform,
 		CredentialKind: auth.CredentialKindNative,
 	}
-	if row.projectID != nil && *row.projectID > 0 {
-		bound := objectids.ProjectIDFromInt64(int64(*row.projectID))
+	if row.projectID != nil && row.projectID.Valid() {
+		bound := *row.projectID
 		user.TokenProjectID = &bound
 		active := row.boundProjectActive != nil && *row.boundProjectActive
 		user.TokenProjectActive = &active
@@ -265,7 +265,7 @@ func (v *ResourceValidator) Authenticate(ctx context.Context, token string) (aut
 	if v.resource.Kind == ResourceModel && row.defaultProjectID != nil {
 		// What the person chose at consent. The edge decides, on this call,
 		// whether it may still be billed (apimw.Project).
-		user.DefaultProjectID = objectids.ProjectIDFromInt64(int64(*row.defaultProjectID))
+		user.DefaultProjectID = *row.defaultProjectID
 	}
 	if v.resource.Kind == ResourceProjectMCP {
 		// The project is the one in the audience, and the roles are read now,
