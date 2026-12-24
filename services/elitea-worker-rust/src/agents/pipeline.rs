@@ -21,6 +21,7 @@ use elitea_agent_runtime::approval_policy::ApprovalRule;
 use elitea_agent_runtime::delegation::{
     Delegation, DelegationEvidence, DelegationScope, RefusedDelegation,
 };
+use elitea_object_ids::ProjectId;
 use serde_json::{Map, Value};
 use sqlx::PgPool;
 use tracing::Instrument as _;
@@ -312,7 +313,7 @@ fn parse_db_action_snapshot(
     let expected_project_id = match application.get("project_id") {
         None | Some(Value::Null) => snapshot.project_id(),
         Some(raw_proj) => positive_decimal_identity(Some(raw_proj))
-            .and_then(|s| s.parse::<i64>().ok())
+            .and_then(|s| s.parse::<ProjectId>().ok())
             .ok_or_else(db_action_snapshot_invalid_error)?,
     };
     snapshot
@@ -451,7 +452,7 @@ impl PipelineExecutionProfile {
 
     pub(super) fn verify_db_action_snapshot_scope(
         &self,
-        project_id: i64,
+        project_id: ProjectId,
         application_id: u64,
         version_id: u64,
     ) -> Result<(), NativeAgentAssemblyError> {
@@ -1025,7 +1026,7 @@ impl PipelineNativeAgentAssembler {
             let claimed_project_id = runtime_context
                 .redemption_binding()
                 .resource_project_id
-                .parse::<i64>()
+                .parse::<ProjectId>()
                 .map_err(|_| db_action_snapshot_invalid_error())?;
             snapshot
                 .verify_scope(
@@ -3940,7 +3941,7 @@ fn bind_saved_pipeline_actions(
             .authority
             .redemption_binding()
             .resource_project_id
-            .parse::<i64>()
+            .parse::<ProjectId>()
             .map_err(|_| db_action_snapshot_invalid_error())?;
         let (child_application_id, child_version_id) =
             expected_identity.ok_or_else(db_action_snapshot_invalid_error)?;
@@ -4330,7 +4331,7 @@ mod db_snapshot_scope_tests {
 
     fn signed_snapshot_json(project_id: i64, application_id: &str, version_id: &str) -> Value {
         let snap = DbActionFrozenSnapshotV1::from_test_rule(
-            project_id,
+            ProjectId::from_i64(project_id),
             application_id,
             version_id,
             "wh.read",
@@ -4402,7 +4403,7 @@ nodes:
         let parsed = parse_db_action_snapshot(&def, &matching_app)
             .expect("matching scope snapshot must be admitted")
             .expect("snapshot present");
-        assert_eq!(parsed.project_id(), 7);
+        assert_eq!(parsed.project_id(), ProjectId::from_i64(7));
         assert_eq!(parsed.application_id(), "31");
         assert_eq!(parsed.version_id(), "41");
 

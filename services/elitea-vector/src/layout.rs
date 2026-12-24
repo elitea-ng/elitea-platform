@@ -1,6 +1,7 @@
 //! The Qdrant layout of ADR-0031 decision 2: collection names, payload keys,
 //! sources, namespaces and point ids.
 
+use elitea_object_ids::ProjectId;
 use tonic::Status;
 use uuid::Uuid;
 
@@ -352,7 +353,7 @@ pub fn generation(value: &str) -> Result<Option<&str>, Status> {
     reason = "each part is a separate identity input; a struct would only rename them"
 )]
 pub fn point_id(
-    project_id: i64,
+    project_id: ProjectId,
     source: &str,
     namespace: Uuid,
     generation: Option<&str>,
@@ -396,12 +397,15 @@ pub fn has_control_character(value: &str) -> bool {
 mod tests {
     use super::*;
 
+    const P1: ProjectId = ProjectId::from_i64(1);
+    const P2: ProjectId = ProjectId::from_i64(2);
+
     #[test]
     fn a_memory_points_owner_is_part_of_its_id_and_other_sources_keep_theirs() {
         let namespace = Uuid::from_u128(7);
         let args = |owner: &str| {
             point_id(
-                1,
+                P1,
                 "memory",
                 namespace,
                 Some("g"),
@@ -421,7 +425,7 @@ mod tests {
         // No owner: the id every other source has always had.
         assert_eq!(
             point_id(
-                1,
+                P1,
                 "toolkit_index",
                 namespace,
                 None,
@@ -431,7 +435,7 @@ mod tests {
                 ""
             ),
             point_id(
-                1,
+                P1,
                 "toolkit_index",
                 namespace,
                 None,
@@ -524,19 +528,19 @@ mod tests {
     fn point_ids_are_stable_and_project_bound() {
         let namespace = Uuid::from_u128(7);
         let t = "toolkit_index";
-        let a = point_id(1, t, namespace, Some("g"), "doc", "0", "document", "");
+        let a = point_id(P1, t, namespace, Some("g"), "doc", "0", "document", "");
         assert_eq!(
             a,
-            point_id(1, t, namespace, Some("g"), "doc", "0", "document", "")
+            point_id(P1, t, namespace, Some("g"), "doc", "0", "document", "")
         );
         assert_ne!(
             a,
-            point_id(2, t, namespace, Some("g"), "doc", "0", "document", "")
+            point_id(P2, t, namespace, Some("g"), "doc", "0", "document", "")
         );
         assert_ne!(
             a,
             point_id(
-                1,
+                P1,
                 "deepwiki",
                 namespace,
                 Some("g"),
@@ -548,16 +552,16 @@ mod tests {
         );
         assert_ne!(
             a,
-            point_id(1, t, namespace, None, "doc", "0", "document", "")
+            point_id(P1, t, namespace, None, "doc", "0", "document", "")
         );
         // Length prefixes keep the parts apart.
         assert_ne!(
-            point_id(1, t, namespace, None, "ab", "c", "t", ""),
-            point_id(1, t, namespace, None, "a", "bc", "t", "")
+            point_id(P1, t, namespace, None, "ab", "c", "t", ""),
+            point_id(P1, t, namespace, None, "a", "bc", "t", "")
         );
         assert_ne!(
-            point_id(1, t, namespace, None, "d", "ab", "c", ""),
-            point_id(1, t, namespace, None, "d", "a", "bc", "")
+            point_id(P1, t, namespace, None, "d", "ab", "c", ""),
+            point_id(P1, t, namespace, None, "d", "a", "bc", "")
         );
     }
 
@@ -566,7 +570,7 @@ mod tests {
         let namespace = Uuid::from_u128(7);
         let id = |chunk_type: &str| {
             point_id(
-                1,
+                P1,
                 "toolkit_index",
                 namespace,
                 None,
@@ -596,8 +600,17 @@ mod tests {
         let t = "toolkit_index";
         // The old separator-joined form made these equal.
         assert_ne!(
-            point_id(1, t, namespace, None, "doc", "3\u{1f}title", "document", ""),
-            point_id(1, t, namespace, None, "doc", "3", "title", "")
+            point_id(
+                P1,
+                t,
+                namespace,
+                None,
+                "doc",
+                "3\u{1f}title",
+                "document",
+                ""
+            ),
+            point_id(P1, t, namespace, None, "doc", "3", "title", "")
         );
     }
 

@@ -52,6 +52,7 @@ use elitea_llm_wire::sse::{SseOptions, SseSplitter};
 use elitea_llm_wire::tool_calls::{
     ToolCallAssembler, ToolCallLimits, ToolCallProfile, parse_lenient_delta,
 };
+use elitea_object_ids::ProjectId;
 use futures::StreamExt as _;
 use serde_json::{Map, Value, json};
 
@@ -77,7 +78,7 @@ pub struct GatewayTransport {
     pub http: reqwest::Client,
     pub credentials: Arc<dyn Credentials>,
     /// The turn's project: billing and the execution id's scope.
-    pub project_id: i64,
+    pub project_id: ProjectId,
     pub execution_id: String,
     pub events: Arc<TurnEvents>,
     /// A model bound to report nothing to the webview (no text deltas, no
@@ -297,7 +298,7 @@ impl BoundModel for GatewayBinding {
 pub struct GatewayModel {
     http: reqwest::Client,
     credentials: Arc<dyn Credentials>,
-    project_id: i64,
+    project_id: ProjectId,
     execution_id: String,
     events: Arc<TurnEvents>,
     quiet: bool,

@@ -1,0 +1,7 @@
+# Inventory search refuses a call that has no Inventory toolkit to read
+
+What changed: a call of an `inventory_search` toolkit now fails with the registered fault `inventory.source_not_configured` when its Inventory Toolkit field (`inventory_toolkit`) is empty, and with `inventory.source_unavailable` when the chosen toolkit has been deleted, is not an Inventory toolkit, or cannot be read by the caller. It applies to all ten tools, to agents, chats and pipelines, and to runs under the enterprise credential profile; the check is made in the provider bridge before the provider is reached, as the caller. A direct call to the Inventory API route that names an `inventory_search` toolkit in `configuration.application_id` is refused the same way (409), with the one difference that the route reads the toolkits of the project, not with the caller's folder rights. Before, such a call returned an empty success, which an agent read as "nothing found". Importing a toolkit with no Inventory toolkit chosen is still allowed. There is no setting, migration or API change.
+
+Who is affected: agents and pipelines that carry an `inventory_search` toolkit with an empty or stale Inventory Toolkit field, for example one imported from a factory blueprint, will now see the error in the tool result instead of an empty answer.
+
+What to do: open each such toolkit and choose an Inventory toolkit that has been ingested. Nothing else is needed.

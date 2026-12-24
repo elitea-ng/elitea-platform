@@ -403,3 +403,34 @@ func TestRefWithASlashIsEscapedOnce(t *testing.T) {
 		t.Fatalf("paths = %v", seen)
 	}
 }
+
+// TestHeadSendsTheETagAndAnswers304WithoutASHA: the Inventory refresh poller
+// asks for a branch head with If-None-Match; a 304 is "unchanged" and carries
+// no SHA (#4213).
+func TestHeadSendsTheETagAndAnswers304WithoutASHA(t *testing.T) {
+	fake := &fakeGitHub{reply: func(request *http.Request) (int, http.Header, any) {
+		if request.Header.Get("If-None-Match") == `"v1"` {
+			return 304, http.Header{"Etag": {`"v1"`}}, nil
+		}
+		return 200, http.Header{"Etag": {`"v1"`}}, map[string]any{"sha": testSHA}
+	}}
+	session, err := testClient(t, fake).Open(context.Background(), 1, tokenSource(t), "owner/name")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sha, answer, err := session.Head(context.Background(), "main", "")
+	if err != nil || sha != testSHA || answer.ETag != `"v1"` || answer.NotModified {
+		t.Fatalf("first read = %q %+v %v", sha, answer, err)
+	}
+	sha, answer, err = session.Head(context.Background(), "main", `"v1"`)
+	if err != nil || sha != "" || !answer.NotModified || answer.ETag != `"v1"` {
+		t.Fatalf("conditional read = %q %+v %v", sha, answer, err)
+	}
+	if got := fake.headers[1].Get("If-None-Match"); got != `"v1"` {
+		t.Fatalf("If-None-Match = %q", got)
+	}
+	fake.reply = func(*http.Request) (int, http.Header, any) { return 200, nil, map[string]any{"sha": "not-a-sha"} }
+	if _, _, err := session.Head(context.Background(), "main", ""); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("a body without a commit SHA = %v", err)
+	}
+}

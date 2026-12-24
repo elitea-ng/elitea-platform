@@ -35,6 +35,7 @@
 //!   own; the host stops an ingest within seconds, not days).
 
 use super::{GraphKey, Result, lock, sources};
+use elitea_object_ids::{ProjectId, ToolkitId};
 use sqlx::postgres::PgPool;
 use std::collections::HashSet;
 use std::time::Duration;
@@ -170,8 +171,8 @@ async fn remove_checked(
                  OR EXISTS (SELECT 1 FROM inventory_graph.vector_staged_generations
                              WHERE project_id = $1 AND application_id = $2)",
         )
-        .bind(key.project_id)
-        .bind(key.application_id)
+        .bind(key.project_id.as_i64())
+        .bind(key.application_id.as_i64())
         .fetch_one(&mut *transaction)
         .await?;
         if held {
@@ -199,8 +200,8 @@ async fn remove_checked(
             "WITH d AS (DELETE FROM {table} WHERE project_id = $1 AND application_id = $2 RETURNING 1)
              SELECT count(*) FROM d"
         )))
-        .bind(key.project_id)
-        .bind(key.application_id)
+        .bind(key.project_id.as_i64())
+        .bind(key.application_id.as_i64())
         .fetch_one(&mut *transaction)
         .await?;
     }
@@ -210,8 +211,8 @@ async fn remove_checked(
         "DELETE FROM inventory_graph.vector_staged_generations
           WHERE project_id = $1 AND application_id = $2",
     )
-    .bind(key.project_id)
-    .bind(key.application_id)
+    .bind(key.project_id.as_i64())
+    .bind(key.application_id.as_i64())
     .execute(&mut *transaction)
     .await?;
     // The extraction checkpoints of its sources (#3907) go with the graph.
@@ -222,8 +223,8 @@ async fn remove_checked(
              VALUES ($1, $2)
              ON CONFLICT (project_id, application_id) DO UPDATE SET deleted_at = clock_timestamp()",
         )
-        .bind(key.project_id)
-        .bind(key.application_id)
+        .bind(key.project_id.as_i64())
+        .bind(key.application_id.as_i64())
         .execute(&mut *transaction)
         .await?;
     }
@@ -274,8 +275,8 @@ pub async fn is_tombstoned(pool: &PgPool, key: GraphKey) -> Result<bool> {
         "SELECT EXISTS (SELECT 1 FROM inventory_graph.deleted_toolkits
                          WHERE project_id = $1 AND application_id = $2)",
     )
-    .bind(key.project_id)
-    .bind(key.application_id)
+    .bind(key.project_id.as_i64())
+    .bind(key.application_id.as_i64())
     .fetch_one(pool)
     .await?)
 }
@@ -456,8 +457,8 @@ pub async fn activity_since_conn(
         "SELECT updated_at::text FROM inventory_graph.graphs
           WHERE project_id = $1 AND application_id = $2 AND updated_at > $3::timestamptz",
     )
-    .bind(key.project_id)
-    .bind(key.application_id)
+    .bind(key.project_id.as_i64())
+    .bind(key.application_id.as_i64())
     .bind(listed_at)
     .fetch_optional(&mut *connection)
     .await?;
@@ -470,8 +471,8 @@ pub async fn activity_since_conn(
             AND (started_at > $3::timestamptz OR last_updated > $3::timestamptz)
           ORDER BY last_updated DESC LIMIT 1",
     )
-    .bind(key.project_id)
-    .bind(key.application_id)
+    .bind(key.project_id.as_i64())
+    .bind(key.application_id.as_i64())
     .bind(listed_at)
     .fetch_optional(&mut *connection)
     .await?;
@@ -509,8 +510,8 @@ pub async fn activity_since_many(
     if keys.is_empty() {
         return Ok(std::collections::HashMap::new());
     }
-    let projects: Vec<i64> = keys.iter().map(|key| key.project_id).collect();
-    let toolkits: Vec<i64> = keys.iter().map(|key| key.application_id).collect();
+    let projects: Vec<i64> = keys.iter().map(|key| key.project_id.as_i64()).collect();
+    let toolkits: Vec<i64> = keys.iter().map(|key| key.application_id.as_i64()).collect();
     let rows: Vec<(i64, i64, Option<String>, Option<String>)> = sqlx::query_as(
         "SELECT w.project_id, w.application_id,
                 (SELECT g.updated_at::text FROM inventory_graph.graphs g
@@ -533,8 +534,8 @@ pub async fn activity_since_many(
             let reason = activity_reason(graph_at, source_at, listed_at)?;
             Some((
                 GraphKey {
-                    project_id,
-                    application_id,
+                    project_id: ProjectId::from_i64(project_id),
+                    application_id: ToolkitId::from_i64(application_id),
                 },
                 reason,
             ))
@@ -641,8 +642,8 @@ where
         }
         for application_id in pending {
             let key = GraphKey {
-                project_id,
-                application_id,
+                project_id: ProjectId::from_i64(project_id),
+                application_id: ToolkitId::from_i64(application_id),
             };
             match delete_graph(pool, key).await? {
                 GraphDeletion::Deleted { removed } => {
@@ -719,8 +720,8 @@ async fn stored_keys(pool: &PgPool) -> Result<Vec<(GraphKey, i64, String)>> {
         .map(|(project_id, application_id, entities, updated)| {
             (
                 GraphKey {
-                    project_id,
-                    application_id,
+                    project_id: ProjectId::from_i64(project_id),
+                    application_id: ToolkitId::from_i64(application_id),
                 },
                 entities,
                 updated,
@@ -747,11 +748,11 @@ pub async fn orphans(
         .await?
         .into_iter()
         .filter_map(|(key, entities, updated_at)| {
-            let reason = if !projects.contains(&key.project_id) {
+            let reason = if !projects.contains(&key.project_id.as_i64()) {
                 "project"
-            } else if toolkits
-                .is_some_and(|known| !known.contains(&(key.project_id, key.application_id)))
-            {
+            } else if toolkits.is_some_and(|known| {
+                !known.contains(&(key.project_id.as_i64(), key.application_id.as_i64()))
+            }) {
                 "toolkit"
             } else {
                 return None;

@@ -22,6 +22,8 @@ elitea-connectors = { path = "../connectors", default-features = false }
 # The project artifact store over elitea-main's platform listener
 # (`ArtifactObjectService`, #1359 U5): an artifact-folder source.
 elitea-platform-rpc = { path = "../platform-rpc" }
+# The project id of the artifact caller is a typed id (epic #4459).
+elitea-object-ids = { path = "../object-ids" }
 # HTTPS shallow clone in process, no git binary. The minimal feature set:
 # the blocking reqwest transport with rustls, checkout, SHA-1, and the
 # parallel pack resolution. The ssh and file transports compile in with

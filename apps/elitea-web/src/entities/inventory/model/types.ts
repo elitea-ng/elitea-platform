@@ -52,6 +52,18 @@ export interface InventorySource {
   readonly filePatterns: string;
   readonly excludePatterns: string;
   readonly preset: string;
+  /** The graph follows this source's branch (issue 4214). Off by default. */
+  readonly autoRefresh: boolean;
+  /** The saved minimum minutes between two automatic runs, or ''. */
+  readonly minIntervalMinutes: string;
+  /** What the refresh job last decided (a registered code or a word), or ''. */
+  readonly refreshReason: string;
+  /** When the refresh job last wrote its decision, as stored ("" when it never did). */
+  readonly refreshCheckedAt: string;
+  /** The commit the graph was last indexed at, from `get_index_status`, or ''. */
+  readonly commitSha: string;
+  /** When that run completed, or ''. */
+  readonly indexedAt: string;
   /** `pending` | `in_progress` | `completed` | `error`, or '' when unreported. */
   readonly status: string;
   readonly entityCount: number | null;

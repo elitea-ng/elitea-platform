@@ -89,6 +89,7 @@ use crate::source::{
 use elitea_engine_core::errors::{EngineError, ErrorType};
 use elitea_engine_core::pystr;
 use elitea_engine_core::pyvalue::{py_repr, py_str, py_truthy};
+use elitea_object_ids::ProjectId;
 use elitea_platform_rpc::Bearer;
 use elitea_platform_rpc::artifacts::{ArtifactClient, ArtifactError, Caller, ListObjects};
 use serde_json::{Map, Value, json};
@@ -166,7 +167,7 @@ fn first_text(settings: &Map<String, Value>, keys: &[&str]) -> String {
 #[derive(Clone, PartialEq, Eq)]
 pub struct PlatformObjects {
     api_key: Secret,
-    project_id: i64,
+    project_id: ProjectId,
 }
 
 impl fmt::Debug for PlatformObjects {
@@ -206,9 +207,9 @@ impl PlatformObjects {
         }
         let project_id = project
             .trim()
-            .parse::<i64>()
+            .parse::<ProjectId>()
             .ok()
-            .filter(|id| *id > 0)
+            .filter(|id| id.is_valid())
             .ok_or_else(|| {
                 value_error(format!(
                     "llm_settings.organization must be the invoking project's id, not {}",
@@ -223,7 +224,7 @@ impl PlatformObjects {
 
     #[must_use]
     pub fn project_id(&self) -> i64 {
-        self.project_id
+        self.project_id.as_i64()
     }
 
     fn caller(&self) -> Result<Caller, EngineError> {

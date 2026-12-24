@@ -35,6 +35,12 @@ const SOURCE: InventorySource = {
   filePatterns: '',
   excludePatterns: '',
   preset: '',
+  autoRefresh: false,
+  minIntervalMinutes: '',
+  refreshReason: '',
+  refreshCheckedAt: '',
+  commitSha: '',
+  indexedAt: '',
   status: 'completed',
   entityCount: 6,
   relationCount: 5,
@@ -119,8 +125,9 @@ function show(
       onSaveSourceIds={onSaveSourceIds}
     />
   );
-  renderWithProviders(<Harness />);
+  const rendered = renderWithProviders(<Harness />);
   return {
+    unmount: rendered.unmount,
     ingestion,
     onSaveSourceIds,
     refresh: (view: InventorySourcesView) => {
@@ -176,6 +183,74 @@ describe('InventorySourcesTab', () => {
     await userEvent.click(screen.getByTestId('inventory-edit-scope'));
     const again = await screen.findByTestId('inventory-scope-dialog');
     expect(within(again).queryByText(/409/)).toBeNull();
+  });
+
+  it('saves the auto-refresh toggle and its interval, and the dialog shows them again after a reload', async () => {
+    const saved: Array<Record<string, unknown>> = [];
+    server.use(
+      http.put(PUT_ROUTE, async ({ request }) => {
+        saved.push(((await request.json()) as { settings: Record<string, unknown> }).settings);
+        return HttpResponse.json({ ok: true });
+      }),
+    );
+    const first = show({ llm_model: 'gpt-5', sources: ['9110'] });
+    await userEvent.click(screen.getByTestId('inventory-edit-scope'));
+    // Off by default, and no interval field while it is off.
+    expect(await screen.findByRole('switch', { name: 'Keep the graph up to date with the branch' })).not.toBeChecked();
+    expect(screen.queryByTestId('inventory-scope-min-interval')).toBeNull();
+    await userEvent.click(screen.getByRole('switch', { name: 'Keep the graph up to date with the branch' }));
+    await userEvent.type(screen.getByTestId('inventory-scope-min-interval'), '30');
+    await userEvent.click(screen.getByTestId('inventory-scope-save'));
+    await waitFor(() => {
+      expect(saved).toEqual([
+        {
+          llm_model: 'gpt-5',
+          sources: ['9110'],
+          // The JSON true and a number: the only forms the refresh job reads.
+          source_configs: { '9110': { auto_refresh: true, min_interval_minutes: 30 } },
+        },
+      ]);
+    });
+    await waitFor(() => {
+      expect(screen.queryByTestId('inventory-scope-dialog')).toBeNull();
+    });
+    first.unmount();
+
+    // A reload: the saved settings come back, and the dialog starts from them.
+    show({ llm_model: 'gpt-5', sources: ['9110'], source_configs: saved[0]?.['source_configs'] });
+    await userEvent.click(screen.getByTestId('inventory-edit-scope'));
+    expect(await screen.findByRole('switch', { name: 'Keep the graph up to date with the branch' })).toBeChecked();
+    expect(screen.getByTestId('inventory-scope-min-interval')).toHaveValue('30');
+  });
+
+  it('switching auto-refresh off removes the flag and the job\'s last note and keeps the interval', async () => {
+    const saved: Array<Record<string, unknown>> = [];
+    server.use(
+      http.put(PUT_ROUTE, async ({ request }) => {
+        saved.push(((await request.json()) as { settings: Record<string, unknown> }).settings);
+        return HttpResponse.json({ ok: true });
+      }),
+    );
+    show({
+      llm_model: 'gpt-5',
+      sources: ['9110'],
+      source_configs: {
+        '9110': {
+          auto_refresh: true,
+          min_interval_minutes: 30,
+          auto_refresh_reason: 'inventory.refresh_run_failed',
+          branch: 'dev',
+        },
+      },
+    });
+    await userEvent.click(screen.getByTestId('inventory-edit-scope'));
+    await userEvent.click(await screen.findByRole('switch', { name: 'Keep the graph up to date with the branch' }));
+    await userEvent.click(screen.getByTestId('inventory-scope-save'));
+    await waitFor(() => {
+      expect(saved).toEqual([
+        { llm_model: 'gpt-5', sources: ['9110'], source_configs: { '9110': { branch: 'dev', min_interval_minutes: 30 } } },
+      ]);
+    });
   });
 
   it('keeps the other sources of a legacy-saved toolkit when one scope is saved', async () => {

@@ -91,6 +91,8 @@ tokio = { version = "=1.54.2", features = ["test-util"] }
 elitea-model-rpc = { path = "../../libs/rust/model-rpc", features = ["testing"] }
 # The artifact store served beside it (tests/native_generate.rs).
 elitea-platform-rpc = { path = "../../libs/rust/platform-rpc", features = ["testing"] }
+# The project id the fake store is keyed by (ADR-0068).
+elitea-object-ids = { path = "../../libs/rust/object-ids" }
 # elitea-vector's in-process fake (`testing::FakeVector`): the remote dense
 # backend is exercised over real gRPC without Qdrant.
 elitea-vector-index = { path = "../../libs/rust/vector-index", default-features = false, features = ["tls-aws-lc", "test-server"] }

@@ -893,14 +893,25 @@ async fn artifact_documents_keep_the_full_key_so_two_folders_do_not_collide() {
     let mut harness = harness(4, None).await;
     // The artifact store is the platform's `ArtifactObjectService`. The two
     // objects share a name and an etag.
-    let mut store = elitea_platform_rpc::testing::FakeArtifactStore::new().grant("pat", 1);
+    let mut store = elitea_platform_rpc::testing::FakeArtifactStore::new()
+        .grant("pat", elitea_object_ids::ProjectId::from_i64(1));
     for (key, text) in [
         ("a/readme.md", "# A\n\nfrom folder a\n"),
         ("b/readme.md", "# B\n\nfrom folder b\n"),
     ] {
         store = store
-            .with_object(1, "docs", key, text.as_bytes())
-            .with_etag(1, "docs", key, "\"same-etag\"");
+            .with_object(
+                elitea_object_ids::ProjectId::from_i64(1),
+                "docs",
+                key,
+                text.as_bytes(),
+            )
+            .with_etag(
+                elitea_object_ids::ProjectId::from_i64(1),
+                "docs",
+                key,
+                "\"same-etag\"",
+            );
     }
     harness.runtime.platform_artifacts = elitea_platform_rpc::artifacts::ArtifactClient::new(
         elitea_platform_rpc::testing::serve(Some(store.clone()), None),

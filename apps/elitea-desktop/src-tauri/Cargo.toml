@@ -83,6 +83,8 @@ shlex = "2"
 # (ci-deepwiki-engine.yml, "Engine core and code parsers — normal build
 # without preserve_order": a `cargo tree` of their normal features).
 elitea-agent-runtime = { path = "../../../libs/rust/agent-runtime" }
+# The id types of the objects that become GUIDs (epic #4459, ADR-0068).
+elitea-object-ids = { path = "../../../libs/rust/object-ids" }
 # `handoff`: the desktop ⇄ cloud handoff (ADR-0034, src/handoff.rs).
 elitea-local-tools = { path = "../../../libs/rust/local-tools", features = ["handoff"] }
 # The workspace store client of the handoff and its REST transport, on

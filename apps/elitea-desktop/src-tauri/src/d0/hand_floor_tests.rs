@@ -36,10 +36,10 @@ pub(super) fn agents() -> Value {
     ])
 }
 
-pub(super) fn resolved_for(application_id: i64, version_id: i64, tools: Value) -> Value {
+pub(super) fn resolved_for(application: i64, version: i64, tools: Value) -> Value {
     json!({
         "schema_version": "elitea.client.resolved-application-version.v1",
-        "project_id": 1, "application_id": application_id, "version_id": version_id,
+        "project_id": 1, "application_id": application, "version_id": version,
         "definition_sha256": "00", "withheld_secrets": [],
         "project_context_withheld": false,
         "version_details": {
