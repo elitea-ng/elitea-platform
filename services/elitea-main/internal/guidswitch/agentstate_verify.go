@@ -10,14 +10,14 @@ import (
 )
 
 // verifyClaimedColumns checks the columns that the agent-state step claims
-// (Converts, the same 31 as the "agentstate" lines of id_columns.json) of each
+// (claimedColumns: 31 columns, none of them a line of id_columns.json) of each
 // table that exists: the project columns must be uuid, tenant_id of a sandbox
 // table must be text. A column that is missing, or has another type (a bigint
 // that the conversion did not look for), fails the unit instead of passing.
 func verifyClaimedColumns(ctx context.Context, tx pgx.Tx, tables []string) error {
 	prefix := "agentstate " + agentStateSchema + "."
 	var wrong []string
-	for _, key := range (agentSessionsStep{}).Converts() {
+	for _, key := range (agentSessionsStep{}).claimedColumns() {
 		rest, ok := strings.CutPrefix(key, prefix)
 		if !ok {
 			continue

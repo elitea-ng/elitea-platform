@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -128,7 +129,7 @@ func TestTheCheckOfAFinishedDatabaseReadsEveryProjectSchema(t *testing.T) {
 	for id := 3; id <= 7; id++ {
 		exec(t, pool, `INSERT INTO centry.project (id, name, owner_id, create_success) VALUES ($1, 'p', 1, true)`, id)
 		exec(t, pool, fmt.Sprintf(`SELECT create_tenant_schema('p_%d')`, id))
-		require.NoError(t, runner.ApplyTenant(ctx, int64(id)))
+		require.NoError(t, runner.ApplyTenantProject(ctx, strconv.FormatInt(int64(id), 10)))
 	}
 	runCore(t, pool, 0)
 	rows, err := pool.Query(ctx, `SELECT nspname FROM pg_namespace WHERE nspname ~ '^p_[0-9a-f]{32}$' ORDER BY 1`)

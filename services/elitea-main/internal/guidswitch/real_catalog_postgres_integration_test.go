@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -34,7 +35,7 @@ func TestCheckReadsTheRealListOnTheRealSchema(t *testing.T) {
 	exec(t, pool, `INSERT INTO centry.project (id, name, owner_id, create_success) VALUES (2, 'two', 1, true)`)
 	exec(t, pool, `SELECT create_tenant_schema('p_2')`)
 	for _, id := range []int64{1, 2} {
-		require.NoError(t, runner.ApplyTenant(ctx, id))
+		require.NoError(t, runner.ApplyTenantProject(ctx, strconv.FormatInt(id, 10)))
 	}
 	before, err := guidswitch.ReadSignature(ctx, pool)
 	require.NoError(t, err)
@@ -72,7 +73,7 @@ func realDatabase(t *testing.T) *pgxpool.Pool {
 	exec(t, pool, `INSERT INTO centry.project (id, name, owner_id, create_success) VALUES (2, 'two', 1, true)`)
 	exec(t, pool, `SELECT create_tenant_schema('p_2')`)
 	for _, id := range []int64{1, 2} {
-		require.NoError(t, runner.ApplyTenant(ctx, id))
+		require.NoError(t, runner.ApplyTenantProject(ctx, strconv.FormatInt(id, 10)))
 	}
 	return pool
 }

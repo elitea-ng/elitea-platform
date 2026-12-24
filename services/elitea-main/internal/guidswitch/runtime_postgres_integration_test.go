@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	osexec "os/exec"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -40,7 +41,7 @@ func runtimeDatabases(t *testing.T) (main, agent *pgxpool.Pool, mainName, agentN
 	exec(t, main, `INSERT INTO centry.project (id, name, owner_id, create_success) VALUES (2, 'two', 1, true)`)
 	exec(t, main, `SELECT create_tenant_schema('p_2')`)
 	for _, id := range []int64{1, 2} {
-		require.NoError(t, runner.ApplyTenant(ctx, id))
+		require.NoError(t, runner.ApplyTenantProject(ctx, strconv.FormatInt(id, 10)))
 	}
 	exec(t, main, realRows)
 	// One run that is open (exec-1, from realRows), one that is paused, one that has ended.
@@ -149,7 +150,9 @@ func TestRuntimeStepsEndRunsAndEmptyWhatCannotBeConverted(t *testing.T) {
 			}
 		}
 	}
-	require.Equal(t, 1+7*3+5*2, claimed)
+	// The agent-state step is not a Converter: its columns are not lines of the
+	// list. Only the signal counters are.
+	require.Equal(t, 1, claimed)
 
 	// A second run changes nothing.
 	require.NoError(t, guidswitch.Run(ctx, pool, platformmigrations.IDColumns, o))
@@ -233,11 +236,15 @@ VALUES ('o2', 'exec-1', 1, 's', 'r', 'i', 1, now() + interval '1 hour', 'l')`)
 	require.Equal(t, "CANCELLED", scalar[string](t, pool, `SELECT desired_state FROM elitea_runtime.execution_jobs WHERE execution_id = 'exec-1'`))
 }
 
-func TestTheAgentStateDatabaseIsNeededWhileSessionsAreOnTheList(t *testing.T) {
+func TestTheAgentStateDatabaseIsNeededWhileProjectsMove(t *testing.T) {
 	needed, err := guidswitch.NeedsAgentState(platformmigrations.IDColumns)
 	require.NoError(t, err)
 	require.True(t, needed)
 	needed, err = guidswitch.NeedsAgentState([]byte(`[]`))
+	require.NoError(t, err)
+	require.False(t, needed)
+	// A list that moves no project has no sessions to clear.
+	needed, err = guidswitch.NeedsAgentState([]byte(`[{"scope":"project","table":"t","column":"c","type":"integer","object":"agent","decision":"moves","on_deleted":"remove-row"}]`))
 	require.NoError(t, err)
 	require.False(t, needed)
 }

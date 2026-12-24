@@ -285,21 +285,20 @@ var sessionTables = []string{
 
 var sessionColumns = []string{"projection_project_id", "resource_project_id", "tenant_id"}
 
-// NeedsAgentState reports that the list holds columns of the sessions of the
-// agent worker, which only the step with the agent-state database can clear.
+// NeedsAgentState reports that the projects move, so the sessions of the agent
+// worker hold numbers that the step with the agent-state database must clear.
 // The command refuses to convert the main database without that database, so
-// the sessions never keep numbers of a project that is now a GUID.
+// the sessions never keep numbers of a project that is now a GUID. The columns
+// of that database are not lines of the list: its history (0020) changes the
+// types of the session tables, and the step converts the sandbox receipts that
+// still hold numbers (agentstate.go).
 func NeedsAgentState(rawList []byte) (bool, error) {
 	list, err := LoadList(rawList)
 	if err != nil {
 		return false, err
 	}
-	claimed := map[string]bool{}
-	for _, key := range (agentSessionsStep{}).Converts() {
-		claimed[key] = true
-	}
 	for _, e := range list {
-		if e.Moves() && claimed[e.Key()] {
+		if e.Moves() && e.Object == KindProject {
 			return true, nil
 		}
 	}
@@ -310,7 +309,11 @@ type agentSessionsStep struct{ pool *pgxpool.Pool }
 
 func (agentSessionsStep) Name() string { return "agent-sessions" }
 
-func (agentSessionsStep) Converts() []string {
+// claimedColumns names the columns of the agent-state database that the step
+// leaves as uuid (project columns) or text (tenant_id). They are not lines of
+// the list, so the step is not a Converter; the check after the change reads
+// them (verifyClaimedColumns).
+func (agentSessionsStep) claimedColumns() []string {
 	var keys []string
 	for _, table := range sessionTables {
 		for _, column := range sessionColumns {

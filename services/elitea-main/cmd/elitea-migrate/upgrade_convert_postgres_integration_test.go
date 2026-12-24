@@ -98,7 +98,7 @@ func (f *convertFixture) seedOldForm() {
 		_, err := pool.Exec(ctx, sql)
 		require.NoError(f.t, err, sql)
 	}
-	require.NoError(f.t, migrate.New(pool, platformmigrations.Files).ApplyTenant(ctx, 2))
+	require.NoError(f.t, migrate.New(pool, platformmigrations.Files).ApplyTenantProject(ctx, "2"))
 	for _, sql := range []string{
 		`INSERT INTO p_1.applications (name, owner_id) VALUES ('a1', 1)`,
 		`INSERT INTO p_2.applications (name, owner_id) VALUES ('b1', 1)`,
