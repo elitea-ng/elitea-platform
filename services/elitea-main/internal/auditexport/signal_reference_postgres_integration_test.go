@@ -18,7 +18,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
@@ -83,13 +82,17 @@ func insertStep(t *testing.T, pool *pgxpool.Pool, run string, seq int, expired b
 		expiredAt, policy = time.Now().UTC(), "step_content:1d"
 	}
 	if _, err := pool.Exec(context.Background(), `
-INSERT INTO elitea_runtime.run_steps (run_id, seq, step_id, generation, project_id, kind, actor, started_at, ended_at,
+INSERT INTO elitea_runtime.run_step_heads (run_id, project_id) VALUES ($1, $2) ON CONFLICT (run_id) DO NOTHING`, run, testProject(3)); err != nil {
+		t.Fatalf("seed a run head: %v", err)
+	}
+	if _, err := pool.Exec(context.Background(), `
+INSERT INTO elitea_runtime.run_steps (run_id, seq, step_id, generation, project_guid, kind, actor, started_at, ended_at,
                                       outputs_digest, outputs_size, outputs_original_size, outputs_media_type, outputs_object_key,
                                       content_expired_at, content_expired_policy, prev_hash, hash)
-VALUES ($1, $2, $3, 1, 3, 'tool_call', 'user:7', clock_timestamp(), clock_timestamp(),
+VALUES ($1, $2, $3, 1, $7, 'tool_call', 'user:7', clock_timestamp(), clock_timestamp(),
         decode(repeat('ab', 32), 'hex'), 4, 4, 'application/json', $4, $5, $6,
         decode(repeat('00', 32), 'hex'), decode(repeat('11', 32), 'hex'))`,
-		run, seq, step, "3/runs/"+run+"/"+step.String()+"/outputs", expiredAt, policy); err != nil {
+		run, seq, step, testProject(3).String()+"/runs/"+run+"/"+step.String()+"/outputs", expiredAt, policy, testProject(3)); err != nil {
 		t.Fatalf("seed a step: %v", err)
 	}
 	awaitExportable(t, pool)

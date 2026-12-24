@@ -29,8 +29,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -42,6 +40,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -52,7 +53,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 const (
@@ -91,11 +91,7 @@ func TestMain(m *testing.M) {
 		cancel()
 		os.Exit(1)
 	}
-	name, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.Spec{
-		Files:   platformmigrations.Files,
-		Seed:    supportSeedSQL,
-		Tenants: []objectids.ProjectID{supportTenant},
-	})
+	name, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.ConvertedSpec())
 	adminPool.Close()
 	cancel()
 	if err != nil {

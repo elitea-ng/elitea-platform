@@ -17,12 +17,11 @@ func TestChatParticipantKindsStampedOnInsertAndServedByEveryRead(t *testing.T) {
 	repo := NewConversationsRepo(pool)
 	ctx := context.Background()
 
-	var conversationID int
-	var conversationUUID string
+	var conversationID, conversationUUID string
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
 VALUES (gen_random_uuid(), 'kinds', 7, 'agent', now() AT TIME ZONE 'UTC')
-RETURNING id, uuid::text`).Scan(&conversationID, &conversationUUID); err != nil {
+RETURNING id::text, id::text`).Scan(&conversationID, &conversationUUID); err != nil {
 		t.Fatal(err)
 	}
 	participant := func(entityName string) int {
@@ -81,7 +80,7 @@ SELECT id, uuid::text FROM grp`, author, conversationID, sentTo, replyTo).Scan(&
 		answerUUID:   {"agent", "human_message", []int{}},
 	}
 
-	list, err := repo.ListMessages(ctx, "1", conversationUUID, wholeTranscript())
+	list, err := repo.ListMessages(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID, wholeTranscript())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +107,7 @@ SELECT id, uuid::text FROM grp`, author, conversationID, sentTo, replyTo).Scan(&
 		}
 	}
 
-	single, err := repo.GetMessageByUUID(ctx, "1", questionUUID)
+	single, err := repo.GetMessageByUUID(ctx, "00000000-0000-0000-0000-000000000001", questionUUID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +115,7 @@ SELECT id, uuid::text FROM grp`, author, conversationID, sentTo, replyTo).Scan(&
 		!slices.Equal(single["addressed_to"].([]int), []int{agent}) {
 		t.Fatalf("GetMessageByUUID = %v", single)
 	}
-	groups, err := repo.ListMessageGroups(ctx, "1", conversationUUID, 10, "asc")
+	groups, err := repo.ListMessageGroups(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID, 10, "asc")
 	if err != nil || len(groups) != 3 {
 		t.Fatalf("ListMessageGroups = %v, %v", groups, err)
 	}
@@ -124,7 +123,7 @@ SELECT id, uuid::text FROM grp`, author, conversationID, sentTo, replyTo).Scan(&
 		t.Fatalf("ListMessageGroups answer = %v", groups[1])
 	}
 
-	participants, err := repo.ListParticipants(ctx, "1", conversationUUID)
+	participants, err := repo.ListParticipants(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID)
 	if err != nil {
 		t.Fatal(err)
 	}

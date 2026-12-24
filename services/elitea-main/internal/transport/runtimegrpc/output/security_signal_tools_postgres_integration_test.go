@@ -17,7 +17,7 @@ import (
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 )
 
-// seedSignalAgentRun adds the agent admission row (application 42, release
+// seedSignalAgentRun adds the agent admission row (the agent signalAgent, release
 // 8) and the run head with its conversation to a seedSignalClaim
 // execution, and returns the conversation.
 func seedSignalAgentRun(t *testing.T, executionID string, exec func(sql string, args ...any) error) string {
@@ -37,10 +37,10 @@ func seedSignalAgentRun(t *testing.T, executionID string, exec func(sql string, 
 		{`INSERT INTO elitea_runtime.agent_execution_jobs (
     execution_id, generation, capability_id, input_bundle_id, request_entry_id,
     client_stream_id, client_message_id, client_execution_generation, sio_event, application_id, release_id
-) VALUES ($1, 1, 'agent.execute.application.v1', $2, 'request', 'stream-'||$1, 'message-'||$1, '1', 'chat_predict', 42, 8)`,
-			[]any{executionID, bundle}},
+) VALUES ($1, 1, 'agent.execute.application.v1', $2, 'request', 'stream-'||$1, 'message-'||$1, '1', 'chat_predict', $3, 8)`,
+			[]any{executionID, bundle, signalAgent}},
 		{`INSERT INTO elitea_runtime.run_step_heads (run_id, project_id, application_id, conversation_uuid)
-VALUES ($1, 7, 42, $2::uuid)`, []any{executionID, conversation}},
+VALUES ($1, $3, $4, $2::uuid)`, []any{executionID, conversation, signalProject, signalAgent}},
 	} {
 		if err := exec(stmt.sql, stmt.args...); err != nil {
 			t.Fatalf("seed the agent run: %v", err)
@@ -130,9 +130,9 @@ SELECT signal_type,
 			t.Fatalf("%s stored twice: equal signals must coalesce", signalType)
 		}
 		got[signalType] = disposition
-		if attribution != "resolved" || target != "42" || release != "8" || conversationID != conversation {
-			t.Fatalf("%s: attribution %q target %q release %q conversation %q, want resolved 42 8 %s",
-				signalType, attribution, target, release, conversationID, conversation)
+		if attribution != "resolved" || target != signalAgent.String() || release != "8" || conversationID != conversation {
+			t.Fatalf("%s: attribution %q target %q release %q conversation %q, want resolved %s 8 %s",
+				signalType, attribution, target, release, conversationID, signalAgent, conversation)
 		}
 	}
 	if err := rows.Err(); err != nil {

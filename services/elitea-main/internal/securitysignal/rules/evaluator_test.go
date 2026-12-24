@@ -273,7 +273,7 @@ func TestMemberFunctions(t *testing.T) {
 	if m, ok := rules.MemberRun(e); !ok || m != "run-1" {
 		t.Fatalf("MemberRun %q %v", m, ok)
 	}
-	if m, ok := rules.MemberProject(e); !ok || m != "7" {
+	if m, ok := rules.MemberProject(e); !ok || m != objectids.ProjectIDFromTestNumber(7).String() {
 		t.Fatalf("MemberProject %q %v", m, ok)
 	}
 	e.ProjectID = objectids.ProjectIDFromTestNumber(0)

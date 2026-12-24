@@ -29,7 +29,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/runevidence"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -74,7 +73,7 @@ func TestClientOriginSignalNeverCarriesStepContent(t *testing.T) {
     section VARCHAR(64) NOT NULL, key VARCHAR(128) NOT NULL, value JSONB NOT NULL,
     updated_at TIMESTAMP NOT NULL DEFAULT now(), updated_by VARCHAR(255), PRIMARY KEY (section, key))`,
 		`INSERT INTO centry.platform_config (section, key, value, updated_at) VALUES ('security_signals', 'content_level_ceiling', '"excerpt"', now() AT TIME ZONE 'UTC')`,
-		`INSERT INTO elitea_runtime.security_signal_project_content (project_id, excerpt_enabled) VALUES (3, true)`,
+		`INSERT INTO elitea_runtime.security_signal_project_content (project_id, excerpt_enabled) VALUES ('` + testProject(3).String() + `', true)`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
 			t.Fatal(err)

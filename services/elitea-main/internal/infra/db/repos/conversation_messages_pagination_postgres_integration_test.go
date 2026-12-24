@@ -50,7 +50,7 @@ func seedOrderedTranscript(t *testing.T, repo *ConversationsRepo, count int) (co
 	if err := repo.pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
 VALUES (gen_random_uuid(), 'ordered transcript', 7, 'agent', now() AT TIME ZONE 'UTC')
-RETURNING id::text, uuid::text`).Scan(&numericID, &conversationUUID); err != nil {
+RETURNING id::text, id::text`).Scan(&numericID, &conversationUUID); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}
 
@@ -63,7 +63,7 @@ WITH participant AS (
     RETURNING id
 ), grp AS (
     INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
-    SELECT gen_random_uuid(), participant.id, $1::int,
+    SELECT gen_random_uuid(), participant.id, $1::uuid,
            TIMESTAMP '2026-01-01 00:00:00' + ($2::int * INTERVAL '1 minute')
     FROM participant
     RETURNING id
@@ -124,7 +124,7 @@ func TestListMessagesWindowsByLimitAndOffset(t *testing.T) {
 	ctx := context.Background()
 	conversationUUID, oldestFirst := seedOrderedTranscript(t, repo, 6)
 
-	ascending, err := repo.ListMessages(ctx, "1", conversationUUID,
+	ascending, err := repo.ListMessages(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID,
 		conversations.MessagesQuery{Limit: 2, Offset: 2, SortBy: "created_at", SortOrder: "asc"})
 	if err != nil {
 		t.Fatalf("list ascending window: %v", err)
@@ -134,7 +134,7 @@ func TestListMessagesWindowsByLimitAndOffset(t *testing.T) {
 			listedContents(ascending.Items), want)
 	}
 
-	descending, err := repo.ListMessages(ctx, "1", conversationUUID,
+	descending, err := repo.ListMessages(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID,
 		conversations.MessagesQuery{Limit: 2, Offset: 2, SortBy: "created_at", SortOrder: "desc"})
 	if err != nil {
 		t.Fatalf("list descending window: %v", err)
@@ -171,7 +171,7 @@ func TestListMessagesOffsetAdvances(t *testing.T) {
 
 	var walked []string
 	for offset := 0; offset < 4; offset++ {
-		resp, err := repo.ListMessages(ctx, "1", conversationUUID,
+		resp, err := repo.ListMessages(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID,
 			conversations.MessagesQuery{Limit: 1, Offset: offset, SortBy: "created_at", SortOrder: "asc"})
 		if err != nil {
 			t.Fatalf("list at offset %d: %v", offset, err)
@@ -194,7 +194,7 @@ func TestListMessagesOffsetBeyondTheEndIsEmpty(t *testing.T) {
 	repo := NewConversationsRepo(pool)
 	conversationUUID, _ := seedOrderedTranscript(t, repo, 3)
 
-	resp, err := repo.ListMessages(context.Background(), "1", conversationUUID,
+	resp, err := repo.ListMessages(context.Background(), "00000000-0000-0000-0000-000000000001", conversationUUID,
 		conversations.MessagesQuery{Limit: 10, Offset: 3, SortBy: "created_at", SortOrder: "asc"})
 	if err != nil {
 		t.Fatalf("list past the end: %v", err)
@@ -223,7 +223,7 @@ func TestListMessagesRejectsAnUnknownSortColumn(t *testing.T) {
 		"(SELECT 1)",
 		"",
 	} {
-		resp, err := repo.ListMessages(ctx, "1", conversationUUID,
+		resp, err := repo.ListMessages(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID,
 			conversations.MessagesQuery{Limit: 10, SortBy: sortBy, SortOrder: "asc"})
 		if err != nil {
 			t.Fatalf("sort_by %q: %v", sortBy, err)
@@ -251,7 +251,7 @@ func TestListMessagesSortsByID(t *testing.T) {
 	repo := NewConversationsRepo(pool)
 	conversationUUID, oldestFirst := seedOrderedTranscript(t, repo, 3)
 
-	resp, err := repo.ListMessages(context.Background(), "1", conversationUUID,
+	resp, err := repo.ListMessages(context.Background(), "00000000-0000-0000-0000-000000000001", conversationUUID,
 		conversations.MessagesQuery{Limit: 10, SortBy: "id", SortOrder: "desc"})
 	if err != nil {
 		t.Fatalf("sort by id: %v", err)
@@ -276,7 +276,7 @@ func seedTimedTranscript(t *testing.T, repo *ConversationsRepo, contents ...stri
 	if err := repo.pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
 VALUES (gen_random_uuid(), 'searchable transcript', 7, 'agent', now() AT TIME ZONE 'UTC')
-RETURNING id::text, uuid::text`).Scan(&numericID, &conversationUUID); err != nil {
+RETURNING id::text, id::text`).Scan(&numericID, &conversationUUID); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}
 
@@ -288,7 +288,7 @@ WITH participant AS (
     RETURNING id
 ), grp AS (
     INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
-    SELECT gen_random_uuid(), participant.id, $1::int,
+    SELECT gen_random_uuid(), participant.id, $1::uuid,
            TIMESTAMP '2026-01-01 00:00:00' + ($2::int * INTERVAL '1 minute')
     FROM participant
     RETURNING id
@@ -317,7 +317,7 @@ func TestListMessagesFiltersByQuery(t *testing.T) {
 	_, conversationUUID := seedTimedTranscript(t, repo,
 		"the cat sat on the mat", "a DOG barked", "cats and dogs")
 
-	resp, err := repo.ListMessages(ctx, "1", conversationUUID, searchTranscript("cat", 50))
+	resp, err := repo.ListMessages(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID, searchTranscript("cat", 50))
 	if err != nil {
 		t.Fatalf("search: %v", err)
 	}
@@ -343,7 +343,7 @@ func TestListMessagesQueryIsCaseInsensitive(t *testing.T) {
 	// and the test passes while measuring nothing.
 	_, conversationUUID := seedTimedTranscript(t, repo, "a DOG barked", "a cat slept")
 
-	resp, err := repo.ListMessages(context.Background(), "1", conversationUUID, searchTranscript("dog", 50))
+	resp, err := repo.ListMessages(context.Background(), "00000000-0000-0000-0000-000000000001", conversationUUID, searchTranscript("dog", 50))
 	if err != nil {
 		t.Fatalf("search: %v", err)
 	}
@@ -360,7 +360,7 @@ func TestListMessagesEmptyQueryIsNoFilter(t *testing.T) {
 	repo := NewConversationsRepo(pool)
 	_, conversationUUID := seedTimedTranscript(t, repo, "one", "two", "three")
 
-	resp, err := repo.ListMessages(context.Background(), "1", conversationUUID, searchTranscript("", 50))
+	resp, err := repo.ListMessages(context.Background(), "00000000-0000-0000-0000-000000000001", conversationUUID, searchTranscript("", 50))
 	if err != nil {
 		t.Fatalf("search: %v", err)
 	}
@@ -388,7 +388,7 @@ func TestListMessagesQueryTreatsWildcardsLiterally(t *testing.T) {
 		{"a_b", []string{"a_b"}},
 		{`back\slash`, []string{`back\slash`}},
 	} {
-		resp, err := repo.ListMessages(ctx, "1", conversationUUID, searchTranscript(tc.term, 50))
+		resp, err := repo.ListMessages(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID, searchTranscript(tc.term, 50))
 		if err != nil {
 			t.Fatalf("search %q: %v", tc.term, err)
 		}
@@ -418,7 +418,7 @@ INSERT INTO p_00000000000000000000000000000001.chat_messages_text (id, content) 
 		t.Fatalf("seed second matching item: %v", err)
 	}
 
-	resp, err := repo.ListMessages(ctx, "1", conversationUUID, searchTranscript("needle", 50))
+	resp, err := repo.ListMessages(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID, searchTranscript("needle", 50))
 	if err != nil {
 		t.Fatalf("search: %v", err)
 	}
@@ -439,7 +439,7 @@ func TestListMessagesQueryComposesWithLimitAndOffset(t *testing.T) {
 
 	window := searchTranscript("match", 2)
 	window.Offset = 1
-	resp, err := repo.ListMessages(ctx, "1", conversationUUID, window)
+	resp, err := repo.ListMessages(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID, window)
 	if err != nil {
 		t.Fatalf("search: %v", err)
 	}
@@ -459,7 +459,7 @@ func TestListMessagesQueryIsBoundNotInterpolated(t *testing.T) {
 	ctx := context.Background()
 	_, conversationUUID := seedTimedTranscript(t, repo, "harmless")
 
-	if _, err := repo.ListMessages(ctx, "1", conversationUUID,
+	if _, err := repo.ListMessages(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID,
 		searchTranscript("' OR 1=1; DROP TABLE p_00000000000000000000000000000001.chat_message_group; --", 50)); err != nil {
 		t.Fatalf("a hostile search term errored instead of simply not matching: %v", err)
 	}
@@ -495,7 +495,7 @@ INSERT INTO p_00000000000000000000000000000001.chat_messages_text (id, content) 
 			if err != nil {
 				t.Fatal(err)
 			}
-			response, err := repo.ListMessages(ctx, "1", id, wholeTranscript())
+			response, err := repo.ListMessages(ctx, "00000000-0000-0000-0000-000000000001", id, wholeTranscript())
 			if err != nil {
 				t.Fatal(err)
 			}

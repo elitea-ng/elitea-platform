@@ -60,7 +60,7 @@ func seedExportTranscript(t *testing.T, pool *pgxpool.Pool, name string, count i
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
 VALUES (gen_random_uuid(), $1, 7, 'agent', now() AT TIME ZONE 'UTC')
-RETURNING id::text, uuid::text`, name).Scan(&numericID, &conversationUUID); err != nil {
+RETURNING id::text, id::text`, name).Scan(&numericID, &conversationUUID); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}
 
@@ -77,7 +77,7 @@ WITH participant AS (
     RETURNING id
 ), mapping AS (
     INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
-    SELECT $1::int, participant.id, now() AT TIME ZONE 'UTC' FROM participant
+    SELECT $1::uuid, participant.id, now() AT TIME ZONE 'UTC' FROM participant
     RETURNING participant_id
 )
 SELECT participant_id FROM mapping`, numericID).Scan(&participantID); err != nil {

@@ -36,16 +36,17 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/grpcauth"
 	report "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc/securitysignal"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 const (
 	databaseURLEnv  = "ELITEA_TEST_DATABASE_URL"
-	bootstrapSchema = "../../../infra/db/migrations/001_initial.sql"
 	reporter        = "elitea-subapp-callback"
 	reportedProject = 61 // the number of the reported project, as GUID text below
 	reportedUser    = 6101
 )
+
+// the reported project is a version 4 GUID: the signal ledger refuses a project GUID of another version
+var reportedProjectID = objectids.V4FromTestNumber[objectids.ProjectID](reportedProject)
 
 var (
 	template string
@@ -57,11 +58,6 @@ func TestMain(m *testing.M) {
 	if databaseURL == "" {
 		os.Exit(m.Run())
 	}
-	bootstrap, err := os.ReadFile(bootstrapSchema)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "read bootstrap schema: %v\n", err)
-		os.Exit(1)
-	}
 	ctx, cancel := dbtest.BuildContext(context.Background())
 	adminPool, err := pgxpool.New(ctx, databaseURL)
 	if err != nil {
@@ -69,7 +65,7 @@ func TestMain(m *testing.M) {
 		cancel()
 		os.Exit(1)
 	}
-	name, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.Spec{Files: platformmigrations.Files, Seed: string(bootstrap)})
+	name, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.ConvertedSpec())
 	adminPool.Close()
 	cancel()
 	if err != nil {
@@ -119,7 +115,7 @@ func newPool(t *testing.T) *pgxpool.Pool {
 		_, _ = dropPool.Exec(dropCtx, "DROP DATABASE IF EXISTS "+pgx.Identifier{databaseName}.Sanitize()+" WITH (FORCE)")
 	})
 	for _, q := range []string{
-		`INSERT INTO centry.project (id, name, owner_id) VALUES ('` + objectids.ProjectIDFromTestNumber(reportedProject).String() + `', 'reported', 1) ON CONFLICT DO NOTHING`,
+		`INSERT INTO centry.project (id, name, owner_id) VALUES ('` + reportedProjectID.String() + `', 'reported', 1) ON CONFLICT DO NOTHING`,
 		`INSERT INTO auth_core__user (id, email) VALUES (` + strconv.Itoa(reportedUser) + `, NULL) ON CONFLICT DO NOTHING`,
 	} {
 		if _, err := pool.Exec(ctx, q); err != nil {
@@ -172,7 +168,7 @@ func asReporter() context.Context {
 func authnFailed() *securityv1.ReportedSignalV1 {
 	return &securityv1.ReportedSignalV1{
 		EventId: uuid.NewString(), Type: "access.authn_failed", Disposition: "rejected",
-		OccurredAtUnixMs: time.Now().Add(-time.Second).UnixMilli(), ProjectId: objectids.ProjectIDFromTestNumber(reportedProject).String(), ActorUserId: reportedUser,
+		OccurredAtUnixMs: time.Now().Add(-time.Second).UnixMilli(), ProjectId: reportedProjectID.String(), ActorUserId: reportedUser,
 		Labels: []string{"reason:peer_not_allowed"}, ClientKey: "203.0.113.9",
 	}
 }
@@ -235,7 +231,7 @@ func TestAReportedSignalReachesTheLedgerOnce(t *testing.T) {
 	if err := json.Unmarshal(canonical, &c); err != nil {
 		t.Fatal(err)
 	}
-	if c.ProjectGUID != objectids.ProjectIDFromTestNumber(reportedProject).String() || c.Actor.ID == "" || c.Actor.ID == strconv.Itoa(reportedUser) {
+	if c.ProjectGUID != reportedProjectID.String() || c.Actor.ID == "" || c.Actor.ID == strconv.Itoa(reportedUser) {
 		t.Fatalf("stored project %s actor %+v", c.ProjectGUID, c.Actor)
 	}
 	if clientKey == nil || *clientKey != "203.0.113.9" {
@@ -311,13 +307,14 @@ func TestNonAccessTypeStoresNoClientKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	var clientKey *string
-	var project int64
+	var project *string
 	if err := pool.QueryRow(context.Background(),
-		`SELECT client_key, project_id FROM elitea_runtime.security_signals WHERE event_id = $1::uuid`, host.EventId).
+		`SELECT client_key, project_guid::text FROM elitea_runtime.security_signals WHERE event_id = $1::uuid`, host.EventId).
 		Scan(&clientKey, &project); err != nil {
 		t.Fatal(err)
 	}
-	if clientKey != nil || project != 0 {
-		t.Fatalf("stored client key %v project %d", clientKey, project)
+	// no project: NULL or the nil GUID, both mean no object
+	if clientKey != nil || (project != nil && *project != objectids.ProjectID{}.String()) {
+		t.Fatalf("stored client key %v project %v", clientKey, project)
 	}
 }

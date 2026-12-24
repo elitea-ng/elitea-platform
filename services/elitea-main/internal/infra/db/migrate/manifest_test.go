@@ -2016,7 +2016,10 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// signal ledger and the step records of a run: GUID columns, a partition
 	// that may be a GUID, what an old partition is closed to (issue 4480). No
 	// permission.
-	require.EqualValues(t, 433, Head(shared))
+	//
+	// 434: shared/0434_notification_held_guid.sql, centry.notification_held for
+	// a project that is a GUID (ADR-0068). No table, no permission.
+	require.EqualValues(t, 434, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

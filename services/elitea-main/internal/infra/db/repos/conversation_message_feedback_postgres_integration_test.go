@@ -46,7 +46,7 @@ func TestSetMessageFeedback_PersistsAndReadsBack(t *testing.T) {
 	_, _, groupUUIDs := seedConversationWithParticipant(t, repo, "question", "answer")
 	messageUUID := groupUUIDs[1]
 
-	summary, err := repo.SetMessageFeedback(ctx, "1", messageUUID, feedbackUserA, 1, "very helpful")
+	summary, err := repo.SetMessageFeedback(ctx, "00000000-0000-0000-0000-000000000001", messageUUID, feedbackUserA, 1, "very helpful")
 	if err != nil {
 		t.Fatalf("set feedback: %v", err)
 	}
@@ -59,7 +59,7 @@ func TestSetMessageFeedback_PersistsAndReadsBack(t *testing.T) {
 
 	// A SEPARATE read answers the same thing — proving the row is really
 	// stored, not just echoed back from the write's own response.
-	readBack, err := repo.GetMessageFeedback(ctx, "1", messageUUID, feedbackUserA)
+	readBack, err := repo.GetMessageFeedback(ctx, "00000000-0000-0000-0000-000000000001", messageUUID, feedbackUserA)
 	if err != nil {
 		t.Fatalf("get feedback: %v", err)
 	}
@@ -82,11 +82,11 @@ func TestSetMessageFeedback_SecondVoteFromSameUserUpsertsNotDuplicates(t *testin
 	_, _, groupUUIDs := seedConversationWithParticipant(t, repo, "question")
 	messageUUID := groupUUIDs[0]
 
-	if _, err := repo.SetMessageFeedback(ctx, "1", messageUUID, feedbackUserA, 1, "first take"); err != nil {
+	if _, err := repo.SetMessageFeedback(ctx, "00000000-0000-0000-0000-000000000001", messageUUID, feedbackUserA, 1, "first take"); err != nil {
 		t.Fatalf("first vote: %v", err)
 	}
 	// Changed their mind: like -> dislike, with a different comment.
-	summary, err := repo.SetMessageFeedback(ctx, "1", messageUUID, feedbackUserA, -1, "actually no")
+	summary, err := repo.SetMessageFeedback(ctx, "00000000-0000-0000-0000-000000000001", messageUUID, feedbackUserA, -1, "actually no")
 	if err != nil {
 		t.Fatalf("second vote: %v", err)
 	}
@@ -111,14 +111,14 @@ func TestSetMessageFeedback_TwoUsersAggregateIndependently(t *testing.T) {
 	_, _, groupUUIDs := seedConversationWithParticipant(t, repo, "question")
 	messageUUID := groupUUIDs[0]
 
-	if _, err := repo.SetMessageFeedback(ctx, "1", messageUUID, feedbackUserA, 1, ""); err != nil {
+	if _, err := repo.SetMessageFeedback(ctx, "00000000-0000-0000-0000-000000000001", messageUUID, feedbackUserA, 1, ""); err != nil {
 		t.Fatalf("user A vote: %v", err)
 	}
-	if _, err := repo.SetMessageFeedback(ctx, "1", messageUUID, feedbackUserB, -1, ""); err != nil {
+	if _, err := repo.SetMessageFeedback(ctx, "00000000-0000-0000-0000-000000000001", messageUUID, feedbackUserB, -1, ""); err != nil {
 		t.Fatalf("user B vote: %v", err)
 	}
 
-	summary, err := repo.GetMessageFeedback(ctx, "1", messageUUID, feedbackUserA)
+	summary, err := repo.GetMessageFeedback(ctx, "00000000-0000-0000-0000-000000000001", messageUUID, feedbackUserA)
 	if err != nil {
 		t.Fatalf("get feedback as user A: %v", err)
 	}
@@ -129,7 +129,7 @@ func TestSetMessageFeedback_TwoUsersAggregateIndependently(t *testing.T) {
 		t.Errorf("user A's mine is %+v, want rating=1 (their own vote, not user B's)", summary.Mine)
 	}
 
-	asUserB, err := repo.GetMessageFeedback(ctx, "1", messageUUID, feedbackUserB)
+	asUserB, err := repo.GetMessageFeedback(ctx, "00000000-0000-0000-0000-000000000001", messageUUID, feedbackUserB)
 	if err != nil {
 		t.Fatalf("get feedback as user B: %v", err)
 	}
@@ -150,14 +150,14 @@ func TestDeleteMessageFeedback_RetractsOnlyCallersOwn(t *testing.T) {
 	_, _, groupUUIDs := seedConversationWithParticipant(t, repo, "question")
 	messageUUID := groupUUIDs[0]
 
-	if _, err := repo.SetMessageFeedback(ctx, "1", messageUUID, feedbackUserA, 1, ""); err != nil {
+	if _, err := repo.SetMessageFeedback(ctx, "00000000-0000-0000-0000-000000000001", messageUUID, feedbackUserA, 1, ""); err != nil {
 		t.Fatalf("user A vote: %v", err)
 	}
-	if _, err := repo.SetMessageFeedback(ctx, "1", messageUUID, feedbackUserB, 1, ""); err != nil {
+	if _, err := repo.SetMessageFeedback(ctx, "00000000-0000-0000-0000-000000000001", messageUUID, feedbackUserB, 1, ""); err != nil {
 		t.Fatalf("user B vote: %v", err)
 	}
 
-	summary, err := repo.DeleteMessageFeedback(ctx, "1", messageUUID, feedbackUserA)
+	summary, err := repo.DeleteMessageFeedback(ctx, "00000000-0000-0000-0000-000000000001", messageUUID, feedbackUserA)
 	if err != nil {
 		t.Fatalf("delete user A's feedback: %v", err)
 	}
@@ -170,7 +170,7 @@ func TestDeleteMessageFeedback_RetractsOnlyCallersOwn(t *testing.T) {
 
 	// Retracting again is a no-op, not an error — DELETE's usual idempotent
 	// shape.
-	if _, err := repo.DeleteMessageFeedback(ctx, "1", messageUUID, feedbackUserA); err != nil {
+	if _, err := repo.DeleteMessageFeedback(ctx, "00000000-0000-0000-0000-000000000001", messageUUID, feedbackUserA); err != nil {
 		t.Fatalf("retracting a second time: %v", err)
 	}
 	if countFeedbackRows(t, repo, messageUUID) != 1 {
@@ -187,10 +187,10 @@ func TestMessageFeedback_UnknownMessageIsNotFound(t *testing.T) {
 	seedConversationWithParticipant(t, repo, "question") // some other message exists
 	unknown := "e0ac9d1e-06e4-4d3f-9e39-1f3a1c7f6d55"
 
-	if _, err := repo.GetMessageFeedback(ctx, "1", unknown, feedbackUserA); err == nil {
+	if _, err := repo.GetMessageFeedback(ctx, "00000000-0000-0000-0000-000000000001", unknown, feedbackUserA); err == nil {
 		t.Error("GetMessageFeedback on an unknown message succeeded, want an error")
 	}
-	if _, err := repo.SetMessageFeedback(ctx, "1", unknown, feedbackUserA, 1, ""); err == nil {
+	if _, err := repo.SetMessageFeedback(ctx, "00000000-0000-0000-0000-000000000001", unknown, feedbackUserA, 1, ""); err == nil {
 		t.Error("SetMessageFeedback on an unknown message succeeded, want an error")
 	}
 	// Deleting is idempotent even for an unknown MESSAGE — but this is an
@@ -227,10 +227,10 @@ func TestConversationExport_CarriesMessageFeedback(t *testing.T) {
 	conversationNumericID, _, groupUUIDs := seedConversationWithParticipant(t, repo, "question", "answer")
 	ratedMessage := groupUUIDs[1]
 
-	if _, err := repo.SetMessageFeedback(ctx, "1", ratedMessage, feedbackUserA, 1, "great answer"); err != nil {
+	if _, err := repo.SetMessageFeedback(ctx, "00000000-0000-0000-0000-000000000001", ratedMessage, feedbackUserA, 1, "great answer"); err != nil {
 		t.Fatalf("seed feedback: %v", err)
 	}
-	if _, err := repo.SetMessageFeedback(ctx, "1", ratedMessage, feedbackUserB, -1, ""); err != nil {
+	if _, err := repo.SetMessageFeedback(ctx, "00000000-0000-0000-0000-000000000001", ratedMessage, feedbackUserB, -1, ""); err != nil {
 		t.Fatalf("seed second feedback: %v", err)
 	}
 

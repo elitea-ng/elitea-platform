@@ -73,7 +73,7 @@ func (f evalRunFixture) startHumanRun(t *testing.T, router http.Handler, dimensi
 	}
 	ctx := context.Background()
 	for _, caseID := range f.caseIDs {
-		if err := f.repo.SaveResult(ctx, "1", evaluation.RunResult{
+		if err := f.repo.SaveResult(ctx, "00000000-0000-0000-0000-000000000001", evaluation.RunResult{
 			RunID: run.ID, DatasetCaseID: caseID, DimensionID: dimensionID,
 			Status:   evaluation.ResultStatusPendingHuman,
 			Evidence: map[string]any{"output": "an answer"},
@@ -81,10 +81,10 @@ func (f evalRunFixture) startHumanRun(t *testing.T, router http.Handler, dimensi
 			t.Fatalf("save pending result: %v", err)
 		}
 	}
-	if _, err := f.repo.ClaimRun(ctx, "1", run.ID); err != nil {
+	if _, err := f.repo.ClaimRun(ctx, "00000000-0000-0000-0000-000000000001", run.ID); err != nil {
 		t.Fatalf("claim: %v", err)
 	}
-	if err := f.repo.FinishRun(ctx, "1", run.ID, evaluation.RunStatusFinished, nil, ""); err != nil {
+	if err := f.repo.FinishRun(ctx, "00000000-0000-0000-0000-000000000001", run.ID, evaluation.RunStatusFinished, nil, ""); err != nil {
 		t.Fatalf("finish: %v", err)
 	}
 	return run
@@ -167,7 +167,7 @@ func TestEvalHumanScoreRefusesAResultTheJudgeScoredAndAMissingOne(t *testing.T) 
 
 	// Replace case 0's pending result with a judge-scored one.
 	native, normalized := 5.0, 100.0
-	if err := fixture.repo.SaveResult(context.Background(), "1", evaluation.RunResult{
+	if err := fixture.repo.SaveResult(context.Background(), "00000000-0000-0000-0000-000000000001", evaluation.RunResult{
 		RunID: run.ID, DatasetCaseID: fixture.caseIDs[0], DimensionID: dimensionID,
 		Status: evaluation.ResultStatusOK, NativeScore: &native, NormalizedScore: &normalized,
 	}); err != nil {
@@ -237,7 +237,7 @@ func TestEvalSuiteRoundTripAndStartFreezesItsLimits(t *testing.T) {
 	}
 
 	// The limit marker is read back on the run.
-	if err := fixture.repo.MarkLimitReached(context.Background(), "1", run.ID, evaluation.LimitReachedCost); err != nil {
+	if err := fixture.repo.MarkLimitReached(context.Background(), "00000000-0000-0000-0000-000000000001", run.ID, evaluation.LimitReachedCost); err != nil {
 		t.Fatal(err)
 	}
 	if got := fixture.readRun(t, run.ID); got.LimitReached != evaluation.LimitReachedCost {
@@ -280,27 +280,27 @@ func TestEvaluationUsageReadsRunAndCaseSpendFromTheRequestLog(t *testing.T) {
 	plantRunCall(t, pool, 1, 7, "eval:1:case:21", now, "gpt-4o", 200, 1000, 500)
 	plantRunCall(t, pool, 1, 7, "eval:11:case:2", now, "gpt-4o", 200, 9999, 9999)
 
-	run, err := repo.EvaluationUsage(ctx, "1", "1", "")
+	run, err := repo.EvaluationUsage(ctx, "00000000-0000-0000-0000-000000000001", "1", "")
 	require.NoError(t, err)
 	require.EqualValues(t, 100+50+1000+500, run.Tokens, "the agent's calls of the whole run: not the judge, not run 11")
 	require.Greater(t, run.CostUSD, 0.0)
 	require.False(t, run.CostUnknown, "every call is priced")
 
-	one, err := repo.EvaluationUsage(ctx, "1", "1", "2")
+	one, err := repo.EvaluationUsage(ctx, "00000000-0000-0000-0000-000000000001", "1", "2")
 	require.NoError(t, err)
 	require.EqualValues(t, 100+50, one.Tokens, "case 2 is the agent turn only, not its judge and not case 21")
 
 	plantRunCall(t, pool, 1, 7, "eval:1:case:5", now, "unpriced-model", 200, 10, 5)
-	unpriced, err := repo.EvaluationUsage(ctx, "1", "1", "5")
+	unpriced, err := repo.EvaluationUsage(ctx, "00000000-0000-0000-0000-000000000001", "1", "5")
 	require.NoError(t, err)
 	require.EqualValues(t, 15, unpriced.Tokens)
 	require.True(t, unpriced.CostUnknown, "a call the catalogue does not price makes the cost unknown, not zero")
 	require.Zero(t, unpriced.CostUSD)
-	whole, err := repo.EvaluationUsage(ctx, "1", "1", "")
+	whole, err := repo.EvaluationUsage(ctx, "00000000-0000-0000-0000-000000000001", "1", "")
 	require.NoError(t, err)
 	require.True(t, whole.CostUnknown, "one unpriced call makes the run's cost a lower bound")
 
-	none, err := repo.EvaluationUsage(ctx, "1", "1", "3")
+	none, err := repo.EvaluationUsage(ctx, "00000000-0000-0000-0000-000000000001", "1", "3")
 	require.NoError(t, err)
 	require.EqualValues(t, 0, none.Tokens)
 }
@@ -318,13 +318,13 @@ func TestEvalSaveResultNeverMovesAHumanScoreBackToPending(t *testing.T) {
 		scoreBody(fixture.caseIDs[0], dimensionID, 4, "")); response.Code != http.StatusCreated {
 		t.Fatalf("score: %d %s", response.Code, response.Body.String())
 	}
-	if err := fixture.repo.SaveResult(ctx, "1", evaluation.RunResult{
+	if err := fixture.repo.SaveResult(ctx, "00000000-0000-0000-0000-000000000001", evaluation.RunResult{
 		RunID: run.ID, DatasetCaseID: fixture.caseIDs[0], DimensionID: dimensionID,
 		Status: evaluation.ResultStatusPendingHuman,
 	}); err != nil {
 		t.Fatalf("save: %v", err)
 	}
-	results, _, err := fixture.repo.ListResults(ctx, "1", run.ID, evaluation.ResultPage{Limit: 10})
+	results, _, err := fixture.repo.ListResults(ctx, "00000000-0000-0000-0000-000000000001", run.ID, evaluation.ResultPage{Limit: 10})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -350,13 +350,13 @@ func TestEvalFinishRunRecomputesTheHeadlineFromStoredResults(t *testing.T) {
 	}
 	ctx := context.Background()
 	for _, caseID := range fixture.caseIDs {
-		if err := fixture.repo.SaveResult(ctx, "1", evaluation.RunResult{
+		if err := fixture.repo.SaveResult(ctx, "00000000-0000-0000-0000-000000000001", evaluation.RunResult{
 			RunID: run.ID, DatasetCaseID: caseID, DimensionID: dimensionID, Status: evaluation.ResultStatusPendingHuman,
 		}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := fixture.repo.ClaimRun(ctx, "1", run.ID); err != nil {
+	if _, err := fixture.repo.ClaimRun(ctx, "00000000-0000-0000-0000-000000000001", run.ID); err != nil {
 		t.Fatal(err)
 	}
 	// A reviewer scores while the run is still running; the run's own headline
@@ -366,7 +366,7 @@ func TestEvalFinishRunRecomputesTheHeadlineFromStoredResults(t *testing.T) {
 		t.Fatalf("score: %d %s", response.Code, response.Body.String())
 	}
 	stale := 10.0
-	if err := fixture.repo.FinishRun(ctx, "1", run.ID, evaluation.RunStatusFinished, &stale, ""); err != nil {
+	if err := fixture.repo.FinishRun(ctx, "00000000-0000-0000-0000-000000000001", run.ID, evaluation.RunStatusFinished, &stale, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := fixture.readRun(t, run.ID); got.HeadlineScore == nil || *got.HeadlineScore != 100 {

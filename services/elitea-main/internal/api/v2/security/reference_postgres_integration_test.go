@@ -12,10 +12,8 @@ package security_test
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strconv"
 	"testing"
 	"time"
@@ -27,65 +25,16 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/security"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signaltest"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	migrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 // newCorpusPool is an isolated database with the bootstrap schema and every
 // shared migration applied.
 func newCorpusPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL service-integration test", environment)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
-	defer cancel()
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", environment, err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open PostgreSQL admin pool: %v", err)
-	}
-	databaseName := fmt.Sprintf("elitea_signal_reference_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quoted := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quoted); err != nil {
-		adminPool.Close()
-		t.Fatalf("create isolated integration database: %v", err)
-	}
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		_, _ = adminPool.Exec(context.Background(), "DROP DATABASE "+quoted+" WITH (FORCE)")
-		adminPool.Close()
-		t.Fatalf("open isolated integration database: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quoted+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated integration database: %v", err)
-		}
-		adminPool.Close()
-	})
-	if err := db.RunMigrations(ctx, pool); err != nil {
-		t.Fatalf("apply the bootstrap schema: %v", err)
-	}
-	if err := migrate.New(pool, migrations.Files).ApplyShared(ctx); err != nil {
-		t.Fatalf("apply shared migrations: %v", err)
-	}
-	return pool
+	return dbtest.New(t).Pool
 }
 
 // The refusals fall in the minute window [09:00, 09:01).
@@ -191,7 +140,7 @@ SELECT s.event_id::text FROM elitea_runtime.security_signal_windows w
 
 	for _, path := range []string{
 		"/admin/security_signals/references/" + fiftieth,
-		"/elitea_core/security_signals/prompt_lib/7/references/" + fiftieth,
+		"/elitea_core/security_signals/prompt_lib/00000000-0000-0000-0000-000000000007/references/" + fiftieth,
 	} {
 		rec := serve(t, r, path)
 		if rec.Code != http.StatusOK {
@@ -213,8 +162,8 @@ SELECT s.event_id::text FROM elitea_runtime.security_signal_windows w
 	}
 
 	// Another project's view, and an unknown reference: the same 404 body.
-	otherProject := serve(t, r, "/elitea_core/security_signals/prompt_lib/8/references/"+fiftieth)
-	unknown := serve(t, r, "/elitea_core/security_signals/prompt_lib/7/references/"+securitysignal.NewReference())
+	otherProject := serve(t, r, "/elitea_core/security_signals/prompt_lib/00000000-0000-0000-0000-000000000008/references/"+fiftieth)
+	unknown := serve(t, r, "/elitea_core/security_signals/prompt_lib/00000000-0000-0000-0000-000000000007/references/"+securitysignal.NewReference())
 	unknownCentral := serve(t, r, "/admin/security_signals/references/"+securitysignal.NewReference())
 	for name, rec := range map[string]*httptest.ResponseRecorder{"other project": otherProject, "unknown": unknown, "unknown central": unknownCentral} {
 		if rec.Code != http.StatusNotFound {

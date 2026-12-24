@@ -36,7 +36,7 @@ func seedTranscript(t *testing.T, repo *ConversationsRepo) (numericID, conversat
 	if err := repo.pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
 VALUES (gen_random_uuid(), 'transcript', 7, 'agent', now() AT TIME ZONE 'UTC')
-RETURNING id::text, uuid::text`).Scan(&numericID, &conversationUUID); err != nil {
+RETURNING id::text, id::text`).Scan(&numericID, &conversationUUID); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}
 
@@ -48,7 +48,7 @@ WITH participant AS (
     RETURNING id
 ), grp AS (
     INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
-    SELECT gen_random_uuid(), participant.id, $2::int, now() AT TIME ZONE 'UTC' FROM participant
+    SELECT gen_random_uuid(), participant.id, $2::uuid, now() AT TIME ZONE 'UTC' FROM participant
     RETURNING id
 ), item AS (
     INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
@@ -72,7 +72,7 @@ func TestListMessagesFindsTheTranscriptByConversationUUID(t *testing.T) {
 	repo := NewConversationsRepo(pool)
 	_, conversationUUID := seedTranscript(t, repo)
 
-	resp, err := repo.ListMessages(context.Background(), "1", conversationUUID, wholeTranscript())
+	resp, err := repo.ListMessages(context.Background(), "00000000-0000-0000-0000-000000000001", conversationUUID, wholeTranscript())
 	if err != nil {
 		t.Fatalf("list messages by UUID: %v", err)
 	}
@@ -99,7 +99,7 @@ func TestListMessagesFindsTheTranscriptByNumericID(t *testing.T) {
 	repo := NewConversationsRepo(pool)
 	numericID, _ := seedTranscript(t, repo)
 
-	resp, err := repo.ListMessages(context.Background(), "1", numericID, wholeTranscript())
+	resp, err := repo.ListMessages(context.Background(), "00000000-0000-0000-0000-000000000001", numericID, wholeTranscript())
 	if err != nil {
 		t.Fatalf("list messages by numeric id: %v", err)
 	}
@@ -121,7 +121,7 @@ func TestListMessagesRejectsAnUnknownConversation(t *testing.T) {
 		"e0ac9d1e-06e4-4d3f-9e39-1f3a1c7f6d55",
 		"not-an-identifier",
 	} {
-		if _, err := repo.ListMessages(context.Background(), "1", identifier, wholeTranscript()); err == nil {
+		if _, err := repo.ListMessages(context.Background(), "00000000-0000-0000-0000-000000000001", identifier, wholeTranscript()); err == nil {
 			t.Errorf("listing messages for %q succeeded, want an error", identifier)
 		}
 	}
@@ -138,11 +138,11 @@ func TestDeleteMessagesClearsTheTranscriptByConversationUUID(t *testing.T) {
 	ctx := context.Background()
 	_, conversationUUID := seedTranscript(t, repo)
 
-	if err := repo.DeleteMessages(ctx, "1", conversationUUID); err != nil {
+	if err := repo.DeleteMessages(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID); err != nil {
 		t.Fatalf("delete messages by conversation UUID: %v", err)
 	}
 
-	resp, err := repo.ListMessages(ctx, "1", conversationUUID, wholeTranscript())
+	resp, err := repo.ListMessages(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID, wholeTranscript())
 	if err != nil {
 		t.Fatalf("list messages after delete: %v", err)
 	}
@@ -170,7 +170,7 @@ func TestConversationReadsAcceptTheConversationUUID(t *testing.T) {
 	ctx := context.Background()
 	_, conversationUUID := seedTranscript(t, repo)
 
-	groups, err := repo.ListMessageGroups(ctx, "1", conversationUUID, 50, "asc")
+	groups, err := repo.ListMessageGroups(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID, 50, "asc")
 	if err != nil {
 		t.Fatalf("list message groups by UUID: %v", err)
 	}
@@ -183,7 +183,7 @@ func TestConversationReadsAcceptTheConversationUUID(t *testing.T) {
 	// while `message_groups_in_context` now means what its name says — how
 	// many groups the runtime kept in the assembled context — and is reported
 	// as unavailable until that runtime records it.
-	state, err := repo.GetContextState(ctx, "1", conversationUUID)
+	state, err := repo.GetContextState(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID)
 	if err != nil {
 		t.Fatalf("context state by UUID: %v", err)
 	}
@@ -215,7 +215,7 @@ func TestListMessagesServesTheUpdateTimeOfARewrittenGroup(t *testing.T) {
 	ctx := context.Background()
 	numericID, _ := seedTranscript(t, repo)
 
-	before, err := repo.ListMessages(ctx, "1", numericID, wholeTranscript())
+	before, err := repo.ListMessages(ctx, "00000000-0000-0000-0000-000000000001", numericID, wholeTranscript())
 	if err != nil {
 		t.Fatalf("list messages: %v", err)
 	}
@@ -229,14 +229,14 @@ func TestListMessagesServesTheUpdateTimeOfARewrittenGroup(t *testing.T) {
 	if _, err := repo.pool.Exec(ctx, `
 UPDATE p_00000000000000000000000000000001.chat_message_group
 SET updated_at = clock_timestamp() AT TIME ZONE 'UTC'
-WHERE conversation_id = $1::int
+WHERE conversation_id = $1::uuid
   AND author_participant_id IN (
       SELECT id FROM p_00000000000000000000000000000001.chat_participants WHERE entity_name <> 'user'
   )`, numericID); err != nil {
 		t.Fatalf("stamp the rewritten group: %v", err)
 	}
 
-	after, err := repo.ListMessages(ctx, "1", numericID, wholeTranscript())
+	after, err := repo.ListMessages(ctx, "00000000-0000-0000-0000-000000000001", numericID, wholeTranscript())
 	if err != nil {
 		t.Fatalf("list messages after the rewrite: %v", err)
 	}
@@ -272,7 +272,7 @@ func TestListMessagesNamesTheExecutionOfATurnInFlight(t *testing.T) {
 	ctx := context.Background()
 	numericID, _ := seedTranscript(t, repo)
 
-	settled, err := repo.ListMessages(ctx, "1", numericID, wholeTranscript())
+	settled, err := repo.ListMessages(ctx, "00000000-0000-0000-0000-000000000001", numericID, wholeTranscript())
 	if err != nil {
 		t.Fatalf("list messages: %v", err)
 	}
@@ -285,14 +285,14 @@ func TestListMessagesNamesTheExecutionOfATurnInFlight(t *testing.T) {
 	if _, err := repo.pool.Exec(ctx, `
 UPDATE p_00000000000000000000000000000001.chat_message_group
 SET is_streaming = TRUE, task_id = 'a1b2c3d4e5f60718'
-WHERE conversation_id = $1::int
+WHERE conversation_id = $1::uuid
   AND author_participant_id IN (
       SELECT id FROM p_00000000000000000000000000000001.chat_participants WHERE entity_name <> 'user'
   )`, numericID); err != nil {
 		t.Fatalf("mark the answer in flight: %v", err)
 	}
 
-	inFlight, err := repo.ListMessages(ctx, "1", numericID, wholeTranscript())
+	inFlight, err := repo.ListMessages(ctx, "00000000-0000-0000-0000-000000000001", numericID, wholeTranscript())
 	if err != nil {
 		t.Fatalf("list messages in flight: %v", err)
 	}
@@ -316,10 +316,10 @@ WHERE conversation_id = $1::int
 	// A row whose stream ended keeps its task_id column; the route omits it,
 	// so the client never reattaches to a finished execution.
 	if _, err := repo.pool.Exec(ctx,
-		`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE conversation_id = $1::int`, numericID); err != nil {
+		`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE conversation_id = $1::uuid`, numericID); err != nil {
 		t.Fatalf("settle the answer: %v", err)
 	}
-	ended, err := repo.ListMessages(ctx, "1", numericID, wholeTranscript())
+	ended, err := repo.ListMessages(ctx, "00000000-0000-0000-0000-000000000001", numericID, wholeTranscript())
 	if err != nil {
 		t.Fatalf("list messages after the end: %v", err)
 	}

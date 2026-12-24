@@ -66,7 +66,7 @@ func TestGetMessageByUUIDAnswersOnAFreshInstallTenant(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	message, err := NewConversationsRepo(pool).GetMessageByUUID(ctx, "1", groupUUID)
+	message, err := NewConversationsRepo(pool).GetMessageByUUID(ctx, "00000000-0000-0000-0000-000000000001", groupUUID)
 	if err != nil {
 		t.Fatalf("GetMessageByUUID on a fresh-install tenant: %v", err)
 	}
@@ -100,7 +100,7 @@ func TestCreateCanvasRoundTripsOnAFreshInstallTenant(t *testing.T) {
 	// The offsets of "CANVAS BODY" inside the seeded content: the client sends
 	// the selection, not the text.
 	const startsAt, endsAt = 7, 18
-	canvas, err := NewConversationsRepo(pool).CreateCanvas(ctx, "1", map[string]any{
+	canvas, err := NewConversationsRepo(pool).CreateCanvas(ctx, "00000000-0000-0000-0000-000000000001", map[string]any{
 		"message_group_id":         groupID,
 		"message_item_id":          itemID,
 		"name":                     "extracted snippet",
@@ -155,7 +155,7 @@ WHERE mc.id = $1`, canvasItemID).Scan(&storedName, &storedType, &storedContent, 
 
 	// And the read now sees it, which is the pair of call sites this migration
 	// exists for meeting in one transcript.
-	message, err := NewConversationsRepo(pool).GetMessageByUUID(ctx, "1", canvasGroupUUID(t, pool, groupID))
+	message, err := NewConversationsRepo(pool).GetMessageByUUID(ctx, "00000000-0000-0000-0000-000000000001", canvasGroupUUID(t, pool, groupID))
 	if err != nil {
 		t.Fatalf("GetMessageByUUID after CreateCanvas: %v", err)
 	}

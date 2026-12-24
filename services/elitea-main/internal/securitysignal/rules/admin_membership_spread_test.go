@@ -81,7 +81,7 @@ func TestMembershipSpreadGroupsPerAccountFirstAndFiresOnTheActor(t *testing.T) {
 	if gs[0].Fire.Kinds() != "subject" || !gs[1].Fire.IsZero() {
 		t.Fatalf("groups %+v, want both to fire on the actor", gs)
 	}
-	if m, ok := r.Member(spreadEntry(account)); !ok || m != "12" {
+	if m, ok := r.Member(spreadEntry(account)); !ok || m != objectids.ProjectIDFromTestNumber(12).String() {
 		t.Fatalf("member %q %v, want the project", m, ok)
 	}
 	// No person target (withheld, or another kind): the per-actor group only.

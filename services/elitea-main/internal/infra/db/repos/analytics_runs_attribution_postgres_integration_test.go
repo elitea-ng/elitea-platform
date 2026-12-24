@@ -117,7 +117,7 @@ func TestEvaluationRunRolesAddUpToTheTotal(t *testing.T) {
 	plantRunCallOnRoute(t, pool, 1, 7, "eval:3:case:21", "/llm/v1/messages/count_tokens", now, "gpt-4o", 200, 999, 999)
 	plantRunCall(t, pool, 1, 7, "eval:3:judge:21", now.Add(-time.Hour), "gpt-4o", 200, 999, 999)
 
-	result, err := repo.GetEvaluationRunAnalytics(ctx, "1", "3")
+	result, err := repo.GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "3")
 	require.NoError(t, err)
 	require.True(t, result.Available)
 	require.EqualValues(t, 2, result.Totals.LLMCalls)
@@ -147,14 +147,14 @@ INSERT INTO p_00000000000000000000000000000001.eval_results (run_id, dataset_cas
 VALUES (41, 21, 950, 'ok', 1, 100)`)
 	require.NoError(t, err, "seed result")
 
-	unsigned, err := repo.GetEvaluationRunAnalytics(ctx, "1", "41")
+	unsigned, err := repo.GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "41")
 	require.NoError(t, err)
 	require.False(t, unsigned.Available, "a run that scored an answer made calls; zero would be a lie")
 	require.Equal(t, analytics.UnavailableBeforeAttribution, unsigned.UnavailableReason)
 	require.Nil(t, unsigned.Totals)
 
 	// A run that scored nothing and made no call is a measured zero.
-	idle, err := repo.GetEvaluationRunAnalytics(ctx, "1", "42")
+	idle, err := repo.GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "42")
 	require.NoError(t, err)
 	require.True(t, idle.Available)
 	require.EqualValues(t, 0, idle.Totals.LLMCalls)
@@ -179,7 +179,7 @@ SELECT $1, 1, 7, '/llm/v1/chat/completions', 'POST', 200, 10, 'openai', 'gpt-4o'
 FROM generate_series(1, $2) AS n`, now, cases)
 	require.NoError(t, err, "plant one call per case")
 
-	result, err := repo.GetEvaluationRunAnalytics(ctx, "1", "51")
+	result, err := repo.GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "51")
 	require.NoError(t, err)
 	require.True(t, result.Available)
 	require.EqualValues(t, cases, result.Totals.LLMCalls)

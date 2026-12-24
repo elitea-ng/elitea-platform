@@ -235,10 +235,9 @@ func TestWorkforceDemotePublishesTheNarrowingAndRebasesItOntoTheDraft(t *testing
 	// key, and a toolkit only the draft has.
 	wfExec(t, pool, `UPDATE p_00000000000000000000000000000001.application_versions SET instructions = 'unpublished draft edit', meta = meta || '{"draft_note":"wip"}'::jsonb WHERE id = $1`, wfVer(draft))
 	wfExec(t, pool, `INSERT INTO p_00000000000000000000000000000001.agent_heartbeat_settings (application_id, enabled, owner_user_id) VALUES ($1, true, 4)`, wfApp(app))
-	wfExec(t, pool, `INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, author_id, meta, created_at)
-VALUES ('00000000-0000-0000-0000-000009917021', 'github', 'gh', '', '{}'::jsonb, 4, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-       ('00000000-0000-0000-0000-000009917022', 'jira', 'jira', '', '{}'::jsonb, 4, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-       ('00000000-0000-0000-0000-000009917023', 'slack', 'slack', '', '{}'::jsonb, 4, '{}'::jsonb, now() AT TIME ZONE 'UTC')
+	wfExec(t, pool, `INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES ('00000000-0000-0000-0000-000009917021', 'github', 'gh', '', '{}'::jsonb, '00000000-0000-0000-0000-000000000001', 4, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+       ('00000000-0000-0000-0000-000009917022', 'jira', 'jira', '', '{}'::jsonb, '00000000-0000-0000-0000-000000000001', 4, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+       ('00000000-0000-0000-0000-000009917023', 'slack', 'slack', '', '{}'::jsonb, '00000000-0000-0000-0000-000000000001', 4, '{}'::jsonb, now() AT TIME ZONE 'UTC')
 ON CONFLICT (id) DO NOTHING`)
 	wfExec(t, pool, `INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools, created_at) VALUES ('00000000-0000-0000-0000-000009917021', $1, $2, 'agent', '[]'::jsonb, now() AT TIME ZONE 'UTC'), ('00000000-0000-0000-0000-000009917022', $1, $2, 'agent', '[]'::jsonb, now() AT TIME ZONE 'UTC'),
        ('00000000-0000-0000-0000-000009917021', $1, $3, 'application', '[]'::jsonb, now() AT TIME ZONE 'UTC'), ('00000000-0000-0000-0000-000009917022', $1, $3, 'agent', '[]'::jsonb, now() AT TIME ZONE 'UTC'), ('00000000-0000-0000-0000-000009917023', $1, $3, 'agent', '[]'::jsonb, now() AT TIME ZONE 'UTC')`,
@@ -438,8 +437,7 @@ INSERT INTO p_00000000000000000000000000000001.application_versions (id, applica
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at)
 VALUES ($1, $2, 'v2', 'published', 4, '{}'::jsonb, 'x', '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC')`,
 		wfVer(newer), wfApp(app))
-	wfExec(t, pool, `INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, author_id, meta, created_at)
-VALUES ('00000000-0000-0000-0000-000009917101', 'github', 'gh', '', '{}'::jsonb, 4, '{}'::jsonb, now() AT TIME ZONE 'UTC') ON CONFLICT (id) DO NOTHING`)
+	wfExec(t, pool, `INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES ('00000000-0000-0000-0000-000009917101', 'github', 'gh', '', '{}'::jsonb, '00000000-0000-0000-0000-000000000001', 4, '{}'::jsonb, now() AT TIME ZONE 'UTC') ON CONFLICT (id) DO NOTHING`)
 	// Only the older published version (and the draft) carry the toolkit.
 	wfExec(t, pool, `INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools, created_at) VALUES ('00000000-0000-0000-0000-000009917101', $1, $2, 'agent', '[]'::jsonb, now() AT TIME ZONE 'UTC'), ('00000000-0000-0000-0000-000009917101', $1, $3, 'agent', '[]'::jsonb, now() AT TIME ZONE 'UTC')`, wfApp(app), wfVer(older), wfVer(draft))
 	olderRelease := wfRecordRelease(t, releases, app, older)
@@ -624,8 +622,7 @@ FROM p_00000000000000000000000000000001.agent_heartbeat_settings WHERE applicati
 		return enabled, fresh
 	}
 	// The parent nests the agent.
-	wfExec(t, pool, `INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, author_id, meta, created_at)
-VALUES ('00000000-0000-0000-0000-000009917051', 'application', 'child', '', jsonb_build_object('application_id', $1::uuid::text, 'application_version_id', $2::uuid::text), 4, '{}'::jsonb, now() AT TIME ZONE 'UTC')
+	wfExec(t, pool, `INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES ('00000000-0000-0000-0000-000009917051', 'application', 'child', '', jsonb_build_object('application_id', $1::uuid::text, 'application_version_id', $2::uuid::text), '00000000-0000-0000-0000-000000000001', 4, '{}'::jsonb, now() AT TIME ZONE 'UTC')
 ON CONFLICT (id) DO NOTHING`, wfApp(app), wfVer(published))
 	wfExec(t, pool, `INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools, created_at) VALUES ('00000000-0000-0000-0000-000009917051', $1, $2, 'agent', '[]'::jsonb, now() AT TIME ZONE 'UTC')`, wfApp(parent), wfVer(parentDraft))
 

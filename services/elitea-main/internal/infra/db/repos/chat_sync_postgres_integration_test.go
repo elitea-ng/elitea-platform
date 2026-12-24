@@ -149,7 +149,7 @@ func TestChatSyncConversationDeleteWritesOneTombstone(t *testing.T) {
 	repo := NewConversationsRepo(pool)
 	numericID, conversationUUID, _ := seedConversationWithParticipant(t, repo, "a", "b", "c")
 
-	if _, err := repo.Delete(context.Background(), "1", conversationUUID); err != nil {
+	if _, err := repo.Delete(context.Background(), "00000000-0000-0000-0000-000000000001", conversationUUID); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
 	counts := tombstoneCounts(t, pool)
@@ -186,7 +186,7 @@ func TestChatSyncMessageDeltaMatchesTheLegacyRowsAndReportsDeletes(t *testing.T)
 	cursor := ""
 	var delta []conversations.Message
 	for page := 0; page < 10; page++ {
-		got, err := repo.ListMessageChanges(ctx, "1", conversationUUID, cursor, 1)
+		got, err := repo.ListMessageChanges(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID, cursor, 1)
 		if err != nil {
 			t.Fatalf("ListMessageChanges page %d: %v", page, err)
 		}
@@ -204,7 +204,7 @@ func TestChatSyncMessageDeltaMatchesTheLegacyRowsAndReportsDeletes(t *testing.T)
 	}
 
 	// Byte-identical to the legacy row of the same group.
-	legacy, err := repo.ListMessages(ctx, "1", conversationUUID, conversations.MessagesQuery{Limit: 10, SortBy: "id", SortOrder: "asc"})
+	legacy, err := repo.ListMessages(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID, conversations.MessagesQuery{Limit: 10, SortBy: "id", SortOrder: "asc"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,11 +218,11 @@ func TestChatSyncMessageDeltaMatchesTheLegacyRowsAndReportsDeletes(t *testing.T)
 
 	// The cursor has settled past all three; deleting the last one (the only
 	// message DeleteMessage accepts) surfaces a tombstone on the next call.
-	deleted, err := repo.DeleteMessage(ctx, "1", groups[2], conversationAuthorID)
+	deleted, err := repo.DeleteMessage(ctx, "00000000-0000-0000-0000-000000000001", groups[2], conversationAuthorID)
 	if err != nil {
 		t.Fatalf("DeleteMessage: %v", err)
 	}
-	next, err := repo.ListMessageChanges(ctx, "1", conversationUUID, cursor, 10)
+	next, err := repo.ListMessageChanges(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID, cursor, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +255,7 @@ func TestChatSyncMessageDeltaSurvivesAnOutOfOrderCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	insert := `INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
-		VALUES (gen_random_uuid(), $1, $2::int, now() AT TIME ZONE 'UTC') RETURNING uuid::text`
+		VALUES (gen_random_uuid(), $1, $2::uuid, now() AT TIME ZONE 'UTC') RETURNING uuid::text`
 
 	// A stamps first and commits last.
 	txA, err := pool.Begin(ctx)
@@ -272,7 +272,7 @@ func TestChatSyncMessageDeltaSurvivesAnOutOfOrderCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	first, err := repo.ListMessageChanges(ctx, "1", conversationUUID, "", 100)
+	first, err := repo.ListMessageChanges(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID, "", 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -287,7 +287,7 @@ func TestChatSyncMessageDeltaSurvivesAnOutOfOrderCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	second, err := repo.ListMessageChanges(ctx, "1", conversationUUID, first.NextCursor, 100)
+	second, err := repo.ListMessageChanges(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID, first.NextCursor, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,16 +308,16 @@ func TestChatSyncMessageCursorRefusals(t *testing.T) {
 	id, _ := strconv.ParseInt(numericID, 10, 64)
 	other, _ := strconv.ParseInt(otherID, 10, 64)
 
-	page, err := repo.ListMessageChanges(ctx, "1", conversationUUID, "", 10)
+	page, err := repo.ListMessageChanges(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID, "", 10)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// The numeric id and the uuid name the same transcript, so its cursor
 	// works under either spelling of the path.
-	if _, err := repo.ListMessageChanges(ctx, "1", numericID, page.NextCursor, 10); err != nil {
+	if _, err := repo.ListMessageChanges(ctx, "00000000-0000-0000-0000-000000000001", numericID, page.NextCursor, 10); err != nil {
 		t.Fatalf("cursor under the numeric id: %v", err)
 	}
-	if _, err := repo.ListMessageChanges(ctx, "1", strconv.FormatInt(other, 10), page.NextCursor, 10); !errors.Is(err, changesync.ErrInvalidCursor) {
+	if _, err := repo.ListMessageChanges(ctx, "00000000-0000-0000-0000-000000000001", strconv.FormatInt(other, 10), page.NextCursor, 10); !errors.Is(err, changesync.ErrInvalidCursor) {
 		t.Fatalf("another conversation's cursor: err = %v, want ErrInvalidCursor", err)
 	}
 
@@ -330,7 +330,7 @@ func TestChatSyncMessageCursorRefusals(t *testing.T) {
 		Rows:  changesync.Position{At: now.Add(-time.Hour)},
 		Tombs: changesync.Position{At: now.Add(-changesync.TombstoneRetention - time.Hour)},
 	})
-	if _, err := repo.ListMessageChanges(ctx, "1", conversationUUID, expired, 10); !errors.Is(err, changesync.ErrCursorExpired) {
+	if _, err := repo.ListMessageChanges(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID, expired, 10); !errors.Is(err, changesync.ErrCursorExpired) {
 		t.Fatalf("back-dated cursor: err = %v, want ErrCursorExpired", err)
 	}
 }
@@ -350,7 +350,7 @@ func TestChatSyncMessageDeltaCarriesCanvasAndAttachmentEdits(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT id FROM p_00000000000000000000000000000001.chat_message_items WHERE message_group_id = $1`, groupID).Scan(&itemID); err != nil {
 		t.Fatal(err)
 	}
-	canvas, err := repo.CreateCanvas(ctx, "1", map[string]any{
+	canvas, err := repo.CreateCanvas(ctx, "00000000-0000-0000-0000-000000000001", map[string]any{
 		"message_group_id": int(groupID), "message_item_id": int(itemID),
 		"name": "snippet", "canvas_type": "code", "code_language": "python",
 		"canvas_content_starts_at": 7, "canvas_content_ends_at": 18,
@@ -363,7 +363,7 @@ func TestChatSyncMessageDeltaCarriesCanvasAndAttachmentEdits(t *testing.T) {
 	settled := func() string {
 		t.Helper()
 		backdate(t, pool, "p_00000000000000000000000000000001.chat_message_group", groupID, 10*time.Minute)
-		page, err := repo.ListMessageChanges(ctx, "1", conversationUUID, "", 10)
+		page, err := repo.ListMessageChanges(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID, "", 10)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -371,7 +371,7 @@ func TestChatSyncMessageDeltaCarriesCanvasAndAttachmentEdits(t *testing.T) {
 	}
 	delivers := func(label, cursor string) {
 		t.Helper()
-		page, err := repo.ListMessageChanges(ctx, "1", conversationUUID, cursor, 10)
+		page, err := repo.ListMessageChanges(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID, cursor, 10)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -384,13 +384,13 @@ func TestChatSyncMessageDeltaCarriesCanvasAndAttachmentEdits(t *testing.T) {
 	}
 
 	cursor := settled()
-	if err := repo.UpdateCanvas(ctx, "1", canvasUUID, map[string]any{"canvas_content": "rewritten"}); err != nil {
+	if err := repo.UpdateCanvas(ctx, "00000000-0000-0000-0000-000000000001", canvasUUID, map[string]any{"canvas_content": "rewritten"}); err != nil {
 		t.Fatalf("UpdateCanvas content: %v", err)
 	}
 	delivers("canvas content edit", cursor)
 
 	cursor = settled()
-	if err := repo.UpdateCanvas(ctx, "1", canvasUUID, map[string]any{"name": "renamed"}); err != nil {
+	if err := repo.UpdateCanvas(ctx, "00000000-0000-0000-0000-000000000001", canvasUUID, map[string]any{"name": "renamed"}); err != nil {
 		t.Fatalf("UpdateCanvas name: %v", err)
 	}
 	delivers("canvas rename", cursor)
@@ -432,7 +432,7 @@ func TestChatNewMessageMovesTheConversationsUpdatedAt(t *testing.T) {
 	}
 	firstListed := func() string {
 		t.Helper()
-		listed, err := repo.List(ctx, "1", 1, 10)
+		listed, err := repo.List(ctx, "00000000-0000-0000-0000-000000000001", 1, 10)
 		if err != nil || len(listed.Items) < 2 {
 			t.Fatalf("List = %+v (%v)", listed, err)
 		}

@@ -21,8 +21,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -30,6 +28,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -70,11 +70,6 @@ var (
 // and returns the same answer — or the same error — to every later caller.
 func personalProjectSocialTemplateName(databaseURL string) (string, error) {
 	personalProjectSocialTemplateOnce.Do(func() {
-		bootstrap, err := os.ReadFile(personalProjectSocialBootstrap)
-		if err != nil {
-			personalProjectSocialTemplateErr = fmt.Errorf("read bootstrap schema: %w", err)
-			return
-		}
 		ctx, cancel := dbtest.BuildContext(context.Background())
 		defer cancel()
 		adminPool, err := pgxpool.New(ctx, databaseURL)
@@ -84,11 +79,7 @@ func personalProjectSocialTemplateName(databaseURL string) (string, error) {
 		}
 		defer adminPool.Close()
 		personalProjectSocialTemplate, personalProjectSocialTemplateErr = dbtest.EnsureTemplate(
-			ctx, adminPool, dbtest.Spec{
-				Files:   platformmigrations.Files,
-				Seed:    string(bootstrap),
-				Tenants: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1)},
-			})
+			ctx, adminPool, dbtest.ConvertedSpec())
 	})
 	return personalProjectSocialTemplate, personalProjectSocialTemplateErr
 }

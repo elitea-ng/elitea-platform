@@ -141,7 +141,7 @@ func TestAConversationFromATeamRoundTrips(t *testing.T) {
 			EntitySettings: map[string]any{"version_id": member.VersionID},
 		})
 	}
-	created, err := NewConversationsRepo(pool).Create(ctx, "1", conversations.Conversation{
+	created, err := NewConversationsRepo(pool).Create(ctx, "00000000-0000-0000-0000-000000000001", conversations.Conversation{
 		Name: "Release crew", Participants: participants, LeadParticipant: team.Lead,
 	})
 	if err != nil {

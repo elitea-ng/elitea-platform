@@ -27,7 +27,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 const (
@@ -54,11 +53,6 @@ func newCustodyPool(t *testing.T) *pgxpool.Pool {
 		t.Skipf("set %s to run the delegation custody integration test", custodyURLEnv)
 	}
 	custodyTemplateOnce.Do(func() {
-		bootstrap, err := os.ReadFile(custodyBootstrap)
-		if err != nil {
-			custodyTemplateErr = err
-			return
-		}
 		ctx, cancel := dbtest.BuildContext(context.Background())
 		defer cancel()
 		admin, err := pgxpool.New(ctx, databaseURL)
@@ -67,9 +61,7 @@ func newCustodyPool(t *testing.T) *pgxpool.Pool {
 			return
 		}
 		defer admin.Close()
-		custodyTemplate, custodyTemplateErr = dbtest.EnsureTemplate(ctx, admin, dbtest.Spec{
-			Files: platformmigrations.Files, Seed: string(bootstrap),
-		})
+		custodyTemplate, custodyTemplateErr = dbtest.EnsureTemplate(ctx, admin, dbtest.ConvertedSpec())
 	})
 	require.NoError(t, custodyTemplateErr)
 

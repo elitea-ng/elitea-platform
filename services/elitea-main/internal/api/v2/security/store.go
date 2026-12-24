@@ -17,6 +17,10 @@ import (
 // derives from the caller's grant: the path project on the project surface,
 // the optional project_id filter on the central one (nil: every partition).
 type Query struct {
+	// NoMatch is set when a filter names an id that cannot be a GUID (a number,
+	// say): it answers like an unknown GUID, an empty list, and the store is
+	// not asked.
+	NoMatch       bool
 	ProjectID     *objectids.ProjectID
 	Since, Until  *time.Time
 	Category      string

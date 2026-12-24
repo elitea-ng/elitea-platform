@@ -21,8 +21,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/google/uuid"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
@@ -58,6 +59,9 @@ var buckets = map[string]time.Duration{
 // handler derives from the surface: the path project, or the central
 // project_id filter (nil: every partition, the platform's included).
 type AggregateQuery struct {
+	// NoMatch: the project filter is not a GUID; it answers like an unknown
+	// GUID, with nothing counted, and the store is not asked.
+	NoMatch      bool
 	ProjectID    *objectids.ProjectID
 	Since, Until time.Time
 	Bucket       time.Duration
@@ -102,11 +106,12 @@ type SeriesPoint struct {
 	Count       int64     `json:"count"`
 }
 
-// ProjectCount is one row of the top projects; project 0 is the platform
-// partition.
+// ProjectCount is one row of the top projects; the nil GUID is the platform
+// partition. The id is a plain GUID, not an object id, because an object id
+// refuses the nil GUID when it is read back.
 type ProjectCount struct {
-	ProjectID objectids.ProjectID `json:"project_id"`
-	Count     int64               `json:"count"`
+	ProjectID uuid.UUID `json:"project_id"`
+	Count     int64     `json:"count"`
 }
 
 // AgentCount is one row of the top agents (the agent's application id, as
@@ -159,7 +164,11 @@ func (h *Handler) aggregate(w http.ResponseWriter, r *http.Request, q AggregateQ
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "database unavailable")
 		return
 	}
-	counts, err := aggregator.Aggregate(r.Context(), q)
+	var counts AggregateCounts
+	var err error
+	if !q.NoMatch {
+		counts, err = aggregator.Aggregate(r.Context(), q)
+	}
 	if err != nil {
 		slog.ErrorContext(r.Context(), "security signal aggregate failed", "err", err)
 		apierr.WriteStatus(w, http.StatusInternalServerError, "could not count the security signals")
@@ -196,11 +205,11 @@ func parseAggregateQuery(w http.ResponseWriter, r *http.Request, now time.Time, 
 		if !central {
 			return fail("project_id is not a filter of a project's signals")
 		}
-		id, err := objectids.ParseProjectID(raw)
-		if err != nil {
-			return fail("project_id must be a project id, or the nil GUID for the platform partition")
+		if id, err := objectids.ParseProjectID(raw); err != nil {
+			q.NoMatch = true
+		} else {
+			q.ProjectID = &id
 		}
-		q.ProjectID = &id
 	}
 	var since, until *time.Time
 	for name, target := range map[string]**time.Time{"since": &since, "until": &until} {

@@ -131,7 +131,7 @@ func TestResolveCanvasIsScopedToTheProjectSchema(t *testing.T) {
 		t.Fatal("the two seeded canvases share a uuid; the fixture is wrong")
 	}
 
-	gotFirst, groupFirst, err := repo.ResolveCanvas(ctx, "1", strconv.Itoa(firstID))
+	gotFirst, groupFirst, err := repo.ResolveCanvas(ctx, "00000000-0000-0000-0000-000000000001", strconv.Itoa(firstID))
 	if err != nil {
 		t.Fatalf("resolve project 1's canvas: %v", err)
 	}
@@ -157,7 +157,7 @@ func TestResolveCanvasIsScopedToTheProjectSchema(t *testing.T) {
 	}
 
 	// And a uuid belonging to the other tenant does not resolve here at all.
-	if _, _, err := repo.ResolveCanvas(ctx, "1", secondUUID); !isNotFound(err) {
+	if _, _, err := repo.ResolveCanvas(ctx, "00000000-0000-0000-0000-000000000001", secondUUID); !isNotFound(err) {
 		t.Fatalf("resolving project 2's canvas uuid inside project 1 returned %v, want 404", err)
 	}
 }
@@ -173,15 +173,15 @@ func TestResolveCanvasRefusesNonCanvasAndUnknownIDs(t *testing.T) {
 	// chat_message_items holds text, tool-call and canvas items on one id
 	// sequence, so without the item_type filter a text item's id would resolve
 	// and presence would be announced for something that is not a canvas.
-	if _, _, err := repo.ResolveCanvas(ctx, "1", strconv.Itoa(textID)); !isNotFound(err) {
+	if _, _, err := repo.ResolveCanvas(ctx, "00000000-0000-0000-0000-000000000001", strconv.Itoa(textID)); !isNotFound(err) {
 		t.Fatalf("resolving a TEXT item as a canvas returned %v, want 404", err)
 	}
-	if _, _, err := repo.ResolveCanvas(ctx, "1", "999999"); !isNotFound(err) {
+	if _, _, err := repo.ResolveCanvas(ctx, "00000000-0000-0000-0000-000000000001", "999999"); !isNotFound(err) {
 		t.Fatalf("resolving an unknown id returned %v, want 404", err)
 	}
 	// Neither an integer nor a uuid. This must be a 404, not the 500 that
 	// PostgreSQL's "invalid input syntax for type uuid" would produce.
-	if _, _, err := repo.ResolveCanvas(ctx, "1", "not-an-id"); !isNotFound(err) {
+	if _, _, err := repo.ResolveCanvas(ctx, "00000000-0000-0000-0000-000000000001", "not-an-id"); !isNotFound(err) {
 		t.Fatalf("resolving a malformed id returned %v, want 404", err)
 	}
 	// A project id that is not a plain decimal never reaches SQL at all.

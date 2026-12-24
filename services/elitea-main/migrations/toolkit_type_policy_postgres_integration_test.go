@@ -122,7 +122,7 @@ func TestZeroOneOneFourRefusesADecisionWithNoReason(t *testing.T) {
 // refuses it, and the store turns that into a named error rather than a
 // constraint name.
 func TestAGrantNeedsItsPolicy(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 	ctx := context.Background()
 	store := toolkitcatalogue.NewStore(pool)
 
@@ -145,7 +145,7 @@ func TestAGrantNeedsItsPolicy(t *testing.T) {
 // against real rows: restrict a type, grant one project, and measure BOTH
 // projects.
 func TestRestrictThenGrantReachesExactlyOneProject(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 	ctx := context.Background()
 	store := toolkitcatalogue.NewStore(pool)
 
@@ -211,7 +211,7 @@ func TestRestrictThenGrantReachesExactlyOneProject(t *testing.T) {
 // A per-project DENY under an enabled deployment policy, and a repeat write
 // that replaces rather than duplicates.
 func TestPerProjectDenyAndReplacement(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 	ctx := context.Background()
 	store := toolkitcatalogue.NewStore(pool)
 

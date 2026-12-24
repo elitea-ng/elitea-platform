@@ -139,7 +139,7 @@ func TestCurrentIndexTypesHTTPPostgresRBACAndTenantMatrix(t *testing.T) {
 		},
 		{
 			name:       "upper case answers like an unknown GUID",
-			projectID:  strings.ToUpper(testProject(1)),
+			projectID:  strings.ToUpper("0000000a-0000-4000-8000-00000000000a"),
 			userID:     "11",
 			wantStatus: http.StatusForbidden,
 		},

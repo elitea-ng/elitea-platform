@@ -91,12 +91,12 @@ func seedFreshInstallTranscript(t *testing.T, pool *pgxpool.Pool, content string
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	var conversationID int
+	var conversationID string
 	var conversationUUID string
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, is_private, author_id, created_at)
 VALUES (gen_random_uuid(), 'fresh install transcript', TRUE, 1, now() AT TIME ZONE 'UTC')
-RETURNING id, uuid::text`).Scan(&conversationID, &conversationUUID); err != nil {
+RETURNING id::text, id::text`).Scan(&conversationID, &conversationUUID); err != nil {
 		t.Fatalf("insert conversation: %v", err)
 	}
 
@@ -158,7 +158,7 @@ func TestListMessagesAnswersOnAFreshInstallTenant(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	response, err := NewConversationsRepo(pool).ListMessages(ctx, "1", conversationUUID, conversations.MessagesQuery{})
+	response, err := NewConversationsRepo(pool).ListMessages(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID, conversations.MessagesQuery{})
 	if err != nil {
 		t.Fatalf("ListMessages on a fresh-install tenant: %v", err)
 	}
@@ -185,7 +185,7 @@ func TestListMessageGroupsAnswersOnAFreshInstallTenant(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	groups, err := NewConversationsRepo(pool).ListMessageGroups(ctx, "1", conversationUUID, 50, "asc")
+	groups, err := NewConversationsRepo(pool).ListMessageGroups(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID, 50, "asc")
 	if err != nil {
 		t.Fatalf("ListMessageGroups on a fresh-install tenant: %v", err)
 	}

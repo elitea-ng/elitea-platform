@@ -149,7 +149,7 @@ func projectSinkScopingProperty(t *testing.T, seed uint64) {
 		rcv := exporttest.NewWebhookReceiver(t, registryKey)
 		in := projectWebhook(name, rcv.URL())
 		in.Framing = framing
-		var projects []int64
+		var projects []objectids.ProjectID
 		if f != nil {
 			projects = f.Projects
 			g := *f

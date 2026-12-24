@@ -15,7 +15,6 @@ import (
 	"fmt"
 	"os"
 	"slices"
-	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -29,6 +28,7 @@ import (
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/egressaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
@@ -43,8 +43,13 @@ const (
 	databaseURLEnv = "ELITEA_TEST_DATABASE_URL"
 	proxyIdentity  = "elitea-egress-proxy"
 	egressProject  = 62
-	// egressProjectGUID is the GUID of that project, as the proxy and the ledger write it.
-	egressProjectGUID = "00000000-0000-0000-0000-000000000062"
+)
+
+// egressProjectID is the project the proxy reports; egressProjectGUID is its
+// GUID, as the proxy and the ledger write it.
+var (
+	egressProjectID   = objectids.V4FromTestNumber[objectids.ProjectID](egressProject)
+	egressProjectGUID = egressProjectID.String()
 )
 
 var (
@@ -113,10 +118,7 @@ func newPool(t *testing.T) *pgxpool.Pool {
 		defer dropPool.Close()
 		_, _ = dropPool.Exec(dropCtx, "DROP DATABASE IF EXISTS "+pgx.Identifier{databaseName}.Sanitize()+" WITH (FORCE)")
 	})
-	q := `INSERT INTO centry.project (id, name, owner_id) VALUES (` + strconv.Itoa(egressProject) + `, 'egress', 1) ON CONFLICT DO NOTHING`
-	if _, err := pool.Exec(ctx, q); err != nil {
-		t.Fatalf("%s: %v", q, err)
-	}
+	dbtest.On(pool).CreateProject(t, egressProjectID, "egress")
 	return pool
 }
 

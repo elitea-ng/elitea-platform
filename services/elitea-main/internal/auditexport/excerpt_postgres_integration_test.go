@@ -21,7 +21,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/excerpt"
 )
@@ -37,21 +36,25 @@ type excerptStep struct {
 func seedExcerptStep(t *testing.T, pool *pgxpool.Pool, objects *fakeObjects, run string, seq int, s excerptStep) uuid.UUID {
 	t.Helper()
 	step := uuid.New()
-	key := "3/runs/" + run + "/" + step.String() + "/outputs"
+	key := testProject(3).String() + "/runs/" + run + "/" + step.String() + "/outputs"
 	digest := sha256.Sum256(s.content)
 	var expiredAt, policy any
 	if s.expired {
 		expiredAt, policy = time.Now().UTC(), "step_content:1d"
 	}
 	if _, err := pool.Exec(context.Background(), `
-INSERT INTO elitea_runtime.run_steps (run_id, seq, step_id, generation, project_id, kind, actor, started_at, ended_at,
+INSERT INTO elitea_runtime.run_step_heads (run_id, project_id) VALUES ($1, $2) ON CONFLICT (run_id) DO NOTHING`, run, testProject(3)); err != nil {
+		t.Fatalf("seed a run head: %v", err)
+	}
+	if _, err := pool.Exec(context.Background(), `
+INSERT INTO elitea_runtime.run_steps (run_id, seq, step_id, generation, project_guid, kind, actor, started_at, ended_at,
                                       outputs_digest, outputs_size, outputs_original_size, outputs_truncated, outputs_filtered,
                                       outputs_media_type, outputs_object_key,
                                       content_expired_at, content_expired_policy, prev_hash, hash)
-VALUES ($1, $2, $3, 1, 3, 'tool_call', 'user:7', clock_timestamp(), clock_timestamp(),
+VALUES ($1, $2, $3, 1, $11, 'tool_call', 'user:7', clock_timestamp(), clock_timestamp(),
         $4, $5, $5, $6, $7, 'text/plain', $8, $9, $10,
         decode(repeat('00', 32), 'hex'), decode(repeat('11', 32), 'hex'))`,
-		run, seq, step, digest[:], len(s.content), s.truncated, s.filtered, key, expiredAt, policy); err != nil {
+		run, seq, step, digest[:], len(s.content), s.truncated, s.filtered, key, expiredAt, policy, testProject(3)); err != nil {
 		t.Fatalf("seed a step: %v", err)
 	}
 	objects.objects[key] = s.content
@@ -91,7 +94,7 @@ func TestSignalRelayExportsExcerpts(t *testing.T) {
     section VARCHAR(64) NOT NULL, key VARCHAR(128) NOT NULL, value JSONB NOT NULL,
     updated_at TIMESTAMP NOT NULL DEFAULT now(), updated_by VARCHAR(255), PRIMARY KEY (section, key))`,
 		`INSERT INTO centry.platform_config (section, key, value, updated_at) VALUES ('security_signals', 'content_level_ceiling', '"excerpt"', now() AT TIME ZONE 'UTC')`,
-		`INSERT INTO elitea_runtime.security_signal_project_content (project_id, excerpt_enabled) VALUES (3, true)`,
+		`INSERT INTO elitea_runtime.security_signal_project_content (project_id, excerpt_enabled) VALUES ('` + testProject(3).String() + `', true)`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
 			t.Fatal(err)

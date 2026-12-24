@@ -83,14 +83,14 @@ func attachAgentParticipant(t *testing.T, repo *ConversationsRepo, conversationI
 	if settings != nil {
 		body["entity_settings"] = settings
 	}
-	if err := repo.AddParticipant(context.Background(), "1", conversationID, body); err != nil {
+	if err := repo.AddParticipant(context.Background(), "00000000-0000-0000-0000-000000000001", conversationID, body); err != nil {
 		t.Fatalf("attach %s: %v", agentName, err)
 	}
 }
 
 func participantsByName(t *testing.T, repo *ConversationsRepo, conversationID string, want int) map[string]map[string]any {
 	t.Helper()
-	items, err := repo.ListParticipants(context.Background(), "1", conversationID)
+	items, err := repo.ListParticipants(context.Background(), "00000000-0000-0000-0000-000000000001", conversationID)
 	if err != nil {
 		t.Fatalf("list participants: %v", err)
 	}

@@ -38,11 +38,12 @@ var webPaths = []string{
 	"/app/auth-callback",
 	"/app/mcp-auth-callback",
 	"/app/mcps",
-	// The MCP carve-out is numeric project ids and the exact `mcp` segment
-	// only; these are SPA paths.
+	// The MCP carve-out is one project segment (a GUID after the switch; the
+	// router cannot tell one from another word, so a malformed one is answered
+	// by elitea-main like an unknown project) and the exact `mcp` segment only;
+	// these are SPA paths.
 	"/app/7/mcps",
 	"/app/7/mcp-settings",
-	"/app/abc/mcp",
 	"/docs",
 	"/docs/",
 	"/docs/assets/index-abc123.js",
@@ -52,6 +53,8 @@ var webPaths = []string{
 // mainPathsUnderWeb are elitea-main routes inside the SPA's namespace. The
 // relay must leave each of them to elitea-main.
 var mainPathsUnderWeb = []string{
+	"/app/00000000-0000-0000-0000-000000000007/mcp",
+	"/app/abc/mcp",
 	"/app/7/mcp",
 	"/app/7/mcp/",
 	"/app/7/mcp/sse",

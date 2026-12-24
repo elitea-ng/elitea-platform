@@ -67,7 +67,7 @@ VALUES ('00000000-0000-0000-0000-000000000001', gen_random_uuid(), 1, $1, 1, $3,
 	require.Equal(t, "idle_compaction", summary.Automated[0].TriggerOrigin)
 	require.EqualValues(t, 1, summary.Automated[0].LLMCalls)
 
-	execution, err := repo.GetExecutionAnalytics(ctx, "1", idle)
+	execution, err := repo.GetExecutionAnalytics(ctx, "00000000-0000-0000-0000-000000000001", idle)
 	require.NoError(t, err)
 	require.Equal(t, "idle_compaction", execution.TriggerOrigin)
 }

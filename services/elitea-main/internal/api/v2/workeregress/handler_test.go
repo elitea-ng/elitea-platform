@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pathproject"
 	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/egressaudit"
 )
 
@@ -58,9 +59,9 @@ func TestHostsDefaultsAndShape(t *testing.T) {
 	}
 	wantBody := map[string]any{
 		"days": float64(30), "since": "2026-09-28T12:00:00Z", "source": "worker", "project_id": nil,
-		"reached": []any{map[string]any{"project_id": float64(3), "agent_id": float64(7), "host": "api.github.com", "port": float64(443),
+		"reached": []any{map[string]any{"project_id": "00000000-0000-0000-0000-000000000003", "agent_id": "00000000-0000-0000-0000-000000000007", "host": "api.github.com", "port": float64(443),
 			"connections": float64(12), "executions": float64(4), "last_seen": "2026-10-27T09:30:00Z"}},
-		"refused": []any{map[string]any{"project_id": float64(3), "agent_id": nil, "host": "evil.example", "port": float64(443),
+		"refused": []any{map[string]any{"project_id": "00000000-0000-0000-0000-000000000003", "agent_id": nil, "host": "evil.example", "port": float64(443),
 			"reason": "egress_host_not_allowed", "count": float64(2), "executions": float64(1), "last_seen": "2026-10-27T09:30:00Z"}},
 		"reached_truncated": false, "refused_truncated": true,
 	}
@@ -73,7 +74,7 @@ func TestHostsParameters(t *testing.T) {
 	store := &storeStub{}
 	handler := NewHandler(store)
 	handler.now = func() time.Time { return fixedNow }
-	response := serve(t, handler, "?days=90&source=all&project_id=42")
+	response := serve(t, handler, "?days=90&source=all&project_id=00000000-0000-0000-0000-000000000042")
 	if response.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", response.Code, response.Body)
 	}
@@ -82,22 +83,38 @@ func TestHostsParameters(t *testing.T) {
 		t.Fatalf("queries=%+v", store.queries)
 	}
 	var body struct {
-		ProjectID *int64 `json:"project_id"`
+		ProjectID *string `json:"project_id"`
 		Reached   []any  `json:"reached"`
 		Refused   []any  `json:"refused"`
 	}
 	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if body.ProjectID == nil || *body.ProjectID != 42 || body.Reached == nil || body.Refused == nil {
+	if body.ProjectID == nil || *body.ProjectID != "00000000-0000-0000-0000-000000000042" || body.Reached == nil || body.Refused == nil {
 		t.Fatalf("body=%s", response.Body)
+	}
+}
+
+// A project filter that is not a GUID (a number, text, upper case, the nil
+// GUID) asks for a project nobody has: the same answer as an unknown GUID.
+func TestHostsFilterOfNoGUIDReadsAsNoProject(t *testing.T) {
+	for _, raw := range []string{"42", "-3", "a", "00000000-0000-0000-0000-00000000000A", "00000000-0000-0000-0000-000000000000"} {
+		store := &storeStub{}
+		handler := NewHandler(store)
+		handler.now = func() time.Time { return fixedNow }
+		if response := serve(t, handler, "?project_id="+raw); response.Code != http.StatusOK {
+			t.Fatalf("project_id=%s: status=%d", raw, response.Code)
+		}
+		if len(store.queries) != 1 || store.queries[0].ProjectID != pathproject.None {
+			t.Fatalf("project_id=%s: queries=%+v", raw, store.queries)
+		}
 	}
 }
 
 func TestHostsRefusals(t *testing.T) {
 	for _, target := range []string{
 		"?days=0", "?days=91", "?days=x", "?days=1.5",
-		"?source=sandbox", "?project_id=0", "?project_id=-3", "?project_id=a",
+		"?source=sandbox",
 	} {
 		store := &storeStub{}
 		response := serve(t, NewHandler(store), target)

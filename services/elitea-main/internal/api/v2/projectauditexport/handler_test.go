@@ -38,7 +38,7 @@ func (f *fakeSinks) record(name string, project objectids.ProjectID, id string, 
 func (f *fakeSinks) List(_ context.Context, p objectids.ProjectID) ([]auditexport.AdminSink, error) {
 	f.record("list", p, "", auditexport.SinkActor{})
 	return []auditexport.AdminSink{{ID: "s1", Name: "siem", Type: auditexport.SinkTypeWebhook,
-		Filter: auditexport.StoredFilter{Projects: []int64{9}}}}, f.err
+		Filter: auditexport.StoredFilter{Projects: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(9)}}}}, f.err
 }
 
 func (f *fakeSinks) Get(_ context.Context, p objectids.ProjectID, id string) (auditexport.AdminSink, error) {
@@ -206,7 +206,7 @@ func TestErrorsAreMapped(t *testing.T) {
 }
 
 func TestBadProjectAndNoService(t *testing.T) {
-	for _, path := range []string{"/projects/x/audit_export/sinks", "/projects/7/audit_export/sinks", "/projects/00000000-0000-0000-0000-000000000000/audit_export/sinks", "/projects/" + strings.ToUpper(p7.String()) + "/audit_export/sinks"} {
+	for _, path := range []string{"/projects/x/audit_export/sinks", "/projects/7/audit_export/sinks", "/projects/00000000-0000-0000-0000-000000000000/audit_export/sinks", "/projects/" + strings.ToUpper("0000000a-0000-4000-8000-00000000000a") + "/audit_export/sinks"} {
 		fake := &fakeSinks{}
 		if rec := serve(NewHandler(fake), http.MethodGet, path, ""); rec.Code != http.StatusNotFound || fake.called != "" {
 			t.Errorf("%s: %d (called %q), want 404", path, rec.Code, fake.called)

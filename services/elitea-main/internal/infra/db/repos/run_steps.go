@@ -885,7 +885,7 @@ func (s *RunSteps) RecordContentRead(ctx context.Context, userID int64, projectI
 	name := truncateEvidence(runID+"/"+stepID+"/"+string(side), 256)
 	if _, err := s.pool.Exec(ctx, `
 INSERT INTO centry.audit_events
-    (timestamp, user_id, project_id, event_type, action, http_method, http_route, status_code, duration_ms, is_error, entity_type, entity_name)
+    (timestamp, user_id, project_guid, event_type, action, http_method, http_route, status_code, duration_ms, is_error, entity_type, entity_name)
 VALUES (clock_timestamp(), $1, $2, 'api', 'GET run step content', 'GET', $3, 200, 0, false, 'run_step_content', $4)`,
 		userID, projectID, truncateEvidence(route, 512), name); err != nil {
 		return fmt.Errorf("run steps: record the content read: %w", err)
@@ -930,7 +930,7 @@ func (s *RunSteps) RecordReferenceRead(ctx context.Context, read ReferenceRead) 
 	name := truncateEvidence(entity, 256)
 	if _, err := tx.Exec(ctx, `
 INSERT INTO centry.audit_events
-    (timestamp, user_id, project_id, event_type, action, http_method, http_route, status_code, duration_ms, is_error, entity_type, entity_name)
+    (timestamp, user_id, project_guid, event_type, action, http_method, http_route, status_code, duration_ms, is_error, entity_type, entity_name)
 VALUES (clock_timestamp(), $1, $2, 'api', 'POST resolve evidence reference', 'POST', $3, 200, 0, false, 'run_step_content', $4)`,
 		read.UserID, read.ProjectID, truncateEvidence(read.Route, 512), name); err != nil {
 		return fmt.Errorf("run steps: record the reference read: %w", err)

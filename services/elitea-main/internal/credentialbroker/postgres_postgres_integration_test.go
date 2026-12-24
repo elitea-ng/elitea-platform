@@ -9,11 +9,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -23,7 +24,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 const (
@@ -44,11 +44,6 @@ func newBrokerPool(t *testing.T) *pgxpool.Pool {
 		t.Skipf("set %s to run the credential broker integration test", brokerURLEnv)
 	}
 	brokerTemplateOnce.Do(func() {
-		bootstrap, err := os.ReadFile(brokerBootstrap)
-		if err != nil {
-			brokerTemplateErr = err
-			return
-		}
 		ctx, cancel := dbtest.BuildContext(context.Background())
 		defer cancel()
 		admin, err := pgxpool.New(ctx, databaseURL)
@@ -57,9 +52,7 @@ func newBrokerPool(t *testing.T) *pgxpool.Pool {
 			return
 		}
 		defer admin.Close()
-		brokerTemplate, brokerTemplateErr = dbtest.EnsureTemplate(ctx, admin, dbtest.Spec{
-			Files: platformmigrations.Files, Seed: string(bootstrap),
-		})
+		brokerTemplate, brokerTemplateErr = dbtest.EnsureTemplate(ctx, admin, dbtest.ConvertedSpec())
 	})
 	require.NoError(t, brokerTemplateErr)
 

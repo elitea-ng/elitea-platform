@@ -294,10 +294,10 @@ func TestCleanDatabaseGrantsEveryRemainingPermission(t *testing.T) {
 // An admin of a Go-provisioned project resolves every default-mode string, so
 // every one of those gates admits them.
 func TestAnAdminPassesEveryDefaultModeGate(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 	seedRoleMembership(t, pool, 3861, "admin", 1)
 
-	resolution := resolveDefaultModeFor(t, pool, "1", "1")
+	resolution := resolveDefaultModeFor(t, pool, "1", projectOne)
 
 	for surface, grants := range defaultModeSurfaces {
 		for _, grant := range grants {
@@ -336,10 +336,10 @@ func TestAnAdministrationAdminPassesEveryAdminPanelGate(t *testing.T) {
 // rest, in ONE resolution. A migration that granted a write string too widely
 // fails here, and a migration that granted nothing fails the entitled half.
 func TestAViewerIsRefusedTheRestrictedGates(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 	seedRoleMembership(t, pool, 3862, "viewer", 1)
 
-	resolution := resolveDefaultModeFor(t, pool, "1", "1")
+	resolution := resolveDefaultModeFor(t, pool, "1", projectOne)
 
 	for surface, grants := range defaultModeSurfaces {
 		for _, grant := range grants {
@@ -381,7 +381,7 @@ func TestAnAdministrationViewerIsRefusedEveryAdminPanelGate(t *testing.T) {
 // project roles, so a non-member has no row to fall back from. This is what
 // keeps 40 central grants from becoming a leak across projects.
 func TestANonMemberIsRefusedEveryDefaultModeGate(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -390,7 +390,7 @@ func TestANonMemberIsRefusedEveryDefaultModeGate(t *testing.T) {
 		t.Fatalf("seed the non-member: %v", err)
 	}
 
-	resolution := resolveDefaultModeFor(t, pool, "386", "1")
+	resolution := resolveDefaultModeFor(t, pool, "386", projectOne)
 	if len(resolution.Permissions) != 0 {
 		t.Fatalf("a non-member resolves %v, want nothing", resolution.Permissions)
 	}
@@ -404,18 +404,18 @@ func TestANonMemberIsRefusedEveryDefaultModeGate(t *testing.T) {
 // end-to-end stack, so these migrations cannot change what an existing
 // deployment's members may do.
 func TestAProjectWithItsOwnGrantsIsRefusedEveryGate(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 	roleID := seedRoleMembership(t, pool, 3863, "admin", 1)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission)
-VALUES (1, $1, 'models.something.else')`, roleID); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000001', $1, 'models.something.else')`, roleID); err != nil {
 		t.Fatalf("seed the per-project grant: %v", err)
 	}
 
-	resolution := resolveDefaultModeFor(t, pool, "1", "1")
+	resolution := resolveDefaultModeFor(t, pool, "1", projectOne)
 	if !slices.Equal(resolution.Permissions, []string{"models.something.else"}) {
 		t.Fatalf("permissions = %v, want only the project's own grant; the central fallback must "+
 			"not apply to a project that carries per-project rows", resolution.Permissions)

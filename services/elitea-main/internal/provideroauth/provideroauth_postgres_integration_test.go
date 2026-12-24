@@ -14,8 +14,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 	"io"
 	"log/slog"
 	"net/http"
@@ -28,6 +26,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
@@ -38,7 +39,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 const (
@@ -65,11 +65,6 @@ func newOAuthDatabase(t *testing.T) *pgxpool.Config {
 		t.Skipf("set %s to run the provider OAuth integration test", oauthURLEnv)
 	}
 	oauthTemplateOnce.Do(func() {
-		bootstrap, err := os.ReadFile(oauthBootstrap)
-		if err != nil {
-			oauthTemplateErr = err
-			return
-		}
 		ctx, cancel := dbtest.BuildContext(context.Background())
 		defer cancel()
 		admin, err := pgxpool.New(ctx, databaseURL)
@@ -78,9 +73,7 @@ func newOAuthDatabase(t *testing.T) *pgxpool.Config {
 			return
 		}
 		defer admin.Close()
-		oauthTemplate, oauthTemplateErr = dbtest.EnsureTemplate(ctx, admin, dbtest.Spec{
-			Files: platformmigrations.Files, Seed: string(bootstrap),
-		})
+		oauthTemplate, oauthTemplateErr = dbtest.EnsureTemplate(ctx, admin, dbtest.ConvertedSpec())
 	})
 	require.NoError(t, oauthTemplateErr)
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)

@@ -121,7 +121,7 @@ func migrateAsOwner(t *testing.T, ctx context.Context, d twoRoleDatabase) {
 	if err := runner.ApplyShared(ctx); err != nil {
 		t.Fatalf("apply shared: %v", err)
 	}
-	if err := runner.ApplyTenant(ctx, objectids.ProjectIDFromTestNumber(1)); err != nil {
+	if err := runner.ApplyTenantProject(ctx, "1"); err != nil {
 		t.Fatalf("apply tenant 1: %v", err)
 	}
 	if _, err := migrate.GrantAppRole(ctx, d.owner, d.appRole); err != nil {

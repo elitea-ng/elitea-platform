@@ -197,9 +197,9 @@ func newFleetHost(t *testing.T, name, dsn, schema, natsURL string, log *runLog, 
 // ingest submits run_ingestion for toolkit 70+offset of project 7 on host.
 func (h *fleetHost) ingest(t *testing.T, toolkit int) string {
 	t.Helper()
-	request := map[string]any{"configuration": map[string]any{"application_id": toolkit},
+	request := map[string]any{"configuration": map[string]any{"application_id": objectids.ToolkitIDFromTestNumber(uint64(toolkit)).String()},
 		"parameters": map[string]any{"source": map[string]any{"toolkit": "git"}}}
-	invocation, err := h.server.Accept(context.Background(), spi.Identity{ProjectID: "7", UserID: "1"}, "inventory", "run_ingestion", request)
+	invocation, err := h.server.Accept(context.Background(), spi.Identity{ProjectID: objectids.ProjectIDFromTestNumber(7).String(), UserID: "1"}, "inventory", "run_ingestion", request)
 	if err != nil {
 		t.Fatalf("%s did not accept the ingest: %v", h.name, err)
 	}
@@ -357,7 +357,7 @@ func TestInventoryToolkitDeletionOnOneReplicaStopsTheIngestOnAnother(t *testing.
 	}
 
 	// A deletion of the whole project's ingests, from B, reaches the rest.
-	if err := b.runner.StopIngests(ctx, "7", ""); err != nil {
+	if err := b.runner.StopIngests(ctx, objectids.ProjectIDFromTestNumber(7).String(), ""); err != nil {
 		t.Fatalf("B could not stop the project's ingests: %v", err)
 	}
 	if body := a.poll(t, kept); body["status"] != "Error" {

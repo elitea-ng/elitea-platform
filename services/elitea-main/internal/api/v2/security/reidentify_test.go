@@ -67,7 +67,7 @@ func newFakeReidentify(outcome string) *fakeReidentify {
 		res.Person = &Person{UserID: 42, DisplayName: &name, Email: &email}
 	}
 	return &fakeReidentify{
-		signal:     SignalSubjects{ID: 9, EventID: reidentifySignal, ProjectID: objectids.ProjectIDFromTestNumber(uint64(7)), Actor: reidentifySurrogate, Author: reidentifySurrogate},
+		signal:     SignalSubjects{ID: 9, EventID: reidentifySignal, ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](7), Actor: reidentifySurrogate, Author: reidentifySurrogate},
 		resolution: res,
 	}
 }
@@ -247,7 +247,7 @@ func TestReidentifyLogsAndAuditsNoPerson(t *testing.T) {
 	}
 	want := []string{"reason:legal_hold", "hold:11", "role:actor", "outcome:resolved"}
 	if strings.Join(event.Reasons, " ") != strings.Join(want, " ") || event.Type != securityaudit.TypeSubjectReidentified ||
-		event.Action != ActionReidentifyResolve || event.PrincipalRef != "user:5" || event.ResourceID != "9" || event.TenantProjectID != 7 {
+		event.Action != ActionReidentifyResolve || event.PrincipalRef != "user:5" || event.ResourceID != "9" || event.Project() != objectids.V4FromTestNumber[objectids.ProjectID](7) {
 		t.Fatalf("event %+v", event)
 	}
 	event.ID, event.Source, event.Time = "0190b1a2-0000-7000-8000-000000000001", "elitea-main", time.Now()

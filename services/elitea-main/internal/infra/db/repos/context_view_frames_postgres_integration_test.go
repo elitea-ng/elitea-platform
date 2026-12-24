@@ -30,7 +30,7 @@ func TestContextViewFramesReadBackEveryAnswer(t *testing.T) {
 		{"entity_name": "application", "entity_meta": map[string]any{"id": "00000000-0000-0000-0000-000000000042", "project_id": "00000000-0000-0000-0000-000000000001", "name": "Reader"}},
 		{"entity_name": "application", "entity_meta": map[string]any{"id": "00000000-0000-0000-0000-000000000043", "project_id": "00000000-0000-0000-0000-000000000001", "name": "Second"}},
 	} {
-		if err := repo.AddParticipant(ctx, "1", conversationID, body); err != nil {
+		if err := repo.AddParticipant(ctx, "00000000-0000-0000-0000-000000000001", conversationID, body); err != nil {
 			t.Fatalf("add participant: %v", err)
 		}
 	}
@@ -86,7 +86,7 @@ func TestContextViewFramesReadBackEveryAnswer(t *testing.T) {
 			if deleted[id] {
 				continue
 			}
-			got, err := store.MessageContextView(ctx, "1", id)
+			got, err := store.MessageContextView(ctx, "00000000-0000-0000-0000-000000000001", id)
 			if err != nil {
 				t.Fatalf("%s: read %s: %v", stage, id, err)
 			}
@@ -210,10 +210,10 @@ FROM p_00000000000000000000000000000001.chat_message_context_view_frames WHERE r
 
 	// Deleting the conversation takes every frame with it (its messages
 	// first: this schema's message key does not cascade).
-	if _, err := pool.Exec(ctx, tq(`DELETE FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = $1::int`), conversationID); err != nil {
+	if _, err := pool.Exec(ctx, tq(`DELETE FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = $1::uuid`), conversationID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, tq(`DELETE FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::int`), conversationID); err != nil {
+	if _, err := pool.Exec(ctx, tq(`DELETE FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid`), conversationID); err != nil {
 		t.Fatal(err)
 	}
 	if left := countContextViewFrames(t, pool, reader) + countContextViewFrames(t, pool, second); left != 0 {

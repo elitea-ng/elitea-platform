@@ -184,10 +184,10 @@ VALUES ('00000000-0000-0000-0000-000000000001', gen_random_uuid(), 1, $1, 1, $3,
 	require.Len(t, users, 1)
 	require.Equal(t, "7", users[0].UserID)
 
-	execution, err := repo.GetExecutionAnalytics(ctx, "1", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
+	execution, err := repo.GetExecutionAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
 	require.NoError(t, err)
 	require.Equal(t, "idle_compaction", execution.TriggerOrigin)
-	source, err := repo.GetExecutionAnalytics(ctx, "1", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+	source, err := repo.GetExecutionAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
 	require.NoError(t, err)
 	require.Equal(t, "manual", source.TriggerOrigin)
 }

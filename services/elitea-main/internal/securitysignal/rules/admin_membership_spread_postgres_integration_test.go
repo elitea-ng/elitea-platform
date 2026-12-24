@@ -84,8 +84,8 @@ func TestSixGrantsByOneActorInOneDayGiveOneDerivedSignalAndFiveGiveNone(t *testi
 	if sig.Actor.ID != surrogateOf(t, pool, actorA) || sig.Actor.Role != "subject" {
 		t.Fatalf("derived actor %+v, want actor A's surrogate", sig.Actor)
 	}
-	if sig.Signal.Severity != securitysignal.SeverityHigh || got[0].ProjectID != 0 {
-		t.Fatalf("severity %s project %d, want high in the platform partition", sig.Signal.Severity, got[0].ProjectID)
+	if sig.Signal.Severity != securitysignal.SeverityHigh || !got[0].ProjectID.IsZero() {
+		t.Fatalf("severity %s project %s, want high in the platform partition", sig.Signal.Severity, got[0].ProjectID)
 	}
 	// Six accounts: the per-actor group fired, so no account is named.
 	if sig.Target != nil || !slices.Contains(sig.Signal.Labels, "group:subject") {

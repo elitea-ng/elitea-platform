@@ -19,7 +19,7 @@ const (
 	CurrentIndexTypesPermission = "models.applications.index_types.details"
 )
 
-const currentIndexTypesRoutePath = "/api/v2/elitea_core/index_types/prompt_lib/{projectID:[0-9]+}"
+const currentIndexTypesRoutePath = "/api/v2/elitea_core/index_types/prompt_lib/{projectID}"
 
 var ErrInvalidCurrentIndexTypesRoute = errors.New("invalid current index-types route dependencies")
 

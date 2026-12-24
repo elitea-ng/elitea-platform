@@ -464,10 +464,9 @@ VALUES ('0d4f1c2b-3a5e-4f60-8b7a-9c8d7e6f5a41', '00000000-0000-0000-0000-0000000
 INSERT INTO p_00000000000000000000000000000001.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, author_id, created_at)
 VALUES ('1e5a2d3c-4b6f-4071-9c8b-ad9e8f7a6b52', '00000000-0000-0000-0000-000000000001', 'Git', 'team-git', 'github', 'credentials',
         '{"token":"git"}'::jsonb, '{}'::jsonb, false, true, 'user', 11, now() AT TIME ZONE 'UTC');
-INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, author_id, meta, created_at) VALUES
-    ('00000000-0000-0000-0000-000000000052', 'jira', 'jira', '', '{"jira_configuration":{"elitea_title":"catalogue-jira","private":false}}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    ('00000000-0000-0000-0000-000000000053', 'github', 'git', '', '{"git_configuration":{"elitea_title":"team-git","private":false},"aha":{"elitea_title":"team-aha","private":false},"gone":{"elitea_title":"nowhere","private":false}}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    ('00000000-0000-0000-0000-000000000054', 'memory', 'mem', '', '{}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC');
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES ('00000000-0000-0000-0000-000000000052', 'jira', 'jira', '', '{"jira_configuration":{"elitea_title":"catalogue-jira","private":false}}'::jsonb, '00000000-0000-0000-0000-000000000001', 11, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+    ('00000000-0000-0000-0000-000000000053', 'github', 'git', '', '{"git_configuration":{"elitea_title":"team-git","private":false},"aha":{"elitea_title":"team-aha","private":false},"gone":{"elitea_title":"nowhere","private":false}}'::jsonb, '00000000-0000-0000-0000-000000000001', 11, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+    ('00000000-0000-0000-0000-000000000054', 'memory', 'mem', '', '{}'::jsonb, '00000000-0000-0000-0000-000000000001', 11, '{}'::jsonb, now() AT TIME ZONE 'UTC');
 INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, created_at) VALUES ('00000000-0000-0000-0000-000000000052', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041', 'agent', now() AT TIME ZONE 'UTC'), ('00000000-0000-0000-0000-000000000053', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041', 'agent', now() AT TIME ZONE 'UTC'), ('00000000-0000-0000-0000-000000000054', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041', 'agent', now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatal(err)
 	}
@@ -560,8 +559,7 @@ func TestAgentReleases_WithdrawnReleaseWithRemovedSubAgentsIsRefused(t *testing.
 	seedAgentReleaseFixture(t, pool)
 	store, resolver := newReleaseTestStores(t, pool)
 	if _, err := pool.Exec(t.Context(), `
-INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, author_id, meta, created_at)
-VALUES ('00000000-0000-0000-0000-000000000055', 'application', 'helper', '', '{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES ('00000000-0000-0000-0000-000000000055', 'application', 'helper', '', '{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}'::jsonb, '00000000-0000-0000-0000-000000000001', 11, '{}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatal(err)
 	}
 	release := releaseTestPublish(t, pool, store, 41, 141, "with-sub-agent")
@@ -627,13 +625,13 @@ SET participant_id = 26, addressed_to = '{27}' WHERE execution_id = $1`, outcome
 		events[0].Participant.ID != 26 || len(events[0].Participant.AddressedTo) != 1 || events[0].Participant.AddressedTo[0] != 27 {
 		t.Fatalf("a run with a participant: %+v %v", events, err)
 	}
-	preceding, err := replay.Preceding(ctx, "1", outcome.ExecutionID, events[0].Cursor, 10)
+	preceding, err := replay.Preceding(ctx, "00000000-0000-0000-0000-000000000001", outcome.ExecutionID, events[0].Cursor, 10)
 	if err != nil || len(preceding) != 1 || preceding[0].Cursor != events[0].Cursor ||
 		preceding[0].Participant == nil || preceding[0].Participant.ID != 26 {
 		t.Fatalf("the look-back: %+v %v", preceding, err)
 	}
 	if events[0].Cursor > 1 {
-		if before, err := replay.Preceding(ctx, "1", outcome.ExecutionID, events[0].Cursor-1, 10); err != nil || len(before) != 0 {
+		if before, err := replay.Preceding(ctx, "00000000-0000-0000-0000-000000000001", outcome.ExecutionID, events[0].Cursor-1, 10); err != nil || len(before) != 0 {
 			t.Fatalf("the look-back before the first event: %+v %v", before, err)
 		}
 	}

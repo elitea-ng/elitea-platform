@@ -34,7 +34,7 @@ func TestListMessagesCarriesTheAuthorParticipantID(t *testing.T) {
 	// (agent_chat_baseline.sql), so every listed row must attribute — the
 	// pointer field exists for the 001_initial tenant shape, where the
 	// column is nullable and an absent author must read as "states none".
-	resp, err := repo.ListMessages(ctx, "1", numericID, wholeTranscript())
+	resp, err := repo.ListMessages(ctx, "00000000-0000-0000-0000-000000000001", numericID, wholeTranscript())
 	if err != nil {
 		t.Fatalf("list messages: %v", err)
 	}
@@ -103,7 +103,7 @@ WITH participant AS (
     RETURNING id
 ), mapping AS (
     INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
-    SELECT $3::int, participant.id, now() AT TIME ZONE 'UTC' FROM participant
+    SELECT $3::uuid, participant.id, now() AT TIME ZONE 'UTC' FROM participant
 )
 SELECT id FROM participant`, entityMeta, meta, conversationID).Scan(&id); err != nil {
 			t.Fatalf("seed participant: %v", err)
@@ -119,7 +119,7 @@ SELECT id FROM participant`, entityMeta, meta, conversationID).Scan(&id); err !=
 	kept := seedParticipant(`{"id": 4207}`, `{"user_name": "Stored Name"}`)
 	departed := seedParticipant(`{"id": 999999999}`, `{}`)
 
-	items, err := repo.ListParticipants(ctx, "1", conversationID)
+	items, err := repo.ListParticipants(ctx, "00000000-0000-0000-0000-000000000001", conversationID)
 	if err != nil {
 		t.Fatalf("list participants: %v", err)
 	}

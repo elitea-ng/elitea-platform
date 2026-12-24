@@ -39,8 +39,7 @@ func edgeCaller(t *testing.T, pool *pgxpool.Pool, id objectids.ApplicationID, ve
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at)
 VALUES ($2, $1, 'base', 'draft', 12, '{}'::jsonb, $3, '[]'::json, '', $4,
     '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC')`), []any{id, versionID, instructions, agentType}},
-		{tq(`INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, author_id, meta, created_at)
-VALUES ($1, 'application', $2, 'attached agent', '{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}'::jsonb, 12,
+		{tq(`INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES ($1, 'application', $2, 'attached agent', '{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}'::jsonb, '00000000-0000-0000-0000-000000000001', 12,
     '{}'::jsonb, now() AT TIME ZONE 'UTC')`), []any{toolID, alias}},
 		{tq(`INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, created_at) VALUES ($1, $2, $3, 'agent', now() AT TIME ZONE 'UTC')`), []any{toolID, id, versionID}},
 	}

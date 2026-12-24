@@ -156,7 +156,7 @@ func TestAFalsePositiveLeavesTheOverviewCountsAndTheOpenHighFigure(t *testing.T)
 		t.Fatalf("open high %d, want 2 (the acknowledged and the new one)", after.OpenHighSeverity)
 	}
 	for _, p := range after.TopProjects {
-		if p.ProjectID == objectids.ProjectIDFromTestNumber(uint64(7)) && p.Count != 1 {
+		if objectids.ProjectID(p.ProjectID) == objectids.ProjectIDFromTestNumber(uint64(7)) && p.Count != 1 {
 			t.Fatalf("project 7 counts %d, want 1 without its false positive", p.Count)
 		}
 	}

@@ -79,7 +79,7 @@ func signalOf(t *testing.T, typ string, n int) auditexport.Event {
 	if !ok {
 		t.Fatalf("%s is not registered", typ)
 	}
-	project := objectids.ProjectID(7)
+	project := objectids.ProjectIDFromTestNumber(7)
 	return auditexport.Event{
 		Schema: auditexport.SchemaVersion, EventID: "0192f0c1-7b6e-7c3a-8f00-" + strings.Repeat("0", 12-len(strconv.Itoa(n))) + strconv.Itoa(n),
 		Time: "2026-12-11T09:30:00Z", Source: auditexport.SourceSecuritySignal, EventType: "security_signal." + typ,

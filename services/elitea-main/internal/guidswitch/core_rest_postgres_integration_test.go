@@ -221,9 +221,10 @@ func TestSwitchOfTheMarketplaceAndTheRestOfTheCore(t *testing.T) {
 	// A chat that was deleted before the switch keeps its uuid in its tombstone.
 	// The tombstone of a message group held a number and is removed.
 	require.Equal(t, []string{"11111111-1111-4111-8111-111111111111"}, column(t, pool, `SELECT entity_id::text FROM `+schemaOf(t, project1)+`.chat_sync_tombstones WHERE kind = 'conversation'`))
-	// A chat whose participant is rewritten tells the clients to read it again: its trigger writes an
-	// access_filter tombstone, with the GUID of the chat.
-	require.Equal(t, 2, scalar[int](t, pool, `SELECT count(DISTINCT entity_id) FROM `+schemaOf(t, project1)+`.chat_sync_tombstones WHERE kind = 'access_filter' AND entity_id = entity_uuid`))
+	// The sync triggers are off while a chat table converts (convertTable): the rewrite of a
+	// participant writes no access_filter tombstone, and the one of a chat that is a uuid by
+	// then would fail. The clients read all chats again after the switch.
+	require.Zero(t, scalar[int](t, pool, `SELECT count(*) FROM `+schemaOf(t, project1)+`.chat_sync_tombstones WHERE kind = 'access_filter'`))
 	require.Zero(t, scalar[int](t, pool, `SELECT count(*) FROM `+schemaOf(t, project1)+`.chat_sync_tombstones WHERE kind = 'message_group'`))
 
 	// The file of old numbers has the versions of the listings, with the listing in

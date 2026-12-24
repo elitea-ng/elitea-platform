@@ -43,7 +43,7 @@ func seedCanvas(t *testing.T, pool *pgxpool.Pool) (canvasUUID string, groupID, c
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	canvas, err := NewConversationsRepo(pool).CreateCanvas(ctx, "1", map[string]any{
+	canvas, err := NewConversationsRepo(pool).CreateCanvas(ctx, "00000000-0000-0000-0000-000000000001", map[string]any{
 		"message_group_id":         groupID,
 		"message_item_id":          itemID,
 		"name":                     "extracted snippet",
@@ -90,12 +90,12 @@ func TestUpdateCanvasStoresTheEditedText(t *testing.T) {
 	repo := NewConversationsRepo(pool)
 
 	const edited = "CANVAS BODY, rewritten by hand"
-	if err := repo.UpdateCanvas(ctx, "1", canvasUUID, map[string]any{"canvas_content": edited}); err != nil {
+	if err := repo.UpdateCanvas(ctx, "00000000-0000-0000-0000-000000000001", canvasUUID, map[string]any{"canvas_content": edited}); err != nil {
 		t.Fatalf("UpdateCanvas: %v", err)
 	}
 
 	// 1. The read the editor makes.
-	saved, err := repo.GetCanvas(ctx, "1", canvasUUID)
+	saved, err := repo.GetCanvas(ctx, "00000000-0000-0000-0000-000000000001", canvasUUID)
 	if err != nil {
 		t.Fatalf("GetCanvas after the save: %v", err)
 	}
@@ -111,7 +111,7 @@ func TestUpdateCanvasStoresTheEditedText(t *testing.T) {
 	//    the user ever sees their edit again. It is a different projection —
 	//    `ListMessageGroups` — and a save that only the canvas route can see
 	//    is a save nobody reads.
-	groups, err := repo.ListMessageGroups(ctx, "1", conversationIDString(t, pool, groupID), 50, "asc")
+	groups, err := repo.ListMessageGroups(ctx, "00000000-0000-0000-0000-000000000001", conversationIDString(t, pool, groupID), 50, "asc")
 	if err != nil {
 		t.Fatalf("ListMessageGroups after the save: %v", err)
 	}
@@ -170,10 +170,10 @@ func TestUpdateCanvasLanguageOnlyKeepsTheText(t *testing.T) {
 	defer cancel()
 	repo := NewConversationsRepo(pool)
 
-	if err := repo.UpdateCanvas(ctx, "1", canvasUUID, map[string]any{"code_language": "javascript"}); err != nil {
+	if err := repo.UpdateCanvas(ctx, "00000000-0000-0000-0000-000000000001", canvasUUID, map[string]any{"code_language": "javascript"}); err != nil {
 		t.Fatalf("UpdateCanvas: %v", err)
 	}
-	saved, err := repo.GetCanvas(ctx, "1", canvasUUID)
+	saved, err := repo.GetCanvas(ctx, "00000000-0000-0000-0000-000000000001", canvasUUID)
 	if err != nil {
 		t.Fatalf("GetCanvas: %v", err)
 	}
@@ -194,7 +194,7 @@ func TestUpdateCanvasRefusesAnUnknownCanvas(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	err := NewConversationsRepo(pool).UpdateCanvas(ctx, "1", "00000000-0000-0000-0000-000000000000",
+	err := NewConversationsRepo(pool).UpdateCanvas(ctx, "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000000",
 		map[string]any{"name": "renamed", "canvas_content": "x"})
 	if err == nil {
 		t.Fatal("UpdateCanvas accepted a canvas that does not exist")

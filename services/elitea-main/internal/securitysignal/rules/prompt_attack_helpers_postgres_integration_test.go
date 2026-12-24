@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
@@ -25,23 +26,23 @@ func gatewayDigest(text string) string {
 }
 
 type gatewaySignal struct {
-	V           int               `json:"v"`
-	EventID     string            `json:"event_id"`
-	Type        string            `json:"type"`
-	Disposition string            `json:"disposition"`
-	Confidence  string            `json:"confidence"`
-	Detector    map[string]string `json:"detector"`
-	Labels      []string          `json:"labels"`
-	ProjectID   int64             `json:"project_id"`
-	UserID      int64             `json:"user_id"`
-	ExecutionID string            `json:"execution_id"`
+	V           int                 `json:"v"`
+	EventID     string              `json:"event_id"`
+	Type        string              `json:"type"`
+	Disposition string              `json:"disposition"`
+	Confidence  string              `json:"confidence"`
+	Detector    map[string]string   `json:"detector"`
+	Labels      []string            `json:"labels"`
+	ProjectID   objectids.ProjectID `json:"project_id"`
+	UserID      int64               `json:"user_id"`
+	ExecutionID string              `json:"execution_id"`
 	// ApplicationID is the agent (E5.13b's secret rule groups by it).
-	ApplicationID int64             `json:"application_id,omitempty"`
-	Stage         string            `json:"stage"`
-	Time          time.Time         `json:"time"`
-	Origin        string            `json:"origin"`
-	ActorRole     string            `json:"actor_role,omitempty"`
-	Provenance    map[string]string `json:"provenance,omitempty"`
+	ApplicationID objectids.ApplicationID `json:"application_id,omitzero"`
+	Stage         string                  `json:"stage"`
+	Time          time.Time               `json:"time"`
+	Origin        string                  `json:"origin"`
+	ActorRole     string                  `json:"actor_role,omitempty"`
+	Provenance    map[string]string       `json:"provenance,omitempty"`
 }
 
 // decodeGateway encodes s as the gateway does and decodes it as the drain
@@ -64,7 +65,7 @@ func gatewayBase(c *clock, run string, user int64, typ string) gatewaySignal {
 		V: 1, EventID: uuid.NewString(), Type: typ, Disposition: guardrailoutcome.DispositionFlagged,
 		Confidence: guardrailoutcome.ConfidenceMedium,
 		Detector:   map[string]string{"component": guardrailoutcome.SignalComponent, "name": guardrailoutcome.DetectorClassifier, "type": guardrailoutcome.DetectorTypeHTTP},
-		ProjectID:  7, UserID: user, ExecutionID: run, Stage: "input", Time: c.Now(), Origin: guardrailoutcome.OriginServer,
+		ProjectID:  objectids.ProjectIDFromTestNumber(7), UserID: user, ExecutionID: run, Stage: "input", Time: c.Now(), Origin: guardrailoutcome.OriginServer,
 	}
 }
 

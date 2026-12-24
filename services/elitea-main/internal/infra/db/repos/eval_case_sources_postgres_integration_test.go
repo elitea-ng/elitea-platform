@@ -192,7 +192,7 @@ func TestCaseImportCapHoldsUnderConcurrentImports(t *testing.T) {
 			for i := range cases {
 				cases[i] = evaluation.CaseWriteInput{Input: "q", Variables: map[string]any{}}
 			}
-			_, err := repo.ImportCases(context.Background(), "1", dataset.ID, cases)
+			_, err := repo.ImportCases(context.Background(), "00000000-0000-0000-0000-000000000001", dataset.ID, cases)
 			results <- err
 		}()
 	}
@@ -261,7 +261,7 @@ func TestCaseTurnsDoNotOpenPrivateChatsToAdministrators(t *testing.T) {
 		CREATE TABLE IF NOT EXISTS public.auth_core__project_role (id SERIAL PRIMARY KEY, project_id INTEGER NOT NULL, name TEXT NOT NULL);
 		CREATE TABLE IF NOT EXISTS public.auth_core__project_user_role (project_id INTEGER NOT NULL, user_id INTEGER NOT NULL, role_id INTEGER NOT NULL);
 		WITH role AS (INSERT INTO public.auth_core__project_role (project_id, name) VALUES ('00000000-0000-0000-0000-000000000001', 'admin') RETURNING id)
-		INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) SELECT 1, 77, id FROM role`); err != nil {
+		INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) SELECT '00000000-0000-0000-0000-000000000001'::uuid, 77, id FROM role`); err != nil {
 		t.Fatalf("seed administrator: %v", err)
 	}
 	// The administrator really is one: the listing rule shows the chat.
@@ -377,17 +377,17 @@ func TestCaseImportStoresAllRowsOrNone(t *testing.T) {
 		return parsed
 	}
 
-	if _, err := repo.ImportCases(ctx, "1", dataset.ID, rows(7)); err != nil {
+	if _, err := repo.ImportCases(ctx, "00000000-0000-0000-0000-000000000001", dataset.ID, rows(7)); err != nil {
 		t.Fatal(err)
 	}
-	_, err := repo.ImportCases(ctx, "1", dataset.ID, rows(4))
+	_, err := repo.ImportCases(ctx, "00000000-0000-0000-0000-000000000001", dataset.ID, rows(4))
 	if err == nil || !strings.Contains(err.Error(), "room for 3") {
 		t.Errorf("four rows into three places answered %v", err)
 	}
 	// The LAST row fails in the database: the rows before it must not stay.
 	broken := rows(2)
 	broken[1].Input = "nul \x00"
-	if _, err := repo.ImportCases(ctx, "1", dataset.ID, broken); err == nil {
+	if _, err := repo.ImportCases(ctx, "00000000-0000-0000-0000-000000000001", dataset.ID, broken); err == nil {
 		t.Error("a row the database refuses was imported")
 	}
 	cases := readEvalDataset(t, router, dataset.ID).Cases
@@ -399,10 +399,10 @@ func TestCaseImportStoresAllRowsOrNone(t *testing.T) {
 			t.Errorf("case %d = %+v", i, stored)
 		}
 	}
-	if _, err := repo.ImportCases(ctx, "1", dataset.ID, rows(3)); err != nil {
+	if _, err := repo.ImportCases(ctx, "00000000-0000-0000-0000-000000000001", dataset.ID, rows(3)); err != nil {
 		t.Errorf("three rows into three places: %v", err)
 	}
-	if _, err := repo.ImportCases(ctx, "1", "999999", rows(1)); err == nil {
+	if _, err := repo.ImportCases(ctx, "00000000-0000-0000-0000-000000000001", "999999", rows(1)); err == nil {
 		t.Error("an import into a missing dataset succeeded")
 	}
 	seeded := seedTurn(t, pool, "chat", seededTurn{question: "q", answer: "a"})

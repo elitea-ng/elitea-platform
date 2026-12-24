@@ -39,11 +39,11 @@ func TestADeletedProjectsPartitionGetsAFinalCheckpointBeforeItsRowsGo(t *testing
 		t.Fatalf("before the deletion: %d %v", n, err)
 	}
 
-	if _, err := pool.Exec(ctx, `INSERT INTO centry.project_deletions (project_id, cleanup) VALUES (9011, '{}')`); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO centry.project_deletions (project_id, cleanup) VALUES ($1, '{}')`, testProject(9011)); err != nil {
 		t.Fatal(err)
 	}
 	rowsAt := func() int {
-		return countRows(t, pool, `SELECT count(*) FROM elitea_runtime.security_signals WHERE partition = '9011'`)
+		return countRows(t, pool, `SELECT count(*) FROM elitea_runtime.security_signals WHERE partition = `+"'"+testPartition(9011)+"'")
 	}
 	stored := rowsAt()
 	n, err := relay.DeletedCheckpoints(ctx)
@@ -62,7 +62,7 @@ func TestADeletedProjectsPartitionGetsAFinalCheckpointBeforeItsRowsGo(t *testing
 			t.Fatalf("sink %s received %d final checkpoints", sink.name, len(final))
 		}
 		d := final[0].Details.(CheckpointDetails)
-		if d.Partition != "9011" || d.DeliverySeqHigh == nil || d.Length == nil || *d.Length != 3 || d.Epoch == nil {
+		if d.Partition != testPartition(9011) || d.DeliverySeqHigh == nil || d.Length == nil || *d.Length != 3 || d.Epoch == nil {
 			t.Fatalf("sink %s: final checkpoint %+v", sink.name, d)
 		}
 		if err := VerifyCheckpoint(public, final[0], d); err != nil {
@@ -74,7 +74,7 @@ func TestADeletedProjectsPartitionGetsAFinalCheckpointBeforeItsRowsGo(t *testing
 		t.Fatalf("rows when the checkpoint arrived: %d of %d", got, stored)
 	}
 	if n := countRows(t, pool, `SELECT count(*) FROM elitea_runtime.audit_export_checkpoints
-	 WHERE stream = 'security_signal' AND partition_key = '9011' AND chain_status = 'deleted'`); n != 2 {
+	 WHERE stream = 'security_signal' AND partition_key = '`+testPartition(9011)+`' AND chain_status = 'deleted'`); n != 2 {
 		t.Fatalf("%d recorded final checkpoints, want 2", n)
 	}
 	// Sent once; the hourly pass sends no other checkpoint of the partition.
@@ -86,7 +86,7 @@ func TestADeletedProjectsPartitionGetsAFinalCheckpointBeforeItsRowsGo(t *testing
 	}
 	for _, sink := range []*keepingSink{one, two} {
 		for _, e := range sink.checkpoints() {
-			if d := e.Details.(CheckpointDetails); d.Partition == "9011" && d.ChainStatus != ChainStatusDeleted {
+			if d := e.Details.(CheckpointDetails); d.Partition == testPartition(9011) && d.ChainStatus != ChainStatusDeleted {
 				t.Fatalf("sink %s received a checkpoint of the ended chain after its final one", sink.name)
 			}
 		}
@@ -95,7 +95,7 @@ func TestADeletedProjectsPartitionGetsAFinalCheckpointBeforeItsRowsGo(t *testing
 	// The project comes back with the same id before the partition goes
 	// (its deletion record is gone): the chain continues, so the hourly
 	// pass checkpoints it again and that checkpoint replaces the final one.
-	if _, err := pool.Exec(ctx, `DELETE FROM centry.project_deletions WHERE project_id = 9011`); err != nil {
+	if _, err := pool.Exec(ctx, `DELETE FROM centry.project_deletions WHERE project_id = $1`, testProject(9011)); err != nil {
 		t.Fatal(err)
 	}
 	appendSignals(t, pool, 9011, 1)
@@ -108,12 +108,12 @@ func TestADeletedProjectsPartitionGetsAFinalCheckpointBeforeItsRowsGo(t *testing
 	for _, sink := range []*keepingSink{one, two} {
 		cps := sink.checkpoints()
 		last := cps[len(cps)-1].Details.(CheckpointDetails)
-		if last.Partition != "9011" || last.ChainStatus == ChainStatusDeleted || last.Length == nil || *last.Length != 4 {
+		if last.Partition != testPartition(9011) || last.ChainStatus == ChainStatusDeleted || last.Length == nil || *last.Length != 4 {
 			t.Fatalf("sink %s: the continued chain's checkpoint %+v", sink.name, last)
 		}
 	}
 	if n := countRows(t, pool, `SELECT count(*) FROM elitea_runtime.audit_export_checkpoints
-	 WHERE stream = 'security_signal' AND partition_key = '9011' AND chain_status = 'deleted'`); n != 0 {
+	 WHERE stream = 'security_signal' AND partition_key = '`+testPartition(9011)+`' AND chain_status = 'deleted'`); n != 0 {
 		t.Fatalf("%d final checkpoints still recorded for the continued chain", n)
 	}
 }
@@ -139,7 +139,7 @@ func TestNoFinalCheckpointBeforeTheSinkHasEverySignal(t *testing.T) {
 		t.Fatal(err)
 	}
 	appendSignals(t, pool, 9012, 1) // not yet delivered
-	if _, err := pool.Exec(ctx, `INSERT INTO centry.project_deletions (project_id, cleanup) VALUES (9012, '{}')`); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO centry.project_deletions (project_id, cleanup) VALUES ($1, '{}')`, testProject(9012)); err != nil {
 		t.Fatal(err)
 	}
 	if n, err := relay.DeletedCheckpoints(ctx); err != nil || n != 0 {

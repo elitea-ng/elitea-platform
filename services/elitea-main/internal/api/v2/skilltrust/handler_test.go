@@ -146,12 +146,14 @@ func TestRevokeAnswersTheStatusAfterTheRevoke(t *testing.T) {
 	}
 }
 
-func TestTheSkillIdIsAPositive32BitInteger(t *testing.T) {
+// A skill id that is not a GUID (a number, text, upper case, the nil GUID)
+// answers like a GUID no skill has, and reaches no storage.
+func TestAMalformedSkillIdAnswersLikeAnUnknownOne(t *testing.T) {
 	repo := &repoStub{}
-	for _, id := range []string{"0", "-1", "x", "2147483648"} {
+	for _, id := range []string{"5", "-1", "x", "00000000-0000-0000-0000-00000000000A", "00000000-0000-0000-0000-000000000000"} {
 		for _, method := range []string{http.MethodGet, http.MethodPost, http.MethodDelete} {
-			if response := do(router(repo), method, "/skill_trust/prompt_lib/5/"+id, `{"revision": "`+revision+`"}`); response.Code != http.StatusBadRequest {
-				t.Errorf("%s with skill id %q: status = %d, want 400", method, id, response.Code)
+			if response := do(router(repo), method, "/skill_trust/prompt_lib/"+testProject.String()+"/"+id, `{"revision": "`+revision+`"}`); response.Code != http.StatusNotFound {
+				t.Errorf("%s with skill id %q: status = %d, want 404", method, id, response.Code)
 			}
 		}
 	}
