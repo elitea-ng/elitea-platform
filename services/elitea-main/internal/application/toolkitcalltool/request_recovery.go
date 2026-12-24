@@ -33,7 +33,7 @@ func ValidRequestKey(key string) bool {
 // The admission digest binds the immutable inputs separately. Reusing this key
 // with changed inputs must conflict, rather than admit a second execution.
 func recoverableRequestKey(projectID objectids.ProjectID, actorID int64, toolkitID objectids.ToolkitID, key string) string {
-	digest := sha256.Sum256([]byte(fmt.Sprintf("%d/%d/%d/%s", projectID, actorID, toolkitID, key)))
+	digest := sha256.Sum256([]byte(fmt.Sprintf("%s/%d/%s/%s", projectID, actorID, toolkitID, key)))
 	return "toolkit-call-tool-request-v1:" + hex.EncodeToString(digest[:])
 }
 
