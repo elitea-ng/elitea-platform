@@ -15,8 +15,8 @@ The default pack colours stay the same in both schemes.
 
 The headings keep `text.secondary`, which their text styles read. The swatches below a sample and the contrast check keep
 the previous ids: **Background** shows `background.default`, **Text** shows `text.primary`, **Primary** shows
-`primary.main`. The tab, the cards, the selected sidebar item and the answer in a sample keep their own background ids:
-`legacy-roles.json` has no role for them.
+`primary.main`. The tab, the cards, the sidebar items and the two chat messages in a sample keep their own background
+ids: `legacy-roles.json` has no role for them.
 
 **Who is affected.** A brand pack that states one of these roles with a different colour from the previous id: the sample
 now shows the colour of the role, and the swatch shows the colour of the previous id. The README of the package tells you
