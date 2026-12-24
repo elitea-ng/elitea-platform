@@ -54,8 +54,10 @@ package guidswitch
 //
 // The step records of a run (one chain per run) end with the run, and the switch
 // ends every open run through the normal path, which anchors the chain in the
-// security audit. The ledger of security signals has its own epoch links, which
-// need the signing key of the checkpoints; the command does not hold it.
+// security audit. The ledger of security signals is closed by a closure record
+// for each old partition and a closed_to mark on its head (closeSignalLedger);
+// its new chains start over the hash of that record, so the command needs no
+// signing key.
 
 import (
 	"context"
@@ -500,23 +502,67 @@ SELECT h.partition_key, m.guid::text
 	return map[string]any{"closed": len(partitions), "opened": opened, "mapping_sha256": sumOrNone(sum)}, nil
 }
 
-// closeSignalLedger records the position of the ledger of security signals at
-// the switch. It is a record, not a stop: nothing refuses a later append, and the
-// ledger goes on under the old numbers until the writer moves to GUIDs (#4475).
-// The ledger of security signals
-// has one chain for each project, named by its number. The ledger is evidence
-// and is not rewritten. The switch does not append to it either: its epochs are
-// linked with a signature of the checkpoint key (ADR-0058), and the command
-// holds no key. It writes one row for each partition: what the chain was called,
-// the GUID the number became, and where it was at the switch. The ledger writer opens
-// the chains of the GUIDs with the signed link in the story that types the
-// project ids of the signals (#4475, internal/securitysignal/ledger.go).
+// ErrNewLedgerStorageMissing refuses the closing of the ledger of security
+// signals, or the report of the step chains, on a database that has not the
+// storage of the new chains (shared migration 0433). The old chains end at a
+// partition that nothing writes, so a database that was not migrated is refused.
+var ErrNewLedgerStorageMissing = errors.New("guidswitch: the storage of the new signal and step chains is missing (shared migration 0433)")
+
+// newSignalChainStored says whether the storage of the new chains of the signal
+// ledger exists: the GUID columns of the rows and the column closed_to of the
+// heads.
+func newSignalChainStored(ctx context.Context, db rowQuerier) (bool, error) {
+	var found bool
+	err := db.QueryRow(ctx, `
+SELECT (SELECT count(*) FROM information_schema.columns
+         WHERE (table_schema, table_name, column_name) IN
+               (('elitea_runtime', 'security_signals', 'project_guid'),
+                ('elitea_runtime', 'security_signals', 'agent_guid'),
+                ('elitea_runtime', 'security_signals', 'actor_agent_guid'),
+                ('elitea_runtime', 'security_signal_heads', 'closed_to'))) = 4`).Scan(&found)
+	return found, err
+}
+
+// newStepChainStored says whether the step records have the columns of the new
+// form: the GUIDs of the project and the agent.
+func newStepChainStored(ctx context.Context, db rowQuerier) (bool, error) {
+	var found bool
+	err := db.QueryRow(ctx, `
+SELECT (SELECT count(*) FROM information_schema.columns
+         WHERE (table_schema, table_name, column_name) IN
+               (('elitea_runtime', 'run_steps', 'project_guid'),
+                ('elitea_runtime', 'run_steps', 'application_guid'))) = 2`).Scan(&found)
+	return found, err
+}
+
+// closeSignalLedger closes the chains of the ledger of security signals at the
+// switch (ADR-0068, decision 11). The ledger has one chain for each project,
+// named by its number, and it is evidence: the switch does not rewrite a row of
+// it and does not append to it, because the epochs of the ledger are linked
+// with a signature of the checkpoint key (ADR-0058) and the command holds no
+// key. It writes, for every old partition, one closure record (what the chain
+// was called, the GUID the number became, and its epoch, last row and hash at
+// the switch) and marks the partition closed to the chain that follows: the
+// GUID of the project, the nil GUID for the platform ("0") and for a project that
+// the mapping does not know (it was deleted). A closed partition takes no more
+// rows (the trigger of the heads). The new chain of a project is named by its
+// GUID; its first row is chained over the hash of the closure record
+// (internal/securitysignal/ledger.go), and the verifier checks the join. The
+// unit refuses to run on a database that lacks the storage of the new chains
+// (ErrNewLedgerStorageMissing).
 func closeSignalLedger(ctx context.Context, tx pgx.Tx) (map[string]any, error) {
 	for _, table := range []string{"elitea_runtime.security_signal_heads", "elitea_runtime.security_signal_chain_closures"} {
 		exists, err := tableExists(ctx, tx, table)
 		if err != nil || !exists {
 			return map[string]any{"closed": 0}, err
 		}
+	}
+	stored, err := newSignalChainStored(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	if !stored {
+		return nil, ErrNewLedgerStorageMissing
 	}
 	sum, err := MappingSHA256(ctx, tx)
 	if err != nil {
@@ -527,11 +573,21 @@ INSERT INTO elitea_runtime.security_signal_chain_closures (partition, project_gu
 SELECT h.partition, m.guid, $2, h.epoch, h.last_seq, h.last_hash
   FROM elitea_runtime.security_signal_heads h
   LEFT JOIN elitea_switch.guid_map m ON m.kind = $1 AND h.partition ~ '^[0-9]{1,18}$' AND m.project_id = h.partition::bigint AND m.old_id = h.partition::bigint
+ WHERE h.partition ~ '^(0|[1-9][0-9]{0,18})$'
 ON CONFLICT (partition) DO NOTHING`, KindProject, sumOrNone(sum))
 	if err != nil {
 		return nil, fmt.Errorf("record the closing of the signal ledger: %w", err)
 	}
-	return map[string]any{"closed": tag.RowsAffected(), "mapping_sha256": sumOrNone(sum)}, nil
+	closed, err := tx.Exec(ctx, `
+UPDATE elitea_runtime.security_signal_heads h
+   SET closed_to = coalesce(c.project_guid::text, '00000000-0000-0000-0000-000000000000')
+  FROM elitea_runtime.security_signal_chain_closures c
+ WHERE c.partition = h.partition AND h.closed_to IS NULL
+   AND h.partition ~ '^(0|[1-9][0-9]{0,18})$'`)
+	if err != nil {
+		return nil, fmt.Errorf("close the partitions of the signal ledger: %w", err)
+	}
+	return map[string]any{"closed": tag.RowsAffected(), "closed_heads": closed.RowsAffected(), "mapping_sha256": sumOrNone(sum)}, nil
 }
 
 // reportRunChains is the decision for the step records of a run (ADR-0068
@@ -539,15 +595,25 @@ ON CONFLICT (partition) DO NOTHING`, KindProject, sumOrNone(sum))
 // for each run, named by the run id, which is not a number of an object, and it
 // ends with the run: the switch ends every active and paused run through the
 // normal path, and settling a run anchors its chain in the security audit. So no
-// chain of steps needs a closing event, and a run that starts after the switch
-// starts a chain of its own, whose rows get the GUID columns of run_steps
-// (project_guid, application_guid) from the story that moves them (#4475,
-// internal/infra/db/repos/run_steps.go). This unit only reports how many chains
-// still have steps that no anchor covers, for the summary; it refuses nothing.
+// chain of steps needs a closing event. A run that starts after the switch
+// starts a chain of its own, whose steps hold the GUIDs (project_guid,
+// application_guid, shared 0433) and are hashed in the new form; the steps of
+// the runs that ended before keep their numbers and the form they were hashed
+// in, and they verify over the same numbers (runevidence.Record.Legacy). This
+// unit reports how many chains still have steps that no anchor covers, for the
+// summary, and refuses a database that lacks the storage of the new form
+// (ErrNewLedgerStorageMissing).
 func reportRunChains(ctx context.Context, tx pgx.Tx) (map[string]any, error) {
 	exists, err := tableExists(ctx, tx, "elitea_runtime.run_step_heads")
 	if err != nil || !exists {
 		return map[string]any{"unanchored_run_chains": 0}, err
+	}
+	stored, err := newStepChainStored(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	if !stored {
+		return nil, ErrNewLedgerStorageMissing
 	}
 	var open int64
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.run_step_heads WHERE anchored_seq < last_seq`).Scan(&open); err != nil {
