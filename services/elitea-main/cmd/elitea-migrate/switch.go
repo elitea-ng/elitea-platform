@@ -10,7 +10,6 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
 	"time"
 
@@ -124,87 +123,10 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 
 	switch {
 	case *check:
-		report, err := guidswitch.Check(ctx, pool, list, rules)
-		if err != nil {
-			_, _ = fmt.Fprintln(stderr, err)
-			return switchExitFailed
-		}
-		// After the first unit of a run the columns are converted, so the GUID
-		// check would call a half-converted database not ready. It is asked only
-		// before the run starts.
-		started, err := guidswitch.Started(ctx, pool)
-		if err != nil {
-			_, _ = fmt.Fprintln(stderr, err)
-			return switchExitFailed
-		}
-		var objects *guids.Report
-		if !started {
-			checked, err := guids.Check(ctx, pool)
-			if err != nil {
-				_, _ = fmt.Fprintln(stderr, err)
-				return switchExitFailed
-			}
-			objects = &checked
-		}
-		// A store of sealed secrets that has no form after the switch and holds a
-		// live secret would stop the run after the columns were converted. It is
-		// named here, before any change.
-		var sealing []string
-		var marketplace *guidswitch.PublicProjectFit
-		if !started {
-			fit, err := guidswitch.CheckPublicProject(ctx, pool, publicProject)
-			if err != nil {
-				sealing = append(sealing, err.Error())
-			}
-			marketplace = &fit
-		}
-		if !started {
-			_, awaiting, err := sealingPlan(list)
-			if err != nil {
-				_, _ = fmt.Fprintln(stderr, err)
-				return switchExitFailed
-			}
-			readers, err := digestReaders(pool)
-			if err != nil {
-				_, _ = fmt.Fprintln(stderr, err)
-				return switchExitFailed
-			}
-			if err := errors.Join(guidswitch.CheckAwaiting(ctx, pool, awaiting), guidswitch.CheckDigests(ctx, pool, readers)); err != nil {
-				sealing = append(sealing, strings.Split(err.Error(), "\n")...)
-			}
-		}
-		// The counters are read when the gateway's NATS settings are there; without
-		// them (and without the flag) the check says that they are not checked.
-		var counterProblems []string
-		if !started {
-			counters, closeCounters, err := switchBudgetCounters(*noCounters)
-			defer closeCounters()
-			if err != nil {
-				counterProblems = append(counterProblems, err.Error())
-			} else if err := guidswitch.CheckCounters(ctx, pool, counters, int64(*tolerance*1e9)); err != nil {
-				counterProblems = strings.Split(err.Error(), "\n")
-			}
-		}
-		ready := report.OK() && len(report.Deferred) == 0 && (objects == nil || objects.Complete()) && len(sealing) == 0 && len(counterProblems) == 0
-		encoder := json.NewEncoder(stdout)
-		encoder.SetIndent("", "  ")
-		if err := encoder.Encode(struct {
-			Ready   bool              `json:"ready"`
-			Started bool              `json:"started"`
-			Check   guidswitch.Report `json:"check"`
-			Guids   *guids.Report     `json:"guids,omitempty"`
-			Sealing []string          `json:"sealing,omitempty"`
-			// Counters says what keeps the budget counters from being copied.
-			Counters []string `json:"counters,omitempty"`
-
-			PublicProject *guidswitch.PublicProjectFit `json:"public_project,omitempty"`
-		}{ready, started, report, objects, sealing, counterProblems, marketplace}); err != nil {
-			return switchExitFailed
-		}
-		if !ready {
-			return switchExitBlocked
-		}
-		return 0
+		return runSwitchCheck(ctx, pool, list, rules, checkOptions{
+			NoStreams: *noStreams, NoCounters: *noCounters, AllowLeft: *allowLeft,
+			Tolerance: int64(*tolerance * 1e9), PublicProject: publicProject,
+		}, stdout, stderr)
 	case *confirm:
 		streams, closeStreams, err := switchStreams(*noStreams)
 		if err != nil {
@@ -293,15 +215,10 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 				)
 			},
 		}
-		digestBefore, digestAfter := guidswitch.DigestSteps(readers)
-		options.Before = append(guidswitch.RuntimeSteps(runtime), digestBefore)
-		options.After = append(options.After, secrets, digestAfter, guidswitch.ServiceAccountsStep{},
-			guidswitch.CountersStep{Counters: counters, Tolerance: budgetTolerance})
+		options.Before, options.After, options.Last = switchSteps(runtime, readers, secrets, counters, budgetTolerance)
 		if *noMapping {
 			logger.WarnContext(ctx, "no file of old numbers: the copies of numbers inside old audit evidence cannot be joined to the GUIDs afterwards, and the closing events say mapping_sha256:none")
 		}
-		options.After = append(options.After, guidswitch.AuditEvidenceSteps()...)
-		options.Last = guidswitch.AuditClosingSteps()
 		summary, err := guidswitch.RunWithSummary(ctx, pool, list, options)
 		if err != nil {
 			_, _ = fmt.Fprintln(stderr, err)
