@@ -27,7 +27,7 @@ const SIGNAL: SecuritySignalDetail = {
   ...getGetSecuritySignalResponseMock(),
   derived: false,
   actor: { type: 'user', id: ACTOR, role: 'subject' },
-  target: { type: 'application', id: '31' },
+  target: { type: 'application', id: '00000031-0000-4000-8001-000000000000' },
   signal: { ...getGetSecuritySignalResponseMock().signal, provenance: undefined },
 };
 
@@ -105,7 +105,7 @@ describe('Resolve', () => {
   });
 
   it('shows nothing for a signal that names no person', async () => {
-    render({ ...SIGNAL, actor: { type: 'agent', id: '31', role: 'subject' } });
+    render({ ...SIGNAL, actor: { type: 'agent', id: '00000031-0000-4000-8001-000000000000', role: 'subject' } });
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(screen.queryByTestId('security-signal-reidentify')).not.toBeInTheDocument();
   });

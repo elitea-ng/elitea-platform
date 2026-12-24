@@ -53,7 +53,7 @@ export function IdText({
       <Tooltip title={title} placement="top" arrow>
         <Typography
           component="span"
-          variant="bodyMedium"
+          variant="inherit"
           data-testid={dataTestId}
           data-id={id}
           sx={{

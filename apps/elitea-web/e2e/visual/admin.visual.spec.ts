@@ -1107,7 +1107,7 @@ const EVIDENCE_SIGNAL = {
   derived: false,
   contributing_signal_ids: [],
   correlation: { ...SECURITY_SIGNAL_DETAIL_EXAMPLE.correlation, execution_id: 'exec-1' },
-  target: { type: 'application', id: '31' },
+  target: { type: 'application', id: '00000031-0000-4000-8001-000000000000' },
   signal: {
     ...SECURITY_SIGNAL_DETAIL_EXAMPLE.signal,
     locator: { step_ref: '0b7c2f4e-6d1a-4b8e-9f3a-2c5d7e9a1b3c:inputs' },
