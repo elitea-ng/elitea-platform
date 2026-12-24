@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pathproject"
 	"net/http"
 	"strconv"
 	"strings"
@@ -12,7 +13,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -204,12 +204,10 @@ func (h *Handler) clock() time.Time {
 // CreateResult.
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
-	conversationID, err := strconv.ParseInt(chi.URLParam(r, "conversationID"), 10, 64)
-	if err != nil || conversationID <= 0 {
-		apierr.Write(w, apierr.BadRequest("conversation id must be a positive integer"))
-		return
-	}
-	links, err := h.store.ListByConversation(r.Context(), projectID, objectids.ConversationIDFromInt64(conversationID))
+	// Not a GUID: a chat nobody has, which the store answers as it does for any
+	// unknown chat.
+	conversationID := pathproject.Conversation(chi.URLParam(r, "conversationID"))
+	links, err := h.store.ListByConversation(r.Context(), projectID, conversationID)
 	if err != nil {
 		apierr.Write(w, apierr.Internal("failed to list share links"))
 		return
@@ -246,11 +244,9 @@ type CreateResult struct {
 // Create publishes a conversation behind a fresh token.
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
-	conversationID, err := strconv.ParseInt(chi.URLParam(r, "conversationID"), 10, 64)
-	if err != nil || conversationID <= 0 {
-		apierr.Write(w, apierr.BadRequest("conversation id must be a positive integer"))
-		return
-	}
+	// Not a GUID: a chat nobody has, which the store answers as it does for any
+	// unknown chat.
+	conversationID := pathproject.Conversation(chi.URLParam(r, "conversationID"))
 
 	var body createRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
@@ -292,6 +288,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var passwordHash, passwordSalt []byte
+	var err error
 	if password := strings.TrimSpace(body.Password); password != "" {
 		if len(password) < minPasswordLength {
 			apierr.Write(w, apierr.BadRequest("password must be at least 8 characters"))
@@ -317,7 +314,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 
 	link, err := h.store.Create(r.Context(), CreateInput{
 		ProjectID:       projectID,
-		ConversationID:  objectids.ConversationIDFromInt64(conversationID),
+		ConversationID:  conversationID,
 		Scope:           scope,
 		MessageGroupIDs: groupIDs,
 		TokenHash:       tokenHash,
@@ -337,11 +334,9 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 // Revoke stops a link working, immediately and permanently.
 func (h *Handler) Revoke(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
-	conversationID, err := strconv.ParseInt(chi.URLParam(r, "conversationID"), 10, 64)
-	if err != nil || conversationID <= 0 {
-		apierr.Write(w, apierr.BadRequest("conversation id must be a positive integer"))
-		return
-	}
+	// Not a GUID: a chat nobody has, which the store answers as it does for any
+	// unknown chat.
+	conversationID := pathproject.Conversation(chi.URLParam(r, "conversationID"))
 	linkID, err := strconv.ParseInt(chi.URLParam(r, "linkID"), 10, 64)
 	if err != nil || linkID <= 0 {
 		apierr.Write(w, apierr.BadRequest("link id must be a positive integer"))
@@ -352,7 +347,7 @@ func (h *Handler) Revoke(w http.ResponseWriter, r *http.Request) {
 	// row the statement is allowed to touch has to be constrained by the same
 	// pair. A `WHERE id = $1` would let a member of one conversation revoke a
 	// link on another by guessing a serial.
-	if err := h.store.Revoke(r.Context(), projectID, objectids.ConversationIDFromInt64(conversationID), linkID); err != nil {
+	if err := h.store.Revoke(r.Context(), projectID, conversationID, linkID); err != nil {
 		if errors.Is(err, ErrNoLink) {
 			apierr.Write(w, apierr.NotFound("share link not found"))
 			return

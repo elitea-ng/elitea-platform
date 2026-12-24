@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -451,7 +450,7 @@ func (h *Handler) CommitTransferGrant(w http.ResponseWriter, r *http.Request) {
 		h.writeInternal(w, r, "get grant bucket", err)
 		return
 	}
-	projectIDStr := strconv.FormatInt(projectID.Int64(), 10)
+	projectIDStr := projectID.String()
 	if !repos.IsGrantStagingKey(grant.ID, grant.Key) {
 		// The facade fallback: the object already sits at its final key.
 		ref, err := storage.NewObjectRef(projectIDStr, bucketRow.Name, grant.Key)

@@ -17,6 +17,7 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pathproject"
 	"io"
 	"net/http"
 	"strconv"
@@ -76,12 +77,10 @@ type Handler struct{ repo Repository }
 
 func NewHandler(repo Repository) *Handler { return &Handler{repo: repo} }
 
-func skillID(r *http.Request) (int64, error) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "skillID"), 10, 64)
-	if err != nil || id <= 0 || id > 1<<31-1 {
-		return 0, apierr.BadRequest("skill id must be a positive integer")
-	}
-	return id, nil
+// skillID reads the skill of the address. Text that is not a skill GUID is the
+// skill nobody has, so a number answers as a GUID with no skill.
+func skillID(r *http.Request) (objectids.SkillID, error) {
+	return pathproject.Skill(chi.URLParam(r, "skillID")), nil
 }
 
 // Get serves GET: the trust state of the skill's current text, and its history.
@@ -91,7 +90,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, err)
 		return
 	}
-	status, err := h.repo.Get(r.Context(), chi.URLParam(r, "projectID"), objectids.SkillIDFromInt64(id))
+	status, err := h.repo.Get(r.Context(), chi.URLParam(r, "projectID"), id)
 	if err != nil {
 		apierr.Write(w, err)
 		return
@@ -122,14 +121,14 @@ func (h *Handler) Trust(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, apierr.BadRequest("the body must be {\"revision\": the 64-character revision of the skill's current text}"))
 		return
 	}
-	status, changed, err := h.repo.Trust(r.Context(), chi.URLParam(r, "projectID"), objectids.SkillIDFromInt64(id), body.Revision)
+	status, changed, err := h.repo.Trust(r.Context(), chi.URLParam(r, "projectID"), id, body.Revision)
 	if err != nil {
 		apierr.Write(w, err)
 		return
 	}
 	if changed {
 		audit.Annotate(r.Context(), audit.Annotation{
-			Action: "Trusted version " + body.Revision[:12] + " of skill " + strconv.Quote(status.Name), EntityType: "skill", EntityID: audit.ID(id),
+			Action: "Trusted version " + body.Revision[:12] + " of skill " + strconv.Quote(status.Name), EntityType: "skill", EntityName: id.String(),
 		})
 	}
 	writeJSON(w, http.StatusOK, status)
@@ -142,14 +141,14 @@ func (h *Handler) Revoke(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, err)
 		return
 	}
-	status, revoked, err := h.repo.Revoke(r.Context(), chi.URLParam(r, "projectID"), objectids.SkillIDFromInt64(id))
+	status, revoked, err := h.repo.Revoke(r.Context(), chi.URLParam(r, "projectID"), id)
 	if err != nil {
 		apierr.Write(w, err)
 		return
 	}
 	if revoked > 0 {
 		audit.Annotate(r.Context(), audit.Annotation{
-			Action: "Revoked trust in skill " + strconv.Quote(status.Name), EntityType: "skill", EntityID: audit.ID(id),
+			Action: "Revoked trust in skill " + strconv.Quote(status.Name), EntityType: "skill", EntityName: id.String(),
 		})
 	}
 	writeJSON(w, http.StatusOK, status)

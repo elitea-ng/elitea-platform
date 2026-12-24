@@ -117,11 +117,17 @@ func Name(userID int64) string {
 var personalProjectPlugins = []string{"configuration", "models"}
 
 // systemUserEmail matches the per-project system identity the legacy runtime
-// creates for every project (`system_user_<n>@centry.user`,
+// creates for every project (`system_user_<project GUID>@centry.user`,
 // legacy/plugins/projects/constants.py:11). Those accounts already resolve a
 // personal project id — it is the second branch of resolvePersonalProjectID —
 // and giving one a project of its own would create a project per project.
-var systemUserEmail = regexp.MustCompile(`^system_user_[0-9]+@centry\.user$`)
+var systemUserEmail = regexp.MustCompile(`^` + systemUserEmailGUID + `@centry\.user$`)
+
+// SystemUserEmailPattern is systemUserEmail for a PostgreSQL `~` operator; the
+// project is the one capture group.
+const SystemUserEmailPattern = `^system_user_([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})@centry[.]user$`
+
+const systemUserEmailGUID = `system_user_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`
 
 // systemUserNamePrefix is PROJECT_USER_NAME_PREFIX. private_projects.py skips a
 // visitor whose name starts with it, so this does too.

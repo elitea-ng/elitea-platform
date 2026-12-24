@@ -22,6 +22,7 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pathproject"
 	"io"
 	"log/slog"
 	"net/http"
@@ -635,19 +636,9 @@ func stateFilter(w http.ResponseWriter, r *http.Request) (connectorapproval.Stat
 	return state, true
 }
 
-// noProject is the project of a path or query value that is not a GUID: a
-// GUID no project has (its version nibble is 15, which a database never
-// generates). It is answered as a project nobody has. The zero id is not used:
-// the store reads it as "any project".
-var noProject = objectids.ProjectID{0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff}
-
-// projectOrNone reads a project GUID; text that is not one is noProject.
-func projectOrNone(value string) objectids.ProjectID {
-	if id, ok := objectids.Param[objectids.ProjectID](value); ok {
-		return id
-	}
-	return noProject
-}
+// projectOrNone reads a project GUID; text that is not one is the project
+// nobody has (never the zero id: the store reads it as "any project").
+func projectOrNone(value string) objectids.ProjectID { return pathproject.Of(value) }
 
 // pathProject reads the project of the address.
 func pathProject(r *http.Request, name string) objectids.ProjectID {

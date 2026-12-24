@@ -153,16 +153,16 @@ func (handler *CurrentNotificationToolHandler) MarkSeen(writer http.ResponseWrit
 }
 
 type currentNotificationResponse struct {
-	ID        int32               `json:"id"`
-	UUID      string              `json:"uuid"`
-	IsSeen    bool                `json:"is_seen"`
-	ProjectID objectids.ProjectID `json:"project_id"`
-	Scope     string              `json:"scope"`
-	UserID    int32               `json:"user_id"`
-	Meta      json.RawMessage     `json:"meta"`
-	CreatedAt string              `json:"created_at"`
-	UpdatedAt *string             `json:"updated_at"`
-	EventType string              `json:"event_type"`
+	ID        int32                `json:"id"`
+	UUID      string               `json:"uuid"`
+	IsSeen    bool                 `json:"is_seen"`
+	ProjectID *objectids.ProjectID `json:"project_id"`
+	Scope     string               `json:"scope"`
+	UserID    int32                `json:"user_id"`
+	Meta      json.RawMessage      `json:"meta"`
+	CreatedAt string               `json:"created_at"`
+	UpdatedAt *string              `json:"updated_at"`
+	EventType string               `json:"event_type"`
 }
 
 func (handler *currentNotificationAPIHandler) list(writer http.ResponseWriter, request *http.Request) {
@@ -575,20 +575,19 @@ const (
 	NotificationScopeProject  = "project"
 )
 
-// wireProjectID is the project on the wire: a required integer since
-// contract 1.0, so a platform notification (no project in the database)
-// reads as 0, which no project has. A client before 1.75 keeps parsing it.
-func wireProjectID(row *objectids.ProjectID) objectids.ProjectID {
+// wireProjectID is the project on the wire: the GUID, or null for a platform
+// notification (no project in the database). The nil GUID is never sent.
+func wireProjectID(row *objectids.ProjectID) *objectids.ProjectID {
 	if row == nil || !(*row).Valid() {
-		return 0
+		return nil
 	}
-	return *row
+	return row
 }
 
 // notificationScope tells a 1.75 client which kind the row is, so it does
-// not rely on the 0 sentinel.
+// not rely on the null project.
 func notificationScope(row *objectids.ProjectID) string {
-	if wireProjectID(row).IsZero() {
+	if wireProjectID(row) == nil {
 		return NotificationScopePlatform
 	}
 	return NotificationScopeProject

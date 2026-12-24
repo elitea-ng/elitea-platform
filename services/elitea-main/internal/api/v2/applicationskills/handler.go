@@ -8,8 +8,6 @@ import (
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
-	"strconv"
-	"strings"
 	"time"
 
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
@@ -29,8 +27,7 @@ const (
 )
 
 const (
-	currentApplicationSkillsRoutePath     = "/api/v2/elitea_core/application_skills/prompt_lib/{projectID:[0-9]+}/{appVersionID:[0-9]+}"
-	maxCurrentApplicationSkillsPostgresID = "2147483647"
+	currentApplicationSkillsRoutePath = "/api/v2/elitea_core/application_skills/prompt_lib/{projectID}/{appVersionID}"
 )
 
 var (
@@ -104,7 +101,7 @@ func (repository *CurrentApplicationSkillsRepository) ListCurrentApplicationSkil
 	skills := []CurrentApplicationSkill{}
 	err := repository.tenants.WithinTx(
 		ctx,
-		tenant.Project{ID: int64(projectID)},
+		tenant.Project{ID: projectID},
 		pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadOnly},
 		func(ctx context.Context, tx pgx.Tx) error {
 			rows, err := tx.Query(ctx, `
@@ -279,7 +276,7 @@ func newCurrentApplicationSkillsResponse(
 	items := make([]v2skills.Skill, 0, len(attached))
 	for _, skill := range attached {
 		item := v2skills.Skill{
-			ID:          strconv.FormatInt(int64(skill.SkillID), 10),
+			ID:          skill.SkillID.String(),
 			ProjectID:   projectID,
 			Name:        skill.Name,
 			Description: skill.Description,
@@ -312,10 +309,12 @@ func (handler *currentApplicationSkillsHandler) list(
 	writer http.ResponseWriter,
 	request *http.Request,
 ) {
-	projectID, projectOK := currentApplicationSkillsPostgresID(
+	// An address part that is not a GUID (a number, upper case, the nil GUID)
+	// names no project or version, which reads as the empty list.
+	projectID, projectOK := objectids.Param[objectids.ProjectID](
 		chi.URLParam(request, "projectID"),
 	)
-	appVersionID, versionOK := currentApplicationSkillsPostgresID(
+	appVersionID, versionOK := objectids.Param[objectids.ApplicationVersionID](
 		chi.URLParam(request, "appVersionID"),
 	)
 	if !projectOK || !versionOK {
@@ -329,8 +328,8 @@ func (handler *currentApplicationSkillsHandler) list(
 
 	skills, err := handler.reader.ListCurrentApplicationSkills(
 		request.Context(),
-		objectids.ProjectIDFromInt64(int64(projectID)),
-		objectids.ApplicationVersionIDFromInt64(int64(appVersionID)),
+		projectID,
+		appVersionID,
 	)
 	if err != nil {
 		writeCurrentApplicationSkillsFailure(writer)
@@ -340,49 +339,18 @@ func (handler *currentApplicationSkillsHandler) list(
 	writeCurrentApplicationSkillsJSON(
 		writer,
 		http.StatusOK,
-		newCurrentApplicationSkillsResponse(
-			strconv.FormatInt(int64(projectID), 10),
-			skills,
-		),
+		newCurrentApplicationSkillsResponse(projectID.String(), skills),
 	)
 }
 
 func currentApplicationSkillsProjectID(request *http.Request) (string, bool) {
-	projectID, ok := currentApplicationSkillsDecimal(
+	projectID, ok := objectids.Param[objectids.ProjectID](
 		chi.URLParam(request, "projectID"),
 	)
 	if !ok {
 		return "", false
 	}
-	return projectID, true
-}
-
-func currentApplicationSkillsDecimal(value string) (string, bool) {
-	if value == "" {
-		return "", false
-	}
-	for _, digit := range value {
-		if digit < '0' || digit > '9' {
-			return "", false
-		}
-	}
-	normalized := strings.TrimLeft(value, "0")
-	if normalized == "" {
-		return "0", true
-	}
-	return normalized, true
-}
-
-func currentApplicationSkillsPostgresID(value string) (int32, bool) {
-	normalized, ok := currentApplicationSkillsDecimal(value)
-	if !ok || normalized == "0" ||
-		len(normalized) > len(maxCurrentApplicationSkillsPostgresID) ||
-		(len(normalized) == len(maxCurrentApplicationSkillsPostgresID) &&
-			normalized > maxCurrentApplicationSkillsPostgresID) {
-		return 0, false
-	}
-	parsed, err := strconv.ParseInt(normalized, 10, 32)
-	return int32(parsed), err == nil
+	return projectID.String(), true
 }
 
 func writeCurrentApplicationSkillsFailure(writer http.ResponseWriter) {

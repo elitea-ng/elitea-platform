@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pathproject"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -222,7 +223,7 @@ func TestProjectPathThatIsNotAGUIDIsAProjectNobodyHas(t *testing.T) {
 		if len(service.actors) != 1 {
 			t.Fatalf("%s: the service saw %d calls", segment, len(service.actors))
 		}
-		if actor := service.actors[0]; actor.PlatformAdmin || actor.ProjectID.IsZero() || actor.ProjectID != noProject {
+		if actor := service.actors[0]; actor.PlatformAdmin || actor.ProjectID.IsZero() || actor.ProjectID != pathproject.None {
 			t.Fatalf("%s: actor = %+v, want the project nobody has", segment, actor)
 		}
 	}

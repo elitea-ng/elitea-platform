@@ -587,7 +587,7 @@ func StoreConversationAttachment(ctx context.Context, store storage.ObjectStore,
 		return "", apierr.Internal("attachment storage is not configured")
 	}
 	h := &Handler{store: store, attachments: attachments}
-	created, err := h.storeAttachment(ctx, projectID, strconv.FormatInt(projectID.Int64(), 10), conversationUUID, fileName, contentType, content)
+	created, err := h.storeAttachment(ctx, projectID, projectID.String(), conversationUUID, fileName, contentType, content)
 	if err != nil {
 		return "", err
 	}

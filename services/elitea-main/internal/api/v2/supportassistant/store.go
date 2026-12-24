@@ -93,19 +93,19 @@ func (s *store) settings(ctx context.Context) (platformconfig.SupportAssistant, 
 		s.logger.Warn("support assistant: project bootstrap unavailable", "err", err)
 		return resolved, nil
 	}
-	resolved.ProjectID = objectids.ProjectIDFromInt64(projectID)
+	resolved.ProjectID = projectID
 	return resolved, nil
 }
 
 // bootstrapProject creates the hidden support project exactly once per
 // deployment and records its id back into `centry.platform_config`, so the
 // Features page shows the operator which project it landed in.
-func (s *store) bootstrapProject(ctx context.Context) (int64, error) {
+func (s *store) bootstrapProject(ctx context.Context) (objectids.ProjectID, error) {
 	if s.provisioner == nil {
-		return 0, ErrNoProvisioner
+		return objectids.ProjectID{}, ErrNoProvisioner
 	}
 	if !s.claimBootstrapAttempt() {
-		return 0, errBootstrapCoolingDown
+		return objectids.ProjectID{}, errBootstrapCoolingDown
 	}
 
 	// PROVISIONING IS NOT CANCELLED BY THE CALLER GOING AWAY.
@@ -120,7 +120,7 @@ func (s *store) bootstrapProject(ctx context.Context) (int64, error) {
 
 	lockConn, err := s.pool.Acquire(ctx)
 	if err != nil {
-		return 0, fmt.Errorf("support assistant: acquire connection: %w", err)
+		return objectids.ProjectID{}, fmt.Errorf("support assistant: acquire connection: %w", err)
 	}
 	defer lockConn.Release()
 
@@ -136,7 +136,7 @@ func (s *store) bootstrapProject(ctx context.Context) (int64, error) {
 	// registered before the lock statement so every exit path ends it.
 	lockTx, err := lockConn.Begin(ctx)
 	if err != nil {
-		return 0, fmt.Errorf("support assistant: begin lock transaction: %w", err)
+		return objectids.ProjectID{}, fmt.Errorf("support assistant: begin lock transaction: %w", err)
 	}
 	defer func() {
 		if err := lockTx.Rollback(context.WithoutCancel(ctx)); err != nil {
@@ -144,7 +144,7 @@ func (s *store) bootstrapProject(ctx context.Context) (int64, error) {
 		}
 	}()
 	if _, err := lockTx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, bootstrapLockKey); err != nil {
-		return 0, fmt.Errorf("support assistant: bootstrap lock: %w", err)
+		return objectids.ProjectID{}, fmt.Errorf("support assistant: bootstrap lock: %w", err)
 	}
 
 	// Re-read INSIDE the lock. This is the whole point of the lock: the replica
@@ -152,9 +152,9 @@ func (s *store) bootstrapProject(ctx context.Context) (int64, error) {
 	// second "Support Assistant" project.
 	values, err := platformconfig.Load(ctx, s.pool, platformconfig.SectionSupportAssistant)
 	if err != nil {
-		return 0, err
+		return objectids.ProjectID{}, err
 	}
-	if existing, ok := values.Int(platformconfig.KeySupportProjectID); ok && existing > 0 {
+	if existing, ok := platformconfig.ObjectID[objectids.ProjectID](values, platformconfig.KeySupportProjectID); ok {
 		s.releaseBootstrapCooldown()
 		return existing, nil
 	}
@@ -164,10 +164,10 @@ func (s *store) bootstrapProject(ctx context.Context) (int64, error) {
 	// than duplicated. The reference has no equivalent and grows a new project
 	// every time its state file is lost.
 	if adopted, err := s.projectByName(ctx, SupportProjectName); err != nil {
-		return 0, err
-	} else if adopted > 0 {
-		if err := s.recordProjectID(ctx, objectids.ProjectIDFromInt64(adopted)); err != nil {
-			return 0, err
+		return objectids.ProjectID{}, err
+	} else if adopted.Valid() {
+		if err := s.recordProjectID(ctx, adopted); err != nil {
+			return objectids.ProjectID{}, err
 		}
 		s.releaseBootstrapCooldown()
 		return adopted, nil
@@ -175,7 +175,7 @@ func (s *store) bootstrapProject(ctx context.Context) (int64, error) {
 
 	ownerID, err := s.ensureSystemUser(ctx)
 	if err != nil {
-		return 0, err
+		return objectids.ProjectID{}, err
 	}
 	projectID, err := s.provisioner.Provision(ctx, ProvisionRequest{
 		Name:       SupportProjectName,
@@ -183,17 +183,17 @@ func (s *store) bootstrapProject(ctx context.Context) (int64, error) {
 		AdminEmail: SystemUserEmail,
 	})
 	if err != nil {
-		return 0, fmt.Errorf("support assistant: provision project: %w", err)
+		return objectids.ProjectID{}, fmt.Errorf("support assistant: provision project: %w", err)
 	}
-	if err := s.recordProjectID(ctx, objectids.ProjectIDFromInt64(projectID)); err != nil {
+	if err := s.recordProjectID(ctx, projectID); err != nil {
 		// The project EXISTS at this point. Failing to record its id would make
 		// the next request provision another one, so this is reported rather
 		// than swallowed — and the name-adoption branch above is what recovers
 		// the deployment if it ever happens.
-		return 0, err
+		return objectids.ProjectID{}, err
 	}
 	s.releaseBootstrapCooldown()
-	s.logger.Info("support assistant: hidden project created", "project_id", projectID)
+	s.logger.Info("support assistant: hidden project created", "project_id", projectID.String())
 	return projectID, nil
 }
 
@@ -224,7 +224,7 @@ func (s *store) releaseBootstrapCooldown() {
 // ready, which renders as no widget.
 var errBootstrapCoolingDown = errors.New("support assistant: bootstrap is cooling down after a failure")
 
-func (s *store) projectByName(ctx context.Context, name string) (int64, error) {
+func (s *store) projectByName(ctx context.Context, name string) (objectids.ProjectID, error) {
 	var projectID objectids.ProjectID
 	// `create_success` is the provisioner's own "every step finished" marker
 	// (see createProjectModel / markCreated). Adopting a HALF-PROVISIONED row —
@@ -236,12 +236,12 @@ func (s *store) projectByName(ctx context.Context, name string) (int64, error) {
 		 WHERE name = $1 AND create_success IS TRUE
 		 ORDER BY id LIMIT 1`, name).Scan(&projectID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, nil
+		return objectids.ProjectID{}, nil
 	}
 	if err != nil {
-		return 0, fmt.Errorf("support assistant: lookup project by name: %w", err)
+		return objectids.ProjectID{}, fmt.Errorf("support assistant: lookup project by name: %w", err)
 	}
-	return projectID.Int64(), nil
+	return projectID, nil
 }
 
 // ensureSystemUser resolves the platform system identity, creating it when the
@@ -333,7 +333,9 @@ ON CONFLICT (project_id, user_id, role_id) DO NOTHING`, projectID, userID); err 
 // Conversation is one row of the widget's history list. The field names are the
 // ones `@eliteaai/elitea-assistant`'s `TConversationListItem` reads.
 type Conversation struct {
-	ID                int64          `json:"id"`
+	ID objectids.ConversationID `json:"id"`
+	// UUID repeats the id for the widget that reads the old member; the chat
+	// has one identifier, its GUID.
 	UUID              string         `json:"uuid"`
 	Name              string         `json:"name"`
 	IsPrivate         bool           `json:"is_private"`
@@ -354,7 +356,7 @@ type Conversation struct {
 // (issue #543). A value that is not a project id gives a schema that cannot
 // exist, so the statement fails closed instead of reading another tenant.
 func tenantSchema(projectID objectids.ProjectID) string {
-	return tenantschema.QuoteIntOrInvalid(projectID.Int64())
+	return tenantschema.QuoteOrInvalid(projectID.String())
 }
 
 // listConversations returns the CALLER'S support conversations, newest first.
@@ -373,7 +375,7 @@ WHERE c.author_id = $1 AND c.source = $2
 	}
 
 	statement := fmt.Sprintf(`
-SELECT c.id, c.uuid::text, c.name, c.is_private, c.author_id, c.source, c.meta,
+SELECT c.id, c.id::text, c.name, c.is_private, c.author_id, c.source, c.meta,
        c.created_at, COALESCE(c.updated_at, c.created_at),
        (SELECT COUNT(*) FROM %s.chat_message_group mg WHERE mg.conversation_id = c.id)
 FROM %s.chat_conversations c
@@ -445,9 +447,9 @@ func (s *store) createConversation(
 	}
 
 	statement := fmt.Sprintf(`
-INSERT INTO %s.chat_conversations (uuid, name, is_private, author_id, meta, source, created_at)
-VALUES (gen_random_uuid(), $1, TRUE, $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC')
-RETURNING id, uuid::text, name, is_private, author_id, source, meta,
+INSERT INTO %s.chat_conversations (name, is_private, author_id, meta, source, created_at)
+VALUES ($1, TRUE, $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC')
+RETURNING id, id::text, name, is_private, author_id, source, meta,
           created_at, COALESCE(updated_at, created_at), 0`, schema)
 
 	row := s.pool.QueryRow(ctx, statement, name, userID, string(meta), supportSource)
@@ -464,21 +466,27 @@ RETURNING id, uuid::text, name, is_private, author_id, source, meta,
 // UUID names a real support conversation belonging to a real other user.
 func (s *store) conversationOwnedByCaller(
 	ctx context.Context, projectID objectids.ProjectID, userID int64, conversationUUID string,
-) (int64, error) {
+) (objectids.ConversationID, error) {
+	// Text that is not a chat GUID names no chat: the same 404 as a chat that
+	// is not the caller's.
+	wanted, ok := objectids.Param[objectids.ConversationID](conversationUUID)
+	if !ok {
+		return objectids.ConversationID{}, errConversationNotFound
+	}
 	schema := tenantSchema(projectID)
 	statement := fmt.Sprintf(`
 SELECT c.id FROM %s.chat_conversations c
-WHERE c.uuid = $1::uuid AND c.author_id = $2 AND c.source = $3`, schema)
+WHERE c.id = $1 AND c.author_id = $2 AND c.source = $3`, schema)
 
 	var conversationID objectids.ConversationID
-	err := s.pool.QueryRow(ctx, statement, conversationUUID, userID, supportSource).Scan(&conversationID)
+	err := s.pool.QueryRow(ctx, statement, wanted, userID, supportSource).Scan(&conversationID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, errConversationNotFound
+		return objectids.ConversationID{}, errConversationNotFound
 	}
 	if err != nil {
-		return 0, fmt.Errorf("support assistant: resolve conversation: %w", err)
+		return objectids.ConversationID{}, fmt.Errorf("support assistant: resolve conversation: %w", err)
 	}
-	return conversationID.Int64(), nil
+	return conversationID, nil
 }
 
 var errConversationNotFound = errors.New("conversation not found")
@@ -491,7 +499,7 @@ var errConversationNotFound = errors.New("conversation not found")
 func (s *store) conversationByID(ctx context.Context, projectID objectids.ProjectID, conversationID objectids.ConversationID) (Conversation, error) {
 	schema := tenantSchema(projectID)
 	statement := fmt.Sprintf(`
-SELECT c.id, c.uuid::text, c.name, c.is_private, c.author_id, c.source, c.meta,
+SELECT c.id, c.id::text, c.name, c.is_private, c.author_id, c.source, c.meta,
        c.created_at, COALESCE(c.updated_at, c.created_at),
        (SELECT COUNT(*) FROM %s.chat_message_group mg WHERE mg.conversation_id = c.id)
 FROM %s.chat_conversations c WHERE c.id = $1`, schema, schema)
@@ -532,7 +540,7 @@ func escapeLikePattern(term string) string {
 // nothing, which is exactly how this feature shipped broken.
 type agentVersion struct {
 	// ID is the `application_versions.id` the turn runs.
-	ID int64
+	ID objectids.ApplicationVersionID
 	// AgentType is the version's `agent_type`, carried into the participant's
 	// entity_settings the way the chat surface carries it. It is display and
 	// routing metadata for the transcript, not a second source of truth.

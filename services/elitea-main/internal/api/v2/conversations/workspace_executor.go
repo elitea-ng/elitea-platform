@@ -36,8 +36,8 @@ func WorkspaceExecutorOf(state string) string {
 // conversation read must not fail on the banner's field.
 func (h *Handler) workspaceExecutor(ctx context.Context, projectID, conversationUUID string) string {
 	pool, _ := h.pool.(*pgxpool.Pool)
-	project, err := objectids.ParseProjectID32(projectID)
-	if pool == nil || err != nil || conversationUUID == "" {
+	project, ok := objectids.Param[objectids.ProjectID](projectID)
+	if pool == nil || !ok || conversationUUID == "" {
 		return WorkspaceExecutorLocal
 	}
 	var present bool
@@ -45,7 +45,7 @@ func (h *Handler) workspaceExecutor(ctx context.Context, projectID, conversation
 		return WorkspaceExecutorLocal
 	}
 	var state string
-	err = pool.QueryRow(ctx, `
+	err := pool.QueryRow(ctx, `
 SELECT state FROM elitea_runtime.workspace_handoffs WHERE project_id = $1 AND conversation_uuid::text = $2`,
 		project, conversationUUID).Scan(&state)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -67,8 +67,8 @@ func annotateWorkspaceExecutors(ctx context.Context, pool *pgxpool.Pool, schema,
 			ids = append(ids, int64(id))
 		}
 	}
-	project, err := objectids.ParseProjectID32(projectID)
-	if pool == nil || err != nil || len(ids) == 0 {
+	project, ok := objectids.Param[objectids.ProjectID](projectID)
+	if pool == nil || !ok || len(ids) == 0 {
 		return
 	}
 	var present bool

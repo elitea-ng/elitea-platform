@@ -23,8 +23,8 @@ package supportassistant
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
@@ -38,7 +38,7 @@ import (
 // provisioner degrades to "operator must name an existing project" instead of
 // failing to build.
 type Provisioner interface {
-	Provision(context.Context, ProvisionRequest) (int64, error)
+	Provision(context.Context, ProvisionRequest) (objectids.ProjectID, error)
 }
 
 // ProvisionRequest is the narrowed create instruction. The adapter in
@@ -105,5 +105,5 @@ func projectIDFromContext(r *http.Request) (string, bool) {
 	if !ok || !settings.ProjectID.Valid() {
 		return "", false
 	}
-	return strconv.FormatInt(settings.ProjectID.Int64(), 10), true
+	return settings.ProjectID.String(), true
 }

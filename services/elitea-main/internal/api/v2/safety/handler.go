@@ -19,6 +19,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pathproject"
 	"io"
 	"log/slog"
 	"math"
@@ -190,7 +191,7 @@ type resumeBody struct {
 // AdminList lists suspensions: ?active=true for the active ones only,
 // ?project_id= for one project's.
 func (h *Handler) AdminList(w http.ResponseWriter, r *http.Request) {
-	actor, ok := h.actor(w, r, 0)
+	actor, ok := h.actor(w, r, objectids.ProjectID{})
 	if !ok {
 		return
 	}
@@ -243,7 +244,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request, actor safetyapp.A
 
 // AdminCreate suspends any scope.
 func (h *Handler) AdminCreate(w http.ResponseWriter, r *http.Request) {
-	actor, ok := h.actor(w, r, 0)
+	actor, ok := h.actor(w, r, objectids.ProjectID{})
 	if !ok {
 		return
 	}
@@ -305,7 +306,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request, actor safetyapp
 
 // AdminResume resumes any suspension the resume rule lets the caller.
 func (h *Handler) AdminResume(w http.ResponseWriter, r *http.Request) {
-	actor, ok := h.actor(w, r, 0)
+	actor, ok := h.actor(w, r, objectids.ProjectID{})
 	if !ok {
 		return
 	}
@@ -372,18 +373,9 @@ func (h *Handler) actor(w http.ResponseWriter, r *http.Request, projectID object
 	return safetyapp.Actor{UserID: userID, PlatformAdmin: projectID.IsZero(), ProjectID: projectID}, true
 }
 
-// noProject is the project a path that is not a GUID names: a GUID no project
-// has (its version nibble is 15, a database never generates it). The caller is
-// then a member of nothing, so the route answers as it does for a project
-// nobody has. The zero id is not used: it is the admin surface.
-var noProject = objectids.ProjectID{0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff}
-
 func pathProject(_ http.ResponseWriter, r *http.Request) (objectids.ProjectID, bool) {
-	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
-	if !ok {
-		return noProject, true
-	}
-	return projectID, true
+	// Not a GUID: a project nobody has (never the zero id, the admin surface).
+	return pathproject.Of(chi.URLParam(r, "projectID")), true
 }
 
 func listFilter(w http.ResponseWriter, r *http.Request) (safetyapp.ListFilter, bool) {

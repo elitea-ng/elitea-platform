@@ -521,7 +521,8 @@ func (h *Handler) resolvePersonalProjectID(ctx context.Context, userID string) s
 	// The name comes in as a parameter built from personalproject.NamePrefix,
 	// not from a `project_user_` literal spelled again here: the package that
 	// WRITES that name and the two places that read it have to agree, and an
-	// inline literal is how they would come to disagree silently.
+	// inline literal is how they would come to disagree silently. The same goes
+	// for the system-user e-mail pattern ($3).
 	var projectID objectids.ProjectID
 	err := h.pool.QueryRow(ctx, `
 		SELECT candidate.id
@@ -538,23 +539,20 @@ func (h *Handler) resolvePersonalProjectID(ctx context.Context, userID string) s
 
 		    UNION ALL
 
-		    SELECT 2, substring(
-		                  user_account.email
-		                  FROM '^system_user_([0-9]+)@centry[.]user$'
-		              )::integer
+		    SELECT 2, substring(user_account.email FROM $3)::uuid
 		    FROM public.auth_core__user AS user_account
 		    WHERE user_account.id = $1::integer
-		      AND user_account.email ~ '^system_user_[0-9]+@centry[.]user$'
+		      AND user_account.email ~ $3
 
 		) AS candidate
 		WHERE candidate.id IS NOT NULL
 		ORDER BY candidate.priority, candidate.id
 		LIMIT 1
-	`, uid, personalproject.Name(int64(uid))).Scan(&projectID)
+	`, uid, personalproject.Name(int64(uid)), personalproject.SystemUserEmailPattern).Scan(&projectID)
 	if err != nil || !projectID.Valid() {
 		return ""
 	}
-	return intToStr(int(projectID.Int64()))
+	return projectID.String()
 }
 
 func (h *Handler) UpdateAuthor(w http.ResponseWriter, r *http.Request) {
@@ -767,9 +765,10 @@ func (h *Handler) ListAuthors(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	project, err := strconv.ParseInt(chi.URLParam(r, "projectID"), 10, 32)
-	if err != nil || project <= 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid project id"})
+	project, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
+	if !ok {
+		// Not a GUID: a project nobody has, so nobody is in it.
+		writeJSON(w, http.StatusOK, []any{})
 		return
 	}
 	rows, err := h.pool.Query(ctx, `
@@ -780,7 +779,7 @@ func (h *Handler) ListAuthors(w http.ResponseWriter, r *http.Request) {
 		WHERE au.email IS DISTINCT FROM ('system_user_' || $1::text || '@centry.user')
 		ORDER BY au.id
 		LIMIT $2
-	`, int32(project), maxProjectAuthors)
+	`, project, maxProjectAuthors)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to list authors"})
 		return
@@ -793,7 +792,7 @@ func (h *Handler) ListAuthors(w http.ResponseWriter, r *http.Request) {
 			caller = owner
 		}
 	}
-	publicListing := int(project) == publicproject.ID()
+	publicListing := project == publicproject.ID()
 
 	items := make([]map[string]any, 0)
 	for rows.Next() {
@@ -830,9 +829,9 @@ func (h *Handler) TrendingAuthors(w http.ResponseWriter, r *http.Request) {
 	if !schemaOK {
 		return
 	}
-	// tenantSchema accepted the id, so it is a plain positive decimal.
-	project, err := strconv.ParseInt(projectID, 10, 32)
-	if err != nil {
+	// tenantSchema accepted the id, so it is a canonical project GUID.
+	project, ok := objectids.Param[objectids.ProjectID](projectID)
+	if !ok {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid project id"})
 		return
 	}
@@ -850,7 +849,7 @@ func (h *Handler) TrendingAuthors(w http.ResponseWriter, r *http.Request) {
 		  AND au.email IS DISTINCT FROM ('system_user_' || $1::text || '@centry.user')
 		GROUP BY su.user_id, au.name, au.email, su.avatar
 		ORDER BY like_count DESC, su.user_id
-		LIMIT 10`, schema), int32(project))
+		LIMIT 10`, schema), project)
 
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to list trending authors"})
