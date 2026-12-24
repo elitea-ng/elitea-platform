@@ -39,7 +39,7 @@ const (
 	// indexArtifactGrantTTL mirrors S15's own defaultGrantTTL
 	// (internal/api/v2/artifacts/grants.go) — the same kind of short-lived,
 	// single-use transfer grant, just minted for a different producer.
-	indexArtifactGrantTTL = 15 * time.Minute
+	indexArtifactGrantTTL = storage.UploadGrantTTL
 )
 
 // generateArtifactGrantID returns a random UUIDv4, the same crypto/rand
