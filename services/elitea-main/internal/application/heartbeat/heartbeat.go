@@ -700,7 +700,7 @@ func (s *Service) mandate(ctx context.Context, agent Agent, release Release) (se
 	}
 	target := runmandate.Target{
 		Origin: OriginAgentHeartbeat, TenantProjectID: agent.ProjectID,
-		ResourceID: fmt.Sprintf("%d", agent.ApplicationID), ApplicationVersionID: release.VersionID,
+		ResourceID: agent.ApplicationID.String(), ApplicationVersionID: release.VersionID,
 	}
 	authority, err := s.cfg.Mandates.Admit(ctx, agent.MandateID, target)
 	if err == nil && authority.SubjectUserID != agent.OwnerUserID {

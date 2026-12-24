@@ -36,7 +36,7 @@ func replayFork(ctx context.Context, q forkQuerier, s string, actorID int64, req
 		FROM %[1]s.chat_conversations c
 		WHERE c.author_id = $1 AND (c.meta->'%[2]s'->>'fork_id') IS NOT NULL
 		  AND (c.meta->'%[2]s'->>'fork_id') = $2
-		ORDER BY c.id LIMIT 1`, s, conversations.ForkedFromMetaKey),
+		ORDER BY c.created_at, c.id LIMIT 1`, s, conversations.ForkedFromMetaKey),
 		actorID, request.ForkID).Scan(&id, &forkUUID, &markerBytes)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return conversations.ForkResult{}, false, nil

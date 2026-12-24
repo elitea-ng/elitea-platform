@@ -70,7 +70,7 @@ func newMonitoringFixture(t *testing.T) *monitoringFixture {
 	t.Helper()
 	f := &monitoringFixture{t: t, pool: newMigratedPostgresIntegrationPool(t), users: map[int]int{}}
 	f.granted = time.Now().Add(-time.Hour)
-	f.agent = f.participant("application", `{"id": 3, "project_id": 1}`)
+	f.agent = f.participant("application", fmt.Sprintf(`{"id": %q, "project_id": %q}`, objectids.ApplicationIDFromTestNumber(3).String(), objectids.ProjectIDFromTestNumber(1).String()))
 	for _, user := range []int{7, 8, 9, 10} {
 		f.users[user] = f.participant("user", fmt.Sprintf(`{"id": %d}`, user))
 	}
@@ -122,6 +122,14 @@ type monitoringTurn struct {
 	isError      bool
 }
 
+// versionArg is the GUID of a version given by its test number; nil stays nil.
+func versionArg(version any) any {
+	if n, ok := version.(int); ok {
+		return objectids.ApplicationVersionIDFromTestNumber(uint64(n))
+	}
+	return version
+}
+
 func (f *monitoringFixture) text(group int, kind, content string, order int) {
 	var item int
 	f.scan(&item, `INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
@@ -143,9 +151,9 @@ VALUES (gen_random_uuid(), $1, $2, $3, FALSE, (now() AT TIME ZONE 'UTC') - make_
 	f.text(question, "text_message", spec.question, 0)
 	f.scan(&response, `INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, reply_to_id, is_streaming,
         created_at, answering_version_id, answering_release_id, meta)
-VALUES (gen_random_uuid(), $1, $2, $3, $4, (now() AT TIME ZONE 'UTC') - make_interval(mins => $5), $6::int, $7::bigint,
+VALUES (gen_random_uuid(), $1, $2, $3, $4, (now() AT TIME ZONE 'UTC') - make_interval(mins => $5), $6::uuid, $7::bigint,
         jsonb_build_object('is_error', $8::boolean)) RETURNING id`,
-		f.agent, spec.conversation, question, spec.streaming, spec.agoMinutes, spec.version, spec.release, spec.isError)
+		f.agent, spec.conversation, question, spec.streaming, spec.agoMinutes, versionArg(spec.version), spec.release, spec.isError)
 	if !spec.isError {
 		f.text(response, "text_message", spec.answer, 0)
 	}

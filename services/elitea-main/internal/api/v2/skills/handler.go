@@ -226,7 +226,7 @@ func (r createRequest) toSkill(opts liftOptions) (Skill, error) {
 type ListParams struct {
 	Limit     int
 	Offset    int
-	IDs       []int64
+	IDs       []objectids.SkillID
 	TagIDs    []int64
 	AuthorID  int64
 	Statuses  []string
@@ -883,9 +883,9 @@ func (h *Handler) updateSkillRelation(
 	projectID, skillID string,
 	body map[string]json.RawMessage,
 ) {
-	skillID, err := rowID(skillID, "skill id")
+	skillID, err := pathID(skillID, "skill")
 	if err != nil {
-		apierr.Write(w, apierr.BadRequest(err.Error()))
+		apierr.Write(w, err)
 		return
 	}
 
@@ -978,14 +978,12 @@ func relationEntityType(body map[string]json.RawMessage) (string, error) {
 	return value, nil
 }
 
-// relationID reads one id off the relation body and returns it as a decimal
-// string, or "" when the key is absent or null.
+// relationID reads one id off the relation body and returns its GUID text, or
+// "" when the key is absent or null.
 //
-// Both a JSON number and a JSON string are accepted. The legacy runtime types
-// these fields `int`, and pydantic coerces a numeric string to an int, so both
-// shapes reach the same place there. Anything that is not a positive whole
-// number is refused rather than coerced: these values address a row, and a
-// coerced id addresses the wrong one.
+// Only a JSON string holding a GUID is accepted. A number, other text or the nil
+// GUID is a malformed body (400): these values address a row, and a coerced id
+// addresses the wrong one.
 func relationID(body map[string]json.RawMessage, key string) (string, error) {
 	raw, present := body[key]
 	if !present || string(raw) == "null" {
@@ -1001,24 +999,28 @@ func relationID(body map[string]json.RawMessage, key string) (string, error) {
 		return rowID(text, key)
 	}
 
-	var number json.Number
-	if err := json.Unmarshal(raw, &number); err != nil {
-		return "", fmt.Errorf("%s must be a positive integer", key)
-	}
-	return rowID(number.String(), key)
+	return "", fmt.Errorf("%s must be a GUID", key)
 }
 
-// rowID refuses an id that no row can carry, and returns it in canonical form.
-//
-// The columns are PostgreSQL INTEGER, so a value above 2147483647 has no row
-// and reaches pgx as "value out of range" — a 500 for a request the caller got
-// wrong. The bound turns that into a 400.
+// rowID reads an id of a skill, a skill version or an agent version: the
+// lower-case GUID text, returned as it is. Anything else (a number, upper case,
+// the nil GUID) is an id no row can carry; the caller answers it in the way that
+// suits where the id came from (see pathID).
 func rowID(value, key string) (string, error) {
-	parsed, err := strconv.ParseInt(value, 10, 32)
-	if err != nil || parsed < 1 {
-		return "", fmt.Errorf("%s must be a positive integer", key)
+	id, ok := objectids.Param[objectids.ObjectID](value)
+	if !ok {
+		return "", fmt.Errorf("%s must be a GUID", key)
 	}
-	return strconv.FormatInt(parsed, 10), nil
+	return id.String(), nil
+}
+
+// pathID reads an id of the address. A text that is not a GUID answers like a
+// GUID nobody has: the not-found answer of the thing the id names.
+func pathID(value, what string) (string, error) {
+	if _, err := rowID(value, what); err != nil {
+		return "", apierr.NotFound(what + " not found")
+	}
+	return value, nil
 }
 
 // Delete serves both DELETE /skill/{mode}/{projectID}/{skillID} (removes the
@@ -1378,16 +1380,16 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 	var err error
 	if h.files != nil {
 		var cleanSkillID string
-		cleanSkillID, err = rowID(skillID, "skill_id")
+		cleanSkillID, err = pathID(skillID, "skill")
 		if err != nil {
-			apierr.Write(w, apierr.BadRequest(err.Error()))
+			apierr.Write(w, err)
 			return
 		}
 		var cleanVersionID string
 		if versionID != "" {
-			cleanVersionID, err = rowID(versionID, "version_id")
+			cleanVersionID, err = pathID(versionID, "skill version")
 			if err != nil {
-				apierr.Write(w, apierr.BadRequest(err.Error()))
+				apierr.Write(w, err)
 				return
 			}
 		}
@@ -1467,14 +1469,14 @@ func (h *Handler) ListFiles(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	projectID := chi.URLParam(r, "projectID")
-	skillID, err := rowID(chi.URLParam(r, "skillID"), "skill_id")
+	skillID, err := pathID(chi.URLParam(r, "skillID"), "skill")
 	if err != nil {
-		apierr.Write(w, apierr.BadRequest(err.Error()))
+		apierr.Write(w, err)
 		return
 	}
-	versionID, err := rowID(chi.URLParam(r, "versionID"), "version_id")
+	versionID, err := pathID(chi.URLParam(r, "versionID"), "skill version")
 	if err != nil {
-		apierr.Write(w, apierr.BadRequest(err.Error()))
+		apierr.Write(w, err)
 		return
 	}
 	files, err := h.files.ListVersionFiles(r.Context(), projectID, skillID, versionID)
@@ -1494,14 +1496,14 @@ func (h *Handler) GetFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	projectID := chi.URLParam(r, "projectID")
-	skillID, err := rowID(chi.URLParam(r, "skillID"), "skill_id")
+	skillID, err := pathID(chi.URLParam(r, "skillID"), "skill")
 	if err != nil {
-		apierr.Write(w, apierr.BadRequest(err.Error()))
+		apierr.Write(w, err)
 		return
 	}
-	versionID, err := rowID(chi.URLParam(r, "versionID"), "version_id")
+	versionID, err := pathID(chi.URLParam(r, "versionID"), "skill version")
 	if err != nil {
-		apierr.Write(w, apierr.BadRequest(err.Error()))
+		apierr.Write(w, err)
 		return
 	}
 	filePath, err := h.extractPackageFilePath(r)
@@ -1532,14 +1534,14 @@ func (h *Handler) PutFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	projectID := chi.URLParam(r, "projectID")
-	skillID, err := rowID(chi.URLParam(r, "skillID"), "skill_id")
+	skillID, err := pathID(chi.URLParam(r, "skillID"), "skill")
 	if err != nil {
-		apierr.Write(w, apierr.BadRequest(err.Error()))
+		apierr.Write(w, err)
 		return
 	}
-	versionID, err := rowID(chi.URLParam(r, "versionID"), "version_id")
+	versionID, err := pathID(chi.URLParam(r, "versionID"), "skill version")
 	if err != nil {
-		apierr.Write(w, apierr.BadRequest(err.Error()))
+		apierr.Write(w, err)
 		return
 	}
 	filePath, err := h.extractPackageFilePath(r)
@@ -1636,14 +1638,14 @@ func (h *Handler) RenameFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	projectID := chi.URLParam(r, "projectID")
-	skillID, err := rowID(chi.URLParam(r, "skillID"), "skill_id")
+	skillID, err := pathID(chi.URLParam(r, "skillID"), "skill")
 	if err != nil {
-		apierr.Write(w, apierr.BadRequest(err.Error()))
+		apierr.Write(w, err)
 		return
 	}
-	versionID, err := rowID(chi.URLParam(r, "versionID"), "version_id")
+	versionID, err := pathID(chi.URLParam(r, "versionID"), "skill version")
 	if err != nil {
-		apierr.Write(w, apierr.BadRequest(err.Error()))
+		apierr.Write(w, err)
 		return
 	}
 	oldPath, err := h.extractPackageFilePath(r)
@@ -1682,14 +1684,14 @@ func (h *Handler) DeleteFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	projectID := chi.URLParam(r, "projectID")
-	skillID, err := rowID(chi.URLParam(r, "skillID"), "skill_id")
+	skillID, err := pathID(chi.URLParam(r, "skillID"), "skill")
 	if err != nil {
-		apierr.Write(w, apierr.BadRequest(err.Error()))
+		apierr.Write(w, err)
 		return
 	}
-	versionID, err := rowID(chi.URLParam(r, "versionID"), "version_id")
+	versionID, err := pathID(chi.URLParam(r, "versionID"), "skill version")
 	if err != nil {
-		apierr.Write(w, apierr.BadRequest(err.Error()))
+		apierr.Write(w, err)
 		return
 	}
 	filePath, err := h.extractPackageFilePath(r)

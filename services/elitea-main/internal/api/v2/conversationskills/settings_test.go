@@ -57,7 +57,7 @@ func TestUpdateSettingsIsAudited(t *testing.T) {
 		recorder := httptest.NewRecorder()
 		router(&repoStub{}, allow, allow).ServeHTTP(recorder, request.WithContext(ctx))
 		annotation, ok := slot.Read()
-		if !ok || annotation.EntityType != "conversation" || annotation.EntityName != testConversation.String() ||
+		if !ok || annotation.EntityType != "conversation" || annotation.EntityGUID == nil || annotation.EntityGUID.String() != testConversation.String() || annotation.EntityName != "" ||
 			!strings.Contains(annotation.Action, "Turned "+value) {
 			t.Errorf("%s: annotation = %+v ok=%v", body, annotation, ok)
 		}

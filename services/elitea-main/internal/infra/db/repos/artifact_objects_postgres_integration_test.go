@@ -29,7 +29,7 @@ func newArtifactObjectsTestRepo(t *testing.T) (*ArtifactBucketsRepository, *Arti
 func TestArtifactObjectsRepositoryUpsertInsertsThenUpdates(t *testing.T) {
 	buckets, objects, _ := newArtifactObjectsTestRepo(t)
 	ctx := context.Background()
-	bucket := mustCreateArtifactBucket(t, buckets, 9101, "upsert-bucket")
+	bucket := mustCreateArtifactBucket(t, buckets, objectids.ProjectIDFromTestNumber(9101), "upsert-bucket")
 
 	digestAlg := "sha256"
 	digest := []byte{1, 2, 3, 4}
@@ -73,7 +73,7 @@ func TestArtifactObjectsRepositoryUpsertInsertsThenUpdates(t *testing.T) {
 func TestArtifactObjectsRepositoryListFiltersByPrefix(t *testing.T) {
 	buckets, objects, _ := newArtifactObjectsTestRepo(t)
 	ctx := context.Background()
-	bucket := mustCreateArtifactBucket(t, buckets, 9102, "list-bucket")
+	bucket := mustCreateArtifactBucket(t, buckets, objectids.ProjectIDFromTestNumber(9102), "list-bucket")
 
 	for _, key := range []string{"match/one.txt", "match/two.txt", "other/three.txt"} {
 		if _, err := objects.UpsertObject(ctx, NewObjectInput{BucketID: bucket.ID, Key: key, ByteLength: 1, MediaType: "text/plain"}); err != nil {
@@ -101,7 +101,7 @@ func TestArtifactObjectsRepositoryListFiltersByPrefix(t *testing.T) {
 func TestArtifactObjectsRepositoryDeleteRemovesRows(t *testing.T) {
 	buckets, objects, _ := newArtifactObjectsTestRepo(t)
 	ctx := context.Background()
-	bucket := mustCreateArtifactBucket(t, buckets, 9103, "delete-bucket")
+	bucket := mustCreateArtifactBucket(t, buckets, objectids.ProjectIDFromTestNumber(9103), "delete-bucket")
 
 	for _, key := range []string{"a.txt", "b.txt", "c.txt"} {
 		if _, err := objects.UpsertObject(ctx, NewObjectInput{BucketID: bucket.ID, Key: key, ByteLength: 1, MediaType: "text/plain"}); err != nil {
@@ -128,7 +128,7 @@ func TestArtifactObjectsRepositoryDeleteRemovesRows(t *testing.T) {
 func TestArtifactSumBucketBytes(t *testing.T) {
 	buckets, objects, _ := newArtifactObjectsTestRepo(t)
 	ctx := context.Background()
-	bucket := mustCreateArtifactBucket(t, buckets, 9104, "sum-bucket")
+	bucket := mustCreateArtifactBucket(t, buckets, objectids.ProjectIDFromTestNumber(9104), "sum-bucket")
 
 	for i, size := range []int64{100, 250, 4096} {
 		key := []string{"a", "b", "c"}[i]
@@ -161,7 +161,7 @@ func TestArtifactSumBucketBytes(t *testing.T) {
 func TestArtifactCountBucketObjectsExcludesSoftDeleted(t *testing.T) {
 	buckets, objects, _ := newArtifactObjectsTestRepo(t)
 	ctx := context.Background()
-	bucket := mustCreateArtifactBucket(t, buckets, 9105, "count-bucket")
+	bucket := mustCreateArtifactBucket(t, buckets, objectids.ProjectIDFromTestNumber(9105), "count-bucket")
 
 	for _, key := range []string{"a", "b", "c"} {
 		if _, err := objects.UpsertObject(ctx, NewObjectInput{BucketID: bucket.ID, Key: key, ByteLength: 1, MediaType: "application/octet-stream"}); err != nil {
@@ -196,11 +196,11 @@ func TestArtifactCountBucketObjectsExcludesSoftDeleted(t *testing.T) {
 func TestArtifactSumProjectBytesAggregatesAcrossBuckets(t *testing.T) {
 	buckets, objects, _ := newArtifactObjectsTestRepo(t)
 	ctx := context.Background()
-	const projectID = int64(9106)
+	projectID := objectids.ProjectIDFromTestNumber(9106)
 
 	bucketA := mustCreateArtifactBucket(t, buckets, projectID, "bucket-a")
 	bucketB := mustCreateArtifactBucket(t, buckets, projectID, "bucket-b")
-	otherProjectBucket := mustCreateArtifactBucket(t, buckets, 9107, "other-project-bucket")
+	otherProjectBucket := mustCreateArtifactBucket(t, buckets, objectids.ProjectIDFromTestNumber(9107), "other-project-bucket")
 
 	if _, err := objects.UpsertObject(ctx, NewObjectInput{BucketID: bucketA.ID, Key: "x", ByteLength: 100, MediaType: "application/octet-stream"}); err != nil {
 		t.Fatalf("UpsertObject(a): %v", err)
@@ -212,7 +212,7 @@ func TestArtifactSumProjectBytesAggregatesAcrossBuckets(t *testing.T) {
 		t.Fatalf("UpsertObject(other project): %v", err)
 	}
 
-	sum, err := objects.SumProjectBytes(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID)))
+	sum, err := objects.SumProjectBytes(ctx, projectID)
 	if err != nil {
 		t.Fatalf("SumProjectBytes: %v", err)
 	}
@@ -223,7 +223,7 @@ func TestArtifactSumProjectBytesAggregatesAcrossBuckets(t *testing.T) {
 	if err := buckets.SoftDeleteBucket(ctx, bucketB.ID); err != nil {
 		t.Fatalf("SoftDeleteBucket(b): %v", err)
 	}
-	sum, err = objects.SumProjectBytes(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID)))
+	sum, err = objects.SumProjectBytes(ctx, projectID)
 	if err != nil {
 		t.Fatalf("SumProjectBytes after soft delete: %v", err)
 	}
@@ -246,7 +246,7 @@ func TestArtifactGetProjectStoragePolicyReturnsDefaultsWhenMissing(t *testing.T)
 func TestArtifactGetProjectStoragePolicyReturnsStoredRow(t *testing.T) {
 	_, objects, pool := newArtifactObjectsTestRepo(t)
 	ctx := context.Background()
-	const projectID = int64(9109)
+	projectID := objectids.ProjectIDFromTestNumber(9109)
 
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_storage.project_storage_policy (
@@ -258,7 +258,7 @@ INSERT INTO elitea_storage.project_storage_policy (
 		t.Fatalf("seed project_storage_policy: %v", err)
 	}
 
-	policy, err := objects.GetProjectStoragePolicy(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID)))
+	policy, err := objects.GetProjectStoragePolicy(ctx, projectID)
 	if err != nil {
 		t.Fatalf("GetProjectStoragePolicy: %v", err)
 	}
@@ -273,7 +273,7 @@ INSERT INTO elitea_storage.project_storage_policy (
 func TestArtifactListExpiredObjectsReturnsBoundedBatch(t *testing.T) {
 	buckets, objects, _ := newArtifactObjectsTestRepo(t)
 	ctx := context.Background()
-	bucket := mustCreateArtifactBucket(t, buckets, 9110, "expiry-bucket")
+	bucket := mustCreateArtifactBucket(t, buckets, objectids.ProjectIDFromTestNumber(9110), "expiry-bucket")
 
 	past := time.Now().Add(-1 * time.Hour).UTC()
 	future := time.Now().Add(1 * time.Hour).UTC()
@@ -317,7 +317,7 @@ func TestArtifactListExpiredObjectsReturnsBoundedBatch(t *testing.T) {
 func TestArtifactDeleteObjectRowsRemovesByID(t *testing.T) {
 	buckets, objects, _ := newArtifactObjectsTestRepo(t)
 	ctx := context.Background()
-	bucket := mustCreateArtifactBucket(t, buckets, 9111, "sweep-bucket")
+	bucket := mustCreateArtifactBucket(t, buckets, objectids.ProjectIDFromTestNumber(9111), "sweep-bucket")
 
 	past := time.Now().Add(-1 * time.Hour).UTC()
 	var ids []int64
@@ -350,7 +350,7 @@ func TestArtifactDeleteObjectRowsRemovesByID(t *testing.T) {
 func TestArtifactObjectsRepositoryReserveObjectKeyHasOneWinner(t *testing.T) {
 	buckets, objects, _ := newArtifactObjectsTestRepo(t)
 	ctx := context.Background()
-	bucket := mustCreateArtifactBucket(t, buckets, 9110, "reserve-bucket")
+	bucket := mustCreateArtifactBucket(t, buckets, objectids.ProjectIDFromTestNumber(9110), "reserve-bucket")
 
 	const callers = 16
 	type outcome struct {

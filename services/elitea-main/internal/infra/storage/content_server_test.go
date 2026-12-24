@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"net/url"
@@ -509,7 +510,7 @@ func TestContentServerLeavesUncomposedRPCsUnimplemented(t *testing.T) {
 
 	_, err = server.GetEliteaClientToken(ctx, &runtimev1.GetEliteaClientTokenRequestV1{Scope: scope})
 	requireContentCode(t, err, codes.Unimplemented)
-	_, err = server.GetApplicationVersion(ctx, &runtimev1.GetApplicationVersionRequestV1{Scope: scope, ApplicationId: 1, VersionId: 1})
+	_, err = server.GetApplicationVersion(ctx, &runtimev1.GetApplicationVersionRequestV1{Scope: scope, ApplicationId: objectids.ApplicationIDFromTestNumber(1).String(), VersionId: objectids.ApplicationVersionIDFromTestNumber(1).String()})
 	requireContentCode(t, err, codes.Unimplemented)
 	_, err = server.GetAttachmentObject(ctx, &runtimev1.GetAttachmentObjectRequestV1{Scope: scope, Bucket: "b", Name: "n"})
 	requireContentCode(t, err, codes.Unimplemented)

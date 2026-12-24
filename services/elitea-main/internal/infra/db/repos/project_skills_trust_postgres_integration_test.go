@@ -21,33 +21,33 @@ import (
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
-const trustProject = int64(1)
+var trustProject = objectids.ProjectIDFromTestNumber(1)
 
 func seedTrustSkill(t *testing.T, pool *pgxpool.Pool, id int, name, instructions, meta string) {
 	t.Helper()
 	ctx := context.Background()
-	if _, err := pool.Exec(ctx, `INSERT INTO p_1.skills (id, name, description) VALUES ($1, $2, 'd')`, id, name); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skills (id, name, description) VALUES ($1, $2, 'd')`, id, name); err != nil {
 		t.Fatalf("seed skill %d: %v", id, err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO p_1.skill_versions (skill_id, name, instructions, meta) VALUES ($1, 'base', $2, $3::jsonb)`,
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skill_versions (skill_id, name, instructions, meta) VALUES ($1, 'base', $2, $3::jsonb)`,
 		id, instructions, meta); err != nil {
 		t.Fatalf("seed skill version %d: %v", id, err)
 	}
 }
 
-func resolveTrust(t *testing.T, repo *ProjectSkillsRepo, ids ...int64) map[int64]bool {
+func resolveTrust(t *testing.T, repo *ProjectSkillsRepo, ids ...int64) map[objectids.SkillID]bool {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "7", UserID: "7"}), 30*time.Second)
 	defer cancel()
-	skills, err := repo.ResolveCurrentProjectSkills(ctx, objectids.ProjectIDFromTestNumber(uint64(trustProject)), skillIDs(ids))
+	skills, err := repo.ResolveCurrentProjectSkills(ctx, trustProject, skillIDs(ids))
 	if err != nil {
 		t.Fatalf("ResolveCurrentProjectSkills: %v", err)
 	}
-	untrusted := make(map[int64]bool, len(skills))
+	untrusted := make(map[objectids.SkillID]bool, len(skills))
 	for _, skill := range skills {
-		untrusted[skill.SkillID.Int64()] = skill.Untrusted
+		untrusted[skill.SkillID] = skill.Untrusted
 		if skill.Untrusted && skill.PublisherProjectID != objectids.ProjectIDFromTestNumber(2) && skill.SkillID == objectids.SkillIDFromTestNumber(801) {
-			t.Fatalf("publisher project = %d, want 2", skill.PublisherProjectID)
+			t.Fatalf("publisher project = %s, want 2", skill.PublisherProjectID)
 		}
 	}
 	return untrusted
@@ -65,53 +65,53 @@ func TestProjectSkillsReadFlagsForeignTextUntilItsRevisionIsTrusted(t *testing.T
 	seedTrustSkill(t, pool, 804, "malformed", "Odd steps", `{"parent_project_id": "abc"}`)
 
 	got := resolveTrust(t, repo, 801, 802, 803, 804)
-	if !got[801] || got[802] || got[803] || !got[804] {
+	if !got[objectids.SkillIDFromTestNumber(801)] || got[objectids.SkillIDFromTestNumber(802)] || got[objectids.SkillIDFromTestNumber(803)] || !got[objectids.SkillIDFromTestNumber(804)] {
 		t.Fatalf("untrusted = %v, want 801 and 804 only (a malformed lineage must not read as trusted)", got)
 	}
 
 	// Trust this exact revision: the forked skill is trusted.
-	if _, err := pool.Exec(ctx, `INSERT INTO p_1.skill_trust (skill_id, revision, publisher_project_id, trusted_by) VALUES (801, $1, 2, 7)`,
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skill_trust (skill_id, revision, publisher_project_id, trusted_by) VALUES (801, $1, 2, 7)`,
 		skilltrust.Revision(text)); err != nil {
 		t.Fatalf("insert trust: %v", err)
 	}
-	if got = resolveTrust(t, repo, 801); got[801] {
+	if got = resolveTrust(t, repo, 801); got[objectids.SkillIDFromTestNumber(801)] {
 		t.Fatal("a foreign skill whose current revision is trusted must read as trusted")
 	}
 
 	// The text changes: a new revision, untrusted again.
-	if _, err := pool.Exec(ctx, `UPDATE p_1.skill_versions SET instructions = $1 WHERE skill_id = 801`, text+" Then merge it."); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.skill_versions SET instructions = $1 WHERE skill_id = 801`, text+" Then merge it."); err != nil {
 		t.Fatalf("edit: %v", err)
 	}
-	if got = resolveTrust(t, repo, 801); !got[801] {
+	if got = resolveTrust(t, repo, 801); !got[objectids.SkillIDFromTestNumber(801)] {
 		t.Fatal("an edited text is a new revision and must be untrusted again")
 	}
 
 	// Back to the trusted text, then revoke: untrusted, and the row is kept.
-	if _, err := pool.Exec(ctx, `UPDATE p_1.skill_versions SET instructions = $1 WHERE skill_id = 801`, text); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.skill_versions SET instructions = $1 WHERE skill_id = 801`, text); err != nil {
 		t.Fatal(err)
 	}
-	if got = resolveTrust(t, repo, 801); got[801] {
+	if got = resolveTrust(t, repo, 801); got[objectids.SkillIDFromTestNumber(801)] {
 		t.Fatal("restoring the trusted text restores the trust")
 	}
-	if _, err := pool.Exec(ctx, `UPDATE p_1.skill_trust SET revoked_at = now(), revoked_by = 7 WHERE skill_id = 801`); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.skill_trust SET revoked_at = now(), revoked_by = 7 WHERE skill_id = 801`); err != nil {
 		t.Fatal(err)
 	}
-	if got = resolveTrust(t, repo, 801); !got[801] {
+	if got = resolveTrust(t, repo, 801); !got[objectids.SkillIDFromTestNumber(801)] {
 		t.Fatal("a revoked trust must read as untrusted")
 	}
 	var rows int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_1.skill_trust WHERE skill_id = 801`).Scan(&rows); err != nil || rows != 1 {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.skill_trust WHERE skill_id = 801`).Scan(&rows); err != nil || rows != 1 {
 		t.Fatalf("a revoke keeps its history: rows=%d err=%v", rows, err)
 	}
 
 	// At most one ACTIVE row per skill and revision; a revoked one does not count.
-	if _, err := pool.Exec(ctx, `INSERT INTO p_1.skill_trust (skill_id, revision, trusted_by) VALUES (801, $1, 7)`, skilltrust.Revision(text)); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skill_trust (skill_id, revision, trusted_by) VALUES (801, $1, 7)`, skilltrust.Revision(text)); err != nil {
 		t.Fatalf("a new trust after a revoke: %v", err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO p_1.skill_trust (skill_id, revision, trusted_by) VALUES (801, $1, 7)`, skilltrust.Revision(text)); err == nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skill_trust (skill_id, revision, trusted_by) VALUES (801, $1, 7)`, skilltrust.Revision(text)); err == nil {
 		t.Fatal("two active trust rows for one skill revision must be refused")
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO p_1.skill_trust (skill_id, revision) VALUES (802, 'not-a-digest')`); err == nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skill_trust (skill_id, revision) VALUES (802, 'not-a-digest')`); err == nil {
 		t.Fatal("a revision that is not a SHA-256 digest must be refused")
 	}
 }
@@ -135,7 +135,7 @@ func TestSkillTrustMigrationBackfillsExistingForksOnce(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := tx.Exec(ctx, `SET LOCAL search_path TO p_1`); err != nil {
+		if _, err := tx.Exec(ctx, `SET LOCAL search_path TO p_00000000000000000000000000000001`); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := tx.Exec(ctx, string(script)); err != nil {
@@ -146,7 +146,7 @@ func TestSkillTrustMigrationBackfillsExistingForksOnce(t *testing.T) {
 		}
 	}
 
-	rows, err := pool.Query(ctx, `SELECT skill_id, revision, publisher_project_id, source FROM p_1.skill_trust ORDER BY skill_id`)
+	rows, err := pool.Query(ctx, `SELECT skill_id, revision, publisher_project_id, source FROM p_00000000000000000000000000000001.skill_trust ORDER BY skill_id`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +190,7 @@ func TestTrustingAnEditedForeignBaseRecordsTheCallerOnce(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := tx.Exec(ctx, `UPDATE p_1.skill_versions SET instructions = $1 WHERE skill_id = $2::int`, text, id); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE p_00000000000000000000000000000001.skill_versions SET instructions = $1 WHERE skill_id = $2::int`, text, id); err != nil {
 			t.Fatal(err)
 		}
 		if err := trustEditedForeignBase(ctx, tx, schema, "1", id); err != nil {
@@ -201,27 +201,27 @@ func TestTrustingAnEditedForeignBaseRecordsTheCallerOnce(t *testing.T) {
 		}
 	}
 
-	if got := resolveTrust(t, repo, 821); !got[821] {
+	if got := resolveTrust(t, repo, 821); !got[objectids.SkillIDFromTestNumber(821)] {
 		t.Fatal("a fresh fork is untrusted")
 	}
 	edit("821", "Edited steps")
-	if got := resolveTrust(t, repo, 821); got[821] {
+	if got := resolveTrust(t, repo, 821); got[objectids.SkillIDFromTestNumber(821)] {
 		t.Fatal("text a member of the project saved must be trusted")
 	}
 	var by int
 	var source string
-	if err := pool.QueryRow(context.Background(), `SELECT trusted_by, source FROM p_1.skill_trust WHERE skill_id = 821 AND revoked_at IS NULL`).Scan(&by, &source); err != nil || by != 7 || source != "user" {
+	if err := pool.QueryRow(context.Background(), `SELECT trusted_by, source FROM p_00000000000000000000000000000001.skill_trust WHERE skill_id = 821 AND revoked_at IS NULL`).Scan(&by, &source); err != nil || by != 7 || source != "user" {
 		t.Fatalf("trust row: by=%d source=%q err=%v", by, source, err)
 	}
 	// The same text again adds no second active row.
 	edit("821", "Edited steps")
 	var rows int
-	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM p_1.skill_trust WHERE skill_id = 821`).Scan(&rows); err != nil || rows != 1 {
+	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM p_00000000000000000000000000000001.skill_trust WHERE skill_id = 821`).Scan(&rows); err != nil || rows != 1 {
 		t.Fatalf("rows = %d err=%v", rows, err)
 	}
 	// A skill made in this project gets no row.
 	edit("822", "Own steps, edited")
-	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM p_1.skill_trust WHERE skill_id = 822`).Scan(&rows); err != nil || rows != 0 {
+	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM p_00000000000000000000000000000001.skill_trust WHERE skill_id = 822`).Scan(&rows); err != nil || rows != 0 {
 		t.Fatalf("an own skill got %d trust rows (err=%v)", rows, err)
 	}
 }

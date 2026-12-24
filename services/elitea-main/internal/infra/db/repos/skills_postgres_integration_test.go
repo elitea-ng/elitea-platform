@@ -4,13 +4,13 @@ import (
 	"context"
 	"reflect"
 	"sort"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/entityfolders"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -18,8 +18,8 @@ import (
 )
 
 // newSkillsTestPool returns an isolated, fully migrated PostgreSQL pool with
-// tenant schema p_1 ready to use (the baseline migration creates it via
-// `SELECT create_tenant_schema('p_1')`, see migrations/001_initial.sql).
+// tenant schema p_00000000000000000000000000000001 ready to use (the baseline migration creates it via
+// `SELECT create_tenant_schema('p_00000000000000000000000000000001')`, see migrations/001_initial.sql).
 // Skipped unless ELITEA_TEST_DATABASE_URL is set, matching every other
 // *_postgres_integration_test.go in this package.
 func newSkillsTestPool(t *testing.T) *pgxpool.Pool {
@@ -129,7 +129,7 @@ func TestSkillsRepoPostgres_UpdateReplacesTags(t *testing.T) {
 
 	// The shared "writing" tag row must be reused, not duplicated — tags.name is UNIQUE.
 	var tagCount int
-	if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM p_1.tags WHERE name = 'writing'`).Scan(&tagCount); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM p_00000000000000000000000000000001.tags WHERE name = 'writing'`).Scan(&tagCount); err != nil {
 		t.Fatalf("count writing tag: %v", err)
 	}
 	if tagCount != 1 {
@@ -190,14 +190,14 @@ func TestSkillsRepoPostgres_ListPutsTheCallersPinsFirst(t *testing.T) {
 	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 20*time.Second)
 	defer cancel()
 
-	var gammaID int
+	var gammaID objectids.ObjectID
 	for _, name := range []string{"Alpha", "Beta", "Gamma"} {
 		created, err := repo.Create(ctx, "1", skills.Skill{AuthorID: 1, Name: name})
 		if err != nil {
 			t.Fatalf("create %q: %v", name, err)
 		}
 		if name == "Gamma" {
-			if gammaID, err = strconv.Atoi(created.ID); err != nil {
+			if gammaID, err = objectids.ParseObjectID(created.ID); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -292,7 +292,7 @@ func TestSkillsRepoPostgres_DeleteCascadesVersionsAndTags(t *testing.T) {
 	}
 
 	var versionCount int
-	if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM p_1.skill_versions WHERE skill_id = $1`, created.ID).Scan(&versionCount); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM p_00000000000000000000000000000001.skill_versions WHERE skill_id = $1`, created.ID).Scan(&versionCount); err != nil {
 		t.Fatalf("count skill_versions: %v", err)
 	}
 	if versionCount != 0 {
@@ -317,7 +317,7 @@ func TestSkillsRepoPostgres_DeleteRefusesWhilePublished(t *testing.T) {
 	// The publish surface writes an ADDITIONAL version with status
 	// 'published'; the 'base' version stays a draft.
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO p_1.skill_versions (skill_id, name, instructions, author_id, status)
+		INSERT INTO p_00000000000000000000000000000001.skill_versions (skill_id, name, instructions, author_id, status)
 		VALUES ($1, 'v1.0-release', 'i', 1, 'published')`, created.ID); err != nil {
 		t.Fatalf("seed published version: %v", err)
 	}
@@ -330,7 +330,7 @@ func TestSkillsRepoPostgres_DeleteRefusesWhilePublished(t *testing.T) {
 		t.Errorf("delete error = %v, want the Unpublish-first refusal", err)
 	}
 	var skillCount int
-	if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM p_1.skills WHERE id = $1`, created.ID).Scan(&skillCount); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM p_00000000000000000000000000000001.skills WHERE id = $1`, created.ID).Scan(&skillCount); err != nil {
 		t.Fatalf("count skills: %v", err)
 	}
 	if skillCount != 1 {
@@ -338,7 +338,7 @@ func TestSkillsRepoPostgres_DeleteRefusesWhilePublished(t *testing.T) {
 	}
 
 	// Once nothing is published, the ordinary delete works again.
-	if _, err := pool.Exec(ctx, `DELETE FROM p_1.skill_versions WHERE skill_id = $1 AND status = 'published'`, created.ID); err != nil {
+	if _, err := pool.Exec(ctx, `DELETE FROM p_00000000000000000000000000000001.skill_versions WHERE skill_id = $1 AND status = 'published'`, created.ID); err != nil {
 		t.Fatalf("unpublish: %v", err)
 	}
 	if err := repo.Delete(ctx, "1", created.ID); err != nil {
@@ -361,7 +361,7 @@ func TestSkillsRepoPostgres_DeleteRefusesWhilePublished(t *testing.T) {
 func TestSkillsRepoPostgres_WritesVersionUUIDWithoutDatabaseDefault(t *testing.T) {
 	pool := newSkillsTestPool(t)
 	ctx := auth.ContextWithUser(context.Background(), auth.User{UserID: "1"})
-	if _, err := pool.Exec(ctx, `ALTER TABLE p_1.skill_versions ALTER COLUMN uuid DROP DEFAULT, ALTER COLUMN uuid SET NOT NULL, ALTER COLUMN meta DROP DEFAULT, ALTER COLUMN meta SET NOT NULL`); err != nil {
+	if _, err := pool.Exec(ctx, `ALTER TABLE p_00000000000000000000000000000001.skill_versions ALTER COLUMN uuid DROP DEFAULT, ALTER COLUMN uuid SET NOT NULL, ALTER COLUMN meta DROP DEFAULT, ALTER COLUMN meta SET NOT NULL`); err != nil {
 		t.Fatal(err)
 	}
 	repo := NewSkillsRepo(pool)
@@ -373,7 +373,7 @@ func TestSkillsRepoPostgres_WritesVersionUUIDWithoutDatabaseDefault(t *testing.T
 		t.Fatal(err)
 	}
 	var versions, identities int
-	if err := pool.QueryRow(ctx, `SELECT count(*), count(DISTINCT uuid) FROM p_1.skill_versions WHERE skill_id=$1`, created.ID).Scan(&versions, &identities); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*), count(DISTINCT uuid) FROM p_00000000000000000000000000000001.skill_versions WHERE skill_id=$1`, created.ID).Scan(&versions, &identities); err != nil {
 		t.Fatal(err)
 	}
 	if versions != 2 || identities != 2 {

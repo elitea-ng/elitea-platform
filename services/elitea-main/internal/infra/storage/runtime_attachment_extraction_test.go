@@ -170,7 +170,7 @@ func (cache *fakeExtractionCache) LoadAttachmentExtraction(_ context.Context, pr
 	cache.mu.Lock()
 	defer cache.mu.Unlock()
 	cache.loads++
-	if projectID != 4242 || extractorVersion != extract.Version {
+	if projectID != objectids.ProjectIDFromTestNumber(4242) || extractorVersion != extract.Version {
 		return AttachmentExtraction{}, AttachmentObjectVersion{}, false, errors.New("wrong lookup")
 	}
 	if cache.loadErr != nil {

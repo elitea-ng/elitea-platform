@@ -572,7 +572,7 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 func projectPath(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, bool) {
 	id, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
 	if !ok {
-		writeError(w, r, agentworkforce.Refuse(agentworkforce.NotFoundCode, "No such project."))
+		writeError(w, r, agentworkforce.Refuse(agentworkforce.NotFoundCode, "The project does not exist."))
 		return objectids.ProjectID{}, false
 	}
 	return id, true
@@ -585,7 +585,7 @@ func agentPath(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, obj
 	}
 	applicationID, ok := objectids.Param[objectids.ApplicationID](chi.URLParam(r, "applicationID"))
 	if !ok {
-		writeError(w, r, agentworkforce.Refuse(agentworkforce.NotFoundCode, "No such agent."))
+		writeError(w, r, agentworkforce.Refuse(agentworkforce.NotFoundCode, "The agent does not exist."))
 		return objectids.ProjectID{}, objectids.ApplicationID{}, false
 	}
 	return projectID, applicationID, true

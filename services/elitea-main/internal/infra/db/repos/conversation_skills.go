@@ -404,7 +404,7 @@ func (r *ConversationSkillsRepo) ResolveConversationSkills(ctx context.Context, 
 SELECT cs.skill_id, cs.listing_id, cs.listing_version_id
 FROM %[1]s.conversation_skills cs
 JOIN %[1]s.chat_conversations c ON c.id = cs.conversation_id
-WHERE c.uuid = $1::uuid ORDER BY cs.id`, schema), conversationUUID)
+WHERE c.id = $1::uuid ORDER BY cs.id`, schema), conversationUUID)
 	if err != nil {
 		return result, fmt.Errorf("conversation skills: read pins: %w", err)
 	}

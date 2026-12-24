@@ -969,7 +969,7 @@ func (r *ConversationsRepo) replayCreate(ctx context.Context, tx pgx.Tx, project
 	}
 	var id string
 	err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT id::text FROM %s.chat_conversations
- WHERE author_id = $1 AND (meta->>'%s') = $2 ORDER BY id LIMIT 1`, s, conversations.ClientRequestIDMetaKey), actorID, clientRequestID).Scan(&id)
+ WHERE author_id = $1 AND (meta->>'%s') = $2 ORDER BY created_at, id LIMIT 1`, s, conversations.ClientRequestIDMetaKey), actorID, clientRequestID).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return conversations.Conversation{}, false, nil
 	}

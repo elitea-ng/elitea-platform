@@ -148,7 +148,7 @@ FROM %[1]s.skills sk
 JOIN %[1]s.skill_versions sv ON sv.skill_id = sk.id AND sv.name = 'base'
 WHERE COALESCE(sv.instructions, '') <> ''
   AND LOWER(COALESCE(sv.frontmatter_json ->> 'disable-model-invocation', sv.frontmatter_json ->> 'disable_model_invocation', sv.meta ->> 'disable_model_invocation', sv.meta ->> 'disable-model-invocation', 'false')) <> 'true'%[2]s
-ORDER BY sk.id ASC
+ORDER BY sk.created_at ASC, sk.id ASC
 LIMIT $1`, schema, predicate)
 }
 

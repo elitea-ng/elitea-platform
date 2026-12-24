@@ -53,7 +53,7 @@ func (h *Handler) UpdateSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	audit.Annotate(r.Context(), audit.Annotation{
 		Action:     "Turned " + value + " \"Let the model use project skills\" in a conversation",
-		EntityType: "conversation", EntityName: conversation.String(),
+		EntityType: "conversation", EntityGUID: audit.GUID(conversation),
 	})
 	writeJSON(w, http.StatusOK, map[string]any{"model_skills": *body.ModelSkills})
 }

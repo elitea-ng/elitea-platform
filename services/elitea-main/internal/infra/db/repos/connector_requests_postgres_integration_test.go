@@ -341,7 +341,7 @@ SELECT availability FROM centry.toolkit_type_project_grant WHERE toolkit_type = 
 		full = append(full, fmt.Sprintf("host%d.example.com", i))
 	}
 	encoded, _ := json.Marshal(map[string]any{"allowlist": full})
-	if _, err := pool.Exec(t.Context(), `UPDATE p_1.configuration SET data = $1::jsonb WHERE type = 'worker_egress'`, string(encoded)); err != nil {
+	if _, err := pool.Exec(t.Context(), `UPDATE p_00000000000000000000000000000001.configuration SET data = $1::jsonb WHERE type = 'worker_egress'`, string(encoded)); err != nil {
 		t.Fatal(err)
 	}
 	second := approvedToolkitRequest(t, store, "confluence", "confluence.example.com")
@@ -371,7 +371,7 @@ SELECT (SELECT count(*) FROM centry.toolkit_type_policy WHERE toolkit_type = 'co
 func projectAllowlist(t *testing.T, pool *pgxpool.Pool) []string {
 	t.Helper()
 	var raw []byte
-	if err := pool.QueryRow(t.Context(), `SELECT data FROM p_1.configuration WHERE type = 'worker_egress'`).Scan(&raw); err != nil {
+	if err := pool.QueryRow(t.Context(), `SELECT data FROM p_00000000000000000000000000000001.configuration WHERE type = 'worker_egress'`).Scan(&raw); err != nil {
 		t.Fatalf("worker_egress row: %v", err)
 	}
 	var setting struct {

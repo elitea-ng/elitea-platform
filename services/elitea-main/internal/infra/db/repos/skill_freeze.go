@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 
@@ -137,11 +136,11 @@ func FreezeSkillAttachmentsTx(ctx context.Context, tx pgx.Tx, schema, projectID 
 					SELECT * FROM %[1]s.skill_versions WHERE id = $1 AND skill_id = $2 FOR SHARE
 				)
 				INSERT INTO %[1]s.skill_versions
-					(skill_id, name, instructions, author_id, status, parent_version_id, uuid, meta,
+					(skill_id, name, instructions, author_id, status, parent_version_id, meta,
 					 manifest_sha256, frontmatter_json, run_settings, created_at)
 				SELECT skill_id, 'frozen-' || gen_random_uuid()::text, instructions, author_id, $3::varchar,
 				       CASE WHEN status = $3::varchar THEN parent_version_id ELSE id END,
-				       gen_random_uuid(), meta, manifest_sha256, frontmatter_json, run_settings,
+				       meta, manifest_sha256, frontmatter_json, run_settings,
 				       now() AT TIME ZONE 'UTC'
 				FROM source
 				RETURNING id, COALESCE(instructions, '')`, schema),
@@ -247,9 +246,9 @@ func PurgeUnreferencedFrozenSkillVersionsTx(ctx context.Context, tx pgx.Tx, sche
 	if err != nil {
 		return fmt.Errorf("skills: purge frozen versions: %w", err)
 	}
-	var ids []int
+	var ids []objectids.SkillVersionID
 	for rows.Next() {
-		var id int
+		var id objectids.SkillVersionID
 		if err := rows.Scan(&id); err != nil {
 			rows.Close()
 			return fmt.Errorf("skills: purge frozen versions: scan: %w", err)
@@ -272,7 +271,7 @@ func PurgeUnreferencedFrozenSkillVersionsTx(ctx context.Context, tx pgx.Tx, sche
 			return err
 		}
 		for _, id := range ids {
-			if err := releaseVersionFilesInTx(ctx, tx, schema, projectID, strconv.Itoa(id)); err != nil {
+			if err := releaseVersionFilesInTx(ctx, tx, schema, projectID, id.String()); err != nil {
 				return err
 			}
 		}

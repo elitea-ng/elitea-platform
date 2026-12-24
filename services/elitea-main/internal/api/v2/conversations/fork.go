@@ -201,7 +201,7 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 	// A replay made nothing: the request is in the trail as a plain API
 	// call, not as a second fork.
 	if !result.Replayed {
-		audit.Annotate(r.Context(), audit.Annotation{Action: action, EntityType: "conversation", EntityName: result.ID.String()})
+		audit.Annotate(r.Context(), forkAnnotation(action, result.ID))
 	}
 	if h.events != nil && !result.Replayed {
 		payload := map[string]any{"conversation_id": result.ID.String(), "name": row["name"], "forked_from": row["forked_from"]}
@@ -472,4 +472,10 @@ func (h *Handler) annotateForkSource(ctx context.Context, projectID string, ff m
 	if err == nil && found {
 		ff["name"] = name
 	}
+}
+
+// forkAnnotation is the audit annotation of a fork or rewind: the new chat is
+// the entity, by its GUID.
+func forkAnnotation(action string, id objectids.ConversationID) audit.Annotation {
+	return audit.Annotation{Action: action, EntityType: "conversation", EntityGUID: audit.GUID(id)}
 }

@@ -58,7 +58,7 @@ func seedExportTranscript(t *testing.T, pool *pgxpool.Pool, name string, count i
 	ctx := context.Background()
 
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_conversations (uuid, name, author_id, source, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_conversations (uuid, name, author_id, source, created_at)
 VALUES (gen_random_uuid(), $1, 7, 'agent', now() AT TIME ZONE 'UTC')
 RETURNING id::text, uuid::text`, name).Scan(&numericID, &conversationUUID); err != nil {
 		t.Fatalf("seed conversation: %v", err)
@@ -72,11 +72,11 @@ RETURNING id::text, uuid::text`, name).Scan(&numericID, &conversationUUID); err 
 	var participantID int
 	if err := pool.QueryRow(ctx, `
 WITH participant AS (
-    INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta)
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
     VALUES (gen_random_uuid(), 'user', '{"id": 42, "project_id": 1, "name": "autotest_author"}'::jsonb)
     RETURNING id
 ), mapping AS (
-    INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
     SELECT $1::int, participant.id, now() AT TIME ZONE 'UTC' FROM participant
     RETURNING participant_id
 )
@@ -88,16 +88,16 @@ SELECT participant_id FROM mapping`, numericID).Scan(&participantID); err != nil
 		content := fmt.Sprintf("autotest export line %d", i)
 		if _, err := pool.Exec(ctx, `
 WITH grp AS (
-    INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
     VALUES (gen_random_uuid(), $4::int, $1::int,
             TIMESTAMP '2026-01-01 00:00:00' + ($2::int * INTERVAL '1 minute'))
     RETURNING id
 ), item AS (
-    INSERT INTO p_1.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
     SELECT gen_random_uuid(), 'text_message', 0, grp.id, now() AT TIME ZONE 'UTC' FROM grp
     RETURNING id
 )
-INSERT INTO p_1.chat_messages_text (id, content)
+INSERT INTO p_00000000000000000000000000000001.chat_messages_text (id, content)
 SELECT item.id, $3 FROM item`, numericID, i, content, participantID); err != nil {
 			t.Fatalf("seed message group %d: %v", i, err)
 		}

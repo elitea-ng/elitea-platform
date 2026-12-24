@@ -10,6 +10,7 @@ package repos
 
 import (
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
@@ -100,9 +101,9 @@ func TestPostgresAdhocChatHistoryCarriesAPeopleOnlyPost(t *testing.T) {
 		t.Fatal(err)
 	}
 	target, err := queries.ResolveCurrentAdhocTurn(t.Context(), sqlcgen.ResolveCurrentAdhocTurnParams{
-		ActorUserID: 11, TargetParticipantID: 0, ProjectID: 1,
-		QuestionID:       mustCurrentPGUUID(t, "50000000-0000-4000-8000-000000001971"),
-		ConversationUuid: mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000032"),
+		ActorUserID: 11, TargetParticipantID: 0, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+		QuestionID:     mustCurrentPGUUID(t, "50000000-0000-4000-8000-000000001971"),
+		ConversationID: pgConversationID(mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000032")),
 	})
 	if err != nil {
 		t.Fatalf("resolve ad-hoc turn: %v", err)

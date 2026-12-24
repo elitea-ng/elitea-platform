@@ -21,6 +21,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
@@ -35,11 +37,11 @@ import (
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/messagetraces"
 )
 
-const (
-	traceProjectID = 41
+var (
+	traceProjectID = objectids.ProjectIDFromTestNumber(41)
 	// The two conversations: one under test, one that must never leak into it.
-	traceConversationID = 1
-	otherConversationID = 2
+	traceConversationID = objectids.ConversationIDFromTestNumber(1)
+	otherConversationID = objectids.ConversationIDFromTestNumber(2)
 )
 
 var traceBase = time.Date(2026, 8, 12, 9, 0, 0, 0, time.UTC)
@@ -147,18 +149,18 @@ func newTracesPool(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
-// seedTenantSchema builds the chat tables in `p_41` with the SAME column set
+// seedTenantSchema builds the chat tables in the schema of the project with the SAME column set
 // internal/infra/db/repos/agent_trace.go writes and the deployed tenant schema
 // carries (internal/db/schema/agent_chat_baseline.sql). Only the tables these
 // two reads touch are created; the projection's other tables are irrelevant
 // here and their absence cannot mask a defect in a query that never names them.
 func seedTenantSchema(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
-	schema := pgx.Identifier{fmt.Sprintf("p_%d", traceProjectID)}.Sanitize()
+	schema := tenantschema.QuoteOrInvalid(traceProjectID.String())
 	_, err := pool.Exec(context.Background(), fmt.Sprintf(`
 CREATE SCHEMA %[1]s;
 CREATE TABLE %[1]s.chat_conversations (
-    id SERIAL PRIMARY KEY, uuid UUID NOT NULL UNIQUE, name VARCHAR,
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(), name VARCHAR,
     is_private BOOLEAN NOT NULL DEFAULT TRUE, author_id INTEGER NOT NULL,
     meta JSONB NOT NULL DEFAULT '{}'::jsonb, source VARCHAR NOT NULL DEFAULT 'elitea',
     created_at TIMESTAMP NOT NULL DEFAULT now(), updated_at TIMESTAMP
@@ -170,7 +172,7 @@ CREATE TABLE %[1]s.chat_participants (
 CREATE TABLE %[1]s.chat_message_group (
     id SERIAL PRIMARY KEY, uuid UUID NOT NULL UNIQUE,
     author_participant_id INTEGER NOT NULL REFERENCES %[1]s.chat_participants(id),
-    conversation_id INTEGER NOT NULL REFERENCES %[1]s.chat_conversations(id),
+    conversation_id UUID NOT NULL REFERENCES %[1]s.chat_conversations(id),
     sent_to_id INTEGER, reply_to_id INTEGER REFERENCES %[1]s.chat_message_group(id),
     meta JSONB NOT NULL DEFAULT '{}'::jsonb, is_streaming BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP NOT NULL DEFAULT now(), updated_at TIMESTAMP, task_id VARCHAR(64)
@@ -186,13 +188,13 @@ CREATE TABLE %[1]s.chat_message_trace_step (
 );
 INSERT INTO %[1]s.chat_participants (id, uuid, entity_name)
 VALUES (1, '30000000-0000-4000-8000-000000000001', 'agent');
-INSERT INTO %[1]s.chat_conversations (id, uuid, author_id, created_at)
-VALUES (1, '10000000-0000-4000-8000-000000000001', 7, now() AT TIME ZONE 'UTC'),
-       (2, '10000000-0000-4000-8000-000000000002', 7, now() AT TIME ZONE 'UTC');
+INSERT INTO %[1]s.chat_conversations (id, author_id, created_at)
+VALUES ('00000000-0000-0000-0000-000000000001', 7, now() AT TIME ZONE 'UTC'),
+       ('00000000-0000-0000-0000-000000000002', 7, now() AT TIME ZONE 'UTC');
 INSERT INTO %[1]s.chat_message_group (id, uuid, author_participant_id, conversation_id, created_at)
-VALUES (11, '20000000-0000-4000-8000-000000000011', 1, 1, now() AT TIME ZONE 'UTC'),
-       (12, '20000000-0000-4000-8000-000000000012', 1, 1, now() AT TIME ZONE 'UTC'),
-       (21, '20000000-0000-4000-8000-000000000021', 1, 2, now() AT TIME ZONE 'UTC');`, schema))
+VALUES (11, '20000000-0000-4000-8000-000000000011', 1, '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC'),
+       (12, '20000000-0000-4000-8000-000000000012', 1, '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC'),
+       (21, '20000000-0000-4000-8000-000000000021', 1, '00000000-0000-0000-0000-000000000002', now() AT TIME ZONE 'UTC');`, schema))
 	if err != nil {
 		t.Fatalf("seed tenant schema: %v", err)
 	}
@@ -212,7 +214,7 @@ type seededStep struct {
 
 func plantStep(t *testing.T, pool *pgxpool.Pool, step seededStep) {
 	t.Helper()
-	schema := pgx.Identifier{fmt.Sprintf("p_%d", traceProjectID)}.Sanitize()
+	schema := tenantschema.QuoteOrInvalid(traceProjectID.String())
 	_, err := pool.Exec(context.Background(), fmt.Sprintf(`
 INSERT INTO %s.chat_message_trace_step
     (id, message_group_id, kind, has_visible_content, started_at,
@@ -281,7 +283,7 @@ func TestTraceListingOrdersByStartAndExcludesWhatTheClientMustNotDraw(t *testing
 	_, router := newTracesEnvironment(t)
 
 	body := decodeTraces(t, tracesDo(t, router,
-		fmt.Sprintf("/message_traces/prompt_lib/%d/%d", traceProjectID, traceConversationID)),
+		fmt.Sprintf("/message_traces/prompt_lib/%s/%s", traceProjectID, traceConversationID)),
 		http.StatusOK)
 
 	// 102 (t+10s), 101 (t+30s), 104 (never started, last). 103 is the blank
@@ -303,7 +305,7 @@ func TestTraceListingCountsOnlyWhenAsked(t *testing.T) {
 	_, router := newTracesEnvironment(t)
 
 	body := decodeTraces(t, tracesDo(t, router, fmt.Sprintf(
-		"/message_traces/prompt_lib/%d/%d?include_total=true&limit=1",
+		"/message_traces/prompt_lib/%s/%s?include_total=true&limit=1",
 		traceProjectID, traceConversationID)), http.StatusOK)
 
 	// The page is one row; the count is of the whole filtered set, and it
@@ -323,7 +325,7 @@ func TestTraceListingCarriesNoHeavyFields(t *testing.T) {
 	_, router := newTracesEnvironment(t)
 
 	body := decodeTraces(t, tracesDo(t, router,
-		fmt.Sprintf("/message_traces/prompt_lib/%d/%d", traceProjectID, traceConversationID)),
+		fmt.Sprintf("/message_traces/prompt_lib/%s/%s", traceProjectID, traceConversationID)),
 		http.StatusOK)
 
 	row := body["rows"].([]any)[1].(map[string]any) // step 101, the tool call
@@ -347,21 +349,21 @@ func TestTraceListingFiltersByGroupAndKind(t *testing.T) {
 	_, router := newTracesEnvironment(t)
 
 	body := decodeTraces(t, tracesDo(t, router, fmt.Sprintf(
-		"/message_traces/prompt_lib/%d/%d?message_group_id=11",
+		"/message_traces/prompt_lib/%s/%s?message_group_id=11",
 		traceProjectID, traceConversationID)), http.StatusOK)
 	if got := stepIDs(t, body); fmt.Sprint(got) != fmt.Sprint([]string{"102", "101"}) {
 		t.Fatalf("rows = %v, want group 11 only", got)
 	}
 
 	body = decodeTraces(t, tracesDo(t, router, fmt.Sprintf(
-		"/message_traces/prompt_lib/%d/%d?kind=tool_call",
+		"/message_traces/prompt_lib/%s/%s?kind=tool_call",
 		traceProjectID, traceConversationID)), http.StatusOK)
 	if got := stepIDs(t, body); fmt.Sprint(got) != fmt.Sprint([]string{"101", "104"}) {
 		t.Fatalf("rows = %v, want the tool calls only", got)
 	}
 
 	body = decodeTraces(t, tracesDo(t, router, fmt.Sprintf(
-		"/message_traces/prompt_lib/%d/%d?message_group_ids=12,12",
+		"/message_traces/prompt_lib/%s/%s?message_group_ids=12,12",
 		traceProjectID, traceConversationID)), http.StatusOK)
 	if got := stepIDs(t, body); fmt.Sprint(got) != fmt.Sprint([]string{"104"}) {
 		t.Fatalf("rows = %v, want group 12 only (duplicates collapsed)", got)
@@ -369,7 +371,7 @@ func TestTraceListingFiltersByGroupAndKind(t *testing.T) {
 
 	// An unknown kind is a 400, not an empty page that reads as "no tool calls".
 	recorder := tracesDo(t, router, fmt.Sprintf(
-		"/message_traces/prompt_lib/%d/%d?kind=teapot", traceProjectID, traceConversationID))
+		"/message_traces/prompt_lib/%s/%s?kind=teapot", traceProjectID, traceConversationID))
 	if recorder.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d for an unknown kind, want 400", recorder.Code)
 	}
@@ -386,7 +388,7 @@ func TestTraceListingRejectsAMalformedGroupFilterRatherThanWidening(t *testing.T
 	_, router := newTracesEnvironment(t)
 
 	for _, raw := range []string{"undefined", "abc", "0", "-1", "1.5"} {
-		target := fmt.Sprintf("/message_traces/prompt_lib/%d/%d?message_group_id=%s",
+		target := fmt.Sprintf("/message_traces/prompt_lib/%s/%s?message_group_id=%s",
 			traceProjectID, traceConversationID, raw)
 		recorder := tracesDo(t, router, target)
 		if recorder.Code != http.StatusBadRequest {
@@ -399,7 +401,7 @@ func TestTraceListingRejectsAMalformedGroupFilterRatherThanWidening(t *testing.T
 	// The absent case is untouched: no parameter is still the documented way to
 	// ask for every step in the conversation.
 	body := decodeTraces(t, tracesDo(t, router,
-		fmt.Sprintf("/message_traces/prompt_lib/%d/%d", traceProjectID, traceConversationID)),
+		fmt.Sprintf("/message_traces/prompt_lib/%s/%s", traceProjectID, traceConversationID)),
 		http.StatusOK)
 	if got := stepIDs(t, body); len(got) != 3 {
 		t.Fatalf("rows = %v, want all three with no filter", got)
@@ -413,7 +415,7 @@ func TestTraceListingCannotReachAnotherConversationsGroup(t *testing.T) {
 	_, router := newTracesEnvironment(t)
 
 	body := decodeTraces(t, tracesDo(t, router, fmt.Sprintf(
-		"/message_traces/prompt_lib/%d/%d?message_group_id=21",
+		"/message_traces/prompt_lib/%s/%s?message_group_id=21",
 		traceProjectID, traceConversationID)), http.StatusOK)
 	if got := stepIDs(t, body); len(got) != 0 {
 		t.Fatalf("rows = %v, want none: group 21 belongs to conversation 2", got)
@@ -426,7 +428,7 @@ func TestTraceDetailReturnsTheHeavyFields(t *testing.T) {
 	_, router := newTracesEnvironment(t)
 
 	body := decodeTraces(t, tracesDo(t, router, fmt.Sprintf(
-		"/message_trace/prompt_lib/%d/101?message_group_id=11", traceProjectID)),
+		"/message_trace/prompt_lib/%s/101?message_group_id=11", traceProjectID)),
 		http.StatusOK)
 
 	if fmt.Sprint(body["id"]) != "101" || body["tool_name"] != "search" {
@@ -447,7 +449,7 @@ func TestTraceDetailRefusesAStepFromAnotherMessageGroup(t *testing.T) {
 	_, router := newTracesEnvironment(t)
 
 	recorder := tracesDo(t, router, fmt.Sprintf(
-		"/message_trace/prompt_lib/%d/101?message_group_id=21", traceProjectID))
+		"/message_trace/prompt_lib/%s/101?message_group_id=21", traceProjectID))
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404: step 101 does not belong to group 21", recorder.Code)
 	}
@@ -455,7 +457,7 @@ func TestTraceDetailRefusesAStepFromAnotherMessageGroup(t *testing.T) {
 	// And the same id with its own group still works, so the 404 above was the
 	// pairing and not a broken read.
 	decodeTraces(t, tracesDo(t, router, fmt.Sprintf(
-		"/message_trace/prompt_lib/%d/101?message_group_id=11", traceProjectID)),
+		"/message_trace/prompt_lib/%s/101?message_group_id=11", traceProjectID)),
 		http.StatusOK)
 }
 
@@ -463,9 +465,9 @@ func TestTraceDetailRequiresTheOwningGroup(t *testing.T) {
 	_, router := newTracesEnvironment(t)
 
 	for _, target := range []string{
-		fmt.Sprintf("/message_trace/prompt_lib/%d/101", traceProjectID),
-		fmt.Sprintf("/message_trace/prompt_lib/%d/101?message_group_id=0", traceProjectID),
-		fmt.Sprintf("/message_trace/prompt_lib/%d/101?message_group_id=abc", traceProjectID),
+		fmt.Sprintf("/message_trace/prompt_lib/%s/101", traceProjectID),
+		fmt.Sprintf("/message_trace/prompt_lib/%s/101?message_group_id=0", traceProjectID),
+		fmt.Sprintf("/message_trace/prompt_lib/%s/101?message_group_id=abc", traceProjectID),
 	} {
 		if recorder := tracesDo(t, router, target); recorder.Code != http.StatusBadRequest {
 			t.Fatalf("status = %d for %q, want 400", recorder.Code, target)
@@ -475,7 +477,7 @@ func TestTraceDetailRequiresTheOwningGroup(t *testing.T) {
 
 func TestTraceListingLegacyDisplayTargetFallbackAndNoDetoast(t *testing.T) {
 	pool, router := newTracesEnvironment(t)
-	schema := pgx.Identifier{fmt.Sprintf("p_%d", traceProjectID)}.Sanitize()
+	schema := tenantschema.QuoteOrInvalid(traceProjectID.String())
 
 	_, err := pool.Exec(context.Background(), fmt.Sprintf(`
 INSERT INTO %s.chat_message_trace_step
@@ -492,7 +494,7 @@ VALUES
 	}
 
 	body := decodeTraces(t, tracesDo(t, router,
-		fmt.Sprintf("/message_traces/prompt_lib/%d/%d?message_group_id=11", traceProjectID, traceConversationID)),
+		fmt.Sprintf("/message_traces/prompt_lib/%s/%s?message_group_id=11", traceProjectID, traceConversationID)),
 		http.StatusOK)
 
 	byID := map[string]map[string]any{}
@@ -540,7 +542,7 @@ VALUES
 	}
 
 	body = decodeTraces(t, tracesDo(t, router,
-		fmt.Sprintf("/message_traces/prompt_lib/%d/%d?message_group_id=11", traceProjectID, traceConversationID)),
+		fmt.Sprintf("/message_traces/prompt_lib/%s/%s?message_group_id=11", traceProjectID, traceConversationID)),
 		http.StatusOK)
 	byID = map[string]map[string]any{}
 	for _, raw := range body["rows"].([]any) {
@@ -567,5 +569,25 @@ VALUES
 	}
 	if readHasThinking("9208") {
 		t.Fatalf("row 9208 (explicit sentinel has_thinking=false) expected has_thinking=false")
+	}
+}
+
+// A number, an upper-case GUID, the nil GUID and other text in the address are
+// not a project or a chat: the answer is 404, never a separate 400.
+func TestTraceRoutesAnswerAMalformedIDLikeAnUnknownGUID(t *testing.T) {
+	_, router := newTracesEnvironment(t)
+	nilGUID := objectids.ProjectID{}.String()
+	conversation := traceConversationID.String()
+	for _, project := range []string{"41", "ABCDEF00-0000-4000-8000-000000000041", nilGUID, "x"} {
+		got := tracesDo(t, router, fmt.Sprintf("/message_traces/prompt_lib/%s/%s", project, conversation))
+		if got.Code != http.StatusNotFound {
+			t.Fatalf("project %q: status = %d, want 404", project, got.Code)
+		}
+	}
+	for _, chat := range []string{"1", "ABCDEF00-0000-4000-8000-000000000001", objectids.ConversationID{}.String(), "x"} {
+		got := tracesDo(t, router, fmt.Sprintf("/message_traces/prompt_lib/%s/%s", traceProjectID, chat))
+		if got.Code != http.StatusNotFound {
+			t.Fatalf("conversation %q: status = %d, want 404", chat, got.Code)
+		}
 	}
 }

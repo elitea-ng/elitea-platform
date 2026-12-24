@@ -108,7 +108,7 @@ func lastRunStatusOf(answer lastRunAnswer) string {
 const lastRunAnswerQuery = `
 WITH RECURSIVE chain AS (
     (SELECT response.id, response.conversation_id, response.uuid, response.meta,
-            response.is_streaming, response.task_id, conversation.uuid AS conversation_uuid, 0 AS depth
+            response.is_streaming, response.task_id, conversation.id AS conversation_uuid, 0 AS depth
        FROM %[1]s.chat_conversations AS conversation
        JOIN %[1]s.chat_message_group AS response
          ON response.conversation_id = conversation.id

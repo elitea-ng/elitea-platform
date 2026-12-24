@@ -301,16 +301,16 @@ const (
 // estimateAgentRow is one agent (application) in the window, money derived the
 // same way estimateModelRow's is.
 type estimateAgentRow struct {
-	ApplicationID    string       `json:"application_id"`
-	Name             string       `json:"name"`
-	Calls            int64        `json:"calls"`
-	PromptTokens     int64        `json:"prompt_tokens"`
-	CompletionTokens int64        `json:"completion_tokens"`
-	TotalTokens      int64        `json:"total_tokens"`
-	Priced           bool         `json:"priced"`
-	InputCost        *json.Number `json:"input_cost,omitempty"`
-	OutputCost       *json.Number `json:"output_cost,omitempty"`
-	TotalCost        *json.Number `json:"total_cost,omitempty"`
+	ApplicationID    objectids.ApplicationID `json:"application_id"`
+	Name             string                  `json:"name"`
+	Calls            int64                   `json:"calls"`
+	PromptTokens     int64                   `json:"prompt_tokens"`
+	CompletionTokens int64                   `json:"completion_tokens"`
+	TotalTokens      int64                   `json:"total_tokens"`
+	Priced           bool                    `json:"priced"`
+	InputCost        *json.Number            `json:"input_cost,omitempty"`
+	OutputCost       *json.Number            `json:"output_cost,omitempty"`
+	TotalCost        *json.Number            `json:"total_cost,omitempty"`
 }
 
 // estimateToolRow is one (toolkit, tool) in the window.
@@ -810,7 +810,7 @@ func estimateByAgent(ctx context.Context, tx pgx.Tx, estimate *costEstimate,
 		nameSelect = `coalesce(app.name, '')`
 		nameJoin = `
 LEFT JOIN ` + schema + `.applications AS app
-       ON app.id = agent.application_id::integer`
+       ON app.id = agent.application_id::uuid`
 		nameGroup = `, coalesce(app.name, '')`
 	}
 
@@ -834,7 +834,7 @@ WITH calls AS (
       ON author.id = g.author_participant_id
      AND author.entity_name = 'application'
     WHERE g.task_id IN (SELECT DISTINCT execution_id FROM calls)
-      AND author.entity_meta ->> 'id' ~ '^[1-9][0-9]*$'
+      AND author.entity_meta ->> 'id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
     ORDER BY g.task_id, g.id
 )
 SELECT agent.application_id,

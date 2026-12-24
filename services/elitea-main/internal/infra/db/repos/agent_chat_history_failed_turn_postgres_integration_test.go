@@ -2,6 +2,7 @@ package repos
 
 import (
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
@@ -68,9 +69,9 @@ func TestPostgresAdhocChatHistoryOmitsFailedTurnAsPair(t *testing.T) {
 	target, err := queries.ResolveCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.ResolveCurrentAdhocTurnParams{
-			ActorUserID: 11, TargetParticipantID: 0, ProjectID: 1,
-			QuestionID:       mustCurrentPGUUID(t, "80000000-0000-4000-8000-000000000052"),
-			ConversationUuid: conversationID,
+			ActorUserID: 11, TargetParticipantID: 0, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+			QuestionID:     mustCurrentPGUUID(t, "80000000-0000-4000-8000-000000000052"),
+			ConversationID: pgConversationID(conversationID),
 		},
 	)
 	if err != nil {

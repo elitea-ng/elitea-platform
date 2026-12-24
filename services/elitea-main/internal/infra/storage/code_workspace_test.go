@@ -159,7 +159,7 @@ type workspaceTestToolkit struct {
 
 func (r *workspaceTestToolkit) GetCurrentMCPToolkit(_ context.Context, p objectids.ProjectID, a int32, id objectids.ToolkitID) (toolkitexecution.CurrentMCPToolkitSnapshot, bool, error) {
 	r.calls++
-	if p != 7 || a != 9 || id != 12 {
+	if p != objectids.ProjectIDFromTestNumber(7) || a != 9 || id != objectids.ToolkitIDFromTestNumber(12) {
 		return toolkitexecution.CurrentMCPToolkitSnapshot{}, false, nil
 	}
 	return r.row, true, nil
@@ -283,7 +283,7 @@ func newWorkspaceTestHarness(t *testing.T) workspaceTestHarness {
 		t.Fatal(err)
 	}
 	reference := code.OriginalVisitRef{VisitID: strings.Repeat("c", 64), Revision: 1, DigestSHA256: strings.Repeat("d", 64)}
-	authorizer.visit = OriginalCodeVisit{TenantID: "fixture-tenant", ResourceProjectID: 7, ProjectionProjectID: 7, ActorID: 9, Reference: reference, ExecutionID: "original-execution", OriginalGeneration: 3, ActivationID: strings.Repeat("a", 64), NodeID: "code", GraphThread: "original-thread", Step: 2, Attempt: 1,
+	authorizer.visit = OriginalCodeVisit{TenantID: "fixture-tenant", ResourceProjectID: objectids.ProjectIDFromTestNumber(7), ProjectionProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 9, Reference: reference, ExecutionID: "original-execution", OriginalGeneration: 3, ActivationID: strings.Repeat("a", 64), NodeID: "code", GraphThread: "original-thread", Step: 2, Attempt: 1,
 		SourceSHA256: workspaceContentSHA256([]byte(prepared.Source)), InputSHA256: workspaceContentSHA256(prepared.Input), Language: prepared.Language, ImageDigest: prepared.ImageDigest, PolicyRevision: prepared.PolicyRevision, TimeoutSeconds: prepared.TimeoutSeconds,
 		Declaration: SavedCodeDeclaration{Workspace: originalWorkspace}}
 	return workspaceTestHarness{service, CodeWorkspaceResolveRequest{reference, base64.RawURLEncoding.EncodeToString(raw)}, ContentClaim{ExecutionID: "original-execution", Generation: 3}, authorizer, toolkit, settings, capability, objects, receipts}

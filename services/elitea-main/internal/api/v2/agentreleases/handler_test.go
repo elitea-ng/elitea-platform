@@ -76,8 +76,8 @@ func TestRollbackAnnotatesTheAuditRecord(t *testing.T) {
 		t.Fatalf("rollback got reason %q actor %d", store.rollbackReason, store.rollbackActor)
 	}
 	annotation, ok := slot.Read()
-	if !ok || annotation.Action != AuditActionRolledBack || annotation.EntityType != "application_release" ||
-		annotation.EntityID == nil || *annotation.EntityID != 5 || annotation.ProjectID == nil || *annotation.ProjectID != objectids.ProjectIDFromTestNumber(7) {
+	if !ok || annotation.Action != AuditActionRolledBack || annotation.EntityType != "application" ||
+		annotation.EntityID != nil || annotation.EntityGUID == nil || *annotation.EntityGUID != objectids.ObjectID(objectids.ApplicationIDFromTestNumber(31)) || annotation.ProjectID == nil || *annotation.ProjectID != objectids.ProjectIDFromTestNumber(7) {
 		t.Fatalf("annotation = %+v %v", annotation, ok)
 	}
 	var body struct {
@@ -169,10 +169,10 @@ func TestReadsAndUnavailableStore(t *testing.T) {
 }
 
 func TestRollbackEntityNameCarriesTheReason(t *testing.T) {
-	if got := rollbackEntityName(objectids.ApplicationIDFromTestNumber(31), 5, ""); got != "application:31 from release:5" {
+	if got := rollbackEntityName(5, 3, ""); got != "from release:5 to release:3" {
 		t.Fatalf("no reason: %q", got)
 	}
-	if got := rollbackEntityName(objectids.ApplicationIDFromTestNumber(31), 5, "regression in v6"); got != "application:31 from release:5 reason: regression in v6" {
+	if got := rollbackEntityName(5, 3, "regression in v6"); got != "from release:5 to release:3 reason: regression in v6" {
 		t.Fatalf("with reason: %q", got)
 	}
 }

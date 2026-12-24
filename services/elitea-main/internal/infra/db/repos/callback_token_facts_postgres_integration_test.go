@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS public.auth_core__token (
 	var owner int64
 	require.NoError(t, pool.QueryRow(ctx, `
 INSERT INTO auth_core__user (email, name) VALUES ('facts-owner@autotest.local', 'Owner') RETURNING id`).Scan(&owner))
-	project := int64(20)
+	project := objectids.ProjectIDFromTestNumber(20)
 
 	token := func(uuid string, expires *time.Time) int64 {
 		var id int64
@@ -43,13 +43,13 @@ INSERT INTO auth_core__user (email, name) VALUES ('facts-owner@autotest.local', 
 INSERT INTO auth_core__token (uuid, expires, user_id, name)
 VALUES ($1, $2, $3, 'callback') RETURNING id`, uuid, expires, owner).Scan(&id))
 		_, err := pool.Exec(ctx, `
-INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES ($1, $2)`, id, project)
+INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES ($1, $2)`, id, project.String())
 		require.NoError(t, err)
 		return id
 	}
 	record := func(uuid string) {
 		require.NoError(t, grants.Record(ctx, CallbackTokenGrant{
-			TokenUUID: uuid, OwnerID: owner, ProjectID: objectids.ProjectIDFromTestNumber(uint64(project)),
+			TokenUUID: uuid, OwnerID: owner, ProjectID: project,
 			Provider: "deepwiki", Tool: "ask", OwnerToolkitID: objectids.ToolkitIDFromTestNumber(7),
 		}))
 	}
@@ -64,7 +64,7 @@ INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES 
 	facts, err := grants.Facts(ctx, live)
 	require.NoError(t, err)
 	require.Equal(t, CallbackTokenFacts{
-		UserID: owner, ProjectID: objectids.ProjectIDFromTestNumber(uint64(project)), ExpiresAt: later, Provider: "deepwiki",
+		UserID: owner, ProjectID: project, ExpiresAt: later, Provider: "deepwiki",
 	}, facts)
 
 	for name, id := range map[string]int64{"expired": expired, "a PAT": pat, "absent": 999999, "malformed": 0} {
@@ -97,7 +97,7 @@ CREATE TABLE IF NOT EXISTS public.auth_core__token (
 	var owner int64
 	require.NoError(t, pool.QueryRow(ctx, `
 INSERT INTO auth_core__user (email, name) VALUES ('invocation-owner@autotest.local', 'Owner') RETURNING id`).Scan(&owner))
-	project := int64(30)
+	project := objectids.ProjectIDFromTestNumber(30)
 	later := time.Now().UTC().Add(10 * time.Minute).Truncate(time.Second)
 	token := func(uuid string) int64 {
 		var id int64
@@ -105,7 +105,7 @@ INSERT INTO auth_core__user (email, name) VALUES ('invocation-owner@autotest.loc
 INSERT INTO auth_core__token (uuid, expires, user_id, name)
 VALUES ($1, $2, $3, 'callback') RETURNING id`, uuid, later, owner).Scan(&id))
 		_, err := pool.Exec(ctx, `
-INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES ($1, $2)`, id, project)
+INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES ($1, $2)`, id, project.String())
 		require.NoError(t, err)
 		return id
 	}
@@ -113,33 +113,33 @@ INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES 
 	wiki := "c1111111-1111-4111-8111-111111111111"
 	wikiID := token(wiki)
 	require.NoError(t, grants.RecordInvocation(ctx, CallbackInvocationGrant{
-		TokenUUID: wiki, OwnerID: owner, ProjectID: objectids.ProjectIDFromTestNumber(uint64(project)), Provider: "deepwiki", Tool: "generate_wiki",
+		TokenUUID: wiki, OwnerID: owner, ProjectID: project, Provider: "deepwiki", Tool: "generate_wiki",
 	}))
 	facts, err := grants.Facts(ctx, wikiID)
 	require.NoError(t, err)
-	require.Equal(t, CallbackTokenFacts{UserID: owner, ProjectID: objectids.ProjectIDFromTestNumber(uint64(project)), ExpiresAt: later, Provider: "deepwiki"}, facts)
+	require.Equal(t, CallbackTokenFacts{UserID: owner, ProjectID: project, ExpiresAt: later, Provider: "deepwiki"}, facts)
 	// One grant per token.
 	require.ErrorIs(t, grants.RecordInvocation(ctx, CallbackInvocationGrant{
-		TokenUUID: wiki, OwnerID: owner, ProjectID: objectids.ProjectIDFromTestNumber(uint64(project)), Provider: "deepwiki", Tool: "generate_wiki",
+		TokenUUID: wiki, OwnerID: owner, ProjectID: project, Provider: "deepwiki", Tool: "generate_wiki",
 	}), ErrCallbackGrantNotRecorded)
 	// Not rewritten for another provider.
 	require.ErrorIs(t, grants.Record(ctx, CallbackTokenGrant{
-		TokenUUID: wiki, OwnerID: owner, ProjectID: objectids.ProjectIDFromTestNumber(uint64(project)), Provider: "inventory", Tool: "investigate", OwnerToolkitID: objectids.ToolkitIDFromTestNumber(7),
+		TokenUUID: wiki, OwnerID: owner, ProjectID: project, Provider: "inventory", Tool: "investigate", OwnerToolkitID: objectids.ToolkitIDFromTestNumber(7),
 	}), ErrCallbackGrantNotRecorded)
 
 	inventory := "c2222222-2222-4222-8222-222222222222"
 	inventoryID := token(inventory)
 	require.NoError(t, grants.RecordInvocation(ctx, CallbackInvocationGrant{
-		TokenUUID: inventory, OwnerID: owner, ProjectID: objectids.ProjectIDFromTestNumber(uint64(project)), Provider: "inventory", Tool: "investigate",
+		TokenUUID: inventory, OwnerID: owner, ProjectID: project, Provider: "inventory", Tool: "investigate",
 	}))
-	admitted, err := grants.AdmitsSourceTool(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), owner, inventoryID, objectids.ToolkitIDFromTestNumber(101), "inventory", "investigate")
+	admitted, err := grants.AdmitsSourceTool(ctx, project, owner, inventoryID, objectids.ToolkitIDFromTestNumber(101), "inventory", "investigate")
 	require.NoError(t, err)
 	require.False(t, admitted, "an invocation grant admits no source tool")
 	require.NoError(t, grants.Record(ctx, CallbackTokenGrant{
-		TokenUUID: inventory, OwnerID: owner, ProjectID: objectids.ProjectIDFromTestNumber(uint64(project)), Provider: "inventory", Tool: "investigate",
+		TokenUUID: inventory, OwnerID: owner, ProjectID: project, Provider: "inventory", Tool: "investigate",
 		OwnerToolkitID: objectids.ToolkitIDFromTestNumber(7), SourceToolkitIDs: []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(101)},
 	}))
-	admitted, err = grants.AdmitsSourceTool(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), owner, inventoryID, objectids.ToolkitIDFromTestNumber(101), "inventory", "investigate")
+	admitted, err = grants.AdmitsSourceTool(ctx, project, owner, inventoryID, objectids.ToolkitIDFromTestNumber(101), "inventory", "investigate")
 	require.NoError(t, err)
 	require.True(t, admitted, "the investigate grant upgraded the invocation grant")
 	facts, err = grants.Facts(ctx, inventoryID)
@@ -148,9 +148,9 @@ INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES 
 
 	// Incomplete or foreign invocation grants record nothing.
 	for name, grant := range map[string]CallbackInvocationGrant{
-		"no provider":   {TokenUUID: "c3333333-3333-4333-8333-333333333333", OwnerID: owner, ProjectID: objectids.ProjectIDFromTestNumber(uint64(project)), Tool: "t"},
-		"no such token": {TokenUUID: "c9999999-9999-4999-8999-999999999999", OwnerID: owner, ProjectID: objectids.ProjectIDFromTestNumber(uint64(project)), Provider: "deepwiki", Tool: "t"},
-		"other project": {TokenUUID: wiki, OwnerID: owner, ProjectID: objectids.ProjectIDFromTestNumber(uint64(project + 1)), Provider: "deepwiki", Tool: "t"},
+		"no provider":   {TokenUUID: "c3333333-3333-4333-8333-333333333333", OwnerID: owner, ProjectID: project, Tool: "t"},
+		"no such token": {TokenUUID: "c9999999-9999-4999-8999-999999999999", OwnerID: owner, ProjectID: project, Provider: "deepwiki", Tool: "t"},
+		"other project": {TokenUUID: wiki, OwnerID: owner, ProjectID: objectids.ProjectIDFromTestNumber(31), Provider: "deepwiki", Tool: "t"},
 	} {
 		require.ErrorIs(t, grants.RecordInvocation(ctx, grant), ErrCallbackGrantNotRecorded, name)
 	}

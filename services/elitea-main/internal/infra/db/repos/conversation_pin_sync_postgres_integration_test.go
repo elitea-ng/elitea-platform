@@ -92,14 +92,14 @@ func TestConversationPinReachesTheOtherDeviceThroughTheDelta(t *testing.T) {
 	numericID, _, _ := seedConversationWithParticipant(t, repo, "hello")
 	private, _ := strconv.ParseInt(numericID, 10, 64)
 	var public int64
-	if err := pool.QueryRow(ctx, `INSERT INTO p_1.chat_conversations (uuid, name, author_id, is_private, source, created_at)
+	if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_conversations (uuid, name, author_id, is_private, source, created_at)
 		VALUES (gen_random_uuid(), 'team notes', 8, false, 'elitea', now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&public); err != nil {
 		t.Fatal(err)
 	}
 	// Both rows settled well before the devices sync, so a full sync passes
 	// them and its cursor stands after them.
-	backdate(t, pool, "p_1.chat_conversations", private, time.Minute)
-	backdate(t, pool, "p_1.chat_conversations", public, time.Minute)
+	backdate(t, pool, "p_00000000000000000000000000000001.chat_conversations", private, time.Minute)
+	backdate(t, pool, "p_00000000000000000000000000000001.chat_conversations", public, time.Minute)
 
 	// Device B (user 7) and user 9 (a member who is no participant of the
 	// private conversation) each finish a full sync.
@@ -113,7 +113,7 @@ func TestConversationPinReachesTheOtherDeviceThroughTheDelta(t *testing.T) {
 		t.Fatalf("nothing changed, but the delta re-delivered the row: %+v", quiet.Rows)
 	}
 	var updatedBefore time.Time
-	if err := pool.QueryRow(ctx, `SELECT COALESCE(updated_at, created_at) FROM p_1.chat_conversations WHERE id = $1`, private).Scan(&updatedBefore); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT COALESCE(updated_at, created_at) FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1`, private).Scan(&updatedBefore); err != nil {
 		t.Fatal(err)
 	}
 
@@ -193,8 +193,8 @@ func TestConversationPinReachesTheOtherDeviceThroughTheDelta(t *testing.T) {
 
 	// A caller who cannot see a conversation cannot pin it either (404, and
 	// nothing is stamped).
-	backdate(t, pool, "p_1.chat_conversations", private, 30*time.Second)
-	before := syncAt(t, pool, "p_1.chat_conversations", private)
+	backdate(t, pool, "p_00000000000000000000000000000001.chat_conversations", private, 30*time.Second)
+	before := syncAt(t, pool, "p_00000000000000000000000000000001.chat_conversations", private)
 	// The refusal must be the access rule's 404, not any error: a 500 from
 	// the upsert, a 403 before the predicate runs, or a failing authority
 	// load would all leave the old `err == nil` check green.
@@ -203,7 +203,7 @@ func TestConversationPinReachesTheOtherDeviceThroughTheDelta(t *testing.T) {
 	if !errors.As(refused, &refusal) || refusal.Status != http.StatusNotFound {
 		t.Fatalf("user 9 pinning a private conversation it cannot see = %v, want the 404 access refusal", refused)
 	}
-	if after := syncAt(t, pool, "p_1.chat_conversations", private); !after.Equal(before) {
+	if after := syncAt(t, pool, "p_00000000000000000000000000000001.chat_conversations", private); !after.Equal(before) {
 		t.Fatalf("a refused pin stamped the conversation: %v -> %v", before, after)
 	}
 }
@@ -222,7 +222,7 @@ func TestDeletingAPinnedConversationIsOneDeletedTombstone(t *testing.T) {
 	if err := pins.Pin(asUser("7"), "1", "conversation", numericID); err != nil {
 		t.Fatal(err)
 	}
-	backdate(t, pool, "p_1.chat_conversations", id, time.Minute)
+	backdate(t, pool, "p_00000000000000000000000000000001.chat_conversations", id, time.Minute)
 	cursor := pinSyncList(t, pool, "7", "", true).NextCursor
 
 	if _, err := repo.Delete(asUser("7"), "1", conversationUUID); err != nil {
@@ -274,11 +274,11 @@ func TestAPinRacingTheConversationDeleteLeavesNoOrphanPin(t *testing.T) {
 	}
 	for _, statement := range []string{
 		`SELECT set_config('elitea.sync_cascade', 'conversation', true)`,
-		`DELETE FROM p_1.chat_participant_mapping WHERE conversation_id = $1`,
-		`DELETE FROM p_1.chat_message_items WHERE message_group_id IN (SELECT id FROM p_1.chat_message_group WHERE conversation_id = $1)`,
-		`DELETE FROM p_1.chat_message_group WHERE conversation_id = $1`,
-		`DELETE FROM p_1.chat_selected_conversations WHERE conversation_id = $1`,
-		`DELETE FROM p_1.chat_conversations WHERE id = $1`,
+		`DELETE FROM p_00000000000000000000000000000001.chat_participant_mapping WHERE conversation_id = $1`,
+		`DELETE FROM p_00000000000000000000000000000001.chat_message_items WHERE message_group_id IN (SELECT id FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = $1)`,
+		`DELETE FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = $1`,
+		`DELETE FROM p_00000000000000000000000000000001.chat_selected_conversations WHERE conversation_id = $1`,
+		`DELETE FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1`,
 	} {
 		args := []any{id}
 		if !strings.Contains(statement, "$1") {

@@ -9,15 +9,21 @@ package repos
 import (
 	"context"
 	"errors"
-	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
+)
+
+var (
+	pinP1     = objectids.ProjectIDFromTestNumber(1)
+	pinP2     = objectids.ProjectIDFromTestNumber(2)
+	pinP3     = objectids.ProjectIDFromTestNumber(3)
+	pinAbsent = objectids.FromTestNumber[objectids.ObjectID](9999).String()
 )
 
 // seedPinAccessTables creates the legacy-owned auth tables the membership
@@ -45,13 +51,13 @@ CREATE TABLE IF NOT EXISTS public.auth_core__user_role (
 );
 CREATE TABLE IF NOT EXISTS public.auth_core__project_role (
     id serial PRIMARY KEY,
-    project_id integer NOT NULL,
+    project_id uuid NOT NULL,
     name varchar(64) NOT NULL,
     UNIQUE (project_id, name)
 );
 CREATE TABLE IF NOT EXISTS public.auth_core__project_user_role (
     id serial PRIMARY KEY,
-    project_id integer NOT NULL,
+    project_id uuid NOT NULL,
     user_id integer NOT NULL,
     role_id integer NOT NULL,
     UNIQUE (project_id, user_id, role_id)
@@ -65,21 +71,23 @@ ON CONFLICT DO NOTHING;`); err != nil {
 	}
 }
 
-// grantPinMembership makes each user a member of the project.
-func grantPinMembership(t *testing.T, pool *pgxpool.Pool, projectID int, users ...int) {
+// grantPinMembership makes each user a member of the project with the test
+// number projectNumber (objectids.ProjectIDFromTestNumber).
+func grantPinMembership(t *testing.T, pool *pgxpool.Pool, projectNumber int, users ...int) {
 	t.Helper()
+	projectID := objectids.ProjectIDFromTestNumber(uint64(projectNumber))
 	seedPinAccessTables(t, pool)
 	var role int
 	if err := pool.QueryRow(context.Background(), `
 INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1, 'member')
 ON CONFLICT (project_id, name) DO UPDATE SET name = EXCLUDED.name RETURNING id`, projectID).Scan(&role); err != nil {
-		t.Fatalf("seed project %d role: %v", projectID, err)
+		t.Fatalf("seed project %s role: %v", projectID, err)
 	}
 	for _, user := range users {
 		if _, err := pool.Exec(context.Background(), `
 INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
 VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, projectID, user, role); err != nil {
-			t.Fatalf("grant user %d membership of project %d: %v", user, projectID, err)
+			t.Fatalf("grant user %d membership of project %s: %v", user, projectID, err)
 		}
 	}
 }
@@ -88,27 +96,27 @@ VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, projectID, user, role); err != nil 
 // migrated template lacks (the legacy runtime owns `applications` and
 // `elitea_tools`), then one row per backed entity type. It returns the id of
 // the row each type pins.
-func seedPinFixtures(t *testing.T, pool *pgxpool.Pool) map[string]int {
+func seedPinFixtures(t *testing.T, pool *pgxpool.Pool) map[string]objectids.ObjectID {
 	t.Helper()
 	ctx := context.Background()
 	for _, statement := range []string{
-		`INSERT INTO centry.project (id, create_success, suspended) VALUES (2, TRUE, FALSE) ON CONFLICT DO NOTHING`,
-		`CREATE TABLE IF NOT EXISTS p_1.applications (id serial PRIMARY KEY, name varchar NOT NULL)`,
-		`CREATE TABLE IF NOT EXISTS p_1.elitea_tools (id serial PRIMARY KEY, name varchar NOT NULL)`,
+		`INSERT INTO centry.project (id, create_success, suspended) VALUES ('00000000-0000-0000-0000-000000000002', TRUE, FALSE) ON CONFLICT DO NOTHING`,
+		`CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.applications (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name varchar NOT NULL)`,
+		`CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.elitea_tools (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name varchar NOT NULL)`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
 			t.Fatalf("%s: %v", statement, err)
 		}
 	}
-	ids := map[string]int{}
+	ids := map[string]objectids.ObjectID{}
 	for entity, statement := range map[string]string{
-		"application": `INSERT INTO p_1.applications (name) VALUES ('pin-app') RETURNING id`,
-		"toolkit":     `INSERT INTO p_1.elitea_tools (name) VALUES ('pin-toolkit') RETURNING id`,
-		"skill":       `INSERT INTO p_1.skills (name, description) VALUES ('pin-skill', 'd') RETURNING id`,
-		"configuration": `INSERT INTO p_1.configuration (uuid, project_id, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
-			VALUES (gen_random_uuid(), 1, 'pin-config', 'openapi', 'credentials', '{}', '{}', false, false, 'user', now() AT TIME ZONE 'UTC') RETURNING id`,
+		"application": `INSERT INTO p_00000000000000000000000000000001.applications (name) VALUES ('pin-app') RETURNING id`,
+		"toolkit":     `INSERT INTO p_00000000000000000000000000000001.elitea_tools (name) VALUES ('pin-toolkit') RETURNING id`,
+		"skill":       `INSERT INTO p_00000000000000000000000000000001.skills (name, description) VALUES ('pin-skill', 'd') RETURNING id`,
+		"configuration": `INSERT INTO p_00000000000000000000000000000001.configuration (uuid, project_id, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
+			VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', 'pin-config', 'openapi', 'credentials', '{}', '{}', false, false, 'user', now() AT TIME ZONE 'UTC') RETURNING id`,
 	} {
-		var id int
+		var id objectids.ObjectID
 		if err := pool.QueryRow(ctx, statement).Scan(&id); err != nil {
 			t.Fatalf("seed %s: %v", entity, err)
 		}
@@ -119,7 +127,7 @@ func seedPinFixtures(t *testing.T, pool *pgxpool.Pool) map[string]int {
 	return ids
 }
 
-func pinCount(t *testing.T, pool *pgxpool.Pool, project int) int {
+func pinCount(t *testing.T, pool *pgxpool.Pool, project objectids.ProjectID) int {
 	t.Helper()
 	var n int
 	if err := pool.QueryRow(context.Background(),
@@ -147,29 +155,29 @@ func TestSocialPinMemberPinsAndUnpinsEveryBackedEntity(t *testing.T) {
 
 	for _, entity := range pinBackedEntities {
 		t.Run(entity, func(t *testing.T) {
-			id := fmt.Sprint(ids[entity])
-			before := pinCount(t, pool, 1)
-			if err := pins.Pin(asUser("7"), "1", entity, id); err != nil {
+			id := ids[entity].String()
+			before := pinCount(t, pool, pinP1)
+			if err := pins.Pin(asUser("7"), pinP1.String(), entity, id); err != nil {
 				t.Fatalf("member Pin: %v", err)
 			}
-			if got := pinCount(t, pool, 1); got != before+1 {
+			if got := pinCount(t, pool, pinP1); got != before+1 {
 				t.Fatalf("pins = %d after a member pinned %s, want %d", got, entity, before+1)
 			}
 			// Repeating a pin rewrites the last pinner and adds no row.
-			if err := pins.Pin(asUser("7"), "1", entity, id); err != nil {
+			if err := pins.Pin(asUser("7"), pinP1.String(), entity, id); err != nil {
 				t.Fatalf("repeated Pin: %v", err)
 			}
-			if got := pinCount(t, pool, 1); got != before+1 {
+			if got := pinCount(t, pool, pinP1); got != before+1 {
 				t.Fatalf("a repeated pin added a row: %d", got)
 			}
-			if err := pins.Unpin(asUser("7"), "1", entity, id); err != nil {
+			if err := pins.Unpin(asUser("7"), pinP1.String(), entity, id); err != nil {
 				t.Fatalf("member Unpin: %v", err)
 			}
-			if got := pinCount(t, pool, 1); got != before {
+			if got := pinCount(t, pool, pinP1); got != before {
 				t.Fatalf("pins = %d after Unpin, want %d", got, before)
 			}
 			// Removing an absent pin is a success.
-			if err := pins.Unpin(asUser("7"), "1", entity, id); err != nil {
+			if err := pins.Unpin(asUser("7"), pinP1.String(), entity, id); err != nil {
 				t.Fatalf("Unpin of an absent pin by a member: %v", err)
 			}
 		})
@@ -183,29 +191,29 @@ func TestSocialPinRefusesActorsWhoAreNotMembers(t *testing.T) {
 	grantPinMembership(t, pool, 1, 7)
 	grantPinMembership(t, pool, 2, 5)
 	pins := NewCurrentSocialPinsRepository(pool)
-	appID := fmt.Sprint(ids["application"])
+	appID := ids["application"].String()
 
 	// A pin a member made earlier, which the refused actors must not remove.
-	if err := pins.Pin(asUser("7"), "1", "application", appID); err != nil {
+	if err := pins.Pin(asUser("7"), pinP1.String(), "application", appID); err != nil {
 		t.Fatal(err)
 	}
-	baseline := pinCount(t, pool, 1)
+	baseline := pinCount(t, pool, pinP1)
 
 	for _, actor := range []string{"5", "9"} {
 		t.Run("actor "+actor, func(t *testing.T) {
 			for _, entity := range pinBackedEntities {
-				id := fmt.Sprint(ids[entity])
-				requirePinStatus(t, pins.Pin(asUser(actor), "1", entity, id), http.StatusForbidden, "Pin "+entity)
+				id := ids[entity].String()
+				requirePinStatus(t, pins.Pin(asUser(actor), pinP1.String(), entity, id), http.StatusForbidden, "Pin "+entity)
 			}
-			requirePinStatus(t, pins.Unpin(asUser(actor), "1", "application", appID), http.StatusForbidden, "Unpin")
-			if got := pinCount(t, pool, 1); got != baseline {
+			requirePinStatus(t, pins.Unpin(asUser(actor), pinP1.String(), "application", appID), http.StatusForbidden, "Unpin")
+			if got := pinCount(t, pool, pinP1); got != baseline {
 				t.Fatalf("pins = %d after refused writes, want the unchanged %d", got, baseline)
 			}
 		})
 	}
 	// The refusal precedes the existence check, so a non-member learns nothing
 	// about which entity ids exist.
-	requirePinStatus(t, pins.Pin(asUser("9"), "1", "application", "2147483647"), http.StatusForbidden, "Pin of an absent id by a non-member")
+	requirePinStatus(t, pins.Pin(asUser("9"), pinP1.String(), "application", pinAbsent), http.StatusForbidden, "Pin of an absent id by a non-member")
 }
 
 func TestSocialPinRefusesAProjectWithNoTenantSchemaWithoutNamingIt(t *testing.T) {
@@ -214,11 +222,11 @@ func TestSocialPinRefusesAProjectWithNoTenantSchemaWithoutNamingIt(t *testing.T)
 	grantPinMembership(t, pool, 1, 7)
 	pins := NewCurrentSocialPinsRepository(pool)
 
-	// Project 2 has a row but no p_2 schema; project 3 has neither. A
+	// Project 2 has a row but no p_00000000000000000000000000000002 schema; project 3 has neither. A
 	// non-member must get the same 403 for both, not an undefined-schema 500.
-	for _, project := range []string{"2", "3"} {
-		requirePinStatus(t, pins.Pin(asUser("7"), project, "application", "1"), http.StatusForbidden, "Pin in project "+project)
-		requirePinStatus(t, pins.Unpin(asUser("7"), project, "application", "1"), http.StatusForbidden, "Unpin in project "+project)
+	for _, project := range []string{pinP2.String(), pinP3.String()} {
+		requirePinStatus(t, pins.Pin(asUser("7"), project, "application", pinAbsent), http.StatusForbidden, "Pin in project "+project)
+		requirePinStatus(t, pins.Unpin(asUser("7"), project, "application", pinAbsent), http.StatusForbidden, "Unpin in project "+project)
 	}
 }
 
@@ -229,9 +237,9 @@ func TestSocialPinNewPinMustNameAnExistingEntity(t *testing.T) {
 	pins := NewCurrentSocialPinsRepository(pool)
 
 	for _, entity := range pinBackedEntities {
-		requirePinStatus(t, pins.Pin(asUser("7"), "1", entity, "2147483647"), http.StatusNotFound, "Pin of an absent "+entity)
+		requirePinStatus(t, pins.Pin(asUser("7"), pinP1.String(), entity, pinAbsent), http.StatusNotFound, "Pin of an absent "+entity)
 	}
-	if got := pinCount(t, pool, 1); got != 0 {
+	if got := pinCount(t, pool, pinP1); got != 0 {
 		t.Fatalf("%d pin rows exist for entities that do not", got)
 	}
 }
@@ -243,17 +251,17 @@ func TestSocialPinTypesWithNoTenantTableCannotBePinnedButCanBeCleared(t *testing
 	pins := NewCurrentSocialPinsRepository(pool)
 
 	for _, entity := range []string{"prompt", "collection", "datasource"} {
-		requirePinStatus(t, pins.Pin(asUser("7"), "1", entity, "1"), http.StatusBadRequest, "Pin "+entity)
+		requirePinStatus(t, pins.Pin(asUser("7"), pinP1.String(), entity, pinAbsent), http.StatusBadRequest, "Pin "+entity)
 		// A row left by an earlier release is removable by a member.
 		if _, err := pool.Exec(context.Background(), `INSERT INTO centry.social_pins (entity, project_id, entity_id, user_id, created_at, updated_at)
-			VALUES ($1, 1, 1, 7, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`, entity); err != nil {
+			VALUES ($1, $2, $3, 7, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`, entity, pinP1, pinAbsent); err != nil {
 			t.Fatal(err)
 		}
-		if err := pins.Unpin(asUser("7"), "1", entity, "1"); err != nil {
+		if err := pins.Unpin(asUser("7"), pinP1.String(), entity, pinAbsent); err != nil {
 			t.Fatalf("Unpin of a stale %s pin: %v", entity, err)
 		}
 	}
-	if got := pinCount(t, pool, 1); got != 0 {
+	if got := pinCount(t, pool, pinP1); got != 0 {
 		t.Fatalf("%d stale pins left", got)
 	}
 }
@@ -265,7 +273,7 @@ func TestSocialPinAdmitsOnlyTheAdministrationModeSuperAdmin(t *testing.T) {
 	ids := seedPinFixtures(t, pool)
 	seedPinAccessTables(t, pool)
 	pins := NewCurrentSocialPinsRepository(pool)
-	appID := fmt.Sprint(ids["application"])
+	appID := ids["application"].String()
 	// users 11 (administration), 12 (default), 13 (developer) hold super_admin.
 	for user, role := range map[int]int{11: 1, 12: 2, 13: 3} {
 		if _, err := pool.Exec(context.Background(),
@@ -273,17 +281,17 @@ func TestSocialPinAdmitsOnlyTheAdministrationModeSuperAdmin(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := pins.Pin(asUser("11"), "1", "application", appID); err != nil {
+	if err := pins.Pin(asUser("11"), pinP1.String(), "application", appID); err != nil {
 		t.Fatalf("administration super_admin Pin: %v", err)
 	}
-	requirePinStatus(t, pins.Pin(asUser("12"), "1", "application", appID), http.StatusForbidden, "default-mode super_admin Pin")
-	requirePinStatus(t, pins.Pin(asUser("13"), "1", "application", appID), http.StatusForbidden, "developer-mode super_admin Pin")
-	requirePinStatus(t, pins.Unpin(asUser("12"), "1", "application", appID), http.StatusForbidden, "default-mode super_admin Unpin")
-	if got := pinCount(t, pool, 1); got != 1 {
+	requirePinStatus(t, pins.Pin(asUser("12"), pinP1.String(), "application", appID), http.StatusForbidden, "default-mode super_admin Pin")
+	requirePinStatus(t, pins.Pin(asUser("13"), pinP1.String(), "application", appID), http.StatusForbidden, "developer-mode super_admin Pin")
+	requirePinStatus(t, pins.Unpin(asUser("12"), pinP1.String(), "application", appID), http.StatusForbidden, "default-mode super_admin Unpin")
+	if got := pinCount(t, pool, pinP1); got != 1 {
 		t.Fatalf("pins = %d, want the one the administration super_admin wrote", got)
 	}
 	// An administrator still cannot pin into a project that does not exist.
-	requirePinStatus(t, pins.Pin(asUser("11"), "3", "application", "1"), http.StatusNotFound, "Pin in an unknown project")
+	requirePinStatus(t, pins.Pin(asUser("11"), pinP3.String(), "application", pinAbsent), http.StatusNotFound, "Pin in an unknown project")
 }
 
 // A membership revoked after the actor last pinned ends their write access.
@@ -292,19 +300,19 @@ func TestSocialPinRefusesAfterMembershipIsRevoked(t *testing.T) {
 	ids := seedPinFixtures(t, pool)
 	grantPinMembership(t, pool, 1, 7)
 	pins := NewCurrentSocialPinsRepository(pool)
-	appID := fmt.Sprint(ids["application"])
-	toolkitID := fmt.Sprint(ids["toolkit"])
+	appID := ids["application"].String()
+	toolkitID := ids["toolkit"].String()
 
-	if err := pins.Pin(asUser("7"), "1", "application", appID); err != nil {
+	if err := pins.Pin(asUser("7"), pinP1.String(), "application", appID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(context.Background(),
 		`DELETE FROM public.auth_core__project_user_role WHERE project_id = 1 AND user_id = 7`); err != nil {
 		t.Fatal(err)
 	}
-	requirePinStatus(t, pins.Pin(asUser("7"), "1", "toolkit", toolkitID), http.StatusForbidden, "Pin after revocation")
-	requirePinStatus(t, pins.Unpin(asUser("7"), "1", "application", appID), http.StatusForbidden, "Unpin after revocation")
-	if got := pinCount(t, pool, 1); got != 1 {
+	requirePinStatus(t, pins.Pin(asUser("7"), pinP1.String(), "toolkit", toolkitID), http.StatusForbidden, "Pin after revocation")
+	requirePinStatus(t, pins.Unpin(asUser("7"), pinP1.String(), "application", appID), http.StatusForbidden, "Unpin after revocation")
+	if got := pinCount(t, pool, pinP1); got != 1 {
 		t.Fatalf("pins = %d, want the one written before the revocation", got)
 	}
 }
@@ -318,7 +326,7 @@ func TestSocialPinWriteStatementEnforcesMembershipOnItsOwn(t *testing.T) {
 	ids := seedPinFixtures(t, pool)
 	grantPinMembership(t, pool, 1, 7)
 	ctx := context.Background()
-	appID := int32(ids["application"])
+	appID := ids["application"]
 
 	for _, tc := range []struct {
 		name  string
@@ -330,10 +338,10 @@ func TestSocialPinWriteStatementEnforcesMembershipOnItsOwn(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-				if err := pinEntity(ctx, tx, "p_1", "applications", "application", 1, appID, tc.actor); err != nil {
+				if err := pinEntity(ctx, tx, "p_00000000000000000000000000000001", "applications", "application", pinP1, appID, tc.actor); err != nil {
 					return err
 				}
-				return unpinEntity(ctx, tx, "application", 1, appID, tc.actor)
+				return unpinEntity(ctx, tx, "application", pinP1, appID, tc.actor)
 			})
 			if tc.want == 0 {
 				if err != nil {
@@ -342,21 +350,21 @@ func TestSocialPinWriteStatementEnforcesMembershipOnItsOwn(t *testing.T) {
 				return
 			}
 			requirePinStatus(t, err, tc.want, "write by "+tc.name)
-			if got := pinCount(t, pool, 1); got != 0 {
+			if got := pinCount(t, pool, pinP1); got != 0 {
 				t.Fatalf("a refused write left %d pins", got)
 			}
 		})
 	}
 
 	// And a pin written by a member survives a non-member's unpin statement.
-	if err := NewCurrentSocialPinsRepository(pool).Pin(asUser("7"), "1", "application", fmt.Sprint(appID)); err != nil {
+	if err := NewCurrentSocialPinsRepository(pool).Pin(asUser("7"), pinP1.String(), "application", appID.String()); err != nil {
 		t.Fatal(err)
 	}
 	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		return unpinEntity(ctx, tx, "application", 1, appID, 9)
+		return unpinEntity(ctx, tx, "application", pinP1, appID, 9)
 	})
 	requirePinStatus(t, err, http.StatusForbidden, "unpin statement by a non-member")
-	if got := pinCount(t, pool, 1); got != 1 {
+	if got := pinCount(t, pool, pinP1); got != 1 {
 		t.Fatalf("a non-member's unpin statement removed the pin: %d left", got)
 	}
 }
@@ -373,11 +381,11 @@ ON CONFLICT (id) DO UPDATE SET suspended = EXCLUDED.suspended`, user, suspended)
 	}
 }
 
-func setPinProjectSuspended(t *testing.T, pool *pgxpool.Pool, project int, suspended bool) {
+func setPinProjectSuspended(t *testing.T, pool *pgxpool.Pool, project objectids.ProjectID, suspended bool) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(),
 		`UPDATE centry.project SET suspended = $2 WHERE id = $1`, project, suspended); err != nil {
-		t.Fatalf("set project %d suspended=%v: %v", project, suspended, err)
+		t.Fatalf("set project %s suspended=%v: %v", project, suspended, err)
 	}
 }
 
@@ -388,27 +396,27 @@ func TestSocialPinRefusesASuspendedMemberAndRestoresOnLift(t *testing.T) {
 	ids := seedPinFixtures(t, pool)
 	grantPinMembership(t, pool, 1, 7)
 	pins := NewCurrentSocialPinsRepository(pool)
-	appID := fmt.Sprint(ids["application"])
-	toolkitID := fmt.Sprint(ids["toolkit"])
+	appID := ids["application"].String()
+	toolkitID := ids["toolkit"].String()
 
-	if err := pins.Pin(asUser("7"), "1", "application", appID); err != nil {
+	if err := pins.Pin(asUser("7"), pinP1.String(), "application", appID); err != nil {
 		t.Fatal(err)
 	}
 	setPinUserSuspended(t, pool, 7, true)
-	requirePinStatus(t, pins.Pin(asUser("7"), "1", "toolkit", toolkitID), http.StatusForbidden, "Pin by a suspended member")
-	requirePinStatus(t, pins.Unpin(asUser("7"), "1", "application", appID), http.StatusForbidden, "Unpin by a suspended member")
-	if got := pinCount(t, pool, 1); got != 1 {
+	requirePinStatus(t, pins.Pin(asUser("7"), pinP1.String(), "toolkit", toolkitID), http.StatusForbidden, "Pin by a suspended member")
+	requirePinStatus(t, pins.Unpin(asUser("7"), pinP1.String(), "application", appID), http.StatusForbidden, "Unpin by a suspended member")
+	if got := pinCount(t, pool, pinP1); got != 1 {
 		t.Fatalf("pins = %d after refused writes by a suspended member, want the unchanged 1", got)
 	}
 
 	setPinUserSuspended(t, pool, 7, false)
-	if err := pins.Pin(asUser("7"), "1", "toolkit", toolkitID); err != nil {
+	if err := pins.Pin(asUser("7"), pinP1.String(), "toolkit", toolkitID); err != nil {
 		t.Fatalf("Pin after the suspension was lifted: %v", err)
 	}
-	if err := pins.Unpin(asUser("7"), "1", "application", appID); err != nil {
+	if err := pins.Unpin(asUser("7"), pinP1.String(), "application", appID); err != nil {
 		t.Fatalf("Unpin after the suspension was lifted: %v", err)
 	}
-	if got := pinCount(t, pool, 1); got != 1 {
+	if got := pinCount(t, pool, pinP1); got != 1 {
 		t.Fatalf("pins = %d, want only the toolkit pin", got)
 	}
 }
@@ -425,22 +433,22 @@ func TestSocialPinRefusesEveryoneOnASuspendedProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	pins := NewCurrentSocialPinsRepository(pool)
-	appID := fmt.Sprint(ids["application"])
+	appID := ids["application"].String()
 
-	if err := pins.Pin(asUser("7"), "1", "application", appID); err != nil {
+	if err := pins.Pin(asUser("7"), pinP1.String(), "application", appID); err != nil {
 		t.Fatal(err)
 	}
-	setPinProjectSuspended(t, pool, 1, true)
+	setPinProjectSuspended(t, pool, pinP1, true)
 	for _, actor := range []string{"7", "11"} {
-		requirePinStatus(t, pins.Pin(asUser(actor), "1", "toolkit", fmt.Sprint(ids["toolkit"])), http.StatusForbidden, "Pin by "+actor+" on a suspended project")
-		requirePinStatus(t, pins.Unpin(asUser(actor), "1", "application", appID), http.StatusForbidden, "Unpin by "+actor+" on a suspended project")
+		requirePinStatus(t, pins.Pin(asUser(actor), pinP1.String(), "toolkit", ids["toolkit"].String()), http.StatusForbidden, "Pin by "+actor+" on a suspended project")
+		requirePinStatus(t, pins.Unpin(asUser(actor), pinP1.String(), "application", appID), http.StatusForbidden, "Unpin by "+actor+" on a suspended project")
 	}
-	if got := pinCount(t, pool, 1); got != 1 {
+	if got := pinCount(t, pool, pinP1); got != 1 {
 		t.Fatalf("pins = %d after refused writes on a suspended project, want the unchanged 1", got)
 	}
 
-	setPinProjectSuspended(t, pool, 1, false)
-	if err := pins.Pin(asUser("11"), "1", "toolkit", fmt.Sprint(ids["toolkit"])); err != nil {
+	setPinProjectSuspended(t, pool, pinP1, false)
+	if err := pins.Pin(asUser("11"), pinP1.String(), "toolkit", ids["toolkit"].String()); err != nil {
 		t.Fatalf("administrator Pin after the project was reactivated: %v", err)
 	}
 }
@@ -458,40 +466,40 @@ func TestSocialPinWriteStatementRefusesSuspensionOnItsOwn(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	appID := int32(ids["application"])
+	appID := ids["application"]
 
 	write := func(actor int32) error {
 		return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-			if err := pinEntity(ctx, tx, "p_1", "applications", "application", 1, appID, actor); err != nil {
+			if err := pinEntity(ctx, tx, "p_00000000000000000000000000000001", "applications", "application", pinP1, appID, actor); err != nil {
 				return err
 			}
-			return unpinEntity(ctx, tx, "application", 1, appID, actor)
+			return unpinEntity(ctx, tx, "application", pinP1, appID, actor)
 		})
 	}
 
 	// A pin written earlier must survive every refused statement below.
-	if err := NewCurrentSocialPinsRepository(pool).Pin(asUser("7"), "1", "application", fmt.Sprint(appID)); err != nil {
+	if err := NewCurrentSocialPinsRepository(pool).Pin(asUser("7"), pinP1.String(), "application", appID.String()); err != nil {
 		t.Fatal(err)
 	}
 
 	setPinUserSuspended(t, pool, 7, true)
 	requirePinStatus(t, write(7), http.StatusForbidden, "statements for a suspended member")
-	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return unpinEntity(ctx, tx, "application", 1, appID, 7) })
+	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return unpinEntity(ctx, tx, "application", pinP1, appID, 7) })
 	requirePinStatus(t, err, http.StatusForbidden, "unpin statement for a suspended member")
 	setPinUserSuspended(t, pool, 7, false)
 
-	setPinProjectSuspended(t, pool, 1, true)
+	setPinProjectSuspended(t, pool, pinP1, true)
 	requirePinStatus(t, write(7), http.StatusForbidden, "statements for a member of a suspended project")
 	requirePinStatus(t, write(11), http.StatusForbidden, "statements for the administrator on a suspended project")
-	if got := pinCount(t, pool, 1); got != 1 {
+	if got := pinCount(t, pool, pinP1); got != 1 {
 		t.Fatalf("pins = %d after refused statements, want the unchanged 1", got)
 	}
 
-	setPinProjectSuspended(t, pool, 1, false)
+	setPinProjectSuspended(t, pool, pinP1, false)
 	if err := write(7); err != nil {
 		t.Fatalf("statements after the suspension was lifted: %v", err)
 	}
-	if got := pinCount(t, pool, 1); got != 0 {
+	if got := pinCount(t, pool, pinP1); got != 0 {
 		t.Fatalf("pins = %d, want the pin removed by the member's own unpin", got)
 	}
 }
@@ -539,14 +547,14 @@ CREATE TABLE IF NOT EXISTS centry.social_feedbacks (
 		t.Fatalf("feedback by a suspended member = %v, want ErrSocialFeedbackForbidden", err)
 	}
 	setPinUserSuspended(t, pool, 7, false)
-	setPinProjectSuspended(t, pool, 1, true)
+	setPinProjectSuspended(t, pool, pinP1, true)
 	if err := create(); !errors.Is(err, ErrSocialFeedbackForbidden) {
 		t.Fatalf("feedback in a suspended project = %v, want ErrSocialFeedbackForbidden", err)
 	}
 	if got := count(); got != 1 {
 		t.Fatalf("%d feedback rows after refused inserts, want the one written before", got)
 	}
-	setPinProjectSuspended(t, pool, 1, false)
+	setPinProjectSuspended(t, pool, pinP1, false)
 	if err := create(); err != nil {
 		t.Fatalf("feedback after the suspension was lifted: %v", err)
 	}

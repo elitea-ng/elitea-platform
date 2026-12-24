@@ -43,14 +43,14 @@ func TestAttachmentObjectRouteServesTheClaimedConversationsFile(t *testing.T) {
 	t.Parallel()
 
 	key := attachmentTestConversation + "/report.txt"
-	var sawProject int64
+	var sawProject objectids.ProjectID
 	var sawBucket, sawName string
 	var sawMaxBytes int64
 	server := newAttachmentObjectTestServer(
 		t,
 		attachmentTestAuthorizer(t, 4242, attachmentTestConversation),
 		attachmentObjectSourceFunc(func(_ context.Context, projectID objectids.ProjectID, bucket string, name string, maxBytes int64) (AttachmentObjectRecord, error) {
-			sawProject, sawBucket, sawName, sawMaxBytes = projectID.Int64(), bucket, name, maxBytes
+			sawProject, sawBucket, sawName, sawMaxBytes = projectID, bucket, name, maxBytes
 			return AttachmentObjectRecord{
 				Bucket:     bucket,
 				Name:       name,
@@ -67,7 +67,7 @@ func TestAttachmentObjectRouteServesTheClaimedConversationsFile(t *testing.T) {
 	require.Equal(t, codes.OK, response.Code, string(response.Body))
 	require.Empty(t, response.Unreadable)
 
-	require.EqualValues(t, 4242, sawProject, "the project must come from the claim")
+	require.Equal(t, objectids.ProjectIDFromTestNumber(4242), sawProject, "the project must come from the claim")
 	require.Equal(t, "chat-attachments", sawBucket)
 	require.Equal(t, key, sawName)
 	require.EqualValues(t, maxRuntimeAttachmentInputBytes, sawMaxBytes,
@@ -408,7 +408,7 @@ func TestAttachmentObjectServiceRequiresItsDependencies(t *testing.T) {
 
 func attachmentTestAuthorizer(
 	t *testing.T,
-	projectID int64,
+	projectID uint64,
 	conversationID string,
 ) AgentRuntimeContextAuthorizer {
 	t.Helper()
@@ -418,7 +418,7 @@ func attachmentTestAuthorizer(
 		require.Equal(t, "execution-1", claim.ExecutionID)
 		require.EqualValues(t, 1, claim.Generation)
 		return RuntimeContextAuthorization{
-			ResourceProjectID: objectids.ProjectID(projectID),
+			ResourceProjectID: objectids.ProjectIDFromTestNumber(projectID),
 			ActorID:           "17",
 			Initiator:         runtimeContextInitiatorUser,
 			ConversationID:    conversationID,

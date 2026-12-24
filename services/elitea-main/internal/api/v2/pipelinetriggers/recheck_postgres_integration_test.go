@@ -29,7 +29,7 @@ type recordingRechecker struct {
 func (r *recordingRechecker) Recheck(_ context.Context, projectID objectids.ProjectID, repository string, sha string) (int, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.calls = append(r.calls, fmt.Sprintf("%d %s %s", projectID, repository, sha))
+	r.calls = append(r.calls, fmt.Sprintf("%s %s %s", projectID, repository, sha))
 	return r.moved, r.err
 }
 

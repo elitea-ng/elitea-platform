@@ -355,7 +355,7 @@ func TestInboundTriggerAdmitsTheSameRunAChatStartWouldHave(t *testing.T) {
 	if body["execution_id"] != "execution-1" {
 		t.Fatalf("execution_id = %v, want the admitted execution", body["execution_id"])
 	}
-	if body["events_url"] != "/api/v2/executions/1/execution-1/events" {
+	if body["events_url"] != "/api/v2/executions/"+homeProject+"/execution-1/events" {
 		t.Fatalf("events_url = %v — issue 192 asks the answer to name the stream the caller follows",
 			body["events_url"])
 	}
@@ -369,7 +369,7 @@ func TestInboundTriggerAdmitsTheSameRunAChatStartWouldHave(t *testing.T) {
 	// conversation uuid, a participant id, a question uuid, and the caller's
 	// text. Nothing extra and nothing missing.
 	if request.ProjectID != objectids.ProjectIDFromTestNumber(1) {
-		t.Fatalf("ProjectID = %d, want 1", request.ProjectID)
+		t.Fatalf("ProjectID = %s, want 1", request.ProjectID)
 	}
 	if request.ActorUserID != ownerUserID {
 		t.Fatalf("ActorUserID = %d, want the trigger's creator %d — the run identity must come "+
@@ -411,7 +411,7 @@ SELECT (mapping.entity_settings ->> 'version_id')::uuid
 	// owner.
 	var source string
 	if err := h.pool.QueryRow(context.Background(), fmt.Sprintf(
-		`SELECT source FROM %s.chat_conversations WHERE uuid = $1::uuid`, homeSchema),
+		`SELECT source FROM %s.chat_conversations WHERE id = $1::uuid`, homeSchema),
 		request.ConversationUUID).Scan(&source); err != nil {
 		t.Fatalf("read the run conversation: %v", err)
 	}

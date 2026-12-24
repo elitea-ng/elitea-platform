@@ -132,7 +132,7 @@ func TestOnceRegistersTheDescriptorUnderThePublicProjectAndRecordsHealth(t *test
 		t.Fatalf("%d requests", len(p.seen))
 	}
 	for _, h := range p.seen {
-		if !strings.HasPrefix(h.Get("X-Elitea-Identity-Signature"), "sha256=") || h.Get("X-Elitea-Project-Id") != "7" {
+		if !strings.HasPrefix(h.Get("X-Elitea-Identity-Signature"), "sha256=") || h.Get("X-Elitea-Project-Id") != objectids.ProjectIDFromTestNumber(7).String() {
 			t.Fatalf("unsigned read: %v", h)
 		}
 	}

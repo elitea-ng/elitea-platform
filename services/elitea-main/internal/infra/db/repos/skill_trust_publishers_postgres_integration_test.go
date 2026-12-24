@@ -27,14 +27,14 @@ func TestATrustedPublisherMakesItsSkillsTrustedEverywhere(t *testing.T) {
 	seedListedSkill(t, pool, 1201, "From a stranger", "Stranger steps", `{"parent_project_id": 3}`)
 	seedListedSkill(t, pool, 1202, "Unknown lineage", "Odd steps", `{"parent_project_id": "abc"}`)
 
-	untrusted := func() map[int64]bool {
+	untrusted := func() map[objectids.SkillID]bool {
 		skillsRead, err := NewProjectSkillsRepo(pool).ResolveCurrentProjectSkills(ctx, objectids.ProjectIDFromTestNumber(1), []objectids.SkillID{objectids.SkillIDFromTestNumber(1200), objectids.SkillIDFromTestNumber(1201), objectids.SkillIDFromTestNumber(1202)})
 		if err != nil {
 			t.Fatalf("ResolveCurrentProjectSkills: %v", err)
 		}
-		out := map[int64]bool{}
+		out := map[objectids.SkillID]bool{}
 		for _, skill := range skillsRead {
-			out[skill.SkillID.Int64()] = skill.Untrusted
+			out[skill.SkillID] = skill.Untrusted
 		}
 		return out
 	}
@@ -56,7 +56,7 @@ func TestATrustedPublisherMakesItsSkillsTrustedEverywhere(t *testing.T) {
 	}
 
 	// Nobody is trusted yet: every foreign skill is untrusted, in every reader.
-	if got := untrusted(); !got[1200] || !got[1201] || !got[1202] {
+	if got := untrusted(); !got[objectids.SkillIDFromTestNumber(1200)] || !got[objectids.SkillIDFromTestNumber(1201)] || !got[objectids.SkillIDFromTestNumber(1202)] {
 		t.Fatalf("before the setting: untrusted = %v, want all untrusted", got)
 	}
 
@@ -65,7 +65,7 @@ func TestATrustedPublisherMakesItsSkillsTrustedEverywhere(t *testing.T) {
 		platformconfig.SectionSkillPublishing, platformconfig.KeyTrustedSkillPublisherProjectIDs); err != nil {
 		t.Fatalf("write the setting: %v", err)
 	}
-	if got := untrusted(); got[1200] || !got[1201] || !got[1202] {
+	if got := untrusted(); got[objectids.SkillIDFromTestNumber(1200)] || !got[objectids.SkillIDFromTestNumber(1201)] || !got[objectids.SkillIDFromTestNumber(1202)] {
 		t.Fatalf("with project 2 trusted: untrusted = %v, want only 1201 and 1202", got)
 	}
 	if list, route, byPublisher := state(1200); list != "trusted" || route != "trusted" || !byPublisher {
@@ -80,14 +80,14 @@ func TestATrustedPublisherMakesItsSkillsTrustedEverywhere(t *testing.T) {
 	}
 
 	// A skill the project also trusted by revision names the same provenance in the route and in the list.
-	if _, err := pool.Exec(context.Background(), `INSERT INTO p_1.skill_trust (skill_id, revision, publisher_project_id, trusted_by, source) VALUES (1200, $1, 2, 7, 'user')`,
+	if _, err := pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.skill_trust (skill_id, revision, publisher_project_id, trusted_by, source) VALUES (1200, $1, 2, 7, 'user')`,
 		skilltrust.Revision("Library steps")); err != nil {
 		t.Fatal(err)
 	}
 	if list, route, byPublisher := state(1200); list != "trusted" || route != "trusted" || !byPublisher {
 		t.Fatalf("trusted both ways: list=%q route=%q publisher_trusted=%v, want trusted through the publisher in both", list, route, byPublisher)
 	}
-	if _, err := pool.Exec(context.Background(), `DELETE FROM p_1.skill_trust WHERE skill_id = 1200`); err != nil {
+	if _, err := pool.Exec(context.Background(), `DELETE FROM p_00000000000000000000000000000001.skill_trust WHERE skill_id = 1200`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -96,7 +96,7 @@ func TestATrustedPublisherMakesItsSkillsTrustedEverywhere(t *testing.T) {
 		platformconfig.SectionSkillPublishing, platformconfig.KeyTrustedSkillPublisherProjectIDs); err != nil {
 		t.Fatal(err)
 	}
-	if got := untrusted(); !got[1200] {
+	if got := untrusted(); !got[objectids.SkillIDFromTestNumber(1200)] {
 		t.Fatalf("after removing the publisher: untrusted = %v, want 1200 untrusted again", got)
 	}
 }

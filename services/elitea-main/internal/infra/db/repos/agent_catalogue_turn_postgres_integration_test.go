@@ -62,7 +62,7 @@ func TestPostgresCurrentApplicationTurnAdmitsAPublishedCatalogueAgent(t *testing
 	seedCurrentAgentContinuationSchema(t, pool)
 	seedCurrentAgentCatalogueSchemas(t, pool)
 
-	repository, err := NewCurrentAgentStartRepository(pool, objectids.ProjectIDFromTestNumber(uint64(catalogueTurnCatalogueProject)))
+	repository, err := NewCurrentAgentStartRepository(pool, catalogueTurnCatalogueProject)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func TestPostgresCurrentApplicationTurnAdmitsAPublishedCatalogueAgent(t *testing
 	// this read, because it is what makes the published agent answer with the
 	// catalogue's model rather than whatever the caller's project happens to
 	// have under the same name.
-	if version.LLMSettings.ModelProjectID != objectids.ProjectIDFromTestNumber(uint64(catalogueTurnCatalogueProject)) {
+	if version.LLMSettings.ModelProjectID != catalogueTurnCatalogueProject {
 		t.Fatalf(
 			"the published agent's model project was not carried through: %d",
 			version.LLMSettings.ModelProjectID,
@@ -129,7 +129,7 @@ func TestPostgresCurrentApplicationTurnRefusesADraftInTheCatalogueProject(t *tes
 	seedCurrentAgentContinuationSchema(t, pool)
 	seedCurrentAgentCatalogueSchemas(t, pool)
 
-	repository, err := NewCurrentAgentStartRepository(pool, objectids.ProjectIDFromTestNumber(uint64(catalogueTurnCatalogueProject)))
+	repository, err := NewCurrentAgentStartRepository(pool, catalogueTurnCatalogueProject)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +151,7 @@ func TestPostgresCurrentApplicationTurnRefusesAnotherProjectsPrivateAgent(t *tes
 	seedCurrentAgentContinuationSchema(t, pool)
 	seedCurrentAgentCatalogueSchemas(t, pool)
 
-	repository, err := NewCurrentAgentStartRepository(pool, objectids.ProjectIDFromTestNumber(uint64(catalogueTurnCatalogueProject)))
+	repository, err := NewCurrentAgentStartRepository(pool, catalogueTurnCatalogueProject)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +174,7 @@ func TestPostgresCurrentApplicationTurnRefusesACatalogueVersionCarryingTools(t *
 	seedCurrentAgentContinuationSchema(t, pool)
 	seedCurrentAgentCatalogueSchemas(t, pool)
 
-	repository, err := NewCurrentAgentStartRepository(pool, objectids.ProjectIDFromTestNumber(uint64(catalogueTurnCatalogueProject)))
+	repository, err := NewCurrentAgentStartRepository(pool, catalogueTurnCatalogueProject)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +205,7 @@ const (
 
 func catalogueTurnRequest(participantID int64) agentexecutionapp.CurrentApplicationStartRequest {
 	return agentexecutionapp.CurrentApplicationStartRequest{
-		ProjectID:           objectids.ProjectIDFromTestNumber(uint64(catalogueTurnProject)),
+		ProjectID:           catalogueTurnProject,
 		ActorUserID:         11,
 		ConversationUUID:    "10000000-0000-4000-8000-000000000031",
 		TargetParticipantID: participantID,
@@ -391,7 +391,7 @@ func TestPostgresCurrentApplicationTurnInsertAdmitsTheCatalogueParticipant(t *te
 	queries := sqlcgen.New(tx)
 
 	turn := agentexecutionapp.CurrentApplicationTurn{
-		ProjectID: objectids.ProjectIDFromTestNumber(uint64(catalogueTurnProject)), ActorUserID: 11,
+		ProjectID: catalogueTurnProject, ActorUserID: 11,
 		TargetParticipantID: catalogueTurnPublishedParticipant,
 		ApplicationID:       objectids.ApplicationIDFromTestNumber(131), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(141),
 		ConversationUUID:  "10000000-0000-4000-8000-000000000031",
@@ -401,7 +401,7 @@ func TestPostgresCurrentApplicationTurnInsertAdmitsTheCatalogueParticipant(t *te
 		QuestionMeta:      json.RawMessage(`{}`), UserInput: "which of you answered?",
 	}
 	if err := insertCurrentApplicationTurn(
-		t.Context(), queries, "execution-catalogue-1", turn, objectids.ProjectIDFromTestNumber(uint64(catalogueTurnCatalogueProject)),
+		t.Context(), queries, "execution-catalogue-1", turn, catalogueTurnCatalogueProject,
 	); err != nil {
 		t.Fatalf("the turn addressed at the published catalogue twin was not written: %v", err)
 	}
@@ -418,7 +418,7 @@ func TestPostgresCurrentApplicationTurnInsertRefusesAMismatchedCatalogueVersion(
 	// which is the shape a caller could send if the two ids were taken on trust
 	// once the version join could no longer make the comparison.
 	turn := agentexecutionapp.CurrentApplicationTurn{
-		ProjectID: objectids.ProjectIDFromTestNumber(uint64(catalogueTurnProject)), ActorUserID: 11,
+		ProjectID: catalogueTurnProject, ActorUserID: 11,
 		TargetParticipantID: catalogueTurnPublishedParticipant,
 		ApplicationID:       objectids.ApplicationIDFromTestNumber(131), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(142),
 		ConversationUUID:  "10000000-0000-4000-8000-000000000031",
@@ -428,7 +428,7 @@ func TestPostgresCurrentApplicationTurnInsertRefusesAMismatchedCatalogueVersion(
 		QuestionMeta:      json.RawMessage(`{}`), UserInput: "which of you answered?",
 	}
 	err := insertCurrentApplicationTurn(
-		t.Context(), queries, "execution-catalogue-2", turn, objectids.ProjectIDFromTestNumber(uint64(catalogueTurnCatalogueProject)),
+		t.Context(), queries, "execution-catalogue-2", turn, catalogueTurnCatalogueProject,
 	)
 	if !errors.Is(err, agentexecutionapp.ErrUnsupportedCurrentAgentStart) {
 		t.Fatalf(
@@ -446,7 +446,7 @@ func TestPostgresCurrentApplicationTurnInsertStillRefusesAStrangersProject(t *te
 	queries := sqlcgen.New(tx)
 
 	turn := agentexecutionapp.CurrentApplicationTurn{
-		ProjectID: objectids.ProjectIDFromTestNumber(uint64(catalogueTurnProject)), ActorUserID: 11,
+		ProjectID: catalogueTurnProject, ActorUserID: 11,
 		TargetParticipantID: catalogueTurnStrangerParticipant,
 		ApplicationID:       objectids.ApplicationIDFromTestNumber(231), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(241),
 		ConversationUUID:  "10000000-0000-4000-8000-000000000031",
@@ -456,7 +456,7 @@ func TestPostgresCurrentApplicationTurnInsertStillRefusesAStrangersProject(t *te
 		QuestionMeta:      json.RawMessage(`{}`), UserInput: "which of you answered?",
 	}
 	err := insertCurrentApplicationTurn(
-		t.Context(), queries, "execution-catalogue-3", turn, objectids.ProjectIDFromTestNumber(uint64(catalogueTurnCatalogueProject)),
+		t.Context(), queries, "execution-catalogue-3", turn, catalogueTurnCatalogueProject,
 	)
 	if !errors.Is(err, agentexecutionapp.ErrUnsupportedCurrentAgentStart) {
 		t.Fatalf(

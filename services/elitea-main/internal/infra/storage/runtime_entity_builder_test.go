@@ -34,7 +34,7 @@ type builderProjectContextSink struct {
 	existing       RuntimeProjectContextRecord
 	readErr        error
 	writeErr       error
-	sawProjectID   int64
+	sawProjectID   objectids.ProjectID
 	sawContent     string
 	sawEnabled     bool
 	writeCallCount int
@@ -49,7 +49,7 @@ func (s *builderProjectContextSink) ReadRuntimeProjectContext(context.Context, o
 
 func (s *builderProjectContextSink) WriteRuntimeProjectContext(_ context.Context, projectID objectids.ProjectID, content string, enabled bool) error {
 	s.writeCallCount++
-	s.sawProjectID = projectID.Int64()
+	s.sawProjectID = projectID
 	s.sawContent = content
 	s.sawEnabled = enabled
 	return s.writeErr
@@ -61,13 +61,14 @@ func (s *builderProjectContextSink) WriteRuntimeProjectContext(_ context.Context
 func TestSkillWriteRouteTakesTheProjectFromTheClaimNotTheRequest(t *testing.T) {
 	t.Parallel()
 
-	var sawProject, sawActor int64
+	var sawProject objectids.ProjectID
+	var sawActor int64
 	var sawName, sawDescription, sawInstructions string
 	server := newBuilderTestServer(
 		t,
 		builderAuthorizerForProject(4242),
 		builderSkillSinkFunc(func(_ context.Context, projectID objectids.ProjectID, actorID int64, name string, description string, instructions string) (RuntimeSkillRecord, error) {
-			sawProject, sawActor = projectID.Int64(), actorID
+			sawProject, sawActor = projectID, actorID
 			sawName, sawDescription, sawInstructions = name, description, instructions
 			return RuntimeSkillRecord{SkillID: "77", Name: name, Created: true}, nil
 		}),
@@ -81,7 +82,7 @@ func TestSkillWriteRouteTakesTheProjectFromTheClaimNotTheRequest(t *testing.T) {
 	}`))
 
 	require.Equal(t, codes.OK, response.Code)
-	require.Equal(t, int64(4242), sawProject)
+	require.Equal(t, objectids.ProjectIDFromTestNumber(4242), sawProject)
 	require.Equal(t, int64(11), sawActor)
 	require.Equal(t, "Daily Standup Summarizer", sawName)
 	require.Equal(t, "Summarizes daily standup notes into action items", sawDescription)
@@ -93,7 +94,7 @@ func TestSkillWriteRouteTakesTheProjectFromTheClaimNotTheRequest(t *testing.T) {
 	// response that is otherwise perfect and carries the wrong one is refused
 	// there with a message that names nothing.
 	require.Equal(t, RuntimeSkillWriteSchemaVersion, body.SchemaVersion)
-	require.Equal(t, objectids.ProjectID(4242), body.ProjectID)
+	require.Equal(t, objectids.ProjectIDFromTestNumber(4242), body.ProjectID)
 	require.Equal(t, "77", body.SkillID)
 	require.True(t, body.Created)
 }
@@ -139,7 +140,7 @@ func TestSkillWriteRouteRefusesAnInvalidClaimActorBeforeWriting(t *testing.T) {
 			authorizer := agentRuntimeContextAuthorizerFunc(func(
 				context.Context, ContentClaim,
 			) (RuntimeContextAuthorization, error) {
-				return RuntimeContextAuthorization{ResourceProjectID: 4242, ActorID: actorID}, nil
+				return RuntimeContextAuthorization{ResourceProjectID: objectids.ProjectIDFromTestNumber(4242), ActorID: actorID}, nil
 			})
 			server := newBuilderTestServer(t, authorizer, nil, &builderProjectContextSink{})
 			response := serve(server, builderRequest(t, "skills", `{
@@ -229,7 +230,7 @@ func TestProjectContextWriteKeepsTheProjectsEnabledFlagWhenUnstated(t *testing.T
 	}`))
 
 	require.Equal(t, codes.OK, response.Code)
-	require.Equal(t, int64(7), sink.sawProjectID)
+	require.Equal(t, objectids.ProjectIDFromTestNumber(7), sink.sawProjectID)
 	require.Equal(t, "This project is a Python REST API, now with GraphQL.", sink.sawContent)
 	require.True(t, sink.sawEnabled, "an update that did not state enabled must keep the stored value")
 
@@ -326,12 +327,12 @@ func TestBuilderRoutesRefuseAnOversizedBody(t *testing.T) {
 	require.Equal(t, codes.ResourceExhausted, response.Code)
 }
 
-func builderAuthorizerForProject(projectID int64) AgentRuntimeContextAuthorizer {
+func builderAuthorizerForProject(projectID uint64) AgentRuntimeContextAuthorizer {
 	return agentRuntimeContextAuthorizerFunc(func(
 		context.Context, ContentClaim,
 	) (RuntimeContextAuthorization, error) {
 		return RuntimeContextAuthorization{
-			ResourceProjectID: objectids.ProjectID(projectID),
+			ResourceProjectID: objectids.ProjectIDFromTestNumber(projectID),
 			ActorID:           "11",
 			ConversationID:    "5f5a1ad4-2b30-4a54-9b7f-2d05a0d3f6c1",
 		}, nil

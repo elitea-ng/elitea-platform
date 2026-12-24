@@ -34,7 +34,7 @@ import (
 func seedToolkitTables(t *testing.T, repo *ConversationsRepo) {
 	t.Helper()
 	if _, err := repo.pool.Exec(context.Background(), `
-CREATE TABLE IF NOT EXISTS p_1.elitea_tools (
+CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.elitea_tools (
     id SERIAL PRIMARY KEY,
     name VARCHAR(128) NOT NULL,
     type VARCHAR(64) NOT NULL,
@@ -43,12 +43,12 @@ CREATE TABLE IF NOT EXISTS p_1.elitea_tools (
     author_id INTEGER NOT NULL,
     settings JSONB DEFAULT '{}'::jsonb
 );
-CREATE TABLE IF NOT EXISTS p_1.entity_tool_mapping (
+CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.entity_tool_mapping (
     id SERIAL PRIMARY KEY,
     entity_version_id INTEGER NOT NULL,
     entity_id INTEGER NOT NULL DEFAULT 0,
     entity_type VARCHAR(50) NOT NULL,
-    tool_id INTEGER NOT NULL REFERENCES p_1.elitea_tools(id) ON DELETE CASCADE,
+    tool_id INTEGER NOT NULL REFERENCES p_00000000000000000000000000000001.elitea_tools(id) ON DELETE CASCADE,
     selected_tools JSONB DEFAULT '[]'::jsonb
 )`); err != nil {
 		t.Fatalf("seed the toolkit tables: %v", err)
@@ -62,12 +62,12 @@ func attachToolkits(t *testing.T, repo *ConversationsRepo, versionID int, toolki
 	for toolkitName, toolkitType := range toolkits {
 		var toolID int
 		if err := repo.pool.QueryRow(ctx, `
-INSERT INTO p_1.elitea_tools (name, type, description, owner_id, author_id)
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, description, owner_id, author_id)
 VALUES ($1, $2, '', 1, 1) RETURNING id`, toolkitName, toolkitType).Scan(&toolID); err != nil {
 			t.Fatalf("seed toolkit %s: %v", toolkitName, err)
 		}
 		if _, err := repo.pool.Exec(ctx, `
-INSERT INTO p_1.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools)
+INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools)
 VALUES ($1, 1, 'agent', $2, '["read"]'::jsonb)`, versionID, toolID); err != nil {
 			t.Fatalf("attach toolkit %s: %v", toolkitName, err)
 		}
@@ -251,19 +251,19 @@ func TestParticipantsLoadWhereTheToolkitTablesDoNotExist(t *testing.T) {
 }
 
 // ensureApplicationCompositionColumns completes the package's minimal
-// `p_1.application_versions` fixture (and its `applications` parent) with what
+// `p_00000000000000000000000000000001.application_versions` fixture (and its `applications` parent) with what
 // the participant composition check reads (FU-244); a deployment has the full
 // legacy table. `IF NOT EXISTS`, like ensureApplicationVersionPublicationColumns,
 // so a fuller seed that ran first is left as it is.
 func ensureApplicationCompositionColumns(t *testing.T, repo *ConversationsRepo) {
 	t.Helper()
 	if _, err := repo.pool.Exec(context.Background(), `
-ALTER TABLE p_1.application_versions
+ALTER TABLE p_00000000000000000000000000000001.application_versions
     ADD COLUMN IF NOT EXISTS application_id INTEGER,
     ADD COLUMN IF NOT EXISTS agent_type VARCHAR,
     ADD COLUMN IF NOT EXISTS instructions TEXT;
-CREATE TABLE IF NOT EXISTS p_1.applications (id SERIAL PRIMARY KEY, name VARCHAR(128));
-ALTER TABLE p_1.applications ADD COLUMN IF NOT EXISTS meta JSONB;`); err != nil {
+CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.applications (id SERIAL PRIMARY KEY, name VARCHAR(128));
+ALTER TABLE p_00000000000000000000000000000001.applications ADD COLUMN IF NOT EXISTS meta JSONB;`); err != nil {
 		t.Fatalf("prepare the application composition columns: %v", err)
 	}
 }

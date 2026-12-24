@@ -16,6 +16,7 @@ package repos
 
 import (
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
@@ -257,9 +258,9 @@ func TestPostgresAdhocChatHistoryExtendsAPriorTurnsAttachmentChunks(t *testing.T
 	target, err := queries.ResolveCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.ResolveCurrentAdhocTurnParams{
-			ActorUserID: 11, TargetParticipantID: 0, ProjectID: 1,
-			QuestionID:       mustCurrentPGUUID(t, "50000000-0000-4000-8000-000000000032"),
-			ConversationUuid: conversationID,
+			ActorUserID: 11, TargetParticipantID: 0, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+			QuestionID:     mustCurrentPGUUID(t, "50000000-0000-4000-8000-000000000032"),
+			ConversationID: pgConversationID(conversationID),
 		},
 	)
 	if err != nil {
@@ -331,9 +332,9 @@ func resolvePostgresApplicationChatHistory(
 	target, err := queries.ResolveCurrentApplicationTurn(
 		t.Context(),
 		sqlcgen.ResolveCurrentApplicationTurnParams{
-			ActorUserID: 11, TargetParticipantID: 21, ProjectID: 1,
-			QuestionID:       mustCurrentPGUUID(t, nextQuestionID),
-			ConversationUuid: conversationID,
+			ActorUserID: 11, TargetParticipantID: 21, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+			QuestionID:     mustCurrentPGUUID(t, nextQuestionID),
+			ConversationID: pgConversationID(conversationID),
 		},
 	)
 	if err != nil {

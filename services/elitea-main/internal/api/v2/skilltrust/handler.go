@@ -128,7 +128,7 @@ func (h *Handler) Trust(w http.ResponseWriter, r *http.Request) {
 	}
 	if changed {
 		audit.Annotate(r.Context(), audit.Annotation{
-			Action: "Trusted version " + body.Revision[:12] + " of skill " + strconv.Quote(status.Name), EntityType: "skill", EntityName: id.String(),
+			Action: "Trusted version " + body.Revision[:12] + " of skill " + strconv.Quote(status.Name), EntityType: "skill", EntityGUID: audit.GUID(id),
 		})
 	}
 	writeJSON(w, http.StatusOK, status)
@@ -148,7 +148,7 @@ func (h *Handler) Revoke(w http.ResponseWriter, r *http.Request) {
 	}
 	if revoked > 0 {
 		audit.Annotate(r.Context(), audit.Annotation{
-			Action: "Revoked trust in skill " + strconv.Quote(status.Name), EntityType: "skill", EntityName: id.String(),
+			Action: "Revoked trust in skill " + strconv.Quote(status.Name), EntityType: "skill", EntityGUID: audit.GUID(id),
 		})
 	}
 	writeJSON(w, http.StatusOK, status)

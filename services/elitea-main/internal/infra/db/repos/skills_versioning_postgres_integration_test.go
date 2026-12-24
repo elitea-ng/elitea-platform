@@ -236,7 +236,7 @@ func TestSkillsRepoPostgres_UpdateVersionPersistsAndRefusesPublished(t *testing.
 	// Publish it directly (mirrors skillpublish's own status write) and
 	// confirm UpdateVersion now refuses — "Unpublish first", matching
 	// application_versions' own guard verbatim.
-	if _, err := pool.Exec(ctx, `UPDATE p_1.skill_versions SET status = 'published' WHERE id = $1`, versionID); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.skill_versions SET status = 'published' WHERE id = $1`, versionID); err != nil {
 		t.Fatalf("mark published: %v", err)
 	}
 	_, err = repo.UpdateVersion(ctx, "1", sk.ID, versionID, skills.Skill{AuthorID: 1,
@@ -309,7 +309,7 @@ func TestSkillsRepoPostgres_DeleteVersionRefusesBaseDefaultAndPublished(t *testi
 		t.Fatalf("create version: %v", err)
 	}
 	publishedID := published.VersionDetails.ID
-	if _, err := pool.Exec(ctx, `UPDATE p_1.skill_versions SET status = 'published' WHERE id = $1`, publishedID); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.skill_versions SET status = 'published' WHERE id = $1`, publishedID); err != nil {
 		t.Fatalf("mark published: %v", err)
 	}
 	if err := repo.DeleteVersion(ctx, "1", sk.ID, publishedID); err == nil {
@@ -478,7 +478,7 @@ func TestSkillsRepoPostgres_WorkerReadPathUnchangedByVersioning(t *testing.T) {
 	// Seed the attachment the same shape AttachSkill writes, pinned to the
 	// NAMED (non-default) version.
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO p_1.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id)
+		INSERT INTO p_00000000000000000000000000000001.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id)
 		VALUES (4242, 'agent', $1, $2)`, sk.ID, namedID); err != nil {
 		t.Fatalf("seed attachment: %v", err)
 	}
@@ -488,9 +488,9 @@ func TestSkillsRepoPostgres_WorkerReadPathUnchangedByVersioning(t *testing.T) {
 	var resolvedInstructions, resolvedVersionName string
 	err = pool.QueryRow(ctx, `
 		SELECT COALESCE(skill_version.instructions, ''), COALESCE(skill_version.name, 'unknown')
-		FROM p_1.entity_skill_mapping AS skill_mapping
-		JOIN p_1.skills AS skill ON skill.id = skill_mapping.skill_id
-		LEFT JOIN p_1.skill_versions AS skill_version ON skill_version.id = skill_mapping.skill_version_id
+		FROM p_00000000000000000000000000000001.entity_skill_mapping AS skill_mapping
+		JOIN p_00000000000000000000000000000001.skills AS skill ON skill.id = skill_mapping.skill_id
+		LEFT JOIN p_00000000000000000000000000000001.skill_versions AS skill_version ON skill_version.id = skill_mapping.skill_version_id
 		WHERE skill_mapping.entity_version_id = 4242 AND skill_mapping.entity_type = 'agent'`,
 	).Scan(&resolvedInstructions, &resolvedVersionName)
 	if err != nil {

@@ -73,12 +73,12 @@ INSERT INTO elitea_runtime.agent_execution_jobs (
 	}
 }
 
-func workerReport(executionID string, projectID int64, hosts ...app.HostReached) app.Report {
+func workerReport(executionID string, projectID objectids.ProjectID, hosts ...app.HostReached) app.Report {
 	return workerCommandReport(executionID, "cmd-"+executionID, projectID, hosts...)
 }
 
-func workerCommandReport(executionID, commandID string, projectID int64, hosts ...app.HostReached) app.Report {
-	return app.Report{ReplicaID: app.WorkerReplicaFor(commandID), ExecutionID: executionID, ProjectID: objectids.ProjectIDFromTestNumber(uint64(projectID)), HostsReached: hosts}
+func workerCommandReport(executionID, commandID string, projectID objectids.ProjectID, hosts ...app.HostReached) app.Report {
+	return app.Report{ReplicaID: app.WorkerReplicaFor(commandID), ExecutionID: executionID, ProjectID: projectID, HostsReached: hosts}
 }
 
 // A command's worker row is replaced by each snapshot of that command, stays
@@ -89,13 +89,13 @@ func TestWorkerEgressRowIsReplacedAndMarkedFinal(t *testing.T) {
 	store := newEgressSummaries(t)
 	ctx := context.Background()
 	now := time.Unix(1_800_000_000, 0).UTC()
-	first := workerReport("exec-w", 3, app.HostReached{Host: "api.github.com", Port: 443, Connections: 1})
+	first := workerReport("exec-w", objectids.ProjectIDFromTestNumber(3), app.HostReached{Host: "api.github.com", Port: 443, Connections: 1})
 	first.TokenExpiresAt = now.Add(6 * time.Hour)
-	second := workerReport("exec-w", 3, app.HostReached{Host: "api.github.com", Port: 443, Connections: 4},
+	second := workerReport("exec-w", objectids.ProjectIDFromTestNumber(3), app.HostReached{Host: "api.github.com", Port: 443, Connections: 4},
 		app.HostReached{Host: "pypi.org", Port: 443, Connections: 2})
 	second.TokenExpiresAt = now.Add(6 * time.Hour)
 	proxy := app.Report{ReplicaID: "proxy-a", ExecutionID: "exec-w", ProjectID: objectids.ProjectIDFromTestNumber(3), TokenExpiresAt: now.Add(time.Hour)}
-	resumed := workerCommandReport("exec-w", "cmd-resumed", 3, app.HostReached{Host: "jira.example", Port: 443, Connections: 1})
+	resumed := workerCommandReport("exec-w", "cmd-resumed", objectids.ProjectIDFromTestNumber(3), app.HostReached{Host: "jira.example", Port: 443, Connections: 1})
 	resumed.TokenExpiresAt = now.Add(6 * time.Hour)
 	for _, report := range []app.Report{first, second, proxy, resumed} {
 		if err := store.Upsert(ctx, report, now); err != nil {
@@ -158,20 +158,20 @@ func TestWorkerEgressHostsAggregates(t *testing.T) {
 		report app.Report
 		at     time.Time
 	}{
-		{workerReport("exec-a1", 3, github(2)), now.Add(-2 * time.Hour)},
-		{workerReport("exec-a2", 3, github(5), app.HostReached{Host: "pypi.org", Port: 443, Connections: 1}), now.Add(-time.Hour)},
-		{workerReport("exec-chat", 3, github(1)), now.Add(-time.Hour)},
-		{workerReport("exec-p4", 4, github(3)), now.Add(-time.Hour)},
+		{workerReport("exec-a1", objectids.ProjectIDFromTestNumber(3), github(2)), now.Add(-2 * time.Hour)},
+		{workerReport("exec-a2", objectids.ProjectIDFromTestNumber(3), github(5), app.HostReached{Host: "pypi.org", Port: 443, Connections: 1}), now.Add(-time.Hour)},
+		{workerReport("exec-chat", objectids.ProjectIDFromTestNumber(3), github(1)), now.Add(-time.Hour)},
+		{workerReport("exec-p4", objectids.ProjectIDFromTestNumber(4), github(3)), now.Add(-time.Hour)},
 		// exec-a1 paused and resumed: a second command's row of the same run
 		// adds its connections, and the run still counts once.
-		{workerCommandReport("exec-a1", "cmd-exec-a1-resumed", 3, github(4)), now.Add(-90 * time.Minute)},
+		{workerCommandReport("exec-a1", "cmd-exec-a1-resumed", objectids.ProjectIDFromTestNumber(3), github(4)), now.Add(-90 * time.Minute)},
 		// Outside a 30-day window.
-		{workerReport("exec-old", 3, github(100)), now.Add(-40 * 24 * time.Hour)},
+		{workerReport("exec-old", objectids.ProjectIDFromTestNumber(3), github(100)), now.Add(-40 * 24 * time.Hour)},
 		// The proxy's row of an agent run.
 		{app.Report{ReplicaID: "proxy-a", ExecutionID: "exec-a1", ProjectID: objectids.ProjectIDFromTestNumber(3),
 			HostsReached: []app.HostReached{{Host: "files.pythonhosted.org", Port: 443, Connections: 6}}}, now.Add(-time.Hour)},
 	}
-	refused := workerReport("exec-a2", 3, github(5), app.HostReached{Host: "pypi.org", Port: 443, Connections: 1})
+	refused := workerReport("exec-a2", objectids.ProjectIDFromTestNumber(3), github(5), app.HostReached{Host: "pypi.org", Port: 443, Connections: 1})
 	refused.HostsRefused = []app.HostRefused{{Host: "evil.example", Port: 443, Reason: "egress_host_not_allowed", Count: 3}}
 	reports[1].report = refused
 	for _, r := range reports {

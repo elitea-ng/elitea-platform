@@ -35,7 +35,7 @@ func applicationsCatalog() platformCatalogStub {
 // entries by type.
 func resolvedPlatformTools(t *testing.T, service *ClientApplicationVersionService) map[string]map[string]any {
 	t.Helper()
-	resolved, err := service.Resolve(t.Context(), 90106, 11, 1, 2)
+	resolved, err := service.Resolve(t.Context(), objectids.ProjectIDFromTestNumber(90106), 11, objectids.ApplicationIDFromTestNumber(1), objectids.ApplicationVersionIDFromTestNumber(2))
 	require.NoError(t, err)
 	var details map[string]any
 	require.NoError(t, json.Unmarshal(resolved.VersionDetails, &details))
@@ -96,7 +96,7 @@ func TestClientApplicationVersionPlatformMCPToolsFollowTheGuardrails(t *testing.
 func TestClientApplicationVersionPlatformCatalogFaultIsUnavailable(t *testing.T) {
 	t.Parallel()
 	service := clientRemoteToolService(t, guardrails.Policy{}).WithPlatformTools(platformCatalogStub{err: errors.New("down")})
-	_, err := service.Resolve(t.Context(), 90106, 11, 1, 2)
+	_, err := service.Resolve(t.Context(), objectids.ProjectIDFromTestNumber(90106), 11, objectids.ApplicationIDFromTestNumber(1), objectids.ApplicationVersionIDFromTestNumber(2))
 	require.ErrorIs(t, err, ErrContentUnavailable)
 }
 

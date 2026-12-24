@@ -21,9 +21,9 @@ func TestAttachmentExtractionDigestFindsAByteIdenticalReupload(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
 
+	project := objectids.ProjectIDFromTestNumber(90312)
+	otherProject := objectids.ProjectIDFromTestNumber(90313)
 	const (
-		project      = int64(90312)
-		otherProject = int64(90313)
 		bucketName   = "chat-attachments"
 		conversation = "7b7c2be5-3c41-4b65-8c8f-3e16b1e4a7d2"
 	)
@@ -38,14 +38,14 @@ func TestAttachmentExtractionDigestFindsAByteIdenticalReupload(t *testing.T) {
 		t.Fatalf("NewArtifactObjectsRepository: %v", err)
 	}
 	bucket, err := buckets.CreateBucket(ctx, NewBucketInput{
-		ProjectID: objectids.ProjectIDFromTestNumber(uint64(project)), Name: bucketName, DisplayName: bucketName, BucketType: "system",
+		ProjectID: project, Name: bucketName, DisplayName: bucketName, BucketType: "system",
 	})
 	if err != nil {
 		t.Fatalf("create system bucket: %v", err)
 	}
 	// The same bucket name and key in another project, as a USER bucket.
 	otherBucket, err := buckets.CreateBucket(ctx, NewBucketInput{
-		ProjectID: objectids.ProjectIDFromTestNumber(uint64(otherProject)), Name: bucketName, DisplayName: bucketName, BucketType: "local",
+		ProjectID: otherProject, Name: bucketName, DisplayName: bucketName, BucketType: "local",
 	})
 	if err != nil {
 		t.Fatalf("create user bucket: %v", err)
@@ -62,7 +62,7 @@ func TestAttachmentExtractionDigestFindsAByteIdenticalReupload(t *testing.T) {
 		t.Fatalf("NewCurrentAttachmentObjectRepository: %v", err)
 	}
 
-	_, first, _, err := repository.LoadAttachmentExtraction(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), bucketName, key, extract.Version)
+	_, first, _, err := repository.LoadAttachmentExtraction(ctx, project, bucketName, key, extract.Version)
 	if err != nil {
 		t.Fatalf("first load: %v", err)
 	}
@@ -78,10 +78,10 @@ func TestAttachmentExtractionDigestFindsAByteIdenticalReupload(t *testing.T) {
 	}
 
 	// The scope gates hold for the sidecar exactly as for the bytes.
-	if _, _, _, err := repository.LoadAttachmentExtraction(ctx, objectids.ProjectIDFromTestNumber(uint64(otherProject)), bucketName, key, extract.Version); !errors.Is(err, storage.ErrContentNotFound) {
+	if _, _, _, err := repository.LoadAttachmentExtraction(ctx, otherProject, bucketName, key, extract.Version); !errors.Is(err, storage.ErrContentNotFound) {
 		t.Fatalf("a non-system bucket of the same name err = %v, want ErrContentNotFound", err)
 	}
-	if _, _, _, err := repository.LoadAttachmentExtraction(ctx, objectids.ProjectID(otherProject+1), bucketName, key, extract.Version); !errors.Is(err, storage.ErrContentNotFound) {
+	if _, _, _, err := repository.LoadAttachmentExtraction(ctx, objectids.ProjectIDFromTestNumber(90314), bucketName, key, extract.Version); !errors.Is(err, storage.ErrContentNotFound) {
 		t.Fatalf("another project err = %v, want ErrContentNotFound", err)
 	}
 
@@ -92,7 +92,7 @@ func TestAttachmentExtractionDigestFindsAByteIdenticalReupload(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("re-upload: %v", err)
 	}
-	_, second, found, err := repository.LoadAttachmentExtraction(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), bucketName, key, extract.Version)
+	_, second, found, err := repository.LoadAttachmentExtraction(ctx, project, bucketName, key, extract.Version)
 	if err != nil || found || second.UpdatedAt == first.UpdatedAt {
 		t.Fatalf("load after re-upload = found %v err %v (%d vs %d); want a miss on a new version",
 			found, err, second.UpdatedAt, first.UpdatedAt)
@@ -112,7 +112,7 @@ func TestAttachmentExtractionDigestFindsAByteIdenticalReupload(t *testing.T) {
 	if err != nil || !found || hit.Document.Text != "same" {
 		t.Fatalf("digest lookup = %+v found %v err %v", hit, found, err)
 	}
-	again, _, found, err := repository.LoadAttachmentExtraction(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), bucketName, key, extract.Version)
+	again, _, found, err := repository.LoadAttachmentExtraction(ctx, project, bucketName, key, extract.Version)
 	if err != nil || !found || again.Document.Text != "same" {
 		t.Fatalf("the digest hit was not filed under the new version: found %v err %v", found, err)
 	}

@@ -666,7 +666,7 @@ func TestDecideAuthorizationInsideTheTransaction(t *testing.T) {
 		}
 	}
 	selector := func(project, actor int64) domain.Selector {
-		return domain.Selector{ProjectID: objectids.ProjectIDFromTestNumber(uint64(project)), ActorUserID: actor, ResponseMessageID: response}
+		return domain.Selector{ProjectID: project, ActorUserID: actor, ResponseMessageID: response}
 	}
 	refused("outsider (member, not a participant)", selector(1, interruptOutsider))
 	refused("foreign actor (other project only)", selector(1, interruptForeigner))

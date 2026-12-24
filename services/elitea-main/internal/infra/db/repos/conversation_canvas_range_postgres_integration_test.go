@@ -91,7 +91,7 @@ func TestCreateCanvasRefusesASelectionOutsideTheMessage(t *testing.T) {
 	defer cancel()
 	var content string
 	if err := pool.QueryRow(ctx,
-		`SELECT content FROM p_1.chat_messages_text WHERE id = $1`, itemID).Scan(&content); err != nil {
+		`SELECT content FROM p_00000000000000000000000000000001.chat_messages_text WHERE id = $1`, itemID).Scan(&content); err != nil {
 		t.Fatalf("read the message back after the refusals: %v", err)
 	}
 	if content != seeded {
@@ -135,7 +135,7 @@ func TestCanvasWritesRefuseTextAboveTheCapWithoutChangingAnything(t *testing.T) 
 		t.Fatalf("oversized create: err=%v, want a CanvasTooLargeError of %d bytes", err, len(seeded))
 	}
 	var content string
-	if err := pool.QueryRow(ctx, `SELECT content FROM p_1.chat_messages_text WHERE id = $1`, itemID).Scan(&content); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT content FROM p_00000000000000000000000000000001.chat_messages_text WHERE id = $1`, itemID).Scan(&content); err != nil {
 		t.Fatalf("the refused create destroyed the answer: %v", err)
 	}
 	if content != seeded {
@@ -162,9 +162,9 @@ func TestCanvasWritesRefuseTextAboveTheCapWithoutChangingAnything(t *testing.T) 
 	var versions int
 	var name string
 	if err := pool.QueryRow(ctx, `
-SELECT (SELECT count(*) FROM p_1.chat_canvas_versions WHERE canvas_item_id = canvas.id), canvas.name
-FROM p_1.chat_messages_canvas AS canvas
-JOIN p_1.chat_message_items AS item ON item.id = canvas.id
+SELECT (SELECT count(*) FROM p_00000000000000000000000000000001.chat_canvas_versions WHERE canvas_item_id = canvas.id), canvas.name
+FROM p_00000000000000000000000000000001.chat_messages_canvas AS canvas
+JOIN p_00000000000000000000000000000001.chat_message_items AS item ON item.id = canvas.id
 WHERE item.uuid::text = $1`, canvasUUID).Scan(&versions, &name); err != nil {
 		t.Fatal(err)
 	}

@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strings"
 	"testing"
@@ -24,7 +25,7 @@ func TestPostgresSecretVaultLoaderReadsCurrentUnwrappedProjectShape(t *testing.T
 	loader, err := newPostgresSecretVaultLoader(secretVaultQueryFixture(t, "project-2", storagePythonProjectKey), nil)
 	require.NoError(t, err)
 
-	vault, err := loader.LoadProjectVault(context.Background(), 2)
+	vault, err := loader.LoadProjectVault(context.Background(), objectids.ProjectIDFromTestNumber(2))
 	require.NoError(t, err)
 	secret, err := vault.Lookup("normal")
 	require.NoError(t, err)
@@ -55,7 +56,7 @@ func TestPostgresSecretVaultLoaderRejectsInvalidMasterAndHidesStorageDetails(t *
 		return contentRowFunc(func(...any) error { return errors.New("database-password-canary") })
 	}), nil)
 	require.NoError(t, err)
-	_, err = loader.LoadProjectVault(context.Background(), 2)
+	_, err = loader.LoadProjectVault(context.Background(), objectids.ProjectIDFromTestNumber(2))
 	require.ErrorIs(t, err, ErrContentUnavailable)
 	require.NotContains(t, err.Error(), "database-password-canary")
 }
@@ -110,7 +111,7 @@ func TestPostgresSecretVaultLoaderReportsAnAbsentVaultDistinctly(t *testing.T) {
 	}), nil)
 	require.NoError(t, err)
 
-	_, err = loader.LoadProjectVault(context.Background(), 2)
+	_, err = loader.LoadProjectVault(context.Background(), objectids.ProjectIDFromTestNumber(2))
 	require.ErrorIs(t, err, ErrVaultAbsent)
 	require.ErrorIs(t, err, ErrContentUnavailable)
 
@@ -123,7 +124,7 @@ func TestPostgresSecretVaultLoaderReportsAnAbsentVaultDistinctly(t *testing.T) {
 		storageTestRing(t, storagePythonMasterKey),
 	)
 	require.NoError(t, err)
-	_, err = unreadable.LoadProjectVault(context.Background(), 2)
+	_, err = unreadable.LoadProjectVault(context.Background(), objectids.ProjectIDFromTestNumber(2))
 	require.ErrorIs(t, err, ErrContentUnavailable)
 	require.NotErrorIs(t, err, ErrVaultAbsent)
 }
@@ -154,7 +155,7 @@ func TestPostgresSecretVaultLoaderReportsOneFailurePerVaultUntilItLoadsAgain(t *
 	require.NoError(t, err)
 
 	for range 5 {
-		_, err = loader.LoadProjectVault(context.Background(), 2)
+		_, err = loader.LoadProjectVault(context.Background(), objectids.ProjectIDFromTestNumber(2))
 		require.ErrorIs(t, err, ErrContentUnavailable)
 	}
 	require.Equal(t, 1, lines, "five identical failures must be logged once")
@@ -166,10 +167,10 @@ func TestPostgresSecretVaultLoaderReportsOneFailurePerVaultUntilItLoadsAgain(t *
 
 	// After a recovery the vault is armed again, so a RECURRENCE is not lost.
 	broken = false
-	_, err = loader.LoadProjectVault(context.Background(), 2)
+	_, err = loader.LoadProjectVault(context.Background(), objectids.ProjectIDFromTestNumber(2))
 	require.NoError(t, err)
 	broken = true
-	_, err = loader.LoadProjectVault(context.Background(), 2)
+	_, err = loader.LoadProjectVault(context.Background(), objectids.ProjectIDFromTestNumber(2))
 	require.ErrorIs(t, err, ErrContentUnavailable)
 	require.Equal(t, 3, lines, "a failure after a successful load must be reported again")
 }

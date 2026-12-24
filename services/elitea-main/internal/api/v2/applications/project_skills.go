@@ -69,11 +69,11 @@ func (h *Handler) recordProjectSkillsChange(ctx context.Context, actorID int64, 
 	}
 	project, projectOK := objectids.Param[objectids.ProjectID](projectID)
 	version, _ := objectids.Param[objectids.ApplicationVersionID](versionID)
-	// The audit row's entity id is a number; a version is named by its GUID.
+	// The audit row names the version by its GUID, in EntityGUID.
 	event := audit.Event{
 		Timestamp: time.Now().UTC(), UserID: audit.ID(actorID), EventType: audit.EventTypeAPI,
 		Action:     "Turned " + value + " \"Use project skills\" in an agent version",
-		EntityType: "application_version", EntityName: version.String(),
+		EntityType: "application_version", EntityGUID: audit.GUID(version),
 	}
 	if projectOK {
 		event.ProjectID = &project

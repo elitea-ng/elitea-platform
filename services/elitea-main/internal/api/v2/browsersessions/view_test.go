@@ -35,7 +35,7 @@ var testSessionID = browsersession.NameFor(testExecution)
 
 func testSession(state browsersession.State) browsersession.Session {
 	return browsersession.Session{
-		SessionID: testSessionID, ExecutionID: testExecution, Generation: 3, TenantID: "1", ProjectID: objectids.ProjectIDFromTestNumber(5),
+		SessionID: testSessionID, ExecutionID: testExecution, Generation: 3, TenantID: objectids.ProjectIDFromTestNumber(5).String(), ProjectID: objectids.ProjectIDFromTestNumber(5),
 		OwnerActorID: ownerID, ConversationUUID: testConversation, SupervisorAudience: "dns:elitea-sandbox-browser",
 		Spec: browsersession.Spec{
 			Revision: 1, Name: testSessionID, Engine: 1, CPUMillis: 1000, MemoryBytes: 1 << 30, WallSeconds: 600, MaxPages: 3,
@@ -82,7 +82,7 @@ func (c conversations) MayReadConversation(_ context.Context, project objectids.
 type permissions struct{}
 
 func (permissions) ResolvePermissions(_ context.Context, principal auth.User, _ string, project string) (auth.PermissionResolution, error) {
-	if project != "5" {
+	if project != objectids.ProjectIDFromTestNumber(5).String() {
 		return auth.PermissionResolution{}, auth.ErrPermissionDenied
 	}
 	switch principal.UserID {

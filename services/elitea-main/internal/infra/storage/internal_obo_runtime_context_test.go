@@ -40,7 +40,7 @@ func (oboTestSecretsHeader) ResolveProjectSecretsHeaderValue(context.Context, ob
 type recordingOBOIssuer struct {
 	calls     int
 	lastActor int64
-	lastProj  int64
+	lastProj  objectids.ProjectID
 	lastExec  string
 	lastGen   uint64
 	lastLease time.Time
@@ -49,18 +49,18 @@ type recordingOBOIssuer struct {
 func (r *recordingOBOIssuer) MintForClaim(_ context.Context, actorUserID int64, projectID objectids.ProjectID, executionID string, generation uint64, leaseExp time.Time) (string, error) {
 	r.calls++
 	r.lastActor = actorUserID
-	r.lastProj = projectID.Int64()
+	r.lastProj = projectID
 	r.lastExec = executionID
 	r.lastGen = generation
 	r.lastLease = leaseExp
-	return fmt.Sprintf("eio1.u%d.p%d.%s.%d", actorUserID, projectID, executionID, generation), nil
+	return fmt.Sprintf("eio1.u%d.p%s.%s.%d", actorUserID, projectID, executionID, generation), nil
 }
 
 func TestResolveAcceptingMintsInternalOBORunTokenOnlyWhenAccepted(t *testing.T) {
 	lease := time.Now().UTC().Add(5 * time.Minute)
 	service, err := NewEliteaClientTokenService(
 		oboTestAuthorizer{auth: RuntimeContextAuthorization{
-			ResourceProjectID: 7,
+			ResourceProjectID: objectids.ProjectIDFromTestNumber(7),
 			ActorID:           "41",
 			Initiator:         runtimeContextInitiatorUser,
 			LeaseExpiresAt:    lease,
@@ -99,7 +99,7 @@ func TestResolveAcceptingMintsInternalOBORunTokenOnlyWhenAccepted(t *testing.T) 
 	if !strings.HasPrefix(withOBO.InternalRunToken, "eio1.") || issuer.calls != 1 {
 		t.Fatalf("expected eio1. internal_run_token and 1 call, got %q calls=%d", withOBO.InternalRunToken, issuer.calls)
 	}
-	if issuer.lastActor != 41 || issuer.lastProj != 7 || issuer.lastExec != "exec-1" || issuer.lastGen != 3 || !issuer.lastLease.Equal(lease) {
+	if issuer.lastActor != 41 || issuer.lastProj != objectids.ProjectIDFromTestNumber(7) || issuer.lastExec != "exec-1" || issuer.lastGen != 3 || !issuer.lastLease.Equal(lease) {
 		t.Fatalf("unexpected bound OBO mint args: actor=%d proj=%d exec=%q gen=%d lease=%v",
 			issuer.lastActor, issuer.lastProj, issuer.lastExec, issuer.lastGen, issuer.lastLease)
 	}

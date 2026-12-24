@@ -72,7 +72,7 @@ func TestDeleteConversationReportsTheAttachmentsItRemoved(t *testing.T) {
 			convRows, groups, items, texts, mappings)
 	}
 	var attachments int
-	if err := repo.pool.QueryRow(ctx, `SELECT count(*) FROM p_1.chat_messages_attachment`).Scan(&attachments); err != nil {
+	if err := repo.pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_messages_attachment`).Scan(&attachments); err != nil {
 		t.Fatalf("count attachment rows: %v", err)
 	}
 	if attachments != 0 {
@@ -118,7 +118,7 @@ func TestDeleteConversationReportsOnlyItsOwnAttachments(t *testing.T) {
 
 	var attachments int
 	if err := repo.pool.QueryRow(context.Background(),
-		`SELECT count(*) FROM p_1.chat_messages_attachment`).Scan(&attachments); err != nil {
+		`SELECT count(*) FROM p_00000000000000000000000000000001.chat_messages_attachment`).Scan(&attachments); err != nil {
 		t.Fatalf("count attachment rows: %v", err)
 	}
 	if attachments != 1 {
@@ -168,7 +168,7 @@ func TestDeleteConversationReportsNoAttachmentsWhenItRefuses(t *testing.T) {
 
 	var attachments int
 	if err := repo.pool.QueryRow(context.Background(),
-		`SELECT count(*) FROM p_1.chat_messages_attachment`).Scan(&attachments); err != nil {
+		`SELECT count(*) FROM p_00000000000000000000000000000001.chat_messages_attachment`).Scan(&attachments); err != nil {
 		t.Fatalf("count attachment rows: %v", err)
 	}
 	if attachments != 1 {

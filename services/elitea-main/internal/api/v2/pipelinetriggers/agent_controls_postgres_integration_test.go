@@ -24,7 +24,7 @@ func (h *harness) conversationMeta(t *testing.T, conversationUUID string) map[st
 	t.Helper()
 	var raw string
 	if err := h.pool.QueryRow(context.Background(), fmt.Sprintf(
-		`SELECT meta::text FROM %s.chat_conversations WHERE uuid = $1::uuid`, homeSchema),
+		`SELECT meta::text FROM %s.chat_conversations WHERE id = $1::uuid`, homeSchema),
 		conversationUUID).Scan(&raw); err != nil {
 		t.Fatalf("read the run conversation meta: %v", err)
 	}
@@ -337,8 +337,8 @@ func TestAnAgentTriggerIsRateLimited(t *testing.T) {
 		request, _ := h.start.last()
 		triggerID := h.conversationMeta(t, request.ConversationUUID)["trigger_id"]
 		if _, err := h.pool.Exec(context.Background(), fmt.Sprintf(`
-INSERT INTO %s.chat_conversations (uuid, name, is_private, author_id, meta, source, created_at)
-SELECT gen_random_uuid(), 'earlier run', TRUE, $1, jsonb_build_object('trigger_id', $2::text), $3,
+INSERT INTO %s.chat_conversations (name, is_private, author_id, meta, source, created_at)
+SELECT 'earlier run', TRUE, $1, jsonb_build_object('trigger_id', $2::text), $3,
        now() AT TIME ZONE 'UTC'
   FROM generate_series(1, 29)`, homeSchema), ownerUserID, triggerID, pipelinetriggers.TriggerConversationSource); err != nil {
 			t.Fatal(err)

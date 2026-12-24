@@ -125,7 +125,7 @@ func TestAnAgentTriggerStartsAnAgentRunWithItsInputAndVariables(t *testing.T) {
 		t.Fatalf("status = %d, want 202; body = %s", response.Code, response.Body.String())
 	}
 	if body := decode(t, response); body["version_id"] != versionID.String() {
-		t.Fatalf("version_id = %v, want %d", body["version_id"], versionID)
+		t.Fatalf("version_id = %v, want %s", body["version_id"], versionID)
 	}
 
 	request, ok := h.start.last()
@@ -144,7 +144,7 @@ func TestAnAgentTriggerStartsAnAgentRunWithItsInputAndVariables(t *testing.T) {
 
 	settings := h.mappingSettings(t, request.ConversationUUID, request.TargetParticipantID)
 	if settings["version_id"] != versionID.String() {
-		t.Fatalf("mapped version = %v, want %d", settings["version_id"], versionID)
+		t.Fatalf("mapped version = %v, want %s", settings["version_id"], versionID)
 	}
 	encoded, _ := json.Marshal(settings["variables"])
 	if string(encoded) != `[{"name":"topic","value":"billing"},{"name":"tone","value":"7"}]` {

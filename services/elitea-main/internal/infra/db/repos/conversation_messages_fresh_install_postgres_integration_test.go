@@ -17,7 +17,7 @@ import (
 // A FRESH INSTALL, not the corpus.
 //
 // Every other transcript test in this package reaches its database through
-// db.RunMigrations or the dbtest template, and both of those build p_1 from the
+// db.RunMigrations or the dbtest template, and both of those build p_00000000000000000000000000000001 from the
 // legacy-era schema PLUS the ledgered tenant history. That combination hides the
 // defect these tests exist for: `migrations/tenant/0123` and `0127` create
 // chat_messages_text and chat_messages_attachment, so a corpus-built tenant has
@@ -28,7 +28,7 @@ import (
 // (apps/elitea-web/scripts/e2e-stack.sh), which runs Bootstrap and ApplyShared
 // only — the tenant history never executes there, and
 // deploy/docker-compose.e2e-standalone.yml has no migrate service to run it
-// either. So in that deployment p_1 is exactly and only what
+// either. So in that deployment p_00000000000000000000000000000001 is exactly and only what
 // `create_tenant_schema` builds, and every table the tenant history would have
 // added is absent.
 //
@@ -50,15 +50,15 @@ func newFreshInstallPool(t *testing.T) *pgxpool.Pool {
 	}
 
 	// Proven, not assumed: this must be the tenant a fresh install has, built
-	// by 001_initial.sql's own `SELECT create_tenant_schema('p_1')`. If some
+	// by 001_initial.sql's own `SELECT create_tenant_schema('p_00000000000000000000000000000001')`. If some
 	// future change made the histories run here too, these tests would silently
 	// stop discriminating and become a second copy of the corpus suite.
 	var baselineTable, ledgerRows any
-	if err := pool.QueryRow(ctx, `SELECT to_regclass('p_1.configuration')`).Scan(&baselineTable); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT to_regclass('p_00000000000000000000000000000001.configuration')`).Scan(&baselineTable); err != nil {
 		t.Fatalf("probe the baseline tenant schema: %v", err)
 	}
 	if baselineTable == nil {
-		t.Fatal("p_1 was not built by create_tenant_schema; the fresh-install state is not what this test claims")
+		t.Fatal("p_00000000000000000000000000000001 was not built by create_tenant_schema; the fresh-install state is not what this test claims")
 	}
 	if err := pool.QueryRow(ctx,
 		`SELECT to_regclass('elitea_runtime.schema_migrations')`).Scan(&ledgerRows); err != nil {
@@ -94,7 +94,7 @@ func seedFreshInstallTranscript(t *testing.T, pool *pgxpool.Pool, content string
 	var conversationID int
 	var conversationUUID string
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_conversations (uuid, name, is_private, author_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_conversations (uuid, name, is_private, author_id, created_at)
 VALUES (gen_random_uuid(), 'fresh install transcript', TRUE, 1, now() AT TIME ZONE 'UTC')
 RETURNING id, uuid::text`).Scan(&conversationID, &conversationUUID); err != nil {
 		t.Fatalf("insert conversation: %v", err)
@@ -102,20 +102,20 @@ RETURNING id, uuid::text`).Scan(&conversationID, &conversationUUID); err != nil 
 
 	var participantID int
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta)
+INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
 VALUES (gen_random_uuid(), 'user', '{"id": 1}'::jsonb)
 RETURNING id`).Scan(&participantID); err != nil {
 		t.Fatalf("insert participant: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
 VALUES ($1, $2, now() AT TIME ZONE 'UTC')`, conversationID, participantID); err != nil {
 		t.Fatalf("map participant into conversation: %v", err)
 	}
 
 	var groupID int
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_message_group
+INSERT INTO p_00000000000000000000000000000001.chat_message_group
     (uuid, author_participant_id, conversation_id, sent_to_id, reply_to_id, meta, is_streaming, created_at)
 VALUES (gen_random_uuid(), $1, $2, NULL, NULL, '{}'::jsonb, false, now() AT TIME ZONE 'UTC')
 RETURNING id`, participantID, conversationID).Scan(&groupID); err != nil {
@@ -124,7 +124,7 @@ RETURNING id`, participantID, conversationID).Scan(&groupID); err != nil {
 
 	var itemID int
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_message_items
+INSERT INTO p_00000000000000000000000000000001.chat_message_items
     (uuid, item_type, order_index, meta, message_group_id, created_at)
 VALUES (gen_random_uuid(), 'text_message', 0, '{}'::jsonb, $1, now() AT TIME ZONE 'UTC')
 RETURNING id`, groupID).Scan(&itemID); err != nil {
@@ -132,11 +132,11 @@ RETURNING id`, groupID).Scan(&itemID); err != nil {
 	}
 
 	// The statement the defect is about. On an unfixed baseline this is the
-	// first thing that fails, with 42P01 on p_1.chat_messages_text, and it
+	// first thing that fails, with 42P01 on p_00000000000000000000000000000001.chat_messages_text, and it
 	// fails for the WRITER as well as the reader — so a fresh-install stack
 	// cannot even record a turn, let alone read one back.
 	if _, err := pool.Exec(ctx,
-		`INSERT INTO p_1.chat_messages_text (id, content) VALUES ($1, $2)`, itemID, content); err != nil {
+		`INSERT INTO p_00000000000000000000000000000001.chat_messages_text (id, content) VALUES ($1, $2)`, itemID, content); err != nil {
 		t.Fatalf("insert message text: %v", err)
 	}
 	return conversationUUID
@@ -209,7 +209,7 @@ func TestListMessageGroupsAnswersOnAFreshInstallTenant(t *testing.T) {
 //
 // So this compares them. It applies the corpus files 0123 and 0127 verbatim
 // into a schema of their own, and asserts the tables they build are
-// column-for-column what the baseline built in p_1. Transcribing the expected
+// column-for-column what the baseline built in p_00000000000000000000000000000001. Transcribing the expected
 // columns into this file instead would stop discriminating the day either
 // definition changed.
 func TestFreshInstallChatTablesMatchTheTenantCorpusShape(t *testing.T) {
@@ -257,10 +257,10 @@ func TestFreshInstallChatTablesMatchTheTenantCorpusShape(t *testing.T) {
 		"chat_messages_attachment",
 		"chat_message_trace_step",
 	} {
-		baseline := readColumns(ctx, t, pool, "p_1", table)
+		baseline := readColumns(ctx, t, pool, "p_00000000000000000000000000000001", table)
 		corpus := readColumns(ctx, t, pool, corpusSchema, table)
 		if len(baseline) == 0 {
-			t.Errorf("p_1.%s does not exist; create_tenant_schema does not build it", table)
+			t.Errorf("p_00000000000000000000000000000001.%s does not exist; create_tenant_schema does not build it", table)
 			continue
 		}
 		if len(corpus) == 0 {

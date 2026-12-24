@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"testing"
 	"time"
@@ -49,7 +50,7 @@ INSERT INTO centry.secrets_data (id, data) VALUES ('project-2', $1), ('admin', $
 	if err != nil {
 		t.Fatal(err)
 	}
-	project, err := unwrapped.LoadProjectVault(ctx, 2)
+	project, err := unwrapped.LoadProjectVault(ctx, objectids.ProjectIDFromTestNumber(2))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -2,6 +2,7 @@ package nativeauth
 
 import (
 	"errors"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -236,5 +237,32 @@ func TestTheDefaultCeilingsAreAcceptedExactly(t *testing.T) {
 		ResourceModel: {Access: MaxAccessTokenTTL, Idle: MaxCodingIdleTTL, Session: MaxCodingSessionTTL},
 	}); err != nil {
 		t.Fatalf("the ceilings themselves: %v", err)
+	}
+}
+
+// The SQL of RevokeKind(project_mcp) must match the path ProjectMCPPath writes
+// and projectOfPath reads: a compiler cannot see a string in SQL (ADR-0068).
+func TestAudienceOfKindProjectMCPMatchesTheGUIDPath(t *testing.T) {
+	m := regexp.MustCompile(`'project_mcp' THEN [^~]*~ '([^']+)'`).FindStringSubmatch(audienceOfKind)
+	if m == nil {
+		t.Fatal("no project_mcp pattern in audienceOfKind")
+	}
+	re := regexp.MustCompile(m[1])
+	const guid = "0190a3b4-5c6d-7e8f-9a0b-1c2d3e4f5a6b"
+	id, ok := objectids.Param[objectids.ProjectID](guid)
+	if !ok {
+		t.Fatal("test GUID not accepted")
+	}
+	path := ProjectMCPPath(id)
+	if !re.MatchString(path) {
+		t.Fatalf("revocation SQL does not match the written path %q", path)
+	}
+	if _, ok := projectOfPath(path); !ok {
+		t.Fatalf("projectOfPath does not read %q", path)
+	}
+	for _, bad := range []string{"/app/12/mcp", "/app/" + guid + "/mcp/admin", "/app/" + strings.ToUpper(guid) + "/mcp", "/mcp/admin"} {
+		if re.MatchString(bad) {
+			t.Errorf("revocation SQL matches %q", bad)
+		}
 	}
 }

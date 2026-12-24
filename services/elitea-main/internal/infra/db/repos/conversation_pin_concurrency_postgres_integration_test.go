@@ -51,7 +51,7 @@ func countPinStamps(t *testing.T, pool *pgxpool.Pool) func() int {
 		   END IF;
 		   RETURN NEW;
 		 END $$`,
-		`CREATE TRIGGER test_count_pin_stamp AFTER UPDATE ON p_1.chat_conversations
+		`CREATE TRIGGER test_count_pin_stamp AFTER UPDATE ON p_00000000000000000000000000000001.chat_conversations
 		 FOR EACH ROW EXECUTE FUNCTION public.test_count_pin_stamp()`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
@@ -183,11 +183,11 @@ func TestAnUnpinRacingTheConversationDeleteIsNotADeadlock(t *testing.T) {
 	}
 	for _, statement := range []string{
 		`SELECT set_config('elitea.sync_cascade', 'conversation', true)`,
-		`DELETE FROM p_1.chat_participant_mapping WHERE conversation_id = $1`,
-		`DELETE FROM p_1.chat_message_items WHERE message_group_id IN (SELECT id FROM p_1.chat_message_group WHERE conversation_id = $1)`,
-		`DELETE FROM p_1.chat_message_group WHERE conversation_id = $1`,
-		`DELETE FROM p_1.chat_selected_conversations WHERE conversation_id = $1`,
-		`DELETE FROM p_1.chat_conversations WHERE id = $1`,
+		`DELETE FROM p_00000000000000000000000000000001.chat_participant_mapping WHERE conversation_id = $1`,
+		`DELETE FROM p_00000000000000000000000000000001.chat_message_items WHERE message_group_id IN (SELECT id FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = $1)`,
+		`DELETE FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = $1`,
+		`DELETE FROM p_00000000000000000000000000000001.chat_selected_conversations WHERE conversation_id = $1`,
+		`DELETE FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1`,
 	} {
 		args := []any{id}
 		if !strings.Contains(statement, "$1") {

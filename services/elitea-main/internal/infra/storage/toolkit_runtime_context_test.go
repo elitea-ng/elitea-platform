@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
@@ -116,7 +117,7 @@ func TestAgentWakeReferencesResolveForTheClaimActorOnly(t *testing.T) {
 		}
 		return source
 	}
-	entry := func(resource string, toolkit, revision uint64) *runtimev1.McpTokenReferenceV1 {
+	entry := func(resource string, toolkit string, revision uint64) *runtimev1.McpTokenReferenceV1 {
 		return &runtimev1.McpTokenReferenceV1{Resource: resource, Reference: reference, Revision: revision, ToolkitId: toolkit}
 	}
 	authorization := ContentAuthorization{ResourceProjectID: "7", ActorID: "42",
@@ -137,7 +138,7 @@ func TestAgentWakeReferencesResolveForTheClaimActorOnly(t *testing.T) {
 
 	// The claim's own project and actor, the entry's toolkit and resource.
 	loader := &toolkitTokenLoader{want: mcpoauth.TokenBinding{ProjectID: 7, ActorID: 42, ToolkitID: 19, Resource: resource}, revision: 1}
-	input, raw, err := materialize(loader, wake(entry(resource, 19, 1)))
+	input, raw, err := materialize(loader, wake(entry(resource, objectids.ToolkitIDFromTestNumber(19).String(), 1)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +154,7 @@ func TestAgentWakeReferencesResolveForTheClaimActorOnly(t *testing.T) {
 		{want: mcpoauth.TokenBinding{ProjectID: 7, ActorID: 43, ToolkitID: 19, Resource: resource}, revision: 1},
 		{want: mcpoauth.TokenBinding{ProjectID: 7, ActorID: 42, ToolkitID: 19, Resource: resource}, revision: 1, revoked: true},
 	} {
-		input, raw, err := materialize(loader, wake(entry(resource, 19, 1)))
+		input, raw, err := materialize(loader, wake(entry(resource, objectids.ToolkitIDFromTestNumber(19).String(), 1)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -165,9 +166,9 @@ func TestAgentWakeReferencesResolveForTheClaimActorOnly(t *testing.T) {
 
 	// Malformed or duplicate entries refuse the content.
 	for name, source := range map[string][]byte{
-		"zero toolkit":       wake(entry(resource, 0, 1)),
-		"zero revision":      wake(entry(resource, 19, 0)),
-		"duplicate resource": wake(entry(resource, 19, 1), entry(resource, 19, 1)),
+		"zero toolkit":       wake(entry(resource, objectids.ToolkitID{}.String(), 1)),
+		"zero revision":      wake(entry(resource, objectids.ToolkitIDFromTestNumber(19).String(), 0)),
+		"duplicate resource": wake(entry(resource, objectids.ToolkitIDFromTestNumber(19).String(), 1), entry(resource, objectids.ToolkitIDFromTestNumber(19).String(), 1)),
 	} {
 		if _, _, err := materialize(loader, source); !errors.Is(err, ErrContentRejected) {
 			t.Fatalf("%s: %v", name, err)

@@ -47,7 +47,7 @@ func TestListMessagesCarriesTheAuthorParticipantID(t *testing.T) {
 		}
 		var entityName string
 		if err := pool.QueryRow(ctx,
-			`SELECT entity_name FROM p_1.chat_participants WHERE id = $1`,
+			`SELECT entity_name FROM p_00000000000000000000000000000001.chat_participants WHERE id = $1`,
 			*m.AuthorParticipantID).Scan(&entityName); err != nil {
 			t.Errorf("author_participant_id %d resolves no participant row: %v", *m.AuthorParticipantID, err)
 		}
@@ -68,7 +68,7 @@ func TestListParticipantsResolvesUserDisplayNames(t *testing.T) {
 
 	var conversationID string
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_conversations (uuid, name, author_id, source, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_conversations (uuid, name, author_id, source, created_at)
 VALUES (gen_random_uuid(), 'author identity', 7, 'agent', now() AT TIME ZONE 'UTC')
 RETURNING id::text`).Scan(&conversationID); err != nil {
 		t.Fatalf("seed conversation: %v", err)
@@ -98,11 +98,11 @@ ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email, name = EXCLUDED.name`); e
 		var id int
 		if err := pool.QueryRow(ctx, `
 WITH participant AS (
-    INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta, meta)
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
     VALUES (gen_random_uuid(), 'user', $1::jsonb, $2::jsonb)
     RETURNING id
 ), mapping AS (
-    INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
     SELECT $3::int, participant.id, now() AT TIME ZONE 'UTC' FROM participant
 )
 SELECT id FROM participant`, entityMeta, meta, conversationID).Scan(&id); err != nil {

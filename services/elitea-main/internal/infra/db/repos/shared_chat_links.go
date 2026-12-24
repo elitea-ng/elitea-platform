@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 
@@ -31,16 +30,12 @@ func NewSharedChatLinksRepo(pool *pgxpool.Pool) *SharedChatLinksRepo {
 	return &SharedChatLinksRepo{pool: pool}
 }
 
-// projectRowID parses a project id for storage in the central table.
-//
-// The API layer's tenant helper already refuses anything that is not a plain
-// decimal, so this is the second gate rather than the first; it exists because
-// a value that reaches SQL as a bind parameter still has to be the right TYPE,
-// and a non-numeric project id here is a row that could never match anything.
-func projectRowID(projectID string) (int64, error) {
-	id, err := strconv.ParseInt(strings.TrimSpace(projectID), 10, 64)
-	if err != nil || id <= 0 {
-		return 0, sharedchat.ErrNoLink
+// projectRowID reads a project id for storage in the central table. A text that
+// is not a project GUID is a project no link can name, so it answers ErrNoLink.
+func projectRowID(projectID string) (objectids.ProjectID, error) {
+	id, ok := objectids.Param[objectids.ProjectID](projectID)
+	if !ok {
+		return objectids.ProjectID{}, sharedchat.ErrNoLink
 	}
 	return id, nil
 }

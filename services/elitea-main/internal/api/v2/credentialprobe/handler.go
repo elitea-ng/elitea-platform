@@ -144,7 +144,8 @@ func (h *Handler) Probe(w http.ResponseWriter, r *http.Request) {
 	rawProject := chi.URLParam(r, "projectID")
 	tenant, err := objectids.ParseProjectID(rawProject)
 	if err != nil || !tenant.Valid() || tenant.String() != rawProject {
-		writeError(w, http.StatusBadRequest, "invalid project id")
+		// Not a GUID answers exactly like a GUID nobody has.
+		writeError(w, http.StatusNotFound, credentialgrant.ErrReferenceNotFound.Error())
 		return
 	}
 	referenceID := strings.TrimSuffix(chi.URLParam(r, "id"), ":probe")

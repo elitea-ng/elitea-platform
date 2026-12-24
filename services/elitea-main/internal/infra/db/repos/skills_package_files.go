@@ -1004,7 +1004,7 @@ func insertImportedSkillInTx(
 		return "", err
 	}
 
-	if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s.skills SET meta = jsonb_build_object('default_version_id', $1::bigint) WHERE id = $2`, s), version.ID, skID); err != nil {
+	if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s.skills SET meta = jsonb_build_object('default_version_id', $1::text) WHERE id = $2`, s), version.ID, skID); err != nil {
 		return "", fmt.Errorf("skills: import set default version: %w", err)
 	}
 

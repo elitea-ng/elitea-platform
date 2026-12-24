@@ -494,15 +494,15 @@ func TestRegisterSavedChildScopeRPC(t *testing.T) {
 		ExecutionID:         "0123456789abcdef0123456789abcdef",
 		Generation:          1,
 		TenantID:            "tenant-a",
-		ResourceProjectID:   7,
-		ProjectionProjectID: 7,
+		ResourceProjectID:   objectids.ProjectIDFromTestNumber(7),
+		ProjectionProjectID: objectids.ProjectIDFromTestNumber(7),
 		ActorID:             9,
 		RootInputSHA256:     scope.Digest([]byte("input")),
 		Family:              reg.Family,
 		Selected:            reg.Selected,
 		Purposes:            []scope.Purpose{scope.NestedHTTP},
 		RequestedPurposes:   []scope.Purpose{scope.NestedHTTP},
-		Members:             []scope.Member{{ThreadID: "actual/child", ApplicationID: 31, VersionID: 41, FrozenDefinitionSHA256: full, YAMLSHA256: scope.Digest([]byte(savedChildHTTPYAML)), AllowedNodeIDs: []string{"send"}}},
+		Members:             []scope.Member{{ThreadID: "actual/child", ApplicationID: objectids.ApplicationIDFromTestNumber(31), VersionID: objectids.ApplicationVersionIDFromTestNumber(41), FrozenDefinitionSHA256: full, YAMLSHA256: scope.Digest([]byte(savedChildHTTPYAML)), AllowedNodeIDs: []string{"send"}}},
 	}
 	wantWire.ScopeID = wantWire.OccurrenceID()
 	wantWire.Canonicalize()
@@ -619,7 +619,7 @@ nodes:
     response: {mode: json}
     output: [webhook_res]
 `
-	rootSnap, err := app.FreezeSnapshot(11, 12, rootParallelYAML)
+	rootSnap, err := app.FreezeSnapshot(objectids.ApplicationIDFromTestNumber(11), objectids.ApplicationVersionIDFromTestNumber(12), rootParallelYAML)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -650,15 +650,15 @@ nodes:
 	}
 	input := HTTPActionInput{
 		Payload:             payload,
-		ProjectID:           7,
+		ProjectID:           objectids.ProjectIDFromTestNumber(7),
 		ActorID:             9,
 		TenantID:            "tenant-a",
-		ProjectionProjectID: 7,
+		ProjectionProjectID: objectids.ProjectIDFromTestNumber(7),
 		ClaimID:             "claim-1",
 		LeaseEpoch:          1,
 		Deadline:            time.Now().Add(time.Minute),
 	}
-	rootThread := app.RootGraphThread(input.TenantID, input.ProjectID.Int64(), input.ProjectionProjectID.Int64(), threadID)
+	rootThread := app.RootGraphThread(input.TenantID, input.ProjectID, input.ProjectionProjectID, threadID)
 	childThread := rootThread + "/p1:hook"
 	inputs := []byte(`{}`)
 	nodeSnap := rootSnap.Nodes[0]
@@ -691,10 +691,10 @@ nodes:
 		ProjectionProjectID:  input.ProjectionProjectID,
 		RootInputSHA256:      scope.Digest(input.Payload),
 		ThreadID:             childThread,
-		ResourceProjectID:    7,
+		ResourceProjectID:    objectids.ProjectIDFromTestNumber(7),
 		ActorID:              9,
-		ApplicationID:        11,
-		VersionID:            12,
+		ApplicationID:        objectids.ApplicationIDFromTestNumber(11),
+		VersionID:            objectids.ApplicationVersionIDFromTestNumber(12),
 		Instructions:         rootParallelYAML,
 		AllowedNodeIDs:       []string{"send_webhook"},
 		PreRedemptionVersion: rootVersionDetails,
@@ -727,8 +727,12 @@ nodes:
 
 	// 5. Foreign actor, foreign project, wrong thread, disallowed node -> policy_denied!
 	for name, badOwner := range map[string]scope.OwningDefinition{
-		"foreign actor":   func() scope.OwningDefinition { o := directOwner; o.ActorID = 999; return o }(),
-		"foreign project": func() scope.OwningDefinition { o := directOwner; o.ResourceProjectID = 888; return o }(),
+		"foreign actor": func() scope.OwningDefinition { o := directOwner; o.ActorID = 999; return o }(),
+		"foreign project": func() scope.OwningDefinition {
+			o := directOwner
+			o.ResourceProjectID = objectids.ProjectIDFromTestNumber(888)
+			return o
+		}(),
 		"wrong thread":    func() scope.OwningDefinition { o := directOwner; o.ThreadID = rootThread + "/p1:other"; return o }(),
 		"disallowed node": func() scope.OwningDefinition { o := directOwner; o.AllowedNodeIDs = []string{"other_node"}; return o }(),
 		"wrong ref": func() scope.OwningDefinition {
@@ -747,7 +751,7 @@ nodes:
 
 	// 6. Saved child pipeline (silver_batch shape) HTTP node with valid scope_ref -> admitted!
 	childRaw, _ := childVersionFixture(t, 31, 41, savedChildHTTPYAML, nil)
-	childSnap, err := app.FreezeSnapshot(31, 41, savedChildHTTPYAML)
+	childSnap, err := app.FreezeSnapshot(objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), savedChildHTTPYAML)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -760,10 +764,10 @@ nodes:
 		ProjectionProjectID:  input.ProjectionProjectID,
 		RootInputSHA256:      scope.Digest(input.Payload),
 		ThreadID:             savedChildThread,
-		ResourceProjectID:    7,
+		ResourceProjectID:    objectids.ProjectIDFromTestNumber(7),
 		ActorID:              9,
-		ApplicationID:        31,
-		VersionID:            41,
+		ApplicationID:        objectids.ApplicationIDFromTestNumber(31),
+		VersionID:            objectids.ApplicationVersionIDFromTestNumber(41),
 		Instructions:         savedChildHTTPYAML,
 		AllowedNodeIDs:       []string{"send"},
 		PreRedemptionVersion: childRaw,

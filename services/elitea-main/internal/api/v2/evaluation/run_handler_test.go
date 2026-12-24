@@ -291,9 +291,26 @@ func TestRunListRejectsAnOutOfRangeLimit(t *testing.T) {
 	t.Parallel()
 
 	router := runRouter(t, newFakeRunRepo(), dimensionLibrary{}, &recordingEnqueuer{})
-	for _, query := range []string{"?limit=0", "?limit=201", "?limit=many", "?application_id=x"} {
+	for _, query := range []string{"?limit=0", "?limit=201", "?limit=many"} {
 		if response := call(t, router, http.MethodGet, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001"+query, ""); response.Code != http.StatusBadRequest {
 			t.Errorf("%s: code = %d, want 400", query, response.Code)
+		}
+	}
+}
+
+// An application_id that is not a GUID answers like a GUID nobody has: an
+// empty list, never a 400.
+func TestRunListAnswersEmptyForAMalformedApplicationID(t *testing.T) {
+	t.Parallel()
+
+	router := runRouter(t, newFakeRunRepo(), dimensionLibrary{}, &recordingEnqueuer{})
+	for _, raw := range []string{"x", "42", "", "00000000-0000-0000-0000-00000000000A", "00000000-0000-0000-0000-000000000000"} {
+		response := call(t, router, http.MethodGet, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001?application_id="+raw, "")
+		if raw == "" {
+			continue
+		}
+		if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"rows":[]`) {
+			t.Errorf("application_id=%s: code = %d body %s", raw, response.Code, response.Body.String())
 		}
 	}
 }

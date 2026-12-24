@@ -260,7 +260,10 @@ func TestProbeRefusals(t *testing.T) {
 	}{
 		{"anonymous", setup{ref: reference(), grants: probeGrants}, nil, probePath(), http.StatusUnauthorized},
 		{"no user id", setup{ref: reference(), grants: probeGrants}, &auth.User{ID: "x"}, probePath(), http.StatusForbidden},
-		{"bad project", setup{ref: reference(), grants: probeGrants}, caller, "/api/v2/projects/00000000-0000-0000-0000-000000000007/credential_references/" + refID + ":probe", http.StatusBadRequest},
+		{"bad project, number", setup{ref: reference(), grants: probeGrants}, caller, "/api/v2/projects/7/credential_references/" + refID + ":probe", http.StatusNotFound},
+		{"bad project, upper case", setup{ref: reference(), grants: probeGrants}, caller, "/api/v2/projects/00000000-0000-0000-0000-00000000000A/credential_references/" + refID + ":probe", http.StatusNotFound},
+		{"bad project, nil GUID", setup{ref: reference(), grants: probeGrants}, caller, "/api/v2/projects/00000000-0000-0000-0000-000000000000/credential_references/" + refID + ":probe", http.StatusNotFound},
+		{"bad project, empty", setup{ref: reference(), grants: probeGrants}, caller, "/api/v2/projects/%20/credential_references/" + refID + ":probe", http.StatusNotFound},
 		{"other project", setup{ref: reference(), grants: probeGrants}, caller, "/api/v2/projects/00000000-0000-0000-0000-000000000008/credential_references/" + refID + ":probe", http.StatusNotFound},
 		{"unknown reference", setup{ref: reference(), grants: probeGrants}, caller, "/api/v2/projects/00000000-0000-0000-0000-000000000007/credential_references/nope:probe", http.StatusNotFound},
 		{"retired reference", setup{ref: retired, grants: probeGrants}, caller, probePath(), http.StatusConflict},

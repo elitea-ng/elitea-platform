@@ -127,7 +127,7 @@ func (s *AgentWorkforce) demote(ctx context.Context, tx pgx.Tx, agent WorkforceA
 		err = tx.QueryRow(ctx, fmt.Sprintf(`
 SELECT id, COALESCE(meta, '{}'::jsonb)::text::bytea FROM %s.application_versions
 WHERE application_id = $1 AND status = 'draft'
-ORDER BY id DESC LIMIT 1 FOR UPDATE`, schema), agent.ApplicationID).Scan(&draftID, &rawMeta)
+ORDER BY created_at DESC, id DESC LIMIT 1 FOR UPDATE`, schema), agent.ApplicationID).Scan(&draftID, &rawMeta)
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
 			if len(releases.Versions) == 0 {
@@ -1214,16 +1214,16 @@ WHERE tenant_project_id = $1 AND application_id = $2`, agent.ProjectID, agent.Ap
 
 // WorkforceImpact is what a stage would touch, shown before it is applied.
 type WorkforceImpact struct {
-	Conversations     int                            `json:"conversations"`
-	ConversationsLed  int                            `json:"conversations_led"`
-	Teams             []ImpactTeam                   `json:"teams"`
-	NestedBy          []ImpactNesting                `json:"nested_by"`
-	Schedules         int                            `json:"schedules"`
-	Triggers          int                            `json:"triggers"`
-	PublishedVersions objectids.ApplicationVersionID `json:"published_versions"`
-	Suspension        *ImpactSuspended               `json:"suspension"`
-	LegalHold         bool                           `json:"legal_hold"`
-	LifecycleState    string                         `json:"lifecycle_state"`
+	Conversations     int              `json:"conversations"`
+	ConversationsLed  int              `json:"conversations_led"`
+	Teams             []ImpactTeam     `json:"teams"`
+	NestedBy          []ImpactNesting  `json:"nested_by"`
+	Schedules         int              `json:"schedules"`
+	Triggers          int              `json:"triggers"`
+	PublishedVersions int              `json:"published_versions"`
+	Suspension        *ImpactSuspended `json:"suspension"`
+	LegalHold         bool             `json:"legal_hold"`
+	LifecycleState    string           `json:"lifecycle_state"`
 }
 
 // ImpactTeam is one saved team the agent sits in.

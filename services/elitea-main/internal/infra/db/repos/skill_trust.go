@@ -37,7 +37,7 @@ func trustEditedForeignBase(ctx context.Context, tx pgx.Tx, schema, projectID, s
 INSERT INTO %[1]s.skill_trust (skill_id, revision, publisher_project_id, trusted_by, source)
 SELECT sv.skill_id,
        encode(sha256(convert_to(COALESCE(sv.instructions, ''), 'UTF8')), 'hex'),
-       CASE WHEN sv.meta ->> 'parent_project_id' ~ '^[0-9]+$' THEN (sv.meta ->> 'parent_project_id')::integer END,
+       CASE WHEN sv.meta ->> 'parent_project_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN (sv.meta ->> 'parent_project_id')::uuid END,
        $3::integer, 'user'
 FROM %[1]s.skill_versions sv
 WHERE sv.skill_id = $1 AND sv.name = 'base'

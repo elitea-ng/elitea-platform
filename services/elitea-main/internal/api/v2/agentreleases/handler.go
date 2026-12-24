@@ -270,13 +270,12 @@ func (h *Handler) Rollback(w http.ResponseWriter, r *http.Request) {
 		writeError(r.Context(), w, err)
 		return
 	}
-	id := outcome.To.ID
 	project := projectID
 	audit.Annotate(r.Context(), audit.Annotation{
 		Action:     AuditActionRolledBack,
-		EntityType: "application_release",
-		EntityID:   &id,
-		EntityName: rollbackEntityName(applicationID, outcome.From.ID, body.Reason),
+		EntityType: "application",
+		EntityGUID: audit.GUID(applicationID),
+		EntityName: rollbackEntityName(outcome.From.ID, outcome.To.ID, body.Reason),
 		ProjectID:  &project,
 	})
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -410,12 +409,13 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 	_ = json.NewEncoder(w).Encode(body)
 }
 
-// rollbackEntityName names the rollback in the audit event: the agent, the
-// release it moved away from and the operator's reason. The release pointer
+// rollbackEntityName names the rollback in the audit event: the release it
+// moved away from, the release it moved to and the operator's reason. The
+// agent is the entity of the event (EntityGUID), never part of the name. The release pointer
 // keeps only its latest move, so the event is where a rollback's reason
 // survives; the audit store clamps the name to 256 characters.
-func rollbackEntityName(applicationID objectids.ApplicationID, fromReleaseID int64, reason string) string {
-	name := "application:" + applicationID.String() + " from release:" + strconv.FormatInt(fromReleaseID, 10)
+func rollbackEntityName(fromReleaseID, toReleaseID int64, reason string) string {
+	name := "from release:" + strconv.FormatInt(fromReleaseID, 10) + " to release:" + strconv.FormatInt(toReleaseID, 10)
 	if reason != "" {
 		name += " reason: " + reason
 	}

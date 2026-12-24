@@ -63,7 +63,7 @@ func agentInput(t *testing.T, application string) []byte {
 
 func agentCommand() *runtimev1.WorkerCommandV1 {
 	return &runtimev1.WorkerCommandV1{
-		ResourceProjectId: "17",
+		ResourceProjectId: "00000000-0000-0000-0000-000000000017",
 		InputBundleRef:    &runtimev1.ExecutionInputBundleReferenceV1{InputBundleId: "bundle-1"},
 		CapabilityCommand: &runtimev1.WorkerCommandV1_AgentExecution{
 			AgentExecution: &runtimev1.AgentExecutionCommandV1{RequestEntryId: "request"},
@@ -82,7 +82,7 @@ func TestResolverIsAbsentUntilSaved(t *testing.T) {
 	t.Parallel()
 	tiers := &tierStub{tiers: map[[2]int64]string{{17, 5}: "high"}}
 	resolver, err := NewResolver(settingsStub{settings: platformconfig.DefaultApprovalPolicySettings()},
-		inputStub{"request": agentInput(t, `{"id":5}`)}, tiers)
+		inputStub{"request": agentInput(t, `{"id":"00000000-0000-0000-0000-000000000005"}`)}, tiers)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,8 +100,8 @@ func TestResolverCarriesTheRootTier(t *testing.T) {
 		want        string
 		categories  []string
 	}{
-		"high agent":      {`{"id":5}`, "high", "high", []string{"delete", "external_send", "payment"}},
-		"no registry row": {`{"id":5}`, "", "low", []string{}},
+		"high agent":      {`{"id":"00000000-0000-0000-0000-000000000005"}`, "high", "high", []string{"delete", "external_send", "payment"}},
+		"no registry row": {`{"id":"00000000-0000-0000-0000-000000000005"}`, "", "low", []string{}},
 		"ad hoc":          {`{}`, "critical", "low", []string{}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -124,7 +124,7 @@ func TestResolverCarriesTheRootTier(t *testing.T) {
 
 func TestResolverFailsClosed(t *testing.T) {
 	t.Parallel()
-	input := inputStub{"request": agentInput(t, `{"id":5}`)}
+	input := inputStub{"request": agentInput(t, `{"id":"00000000-0000-0000-0000-000000000005"}`)}
 	for name, test := range map[string]struct {
 		settings settingsStub
 		tiers    *tierStub
@@ -251,7 +251,7 @@ func withChild(t *testing.T, agentType, instructions, alias string, child int64)
 			map[string]any{"type": "slack", "toolkit_name": "chat", "name": "chat", "settings": map[string]any{}},
 			map[string]any{
 				"type": "application", "name": alias, "toolkit_name": alias, "agent_type": "pipeline",
-				"settings": map[string]any{"application_id": 40 + child, "application_version_id": child},
+				"settings": map[string]any{"application_id": objectids.ApplicationIDFromTestNumber(uint64(40 + child)), "application_version_id": objectids.ApplicationVersionIDFromTestNumber(uint64(child))},
 			},
 		},
 	})
@@ -401,7 +401,7 @@ func (s *escalationStub) ApprovalEscalated(_ context.Context, userID int64, exec
 func TestResolverAppliesApprovalEscalations(t *testing.T) {
 	t.Parallel()
 	escalatedAll := []string{"write", "delete", "external_send", "payment", "code_execution"}
-	input := inputStub{"request": agentInput(t, `{"id":5}`)}
+	input := inputStub{"request": agentInput(t, `{"id":"00000000-0000-0000-0000-000000000005"}`)}
 	tiers := &tierStub{tiers: map[[2]int64]string{{17, 5}: "high"}}
 	command := func(root string) *runtimev1.WorkerCommandV1 {
 		c := agentCommand()
@@ -462,7 +462,7 @@ func TestResolverAppliesApprovalEscalations(t *testing.T) {
 // Without a response the policy is the one before E5.14b, byte for byte.
 func TestEscalationReaderLeavesUnescalatedPolicyUnchanged(t *testing.T) {
 	t.Parallel()
-	input := inputStub{"request": agentInput(t, `{"id":5}`)}
+	input := inputStub{"request": agentInput(t, `{"id":"00000000-0000-0000-0000-000000000005"}`)}
 	tiers := &tierStub{tiers: map[[2]int64]string{{17, 5}: "high"}}
 	for _, settings := range []platformconfig.ApprovalPolicySettings{platformconfig.DefaultApprovalPolicySettings(), saved()} {
 		plain, err := NewResolver(settingsStub{settings: settings}, input, tiers)
@@ -489,7 +489,7 @@ func TestEscalationReaderLeavesUnescalatedPolicyUnchanged(t *testing.T) {
 
 func TestEscalationReadFailsClosed(t *testing.T) {
 	t.Parallel()
-	input := inputStub{"request": agentInput(t, `{"id":5}`)}
+	input := inputStub{"request": agentInput(t, `{"id":"00000000-0000-0000-0000-000000000005"}`)}
 	for name, test := range map[string]struct {
 		escalations EscalationReader
 		principals  PrincipalReader
@@ -528,7 +528,7 @@ func TestEscalatedPolicyNeverAddsRead(t *testing.T) {
 // the run's person: a platform with no response pays one cheap read.
 func TestNoEscalationReadsNoPrincipal(t *testing.T) {
 	t.Parallel()
-	input := inputStub{"request": agentInput(t, `{"id":5}`)}
+	input := inputStub{"request": agentInput(t, `{"id":"00000000-0000-0000-0000-000000000005"}`)}
 	resolver, err := NewResolver(settingsStub{settings: platformconfig.DefaultApprovalPolicySettings()}, input, &tierStub{})
 	if err != nil {
 		t.Fatal(err)

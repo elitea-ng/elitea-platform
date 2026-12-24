@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/extract"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
@@ -136,14 +135,14 @@ func TestCurrentAttachmentObjectRepositoryEnforcesItsPostgresGates(t *testing.T)
 	// is the interesting one: everything about it satisfies the conversation
 	// prefix, and it must still not be readable through this route.
 	systemBucket, err := buckets.CreateBucket(ctx, NewBucketInput{
-		ProjectID: objectids.ProjectIDFromTestNumber(uint64(project)), Name: bucketName, DisplayName: bucketName,
+		ProjectID: project, Name: bucketName, DisplayName: bucketName,
 		BucketType: "system",
 	})
 	if err != nil {
 		t.Fatalf("create system bucket: %v", err)
 	}
 	userBucket, err := buckets.CreateBucket(ctx, NewBucketInput{
-		ProjectID: objectids.ProjectIDFromTestNumber(uint64(project)), Name: "user-uploads", DisplayName: "user-uploads",
+		ProjectID: project, Name: "user-uploads", DisplayName: "user-uploads",
 		BucketType: "local",
 	})
 	if err != nil {
@@ -152,7 +151,7 @@ func TestCurrentAttachmentObjectRepositoryEnforcesItsPostgresGates(t *testing.T)
 	// Another tenant's bucket, same name. It exists to prove the project scope
 	// is a lookup key and not a filter applied afterwards.
 	if _, err := buckets.CreateBucket(ctx, NewBucketInput{
-		ProjectID: objectids.ProjectIDFromTestNumber(uint64(otherProject)), Name: bucketName, DisplayName: bucketName,
+		ProjectID: otherProject, Name: bucketName, DisplayName: bucketName,
 		BucketType: "system",
 	}); err != nil {
 		t.Fatalf("create other tenant bucket: %v", err)
@@ -173,7 +172,7 @@ func TestCurrentAttachmentObjectRepositoryEnforcesItsPostgresGates(t *testing.T)
 		t.Fatalf("NewCurrentAttachmentObjectRepository: %v", err)
 	}
 
-	record, err := repository.ReadAttachmentObject(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), bucketName, key, 128*1024)
+	record, err := repository.ReadAttachmentObject(ctx, project, bucketName, key, 128*1024)
 	if err != nil {
 		t.Fatalf("ReadAttachmentObject: %v", err)
 	}
@@ -189,22 +188,22 @@ func TestCurrentAttachmentObjectRepositoryEnforcesItsPostgresGates(t *testing.T)
 		// (1) the bucket belongs to another project — same name, different
 		// tenant, and the row this project owns is the only one reachable.
 		"another tenant's bucket": func() (storage.AttachmentObjectRecord, error) {
-			return repository.ReadAttachmentObject(ctx, objectids.ProjectIDFromTestNumber(uint64(otherProject)), bucketName, key, 128*1024)
+			return repository.ReadAttachmentObject(ctx, otherProject, bucketName, key, 128*1024)
 		},
 		// (2) a user-facing bucket in the caller's OWN project, holding the
 		// very same conversation-prefixed key.
 		"a non-system bucket": func() (storage.AttachmentObjectRecord, error) {
-			return repository.ReadAttachmentObject(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), "user-uploads", key, 128*1024)
+			return repository.ReadAttachmentObject(ctx, project, "user-uploads", key, 128*1024)
 		},
 		// (3) no metadata row: an object nothing recorded was not written by
 		// the upload path.
 		"no metadata row": func() (storage.AttachmentObjectRecord, error) {
 			return repository.ReadAttachmentObject(
-				ctx, objectids.ProjectIDFromTestNumber(uint64(project)), bucketName, conversation+"/never-uploaded.txt", 128*1024,
+				ctx, project, bucketName, conversation+"/never-uploaded.txt", 128*1024,
 			)
 		},
 		"a bucket that does not exist": func() (storage.AttachmentObjectRecord, error) {
-			return repository.ReadAttachmentObject(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), "no-such-bucket", key, 128*1024)
+			return repository.ReadAttachmentObject(ctx, project, "no-such-bucket", key, 128*1024)
 		},
 	} {
 		if _, err := call(); !errors.Is(err, storage.ErrContentNotFound) {
@@ -218,7 +217,7 @@ func TestCurrentAttachmentObjectRepositoryEnforcesItsPostgresGates(t *testing.T)
 	// (4) the declared length is the ceiling's subject, and it is checked
 	// BEFORE the bytes are fetched.
 	if _, err := repository.ReadAttachmentObject(
-		ctx, objectids.ProjectIDFromTestNumber(uint64(project)), bucketName, key, int64(len(body)-1),
+		ctx, project, bucketName, key, int64(len(body)-1),
 	); !errors.Is(err, storage.ErrContentRejected) || attachmentRefusalReason(err) != extract.ReasonTooLarge {
 		t.Fatalf("over-cap read err = %v, want a too_large refusal", err)
 	}
@@ -236,7 +235,7 @@ func TestCurrentAttachmentObjectRepositoryEnforcesItsPostgresGates(t *testing.T)
 		t.Fatalf("rewrite attachment object row: %v", err)
 	}
 	if _, err := repository.ReadAttachmentObject(
-		ctx, objectids.ProjectIDFromTestNumber(uint64(project)), bucketName, key, 128*1024,
+		ctx, project, bucketName, key, 128*1024,
 	); err == nil || errors.Is(err, storage.ErrContentRejected) || errors.Is(err, storage.ErrContentNotFound) {
 		t.Fatalf("length-drift read err = %v, want a server error", err)
 	}
@@ -249,7 +248,7 @@ func TestCurrentAttachmentObjectRepositoryEnforcesItsPostgresGates(t *testing.T)
 	}
 	gets = store.gets
 	if _, err := repository.ReadAttachmentObject(
-		ctx, objectids.ProjectIDFromTestNumber(uint64(project)), bucketName, key, 128*1024,
+		ctx, project, bucketName, key, 128*1024,
 	); attachmentRefusalReason(err) != extract.ReasonEmpty {
 		t.Fatalf("empty read err = %v, want an empty refusal", err)
 	}
