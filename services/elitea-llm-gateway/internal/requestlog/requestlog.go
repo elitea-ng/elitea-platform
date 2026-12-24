@@ -71,7 +71,7 @@ type Record struct {
 	OccurredAt time.Time
 	// ProjectID and UserID are the resolved edge identity, empty when the
 	// request never got far enough to have one. They are strings here; in the
-	// table the project is a uuid and the user an integer: the identity arrives as a header, and parsing it
+	// table both are a uuid: the identity arrives as a header, and parsing it
 	// at the boundary means a malformed value becomes NULL rather than an error
 	// on the write path.
 	ProjectID string

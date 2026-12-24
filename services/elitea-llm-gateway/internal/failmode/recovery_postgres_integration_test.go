@@ -367,7 +367,7 @@ func newUUID(t *testing.T) string {
 // VARCHAR(128) column: it must be trimmed, never fail the money write.
 func (f *pgFixture) healthyDelta(eventID string, nano int64) OutageDelta {
 	d := f.outageDelta(eventID, nano)
-	user := 5
+	user := objectids.UserIDFromTestNumber(5)
 	d.Usage = &UsageDimensions{
 		UserID: &user, Provider: "openai", Model: strings.Repeat("m", 300),
 		PromptTokens: 3, CompletionTokens: 4, OccurredAtUnix: f.period + 60,

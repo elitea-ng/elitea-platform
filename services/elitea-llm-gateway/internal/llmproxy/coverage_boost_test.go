@@ -35,12 +35,12 @@ import (
 func TestSignIdentityHeaders_WithSecret(t *testing.T) {
 	secret := []byte("test-secret")
 	h := http.Header{}
-	SignIdentityHeaders(h, secret, "proj-42", "user-7", "tenant-1", "")
+	SignIdentityHeaders(h, secret, "proj-42", "00000000-0000-0000-0000-000000000007", "tenant-1", "")
 
 	if got := h.Get(headerProjectID); got != "proj-42" {
 		t.Errorf("X-Elitea-Project-Id = %q, want proj-42", got)
 	}
-	if got := h.Get(headerUserID); got != "user-7" {
+	if got := h.Get(headerUserID); got != "00000000-0000-0000-0000-000000000007" {
 		t.Errorf("X-Elitea-User-Id = %q, want user-7", got)
 	}
 	if got := h.Get(headerTenantID); got != "tenant-1" {
@@ -58,7 +58,7 @@ func TestSignIdentityHeaders_WithSecret(t *testing.T) {
 // signature header, and that verifySignature refuses an empty secret.
 func TestSignIdentityHeaders_NoSecret(t *testing.T) {
 	h := http.Header{}
-	SignIdentityHeaders(h, nil, "proj-1", "user-1", "tenant-1", "")
+	SignIdentityHeaders(h, nil, "proj-1", "00000000-0000-0000-0000-000000000001", "tenant-1", "")
 
 	if got := h.Get(headerSignature); got != "" {
 		t.Errorf("signature header must be absent when secret is empty; got %q", got)
@@ -89,7 +89,7 @@ func TestSignIdentityHeaders_EmptyFieldsOmitHeaders(t *testing.T) {
 // one secret are rejected when verified with a different secret.
 func TestSignIdentityHeaders_WrongSecretRejected(t *testing.T) {
 	h := http.Header{}
-	SignIdentityHeaders(h, []byte("real"), "p", "u", "t", "")
+	SignIdentityHeaders(h, []byte("real"), "p", "00000000-0000-0000-0000-000000000001", "t", "")
 	if verifySignature(h, []byte("fake")) {
 		t.Error("headers signed with 'real' must not verify under 'fake'")
 	}

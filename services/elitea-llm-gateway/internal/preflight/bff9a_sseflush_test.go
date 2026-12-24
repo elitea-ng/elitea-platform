@@ -201,7 +201,7 @@ func TestBFF9A_SSEIncrementalFlush(t *testing.T) {
 		hardLimitNano = int64(500) * failmode.NanoUSD // 500 USD hard cap
 		spentNano     = int64(5) * failmode.NanoUSD   // 5 USD spent — well under
 		projectIDStr  = "00000000-0000-0000-0000-000000000777"
-		userIDStr     = "user-bff9a"
+		userIDStr     = "00000000-0000-0000-0000-000000000007"
 		tenantIDStr   = "tenant-bff9a"
 	)
 	projectID := objectids.ProjectIDFromTestNumber(777)

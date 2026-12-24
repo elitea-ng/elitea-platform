@@ -157,7 +157,7 @@ func TestMemberBudget_WithinCapProceeds(t *testing.T) {
 	h := newHandlerWithScopedGate(router, gate, 500_000)
 
 	rec := httptest.NewRecorder()
-	h.Chat(rec, memberChatRequest(t, "00000000-0000-0000-0000-000000000042", "7"))
+	h.Chat(rec, memberChatRequest(t, "00000000-0000-0000-0000-000000000042", "00000000-0000-0000-0000-000000000007"))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body %s", rec.Code, rec.Body.String())
@@ -193,7 +193,7 @@ func TestMemberBudget_OverCapRefused(t *testing.T) {
 	h := newHandlerWithScopedGate(router, gate, 500_000)
 
 	rec := httptest.NewRecorder()
-	h.Chat(rec, memberChatRequest(t, "00000000-0000-0000-0000-000000000042", "7"))
+	h.Chat(rec, memberChatRequest(t, "00000000-0000-0000-0000-000000000042", "00000000-0000-0000-0000-000000000007"))
 
 	if rec.Code != http.StatusPaymentRequired {
 		t.Fatalf("status = %d, want 402; body %s", rec.Code, rec.Body.String())
@@ -245,7 +245,7 @@ func TestMemberBudget_ProjectCeilingTakesPrecedence(t *testing.T) {
 	h := newHandlerWithScopedGate(router, gate, 500_000)
 
 	rec := httptest.NewRecorder()
-	h.Chat(rec, memberChatRequest(t, "00000000-0000-0000-0000-000000000042", "7"))
+	h.Chat(rec, memberChatRequest(t, "00000000-0000-0000-0000-000000000042", "00000000-0000-0000-0000-000000000007"))
 
 	if rec.Code != http.StatusPaymentRequired {
 		t.Fatalf("status = %d, want 402", rec.Code)
@@ -276,7 +276,7 @@ func TestMemberBudget_BillsBothScopesWithDistinctEventIDs(t *testing.T) {
 	h := newHandlerWithScopedGate(router, gate, 500_000)
 
 	rec := httptest.NewRecorder()
-	h.Chat(rec, memberChatRequest(t, "00000000-0000-0000-0000-000000000042", "7"))
+	h.Chat(rec, memberChatRequest(t, "00000000-0000-0000-0000-000000000042", "00000000-0000-0000-0000-000000000007"))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
 	}
@@ -317,7 +317,7 @@ func TestMemberBudget_BillsBothScopesWithDistinctEventIDs(t *testing.T) {
 	if member.dims != nil {
 		t.Fatal("the member delta carried usage dimensions; the ledger would double-count")
 	}
-	if project.dims.UserID == nil || *project.dims.UserID != 7 {
+	if project.dims.UserID == nil || *project.dims.UserID != objectids.UserIDFromTestNumber(7) {
 		t.Fatalf("ledger user_id = %v, want 7", project.dims.UserID)
 	}
 	if project.dims.PromptTokens != 11 || project.dims.CompletionTokens != 22 {
@@ -372,7 +372,7 @@ func TestMemberBudget_GateErrorRefuses(t *testing.T) {
 	h := newHandlerWithScopedGate(router, gate, 500_000)
 
 	rec := httptest.NewRecorder()
-	h.Chat(rec, memberChatRequest(t, "00000000-0000-0000-0000-000000000042", "7"))
+	h.Chat(rec, memberChatRequest(t, "00000000-0000-0000-0000-000000000042", "00000000-0000-0000-0000-000000000007"))
 
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want 503", rec.Code)

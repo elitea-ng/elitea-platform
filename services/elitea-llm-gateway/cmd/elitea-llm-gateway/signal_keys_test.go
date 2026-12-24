@@ -196,7 +196,7 @@ func listModels(t *testing.T, addr string, clientTLS *tls.Config) int32 {
 	}
 	defer func() { _ = conn.Close() }()
 	signed := http.Header{}
-	llmproxy.SignIdentityHeaders(signed, []byte(signalKeysIdentitySecret), "00000000-0000-0000-0000-000000000005", "u", "", "")
+	llmproxy.SignIdentityHeaders(signed, []byte(signalKeysIdentitySecret), "00000000-0000-0000-0000-000000000005", "00000000-0000-0000-0000-000000000001", "", "")
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	ctx = metadata.AppendToOutgoingContext(ctx,

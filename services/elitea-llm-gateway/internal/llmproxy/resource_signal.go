@@ -254,7 +254,7 @@ func refusalSignal(v budgetVerdict, src refusalSignalSource) (signalpub.Signal, 
 	}
 	s.Labels = refusalLabels(v)
 	s.ProjectID = parseProjectID(src.projectID)
-	s.UserID = positiveID(src.userID)
+	s.UserID = signalUser(src.userID)
 	if e, err := signalpub.ParseExecutionID(src.executionID); err == nil {
 		s.ExecutionID = e
 	}

@@ -31,7 +31,7 @@ func TestCircularRoutingGuard_LoopContained(t *testing.T) {
 	secret := []byte("circular-guard-secret")
 	const (
 		projectIDStr  = "00000000-0000-0000-0000-000000009005"
-		userID        = "user-circular"
+		userID        = "00000000-0000-0000-0000-000000000007"
 		tenantID      = "tenant-circular"
 		hardLimitNano = int64(100) * failmode.NanoUSD // generous — budget must NOT be the blocker
 	)

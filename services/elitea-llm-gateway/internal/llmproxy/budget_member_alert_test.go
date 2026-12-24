@@ -198,7 +198,7 @@ func TestMemberSoftAlert_CrossingEmitsMemberScopedEvent(t *testing.T) {
 	if payload.ScopeID != "00000000-0000-0000-0000-000000000042:7" {
 		t.Fatalf("payload.scope_id = %q, want %q", payload.ScopeID, "00000000-0000-0000-0000-000000000042:7")
 	}
-	if payload.UserID != 7 {
+	if payload.UserID != objectids.UserIDFromTestNumber(7) {
 		t.Fatalf("payload.user_id = %d, want 7", payload.UserID)
 	}
 	if payload.ProjectID != "00000000-0000-0000-0000-000000000042" {
@@ -300,7 +300,7 @@ func TestMemberSoftAlert_MalformedScopeIDOmitsUserID(t *testing.T) {
 		t.Fatalf("published %d soft alerts, want 1", len(events))
 	}
 	payload := decodeSoftAlert(t, events[0].envelope)
-	if payload.UserID != 0 {
+	if !payload.UserID.IsZero() {
 		t.Fatalf("payload.user_id = %d, want it absent for a malformed member key", payload.UserID)
 	}
 	if payload.ScopeID != "not-a-member-key" {

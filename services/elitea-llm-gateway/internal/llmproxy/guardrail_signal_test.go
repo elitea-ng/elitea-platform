@@ -138,7 +138,7 @@ func blockedSecretRequest() *http.Request {
 	body := `{"model":"openai/gpt-4o","messages":[{"role":"system","content":"be brief"},{"role":"user","content":"use ` + guardTestSecret + `"}]}`
 	req := guardPost("/llm/v1/chat/completions", body)
 	req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000042")
-	req.Header.Set(headerUserID, "7")
+	req.Header.Set(headerUserID, "00000000-0000-0000-0000-000000000007")
 	req.Header.Set(headerExecutionID, "exec-1")
 	return req
 }
@@ -204,7 +204,7 @@ func TestVerdictSignalCarriesEventIDTypeConfidenceAndLocator(t *testing.T) {
 		*s.Detector != (signalpub.Detector{Component: "gateway-guardrail", Name: "secret-pattern", Type: "secrets"}) {
 		t.Fatalf("signal = %+v detector %+v", s, s.Detector)
 	}
-	if s.ProjectID != objectids.ProjectIDFromTestNumber(42) || s.UserID != 7 || s.ExecutionID != "exec-1" || s.Stage != signalpub.StageInput {
+	if s.ProjectID != objectids.ProjectIDFromTestNumber(42) || s.UserID != objectids.UserIDFromTestNumber(7) || s.ExecutionID != "exec-1" || s.Stage != signalpub.StageInput {
 		t.Fatalf("signal context = %+v", s)
 	}
 	labels := strings.Join(func() []string {

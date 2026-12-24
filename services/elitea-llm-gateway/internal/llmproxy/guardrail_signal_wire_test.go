@@ -46,7 +46,7 @@ func TestVerdictProducerEncodesTheSharedWireCase(t *testing.T) {
 		Locator: &guardrail.Locator{Part: 1, Start: 4, End: 44},
 	}
 	src := verdictSignalSource{
-		identity: identity{projectID: "00000000-0000-0000-0000-000000000042", userID: "7", executionID: "exec-0193a1b2"},
+		identity: identity{projectID: "00000000-0000-0000-0000-000000000042", userID: "00000000-0000-0000-0000-000000000007", executionID: "exec-0193a1b2"},
 		route:    "/llm/v1/chat/completions",
 		at:       time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC),
 	}

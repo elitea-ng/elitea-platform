@@ -51,6 +51,9 @@ const (
 	// EdgeReasonSchemeUnsupported: a signature of a scheme the gateway does
 	// not accept, or a v1 signature next to an execution id.
 	EdgeReasonSchemeUnsupported = "scheme_unsupported"
+	// EdgeReasonUserUnreadable: the signature verified, and the request names
+	// a user whose id is not the canonical GUID of a user.
+	EdgeReasonUserUnreadable = "user_id_unreadable"
 	// EdgeReasonPeerUnverified: the gRPC peer presented no verified client
 	// certificate naming one workload identity.
 	EdgeReasonPeerUnverified = "peer_unverified"
@@ -62,7 +65,7 @@ const (
 // EdgeReasons is the closed set of reasons.
 var EdgeReasons = []string{
 	EdgeReasonSignatureInvalid, EdgeReasonSignatureMissing, EdgeReasonSchemeUnsupported,
-	EdgeReasonPeerUnverified, EdgeReasonPeerNotAllowed,
+	EdgeReasonUserUnreadable, EdgeReasonPeerUnverified, EdgeReasonPeerNotAllowed,
 }
 
 // EdgeRefusal builds the signal of one edge identity refusal: plane and

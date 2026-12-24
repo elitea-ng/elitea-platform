@@ -503,11 +503,11 @@ func BucketKey(def RateLimitDef, sub Subject) string {
 	case RateClassAgent:
 		key := fmt.Sprintf("%s-a%s_%s", sanitiseToken(def.Name), sub.Agent.ProjectID, sub.Agent.ApplicationID)
 		if len(def.Scope.UserIDs) > 0 {
-			key += fmt.Sprintf("-u%d", sub.UserID)
+			key += "-u" + sub.UserID.String()
 		}
 		return key
 	case RateClassUser:
-		return fmt.Sprintf("%s-u%d", sanitiseToken(def.Name), sub.UserID)
+		return sanitiseToken(def.Name) + "-u" + sub.UserID.String()
 	}
 	return RateLimitKey(def.Name, sub.ProjectID)
 }
