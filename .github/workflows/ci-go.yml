@@ -688,10 +688,11 @@ jobs:
           # workspace-run.sh runs only these packages and names each module
           # it leaves to another shard.
           ELITEA_GO_PACKAGES_FILE: "${{ runner.temp }}/go-shard-packages.tsv"
-          # TEMPORARY for the GUID branch (ADR-0068): a test that waits for ever
-          # must show its stack after 15 minutes. Remove before the merge.
-          ELITEA_GO_TEST_TIMEOUT: 15m
-
+          # The limit of ONE package. internal/infra/db/repos has over 2,000
+          # tests, each with its own copy of the converted database, and needs
+          # more than 15 minutes on a busy runner. A test that waits for ever
+          # still ends with its stack.
+          ELITEA_GO_TEST_TIMEOUT: 25m
           S3_ENDPOINT_URL: "http://127.0.0.1:19000"
           S3_ACCESS_KEY: "testaccesskey"
           S3_SECRET_KEY: "testsecretkey"
