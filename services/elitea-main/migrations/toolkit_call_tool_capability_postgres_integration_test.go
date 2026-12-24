@@ -114,7 +114,23 @@ RETURNING id`).Scan(&projectID); err != nil {
 	return projectID
 }
 
-func seedToolRunInputBundle(t *testing.T, pool *pgxpool.Pool, projectID int64) string {
+// seedConvertedToolRunProject is seedToolRunProject for the converted
+// catalogue, where the id of a project is a GUID (a string here).
+func seedConvertedToolRunProject(t *testing.T, pool *pgxpool.Pool) string {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	var projectID string
+	if err := pool.QueryRow(ctx, `
+INSERT INTO centry.project (name, owner_id, create_success)
+VALUES ('tool-run-migration-probe', 1, true)
+RETURNING id::text`).Scan(&projectID); err != nil {
+		t.Fatalf("seed project: %v", err)
+	}
+	return projectID
+}
+
+func seedToolRunInputBundle(t *testing.T, pool *pgxpool.Pool, projectID any) string {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -136,9 +152,13 @@ func insertToolRunExecutionJob(
 	pool *pgxpool.Pool,
 	executionID string,
 	capabilityID string,
-	projectID int64,
+	projectID any,
 	bundleID string,
 ) error {
+	cast := "int" // a number of the legacy catalogue; a GUID (a string) after the switch
+	if _, isGUID := projectID.(string); isGUID {
+		cast = "uuid"
+	}
 	_, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.execution_jobs (
     execution_id, generation, command_id, tenant_id, resource_project_id,
@@ -146,7 +166,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     capability_version, input_bundle_id, request_digest,
     idempotency_scope, idempotency_key, state, desired_state, admitted_at
 ) VALUES (
-    $1, 1, $1 || ':command', 'tenant-1', $2::int, $2::int, 'user:1', 'user:1',
+    $1, 1, $1 || ':command', 'tenant-1', $2::`+cast+`, $2::`+cast+`, 'user:1', 'user:1',
     $3, '1', $4, sha256('request'::bytea), $5, $1,
     'PENDING', 'RUNNING', clock_timestamp()
 )`,
@@ -154,7 +174,7 @@ INSERT INTO elitea_runtime.execution_jobs (
 		projectID,
 		capabilityID,
 		bundleID,
-		fmt.Sprintf("tenant-1/%d/user:1", projectID),
+		fmt.Sprintf("tenant-1/%v/user:1", projectID),
 	)
 	return err
 }
