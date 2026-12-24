@@ -115,18 +115,17 @@ type CatalogueReasoning struct {
 // item is the catalogue row a model name resolves to for the project, or
 // nil when the catalogue has none of that name.
 func (c CatalogueReasoning) item(ctx context.Context, projectID objectids.ProjectID, model string) (*configurationapp.CurrentModelCatalogItem, error) {
-	project, ok := NarrowRowID(projectID.Int64())
-	if !ok {
+	if !projectID.Valid() {
 		return nil, fmt.Errorf("project %s is out of range", projectID)
 	}
 	catalog, err := c.Models.Get(ctx, configurationapp.CurrentModelCatalogQuery{
-		Section: configurationapp.CurrentModelSectionLLM, ProjectID: objectids.ProjectIDFromInt64(int64(project)),
+		Section: configurationapp.CurrentModelSectionLLM, ProjectID: projectID,
 		PublicProjectID: c.PublicProjectID, IncludeShared: true,
 	})
 	if err != nil {
 		return nil, err
 	}
-	return configurationapp.FindModelCatalogItem(catalog.Items, model, objectids.ProjectIDFromInt64(int64(project))), nil
+	return configurationapp.FindModelCatalogItem(catalog.Items, model, projectID), nil
 }
 
 // ModelAvailable implements ModelAvailability.
@@ -167,7 +166,7 @@ func SettleReasoning(ctx context.Context, reasoning ModelReasoning, block map[st
 	declared, err := reasoning.ModelReasoning(ctx, projectID, model)
 	if err != nil {
 		slog.WarnContext(ctx, "provider callback: model catalogue unavailable; the engine keeps the reasoning_effort form",
-			"project_id", projectID.Int64(), "model", model, "err", err)
+			"project_id", projectID.String(), "model", model, "err", err)
 		return nil
 	}
 	control := declared.Control

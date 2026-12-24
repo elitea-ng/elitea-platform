@@ -70,7 +70,7 @@ func CallbackSettings(base string, grant Grant, projectID objectids.ProjectID, m
 		// The engine reads project_id from `organization` first. It is the
 		// project the artifacts land in and the project the model calls bill,
 		// and both must be the one in the path — not one the client names.
-		"organization": fmt.Sprintf("%d", projectID),
+		"organization": projectID.String(),
 	}
 	if grant.UUID != "" {
 		// The run the gateway attributes this invocation's model spend to,

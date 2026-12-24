@@ -25,14 +25,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 )
@@ -90,7 +88,7 @@ type Expander struct {
 	// Confirm, when set, is asked once both rows are read and before the
 	// source is admitted or any credential is decrypted. An error refuses the
 	// expansion. It sees the exact rows the expansion will use.
-	Confirm func(ctx context.Context, sourceID int32, owner map[string]any, sourceType string, source map[string]any) error
+	Confirm func(ctx context.Context, sourceID objectids.ToolkitID, owner map[string]any, sourceType string, source map[string]any) error
 	// SourcesField is the key in the INVOKING toolkit's settings holding the
 	// ids it may expand.
 	SourcesField string
@@ -105,24 +103,24 @@ type Expander struct {
 // row to find it would be a second query for a value already in hand.
 func (e Expander) Expand(
 	ctx context.Context,
-	project, user, ownerID, sourceID int32,
+	project objectids.ProjectID, user int32, ownerID, sourceID objectids.ToolkitID,
 ) (source map[string]any, ownerSettings map[string]any, err error) {
 	if e.Toolkits == nil || e.Settings == nil {
 		return nil, nil, ErrSourceUnavailable
 	}
-	ownerRow, err := e.Toolkits.Get(ctx, objectids.ProjectIDFromInt64(int64(project)), objectids.ToolkitIDFromInt64(int64(ownerID)))
+	ownerRow, err := e.Toolkits.Get(ctx, project, ownerID)
 	if err != nil {
-		return nil, nil, toolkitError(err, objectids.ToolkitIDFromInt64(int64(ownerID)))
+		return nil, nil, toolkitError(err, ownerID)
 	}
 	ownerSettings = ObjectOf(ownerRow.Settings)
 	if !admits(ownerSettings[e.SourcesField], sourceID) {
-		return nil, nil, fmt.Errorf("%w: toolkit %d is not in toolkit %d's %s",
+		return nil, nil, fmt.Errorf("%w: toolkit %s is not in toolkit %s's %s",
 			ErrSourceNotAdmitted, sourceID, ownerID, e.SourcesField)
 	}
 
-	sourceRow, err := e.Toolkits.Get(ctx, objectids.ProjectIDFromInt64(int64(project)), objectids.ToolkitIDFromInt64(int64(sourceID)))
+	sourceRow, err := e.Toolkits.Get(ctx, project, sourceID)
 	if err != nil {
-		return nil, nil, toolkitError(err, objectids.ToolkitIDFromInt64(int64(sourceID)))
+		return nil, nil, toolkitError(err, sourceID)
 	}
 	if e.Confirm != nil {
 		if err := e.Confirm(ctx, sourceID, ownerSettings, sourceRow.Type, ObjectOf(sourceRow.Settings)); err != nil {
@@ -138,7 +136,7 @@ func (e Expander) Expand(
 // already read the rows (a recorded grant's sources) expands them without
 // reading them again.
 func (e Expander) expandRow(
-	ctx context.Context, project, user, sourceID int32, sourceRow repos.CurrentToolkit,
+	ctx context.Context, project objectids.ProjectID, user int32, sourceID objectids.ToolkitID, sourceRow repos.CurrentToolkit,
 ) (map[string]any, error) {
 	if e.Settings == nil {
 		return nil, ErrSourceUnavailable
@@ -187,7 +185,7 @@ type SourceRewriter struct {
 	OutputField string
 	// Decorate, when set, adjusts the projected source from the invoking
 	// toolkit's own settings and the tool's arguments.
-	Decorate func(source, ownerSettings map[string]any, tool map[string]json.RawMessage, sourceID int32)
+	Decorate func(source, ownerSettings map[string]any, tool map[string]json.RawMessage, sourceID objectids.ToolkitID)
 	// Grants records what a grant-only tool's bearer was minted for
 	// (GrantRewriteFor); nil refuses the recorded tool rather than minting
 	// a bearer the source-tool gate cannot recognise.
@@ -220,10 +218,9 @@ func (rw SourceRewriter) Rewrite(
 	if err != nil {
 		return nil, Grant{}, err
 	}
-	project, projectOK := NarrowRowID(projectID.Int64())
 	user, userOK := NarrowRowID(userID)
-	if !projectOK || !userOK {
-		return nil, Grant{}, fmt.Errorf("%w: project %d user %d is out of range",
+	if !projectID.Valid() || !userOK {
+		return nil, Grant{}, fmt.Errorf("%w: project %s user %d is out of range",
 			ErrSourceRefused, projectID, userID)
 	}
 	// The client chooses WHICH of its own project's toolkits it is invoking;
@@ -242,7 +239,7 @@ func (rw SourceRewriter) Rewrite(
 	if err != nil {
 		return nil, Grant{}, err
 	}
-	source, ownerSettings, err := rw.Expander.Expand(ctx, project, user, ownerID, sourceID)
+	source, ownerSettings, err := rw.Expander.Expand(ctx, projectID, user, ownerID, sourceID)
 	if err != nil {
 		return nil, Grant{}, err
 	}
@@ -254,7 +251,7 @@ func (rw SourceRewriter) Rewrite(
 	// it would leave a live bearer behind for every refused request — a
 	// credential issued for work that never happened.
 	grant, err := rw.Minter.Mint(ctx, userID, projectID,
-		fmt.Sprintf("%s callback (project %d)", rw.Provider, projectID), rw.Lifetime)
+		fmt.Sprintf("%s callback (project %s)", rw.Provider, projectID), rw.Lifetime)
 	if err != nil {
 		return nil, Grant{}, err
 	}
@@ -281,13 +278,13 @@ func (rw SourceRewriter) Rewrite(
 
 // admits reports whether the invoking toolkit's own list names this id. THE
 // GATE, and the only reason a caller cannot name any toolkit in the project.
-func admits(sources any, sourceID int32) bool {
+func admits(sources any, sourceID objectids.ToolkitID) bool {
 	list, ok := sources.([]any)
 	if !ok {
 		return false
 	}
 	for _, entry := range list {
-		if id, ok := RowIDOf(entry); ok && id == sourceID {
+		if id, ok := RowIDOf[objectids.ToolkitID](entry); ok && id == sourceID {
 			return true
 		}
 	}
@@ -310,7 +307,7 @@ func allowed(list []string, toolkitType string) bool {
 // credential to be read. ErrSourceRefused and ErrEgressRefused are the
 // refusals.
 func (e Expander) Admit(
-	ctx context.Context, project, user, sourceID int32, sourceRow repos.CurrentToolkit,
+	ctx context.Context, project objectids.ProjectID, user int32, sourceID objectids.ToolkitID, sourceRow repos.CurrentToolkit,
 ) error {
 	_, err := e.admitRow(ctx, project, user, sourceID, sourceRow)
 	return err
@@ -319,7 +316,7 @@ func (e Expander) Admit(
 // admitRow runs the type check and the sealed host check and answers the
 // request the claim-mode read is made with.
 func (e Expander) admitRow(
-	ctx context.Context, project, user, sourceID int32, sourceRow repos.CurrentToolkit,
+	ctx context.Context, project objectids.ProjectID, user int32, sourceID objectids.ToolkitID, sourceRow repos.CurrentToolkit,
 ) (configurationapp.CurrentToolkitSettingsRequest, error) {
 	var request configurationapp.CurrentToolkitSettingsRequest
 	if e.Settings == nil {
@@ -328,7 +325,7 @@ func (e Expander) admitRow(
 	kind, known := e.Kinds[strings.ToLower(sourceRow.Type)]
 	if !known || !allowed(e.Allowed, sourceRow.Type) {
 		return request, fmt.Errorf(
-			"%w: toolkit %d is a %q toolkit, which %s does not allow as a source",
+			"%w: toolkit %s is a %q toolkit, which %s does not allow as a source",
 			ErrSourceRefused, sourceID, sourceRow.Type, e.AllowlistEnv)
 	}
 
@@ -339,7 +336,7 @@ func (e Expander) admitRow(
 	// nothing, which is only true because of the order of these two calls.
 	request = configurationapp.CurrentToolkitSettingsRequest{
 		ToolkitType: sourceRow.Type,
-		ProjectID:   objectids.ProjectIDFromInt64(int64(project)),
+		ProjectID:   project,
 		UserID:      user,
 		Settings:    ObjectOf(sourceRow.Settings),
 		Mode:        configurationapp.CurrentToolkitSettingsReferenceMode,
@@ -399,25 +396,14 @@ func Text(value any) string {
 	return ""
 }
 
-// RowIDOf reads an id out of decoded JSON, which carries integers as
-// json.Number (the toolkit repository keeps them out of float64 on purpose).
-func RowIDOf(value any) (int32, bool) {
-	var parsed int64
-	var err error
-	switch typed := value.(type) {
-	case json.Number:
-		parsed, err = typed.Int64()
-	case float64:
-		parsed = int64(typed)
-	case string:
-		parsed, err = strconv.ParseInt(strings.TrimSpace(typed), 10, 64)
-	default:
-		return 0, false
+// RowIDOf reads an id out of decoded JSON: a canonical GUID string of the
+// kind T. A number, another text, upper case and the nil GUID read as no id.
+func RowIDOf[T ~[16]byte](value any) (T, bool) {
+	text, isText := value.(string)
+	if !isText {
+		return T{}, false
 	}
-	if err != nil {
-		return 0, false
-	}
-	return NarrowRowID(parsed)
+	return objectids.Param[T](text)
 }
 
 func firstPresent(values ...json.RawMessage) json.RawMessage {
@@ -432,7 +418,7 @@ func firstPresent(values ...json.RawMessage) json.RawMessage {
 func toolkitError(err error, toolkitID objectids.ToolkitID) error {
 	if errors.Is(err, repos.ErrCurrentToolkitNotFound) ||
 		errors.Is(err, repos.ErrInvalidCurrentToolkitRequest) {
-		return fmt.Errorf("%w: toolkit %d", ErrSourceRefused, toolkitID)
+		return fmt.Errorf("%w: toolkit %s", ErrSourceRefused, toolkitID)
 	}
 	return fmt.Errorf("%w: %s", ErrSourceUnavailable, err)
 }
