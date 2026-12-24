@@ -240,9 +240,8 @@ VALUES ('00000000-0000-0000-0000-000009917021', 'github', 'gh', '', '{}'::jsonb,
        ('00000000-0000-0000-0000-000009917022', 'jira', 'jira', '', '{}'::jsonb, 4, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
        ('00000000-0000-0000-0000-000009917023', 'slack', 'slack', '', '{}'::jsonb, 4, '{}'::jsonb, now() AT TIME ZONE 'UTC')
 ON CONFLICT (id) DO NOTHING`)
-	wfExec(t, pool, `INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools)
-VALUES ('00000000-0000-0000-0000-000009917021', $1, $2, 'agent', '[]'::jsonb), ('00000000-0000-0000-0000-000009917022', $1, $2, 'agent', '[]'::jsonb),
-       ('00000000-0000-0000-0000-000009917021', $1, $3, 'application', '[]'::jsonb), ('00000000-0000-0000-0000-000009917022', $1, $3, 'agent', '[]'::jsonb), ('00000000-0000-0000-0000-000009917023', $1, $3, 'agent', '[]'::jsonb)`,
+	wfExec(t, pool, `INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools, created_at) VALUES ('00000000-0000-0000-0000-000009917021', $1, $2, 'agent', '[]'::jsonb, now() AT TIME ZONE 'UTC'), ('00000000-0000-0000-0000-000009917022', $1, $2, 'agent', '[]'::jsonb, now() AT TIME ZONE 'UTC'),
+       ('00000000-0000-0000-0000-000009917021', $1, $3, 'application', '[]'::jsonb, now() AT TIME ZONE 'UTC'), ('00000000-0000-0000-0000-000009917022', $1, $3, 'agent', '[]'::jsonb, now() AT TIME ZONE 'UTC'), ('00000000-0000-0000-0000-000009917023', $1, $3, 'agent', '[]'::jsonb, now() AT TIME ZONE 'UTC')`,
 		wfApp(app), wfVer(published), wfVer(draft))
 	// An older published version, published before the head's: a run
 	// pinned to it is narrowed too, and resolves its own new release.
@@ -253,8 +252,7 @@ INSERT INTO p_00000000000000000000000000000001.application_versions (id, applica
 SELECT $1, application_id, 'v0', status, author_id, llm_settings, 'older', conversation_starters,
        welcome_message, agent_type, meta, pipeline_settings, created_at
 FROM p_00000000000000000000000000000001.application_versions WHERE id = $2`, wfVer(older), wfVer(published))
-	wfExec(t, pool, `INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools)
-VALUES ('00000000-0000-0000-0000-000009917021', $1, $2, 'agent', '[]'::jsonb)`, wfApp(app), wfVer(older))
+	wfExec(t, pool, `INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools, created_at) VALUES ('00000000-0000-0000-0000-000009917021', $1, $2, 'agent', '[]'::jsonb, now() AT TIME ZONE 'UTC')`, wfApp(app), wfVer(older))
 	olderWide := wfRecordRelease(t, releases, app, older)
 	wide := wfRecordRelease(t, releases, app, published)
 	conversation, _ := seedRoster(t, pool, app, true)
@@ -443,8 +441,7 @@ VALUES ($1, $2, 'v2', 'published', 4, '{}'::jsonb, 'x', '[]'::json, '', 'agent',
 	wfExec(t, pool, `INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, author_id, meta, created_at)
 VALUES ('00000000-0000-0000-0000-000009917101', 'github', 'gh', '', '{}'::jsonb, 4, '{}'::jsonb, now() AT TIME ZONE 'UTC') ON CONFLICT (id) DO NOTHING`)
 	// Only the older published version (and the draft) carry the toolkit.
-	wfExec(t, pool, `INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools)
-VALUES ('00000000-0000-0000-0000-000009917101', $1, $2, 'agent', '[]'::jsonb), ('00000000-0000-0000-0000-000009917101', $1, $3, 'agent', '[]'::jsonb)`, wfApp(app), wfVer(older), wfVer(draft))
+	wfExec(t, pool, `INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools, created_at) VALUES ('00000000-0000-0000-0000-000009917101', $1, $2, 'agent', '[]'::jsonb, now() AT TIME ZONE 'UTC'), ('00000000-0000-0000-0000-000009917101', $1, $3, 'agent', '[]'::jsonb, now() AT TIME ZONE 'UTC')`, wfApp(app), wfVer(older), wfVer(draft))
 	olderRelease := wfRecordRelease(t, releases, app, older)
 	newerRelease := wfRecordRelease(t, releases, app, newer)
 	wfExec(t, pool, `UPDATE elitea_lifecycle.application_release_heads SET cause = 'rollback', reason = 'kept'
@@ -630,8 +627,7 @@ FROM p_00000000000000000000000000000001.agent_heartbeat_settings WHERE applicati
 	wfExec(t, pool, `INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, author_id, meta, created_at)
 VALUES ('00000000-0000-0000-0000-000009917051', 'application', 'child', '', jsonb_build_object('application_id', $1::uuid::text, 'application_version_id', $2::uuid::text), 4, '{}'::jsonb, now() AT TIME ZONE 'UTC')
 ON CONFLICT (id) DO NOTHING`, wfApp(app), wfVer(published))
-	wfExec(t, pool, `INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools)
-VALUES ('00000000-0000-0000-0000-000009917051', $1, $2, 'agent', '[]'::jsonb)`, wfApp(parent), wfVer(parentDraft))
+	wfExec(t, pool, `INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools, created_at) VALUES ('00000000-0000-0000-0000-000009917051', $1, $2, 'agent', '[]'::jsonb, now() AT TIME ZONE 'UTC')`, wfApp(parent), wfVer(parentDraft))
 
 	impact, err := store.Impact(ctx, wfProject, wfApp(app))
 	if err != nil || impact.Conversations != 1 || impact.ConversationsLed != 1 || impact.Schedules != 1 ||

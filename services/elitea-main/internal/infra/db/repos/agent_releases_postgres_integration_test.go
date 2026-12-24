@@ -467,8 +467,7 @@ INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, des
     ('00000000-0000-0000-0000-000000000052', 'jira', 'jira', '', '{"jira_configuration":{"elitea_title":"catalogue-jira","private":false}}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
     ('00000000-0000-0000-0000-000000000053', 'github', 'git', '', '{"git_configuration":{"elitea_title":"team-git","private":false},"aha":{"elitea_title":"team-aha","private":false},"gone":{"elitea_title":"nowhere","private":false}}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
     ('00000000-0000-0000-0000-000000000054', 'memory', 'mem', '', '{}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC');
-INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type) VALUES
-    ('00000000-0000-0000-0000-000000000052', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041', 'agent'), ('00000000-0000-0000-0000-000000000053', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041', 'agent'), ('00000000-0000-0000-0000-000000000054', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041', 'agent');`); err != nil {
+INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, created_at) VALUES ('00000000-0000-0000-0000-000000000052', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041', 'agent', now() AT TIME ZONE 'UTC'), ('00000000-0000-0000-0000-000000000053', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041', 'agent', now() AT TIME ZONE 'UTC'), ('00000000-0000-0000-0000-000000000054', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041', 'agent', now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatal(err)
 	}
 	release := releaseTestPublish(t, pool, store, 41, 141, "batch")
@@ -567,7 +566,7 @@ VALUES ('00000000-0000-0000-0000-000000000055', 'application', 'helper', '', '{"
 	release := releaseTestPublish(t, pool, store, 41, 141, "with-sub-agent")
 	// The publish linked the embedded copy onto the published row only.
 	if _, err := pool.Exec(t.Context(), `
-INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type) VALUES ('00000000-0000-0000-0000-000000000055', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000141', 'agent');`); err != nil {
+INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, created_at) VALUES ('00000000-0000-0000-0000-000000000055', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000141', 'agent', now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatal(err)
 	}
 	release = releaseTestPublish(t, pool, store, 141, 142, "with-sub-agent-2")

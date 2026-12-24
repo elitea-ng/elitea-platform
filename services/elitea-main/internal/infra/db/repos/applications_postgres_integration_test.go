@@ -1075,8 +1075,7 @@ func TestApplicationsRepoPostgres_BatchReplaceVersionRemapsToolsAndOptionallyDel
 		t.Fatalf("seed tool: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_type, tool_id)
-		VALUES ($1, 'application', $2)`, oldVersion.ID, toolID); err != nil {
+		INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_type, tool_id, created_at) VALUES ($1, 'application', $2, now() AT TIME ZONE 'UTC')`, oldVersion.ID, toolID); err != nil {
 		t.Fatalf("seed mapping: %v", err)
 	}
 
@@ -1176,8 +1175,7 @@ func TestApplicationsRepoPostgres_CreateVersionCopiesToolBindingsFromTheSameAppl
 	}
 	for _, version := range []applications.Version{app.Versions[0], other.Versions[0]} {
 		if _, err := pool.Exec(ctx, `
-			INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_type, tool_id, selected_tools)
-			VALUES ($1::integer, 'application', $2, '["a","b"]'::jsonb)`,
+			INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_type, tool_id, selected_tools, created_at) VALUES ($1::integer, 'application', $2, '["a","b"]'::jsonb, now() AT TIME ZONE 'UTC')`,
 			version.ID, toolID); err != nil {
 			t.Fatalf("seed mapping: %v", err)
 		}
@@ -1248,8 +1246,7 @@ func TestApplicationsRepoPostgres_CreateVersionCopiesToolsOntoTheProductionMappi
 		t.Fatalf("seed tool: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools)
-		VALUES ($1::integer, $2::integer, 'agent', $3, '["a"]'::jsonb)`,
+		INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, created_at) VALUES ($1::integer, $2::integer, 'agent', $3, '["a"]'::jsonb, now() AT TIME ZONE 'UTC')`,
 		app.Versions[0].ID, app.ID, toolID); err != nil {
 		t.Fatalf("seed mapping: %v", err)
 	}

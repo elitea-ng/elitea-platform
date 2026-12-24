@@ -41,7 +41,7 @@ func TestPostgresDiagnoseCurrentApplicationTurnNamesTheFailedCondition(t *testin
 		{name: "participant is not an agent", conversation: healthyConversation, actor: 11, target: 20, want: "is not an agent"},
 		{
 			name:         "agent of another project",
-			mutate:       tq(`UPDATE p_00000000000000000000000000000001.chat_participants SET entity_meta = '{"id":31,"project_id":"00000000-0000-0000-0000-000000000007"}'::jsonb WHERE id = 21`),
+			mutate:       tq(`UPDATE p_00000000000000000000000000000001.chat_participants SET entity_meta = '{"id":"00000000-0000-0000-0000-000000000031","project_id":"00000000-0000-0000-0000-000000000007"}'::jsonb WHERE id = 21`),
 			conversation: healthyConversation, actor: 11, target: 21, want: "belongs to another project",
 		},
 		{
@@ -74,7 +74,7 @@ func TestPostgresDiagnoseCurrentApplicationTurnNamesTheFailedCondition(t *testin
 		},
 		{
 			name:         "toolkit participant of another project",
-			mutate:       tq(`UPDATE p_00000000000000000000000000000001.chat_participants SET entity_meta = '{"id":51,"project_id":"00000000-0000-0000-0000-000000000007"}'::jsonb WHERE id = 24`),
+			mutate:       tq(`UPDATE p_00000000000000000000000000000001.chat_participants SET entity_meta = '{"id":"00000000-0000-0000-0000-000000000051","project_id":"00000000-0000-0000-0000-000000000007"}'::jsonb WHERE id = 24`),
 			conversation: toolkitConversation, actor: 11, target: 30, want: "is not a toolkit of this project",
 		},
 		{name: "nothing failing", conversation: healthyConversation, actor: 11, target: 21, want: "could not be matched"},
@@ -194,7 +194,7 @@ func TestPostgresDiagnoseAdhocAndRegenerationNonEnumeration(t *testing.T) {
 		}
 		if _, err := tx.Exec(t.Context(), tq(`
 			INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, uuid, conversation_id, author_participant_id, created_at)
-			VALUES (501, $1::uuid, 2, 20, now() AT TIME ZONE 'UTC')
+			VALUES (501, $1::uuid, '10000000-0000-4000-8000-000000000032', 20, now() AT TIME ZONE 'UTC')
 		`), questionID); err != nil {
 			t.Fatal(err)
 		}
@@ -255,7 +255,7 @@ func TestPostgresDiagnoseAdhocAndRegenerationNonEnumeration(t *testing.T) {
 		}
 		if _, err := tx.Exec(t.Context(), tq(`
 			INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
-			VALUES (2, 90, '{"model_project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb, now() AT TIME ZONE 'UTC')
+			VALUES ('10000000-0000-4000-8000-000000000032', 90, '{"model_project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb, now() AT TIME ZONE 'UTC')
 		`)); err != nil {
 			t.Fatal(err)
 		}
@@ -302,7 +302,7 @@ func TestPostgresDiagnoseAdhocAndRegenerationNonEnumeration(t *testing.T) {
 		// so a non-participant before the fix would have learned question_missing / participant_not_agent.
 		if _, err := tx.Exec(t.Context(), tq(`
 			INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, uuid, conversation_id, reply_to_id, author_participant_id, created_at)
-			VALUES (701, $1::uuid, 1, NULL, 21, now() AT TIME ZONE 'UTC')
+			VALUES (701, $1::uuid, '10000000-0000-4000-8000-000000000031', NULL, 21, now() AT TIME ZONE 'UTC')
 		`), responseID); err != nil {
 			t.Fatal(err)
 		}
@@ -322,7 +322,7 @@ func TestPostgresDiagnoseAdhocAndRegenerationNonEnumeration(t *testing.T) {
 		// Participant calling with question present + non-numeric rp.entity_meta->>'project_id' should yield foreign_project cleanly.
 		if _, err := tx.Exec(t.Context(), tq(`
 			INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, uuid, conversation_id, author_participant_id, created_at)
-			VALUES (700, $1::uuid, 1, 20, now() AT TIME ZONE 'UTC')
+			VALUES (700, $1::uuid, '10000000-0000-4000-8000-000000000031', 20, now() AT TIME ZONE 'UTC')
 		`), questionID); err != nil {
 			t.Fatal(err)
 		}
@@ -341,7 +341,7 @@ func TestPostgresDiagnoseAdhocAndRegenerationNonEnumeration(t *testing.T) {
 		if _, err := tx.Exec(t.Context(), tq(`UPDATE p_00000000000000000000000000000001.chat_message_group SET reply_to_id = 700 WHERE id = 701`)); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := tx.Exec(t.Context(), tq(`UPDATE p_00000000000000000000000000000001.chat_participants SET entity_meta = '{"id":31,"project_id":"not-a-number"}'::jsonb WHERE id = 21`)); err != nil {
+		if _, err := tx.Exec(t.Context(), tq(`UPDATE p_00000000000000000000000000000001.chat_participants SET entity_meta = '{"id":"00000000-0000-0000-0000-000000000031","project_id":"not-a-guid"}'::jsonb WHERE id = 21`)); err != nil {
 			t.Fatal(err)
 		}
 		foreignRefusal := diagnoseRegenerationNoRow(

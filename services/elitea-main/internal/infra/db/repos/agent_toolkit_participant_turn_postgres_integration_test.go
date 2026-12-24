@@ -82,8 +82,7 @@ func TestPostgresCurrentApplicationTurnDoesNotRepeatAToolkitTheAgentAttaches(t *
 	pool := newMigratedPostgresIntegrationPool(t)
 	seedCurrentAgentContinuationSchema(t, pool)
 	if _, err := pool.Exec(t.Context(), `
-INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (id, tool_id, entity_id, entity_version_id, entity_type, selected_tools)
-VALUES (91, 51, 31, 41, 'agent', '["list_products"]'::jsonb);`); err != nil {
+INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (id, tool_id, entity_id, entity_version_id, entity_type, selected_tools, created_at) VALUES (91, 51, 31, 41, 'agent', '["list_products"]'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatal(err)
 	}
 

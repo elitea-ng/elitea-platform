@@ -46,7 +46,7 @@ INSERT INTO elitea_runtime.agent_execution_jobs (
     client_stream_id, client_message_id, client_execution_generation, sio_event,
     application_id
 ) VALUES ($1, 1, 'agent.execute.application.v1', 'bundle-' || $1, 'request',
-          'stream-' || $1, 'message-' || $1, 'g1', 'chat_predict', $2)`, executionID, applicationID); err != nil {
+          'stream-' || $1, 'message-' || $1, 'g1', 'chat_predict', $2)`, executionID, objectids.ApplicationIDFromTestNumber(uint64(applicationID))); err != nil {
 		t.Fatalf("seed agent binding: %v", err)
 	}
 }

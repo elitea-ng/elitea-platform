@@ -42,7 +42,7 @@ VALUES ($2, $1, 'base', 'draft', 12, '{}'::jsonb, $3, '[]'::json, '', $4,
 		{tq(`INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, author_id, meta, created_at)
 VALUES ($1, 'application', $2, 'attached agent', '{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}'::jsonb, 12,
     '{}'::jsonb, now() AT TIME ZONE 'UTC')`), []any{toolID, alias}},
-		{tq(`INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type) VALUES ($1, $2, $3, 'agent')`), []any{toolID, id, versionID}},
+		{tq(`INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, created_at) VALUES ($1, $2, $3, 'agent', now() AT TIME ZONE 'UTC')`), []any{toolID, id, versionID}},
 	}
 	for _, statement := range statements {
 		if _, err := pool.Exec(t.Context(), statement.sql, statement.args...); err != nil {
@@ -57,7 +57,7 @@ func seedEdgeFixture(t *testing.T, pool *pgxpool.Pool) {
 	attachFixtureCallee(t, pool)
 	// 33 holds the callee's toolkit too: its set contains the callee's.
 	edgeCaller(t, pool, na(33), nv(43), tn(53), "openai", "", "specialist")
-	if _, err := pool.Exec(t.Context(), tq(`INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type) VALUES ('00000000-0000-0000-0000-000000000051', '00000000-0000-0000-0000-000000000033', '00000000-0000-0000-0000-000000000043', 'agent')`)); err != nil {
+	if _, err := pool.Exec(t.Context(), tq(`INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, created_at) VALUES ('00000000-0000-0000-0000-000000000051', '00000000-0000-0000-0000-000000000033', '00000000-0000-0000-0000-000000000043', 'agent', now() AT TIME ZONE 'UTC')`)); err != nil {
 		t.Fatal(err)
 	}
 	edgeCaller(t, pool, na(34), nv(44), tn(54), "pipeline", edgePipelineYAML, "spec")
