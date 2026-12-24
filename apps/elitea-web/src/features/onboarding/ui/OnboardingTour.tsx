@@ -149,7 +149,8 @@ const styles = {
     display: 'flex',
     justifyContent: 'space-between',
     alignItems: 'center',
-    py: 3, px: 4,
+    py: 3,
+    px: 4,
     borderBottom: (theme: { palette: NonNullable<unknown> }) =>
       `.0625rem solid ${(theme.palette as Record<string, Record<string, string>>).border?.lines ?? '#ccc'}`,
     backgroundColor: 'background.secondary',
