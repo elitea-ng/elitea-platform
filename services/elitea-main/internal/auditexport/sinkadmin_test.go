@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
 )
 
@@ -79,13 +80,13 @@ func TestOneTryKeepsTheName(t *testing.T) {
 // A filter change keeps every field it does not send (the console may send
 // one field of the filter).
 func TestFilterPatchKeepsTheAbsentFields(t *testing.T) {
-	before := StoredFilter{Sources: []string{"security_signals"}, MinSeverity: "high", Projects: []int64{7}, ContentLevel: "metadata"}
+	before := StoredFilter{Sources: []string{"security_signals"}, MinSeverity: "high", Projects: []objectids.ProjectID{objectids.V4FromTestNumber[objectids.ProjectID](7)}, ContentLevel: "metadata"}
 	got := FilterPatch{Categories: &[]string{"identity"}}.apply(before)
-	if got.MinSeverity != "high" || len(got.Projects) != 1 || got.Projects[0] != 7 || len(got.Sources) != 1 ||
+	if got.MinSeverity != "high" || len(got.Projects) != 1 || got.Projects[0] != objectids.V4FromTestNumber[objectids.ProjectID](7) || len(got.Sources) != 1 ||
 		got.ContentLevel != "metadata" || len(got.Categories) != 1 {
 		t.Fatalf("absent fields changed: %+v", got)
 	}
-	got = FilterPatch{Projects: &[]int64{}, MinSeverity: ptr("low")}.apply(before)
+	got = FilterPatch{Projects: &[]objectids.ProjectID{}, MinSeverity: ptr("low")}.apply(before)
 	if len(got.Projects) != 0 || got.MinSeverity != "low" || len(got.Sources) != 1 {
 		t.Fatalf("sent fields not applied: %+v", got)
 	}

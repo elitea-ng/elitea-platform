@@ -283,7 +283,7 @@ func TestIdentityModeChangeRefusesBadInput(t *testing.T) {
 		t.Fatalf("an unknown sink: %v", err)
 	}
 	// A project sink above its default ceiling is refused.
-	db.record = SinkRecord{ID: "p1", Name: "team_siem", Origin: SinkOriginProject, ProjectID: 9, Mode: IdentityPseudonymous}
+	db.record = SinkRecord{ID: "p1", Name: "team_siem", Origin: SinkOriginProject, ProjectID: sinkProject, Mode: IdentityPseudonymous}
 	if _, err := svc.SetIdentityMode(ctx, "p1", IdentityIdentified, IdentityActor{UserID: 7}, "needed"); !errors.Is(err, ErrAboveProjectCeiling) {
 		t.Fatalf("a project sink above its ceiling: %v", err)
 	}

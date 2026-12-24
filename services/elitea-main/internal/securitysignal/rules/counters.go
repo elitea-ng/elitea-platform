@@ -64,15 +64,6 @@ type counterStore interface {
 	countHistory(ctx context.Context, ruleID, group string, from, before time.Time) (int64, error)
 }
 
-// nullableProject is the project of a counter row: the platform (the zero id)
-// is NULL, as the switch stores it.
-func nullableProject(id objectids.ProjectID) *objectids.ProjectID {
-	if id.IsZero() {
-		return nil
-	}
-	return &id
-}
-
 // pgCounters is the counters in Postgres, in the ingest transaction.
 type pgCounters struct{ tx pgx.Tx }
 
@@ -81,7 +72,7 @@ func (p pgCounters) lock(ctx context.Context, ruleID, fireID string) error {
 }
 
 func (p pgCounters) record(ctx context.Context, m memberRow) error {
-	if _, err := p.tx.Exec(ctx, upsertCounterSQL, m.ruleID, m.group, m.member, nullableProject(m.projectID), m.at, m.eventID,
+	if _, err := p.tx.Exec(ctx, upsertCounterSQL, m.ruleID, m.group, m.member, m.projectID, m.at, m.eventID,
 		m.window.Microseconds(), m.server); err != nil {
 		return fmt.Errorf("security signal rule counter: %w", err)
 	}

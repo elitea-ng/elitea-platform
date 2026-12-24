@@ -19,12 +19,6 @@ func numberOfTestProject(id objectids.ProjectID) int64 {
 	return n
 }
 
-// testTenant is the tenant of an envelope event for a test project number; 0 is
+// testTenant is the tenant of an envelope event for a test project; the zero id is
 // the platform, which has no project.
-func testTenant(project int64) auditexport.Tenant {
-	if project == 0 {
-		return auditexport.Tenant{}
-	}
-	text := objectids.ProjectIDFromTestNumber(uint64(project)).String()
-	return auditexport.Tenant{ProjectGUID: &text}
-}
+func testTenant(project objectids.ProjectID) auditexport.Tenant { return auditexport.TenantOf(project) }

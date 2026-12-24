@@ -134,7 +134,7 @@ VALUES ($1, '0', 2, 'link_mismatch', 'test-break') ON CONFLICT DO NOTHING`, Stre
 	// Never filtered: a filter that admits nothing of this stream (another
 	// source, another project) still admits every checkpoint, chain status
 	// included, while it refuses the stream's own events.
-	narrow := Filter{Sources: []Source{SourceSecuritySignal}, Projects: []int64{999}}
+	narrow := Filter{Sources: []Source{SourceSecuritySignal}, Projects: []objectids.ProjectID{objectids.V4FromTestNumber[objectids.ProjectID](999)}}
 	for _, e := range a.all() {
 		if admitted := narrow.Admits(e); admitted != (e.EventType == EventTypeCheckpoint) {
 			t.Fatalf("filter admits %s %s: %v", e.EventType, e.Ref(), admitted)
