@@ -141,7 +141,7 @@ type SkillsReader interface {
 
 // SkillVersionReader reads one version within its owning project and skill.
 type SkillVersionReader interface {
-	GetVersion(ctx context.Context, projectID string, skillID objectids.SkillID, versionID objectids.SkillVersionID) (v2skills.Skill, error)
+	GetVersion(ctx context.Context, projectID, skillID, versionID string) (v2skills.Skill, error)
 }
 
 // WithSkillVersions enables skill edit drafts.
@@ -325,7 +325,7 @@ func (h *Handler) GenerateSkillDraft(w http.ResponseWriter, r *http.Request) {
 		if !h.authorizeSkillEdit(w, r) {
 			return
 		}
-		current, err := h.skillVersions.GetVersion(r.Context(), chi.URLParam(r, "projectID"), skillID, versionID)
+		current, err := h.skillVersions.GetVersion(r.Context(), chi.URLParam(r, "projectID"), skillID.String(), versionID.String())
 		if err != nil {
 			var failure *apierr.APIError
 			if errors.As(err, &failure) && failure.Status == http.StatusNotFound {
