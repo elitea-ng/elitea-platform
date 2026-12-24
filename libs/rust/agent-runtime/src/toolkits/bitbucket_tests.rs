@@ -1526,18 +1526,18 @@ async fn list_repositories_reads_the_project_page_by_page_on_both_hostings() {
 
 #[tokio::test]
 async fn list_repositories_refuses_a_project_that_is_not_one_and_a_toolkit_with_none() {
-    let (client, transport) = client(server_config(), Vec::new());
-    let api: Arc<dyn BitbucketApi> = Arc::new(client);
+    let (bitbucket, transport) = client(server_config(), Vec::new());
+    let api: Arc<dyn BitbucketApi> = Arc::new(bitbucket);
     assert!(api.list_repositories(Some("a/b")).await.is_err());
     assert!(transport.requests.lock().expect("requests").is_empty());
     let mut bare = settings("https://bitbucket.example.test/ctx/", &Value::Null);
     bare.remove("project");
     bare.remove("repository");
-    let (client, transport) = client(
+    let (bitbucket, transport) = client(
         BitbucketToolkitConfig::parse(&bare).expect("no default project"),
         Vec::new(),
     );
-    let api: Arc<dyn BitbucketApi> = Arc::new(client);
+    let api: Arc<dyn BitbucketApi> = Arc::new(bitbucket);
     assert!(api.list_repositories(None).await.is_err());
     assert!(transport.requests.lock().expect("requests").is_empty());
 }

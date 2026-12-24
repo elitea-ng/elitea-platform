@@ -8,7 +8,7 @@ use serde_json::{Map, Value, json};
 
 use super::{
     SETTING_KEY, TARGET_NOT_ALLOWED, TARGET_REQUIRED, TargetScope, allows, covers, default_target,
-    guard_toolset, list_tool_name, parse_list,
+    guard_toolset, list_tool_name, parse_list, required_error,
 };
 
 fn object(value: &Value) -> Map<String, Value> {
@@ -954,13 +954,10 @@ fn an_azure_devops_project_call_is_judged_by_its_project() {
         .resolve("get_comments", &object(&json!({"project": "Nowhere"})))
         .expect_err("outside the list");
     assert_eq!(refusal.code(), TARGET_NOT_ALLOWED);
-    let none = super::target_scope::required_error("ado_boards");
+    let none = required_error("ado_boards");
     assert_eq!(none.code, TARGET_REQUIRED);
     assert!(none.message.contains("pass project"), "{}", none.message);
-    assert_eq!(
-        super::target_scope::required_error("qtest").code,
-        TARGET_REQUIRED
-    );
+    assert_eq!(required_error("qtest").code, TARGET_REQUIRED);
 }
 
 #[test]

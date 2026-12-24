@@ -11,7 +11,7 @@ use serde_json::{Map, Value, json};
 use super::ado_test_support::{
     FixtureTransport, client, collection, context, ok, policy, settings, status, tool,
 };
-use super::families::ado::client::AdoClient;
+use super::families::ado::client::{AdoClient, AdoTransport};
 use super::families::ado::toolset::AdoToolKind;
 use super::families::ado_boards::client::AdoBoardsClient;
 use super::families::ado_boards::tools::{AdoBoardsToolKind, build_with_client as boards_toolset};
@@ -81,12 +81,13 @@ fn build(tool_type: &'static str, extra: &Value, transport: &Arc<FixtureTranspor
             let (connection, repository) = AdoReposToolkitConfig::parse(&settings(extra))
                 .expect("repos configuration")
                 .into_parts();
+            let shared: Arc<dyn AdoTransport> = transport.clone();
             let toolset = repos_toolset(
                 "repos",
                 &[],
                 &policy(&[]),
                 Arc::new(AdoReposClient::with_client(
-                    AdoClient::with_transport(connection, Arc::clone(transport)),
+                    AdoClient::with_transport(connection, shared),
                     repository,
                 )),
             )
