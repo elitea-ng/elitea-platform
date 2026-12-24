@@ -19,7 +19,7 @@ func TestPlatformModelDefaultRowsPostgres(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.configuration (
+INSERT INTO p_00000000000000000000000000000001.configuration (
     id, uuid, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source
 , created_at) VALUES

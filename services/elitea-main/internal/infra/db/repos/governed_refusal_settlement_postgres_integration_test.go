@@ -86,7 +86,7 @@ WHERE execution_id = $1 AND generation = 1`, executionID).Scan(&desiredState); e
 	var streaming bool
 	var rawMeta []byte
 	if err := pool.QueryRow(t.Context(), `
-SELECT is_streaming, meta FROM p_1.chat_message_group WHERE uuid = $1`, responseMessageID).Scan(&streaming, &rawMeta); err != nil {
+SELECT is_streaming, meta FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1`, responseMessageID).Scan(&streaming, &rawMeta); err != nil {
 		t.Fatalf("the refused turn's answer is gone: %v", err)
 	}
 	var meta map[string]any
@@ -105,7 +105,7 @@ SELECT is_streaming, meta FROM p_1.chat_message_group WHERE uuid = $1`, response
 	}
 	var questions int
 	if err := pool.QueryRow(t.Context(), `
-SELECT count(*) FROM p_1.chat_message_group WHERE uuid = $1`, mustCurrentPGUUID(t, questionID)).Scan(&questions); err != nil {
+SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1`, mustCurrentPGUUID(t, questionID)).Scan(&questions); err != nil {
 		t.Fatal(err)
 	}
 	if questions != 1 {

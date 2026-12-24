@@ -117,7 +117,7 @@ func (f *fakeOrchTx) QueryRow(_ context.Context, sql string, _ ...any) sqlRow {
 			// frozenSkillVersionFilter's probe: skill_versions has a status.
 			*dest[0].(*bool) = true
 			return nil
-		case strings.Contains(sql, "FROM p_7.application_versions"):
+		case strings.Contains(sql, "FROM p_00000000000000000000000000000007.application_versions"):
 			// NewCompositionSource version query -> single simple agent with no children
 			return pgx.ErrNoRows
 		default:
@@ -478,7 +478,7 @@ func TestOrchestratorCapabilitiesSkillArgsAndTrustGuard(t *testing.T) {
 
 	// 5. describeSkillCapability skips skill_trust query when to_regclass reports absent.
 	txDescNoTrust := &captureSkillQueryTx{hasTrust: false}
-	descOut, err := describeSkillCapability(ctx, txDescNoTrust, "p_7", agentexecutionapp.DescribeCapabilityRequest{
+	descOut, err := describeSkillCapability(ctx, txDescNoTrust, "p_00000000000000000000000000000007", agentexecutionapp.DescribeCapabilityRequest{
 		ProjectID: pn(7), ActorUserID: 11, Kind: "skill", ID: on(55),
 	}, foldervisibility.Access{ActorID: 11})
 	if err != nil {

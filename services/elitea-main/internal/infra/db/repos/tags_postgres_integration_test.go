@@ -63,7 +63,7 @@ func TestTagsRepoPostgres_CreateStoresARowWithARealID(t *testing.T) {
 
 	var name, data string
 	if err := pool.QueryRow(ctx,
-		tq(`SELECT name, COALESCE(data::text, 'null') FROM p_1.tags WHERE id = $1`), stored.ID,
+		tq(`SELECT name, COALESCE(data::text, 'null') FROM p_00000000000000000000000000000001.tags WHERE id = $1`), stored.ID,
 	).Scan(&name, &data); err != nil {
 		t.Fatalf("the id the create answered addresses no row: %v", err)
 	}
@@ -105,7 +105,7 @@ func TestTagsRepoPostgres_CreateIsIdempotentOnTheName(t *testing.T) {
 
 	var count int
 	if err := pool.QueryRow(ctx,
-		tq(`SELECT COUNT(*) FROM p_1.tags WHERE name = $1`), "autotest_tag_twice").Scan(&count); err != nil {
+		tq(`SELECT COUNT(*) FROM p_00000000000000000000000000000001.tags WHERE name = $1`), "autotest_tag_twice").Scan(&count); err != nil {
 		t.Fatalf("count: %v", err)
 	}
 	if count != 1 {
@@ -127,7 +127,7 @@ func TestTagsRepoPostgres_DeleteRemovesTheRowAndItsVersionLinks(t *testing.T) {
 		t.Fatalf("create: %v", err)
 	}
 	if _, err := pool.Exec(ctx,
-		tq(`INSERT INTO p_1.application_version_tag_association (version_id, tag_id) VALUES ($1, $2)`),
+		tq(`INSERT INTO p_00000000000000000000000000000001.application_version_tag_association (version_id, tag_id) VALUES ($1, $2)`),
 		app.Versions[0].ID, stored.ID); err != nil {
 		t.Fatalf("associate: %v", err)
 	}
@@ -138,14 +138,14 @@ func TestTagsRepoPostgres_DeleteRemovesTheRowAndItsVersionLinks(t *testing.T) {
 
 	var rows, links int
 	if err := pool.QueryRow(ctx,
-		tq(`SELECT COUNT(*) FROM p_1.tags WHERE id = $1`), stored.ID).Scan(&rows); err != nil {
+		tq(`SELECT COUNT(*) FROM p_00000000000000000000000000000001.tags WHERE id = $1`), stored.ID).Scan(&rows); err != nil {
 		t.Fatalf("count rows: %v", err)
 	}
 	if rows != 0 {
 		t.Error("the delete answered success and the tag row is still there")
 	}
 	if err := pool.QueryRow(ctx,
-		tq(`SELECT COUNT(*) FROM p_1.application_version_tag_association WHERE tag_id = $1`),
+		tq(`SELECT COUNT(*) FROM p_00000000000000000000000000000001.application_version_tag_association WHERE tag_id = $1`),
 		stored.ID).Scan(&links); err != nil {
 		t.Fatalf("count links: %v", err)
 	}
@@ -180,7 +180,7 @@ func TestTagsRepoPostgres_EntityCoverageNarrowsTheList(t *testing.T) {
 			t.Fatalf("create tag %q: %v", name, err)
 		}
 		if _, err := pool.Exec(ctx,
-			tq(`INSERT INTO p_1.application_version_tag_association (version_id, tag_id) VALUES ($1, $2)`),
+			tq(`INSERT INTO p_00000000000000000000000000000001.application_version_tag_association (version_id, tag_id) VALUES ($1, $2)`),
 			versionID, stored.ID); err != nil {
 			t.Fatalf("associate %q: %v", name, err)
 		}

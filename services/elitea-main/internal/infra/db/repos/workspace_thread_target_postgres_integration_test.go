@@ -65,7 +65,7 @@ func TestPostgresThreadTargetReadsTheHandedOffThread(t *testing.T) {
 	}
 	// An answer of the thread that still streams: not idle.
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.chat_message_group (uuid, conversation_id, author_participant_id, is_streaming, meta, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, conversation_id, author_participant_id, is_streaming, meta, created_at)
 VALUES (gen_random_uuid(), $1, $2, TRUE, '{}'::jsonb, now() AT TIME ZONE 'UTC')`,
 		f.thread.conversationID, f.model); err != nil {
 		t.Fatal(err)
@@ -157,7 +157,7 @@ WHERE execution_id = $1`, admitted); err != nil {
 	}
 
 	// CLOUD_RUNNING: the fence names the running turn.
-	if _, err := pool.Exec(ctx, `UPDATE p_1.chat_message_group SET is_streaming = FALSE WHERE conversation_id = $1`,
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE conversation_id = $1`,
 		f.thread.conversationID); err != nil {
 		t.Fatal(err)
 	}
@@ -305,7 +305,7 @@ WHERE j.execution_id = $1`, outcome.ExecutionID, conversation).Scan(&action); er
 	}
 
 	// The next started turn replaces it.
-	if _, err := pool.Exec(ctx, `UPDATE p_1.chat_message_group SET is_streaming = FALSE WHERE conversation_id = $1`,
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE conversation_id = $1`,
 		f.thread.conversationID); err != nil {
 		t.Fatal(err)
 	}

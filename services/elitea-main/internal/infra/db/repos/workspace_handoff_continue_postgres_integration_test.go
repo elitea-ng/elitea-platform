@@ -45,8 +45,8 @@ func newHandoffContinueFixture(t *testing.T, pool *pgxpool.Pool, owner int64) ha
 	thread := seedLocalWorkThread(t, pool, owner, "local_work")
 	var model int64
 	if err := pool.QueryRow(ctx, `
-SELECT p.id FROM p_1.chat_participants p
-JOIN p_1.chat_participant_mapping m ON m.participant_id = p.id
+SELECT p.id FROM p_00000000000000000000000000000001.chat_participants p
+JOIN p_00000000000000000000000000000001.chat_participant_mapping m ON m.participant_id = p.id
 WHERE m.conversation_id = $1 AND p.entity_name = 'dummy'`, thread.conversationID).Scan(&model); err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func (f handoffContinueFixture) fenceOpen(t *testing.T, handoffID string, epoch 
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, `SET LOCAL search_path TO p_1, public`); err != nil {
+	if _, err := tx.Exec(ctx, `SET LOCAL search_path TO p_00000000000000000000000000000001, public`); err != nil {
 		t.Fatal(err)
 	}
 	open, err := pgxExecutor{queryer: tx}.HandingOffFence(ctx, objectids.ProjectIDFromTestNumber(1), conversation, handoffID, epoch)
@@ -136,8 +136,8 @@ func seedHandoffContinueSchema(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	seedCurrentAgentContinuationSchema(t, pool)
 	if _, err := pool.Exec(context.Background(), `
-SELECT setval(pg_get_serial_sequence('p_1.chat_conversations', 'id'), 1000);
-SELECT setval(pg_get_serial_sequence('p_1.chat_participants', 'id'), 1000)`); err != nil {
+SELECT setval(pg_get_serial_sequence('p_00000000000000000000000000000001.chat_conversations', 'id'), 1000);
+SELECT setval(pg_get_serial_sequence('p_00000000000000000000000000000001.chat_participants', 'id'), 1000)`); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -151,12 +151,12 @@ func (f handoffContinueFixture) read(t *testing.T) workspacehandoff.Handoff {
 	return view.Handoff
 }
 
-func countTurnRows(t *testing.T, pool *pgxpool.Pool, conversationID int64) (groups, jobs int) {
+func countTurnRows(t *testing.T, pool *pgxpool.Pool, conversationID objectids.ConversationID) (groups, jobs int) {
 	t.Helper()
 	if err := pool.QueryRow(context.Background(), `
-SELECT (SELECT count(*) FROM p_1.chat_message_group WHERE conversation_id = $1 AND meta ->> 'workspace_event' IS NULL),
+SELECT (SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = $1 AND meta ->> 'workspace_event' IS NULL),
        (SELECT count(*) FROM elitea_runtime.agent_execution_jobs a
-        JOIN p_1.chat_conversations c ON c.uuid::text = a.client_stream_id WHERE c.id = $1)`,
+        JOIN p_00000000000000000000000000000001.chat_conversations c ON c.uuid::text = a.client_stream_id WHERE c.id = $1)`,
 		conversationID).Scan(&groups, &jobs); err != nil {
 		t.Fatal(err)
 	}
@@ -204,10 +204,10 @@ func TestPostgresHandoffContinueCommitsTheSendAndTheTurnTogether(t *testing.T) {
 	var eventFirst bool
 	var executedBy, epoch string
 	if err := pool.QueryRow(ctx, `
-SELECT (SELECT max(created_at) FROM p_1.chat_message_group WHERE conversation_id = $1 AND meta ->> 'workspace_event' = 'handoff.complete')
-     < (SELECT created_at FROM p_1.chat_message_group WHERE uuid = $2::uuid),
-       (SELECT meta ->> 'executed_by' FROM p_1.chat_message_group WHERE uuid = $3::uuid),
-       (SELECT meta ->> 'workspace_epoch' FROM p_1.chat_message_group WHERE uuid = $3::uuid)`,
+SELECT (SELECT max(created_at) FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = $1 AND meta ->> 'workspace_event' = 'handoff.complete')
+     < (SELECT created_at FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $2::uuid),
+       (SELECT meta ->> 'executed_by' FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $3::uuid),
+       (SELECT meta ->> 'workspace_epoch' FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $3::uuid)`,
 		f.thread.conversationID, question, response).Scan(&eventFirst, &executedBy, &epoch); err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +218,7 @@ SELECT (SELECT max(created_at) FROM p_1.chat_message_group WHERE conversation_id
 	// completed.
 	var admittedAfter bool
 	if err := pool.QueryRow(ctx, `
-SELECT j.admitted_at >= date_trunc('milliseconds', (SELECT g.created_at AT TIME ZONE 'UTC' FROM p_1.chat_message_group g
+SELECT j.admitted_at >= date_trunc('milliseconds', (SELECT g.created_at AT TIME ZONE 'UTC' FROM p_00000000000000000000000000000001.chat_message_group g
        WHERE g.conversation_id = $2 AND g.meta ->> 'workspace_event' = 'handoff.complete'))
 FROM elitea_runtime.execution_jobs j WHERE j.execution_id = $1`, outcome.ExecutionID, f.thread.conversationID).Scan(&admittedAfter); err != nil {
 		t.Fatal(err)
@@ -261,14 +261,14 @@ UPDATE elitea_runtime.execution_jobs SET state = 'SUCCEEDED', settled_at = $2 WH
 		t.Fatalf("last cloud run = %+v, %v", run, err)
 	}
 	// FU-284: an answer parked on fan-out cards is waiting, not completed.
-	if _, err := pool.Exec(ctx, `UPDATE p_1.chat_message_group SET meta = meta || '{"fanout_parked_v1": {"open": 1}}' WHERE uuid = $1::uuid`,
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_message_group SET meta = meta || '{"fanout_parked_v1": {"open": 1}}' WHERE uuid = $1::uuid`,
 		response); err != nil {
 		t.Fatal(err)
 	}
 	if run, err := repo.LastCloudRun(ctx, got); err != nil || run == nil || run.Outcome != workspacehandoff.CloudRunWaiting {
 		t.Fatalf("last cloud run of a parked answer = %+v, %v", run, err)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE p_1.chat_message_group SET meta = (meta - 'fanout_parked_v1') || '{"is_error": true}' WHERE uuid = $1::uuid`,
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_message_group SET meta = (meta - 'fanout_parked_v1') || '{"is_error": true}' WHERE uuid = $1::uuid`,
 		response); err != nil {
 		t.Fatal(err)
 	}
@@ -276,7 +276,7 @@ UPDATE elitea_runtime.execution_jobs SET state = 'SUCCEEDED', settled_at = $2 WH
 		t.Fatalf("last cloud run of an error answer = %+v, %v", run, err)
 	}
 	// A new message stopped the run: cancelled, not failed.
-	if _, err := pool.Exec(ctx, `UPDATE p_1.chat_message_group SET meta = meta || '{"error_code": "CANCELLED"}' WHERE uuid = $1::uuid`,
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_message_group SET meta = meta || '{"error_code": "CANCELLED"}' WHERE uuid = $1::uuid`,
 		response); err != nil {
 		t.Fatal(err)
 	}

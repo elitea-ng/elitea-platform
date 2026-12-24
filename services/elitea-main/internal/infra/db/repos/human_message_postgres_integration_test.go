@@ -20,12 +20,12 @@ func TestHumanMessageRepoStoresAPeopleOnlyMessageOnceAndWithNoTurn(t *testing.T)
 	repo := NewHumanMessageRepo(pool)
 	ctx := context.Background()
 
-	var conversationID int
+	var conversationID objectids.ConversationID
 	var conversationUUID string
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.chat_conversations (uuid, name, author_id, source, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
 VALUES (gen_random_uuid(), 'people', 42, 'agent', now() AT TIME ZONE 'UTC')
-RETURNING id, uuid::text`).Scan(&conversationID, &conversationUUID); err != nil {
+RETURNING id, id::text`).Scan(&conversationID, &conversationUUID); err != nil {
 		t.Fatal(err)
 	}
 	var sender int
@@ -113,9 +113,9 @@ func TestHumanMessageRepoIdempotencyConflicts(t *testing.T) {
 		var id int
 		var uuid string
 		if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.chat_conversations (uuid, name, author_id, source, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
 VALUES (gen_random_uuid(), $1, 42, 'agent', now() AT TIME ZONE 'UTC')
-RETURNING id, uuid::text`, name).Scan(&id, &uuid); err != nil {
+RETURNING id, id::text`, name).Scan(&id, &uuid); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := pool.Exec(ctx, `

@@ -30,13 +30,13 @@ func cn(n uint64) objectids.ConversationID { return objectids.ConversationIDFrom
 func on(n uint64) objectids.ObjectID { return objectids.ObjectIDFromTestNumber(n) }
 
 // tq writes the tenant schema of project 1 (the schema the shared PostgreSQL
-// template migrates) into a statement that spells it `p_1.`.
+// template migrates) into a statement that spells it `p_00000000000000000000000000000001.`.
 func tq(statement string) string {
 	quoted, err := tenantschema.Quote(pn(1).String())
 	if err != nil {
 		panic(err)
 	}
-	return strings.ReplaceAll(statement, "p_1.", quoted+".")
+	return strings.ReplaceAll(statement, "p_00000000000000000000000000000001.", quoted+".")
 }
 
 // toolkitKey is the key a grant set gives a toolkit: "toolkit:<GUID>".

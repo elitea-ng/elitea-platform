@@ -36,11 +36,11 @@ func TestPostgresWorkspaceExecutorSurface(t *testing.T) {
 	const response = "4d5a8c0e-3f4b-4a2b-9c1d-0e2f3a4b5c6d"
 	var dummy int64
 	if err := pool.QueryRow(ctx, `
-SELECT p.id FROM p_1.chat_participants p JOIN p_1.chat_participant_mapping m ON m.participant_id = p.id
+SELECT p.id FROM p_00000000000000000000000000000001.chat_participants p JOIN p_00000000000000000000000000000001.chat_participant_mapping m ON m.participant_id = p.id
 WHERE m.conversation_id = $1 AND p.entity_name = 'dummy'`, fixture.conversationID).Scan(&dummy); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, meta, created_at)
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, meta, created_at)
 VALUES ($1::uuid, $2, $3, '{"is_streaming_marker": true}'::jsonb, now() AT TIME ZONE 'UTC')`, response, dummy, fixture.conversationID); err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ VALUES ($1::uuid, $2, $3, '{"is_streaming_marker": true}'::jsonb, now() AT TIME 
 	meta := func() map[string]any {
 		t.Helper()
 		var raw map[string]any
-		if err := pool.QueryRow(ctx, `SELECT meta FROM p_1.chat_message_group WHERE uuid = $1::uuid`, response).Scan(&raw); err != nil {
+		if err := pool.QueryRow(ctx, `SELECT meta FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, response).Scan(&raw); err != nil {
 			t.Fatal(err)
 		}
 		return raw

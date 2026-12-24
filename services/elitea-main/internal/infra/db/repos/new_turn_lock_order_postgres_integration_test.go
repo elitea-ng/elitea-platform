@@ -38,20 +38,20 @@ func newTurnFixture(t *testing.T) *turnFixture {
 	t.Helper()
 	h := newTerminalHarness(t)
 	createCurrentAgentContinuationTables(t, h.pool)
-	h.exec(`INSERT INTO p_1.applications (id, name, owner_id) VALUES (1, 'Agent', 7)`)
-	h.exec(`INSERT INTO p_1.application_versions (id, application_id, name, status, author_id, uuid, llm_settings, agent_type, created_at)
+	h.exec(`INSERT INTO p_00000000000000000000000000000001.applications (id, name, owner_id) VALUES (1, 'Agent', 7)`)
+	h.exec(`INSERT INTO p_00000000000000000000000000000001.application_versions (id, application_id, name, status, author_id, uuid, llm_settings, agent_type, created_at)
 VALUES (41, 1, 'base', 'draft', 7, gen_random_uuid(), '{"model_name":"test"}'::jsonb, 'agent', now() AT TIME ZONE 'UTC')`)
 	f := &turnFixture{terminalHarness: h, key: h.raise(h.response, "fanout-interrupt-card-v1.json")}
-	f.scan(&f.application, `UPDATE p_1.chat_participants SET entity_meta = '{"id":1,"project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb,
+	f.scan(&f.application, `UPDATE p_00000000000000000000000000000001.chat_participants SET entity_meta = '{"id":1,"project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb,
 meta = '{"name":"Agent"}'::json WHERE entity_name = 'application' RETURNING id`)
-	h.exec(`UPDATE p_1.chat_participant_mapping SET entity_settings = '{"version_id":"00000000-0000-0000-0000-000000000041","variables":[]}'::jsonb
+	h.exec(`UPDATE p_00000000000000000000000000000001.chat_participant_mapping SET entity_settings = '{"version_id":"00000000-0000-0000-0000-000000000041","variables":[]}'::jsonb
 WHERE participant_id = $1`, f.application)
-	f.scan(&f.model, `INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta, meta)
+	f.scan(&f.model, `INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), 'dummy', '{}'::jsonb, '{}'::json) RETURNING id`)
-	h.exec(`INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, created_at)
+	h.exec(`INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
 VALUES ($1, $2, now() AT TIME ZONE 'UTC')`, h.conversationID, f.model)
-	f.scan(&f.question, `SELECT question.uuid::text FROM p_1.chat_message_group answer
-JOIN p_1.chat_message_group question ON question.id = answer.reply_to_id WHERE answer.uuid = $1::uuid`, h.response)
+	f.scan(&f.question, `SELECT question.uuid::text FROM p_00000000000000000000000000000001.chat_message_group answer
+JOIN p_00000000000000000000000000000001.chat_message_group question ON question.id = answer.reply_to_id WHERE answer.uuid = $1::uuid`, h.response)
 	return f
 }
 
@@ -66,7 +66,7 @@ func (f *turnFixture) scan(into any, query string, args ...any) {
 // takes a new question only when its last answer does not stream.
 func (f *turnFixture) answeredLater() {
 	f.t.Helper()
-	f.exec(`UPDATE p_1.chat_message_group SET is_streaming = FALSE WHERE uuid = $1::uuid`, f.newResponse())
+	f.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE uuid = $1::uuid`, f.newResponse())
 }
 
 func (f *turnFixture) uuid() (id string) {
@@ -148,7 +148,7 @@ func (f *turnFixture) continueCutAnswer() error {
 func (f *turnFixture) turnsInOrder(last turn) {
 	f.t.Helper()
 	rows, err := f.pool.Query(f.t.Context(), `SELECT message.uuid::text, COALESCE(question.uuid::text, '')
-FROM p_1.chat_message_group message LEFT JOIN p_1.chat_message_group question ON question.id = message.reply_to_id
+FROM p_00000000000000000000000000000001.chat_message_group message LEFT JOIN p_00000000000000000000000000000001.chat_message_group question ON question.id = message.reply_to_id
 WHERE message.conversation_id = $1 ORDER BY message.created_at, message.id`, f.conversationID)
 	if err != nil {
 		f.t.Fatal(err)
@@ -187,7 +187,7 @@ func TestANewTurnAfterAnOverlappingFinalFrameIsAdmitted(t *testing.T) {
 				f.answeredLater()
 				ids := f.newTurnIDs()
 				project, settlement := frame.prepare(f.terminalHarness, f.key)
-				f.overlap("p_1.chat_message_group", project, func() error { _, err := ask(f, ids); return err })
+				f.overlap("p_00000000000000000000000000000001.chat_message_group", project, func() error { _, err := ask(f, ids); return err })
 				f.inbox(1)
 				f.settle(settlement, frame.settlement)
 				f.turnsInOrder(ids)
@@ -276,7 +276,7 @@ func TestATurnOnAnAnswerThatADeleteRemovesIsRefused(t *testing.T) {
 	}{
 		"regenerate": {func(f *turnFixture) { f.parkClaimed(f.response) }, (*turnFixture).regenerate},
 		"continue": {func(f *turnFixture) {
-			f.exec(`UPDATE p_1.chat_message_group SET is_streaming = FALSE, meta = meta ||
+			f.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE, meta = meta ||
 '{"output_limit_reached":true,"output_limit_sequence":3,"thread_id":"thread-1"}'::jsonb WHERE uuid = $1::uuid`, f.response)
 		}, (*turnFixture).continueCutAnswer},
 		"wake": {func(f *turnFixture) {
@@ -328,7 +328,7 @@ func TestATurnOnAnAnswerThatADeleteRemovesIsRefused(t *testing.T) {
 func TestARegenerateAndAnApprovalTimeoutThatOverlapBothFinish(t *testing.T) {
 	f := newTurnFixture(t)
 	key, expire := f.expiredApproval()
-	f.exec(`UPDATE p_1.chat_message_group SET is_streaming = FALSE WHERE uuid = $1::uuid`, f.response)
+	f.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE uuid = $1::uuid`, f.response)
 	timeoutErr, regenerateErr := f.overlapResults("elitea_runtime.unattended_approval_actions", expire, f.regenerate)
 	if timeoutErr != nil || regenerateErr != nil {
 		t.Fatalf("timeout = %v, regenerate = %v", timeoutErr, regenerateErr)
@@ -349,17 +349,17 @@ func TestTwoNewTurnsInOneConversationAreAdmittedOneAtATime(t *testing.T) {
 				closeOpen(t, f.interruptHarness, f.response, domain.StateCancelled, domain.Closer{ActorUserID: interruptOwner})
 			}
 			first, second := f.newTurnIDs(), f.newTurnIDs()
-			firstErr, secondErr := f.overlapResults("p_1.chat_conversations",
+			firstErr, secondErr := f.overlapResults("p_00000000000000000000000000000001.chat_conversations",
 				func() error { _, err := f.askAgent(first); return err },
 				func() error { _, err := f.askModel(second); return err })
 			if firstErr != nil || !errors.Is(secondErr, agentexecutionapp.ErrUnsupportedCurrentAgentStart) {
 				t.Fatalf("first = %v, second = %v", firstErr, secondErr)
 			}
 			f.turnsInOrder(first)
-			assertPostgresCount(t, t.Context(), f.pool, 0, `SELECT count(*) FROM p_1.chat_message_group WHERE uuid IN ($1::uuid, $2::uuid)`,
+			assertPostgresCount(t, t.Context(), f.pool, 0, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid IN ($1::uuid, $2::uuid)`,
 				second.question, second.response)
 			// The refused person sends again when the first answer is done.
-			f.exec(`UPDATE p_1.chat_message_group SET is_streaming = FALSE WHERE uuid = $1::uuid`, first.response)
+			f.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE uuid = $1::uuid`, first.response)
 			if _, err := f.askModel(second); err != nil {
 				t.Fatal(err)
 			}
@@ -377,7 +377,7 @@ func TestAQuestionSentTwiceAtOnceIsOneTurn(t *testing.T) {
 	send := func(i int) func() error {
 		return func() (err error) { outcomes[i], err = f.askAgent(ids); return err }
 	}
-	f.overlap("p_1.chat_conversations", send(0), send(1))
+	f.overlap("p_00000000000000000000000000000001.chat_conversations", send(0), send(1))
 	if !outcomes[0].Created || outcomes[1].Created || outcomes[0].ExecutionID != outcomes[1].ExecutionID {
 		t.Fatalf("outcomes = %+v", outcomes)
 	}
@@ -403,7 +403,7 @@ func TestANewTurnDoesNotWaitForACardRaisedAfterItsLocks(t *testing.T) {
 			return err
 		}
 		defer func() { _ = holder.Rollback(context.Background()) }()
-		if _, err := holder.Exec(t.Context(), `SELECT 1 FROM p_1.chat_message_group WHERE uuid = $1::uuid FOR UPDATE`, f.response); err != nil {
+		if _, err := holder.Exec(t.Context(), `SELECT 1 FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid FOR UPDATE`, f.response); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(t.Context(), `SELECT 1 FROM chat_conversations WHERE uuid = $1::uuid FOR UPDATE`, f.conversation); err != nil {
@@ -422,7 +422,7 @@ func TestANewTurnDoesNotWaitForACardRaisedAfterItsLocks(t *testing.T) {
 		t.Fatalf("late card = %s", state)
 	}
 	// The next turn closes it.
-	f.exec(`UPDATE p_1.chat_message_group SET is_streaming = FALSE WHERE uuid = $1::uuid`, next)
+	f.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE uuid = $1::uuid`, next)
 	if _, err := f.askAgent(f.newTurnIDs()); err != nil {
 		t.Fatal(err)
 	}
@@ -439,7 +439,7 @@ func TestAHandoffTurnAndAnApprovalTimeoutThatOverlapBothFinish(t *testing.T) {
 	f.answeredLater()
 	harness := newHandoffHarness(t, f.pool)
 	thread := workspacehandoff.Thread{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: f.conversation}
-	f.exec(`UPDATE p_1.chat_conversations SET source = 'local_work' WHERE id = $1`, f.conversationID)
+	f.exec(`UPDATE p_00000000000000000000000000000001.chat_conversations SET source = 'local_work' WHERE id = $1`, f.conversationID)
 	began, err := harness.service.Begin(t.Context(), beginRequest(thread, interruptOwner))
 	if err != nil {
 		t.Fatal(err)
@@ -467,10 +467,10 @@ func TestARegenerateAfterAnOverlappingFinalFrameIsAdmitted(t *testing.T) {
 		t.Run(frame.name, func(t *testing.T) {
 			f := newTurnFixture(t)
 			project, settlement := frame.prepare(f.terminalHarness, f.key)
-			f.overlap("p_1.chat_message_group", project, f.regenerate)
+			f.overlap("p_00000000000000000000000000000001.chat_message_group", project, f.regenerate)
 			f.inbox(1)
 			f.settle(settlement, frame.settlement)
-			assertPostgresCount(t, t.Context(), f.pool, 1, `SELECT count(*) FROM p_1.chat_message_group
+			assertPostgresCount(t, t.Context(), f.pool, 1, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group
 WHERE uuid = $1::uuid AND is_streaming AND task_id <> $2 AND NOT meta ? 'fanout_parked_v1'`, f.response, f.execution)
 			if state := f.cardState(f.response, f.key); state != "SUPERSEDED" && (frame.parked || state != "CANCELLED") {
 				t.Fatalf("card = %s", state)

@@ -21,12 +21,12 @@ func seedOrchestratorCapabilitiesPostgresFixture(t *testing.T, pool *pgxpool.Poo
 	trustedRev := hex.EncodeToString(trustedSum[:])
 
 	_, err := pool.Exec(ctx, tq(`
-CREATE TABLE IF NOT EXISTS p_1.tags (
+CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.tags (
     id SERIAL PRIMARY KEY,
     name VARCHAR NOT NULL UNIQUE,
     data JSONB
 );
-CREATE TABLE IF NOT EXISTS p_1.applications (
+CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.applications (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name VARCHAR(128) NOT NULL,
     description VARCHAR(2304),
@@ -35,8 +35,8 @@ CREATE TABLE IF NOT EXISTS p_1.applications (
     shared_id UUID,
     meta JSONB DEFAULT '{}'::jsonb
 );
-ALTER TABLE p_1.applications ADD COLUMN IF NOT EXISTS shared_owner_id INTEGER;
-ALTER TABLE p_1.application_versions
+ALTER TABLE p_00000000000000000000000000000001.applications ADD COLUMN IF NOT EXISTS shared_owner_id INTEGER;
+ALTER TABLE p_00000000000000000000000000000001.application_versions
     ADD COLUMN IF NOT EXISTS application_id UUID,
     ADD COLUMN IF NOT EXISTS name VARCHAR(128) NOT NULL DEFAULT 'latest',
     ADD COLUMN IF NOT EXISTS status VARCHAR NOT NULL DEFAULT 'draft',
@@ -48,25 +48,25 @@ ALTER TABLE p_1.application_versions
     ADD COLUMN IF NOT EXISTS agent_type VARCHAR NOT NULL DEFAULT 'openai',
     ADD COLUMN IF NOT EXISTS meta JSONB DEFAULT '{}'::jsonb,
     ADD COLUMN IF NOT EXISTS pipeline_settings JSONB DEFAULT '{}'::jsonb;
-CREATE TABLE IF NOT EXISTS p_1.application_variables (
+CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.application_variables (
     id SERIAL PRIMARY KEY,
-    application_version_id UUID NOT NULL REFERENCES p_1.application_versions(id) ON DELETE CASCADE,
+    application_version_id UUID NOT NULL REFERENCES p_00000000000000000000000000000001.application_versions(id) ON DELETE CASCADE,
     name VARCHAR NOT NULL,
     value VARCHAR,
     created_at TIMESTAMP NOT NULL DEFAULT (now() AT TIME ZONE 'UTC'),
     updated_at TIMESTAMP
 );
-CREATE TABLE IF NOT EXISTS p_1.application_version_tag_association (
-    version_id UUID REFERENCES p_1.application_versions(id) ON DELETE CASCADE,
-    tag_id INTEGER REFERENCES p_1.tags(id) ON DELETE CASCADE,
+CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.application_version_tag_association (
+    version_id UUID REFERENCES p_00000000000000000000000000000001.application_versions(id) ON DELETE CASCADE,
+    tag_id INTEGER REFERENCES p_00000000000000000000000000000001.tags(id) ON DELETE CASCADE,
     PRIMARY KEY (version_id, tag_id)
 );
-CREATE TABLE IF NOT EXISTS p_1.skill_version_tag_association (
-    version_id UUID REFERENCES p_1.skill_versions(id) ON DELETE CASCADE,
-    tag_id INTEGER REFERENCES p_1.tags(id) ON DELETE CASCADE,
+CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.skill_version_tag_association (
+    version_id UUID REFERENCES p_00000000000000000000000000000001.skill_versions(id) ON DELETE CASCADE,
+    tag_id INTEGER REFERENCES p_00000000000000000000000000000001.tags(id) ON DELETE CASCADE,
     PRIMARY KEY (version_id, tag_id)
 );
-CREATE TABLE IF NOT EXISTS p_1.elitea_tools (
+CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.elitea_tools (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     created_at TIMESTAMP NOT NULL DEFAULT (now() AT TIME ZONE 'UTC'),
     updated_at TIMESTAMP,
@@ -77,7 +77,7 @@ CREATE TABLE IF NOT EXISTS p_1.elitea_tools (
     author_id INTEGER NOT NULL,
     meta JSONB NOT NULL
 );
-CREATE TABLE IF NOT EXISTS p_1.entity_tool_mapping (
+CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.entity_tool_mapping (
     id SERIAL PRIMARY KEY,
     tool_id UUID NOT NULL,
     entity_id UUID NOT NULL,
@@ -85,19 +85,19 @@ CREATE TABLE IF NOT EXISTS p_1.entity_tool_mapping (
     entity_type VARCHAR NOT NULL,
     selected_tools JSONB
 );
-CREATE TABLE IF NOT EXISTS p_1.entity_skill_mapping (
+CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.entity_skill_mapping (
     id SERIAL PRIMARY KEY,
     entity_version_id UUID NOT NULL,
     entity_type VARCHAR(50) NOT NULL,
-    skill_id UUID NOT NULL REFERENCES p_1.skills(id),
-    skill_version_id UUID REFERENCES p_1.skill_versions(id)
+    skill_id UUID NOT NULL REFERENCES p_00000000000000000000000000000001.skills(id),
+    skill_version_id UUID REFERENCES p_00000000000000000000000000000001.skill_versions(id)
 );
 
-INSERT INTO p_1.tags (id, name) VALUES (1, 'support');
-INSERT INTO p_1.applications (id, name, description, owner_id) VALUES
+INSERT INTO p_00000000000000000000000000000001.tags (id, name) VALUES (1, 'support');
+INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id) VALUES
     ('00000000-0000-0000-0000-000000000101', 'Support Agent', 'Handles support tickets', 1),
     ('00000000-0000-0000-0000-000000000102', 'Triage Pipeline', 'Multi-step triage', 1);
-INSERT INTO p_1.application_versions (
+INSERT INTO p_00000000000000000000000000000001.application_versions (
     id, application_id, name, status, author_id, llm_settings, instructions, agent_type, meta, created_at
 ) VALUES
     ('00000000-0000-0000-0000-000000000201', '00000000-0000-0000-0000-000000000101', 'latest', 'draft', 11,
@@ -108,25 +108,25 @@ nodes:
   - id: ask
     type: hitl
 ', 'pipeline', '{}'::jsonb, now() AT TIME ZONE 'UTC');
-INSERT INTO p_1.application_version_tag_association (version_id, tag_id) VALUES ('00000000-0000-0000-0000-000000000201', 1);
-INSERT INTO p_1.application_variables (application_version_id, name, value, created_at)
+INSERT INTO p_00000000000000000000000000000001.application_version_tag_association (version_id, tag_id) VALUES ('00000000-0000-0000-0000-000000000201', 1);
+INSERT INTO p_00000000000000000000000000000001.application_variables (application_version_id, name, value, created_at)
 VALUES ('00000000-0000-0000-0000-000000000201', 'api_key_ref', 'secret-default', now() AT TIME ZONE 'UTC');
 
-INSERT INTO p_1.elitea_tools (id, type, name, description, settings, author_id, meta, created_at) VALUES
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, author_id, meta, created_at) VALUES
     ('00000000-0000-0000-0000-000000000401', 'github', 'Repo Tools', 'GitHub access', '{"selected_tools":["get_issue"],"token":"redacted-test-credential"}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC');
-INSERT INTO p_1.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools) VALUES
+INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools) VALUES
     ('00000000-0000-0000-0000-000000000401', '00000000-0000-0000-0000-000000000101', '00000000-0000-0000-0000-000000000201', 'agent', '["get_issue"]'::jsonb);
 
-INSERT INTO p_1.skills (id, name, description) VALUES
+INSERT INTO p_00000000000000000000000000000001.skills (id, name, description) VALUES
     ('00000000-0000-0000-0000-000000000301', 'local-skill', 'Local skill'),
     ('00000000-0000-0000-0000-000000000302', 'foreign-untrusted-skill', 'Foreign untrusted skill'),
     ('00000000-0000-0000-0000-000000000303', 'foreign-trusted-skill', 'Foreign trusted skill'),
     ('00000000-0000-0000-0000-000000000304', 'disabled-skill', 'Hidden from model invocation');
-INSERT INTO p_1.skill_versions (id, skill_id, name, instructions, meta) VALUES
+INSERT INTO p_00000000000000000000000000000001.skill_versions (id, skill_id, name, instructions, meta) VALUES
     ('00000000-0000-0000-0000-000000000311', '00000000-0000-0000-0000-000000000301', 'base', 'local instructions', '{}'::jsonb),
     ('00000000-0000-0000-0000-000000000312', '00000000-0000-0000-0000-000000000302', 'base', 'untrusted foreign instructions', '{"parent_project_id":"00000000-0000-0000-0000-000000000999"}'::jsonb),
     ('00000000-0000-0000-0000-000000000314', '00000000-0000-0000-0000-000000000304', 'base', 'disabled', '{"disable_model_invocation":true}'::jsonb);
-INSERT INTO p_1.skill_version_tag_association (version_id, tag_id) VALUES ('00000000-0000-0000-0000-000000000311', 1);
+INSERT INTO p_00000000000000000000000000000001.skill_version_tag_association (version_id, tag_id) VALUES ('00000000-0000-0000-0000-000000000311', 1);
 
 INSERT INTO elitea_runtime.input_bundles (
     input_bundle_id, immutable_version, resource_project_id, media_type,
@@ -151,7 +151,7 @@ INSERT INTO elitea_runtime.execution_root_budgets (
 ) VALUES (
     'exec-orch-it-1', '00000000-0000-0000-0000-000000000001', 100000, 500000, 1, 0, 3, now() + interval '1 hour'
 );
-INSERT INTO p_1.delegation_grants (
+INSERT INTO p_00000000000000000000000000000001.delegation_grants (
     id, project_id, caller_entity_id, callee_entity_id, edge_kind, callee_version_id,
     requested_set, requested_digest, grant_set, digest, state, governed,
     proposed_by, approved_by, approved_at
@@ -165,13 +165,13 @@ INSERT INTO p_1.delegation_grants (
 		t.Fatalf("seed orchestrator capabilities fixture: %v", err)
 	}
 	if _, err := pool.Exec(ctx, tq(`
-INSERT INTO p_1.skill_versions (id, skill_id, name, instructions, meta)
+INSERT INTO p_00000000000000000000000000000001.skill_versions (id, skill_id, name, instructions, meta)
 VALUES ('00000000-0000-0000-0000-000000000313', '00000000-0000-0000-0000-000000000303', 'base', $1, '{"parent_project_id":"00000000-0000-0000-0000-000000000999","argument_hint":"target"}'::jsonb)`),
 		trustedInstr); err != nil {
 		t.Fatalf("seed trusted skill version: %v", err)
 	}
 	if _, err := pool.Exec(ctx, tq(`
-INSERT INTO p_1.skill_trust (skill_id, revision, publisher_project_id, source)
+INSERT INTO p_00000000000000000000000000000001.skill_trust (skill_id, revision, publisher_project_id, source)
 VALUES ('00000000-0000-0000-0000-000000000303', $1, '00000000-0000-0000-0000-000000000999', 'user')`),
 		trustedRev); err != nil {
 		t.Fatalf("seed skill trust row: %v", err)
@@ -285,14 +285,14 @@ func TestPostgresOrchestratorCapabilitiesRepository(t *testing.T) {
 
 	// 4. Enable FolderRestrictions (proves $2 user_id arg binding alongside $1::text in real PostgreSQL).
 	if _, err := pool.Exec(ctx, tq(`
-CREATE TABLE IF NOT EXISTS p_1.entity_folders (id INTEGER PRIMARY KEY, entity_type VARCHAR(32) NOT NULL);
-CREATE TABLE IF NOT EXISTS p_1.social_folder_items (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, entity VARCHAR(32) NOT NULL, entity_id UUID NOT NULL);
-CREATE TABLE IF NOT EXISTS p_1.folder_access_overrides (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, user_id INTEGER NOT NULL, access_level VARCHAR(16) NOT NULL);
-INSERT INTO p_1.entity_folders (id, entity_type) VALUES (1, 'skill'), (2, 'application');
-INSERT INTO p_1.social_folder_items (id, folder_id, entity, entity_id) VALUES
+CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.entity_folders (id INTEGER PRIMARY KEY, entity_type VARCHAR(32) NOT NULL);
+CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.social_folder_items (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, entity VARCHAR(32) NOT NULL, entity_id UUID NOT NULL);
+CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.folder_access_overrides (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, user_id INTEGER NOT NULL, access_level VARCHAR(16) NOT NULL);
+INSERT INTO p_00000000000000000000000000000001.entity_folders (id, entity_type) VALUES (1, 'skill'), (2, 'application');
+INSERT INTO p_00000000000000000000000000000001.social_folder_items (id, folder_id, entity, entity_id) VALUES
     (1, 1, 'skill', '00000000-0000-0000-0000-000000000301'),
     (2, 2, 'pipeline', '00000000-0000-0000-0000-000000000102');
-INSERT INTO p_1.folder_access_overrides (id, folder_id, user_id, access_level) VALUES
+INSERT INTO p_00000000000000000000000000000001.folder_access_overrides (id, folder_id, user_id, access_level) VALUES
     (1, 1, 11, 'no_access'),
     (2, 2, 11, 'no_access');`)); err != nil {
 		t.Fatalf("seed folder restrictions: %v", err)

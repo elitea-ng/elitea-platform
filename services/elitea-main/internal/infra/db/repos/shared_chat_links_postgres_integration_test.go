@@ -256,7 +256,7 @@ func TestSharedChatTranscriptProjectsOnlyTheSharedFields(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	var conversationID int64
+	var conversationID objectids.ConversationID
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO p_00000000000000000000000000000001.chat_conversations (name, author_id, created_at)
 		VALUES ('shared transcript', 1, now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&conversationID); err != nil {
@@ -297,7 +297,7 @@ func TestSharedChatTranscriptProjectsOnlyTheSharedFields(t *testing.T) {
 	second := newGroup("second message")
 
 	t.Run("a full share returns every group", func(t *testing.T) {
-		name, messages, err := repo.SharedTranscript(ctx, "1", objectids.ConversationIDFromTestNumber(uint64(conversationID)), nil)
+		name, messages, err := repo.SharedTranscript(ctx, "1", conversationID, nil)
 		if err != nil {
 			t.Fatalf("transcript: %v", err)
 		}
@@ -316,7 +316,7 @@ func TestSharedChatTranscriptProjectsOnlyTheSharedFields(t *testing.T) {
 	})
 
 	t.Run("a partial share returns only the named groups", func(t *testing.T) {
-		_, messages, err := repo.SharedTranscript(ctx, "1", objectids.ConversationIDFromTestNumber(uint64(conversationID)), []int64{second})
+		_, messages, err := repo.SharedTranscript(ctx, "1", conversationID, []int64{second})
 		if err != nil {
 			t.Fatalf("transcript: %v", err)
 		}

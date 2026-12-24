@@ -18,18 +18,18 @@ import (
 
 // addThreadAgent adds an application participant mapped at version to the
 // fixture's conversation and answers its participant id.
-func addThreadAgent(t *testing.T, pool *pgxpool.Pool, conversationID, application, version int64, name string) int64 {
+func addThreadAgent(t *testing.T, pool *pgxpool.Pool, conversationID objectids.ConversationID, application, version int64, name string) int64 {
 	t.Helper()
 	ctx := context.Background()
 	var id int64
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), 'application', jsonb_build_object('id', $1::bigint, 'name', $2::text, 'project_id', 1), '{}'::json)
 RETURNING id`, application, name).Scan(&id); err != nil {
 		t.Fatalf("seed agent: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
 VALUES ($1, $2, jsonb_build_object('version_id', $3::bigint), now() AT TIME ZONE 'UTC')`, conversationID, id, version); err != nil {
 		t.Fatalf("map agent: %v", err)
 	}
@@ -50,10 +50,10 @@ VALUES (replace(gen_random_uuid()::text, '-', ''), 1, $1::text, '91', 'ai.elitea
 	}
 }
 
-func setThreadFloor(t *testing.T, pool *pgxpool.Pool, conversationID int64, floor string) {
+func setThreadFloor(t *testing.T, pool *pgxpool.Pool, conversationID objectids.ConversationID, floor string) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), `
-UPDATE p_1.chat_conversations SET meta = COALESCE(meta, '{}'::jsonb) || jsonb_build_object('floor', $2::jsonb) WHERE id = $1`,
+UPDATE p_00000000000000000000000000000001.chat_conversations SET meta = COALESCE(meta, '{}'::jsonb) || jsonb_build_object('floor', $2::jsonb) WHERE id = $1`,
 		conversationID, floor); err != nil {
 		t.Fatalf("set floor: %v", err)
 	}

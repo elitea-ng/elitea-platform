@@ -114,7 +114,7 @@ func TestADecisionAfterTheFinalFrameIsRefused(t *testing.T) {
 	forEachFrameAndDecision(t, func(t *testing.T, h *terminalHarness, frame finalFrame, d cardDecision) {
 		key := h.raise(h.response, d.fixture)
 		project, settlement := frame.prepare(h, key)
-		frameErr, decisionErr := h.overlapResults("p_1.chat_message_group", project, h.decision(key, d))
+		frameErr, decisionErr := h.overlapResults("p_00000000000000000000000000000001.chat_message_group", project, h.decision(key, d))
 		if frameErr != nil {
 			t.Fatalf("final frame = %v", frameErr)
 		}
@@ -192,7 +192,7 @@ func TestAnApprovalTimeoutAfterTheFinalFrameKeepsTheAnswer(t *testing.T) {
 			h := newTerminalHarness(t)
 			key, expire := h.expiredApproval()
 			project, settlement := frame.prepare(h, key)
-			h.overlap("p_1.chat_message_group", project, expire)
+			h.overlap("p_00000000000000000000000000000001.chat_message_group", project, expire)
 			h.inbox(1)
 			if timedOut := strings.Contains(h.answer(), ApprovalTimedOutCode); timedOut != frame.parked {
 				t.Fatalf("answer = %s", h.answer())

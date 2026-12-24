@@ -56,7 +56,7 @@ SET client_stream_id = $2, client_execution_generation = $3 WHERE execution_id =
 
 // bindAnswer points the answer at an execution, as an admission does.
 func (h *terminalHarness) bindAnswer(execution, generation string) {
-	h.exec(`UPDATE p_1.chat_message_group SET task_id = $2,
+	h.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET task_id = $2,
 meta = COALESCE(meta, '{}'::jsonb) || jsonb_build_object('execution_generation', $3::text)
 WHERE uuid = $1::uuid`, h.response, execution, generation)
 }
@@ -64,7 +64,7 @@ WHERE uuid = $1::uuid`, h.response, execution, generation)
 // loseAnswer removes the answer without the run being told: what a Main
 // before #4124 did on a delete.
 func (h *terminalHarness) loseAnswer() {
-	h.exec(`DELETE FROM p_1.chat_message_group WHERE uuid = $1::uuid`, h.response)
+	h.exec(`DELETE FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, h.response)
 }
 
 func (h *terminalHarness) settlement(sequence uint64, outcome executionapp.SettlementOutcome, wire runtimev1.ExecutionOutcomeV1, payload runtimedomain.Digest) (executionapp.SettlementProposal, []byte) {
@@ -215,7 +215,7 @@ func (h *terminalHarness) inbox(want int64) {
 func (h *terminalHarness) noAnswer() {
 	h.t.Helper()
 	assertPostgresCount(h.t, h.t.Context(), h.pool, 0,
-		`SELECT count(*) FROM p_1.chat_message_group WHERE uuid = $1::uuid`, h.response)
+		`SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, h.response)
 }
 
 // answerDeletes are the four ways an answer is deleted.
@@ -233,7 +233,7 @@ var answerDeletes = map[string]func(*terminalHarness) error{
 	},
 	"retention sweep": func(h *terminalHarness) error {
 		var id int64
-		if err := h.pool.QueryRow(h.t.Context(), `SELECT id FROM p_1.chat_conversations WHERE uuid = $1::uuid`,
+		if err := h.pool.QueryRow(h.t.Context(), `SELECT id FROM p_00000000000000000000000000000001.chat_conversations WHERE uuid = $1::uuid`,
 			h.conversation).Scan(&id); err != nil {
 			return err
 		}
@@ -284,9 +284,9 @@ WHERE execution_id = $1`, execution).Scan(&state); err != nil {
 	}
 	other := h.newResponse()
 	otherRun := h.executions[other]
-	h.exec(`UPDATE p_1.chat_message_group SET created_at = created_at - interval '1 hour'
-WHERE id NOT IN (SELECT unnest(ARRAY[id, reply_to_id]) FROM p_1.chat_message_group WHERE uuid = $1::uuid)`, h.response)
-	h.exec(`UPDATE p_1.chat_message_group AS answer SET task_id = binding.execution_id,
+	h.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET created_at = created_at - interval '1 hour'
+WHERE id NOT IN (SELECT unnest(ARRAY[id, reply_to_id]) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid)`, h.response)
+	h.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group AS answer SET task_id = binding.execution_id,
 meta = COALESCE(answer.meta, '{}'::jsonb) || jsonb_build_object('execution_generation', binding.client_execution_generation)
 FROM elitea_runtime.agent_execution_jobs AS binding WHERE answer.uuid = $1::uuid AND binding.execution_id = $2`, other, otherRun)
 	if _, err := h.conversations.DeleteMessage(t.Context(), "1", h.response, "7"); err != nil {
@@ -444,7 +444,7 @@ func TestTerminalForAnAnswerOfAnotherConversationIsRefused(t *testing.T) {
 func (h *terminalHarness) answer() (snapshot string) {
 	h.t.Helper()
 	if err := h.pool.QueryRow(h.t.Context(), `SELECT meta::text || is_streaming::text || task_id
-FROM p_1.chat_message_group WHERE uuid = $1::uuid`, h.response).Scan(&snapshot); err != nil {
+FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, h.response).Scan(&snapshot); err != nil {
 		h.t.Fatal(err)
 	}
 	return snapshot
@@ -478,7 +478,7 @@ func TestTerminalFailureShowsOnItsAnswerOnce(t *testing.T) {
 	if after := h.answer(); after != shown {
 		t.Fatalf("the replay wrote the answer again:\n%s\n%s", shown, after)
 	}
-	assertPostgresCount(t, t.Context(), h.pool, 1, `SELECT count(*) FROM p_1.chat_message_group
+	assertPostgresCount(t, t.Context(), h.pool, 1, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group
 WHERE task_id = $1 AND NOT is_streaming AND meta @> '{"is_error": true, "error": "The runtime operation failed.", "error_code": "INTERNAL"}'`,
 		h.execution)
 	h.settle(frame.Frame.Settlement, "FAILED")
@@ -488,7 +488,7 @@ WHERE task_id = $1 AND NOT is_streaming AND meta @> '{"is_error": true, "error":
 func TestARetentionSweepThatKeepsTheConversationKeepsItsRun(t *testing.T) {
 	h := newTerminalHarness(t)
 	var id int64
-	if err := h.pool.QueryRow(t.Context(), `SELECT id FROM p_1.chat_conversations WHERE uuid = $1::uuid`,
+	if err := h.pool.QueryRow(t.Context(), `SELECT id FROM p_00000000000000000000000000000001.chat_conversations WHERE uuid = $1::uuid`,
 		h.conversation).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
@@ -516,9 +516,9 @@ func (h *terminalHarness) overlapResults(table string, first, second func() erro
 	h.t.Helper()
 	const gate = "4124"
 	h.openSyncThrottle()
-	h.exec(`CREATE FUNCTION p_1.test_gate() RETURNS trigger LANGUAGE plpgsql AS
+	h.exec(`CREATE FUNCTION p_00000000000000000000000000000001.test_gate() RETURNS trigger LANGUAGE plpgsql AS
 $$BEGIN PERFORM pg_advisory_xact_lock_shared(` + gate + `); RETURN NEW; END$$`)
-	h.exec(`CREATE TRIGGER a_test_gate BEFORE UPDATE ON ` + table + ` FOR EACH ROW EXECUTE FUNCTION p_1.test_gate()`)
+	h.exec(`CREATE TRIGGER a_test_gate BEFORE UPDATE ON ` + table + ` FOR EACH ROW EXECUTE FUNCTION p_00000000000000000000000000000001.test_gate()`)
 	holder, err := h.pool.Begin(h.t.Context())
 	if err != nil {
 		h.t.Fatal(err)
@@ -560,7 +560,7 @@ func TestADeleteAndATerminalFrameThatOverlapBothFinish(t *testing.T) {
 		for frameName, prepare := range frames {
 			t.Run(deleteName+"/"+frameName, func(t *testing.T) {
 				h := newTerminalHarness(t)
-				h.overlap("p_1.chat_message_group", prepare(h), func() error { return remove(h) })
+				h.overlap("p_00000000000000000000000000000001.chat_message_group", prepare(h), func() error { return remove(h) })
 				h.inbox(1)
 				h.noAnswer()
 			})
@@ -647,8 +647,8 @@ func (h *terminalHarness) openSyncThrottle() {
 	defer func() { _ = tx.Rollback(context.Background()) }()
 	for _, statement := range []string{
 		`SET LOCAL session_replication_role = replica`,
-		`UPDATE p_1.chat_conversations SET sync_at = sync_at - interval '1 hour'`,
-		`UPDATE p_1.chat_message_group SET sync_at = sync_at - interval '1 hour'`,
+		`UPDATE p_00000000000000000000000000000001.chat_conversations SET sync_at = sync_at - interval '1 hour'`,
+		`UPDATE p_00000000000000000000000000000001.chat_message_group SET sync_at = sync_at - interval '1 hour'`,
 	} {
 		if _, err := tx.Exec(h.t.Context(), statement); err != nil {
 			h.t.Fatal(err)

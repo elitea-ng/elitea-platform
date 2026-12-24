@@ -45,7 +45,7 @@ func (r *localTurnAudit) Record(_ context.Context, event audit.Event) {
 
 type localTurnFixture struct {
 	conversationUUID string
-	conversationID   int
+	conversationID   objectids.ConversationID
 	dummyID          int
 }
 
@@ -57,9 +57,9 @@ func TestPostgresLocalTurnStartCommitAndDelta(t *testing.T) {
 
 	var fixture localTurnFixture
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_conversations (uuid, name, author_id, source, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
 VALUES (gen_random_uuid(), 'local turn', $1, 'elitea', now() AT TIME ZONE 'UTC')
-RETURNING id, uuid::text`, user).Scan(&fixture.conversationID, &fixture.conversationUUID); err != nil {
+RETURNING id, id::text`, user).Scan(&fixture.conversationID, &fixture.conversationUUID); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}
 	for _, participant := range []struct {
@@ -68,12 +68,12 @@ RETURNING id, uuid::text`, user).Scan(&fixture.conversationID, &fixture.conversa
 	}{{"user", `{"id": ` + strconv.FormatInt(user, 10) + `}`}, {"dummy", `{}`}} {
 		var id int
 		if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), $1, $2::jsonb, '{}'::json) RETURNING id`, participant.entity, participant.meta).Scan(&id); err != nil {
 			t.Fatalf("seed participant: %v", err)
 		}
 		if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, created_at) VALUES ($1, $2, now() AT TIME ZONE 'UTC')`,
+INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at) VALUES ($1, $2, now() AT TIME ZONE 'UTC')`,
 			fixture.conversationID, id); err != nil {
 			t.Fatalf("map participant: %v", err)
 		}
@@ -129,7 +129,7 @@ INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, creat
 		t.Fatalf("upload without a setting row = %v, %v; want off", on, err)
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, author_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, author_id, created_at)
 VALUES ('6b0f9e4c-2a1d-4c3b-9e8f-1585a0470009'::uuid, 1, 'Computer use', 'computer_use', 'computer_use', 'project_settings',
         '{"upload_screenshots": true}'::jsonb, '{}'::jsonb, false, true, 'user', $1::integer, now() AT TIME ZONE 'UTC')`, user); err != nil {
 		t.Fatal(err)
@@ -324,10 +324,10 @@ INSERT INTO elitea_storage.objects (bucket_id, key, byte_length) VALUES ($1::big
 	}
 
 	var questionMeta, responseMeta []byte
-	if err := pool.QueryRow(ctx, `SELECT meta FROM p_1.chat_message_group WHERE uuid = $1::uuid`, questionID).Scan(&questionMeta); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT meta FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, questionID).Scan(&questionMeta); err != nil {
 		t.Fatal(err)
 	}
-	if err := pool.QueryRow(ctx, `SELECT meta FROM p_1.chat_message_group WHERE uuid = $1::uuid`, started.ResponseMessageID).Scan(&responseMeta); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT meta FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, started.ResponseMessageID).Scan(&responseMeta); err != nil {
 		t.Fatal(err)
 	}
 	var response map[string]any
@@ -345,7 +345,7 @@ INSERT INTO elitea_storage.objects (bucket_id, key, byte_length) VALUES ($1::big
 	if err := pool.QueryRow(ctx, `
 SELECT count(*) FILTER (WHERE s.kind = 'tool_call' AND s.tool_name = 'shell' AND s.tool_output = '1 failed'),
        count(*) FILTER (WHERE s.kind = 'thinking_step')
-FROM p_1.chat_message_trace_step s JOIN p_1.chat_message_group g ON g.id = s.message_group_id
+FROM p_00000000000000000000000000000001.chat_message_trace_step s JOIN p_00000000000000000000000000000001.chat_message_group g ON g.id = s.message_group_id
 WHERE g.uuid = $1::uuid`, started.ResponseMessageID).Scan(&toolSteps, &thinkingSteps); err != nil {
 		t.Fatal(err)
 	}
@@ -384,22 +384,22 @@ func TestPostgresLocalTurnExpiresLikeAnAbandonedRun(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
 	const user int64 = 4511
-	var conversationID int
+	var conversationID objectids.ConversationID
 	var conversationUUID string
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_conversations (uuid, name, author_id, source, created_at)
-VALUES (gen_random_uuid(), 'expiring', $1, 'elitea', now() AT TIME ZONE 'UTC') RETURNING id, uuid::text`, user).
+INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
+VALUES (gen_random_uuid(), 'expiring', $1, 'elitea', now() AT TIME ZONE 'UTC') RETURNING id, id::text`, user).
 		Scan(&conversationID, &conversationUUID); err != nil {
 		t.Fatal(err)
 	}
 	for _, seed := range []string{`('user', '{"id": 4511}')`, `('dummy', '{}')`} {
 		if _, err := pool.Exec(ctx, `
 WITH p AS (
-    INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta, meta)
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
     SELECT gen_random_uuid(), v.name, v.meta::jsonb, '{}'::json FROM (VALUES `+seed+`) AS v(name, meta)
     RETURNING id
 )
-INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, created_at) SELECT $1, id, now() AT TIME ZONE 'UTC' FROM p`, conversationID); err != nil {
+INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at) SELECT $1, id, now() AT TIME ZONE 'UTC' FROM p`, conversationID); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -436,7 +436,7 @@ WHERE execution_id = $1`, started.ExecutionID); err != nil {
 		t.Fatalf("commit after the deadline = %v, want ErrExpired", err)
 	}
 	var messages int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_1.chat_message_group WHERE conversation_id = $1`, conversationID).Scan(&messages); err != nil || messages != 0 {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = $1`, conversationID).Scan(&messages); err != nil || messages != 0 {
 		t.Fatalf("an expired commit wrote %d messages (%v)", messages, err)
 	}
 }
@@ -452,22 +452,22 @@ func TestPostgresLocalTurnMemorySavedDuringTurnIsRecalledNextTurn(t *testing.T) 
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
 	const user int64 = 4521
-	var conversationID int
+	var conversationID objectids.ConversationID
 	var conversationUUID string
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_conversations (uuid, name, author_id, source, created_at)
-VALUES (gen_random_uuid(), 'memory across turns', $1, 'elitea', now() AT TIME ZONE 'UTC') RETURNING id, uuid::text`, user).
+INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
+VALUES (gen_random_uuid(), 'memory across turns', $1, 'elitea', now() AT TIME ZONE 'UTC') RETURNING id, id::text`, user).
 		Scan(&conversationID, &conversationUUID); err != nil {
 		t.Fatal(err)
 	}
 	for _, seed := range []string{`('user', '{"id": 4521}')`, `('dummy', '{}')`} {
 		if _, err := pool.Exec(ctx, `
 WITH p AS (
-    INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta, meta)
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
     SELECT gen_random_uuid(), v.name, v.meta::jsonb, '{}'::json FROM (VALUES `+seed+`) AS v(name, meta)
     RETURNING id
 )
-INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, created_at) SELECT $1, id, now() AT TIME ZONE 'UTC' FROM p`, conversationID); err != nil {
+INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at) SELECT $1, id, now() AT TIME ZONE 'UTC' FROM p`, conversationID); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -481,7 +481,7 @@ INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, creat
 			t.Fatal(err)
 		}
 		if _, err := pool.Exec(ctx, `
-UPDATE p_1.personal_memory_entries SET created_at = now() - make_interval(mins => $2) WHERE id = $1::bigint`,
+UPDATE p_00000000000000000000000000000001.personal_memory_entries SET created_at = now() - make_interval(mins => $2) WHERE id = $1::bigint`,
 			created.ID, 120-i); err != nil {
 			t.Fatal(err)
 		}
@@ -515,13 +515,13 @@ UPDATE p_1.personal_memory_entries SET created_at = now() - make_interval(mins =
 	// participant, or a cloud turn on the web).
 	var dummyID int64
 	if err := pool.QueryRow(ctx, `
-SELECT p.id FROM p_1.chat_participants p JOIN p_1.chat_participant_mapping m ON m.participant_id = p.id
+SELECT p.id FROM p_00000000000000000000000000000001.chat_participants p JOIN p_00000000000000000000000000000001.chat_participant_mapping m ON m.participant_id = p.id
 WHERE m.conversation_id = $1 AND p.entity_name = 'dummy'`, conversationID).Scan(&dummyID); err != nil {
 		t.Fatal(err)
 	}
 	var during time.Time
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, meta, is_streaming, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, meta, is_streaming, created_at)
 VALUES (gen_random_uuid(), $1, $2, '{}'::jsonb, FALSE, (clock_timestamp() AT TIME ZONE 'UTC') + interval '2 seconds')
 RETURNING created_at`, dummyID, conversationID).Scan(&during); err != nil {
 		t.Fatal(err)
@@ -536,7 +536,7 @@ RETURNING created_at`, dummyID, conversationID).Scan(&during); err != nil {
 	// the message written while it ran included: question, then answer.
 	var questionAt, answerAt time.Time
 	if err := pool.QueryRow(ctx, `
-SELECT q.created_at, a.created_at FROM p_1.chat_message_group q, p_1.chat_message_group a
+SELECT q.created_at, a.created_at FROM p_00000000000000000000000000000001.chat_message_group q, p_00000000000000000000000000000001.chat_message_group a
 WHERE q.uuid = $1::uuid AND a.uuid = $2::uuid`, "21111111-2222-4333-8444-555555555555", first.ResponseMessageID).
 		Scan(&questionAt, &answerAt); err != nil {
 		t.Fatal(err)
@@ -567,12 +567,12 @@ func TestPostgresLocalTurnBindingNamesTheTurnsAgent(t *testing.T) {
 	const user int64 = 4511
 	repo := NewLocalTurnsRepo(pool)
 
-	var conversationID int
+	var conversationID objectids.ConversationID
 	var conversationUUID string
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_conversations (uuid, name, author_id, source, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
 VALUES (gen_random_uuid(), 'binding', $1, 'elitea', now() AT TIME ZONE 'UTC')
-RETURNING id, uuid::text`, user).Scan(&conversationID, &conversationUUID); err != nil {
+RETURNING id, id::text`, user).Scan(&conversationID, &conversationUUID); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}
 	participants := map[string]int64{}
@@ -586,12 +586,12 @@ RETURNING id, uuid::text`, user).Scan(&conversationID, &conversationUUID); err !
 	} {
 		var id int64
 		if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), $1, $2::jsonb, '{}'::json) RETURNING id`, participant.entity, participant.meta).Scan(&id); err != nil {
 			t.Fatalf("seed participant: %v", err)
 		}
 		if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at) VALUES ($1, $2, $3::jsonb, now() AT TIME ZONE 'UTC')`,
+INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at) VALUES ($1, $2, $3::jsonb, now() AT TIME ZONE 'UTC')`,
 			conversationID, id, participant.settings); err != nil {
 			t.Fatalf("map participant: %v", err)
 		}
@@ -623,7 +623,7 @@ INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, entit
 	// The version is PINNED at start: switching the participant to another
 	// version mid-turn does not change what the running turn is bound to.
 	if _, err := pool.Exec(ctx, `
-UPDATE p_1.chat_participant_mapping SET entity_settings = '{"version_id": 9}'::jsonb
+UPDATE p_00000000000000000000000000000001.chat_participant_mapping SET entity_settings = '{"version_id": 9}'::jsonb
 WHERE conversation_id = $1 AND participant_id = $2`, conversationID, participants["agent"]); err != nil {
 		t.Fatal(err)
 	}
@@ -666,22 +666,22 @@ func TestPostgresLocalTurnConfirmationIsSingleUse(t *testing.T) {
 	ctx := context.Background()
 	const user int64 = 4531
 	repo := NewLocalTurnsRepo(pool)
-	var conversationID int
+	var conversationID objectids.ConversationID
 	var conversationUUID string
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_conversations (uuid, name, author_id, source, created_at)
-VALUES (gen_random_uuid(), 'confirmations', $1, 'elitea', now() AT TIME ZONE 'UTC') RETURNING id, uuid::text`, user).
+INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
+VALUES (gen_random_uuid(), 'confirmations', $1, 'elitea', now() AT TIME ZONE 'UTC') RETURNING id, id::text`, user).
 		Scan(&conversationID, &conversationUUID); err != nil {
 		t.Fatal(err)
 	}
 	for _, seed := range []string{`('user', '{"id": 4531}')`, `('dummy', '{}')`} {
 		if _, err := pool.Exec(ctx, `
 WITH p AS (
-    INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta, meta)
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
     SELECT gen_random_uuid(), v.name, v.meta::jsonb, '{}'::json FROM (VALUES `+seed+`) AS v(name, meta)
     RETURNING id
 )
-INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, created_at) SELECT $1, id, now() AT TIME ZONE 'UTC' FROM p`, conversationID); err != nil {
+INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at) SELECT $1, id, now() AT TIME ZONE 'UTC' FROM p`, conversationID); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -63,7 +63,7 @@ func TestCurrentModelsRepositoryPostgresParity(t *testing.T) {
 	}
 
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_2.configuration (
+INSERT INTO p_00000000000000000000000000000002.configuration (
     id, uuid, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source
 , created_at) VALUES (
@@ -102,7 +102,7 @@ func seedCurrentModelConfigurations(t *testing.T, pool *pgxpool.Pool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_2.configuration (
+INSERT INTO p_00000000000000000000000000000002.configuration (
     id, uuid, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source
 , created_at) VALUES
@@ -127,7 +127,7 @@ INSERT INTO p_2.configuration (
      '{"name":"disabled","max_output_tokens":64000}'::jsonb,
      '{}'::jsonb, false, false, 'test', now() AT TIME ZONE 'UTC');
 
-INSERT INTO p_1.configuration (
+INSERT INTO p_00000000000000000000000000000001.configuration (
     id, uuid, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source
 , created_at) VALUES
@@ -152,7 +152,7 @@ func TestCurrentModelCatalogProviderProtocolPostgres(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.configuration (
+INSERT INTO p_00000000000000000000000000000001.configuration (
     id, uuid, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source, created_at) VALUES
     (11, '00000000-0000-0000-0000-000000000111', 1, 'Demo proxy', 'demo-proxy', 'vllm', 'ai_credentials',
@@ -162,7 +162,7 @@ INSERT INTO p_1.configuration (
     (13, '00000000-0000-0000-0000-000000000113', 1, 'Claude Haiku 5.5', 'haiku', 'llm_model', 'llm',
      '{"name":"global.anthropic.claude-haiku-5-5","ai_credentials":{"elitea_title":"demo-proxy","private":false}}'::jsonb,
      '{}'::jsonb, true, true, 'test', now() AT TIME ZONE 'UTC');
-INSERT INTO p_2.configuration (
+INSERT INTO p_00000000000000000000000000000002.configuration (
     id, uuid, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source, created_at) VALUES
     (21, '00000000-0000-0000-0000-000000000221', 2, 'Claude', 'claude', 'llm_model', 'llm',

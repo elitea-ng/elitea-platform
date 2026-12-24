@@ -40,16 +40,16 @@ func TestPostgresMemoriesRepoRecallReservesNewestMemoryAfterPreviousTurn(t *test
 			t.Fatalf("seed memory %q: %v", content, err)
 		}
 		if _, err := pool.Exec(ctx, `
-UPDATE p_1.personal_memory_entries
+UPDATE p_00000000000000000000000000000001.personal_memory_entries
 SET created_at = now() - make_interval(mins => $2)
 WHERE id = $1::bigint`, created.ID, minutesAgo); err != nil {
 			t.Fatalf("date memory %q: %v", content, err)
 		}
 		return created.ID
 	}
-	var conversationID int
+	var conversationID objectids.ConversationID
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_conversations (uuid, name, author_id, source, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
 VALUES (gen_random_uuid(), 'recall reservation', $1::int, 'elitea', now() AT TIME ZONE 'UTC')
 RETURNING id`, userID).Scan(&conversationID); err != nil {
 		t.Fatalf("seed conversation: %v", err)
@@ -58,13 +58,13 @@ RETURNING id`, userID).Scan(&conversationID); err != nil {
 		t.Helper()
 		var participantID int
 		if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), 'user', jsonb_build_object('id', $1::int), '{}'::json)
 RETURNING id`, mustParseInt64(t, owner)).Scan(&participantID); err != nil {
 			t.Fatalf("seed participant: %v", err)
 		}
 		if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
 VALUES (gen_random_uuid(), $1, $2, (now() AT TIME ZONE 'UTC') - make_interval(mins => $3))`,
 			participantID, conversationID, minutesAgo); err != nil {
 			t.Fatalf("seed user message: %v", err)
@@ -116,7 +116,7 @@ VALUES (gen_random_uuid(), $1, $2, (now() AT TIME ZONE 'UTC') - make_interval(mi
 
 	// A disabled newest memory is never reserved.
 	disabledID := seedAt(user, "Disabled newest memory.", 0)
-	if _, err := pool.Exec(ctx, `UPDATE p_1.personal_memory_entries SET enabled = FALSE WHERE id = $1::bigint`, disabledID); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.personal_memory_entries SET enabled = FALSE WHERE id = $1::bigint`, disabledID); err != nil {
 		t.Fatalf("disable memory: %v", err)
 	}
 	afterDisable, err := repo.ResolveCurrentMemoryRecall(ctx, projectID, userID, input)
@@ -153,7 +153,7 @@ func TestPostgresMemoriesRepoRecallReservesForUserWithNoTurns(t *testing.T) {
 	}
 	// Make it unambiguously the most recent, whatever the clock resolution.
 	if _, err := pool.Exec(ctx, `
-UPDATE p_1.personal_memory_entries SET created_at = now() + interval '1 second'
+UPDATE p_00000000000000000000000000000001.personal_memory_entries SET created_at = now() + interval '1 second'
 WHERE user_id = $1 AND content = $2`, mustParseInt64(t, user), fresh); err != nil {
 		t.Fatalf("date fresh: %v", err)
 	}

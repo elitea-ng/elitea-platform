@@ -80,7 +80,7 @@ func TestPostgresLocalWorkFenceAndRegenerationCheckSQL(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, `SET LOCAL search_path TO p_1, public`); err != nil {
+	if _, err := tx.Exec(ctx, `SET LOCAL search_path TO p_00000000000000000000000000000001, public`); err != nil {
 		t.Fatal(err)
 	}
 	executor := pgxExecutor{queryer: tx}
@@ -196,7 +196,7 @@ func TestPostgresCloudTurnAfterHandoffRecallsTheLastDesktopTurnsMemory(t *testin
 			t.Fatal(err)
 		}
 		if _, err := pool.Exec(ctx, `
-UPDATE p_1.personal_memory_entries SET created_at = now() - make_interval(mins => $2) WHERE id = $1::bigint`,
+UPDATE p_00000000000000000000000000000001.personal_memory_entries SET created_at = now() - make_interval(mins => $2) WHERE id = $1::bigint`,
 			created.ID, 120-i); err != nil {
 			t.Fatal(err)
 		}

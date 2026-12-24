@@ -25,9 +25,9 @@ func TestRuntimeEntityBuilderPostgresSkillCreateAndUpdateKeepOwnerAndAuthorSepar
 
 	// An update keeps the original authors and existing version tags.
 	_, err = pool.Exec(ctx, `
-		WITH tag AS (INSERT INTO p_1.tags (name) VALUES ('retained') RETURNING id)
-		INSERT INTO p_1.skill_version_tag_association (version_id, tag_id)
-		SELECT sv.id, tag.id FROM p_1.skill_versions sv, tag
+		WITH tag AS (INSERT INTO p_00000000000000000000000000000001.tags (name) VALUES ('retained') RETURNING id)
+		INSERT INTO p_00000000000000000000000000000001.skill_version_tag_association (version_id, tag_id)
+		SELECT sv.id, tag.id FROM p_00000000000000000000000000000001.skill_versions sv, tag
 		WHERE sv.skill_id = $1 AND sv.name = 'base'`, created.SkillID)
 	require.NoError(t, err)
 	updated, err := repo.UpsertRuntimeSkillByName(ctx, objectids.ProjectIDFromTestNumber(1), 17, "Runtime Skill", "Updated description", "Updated instructions")
@@ -36,13 +36,13 @@ func TestRuntimeEntityBuilderPostgresSkillCreateAndUpdateKeepOwnerAndAuthorSepar
 	require.Equal(t, created.SkillID, updated.SkillID)
 	assertRuntimeSkillAuthor(t, ctx, repo, updated.SkillID, 11, "Updated instructions")
 	var count int
-	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM p_1.skills WHERE name = 'Runtime Skill'`).Scan(&count))
+	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.skills WHERE name = 'Runtime Skill'`).Scan(&count))
 	require.Equal(t, 1, count)
 	var tagName string
 	require.NoError(t, pool.QueryRow(ctx, `
-		SELECT t.name FROM p_1.tags t
-		JOIN p_1.skill_version_tag_association a ON a.tag_id = t.id
-		JOIN p_1.skill_versions sv ON sv.id = a.version_id
+		SELECT t.name FROM p_00000000000000000000000000000001.tags t
+		JOIN p_00000000000000000000000000000001.skill_version_tag_association a ON a.tag_id = t.id
+		JOIN p_00000000000000000000000000000001.skill_versions sv ON sv.id = a.version_id
 		WHERE sv.skill_id = $1 AND sv.name = 'base'`, updated.SkillID).Scan(&tagName))
 	require.Equal(t, "retained", tagName)
 }
@@ -60,7 +60,7 @@ func assertRuntimeSkillAuthor(
 	var storedInstructions string
 	require.NoError(t, repo.pool.QueryRow(ctx, `
 		SELECT sk.owner_id, sk.author_id, sv.author_id, sv.instructions
-		FROM p_1.skills sk JOIN p_1.skill_versions sv ON sv.skill_id = sk.id
+		FROM p_00000000000000000000000000000001.skills sk JOIN p_00000000000000000000000000000001.skill_versions sv ON sv.skill_id = sk.id
 		WHERE sk.id = $1 AND sv.name = 'base'`, skillID).
 		Scan(&owner, &skillAuthor, &versionAuthor, &storedInstructions))
 	require.Equal(t, int64(1), owner)
@@ -92,14 +92,14 @@ func TestRuntimeProjectContextFirstWriteStampsUpdatedAt(t *testing.T) {
 	repo, err := NewCurrentRuntimeEntityBuilderRepository(pool)
 	require.NoError(t, err)
 
-	_, err = pool.Exec(ctx, `DELETE FROM p_1.configuration WHERE type = 'project_context'`)
+	_, err = pool.Exec(ctx, `DELETE FROM p_00000000000000000000000000000001.configuration WHERE type = 'project_context'`)
 	require.NoError(t, err)
 	require.NoError(t, repo.WriteRuntimeProjectContext(ctx, objectids.ProjectIDFromTestNumber(1), "first save from chat", true))
 
 	var nullUpdatedAt, rows int
 	require.NoError(t, pool.QueryRow(ctx, `
 		SELECT count(*) FILTER (WHERE updated_at IS NULL), count(*)
-		FROM p_1.configuration WHERE type = 'project_context'`).Scan(&nullUpdatedAt, &rows))
+		FROM p_00000000000000000000000000000001.configuration WHERE type = 'project_context'`).Scan(&nullUpdatedAt, &rows))
 	require.Equal(t, 1, rows)
 	require.Zero(t, nullUpdatedAt, "the first runtime save stored updated_at NULL")
 }

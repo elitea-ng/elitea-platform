@@ -111,7 +111,7 @@ func writeResponse(t *testing.T, pool *pgxpool.Pool, response, taskID, meta stri
 			return err
 		}
 		_, err := tx.Exec(ctx, `
-INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, meta, is_streaming, task_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, meta, is_streaming, task_id, created_at)
 VALUES ($1::uuid, 1, 1, $2::jsonb, $3, $4, now() AT TIME ZONE 'UTC')`, response, meta, streaming, taskID)
 		return err
 	}); err != nil {
@@ -310,7 +310,7 @@ func TestClosedCardsEndTheResponsePark(t *testing.T) {
 	w := newWakeHarness(t)
 	parked := w.newResponse()
 	w.queueWake(parked)
-	if n := w.count(`SELECT count(*) FROM p_1.chat_message_group WHERE uuid = $1::uuid AND meta ? 'fanout_parked_v1'`, parked); n != 1 {
+	if n := w.count(`SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid AND meta ? 'fanout_parked_v1'`, parked); n != 1 {
 		t.Fatal("the fixture response is not parked")
 	}
 	newTurn := w.newResponse()
@@ -321,7 +321,7 @@ func TestClosedCardsEndTheResponsePark(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := w.count(`SELECT count(*) FROM p_1.chat_message_group WHERE uuid = $1::uuid
+	if n := w.count(`SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid
 AND NOT meta ? 'fanout_parked_v1' AND meta ? 'thread_id'`, parked); n != 1 {
 		t.Fatal("the superseded response still carries its park, or lost its other meta")
 	}
@@ -349,7 +349,7 @@ WHERE root_response_id = $1::uuid`, parked, strings.Repeat("d7", 16))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := w.count(`SELECT count(*) FROM p_1.chat_message_group WHERE uuid = $1::uuid AND meta ? 'fanout_parked_v1'`, parked); n != 1 {
+	if n := w.count(`SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid AND meta ? 'fanout_parked_v1'`, parked); n != 1 {
 		t.Fatal("closing the cards dropped the park of an admitted wake")
 	}
 }
@@ -365,7 +365,7 @@ func TestPausedReadsBothPartialIndexes(t *testing.T) {
 	for i, meta := range []string{`{"hitl_interrupt": {"id": "i1"}}`, `{"thread_id": "t1", "fanout_parked_v1": {"open": 1}}`} {
 		var conversation objectids.ConversationID
 		if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_conversations (name, author_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_conversations (name, author_id, created_at)
 VALUES ('needs you '||$1::int, 7, now() AT TIME ZONE 'UTC') RETURNING id`, i).Scan(&conversation); err != nil {
 			t.Fatal(err)
 		}
@@ -374,7 +374,7 @@ VALUES ('needs you '||$1::int, 7, now() AT TIME ZONE 'UTC') RETURNING id`, i).Sc
 				return err
 			}
 			_, err := tx.Exec(ctx, `
-INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, meta, is_streaming, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, meta, is_streaming, created_at)
 VALUES (gen_random_uuid(), 1, $1, $2::jsonb, FALSE, now() AT TIME ZONE 'UTC')`, conversation, meta)
 			return err
 		}); err != nil {
@@ -386,7 +386,7 @@ VALUES (gen_random_uuid(), 1, $1, $2::jsonb, FALSE, now() AT TIME ZONE 'UTC')`, 
 			parked = conversation
 		}
 	}
-	got, err := chatactivity.Paused(ctx, pool, `"p_1"`, []objectids.ConversationID{paused, parked})
+	got, err := chatactivity.Paused(ctx, pool, `"p_00000000000000000000000000000001"`, []objectids.ConversationID{paused, parked})
 	if err != nil || !got[paused] || !got[parked] {
 		t.Fatalf("Paused = %v, %v; want both conversations", got, err)
 	}
@@ -397,7 +397,7 @@ VALUES (gen_random_uuid(), 1, $1, $2::jsonb, FALSE, now() AT TIME ZONE 'UTC')`, 
 		if _, err := tx.Exec(ctx, `SET LOCAL enable_seqscan = off`); err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, "EXPLAIN "+chatactivity.PausedQueryForTests(`"p_1"`), []objectids.ConversationID{paused, parked})
+		rows, err := tx.Query(ctx, "EXPLAIN "+chatactivity.PausedQueryForTests(`"p_00000000000000000000000000000001"`), []objectids.ConversationID{paused, parked})
 		if err != nil {
 			return err
 		}
@@ -437,7 +437,7 @@ func TestParkedIndexMigrationIsANoOpTwice(t *testing.T) {
 	count := func() int {
 		var n int
 		if err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_indexes
-WHERE schemaname = 'p_1' AND indexname = 'chat_message_group_parked_idx'`).Scan(&n); err != nil {
+WHERE schemaname = 'p_00000000000000000000000000000001' AND indexname = 'chat_message_group_parked_idx'`).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		return n
@@ -447,7 +447,7 @@ WHERE schemaname = 'p_1' AND indexname = 'chat_message_group_parked_idx'`).Scan(
 	}
 	for range 2 {
 		if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-			if _, err := tx.Exec(ctx, `SET LOCAL search_path = p_1`); err != nil {
+			if _, err := tx.Exec(ctx, `SET LOCAL search_path = p_00000000000000000000000000000001`); err != nil {
 				return err
 			}
 			_, err := tx.Exec(ctx, string(body))
@@ -457,7 +457,7 @@ WHERE schemaname = 'p_1' AND indexname = 'chat_message_group_parked_idx'`).Scan(
 		}
 	}
 	var parks bool
-	if err := pool.QueryRow(ctx, `SELECT p_1.chat_group_meta_paused('{"fanout_parked_v1": {}}'::jsonb)`).Scan(&parks); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT p_00000000000000000000000000000001.chat_group_meta_paused('{"fanout_parked_v1": {}}'::jsonb)`).Scan(&parks); err != nil {
 		t.Fatal(err)
 	}
 	if count() != 1 || !parks {

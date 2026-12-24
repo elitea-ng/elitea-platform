@@ -595,7 +595,7 @@ func seedCurrentActivityConversation(
 	schema := pgx.Identifier{g7Schema(uint64(projectID))}.Sanitize()
 	if _, err := pool.Exec(t.Context(), fmt.Sprintf(`
 WITH conversation AS (
-    INSERT INTO %s.chat_conversations (uuid, name, author_id, source, created_at)
+    INSERT INTO %s.chat_conversations (id, name, author_id, source, created_at)
     VALUES ($1, 'activity', $2, 'toolkit', now() AT TIME ZONE 'UTC')
     RETURNING id
 ),

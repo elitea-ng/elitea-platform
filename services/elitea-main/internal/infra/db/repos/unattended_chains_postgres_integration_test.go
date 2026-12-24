@@ -36,11 +36,11 @@ func (f fixedUnattendedSettings) Get(context.Context) (platformconfig.Unattended
 func seedLocalTurnConversation(t *testing.T, pool *pgxpool.Pool, user int64) string {
 	t.Helper()
 	ctx := t.Context()
-	var conversationID int
+	var conversationID objectids.ConversationID
 	var conversationUUID string
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_conversations (uuid, name, author_id, source, created_at)
-VALUES (gen_random_uuid(), 'unattended', $1, 'elitea', now() AT TIME ZONE 'UTC') RETURNING id, uuid::text`, user).
+INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
+VALUES (gen_random_uuid(), 'unattended', $1, 'elitea', now() AT TIME ZONE 'UTC') RETURNING id, id::text`, user).
 		Scan(&conversationID, &conversationUUID); err != nil {
 		t.Fatal(err)
 	}
@@ -48,10 +48,10 @@ VALUES (gen_random_uuid(), 'unattended', $1, 'elitea', now() AT TIME ZONE 'UTC')
 	for _, seed := range [][2]string{{"user", userMeta}, {"dummy", `{}`}} {
 		if _, err := pool.Exec(ctx, `
 WITH p AS (
-    INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta, meta)
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
     VALUES (gen_random_uuid(), $2, $3::jsonb, '{}'::json) RETURNING id
 )
-INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
 SELECT $1, id, now() AT TIME ZONE 'UTC' FROM p`, conversationID, seed[0], seed[1]); err != nil {
 			t.Fatal(err)
 		}

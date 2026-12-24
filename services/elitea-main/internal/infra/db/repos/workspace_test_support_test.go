@@ -22,7 +22,7 @@ import (
 // workspaceThreadFixture is one Local work thread of project 1.
 type workspaceThreadFixture struct {
 	thread          workspacestore.Thread
-	conversationID  int64
+	conversationID  objectids.ConversationID
 	userParticipant int64
 }
 
@@ -35,8 +35,8 @@ func seedLocalWorkThread(t *testing.T, pool *pgxpool.Pool, owner int64, source s
 	fixture.thread.ProjectID = objectids.ProjectIDFromTestNumber(1)
 	ensureWorkspaceTestUser(t, pool, owner)
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_conversations (uuid, name, author_id, source, created_at)
-VALUES (gen_random_uuid(), 'local work', $1, $2, now() AT TIME ZONE 'UTC') RETURNING id, uuid::text`, owner, source).
+INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
+VALUES (gen_random_uuid(), 'local work', $1, $2, now() AT TIME ZONE 'UTC') RETURNING id, id::text`, owner, source).
 		Scan(&fixture.conversationID, &fixture.thread.ConversationUUID); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}
@@ -45,12 +45,12 @@ VALUES (gen_random_uuid(), 'local work', $1, $2, now() AT TIME ZONE 'UTC') RETUR
 	} {
 		var id int64
 		if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), $1, $2::jsonb, '{}'::json) RETURNING id`, participant.entity, participant.meta).Scan(&id); err != nil {
 			t.Fatalf("seed participant: %v", err)
 		}
 		if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, created_at) VALUES ($1, $2, now() AT TIME ZONE 'UTC')`, fixture.conversationID, id); err != nil {
+INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at) VALUES ($1, $2, now() AT TIME ZONE 'UTC')`, fixture.conversationID, id); err != nil {
 			t.Fatalf("map participant: %v", err)
 		}
 		if participant.entity == "user" {

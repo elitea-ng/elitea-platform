@@ -80,7 +80,7 @@ func TestACloudTurnsClaimAndAWriterOfItsAnswerThatOverlapBothFinish(t *testing.T
 			closeOpen(t, h.interruptHarness, h.response, domain.StateCancelled, domain.Closer{ActorUserID: interruptOwner})
 			harness := newHandoffHarness(t, h.pool)
 			thread := workspacehandoff.Thread{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: h.conversation}
-			h.exec(`UPDATE p_1.chat_conversations SET source = 'local_work' WHERE id = $1`, h.conversationID)
+			h.exec(`UPDATE p_00000000000000000000000000000001.chat_conversations SET source = 'local_work' WHERE id = $1`, h.conversationID)
 			began, err := harness.service.Begin(t.Context(), beginRequest(thread, interruptOwner))
 			if err != nil {
 				t.Fatal(err)
@@ -93,7 +93,7 @@ func TestACloudTurnsClaimAndAWriterOfItsAnswerThatOverlapBothFinish(t *testing.T
 			if err != nil {
 				t.Fatal(err)
 			}
-			h.overlap("p_1.chat_conversations", func() error {
+			h.overlap("p_00000000000000000000000000000001.chat_conversations", func() error {
 				_, _, err := harness.service.StartCloudTurn(t.Context(), thread, idle.Epoch, h.execution, h.response)
 				return err
 			}, func() error { return write(h) })

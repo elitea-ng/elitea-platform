@@ -37,7 +37,7 @@ import (
 // with the project the other model tests already read.
 var grantedCatalogueProject = pn(3)
 
-// seedGrantedCatalogueModels writes one catalogue row per scope into p_1, and
+// seedGrantedCatalogueModels writes one catalogue row per scope into p_00000000000000000000000000000001, and
 // creates the granted project's own (empty) schema.
 //
 // Every row is `shared = true`: the grant NARROWS `shared`, it does not replace
@@ -49,10 +49,10 @@ func seedGrantedCatalogueModels(t *testing.T, pool *pgxpool.Pool) {
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
 INSERT INTO centry.project (id) VALUES (3);
-CREATE SCHEMA p_3;
-CREATE TABLE p_3.configuration (LIKE p_2.configuration INCLUDING ALL);
+CREATE SCHEMA p_00000000000000000000000000000003;
+CREATE TABLE p_00000000000000000000000000000003.configuration (LIKE p_00000000000000000000000000000002.configuration INCLUDING ALL);
 
-INSERT INTO p_1.configuration (
+INSERT INTO p_00000000000000000000000000000001.configuration (
     id, uuid, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source
 , created_at) VALUES
@@ -196,7 +196,7 @@ func TestAnOwnRowIsNeverFilteredByAGrant(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_2.configuration (
+INSERT INTO p_00000000000000000000000000000002.configuration (
     id, uuid, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source
 , created_at) VALUES (

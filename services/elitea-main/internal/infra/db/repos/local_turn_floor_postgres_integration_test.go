@@ -24,12 +24,12 @@ func TestPostgresLocalTurnFloorRoutesAndSequencesAgents(t *testing.T) {
 	ctx := context.Background()
 	const user int64 = 4531
 
-	var conversationID int
+	var conversationID objectids.ConversationID
 	var conversationUUID string
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_conversations (uuid, name, author_id, source, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
 VALUES (gen_random_uuid(), 'two agents', $1, 'local_work', now() AT TIME ZONE 'UTC')
-RETURNING id, uuid::text`, user).Scan(&conversationID, &conversationUUID); err != nil {
+RETURNING id, id::text`, user).Scan(&conversationID, &conversationUUID); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}
 	ids := map[string]int64{}
@@ -43,12 +43,12 @@ RETURNING id, uuid::text`, user).Scan(&conversationID, &conversationUUID); err !
 	} {
 		var id int64
 		if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), $1, $2::jsonb, '{}'::json) RETURNING id`, participant.entity, participant.meta).Scan(&id); err != nil {
 			t.Fatalf("seed participant: %v", err)
 		}
 		if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
 VALUES ($1, $2, $3::jsonb, now() AT TIME ZONE 'UTC')`, conversationID, id, participant.settings); err != nil {
 			t.Fatalf("map participant: %v", err)
 		}
@@ -57,7 +57,7 @@ VALUES ($1, $2, $3::jsonb, now() AT TIME ZONE 'UTC')`, conversationID, id, parti
 	coder, reviewer := ids["coder"], ids["reviewer"]
 
 	repo := NewLocalTurnsRepo(pool)
-	floor, err := readLocalTurnFloor(ctx, pool, "p_1", objectids.ProjectIDFromTestNumber(1), user, conversationUUID)
+	floor, err := readLocalTurnFloor(ctx, pool, "p_00000000000000000000000000000001", objectids.ProjectIDFromTestNumber(1), user, conversationUUID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ VALUES ($1, $2, $3::jsonb, now() AT TIME ZONE 'UTC')`, conversationID, id, parti
 		floor.Agents[1] != (localturn.FloorAgent{ParticipantID: reviewer, Name: "Reviewer", Executor: "cloud", ApplicationID: objectids.ApplicationIDFromTestNumber(7)}) {
 		t.Fatalf("floor agents = %+v", floor.Agents)
 	}
-	if _, err := readLocalTurnFloor(ctx, pool, "p_1", objectids.ProjectIDFromTestNumber(1), user+1, conversationUUID); !errors.Is(err, localturn.ErrNotFound) {
+	if _, err := readLocalTurnFloor(ctx, pool, "p_00000000000000000000000000000001", objectids.ProjectIDFromTestNumber(1), user+1, conversationUUID); !errors.Is(err, localturn.ErrNotFound) {
 		t.Fatalf("a stranger's floor read = %v, want ErrNotFound", err)
 	}
 
@@ -171,7 +171,7 @@ VALUES ($1, $2, $3::jsonb, now() AT TIME ZONE 'UTC')`, conversationID, id, parti
 	var addressees []int32
 	if err := pool.QueryRow(ctx, `
 SELECT count(*) OVER (), addressed_to
-FROM p_1.chat_message_group WHERE conversation_id = $1 AND author_participant_id = $2
+FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = $1 AND author_participant_id = $2
 LIMIT 1`,
 		conversationID, ids["user"]).Scan(&questions, &addressees); err != nil {
 		t.Fatal(err)
@@ -181,8 +181,8 @@ LIMIT 1`,
 	}
 	rows, err := pool.Query(ctx, `
 SELECT answer.author_participant_id, answer.meta ->> 'executed_by', COALESCE(answer.meta ->> 'agent_executor', ''), question.uuid::text
-FROM p_1.chat_message_group AS answer
-JOIN p_1.chat_message_group AS question ON question.id = answer.reply_to_id
+FROM p_00000000000000000000000000000001.chat_message_group AS answer
+JOIN p_00000000000000000000000000000001.chat_message_group AS question ON question.id = answer.reply_to_id
 WHERE answer.conversation_id = $1 AND answer.author_participant_id <> $2
 ORDER BY answer.created_at, answer.id`, conversationID, ids["user"])
 	if err != nil {
@@ -228,7 +228,7 @@ ORDER BY answer.created_at, answer.id`, conversationID, ids["user"])
 	// A cloud agent whose participant is another project's agent cannot be
 	// relayed: its start is refused.
 	if _, err := pool.Exec(ctx, `
-UPDATE p_1.chat_participants SET entity_meta = '{"id": 7, "project_id": 2, "name": "Reviewer"}'::jsonb WHERE id = $1`,
+UPDATE p_00000000000000000000000000000001.chat_participants SET entity_meta = '{"id": 7, "project_id": 2, "name": "Reviewer"}'::jsonb WHERE id = $1`,
 		reviewer); err != nil {
 		t.Fatal(err)
 	}

@@ -43,7 +43,7 @@ func (f *turnFixture) askNext() turn {
 // person sees, and nothing waits for a decision.
 func (f *turnFixture) superseded(keys ...string) {
 	f.t.Helper()
-	assertPostgresCount(f.t, f.t.Context(), f.pool, 1, `SELECT count(*) FROM p_1.chat_message_group
+	assertPostgresCount(f.t, f.t.Context(), f.pool, 1, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group
 WHERE uuid = $1::uuid AND NOT is_streaming AND NOT meta ? 'fanout_parked_v1'
   AND meta @> jsonb_build_object('is_error', TRUE, 'error', $2::text, 'error_code', 'CANCELLED')`,
 		f.response, parkSupersededMessage)
@@ -66,7 +66,7 @@ WHERE root_response_id = $1::uuid AND parked_execution_id IS NOT NULL`, f.respon
 func (f *turnFixture) turnRunning(ids turn) {
 	f.t.Helper()
 	f.turnsInOrder(ids)
-	assertPostgresCount(f.t, f.t.Context(), f.pool, 1, `SELECT count(*) FROM p_1.chat_message_group answer
+	assertPostgresCount(f.t, f.t.Context(), f.pool, 1, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group answer
 JOIN elitea_runtime.execution_jobs job ON job.execution_id = answer.task_id
 WHERE answer.uuid = $1::uuid AND answer.is_streaming AND job.state = 'PENDING' AND job.desired_state = 'RUNNING'`, ids.response)
 }
@@ -112,7 +112,7 @@ func TestARunThatParksOnAClosedAndAnOpenCardWaitsForTheOpenOne(t *testing.T) {
 	if _, err := f.projectSuccess(frame); err != nil {
 		t.Fatal(err)
 	}
-	assertPostgresCount(t, t.Context(), f.pool, 1, `SELECT count(*) FROM p_1.chat_message_group
+	assertPostgresCount(t, t.Context(), f.pool, 1, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group
 WHERE uuid = $1::uuid AND NOT is_streaming AND meta -> 'is_error' = 'false'::jsonb
   AND jsonb_array_length(meta -> 'fanout_parked_v1' -> 'pending') = 1
   AND meta -> 'fanout_parked_v1' -> 'pending' -> 0 ->> 'interrupt_key' = $2`, f.response, open)
@@ -145,7 +145,7 @@ func TestARunWithAnOpenCardTheFrameDoesNotNameStaysParked(t *testing.T) {
 			if _, err := f.projectSuccess(f.parkedFrame(f.key)); err != nil {
 				t.Fatal(err)
 			}
-			assertPostgresCount(t, t.Context(), f.pool, 1, `SELECT count(*) FROM p_1.chat_message_group
+			assertPostgresCount(t, t.Context(), f.pool, 1, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group
 WHERE uuid = $1::uuid AND NOT is_streaming AND meta -> 'is_error' = 'false'::jsonb
   AND jsonb_array_length(meta -> 'fanout_parked_v1' -> 'pending') = 1
   AND meta -> 'fanout_parked_v1' -> 'pending' -> 0 ->> 'interrupt_key' = $2`, f.response, open)

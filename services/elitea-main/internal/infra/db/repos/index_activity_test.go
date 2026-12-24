@@ -129,17 +129,17 @@ func TestCurrentIndexActivityMissingCurrentSchemaIsSafeNoop(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(executor.rowCalls) != 1 ||
-		executor.rowCalls[0].args[0] != `"p_7".chat_conversations` {
+		executor.rowCalls[0].args[0] != `"p_00000000000000000000000000000007".chat_conversations` {
 		t.Fatalf("schema preflight did not use trusted identifier: %+v", executor.rowCalls)
 	}
 	for _, table := range []string{
-		`"p_7".chat_conversations`,
-		`"p_7".chat_participants`,
-		`"p_7".chat_participant_mapping`,
-		`"p_7".chat_message_group`,
-		`"p_7".chat_message_trace_step`,
-		`"p_7".chat_message_items`,
-		`"p_7".chat_messages_text`,
+		`"p_00000000000000000000000000000007".chat_conversations`,
+		`"p_00000000000000000000000000000007".chat_participants`,
+		`"p_00000000000000000000000000000007".chat_participant_mapping`,
+		`"p_00000000000000000000000000000007".chat_message_group`,
+		`"p_00000000000000000000000000000007".chat_message_trace_step`,
+		`"p_00000000000000000000000000000007".chat_message_items`,
+		`"p_00000000000000000000000000000007".chat_messages_text`,
 	} {
 		found := false
 		for _, argument := range executor.rowCalls[0].args {
@@ -232,8 +232,8 @@ func TestCurrentIndexActivityMissingOrCrossProjectTargetIsSafeNoop(t *testing.T)
 		t.Fatal(err)
 	}
 	if len(executor.rowCalls) != 2 ||
-		strings.Contains(executor.rowCalls[1].sql, `"p_7"`) ||
-		!strings.Contains(executor.rowCalls[1].sql, `"p_8"`) {
+		strings.Contains(executor.rowCalls[1].sql, `"p_00000000000000000000000000000007"`) ||
+		!strings.Contains(executor.rowCalls[1].sql, `"p_00000000000000000000000000000008"`) {
 		t.Fatalf("cross-project lookup escaped trusted tenant: %+v", executor.rowCalls)
 	}
 }

@@ -224,7 +224,7 @@ func executorPublish(claim *runtimev1.WorkspaceClaimV1, content []byte, old *str
 func answerMeta(t *testing.T, pool *pgxpool.Pool, response string) map[string]any {
 	t.Helper()
 	var meta map[string]any
-	if err := pool.QueryRow(context.Background(), `SELECT meta FROM p_1.chat_message_group WHERE uuid = $1::uuid`, response).Scan(&meta); err != nil {
+	if err := pool.QueryRow(context.Background(), `SELECT meta FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, response).Scan(&meta); err != nil {
 		t.Fatal(err)
 	}
 	return meta
@@ -237,7 +237,7 @@ func TestPostgresCloudTurnThroughTheGRPCAdapterEndToEnd(t *testing.T) {
 	ctx := context.Background()
 	const owner int64 = 11
 	ensureWorkspaceTestUser(t, pool, owner)
-	if _, err := pool.Exec(ctx, `UPDATE p_1.chat_conversations SET source = 'local_work' WHERE uuid = $1::uuid`, executorConversation); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_conversations SET source = 'local_work' WHERE uuid = $1::uuid`, executorConversation); err != nil {
 		t.Fatal(err)
 	}
 	h, _, reader := newEnvHarnessOn(t, pool)
@@ -568,7 +568,7 @@ func TestPostgresTakeBackDuringACloudTurnSignalsTheWorkerAndFallsBack(t *testing
 	ctx := context.Background()
 	const owner int64 = 11
 	ensureWorkspaceTestUser(t, pool, owner)
-	if _, err := pool.Exec(ctx, `UPDATE p_1.chat_conversations SET source = 'local_work' WHERE uuid = $1::uuid`, executorConversation); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_conversations SET source = 'local_work' WHERE uuid = $1::uuid`, executorConversation); err != nil {
 		t.Fatal(err)
 	}
 	h := newHandoffHarness(t, pool)
@@ -665,7 +665,7 @@ func TestPostgresEveryHandoffTransitionPublishesOneLiveEvent(t *testing.T) {
 	ctx := context.Background()
 	const owner int64 = 11
 	ensureWorkspaceTestUser(t, pool, owner)
-	if _, err := pool.Exec(ctx, `UPDATE p_1.chat_conversations SET source = 'local_work' WHERE uuid = $1::uuid`, executorConversation); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_conversations SET source = 'local_work' WHERE uuid = $1::uuid`, executorConversation); err != nil {
 		t.Fatal(err)
 	}
 	h := newHandoffHarness(t, pool)
@@ -780,7 +780,7 @@ CREATE TABLE IF NOT EXISTS centry.audit_events (
 	}
 	const owner int64 = 11
 	ensureWorkspaceTestUser(t, pool, owner)
-	if _, err := pool.Exec(ctx, `UPDATE p_1.chat_conversations SET source = 'local_work' WHERE uuid = $1::uuid`, executorConversation); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_conversations SET source = 'local_work' WHERE uuid = $1::uuid`, executorConversation); err != nil {
 		t.Fatal(err)
 	}
 	h := newHandoffHarness(t, pool)
@@ -904,7 +904,7 @@ func TestPostgresTheSweeperReapsACloudTurnWhoseWorkerDied(t *testing.T) {
 	ctx := context.Background()
 	const owner int64 = 11
 	ensureWorkspaceTestUser(t, pool, owner)
-	if _, err := pool.Exec(ctx, `UPDATE p_1.chat_conversations SET source = 'local_work' WHERE uuid = $1::uuid`, executorConversation); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_conversations SET source = 'local_work' WHERE uuid = $1::uuid`, executorConversation); err != nil {
 		t.Fatal(err)
 	}
 	h := newHandoffHarness(t, pool)

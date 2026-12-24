@@ -50,24 +50,24 @@ func TestPostgresPrincipalSourcesReadRealAccess(t *testing.T) {
 	// (version 10), which holds toolkits 8 and 9 and attaches agent 5 back (a
 	// cycle). Agent 4 (version 11) holds toolkit 99 and is not reachable.
 	exec(`
-CREATE SCHEMA p_7;
-CREATE TABLE p_7.applications (id SERIAL PRIMARY KEY, name VARCHAR, meta jsonb);
-CREATE TABLE p_7.application_versions (
+CREATE SCHEMA p_00000000000000000000000000000007;
+CREATE TABLE p_00000000000000000000000000000007.applications (id SERIAL PRIMARY KEY, name VARCHAR, meta jsonb);
+CREATE TABLE p_00000000000000000000000000000007.application_versions (
     id SERIAL PRIMARY KEY, application_id INTEGER NOT NULL, agent_type VARCHAR, instructions TEXT);
-CREATE TABLE p_7.elitea_tools (
+CREATE TABLE p_00000000000000000000000000000007.elitea_tools (
     id SERIAL PRIMARY KEY, type VARCHAR NOT NULL, name VARCHAR(128), settings JSONB NOT NULL DEFAULT '{}');
-CREATE TABLE p_7.entity_tool_mapping (
+CREATE TABLE p_00000000000000000000000000000007.entity_tool_mapping (
     id SERIAL PRIMARY KEY, tool_id INTEGER NOT NULL, entity_id INTEGER NOT NULL,
     entity_version_id INTEGER NOT NULL, entity_type VARCHAR NOT NULL);
-INSERT INTO p_7.applications (id, name) VALUES (4, 'unreachable'), (5, 'root'), (6, 'specialist');
-INSERT INTO p_7.application_versions (id, application_id, agent_type) VALUES
+INSERT INTO p_00000000000000000000000000000007.applications (id, name) VALUES (4, 'unreachable'), (5, 'root'), (6, 'specialist');
+INSERT INTO p_00000000000000000000000000000007.application_versions (id, application_id, agent_type) VALUES
     (9, 5, 'agent'), (10, 6, 'agent'), (11, 4, 'agent');
-INSERT INTO p_7.elitea_tools (id, type, name, settings) VALUES
+INSERT INTO p_00000000000000000000000000000007.elitea_tools (id, type, name, settings) VALUES
     (7, 'jira', 'Jira', '{}'), (8, 'github', 'Repo', '{}'), (9, 'confluence', 'Wiki', '{}'),
     (99, 'slack', 'Chat', '{}'),
     (55, 'application', 'specialist', '{"application_id":"6","application_version_id":"10"}'),
     (56, 'application', 'root', '{"application_id":"5","application_version_id":"9"}');
-INSERT INTO p_7.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type) VALUES
+INSERT INTO p_00000000000000000000000000000007.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type) VALUES
     (7, 5, 9, 'agent'), (55, 5, 9, 'agent'),
     (8, 6, 10, 'agent'), (9, 6, 10, 'agent'), (56, 6, 10, 'agent'),
     (99, 4, 11, 'agent')`)
@@ -101,13 +101,13 @@ INSERT INTO p_7.entity_tool_mapping (tool_id, entity_id, entity_version_id, enti
 		t.Fatalf("no folder access: hidden = %v, err = %v", hidden, err)
 	}
 	exec(`
-CREATE TABLE p_7.entity_folders (id INTEGER PRIMARY KEY, entity_type VARCHAR(32) NOT NULL);
-CREATE TABLE p_7.social_folder_items (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, entity VARCHAR(32) NOT NULL, entity_id INTEGER NOT NULL);
-CREATE TABLE p_7.folder_access_overrides (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, user_id INTEGER NOT NULL, access_level VARCHAR(16) NOT NULL);
-INSERT INTO p_7.entity_folders (id, entity_type) VALUES (3, 'toolkit'), (4, 'agent');
-INSERT INTO p_7.social_folder_items (id, folder_id, entity, entity_id) VALUES
+CREATE TABLE p_00000000000000000000000000000007.entity_folders (id INTEGER PRIMARY KEY, entity_type VARCHAR(32) NOT NULL);
+CREATE TABLE p_00000000000000000000000000000007.social_folder_items (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, entity VARCHAR(32) NOT NULL, entity_id INTEGER NOT NULL);
+CREATE TABLE p_00000000000000000000000000000007.folder_access_overrides (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, user_id INTEGER NOT NULL, access_level VARCHAR(16) NOT NULL);
+INSERT INTO p_00000000000000000000000000000007.entity_folders (id, entity_type) VALUES (3, 'toolkit'), (4, 'agent');
+INSERT INTO p_00000000000000000000000000000007.social_folder_items (id, folder_id, entity, entity_id) VALUES
     (1, 3, 'toolkit', 9), (2, 3, 'mcp', 8), (3, 4, 'agent', 7);
-INSERT INTO p_7.folder_access_overrides (id, folder_id, user_id, access_level) VALUES
+INSERT INTO p_00000000000000000000000000000007.folder_access_overrides (id, folder_id, user_id, access_level) VALUES
     (1, 3, 31, 'no_access'), (2, 4, 31, 'no_access'), (3, 3, 32, 'view')`)
 	// User 31 is hidden toolkits 8 (an MCP item) and 9; an agent folder with the
 	// same id as toolkit 7 hides nothing. User 32 and an unnamed user see all.
@@ -131,7 +131,7 @@ INSERT INTO p_7.folder_access_overrides (id, folder_id, user_id, access_level) V
 		}
 	}
 	// Overrides without their dependencies are refused, not read as open.
-	exec(`DROP TABLE p_7.social_folder_items`)
+	exec(`DROP TABLE p_00000000000000000000000000000007.social_folder_items`)
 	if _, err := sources.HiddenToolkits(ctx, objectids.ProjectIDFromTestNumber(7), 31, reachable); err == nil {
 		t.Fatal("a partial folder access projection must be refused")
 	}

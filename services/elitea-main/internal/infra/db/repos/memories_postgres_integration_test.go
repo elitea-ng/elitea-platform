@@ -283,21 +283,21 @@ func TestPostgresMemoriesRepoRecordCurrentMemoryUsage(t *testing.T) {
 
 	var conversationID string
 	if err := pool.QueryRow(ctx, tq(`
-INSERT INTO p_1.chat_conversations (uuid, name, author_id, source, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
 VALUES (gen_random_uuid(), 'memory usage', 1, 'agent', now() AT TIME ZONE 'UTC')
 RETURNING id::text`)).Scan(&conversationID); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}
 	var participantID int
 	if err := pool.QueryRow(ctx, tq(`
-INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), 'application', '{}'::jsonb, '{}'::jsonb)
 RETURNING id`)).Scan(&participantID); err != nil {
 		t.Fatalf("seed participant: %v", err)
 	}
 	responseUUID := "b3f6e6b0-0000-4000-8000-000000000870"
 	if _, err := pool.Exec(ctx, tq(`
-INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, meta, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, meta, created_at)
 VALUES ($1::uuid, $2, $3::int, '{"existing_key": true}'::jsonb, now() AT TIME ZONE 'UTC')`),
 		responseUUID, participantID, conversationID); err != nil {
 		t.Fatalf("seed response message group: %v", err)
@@ -308,7 +308,7 @@ VALUES ($1::uuid, $2, $3::int, '{"existing_key": true}'::jsonb, now() AT TIME ZO
 	}
 
 	var meta []byte
-	if err := pool.QueryRow(ctx, tq(`SELECT meta FROM p_1.chat_message_group WHERE uuid = $1::uuid`), responseUUID).Scan(&meta); err != nil {
+	if err := pool.QueryRow(ctx, tq(`SELECT meta FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`), responseUUID).Scan(&meta); err != nil {
 		t.Fatalf("read back meta: %v", err)
 	}
 	metaText := string(meta)
@@ -325,7 +325,7 @@ VALUES ($1::uuid, $2, $3::int, '{"existing_key": true}'::jsonb, now() AT TIME ZO
 		t.Fatalf("record memory usage (zero): %v", err)
 	}
 	var metaAfterZero []byte
-	if err := pool.QueryRow(ctx, tq(`SELECT meta FROM p_1.chat_message_group WHERE uuid = $1::uuid`), responseUUID).Scan(&metaAfterZero); err != nil {
+	if err := pool.QueryRow(ctx, tq(`SELECT meta FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`), responseUUID).Scan(&metaAfterZero); err != nil {
 		t.Fatalf("read back meta after zero: %v", err)
 	}
 	if string(metaAfterZero) != metaText {

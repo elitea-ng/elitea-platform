@@ -52,7 +52,7 @@ func TestTheCatalogueStatesTheIDTheGatewayLists(t *testing.T) {
 
 	pool := newMigratedPostgresIntegrationPool(t)
 	prepareCurrentConfigurationsProjectTwo(t, pool)
-	if _, err := pool.Exec(t.Context(), `DELETE FROM p_1.configuration`); err != nil {
+	if _, err := pool.Exec(t.Context(), `DELETE FROM p_00000000000000000000000000000001.configuration`); err != nil {
 		t.Fatal(err)
 	}
 	store := func(schema string, projectID int, rows []modelRow, shared bool) {
@@ -75,8 +75,8 @@ VALUES ($1, gen_random_uuid(), $2, 'Label', $3, $4, $5, $6::jsonb, '{}'::jsonb, 
 			}
 		}
 	}
-	store("p_2", 2, corpus.Own, false)
-	store("p_1", 1, corpus.Public, true)
+	store("p_00000000000000000000000000000002", 2, corpus.Own, false)
+	store("p_00000000000000000000000000000001", 1, corpus.Public, true)
 
 	repository, err := NewCurrentModelsRepository(pool)
 	if err != nil {

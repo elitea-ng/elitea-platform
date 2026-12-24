@@ -8,12 +8,14 @@ import (
 	"time"
 
 	indexscheduleapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexschedule"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestCurrentIndexSchedulePatchRepositoryPostgresTenantAndConcurrentParity(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
-	prepareCurrentIndexSchedulePatchProjects(t, pool)
+	db := newMigratedPostgresIntegrationDatabase(t)
+	pool := db.Pool
+	prepareCurrentIndexSchedulePatchProjects(t, db)
 	prepareCurrentIndexSchedulePatchFixtures(t, pool)
 
 	repository, err := NewCurrentIndexSchedulePatchRepository(pool)
@@ -117,52 +119,13 @@ func TestCurrentIndexSchedulePatchRepositoryPostgresTenantAndConcurrentParity(t 
 	}
 }
 
-func prepareCurrentIndexSchedulePatchProjects(t *testing.T, pool *pgxpool.Pool) {
+func prepareCurrentIndexSchedulePatchProjects(t *testing.T, db *dbtest.Database) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	if _, err := pool.Exec(ctx, `
-CREATE TABLE p_00000000000000000000000000000001.elitea_tools (
-    id SERIAL PRIMARY KEY,
-    created_at TIMESTAMP NOT NULL DEFAULT now(),
-    updated_at TIMESTAMP,
-    type VARCHAR NOT NULL,
-    name VARCHAR(128),
-    description VARCHAR(1024),
-    settings JSONB NOT NULL,
-    author_id INTEGER NOT NULL,
-    shared_owner_id INTEGER,
-    shared_id INTEGER,
-    meta JSONB NOT NULL
-);
-INSERT INTO p_00000000000000000000000000000001.elitea_tools (
-    id, type, name, settings, author_id, meta
-, created_at) VALUES (
-    1, 'github', 'project-one', '{}'::jsonb, 11, '{}'::jsonb
-, now() AT TIME ZONE 'UTC');
-
-INSERT INTO centry.project (id, create_success, suspended)
-VALUES (2, TRUE, FALSE);
-CREATE SCHEMA p_00000000000000000000000000000002;
-CREATE TABLE p_00000000000000000000000000000002.elitea_tools (
-    id SERIAL PRIMARY KEY,
-    created_at TIMESTAMP NOT NULL DEFAULT now(),
-    updated_at TIMESTAMP,
-    type VARCHAR NOT NULL,
-    name VARCHAR(128),
-    description VARCHAR(1024),
-    settings JSONB NOT NULL,
-    author_id INTEGER NOT NULL,
-    shared_owner_id INTEGER,
-    shared_id INTEGER,
-    meta JSONB NOT NULL
-);
-INSERT INTO p_00000000000000000000000000000002.elitea_tools (
-    id, type, name, settings, author_id, meta
-, created_at) VALUES (
-    1, 'github', 'project-two', '{}'::jsonb, 12, '{}'::jsonb
-, now() AT TIME ZONE 'UTC');`); err != nil {
-		t.Fatalf("prepare current schedule projects: %v", err)
+	db.CreateProject(t, g7Project(2), "Second")
+	for number, name := range map[uint64]string{1: "project-one", 2: "project-two"} {
+		db.SeedToolkit(t, g7Project(number), dbtest.ToolkitSeed{
+			ID: g7Toolkit(1), Name: name, AuthorID: int64(10 + number),
+		})
 	}
 }
 
@@ -180,7 +143,7 @@ SET settings = '{"pgvector_configuration":{"private":false},"keep":1}'::jsonb,
         "wiki":{"title":"Wiki","schedules":{}}
       }
     }'::jsonb
-WHERE id = 1;
+WHERE id = '00000000-0000-0000-0000-000000000001';
 
 UPDATE p_00000000000000000000000000000002.elitea_tools
 SET settings = '{"pgvector_configuration":{"private":true},"keep":2}'::jsonb,
@@ -188,7 +151,7 @@ SET settings = '{"pgvector_configuration":{"private":true},"keep":2}'::jsonb,
       "root":"project-two",
       "indexes_meta":{"docs":{"title":"Docs","schedules":{}}}
     }'::jsonb
-WHERE id = 1;`); err != nil {
+WHERE id = '00000000-0000-0000-0000-000000000001';`); err != nil {
 		t.Fatalf("prepare current schedule fixtures: %v", err)
 	}
 }
@@ -202,8 +165,8 @@ func readCurrentScheduleMeta(
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	var raw []byte
-	query := "SELECT meta FROM " + schema + ".elitea_tools WHERE id = 1"
-	if err := pool.QueryRow(ctx, query).Scan(&raw); err != nil {
+	query := "SELECT meta FROM " + schema + ".elitea_tools WHERE id = $1"
+	if err := pool.QueryRow(ctx, query, g7Toolkit(1)).Scan(&raw); err != nil {
 		t.Fatal(err)
 	}
 	value, err := decodeCurrentScheduleObject(raw)

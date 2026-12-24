@@ -45,7 +45,7 @@ func TestPostgresSubAgentLaneWriteBounds(t *testing.T) {
 	}
 	count := func() int {
 		var n int
-		if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM p_1.chat_message_subagent_lanes WHERE message_group_id = $1`, groupID).Scan(&n); err != nil {
+		if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_subagent_lanes WHERE message_group_id = $1`, groupID).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		return n
@@ -71,7 +71,7 @@ func TestPostgresSubAgentLaneWriteBounds(t *testing.T) {
 
 	// A lane only in the legacy meta is seeded by its next frame.
 	if _, err := pool.Exec(t.Context(), `
-UPDATE p_1.chat_message_group SET meta = COALESCE(meta,'{}'::jsonb) ||
+UPDATE p_00000000000000000000000000000001.chat_message_group SET meta = COALESCE(meta,'{}'::jsonb) ||
  '{"subagents_v1":[{"agent_id":"a_legacy","parent_call_id":"c","ordinal":30,"status":"running","items":[]}]}'::jsonb
 WHERE id = $1`, groupID); err != nil {
 		t.Fatal(err)
@@ -79,7 +79,7 @@ WHERE id = $1`, groupID); err != nil {
 	send(`{"kind":"finished","agent_id":"a_legacy","status":"completed","result":"Done."}`)
 	var status string
 	if err := pool.QueryRow(t.Context(), `
-SELECT lane->>'status' FROM p_1.chat_message_subagent_lanes WHERE message_group_id = $1 AND agent_id = 'a_legacy'`, groupID).Scan(&status); err != nil {
+SELECT lane->>'status' FROM p_00000000000000000000000000000001.chat_message_subagent_lanes WHERE message_group_id = $1 AND agent_id = 'a_legacy'`, groupID).Scan(&status); err != nil {
 		t.Fatalf("legacy lane not seeded: %v", err)
 	}
 	if status != "completed" {

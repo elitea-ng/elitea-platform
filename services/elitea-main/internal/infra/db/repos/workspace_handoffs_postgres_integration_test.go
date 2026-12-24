@@ -111,14 +111,14 @@ func (h handoffHarness) publishSnapshot(t *testing.T, thread workspacestore.Thre
 	return snapshot
 }
 
-func eventMessages(t *testing.T, pool *pgxpool.Pool, conversationID int64) []string {
+func eventMessages(t *testing.T, pool *pgxpool.Pool, conversationID objectids.ConversationID) []string {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `
 SELECT p.entity_name, t.content, g.meta ->> 'workspace_event'
-FROM p_1.chat_message_group g
-JOIN p_1.chat_participants p ON p.id = g.author_participant_id
-JOIN p_1.chat_message_items i ON i.message_group_id = g.id
-JOIN p_1.chat_messages_text t ON t.id = i.id
+FROM p_00000000000000000000000000000001.chat_message_group g
+JOIN p_00000000000000000000000000000001.chat_participants p ON p.id = g.author_participant_id
+JOIN p_00000000000000000000000000000001.chat_message_items i ON i.message_group_id = g.id
+JOIN p_00000000000000000000000000000001.chat_messages_text t ON t.id = i.id
 WHERE g.conversation_id = $1
 ORDER BY g.created_at, g.id`, conversationID)
 	if err != nil {
@@ -457,8 +457,8 @@ WHERE conversation_uuid = $1::uuid`, graced.thread.ConversationUUID); err != nil
 		{`UPDATE elitea_runtime.workspace_handoffs SET state_changed_at = clock_timestamp() - interval '31 days' WHERE conversation_uuid = $1::uuid`, idle.thread.ConversationUUID},
 		{`UPDATE elitea_runtime.workspace_handoffs SET state_changed_at = clock_timestamp() - interval '2 days' WHERE conversation_uuid = $1::uuid`, recent.thread.ConversationUUID},
 		{`UPDATE elitea_runtime.workspace_handoffs SET state_changed_at = clock_timestamp() - interval '28 days' WHERE conversation_uuid = $1::uuid`, expiringIdle.thread.ConversationUUID},
-		{`DELETE FROM p_1.chat_participant_mapping WHERE conversation_id = (SELECT id FROM p_1.chat_conversations WHERE uuid = $1::uuid)`, orphan.thread.ConversationUUID},
-		{`DELETE FROM p_1.chat_conversations WHERE uuid = $1::uuid`, orphan.thread.ConversationUUID},
+		{`DELETE FROM p_00000000000000000000000000000001.chat_participant_mapping WHERE conversation_id = (SELECT id FROM p_00000000000000000000000000000001.chat_conversations WHERE uuid = $1::uuid)`, orphan.thread.ConversationUUID},
+		{`DELETE FROM p_00000000000000000000000000000001.chat_conversations WHERE uuid = $1::uuid`, orphan.thread.ConversationUUID},
 	} {
 		if _, err := pool.Exec(ctx, statement.sql, statement.uuid); err != nil {
 			t.Fatalf("%s: %v", statement.sql, err)
