@@ -136,7 +136,8 @@ func loadGatePool(t *testing.T, setup *pgxpool.Pool, maxConns int32) (*pgxpool.P
 	return pool, sampler
 }
 
-// seedLoadGateThreads creates the handoff rows in HANDING_OFF at epoch 1 and
+// seedLoadGateThreads creates the handoff rows in HANDING_OFF at epoch 1, in
+// the projects ProjectIDFromTestNumber(1) to (projects), and
 // stores each thread's segment (checksum-verified, as on S3 and RustFS).
 func seedLoadGateThreads(t *testing.T, pool *pgxpool.Pool, store *workspacestoretest.Store, count, projects int) []loadGateThread {
 	t.Helper()
@@ -144,7 +145,7 @@ func seedLoadGateThreads(t *testing.T, pool *pgxpool.Pool, store *workspacestore
 	rows, err := pool.Query(ctx, `
 INSERT INTO elitea_runtime.workspace_handoffs
     (project_id, conversation_uuid, handoff_id, state, epoch, owner_user_id, has_upstream)
-SELECT 1 + (n % $2), gen_random_uuid(), gen_random_uuid(), 'HANDING_OFF', 1, 100000 + n, false
+SELECT lpad((1 + (n % $2))::text, 32, '0')::uuid, gen_random_uuid(), gen_random_uuid(), 'HANDING_OFF', 1, 100000 + n, false
 FROM generate_series(0, $1 - 1) AS n
 RETURNING project_id, conversation_uuid::text, owner_user_id`, count, projects)
 	if err != nil {
@@ -424,8 +425,8 @@ func newLoadGateFixture(t *testing.T, projects int) loadGateFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for project := int64(1); project <= int64(projects); project++ {
-		if _, err := repo.EnsureWorkspaceBucket(context.Background(), objectids.ProjectIDFromInt64(project)); err != nil {
+	for project := uint64(1); project <= uint64(projects); project++ {
+		if _, err := repo.EnsureWorkspaceBucket(context.Background(), objectids.ProjectIDFromTestNumber(project)); err != nil {
 			t.Fatalf("bucket of project %d: %v", project, err)
 		}
 	}
@@ -495,11 +496,11 @@ func growWorkspaceTables(t *testing.T, conn *pgxpool.Conn) {
 	t.Helper()
 	ctx := context.Background()
 	rows := 2 * loadGateThreads
-	// project_id 0 is no fixture project; the rows are deleted below.
+	// The nil GUID is no fixture project; the rows are deleted below.
 	if _, err := conn.Exec(ctx, `
 INSERT INTO elitea_runtime.workspace_segments
     (project_id, conversation_uuid, seq, epoch, kind, sha256, byte_length, refs, writer, object_key, physical_bucket)
-SELECT 0, gen_random_uuid(), 1, 1, 'PUSH', repeat('a', 64), 1,
+SELECT '00000000-0000-0000-0000-000000000000'::uuid, gen_random_uuid(), 1, 1, 'PUSH', repeat('a', 64), 1,
        jsonb_build_object('refs/elitea/base', repeat('b', 40), 'refs/elitea/handoff/1', repeat('c', 40)),
        'desktop', 'workspaces/' || gen_random_uuid() || '/' || repeat('d', 64), 'workspace'
 FROM generate_series(1, $1)`, rows); err != nil {
@@ -507,7 +508,7 @@ FROM generate_series(1, $1)`, rows); err != nil {
 	}
 	if _, err := conn.Exec(ctx, `
 INSERT INTO elitea_runtime.workspace_refs (project_id, conversation_uuid, name, sha, seq)
-SELECT 0, gen_random_uuid(), name, repeat('e', 40), 1
+SELECT '00000000-0000-0000-0000-000000000000'::uuid, gen_random_uuid(), name, repeat('e', 40), 1
 FROM generate_series(1, $1), unnest(ARRAY['refs/elitea/base', 'refs/elitea/handoff/1']) AS name`, rows); err != nil {
 		t.Fatalf("grow workspace_refs: %v", err)
 	}
