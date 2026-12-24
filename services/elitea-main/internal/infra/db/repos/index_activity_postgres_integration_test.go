@@ -601,13 +601,13 @@ WITH conversation AS (
 participant AS (
     INSERT INTO %s.chat_participants (uuid, entity_name, entity_meta)
     VALUES ('30000000-0000-4000-8000-000000000001', 'toolkit',
-            jsonb_build_object('id', $3::integer, 'project_id', $4::integer))
+            jsonb_build_object('id', $3::text, 'project_id', $4::text))
     RETURNING id
 )
 INSERT INTO %s.chat_participant_mapping (conversation_id, participant_id, created_at)
 SELECT conversation.id, participant.id, now() AT TIME ZONE 'UTC'
 FROM conversation, participant`, schema, schema, schema),
-		conversationUUID, actorID, toolkitID, projectID,
+		conversationUUID, actorID, g7Toolkit(uint64(toolkitID)).String(), g7Project(uint64(projectID)).String(),
 	); err != nil {
 		t.Fatal(err)
 	}

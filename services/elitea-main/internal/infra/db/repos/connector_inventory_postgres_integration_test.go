@@ -27,7 +27,7 @@ INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, des
     (72, 'mcp', 'docs', '', '{"url":"https://MCP.example.com:443/mcp/","selected_tools":["search"]}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
     (73, 'memory', 'mem', '', '{}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC');
 WITH server AS (
-    INSERT INTO elitea_mcp.registered_servers (project_id, name, server_url) VALUES (1, 'mcp', 'https://mcp.example.com/mcp/')
+    INSERT INTO elitea_mcp.registered_servers (project_id, name, server_url) VALUES ('00000000-0000-0000-0000-000000000001', 'mcp', 'https://mcp.example.com/mcp/')
     RETURNING id)
 INSERT INTO elitea_mcp.registered_tools (server_id, name, description, input_schema, ordinal)
 SELECT id, 'search', 'Search the docs', '{"type":"object","properties":{"q":{"type":"string"}}}'::jsonb, 0 FROM server
@@ -128,7 +128,7 @@ func TestConnectorInventory_UserRequestNeedsARequester(t *testing.T) {
 	for _, origin := range []string{"user", "inventory"} {
 		_, err := pool.Exec(t.Context(), `
 INSERT INTO centry.connector_requests (project_id, target_kind, target, toolkit_type, project_ids, origin)
-VALUES (1, 'toolkit_type', 'jira', 'jira', '{1}', $1)`, origin)
+VALUES ('00000000-0000-0000-0000-000000000001', 'toolkit_type', 'jira', 'jira', '{00000000-0000-0000-0000-000000000001}', $1)`, origin)
 		requirePgCode(t, err, "23514", origin+" request without its actor")
 	}
 }
