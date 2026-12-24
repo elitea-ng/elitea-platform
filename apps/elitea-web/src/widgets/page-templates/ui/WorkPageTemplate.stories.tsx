@@ -13,6 +13,7 @@ import { expect, waitFor, within } from 'storybook/test';
 
 import { NewChatInput } from '@/features/chat-input';
 import { ApplicationAnswer, UserMessage, type ChatMessage } from '@/features/chat-messages';
+import { productName } from '@/shared/brand';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { BrandLogoMark } from '@/shared/ui/brand-logo';
 import { CONVERSATION_COLUMN } from '@/shared/ui/conversation-column';
@@ -268,7 +269,7 @@ const STATES = {
       ),
       composer: (
         <Alert severity="info">
-          This thread works on files on your computer. To continue it, open the thread in the ELITEA desktop app on that computer.
+          This thread works on files on your computer. To continue it, open the thread in the {productName()} desktop app on that computer.
         </Alert>
       ),
       children: <Conversation><Messages items={MESSAGES} /></Conversation>,
@@ -415,7 +416,7 @@ const SHOWN: Record<StateName, (canvasElement: HTMLElement) => Promise<void>> = 
   readOnly: async (canvasElement) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText('Forked from Quarterly report, first draft')).toBeInTheDocument();
-    await expect(canvas.getByRole('alert')).toHaveTextContent('open the thread in the ELITEA desktop app');
+    await expect(canvas.getByRole('alert')).toHaveTextContent(`open the thread in the ${productName()} desktop app`);
     await expect(canvas.queryByPlaceholderText('Type your message...')).toBeNull();
   },
   long: async (canvasElement) => {
