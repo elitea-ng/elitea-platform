@@ -89,7 +89,9 @@ const sideTablesSQL = `SELECT to_regclass('` + windowsTable + `') IS NOT NULL,
 // page, NULL for the first, so partitions a hold keeps never crowd the others out); the windows
 // and counters probes are left out when their table does not exist.
 func deletedPartitionsSQL(windows, counters bool) string {
-	probes := `EXISTS (SELECT 1 FROM elitea_runtime.security_signal_heads AS h WHERE h.partition = d.project_id::text)
+	// The partitions closed to the project's GUID are the project's old chains
+	// (shared 0433): their rows go with the project too.
+	probes := `EXISTS (SELECT 1 FROM elitea_runtime.security_signal_heads AS h WHERE h.partition = d.project_id::text OR h.closed_to = d.project_id::text)
         OR EXISTS (SELECT 1 FROM elitea_runtime.security_signals AS s WHERE s.partition = d.project_id::text)`
 	if windows {
 		probes += `
@@ -108,6 +110,14 @@ SELECT d.project_id::text
  ORDER BY d.project_id
  LIMIT $2`
 }
+
+// closedPartitionsSQL lists the old partitions (of the numbers of before the
+// switch) that were closed to the project with GUID $1, whose rows are still
+// stored.
+const closedPartitionsSQL = `
+SELECT h.partition FROM elitea_runtime.security_signal_heads AS h
+ WHERE h.closed_to = $1::text AND h.partition ~ '^(0|[1-9][0-9]{0,18})$'
+ ORDER BY h.partition`
 
 // nextEpochSQL is the partition's lowest stored epoch above $2 (one probe
 // of the chain key).
@@ -247,9 +257,19 @@ func (s *Sweeper) SweepProjects(ctx context.Context) (ProjectStats, error) {
 			if err := ctx.Err(); err != nil {
 				return stats, errors.Join(append(failures, err)...)
 			}
-			if err := s.deletePartition(ctx, partition, windows, counters, reviews, wait, &stats); err != nil {
+			if err := s.deletePartition(ctx, partition, partition, false, windows, counters, reviews, wait, &stats); err != nil {
 				stats.Failed++
 				failures = append(failures, err)
+			}
+			// The old partitions closed to the project (shared 0433) go with it.
+			for _, old := range s.closedPartitions(ctx, partition, &failures) {
+				if stats.Batches >= s.cfg.MaxBatchesPerPass {
+					break
+				}
+				if err := s.deletePartition(ctx, old, partition, true, windows, counters, reviews, wait, &stats); err != nil {
+					stats.Failed++
+					failures = append(failures, err)
+				}
 			}
 		}
 		if len(partitions) < candidatesPerScan {
@@ -257,6 +277,31 @@ func (s *Sweeper) SweepProjects(ctx context.Context) (ProjectStats, error) {
 		}
 	}
 	return stats, errors.Join(failures...)
+}
+
+// closedPartitions answers the old partitions closed to a deleted project. A
+// failed read is kept in failures and answers none: the next pass reads again.
+func (s *Sweeper) closedPartitions(ctx context.Context, project string, failures *[]error) []string {
+	rows, err := s.store.Query(ctx, closedPartitionsSQL, project)
+	if err != nil {
+		*failures = append(*failures, fmt.Errorf("list the old partitions closed to project %s: %w", project, err))
+		return nil
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var p string
+		if err := rows.Scan(&p); err != nil {
+			*failures = append(*failures, fmt.Errorf("list the old partitions closed to project %s: %w", project, err))
+			return nil
+		}
+		out = append(out, p)
+	}
+	if err := rows.Err(); err != nil {
+		*failures = append(*failures, fmt.Errorf("list the old partitions closed to project %s: %w", project, err))
+		return nil
+	}
+	return out
 }
 
 func (s *Sweeper) deletedPartitions(ctx context.Context, windows, counters bool, after string) ([]string, error) {
@@ -284,14 +329,17 @@ func (s *Sweeper) deletedPartitions(ctx context.Context, windows, counters bool,
 }
 
 // deletePartition walks the partition's epochs from the oldest and then
-// removes what hangs on the partition.
-func (s *Sweeper) deletePartition(ctx context.Context, partition string, windows, counters, reviews, wait bool, stats *ProjectStats) error {
+// removes what hangs on the partition. project is the GUID of the deleted
+// project (the partition itself for a partition of a GUID); old is true for an
+// old partition closed to it, whose counters (keyed by the GUID) are removed with
+// the partition of the GUID.
+func (s *Sweeper) deletePartition(ctx context.Context, partition, project string, old bool, windows, counters, reviews, wait bool, stats *ProjectStats) error {
 	var (
 		deletedAt   time.Time
 		unconfirmed bool
 	)
 	if wait {
-		if err := s.store.QueryRow(ctx, projectDeletedAtSQL, partition).Scan(&deletedAt); err != nil {
+		if err := s.store.QueryRow(ctx, projectDeletedAtSQL, project).Scan(&deletedAt); err != nil {
 			return fmt.Errorf("read when the project of partition %s was deleted: %w", partition, err)
 		}
 		// E0.16b: the partition waits, whole, for the final "deleted"
@@ -360,7 +408,7 @@ func (s *Sweeper) deletePartition(ctx context.Context, partition string, windows
 			return nil
 		}
 	}
-	done, err := s.deletePartitionRest(ctx, partition, windows, counters, stats)
+	done, err := s.deletePartitionRest(ctx, partition, windows, counters && !old, stats)
 	if err != nil {
 		return err
 	}
