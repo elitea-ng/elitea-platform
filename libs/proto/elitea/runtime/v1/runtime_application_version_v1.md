@@ -14,9 +14,9 @@ An editable application map does not provide envelope authority.
 | Field | Type | Requirement |
 | --- | --- | --- |
 | `schema_version` | string | Exact discriminator above |
-| `project_id` | integer | Claim-authorized project, from 1 through 2,147,483,647 |
-| `application_id` | integer | Exact requested and resolved application, from 1 through 2,147,483,647 |
-| `version_id` | integer | Exact requested and resolved saved version, from 1 through 2,147,483,647 |
+| `project_id` | string | Claim-authorized project: its GUID, lower case with dashes, never the nil GUID |
+| `application_id` | string | Exact requested and resolved application: its GUID |
+| `version_id` | string | Exact requested and resolved saved version: its GUID |
 | `version_details` | nonempty object | Main's claim-bound materialized application version |
 | `frozen_definition_sha256` | optional string | Exactly 64 lowercase hexadecimal characters |
 | `data_classes` | optional array of strings | 1 to 32 unique declared data classes from the agent registry row, each `^[a-z0-9][a-z0-9_.-]{0,63}$` (ADR-0044 decision 3) |
