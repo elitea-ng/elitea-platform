@@ -3,10 +3,11 @@ package middleware
 import (
 	"context"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )

@@ -74,8 +74,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -883,7 +884,7 @@ func createSystemUser(ctx context.Context, p *Provisioner, state *provisionState
 	// the legacy early return carries (it returns a bare int rather than a
 	// dict, so the next step loses its argument and re-provisioning fails
 	// outright).
-	var userID int64
+	var userID objectids.UserID
 	if err := p.pool.QueryRow(ctx, `
 WITH created AS (
     INSERT INTO public.auth_core__user (email, name)
@@ -919,8 +920,8 @@ func removeSystemUser(ctx context.Context, p *Provisioner, state *provisionState
 	return deleteSystemUser(ctx, p.pool, state.systemUserID)
 }
 
-func deleteSystemUser(ctx context.Context, db execer, systemUserID int64) error {
-	if systemUserID == 0 {
+func deleteSystemUser(ctx context.Context, db execer, systemUserID objectids.UserID) error {
+	if systemUserID.IsZero() {
 		return nil
 	}
 	// auth_core__token and auth_core__project_user_role both cascade from the
@@ -959,7 +960,7 @@ func systemUserName(projectID objectids.ProjectID) string {
 // run keeps its shape; its compensation still removes what an earlier
 // release wrote.
 func createSystemToken(_ context.Context, _ *Provisioner, state *provisionState) error {
-	if state.systemUserID == 0 {
+	if state.systemUserID.IsZero() {
 		return errors.New("system user was not created")
 	}
 	return nil
@@ -978,8 +979,8 @@ func removeSystemToken(ctx context.Context, p *Provisioner, state *provisionStat
 // sweep does (services/elitea-scheduler authstateretention): a lifecycle or
 // callback grant row must never outlive its token, where a later token
 // reusing nothing but a recycled id could inherit it.
-func deleteSystemToken(ctx context.Context, db execer, systemUserID int64) error {
-	if systemUserID == 0 {
+func deleteSystemToken(ctx context.Context, db execer, systemUserID objectids.UserID) error {
+	if systemUserID.IsZero() {
 		return nil
 	}
 	if _, err := db.Exec(ctx, `
@@ -1298,8 +1299,8 @@ const ownerProjectRole = "admin"
 // It is the empty-`project_admin_email` branch of createProjectAdmin; see that
 // function for the rule and why it was chosen.
 func createOwnerMembership(ctx context.Context, p *Provisioner, state *provisionState) error {
-	if state.request.OwnerID <= 0 {
-		// Provision rejects a non-positive owner before any step runs, so this
+	if !state.request.OwnerID.Valid() {
+		// Provision rejects a missing owner before any step runs, so this
 		// cannot be reached through it.
 		return ErrOwnerRequired
 	}
@@ -1336,7 +1337,7 @@ SELECT EXISTS (
 		return fmt.Errorf("verify project owner membership: %w", err)
 	}
 	if !member {
-		return fmt.Errorf("%w: %d", ErrUnknownOwner, state.request.OwnerID)
+		return fmt.Errorf("%w: %s", ErrUnknownOwner, state.request.OwnerID)
 	}
 	return nil
 }
@@ -1348,7 +1349,7 @@ func removeProjectAdmin(ctx context.Context, p *Provisioner, state *provisionSta
 	if len(state.request.AdminEmails) == 0 || len(state.request.AdminRoles) == 0 {
 		// The branch createOwnerMembership took. Nothing to undo for a
 		// Deprovision, which carries no request and therefore no owner.
-		if state.request.OwnerID <= 0 {
+		if !state.request.OwnerID.Valid() {
 			return nil
 		}
 		if _, err := p.pool.Exec(ctx,

@@ -87,10 +87,10 @@ func (r *DBPersonalProjectResolver) ensure(ctx context.Context, userID string) {
 		return
 	}
 	owning, ok := user.OwningUserID()
-	if !ok || owning <= 0 {
+	if !ok || !owning.Valid() {
 		return
 	}
-	if strconv.FormatInt(owning, 10) != strings.TrimSpace(userID) {
+	if owning.String() != strings.TrimSpace(userID) {
 		return
 	}
 	r.ensurer.EnsureAsync(owning)
@@ -109,7 +109,11 @@ func (r *DBPersonalProjectResolver) PersonalProjectID(ctx context.Context, userI
 	// a `project_user_` literal repeated here: writer and readers have to
 	// agree, and a rename that updated one of them would make resolution answer
 	// "" for every account with no test failing.
-	projectName := personalproject.NamePrefix + userID
+	person, parsed := objectids.Param[objectids.UserID](strings.TrimSpace(userID))
+	if !parsed {
+		return objectids.ProjectID{}, nil
+	}
+	projectName := personalproject.Name(person)
 
 	var projectID objectids.ProjectID
 	err := r.pool.QueryRow(ctx,

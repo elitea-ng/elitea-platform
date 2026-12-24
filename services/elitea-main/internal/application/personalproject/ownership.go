@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
@@ -39,8 +40,8 @@ func NewOwnershipCheck(pool *pgxpool.Pool) *OwnershipCheck {
 //
 // An unknown project answers false with no error. A malformed id answers
 // false with no error, because the route gate has already refused it.
-func (c *OwnershipCheck) IsOwnPersonalProject(ctx context.Context, projectID string, userID int64) (bool, error) {
-	if c == nil || c.db == nil || userID <= 0 {
+func (c *OwnershipCheck) IsOwnPersonalProject(ctx context.Context, projectID string, userID objectids.UserID) (bool, error) {
+	if c == nil || c.db == nil || !userID.Valid() {
 		return false, nil
 	}
 	id, ok := objectids.Param[objectids.ProjectID](projectID)

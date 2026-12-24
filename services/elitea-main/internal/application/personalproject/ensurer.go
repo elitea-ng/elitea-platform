@@ -48,19 +48,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
-	"math"
 	"regexp"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/projectprovisioning"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 )
 
 // Provisioner is the create/delete half of projectprovisioning.Provisioner this
@@ -85,7 +85,7 @@ type Provisioner interface {
 // bought nothing and cost two doc comments that had to keep agreeing. A nil
 // value is a working no-op, which is why neither consumer branches on it.
 type AsyncEnsurer interface {
-	EnsureAsync(userID int64)
+	EnsureAsync(userID objectids.UserID)
 }
 
 // NamePrefix is the legacy PROJECT_PERSONAL_NAME_TEMPLATE
@@ -98,7 +98,7 @@ type AsyncEnsurer interface {
 // updated the writer alone would make provisioning succeed and resolution
 // answer "" for every account, which is the exact defect this package exists
 // to close. Both readers now build the name from here.
-const NamePrefix = "project_user_"
+const NamePrefix = userref.PersonalProjectPrefix
 
 // ReservedName reports whether a project name lies in the personal-project
 // namespace: it starts with NamePrefix, compared without regard to case and
@@ -108,8 +108,8 @@ func ReservedName(name string) bool {
 }
 
 // Name is the personal project of one user, by id.
-func Name(userID int64) string {
-	return NamePrefix + strconv.FormatInt(userID, 10)
+func Name(userID objectids.UserID) string {
+	return userref.PersonalProjectName(userID)
 }
 
 // personalProjectPlugins is the legacy create_personal_project default
@@ -261,7 +261,7 @@ type Ensurer struct {
 	// real Ensure would need a tenant migration corpus and would turn a
 	// deterministic test into a timing race against it. The postgres suite
 	// beside this file covers Ensure itself.
-	attempt func(ctx context.Context, userID int64) (objectids.ProjectID, error)
+	attempt func(ctx context.Context, userID objectids.UserID) (objectids.ProjectID, error)
 }
 
 // pendingProvision is one account waiting for, or holding, a slot.
@@ -271,7 +271,7 @@ type Ensurer struct {
 // picks the entry off the queue minutes later — closes the channel every
 // joiner is waiting on.
 type pendingProvision struct {
-	userID int64
+	userID objectids.UserID
 	done   chan struct{}
 }
 
@@ -355,7 +355,7 @@ func NewEnsurer(pool *pgxpool.Pool, provisioner Provisioner, options ...Option) 
 //
 // A nil receiver, and an Ensurer built without NewEnsurer, are both no-ops, so
 // a composition that could not build one needs no branch at the call site.
-func (e *Ensurer) EnsureAsync(userID int64) {
+func (e *Ensurer) EnsureAsync(userID objectids.UserID) {
 	_ = e.EnsureStarted(userID)
 }
 
@@ -403,7 +403,7 @@ func (e *Ensurer) EnsureAsync(userID int64) {
 // a missing personal project and the answer the SPA routes on: answering ""
 // on the very request that provisions the project sends a first-time user to
 // the onboarding screen for a project that already exists.
-func (e *Ensurer) EnsureStarted(userID int64) <-chan struct{} {
+func (e *Ensurer) EnsureStarted(userID objectids.UserID) <-chan struct{} {
 	if e == nil || e.concurrency <= 0 || e.attempt == nil {
 		return nil
 	}
@@ -509,27 +509,15 @@ func (e *Ensurer) provision(job pendingProvision) {
 // project — a missing, suspended, or system account. That is not a failure: it
 // is the same answer resolvePersonalProjectID gives, and the same skip
 // private_projects.py's process_visitor makes.
-func (e *Ensurer) Ensure(ctx context.Context, userID int64) (objectids.ProjectID, error) {
+func (e *Ensurer) Ensure(ctx context.Context, userID objectids.UserID) (objectids.ProjectID, error) {
 	if e == nil || e.pool == nil || e.provisioner == nil || e.concurrency <= 0 {
 		return objectids.ProjectID{}, ErrNotConfigured
 	}
-	if userID <= 0 {
-		return objectids.ProjectID{}, fmt.Errorf("personalproject: user id must be positive, got %d", userID)
+	if !userID.Valid() {
+		return objectids.ProjectID{}, fmt.Errorf("personalproject: %q is not a user id", userID.String())
 	}
-	// `auth_core__user.id` is an `integer`, and an advisory lock key is an
-	// int4. An id outside that range names no account, so it is refused here
-	// rather than silently truncated into somebody else's lock.
-	if userID > math.MaxInt32 {
-		return objectids.ProjectID{}, fmt.Errorf("personalproject: user id %d is out of range", userID)
-	}
-	// Narrowed ONCE, immediately after the bound check, and passed on as an
-	// int32 from here. The deferred unlock below closes over this value: a
-	// conversion written inside that closure would not be dominated by the
-	// check above — which is exactly what CodeQL's
-	// go/incorrect-integer-conversion flagged.
-	accountKey := int32(userID)
 
-	eligible, err := e.eligible(ctx, accountKey)
+	eligible, err := e.eligible(ctx, userID)
 	if err != nil {
 		return objectids.ProjectID{}, err
 	}
@@ -562,14 +550,14 @@ func (e *Ensurer) Ensure(ctx context.Context, userID int64) (objectids.ProjectID
 	}
 	var locked bool
 	if err := lockTx.QueryRow(ctx,
-		`SELECT pg_try_advisory_xact_lock($1::integer, $2::integer)`,
-		int32(advisoryLockClass), accountKey,
+		`SELECT pg_try_advisory_xact_lock($1::integer, hashtext($2::text))`,
+		int32(advisoryLockClass), userID.String(),
 	).Scan(&locked); err != nil {
 		if rollErr := lockTx.Rollback(context.WithoutCancel(ctx)); rollErr != nil {
 			e.logger.WarnContext(ctx, "personal project lock transaction was not ended",
 				"user_id", userID, "err", rollErr)
 		}
-		return objectids.ProjectID{}, fmt.Errorf("personalproject: lock user %d: %w", userID, err)
+		return objectids.ProjectID{}, fmt.Errorf("personalproject: lock user %s: %w", userID, err)
 	}
 	if !locked {
 		// Another process is provisioning this user's project right now.
@@ -594,7 +582,7 @@ func (e *Ensurer) Ensure(ctx context.Context, userID int64) (objectids.ProjectID
 		}
 	}()
 
-	return e.ensureLocked(ctx, userID, accountKey)
+	return e.ensureLocked(ctx, userID)
 }
 
 // ensureLocked is Ensure's body, with the advisory lock held.
@@ -605,8 +593,8 @@ func (e *Ensurer) Ensure(ctx context.Context, userID int64) (objectids.ProjectID
 // does not dominate, which is the shape CodeQL's
 // go/incorrect-integer-conversion flagged in the deferred unlock. `userID` is
 // what the provisioner's own int64 fields and the project name are built from.
-func (e *Ensurer) ensureLocked(ctx context.Context, userID int64, accountKey int32) (objectids.ProjectID, error) {
-	candidates, err := e.existingProjects(ctx, userID, accountKey)
+func (e *Ensurer) ensureLocked(ctx context.Context, userID objectids.UserID) (objectids.ProjectID, error) {
+	candidates, err := e.existingProjects(ctx, userID)
 	if err != nil {
 		return objectids.ProjectID{}, err
 	}
@@ -698,7 +686,7 @@ func (e *Ensurer) ensureLocked(ctx context.Context, userID int64, accountKey int
 		Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
-		return objectids.ProjectID{}, fmt.Errorf("personalproject: provision for user %d: %w", userID, err)
+		return objectids.ProjectID{}, fmt.Errorf("personalproject: provision for user %s: %w", userID, err)
 	}
 	e.logger.InfoContext(ctx, "personal project created",
 		"user_id", userID, "project_id", result.ProjectID)
@@ -730,24 +718,24 @@ type existingCandidate struct {
 // branch, so the row this returns first among the member rows is the row
 // `/social/author` will report.
 func (e *Ensurer) existingProjects(
-	ctx context.Context, userID int64, accountKey int32,
+	ctx context.Context, userID objectids.UserID,
 ) ([]existingCandidate, error) {
 	rows, err := e.pool.Query(ctx, `
 SELECT
     project.id,
     project.create_success,
-    project.owner_id = $2::integer AS owned,
+    project.owner_id = $2::uuid AS owned,
     EXISTS (
         SELECT 1
         FROM public.auth_core__project_user_role AS assignment
         WHERE assignment.project_id = project.id
-          AND assignment.user_id = $2::integer
+          AND assignment.user_id = $2::uuid
     ) AS member
 FROM centry.project AS project
 WHERE project.name = $1
-ORDER BY project.id`, Name(userID), accountKey)
+ORDER BY project.id`, Name(userID), userID)
 	if err != nil {
-		return nil, fmt.Errorf("personalproject: read projects for user %d: %w", userID, err)
+		return nil, fmt.Errorf("personalproject: read projects for user %s: %w", userID, err)
 	}
 	defer rows.Close()
 
@@ -755,12 +743,12 @@ ORDER BY project.id`, Name(userID), accountKey)
 	for rows.Next() {
 		var candidate existingCandidate
 		if err := rows.Scan(&candidate.id, &candidate.created, &candidate.owned, &candidate.member); err != nil {
-			return nil, fmt.Errorf("personalproject: read projects for user %d: %w", userID, err)
+			return nil, fmt.Errorf("personalproject: read projects for user %s: %w", userID, err)
 		}
 		candidates = append(candidates, candidate)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("personalproject: read projects for user %d: %w", userID, err)
+		return nil, fmt.Errorf("personalproject: read projects for user %s: %w", userID, err)
 	}
 	return candidates, nil
 }
@@ -786,7 +774,7 @@ func candidateIDs(candidates []existingCandidate) string {
 //     would build a tenant its owner cannot reach.
 //   - a per-project system identity. process_visitor skips it by name, and
 //     resolvePersonalProjectID already answers for it by email.
-func (e *Ensurer) eligible(ctx context.Context, accountKey int32) (bool, error) {
+func (e *Ensurer) eligible(ctx context.Context, accountKey objectids.UserID) (bool, error) {
 	var email, name string
 	var suspended bool
 	err := e.pool.QueryRow(ctx,
@@ -798,7 +786,7 @@ func (e *Ensurer) eligible(ctx context.Context, accountKey int32) (bool, error) 
 		return false, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("personalproject: read user %d: %w", accountKey, err)
+		return false, fmt.Errorf("personalproject: read user %s: %w", accountKey, err)
 	}
 	if suspended {
 		return false, nil
