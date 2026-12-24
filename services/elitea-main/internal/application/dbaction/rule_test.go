@@ -4,12 +4,14 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func validReadRule() Rule {
 	r := Rule{
 		ID:              10,
-		ProjectID:       1,
+		ProjectID:       objectids.ProjectIDFromTestNumber(1),
 		Revision:        1,
 		Name:            "warehouse_pg.read",
 		ConfigurationID: 7,
@@ -25,7 +27,7 @@ func validReadRule() Rule {
 func validWriteRule() Rule {
 	r := Rule{
 		ID:              11,
-		ProjectID:       1,
+		ProjectID:       objectids.ProjectIDFromTestNumber(1),
 		Revision:        2,
 		Name:            "warehouse_mysql.load",
 		ConfigurationID: 9,
