@@ -726,3 +726,21 @@ func TestADeepWikiDatabaseWithoutTheTableOfWikisStopsThePass(t *testing.T) {
 	require.ErrorIs(t, w.job.Pass(ctx), ErrNoWikiTable)
 	require.Empty(t, copiesOf(w.store.snapshot(), w.guid[7], sourceWiki))
 }
+
+// After the swap the copies are the points that the platform reads, and the pass
+// would remove them as the copies of an earlier attempt. It stops before it
+// calls the store.
+func TestAPassOnAConvertedDatabaseStopsBeforeItTouchesAPoint(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	w.seed(2)
+	require.NoError(t, w.job.Pass(ctx))
+	// The copies, and a point that the new platform wrote after the swap.
+	w.store.add(point{guid: w.guid[7], source: sourceWiki, ns: deepWikiNamespace(w.guid[7], "octo-repo"), vector: []float32{1, 0, 0, 0}})
+	before := w.store.snapshot()
+
+	_, err := w.pool.Exec(ctx, `DROP TABLE elitea_runtime.vector_guid_projects; ALTER TABLE centry.project DROP COLUMN uuid; ALTER TABLE centry.project ALTER COLUMN id DROP DEFAULT; ALTER TABLE centry.project ALTER COLUMN id TYPE uuid USING gen_random_uuid()`)
+	require.NoError(t, err)
+	require.ErrorIs(t, w.job.Pass(ctx), ErrConverted)
+	require.Equal(t, before, w.store.snapshot(), "no point was removed or written")
+}

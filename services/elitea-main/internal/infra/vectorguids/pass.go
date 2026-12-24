@@ -37,6 +37,11 @@ const (
 // ErrPassRunning is returned when another pass holds the lock.
 var ErrPassRunning = errors.New("vector guids: another pass is running")
 
+// ErrConverted is returned by a pass that finds the projects of its database
+// already GUIDs: the upgrade has swapped it, and the points that the pass would
+// remove as copies are the ones the platform reads.
+var ErrConverted = errors.New("vector guids: the database is converted already; the points are moved before the swap only")
+
 // ErrConflict is returned for a project whose number belongs to a deletion that
 // has not finished. Its points are not the project's, and a person has to decide.
 var ErrConflict = errors.New("vector guids: the points of a deleted project hold this project's number")
@@ -119,6 +124,18 @@ func (j *Job) Pass(ctx context.Context) error { return j.PassWith(ctx, Options{}
 // It never changes an old point except to give a toolkit index its project GUID,
 // so the old platform still finds all its points if the upgrade is returned.
 func (j *Job) PassWith(ctx context.Context, options Options) error {
+	// The pass removes the copies of an earlier attempt of a project, and after the
+	// swap the copies are the points that the platform reads. It refuses to run
+	// on a database whose projects are GUIDs already.
+	var converted bool
+	if err := j.pool.QueryRow(ctx, `
+SELECT COALESCE((SELECT a.atttypid = 'uuid'::regtype FROM pg_attribute AS a
+                  WHERE a.attrelid = to_regclass('centry.project') AND a.attname = 'id' AND NOT a.attisdropped), false)`).Scan(&converted); err != nil {
+		return fmt.Errorf("vector guids: read the type of the project ids: %w", err)
+	}
+	if converted {
+		return ErrConverted
+	}
 	conn, err := j.pool.Acquire(ctx)
 	if err != nil {
 		return fmt.Errorf("vector guids: %w", err)
