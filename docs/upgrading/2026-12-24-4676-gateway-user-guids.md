@@ -11,5 +11,5 @@ old version, a number in the user header or a message with the old field is not 
 GUID of a user is refused with `403` and the code `user_id_unreadable` (edge signal `reason:user_id_unreadable`); an empty header still
 means a call that has no user.
 
-**What to do.** Run the normal upgrade. The upgrade job converts stored rules: a throttle or guardrail rule whose `user_ids` holds a
+**What to do.** Run the normal upgrade. A throttle or guardrail rule whose `user_ids` holds a
 value that is not a GUID is rejected whole (reason `user_id_unreadable`) and shows in the gateway log; fix or remove that rule.
