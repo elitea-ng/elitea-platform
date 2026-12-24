@@ -62,6 +62,16 @@ The category of a tool decides when a run needs human approval to call it. See [
 
 </Accordion>
 
+## Limit the toolkit to some projects
+
+In the setting **Allowed Targets**, list the projects the toolkit may use. Leave the list empty for no limit.
+
+When the list is not empty, the toolkit's **Project** must be on it, or the toolkit is not saved. The tools of this toolkit use the project of the toolkit, so a call is refused with `toolkit.target_not_allowed` only when that project is outside the list, and with `toolkit.target_required` when the toolkit has no project.
+
+The list does not change what the credential can do. It limits where this toolkit sends calls. A toolkit with no list works as it did before.
+
+When an agent that has this toolkit is attached to another agent, the list is part of what the attachment approves. If the list grows or is cleared later, the approval must be given again, and until then the agent that is called uses only the targets that were approved.
+
 ## Common issues
 
 <Note>

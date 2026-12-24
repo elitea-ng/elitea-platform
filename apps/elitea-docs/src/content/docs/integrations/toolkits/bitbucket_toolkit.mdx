@@ -78,6 +78,16 @@ A toolkit saved without a project and repository has nothing to fall back on. A 
 
 `Delete file` removes a file on Bitbucket Cloud in a commit of its own. Bitbucket Server has no file-deletion endpoint, so the tool returns an explanation there instead of deleting. Because it is a `delete` tool, a run can be set to ask for approval before it runs.
 
+## Limit the toolkit to some repositories
+
+In the setting **Allowed Targets**, list the repositories the toolkit may use, each as `workspace/repository`. Write `workspace/*` to allow every repository of one workspace. Leave the list empty for no limit.
+
+When the list is not empty and the toolkit has both a project and a repository, that pair must be on the list, or the toolkit is not saved. A call that names a repository the list does not allow is refused with `toolkit.target_not_allowed`; the answer names the default and the list. A call that names no repository, on a toolkit with no default, is refused with `toolkit.target_required`. This code replaces `bitbucket.repository.not_specified`, and the answer still starts with the same sentence.
+
+The list does not change what the credential can do. It limits where this toolkit sends calls. A toolkit with no list works as it did before.
+
+When an agent that has this toolkit is attached to another agent, the list is part of what the attachment approves. If the list grows or is cleared later, the approval must be given again, and until then the agent that is called uses only the targets that were approved.
+
 ## Common issues
 
 <Note>
