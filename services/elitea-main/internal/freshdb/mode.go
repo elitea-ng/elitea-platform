@@ -81,10 +81,12 @@ func DetectModeOn(ctx context.Context, pool *pgxpool.Pool) (upgrade.Mode, error)
 	if switchStarted {
 		return upgrade.ModeLegacy, nil
 	}
+	// id is compared as text: on a database of the old shape it is the number 1, and a database
+	// that is already converted (a GUID id) is then refused by the count below, not by a type error.
 	var projects int64
 	var seeded bool
 	if hasProject {
-		if err := pool.QueryRow(ctx, `SELECT count(*), COALESCE(bool_and(id = 1 AND to_jsonb(p) ->> 'name' = 'Default Project'), false) FROM centry.project AS p`).Scan(&projects, &seeded); err != nil {
+		if err := pool.QueryRow(ctx, `SELECT count(*), COALESCE(bool_and(id::text = '1' AND to_jsonb(p) ->> 'name' = 'Default Project'), false) FROM centry.project AS p`).Scan(&projects, &seeded); err != nil {
 			return "", fmt.Errorf("read the projects: %w", err)
 		}
 	}
