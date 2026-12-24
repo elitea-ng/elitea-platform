@@ -129,7 +129,7 @@ type Step struct {
 	Reason           adminaccess.ReasonInput
 	SignedInRecently func() bool
 	Classify         adminaccess.ClassifierInput
-	// ProjectID is the project the step touches, 0 for none: it goes on the audit
+	// ProjectID is the project the step touches, the zero id for none: it goes on the audit
 	// row as the REST route's project does (a step's function may set it too, and
 	// then its value stands).
 	ProjectID objectids.ProjectID
