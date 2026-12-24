@@ -9,7 +9,7 @@ CREATE SCHEMA centry;
 CREATE TABLE centry.project (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     name varchar(256) NOT NULL,
-    owner_id integer NOT NULL,
+    owner_id uuid NOT NULL,
     secrets_json json,
     plugins text[],
     keycloak_groups json NOT NULL,
