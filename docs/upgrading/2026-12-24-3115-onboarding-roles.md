@@ -8,13 +8,14 @@ The default pack colours stay the same in both schemes.
 
 | Role | Previous id | Where |
 | --- | --- | --- |
-| `role.bg` | `background.default` | the ground of the full-screen tour and of the line «workspace is ready», and the ground behind the fill of the welcome card |
+| `role.bg` | `background.default` | the ground of the full-screen tour and of the line «workspace is ready», and the ground below the fill of the welcome card (you see it only when `background.welcome.inner` is translucent) |
 | `role.text` | `text.secondary` | the title and the message of the welcome, the text of a tip, the two arrows, the text of the line «workspace is ready» |
 | `role.textMuted` | `text.primary` | the counter of the tips |
 
 The previous ids still paint the screens that read them. On this screen the ground of the page keeps
 `background.default`. The title of the full-screen tour and the heading of a tip keep `text.secondary`, which their text
-styles read.
+styles read. The disabled arrows, the full-screen button and the header of the full-screen tour keep their ids: no role
+replaces them in `legacy-roles.json`.
 
 **Who is affected.** If a deployment states one of these roles with a different colour from the previous id, the places
 above now follow the role. A deployment that tunes only the previous id sees no change: when the role is not stated, it

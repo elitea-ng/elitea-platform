@@ -101,9 +101,6 @@ const styles = {
     width: '100%',
     textAlign: 'center',
     color: 'role.text',
-    '& p': {
-      marginBottom: 0.5,
-    },
   },
   footer: {
     flexShrink: 0,
