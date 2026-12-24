@@ -30,6 +30,16 @@ var kinds = []kind{
 	{"SkillID", "skill.go", "a skill", "no skill"},
 	{"SkillVersionID", "skillversion.go", "a version of a skill", "no skill version"},
 	{"AgentTeamID", "agentteam.go", "an agent team", "no agent team"},
+	{"UserID", "user.go", "a person (a user account)", "no user"},
+	{"RoleID", "role.go", "a role, central or of a project", "no role"},
+	{"MessageID", "message.go", "a chat message", "no message"},
+	{"ParticipantID", "participant.go", "a participant of a chat", "no participant"},
+	{"ConfigurationID", "configuration.go", "a configuration", "no configuration"},
+	{"ReleaseID", "release.go", "a release of an agent", "no release"},
+	{"ListingID", "listing.go", "a listing of the marketplace", "no listing"},
+	{"BucketID", "bucket.go", "a storage bucket", "no bucket"},
+	{"NotificationID", "notification.go", "a notification", "no notification"},
+	{"FolderID", "folder.go", "a chat folder", "no folder"},
 	{"ObjectID", "object.go", "an object whose kind another column or field tells (a pin, a mapping, an entity reference)", "no object"},
 }
 

@@ -113,6 +113,16 @@ func TestEveryTypeIsAUUID(t *testing.T) {
 	var sv objectids.SkillVersionID
 	var team objectids.AgentTeamID
 	var o objectids.ObjectID
+	var user objectids.UserID
+	var role objectids.RoleID
+	var msg objectids.MessageID
+	var part objectids.ParticipantID
+	var cfg objectids.ConfigurationID
+	var rel objectids.ReleaseID
+	var lst objectids.ListingID
+	var bkt objectids.BucketID
+	var ntf objectids.NotificationID
+	var fld objectids.FolderID
 	check("project", objectids.ProjectIDFromTestNumber(1), &p)
 	check("chat", objectids.ConversationIDFromTestNumber(2), &c)
 	check("version", objectids.ApplicationVersionIDFromTestNumber(3), &v)
@@ -120,6 +130,19 @@ func TestEveryTypeIsAUUID(t *testing.T) {
 	check("skill version", objectids.SkillVersionIDFromTestNumber(5), &sv)
 	check("team", objectids.AgentTeamIDFromTestNumber(6), &team)
 	check("object", objectids.ObjectIDFromTestNumber(7), &o)
+	check("user", objectids.UserIDFromTestNumber(10), &user)
+	check("role", objectids.RoleIDFromTestNumber(11), &role)
+	check("message", objectids.MessageIDFromTestNumber(12), &msg)
+	check("participant", objectids.ParticipantIDFromTestNumber(13), &part)
+	check("configuration", objectids.ConfigurationIDFromTestNumber(14), &cfg)
+	check("release", objectids.ReleaseIDFromTestNumber(15), &rel)
+	check("listing", objectids.ListingIDFromTestNumber(16), &lst)
+	check("bucket", objectids.BucketIDFromTestNumber(17), &bkt)
+	check("notification", objectids.NotificationIDFromTestNumber(18), &ntf)
+	check("folder", objectids.FolderIDFromTestNumber(19), &fld)
+	if user.String() != "00000000-0000-0000-0000-000000000010" || fld.String() != "00000000-0000-0000-0000-000000000019" {
+		t.Errorf("%s %s", user, fld)
+	}
 	if p.String() != "00000000-0000-0000-0000-000000000001" || o.String() != "00000000-0000-0000-0000-000000000007" || team.String() != "00000000-0000-0000-0000-000000000006" {
 		t.Errorf("%s %s %s", p, o, team)
 	}
