@@ -249,3 +249,20 @@ func (p *RustSnapshotProfiles) Validate(b RustSnapshotBinding, bundle string) er
 	}
 	return ErrSnapshotInvalid
 }
+
+// SnapshotDescriptorPredatesGUIDs reports whether a stored descriptor was made
+// before projects had GUIDs: it parses as JSON and names its project by a
+// number (ADR-0068). Such a descriptor can never match a request, because the
+// key of a snapshot hashes the project.
+func SnapshotDescriptorPredatesGUIDs(body []byte) bool {
+	var d struct {
+		Binding struct {
+			ProjectID json.RawMessage `json:"project_id"`
+		} `json:"binding"`
+	}
+	if len(body) == 0 || len(body) > SnapshotDescriptorLimit || json.Unmarshal(body, &d) != nil {
+		return false
+	}
+	raw := bytes.TrimSpace(d.Binding.ProjectID)
+	return len(raw) > 0 && raw[0] >= '0' && raw[0] <= '9'
+}
