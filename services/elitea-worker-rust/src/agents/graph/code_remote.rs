@@ -2299,7 +2299,7 @@ mod skill_wheels_tests {
         let invocation = SkillScriptInvocation {
             activation_key: [7; 32],
             spec: SkillScriptSpec {
-                skill_version_id: 1,
+                skill_version_id: elitea_object_ids::SkillVersionId::from_i64(1),
                 manifest_sha256: "b".repeat(64),
                 script_path: "scripts/run.py".into(),
                 args: vec![],
