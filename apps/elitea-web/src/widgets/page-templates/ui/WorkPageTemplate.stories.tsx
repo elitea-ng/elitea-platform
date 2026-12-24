@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -11,7 +11,6 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { expect, waitFor, within } from 'storybook/test';
 
-import { NewChatInput } from '@/features/chat-input';
 import { ApplicationAnswer, UserMessage, type ChatMessage } from '@/features/chat-messages';
 import { productName } from '@/shared/brand';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
@@ -23,10 +22,9 @@ import { CloseIcon } from '@/shared/ui/icons/close-icon';
 import { ListRow, ListRows } from '@/shared/ui/list-row';
 import { usePageCrumbs } from '@/shared/ui/page-chrome';
 import { SidePanelTab } from '@/shared/ui/side-panel';
+import { STORY_MODEL, StoryChatInput } from '@/test/StoryChatInput';
 import { STORY_VARIANTS, expectVariant } from '@/test/storyVariants';
 import { StoryShell, type StoryShellProps } from '@/test/StoryShell';
-import { PlusChatButton, SendButton } from '@/widgets/chat';
-import { LLMModelSelector } from '@/widgets/llm-model-selector';
 
 import { WorkPageTemplate, type WorkPageTemplateProps } from '..';
 
@@ -35,8 +33,6 @@ import { WorkPageTemplate, type WorkPageTemplateProps } from '..';
  * the chat's own components (`features/chat-messages`, `features/chat-input`),
  * and the visible copy is the one of today's chat (`src/shared/i18n/en.json`).
  */
-const noop = (): void => undefined;
-
 const messagesSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 2, margin: 0, padding: 0, listStyle: 'none' };
 const greetingSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1.5, paddingBottom: 3 };
 const editorPanelSx: SxProps<Theme> = (theme: Theme) => ({
@@ -105,38 +101,6 @@ function Messages({ items }: { readonly items: readonly ChatMessage[] }): ReactN
 function Conversation({ children }: { readonly children: ReactNode }): ReactNode {
   usePageCrumbs([{ label: CONVERSATION }]);
   return children;
-}
-
-const MODEL = { id: '1', name: 'claude-sonnet', display_name: 'Claude Sonnet' };
-
-type InputProps = ComponentProps<typeof NewChatInput>;
-
-const agentEditor: InputProps['agentEditor'] = {
-  activeParticipant: undefined,
-  activeParticipantDetails: undefined,
-  onSelectVersion: noop,
-  variables: [],
-  onChangeVariables: noop,
-};
-
-const inputSlots: InputProps['slots'] = {
-  attachmentButton: <PlusChatButton />,
-  modelSelector: <LLMModelSelector models={[MODEL]} selectedModel={MODEL} onSelectModel={noop} />,
-  sendControl: ({ question, disabledSend, onSend }) => (
-    <SendButton question={question} disabledSend={disabledSend} onSend={onSend} />
-  ),
-};
-
-/** `ready`: the person can type. While the conversation loads, the input is off. */
-function composer({ ready }: { readonly ready: boolean } = { ready: true }): ReactNode {
-  return (
-    <NewChatInput
-      agentEditor={agentEditor}
-      slots={inputSlots}
-      state={{ disabledInput: !ready, disabledSend: !ready }}
-      content={{ placeholder: 'Type your message...' }}
-    />
-  );
 }
 
 /** What a new chat shows above its input (`ChatEmptyGreeting.tsx`). */
@@ -223,7 +187,7 @@ const agentPanel = (
   </Box>
 );
 
-const conversationPage = { composer: composer(), sidePanel: conversationPanel } satisfies Partial<WorkPageTemplateProps>;
+const conversationPage = { composer: <StoryChatInput />, sidePanel: conversationPanel } satisfies Partial<WorkPageTemplateProps>;
 
 interface PageState {
   readonly page: WorkPageTemplateProps;
@@ -243,13 +207,13 @@ const STATES = {
     ...OPEN_CHAT,
     page: { ...conversationPage, children: <Conversation><Messages items={MESSAGES} /></Conversation> },
   },
-  newChat: { shell: { path: '/chat' }, heading: 'Chats', page: { centered: true, composer: composer(), children: greeting } },
+  newChat: { shell: { path: '/chat' }, heading: 'Chats', page: { centered: true, composer: <StoryChatInput />, children: greeting } },
   footnote: {
     shell: { path: '/chat' },
     heading: 'Chats',
     page: {
       centered: true,
-      composer: composer(),
+      composer: <StoryChatInput />,
       footnote: (
         <Typography component="p" variant="bodySmall" align="center" sx={{ paddingX: 2, paddingBottom: 1, color: 'role.text' }}>
           {FOOTNOTE}
@@ -285,7 +249,7 @@ const STATES = {
     shell: CHAT,
     heading: 'Chats',
     page: {
-      composer: composer({ ready: false }),
+      composer: <StoryChatInput ready={false} />,
       children: (
         <Box component="output" aria-label="Loading messages" sx={messagesSx}>
           {[1, 2, 3].map((row) => (
@@ -355,7 +319,7 @@ async function expectOneColumn(canvasElement: HTMLElement): Promise<void> {
 
 /** The input is at the bottom of the window: under its last row, the model picker, there is only its own space and the page's. */
 async function expectInputAtBottom(canvasElement: HTMLElement): Promise<void> {
-  const { bottom } = within(canvasElement).getByText(MODEL.display_name).getBoundingClientRect();
+  const { bottom } = within(canvasElement).getByText(STORY_MODEL.display_name).getBoundingClientRect();
   await expect(bottom).toBeLessThanOrEqual(window.innerHeight);
   await expect(bottom).toBeGreaterThan(window.innerHeight - 64);
 }
@@ -368,7 +332,7 @@ async function expectNewChatInMiddle(canvasElement: HTMLElement, bottom: number)
   await expect(input(canvasElement).getBoundingClientRect().top - (greetingBlock?.bottom ?? 0)).toBeGreaterThanOrEqual(5 * 6);
   const above = (greetingBlock?.top ?? 0) - titleRowBottom(canvasElement);
   // The model picker is the last row of the input.
-  const under = bottom - canvas.getByText(MODEL.display_name).getBoundingClientRect().bottom;
+  const under = bottom - canvas.getByText(STORY_MODEL.display_name).getBoundingClientRect().bottom;
   await expect(above).toBeGreaterThan(0);
   // The block's own space is not the same at its top and its bottom.
   await expect(Math.abs(above - under)).toBeLessThanOrEqual(32);
@@ -459,7 +423,7 @@ async function expectNewChatScrolls(canvasElement: HTMLElement): Promise<void> {
   const greetingBlock = within(canvasElement).getByText('Hello, Aisha!').parentElement;
   await expect(greetingBlock?.getBoundingClientRect().top).toBeGreaterThanOrEqual(titleRowBottom(canvasElement));
   // The model picker is the last row of the input.
-  const lastRow = within(canvasElement).getByText(MODEL.display_name);
+  const lastRow = within(canvasElement).getByText(STORY_MODEL.display_name);
   await expect(lastRow.getBoundingClientRect().bottom).toBeGreaterThan(window.innerHeight);
   lastRow.scrollIntoView({ block: 'end' });
   await waitFor(() => expect(lastRow.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight));
