@@ -154,7 +154,7 @@ func sandboxTestStore(t *testing.T) (*SandboxBundleStore, *sandboxObjectFake, Sa
 	require.NoError(t, os.Chmod(dir, 0o700))
 	store, err := NewSandboxBundleStore(backend, dir, 1)
 	require.NoError(t, err)
-	scope, err := NewSandboxBundleScope("tenant-a", 2)
+	scope, err := NewSandboxBundleScope("tenant-a", objectids.ProjectIDFromTestNumber(2))
 	require.NoError(t, err)
 	return store, backend, scope, bundle, content
 }
@@ -188,7 +188,7 @@ func TestSandboxBundlePublicationAndReplacement(t *testing.T) {
 		require.NoError(t, replacement.FetchFile(ctx, scope, loaded, name, &output))
 		require.Equal(t, content[name], output.Bytes())
 	}
-	for _, other := range []SandboxBundleScope{mustSandboxScope(t, "tenant-b", 2), mustSandboxScope(t, "tenant-a", 3)} {
+	for _, other := range []SandboxBundleScope{mustSandboxScope(t, "tenant-b", objectids.ProjectIDFromTestNumber(2)), mustSandboxScope(t, "tenant-a", objectids.ProjectIDFromTestNumber(3))} {
 		_, err := replacement.OpenBundle(ctx, other, bundle.Digest())
 		require.ErrorIs(t, err, ErrNotFound)
 	}
@@ -202,7 +202,7 @@ func TestSandboxBundlePublicationAndReplacement(t *testing.T) {
 
 func mustSandboxScope(t *testing.T, tenant string, project objectids.ProjectID) SandboxBundleScope {
 	t.Helper()
-	scope, err := NewSandboxBundleScope(tenant, int32(project.Int64()))
+	scope, err := NewSandboxBundleScope(tenant, project)
 	require.NoError(t, err)
 	return scope
 }
@@ -290,8 +290,8 @@ func TestSandboxBundleRejectsInvalidScopeAndZeroMetadata(t *testing.T) {
 	for _, invalid := range []struct {
 		tenant  string
 		project objectids.ProjectID
-	}{{"", 2}, {"tenant", 0}, {"tenant\x00", 2}, {string([]byte{0xff}), 2}} {
-		_, err := NewSandboxBundleScope(invalid.tenant, int32(invalid.project.Int64()))
+	}{{"", objectids.ProjectIDFromTestNumber(2)}, {"tenant", objectids.ProjectID{}}, {"tenant\x00", objectids.ProjectIDFromTestNumber(2)}, {string([]byte{0xff}), objectids.ProjectIDFromTestNumber(2)}} {
+		_, err := NewSandboxBundleScope(invalid.tenant, invalid.project)
 		require.ErrorIs(t, err, ErrContentUnauthorized)
 	}
 	require.ErrorIs(t, store.Publish(context.Background(), SandboxBundleScope{}, bundle), ErrContentUnauthorized)
@@ -367,4 +367,21 @@ func TestSandboxBundleSkillWheelsRuntimeRoundTripAndStrictFields(t *testing.T) {
 		_, err := ParsePythonSandboxBundle([]byte(tampered), root)
 		require.ErrorIs(t, err, ErrContentRejected)
 	}
+}
+
+// The object path of a bundle holds the digest of the tenant and the project as
+// its GUID text. A path of the number form is never built, so an entry that an
+// older release wrote under it is not found and is never served to a project.
+func TestSandboxBundleScopeNamesTheProjectByGUID(t *testing.T) {
+	project := objectids.ProjectIDFromTestNumber(2)
+	scope, err := NewSandboxBundleScope("tenant-a", project)
+	require.NoError(t, err)
+	digest := sha256.Sum256([]byte("tenant-a"))
+	require.Equal(t, hex.EncodeToString(digest[:])+"/"+project.String(), scope.key)
+	other, err := NewSandboxBundleScope("tenant-a", objectids.ProjectIDFromTestNumber(3))
+	require.NoError(t, err)
+	require.NotEqual(t, scope.key, other.key)
+	oldForm := hex.EncodeToString(digest[:]) + "/2"
+	require.NotEqual(t, oldForm, scope.key)
+	require.NotEqual(t, oldForm, other.key)
 }
