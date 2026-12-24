@@ -60,7 +60,6 @@ const (
 	// supportTenant is the hidden support project every test in this file
 	// resolves. It is not 1: a project id that is also the default hides a
 	// handler that forgot to read the configured one.
-	supportTenant = 7
 	// supportCallerID and supportOtherCallerID are two ordinary platform users.
 	// The second one exists to prove the author predicate, which is the only
 	// thing keeping one user's support transcript out of another's history.
@@ -68,8 +67,13 @@ const (
 	supportOtherCallerID = 12
 	// supportAgentID names the application the operator points the assistant
 	// at, and supportAgentVersionID its published version.
-	supportAgentID        = 31
-	supportAgentVersionID = 41
+)
+
+var (
+	supportTenant         = objectids.ProjectIDFromTestNumber(7)
+	supportOtherTenant    = objectids.ProjectIDFromTestNumber(8)
+	supportAgentID        = objectids.ApplicationIDFromTestNumber(31)
+	supportAgentVersionID = objectids.ApplicationVersionIDFromTestNumber(41)
 )
 
 var supportTemplate string
@@ -90,7 +94,7 @@ func TestMain(m *testing.M) {
 	name, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.Spec{
 		Files:   platformmigrations.Files,
 		Seed:    supportSeedSQL,
-		Tenants: []int64{supportTenant},
+		Tenants: []objectids.ProjectID{supportTenant},
 	})
 	adminPool.Close()
 	cancel()
@@ -110,12 +114,12 @@ func TestMain(m *testing.M) {
 const supportSeedSQL = `
 CREATE SCHEMA centry;
 CREATE TABLE centry.project (
-    id INTEGER PRIMARY KEY,
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name VARCHAR(128) NOT NULL,
     create_success BOOLEAN NOT NULL DEFAULT TRUE,
     suspended BOOLEAN NOT NULL DEFAULT FALSE
 );
-INSERT INTO centry.project (id, name) VALUES (7, 'Support Assistant');
+INSERT INTO centry.project (id, name) VALUES ('00000000-0000-0000-0000-000000000007', 'Support Assistant');
 CREATE TABLE centry.platform_config (
     section VARCHAR(64) NOT NULL,
     key VARCHAR(128) NOT NULL,
@@ -139,31 +143,30 @@ INSERT INTO auth_core__user (id, email, name) VALUES
 SELECT setval(pg_get_serial_sequence('auth_core__user', 'id'), 100);
 CREATE TABLE auth_core__project_role (
     id SERIAL PRIMARY KEY,
-    project_id INTEGER NOT NULL,
+    project_id UUID NOT NULL,
     name VARCHAR(64) NOT NULL,
     CONSTRAINT _project_role_uc UNIQUE (project_id, name)
 );
-INSERT INTO auth_core__project_role (id, project_id, name) VALUES (1, 7, 'viewer');
+INSERT INTO auth_core__project_role (id, project_id, name) VALUES (1, '00000000-0000-0000-0000-000000000007', 'viewer');
 CREATE TABLE auth_core__project_user_role (
-    project_id INTEGER NOT NULL,
+    project_id UUID NOT NULL,
     user_id INTEGER NOT NULL,
     role_id INTEGER NOT NULL,
     PRIMARY KEY (project_id, user_id, role_id)
 );
-CREATE SCHEMA p_7;
-CREATE TABLE p_7.applications (
-    id SERIAL PRIMARY KEY,
+CREATE SCHEMA p_00000000000000000000000000000007;
+CREATE TABLE p_00000000000000000000000000000007.applications (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name VARCHAR(128) NOT NULL,
-    owner_id INTEGER NOT NULL DEFAULT 11,
+    owner_id UUID NOT NULL DEFAULT '00000000-0000-0000-0000-000000000007',
     meta JSONB NOT NULL DEFAULT '{}'::jsonb
 );
-CREATE TABLE p_7.application_versions (
-    id SERIAL PRIMARY KEY,
-    application_id INTEGER NOT NULL REFERENCES p_7.applications(id) ON DELETE CASCADE,
+CREATE TABLE p_00000000000000000000000000000007.application_versions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    application_id UUID NOT NULL REFERENCES p_00000000000000000000000000000007.applications(id) ON DELETE CASCADE,
     name VARCHAR(128) NOT NULL,
     status VARCHAR NOT NULL DEFAULT 'draft',
     author_id INTEGER NOT NULL DEFAULT 11,
-    uuid UUID NOT NULL UNIQUE DEFAULT gen_random_uuid(),
     created_at TIMESTAMP NOT NULL DEFAULT now(),
     llm_settings JSONB NOT NULL DEFAULT '{}'::jsonb,
     instructions VARCHAR,
@@ -175,58 +178,57 @@ CREATE TABLE p_7.application_versions (
     soul JSONB,
     CONSTRAINT _application_version_name_uc UNIQUE (application_id, name)
 );
-CREATE TABLE p_7.application_variables (
+CREATE TABLE p_00000000000000000000000000000007.application_variables (
     id SERIAL PRIMARY KEY,
-    application_version_id INTEGER NOT NULL REFERENCES p_7.application_versions(id) ON DELETE CASCADE,
+    application_version_id UUID NOT NULL REFERENCES p_00000000000000000000000000000007.application_versions(id) ON DELETE CASCADE,
     name VARCHAR NOT NULL,
     value VARCHAR,
     created_at TIMESTAMP NOT NULL DEFAULT now(),
     updated_at TIMESTAMP,
     CONSTRAINT _application_version_variable_name_uc UNIQUE (application_version_id, name)
 );
-CREATE TABLE p_7.skills (
-    id SERIAL PRIMARY KEY,
+CREATE TABLE p_00000000000000000000000000000007.skills (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name VARCHAR(128) NOT NULL,
     description VARCHAR(2304) NOT NULL,
-    owner_id INTEGER NOT NULL DEFAULT 11,
+    owner_id UUID NOT NULL DEFAULT '00000000-0000-0000-0000-000000000007',
     author_id INTEGER NOT NULL DEFAULT 11,
     meta JSONB DEFAULT '{}'::jsonb
 );
-CREATE TABLE p_7.skill_versions (
-    id SERIAL PRIMARY KEY,
-    skill_id INTEGER NOT NULL REFERENCES p_7.skills(id) ON DELETE CASCADE,
+CREATE TABLE p_00000000000000000000000000000007.skill_versions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    skill_id UUID NOT NULL REFERENCES p_00000000000000000000000000000007.skills(id) ON DELETE CASCADE,
     name VARCHAR(128) NOT NULL DEFAULT 'base',
     instructions TEXT NOT NULL,
     author_id INTEGER NOT NULL DEFAULT 11,
     meta JSONB DEFAULT '{}'::jsonb
 );
-CREATE TABLE p_7.elitea_tools (
-    id SERIAL PRIMARY KEY,
+CREATE TABLE p_00000000000000000000000000000007.elitea_tools (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name VARCHAR(128) NOT NULL,
     type VARCHAR(64) NOT NULL,
     description TEXT,
-    owner_id INTEGER NOT NULL DEFAULT 11,
+    owner_id UUID NOT NULL DEFAULT '00000000-0000-0000-0000-000000000007',
     author_id INTEGER NOT NULL DEFAULT 11,
     created_at TIMESTAMP NOT NULL DEFAULT now(),
-    uuid UUID UNIQUE DEFAULT gen_random_uuid(),
     meta JSONB DEFAULT '{}'::jsonb,
     settings JSONB DEFAULT '{}'::jsonb,
     env_vars JSONB DEFAULT '{}'::jsonb
 );
-CREATE TABLE p_7.entity_tool_mapping (
+CREATE TABLE p_00000000000000000000000000000007.entity_tool_mapping (
     id SERIAL PRIMARY KEY,
-    entity_version_id INTEGER NOT NULL,
+    entity_version_id UUID NOT NULL,
     entity_type VARCHAR(50) NOT NULL,
-    tool_id INTEGER NOT NULL REFERENCES p_7.elitea_tools(id) ON DELETE CASCADE,
+    tool_id UUID NOT NULL REFERENCES p_00000000000000000000000000000007.elitea_tools(id) ON DELETE CASCADE,
     selected_tools JSONB DEFAULT '[]'::jsonb,
     created_at TIMESTAMP NOT NULL DEFAULT now(),
     updated_at TIMESTAMP,
     CONSTRAINT _entity_tool_unique UNIQUE (entity_version_id, tool_id, entity_type)
 );
-CREATE TABLE p_7.configuration (
+CREATE TABLE p_00000000000000000000000000000007.configuration (
     id SERIAL PRIMARY KEY,
     uuid UUID NOT NULL UNIQUE,
-    project_id INTEGER NOT NULL,
+    project_id UUID NOT NULL,
     label VARCHAR,
     elitea_title VARCHAR NOT NULL UNIQUE,
     type VARCHAR NOT NULL,
@@ -241,18 +243,16 @@ CREATE TABLE p_7.configuration (
     created_at TIMESTAMP NOT NULL DEFAULT now(),
     updated_at TIMESTAMP
 );
-CREATE TABLE p_7.entity_skill_mapping (
+CREATE TABLE p_00000000000000000000000000000007.entity_skill_mapping (
     id SERIAL PRIMARY KEY,
-    entity_version_id INTEGER NOT NULL,
+    entity_version_id UUID NOT NULL,
     entity_type VARCHAR(50) NOT NULL,
-    skill_id INTEGER NOT NULL REFERENCES p_7.skills(id),
-    skill_version_id INTEGER REFERENCES p_7.skill_versions(id)
+    skill_id UUID NOT NULL REFERENCES p_00000000000000000000000000000007.skills(id),
+    skill_version_id UUID REFERENCES p_00000000000000000000000000000007.skill_versions(id)
 );
-INSERT INTO p_7.applications (id, name) VALUES (31, 'Support Agent');
-INSERT INTO p_7.application_versions (id, application_id, name, agent_type, instructions, created_at)
-VALUES (41, 31, 'latest', 'openai', 'Answer support questions', now() AT TIME ZONE 'UTC');
-SELECT setval(pg_get_serial_sequence('p_7.applications', 'id'), 100);
-SELECT setval(pg_get_serial_sequence('p_7.application_versions', 'id'), 100);
+INSERT INTO p_00000000000000000000000000000007.applications (id, name) VALUES ('00000000-0000-0000-0000-000000000031', 'Support Agent');
+INSERT INTO p_00000000000000000000000000000007.application_versions (id, application_id, name, agent_type, instructions, created_at)
+VALUES ('00000000-0000-0000-0000-000000000041', '00000000-0000-0000-0000-000000000031', 'latest', 'openai', 'Answer support questions', now() AT TIME ZONE 'UTC');
 `
 
 /* ── the harness ───────────────────────────────────────────────────────── */
@@ -479,7 +479,7 @@ func (a *testAttachmentStore) AttachmentPolicy(ctx context.Context, projectID ob
 	return bucketName, policy.MaxObjectBytes, policy.RetentionDefaultDays, nil
 }
 
-func (a *testAttachmentStore) RequireAttachmentBucket(ctx context.Context, projectID objectids.ProjectID, bucketName string, retentionDays int32) (int64, error) {
+func (a *testAttachmentStore) RequireAttachmentBucket(ctx context.Context, projectID objectids.ProjectID, bucketName string, retentionDays int32) (objectids.ProjectID, error) {
 	row, err := a.buckets.GetBucket(ctx, projectID, bucketName)
 	if err == nil {
 		return row.ID, nil
@@ -516,7 +516,7 @@ func (a *testAttachmentStore) RecordAttachmentObject(ctx context.Context, bucket
 	return err
 }
 
-func (a *testAttachmentStore) LookupAttachmentBucket(ctx context.Context, projectID objectids.ProjectID, bucketName string) (int64, error) {
+func (a *testAttachmentStore) LookupAttachmentBucket(ctx context.Context, projectID objectids.ProjectID, bucketName string) (objectids.ProjectID, error) {
 	row, err := a.buckets.GetBucket(ctx, projectID, bucketName)
 	if err != nil {
 		return 0, err
@@ -720,7 +720,7 @@ func (h *supportHarness) createConversation(t *testing.T, userID int64) string {
 	if err := json.Unmarshal(recorder.Body.Bytes(), &created); err != nil {
 		t.Fatalf("decode the created conversation: %v", err)
 	}
-	if created.UUID == "" || created.ID == 0 {
+	if created.UUID == "" || created.ID.IsZero() {
 		t.Fatalf("the created conversation has no identity: %+v", created)
 	}
 	return created.UUID
@@ -840,7 +840,7 @@ func TestSupportTurnResolvesAgainstTheRowsTheFacadeWrites(t *testing.T) {
 	if response.ExecutionID == "" || response.EventsURL == "" {
 		t.Fatalf("the predict response carries no stream to subscribe to: %+v", response)
 	}
-	wantEvents := "/api/v2/executions/" + strconv.Itoa(supportTenant) + "/execution-1/events"
+	wantEvents := "/api/v2/executions/" + supportTenant.String() + "/execution-1/events"
 	if response.EventsURL != wantEvents {
 		t.Fatalf("events_url = %q, want %q", response.EventsURL, wantEvents)
 	}
@@ -889,9 +889,9 @@ func TestBothParticipantRowsLandWithTheSettingsTheResolverReads(t *testing.T) {
 	if !found {
 		t.Fatal("no application participant was attached")
 	}
-	versionID, ok := metaIntPresent(agent.EntitySettings, "version_id")
+	versionID, ok := metaObjectID[objectids.ApplicationVersionID](agent.EntitySettings, "version_id")
 	if !ok || versionID != supportAgentVersionID {
-		t.Fatalf("entity_settings.version_id = %v, want %d (settings %+v)",
+		t.Fatalf("entity_settings.version_id = %v, want %s (settings %+v)",
 			agent.EntitySettings["version_id"], supportAgentVersionID, agent.EntitySettings)
 	}
 	if agent.EntitySettings["agent_type"] != "openai" {
@@ -939,7 +939,7 @@ func TestAConversationWrittenByTheBrokenCodeIsRepaired(t *testing.T) {
 		t.Fatalf("the missing author participant was not added: %+v", after)
 	}
 	repaired, _ := findApplicationParticipant(after, supportAgentID)
-	if versionID, ok := metaIntPresent(repaired.EntitySettings, "version_id"); !ok || versionID != supportAgentVersionID {
+	if versionID, ok := metaObjectID[objectids.ApplicationVersionID](repaired.EntitySettings, "version_id"); !ok || versionID != supportAgentVersionID {
 		t.Fatalf("the empty entity_settings was not repaired: %+v", repaired.EntitySettings)
 	}
 	if harness.start.target.ApplicationVersionID != supportAgentVersionID {
@@ -1022,7 +1022,7 @@ func TestAnAgentOutsideTheSupportProjectIsRefused(t *testing.T) {
 		"support_assistant_enabled": true,
 		"support_project_id":        supportTenant,
 		"support_agent_id":          supportAgentID,
-		"support_agent_project_id":  supportTenant + 1,
+		"support_agent_project_id":  supportOtherTenant,
 	})
 	conversationUUID := harness.createConversation(t, supportCallerID)
 
@@ -1043,7 +1043,7 @@ func TestAnAgentIDThatNamesNothingIsRefused(t *testing.T) {
 	enableAssistant(t, harness.pool, map[string]any{
 		"support_assistant_enabled": true,
 		"support_project_id":        supportTenant,
-		"support_agent_id":          9999,
+		"support_agent_id":          objectids.ApplicationIDFromTestNumber(9999),
 		"support_agent_project_id":  supportTenant,
 	})
 	conversationUUID := harness.createConversation(t, supportCallerID)
@@ -1068,9 +1068,9 @@ func TestTheDefaultVersionAnswersWhenTheOperatorPinsOne(t *testing.T) {
 
 	// A second, newer version, and the agent pinned to the OLD one.
 	if _, err := harness.pool.Exec(context.Background(), `
-INSERT INTO p_7.application_versions (id, application_id, name, agent_type, created_at)
-VALUES (42, 31, 'v2', 'openai', (now() AT TIME ZONE 'UTC') + interval '1 hour');
-UPDATE p_7.applications SET meta = '{"default_version_id":"41"}'::jsonb WHERE id = 31;`); err != nil {
+INSERT INTO p_00000000000000000000000000000007.application_versions (id, application_id, name, agent_type, created_at)
+VALUES ('00000000-0000-0000-0000-000000000042', '00000000-0000-0000-0000-000000000031', 'v2', 'openai', (now() AT TIME ZONE 'UTC') + interval '1 hour');
+UPDATE p_00000000000000000000000000000007.applications SET meta = '{"default_version_id":"00000000-0000-0000-0000-000000000041"}'::jsonb WHERE id = '00000000-0000-0000-0000-000000000031';`); err != nil {
 		t.Fatalf("seed the second version: %v", err)
 	}
 
@@ -1079,12 +1079,12 @@ UPDATE p_7.applications SET meta = '{"default_version_id":"41"}'::jsonb WHERE id
 		t.Fatalf("resolve the agent version: %v", err)
 	}
 	if version.ID != supportAgentVersionID {
-		t.Fatalf("version = %d, want the pinned default %d", version.ID, supportAgentVersionID)
+		t.Fatalf("version = %s, want the pinned default %s", version.ID, supportAgentVersionID)
 	}
 
 	// With no pin, `latest` wins over the newer row.
 	if _, err := harness.pool.Exec(context.Background(),
-		`UPDATE p_7.applications SET meta = '{}'::jsonb WHERE id = 31`); err != nil {
+		`UPDATE p_00000000000000000000000000000007.applications SET meta = '{}'::jsonb WHERE id = '00000000-0000-0000-0000-000000000031'`); err != nil {
 		t.Fatal(err)
 	}
 	version, err = harness.handler.store.agentVersionOf(context.Background(), supportTenant, supportAgentID)
@@ -1092,20 +1092,20 @@ UPDATE p_7.applications SET meta = '{"default_version_id":"41"}'::jsonb WHERE id
 		t.Fatalf("resolve the agent version: %v", err)
 	}
 	if version.ID != supportAgentVersionID {
-		t.Fatalf("version = %d, want the `latest` row %d", version.ID, supportAgentVersionID)
+		t.Fatalf("version = %s, want the `latest` row %s", version.ID, supportAgentVersionID)
 	}
 
 	// With no `latest` either, the newest row answers rather than nothing.
 	if _, err := harness.pool.Exec(context.Background(),
-		`UPDATE p_7.application_versions SET name = 'v1' WHERE id = 41`); err != nil {
+		`UPDATE p_00000000000000000000000000000007.application_versions SET name = 'v1' WHERE id = '00000000-0000-0000-0000-000000000041'`); err != nil {
 		t.Fatal(err)
 	}
 	version, err = harness.handler.store.agentVersionOf(context.Background(), supportTenant, supportAgentID)
 	if err != nil {
 		t.Fatalf("resolve the agent version: %v", err)
 	}
-	if version.ID != 42 {
-		t.Fatalf("version = %d, want the newest row 42", version.ID)
+	if version.ID != objectids.ApplicationVersionIDFromTestNumber(42) {
+		t.Fatalf("version = %s, want the newest row %s", version.ID, objectids.ApplicationVersionIDFromTestNumber(42))
 	}
 }
 
@@ -1123,9 +1123,9 @@ func TestANewDefaultVersionTakesEffectOnTheNextTurn(t *testing.T) {
 	}
 
 	if _, err := harness.pool.Exec(context.Background(), `
-INSERT INTO p_7.application_versions (id, application_id, name, agent_type, created_at)
-VALUES (42, 31, 'v2', 'openai', now() AT TIME ZONE 'UTC');
-UPDATE p_7.applications SET meta = '{"default_version_id":"42"}'::jsonb WHERE id = 31;`); err != nil {
+INSERT INTO p_00000000000000000000000000000007.application_versions (id, application_id, name, agent_type, created_at)
+VALUES ('00000000-0000-0000-0000-000000000042', '00000000-0000-0000-0000-000000000031', 'v2', 'openai', now() AT TIME ZONE 'UTC');
+UPDATE p_00000000000000000000000000000007.applications SET meta = '{"default_version_id":"00000000-0000-0000-0000-000000000042"}'::jsonb WHERE id = '00000000-0000-0000-0000-000000000031';`); err != nil {
 		t.Fatalf("publish a new version: %v", err)
 	}
 
@@ -1329,17 +1329,17 @@ func TestTheBootstrapAdoptsTheExistingSupportProject(t *testing.T) {
 		t.Fatalf("resolve settings: %v", err)
 	}
 	if settings.ProjectID != supportTenant {
-		t.Fatalf("project id = %d, want the adopted %d", settings.ProjectID, supportTenant)
+		t.Fatalf("project id = %s, want the adopted %s", settings.ProjectID, supportTenant)
 	}
 
-	var stored int64
+	var stored objectids.ProjectID
 	if err := harness.pool.QueryRow(context.Background(),
-		`SELECT (value #>> '{}')::bigint FROM centry.platform_config
+		`SELECT (value #>> '{}')::uuid FROM centry.platform_config
 		 WHERE section = 'support_assistant' AND key = 'support_project_id'`).Scan(&stored); err != nil {
 		t.Fatalf("the adopted id was not recorded: %v", err)
 	}
 	if stored != supportTenant {
-		t.Fatalf("the recorded id is %d, want %d", stored, supportTenant)
+		t.Fatalf("the recorded id is %s, want %s", stored, supportTenant)
 	}
 }
 
@@ -1377,7 +1377,7 @@ func TestTheProvisionerMintsTheProjectOnceAndTheIDIsRecorded(t *testing.T) {
 		`UPDATE centry.project SET name = 'Something Else' WHERE id = $1`, supportTenant); err != nil {
 		t.Fatal(err)
 	}
-	provisioner := &countingProvisioner{pool: harness.pool, projectID: 900}
+	provisioner := &countingProvisioner{pool: harness.pool, projectID: objectids.ProjectIDFromTestNumber(900)}
 	harness.handler.store.provisioner = provisioner
 
 	for range 2 {
@@ -1386,7 +1386,7 @@ func TestTheProvisionerMintsTheProjectOnceAndTheIDIsRecorded(t *testing.T) {
 			t.Fatalf("resolve settings: %v", err)
 		}
 		if settings.ProjectID != objectids.ProjectIDFromTestNumber(900) {
-			t.Fatalf("project id = %d, want the minted 900", settings.ProjectID)
+			t.Fatalf("project id = %s, want the minted 900", settings.ProjectID)
 		}
 	}
 	if provisioner.calls != 1 {
@@ -1457,14 +1457,9 @@ func (h *supportHarness) routesAs(t *testing.T, userID int64) http.Handler {
 
 func (h *supportHarness) participants(t *testing.T, conversationUUID string) []conversations.Participant {
 	t.Helper()
-	var conversationID int64
-	if err := h.pool.QueryRow(context.Background(),
-		`SELECT id FROM p_7.chat_conversations WHERE uuid = $1::uuid`, conversationUUID).Scan(&conversationID); err != nil {
-		t.Fatalf("resolve the conversation row: %v", err)
-	}
 	repository := mustConversationsRepo(t, h.pool)
 	participants, err := repository.ListParticipants(context.Background(),
-		strconv.Itoa(supportTenant), strconv.FormatInt(conversationID, 10))
+		supportTenant.String(), conversationUUID)
 	if err != nil {
 		t.Fatalf("read the participants: %v", err)
 	}
@@ -1486,22 +1481,22 @@ func (h *supportHarness) seedBrokenConversationWithSettings(
 	var conversationUUID string
 	if err := h.pool.QueryRow(context.Background(), `
 WITH conversation AS (
-    INSERT INTO p_7.chat_conversations (uuid, name, is_private, author_id, meta, source, created_at)
-    VALUES (gen_random_uuid(), 'broken', TRUE, $1,
+    INSERT INTO p_00000000000000000000000000000007.chat_conversations (name, is_private, author_id, meta, source, created_at)
+    VALUES ('broken', TRUE, $1,
             '{"is_hidden":true,"conversation_type":"support","internal_tools":["internal_mcp"]}'::jsonb,
             'support', now() AT TIME ZONE 'UTC')
-    RETURNING id, uuid
+    RETURNING id
 ), participant AS (
-    INSERT INTO p_7.chat_participants (uuid, entity_name, entity_meta, meta)
+    INSERT INTO p_00000000000000000000000000000007.chat_participants (uuid, entity_name, entity_meta, meta)
     VALUES (gen_random_uuid(), 'application',
-            jsonb_build_object('id', $2::int, 'project_id', $3::int), '{}'::json)
+            jsonb_build_object('id', $2::uuid, 'project_id', $3::uuid), '{}'::json)
     RETURNING id
 ), mapping AS (
-    INSERT INTO p_7.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
+    INSERT INTO p_00000000000000000000000000000007.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
     SELECT conversation.id, participant.id, $4::jsonb, now() AT TIME ZONE 'UTC' FROM conversation, participant
     RETURNING conversation_id
 )
-SELECT conversation.uuid::text FROM conversation, mapping LIMIT 1`,
+SELECT conversation.id::text FROM conversation, mapping LIMIT 1`,
 		userID, supportAgentID, supportTenant, entitySettings).Scan(&conversationUUID); err != nil {
 		t.Fatalf("seed the broken conversation: %v", err)
 	}
@@ -1518,10 +1513,10 @@ func hasUserParticipant(participants []conversations.Participant, userID int64) 
 }
 
 func findApplicationParticipant(
-	participants []conversations.Participant, agentID int64,
+	participants []conversations.Participant, agentID objectids.ApplicationID,
 ) (conversations.Participant, bool) {
 	for _, participant := range participants {
-		if participant.EntityName == applicationEntityName && metaInt(participant.EntityMeta, "id") == agentID {
+		if id, ok := metaObjectID[objectids.ApplicationID](participant.EntityMeta, "id"); participant.EntityName == applicationEntityName && ok && id == agentID {
 			return participant, true
 		}
 	}
@@ -1530,34 +1525,34 @@ func findApplicationParticipant(
 
 type refusingProvisioner struct{}
 
-func (refusingProvisioner) Provision(context.Context, ProvisionRequest) (int64, error) {
-	return 0, fmt.Errorf("the provisioner must not be called when a project can be adopted")
+func (refusingProvisioner) Provision(context.Context, ProvisionRequest) (objectids.ProjectID, error) {
+	return objectids.ProjectID{}, fmt.Errorf("the provisioner must not be called when a project can be adopted")
 }
 
 type countingProvisioner struct {
 	pool      *pgxpool.Pool
-	projectID int64
+	projectID objectids.ProjectID
 	calls     int
 	ownerID   int64
 }
 
 func (p *countingProvisioner) Provision(
 	ctx context.Context, request ProvisionRequest,
-) (int64, error) {
+) (objectids.ProjectID, error) {
 	p.calls++
 	p.ownerID = request.OwnerID
 	if _, err := p.pool.Exec(ctx,
 		`INSERT INTO centry.project (id, name) VALUES ($1, $2)`, p.projectID, request.Name); err != nil {
-		return 0, err
+		return objectids.ProjectID{}, err
 	}
 	return p.projectID, nil
 }
 
 type failingProvisioner struct{ calls int }
 
-func (p *failingProvisioner) Provision(context.Context, ProvisionRequest) (int64, error) {
+func (p *failingProvisioner) Provision(context.Context, ProvisionRequest) (objectids.ProjectID, error) {
 	p.calls++
-	return 0, fmt.Errorf("provisioning is unavailable")
+	return objectids.ProjectID{}, fmt.Errorf("provisioning is unavailable")
 }
 
 /* ── issue #625 item 2: attachments through the SAME artifact path ──────── */

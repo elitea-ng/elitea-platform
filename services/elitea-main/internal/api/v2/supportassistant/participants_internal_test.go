@@ -486,11 +486,12 @@ func TestPaginationHintsAreClamped(t *testing.T) {
 // A PROJECT ID THAT IS NOT A PROJECT ID GIVES A SCHEMA THAT CANNOT EXIST, so
 // the statement fails closed instead of reading another tenant.
 func TestAnUnusableProjectIDGivesAnImpossibleSchema(t *testing.T) {
-	if got := tenantSchema(objectids.ProjectIDFromTestNumber(7)); got != `"p_7"` {
-		t.Fatalf("tenantSchema(7) = %s", got)
+	want := `"p_00000000000000000000000000000007"`
+	if got := tenantSchema(objectids.ProjectIDFromTestNumber(7)); got != want {
+		t.Fatalf("tenantSchema(7) = %s, want %s", got, want)
 	}
-	if got := tenantSchema(-1); !strings.Contains(got, "invalid") {
-		t.Fatalf("tenantSchema(-1) = %s, want an impossible schema", got)
+	if got := tenantSchema(objectids.ProjectID{}); !strings.Contains(got, "invalid") {
+		t.Fatalf("tenantSchema(zero) = %s, want an impossible schema", got)
 	}
 }
 
