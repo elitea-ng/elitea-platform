@@ -3,6 +3,7 @@ package nativeauth
 import (
 	"context"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -47,13 +48,13 @@ type ProjectChoice struct {
 
 // ProjectOption is one project the person may pick.
 type ProjectOption struct {
-	ID   int64
+	ID   objectids.ProjectID
 	Name string
 }
 
 // Has reports whether id is one of the options.
-func (c *ProjectChoice) Has(id int64) bool {
-	if c == nil {
+func (c *ProjectChoice) Has(id objectids.ProjectID) bool {
+	if c == nil || !id.Valid() {
 		return false
 	}
 	for _, option := range c.Options {
@@ -64,10 +65,10 @@ func (c *ProjectChoice) Has(id int64) bool {
 	return false
 }
 
-// Default is the project that is chosen when the page opens, 0 for none.
-func (c *ProjectChoice) Default() int64 {
+// Default is the project that is chosen when the page opens, the zero id for none.
+func (c *ProjectChoice) Default() objectids.ProjectID {
 	if c == nil || len(c.Options) == 0 {
-		return 0
+		return objectids.ProjectID{}
 	}
 	return c.Options[0].ID
 }

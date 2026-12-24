@@ -577,7 +577,7 @@ func validIdentity(config IdentityConfig) bool {
 		return true
 	}
 	enrollment := config.ProjectEnrollment
-	if enrollment.ProjectID <= 0 || enrollment.AdditionalProjectRolesForGlobalAdmins == nil ||
+	if !enrollment.ProjectID.Valid() || enrollment.AdditionalProjectRolesForGlobalAdmins == nil ||
 		len(enrollment.AdditionalProjectRolesForGlobalAdmins) > maxProjectRoles ||
 		!validAllowedDomains(enrollment.AllowedDomains) {
 		return false
