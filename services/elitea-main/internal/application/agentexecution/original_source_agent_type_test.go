@@ -102,8 +102,12 @@ func TestRestoreOriginalApplicationHandlesStaysStrictBeyondAgentType(t *testing.
 		mutate func(handle map[string]any)
 		reason string
 	}{
-		{"changed version id", func(h map[string]any) { h["settings"].(map[string]any)["application_version_id"] = 99 }, "names an application the turn did not admit"},
-		{"changed application id", func(h map[string]any) { h["settings"].(map[string]any)["application_id"] = 98 }, "names an application the turn did not admit"},
+		{"changed version id", func(h map[string]any) {
+			h["settings"].(map[string]any)["application_version_id"] = objectids.ApplicationVersionIDFromTestNumber(99).String()
+		}, "names an application the turn did not admit"},
+		{"changed application id", func(h map[string]any) {
+			h["settings"].(map[string]any)["application_id"] = objectids.ApplicationIDFromTestNumber(98).String()
+		}, "names an application the turn did not admit"},
 		{"changed name", func(h map[string]any) { h["name"] = "other"; h["toolkit_name"] = "other" }, "differs from the admitted handle"},
 		{"changed agent type beyond the rename", func(h map[string]any) { h["agent_type"] = "react" }, "differs from the admitted handle"},
 		{"changed variables", func(h map[string]any) { h["variables"] = []any{map[string]any{"name": "x"}} }, "not a valid frozen reference"},
@@ -166,7 +170,7 @@ func TestOriginalSourceContinueRefusalNamesItsSite(t *testing.T) {
 	if err := json.Unmarshal(handles, &entries); err != nil {
 		t.Fatal(err)
 	}
-	entries[0]["settings"].(map[string]any)["application_version_id"] = 99
+	entries[0]["settings"].(map[string]any)["application_version_id"] = objectids.ApplicationVersionIDFromTestNumber(99).String()
 	owner := &originalSourceOwnerFixture{}
 	if _, err := owner.CaptureOriginalRootSource(t.Context(), RootSourceCaptureRequest{objectids.ProjectIDFromTestNumber(7), 11, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), target.SourceVersionDetails}); err != nil {
 		t.Fatal(err)

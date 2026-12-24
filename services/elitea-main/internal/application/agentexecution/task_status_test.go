@@ -147,12 +147,6 @@ func TestCurrentAgentTaskStatusServiceValidatesBeforeReadingAndKeepsNotFoundDist
 				ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ResponseMessageID: "10000000"},
 			wantErr: ErrInvalidCurrentAgentTaskStatus,
 		},
-		"project above int32": {
-			request: CurrentAgentTaskStatusRequest{
-				ProjectID: objectids.ProjectIDFromTestNumber(1 << 40), ActorUserID: 11,
-				ResponseMessageID: "10000000-0000-4000-8000-000000000061"},
-			wantErr: ErrInvalidCurrentAgentTaskStatus,
-		},
 		"not found stays not found": {
 			request:   validCurrentAgentTaskStatusRequest(),
 			storeErr:  ErrCurrentAgentTaskStatusNotFound,

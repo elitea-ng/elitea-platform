@@ -42,7 +42,7 @@ func wakeTestTarget(t *testing.T, mutate func(*runtimev1.AgentExecutionInputV1))
 		Turn: CurrentFanoutWakeTurn{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 8, ConversationUUID: "10000000-0000-4000-8000-000000000001",
 			ResponseMessageID: "10000000-0000-4000-8000-000000000002", ExecutionGeneration: wakeTestGeneration,
 			ThreadID: "thread-1", DecisionRevision: 3, ParkedExecutionID: strings.Repeat("a", 32), ParkedGeneration: 1},
-		TenantID: "1", ResourceProjectID: "1", ProjectionProjectID: "1", ActorID: "8",
+		TenantID: objectids.ProjectIDFromTestNumber(1).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(1).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(1).String(), ActorID: "8",
 		CapabilityID: executiondomain.AgentApplicationCapability, FrozenInput: encoded, FrozenInputDigest: digest[:],
 	}
 }
@@ -267,7 +267,7 @@ func TestSubmitRefusesAMalformedWakeTurn(t *testing.T) {
 		t.Fatal(err)
 	}
 	base := SubmitRequest{
-		Identity:       executionapp.AdmissionIdentity{TenantID: "1", ResourceProjectID: "1", ProjectionProjectID: "1", ActorID: "8"},
+		Identity:       executionapp.AdmissionIdentity{TenantID: objectids.ProjectIDFromTestNumber(1).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(1).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(1).String(), ActorID: "8"},
 		IdempotencyKey: FanoutWakeIdempotencyKey(target.Turn.ResponseMessageID, 3), CapabilityID: target.CapabilityID,
 		ClientStreamID: target.Turn.ConversationUUID, ClientMessageID: target.Turn.ResponseMessageID,
 		SIOEvent: "chat_continue_predict", Input: input, CurrentFanoutWakeTurn: target.Turn.Clone(),

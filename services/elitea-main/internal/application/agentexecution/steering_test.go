@@ -100,7 +100,7 @@ func TestSteeringServiceWakesTheStreamAndHidesRawErrors(t *testing.T) {
 	if _, err := service.Queue(context.Background(), SteeringQueueRequest{SteeringTarget: steeringTestTarget, IdempotencyKey: "k-1", Content: "go"}); err != nil {
 		t.Fatal(err)
 	}
-	if len(waker.wakes) != 1 || waker.wakes[0] != "7/execution-1" {
+	if len(waker.wakes) != 1 || waker.wakes[0] != objectids.ProjectIDFromTestNumber(7).String()+"/execution-1" {
 		t.Fatalf("wakes=%v", waker.wakes)
 	}
 

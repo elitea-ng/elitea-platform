@@ -152,8 +152,8 @@ func TestCurrentApplicationStartBuildsAuthoritativeParityInputAndTurn(t *testing
 	submitted := admissions.requests[0]
 	if submitted.CapabilityID != executiondomain.AgentApplicationCapability ||
 		submitted.SIOEvent != "chat_predict" || submitted.IdempotencyKey != request.QuestionID ||
-		submitted.Identity.TenantID != "7" || submitted.Identity.ResourceProjectID != "7" ||
-		submitted.Identity.ProjectionProjectID != "7" || submitted.Identity.ActorID != "11" {
+		submitted.Identity.TenantID != objectids.ProjectIDFromTestNumber(7).String() || submitted.Identity.ResourceProjectID != objectids.ProjectIDFromTestNumber(7).String() ||
+		submitted.Identity.ProjectionProjectID != objectids.ProjectIDFromTestNumber(7).String() || submitted.Identity.ActorID != "11" {
 		t.Fatalf("admission identity or capability drifted: %+v", submitted)
 	}
 	if submitted.CurrentTurn == nil || submitted.CurrentTurn.Validate() != nil ||

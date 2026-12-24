@@ -49,7 +49,7 @@ func idleTestTarget(t *testing.T, mutate func(*runtimev1.AgentExecutionInputV1))
 			ResponseMessageID: "10000000-0000-4000-8000-000000000002", ParticipantID: 5,
 			SourceExecutionID: strings.Repeat("b", 32), SourceGeneration: 1, ExecutionGeneration: wakeTestGeneration,
 			ThreadID: "thread-1", ApplicationID: objectids.ApplicationIDFromTestNumber(7), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(9)},
-		TenantID: "1", ResourceProjectID: "1", ProjectionProjectID: "1", ActorID: "8",
+		TenantID: objectids.ProjectIDFromTestNumber(1).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(1).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(1).String(), ActorID: "8",
 		CapabilityID: executiondomain.AgentApplicationCapability, FrozenInput: encoded, FrozenInputDigest: digest[:],
 		RequestStarted: idleTestStarted, CacheTTL: 5 * time.Minute,
 		LatestExecution: strings.Repeat("b", 32), Now: idleTestStarted.Add(4 * time.Minute),
@@ -301,7 +301,7 @@ func TestSubmitRefusesAMalformedIdleCompactionTurn(t *testing.T) {
 		t.Fatal(err)
 	}
 	base := SubmitRequest{
-		Identity:       executionapp.AdmissionIdentity{TenantID: "1", ResourceProjectID: "1", ProjectionProjectID: "1", ActorID: "8"},
+		Identity:       executionapp.AdmissionIdentity{TenantID: objectids.ProjectIDFromTestNumber(1).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(1).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(1).String(), ActorID: "8"},
 		IdempotencyKey: IdleCompactionIdempotencyKey(target.Turn.SourceExecutionID), CapabilityID: target.CapabilityID,
 		ClientStreamID: target.Turn.ConversationUUID, ClientMessageID: target.Turn.ResponseMessageID,
 		SIOEvent: "chat_continue_predict", Input: input, CurrentIdleCompactionTurn: target.Turn.Clone(),

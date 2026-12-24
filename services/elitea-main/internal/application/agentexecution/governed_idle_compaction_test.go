@@ -3,6 +3,7 @@ package agentexecution
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -77,7 +78,7 @@ func TestGovernedFreezeKeepsTheFrozenVersionID(t *testing.T) {
 	if err := json.Unmarshal(request.Input.GetApplication(), &application); err != nil {
 		t.Fatal(err)
 	}
-	application["version_id"] = json.RawMessage("4")
+	application["version_id"] = json.RawMessage(strconv.Quote(objectids.ApplicationVersionIDFromTestNumber(4).String()))
 	encoded, err := json.Marshal(application)
 	if err != nil {
 		t.Fatal(err)
@@ -92,10 +93,10 @@ func TestGovernedFreezeKeepsTheFrozenVersionID(t *testing.T) {
 		t.Fatal("the reference was not written")
 	}
 	var frozen struct {
-		ID        int64 `json:"id"`
-		VersionID int64 `json:"version_id"`
+		ID        string `json:"id"`
+		VersionID string `json:"version_id"`
 	}
-	if err := json.Unmarshal(input.GetApplication(), &frozen); err != nil || frozen.ID != 3 || frozen.VersionID != 4 {
+	if err := json.Unmarshal(input.GetApplication(), &frozen); err != nil || frozen.ID != objectids.ApplicationIDFromTestNumber(3).String() || frozen.VersionID != objectids.ApplicationVersionIDFromTestNumber(4).String() {
 		t.Fatalf("frozen application %s (%v)", input.GetApplication(), err)
 	}
 }

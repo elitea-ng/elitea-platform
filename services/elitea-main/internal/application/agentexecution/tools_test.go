@@ -75,7 +75,7 @@ func TestCurrentApplicationToolSnapshotFreezesGenericToolkitReferences(t *testin
 		"available_tools": []any{"search", "read", "write"},
 		"credential": map[string]any{
 			configurationapp.CurrentFrozenConfigurationMarker: true,
-			"configuration_project_id":                        json.Number("7"),
+			"configuration_project_id":                        objectids.ProjectIDFromTestNumber(7).String(),
 			"configuration_type":                              "sharepoint",
 			"configuration_uuid":                              "configuration-1",
 			"token":                                           "{{secret.SHAREPOINT_TOKEN}}",
@@ -443,11 +443,11 @@ func TestCurrentApplicationToolSnapshotPreservesStoredApplicationReference(t *te
 
 func TestFreezeCurrentStoredApplicationReferenceRejectsCredentialBearingSettings(t *testing.T) {
 	tool := map[string]any{
-		"id": json.Number("44"), "name": "nested-agent", "description": nil,
+		"id": objectids.ApplicationIDFromTestNumber(44).String(), "name": "nested-agent", "description": nil,
 		"author_id": json.Number("11"), "toolkit_name": "nested-agent",
 		"agent_type": "agent", "created_at": "2026-08-07T10:00:00Z",
 		"settings": map[string]any{
-			"application_id": json.Number("3"), "application_version_id": json.Number("4"),
+			"application_id": objectids.ApplicationIDFromTestNumber(3).String(), "application_version_id": objectids.ApplicationVersionIDFromTestNumber(4).String(),
 			"credential": "plaintext-must-not-cross-the-worker-boundary",
 		},
 		"meta": map[string]any{}, "variables": []any{}, "is_pinned": false,
@@ -460,19 +460,19 @@ func TestFreezeCurrentStoredApplicationReferenceRejectsCredentialBearingSettings
 
 func TestFreezeCurrentStoredApplicationReferencePreservesCompactNestedSkillRegistry(t *testing.T) {
 	tool := map[string]any{
-		"id": json.Number("44"), "name": "nested-agent", "description": nil,
+		"id": objectids.ApplicationIDFromTestNumber(44).String(), "name": "nested-agent", "description": nil,
 		"author_id": json.Number("11"), "toolkit_name": "nested-agent",
 		"agent_type": "agent", "created_at": "2026-08-07T10:00:00Z",
 		"settings": map[string]any{
-			"application_id": json.Number("3"), "application_version_id": json.Number("4"),
+			"application_id": objectids.ApplicationIDFromTestNumber(3).String(), "application_version_id": objectids.ApplicationVersionIDFromTestNumber(4).String(),
 		},
 		"meta": map[string]any{}, "variables": []any{}, "is_pinned": false,
 		"author": nil, "online": nil, "icon_meta": nil, "indexes_count": nil,
 		currentNestedSkillRegistryField: []any{map[string]any{
-			"application_id": json.Number("3"), "application_version_id": json.Number("4"),
+			"application_id": objectids.ApplicationIDFromTestNumber(3).String(), "application_version_id": objectids.ApplicationVersionIDFromTestNumber(4).String(),
 			"application_name": "nested-agent",
 			"skills": []any{map[string]any{
-				"skill_id": json.Number("7"), "name": "Deploy",
+				"skill_id": objectids.SkillIDFromTestNumber(7).String(), "name": "Deploy",
 				"icon_meta": map[string]any{"icon": "deploy"},
 			}},
 		}},
@@ -501,18 +501,18 @@ func TestCurrentApplicationToolSnapshotRejectsUnsupportedApplicationReferences(t
 	base := map[string]any{
 		"type": "application", "name": "child", "description": "",
 		"author_id": json.Number("11"), "participant_id": json.Number("29"),
-		"project_id": json.Number("7"), "id": nil, "toolkit_name": "child",
+		"project_id": objectids.ProjectIDFromTestNumber(7).String(), "id": nil, "toolkit_name": "child",
 		"agent_type": "openai", "created_at": "2026-08-04T10:00:00Z",
 		"settings": map[string]any{
-			"variables": []any{}, "application_id": json.Number("3"),
-			"selected_tools": []any{}, "application_version_id": json.Number("4"),
+			"variables": []any{}, "application_id": objectids.ApplicationIDFromTestNumber(3).String(),
+			"selected_tools": []any{}, "application_version_id": objectids.ApplicationVersionIDFromTestNumber(4).String(),
 		},
 	}
 	tests := []struct {
 		name   string
 		mutate func(map[string]any)
 	}{
-		{name: "cross project", mutate: func(tool map[string]any) { tool["project_id"] = json.Number("8") }},
+		{name: "cross project", mutate: func(tool map[string]any) { tool["project_id"] = objectids.ProjectIDFromTestNumber(8).String() }},
 		{name: "wrong actor", mutate: func(tool map[string]any) { tool["author_id"] = json.Number("12") }},
 		{name: "selected child tools", mutate: func(tool map[string]any) {
 			tool["settings"].(map[string]any)["selected_tools"] = []any{"tool"}
@@ -827,7 +827,7 @@ func TestResolveCurrentAgentModelFallbackClampingAndTypedRefusals(t *testing.T) 
 			t.Fatal(err)
 		}
 		settings := version["llm_settings"].(map[string]any)
-		if settings["model_name"] != "shared-fallback" || settings["model_project_id"] != json.Number("1") {
+		if settings["model_name"] != "shared-fallback" || settings["model_project_id"] != objectids.ProjectIDFromTestNumber(1).String() {
 			t.Fatalf("fallback settings = %v", settings)
 		}
 		if maxTokens, ok := currentAgentJSONInteger(settings["max_tokens"]); !ok || maxTokens != 4096 {
@@ -929,7 +929,7 @@ func TestResolveCurrentAgentModelFallbackClampingAndTypedRefusals(t *testing.T) 
 				t.Fatalf("model_fallback leaked into frozen payload: %v", decoded)
 			}
 			settings := decoded["llm_settings"].(map[string]any)
-			if settings["model_name"] != "live-authorized" || settings["model_project_id"] != json.Number("7") {
+			if settings["model_name"] != "live-authorized" || settings["model_project_id"] != objectids.ProjectIDFromTestNumber(7).String() {
 				t.Fatalf("expected authorized project model live-authorized, got %v", settings)
 			}
 			if maxTok, ok := currentAgentJSONInteger(settings["max_tokens"]); !ok || maxTok != 4096 {

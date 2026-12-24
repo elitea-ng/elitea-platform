@@ -82,7 +82,7 @@ func TestOriginalSourceContinueRunsActualFreezerWithOriginalRegistryAndFreshSett
 	}
 	tools := version["tools"].([]any)
 	app := tools[0].(map[string]any)
-	if ref != original.Reference || len(owner.captures) != 1 || app["settings"].(map[string]any)["application_version_id"] != json.Number("4") || !bytes.Contains(application["version_details"], []byte("Original skill")) || bytes.Contains(application["version_details"], []byte("Edited current source")) {
+	if ref != original.Reference || len(owner.captures) != 1 || app["settings"].(map[string]any)["application_version_id"] != objectids.ApplicationVersionIDFromTestNumber(4).String() || !bytes.Contains(application["version_details"], []byte("Original skill")) || bytes.Contains(application["version_details"], []byte("Edited current source")) {
 		t.Fatal("continuation lost or retargeted its original admitted handles")
 	}
 	if len(settings.requests) != 2 || len(names.requests) != 2 || !bytes.Contains(application["version_details"], []byte("new-current-authorized-reference")) || bytes.Contains(original.PreRedemptionVersion, []byte("credential_reference")) || bytes.Contains(original.PreRedemptionVersion, []byte(currentNestedSkillRegistryField)) {

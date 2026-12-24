@@ -44,7 +44,7 @@ func TestAdmissionStampsTheProjectsImageModelOnARunThatHasTheTool(t *testing.T) 
 	t.Parallel()
 
 	source := &projectImageModelStub{byProject: map[objectids.ProjectID]string{objectids.ProjectIDFromTestNumber(7): "team-images"}}
-	stamped := stampOn(t, "", source, "7", imageInput(`["planner","image_generation"]`))
+	stamped := stampOn(t, "", source, objectids.ProjectIDFromTestNumber(7).String(), imageInput(`["planner","image_generation"]`))
 	if got := stamped.GetImageGenerationModel(); got != "team-images" {
 		t.Fatalf("image_generation_model=%q, want team-images", got)
 	}
@@ -62,13 +62,13 @@ func TestAdmissionStampsNoImageModelWhereItWouldNotBeUsed(t *testing.T) {
 		project    string
 		tools      string
 	}{
-		{"the tool is off", "", "7", `["planner"]`},
-		{"no tool list", "", "7", ``},
-		{"the deployment names a model", "gpt-image-1", "7", `["image_generation"]`},
-		{"the project has none", "", "8", `["image_generation"]`},
-		{"an unparsable project", "", "x", `["image_generation"]`},
-		{"a name too long for the worker", "", "9", `["image_generation"]`},
-		{"an unparsable tool list", "", "7", `{"image_generation":true}`},
+		{"the tool is off", "", objectids.ProjectIDFromTestNumber(7).String(), `["planner"]`},
+		{"no tool list", "", objectids.ProjectIDFromTestNumber(7).String(), ``},
+		{"the deployment names a model", "gpt-image-1", objectids.ProjectIDFromTestNumber(7).String(), `["image_generation"]`},
+		{"the project has none", "", objectids.ProjectIDFromTestNumber(8).String(), `["image_generation"]`},
+		{"an upper-case (non-canonical) project id", "", strings.ToUpper(objectids.ProjectIDFromTestNumber(7).String()), `["image_generation"]`},
+		{"a name too long for the worker", "", objectids.ProjectIDFromTestNumber(9).String(), `["image_generation"]`},
+		{"an unparsable tool list", "", objectids.ProjectIDFromTestNumber(7).String(), `{"image_generation":true}`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -91,10 +91,10 @@ func TestAdmissionDropsAnImageModelTheInputCarried(t *testing.T) {
 	input := imageInput(`["image_generation"]`)
 	input.ImageGenerationModel = &carried
 	source := &projectImageModelStub{byProject: map[objectids.ProjectID]string{objectids.ProjectIDFromTestNumber(7): "team-images"}}
-	if got := stampOn(t, "", source, "7", input).GetImageGenerationModel(); got != "team-images" {
+	if got := stampOn(t, "", source, objectids.ProjectIDFromTestNumber(7).String(), input).GetImageGenerationModel(); got != "team-images" {
 		t.Errorf("a carried model must be replaced by the project's, got %q", got)
 	}
-	if got := stampOn(t, "gpt-image-1", source, "7", input); got.ImageGenerationModel != nil {
+	if got := stampOn(t, "gpt-image-1", source, objectids.ProjectIDFromTestNumber(7).String(), input); got.ImageGenerationModel != nil {
 		t.Errorf("a carried model must be dropped when the deployment names one, got %q", got.GetImageGenerationModel())
 	}
 	if input.GetImageGenerationModel() != "from-elsewhere" {
@@ -108,7 +108,7 @@ func TestAdmissionKeepsTheTurnWhenTheProjectCatalogueCannotBeRead(t *testing.T) 
 	t.Parallel()
 
 	source := &projectImageModelStub{err: errors.New("catalogue down")}
-	stamped := stampOn(t, "", source, "7", imageInput(`["image_generation"]`))
+	stamped := stampOn(t, "", source, objectids.ProjectIDFromTestNumber(7).String(), imageInput(`["image_generation"]`))
 	if stamped.ImageGenerationModel != nil {
 		t.Errorf("image_generation_model=%q, want none", stamped.GetImageGenerationModel())
 	}

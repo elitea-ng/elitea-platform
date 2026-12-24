@@ -34,7 +34,7 @@ func TestAdmissionRefusesRetiredAndNestedRetiredAgents(t *testing.T) {
 	t.Parallel()
 	request := func(own int64) SubmitRequest {
 		return SubmitRequest{
-			Identity:     executionapp.AdmissionIdentity{ResourceProjectID: "7"},
+			Identity:     executionapp.AdmissionIdentity{ResourceProjectID: objectids.ProjectIDFromTestNumber(7).String()},
 			CapabilityID: executiondomain.AgentApplicationCapability,
 			CurrentTurn:  &CurrentApplicationTurn{ApplicationID: objectids.ApplicationIDFromTestNumber(uint64(own))},
 			Input: &runtimev1.AgentExecutionInputV1{Application: []byte(`{"version_details":{"tools":[
@@ -75,7 +75,7 @@ func TestAdmissionRefusesRetiredAndNestedRetiredAgents(t *testing.T) {
 func TestAdmissionRefusesTheFanoutWakeOfARetiredAgent(t *testing.T) {
 	t.Parallel()
 	request := SubmitRequest{
-		Identity:              executionapp.AdmissionIdentity{ResourceProjectID: "7"},
+		Identity:              executionapp.AdmissionIdentity{ResourceProjectID: objectids.ProjectIDFromTestNumber(7).String()},
 		CapabilityID:          executiondomain.AgentApplicationCapability,
 		CurrentFanoutWakeTurn: &CurrentFanoutWakeTurn{},
 		Input:                 &runtimev1.AgentExecutionInputV1{Application: []byte(`{"id":"00000000-0000-0000-0000-000000000030","version_details":{"tools":[]}}`)},

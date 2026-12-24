@@ -37,8 +37,8 @@ func TestAdmissionServiceCreatesAtomicReferenceOnlyAgentAdmission(t *testing.T) 
 
 	outcome, err := service.Submit(context.Background(), SubmitRequest{
 		Identity: executionapp.AdmissionIdentity{
-			TenantID: "tenant", ResourceProjectID: "7",
-			ProjectionProjectID: "7", ActorID: "19",
+			TenantID: "tenant", ResourceProjectID: objectids.ProjectIDFromTestNumber(7).String(),
+			ProjectionProjectID: objectids.ProjectIDFromTestNumber(7).String(), ActorID: "19",
 		},
 		IdempotencyKey:  "message-1",
 		CapabilityID:    executiondomain.AgentApplicationCapability,
@@ -248,8 +248,8 @@ func successfulRecordingStore() *recordingAdmissionStore {
 func validSubmitRequest() SubmitRequest {
 	return SubmitRequest{
 		Identity: executionapp.AdmissionIdentity{
-			TenantID: "tenant", ResourceProjectID: "7",
-			ProjectionProjectID: "7", ActorID: "19",
+			TenantID: "tenant", ResourceProjectID: objectids.ProjectIDFromTestNumber(7).String(),
+			ProjectionProjectID: objectids.ProjectIDFromTestNumber(7).String(), ActorID: "19",
 		},
 		IdempotencyKey:  "message-1",
 		CapabilityID:    executiondomain.AgentAdhocCapability,
