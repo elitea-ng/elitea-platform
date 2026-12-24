@@ -90,7 +90,7 @@ func TestContentServerReturnsOnlyAuthorizedVerifiedBytes(t *testing.T) {
 			require.Equal(t, fence, claim.FenceToken)
 			require.Same(t, certificate, claim.PeerCertificate)
 			return ContentAuthorization{
-				ResourceProjectID: "42",
+				ResourceProjectID: "00000000-0000-0000-0000-000000000042",
 				ActorID:           "17",
 				InputBundleID:     "bundle-1",
 				CapabilityID:      executiondomain.AgentApplicationCapability,
@@ -130,7 +130,7 @@ func TestContentServerStreamsLargeInputInBoundedChunks(t *testing.T) {
 	server, err := NewContentServer(
 		contentAuthorizerFunc(func(context.Context, ContentClaim) (ContentAuthorization, error) {
 			return ContentAuthorization{
-				ResourceProjectID: "42", ActorID: "17", InputBundleID: "bundle-1",
+				ResourceProjectID: "00000000-0000-0000-0000-000000000042", ActorID: "17", InputBundleID: "bundle-1",
 				CapabilityID: executiondomain.ConfigurationValidationCapability, SemanticRole: "configuration.settings",
 				ExpectedMediaType: "application/json", ExpectedDigest: digest, ExpectedLength: int64(len(data)),
 			}, nil
@@ -181,7 +181,7 @@ func TestContentServerDecodesEscapedClaimPathParts(t *testing.T) {
 			require.Equal(t, "settings:id", claim.ContentID)
 			require.Equal(t, immutableVersion, claim.ImmutableVersion)
 			return ContentAuthorization{
-				ResourceProjectID: "42",
+				ResourceProjectID: "00000000-0000-0000-0000-000000000042",
 				ActorID:           "17",
 				InputBundleID:     "bundle-1",
 				CapabilityID:      executiondomain.IndexIngestCapability,
@@ -245,7 +245,7 @@ func TestContentServerDoesNotReleaseWrongDigest(t *testing.T) {
 	server, err := NewContentServer(
 		contentAuthorizerFunc(func(context.Context, ContentClaim) (ContentAuthorization, error) {
 			return ContentAuthorization{
-				ResourceProjectID: "42",
+				ResourceProjectID: "00000000-0000-0000-0000-000000000042",
 				ActorID:           "17",
 				InputBundleID:     "bundle-1",
 				CapabilityID:      executiondomain.ConfigurationValidationCapability,
@@ -293,7 +293,7 @@ func TestContentServerRejectsOverLimitBeforeOpeningContent(t *testing.T) {
 	server, err := NewContentServer(
 		contentAuthorizerFunc(func(context.Context, ContentClaim) (ContentAuthorization, error) {
 			return ContentAuthorization{
-				ResourceProjectID: "42",
+				ResourceProjectID: "00000000-0000-0000-0000-000000000042",
 				ActorID:           "17",
 				InputBundleID:     "bundle-1",
 				CapabilityID:      executiondomain.ConfigurationValidationCapability,
@@ -361,7 +361,7 @@ func TestMaterializingRuntimeContentServerComposesBothBoundedPaths(t *testing.T)
 	server, err := NewMaterializingRuntimeContentServerWithLimits(
 		contentAuthorizerFunc(func(context.Context, ContentClaim) (ContentAuthorization, error) {
 			return ContentAuthorization{
-				ResourceProjectID: "42",
+				ResourceProjectID: "00000000-0000-0000-0000-000000000042",
 				ActorID:           "17",
 				InputBundleID:     "bundle-1",
 				CapabilityID:      executiondomain.IndexIngestCapability,
@@ -452,7 +452,7 @@ func TestMaterializingContentFailureLogsStatusWithoutPrivateValues(t *testing.T)
 			server, err := NewMaterializingContentServerWithLimits(
 				contentAuthorizerFunc(func(context.Context, ContentClaim) (ContentAuthorization, error) {
 					return ContentAuthorization{
-						ResourceProjectID: "42",
+						ResourceProjectID: "00000000-0000-0000-0000-000000000042",
 						ActorID:           "17",
 						InputBundleID:     "bundle-1",
 						CapabilityID:      executiondomain.AgentApplicationCapability,

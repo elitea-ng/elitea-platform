@@ -111,7 +111,7 @@ func TestCurrentConfigurationsMaterializerUnsecretsDBActionSnapshot(t *testing.T
 
 	materialized, err := materializer.MaterializeContent(context.Background(), ContentAuthorization{
 		CapabilityID:      executiondomain.AgentApplicationCapability,
-		ResourceProjectID: "1",
+		ResourceProjectID: "00000000-0000-0000-0000-000000000001",
 		ActorID:           "7",
 		SemanticRole:      executiondomain.AgentExecutionRequestRole,
 	}, requestBytes, 1<<20)
@@ -197,7 +197,7 @@ func TestCurrentConfigurationsMaterializerUnsecretsDBActionSnapshot(t *testing.T
 			tc.mutate(&badSnap)
 			reqBytes := marshalAgentExecutionWithDBSnapshot(t, 31, 41, badSnap)
 			if _, err := materializer.MaterializeContent(context.Background(), ContentAuthorization{
-				CapabilityID: executiondomain.AgentApplicationCapability, ResourceProjectID: "1", ActorID: "7", SemanticRole: executiondomain.AgentExecutionRequestRole,
+				CapabilityID: executiondomain.AgentApplicationCapability, ResourceProjectID: "00000000-0000-0000-0000-000000000001", ActorID: "7", SemanticRole: executiondomain.AgentExecutionRequestRole,
 			}, reqBytes, 1<<20); err == nil {
 				t.Fatalf("expected MaterializeContent refusal for %s", tc.name)
 			}

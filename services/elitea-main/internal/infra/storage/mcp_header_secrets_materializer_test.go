@@ -50,7 +50,7 @@ func TestMCPHeaderSecretReferencesResolveForTheRunAndItsDiscovery(t *testing.T) 
 		}
 	}
 
-	call := ContentAuthorization{ResourceProjectID: "7", ActorID: "42",
+	call := ContentAuthorization{ResourceProjectID: "00000000-0000-0000-0000-000000000007", ActorID: "42",
 		CapabilityID: executiondomain.ToolkitCallToolCapability, SemanticRole: executiondomain.ToolkitCallToolSettingsRole}
 	result, err := materializer.MaterializeContent(context.Background(), call,
 		[]byte(`{"id":19,"type":"mcp","toolkit_name":"remote","settings":`+settings+`}`), 256*1024)
@@ -63,7 +63,7 @@ func TestMCPHeaderSecretReferencesResolveForTheRunAndItsDiscovery(t *testing.T) 
 	}
 	check("tool call", object["settings"].(map[string]any))
 
-	discovery := ContentAuthorization{ResourceProjectID: "7", ToolkitType: "mcp", ActorID: "42",
+	discovery := ContentAuthorization{ResourceProjectID: "00000000-0000-0000-0000-000000000007", ToolkitType: "mcp", ActorID: "42",
 		CapabilityID: executiondomain.ToolkitAvailableToolsCapability, SemanticRole: executiondomain.ToolkitAvailableToolsSettingsRole}
 	result, err = materializer.MaterializeContent(context.Background(), discovery, []byte(settings), 256*1024)
 	if err != nil {
@@ -81,7 +81,7 @@ func TestMCPHeaderSecretReferencesResolveForTheRunAndItsDiscovery(t *testing.T) 
 func TestMCPHeaderSecretReferencesFailClosedWithoutAProjectOnlyReader(t *testing.T) {
 	vault := &currentMaterializationUnsecreterStub{values: map[objectids.ProjectID]map[string]string{objectids.ProjectIDFromTestNumber(7): {"TOKEN": "redeemed"}}}
 	materializer := newCurrentConfigurationsMaterializerForTest(t, vault)
-	call := ContentAuthorization{ResourceProjectID: "7", ActorID: "42",
+	call := ContentAuthorization{ResourceProjectID: "00000000-0000-0000-0000-000000000007", ActorID: "42",
 		CapabilityID: executiondomain.ToolkitCallToolCapability, SemanticRole: executiondomain.ToolkitCallToolSettingsRole}
 	if _, err := materializer.MaterializeContent(context.Background(), call,
 		[]byte(`{"id":19,"type":"mcp","settings":{"headers":{"Authorization":"{{secret.TOKEN}}"}}}`), 256*1024); err == nil {

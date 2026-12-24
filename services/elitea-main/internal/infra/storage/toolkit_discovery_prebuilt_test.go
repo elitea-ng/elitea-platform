@@ -18,7 +18,7 @@ func TestDiscoveryUsesAdmittedPrebuiltTypeAndTrustedEndpoint(t *testing.T) {
 	materializer, err := NewCurrentAgentConfigurationsMaterializer(vault, resolver)
 	require.NoError(t, err)
 	result, err := materializer.MaterializeContent(context.Background(), ContentAuthorization{
-		ResourceProjectID: "7", ActorID: "41", ToolkitType: "mcp_records", CapabilityID: executiondomain.ToolkitAvailableToolsCapability, SemanticRole: executiondomain.ToolkitAvailableToolsSettingsRole,
+		ResourceProjectID: "00000000-0000-0000-0000-000000000007", ActorID: "41", ToolkitType: "mcp_records", CapabilityID: executiondomain.ToolkitAvailableToolsCapability, SemanticRole: executiondomain.ToolkitAvailableToolsSettingsRole,
 	}, []byte(`{"server_name":"records","url":"https://caller.example.test/mcp","headers":{"Authorization":"{{secret.CALLER_SECRET}}"},"selected_tools":["query"]}`), 256*1024)
 	require.NoError(t, err)
 	require.Equal(t, "mcp_records", resolver.toolType)
@@ -32,8 +32,8 @@ func TestDiscoveryPreservesFrozenConfigurationOwner(t *testing.T) {
 	vault := &currentMaterializationUnsecreterStub{values: map[objectids.ProjectID]map[string]string{objectids.ProjectIDFromTestNumber(7): {"TOKEN": "wrong-project"}, objectids.ProjectIDFromTestNumber(1): {"TOKEN": "owner-token"}}}
 	materializer := newCurrentConfigurationsMaterializerForTest(t, vault)
 	result, err := materializer.MaterializeContent(context.Background(), ContentAuthorization{
-		ResourceProjectID: "7", ActorID: "41", ToolkitType: "openapi", CapabilityID: executiondomain.ToolkitAvailableToolsCapability, SemanticRole: executiondomain.ToolkitAvailableToolsSettingsRole,
-	}, []byte(`{"openapi_configuration":{"elitea_title":"api","private":false,"token":"{{secret.TOKEN}}","configuration_uuid":"config","configuration_project_id":1,"configuration_type":"openapi","__elitea_frozen_configuration_v1":true}}`), 256*1024)
+		ResourceProjectID: "00000000-0000-0000-0000-000000000007", ActorID: "41", ToolkitType: "openapi", CapabilityID: executiondomain.ToolkitAvailableToolsCapability, SemanticRole: executiondomain.ToolkitAvailableToolsSettingsRole,
+	}, []byte(`{"openapi_configuration":{"elitea_title":"api","private":false,"token":"{{secret.TOKEN}}","configuration_uuid":"config","configuration_project_id":"00000000-0000-0000-0000-000000000001","configuration_type":"openapi","__elitea_frozen_configuration_v1":true}}`), 256*1024)
 	require.NoError(t, err)
 	require.Contains(t, string(result), "owner-token")
 	require.NotContains(t, string(result), "wrong-project")
