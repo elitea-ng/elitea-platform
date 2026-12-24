@@ -636,7 +636,9 @@ impl GrantSet {
                 .and_then(Value::as_str)
                 .unwrap_or(tool_type);
             let settings = object.get("settings").and_then(Value::as_object);
-            let (key, grant) = toolkit_grant(tool_id, tool_type, label, settings);
+            let Some((key, grant)) = toolkit_grant(tool_id, tool_type, label, settings) else {
+                continue;
+            };
             toolkits.insert(key, grant);
         }
         Self {
@@ -669,12 +671,14 @@ impl GrantSet {
             .iter()
             .filter(|reference| reference.kind() != FrozenToolKind::Application)
         {
-            let (key, grant) = toolkit_grant(
+            let Some((key, grant)) = toolkit_grant(
                 reference.tool_id(),
                 reference.tool_type(),
                 reference.toolkit_name(),
                 reference.settings(),
-            );
+            ) else {
+                continue;
+            };
             toolkits.insert(key, grant);
         }
         Self {
@@ -1076,7 +1080,7 @@ fn toolkit_grant(
     tool_type: &str,
     label: &str,
     settings: Option<&Map<String, Value>>,
-) -> (String, ToolkitGrant) {
+) -> Option<(String, ToolkitGrant)> {
     let key = tool_id.map_or_else(
         || format!("builtin:{tool_type}"),
         |id| format!("toolkit:{id}"),
@@ -1108,14 +1112,17 @@ fn toolkit_grant(
     let credential = settings
         .map(credential_reference_id)
         .filter(|reference| !reference.is_empty());
-    // A list the family cannot read is no list: the worker builds no such
-    // toolkit, so there is nothing it could reach. `delegationgrant.FromTools`
-    // in Main reads it the same way.
-    let targets = settings
-        .and_then(|settings| target_scope::parse_list(tool_type, settings).ok())
-        .map(|list| list.into_iter().collect::<BTreeSet<String>>())
-        .unwrap_or_default();
-    (
+    // A list the family cannot read leaves the toolkit out of the set: the
+    // worker builds no such toolkit, and an empty list would read as "any
+    // target". `delegationgrant.FromTools` in Main does the same.
+    let targets = match settings {
+        Some(settings) => target_scope::parse_list(tool_type, settings)
+            .ok()?
+            .into_iter()
+            .collect::<BTreeSet<String>>(),
+        None => BTreeSet::new(),
+    };
+    Some((
         key,
         ToolkitGrant {
             label: label.to_owned(),
@@ -1123,7 +1130,7 @@ fn toolkit_grant(
             credential,
             targets,
         },
-    )
+    ))
 }
 
 /// The toolkit's credential reference, as the governed toolkit client reads

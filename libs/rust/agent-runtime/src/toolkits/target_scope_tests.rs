@@ -586,7 +586,12 @@ async fn a_toolkit_with_no_list_runs_each_call_as_before() {
 #[tokio::test]
 async fn a_call_with_no_target_and_no_default_does_not_reach_the_tool() {
     let runs = Arc::new(AtomicUsize::new(0));
-    let tool = guarded("bitbucket", &json!({"bitbucket_configuration": {}}), &runs).await;
+    let tool = guarded(
+        "bitbucket",
+        &json!({"bitbucket_configuration": {}, "allowed_targets": ["PRJ/lib"]}),
+        &runs,
+    )
+    .await;
     let error = tool
         .execute(tool_context(), json!({}))
         .await
@@ -600,6 +605,201 @@ async fn a_call_with_no_target_and_no_default_does_not_reach_the_tool() {
     .await
     .expect("a named repository");
     assert_eq!(runs.load(Ordering::SeqCst), 1);
+}
+
+/// A toolkit with no list is not wrapped: a call with no target reaches the
+/// tool, which answers it in its own words, as before the list existed.
+#[tokio::test]
+async fn a_toolkit_with_no_list_is_not_wrapped_and_keeps_its_own_answers() {
+    let toolset: Arc<dyn Toolset> = Arc::new(Fixed(Vec::new()));
+    for tool_type in ["github", "bitbucket", "ado_repos", "ado_boards", "qtest"] {
+        for settings in [
+            json!({}),
+            json!({"allowed_targets": []}),
+            json!({"allowed_targets": null}),
+        ] {
+            let same = guard_toolset(tool_type, &object(&settings), Arc::clone(&toolset))
+                .expect("no list");
+            assert!(Arc::ptr_eq(&toolset, &same), "{tool_type} {settings}");
+        }
+    }
+    let runs = Arc::new(AtomicUsize::new(0));
+    let tool = guarded("bitbucket", &json!({"bitbucket_configuration": {}}), &runs).await;
+    tool.execute(tool_context(), json!({}))
+        .await
+        .expect("the tool is reached and answers by itself");
+    assert_eq!(runs.load(Ordering::SeqCst), 1);
+}
+
+fn limited_github() -> TargetScope {
+    scope(
+        "github",
+        &json!({"repository": "acme/app"}),
+        Some(json!(["acme/app"])),
+    )
+}
+
+#[test]
+fn the_project_write_tools_are_judged_by_the_board_and_the_issue_repository() {
+    let github = limited_github();
+    for tool in ["create_issue_on_project", "update_issue_on_project"] {
+        let call = |value: Value| object(&value);
+        let refusal = github
+            .resolve(
+                tool,
+                &call(json!({"board_repo": "other/secret", "issue_repo": "other/secret"})),
+            )
+            .expect_err(tool);
+        assert_eq!(refusal.code(), TARGET_NOT_ALLOWED, "{tool}");
+        // An allowed board does not carry an issue repository outside the list.
+        let refusal = github
+            .resolve(
+                tool,
+                &call(json!({"board_repo": "acme/app", "issue_repo": "other/secret"})),
+            )
+            .expect_err(tool);
+        assert_eq!(refusal.code(), TARGET_NOT_ALLOWED, "{tool}");
+        let refusal = github
+            .resolve(
+                tool,
+                &call(json!({"board_repo": "acme/app", "issue_repo": 5})),
+            )
+            .expect_err(tool);
+        assert_eq!(refusal.code(), TARGET_NOT_ALLOWED, "{tool}");
+        for allowed in [
+            json!({"board_repo": "acme/app"}),
+            json!({"board_repo": "acme/app", "issue_repo": null}),
+            json!({"board_repo": "acme/app", "issue_repo": ""}),
+            json!({"board_repo": "acme/app", "issue_repo": "ACME/app"}),
+        ] {
+            assert!(
+                github.resolve(tool, &call(allowed.clone())).is_ok(),
+                "{allowed}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_search_may_not_name_a_scope_outside_the_list() {
+    let github = scope(
+        "github",
+        &json!({"repository": "acme/app"}),
+        Some(json!(["acme/app", "tools/*"])),
+    );
+    for (tool, key) in [("search_code", "query"), ("search_issues", "search_query")] {
+        let call = |query: &str| {
+            let mut arguments = Map::new();
+            arguments.insert(key.to_owned(), json!(query));
+            arguments
+        };
+        for refused in [
+            "password repo:other/secret",
+            "password REPO:other/secret",
+            "password org:other",
+            "password user:other",
+            "password repo:\"other/secret\"",
+            "password repo:acme/app repo:other/secret",
+            // A scope that does not start a word, a name with no owner and a
+            // qualifier with no value cannot be bounded.
+            "password -repo:acme/app",
+            "password xrepo:acme/app",
+            "password repo:app",
+            "password repo:",
+            "password org:acme",
+        ] {
+            let refusal = github.resolve(tool, &call(refused)).expect_err(refused);
+            assert_eq!(refusal.code(), TARGET_NOT_ALLOWED, "{tool}: {refused}");
+        }
+        for allowed in [
+            "password",
+            "password language:rust",
+            "password repo:acme/app",
+            "password repo:Acme/App",
+            "password org:tools",
+            "password repo:tools/lib",
+        ] {
+            assert!(
+                github.resolve(tool, &call(allowed)).is_ok(),
+                "{tool}: {allowed}"
+            );
+        }
+    }
+    // A scoped code search does not need the toolkit's default.
+    let no_default = scope("github", &json!({}), Some(json!(["acme/app"])));
+    let mut arguments = Map::new();
+    arguments.insert("query".to_owned(), json!("password repo:acme/app"));
+    assert!(no_default.resolve("search_code", &arguments).is_ok());
+    // A toolkit with no list is not asked.
+    let open = scope("github", &json!({"repository": "acme/app"}), None);
+    arguments.insert("query".to_owned(), json!("password org:other"));
+    assert!(open.resolve("search_code", &arguments).is_ok());
+}
+
+/// Every GitHub tool that takes a repository-like argument is known to the
+/// resolver: a tool added with a new name for one fails here until the
+/// resolver reads it.
+#[tokio::test]
+async fn every_repository_like_argument_of_a_github_tool_is_read_by_the_resolver() {
+    use crate::toolkits::families::github::config::GitHubToolkitConfig;
+    use crate::toolkits::families::github::tools::build_github_toolset;
+    use crate::toolkits::policy::ToolAdmissionPolicy;
+    use std::collections::BTreeMap;
+
+    let settings = json!({
+        "github_configuration": {
+            "configuration_type": "github",
+            "base_url": "https://github.example.test/api/v3/",
+            "access_token": "fixture-token"
+        },
+        "repository": "acme/app",
+        "active_branch": "main",
+        "base_branch": "main",
+        "selected_tools": [],
+        "embedding_model": null
+    });
+    let policy = Arc::new(ToolAdmissionPolicy::new(&[], &BTreeMap::new()).expect("policy"));
+    let toolset = build_github_toolset(
+        "github",
+        GitHubToolkitConfig::parse(&object(&settings)).expect("config"),
+        &policy,
+        None,
+        None,
+    )
+    .expect("toolset");
+    let context: Arc<dyn ReadonlyContext> = Arc::new(SimpleToolContext::new("target_scope_test"));
+    let tools = toolset.tools(context).await.expect("tools");
+    assert!(tools.len() > 30);
+    // What the resolver reads: each of these is judged for the tools named.
+    let read = ["repo_name", "board_repo", "issue_repo", "repository"];
+    let mut seen = std::collections::BTreeSet::new();
+    for tool in &tools {
+        let schema = tool
+            .parameters_schema()
+            .unwrap_or_else(|| tool.declaration());
+        let properties = schema
+            .pointer("/properties")
+            .or_else(|| schema.pointer("/parameters/properties"))
+            .and_then(Value::as_object);
+        for key in properties.into_iter().flat_map(Map::keys) {
+            let lowercase = key.to_lowercase();
+            if lowercase.contains("repo")
+                || matches!(
+                    lowercase.as_str(),
+                    "owner" | "org" | "organization" | "user"
+                )
+            {
+                assert!(
+                    read.contains(&key.as_str()),
+                    "{} takes {key}, which the resolver does not read",
+                    tool.name()
+                );
+                seen.insert(key.clone());
+            }
+        }
+    }
+    assert!(seen.contains("repo_name") && seen.contains("board_repo"));
+    assert!(seen.contains("issue_repo"), "{seen:?}");
 }
 
 #[tokio::test]

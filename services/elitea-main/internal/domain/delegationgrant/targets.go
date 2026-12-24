@@ -105,13 +105,14 @@ func missingTargets(current, approved ToolkitGrant) []Item {
 	return missing
 }
 
-// targetsOf reads the list of a toolkit's settings, as the worker reads it. A
-// list the family cannot read is none: the worker does not build such a
-// toolkit, so there is nothing it could reach.
-func targetsOf(toolkitType string, settings map[string]any) []string {
+// targetsOf reads the list of a toolkit's settings, as the worker reads it.
+// The second result is false for a list the family cannot read, or one past
+// the bound: the worker does not build such a toolkit, and an empty list would
+// read as "any target", so the toolkit is left out of the set.
+func targetsOf(toolkitType string, settings map[string]any) ([]string, bool) {
 	list, err := toolkittargets.Parse(toolkitType, settings)
 	if err != nil || len(list) > MaxTargets {
-		return nil
+		return nil, false
 	}
-	return list
+	return list, true
 }

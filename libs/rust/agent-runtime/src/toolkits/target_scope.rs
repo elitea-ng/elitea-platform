@@ -265,6 +265,61 @@ pub(crate) fn github_repository(value: &str) -> Option<String> {
     (segment("github", owner) && segment("github", name)).then(|| format!("{owner}/{name}"))
 }
 
+/// The scope qualifiers GitHub reads in a search query.
+const SCOPE_QUALIFIERS: [&str; 3] = ["repo:", "org:", "user:"];
+
+fn names_search_scope(query: Option<&Value>) -> bool {
+    query.and_then(Value::as_str).is_some_and(|text| {
+        let lowercase = text.to_lowercase();
+        SCOPE_QUALIFIERS
+            .iter()
+            .any(|qualifier| lowercase.contains(qualifier))
+    })
+}
+
+/// The targets a search query names with `repo:`, `org:` and `user:`: an
+/// `owner/name` for a repository and `owner/*` for an owner. A qualifier that
+/// does not start a word (`-repo:x`, `xrepo:x`), or has no value, or a `repo:`
+/// that is not `owner/name`, is an error: the search could not be bounded.
+fn search_scopes(query: &str) -> Result<Vec<String>, ListError> {
+    let lowercase = query.to_lowercase();
+    let mut scopes = Vec::new();
+    for qualifier in SCOPE_QUALIFIERS {
+        for (at, _) in lowercase.match_indices(qualifier) {
+            if lowercase[..at]
+                .chars()
+                .next_back()
+                .is_some_and(|before| !before.is_whitespace())
+            {
+                return Err(ListError);
+            }
+            let rest = &lowercase[at + qualifier.len()..];
+            let value = rest
+                .split_whitespace()
+                .next()
+                .unwrap_or_default()
+                .trim_matches('"');
+            if value.is_empty() {
+                return Err(ListError);
+            }
+            if qualifier == "repo:" {
+                let mut parts = value.split('/');
+                let (Some(owner), Some(name), None) = (parts.next(), parts.next(), parts.next())
+                else {
+                    return Err(ListError);
+                };
+                if owner.is_empty() || name.is_empty() {
+                    return Err(ListError);
+                }
+                scopes.push(value.to_owned());
+            } else {
+                scopes.push(format!("{value}/*"));
+            }
+        }
+    }
+    Ok(scopes)
+}
+
 /// What a call names, before the default.
 enum Extracted {
     /// The tool acts on no repository or project (a read of the account).
@@ -363,17 +418,64 @@ impl TargetScope {
         arguments: &Map<String, Value>,
     ) -> Result<Option<String>, Refusal> {
         let target = match self.extract(tool, arguments) {
-            Extracted::Skip => return Ok(None),
+            Extracted::Skip => {
+                self.check_further_targets(tool, arguments)?;
+                return Ok(None);
+            }
             Extracted::Unreadable if !self.is_restricted() => return Ok(None),
             Extracted::Unreadable => return Err(self.not_allowed("the value this call names")),
             Extracted::Target(target) => target,
             Extracted::Unnamed => self.default.clone().ok_or_else(|| self.required())?,
         };
-        if allows(&self.list, &target) {
-            Ok(Some(target))
-        } else {
-            Err(self.not_allowed(&target))
+        if !allows(&self.list, &target) {
+            return Err(self.not_allowed(&target));
         }
+        self.check_further_targets(tool, arguments)?;
+        Ok(Some(target))
+    }
+
+    /// The other places a GitHub call can send its work to: the repository of
+    /// an issue linked to a board (`issue_repo`) and the scope qualifiers of a
+    /// search. Only a toolkit with a list is asked.
+    fn check_further_targets(
+        &self,
+        tool: &str,
+        arguments: &Map<String, Value>,
+    ) -> Result<(), Refusal> {
+        if self.family != Family::GitHub || !self.is_restricted() {
+            return Ok(());
+        }
+        let mut further: Vec<String> = Vec::new();
+        match tool {
+            "create_issue_on_project" | "update_issue_on_project" => {
+                match arguments.get("issue_repo") {
+                    None | Some(Value::Null) => {}
+                    Some(Value::String(text)) if text.trim().is_empty() => {}
+                    Some(Value::String(text)) => further.push(text.trim().to_owned()),
+                    Some(_) => return Err(self.not_allowed("the value this call names")),
+                }
+            }
+            "search_code" | "search_issues" => {
+                let key = if tool == "search_code" {
+                    "query"
+                } else {
+                    "search_query"
+                };
+                if let Some(Value::String(text)) = arguments.get(key) {
+                    match search_scopes(text) {
+                        Ok(scopes) => further.extend(scopes),
+                        Err(ListError) => return Err(self.not_allowed("the search scope")),
+                    }
+                }
+            }
+            _ => {}
+        }
+        for target in further {
+            if !allows(&self.list, &target) {
+                return Err(self.not_allowed(&target));
+            }
+        }
+        Ok(())
     }
 
     fn extract(&self, tool: &str, arguments: &Map<String, Value>) -> Extracted {
@@ -381,7 +483,15 @@ impl TargetScope {
             Family::GitHub => {
                 let key = match tool {
                     "get_me" => return Extracted::Skip,
-                    "list_project_issues" | "search_project_issues" => "board_repo",
+                    // A code search with its own scope names its repositories
+                    // in the query; `check_further_targets` judges them.
+                    "search_code" if names_search_scope(arguments.get("query")) => {
+                        return Extracted::Skip;
+                    }
+                    "list_project_issues"
+                    | "search_project_issues"
+                    | "create_issue_on_project"
+                    | "update_issue_on_project" => "board_repo",
                     "wait_for_ci" => "repository",
                     _ => "repo_name",
                 };
@@ -490,10 +600,11 @@ impl TargetScope {
 }
 
 /// The toolset of a toolkit with every tool behind its resolver. A type with
-/// no targets, and a toolkit that has no list and no default to complete,
-/// are not changed more than the resolver says: a toolkit without a list runs
-/// each call as it ran before, except that a call with no target at all is
-/// refused with [`TARGET_REQUIRED`].
+/// no targets, and a toolkit with no list, are returned as they are: there is
+/// nothing to enforce, and every call runs as it ran before the list existed.
+///
+/// `GuardedTool` forwards every method of `adk_core` 2.3 `Tool` and `Toolset`;
+/// a new method with a default body must be forwarded when that version moves.
 ///
 /// # Errors
 ///
@@ -504,11 +615,11 @@ pub(crate) fn guard_toolset(
     toolset: Arc<dyn Toolset>,
 ) -> Result<Arc<dyn Toolset>, ListError> {
     Ok(match TargetScope::from_settings(tool_type, settings)? {
-        Some(scope) => Arc::new(GuardedToolset {
+        Some(scope) if scope.is_restricted() => Arc::new(GuardedToolset {
             inner: toolset,
             scope: Arc::new(scope),
         }),
-        None => toolset,
+        _ => toolset,
     })
 }
 

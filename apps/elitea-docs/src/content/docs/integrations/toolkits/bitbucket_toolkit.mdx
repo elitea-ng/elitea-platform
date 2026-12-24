@@ -82,7 +82,7 @@ A toolkit saved without a project and repository has nothing to fall back on. A 
 
 In the setting **Allowed Targets**, list the repositories the toolkit may use, each as `workspace/repository`. Write `workspace/*` to allow every repository of one workspace. Leave the list empty for no limit.
 
-When the list is not empty and the toolkit has both a project and a repository, that pair must be on the list, or the toolkit is not saved. A call that names a repository the list does not allow is refused with `toolkit.target_not_allowed`; the answer names the default and the list. A call that names no repository, on a toolkit with no default, is refused with `toolkit.target_required`. This code replaces `bitbucket.repository.not_specified`, and the answer still starts with the same sentence.
+When the list is not empty and the toolkit has both a project and a repository, that pair must be on the list, or the toolkit is not saved. A call that names a repository the list does not allow is refused with `toolkit.target_not_allowed`; the answer names the default and the list. A call that names no repository, on a toolkit with no default, is refused with `toolkit.target_required`. A toolkit with no list answers such a call as before.
 
 The list does not change what the credential can do. It limits where this toolkit sends calls. A toolkit with no list works as it did before.
 

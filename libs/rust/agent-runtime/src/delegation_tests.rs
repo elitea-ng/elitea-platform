@@ -1278,14 +1278,18 @@ fn the_target_list_changes_the_digest_and_an_empty_list_is_the_absence() {
         one,
         repo_digest(&json!({"allowed_targets": ["acme/widgets", "acme/tool"]}))
     );
-    // Order and a repeat do not change it; a list the family cannot read is none.
+    // Order and a repeat do not change it.
     assert_eq!(
         repo_digest(&json!({"allowed_targets": ["b/x", "a/y", "A/Y"]})),
         repo_digest(&json!({"allowed_targets": ["a/y", "b/x"]}))
     );
+    // A list the family cannot read is not "any target": the toolkit is left
+    // out of the set, as if it were not there.
+    let unreadable = repo_digest(&json!({"allowed_targets": "acme/widgets"}));
+    assert_ne!(unreadable, none);
     assert_eq!(
-        repo_digest(&json!({"allowed_targets": "acme/widgets"})),
-        none
+        unreadable,
+        GrantSet::from_callee(&[], &BTreeSet::new()).digest()
     );
 }
 

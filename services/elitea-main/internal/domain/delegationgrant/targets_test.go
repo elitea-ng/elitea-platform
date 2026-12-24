@@ -195,7 +195,8 @@ func TestTheListIsReadFromTheToolkitSettings(t *testing.T) {
 	set := FromTools([]Tool{
 		{ID: 7, Type: "github", Settings: map[string]any{"allowed_targets": []any{"acme/widgets", " ACME/* "}}},
 		{ID: 8, Type: "qtest", Settings: map[string]any{"allowed_targets": []any{float64(3), "11"}}},
-		// A list that cannot be read is no list: the worker builds no such toolkit.
+		// A list that cannot be read leaves the toolkit out: an empty list would
+		// read as "any target".
 		{ID: 9, Type: "github", Settings: map[string]any{"allowed_targets": "acme/widgets"}},
 		// A type with no targets is not read.
 		{ID: 10, Type: "jira", Settings: map[string]any{"allowed_targets": []any{"x"}}},
@@ -205,7 +206,7 @@ func TestTheListIsReadFromTheToolkitSettings(t *testing.T) {
 		byKey[toolkit.Key] = toolkit.Targets
 	}
 	want := map[string][]string{
-		"toolkit:7": {"ACME/*", "acme/widgets"}, "toolkit:8": {"11", "3"}, "toolkit:9": nil, "toolkit:10": nil,
+		"toolkit:7": {"ACME/*", "acme/widgets"}, "toolkit:8": {"11", "3"}, "toolkit:10": nil,
 	}
 	if !reflect.DeepEqual(byKey, want) {
 		t.Fatalf("targets = %v, want %v", byKey, want)

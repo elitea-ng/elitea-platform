@@ -45,11 +45,15 @@ func FromTools(tools []Tool, dataClasses []string) GrantSet {
 		if tool.ID > 0 {
 			key = "toolkit:" + strconv.FormatInt(tool.ID, 10)
 		}
+		targets, readable := targetsOf(tool.Type, tool.Settings)
+		if !readable {
+			continue
+		}
 		set.Toolkits = append(set.Toolkits, ToolkitGrant{
 			Key:        key,
 			Tools:      selection(tool.Settings),
 			Credential: credentialReference(tool.Settings),
-			Targets:    targetsOf(tool.Type, tool.Settings),
+			Targets:    targets,
 		})
 		if tool.Type != "openapi" && len(hosts) < MaxHosts {
 			walkHosts(tool.Settings, 0, hosts)
