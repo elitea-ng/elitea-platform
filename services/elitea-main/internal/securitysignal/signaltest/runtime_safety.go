@@ -40,7 +40,7 @@ func triggerRuntimeSafety(ctx context.Context, env Env) ([]string, error) {
 		Action: securitysignal.BreakerTrippedAction, PrincipalRef: "system:agent_breaker",
 		Reasons: []string{"rule:tool_failure_streak", "observed:6", "threshold:5", "unit:consecutive_failures",
 			"tier:" + m.PromptText(), m.SecretText()},
-		ResourceType: "agent", ResourceID: "31", ExecutionID: "exec-runtime-safety", ToolName: m.ToolResultText(),
+		ResourceType: "agent", ResourceID: fixtureAgent.String(), ExecutionID: "exec-runtime-safety", ToolName: m.ToolResultText(),
 	}.InProject(uuid.UUID(fixtureProject))
 	inputs := append(securitysignal.DeriveRuntimeSafetySignals(approval), securitysignal.DeriveRuntimeSafetySignals(trip)...)
 	if len(inputs) != 3 {

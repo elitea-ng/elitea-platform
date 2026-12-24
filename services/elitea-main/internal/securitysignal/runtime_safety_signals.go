@@ -44,6 +44,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/localturn"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
@@ -230,13 +231,13 @@ func breakerNumber(raw string) string {
 // with the tool name and the run.
 func DeriveBreakerSignals(e securityaudit.SecurityEvent) []Input {
 	rule := reasonCode(e.Reasons, "rule:")
-	app, err := strconv.ParseInt(e.ResourceID, 10, 64)
-	if e.ID == "" || rule == "" || !e.Project().Valid() || err != nil || app <= 0 {
+	app, err := objectids.ParseApplicationID(e.ResourceID)
+	if e.ID == "" || rule == "" || !e.Project().Valid() || err != nil || !app.Valid() {
 		return nil
 	}
 	at := eventTime(e.Time)
 	actor := InputActor{Type: "system", ID: "agent_breaker", Role: "subject"}
-	target := &Target{Type: "application", ID: formatID(app)}
+	target := &Target{Type: "application", ID: app.String()}
 	labels := []string{
 		LabelRule + rule,
 		LabelUnit + reasonCode(e.Reasons, "unit:"),
