@@ -4,7 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { registerSkills, parsePublish, pathCompletions } from "../src/skill-tools.ts";
-import { checkPackagePath, projectCache, withoutPreapprovedTools } from "../src/skills.ts";
+import { checkPackagePath, checkSkillName, projectCache, withoutPreapprovedTools } from "../src/skills.ts";
+import type { ApiClient } from "../src/core/api.ts";
+import type { ObjectId } from "../src/core/ids.ts";
 import { readZipEntry } from "../src/zip.ts";
 import { registerTools } from "../src/tools.ts";
 import { startElitea, PROJECT, type FakeElitea } from "./support/elitea.ts";
@@ -485,4 +487,11 @@ test("zip: the entry is read stored or deflated; a bomb and a damaged archive ar
   }
   assert.throws(() => readZipEntry(Buffer.from("not a zip at all, not even close"), () => true, 10), /not a zip/);
   assert.equal(withoutPreapprovedTools("---\nname: a\nallowed-tools: x\n  - y\ndescription: d\n---\nbody"), "---\nname: a\ndescription: d\n---\nbody");
+});
+
+test("a name check keeps the id of a match in lower case and drops a match whose id is not a GUID", async () => {
+  const upper = skillGuid(7).toUpperCase();
+  const client = { post: async () => ({ matches: [{ id: upper, name: "a" }, { id: "12", name: "old number" }, { id: null, name: "none" }] }) } as unknown as ApiClient;
+  const found = await checkSkillName(client, PROJECT as ObjectId, "a");
+  assert.deepEqual(found.matches.map((m) => m.id), [skillGuid(7)]);
 });

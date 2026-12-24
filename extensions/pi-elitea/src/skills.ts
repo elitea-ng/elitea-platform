@@ -407,16 +407,23 @@ export class SkillImportConflict extends ApiError {
 }
 
 function matchesOf(value: unknown): SkillMatch[] {
-  return (Array.isArray(value) ? value : []).slice(0, 50).map(asRecord).filter((m) => parseObjectId(m.id) !== null).map((m) => ({
-    id: m.id as string,
-    existingName: typeof m.existing_name === "string" && m.existing_name !== "" ? m.existing_name : typeof m.name === "string" ? m.name : "",
-    createdAt: typeof m.created_at === "string" ? m.created_at.slice(0, 10) : "",
-    exact: m.exact === true,
-    packageFileCount: typeof m.package_file_count === "number" ? m.package_file_count : 0,
-    baseState: typeof m.base_state === "string" ? m.base_state : "",
-    canReplace: m.can_replace === true,
-    blockedReason: typeof m.blocked_reason === "string" ? m.blocked_reason : "",
-  }));
+  const out: SkillMatch[] = [];
+  for (const item of (Array.isArray(value) ? value : []).slice(0, 50)) {
+    const m = asRecord(item);
+    const id = parseObjectId(m.id);
+    if (id === null) continue;
+    out.push({
+      id,
+      existingName: typeof m.existing_name === "string" && m.existing_name !== "" ? m.existing_name : typeof m.name === "string" ? m.name : "",
+      createdAt: typeof m.created_at === "string" ? m.created_at.slice(0, 10) : "",
+      exact: m.exact === true,
+      packageFileCount: typeof m.package_file_count === "number" ? m.package_file_count : 0,
+      baseState: typeof m.base_state === "string" ? m.base_state : "",
+      canReplace: m.can_replace === true,
+      blockedReason: typeof m.blocked_reason === "string" ? m.blocked_reason : "",
+    });
+  }
+  return out;
 }
 
 function suggestionsOf(value: unknown): Map<string, string> {

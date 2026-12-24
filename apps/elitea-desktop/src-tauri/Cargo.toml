@@ -1,6 +1,6 @@
 [package]
 name = "elitea-desktop"
-version = "0.1.0"
+version = "2.0.0"
 description = "The desktop client: a Tauri host around the elitea-web desktop build (ADR-0029)"
 edition = "2024"
 rust-version = "1.99"

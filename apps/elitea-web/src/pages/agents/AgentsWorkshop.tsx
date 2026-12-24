@@ -29,7 +29,6 @@ import { useStartAgentChat } from './lib/useStartAgentChat';
 import { AgentChatError } from './ui/AgentChatError';
 import { ApplicationListPanel, type RichCardOptions } from './ui/ApplicationListPanel';
 
-
 type Permissions = ReturnType<typeof usePermissionSet>;
 
 /** An agent's id as the folders know it. */
