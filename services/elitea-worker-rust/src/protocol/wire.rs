@@ -391,7 +391,8 @@ mod merge_contract_tests {
             pypi_registry: "https://pypi.mirror.example/simple/".to_owned(),
             ..Default::default()
         };
-        let scanned = scan_message(&policy.encode_to_vec(), Schema::WorkerCodePackages).unwrap();
+        let raw = policy.encode_to_vec();
+        let scanned = scan_message(&raw, Schema::WorkerCodePackages).unwrap();
         assert!(scanned.contains(14) && scanned.contains(15));
     }
 
@@ -402,8 +403,8 @@ mod merge_contract_tests {
             attribution_execution_id: "desktop-turn".to_owned(),
             ..Default::default()
         };
-        let scanned =
-            scan_message(&command.encode_to_vec(), Schema::ToolkitCallToolCommand).unwrap();
+        let raw = command.encode_to_vec();
+        let scanned = scan_message(&raw, Schema::ToolkitCallToolCommand).unwrap();
         assert!(scanned.contains(16));
         // Fields 7 to 15 stay reserved.
         assert!(matches!(
