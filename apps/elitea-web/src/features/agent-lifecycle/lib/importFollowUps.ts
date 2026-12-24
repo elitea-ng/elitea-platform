@@ -32,6 +32,8 @@ export interface ImportedAgentModelNotice {
 export interface ImportFollowUps {
   /** `fields` are the settings the person fills in (`ImportedToolkit.dropped_settings`). */
   readonly toolkits: readonly { readonly name: string; readonly type: string; readonly fields: readonly string[] }[];
+  /** Toolkits the import used from the project instead of creating them (`ImportedToolkit.reused`): their file settings were not applied (#4509). */
+  readonly reusedToolkits: readonly string[];
   readonly memorySeeds: number;
   readonly heartbeatAgents: readonly string[];
   readonly models: readonly ImportedAgentModelNotice[];
@@ -68,6 +70,12 @@ function toolkitsOf(document: EntityExportDocument, result: unknown): ImportFoll
   });
 }
 
+function reusedOf(result: unknown): readonly string[] {
+  return records((result as Rec | null | undefined)?.['toolkits'])
+    .filter((toolkit) => toolkit['reused'] === true)
+    .map((toolkit) => text(toolkit['name']));
+}
+
 function modelsOf(result: unknown): ImportFollowUps['models'] {
   return records((result as Rec | null | undefined)?.['agents']).flatMap((agent, position) => {
     const model = agent['model'];
@@ -98,6 +106,7 @@ export function importFollowUps(document: EntityExportDocument, result?: unknown
   const entries = records(document.applications);
   return {
     toolkits: toolkitsOf(document, result),
+    reusedToolkits: reusedOf(result),
     memorySeeds: entries.reduce((sum, entry) => sum + records(entry['memory_seeds']).length, 0),
     heartbeatAgents: entries.filter(hasHeartbeat).map((entry) => text(entry['name'])),
     models: modelsOf(result),
@@ -108,12 +117,20 @@ export interface ImportRefusal {
   readonly message: string;
   /** The path of the refused field, e.g. `applications[0].versions[0].meta.run_caps.max_tool_calls`. */
   readonly field: string | undefined;
+  /** With a refused reuse of an existing toolkit: the file toolkit it was for (#4509). */
+  readonly importUuid?: string | undefined;
 }
 
-/** The server's `import_invalid` refusal, else `undefined`. */
+const REUSE_REFUSALS: readonly unknown[] = ['toolkit_reuse_unavailable', 'toolkit_reuse_forbidden'];
+
+/** The server's `import_invalid` refusal or its refusal to reuse an existing toolkit, else `undefined`. */
 export function importRefusalOf(cause: unknown): ImportRefusal | undefined {
   if (!(cause instanceof EliteaApiError) || cause.failure.kind !== 'http') return undefined;
   const body = cause.failure.body as Rec | null | undefined;
-  if (body?.['code'] !== 'import_invalid' || typeof body['error'] !== 'string') return undefined;
+  if (typeof body?.['error'] !== 'string') return undefined;
+  if (REUSE_REFUSALS.includes(body['code'])) {
+    return { message: body['error'], field: undefined, importUuid: typeof body['import_uuid'] === 'string' ? body['import_uuid'] : undefined };
+  }
+  if (body['code'] !== 'import_invalid') return undefined;
   return { message: body['error'], field: typeof body['field'] === 'string' && body['field'] !== '' ? body['field'] : undefined };
 }

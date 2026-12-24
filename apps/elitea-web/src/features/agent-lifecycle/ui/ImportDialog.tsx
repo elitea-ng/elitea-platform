@@ -24,9 +24,11 @@ import type { ImportOutcome } from '../api/lifecycleApi';
 import type { ReadImportResult } from '../lib/importTypes';
 import { useConvertedImport, type ConvertedImport } from '../model/useConvertedImport';
 import { useImportAvatarUrls } from '../model/useImportAvatarUrls';
+import { useToolkitImportCheck, type ToolkitImportCheck } from '../model/useToolkitImportCheck';
 import { useImportDialogFlow, type ImportDialogFlow, type ImportRequest } from '../model/useImportDialogFlow';
 import { ImportFollowUpsView } from './ImportFollowUpsView';
 import { ImportPreview, type RenderImportAvatar } from './ImportPreview';
+import { ImportToolkitChoices } from './ImportToolkitChoices';
 
 export interface ImportDialogProps {
   /** The file read for import; the dialog is open while it is set. */
@@ -38,6 +40,8 @@ export interface ImportDialogProps {
   readonly testIdPrefix: string;
   /** Draws each agent's live avatar (the page's shared renderer); absent draws monograms. */
   readonly renderAvatar?: RenderImportAvatar | undefined;
+  /** The project the file imports into: the toolkits it holds are checked against it (#4509). Absent: no check. */
+  readonly projectId?: string | undefined;
 }
 
 function dialogTitle(isTeam: boolean): string {
@@ -102,11 +106,12 @@ interface ImportDialogContentProps {
   readonly refusal: ImportDialogFlow['refusal'];
   readonly avatarUrls: ReturnType<typeof useImportAvatarUrls>;
   readonly renderAvatar: RenderImportAvatar | undefined;
+  readonly toolkitCheck: ToolkitImportCheck;
   readonly testIdPrefix: string;
 }
 
 /** The preview before the write, then what is left to connect after it. */
-function ImportDialogContent({ done, converted, refusal, avatarUrls, renderAvatar, testIdPrefix }: ImportDialogContentProps): ReactNode {
+function ImportDialogContent({ done, converted, refusal, avatarUrls, renderAvatar, toolkitCheck, testIdPrefix }: ImportDialogContentProps): ReactNode {
   if (done !== undefined) return <ImportFollowUpsView names={done.names} followUps={done.followUps} testIdPrefix={testIdPrefix} />;
   if (converted === undefined) return null;
   return (
@@ -117,13 +122,29 @@ function ImportDialogContent({ done, converted, refusal, avatarUrls, renderAvata
       renderAvatar={renderAvatar}
       testIdPrefix={testIdPrefix}
       legacyReports={converted.reports}
+      toolkitChoices={<ImportToolkitChoices check={toolkitCheck} testIdPrefix={testIdPrefix} />}
     />
   );
 }
 
-export function ImportDialog({ pending, isImporting, onImport, onClose, testIdPrefix, renderAvatar }: ImportDialogProps): ReactNode {
+/** A legacy pipeline that cannot be converted, or a toolkit check still running (its answer would miss the import). */
+function isBlocked(converted: ConvertedImport | undefined, toolkitCheck: ToolkitImportCheck): boolean {
+  return converted?.blocked === true || toolkitCheck.status === 'checking';
+}
+
+export function ImportDialog({ pending, isImporting, onImport, onClose, testIdPrefix, renderAvatar, projectId }: ImportDialogProps): ReactNode {
   const converted = useConvertedImport(pending);
-  const { refusal, done, close, confirm } = useImportDialogFlow({ pending, converted, isImporting, onImport, onClose });
+  const toolkitCheck = useToolkitImportCheck(projectId, converted?.document);
+  const { refusal, done, close, confirm } = useImportDialogFlow({
+    pending,
+    converted,
+    isImporting,
+    onImport,
+    onClose,
+    applyChoices: toolkitCheck.apply,
+    onReuseRefused: toolkitCheck.refuse,
+  });
+  const blocked = isBlocked(converted, toolkitCheck);
   const avatarUrls = useImportAvatarUrls(pending?.avatars, converted?.summary.agents);
   const isTeam = converted?.summary.team !== undefined;
 
@@ -133,7 +154,8 @@ export function ImportDialog({ pending, isImporting, onImport, onClose, testIdPr
       title={dialogTitle(isTeam)}
       data-testid={`${testIdPrefix}-import-dialog`}
       onClose={close}
-      onConfirm={done === undefined ? () => void confirm() : close}
+      // Enter confirms too: while the button is disabled the key must not import with the document as read.
+      onConfirm={done === undefined ? () => (blocked ? undefined : void confirm()) : close}
       actions={
         done === undefined
           ? {
@@ -141,7 +163,7 @@ export function ImportDialog({ pending, isImporting, onImport, onClose, testIdPr
                 <PreviewActions
                   isTeam={isTeam}
                   isImporting={isImporting}
-                  isBlocked={converted?.blocked ?? false}
+                  isBlocked={blocked}
                   avatarCount={pending?.avatars?.length ?? 0}
                   onCancel={close}
                   onConfirm={() => void confirm()}
@@ -158,6 +180,7 @@ export function ImportDialog({ pending, isImporting, onImport, onClose, testIdPr
           refusal={refusal}
           avatarUrls={avatarUrls}
           renderAvatar={renderAvatar}
+          toolkitCheck={toolkitCheck}
           testIdPrefix={testIdPrefix}
         />
       }

@@ -4,6 +4,10 @@ Each release of `pi-elitea-ng` has one entry. The newest entry must be for the
 version in `package.json` (`scripts/ci/check-pi-elitea-release.mjs` fails the
 pull request otherwise). `whats-new.json` is the short, user-facing list and is kept by hand.
 
+## 0.4.5 - 2026-12-23
+
+- `/elitea-skill publish` no longer stops at "the server kept the existing skill". It asks the server first whether a skill of that name exists. If one does, Pi shows when it was created and offers Cancel, "Create duplicate as <name>" (the first free `-2`, `-3`, ...) or Replace. Replace overwrites the skill in place, keeps its id, and saves the old text as a version named `before-import-<date>-<time>` that you restore from Versions in the web app; it is offered only when you may change the skill and its current version is not published. Several skills of one name give a list to pick the target from. If the skill changed after you looked, Pi shows the current state and asks again. If the check cannot be made, Pi says so and the server asks after the upload. In print and JSON mode nothing is sent and nothing is replaced: the answer names the conflict and the three choices.
+
 ## 0.4.4 - 2026-12-22
 
 - No change in what the extension does. The shared client core it carries removes the trailing slashes of the deployment address in one pass.

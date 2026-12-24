@@ -4,7 +4,7 @@
  * Types derived from services/elitea-main/api/openapi/v2.yaml (this repository), pruned to
  * contract/client-operations.json. scripts/check-generated-client.mjs fails when it is stale.
  *
- * client contract:    1.150
+ * client contract:    1.151
  * operations sha256:  8cc3f43433de1919b1cebe24bbe5a95e108cd4ca1eb1c768e2a1fc84fbe1f9b1
  */
 export interface paths {
@@ -3848,7 +3848,7 @@ export interface components {
             participant_id?: number;
             payload: {
                 attachments?: components["schemas"]["ChatStartAttachment"][];
-                /** @description Project skills picked in the composer's `~` menu (client contract 1.19): skills of the path's project that the answering agent version does not carry. Each entry names the skill by id only. The server reads the skill's `base` version itself under the caller's permissions (`models.applications.skills.details` and folder access); no skill text is accepted from the client. A picked skill is applied to this turn, counts toward the five skills a turn may invoke (with the `~name` skills of the version) and toward their 64 KiB of instructions, and is not added to the agent's `load_skill` catalogue. Accepted by `agent.execute.application.v1` and, since skills epic 2169, by the model-chat `agent.execute.adhoc.v1` (a chat with only a model has no version, so every pick is applied to the turn). Text of a skill forked from another project that the project has not trusted reaches the model as quoted untrusted data. A repeated id, more than five entries or another `source` answers 400. */
+                /** @description Project skills picked in the composer's `~` menu (client contract 1.19): skills of the path's project that the answering agent version does not carry. Each entry names the skill by id only. The server reads the skill's `base` version itself under the caller's permissions (`models.applications.skills.details` and folder access); no skill text is accepted from the client. A picked skill is applied to this turn, counts toward the five skills one message may name (with the `~name` skills of the message; the skills pinned to the conversation do not count toward them) and toward the 64 KiB of instructions that pinned and named skills share, and is not added to the agent's `load_skill` catalogue. Accepted by `agent.execute.application.v1` and, since skills epic 2169, by the model-chat `agent.execute.adhoc.v1` (a chat with only a model has no version, so every pick is applied to the turn). Text of a skill forked from another project that the project has not trusted reaches the model as quoted untrusted data. A repeated id, more than five entries or another `source` answers 400. */
                 skills?: components["schemas"]["ChatProjectSkillPick"][];
                 user_input: string;
             };
@@ -4530,7 +4530,7 @@ export interface components {
         };
         /** @description The skills pinned to a conversation, oldest first. */
         ConversationSkillList: {
-            /** @description How many skills a conversation may hold (five, shared with the skills one message invokes). */
+            /** @description How many skills a conversation may hold (five pins). A message may name five more with `~name` or a pick; pinned skills do not count toward those five. */
             max: number;
             /** @description Client contract 1.121 (ADR-0050 amendment 3, decision 3). The conversation's "Let the model use project skills": true unless the conversation turned it off. Off means pins and picks only, for every agent and model of the conversation, the Orchestrator included. Changed with updateConversationSkillSettings. */
             model_skills: boolean;
@@ -9989,7 +9989,7 @@ export interface operations {
                     "application/json": components["schemas"]["ChatExecutionError"];
                 };
             };
-            /** @description `unsupported_agent_execution`: this turn cannot run on the current execution path; or `agent_target_required`: an `agent.execute.adhoc.v1` start with no `participant_id` in a conversation that holds more than one agent (pick the agent, or name the model participant explicitly); or a refused skill pick: `project_skills_limit` (more than five skills in the turn), `project_skills_too_large` (more than 64 KiB of skill instructions) or `project_skill_name_conflict` (a picked skill shares its name with a different skill of the agent); or `unattended_grant_refused` (client contract 1.30) with `reason`, `field` and `tool`. */
+            /** @description `unsupported_agent_execution`: this turn cannot run on the current execution path; or `agent_target_required`: an `agent.execute.adhoc.v1` start with no `participant_id` in a conversation that holds more than one agent (pick the agent, or name the model participant explicitly); or a refused skill pick: `project_skills_limit` (more than five skills named in the message; pinned skills do not count), `project_skills_too_large` (more than 64 KiB of skill instructions) or `project_skill_name_conflict` (a picked skill shares its name with a different skill of the agent); or `unattended_grant_refused` (client contract 1.30) with `reason`, `field` and `tool`. */
             422: {
                 headers: {
                     [name: string]: unknown;

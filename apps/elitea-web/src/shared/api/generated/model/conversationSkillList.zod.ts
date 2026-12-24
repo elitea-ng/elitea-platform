@@ -50,7 +50,7 @@ export const ConversationSkillList = zod
     max: zod
       .int()
       .describe(
-        "How many skills a conversation may hold (five, shared with the skills one message invokes).",
+        "How many skills a conversation may hold (five pins). A message may name five more with `~name` or a pick; pinned skills do not count toward those five.",
       ),
     model_skills: zod
       .boolean()

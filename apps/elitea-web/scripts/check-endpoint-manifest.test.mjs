@@ -1114,7 +1114,9 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // administration plan: getAgentPlan, confirmAgentPlan, applyAgentPlan, discardAgentPlan (issue 3821),
 // getAgentPlanSlot, fillAgentPlanSlot and emptyAgentPlanSlot (issue 3824). The admin console's page
 // reads and writes have no manifest entry, so MANIFEST_ENTRY_COUNT is unchanged.
-const GENERATED_OPERATION_COUNT = 722;
+// 722 -> 724 (contract 1.151, 2026-12-23): checkSkillNames and checkToolkitImport, the reads behind
+// the import dialogs. No caller yet, so MANIFEST_ENTRY_COUNT is unchanged until the dialogs land.
+const GENERATED_OPERATION_COUNT = 724;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the
