@@ -477,6 +477,34 @@ A later release converts the database to GUIDs with `elitea-migrate switch`, in 
 - **Agent state.** With `AGENTSTATE_DATABASE_URL` the command deletes the sessions of the agent worker (the next turn builds the session again from the chat messages) and changes the project columns of that database to GUIDs. Sandbox receipts keep their rows. Rows of a project that no longer exists are removed.
 - **Open runs.** Every open or paused run is ended with the reason `platform_upgrade`. The chat shows "Run ended by an upgrade" and that the run can be started again. Open approval and question cards of these runs end with them.
 
+## Check the GUID keys of the vector store
+
+Every point in the vector store holds the number of its project. A later release looks points up by GUID instead. For that, elitea-main adds the GUID of the project to every point, and the GUID of the toolkit (or, for agent memory, of the agent) to the points that belong to one. DeepWiki points hold the project GUID only. The vectors and texts are not touched and nothing is embedded again, so the models are not called and nothing changes for people.
+
+There is no setting and nothing to turn on. A point written from this release on has its keys at once. If elitea-vector cannot read the GUIDs from elitea-main, it retries for a moment and then fails the write with `UNAVAILABLE`, in the same way as when it cannot check a token, and the caller retries. Only an older elitea-main, which does not know the question, lets the write go on without the keys. Points that exist already get their keys from a routine that elitea-main starts when it is connected to elitea-vector. A point that a server of the previous release writes beside the new one has no keys until the next pass finds it.
+
+The keys are the GUIDs of the database: elitea-main reads each GUID from the row of the project, toolkit or agent, and the pass checks that a key that is present is the right one and replaces a wrong toolkit or agent GUID. A point of a project that no longer exists gets no GUID. A point of a toolkit or agent that no longer exists gets the project GUID only. A point that already holds the GUID of another project is never overwritten: that happens when a project number was used by an earlier project and its points were left behind. The pass counts such points as an error for that project, and the project is not complete until they are deleted. The same holds for a project number whose deletion has not finished.
+
+Plan for about 150 MB of space per million points in Qdrant: two short text values in the payload and their indexes. This is an estimate from the size of the values, not a measurement. The three new keys are plain keyword indexes. The first pass writes every point once, at most 2,000 points per call with a pause of 100 ms, one project after the other, and it can be stopped at any time.
+
+After that the routine is cheap. Each hour it asks the vector store once per collection which projects hold a point without a project key, and compares those projects. Every other project is compared in full once in a day. For 1,000 projects with nothing to do that is about 2 calls per hour and about 11,000 per day, in place of about 10,000 per hour. To see the progress and to know when the preparation is done:
+
+```bash
+kubectl exec deploy/elitea-main -- /elitea-main vector-guid-keys
+```
+
+The command prints JSON and ends with exit code `0` when every project has been compared completely, or `3` when it has not. Exit code `0` on its own proves only that: a server of the previous release that still runs can write a point without keys after the comparison, and the field `proves` says so. Before the switch, give the time the last such server stopped:
+
+```bash
+kubectl exec deploy/elitea-main -- /elitea-main vector-guid-keys --run --since 2026-12-30T09:00:00Z
+```
+
+`--since` makes the pass compare again every project whose last comparison started before that time, and the command ends with exit code `0` only when every project has a complete comparison that started after it. Without `--run`, it only reads the state. Do the same after an upgrade in which elitea-vector was ahead of elitea-main: points written in that time carry no keys, and a comparison that started after the rollout covers them.
+
+`projects` and `equal_projects` show the progress. `unresolved_points` counts the points of a toolkit or agent that was deleted: they hold the project GUID and no other. `orphan_projects` and `orphan_points` count the points of projects that were deleted and still have vectors. They do not delay the preparation. `errors` names the projects that could not be done, and why, for example a project with more groups of points than elitea-vector lists (10,000 per collection and source), which cannot be compared whole.
+
+The routine `main.vector_guid_keys` runs every hour. You can change its interval on [Schedules and tasks](/admin/schedules-and-tasks), down to five minutes. Only one replica runs it at a time, and a pass that was stopped continues with the projects that are not done. To run a pass at once, use `--run` as above: it needs the same `ELITEA_VECTOR_GRPC_*` settings as the service, and it refuses to start while another pass runs.
+
 ## Administrative roles from the command line
 
 `elitea-main admin-role` gives, takes and lists administration roles, and repairs a built-in role, from inside the main workload. It is for the cases the console refuses by design:

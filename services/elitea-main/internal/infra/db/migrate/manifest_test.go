@@ -1980,6 +1980,11 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// inventory_refresh_sources and inventory_refresh_scan, empty after the
 	// migration (the default is off). No permission.
 	//
+	// 416: shared/0416_vector_guid_keys.sql, the state of the pass that adds the
+	// GUID keys to the vector store: elitea_runtime.vector_guid_pass and
+	// vector_guid_projects, empty after the migration (issue 4472). No
+	// permission.
+	//
 	// 431: shared/0431_execution_platform_upgrade_cancel_reason.sql, the
 	// cancel_reason platform_upgrade of a run that the switch to GUIDs ends
 	// (ADR-0068, issue 4481), which the cancellation projection turns into

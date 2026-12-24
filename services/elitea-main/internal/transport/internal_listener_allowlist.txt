@@ -59,6 +59,9 @@ grpc | platform | /elitea.security.v1.SecuritySignalService/Report | write | wor
 grpc | platform | /elitea.gateway.v1.ProviderCredentialService/ResolveProviderCredentials | read | workload | ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS
 grpc | platform | /elitea.gateway.v1.ProviderCredentialService/ResolveGuardrailSecret | read | workload | ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS
 grpc | platform | /elitea.vector.v1.TokenIntrospectionService/IntrospectToken | read | workload | ELITEA_VECTOR_INTROSPECTION_CLIENTS
+# The GUIDs of one project and of the toolkit or agent that owns a namespace
+# (ADR-0068): SELECTs only, no name, setting or secret in the answer.
+grpc | platform | /elitea.vector.v1.TokenIntrospectionService/ResolveObjectGuids | read | workload | ELITEA_VECTOR_INTROSPECTION_CLIENTS
 grpc | platform | /grpc.health.v1.Health/Check | read | workload | any peer with a runtime-CA certificate
 grpc | platform | /grpc.health.v1.Health/List | read | workload | any peer with a runtime-CA certificate
 grpc | platform | /grpc.health.v1.Health/Watch | read | workload | any peer with a runtime-CA certificate
@@ -115,6 +118,7 @@ grpc | control | /elitea.runtime.v1.EgressAuditService/ReportSignals | write | w
 # has a derived event id, so a repeat writes nothing new.
 grpc | control | /elitea.runtime.v1.EgressAuditService/ReportUndeliveredSignals | write | workload | ELITEA_EGRESS_AUDIT_CLIENTS
 grpc | control | /elitea.vector.v1.TokenIntrospectionService/IntrospectToken | read | workload | ELITEA_VECTOR_INTROSPECTION_CLIENTS
+grpc | control | /elitea.vector.v1.TokenIntrospectionService/ResolveObjectGuids | read | workload | ELITEA_VECTOR_INTROSPECTION_CLIENTS
 
 # --- output listener (ELITEA_RUNTIME_OUTPUT_ADDRESS) ---------------------------
 grpc | output | /elitea.runtime.v1.ExecutionOutputService/Publish | write | claim | runtime worker workload session

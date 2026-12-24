@@ -359,6 +359,132 @@ func (x *IntrospectTokenResponse) GetConversationUnbound() bool {
 	return false
 }
 
+type ResolveObjectGuidsRequest struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	ProjectId int64                  `protobuf:"varint,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	Source    Source                 `protobuf:"varint,2,opt,name=source,proto3,enum=elitea.vector.v1.Source" json:"source,omitempty"`
+	// namespace_id is the namespace of the points, for every source but memory.
+	NamespaceId string `protobuf:"bytes,3,opt,name=namespace_id,json=namespaceId,proto3" json:"namespace_id,omitempty"`
+	// toolkit_id is the memory toolkit's number, for memory only.
+	ToolkitId     int64 `protobuf:"varint,4,opt,name=toolkit_id,json=toolkitId,proto3" json:"toolkit_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResolveObjectGuidsRequest) Reset() {
+	*x = ResolveObjectGuidsRequest{}
+	mi := &file_elitea_vector_v1_introspection_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResolveObjectGuidsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResolveObjectGuidsRequest) ProtoMessage() {}
+
+func (x *ResolveObjectGuidsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_vector_v1_introspection_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResolveObjectGuidsRequest.ProtoReflect.Descriptor instead.
+func (*ResolveObjectGuidsRequest) Descriptor() ([]byte, []int) {
+	return file_elitea_vector_v1_introspection_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *ResolveObjectGuidsRequest) GetProjectId() int64 {
+	if x != nil {
+		return x.ProjectId
+	}
+	return 0
+}
+
+func (x *ResolveObjectGuidsRequest) GetSource() Source {
+	if x != nil {
+		return x.Source
+	}
+	return Source_SOURCE_UNSPECIFIED
+}
+
+func (x *ResolveObjectGuidsRequest) GetNamespaceId() string {
+	if x != nil {
+		return x.NamespaceId
+	}
+	return ""
+}
+
+func (x *ResolveObjectGuidsRequest) GetToolkitId() int64 {
+	if x != nil {
+		return x.ToolkitId
+	}
+	return 0
+}
+
+type ResolveObjectGuidsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// project_guid is empty when the project does not exist.
+	ProjectGuid string `protobuf:"bytes,1,opt,name=project_guid,json=projectGuid,proto3" json:"project_guid,omitempty"`
+	// owner_guid is the GUID of the toolkit (toolkit_index, inventory, memory) or
+	// of the agent (agent_memory) that owns the namespace. Empty when there is
+	// none: deepwiki, or an owner that no longer exists.
+	OwnerGuid     string `protobuf:"bytes,2,opt,name=owner_guid,json=ownerGuid,proto3" json:"owner_guid,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResolveObjectGuidsResponse) Reset() {
+	*x = ResolveObjectGuidsResponse{}
+	mi := &file_elitea_vector_v1_introspection_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResolveObjectGuidsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResolveObjectGuidsResponse) ProtoMessage() {}
+
+func (x *ResolveObjectGuidsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_vector_v1_introspection_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResolveObjectGuidsResponse.ProtoReflect.Descriptor instead.
+func (*ResolveObjectGuidsResponse) Descriptor() ([]byte, []int) {
+	return file_elitea_vector_v1_introspection_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *ResolveObjectGuidsResponse) GetProjectGuid() string {
+	if x != nil {
+		return x.ProjectGuid
+	}
+	return ""
+}
+
+func (x *ResolveObjectGuidsResponse) GetOwnerGuid() string {
+	if x != nil {
+		return x.OwnerGuid
+	}
+	return ""
+}
+
 var File_elitea_vector_v1_introspection_proto protoreflect.FileDescriptor
 
 const file_elitea_vector_v1_introspection_proto_rawDesc = "" +
@@ -379,7 +505,18 @@ const file_elitea_vector_v1_introspection_proto_rawDesc = "" +
 	"\x1cproject_memory_write_refused\x18\b \x01(\bR\x19projectMemoryWriteRefused\x12,\n" +
 	"\x12memory_toolkit_ids\x18\t \x03(\x03R\x10memoryToolkitIds\x121\n" +
 	"\x14conversation_unbound\x18\v \x01(\bR\x13conversationUnboundJ\x04\b\n" +
-	"\x10\vR\x12conversation_bound*d\n" +
+	"\x10\vR\x12conversation_bound\"\xae\x01\n" +
+	"\x19ResolveObjectGuidsRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\x03R\tprojectId\x120\n" +
+	"\x06source\x18\x02 \x01(\x0e2\x18.elitea.vector.v1.SourceR\x06source\x12!\n" +
+	"\fnamespace_id\x18\x03 \x01(\tR\vnamespaceId\x12\x1d\n" +
+	"\n" +
+	"toolkit_id\x18\x04 \x01(\x03R\ttoolkitId\"^\n" +
+	"\x1aResolveObjectGuidsResponse\x12!\n" +
+	"\fproject_guid\x18\x01 \x01(\tR\vprojectGuid\x12\x1d\n" +
+	"\n" +
+	"owner_guid\x18\x02 \x01(\tR\townerGuid*d\n" +
 	"\tTokenKind\x12\x1a\n" +
 	"\x16TOKEN_KIND_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17TOKEN_KIND_WORKER_CLAIM\x10\x01\x12\x1e\n" +
@@ -389,9 +526,10 @@ const file_elitea_vector_v1_introspection_proto_rawDesc = "" +
 	"\x1bMEMORY_INTENT_PERSONAL_READ\x10\x01\x12 \n" +
 	"\x1cMEMORY_INTENT_PERSONAL_WRITE\x10\x02\x12\x1f\n" +
 	"\x1bMEMORY_INTENT_PROJECT_WRITE\x10\x03\x12$\n" +
-	" MEMORY_INTENT_SHARED_INDEX_WRITE\x10\x042\x83\x01\n" +
+	" MEMORY_INTENT_SHARED_INDEX_WRITE\x10\x042\xf4\x01\n" +
 	"\x19TokenIntrospectionService\x12f\n" +
-	"\x0fIntrospectToken\x12(.elitea.vector.v1.IntrospectTokenRequest\x1a).elitea.vector.v1.IntrospectTokenResponseBRZPgithub.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/vector/v1;vectorv1b\x06proto3"
+	"\x0fIntrospectToken\x12(.elitea.vector.v1.IntrospectTokenRequest\x1a).elitea.vector.v1.IntrospectTokenResponse\x12o\n" +
+	"\x12ResolveObjectGuids\x12+.elitea.vector.v1.ResolveObjectGuidsRequest\x1a,.elitea.vector.v1.ResolveObjectGuidsResponseBRZPgithub.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/vector/v1;vectorv1b\x06proto3"
 
 var (
 	file_elitea_vector_v1_introspection_proto_rawDescOnce sync.Once
@@ -406,25 +544,30 @@ func file_elitea_vector_v1_introspection_proto_rawDescGZIP() []byte {
 }
 
 var file_elitea_vector_v1_introspection_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_elitea_vector_v1_introspection_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_elitea_vector_v1_introspection_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_elitea_vector_v1_introspection_proto_goTypes = []any{
-	(TokenKind)(0),                  // 0: elitea.vector.v1.TokenKind
-	(MemoryIntent)(0),               // 1: elitea.vector.v1.MemoryIntent
-	(*IntrospectTokenRequest)(nil),  // 2: elitea.vector.v1.IntrospectTokenRequest
-	(*IntrospectTokenResponse)(nil), // 3: elitea.vector.v1.IntrospectTokenResponse
-	(Source)(0),                     // 4: elitea.vector.v1.Source
+	(TokenKind)(0),                     // 0: elitea.vector.v1.TokenKind
+	(MemoryIntent)(0),                  // 1: elitea.vector.v1.MemoryIntent
+	(*IntrospectTokenRequest)(nil),     // 2: elitea.vector.v1.IntrospectTokenRequest
+	(*IntrospectTokenResponse)(nil),    // 3: elitea.vector.v1.IntrospectTokenResponse
+	(*ResolveObjectGuidsRequest)(nil),  // 4: elitea.vector.v1.ResolveObjectGuidsRequest
+	(*ResolveObjectGuidsResponse)(nil), // 5: elitea.vector.v1.ResolveObjectGuidsResponse
+	(Source)(0),                        // 6: elitea.vector.v1.Source
 }
 var file_elitea_vector_v1_introspection_proto_depIdxs = []int32{
 	1, // 0: elitea.vector.v1.IntrospectTokenRequest.memory_intent:type_name -> elitea.vector.v1.MemoryIntent
 	0, // 1: elitea.vector.v1.IntrospectTokenResponse.kind:type_name -> elitea.vector.v1.TokenKind
-	4, // 2: elitea.vector.v1.IntrospectTokenResponse.allowed_sources:type_name -> elitea.vector.v1.Source
-	2, // 3: elitea.vector.v1.TokenIntrospectionService.IntrospectToken:input_type -> elitea.vector.v1.IntrospectTokenRequest
-	3, // 4: elitea.vector.v1.TokenIntrospectionService.IntrospectToken:output_type -> elitea.vector.v1.IntrospectTokenResponse
-	4, // [4:5] is the sub-list for method output_type
-	3, // [3:4] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	6, // 2: elitea.vector.v1.IntrospectTokenResponse.allowed_sources:type_name -> elitea.vector.v1.Source
+	6, // 3: elitea.vector.v1.ResolveObjectGuidsRequest.source:type_name -> elitea.vector.v1.Source
+	2, // 4: elitea.vector.v1.TokenIntrospectionService.IntrospectToken:input_type -> elitea.vector.v1.IntrospectTokenRequest
+	4, // 5: elitea.vector.v1.TokenIntrospectionService.ResolveObjectGuids:input_type -> elitea.vector.v1.ResolveObjectGuidsRequest
+	3, // 6: elitea.vector.v1.TokenIntrospectionService.IntrospectToken:output_type -> elitea.vector.v1.IntrospectTokenResponse
+	5, // 7: elitea.vector.v1.TokenIntrospectionService.ResolveObjectGuids:output_type -> elitea.vector.v1.ResolveObjectGuidsResponse
+	6, // [6:8] is the sub-list for method output_type
+	4, // [4:6] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_elitea_vector_v1_introspection_proto_init() }
@@ -439,7 +582,7 @@ func file_elitea_vector_v1_introspection_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_elitea_vector_v1_introspection_proto_rawDesc), len(file_elitea_vector_v1_introspection_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   2,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
