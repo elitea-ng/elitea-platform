@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -274,7 +275,7 @@ func TestArtifactGrantCommitProducesListableObjectAndConsumesGrant(t *testing.T)
 		t.Fatalf("resp = %+v", resp)
 	}
 
-	bucket, err := repo.GetBucket(t.Context(), 1, "reports")
+	bucket, err := repo.GetBucket(t.Context(), objectids.ProjectIDFromTestNumber(1), "reports")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -363,7 +364,7 @@ func TestArtifactGrantPresignedPutAfterCommitDoesNotChangeTheServedObject(t *tes
 	if got := downloadGrantObject(t, h, grant.GrantID); !bytes.Equal(got, content) {
 		t.Fatalf("served %q after a post-commit PUT, want %q", got, content)
 	}
-	bucket, err := repo.GetBucket(t.Context(), 1, "reports")
+	bucket, err := repo.GetBucket(t.Context(), objectids.ProjectIDFromTestNumber(1), "reports")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -497,7 +498,7 @@ func TestArtifactGrantConcurrentStagedCommitsHaveOneWinnerAndKeepItsObject(t *te
 	if int64(len(served)) != committed.SizeBytes {
 		t.Fatalf("served %q (%d bytes), but the winning commit registered %d bytes", served, len(served), committed.SizeBytes)
 	}
-	bucket, err := repo.GetBucket(t.Context(), 1, "reports")
+	bucket, err := repo.GetBucket(t.Context(), objectids.ProjectIDFromTestNumber(1), "reports")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -562,7 +563,7 @@ func TestArtifactGrantStagedCommitWithMismatchedDigestDeletesTheCopy(t *testing.
 	if _, err := store.Stat(t.Context(), ref); err == nil {
 		t.Fatal("the rejected copy is still at the final key")
 	}
-	bucket, err := repo.GetBucket(t.Context(), 1, "reports")
+	bucket, err := repo.GetBucket(t.Context(), objectids.ProjectIDFromTestNumber(1), "reports")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -756,7 +757,7 @@ func TestArtifactGrantCommitWithEmptyBackendContentTypeReturns409(t *testing.T) 
 func TestArtifactGrantCommitExceedingProjectQuotaReturns413AndRollsBack(t *testing.T) {
 	h, repo, store := newObjectTestHandler(t)
 	limit := int64(150)
-	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: 1, MaxTotalBytes: &limit})
+	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: objectids.ProjectIDFromTestNumber(1), MaxTotalBytes: &limit})
 	r := newGrantTestRouter(h)
 
 	firstGrantID := createTestGrant(t, r, `{"method":"PUT","content_type":"text/plain","max_bytes":1024}`)
@@ -791,7 +792,7 @@ func TestArtifactGrantCommitExceedingProjectQuotaReturns413AndRollsBack(t *testi
 		t.Fatalf("expected only the first commit's object to remain in the store, got %d objects", store.objectCount())
 	}
 	// ...nor count toward the project's metadata total.
-	total, err := repo.SumProjectBytes(t.Context(), 1)
+	total, err := repo.SumProjectBytes(t.Context(), objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatalf("SumProjectBytes: %v", err)
 	}
@@ -802,7 +803,7 @@ func TestArtifactGrantCommitExceedingProjectQuotaReturns413AndRollsBack(t *testi
 	// The grant itself is not marked consumed on rollback — the plan's
 	// existing rejectCommit path deletes the object but does not, and must
 	// not, call MarkTransferGrantConsumed on a rejected commit.
-	if _, err := repo.GetTransferGrant(t.Context(), secondGrantID, 1); err != nil {
+	if _, err := repo.GetTransferGrant(t.Context(), secondGrantID, objectids.ProjectIDFromTestNumber(1)); err != nil {
 		t.Fatalf("GetTransferGrant after rollback: %v", err)
 	}
 }
@@ -819,7 +820,7 @@ func TestArtifactGrantCommitNonPutGrantReturns400(t *testing.T) {
 	const grantID = "11111111-2222-4333-8444-555555555555"
 	if _, err := repo.CreateTransferGrant(t.Context(), repos.NewTransferGrantInput{
 		ID:          grantID,
-		ProjectID:   1,
+		ProjectID:   objectids.ProjectIDFromTestNumber(1),
 		BucketID:    1,
 		Key:         grantID,
 		Method:      "GET",

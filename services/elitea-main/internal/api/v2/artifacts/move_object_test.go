@@ -3,6 +3,7 @@ package artifacts_test
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -45,7 +46,7 @@ func storeHas(s *fakeStore, key string) bool {
 func TestMoveObject_RenamesAndKeepsTheBytes(t *testing.T) {
 	h, repo, store := newObjectTestHandler(t)
 	store.seedContent("1", "reports", "dir/old.png", []byte("PNGDATA"), "image/png")
-	row, _ := repo.GetBucket(t.Context(), 1, "reports")
+	row, _ := repo.GetBucket(t.Context(), objectids.ProjectIDFromTestNumber(1), "reports")
 	if _, err := repo.UpsertObject(t.Context(), newObjectInput(row.ID, "dir/old.png", 7)); err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +137,7 @@ func TestMoveObject_UnknownBucketIs404(t *testing.T) {
 func seedMovable(t *testing.T, repo *fakeRepo, store *fakeStore, key string, data []byte) int64 {
 	t.Helper()
 	store.seedContent("1", "reports", key, data, "text/plain")
-	row, _ := repo.GetBucket(t.Context(), 1, "reports")
+	row, _ := repo.GetBucket(t.Context(), objectids.ProjectIDFromTestNumber(1), "reports")
 	if _, err := repo.UpsertObject(t.Context(), newObjectInput(row.ID, key, int64(len(data)))); err != nil {
 		t.Fatal(err)
 	}
@@ -256,7 +257,7 @@ func TestMoveObject_FallbackCopyIsCappedAtTheUploadLimit(t *testing.T) {
 	h, repo, store := newObjectTestHandler(t)
 	bucketID := seedMovable(t, repo, store, "a.txt", []byte("0123456789"))
 	limit := int64(4)
-	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: 1, MaxObjectBytes: &limit})
+	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: objectids.ProjectIDFromTestNumber(1), MaxObjectBytes: &limit})
 	rr := postMove(moveRouter(h), `{"from":"a.txt","to":"b.txt"}`)
 	if rr.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("status = %d, want 413: %s", rr.Code, rr.Body.String())

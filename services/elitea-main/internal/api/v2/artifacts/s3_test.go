@@ -3,6 +3,7 @@ package artifacts_test
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -402,7 +403,7 @@ func TestDownloadObjectS3_ScopesObjectLookupToQueryProject(t *testing.T) {
 	// the project — otherwise this would pass for the weaker reason that
 	// project 2 has no bucket at all.
 	if _, err := repo.CreateBucket(t.Context(), repos.NewBucketInput{
-		ProjectID: 2, Name: "reports", DisplayName: "reports", BucketType: "local",
+		ProjectID: objectids.ProjectIDFromTestNumber(2), Name: "reports", DisplayName: "reports", BucketType: "local",
 	}); err != nil {
 		t.Fatalf("seed CreateBucket: %v", err)
 	}

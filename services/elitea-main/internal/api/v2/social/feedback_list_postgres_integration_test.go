@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -319,11 +320,11 @@ func TestFeedbackStatementsRefuseANonMemberThemselves(t *testing.T) {
 	page := dbrepos.FeedbackPage{Limit: 10, SortBy: "id"}
 
 	for _, caller := range []int64{48, 51} {
-		if _, err := repository.ListCurrentFeedback(ctx, caller, 7, false, page); !errors.Is(err, dbrepos.ErrSocialFeedbackForbidden) {
+		if _, err := repository.ListCurrentFeedback(ctx, caller, objectids.ProjectIDFromTestNumber(7), false, page); !errors.Is(err, dbrepos.ErrSocialFeedbackForbidden) {
 			t.Fatalf("caller %d list err=%v", caller, err)
 		}
 		before := feedbackRowCount(t, pool)
-		if _, err := repository.CreateCurrentFeedback(ctx, caller, 7, "x", 1, nil, ""); !errors.Is(err, dbrepos.ErrSocialFeedbackForbidden) {
+		if _, err := repository.CreateCurrentFeedback(ctx, caller, objectids.ProjectIDFromTestNumber(7), "x", 1, nil, ""); !errors.Is(err, dbrepos.ErrSocialFeedbackForbidden) {
 			t.Fatalf("caller %d create err=%v", caller, err)
 		}
 		if after := feedbackRowCount(t, pool); after != before {
@@ -333,21 +334,21 @@ func TestFeedbackStatementsRefuseANonMemberThemselves(t *testing.T) {
 
 	// An administrator is a member of every id, yet cannot write to a project
 	// that has no row.
-	if _, err := repository.CreateCurrentFeedback(ctx, 50, 999999, "x", 1, nil, ""); !errors.Is(err, dbrepos.ErrSocialFeedbackForbidden) {
+	if _, err := repository.CreateCurrentFeedback(ctx, 50, objectids.ProjectIDFromTestNumber(999999), "x", 1, nil, ""); !errors.Is(err, dbrepos.ErrSocialFeedbackForbidden) {
 		t.Fatalf("administrator create into an absent project err=%v", err)
 	}
 
 	// Revoke the membership after "the gate": the same member is now refused.
-	if _, err := repository.ListCurrentFeedback(ctx, 43, 7, false, page); err != nil {
+	if _, err := repository.ListCurrentFeedback(ctx, 43, objectids.ProjectIDFromTestNumber(7), false, page); err != nil {
 		t.Fatalf("member list: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `DELETE FROM public.auth_core__project_user_role WHERE user_id = 43`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repository.ListCurrentFeedback(ctx, 43, 7, false, page); !errors.Is(err, dbrepos.ErrSocialFeedbackForbidden) {
+	if _, err := repository.ListCurrentFeedback(ctx, 43, objectids.ProjectIDFromTestNumber(7), false, page); !errors.Is(err, dbrepos.ErrSocialFeedbackForbidden) {
 		t.Fatalf("revoked member list err=%v", err)
 	}
-	if _, err := repository.CreateCurrentFeedback(ctx, 43, 7, "x", 1, nil, ""); !errors.Is(err, dbrepos.ErrSocialFeedbackForbidden) {
+	if _, err := repository.CreateCurrentFeedback(ctx, 43, objectids.ProjectIDFromTestNumber(7), "x", 1, nil, ""); !errors.Is(err, dbrepos.ErrSocialFeedbackForbidden) {
 		t.Fatalf("revoked member create err=%v", err)
 	}
 }

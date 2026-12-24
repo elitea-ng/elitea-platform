@@ -361,7 +361,7 @@ func TestArtifactAttachmentChunkedUploadReceivesThenMerges(t *testing.T) {
 		t.Fatalf("merged bytes = %q, want %q", merged, "first-half-second-half")
 	}
 
-	remaining, err := attStore.CountAttachmentChunks(context.Background(), 1, "conv-abc", "abc123")
+	remaining, err := attStore.CountAttachmentChunks(context.Background(), objectids.ProjectIDFromTestNumber(1), "conv-abc", "abc123")
 	if err != nil || remaining != 0 {
 		t.Fatalf("chunks remaining after merge = %d (err=%v), want 0 (cleaned up)", remaining, err)
 	}
@@ -407,7 +407,7 @@ func TestArtifactAttachmentExcessiveTotalChunksIsRejected(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400; body=%s", rec.Code, rec.Body.String())
 	}
-	count, err := attStore.CountAttachmentChunks(context.Background(), 1, "conv-abc", "abc123")
+	count, err := attStore.CountAttachmentChunks(context.Background(), objectids.ProjectIDFromTestNumber(1), "conv-abc", "abc123")
 	if err != nil || count != 0 {
 		t.Fatalf("chunk count after rejected upload = %d (err=%v), want 0 — the chunk must never be stored", count, err)
 	}

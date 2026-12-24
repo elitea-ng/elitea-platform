@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -263,7 +264,7 @@ func runFinishedRow(id, user int64, outcome string) Notification {
 		"chain_root_execution_id": strings.Repeat("a", 32), "execution_id": strings.Repeat("b", 32),
 		"origin": "cloud", "continuations": 2,
 	})
-	return Notification{ID: id, UserID: user, ProjectID: 3, EventType: EventRunFinished, Meta: meta}
+	return Notification{ID: id, UserID: user, ProjectID: objectids.ProjectIDFromTestNumber(3), EventType: EventRunFinished, Meta: meta}
 }
 
 type dispatchFixture struct {
@@ -305,8 +306,8 @@ func TestDispatcherSendsAContentFreeDecryptablePayload(t *testing.T) {
 	f.subscribe("s2", 8, "/other-user")
 	f.store.notify(
 		runFinishedRow(1, 7, "waiting"),
-		Notification{ID: 2, UserID: 7, ProjectID: 3, EventType: "mention", Meta: json.RawMessage(`{"text":"secret prompt"}`)},
-		Notification{ID: 3, UserID: 7, ProjectID: 3, EventType: EventApprovalWaiting, Meta: json.RawMessage(
+		Notification{ID: 2, UserID: 7, ProjectID: objectids.ProjectIDFromTestNumber(3), EventType: "mention", Meta: json.RawMessage(`{"text":"secret prompt"}`)},
+		Notification{ID: 3, UserID: 7, ProjectID: objectids.ProjectIDFromTestNumber(3), EventType: EventApprovalWaiting, Meta: json.RawMessage(
 			`{"conversation_uuid":"0b7f5c86-29f4-4c5a-9b0f-5a6f8e0b2c11","message_id":"0b7f5c86-29f4-4c5a-9b0f-5a6f8e0b2c12",` +
 				`"execution_id":"` + strings.Repeat("c", 32) + `","tool_name":"delete_repo","message":"A schedule run waits"}`)},
 	)
@@ -552,7 +553,7 @@ func TestBuildPayloadCopiesIDsOnly(t *testing.T) {
 		{"limit", runFinishedRow(1, 7, "limit_reached"), true, "normal"},
 		{"cancelled is never sent", runFinishedRow(1, 7, "cancelled"), false, ""},
 		{"other type", Notification{ID: 1, EventType: "mention"}, false, ""},
-		{"approval", Notification{ID: 1, ProjectID: 2, EventType: EventApprovalWaiting, Meta: json.RawMessage(`{}`)}, true, "high"},
+		{"approval", Notification{ID: 1, ProjectID: objectids.ProjectIDFromTestNumber(2), EventType: EventApprovalWaiting, Meta: json.RawMessage(`{}`)}, true, "high"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -562,7 +563,7 @@ func TestBuildPayloadCopiesIDsOnly(t *testing.T) {
 			}
 		})
 	}
-	raw, _, _ := BuildPayload(Notification{ID: 4, ProjectID: 2, EventType: EventRunFinished, Meta: json.RawMessage(
+	raw, _, _ := BuildPayload(Notification{ID: 4, ProjectID: objectids.ProjectIDFromTestNumber(2), EventType: EventRunFinished, Meta: json.RawMessage(
 		`{"outcome":"completed","conversation_uuid":"not an id: the prompt text","title":"My secret plan"}`)})
 	if strings.Contains(string(raw), "prompt") || strings.Contains(string(raw), "secret") {
 		t.Fatalf("payload carries text: %s", raw)
@@ -699,7 +700,7 @@ func securitySignalRow(id int64, severity string, channels ...string) Notificati
 		"subject": "Ada Lovelace", "subject_ref": "surrogate-1",
 		"message": "High security signal content.prompt_injection in project 7, involving a person.",
 	})
-	return Notification{ID: id, UserID: 7, ProjectID: 7, EventType: EventSecuritySignal, Meta: meta}
+	return Notification{ID: id, UserID: 7, ProjectID: objectids.ProjectIDFromTestNumber(7), EventType: EventSecuritySignal, Meta: meta}
 }
 
 // The push of a security_signal notification has exactly the keys title,

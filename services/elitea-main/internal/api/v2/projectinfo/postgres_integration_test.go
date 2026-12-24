@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"io"
 	"net/http"
@@ -181,7 +182,7 @@ func TestProductionProjectInfoHTTPPostgresContractRBACAndTenantIsolation(t *test
 			}
 		}()
 
-		result, err := repository.GetCurrentProjectInfo(ctx, 1)
+		result, err := repository.GetCurrentProjectInfo(ctx, objectids.ProjectIDFromTestNumber(1))
 		if err != nil {
 			t.Fatal(err)
 		}

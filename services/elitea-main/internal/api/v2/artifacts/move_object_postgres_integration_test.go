@@ -1,6 +1,7 @@
 package artifacts_test
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"testing"
 
@@ -23,7 +24,7 @@ func TestMoveObjectMovesThePostgresMetadataRow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	bucket, err := buckets.GetBucket(t.Context(), 1, "reports")
+	bucket, err := buckets.GetBucket(t.Context(), objectids.ProjectIDFromTestNumber(1), "reports")
 	if err != nil {
 		t.Fatal(err)
 	}

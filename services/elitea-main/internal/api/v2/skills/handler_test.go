@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -294,7 +295,7 @@ func (m *mockSkillRepo) AttachSkill(
 		return handler.SkillAttachment{}, m.relationErr
 	}
 	return handler.SkillAttachment{
-		SkillID:     1,
+		SkillID:     objectids.SkillIDFromTestNumber(1),
 		SkillName:   "Reviewer",
 		VersionName: "base",
 	}, nil

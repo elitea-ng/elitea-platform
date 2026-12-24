@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -87,7 +88,7 @@ func TestGetProjectReturnsExactCurrentPlainArray(t *testing.T) {
 	store := projectListerFunc(func(_ context.Context, params sqlcgen.ListCurrentUserProjectsParams) ([]sqlcgen.ListCurrentUserProjectsRow, error) {
 		want := sqlcgen.ListCurrentUserProjectsParams{
 			CheckPublicRole: true,
-			PublicProjectID: 1,
+			PublicProjectID: objectids.ProjectIDFromTestNumber(1),
 			UserID:          7,
 		}
 		if !reflect.DeepEqual(params, want) {

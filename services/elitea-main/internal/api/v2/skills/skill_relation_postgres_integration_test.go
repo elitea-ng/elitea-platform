@@ -107,7 +107,7 @@ func newRelationFixture(t *testing.T) *relationFixture {
 	if err := runner.ApplyShared(ctx); err != nil {
 		t.Fatalf("apply shared migrations: %v", err)
 	}
-	if err := runner.ApplyTenant(ctx, 1); err != nil {
+	if err := runner.ApplyTenant(ctx, objectids.ProjectIDFromTestNumber(1)); err != nil {
 		t.Fatalf("apply tenant migrations to p_1: %v", err)
 	}
 
@@ -283,7 +283,7 @@ func (f *relationFixture) listedSkills(t *testing.T, versionID int64) []string {
 	if err != nil {
 		t.Fatalf("compose the attached-skills repository: %v", err)
 	}
-	listed, err := repository.ListCurrentApplicationSkills(ctx, 1, objectids.ApplicationVersionIDFromInt64(int64(int32(versionID))))
+	listed, err := repository.ListCurrentApplicationSkills(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ApplicationVersionIDFromInt64(int64(int32(versionID))))
 	if err != nil {
 		t.Fatalf("read the attached skills: %v", err)
 	}

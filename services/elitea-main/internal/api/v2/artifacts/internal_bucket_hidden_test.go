@@ -1,6 +1,7 @@
 package artifacts_test
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -26,7 +27,7 @@ func TestInternalIndexBucketIsNotListedNorReachable(t *testing.T) {
 		{"reports", "local"},
 	} {
 		if _, err := repo.CreateBucket(t.Context(), repos.NewBucketInput{
-			ProjectID: 1, Name: bucket.name, DisplayName: bucket.name, BucketType: bucket.kind,
+			ProjectID: objectids.ProjectIDFromTestNumber(1), Name: bucket.name, DisplayName: bucket.name, BucketType: bucket.kind,
 		}); err != nil {
 			t.Fatalf("seed bucket: %v", err)
 		}

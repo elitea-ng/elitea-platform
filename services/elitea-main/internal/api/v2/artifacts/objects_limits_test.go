@@ -2,6 +2,7 @@ package artifacts_test
 
 import (
 	"bytes"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -45,7 +46,7 @@ func (w *deadlineRecordingResponseWriter) SetWriteDeadline(t time.Time) error {
 func TestArtifactLimitUploadOverMaxObjectBytesReturns413(t *testing.T) {
 	h, repo, _ := newObjectTestHandler(t)
 	small := int64(10)
-	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: 1, MaxObjectBytes: &small})
+	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: objectids.ProjectIDFromTestNumber(1), MaxObjectBytes: &small})
 	r := newObjectTestRouter(h)
 
 	req := newUploadRequest(t, "/objects/1/reports", "big.bin", bytes.Repeat([]byte("A"), 1024))
@@ -149,7 +150,7 @@ func TestArtifactLimitDownloadSetsGenerousWriteDeadline(t *testing.T) {
 func TestArtifactLimitUploadExceedingProjectQuotaReturns413AndRollsBack(t *testing.T) {
 	h, repo, store := newObjectTestHandler(t)
 	limit := int64(150)
-	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: 1, MaxTotalBytes: &limit})
+	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: objectids.ProjectIDFromTestNumber(1), MaxTotalBytes: &limit})
 	r := newObjectTestRouter(h)
 
 	firstReq := newUploadRequest(t, "/objects/1/reports", "first.bin", bytes.Repeat([]byte("A"), 100))
@@ -180,7 +181,7 @@ func TestArtifactLimitUploadExceedingProjectQuotaReturns413AndRollsBack(t *testi
 		t.Errorf("expected only first.bin to remain in the store, got %d objects", store.objectCount())
 	}
 	// ...nor count toward the project's metadata total.
-	total, err := repo.SumProjectBytes(t.Context(), 1)
+	total, err := repo.SumProjectBytes(t.Context(), objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatalf("SumProjectBytes: %v", err)
 	}
@@ -203,7 +204,7 @@ func TestArtifactLimitUploadExceedingProjectQuotaReturns413AndRollsBack(t *testi
 func TestArtifactLimitUploadWithinQuotaSucceeds(t *testing.T) {
 	h, repo, _ := newObjectTestHandler(t)
 	limit := int64(1000)
-	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: 1, MaxTotalBytes: &limit})
+	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: objectids.ProjectIDFromTestNumber(1), MaxTotalBytes: &limit})
 	r := newObjectTestRouter(h)
 
 	req := newUploadRequest(t, "/objects/1/reports", "small.bin", bytes.Repeat([]byte("A"), 100))
@@ -232,7 +233,7 @@ func TestArtifactLimitUploadRecordsObjectMetadata(t *testing.T) {
 		t.Fatalf("status = %d, want %d; body=%s", rr.Code, http.StatusCreated, rr.Body.String())
 	}
 
-	bucket, err := repo.GetBucket(t.Context(), 1, "reports")
+	bucket, err := repo.GetBucket(t.Context(), objectids.ProjectIDFromTestNumber(1), "reports")
 	if err != nil {
 		t.Fatalf("GetBucket: %v", err)
 	}
@@ -277,7 +278,7 @@ func TestArtifactRetentionUploadStampsObjectExpiryFromRetentionDays(t *testing.T
 		t.Run(tc.name, func(t *testing.T) {
 			repo := newFakeRepo()
 			bucket, err := repo.CreateBucket(t.Context(), repos.NewBucketInput{
-				ProjectID: 1, Name: "reports", DisplayName: "reports", BucketType: "local",
+				ProjectID: objectids.ProjectIDFromTestNumber(1), Name: "reports", DisplayName: "reports", BucketType: "local",
 				RetentionDays: int32Ptr(30),
 				ExpiresAt:     tc.bucketExpiresAt,
 			})
@@ -338,7 +339,7 @@ func TestArtifactLimitDeleteRemovesObjectMetadata(t *testing.T) {
 		}
 	}
 
-	bucket, err := repo.GetBucket(t.Context(), 1, "reports")
+	bucket, err := repo.GetBucket(t.Context(), objectids.ProjectIDFromTestNumber(1), "reports")
 	if err != nil {
 		t.Fatalf("GetBucket: %v", err)
 	}

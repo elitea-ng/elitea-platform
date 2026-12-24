@@ -44,7 +44,7 @@ func TestCurrentAuthorsServicePreservesRowsAndNormalizesEmptyResult(t *testing.T
 		t.Fatal(err)
 	}
 
-	authors, err := service.ListCurrentProjectAuthors(context.Background(), 7)
+	authors, err := service.ListCurrentProjectAuthors(context.Background(), objectids.ProjectIDFromTestNumber(7))
 	if err != nil || len(authors) != 1 || authors[0].ID != 41 ||
 		authors[0].Email == nil || *authors[0].Email != email ||
 		authors[0].LastLogin == nil || !authors[0].LastLogin.Equal(lastLogin) ||
@@ -55,7 +55,7 @@ func TestCurrentAuthorsServicePreservesRowsAndNormalizesEmptyResult(t *testing.T
 	repository.list = func(context.Context, int32) ([]CurrentAuthor, error) {
 		return nil, nil
 	}
-	authors, err = service.ListCurrentProjectAuthors(context.Background(), 7)
+	authors, err = service.ListCurrentProjectAuthors(context.Background(), objectids.ProjectIDFromTestNumber(7))
 	if err != nil || authors == nil || len(authors) != 0 {
 		t.Fatalf("empty authors=%#v error=%v", authors, err)
 	}
@@ -87,7 +87,7 @@ func TestCurrentAuthorsServiceValidatesBeforeRepositoryAndPreservesCancellation(
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, gotErr := service.ListCurrentProjectAuthors(ctx, 7); !errors.Is(gotErr, context.Canceled) {
+	if _, gotErr := service.ListCurrentProjectAuthors(ctx, objectids.ProjectIDFromTestNumber(7)); !errors.Is(gotErr, context.Canceled) {
 		t.Fatalf("cancelled error=%v", gotErr)
 	}
 	if repository.calls != 0 {

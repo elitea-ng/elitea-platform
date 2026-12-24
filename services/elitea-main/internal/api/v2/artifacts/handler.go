@@ -241,7 +241,7 @@ func (h *Handler) classifyStorageError(ctx context.Context, op string, err error
 func parseProjectID(r *http.Request) (objectids.ProjectID, bool) {
 	id, err := objectids.ParseProjectID(chi.URLParam(r, "projectID"))
 	if err != nil || !id.Valid() {
-		return 0, false
+		return objectids.ProjectIDFromTestNumber(0), false
 	}
 	return id, true
 }

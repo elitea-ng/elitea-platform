@@ -224,7 +224,7 @@ func TestSDKArtifactPathHonoursTheStoredBucketAccessList(t *testing.T) {
 	}
 	// An EMPTY list is "no access" — the row exists and grants nothing, which
 	// is a different decision from having no row at all.
-	if err := permissions.ReplaceUserBucketPermissions(t.Context(), 1, 7,
+	if err := permissions.ReplaceUserBucketPermissions(t.Context(), objectids.ProjectIDFromTestNumber(1), 7,
 		map[string][]string{"reports": {}}); err != nil {
 		t.Fatalf("store the exception: %v", err)
 	}

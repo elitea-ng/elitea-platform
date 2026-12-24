@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -78,7 +79,7 @@ func TestAddParticipantTellsTheNewUsersOnly(t *testing.T) {
 	}
 	got := notifier.chat[0]
 	want := notifications.ChatUserAdded{
-		ProjectID: 7, RecipientUserID: 3, ActorUserID: 1, ConversationUUID: "conv-uuid", ConversationName: "Release plan",
+		ProjectID: objectids.ProjectIDFromTestNumber(7), RecipientUserID: 3, ActorUserID: 1, ConversationUUID: "conv-uuid", ConversationName: "Release plan",
 	}
 	if got != want {
 		t.Fatalf("row = %+v, want %+v", got, want)
@@ -147,7 +148,7 @@ func TestCreateTellsTheOtherUsersItWasCreatedWith(t *testing.T) {
 		t.Fatalf("status = %d: %s", w.Code, w.Body.String())
 	}
 	want := []notifications.ChatUserAdded{{
-		ProjectID: 7, RecipientUserID: 4, ActorUserID: 1, ConversationUUID: "new-uuid", ConversationName: "Kick-off",
+		ProjectID: objectids.ProjectIDFromTestNumber(7), RecipientUserID: 4, ActorUserID: 1, ConversationUUID: "new-uuid", ConversationName: "Kick-off",
 	}}
 	if len(notifier.chat) != 1 || notifier.chat[0] != want[0] {
 		t.Fatalf("rows = %+v, want %+v", notifier.chat, want)

@@ -3,6 +3,7 @@ package artifacts_test
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -56,14 +57,14 @@ func TestListBuckets_Empty(t *testing.T) {
 func TestListBuckets_ReturnsAggregatesForProjectOnly(t *testing.T) {
 	repo := newFakeRepo()
 	bucket, err := repo.CreateBucket(t.Context(), repos.NewBucketInput{
-		ProjectID: 1, Name: "reports", DisplayName: "reports", BucketType: "local",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), Name: "reports", DisplayName: "reports", BucketType: "local",
 	})
 	if err != nil {
 		t.Fatalf("seed CreateBucket: %v", err)
 	}
 	repo.setAggregate(bucket.ID, 10485760, 42)
 	if _, err := repo.CreateBucket(t.Context(), repos.NewBucketInput{
-		ProjectID: 2, Name: "other-project", DisplayName: "other-project", BucketType: "local",
+		ProjectID: objectids.ProjectIDFromTestNumber(2), Name: "other-project", DisplayName: "other-project", BucketType: "local",
 	}); err != nil {
 		t.Fatalf("seed CreateBucket: %v", err)
 	}
@@ -198,7 +199,7 @@ func TestCreateBucket_DuplicateReturnsAlreadyExists(t *testing.T) {
 func TestCreateBucket_RetentionAboveLimitRejected(t *testing.T) {
 	repo := newFakeRepo()
 	maxDays := int32(30)
-	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: 1, RetentionMaxDays: &maxDays})
+	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: objectids.ProjectIDFromTestNumber(1), RetentionMaxDays: &maxDays})
 	h := artifacts.NewHandler(repo, newFakeStore())
 	r := newTestRouter(h)
 
@@ -246,7 +247,7 @@ func TestGetBucket_NotFound(t *testing.T) {
 func TestUpdateBucket_PinTagsAndRetentionTogether(t *testing.T) {
 	repo := newFakeRepo()
 	if _, err := repo.CreateBucket(t.Context(), repos.NewBucketInput{
-		ProjectID: 1, Name: "reports", DisplayName: "reports", BucketType: "local",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), Name: "reports", DisplayName: "reports", BucketType: "local",
 	}); err != nil {
 		t.Fatalf("seed CreateBucket: %v", err)
 	}
@@ -284,7 +285,7 @@ func TestUpdateBucket_PinTagsAndRetentionTogether(t *testing.T) {
 func TestUpdateBucket_NullRetentionClearsExpiry(t *testing.T) {
 	repo := newFakeRepo()
 	created, err := repo.CreateBucket(t.Context(), repos.NewBucketInput{
-		ProjectID: 1, Name: "reports", DisplayName: "reports", BucketType: "local",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), Name: "reports", DisplayName: "reports", BucketType: "local",
 	})
 	if err != nil {
 		t.Fatalf("seed CreateBucket: %v", err)
@@ -318,12 +319,12 @@ func TestUpdateBucket_NullRetentionClearsExpiry(t *testing.T) {
 func TestUpdateBucket_RetentionAboveLimitRejected(t *testing.T) {
 	repo := newFakeRepo()
 	if _, err := repo.CreateBucket(t.Context(), repos.NewBucketInput{
-		ProjectID: 1, Name: "reports", DisplayName: "reports", BucketType: "local",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), Name: "reports", DisplayName: "reports", BucketType: "local",
 	}); err != nil {
 		t.Fatalf("seed CreateBucket: %v", err)
 	}
 	maxDays := int32(30)
-	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: 1, RetentionMaxDays: &maxDays})
+	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: objectids.ProjectIDFromTestNumber(1), RetentionMaxDays: &maxDays})
 
 	h := artifacts.NewHandler(repo, newFakeStore())
 	r := newTestRouter(h)
@@ -364,7 +365,7 @@ func TestUpdateBucket_NotFound(t *testing.T) {
 func TestDeleteBucket_DeletesObjectsAndSoftDeletesRow(t *testing.T) {
 	repo := newFakeRepo()
 	if _, err := repo.CreateBucket(t.Context(), repos.NewBucketInput{
-		ProjectID: 1, Name: "reports", DisplayName: "reports", BucketType: "local",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), Name: "reports", DisplayName: "reports", BucketType: "local",
 	}); err != nil {
 		t.Fatalf("seed CreateBucket: %v", err)
 	}
@@ -391,7 +392,7 @@ func TestDeleteBucket_DeletesObjectsAndSoftDeletesRow(t *testing.T) {
 		t.Errorf("expected only the other bucket's object to remain, got %d objects", store.objectCount())
 	}
 
-	if _, err := repo.GetBucket(t.Context(), 1, "reports"); err == nil {
+	if _, err := repo.GetBucket(t.Context(), objectids.ProjectIDFromTestNumber(1), "reports"); err == nil {
 		t.Error("expected bucket to be soft-deleted (GetBucket should no longer find it)")
 	}
 }
@@ -424,7 +425,7 @@ func TestCreateBucket_AppliesProjectRetentionDefaultWhenOmitted(t *testing.T) {
 	defaultDays := int32(30)
 	maxDays := int32(90)
 	repo.setPolicy(repos.ProjectStoragePolicy{
-		ProjectID: 1, RetentionDefaultDays: &defaultDays, RetentionMaxDays: &maxDays,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), RetentionDefaultDays: &defaultDays, RetentionMaxDays: &maxDays,
 	})
 	h := artifacts.NewHandler(repo, newFakeStore())
 	r := newTestRouter(h)
@@ -458,7 +459,7 @@ func TestCreateBucket_ClampsRetentionDefaultToPolicyCeiling(t *testing.T) {
 	defaultDays := int32(365)
 	maxDays := int32(90)
 	repo.setPolicy(repos.ProjectStoragePolicy{
-		ProjectID: 1, RetentionDefaultDays: &defaultDays, RetentionMaxDays: &maxDays,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), RetentionDefaultDays: &defaultDays, RetentionMaxDays: &maxDays,
 	})
 	h := artifacts.NewHandler(repo, newFakeStore())
 	r := newTestRouter(h)
@@ -510,7 +511,7 @@ func TestCreateBucket_NoPolicyLeavesRetentionUnset(t *testing.T) {
 func seedBucketWithObjects(t *testing.T, repo *fakeRepo, store *fakeStore, name string, keys ...string) repos.BucketRow {
 	t.Helper()
 	row, err := repo.CreateBucket(t.Context(), repos.NewBucketInput{
-		ProjectID: 1, Name: name, DisplayName: name, BucketType: "local",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), Name: name, DisplayName: name, BucketType: "local",
 	})
 	if err != nil {
 		t.Fatalf("seed CreateBucket: %v", err)
@@ -563,7 +564,7 @@ func TestDeleteBucket_PartialDeleteFailureCleansMetadataOfDestroyedObjects(t *te
 
 	// The bucket stays active, so an operator can retry. Its reported size
 	// must count the surviving object only.
-	if _, err := repo.GetBucket(t.Context(), 1, "reports"); err != nil {
+	if _, err := repo.GetBucket(t.Context(), objectids.ProjectIDFromTestNumber(1), "reports"); err != nil {
 		t.Fatalf("expected the bucket to stay active after a partial failure, got %v", err)
 	}
 	size, err := repo.SumBucketBytes(t.Context(), row.ID)

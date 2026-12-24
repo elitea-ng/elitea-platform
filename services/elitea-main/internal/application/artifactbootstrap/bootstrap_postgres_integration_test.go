@@ -164,7 +164,7 @@ func TestArtifactBootstrapCreatesReportsAndTasksIdempotently(t *testing.T) {
 		t.Fatalf("second BootstrapProjectBuckets (must be a no-op, not an error): %v", err)
 	}
 
-	rows, err := repo.ListBuckets(t.Context(), 9001)
+	rows, err := repo.ListBuckets(t.Context(), objectids.ProjectIDFromTestNumber(9001))
 	if err != nil {
 		t.Fatalf("ListBuckets: %v", err)
 	}
@@ -212,7 +212,7 @@ func TestArtifactTeardownRemovesBothBucketsAndLeavesNoObjects(t *testing.T) {
 	if err := b.BootstrapProjectBuckets(t.Context(), projectID); err != nil {
 		t.Fatalf("BootstrapProjectBuckets: %v", err)
 	}
-	reportsBucket, err := repo.GetBucket(t.Context(), 9002, "reports")
+	reportsBucket, err := repo.GetBucket(t.Context(), objectids.ProjectIDFromTestNumber(9002), "reports")
 	if err != nil {
 		t.Fatalf("GetBucket(reports): %v", err)
 	}
@@ -232,7 +232,7 @@ func TestArtifactTeardownRemovesBothBucketsAndLeavesNoObjects(t *testing.T) {
 	}
 
 	for _, name := range []string{"reports", "tasks"} {
-		if _, err := repo.GetBucket(t.Context(), 9002, name); !errors.Is(err, storage.ErrNotFound) {
+		if _, err := repo.GetBucket(t.Context(), objectids.ProjectIDFromTestNumber(9002), name); !errors.Is(err, storage.ErrNotFound) {
 			t.Errorf("GetBucket(%q) after teardown: err = %v, want ErrNotFound (soft-deleted)", name, err)
 		}
 	}
@@ -282,7 +282,7 @@ func TestArtifactTeardownPreservesMetadataConsistencyOnPartialDeleteFailure(t *t
 	if err := b.BootstrapProjectBuckets(t.Context(), projectID); err != nil {
 		t.Fatalf("BootstrapProjectBuckets: %v", err)
 	}
-	reportsBucket, err := repo.GetBucket(t.Context(), 9005, "reports")
+	reportsBucket, err := repo.GetBucket(t.Context(), objectids.ProjectIDFromTestNumber(9005), "reports")
 	if err != nil {
 		t.Fatalf("GetBucket(reports): %v", err)
 	}
@@ -316,7 +316,7 @@ func TestArtifactTeardownPreservesMetadataConsistencyOnPartialDeleteFailure(t *t
 	// The bucket must remain active (not soft-deleted) since teardown did
 	// not fully complete — a caller can retry once the transient failure
 	// clears.
-	if _, err := repo.GetBucket(t.Context(), 9005, "reports"); err != nil {
+	if _, err := repo.GetBucket(t.Context(), objectids.ProjectIDFromTestNumber(9005), "reports"); err != nil {
 		t.Fatalf("GetBucket(reports) after partial failure: expected the bucket to remain active, got %v", err)
 	}
 }
@@ -332,7 +332,7 @@ func TestArtifactTeardownPurgesObjectsAcrossMultiplePages(t *testing.T) {
 	if err := b.BootstrapProjectBuckets(t.Context(), projectID); err != nil {
 		t.Fatalf("BootstrapProjectBuckets: %v", err)
 	}
-	reportsBucket, err := repo.GetBucket(t.Context(), 9006, "reports")
+	reportsBucket, err := repo.GetBucket(t.Context(), objectids.ProjectIDFromTestNumber(9006), "reports")
 	if err != nil {
 		t.Fatalf("GetBucket(reports): %v", err)
 	}
@@ -569,7 +569,7 @@ func TestArtifactTeardownRemovesUserBucketsToo(t *testing.T) {
 		t.Fatalf("TeardownProjectBuckets: %v", err)
 	}
 
-	live, err := repo.ListBuckets(t.Context(), 9010)
+	live, err := repo.ListBuckets(t.Context(), objectids.ProjectIDFromTestNumber(9010))
 	if err != nil {
 		t.Fatalf("ListBuckets: %v", err)
 	}
@@ -579,7 +579,7 @@ func TestArtifactTeardownRemovesUserBucketsToo(t *testing.T) {
 	if store.objectCount() != 1 {
 		t.Errorf("objects left in the store = %d, want only the bystander's 1", store.objectCount())
 	}
-	bystander, err := repo.ListBuckets(t.Context(), 9011)
+	bystander, err := repo.ListBuckets(t.Context(), objectids.ProjectIDFromTestNumber(9011))
 	if err != nil || len(bystander) != 1 {
 		t.Fatalf("bystander buckets = %v (err %v), want its 1 bucket untouched", bystander, err)
 	}
@@ -608,7 +608,7 @@ func TestArtifactTeardownPurgesTheHiddenWorkspaceBucket(t *testing.T) {
 		t.Fatalf("UpsertObject: %v", err)
 	}
 
-	listed, err := repo.ListBucketsForTeardown(t.Context(), 9020)
+	listed, err := repo.ListBucketsForTeardown(t.Context(), objectids.ProjectIDFromTestNumber(9020))
 	if err != nil {
 		t.Fatalf("ListBucketsForTeardown: %v", err)
 	}
@@ -622,7 +622,7 @@ func TestArtifactTeardownPurgesTheHiddenWorkspaceBucket(t *testing.T) {
 	if store.objectCount() != 0 {
 		t.Errorf("objects left in the store = %d, want 0", store.objectCount())
 	}
-	left, err := repo.ListBucketsForTeardown(t.Context(), 9020)
+	left, err := repo.ListBucketsForTeardown(t.Context(), objectids.ProjectIDFromTestNumber(9020))
 	if err != nil || len(left) != 0 {
 		t.Errorf("live buckets after teardown = %d (err %v), want 0", len(left), err)
 	}

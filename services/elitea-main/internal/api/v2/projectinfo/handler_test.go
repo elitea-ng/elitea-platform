@@ -357,7 +357,7 @@ func TestCurrentProjectInfoRepositoryRejectsInvalidDependenciesAndRequest(t *tes
 	var repository *handler.CurrentProjectInfoRepository
 	if _, err := repository.GetCurrentProjectInfo(
 		context.Background(),
-		1,
+		objectids.ProjectIDFromTestNumber(1),
 	); !errors.Is(err, handler.ErrInvalidCurrentProjectInfoRequest) {
 		t.Fatalf(
 			"nil repository error=%v want=%v",

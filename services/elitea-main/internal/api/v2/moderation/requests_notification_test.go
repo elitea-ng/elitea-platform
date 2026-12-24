@@ -23,6 +23,7 @@ package moderation
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
@@ -49,7 +50,7 @@ func TestDecisionNotificationBindsUUIDAndIsSeen(t *testing.T) {
 	tx := &recordingTx{}
 	row := requestRow{
 		UserID:    9,
-		ProjectID: 7,
+		ProjectID: objectids.ProjectIDFromTestNumber(7),
 		IssueType: "toolkit",
 		EntityID:  "jira",
 		Status:    "approved",

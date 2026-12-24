@@ -13,6 +13,7 @@ package supportassistant
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -101,7 +102,7 @@ func TestTheAgentParticipantIsMatchedOnIdentity(t *testing.T) {
 	}}
 	handler.chat = store
 
-	id, settings, found, err := handler.findAgentParticipant(context.Background(), "7", "1", 31, 7)
+	id, settings, found, err := handler.findAgentParticipant(context.Background(), "7", "1", objectids.ApplicationIDFromTestNumber(31), objectids.ProjectIDFromTestNumber(7))
 	if err != nil || !found {
 		t.Fatalf("found = %v, err = %v", found, err)
 	}
@@ -117,14 +118,14 @@ func TestTheAgentParticipantIsMatchedOnIdentity(t *testing.T) {
 	store.participants = []conversations.Participant{
 		{ID: 9, EntityName: applicationEntityName, EntityMeta: map[string]any{"id": float64(31)}},
 	}
-	if id, _, found, _ = handler.findAgentParticipant(context.Background(), "7", "1", 31, 7); !found || id != 9 {
+	if id, _, found, _ = handler.findAgentParticipant(context.Background(), "7", "1", objectids.ApplicationIDFromTestNumber(31), objectids.ProjectIDFromTestNumber(7)); !found || id != 9 {
 		t.Fatalf("a participant with no project id was not matched: id=%d found=%v", id, found)
 	}
 
 	// A read failure is a failure, not "no agent" — answering "not found" would
 	// attach a SECOND participant on every transient error.
 	store.listErr = errors.New("read failed")
-	if _, _, _, err := handler.findAgentParticipant(context.Background(), "7", "1", 31, 7); err == nil {
+	if _, _, _, err := handler.findAgentParticipant(context.Background(), "7", "1", objectids.ApplicationIDFromTestNumber(31), objectids.ProjectIDFromTestNumber(7)); err == nil {
 		t.Fatal("a failed participants read reported no agent instead of an error")
 	}
 }
@@ -139,7 +140,7 @@ func TestTheAuthorParticipantIsAttachedOnce(t *testing.T) {
 	handler.chat = store
 
 	for range 3 {
-		if err := handler.ensureUserParticipant(context.Background(), "7", "1", 7, 11); err != nil {
+		if err := handler.ensureUserParticipant(context.Background(), "7", "1", objectids.ProjectIDFromTestNumber(7), 11); err != nil {
 			t.Fatalf("attach: %v", err)
 		}
 	}
@@ -160,16 +161,16 @@ func TestTheAuthorParticipantIsAttachedOnce(t *testing.T) {
 // routes answer 503 before reaching here; this is the second line.
 func TestParticipantWritesRefuseWithoutAChatStore(t *testing.T) {
 	handler := NewHandler(nil)
-	if err := handler.ensureUserParticipant(context.Background(), "7", "1", 7, 11); !errors.Is(err, errChatStoreUnavailable) {
+	if err := handler.ensureUserParticipant(context.Background(), "7", "1", objectids.ProjectIDFromTestNumber(7), 11); !errors.Is(err, errChatStoreUnavailable) {
 		t.Fatalf("err = %v, want errChatStoreUnavailable", err)
 	}
 	_, err := handler.resolveAnsweringVersion(context.Background(),
-		platformconfig.SupportAssistant{ProjectID: 7, AgentID: 31})
+		platformconfig.SupportAssistant{ProjectID: objectids.ProjectIDFromTestNumber(7), AgentID: objectids.ApplicationIDFromTestNumber(31)})
 	if !errors.Is(err, errChatStoreUnavailable) {
 		t.Fatalf("err = %v, want errChatStoreUnavailable", err)
 	}
 	if _, err := handler.attachAgentParticipant(context.Background(),
-		platformconfig.SupportAssistant{ProjectID: 7, AgentID: 31}, "1",
+		platformconfig.SupportAssistant{ProjectID: objectids.ProjectIDFromTestNumber(7), AgentID: objectids.ApplicationIDFromTestNumber(31)}, "1",
 		agentVersion{ID: 41}); !errors.Is(err, errChatStoreUnavailable) {
 		t.Fatalf("err = %v, want errChatStoreUnavailable", err)
 	}
@@ -184,7 +185,7 @@ func TestAnAgentProjectThatIsNotTheSupportProjectIsRefused(t *testing.T) {
 	handler.chat = store
 
 	_, err := handler.resolveAnsweringVersion(context.Background(),
-		platformconfig.SupportAssistant{ProjectID: 7, AgentProjectID: 8, AgentID: 31})
+		platformconfig.SupportAssistant{ProjectID: objectids.ProjectIDFromTestNumber(7), AgentProjectID: objectids.ProjectIDFromTestNumber(8), AgentID: objectids.ApplicationIDFromTestNumber(31)})
 	if !errors.Is(err, errAgentProjectNotSupportProject) {
 		t.Fatalf("err = %v, want errAgentProjectNotSupportProject", err)
 	}
@@ -358,7 +359,7 @@ func resolvedRequest(method, path, body string, settings platformconfig.SupportA
 // distinct causes, which the route can only render as a 502 — "the support
 // agent is broken". Each case below is one the user can act on.
 func TestPredictRefusesABadRequestBeforeItReachesTheRun(t *testing.T) {
-	settings := platformconfig.SupportAssistant{ProjectID: 7, AgentID: 31}
+	settings := platformconfig.SupportAssistant{ProjectID: objectids.ProjectIDFromTestNumber(7), AgentID: objectids.ApplicationIDFromTestNumber(31)}
 	oversized := strings.Repeat("a", maxAgentUserInput+1)
 
 	for name, testCase := range map[string]struct {
@@ -392,7 +393,7 @@ func TestAnOversizedBodyIsReportedAsTooLarge(t *testing.T) {
 	body := `{"content":"` + strings.Repeat("b", int(maxPredictBody)+16) + `"}`
 	recorder := httptest.NewRecorder()
 	handler.Predict(recorder, resolvedRequest(http.MethodPost, "/predict/"+sampleUUID, body,
-		platformconfig.SupportAssistant{ProjectID: 7, AgentID: 31}))
+		platformconfig.SupportAssistant{ProjectID: objectids.ProjectIDFromTestNumber(7), AgentID: objectids.ApplicationIDFromTestNumber(31)}))
 	if recorder.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("status = %d, want 413 (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -401,7 +402,7 @@ func TestAnOversizedBodyIsReportedAsTooLarge(t *testing.T) {
 // PREDICT REFUSES WITHOUT THE DEPENDENCIES IT NEEDS, with 503 rather than a nil
 // dereference.
 func TestPredictRefusesWithoutItsDependencies(t *testing.T) {
-	settings := platformconfig.SupportAssistant{ProjectID: 7, AgentID: 31}
+	settings := platformconfig.SupportAssistant{ProjectID: objectids.ProjectIDFromTestNumber(7), AgentID: objectids.ApplicationIDFromTestNumber(31)}
 	recorder := httptest.NewRecorder()
 	NewHandler(nil).Predict(recorder,
 		resolvedRequest(http.MethodPost, "/predict/"+sampleUUID, `{}`, settings))
@@ -423,7 +424,7 @@ func TestPredictRefusesWithoutItsDependencies(t *testing.T) {
 // AN UNAUTHENTICATED CALLER IS 401 ON EVERY GATED HANDLER, and a caller whose
 // principal owns no user is the same answer.
 func TestGatedHandlersRefuseAnUnusableCaller(t *testing.T) {
-	settings := platformconfig.SupportAssistant{ProjectID: 7, AgentID: 31}
+	settings := platformconfig.SupportAssistant{ProjectID: objectids.ProjectIDFromTestNumber(7), AgentID: objectids.ApplicationIDFromTestNumber(31)}
 	for name, request := range map[string]*http.Request{
 		"no user": httptest.NewRequest(http.MethodGet, "/conversations/", nil),
 		"no owning user": withUser(httptest.NewRequest(http.MethodGet, "/conversations/", nil),
@@ -443,7 +444,7 @@ func TestGatedHandlersRefuseAnUnusableCaller(t *testing.T) {
 // CREATE REFUSES A BODY IT CANNOT READ AND A NAME IT CANNOT STORE, before it
 // writes anything.
 func TestCreateRefusesAnUnusableName(t *testing.T) {
-	settings := platformconfig.SupportAssistant{ProjectID: 7, AgentID: 31}
+	settings := platformconfig.SupportAssistant{ProjectID: objectids.ProjectIDFromTestNumber(7), AgentID: objectids.ApplicationIDFromTestNumber(31)}
 	for name, testCase := range map[string]struct {
 		body string
 		want int
@@ -485,7 +486,7 @@ func TestPaginationHintsAreClamped(t *testing.T) {
 // A PROJECT ID THAT IS NOT A PROJECT ID GIVES A SCHEMA THAT CANNOT EXIST, so
 // the statement fails closed instead of reading another tenant.
 func TestAnUnusableProjectIDGivesAnImpossibleSchema(t *testing.T) {
-	if got := tenantSchema(7); got != `"p_7"` {
+	if got := tenantSchema(objectids.ProjectIDFromTestNumber(7)); got != `"p_7"` {
 		t.Fatalf("tenantSchema(7) = %s", got)
 	}
 	if got := tenantSchema(-1); !strings.Contains(got, "invalid") {

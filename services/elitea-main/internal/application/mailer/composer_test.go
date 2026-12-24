@@ -3,6 +3,7 @@ package mailer
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"slices"
 	"strings"
@@ -317,7 +318,7 @@ const routeNoticeEventID = "3f1c2b4a-5d6e-4f70-8192-a3b4c5d6e7f8"
 func routeNotice() SignalNotice {
 	return SignalNotice{
 		EventID: routeNoticeEventID, Type: "derived.secret_exposure", Category: "derived",
-		Severity: "high", Confidence: "medium", ProjectID: 7, ProjectName: "Payments",
+		Severity: "high", Confidence: "medium", ProjectID: objectids.ProjectIDFromTestNumber(7), ProjectName: "Payments",
 		Time: time.Date(2026, 12, 9, 10, 15, 0, 0, time.UTC), ConsoleLink: true, InvolvesPerson: true,
 	}
 }
@@ -407,7 +408,7 @@ func TestSignalNoticeWithoutConsoleLinkOrProjectNameOrPerson(t *testing.T) {
 			t.Fatalf("the message does not name the project by id or ask to sign in:\n%s", part)
 		}
 	}
-	notice.ProjectID = 0
+	notice.ProjectID = objectids.ProjectIDFromTestNumber(0)
 	if _, _, text, err = composer.RenderSignalNotice(context.Background(), notice); err != nil || !strings.Contains(text, "Where: the platform") {
 		t.Fatalf("platform notice: %v\n%s", err, text)
 	}

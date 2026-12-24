@@ -12,6 +12,7 @@ package artifacts_test
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -50,7 +51,7 @@ func newACLFixture(t *testing.T) (*artifacts.Handler, *fakeRepo, *fakeStore) {
 	t.Helper()
 	repo := newFakeRepo()
 	if _, err := repo.CreateBucket(t.Context(), repos.NewBucketInput{
-		ProjectID: 1, Name: "reports", DisplayName: "reports", BucketType: "local",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), Name: "reports", DisplayName: "reports", BucketType: "local",
 	}); err != nil {
 		t.Fatalf("seed CreateBucket: %v", err)
 	}
@@ -92,7 +93,7 @@ func TestSetBucketPermissions_StoresAndListsTheException(t *testing.T) {
 		t.Fatalf("expected 200, got %d: %s", rr.Code, rr.Body.String())
 	}
 
-	permissions, found, err := repo.GetBucketPermission(t.Context(), 1, 7, "reports")
+	permissions, found, err := repo.GetBucketPermission(t.Context(), objectids.ProjectIDFromTestNumber(1), 7, "reports")
 	if err != nil {
 		t.Fatalf("GetBucketPermission: %v", err)
 	}
@@ -155,7 +156,7 @@ func TestSetBucketPermissions_ReplacesRatherThanMerges(t *testing.T) {
 		t.Fatalf("expected 200, got %d: %s", rr.Code, rr.Body.String())
 	}
 
-	_, found, err := repo.GetBucketPermission(t.Context(), 1, 7, "reports")
+	_, found, err := repo.GetBucketPermission(t.Context(), objectids.ProjectIDFromTestNumber(1), 7, "reports")
 	if err != nil {
 		t.Fatalf("GetBucketPermission: %v", err)
 	}
@@ -194,7 +195,7 @@ func TestDeleteBucketPermission_RemovesOneEntry(t *testing.T) {
 	if rr.Code != http.StatusNoContent {
 		t.Fatalf("expected 204, got %d: %s", rr.Code, rr.Body.String())
 	}
-	if _, found, _ := repo.GetBucketPermission(t.Context(), 1, 7, "reports"); found {
+	if _, found, _ := repo.GetBucketPermission(t.Context(), objectids.ProjectIDFromTestNumber(1), 7, "reports"); found {
 		t.Error("the exception is still stored")
 	}
 }
@@ -333,7 +334,7 @@ func TestObjectVerbs_ProjectAdminBypassesTheException(t *testing.T) {
 func TestObjectVerbs_AnExceptionIsScopedToItsBucket(t *testing.T) {
 	h, repo, _ := newACLFixture(t)
 	if _, err := repo.CreateBucket(t.Context(), repos.NewBucketInput{
-		ProjectID: 1, Name: "datasets", DisplayName: "datasets", BucketType: "local",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), Name: "datasets", DisplayName: "datasets", BucketType: "local",
 	}); err != nil {
 		t.Fatalf("seed CreateBucket: %v", err)
 	}
@@ -412,7 +413,7 @@ func TestListBuckets_HidesOnlyTheBlockedBucket(t *testing.T) {
 	h, repo, _ := newACLFixture(t)
 	for _, name := range []string{"datasets", "logs"} {
 		if _, err := repo.CreateBucket(t.Context(), repos.NewBucketInput{
-			ProjectID: 1, Name: name, DisplayName: name, BucketType: "local",
+			ProjectID: objectids.ProjectIDFromTestNumber(1), Name: name, DisplayName: name, BucketType: "local",
 		}); err != nil {
 			t.Fatalf("seed CreateBucket: %v", err)
 		}

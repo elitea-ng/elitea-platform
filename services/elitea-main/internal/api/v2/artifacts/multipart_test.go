@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -141,7 +142,7 @@ func TestArtifactMultipartTwoPartUploadCompletesWithMatchingDigest(t *testing.T)
 		t.Fatalf("resp = %+v, want key=%q size_bytes=%d", resp, grantID, len(full))
 	}
 
-	bucket, err := repo.GetBucket(t.Context(), 1, "reports")
+	bucket, err := repo.GetBucket(t.Context(), objectids.ProjectIDFromTestNumber(1), "reports")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,7 +236,7 @@ func TestArtifactMultipartPartCallWithAnotherProjectsGrantReturns403(t *testing.
 	store.multipart = true
 	r := newMultipartTestRouter(h)
 	if _, err := repo.CreateBucket(t.Context(), repos.NewBucketInput{
-		ProjectID: 2, Name: "reports", DisplayName: "reports", BucketType: "local",
+		ProjectID: objectids.ProjectIDFromTestNumber(2), Name: "reports", DisplayName: "reports", BucketType: "local",
 	}); err != nil {
 		t.Fatalf("seed project 2 bucket: %v", err)
 	}
@@ -259,7 +260,7 @@ func TestArtifactMultipartCompleteCallWithAnotherProjectsGrantReturns403(t *test
 	store.multipart = true
 	r := newMultipartTestRouter(h)
 	if _, err := repo.CreateBucket(t.Context(), repos.NewBucketInput{
-		ProjectID: 2, Name: "reports", DisplayName: "reports", BucketType: "local",
+		ProjectID: objectids.ProjectIDFromTestNumber(2), Name: "reports", DisplayName: "reports", BucketType: "local",
 	}); err != nil {
 		t.Fatalf("seed project 2 bucket: %v", err)
 	}
@@ -284,7 +285,7 @@ func TestArtifactMultipartAbortCallWithAnotherProjectsGrantReturns403(t *testing
 	store.multipart = true
 	r := newMultipartTestRouter(h)
 	if _, err := repo.CreateBucket(t.Context(), repos.NewBucketInput{
-		ProjectID: 2, Name: "reports", DisplayName: "reports", BucketType: "local",
+		ProjectID: objectids.ProjectIDFromTestNumber(2), Name: "reports", DisplayName: "reports", BucketType: "local",
 	}); err != nil {
 		t.Fatalf("seed project 2 bucket: %v", err)
 	}
@@ -479,7 +480,7 @@ func TestArtifactMultipartCompleteExceedingProjectQuotaReturns413AndRollsBack(t 
 	h, repo, store := newObjectTestHandler(t)
 	store.multipart = true
 	limit := int64(100)
-	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: 1, MaxTotalBytes: &limit})
+	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: objectids.ProjectIDFromTestNumber(1), MaxTotalBytes: &limit})
 	r := newMultipartTestRouter(h)
 
 	grantID, uploadID := startMultipartGrant(t, r, 1, "application/octet-stream", "")

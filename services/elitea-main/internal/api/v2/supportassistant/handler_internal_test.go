@@ -3,6 +3,7 @@ package supportassistant
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -142,12 +143,12 @@ func TestProjectExtractorRefusesWithoutResolvedSettings(t *testing.T) {
 		t.Fatal("extractor accepted a request with no resolved settings")
 	}
 	resolved := request.WithContext(withSettings(request.Context(),
-		platformconfig.SupportAssistant{ProjectID: 0}))
+		platformconfig.SupportAssistant{ProjectID: objectids.ProjectIDFromTestNumber(0)}))
 	if _, ok := projectIDFromContext(resolved); ok {
 		t.Fatal("extractor accepted a resolved project id of 0")
 	}
 	resolved = request.WithContext(withSettings(request.Context(),
-		platformconfig.SupportAssistant{ProjectID: 42}))
+		platformconfig.SupportAssistant{ProjectID: objectids.ProjectIDFromTestNumber(42)}))
 	got, ok := projectIDFromContext(resolved)
 	if !ok || got != "42" {
 		t.Fatalf("extractor = (%q, %v), want (\"42\", true)", got, ok)

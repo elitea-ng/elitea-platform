@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -221,7 +222,7 @@ func TestUploadObjectS3_RecordsObjectMetadata(t *testing.T) {
 		t.Fatalf("upload: status = %d; body=%s", rr.Code, rr.Body.String())
 	}
 
-	bucket, err := repo.GetBucket(t.Context(), 1, "reports")
+	bucket, err := repo.GetBucket(t.Context(), objectids.ProjectIDFromTestNumber(1), "reports")
 	if err != nil {
 		t.Fatalf("GetBucket: %v", err)
 	}
@@ -231,7 +232,7 @@ func TestUploadObjectS3_RecordsObjectMetadata(t *testing.T) {
 	if count, _ := repo.CountBucketObjects(t.Context(), bucket.ID); count != 1 {
 		t.Errorf("CountBucketObjects = %d, want 1", count)
 	}
-	if total, _ := repo.SumProjectBytes(t.Context(), 1); total != 42 {
+	if total, _ := repo.SumProjectBytes(t.Context(), objectids.ProjectIDFromTestNumber(1)); total != 42 {
 		t.Errorf("SumProjectBytes = %d, want 42", total)
 	}
 }
@@ -244,7 +245,7 @@ func TestUploadObjectS3_RecordsObjectMetadata(t *testing.T) {
 func TestUploadObjectS3_OverMaxObjectBytesReturns413(t *testing.T) {
 	h, repo, store := newObjectTestHandler(t)
 	small := int64(10)
-	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: 1, MaxObjectBytes: &small})
+	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: objectids.ProjectIDFromTestNumber(1), MaxObjectBytes: &small})
 
 	rr := serveS3(h, s3PutRequest("/artifacts/s3/reports/big.bin?project_id=1", "application/octet-stream", bytes.Repeat([]byte("A"), 1024)))
 	if rr.Code != http.StatusRequestEntityTooLarge {
@@ -267,7 +268,7 @@ func TestUploadObjectS3_OverMaxObjectBytesReturns413(t *testing.T) {
 func TestUploadObjectS3_ExceedingProjectQuotaRollsBack(t *testing.T) {
 	h, repo, store := newObjectTestHandler(t)
 	limit := int64(150)
-	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: 1, MaxTotalBytes: &limit})
+	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: objectids.ProjectIDFromTestNumber(1), MaxTotalBytes: &limit})
 
 	if rr := serveS3(h, s3PutRequest("/artifacts/s3/reports/first.bin?project_id=1", "application/octet-stream", bytes.Repeat([]byte("A"), 100))); rr.Code != http.StatusOK {
 		t.Fatalf("first upload: status = %d; body=%s", rr.Code, rr.Body.String())
@@ -284,7 +285,7 @@ func TestUploadObjectS3_ExceedingProjectQuotaRollsBack(t *testing.T) {
 	if store.objectCount() != 1 {
 		t.Errorf("objectCount = %d, want 1 — second.bin must be rolled back", store.objectCount())
 	}
-	if total, _ := repo.SumProjectBytes(t.Context(), 1); total != 100 {
+	if total, _ := repo.SumProjectBytes(t.Context(), objectids.ProjectIDFromTestNumber(1)); total != 100 {
 		t.Errorf("SumProjectBytes = %d, want 100 (only first.bin)", total)
 	}
 	if back := getS3Object(t, h, "/artifacts/s3/reports/first.bin?project_id=1"); back.Code != http.StatusOK {
@@ -423,7 +424,7 @@ func TestDeleteObjectS3_RemovesObjectAndMetadata(t *testing.T) {
 	if store.objectCount() != 0 {
 		t.Errorf("objectCount = %d, want 0", store.objectCount())
 	}
-	if total, _ := repo.SumProjectBytes(t.Context(), 1); total != 0 {
+	if total, _ := repo.SumProjectBytes(t.Context(), objectids.ProjectIDFromTestNumber(1)); total != 0 {
 		t.Errorf("SumProjectBytes = %d, want 0 — the metadata row must go too", total)
 	}
 }
@@ -462,7 +463,7 @@ func TestDeleteObjectS3_ScopesDeleteToQueryProject(t *testing.T) {
 	h, repo, store := newObjectTestHandler(t)
 	store.seedContent("1", "reports", "secret.txt", []byte("classified"), "text/plain")
 	if _, err := repo.CreateBucket(t.Context(), repos.NewBucketInput{
-		ProjectID: 2, Name: "reports", DisplayName: "reports", BucketType: "local",
+		ProjectID: objectids.ProjectIDFromTestNumber(2), Name: "reports", DisplayName: "reports", BucketType: "local",
 	}); err != nil {
 		t.Fatalf("seed CreateBucket: %v", err)
 	}
@@ -710,7 +711,7 @@ func (s timelessPutStore) Put(ctx context.Context, ref storage.ObjectRef, body i
 func TestUploadObjectS3_FallsBackToRowUpdatedAt(t *testing.T) {
 	repo := newFakeRepo()
 	if _, err := repo.CreateBucket(t.Context(), repos.NewBucketInput{
-		ProjectID: 1, Name: "reports", DisplayName: "reports", BucketType: "local",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), Name: "reports", DisplayName: "reports", BucketType: "local",
 	}); err != nil {
 		t.Fatalf("seed CreateBucket: %v", err)
 	}

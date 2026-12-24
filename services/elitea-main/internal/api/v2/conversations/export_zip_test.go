@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -56,7 +57,7 @@ func newZipFixture(t *testing.T, items ...map[string]any) *zipFixture {
 }
 
 func (f *zipFixture) put(key string, content []byte, recordedLength int64) {
-	bucketID, _ := f.store.RequireAttachmentBucket(context.Background(), 1, "chat-attachments", 30)
+	bucketID, _ := f.store.RequireAttachmentBucket(context.Background(), objectids.ProjectIDFromTestNumber(1), "chat-attachments", 30)
 	f.objects.objects[key] = content
 	_ = f.store.RecordAttachmentObject(context.Background(), bucketID, key, recordedLength, "text/plain", nil)
 }

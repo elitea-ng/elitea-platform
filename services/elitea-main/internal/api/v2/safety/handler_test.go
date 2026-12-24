@@ -3,6 +3,7 @@ package safety
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -219,7 +220,7 @@ type approvingService struct {
 func (a *approvingService) Resume(_ context.Context, _ safetyapp.Actor, request safetyapp.ResumeRequest) (safetyapp.Suspension, error) {
 	by, at := int64(42), time.Unix(20, 0)
 	return safetyapp.Suspension{
-		ID: request.ID, Target: safetyapp.Target{Scope: safetyapp.ScopeAgent, ProjectID: 7, ApplicationID: 31},
+		ID: request.ID, Target: safetyapp.Target{Scope: safetyapp.ScopeAgent, ProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(31)},
 		Source: safetyapp.SourceBreaker, ResumeRequires: safetyapp.ResumeTwoPerson, CreatedAt: time.Unix(0, 0),
 		Detail: map[string]any{"rule": "error_rate", "observed": 55.0, "threshold": 50.0, "unit": "percent",
 			"tier": "critical", "window_runs": 20.0, "failed_runs": 11.0},

@@ -6,6 +6,7 @@ package conversations_test
 import (
 	"bytes"
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -61,7 +62,7 @@ func newDownloadFixture(t *testing.T) *downloadFixture {
 	handler := conversations.NewHandler(repo).WithObjectStore(objects).WithAttachmentStore(attachments)
 
 	put := func(name, mediaType string, content []byte) {
-		bucketID, _ := attachments.RequireAttachmentBucket(context.Background(), 1, "chat-attachments", 30)
+		bucketID, _ := attachments.RequireAttachmentBucket(context.Background(), objectids.ProjectIDFromTestNumber(1), "chat-attachments", 30)
 		key := downloadConversation + "/" + name
 		objects.objects[key] = content
 		_ = attachments.RecordAttachmentObject(context.Background(), bucketID, key, int64(len(content)), mediaType, nil)

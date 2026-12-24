@@ -57,7 +57,7 @@ func do(handler http.Handler, method, target, body string) *httptest.ResponseRec
 var revision = strings.Repeat("ab", 32)
 
 func TestGetAnswersTheStatusAndNeverNullHistory(t *testing.T) {
-	repo := &repoStub{status: Status{SkillID: 4, Name: "Triage", Foreign: true, Revision: revision, State: "untrusted", History: []Record{}}}
+	repo := &repoStub{status: Status{SkillID: objectids.SkillIDFromTestNumber(4), Name: "Triage", Foreign: true, Revision: revision, State: "untrusted", History: []Record{}}}
 	response := do(router(repo), http.MethodGet, "/skill_trust/prompt_lib/5/4", "")
 	if response.Code != http.StatusOK || len(repo.getFor) != 1 || repo.getFor[0] != 4 {
 		t.Fatalf("status=%d getFor=%v", response.Code, repo.getFor)
@@ -82,7 +82,7 @@ func TestTrustNeedsTheDigestOfTheTextAndNothingElse(t *testing.T) {
 			t.Errorf("%s: status = %d trusted=%v, want a 400 and nothing trusted", name, response.Code, repo.trusted)
 		}
 	}
-	repo := &repoStub{status: Status{SkillID: 4, Name: "Triage", State: "trusted"}, changed: true}
+	repo := &repoStub{status: Status{SkillID: objectids.SkillIDFromTestNumber(4), Name: "Triage", State: "trusted"}, changed: true}
 	if response := do(router(repo), http.MethodPost, "/skill_trust/prompt_lib/5/4", `{"revision": "`+revision+`"}`); response.Code != http.StatusOK || len(repo.trusted) != 1 || repo.trusted[0] != revision {
 		t.Fatalf("trust: status=%d trusted=%v", response.Code, repo.trusted)
 	}
@@ -111,7 +111,7 @@ func asAPIError(err error, target **apierr.APIError) bool {
 }
 
 func TestRevokeAnswersTheStatusAfterTheRevoke(t *testing.T) {
-	repo := &repoStub{status: Status{SkillID: 4, Name: "Triage", State: "untrusted"}, revoked: 1}
+	repo := &repoStub{status: Status{SkillID: objectids.SkillIDFromTestNumber(4), Name: "Triage", State: "untrusted"}, revoked: 1}
 	response := do(router(repo), http.MethodDelete, "/skill_trust/prompt_lib/5/4", "")
 	if response.Code != http.StatusOK || len(repo.revokeFor) != 1 || repo.revokeFor[0] != 4 {
 		t.Fatalf("status=%d revokeFor=%v", response.Code, repo.revokeFor)

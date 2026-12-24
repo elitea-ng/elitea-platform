@@ -9,6 +9,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -19,8 +20,8 @@ import (
 
 func passingRow() skillVersionRow {
 	return skillVersionRow{
-		VersionID:        11,
-		SkillID:          3,
+		VersionID:        objectids.SkillVersionIDFromTestNumber(11),
+		SkillID:          objectids.SkillIDFromTestNumber(3),
 		SkillName:        "pr-reviewer",
 		SkillDescription: "Helps reviewers analyze pull request diffs and generates a concise risk summary.",
 		Instructions:     "Review the pull request diff, summarise the risky changes, and propose concrete follow-up actions for the reviewer before merging.",

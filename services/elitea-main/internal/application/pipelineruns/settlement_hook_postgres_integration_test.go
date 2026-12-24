@@ -29,6 +29,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"io"
 	"net/http"
@@ -219,8 +220,8 @@ func TestPipelineRunSucceededReachesAWebhookReceiverSignedAndLogged(t *testing.T
 	if err := pipelineRunsRepo.RecordRunStart(ctx, pipelineruns.Run{
 		ExecutionID:      executionID,
 		ProjectID:        projectID,
-		ApplicationID:    42,
-		VersionID:        3,
+		ApplicationID:    objectids.ApplicationIDFromTestNumber(42),
+		VersionID:        objectids.ApplicationVersionIDFromTestNumber(3),
 		ConversationUUID: "conv-pipeline-succeeded",
 		Origin:           "Webhook",
 	}); err != nil {
@@ -300,7 +301,7 @@ func TestPipelineRunFailedCarriesTheErrorSummaryToTheReceiver(t *testing.T) {
 
 	const executionID = "exec-pipeline-failed"
 	if err := pipelineRunsRepo.RecordRunStart(ctx, pipelineruns.Run{
-		ExecutionID: executionID, ProjectID: projectID, ApplicationID: 1, VersionID: 1, ConversationUUID: "conv-pipeline-failed", Origin: "Schedule",
+		ExecutionID: executionID, ProjectID: projectID, ApplicationID: objectids.ApplicationIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(1), ConversationUUID: "conv-pipeline-failed", Origin: "Schedule",
 	}); err != nil {
 		t.Fatalf("RecordRunStart: %v", err)
 	}
@@ -370,7 +371,7 @@ func TestPipelineRunOutcomeIsNotEmittedTwiceForAReplayedSettlement(t *testing.T)
 	}
 	const executionID = "exec-pipeline-replay"
 	if err := pipelineRunsRepo.RecordRunStart(ctx, pipelineruns.Run{
-		ExecutionID: executionID, ProjectID: projectID, ApplicationID: 1, VersionID: 1, ConversationUUID: "conv-replay", Origin: "Webhook",
+		ExecutionID: executionID, ProjectID: projectID, ApplicationID: objectids.ApplicationIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(1), ConversationUUID: "conv-replay", Origin: "Webhook",
 	}); err != nil {
 		t.Fatalf("RecordRunStart: %v", err)
 	}

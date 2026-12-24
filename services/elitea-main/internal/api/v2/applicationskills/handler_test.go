@@ -56,7 +56,7 @@ func TestCurrentApplicationSkillsRoutePreservesExactCurrentContract(t *testing.T
 			{
 				Name:           "deploy",
 				Description:    "Deploy safely",
-				SkillID:        17,
+				SkillID:        objectids.SkillIDFromTestNumber(17),
 				VersionID:      new(objectids.SkillVersionIDFromInt64(int64(versionID))),
 				VersionName:    "release",
 				VersionMissing: false,
@@ -73,7 +73,7 @@ func TestCurrentApplicationSkillsRoutePreservesExactCurrentContract(t *testing.T
 			{
 				Name:           "review",
 				Description:    "Review changes",
-				SkillID:        18,
+				SkillID:        objectids.SkillIDFromTestNumber(18),
 				VersionID:      new(objectids.SkillVersionIDFromInt64(int64(missingVersionID))),
 				VersionName:    "unknown",
 				VersionMissing: true,
@@ -524,8 +524,8 @@ func TestCurrentApplicationSkillsRepositoryRejectsInvalidDependenciesAndRequest(
 	var repository *handler.CurrentApplicationSkillsRepository
 	if _, err := repository.ListCurrentApplicationSkills(
 		context.Background(),
-		1,
-		1,
+		objectids.ProjectIDFromTestNumber(1),
+		objectids.ApplicationVersionIDFromTestNumber(1),
 	); !errors.Is(err, handler.ErrInvalidCurrentApplicationSkillsRequest) {
 		t.Fatalf(
 			"nil repository error=%v want=%v",
@@ -629,7 +629,7 @@ func TestCurrentApplicationSkillsRouteAnswersThePublishedSkillsListContract(
 			{
 				Name:           "deploy",
 				Description:    "Deploy safely",
-				SkillID:        17,
+				SkillID:        objectids.SkillIDFromTestNumber(17),
 				VersionID:      new(objectids.SkillVersionIDFromInt64(int64(versionID))),
 				VersionName:    "release",
 				VersionMissing: false,

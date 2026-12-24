@@ -228,7 +228,7 @@ func TestCreateProjectPassesTheAuthenticatedOwnerAndHardcodedRole(t *testing.T) 
 			_ context.Context, request projectprovisioning.Request,
 		) (projectprovisioning.Result, error) {
 			captured = request
-			return projectprovisioning.Result{ProjectID: 42}, nil
+			return projectprovisioning.Result{ProjectID: objectids.ProjectIDFromTestNumber(42)}, nil
 		}),
 	)
 
@@ -289,7 +289,7 @@ func TestCreateProjectAppliesTheReferenceQuotaDefaults(t *testing.T) {
 			_ context.Context, request projectprovisioning.Request,
 		) (projectprovisioning.Result, error) {
 			captured = request
-			return projectprovisioning.Result{ProjectID: 1}, nil
+			return projectprovisioning.Result{ProjectID: objectids.ProjectIDFromTestNumber(1)}, nil
 		}),
 	)
 
@@ -345,7 +345,7 @@ func TestCreateProjectAppliesTheReservedNameRule(t *testing.T) {
 		grantingResolver(auth.PermissionModeAdministration, handler.CreateProjectPermission),
 		provisionerFunc(t, func(_ context.Context, request projectprovisioning.Request) (projectprovisioning.Result, error) {
 			provisioned = append(provisioned, request.Name)
-			return projectprovisioning.Result{ProjectID: 9}, nil
+			return projectprovisioning.Result{ProjectID: objectids.ProjectIDFromTestNumber(9)}, nil
 		}),
 	)
 	post := func(name string) *httptest.ResponseRecorder {
@@ -507,7 +507,7 @@ func TestDeleteProjectAnswersNotFoundToTheLoserOfTwoDeletes(t *testing.T) {
 func TestDeleteProjectListsTheVectorStepItCouldNotFinish(t *testing.T) {
 	failed := false
 	result := projectprovisioning.Result{
-		ProjectID: 42,
+		ProjectID: objectids.ProjectIDFromTestNumber(42),
 		Pending:   []string{projectprovisioning.StepVectorData},
 		RollbackSteps: []projectprovisioning.StepStatus{
 			{Step: projectprovisioning.StepVectorData, Initialized: true, OK: &failed, Msg: "step vector_data did not complete"},
@@ -544,7 +544,7 @@ func TestDeleteProjectListsTheVectorStepItCouldNotFinish(t *testing.T) {
 func TestDeleteProjectListsEveryPendingStepWithoutLeakingErrors(t *testing.T) {
 	failed := false
 	result := projectprovisioning.Result{
-		ProjectID: 42,
+		ProjectID: objectids.ProjectIDFromTestNumber(42),
 		Pending: []string{
 			projectprovisioning.StepArtifactBuckets, projectprovisioning.StepProjectSchema,
 			projectprovisioning.StepVectorData,
@@ -590,7 +590,7 @@ func TestDeleteProjectListsEveryPendingStepWithoutLeakingErrors(t *testing.T) {
 // pending list: still 202. A delete with nothing pending is 200.
 func TestDeleteProjectAnswers202ForPendingWithoutAnErrorAnd200WhenDone(t *testing.T) {
 	pending := deleteWith(t, projectprovisioning.Result{
-		ProjectID: 42, Pending: []string{projectprovisioning.StepArtifactBuckets},
+		ProjectID: objectids.ProjectIDFromTestNumber(42), Pending: []string{projectprovisioning.StepArtifactBuckets},
 	}, nil)
 	if pending.Code != http.StatusAccepted {
 		t.Fatalf("pending without an error: status = %d, want 202; body=%s", pending.Code, pending.Body.String())
@@ -599,7 +599,7 @@ func TestDeleteProjectAnswers202ForPendingWithoutAnErrorAnd200WhenDone(t *testin
 		t.Fatalf("the 202 does not list the pending step: %s", pending.Body.String())
 	}
 
-	done := deleteWith(t, projectprovisioning.Result{ProjectID: 42}, nil)
+	done := deleteWith(t, projectprovisioning.Result{ProjectID: objectids.ProjectIDFromTestNumber(42)}, nil)
 	if done.Code != http.StatusOK {
 		t.Fatalf("nothing pending: status = %d, want 200; body=%s", done.Code, done.Body.String())
 	}

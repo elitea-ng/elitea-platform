@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -34,7 +35,7 @@ func newObjectTestHandler(t *testing.T) (*artifacts.Handler, *fakeRepo, *fakeSto
 	t.Helper()
 	repo := newFakeRepo()
 	if _, err := repo.CreateBucket(t.Context(), repos.NewBucketInput{
-		ProjectID: 1, Name: "reports", DisplayName: "reports", BucketType: "local",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), Name: "reports", DisplayName: "reports", BucketType: "local",
 	}); err != nil {
 		t.Fatalf("seed CreateBucket: %v", err)
 	}
@@ -718,7 +719,7 @@ func postUpload(t *testing.T, h *artifacts.Handler, query string, content []byte
 func TestUploadObject_OverQuotaOverwriteKeepsOriginal(t *testing.T) {
 	h, repo, store := newObjectTestHandler(t)
 	limit := int64(10)
-	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: 1, MaxTotalBytes: &limit})
+	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: objectids.ProjectIDFromTestNumber(1), MaxTotalBytes: &limit})
 
 	if rr := postUpload(t, h, "", []byte("origin")); rr.Code != http.StatusCreated {
 		t.Fatalf("seed upload = %d %s", rr.Code, rr.Body.String())
@@ -736,7 +737,7 @@ func TestUploadObject_OverQuotaOverwriteKeepsOriginal(t *testing.T) {
 	if string(got) != "origin" || info.Size != 6 {
 		t.Fatalf("original bytes = %q (size %d), want origin", got, info.Size)
 	}
-	if total, _ := repo.SumProjectBytes(t.Context(), 1); total != 6 {
+	if total, _ := repo.SumProjectBytes(t.Context(), objectids.ProjectIDFromTestNumber(1)); total != 6 {
 		t.Fatalf("metadata row total = %d, want the original 6", total)
 	}
 }
@@ -745,12 +746,12 @@ func TestUploadObject_OverQuotaOverwriteKeepsOriginal(t *testing.T) {
 func TestUploadObject_OverwriteWithinQuotaSucceeds(t *testing.T) {
 	h, repo, _ := newObjectTestHandler(t)
 	limit := int64(10)
-	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: 1, MaxTotalBytes: &limit})
+	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: objectids.ProjectIDFromTestNumber(1), MaxTotalBytes: &limit})
 	postUpload(t, h, "", []byte("origin"))
 	if rr := postUpload(t, h, "?overwrite=true", []byte("0123456789")); rr.Code != http.StatusCreated {
 		t.Fatalf("fitting overwrite = %d %s", rr.Code, rr.Body.String())
 	}
-	if total, _ := repo.SumProjectBytes(t.Context(), 1); total != 10 {
+	if total, _ := repo.SumProjectBytes(t.Context(), objectids.ProjectIDFromTestNumber(1)); total != 10 {
 		t.Fatalf("total = %d, want 10", total)
 	}
 }

@@ -5,6 +5,7 @@ package mailer
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"strings"
 	"testing"
@@ -22,7 +23,7 @@ const (
 func floorSignal() SecuritySignal {
 	return SecuritySignal{
 		ID: 4711, EventID: "0b0c2d4e-6f70-4182-93a4-b5c6d7e8f901", Type: "platform.control_disabled",
-		Severity: "high", Time: time.Date(2026, 12, 7, 9, 30, 0, 0, time.UTC), ProjectID: 0,
+		Severity: "high", Time: time.Date(2026, 12, 7, 9, 30, 0, 0, time.UTC), ProjectID: objectids.ProjectIDFromTestNumber(0),
 	}
 }
 

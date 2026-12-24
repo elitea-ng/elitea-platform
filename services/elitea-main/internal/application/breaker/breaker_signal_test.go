@@ -5,6 +5,7 @@ package breaker_test
 // sentence, the tool's quoted name in it) in any field.
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"strings"
 	"testing"
@@ -18,7 +19,7 @@ import (
 
 func TestBreakerTripSignalCarriesTheAgentAndNoFreeText(t *testing.T) {
 	trip := breaker.Trip{
-		Key: breaker.AgentKey{ProjectID: 12, ApplicationID: 345}, Tier: agentlifecycle.TierLow,
+		Key: breaker.AgentKey{ProjectID: objectids.ProjectIDFromTestNumber(12), ApplicationID: objectids.ApplicationIDFromTestNumber(345)}, Tier: agentlifecycle.TierLow,
 		Rule: breaker.RuleToolFailureStreak, ResumeRequires: safety.ResumeAnyAdmin,
 		Unit: breaker.UnitConsecutiveFailures, Observed: 7, Threshold: 5,
 		ToolName: "search_docs", ExecutionID: "exec-9",

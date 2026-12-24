@@ -38,7 +38,7 @@ func (claimResolver) ResolveRuntimeClaim(_ context.Context, claim artifacts.Runt
 	if claim.ClaimID != "claim-1" || string(claim.FenceToken) != strings.Repeat("a", 32) {
 		return artifacts.RuntimeClaimScope{}, artifacts.ErrRuntimeClaimRefused
 	}
-	return artifacts.RuntimeClaimScope{ProjectID: 1, ActorID: turnActor, ConversationID: ownConversation}, nil
+	return artifacts.RuntimeClaimScope{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorID: turnActor, ConversationID: ownConversation}, nil
 }
 
 func withClaim(req *http.Request, claimID string) *http.Request {
@@ -58,7 +58,7 @@ func systemBucketFixture(t *testing.T) http.Handler {
 		{"reports", "local"},
 	} {
 		if _, err := repo.CreateBucket(t.Context(), repos.NewBucketInput{
-			ProjectID: 1, Name: bucket.name, DisplayName: bucket.name, BucketType: bucket.kind,
+			ProjectID: objectids.ProjectIDFromTestNumber(1), Name: bucket.name, DisplayName: bucket.name, BucketType: bucket.kind,
 		}); err != nil {
 			t.Fatalf("seed bucket: %v", err)
 		}
@@ -155,7 +155,7 @@ func TestCreateBucketRefusesReservedNames(t *testing.T) {
 	t.Parallel()
 	repo := newFakeRepo()
 	policyBucket := "team-uploads"
-	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: 1, AttachmentBucket: &policyBucket})
+	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: objectids.ProjectIDFromTestNumber(1), AttachmentBucket: &policyBucket})
 	router := newTestRouter(artifacts.NewHandler(repo, newFakeStore()))
 	for _, name := range []string{storage.DefaultAttachmentBucket, "index-artifacts", policyBucket} {
 		rr := httptest.NewRecorder()
@@ -183,7 +183,7 @@ func systemVerbsFixture(t *testing.T) (http.Handler, *fakeStore) {
 	repo := newFakeRepo()
 	for _, name := range []string{storage.DefaultAttachmentBucket, "index-artifacts", "reports"} {
 		if _, err := repo.CreateBucket(t.Context(), repos.NewBucketInput{
-			ProjectID: 1, Name: name, DisplayName: name, BucketType: "system",
+			ProjectID: objectids.ProjectIDFromTestNumber(1), Name: name, DisplayName: name, BucketType: "system",
 		}); err != nil {
 			t.Fatalf("seed bucket: %v", err)
 		}
@@ -379,7 +379,7 @@ func TestFreshProjectAutoProvisionsSystemAttachmentBucketUnderValidClaim(t *test
 		t.Fatalf("fresh project claimed upload = %d, want 201", code)
 	}
 
-	row, err := repo.GetBucket(t.Context(), 1, storage.DefaultAttachmentBucket)
+	row, err := repo.GetBucket(t.Context(), objectids.ProjectIDFromTestNumber(1), storage.DefaultAttachmentBucket)
 	if err != nil {
 		t.Fatalf("GetBucket after auto-provision: %v", err)
 	}
@@ -398,7 +398,7 @@ func TestCustomPolicyAttachmentBucketAutoProvisionsAndRejectsDefault(t *testing.
 	t.Parallel()
 	repo := newFakeRepo()
 	policyBucket := "team-uploads"
-	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: 1, AttachmentBucket: &policyBucket})
+	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: objectids.ProjectIDFromTestNumber(1), AttachmentBucket: &policyBucket})
 	h := artifacts.NewHandler(repo, newFakeStore()).WithRuntimeClaims(claimResolver{})
 	router := newObjectTestRouter(h)
 
@@ -406,14 +406,14 @@ func TestCustomPolicyAttachmentBucketAutoProvisionsAndRejectsDefault(t *testing.
 	if code := claimedUpload(t, router, "1", storage.DefaultAttachmentBucket, key, turnActor, "claim-1"); code != http.StatusNotFound {
 		t.Fatalf("non-policy default bucket upload = %d, want 404", code)
 	}
-	if buckets, err := repo.ListBuckets(t.Context(), 1); err != nil || len(buckets) != 0 {
+	if buckets, err := repo.ListBuckets(t.Context(), objectids.ProjectIDFromTestNumber(1)); err != nil || len(buckets) != 0 {
 		t.Fatalf("expected zero buckets after non-policy rejection, got %v (err=%v)", buckets, err)
 	}
 
 	if code := claimedUpload(t, router, "1", policyBucket, key, turnActor, "claim-1"); code != http.StatusCreated {
 		t.Fatalf("policy attachment bucket claimed upload = %d, want 201", code)
 	}
-	row, err := repo.GetBucket(t.Context(), 1, policyBucket)
+	row, err := repo.GetBucket(t.Context(), objectids.ProjectIDFromTestNumber(1), policyBucket)
 	if err != nil || row.BucketType != "system" {
 		t.Fatalf("expected policy system bucket, got row=%+v err=%v", row, err)
 	}

@@ -100,7 +100,7 @@ func TestCurrentChatConfigReaderPreservesDefaultsPrecedenceAndBigIntegers(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := reader.GetCurrentChatConfig(context.Background(), 7)
+	result, err := reader.GetCurrentChatConfig(context.Background(), objectids.ProjectIDFromTestNumber(7))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +137,7 @@ func TestCurrentChatConfigMaximumPython312ResponseIsBounded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := reader.GetCurrentChatConfig(context.Background(), 7)
+	result, err := reader.GetCurrentChatConfig(context.Background(), objectids.ProjectIDFromTestNumber(7))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +198,7 @@ func TestCurrentChatConfigReaderFailsOnPresentMalformedOrUnavailableVault(t *tes
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = reader.GetCurrentChatConfig(context.Background(), 7)
+			_, err = reader.GetCurrentChatConfig(context.Background(), objectids.ProjectIDFromTestNumber(7))
 			if !errors.Is(err, ErrCurrentChatConfigUnavailable) ||
 				containsError(err, "secret-canary") {
 				t.Fatalf("error=%v", err)
@@ -417,11 +417,11 @@ func TestCurrentPromptContextCompositionFailsClosed(t *testing.T) {
 		t.Fatal("nil database was accepted")
 	}
 	var chatReader *CurrentChatConfigVaultReader
-	if _, err := chatReader.GetCurrentChatConfig(context.Background(), 7); !errors.Is(err, ErrInvalidCurrentChatConfigRequest) {
+	if _, err := chatReader.GetCurrentChatConfig(context.Background(), objectids.ProjectIDFromTestNumber(7)); !errors.Is(err, ErrInvalidCurrentChatConfigRequest) {
 		t.Fatalf("nil chat reader error=%v", err)
 	}
 	var contextReader *CurrentProjectContextRepository
-	if _, err := contextReader.GetCurrentProjectContext(context.Background(), 7); !errors.Is(err, ErrInvalidCurrentProjectContextRequest) {
+	if _, err := contextReader.GetCurrentProjectContext(context.Background(), objectids.ProjectIDFromTestNumber(7)); !errors.Is(err, ErrInvalidCurrentProjectContextRequest) {
 		t.Fatalf("nil project-context reader error=%v", err)
 	}
 
@@ -609,7 +609,7 @@ func TestCurrentChatConfigReaderReadsAnAbsentVaultAsDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := reader.GetCurrentChatConfig(context.Background(), 7)
+	result, err := reader.GetCurrentChatConfig(context.Background(), objectids.ProjectIDFromTestNumber(7))
 	if err != nil {
 		t.Fatalf("an absent vault must read as the defaults: %v", err)
 	}
@@ -628,7 +628,7 @@ func TestCurrentChatConfigReaderStillFailsOnAnUnreadableVault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := reader.GetCurrentChatConfig(context.Background(), 7); !errors.Is(
+	if _, err := reader.GetCurrentChatConfig(context.Background(), objectids.ProjectIDFromTestNumber(7)); !errors.Is(
 		err, ErrCurrentChatConfigUnavailable,
 	) {
 		t.Fatalf("err=%v", err)

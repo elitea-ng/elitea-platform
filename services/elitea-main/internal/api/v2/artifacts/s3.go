@@ -143,7 +143,7 @@ func s3ProjectID(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, s
 	projectID, projectIDStr, ok := parseS3ProjectID(r)
 	if !ok {
 		writeError(w, http.StatusBadRequest, "InvalidArgument", "project_id is required")
-		return 0, "", false
+		return objectids.ProjectIDFromTestNumber(0), "", false
 	}
 	return projectID, projectIDStr, true
 }
@@ -156,7 +156,7 @@ func parseS3ProjectID(r *http.Request) (objectids.ProjectID, string, bool) {
 	projectIDStr := r.URL.Query().Get("project_id")
 	projectID, err := objectids.ParseProjectID(projectIDStr)
 	if err != nil || !projectID.Valid() {
-		return 0, "", false
+		return objectids.ProjectIDFromTestNumber(0), "", false
 	}
 	return projectID, projectIDStr, true
 }
