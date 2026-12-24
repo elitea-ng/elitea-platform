@@ -21,6 +21,9 @@ const NATIVE_PYTHON_ADAPTER: &str = "/opt/elitea-code/python_native.py";
 const NODE_NATIVE_POLICY: &str = "node-native-v1";
 const NATIVE_NODE_BIN: &str = "/usr/local/bin/node";
 const NATIVE_NODE_ADAPTER: &str = "/opt/elitea-code/node_native.mjs";
+const NATIVE_NODE_ADAPTER_DIR: &str = "/opt/elitea-code";
+const NATIVE_BUNDLE_DIR: &str = "/workspace/native-bundle";
+const RESULT_PATH: &str = "/workspace/.elitea-code-result";
 const WORKSPACE_WHEELS_DIR: &str = "/workspace/wheels";
 const WORKSPACE_TMP_DIR: &str = "/workspace/tmp";
 
@@ -32,21 +35,79 @@ fn is_native_node_policy(policy_revision: &str) -> bool {
     policy_revision == NODE_NATIVE_POLICY
 }
 
+/// Private descriptors the native Node.js adapter reads and writes the
+/// platform frames and the direct result on. Descriptor 0 is /dev/null and
+/// descriptor 1 is the log stream (stderr) for user code.
+const NODE_PROTOCOL_IN_FD: i32 = 3;
+const NODE_PROTOCOL_OUT_FD: i32 = 4;
+const NODE_LAUNCH_ARG: &str = "--node-launch";
+const EXECUTE_BIN: &str = "/usr/local/bin/elitea-code-execute";
+
+/// The command the runner (or the platform bridge) starts: this binary in its
+/// Node.js launch mode, which moves the protocol pipes to private descriptors
+/// and then replaces itself with Node.js (`node_runtime_command`).
 fn native_node_command() -> Command {
-    let mut command = Command::new(NATIVE_NODE_BIN);
+    let mut command = Command::new(EXECUTE_BIN);
     command
         .env_clear()
         .env("HOME", WORKSPACE_TMP_DIR)
         .env("TMPDIR", WORKSPACE_TMP_DIR)
         .env("NODE_NO_WARNINGS", "1")
-        .args([
-            "--no-addons",
-            "--disable-proto=throw",
-            NATIVE_NODE_ADAPTER,
-            REQUEST,
-            WORKSPACE_TMP_DIR,
-        ]);
+        .arg(NODE_LAUNCH_ARG);
     command
+}
+
+/// Node.js under its permission model: read access to the adapter files, the
+/// request and the prepared bundle, write access to the scratch directory and
+/// the result file only. Child processes, workers, native addons, WASI, FFI,
+/// the inspector and the network stay denied (the Deno profile denies the
+/// network too; egress is the pod's policy).
+fn node_runtime_command() -> Command {
+    let mut command = Command::new(NATIVE_NODE_BIN);
+    command.args([
+        "--permission".to_owned(),
+        "--no-addons".to_owned(),
+        "--disable-proto=throw".to_owned(),
+        format!("--allow-fs-read={NATIVE_NODE_ADAPTER_DIR}"),
+        format!("--allow-fs-read={REQUEST}"),
+        format!("--allow-fs-read={NATIVE_BUNDLE_DIR}"),
+        format!("--allow-fs-read={WORKSPACE_TMP_DIR}"),
+        format!("--allow-fs-write={WORKSPACE_TMP_DIR}"),
+        format!("--allow-fs-write={RESULT_PATH}"),
+        NATIVE_NODE_ADAPTER.to_owned(),
+        REQUEST.to_owned(),
+        WORKSPACE_TMP_DIR.to_owned(),
+    ]);
+    command
+}
+
+/// Runs in the launch mode: keeps the inherited stdin and stdout as
+/// descriptors 3 and 4, points descriptor 0 at /dev/null and descriptor 1 at
+/// stderr, then replaces the process with Node.js. Returns only on failure.
+fn node_launch() -> std::io::Error {
+    use std::os::{fd::AsRawFd as _, fd::IntoRawFd as _, unix::process::CommandExt as _};
+    let setup = || -> std::io::Result<()> {
+        let protocol_in = rustix::io::dup(rustix::stdio::stdin())?;
+        let protocol_out = rustix::io::dup(rustix::stdio::stdout())?;
+        if protocol_in.as_raw_fd() != NODE_PROTOCOL_IN_FD
+            || protocol_out.as_raw_fd() != NODE_PROTOCOL_OUT_FD
+        {
+            return Err(std::io::Error::other(
+                "Node.js launch found unexpected open descriptors",
+            ));
+        }
+        // Both stay open across the exec below.
+        let _ = protocol_in.into_raw_fd();
+        let _ = protocol_out.into_raw_fd();
+        let null = std::fs::File::open("/dev/null")?;
+        rustix::stdio::dup2_stdin(&null)?;
+        rustix::stdio::dup2_stdout(rustix::stdio::stderr())?;
+        Ok(())
+    };
+    if let Err(error) = setup() {
+        return error;
+    }
+    node_runtime_command().exec()
 }
 
 fn native_python_command(wheels_dir: Option<&std::path::Path>) -> Command {
@@ -414,6 +475,10 @@ fn prepare()
 }
 
 fn main() {
+    if std::env::args().skip(1).collect::<Vec<_>>() == [NODE_LAUNCH_ARG] {
+        eprintln!("Code runtime could not start: {}", node_launch());
+        std::process::exit(2);
+    }
     if let Some(command) = std::env::args().nth(1)
         && matches!(
             command.as_str(),
@@ -653,18 +718,40 @@ mod tests {
         assert!(!is_native_node_policy(""));
 
         let cmd = native_node_command();
-        assert_eq!(cmd.get_program(), NATIVE_NODE_BIN);
+        assert_eq!(cmd.get_program(), EXECUTE_BIN);
         let args: Vec<_> = cmd.get_args().map(|a| a.to_str().unwrap()).collect();
+        assert_eq!(args, [NODE_LAUNCH_ARG]);
+
+        let node = node_runtime_command();
+        assert_eq!(node.get_program(), NATIVE_NODE_BIN);
+        let args: Vec<_> = node.get_args().map(|a| a.to_str().unwrap()).collect();
         assert_eq!(
             args,
             [
+                "--permission",
                 "--no-addons",
                 "--disable-proto=throw",
+                "--allow-fs-read=/opt/elitea-code",
+                "--allow-fs-read=/workspace/.elitea-code.json",
+                "--allow-fs-read=/workspace/native-bundle",
+                "--allow-fs-read=/workspace/tmp",
+                "--allow-fs-write=/workspace/tmp",
+                "--allow-fs-write=/workspace/.elitea-code-result",
                 NATIVE_NODE_ADAPTER,
                 REQUEST,
                 WORKSPACE_TMP_DIR,
             ]
         );
+        for denied in [
+            "--allow-child-process",
+            "--allow-worker",
+            "--allow-addons",
+            "--allow-wasi",
+            "--allow-net",
+            "--allow-inspector",
+        ] {
+            assert!(!args.contains(&denied));
+        }
         let envs: std::collections::BTreeMap<_, _> = cmd
             .get_envs()
             .map(|(k, v)| {

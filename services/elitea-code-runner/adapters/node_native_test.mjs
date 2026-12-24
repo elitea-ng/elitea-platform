@@ -4,9 +4,10 @@ import fs from "node:fs";
 import moduleApi from "node:module";
 import os from "node:os";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { PassThrough } from "node:stream";
 import test from "node:test";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { createResolveHook, executeNode, retainedNodePipeExchange } from "./node_native.mjs";
 import { encodeFrame, LIMITS } from "./platform_client.mjs";
 
@@ -307,3 +308,106 @@ test("retainedNodePipeExchange frames request/reply and fails closed on sequence
   await assert.rejects(p4);
   await assert.rejects(() => trailExchange(reqFrame));
 });
+
+// Runs the adapter as the image launcher does: the permission model with the
+// same grants, descriptor 0 on /dev/null, descriptor 1 on the log file and the
+// result on descriptor 4.
+function runAdapter(source) {
+  const dir = fs.realpathSync(makeTempDir());
+  const scratch = path.join(dir, "tmp");
+  fs.mkdirSync(scratch);
+  const requestPath = path.join(dir, "request.json");
+  fs.writeFileSync(
+    requestPath,
+    JSON.stringify({
+      revision: 1,
+      language: "javascript",
+      policy_revision: "node-native-v1",
+      source: source.replaceAll("__SCRATCH__", scratch),
+      input: {},
+    }),
+  );
+  const adapterDir = path.dirname(fileURLToPath(import.meta.url));
+  const logPath = path.join(dir, "log");
+  const resultPath = path.join(dir, "result");
+  const log = fs.openSync(logPath, "w");
+  const result = fs.openSync(resultPath, "w");
+  const outcome = spawnSync(
+    process.execPath,
+    [
+      "--permission",
+      "--no-addons",
+      "--disable-proto=throw",
+      `--allow-fs-read=${adapterDir}`,
+      `--allow-fs-read=${requestPath}`,
+      `--allow-fs-read=${scratch}`,
+      `--allow-fs-write=${scratch}`,
+      path.join(adapterDir, "node_native.mjs"),
+      requestPath,
+      scratch,
+    ],
+    { stdio: ["ignore", log, log, "ignore", result], env: { NODE_NO_WARNINGS: "1" } },
+  );
+  fs.closeSync(log);
+  fs.closeSync(result);
+  const out = {
+    status: outcome.status,
+    log: fs.readFileSync(logPath, "utf8"),
+    result: fs.readFileSync(resultPath, "utf8"),
+    dir,
+  };
+  fs.rmSync(dir, { recursive: true, force: true });
+  return out;
+}
+
+test(
+  "adapter keeps writes to stdout and fd 1 out of the result",
+  { skip: !HAS_REGISTER_HOOKS && "Node runtime lacks module.registerHooks" },
+  () => {
+    const run = runAdapter(`
+      import fs from "node:fs";
+      import { Console } from "node:console";
+      export default () => {
+        process.stdout.write("via-process-stdout\\n");
+        fs.writeSync(1, "via-fd-1\\n");
+        new Console(process.stdout).log("via-console-object");
+        return { ok: true };
+      };`);
+    assert.equal(run.status, 0, run.log);
+    assert.deepEqual(JSON.parse(run.result), { revision: 1, result: { ok: true } });
+    for (const line of ["via-process-stdout", "via-fd-1", "via-console-object"]) {
+      assert.match(run.log, new RegExp(line));
+    }
+  },
+);
+
+test(
+  "adapter permission model allows scratch and built-ins and denies spawn, worker and outside reads",
+  { skip: !HAS_REGISTER_HOOKS && "Node runtime lacks module.registerHooks" },
+  () => {
+    const run = runAdapter(`
+      import fs from "node:fs";
+      import crypto from "node:crypto";
+      const attempt = async (fn) => { try { await fn(); return "allowed"; } catch (e) { return e.code ?? e.message; } };
+      export default async () => {
+        fs.writeFileSync("__SCRATCH__/note.txt", "ok");
+        return {
+          scratch: fs.readFileSync("__SCRATCH__/note.txt", "utf8"),
+          hash: crypto.createHash("sha256").update("a").digest("hex").length,
+          spawn: await attempt(async () => (await import("node:child_process")).spawnSync("ls")),
+          worker: await attempt(async () => new (await import("node:worker_threads")).Worker("1", { eval: true })),
+          readOutside: await attempt(() => fs.readFileSync("/etc/hosts")),
+          writeOutside: await attempt(() => fs.writeFileSync("/etc/elitea-denied", "x")),
+        };
+      };`);
+    assert.equal(run.status, 0, run.log);
+    assert.deepEqual(JSON.parse(run.result).result, {
+      scratch: "ok",
+      hash: 64,
+      spawn: "ERR_ACCESS_DENIED",
+      worker: "ERR_ACCESS_DENIED",
+      readOutside: "ERR_ACCESS_DENIED",
+      writeOutside: "ERR_ACCESS_DENIED",
+    });
+  },
+);

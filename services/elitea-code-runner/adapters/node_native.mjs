@@ -35,6 +35,11 @@ const STDOUT_CONSOLE_METHODS = [
   "groupCollapsed",
   "groupEnd",
 ];
+// The launcher (elitea-code-execute --node-launch) keeps the platform frames and
+// the direct result on these descriptors; descriptor 0 is /dev/null and
+// descriptor 1 is the log stream for everything the code itself prints.
+export const PROTOCOL_IN_FD = 3;
+export const PROTOCOL_OUT_FD = 4;
 const MAX_PIPE_BUFFER_BYTES = 8 + LIMITS.reply + LIMITS.chunk;
 
 const FORBIDDEN_SCHEME_RE = /^(?:http|https|data|blob|ftp|javascript|ws|wss|file):/i;
@@ -316,6 +321,15 @@ function writeNodePlatformResult(result, targetPath = RESULT_PATH) {
   }
 }
 
+export function writeAll(fd, bytes) {
+  let offset = 0;
+  while (offset < bytes.length) {
+    const n = fs.writeSync(fd, bytes, offset, bytes.length - offset);
+    if (n <= 0) throw new Error("Short write on the result channel");
+    offset += n;
+  }
+}
+
 export async function executeNode(
   source,
   input,
@@ -443,7 +457,10 @@ if (isEntrypoint) {
 
   const platform = capability.broker
     ? new SandboxClient(
-        retainedNodePipeExchange(process.stdin, process.stdout),
+        retainedNodePipeExchange(
+          fs.createReadStream(null, { fd: PROTOCOL_IN_FD, autoClose: false }),
+          fs.createWriteStream(null, { fd: PROTOCOL_OUT_FD, autoClose: false }),
+        ),
         capability.broker.max_calls,
       )
     : null;
@@ -457,11 +474,8 @@ if (isEntrypoint) {
   if (capability.broker) {
     writeNodePlatformResult(result);
   } else {
-    await new Promise((resolve, reject) => {
-      process.stdout.write(JSON.stringify({ revision: 1, result }) + "\n", (err) => {
-        if (err) reject(err);
-        else resolve();
-      });
-    });
+    writeAll(PROTOCOL_OUT_FD, encoder.encode(JSON.stringify({ revision: 1, result }) + "\n"));
   }
+  // The frame reader keeps the event loop alive; the result is already written.
+  process.exit(0);
 }
