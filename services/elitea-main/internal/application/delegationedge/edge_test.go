@@ -21,10 +21,10 @@ func (f fakeSettings) Get(context.Context) (platformconfig.DelegationSettings, e
 	return f.settings, nil
 }
 
-type fakeCallees map[int64]dg.Callee
+type fakeCallees map[objectids.ApplicationID]dg.Callee
 
 func (f fakeCallees) Snapshot(_ context.Context, _ objectids.ProjectID, applicationID objectids.ApplicationID, _ objectids.ApplicationVersionID) (dg.Callee, error) {
-	callee, ok := f[applicationID.Int64()]
+	callee, ok := f[applicationID]
 	if !ok {
 		return dg.Callee{}, dg.ErrCalleeNotFound
 	}
@@ -33,7 +33,7 @@ func (f fakeCallees) Snapshot(_ context.Context, _ objectids.ProjectID, applicat
 
 type fakeGrants []dg.Grant
 
-func (f fakeGrants) ConsumableFromCallers(context.Context, objectids.ProjectID, []int64) ([]dg.Grant, error) {
+func (f fakeGrants) ConsumableFromCallers(context.Context, objectids.ProjectID, []objectids.ApplicationID) ([]dg.Grant, error) {
 	return f, nil
 }
 
@@ -45,7 +45,13 @@ func everyTool(key string) dg.ToolkitGrant {
 	return dg.ToolkitGrant{Key: key, Tools: dg.Tools{Mode: dg.ToolsAllExcept}}
 }
 
-const callerID, calleeID = 11, 21
+// The toolkits of the callee, by GUID, and the two agents.
+const (
+	gitGUID  = "00000000-0000-0000-0000-000000000001"
+	jiraGUID = "00000000-0000-0000-0000-000000000002"
+)
+
+var callerID, calleeID = objectids.ApplicationIDFromTestNumber(11), objectids.ApplicationIDFromTestNumber(21)
 
 func itemOf(kind, name, toolkit string) delegationnotice.Item {
 	return delegationnotice.Item{Kind: kind, Name: name, Toolkit: toolkit}
@@ -54,17 +60,17 @@ func itemOf(kind, name, toolkit string) delegationnotice.Item {
 // The callee X holds Git (toolkit 1, every tool) and Jira (toolkit 2: read and
 // delete). Its frozen version also names a built-in the rule must leave alone.
 const calleeVersion = `{"name":"x","tools":[
-  {"id":1,"type":"github","toolkit_name":"Git","settings":{}},
-  {"id":2,"type":"jira","toolkit_name":"Jira","settings":{"selected_tools":["read","delete"]}},
+  {"id":"00000000-0000-0000-0000-000000000001","type":"github","toolkit_name":"Git","settings":{}},
+  {"id":"00000000-0000-0000-0000-000000000002","type":"jira","toolkit_name":"Jira","settings":{"selected_tools":["read","delete"]}},
   {"type":"artifact","toolkit_name":"Files","settings":{}},
-  {"type":"application","settings":{"application_id":5}}
+  {"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000005"}}
 ]}`
 
 func callees(callerSet dg.GrantSet) fakeCallees {
 	return fakeCallees{
 		callerID: {ApplicationID: callerID, Name: "Supervisor", Set: callerSet},
 		calleeID: {ApplicationID: calleeID, Name: "Reader", Set: dg.GrantSet{Toolkits: []dg.ToolkitGrant{
-			everyTool("toolkit:1"), onlyTools("toolkit:2", "delete", "read"),
+			everyTool("toolkit:" + gitGUID), onlyTools("toolkit:"+jiraGUID, "delete", "read"),
 		}}},
 	}
 }
@@ -77,15 +83,15 @@ func run(t *testing.T, settings platformconfig.DelegationSettings, callerSet dg.
 	}
 	var outcome Outcome
 	hook := evaluator.Hook(Edge{
-		ProjectID: 3, CallerApplicationID: callerID, CallerVersionID: 12,
-		CalleeApplicationID: calleeID, CalleeVersionID: 22, NoticeID: "key-1",
+		ProjectID: objectids.ProjectIDFromTestNumber(3), CallerApplicationID: callerID, CallerVersionID: objectids.ApplicationVersionIDFromTestNumber(12),
+		CalleeApplicationID: calleeID, CalleeVersionID: objectids.ApplicationVersionIDFromTestNumber(22), NoticeID: "key-1",
 	}, &outcome)
 	narrowed, err := hook(context.Background(), json.RawMessage(calleeVersion))
 	return narrowed, outcome, err
 }
 
 type frozenTool struct {
-	ID       int            `json:"id"`
+	ID       string         `json:"id"`
 	Type     string         `json:"type"`
 	Settings map[string]any `json:"settings"`
 }
@@ -126,9 +132,9 @@ func TestAnAgentIsNotDelegatedToItself(t *testing.T) {
 // An edge with an approved grant runs the callee with own ∩ (E(Y) ∪ G): what the
 // callee holds beyond that is cut out of its frozen tools and shown.
 func TestAGrantNarrowsTheChildToWhatItCoversAndShowsIt(t *testing.T) {
-	caller := dg.GrantSet{Toolkits: []dg.ToolkitGrant{onlyTools("toolkit:1", "clone")}}
+	caller := dg.GrantSet{Toolkits: []dg.ToolkitGrant{onlyTools("toolkit:"+gitGUID, "clone")}}
 	// The grant was approved when Jira held only `read`; `delete` came later.
-	grant := grantFor(dg.GrantSet{Toolkits: []dg.ToolkitGrant{everyTool("toolkit:1"), onlyTools("toolkit:2", "read")}}, dg.EdgeAgentTool)
+	grant := grantFor(dg.GrantSet{Toolkits: []dg.ToolkitGrant{everyTool("toolkit:" + gitGUID), onlyTools("toolkit:"+jiraGUID, "read")}}, dg.EdgeAgentTool)
 	narrowed, outcome, err := run(t, platformconfig.DelegationSettings{Stored: true, Mode: platformconfig.DelegationEnforce}, caller, fakeGrants{grant})
 	if err != nil {
 		t.Fatal(err)
@@ -157,7 +163,7 @@ func TestAGrantNarrowsTheChildToWhatItCoversAndShowsIt(t *testing.T) {
 }
 
 func TestAGrantThatCoversTheChildLeavesItAlone(t *testing.T) {
-	grant := grantFor(dg.GrantSet{Toolkits: []dg.ToolkitGrant{everyTool("toolkit:1"), onlyTools("toolkit:2", "delete", "read")}}, dg.EdgePipelineChild)
+	grant := grantFor(dg.GrantSet{Toolkits: []dg.ToolkitGrant{everyTool("toolkit:" + gitGUID), onlyTools("toolkit:"+jiraGUID, "delete", "read")}}, dg.EdgePipelineChild)
 	narrowed, outcome, err := run(t, platformconfig.DelegationSettings{}, dg.GrantSet{}, fakeGrants{grant})
 	if err != nil || outcome.Notice != nil || string(narrowed) != calleeVersion {
 		t.Fatalf("narrowed %s notice %+v err %v", narrowed, outcome.Notice, err)
@@ -167,7 +173,7 @@ func TestAGrantThatCoversTheChildLeavesItAlone(t *testing.T) {
 // No grant, and the callee holds Jira, which its caller lacks: enforce refuses,
 // naming the first thing missing; the refusal is the notice.
 func TestNoGrantRefusesAChildThatHoldsMoreThanItsCaller(t *testing.T) {
-	caller := dg.GrantSet{Toolkits: []dg.ToolkitGrant{everyTool("toolkit:1")}}
+	caller := dg.GrantSet{Toolkits: []dg.ToolkitGrant{everyTool("toolkit:" + gitGUID)}}
 	_, outcome, err := run(t, platformconfig.DelegationSettings{Stored: true, Mode: platformconfig.DelegationEnforce}, caller, nil)
 	var refused *RefusedError
 	if !errors.As(err, &refused) {
@@ -184,7 +190,7 @@ func TestNoGrantRefusesAChildThatHoldsMoreThanItsCaller(t *testing.T) {
 }
 
 func TestNoGrantInReportModeRunsTheChildAsFrozen(t *testing.T) {
-	caller := dg.GrantSet{Toolkits: []dg.ToolkitGrant{everyTool("toolkit:1")}}
+	caller := dg.GrantSet{Toolkits: []dg.ToolkitGrant{everyTool("toolkit:" + gitGUID)}}
 	narrowed, outcome, err := run(t, platformconfig.DelegationSettings{Stored: true, Mode: platformconfig.DelegationReport}, caller, nil)
 	if err != nil || outcome.Notice != nil || string(narrowed) != calleeVersion {
 		t.Fatalf("narrowed %s notice %+v err %v", narrowed, outcome.Notice, err)
@@ -194,7 +200,7 @@ func TestNoGrantInReportModeRunsTheChildAsFrozen(t *testing.T) {
 // No grant and the callee holds no more than its caller: it runs, cut to the
 // caller's selections, with nothing to show.
 func TestNoGrantRunsAChildWithinItsCallerCutToTheCallersSelections(t *testing.T) {
-	caller := dg.GrantSet{Toolkits: []dg.ToolkitGrant{onlyTools("toolkit:1", "clone"), everyTool("toolkit:2")}}
+	caller := dg.GrantSet{Toolkits: []dg.ToolkitGrant{onlyTools("toolkit:"+gitGUID, "clone"), everyTool("toolkit:" + jiraGUID)}}
 	narrowed, outcome, err := run(t, platformconfig.DelegationSettings{}, caller, nil)
 	if err != nil || outcome.Notice != nil {
 		t.Fatalf("notice %+v err %v", outcome.Notice, err)
@@ -212,14 +218,14 @@ func TestNoGrantRunsAChildWithinItsCallerCutToTheCallersSelections(t *testing.T)
 // A toolkit narrowed out is removed from the frozen tools; a toolkit the rule
 // has no row for (a built-in) stays.
 func TestANarrowedOutToolkitIsRemoved(t *testing.T) {
-	caller := dg.GrantSet{Toolkits: []dg.ToolkitGrant{everyTool("toolkit:1")}}
-	grant := grantFor(dg.GrantSet{Toolkits: []dg.ToolkitGrant{everyTool("toolkit:1")}}, dg.EdgeSubAgent)
+	caller := dg.GrantSet{Toolkits: []dg.ToolkitGrant{everyTool("toolkit:" + gitGUID)}}
+	grant := grantFor(dg.GrantSet{Toolkits: []dg.ToolkitGrant{everyTool("toolkit:" + gitGUID)}}, dg.EdgeSubAgent)
 	narrowed, outcome, err := run(t, platformconfig.DelegationSettings{}, caller, fakeGrants{grant})
 	if err != nil {
 		t.Fatal(err)
 	}
 	tools := toolsOf(t, narrowed)
-	if len(tools) != 3 || tools[0].ID != 1 || tools[1].Type != "artifact" || tools[2].Type != "application" {
+	if len(tools) != 3 || tools[0].ID != gitGUID || tools[1].Type != "artifact" || tools[2].Type != "application" {
 		t.Fatalf("tools = %+v", tools)
 	}
 	if outcome.Notice == nil || outcome.Notice.Missing[0] != itemOf("toolkit", "Jira", "") {
@@ -230,13 +236,13 @@ func TestANarrowedOutToolkitIsRemoved(t *testing.T) {
 // A frozen toolkit with no settings object is still cut: the notice says it was
 // narrowed, so it must not keep every tool.
 func TestANarrowedToolkitWithoutSettingsIsStillCut(t *testing.T) {
-	grant := grantFor(dg.GrantSet{Toolkits: []dg.ToolkitGrant{onlyTools("toolkit:2", "read")}}, dg.EdgeAgentTool)
+	grant := grantFor(dg.GrantSet{Toolkits: []dg.ToolkitGrant{onlyTools("toolkit:"+jiraGUID, "read")}}, dg.EdgeAgentTool)
 	evaluator, err := New(fakeSettings{}, callees(dg.GrantSet{}), fakeGrants{grant})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var outcome Outcome
-	version := json.RawMessage(`{"tools":[{"id":2,"type":"jira","toolkit_name":"Jira"}]}`)
+	version := json.RawMessage(`{"tools":[{"id":"00000000-0000-0000-0000-000000000002","type":"jira","toolkit_name":"Jira"}]}`)
 	narrowed, err := evaluator.Hook(Edge{CallerApplicationID: callerID, CalleeApplicationID: calleeID}, &outcome)(context.Background(), version)
 	if err != nil {
 		t.Fatal(err)
