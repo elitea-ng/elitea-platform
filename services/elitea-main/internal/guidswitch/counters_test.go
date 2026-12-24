@@ -11,6 +11,7 @@ import (
 const (
 	testGUID1 = "11111111-1111-4111-8111-111111111111"
 	testGUID2 = "22222222-2222-4222-8222-222222222222"
+	testUser1 = "33333333-3333-4333-8333-333333333333"
 )
 
 func TestCounterSubjectsAreReadInTheOldAndTheNewForm(t *testing.T) {
@@ -22,7 +23,7 @@ func TestCounterSubjectsAreReadInTheOldAndTheNewForm(t *testing.T) {
 		{"gateway.budget.counter.project.42.1767225600", false, "project"},
 		{"gateway.budget.counter.user.42:7.1767225600", false, "user"},
 		{"gateway.budget.counter.project." + testGUID1 + ".1767225600", true, "project"},
-		{"gateway.budget.counter.user." + testGUID1 + ":7.1767225600", true, "user"},
+		{"gateway.budget.counter.user." + testGUID1 + ":" + testUser1 + ".1767225600", true, "user"},
 	} {
 		got, err := parseCounterSubject(tc.subject)
 		require.NoError(t, err, tc.subject)
@@ -39,6 +40,7 @@ func TestCounterSubjectsAreReadInTheOldAndTheNewForm(t *testing.T) {
 		"gateway.budget.counter.project.42.1.extra",       // one part too many
 		"gateway.ratelimit.counter.project.42.1",          // another stream
 		"gateway.budget.counter.user." + testGUID1 + ".1", // a GUID without the member
+		"gateway.budget.counter.user." + testGUID1 + ":7.1", // the member is still a number: not a form of any release
 	} {
 		_, err := parseCounterSubject(bad)
 		require.Error(t, err, bad)
@@ -47,29 +49,38 @@ func TestCounterSubjectsAreReadInTheOldAndTheNewForm(t *testing.T) {
 
 func TestTheScopeIdOfACounterFollowsTheProject(t *testing.T) {
 	ids := map[int64]string{42: testGUID1}
-	got, ok := guidScopeID("project", "42", ids)
+	users := map[int64]string{7: testUser1}
+	got, ok := guidScopeID("project", "42", ids, users)
 	require.True(t, ok)
 	require.Equal(t, testGUID1, got)
-	got, ok = guidScopeID("user", "42:7", ids)
+	got, ok = guidScopeID("user", "42:7", ids, users)
 	require.True(t, ok)
-	require.Equal(t, testGUID1+":7", got, "the member number stays")
-	_, ok = guidScopeID("project", "43", ids)
+	require.Equal(t, testGUID1+":"+testUser1, got, "the member scope holds the GUID of the project and of the user")
+	_, ok = guidScopeID("project", "43", ids, users)
 	require.False(t, ok, "a project that does not exist has no counter after the switch")
+	_, ok = guidScopeID("user", "42:8", ids, users)
+	require.False(t, ok, "a user that does not exist has no counter after the switch")
+	require.Len(t, testGUID1+":"+testUser1, 73, "the ledger column must hold 73 characters")
 }
 
 func TestTheLedgerScopeIdOfAMemberIsRewritten(t *testing.T) {
 	resolve := func(kind string, project, number int64) (string, bool, error) {
-		if kind == KindProject && project == 42 && number == 42 {
+		switch {
+		case kind == KindProject && project == 42 && number == 42:
 			return testGUID1, true, nil
+		case kind == KindUser && project == 0 && number == 7:
+			return testUser1, true, nil
 		}
 		return "", false, nil
 	}
 	got, err := RewriteBudgetScopeID("42:7", resolve)
 	require.NoError(t, err)
-	require.Equal(t, testGUID1+":7", got)
+	require.Equal(t, testGUID1+":"+testUser1, got)
 	_, err = RewriteBudgetScopeID("43:7", resolve)
 	require.ErrorIs(t, err, ErrNoObject)
-	for _, same := range []string{"42", testGUID1, testGUID1 + ":7", "x:7", ""} {
+	_, err = RewriteBudgetScopeID("42:8", resolve)
+	require.ErrorIs(t, err, ErrNoObject, "a member that is gone has no budget")
+	for _, same := range []string{"42", testGUID1, testGUID1 + ":" + testUser1, "x:7", ""} {
 		got, err = RewriteBudgetScopeID(same, resolve)
 		require.NoError(t, err)
 		require.Equal(t, same, got, "only a number pair is a member scope")

@@ -65,7 +65,7 @@ func ClientsTable() vaultseal.Table {
 		Columns: []string{"encrypted_credentials"},
 		Fields:  []string{"id", "project_id", "actor_id", "client_id", "token_endpoint", "resource"},
 		AAD: func(_ string, f []any) ([]byte, error) {
-			return clientsAAD(f, vaultseal.IntegerID)
+			return clientsAAD(f, vaultseal.IntegerID, vaultseal.IntegerID)
 		},
 	}
 }
@@ -80,23 +80,23 @@ func ClientsTableAfterSwitch() vaultseal.Table {
 }
 
 // ClientsAADAfterSwitch is the additional data of a DCR client's credentials
-// after the switch to GUIDs: the layout of the table's own, with the project as
-// its GUID text.
+// after the switch to GUIDs: the layout of the table's own, with the project and
+// the person as their GUID text.
 func ClientsAADAfterSwitch(_ string, f []any) ([]byte, error) {
-	return clientsAAD(f, vaultseal.GUIDText)
+	return clientsAAD(f, vaultseal.GUIDText, vaultseal.GUIDText)
 }
 
-func clientsAAD(f []any, projectOf vaultseal.IDField) ([]byte, error) {
+func clientsAAD(f []any, projectOf, actorOf vaultseal.IDField) ([]byte, error) {
 	id, err1 := vaultseal.String(f, 0)
 	project, err2 := projectOf(f, 1)
-	actor, err3 := vaultseal.Int64(f, 2)
+	actor, err3 := actorOf(f, 2)
 	client, err4 := vaultseal.String(f, 3)
 	endpoint, err5 := vaultseal.String(f, 4)
 	resource, err6 := vaultseal.String(f, 5)
 	if err := errors.Join(err1, err2, err3, err4, err5, err6); err != nil {
 		return nil, err
 	}
-	return aadFor(id, project, Binding{ActorID: int32(actor), ClientID: client, TokenEndpoint: endpoint, Resource: resource}), nil
+	return aadFor(id, project, actor, Binding{ClientID: client, TokenEndpoint: endpoint, Resource: resource}), nil
 }
 
 func validBinding(binding Binding) bool {
@@ -114,29 +114,30 @@ func validBinding(binding Binding) bool {
 // aad binds ciphertext to the record and every credential ownership field.
 // JSON is authenticated data, not a signed wire canonicalization contract.
 func aad(reference string, binding Binding) []byte {
-	return aadFor(reference, binding.ProjectID, binding)
+	return aadFor(reference, binding.ProjectID, binding.ActorID, binding)
 }
 
-// aadFor lays the additional data out with the given value for the project: its
-// number now, its GUID after the switch to GUIDs (ADR-0068). The fields are
+// aadFor lays the additional data out with the given values for the project and
+// the person: their numbers now, their GUIDs after the switch to GUIDs
+// (ADR-0068). The fields are
 // those of Binding, in its order; a test pins that the two forms agree.
-func aadFor(reference string, project any, binding Binding) []byte {
+func aadFor(reference string, project, actor any, binding Binding) []byte {
 	data, _ := json.Marshal(struct {
 		Reference string
 		Binding   struct {
 			ProjectID     any
-			ActorID       int32
+			ActorID       any
 			ClientID      string
 			TokenEndpoint string
 			Resource      string
 		}
 	}{reference, struct {
 		ProjectID     any
-		ActorID       int32
+		ActorID       any
 		ClientID      string
 		TokenEndpoint string
 		Resource      string
-	}{project, binding.ActorID, binding.ClientID, binding.TokenEndpoint, binding.Resource}})
+	}{project, actor, binding.ClientID, binding.TokenEndpoint, binding.Resource}})
 	return data
 }
 

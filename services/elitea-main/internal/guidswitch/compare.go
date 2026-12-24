@@ -118,7 +118,7 @@ func Compare(converted, fresh Signature, rawList []byte) ([]string, error) {
 		return nil, err
 	}
 	moving := map[string]Entry{}
-	ownTables := map[string]bool{}
+	ownTables := map[string]string{} // table -> the column that held the GUID
 	providerTables := map[string]bool{}
 	for _, e := range entries {
 		if e.FromProvider() {
@@ -139,8 +139,8 @@ func Compare(converted, fresh Signature, rawList []byte) ([]string, error) {
 		if e.Path == "" && e.Type != "text" && !strings.HasPrefix(e.Type, "character varying") {
 			moving[table+"."+e.Column] = e
 		}
-		if e.Column == "id" && ownKindOf(e) != "" {
-			ownTables[table] = true
+		if kind := ownKindOf(e); e.Column == "id" && kind != "" {
+			ownTables[table] = guidColumnOf(kind)
 		}
 	}
 	var diffs []string
@@ -157,11 +157,11 @@ func Compare(converted, fresh Signature, rawList []byte) ([]string, error) {
 		switch kind {
 		case "column":
 			table, column, _ := cutLast(rest, ".")
-			return ownTables[table] && column == "uuid"
+			return ownTables[table] != "" && column == ownTables[table]
 		case "constraint", "index":
 			table, _, _ := cutLast(rest, ".")
 			value := fresh[key]
-			return ownTables[table] && strings.HasSuffix(value, " columns=uuid")
+			return ownTables[table] != "" && strings.HasSuffix(value, " columns="+ownTables[table])
 		}
 		return false
 	}

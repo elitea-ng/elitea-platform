@@ -80,22 +80,22 @@ var StatelessLabels = []string{governedmcp.ReferenceLabel, mcp.ResumeCursorKeyLa
 
 // Tables is every stored HKDF-derived table, from the store packages that
 // own them, as the converted (GUID) database holds them: a store whose
-// additional data names a project or a toolkit is read with that id as GUID
+// additional data names a project, a toolkit or a person is read with that id as GUID
 // text (decision 7 of ADR-0068). The upgrade itself seals the old forms again
 // (internal/guidswitchstores); this list serves the server after it.
 func Tables() []vaultseal.Table {
 	return []vaultseal.Table{
-		afterSwitch(mcpoauth.ClientsTable(), mcpoauth.ClientsAADAfterSwitch, "project_id"),
-		afterSwitch(mcpoauth.TokensTable(), mcpoauth.TokensAADAfterSwitch, "project_id", "toolkit_id"),
-		afterSwitch(provideroauth.GrantsTable(), provideroauth.GrantsAADAfterSwitch, "tenant_project_id"),
-		afterSwitch(provideroauth.ConsentStatesTable(), provideroauth.ConsentStatesAADAfterSwitch, "tenant_project_id"),
+		afterSwitch(mcpoauth.ClientsTable(), mcpoauth.ClientsAADAfterSwitch, "project_id", "actor_id"),
+		afterSwitch(mcpoauth.TokensTable(), mcpoauth.TokensAADAfterSwitch, "project_id", "actor_id", "toolkit_id"),
+		afterSwitch(provideroauth.GrantsTable(), provideroauth.GrantsAADAfterSwitch, "tenant_project_id", "subject_user_id"),
+		afterSwitch(provideroauth.ConsentStatesTable(), provideroauth.ConsentStatesAADAfterSwitch, "tenant_project_id", "user_id"),
 		microsoftapps.AppsTable(),
 		auditexport.SinkSecretsTable(),
-		afterSwitch(microsoftlogin.StatesTable(), microsoftlogin.StatesAADAfterSwitch, "tenant_project_id"),
-		afterSwitch(microsoftlogin.HandoffsTable(), microsoftlogin.HandoffsAADAfterSwitch, "tenant_project_id"),
+		afterSwitch(microsoftlogin.StatesTable(), microsoftlogin.StatesAADAfterSwitch, "tenant_project_id", "user_id"),
+		afterSwitch(microsoftlogin.HandoffsTable(), microsoftlogin.HandoffsAADAfterSwitch, "tenant_project_id", "user_id"),
 		afterSwitch(delegationstore.DelegationsTable(), delegationstore.DelegationsAADAfterSwitch, "tenant_project_id"),
-		delegationstore.SignInsTable(),
-		slots.Table(),
+		afterSwitch(delegationstore.SignInsTable(), delegationstore.SignInsAADAfterSwitch, "user_id"),
+		afterSwitch(slots.Table(), slots.TableAADAfterSwitch, "person_id"),
 	}
 }
 

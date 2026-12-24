@@ -75,7 +75,7 @@ func TokensTable() vaultseal.Table {
 		Columns: []string{"encrypted_token"},
 		Fields:  []string{"id", "project_id", "actor_id", "toolkit_id", "resource", "expires_at"},
 		AAD: func(_ string, f []any) ([]byte, error) {
-			return tokensAAD(f, vaultseal.IntegerID)
+			return tokensAAD(f, vaultseal.IntegerID, vaultseal.IntegerID)
 		},
 	}
 }
@@ -93,20 +93,20 @@ func TokensTableAfterSwitch() vaultseal.Table {
 // switch to GUIDs: the layout of the table's own, with the project and the
 // toolkit as GUID text.
 func TokensAADAfterSwitch(_ string, f []any) ([]byte, error) {
-	return tokensAAD(f, vaultseal.GUIDText)
+	return tokensAAD(f, vaultseal.GUIDText, vaultseal.GUIDText)
 }
 
-func tokensAAD(f []any, idOf vaultseal.IDField) ([]byte, error) {
+func tokensAAD(f []any, idOf, actorOf vaultseal.IDField) ([]byte, error) {
 	id, err1 := vaultseal.String(f, 0)
 	project, err2 := idOf(f, 1)
-	actor, err3 := vaultseal.Int64(f, 2)
+	actor, err3 := actorOf(f, 2)
 	toolkit, err4 := idOf(f, 3)
 	resource, err5 := vaultseal.String(f, 4)
 	expires, err6 := vaultseal.Time(f, 5)
 	if err := errors.Join(err1, err2, err3, err4, err5, err6); err != nil {
 		return nil, err
 	}
-	return tokenAADFor(id, project, toolkit, TokenBinding{ActorID: int32(actor), Resource: resource}, expires), nil
+	return tokenAADFor(id, project, actor, toolkit, TokenBinding{Resource: resource}, expires), nil
 }
 
 func validTokenBinding(b TokenBinding) bool {
@@ -118,17 +118,17 @@ func validTokenBinding(b TokenBinding) bool {
 }
 
 func tokenAAD(reference string, binding TokenBinding, expires time.Time) []byte {
-	return tokenAADFor(reference, binding.ProjectID, binding.ToolkitID, binding, expires)
+	return tokenAADFor(reference, binding.ProjectID, binding.ActorID, binding.ToolkitID, binding, expires)
 }
 
 // tokenAADFor lays the additional data out with the given values for the
 // project and the toolkit: their numbers now, their GUIDs after the switch to
 // GUIDs (ADR-0068). The fields are those of TokenBinding, in its order; a test
 // pins that the two forms agree.
-func tokenAADFor(reference string, project, toolkit any, binding TokenBinding, expires time.Time) []byte {
+func tokenAADFor(reference string, project, actor, toolkit any, binding TokenBinding, expires time.Time) []byte {
 	type bound struct {
 		ProjectID any
-		ActorID   int32
+		ActorID   any
 		ToolkitID any
 		Resource  string
 	}
@@ -137,7 +137,7 @@ func tokenAADFor(reference string, project, toolkit any, binding TokenBinding, e
 		Revision  int64
 		Binding   bound
 		Expires   int64
-	}{reference, 1, bound{project, binding.ActorID, toolkit, binding.Resource}, expires.UnixMicro()})
+	}{reference, 1, bound{project, actor, toolkit, binding.Resource}, expires.UnixMicro()})
 	return data
 }
 

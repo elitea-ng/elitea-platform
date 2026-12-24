@@ -187,15 +187,23 @@ SELECT (SELECT count(*) FROM information_schema.columns
 // keptNumberColumns are the columns of the list that keep their number
 // (on_deleted keep-number). A test compares this with the list.
 var keptNumberColumns = []string{
+	"shared centry.audit_events.user_id",
 	"shared elitea_lifecycle.application_releases.definition $..application_id",
+	"shared elitea_lifecycle.application_releases.definition $..author_id",
 	"shared elitea_lifecycle.application_releases.definition $..configuration_project_id",
 	"shared elitea_lifecycle.application_releases.definition $..model_project_id",
 	"shared elitea_lifecycle.application_releases.definition $..project_id",
 	"shared elitea_lifecycle.application_releases.definition $..toolkit_id",
 	"shared elitea_runtime.db_action_rule_audit.rule_json $.project_id",
 	"shared elitea_runtime.http_action_rule_audit.rule_json $.project_id",
+	"shared elitea_runtime.approval_ledger.actor_user_id",
+	"shared elitea_runtime.audit_deleted_accounts.user_id",
+	"shared elitea_runtime.audit_events_erasure_pending.user_id",
 	"shared elitea_runtime.legal_holds.agent_id",
 	"shared elitea_runtime.legal_holds.project_id",
+	"shared elitea_runtime.legal_holds.user_id",
+	"shared elitea_runtime.run_steps.actor",
+	"shared elitea_runtime.run_steps.actor_user_id",
 }
 
 // AuditEvidenceSteps returns the steps for Options.After.
@@ -224,9 +232,10 @@ func (auditEvidenceStep) Units(context.Context, *Env) ([]Unit, error) {
 		// too); the same statement is safe either way. The number columns are
 		// not touched: they protect the old rows, which carry numbers.
 		for _, statement := range []string{
-			`ALTER TABLE ` + legalHoldsTable + ` ADD COLUMN IF NOT EXISTS project_guid uuid, ADD COLUMN IF NOT EXISTS agent_guid uuid`,
+			`ALTER TABLE ` + legalHoldsTable + ` ADD COLUMN IF NOT EXISTS project_guid uuid, ADD COLUMN IF NOT EXISTS agent_guid uuid, ADD COLUMN IF NOT EXISTS user_guid uuid`,
 			`COMMENT ON COLUMN ` + legalHoldsTable + `.project_guid IS 'ADR-0068: the GUID of the project of the hold. project_id keeps the old number, as evidence, and is what holds old audit rows.'`,
 			`COMMENT ON COLUMN ` + legalHoldsTable + `.agent_guid IS 'ADR-0068: the GUID of the agent of the hold. agent_id keeps the old number, as evidence.'`,
+			`COMMENT ON COLUMN ` + legalHoldsTable + `.user_guid IS 'ADR-0068: the GUID of the person of a user hold. user_id keeps the old number, as evidence, and holds the old audit rows, which carry numbers.'`,
 		} {
 			if _, err := tx.Exec(ctx, statement); err != nil {
 				return nil, fmt.Errorf("legal holds: %w", err)
@@ -246,11 +255,18 @@ UPDATE `+legalHoldsTable+` h SET agent_guid = m.guid
 		if err != nil {
 			return nil, fmt.Errorf("legal holds, agents: %w", err)
 		}
+		users, err := tx.Exec(ctx, `
+UPDATE `+legalHoldsTable+` h SET user_guid = m.guid
+  FROM elitea_switch.guid_map m
+ WHERE h.user_guid IS NULL AND m.kind = $1 AND m.project_id = 0 AND m.old_id = h.user_id`, KindUser)
+		if err != nil {
+			return nil, fmt.Errorf("legal holds, users: %w", err)
+		}
 		var total, withoutProject int64
 		if err := tx.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE project_id IS NOT NULL AND project_guid IS NULL) FROM `+legalHoldsTable).Scan(&total, &withoutProject); err != nil {
 			return nil, err
 		}
-		return map[string]any{"holds": total, "project_guids": projects.RowsAffected(), "agent_guids": agents.RowsAffected(), "holds_of_deleted_projects": withoutProject}, nil
+		return map[string]any{"holds": total, "project_guids": projects.RowsAffected(), "agent_guids": agents.RowsAffected(), "user_guids": users.RowsAffected(), "holds_of_deleted_projects": withoutProject}, nil
 	}}}, nil
 }
 

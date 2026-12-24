@@ -10,7 +10,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/guidswitch"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identity/entra/delegationstore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpoauth"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/microsoftlogin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/provideroauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal"
 )
@@ -20,19 +19,20 @@ type store struct {
 	after func(column string, fields []any) ([]byte, error)
 }
 
-// stores are the stores whose additional data names a project or a toolkit.
-// The other stores of vaultrotation.Tables() name only ids that stay (users,
-// UUIDs, digests, names), so their secrets open after the switch as they are;
-// a test pins both lists against the list of columns.
+// stores are the stores of long-lived sealed secrets whose additional data names
+// a project, a toolkit or a person: the MCP OAuth clients and tokens and the
+// grants of the providers. The other stores of vaultrotation.Tables() either name
+// no id that moves (UUIDs, digests, names, Microsoft ids), so their secrets open
+// after the switch as they are, or live for minutes and are deleted by the switch
+// (guidswitch.ShortLivedTables: consent states, sign-in states and handoffs,
+// sign-in assertions, staged entries of admin plans). A test pins the lists
+// against the list of columns.
 func stores() []store {
 	return []store{
 		{mcpoauth.ClientsTable(), mcpoauth.ClientsAADAfterSwitch},
 		{mcpoauth.TokensTable(), mcpoauth.TokensAADAfterSwitch},
 		{provideroauth.GrantsTable(), provideroauth.GrantsAADAfterSwitch},
-		{provideroauth.ConsentStatesTable(), provideroauth.ConsentStatesAADAfterSwitch},
 		{delegationstore.DelegationsTable(), delegationstore.DelegationsAADAfterSwitch},
-		{microsoftlogin.StatesTable(), microsoftlogin.StatesAADAfterSwitch},
-		{microsoftlogin.HandoffsTable(), microsoftlogin.HandoffsAADAfterSwitch},
 	}
 }
 
