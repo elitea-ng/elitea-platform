@@ -520,6 +520,10 @@ SELECT (SELECT count(*) FROM information_schema.columns
                 ('elitea_runtime', 'security_signals', 'agent_guid'),
                 ('elitea_runtime', 'security_signals', 'actor_agent_guid'),
                 ('elitea_runtime', 'security_signal_heads', 'closed_to'))) = 4`).Scan(&found)
+	if err != nil || !found {
+		return found, err
+	}
+	err = db.QueryRow(ctx, `SELECT to_regclass('elitea_runtime.security_signal_agent_guids') IS NOT NULL`).Scan(&found)
 	return found, err
 }
 
@@ -577,6 +581,15 @@ SELECT h.partition, m.guid, $2, h.epoch, h.last_seq, h.last_hash
 ON CONFLICT (partition) DO NOTHING`, KindProject, sumOrNone(sum))
 	if err != nil {
 		return nil, fmt.Errorf("record the closing of the signal ledger: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+INSERT INTO elitea_runtime.security_signal_agent_guids (project_guid, agent_id, agent_guid)
+SELECT DISTINCT c.project_guid, m.old_id, m.guid
+  FROM elitea_runtime.security_signal_chain_closures c
+  JOIN elitea_switch.guid_map m ON m.kind = $1 AND m.project_id = c.partition::bigint
+ WHERE c.project_guid IS NOT NULL AND c.partition ~ '^[1-9][0-9]{0,18}$'
+ON CONFLICT DO NOTHING`, KindAgent); err != nil {
+		return nil, fmt.Errorf("record the agents of the old signal rows: %w", err)
 	}
 	closed, err := tx.Exec(ctx, `
 UPDATE elitea_runtime.security_signal_heads h

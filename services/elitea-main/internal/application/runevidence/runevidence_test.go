@@ -326,3 +326,14 @@ func TestCanonicalOfAnOldStepKeepsTheNumbers(t *testing.T) {
 		t.Fatal("the old and the new form encode alike")
 	}
 }
+
+// A row the reader found holding both forms of id, or naming another project than
+// its run, is a break even though its hash matches its own content.
+func TestVerifierReportsAReaderConflict(t *testing.T) {
+	records := chained(t, sample(KindModelCall), sample(KindToolCall))
+	records[1].Conflict = "the step holds the ids of both forms"
+	b := VerifyChain(records, 2, records[1].Hash)
+	if b == nil || b.Seq != 2 || b.Reason != records[1].Conflict {
+		t.Fatalf("conflict: %+v", b)
+	}
+}

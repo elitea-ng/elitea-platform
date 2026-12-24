@@ -531,6 +531,20 @@ func (e Entry) canonical(partition string, epoch, partitionSeq int64) ([]byte, e
 // verifier checks the join (verify.go, checkJoin). The platform partition
 // follows the old partition "0"; a project's GUID follows the partition of its
 // number. A partition with no closed predecessor starts at the zero hash.
+//
+// createHeadGuardSQL is run first: a new GUID head is refused (false) while an old
+// head is still open, or when the old head closed to it has no closure record. The
+// new chain would start at the zero hash and the join to the old chain would be
+// lost for good.
+const createHeadGuardSQL = `
+SELECT EXISTS (SELECT 1 FROM elitea_runtime.security_signal_heads WHERE partition = $1::text)
+    OR NOT (
+        EXISTS (SELECT 1 FROM elitea_runtime.security_signal_heads o
+                 WHERE o.partition ~ '^(0|[1-9][0-9]{0,18})$' AND o.closed_to IS NULL)
+        OR EXISTS (SELECT 1 FROM elitea_runtime.security_signal_heads o
+                    WHERE o.closed_to = $1::text
+                      AND NOT EXISTS (SELECT 1 FROM elitea_runtime.security_signal_chain_closures c WHERE c.partition = o.partition)))`
+
 const createHeadSQL = `
 INSERT INTO elitea_runtime.security_signal_heads (partition, last_hash)
 SELECT $1::text, coalesce((
@@ -540,6 +554,24 @@ SELECT $1::text, coalesce((
      WHERE o.closed_to = $1::text AND (o.partition = '0') = ($1::text = '` + PlatformPartition + `')
      LIMIT 1), decode(repeat('00', 32), 'hex'))
 ON CONFLICT (partition) DO NOTHING`
+
+// errOldChainNotClosed is the refusal of a new head over an old chain that the
+// switch has not closed.
+var errOldChainNotClosed = errors.New("an old signal chain is not closed to this partition")
+
+// createHead creates the head of the partition on first use (createHeadSQL), after
+// the guard of createHeadGuardSQL.
+func createHead(ctx context.Context, tx pgx.Tx, partition string) error {
+	var ok bool
+	if err := tx.QueryRow(ctx, createHeadGuardSQL, partition).Scan(&ok); err != nil {
+		return err
+	}
+	if !ok {
+		return errOldChainNotClosed
+	}
+	_, err := tx.Exec(ctx, createHeadSQL, partition)
+	return err
+}
 
 // lockHeadSQL also reads when the open epoch started (the recorded_at of its
 // first row, NULL for an empty epoch) and the database clock, for the
@@ -595,7 +627,7 @@ SELECT appended.id, appended.recorded_at, (SELECT count(*) FROM moved)
 // same transaction locks the row again at no cost.
 func (a *Appender) lockPartitionHead(ctx context.Context, tx pgx.Tx, partition string) error {
 	started := time.Now()
-	_, err := tx.Exec(ctx, createHeadSQL, partition)
+	err := createHead(ctx, tx, partition)
 	if err == nil {
 		_, err = tx.Exec(ctx, lockHeadSQL, partition)
 	}
@@ -681,7 +713,7 @@ func (a *Appender) Append(ctx context.Context, tx pgx.Tx, e Entry) (Row, error) 
 		dbNow          time.Time
 	)
 	started := time.Now()
-	_, err := tx.Exec(ctx, createHeadSQL, partition)
+	err := createHead(ctx, tx, partition)
 	if err == nil {
 		err = tx.QueryRow(ctx, lockHeadSQL, partition).Scan(&epoch, &lastSeq, &lastHash, &epochStart, &dbNow)
 	}

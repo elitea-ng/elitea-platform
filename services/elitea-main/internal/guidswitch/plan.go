@@ -405,10 +405,11 @@ SELECT c.relname, count(*) FROM pg_namespace AS n
 		t.Columns = append(t.Columns, c)
 	}
 	for _, t := range byTable {
-		// A text column that holds a project is rewritten after the other columns
-		// of its table: they may read the number in it to find the project of the
-		// row (Rules.Scope).
-		sort.SliceStable(t.Columns, func(i, j int) bool { return !isTextProject(t.Columns[i]) && isTextProject(t.Columns[j]) })
+		// A text or JSON path that holds a project is rewritten after the other
+		// columns of its table: they may read the number in it to find the project
+		// of the row (Rules.Scope), for instance the project that a participant
+		// names beside its agent number.
+		sort.SliceStable(t.Columns, func(i, j int) bool { return !isProjectLast(t.Columns[i]) && isProjectLast(t.Columns[j]) })
 	}
 	sortTables := func(ts []*Table) {
 		sort.Slice(ts, func(i, j int) bool { return ts[i].Schema+"."+ts[i].Name < ts[j].Schema+"."+ts[j].Name })
@@ -417,6 +418,12 @@ SELECT c.relname, count(*) FROM pg_namespace AS n
 	sortTables(plan.Project)
 	sort.Slice(report.Problems, func(i, j int) bool { return report.Problems[i].Column < report.Problems[j].Column })
 	return plan, report, nil
+}
+
+// isProjectLast says that a column or path holds a project that other paths of
+// the table may read as the project of their row.
+func isProjectLast(c *Column) bool {
+	return isTextProject(c) || (c.Class == ClassJSON && c.Object == KindProject)
 }
 
 // isTextProject says that the column holds the number of a project as text.

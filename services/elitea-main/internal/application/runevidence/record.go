@@ -118,7 +118,11 @@ type Record struct {
 	// Legacy is set on a row written before the GUID switch (ADR-0068): its
 	// hash was made over the numbers, and a hash is never recomputed, so the row
 	// verifies over the same numbers. Nil on every row written after.
-	Legacy           *LegacyIDs
+	Legacy *LegacyIDs
+	// Conflict is set by the reader, never hashed or stored: the row holds the ids
+	// of both forms, or the ids of a new row name another project or agent than
+	// its run's head. The verifier reports it as a break.
+	Conflict         string
 	ReleaseID        *int64
 	DefinitionDigest []byte
 	Kind             Kind
@@ -290,6 +294,9 @@ func (v *Verifier) Next(r Record) *Break {
 	}
 	if !bytes.Equal(r.PrevHash, prev) {
 		return &Break{Seq: r.Seq, Reason: "prev_hash does not match the previous step's hash"}
+	}
+	if r.Conflict != "" {
+		return &Break{Seq: r.Seq, Reason: r.Conflict}
 	}
 	computed, err := ChainHash(prev, r)
 	if err != nil {

@@ -64,9 +64,9 @@ SELECT ` + rowProjectSQL + `, count(*)
  LIMIT $4`
 
 var aggregateTopAgentsSQL = `
-SELECT coalesce(s.agent_guid, s.actor_agent_guid) AS agent, count(*)
+SELECT coalesce(s.agent_guid, s.actor_agent_guid, ` + oldAgent + `) AS agent, count(*)
 ` + aggregateScope + `
-   AND coalesce(s.agent_guid, s.actor_agent_guid) IS NOT NULL
+   AND coalesce(s.agent_guid, s.actor_agent_guid, ` + oldAgent + `) IS NOT NULL
  GROUP BY 1
  ORDER BY 2 DESC, 1
  LIMIT $4`

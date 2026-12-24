@@ -111,23 +111,21 @@ func convert(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger) error {
 	digestBefore, digestAfter := guidswitch.DigestSteps(guidswitch.DigestReaders{Old: guidswitch.LegacyVersionReader(pool)})
 	runtime := guidswitch.RuntimeOptions{CancelReason: repos.UpgradeCancelReason, AgentState: pool}
 	before := append(guidswitch.RuntimeSteps(runtime), digestBefore)
+<<<<<<< 3160b84c05829da20d407a7a5b83532aff7e60af
 	after := append(guidswitch.RuntimeAfterSteps(), secrets, digestAfter, guidswitch.ServiceAccountsStep{}, guidswitch.ProjectTitlesStep{},
 		guidswitch.CountersStep{Tolerance: int64(guidswitch.DefaultBudgetTolerance)})
 	after = append(after, guidswitch.AuditEvidenceSteps()...)
+||||||| a7e1cbcd3d
+	after := append([]guidswitch.Step{secrets, digestAfter, guidswitch.ServiceAccountsStep{}, guidswitch.ProjectTitlesStep{},
+		guidswitch.CountersStep{Tolerance: int64(guidswitch.DefaultBudgetTolerance)}}, guidswitch.AuditEvidenceSteps()...)
+=======
+	after := append([]guidswitch.Step{secrets, digestAfter, guidswitch.ServiceAccountsStep{}, guidswitch.ProjectTitlesStep{},
+		guidswitch.CountersStep{Tolerance: int64(guidswitch.DefaultBudgetTolerance)}}, guidswitch.AuditEvidenceSteps()...)
+	// The rules are the ones of the upgrade, with no addition: the check refuses
+	// a list that has no rule, so a rule that is missing is a failure here, as it
+	// is in the real upgrade.
+>>>>>>> feat/guid-server
 	rules := guidswitch.DefaultRules()
-	// The scope lists of the gateway's governance rows (id_columns.json, 7b1408e0ac)
-	// have no rule of their own yet, and the check refuses the list without one. A
-	// fresh install has no such row, so any scope settles it here.
-	for _, key := range []string{
-		"shared gateway.governance_config.data $.agent_ids[*]",
-		"shared gateway.governance_config.data $.scope.agent_ids[*]",
-		"shared gateway.governance_config.data $.scope.team_ids[*]",
-		"shared gateway.governance_config.data $.team_ids[*]",
-	} {
-		if _, ok := rules.Scope[key]; !ok {
-			rules.Scope[key] = "NULL::bigint"
-		}
-	}
 	summary, err := guidswitch.RunWithSummary(ctx, pool, list, guidswitch.Options{
 		Confirm:      true,
 		Parallel:     4,

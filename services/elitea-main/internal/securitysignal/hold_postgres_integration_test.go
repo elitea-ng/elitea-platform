@@ -190,7 +190,7 @@ func TestUserHoldPinsTheEpochsOfItsSurrogate(t *testing.T) {
 	// The trigger refuses a row of the pinned, expired epoch; the expired
 	// epochs around it are deleted.
 	ctx := context.Background()
-	_, err := pool.Exec(ctx, `DELETE FROM elitea_runtime.security_signals WHERE partition = '31' AND epoch = 2`)
+	_, err := pool.Exec(ctx, `DELETE FROM elitea_runtime.security_signals WHERE partition = '00000000-0000-0000-0000-000000000031' AND epoch = 2`)
 	var pgErr *pgconn.PgError
 	if !errors.As(err, &pgErr) || pgErr.Code != "23000" || !strings.Contains(pgErr.Message, "may not be deleted") {
 		t.Fatalf("delete of a pinned epoch: %v", err)
@@ -323,7 +323,7 @@ SELECT actor_surrogate::text, target_surrogate::text, author_surrogate::text, ag
 	}
 	// With the triggers off, a row that hides from a hold is a break.
 	asSuperuser(t, pool, `UPDATE elitea_runtime.security_signals SET actor_surrogate = NULL WHERE id = $1`, row.ID)
-	report := verifyEpoch(t, pool, "51", 1)
+	report := verifyEpoch(t, pool, "00000000-0000-0000-0000-000000000051", 1)
 	if report.Break == nil || !strings.Contains(report.Break.Reason, "legal hold columns") || report.Break.ID != row.ID {
 		t.Fatalf("break %+v, want the legal hold columns of row %d", report.Break, row.ID)
 	}
@@ -332,7 +332,7 @@ SELECT actor_surrogate::text, target_surrogate::text, author_surrogate::text, ag
 	fillEpochs(t, pool, 52, [][]func(*Entry){{nil}, {nil}})
 	link := linkRowOf(t, pool, "52", 2)
 	asSuperuser(t, pool, `UPDATE elitea_runtime.security_signals SET agent_id = 42 WHERE id = $1`, link.id)
-	if report := verifyEpoch(t, pool, "52", 2); report.Break == nil || !strings.Contains(report.Break.Reason, "names no person") {
+	if report := verifyEpoch(t, pool, "00000000-0000-0000-0000-000000000052", 2); report.Break == nil || !strings.Contains(report.Break.Reason, "names no person") {
 		t.Fatalf("link with a hold column: %+v", report.Break)
 	}
 }
@@ -352,7 +352,7 @@ func TestHoldColumnsBackfill(t *testing.T) {
 		rows, err := pool.Query(context.Background(), `
 SELECT concat(partition_seq, '|', epoch, '|', actor_surrogate, '|', target_surrogate, '|',
               author_surrogate, '|', agent_id, '|', actor_agent_id)
-  FROM elitea_runtime.security_signals WHERE partition = '61' ORDER BY epoch, partition_seq`)
+  FROM elitea_runtime.security_signals WHERE partition = '00000000-0000-0000-0000-000000000061' ORDER BY epoch, partition_seq`)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -365,7 +365,7 @@ SELECT concat(partition_seq, '|', epoch, '|', actor_surrogate, '|', target_surro
 	before := read()
 	asSuperuser(t, pool, `UPDATE elitea_runtime.security_signals
    SET actor_surrogate = NULL, target_surrogate = NULL, author_surrogate = NULL, agent_id = NULL, actor_agent_id = NULL
- WHERE partition = '61'`)
+ WHERE partition = '00000000-0000-0000-0000-000000000061'`)
 	apply := func(name string) {
 		body, err := fs.ReadFile(platformmigrations.Files, name)
 		if err != nil {
@@ -395,7 +395,7 @@ SELECT concat(partition_seq, '|', epoch, '|', actor_surrogate, '|', target_surro
 		"2|2||" + otherSurrogate + "|||45",
 	}
 	apply("shared/0294_security_signal_ledger.sql")
-	if _, err := pool.Exec(context.Background(), `UPDATE elitea_runtime.security_signals SET agent_id = NULL WHERE partition = '61'`); err == nil ||
+	if _, err := pool.Exec(context.Background(), `UPDATE elitea_runtime.security_signals SET agent_id = NULL WHERE partition = '00000000-0000-0000-0000-000000000061'`); err == nil ||
 		!strings.Contains(err.Error(), "append-only") {
 		t.Fatalf("a hold column changed after 0294 ran again: %v", err)
 	}
@@ -463,7 +463,7 @@ func TestSweepAroundAHeldEpochVerifies(t *testing.T) {
 	// kept link can tell.
 	asSuperuser(t, pool, `UPDATE elitea_runtime.security_signals
    SET canonical = convert_to(replace(convert_from(canonical, 'UTF8'), '"n:', '"m:'), 'UTF8')
- WHERE partition = '71' AND epoch = 2 AND partition_seq = 3`)
+ WHERE partition = '00000000-0000-0000-0000-000000000071' AND epoch = 2 AND partition_seq = 3`)
 	rechain(t, pool, "71", 2)
 	if report := verifyPartition(t, pool, "71", linkKey); report.Break == nil || report.Break.Epoch != 2 ||
 		!strings.Contains(report.Break.Reason, "head hash differs") {
@@ -481,7 +481,7 @@ func TestGapAboveAnEpochWithSignalsIsABreak(t *testing.T) {
 	held := func(e *Entry) { e.Target = &Target{Type: "application", ID: "43"} }
 	fillEpochs(t, pool, 72, [][]func(*Entry){{held}, {nil}, {nil}})
 	placeHold(t, pool, "agent", 72, 43, 0)
-	asSuperuser(t, pool, `DELETE FROM elitea_runtime.security_signals WHERE partition = '72' AND epoch = 2`)
+	asSuperuser(t, pool, `DELETE FROM elitea_runtime.security_signals WHERE partition = '00000000-0000-0000-0000-000000000072' AND epoch = 2`)
 	report := verifyPartition(t, pool, "72", linkKey)
 	if report.Break == nil || !strings.Contains(report.Break.Reason, "missing while an earlier epoch with signals is stored") {
 		t.Fatalf("a deleted epoch above a held one: %+v", report)
@@ -516,14 +516,14 @@ WITH appended AS (
          occurred_at, conversation_id, execution_id, canonical, prev_hash, hash, client_key)
     VALUES ('73', 1, 1, $1::text::uuid, 73, $2, $3, $4, $5, $6::text::uuid, $7, $8, $9, $10, NULL)
     RETURNING 1)
-UPDATE elitea_runtime.security_signal_heads SET last_seq = 1, last_hash = $10 WHERE partition = '73'`,
+UPDATE elitea_runtime.security_signal_heads SET last_seq = 1, last_hash = $10 WHERE partition = '00000000-0000-0000-0000-000000000073'`,
 		e.EventID, e.Signal.Type, e.Signal.Category, string(e.Signal.Severity), e.Time,
 		e.Correlation.ConversationID, e.Correlation.CorrelationID, canonical, securityaudit.ZeroHash[:], hash[:]); err != nil {
 		t.Fatalf("old-style insert: %v", err)
 	}
 	var target *string
 	var agent *int64
-	if err := pool.QueryRow(ctx, `SELECT target_surrogate::text, agent_id FROM elitea_runtime.security_signals WHERE partition = '73'`).Scan(&target, &agent); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT target_surrogate::text, agent_id FROM elitea_runtime.security_signals WHERE partition = '00000000-0000-0000-0000-000000000073'`).Scan(&target, &agent); err != nil {
 		t.Fatal(err)
 	}
 	if deref(target) != heldSurrogate || agent != nil {
@@ -533,7 +533,7 @@ UPDATE elitea_runtime.security_signal_heads SET last_seq = 1, last_hash = $10 WH
 	if !pinned(t, pool, "73", 1) {
 		t.Fatal("a hold does not find a row written without hold columns")
 	}
-	if report := verifyEpoch(t, pool, "73", 1); report.Break != nil {
+	if report := verifyEpoch(t, pool, "00000000-0000-0000-0000-000000000073", 1); report.Break != nil {
 		t.Fatalf("the derived columns disagree with the form: %v", report.Break)
 	}
 }

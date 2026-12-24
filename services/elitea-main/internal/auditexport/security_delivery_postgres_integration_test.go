@@ -52,7 +52,7 @@ func appendSecurityEvents(t *testing.T, pool *pgxpool.Pool, project int64, n int
 	for range n {
 		if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 			return appender.Append(ctx, tx, securityaudit.SecurityEvent{
-				Type: securityaudit.TypeGrantChanged, TenantProjectID: objectids.ProjectIDFromInt64(project), Action: "grant.revoke", PrincipalRef: "user:7",
+				Type: securityaudit.TypeGrantChanged, TenantProjectID: objectids.ProjectIDFromTestNumber(uint64(project)), Action: "grant.revoke", PrincipalRef: "user:7",
 			})
 		}); err != nil {
 			t.Fatal(err)
