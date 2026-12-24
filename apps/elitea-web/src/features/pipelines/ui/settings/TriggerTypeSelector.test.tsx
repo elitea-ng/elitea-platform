@@ -185,7 +185,7 @@ describe('TriggerTypeSelector', () => {
             {
               id: '4b0e0c1a-6f2d-4c0e-9a57-2f3d1e8b7c10',
               name: 'Alerts',
-              application_id: 3,
+              application_id: '00000003-0000-4000-8001-000000000000',
               version_id: VERSION_ID,
               target_kind: 'pipeline',
               state: 'active',

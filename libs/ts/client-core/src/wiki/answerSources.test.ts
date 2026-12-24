@@ -69,11 +69,11 @@ describe('wikiToolkitIdOf', () => {
 
 describe('inventoryCitationsOf', () => {
   const wrap = (document: unknown, type = 'inventory_search') =>
-    JSON.stringify({ output: JSON.stringify(document), toolkit_id: '12', toolkit_type: type, truncated: false });
+    JSON.stringify({ output: JSON.stringify(document), toolkit_id: '00000012-0000-4000-8001-000000000000', toolkit_type: type, truncated: false });
 
   it('reads the entity citations of an investigate answer', () => {
     const raw = wrap({ answer: 'x', citations: [{ entity_name: 'CheckoutService' }, { source_toolkit: 'repo', file_path: 'a.py' }, { entity_name: ' CheckoutService ' }, { entity_name: 'place_order' }] });
-    assert.deepEqual(inventoryCitationsOf(raw), { toolkitId: '12', entities: ['CheckoutService', 'place_order'] });
+    assert.deepEqual(inventoryCitationsOf(raw), { toolkitId: '00000012-0000-4000-8001-000000000000', entities: ['CheckoutService', 'place_order'] });
   });
 
   it('is null for another toolkit, or no entity', () => {
