@@ -32,9 +32,14 @@ type Adopted struct {
 // got another GUID in the next copy would lose them (a copy is made again from
 // the original after a failure, and the original has no GUIDs of the rows that
 // the migrations of the release added).
-var stableObjects = []struct{ kind, table string }{
-	{KindProject, sharedProjectTable},
-	{KindTeam, sharedTeamTable},
+func stableObjects() []KindSpec {
+	var out []KindSpec
+	for _, k := range activeKinds() {
+		if k.Stable && k.Shared {
+			out = append(out, k)
+		}
+	}
+	return out
 }
 
 // AdoptStableGUIDs puts back the GUID of each project and each team that an
@@ -52,15 +57,15 @@ func AdoptStableGUIDs(ctx context.Context, db interface {
 		return result, err
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-	for _, object := range stableObjects {
-		if exists, err := tableExists(ctx, tx, object.table); err != nil {
+	for _, object := range stableObjects() {
+		if exists, err := tableExists(ctx, tx, object.Table); err != nil {
 			return result, err
 		} else if !exists {
 			continue
 		}
-		rows, err := tx.Query(ctx, `SELECT id, uuid::text FROM `+object.table+` ORDER BY id`)
+		rows, err := tx.Query(ctx, `SELECT id, uuid::text FROM `+object.Table+` ORDER BY id`)
 		if err != nil {
-			return result, fmt.Errorf("read the GUIDs of %s: %w", object.table, err)
+			return result, fmt.Errorf("read the GUIDs of %s: %w", object.Table, err)
 		}
 		type row struct {
 			id   int64
@@ -75,7 +80,7 @@ func AdoptStableGUIDs(ctx context.Context, db interface {
 			return result, err
 		}
 		for _, r := range found {
-			key := fmt.Sprintf("%s:%d", object.kind, r.id)
+			key := fmt.Sprintf("%s:%d", object.Name, r.id)
 			saved, err := store.SaveOnce(ctx, key, r.guid)
 			if err != nil {
 				return result, fmt.Errorf("save the GUID of %s: %w", key, err)
@@ -87,7 +92,7 @@ func AdoptStableGUIDs(ctx context.Context, db interface {
 			if _, err := uuid.Parse(saved); err != nil {
 				return result, fmt.Errorf("the saved GUID of %s is not a GUID", key)
 			}
-			if _, err := tx.Exec(ctx, `UPDATE `+object.table+` SET uuid = $1::uuid WHERE id = $2`, saved, r.id); err != nil {
+			if _, err := tx.Exec(ctx, `UPDATE `+object.Table+` SET uuid = $1::uuid WHERE id = $2`, saved, r.id); err != nil {
 				return result, fmt.Errorf("put back the GUID of %s: %w", key, err)
 			}
 			result.Restored++

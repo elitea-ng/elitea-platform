@@ -30,17 +30,6 @@ const (
 	sharedTeamTable    = "elitea_chat.agent_teams"
 )
 
-// tenantObjectTables maps the table of a project to the kind it holds.
-var tenantObjectTables = map[string]string{
-	"chat_conversations":   KindChat,
-	"applications":         KindAgent,
-	"application_versions": KindAgentVersion,
-	"elitea_tools":         KindToolkit,
-	"skills":               KindSkill,
-	"skill_versions":       KindSkillVersion,
-	"configuration":        KindConfiguration,
-}
-
 // Class is how a column holds its ids.
 type Class int
 
@@ -282,7 +271,7 @@ SELECT c.relname, count(*) FROM pg_namespace AS n
 	// the evidence story is not one of them.
 	siblingColumns := map[string][]string{}
 	for _, e := range entries {
-		if e.Moves() && e.Path == "" && e.Object == KindProject && e.OnDeleted != OnKeepNumber && e.Scope != ScopeAgentState && classOf(e) == ClassScalar {
+		if e.Moves() && e.Path == "" && isSelfScopedObject(e.Object) && e.OnDeleted != OnKeepNumber && e.Scope != ScopeAgentState && classOf(e) == ClassScalar {
 			siblingColumns[e.Scope+" "+e.Table] = append(siblingColumns[e.Scope+" "+e.Table], e.Column)
 		}
 	}
@@ -362,8 +351,8 @@ SELECT c.relname, count(*) FROM pg_namespace AS n
 		}
 		c.Kind = kind.name
 		c.KindExpr = kind.expr
-		c.Own = e.Column == "id" && ownTable(e) != ""
-		if e.Scope == ScopeShared && c.Kind != KindProject && !c.Own {
+		c.Own = e.Column == "id" && ownKindOf(e) != ""
+		if e.Scope == ScopeShared && !c.isGlobalKind() && !c.Own {
 			var beside []string
 			for _, name := range siblingColumns[e.Scope+" "+e.Table] {
 				if name != e.Column {
@@ -384,7 +373,7 @@ SELECT c.relname, count(*) FROM pg_namespace AS n
 				continue
 			}
 		}
-		if e.Scope == ScopeProject && c.Kind != KindProject && !c.Own && rules.Scope[e.Key()] != "" {
+		if e.Scope == ScopeProject && !c.isGlobalKind() && !c.Own && rules.Scope[e.Key()] != "" {
 			// A project table whose row names another scope than its own project: the
 			// listing of a Marketplace version.
 			c.ScopeExpr = rules.Scope[e.Key()]
@@ -429,20 +418,6 @@ func isProjectLast(c *Column) bool {
 // isTextProject says that the column holds the number of a project as text.
 func isTextProject(c *Column) bool { return c.Class == ClassText && c.Kind == KindProject }
 
-// ownTable gives the kind whose table this line is, or "".
-func ownTable(e Entry) string {
-	if e.Scope == ScopeShared {
-		switch e.Table {
-		case sharedProjectTable:
-			return KindProject
-		case sharedTeamTable:
-			return KindTeam
-		}
-		return ""
-	}
-	return tenantObjectTables[e.Table]
-}
-
 func deferral(e Entry, c *Column) string {
 	switch {
 	case e.Scope == ScopeAgentState:
@@ -462,11 +437,11 @@ func kindOf(e Entry, rules Rules) (kindRule, error) {
 	if expr := rules.Kind[e.Key()]; expr != "" {
 		return kindRule{expr: expr}, nil
 	}
-	switch e.Object {
-	case KindProject, KindAgent, KindAgentVersion, KindToolkit, KindChat, KindSkill, KindSkillVersion, KindTeam, KindConfiguration:
-		return kindRule{name: e.Object}, nil
+	k, err := kindNamed(e.Object)
+	if err != nil {
+		return kindRule{}, err
 	}
-	return kindRule{}, fmt.Errorf("the object is %q: several kinds or none, and Rules.Kind has no rule", e.Object)
+	return kindRule{name: k.Name}, nil
 }
 
 // projectNumbers lists the projects whose schema exists. After the map step it

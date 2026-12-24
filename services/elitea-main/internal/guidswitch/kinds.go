@@ -1,0 +1,192 @@
+package guidswitch
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+)
+
+// The kinds of object that are waiting for epic #4672 (ADR-0068: every object has
+// a GUID). They are in the table so that the list can name them and so that the
+// engine knows their shape. Their lines in id_columns.json still say "stays", and
+// the engine does not map or convert them until the story removes Waiting.
+const (
+	KindUser        = "user"
+	KindRole        = "role"
+	KindProjectRole = "project_role"
+	KindScope       = "scope"
+	KindGroup       = "group"
+	KindToken       = "token"
+)
+
+// KindSpec says what the engine needs to know about one kind of object. The
+// table kindTable is the only place that lists kinds: the plan, the map, the
+// conversion, the check and the stable GUIDs all read it.
+type KindSpec struct {
+	Name string
+	// Global: the number of an object is unique without a project (a project, a
+	// user, a role). Its rows are in the map with a project number that is the
+	// object's own number for a project (SelfScoped) and 0 for every other
+	// global kind. A kind that is not global has numbers that are unique only in
+	// one project, and the map keeps that project.
+	Global bool
+	// SelfScoped: the project number in the map is the number of the object
+	// itself (only a project).
+	SelfScoped bool
+	// Table is the primary table. For a shared table it is "schema.table"; for a
+	// table of the project schemas it is the table name.
+	Table  string
+	Shared bool
+	// ProjectColumn is the column of a shared table that holds the project of the
+	// row, for a kind that is not global (an agent team).
+	ProjectColumn string
+	// InMap: the rows go to the map (elitea_switch.guid_map), and so to the CSV
+	// file and to elitea_audit.guid_number_map. A kind that is not in the map
+	// has no old number to keep: nothing outside the database quoted it.
+	InMap bool
+	// Parent is the kind whose primary key the table shares (the payload tables
+	// of a message item have the id of the item). The rows of such a table are not
+	// in the map. Their id is found through the map rows of the parent, which is
+	// the same as a join on the parent: the column that holds it is converted as
+	// an id of the parent kind.
+	Parent string
+	// KeepSeq: the old number stays in the internal column seq of the primary
+	// table, for order and for the lookup of old links. The engine fills seq from
+	// the old id before the id changes, and makes it an identity that goes on
+	// after the largest number.
+	KeepSeq bool
+	// Stable: the GUID of the object must not change between two attempts of the
+	// upgrade (stable.go).
+	Stable bool
+	// Optional: the table may be missing from the database (the map step then
+	// skips the kind).
+	Optional bool
+	// Waiting names the story that still has to do the kind. A waiting kind is not
+	// mapped and not accepted by a line that moves.
+	Waiting string
+}
+
+// kindTable lists the kinds in the order of the map step. The first nine are
+// the kinds of the first switch; they behave as before.
+var kindTable = []KindSpec{
+	{Name: KindProject, Global: true, SelfScoped: true, Table: sharedProjectTable, Shared: true, InMap: true, Stable: true},
+	{Name: KindTeam, Table: sharedTeamTable, Shared: true, ProjectColumn: "project_id", InMap: true, Stable: true, Optional: true},
+	{Name: KindChat, Table: "chat_conversations", InMap: true},
+	{Name: KindAgent, Table: "applications", InMap: true},
+	{Name: KindAgentVersion, Table: "application_versions", InMap: true},
+	{Name: KindToolkit, Table: "elitea_tools", InMap: true},
+	{Name: KindSkill, Table: "skills", InMap: true},
+	{Name: KindSkillVersion, Table: "skill_versions", InMap: true},
+	// A configuration is a kind so that a pin of it can be rewritten to its uuid
+	// (decision 6). Its own id stays a number; no line of the list moves it.
+	{Name: KindConfiguration, Table: "configuration", InMap: true},
+
+	// The identity kinds are global: a user has no project. Story #4674.
+	{Name: KindUser, Global: true, Table: "public.auth_core__user", Shared: true, InMap: true, Stable: true, Waiting: "epic #4672, story #4674"},
+	{Name: KindRole, Global: true, Table: "public.auth_core__role", Shared: true, InMap: true, Waiting: "epic #4672, story #4674"},
+	{Name: KindProjectRole, Global: true, Table: "public.auth_core__project_role", Shared: true, InMap: true, Waiting: "epic #4672, story #4674"},
+	{Name: KindScope, Global: true, Table: "public.auth_core__scope", Shared: true, InMap: true, Waiting: "epic #4672, story #4674"},
+	{Name: KindGroup, Global: true, Table: "public.auth_core__group", Shared: true, InMap: true, Optional: true, Waiting: "epic #4672, story #4674"},
+	// An old personal token is found by its number, so the number stays in seq.
+	{Name: KindToken, Global: true, Table: "public.auth_core__token", Shared: true, InMap: true, KeepSeq: true, Waiting: "epic #4672, story #4674"},
+}
+
+// lookupKind finds a kind by its name.
+func lookupKind(name string) (KindSpec, bool) {
+	for _, k := range kindTable {
+		if k.Name == name {
+			return k, true
+		}
+	}
+	return KindSpec{}, false
+}
+
+// activeKinds are the kinds that the engine maps and converts: those that wait
+// for no story.
+func activeKinds() []KindSpec {
+	var out []KindSpec
+	for _, k := range kindTable {
+		if k.Waiting == "" {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// kindNamed gives the kind of a name or a clear error.
+func kindNamed(name string) (KindSpec, error) {
+	k, ok := lookupKind(name)
+	if !ok {
+		return KindSpec{}, fmt.Errorf("the object is %q: several kinds or none, and Rules.Kind has no rule", name)
+	}
+	if k.Parent != "" {
+		// The ids of a payload table are found in the map rows of its parent.
+		return kindNamed(k.Parent)
+	}
+	if k.Waiting != "" {
+		return KindSpec{}, fmt.Errorf("the object %q waits for %s: the engine does not convert it yet", name, k.Waiting)
+	}
+	return k, nil
+}
+
+// mapProjectOf is the project number that the map holds for the object with this
+// number: its own number for a project, 0 for another global kind, else the
+// project that the caller gives.
+func mapProjectOf(k KindSpec, scope, number int64) int64 {
+	switch {
+	case k.SelfScoped:
+		return number
+	case k.Global:
+		return 0
+	}
+	return scope
+}
+
+// isGlobalKind says that the column holds ids of one global kind.
+func (c *Column) isGlobalKind() bool {
+	if c.Kind == "" {
+		return false
+	}
+	k, ok := lookupKind(c.Kind)
+	return ok && k.Global
+}
+
+// isSelfScopedObject says that the object named in the list is a project.
+func isSelfScopedObject(object string) bool {
+	k, ok := lookupKind(object)
+	return ok && k.SelfScoped
+}
+
+// isSelfScopedKind says that the column holds ids of a project.
+func (c *Column) isSelfScopedKind() bool {
+	k, ok := lookupKind(c.Kind)
+	return c.Kind != "" && ok && k.SelfScoped
+}
+
+// otherGlobalKindsSQL lists the active global kinds that are not projects, as SQL
+// strings, for the rule of a column that holds several kinds. It is empty while
+// no such kind is active.
+func otherGlobalKindsSQL() string {
+	var names []string
+	for _, k := range activeKinds() {
+		if k.Global && !k.SelfScoped {
+			names = append(names, "'"+strings.ReplaceAll(k.Name, "'", "''")+"'")
+		}
+	}
+	sort.Strings(names)
+	return strings.Join(names, ", ")
+}
+
+// ownKindOf gives the kind whose primary table this line is, or "". A payload
+// table (it has a Parent) is not the table of a kind of its own.
+func ownKindOf(e Entry) string {
+	for _, k := range activeKinds() {
+		if k.Parent != "" || k.Shared != (e.Scope == ScopeShared) {
+			continue
+		}
+		if k.Table == e.Table {
+			return k.Name
+		}
+	}
+	return ""
+}

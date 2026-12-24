@@ -139,7 +139,7 @@ func Compare(converted, fresh Signature, rawList []byte) ([]string, error) {
 		if e.Path == "" && e.Type != "text" && !strings.HasPrefix(e.Type, "character varying") {
 			moving[table+"."+e.Column] = e
 		}
-		if e.Column == "id" && ownTable(e) != "" {
+		if e.Column == "id" && ownKindOf(e) != "" {
 			ownTables[table] = true
 		}
 	}

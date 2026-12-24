@@ -58,19 +58,36 @@ func (mapStep) Units(ctx context.Context, env *Env) ([]Unit, error) {
 
 func mapShared(ctx context.Context, tx pgx.Tx, plan *Plan) (map[string]any, error) {
 	detail := map[string]any{}
-	tag, err := tx.Exec(ctx, `INSERT INTO elitea_switch.guid_map (kind, project_id, old_id, guid) SELECT 'project', id, id, uuid FROM centry.project ON CONFLICT DO NOTHING`)
-	if err != nil {
-		return nil, fmt.Errorf("map the projects: %w", err)
-	}
-	detail["projects"] = tag.RowsAffected()
-	if exists, err := tableExists(ctx, tx, sharedTeamTable); err != nil {
-		return nil, err
-	} else if exists {
-		tag, err = tx.Exec(ctx, `INSERT INTO elitea_switch.guid_map (kind, project_id, old_id, guid) SELECT 'agent_team', project_id, id, uuid FROM elitea_chat.agent_teams ON CONFLICT DO NOTHING`)
-		if err != nil {
-			return nil, fmt.Errorf("map the teams: %w", err)
+	for _, k := range activeKinds() {
+		if !k.Shared || !k.InMap || k.Parent != "" {
+			continue
 		}
-		detail["agent_team"] = tag.RowsAffected()
+		if k.Optional {
+			if exists, err := tableExists(ctx, tx, k.Table); err != nil {
+				return nil, err
+			} else if !exists {
+				continue
+			}
+		}
+		// The project of the row: the number itself for a project, the project
+		// column of a shared table of a kind that has projects, else 0.
+		projectExpr := "0"
+		switch {
+		case k.SelfScoped:
+			projectExpr = "id"
+		case k.ProjectColumn != "":
+			projectExpr = pgx.Identifier{k.ProjectColumn}.Sanitize()
+		}
+		tag, err := tx.Exec(ctx, fmt.Sprintf(`INSERT INTO elitea_switch.guid_map (kind, project_id, old_id, guid) SELECT $1, %s, id, uuid FROM %s ON CONFLICT DO NOTHING`, projectExpr, k.Table), k.Name)
+		if err != nil {
+			return nil, fmt.Errorf("map the kind %s: %w", k.Name, err)
+		}
+		// The detail keeps the names of the first switch: "projects" and "agent_team".
+		name := k.Name
+		if k.SelfScoped {
+			name = "projects"
+		}
+		detail[name] = tag.RowsAffected()
 	}
 	// The project of the rows that have no project column, read now, while no
 	// column is converted.
@@ -122,7 +139,11 @@ func mapProject(ctx context.Context, tx pgx.Tx, n int64) (map[string]any, error)
 		return nil, err
 	}
 	detail := map[string]any{}
-	for table, kind := range tenantObjectTables {
+	for _, k := range activeKinds() {
+		if k.Shared || !k.InMap || k.Parent != "" {
+			continue
+		}
+		table, kind := k.Table, k.Name
 		qualified := pgx.Identifier{schema, table}.Sanitize()
 		if exists, err := tableExists(ctx, tx, qualified); err != nil {
 			return nil, err

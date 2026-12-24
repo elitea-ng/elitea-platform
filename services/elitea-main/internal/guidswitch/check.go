@@ -147,25 +147,24 @@ func countComposed(ctx context.Context, q pgx.Tx, t *Table, c *Column, projects 
 	return total, nil
 }
 
-// objectOf returns the SQL for "the object with this id exists", for the
+// objectExists returns the SQL for "the object with this id exists", for the
 // object table of the kind in the project n.
 func objectExists(c *Column, n int64, id string) (string, error) {
-	switch c.Kind {
-	case KindProject:
-		return fmt.Sprintf(`SELECT 1 FROM centry.project AS o WHERE o.id = %s`, id), nil
-	case KindTeam:
-		return fmt.Sprintf(`SELECT 1 FROM elitea_chat.agent_teams AS o WHERE o.id = %s AND o.project_id = %d`, id, n), nil
+	spec, ok := lookupKind(c.Kind)
+	if !ok {
+		return "", fmt.Errorf("no object table for the kind %q", c.Kind)
 	}
-	for table, kind := range tenantObjectTables {
-		if kind == c.Kind {
-			schema, err := tenantschema.LegacyNameInt(n)
-			if err != nil {
-				return "", err
-			}
-			return fmt.Sprintf(`SELECT 1 FROM %s AS o WHERE o.id = %s`, pgx.Identifier{schema, table}.Sanitize(), id), nil
-		}
+	switch {
+	case spec.Shared && spec.ProjectColumn != "":
+		return fmt.Sprintf(`SELECT 1 FROM %s AS o WHERE o.id = %s AND o.%s = %d`, spec.Table, id, pgx.Identifier{spec.ProjectColumn}.Sanitize(), n), nil
+	case spec.Shared:
+		return fmt.Sprintf(`SELECT 1 FROM %s AS o WHERE o.id = %s`, spec.Table, id), nil
 	}
-	return "", fmt.Errorf("no object table for the kind %q", c.Kind)
+	schema, err := tenantschema.LegacyNameInt(n)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf(`SELECT 1 FROM %s AS o WHERE o.id = %s`, pgx.Identifier{schema, spec.Table}.Sanitize(), id), nil
 }
 
 // countOrphans counts rows of target whose id names no object of the project n.
@@ -193,7 +192,7 @@ func countOrphans(ctx context.Context, q pgx.Tx, target string, c *Column, n int
 
 func countSharedOrphans(ctx context.Context, q pgx.Tx, t *Table, c *Column) (int64, error) {
 	target := t.Qualified("")
-	if c.Kind == KindProject {
+	if c.isGlobalKind() {
 		return countOrphans(ctx, q, target, c, 0, "")
 	}
 	scope := c.checkScope()
@@ -222,7 +221,7 @@ func countSharedOrphans(ctx context.Context, q pgx.Tx, t *Table, c *Column) (int
 		}
 		if exists, err := tableExists(ctx, q, schema+".applications"); err != nil {
 			return 0, err
-		} else if !exists && c.Kind != KindTeam {
+		} else if !exists && !c.inSharedTable() {
 			// No such project: every number with this project is an orphan.
 			var n int64
 			if err := q.QueryRow(ctx, fmt.Sprintf(`SELECT count(*) FROM %s WHERE %s IS NOT NULL AND (%s) = $1`, target, ident, scope), *s).Scan(&n); err != nil {
@@ -251,4 +250,11 @@ func (c *Column) checkScope() string {
 		return fmt.Sprintf("SELECT s.project FROM (SELECT k::text, project::bigint FROM (%s) AS snapshot(k, project)) AS s WHERE s.k = (%s)::text", c.ScopeVia.Snapshot, c.ScopeVia.Key)
 	}
 	return pgx.Identifier{c.ScopeCol}.Sanitize()
+}
+
+// inSharedTable says that the objects of the kind are in a shared table, so a
+// project without a schema does not make their numbers orphans.
+func (c *Column) inSharedTable() bool {
+	k, ok := lookupKind(c.Kind)
+	return ok && k.Shared
 }
