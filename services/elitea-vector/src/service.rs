@@ -34,6 +34,8 @@ use crate::pb;
 use crate::scope::{self, Scope};
 use crate::store::{Store, unavailable};
 
+mod guid_move;
+
 /// A request's bounds, defined once with the client
 /// (`elitea_vector_index::client`) so the two cannot drift: the most points
 /// in one Upsert batch; the most results one search returns, and one
@@ -69,9 +71,11 @@ pub const TRACED_METHODS: &[&str] = &[
     "/elitea.vector.v1.VectorService/SetMemoryMetadata",
     "/elitea.vector.v1.VectorService/DeleteMemoryUser",
     "/elitea.vector.v1.VectorService/DeleteMemoryToolkit",
-    "/elitea.vector.v1.VectorService/ListGuidKeyWork",
-    "/elitea.vector.v1.VectorService/StampGuidKeys",
-    "/elitea.vector.v1.VectorService/ListUnstampedProjects",
+    "/elitea.vector.v1.VectorService/ListOldKeyProjects",
+    "/elitea.vector.v1.VectorService/ListOldKeyGroups",
+    "/elitea.vector.v1.VectorService/RewriteKeys",
+    "/elitea.vector.v1.VectorService/PurgeKeyCopies",
+    "/elitea.vector.v1.VectorService/DropOldKeys",
 ];
 /// The longest `text` of a point, and of a hybrid query.
 const MAX_TEXT_BYTES: usize = 1 << 20;
@@ -1181,33 +1185,40 @@ impl pb::vector_service_server::VectorService for VectorService {
         }))
     }
 
-    async fn list_guid_key_work(
+    async fn list_old_key_projects(
         &self,
-        _: Request<pb::ListGuidKeyWorkRequest>,
-    ) -> Result<Response<pb::ListGuidKeyWorkResponse>, Status> {
-        Err(guid_job_gone())
+        request: Request<pb::ListOldKeyProjectsRequest>,
+    ) -> Result<Response<pb::ListOldKeyProjectsResponse>, Status> {
+        self.old_key_projects(request).await
     }
 
-    async fn stamp_guid_keys(
+    async fn list_old_key_groups(
         &self,
-        _: Request<pb::StampGuidKeysRequest>,
-    ) -> Result<Response<pb::StampGuidKeysResponse>, Status> {
-        Err(guid_job_gone())
+        request: Request<pb::ListOldKeyGroupsRequest>,
+    ) -> Result<Response<pb::ListOldKeyGroupsResponse>, Status> {
+        self.old_key_groups(request).await
     }
 
-    async fn list_unstamped_projects(
+    async fn rewrite_keys(
         &self,
-        _: Request<pb::ListUnstampedProjectsRequest>,
-    ) -> Result<Response<pb::ListUnstampedProjectsResponse>, Status> {
-        Err(guid_job_gone())
+        request: Request<pb::RewriteKeysRequest>,
+    ) -> Result<Response<pb::RewriteKeysResponse>, Status> {
+        self.rewrite_keys_call(request).await
     }
-}
 
-/// The answer of the three calls that moved points from number keys to GUID
-/// keys. Every point is written with its GUID keys now, and the one-time
-/// rewrite of old points belongs to the switch command, not to this service.
-fn guid_job_gone() -> Status {
-    Status::unimplemented("points are written with GUID keys; there is no key job")
+    async fn purge_key_copies(
+        &self,
+        request: Request<pb::PurgeKeyCopiesRequest>,
+    ) -> Result<Response<pb::PurgeKeyCopiesResponse>, Status> {
+        self.purge_key_copies_call(request).await
+    }
+
+    async fn drop_old_keys(
+        &self,
+        request: Request<pb::DropOldKeysRequest>,
+    ) -> Result<Response<pb::DropOldKeysResponse>, Status> {
+        self.drop_old_keys_call(request).await
+    }
 }
 
 /// How often a long Upsert stream makes its fresh memory / shared-write

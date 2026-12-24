@@ -120,6 +120,11 @@ var (
 	gucName        = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$`)
 	// listQuoted are the settings whose stored value is already in the form of a
 	// list (GUC_LIST_QUOTE). pg_dump writes them as they are, and so does this.
+	// listValue is what such a value may hold: names (also quoted), commas, dots,
+	// dollar signs, spaces, the star and the quote of a quoted name. A value
+	// with a semicolon, a backslash, a hyphen or a comment is not replayed, so a damaged
+	// record cannot add a statement.
+	listValue  = regexp.MustCompile(`^[A-Za-z0-9_$ ,."'*]*$`)
 	listQuoted = map[string]bool{
 		"search_path": true, "temp_tablespaces": true, "session_preload_libraries": true,
 		"shared_preload_libraries": true, "local_preload_libraries": true,
@@ -162,6 +167,9 @@ func replay(ctx context.Context, conn *pgx.Conn, name string, rec aclRecord) err
 			}
 			literal := "'" + strings.ReplaceAll(value, "'", "''") + "'"
 			if listQuoted[strings.ToLower(key)] {
+				if !listValue.MatchString(value) {
+					return fmt.Errorf("replay the settings of %q: the value of %s holds a character that is not replayed", name, key)
+				}
 				literal = value
 			}
 			var sql string

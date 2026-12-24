@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -636,13 +637,57 @@ func TestKubeExtraProofIsPartOfTheWatch(t *testing.T) {
 	require.NoError(t, fe.Stop(ctx, env, WaveOne))
 	require.NoError(t, fe.Stop(ctx, env, WaveTwo))
 	alarms := make(chan error, 1)
-	stop := fe.Watch(ctx, env, func(context.Context) error { return errors.New("the original accepts connections") }, func(err error) { alarms <- err })
+	stop := fe.Watch(ctx, env, func(context.Context) error { return fmt.Errorf("%w: the original accepts connections", ErrGuardBroken) }, func(err error) { alarms <- err })
 	defer stop()
 	select {
 	case err := <-alarms:
 		require.Contains(t, err.Error(), "accepts connections")
 	case <-time.After(2 * time.Second):
 		t.Fatal("no alarm")
+	}
+}
+
+// The guard could not be read (the database blinked): that is not a writer, and a
+// return would throw away the window. It is counted like an API that is silent.
+func TestAGuardThatCannotBeReadIsTolerated(t *testing.T) {
+	f, srv, tok := newFakeAPI(t)
+	f.release()
+	fe, env := kubeFence(t, f, srv, tok)
+	ctx := tctx(t)
+	require.NoError(t, fe.Record(ctx, env))
+	require.NoError(t, fe.Stop(ctx, env, WaveOne))
+	require.NoError(t, fe.Stop(ctx, env, WaveTwo))
+	var calls int
+	var mu sync.Mutex
+	extra := func(context.Context) error {
+		mu.Lock()
+		defer mu.Unlock()
+		calls++
+		if calls <= 2 {
+			return errors.New("connect to the admin database: connection refused")
+		}
+		return nil
+	}
+	alarms := make(chan error, 1)
+	stop := fe.Watch(ctx, env, extra, func(err error) { alarms <- err })
+	select {
+	case err := <-alarms:
+		t.Fatalf("a blink of the database raised the alarm: %v", err)
+	case <-time.After(150 * time.Millisecond):
+	}
+	stop()
+	mu.Lock()
+	require.Greater(t, calls, 2, "the proof went on after the blink")
+	mu.Unlock()
+
+	// a database that stays unreadable is an alarm after the limit
+	stop = fe.Watch(ctx, env, func(context.Context) error { return errors.New("connect: refused") }, func(err error) { alarms <- err })
+	defer stop()
+	select {
+	case err := <-alarms:
+		require.Contains(t, err.Error(), "times in a row")
+	case <-time.After(2 * time.Second):
+		t.Fatal("an unreadable guard did not raise the alarm")
 	}
 }
 

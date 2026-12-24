@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -77,6 +78,20 @@ func TestTheMappingIsKeptInATableThatOnlyTheOwnerReads(t *testing.T) {
 	require.Equal(t, sum, hex.EncodeToString(digest[:]))
 	require.True(t, strings.HasPrefix(out.String(), strings.Join(guidswitch.MappingHeader, ",")))
 
+	// A role that the command was never told about, and that holds a right on the
+	// table, loses it too: the table's own list of rights is what counts.
+	stranger := role + "_x"
+	exec(t, pool, `DROP ROLE IF EXISTS `+stranger)
+	exec(t, pool, `CREATE ROLE `+stranger)
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DROP OWNED BY `+stranger+`; DROP ROLE IF EXISTS `+stranger)
+	})
+	exec(t, pool, `GRANT SELECT ON elitea_audit.guid_number_map TO `+stranger)
+	require.True(t, scalar[bool](t, pool, `SELECT has_table_privilege($1, 'elitea_audit.guid_number_map', 'SELECT')`, stranger))
+	require.NoError(t, guidswitch.RevokeMappingTable(ctx, pool, []string{role}))
+	require.False(t, scalar[bool](t, pool, `SELECT has_table_privilege($1, 'elitea_audit.guid_number_map', 'SELECT')`, stranger),
+		"a role that nobody named has no right on the table")
+
 	// The comparison with a fresh install does not see the table.
 	signature, err := guidswitch.ReadSignature(ctx, pool)
 	require.NoError(t, err)
@@ -114,7 +129,7 @@ func TestTheCheckOfAFinishedDatabaseReadsEveryProjectSchema(t *testing.T) {
 	for id := 3; id <= 7; id++ {
 		exec(t, pool, `INSERT INTO centry.project (id, name, owner_id, create_success) VALUES ($1, 'p', 1, true)`, id)
 		exec(t, pool, fmt.Sprintf(`SELECT create_tenant_schema('p_%d')`, id))
-		require.NoError(t, runner.ApplyTenant(ctx, int64(id)))
+		require.NoError(t, runner.ApplyTenantProject(ctx, strconv.FormatInt(int64(id), 10)))
 	}
 	runCore(t, pool, 0)
 	rows, err := pool.Query(ctx, `SELECT nspname FROM pg_namespace WHERE nspname ~ '^p_[0-9a-f]{32}$' ORDER BY 1`)

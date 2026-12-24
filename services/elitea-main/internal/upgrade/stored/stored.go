@@ -1,17 +1,15 @@
-// Package stored is step B6.5 of the upgrade: the stored files get their GUID
-// names, inside the window, on the copy.
+// Package stored is step B6.5 of the upgrade: the stored files and the vector
+// points get their GUID names and keys, inside the window, on the copy.
 //
-// The object pass copies each file under the name that holds the project's GUID,
-// on the storage side, many at a time. It runs twice: a bulk pass at once, and a
-// last pass after the upload addresses that the old servers gave out have
-// expired (see guidnames.UploadsClosedAt). Only the last pass can prove that the
-// two names are equal.
+// Two passes run side by side. The object pass copies each file under the name
+// that holds the project's GUID, on the storage side, many at a time. The vector
+// pass writes the GUID keys onto the points. The object pass runs twice: a bulk
+// pass at once, and a last pass after the upload addresses that the old servers
+// gave out have expired (see guidnames.UploadsClosedAt). Only the last pass can
+// prove that the two names are equal.
 //
-// The vector points need no pass here: elitea-vector keys its points by the GUID
-// the request carries, and the switch command rewrites the stored payloads.
-//
-// The package knows the pass only through a small interface, so its order and
-// its proofs are tested without a database or a store.
+// The package knows the passes only through two small interfaces, so its order
+// and its proofs are tested without a database or a store.
 package stored
 
 import (
@@ -25,6 +23,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage/guidnames"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/vectorguids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/upgrade"
 )
 
@@ -62,13 +61,21 @@ type Objects interface {
 	Status(ctx context.Context) (guidnames.Status, error)
 }
 
+// Vectors is the vector pass on the copy.
+type Vectors interface {
+	Pass(ctx context.Context, o vectorguids.Options) error
+	Status(ctx context.Context) (vectorguids.Status, error)
+}
+
 // Runner is upgrade.StoredObjects.
 type Runner struct {
 	Objects Objects
+	// Vectors is nil for a deployment that has no vector store.
+	Vectors Vectors
 	// NoObjectStore is for a deployment with no object store (the artifacts are
 	// switched off). It has no stored object to copy, so no object pass runs, no
 	// upload address of an old server exists to wait for, and no proof of equal
-	// names is asked.
+	// names is asked. The vector pass is not affected.
 	NoObjectStore bool
 	// Every is how often a pass logs its speed. Zero is ProgressEvery.
 	Every time.Duration
@@ -78,7 +85,7 @@ type Runner struct {
 
 var _ upgrade.StoredObjects = (*Runner)(nil)
 
-// Run does the passes and returns when each project is equal.
+// Run does both passes and returns when each project is equal.
 func (r *Runner) Run(ctx context.Context, env upgrade.Env, in upgrade.StoredObjectsInput) error {
 	if in.LastWriterStopped.IsZero() {
 		return errors.New("stored objects: the moment the last writer stopped is not known, so the upload addresses cannot be waited for")
@@ -96,10 +103,10 @@ func (r *Runner) Run(ctx context.Context, env upgrade.Env, in upgrade.StoredObje
 	if err != nil {
 		return err
 	}
-	expectedObjects := surveyed(ctx, env)
+	expectedObjects, expectedPoints := surveyed(ctx, env)
 
-	// The bulk pass and the wait run side by side. The wait is logged on its own
-	// line, and costs nothing when the pass takes longer.
+	// The bulk pass, the vector pass and the wait run side by side. The wait is
+	// logged on its own line, and costs nothing when the passes take longer.
 	group, gctx := errgroup.WithContext(ctx)
 	if !r.NoObjectStore {
 		group.Go(func() error {
@@ -108,6 +115,17 @@ func (r *Runner) Run(ctx context.Context, env upgrade.Env, in upgrade.StoredObje
 			})
 			if err != nil {
 				return objectsError(err)
+			}
+			return nil
+		})
+	}
+	if r.Vectors != nil {
+		group.Go(func() error {
+			err := r.Vectors.Pass(gctx, vectorguids.Options{
+				Since: in.LastWriterStopped, Fast: true, ProgressEvery: every, ExpectedPoints: expectedPoints,
+			})
+			if err != nil {
+				return vectorsError(err)
 			}
 			return nil
 		})
@@ -137,7 +155,10 @@ func (r *Runner) Run(ctx context.Context, env upgrade.Env, in upgrade.StoredObje
 			return err
 		}
 	}
-	log.InfoContext(ctx, "stored objects: every object has its name with the project GUID")
+	if err := r.proveVectors(ctx, env, in.LastWriterStopped); err != nil {
+		return err
+	}
+	log.InfoContext(ctx, "stored objects: every object has its name with the project GUID, and every point its keys")
 	return nil
 }
 
@@ -242,6 +263,30 @@ func (r *Runner) proveObjects(ctx context.Context, env upgrade.Env, closeAt time
 	return err
 }
 
+// proveVectors asks that every project was compared after the last writer
+// stopped and found complete.
+func (r *Runner) proveVectors(ctx context.Context, env upgrade.Env, since time.Time) error {
+	if r.Vectors == nil {
+		env.Log.InfoContext(ctx, "stored objects: the deployment has no vector store; no points to stamp")
+		return nil
+	}
+	st, err := r.Vectors.Status(ctx)
+	if err != nil {
+		return fmt.Errorf("stored objects: read the state of the vector keys: %w", err)
+	}
+	if st.Ask(since) {
+		return nil
+	}
+	line := st.Proves
+	for i, e := range st.Errors {
+		if i == 3 {
+			break
+		}
+		line += fmt.Sprintf("; project %d: %s", e.ProjectID, e.Error)
+	}
+	return fmt.Errorf("stored objects: the GUID keys of the vector points are not complete: %s", line)
+}
+
 // objectsError marks the cases that no rule can settle.
 func objectsError(err error) error {
 	if errors.Is(err, guidnames.ErrNameTooLong) {
@@ -250,13 +295,21 @@ func objectsError(err error) error {
 	return fmt.Errorf("stored objects: the object pass failed: %w", err)
 }
 
+func vectorsError(err error) error {
+	if errors.Is(err, vectorguids.ErrConflict) {
+		return upgrade.Refuse(fmt.Errorf("stored objects: %w", err))
+	}
+	return fmt.Errorf("stored objects: the vector pass failed: %w", err)
+}
+
 // surveyed reads the counts that A2 saved. A missing or odd value is zero: the
 // estimate is left out, nothing else depends on it.
-func surveyed(ctx context.Context, env upgrade.Env) (objects int64) {
+func surveyed(ctx context.Context, env upgrade.Env) (objects, points int64) {
 	saved, err := env.Ledger.Saved(ctx, upgrade.ScopeRun, SurveyKind)
 	if err != nil {
-		return 0
+		return 0, 0
 	}
 	objects, _ = strconv.ParseInt(string(saved[SurveyObjects]), 10, 64)
-	return max(objects, 0)
+	points, _ = strconv.ParseInt(string(saved[SurveyPoints]), 10, 64)
+	return max(objects, 0), max(points, 0)
 }

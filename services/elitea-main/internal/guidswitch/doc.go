@@ -63,6 +63,28 @@
 //     elitea_switch.progress stay: they are the record that the switch finished,
 //     and a second run, and -check, read it and do nothing.
 //
+// # DeepWiki and Inventory keep their content
+//
+// The wikis, the knowledge graphs, the search indexes, the entity vectors and the
+// paid answers of the models are converted, never deleted. A line of the list with
+// "provider": "deepwiki" or "inventory" names a table of one of the two services.
+// The table is in the main database or in a database of the service. In the main
+// database the line is converted with the rest: a service that is not installed
+// has no table and its lines are skipped, without a problem. For a database of the
+// service, ProviderStep (Options.After) and ConvertProvider read the map of this
+// run (project and toolkit), seed a copy of it in that database and run the
+// same drop, convert, restore and verify steps there, in one unit per database.
+// CheckProvider and VerifyProvider are the questions before and after. A row of a
+// project or toolkit that no longer exists follows on_deleted (remove-row).
+//
+// Text columns that hold an id as text (the poller memory and the confirmations of
+// Inventory sources, inventory_graph.sources.toolkit_id) are rewritten like any
+// text id, after the integer project columns, because their rows are scoped by a
+// sibling project column. The checks and keys of such a column are written out and
+// put back with GUID patterns (DefaultReplacements). The migrations of the two
+// services (deepwiki 0013, inventory 0014) change an empty database only, do
+// nothing on a converted one and stop on rows with numbers.
+//
 // # The Marketplace (story #4638)
 //
 // A listing is an agent, a skill or a team, and the kind of the row says which

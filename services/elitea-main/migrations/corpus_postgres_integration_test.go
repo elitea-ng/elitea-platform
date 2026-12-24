@@ -417,7 +417,7 @@ func newMigratedPool(t *testing.T) *pgxpool.Pool {
 	if err := runner.ApplyShared(ctx); err != nil {
 		t.Fatalf("apply shared migrations: %v", err)
 	}
-	if err := runner.ApplyTenant(ctx, 1); err != nil {
+	if err := runner.ApplyTenantProject(ctx, "1"); err != nil {
 		t.Fatalf("apply tenant migrations to p_1: %v", err)
 	}
 	// The naive-clock probe the dbtest template installs, after the last

@@ -14,6 +14,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage/guidnames"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/vectorguids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/upgrade"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/upgrade/stored"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/upgrade/upgradetest"
@@ -129,6 +130,24 @@ func (o *objects) Status(context.Context) (guidnames.Status, error) {
 	return guidnames.Status{Stores: []guidnames.StoreStatus{{Store: "s3:b/", Equal: true}}, Equal: true, VerifiedSince: &v}, nil
 }
 
+type vectors struct {
+	w      *world
+	opts   vectorguids.Options
+	err    error
+	status vectorguids.Status
+}
+
+func (v *vectors) Pass(_ context.Context, o vectorguids.Options) error {
+	v.w.log("vectors")
+	v.opts = o
+	return v.err
+}
+
+func (v *vectors) Status(context.Context) (vectorguids.Status, error) {
+	v.w.log("vectors-status")
+	return v.status, nil
+}
+
 func newEnv(t *testing.T, w *world, fence func(context.Context) error) upgrade.Env {
 	t.Helper()
 	store := upgradetest.NewMemStore()
@@ -152,13 +171,17 @@ func newEnv(t *testing.T, w *world, fence func(context.Context) error) upgrade.E
 }
 
 // runner makes a Runner whose wait moves the clock to the moment it waits for.
-func runner(w *world, o *objects) *stored.Runner {
-	return &stored.Runner{Objects: o, Wait: func(_ context.Context, until time.Time) error {
+func runner(w *world, o *objects, v *vectors) *stored.Runner {
+	r := &stored.Runner{Objects: o, Wait: func(_ context.Context, until time.Time) error {
 		w.log("wait")
 		w.now.atLeast(until)
 		w.log("wait-done")
 		return nil
 	}}
+	if v != nil {
+		r.Vectors = v
+	}
+	return r
 }
 
 func newWorld() *world {
@@ -170,7 +193,7 @@ func TestTheLastPassStartsOnlyAfterTheUploadAddressesExpired(t *testing.T) {
 	o := &objects{w: w}
 	env := newEnv(t, w, nil)
 	stopped := base
-	require.NoError(t, runner(w, o).Run(context.Background(), env, upgrade.StoredObjectsInput{LastWriterStopped: stopped}))
+	require.NoError(t, runner(w, o, nil).Run(context.Background(), env, upgrade.StoredObjectsInput{LastWriterStopped: stopped}))
 
 	require.Equal(t, 2, w.passes)
 	events := w.order()
@@ -186,7 +209,7 @@ func TestWithoutTheWaitTheProofIsRefused(t *testing.T) {
 	w := newWorld()
 	o := &objects{w: w}
 	env := newEnv(t, w, nil)
-	r := runner(w, o)
+	r := runner(w, o, nil)
 	r.Wait = func(context.Context, time.Time) error { return nil } // a wait that waits for nothing
 	err := r.Run(context.Background(), env, upgrade.StoredObjectsInput{LastWriterStopped: base})
 	require.ErrorContains(t, err, "not proven equal by a pass that started after")
@@ -198,7 +221,7 @@ func TestADatabaseClockThatIsAheadMovesTheMomentBack(t *testing.T) {
 	var waitedFor time.Time
 	o := &objects{w: w}
 	env := newEnv(t, w, nil)
-	r := runner(w, o)
+	r := runner(w, o, nil)
 	r.Wait = func(_ context.Context, until time.Time) error {
 		waitedFor = until
 		w.now.atLeast(until)
@@ -212,7 +235,7 @@ func TestAClockThatIsOffByMoreThanTheMarginStopsBeforeAnyPass(t *testing.T) {
 	for _, skew := range []time.Duration{2 * time.Minute, -2 * time.Minute} {
 		w := newWorld()
 		w.skew = skew
-		err := runner(w, &objects{w: w}).Run(context.Background(), newEnv(t, w, nil), upgrade.StoredObjectsInput{LastWriterStopped: base})
+		err := runner(w, &objects{w: w}, nil).Run(context.Background(), newEnv(t, w, nil), upgrade.StoredObjectsInput{LastWriterStopped: base})
 		require.ErrorContains(t, err, "clock of the database differs")
 		require.Zero(t, w.passes)
 	}
@@ -222,7 +245,7 @@ func TestAFenceThatIsNotProvenStopsTheLastPass(t *testing.T) {
 	w := newWorld()
 	o := &objects{w: w}
 	env := newEnv(t, w, func(context.Context) error { return upgrade.ErrFenceBroken })
-	err := runner(w, o).Run(context.Background(), env, upgrade.StoredObjectsInput{LastWriterStopped: base})
+	err := runner(w, o, nil).Run(context.Background(), env, upgrade.StoredObjectsInput{LastWriterStopped: base})
 	require.ErrorIs(t, err, upgrade.ErrFenceBroken)
 	require.Equal(t, 1, w.passes, "only the bulk pass ran")
 }
@@ -238,14 +261,14 @@ func TestThePrefixesAreSavedBeforeTheFirstCopyAndAnotherGUIDIsKept(t *testing.T)
 			seen = len(saved)
 		}
 	}}
-	require.NoError(t, runner(w, o).Run(context.Background(), env, upgrade.StoredObjectsInput{LastWriterStopped: base}))
+	require.NoError(t, runner(w, o, nil).Run(context.Background(), env, upgrade.StoredObjectsInput{LastWriterStopped: base}))
 	require.Equal(t, 2, seen, "both projects were recorded before the first pass")
 
 	// A second attempt: project 7 has another GUID. The first one stays recorded.
 	first := w.projects[0].GUID
 	w.projects[0].GUID = uuid.New()
 	w.passes = 0
-	require.NoError(t, runner(w, o).Run(context.Background(), env, upgrade.StoredObjectsInput{LastWriterStopped: base}))
+	require.NoError(t, runner(w, o, nil).Run(context.Background(), env, upgrade.StoredObjectsInput{LastWriterStopped: base}))
 	saved, err := env.Ledger.Saved(context.Background(), upgrade.ScopeStable, stored.PrefixKind)
 	require.NoError(t, err)
 	require.Len(t, saved, 3)
@@ -253,9 +276,28 @@ func TestThePrefixesAreSavedBeforeTheFirstCopyAndAnotherGUIDIsKept(t *testing.T)
 	require.Contains(t, saved, "7|"+w.projects[0].GUID.String())
 }
 
+func TestTheVectorPassRunsWithTheWindowOptionsAndIsProved(t *testing.T) {
+	w := newWorld()
+	v := &vectors{w: w}
+	err := runner(w, &objects{w: w}, v).Run(context.Background(), newEnv(t, w, nil), upgrade.StoredObjectsInput{LastWriterStopped: base})
+	require.ErrorContains(t, err, "not complete", "a status that is not complete is refused")
+	require.True(t, v.opts.Fast)
+	require.Equal(t, base, v.opts.Since)
+
+	v.status = vectorguids.Status{Equal: true, VerifiedSince: ptr(base.Add(time.Hour))}
+	require.NoError(t, runner(w, &objects{w: w}, v).Run(context.Background(), newEnv(t, w, nil), upgrade.StoredObjectsInput{LastWriterStopped: base}))
+}
+
+func TestAComparisonThatStartedBeforeTheWritersStoppedIsNotAProof(t *testing.T) {
+	w := newWorld()
+	v := &vectors{w: w, status: vectorguids.Status{Equal: true, VerifiedSince: ptr(base.Add(-time.Minute))}}
+	err := runner(w, &objects{w: w}, v).Run(context.Background(), newEnv(t, w, nil), upgrade.StoredObjectsInput{LastWriterStopped: base})
+	require.ErrorContains(t, err, "not complete")
+}
+
 func TestADeploymentWithoutAnObjectStoreCopiesNothingAndWaitsForNothing(t *testing.T) {
 	w := newWorld()
-	r := runner(w, &objects{w: w})
+	r := runner(w, &objects{w: w}, nil)
 	r.NoObjectStore = true
 	waited := false
 	r.Wait = func(context.Context, time.Time) error { waited = true; return nil }
@@ -265,27 +307,33 @@ func TestADeploymentWithoutAnObjectStoreCopiesNothingAndWaitsForNothing(t *testi
 	require.Equal(t, -1, w.index("prove-fence"), "and no last pass that needs the fence")
 }
 
+func TestADeploymentWithoutAVectorStoreSkipsThePass(t *testing.T) {
+	w := newWorld()
+	require.NoError(t, runner(w, &objects{w: w}, nil).Run(context.Background(), newEnv(t, w, nil), upgrade.StoredObjectsInput{LastWriterStopped: base}))
+	require.Equal(t, -1, w.index("vectors"))
+}
+
 func TestWhatNoRuleCanSettleIsARefusal(t *testing.T) {
 	w := newWorld()
 	w.objErr = guidnames.ErrNameTooLong
-	err := runner(w, &objects{w: w}).Run(context.Background(), newEnv(t, w, nil), upgrade.StoredObjectsInput{LastWriterStopped: base})
+	err := runner(w, &objects{w: w}, nil).Run(context.Background(), newEnv(t, w, nil), upgrade.StoredObjectsInput{LastWriterStopped: base})
 	require.ErrorIs(t, err, upgrade.ErrRefused)
 
 	w = newWorld()
 	v := &vectors{w: w, err: vectorguids.ErrConflict}
-	err = runner(w, &objects{w: w}).Run(context.Background(), newEnv(t, w, nil), upgrade.StoredObjectsInput{LastWriterStopped: base})
+	err = runner(w, &objects{w: w}, v).Run(context.Background(), newEnv(t, w, nil), upgrade.StoredObjectsInput{LastWriterStopped: base})
 	require.ErrorIs(t, err, upgrade.ErrRefused)
 
 	w = newWorld()
 	w.objErr = errors.New("the store is down")
-	err = runner(w, &objects{w: w}).Run(context.Background(), newEnv(t, w, nil), upgrade.StoredObjectsInput{LastWriterStopped: base})
+	err = runner(w, &objects{w: w}, nil).Run(context.Background(), newEnv(t, w, nil), upgrade.StoredObjectsInput{LastWriterStopped: base})
 	require.Error(t, err)
 	require.NotErrorIs(t, err, upgrade.ErrRefused, "a failure that a retry may cure is not a refusal")
 }
 
 func TestTheMomentTheLastWriterStoppedIsRequired(t *testing.T) {
 	w := newWorld()
-	err := runner(w, &objects{w: w}).Run(context.Background(), newEnv(t, w, nil), upgrade.StoredObjectsInput{})
+	err := runner(w, &objects{w: w}, nil).Run(context.Background(), newEnv(t, w, nil), upgrade.StoredObjectsInput{})
 	require.ErrorContains(t, err, "last writer stopped")
 	require.Zero(t, w.passes)
 }
@@ -298,10 +346,12 @@ func TestTheProofNamesTheStoreThatIsNotEqual(t *testing.T) {
 			Errors: []guidnames.ProjectError{{ProjectID: 8, Error: "list objects: timeout"}},
 		}}}
 	}}
-	err := runner(w, o).Run(context.Background(), newEnv(t, w, nil), upgrade.StoredObjectsInput{LastWriterStopped: base})
+	err := runner(w, o, nil).Run(context.Background(), newEnv(t, w, nil), upgrade.StoredObjectsInput{LastWriterStopped: base})
 	require.Error(t, err)
 	msg := err.Error()
 	for _, want := range []string{"s3:bucket/", "3 of 4 projects", "2 objects pending", "project 8: list objects: timeout"} {
 		require.True(t, strings.Contains(msg, want), "%q is not in %q", want, msg)
 	}
 }
+
+func ptr[T any](v T) *T { return &v }

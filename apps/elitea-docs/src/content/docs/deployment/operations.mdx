@@ -479,11 +479,22 @@ The upgrade converts the database to GUIDs in one step: `elitea-migrate upgrade`
 - **Agent state.** With `AGENTSTATE_DATABASE_URL` the job converts the agent-state database in the same way as the main one, on its own copy. The sessions of the agent worker are deleted (the next turn builds the session again from the chat messages) and the project columns become GUIDs. Sandbox receipts keep their rows. Rows of a project that no longer exists are removed.
 - **Open runs.** The job waits `upgrade.drain.runsSeconds` for open runs. Every run that is still open or paused is ended on the copy with the reason `platform_upgrade`. The chat shows "Run ended by an upgrade" and that the run can be started again. Open approval and question cards of these runs end with them.
 
-## GUID keys of the vector store
+## The vector store in the GUID upgrade
 
-From this release, every point in the vector store is found by the GUIDs of its project, toolkit and agent. The namespace of a toolkit index and the keys in the payload of a point hold the GUID text, and elitea-main writes them on every new point.
+Every point in the vector store holds the number of its project, and some hold the number of a toolkit. The namespace of a wiki, a knowledge graph, an agent's memory and a memory toolkit is a hash of such numbers. After the upgrade to GUIDs the platform looks points up by GUID. So the upgrade moves each point, with its vector and its text. Nothing is embedded again, the models are not called, and people keep their wikis, graphs and memories.
 
-elitea-main does not run a pass over the existing points. The routine `main.vector_guid_keys` and the command `elitea-main vector-guid-keys` are gone, and so is the vector step of `elitea-migrate upgrade`. You have nothing to run and nothing to check in elitea-main for the vector store.
+There is no setting and nothing to turn on. The upgrade job does it in its window, on the copy, after the last server of the previous release has stopped:
+
+- **Project indexes** (toolkit indexes) keep their namespace. Their points get the project GUID where they are.
+- **Wikis, knowledge graphs, agent memory and memory toolkits** are copied under the new namespace, with the project GUID (and the toolkit GUID for memory). The old points are not changed. If the upgrade returns the platform to the old state, it finds all its points as they were.
+- **The check before the swap.** For every group the job counts the old points and the copied points. The upgrade does not go on until they are equal for every project.
+- **Restart.** A pass that was stopped, or that failed, can run again. The copies of an attempt that did not end are removed first, so a point that was deleted in between does not come back.
+
+A group of points whose wiki, toolkit or agent no longer exists, or whose memory label was changed, is not copied. `unresolved_points` in the record of the upgrade counts them. The points of a project that was deleted before the upgrade are counted as `orphan_points` and are not copied.
+
+Plan for the space of the copies: the copied wikis, graphs and memories take as much room in Qdrant as the originals until the clean-up. A toolkit index takes no more room.
+
+After `upgrade.keepDays` the clean-up deletes the old points and the number keys of the toolkit index points. It deletes the old points of a source only when the project has copies in that source; if it has none, they stay and the clean-up says so in its log.
 
 ## Administrative roles from the command line
 

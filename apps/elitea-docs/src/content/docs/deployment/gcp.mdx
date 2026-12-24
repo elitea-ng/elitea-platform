@@ -55,6 +55,13 @@ gcloud iam service-accounts add-iam-policy-binding \
   "elitea-llm@$PROJECT_ID.iam.gserviceaccount.com" \
   --role roles/iam.workloadIdentityUser \
   --member "serviceAccount:$PROJECT_ID.svc.id.goog[elitea/elitea-llm-gateway]"
+
+# Only for an upgrade of an older deployment to GUIDs: the upgrade Job opens the
+# bucket as elitea-main does, through its own KSA (<release>-main-upgrade).
+gcloud iam service-accounts add-iam-policy-binding \
+  "elitea-main@$PROJECT_ID.iam.gserviceaccount.com" \
+  --role roles/iam.workloadIdentityUser \
+  --member "serviceAccount:$PROJECT_ID.svc.id.goog[elitea/elitea-main-upgrade]"
 ```
 
 Use linked GSAs rather than granting roles to the KSA principal directly. AI DIAL authentication needs a Google-signed **ID token**, and GKE's metadata server issues one only for a linked GSA.

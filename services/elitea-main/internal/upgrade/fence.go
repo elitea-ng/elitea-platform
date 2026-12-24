@@ -217,6 +217,10 @@ func (f *fence) Restore(ctx context.Context, env Env) error {
 	slices.SortStableFunc(items, func(a, b Item) int { return restoreRank(a) - restoreRank(b) })
 	var errs []error
 	for _, it := range items {
+		if it.Kind == kindJob {
+			// Said once per Job, here, because the platform cannot undo a delete.
+			env.Log.WarnContext(ctx, "a Job that was running was deleted by the stop and cannot come back; whatever started it must start it again", "job", it.Name)
+		}
 		if err := f.p.restore(ctx, it); err != nil {
 			errs = append(errs, fmt.Errorf("restore %s: %w", it.Key, err))
 		}

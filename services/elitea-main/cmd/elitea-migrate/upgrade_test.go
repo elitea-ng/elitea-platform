@@ -23,7 +23,7 @@ func withFakes(t *testing.T, w *upgradetest.World, store upgrade.StateStore) {
 	t.Helper()
 	saved, savedStore := factories, newUpgradeStore
 	t.Cleanup(func() { factories, newUpgradeStore = saved, savedStore })
-	newUpgradeStore = func(string) upgrade.StateStore { return store }
+	newUpgradeStore = func(string, string) upgrade.StateStore { return store }
 	factories = upgradeFactories{
 		Mode:      func(*upgradeEnv) (upgrade.ModeDetector, error) { return upgradetest.FakeMode{W: w}, nil },
 		Surveyor:  func(*upgradeEnv) (upgrade.Surveyor, error) { return upgradetest.FakeSurveyor{W: w}, nil },

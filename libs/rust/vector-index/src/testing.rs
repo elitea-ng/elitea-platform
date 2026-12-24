@@ -1048,33 +1048,53 @@ impl VectorService for FakeVector {
         ))
     }
 
-    async fn list_guid_key_work(
+    async fn list_old_key_projects(
         &self,
-        request: Request<pb::ListGuidKeyWorkRequest>,
-    ) -> Result<Response<pb::ListGuidKeyWorkResponse>, Status> {
-        self.authenticate("list_guid_key_work", &request)?;
+        request: Request<pb::ListOldKeyProjectsRequest>,
+    ) -> Result<Response<pb::ListOldKeyProjectsResponse>, Status> {
+        self.authenticate("list_old_key_projects", &request)?;
         Err(Status::permission_denied(
-            "only an administrator can list the GUID key work",
+            "only an administrator can list the projects with number keys",
         ))
     }
 
-    async fn stamp_guid_keys(
+    async fn list_old_key_groups(
         &self,
-        request: Request<pb::StampGuidKeysRequest>,
-    ) -> Result<Response<pb::StampGuidKeysResponse>, Status> {
-        self.authenticate("stamp_guid_keys", &request)?;
+        request: Request<pb::ListOldKeyGroupsRequest>,
+    ) -> Result<Response<pb::ListOldKeyGroupsResponse>, Status> {
+        self.authenticate("list_old_key_groups", &request)?;
         Err(Status::permission_denied(
-            "only an administrator can write the GUID keys",
+            "only an administrator can list the groups with number keys",
         ))
     }
 
-    async fn list_unstamped_projects(
+    async fn rewrite_keys(
         &self,
-        request: Request<pb::ListUnstampedProjectsRequest>,
-    ) -> Result<Response<pb::ListUnstampedProjectsResponse>, Status> {
-        self.authenticate("list_unstamped_projects", &request)?;
+        request: Request<pb::RewriteKeysRequest>,
+    ) -> Result<Response<pb::RewriteKeysResponse>, Status> {
+        self.authenticate("rewrite_keys", &request)?;
         Err(Status::permission_denied(
-            "only an administrator can list the unstamped projects",
+            "only an administrator can move the number keys",
+        ))
+    }
+
+    async fn purge_key_copies(
+        &self,
+        request: Request<pb::PurgeKeyCopiesRequest>,
+    ) -> Result<Response<pb::PurgeKeyCopiesResponse>, Status> {
+        self.authenticate("purge_key_copies", &request)?;
+        Err(Status::permission_denied(
+            "only an administrator can purge the copies of an upgrade",
+        ))
+    }
+
+    async fn drop_old_keys(
+        &self,
+        request: Request<pb::DropOldKeysRequest>,
+    ) -> Result<Response<pb::DropOldKeysResponse>, Status> {
+        self.authenticate("drop_old_keys", &request)?;
+        Err(Status::permission_denied(
+            "only an administrator can remove the number keys",
         ))
     }
 }

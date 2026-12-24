@@ -1,8 +1,10 @@
 package upgrade
 
 import (
+	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -49,4 +51,18 @@ func TestChartUsesTheNamesTheFenceReads(t *testing.T) {
 	require.Contains(t, text, LabelExempt+": \""+ExemptValue+"\"", "the chart does not set the label the fence reads")
 	require.Contains(t, text, "name: "+EnvOpenReplicas, "the chart does not set the open replica map")
 	require.Contains(t, text, "name: "+EnvExempt, "the chart does not set the exempt names")
+}
+
+func TestRestoreSaysWhichJobsCannotComeBack(t *testing.T) {
+	f, srv, tok := newFakeAPI(t)
+	f.release()
+	fe, env := kubeFence(t, f, srv, tok)
+	var buf strings.Builder
+	env.Log = slog.New(slog.NewTextHandler(&buf, nil))
+	ctx := tctx(t)
+	require.NoError(t, fe.Record(ctx, env))
+	require.NoError(t, fe.Stop(ctx, env, WaveOne))
+	require.NoError(t, fe.Restore(ctx, env))
+	require.Contains(t, buf.String(), "reindex-1")
+	require.Contains(t, buf.String(), "cannot come back")
 }

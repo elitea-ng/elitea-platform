@@ -66,6 +66,7 @@
             "extraEgress": {"type": "array", "items": {"type": "object"}}
           }
         },
+        "resources": {"type": "object"},
         "keepDays": {"type": "integer", "minimum": 1, "maximum": 3650},
         "window": {
           "type": "object",

@@ -16,6 +16,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage/guidnames"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage/storagefactory"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/vectorguids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/upgrade"
 )
 
@@ -41,7 +42,7 @@ func (c *cleanerPart) Cleanup(ctx context.Context, env upgrade.Env) error {
 	lookup := c.env.Lookup
 	parts := upgrade.CleanParts{
 		Objects:   &objectCleaner{lookup: lookup, log: env.Log, database: main.Name, onClose: c.env.OnClose},
-		Vectors:   keptVectorKeys{},
+		Vectors:   vectorCleaner{lookup: lookup, log: env.Log, db: main.Name},
 		Counters:  counterCleaner{},
 		Databases: &adminDatabases{lookup: lookup},
 	}
@@ -88,7 +89,7 @@ func (o *objectCleaner) open(ctx context.Context) (*pgxpool.Pool, []cleanStore, 
 		}
 		stores = append(stores, cleanStore{cfg: physical, raw: raw})
 	}
-	pool, err := openPool(ctx, o.lookup, o.database)
+	pool, err := openPool(ctx, o.lookup, upgrade.EnvMainDatabaseURL, o.database)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -183,15 +184,36 @@ func isUndefinedTable(err error) bool {
 
 /* ── vectors ───────────────────────────────────────────────────────────── */
 
-// keptVectorKeys is the vector step as long as elitea-vector has no call that
-// removes the numeric keys of a point. It also still filters on them: removing
-// them before the service reads the GUID keys would hide every point. The keys
-// are two short strings per point, so leaving them costs little, and the clean-up
-// says so each time it runs.
-type keptVectorKeys struct{}
+// vectorCleaner is the vector step: it deletes the old points that the upgrade
+// copied, and removes the number keys of the toolkit index points. It reads the
+// project map of the converted database and calls elitea-vector with the identity
+// of the administrator. A deployment with no vector target has no points.
+type vectorCleaner struct {
+	lookup func(string) (string, bool)
+	log    *slog.Logger
+	db     string
+}
 
-func (keptVectorKeys) RemoveNumberKeys(context.Context) error {
-	return fmt.Errorf("%w: elitea-vector has no call that removes them, and it still reads the project number", upgrade.ErrKeysKept)
+func (v vectorCleaner) RemoveNumberKeys(ctx context.Context) error {
+	client, err := openVectorClient(v.lookup, v.log)
+	if err != nil {
+		return err
+	}
+	if client == nil {
+		return nil
+	}
+	defer func() { _ = client.Close() }()
+	pool, err := openPool(ctx, v.lookup, upgrade.EnvMainDatabaseURL, v.db)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	err = vectorguids.NewCleaner(pool, client.Vectors(), v.log).RemoveNumberKeys(ctx)
+	if errors.Is(err, vectorguids.ErrKept) {
+		// The clean-up logs this and goes on: the old points hold space only.
+		return fmt.Errorf("%w: %v", upgrade.ErrKeysKept, err)
+	}
+	return err
 }
 
 /* ── counters ──────────────────────────────────────────────────────────── */

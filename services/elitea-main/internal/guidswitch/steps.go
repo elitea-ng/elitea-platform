@@ -201,6 +201,12 @@ func hasColumn(t *Table, want func(*Column) bool) bool {
 
 func retypes(c *Column) bool { return c.Class == ClassScalar || c.Class == ClassArray }
 
+// holdsDefinitions says that the checks, keys, indexes and views on the column are
+// taken away before it changes and put back after. A column whose type changes
+// has them, and so has a text column that gets a GUID where it held a number: a
+// check that tests for digits would refuse the new value.
+func holdsDefinitions(c *Column) bool { return retypes(c) || c.Class == ClassText }
+
 /* ── drop ──────────────────────────────────────────────────────────────── */
 
 type dropStep struct{}
@@ -208,7 +214,7 @@ type dropStep struct{}
 func (dropStep) Name() string { return "drop" }
 
 func (dropStep) Units(ctx context.Context, env *Env) ([]Unit, error) {
-	return tableUnits(ctx, env, retypes,
+	return tableUnits(ctx, env, holdsDefinitions,
 		func(ctx context.Context, tx pgx.Tx, t *Table) (map[string]any, error) {
 			return dropTable(ctx, tx, t.Schema, t)
 		},
@@ -231,7 +237,7 @@ func dropTable(ctx context.Context, tx pgx.Tx, schema string, t *Table) (map[str
 	}
 	var names []string
 	for _, c := range t.Columns {
-		if retypes(c) {
+		if holdsDefinitions(c) {
 			names = append(names, c.Column)
 		}
 	}

@@ -188,6 +188,10 @@ var (
 		"ELITEA_AUDIT_EXPORT_", "ELITEA_UPGRADE_", "OTEL_EXPORTER_", "ELITEA_ARTIFACT",
 		// The mail and web-push senders run in the background of the server.
 		"SMTP_", "ELITEA_WEB_PUSH",
+		// The LLM gateway: with no address the server composes without it (each
+		// consumer reports that posture), and the check makes no model call that
+		// costs money. The identity and certificate settings go with it.
+		"LLM_GATEWAY", "GATEWAY_IDENTITY_",
 	}
 	selfCheckDropSuffixes = []string{"_SERVICE_CLIENTS", "_AUDIT_CLIENTS", "_INTROSPECTION_CLIENTS"}
 	selfCheckSet          = map[string]string{

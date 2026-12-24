@@ -17,6 +17,13 @@
 //      "cleanup" before the keep time;
 //   6. a fresh install: an empty database is migrated and converted in place.
 //
+// The older database also holds content that costs a person time and money to
+// make again: a wiki of DeepWiki, a graph of Inventory with the answers of the
+// model, and the state of the Inventory refresh. It is read before the upgrade,
+// after a returned upgrade (nothing changed), and after the conversion (the same
+// content, with GUIDs for the numbers), also after the GUID migrations of the two
+// engines have run on the converted database, which must change nothing.
+//
 // The check of the new server is a stand-in script that sits beside the
 // elitea-migrate copy, where the command looks for `elitea-main`. With
 // GUID_UPGRADE_MAIN_BIN set to a real elitea-main it is the real binary, and the
@@ -38,6 +45,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { agentStateSql, expectedCounts, normalize, projectsSql, seedSql } from "./guid-switch-seed.mjs";
+import { FACTS, GUID_SQL, IDS, contentSql, engineGuidMigration, engineHistory, expectedAfter, factDifferences, idProblems, readFacts } from "./guid-upgrade-content.mjs";
+
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
 export const EXIT = Object.freeze({ ok: 0, failed: 1, usage: 2, refused: 3, returned: 6, held: 7 });
 
@@ -95,8 +105,9 @@ function run(command, args, options = {}) {
   return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "", error: result.error };
 }
 
-function psql(url, { sql, file }) {
-  const args = ["-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", url];
+/** `single` runs a file as one transaction, as the migrate Job of an engine does (some files lock a table). */
+function psql(url, { sql, file, single }) {
+  const args = ["-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", ...(single ? ["--single-transaction"] : []), url];
   if (file) args.push("-f", file);
   else args.push("-c", sql);
   const r = run("psql", args);
@@ -180,12 +191,14 @@ export async function main(env = process.env) {
   const dbExists = (name) => psql(admin, { sql: `SELECT count(*) FROM pg_database WHERE datname = '${name}'` }) === "1";
   const allowsConnections = (name) => psql(admin, { sql: `SELECT datallowconn FROM pg_database WHERE datname = '${name}'` }) === "t";
   const dropAll = () => {
-    for (const n of [...Object.values(names), "elitea_upgrade"]) psql(admin, { sql: `DROP DATABASE IF EXISTS ${n} WITH (FORCE)` });
+    for (const n of [...Object.values(names), "elitea_upgrade", ...Object.values(names).map((n) => `elitea_upgrade_${n}`)]) psql(admin, { sql: `DROP DATABASE IF EXISTS ${n} WITH (FORCE)` });
     for (const suffix of ["_guid_new", "_pre_guid"]) for (const n of Object.values(names)) psql(admin, { sql: `DROP DATABASE IF EXISTS ${n}${suffix} WITH (FORCE)` });
   };
 
   let before;
   let beforeAgent;
+  let contentBefore;
+  const readContent = (questions) => readFacts((sql) => psql(url("app"), { sql }), questions);
 
   await step("database of the older release", () => {
     dropAll();
@@ -204,6 +217,14 @@ export async function main(env = process.env) {
     psql(url("app"), { file: seed });
     psql(url("agent"), { sql: agentStateSql(size) });
     fs.rmSync(seed);
+    // The tables of the two engines, from the migrations of the older release, and their content.
+    for (const engine of ["deepwiki", "inventory"]) for (const file of engineHistory(ROOT, engine)) psql(url("app"), { file, single: true });
+    const content = path.join(out, "content.sql");
+    fs.writeFileSync(content, contentSql());
+    psql(url("app"), { file: content });
+    fs.rmSync(content);
+    contentBefore = readContent(FACTS);
+    check("the content (a wiki, a graph, the refresh state) is in the older database", Object.values(contentBefore).every((v) => v !== ""), JSON.stringify(contentBefore));
     before = fingerprint(url("app"));
     beforeAgent = fingerprint(url("agent"));
     const want = expectedCounts(size);
@@ -224,6 +245,8 @@ export async function main(env = process.env) {
     const afterAgent = fingerprint(url("agent"));
     check("the agent-state database is as it was", afterAgent.columns === beforeAgent.columns && JSON.stringify(afterAgent.counts) === JSON.stringify(beforeAgent.counts), "the fingerprint changed");
     check("the maintenance setting is back to what it was", psql(url("app"), { sql: `SELECT count(*) FROM centry.platform_config WHERE section = 'maintenance' AND key = 'maintenance_enabled' AND value::text = 'true'` }) === "0", "maintenance is still on");
+    const contentReturned = factDifferences(contentBefore, readContent(FACTS));
+    check("the wiki, the graph and the refresh state are as they were after the return", contentReturned.length === 0, contentReturned.join("; "));
   });
 
   await step("a job that is killed in the middle is resumed by the next one", async () => {
@@ -274,6 +297,19 @@ export async function main(env = process.env) {
     psql(admin, { sql: `ALTER DATABASE ${names.app}_pre_guid WITH ALLOW_CONNECTIONS false` });
     // The one change that the job makes to the original before it guards it: the maintenance row.
     const changed = countDifferences(before.counts, pre.counts);
+    // The wiki, the graph and the refresh state: kept, with the GUID of each number.
+    const guids = {};
+    for (const [name, sql] of Object.entries(GUID_SQL)) guids[name] = q(sql);
+    check("the mapping names the project and the two toolkits of the content", Object.values(guids).every((g) => /^[0-9a-f-]{36}$/.test(g)), JSON.stringify(guids));
+    const contentAfter = readContent(FACTS);
+    const contentChanged = factDifferences(expectedAfter(contentBefore), contentAfter);
+    check("the wiki, the graph, the answers of the model and the refresh state are kept (only the types of the ids change)", contentChanged.length === 0, contentChanged.join("; "));
+    const wrongIds = idProblems(readContent(IDS), guids);
+    check("their ids are the GUIDs of the project and the toolkits the numbers named", wrongIds.length === 0, wrongIds.join("; "));
+    // The migrate Jobs of the engines run on the converted database, before the new servers.
+    for (const engine of ["deepwiki", "inventory"]) psql(url("app"), { file: engineGuidMigration(ROOT, engine), single: true });
+    const contentGuarded = factDifferences(contentAfter, readContent(FACTS));
+    check("the GUID migrations of the engines change nothing on the converted database", contentGuarded.length === 0 && idProblems(readContent(IDS), guids).length === 0, contentGuarded.join("; "));
     check("the old database is the one from before (every column; the only row added is the maintenance setting)", pre.columns === before.columns && changed.length === 1 && changed[0] === "centry.platform_config: " + before.counts["centry.platform_config"] + " -> " + (Number(before.counts["centry.platform_config"]) + 1), changed.join("; ") || "the columns differ");
   });
 

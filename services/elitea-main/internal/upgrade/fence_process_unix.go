@@ -4,21 +4,33 @@ package upgrade
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"sort"
 	"syscall"
 )
 
+// plausibleGroup is false for the numbers that a damaged or edited run file could
+// hold. kill(-1) signals every process that the user may signal, and kill(0)
+// the own group: neither is a service that this job spawned.
+func plausibleGroup(pid int) bool { return pid > 1 && pid != syscall.Getpgrp() }
+
 // groupAlive says that a process group has a member. EPERM means a member that
 // another user owns: it exists.
 func groupAlive(pid int) bool {
+	if !plausibleGroup(pid) {
+		return false
+	}
 	err := syscall.Kill(-pid, 0)
 	return err == nil || errors.Is(err, syscall.EPERM)
 }
 
 // signalGroup sends SIGTERM (or SIGKILL) to the process group.
 func signalGroup(pid int, kill bool) error {
+	if !plausibleGroup(pid) {
+		return fmt.Errorf("upgrade: the run file names process group %d, which is not a service of this stack; nothing was signalled", pid)
+	}
 	sig := syscall.SIGTERM
 	if kill {
 		sig = syscall.SIGKILL

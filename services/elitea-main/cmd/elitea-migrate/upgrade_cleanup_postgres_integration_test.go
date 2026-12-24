@@ -88,7 +88,7 @@ func TestTheProjectGUIDsOfTheStateTableAreTheLiveOnesAndGoneTablesAreSaid(t *tes
 	require.Error(t, err)
 	require.False(t, strings.Contains(err.Error(), "postgres://"))
 
-	pool, err := openPool(ctx, cleaner.lookup, name)
+	pool, err := openPool(ctx, cleaner.lookup, upgrade.EnvMainDatabaseURL, name)
 	require.NoError(t, err)
 	defer pool.Close()
 	cleaner.pool = pool // the store is not needed to read the table

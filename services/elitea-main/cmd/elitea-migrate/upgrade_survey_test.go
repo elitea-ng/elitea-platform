@@ -91,12 +91,14 @@ func TestInputsNeedTheAdminURLTheKeysAndTheServerBinary(t *testing.T) {
 	require.NotContains(t, err.Error(), "/does/not/exist")
 }
 
-func TestADatabaseOfTheProviderIsRefusedBeforeTheWindow(t *testing.T) {
+// DeepWiki and Inventory keep their wikis and graphs when they have a database of
+// their own: the upgrade converts it with the map of the main database, so the
+// survey has nothing to refuse.
+func TestADatabaseOfTheProviderIsConvertedAndNotRefused(t *testing.T) {
 	values := map[string]string{envUpgradeAdminURL: "postgres://root@db/postgres", "ELITEA_ARTIFACTS_ENABLED": "false"}
-	err := newSurveyor(values, nil).CheckInputs(context.Background(), surveyEnv(
-		upgrade.Database{Role: upgrade.RoleMain, Name: "app"}, upgrade.Database{Role: upgrade.RoleDeepWiki, Name: "wiki"}))
-	require.ErrorIs(t, err, upgrade.ErrRefused)
-	require.ErrorContains(t, err, upgrade.EnvDeepWikiDatabaseURL)
+	require.NoError(t, newSurveyor(values, nil).CheckInputs(context.Background(), surveyEnv(
+		upgrade.Database{Role: upgrade.RoleMain, Name: "app"}, upgrade.Database{Role: upgrade.RoleDeepWiki, Name: "wiki"},
+		upgrade.Database{Role: upgrade.RoleInventory, Name: "inv"})))
 }
 
 // This build of the server cannot read the public project as a GUID, so a

@@ -352,7 +352,7 @@ async function assertConverted(report, collector, label, before, { onlyLast = fa
   const dbs = sql("postgres", "SELECT datname || ':' || datallowconn FROM pg_database WHERE NOT datistemplate ORDER BY 1").split("\n");
   report.check(at("the new database is open and the old one is kept and closed"), dbs.includes("elitea:true") && dbs.includes("elitea_pre_guid:false"), dbs.join(" "));
   report.check(at("no copy is left under its working name"), !dbs.some((d) => d.startsWith("elitea_guid_new")), "");
-  report.check(at("the state database exists"), dbs.some((d) => d.startsWith("elitea_upgrade:")), "");
+  report.check(at("the state database exists"), dbs.some((d) => d.startsWith("elitea_upgrade_elitea:")), "");
 
   const numbered = sql("elitea", "SELECT count(*) FROM pg_namespace WHERE nspname ~ '^p_[0-9]+$'");
   const guided = sql("elitea", "SELECT count(*) FROM pg_namespace WHERE nspname ~ '^p_[0-9a-f]{32}$'");
@@ -403,8 +403,8 @@ async function assertContract(report, guid, label, seededKeys) {
 async function assertReturned(report, collector, before, sigBefore, label) {
   const sigAfter = signature();
   report.check(`${label}: the original database is unchanged`, JSON.stringify(sigAfter) === JSON.stringify({ ...sigBefore, databases: sigAfter.databases }), `before ${JSON.stringify(sigBefore).slice(0, 120)}`);
-  const wanted = sigBefore.databases.filter((d) => !d.startsWith("elitea_upgrade:"));
-  const got = sigAfter.databases.filter((d) => !d.startsWith("elitea_upgrade:"));
+  const wanted = sigBefore.databases.filter((d) => !d.startsWith("elitea_upgrade_"));
+  const got = sigAfter.databases.filter((d) => !d.startsWith("elitea_upgrade_"));
   report.check(`${label}: the same databases, all open, and no copy is left`, JSON.stringify(got) === JSON.stringify(wanted), `now ${got.join(" ")}`);
 
   await waitUntil(

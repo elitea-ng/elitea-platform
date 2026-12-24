@@ -286,3 +286,15 @@ test("the services labelled false are the services the Go fence keeps, both ways
   assert.deepEqual(goKeepList('var composeKeep = []string{\n\t"a", "b-c",\n\t"d",\n}\n'), ["a", "b-c", "d"]);
   assert.deepEqual(goKeepList("nothing here"), []);
 });
+
+test("the clean-up must hold the store settings of the job, or its step fails on every run", () => {
+  const c = upgradeCompose();
+  c.services.up.environment = { STORAGE_BACKEND: "s3", S3_ENDPOINT_URL: "http://s3", DATABASE_URL: "x" };
+  c.services["up-cleanup"] = { restart: "no", profiles: ["cleanup"], labels: { [W]: "false" }, environment: { DATABASE_URL: "x" } };
+  const errors = checkUpgradeOrder({ compose: c, job: "up", open: "up-open", keep: ["pg", "up", "up-open", "up-cleanup"] }).join("\n");
+  assert.match(errors, /up-cleanup: lacks STORAGE_BACKEND/);
+  assert.match(errors, /up-cleanup: lacks S3_ENDPOINT_URL/);
+  assert.doesNotMatch(errors, /lacks DATABASE_URL/);
+  c.services["up-cleanup"].environment = { DATABASE_URL: "x", STORAGE_BACKEND: "s3", S3_ENDPOINT_URL: "http://s3" };
+  assert.equal(checkUpgradeOrder({ compose: c, job: "up", open: "up-open", keep: ["pg", "up", "up-open", "up-cleanup"] }).join("\n"), "");
+});
