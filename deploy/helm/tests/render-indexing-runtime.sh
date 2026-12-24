@@ -90,7 +90,9 @@ import sys, yaml
 
 docs = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d]
 values = [d["data"]["ELITEA_INDEXING_RUNTIME"] for d in docs
-          if d["kind"] == "ConfigMap" and "ELITEA_INDEXING_RUNTIME" in (d.get("data") or {})]
+          if d["kind"] == "ConfigMap" and "ELITEA_INDEXING_RUNTIME" in (d.get("data") or {})
+          # The upgrade job reads a hook copy of the same ConfigMap.
+          and "helm.sh/hook" not in (d["metadata"].get("annotations") or {})]
 assert len(values) == 1, f"expected exactly one ELITEA_INDEXING_RUNTIME, found {values}"
 print(values[0])
 PY
@@ -233,7 +235,9 @@ import sys, yaml
 
 docs = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d]
 values = [d["data"].get("ELITEA_MEMORY_EMBEDDING_MODEL", "-") for d in docs
-          if d["kind"] == "ConfigMap" and "ELITEA_INDEXING_RUNTIME" in (d.get("data") or {})]
+          if d["kind"] == "ConfigMap" and "ELITEA_INDEXING_RUNTIME" in (d.get("data") or {})
+          # The upgrade job reads a hook copy of the same ConfigMap.
+          and "helm.sh/hook" not in (d["metadata"].get("annotations") or {})]
 assert len(values) == 1, values
 print(values[0])
 PY
