@@ -123,7 +123,7 @@ export const InviteUserDialog = ({
   // The chips below say the same thing per address; this line is what the
   // journey and every screen reader announce, so it is not replaced by them.
   const invalidMessage = useMemo(
-    () => (invalid.length > 0 ? `Invalid email: ${invalid.join(', ')}` : ''),
+    () => (invalid.length > 0 ? t('shared.ui.settings.users.invalidEmails', 'Invalid email: {{emails}}', { emails: invalid.join(', ') }) : ''),
     [invalid],
   );
 
@@ -215,7 +215,7 @@ export const InviteUserDialog = ({
           </Box>
         )}
         {error && (
-          <Typography variant="bodySmall" color="error">
+          <Typography variant="bodySmall" color="role.danger">
             {helperText}
           </Typography>
         )}

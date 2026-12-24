@@ -747,9 +747,8 @@ test.describe('#130 write path', () => {
 
       await openMuiSelect(editDialog.getByRole('combobox'));
       for (const role of SEEDED_ROLES) {
-        await expect(
-          page.getByRole('option', { name: role, exact: true }).getByRole('checkbox'),
-        ).not.toBeChecked();
+        // The option is the control: its tick is a picture of `aria-selected`.
+        await expect(page.getByRole('option', { name: role, exact: true })).toHaveAttribute('aria-selected', 'false');
       }
 
       // ── make the change ────────────────────────────────────────────────

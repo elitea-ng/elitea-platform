@@ -125,6 +125,8 @@ export function NativeSubmenu({ label, icon, hint, testId, disabled, children, m
         open={open && row !== null}
         anchorEl={row}
         placement={rtl ? 'left-start' : 'right-start'}
+        // MUI's Popper is a `tooltip` by default; inside the list of a menu only rows may stand, and the submenu is a menu of its own.
+        role="presentation"
         disablePortal
         popperOptions={{ strategy: 'fixed' }}
         modifiers={[

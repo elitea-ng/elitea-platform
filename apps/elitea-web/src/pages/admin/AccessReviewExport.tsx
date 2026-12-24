@@ -16,7 +16,6 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
 import MenuItem from '@mui/material/MenuItem';
-import Snackbar from '@mui/material/Snackbar';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 
@@ -24,6 +23,7 @@ import { t } from '@/shared/i18n';
 
 import { useAdminConsole } from './api/adminConsoleApi';
 import { ACCESS_REVIEW_SETS, downloadAccessReview, type AccessReviewSet } from './api/adminAccessReportsApi';
+import { ErrorToast } from '@/shared/ui/ErrorToast';
 
 /** What to download: every set as JSON, or one set as CSV. */
 type ExportChoice = 'all' | AccessReviewSet;
@@ -133,12 +133,10 @@ export function AccessReviewExport(): ReactNode {
           {t('pages.admin.access.review.download', 'Download')}
         </Button>
       </Box>
-      <Snackbar
-        open={failed}
-        autoHideDuration={6000}
+      <ErrorToast
+        message={failed ? t('pages.admin.access.review.failed', 'The access review could not be exported.') : undefined}
         onClose={() => setFailed(false)}
-        message={t('pages.admin.access.review.failed', 'The access review could not be exported.')}
-        data-testid="admin-access-review-error"
+        testId="admin-access-review-error"
       />
     </Box>
   );

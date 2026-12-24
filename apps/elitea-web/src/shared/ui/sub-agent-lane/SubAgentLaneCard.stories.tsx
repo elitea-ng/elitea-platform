@@ -45,13 +45,8 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-// The spinner is a progress bar with no name (axe: aria-progressbar-name); the word "Running" next to it says the same. The
-// fix is in the component, so the check is relaxed for the two stories that show the spinner.
-const SPINNER_NAME = { a11y: { test: 'todo' } } as const;
-
 /** In a chat answer. While the sub-agent works, its steps are open. */
 export const RunningInAnAnswer: Story = {
-  parameters: SPINNER_NAME,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const header = canvas.getByRole('button', { name: 'Researcher · Find the owners of the services' });
@@ -60,13 +55,12 @@ export const RunningInAnAnswer: Story = {
     // The separator of thousands follows the language of the browser.
     await expect(canvas.getByText(/^3 steps · 1\D?540 tokens$/)).toBeVisible();
     await expect(canvas.getByTestId('cloud-subagent-status')).toHaveTextContent('Running');
-    await expect(canvas.getByRole('progressbar')).toBeInTheDocument();
+    await expect(canvas.getByRole('progressbar', { name: 'Sub-agent is running' })).toBeInTheDocument();
   },
 };
 
 /** In the workspace transcript, the lane is one row, and the whole row opens and closes it. */
 export const RunningInATranscript: Story = {
-  parameters: SPINNER_NAME,
   args: { variant: 'transcript' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

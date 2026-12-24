@@ -23,14 +23,13 @@ import { useMutation } from '@tanstack/react-query';
 
 import BookmarkAddOutlinedIcon from '@mui/icons-material/BookmarkAddOutlined';
 import BookmarkAddedIcon from '@mui/icons-material/BookmarkAdded';
-import Snackbar from '@mui/material/Snackbar';
-import Alert from '@mui/material/Alert';
 
 import { t } from '@/shared/i18n';
 import type { MemoryEntryWriteRequest } from '@/shared/api/generated/model';
 import { createMemory } from '@/shared/api/generated/chat/chat';
 import { serverErrorMessage } from '@/shared/api/serverErrorMessage';
 import { MenuRow, MenuRowIcon, MenuRowText } from '@/shared/ui/native-menu';
+import { ErrorToast } from '@/shared/ui/ErrorToast';
 
 export interface RememberMemoryParams {
   readonly projectId: string;
@@ -82,18 +81,11 @@ export function useRememberMemory({ projectId, content, conversationId }: Rememb
   }, [content, conversationId, saveMutation]);
 
   const toast = (
-    <Snackbar
-      open={errorMessage !== null}
+    <ErrorToast
+      message={errorMessage ? errorMessage : undefined}
       autoHideDuration={4000}
       onClose={() => setErrorMessage(null)}
-      anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-    >
-      {errorMessage ? (
-        <Alert onClose={() => setErrorMessage(null)} severity="error" variant="filled">
-          {errorMessage}
-        </Alert>
-      ) : undefined}
-    </Snackbar>
+    />
   );
 
   return { available: Boolean(projectId) && content.trim() !== '', save, isPending: saveMutation.isPending, justSaved, toast };

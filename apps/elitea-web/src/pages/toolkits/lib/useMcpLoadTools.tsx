@@ -1,12 +1,11 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import Alert from '@mui/material/Alert';
-import Snackbar from '@mui/material/Snackbar';
 import Typography from '@mui/material/Typography';
 
 import { ConnectorNotApprovedNotice, type ConnectorTarget } from '@/features/connector-requests';
 import { McpAuthModal, McpAuthStatusBadge, useGetRemoteMcpTools, type McpConnectorApprovalRequired } from '@/features/mcps';
 import type { ConnectorDeclaredTool } from '@/shared/api/generated/model';
+import { ResultToast } from '@/shared/ui/ResultToast';
 import { t } from '@/shared/i18n';
 
 import type { EditToolDetail } from './toolkitFormTypes';
@@ -300,11 +299,7 @@ export function useMcpLoadTools({ projectId, editToolDetail, onChangeToolDetail 
   const mcpAuthStatus = values.id ? (
     <>
       <McpAuthStatusBadge values={values} projectId={projectId} authConfig={{ onLogin, isRunning: isLoading }} />
-      <Snackbar open={loginFeedback !== undefined} autoHideDuration={6000} onClose={() => setLoginFeedback(undefined)} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
-        <Alert severity={loginFeedback?.severity ?? 'success'} variant="filled" onClose={() => setLoginFeedback(undefined)}>
-          {loginFeedback?.message}
-        </Alert>
-      </Snackbar>
+      <ResultToast toast={loginFeedback} onClose={() => setLoginFeedback(undefined)} />
     </>
   ) : undefined;
   const onLoadTools = () => {

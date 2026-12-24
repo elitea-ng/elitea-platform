@@ -154,6 +154,10 @@ func (c Config) material() mtlsclient.Material {
 	}
 }
 
+// Vectors answers the connection to elitea-vector, for a job that calls it as
+// the administrator identity (the GUID keys of ADR-0068).
+func (c *Client) Vectors() vectorv1.VectorServiceClient { return c.vectors }
+
 // Client calls elitea-vector as the platform's administrator identity.
 type Client struct {
 	conn         *grpc.ClientConn

@@ -20,10 +20,11 @@
  * itself carries the second action, as a key: **Delete** (or Backspace) on the
  * focused row asks to delete it (`aria-keyshortcuts`). For the pointer the
  * trash icon stays in the row, as a hidden-from-assistive-technology click
- * target of that same action, so the look is unchanged. The keyboard path and
- * the pointer path end in the same confirmation. Known limit: a screen reader
- * on a touch device with no keyboard has no delete route. The row's
- * description names the action, but only the key runs it.
+ * target of that same action, so the look is unchanged. A screen reader on a
+ * touch device has no key, so each row has a sibling menu item, hidden from
+ * sight and out of the arrow-key order (no `tabindex`), named "Delete the
+ * chat: <name>": its swipe reaches it and a double tap runs the action. The
+ * keyboard, pointer and touch paths all end in the same confirmation.
  *
  * DELETE IS CONFIRMED with `DeleteEntityModal`, the app's standing
  * delete-confirmation surface — a transcript is exactly the kind of thing
@@ -37,9 +38,11 @@ import IconButton from '@mui/material/IconButton';
 import ListItemText from '@mui/material/ListItemText';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
+import Box from '@mui/material/Box';
 import Tooltip from '@mui/material/Tooltip';
 import type { Theme } from '@mui/material/styles';
 
+import { visuallyHidden } from '@/shared/lib/visuallyHidden';
 import { DeleteEntityModal } from '@/shared/ui/DeleteEntityModal';
 
 /** One stored session, as the menu needs it. */
@@ -149,7 +152,7 @@ export function ChatSessionsMenu<T extends ChatSessionSummary>({
 
       {/* disabledItemsFocusable: arrow keys must stop on a row that cannot continue, so it can be deleted. */}
       <Menu open={anchor !== null} anchorEl={anchor} onClose={closeMenu} slotProps={{ list: { disabledItemsFocusable: true } }}>
-        {conversations.map((conversation) => (
+        {conversations.flatMap((conversation) => [
           <MenuItem
             key={conversation.id}
             selected={conversation.id === currentConversationId}
@@ -187,8 +190,20 @@ export function ChatSessionsMenu<T extends ChatSessionSummary>({
             >
               <DeleteOutlinedIcon fontSize="small" />
             </IconButton>
-          </MenuItem>
-        ))}
+          </MenuItem>,
+          // For assistive technology without a keyboard. No `tabindex`: the menu's arrow keys skip it.
+          <Box
+            key={`${conversation.id}-delete`}
+            component="li"
+            role="menuitem"
+            aria-label={`${labels.remove}: ${sessionLabel(conversation)}`}
+            onClick={() => {
+              setPendingDelete(conversation);
+            }}
+            sx={visuallyHidden}
+            data-testid={`${testIdPrefix}-session-delete-assistive`}
+          />,
+        ])}
       </Menu>
 
       <DeleteEntityModal

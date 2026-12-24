@@ -11,11 +11,10 @@
 import { useCallback, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import Alert from '@mui/material/Alert';
-import Snackbar from '@mui/material/Snackbar';
 
 import { EliteaApiError } from '@/shared/api/generated/mutator';
 import { serverErrorSentence } from '@/shared/api/serverErrorMessage';
+import { ResultToast } from '@/shared/ui/ResultToast';
 import { t } from '@/shared/i18n';
 
 interface Notice {
@@ -48,11 +47,7 @@ export function useToolkitEditorNotice(): ToolkitEditorNotice {
   }, []);
   const view = useMemo(
     () => (
-      <Snackbar open={notice !== undefined} autoHideDuration={6000} onClose={dismiss} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
-        <Alert severity={notice?.severity ?? 'error'} variant="filled" onClose={dismiss}>
-          {notice?.message}
-        </Alert>
-      </Snackbar>
+      <ResultToast toast={notice} onClose={dismiss} />
     ),
     [notice, dismiss],
   );

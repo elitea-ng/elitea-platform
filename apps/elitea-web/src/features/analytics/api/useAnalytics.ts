@@ -55,22 +55,9 @@
  * response carries, so `useAnalyticsToolDetailQuery` takes a `toolkitId`,
  * not a `toolId` (which does not exist anywhere in this domain today).
  *
- * A second, also NOT previously-documented refinement: the baseline's three
- * detail calls (`analyticsApi.js:54-58,93-97,132-136`) all send
- * `date_from`/`date_to` alongside the entity id, but NONE of the three
- * generated detail-params types
- * (`GetAnalyticsUserDetailParams`/`GetAnalyticsToolDetailParams`/
- * `GetAnalyticsAgentDetailParams`) declare those fields — confirmed against
- * the handler: `parseParams(r)` (which reads `start_date`/`end_date`) runs
- * once per request, but its result is only ever passed to
- * `repo.GetXAnalytics(...)` on the LIST branch; every "detail" branch
- * (`Agents()`/`Tools()`/`Users()` in `internal/api/v2/analytics/
- * handler.go`) is a hardcoded stub that never reads `params` at all. The
- * date range genuinely has zero effect on a detail response today, so this
- * file does not send it for the three detail queries — sending dead query
- * params to match the baseline's request shape byte-for-byte would be
- * cargo-culting a value the real contract (and the real handler) both say
- * is inert.
+ * All three detail queries send `date_from`/`date_to` with the entity id. The
+ * server reads them for every detail branch: a reversed range is refused with
+ * 400, and the tool and agent lists in the answer cover that range.
  */
 import { useQuery } from '@tanstack/react-query';
 import type { UseQueryResult } from '@tanstack/react-query';
@@ -264,7 +251,11 @@ export function useAnalyticsToolDetailQuery(
   return useQuery({
     queryKey: [...QUERY_ROOT, 'tools', 'detail', projectId, toolkitId, range.dateFrom, range.dateTo],
     queryFn: async ({ signal }) => {
-      const response = await getAnalyticsToolDetail(projectId ?? '', { toolkit_id: toolkitId ?? '' }, { signal });
+      const response = await getAnalyticsToolDetail(
+        projectId ?? '',
+        { toolkit_id: toolkitId ?? '', date_from: range.dateFrom, date_to: range.dateTo },
+        { signal },
+      );
       // Sending `toolkit_id` always selects the detail branch — see the
       // `useAnalyticsUserDetailQuery` comment above for why this narrowing
       // is explicit, not assumed.
@@ -314,7 +305,7 @@ export function useAnalyticsAgentDetailQuery(
     queryFn: async ({ signal }) => {
       const response = await getAnalyticsAgentDetail(
         projectId ?? '',
-        { application_id: applicationId ?? '' },
+        { application_id: applicationId ?? '', date_from: range.dateFrom, date_to: range.dateTo },
         { signal },
       );
       // Sending `application_id` always selects the detail branch — see

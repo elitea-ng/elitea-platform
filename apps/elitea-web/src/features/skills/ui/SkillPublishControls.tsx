@@ -19,7 +19,6 @@ import type { ReactNode } from 'react';
 import { useState } from 'react';
 
 import Alert from '@mui/material/Alert';
-import Snackbar from '@mui/material/Snackbar';
 
 import { t } from '@/shared/i18n';
 import { DeleteEntityModal } from '@/shared/ui/DeleteEntityModal';
@@ -29,6 +28,7 @@ import { useSkillPublishing } from '../model/useSkillPublishing';
 import { PublishSkillModal } from './PublishSkillModal';
 import { SkillPublishButtons } from './SkillPublishButtons';
 import type { SkillRecord } from '../model/types';
+import { ErrorToast } from '@/shared/ui/ErrorToast';
 
 export interface SkillPublishControlsProps {
   readonly projectId: string | undefined;
@@ -115,21 +115,11 @@ export function SkillPublishControls({
        * global toast host, so it uses a local Snackbar, as
        * `features/toolkits/ui/IndexesTab.tsx` does.
        */}
-      <Snackbar
-        open={state.error !== undefined && !state.isOpen}
-        autoHideDuration={6000}
+      <ErrorToast
+        message={state.isOpen ? undefined : state.error}
         onClose={state.dismissError}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-      >
-        <Alert
-          severity="error"
-          variant="filled"
-          data-testid="skill-unpublish-error"
-          onClose={state.dismissError}
-        >
-          {state.error}
-        </Alert>
-      </Snackbar>
+        testId="skill-unpublish-error"
+      />
     </>
   );
 }

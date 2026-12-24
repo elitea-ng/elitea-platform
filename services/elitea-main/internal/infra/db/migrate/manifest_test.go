@@ -1980,6 +1980,11 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// inventory_refresh_sources and inventory_refresh_scan, empty after the
 	// migration (the default is off). No permission.
 	//
+	// 416: shared/0416_vector_guid_keys.sql, the state of the pass that adds the
+	// GUID keys to the vector store: elitea_runtime.vector_guid_pass and
+	// vector_guid_projects, empty after the migration (issue 4472). No
+	// permission.
+	//
 	// 417: shared/0417_chat_templates.sql, a project's chat templates (issue
 	// 4237): elitea_chat.chat_templates (the slot column and its unique key
 	// are the limit of five, a partial unique index the one default) and

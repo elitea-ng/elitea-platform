@@ -18,6 +18,7 @@ import { t } from '@/shared/i18n';
 import { projectContextStyles } from './ProjectContext.styles';
 import { EnableToggleCard } from './EnableToggleCard';
 import { EditorSection } from './EditorSection';
+import { ErrorToast } from '@/shared/ui/ErrorToast';
 
 // ---------------------------------------------------------------------------
 // Grouped prop interfaces (§3.5 component-props budget)
@@ -212,16 +213,11 @@ export function ProjectContextToasts({
           {t('entities.projectContext.content.saveSuccess', 'Project Context saved successfully')}
         </Alert>
       </Snackbar>
-      <Snackbar
-        open={showErrorToast}
+      <ErrorToast
+        message={showErrorToast ? (errorMessage ?? t('entities.projectContext.content.saveError', 'Failed to save Project Context')) : undefined}
         autoHideDuration={3000}
         onClose={onCloseError}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-      >
-        <Alert onClose={onCloseError} severity="error" variant="filled">
-          {errorMessage ?? t('entities.projectContext.content.saveError', 'Failed to save Project Context')}
-        </Alert>
-      </Snackbar>
+      />
     </>
   );
 }

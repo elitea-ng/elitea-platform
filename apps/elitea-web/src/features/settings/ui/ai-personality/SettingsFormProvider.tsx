@@ -27,12 +27,11 @@
 import type { ReactNode } from 'react';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 
-import Alert from '@mui/material/Alert';
-import Snackbar from '@mui/material/Snackbar';
 import { useQueryClient } from '@tanstack/react-query';
 import { Form, Formik, type FormikHelpers, type FormikProps } from 'formik';
 
 import { ProfileValidationSchema } from '@/features/settings/lib/profile/profileUtils';
+import { ResultToast } from '@/shared/ui/ResultToast';
 import { t } from '@/shared/i18n';
 import {
   getGetCurrentAuthorQueryKey,
@@ -161,22 +160,17 @@ export const SettingsFormProvider = memo(({ children, projectId }: SettingsFormP
       >
         <Form>{children}</Form>
       </Formik>
-      <Snackbar
-        open={toast !== null}
+      <ResultToast
+        toast={
+          toast === null
+            ? undefined
+            : toast === 'error'
+              ? { severity: 'error', message: t('settings.saveError', 'Failed to save settings') }
+              : { severity: 'success', message: t('settings.saveSuccess', 'Settings saved successfully') }
+        }
         autoHideDuration={TOAST_AUTO_HIDE_MS}
         onClose={closeToast}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-      >
-        <Alert
-          onClose={closeToast}
-          severity={toast === 'error' ? 'error' : 'success'}
-          variant="filled"
-        >
-          {toast === 'error'
-            ? t('settings.saveError', 'Failed to save settings')
-            : t('settings.saveSuccess', 'Settings saved successfully')}
-        </Alert>
-      </Snackbar>
+      />
     </>
   );
 });

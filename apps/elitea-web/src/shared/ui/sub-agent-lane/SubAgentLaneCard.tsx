@@ -291,7 +291,7 @@ function AnswerLaneHeader({
         </Typography>
       )}
       <Box component="output" sx={(theme: Theme) => ({ display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0, color: theme.vars.palette.role.textMuted })} data-testid={`${prefix}-status`}>
-        {running && <CircularProgress size="0.75rem" />}
+        {running && <CircularProgress size="0.75rem" aria-label={t('shared.ui.subAgentLane.runningAria', 'Sub-agent is running')} />}
         <Typography variant="labelSmall" component="span">
           {statusLabel(lane.status)}
         </Typography>
@@ -321,7 +321,7 @@ function TranscriptLaneHeader({ lane, prefix, bodyId, open, running, spent, titl
         </Typography>
       )}
       <Box component="output" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0 }} data-testid={`${prefix}-status`}>
-        {running && <CircularProgress size="0.75rem" />}
+        {running && <CircularProgress size="0.75rem" aria-label={t('shared.ui.subAgentLane.runningAria', 'Sub-agent is running')} />}
         <Typography variant="bodySmall" component="span">
           {statusLabel(lane.status)}
         </Typography>

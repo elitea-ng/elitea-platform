@@ -150,13 +150,8 @@ export const SubmenuByKeyboard: Story = {
   },
 };
 
-// MUI's Popper has `role="tooltip"`, and the submenu is a Popper inside the list of the menu, where only rows are allowed
-// (axe: aria-required-children). The fix is in `NativeSubmenu.tsx`, so the check is relaxed for the open submenu only.
-const SUBMENU_ROLE = { a11y: { test: 'todo' } } as const;
-
 /** The pointer opens the submenu, and it stays open while the pointer goes into it. */
 export const SubmenuByPointer: Story = {
-  parameters: SUBMENU_ROLE,
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body);
     await userEvent.click(body.getByRole('button', { name: 'Chat menu' }));

@@ -25,7 +25,6 @@ import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
-import Snackbar from '@mui/material/Snackbar';
 import Typography from '@mui/material/Typography';
 
 import { handoffInfoKey, useHandoffLiveEvents } from '@/features/workspace-handoff';
@@ -33,6 +32,7 @@ import { usePermissionList } from '@/shared/api/generated/auth/auth';
 import type { Permission } from '@/shared/api/generated/model';
 import { eraseWorkspaceHandoff, getWorkspaceHandoff, requestWorkspaceReclaim, type WorkspaceHandoffInfo } from '@/shared/api/workspaceHandoffApi';
 import { i18n, t } from '@/shared/i18n';
+import { ResultToast } from '@/shared/ui/ResultToast';
 import { PERMISSIONS } from '@/shared/lib/permissions';
 
 import { changedCount, useCloudChanges } from './cloudChanges';
@@ -239,13 +239,7 @@ export default function CloudExecutorNotice({ projectId, conversationUuid, execu
         )}
       </Alert>
       <EraseDialog open={confirming} pending={erase.isPending} onClose={() => setConfirming(false)} onConfirm={() => erase.mutate()} />
-      <Snackbar open={toast !== null} autoHideDuration={5000} onClose={() => setToast(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
-        {toast === null ? undefined : (
-          <Alert severity={toast.severity} variant="filled" onClose={() => setToast(null)}>
-            {toast.message}
-          </Alert>
-        )}
-      </Snackbar>
+      <ResultToast toast={toast ?? undefined} autoHideDuration={5000} onClose={() => setToast(null)} />
     </>
   );
 }

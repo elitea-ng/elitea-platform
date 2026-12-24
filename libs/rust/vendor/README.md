@@ -381,6 +381,8 @@ that call site. The 0.37.0 release also holds XLS, CFB, formula and number
 format fixes and a new `workbook_properties()` API. None of those are here.
 The `quick-xml` 0.42 change of 0.37.0 is here (see the table).
 
+The copy stays on `quick-xml` 0.42 until an `xberg` release admits 0.43. Moving it earlier would keep two versions in the lock and need a source port that CI has not compiled.
+
 **Changes.** Nine files, plus the removed lockfile. Every other file is the
 archive's, byte for byte.
 

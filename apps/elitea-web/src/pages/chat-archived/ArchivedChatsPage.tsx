@@ -25,7 +25,6 @@ import List from '@mui/material/List';
 import ListItem from '@mui/material/ListItem';
 import ListItemButton from '@mui/material/ListItemButton';
 import ListItemText from '@mui/material/ListItemText';
-import Snackbar from '@mui/material/Snackbar';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 
@@ -41,6 +40,7 @@ import { useSelectedProject } from '@/widgets/app-shell';
 import { PageToolbar, pageBodySx, pageSx, useListSearchQuery } from '@/widgets/page-header';
 
 import { useArchivedConversations, type ArchivedConversations } from './useArchivedConversations';
+import { ErrorToast } from '@/shared/ui/ErrorToast';
 
 /** "Archived by Ana · 3 hours ago"; a part the row does not carry is left out. */
 function archivedLine(row: Pick<ConversationSummary, 'archived_by' | 'archived_at'>): string {
@@ -153,11 +153,7 @@ export default function ArchivedChatsPage(): ReactNode {
         }}
         copy={{ title: t('pages.chatArchived.deleteTitle', 'Delete conversation'), textContent: t('pages.chatArchived.deleteText', "It can't be restored. Delete ") }}
       />
-      <Snackbar open={archived.error !== undefined} autoHideDuration={6000} onClose={archived.dismissError}>
-        <Alert severity="error" variant="filled" onClose={archived.dismissError}>
-          {archived.error}
-        </Alert>
-      </Snackbar>
+      <ErrorToast message={archived.error} onClose={archived.dismissError} />
     </Box>
   );
 }

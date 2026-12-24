@@ -3,9 +3,7 @@ import { useCallback } from 'react';
 
 import { useParams, useRouteContext } from '@tanstack/react-router';
 
-import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
-import Snackbar from '@mui/material/Snackbar';
 import Typography from '@mui/material/Typography';
 
 import ChatPage from '@/pages/chat';
@@ -28,6 +26,7 @@ import { useNewChatTemplate } from './useNewChatTemplate';
 import { FileCanvasDrawer } from './FileCanvasDrawer';
 import { useFileCanvas } from './useFileCanvas';
 import { useOpenBuilderEntity } from './useOpenBuilderEntity';
+import { ErrorToast } from '@/shared/ui/ErrorToast';
 
 /**
  * Who is signed in, read off the router root context's `auth` seam — the same
@@ -345,16 +344,12 @@ export function ChatWithEditors(): ReactNode {
 
       <NewChatTemplateNotice skipped={newChatTemplate.skipped} onClose={newChatTemplate.dismiss} />
       {/* A refused canvas create, in the server's words — a local Snackbar, as this app has no global toast host. */}
-      <Snackbar
-        open={canvasCreation.createError !== undefined}
+      <ErrorToast
+        message={canvasCreation.createError}
         autoHideDuration={8000}
         onClose={canvasCreation.dismissCreateError}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-      >
-        <Alert severity="error" variant="filled" onClose={canvasCreation.dismissCreateError} data-testid="chat-canvas-create-error">
-          {canvasCreation.createError}
-        </Alert>
-      </Snackbar>
+        testId="chat-canvas-create-error"
+      />
 
       {/* `useEditorMutex`'s own "another editor is open" queue-and-confirm flow (its own doc comment) — distinct from `EditorShell`'s own discard-confirm, which guards a single editor's own close/discard action. */}
       <DeleteEntityModal

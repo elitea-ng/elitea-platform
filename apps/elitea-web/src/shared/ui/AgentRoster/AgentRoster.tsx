@@ -131,8 +131,10 @@ const textSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', flex:
 
 const nameLineSx: SxProps<Theme> = (theme: Theme) => ({ display: 'flex', alignItems: 'center', gap: theme.spacing(1), minWidth: 0 });
 
+// In this theme `text.secondary` is the strong text and `text.primary` the dim one (as in the rows of the entity list):
+// the name is stronger than its description.
 const nameSx: SxProps<Theme> = (theme: Theme) => ({
-  color: theme.vars.palette.text.primary,
+  color: theme.vars.palette.text.secondary,
   overflow: 'hidden',
   textOverflow: 'ellipsis',
   whiteSpace: 'nowrap',
@@ -140,7 +142,7 @@ const nameSx: SxProps<Theme> = (theme: Theme) => ({
 });
 
 const detailSx: SxProps<Theme> = (theme: Theme) => ({
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.text.primary,
   overflow: 'hidden',
   textOverflow: 'ellipsis',
   whiteSpace: 'nowrap',
