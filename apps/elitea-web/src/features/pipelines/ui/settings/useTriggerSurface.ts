@@ -1,6 +1,8 @@
 import { useContext, useMemo, useState } from 'react';
 
-import type { PipelineInboundTrigger, PipelineSchedule } from '@/shared/api/generated/model';
+import { toWebhookScope, useVersionWebhooks } from '@/entities/inbound-webhook';
+
+import type { PipelineSchedule } from '@/shared/api/generated/model';
 import { hasBackendCapability } from '@/shared/config';
 import { computeHasInteractiveElements } from '@/shared/lib/pipelineInteractive';
 import type { SingleSelectOption } from '@/shared/ui/SingleSelect';
@@ -49,17 +51,11 @@ export interface TriggerSurface {
   readonly isUpdating: boolean;
   readonly actions: TriggerActions;
   readonly cron: string;
-  readonly webhookUrl: string | undefined;
-  /** The stored authentication mode and signature header (#970) — what the dialog shows and seeds its selector from. */
-  readonly webhookAuthMode: string | undefined;
-  readonly webhookSignatureHeader: string | undefined;
-  /** The stored provider — what tells a GitLab bearer trigger from a Custom one. */
-  readonly webhookProvider: string | undefined;
-  readonly revealedSecret: string | undefined;
-  /** The project, and the stored rows the dialogs seed their "Runs" choice from (ADR-0045 decision 9). */
+  /** The project and the version the Webhooks window works on. */
   readonly projectId: string | undefined;
+  readonly versionId: VersionId | undefined;
+  /** The stored schedule the dialog seeds its "Runs" choice from (ADR-0045 decision 9). */
   readonly schedule: PipelineSchedule | undefined;
-  readonly webhook: PipelineInboundTrigger | undefined;
   readonly isScheduleModalOpen: boolean;
   readonly isWebhookModalOpen: boolean;
   readonly openScheduleModal: () => void;
@@ -84,10 +80,11 @@ function resolveScope(input: TriggerSurfaceInput, ambient: PipelineTriggerScope 
 }
 
 /** A REVOKED trigger is kept as evidence and refused by the inbound path, so it is not a configured webhook here either. */
-function configuredKinds(triggers: UsePipelineTriggersResult): ConfiguredTriggerKinds {
+function configuredKinds(triggers: UsePipelineTriggersResult, webhookCount: number): ConfiguredTriggerKinds {
   return {
     hasSchedule: triggers.schedule?.configured === true,
-    hasWebhook: triggers.webhook?.configured === true && triggers.webhook.revoked_at === undefined,
+    hasWebhook: webhookCount > 0,
+    hasLegacyWebhook: triggers.webhook?.configured === true && triggers.webhook.revoked_at === undefined,
   };
 }
 
@@ -99,11 +96,11 @@ export function useTriggerSurface(input: TriggerSurfaceInput): TriggerSurface {
   const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
   const [isWebhookModalOpen, setIsWebhookModalOpen] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
-  const [revealedSecret, setRevealedSecret] = useState<string | undefined>(undefined);
 
   const hasInteractiveElements = useMemo(() => computeHasInteractiveElements(versionInstructions), [versionInstructions]);
   const triggers = usePipelineTriggers(projectId, versionId);
-  const kinds = configuredKinds(triggers);
+  const versionWebhooks = useVersionWebhooks(toWebhookScope(projectId, versionId));
+  const kinds = configuredKinds(triggers, versionWebhooks.webhooks.length);
 
   const actions = useTriggerActions({
     triggers,
@@ -111,7 +108,6 @@ export function useTriggerSurface(input: TriggerSurfaceInput): TriggerSurface {
     setIsUpdating,
     setIsScheduleModalOpen,
     setIsWebhookModalOpen,
-    setRevealedSecret,
     onNotifySuccess,
     onNotifyError,
   });
@@ -124,24 +120,18 @@ export function useTriggerSurface(input: TriggerSurfaceInput): TriggerSurface {
     entries: buildTriggerList({
       hasSchedule: kinds.hasSchedule,
       cron: triggers.schedule?.cron,
-      hasWebhook: kinds.hasWebhook,
-      webhookUrl: triggers.webhook?.url,
+      webhookCount: versionWebhooks.webhooks.length,
+      hasLegacyWebhook: kinds.hasLegacyWebhook,
       scheduleTarget: triggers.schedule,
-      webhookTarget: triggers.webhook,
     }),
     tooltip: buildTriggerTooltip(hasInteractiveElements),
     isLoading: triggers.isFetching || isUpdating,
     isUpdating,
     actions,
     cron: triggers.schedule?.cron ?? DEFAULT_PIPELINE_CRON,
-    webhookUrl: triggers.webhook?.url,
-    webhookAuthMode: triggers.webhook?.auth_mode,
-    webhookSignatureHeader: triggers.webhook?.signature_header,
-    webhookProvider: triggers.webhook?.provider,
-    revealedSecret,
     projectId,
+    versionId,
     schedule: triggers.schedule,
-    webhook: triggers.webhook,
     isScheduleModalOpen,
     isWebhookModalOpen,
     openScheduleModal: () => setIsScheduleModalOpen(true),

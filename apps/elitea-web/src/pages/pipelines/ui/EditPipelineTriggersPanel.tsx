@@ -5,13 +5,13 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
+import { Webhooks } from '@/entities/inbound-webhook';
 import { computeHasInteractiveElements } from '@/shared/lib/pipelineInteractive';
 import { t } from '@/shared/i18n';
 import { BasicAccordion } from '@/shared/ui/BasicAccordion';
 
 import { usePipelineTriggerSettings } from '../lib/usePipelineTriggerSettings';
 import { EditPipelineScheduleCard } from './EditPipelineScheduleCard';
-import { EditPipelineTriggerCard } from './EditPipelineTriggerCard';
 import type { VersionId } from '@elitea/client-core/ids';
 
 const sectionSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '1.5rem' };
@@ -26,7 +26,9 @@ export interface EditPipelineTriggersPanelProps {
 
 /**
  * "Triggers & schedules" — the pipeline's two UNATTENDED entry points, issues
- * 192 and 193, in one collapsible section of the configuration form.
+ * 192 and 193, in one collapsible section of the configuration form. The
+ * first is the version's webhooks (ADR-0069, `entities/inbound-webhook`, the same
+ * component the agent editor shows) and the second is its cron schedule.
  *
  * It is a separate file from `EditPipelineConfigurationPanel` for the reason
  * `EditPipelineToolsPanel` already is: that panel is a composition root and
@@ -57,17 +59,7 @@ export function EditPipelineTriggersPanel(props: EditPipelineTriggersPanelProps)
                 {settings.refusal ?? t('pages.pipelines.editPipeline.triggers.error', 'That change could not be saved. Try again.')}
               </Typography>
             )}
-            <EditPipelineTriggerCard
-              projectId={projectId}
-              trigger={settings.trigger}
-              secretUrl={settings.secretUrl}
-              isBusy={settings.isBusy}
-              isReadOnly={isReadOnly}
-              onRotate={(mode) => void settings.rotate(mode)}
-              onReveal={() => void settings.reveal()}
-              onRevoke={() => void settings.revoke()}
-              onHideSecret={settings.hideSecret}
-            />
+            <Webhooks projectId={projectId} versionId={versionId} kind="pipeline" isReadOnly={isReadOnly} />
             <EditPipelineScheduleCard
               projectId={projectId}
               schedule={settings.schedule}
@@ -81,7 +73,7 @@ export function EditPipelineTriggersPanel(props: EditPipelineTriggersPanelProps)
         ),
       },
     ],
-    [settings, isReadOnly, projectId, versionInstructions],
+    [settings, isReadOnly, projectId, versionId, versionInstructions],
   );
 
   if (projectId === undefined || versionId === undefined) return null;

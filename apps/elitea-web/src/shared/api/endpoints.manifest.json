@@ -2969,11 +2969,13 @@
       "responseSchema": "PipelineInboundTrigger",
       "fixture": null,
       "usedBy": [
-        "pages/pipelines"
+        "entities/inbound-webhook",
+        "features/pipelines",
+        "features/agents"
       ]
     },
     {
-      "$comment": "A GET carrying the WRITE permission. It hands back a live credential, which is a different act from reporting that one exists.",
+      "$comment": "A GET carrying the WRITE permission. It hands back a live credential, which is a different act from reporting that one exists. No first-party client calls it any more: a webhook is made and rotated on the inbound_webhooks routes (ADR-0069), and the old trigger is read and revoked only.",
       "id": "pipelines.revealTrigger",
       "method": "GET",
       "path": "/pipeline_triggers/secret/prompt_lib/{projectId}/{versionId}",
@@ -2981,12 +2983,10 @@
       "source": "generated",
       "responseSchema": "PipelineInboundTrigger",
       "fixture": null,
-      "usedBy": [
-        "pages/pipelines"
-      ]
+      "usedBy": []
     },
     {
-      "$comment": "Create AND rotate. They differ only in whether a row was already there, and two operations would be two chances to implement rotation differently from creation.",
+      "$comment": "Create AND rotate. They differ only in whether a row was already there, and two operations would be two chances to implement rotation differently from creation. No first-party client calls it any more: a webhook is made and rotated on the inbound_webhooks routes (ADR-0069), and the old trigger is read and revoked only.",
       "id": "pipelines.rotateTrigger",
       "method": "POST",
       "path": "/pipeline_triggers/prompt_lib/{projectId}/{versionId}",
@@ -2994,9 +2994,7 @@
       "source": "generated",
       "responseSchema": "PipelineInboundTrigger",
       "fixture": null,
-      "usedBy": [
-        "pages/pipelines"
-      ]
+      "usedBy": []
     },
     {
       "$comment": "The row is kept and stamped rather than deleted: a revoked trigger is the evidence that answers 'was this live last Tuesday'.",
@@ -3008,7 +3006,9 @@
       "responseSchema": "PipelineInboundTrigger",
       "fixture": null,
       "usedBy": [
-        "pages/pipelines"
+        "entities/inbound-webhook",
+        "features/pipelines",
+        "features/agents"
       ]
     },
     {
@@ -5179,6 +5179,102 @@
       "fixture": null,
       "usedBy": [
         "features/agent-monitoring"
+      ]
+    },
+    {
+      "id": "inboundWebhooks.list",
+      "method": "GET",
+      "path": "/projects/{project_id}/application_versions/{version_id}/inbound_webhooks",
+      "operationId": "listVersionInboundWebhooks",
+      "source": "generated",
+      "responseSchema": "InboundWebhookList",
+      "fixture": null,
+      "usedBy": [
+        "entities/inbound-webhook"
+      ]
+    },
+    {
+      "id": "inboundWebhooks.create",
+      "method": "POST",
+      "path": "/projects/{project_id}/application_versions/{version_id}/inbound_webhooks",
+      "operationId": "createInboundWebhook",
+      "source": "generated",
+      "responseSchema": "InboundWebhook",
+      "fixture": null,
+      "usedBy": [
+        "entities/inbound-webhook"
+      ]
+    },
+    {
+      "id": "inboundWebhooks.revoke",
+      "method": "DELETE",
+      "path": "/projects/{project_id}/inbound_webhooks/{webhook_id}",
+      "operationId": "revokeInboundWebhook",
+      "source": "generated",
+      "responseSchema": "InboundWebhook",
+      "fixture": null,
+      "usedBy": [
+        "entities/inbound-webhook"
+      ]
+    },
+    {
+      "id": "inboundWebhooks.pause",
+      "method": "POST",
+      "path": "/projects/{project_id}/inbound_webhooks/{id}:pause",
+      "operationId": "pauseInboundWebhook",
+      "source": "generated",
+      "responseSchema": "InboundWebhook",
+      "fixture": null,
+      "usedBy": [
+        "entities/inbound-webhook"
+      ]
+    },
+    {
+      "id": "inboundWebhooks.resume",
+      "method": "POST",
+      "path": "/projects/{project_id}/inbound_webhooks/{id}:resume",
+      "operationId": "resumeInboundWebhook",
+      "source": "generated",
+      "responseSchema": "InboundWebhook",
+      "fixture": null,
+      "usedBy": [
+        "entities/inbound-webhook"
+      ]
+    },
+    {
+      "id": "inboundWebhooks.moveToVersion",
+      "method": "POST",
+      "path": "/projects/{project_id}/inbound_webhooks/{id}:move_to_version",
+      "operationId": "moveInboundWebhookToVersion",
+      "source": "generated",
+      "responseSchema": "InboundWebhook",
+      "fixture": null,
+      "usedBy": [
+        "entities/inbound-webhook"
+      ]
+    },
+    {
+      "id": "inboundWebhooks.rotate",
+      "method": "POST",
+      "path": "/projects/{project_id}/inbound_webhooks/{id}:rotate",
+      "operationId": "rotateInboundWebhookSecret",
+      "source": "generated",
+      "responseSchema": "InboundWebhook",
+      "fixture": null,
+      "usedBy": [
+        "entities/inbound-webhook"
+      ]
+    },
+    {
+      "id": "inboundWebhooks.regenerate",
+      "method": "POST",
+      "path": "/projects/{project_id}/inbound_webhooks/{id}:regenerate",
+      "operationId": "regenerateInboundWebhookSecret",
+      "source": "generated",
+      "responseSchema": "InboundWebhook",
+      "fixture": null,
+      "usedBy": [
+        "entities/inbound-webhook"
       ]
     }
   ]

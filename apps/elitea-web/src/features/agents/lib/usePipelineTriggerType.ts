@@ -1,3 +1,4 @@
+import { toWebhookScope, useVersionWebhooks } from '@/entities/inbound-webhook';
 import { useGetPipelineInboundTrigger, useGetPipelineSchedule } from '@/shared/api/generated/applications/applications';
 import type { PipelineInboundTrigger, PipelineSchedule } from '@/shared/api/generated/model';
 import { wireId } from '@elitea/client-core/ids';
@@ -51,10 +52,13 @@ export function usePipelineTriggerType({ isPipeline, projectId, versionId }: Pip
   const triggerQuery = useGetPipelineInboundTrigger(project, version, { query: { enabled, retry: false } });
   const schedule = okBody<PipelineSchedule>(scheduleQuery.data);
   const webhook = okBody<PipelineInboundTrigger>(triggerQuery.data);
+  const webhooks = useVersionWebhooks(enabled ? toWebhookScope(projectId, versionId) : undefined).webhooks;
 
   if (schedule?.configured === true) {
     return { type: 'schedule', schedule: { cron: schedule.cron, last_run: schedule.last_run }, target: schedule };
   }
+  // A webhook of the version (ADR-0069) is the trigger now; the old trigger below ends at the switch.
+  if (webhooks.length > 0) return { type: 'webhook', schedule: {} };
   // A REVOKED trigger is kept as evidence and refused by the inbound path, so
   // it must not read as a live webhook here either.
   if (webhook?.configured === true && webhook.revoked_at === undefined) {

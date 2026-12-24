@@ -9,7 +9,6 @@ import type { SingleSelectOption } from '@/shared/ui/SingleSelect';
 
 import type { UsePipelineTriggersResult } from '../../api/usePipelineTriggers';
 import { pipelineErrorMessage } from '../../lib/hooks/pipelineErrorMessage';
-import { modeRequest, type WebhookMode } from './pipelineWebhookModal.lib';
 
 /**
  * Split out of `TriggerTypeSelector.tsx` -- constants, pure functions, and
@@ -75,7 +74,10 @@ function pipelineTriggerErrorMessage(error: unknown, fallback: string): string {
 /** Which unattended entry points this pipeline version currently has. */
 export interface ConfiguredTriggerKinds {
   readonly hasSchedule: boolean;
+  /** At least one webhook of the version (ADR-0069). It is managed in the Webhooks window, never removed from here. */
   readonly hasWebhook: boolean;
+  /** The old trigger, which ends at the switch; it can still be revoked. */
+  readonly hasLegacyWebhook: boolean;
 }
 
 /**
@@ -90,7 +92,7 @@ export interface ConfiguredTriggerKinds {
  */
 export function currentTriggerKind(kinds: ConfiguredTriggerKinds): string {
   if (kinds.hasSchedule) return TRIGGER_TYPES.schedule;
-  if (kinds.hasWebhook) return TRIGGER_TYPES.webhook;
+  if (kinds.hasWebhook || kinds.hasLegacyWebhook) return TRIGGER_TYPES.webhook;
   return TRIGGER_TYPES.chat_message;
 }
 
@@ -99,24 +101,31 @@ export interface TriggerListEntry {
   readonly kind: 'schedule' | 'webhook';
   readonly label: string;
   readonly detail: string;
-  /** The stored row: a `workspace_thread` target (ADR-0045 decision 9) shows as "Runs on <thread>". */
+  /** The stored schedule: a `workspace_thread` target (ADR-0045 decision 9) shows as "Runs on <thread>". */
   readonly target?: StoredThreadTarget | undefined;
+}
+
+function webhookDetail(count: number, hasLegacy: boolean): string {
+  const parts: string[] = [];
+  if (count > 0) parts.push(t('pipelines.triggerTypeSelector.webhookCount', '{{count}} webhook(s)', { count }));
+  if (hasLegacy) parts.push(t('pipelines.triggerTypeSelector.webhookLegacy', 'old trigger, ends at the switch'));
+  return parts.join(', ');
 }
 
 export function buildTriggerList(args: {
   readonly hasSchedule: boolean;
   readonly cron: string | undefined;
-  readonly hasWebhook: boolean;
-  readonly webhookUrl: string | undefined;
+  /** How many webhooks the version has, the old trigger not counted. */
+  readonly webhookCount: number;
+  readonly hasLegacyWebhook: boolean;
   readonly scheduleTarget?: StoredThreadTarget | undefined;
-  readonly webhookTarget?: StoredThreadTarget | undefined;
 }): readonly TriggerListEntry[] {
   const entries: TriggerListEntry[] = [];
   if (args.hasSchedule) {
     entries.push({ kind: 'schedule', label: t('pipelines.triggerTypeSelector.scheduleRow', 'Schedule'), detail: args.cron ?? '', target: args.scheduleTarget });
   }
-  if (args.hasWebhook) {
-    entries.push({ kind: 'webhook', label: t('pipelines.triggerTypeSelector.webhookRow', 'Webhook'), detail: args.webhookUrl ?? '', target: args.webhookTarget });
+  if (args.webhookCount > 0 || args.hasLegacyWebhook) {
+    entries.push({ kind: 'webhook', label: t('pipelines.triggerTypeSelector.webhookRow', 'Webhook'), detail: webhookDetail(args.webhookCount, args.hasLegacyWebhook) });
   }
   return entries;
 }
@@ -139,7 +148,7 @@ export function useAutoResetTriggerOnInteractive(args: {
 
   useEffect(() => {
     const becameInteractive = !prevHasInteractiveRef.current && hasInteractiveElements;
-    const hasIncompatibleTrigger = kinds.hasSchedule || kinds.hasWebhook;
+    const hasIncompatibleTrigger = kinds.hasSchedule || kinds.hasLegacyWebhook;
 
     if (becameInteractive && hasIncompatibleTrigger) {
       removeAll()
@@ -150,7 +159,7 @@ export function useAutoResetTriggerOnInteractive(args: {
     prevHasInteractiveRef.current = hasInteractiveElements;
     // baseline's own deps array (`TriggerTypeSelector.jsx:135-143`).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasInteractiveElements, kinds.hasSchedule, kinds.hasWebhook]);
+  }, [hasInteractiveElements, kinds.hasSchedule, kinds.hasLegacyWebhook]);
 }
 
 /**
@@ -162,15 +171,8 @@ export interface TriggerActions {
   readonly handleTriggerTypeChange: (newType: string) => Promise<void>;
   /** `target`: the `workspace_thread` fields (ADR-0045 decision 9), or `target_kind: pipeline` to clear a stored thread; absent keeps the stored target. */
   readonly handleScheduleSubmit: (cronExpression: string, target?: ThreadTargetFieldsBody, timezone?: string) => Promise<unknown>;
-  readonly handleDeleteKind: (kind: 'schedule' | 'webhook') => Promise<unknown>;
-  /**
-   * Rotate (or create) the inbound trigger. The MODE travels with it because
-   * the backend writes it on this route and nowhere else (#970): a rotate
-   * without one moves a signing trigger back to the bearer mode. The target
-   * is written on this route too; absent keeps the stored one.
-   */
-  readonly handleRotateWebhook: (mode?: WebhookMode, target?: ThreadTargetFieldsBody) => Promise<unknown>;
-  readonly handleRevealWebhook: () => Promise<unknown>;
+  readonly handleDeleteSchedule: () => Promise<unknown>;
+  /** Removes the schedule and the old trigger. Webhooks are managed in their own window and are never removed from here. */
   readonly removeAll: () => Promise<void>;
 }
 
@@ -180,14 +182,13 @@ interface TriggerActionsArgs {
   readonly setIsUpdating: (value: boolean) => void;
   readonly setIsScheduleModalOpen: (value: boolean) => void;
   readonly setIsWebhookModalOpen: (value: boolean) => void;
-  readonly setRevealedSecret: (value: string | undefined) => void;
   readonly onNotifySuccess: ((message: string) => void) | undefined;
   readonly onNotifyError: ((message: string) => void) | undefined;
 }
 
-/** Every trigger-mutating handler (baseline: `TriggerTypeSelector.jsx:154-271`, re-pointed at the two Go facilities). */
+/** Every trigger-mutating handler (baseline: `TriggerTypeSelector.jsx:154-271`, re-pointed at the schedule and the webhook window). */
 export function useTriggerActions(args: TriggerActionsArgs): TriggerActions {
-  const { triggers, kinds, setIsUpdating, setIsScheduleModalOpen, setIsWebhookModalOpen, setRevealedSecret, onNotifySuccess, onNotifyError } = args;
+  const { triggers, kinds, setIsUpdating, setIsScheduleModalOpen, setIsWebhookModalOpen, onNotifySuccess, onNotifyError } = args;
 
   // `withTarget`: the write carries a thread target, so the dialog shows a
   // refusal of it on its field, and the toast would only repeat it.
@@ -215,44 +216,18 @@ export function useTriggerActions(args: TriggerActionsArgs): TriggerActions {
     [run, triggers, onNotifySuccess],
   );
 
-  const handleRotateWebhook = useCallback(
-    (mode?: WebhookMode, target?: ThreadTargetFieldsBody) => run(async () => {
-      const rotated = await triggers.rotateWebhook(mode === undefined && target === undefined ? undefined : { ...(mode === undefined ? {} : modeRequest(mode)), ...target });
-      setRevealedSecret(rotated.secret);
-      setIsWebhookModalOpen(true);
-      onNotifySuccess?.(t('pipelines.triggerTypeSelector.webhookConfigured', 'Webhook configured successfully'));
-    }, t('pipelines.triggerTypeSelector.webhookConfigureFailed', 'Failed to configure webhook'), target !== undefined),
-    [run, triggers, setRevealedSecret, setIsWebhookModalOpen, onNotifySuccess],
-  );
-
-  const handleRevealWebhook = useCallback(
+  const handleDeleteSchedule = useCallback(
     () => run(async () => {
-      const revealed = await triggers.revealWebhook();
-      setRevealedSecret(revealed.secret);
-    }, t('pipelines.triggerTypeSelector.revealFailed', 'Failed to reveal the webhook secret — rotate it to get a new one')),
-    [run, triggers, setRevealedSecret],
-  );
-
-  const handleDeleteKind = useCallback(
-    (kind: 'schedule' | 'webhook') => run(async () => {
-      if (kind === 'schedule') {
-        await triggers.removeSchedule();
-        onNotifySuccess?.(t('pipelines.triggerTypeSelector.scheduleRemoved', 'Schedule removed'));
-        return;
-      }
-      await triggers.removeWebhook();
-      setRevealedSecret(undefined);
-      setIsWebhookModalOpen(false);
-      onNotifySuccess?.(t('pipelines.triggerTypeSelector.webhookRemoved', 'Webhook revoked'));
+      await triggers.removeSchedule();
+      onNotifySuccess?.(t('pipelines.triggerTypeSelector.scheduleRemoved', 'Schedule removed'));
     }, t('pipelines.triggerTypeSelector.removeFailed', 'Failed to remove the trigger')),
-    [run, triggers, setRevealedSecret, setIsWebhookModalOpen, onNotifySuccess],
+    [run, triggers, onNotifySuccess],
   );
 
   const removeAll = useCallback(async (): Promise<void> => {
     if (kinds.hasSchedule) await triggers.removeSchedule();
-    if (kinds.hasWebhook) await triggers.removeWebhook();
-    setRevealedSecret(undefined);
-  }, [kinds.hasSchedule, kinds.hasWebhook, triggers, setRevealedSecret]);
+    if (kinds.hasLegacyWebhook) await triggers.removeWebhook();
+  }, [kinds.hasSchedule, kinds.hasLegacyWebhook, triggers]);
 
   const handleTriggerTypeChange = useCallback(
     async (newType: string): Promise<void> => {
@@ -261,11 +236,13 @@ export function useTriggerActions(args: TriggerActionsArgs): TriggerActions {
         return;
       }
       if (newType === TRIGGER_TYPES.webhook) {
-        if (kinds.hasWebhook) {
-          setIsWebhookModalOpen(true);
-          return;
-        }
-        await handleRotateWebhook();
+        setIsWebhookModalOpen(true);
+        return;
+      }
+      if (kinds.hasWebhook) {
+        // A webhook belongs to its owner and is revoked by them, one at a time, never as a side effect of this list.
+        setIsWebhookModalOpen(true);
+        onNotifyError?.(t('pipelines.triggerTypeSelector.webhooksRemain', 'This version still has webhooks. Revoke them in the Webhooks window first.'));
         return;
       }
       await run(async () => {
@@ -273,8 +250,8 @@ export function useTriggerActions(args: TriggerActionsArgs): TriggerActions {
         onNotifySuccess?.(t('pipelines.triggerTypeSelector.updatedToChatMessage', 'Trigger updated to Chat Message'));
       }, t('pipelines.triggerTypeSelector.updateFailed', 'Failed to update trigger'));
     },
-    [kinds.hasWebhook, setIsScheduleModalOpen, setIsWebhookModalOpen, handleRotateWebhook, run, removeAll, onNotifySuccess],
+    [kinds.hasWebhook, setIsScheduleModalOpen, setIsWebhookModalOpen, run, removeAll, onNotifySuccess, onNotifyError],
   );
 
-  return { handleTriggerTypeChange, handleScheduleSubmit, handleDeleteKind, handleRotateWebhook, handleRevealWebhook, removeAll };
+  return { handleTriggerTypeChange, handleScheduleSubmit, handleDeleteSchedule, removeAll };
 }
