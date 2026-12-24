@@ -47,7 +47,7 @@ SELECT canonical FROM elitea_runtime.security_signals WHERE signal_type = ANY($1
 		if err := json.Unmarshal(b, &c); err != nil {
 			t.Fatal(err)
 		}
-		out = append(out, storedSignal{Type: c.Signal.Type, Severity: c.Signal.Severity, ProjectID: c.ProjectID.Int64(), Labels: c.Signal.Labels, Target: c.Target})
+		out = append(out, storedSignal{Type: c.Signal.Type, Severity: c.Signal.Severity, ProjectID: numberOfTestGUID(c.ProjectGUID), Labels: c.Signal.Labels, Target: c.Target})
 	}
 	return out
 }
@@ -108,7 +108,7 @@ func roleAssignment(actor int64, roles []string, elevation string) securityaudit
 
 func membership(actor, project int64, facts securityaudit.MembershipFacts, elevation string) securityaudit.AdminAccessChanged {
 	return securityaudit.AdminAccessChanged{
-		ActorUserID: actor, SubjectType: "user", SubjectID: "9", TenantProjectID: objectids.ProjectIDFromInt64(project),
+		ActorUserID: actor, SubjectType: "user", SubjectID: "9", TenantProjectID: objectids.ProjectIDFromTestNumber(uint64(project)),
 		Change: securityaudit.AccessChange{
 			Kind: securityaudit.AccessProjectMembership, After: []string{"viewer"}, Membership: &facts, ElevationID: elevation,
 		},

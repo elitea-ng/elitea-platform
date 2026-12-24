@@ -14,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
@@ -143,7 +144,7 @@ func TestADetailCarriesAReferenceForAnEvidenceReader(t *testing.T) {
 	if d.Signal.Evidence.Digest != "d1" {
 		t.Fatalf("the digest was lost: %+v", d.Signal.Evidence)
 	}
-	if len(w.steps.keys) != 1 || w.steps.keys[0].ProjectID != 7 {
+	if len(w.steps.keys) != 1 || w.steps.keys[0].ProjectID != objectids.ProjectIDFromTestNumber(uint64(7)) {
 		t.Fatalf("status keys = %+v", w.steps.keys)
 	}
 }

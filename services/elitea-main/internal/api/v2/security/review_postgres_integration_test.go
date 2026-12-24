@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/security"
 )
 
@@ -43,7 +44,7 @@ func TestEachStateWritesARowAndTheNewestIsTheState(t *testing.T) {
 		{0, "access.authz_denied", "medium", "", 3 * time.Minute, false},
 	})
 	signal := reviewed(t, store, ids[0])
-	if signal.ProjectID != 7 || signal.ID <= 0 || signal.EventID != ids[0] {
+	if signal.ProjectID != objectids.ProjectIDFromTestNumber(uint64(7)) || signal.ID <= 0 || signal.EventID != ids[0] {
 		t.Fatalf("reviewed signal %+v", signal)
 	}
 	for _, state := range []string{security.TriageAcknowledged, security.TriageResolved, security.TriageFalsePositive} {
@@ -155,7 +156,7 @@ func TestAFalsePositiveLeavesTheOverviewCountsAndTheOpenHighFigure(t *testing.T)
 		t.Fatalf("open high %d, want 2 (the acknowledged and the new one)", after.OpenHighSeverity)
 	}
 	for _, p := range after.TopProjects {
-		if p.ProjectID == 7 && p.Count != 1 {
+		if p.ProjectID == objectids.ProjectIDFromTestNumber(uint64(7)) && p.Count != 1 {
 			t.Fatalf("project 7 counts %d, want 1 without its false positive", p.Count)
 		}
 	}

@@ -40,6 +40,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	browserapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/browserauth"
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
@@ -322,8 +323,8 @@ SELECT partition, convert_from(canonical, 'UTF8')::jsonb #>> '{signal,labels}',
 		if err := rows.Scan(&partition, &labels, &targetType, &targetID); err != nil {
 			t.Fatal(err)
 		}
-		if partition != securitysignal.PartitionFor(0) {
-			t.Errorf("a failure in partition %s, want the platform partition %s", partition, securitysignal.PartitionFor(0))
+		if partition != securitysignal.PartitionFor(objectids.ProjectIDFromTestNumber(uint64(0))) {
+			t.Errorf("a failure in partition %s, want the platform partition %s", partition, securitysignal.PartitionFor(objectids.ProjectIDFromTestNumber(uint64(0))))
 		}
 		if !strings.Contains(labels, securitysignal.LabelReason+string(browserapp.SignInBadCredentials)) {
 			t.Errorf("a failure's labels %s name no reason %s", labels, browserapp.SignInBadCredentials)

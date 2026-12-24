@@ -26,8 +26,8 @@ func goldenRow(t *testing.T, mutate func(*securitysignal.Canonical)) SignalRow {
 	part, start, end := 0, 10, 42
 	selfSupplied, claimed := false, false
 	c := securitysignal.Canonical{
-		Form: securitysignal.CanonicalForm, Partition: "3", Epoch: 1, PartitionSeq: 5,
-		EventID: "0192f0c1-7b6e-7c3a-8f00-000000000010", Time: "2026-11-25T09:30:00Z", ProjectID: 3,
+		Form: securitysignal.CanonicalForm, Partition: "00000000-0000-0000-0000-000000000003", Epoch: 1, PartitionSeq: 5,
+		EventID: "0192f0c1-7b6e-7c3a-8f00-000000000010", Time: "2026-11-25T09:30:00Z", ProjectGUID: "00000000-0000-0000-0000-000000000003",
 		Actor:  securitysignal.Actor{Type: "user", ID: goldenSurrogate, Role: "affected"},
 		Target: &securitysignal.Target{Type: "application", ID: "42", ReleaseID: "8"},
 		Correlation: &securitysignal.Correlation{
@@ -82,7 +82,7 @@ func TestSignalRowMapsToAValidEnvelope(t *testing.T) {
 		event.Action != "content.prompt_injection" || event.Outcome != OutcomeDeny {
 		t.Fatalf("envelope head = %+v", event)
 	}
-	if event.Chain == nil || event.Chain.Partition != "3" || event.Chain.Sequence != 5 ||
+	if event.Chain == nil || event.Chain.Partition != "00000000-0000-0000-0000-000000000003" || event.Chain.Sequence != 5 ||
 		event.Chain.Hash != hex.EncodeToString(row.Hash) || event.Chain.PrevHash != hex.EncodeToString(row.PrevHash) {
 		t.Fatalf("chain = %+v", event.Chain)
 	}
@@ -105,7 +105,7 @@ func TestSignalRowMapsToAValidEnvelope(t *testing.T) {
 func TestMinimalSignalRowMapsToAValidEnvelope(t *testing.T) {
 	schema := compileSchema(t)
 	row := goldenRow(t, func(c *securitysignal.Canonical) {
-		c.Partition, c.ProjectID, c.PartitionSeq = "0", 0, 1
+		c.Partition, c.ProjectGUID, c.PartitionSeq = securitysignal.PlatformPartition, securitysignal.PlatformPartition, 1
 		c.Actor = securitysignal.Actor{Type: "system", ID: "elitea-main", Role: "subject"}
 		c.Target, c.Correlation, c.ClientKeyDigest = nil, nil, ""
 		c.Signal = securitysignal.Signal{

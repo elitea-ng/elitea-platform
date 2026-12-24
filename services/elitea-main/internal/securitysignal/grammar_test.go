@@ -545,7 +545,7 @@ func TestAnAccountIdentifierThatMatchedNoAccountIsDropped(t *testing.T) {
 	accounts := &fakeAccounts{match: map[string]int64{"known@example.com": 11}}
 	ing := NewIngester(IngesterConfig{Keys: testKeys(), Accounts: accounts})
 	in := validInput()
-	in.Type, in.Disposition, in.ProjectID = "access.authn_failed", DispositionRejected, 0
+	in.Type, in.Disposition, in.ProjectID = "access.authn_failed", DispositionRejected, objectids.ProjectIDFromTestNumber(uint64(0))
 	in.Actor = InputActor{Type: "unknown"}
 	in.AccountIdentifier = "nobody@example.com"
 	p, err := ing.prepare(context.Background(), &recordingTx{}, in)

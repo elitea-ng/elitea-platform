@@ -8,6 +8,7 @@ import (
 
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/delegationnotice"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -15,7 +16,7 @@ import (
 func deniedCredentialEvent() securityaudit.SecurityEvent {
 	return securityaudit.SecurityEvent{
 		ID: "0190a8d2-0000-7000-8000-000000002366", Type: securityaudit.TypeDecision, Time: time.Unix(1_800_000_000, 0).UTC(),
-		TenantProjectID: 42, Action: CredentialUseAction, Effect: securityaudit.EffectDeny, Reasons: []string{"grant_missing"},
+		GUIDChain: true, ProjectGUID: testProjectGUID(42), Action: CredentialUseAction, Effect: securityaudit.EffectDeny, Reasons: []string{"grant_missing"},
 		PrincipalRef: "user:7", ExecutionID: "execution-1", DecisionID: "0190a8d2-0000-7000-8000-00000000d001",
 		CorrelationID: "4bf92f3577b34da6a3ce929d0e0e4736",
 	}
@@ -36,7 +37,7 @@ func TestCredentialDeniedSignalIsDerivedOnlyFromCredentialDenies(t *testing.T) {
 	if !ok || !observes(deny) {
 		t.Fatal("a credential deny gave no signal")
 	}
-	if in.Type != TypeCredentialDenied || in.Disposition != DispositionRejected || in.ProjectID != 42 ||
+	if in.Type != TypeCredentialDenied || in.Disposition != DispositionRejected || in.ProjectID != objectids.ProjectIDFromTestNumber(uint64(42)) ||
 		in.Actor.Type != "user" || in.Actor.UserID != 7 || in.ExecutionID != "execution-1" || in.TraceID != "4bf92f3577b34da6a3ce929d0e0e4736" ||
 		in.API != CredentialUseAction || in.SourceService != "elitea-worker" {
 		t.Fatalf("input %+v", in)
@@ -118,15 +119,15 @@ func TestUserActorIsOnlyAPerson(t *testing.T) {
 func refusedNotice() delegationnotice.Refusal {
 	return delegationnotice.Refusal{
 		Notice: delegationnotice.Notice{ID: "call-1", Kind: "refused", Reason: "no_grant", Code: "DELEGATION_GRANT_MISSING",
-			Edge: delegationnotice.Edge{Kind: "agent_tool", CallerID: 2, CalleeID: 1}},
-		ProjectID: 1, ExecutionID: "execution-1", At: time.Unix(1_800_000_000, 0).UTC(),
+			Edge: delegationnotice.Edge{Kind: "agent_tool", CallerID: objectids.ApplicationIDFromTestNumber(uint64(2)), CalleeID: objectids.ApplicationIDFromTestNumber(uint64(1))}},
+		ProjectID: objectids.ProjectIDFromTestNumber(uint64(1)), ExecutionID: "execution-1", At: time.Unix(1_800_000_000, 0).UTC(),
 	}
 }
 
 func TestDelegationRefusedSignal(t *testing.T) {
 	r := refusedNotice()
 	in, ok := DeriveDelegationRefusedSignal(r)
-	if !ok || in.Type != TypeDelegationRefused || in.Actor.Type != "agent" || in.Actor.ID != "2" ||
+	if !ok || in.Type != TypeDelegationRefused || in.Actor.Type != "agent" || in.Actor.ID != objectids.ApplicationIDFromTestNumber(2).String() ||
 		in.API != "delegation.agent_tool" || in.SourceService != "elitea-worker" || in.ExecutionID != "execution-1" {
 		t.Fatalf("input %+v", in)
 	}
@@ -140,7 +141,7 @@ func TestDelegationRefusedSignal(t *testing.T) {
 		t.Fatal("the same tool call id in another run gave the same signal id")
 	}
 	noCaller := r
-	noCaller.Notice.Edge.CallerID = 0
+	noCaller.Notice.Edge.CallerID = objectids.ApplicationIDFromTestNumber(uint64(0))
 	if n, _ := DeriveDelegationRefusedSignal(noCaller); n.Actor.Type != "unknown" {
 		t.Fatalf("actor %+v", n.Actor)
 	}
@@ -158,7 +159,7 @@ func TestRemoteAgentRefusalSignalTakesThePreAuthBudget(t *testing.T) {
 	b, _ := newTestBuffer(t, &fakeBatchIngester{}, BufferConfig{})
 	signals := RemoteAgentRefusalSignals{Buffer: b}
 	r := RemoteAgentRefusal{AuditEventID: "0190a8d2-0000-7000-8000-00000000a001", RefusalID: "0190a8d2-0000-7000-8000-00000000a001",
-		ProjectID: 9, UserID: 42, Code: "agent_assertion_replayed", Operation: "mcp.endpoint",
+		ProjectID: objectids.ProjectIDFromTestNumber(uint64(9)), UserID: 42, Code: "agent_assertion_replayed", Operation: "mcp.endpoint",
 		TraceID: "4bf92f3577b34da6a3ce929d0e0e4736"}
 	signals.RemoteAgentRefused(r)
 	pre := r

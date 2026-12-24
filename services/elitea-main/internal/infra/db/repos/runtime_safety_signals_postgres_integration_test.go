@@ -158,7 +158,7 @@ func TestPostgresApprovalRejectionGivesOneSignal(t *testing.T) {
 		t.Fatalf("signals = %+v, want one (the rejection, once)", signals)
 	}
 	s := signals[0]
-	if s.ProjectID != objectids.ProjectIDFromTestNumber(1) || s.Signal.Disposition != securitysignal.DispositionRejected || s.Signal.Origin != securitysignal.OriginServer {
+	if s.ProjectGUID != objectids.ProjectIDFromTestNumber(1).String() || s.Signal.Disposition != securitysignal.DispositionRejected || s.Signal.Origin != securitysignal.OriginServer {
 		t.Fatalf("signal = %+v", s)
 	}
 	if s.Actor.Type != "user" || s.Actor.ID == "" || s.Actor.ID == "42" || s.Actor.Role != "subject" {
@@ -270,7 +270,7 @@ func assertOneCapSignal(t *testing.T, pool *pgxpool.Pool, executionID, cap, stop
 	}
 	s := signals[0]
 	if label(s, securitysignal.LabelCap) != cap || label(s, securitysignal.LabelStop) != stop ||
-		s.Signal.Disposition != securitysignal.DispositionBlocked || s.ProjectID != objectids.ProjectIDFromTestNumber(1) {
+		s.Signal.Disposition != securitysignal.DispositionBlocked || s.ProjectGUID != objectids.ProjectIDFromTestNumber(1).String() {
 		t.Fatalf("%s: signal = %+v", executionID, s)
 	}
 }
@@ -408,7 +408,7 @@ func TestPostgresBreakerTripGivesOneSignalPerRule(t *testing.T) {
 		if !ok || label(s, securitysignal.LabelObserved) != numbers[0] || label(s, securitysignal.LabelThreshold) != numbers[1] {
 			t.Errorf("signal %d labels %v", i, s.Signal.Labels)
 		}
-		if s.ProjectID != objectids.ProjectIDFromTestNumber(1) || s.Target == nil || s.Target.Type != "application" || s.Signal.Severity != securitysignal.SeverityHigh {
+		if s.ProjectGUID != objectids.ProjectIDFromTestNumber(1).String() || s.Target == nil || s.Target.Type != "application" || s.Signal.Severity != securitysignal.SeverityHigh {
 			t.Errorf("signal %d = %+v", i, s)
 		}
 	}
@@ -495,7 +495,7 @@ func TestPostgresSuspensionStartAndEndGiveOneSignalEach(t *testing.T) {
 		start, end := signals[2*i], signals[2*i+1]
 		for phase, s := range map[string]securitysignal.Canonical{"start": start, "end": end} {
 			if label(s, securitysignal.LabelPhase) != phase || label(s, securitysignal.LabelScope) != string(c.target.Scope) ||
-				label(s, securitysignal.LabelSource) != string(c.source) || s.ProjectID != objectids.ProjectIDFromTestNumber(c.project) {
+				label(s, securitysignal.LabelSource) != string(c.source) || s.ProjectGUID != objectids.ProjectIDFromTestNumber(c.project).String() {
 				t.Errorf("case %d %s: %+v", i, phase, s)
 			}
 		}
@@ -566,7 +566,7 @@ func TestPostgresOtherResumeWritersSignalTheEnd(t *testing.T) {
 			ends = append(ends, s)
 		}
 	}
-	if len(ends) != 1 || label(ends[0], securitysignal.LabelSource) != "dismissal" || ends[0].ProjectID != objectids.ProjectIDFromTestNumber(1) {
+	if len(ends) != 1 || label(ends[0], securitysignal.LabelSource) != "dismissal" || ends[0].ProjectGUID != objectids.ProjectIDFromTestNumber(1).String() {
 		t.Fatalf("end signals = %+v (suspension %d)", ends, created.ID)
 	}
 }

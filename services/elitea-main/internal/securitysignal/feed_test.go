@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // feedHarness is a Feed over a commit check the test controls and a
@@ -170,12 +172,12 @@ func TestNewFeedRefusesAnIncompleteConfig(t *testing.T) {
 // The frame of a row: ids and enums only; the platform partition has no
 // project.
 func TestFeedFrameOfCarriesIDsAndEnumsOnly(t *testing.T) {
-	project := feedFrameOf(prepared{in: Input{Type: "access.authz_denied"}, projectID: 7, severity: SeverityHigh},
+	project := feedFrameOf(prepared{in: Input{Type: "access.authz_denied"}, projectID: objectids.ProjectIDFromTestNumber(uint64(7)), severity: SeverityHigh},
 		Row{EventID: "11111111-1111-4111-8111-111111111111"})
-	if project.ProjectID == nil || *project.ProjectID != 7 || project.Type != "access.authz_denied" || project.Severity != "high" {
+	if project.ProjectID == nil || *project.ProjectID != objectids.ProjectIDFromTestNumber(uint64(7)) || project.Type != "access.authz_denied" || project.Severity != "high" {
 		t.Fatalf("project frame = %+v", project)
 	}
-	platform := feedFrameOf(prepared{in: Input{Type: "platform.chain_broken"}, projectID: 0, severity: SeverityCritical},
+	platform := feedFrameOf(prepared{in: Input{Type: "platform.chain_broken"}, projectID: objectids.ProjectIDFromTestNumber(uint64(0)), severity: SeverityCritical},
 		Row{EventID: "22222222-2222-4222-8222-222222222222"})
 	if platform.ProjectID != nil {
 		t.Fatalf("platform frame names project %d", *platform.ProjectID)

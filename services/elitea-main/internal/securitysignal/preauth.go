@@ -244,7 +244,7 @@ func (t *preAuthTable) hashReason(in Input) uint64 {
 	str(string(in.Disposition))
 	str(in.AttributeValue)
 	str(string(in.Severity))
-	str(in.ProjectID.String())
+	_, _ = h.Write(in.ProjectID[:])
 	if in.SpansProjects {
 		num(1)
 	} else {

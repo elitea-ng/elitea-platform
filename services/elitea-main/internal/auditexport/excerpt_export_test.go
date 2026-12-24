@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/excerpt"
 )
@@ -36,11 +37,11 @@ func (f *fakeExcerptSteps) ExcerptStepMetas(_ context.Context, keys []securitysi
 }
 
 type fakeSwitches struct {
-	on  map[int64]bool
+	on  map[objectids.ProjectID]bool
 	err error
 }
 
-func (f fakeSwitches) ExcerptEnabled(_ context.Context, _ []int64) (map[int64]bool, error) {
+func (f fakeSwitches) ExcerptEnabled(_ context.Context, _ []objectids.ProjectID) (map[objectids.ProjectID]bool, error) {
 	return f.on, f.err
 }
 
@@ -73,7 +74,7 @@ type excerptFixture struct {
 }
 
 func newExcerptFixture(content string) *excerptFixture {
-	key := securitysignal.StepKey{ProjectID: 3, RunID: "exec-1", StepID: stepStored, Side: securitysignal.SideOutputs}
+	key := securitysignal.StepKey{ProjectID: objectids.ProjectIDFromTestNumber(uint64(3)), RunID: "exec-1", StepID: stepStored, Side: securitysignal.SideOutputs}
 	digest := sha256.Sum256([]byte(content))
 	objectKey := "3/runs/exec-1/" + stepStored.String() + "/outputs"
 	return &excerptFixture{
@@ -93,7 +94,7 @@ func (f *excerptFixture) event(id int64, signalType string, start, end int) Even
 }
 
 func (f *excerptFixture) excerpter(on bool) SignalExcerpter {
-	return SignalExcerpter{Steps: f.steps, Switches: fakeSwitches{on: map[int64]bool{3: on}}, Content: f.objects}
+	return SignalExcerpter{Steps: f.steps, Switches: fakeSwitches{on: map[objectids.ProjectID]bool{objectids.ProjectIDFromTestNumber(3): on}}, Content: f.objects}
 }
 
 func markerContent() (string, int) {

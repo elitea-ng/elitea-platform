@@ -10,6 +10,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -26,7 +27,7 @@ func clientKeyOf(t *testing.T, pool *pgxpool.Pool, eventID string) *string {
 
 func addressedInput(signalType string, userID int64, clientKey string) Input {
 	in := validInput()
-	in.Type, in.ClientKey, in.ProjectID = signalType, clientKey, 0
+	in.Type, in.ClientKey, in.ProjectID = signalType, clientKey, objectids.ProjectIDFromTestNumber(uint64(0))
 	in.Actor = InputActor{Type: "user", UserID: userID, Role: "subject"}
 	in.Disposition = DispositionRejected
 	return in

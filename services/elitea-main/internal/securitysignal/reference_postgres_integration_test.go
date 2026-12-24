@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // uuidForm is ref with the dashes of a uuid.
@@ -115,7 +117,7 @@ func TestIngestMintsTheReferenceOfANoticeTypeOnly(t *testing.T) {
 	// A platform signal and a flagged secret (the request went through):
 	// no reference.
 	platform := validInput()
-	platform.Type, platform.Disposition, platform.Actor.Role, platform.ProjectID = "platform.sink_changed", DispositionObserved, "subject", 0
+	platform.Type, platform.Disposition, platform.Actor.Role, platform.ProjectID = "platform.sink_changed", DispositionObserved, "subject", objectids.ProjectIDFromTestNumber(uint64(0))
 	flagged := validInput()
 	flagged.Type, flagged.Disposition, flagged.Actor.Role = "content.secret", DispositionFlagged, "subject"
 	for _, in := range []Input{platform, flagged} {

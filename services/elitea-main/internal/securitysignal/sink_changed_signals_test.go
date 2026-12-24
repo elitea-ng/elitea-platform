@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -14,18 +15,18 @@ import (
 func TestSinkChangedSignalsNameTheExcerptProject(t *testing.T) {
 	e := securityaudit.SecurityEvent{
 		ID: "11111111-2222-4333-8444-555555555555", Type: securityaudit.TypeConfigChanged,
-		TenantProjectID: 7, PrincipalRef: "user:41",
-		ResourceType: "security_signal_project_content", ResourceID: "7",
+		GUIDChain: true, ProjectGUID: testProjectGUID(7), PrincipalRef: "user:41",
+		ResourceType: "security_signal_project_content", ResourceID: testProjectGUID(7).String(),
 	}
 	if got := DeriveSinkChangedSignals(e); len(got) != 0 {
 		t.Fatalf("an unmarked event raised %d signals", len(got))
 	}
 	securityaudit.MarkSinkWidened(&e, SinkChangeExcerptEnabled)
 	got := DeriveSinkChangedSignals(e)
-	if len(got) != 1 || got[0].Type != TypeSinkChanged || got[0].ProjectID != 7 || got[0].Actor.UserID != 41 {
+	if len(got) != 1 || got[0].Type != TypeSinkChanged || got[0].ProjectID != objectids.ProjectIDFromTestNumber(uint64(7)) || got[0].Actor.UserID != 41 {
 		t.Fatalf("signals = %+v", got)
 	}
-	for _, want := range []string{LabelChange + SinkChangeExcerptEnabled, LabelProject + "7", LabelResource + "security_signal_project_content:7"} {
+	for _, want := range []string{LabelChange + SinkChangeExcerptEnabled, LabelProject + testProjectGUID(7).String(), LabelResource + "security_signal_project_content:" + testProjectGUID(7).String()} {
 		if !slices.Contains(got[0].Labels, want) {
 			t.Errorf("labels %v lack %s", got[0].Labels, want)
 		}
@@ -45,7 +46,7 @@ func TestSinkChangedSignalsNameTheExcerptProject(t *testing.T) {
 func TestProjectSinkChangeSignalsNameTheProject(t *testing.T) {
 	e := securityaudit.SecurityEvent{
 		ID: "11111111-2222-4333-8444-666666666666", Type: securityaudit.TypeConfigChanged,
-		TenantProjectID: 9, PrincipalRef: "user:41",
+		GUIDChain: true, ProjectGUID: testProjectGUID(9), PrincipalRef: "user:41",
 		ResourceType: ResourceTypeExportSink, ResourceID: "0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c11",
 	}
 	securityaudit.MarkSinkWidened(&e, "sink_created")
@@ -56,7 +57,7 @@ func TestProjectSinkChangeSignalsNameTheProject(t *testing.T) {
 		t.Fatalf("%d sink_changed, %d control_disabled", len(widened), len(narrowed))
 	}
 	for _, in := range []Input{widened[0], narrowed[0]} {
-		if !slices.Contains(in.Labels, LabelProject+"9") {
+		if !slices.Contains(in.Labels, LabelProject+testProjectGUID(9).String()) {
 			t.Errorf("%s labels %v lack the project", in.Type, in.Labels)
 		}
 	}

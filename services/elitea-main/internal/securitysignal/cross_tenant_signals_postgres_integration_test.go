@@ -59,8 +59,8 @@ func seedCrossTenant(t *testing.T, pool *pgxpool.Pool) (inB, inBoth, inA string)
 func crossCandidate(t *testing.T, r accesssignal.Refusal) Input {
 	t.Helper()
 	r.Kind, r.UserID = accesssignal.KindCrossTenant, crossCaller
-	if r.ProjectID == 0 {
-		r.ProjectID = crossProjectA
+	if r.ProjectID == objectids.ProjectIDFromTestNumber(uint64(0)) {
+		r.ProjectID = objectids.ProjectIDFromTestNumber(uint64(crossProjectA))
 	}
 	in, ok := DeriveAccessRefusalSignal(r)
 	if !ok {
@@ -78,7 +78,7 @@ func TestCrossTenantCandidatesAreCheckedBeforeIngest(t *testing.T) {
 		return accesssignal.Refusal{Check: accesssignal.CheckEntityOwner, Reason: "foreign_entity", EntityKind: kind, EntityID: id}
 	}
 	project := func(check accesssignal.Check, id int64) accesssignal.Refusal {
-		return accesssignal.Refusal{Check: check, ProjectID: objectids.ProjectIDFromInt64(id), Reason: "selector_not_entitled"}
+		return accesssignal.Refusal{Check: check, ProjectID: objectids.ProjectIDFromTestNumber(uint64(id)), Reason: "selector_not_entitled"}
 	}
 	cases := []struct {
 		name      string
@@ -135,9 +135,9 @@ func TestTheBufferChecksCrossTenantCandidates(t *testing.T) {
 		t.Fatal(err)
 	}
 	sink := AccessRefusalSignals{Buffer: buf}
-	sink.AccessRefused(accesssignal.Refusal{Kind: accesssignal.KindCrossTenant, UserID: crossCaller, ProjectID: crossProjectA,
+	sink.AccessRefused(accesssignal.Refusal{Kind: accesssignal.KindCrossTenant, UserID: crossCaller, ProjectID: objectids.ProjectIDFromTestNumber(uint64(crossProjectA)),
 		Check: accesssignal.CheckEntityOwner, Reason: "foreign_entity", EntityKind: accesssignal.EntityConversation, EntityID: inB})
-	sink.AccessRefused(accesssignal.Refusal{Kind: accesssignal.KindCrossTenant, UserID: crossCaller, ProjectID: crossProjectA,
+	sink.AccessRefused(accesssignal.Refusal{Kind: accesssignal.KindCrossTenant, UserID: crossCaller, ProjectID: objectids.ProjectIDFromTestNumber(uint64(crossProjectA)),
 		Check: accesssignal.CheckEntityOwner, Reason: "foreign_entity", EntityKind: accesssignal.EntityConversation, EntityID: uuid.NewString()})
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -170,13 +170,13 @@ func TestAFailedCheckCostsOnlyItsCandidate(t *testing.T) {
 	if _, err := pool.Exec(context.Background(), `ALTER TABLE elitea_runtime.run_step_heads RENAME TO run_step_heads_gone`); err != nil {
 		t.Fatal(err)
 	}
-	plain := Input{Type: TypeAuthzDenied, ProjectID: 4}
+	plain := Input{Type: TypeAuthzDenied, ProjectID: objectids.ProjectIDFromTestNumber(uint64(4))}
 	conversation := crossCandidate(t, accesssignal.Refusal{Check: accesssignal.CheckEntityOwner, Reason: "foreign_entity",
 		EntityKind: accesssignal.EntityConversation, EntityID: inB})
-	selector := crossCandidate(t, accesssignal.Refusal{Check: accesssignal.CheckProjectNonMember, ProjectID: crossProjectC, Reason: "selector_not_entitled"})
+	selector := crossCandidate(t, accesssignal.Refusal{Check: accesssignal.CheckProjectNonMember, ProjectID: objectids.ProjectIDFromTestNumber(uint64(crossProjectC)), Reason: "selector_not_entitled"})
 	batch := []Input{conversation, plain, selector}
 	kept, unchecked := resolveCrossTenant(context.Background(), pool, batch)
-	if unchecked != 1 || len(kept) != 2 || kept[0].Type != TypeAuthzDenied || kept[1].ProjectID != crossProjectC {
+	if unchecked != 1 || len(kept) != 2 || kept[0].Type != TypeAuthzDenied || kept[1].ProjectID != objectids.ProjectIDFromTestNumber(uint64(crossProjectC)) {
 		t.Fatalf("kept %+v unchecked %d, want the plain signal and the selector", kept, unchecked)
 	}
 	if batch[0].crossTenant == nil || batch[2].crossTenant == nil {

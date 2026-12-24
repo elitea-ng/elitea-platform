@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -66,7 +67,7 @@ func newFakeReidentify(outcome string) *fakeReidentify {
 		res.Person = &Person{UserID: 42, DisplayName: &name, Email: &email}
 	}
 	return &fakeReidentify{
-		signal:     SignalSubjects{ID: 9, EventID: reidentifySignal, ProjectID: 7, Actor: reidentifySurrogate, Author: reidentifySurrogate},
+		signal:     SignalSubjects{ID: 9, EventID: reidentifySignal, ProjectID: objectids.ProjectIDFromTestNumber(uint64(7)), Actor: reidentifySurrogate, Author: reidentifySurrogate},
 		resolution: res,
 	}
 }

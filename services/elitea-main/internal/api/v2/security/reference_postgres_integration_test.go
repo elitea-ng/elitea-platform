@@ -25,6 +25,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/security"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
@@ -95,7 +96,7 @@ var (
 
 func refusal(n int, userID int64) securitysignal.Input {
 	return securitysignal.Input{
-		EventID: uuid.NewString(), Time: refusalTime, ProjectID: 7,
+		EventID: uuid.NewString(), Time: refusalTime, ProjectID: objectids.ProjectIDFromTestNumber(uint64(7)),
 		Actor: securitysignal.InputActor{Type: "user", UserID: userID, Role: "affected"},
 		Type:  "content.prompt_injection", Disposition: securitysignal.DispositionBlocked,
 		ExecutionID: "exec-reference-" + strconv.Itoa(n), ConversationID: uuid.NewString(),

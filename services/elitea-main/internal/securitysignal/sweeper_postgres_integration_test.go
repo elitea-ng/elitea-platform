@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -104,7 +105,7 @@ func checkSummary(t *testing.T, pool *pgxpool.Pool, first Row, out Outcome, inpu
 	if summary.PartitionSeq != head.PartitionSeq+1 {
 		t.Fatalf("summary at %d, first at %d", summary.PartitionSeq, head.PartitionSeq)
 	}
-	if report := verifyEpoch(t, pool, PartitionFor(7), 1); report.Break != nil || report.Checked != 2 {
+	if report := verifyEpoch(t, pool, PartitionFor(objectids.ProjectIDFromTestNumber(uint64(7))), 1); report.Break != nil || report.Checked != 2 {
 		t.Fatalf("chain does not verify after the sweep: %+v", report)
 	}
 }
@@ -291,7 +292,7 @@ func TestTwoSweepersWriteOneSummaryPerWindow(t *testing.T) {
 			t.Fatalf("window %d: %+v", id, w)
 		}
 	}
-	if report := verifyEpoch(t, pool, PartitionFor(7), 1); report.Break != nil {
+	if report := verifyEpoch(t, pool, PartitionFor(objectids.ProjectIDFromTestNumber(uint64(7))), 1); report.Break != nil {
 		t.Fatalf("chain: %+v", report)
 	}
 	// A window another sweeper had is not counted, under any label.

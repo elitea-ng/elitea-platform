@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -136,7 +137,7 @@ func TestReconcileBackfillsWhatTheStreamDidNotDeliverOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	late, _ := reconcileInput(reconcileSourceRefusals, reconcileRow{id: 1, at: old, eventID: reconcileID(2), projectID: 102, userID: 7,
+	late, _ := reconcileInput(reconcileSourceRefusals, reconcileRow{id: 1, at: old, eventID: reconcileID(2), projectID: objectids.ProjectIDFromTestNumber(uint64(102)), userID: 7,
 		route: "/llm/v1/chat/completions", errorCode: "rate_limit_error"})
 	late.Attribution = ""
 	res, err := ing.IngestBatch(ctx, tx, []Input{late})
@@ -162,7 +163,7 @@ func TestReconcileLeavesDeliveredSignalsAlone(t *testing.T) {
 	old := now.Add(-10 * time.Minute)
 	insertRefusal(t, pool, old, reconcileID(20), 120, 429, "rate_limit_error")
 	ing := NewIngester(IngesterConfig{Keys: testKeys()})
-	delivered, _ := reconcileInput(reconcileSourceRefusals, reconcileRow{id: 1, at: old, eventID: reconcileID(20), projectID: 120, userID: 7,
+	delivered, _ := reconcileInput(reconcileSourceRefusals, reconcileRow{id: 1, at: old, eventID: reconcileID(20), projectID: objectids.ProjectIDFromTestNumber(uint64(120)), userID: 7,
 		route: "/llm/v1/chat/completions", errorCode: "rate_limit_error"})
 	delivered.Attribution = ""
 	tx, err := pool.Begin(ctx)
@@ -249,7 +250,7 @@ func TestReconcileLeavesFoldedSignalsAlone(t *testing.T) {
 	at := now.Add(-10 * time.Minute)
 	ing := NewIngester(IngesterConfig{Keys: testKeys()})
 	delivered := func(id string, when time.Time) Input {
-		in, ok := reconcileInput(reconcileSourceRefusals, reconcileRow{id: 1, at: when, eventID: id, projectID: 130, userID: 7,
+		in, ok := reconcileInput(reconcileSourceRefusals, reconcileRow{id: 1, at: when, eventID: id, projectID: objectids.ProjectIDFromTestNumber(uint64(130)), userID: 7,
 			route: "/llm/v1/chat/completions", errorCode: "rate_limit_error"})
 		if !ok {
 			t.Fatal("no input")
