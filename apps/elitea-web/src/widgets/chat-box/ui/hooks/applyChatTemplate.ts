@@ -11,6 +11,8 @@
  * Exactly one participant in the template, an agent or a pipeline, becomes the active one (the chat already works that
  * way for a hand pick); several are all added and none is active. A skill is never active: it applies to every run.
  */
+import type { ProjectId, SkillId } from '@elitea/client-core/ids';
+
 import type { Participant } from '@/entities/participant';
 import { ChatParticipantType } from '@/features/chat-participants';
 import type { ChatTemplateParticipant } from '@/shared/api/generated/model/chatTemplateParticipant.zod';
@@ -24,12 +26,12 @@ import {
 } from './useAddEntityParticipant.helpers';
 
 export interface ChatTemplateApplyRuntime {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly fetchDetails: ParticipantSelectionRuntime['fetchDetails'];
   readonly addParticipant: ParticipantSelectionRuntime['addParticipant'];
   readonly createConversation: () => Promise<CreatedConversation | undefined>;
   /** Pins a skill to the conversation just created. Rejects with the server's refusal. */
-  readonly pinSkill: (conversationId: string, skillId: number) => Promise<void>;
+  readonly pinSkill: (conversationId: string, skillId: SkillId) => Promise<void>;
   /** False once the chat this apply was for is gone (another chat opened, the page left): nothing more is added. */
   readonly isCurrent: () => boolean;
 }

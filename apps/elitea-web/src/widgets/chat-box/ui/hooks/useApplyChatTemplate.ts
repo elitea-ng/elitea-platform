@@ -7,6 +7,7 @@
  * request and are not touched. A project with no default, or a read that failed, leaves an ordinary new chat.
  */
 import type { NewChatTemplateRequest } from '@/shared/lib/createdParticipantChannel';
+import { wireId, type ChatId, type ProjectId } from '@elitea/client-core/ids';
 import { useEffect, useRef, useState } from 'react';
 
 import { useChatTemplates } from '@/entities/chat-template';
@@ -34,8 +35,8 @@ function useWaited(active: boolean): boolean {
 
 export function useApplyChatTemplate(params: {
   readonly request: NewChatTemplateRequest | undefined;
-  readonly projectId: string | number | undefined;
-  readonly conversationId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
+  readonly conversationId: ChatId | undefined;
   readonly createConversation: () => Promise<CreatedConversation | undefined>;
   readonly onConversationCreated: (conversation: CreatedConversation) => void;
   /** The chat box has chosen its model. A conversation made before that has no model participant, so the apply waits (at most `MODEL_WAIT_MS`: a project with no model must still get its template). */
@@ -80,7 +81,7 @@ export function useApplyChatTemplate(params: {
       addParticipant,
       createConversation: current.createConversation,
       pinSkill: async (conversationKey, skillId) => {
-        await pin({ conversationId: conversationKey, request: { skill_id: skillId } });
+        await pin({ conversationId: conversationKey, request: { skill_id: wireId(skillId) } });
       },
       isCurrent: () => !token.cancelled,
     }).then((outcome) => {

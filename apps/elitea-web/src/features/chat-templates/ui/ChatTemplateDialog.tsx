@@ -12,6 +12,8 @@ import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
 import FormControlLabel from '@mui/material/FormControlLabel';
 
+import { wireId } from '@elitea/client-core/ids';
+
 import type { ChatTemplate, ChatTemplateParticipant } from '@/entities/chat-template';
 import { useChatTemplateMutations } from '@/entities/chat-template';
 import { t } from '@/shared/i18n';
@@ -48,7 +50,7 @@ export function ChatTemplateDialog({ projectId, template, onClose }: ChatTemplat
     setParticipants((held) =>
       held.some((entry) => sameParticipant(entry, candidate))
         ? held.filter((entry) => !sameParticipant(entry, candidate))
-        : [...held, { kind: candidate.kind, id: candidate.id, project_id: Number(projectId), name: candidate.name }],
+        : [...held, { kind: candidate.kind, id: candidate.id, project_id: wireId(projectId), name: candidate.name }],
     );
   };
   const save = (): void => {
