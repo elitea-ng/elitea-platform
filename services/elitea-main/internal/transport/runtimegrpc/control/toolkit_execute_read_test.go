@@ -68,7 +68,7 @@ func validVerifierToolkitReadCommand() *runtimev1.WorkerCommandV1 {
 		ProtocolRevision: "elitea.runtime.v1", CommandId: "command", IdempotencyKey: "outbox",
 		CommandType: runtimev1.WorkerCommandTypeV1_WORKER_COMMAND_TYPE_V1_TOOLKIT_EXECUTE_READ,
 		ExecutionId: "execution", Generation: 1, DispatchOrdinal: 1, RootExecutionId: "execution",
-		TenantId: "tenant", ResourceProjectId: "7", ProjectionProjectId: "7", PrincipalRef: "11",
+		TenantId: "tenant", ResourceProjectId: "00000000-0000-0000-0000-000000000007", ProjectionProjectId: "00000000-0000-0000-0000-000000000007", PrincipalRef: "11",
 		InputBundleRef: &runtimev1.ExecutionInputBundleReferenceV1{
 			InputBundleId: "bundle", ImmutableVersion: "version", Digest: testDigest([]byte("manifest")),
 			ByteLength: 128, MediaType: executiondomain.InputBundleManifestMediaType,
