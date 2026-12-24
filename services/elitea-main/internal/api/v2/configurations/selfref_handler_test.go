@@ -172,7 +172,7 @@ func TestUpdate_RejectsSelfReferentialAPIBase(t *testing.T) {
 			"api_base": selfOrigin,
 		},
 	})
-	req := httptest.NewRequest(http.MethodPut, "/api/v2/configuration/1/42", body)
+	req := httptest.NewRequest(http.MethodPut, "/api/v2/configuration/00000000-0000-0000-0000-000000000001/42", body)
 	req.Header.Set("Content-Type", "application/json")
 
 	assertSelfRefRejected(t, r, req)
@@ -187,7 +187,7 @@ func TestUpdate_RejectsSelfReferentialAPIBaseWithDefaultPort(t *testing.T) {
 			"api_base": "https://self.elitea.test:443/llm/v1/",
 		},
 	})
-	req := httptest.NewRequest(http.MethodPut, "/api/v2/configuration/mode/1/42", body)
+	req := httptest.NewRequest(http.MethodPut, "/api/v2/configuration/mode/00000000-0000-0000-0000-000000000001/42", body)
 	req.Header.Set("Content-Type", "application/json")
 
 	assertSelfRefRejected(t, r, req)
@@ -202,7 +202,7 @@ func TestUpdate_NonSelfReferentialPassesGuard(t *testing.T) {
 			"api_base": "https://api.openai.com/v1",
 		},
 	})
-	req := httptest.NewRequest(http.MethodPut, "/api/v2/configuration/1/42", body)
+	req := httptest.NewRequest(http.MethodPut, "/api/v2/configuration/00000000-0000-0000-0000-000000000001/42", body)
 	req.Header.Set("Content-Type", "application/json")
 
 	rec, panicked := serveRecovering(r, req)
