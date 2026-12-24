@@ -106,4 +106,21 @@ describe('ApplicationCatalogCard', () => {
     expect(screen.queryByRole('button', { name: 'Request Access' })).not.toBeInTheDocument();
     expect(screen.getByRole('progressbar')).toBeInTheDocument();
   });
+
+  it('spaces the parts of the card on the spacing scale', () => {
+    renderCard();
+    const header = screen.getByText('Wikis').parentElement as HTMLElement;
+    const descriptions = screen.getByText('Use it to:').parentElement?.parentElement as HTMLElement;
+    // jsdom keeps the theme's calc(): 12 and 16 px in comfortable density, 9 and 12 in compact.
+    expect(getComputedStyle(header).marginBottom).toBe('calc(1.5 * var(--el-spacing))');
+    expect(getComputedStyle(descriptions).marginBottom).toBe('calc(2 * var(--el-spacing))');
+  });
+
+  it('paints the three descriptions in the text role', () => {
+    renderCard();
+    const colours = ['Use it to:', 'Includes:', 'Best for:'].map(
+      (label) => getComputedStyle(screen.getByText(label).parentElement as HTMLElement).color,
+    );
+    expect(colours).toEqual(Array(3).fill('var(--el-palette-role-text)'));
+  });
 });
