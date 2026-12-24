@@ -1095,7 +1095,13 @@
                           "duration_ms": {
                             "type": "number"
                           },
+                          "entity_id": {
+                            "type": "string"
+                          },
                           "entity_name": {
+                            "type": "string"
+                          },
+                          "entity_type": {
                             "type": "string"
                           },
                           "event_type": {
