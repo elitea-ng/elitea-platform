@@ -13,6 +13,7 @@
  */
 import { useCallback } from 'react';
 
+import { parseObjectId } from '@elitea/client-core/ids';
 import { useQueryClient } from '@tanstack/react-query';
 
 import type { BuilderEntity, BuilderEntityOpener } from '@/features/chat-messages';
@@ -35,9 +36,9 @@ export interface UseOpenBuilderEntityParams {
 
 /** The participant the editor opens on, or `undefined` when the stored agent has no version to edit. */
 function participantOf(entity: BuilderEntity, projectId: string, stored: StoredApplication | undefined): Participant | undefined {
-  const versionId = stored?.version_details?.id ?? stored?.versions?.[0]?.id;
-  if (versionId === undefined) return undefined;
-  const id = String(entity.id);
+  const versionId = parseObjectId(stored?.version_details?.id ?? stored?.versions?.[0]?.id);
+  const id = parseObjectId(entity.id);
+  if (versionId === null || id === null) return undefined;
   const name = stored?.name ?? entity.name;
   return {
     id,
@@ -52,14 +53,18 @@ export function useOpenBuilderEntity({ projectId, onShowAgentEditor, onShowPipel
   const queryClient = useQueryClient();
   return useCallback(
     async (entity) => {
-      if (projectId === undefined || entity.type === 'skill') return false;
+      if (entity.type === 'skill') return false;
+      // An id that is not a GUID (an old number, a made-up text) names nothing: no read goes out for it.
+      const project = parseObjectId(projectId);
+      const agent = parseObjectId(entity.id);
+      if (project === null || agent === null) return false;
       // Fresh, not cached: the builder may have just written this version.
       const response = await queryClient.query({
-        queryKey: getGetApplicationQueryKey(projectId, entity.id),
-        queryFn: ({ signal }) => getApplication(projectId, entity.id, { signal }),
+        queryKey: getGetApplicationQueryKey(project, agent),
+        queryFn: ({ signal }) => getApplication(project, agent, { signal }),
         staleTime: 0,
       });
-      const participant = participantOf(entity, projectId, response.data as StoredApplication | undefined);
+      const participant = participantOf(entity, project, response.data as StoredApplication | undefined);
       if (participant === undefined) return false;
       if (entity.type === 'pipeline') onShowPipelineEditor(participant);
       else onShowAgentEditor(participant);

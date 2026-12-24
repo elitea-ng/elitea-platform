@@ -142,7 +142,7 @@ export function narrowingOf(form: DemotionForm): AgentWorkforceNarrowing | undef
     ...(form.removeReviewAgents ? ['can_review_agents'] : []),
   ];
   const narrowing: AgentWorkforceNarrowing = {
-    ...(ids.length > 0 ? { remove_toolkit_ids: ids.map((id) => id) } : {}),
+    ...(ids.length > 0 ? { remove_toolkit_ids: ids } : {}),
     ...(form.memoryReview ? { memory_review: true } : {}),
     ...(form.proactivityOff ? { proactivity_off: true } : {}),
     ...(form.removeLead ? { remove_lead: true } : {}),

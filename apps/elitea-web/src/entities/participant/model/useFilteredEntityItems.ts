@@ -13,19 +13,21 @@
  * `ParticipantCandidateType`-completeness but always yields `[]`, exactly
  * as the old hook's default branch does.
  */
+import { idOrNone } from '@elitea/client-core/ids';
+
 import { chatParticipantUniqueId } from './selectors';
 import type { Participant } from './types';
 import type { ParticipantCandidateType, ParticipantEntityItem } from './participantCandidates';
 
 function participantLikeFromEntityItem(item: ParticipantEntityItem, participantType: ParticipantCandidateType): Participant {
-  const id = item.data['id'];
-  const projectId = item.data['project_id'];
+  const id = idOrNone(item.data['id']);
+  const projectId = idOrNone(item.data['project_id']);
   return {
     id: '',
     entityName: participantType === 'pipeline' ? 'application' : participantType,
     entityMeta: {
-      id: typeof id === 'string' || typeof id === 'number' ? String(id) : '',
-      ...(typeof projectId === 'string' || typeof projectId === 'number' ? { projectId: String(projectId) } : {}),
+      id: id ?? '',
+      ...(projectId !== undefined ? { projectId } : {}),
     },
     ...(participantType === 'pipeline' ? { entitySettings: { agentType: 'pipeline' } } : {}),
   };
