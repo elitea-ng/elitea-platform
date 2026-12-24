@@ -173,7 +173,7 @@ func (s *Service) Execute(ctx context.Context, inv Invocation) (Receipt, error) 
 		return Receipt{}, err
 	}
 	execCtx := withHTTPActionSupportRef(ctx, admitted.ExecutionID)
-	if admitted.ExecutionID == "" || admitted.Generation == 0 || admitted.ProjectID <= 0 || admitted.ActorID <= 0 || admitted.Tools == nil || !admitted.Deadline.After(time.Now()) {
+	if admitted.ExecutionID == "" || admitted.Generation == 0 || !admitted.ProjectID.Valid() || admitted.ActorID <= 0 || admitted.Tools == nil || !admitted.Deadline.After(time.Now()) {
 		logHTTPActionFault(execCtx, s.log(), slog.LevelWarn, faults.HttpactionPolicyDenied, ErrUnauthorized, admitted, inv)
 		return Receipt{}, ErrUnauthorized
 	}
@@ -483,8 +483,8 @@ func logHTTPActionFault(
 	if admitted.ExecutionID != "" {
 		attrs = append(attrs, slog.String("execution_id", admitted.ExecutionID), slog.Uint64("generation", admitted.Generation))
 	}
-	if admitted.ProjectID > 0 {
-		attrs = append(attrs, slog.Int64("project_id", admitted.ProjectID.Int64()))
+	if admitted.ProjectID.Valid() {
+		attrs = append(attrs, slog.String("project_id", admitted.ProjectID.String()))
 	}
 	if inv.NodeID != "" {
 		attrs = append(attrs, slog.String("node_id", inv.NodeID), slog.Uint64("step", inv.Step), slog.Uint64("attempt", uint64(inv.Attempt)))
