@@ -500,11 +500,11 @@ func FromEnv() (Config, error) {
 // scripts/env-drift-check.sh sees the read).
 const publicProjectEnv = "ELITEA_AI_PROJECT_ID"
 
-// PublicProjectIDFromEnv reads ELITEA_AI_PROJECT_ID strictly. Unset or empty
-// gives the zero value: no shared scope. A set value must be the canonical
-// GUID of the project (lower case, with dashes). An old number, other text and
-// the nil GUID are refused at start, because a value that reads as "unset"
-// would hide every platform-shared model without a word.
+// PublicProjectIDFromEnv reads ELITEA_AI_PROJECT_ID strictly. Unset, empty and
+// an old number give the zero value: ResolvePublicProject then asks elitea-main.
+// Any other value must be the canonical GUID of the project (lower case, with
+// dashes). Other text and the nil GUID are refused at start, because a value
+// that reads as "unset" would hide a mistake without a word.
 func PublicProjectIDFromEnv(lookup func(string) (string, bool)) (objectids.ProjectID, error) {
 	raw, ok := lookup(publicProjectEnv)
 	if !ok || raw == "" {

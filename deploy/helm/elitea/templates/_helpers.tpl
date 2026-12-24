@@ -236,11 +236,10 @@ elitea.aiProjectGuid — the public project, only when it is a GUID.
 A project is a GUID (ADR-0068). The value of `platform.aiProjectId` may still be
 an OLD NUMBER on a platform that has not been upgraded yet: the upgrade job
 reads it (templates/upgrade/_helpers.tpl) and elitea-main translates it with
-the answer the upgrade stored. The LLM gateway and the SPA read the value
-themselves and cannot translate, and the gateway refuses to start on a number,
-so they get this helper: the GUID, or "" while the value is still a number.
-After the upgrade, put the GUID in `platform.aiProjectId`; the log of
-elitea-main names it.
+the answer the upgrade stored. The LLM gateway and the SPA get this helper: the
+GUID, or "" while the value is still a number. With "" the gateway asks
+elitea-main at its start and the SPA gets the id from the server, so nothing has
+to be set after the upgrade. The log of elitea-main names the GUID.
 */}}
 {{- define "elitea.aiProjectGuid" -}}
 {{- $id := include "elitea.aiProjectId" . -}}

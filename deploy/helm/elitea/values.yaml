@@ -6984,13 +6984,9 @@ llmGateway:
     # templates/_helpers.tpl). The two services must name the same project or
     # the gateway will serve a different model set from the one the UI offers.
     #
-    # Leaving THIS key empty while elitea-main names a project is the state that
-    # keeps issue #316 inert on Kubernetes: the UI offers the shared models and
-    # the gateway then finds no credential for them. Set both or neither.
-    #
-    # Empty (the default) keeps the old project-local behaviour: no shared models.
-    # It is empty rather than "1" on purpose — an id naming a schema that does not
-    # exist would make every credential read fail.
+    # Empty (the default): the gateway asks elitea-main at its start and uses the
+    # same public project (the first project unless one is named), so the two
+    # services cannot disagree. It is not ready until elitea-main answers.
     #
     # The caller's own rows always win over a shared row of the same name, and the
     # public project is read ONLY for rows flagged shared = true.
