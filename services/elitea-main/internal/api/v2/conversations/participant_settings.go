@@ -6,6 +6,7 @@ import (
 	"math"
 	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/contextview"
 )
@@ -18,11 +19,11 @@ func normalizeParticipantSettings(body map[string]any) error {
 		return err
 	}
 	if raw, present := body["version_id"]; present && raw != nil {
-		id, err := participantPositiveID(raw)
+		id, err := participantGUID[objectids.ApplicationVersionID](raw)
 		if err != nil {
-			return fmt.Errorf("version_id must be an integer")
+			return fmt.Errorf("version_id must be a version GUID")
 		}
-		body["version_id"] = id
+		body["version_id"] = id.String()
 	}
 	return nil
 }
@@ -40,6 +41,33 @@ func validParticipantContextHistory(settings map[string]any) error {
 		return fmt.Errorf("context_history must be since_joined or full")
 	}
 	return nil
+}
+
+// participantGUID reads an id that is a GUID in the JSON body. Only JSON text
+// in the canonical form counts; a number or other text is refused (ADR-0068).
+func participantGUID[T ~[16]byte](raw any) (T, error) {
+	text, ok := raw.(string)
+	if !ok {
+		var zero T
+		return zero, fmt.Errorf("invalid ID")
+	}
+	id, ok := objectids.Param[T](text)
+	if !ok {
+		return id, fmt.Errorf("invalid ID")
+	}
+	return id, nil
+}
+
+// participantVersion reads the optional version GUID of a participant body.
+func participantVersion(raw any) (*objectids.ApplicationVersionID, error) {
+	if raw == nil {
+		return nil, nil
+	}
+	id, err := participantGUID[objectids.ApplicationVersionID](raw)
+	if err != nil {
+		return nil, err
+	}
+	return &id, nil
 }
 
 func participantPositiveID(raw any) (int64, error) {
@@ -121,17 +149,19 @@ func normalizeParticipantLLM(raw any, read bool) (map[string]any, error) {
 			}
 		case "model_project_id":
 			if value != nil {
-				id, err := participantPositiveID(value)
+				id, err := participantGUID[objectids.ProjectID](value)
 				if err != nil {
-					return nil, fmt.Errorf("%s must be a positive integer", key)
+					return nil, fmt.Errorf("%s must be a project GUID", key)
 				}
-				value = id
+				value = id.String()
 			}
 		case "chat_history_template":
 			if value != "all" && value != "context_managed" {
-				if _, err := participantPositiveID(value); err != nil {
+				id, err := participantGUID[objectids.ObjectID](value)
+				if err != nil {
 					return nil, fmt.Errorf("invalid chat_history_template")
 				}
+				value = id.String()
 			}
 		default:
 			continue // Legacy Pydantic model ignores unknown fields.
@@ -181,11 +211,17 @@ func (p Participant) Validate() error {
 		if err := validParticipantContextHistory(p.EntitySettings); err != nil {
 			return err
 		}
-		if _, err := participantPositiveID(p.EntityMeta["id"]); err != nil {
-			return fmt.Errorf("entity participant requires a positive id")
+		var idErr error
+		if p.EntityName == "toolkit" {
+			_, idErr = participantGUID[objectids.ToolkitID](p.EntityMeta["id"])
+		} else {
+			_, idErr = participantGUID[objectids.ApplicationID](p.EntityMeta["id"])
 		}
-		if _, err := participantPositiveID(p.EntityMeta["project_id"]); err != nil {
-			return fmt.Errorf("entity participant requires a positive project_id")
+		if idErr != nil {
+			return fmt.Errorf("entity participant requires an id that is a GUID")
+		}
+		if _, err := participantGUID[objectids.ProjectID](p.EntityMeta["project_id"]); err != nil {
+			return fmt.Errorf("entity participant requires a project_id that is a GUID")
 		}
 	default:
 		return fmt.Errorf("unsupported participant type")
