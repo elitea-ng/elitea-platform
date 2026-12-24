@@ -798,8 +798,10 @@
               "type": "integer"
             },
             "project_id": {
-              "description": "One project's id.",
-              "type": "integer"
+              "description": "One project's GUID.",
+              "maxLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
             },
             "signal_id": {
               "description": "The signal id.",
