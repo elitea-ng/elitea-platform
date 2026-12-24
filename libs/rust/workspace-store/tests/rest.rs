@@ -67,7 +67,8 @@ struct Mock {
     other: String,
 }
 
-const THREAD: &str = "prompt_lib/7/c0ffee00-0000-4000-8000-000000000001";
+const THREAD: &str =
+    "prompt_lib/254d24d7-d582-43db-8eba-218657890e39/c0ffee00-0000-4000-8000-000000000001";
 
 fn base64(bytes: &[u8]) -> String {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -156,7 +157,7 @@ fn handle(
     match (method, target.split('?').next().unwrap()) {
         (
             "POST",
-            "/api/v2/elitea_core/workspace_store_upload/prompt_lib/7/c0ffee00-0000-4000-8000-000000000001",
+            "/api/v2/elitea_core/workspace_store_upload/prompt_lib/254d24d7-d582-43db-8eba-218657890e39/c0ffee00-0000-4000-8000-000000000001",
         ) => {
             let sha = body_json["sha256"].as_str().unwrap().to_owned();
             let expires = "2026-10-16T04:39:59.049482Z";
@@ -209,7 +210,7 @@ fn handle(
                         200,
                         &json!({"exists": false, "put": null, "expires_at": expires,
                                 "multipart": {"upload_id": "up-1", "part_size": part_size, "part_urls": urls,
-                                              "complete_url": format!("/api/v2/elitea_core/workspace_store_upload_complete/prompt_lib/7/grant-1?sha={sha}")}}),
+                                              "complete_url": format!("/api/v2/elitea_core/workspace_store_upload_complete/prompt_lib/254d24d7-d582-43db-8eba-218657890e39/grant-1?sha={sha}")}}),
                     )
                 }
             }
@@ -224,7 +225,10 @@ fn handle(
             let bytes = m.objects.get(sha).cloned().unwrap_or_default();
             bytes_response(&bytes, None)
         }
-        ("POST", "/api/v2/elitea_core/workspace_store_upload_complete/prompt_lib/7/grant-1") => {
+        (
+            "POST",
+            "/api/v2/elitea_core/workspace_store_upload_complete/prompt_lib/254d24d7-d582-43db-8eba-218657890e39/grant-1",
+        ) => {
             assert_eq!(body_json["upload_id"], "up-1");
             let mut all = Vec::new();
             for (index, part) in body_json["parts"].as_array().unwrap().iter().enumerate() {
@@ -245,7 +249,7 @@ fn handle(
         }
         (
             "POST",
-            "/api/v2/elitea_core/workspace_store_publish/prompt_lib/7/c0ffee00-0000-4000-8000-000000000001",
+            "/api/v2/elitea_core/workspace_store_publish/prompt_lib/254d24d7-d582-43db-8eba-218657890e39/c0ffee00-0000-4000-8000-000000000001",
         ) => {
             let request: PublishRequest = serde_json::from_value(body_json).unwrap();
             m.publish_calls += 1;
@@ -278,7 +282,7 @@ fn handle(
         }
         (
             "GET",
-            "/api/v2/elitea_core/workspace_store_fetch/prompt_lib/7/c0ffee00-0000-4000-8000-000000000001",
+            "/api/v2/elitea_core/workspace_store_fetch/prompt_lib/254d24d7-d582-43db-8eba-218657890e39/c0ffee00-0000-4000-8000-000000000001",
         ) => {
             assert!(target.ends_with("?since_seq=0"), "{target}");
             let (sha, bytes) = m
@@ -412,7 +416,7 @@ async fn start_with(upload: Upload) -> (Shared, RestStore) {
             .build()
             .unwrap(),
         &base,
-        7,
+        "254d24d7-d582-43db-8eba-218657890e39",
         "c0ffee00-0000-4000-8000-000000000001",
         Arc::new(Tokens(Mutex::new("stale"))),
     )

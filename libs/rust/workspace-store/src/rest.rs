@@ -105,7 +105,8 @@ impl BusyRetry {
 pub struct RestStore {
     client: reqwest::Client,
     origin: String,
-    project_id: i64,
+    /// The project's id as the deployment writes it: a GUID.
+    project_id: String,
     conversation_uuid: String,
     tokens: Arc<dyn TokenSource>,
     headers: Vec<(String, String)>,
@@ -120,14 +121,14 @@ impl RestStore {
     pub fn new(
         client: reqwest::Client,
         origin: &str,
-        project_id: i64,
+        project_id: &str,
         conversation_uuid: &str,
         tokens: Arc<dyn TokenSource>,
     ) -> Self {
         Self {
             client,
             origin: origin.trim_end_matches('/').to_owned(),
-            project_id,
+            project_id: project_id.to_owned(),
             conversation_uuid: conversation_uuid.to_owned(),
             tokens,
             headers: Vec::new(),
