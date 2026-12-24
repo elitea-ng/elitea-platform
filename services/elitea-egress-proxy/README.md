@@ -223,7 +223,8 @@ Logs are JSON on stdout. Two messages are stable names:
 
 - `egress_proxy.connection`: one line for each request. It holds `mode`,
   `execution_id`, `project_id`, `host`, `port`, `bytes_up`, `bytes_down`,
-  `duration_ms`, `outcome` and, for a refusal, `reason`.
+  `duration_ms`, `outcome` and, for a refusal, `reason`. `project_id` is the
+  canonical GUID text of the project (lower case, with dashes).
 - `egress_proxy.run_summary`: the hosts that one run reached and the hosts
   that the proxy refused for it, with counts and bytes. The proxy logs it on
   `SUMMARY_INTERVAL` while the run is active, and with `final: true` after the

@@ -100,6 +100,10 @@ const EMBEDDED: &[(&str, &str)] = &[
         "0012_wiki_section_pages.sql",
         include_str!("../../migrations/0012_wiki_section_pages.sql"),
     ),
+    (
+        "0013_guid_ids.sql",
+        include_str!("../../migrations/0013_guid_ids.sql"),
+    ),
 ];
 
 /// The migrations rewritten after their release, with the exact checksum

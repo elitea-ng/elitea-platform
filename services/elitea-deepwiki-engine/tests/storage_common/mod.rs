@@ -23,6 +23,7 @@ use elitea_deepwiki_engine::storage::build::BuildSpace;
 use elitea_deepwiki_engine::storage::dense::{DenseIndex, MemoryDense};
 use elitea_deepwiki_engine::storage::rows::IndexNode;
 use elitea_deepwiki_engine::storage::{ProjectScope, WikiKey, connect_options, migrate};
+use elitea_object_ids::ProjectId;
 use serde_json::Value;
 use sqlx::postgres::{PgPool, PgPoolOptions};
 use std::path::PathBuf;
@@ -49,11 +50,16 @@ pub fn dense(store: &MemoryDense) -> Option<DenseIndex> {
 }
 
 /// The project a single-project test publishes into.
-pub const PROJECT: i32 = 1;
+pub const PROJECT: u128 = 1;
 
-/// A project scope (the id must be positive).
-pub fn project(id: i32) -> ProjectScope {
-    ProjectScope::new(id).expect("a positive project id")
+/// A project scope for test number `id` (not zero).
+pub fn project(id: u128) -> ProjectScope {
+    ProjectScope::new(ProjectId::from_test_number(id)).expect("a valid project id")
+}
+
+/// The canonical GUID text of test project `id`.
+pub fn guid(id: u128) -> String {
+    ProjectId::from_test_number(id).to_string()
 }
 
 /// `wiki_id` of the default test project ([`PROJECT`]).
@@ -62,7 +68,7 @@ pub fn key(wiki_id: &str) -> WikiKey {
 }
 
 /// `wiki_id` of project `id`.
-pub fn key_in(id: i32, wiki_id: &str) -> WikiKey {
+pub fn key_in(id: u128, wiki_id: &str) -> WikiKey {
     WikiKey::new(project(id), wiki_id)
 }
 

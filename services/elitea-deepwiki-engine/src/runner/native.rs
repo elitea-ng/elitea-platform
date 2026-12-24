@@ -1316,7 +1316,10 @@ exit 0
     /// The argument set of a run the host stamped with a project.
     fn scoped() -> Map<String, Value> {
         let mut arguments = Map::new();
-        arguments.insert(crate::storage::PROJECT_ARG.to_owned(), json!("1"));
+        arguments.insert(
+            crate::storage::PROJECT_ARG.to_owned(),
+            json!(elitea_object_ids::ProjectId::from_test_number(1).to_string()),
+        );
         arguments
     }
 

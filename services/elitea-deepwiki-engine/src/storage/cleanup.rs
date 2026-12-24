@@ -46,6 +46,7 @@
 
 use crate::storage::Result;
 use sqlx::postgres::PgPool;
+use sqlx::types::Uuid;
 use std::collections::HashSet;
 use std::time::Duration;
 
@@ -120,7 +121,7 @@ async fn delete_batch(pool: &PgPool, table: &str, wiki: &(i32, String), limit: i
 
 /// The wikis that have `'bm25'` statistics, from `wiki_bm25_meta`: one small
 /// listing per pass.
-async fn listed_wikis(pool: &PgPool) -> Result<Vec<(i32, String)>> {
+async fn listed_wikis(pool: &PgPool) -> Result<Vec<(Uuid, String)>> {
     Ok(sqlx::query_as(
         "SELECT DISTINCT project_id, wiki_id FROM wiki_bm25_meta \
          WHERE branch = $1 ORDER BY project_id, wiki_id",
@@ -134,14 +135,14 @@ async fn listed_wikis(pool: &PgPool) -> Result<Vec<(i32, String)>> {
 /// strays), skipping the wikis this pass already handled.
 async fn stray_wiki(
     pool: &PgPool,
-    handled: &HashSet<(i32, String)>,
-) -> Result<Option<(i32, String)>> {
+    handled: &HashSet<(Uuid, String)>,
+) -> Result<Option<(Uuid, String)>> {
     for table in &TABLES[..3] {
         let statement = format!(
             "SELECT DISTINCT project_id, wiki_id FROM {table} WHERE branch = $1 LIMIT {}",
             handled.len() + 1
         );
-        let found: Vec<(i32, String)> = sqlx::query_as(sqlx::AssertSqlSafe(&*statement))
+        let found: Vec<(Uuid, String)> = sqlx::query_as(sqlx::AssertSqlSafe(&*statement))
             .bind(DEAD_BRANCH)
             .fetch_all(pool)
             .await?;
@@ -205,7 +206,7 @@ async fn clean_wiki(pool: &PgPool, wiki: &(i32, String), pacing: &Pacing) -> Res
             if batches.is_multiple_of(LOG_EVERY_BATCHES) {
                 tracing::info!(
                     table,
-                    project_id = wiki.0,
+                    project_id = %wiki.0,
                     wiki_id = %wiki.1,
                     removed = table_total,
                     "removing the dead bm25 branch"
@@ -218,7 +219,7 @@ async fn clean_wiki(pool: &PgPool, wiki: &(i32, String), pacing: &Pacing) -> Res
         if table_total > 0 {
             tracing::info!(
                 table,
-                project_id = wiki.0,
+                project_id = %wiki.0,
                 wiki_id = %wiki.1,
                 removed = table_total,
                 "removed the dead bm25 branch rows"

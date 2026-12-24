@@ -259,7 +259,7 @@ fn artifact_objects() -> Vec<(String, &'static str)> {
 const MODIFIED_AT: &str = "2026-10-21T10:00:00Z";
 
 fn artifact_store() -> FakeArtifactStore {
-    let project = ProjectId::from_i64(42);
+    let project = ProjectId::from_test_number(42);
     artifact_objects().iter().fold(
         FakeArtifactStore::new()
             .grant("mock-callback-bearer", project)
@@ -395,7 +395,8 @@ impl Engine {
         gateway_port: u16,
         extra: &[(&str, &str)],
     ) -> Self {
-        let vectors = FakeVector::new(&[(BEARER, i64::from(storage_common::PROJECT))]);
+        let vectors =
+            FakeVector::new(&[(BEARER, ProjectId::from_test_number(storage_common::PROJECT))]);
         let (address, _served) = vectors.clone().serve().await.unwrap();
         let vector_url = format!("http://{address}");
         let scratch = root.join("scratch");
@@ -515,12 +516,12 @@ impl Drop for Engine {
 /// assertions read it back under [`storage_common::PROJECT`].
 fn arguments(git_port: u16, gateway_port: u16) -> Value {
     json!({
-        "_elitea_project_id": storage_common::PROJECT.to_string(),
+        "_elitea_project_id": storage_common::guid(storage_common::PROJECT),
         "query": "Document the notes service",
         "llm_settings": {
             "api_base": format!("http://127.0.0.1:{gateway_port}/llm/v1"),
             "api_key": BEARER,
-            "organization": "42",
+            "organization": ProjectId::from_test_number(42).to_string(),
             "model_name": "gpt-4o",
         },
         "embedding_model": "text-embedding-3-small",
@@ -759,7 +760,7 @@ async fn a_native_generation_publishes_the_wiki_it_returns() {
     // both BM25 branches, the vectors; no build left behind.
     let record = WikiRecord::from_result(&Value::Object(result.clone()));
     let row = sqlx::query_as::<_, (String, String, String, String, String, Option<String>, Option<String>, Option<String>, Option<String>)>(
-        "SELECT repo, branch, provider, host, folder_path, commit_hash, canonical_repo_identifier, analysis_key, wiki_version_id FROM wikis WHERE wiki_id = $1 AND project_id = 1",
+        "SELECT repo, branch, provider, host, folder_path, commit_hash, canonical_repo_identifier, analysis_key, wiki_version_id FROM wikis WHERE wiki_id = $1 AND project_id = '00000000-0000-0000-0000-000000000001'",
     )
     .bind(&wiki_id)
     .fetch_one(&pool)
@@ -978,7 +979,7 @@ async fn a_native_generation_reads_an_artifact_folder() {
     assert!(
         seen.iter().all(|call| !call.key.contains("archive")
             && call.bucket == "docs"
-            && call.project_id == ProjectId::from_i64(42)
+            && call.project_id == ProjectId::from_test_number(42)
             && call.bearer.as_deref() == Some("mock-callback-bearer")),
         "{seen:#?}"
     );
@@ -1198,7 +1199,11 @@ async fn a_stop_during_the_publish_waits_and_keeps_a_committed_result() {
     assert_eq!(count(&pool, "SELECT count(*) FROM wikis").await, 1);
     // Published into the host's project, not llm_settings.organization's.
     assert_eq!(
-        count(&pool, "SELECT count(*) FROM wikis WHERE project_id = 1").await,
+        count(
+            &pool,
+            "SELECT count(*) FROM wikis WHERE project_id = '00000000-0000-0000-0000-000000000001'"
+        )
+        .await,
         1
     );
     assert!(count(&pool, "SELECT count(*) FROM wiki_nodes").await > 10);

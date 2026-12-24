@@ -27,41 +27,45 @@ fn quick(batch_rows: i64) -> Pacing {
 async fn seed(pool: &PgPool, wiki: &str, branch: &str, docs: i32) {
     sqlx::query(
         "INSERT INTO wiki_bm25_meta (project_id, wiki_id, branch, doc_count, avgdl, k1, b) \
-         VALUES (1, $1, $2, $3, 1.0, 1.2, 0.75) ON CONFLICT DO NOTHING",
+         VALUES ($4::uuid, $1, $2, $3, 1.0, 1.2, 0.75) ON CONFLICT DO NOTHING",
     )
     .bind(wiki)
     .bind(branch)
     .bind(docs)
+    .bind(common::project(1).uuid())
     .execute(pool)
     .await
     .expect("meta");
     sqlx::query(
         "INSERT INTO wiki_bm25_docs (project_id, wiki_id, branch, doc_idx, node_id, length) \
-         SELECT 1, $1, $2, i, 'n' || i, 1 FROM generate_series(0, $3 - 1) AS i",
+         SELECT $4::uuid, $1, $2, i, 'n' || i, 1 FROM generate_series(0, $3 - 1) AS i",
     )
     .bind(wiki)
     .bind(branch)
     .bind(docs)
+    .bind(common::project(1).uuid())
     .execute(pool)
     .await
     .expect("docs");
     sqlx::query(
         "INSERT INTO wiki_bm25_terms (project_id, wiki_id, branch, term, df) \
-         SELECT 1, $1, $2, 't' || i, 1 FROM generate_series(0, $3 - 1) AS i",
+         SELECT $4::uuid, $1, $2, 't' || i, 1 FROM generate_series(0, $3 - 1) AS i",
     )
     .bind(wiki)
     .bind(branch)
     .bind(docs)
+    .bind(common::project(1).uuid())
     .execute(pool)
     .await
     .expect("terms");
     sqlx::query(
         "INSERT INTO wiki_bm25_postings (project_id, wiki_id, branch, term, doc_idx, tf) \
-         SELECT 1, $1, $2, 't' || i, i, 1 FROM generate_series(0, $3 - 1) AS i",
+         SELECT $4::uuid, $1, $2, 't' || i, i, 1 FROM generate_series(0, $3 - 1) AS i",
     )
     .bind(wiki)
     .bind(branch)
     .bind(docs)
+    .bind(common::project(1).uuid())
     .execute(pool)
     .await
     .expect("postings");
@@ -173,7 +177,7 @@ async fn a_pass_over_a_mix_of_branches_and_wikis_removes_exactly_the_dead_branch
     // A wiki of another project (seed() writes project 1).
     sqlx::query(
         "INSERT INTO wiki_bm25_meta (project_id, wiki_id, branch, doc_count, avgdl, k1, b) \
-         VALUES (2, 'w-a', 'bm25', 1, 1.0, 1.2, 0.75), (2, 'w-a', 'fts', 1, 1.0, 1.2, 0.75)",
+         VALUES ('00000000-0000-0000-0000-000000000002', 'w-a', 'bm25', 1, 1.0, 1.2, 0.75), ('00000000-0000-0000-0000-000000000002', 'w-a', 'fts', 1, 1.0, 1.2, 0.75)",
     )
     .execute(&pool)
     .await

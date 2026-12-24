@@ -9,6 +9,19 @@ const REPLY: usize = 2_097_152;
 const CHUNK: usize = 65_536;
 const OBJECT: usize = 8_388_608;
 
+/// An object id is the canonical GUID text: lower case, dashes in place, and
+/// not the all-zero GUID. Any other text is refused.
+fn guid(value: &str) -> Result<&str, PlatformError> {
+    let bytes = value.as_bytes();
+    let canonical = bytes.len() == 36
+        && bytes.iter().enumerate().all(|(index, byte)| match index {
+            8 | 13 | 18 | 23 => *byte == b'-',
+            _ => byte.is_ascii_digit() || (b'a'..=b'f').contains(byte),
+        })
+        && bytes.iter().any(|byte| !matches!(byte, b'0' | b'-'));
+    if canonical { Ok(value) } else { Err(PlatformError::InvalidResource) }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlatformError {
     InvalidFrame,
@@ -198,10 +211,10 @@ impl<E: Exchange> SandboxClient<E> {
     }
     pub fn get_user_data(&mut self) -> Result<Value,PlatformError> { self.call(Operation::UserGet,json!({"kind":"current_user"}),json!({}),&[]).map(|(v,_)|v) }
     pub fn get_list_of_apps(&mut self,cursor:Option<&str>,limit:u8) -> Result<Value,PlatformError> { self.call(Operation::ApplicationList,json!({"kind":"application_catalog"}),json!({"cursor":cursor,"limit":limit}),&[]).map(|(v,_)|v) }
-    pub fn get_app_details(&mut self,id:u32) -> Result<Value,PlatformError> { self.call(Operation::ApplicationGet,json!({"kind":"application","id":id.to_string()}),json!({}),&[]).map(|(v,_)|v) }
-    pub fn get_app_version_details(&mut self,id:u32,version:u32) -> Result<Value,PlatformError> { self.call(Operation::ApplicationVersionGet,json!({"kind":"application_version","application_id":id.to_string(),"version_id":version.to_string()}),json!({}),&[]).map(|(v,_)|v) }
+    pub fn get_app_details(&mut self,id:&str) -> Result<Value,PlatformError> { let id=guid(id)?; self.call(Operation::ApplicationGet,json!({"kind":"application","id":id}),json!({}),&[]).map(|(v,_)|v) }
+    pub fn get_app_version_details(&mut self,id:&str,version:&str) -> Result<Value,PlatformError> { let (id,version)=(guid(id)?,guid(version)?); self.call(Operation::ApplicationVersionGet,json!({"kind":"application_version","application_id":id,"version_id":version}),json!({}),&[]).map(|(v,_)|v) }
     pub fn get_mcp_toolkits(&mut self,cursor:Option<&str>,limit:u8) -> Result<Value,PlatformError> { self.call(Operation::ToolkitList,json!({"kind":"toolkit_catalog"}),json!({"cursor":cursor,"limit":limit}),&[]).map(|(v,_)|v) }
-    pub fn mcp_tool_call(&mut self,id:u32,revision:&str,tool:&str,arguments:Value) -> Result<Value,PlatformError> { self.call(Operation::ToolkitCall,json!({"kind":"toolkit","id":id.to_string(),"revision":revision,"tool":tool}),arguments,&[]).map(|(v,_)|v) }
+    pub fn mcp_tool_call(&mut self,id:&str,revision:&str,tool:&str,arguments:Value) -> Result<Value,PlatformError> { let id=guid(id)?; self.call(Operation::ToolkitCall,json!({"kind":"toolkit","id":id,"revision":revision,"tool":tool}),arguments,&[]).map(|(v,_)|v) }
     pub fn unsecret(&mut self,name:&str) -> Result<Value,PlatformError> { self.call(Operation::SecretRead,json!({"kind":"secret","scope":"project","name":name}),json!({}),&[]).map(|(v,_)|v) }
     pub fn bucket_exists(&mut self,bucket:&str) -> Result<Value,PlatformError> { self.call(Operation::BucketExists,json!({"kind":"bucket","name":bucket}),json!({}),&[]).map(|(v,_)|v) }
     pub fn create_bucket(&mut self,bucket:&str) -> Result<Value,PlatformError> { self.call(Operation::BucketCreate,json!({"kind":"bucket","name":bucket}),json!({}),&[]).map(|(v,_)|v) }

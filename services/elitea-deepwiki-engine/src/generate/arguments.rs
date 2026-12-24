@@ -187,6 +187,7 @@ impl GenerateRequest {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use elitea_object_ids::ProjectId;
     use serde_json::json;
 
     fn arguments(value: Value) -> Map<String, Value> {
@@ -198,7 +199,7 @@ mod tests {
 
     fn base() -> Value {
         json!({
-            "_elitea_project_id": "7",
+            "_elitea_project_id": "00000000-0000-0000-0000-000000000007",
             "query": "Document it",
             "llm_settings": {"api_base": "http://gw/llm/v1", "api_key": "k", "model_name": "m"},
             "embedding_model": "e",
@@ -237,7 +238,7 @@ mod tests {
         let mut value = base();
         value["repo_config"] =
             json!({"provider_type": "artifact", "repository": "artifact://docs/handbook"});
-        value["llm_settings"]["organization"] = json!("42");
+        value["llm_settings"]["organization"] = json!("00000000-0000-0000-0000-000000000042");
         value["llm_settings"]["api_key"] = json!("callback-bearer-secret");
         let Ok(folder) = GenerateRequest::parse(&arguments(value.clone())) else {
             panic!("refused");
@@ -246,7 +247,7 @@ mod tests {
             .platform_objects
             .as_ref()
             .map(elitea_repo_ingest::artifact::PlatformObjects::project_id);
-        assert_eq!(platform, Some(42));
+        assert_eq!(platform, Some(ProjectId::from_test_number(42)));
         assert!(!format!("{folder:?}").contains("callback-bearer-secret"));
         // A folder source without a project is refused up front.
         value["llm_settings"]["organization"] = Value::Null;
@@ -328,8 +329,16 @@ mod tests {
         let Ok(request) = GenerateRequest::parse(&arguments(base())) else {
             panic!("refused");
         };
-        assert_eq!(request.project.id(), 7);
-        for project in [Value::Null, json!(""), json!("0"), json!("x")] {
+        assert_eq!(request.project.id(), ProjectId::from_test_number(7));
+        for project in [
+            Value::Null,
+            json!(""),
+            json!("0"),
+            json!("x"),
+            json!(7),
+            json!("7"),
+            json!("00000000-0000-0000-0000-000000000000"),
+        ] {
             let mut value = base();
             value["_elitea_project_id"] = project.clone();
             let error = GenerateRequest::parse(&arguments(value)).err();
@@ -341,7 +350,7 @@ mod tests {
         }
         // `llm_settings.organization` is not a substitute for it.
         let mut value = base();
-        value["llm_settings"]["organization"] = json!("7");
+        value["llm_settings"]["organization"] = json!("00000000-0000-0000-0000-000000000007");
         let mut map = arguments(value);
         map.remove("_elitea_project_id");
         assert!(GenerateRequest::parse(&map).is_err());

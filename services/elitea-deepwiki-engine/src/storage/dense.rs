@@ -8,7 +8,7 @@
 //! cosine, HNSW), source `SOURCE_DEEPWIKI`:
 //!
 //! * **namespace** — [`namespace_id`]: `UUIDv5` under [`DEEPWIKI_NAMESPACE`] of
-//!   the name `"{project_id}/{wiki_id}"` (the decimal project id, `/`, the
+//!   the name `"{project_id}/{wiki_id}"` (the canonical project GUID, `/`, the
 //!   wiki id exactly as the index stores it). The project id has no `/`, so
 //!   the name is unambiguous. This is the ONE definition; anything else that
 //!   must name a wiki's namespace (elitea-main, a tool) computes it with the
@@ -162,7 +162,8 @@ impl PointKind {
 /// The longest generation elitea-vector accepts.
 const MAX_GENERATION_BYTES: usize = 128;
 
-/// The name a wiki's namespace id is derived from: `"{project_id}/{wiki_id}"`.
+/// The name a wiki's namespace id is derived from: `"{project_id}/{wiki_id}"`,
+/// the project as its canonical GUID text.
 #[must_use]
 pub fn namespace_name(key: &WikiKey) -> String {
     format!("{}/{}", key.project_id(), key.wiki_id())
@@ -420,14 +421,14 @@ fn deepwiki_namespace(key: &WikiKey, generation: &str) -> pb::Namespace {
         namespace_id: namespace_id(key),
         generation: generation.to_owned(),
         memory_scope: 0,
-        toolkit_id: 0,
+        toolkit_id: String::new(),
     }
 }
 
 fn deepwiki_scope(key: &WikiKey, generation: &str) -> pb::Scope {
     let namespace = namespace_id(key);
     pb::Scope {
-        project_id: 0,
+        project_id: String::new(),
         source: pb::Source::Deepwiki as i32,
         namespace_ids: vec![namespace.clone()],
         generation: String::new(),
@@ -436,7 +437,7 @@ fn deepwiki_scope(key: &WikiKey, generation: &str) -> pb::Scope {
             generation: generation.to_owned(),
         }],
         memory_scope: 0,
-        toolkit_id: 0,
+        toolkit_id: String::new(),
     }
 }
 
@@ -720,7 +721,7 @@ impl DenseIndex {
 /// One point of the in-process store.
 #[derive(Debug, Clone)]
 struct MemoryPoint {
-    project: i32,
+    project: Uuid,
     namespace: String,
     generation: String,
     space: Space,
@@ -993,11 +994,15 @@ fn cosine(a: &[f32], b: &[f32]) -> f64 {
 mod tests {
     use super::*;
     use crate::storage::ProjectScope;
+    use elitea_object_ids::ProjectId;
     use sha2::{Digest as _, Sha256};
     use std::fmt::Write as _;
 
-    fn key(project: i32, wiki: &str) -> WikiKey {
-        WikiKey::new(ProjectScope::new(project).unwrap(), wiki)
+    fn key(project: u128, wiki: &str) -> WikiKey {
+        WikiKey::new(
+            ProjectScope::new(ProjectId::from_test_number(project)).unwrap(),
+            wiki,
+        )
     }
 
     fn sha256_hex(text: &str) -> String {
@@ -1013,13 +1018,17 @@ mod tests {
         let id = namespace_id(&key(7, "acme--notes--main"));
         assert_eq!(
             id,
-            Uuid::new_v5(&DEEPWIKI_NAMESPACE, b"7/acme--notes--main")
-                .hyphenated()
-                .to_string()
+            Uuid::new_v5(
+                &DEEPWIKI_NAMESPACE,
+                b"00000000-0000-0000-0000-000000000007/acme--notes--main"
+            )
+            .hyphenated()
+            .to_string()
         );
         // Pinned: a change orphans every stored vector.
-        // (Python: uuid.uuid5(UUID("5669574f-…"), "7/acme--notes--main")).
-        assert_eq!(id, "c903dad9-fa43-5b23-93df-c52ad96e4d9c");
+        // (Python: uuid.uuid5(UUID("5669574f-…"),
+        // "00000000-0000-0000-0000-000000000007/acme--notes--main")).
+        assert_eq!(id, "9c9d1eee-4df2-5157-a553-03f89037d22a");
         assert_eq!(id.len(), 36);
         assert_eq!(id, id.to_lowercase());
         assert_ne!(id, namespace_id(&key(8, "acme--notes--main")));

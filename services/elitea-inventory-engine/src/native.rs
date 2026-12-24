@@ -703,9 +703,9 @@ impl NativeRunner {
     /// a bare `toolkit_id` / `source_toolkit`, which names both.
     fn source_identity(params: &Map<String, Value>) -> Result<(String, String), EngineError> {
         if let Some(source) = params.get("source").and_then(Value::as_object) {
+            // A toolkit id is the canonical GUID text; a number names nothing.
             let id = match source.get("toolkit_id") {
                 Some(Value::String(text)) => text.clone(),
-                Some(other) if !other.is_null() => other.to_string(),
                 _ => String::new(),
             };
             let name = source

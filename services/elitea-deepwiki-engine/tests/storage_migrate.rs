@@ -209,7 +209,7 @@ async fn a_fresh_install_needs_no_vector_extension() {
     // The generation's shape is elitea-vector's.
     let bad = sqlx::query(
         "INSERT INTO wikis (project_id, wiki_id, repo, branch, active_generation) \
-         VALUES (1, 'w', 'r', 'main', 'not a generation')",
+         VALUES ('00000000-0000-0000-0000-000000000001', 'w', 'r', 'main', 'not a generation')",
     )
     .execute(&pool)
     .await;
@@ -291,7 +291,8 @@ async fn a_database_on_the_released_texts_upgrades() {
             "0009".to_owned(),
             "0010".to_owned(),
             "0011".to_owned(),
-            "0012".to_owned()
+            "0012".to_owned(),
+            "0013".to_owned()
         ]
     );
     assert!(!relation_exists(&pool, "public.wiki_node_embeddings").await);
@@ -300,12 +301,13 @@ async fn a_database_on_the_released_texts_upgrades() {
     assert!(relation_exists(&pool, "public.host_replicas").await);
     assert!(relation_exists(&pool, "public.host_stop_fences").await);
     assert!(!vector_extension_installed(&pool).await);
-    let kept: (String, Option<String>) =
-        sqlx::query_as("SELECT wiki_id, active_generation FROM wikis")
-            .fetch_one(&pool)
-            .await
-            .expect("the wiki row survives");
-    assert_eq!(kept, ("w".to_owned(), None));
+    // 0013 turned project_id into uuid and emptied the tables: a wiki is
+    // generated again, under its project's GUID.
+    let kept: i64 = sqlx::query_scalar("SELECT count(*) FROM wikis")
+        .fetch_one(&pool)
+        .await
+        .expect("count");
+    assert_eq!(kept, 0, "the number-keyed rows are gone");
     // The ledger keeps the released checksums of the rewritten files.
     for (name, _, checksum) in RELEASED {
         let recorded: String =
@@ -354,7 +356,8 @@ async fn the_drop_migration_keeps_an_extension_something_else_uses() {
             "0009".to_owned(),
             "0010".to_owned(),
             "0011".to_owned(),
-            "0012".to_owned()
+            "0012".to_owned(),
+            "0013".to_owned()
         ]
     );
     assert!(vector_extension_installed(&pool).await);
@@ -505,7 +508,7 @@ async fn the_ledger_is_written_once_and_guarded() {
     .fetch_optional(&pool)
     .await
     .expect("catalog");
-    assert_eq!(project, Some(("integer".to_owned(), "NO".to_owned())));
+    assert_eq!(project, Some(("uuid".to_owned(), "NO".to_owned())));
 
     // An applied migration whose text changed is refused, before anything
     // new is applied.
@@ -578,15 +581,8 @@ async fn the_embedding_model_columns_exist_and_the_migration_leaves_the_dead_bra
     .await
     .expect("a wiki published before 0007");
     assert_eq!(
-        migrate::apply_all(&pool).await.expect("0007"),
-        [
-            "0007".to_owned(),
-            "0008".to_owned(),
-            "0009".to_owned(),
-            "0010".to_owned(),
-            "0011".to_owned(),
-            "0012".to_owned()
-        ]
+        migrate::apply(&pool, &all[..7]).await.expect("0007"),
+        ["0007".to_owned()]
     );
     // Nothing was deleted by the migration: both branches are still there.
     for table in [
@@ -603,6 +599,34 @@ async fn the_embedding_model_columns_exist_and_the_migration_leaves_the_dead_bra
         .expect("branches");
         assert_eq!(branches, ["bm25", "fts"], "{table}");
     }
+    // The rest of the chain: 0013 turns the project ids into GUIDs and
+    // empties the tables, so the cleanup is proven on rows written after it.
+    assert_eq!(
+        migrate::apply_all(&pool).await.expect("0008-0013"),
+        [
+            "0008".to_owned(),
+            "0009".to_owned(),
+            "0010".to_owned(),
+            "0011".to_owned(),
+            "0012".to_owned(),
+            "0013".to_owned()
+        ]
+    );
+    let project = common::guid(1);
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO wikis (project_id, wiki_id, repo, branch) VALUES ('{project}', 'w', 'r', 'main');
+         INSERT INTO wiki_bm25_meta (project_id, wiki_id, branch, doc_count, avgdl, k1, b)
+             VALUES ('{project}', 'w', 'bm25', 1, 1.0, 1.5, 0.75), ('{project}', 'w', 'fts', 1, 1.0, 1.2, 0.75);
+         INSERT INTO wiki_bm25_docs (project_id, wiki_id, branch, doc_idx, node_id, length)
+             VALUES ('{project}', 'w', 'bm25', 0, 'n', 1), ('{project}', 'w', 'fts', 0, 'n', 1);
+         INSERT INTO wiki_bm25_terms (project_id, wiki_id, branch, term, df)
+             VALUES ('{project}', 'w', 'bm25', 't', 1), ('{project}', 'w', 'fts', 't', 1);
+         INSERT INTO wiki_bm25_postings (project_id, wiki_id, branch, term, doc_idx, tf)
+             VALUES ('{project}', 'w', 'bm25', 't', 0, 1), ('{project}', 'w', 'fts', 't', 0, 1);"
+    )))
+    .execute(&pool)
+    .await
+    .expect("rows with both branches");
     // The engine's cleanup removes the dead branch and only that.
     let pacing = elitea_deepwiki_engine::storage::cleanup::Pacing {
         batch_pause: std::time::Duration::ZERO,
@@ -662,7 +686,8 @@ async fn the_project_scope_migration_deletes_the_unattributable_index() {
             "0009".to_owned(),
             "0010".to_owned(),
             "0011".to_owned(),
-            "0012".to_owned()
+            "0012".to_owned(),
+            "0013".to_owned()
         ]
     );
     for table in [

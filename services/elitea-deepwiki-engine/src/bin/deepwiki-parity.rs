@@ -293,10 +293,10 @@ fn index_dump(args: &[String]) -> Result<(), String> {
     };
     let key = storage::WikiKey::new(
         project
-            .parse()
+            .parse::<elitea_object_ids::ProjectId>()
             .ok()
             .and_then(storage::ProjectScope::new)
-            .ok_or("<project-id> must be a positive project id")?,
+            .ok_or("<project-id> must be a project GUID")?,
         wiki_id.as_str(),
     );
     let dsn =

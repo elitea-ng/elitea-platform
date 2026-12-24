@@ -428,7 +428,7 @@ mod platform_compiled_identity_tests {
             revision: 1,
             reuse_policy: "snapshot_v1".into(),
             tenant_id: "tenant".into(),
-            project_id: 7,
+            project_id: "00000000-0000-0000-0000-000000000007".into(),
             base_prepared_request_sha256: hash.clone(),
             source_sha256: hash.clone(),
             compilation_image_digest: format!("sha256:{}", hash.as_str()),
