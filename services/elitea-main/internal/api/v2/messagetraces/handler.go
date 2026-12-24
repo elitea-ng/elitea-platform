@@ -151,12 +151,12 @@ type listQuery struct {
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	schema, ok := tenantSchema(r)
 	if !ok {
-		writeError(w, http.StatusBadRequest, "project id must be a positive integer")
+		writeError(w, http.StatusNotFound, "project not found")
 		return
 	}
 	conversationID, ok := pathConversation(r)
 	if !ok {
-		writeError(w, http.StatusBadRequest, "conversation id must be a positive integer")
+		writeError(w, http.StatusNotFound, "conversation not found")
 		return
 	}
 	query, err := parseListQuery(r)
@@ -366,7 +366,7 @@ LIMIT %s OFFSET %s`,
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	schema, ok := tenantSchema(r)
 	if !ok {
-		writeError(w, http.StatusBadRequest, "project id must be a positive integer")
+		writeError(w, http.StatusNotFound, "project not found")
 		return
 	}
 	stepID, ok := pathID(r, "stepID")
