@@ -81,9 +81,10 @@ var kindTable = []KindSpec{
 	// (decision 6). Its own id stays a number; no line of the list moves it.
 	{Name: KindConfiguration, Table: "configuration", InMap: true},
 
-	// The identity kinds are global: a user has no project. Story #4674.
-	{Name: KindUser, Global: true, Table: "public.auth_core__user", Shared: true, InMap: true, Stable: true, Waiting: "epic #4672, story #4674"},
-	{Name: KindRole, Global: true, Table: "public.auth_core__role", Shared: true, InMap: true, Waiting: "epic #4672, story #4674"},
+	// The identity kinds are global: a user has no project. Story #4674. The tables
+	// of users and roles have no created_at, so "the first user" is read from seq.
+	{Name: KindUser, Global: true, Table: "public.auth_core__user", Shared: true, InMap: true, KeepSeq: true, Stable: true, Waiting: "epic #4672, story #4674"},
+	{Name: KindRole, Global: true, Table: "public.auth_core__role", Shared: true, InMap: true, KeepSeq: true, Waiting: "epic #4672, story #4674"},
 	{Name: KindProjectRole, Global: true, Table: "public.auth_core__project_role", Shared: true, InMap: true, Waiting: "epic #4672, story #4674"},
 	{Name: KindScope, Global: true, Table: "public.auth_core__scope", Shared: true, InMap: true, Waiting: "epic #4672, story #4674"},
 	{Name: KindGroup, Global: true, Table: "public.auth_core__group", Shared: true, InMap: true, Optional: true, Waiting: "epic #4672, story #4674"},
