@@ -2646,7 +2646,7 @@ ENDFIXTURE
     # github toolkit with a resolvable credential, and this stack has none; the
     # repository is set directly instead, which is the other branch of the same
     # resolver and the one a project without a code toolkit uses.
-    stack_psql "$POSTGRES_CONTAINER" -U elitea -d elitea -v ON_ERROR_STOP=1 >/dev/null <<'DEEPWIKI_SQL'
+    seed_psql "$POSTGRES_CONTAINER" -U elitea -d elitea -v ON_ERROR_STOP=1 >/dev/null <<'DEEPWIKI_SQL'
 -- `owner_id` AND `author_id`, both NOT NULL. Measured against a running stack:
 -- omitting owner_id fails with a null-constraint violation naming a column the
 -- INSERT never mentioned, because the positional row it prints is the table's
@@ -2958,7 +2958,7 @@ WIKI_PAGE
     # row (the same trap the DeepWiki block records).
     echo "  → Seeding two Inventory toolkits and their source…"
 
-    stack_psql "$POSTGRES_CONTAINER" -U elitea -d elitea -v ON_ERROR_STOP=1 >/dev/null <<'INVENTORY_SQL'
+    seed_psql "$POSTGRES_CONTAINER" -U elitea -d elitea -v ON_ERROR_STOP=1 >/dev/null <<'INVENTORY_SQL'
 -- `type = 'inventory'` is the provider's own toolkit name lowercased, the way
 -- the SPI addresses it in /tools/{toolkit_name}/{tool_name}/invoke. It is also
 -- what `entities/inventory`'s INVENTORY_TOOLKIT_TYPE filters the project's
@@ -3168,7 +3168,7 @@ INVENTORY_SQL
     # rows, so this model is visible in 90500 and in no other project.
     echo "  → Seeding the project-private model in project $(test_guid 90500)…"
 
-    stack_psql "$POSTGRES_CONTAINER" -U elitea -d elitea -v ON_ERROR_STOP=1 >/dev/null <<'PUBLISH_SQL'
+    seed_psql "$POSTGRES_CONTAINER" -U elitea -d elitea -v ON_ERROR_STOP=1 >/dev/null <<'PUBLISH_SQL'
 -- The MODEL CATALOGUE row, `section = 'llm'` — the section the picker and
 -- `GET /configurations/models/{project}` read, and a different section from
 -- the `models` credential row. The project-1 pair above states why the three

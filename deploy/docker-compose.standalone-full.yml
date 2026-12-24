@@ -441,6 +441,13 @@ services:
         condition: service_completed_successfully
       db-init:
         condition: service_completed_successfully
+      # It grants the app role every table of the database, so the services with
+      # tables of their own go first: a table they rename or make meanwhile
+      # fails the grant (42P01, 40P01) or misses it.
+      elitea-deepwiki-migrate:
+        condition: service_completed_successfully
+      elitea-inventory-migrate:
+        condition: service_completed_successfully
     restart: "no"
 
   elitea-agentstate-migrate:

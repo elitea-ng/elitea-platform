@@ -3824,6 +3824,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		}
 	}
 	r := api.NewRouter(api.RouterConfig{
+		// Nil in the service: the router reads the window from the database.
+		MaintenanceState: selfCheckMaintenanceState(),
 		// The security signal read API (ADR-0058 E5.2a): the ledger reader.
 		SecuritySignalStore: v2security.NewPostgresStore(pool),
 		// The security signal live feed (ADR-0058 E5.12): the live-update

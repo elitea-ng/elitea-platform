@@ -258,7 +258,8 @@ type RouterConfig struct {
 	// platform_settings rows of Pool, for the maintenance gate, the
 	// platform_settings flag read and GET /admin/maintenance alike, on every
 	// request and uncached. Nil,
-	// which cmd/elitea-main always leaves it, reads Pool. It is the seam the
+	// which the service always leaves it (only its self-check command of the
+	// upgrade sets it, on a router that never listens), reads Pool. It is the seam the
 	// administration surface helper (internal/api/adminsurface) opens a
 	// window through, because its pool reaches no database.
 	MaintenanceState func(context.Context) (platformconfig.Maintenance, error)

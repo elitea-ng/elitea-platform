@@ -192,11 +192,16 @@ var (
 		// consumer reports that posture), and the check makes no model call that
 		// costs money. The identity and certificate settings go with it.
 		"LLM_GATEWAY", "GATEWAY_IDENTITY_",
+		// The wiki and the graph service hold data of their own, and the server
+		// deletes there in the background.
+		"ELITEA_DEEPWIKI_", "ELITEA_INVENTORY_",
 	}
 	selfCheckDropSuffixes = []string{"_SERVICE_CLIENTS", "_AUDIT_CLIENTS", "_INTROSPECTION_CLIENTS"}
 	selfCheckSet          = map[string]string{
 		"ELITEA_RUNTIME_ENABLED":   "false",
 		"ELITEA_ARTIFACTS_ENABLED": "false",
+		"ELITEA_DEEPWIKI_ENABLED":  "false",
+		"ELITEA_INVENTORY_ENABLED": "false",
 		"OTEL_SDK_DISABLED":        "true",
 		"ELITEA_EMAIL_SUPPRESS":    "true",
 	}

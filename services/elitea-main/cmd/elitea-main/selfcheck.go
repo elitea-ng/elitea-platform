@@ -41,6 +41,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsvc"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
 const (
@@ -64,6 +65,21 @@ type selfCheckTarget struct {
 // set, run() calls it where the service would start to listen, and returns its
 // answer instead of serving.
 var selfCheckHook func(ctx context.Context, target selfCheckTarget) error
+
+// selfCheckMaintenanceState is the maintenance window that the router of the
+// check reads, and nil in the service. The upgrade copies the database while the
+// window is open, so the copy says "maintenance" and the gate would answer 503 to
+// every call. The row stays as it is: the platform must come up closed after the
+// swap. Only the router of the check, which never listens, reads the window as
+// closed.
+func selfCheckMaintenanceState() func(context.Context) (platformconfig.Maintenance, error) {
+	if selfCheckHook == nil {
+		return nil
+	}
+	return func(context.Context) (platformconfig.Maintenance, error) {
+		return platformconfig.Maintenance{}, nil
+	}
+}
 
 // runSelfCheckCommand is "elitea-main selfcheck". The log goes to the error
 // output and one JSON line for each check to the standard output. It ends 0
