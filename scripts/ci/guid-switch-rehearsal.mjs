@@ -49,6 +49,8 @@ export const KNOWN_CHECK_KEYS = Object.freeze(["ready", "started", "check", "gui
 export const EXPECTED_ROW_CHANGES = Object.freeze({
   // The counters of the security rules start again (their key is a digest of numbers).
   "elitea_runtime.security_signal_counters": { after: 0, why: "the counters of the security rules start again" },
+  // The index names bundles by an object key that holds the old project number; a worker prepares again.
+  "elitea_runtime.sandbox_dependency_cache": { after: 0, why: "the index of the sandbox dependency cache starts again (its object keys held the old project numbers)" },
   // The old admin chain is closed and the new one is opened (decision 10).
   "centry.audit_events": { delta: 2, why: "the closing event of the old admin chain and the opening event of the new one" },
   "elitea_runtime.audit_events_chain": { delta: 2, why: "the chain rows of those two events" },

@@ -246,6 +246,7 @@ Kept, with the GUID of its project, toolkit or agent in place of the number:
 Not kept:
 
 - Agent sessions of the agent worker. They are cleared and start again from the chat history on the next turn.
+- The index of the sandbox dependency cache. It is only a cache: a run that finds no entry prepares its dependencies again and records them. The index names each bundle by an object key that holds the old project number, and every key the new server builds holds the GUID, so an old entry could only miss.
 - Rows of a project, toolkit or agent that no longer exists, and the tombstones of deleted toolkits. A tombstone names a toolkit that has no GUID.
 - The position of the Inventory refresh scan. The next scan starts again.
 - Vector points of an object that no longer exists, and memory points of a toolkit whose memory label was changed after they were written. The old platform could not find them either. They are not copied, the job counts them and logs each group, and the clean-up removes them with the other old points of the project.
@@ -253,4 +254,5 @@ Not kept:
 Not done by the upgrade:
 
 - It does not tell outside systems. The [upgrade note](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-23-4486-guid-upgrade-one-automatic-step.md) lists each of them. Old webhook addresses answer `401` after the swap, and their events are lost.
+- It does not delete the bundles of the code runner under their old keys in the bucket `sandbox-dependencies` (a key whose project part is a number). Nothing reads them after the swap. A person who wants the space back deletes the keys of that bucket whose second path part is all digits.
 - It does not make a backup of the object store or of the vector store: it adds GUID names, and copies of the vector points, beside the old ones and keeps both for the keep time.

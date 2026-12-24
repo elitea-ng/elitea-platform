@@ -21,7 +21,7 @@ const tablesSQL = `
 SELECT CASE WHEN n.nspname ~ '` + projectSchemaPattern + `' THEN 'p_*' ELSE n.nspname END, c.relname, n.nspname
   FROM pg_class AS c JOIN pg_namespace AS n ON n.oid = c.relnamespace
  WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition
-   AND n.nspname NOT LIKE 'pg\_%' AND n.nspname NOT IN ('information_schema', 'elitea_switch')
+   AND n.nspname NOT LIKE 'pg\_%' AND n.nspname NOT IN ('information_schema', 'elitea_switch', '` + BaselineSchema + `')
    AND NOT (n.nspname = '` + MappingSchema + `' AND c.relname = '` + MappingTable + `')
  ORDER BY 1, 2, 3`
 
@@ -62,8 +62,8 @@ const signalCounterTable = "elitea_runtime.security_signal_counters"
 
 // RowsThatMayShrink names the tables that lose rows in a correct run: the tables
 // whose list entry says remove-row, every table that a foreign key with ON DELETE
-// CASCADE ties to them (directly or through other tables), and the counters that
-// the run empties. A row of any other table must not go.
+// CASCADE ties to them (directly or through other tables), and the counters and
+// the cache index that the run empties. A row of any other table must not go.
 func RowsThatMayShrink(ctx context.Context, db interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 }, rawList []byte) (map[string]bool, error) {
@@ -71,7 +71,7 @@ func RowsThatMayShrink(ctx context.Context, db interface {
 	if err != nil {
 		return nil, err
 	}
-	may := map[string]bool{signalCounterTable: true}
+	may := map[string]bool{signalCounterTable: true, sandboxDependencyCacheTable: true}
 	for _, e := range entries {
 		if !e.Moves() || e.OnDeleted != OnRemoveRow || e.Scope == ScopeAgentState {
 			continue
