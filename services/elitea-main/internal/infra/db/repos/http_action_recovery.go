@@ -40,7 +40,7 @@ type httpRecoveryRecord struct {
 	request, receiptWire, input                                                         []byte
 	receiptSHA                                                                          *string
 	tenant                                                                              string
-	project, projection                                                                 int64
+	project, projection                                                                 objectids.ProjectID
 	actorID                                                                             int64
 	// Revision 2: the Worker's canonical inputs and the rule as read in Begin.
 	inputs, ruleWire []byte
@@ -139,7 +139,7 @@ func (p *HTTPActionRecoveryProofProvider) readCommitted(ctx context.Context, tx 
 // request bytes, effect id and receipt: a recovered result is proven to
 // belong to exactly this request.
 func committedHTTPRecoveryProof(executionID string, generation uint64, journal recovery.Receipt, record httpRecoveryRecord, savedOwner *scope.OwningDefinition) (recovery.OwnerProof, error) {
-	if record.state != "completed" || record.receiptSHA == nil || !app.ValidDigest(*record.receiptSHA) || !app.ValidDigest(record.policyDigest) || len(record.receiptWire) == 0 || len(record.receiptWire) > 1024*1024 || app.Digest(record.receiptWire) != *record.receiptSHA || len(record.input) == 0 || len(record.input) > 8*1024*1024 || record.project <= 0 || record.inputsDigest == nil || len(record.ruleWire) == 0 || record.attempt < 0 || record.attempt >= app.MaxAttempts {
+	if record.state != "completed" || record.receiptSHA == nil || !app.ValidDigest(*record.receiptSHA) || !app.ValidDigest(record.policyDigest) || len(record.receiptWire) == 0 || len(record.receiptWire) > 1024*1024 || app.Digest(record.receiptWire) != *record.receiptSHA || len(record.input) == 0 || len(record.input) > 8*1024*1024 || !record.project.Valid() || record.inputsDigest == nil || len(record.ruleWire) == 0 || record.attempt < 0 || record.attempt >= app.MaxAttempts {
 		return recovery.OwnerProof{}, app.ErrUnauthorized
 	}
 	var input runtimev1.AgentExecutionInputV1
@@ -147,7 +147,7 @@ func committedHTTPRecoveryProof(executionID string, generation uint64, journal r
 		return recovery.OwnerProof{}, app.ErrUnauthorized
 	}
 	var application struct {
-		ID        int64                          `json:"id"`
+		ID        objectids.ApplicationID        `json:"id"`
 		VersionID objectids.ApplicationVersionID `json:"version_id"`
 		Version   struct {
 			Instructions string             `json:"instructions"`

@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -68,19 +67,19 @@ func discoveryArtifactIdentity(claim storage.ContentClaim) string {
 	return hex.EncodeToString(digest[:])
 }
 
-func lockDiscoveryArtifactClaim(ctx context.Context, tx pgx.Tx, claim storage.ContentClaim) (int64, error) {
+func lockDiscoveryArtifactClaim(ctx context.Context, tx pgx.Tx, claim storage.ContentClaim) (objectids.ProjectID, error) {
 	identity, err := workloadidentity.Certificate(claim.PeerCertificate)
 	if err != nil {
-		return 0, storage.ErrContentUnauthorized
+		return objectids.ProjectID{}, storage.ErrContentUnauthorized
 	}
 	args := []any{claim.ClaimID, claim.ExecutionID, claim.Generation, identity, claim.FenceToken, claim.ContentID, claim.ImmutableVersion}
 	var projectID objectids.ProjectID
 	if err = tx.QueryRow(ctx, discoveryArtifactAuthoritySQL, args...).Scan(&projectID); err != nil {
-		return 0, discoveryArtifactError(ctx, err)
+		return objectids.ProjectID{}, discoveryArtifactError(ctx, err)
 	}
 	// Expiry can pass while waiting for a preceding holder of the row locks.
 	if err = tx.QueryRow(ctx, discoveryArtifactAuthoritySQL, args...).Scan(&projectID); err != nil {
-		return 0, discoveryArtifactError(ctx, err)
+		return objectids.ProjectID{}, discoveryArtifactError(ctx, err)
 	}
 	return projectID, nil
 }
@@ -157,7 +156,7 @@ func (r *ToolkitDiscoveryArtifactRepository) PutToolkitDiscoveryArtifact(ctx con
 	}
 	// A unique attempt suffix makes orphan deletion independent of retry uploads.
 	key := discoveryObjectPrefix + wanted.id + "/" + wanted.version + "/" + wanted.storageID
-	ref, err := storage.NewObjectRef(strconv.FormatInt(projectID, 10), bucket.Name, key)
+	ref, err := storage.NewObjectRef(projectID.String(), bucket.Name, key)
 	if err != nil {
 		return nil, storage.ErrContentUnavailable
 	}

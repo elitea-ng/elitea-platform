@@ -220,7 +220,7 @@ func (r *DBActionRulesRepo) Create(ctx context.Context, projectID objectids.Proj
 		if lockedTarget != expectedTarget {
 			return ErrDBActionRuleConfigurationInvalid
 		}
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('elitea.db_action_rules/' || $1::bigint::text, 0))`, projectID); err != nil {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('elitea.db_action_rules/' || $1::uuid::text, 0))`, projectID); err != nil {
 			return err
 		}
 		var count int

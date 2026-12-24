@@ -182,7 +182,7 @@ func (r *HTTPActionRulesRepo) Create(ctx context.Context, projectID objectids.Pr
 				return err
 			}
 		}
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('elitea.http_action_rules/' || $1::bigint::text, 0))`, projectID); err != nil {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('elitea.http_action_rules/' || $1::uuid::text, 0))`, projectID); err != nil {
 			return err
 		}
 		var count int

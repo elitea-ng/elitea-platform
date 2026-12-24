@@ -10,6 +10,7 @@ import (
 	"math"
 	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	indexscheduleapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexschedule"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5"
@@ -21,7 +22,7 @@ const maxCurrentIndexScheduleMetadataBytes = 16 << 20
 type currentIndexSchedulePatchQueries interface {
 	LockCurrentIndexScheduleToolkit(
 		context.Context,
-		int32,
+		objectids.ToolkitID,
 	) (sqlcgen.LockCurrentIndexScheduleToolkitRow, error)
 	UpdateCurrentIndexScheduleToolkitMeta(
 		context.Context,

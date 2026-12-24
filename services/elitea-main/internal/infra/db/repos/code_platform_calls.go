@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"strconv"
 
@@ -59,7 +60,8 @@ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT DO NOTHING`, j.ExecutionI
 	if err != nil {
 		return 0, 0, domain.ErrUnavailable
 	}
-	var original, project, actor, maxCalls, maxBytes, last, total int64
+	var project objectids.ProjectID
+	var original, actor, maxCalls, maxBytes, last, total int64
 	var prepared, policy []byte
 	var runtime, tenant string
 	err = tx.QueryRow(ctx, `SELECT original_generation,prepared_sha256,policy_sha256,retained_runtime_id,project_id,actor_id,max_calls,max_total_bytes,last_sequence,total_bytes,tenant_id FROM elitea_runtime.code_platform_jobs
@@ -336,7 +338,8 @@ func readCodePlatformOriginal(ctx context.Context, tx storage.CodeTransaction, e
 	var binding, broker, visitRaw, selector []byte
 	var rawSHA, policy, brokerRuntime, jobRuntime, bundle, tenant string
 	var activation, prepared, jobPolicy []byte
-	var project, actor, maxCalls, maxBytes int64
+	var project objectids.ProjectID
+	var actor, maxCalls, maxBytes int64
 	if ctx == nil || tx == nil || execution == "" || len(execution) > 256 || generation < 1 || generation > math.MaxInt64 || !code.NonzeroDigest(dispatch) {
 		return result, domain.ErrConflict
 	}

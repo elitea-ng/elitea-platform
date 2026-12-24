@@ -61,7 +61,8 @@ func NewCodeIntentRepository(pool *pgxpool.Pool, signer *storage.CodeOwnerGrantS
 
 type codeAccess struct {
 	tenant, actor, response, inputBundle, peer, desired, mode string
-	project, projection, actorID                              int64
+	project, projection                                       objectids.ProjectID
+	actorID                                                   int64
 	attempt, epoch                                            uint64
 	input, digest                                             []byte
 	now, lease, deadline                                      time.Time
@@ -111,7 +112,7 @@ func (r *CodeIntentRepository) lockAccessIdentity(ctx context.Context, tx sqlExe
 		}
 	}
 	a.actorID, err = strconv.ParseInt(a.actor, 10, 64)
-	if err != nil || a.actorID <= 0 || a.actorID > math.MaxInt32 || strconv.FormatInt(a.actorID, 10) != a.actor || a.project <= 0 || a.project > math.MaxInt32 || a.projection <= 0 || a.projection > math.MaxInt32 || a.peer != peer || a.inputBundle == "" || len(a.input) == 0 || len(a.digest) != 32 || !bytes.Equal(codeIntentDigestBytes(code.Digest(a.input)), a.digest) || a.attempt == 0 || a.epoch == 0 {
+	if err != nil || a.actorID <= 0 || a.actorID > math.MaxInt32 || strconv.FormatInt(a.actorID, 10) != a.actor || !a.project.Valid() || !a.projection.Valid() || a.peer != peer || a.inputBundle == "" || len(a.input) == 0 || len(a.digest) != 32 || !bytes.Equal(codeIntentDigestBytes(code.Digest(a.input)), a.digest) || a.attempt == 0 || a.epoch == 0 {
 		return codeAccess{}, storage.ErrContentUnauthorized
 	}
 	if err = r.permissions(ctx, tx, recoveryapp.Selector{ProjectID: a.project, ActorUserID: a.actorID, ResponseMessageID: a.response}, "models.chat.messages.create"); err != nil {
@@ -161,7 +162,7 @@ type originalCodeVisitRecord struct {
 	Generation     uint64                       `json:"original_generation"`
 	Tenant         string                       `json:"tenant_id"`
 	Project        objectids.ProjectID          `json:"project_id"`
-	Projection     int64                        `json:"projection_project_id"`
+	Projection     objectids.ProjectID          `json:"projection_project_id"`
 	Actor          string                       `json:"actor_id"`
 	InputSHA256    string                       `json:"root_input_sha256"`
 	Activation     string                       `json:"activation_id"`

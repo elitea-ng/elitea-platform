@@ -12,6 +12,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -92,7 +93,7 @@ ORDER BY p.id`)
 	}
 	var projects []objectids.ProjectID
 	for rows.Next() {
-		var id int64
+		var id objectids.ProjectID
 		if err := rows.Scan(&id); err != nil {
 			rows.Close()
 			return nil, err
@@ -136,7 +137,7 @@ ORDER BY p.id`)
 			if entry == nil {
 				entry = &connectorAccumulator{
 					use:      ConnectorInUse{Kind: kind, Target: normalized, ToolkitType: approvedType},
-					projects: map[int64]bool{}, selected: map[string]bool{}, hosts: map[string]bool{},
+					projects: map[objectids.ProjectID]bool{}, selected: map[string]bool{}, hosts: map[string]bool{},
 				}
 				connectors[key] = entry
 			}
@@ -166,7 +167,7 @@ ORDER BY p.id`)
 		for id := range entry.projects {
 			use.Projects = append(use.Projects, id)
 		}
-		sort.Slice(use.Projects, func(i, j int) bool { return use.Projects[i] < use.Projects[j] })
+		slices.SortFunc(use.Projects, objectids.Compare[objectids.ProjectID])
 		for host := range entry.hosts {
 			use.EgressHosts = append(use.EgressHosts, host)
 		}
@@ -235,7 +236,7 @@ func (s *ConnectorRequests) inventoryTools(ctx context.Context, use ConnectorInU
 func (s *ConnectorRequests) registeredMCPTools(ctx context.Context, projects []objectids.ProjectID, target string) ([]connectorapproval.DeclaredTool, error) {
 	rows, err := s.pool.Query(ctx, `
 SELECT s.id, s.server_url FROM elitea_mcp.registered_servers AS s
-WHERE s.project_id = ANY($1::bigint[]) AND s.server_url <> ''
+WHERE s.project_id = ANY($1::uuid[]) AND s.server_url <> ''
 ORDER BY s.updated_at DESC, s.id DESC`, projects)
 	if undefinedTable(err) {
 		return nil, nil
@@ -301,7 +302,7 @@ func stringList(value any) []string {
 // connectorCoverage is what the approved requests admit.
 type connectorCoverage struct {
 	platform map[connectorKey]bool
-	projects map[connectorKey]map[int64]bool
+	projects map[connectorKey]map[objectids.ProjectID]bool
 }
 
 // The ONE coverage rule of the inventory and the on-ramp: a connector is
@@ -314,12 +315,12 @@ func (c connectorCoverage) covers(use ConnectorInUse) bool {
 }
 
 // uncovered are the projects using the connector that no request covers.
-func (c connectorCoverage) uncovered(use ConnectorInUse) []int64 {
+func (c connectorCoverage) uncovered(use ConnectorInUse) []objectids.ProjectID {
 	key := connectorKey{kind: use.Kind, target: use.Target}
 	if c.platform[key] {
 		return nil
 	}
-	var out []int64
+	var out []objectids.ProjectID
 	for _, id := range use.Projects {
 		if !c.projects[key][id] {
 			out = append(out, id)
@@ -337,7 +338,7 @@ func approvedCoverage(ctx context.Context, q interface {
 func requestCoverage(ctx context.Context, q interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 }, states []string) (connectorCoverage, error) {
-	coverage := connectorCoverage{platform: map[connectorKey]bool{}, projects: map[connectorKey]map[int64]bool{}}
+	coverage := connectorCoverage{platform: map[connectorKey]bool{}, projects: map[connectorKey]map[objectids.ProjectID]bool{}}
 	rows, err := q.Query(ctx, `
 SELECT target_kind, target, platform_wide, project_ids FROM centry.connector_requests WHERE state = ANY($1::text[])`, states)
 	if undefinedTable(err) {
@@ -360,7 +361,7 @@ SELECT target_kind, target, platform_wide, project_ids FROM centry.connector_req
 			continue
 		}
 		if coverage.projects[key] == nil {
-			coverage.projects[key] = map[int64]bool{}
+			coverage.projects[key] = map[objectids.ProjectID]bool{}
 		}
 		for _, id := range projects {
 			coverage.projects[key][id] = true
@@ -433,7 +434,7 @@ func (s *ConnectorRequests) CreateInventoryRequests(ctx context.Context, adminID
 					"no request covers (more than %d, so requested platform-wide) before the catalogue mode switched to approved only.",
 					len(projects), connectorapproval.MaxProjects)
 			} else {
-				draft.ProjectIDs = typedIDs[objectids.ProjectID](projects)
+				draft.ProjectIDs = projects
 				draft.Justification = fmt.Sprintf("Created from the connectors in use: configured in %d project(s) "+
 					"no request covers before the catalogue mode switched to approved only.", len(projects))
 			}

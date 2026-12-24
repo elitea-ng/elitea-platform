@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	indexscheduleapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexschedule"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5"
@@ -13,7 +14,7 @@ import (
 )
 
 type currentIndexScheduleDeleteQueries interface {
-	LockCurrentIndexScheduleToolkitMeta(context.Context, int32) ([]byte, error)
+	LockCurrentIndexScheduleToolkitMeta(context.Context, objectids.ToolkitID) ([]byte, error)
 	UpdateCurrentIndexScheduleToolkitMeta(
 		context.Context,
 		sqlcgen.UpdateCurrentIndexScheduleToolkitMetaParams,

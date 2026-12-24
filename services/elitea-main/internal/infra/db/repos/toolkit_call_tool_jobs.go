@@ -222,7 +222,7 @@ func (r *ToolkitCallToolJobsRepository) AdmitToolkitCallTool(
 		AdmittedAt:          timestamp(timing.AdmittedAt),
 		// The resolved toolkit (type and id from the project's elitea_tools
 		// row, never from the call's arguments) when it is a memory toolkit.
-		MemoryToolkitIds:       memoryToolkits,
+		MemoryToolkitIds:       objectids.PGs(memoryToolkits),
 		AttributionExecutionID: admission.AttributionExecutionID,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -398,7 +398,7 @@ var _ toolkitcalltoolapp.AtomicAdmissionStore = (*ToolkitCallToolJobsRepository)
 // execution was given it: a child never reaches a memory store its parent's
 // run was not given. Read in the admission's transaction, after the parent is
 // locked.
-func callToolChildMemoryToolkits(ctx context.Context, tx pgx.Tx, admission toolkitcalltoolapp.Admission) ([]int64, error) {
+func callToolChildMemoryToolkits(ctx context.Context, tx pgx.Tx, admission toolkitcalltoolapp.Admission) ([]objectids.ToolkitID, error) {
 	own := callToolMemoryToolkits(admission.Binding)
 	if admission.CodeParent == nil || len(own) == 0 {
 		return own, nil
@@ -413,16 +413,16 @@ SELECT EXISTS (
 		return nil, fmt.Errorf("read the parent run's memory toolkits: %w", err)
 	}
 	if !allowed {
-		return []int64{}, nil
+		return []objectids.ToolkitID{}, nil
 	}
 	return own, nil
 }
 
 // callToolMemoryToolkits is the memory toolkit a tool call's resolved
 // toolkit names: itself when its type is `memory`, else none.
-func callToolMemoryToolkits(binding executiondomain.ToolkitCallToolBinding) []int64 {
+func callToolMemoryToolkits(binding executiondomain.ToolkitCallToolBinding) []objectids.ToolkitID {
 	if binding.ToolkitType == "memory" && binding.ToolkitID.Valid() {
-		return []int64{binding.ToolkitID}
+		return []objectids.ToolkitID{binding.ToolkitID}
 	}
-	return []int64{}
+	return []objectids.ToolkitID{}
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"math"
 	"mime"
@@ -602,14 +603,14 @@ func (r *IndexIngestResultsRepository) ProjectIndexIngest(ctx context.Context, p
 	return outcome, nil
 }
 
-func indexOutputRecord(frame outputapp.IndexIngestFrame) (outputRecord, int64, error) {
+func indexOutputRecord(frame outputapp.IndexIngestFrame) (outputRecord, objectids.ProjectID, error) {
 	resourceProjectID, err := parseProjectID(frame.ResourceProjectID)
 	if err != nil {
-		return outputRecord{}, 0, outputapp.ErrInvalidIndexIngestOutput
+		return outputRecord{}, objectids.ProjectID{}, outputapp.ErrInvalidIndexIngestOutput
 	}
 	projectionProjectID, err := parseProjectID(frame.ProjectionProjectID)
 	if err != nil {
-		return outputRecord{}, 0, outputapp.ErrInvalidIndexIngestOutput
+		return outputRecord{}, objectids.ProjectID{}, outputapp.ErrInvalidIndexIngestOutput
 	}
 	return frameOutputRecord(
 		frame.EventID, frame.LogicalOutputID, frame.StreamID, frame.TenantID,

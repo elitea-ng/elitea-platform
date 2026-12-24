@@ -47,7 +47,7 @@ func (r *CurrentSDKValidationCandidatesRepository) StageCurrentSDKValidationCand
 	}
 	return r.projects.WithinProjectTx(
 		ctx,
-		int64(candidate.ProjectID),
+		candidate.ProjectID,
 		pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite},
 		func(tx sqlExecutor) error {
 			var revisionID, inputBundleID string
@@ -104,7 +104,7 @@ func (r *CurrentSDKValidationCandidatesRepository) ObserveCurrentSDKValidationCa
 	)
 	err := r.projects.WithinProjectTx(
 		ctx,
-		int64(candidate.ProjectID),
+		candidate.ProjectID,
 		pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadOnly},
 		func(tx sqlExecutor) error {
 			err := tx.QueryRow(ctx, `
@@ -184,8 +184,8 @@ WHERE r.revision_id = $1
 				execution.ExecutionID,
 				int64(execution.Generation),
 				execution.CommandID,
-				fmt.Sprintf("%d", candidate.ProjectID),
-				int64(candidate.ProjectID),
+				candidate.ProjectID.String(),
+				candidate.ProjectID,
 				candidate.CreatedBy,
 			).Scan(
 				&jobState,
@@ -253,7 +253,7 @@ WHERE execution_id = $1
 		execution.CommandID,
 		candidate.RevisionID,
 		candidate.InputBundleID,
-		int64(candidate.ProjectID),
+		candidate.ProjectID,
 	)
 	if err != nil {
 		return fmt.Errorf("request current SDK validation cancellation: %w", err)
@@ -270,7 +270,7 @@ func (r *CurrentSDKValidationCandidatesRepository) CleanupCurrentSDKValidationCa
 	}
 	return r.projects.WithinProjectTx(
 		ctx,
-		int64(candidate.ProjectID),
+		candidate.ProjectID,
 		pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite},
 		func(tx sqlExecutor) error {
 			_, err := tx.Exec(ctx, `
@@ -371,7 +371,7 @@ func (r *CurrentSDKValidationCandidatesRepository) CleanupStaleCurrentSDKValidat
 	var result configurationapp.CurrentSDKValidationCleanupResult
 	err := r.projects.WithinProjectTx(
 		ctx,
-		int64(request.ProjectID),
+		request.ProjectID,
 		pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite},
 		func(tx sqlExecutor) error {
 			var terminalDeleted int64
@@ -407,7 +407,7 @@ WITH removable AS MATERIALIZED (
            AND projection.logical_output_id = settlement.final_logical_output_id
           WHERE admitted.configuration_revision_id = r.revision_id
             AND admitted.capability_id = 'configuration.validate.v1'
-            AND admitted.tenant_id = $1::text
+            AND admitted.tenant_id = $1::uuid::text
             AND admitted.input_bundle_id = r.input_bundle_id
             AND admitted.resource_project_id = $1
             AND admitted.projection_project_id = $1
@@ -449,7 +449,7 @@ WITH removable AS MATERIALIZED (
           WHERE referenced.configuration_revision_id = r.revision_id
             AND (
                 referenced.capability_id IS DISTINCT FROM 'configuration.validate.v1'
-                OR referenced.tenant_id IS DISTINCT FROM $1::text
+                OR referenced.tenant_id IS DISTINCT FROM $1::uuid::text
                 OR referenced.input_bundle_id IS DISTINCT FROM r.input_bundle_id
                 OR referenced.resource_project_id IS DISTINCT FROM $1
                 OR referenced.projection_project_id IS DISTINCT FROM $1
@@ -496,7 +496,7 @@ WITH removable AS MATERIALIZED (
     RETURNING revision.revision_id
 )
 SELECT count(*) FROM removed_revisions`,
-				int64(request.ProjectID),
+				request.ProjectID,
 				request.OlderThan,
 				request.Limit,
 			).Scan(&terminalDeleted)

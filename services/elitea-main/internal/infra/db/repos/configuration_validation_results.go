@@ -622,14 +622,14 @@ func persistRuntimeIndexTerminalNotification(
 	)
 }
 
-func validationOutputRecord(frame outputapp.ConfigurationValidationFrame) (outputRecord, int64, error) {
+func validationOutputRecord(frame outputapp.ConfigurationValidationFrame) (outputRecord, objectids.ProjectID, error) {
 	resourceProjectID, err := parseProjectID(frame.ResourceProjectID)
 	if err != nil {
-		return outputRecord{}, 0, outputapp.ErrInvalidValidationOutput
+		return outputRecord{}, objectids.ProjectID{}, outputapp.ErrInvalidValidationOutput
 	}
 	projectionProjectID, err := parseProjectID(frame.ProjectionProjectID)
 	if err != nil {
-		return outputRecord{}, 0, outputapp.ErrInvalidValidationOutput
+		return outputRecord{}, objectids.ProjectID{}, outputapp.ErrInvalidValidationOutput
 	}
 	return frameOutputRecord(
 		frame.EventID, frame.LogicalOutputID, frame.StreamID, frame.TenantID,
@@ -640,14 +640,14 @@ func validationOutputRecord(frame outputapp.ConfigurationValidationFrame) (outpu
 	), projectionProjectID, nil
 }
 
-func failureOutputRecord(frame outputapp.RuntimeFailureFrame) (outputRecord, int64, error) {
+func failureOutputRecord(frame outputapp.RuntimeFailureFrame) (outputRecord, objectids.ProjectID, error) {
 	resourceProjectID, err := parseProjectID(frame.ResourceProjectID)
 	if err != nil {
-		return outputRecord{}, 0, outputapp.ErrInvalidValidationOutput
+		return outputRecord{}, objectids.ProjectID{}, outputapp.ErrInvalidValidationOutput
 	}
 	projectionProjectID, err := parseProjectID(frame.ProjectionProjectID)
 	if err != nil {
-		return outputRecord{}, 0, outputapp.ErrInvalidValidationOutput
+		return outputRecord{}, objectids.ProjectID{}, outputapp.ErrInvalidValidationOutput
 	}
 	return frameOutputRecord(
 		frame.EventID, frame.LogicalOutputID, frame.StreamID, frame.TenantID,

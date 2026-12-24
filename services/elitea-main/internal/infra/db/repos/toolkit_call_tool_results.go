@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpoauth"
 
@@ -117,15 +117,15 @@ func (r *ToolkitCallToolResultsRepository) ExpectedToolkitCallTool(
 		return outputapp.ExpectedToolkitCallTool{}, fmt.Errorf("load saved tool-run identity: %w", err)
 	}
 	var saved struct {
-		ID       int64          `json:"id"`
-		Type     string         `json:"type"`
-		Name     string         `json:"toolkit_name"`
-		Settings map[string]any `json:"settings"`
+		ID       objectids.ToolkitID `json:"id"`
+		Type     string              `json:"type"`
+		Name     string              `json:"toolkit_name"`
+		Settings map[string]any      `json:"settings"`
 	}
-	if len(savedBytes) > 256*1024 || json.Unmarshal(savedBytes, &saved) != nil || saved.ID <= 0 {
+	if len(savedBytes) > 256*1024 || json.Unmarshal(savedBytes, &saved) != nil || !saved.ID.Valid() {
 		return outputapp.ExpectedToolkitCallTool{}, outputapp.ErrInvalidToolkitCallToolOutput
 	}
-	expected.ToolkitID = strconv.FormatInt(saved.ID, 10)
+	expected.ToolkitID = saved.ID.String()
 	expected.ToolkitType = saved.Type
 	expected.ToolkitName = saved.Name
 	expected.ServerURL, _ = mcpoauth.ToolkitResource(saved.Type, saved.Settings)

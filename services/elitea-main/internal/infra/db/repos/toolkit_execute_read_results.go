@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
@@ -160,14 +161,14 @@ func (r *ToolkitExecuteReadResultsRepository) ProjectToolkitExecuteRead(
 
 func toolkitExecuteReadOutputRecord(
 	frame outputapp.ToolkitExecuteReadFrame,
-) (outputRecord, int64, error) {
+) (outputRecord, objectids.ProjectID, error) {
 	resourceProjectID, err := parseProjectID(frame.ResourceProjectID)
 	if err != nil {
-		return outputRecord{}, 0, outputapp.ErrInvalidToolkitExecuteReadOutput
+		return outputRecord{}, objectids.ProjectID{}, outputapp.ErrInvalidToolkitExecuteReadOutput
 	}
 	projectionProjectID, err := parseProjectID(frame.ProjectionProjectID)
 	if err != nil {
-		return outputRecord{}, 0, outputapp.ErrInvalidToolkitExecuteReadOutput
+		return outputRecord{}, objectids.ProjectID{}, outputapp.ErrInvalidToolkitExecuteReadOutput
 	}
 	return frameOutputRecord(
 		frame.EventID, frame.LogicalOutputID, frame.StreamID, frame.TenantID,
