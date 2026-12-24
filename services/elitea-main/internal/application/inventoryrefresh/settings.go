@@ -98,9 +98,12 @@ func listedSources(settings map[string]any) []objectids.ToolkitID {
 	var ids []objectids.ToolkitID
 	seen := map[objectids.ToolkitID]bool{}
 	for _, entry := range raw {
-		number, ok := wholeNumber(entry)
-		id := objectids.ToolkitIDFromInt64(number)
-		if !ok || number <= 0 || number > 1<<31-1 || seen[id] {
+		text, isText := entry.(string)
+		if !isText {
+			continue
+		}
+		id, ok := objectids.Param[objectids.ToolkitID](strings.TrimSpace(text))
+		if !ok || seen[id] {
 			continue
 		}
 		if seen[id] = true; len(ids) >= maxSourcesPerToolkit {
