@@ -337,7 +337,7 @@ func TestProjectScopeIsStoredAndChecked(t *testing.T) {
 	in.ProjectScope, in.ProjectIDs = ScopeSelected, []objectids.ProjectID{12, 5}
 	app, err := store.Create(ctx, in, admin)
 	require.NoError(t, err)
-	require.Equal(t, []int64{5, 12}, app.ProjectIDs)
+	require.Equal(t, []objectids.ProjectID{5, 12}, app.ProjectIDs)
 
 	resolver := NewResolver(store)
 	_, err = resolver.Resolve(ctx, Request{AppID: app.ID, CredentialType: TypeOutlook, ProjectID: 5})
@@ -351,7 +351,7 @@ func TestProjectScopeIsStoredAndChecked(t *testing.T) {
 	in.ProjectIDs = []objectids.ProjectID{6}
 	app, err = store.Update(ctx, app.ID, in, admin)
 	require.NoError(t, err)
-	require.Equal(t, []int64{6}, app.ProjectIDs)
+	require.Equal(t, []objectids.ProjectID{6}, app.ProjectIDs)
 	in.ProjectScope, in.ProjectIDs = ScopeAll, nil
 	app, err = store.Update(ctx, app.ID, in, admin)
 	require.NoError(t, err)

@@ -396,7 +396,7 @@ func TestRebindingAGroupMovesTheAccessItGranted(t *testing.T) {
 	// Same group, another project and another role.
 	moved, err := store.UpdateBinding(ctx, binding.ID, "Platform Team", objectids.ProjectIDFromInt64(int64(other)), "viewer")
 	require.NoError(t, err)
-	require.Equal(t, other, moved.ProjectID)
+	require.Equal(t, int64(other), moved.ProjectID.Int64())
 	require.False(t, holdsRole(t, pool, project, alice, "editor"),
 		"the access the old binding granted is withdrawn")
 	require.True(t, holdsRole(t, pool, other, alice, "viewer"),
@@ -419,7 +419,7 @@ func TestABindingIsRefusedWhenTheProjectOrTheRoleDoesNotExist(t *testing.T) {
 	var missing RoleMissingError
 	require.ErrorAs(t, err, &missing)
 	require.Equal(t, "auditor", missing.RoleName)
-	require.Equal(t, project, missing.ProjectID)
+	require.Equal(t, int64(project), missing.ProjectID.Int64())
 
 	_, err = store.CreateBinding(ctx, "Platform Team", objectids.ProjectIDFromInt64(int64(project)), "editor")
 	require.NoError(t, err)
@@ -825,7 +825,7 @@ func TestTheAdministrationMigrationKeepsEveryProjectBindingUnchanged(t *testing.
 	require.Equal(t, []string{BindingModeProject, BindingModeProject}, modes)
 	group, err := NewStore(pool).GetGroup(ctx, 41)
 	require.NoError(t, err)
-	require.Equal(t, project, group.ProjectID)
+	require.Equal(t, int64(project), group.ProjectID.Int64())
 	require.Equal(t, "editor", group.RoleName)
 	require.Len(t, group.Members, 1)
 	// The CHECK refuses the mixed shapes.

@@ -546,7 +546,7 @@ func TestConsentFlow(t *testing.T) {
 		state := provider.authorize(t, started.AuthorizationURL, "code-1")
 		result, err := consent.Callback(ctx, CallbackRequest{Provider: "jira", State: state, Code: "code-1"}, asUser(tUser))
 		require.NoError(t, err)
-		require.Equal(t, tTenant, result.TenantProjectID)
+		require.Equal(t, tTenant, result.TenantProjectID.Int64())
 		require.Equal(t, tBinding, result.AgentBindingID)
 		require.Equal(t, tTarget, result.TargetBindingID)
 
