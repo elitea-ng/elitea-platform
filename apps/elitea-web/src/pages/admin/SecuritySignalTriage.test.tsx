@@ -28,7 +28,7 @@ const SIGNAL: SecuritySignalDetail = {
   derived: false,
   triage_state: 'new',
   actor: { type: 'user', id: '3f2b8c1e-5a7d-4e2f-9b1c-6d0e4a8f2c31', role: 'subject' },
-  target: { type: 'application', id: '31' },
+  target: { type: 'application', id: '00000031-0000-4000-8001-000000000000' },
 };
 
 const REVIEW = {
