@@ -278,7 +278,7 @@ describe('issue 3721: a toolkit whose credential fails', () => {
   });
 
   it('shows the attention icon and the server message on the card', async () => {
-    serveValidator(() => [{ loc: ['tools', 78, '__root__'], msg: AUTH_FAILED }]);
+    serveValidator(() => [{ loc: ['tools', '00000078-0000-4000-8001-000000000000', '__root__'], msg: AUTH_FAILED }]);
 
     renderToolOfType(GITHUB_TOOL);
 
@@ -287,7 +287,7 @@ describe('issue 3721: a toolkit whose credential fails', () => {
   });
 
   it("leaves the card alone when the entry names another toolkit", async () => {
-    const state = serveValidator(() => [{ loc: ['tools', 999, '__root__'], msg: AUTH_FAILED }]);
+    const state = serveValidator(() => [{ loc: ['tools', '00000999-0000-4000-8001-000000000000', '__root__'], msg: AUTH_FAILED }]);
 
     renderToolOfType(GITHUB_TOOL);
     await waitFor(() => expect(state.calls).toBeGreaterThan(0));
@@ -298,7 +298,7 @@ describe('issue 3721: a toolkit whose credential fails', () => {
 
   it('clears the warning on refresh once the credential is fixed', async () => {
     let fixed = false;
-    const state = serveValidator(() => (fixed ? [] : [{ loc: ['tools', 78, '__root__'], msg: AUTH_FAILED }]));
+    const state = serveValidator(() => (fixed ? [] : [{ loc: ['tools', '00000078-0000-4000-8001-000000000000', '__root__'], msg: AUTH_FAILED }]));
     const user = userEvent.setup();
 
     renderToolOfType(GITHUB_TOOL);

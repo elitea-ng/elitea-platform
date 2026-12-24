@@ -11,9 +11,9 @@ import { renderWithProviders } from '../__tests__/testUtils';
 
 import { DelegationGrantStatus } from './DelegationGrantStatus';
 
-const GIT: DelegationItem = { kind: 'toolkit', name: 'toolkit:12' };
-const GIT_PUSH: DelegationItem = { kind: 'tool', name: 'push', toolkit: 'toolkit:12' };
-const DB: DelegationItem = { kind: 'toolkit', name: 'toolkit:13' };
+const GIT: DelegationItem = { kind: 'toolkit', name: 'toolkit:00000012-0000-4000-8001-000000000000' };
+const GIT_PUSH: DelegationItem = { kind: 'tool', name: 'push', toolkit: 'toolkit:00000012-0000-4000-8001-000000000000' };
+const DB: DelegationItem = { kind: 'toolkit', name: 'toolkit:00000013-0000-4000-8001-000000000000' };
 
 function grant(overrides: Partial<DelegationGrant> = {}): DelegationGrant {
   return {
@@ -124,7 +124,7 @@ describe('DelegationGrantStatus', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Review delegation' }));
     const dialog = await screen.findByRole('dialog', { name: 'What Git specialist will be able to use' });
     expect(await within(dialog).findByRole('checkbox', { name: 'Git' })).toBeChecked();
-    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Toolkit 13' }));
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Toolkit 00000013-0000-4000-8001-000000000000' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Approve' }));
 
     await waitFor(() => expect(seen.approvals).toHaveLength(1));
@@ -151,7 +151,7 @@ describe('DelegationGrantStatus', () => {
 
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/anything new is left out until it is approved again/)).toBeVisible();
-    expect(await within(dialog).findByRole('checkbox', { name: 'Toolkit 13' })).toBeChecked();
+    expect(await within(dialog).findByRole('checkbox', { name: 'Toolkit 00000013-0000-4000-8001-000000000000' })).toBeChecked();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Re-approve' }));
 
     await waitFor(() => expect(seen.approvals).toHaveLength(1));
@@ -165,7 +165,7 @@ describe('DelegationGrantStatus', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Review delegation' }));
 
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).queryByRole('checkbox', { name: 'Toolkit 13' })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('checkbox', { name: 'Toolkit 00000013-0000-4000-8001-000000000000' })).not.toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: 'Re-approve' })).not.toBeInTheDocument();
   });
 

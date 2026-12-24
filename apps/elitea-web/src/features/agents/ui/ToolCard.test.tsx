@@ -384,13 +384,13 @@ describe('ToolCard', () => {
     const { getByTestId } = renderWithTheme(
       <ToolCard
         {...baseProps({
-          tool: { id: 42, type: 'github', name: 'GitHub', settings: {} },
+          tool: { id: 42, tool_id: '00000042-0000-4000-8001-000000000000', type: 'github', name: 'GitHub', settings: {} },
           context: { viewMode: 'owner', selectedProjectId: 'proj-1' },
         })}
       />,
     );
     await user.click(getByTestId('agent-toolkit-open-button'));
-    expect(window.open).toHaveBeenCalledWith(expect.stringContaining('/proj-1/toolkits/all/42?viewMode=owner&name=GitHub'), '_blank');
+    expect(window.open).toHaveBeenCalledWith(expect.stringContaining('/proj-1/toolkits/all/00000042-0000-4000-8001-000000000000?viewMode=owner&name=GitHub'), '_blank');
   });
 
   it("issue 3390: opens the attached toolkit itself, in the agent's project, not the attachment row's id", async () => {
@@ -405,7 +405,7 @@ describe('ToolCard', () => {
       />,
     );
     await user.click(getByTestId('agent-toolkit-open-button'));
-    expect(window.open).toHaveBeenCalledWith(expect.stringMatching(/\/team-5\/toolkits\/all\/131\?/), '_blank');
+    expect(window.open).toHaveBeenCalledWith(expect.stringMatching(/\/team-5\/toolkits\/all\/00000131-0000-4000-8001-000000000000\?/), '_blank');
   });
 
   it('opens a new tab for an agent/pipeline tool at its sub-agent id and version, using the agents path', async () => {
