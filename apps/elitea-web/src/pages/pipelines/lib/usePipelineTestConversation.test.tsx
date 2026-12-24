@@ -129,7 +129,7 @@ describe("immutable editor Test lifecycle", () => {
   });
   it("restores existing saved identity without creation and survives completion acknowledgement", async () => {
     const onComplete = vi.fn();
-    api.details.mockResolvedValue(detail("18"));
+    api.details.mockResolvedValue(detail("00000018-0000-4000-8001-000000000000"));
     const initialProps: {id:string|undefined} = {id:"00000010-0000-4000-8001-000000000000"};
     const hook = renderHook(
       ({ id }: {id:string|undefined}) =>

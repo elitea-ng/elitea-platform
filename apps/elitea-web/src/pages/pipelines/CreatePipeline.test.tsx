@@ -251,7 +251,7 @@ describe('CreatePipeline', () => {
     expect(await screen.findByText('GPT-4o')).toBeVisible();
   });
 
-  it('sends the picked model as llm_settings, with a NUMERIC model_project_id', { timeout: testTimeout(20_000) }, async () => {
+  it('sends the picked model as llm_settings, with the GUID as model_project_id', { timeout: testTimeout(20_000) }, async () => {
     const user = userEvent.setup({ delay: null });
     const raw: string[] = [];
     server.use(
@@ -269,9 +269,8 @@ describe('CreatePipeline', () => {
     await waitFor(() => expect(raw).toHaveLength(1));
     const body = JSON.parse(raw[0] ?? '{}') as { versions?: Record<string, unknown>[] };
     expect(body.versions?.[0]?.['llm_settings']).toMatchObject({ model_name: 'qwen3.5', model_project_id: '00000001-0000-4000-8001-000000000000' });
-    // On the raw text, because the worker's `positive_u32` refuses a string
-    // and `JSON.parse` would hide the difference from `toMatchObject`.
-    expect(raw[0]).toContain('"model_project_id":1');
+    // On the raw text: the project id is the GUID text, never a number.
+    expect(raw[0]).toContain('"model_project_id":"00000001-0000-4000-8001-000000000000"');
   });
 
   it('omits llm_settings entirely when the author never touches the picker', { timeout: testTimeout(20_000) }, async () => {

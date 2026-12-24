@@ -518,7 +518,7 @@ describe('EditPipeline', () => {
     expect(await configPanel().findByText('Qwen 3.5')).toBeVisible();
   });
 
-  it('sends a newly picked model in the version PUT body, with a NUMERIC model_project_id', async () => {
+  it('sends a newly picked model in the version PUT body, with the GUID as model_project_id', async () => {
     server.use(getGetApplicationMockHandler(detail()));
     const bodies: Record<string, unknown>[] = [];
     server.use(
@@ -541,7 +541,7 @@ describe('EditPipeline', () => {
     const settings = bodies[0]?.['llm_settings'] as Record<string, unknown> | undefined;
     expect(settings?.['model_name']).toBe('qwen3.5');
     expect(settings?.['model_project_id']).toBe('00000009-0000-4000-8001-000000000000');
-    expect(typeof settings?.['model_project_id']).toBe('number');
+    expect(typeof settings?.['model_project_id']).toBe('string');
   }, testTimeout(20_000));
 
   it('leaves llm_settings off the PUT body for a version that names no model and was not re-pointed', async () => {
@@ -678,7 +678,7 @@ describe('talking to the pipeline', () => {
       // mock that pre-wraps lands DOUBLE-wrapped and the client reads
       // `conversation.id === undefined` — the #132 shape, from the other side.
       http.post('*/elitea_core/conversations/prompt_lib/:projectId', () =>
-        HttpResponse.json({ id: '7', name: 'My Pipeline' }, { status: 201 }),
+        HttpResponse.json({ id: '00000007-0000-4000-8001-000000000000', name: 'My Pipeline' }, { status: 201 }),
       ),
       http.post('*/elitea_core/participants/prompt_lib/:projectId/:conversationId', async ({ request, params }) => {
         participantBodies.push({
@@ -697,13 +697,13 @@ describe('talking to the pipeline', () => {
       expect(participantBodies).toHaveLength(1);
     });
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe('/00000009-0000-4000-8001-000000000000/chat/7');
+      expect(router.state.location.pathname).toBe('/00000009-0000-4000-8001-000000000000/chat/00000007-0000-4000-8001-000000000000');
     });
     const captured = participantBodies[0] as {
       conversationId: string;
       body: readonly Record<string, unknown>[];
     };
-    expect(captured.conversationId).toBe('7');
+    expect(captured.conversationId).toBe('00000007-0000-4000-8001-000000000000');
     // TWO entries, user first: nothing server-side creates the user mapping
     // on the REST path, and the resolver's author join refuses a conversation
     // without it — the same pair the adhoc send posts. The id rides as a
@@ -711,7 +711,7 @@ describe('talking to the pipeline', () => {
     expect(captured.body).toHaveLength(2);
     expect(captured.body[0]).toMatchObject({
       entity_name: 'user',
-      entity_meta: { id: '00000006-0000-4000-8001-000000000000' },
+      entity_meta: { id: 6 },
     });
     expect(captured.body[1]).toMatchObject({
       entity_name: 'application',
@@ -756,7 +756,7 @@ describe('talking to the pipeline', () => {
     server.use(
       getGetApplicationMockHandler(detail()),
       http.post('*/elitea_core/conversations/prompt_lib/:projectId', () =>
-        HttpResponse.json({ id: '7', name: 'My Pipeline' }, { status: 201 }),
+        HttpResponse.json({ id: '00000007-0000-4000-8001-000000000000', name: 'My Pipeline' }, { status: 201 }),
       ),
       http.post('*/elitea_core/participants/prompt_lib/:projectId/:conversationId', () => HttpResponse.json([], { status: 200 })),
     );
@@ -958,7 +958,7 @@ describe('pipeline versioning', () => {
 
     // Wait for the real editor stores to hold this version's graph — the
     // reader returns `undefined` until they do, and the carry is skipped.
-    await waitFor(() => expect(usePipelineYamlStore.getState().yamlCode).toContain('Printer_00000001-0000-4000-8001-000000000000'));
+    await waitFor(() => expect(usePipelineYamlStore.getState().yamlCode).toContain('Printer_1'));
 
     await user.click(await screen.findByRole('button', { name: 'Save As Version' }));
     const dialog = within(await screen.findByRole('dialog'));

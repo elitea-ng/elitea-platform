@@ -10,17 +10,17 @@ import { renderPipelinesRoute } from './__tests__/testRouter';
 import { PipelineRunHistory } from './PipelineRunHistory';
 
 const PROJECT = '00000001-0000-4000-8001-000000000000';
-const identity = { revision: 1, actor_id: '00000001-0000-4000-8001-000000000000', project_id: PROJECT, application_id: '00000007-0000-4000-8001-000000000000', application_version_id: '00000012-0000-4000-8001-000000000000' };
+const identity = { revision: 1, actor_id: '1', project_id: PROJECT, application_id: '00000007-0000-4000-8001-000000000000', application_version_id: '00000012-0000-4000-8001-000000000000' };
 
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
     http.get('/api/v2/elitea_core/application/prompt_lib/00000001-0000-4000-8001-000000000000/00000007-0000-4000-8001-000000000000', () =>
       HttpResponse.json({
-        id: 7,
+        id: '00000007-0000-4000-8001-000000000000',
         name: 'Audit Pipeline',
-        versions: [{ id: 12, name: 'v-shallow', status: 'draft', created_at: '2026-10-01T10:00:00Z' }],
-        version_details: { id: 12, name: 'v-shallow' },
+        versions: [{ id: '00000012-0000-4000-8001-000000000000', name: 'v-shallow', status: 'draft', created_at: '2026-10-01T10:00:00Z' }],
+        version_details: { id: '00000012-0000-4000-8001-000000000000', name: 'v-shallow' },
       }),
     ),
     http.get('/api/v2/elitea_core/conversations/prompt_lib/00000001-0000-4000-8001-000000000000', () =>
@@ -28,7 +28,7 @@ beforeEach(() => {
         total: 1,
         rows: [
           {
-            id: 42,
+            id: '00000042-0000-4000-8001-000000000000',
             name: 'Saved Test',
             created_at: '2026-10-02T15:00:00Z',
             updated_at: '2026-10-02T15:00:00Z',
@@ -96,7 +96,7 @@ describe('PipelineRunHistory', () => {
 
   it('goes back to the version the editor had open', async () => {
     const user = userEvent.setup();
-    const { router } = renderPipelinesRoute(<PipelineRunHistory />, '/pipelines/all/00000007-0000-4000-8001-000000000000/history?version=12', { projectId: PROJECT });
+    const { router } = renderPipelinesRoute(<PipelineRunHistory />, '/pipelines/all/00000007-0000-4000-8001-000000000000/history?version=00000012-0000-4000-8001-000000000000', { projectId: PROJECT });
 
     await user.click(await screen.findByTestId('run-history-close'));
 
