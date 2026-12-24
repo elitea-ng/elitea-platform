@@ -24,7 +24,7 @@ func TestPostgresContinuationContextPolicyUsesExactAdmittedInput(t *testing.T) {
 		ModelContextLimits: &runtimev1.ModelContextLimitsV1{ContextWindowTokens: 32000, MaxOutputTokens: 4000},
 	}
 	admitPostgresAgentExecution(t, pool, conversation, response, generation, func(request *agentexecutionapp.SubmitRequest) {
-		request.Identity.TenantID = "1"
+		request.Identity.TenantID = "00000000-0000-0000-0000-000000000001"
 		request.Input.ConversationId = proto.String(conversation)
 		request.Input.ContextSettings = []byte(`{"enabled":true,"budget_mode":"balanced","preserve_recent_messages":9}`)
 		request.Input.SummaryModel = want

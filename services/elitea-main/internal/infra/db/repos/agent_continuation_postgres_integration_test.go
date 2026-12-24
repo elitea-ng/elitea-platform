@@ -577,8 +577,8 @@ func TestPostgresCurrentNestedApplicationTurnPreservesThreeTierContract(t *testi
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(t.Context(), `
-INSERT INTO applications (id, name, owner_id) VALUES
-    ('00000000-0000-0000-0000-000000000032', 'nested-orchestrator', '00000000-0000-0000-0000-000000000001'), ('00000000-0000-0000-0000-000000000033', 'nested-leaf', '00000000-0000-0000-0000-000000000001'), ('00000000-0000-0000-0000-000000000034', 'attached-orchestrator', '00000000-0000-0000-0000-000000000001'), ('00000000-0000-0000-0000-000000000035', 'attached-leaf', '00000000-0000-0000-0000-000000000001');
+INSERT INTO applications (id, name, owner_id, created_at, updated_at) VALUES
+    ('00000000-0000-0000-0000-000000000032', 'nested-orchestrator', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'), ('00000000-0000-0000-0000-000000000033', 'nested-leaf', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'), ('00000000-0000-0000-0000-000000000034', 'attached-orchestrator', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'), ('00000000-0000-0000-0000-000000000035', 'attached-leaf', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC');
 INSERT INTO application_versions (
     id, application_id, name, status, author_id, llm_settings, instructions,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings
@@ -2138,9 +2138,18 @@ var (
 // created here. Ids are typed GUIDs (continuationAgentID and the others above).
 func seedCurrentAgentContinuationSchema(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
+	seedCurrentAgentContinuationSchemaIn(t, pool, postgresIntegrationTenantID)
+}
+
+// seedCurrentAgentContinuationSchemaIn is the same fixture in another project.
+// A test whose code appends to the security audit chain needs a project with a
+// version 4 GUID (auditedProject): the chain refuses the test GUID
+// 00000000-0000-0000-0000-000000000001 of the default project.
+func seedCurrentAgentContinuationSchemaIn(t *testing.T, pool *pgxpool.Pool, project objectids.ProjectID) {
+	t.Helper()
 	createCurrentAgentContinuationTables(t, pool)
 	db := dbtest.On(pool)
-	project := postgresIntegrationTenantID
+	db.CreateProject(t, project, "continuation fixture")
 	db.SeedAgent(t, project, dbtest.AgentSeed{
 		ID: continuationAgentID, VersionID: continuationVersionID, Name: "Parent Agent", Description: "Parent agent fixture",
 		VersionName: "base", Type: "agent", Instructions: "Be concise", AuthorID: continuationAuthorUserNumber,

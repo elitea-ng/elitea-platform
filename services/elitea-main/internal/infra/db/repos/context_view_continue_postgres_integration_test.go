@@ -23,8 +23,8 @@ import (
 )
 
 func TestPostgresContinuationReRecordsTheAnswersView(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
-	seedCurrentAgentContinuationSchema(t, pool)
+	pool := newAuditedPool(t)
+	seedCurrentAgentContinuationSchemaIn(t, pool, auditedProject)
 	conversationRaw := "10000000-0000-4000-8000-000000000031"
 	questionID := "20000000-0000-4000-8000-000000000892"
 	pausedExecution := "execution-view-continue-paused"
@@ -47,7 +47,7 @@ func TestPostgresContinuationReRecordsTheAnswersView(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: auditedProject}); err != nil {
 		t.Fatal(err)
 	}
 	responsePG := insertPostgresCurrentApplicationTurn(t, sqlcgen.New(tx), mustCurrentPGUUID(t, conversationRaw), questionID,
@@ -58,7 +58,7 @@ func TestPostgresContinuationReRecordsTheAnswersView(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := projectRootApprovalPause(t.Context(), pgxExecutor{queryer: tx}, outputapp.ExpectedAgentExecution{
-		ProjectionProjectID: "00000000-0000-0000-0000-000000000001", ExecutionID: pausedExecution, ClientMessageID: responseID,
+		ProjectionProjectID: "00000000-0000-4000-8000-000000000001", ExecutionID: pausedExecution, ClientMessageID: responseID,
 		ClientStreamID: conversationRaw,
 	}, json.RawMessage(rootLedgerPauses), false); err != nil {
 		t.Fatal(err)
@@ -75,7 +75,7 @@ WHERE uuid = $1`, responseID, questionID, rootLedgerPauses); err != nil {
 	}
 
 	turn := agentexecutionapp.CurrentContinueTurn{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ConversationUUID: conversationRaw, TargetParticipantID: 21,
+		ProjectID: auditedProject, ActorUserID: 11, ConversationUUID: conversationRaw, TargetParticipantID: 21,
 		Kind: agentexecutionapp.CurrentRegenerationApplication, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		QuestionID: questionID, ResponseMessageID: responseID, ExecutionGeneration: questionID,
 		ThreadID: "thread-view-1",
@@ -88,7 +88,7 @@ WHERE uuid = $1`, responseID, questionID, rootLedgerPauses); err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: auditedProject}); err != nil {
 		t.Fatal(err)
 	}
 	if err := resumeCurrentContinueTurn(t.Context(), tx, sqlcgen.New(tx),

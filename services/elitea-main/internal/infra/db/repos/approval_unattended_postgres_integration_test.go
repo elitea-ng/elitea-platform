@@ -43,7 +43,7 @@ SELECT count(*) FROM elitea_runtime.unattended_approval_actions WHERE execution_
 }
 
 func TestUnattendedFanOutSkipNamesThePlatformAsTheDecider(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	h.makeUnattended(response, "schedule")
 	h.setRunPolicy("skip")
@@ -83,7 +83,7 @@ WHERE root_response_id = $1::uuid AND interrupt_key = $2`, response, key); err =
 }
 
 func TestUnattendedRootPauseWithoutAnOwnerFails(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	h.setPlatformUnattendedDefault("skip")
 	response := h.newResponse()
 	h.makeUnattended(response, "schedule")
@@ -107,11 +107,11 @@ func TestUnattendedRootPauseWithoutAnOwnerFails(t *testing.T) {
 	if intents := h.unattendedIntents(response); intents != 0 {
 		t.Fatalf("intents = %d, want none", intents)
 	}
-	assertApprovalAudit(t, h.pool, 1, rows)
+	assertApprovalAudit(t, h.pool, auditedProject, rows)
 }
 
 func TestUnattendedInterruptPauseWithoutAnOwnerFails(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	h.setPlatformUnattendedDefault("notify_and_wait")
 	response := h.newResponse()
 	h.makeUnattended(response, "webhook")
@@ -135,11 +135,11 @@ WHERE execution_id = $1`, h.executions[response]).Scan(&reason); err != nil {
 	if intents := h.unattendedIntents(response); intents != 0 {
 		t.Fatalf("intents = %d, want none", intents)
 	}
-	assertApprovalAudit(t, h.pool, 1, rows)
+	assertApprovalAudit(t, h.pool, auditedProject, rows)
 }
 
 func TestExpireUnattendedWaitsAFailingWaitDoesNotBlockTheOthers(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	h.bindLiveClaim(response)
 	h.makeUnattended(response, "webhook")
@@ -153,7 +153,7 @@ WHERE execution_id = $1`, h.executions[response])
 INSERT INTO elitea_runtime.unattended_approval_actions (
     execution_id, interrupt_id, project_id, response_message_id, conversation_uuid, path, action,
     owner_user_id, trigger_origin, state, expires_at)
-VALUES ('execution-broken-wait', 'interrupt-broken', 999999, gen_random_uuid()::text, gen_random_uuid(),
+VALUES ('execution-broken-wait', 'interrupt-broken', '00000000-0000-4000-8000-000000999999', gen_random_uuid()::text, gen_random_uuid(),
         'interrupt', 'notify_and_wait', 8, 'schedule', 'WAITING', clock_timestamp() - interval '1 hour')`)
 	store, err := NewUnattendedApprovalsRepository(h.pool)
 	if err != nil {
@@ -184,7 +184,7 @@ FROM elitea_runtime.unattended_approval_actions WHERE execution_id = 'execution-
 }
 
 func TestAttendedPauseKeepsItsTriggerOrigin(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	h.makeUnattended(response, "api") // a person's API call: attended
 	if outcome := h.pauseRootResponse(response); outcome != rootPauseWaits {

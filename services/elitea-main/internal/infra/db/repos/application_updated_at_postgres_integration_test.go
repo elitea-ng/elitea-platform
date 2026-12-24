@@ -4,7 +4,7 @@ package repos
 //
 // It was the Go zero time on every agent in every deployment. The domain
 // struct declares the field, `omitempty` is inert on a time.Time, and no
-// column existed to scan — so `GET /elitea_core/applications/prompt_lib/1`
+// column existed to scan — so `GET /elitea_core/applications/prompt_lib/00000000-0000-0000-0000-000000000001`
 // answered `"updated_at": "0001-01-01T00:00:00Z"` for every row, and any
 // client sorting or showing "last modified" was reading a constant. The spec
 // documented that as a known gap, which made it permanent rather than fixed.

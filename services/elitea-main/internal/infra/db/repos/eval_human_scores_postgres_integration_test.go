@@ -39,7 +39,7 @@ func humanScoreRouter(f evalRunFixture) http.Handler {
 
 func (f evalRunFixture) seedHumanDimension(t *testing.T) string {
 	t.Helper()
-	response := callEvalRoute(t, f.router, http.MethodPost, "/eval_dimensions/prompt_lib/1",
+	response := callEvalRoute(t, f.router, http.MethodPost, "/eval_dimensions/prompt_lib/00000000-0000-0000-0000-000000000001",
 		`{"name":"Tone","description":"Is it warm?","tier":"project","application_id":null,`+
 			`"allowed_engines":["human"],"scale_type":"ordinal","scale_min":1,"scale_max":5,`+
 			`"polarity":"higher_better","default_weight":1,"default_target":4,"default_target_operator":">=",`+
@@ -58,9 +58,9 @@ func (f evalRunFixture) seedHumanDimension(t *testing.T) string {
 // pending_human result per case, which is what the orchestrator writes.
 func (f evalRunFixture) startHumanRun(t *testing.T, router http.Handler, dimensionID string) evaluation.Run {
 	t.Helper()
-	body := fmt.Sprintf(`{"dataset_id":%q,"application_id":900,"application_version_id":%d,"dimension_ids":[%q]}`,
-		f.dataset, f.version, dimensionID)
-	response := callEvalRoute(t, router, http.MethodPost, "/eval_runs/prompt_lib/1", body)
+	body := fmt.Sprintf(`{"dataset_id":%q,"application_id":"00000000-0000-0000-0000-000000000900","application_version_id":%q,"dimension_ids":[%q]}`,
+		f.dataset, f.version.String(), dimensionID)
+	response := callEvalRoute(t, router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001", body)
 	if response.Code != http.StatusCreated {
 		t.Fatalf("start human run: %d %s", response.Code, response.Body.String())
 	}
@@ -99,7 +99,7 @@ func TestEvalHumanScoreTurnsAPendingResultIntoAScoreAndRecomputesTheHeadline(t *
 	router := humanScoreRouter(fixture)
 	dimensionID := fixture.seedHumanDimension(t)
 	run := fixture.startHumanRun(t, router, dimensionID)
-	path := "/eval_human_scores/prompt_lib/1/" + run.ID
+	path := "/eval_human_scores/prompt_lib/00000000-0000-0000-0000-000000000001/" + run.ID
 
 	if got := fixture.readRun(t, run.ID); got.HeadlineScore != nil {
 		t.Fatalf("headline = %v before any human score, want none", *got.HeadlineScore)
@@ -163,7 +163,7 @@ func TestEvalHumanScoreRefusesAResultTheJudgeScoredAndAMissingOne(t *testing.T) 
 	router := humanScoreRouter(fixture)
 	dimensionID := fixture.seedHumanDimension(t)
 	run := fixture.startHumanRun(t, router, dimensionID)
-	path := "/eval_human_scores/prompt_lib/1/" + run.ID
+	path := "/eval_human_scores/prompt_lib/00000000-0000-0000-0000-000000000001/" + run.ID
 
 	// Replace case 0's pending result with a judge-scored one.
 	native, normalized := 5.0, 100.0
@@ -192,7 +192,7 @@ func TestEvalSuiteRoundTripAndStartFreezesItsLimits(t *testing.T) {
 	router := humanScoreRouter(fixture)
 	dimensionID := fixture.seedAIDimension(t)
 
-	created := callEvalRoute(t, router, http.MethodPost, "/eval_suites/prompt_lib/1",
+	created := callEvalRoute(t, router, http.MethodPost, "/eval_suites/prompt_lib/00000000-0000-0000-0000-000000000001",
 		`{"name":"Cheap","description":"d","token_limit_per_case":2000,"cost_limit_per_run":1.5,"on_run_limit":"report"}`)
 	if created.Code != http.StatusCreated {
 		t.Fatalf("create suite: %d %s", created.Code, created.Body.String())
@@ -208,14 +208,14 @@ func TestEvalSuiteRoundTripAndStartFreezesItsLimits(t *testing.T) {
 	}
 
 	// A second suite with the same name (any case) is a conflict.
-	if response := callEvalRoute(t, router, http.MethodPost, "/eval_suites/prompt_lib/1",
+	if response := callEvalRoute(t, router, http.MethodPost, "/eval_suites/prompt_lib/00000000-0000-0000-0000-000000000001",
 		`{"name":"cheap"}`); response.Code != http.StatusConflict {
 		t.Errorf("duplicate name: code = %d, want 409", response.Code)
 	}
 
-	body := fmt.Sprintf(`{"dataset_id":%q,"application_id":900,"application_version_id":%d,"dimension_ids":[%q],"suite_id":%q}`,
-		fixture.dataset, fixture.version, dimensionID, suite.ID)
-	started := callEvalRoute(t, router, http.MethodPost, "/eval_runs/prompt_lib/1", body)
+	body := fmt.Sprintf(`{"dataset_id":%q,"application_id":"00000000-0000-0000-0000-000000000900","application_version_id":%q,"dimension_ids":[%q],"suite_id":%q}`,
+		fixture.dataset, fixture.version.String(), dimensionID, suite.ID)
+	started := callEvalRoute(t, router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001", body)
 	if started.Code != http.StatusCreated {
 		t.Fatalf("start: %d %s", started.Code, started.Body.String())
 	}
@@ -225,7 +225,7 @@ func TestEvalSuiteRoundTripAndStartFreezesItsLimits(t *testing.T) {
 	}
 
 	// Editing the suite afterwards must not change the run that started.
-	if response := callEvalRoute(t, router, http.MethodPut, "/eval_suite/prompt_lib/1/"+suite.ID,
+	if response := callEvalRoute(t, router, http.MethodPut, "/eval_suite/prompt_lib/00000000-0000-0000-0000-000000000001/"+suite.ID,
 		`{"name":"Cheap","token_limit_per_run":5,"on_run_limit":"stop"}`); response.Code != http.StatusOK {
 		t.Fatalf("update suite: %d %s", response.Code, response.Body.String())
 	}
@@ -250,7 +250,7 @@ func TestEvalSuiteRoundTripAndStartFreezesItsLimits(t *testing.T) {
 		t.Error("a zero limit was stored")
 	}
 
-	if response := callEvalRoute(t, router, http.MethodDelete, "/eval_suite/prompt_lib/1/"+suite.ID, ""); response.Code != http.StatusNoContent {
+	if response := callEvalRoute(t, router, http.MethodDelete, "/eval_suite/prompt_lib/00000000-0000-0000-0000-000000000001/"+suite.ID, ""); response.Code != http.StatusNoContent {
 		t.Errorf("delete: %d", response.Code)
 	}
 	// The run keeps its frozen limits after its suite is gone.
@@ -314,7 +314,7 @@ func TestEvalSaveResultNeverMovesAHumanScoreBackToPending(t *testing.T) {
 	run := fixture.startHumanRun(t, router, dimensionID)
 	ctx := context.Background()
 
-	if response := callEvalRoute(t, router, http.MethodPost, "/eval_human_scores/prompt_lib/1/"+run.ID,
+	if response := callEvalRoute(t, router, http.MethodPost, "/eval_human_scores/prompt_lib/00000000-0000-0000-0000-000000000001/"+run.ID,
 		scoreBody(fixture.caseIDs[0], dimensionID, 4, "")); response.Code != http.StatusCreated {
 		t.Fatalf("score: %d %s", response.Code, response.Body.String())
 	}
@@ -341,9 +341,9 @@ func TestEvalFinishRunRecomputesTheHeadlineFromStoredResults(t *testing.T) {
 	fixture := newEvalRunFixture(t)
 	router := humanScoreRouter(fixture)
 	dimensionID := fixture.seedHumanDimension(t)
-	body := fmt.Sprintf(`{"dataset_id":%q,"application_id":900,"application_version_id":%d,"dimension_ids":[%q]}`,
-		fixture.dataset, fixture.version, dimensionID)
-	started := callEvalRoute(t, router, http.MethodPost, "/eval_runs/prompt_lib/1", body)
+	body := fmt.Sprintf(`{"dataset_id":%q,"application_id":"00000000-0000-0000-0000-000000000900","application_version_id":%q,"dimension_ids":[%q]}`,
+		fixture.dataset, fixture.version.String(), dimensionID)
+	started := callEvalRoute(t, router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001", body)
 	var run evaluation.Run
 	if err := json.Unmarshal(started.Body.Bytes(), &run); err != nil {
 		t.Fatal(err)
@@ -361,7 +361,7 @@ func TestEvalFinishRunRecomputesTheHeadlineFromStoredResults(t *testing.T) {
 	}
 	// A reviewer scores while the run is still running; the run's own headline
 	// read (nil) is stale by the time it finishes.
-	if response := callEvalRoute(t, router, http.MethodPost, "/eval_human_scores/prompt_lib/1/"+run.ID,
+	if response := callEvalRoute(t, router, http.MethodPost, "/eval_human_scores/prompt_lib/00000000-0000-0000-0000-000000000001/"+run.ID,
 		scoreBody(fixture.caseIDs[0], dimensionID, 5, "")); response.Code != http.StatusCreated {
 		t.Fatalf("score: %d %s", response.Code, response.Body.String())
 	}

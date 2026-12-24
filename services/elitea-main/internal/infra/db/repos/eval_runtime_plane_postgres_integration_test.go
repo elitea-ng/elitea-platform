@@ -28,7 +28,7 @@ func TestEvalSuiteRuntimePlaneControlsRoundTripAndAreRefusedOnPredictBlocking(t 
 	fixture := newEvalRunFixture(t)
 	router := humanScoreRouter(fixture)
 
-	created := callEvalRoute(t, router, http.MethodPost, "/eval_suites/prompt_lib/1",
+	created := callEvalRoute(t, router, http.MethodPost, "/eval_suites/prompt_lib/00000000-0000-0000-0000-000000000001",
 		`{"name":"Agent runs","execution_mode":"runtime_plane","step_limit_per_case":12,`+
 			`"time_limit_per_case_seconds":90,"store_tool_outputs":false}`)
 	require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
@@ -40,7 +40,7 @@ func TestEvalSuiteRuntimePlaneControlsRoundTripAndAreRefusedOnPredictBlocking(t 
 	require.False(t, suite.KeepsToolOutputs())
 
 	// A suite that says nothing keeps predict_blocking and keeps tool outputs.
-	plain := callEvalRoute(t, router, http.MethodPost, "/eval_suites/prompt_lib/1", `{"name":"Plain"}`)
+	plain := callEvalRoute(t, router, http.MethodPost, "/eval_suites/prompt_lib/00000000-0000-0000-0000-000000000001", `{"name":"Plain"}`)
 	require.Equal(t, http.StatusCreated, plain.Code, plain.Body.String())
 	plainSuite := decodeSuite(t, plain.Body.Bytes())
 	require.Equal(t, evaluation.ExecutionModePredictBlocking, plainSuite.ExecutionMode)
@@ -49,7 +49,7 @@ func TestEvalSuiteRuntimePlaneControlsRoundTripAndAreRefusedOnPredictBlocking(t 
 
 	// The controls mean nothing for predict_blocking: the handler refuses them,
 	// and so does the table when something bypasses the handler.
-	refused := callEvalRoute(t, router, http.MethodPost, "/eval_suites/prompt_lib/1",
+	refused := callEvalRoute(t, router, http.MethodPost, "/eval_suites/prompt_lib/00000000-0000-0000-0000-000000000001",
 		`{"name":"Wrong","step_limit_per_case":3}`)
 	require.Equal(t, http.StatusBadRequest, refused.Code, refused.Body.String())
 	_, err := fixture.pool.Exec(context.Background(),
@@ -58,10 +58,10 @@ func TestEvalSuiteRuntimePlaneControlsRoundTripAndAreRefusedOnPredictBlocking(t 
 
 	// Switching a suite back to predict_blocking while keeping the controls is
 	// refused; clearing them is accepted.
-	update := callEvalRoute(t, router, http.MethodPut, "/eval_suite/prompt_lib/1/"+suite.ID,
+	update := callEvalRoute(t, router, http.MethodPut, "/eval_suite/prompt_lib/00000000-0000-0000-0000-000000000001/"+suite.ID,
 		`{"name":"Agent runs","execution_mode":"predict_blocking","step_limit_per_case":12}`)
 	require.Equal(t, http.StatusBadRequest, update.Code, update.Body.String())
-	update = callEvalRoute(t, router, http.MethodPut, "/eval_suite/prompt_lib/1/"+suite.ID,
+	update = callEvalRoute(t, router, http.MethodPut, "/eval_suite/prompt_lib/00000000-0000-0000-0000-000000000001/"+suite.ID,
 		`{"name":"Agent runs","execution_mode":"predict_blocking"}`)
 	require.Equal(t, http.StatusOK, update.Code, update.Body.String())
 	require.Nil(t, decodeSuite(t, update.Body.Bytes()).StepLimitPerCase)
@@ -72,15 +72,15 @@ func TestEvalRunStartFreezesTheExecutionMode(t *testing.T) {
 	router := humanScoreRouter(fixture)
 	dimensionID := fixture.seedAIDimension(t)
 
-	created := callEvalRoute(t, router, http.MethodPost, "/eval_suites/prompt_lib/1",
+	created := callEvalRoute(t, router, http.MethodPost, "/eval_suites/prompt_lib/00000000-0000-0000-0000-000000000001",
 		`{"name":"Agent runs","execution_mode":"runtime_plane","step_limit_per_case":8,"time_limit_per_case_seconds":60}`)
 	require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
 	suite := decodeSuite(t, created.Body.Bytes())
 
 	start := func(extra string) evaluation.Run {
-		body := fmt.Sprintf(`{"dataset_id":%q,"application_id":900,"application_version_id":%d,"dimension_ids":[%q]%s}`,
-			fixture.dataset, fixture.version, dimensionID, extra)
-		response := callEvalRoute(t, router, http.MethodPost, "/eval_runs/prompt_lib/1", body)
+		body := fmt.Sprintf(`{"dataset_id":%q,"application_id":"00000000-0000-0000-0000-000000000900","application_version_id":%q,"dimension_ids":[%q]%s}`,
+			fixture.dataset, fixture.version.String(), dimensionID, extra)
+		response := callEvalRoute(t, router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001", body)
 		require.Equal(t, http.StatusCreated, response.Code, response.Body.String())
 		var run evaluation.Run
 		require.NoError(t, json.Unmarshal(response.Body.Bytes(), &run))
@@ -104,10 +104,10 @@ func TestEvalRunStartFreezesTheExecutionMode(t *testing.T) {
 	require.Equal(t, evaluation.ExecutionModeRuntimePlane, start(`,"execution_mode":"runtime_plane"`).ExecutionMode)
 
 	// A runtime_plane run executes the agent, so it needs one.
-	noApp := fmt.Sprintf(`{"dataset_id":%q,"application_version_id":%d,"dimension_ids":[%q],"execution_mode":"runtime_plane"}`,
-		fixture.dataset, fixture.version, dimensionID)
+	noApp := fmt.Sprintf(`{"dataset_id":%q,"application_version_id":%q,"dimension_ids":[%q],"execution_mode":"runtime_plane"}`,
+		fixture.dataset, fixture.version.String(), dimensionID)
 	require.Equal(t, http.StatusBadRequest,
-		callEvalRoute(t, router, http.MethodPost, "/eval_runs/prompt_lib/1", noApp).Code)
+		callEvalRoute(t, router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001", noApp).Code)
 }
 
 // The worker signs a case's model calls with the runtime execution id, not with

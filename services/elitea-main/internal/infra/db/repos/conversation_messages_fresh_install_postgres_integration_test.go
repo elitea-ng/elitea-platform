@@ -3,75 +3,66 @@ package repos
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
-	bootstrapschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrations"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 // A FRESH INSTALL, not the corpus.
 //
-// Every other transcript test in this package reaches its database through
-// db.RunMigrations or the dbtest template, and both of those build p_00000000000000000000000000000001 from the
-// legacy-era schema PLUS the ledgered tenant history. That combination hides the
-// defect these tests exist for: `migrations/tenant/0123` and `0127` create
+// Every other transcript test in this package reaches its database through the
+// dbtest template, whose default project has the schema of the converted
+// baseline PLUS the ledgered tenant history. That combination hides the defect
+// these tests exist for: `migrations/tenant/0123` and `0127` create
 // chat_messages_text and chat_messages_attachment, so a corpus-built tenant has
-// them no matter what 001_initial.sql does.
+// them no matter what the baseline holds.
 //
-// The stack the journeys E2E suite runs is NOT that stack. It applies
-// 001_initial.sql with psql and then invokes `/elitea-migrate` with NO FLAGS
-// (apps/elitea-web/scripts/e2e-stack.sh), which runs Bootstrap and ApplyShared
-// only — the tenant history never executes there, and
-// deploy/docker-compose.e2e-standalone.yml has no migrate service to run it
-// either. So in that deployment p_00000000000000000000000000000001 is exactly and only what
-// `create_tenant_schema` builds, and every table the tenant history would have
-// added is absent.
+// The stack the journeys E2E suite runs does not run the tenant history: it
+// applies Bootstrap and ApplyShared only. So the first project of that
+// deployment is exactly and only what `create_tenant_schema` builds, and every
+// table the tenant history would have added is absent. Since the switch the
+// function copies the converted baseline (guidswitch, tenant_baseline.go); the
+// tests still prove that the copy holds every table the code reads.
 //
-// newFreshInstallPool reproduces that state precisely: a private empty
-// database, then migrate.Bootstrap with the embedded legacy-era schema, which is
-// the same call cmd/elitea-migrate makes on a first install. Nothing else runs.
+// newFreshInstallPool reproduces that state: the converted test catalogue, with
+// the tenant of the default project dropped and made again by
+// create_tenant_schema.
 func newFreshInstallPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	pool := newPostgresIntegrationPool(t)
+	pool := newMigratedPostgresIntegrationPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
-	applied, err := migrate.Bootstrap(ctx, pool, bootstrapschema.Initial)
-	if err != nil {
-		t.Fatalf("bootstrap the legacy-era schema: %v", err)
+	// After the switch the first project of a fresh install is made by
+	// create_tenant_schema alone: the function copies the converted baseline
+	// (guidswitch, tenant_baseline.go) and the tenant history of the database
+	// plays no part. The converted test catalogue holds the default project
+	// with its tenant history, so the tenant is dropped and made again by the
+	// function, the way provisioning makes a project.
+	schema := "p_" + strings.ReplaceAll(postgresIntegrationTenantID.String(), "-", "")
+	if _, err := pool.Exec(ctx, `DROP SCHEMA `+schema+` CASCADE`); err != nil {
+		t.Fatalf("drop the default tenant: %v", err)
 	}
-	if !applied {
-		t.Fatal("Bootstrap reported nothing to do on an empty database")
+	if _, err := pool.Exec(ctx, `SELECT create_tenant_schema($1)`, schema); err != nil {
+		t.Fatalf("make the tenant with create_tenant_schema: %v", err)
 	}
 
-	// Proven, not assumed: this must be the tenant a fresh install has, built
-	// by 001_initial.sql's own `SELECT create_tenant_schema('p_00000000000000000000000000000001')`. If some
-	// future change made the histories run here too, these tests would silently
-	// stop discriminating and become a second copy of the corpus suite.
-	var baselineTable, ledgerRows any
-	if err := pool.QueryRow(ctx, `SELECT to_regclass('p_00000000000000000000000000000001.configuration')`).Scan(&baselineTable); err != nil {
-		t.Fatalf("probe the baseline tenant schema: %v", err)
-	}
-	if baselineTable == nil {
-		t.Fatal("p_00000000000000000000000000000001 was not built by create_tenant_schema; the fresh-install state is not what this test claims")
-	}
-	if err := pool.QueryRow(ctx,
-		`SELECT to_regclass('elitea_runtime.schema_migrations')`).Scan(&ledgerRows); err != nil {
-		t.Fatalf("probe the migration ledger: %v", err)
-	}
-	if ledgerRows != nil {
-		var applied int
-		if err := pool.QueryRow(ctx,
-			`SELECT count(*) FROM elitea_runtime.schema_migrations`).Scan(&applied); err != nil {
-			t.Fatalf("count ledger rows: %v", err)
+	// Proven, not assumed: this tenant is what create_tenant_schema builds. The
+	// tables the transcript reads and writes must be there without any tenant
+	// migration having run on it.
+	for _, table := range []string{"configuration", "chat_conversations", "chat_message_group", "chat_message_items",
+		"chat_messages_text", "chat_messages_attachment", "chat_messages_canvas", "chat_canvas_versions"} {
+		var found any
+		if err := pool.QueryRow(ctx, `SELECT to_regclass($1)`, schema+"."+table).Scan(&found); err != nil {
+			t.Fatalf("probe %s: %v", table, err)
 		}
-		if applied != 0 {
-			t.Fatalf("the ledgered histories ran on this database (%d rows); this is not a bare fresh install", applied)
+		if found == nil {
+			t.Fatalf("%s.%s is missing in a tenant made by create_tenant_schema", schema, table)
 		}
 	}
 	return pool

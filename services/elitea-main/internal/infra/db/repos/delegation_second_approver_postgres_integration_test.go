@@ -25,8 +25,8 @@ func secondApproverSetting(t *testing.T, pool *pgxpool.Pool, on bool) {
 	if _, err := pool.Exec(t.Context(), tq(`
 ALTER TABLE centry.project ADD COLUMN IF NOT EXISTS name text;
 ALTER TABLE centry.project ADD COLUMN IF NOT EXISTS owner_id integer;
-ALTER TABLE p_00000000000000000000000000000001.application_versions ADD COLUMN IF NOT EXISTS application_id uuid;
-ALTER TABLE p_00000000000000000000000000000001.application_versions ADD COLUMN IF NOT EXISTS author_id integer;
+ALTER TABLE p_00000000000040008000000000000001.application_versions ADD COLUMN IF NOT EXISTS application_id uuid;
+ALTER TABLE p_00000000000040008000000000000001.application_versions ADD COLUMN IF NOT EXISTS author_id integer;
 CREATE TABLE IF NOT EXISTS centry.platform_config (
     section VARCHAR(64) NOT NULL, key VARCHAR(128) NOT NULL, value JSONB NOT NULL,
     updated_at TIMESTAMP NOT NULL DEFAULT now(), updated_by VARCHAR(255), PRIMARY KEY (section, key));
@@ -58,7 +58,7 @@ func proposeFor(t *testing.T, ctx context.Context, store *DelegationGrants, call
 
 // With the setting off nothing changes: the proposer approves their own grant.
 func TestDelegationSecondApproverOffChangesNothing(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	store := newDelegationGrantStore(t, pool)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
@@ -76,7 +76,7 @@ func TestDelegationSecondApproverOffChangesNothing(t *testing.T) {
 // With the setting on the server refuses the proposer, on the direct approval
 // and on the re-approval of a stale grant, and a second person approves.
 func TestDelegationSecondApproverOnRefusesTheProposerOnEveryApprovalPath(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	store := newDelegationGrantStore(t, pool)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
@@ -94,7 +94,7 @@ func TestDelegationSecondApproverOnRefusesTheProposerOnEveryApprovalPath(t *test
 		t.Fatalf("a refused approval must not approve: %+v", got)
 	}
 	// The table refuses the same write past the code.
-	_, err := pool.Exec(ctx, tq(`UPDATE p_00000000000000000000000000000001.delegation_grants SET state = 'approved', approved_by = 7, approved_at = now() WHERE id = $1`), grant.ID)
+	_, err := pool.Exec(ctx, tq(`UPDATE p_00000000000040008000000000000001.delegation_grants SET state = 'approved', approved_by = 7, approved_at = now() WHERE id = $1`), grant.ID)
 	if err == nil {
 		t.Fatal("the table must refuse a stamped grant approved by its proposer")
 	}
@@ -129,7 +129,7 @@ func TestDelegationSecondApproverOnRefusesTheProposerOnEveryApprovalPath(t *test
 
 // A grant that records no proposer is not made unapprovable.
 func TestDelegationSecondApproverWithNoProposerOnRecord(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	store := newDelegationGrantStore(t, pool)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
@@ -149,14 +149,14 @@ func TestDelegationSecondApproverWithNoProposerOnRecord(t *testing.T) {
 // A personal project is exempt: one person owns it, so a second approver
 // could never exist.
 func TestDelegationSecondApproverPersonalProjectIsExempt(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	store := newDelegationGrantStore(t, pool)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
 ALTER TABLE centry.project ADD COLUMN IF NOT EXISTS name text;
 ALTER TABLE centry.project ADD COLUMN IF NOT EXISTS owner_id integer;
-UPDATE centry.project SET name = 'project_user_7', owner_id = 7 WHERE id = '00000000-0000-0000-0000-000000000001'`); err != nil {
+UPDATE centry.project SET name = 'project_user_7', owner_id = 7 WHERE id = '00000000-0000-4000-8000-000000000001'`); err != nil {
 		t.Fatal(err)
 	}
 	secondApproverSetting(t, pool, true)
@@ -176,14 +176,14 @@ UPDATE centry.project SET name = 'project_user_7', owner_id = 7 WHERE id = '0000
 // A project that is only NAMED like a personal one is not exempt: an
 // administrator can create a project with any name, and it has many members.
 func TestDelegationSecondApproverNameAloneDoesNotMakeAProjectPersonal(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	store := newDelegationGrantStore(t, pool)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
 ALTER TABLE centry.project ADD COLUMN IF NOT EXISTS name text;
 ALTER TABLE centry.project ADD COLUMN IF NOT EXISTS owner_id integer;
-UPDATE centry.project SET name = 'project_user_7_team', owner_id = 7 WHERE id = '00000000-0000-0000-0000-000000000001'`); err != nil {
+UPDATE centry.project SET name = 'project_user_7_team', owner_id = 7 WHERE id = '00000000-0000-4000-8000-000000000001'`); err != nil {
 		t.Fatal(err)
 	}
 	secondApproverSetting(t, pool, true)
@@ -192,7 +192,7 @@ UPDATE centry.project SET name = 'project_user_7_team', owner_id = 7 WHERE id = 
 		t.Fatalf("a project that only starts with the personal prefix needs a second approver: %+v", grant)
 	}
 	// The exact name of ANOTHER user's personal project is not this owner's either.
-	if _, err := pool.Exec(ctx, `UPDATE centry.project SET name = 'project_user_8' WHERE id = '00000000-0000-0000-0000-000000000001'`); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE centry.project SET name = 'project_user_8' WHERE id = '00000000-0000-4000-8000-000000000001'`); err != nil {
 		t.Fatal(err)
 	}
 	if required, err := store.SecondApproverRequired(ctx, pn(1)); err != nil || !required {
@@ -203,7 +203,7 @@ UPDATE centry.project SET name = 'project_user_7_team', owner_id = 7 WHERE id = 
 // A read of the last author that FAILS refuses the approval: it is not "nobody
 // on record". Without the fix the proposer-less grant was approved by anyone.
 func TestDelegationSecondApproverFailedAuthorReadRefuses(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	store := newDelegationGrantStore(t, pool)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
@@ -215,7 +215,7 @@ func TestDelegationSecondApproverFailedAuthorReadRefuses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, tq(`ALTER TABLE p_00000000000000000000000000000001.application_versions RENAME TO application_versions_gone`)); err != nil {
+	if _, err := pool.Exec(ctx, tq(`ALTER TABLE p_00000000000040008000000000000001.application_versions RENAME TO application_versions_gone`)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.Approve(ctx, pn(1), grant.ID, 9, nil, secondApproverAccess()); err == nil {
@@ -225,7 +225,7 @@ func TestDelegationSecondApproverFailedAuthorReadRefuses(t *testing.T) {
 		t.Fatalf("a refused approval must not approve: %+v", got)
 	}
 	// Nobody on record (the table reads fine and holds no author) still approves.
-	if _, err := pool.Exec(ctx, tq(`ALTER TABLE p_00000000000000000000000000000001.application_versions_gone RENAME TO application_versions`)); err != nil {
+	if _, err := pool.Exec(ctx, tq(`ALTER TABLE p_00000000000040008000000000000001.application_versions_gone RENAME TO application_versions`)); err != nil {
 		t.Fatal(err)
 	}
 	if approved, err := store.Approve(ctx, pn(1), grant.ID, 9, nil, secondApproverAccess()); err != nil || approved.State != dg.StateApproved {
@@ -236,7 +236,7 @@ func TestDelegationSecondApproverFailedAuthorReadRefuses(t *testing.T) {
 // The reads of the rule run on the approval's own transaction: a pool of ONE
 // connection must not wait for a second one while the approval holds the first.
 func TestDelegationSecondApproverReadsOnTheApprovalsTransaction(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	secondApproverSetting(t, pool, true)
@@ -263,12 +263,12 @@ func TestDelegationSecondApproverReadsOnTheApprovalsTransaction(t *testing.T) {
 // A grant that was not stamped when it was proposed (the setting went on
 // later) is also compared with the last author of its calling agent.
 func TestDelegationSecondApproverUnstampedGrantComparesTheLastAuthor(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	store := newDelegationGrantStore(t, pool)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	secondApproverSetting(t, pool, false)
-	if _, err := pool.Exec(ctx, tq(`INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, author_id) VALUES ('00000000-0000-0000-0000-000000000002', 12)`)); err != nil {
+	if _, err := pool.Exec(ctx, tq(`INSERT INTO p_00000000000040008000000000000001.application_versions (application_id, author_id) VALUES ('00000000-0000-0000-0000-000000000002', 12)`)); err != nil {
 		t.Fatal(err)
 	}
 	grant := proposeFor(t, ctx, store, na(2))

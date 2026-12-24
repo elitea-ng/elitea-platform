@@ -15,13 +15,13 @@ import (
 // An attachment that a caller's newer version no longer holds is not an edge: the
 // migration reads each caller's newest and published versions only.
 func TestDelegationMigrationIgnoresAVersionTheCallerReplaced(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	_, store := newGovernedDelegationStores(t, pool, false, holdsFixtureToolkit)
 	ctx := t.Context()
 	attachFixtureCallee(t, pool)
 	// A newer draft of agent 32 that attaches nothing replaces version 42.
 	if _, err := pool.Exec(ctx, tq(`
-INSERT INTO p_00000000000000000000000000000001.application_versions (id, application_id, name, status, author_id, llm_settings, instructions,
+INSERT INTO p_00000000000040008000000000000001.application_versions (id, application_id, name, status, author_id, llm_settings, instructions,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at)
 VALUES ('00000000-0000-0000-0000-000000000047', '00000000-0000-0000-0000-000000000032', 'newer', 'draft', 12, '{}'::jsonb, '', '[]'::json, '', 'openai',
     '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC')`)); err != nil {
@@ -40,11 +40,11 @@ VALUES ('00000000-0000-0000-0000-000000000047', '00000000-0000-0000-0000-0000000
 // A tool row that pins no callee version runs the callee's newest, so the edge is
 // still found and granted.
 func TestDelegationMigrationFindsAnAttachmentThatPinsNoCalleeVersion(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	_, store := newGovernedDelegationStores(t, pool, false, holdsFixtureToolkit)
 	ctx := t.Context()
 	attachFixtureCallee(t, pool)
-	if _, err := pool.Exec(ctx, tq(`UPDATE p_00000000000000000000000000000001.elitea_tools SET settings = '{"application_id":"00000000-0000-0000-0000-000000000031"}'::jsonb WHERE id = '00000000-0000-0000-0000-000000000052'`)); err != nil {
+	if _, err := pool.Exec(ctx, tq(`UPDATE p_00000000000040008000000000000001.elitea_tools SET settings = '{"application_id":"00000000-0000-0000-0000-000000000031"}'::jsonb WHERE id = '00000000-0000-0000-0000-000000000052'`)); err != nil {
 		t.Fatal(err)
 	}
 	edges, err := NewDelegationEdges(store)
@@ -64,7 +64,7 @@ func TestDelegationMigrationFindsAnAttachmentThatPinsNoCalleeVersion(t *testing.
 // author, not as whoever armed the debounced check: another person's write may
 // have made the edge.
 func TestDelegationSyncProposesAsTheMakerUnderTheGovernedProfile(t *testing.T) {
-	pool := newMigratedPostgresIntegrationPool(t)
+	pool := newAuditedPool(t)
 	_, store := newGovernedDelegationStores(t, pool, true, holdsFixtureToolkit)
 	ctx := t.Context()
 	attachFixtureCallee(t, pool)

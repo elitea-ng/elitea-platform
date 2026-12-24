@@ -78,7 +78,7 @@ INSERT INTO p_00000000000000000000000000000002.configuration (
     id, uuid, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source
 , created_at) VALUES (
-    5, '00000000-0000-0000-0000-000000000207', 2, 'Embedding', 'embedding_current',
+    5, '00000000-0000-0000-0000-000000000207', '00000000-0000-0000-0000-000000000002', 'Embedding', 'embedding_current',
     'embedding_model', 'embedding',
     '{"name":"text-embedding-current","ai_credentials":{"elitea_title":"credential-local","private":true}}'::jsonb,
     '{}'::jsonb, false, true, 'user'
@@ -103,7 +103,7 @@ INSERT INTO p_00000000000000000000000000000002.configuration (
     id, uuid, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source
 , created_at) VALUES (
-    6, '00000000-0000-0000-0000-000000000208', 2, 'Embedding copy', 'embedding_current_copy',
+    6, '00000000-0000-0000-0000-000000000208', '00000000-0000-0000-0000-000000000002', 'Embedding copy', 'embedding_current_copy',
     'embedding_model', 'embedding',
     '{"name":"text-embedding-current","ai_credentials":{"elitea_title":"credential-local","private":true}}'::jsonb,
     '{}'::jsonb, false, true, 'user'

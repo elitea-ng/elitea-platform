@@ -58,8 +58,8 @@ func TestDiagnoseAdhocAndRegenerationSQLInvariants(t *testing.T) {
 	if strings.Contains(diagnoseCurrentRegenerationSQL, "'caller_not_participant'") {
 		t.Fatalf("diagnoseCurrentRegenerationSQL must not emit caller_not_participant externally")
 	}
-	if !strings.Contains(diagnoseCurrentRegenerationSQL, `~ '^[0-9]+$'`) {
-		t.Fatalf("diagnoseCurrentRegenerationSQL must guard project_id cast with regex")
+	if !strings.Contains(diagnoseCurrentRegenerationSQL, `~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'`) {
+		t.Fatalf("diagnoseCurrentRegenerationSQL must guard the project_id cast to uuid with the GUID regex")
 	}
 	notParticipIdx := strings.Index(diagnoseCurrentRegenerationSQL, "THEN 'response_missing'")
 	questionMissingIdx := strings.Index(diagnoseCurrentRegenerationSQL, "THEN 'question_missing'")

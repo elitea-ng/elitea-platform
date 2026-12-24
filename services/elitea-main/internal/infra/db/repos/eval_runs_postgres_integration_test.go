@@ -17,6 +17,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/predict"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 // Agent Evaluation runs, results and the read-only scorecard, against a REAL
@@ -38,7 +39,7 @@ type evalRunFixture struct {
 	pool    *pgxpool.Pool
 	dataset string
 	caseIDs []string
-	version int
+	version objectids.ApplicationVersionID
 }
 
 func newEvalRunFixture(t *testing.T) evalRunFixture {
@@ -65,7 +66,7 @@ func newEvalRunFixture(t *testing.T) evalRunFixture {
 
 	fixture := evalRunFixture{router: r, repo: runsRepo, pool: pool}
 
-	created := callEvalRoute(t, r, http.MethodPost, "/eval_datasets/prompt_lib/1",
+	created := callEvalRoute(t, r, http.MethodPost, "/eval_datasets/prompt_lib/00000000-0000-0000-0000-000000000001",
 		`{"name":"Support","description":"","application_id":null,"is_shared":false}`)
 	if created.Code != http.StatusCreated {
 		t.Fatalf("seed dataset: %d %s", created.Code, created.Body.String())
@@ -79,7 +80,7 @@ func newEvalRunFixture(t *testing.T) evalRunFixture {
 	for _, input := range []string{"what is Go?", "what is Rust?"} {
 		body := fmt.Sprintf(`{"input":%q,"variables":{}}`, input)
 		response := callEvalRoute(t, r, http.MethodPost,
-			"/eval_dataset_cases/prompt_lib/1/"+dataset.ID, body)
+			"/eval_dataset_cases/prompt_lib/00000000-0000-0000-0000-000000000001/"+dataset.ID, body)
 		if response.Code != http.StatusCreated {
 			t.Fatalf("seed case: %d %s", response.Code, response.Body.String())
 		}
@@ -91,41 +92,21 @@ func newEvalRunFixture(t *testing.T) evalRunFixture {
 	}
 
 	// A real application version, so the orchestrator's AgentVersion read has
-	// something to find.
-	//
-	// The `instructions` column is ADDED HERE and not in
-	// postgresIntegrationSeedSQL, deliberately. That seed is the shared
-	// template for this whole package and its text is part of the template
-	// FINGERPRINT, so widening it rebuilds the template for every other test in
-	// the package. It is also declared as "the minimum legacy project schema" —
-	// the columns the tenant history alters — and `instructions` is not one of
-	// them. Adding it on the copied database keeps the change inside the tests
-	// that need it. `applications` is not seeded at all: tenant/0132's FK guard
-	// only adds the agent references where that table exists, which is exactly
-	// what this template proves.
+	// something to find. The run start checks the agent is in the project and
+	// the version is its own (#3455), so the fixture has the agents the tests
+	// name (900 and 901), the platform's own application (902) and a version of
+	// agent 900.
 	ctx := context.Background()
-	if _, err := pool.Exec(ctx,
-		`ALTER TABLE p_00000000000000000000000000000001.application_versions ADD COLUMN IF NOT EXISTS instructions TEXT`); err != nil {
-		t.Fatalf("widen application_versions: %v", err)
-	}
-	// The run start checks the agent is in the project and the version is its
-	// own (#3455), so the fixture has the agents the tests name (900 and 901), the platform's own application (902)
-	// and a version of agent 900.
-	for _, statement := range []string{
-		`CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.applications (id INTEGER PRIMARY KEY)`,
-		`ALTER TABLE p_00000000000000000000000000000001.application_versions ADD COLUMN IF NOT EXISTS application_id INTEGER`,
-		`ALTER TABLE p_00000000000000000000000000000001.applications ADD COLUMN IF NOT EXISTS meta JSONB`,
-		`INSERT INTO p_00000000000000000000000000000001.applications (id, meta, created_at, updated_at) VALUES ('00000000-0000-0000-0000-000000000900', NULL, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'), ('00000000-0000-0000-0000-000000000901', '{}', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'), ('00000000-0000-0000-0000-000000000902', '{"system":"evaluation_code_scorer"}', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`,
-	} {
-		if _, err := pool.Exec(ctx, statement); err != nil {
-			t.Fatalf("seed agents: %v", err)
-		}
-	}
-	if err := pool.QueryRow(ctx, `
-		INSERT INTO p_00000000000000000000000000000001.application_versions (instructions, llm_settings, application_id)
-		VALUES ('be helpful', '{"model_name":"qwen"}'::jsonb, '00000000-0000-0000-0000-000000000900')
-		RETURNING id`).Scan(&fixture.version); err != nil {
-		t.Fatalf("seed version: %v", err)
+	db := dbtest.On(pool)
+	agent := db.SeedAgent(t, postgresIntegrationTenantID, dbtest.AgentSeed{
+		ID: evalAgentID(900), Name: "evaluated agent", Instructions: "be helpful",
+		LLMSettings: json.RawMessage(`{"model_name":"qwen"}`),
+	})
+	fixture.version = agent.VersionID
+	db.SeedAgent(t, postgresIntegrationTenantID, dbtest.AgentSeed{ID: evalAgentID(901), Name: "other agent"})
+	db.SeedAgent(t, postgresIntegrationTenantID, dbtest.AgentSeed{ID: evalAgentID(902), Name: "platform application"})
+	if _, err := pool.Exec(ctx, `UPDATE `+db.Schema(postgresIntegrationTenantID)+`.applications SET meta = '{"system":"evaluation_code_scorer"}'::jsonb WHERE id = $1`, evalAgentID(902)); err != nil {
+		t.Fatalf("mark the platform application: %v", err)
 	}
 	return fixture
 }
@@ -137,7 +118,7 @@ func (noopEnqueuer) Cancel(evaluation.RunRef)  {}
 
 func (f evalRunFixture) seedAIDimension(t *testing.T) string {
 	t.Helper()
-	response := callEvalRoute(t, f.router, http.MethodPost, "/eval_dimensions/prompt_lib/1",
+	response := callEvalRoute(t, f.router, http.MethodPost, "/eval_dimensions/prompt_lib/00000000-0000-0000-0000-000000000001",
 		`{"name":"Helpfulness","description":"Does it help?","tier":"project","application_id":null,`+
 			`"allowed_engines":["ai"],"scale_type":"ordinal","scale_min":1,"scale_max":5,`+
 			`"polarity":"higher_better","default_weight":1,"default_target":4,"default_target_operator":">=",`+
@@ -155,9 +136,9 @@ func (f evalRunFixture) seedAIDimension(t *testing.T) string {
 func (f evalRunFixture) startRun(t *testing.T, dimensionID string) evaluation.Run {
 	t.Helper()
 	body := fmt.Sprintf(
-		`{"dataset_id":%q,"application_id":900,"application_version_id":%d,"dimension_ids":[%q]}`,
-		f.dataset, f.version, dimensionID)
-	response := callEvalRoute(t, f.router, http.MethodPost, "/eval_runs/prompt_lib/1", body)
+		`{"dataset_id":%q,"application_id":"00000000-0000-0000-0000-000000000900","application_version_id":%q,"dimension_ids":[%q]}`,
+		f.dataset, f.version.String(), dimensionID)
+	response := callEvalRoute(t, f.router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001", body)
 	if response.Code != http.StatusCreated {
 		t.Fatalf("start run: %d %s", response.Code, response.Body.String())
 	}
@@ -170,7 +151,7 @@ func (f evalRunFixture) startRun(t *testing.T, dimensionID string) evaluation.Ru
 
 func (f evalRunFixture) readRun(t *testing.T, runID string) evaluation.Run {
 	t.Helper()
-	response := callEvalRoute(t, f.router, http.MethodGet, "/eval_run/prompt_lib/1/"+runID, "")
+	response := callEvalRoute(t, f.router, http.MethodGet, "/eval_run/prompt_lib/00000000-0000-0000-0000-000000000001/"+runID, "")
 	if response.Code != http.StatusOK {
 		t.Fatalf("get run: %d %s", response.Code, response.Body.String())
 	}
@@ -235,9 +216,9 @@ func TestEvalRunStartAcceptsOnlyTheRunAgentsAgentOnlyDimension(t *testing.T) {
 	}
 
 	body := fmt.Sprintf(
-		`{"dataset_id":%q,"application_id":900,"application_version_id":%d,"dimension_ids":[%q]}`,
-		fixture.dataset, fixture.version, other)
-	if response := callEvalRoute(t, fixture.router, http.MethodPost, "/eval_runs/prompt_lib/1", body); response.Code != http.StatusBadRequest {
+		`{"dataset_id":%q,"application_id":"00000000-0000-0000-0000-000000000900","application_version_id":%q,"dimension_ids":[%q]}`,
+		fixture.dataset, fixture.version.String(), other)
+	if response := callEvalRoute(t, fixture.router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001", body); response.Code != http.StatusBadRequest {
 		t.Fatalf("agent 900 started a run with agent 901's dimension: %d %s", response.Code, response.Body.String())
 	}
 }
@@ -249,9 +230,9 @@ func TestEvalRunStartChecksTheVersionBelongsToTheAgent(t *testing.T) {
 	fixture := newEvalRunFixture(t)
 	dimension := fixture.seedAIDimension(t)
 	start := func(agent int) *httptest.ResponseRecorder {
-		return callEvalRoute(t, fixture.router, http.MethodPost, "/eval_runs/prompt_lib/1", fmt.Sprintf(
-			`{"dataset_id":%q,"application_id":%d,"application_version_id":%d,"dimension_ids":[%q]}`,
-			fixture.dataset, agent, fixture.version, dimension))
+		return callEvalRoute(t, fixture.router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001", fmt.Sprintf(
+			`{"dataset_id":%q,"application_id":%q,"application_version_id":%q,"dimension_ids":[%q]}`,
+			fixture.dataset, evalAgentID(uint64(agent)).String(), fixture.version.String(), dimension))
 	}
 
 	if response := start(900); response.Code != http.StatusCreated {
@@ -275,11 +256,11 @@ func TestEvalRunStartChecksTheVersionBelongsToTheAgent(t *testing.T) {
 
 func (f evalRunFixture) seedAgentOnlyDimension(t *testing.T, agent int) string {
 	t.Helper()
-	response := callEvalRoute(t, f.router, http.MethodPost, "/eval_dimensions/prompt_lib/1", fmt.Sprintf(
-		`{"name":"Marker for %d","description":"Does it say the marker?","tier":"agent_adhoc","application_id":%d,`+
+	response := callEvalRoute(t, f.router, http.MethodPost, "/eval_dimensions/prompt_lib/00000000-0000-0000-0000-000000000001", fmt.Sprintf(
+		`{"name":"Marker for %d","description":"Does it say the marker?","tier":"agent_adhoc","application_id":%q,`+
 			`"allowed_engines":["ai"],"scale_type":"ordinal","scale_min":1,"scale_max":5,`+
 			`"polarity":"higher_better","default_weight":1,"default_target":4,"default_target_operator":">=",`+
-			`"code":"","return_contract":""}`, agent, agent))
+			`"code":"","return_contract":""}`, agent, evalAgentID(uint64(agent)).String()))
 	if response.Code != http.StatusCreated {
 		t.Fatalf("seed agent-only dimension: %d %s", response.Code, response.Body.String())
 	}
@@ -327,7 +308,7 @@ func TestEvalRunCancellationIsNotOverwrittenByTheWorkersFinish(t *testing.T) {
 		t.Fatalf("claim: %v", err)
 	}
 	cancelResponse := callEvalRoute(t, fixture.router, http.MethodPost,
-		"/eval_run_cancel/prompt_lib/1/"+run.ID, "")
+		"/eval_run_cancel/prompt_lib/00000000-0000-0000-0000-000000000001/"+run.ID, "")
 	if cancelResponse.Code != http.StatusOK {
 		t.Fatalf("cancel: %d %s", cancelResponse.Code, cancelResponse.Body.String())
 	}
@@ -353,11 +334,11 @@ func TestEvalRunCancelOfATerminalRunIsAConflict(t *testing.T) {
 	run := fixture.startRun(t, fixture.seedAIDimension(t))
 
 	if code := callEvalRoute(t, fixture.router, http.MethodPost,
-		"/eval_run_cancel/prompt_lib/1/"+run.ID, "").Code; code != http.StatusOK {
+		"/eval_run_cancel/prompt_lib/00000000-0000-0000-0000-000000000001/"+run.ID, "").Code; code != http.StatusOK {
 		t.Fatalf("first cancel: %d", code)
 	}
 	second := callEvalRoute(t, fixture.router, http.MethodPost,
-		"/eval_run_cancel/prompt_lib/1/"+run.ID, "")
+		"/eval_run_cancel/prompt_lib/00000000-0000-0000-0000-000000000001/"+run.ID, "")
 	if second.Code != http.StatusConflict {
 		t.Fatalf("second cancel: %d %s, want 409", second.Code, second.Body.String())
 	}
@@ -601,7 +582,7 @@ func TestEvalScorecardReadsResultsThroughTheRoute(t *testing.T) {
 		t.Fatalf("finish: %v", err)
 	}
 
-	response := callEvalRoute(t, fixture.router, http.MethodGet, "/eval_results/prompt_lib/1/"+run.ID, "")
+	response := callEvalRoute(t, fixture.router, http.MethodGet, "/eval_results/prompt_lib/00000000-0000-0000-0000-000000000001/"+run.ID, "")
 	if response.Code != http.StatusOK {
 		t.Fatalf("scorecard: %d %s", response.Code, response.Body.String())
 	}
@@ -658,7 +639,7 @@ func TestEvalDatasetDeleteRefusesWhileARunReferencesIt(t *testing.T) {
 	run := fixture.startRun(t, fixture.seedAIDimension(t))
 
 	response := callEvalRoute(t, fixture.router, http.MethodDelete,
-		"/eval_dataset/prompt_lib/1/"+fixture.dataset, "")
+		"/eval_dataset/prompt_lib/00000000-0000-0000-0000-000000000001/"+fixture.dataset, "")
 	if response.Code != http.StatusConflict {
 		t.Fatalf("delete: %d %s, want 409", response.Code, response.Body.String())
 	}
@@ -677,7 +658,7 @@ func TestEvalRunAgentVersionIsPerProject(t *testing.T) {
 	fixture := newEvalRunFixture(t)
 	ctx := context.Background()
 
-	version, err := fixture.repo.AgentVersion(ctx, "00000000-0000-0000-0000-000000000001", objectids.ApplicationVersionIDFromTestNumber(uint64(fixture.version)))
+	version, err := fixture.repo.AgentVersion(ctx, "00000000-0000-0000-0000-000000000001", fixture.version)
 	if err != nil {
 		t.Fatalf("agent version: %v", err)
 	}
@@ -687,7 +668,7 @@ func TestEvalRunAgentVersionIsPerProject(t *testing.T) {
 
 	// p_00000000000000000000000000000002 does not exist in this template, so the read must FAIL rather than
 	// answer p_00000000000000000000000000000001's row. Failing closed is the requirement.
-	if _, err := fixture.repo.AgentVersion(ctx, "2", objectids.ApplicationVersionIDFromTestNumber(uint64(fixture.version))); err == nil {
+	if _, err := fixture.repo.AgentVersion(ctx, "2", fixture.version); err == nil {
 		t.Fatal("project 2 was served project 1's agent version")
 	}
 }
@@ -701,16 +682,16 @@ func TestEvalRunStartIsPerProject(t *testing.T) {
 	dimensionID := fixture.seedAIDimension(t)
 
 	body := fmt.Sprintf(
-		`{"dataset_id":%q,"application_id":900,"application_version_id":%d,"dimension_ids":[%q]}`,
-		fixture.dataset, fixture.version, dimensionID)
-	response := callEvalRoute(t, fixture.router, http.MethodPost, "/eval_runs/prompt_lib/2", body)
+		`{"dataset_id":%q,"application_id":"00000000-0000-0000-0000-000000000900","application_version_id":%q,"dimension_ids":[%q]}`,
+		fixture.dataset, fixture.version.String(), dimensionID)
+	response := callEvalRoute(t, fixture.router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000002", body)
 	if response.Code == http.StatusCreated {
 		t.Fatalf("project 2 started a run over project 1's dataset: %s", response.Body.String())
 	}
 
 	// And project 1's run listing is not visible through project 2's segment.
 	fixture.startRun(t, dimensionID)
-	other := callEvalRoute(t, fixture.router, http.MethodGet, "/eval_runs/prompt_lib/2", "")
+	other := callEvalRoute(t, fixture.router, http.MethodGet, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000002", "")
 	if other.Code == http.StatusOK && strings.Contains(other.Body.String(), `"dataset_id"`) {
 		t.Fatalf("project 2 was served project 1's runs: %s", other.Body.String())
 	}
@@ -726,7 +707,7 @@ func TestEvalRunListIsNewestFirst(t *testing.T) {
 	first := fixture.startRun(t, dimensionID)
 	second := fixture.startRun(t, dimensionID)
 
-	response := callEvalRoute(t, fixture.router, http.MethodGet, "/eval_runs/prompt_lib/1", "")
+	response := callEvalRoute(t, fixture.router, http.MethodGet, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001", "")
 	if response.Code != http.StatusOK {
 		t.Fatalf("list: %d", response.Code)
 	}
@@ -762,7 +743,7 @@ func TestEvalRunListBeforeAndScoredOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	response := callEvalRoute(t, fixture.router, http.MethodGet,
-		"/eval_runs/prompt_lib/1?before_run_id="+third.ID+"&scored_only=true&limit=1", "")
+		"/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001?before_run_id="+third.ID+"&scored_only=true&limit=1", "")
 	if response.Code != http.StatusOK {
 		t.Fatalf("list: %d %s", response.Code, response.Body.String())
 	}
@@ -838,7 +819,7 @@ func TestEvalRunEndToEndScoresADatasetAndServesTheScorecard(t *testing.T) {
 		t.Fatalf("headline = %v, want 100", finished.HeadlineScore)
 	}
 
-	response := callEvalRoute(t, fixture.router, http.MethodGet, "/eval_results/prompt_lib/1/"+run.ID, "")
+	response := callEvalRoute(t, fixture.router, http.MethodGet, "/eval_results/prompt_lib/00000000-0000-0000-0000-000000000001/"+run.ID, "")
 	if response.Code != http.StatusOK {
 		t.Fatalf("scorecard: %d %s", response.Code, response.Body.String())
 	}
@@ -916,3 +897,6 @@ func TestEvalRunEndToEndKeepsAJudgeFailureToItsOwnCase(t *testing.T) {
 func quietTestLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, nil))
 }
+
+// evalAgentID is the agent with the test number n, as the eval tests name it.
+func evalAgentID(n uint64) objectids.ApplicationID { return objectids.ApplicationIDFromTestNumber(n) }

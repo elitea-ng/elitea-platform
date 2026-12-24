@@ -25,13 +25,14 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-const pinProject = "1"
+const pinProject = "00000000-0000-0000-0000-000000000001"
 
 type pinFixture struct {
 	pool *pgxpool.Pool
 	repo *ConversationSkillsRepo
 	ctx  context.Context
-	// conversation is the numeric id, uuid its uuid form.
+	// conversation and uuid are the id of the conversation (a GUID; both fields
+	// stay so the tests read the same).
 	conversation string
 	uuid         string
 }
@@ -41,14 +42,13 @@ func newPinFixture(t *testing.T) pinFixture {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "7", UserID: "7"}), 60*time.Second)
 	t.Cleanup(cancel)
-	var id int
 	var uuid string
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
-VALUES (gen_random_uuid(), 'pins', 7, 'agent', now() AT TIME ZONE 'UTC') RETURNING id, id::text`).Scan(&id, &uuid); err != nil {
+VALUES (gen_random_uuid(), 'pins', 7, 'agent', now() AT TIME ZONE 'UTC') RETURNING id::text`).Scan(&uuid); err != nil {
 		t.Fatalf("seed a conversation: %v", err)
 	}
-	return pinFixture{pool: pool, repo: NewConversationSkillsRepo(pool), ctx: ctx, conversation: strconv.Itoa(id), uuid: uuid}
+	return pinFixture{pool: pool, repo: NewConversationSkillsRepo(pool), ctx: ctx, conversation: uuid, uuid: uuid}
 }
 
 var seededListings int64
@@ -112,7 +112,7 @@ func TestPinningRefusesWhatTheCallerCannotUse(t *testing.T) {
 			return err
 		},
 		"a conversation that does not exist": func() error {
-			_, _, err := f.repo.PinSkill(f.ctx, pinProject, "999999", objectids.SkillIDFromTestNumber(902))
+			_, _, err := f.repo.PinSkill(f.ctx, pinProject, "00000000-0000-4000-8000-000000999999", objectids.SkillIDFromTestNumber(902))
 			return err
 		},
 		"a listing that does not exist": func() error {

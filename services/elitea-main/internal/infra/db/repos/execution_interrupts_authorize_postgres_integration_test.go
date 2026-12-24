@@ -36,7 +36,7 @@ type authorizeHarness struct {
 
 func newAuthorizeHarness(t *testing.T) *authorizeHarness {
 	t.Helper()
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	tokens, err := mcpoauth.NewTokens(h.pool, vaultsealtest.Ring(bytes.Repeat([]byte{7}, 32)))
 	if err != nil {
 		t.Fatal(err)
@@ -61,9 +61,9 @@ func (h *authorizeHarness) grant(projectID, actorID int32, toolkitID int64, reso
 // the response's project transaction as wake admission does.
 func (h *authorizeHarness) wakeReferences(response string) ([]*runtimev1.McpTokenReferenceV1, error) {
 	var references []*runtimev1.McpTokenReferenceV1
-	err := h.repo.projects.WithinProjectTx(h.t.Context(), objectids.ProjectIDFromTestNumber(1), pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx sqlExecutor) error {
+	err := h.repo.projects.WithinProjectTx(h.t.Context(), auditedProject, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx sqlExecutor) error {
 		var err error
-		references, err = wakeDelegatedCredentials(h.t.Context(), tx, response, objectids.ProjectIDFromTestNumber(1))
+		references, err = wakeDelegatedCredentials(h.t.Context(), tx, response, auditedProject)
 		return err
 	})
 	return references, err
@@ -73,7 +73,7 @@ func (h *authorizeHarness) authorize(actor int64, response, key, reference strin
 	h.t.Helper()
 	_, canonical := decisionBody(h.t, "authorize-"+key+reference, "authorize", "", reference)
 	_, err := h.repo.Decide(h.t.Context(), domain.DecideInput{
-		Selector: domain.Selector{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: actor, ResponseMessageID: response}, InterruptKey: key, Canonical: canonical,
+		Selector: domain.Selector{ProjectID: auditedProject, ActorUserID: actor, ResponseMessageID: response}, InterruptKey: key, Canonical: canonical,
 	})
 	return err
 }
@@ -108,7 +108,7 @@ func TestAuthorizeAcceptsOnlyTheRunActorsOwnGrantForThisCard(t *testing.T) {
 	otherProject := h.grant(2, int32(interruptAsker), authorizeToolkit, authorizeResource)
 	revoked := h.grant(1, int32(interruptAsker), authorizeToolkit, authorizeResource)
 	if err := h.tokens.Revoke(t.Context(), revoked, mcpoauth.TokenBinding{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorID: int32(interruptAsker), ToolkitID: objectids.ToolkitIDFromTestNumber(uint64(authorizeToolkit)), Resource: authorizeResource,
+		ProjectID: auditedProject, ActorID: int32(interruptAsker), ToolkitID: objectids.ToolkitIDFromTestNumber(uint64(authorizeToolkit)), Resource: authorizeResource,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -177,12 +177,12 @@ func TestAnOlderCardOrNoGrantStoreRefusesAuthorize(t *testing.T) {
 		t.Fatalf("skip on an older card: %v", err)
 	}
 
-	bare := newInterruptHarness(t)
+	bare := newInterruptHarnessIn(t, auditedProject)
 	response = bare.newResponse()
 	key = bare.raise(response, authorizeCard)
 	_, canonical := decisionBody(t, "no-store", "authorize", "", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	_, err := bare.repo.Decide(t.Context(), domain.DecideInput{
-		Selector: domain.Selector{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: interruptAsker, ResponseMessageID: response}, InterruptKey: key, Canonical: canonical,
+		Selector: domain.Selector{ProjectID: auditedProject, ActorUserID: interruptAsker, ResponseMessageID: response}, InterruptKey: key, Canonical: canonical,
 	})
 	if !errors.Is(err, domain.ErrCredentialRefused) {
 		t.Fatalf("no grant store: %v", err)
@@ -197,7 +197,7 @@ func TestListOffersAuthorizeOnlyToTheRunActor(t *testing.T) {
 	h.raise(response, authorizeCard)
 	h.raise(response, "fanout-interrupt-card-v1.delegated-auth.json")
 	offered := func(viewer int64) []bool {
-		listed, err := h.repo.List(t.Context(), domain.Selector{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: viewer, ResponseMessageID: response})
+		listed, err := h.repo.List(t.Context(), domain.Selector{ProjectID: auditedProject, ActorUserID: viewer, ResponseMessageID: response})
 		if err != nil {
 			t.Fatal(err)
 		}
