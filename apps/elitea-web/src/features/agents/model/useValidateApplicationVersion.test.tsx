@@ -41,7 +41,7 @@ describe('useValidateApplicationVersion', () => {
   it('reports isError=false when the real endpoint responds {valid: true}', async () => {
     server.use(getValidateApplicationVersionMockHandler({ valid: true, toolkit_errors: [] }));
     const { result } = renderHookWithProviders(() =>
-      useValidateApplicationVersion({ projectId: 'p1', applicationId: 3, versionId: 7 }),
+      useValidateApplicationVersion({ projectId: 'p1', applicationId: '00000003-0000-4000-8001-000000000000', versionId: '00000007-0000-4000-8001-000000000000' }),
     );
     await waitFor(() => expect(result.current.isError).toBe(false));
   });
@@ -49,7 +49,7 @@ describe('useValidateApplicationVersion', () => {
   it('reports isError=false even when {valid: false} — the endpoint always 200s (see module doc: existence check only)', async () => {
     server.use(getValidateApplicationVersionMockHandler({ valid: false, toolkit_errors: [] }));
     const { result } = renderHookWithProviders(() =>
-      useValidateApplicationVersion({ projectId: 'p1', applicationId: 3, versionId: 7 }),
+      useValidateApplicationVersion({ projectId: 'p1', applicationId: '00000003-0000-4000-8001-000000000000', versionId: '00000007-0000-4000-8001-000000000000' }),
     );
     await waitFor(() => expect(result.current).toBeDefined());
     expect(result.current.isError).toBe(false);
@@ -63,7 +63,7 @@ describe('useValidateApplicationVersion', () => {
     );
     const onError = vi.fn();
     const { result } = renderHookWithProviders(() =>
-      useValidateApplicationVersion({ projectId: 'p1', applicationId: 3, versionId: 7 }, { onError }),
+      useValidateApplicationVersion({ projectId: 'p1', applicationId: '00000003-0000-4000-8001-000000000000', versionId: '00000007-0000-4000-8001-000000000000' }, { onError }),
     );
     await waitFor(() => expect(result.current.isError).toBe(true));
     await waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
@@ -76,7 +76,7 @@ describe('useManualValidateApplicationVersion', () => {
   it('resolves {kind: "skipped"} when required ids are missing', async () => {
     const { result } = renderHookWithProviders(() =>
       useManualValidateApplicationVersion(
-        { applicationId: undefined, projectId: 'p1', versionId: 7, tools, toolId: 'tool-1' },
+        { applicationId: undefined, projectId: 'p1', versionId: '00000007-0000-4000-8001-000000000000', tools, toolId: 'tool-1' },
         false,
       ),
     );
@@ -91,7 +91,7 @@ describe('useManualValidateApplicationVersion', () => {
     server.use(getValidateApplicationVersionMockHandler({ valid: true, toolkit_errors: [] }));
     const { result } = renderHookWithProviders(() =>
       useManualValidateApplicationVersion(
-        { applicationId: 3, projectId: 'p1', versionId: 7, tools, toolId: 'tool-1', needValidateTheWholeAgent: false },
+        { applicationId: '00000003-0000-4000-8001-000000000000', projectId: 'p1', versionId: '00000007-0000-4000-8001-000000000000', tools, toolId: 'tool-1', needValidateTheWholeAgent: false },
         false,
       ),
     );
@@ -106,15 +106,15 @@ describe('useManualValidateApplicationVersion', () => {
     server.use(
       getValidateApplicationVersionMockHandler({ valid: true, toolkit_errors: [] }),
       getGetApplicationVersionDetailMockHandler({
-        id: '7',
-        application_id: '3',
+        id: '00000007-0000-4000-8001-000000000000',
+        application_id: '00000003-0000-4000-8001-000000000000',
         name: 'base',
         status: 'draft',
         tools: [{ id: 1, type: 'toolkit' }],
       }),
     );
     const { result } = renderHookWithProviders(() =>
-      useManualValidateApplicationVersion({ applicationId: 3, projectId: 'p1', versionId: 7, tools, toolId: 1 }, false),
+      useManualValidateApplicationVersion({ applicationId: '00000003-0000-4000-8001-000000000000', projectId: 'p1', versionId: '00000007-0000-4000-8001-000000000000', tools, toolId: '00000001-0000-4000-8001-000000000000' }, false),
     );
     let outcome;
     await act(async () => {
@@ -127,15 +127,15 @@ describe('useManualValidateApplicationVersion', () => {
     server.use(
       getValidateApplicationVersionMockHandler({ valid: true, toolkit_errors: [] }),
       getGetApplicationVersionDetailMockHandler({
-        id: '7',
-        application_id: '3',
+        id: '00000007-0000-4000-8001-000000000000',
+        application_id: '00000003-0000-4000-8001-000000000000',
         name: 'base',
         status: 'draft',
         tools: [{ id: 2, type: 'toolkit', settings: { available_tools: ['a', 'b'] } }],
       }),
     );
     const { result } = renderHookWithProviders(() =>
-      useManualValidateApplicationVersion({ applicationId: 3, projectId: 'p1', versionId: 7, tools, toolId: 1 }, true),
+      useManualValidateApplicationVersion({ applicationId: '00000003-0000-4000-8001-000000000000', projectId: 'p1', versionId: '00000007-0000-4000-8001-000000000000', tools, toolId: '00000001-0000-4000-8001-000000000000' }, true),
     );
     let outcome;
     await act(async () => {
@@ -146,7 +146,7 @@ describe('useManualValidateApplicationVersion', () => {
 
   it('also validates a sub-application (type: application) tool matching toolId', async () => {
     const subApplicationTools: AgentToolAssociation[] = [
-      { id: 'sub-1', type: 'application', settings: { application_id: '9', application_version_id: '11' } },
+      { id: 'sub-1', type: 'application', settings: { application_id: '00000009-0000-4000-8001-000000000000', application_version_id: '00000011-0000-4000-8001-000000000000' } },
     ];
     let calls = 0;
     server.use(
@@ -155,8 +155,8 @@ describe('useManualValidateApplicationVersion', () => {
         return { valid: true, toolkit_errors: [] };
       }),
       getGetApplicationVersionDetailMockHandler({
-        id: '7',
-        application_id: '3',
+        id: '00000007-0000-4000-8001-000000000000',
+        application_id: '00000003-0000-4000-8001-000000000000',
         name: 'base',
         status: 'draft',
         tools: [],
@@ -164,7 +164,7 @@ describe('useManualValidateApplicationVersion', () => {
     );
     const { result } = renderHookWithProviders(() =>
       useManualValidateApplicationVersion(
-        { applicationId: 3, projectId: 'p1', versionId: 7, tools: subApplicationTools, toolId: 'sub-1' },
+        { applicationId: '00000003-0000-4000-8001-000000000000', projectId: 'p1', versionId: '00000007-0000-4000-8001-000000000000', tools: subApplicationTools, toolId: 'sub-1' },
         false,
       ),
     );
@@ -186,14 +186,14 @@ describe('issue 3721: the manual validation records toolkit_errors', () => {
     );
     const { result } = renderHookWithProviders(() =>
       useManualValidateApplicationVersion(
-        { applicationId: 3, projectId: 'p1', versionId: 7, tools: [], toolId: 41, needValidateTheWholeAgent: false },
+        { applicationId: '00000003-0000-4000-8001-000000000000', projectId: 'p1', versionId: '00000007-0000-4000-8001-000000000000', tools: [], toolId: '00000041-0000-4000-8001-000000000000', needValidateTheWholeAgent: false },
         false,
       ),
     );
     await act(async () => {
       await result.current.doValidateVersion();
     });
-    const info = renderHook(() => useToolValidationInfo({ applicationId: 3, projectId: 'p1', versionId: 7, toolId: 41 }));
+    const info = renderHook(() => useToolValidationInfo({ applicationId: '00000003-0000-4000-8001-000000000000', projectId: 'p1', versionId: '00000007-0000-4000-8001-000000000000', toolId: '00000041-0000-4000-8001-000000000000' }));
     expect(info.result.current).toBe('Authentication failed.');
   });
 });
@@ -202,26 +202,26 @@ describe('useToolsValidationInfo / useToolValidationInfo', () => {
   const tools: AgentToolAssociation[] = [{ id: 'tool-1', type: 'toolkit' }];
 
   it('return empty when there is no stored validation info', () => {
-    const { result } = renderHook(() => useToolsValidationInfo({ applicationId: 3, projectId: 'p1', versionId: 7, tools }));
+    const { result } = renderHook(() => useToolsValidationInfo({ applicationId: '00000003-0000-4000-8001-000000000000', projectId: 'p1', versionId: '00000007-0000-4000-8001-000000000000', tools }));
     expect(result.current.toolsValidationInfo).toEqual({});
     expect(result.current.totalValidationInfo).toEqual([]);
   });
 
   it('surfaces a stored entry keyed by loc[1] matching a tool id', () => {
     useApplicationsStore.getState().setVersionValidationInfo('p1_3_7', [{ loc: ['tools', 'tool-1'], msg: 'bad config' }]);
-    const { result } = renderHook(() => useToolsValidationInfo({ applicationId: 3, projectId: 'p1', versionId: 7, tools }));
+    const { result } = renderHook(() => useToolsValidationInfo({ applicationId: '00000003-0000-4000-8001-000000000000', projectId: 'p1', versionId: '00000007-0000-4000-8001-000000000000', tools }));
     expect(result.current.toolsValidationInfo).toEqual({ 'tool-1': 'bad config' });
     expect(result.current.totalValidationInfo).toEqual(['bad config']);
   });
 
   it('useToolValidationInfo returns "" when nothing matches', () => {
-    const { result } = renderHook(() => useToolValidationInfo({ applicationId: 3, projectId: 'p1', versionId: 7, toolId: 'tool-1' }));
+    const { result } = renderHook(() => useToolValidationInfo({ applicationId: '00000003-0000-4000-8001-000000000000', projectId: 'p1', versionId: '00000007-0000-4000-8001-000000000000', toolId: 'tool-1' }));
     expect(result.current).toBe('');
   });
 
   it('useToolValidationInfo returns the matching message', () => {
     useApplicationsStore.getState().setVersionValidationInfo('p1_3_7', [{ loc: ['tools', 'tool-1'], msg: 'bad config' }]);
-    const { result } = renderHook(() => useToolValidationInfo({ applicationId: 3, projectId: 'p1', versionId: 7, toolId: 'tool-1' }));
+    const { result } = renderHook(() => useToolValidationInfo({ applicationId: '00000003-0000-4000-8001-000000000000', projectId: 'p1', versionId: '00000007-0000-4000-8001-000000000000', toolId: 'tool-1' }));
     expect(result.current).toBe('bad config');
   });
 });

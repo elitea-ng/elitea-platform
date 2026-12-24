@@ -37,7 +37,7 @@ function authorHandler(personalProjectId = '99') {
 /** One `ProjectWithGroups` row: the eight keys `internal/api/v2/projects/handler.go` marshals. */
 function projectRow(id: number, name: string) {
   return {
-    id,
+    id: `${String(id).padStart(8, '0')}-0000-4000-8001-000000000000`,
     name,
     owner_id: 1,
     plugins: [],
@@ -81,12 +81,12 @@ function warmQueryClient(): QueryClient {
       email: 'test@example.com',
       avatar: '',
       description: '',
-      personal_project_id: '99',
+      personal_project_id: '00000099-0000-4000-8001-000000000000',
     },
     status: 200,
     headers: new Headers(),
   });
-  client.setQueryData(getListProjectsQueryKey(11), {
+  client.setQueryData(getListProjectsQueryKey('00000011-0000-4000-8001-000000000000'), {
     data: [projectRow(11, 'Public'), projectRow(2, 'Acme'), projectRow(99, 'project_user_3')],
     status: 200,
     headers: new Headers(),
@@ -109,7 +109,7 @@ beforeEach(() => {
     // marshals these eight keys and no `status` field.
     getListProjectsMockHandler([
       {
-        id: 11,
+        id: '00000011-0000-4000-8001-000000000000',
         name: 'Public',
         owner_id: 1,
         plugins: [],
@@ -119,7 +119,7 @@ beforeEach(() => {
         groups: [],
       },
       {
-        id: 2,
+        id: '00000002-0000-4000-8001-000000000000',
         name: 'Acme',
         owner_id: 1,
         plugins: [],
@@ -542,7 +542,7 @@ describe('AppShell', () => {
    * boot, and only the one that starts provisioning waits for it. Measured
    * verbatim on the standalone stack, both inside the same second:
    *
-   *   GET /api/v2/social/author/  ->  "personal_project_id":"5"
+   *   GET /api/v2/social/author/  ->  "personal_project_id":"00000005-0000-4000-8001-000000000000"
    *   GET /api/v2/social/author   ->  "personal_project_id":""
    *
    * The shell reads the second. `""` is not an error, so nothing retried, and

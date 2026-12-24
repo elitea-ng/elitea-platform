@@ -9,7 +9,7 @@ describe('isLastUsed', () => {
   });
 
   it('keeps a numeric project id and drops junk', () => {
-    expect(isLastUsed({ projectId: 7, agentId: 'a', versionId: 'v' })?.projectId).toBe(7);
+    expect(isLastUsed({ projectId: '00000007-0000-4000-8001-000000000000', agentId: 'a', versionId: 'v' })?.projectId).toBe(7);
     expect(isLastUsed({ projectId: 'abc', agentId: 'a', versionId: 'v' })).toBeUndefined();
   });
 });

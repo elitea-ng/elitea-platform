@@ -29,7 +29,7 @@ import WorkspaceSessionPage from './WorkspaceSessionPage';
 const BASE = '/api/v2';
 const globals = globalThis as unknown as Record<string, unknown>;
 const UUID = '0b1d6f4e-3c52-4d3a-9a54-5f1c9a0e7c11';
-const FOLDER: Workspace = { id: 'w1', path: '/Users/me/code/app', name: 'app', project_id: 42, is_git: true };
+const FOLDER: Workspace = { id: 'w1', path: '/Users/me/code/app', name: 'app', project_id: '00000042-0000-4000-8001-000000000000', is_git: true };
 
 function mount(handoff: FakeHandoffIpc, path = '/workspaces/w1?conversation=77'): void {
   const rootRoute = createRootRoute();
@@ -53,22 +53,22 @@ function mount(handoff: FakeHandoffIpc, path = '/workspaces/w1?conversation=77')
 
 function serve(messages: { id: string; role: 'user' | 'assistant'; content: string }[] = []): void {
   server.use(
-    http.get(`${BASE}/projects/project/default/1`, () => HttpResponse.json([{ id: '1', name: 'Public', suspended: false }, { id: '42', name: 'Marketing', suspended: false }])),
-    http.get(`${BASE}/elitea_core/application_skills/prompt_lib/42/9`, () => HttpResponse.json({ items: [], total: 0, page: 1, page_size: 0, total_pages: 1 })),
-    http.get(`${BASE}/elitea_core/applications/prompt_lib/42`, () =>
+    http.get(`${BASE}/projects/project/default/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json([{ id: '1', name: 'Public', suspended: false }, { id: '42', name: 'Marketing', suspended: false }])),
+    http.get(`${BASE}/elitea_core/application_skills/prompt_lib/00000042-0000-4000-8001-000000000000/00000009-0000-4000-8001-000000000000`, () => HttpResponse.json({ items: [], total: 0, page: 1, page_size: 0, total_pages: 1 })),
+    http.get(`${BASE}/elitea_core/applications/prompt_lib/00000042-0000-4000-8001-000000000000`, () =>
       HttpResponse.json({ rows: [{ id: '5', name: 'Coder', tags: [], created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', owner_id: '1', is_forked: false, meta: null, has_interrupt: false }], total: 1 }),
     ),
-    http.get(`${BASE}/elitea_core/application/prompt_lib/42/5`, () =>
+    http.get(`${BASE}/elitea_core/application/prompt_lib/00000042-0000-4000-8001-000000000000/00000005-0000-4000-8001-000000000000`, () =>
       HttpResponse.json({
         id: '5', name: 'Coder', description: '', icon: '', owner_id: '1', created_at: '2026-01-01T00:00:00Z',
         versions: [{ id: '9', name: 'base', status: 'published', agent_type: 'openai', created_at: '2026-01-01T00:00:00Z' }],
       }),
     ),
-    http.get(`${BASE}/elitea_core/conversations/prompt_lib/42`, () => HttpResponse.json({ rows: [], total: 0 })),
+    http.get(`${BASE}/elitea_core/conversations/prompt_lib/00000042-0000-4000-8001-000000000000`, () => HttpResponse.json({ rows: [], total: 0 })),
     http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 3, name: 'Me' })),
-    http.get(`${BASE}/elitea_core/conversation/prompt_lib/42/77`, () => HttpResponse.json({ id: 77, uuid: UUID, name: 'fix the build', source: 'local_work', participants: [{ id: 3, entity_name: 'application', name: 'Coder', meta: {}, entity_meta: { id: 5, name: 'Coder' }, entity_settings: { version_id: 9 } }] })),
-    http.get(`${BASE}/elitea_core/messages/prompt_lib/42/77`, () =>
-      HttpResponse.json({ items: [...messages].reverse().map((m) => ({ ...m, uid: m.id, conversation_id: '77' })), total: messages.length, page: 1, page_size: 100, total_pages: 1 }),
+    http.get(`${BASE}/elitea_core/conversation/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: 77, uuid: UUID, name: 'fix the build', source: 'local_work', participants: [{ id: 3, entity_name: 'application', name: 'Coder', meta: {}, entity_meta: { id: 5, name: 'Coder' }, entity_settings: { version_id: '00000009-0000-4000-8001-000000000000' } }] })),
+    http.get(`${BASE}/elitea_core/messages/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () =>
+      HttpResponse.json({ items: [...messages].reverse().map((m) => ({ ...m, uid: m.id, conversation_id: '00000077-0000-4000-8001-000000000000' })), total: messages.length, page: 1, page_size: 100, total_pages: 1 }),
     ),
   );
 }
@@ -77,7 +77,7 @@ beforeEach(() => {
   // The chat's message list scrolls its end into view; jsdom has no layout.
   Element.prototype.scrollIntoView = () => undefined;
   resetConfigForTests();
-  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '1' };
+  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '00000001-0000-4000-8001-000000000000' };
   configureGeneratedClient({ baseUrl: BASE });
   localStorage.clear();
   for (const pending of ['77', UUID, 'another-thread']) useTakeBackRequests.getState().clear(pending);
@@ -281,7 +281,7 @@ describe('the thread list', () => {
 
 describe('chatting with the cloud copy', () => {
   const cloud = { state: 'CLOUD_IDLE', executor: 'cloud', read_only: true, sent_from_here: true, epoch: 2 } as const;
-  const EVENTS_URL = '/api/v2/executions/42/exec-1/events';
+  const EVENTS_URL = '/api/v2/executions/00000042-0000-4000-8001-000000000000/exec-1/events';
   const RESPONSE_ID = 'e3f5b0f2-8a3c-4d9a-9a1e-0c2b7f5d1a44';
   let registry: TestEventSourceRegistry;
   let started: { query: string | null; body: Record<string, unknown> }[];
@@ -295,7 +295,7 @@ describe('chatting with the cloud copy', () => {
 
   function acceptStart(): void {
     server.use(
-      http.post(`${BASE}/elitea_core/messages/prompt_lib/42/${UUID}`, async ({ request }) => {
+      http.post(`${BASE}/elitea_core/messages/prompt_lib/00000042-0000-4000-8001-000000000000/${UUID}`, async ({ request }) => {
         started.push({ query: new URL(request.url).searchParams.get('execution_contract'), body: (await request.json()) as Record<string, unknown> });
         return HttpResponse.json({ task_id: 'exec-1', events_url: EVENTS_URL, response_message_id: RESPONSE_ID });
       }),
@@ -351,7 +351,7 @@ describe('chatting with the cloud copy', () => {
   it('shows the server\'s refusal as an error, and the turn never shows as running', async () => {
     serve();
     server.use(
-      http.post(`${BASE}/elitea_core/messages/prompt_lib/42/${UUID}`, () => HttpResponse.json({ message: 'The cloud executor is not available.' }, { status: 422 })),
+      http.post(`${BASE}/elitea_core/messages/prompt_lib/00000042-0000-4000-8001-000000000000/${UUID}`, () => HttpResponse.json({ message: 'The cloud executor is not available.' }, { status: 422 })),
     );
     const user = userEvent.setup();
     mount(createFakeHandoffIpc({ status: cloud }));
@@ -393,7 +393,7 @@ describe('chatting with the cloud copy', () => {
       serve([{ id: 'm1', role: 'user', content: 'Fix the build' }]);
       acceptStart();
       server.use(
-        http.post(`${BASE}/elitea_core/continue_predict/prompt_lib/42/${UUID}`, async ({ request }) => {
+        http.post(`${BASE}/elitea_core/continue_predict/prompt_lib/00000042-0000-4000-8001-000000000000/${UUID}`, async ({ request }) => {
           resumed.push({ query: new URL(request.url).searchParams.get('execution_contract'), body: (await request.json()) as Record<string, unknown> });
           return HttpResponse.json({ events_url: EVENTS_URL, response_message_id: RESPONSE_ID });
         }),
@@ -427,7 +427,7 @@ describe('chatting with the cloud copy', () => {
       await waitFor(() => expect(resumed).toHaveLength(1));
       expect(resumed[0]?.query).toBe('agent.continue.hitl.v1');
       expect(resumed[0]?.body).toEqual({
-        project_id: 42, conversation_uuid: UUID, message_id: RESPONSE_ID, thread_id: 'thread-root', hitl_resume: true,
+        project_id: '00000042-0000-4000-8001-000000000000', conversation_uuid: UUID, message_id: RESPONSE_ID, thread_id: 'thread-root', hitl_resume: true,
         hitl_decisions: [{ interrupt_id: 'int-1', tool_call_id: 'call-1', action: 'approve', value: '' }],
       });
       // The turn is running again: its stream is open, the waiting state is gone.
@@ -443,7 +443,7 @@ describe('chatting with the cloud copy', () => {
     it('shows the server\'s refusal when the answer is not accepted, and keeps the approval answerable', async () => {
       const user = await pausedOn([card('int-1', 'call-1')]);
       server.use(
-        http.post(`${BASE}/elitea_core/continue_predict/prompt_lib/42/${UUID}`, () => HttpResponse.json({ message: 'This pause is no longer open.' }, { status: 422 })),
+        http.post(`${BASE}/elitea_core/continue_predict/prompt_lib/00000042-0000-4000-8001-000000000000/${UUID}`, () => HttpResponse.json({ message: 'This pause is no longer open.' }, { status: 422 })),
       );
       await user.click(await within(await screen.findByTestId('cloud-transcript')).findByRole('button', { name: 'Approve' }));
       expect(await screen.findByText('This pause is no longer open.')).toBeInTheDocument();

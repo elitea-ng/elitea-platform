@@ -47,7 +47,7 @@ describe('resolveSendModelName', () => {
       resolveSendModelName(
         { model_name: 'retired-haiku' },
         'global.openai.gpt-6-luna',
-        [{ name: 'global.openai.gpt-6-luna', project_id: 1, supports_reasoning: true }],
+        [{ name: 'global.openai.gpt-6-luna', project_id: '00000001-0000-4000-8001-000000000000', supports_reasoning: true }],
       ),
     ).toBe('global.openai.gpt-6-luna');
   });
@@ -55,13 +55,13 @@ describe('resolveSendModelName', () => {
 
 describe('resolveSendLlmSettings (UI-PD-2)', () => {
   it('names the project of a default model shared from project 1', () => {
-    expect(resolveSendLlmSettings({ temperature: 0.6 }, { name: 'gpt-shared', projectId: '1' }))
-      .toStrictEqual({ temperature: 0.6, model_project_id: 1 });
+    expect(resolveSendLlmSettings({ temperature: 0.6 }, { name: 'gpt-shared', projectId: '00000001-0000-4000-8001-000000000000' }))
+      .toStrictEqual({ temperature: 0.6, model_project_id: '00000001-0000-4000-8001-000000000000' });
   });
 
   it('keeps a configured model and its project unchanged', () => {
-    const settings = { model_name: 'mine', model_project_id: 77 };
-    expect(resolveSendLlmSettings(settings, { name: 'gpt-shared', projectId: '1' })).toBe(settings);
+    const settings = { model_name: 'mine', model_project_id: '00000077-0000-4000-8001-000000000000' };
+    expect(resolveSendLlmSettings(settings, { name: 'gpt-shared', projectId: '00000001-0000-4000-8001-000000000000' })).toBe(settings);
   });
 
   it('adds nothing when no default model is resolved', () => {
@@ -72,75 +72,75 @@ describe('resolveSendLlmSettings (UI-PD-2)', () => {
   });
 
   it('sends the picker project for a configured model saved with no project id', () => {
-    expect(resolveSendLlmSettings({ model_name: 'gpt-4o' }, null, 1))
-      .toStrictEqual({ model_name: 'gpt-4o', model_project_id: 1 });
+    expect(resolveSendLlmSettings({ model_name: 'gpt-4o' }, null, '00000001-0000-4000-8001-000000000000'))
+      .toStrictEqual({ model_name: 'gpt-4o', model_project_id: '00000001-0000-4000-8001-000000000000' });
   });
 
   it('never overrides a configured model project id', () => {
-    const settings = { model_name: 'gpt-4o', model_project_id: 3 };
-    expect(resolveSendLlmSettings(settings, null, 1)).toBe(settings);
+    const settings = { model_name: 'gpt-4o', model_project_id: '00000003-0000-4000-8001-000000000000' };
+    expect(resolveSendLlmSettings(settings, null, '00000001-0000-4000-8001-000000000000')).toBe(settings);
     const bare = { model_name: 'gpt-4o' };
     expect(resolveSendLlmSettings(bare, null, undefined)).toBe(bare);
-    expect(resolveSendLlmSettings(bare, null, 0)).toBe(bare);
+    expect(resolveSendLlmSettings(bare, null, '00000000-0000-4000-8001-000000000000')).toBe(bare);
   });
 
   it('falls back from a retired model and strips incompatible temperature/reasoning_effort', () => {
     expect(
       resolveSendLlmSettings(
-        { model_name: 'retired-haiku', model_project_id: 9, temperature: 0.6, max_tokens: 2048 },
-        { name: 'global.openai.gpt-6-luna', projectId: '1', supportsReasoning: true },
+        { model_name: 'retired-haiku', model_project_id: '00000009-0000-4000-8001-000000000000', temperature: 0.6, max_tokens: 2048 },
+        { name: 'global.openai.gpt-6-luna', projectId: '00000001-0000-4000-8001-000000000000', supportsReasoning: true },
         undefined,
-        [{ name: 'global.openai.gpt-6-luna', project_id: 1, supports_reasoning: true }],
+        [{ name: 'global.openai.gpt-6-luna', project_id: '00000001-0000-4000-8001-000000000000', supports_reasoning: true }],
       ),
     ).toStrictEqual({
       model_name: 'global.openai.gpt-6-luna',
-      model_project_id: 1,
+      model_project_id: '00000001-0000-4000-8001-000000000000',
       max_tokens: 2048,
     });
 
     expect(
       resolveSendLlmSettings(
-        { model_name: 'retired-reasoning', model_project_id: 1, reasoning_effort: 'medium' },
-        { name: 'gpt-4o', projectId: '7', supportsReasoning: false },
+        { model_name: 'retired-reasoning', model_project_id: '00000001-0000-4000-8001-000000000000', reasoning_effort: 'medium' },
+        { name: 'gpt-4o', projectId: '00000007-0000-4000-8001-000000000000', supportsReasoning: false },
         undefined,
-        [{ name: 'gpt-4o', project_id: 7, supports_reasoning: false }],
+        [{ name: 'gpt-4o', project_id: '00000007-0000-4000-8001-000000000000', supports_reasoning: false }],
       ),
     ).toStrictEqual({
       model_name: 'gpt-4o',
-      model_project_id: 7,
+      model_project_id: '00000007-0000-4000-8001-000000000000',
     });
 
     expect(
       resolveSendLlmSettings(
         { temperature: 0.6 },
-        { name: 'global.openai.gpt-6-luna', projectId: '1', supportsReasoning: true },
+        { name: 'global.openai.gpt-6-luna', projectId: '00000001-0000-4000-8001-000000000000', supportsReasoning: true },
       ),
-    ).toStrictEqual({ model_project_id: 1 });
+    ).toStrictEqual({ model_project_id: '00000001-0000-4000-8001-000000000000' });
 
     // Empty catalog preserves configured settings rather than treating models as retired while loading.
     expect(
-      resolveSendModelName({ model_name: 'gpt-4o', model_project_id: 1 }, 'fallback', []),
+      resolveSendModelName({ model_name: 'gpt-4o', model_project_id: '00000001-0000-4000-8001-000000000000' }, 'fallback', []),
     ).toBe('gpt-4o');
     expect(
-      resolveSendLlmSettings({ model_name: 'gpt-4o', model_project_id: 1, temperature: 0.6 }, { name: 'fallback', projectId: '9' }, undefined, []),
-    ).toStrictEqual({ model_name: 'gpt-4o', model_project_id: 1, temperature: 0.6 });
+      resolveSendLlmSettings({ model_name: 'gpt-4o', model_project_id: '00000001-0000-4000-8001-000000000000', temperature: 0.6 }, { name: 'fallback', projectId: '00000009-0000-4000-8001-000000000000' }, undefined, []),
+    ).toStrictEqual({ model_name: 'gpt-4o', model_project_id: '00000001-0000-4000-8001-000000000000', temperature: 0.6 });
 
     // Cross-project isolation: same model name in a different project must not substitute across projects.
     expect(
       resolveSendModelName(
-        { model_name: 'shared-model', model_project_id: 99 },
+        { model_name: 'shared-model', model_project_id: '00000099-0000-4000-8001-000000000000' },
         'fallback',
-        [{ name: 'shared-model', project_id: 1 }],
+        [{ name: 'shared-model', project_id: '00000001-0000-4000-8001-000000000000' }],
       ),
     ).toBe('shared-model');
     expect(
       resolveSendLlmSettings(
-        { model_name: 'shared-model', model_project_id: 99, temperature: 0.6 },
-        { name: 'fallback', projectId: '1' },
+        { model_name: 'shared-model', model_project_id: '00000099-0000-4000-8001-000000000000', temperature: 0.6 },
+        { name: 'fallback', projectId: '00000001-0000-4000-8001-000000000000' },
         undefined,
-        [{ name: 'shared-model', project_id: 1 }],
+        [{ name: 'shared-model', project_id: '00000001-0000-4000-8001-000000000000' }],
       ),
-    ).toStrictEqual({ model_name: 'shared-model', model_project_id: 99, temperature: 0.6 });
+    ).toStrictEqual({ model_name: 'shared-model', model_project_id: '00000099-0000-4000-8001-000000000000', temperature: 0.6 });
   });
 });
 
@@ -221,7 +221,7 @@ describe('stickyAgentParticipantId', () => {
 
 const commonBody = {
   conversationUuid: 'conv-uuid-1',
-  projectId: '1',
+  projectId: '00000001-0000-4000-8001-000000000000',
   payload: { question: 'hi', question_id: 'q-1' },
   llmSettings: { temperature: 0.7, steps_limit: 25 },
   modelName: 'gpt-4o',
@@ -361,7 +361,7 @@ describe('buildStartBody', () => {
 describe('buildRegenerateBody', () => {
   const commonRegeneration = {
     conversationUuid: '00000000-0000-4000-8000-000000000001',
-    projectId: '1',
+    projectId: '00000001-0000-4000-8001-000000000000',
     responseMessageId: '00000000-0000-4000-8000-000000000002',
     questionId: '00000000-0000-4000-8000-000000000003',
     question: 'try again',
@@ -377,7 +377,7 @@ describe('buildRegenerateBody', () => {
     });
 
     expect(body).toMatchObject({
-      project_id: 1,
+      project_id: '00000001-0000-4000-8001-000000000000',
       participant_id: 0,
       conversation_uuid: commonRegeneration.conversationUuid,
       question_id: commonRegeneration.questionId,

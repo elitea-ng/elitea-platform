@@ -45,7 +45,7 @@ beforeEach(() => {
             id: '7',
             display_name: 'Platform Team',
             external_id: 'grp-1',
-            project_id: 12,
+            project_id: '00000012-0000-4000-8001-000000000000',
             project_name: 'Platform',
             role_name: 'editor',
             members: [],

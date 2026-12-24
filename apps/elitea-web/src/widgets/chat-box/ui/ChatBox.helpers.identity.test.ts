@@ -6,11 +6,11 @@ describe('participant identity wire fields', () => {
   it('normalizes numeric Main identities without coercing names', () => {
     const participant = toParticipant({
       id: 13, entity_name: 'user',
-      entity_meta: { id: 3, project_id: 1, name: 99 },
+      entity_meta: { id: 3, project_id: '00000001-0000-4000-8001-000000000000', name: 99 },
       meta: { user_name: 'E2E Admin' },
     });
 
-    expect(participant?.entityMeta).toEqual({ id: '3', projectId: '1' });
+    expect(participant?.entityMeta).toEqual({ id: '3', projectId: '00000001-0000-4000-8001-000000000000' });
     expect(participant?.meta?.userName).toBe('E2E Admin');
   });
 

@@ -29,8 +29,8 @@ installCodeMirrorTestPolyfills();
 
 function patched(instructions: string | undefined): ApplicationVersionDetail {
   return {
-    id: '2',
-    application_id: '42',
+    id: '00000002-0000-4000-8001-000000000000',
+    application_id: '00000042-0000-4000-8001-000000000000',
     name: 'mod-v2',
     status: 'draft',
     agent_type: 'classic',
@@ -41,15 +41,15 @@ function patched(instructions: string | undefined): ApplicationVersionDetail {
 }
 
 const DETAIL: ApplicationDetail = {
-  id: '42',
+  id: '00000042-0000-4000-8001-000000000000',
   name: 'Builder Agent',
   description: 'Edited by the Builder',
   icon: '',
-  owner_id: '9',
+  owner_id: '00000009-0000-4000-8001-000000000000',
   created_at: '2026-01-01T00:00:00Z',
   versions: [
     { id: '1', name: 'base', status: 'draft', agent_type: 'classic', created_at: '2026-01-01T00:00:00Z' },
-    { id: '2', name: 'mod-v2', status: 'draft', agent_type: 'classic', created_at: '2026-01-02T00:00:00Z' },
+    { id: '00000002-0000-4000-8001-000000000000', name: 'mod-v2', status: 'draft', agent_type: 'classic', created_at: '2026-01-02T00:00:00Z' },
     { id: '3', name: 'mcp-backup-2-20261214', status: 'draft', agent_type: 'classic', created_at: '2026-01-03T00:00:00Z' },
   ],
   version_details: { ...patched('base text'), id: '1', name: 'base' },
@@ -62,7 +62,7 @@ beforeEach(() => {
     getGetApplicationMockHandler(DETAIL),
     http.get('*/configurations/models/:projectId', () =>
       HttpResponse.json({
-        items: [{ name: 'gpt-4o', display_name: 'GPT-4o', project_id: '9', default: true }],
+        items: [{ name: 'gpt-4o', display_name: 'GPT-4o', project_id: '00000009-0000-4000-8001-000000000000', default: true }],
         default_model_name: 'gpt-4o',
       }),
     ),
@@ -96,8 +96,8 @@ describe('EditApplication - instructions-only edit (issue 3752)', () => {
     ['absent', undefined],
   ])('enables Save after an instructions-only edit on %s', async (_label, text) => {
     server.use(getGetApplicationVersionDetailMockHandler(patched(text)));
-    const path = '/agents/all/42/2';
-    renderAgentsRoute(<EditApplication />, path, { projectId: '9' });
+    const path = '/agents/all/00000042-0000-4000-8001-000000000000/00000002-0000-4000-8001-000000000000';
+    renderAgentsRoute(<EditApplication />, path, { projectId: '00000009-0000-4000-8001-000000000000' });
     const user = userEvent.setup({ delay: null });
 
     await waitFor(nameLoaded, { timeout: testTimeout(5_000) });
@@ -109,7 +109,7 @@ describe('EditApplication - instructions-only edit (issue 3752)', () => {
 
   it('enables Save after a refetch hands the version back as a new object, then an instructions-only edit', async () => {
     server.use(getGetApplicationVersionDetailMockHandler(patched('You are helpful.\nRef: MOD-2')));
-    const { queryClient } = renderAgentsRoute(<EditApplication />, '/agents/all/42/2', { projectId: '9' });
+    const { queryClient } = renderAgentsRoute(<EditApplication />, '/agents/all/00000042-0000-4000-8001-000000000000/00000002-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
     const user = userEvent.setup({ delay: null });
     await waitFor(nameLoaded, { timeout: testTimeout(5_000) });
     await waitFor(() => expect(screen.getByTestId('agent-save-button')).toBeDisabled());
@@ -136,7 +136,7 @@ describe('EditApplication - instructions-only edit (issue 3752)', () => {
         return EDITOR_GRANT_NAMES.map((name) => ({ name, enabled: true }));
       }),
     );
-    renderAgentsRoute(<EditApplication />, '/agents/all/42/2', { projectId: '9' });
+    renderAgentsRoute(<EditApplication />, '/agents/all/00000042-0000-4000-8001-000000000000/00000002-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
     const user = userEvent.setup({ delay: null });
     await waitFor(nameLoaded, { timeout: testTimeout(5_000) });
 

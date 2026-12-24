@@ -24,7 +24,7 @@ import {
 import { renderAdminRoute } from './__tests__/testRouter';
 import { enabledWriteControls, findViewOnlyNotice, serveConsoleLevel } from './__tests__/viewOnly';
 
-const LIST = '*/projects/7/credential_grants';
+const LIST = '*/projects/00000007-0000-4000-8001-000000000000/credential_grants';
 const REFERENCE = {
   id: REFERENCE_ID,
   provider_type: 'jira',
@@ -88,7 +88,7 @@ describe('AdminCredentialGrants', () => {
     ['active', 'revoke', 'Revoke', 'This is final.'],
   ])('changes a %s grant with %s after a confirmation', async (state, action, name, text) => {
     serveList(LIST, [{ ...GRANT, state }]);
-    const writes = recordWrites('*/projects/7/credential_grants/*');
+    const writes = recordWrites('*/projects/00000007-0000-4000-8001-000000000000/credential_grants/*');
     await openProject();
     await screen.findByTestId(`credential-grants-row-${GRANT_ID}`);
     await userEvent.click(button(action));
@@ -97,12 +97,12 @@ describe('AdminCredentialGrants', () => {
     expect(writes).toEqual([]);
     await userEvent.click(within(dialog).getByRole('button', { name }));
     await waitFor(() => expect(writes).toHaveLength(1));
-    expect(writes[0]?.path.endsWith(`/projects/7/credential_grants/${GRANT_ID}:${action}`)).toBe(true);
+    expect(writes[0]?.path.endsWith(`/projects/00000007-0000-4000-8001-000000000000/credential_grants/${GRANT_ID}:${action}`)).toBe(true);
   });
 
   it('keeps the confirmation open with the reason when the server refuses', async () => {
     serveList(LIST, [GRANT]);
-    recordWrites('*/projects/7/credential_grants/*', { error: 'permission denied' }, 403);
+    recordWrites('*/projects/00000007-0000-4000-8001-000000000000/credential_grants/*', { error: 'permission denied' }, 403);
     await openProject();
     await screen.findByTestId(`credential-grants-row-${GRANT_ID}`);
     await userEvent.click(button('approve'));
@@ -157,7 +157,7 @@ describe('AdminCredentialGrants', () => {
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(writes[0]?.body).toEqual({
       agent_binding_id: BINDING_ID,
-      toolkit_id: 55,
+      toolkit_id: '00000055-0000-4000-8001-000000000000',
       credential_reference_id: REFERENCE_ID,
       target_binding_id: TARGET_ID,
       capabilities: ['use'],

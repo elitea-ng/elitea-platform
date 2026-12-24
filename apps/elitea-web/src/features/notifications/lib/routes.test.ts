@@ -82,8 +82,8 @@ describe('resolveNotificationHref', () => {
   });
 
   it('agent_unpublished: prefers meta.projectId over the notification project id (notification.helpers.js:44)', () => {
-    const meta: FullNotificationMeta = { sourceApplicationId: 'a1', sourceVersionId: 'v1', projectId: '99' };
-    expect(resolveNotificationHref('agent_unpublished', meta, '7')).toBe(`${base()}/99/agents/all/a1/v1?viewMode=owner`);
+    const meta: FullNotificationMeta = { sourceApplicationId: 'a1', sourceVersionId: 'v1', projectId: '00000099-0000-4000-8001-000000000000' };
+    expect(resolveNotificationHref('agent_unpublished', meta, '7')).toBe(`${base()}/00000099-0000-4000-8001-000000000000/agents/all/a1/v1?viewMode=owner`);
   });
 
   it('agent_unpublished: null when appId or versionId is an empty string (truthy-check parity, notification.helpers.js:45)', () => {
@@ -114,7 +114,7 @@ describe('resolveNotificationHref', () => {
       // normalized away, since this port's `absoluteBase()` uses the exact
       // same naive concatenation the baseline does.
       vite_base_uri: '/app/',
-      vite_public_project_id: '1',
+      vite_public_project_id: '00000001-0000-4000-8001-000000000000',
     };
     resetConfigForTests();
     expect(resolveNotificationHref('personal_access_token_expiring', undefined, '7')).toBe(`${base()}/app//settings/tokens`);

@@ -51,11 +51,11 @@ function row(id: string, name: string, overrides: Partial<MarketplaceListingSumm
 }
 
 const ROWS = [
-  row('1', 'Research Agent', { hires: 9, featured: true }),
+  row('00000001-0000-4000-8001-000000000000', 'Research Agent', { hires: 9, featured: true }),
   row('2', 'Support Bot', {
     category: 'Support',
     required_types: ['github'],
-    hired: [{ application_id: '70', mode: 'install', version_id: 'v2', version_name: 'v1' }],
+    hired: [{ application_id: '00000070-0000-4000-8001-000000000000', mode: 'install', version_id: 'v2', version_name: 'v1' }],
   }),
   row('3', 'Release Notes Writer', { hires: 3 }),
 ];
@@ -157,7 +157,7 @@ describe('Marketplace', () => {
 
     const all = await screen.findByTestId('marketplace-section-all');
     const link = within(all).getByRole('link', { name: /Research Agent/ });
-    expect(link).toHaveAttribute('href', '/marketplace/agents/1');
+    expect(link).toHaveAttribute('href', '/marketplace/agents/00000001-0000-4000-8001-000000000000');
     expect(within(all).getAllByTestId('marketplace-card')).toHaveLength(3);
     for (const card of screen.getAllByTestId('marketplace-card')) {
       const links = within(card).getAllByRole('link');
@@ -233,7 +233,7 @@ describe('Marketplace', () => {
           facets: FACETS,
         }),
       ),
-      http.get('/api/v2/configurations/models/:projectId', () => HttpResponse.json({ items: [{ name: 'gpt-main', project_id: 1, default: true }] })),
+      http.get('/api/v2/configurations/models/:projectId', () => HttpResponse.json({ items: [{ name: 'gpt-main', project_id: '00000001-0000-4000-8001-000000000000', default: true }] })),
       http.post('/api/v2/elitea_core/conversations/prompt_lib/:projectId', async ({ request }) => {
         calls.push({ url: 'create', body: await request.json() });
         return HttpResponse.json({ id: 55 }, { status: 201 });

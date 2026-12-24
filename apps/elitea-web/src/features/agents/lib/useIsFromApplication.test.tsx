@@ -10,7 +10,7 @@ describe('isAgentOrPipelinePath (pure)', () => {
     ['/agents/latest', true],
     ['/agents/edit/123', true],
     ['/pipelines', true],
-    ['/pipelines/latest/456/base', true],
+    ['/pipelines/latest/00000456-0000-4000-8001-000000000000/base', true],
     ['/user-public/agents/1', true],
     ['/user-public/pipelines/1/base', true],
     ['/toolkits', false],

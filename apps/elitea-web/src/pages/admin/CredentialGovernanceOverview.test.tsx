@@ -75,8 +75,8 @@ function serve(stateBody: Record<string, unknown>, pf: Record<string, unknown> =
       HttpResponse.json({
         would_deny: [
           {
-            project_id: 7,
-            application_version_id: 4,
+            project_id: '00000007-0000-4000-8001-000000000000',
+            application_version_id: '00000004-0000-4000-8001-000000000000',
             reasons: ['binding_not_active'],
             first_seen: '2026-12-20T00:00:00Z',
             last_seen: '2026-12-21T00:00:00Z',

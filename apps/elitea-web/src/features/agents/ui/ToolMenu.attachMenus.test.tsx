@@ -69,8 +69,8 @@ function serve(options: { readonly refuse?: boolean } = {}): Calls {
       return { rows, total: rows.length, page: 0, page_size: 20, total_pages: 1 };
     }),
     getPreviewDelegationGrantMockHandler({
-      callee_application_id: 7,
-      callee_version_id: 700,
+      callee_application_id: '00000007-0000-4000-8001-000000000000',
+      callee_version_id: '00000700-0000-4000-8001-000000000000',
       callee_name: 'Other Bot',
       digest: 'abc',
       items: [],
@@ -87,7 +87,7 @@ function serve(options: { readonly refuse?: boolean } = {}): Calls {
         })
       : getUpdateApplicationRelationMockHandler(() => {
           calls.relations += 1;
-          return { application_id: '42', version_id: '4200', has_relation: true };
+          return { application_id: '00000042-0000-4000-8001-000000000000', version_id: '00004200-0000-4000-8001-000000000000', has_relation: true };
         }),
   );
   return calls;
@@ -103,7 +103,7 @@ function renderMenu(onToolsChanged: () => void) {
           defaultMode={DEFAULT_COLOR_SCHEME}
         >
           <ToolMenu
-            applicationId={42}
+            applicationId={'00000042-0000-4000-8001-000000000000'}
             onToolsChanged={onToolsChanged}
           />
         </ThemeProvider>

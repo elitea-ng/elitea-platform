@@ -134,7 +134,7 @@ describe('ChatHitlActions message hardening', () => {
           action_label: 'Execute untrusted skill script',
           skill_script_confirmation: {
             skill_name: '<img src=x onerror=alert(1)>untrusted-skill',
-            publisher_project_id: 42,
+            publisher_project_id: '00000042-0000-4000-8001-000000000000',
             script_path: 'scripts/<script>alert(1)</script>.py',
             script_sha256: sha,
             input_artifacts: ['in/data.csv', 'in/<svg onload=alert(2)>.json'],

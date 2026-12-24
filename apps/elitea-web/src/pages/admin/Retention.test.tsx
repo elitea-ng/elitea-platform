@@ -45,7 +45,7 @@ const POLICIES: RetentionPolicy[] = [
   policy({ data_class: 'conversation', allow_project_override: true, overrides_supported: true }),
   policy({ data_class: 'gateway_request_log', min_age_days: 1, max_age_days: 92 }),
   policy({ data_class: 'admin_audit', min_age_days: 7, max_age_days: 365, floor_days: 7 }),
-  policy({ data_class: 'conversation', project_id: 4, max_age_days: 30, overrides_supported: true }),
+  policy({ data_class: 'conversation', project_id: '00000004-0000-4000-8001-000000000000', max_age_days: 30, overrides_supported: true }),
 ];
 
 const HOLD: LegalHold = {
@@ -106,7 +106,7 @@ describe('AdminRetention - policies', () => {
     ).toBeInTheDocument();
     expect(screen.getByLabelText('Maximum (days): LLM gateway request log')).toHaveValue('92');
     const overrides = screen.getByRole('table', { name: 'Project overrides' });
-    expect(within(overrides).getByText('4')).toBeInTheDocument();
+    expect(within(overrides).getByText('00000004-0000-4000-8001-000000000000')).toBeInTheDocument();
     expect(within(overrides).getByText('30')).toBeInTheDocument();
   });
 

@@ -27,7 +27,7 @@ afterEach(() => {
 
 describe('fetchBucketPermissions', () => {
   it('reads the rows out of the transport envelope', async () => {
-    server.use(http.get(`${BASE}/artifacts/bucket_permissions/7`, () =>
+    server.use(http.get(`${BASE}/artifacts/bucket_permissions/00000007-0000-4000-8001-000000000000`, () =>
       HttpResponse.json({
         total: 1,
         rows: [{ user_id: 11, name: 'A', email: 'a@b.c', bucket_permissions: { reports: [] } }],
@@ -40,7 +40,7 @@ describe('fetchBucketPermissions', () => {
   });
 
   it('normalises a row with no map at all to an empty map', async () => {
-    server.use(http.get(`${BASE}/artifacts/bucket_permissions/7`, () =>
+    server.use(http.get(`${BASE}/artifacts/bucket_permissions/00000007-0000-4000-8001-000000000000`, () =>
       HttpResponse.json({ total: 1, rows: [{ user_id: 11 }] })));
     const rows = await fetchBucketPermissions('7');
     expect(rows[0]?.bucket_permissions).toEqual({});
@@ -53,7 +53,7 @@ describe('fetchBucketPermissions', () => {
 
 describe('saveBucketPermissions', () => {
   it('throws when the server refuses the write', async () => {
-    server.use(http.put(`${BASE}/artifacts/bucket_permissions/7`, () =>
+    server.use(http.put(`${BASE}/artifacts/bucket_permissions/00000007-0000-4000-8001-000000000000`, () =>
       HttpResponse.json({ error: { code: 'Forbidden', message: 'no' } }, { status: 403 })));
     // `eliteaFetch` rejects on a non-2xx answer; the message names the status,
     // which is what the caller logs.
@@ -61,7 +61,7 @@ describe('saveBucketPermissions', () => {
   });
 
   it('resolves on a stored write', async () => {
-    server.use(http.put(`${BASE}/artifacts/bucket_permissions/7`, () =>
+    server.use(http.put(`${BASE}/artifacts/bucket_permissions/00000007-0000-4000-8001-000000000000`, () =>
       HttpResponse.json({ user_id: 11, bucket_permissions: {} })));
     await expect(saveBucketPermissions('7', 11, {})).resolves.toBeUndefined();
   });
@@ -69,13 +69,13 @@ describe('saveBucketPermissions', () => {
 
 describe('removeBucketPermission', () => {
   it('throws when the exception was not there', async () => {
-    server.use(http.delete(`${BASE}/artifacts/bucket_permissions/7`, () =>
+    server.use(http.delete(`${BASE}/artifacts/bucket_permissions/00000007-0000-4000-8001-000000000000`, () =>
       HttpResponse.json({ error: { code: 'NotFound', message: 'no' } }, { status: 404 })));
     await expect(removeBucketPermission('7', 11, 'reports')).rejects.toThrow(/404/);
   });
 
   it('resolves on a 204', async () => {
-    server.use(http.delete(`${BASE}/artifacts/bucket_permissions/7`, () =>
+    server.use(http.delete(`${BASE}/artifacts/bucket_permissions/00000007-0000-4000-8001-000000000000`, () =>
       new HttpResponse(null, { status: 204 })));
     await expect(removeBucketPermission('7', 11, 'reports')).resolves.toBeUndefined();
   });

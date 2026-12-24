@@ -3,20 +3,21 @@ import { describe, expect, it } from 'vitest';
 import { isPersonalProjectName, isPublicProject, isSuspendedProject, sortProjectsByName } from './selectors';
 import type { Project } from './types';
 
+const gid = (n: number): string => `0000000${n}-0000-4000-8001-000000000000`;
+
 const project = (id: number, name: string, suspended = false): Project => ({
-  id,
+  id: gid(id),
   name,
   suspended,
 });
 
 describe('isPublicProject', () => {
-  it('is true when the ids match as strings', () => {
-    expect(isPublicProject(0, 0)).toBe(true);
-    expect(isPublicProject('0', 0)).toBe(true);
+  it('is true when the ids match', () => {
+    expect(isPublicProject(gid(1), gid(1))).toBe(true);
   });
 
   it('is false when the ids differ', () => {
-    expect(isPublicProject(5, 0)).toBe(false);
+    expect(isPublicProject(gid(5), gid(1))).toBe(false);
   });
 });
 
@@ -41,7 +42,7 @@ describe('isSuspendedProject', () => {
   it('reads only `suspended`, so an extra wire field cannot flip it', () => {
     // The server sends `suspended: false` and no `status`. A stale reader
     // that still branched on a `status` key would answer true here.
-    const wireProject = { id: 1, name: 'p', suspended: false, status: 'suspended' } as Project;
+    const wireProject = { id: gid(1), name: 'p', suspended: false, status: 'suspended' } as Project;
     expect(isSuspendedProject(wireProject)).toBe(false);
   });
 });
@@ -49,7 +50,7 @@ describe('isSuspendedProject', () => {
 describe('sortProjectsByName', () => {
   it('sorts case-insensitively', () => {
     const projects = [project(1, 'zeta'), project(2, 'Alpha')];
-    expect(sortProjectsByName(projects).map((p) => p.id)).toEqual([2, 1]);
+    expect(sortProjectsByName(projects).map((p) => p.id)).toEqual([gid(2), gid(1)]);
   });
 
   it('does not mutate the input', () => {

@@ -25,14 +25,14 @@ const LIST = getListSecuritySignalsResponseMock();
 const [FIRST] = LIST.signals as [SecuritySignalSummary];
 const BASE = getGetSecuritySignalResponseMock();
 /** A detail that carries an evidence reference: its drawer would consult the console in the console. */
-const DETAIL = { ...BASE, project_id: 7, signal: { ...BASE.signal, evidence: { ref: 'cGF5bG9hZA.c2lnbmF0dXJl' } } };
+const DETAIL = { ...BASE, project_id: '00000007-0000-4000-8001-000000000000', signal: { ...BASE.signal, evidence: { ref: 'cGF5bG9hZA.c2lnbmF0dXJl' } } };
 
 let paths: string[];
 let queries: URLSearchParams[];
 
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: 'https://elitea.example' });
-  useSelectedProjectStore.setState({ project: { id: '7', name: 'Project A' } });
+  useSelectedProjectStore.setState({ project: { id: '00000007-0000-4000-8001-000000000000', name: 'Project A' } });
   paths = [];
   queries = [];
   server.events.on('request:start', ({ request }) => {
@@ -57,7 +57,7 @@ describe('Settings › Security', () => {
     renderAdminRoute(<ProjectSecurityContent />);
     fireEvent.click(await screen.findByTestId(`security-signal-open-${FIRST.signal_id}`));
     await screen.findByTestId('security-signal-evidence');
-    await waitFor(() => expect(paths.some((path) => path.endsWith(`/security_signals/prompt_lib/7/${FIRST.signal_id}`))).toBe(true));
+    await waitFor(() => expect(paths.some((path) => path.endsWith(`/security_signals/prompt_lib/00000007-0000-4000-8001-000000000000/${FIRST.signal_id}`))).toBe(true));
 
     expect(paths.filter((path) => path.includes('/admin/'))).toEqual([]);
     const projectPaths = paths.filter((path) => /\/prompt_lib\/\d+/.test(path));

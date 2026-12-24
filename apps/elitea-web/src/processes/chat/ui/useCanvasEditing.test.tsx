@@ -23,7 +23,7 @@ import { useSelectedProjectStore } from '@/widgets/app-shell';
 import { toSelectedCodeBlockInfo, useCanvasEditing } from './useCanvasEditing';
 
 const BASE = '/api/v2';
-const PROJECT = '7';
+const PROJECT = '00000007-0000-4000-8001-000000000000';
 
 function wrapper({ children }: { children: ReactNode }): ReactElement {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });

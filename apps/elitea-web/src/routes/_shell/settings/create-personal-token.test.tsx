@@ -11,7 +11,7 @@
  *     a string id; the conversion happens in `bindableProjectId`).
  *  2. With no usable selection the request must be the one that shipped
  *     before the binding existed: NO `project_id` key at all, not
- *     `project_id: null` and not `project_id: 0`. Asserted on the request
+ *     `project_id: null` and not `project_id: null`. Asserted on the request
  *     body's KEYS, because `toMatchObject` cannot tell an absent key from an
  *     explicit `null` one.
  *  3. The user still sees which project pays, because the binding is
@@ -46,7 +46,7 @@ import { server } from '../../../test/setup';
 import { CreatePersonalTokenPage } from '@/routes/-pages/CreatePersonalToken';
 
 const BASE = '/api/v2';
-const PUBLIC_PROJECT_ID = '1';
+const PUBLIC_PROJECT_ID = '00000001-0000-4000-8001-000000000000';
 const TOKEN_PATH = `${BASE}/auth/token/`;
 
 const globals = globalThis as unknown as Record<string, unknown>;
@@ -144,7 +144,7 @@ describe('project binding — the selected project', () => {
     await submit(userEvent.setup());
 
     await waitFor(() => expect(bodies).toHaveLength(1));
-    expect(bodies[0]).toMatchObject({ name: 'my-token', project_id: 42 });
+    expect(bodies[0]).toMatchObject({ name: 'my-token', project_id: '00000042-0000-4000-8001-000000000000' });
     expect(typeof bodies[0]!['project_id']).toBe('number');
   });
 
@@ -295,7 +295,7 @@ describe('project binding — the §4 error contract', () => {
   it('names the project a bound sign-in is limited to', async () => {
     selectProject('42', 'Marketing');
     mockCreateFailure(403, {
-      error: { message: 'refused', type: 'permission_error', code: 'token_mint_wider_than_caller', project_id: 5 },
+      error: { message: 'refused', type: 'permission_error', code: 'token_mint_wider_than_caller', project_id: '00000005-0000-4000-8001-000000000000' },
     });
     mount();
 

@@ -23,7 +23,7 @@ import { AnalyticsCosts } from './AnalyticsCosts';
 
 const BASE = '/api/v2';
 const RANGE = { dateFrom: '2026-07-20T00:00:00.000Z', dateTo: '2026-07-27T00:00:00.000Z' };
-const COSTS_URL = `${BASE}/elitea_core/analytics_costs/prompt_lib/7`;
+const COSTS_URL = `${BASE}/elitea_core/analytics_costs/prompt_lib/00000007-0000-4000-8001-000000000000`;
 
 const PRICED: AnalyticsUsageEstimate = {
   token_dimension_available: true,
@@ -89,7 +89,7 @@ const PRICED: AnalyticsUsageEstimate = {
   unattributed_agent_calls: 1,
   by_agent: [
     {
-      application_id: '4001',
+      application_id: '00004001-0000-4000-8001-000000000000',
       name: 'Research Agent',
       calls: 2,
       prompt_tokens: 1500,
@@ -107,7 +107,7 @@ const PRICED: AnalyticsUsageEstimate = {
   unattributed_tool_calls: 0,
   by_tool: [
     {
-      toolkit_id: '9',
+      toolkit_id: '00000009-0000-4000-8001-000000000000',
       toolkit_name: 'Jira',
       tool_name: 'list_issues',
       attributed_runs: 1,
@@ -148,7 +148,7 @@ function serveEstimate(estimate: AnalyticsUsageEstimate | undefined): void {
 function renderTab(): RenderResult {
   return renderScreen(
     <AnalyticsCosts
-      projectId="7"
+      projectId={'00000007-0000-4000-8001-000000000000'}
       dateFrom={RANGE.dateFrom}
       dateTo={RANGE.dateTo}
     />,

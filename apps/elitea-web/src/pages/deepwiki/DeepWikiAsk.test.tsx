@@ -63,7 +63,7 @@ function serveWiki(conversations: readonly { id: number; name: string; key: stri
       }),
     ),
     http.get(`${BASE}/configurations/models/:projectId`, () =>
-      HttpResponse.json({ total: 1, items: [{ name: 'claude-sonnet', project_id: '7', display_name: 'Sonnet' }] }),
+      HttpResponse.json({ total: 1, items: [{ name: 'claude-sonnet', project_id: '00000007-0000-4000-8001-000000000000', display_name: 'Sonnet' }] }),
     ),
     http.post(`${BASE}/deepwiki/tools/:projectId/:toolkit/:tool/invoke`, async ({ request }) => {
       sent.push(((await request.json()) as { parameters: Record<string, unknown> }).parameters);
@@ -108,8 +108,8 @@ afterEach(() => {
 function show(overrides: Partial<DeepWikiAskProps> = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   const props: DeepWikiAskProps = {
-    projectId: '7',
-    toolkitId: '42',
+    projectId: '00000007-0000-4000-8001-000000000000',
+    toolkitId: '00000042-0000-4000-8001-000000000000',
     conversationId: undefined,
     onConversationChange: vi.fn(),
     onDock: vi.fn(),
@@ -204,7 +204,7 @@ describe('DeepWikiAsk', () => {
       { id: 92, name: 'Storage questions', key: 'key-92' },
     ]);
     wideScreen();
-    const props = show({ conversationId: '92' });
+    const props = show({ conversationId: '00000092-0000-4000-8001-000000000000' });
     expect(await screen.findByText('Answer in 92')).toBeVisible();
     const list = screen.getByTestId('wiki-chat-session-list');
     await waitFor(() => {
@@ -220,7 +220,7 @@ describe('DeepWikiAsk', () => {
       http.get(`${BASE}/elitea_core/conversation/prompt_lib/:projectId/:conversationId`, ({ params, request }) => {
         const id = String(params['conversationId']);
         if (new URL(request.url).searchParams.get('messages_limit') === '0') {
-          return id === '300'
+          return id === '00000300-0000-4000-8001-000000000000'
             ? HttpResponse.json({
                 id: 300,
                 name: 'From last year',
@@ -238,7 +238,7 @@ describe('DeepWikiAsk', () => {
       }),
     );
     wideScreen();
-    const props = show({ conversationId: '300' });
+    const props = show({ conversationId: '00000300-0000-4000-8001-000000000000' });
     expect(await screen.findByText('Answer in 300')).toBeVisible();
     await waitFor(() => {
       expect(screen.getByText('From last year').closest('[data-conversation-id]')).toHaveAttribute('aria-current', 'page');
@@ -251,7 +251,7 @@ describe('DeepWikiAsk', () => {
     const props = show();
     // A browser that has never been here adopts the latest conversation.
     await waitFor(() => {
-      expect(props.onConversationChange).toHaveBeenCalledWith('91', { replace: true });
+      expect(props.onConversationChange).toHaveBeenCalledWith('00000091-0000-4000-8001-000000000000', { replace: true });
     });
   });
 
@@ -261,10 +261,10 @@ describe('DeepWikiAsk', () => {
       { id: 92, name: 'Storage questions', key: 'key-92' },
     ]);
     wideScreen();
-    const props = show({ conversationId: '91' });
+    const props = show({ conversationId: '00000091-0000-4000-8001-000000000000' });
     const user = userEvent.setup();
     await user.click(await screen.findByText('Storage questions'));
-    expect(props.onConversationChange).toHaveBeenCalledWith('92', { replace: false });
+    expect(props.onConversationChange).toHaveBeenCalledWith('00000092-0000-4000-8001-000000000000', { replace: false });
     await user.click(screen.getByTestId('wiki-chat-session-new'));
     expect(props.onConversationChange).toHaveBeenCalledWith(undefined, { replace: false });
   });

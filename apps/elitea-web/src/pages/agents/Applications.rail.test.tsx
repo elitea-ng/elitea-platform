@@ -60,8 +60,8 @@ afterEach(() => {
 
 describe('Applications Filters tab', () => {
   it('offers the Filters tab with the project tag chips', async () => {
-    setConfig('1');
-    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/latest', { projectId: '1' });
+    setConfig('00000001-0000-4000-8001-000000000000');
+    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/latest', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     expect(await screen.findByTestId('side-panel-tab-filters')).toContainElement(await screen.findByTestId('entity-list-filters'));
     expect(await screen.findByTestId('tags-panel-chip-alpha')).toBeInTheDocument();
@@ -69,9 +69,9 @@ describe('Applications Filters tab', () => {
   });
 
   it('writes the clicked tag into the `tags[]` search param and sorts it to the front', async () => {
-    setConfig('1');
+    setConfig('00000001-0000-4000-8001-000000000000');
     const user = userEvent.setup();
-    const { router } = renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/latest', { projectId: '1' });
+    const { router } = renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/latest', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     await user.click(await screen.findByTestId('tags-panel-chip-beta'));
 
@@ -82,9 +82,9 @@ describe('Applications Filters tab', () => {
   });
 
   it('clears the whole selection from the URL through the clear-all control', async () => {
-    setConfig('1');
+    setConfig('00000001-0000-4000-8001-000000000000');
     const user = userEvent.setup();
-    const { router } = renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/latest', { projectId: '1' });
+    const { router } = renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/latest', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     await user.click(await screen.findByTestId('tags-panel-chip-alpha'));
     await waitFor(() => expect(router.state.location.search).toMatchObject({ 'tags[]': ['alpha'] }));
@@ -95,8 +95,8 @@ describe('Applications Filters tab', () => {
   });
 
   it('shows Trending Authors on the public feed tabs', async () => {
-    setConfig('1');
-    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/latest', { projectId: '1', user: { id: '5', personal_project_id: '1' } });
+    setConfig('00000001-0000-4000-8001-000000000000');
+    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/latest', { projectId: '00000001-0000-4000-8001-000000000000', user: { id: '5', personal_project_id: '00000001-0000-4000-8001-000000000000' } });
 
     expect(await screen.findByText('Trending Authors')).toBeInTheDocument();
     expect(await screen.findByText('Grace Hopper')).toBeInTheDocument();
@@ -104,8 +104,8 @@ describe('Applications Filters tab', () => {
   });
 
   it('shows the author card with the /agents statistic on a private tab of the personal project', async () => {
-    setConfig('1');
-    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/all', { projectId: '9', user: { id: '5', personal_project_id: '9' } });
+    setConfig('00000001-0000-4000-8001-000000000000');
+    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/all', { projectId: '00000009-0000-4000-8001-000000000000', user: { id: '5', personal_project_id: '00000009-0000-4000-8001-000000000000' } });
 
     expect(await screen.findByTestId('entity-rail-author')).toBeInTheDocument();
     expect(screen.getByTestId('entity-rail-author-total')).toHaveTextContent('Agents:7');
@@ -114,8 +114,8 @@ describe('Applications Filters tab', () => {
   });
 
   it('falls back to Trending Authors when the selected project is NOT the viewer personal project', async () => {
-    setConfig('1');
-    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/all', { projectId: '9', user: { id: '5', personal_project_id: '3' } });
+    setConfig('00000001-0000-4000-8001-000000000000');
+    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/all', { projectId: '00000009-0000-4000-8001-000000000000', user: { id: '5', personal_project_id: '00000003-0000-4000-8001-000000000000' } });
 
     expect(await screen.findByText('Trending Authors')).toBeInTheDocument();
     expect(screen.queryByTestId('entity-rail-author')).toBeNull();
@@ -126,8 +126,8 @@ describe('Applications Filters tab', () => {
    * the side panel they are beside the page, so the page keeps its width.
    */
   it('renders nothing over the page: the filters live in the side panel only', async () => {
-    setConfig('1');
-    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/latest', { projectId: '1', user: { id: '5', personal_project_id: '1' } });
+    setConfig('00000001-0000-4000-8001-000000000000');
+    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/latest', { projectId: '00000001-0000-4000-8001-000000000000', user: { id: '5', personal_project_id: '00000001-0000-4000-8001-000000000000' } });
 
     const filters = await screen.findByTestId('entity-list-filters');
     expect(screen.getByTestId('side-panel-harness')).toContainElement(filters);
@@ -135,8 +135,8 @@ describe('Applications Filters tab', () => {
   });
 
   it('draws no filters at all without a shell side panel', async () => {
-    setConfig('1');
-    renderAgentsRoute(<Applications />, '/agents/latest', { projectId: '1' });
+    setConfig('00000001-0000-4000-8001-000000000000');
+    renderAgentsRoute(<Applications />, '/agents/latest', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     expect(await screen.findByTestId('page-toolbar')).toBeInTheDocument();
     expect(screen.queryByTestId('entity-list-filters')).toBeNull();

@@ -13,7 +13,7 @@ import { useEditFolder } from './useEditFolder';
 import type { FolderListItem } from './conversationListState.types';
 
 const BASE = '/api/v2';
-const PROJECT_ID = '7';
+const PROJECT_ID = '00000007-0000-4000-8001-000000000000';
 
 function mkFolder(overrides: Partial<FolderListItem> & { readonly id: string }): FolderListItem {
   return { name: overrides.id, conversations: [], ...overrides };
@@ -49,7 +49,7 @@ afterEach(() => {
 
 describe('useEditFolder', () => {
   it('onEditFolder happy path: PUTs the rename and updates the folder (and activeFolder) locally', async () => {
-    server.use(http.put(`${BASE}/elitea_core/folder/prompt_lib/7/f1`, () => HttpResponse.json({ id: 'f1', name: 'Renamed' })));
+    server.use(http.put(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000/f1`, () => HttpResponse.json({ id: 'f1', name: 'Renamed' })));
 
     const setActiveFolder = vi.fn();
     const setFolders = vi.fn();
@@ -58,7 +58,7 @@ describe('useEditFolder', () => {
 
     const { wrapper } = createWrapper(['models.chat.folders.update']);
     const { result } = renderHook(
-      () => useEditFolder({ projectId: '7', activeFolder: active, setActiveFolder, setFolders, toastError: vi.fn() }),
+      () => useEditFolder({ projectId: '00000007-0000-4000-8001-000000000000', activeFolder: active, setActiveFolder, setFolders, toastError: vi.fn() }),
       { wrapper },
     );
 
@@ -70,7 +70,7 @@ describe('useEditFolder', () => {
   });
 
   it('onEditFolder error path: toasts and does not touch local state', async () => {
-    server.use(http.put(`${BASE}/elitea_core/folder/prompt_lib/7/f1`, () => HttpResponse.json({ message: 'boom' }, { status: 500 })));
+    server.use(http.put(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000/f1`, () => HttpResponse.json({ message: 'boom' }, { status: 500 })));
 
     const setActiveFolder = vi.fn();
     const setFolders = vi.fn();
@@ -78,7 +78,7 @@ describe('useEditFolder', () => {
 
     const { wrapper } = createWrapper(['models.chat.folders.update']);
     const { result } = renderHook(
-      () => useEditFolder({ projectId: '7', activeFolder: undefined, setActiveFolder, setFolders, toastError }),
+      () => useEditFolder({ projectId: '00000007-0000-4000-8001-000000000000', activeFolder: undefined, setActiveFolder, setFolders, toastError }),
       { wrapper },
     );
 
@@ -92,11 +92,11 @@ describe('useEditFolder', () => {
     let putHit = false;
     let patchHit = false;
     server.use(
-      http.put(`${BASE}/elitea_core/folder/prompt_lib/7/f1`, () => {
+      http.put(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000/f1`, () => {
         putHit = true;
         return HttpResponse.json({});
       }),
-      http.patch(`${BASE}/elitea_core/folder/prompt_lib/7/f1`, () => {
+      http.patch(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000/f1`, () => {
         patchHit = true;
         return HttpResponse.json({});
       }),
@@ -108,7 +108,7 @@ describe('useEditFolder', () => {
 
     const { wrapper } = createWrapper([]);
     const { result } = renderHook(
-      () => useEditFolder({ projectId: '7', activeFolder: undefined, setActiveFolder, setFolders, toastError }),
+      () => useEditFolder({ projectId: '00000007-0000-4000-8001-000000000000', activeFolder: undefined, setActiveFolder, setFolders, toastError }),
       { wrapper },
     );
 
@@ -134,7 +134,7 @@ describe('useEditFolder', () => {
 
     const { wrapper } = createWrapper([]);
     const { result } = renderHook(
-      () => useEditFolder({ projectId: '7', activeFolder: undefined, setActiveFolder, setFolders, toastError }),
+      () => useEditFolder({ projectId: '00000007-0000-4000-8001-000000000000', activeFolder: undefined, setActiveFolder, setFolders, toastError }),
       { wrapper },
     );
 
@@ -164,12 +164,12 @@ describe('useEditFolder', () => {
   });
 
   it('onPinFolder happy path: PATCHes is_pinned and updates isPinned locally', async () => {
-    server.use(http.patch(`${BASE}/elitea_core/folder/prompt_lib/7/f1`, () => HttpResponse.json({ id: 'f1' })));
+    server.use(http.patch(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000/f1`, () => HttpResponse.json({ id: 'f1' })));
     const setFolders = vi.fn();
 
     const { wrapper } = createWrapper(['models.chat.folders.update']);
     const { result } = renderHook(
-      () => useEditFolder({ projectId: '7', activeFolder: undefined, setActiveFolder: vi.fn(), setFolders, toastError: vi.fn() }),
+      () => useEditFolder({ projectId: '00000007-0000-4000-8001-000000000000', activeFolder: undefined, setActiveFolder: vi.fn(), setFolders, toastError: vi.fn() }),
       { wrapper },
     );
 
@@ -180,12 +180,12 @@ describe('useEditFolder', () => {
   });
 
   it('onPinFolder moves the pinned folder ahead of the unpinned ones (issue 2031)', async () => {
-    server.use(http.patch(`${BASE}/elitea_core/folder/prompt_lib/7/f2`, () => HttpResponse.json({ id: 'f2' })));
+    server.use(http.patch(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000/f2`, () => HttpResponse.json({ id: 'f2' })));
     const setFolders = vi.fn();
 
     const { wrapper } = createWrapper(['models.chat.folders.update']);
     const { result } = renderHook(
-      () => useEditFolder({ projectId: '7', activeFolder: undefined, setActiveFolder: vi.fn(), setFolders, toastError: vi.fn() }),
+      () => useEditFolder({ projectId: '00000007-0000-4000-8001-000000000000', activeFolder: undefined, setActiveFolder: vi.fn(), setFolders, toastError: vi.fn() }),
       { wrapper },
     );
 
@@ -196,13 +196,13 @@ describe('useEditFolder', () => {
   });
 
   it('onPinFolder error path: toasts and does not touch local state', async () => {
-    server.use(http.patch(`${BASE}/elitea_core/folder/prompt_lib/7/f1`, () => HttpResponse.json({ message: 'boom' }, { status: 500 })));
+    server.use(http.patch(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000/f1`, () => HttpResponse.json({ message: 'boom' }, { status: 500 })));
     const setFolders = vi.fn();
     const toastError = vi.fn();
 
     const { wrapper } = createWrapper(['models.chat.folders.update']);
     const { result } = renderHook(
-      () => useEditFolder({ projectId: '7', activeFolder: undefined, setActiveFolder: vi.fn(), setFolders, toastError }),
+      () => useEditFolder({ projectId: '00000007-0000-4000-8001-000000000000', activeFolder: undefined, setActiveFolder: vi.fn(), setFolders, toastError }),
       { wrapper },
     );
 
@@ -218,11 +218,11 @@ describe('useEditFolder', () => {
    * successful rename.
    */
   it('onEditFolder invalidates the cached folder list on success', async () => {
-    server.use(http.put(`${BASE}/elitea_core/folder/prompt_lib/7/f1`, () => HttpResponse.json({ id: 'f1', name: 'Renamed' })));
+    server.use(http.put(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000/f1`, () => HttpResponse.json({ id: 'f1', name: 'Renamed' })));
     const { wrapper, client } = createWrapper(['models.chat.folders.update']);
     const invalidateSpy = vi.spyOn(client, 'invalidateQueries');
     const { result } = renderHook(
-      () => useEditFolder({ projectId: '7', activeFolder: undefined, setActiveFolder: vi.fn(), setFolders: vi.fn(), toastError: vi.fn() }),
+      () => useEditFolder({ projectId: '00000007-0000-4000-8001-000000000000', activeFolder: undefined, setActiveFolder: vi.fn(), setFolders: vi.fn(), toastError: vi.fn() }),
       { wrapper },
     );
 
@@ -245,7 +245,7 @@ describe('useEditFolder', () => {
    * that exact reference.
    */
   it('updates the folder selected at CALL time from a handler captured BEFORE it was selected (stale-closure repro)', async () => {
-    server.use(http.put(`${BASE}/elitea_core/folder/prompt_lib/7/f1`, () => HttpResponse.json({ id: 'f1', name: 'Renamed' })));
+    server.use(http.put(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000/f1`, () => HttpResponse.json({ id: 'f1', name: 'Renamed' })));
 
     const setActiveFolder = vi.fn();
     const folder = mkFolder({ id: 'f1' });
@@ -254,7 +254,7 @@ describe('useEditFolder', () => {
     const { wrapper } = createWrapper(['models.chat.folders.update']);
     const { result, rerender } = renderHook(
       ({ activeFolder }: { activeFolder: FolderListItem | undefined }) =>
-        useEditFolder({ projectId: '7', activeFolder, setActiveFolder, setFolders: vi.fn(), toastError: vi.fn() }),
+        useEditFolder({ projectId: '00000007-0000-4000-8001-000000000000', activeFolder, setActiveFolder, setFolders: vi.fn(), toastError: vi.fn() }),
       { wrapper, initialProps: { activeFolder: undefined as FolderListItem | undefined } },
     );
 
@@ -277,7 +277,7 @@ describe('useEditFolder', () => {
    * setter, so this silently moved the sidebar's selection under the user.
    */
   it('leaves a newly selected folder alone when a stale handler renames the previously selected one', async () => {
-    server.use(http.put(`${BASE}/elitea_core/folder/prompt_lib/7/f1`, () => HttpResponse.json({ id: 'f1', name: 'Renamed' })));
+    server.use(http.put(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000/f1`, () => HttpResponse.json({ id: 'f1', name: 'Renamed' })));
 
     const setActiveFolder = vi.fn();
     const first = mkFolder({ id: 'f1' });
@@ -286,7 +286,7 @@ describe('useEditFolder', () => {
     const { wrapper } = createWrapper(['models.chat.folders.update']);
     const { result, rerender } = renderHook(
       ({ activeFolder }: { activeFolder: FolderListItem | undefined }) =>
-        useEditFolder({ projectId: '7', activeFolder, setActiveFolder, setFolders: vi.fn(), toastError: vi.fn() }),
+        useEditFolder({ projectId: '00000007-0000-4000-8001-000000000000', activeFolder, setActiveFolder, setFolders: vi.fn(), toastError: vi.fn() }),
       { wrapper, initialProps: { activeFolder: first } },
     );
 
@@ -306,11 +306,11 @@ describe('useEditFolder', () => {
    * app's `invalidatesTags: []` for this exact endpoint).
    */
   it('onPinFolder does NOT invalidate the cached folder list', async () => {
-    server.use(http.patch(`${BASE}/elitea_core/folder/prompt_lib/7/f1`, () => HttpResponse.json({ id: 'f1' })));
+    server.use(http.patch(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000/f1`, () => HttpResponse.json({ id: 'f1' })));
     const { wrapper, client } = createWrapper(['models.chat.folders.update']);
     const invalidateSpy = vi.spyOn(client, 'invalidateQueries');
     const { result } = renderHook(
-      () => useEditFolder({ projectId: '7', activeFolder: undefined, setActiveFolder: vi.fn(), setFolders: vi.fn(), toastError: vi.fn() }),
+      () => useEditFolder({ projectId: '00000007-0000-4000-8001-000000000000', activeFolder: undefined, setActiveFolder: vi.fn(), setFolders: vi.fn(), toastError: vi.fn() }),
       { wrapper },
     );
 
@@ -320,11 +320,11 @@ describe('useEditFolder', () => {
   });
 
   it('onPinFolder re-reads the folder list on UNpin, so the folder returns to its own place', async () => {
-    server.use(http.patch(`${BASE}/elitea_core/folder/prompt_lib/7/f1`, () => HttpResponse.json({ id: 'f1' })));
+    server.use(http.patch(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000/f1`, () => HttpResponse.json({ id: 'f1' })));
     const { wrapper, client } = createWrapper(['models.chat.folders.update']);
     const invalidateSpy = vi.spyOn(client, 'invalidateQueries');
     const { result } = renderHook(
-      () => useEditFolder({ projectId: '7', activeFolder: undefined, setActiveFolder: vi.fn(), setFolders: vi.fn(), toastError: vi.fn() }),
+      () => useEditFolder({ projectId: '00000007-0000-4000-8001-000000000000', activeFolder: undefined, setActiveFolder: vi.fn(), setFolders: vi.fn(), toastError: vi.fn() }),
       { wrapper },
     );
 

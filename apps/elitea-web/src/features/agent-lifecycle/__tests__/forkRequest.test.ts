@@ -26,13 +26,13 @@ afterEach(() => {
 });
 
 describe('fetchForkDocument', () => {
-  it('sends a numeric version id even when handed a numeric string', async () => {
-    await fetchForkDocument('2', 7, '11');
-    expect(new URL(urls[0] ?? '').searchParams.getAll('follow_version_ids')).toEqual(['11']);
+  it('sends the version id as it is', async () => {
+    await fetchForkDocument('00000002-0000-4000-8001-000000000000', '00000007-0000-4000-8001-000000000000', '0000000b-0000-4000-8001-000000000000');
+    expect(new URL(urls[0] ?? '').searchParams.getAll('follow_version_ids')).toEqual(['0000000b-0000-4000-8001-000000000000']);
   });
 
-  it('omits follow_version_ids for NaN instead of sending the word NaN', async () => {
-    await fetchForkDocument('2', 7, Number.NaN);
+  it('omits follow_version_ids when there is no version instead of sending an empty value', async () => {
+    await fetchForkDocument('00000002-0000-4000-8001-000000000000', '00000007-0000-4000-8001-000000000000', '');
     expect(urls[0]).not.toContain('follow_version_ids');
     expect(urls[0]).toContain('fork=true');
   });

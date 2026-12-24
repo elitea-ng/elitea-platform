@@ -36,7 +36,7 @@ import { renderAdminRoute } from './__tests__/testRouter';
 
 /** One team project with an authored, enforced ceiling. */
 const PROJECT_ROW = {
-  project_id: 21,
+  project_id: '00000021-0000-4000-8001-000000000000',
   name: 'alpha-team',
   display_name: 'alpha-team',
   owner_name: 'Ada',
@@ -63,7 +63,7 @@ const PROJECT_BUDGET = {
 };
 
 const MEMBER_ROW = {
-  project_id: 21,
+  project_id: '00000021-0000-4000-8001-000000000000',
   user_id: 502,
   name: 'Bo',
   email: 'bo@example.com',
@@ -445,7 +445,7 @@ describe('personal projects have no member-budget action (issue 6079, issue 6008
           rows: [
             {
               ...PROJECT_ROW,
-              project_id: 22,
+              project_id: '00000022-0000-4000-8001-000000000000',
               name: 'ada-personal',
               display_name: 'ada-personal',
               is_personal: true,

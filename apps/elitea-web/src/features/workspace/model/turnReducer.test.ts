@@ -146,7 +146,7 @@ describe('turnReducer', () => {
   });
 
   it('keeps a commit failure after done until a retry saves it, and shows a later one again', () => {
-    const done: AgentEvent = { turn_id: T, seq: 2, kind: 'done', payload: { committed: false, commit: 'pending', conversation_id: '7', message_ids: [], changed_files: 0 } };
+    const done: AgentEvent = { turn_id: T, seq: 2, kind: 'done', payload: { committed: false, commit: 'pending', conversation_id: '00000007-0000-4000-8001-000000000000', message_ids: [], changed_files: 0 } };
     const failed = (seq: number, message: string): AgentEvent => ({ turn_id: T, seq, kind: 'commit_failed', payload: { execution_id: 'e1', code: 'local_turn_unavailable', message } });
     let state = run([status(1, 'done'), done, failed(3, 'not saved')]);
     expect(activeView(state).commitFailed).toMatchObject({ executionId: 'e1', message: 'not saved' });

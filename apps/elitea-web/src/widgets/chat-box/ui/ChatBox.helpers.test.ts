@@ -99,11 +99,11 @@ describe('buildUserParticipant', () => {
 
 describe('pickIdAndUuid', () => {
   it('picks both when present', () => {
-    expect(pickIdAndUuid({ id: 42, uuid: 'abc' })).toEqual({ id: 42, uuid: 'abc' });
+    expect(pickIdAndUuid({ id: '00000042-0000-4000-8001-000000000000', uuid: 'abc' })).toEqual({ id: 42, uuid: 'abc' });
   });
 
   it('omits undefined fields', () => {
-    const result = pickIdAndUuid({ id: 1 });
+    const result = pickIdAndUuid({ id: '00000001-0000-4000-8001-000000000000' });
     expect('uuid' in result).toBe(false);
   });
 });
@@ -380,7 +380,7 @@ describe('flattenChatBoxProps', () => {
 
 describe('deriveChatBoxIds', () => {
   it('extracts from activeConversation', () => {
-    const r = deriveChatBoxIds({ id: 1, uuid: 'u', isSending: true }, 42);
+    const r = deriveChatBoxIds({ id: '00000001-0000-4000-8001-000000000000', uuid: 'u', isSending: true }, '00000042-0000-4000-8001-000000000000');
     expect(r.conversationId).toBe(1);
     expect(r.projectIdString).toBe('42');
     expect(r.isConversationSending).toBe(true);

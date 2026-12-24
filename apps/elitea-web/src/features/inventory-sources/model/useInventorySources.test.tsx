@@ -26,24 +26,24 @@ const INVOCATION_ROUTE = `${BASE}/inventory/invocations/:projectId/:family/:tool
 const LIST_ROUTE = `${BASE}/elitea_core/tools/prompt_lib/:projectId`;
 
 const TARGET: InventoryTarget = {
-  projectId: '7',
-  toolkitId: '42',
+  projectId: '00000007-0000-4000-8001-000000000000',
+  toolkitId: '00000042-0000-4000-8001-000000000000',
   settings: {
     bucket: 'graphs',
     llm_model: 'gpt-5',
     sources: [9010, 9011],
-    source_configs: { '9010': { branch: 'main', file_patterns: '**/*.py' } },
+    source_configs: { '00009010-0000-4000-8001-000000000000': { branch: 'main', file_patterns: '**/*.py' } },
   },
 };
 
 const SOURCES_STATUS = {
   sources: [
-    { source: 'github:9010', status: 'completed', entity_count: 4, relation_count: 3 },
+    { source: 'github:00009010-0000-4000-8001-000000000000', status: 'completed', entity_count: 4, relation_count: 3 },
     { source: 'docs', status: 'completed', entity_count: 2 },
   ],
 };
 
-const INGESTION_STATUS = { running: true, current_source: 'github:9011' };
+const INGESTION_STATUS = { running: true, current_source: 'github:00009011-0000-4000-8001-000000000000' };
 
 /** Answer each tool's invocation with its own document, keyed by tool name. */
 function serveTools(documents: Record<string, unknown>, failing: readonly string[] = []): void {
@@ -98,7 +98,7 @@ describe('useInventorySources', () => {
     // The per-source overrides come from the toolkit, the label from the
     // listing, the counts from the status document.
     expect(checkout).toMatchObject({
-      toolkitId: '9010',
+      toolkitId: '00009010-0000-4000-8001-000000000000',
       name: 'Checkout repo',
       type: 'github',
       branch: 'main',
@@ -107,7 +107,7 @@ describe('useInventorySources', () => {
       entityCount: 4,
     });
     // Configured, never ingested — still a row, waiting.
-    expect(docsSpace).toMatchObject({ toolkitId: '9011', name: 'Docs space', status: '' });
+    expect(docsSpace).toMatchObject({ toolkitId: '00009011-0000-4000-8001-000000000000', name: 'Docs space', status: '' });
     // Reported, no longer configured — still a row, with no id to re-ingest.
     expect(orphan).toMatchObject({ toolkitId: '', name: 'docs', status: 'completed' });
   });
@@ -118,7 +118,7 @@ describe('useInventorySources', () => {
     await waitFor(() => {
       expect(result.current.ingestion.running).toBe(true);
     });
-    expect(result.current.ingestion.source).toBe('github:9011');
+    expect(result.current.ingestion.source).toBe('github:00009011-0000-4000-8001-000000000000');
   });
 
   it('keeps the configured rows when the STATUS read fails', async () => {
@@ -129,7 +129,7 @@ describe('useInventorySources', () => {
     await waitFor(() => {
       expect(result.current.statusError).toBe('The graph could not be read from bucket graphs.');
     });
-    expect(result.current.sources.map((source) => source.toolkitId)).toEqual(['9010', '9011']);
+    expect(result.current.sources.map((source) => source.toolkitId)).toEqual(['00009010-0000-4000-8001-000000000000', '00009011-0000-4000-8001-000000000000']);
     expect(result.current.sources.every((source) => source.status === '')).toBe(true);
   });
 
@@ -163,7 +163,7 @@ describe('useInventorySources', () => {
     expect(invokes).toBe(0);
     // The configured ids are known from the settings alone, so the rows exist
     // before any read does.
-    expect(result.current.sources.map((source) => source.toolkitId)).toEqual(['9010', '9011']);
+    expect(result.current.sources.map((source) => source.toolkitId)).toEqual(['00009010-0000-4000-8001-000000000000', '00009011-0000-4000-8001-000000000000']);
   });
 
   it('names a source by its id while the toolkit listing is still loading', async () => {
@@ -186,7 +186,7 @@ describe('useInventorySources', () => {
     await waitFor(() => {
       expect(result.current.isPending).toBe(false);
     });
-    expect(result.current.sources.map((source) => source.name)).toEqual(['9010', '9011']);
+    expect(result.current.sources.map((source) => source.name)).toEqual(['00009010-0000-4000-8001-000000000000', '00009011-0000-4000-8001-000000000000']);
   });
 
   it('reads the ingestion status again while a run is going, and the source statuses once it ends (issue 3924)', async () => {
@@ -197,7 +197,7 @@ describe('useInventorySources', () => {
       const reads: Record<string, number> = {};
       const running = {
         has_active_ingestion: true,
-        current_ingestion: { toolkit_id: '9010', progress: { phase: 'extract', files_total: 4, files_done: 1 } },
+        current_ingestion: { toolkit_id: '00009010-0000-4000-8001-000000000000', progress: { phase: 'extract', files_total: 4, files_done: 1 } },
       };
       server.use(
         http.get(LIST_ROUTE, () => HttpResponse.json({ rows: [], total: 0 })),

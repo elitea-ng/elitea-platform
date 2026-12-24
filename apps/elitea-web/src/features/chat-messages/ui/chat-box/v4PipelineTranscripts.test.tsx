@@ -249,7 +249,7 @@ describe('V4 Pipeline State Tree, Pure JSON Answer, MapReduceCard, Execution Tre
       <ChatMessageList
         chatHistory={[msg]}
         isStreaming
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         continuation={{ onHitlResume }}
         steering={{ enabled: true, isPipeline: true, onStopRun }}
       />,
@@ -318,7 +318,7 @@ describe('V4 Pipeline State Tree, Pure JSON Answer, MapReduceCard, Execution Tre
       <ChatMessageList
         chatHistory={[gatedMsg]}
         isStreaming
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         continuation={{ hideHitlActions: true, onHitlResume: vi.fn(), staticPause: { pause: { messageId: 'm-ro', nodeName: 'Gate' }, busy: false, onContinue: vi.fn() } as never }}
         steering={{ enabled: true, isPipeline: true, onStopRun: vi.fn() }}
       />,
@@ -332,7 +332,7 @@ describe('V4 Pipeline State Tree, Pure JSON Answer, MapReduceCard, Execution Tre
     // 3) F5 reload lazy State tab hydration + fanout_summary_v1 container folding with max_concurrency=1
     configureGeneratedClient({ baseUrl: '/api/v2' });
     server.use(
-      http.get('*/elitea_core/message_trace/prompt_lib/7/808', () =>
+      http.get('*/elitea_core/message_trace/prompt_lib/00000007-0000-4000-8001-000000000000/808', () =>
         HttpResponse.json({ id: 808, message_group_id: 12, kind: 'tool_call', tool_inputs: {}, tool_output: '{"hydratedKey":"yes"}', text: null, thinking: null }),
       ),
     );
@@ -359,7 +359,7 @@ describe('V4 Pipeline State Tree, Pure JSON Answer, MapReduceCard, Execution Tre
     const lazyClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const lazyView = renderWithTheme(
       <QueryClientProvider client={lazyClient}>
-        <ChatMessageList chatHistory={[lazyMsg]} projectId="7" steering={{ enabled: false, isPipeline: true }} />
+        <ChatMessageList chatHistory={[lazyMsg]} projectId={'00000007-0000-4000-8001-000000000000'} steering={{ enabled: false, isPipeline: true }} />
       </QueryClientProvider>,
     );
     await user.click(within(lazyView.container).getByRole('button', { name: /Worked for/ }));
@@ -381,7 +381,7 @@ describe('V4 Pipeline State Tree, Pure JSON Answer, MapReduceCard, Execution Tre
     };
     const emptyStepsView = renderWithTheme(
       <QueryClientProvider client={lazyClient}>
-        <ChatMessageList chatHistory={[emptyViewerMsg]} projectId="7" steering={{ enabled: false, isPipeline: true }} />
+        <ChatMessageList chatHistory={[emptyViewerMsg]} projectId={'00000007-0000-4000-8001-000000000000'} steering={{ enabled: false, isPipeline: true }} />
       </QueryClientProvider>,
     );
     await user.click(within(emptyStepsView.container).getByTestId('chat-runs-toggle-btn'));

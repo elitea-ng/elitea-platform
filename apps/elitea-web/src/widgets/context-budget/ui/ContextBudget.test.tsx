@@ -18,7 +18,7 @@ import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 import { ContextBudget } from './ContextBudget';
 
 const BASE = '/api/v2';
-const STATUS_URL = `${BASE}/elitea_core/context_analytics/prompt_lib/7/42`;
+const STATUS_URL = `${BASE}/elitea_core/context_analytics/prompt_lib/00000007-0000-4000-8001-000000000000/00000042-0000-4000-8001-000000000000`;
 
 /** `eliteaFetch` returns a `{data,status,headers}` envelope whose `data` IS the JSON body, so the handler serves the body unwrapped. */
 const STATUS_BODY = {
@@ -46,7 +46,7 @@ describe('ContextBudget', () => {
   it('renders the panel from the conversation-scoped context status', async () => {
     server.use(http.get(STATUS_URL, () => HttpResponse.json(STATUS_BODY)));
 
-    const { findByTestId } = renderWithTheme(wrap(<ContextBudget conversationId="42" projectId="7" />));
+    const { findByTestId } = renderWithTheme(wrap(<ContextBudget conversationId={'00000042-0000-4000-8001-000000000000'} projectId={'00000007-0000-4000-8001-000000000000'} />));
 
     expect((await findByTestId('context-budget-tokens')).textContent).toContain('tokens');
     await userEvent.setup().click(await findByTestId('context-budget-toggle'));
@@ -61,7 +61,7 @@ describe('ContextBudget', () => {
   it('starts compact and shows its breakdown only on request', async () => {
     server.use(http.get(STATUS_URL, () => HttpResponse.json(STATUS_BODY)));
     const user = userEvent.setup();
-    renderWithTheme(wrap(<ContextBudget conversationId="42" projectId="7" />));
+    renderWithTheme(wrap(<ContextBudget conversationId={'00000042-0000-4000-8001-000000000000'} projectId={'00000007-0000-4000-8001-000000000000'} />));
 
     const toggle = await screen.findByTestId('context-budget-toggle');
     expect(screen.getByTestId('context-budget-tokens')).toBeInTheDocument();
@@ -80,30 +80,30 @@ describe('ContextBudget', () => {
   });
 
   it('keeps two mounted panels on one choice', async () => {
-    server.use(http.get(`${BASE}/elitea_core/context_analytics/prompt_lib/7/*`, () => HttpResponse.json(STATUS_BODY)));
+    server.use(http.get(`${BASE}/elitea_core/context_analytics/prompt_lib/00000007-0000-4000-8001-000000000000/*`, () => HttpResponse.json(STATUS_BODY)));
     const user = userEvent.setup();
-    renderWithTheme(wrap(<><ContextBudget conversationId="42" projectId="7" /><ContextBudget conversationId="43" projectId="7" /></>));
+    renderWithTheme(wrap(<><ContextBudget conversationId={'00000042-0000-4000-8001-000000000000'} projectId={'00000007-0000-4000-8001-000000000000'} /><ContextBudget conversationId={'00000043-0000-4000-8001-000000000000'} projectId={'00000007-0000-4000-8001-000000000000'} /></>));
     await waitFor(() => expect(screen.getAllByTestId('context-budget-toggle')).toHaveLength(2));
     await user.click(screen.getAllByTestId('context-budget-toggle')[0]!);
     for (const toggle of screen.getAllByTestId('context-budget-toggle')) expect(toggle).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('remembers an opened breakdown for the next conversation it shows', async () => {
-    server.use(http.get(`${BASE}/elitea_core/context_analytics/prompt_lib/7/*`, () => HttpResponse.json(STATUS_BODY)));
+    server.use(http.get(`${BASE}/elitea_core/context_analytics/prompt_lib/00000007-0000-4000-8001-000000000000/*`, () => HttpResponse.json(STATUS_BODY)));
     const user = userEvent.setup();
-    const first = renderWithTheme(wrap(<ContextBudget conversationId="42" projectId="7" />));
+    const first = renderWithTheme(wrap(<ContextBudget conversationId={'00000042-0000-4000-8001-000000000000'} projectId={'00000007-0000-4000-8001-000000000000'} />));
     await user.click(await screen.findByTestId('context-budget-toggle'));
     first.unmount();
 
-    renderWithTheme(wrap(<ContextBudget conversationId="43" projectId="7" />));
+    renderWithTheme(wrap(<ContextBudget conversationId={'00000043-0000-4000-8001-000000000000'} projectId={'00000007-0000-4000-8001-000000000000'} />));
     expect(await screen.findByTestId('context-budget-details')).toBeInTheDocument();
     expect(screen.getByTestId('context-budget-toggle')).toHaveAttribute('aria-expanded', 'true');
   });
 
   it.each([
-    ['no conversation (new or playback chat)', { projectId: '7' }],
-    ['no project', { conversationId: '42' }],
-    ['an empty conversation id', { conversationId: '', projectId: '7' }],
+    ['no conversation (new or playback chat)', { projectId: '00000007-0000-4000-8001-000000000000' }],
+    ['no project', { conversationId: '00000042-0000-4000-8001-000000000000' }],
+    ['an empty conversation id', { conversationId: '', projectId: '00000007-0000-4000-8001-000000000000' }],
   ])('renders nothing and issues no request with %s', async (_label, props) => {
     const handler = vi.fn(() => HttpResponse.json(STATUS_BODY));
     server.use(http.get(`${BASE}/elitea_core/context_analytics/prompt_lib/*`, handler));
@@ -119,7 +119,7 @@ describe('ContextBudget', () => {
   it('renders nothing when the status request fails', async () => {
     server.use(http.get(STATUS_URL, () => new HttpResponse(null, { status: 500 })));
 
-    const { container } = renderWithTheme(wrap(<ContextBudget conversationId="42" projectId="7" />));
+    const { container } = renderWithTheme(wrap(<ContextBudget conversationId={'00000042-0000-4000-8001-000000000000'} projectId={'00000007-0000-4000-8001-000000000000'} />));
 
     await waitFor(() => {
       expect(container.querySelector('[data-testid="context-budget-panel"]')).toBeNull();
@@ -153,7 +153,7 @@ describe('ContextBudget — editing the budget', () => {
       ...authorHandlers({ default_context_management: { budget_mode: 'full' } }),
     );
     const user = userEvent.setup();
-    renderWithTheme(wrap(<ContextBudget conversationId="42" projectId="7" />));
+    renderWithTheme(wrap(<ContextBudget conversationId={'00000042-0000-4000-8001-000000000000'} projectId={'00000007-0000-4000-8001-000000000000'} />));
 
     await user.click(await screen.findByTestId('context-budget-edit-button'));
 
@@ -166,7 +166,7 @@ describe('ContextBudget — editing the budget', () => {
   it('says plainly that the default applies to new conversations only, and this one keeps its window', async () => {
     server.use(http.get(STATUS_URL, () => HttpResponse.json(STATUS_BODY)), ...authorHandlers({}));
     const user = userEvent.setup();
-    renderWithTheme(wrap(<ContextBudget conversationId="42" projectId="7" />));
+    renderWithTheme(wrap(<ContextBudget conversationId={'00000042-0000-4000-8001-000000000000'} projectId={'00000007-0000-4000-8001-000000000000'} />));
 
     await user.click(await screen.findByTestId('context-budget-edit-button'));
 
@@ -178,7 +178,7 @@ describe('ContextBudget — editing the budget', () => {
   it('falls back to the budget the server resolved when the reader has never saved one', async () => {
     server.use(http.get(STATUS_URL, () => HttpResponse.json(STATUS_BODY)), ...authorHandlers({}));
     const user = userEvent.setup();
-    renderWithTheme(wrap(<ContextBudget conversationId="42" projectId="7" />));
+    renderWithTheme(wrap(<ContextBudget conversationId={'00000042-0000-4000-8001-000000000000'} projectId={'00000007-0000-4000-8001-000000000000'} />));
 
     await user.click(await screen.findByTestId('context-budget-edit-button'));
 
@@ -192,7 +192,7 @@ describe('ContextBudget — editing the budget', () => {
       ...authorHandlers({ name: 'Ada', default_context_management: { preserve_recent_messages: 7 } }, sent),
     );
     const user = userEvent.setup();
-    renderWithTheme(wrap(<ContextBudget conversationId="42" projectId="7" />));
+    renderWithTheme(wrap(<ContextBudget conversationId={'00000042-0000-4000-8001-000000000000'} projectId={'00000007-0000-4000-8001-000000000000'} />));
 
     await user.click(await screen.findByTestId('context-budget-edit-button'));
     await user.click(screen.getByRole('radio', { name: /^Full/ }));
@@ -236,7 +236,7 @@ describe('ContextBudget — editing the budget', () => {
       }),
     );
     const user = userEvent.setup();
-    renderWithTheme(wrap(<ContextBudget conversationId="42" projectId="7" />));
+    renderWithTheme(wrap(<ContextBudget conversationId={'00000042-0000-4000-8001-000000000000'} projectId={'00000007-0000-4000-8001-000000000000'} />));
 
     await user.click(await screen.findByTestId('context-budget-toggle'));
     expect((await screen.findByTestId('context-budget-stat-mode')).textContent).toContain('Balanced');
@@ -261,7 +261,7 @@ describe('ContextBudget — editing the budget', () => {
       http.put(`${BASE}/social/author`, () => HttpResponse.json({ error: 'nope' }, { status: 400 })),
     );
     const user = userEvent.setup();
-    renderWithTheme(wrap(<ContextBudget conversationId="42" projectId="7" />));
+    renderWithTheme(wrap(<ContextBudget conversationId={'00000042-0000-4000-8001-000000000000'} projectId={'00000007-0000-4000-8001-000000000000'} />));
 
     await user.click(await screen.findByTestId('context-budget-edit-button'));
     await user.click(screen.getByRole('radio', { name: /^Full/ }));
@@ -275,7 +275,7 @@ describe('ContextBudget — editing the budget', () => {
   it('offers no pencil in the collapsed rail, which has no room for it', async () => {
     server.use(http.get(STATUS_URL, () => HttpResponse.json(STATUS_BODY)), ...authorHandlers({}));
     const { findByTestId } = renderWithTheme(
-      wrap(<ContextBudget conversationId="42" projectId="7" collapsed />),
+      wrap(<ContextBudget conversationId={'00000042-0000-4000-8001-000000000000'} projectId={'00000007-0000-4000-8001-000000000000'} collapsed />),
     );
 
     await findByTestId('context-budget-collapsed');

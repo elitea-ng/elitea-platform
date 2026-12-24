@@ -28,8 +28,8 @@ beforeEach(() => {
         total: 2,
         default_model_name: 'gpt-4o-mini',
         items: [
-          { name: 'gpt-4o-mini', project_id: '7', display_name: 'GPT-4o mini' },
-          { name: 'claude-sonnet', project_id: '7', display_name: 'Sonnet' },
+          { name: 'gpt-4o-mini', project_id: '00000007-0000-4000-8001-000000000000', display_name: 'GPT-4o mini' },
+          { name: 'claude-sonnet', project_id: '00000007-0000-4000-8001-000000000000', display_name: 'Sonnet' },
         ],
       }),
     ),

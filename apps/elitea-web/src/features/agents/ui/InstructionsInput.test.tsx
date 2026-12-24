@@ -171,7 +171,7 @@ describe('InstructionsInput', () => {
       <InstructionsInput
         instructions=""
         onInstructionsChange={onInstructionsChange}
-        versionId={7}
+        versionId={'00000007-0000-4000-8001-000000000000'}
         entityProjectId="proj-1"
       />,
     );

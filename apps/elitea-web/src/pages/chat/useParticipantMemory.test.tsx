@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { useParticipantMemory, type RememberedParticipant } from './useParticipantMemory';
 
 const KEY = 'ActiveConversationParticipantKey';
-const PROJECT = '7';
+const PROJECT = '00000007-0000-4000-8001-000000000000';
 const GUID = '3f2a0000-0000-4000-8000-000000000005';
 const OTHER = '3f2a0000-0000-4000-8000-000000000006';
 

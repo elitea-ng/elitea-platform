@@ -185,20 +185,20 @@ const THREAD = '6f1c2d3e-4a5b-4c6d-8e7f-901234567890';
 const LISTING = {
   total: 2,
   rows: [
-    { id: 11, uuid: THREAD, name: 'Nightly checks', source: 'local_work', workspace_executor: 'cloud', created_at: '2026-11-03T18:00:00Z', updated_at: '2026-11-03T18:00:00Z', duration: -1, message_groups_count: 4, is_pinned: false, is_archived: false },
-    { id: 12, uuid: '0a0b0c0d-0000-4000-8000-000000000001', name: 'On my laptop', source: 'local_work', workspace_executor: 'local', created_at: '2026-11-03T18:00:00Z', updated_at: '2026-11-03T18:00:00Z', duration: -1, message_groups_count: 1, is_pinned: false, is_archived: false },
+    { id: '00000011-0000-4000-8001-000000000000', uuid: THREAD, name: 'Nightly checks', source: 'local_work', workspace_executor: 'cloud', created_at: '2026-11-03T18:00:00Z', updated_at: '2026-11-03T18:00:00Z', duration: -1, message_groups_count: 4, is_pinned: false, is_archived: false },
+    { id: '00000012-0000-4000-8001-000000000000', uuid: '0a0b0c0d-0000-4000-8000-000000000001', name: 'On my laptop', source: 'local_work', workspace_executor: 'local', created_at: '2026-11-03T18:00:00Z', updated_at: '2026-11-03T18:00:00Z', duration: -1, message_groups_count: 1, is_pinned: false, is_archived: false },
   ],
 };
 
 function refused(status: number, body: unknown): EliteaApiError {
-  return new EliteaApiError({ kind: 'http', status, url: '/api/v2/pipeline_schedules/prompt_lib/1/7', body });
+  return new EliteaApiError({ kind: 'http', status, url: '/api/v2/pipeline_schedules/prompt_lib/00000001-0000-4000-8001-000000000000/00000007-0000-4000-8001-000000000000', body });
 }
 
 function renderTargeted(props: Partial<PipelineScheduleModalProps> = {}, withGrant = false) {
   const onSubmit = vi.fn<PipelineScheduleModalProps['onSubmit']>(() => Promise.resolve(undefined));
   const onClose = vi.fn();
   const modal = (
-    <PipelineScheduleModal open onClose={onClose} onSubmit={onSubmit} cron="0 0 * * 6" projectId="1" {...props} />
+    <PipelineScheduleModal open onClose={onClose} onSubmit={onSubmit} cron="0 0 * * 6" projectId={'00000001-0000-4000-8001-000000000000'} {...props} />
   );
   renderWithRouterAndProject(withGrant ? <ThreadGrantFieldContext.Provider value={ThreadGrantField}>{modal}</ThreadGrantFieldContext.Provider> : modal, '1');
   return { onSubmit, onClose, user: userEvent.setup() };

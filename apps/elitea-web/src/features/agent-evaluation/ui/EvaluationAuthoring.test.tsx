@@ -20,11 +20,11 @@ const DIMENSION_PERMISSIONS = [PERMISSIONS.evaluation.dimensionRead, PERMISSIONS
 const VERSIONS_GET = 'models.applications.versions.get';
 
 const DATASET = {
-  id: '5',
+  id: '00000005-0000-4000-8001-000000000000',
   uuid: 'd-5',
   name: 'Support answers',
   description: '',
-  application_id: 42,
+  application_id: '00000042-0000-4000-8001-000000000000',
   is_shared: false,
   case_count: 0,
   active_case_count: 0,
@@ -64,7 +64,7 @@ function storedCase(source: string) {
 }
 
 async function openDataset(): Promise<void> {
-  renderWithEvaluationProviders(<EvaluationDatasetsView projectId="1" applicationId={42} />);
+  renderWithEvaluationProviders(<EvaluationDatasetsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} />);
   await userEvent.click(await screen.findByTestId('evaluation-dataset-row-5'));
 }
 
@@ -77,7 +77,7 @@ describe('Import file', () => {
     const state = mockDataset();
     let contentType: string | null = null;
     server.use(
-      http.post(`${CORE}/eval_dataset_import/prompt_lib/1/5`, ({ request }) => {
+      http.post(`${CORE}/eval_dataset_import/prompt_lib/00000001-0000-4000-8001-000000000000/00000005-0000-4000-8001-000000000000`, ({ request }) => {
         contentType = request.headers.get('content-type');
         state.cases = [storedCase('import')];
         return HttpResponse.json({ imported: 1, cases: state.cases }, { status: 201 });
@@ -99,7 +99,7 @@ describe('Import file', () => {
     mockPermissions(DATASET_PERMISSIONS);
     mockDataset();
     server.use(
-      http.post(`${CORE}/eval_dataset_import/prompt_lib/1/5`, () =>
+      http.post(`${CORE}/eval_dataset_import/prompt_lib/00000001-0000-4000-8001-000000000000/00000005-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({ error: 'row 2 (line 3): input is required' }, { status: 400 }),
       ),
     );
@@ -130,14 +130,14 @@ describe('From chats & runs', () => {
     const state = mockDataset();
     let sent: unknown;
     server.use(
-      http.get(`${CORE}/eval_case_sources/prompt_lib/1/42`, ({ request }) => {
+      http.get(`${CORE}/eval_case_sources/prompt_lib/00000001-0000-4000-8001-000000000000/00000042-0000-4000-8001-000000000000`, ({ request }) => {
         const isRuns = new URL(request.url).searchParams.get('kind') === 'runs';
         return HttpResponse.json({
           rows: [isRuns ? turn(RUN_ID, 'Test question') : turn(CHAT_ID, 'Capital of Canada?')],
           has_more: false,
         });
       }),
-      http.post(`${CORE}/eval_dataset_promote/prompt_lib/1/5`, async ({ request }) => {
+      http.post(`${CORE}/eval_dataset_promote/prompt_lib/00000001-0000-4000-8001-000000000000/00000005-0000-4000-8001-000000000000`, async ({ request }) => {
         sent = await request.json();
         state.cases = [storedCase('conversation')];
         return HttpResponse.json(storedCase('conversation'), { status: 201 });
@@ -201,11 +201,11 @@ describe('Build with AI', () => {
     default_target_operator: '>=',
   });
 
-  function mockDrafts(): { posted: { name: string; tier: string; application_id: number | null }[]; request: unknown } {
+  function mockDrafts(): { posted: { name: string; tier: string; application_id: string | null }[]; request: unknown } {
     const state: ReturnType<typeof mockDrafts> = { posted: [], request: undefined };
     server.use(
       http.get(`${CORE}/eval_dimensions/prompt_lib/:projectId`, () => HttpResponse.json([])),
-      http.post(`${CORE}/generate_eval_dimensions/prompt_lib/1`, async ({ request }) => {
+      http.post(`${CORE}/generate_eval_dimensions/prompt_lib/00000001-0000-4000-8001-000000000000`, async ({ request }) => {
         state.request = await request.json();
         return HttpResponse.json({
           dimensions: [draft('Reference line'), draft('Scope'), draft('Language')],
@@ -226,7 +226,7 @@ describe('Build with AI', () => {
   }
 
   async function generate(): Promise<void> {
-    renderWithEvaluationProviders(<EvaluationLibraryView projectId="1" applicationId={42} applicationVersionId={41} />);
+    renderWithEvaluationProviders(<EvaluationLibraryView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} applicationVersionId={'00000041-0000-4000-8001-000000000000'} />);
     await userEvent.click(await screen.findByTestId('build-dimensions-open'));
     await userEvent.click(screen.getByRole('button', { name: 'Generate' }));
     await screen.findByRole('checkbox', { name: 'Save Reference line' });
@@ -236,7 +236,7 @@ describe('Build with AI', () => {
     mockPermissions([...DIMENSION_PERMISSIONS, VERSIONS_GET]);
     const state = mockDrafts();
     await generate();
-    expect(state.request).toEqual({ application_version_id: 41 });
+    expect(state.request).toEqual({ application_version_id: '00000041-0000-4000-8001-000000000000' });
     expect(state.posted).toEqual([]);
     expect(screen.getByText(/do not follow the dimension rules: 1/)).toBeInTheDocument();
 
@@ -248,7 +248,7 @@ describe('Build with AI', () => {
 
     expect(await screen.findByText('a dimension with this name exists')).toBeInTheDocument();
     expect(state.posted.map((row) => row.name)).toEqual(['Reference line', 'Scope']);
-    expect(state.posted[0]).toMatchObject({ tier: 'agent_adhoc', application_id: 42 });
+    expect(state.posted[0]).toMatchObject({ tier: 'agent_adhoc', application_id: '00000042-0000-4000-8001-000000000000' });
     expect(screen.queryByRole('checkbox', { name: 'Save Reference line' })).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Save selected' }));
@@ -260,11 +260,11 @@ describe('Build with AI', () => {
     mockPermissions([...DIMENSION_PERMISSIONS, VERSIONS_GET]);
     mockDrafts();
     server.use(
-      http.post(`${CORE}/generate_eval_dimensions/prompt_lib/1`, () =>
+      http.post(`${CORE}/generate_eval_dimensions/prompt_lib/00000001-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({ error: 'the saved agent has no instructions to draft from' }, { status: 422 }),
       ),
     );
-    renderWithEvaluationProviders(<EvaluationLibraryView projectId="1" applicationId={42} applicationVersionId={41} />);
+    renderWithEvaluationProviders(<EvaluationLibraryView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} applicationVersionId={'00000041-0000-4000-8001-000000000000'} />);
     await userEvent.click(await screen.findByTestId('build-dimensions-open'));
     await userEvent.click(screen.getByRole('button', { name: 'Generate' }));
     expect(await screen.findByTestId('build-dimensions-error')).toHaveTextContent('no instructions');
@@ -273,7 +273,7 @@ describe('Build with AI', () => {
   it('is not offered without the read of agent versions', async () => {
     mockPermissions(DIMENSION_PERMISSIONS);
     mockDrafts();
-    renderWithEvaluationProviders(<EvaluationLibraryView projectId="1" applicationId={42} applicationVersionId={41} />);
+    renderWithEvaluationProviders(<EvaluationLibraryView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} applicationVersionId={'00000041-0000-4000-8001-000000000000'} />);
     expect(await screen.findByRole('button', { name: 'New dimension' })).toBeInTheDocument();
     expect(screen.queryByTestId('build-dimensions-open')).not.toBeInTheDocument();
   });

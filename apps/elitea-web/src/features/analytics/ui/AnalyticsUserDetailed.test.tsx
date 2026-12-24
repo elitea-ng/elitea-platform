@@ -14,7 +14,7 @@ import { AnalyticsUserDetailed, dailyActivityPoints, presentSeries } from './Ana
 
 const BASE = '/api/v2';
 const RANGE = { dateFrom: '2026-07-20T00:00:00.000Z', dateTo: '2026-07-27T00:00:00.000Z' };
-const DETAIL_URL = `${BASE}/elitea_core/analytics_user_detail/prompt_lib/7`;
+const DETAIL_URL = `${BASE}/elitea_core/analytics_user_detail/prompt_lib/00000007-0000-4000-8001-000000000000`;
 const ZERO_KPIS = {
   unique_users: 0,
   total_project_users: 0,
@@ -68,7 +68,7 @@ describe('AnalyticsUserDetailed', () => {
     server.use(http.get(DETAIL_URL, async () => new Promise(() => {})));
     const { getByRole } = renderScreen(
       <AnalyticsUserDetailed
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         userId="u1"
         userEmail="a@x.com"
         dateFrom={RANGE.dateFrom}
@@ -85,7 +85,7 @@ describe('AnalyticsUserDetailed', () => {
     );
     const { findByText } = renderScreen(
       <AnalyticsUserDetailed
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         userId="u1"
         userEmail="a@x.com"
         dateFrom={RANGE.dateFrom}
@@ -110,7 +110,7 @@ describe('AnalyticsUserDetailed', () => {
     );
     const { findByText, getByText } = renderScreen(
       <AnalyticsUserDetailed
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         userId="u1"
         userEmail="a@x.com"
         dateFrom={RANGE.dateFrom}
@@ -134,7 +134,7 @@ describe('AnalyticsUserDetailed', () => {
     );
     const { findByText, queryByText } = renderScreen(
       <AnalyticsUserDetailed
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         userId="u1"
         userEmail="a@x.com"
         dateFrom={RANGE.dateFrom}
@@ -152,15 +152,15 @@ describe('AnalyticsUserDetailed', () => {
         HttpResponse.json({
           entity_name: 'a@x.com',
           kpis: ZERO_KPIS,
-          agents: [{ application_id: '5', name: 'Agent One', run_count: 4, avg_duration_ms: 0, total_tokens: 0, error_rate: 0, priced: false }],
-          tools: [{ toolkit_id: '3', toolkit_name: '', tool_name: 'search', run_count: 2, error_count: 0, avg_duration_ms: 0, error_rate: 0 }],
+          agents: [{ application_id: '00000005-0000-4000-8001-000000000000', name: 'Agent One', run_count: 4, avg_duration_ms: 0, total_tokens: 0, error_rate: 0, priced: false }],
+          tools: [{ toolkit_id: '00000003-0000-4000-8001-000000000000', toolkit_name: '', tool_name: 'search', run_count: 2, error_count: 0, avg_duration_ms: 0, error_rate: 0 }],
           daily_usage: [],
         }),
       ),
     );
     const { findByText, getByText, queryByText } = renderScreen(
       <AnalyticsUserDetailed
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         userId="u1"
         userEmail="a@x.com"
         dateFrom={RANGE.dateFrom}
@@ -188,7 +188,7 @@ describe('AnalyticsUserDetailed', () => {
     );
     const { findByText, getByText } = renderScreen(
       <AnalyticsUserDetailed
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         userId="u1"
         userEmail="a@x.com"
         dateFrom={RANGE.dateFrom}
@@ -214,7 +214,7 @@ describe('AnalyticsUserDetailed', () => {
     );
     const { findByText, getByText, queryByText } = renderScreen(
       <AnalyticsUserDetailed
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         userId="u1"
         userEmail="a@x.com"
         dateFrom={RANGE.dateFrom}
@@ -239,7 +239,7 @@ describe('AnalyticsUserDetailed', () => {
     );
     const { findByText } = renderScreen(
       <AnalyticsUserDetailed
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         userId="41"
         userEmail="a@x.com"
         dateFrom={RANGE.dateFrom}
@@ -263,7 +263,7 @@ describe('AnalyticsUserDetailed', () => {
     const onBack = vi.fn();
     const { findByRole } = renderScreen(
       <AnalyticsUserDetailed
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         userId="u1"
         userEmail="a@x.com"
         dateFrom={RANGE.dateFrom}

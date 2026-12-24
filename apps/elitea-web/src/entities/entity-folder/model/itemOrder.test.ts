@@ -2,52 +2,61 @@ import { describe, expect, it } from 'vitest';
 
 import { neighboursAt, placeItem } from './itemOrder';
 
+const A = '00000001-0000-4000-8001-000000000000';
+const B = '00000002-0000-4000-8001-000000000000';
+const C = '00000003-0000-4000-8001-000000000000';
+const D = '00000004-0000-4000-8001-000000000000';
+const E = '00000005-0000-4000-8001-000000000000';
+const MISSING = '00000009-0000-4000-8001-000000000000';
+
 describe('neighboursAt', () => {
-  const ids = [1, 2, 3, 4];
+  const ids = [A, B, C, D];
 
   it('names the items either side of the landing index, moving down', () => {
-    expect(neighboursAt(ids, 1, 2)).toEqual({ above: 3, below: 4 });
+    expect(neighboursAt(ids, A, 2)).toEqual({ above: C, below: D });
   });
 
   it('names the items either side of the landing index, moving up', () => {
-    expect(neighboursAt(ids, 4, 1)).toEqual({ above: 1, below: 2 });
+    expect(neighboursAt(ids, D, 1)).toEqual({ above: A, below: B });
   });
 
   it('has a null neighbour at either end', () => {
-    expect(neighboursAt(ids, 3, 0)).toEqual({ above: null, below: 1 });
-    expect(neighboursAt(ids, 2, 3)).toEqual({ above: 4, below: null });
+    expect(neighboursAt(ids, C, 0)).toEqual({ above: null, below: A });
+    expect(neighboursAt(ids, B, 3)).toEqual({ above: D, below: null });
   });
 
   it('is undefined for a no-op drop, an index outside the list, or an entity not displayed', () => {
-    expect(neighboursAt(ids, 2, 1)).toBeUndefined();
-    expect(neighboursAt(ids, 2, -1)).toBeUndefined();
-    expect(neighboursAt(ids, 2, 4)).toBeUndefined();
-    expect(neighboursAt(ids, 9, 0)).toBeUndefined();
+    expect(neighboursAt(ids, B, 1)).toBeUndefined();
+    expect(neighboursAt(ids, B, -1)).toBeUndefined();
+    expect(neighboursAt(ids, B, 4)).toBeUndefined();
+    expect(neighboursAt(ids, MISSING, 0)).toBeUndefined();
   });
 });
 
 describe('placeItem', () => {
   it('puts the entity right after the item above', () => {
-    expect(placeItem([1, 2, 3, 4], 1, { above: 3, below: 4 })).toEqual([2, 3, 1, 4]);
+    expect(placeItem([A, B, C, D], A, { above: C, below: D })).toEqual([B, C, A, D]);
   });
 
   it('puts the entity right before the item below when there is none above', () => {
-    expect(placeItem([1, 2, 3, 4], 4, { above: null, below: 1 })).toEqual([4, 1, 2, 3]);
+    expect(placeItem([A, B, C, D], D, { above: null, below: A })).toEqual([D, A, B, C]);
   });
 
   it('keeps hidden items in place: the neighbours are what was displayed', () => {
-    // 5 is in the folder but not on screen (a search hides it).
-    expect(placeItem([1, 5, 2, 3], 3, { above: 1, below: 2 })).toEqual([1, 3, 5, 2]);
+    // E is in the folder but not on screen (a search hides it).
+    expect(placeItem([A, E, B, C], C, { above: A, below: B })).toEqual([A, C, E, B]);
   });
 
   it('puts the entity at the top when neither neighbour is in the list', () => {
-    expect(placeItem([1, 2], 2, { above: 8, below: 9 })).toEqual([2, 1]);
+    expect(placeItem([A, B], B, { above: MISSING, below: MISSING })).toEqual([B, A]);
   });
 });
 
-describe('a list that holds the same ids in two forms', () => {
-  it('finds a neighbour and the moved item whether it is 7 or "7"', () => {
-    expect(neighboursAt([1, '7', 3], 7, 2)).toEqual({ above: 3, below: null });
-    expect(placeItem([1, '7', 3], 7, { above: '3', below: null })).toEqual([1, 3, 7]);
+describe('a list that holds an id in capitals', () => {
+  it('finds a neighbour and the moved item whatever the letter case', () => {
+    const upper = '0000000A-0000-4000-8009-00000000000F';
+    const lower = upper.toLowerCase();
+    expect(neighboursAt([A, upper, C], lower, 2)).toEqual({ above: C, below: null });
+    expect(placeItem([A, upper, C], lower, { above: C, below: null })).toEqual([A, C, lower]);
   });
 });

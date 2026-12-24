@@ -14,7 +14,7 @@ describe('steeringApi target_call_id routing', () => {
     const listUrls: string[] = [];
 
     server.use(
-      http.post('*/elitea_core/task/prompt_lib/7/resp-1/steering', async ({ request }) => {
+      http.post('*/elitea_core/task/prompt_lib/00000007-0000-4000-8001-000000000000/resp-1/steering', async ({ request }) => {
         const body = (await request.json()) as { content: string; target_call_id?: string };
         postedBodies.push(body);
         return HttpResponse.json(
@@ -29,7 +29,7 @@ describe('steeringApi target_call_id routing', () => {
           { status: 202 },
         );
       }),
-      http.get('*/elitea_core/task/prompt_lib/7/resp-1/steering', ({ request }) => {
+      http.get('*/elitea_core/task/prompt_lib/00000007-0000-4000-8001-000000000000/resp-1/steering', ({ request }) => {
         listUrls.push(request.url);
         const url = new URL(request.url);
         const callId = url.searchParams.get('target_call_id');
@@ -48,13 +48,13 @@ describe('steeringApi target_call_id routing', () => {
       }),
     );
 
-    const rootResult = await queueSteering({ projectId: 7, responseMessageId: 'resp-1' }, 'stay concise', newSteeringKey());
+    const rootResult = await queueSteering({ projectId: '00000007-0000-4000-8001-000000000000', responseMessageId: 'resp-1' }, 'stay concise', newSteeringKey());
     expect(rootResult.ok).toBe(true);
     if (rootResult.ok) {
       expect(rootResult.item?.targetCallId).toBeNull();
     }
 
-    const childResult = await queueSteering({ projectId: 7, responseMessageId: 'resp-1' }, 'focus on auth', newSteeringKey(), 'call-sub-1');
+    const childResult = await queueSteering({ projectId: '00000007-0000-4000-8001-000000000000', responseMessageId: 'resp-1' }, 'focus on auth', newSteeringKey(), 'call-sub-1');
     expect(childResult.ok).toBe(true);
     if (childResult.ok) {
       expect(childResult.item?.targetCallId).toBe('call-sub-1');
@@ -65,7 +65,7 @@ describe('steeringApi target_call_id routing', () => {
       { content: 'focus on auth', target_call_id: 'call-sub-1' },
     ]);
 
-    const listed = await listSteering({ projectId: 7, responseMessageId: 'resp-1' }, undefined, 'call-sub-1');
+    const listed = await listSteering({ projectId: '00000007-0000-4000-8001-000000000000', responseMessageId: 'resp-1' }, undefined, 'call-sub-1');
     expect(listed).toHaveLength(1);
     expect(listed[0]?.targetCallId).toBe('call-sub-1');
     expect(listUrls[0]).toContain('target_call_id=call-sub-1');

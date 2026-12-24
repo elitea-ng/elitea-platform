@@ -15,8 +15,8 @@ import { AgentSkillsPanel } from '../ui/AgentSkillsPanel';
 import { renderWithProviders } from './testUtils';
 
 const BASE = '/api/v2';
-const PROJECT = '2';
-const VERSION = '11';
+const PROJECT = '00000002-0000-4000-8001-000000000000';
+const VERSION = '00000011-0000-4000-8001-000000000000';
 
 let attached: { id: number; name: string }[] = [];
 let attachBodies: Record<string, unknown>[] = [];
@@ -56,14 +56,14 @@ describe('AgentSkillsPanel — the skill "Create new" came back with (issue 3480
       <AgentSkillsPanel
         projectId={PROJECT}
         appVersionId={VERSION}
-        returnedSkillId={7}
+        returnedSkillId={'00000007-0000-4000-8001-000000000000'}
         onReturnedSkillHandled={onHandled}
       />,
     );
 
     await waitFor(() => expect(onHandled).toHaveBeenCalledTimes(1));
     expect(attachBodies).toEqual([
-      { has_relation: true, entity_version_id: 11, entity_type: 'agent', skill_version_id: 70 },
+      { has_relation: true, entity_version_id: '00000011-0000-4000-8001-000000000000', entity_type: 'agent', skill_version_id: 70 },
     ]);
     await waitFor(() => expect(screen.getByTestId('agent-skills-counter')).toHaveTextContent('1/50 skills added.'));
     expect(within(screen.getByTestId('agent-attached-skill')).getByText('Fresh skill')).toBeInTheDocument();
@@ -76,7 +76,7 @@ describe('AgentSkillsPanel — the skill "Create new" came back with (issue 3480
       <AgentSkillsPanel
         projectId={PROJECT}
         appVersionId={VERSION}
-        returnedSkillId={7}
+        returnedSkillId={'00000007-0000-4000-8001-000000000000'}
         onReturnedSkillHandled={onHandled}
       />,
     );
@@ -92,7 +92,7 @@ describe('AgentSkillsPanel — the skill "Create new" came back with (issue 3480
         projectId={PROJECT}
         appVersionId={VERSION}
         disabled
-        returnedSkillId={7}
+        returnedSkillId={'00000007-0000-4000-8001-000000000000'}
         onReturnedSkillHandled={onHandled}
       />,
     );
@@ -109,7 +109,7 @@ describe('AgentSkillsPanel — the skill "Create new" came back with (issue 3480
       <AgentSkillsPanel
         projectId={PROJECT}
         appVersionId={VERSION}
-        returnedSkillId={7}
+        returnedSkillId={'00000007-0000-4000-8001-000000000000'}
         onReturnedSkillHandled={onHandled}
       />,
     );
@@ -130,7 +130,7 @@ describe('AgentSkillsPanel — the skill "Create new" came back with (issue 3480
       <AgentSkillsPanel
         projectId={PROJECT}
         appVersionId={VERSION}
-        returnedSkillId={7}
+        returnedSkillId={'00000007-0000-4000-8001-000000000000'}
         onReturnedSkillHandled={onHandled}
       />,
     );

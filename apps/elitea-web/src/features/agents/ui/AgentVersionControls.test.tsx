@@ -13,8 +13,8 @@ import { AgentVersionControls } from './AgentVersionControls';
 import type { ComponentProps, ReactNode } from 'react';
 
 const versions = [
-  { id: 1, name: 'base', created_at: '2026-01-01T12:00:00Z' },
-  { id: 2, name: 'v1', created_at: '2026-02-01T12:00:00Z' },
+  { id: '00000001-0000-4000-8001-000000000000', name: 'base', created_at: '2026-01-01T12:00:00Z' },
+  { id: '00000002-0000-4000-8001-000000000000', name: 'v1', created_at: '2026-02-01T12:00:00Z' },
 ] as const;
 
 function withQueryClient(node: ReactNode) {
@@ -26,10 +26,10 @@ function renderControls(overrides: Partial<ComponentProps<typeof AgentVersionCon
   return renderWithTheme(
     withQueryClient(
       <AgentVersionControls
-        applicationId="42"
-        projectId="9"
+        applicationId={'00000042-0000-4000-8001-000000000000'}
+        projectId={'00000009-0000-4000-8001-000000000000'}
         versions={versions}
-        activeVersionId={1}
+        activeVersionId={'00000001-0000-4000-8001-000000000000'}
         onSelectVersion={vi.fn()}
         versionBody={{ instructions: 'do the thing' }}
         canSaveNewVersion
@@ -49,10 +49,10 @@ describe('AgentVersionControls', () => {
     server.use(
       http.post('*/elitea_core/versions/prompt_lib/:projectId/:applicationId', async ({ request }) => {
         body = await request.json();
-        return HttpResponse.json({ id: '3', application_id: '42', name: 'copied', status: 'draft' }, { status: 201 });
+        return HttpResponse.json({ id: '3', application_id: '00000042-0000-4000-8001-000000000000', name: 'copied', status: 'draft' }, { status: 201 });
       }),
     );
-    const { getByRole } = renderControls({ activeVersionId: 2 });
+    const { getByRole } = renderControls({ activeVersionId: '00000002-0000-4000-8001-000000000000' });
     await userEvent.click(getByRole('button', { name: /save as version/i }));
     await userEvent.type(getByRole('textbox'), 'copied');
     await userEvent.click(getByRole('button', { name: /^save$/i }));
@@ -86,7 +86,7 @@ describe('AgentVersionControls', () => {
     await userEvent.click(getByRole('menuitem', { name: /^v1/ }));
 
     expect(onSelectVersion).toHaveBeenCalledTimes(1);
-    expect(onSelectVersion.mock.calls[0]?.[0]).toMatchObject({ id: 2, name: 'v1' });
+    expect(onSelectVersion.mock.calls[0]?.[0]).toMatchObject({ id: '00000002-0000-4000-8001-000000000000', name: 'v1' });
   });
 
   it('renders "Save As Version" when the viewer may write', () => {
@@ -130,7 +130,7 @@ describe('AgentVersionControls — set default version', () => {
   });
 
   it('offers a set-default item inside the version menu the page actually mounts', async () => {
-    const { getByTestId } = renderControls({ activeVersionId: 2 });
+    const { getByTestId } = renderControls({ activeVersionId: '00000002-0000-4000-8001-000000000000' });
 
     await userEvent.click(getByTestId('version-selector-trigger'));
 
@@ -150,7 +150,7 @@ describe('AgentVersionControls — set default version', () => {
         return HttpResponse.json({ ok: true }, { status: 200 });
       }),
     );
-    const { getByTestId, getByRole, queryByTestId } = renderControls({ activeVersionId: 2 });
+    const { getByTestId, getByRole, queryByTestId } = renderControls({ activeVersionId: '00000002-0000-4000-8001-000000000000' });
 
     await user.click(getByTestId('version-selector-trigger'));
     await user.click(getByTestId('agent-version-set-default'));
@@ -162,7 +162,7 @@ describe('AgentVersionControls — set default version', () => {
     await user.click(getByRole('button', { name: /set as a default/i }));
 
     await waitFor(() => expect(requests).toHaveLength(1));
-    expect(requests[0]).toContain('/9/42/2');
+    expect(requests[0]).toContain('/00000009-0000-4000-8001-000000000000/00000042-0000-4000-8001-000000000000/00000002-0000-4000-8001-000000000000');
 
     // The options this render was given carry no `is_default`, so the only
     // thing that can mark a default here is the write that just succeeded.
@@ -175,7 +175,7 @@ describe('AgentVersionControls — set default version', () => {
   it('keeps the dialog open and shows the refusal when the server rejects the version', async () => {
     const user = userEvent.setup();
     server.use(http.patch(SET_DEFAULT_ROUTE, () => HttpResponse.json({ error: 'version not found' }, { status: 404 })));
-    const { getByTestId, getByRole } = renderControls({ activeVersionId: 2 });
+    const { getByTestId, getByRole } = renderControls({ activeVersionId: '00000002-0000-4000-8001-000000000000' });
 
     await user.click(getByTestId('version-selector-trigger'));
     await user.click(getByTestId('agent-version-set-default'));
@@ -198,10 +198,10 @@ describe('AgentVersionControls — set default version', () => {
   // enabled on the version that already was one.
   it('marks the default the SERVER reports, with no interaction and no prior write', async () => {
     const { getByTestId, getAllByRole } = renderControls({
-      activeVersionId: 1,
+      activeVersionId: '00000001-0000-4000-8001-000000000000',
       versions: [
-        { id: 1, name: 'base', created_at: '2026-01-01T12:00:00Z', is_default: false },
-        { id: 2, name: 'v1', created_at: '2026-02-01T12:00:00Z', is_default: true },
+        { id: '00000001-0000-4000-8001-000000000000', name: 'base', created_at: '2026-01-01T12:00:00Z', is_default: false },
+        { id: '00000002-0000-4000-8001-000000000000', name: 'v1', created_at: '2026-02-01T12:00:00Z', is_default: true },
       ],
     });
 
@@ -222,8 +222,8 @@ describe('AgentVersionControls — set default version', () => {
   it('marks base when no default is recorded', async () => {
     const { getByTestId, getAllByTestId } = renderControls({
       versions: [
-        { id: 1, name: 'base', created_at: '2026-01-01T12:00:00Z', is_default: false },
-        { id: 2, name: 'v1', created_at: '2026-02-01T12:00:00Z' },
+        { id: '00000001-0000-4000-8001-000000000000', name: 'base', created_at: '2026-01-01T12:00:00Z', is_default: false },
+        { id: '00000002-0000-4000-8001-000000000000', name: 'v1', created_at: '2026-02-01T12:00:00Z' },
       ],
     });
 
@@ -239,10 +239,10 @@ describe('AgentVersionControls — set default version', () => {
     const user = userEvent.setup();
     server.use(http.patch(SET_DEFAULT_ROUTE, () => HttpResponse.json({ ok: true }, { status: 200 })));
     const { getByTestId, getByRole, getAllByRole, queryByTestId } = renderControls({
-      activeVersionId: 1,
+      activeVersionId: '00000001-0000-4000-8001-000000000000',
       versions: [
-        { id: 1, name: 'base', created_at: '2026-01-01T12:00:00Z', is_default: false },
-        { id: 2, name: 'v1', created_at: '2026-02-01T12:00:00Z', is_default: true },
+        { id: '00000001-0000-4000-8001-000000000000', name: 'base', created_at: '2026-01-01T12:00:00Z', is_default: false },
+        { id: '00000002-0000-4000-8001-000000000000', name: 'v1', created_at: '2026-02-01T12:00:00Z', is_default: true },
       ],
     });
 
@@ -261,12 +261,12 @@ describe('AgentVersionControls — set default version', () => {
   });
 
   it('offers no set-default item to a read-only viewer, and none before the project id resolves', async () => {
-    const readOnly = renderControls({ activeVersionId: 2, canSaveNewVersion: false });
+    const readOnly = renderControls({ activeVersionId: '00000002-0000-4000-8001-000000000000', canSaveNewVersion: false });
     await userEvent.click(readOnly.getByTestId('version-selector-trigger'));
     expect(readOnly.queryByTestId('agent-version-set-default')).not.toBeInTheDocument();
     readOnly.unmount();
 
-    const noProject = renderControls({ activeVersionId: 2, projectId: undefined });
+    const noProject = renderControls({ activeVersionId: '00000002-0000-4000-8001-000000000000', projectId: undefined });
     await userEvent.click(noProject.getByTestId('version-selector-trigger'));
     expect(noProject.queryByTestId('agent-version-set-default')).not.toBeInTheDocument();
   });
@@ -296,7 +296,7 @@ function serveInUse(): void {
       HttpResponse.json({
         items: [],
         in_use: true,
-        referencing_parents: [{ application_id: 77, version_id: 5, application_name: 'Parent Agent', version_name: 'prod' }],
+        referencing_parents: [{ application_id: '00000077-0000-4000-8001-000000000000', version_id: '00000005-0000-4000-8001-000000000000', application_name: 'Parent Agent', version_name: 'prod' }],
         replacement_versions: [{ id: 1, name: 'base', created_at: '2026-01-01T12:00:00Z' }],
       }),
     ),
@@ -323,7 +323,7 @@ describe('AgentVersionControls — delete version', () => {
   });
 
   function renderDeletable(overrides: Partial<ComponentProps<typeof AgentVersionControls>> = {}) {
-    return renderControls({ activeVersionId: 2, versionDelete: { onVersionDeleted: vi.fn() }, ...overrides });
+    return renderControls({ activeVersionId: '00000002-0000-4000-8001-000000000000', versionDelete: { onVersionDeleted: vi.fn() }, ...overrides });
   }
 
   it('offers a delete item inside the version menu, enabled for an ordinary version', async () => {
@@ -340,15 +340,15 @@ describe('AgentVersionControls — delete version', () => {
   });
 
   it('refuses the "base" version and the version that is the default', async () => {
-    const onBase = renderDeletable({ activeVersionId: 1 });
+    const onBase = renderDeletable({ activeVersionId: '00000001-0000-4000-8001-000000000000' });
     await userEvent.click(onBase.getByTestId('version-selector-trigger'));
     expect(onBase.getByTestId('agent-version-delete')).toHaveAttribute('aria-disabled', 'true');
     onBase.unmount();
 
     const onDefault = renderDeletable({
       versions: [
-        { id: 1, name: 'base', created_at: '2026-01-01T12:00:00Z', is_default: false },
-        { id: 2, name: 'v1', created_at: '2026-02-01T12:00:00Z', is_default: true },
+        { id: '00000001-0000-4000-8001-000000000000', name: 'base', created_at: '2026-01-01T12:00:00Z', is_default: false },
+        { id: '00000002-0000-4000-8001-000000000000', name: 'v1', created_at: '2026-02-01T12:00:00Z', is_default: true },
       ],
     });
     await userEvent.click(onDefault.getByTestId('version-selector-trigger'));
@@ -392,7 +392,7 @@ describe('AgentVersionControls — delete version', () => {
     await waitFor(() => expect(requests).toHaveLength(1));
     // The version the MENU offered, which is the whole point of moving the
     // trigger there: /{projectId}/{applicationId}/{versionId}.
-    expect(requests[0]).toContain('/9/42/2');
+    expect(requests[0]).toContain('/00000009-0000-4000-8001-000000000000/00000042-0000-4000-8001-000000000000/00000002-0000-4000-8001-000000000000');
     await waitFor(() => expect(onVersionDeleted).toHaveBeenCalledTimes(1));
 
     // The optimistic update. The `versions` prop still holds the deleted row
@@ -484,7 +484,7 @@ describe('AgentVersionControls — delete version', () => {
     // The version being deleted stays in the path; the replacement rides as
     // `replacement_version_id` on the SAME call — not the old
     // batch-replace-then-delete pair, which repointed the wrong rows.
-    expect(requests[0]?.path).toContain('/9/42/2');
+    expect(requests[0]?.path).toContain('/00000009-0000-4000-8001-000000000000/00000042-0000-4000-8001-000000000000/00000002-0000-4000-8001-000000000000');
     expect(requests[0]?.search).toContain('replacement_version_id=1');
     await waitFor(() => expect(onVersionDeleted).toHaveBeenCalledTimes(1));
   });
@@ -495,7 +495,7 @@ describe('AgentVersionControls — delete version', () => {
     expect(readOnly.queryByTestId('agent-version-delete')).not.toBeInTheDocument();
     readOnly.unmount();
 
-    const noCaller = renderControls({ activeVersionId: 2 });
+    const noCaller = renderControls({ activeVersionId: '00000002-0000-4000-8001-000000000000' });
     await userEvent.click(noCaller.getByTestId('version-selector-trigger'));
     expect(noCaller.queryByTestId('agent-version-delete')).not.toBeInTheDocument();
     noCaller.unmount();

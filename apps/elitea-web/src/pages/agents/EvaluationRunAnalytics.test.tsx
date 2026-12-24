@@ -17,7 +17,7 @@ import { server } from '@/test/setup';
 import { EvaluationRunAnalytics } from './EvaluationRunAnalytics';
 import { useEvaluationRunsLink } from './lib/useEvaluationRunsLink';
 
-const ADDRESS = '/agents/latest/42/evaluation-runs/9';
+const ADDRESS = '/agents/latest/00000042-0000-4000-8001-000000000000/evaluation-runs/9';
 
 /** Stands in for the editor: the link it gives to the page, and where it opens. */
 function Editor() {
@@ -135,7 +135,7 @@ describe('the Analytics page of a run', () => {
   });
 
   it('does not show a run of another agent', async () => {
-    serve(usage(), { ...RUN, application_id: 7 });
+    serve(usage(), { ...RUN, application_id: '00000007-0000-4000-8001-000000000000' });
     open(ADDRESS);
     expect(await screen.findByTestId('run-analytics-no-run')).toBeInTheDocument();
     expect(screen.queryByTestId('run-analytics')).not.toBeInTheDocument();
@@ -179,7 +179,7 @@ describe('the Analytics page of a run', () => {
 
   it('returns with Back to the Runs list that opened it', async () => {
     serve(usage());
-    const router = open('/agents/latest/42');
+    const router = open('/agents/latest/00000042-0000-4000-8001-000000000000');
     await userEvent.click(await screen.findByRole('button', { name: 'editor' }));
     await screen.findByTestId('run-analytics-costs');
     // A tab is not a step of the history: one Back leaves the page.

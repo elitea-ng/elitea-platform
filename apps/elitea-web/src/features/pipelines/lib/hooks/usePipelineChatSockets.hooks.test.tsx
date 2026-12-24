@@ -22,7 +22,7 @@ describe('usePipelineChatSockets', () => {
     renderHook(
       () =>
         usePipelineChatSockets({
-          conversationId: 7,
+          conversationId: '00000007-0000-4000-8001-000000000000',
           conversationUuid: 'uuid-7',
           projectId: 'p1',
           setChatHistory: () => {},
@@ -31,7 +31,7 @@ describe('usePipelineChatSockets', () => {
     );
 
     expect(client.getEmitted('chat_enter_room')).toEqual([
-      { event: 'chat_enter_room', payload: { conversation_id: '7', conversation_uuid: 'uuid-7', project_id: 'p1' } },
+      { event: 'chat_enter_room', payload: { conversation_id: '00000007-0000-4000-8001-000000000000', conversation_uuid: 'uuid-7', project_id: 'p1' } },
     ]);
   });
 
@@ -40,7 +40,7 @@ describe('usePipelineChatSockets', () => {
     const { unmount } = renderHook(
       () =>
         usePipelineChatSockets({
-          conversationId: 7,
+          conversationId: '00000007-0000-4000-8001-000000000000',
           conversationUuid: 'uuid-7',
           projectId: 'p1',
           setChatHistory: () => {},
@@ -58,7 +58,7 @@ describe('usePipelineChatSockets', () => {
     renderHook(
       () =>
         usePipelineChatSockets({
-          conversationId: 7,
+          conversationId: '00000007-0000-4000-8001-000000000000',
           conversationUuid: 'uuid-7',
           projectId: 'p1',
           onRemoteChatMessageSync,
@@ -83,7 +83,7 @@ describe('usePipelineChatSockets', () => {
     renderHook(
       () =>
         usePipelineChatSockets({
-          conversationId: 7,
+          conversationId: '00000007-0000-4000-8001-000000000000',
           conversationUuid: 'uuid-7',
           projectId: 'p1',
           setChatHistory,

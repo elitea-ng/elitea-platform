@@ -23,7 +23,7 @@ import { EditInstructionsWithAiButton } from './EditInstructionsWithAiButton';
 const BASE = '/api/v2';
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
-const llmSettings = { model_name: 'qwen3.5', model_project_id: 1 } as AgentLlmSettings;
+const llmSettings = { model_name: 'qwen3.5', model_project_id: '00000001-0000-4000-8001-000000000000' } as AgentLlmSettings;
 
 const current = (instructions: string) => ({
   name: 'Helper',
@@ -62,7 +62,7 @@ function serveConfigurations(
   const defaultModel = options.defaultModel ?? null;
   const configured = options.defaultConfigured ?? defaultModel !== null;
   server.use(
-    http.get(`${BASE}/configurations/models/7`, () =>
+    http.get(`${BASE}/configurations/models/00000007-0000-4000-8001-000000000000`, () =>
       defaultModel === NO_CATALOGUE
         ? new HttpResponse(null, { status: 404 })
         : HttpResponse.json({ items: [], total: 0, default_model_name: defaultModel, default_model_configured: configured }),
@@ -81,7 +81,7 @@ function serveConfigurations(
             ],
       ),
     ),
-    http.get(`${BASE}/configurations/configurations/7`, () =>
+    http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () =>
       HttpResponse.json({
         items: options.authored === undefined ? [] : [{ type: 'service_prompts', data: { key: 'edit_application_draft', prompt: options.authored } }],
         total: 0,
@@ -94,8 +94,8 @@ function serveConfigurations(
 function refuseConfigurations(): void {
   server.use(
     http.get(`${BASE}/configurations/available/`, () => new HttpResponse(null, { status: 404 })),
-    http.get(`${BASE}/configurations/configurations/7`, () => new HttpResponse(null, { status: 404 })),
-    http.get(`${BASE}/configurations/models/7`, () => new HttpResponse(null, { status: 404 })),
+    http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () => new HttpResponse(null, { status: 404 })),
+    http.get(`${BASE}/configurations/models/00000007-0000-4000-8001-000000000000`, () => new HttpResponse(null, { status: 404 })),
   );
 }
 
@@ -121,7 +121,7 @@ describe('EditInstructionsWithAiButton — the gate', () => {
     );
     renderButton(
       <EditInstructionsWithAiButton
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         current={current("be helpful")}
         llmSettings={llmSettings}
         onApply={vi.fn()}
@@ -137,7 +137,7 @@ describe('EditInstructionsWithAiButton — the gate', () => {
     refuseConfigurations();
     renderButton(
       <EditInstructionsWithAiButton
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         current={current("be helpful")}
         llmSettings={llmSettings}
         onApply={vi.fn()}
@@ -150,7 +150,7 @@ describe('EditInstructionsWithAiButton — the gate', () => {
     serveConfigurations({ fallback: 'You rewrite agent instructions.' });
     renderButton(
       <EditInstructionsWithAiButton
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         current={current("be helpful")}
         llmSettings={null}
         onApply={vi.fn()}
@@ -163,7 +163,7 @@ describe('EditInstructionsWithAiButton — the gate', () => {
     serveConfigurations({ fallback: 'You rewrite agent instructions.' });
     renderButton(
       <EditInstructionsWithAiButton
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         current={current("be helpful")}
         llmSettings={llmSettings}
         onApply={vi.fn()}
@@ -180,7 +180,7 @@ describe('EditInstructionsWithAiButton — generate and apply', () => {
     serveConfigurations({ authored: 'AUTHORED PROMPT', fallback: 'FALLBACK PROMPT' });
     let body: Record<string, unknown> = {};
     server.use(
-      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/7`, async ({ request }) => {
+      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         body = (await request.json()) as Record<string, unknown>;
         return HttpResponse.json({ content: 'Be friendly and concise.' });
       }),
@@ -188,7 +188,7 @@ describe('EditInstructionsWithAiButton — generate and apply', () => {
 
     renderButton(
       <EditInstructionsWithAiButton
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         current={current("Be helpful.")}
         llmSettings={llmSettings}
         onApply={onApply}
@@ -224,12 +224,12 @@ describe('EditInstructionsWithAiButton — generate and apply', () => {
       suggested_toolkits: [],
     };
     server.use(
-      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/7`, () =>
+      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({ content: '```json\n' + JSON.stringify(draft) + '\n```' }),
       ),
     );
     renderButton(
-      <EditInstructionsWithAiButton projectId="7" current={current('Be helpful.')} llmSettings={llmSettings} onApply={onApply} />,
+      <EditInstructionsWithAiButton projectId={'00000007-0000-4000-8001-000000000000'} current={current('Be helpful.')} llmSettings={llmSettings} onApply={onApply} />,
     );
     await user.click(await screen.findByTestId('ai-edit-instructions-button'));
     await user.type(screen.getByLabelText('What should change?'), 'friendlier');
@@ -254,9 +254,9 @@ describe('EditInstructionsWithAiButton — generate and apply', () => {
   async function generateRaw(content: string, onApply = vi.fn()) {
     const user = userEvent.setup();
     serveConfigurations({ fallback: 'FALLBACK PROMPT' });
-    server.use(http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/7`, () => HttpResponse.json({ content })));
+    server.use(http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ content })));
     renderButton(
-      <EditInstructionsWithAiButton projectId="7" current={current('Be helpful.')} llmSettings={llmSettings} onApply={onApply} />,
+      <EditInstructionsWithAiButton projectId={'00000007-0000-4000-8001-000000000000'} current={current('Be helpful.')} llmSettings={llmSettings} onApply={onApply} />,
     );
     await user.click(await screen.findByTestId('ai-edit-instructions-button'));
     await user.type(screen.getByLabelText('What should change?'), 'x');
@@ -292,13 +292,13 @@ describe('EditInstructionsWithAiButton — generate and apply', () => {
     serveConfigurations({ authored: 'A {{skills}} B {skills} C {current_config}' });
     let body: Record<string, unknown> = {};
     server.use(
-      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/7`, async ({ request }) => {
+      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         body = (await request.json()) as Record<string, unknown>;
         return HttpResponse.json({ content: 'ok' });
       }),
     );
     renderButton(
-      <EditInstructionsWithAiButton projectId="7" current={current('x')} llmSettings={llmSettings} onApply={vi.fn()} />,
+      <EditInstructionsWithAiButton projectId={'00000007-0000-4000-8001-000000000000'} current={current('x')} llmSettings={llmSettings} onApply={vi.fn()} />,
     );
     await user.click(await screen.findByTestId('ai-edit-instructions-button'));
     await user.type(screen.getByLabelText('What should change?'), 'y');
@@ -312,13 +312,13 @@ describe('EditInstructionsWithAiButton — generate and apply', () => {
     serveConfigurations({ authored: 'Config: {current_config} Schema: {{"name": "x"}}' });
     let body: Record<string, unknown> = {};
     server.use(
-      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/7`, async ({ request }) => {
+      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         body = (await request.json()) as Record<string, unknown>;
         return HttpResponse.json({ content: 'ok' });
       }),
     );
     renderButton(
-      <EditInstructionsWithAiButton projectId="7" current={current('Be {{x}} helpful.')} llmSettings={llmSettings} onApply={vi.fn()} />,
+      <EditInstructionsWithAiButton projectId={'00000007-0000-4000-8001-000000000000'} current={current('Be {{x}} helpful.')} llmSettings={llmSettings} onApply={vi.fn()} />,
     );
     await user.click(await screen.findByTestId('ai-edit-instructions-button'));
     await user.type(screen.getByLabelText('What should change?'), 'shorter');
@@ -334,12 +334,12 @@ describe('EditInstructionsWithAiButton — generate and apply', () => {
     const user = userEvent.setup();
     serveConfigurations({ fallback: 'FALLBACK PROMPT' });
     server.use(
-      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/7`, () => new HttpResponse(null, { status: 500 })),
+      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/00000007-0000-4000-8001-000000000000`, () => new HttpResponse(null, { status: 500 })),
     );
 
     renderButton(
       <EditInstructionsWithAiButton
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         current={current("Be helpful.")}
         llmSettings={llmSettings}
         onApply={vi.fn()}
@@ -358,12 +358,12 @@ describe('EditInstructionsWithAiButton — generate and apply', () => {
     const user = userEvent.setup();
     serveConfigurations({ fallback: 'FALLBACK PROMPT' });
     server.use(
-      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/7`, () => HttpResponse.json({ content: '   ' })),
+      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ content: '   ' })),
     );
 
     renderButton(
       <EditInstructionsWithAiButton
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         current={current("Be helpful.")}
         llmSettings={llmSettings}
         onApply={vi.fn()}
@@ -393,14 +393,14 @@ describe('EditInstructionsWithAiButton — the model', () => {
     serveConfigurations({ fallback: 'FALLBACK PROMPT', defaultModel, ...(defaultConfigured === undefined ? {} : { defaultConfigured }) });
     let body: Record<string, unknown> = {};
     server.use(
-      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/7`, async ({ request }) => {
+      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         body = (await request.json()) as Record<string, unknown>;
         return HttpResponse.json({ content: 'Draft.' });
       }),
     );
     renderButton(
       <EditInstructionsWithAiButton
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         current={current("Be helpful.")}
         llmSettings={settings}
         onApply={vi.fn()}

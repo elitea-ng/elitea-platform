@@ -30,7 +30,7 @@ const detail: MessageTraceStepDetail = { ...step, tool_inputs: {}, tool_output: 
 it('retains the verified public proof in the live tool action and uses the caller project', () => {
   const action = buildToolActions([], [fixture.first_attempt_history], '', undefined, undefined)[0]!;
   expect(action.toolMeta?.['code_debug_v1']).toEqual(fixture.first_attempt_history.metadata.code_debug_v1);
-  renderWithTheme(<TraceStepDetailProvider projectId="7"><ToolModal open onClose={vi.fn()} toolAction={action} /></TraceStepDetailProvider>);
+  renderWithTheme(<TraceStepDetailProvider projectId={'00000007-0000-4000-8001-000000000000'}><ToolModal open onClose={vi.fn()} toolAction={action} /></TraceStepDetailProvider>);
   expect(screen.getByText('Code debug · run · attempt 1')).toBeVisible();
   expect(screen.getByRole('button', { name: 'Download verified snapshot' })).toBeVisible();
 });
@@ -45,15 +45,15 @@ it('retains distinct first-attempt history and retry references after trace-row 
   expect(actions.map(action => action.toolMeta?.['code_debug_v1'])).toEqual([
     fixture.first_attempt_history.metadata.code_debug_v1, fixture.retry_committed.metadata.code_debug_v1,
   ]);
-  server.use(http.get('/api/v2/elitea_core/message_trace/prompt_lib/7/102', () => HttpResponse.json({ ...detail, id: 102 })));
-  renderWithTheme(<TraceStepDetailProvider projectId="7"><ToolModal open onClose={vi.fn()} toolAction={actions[1]!} /></TraceStepDetailProvider>);
+  server.use(http.get('/api/v2/elitea_core/message_trace/prompt_lib/00000007-0000-4000-8001-000000000000/102', () => HttpResponse.json({ ...detail, id: 102 })));
+  renderWithTheme(<TraceStepDetailProvider projectId={'00000007-0000-4000-8001-000000000000'}><ToolModal open onClose={vi.fn()} toolAction={actions[1]!} /></TraceStepDetailProvider>);
   expect(screen.getByText('Code debug · run · attempt 2')).toBeVisible();
   expect(screen.queryByText('Code debug · run · attempt 1')).toBeNull();
 });
 
 it('keeps a retry warning without a first-attempt artifact fallback', () => {
   const action = buildToolActions([], [fixture.retry_current_warning], '', undefined, undefined)[0]!;
-  renderWithTheme(<TraceStepDetailProvider projectId="7"><ToolModal open onClose={vi.fn()} toolAction={action} /></TraceStepDetailProvider>);
+  renderWithTheme(<TraceStepDetailProvider projectId={'00000007-0000-4000-8001-000000000000'}><ToolModal open onClose={vi.fn()} toolAction={action} /></TraceStepDetailProvider>);
   expect(screen.getByText('Code debug · run · attempt 2')).toBeVisible();
   expect(screen.getByRole('status')).toHaveTextContent('artifact is unavailable');
   expect(screen.queryByRole('button', { name: 'Download verified snapshot' })).toBeNull();
@@ -69,30 +69,30 @@ it('leaves unrelated tool metadata and modal panes unchanged', () => {
 });
 
 it('shows only the exact selected run-history row artifact', () => {
-  const view = renderWithTheme(<RunHistoryTraceSteps projectId="7" scopeKey="conversation-1" steps={[step]} selectedStep={step} detail={detail} onSelect={vi.fn()} />);
+  const view = renderWithTheme(<RunHistoryTraceSteps projectId={'00000007-0000-4000-8001-000000000000'} scopeKey="conversation-1" steps={[step]} selectedStep={step} detail={detail} onSelect={vi.fn()} />);
   expect(screen.getByRole('button', { name: 'Download verified snapshot' })).toBeVisible();
-  view.rerender(<RunHistoryTraceSteps projectId="7" scopeKey="conversation-1" steps={[step]} selectedStep={step} detail={{ ...detail, id: 102 }} onSelect={vi.fn()} />);
+  view.rerender(<RunHistoryTraceSteps projectId={'00000007-0000-4000-8001-000000000000'} scopeKey="conversation-1" steps={[step]} selectedStep={step} detail={{ ...detail, id: 102 }} onSelect={vi.fn()} />);
   expect(screen.queryByTestId('code-debug-artifact')).toBeNull();
-  view.rerender(<RunHistoryTraceSteps projectId="7" scopeKey="conversation-1" steps={[step]} selectedStep={step} detail={{ ...detail, message_group_id: 52 }} onSelect={vi.fn()} />);
+  view.rerender(<RunHistoryTraceSteps projectId={'00000007-0000-4000-8001-000000000000'} scopeKey="conversation-1" steps={[step]} selectedStep={step} detail={{ ...detail, message_group_id: 52 }} onSelect={vi.fn()} />);
   expect(screen.queryByTestId('code-debug-artifact')).toBeNull();
 });
 
 it('renders persisted artifact metadata after the authorized detail read', async () => {
-  server.use(http.get('/api/v2/elitea_core/message_trace/prompt_lib/7/101', ({ request }) => {
+  server.use(http.get('/api/v2/elitea_core/message_trace/prompt_lib/00000007-0000-4000-8001-000000000000/101', ({ request }) => {
     expect(new URL(request.url).searchParams.get('message_group_id')).toBe('51');
     return HttpResponse.json(detail);
   }));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  renderWithTheme(<QueryClientProvider client={client}><PersistedMessageTrace value={{ projectId: '7', conversationId: '10', messageGroupId: 51, failed: false, steps: [step] }} /></QueryClientProvider>);
+  renderWithTheme(<QueryClientProvider client={client}><PersistedMessageTrace value={{ projectId: '00000007-0000-4000-8001-000000000000', conversationId: '00000010-0000-4000-8001-000000000000', messageGroupId: 51, failed: false, steps: [step] }} /></QueryClientProvider>);
   const user = userEvent.setup();
   await user.click(screen.getByRole('button', { name: 'Execution details' }));
   expect(await screen.findByRole('button', { name: 'Download verified snapshot' })).toBeVisible();
 });
 
 it('keeps foreign persisted detail metadata inert', async () => {
-  server.use(http.get('/api/v2/elitea_core/message_trace/prompt_lib/7/101', () => HttpResponse.json({ ...detail, message_group_id: 52, tool_output: 'foreign row' })));
+  server.use(http.get('/api/v2/elitea_core/message_trace/prompt_lib/00000007-0000-4000-8001-000000000000/101', () => HttpResponse.json({ ...detail, message_group_id: 52, tool_output: 'foreign row' })));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  renderWithTheme(<QueryClientProvider client={client}><PersistedMessageTrace value={{ projectId: '7', conversationId: '10', messageGroupId: 51, failed: false, steps: [step] }} /></QueryClientProvider>);
+  renderWithTheme(<QueryClientProvider client={client}><PersistedMessageTrace value={{ projectId: '00000007-0000-4000-8001-000000000000', conversationId: '00000010-0000-4000-8001-000000000000', messageGroupId: 51, failed: false, steps: [step] }} /></QueryClientProvider>);
   const user = userEvent.setup();
   await user.click(screen.getByRole('button', { name: 'Execution details' }));
   await screen.findByText('foreign row');

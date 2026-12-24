@@ -21,7 +21,7 @@ import {
 import { renderWithProviders } from './testUtils';
 
 const BASE = '/api/v2';
-const PROJECT = '2';
+const PROJECT = '00000002-0000-4000-8001-000000000000';
 /** Attaching forks the skill into the project, so the catalog needs this. */
 const FORK = new Set([PERMISSIONS.applications.fork]);
 
@@ -62,10 +62,10 @@ beforeEach(() => {
       });
     }),
     http.get(`${BASE}/elitea_core/applications/prompt_lib/:projectId`, () =>
-      HttpResponse.json({ total: 1, rows: [{ id: '3', name: 'Helper' }] }),
+      HttpResponse.json({ total: 1, rows: [{ id: '00000003-0000-4000-8001-000000000000', name: 'Helper' }] }),
     ),
     http.get(`${BASE}/elitea_core/application/prompt_lib/:projectId/:applicationId`, () =>
-      HttpResponse.json({ id: '3', name: 'Helper', versions: [{ id: 77, name: 'latest' }] }),
+      HttpResponse.json({ id: '00000003-0000-4000-8001-000000000000', name: 'Helper', versions: [{ id: 77, name: 'latest' }] }),
     ),
     // Empty by default — most tests are not about this endpoint. The
     // "already attached" tests below override it per-case.
@@ -87,16 +87,16 @@ describe('publishedVersionIdOf', () => {
   it('picks the published version, never merely the first', () => {
     expect(
       publishedVersionIdOf({
-        id: 1,
+        id: '00000001-0000-4000-8001-000000000000',
         versions: [
-          { id: 5, status: 'draft' },
-          { id: 6, status: 'published' },
+          { id: '00000005-0000-4000-8001-000000000000', status: 'draft' },
+          { id: '00000006-0000-4000-8001-000000000000', status: 'published' },
         ],
       }),
-    ).toBe(6);
+    ).toBe('00000006-0000-4000-8001-000000000000');
     // A catalog row with nothing published is not attachable, and says so by
     // resolving to nothing rather than to its draft.
-    expect(publishedVersionIdOf({ id: 1, versions: [{ id: 5, status: 'draft' }] })).toBeUndefined();
+    expect(publishedVersionIdOf({ id: '00000001-0000-4000-8001-000000000000', versions: [{ id: '00000005-0000-4000-8001-000000000000', status: 'draft' }] })).toBeUndefined();
   });
 });
 
@@ -104,12 +104,12 @@ describe('attachRequestOf', () => {
   it('refuses to build a request out of an unselected agent version', () => {
     // `Number('')` is 0, and an attach aimed at agent version 0 is a request
     // the server can only refuse.
-    expect(attachRequestOf(42, 6, '')).toBeUndefined();
-    expect(attachRequestOf(undefined, 6, '77')).toBeUndefined();
-    expect(attachRequestOf(42, 6, '77')).toEqual({
+    expect(attachRequestOf('00000042-0000-4000-8001-000000000000', '00000006-0000-4000-8001-000000000000', '')).toBeUndefined();
+    expect(attachRequestOf(undefined, '00000006-0000-4000-8001-000000000000', '00000077-0000-4000-8001-000000000000')).toBeUndefined();
+    expect(attachRequestOf('00000042-0000-4000-8001-000000000000', '00000006-0000-4000-8001-000000000000', '00000077-0000-4000-8001-000000000000')).toEqual({
       publicSkillId: 42,
       publicVersionId: 6,
-      agentVersionIds: [77],
+      agentVersionIds: ['00000077-0000-4000-8001-000000000000'],
     });
   });
 });
@@ -117,12 +117,12 @@ describe('attachRequestOf', () => {
 describe('alreadyAttachedVersionIds', () => {
   it('collects the entity_version_id of every row, dropping rows with none', () => {
     const ids = alreadyAttachedVersionIds([
-      { application_id: 1, name: 'A', entity_version_id: 77 },
-      { application_id: 2, name: 'B', entity_version_id: 90 },
-      { application_id: 3, name: 'C' },
+      { application_id: '00000001-0000-4000-8001-000000000000', name: 'A', entity_version_id: '00000077-0000-4000-8001-000000000000' },
+      { application_id: '00000002-0000-4000-8001-000000000000', name: 'B', entity_version_id: '00000090-0000-4000-8001-000000000000' },
+      { application_id: '00000003-0000-4000-8001-000000000000', name: 'C' },
     ]);
-    expect(ids.has(77)).toBe(true);
-    expect(ids.has(90)).toBe(true);
+    expect(ids.has('00000077-0000-4000-8001-000000000000')).toBe(true);
+    expect(ids.has('00000090-0000-4000-8001-000000000000')).toBe(true);
     expect(ids.size).toBe(2);
   });
 
@@ -135,10 +135,10 @@ describe('alreadyAttachedAgentNames', () => {
   it('dedupes names, in first-seen order, dropping blanks', () => {
     expect(
       alreadyAttachedAgentNames([
-        { application_id: 1, name: 'Helper', entity_version_id: 77 },
-        { application_id: 1, name: 'Helper', entity_version_id: 78 },
-        { application_id: 2, name: 'Reviewer', entity_version_id: 90 },
-        { application_id: 3, name: '', entity_version_id: 91 },
+        { application_id: '00000001-0000-4000-8001-000000000000', name: 'Helper', entity_version_id: '00000077-0000-4000-8001-000000000000' },
+        { application_id: '00000001-0000-4000-8001-000000000000', name: 'Helper', entity_version_id: '00000078-0000-4000-8001-000000000000' },
+        { application_id: '00000002-0000-4000-8001-000000000000', name: 'Reviewer', entity_version_id: '00000090-0000-4000-8001-000000000000' },
+        { application_id: '00000003-0000-4000-8001-000000000000', name: '', entity_version_id: '00000091-0000-4000-8001-000000000000' },
       ]),
     ).toEqual(['Helper', 'Reviewer']);
   });
@@ -148,7 +148,7 @@ describe('reportOutcome', () => {
   it('reports a per-agent failure that arrived inside a 200', () => {
     const setMessage = vi.fn();
     const done = vi.fn();
-    reportOutcome([{ agent_version_id: 77, ok: false, error: 'agent version not found' }], setMessage, done);
+    reportOutcome([{ agent_version_id: '00000077-0000-4000-8001-000000000000', ok: false, error: 'agent version not found' }], setMessage, done);
     expect(setMessage).toHaveBeenCalledWith('agent version not found');
     expect(done).not.toHaveBeenCalled();
   });
@@ -185,7 +185,7 @@ describe('PublicSkillsCatalog', () => {
     expect(attachBodies[0]).toEqual({
       public_skill_id: 42,
       public_version_id: 6,
-      agent_version_ids: [77],
+      agent_version_ids: ['00000077-0000-4000-8001-000000000000'],
       entity_type: 'agent',
     });
   });
@@ -195,7 +195,7 @@ describe('PublicSkillsCatalog', () => {
       http.get(`${BASE}/elitea_core/agents_with_skill/prompt_lib/:projectId/:skillId`, () =>
         HttpResponse.json({
           total: 1,
-          rows: [{ application_id: 3, name: 'Helper', entity_version_id: 77 }],
+          rows: [{ application_id: '00000003-0000-4000-8001-000000000000', name: 'Helper', entity_version_id: '00000077-0000-4000-8001-000000000000' }],
         }),
       ),
     );

@@ -7,7 +7,7 @@ describe('normaliseParticipant', () => {
     const result = normaliseParticipant({
       id: 42,
       entity_name: 'application',
-      entity_meta: { id: 'a1', name: 'Agent', project_id: '7', model_name: 'gpt-4', integration_uid: 'iu-1' },
+      entity_meta: { id: 'a1', name: 'Agent', project_id: '00000007-0000-4000-8001-000000000000', model_name: 'gpt-4', integration_uid: 'iu-1' },
       meta: { name: 'Agent', user_name: 'alice', user_avatar: 'a.png', is_container: true, mcp: false },
       entity_settings: {
         llm_settings: { temperature: 0.5 },
@@ -23,7 +23,7 @@ describe('normaliseParticipant', () => {
     expect(result).toEqual({
       id: '42',
       entityName: 'application',
-      entityMeta: { id: 'a1', name: 'Agent', projectId: '7', modelName: 'gpt-4', integrationUid: 'iu-1' },
+      entityMeta: { id: 'a1', name: 'Agent', projectId: '00000007-0000-4000-8001-000000000000', modelName: 'gpt-4', integrationUid: 'iu-1' },
       meta: { name: 'Agent', userName: 'alice', userAvatar: 'a.png', isContainer: true, mcp: false },
       entitySettings: {
         llmSettings: { temperature: 0.5 },

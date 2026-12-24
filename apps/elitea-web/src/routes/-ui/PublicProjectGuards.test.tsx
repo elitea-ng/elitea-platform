@@ -24,7 +24,7 @@ function mockConfig(allowProjectOwnLlms: boolean): void {
       vite_server_url: '/api/v2',
       vite_base_uri: '/',
       // The image says 99; the server (below) says 11.
-      vite_public_project_id: '99',
+      vite_public_project_id: '00000099-0000-4000-8001-000000000000',
       allow_project_own_llms: allowProjectOwnLlms,
     },
   });
@@ -52,7 +52,7 @@ async function renderGuarded(guard: 'skills' | 'integration', projectId: string)
 
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: '/api/v2' });
-  server.use(http.get(SETTINGS_URL, () => HttpResponse.json({ public_project_id: 11 })));
+  server.use(http.get(SETTINGS_URL, () => HttpResponse.json({ public_project_id: '00000011-0000-4000-8001-000000000000' })));
 });
 
 afterEach(() => {
@@ -80,7 +80,7 @@ describe('SkillsPublicProjectGuard', () => {
         await new Promise<void>((resolve) => {
           answer = resolve;
         });
-        return HttpResponse.json({ public_project_id: 11 });
+        return HttpResponse.json({ public_project_id: '00000011-0000-4000-8001-000000000000' });
       }),
     );
     await renderGuarded('skills', '11');

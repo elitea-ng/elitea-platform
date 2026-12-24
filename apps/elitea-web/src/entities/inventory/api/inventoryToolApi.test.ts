@@ -31,8 +31,8 @@ const INVOKE_ROUTE = `${BASE}/inventory/tools/:projectId/:family/:tool/invoke`;
 const INVOCATION_ROUTE = `${BASE}/inventory/invocations/:projectId/:family/:tool/:invocationId`;
 
 const TARGET: InventoryTarget = {
-  projectId: '7',
-  toolkitId: '42',
+  projectId: '00000007-0000-4000-8001-000000000000',
+  toolkitId: '00000042-0000-4000-8001-000000000000',
   settings: { bucket: 'graphs', llm_model: 'gpt-5' },
 };
 
@@ -90,7 +90,7 @@ describe('the invocation envelope', () => {
       top_k: 200,
     });
     expect(sent.bodies[0]).toEqual({
-      configuration: { application_id: 42, parameters: { bucket: 'graphs', llm_model: 'gpt-5' } },
+      configuration: { application_id: '00000042-0000-4000-8001-000000000000', parameters: { bucket: 'graphs', llm_model: 'gpt-5' } },
       parameters: { query: 'checkout', top_k: 200 },
     });
   });
@@ -100,9 +100,9 @@ describe('startInventoryTool', () => {
   it('posts the envelope to the facade path and answers the invocation id', async () => {
     const sent = serveInvoke('inv-1');
     await expect(startInventoryTool(TARGET, INVENTORY_FAMILY, 'get_stats', {})).resolves.toBe('inv-1');
-    expect(sent.urls).toEqual(['/api/v2/inventory/tools/7/inventory/get_stats/invoke']);
+    expect(sent.urls).toEqual(['/api/v2/inventory/tools/00000007-0000-4000-8001-000000000000/inventory/get_stats/invoke']);
     expect(sent.bodies[0]).toEqual({
-      configuration: { application_id: 42, parameters: { bucket: 'graphs', llm_model: 'gpt-5' } },
+      configuration: { application_id: '00000042-0000-4000-8001-000000000000', parameters: { bucket: 'graphs', llm_model: 'gpt-5' } },
       parameters: {},
     });
   });
@@ -110,7 +110,7 @@ describe('startInventoryTool', () => {
   it('addresses the read-only family when it is the one asked for', () => {
     const sent = serveInvoke();
     return startInventoryTool(TARGET, INVENTORY_SEARCH_FAMILY, 'investigate', {}).then(() => {
-      expect(sent.urls[0]).toBe('/api/v2/inventory/tools/7/inventory_search/investigate/invoke');
+      expect(sent.urls[0]).toBe('/api/v2/inventory/tools/00000007-0000-4000-8001-000000000000/inventory_search/investigate/invoke');
     });
   });
 
@@ -144,7 +144,7 @@ describe('cancelInventoryTool', () => {
     await expect(
       cancelInventoryTool(TARGET, INVENTORY_FAMILY, 'run_ingestion', 'inv-1'),
     ).resolves.toBeUndefined();
-    expect(seen).toEqual(['/api/v2/inventory/invocations/7/inventory/run_ingestion/inv-1']);
+    expect(seen).toEqual(['/api/v2/inventory/invocations/00000007-0000-4000-8001-000000000000/inventory/run_ingestion/inv-1']);
   });
 });
 

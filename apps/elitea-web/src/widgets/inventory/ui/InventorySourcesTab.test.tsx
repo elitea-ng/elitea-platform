@@ -28,7 +28,7 @@ const INVOCATION_ROUTE = `${BASE}/inventory/invocations/:projectId/:family/:tool
 const PUT_ROUTE = `${BASE}/elitea_core/tool/prompt_lib/:projectId/:toolkitId`;
 
 const SOURCE: InventorySource = {
-  toolkitId: '9110',
+  toolkitId: '00009110-0000-4000-8001-000000000000',
   name: 'e2e-github',
   type: 'github',
   branch: '',
@@ -61,7 +61,7 @@ const VIEW: InventorySourcesView = {
 };
 
 function target(settings: Record<string, unknown>): InventoryTarget {
-  return { projectId: '7', toolkitId: '42', settings };
+  return { projectId: '00000007-0000-4000-8001-000000000000', toolkitId: '00000042-0000-4000-8001-000000000000', settings };
 }
 
 function ingestionRun(): IngestionRun {

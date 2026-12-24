@@ -7,7 +7,7 @@ import { appPageLink, buildProjectLink, currentPageProjectLink } from './project
 describe('buildProjectLink (#2148)', () => {
   it('puts the project segment between the basename and the page path', () => {
     expect(
-      buildProjectLink({ origin: 'https://demo.elitea.ai', basename: '/app/', projectId: '17015', pathname: '/app/toolkits/all/12' }),
+      buildProjectLink({ origin: 'https://demo.elitea.ai', basename: '/app/', projectId: '00017015-0000-4000-8001-000000000000', pathname: '/app/toolkits/all/00000012-0000-4000-8001-000000000000' }),
     ).toBe('https://demo.elitea.ai/app/17015/toolkits/all/12');
   });
 
@@ -16,8 +16,8 @@ describe('buildProjectLink (#2148)', () => {
       buildProjectLink({
         origin: 'http://localhost:3000',
         basename: '',
-        projectId: '5',
-        pathname: '/toolkits/all/12',
+        projectId: '00000005-0000-4000-8001-000000000000',
+        pathname: '/toolkits/all/00000012-0000-4000-8001-000000000000',
         search: '?name=Docs',
         hash: '#indexes',
       }),
@@ -26,12 +26,12 @@ describe('buildProjectLink (#2148)', () => {
 
   it('does not repeat a project segment the page already carries', () => {
     expect(
-      buildProjectLink({ origin: 'https://h', basename: '/app', projectId: '5', pathname: '/app/5/toolkits/all/12' }),
+      buildProjectLink({ origin: 'https://h', basename: '/app', projectId: '00000005-0000-4000-8001-000000000000', pathname: '/app/00000005-0000-4000-8001-000000000000/toolkits/all/00000012-0000-4000-8001-000000000000' }),
     ).toBe('https://h/app/5/toolkits/all/12');
   });
 
   it('does not mistake a path that merely starts with the basename text for the basename', () => {
-    expect(buildProjectLink({ origin: 'https://h', basename: '/app', projectId: '5', pathname: '/apple/x' })).toBe('https://h/app/5/apple/x');
+    expect(buildProjectLink({ origin: 'https://h', basename: '/app', projectId: '00000005-0000-4000-8001-000000000000', pathname: '/apple/x' })).toBe('https://h/app/5/apple/x');
   });
 });
 
@@ -42,7 +42,7 @@ describe('currentPageProjectLink (#2148)', () => {
   });
 
   it('names the project when one is selected', () => {
-    window.history.pushState({}, '', '/toolkits/all/12?name=x');
+    window.history.pushState({}, '', '/toolkits/all/00000012-0000-4000-8001-000000000000?name=x');
     expect(currentPageProjectLink('9')).toBe(`${window.location.origin}/9/toolkits/all/12?name=x`);
   });
 });
@@ -56,7 +56,7 @@ describe('appPageLink (#4458)', () => {
   });
 
   it('is the full link to a path that names its own project', () => {
-    holder.elitea_ui_config = { vite_server_url: 'https://elitea.example/api/v2', vite_base_uri: '/app/', vite_public_project_id: '1' };
+    holder.elitea_ui_config = { vite_server_url: 'https://elitea.example/api/v2', vite_base_uri: '/app/', vite_public_project_id: '00000001-0000-4000-8001-000000000000' };
     resetConfigForTests();
     expect(appPageLink('/5/chat/3f2a0000-0000-4000-8000-000000000001')).toBe(
       `${window.location.origin}/5/chat/3f2a0000-0000-4000-8000-000000000001`,

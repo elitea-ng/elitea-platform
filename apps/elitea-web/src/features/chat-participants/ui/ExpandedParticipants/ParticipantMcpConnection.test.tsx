@@ -15,7 +15,7 @@ describe('ParticipantMcpConnection (issue 3959)', () => {
   it('names the MCP from the fetched details, else from the participant', () => {
     const participant = {
       entity_name: 'toolkit',
-      entity_meta: { id: 7, project_id: 5, name: 'Context7' },
+      entity_meta: { id: 7, project_id: '00000005-0000-4000-8001-000000000000', name: 'Context7' },
       entity_settings: { toolkit_type: 'mcp', mcp_server_url: 'https://from-participant.example.com' },
     };
     expect(participantMcpTarget(participant, undefined)).toEqual({

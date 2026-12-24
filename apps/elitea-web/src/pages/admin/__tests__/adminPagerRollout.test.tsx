@@ -112,7 +112,7 @@ const LISTS: readonly PagedList[] = [
     page: 'Access requests', url: '*/admin/moderation_statuses/administration', element: () => <AdminAppRequests />,
     pager: 'admin-app-requests-pager', pageSize: 20,
     row: (index) => ({
-      id: index + 1, user_id: 1, user_email: 'ada@example.com', project_id: 1, issue_type: 'Wikis', entity_id: 'wikis',
+      id: index + 1, user_id: 1, user_email: 'ada@example.com', project_id: '00000001-0000-4000-8001-000000000000', issue_type: 'Wikis', entity_id: 'wikis',
       description: rowName(index), status: 'pending', rejection_comment: null,
       created_at: '2026-08-01 09:00:00', updated_at: '2026-08-01 09:00:00',
     }),
@@ -152,7 +152,7 @@ const LISTS: readonly PagedList[] = [
     page: 'LLM logs', url: '*/admin/gateway/logs', element: () => <LlmProxyLogsPanel />,
     pager: 'llm-logs-pager', pageSize: 100,
     row: (index) => ({
-      id: String(index + 1), occurred_at: '2026-08-24T10:00:00Z', project_id: 7, user_id: 1, route: '/llm', method: 'POST',
+      id: String(index + 1), occurred_at: '2026-08-24T10:00:00Z', project_id: '00000007-0000-4000-8001-000000000000', user_id: 1, route: '/llm', method: 'POST',
       status: 200, duration_ms: 1, provider: 'openai', model: rowName(index), streaming: false, error_code: '',
       prompt_tokens: 1, completion_tokens: 1,
     }),
@@ -178,7 +178,7 @@ const LISTS: readonly PagedList[] = [
     page: 'SCIM group bindings', url: '*/admin/scim_group_bindings/administration', element: () => <AdminScimGroupBindingsEditor />,
     pager: 'admin-scim-group-bindings-paging', pageSize: 100,
     row: (index) => ({
-      id: String(index + 1), display_name: rowName(index), project_id: 1, project_name: 'P', role_name: 'viewer', members: [],
+      id: String(index + 1), display_name: rowName(index), project_id: '00000001-0000-4000-8001-000000000000', project_name: 'P', role_name: 'viewer', members: [],
     }),
     body: (rows, total) => ({ bindings: rows, total }),
   },

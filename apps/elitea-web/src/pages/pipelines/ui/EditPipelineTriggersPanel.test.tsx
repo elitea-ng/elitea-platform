@@ -33,7 +33,7 @@ import { EditPipelineTriggersPanel } from './EditPipelineTriggersPanel';
 const CONFIGURED_TRIGGER = {
   configured: true,
   token_id: 'ab12cd34',
-  url: '/api/v2/pipeline_trigger/9/ab12cd34',
+  url: '/api/v2/pipeline_trigger/00000009-0000-4000-8001-000000000000/ab12cd34',
   created_by: 6,
   created_at: '2026-02-01T10:00:00Z',
   last_used_at: '2026-02-02T11:30:00Z',
@@ -112,9 +112,9 @@ function serve(fixtures: Fixtures = {}): Recorded {
 
 function renderPanel(isReadOnly = false, versionInstructions?: string): void {
   renderPipelinesRoute(
-    <EditPipelineTriggersPanel projectId="9" versionId={1} isReadOnly={isReadOnly} versionInstructions={versionInstructions} />,
-    '/pipelines/all/42',
-    { projectId: '9' },
+    <EditPipelineTriggersPanel projectId={'00000009-0000-4000-8001-000000000000'} versionId={'00000001-0000-4000-8001-000000000000'} isReadOnly={isReadOnly} versionInstructions={versionInstructions} />,
+    '/pipelines/all/00000042-0000-4000-8001-000000000000',
+    { projectId: '00000009-0000-4000-8001-000000000000' },
   );
 }
 
@@ -130,9 +130,9 @@ describe('EditPipelineTriggersPanel', () => {
   it('renders nothing until the pipeline version is resolved', () => {
     serve();
     renderPipelinesRoute(
-      <EditPipelineTriggersPanel projectId="9" versionId={undefined} isReadOnly={false} />,
-      '/pipelines/all/42',
-      { projectId: '9' },
+      <EditPipelineTriggersPanel projectId={'00000009-0000-4000-8001-000000000000'} versionId={undefined} isReadOnly={false} />,
+      '/pipelines/all/00000042-0000-4000-8001-000000000000',
+      { projectId: '00000009-0000-4000-8001-000000000000' },
     );
     // Offering "create trigger URL" for a version the page does not have yet
     // would be an action whose first click cannot work.

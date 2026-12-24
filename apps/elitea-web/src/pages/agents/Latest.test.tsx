@@ -81,6 +81,6 @@ describe('Latest', () => {
 
     await user.click(await screen.findByText('Agent One'));
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/agents/latest/1'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/agents/latest/00000001-0000-4000-8001-000000000000'));
   });
 });

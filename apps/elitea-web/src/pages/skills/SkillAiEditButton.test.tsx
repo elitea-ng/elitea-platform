@@ -25,7 +25,7 @@ function renderButton(onChange = vi.fn()): ReturnType<typeof vi.fn> {
         defaultMode={DEFAULT_COLOR_SCHEME}
       >
         <SkillAiEditButton
-          projectId="7"
+          projectId={'00000007-0000-4000-8001-000000000000'}
           value={value}
           onChange={onChange}
         />
@@ -37,7 +37,7 @@ function renderButton(onChange = vi.fn()): ReturnType<typeof vi.fn> {
 
 function serveConfigurations(): void {
   server.use(
-    http.get(`${BASE}/configurations/models/7`, () =>
+    http.get(`${BASE}/configurations/models/00000007-0000-4000-8001-000000000000`, () =>
       HttpResponse.json({ items: [], total: 0, default_model_name: 'qwen', default_model_configured: true }),
     ),
     http.get(`${BASE}/configurations/available/`, () =>
@@ -50,7 +50,7 @@ function serveConfigurations(): void {
         },
       ]),
     ),
-    http.get(`${BASE}/configurations/configurations/7`, () => HttpResponse.json({ items: [], total: 0 })),
+    http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ items: [], total: 0 })),
   );
 }
 
@@ -70,7 +70,7 @@ describe('SkillAiEditButton', () => {
     const user = userEvent.setup();
     serveConfigurations();
     server.use(
-      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/7`, () =>
+      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           content: JSON.stringify({
             name: 'Reviewer',
@@ -100,7 +100,7 @@ describe('SkillAiEditButton', () => {
     serveConfigurations();
     let sent = '';
     server.use(
-      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/7`, async ({ request }) => {
+      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         sent = JSON.stringify(await request.json());
         return HttpResponse.json({
           content: JSON.stringify({ name: 'x'.repeat(200), description: 'Reviews code carefully.', instructions: 'Be very careful.' }),

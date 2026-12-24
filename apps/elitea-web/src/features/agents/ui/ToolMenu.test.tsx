@@ -33,7 +33,7 @@ function platformSettings(mcpEnabled: boolean) {
 
 function applicationDetail(overrides: Record<string, unknown> = {}) {
   return {
-    id: '42',
+    id: '00000042-0000-4000-8001-000000000000',
     name: 'Helper Bot',
     description: '',
     icon: '',
@@ -41,8 +41,8 @@ function applicationDetail(overrides: Record<string, unknown> = {}) {
     created_at: '2026-01-01T00:00:00Z',
     versions: [],
     version_details: {
-      id: '100',
-      application_id: '42',
+      id: '00000100-0000-4000-8001-000000000000',
+      application_id: '00000042-0000-4000-8001-000000000000',
       name: 'base',
       status: 'draft',
       tools: [],
@@ -177,7 +177,7 @@ beforeEach(() => {
   server.use(getListApplicationsMockHandler({ rows: [], total: 0, page: 0, page_size: 20, total_pages: 0 }));
   server.use(toolkitAttachMockHandler());
   // An agent that brings nothing needs no review, so these attach tests see no delegation dialog (ToolMenu.delegation.test.tsx covers it).
-  server.use(getPreviewDelegationGrantMockHandler({ callee_application_id: 0, callee_version_id: 0, callee_name: '', digest: '', items: [], approvable: [], withheld: [], closure: [], governed: false }));
+  server.use(getPreviewDelegationGrantMockHandler({ callee_application_id: '00000000-0000-4000-8001-000000000000', callee_version_id: '00000000-0000-4000-8001-000000000000', callee_name: '', digest: '', items: [], approvable: [], withheld: [], closure: [], governed: false }));
 });
 
 afterEach(() => {
@@ -207,7 +207,7 @@ describe('ToolMenu — unsaved entity', () => {
 describe('ToolMenu — saved entity', () => {
   it('enables the add buttons once the application detail resolves with a version', async () => {
     server.use(getGetApplicationMockHandler(applicationDetail()));
-    renderToolMenu({ applicationId: 42 });
+    renderToolMenu({ applicationId: '00000042-0000-4000-8001-000000000000' });
 
     await waitFor(() => expect(screen.getByTestId('agent-add-toolkit-button')).not.toBeDisabled());
     expect(screen.getByRole('button', { name: 'Agent' })).not.toBeDisabled();
@@ -215,14 +215,14 @@ describe('ToolMenu — saved entity', () => {
 
   it('shows the MCP button when the platform setting is enabled', async () => {
     server.use(getGetApplicationMockHandler(applicationDetail()));
-    renderToolMenu({ applicationId: 42 });
+    renderToolMenu({ applicationId: '00000042-0000-4000-8001-000000000000' });
     expect(await screen.findByRole('button', { name: 'MCP' })).toBeInTheDocument();
   });
 
   it('hides the MCP button when the platform setting is explicitly disabled', async () => {
     server.use(getGetPlatformSettingsMockHandler(platformSettings(false)));
     server.use(getGetApplicationMockHandler(applicationDetail()));
-    renderToolMenu({ applicationId: 42 });
+    renderToolMenu({ applicationId: '00000042-0000-4000-8001-000000000000' });
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Agent' })).not.toBeDisabled());
     expect(screen.queryByRole('button', { name: 'MCP' })).not.toBeInTheDocument();
@@ -236,8 +236,8 @@ describe('ToolMenu — saved entity', () => {
         if (url.searchParams.get('agents_type') !== 'classic') return { rows: [], total: 0, page: 0, page_size: 20, total_pages: 0 };
         return {
           rows: [
-            { id: '42', name: 'Helper Bot', owner_id: 'user-1', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', is_forked: false, meta: {}, has_interrupt: false, tags: [] },
-            { id: '7', name: 'Other Bot', owner_id: 'user-1', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', is_forked: false, meta: {}, has_interrupt: false, tags: [] },
+            { id: '00000042-0000-4000-8001-000000000000', name: 'Helper Bot', owner_id: 'user-1', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', is_forked: false, meta: {}, has_interrupt: false, tags: [] },
+            { id: '00000007-0000-4000-8001-000000000000', name: 'Other Bot', owner_id: 'user-1', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', is_forked: false, meta: {}, has_interrupt: false, tags: [] },
           ],
           total: 2,
           page: 0,
@@ -247,7 +247,7 @@ describe('ToolMenu — saved entity', () => {
       }),
     );
 
-    renderToolMenu({ applicationId: 42 });
+    renderToolMenu({ applicationId: '00000042-0000-4000-8001-000000000000' });
     await waitFor(() => expect(screen.getByRole('button', { name: 'Agent' })).not.toBeDisabled());
     fireEvent.click(screen.getByRole('button', { name: 'Agent' }));
 
@@ -263,7 +263,7 @@ describe('ToolMenu — saved entity', () => {
         const url = new URL(info.request.url);
         if (url.searchParams.get('agents_type') !== 'classic') return { rows: [], total: 0, page: 0, page_size: 20, total_pages: 0 };
         return {
-          rows: [{ id: '7', name: 'Other Bot', owner_id: 'user-1', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', is_forked: false, meta: {}, has_interrupt: false, tags: [] }],
+          rows: [{ id: '00000007-0000-4000-8001-000000000000', name: 'Other Bot', owner_id: 'user-1', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', is_forked: false, meta: {}, has_interrupt: false, tags: [] }],
           total: 1,
           page: 0,
           page_size: 20,
@@ -271,10 +271,10 @@ describe('ToolMenu — saved entity', () => {
         };
       }),
     );
-    server.use(getUpdateApplicationRelationMockHandler({ application_id: '42', version_id: '100', has_relation: true }));
+    server.use(getUpdateApplicationRelationMockHandler({ application_id: '00000042-0000-4000-8001-000000000000', version_id: '00000100-0000-4000-8001-000000000000', has_relation: true }));
 
     let onToolsChangedCalls = 0;
-    renderToolMenu({ applicationId: 42, onToolsChanged: () => (onToolsChangedCalls += 1) });
+    renderToolMenu({ applicationId: '00000042-0000-4000-8001-000000000000', onToolsChanged: () => (onToolsChangedCalls += 1) });
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Agent' })).not.toBeDisabled());
     fireEvent.click(screen.getByRole('button', { name: 'Agent' }));
@@ -295,7 +295,7 @@ describe('ToolMenu — saved entity', () => {
       }),
     );
 
-    renderToolMenu({ applicationId: 42 });
+    renderToolMenu({ applicationId: '00000042-0000-4000-8001-000000000000' });
     await waitFor(() => expect(screen.getByTestId('agent-add-toolkit-button')).not.toBeDisabled());
 
     fireEvent.click(screen.getByTestId('agent-add-toolkit-button'));
@@ -317,13 +317,13 @@ describe('ToolMenu — saved entity', () => {
     const toolkit = (id: string, name: string) => ({ id, type: 'github', name, description: '', settings: {}, meta: {}, created_at: '2026-01-01T00:00:00Z', author_id: 1 });
     server.use(
       getListToolkitInstancesMockHandler({
-        rows: [toolkit('3', 'attached-three'), toolkit('103', 'free-one-oh-three'), toolkit('105', 'free-one-oh-five')],
+        rows: [toolkit('00000003-0000-4000-8001-000000000000', 'attached-three'), toolkit('103', 'free-one-oh-three'), toolkit('105', 'free-one-oh-five')],
         total: 3,
       }),
     );
 
     // Toolkit 3 is attached through attachment row 103; toolkit 101 through row 105.
-    renderToolMenu({ applicationId: 42, currentTools: [{ id: 103, tool_id: 3, type: 'github', name: 'attached-three' }, { id: 105, tool_id: 101, type: 'github', name: 'other' }] });
+    renderToolMenu({ applicationId: '00000042-0000-4000-8001-000000000000', currentTools: [{ id: 103, tool_id: '00000003-0000-4000-8001-000000000000', type: 'github', name: 'attached-three' }, { id: 105, tool_id: '00000101-0000-4000-8001-000000000000', type: 'github', name: 'other' }] });
     await waitFor(() => expect(screen.getByTestId('agent-add-toolkit-button')).not.toBeDisabled());
 
     fireEvent.click(screen.getByTestId('agent-add-toolkit-button'));
@@ -346,7 +346,7 @@ describe('ToolMenu — saved entity', () => {
 
     let attached: unknown;
     let onToolsChangedCalls = 0;
-    renderToolMenu({ applicationId: 42, onAttachToolkit: (toolkit) => (attached = toolkit), onToolsChanged: () => (onToolsChangedCalls += 1) });
+    renderToolMenu({ applicationId: '00000042-0000-4000-8001-000000000000', onAttachToolkit: (toolkit) => (attached = toolkit), onToolsChanged: () => (onToolsChangedCalls += 1) });
     await waitFor(() => expect(screen.getByTestId('agent-add-toolkit-button')).not.toBeDisabled());
     fireEvent.click(screen.getByTestId('agent-add-toolkit-button'));
     fireEvent.click(await screen.findByText('GitHub'));
@@ -354,7 +354,7 @@ describe('ToolMenu — saved entity', () => {
     // Reverted-bug guard: without this fix's own `associateToolkitInstance` call, no PATCH
     // request is ever made at all — selecting a toolkit silently closed the menu and attached
     // nothing (the confirmed regression this fix addresses).
-    await waitFor(() => expect(patchBody).toMatchObject({ entity_version_id: 100, entity_id: 42, entity_type: 'agent', has_relation: true }));
+    await waitFor(() => expect(patchBody).toMatchObject({ entity_version_id: '00000100-0000-4000-8001-000000000000', entity_id: 42, entity_type: 'agent', has_relation: true }));
     expect(patchParams).toMatchObject({ projectId: 'proj-1', toolkitId: 'tk-1' });
     await waitFor(() => expect(attached).toMatchObject({ id: 'tk-1', name: 'GitHub' }));
     expect(onToolsChangedCalls).toBe(1);
@@ -371,12 +371,12 @@ describe('ToolMenu — saved entity', () => {
     let patchBody: unknown;
     server.use(toolkitAttachMockHandler((body) => { patchBody = body; }));
 
-    renderToolMenu({ applicationId: 42, versionId: 777 });
+    renderToolMenu({ applicationId: '00000042-0000-4000-8001-000000000000', versionId: '00000777-0000-4000-8001-000000000000' });
     await waitFor(() => expect(screen.getByTestId('agent-add-toolkit-button')).not.toBeDisabled());
     fireEvent.click(screen.getByTestId('agent-add-toolkit-button'));
     fireEvent.click(await screen.findByText('GitHub'));
 
-    await waitFor(() => expect(patchBody).toMatchObject({ entity_version_id: 777, entity_id: 42, has_relation: true }));
+    await waitFor(() => expect(patchBody).toMatchObject({ entity_version_id: '00000777-0000-4000-8001-000000000000', entity_id: 42, has_relation: true }));
   });
 
   it('does not call onAttachToolkit when the real attach request fails', async () => {
@@ -391,7 +391,7 @@ describe('ToolMenu — saved entity', () => {
 
     let attachedCalls = 0;
     let onToolsChangedCalls = 0;
-    renderToolMenu({ applicationId: 42, onAttachToolkit: () => (attachedCalls += 1), onToolsChanged: () => (onToolsChangedCalls += 1) });
+    renderToolMenu({ applicationId: '00000042-0000-4000-8001-000000000000', onAttachToolkit: () => (attachedCalls += 1), onToolsChanged: () => (onToolsChangedCalls += 1) });
     await waitFor(() => expect(screen.getByTestId('agent-add-toolkit-button')).not.toBeDisabled());
     fireEvent.click(screen.getByTestId('agent-add-toolkit-button'));
     fireEvent.click(await screen.findByText('GitHub'));
@@ -405,7 +405,7 @@ describe('ToolMenu — saved entity', () => {
     server.use(getGetApplicationMockHandler(applicationDetail()));
     server.use(getListToolkitInstancesMockHandler({ rows: [], total: 0 }));
 
-    const { router } = renderToolMenu({ applicationId: 42 }, 'proj-1', ['/agents/tab/42']);
+    const { router } = renderToolMenu({ applicationId: '00000042-0000-4000-8001-000000000000' }, 'proj-1', ['/agents/tab/00000042-0000-4000-8001-000000000000']);
     await waitFor(() => expect(screen.getByTestId('agent-add-toolkit-button')).not.toBeDisabled());
 
     fireEvent.click(screen.getByTestId('agent-add-toolkit-button'));
@@ -413,8 +413,8 @@ describe('ToolMenu — saved entity', () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/toolkits/create'));
     expect(router.state.location.search).toMatchObject({
-      source_application_id: '42',
-      return_url: expect.stringContaining('/agents/tab/42') as unknown,
+      source_application_id: '00000042-0000-4000-8001-000000000000',
+      return_url: expect.stringContaining('/agents/tab/00000042-0000-4000-8001-000000000000') as unknown,
     });
     // Reverted-bug guard: without the wiring this fix adds, `onCreateNew` calls
     // `navigate({ to: createRoute })` with no `search` at all.
@@ -425,33 +425,33 @@ describe('ToolMenu — saved entity', () => {
     server.use(getGetApplicationMockHandler(applicationDetail()));
     server.use(getListToolkitInstancesMockHandler({ rows: [], total: 0 }));
 
-    const { router } = renderToolMenu({ applicationId: 42 }, 'proj-1', ['/agents/tab/42']);
+    const { router } = renderToolMenu({ applicationId: '00000042-0000-4000-8001-000000000000' }, 'proj-1', ['/agents/tab/00000042-0000-4000-8001-000000000000']);
     await waitFor(() => expect(screen.getByRole('button', { name: 'MCP' })).not.toBeDisabled());
 
     fireEvent.click(screen.getByRole('button', { name: 'MCP' }));
     fireEvent.click(await screen.findByText('Create new'));
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/mcps/create'));
-    expect(router.state.location.search).toMatchObject({ mcp: 'true', source_application_id: '42' });
+    expect(router.state.location.search).toMatchObject({ mcp: 'true', source_application_id: '00000042-0000-4000-8001-000000000000' });
   });
 
   // ── "Create new" round trip, inbound half: the returned id is fetched BY ID ──
 
   it('auto-attaches a toolkit returned via ?newToolkitId= and clears the round-trip URL params', async () => {
     server.use(getGetApplicationMockHandler(applicationDetail()));
-    server.use(getGetToolkitMockHandler(toolkitRow({ id: '9', type: 'github', name: 'GitHub' })));
+    server.use(getGetToolkitMockHandler(toolkitRow({ id: '00000009-0000-4000-8001-000000000000', type: 'github', name: 'GitHub' })));
     const attachRequests: Array<Readonly<Record<string, string | readonly string[] | undefined>>> = [];
     server.use(toolkitAttachMockHandler((_body, params) => attachRequests.push(params)));
 
     let attached: unknown;
     const { router } = renderToolMenu(
-      { applicationId: 42, onAttachToolkit: (toolkit) => (attached = toolkit) },
+      { applicationId: '00000042-0000-4000-8001-000000000000', onAttachToolkit: (toolkit) => (attached = toolkit) },
       'proj-1',
-      ['/agents/tab/42?newToolkitId=9&source_application_id=42&return_url=%2Fagents%2Ftab%2F42'],
+      ['/agents/tab/00000042-0000-4000-8001-000000000000?newToolkitId=9&source_application_id=42&return_url=%2Fagents%2Ftab%2F42'],
     );
 
-    await waitFor(() => expect(attached).toMatchObject({ id: '9', name: 'GitHub' }));
-    expect(attachRequests).toEqual([expect.objectContaining({ toolkitId: '9' })]);
+    await waitFor(() => expect(attached).toMatchObject({ id: '00000009-0000-4000-8001-000000000000', name: 'GitHub' }));
+    expect(attachRequests).toEqual([expect.objectContaining({ toolkitId: '00000009-0000-4000-8001-000000000000' })]);
     // Reverted-bug guard: without this fix's watcher effect, `attached` never
     // gets set and `newToolkitId`/`return_url`/`source_application_id` stay in the URL forever.
     await waitFor(() => expect(router.state.location.search).not.toHaveProperty('newToolkitId'));
@@ -473,9 +473,9 @@ describe('ToolMenu — saved entity', () => {
 
     let observed = 0;
     const { router } = renderToolMenu(
-      { applicationId: 42, onAttachToolkit: () => (observed += 1), onAttachMcp: () => (observed += 1) },
+      { applicationId: '00000042-0000-4000-8001-000000000000', onAttachToolkit: () => (observed += 1), onAttachMcp: () => (observed += 1) },
       'proj-1',
-      ['/agents/tab/42?newToolkitId=777&mcp=%22true%22'],
+      ['/agents/tab/00000042-0000-4000-8001-000000000000?newToolkitId=777&mcp=%22true%22'],
     );
 
     await waitFor(() => expect(router.state.location.search).not.toHaveProperty('newToolkitId'));
@@ -498,7 +498,7 @@ describe('ToolMenu — saved entity', () => {
     let attachCalls = 0;
     server.use(toolkitAttachMockHandler(() => (attachCalls += 1)));
 
-    const { router } = renderToolMenu({ applicationId: 42 }, 'proj-1', ['/agents/tab/42?newToolkitId=tk-missing']);
+    const { router } = renderToolMenu({ applicationId: '00000042-0000-4000-8001-000000000000' }, 'proj-1', ['/agents/tab/00000042-0000-4000-8001-000000000000?newToolkitId=tk-missing']);
 
     await waitFor(() => expect(router.state.location.search).not.toHaveProperty('newToolkitId'));
     expect(getCalls).toBe(0);
@@ -510,22 +510,22 @@ describe('ToolMenu — saved entity', () => {
     // The listing's first page holds 20 of the 25 MCPs; the new one (id 125) is the 25th.
     const mcps = Array.from({ length: 25 }, (_unused, index) => ({ id: String(101 + index), type: 'mcp', name: `mcp-${String(index).padStart(2, '0')}` }));
     server.use(paginatedToolkitInstances(mcps));
-    server.use(getGetToolkitMockHandler(toolkitRow({ id: '125', type: 'mcp', name: 'mcp-24' })));
+    server.use(getGetToolkitMockHandler(toolkitRow({ id: '00000125-0000-4000-8001-000000000000', type: 'mcp', name: 'mcp-24' })));
     const attachRequests: Array<Readonly<Record<string, string | readonly string[] | undefined>>> = [];
     server.use(toolkitAttachMockHandler((_body, params) => attachRequests.push(params)));
 
     let attachedToolkit: unknown;
     let attachedMcp: unknown;
     const { router } = renderToolMenu(
-      { applicationId: 42, onAttachToolkit: (toolkit) => (attachedToolkit = toolkit), onAttachMcp: (toolkit) => (attachedMcp = toolkit) },
+      { applicationId: '00000042-0000-4000-8001-000000000000', onAttachToolkit: (toolkit) => (attachedToolkit = toolkit), onAttachMcp: (toolkit) => (attachedMcp = toolkit) },
       'proj-1',
-      ['/agents/tab/42?newToolkitId=125'],
+      ['/agents/tab/00000042-0000-4000-8001-000000000000?newToolkitId=125'],
     );
 
-    await waitFor(() => expect(attachedMcp).toMatchObject({ id: '125', name: 'mcp-24' }));
+    await waitFor(() => expect(attachedMcp).toMatchObject({ id: '00000125-0000-4000-8001-000000000000', name: 'mcp-24' }));
     // Picked as an MCP from the fetched row's own type, with no `mcp` flag in the URL.
     expect(attachedToolkit).toBeUndefined();
-    expect(attachRequests).toEqual([expect.objectContaining({ toolkitId: '125' })]);
+    expect(attachRequests).toEqual([expect.objectContaining({ toolkitId: '00000125-0000-4000-8001-000000000000' })]);
     await waitFor(() => expect(router.state.location.search).not.toHaveProperty('newToolkitId'));
   });
 
@@ -536,13 +536,13 @@ describe('ToolMenu — saved entity', () => {
     let attachedToolkit: unknown;
     let attachedMcp: unknown;
     const { router } = renderToolMenu(
-      { applicationId: 42, onAttachToolkit: (toolkit) => (attachedToolkit = toolkit), onAttachMcp: (toolkit) => (attachedMcp = toolkit) },
+      { applicationId: '00000042-0000-4000-8001-000000000000', onAttachToolkit: (toolkit) => (attachedToolkit = toolkit), onAttachMcp: (toolkit) => (attachedMcp = toolkit) },
       'proj-1',
       // `mcp` round-trips as the STRING 'true' (matching the real "Create new" outbound
       // navigation, which JSON-quotes string search values — see `defaultParseSearch`/
       // `defaultStringifySearch`, `@tanstack/router-core/searchParams.ts`); it is only
       // cleaned up here, the attach kind comes from the fetched row.
-      ['/agents/tab/42?newToolkitId=15&mcp=%22true%22'],
+      ['/agents/tab/00000042-0000-4000-8001-000000000000?newToolkitId=15&mcp=%22true%22'],
     );
 
     await waitFor(() => expect(attachedMcp).toMatchObject({ id: '15', name: 'Remote MCP Server' }));
@@ -558,7 +558,7 @@ describe('ToolMenu — saved entity', () => {
         const url = new URL(info.request.url);
         if (url.searchParams.get('agents_type') !== 'pipeline') return { rows: [], total: 0, page: 0, page_size: 20, total_pages: 0 };
         return {
-          rows: [{ id: '9', name: 'Other Pipeline', owner_id: 'user-1', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', is_forked: false, meta: {}, has_interrupt: false, tags: [] }],
+          rows: [{ id: '00000009-0000-4000-8001-000000000000', name: 'Other Pipeline', owner_id: 'user-1', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', is_forked: false, meta: {}, has_interrupt: false, tags: [] }],
           total: 1,
           page: 0,
           page_size: 20,
@@ -566,10 +566,10 @@ describe('ToolMenu — saved entity', () => {
         };
       }),
     );
-    server.use(getUpdateApplicationRelationMockHandler({ application_id: '42', version_id: '100', has_relation: true }));
+    server.use(getUpdateApplicationRelationMockHandler({ application_id: '00000042-0000-4000-8001-000000000000', version_id: '00000100-0000-4000-8001-000000000000', has_relation: true }));
 
     let onToolsChangedCalls = 0;
-    renderToolMenu({ applicationId: 42, onToolsChanged: () => (onToolsChangedCalls += 1) });
+    renderToolMenu({ applicationId: '00000042-0000-4000-8001-000000000000', onToolsChanged: () => (onToolsChangedCalls += 1) });
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Pipeline' })).not.toBeDisabled());
     fireEvent.click(screen.getByRole('button', { name: 'Pipeline' }));
@@ -586,7 +586,7 @@ describe('ToolMenu — saved entity', () => {
         const url = new URL(info.request.url);
         if (url.searchParams.get('agents_type') !== 'pipeline') return { rows: [], total: 0, page: 0, page_size: 20, total_pages: 0 };
         return {
-          rows: [{ id: '9', name: 'Other Pipeline', owner_id: 'user-1', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', is_forked: false, meta: {}, has_interrupt: false, tags: [] }],
+          rows: [{ id: '00000009-0000-4000-8001-000000000000', name: 'Other Pipeline', owner_id: 'user-1', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', is_forked: false, meta: {}, has_interrupt: false, tags: [] }],
           total: 1,
           page: 0,
           page_size: 20,
@@ -606,7 +606,7 @@ describe('ToolMenu — saved entity', () => {
     );
 
     let onToolsChangedCalls = 0;
-    renderToolMenu({ applicationId: 42, onToolsChanged: () => (onToolsChangedCalls += 1) });
+    renderToolMenu({ applicationId: '00000042-0000-4000-8001-000000000000', onToolsChanged: () => (onToolsChangedCalls += 1) });
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Pipeline' })).not.toBeDisabled());
     fireEvent.click(screen.getByRole('button', { name: 'Pipeline' }));
@@ -623,12 +623,12 @@ describe('ToolMenu — saved entity', () => {
     let candidateDetailFetched = false;
     server.use(
       getGetApplicationMockHandler((info) => {
-        if (info.params['applicationId'] === '7') {
+        if (info.params['applicationId'] === '00000007-0000-4000-8001-000000000000') {
           candidateDetailFetched = true;
           return applicationDetail({
-            id: '7',
+            id: '00000007-0000-4000-8001-000000000000',
             name: 'Swarm Bot',
-            version_details: { id: '200', application_id: '7', name: 'base', status: 'draft', tools: [], meta: { internal_tools: ['swarm'] }, agent_type: 'classic' },
+            version_details: { id: '200', application_id: '00000007-0000-4000-8001-000000000000', name: 'base', status: 'draft', tools: [], meta: { internal_tools: ['swarm'] }, agent_type: 'classic' },
           });
         }
         return applicationDetail();
@@ -639,7 +639,7 @@ describe('ToolMenu — saved entity', () => {
         const url = new URL(info.request.url);
         if (url.searchParams.get('agents_type') !== 'classic') return { rows: [], total: 0, page: 0, page_size: 20, total_pages: 0 };
         return {
-          rows: [{ id: '7', name: 'Swarm Bot', owner_id: 'user-1', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', is_forked: false, meta: {}, has_interrupt: false, tags: [] }],
+          rows: [{ id: '00000007-0000-4000-8001-000000000000', name: 'Swarm Bot', owner_id: 'user-1', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', is_forked: false, meta: {}, has_interrupt: false, tags: [] }],
           total: 1,
           page: 0,
           page_size: 20,
@@ -651,12 +651,12 @@ describe('ToolMenu — saved entity', () => {
     server.use(
       getUpdateApplicationRelationMockHandler(() => {
         updateRelationCalls += 1;
-        return { application_id: '42', version_id: '100', has_relation: true };
+        return { application_id: '00000042-0000-4000-8001-000000000000', version_id: '00000100-0000-4000-8001-000000000000', has_relation: true };
       }),
     );
 
     let onToolsChangedCalls = 0;
-    renderToolMenu({ applicationId: 42, onToolsChanged: () => (onToolsChangedCalls += 1) });
+    renderToolMenu({ applicationId: '00000042-0000-4000-8001-000000000000', onToolsChanged: () => (onToolsChangedCalls += 1) });
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Agent' })).not.toBeDisabled());
     fireEvent.click(screen.getByRole('button', { name: 'Agent' }));
@@ -676,13 +676,13 @@ describe('ToolMenu — saved entity', () => {
       getGetApplicationMockHandler(
         applicationDetail({
           version_details: {
-            id: '100',
-            application_id: '42',
+            id: '00000100-0000-4000-8001-000000000000',
+            application_id: '00000042-0000-4000-8001-000000000000',
             name: 'base',
             status: 'draft',
             agent_type: 'pipeline',
             tools: [
-              { id: 7, type: 'application', settings: { application_id: '7' } },
+              { id: 7, type: 'application', settings: { application_id: '00000007-0000-4000-8001-000000000000' } },
               { id: 'tk-1', type: 'toolkit', settings: {} },
             ],
             meta: {},
@@ -696,7 +696,7 @@ describe('ToolMenu — saved entity', () => {
         if (url.searchParams.get('agents_type') !== 'classic') return { rows: [], total: 0, page: 0, page_size: 20, total_pages: 0 };
         return {
           rows: [
-            { id: '7', name: 'Already Added', owner_id: 'user-1', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', is_forked: false, meta: {}, has_interrupt: false, tags: [] },
+            { id: '00000007-0000-4000-8001-000000000000', name: 'Already Added', owner_id: 'user-1', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', is_forked: false, meta: {}, has_interrupt: false, tags: [] },
             { id: '8', name: 'Not Added Yet', owner_id: 'user-1', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', is_forked: false, meta: {}, has_interrupt: false, tags: [] },
           ],
           total: 2,
@@ -707,7 +707,7 @@ describe('ToolMenu — saved entity', () => {
       }),
     );
 
-    renderToolMenu({ applicationId: 42 });
+    renderToolMenu({ applicationId: '00000042-0000-4000-8001-000000000000' });
     await waitFor(() => expect(screen.getByRole('button', { name: 'Agent' })).not.toBeDisabled());
     fireEvent.click(screen.getByRole('button', { name: 'Agent' }));
 
@@ -718,7 +718,7 @@ describe('ToolMenu — saved entity', () => {
 
   it('closes the Pipeline dropdown (clearing its search) on Escape', async () => {
     server.use(getGetApplicationMockHandler(applicationDetail()));
-    renderToolMenu({ applicationId: 42 });
+    renderToolMenu({ applicationId: '00000042-0000-4000-8001-000000000000' });
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Pipeline' })).not.toBeDisabled());
     fireEvent.click(screen.getByRole('button', { name: 'Pipeline' }));
@@ -735,7 +735,7 @@ describe('ToolMenu — saved entity', () => {
     server.use(paginatedToolkitInstances(toolkitRows('kit', 'github', 40), (params) => requestedOffsets.push(Number(params.get('offset')))));
     server.use(getGetApplicationMockHandler(applicationDetail()));
 
-    renderToolMenu({ applicationId: 42 });
+    renderToolMenu({ applicationId: '00000042-0000-4000-8001-000000000000' });
     await waitFor(() => expect(screen.getByTestId('agent-add-toolkit-button')).not.toBeDisabled());
     fireEvent.click(screen.getByTestId('agent-add-toolkit-button'));
     await screen.findByText('kit-00');
@@ -770,7 +770,7 @@ describe('ToolMenu — saved entity', () => {
     // 3 MCP connections (`zzz-mcp-*`) — page 1 holds ZERO MCP rows.
     server.use(paginatedToolkitInstances([...toolkitRows('kit', 'github', 25), ...toolkitRows('zzz-mcp', 'mcp', 3)]));
 
-    renderToolMenu({ applicationId: 42 });
+    renderToolMenu({ applicationId: '00000042-0000-4000-8001-000000000000' });
     await waitFor(() => expect(screen.getByRole('button', { name: 'MCP' })).not.toBeDisabled());
     fireEvent.click(screen.getByRole('button', { name: 'MCP' }));
 
@@ -786,7 +786,7 @@ describe('ToolMenu — saved entity', () => {
     server.use(getGetApplicationMockHandler(applicationDetail()));
     server.use(paginatedToolkitInstances([...toolkitRows('aaa-mcp', 'mcp', 25), ...toolkitRows('zzz-kit', 'github', 3)]));
 
-    renderToolMenu({ applicationId: 42 });
+    renderToolMenu({ applicationId: '00000042-0000-4000-8001-000000000000' });
     await waitFor(() => expect(screen.getByTestId('agent-add-toolkit-button')).not.toBeDisabled());
     fireEvent.click(screen.getByTestId('agent-add-toolkit-button'));
 
@@ -801,7 +801,7 @@ describe('ToolMenu — saved entity', () => {
     // 25 toolkits: `kit-24` is the 25th row, on the SECOND page (offset 20).
     server.use(paginatedToolkitInstances(toolkitRows('kit', 'github', 25)));
 
-    renderToolMenu({ applicationId: 42 });
+    renderToolMenu({ applicationId: '00000042-0000-4000-8001-000000000000' });
     await waitFor(() => expect(screen.getByTestId('agent-add-toolkit-button')).not.toBeDisabled());
     fireEvent.click(screen.getByTestId('agent-add-toolkit-button'));
     // First page shown; the target is not among the first 20 rows.
@@ -824,7 +824,7 @@ describe('ToolMenu — saved entity', () => {
     server.use(getGetApplicationMockHandler(applicationDetail()));
     server.use(paginatedToolkitInstances([...toolkitRows('kit', 'github', 3), ...toolkitRows('zzz-mcp', 'mcp', 2)], (params) => requests.push(params)));
 
-    renderToolMenu({ applicationId: 42 });
+    renderToolMenu({ applicationId: '00000042-0000-4000-8001-000000000000' });
     await waitFor(() => expect(screen.getByTestId('agent-add-toolkit-button')).not.toBeDisabled());
     await waitFor(() => expect(requests.some((params) => params.get('mcp') === 'false')).toBe(true));
     expect(requests.some((params) => params.get('mcp') === 'true')).toBe(true);
@@ -841,7 +841,7 @@ describe('ToolMenu — saved entity', () => {
     server.use(getGetApplicationMockHandler(applicationDetail()));
     server.use(paginatedToolkitInstances([...toolkitRows('kit', 'github', 30), ...toolkitRows('zzz-mcp', 'mcp', 25)], (params) => requests.push(params)));
 
-    renderToolMenu({ applicationId: 42 });
+    renderToolMenu({ applicationId: '00000042-0000-4000-8001-000000000000' });
     await waitFor(() => expect(screen.getByRole('button', { name: 'MCP' })).not.toBeDisabled());
     fireEvent.click(screen.getByRole('button', { name: 'MCP' }));
     await screen.findByText('zzz-mcp-00');
@@ -878,7 +878,7 @@ describe('ToolMenu — saved entity', () => {
       }),
     );
 
-    renderToolMenu({ applicationId: 42 });
+    renderToolMenu({ applicationId: '00000042-0000-4000-8001-000000000000' });
     await waitFor(() => expect(screen.getByRole('button', { name: 'MCP' })).not.toBeDisabled());
     fireEvent.click(screen.getByRole('button', { name: 'MCP' }));
 
@@ -898,7 +898,7 @@ describe('ToolMenu — saved entity', () => {
       ),
     );
 
-    renderToolMenu({ applicationId: 42 });
+    renderToolMenu({ applicationId: '00000042-0000-4000-8001-000000000000' });
     await waitFor(() => expect(screen.getByTestId('agent-add-toolkit-button')).not.toBeDisabled());
     fireEvent.click(screen.getByTestId('agent-add-toolkit-button'));
     await screen.findByText('kit-00');
@@ -926,7 +926,7 @@ describe('ToolMenu — saved entity', () => {
       }),
     );
 
-    renderToolMenu({ applicationId: 42 });
+    renderToolMenu({ applicationId: '00000042-0000-4000-8001-000000000000' });
     await waitFor(() => expect(screen.getByTestId('agent-add-toolkit-button')).not.toBeDisabled());
     fireEvent.click(screen.getByTestId('agent-add-toolkit-button'));
 
@@ -949,7 +949,7 @@ describe('ToolMenu — saved entity', () => {
       }),
     );
 
-    renderToolMenu({ applicationId: 42 });
+    renderToolMenu({ applicationId: '00000042-0000-4000-8001-000000000000' });
     await waitFor(() => expect(screen.getByTestId('agent-add-toolkit-button')).not.toBeDisabled());
     fireEvent.click(screen.getByTestId('agent-add-toolkit-button'));
     await screen.findByText('kit-19');

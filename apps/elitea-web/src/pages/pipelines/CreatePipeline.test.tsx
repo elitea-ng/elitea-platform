@@ -35,8 +35,8 @@ installCodeMirrorTestPolyfills();
  */
 const CATALOGUE = {
   items: [
-    { name: 'gpt-4o', display_name: 'GPT-4o', project_id: '1', default: true },
-    { name: 'qwen3.5', display_name: 'Qwen 3.5', project_id: '1' },
+    { name: 'gpt-4o', display_name: 'GPT-4o', project_id: '00000001-0000-4000-8001-000000000000', default: true },
+    { name: 'qwen3.5', display_name: 'Qwen 3.5', project_id: '00000001-0000-4000-8001-000000000000' },
   ],
   default_model_name: 'gpt-4o',
 };
@@ -116,7 +116,7 @@ afterEach(() => {
 
 describe('CreatePipeline', () => {
   it('renders the Save/Cancel tab bar and a form panel containing the real fields', async () => {
-    renderPipelinesRoute(<CreatePipeline />, '/pipelines/create', { projectId: '1' });
+    renderPipelinesRoute(<CreatePipeline />, '/pipelines/create', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     expect(await screen.findByTestId('pipeline-save-button')).toBeInTheDocument();
     expect(screen.getByText('Cancel')).toBeInTheDocument();
@@ -142,7 +142,7 @@ describe('CreatePipeline', () => {
     // keeps every keystroke — and so every `onFieldChange` round trip this
     // test exists to prove — intact.
     const user = userEvent.setup({ delay: null });
-    renderPipelinesRoute(<CreatePipeline />, '/pipelines/create', { projectId: '1' });
+    renderPipelinesRoute(<CreatePipeline />, '/pipelines/create', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     // Save is gated on `pipelineCreationSchema`: Name required, Description
     // optional. Driving the real input proves onFieldChange reaches the RHF
@@ -162,7 +162,7 @@ describe('CreatePipeline', () => {
 
   it('clicking Cancel opens a confirm dialog, and confirming navigates back to /pipelines/:tab', async () => {
     const user = userEvent.setup();
-    const { router } = renderPipelinesRoute(<CreatePipeline />, '/pipelines/create', { projectId: '1' });
+    const { router } = renderPipelinesRoute(<CreatePipeline />, '/pipelines/create', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     await user.click(await screen.findByText('Cancel'));
     await user.click(await screen.findByRole('button', { name: 'Discard' }));
@@ -172,7 +172,7 @@ describe('CreatePipeline', () => {
 
   it('the Save button starts disabled (name/description are required and start empty) and never calls the create endpoint', async () => {
     const createSpy = vi.fn(() => ({
-      id: '1',
+      id: '00000001-0000-4000-8001-000000000000',
       name: '',
       description: '',
       type: 'interface',
@@ -181,7 +181,7 @@ describe('CreatePipeline', () => {
       created_at: '2026-01-01T00:00:00Z',
     }));
     server.use(getCreateApplicationMockHandler(createSpy));
-    const { router } = renderPipelinesRoute(<CreatePipeline />, '/pipelines/create', { projectId: '1' });
+    const { router } = renderPipelinesRoute(<CreatePipeline />, '/pipelines/create', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     const saveButton = await screen.findByTestId('pipeline-save-button');
     await waitFor(() => expect(saveButton).toBeDisabled());
@@ -205,10 +205,10 @@ describe('CreatePipeline', () => {
     server.use(
       http.post('*/elitea_core/applications/prompt_lib/:projectId', async ({ request }) => {
         bodies.push((await request.json()) as Record<string, unknown>);
-        return HttpResponse.json({ id: '7', version_details: { id: '1' } }, { status: 201 });
+        return HttpResponse.json({ id: '7', version_details: { id: '00000001-0000-4000-8001-000000000000' } }, { status: 201 });
       }),
     );
-    renderPipelinesRoute(<CreatePipeline />, '/pipelines/create', { projectId: '1' });
+    renderPipelinesRoute(<CreatePipeline />, '/pipelines/create', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     const stepLimit = await screen.findByLabelText(/Step limit/i);
     await user.clear(stepLimit);
@@ -232,10 +232,10 @@ describe('CreatePipeline', () => {
     server.use(
       http.post('*/elitea_core/applications/prompt_lib/:projectId', async ({ request }) => {
         bodies.push((await request.json()) as Record<string, unknown>);
-        return HttpResponse.json({ id: '7', version_details: { id: '1' } }, { status: 201 });
+        return HttpResponse.json({ id: '7', version_details: { id: '00000001-0000-4000-8001-000000000000' } }, { status: 201 });
       }),
     );
-    renderPipelinesRoute(<CreatePipeline />, '/pipelines/create', { projectId: '1' });
+    renderPipelinesRoute(<CreatePipeline />, '/pipelines/create', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     await user.type(await screen.findByTestId('agent-welcome-message-input'), 'Hi there');
     await fillAndSave(user);
@@ -246,7 +246,7 @@ describe('CreatePipeline', () => {
   });
 
   it('mounts the model picker in the advanced-settings panel, showing the project default', async () => {
-    renderPipelinesRoute(<CreatePipeline />, '/pipelines/create', { projectId: '1' });
+    renderPipelinesRoute(<CreatePipeline />, '/pipelines/create', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     expect(await screen.findByText('GPT-4o')).toBeVisible();
   });
@@ -257,10 +257,10 @@ describe('CreatePipeline', () => {
     server.use(
       http.post('*/elitea_core/applications/prompt_lib/:projectId', async ({ request }) => {
         raw.push(await request.text());
-        return HttpResponse.json({ id: '7', version_details: { id: '1' } }, { status: 201 });
+        return HttpResponse.json({ id: '7', version_details: { id: '00000001-0000-4000-8001-000000000000' } }, { status: 201 });
       }),
     );
-    renderPipelinesRoute(<CreatePipeline />, '/pipelines/create', { projectId: '1' });
+    renderPipelinesRoute(<CreatePipeline />, '/pipelines/create', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     await screen.findByText('GPT-4o');
     await chooseModel(user, 'Qwen 3.5');
@@ -268,7 +268,7 @@ describe('CreatePipeline', () => {
 
     await waitFor(() => expect(raw).toHaveLength(1));
     const body = JSON.parse(raw[0] ?? '{}') as { versions?: Record<string, unknown>[] };
-    expect(body.versions?.[0]?.['llm_settings']).toMatchObject({ model_name: 'qwen3.5', model_project_id: 1 });
+    expect(body.versions?.[0]?.['llm_settings']).toMatchObject({ model_name: 'qwen3.5', model_project_id: '00000001-0000-4000-8001-000000000000' });
     // On the raw text, because the worker's `positive_u32` refuses a string
     // and `JSON.parse` would hide the difference from `toMatchObject`.
     expect(raw[0]).toContain('"model_project_id":1');
@@ -280,10 +280,10 @@ describe('CreatePipeline', () => {
     server.use(
       http.post('*/elitea_core/applications/prompt_lib/:projectId', async ({ request }) => {
         bodies.push((await request.json()) as Record<string, unknown>);
-        return HttpResponse.json({ id: '7', version_details: { id: '1' } }, { status: 201 });
+        return HttpResponse.json({ id: '7', version_details: { id: '00000001-0000-4000-8001-000000000000' } }, { status: 201 });
       }),
     );
-    renderPipelinesRoute(<CreatePipeline />, '/pipelines/create', { projectId: '1' });
+    renderPipelinesRoute(<CreatePipeline />, '/pipelines/create', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     await screen.findByText('GPT-4o');
     await fillAndSave(user);
@@ -295,7 +295,7 @@ describe('CreatePipeline', () => {
 
   it('arms the unsaved-changes guard when a model is picked and nothing else is touched (#133)', async () => {
     const user = userEvent.setup({ delay: null });
-    renderPipelinesRoute(<CreatePipeline />, '/pipelines/create', { projectId: '1' });
+    renderPipelinesRoute(<CreatePipeline />, '/pipelines/create', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     await screen.findByText('GPT-4o');
     expect(useNavBlockerStore.getState().isBlockNav).toBe(false);
@@ -325,10 +325,10 @@ describe('CreatePipeline', () => {
     server.use(
       http.post('*/elitea_core/applications/prompt_lib/:projectId', async ({ request }) => {
         bodies.push((await request.json()) as Record<string, unknown>);
-        return HttpResponse.json({ id: '7', version_details: { id: '1' } }, { status: 201 });
+        return HttpResponse.json({ id: '7', version_details: { id: '00000001-0000-4000-8001-000000000000' } }, { status: 201 });
       }),
     );
-    renderPipelinesRoute(<CreatePipeline />, '/pipelines/create', { projectId: '1' });
+    renderPipelinesRoute(<CreatePipeline />, '/pipelines/create', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     await screen.findByTestId('agent-name-input');
     // Nothing is typed into Instructions: this is the create flow exactly as a
@@ -358,7 +358,7 @@ describe('CreatePipeline', () => {
    * "you have no graph" while Save was about to write one.
    */
   it('opens with the starter graph already in the instructions editor', { timeout: testTimeout(20_000) }, async () => {
-    const { container } = renderPipelinesRoute(<CreatePipeline />, '/pipelines/create', { projectId: '1' });
+    const { container } = renderPipelinesRoute(<CreatePipeline />, '/pipelines/create', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     await screen.findByTestId('agent-name-input');
     const editor = container.querySelector('.cm-content');
@@ -377,7 +377,7 @@ describe('CreatePipeline', () => {
   // #1979: the compact Instructions field hides the gutter for agent prose only. The page must
   // say it is a pipeline, or its YAML loses its line numbers.
   it('keeps line numbers beside the pipeline YAML', { timeout: testTimeout(20_000) }, async () => {
-    const { container } = renderPipelinesRoute(<CreatePipeline />, '/pipelines/create', { projectId: '1' });
+    const { container } = renderPipelinesRoute(<CreatePipeline />, '/pipelines/create', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     await screen.findByTestId('agent-name-input');
     const gutters = container.querySelector('.cm-gutters');
@@ -396,10 +396,10 @@ describe('CreatePipeline', () => {
     server.use(
       http.post('*/elitea_core/applications/prompt_lib/:projectId', async ({ request }) => {
         bodies.push((await request.json()) as Record<string, unknown>);
-        return HttpResponse.json({ id: '7', version_details: { id: '1' } }, { status: 201 });
+        return HttpResponse.json({ id: '7', version_details: { id: '00000001-0000-4000-8001-000000000000' } }, { status: 201 });
       }),
     );
-    const { container } = renderPipelinesRoute(<CreatePipeline />, '/pipelines/create', { projectId: '1' });
+    const { container } = renderPipelinesRoute(<CreatePipeline />, '/pipelines/create', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     await screen.findByTestId('agent-name-input');
     // The author's own graph must still be one the runtime admits: this used
@@ -426,9 +426,9 @@ describe('CreatePipeline', () => {
    */
   it('blocks Save with an inline reason when the graph holds a node type the runtime does not run', { timeout: testTimeout(20_000) }, async () => {
     const user = userEvent.setup({ delay: null });
-    const createSpy = vi.fn(() => HttpResponse.json({ id: '7', version_details: { id: '1' } }, { status: 201 }));
+    const createSpy = vi.fn(() => HttpResponse.json({ id: '7', version_details: { id: '00000001-0000-4000-8001-000000000000' } }, { status: 201 }));
     server.use(http.post('*/elitea_core/applications/prompt_lib/:projectId', createSpy));
-    const { container } = renderPipelinesRoute(<CreatePipeline />, '/pipelines/create', { projectId: '1' });
+    const { container } = renderPipelinesRoute(<CreatePipeline />, '/pipelines/create', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     await screen.findByTestId('agent-name-input');
     await replaceInstructions(user, container, JSON.stringify({
@@ -456,7 +456,7 @@ describe('CreatePipeline', () => {
     const user = userEvent.setup({ delay: null });
     const refusal = 'Node "split" uses the "custom" node type, which the pipeline runtime does not support. Remove or replace that node before saving.';
     server.use(http.post('*/elitea_core/applications/prompt_lib/:projectId', () => HttpResponse.json({ error: refusal }, { status: 400 })));
-    renderPipelinesRoute(<CreatePipeline />, '/pipelines/create', { projectId: '1' });
+    renderPipelinesRoute(<CreatePipeline />, '/pipelines/create', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     await screen.findByTestId('agent-name-input');
     await fillAndSave(user);
@@ -466,7 +466,7 @@ describe('CreatePipeline', () => {
   });
 
   it('renders the canvas-first workspace alongside the configuration panel and locked test pane', async () => {
-    renderPipelinesRoute(<CreatePipeline />, '/pipelines/create', { projectId: '1' });
+    renderPipelinesRoute(<CreatePipeline />, '/pipelines/create', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     expect(await screen.findByTestId('create-pipeline-workspace')).toBeInTheDocument();
     expect(screen.getByTestId('create-pipeline-form-panel')).toBeInTheDocument();
@@ -479,10 +479,10 @@ describe('CreatePipeline', () => {
     server.use(
       http.post('*/elitea_core/applications/prompt_lib/:projectId', async ({ request }) => {
         bodies.push((await request.json()) as Record<string, unknown>);
-        return HttpResponse.json({ id: '7', version_details: { id: '1' } }, { status: 201 });
+        return HttpResponse.json({ id: '7', version_details: { id: '00000001-0000-4000-8001-000000000000' } }, { status: 201 });
       }),
     );
-    renderPipelinesRoute(<CreatePipeline />, '/pipelines/create', { projectId: '1' });
+    renderPipelinesRoute(<CreatePipeline />, '/pipelines/create', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     await user.type(await screen.findByTestId('agent-name-input'), 'canvas-pipe');
     await user.type(screen.getByTestId('agent-description-input'), 'edited on canvas');
@@ -536,18 +536,18 @@ describe('CreatePipeline', () => {
     }
 
     // 1. Successful save -> navigate + unmount must preserve the created graph draft (no resetPipelineDraft).
-    server.use(http.post('*/elitea_core/applications/prompt_lib/:projectId', () => HttpResponse.json({ id: '99', version_details: { id: '1' } }, { status: 201 })));
-    const saved = renderPipelinesRoute(<CreateRouteOnly />, '/pipelines/create', { projectId: '1' });
+    server.use(http.post('*/elitea_core/applications/prompt_lib/:projectId', () => HttpResponse.json({ id: '00000099-0000-4000-8001-000000000000', version_details: { id: '00000001-0000-4000-8001-000000000000' } }, { status: 201 })));
+    const saved = renderPipelinesRoute(<CreateRouteOnly />, '/pipelines/create', { projectId: '00000001-0000-4000-8001-000000000000' });
     await screen.findByTestId('agent-name-input');
     await editCenterEntryPoint('preserved_node');
     await fillAndSave(user);
-    await waitFor(() => expect(saved.router.state.location.pathname).toBe('/pipelines/latest/99'));
+    await waitFor(() => expect(saved.router.state.location.pathname).toBe('/pipelines/latest/00000099-0000-4000-8001-000000000000'));
     expect(liveEntryPoint()).toBe('preserved_node');
     saved.unmount();
 
     // 2. Failed save -> unmount MUST reset the draft (didSaveRef stays false).
     server.use(http.post('*/elitea_core/applications/prompt_lib/:projectId', () => HttpResponse.json({ error: 'boom' }, { status: 500 })));
-    const failed = renderPipelinesRoute(<CreateRouteOnly />, '/pipelines/create', { projectId: '1' });
+    const failed = renderPipelinesRoute(<CreateRouteOnly />, '/pipelines/create', { projectId: '00000001-0000-4000-8001-000000000000' });
     await screen.findByTestId('agent-name-input');
     await editCenterEntryPoint('failed_node');
     await fillAndSave(user);
@@ -556,14 +556,14 @@ describe('CreatePipeline', () => {
     expect(liveEntryPoint()).not.toBe('failed_node');
 
     // 3. Unsaved unmount MUST reset the draft.
-    const unsaved = renderPipelinesRoute(<CreateRouteOnly />, '/pipelines/create', { projectId: '1' });
+    const unsaved = renderPipelinesRoute(<CreateRouteOnly />, '/pipelines/create', { projectId: '00000001-0000-4000-8001-000000000000' });
     await screen.findByTestId('agent-name-input');
     await editCenterEntryPoint('abandoned_node');
     unsaved.unmount();
     expect(liveEntryPoint()).not.toBe('abandoned_node');
 
     // 4. Cancel -> confirm discard MUST reset the draft.
-    const cancelled = renderPipelinesRoute(<CreateRouteOnly />, '/pipelines/create', { projectId: '1' });
+    const cancelled = renderPipelinesRoute(<CreateRouteOnly />, '/pipelines/create', { projectId: '00000001-0000-4000-8001-000000000000' });
     await screen.findByTestId('agent-name-input');
     await editCenterEntryPoint('cancelled_node');
     await user.click(screen.getByRole('button', { name: 'Cancel' }));

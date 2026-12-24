@@ -94,11 +94,11 @@ describe('useEntityLifecycle.exportDocument', () => {
         return HttpResponse.json({ ok: true, applications: [{ name: 'Audit Agent' }] });
       }),
     );
-    const { result } = renderHookWithProviders(() => useEntityLifecycle('2', '7'));
-    const document = await result.current.exportDocument(7);
+    const { result } = renderHookWithProviders(() => useEntityLifecycle('00000002-0000-4000-8001-000000000000', '00000007-0000-4000-8001-000000000000'));
+    const document = await result.current.exportDocument('00000007-0000-4000-8001-000000000000');
 
     await waitFor(() => expect(seen).toHaveLength(1));
-    expect(seen[0]).toContain('/export_import/prompt_lib/2/7');
+    expect(seen[0]).toContain('/export_import/prompt_lib/00000002-0000-4000-8001-000000000000/00000007-0000-4000-8001-000000000000');
     expect(seen[0]).not.toContain('fork=true');
     expect(document.applications).toHaveLength(1);
   });

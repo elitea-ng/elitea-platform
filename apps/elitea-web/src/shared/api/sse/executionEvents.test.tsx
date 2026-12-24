@@ -67,11 +67,11 @@ describe('useExecutionEvents', () => {
   it('opens the runtime events route for the given project and execution', () => {
     render(
       <Probe
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         executionId="exec-1"
       />,
     );
-    expect(registry.getSources()[0]?.url).toBe('/api/v2/executions/7/exec-1/events');
+    expect(registry.getSources()[0]?.url).toBe('/api/v2/executions/00000007-0000-4000-8001-000000000000/exec-1/events');
     expect(registry.getSources()[0]?.withCredentials).toBe(true);
   });
 
@@ -88,7 +88,7 @@ describe('useExecutionEvents', () => {
     const onReplayReset = vi.fn();
     render(
       <Probe
-        projectId={7}
+        projectId={'00000007-0000-4000-8001-000000000000'}
         executionId="exec-1"
         onNodeEvent={onNodeEvent}
         onIndexIngestCompleted={onIndexIngestCompleted}
@@ -114,7 +114,7 @@ describe('useExecutionEvents', () => {
     const onSteer = vi.fn();
     render(
       <Probe
-        projectId={7}
+        projectId={'00000007-0000-4000-8001-000000000000'}
         executionId="exec-1"
         onSteer={onSteer}
       />,
@@ -137,7 +137,7 @@ describe('useExecutionEvents', () => {
     const onNodeEvent = vi.fn();
     render(
       <Probe
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         executionId="exec-1"
         onNodeEvent={onNodeEvent}
       />,
@@ -152,7 +152,7 @@ describe('useExecutionEvents', () => {
   it('registers every event name even when its callback is absent, so a frame with no consumer is a harmless no-op', () => {
     render(
       <Probe
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         executionId="exec-1"
       />,
     );
@@ -166,14 +166,14 @@ describe('useExecutionEvents', () => {
   it('keeps ONE connection when only the callbacks change identity', () => {
     const { rerender } = render(
       <Probe
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         executionId="exec-1"
         onNodeEvent={vi.fn()}
       />,
     );
     rerender(
       <Probe
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         executionId="exec-1"
         onNodeEvent={vi.fn()}
       />,
@@ -184,7 +184,7 @@ describe('useExecutionEvents', () => {
   it('opens nothing without an execution id, without a project id, or with an empty project id', () => {
     const { rerender } = render(
       <Probe
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         executionId={undefined}
       />,
     );
@@ -207,7 +207,7 @@ describe('useExecutionEvents', () => {
     setConfig(undefined);
     render(
       <Probe
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         executionId="exec-1"
       />,
     );
@@ -217,13 +217,13 @@ describe('useExecutionEvents', () => {
   it('closes the previous stream when the execution id changes, and on unmount', () => {
     const { rerender, unmount } = render(
       <Probe
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         executionId="exec-1"
       />,
     );
     rerender(
       <Probe
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         executionId="exec-2"
       />,
     );
@@ -241,7 +241,7 @@ describe('useExecutionEvents', () => {
     for (const executionId of ['', ' ', ' exec-1', 'exec-1 ', 'exec\r\n1', 'exec\x001', 'x'.repeat(513)]) {
       const { unmount } = render(
         <Probe
-          projectId="7"
+          projectId={'00000007-0000-4000-8001-000000000000'}
           executionId={executionId}
         />,
       );
@@ -253,7 +253,7 @@ describe('useExecutionEvents', () => {
   it('opens for an executionId at exactly the 512-byte bound', () => {
     render(
       <Probe
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         executionId={'x'.repeat(512)}
       />,
     );
@@ -264,7 +264,7 @@ describe('useExecutionEvents', () => {
     const onOpen = vi.fn();
     render(
       <Probe
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         executionId="exec-1"
         onOpen={onOpen}
       />,
@@ -287,12 +287,12 @@ describe('resolveExecutionEventsUrl', () => {
   it('leaves the server-built absolute PATH alone when the API is same-origin (compose/dev: vite_server_url is "/api/v2")', () => {
     // Prefixing here would produce /api/v2/api/v2/executions/... — the bug
     // this function exists to prevent.
-    expect(resolveExecutionEventsUrl('/api/v2', '/api/v2/executions/7/e1/events')).toBe('/api/v2/executions/7/e1/events');
+    expect(resolveExecutionEventsUrl('/api/v2', '/api/v2/executions/00000007-0000-4000-8001-000000000000/e1/events')).toBe('/api/v2/executions/00000007-0000-4000-8001-000000000000/e1/events');
   });
 
   it('re-homes the path onto the API origin when vite_server_url names a different one', () => {
-    expect(resolveExecutionEventsUrl('https://api.example.com/api/v2', '/api/v2/executions/7/e1/events')).toBe(
-      'https://api.example.com/api/v2/executions/7/e1/events',
+    expect(resolveExecutionEventsUrl('https://api.example.com/api/v2', '/api/v2/executions/00000007-0000-4000-8001-000000000000/e1/events')).toBe(
+      'https://api.example.com/api/v2/executions/00000007-0000-4000-8001-000000000000/e1/events',
     );
   });
 
@@ -301,7 +301,7 @@ describe('resolveExecutionEventsUrl', () => {
   });
 
   it('falls back to the raw path when vite_server_url does not parse as a URL', () => {
-    expect(resolveExecutionEventsUrl('https://', '/api/v2/executions/7/e1/events')).toBe('/api/v2/executions/7/e1/events');
+    expect(resolveExecutionEventsUrl('https://', '/api/v2/executions/00000007-0000-4000-8001-000000000000/e1/events')).toBe('/api/v2/executions/00000007-0000-4000-8001-000000000000/e1/events');
   });
 });
 
@@ -315,11 +315,11 @@ describe('useExecutionEventStream', () => {
     const onFailed = vi.fn();
     render(
       <StreamProbe
-        eventsUrl="/api/v2/executions/7/exec-1/events"
+        eventsUrl="/api/v2/executions/00000007-0000-4000-8001-000000000000/exec-1/events"
         onFailed={onFailed}
       />,
     );
-    expect(registry.getSources()[0]?.url).toBe('/api/v2/executions/7/exec-1/events');
+    expect(registry.getSources()[0]?.url).toBe('/api/v2/executions/00000007-0000-4000-8001-000000000000/exec-1/events');
 
     act(() => {
       registry.emit(EXECUTION_EVENT_FAILED, '{"message":"boom"}');
@@ -331,7 +331,7 @@ describe('useExecutionEventStream', () => {
     const { rerender } = render(<StreamProbe eventsUrl={null} />);
     expect(registry.getSources()).toHaveLength(0);
 
-    rerender(<StreamProbe eventsUrl="/api/v2/executions/7/exec-1/events" />);
+    rerender(<StreamProbe eventsUrl="/api/v2/executions/00000007-0000-4000-8001-000000000000/exec-1/events" />);
     expect(registry.getOpen()).toHaveLength(1);
 
     rerender(<StreamProbe eventsUrl={null} />);

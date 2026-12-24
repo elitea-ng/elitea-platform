@@ -337,7 +337,7 @@ describe('InventoryWorkspace', () => {
       await within(dialog).findByTestId('inventory-estimate-chunks', undefined, { timeout: 10_000 }),
     ).toHaveTextContent('60');
     expect(bodies.filter((body) => body['tool'] === 'run_ingestion')).toEqual([
-      { tool: 'run_ingestion', toolkit_id: 9110, estimate_only: true, output_format: 'json' },
+      { tool: 'run_ingestion', toolkit_id: '00009110-0000-4000-8001-000000000000', estimate_only: true, output_format: 'json' },
     ]);
 
     await userEvent.click(screen.getByTestId('inventory-estimate-run'));
@@ -349,7 +349,7 @@ describe('InventoryWorkspace', () => {
     // The run carries the confirmation: the user saw the numbers.
     expect(bodies.filter((body) => body['tool'] === 'run_ingestion').at(-1)).toEqual({
       tool: 'run_ingestion',
-      toolkit_id: 9110,
+      toolkit_id: '00009110-0000-4000-8001-000000000000',
       confirm: true,
     });
   });
@@ -537,7 +537,7 @@ describe('InventoryWorkspace', () => {
     serveInventory({
       get_ingestion_status: {
         has_active_ingestion: true,
-        current_ingestion: { toolkit_id: '9110', toolkit_name: 'e2e-github', invocation_id: 'run-elsewhere' },
+        current_ingestion: { toolkit_id: '00009110-0000-4000-8001-000000000000', toolkit_name: 'e2e-github', invocation_id: 'run-elsewhere' },
       },
     });
     server.use(

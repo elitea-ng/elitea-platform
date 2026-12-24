@@ -185,9 +185,9 @@ describe('useCreateAgentFormState', () => {
   it('reads use_project_skills: on for an agent not created yet, off for a stored version without the key, as stored otherwise', () => {
     const fresh = renderHookWithProviders(() => useCreateAgentFormState({ name: 'a' }, vi.fn()));
     expect(fresh.result.current.useProjectSkills).toBe(true);
-    const existing = renderHookWithProviders(() => useCreateAgentFormState({ id: 9, name: 'a', version_details: { meta: {} } }, vi.fn()));
+    const existing = renderHookWithProviders(() => useCreateAgentFormState({ id: '00000009-0000-4000-8001-000000000000', name: 'a', version_details: { meta: {} } }, vi.fn()));
     expect(existing.result.current.useProjectSkills).toBe(false);
-    const stored = renderHookWithProviders(() => useCreateAgentFormState({ id: 9, name: 'a', version_details: { meta: { use_project_skills: true } } }, vi.fn()));
+    const stored = renderHookWithProviders(() => useCreateAgentFormState({ id: '00000009-0000-4000-8001-000000000000', name: 'a', version_details: { meta: { use_project_skills: true } } }, vi.fn()));
     expect(stored.result.current.useProjectSkills).toBe(true);
   });
 

@@ -17,13 +17,13 @@ describe('generateContentStreaming', () => {
     configureGeneratedClient({ baseUrl: BASE });
     let capturedBody: unknown;
     server.use(
-      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/7`, async ({ request }) => {
+      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         capturedBody = await request.json();
         return HttpResponse.json({});
       }),
     );
 
-    await generateContentStreaming(7, 'socket-id-1', {
+    await generateContentStreaming('00000007-0000-4000-8001-000000000000', 'socket-id-1', {
       message_id: 'm1',
       stream_id: 's1',
       user_input: 'hello',
@@ -43,12 +43,12 @@ describe('generateContentStreaming', () => {
   it('resolves the unwrapped result, surfacing an error field when the server rejects immediately', async () => {
     configureGeneratedClient({ baseUrl: BASE });
     server.use(
-      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/7`, () =>
+      http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({ error: 'No LLM model configured' }),
       ),
     );
 
-    const result = await generateContentStreaming(7, 'sid', {
+    const result = await generateContentStreaming('00000007-0000-4000-8001-000000000000', 'sid', {
       message_id: 'm1',
       stream_id: 's1',
       user_input: 'x',
@@ -65,13 +65,13 @@ describe('stopLlmTask', () => {
     configureGeneratedClient({ baseUrl: BASE });
     let called = false;
     server.use(
-      http.delete(`${BASE}/elitea_core/task/prompt_lib/7/stream-1`, () => {
+      http.delete(`${BASE}/elitea_core/task/prompt_lib/00000007-0000-4000-8001-000000000000/stream-1`, () => {
         called = true;
         return HttpResponse.json({});
       }),
     );
 
-    await stopLlmTask(7, 'stream-1');
+    await stopLlmTask('00000007-0000-4000-8001-000000000000', 'stream-1');
 
     expect(called).toBe(true);
   });

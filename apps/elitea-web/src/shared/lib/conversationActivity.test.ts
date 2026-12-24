@@ -27,7 +27,7 @@ const row = (overrides: Partial<ActivityRowFields> = {}): ActivityRowFields => (
   ...overrides,
 });
 
-const frame = (fields: Record<string, unknown>): string => JSON.stringify({ conversation_id: 5, ...fields });
+const frame = (fields: Record<string, unknown>): string => JSON.stringify({ conversation_id: '00000005-0000-4000-8001-000000000000', ...fields });
 
 afterEach(() => resetConversationActivityOverlay());
 
@@ -40,17 +40,17 @@ describe('parsing', () => {
 
   it('parses only a frame with a conversation id', () => {
     expect(parseActivityFrame(frame({ conversation_uuid: 'ABC', state: 'running', since: at(0), last_activity_at: at(0) }))).toEqual({
-      conversationId: '5',
+      conversationId: '00000005-0000-4000-8001-000000000000',
       conversationUuid: 'abc',
       state: 'running',
       since: at(0),
       lastActivityAt: at(0),
     });
-    expect(parseActivityFrame(frame({ unread_hint: false, read_at: at(1) }))).toEqual({ conversationId: '5', unreadHint: false, readAt: at(1) });
+    expect(parseActivityFrame(frame({ unread_hint: false, read_at: at(1) }))).toEqual({ conversationId: '00000005-0000-4000-8001-000000000000', unreadHint: false, readAt: at(1) });
     // A chat id is a number today and a GUID after the switch (ADR-0068): both are read, as text.
-    expect(parseActivityFrame(JSON.stringify({ conversation_id: '5' }))).toEqual({ conversationId: '5' });
+    expect(parseActivityFrame(JSON.stringify({ conversation_id: '00000005-0000-4000-8001-000000000000' }))).toEqual({ conversationId: '00000005-0000-4000-8001-000000000000' });
     expect(parseActivityFrame(JSON.stringify({ conversation_id: '0f8fad5b-d9cb-469f-a165-70867728950e' }))).toEqual({ conversationId: '0f8fad5b-d9cb-469f-a165-70867728950e' });
-    for (const bad of ['nope', 'null', '{}', JSON.stringify({ conversation_id: -1 }), JSON.stringify({ conversation_id: '' }), JSON.stringify({ conversation_id: 0 })]) {
+    for (const bad of ['nope', 'null', '{}', JSON.stringify({ conversation_id: -1 }), JSON.stringify({ conversation_id: '' }), JSON.stringify({ conversation_id: null })]) {
       expect(parseActivityFrame(bad)).toBeNull();
     }
   });
@@ -180,10 +180,10 @@ describe('what a row shows', () => {
     const rows = [row({ id: '1', activity: { state: 'needs_you' } }), row({ id: '2' })];
     expect(countNeedsYou(rows, 3)).toBe(3);
     expect(countNeedsYou(rows)).toBe(1);
-    applyActivityFrame(parseActivityFrame(JSON.stringify({ conversation_id: 2, state: 'needs_you', last_activity_at: at(10) }))!);
-    applyActivityFrame(parseActivityFrame(JSON.stringify({ conversation_id: 1, state: 'idle', last_activity_at: at(10) }))!);
+    applyActivityFrame(parseActivityFrame(JSON.stringify({ conversation_id: '00000002-0000-4000-8001-000000000000', state: 'needs_you', last_activity_at: at(10) }))!);
+    applyActivityFrame(parseActivityFrame(JSON.stringify({ conversation_id: '00000001-0000-4000-8001-000000000000', state: 'idle', last_activity_at: at(10) }))!);
     expect(countNeedsYou(rows, 3)).toBe(3);
-    applyActivityFrame(parseActivityFrame(JSON.stringify({ conversation_id: 2, state: 'idle', last_activity_at: at(20) }))!);
+    applyActivityFrame(parseActivityFrame(JSON.stringify({ conversation_id: '00000002-0000-4000-8001-000000000000', state: 'idle', last_activity_at: at(20) }))!);
     expect(countNeedsYou(rows, 3)).toBe(2);
   });
 });

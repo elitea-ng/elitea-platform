@@ -29,7 +29,7 @@ describe('toPlusMenuItem', () => {
       participantType: 'pipeline',
       type: 'pipeline',
       version_details: { id: 'v3' },
-      project_id: '42',
+      project_id: '00000042-0000-4000-8001-000000000000',
       agent_type: 'pipeline',
     });
   });
@@ -45,12 +45,12 @@ describe('toPlusMenuItem', () => {
       label: 'MCP',
       participantType: 'toolkit' as const,
       isPublic: false,
-      data: { id: '7', project_id: 9, meta: { source: 'catalog' } },
+      data: { id: '7', project_id: '00000009-0000-4000-8001-000000000000', meta: { source: 'catalog' } },
     };
 
     expect(toPlusMenuItem(item, '42', { mcp: true })).toMatchObject({
       id: '7',
-      project_id: '9',
+      project_id: '00000009-0000-4000-8001-000000000000',
       meta: { source: 'catalog', mcp: true },
     });
   });

@@ -95,6 +95,6 @@ describe('Latest', () => {
 
     await user.click(await screen.findByText('Pipeline One'));
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/pipelines/latest/1'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/pipelines/latest/00000001-0000-4000-8001-000000000000'));
   });
 });

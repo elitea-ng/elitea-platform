@@ -28,7 +28,7 @@ interface State {
 function mockTrust(initial: Partial<State> = {}): State {
   const backend: State = { foreign: true, state: 'untrusted', posted: [], revoked: 0, postStatus: 200, publisherTrusted: false, ...initial };
   const status = () => ({
-    skill_id: 4,
+    skill_id: '00000004-0000-4000-8001-000000000000',
     name: 'Triage',
     foreign: backend.foreign,
     revision: REVISION,
@@ -55,7 +55,7 @@ function mockTrust(initial: Partial<State> = {}): State {
 
 function mount(canEdit = true): void {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  const panel: ReactNode = <SkillTrustPanel projectId="5" skillId="4" canEdit={canEdit} />;
+  const panel: ReactNode = <SkillTrustPanel projectId={'00000005-0000-4000-8001-000000000000'} skillId={'00000004-0000-4000-8001-000000000000'} canEdit={canEdit} />;
   renderWithTheme(<QueryClientProvider client={queryClient}>{panel}</QueryClientProvider>);
 }
 

@@ -34,7 +34,7 @@ describe('openTurn', () => {
   });
 
   it('resets the todos, so a new question does not inherit the last plan', () => {
-    const withTodos: ChatState = { ...initialChatState, todos: [{ id: 1, title: 'old' }] };
+    const withTodos: ChatState = { ...initialChatState, todos: [{ id: '00000001-0000-4000-8001-000000000000', title: 'old' }] };
     expect(openTurn(withTodos, OPEN).todos).toEqual([]);
   });
 

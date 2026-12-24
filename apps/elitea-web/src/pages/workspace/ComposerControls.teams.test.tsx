@@ -19,20 +19,20 @@ import type { AgentSelection } from './useAgentSelection';
 import type { WorkTeam } from './workTeams';
 
 const crew: WorkTeam = {
-  id: 3,
+  id: '00000003-0000-4000-8001-000000000000',
   name: 'Review crew',
   lead: true,
-  primary: { applicationId: 6, versionId: 10, name: 'Reviewer' },
-  others: [{ applicationId: 5, versionId: 9, name: 'Coder' }],
+  primary: { applicationId: '00000006-0000-4000-8001-000000000000', versionId: '00000010-0000-4000-8001-000000000000', name: 'Reviewer' },
+  others: [{ applicationId: '00000005-0000-4000-8001-000000000000', versionId: '00000009-0000-4000-8001-000000000000', name: 'Coder' }],
 };
 
 function selection(extra: Partial<AgentSelection>): AgentSelection {
   return {
     agents: [{ id: '5', name: 'Coder' }, { id: '6', name: 'Reviewer' }, { id: '7', name: 'Docs Writer' }] as unknown as Application[],
-    versions: [{ id: 9, name: 'base', agentType: 'openai' }],
+    versions: [{ id: '00000009-0000-4000-8001-000000000000', name: 'base', agentType: 'openai' }],
     conversations: [],
-    agentId: '5',
-    versionId: '9',
+    agentId: '00000005-0000-4000-8001-000000000000',
+    versionId: '00000009-0000-4000-8001-000000000000',
     conversationId: '',
     loading: false,
     empty: false,
@@ -43,7 +43,7 @@ function selection(extra: Partial<AgentSelection>): AgentSelection {
   };
 }
 
-const reviewer = { agentId: '6', name: 'Reviewer', versionId: 10, agentType: 'openai', cloud: true, versionName: 'v2' };
+const reviewer = { agentId: '00000006-0000-4000-8001-000000000000', name: 'Reviewer', versionId: '00000010-0000-4000-8001-000000000000', agentType: 'openai', cloud: true, versionName: 'v2' };
 
 describe('the agent chip (#3081)', () => {
   it('names the agent and its version with one agent, and who a message goes to with several', () => {
@@ -51,19 +51,19 @@ describe('the agent chip (#3081)', () => {
     const two = selection({ companions: [reviewer] });
     expect(agentChipLabel(two, 'fix it')).toBe('To: Coder');
     expect(agentChipLabel(two, '@Reviewer check it')).toBe('To: Reviewer');
-    const team = selection({ agentId: '6', versionId: '10', companions: [{ agentId: '5', name: 'Coder', versionId: 9, agentType: '', cloud: false }], team: crew });
+    const team = selection({ agentId: '00000006-0000-4000-8001-000000000000', versionId: '00000010-0000-4000-8001-000000000000', companions: [{ agentId: '00000005-0000-4000-8001-000000000000', name: 'Coder', versionId: '00000009-0000-4000-8001-000000000000', agentType: '', cloud: false }], team: crew });
     expect(agentChipLabel(team, 'go')).toBe('Review crew · To: Reviewer (lead)');
   });
 
   it('follows the thread’s lead once the thread exists', () => {
     const floor = {
       agents: [
-        { participantId: 11, applicationId: 5, name: 'Coder', versionId: 9, cloud: false },
-        { participantId: 12, applicationId: 6, name: 'Reviewer', versionId: 10, cloud: true },
+        { participantId: 11, applicationId: '00000005-0000-4000-8001-000000000000', name: 'Coder', versionId: '00000009-0000-4000-8001-000000000000', cloud: false },
+        { participantId: 12, applicationId: '00000006-0000-4000-8001-000000000000', name: 'Reviewer', versionId: '00000010-0000-4000-8001-000000000000', cloud: true },
       ],
       meta: { floor: { policy: 'lead', lead_participant_id: 12 } },
     };
-    const existing = selection({ conversationId: '77' });
+    const existing = selection({ conversationId: '00000077-0000-4000-8001-000000000000' });
     expect(agentChipLabel(existing, 'fix it', floor)).toBe('To: Reviewer (lead)');
     expect(agentChipLabel(existing, '@Coder fix it', floor)).toBe('To: Coder');
   });
@@ -89,14 +89,14 @@ describe('the agent chip (#3081)', () => {
     const slot: SidePanelSlot = { register: () => () => undefined, targets: new Map(), show };
     const floor = {
       agents: [
-        { participantId: 11, applicationId: 5, name: 'Coder', versionId: 9, cloud: false },
-        { participantId: 12, applicationId: 6, name: 'Reviewer', versionId: 10, cloud: true },
+        { participantId: 11, applicationId: '00000005-0000-4000-8001-000000000000', name: 'Coder', versionId: '00000009-0000-4000-8001-000000000000', cloud: false },
+        { participantId: 12, applicationId: '00000006-0000-4000-8001-000000000000', name: 'Reviewer', versionId: '00000010-0000-4000-8001-000000000000', cloud: true },
       ],
       meta: { floor: { policy: 'lead', lead_participant_id: 12 } },
     };
     render(
       <SidePanelSlotProvider value={slot}>
-        <AgentChip selection={selection({ conversationId: '77' })} floor={floor} onAddress={onAddress} />
+        <AgentChip selection={selection({ conversationId: '00000077-0000-4000-8001-000000000000' })} floor={floor} onAddress={onAddress} />
       </SidePanelSlotProvider>,
     );
     const chip = screen.getByTestId('agent-chip');
@@ -118,7 +118,7 @@ describe('the Participants tab’s agents panel (#3081)', () => {
     const user = userEvent.setup();
     const makeLead = vi.fn();
     const removeCompanion = vi.fn();
-    const writer = { agentId: '7', name: 'Docs Writer', versionId: 11, agentType: 'openai', cloud: false, versionName: 'base' };
+    const writer = { agentId: '00000007-0000-4000-8001-000000000000', name: 'Docs Writer', versionId: '00000011-0000-4000-8001-000000000000', agentType: 'openai', cloud: false, versionName: 'base' };
     render(<ThreadAgentsPanel selection={selection({ companions: [reviewer, writer], makeLead, removeCompanion, addCompanion: vi.fn(), team: crew })} joined={[]} locked={false} />);
     const rows = screen.getAllByTestId('thread-pending-agent');
     expect(rows.map((row) => row.getAttribute('data-agent-id'))).toEqual(['5', '6', '7']);
@@ -161,9 +161,9 @@ describe('the Participants tab’s agents panel (#3081)', () => {
         selection={selection({
           addCompanion: vi.fn(),
           teams: [
-            { id: 3, name: 'Review crew', team: crew },
-            { id: 4, name: 'Mixed crew', unavailable: 'other_project' },
-            { id: 5, name: 'Build crew', unavailable: 'pipeline' },
+            { id: '00000003-0000-4000-8001-000000000000', name: 'Review crew', team: crew },
+            { id: '00000004-0000-4000-8001-000000000000', name: 'Mixed crew', unavailable: 'other_project' },
+            { id: '00000005-0000-4000-8001-000000000000', name: 'Build crew', unavailable: 'pipeline' },
           ],
           selectTeam,
         })}
@@ -189,8 +189,8 @@ describe('the Participants tab’s agents panel (#3081)', () => {
   });
 
   it('after the first send lists only the agents added since', () => {
-    const joined = [{ participantId: 11, applicationId: 5, name: 'Coder', versionId: 9, cloud: false }];
-    render(<ThreadAgentsPanel selection={selection({ conversationId: '77', companions: [reviewer], addCompanion: vi.fn() })} joined={joined} locked={false} />);
+    const joined = [{ participantId: 11, applicationId: '00000005-0000-4000-8001-000000000000', name: 'Coder', versionId: '00000009-0000-4000-8001-000000000000', cloud: false }];
+    render(<ThreadAgentsPanel selection={selection({ conversationId: '00000077-0000-4000-8001-000000000000', companions: [reviewer], addCompanion: vi.fn() })} joined={joined} locked={false} />);
     const rows = screen.getAllByTestId('thread-pending-agent');
     expect(rows.map((row) => row.getAttribute('data-agent-id'))).toEqual(['6']);
     expect(screen.getByText('Join with your next message')).toBeInTheDocument();

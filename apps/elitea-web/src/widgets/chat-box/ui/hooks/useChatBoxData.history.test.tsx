@@ -25,9 +25,9 @@ const BASE = '/api/v2';
 
 const PARTICIPANTS_BASE = [
   { id: 1, entity_name: 'user', entity_meta: { id: 9 }, meta: { user_name: 'Reader' } },
-  { id: 2, entity_name: 'application', entity_meta: { id: 75, name: 'agent' }, entity_settings: { version_id: 1 } },
+  { id: 2, entity_name: 'application', entity_meta: { id: 75, name: 'agent' }, entity_settings: { version_id: '00000001-0000-4000-8001-000000000000' } },
 ];
-const PARTICIPANTS_V2 = [PARTICIPANTS_BASE[0], { ...PARTICIPANTS_BASE[1], entity_settings: { version_id: 2 } }];
+const PARTICIPANTS_V2 = [PARTICIPANTS_BASE[0], { ...PARTICIPANTS_BASE[1], entity_settings: { version_id: '00000002-0000-4000-8001-000000000000' } }];
 
 const FIRST_PAGE = [
   { id: 1, uuid: 'q1', author_participant_id: 1, content: 'Who made you?', created_at: '2026-12-14T10:00:00Z' },
@@ -41,12 +41,12 @@ const LIVE_AGENT_TURN: readonly ChatMessage[] = [
 
 function params(participants: unknown[], messageGroups: MessageGroupWire[]): UseChatBoxDataParams {
   return {
-    conversationId: '95',
+    conversationId: '00000095-0000-4000-8001-000000000000',
     conversationUuid: 'conversation-95',
     participants,
     messageGroups,
     activeParticipant: undefined,
-    projectId: '19',
+    projectId: '00000019-0000-4000-8001-000000000000',
     userId: '9',
     userName: 'Reader',
     userAvatar: undefined,

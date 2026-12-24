@@ -30,7 +30,7 @@ function mount(): void {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   renderWithTheme(
     <QueryClientProvider client={client}>
-      <CloudFilesChanged projectId="42" conversationUuid={UUID} open onClose={() => undefined} />
+      <CloudFilesChanged projectId={'00000042-0000-4000-8001-000000000000'} conversationUuid={UUID} open onClose={() => undefined} />
     </QueryClientProvider>,
   );
 }

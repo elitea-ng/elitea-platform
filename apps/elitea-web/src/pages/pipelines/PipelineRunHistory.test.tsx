@@ -9,13 +9,13 @@ import { server } from '@/test/setup';
 import { renderPipelinesRoute } from './__tests__/testRouter';
 import { PipelineRunHistory } from './PipelineRunHistory';
 
-const PROJECT = '1';
-const identity = { revision: 1, actor_id: '1', project_id: PROJECT, application_id: '7', application_version_id: '12' };
+const PROJECT = '00000001-0000-4000-8001-000000000000';
+const identity = { revision: 1, actor_id: '00000001-0000-4000-8001-000000000000', project_id: PROJECT, application_id: '00000007-0000-4000-8001-000000000000', application_version_id: '00000012-0000-4000-8001-000000000000' };
 
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
-    http.get('/api/v2/elitea_core/application/prompt_lib/1/7', () =>
+    http.get('/api/v2/elitea_core/application/prompt_lib/00000001-0000-4000-8001-000000000000/00000007-0000-4000-8001-000000000000', () =>
       HttpResponse.json({
         id: 7,
         name: 'Audit Pipeline',
@@ -23,7 +23,7 @@ beforeEach(() => {
         version_details: { id: 12, name: 'v-shallow' },
       }),
     ),
-    http.get('/api/v2/elitea_core/conversations/prompt_lib/1', () =>
+    http.get('/api/v2/elitea_core/conversations/prompt_lib/00000001-0000-4000-8001-000000000000', () =>
       HttpResponse.json({
         total: 1,
         rows: [
@@ -41,9 +41,9 @@ beforeEach(() => {
         ],
       }),
     ),
-    http.get('/api/v2/elitea_core/conversation/prompt_lib/1/42', () =>
+    http.get('/api/v2/elitea_core/conversation/prompt_lib/00000001-0000-4000-8001-000000000000/00000042-0000-4000-8001-000000000000', () =>
       HttpResponse.json({
-        id: '42',
+        id: '00000042-0000-4000-8001-000000000000',
         source: 'editor_test',
         is_private: true,
         name: 'Saved Test',
@@ -61,7 +61,7 @@ beforeEach(() => {
               desired_state: 'RUN',
               phase: 'TERMINAL',
               can_control: false,
-              input_reference: { bundle_id: 'b', entry_id: 'e', immutable_version: '1', content_digest: 'a'.repeat(64) },
+              input_reference: { bundle_id: 'b', entry_id: 'e', immutable_version: '00000001-0000-4000-8001-000000000000', content_digest: 'a'.repeat(64) },
             },
           ],
           limit: 50,
@@ -77,7 +77,7 @@ afterEach(resetGeneratedClient);
 
 describe('PipelineRunHistory', () => {
   it('shows the runs of the pipeline in a table with the name of the version they ran on', async () => {
-    renderPipelinesRoute(<PipelineRunHistory />, '/pipelines/all/7/history', { projectId: PROJECT });
+    renderPipelinesRoute(<PipelineRunHistory />, '/pipelines/all/00000007-0000-4000-8001-000000000000/history', { projectId: PROJECT });
 
     const row = await screen.findByTestId('editor-test-run-history-row');
     expect(screen.getByTestId('pipeline-run-history-page')).toContainElement(row);
@@ -87,19 +87,19 @@ describe('PipelineRunHistory', () => {
 
   it('goes back to the editor when the history is closed', async () => {
     const user = userEvent.setup();
-    const { router } = renderPipelinesRoute(<PipelineRunHistory />, '/pipelines/all/7/history', { projectId: PROJECT });
+    const { router } = renderPipelinesRoute(<PipelineRunHistory />, '/pipelines/all/00000007-0000-4000-8001-000000000000/history', { projectId: PROJECT });
 
     await user.click(await screen.findByTestId('run-history-close'));
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/pipelines/all/7'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/pipelines/all/00000007-0000-4000-8001-000000000000'));
   });
 
   it('goes back to the version the editor had open', async () => {
     const user = userEvent.setup();
-    const { router } = renderPipelinesRoute(<PipelineRunHistory />, '/pipelines/all/7/history?version=12', { projectId: PROJECT });
+    const { router } = renderPipelinesRoute(<PipelineRunHistory />, '/pipelines/all/00000007-0000-4000-8001-000000000000/history?version=12', { projectId: PROJECT });
 
     await user.click(await screen.findByTestId('run-history-close'));
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/pipelines/all/7/12'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/pipelines/all/00000007-0000-4000-8001-000000000000/00000012-0000-4000-8001-000000000000'));
   });
 });

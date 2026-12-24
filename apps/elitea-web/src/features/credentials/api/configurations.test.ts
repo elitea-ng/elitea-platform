@@ -97,9 +97,9 @@ describe('API-145 getAvailableConfigurationsType', () => {
 
 describe('buildConfigurationsListUrl (API-146 query assembly)', () => {
   it('matches the baseline default query shape', () => {
-    const url = buildConfigurationsListUrl({ projectId: 7 });
+    const url = buildConfigurationsListUrl({ projectId: '00000007-0000-4000-8001-000000000000' });
     const search = new URL(url, 'http://x').searchParams;
-    expect(url.startsWith('/configurations/configurations/7?')).toBe(true);
+    expect(url.startsWith('/configurations/configurations/00000007-0000-4000-8001-000000000000?')).toBe(true);
     expect(search.get('include_shared')).toBe('false');
     expect(search.get('shared_offset')).toBe('0');
     expect(search.get('shared_limit')).toBe('20');
@@ -111,21 +111,21 @@ describe('buildConfigurationsListUrl (API-146 query assembly)', () => {
   });
 
   it('computes offset from page * pageSize', () => {
-    const url = buildConfigurationsListUrl({ projectId: 1, page: 2, pageSize: 10 });
+    const url = buildConfigurationsListUrl({ projectId: '00000001-0000-4000-8001-000000000000', page: 2, pageSize: 10 });
     const search = new URL(url, 'http://x').searchParams;
     expect(search.get('offset')).toBe('20');
     expect(search.get('limit')).toBe('10');
   });
 
   it('repeats type/section for array values', () => {
-    const url = buildConfigurationsListUrl({ projectId: 1, type: ['a', 'b'], section: ['x', 'y'] });
+    const url = buildConfigurationsListUrl({ projectId: '00000001-0000-4000-8001-000000000000', type: ['a', 'b'], section: ['x', 'y'] });
     const search = new URL(url, 'http://x').searchParams;
     expect(search.getAll('type')).toEqual(['a', 'b']);
     expect(search.getAll('section')).toEqual(['x', 'y']);
   });
 
   it('sets a single type/section as one value', () => {
-    const url = buildConfigurationsListUrl({ projectId: 1, type: 'openai', section: 'llm' });
+    const url = buildConfigurationsListUrl({ projectId: '00000001-0000-4000-8001-000000000000', type: 'openai', section: 'llm' });
     const search = new URL(url, 'http://x').searchParams;
     expect(search.getAll('type')).toEqual(['openai']);
     expect(search.getAll('section')).toEqual(['llm']);
@@ -133,7 +133,7 @@ describe('buildConfigurationsListUrl (API-146 query assembly)', () => {
 
   it('honours a custom sort/query params object', () => {
     const url = buildConfigurationsListUrl({
-      projectId: 1,
+      projectId: '00000001-0000-4000-8001-000000000000',
       params: { sort_by: 'name', sort_order: 'asc', query: 'foo' },
     });
     const search = new URL(url, 'http://x').searchParams;
@@ -147,7 +147,7 @@ describe('API-146 getConfigurationsList', () => {
   it('GETs and returns the page envelope', async () => {
     setup();
     server.use(
-      http.get(`${BASE}/configurations/configurations/7`, () =>
+      http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           items: [{ type: 'openai', elitea_title: 'a' }],
           total: 1,
@@ -157,7 +157,7 @@ describe('API-146 getConfigurationsList', () => {
         }),
       ),
     );
-    const result = await getConfigurationsList({ projectId: 7 });
+    const result = await getConfigurationsList({ projectId: '00000007-0000-4000-8001-000000000000' });
     expect(result.items).toHaveLength(1);
     expect(result.total).toBe(1);
   });
@@ -165,7 +165,7 @@ describe('API-146 getConfigurationsList', () => {
 
 describe('buildConfigurationsByTypeUrl / getConfigurationsByType (API-147)', () => {
   it('sets type/limit/offset and merges extra params', () => {
-    const url = buildConfigurationsByTypeUrl({ projectId: 3, type: 'openai', page: 1, pageSize: 5, params: { foo: 'bar' } });
+    const url = buildConfigurationsByTypeUrl({ projectId: '00000003-0000-4000-8001-000000000000', type: 'openai', page: 1, pageSize: 5, params: { foo: 'bar' } });
     const search = new URL(url, 'http://x').searchParams;
     expect(search.get('type')).toBe('openai');
     expect(search.get('limit')).toBe('5');
@@ -175,8 +175,8 @@ describe('buildConfigurationsByTypeUrl / getConfigurationsByType (API-147)', () 
 
   it('fetches successfully', async () => {
     setup();
-    server.use(http.get(`${BASE}/configurations/configurations/3`, () => HttpResponse.json({ items: [], total: 0, limit: 20, offset: 0 })));
-    await expect(getConfigurationsByType({ projectId: 3, type: 'openai' })).resolves.toEqual({
+    server.use(http.get(`${BASE}/configurations/configurations/00000003-0000-4000-8001-000000000000`, () => HttpResponse.json({ items: [], total: 0, limit: 20, offset: 0 })));
+    await expect(getConfigurationsByType({ projectId: '00000003-0000-4000-8001-000000000000', type: 'openai' })).resolves.toEqual({
       items: [],
       total: 0,
       limit: 20,
@@ -187,21 +187,21 @@ describe('buildConfigurationsByTypeUrl / getConfigurationsByType (API-147)', () 
 
 describe('buildConfigurationsBySectionUrl / getConfigurationsBySection (API-148)', () => {
   it('supports a single section', () => {
-    const url = buildConfigurationsBySectionUrl({ projectId: 3, section: 'llm' });
+    const url = buildConfigurationsBySectionUrl({ projectId: '00000003-0000-4000-8001-000000000000', section: 'llm' });
     const search = new URL(url, 'http://x').searchParams;
     expect(search.get('section')).toBe('llm');
   });
 
   it('supports an array of sections as repeated params', () => {
-    const url = buildConfigurationsBySectionUrl({ projectId: 3, section: ['llm', 'embedding'] });
+    const url = buildConfigurationsBySectionUrl({ projectId: '00000003-0000-4000-8001-000000000000', section: ['llm', 'embedding'] });
     const search = new URL(url, 'http://x').searchParams;
     expect(search.getAll('section')).toEqual(['llm', 'embedding']);
   });
 
   it('fetches successfully', async () => {
     setup();
-    server.use(http.get(`${BASE}/configurations/configurations/3`, () => HttpResponse.json({ items: [], total: 0, limit: 20, offset: 0 })));
-    await expect(getConfigurationsBySection({ projectId: 3, section: 'llm' })).resolves.toEqual({
+    server.use(http.get(`${BASE}/configurations/configurations/00000003-0000-4000-8001-000000000000`, () => HttpResponse.json({ items: [], total: 0, limit: 20, offset: 0 })));
+    await expect(getConfigurationsBySection({ projectId: '00000003-0000-4000-8001-000000000000', section: 'llm' })).resolves.toEqual({
       items: [],
       total: 0,
       limit: 20,
@@ -216,13 +216,13 @@ describe('API-149 createConfiguration', () => {
     let capturedBody: unknown;
     let capturedMethod = '';
     server.use(
-      http.post(`${BASE}/configurations/configurations/7`, async ({ request }) => {
+      http.post(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         capturedMethod = request.method;
         capturedBody = await request.json();
         return HttpResponse.json({ uid: 'new-1', type: 'openai' });
       }),
     );
-    const result = await createConfiguration(7, {
+    const result = await createConfiguration('00000007-0000-4000-8001-000000000000', {
       elitea_title: 'my-cred',
       type: 'openai',
       data: { api_key: 'x' },
@@ -237,9 +237,9 @@ describe('API-150 getConfigurationDetail', () => {
   it('GETs /configuration/{projectId}/{configId}', async () => {
     setup();
     server.use(
-      http.get(`${BASE}/configurations/configuration/7/abc`, () => HttpResponse.json({ uid: 'abc', type: 'openai' })),
+      http.get(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, () => HttpResponse.json({ uid: 'abc', type: 'openai' })),
     );
-    await expect(getConfigurationDetail(7, 'abc')).resolves.toEqual({ uid: 'abc', type: 'openai' });
+    await expect(getConfigurationDetail('00000007-0000-4000-8001-000000000000', 'abc')).resolves.toEqual({ uid: 'abc', type: 'openai' });
   });
 });
 
@@ -247,11 +247,11 @@ describe('API-151 getSharedConfigurations', () => {
   it('extracts response.shared, falling back to an empty page', async () => {
     setup();
     server.use(
-      http.get(`${BASE}/configurations/configurations/7`, () =>
+      http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({ items: [], total: 0, limit: 20, offset: 0, shared: { items: [{ uid: 's1' }], total: 1, limit: 20, offset: 0 } }),
       ),
     );
-    await expect(getSharedConfigurations({ projectId: 7 })).resolves.toEqual({
+    await expect(getSharedConfigurations({ projectId: '00000007-0000-4000-8001-000000000000' })).resolves.toEqual({
       items: [{ uid: 's1' }],
       total: 1,
       limit: 20,
@@ -261,8 +261,8 @@ describe('API-151 getSharedConfigurations', () => {
 
   it('falls back to an empty shared page when the response has no shared key', async () => {
     setup();
-    server.use(http.get(`${BASE}/configurations/configurations/7`, () => HttpResponse.json({ items: [], total: 0, limit: 20, offset: 0 })));
-    await expect(getSharedConfigurations({ projectId: 7 })).resolves.toEqual({
+    server.use(http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ items: [], total: 0, limit: 20, offset: 0 })));
+    await expect(getSharedConfigurations({ projectId: '00000007-0000-4000-8001-000000000000' })).resolves.toEqual({
       total: 0,
       items: [],
       offset: 0,
@@ -277,13 +277,13 @@ describe('API-152 updateConfiguration', () => {
     let method = '';
     let body: unknown;
     server.use(
-      http.put(`${BASE}/configurations/configuration/7/abc`, async ({ request }) => {
+      http.put(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, async ({ request }) => {
         method = request.method;
         body = await request.json();
         return HttpResponse.json({ uid: 'abc' });
       }),
     );
-    await updateConfiguration(7, 'abc', { elitea_title: 't', data: {} });
+    await updateConfiguration('00000007-0000-4000-8001-000000000000', 'abc', { elitea_title: 't', data: {} });
     expect(method).toBe('PUT');
     expect(body).toEqual({ elitea_title: 't', data: {} });
   });
@@ -294,12 +294,12 @@ describe('API-153 deleteConfiguration', () => {
     setup();
     let method = '';
     server.use(
-      http.delete(`${BASE}/configurations/configuration/7/abc`, ({ request }) => {
+      http.delete(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, ({ request }) => {
         method = request.method;
         return HttpResponse.json({});
       }),
     );
-    await deleteConfiguration(7, 'abc');
+    await deleteConfiguration('00000007-0000-4000-8001-000000000000', 'abc');
     expect(method).toBe('DELETE');
   });
 });
@@ -311,16 +311,16 @@ describe('checkStoredConfigurationConnection', () => {
     let url = '';
     let bodyText = '';
     server.use(
-      http.post(`${BASE}/configurations/check_stored_connection/7/abc`, async ({ request }) => {
+      http.post(`${BASE}/configurations/check_stored_connection/00000007-0000-4000-8001-000000000000/abc`, async ({ request }) => {
         method = request.method;
         url = request.url;
         bodyText = await request.text();
         return HttpResponse.json({ success: true });
       }),
     );
-    const result = await checkStoredConfigurationConnection(7, 'abc');
+    const result = await checkStoredConfigurationConnection('00000007-0000-4000-8001-000000000000', 'abc');
     expect(method).toBe('POST');
-    expect(url).toContain('/configurations/check_stored_connection/7/abc');
+    expect(url).toContain('/configurations/check_stored_connection/00000007-0000-4000-8001-000000000000/abc');
     expect(bodyText).toBe('');
     // Proves the `fetchData` unwrap: `eliteaFetch` itself resolves to
     // `{data, status, headers}` (see mutator.ts's own doc comment) — a
@@ -332,11 +332,11 @@ describe('checkStoredConfigurationConnection', () => {
   it('surfaces a failed check as { success: false, message }', async () => {
     setup();
     server.use(
-      http.post(`${BASE}/configurations/check_stored_connection/7/abc`, () =>
+      http.post(`${BASE}/configurations/check_stored_connection/00000007-0000-4000-8001-000000000000/abc`, () =>
         HttpResponse.json({ success: false, message: 'invalid credentials' }),
       ),
     );
-    await expect(checkStoredConfigurationConnection(7, 'abc')).resolves.toEqual({
+    await expect(checkStoredConfigurationConnection('00000007-0000-4000-8001-000000000000', 'abc')).resolves.toEqual({
       success: false,
       message: 'invalid credentials',
     });
@@ -349,7 +349,7 @@ describe('batchCheckStoredConfigurationConnections', () => {
     let method = '';
     let capturedBody: unknown;
     server.use(
-      http.post(`${BASE}/configurations/check_stored_connections/7`, async ({ request }) => {
+      http.post(`${BASE}/configurations/check_stored_connections/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         method = request.method;
         capturedBody = await request.json();
         return HttpResponse.json([
@@ -359,7 +359,7 @@ describe('batchCheckStoredConfigurationConnections', () => {
         ]);
       }),
     );
-    const result = await batchCheckStoredConfigurationConnections(7, ['a', 'b', 'c']);
+    const result = await batchCheckStoredConfigurationConnections('00000007-0000-4000-8001-000000000000', ['a', 'b', 'c']);
     expect(method).toBe('POST');
     expect(capturedBody).toEqual({ configuration_ids: ['a', 'b', 'c'] });
     // Same envelope-unwrap proof as above: a bare `.data`-less return here
@@ -376,12 +376,12 @@ describe('batchCheckStoredConfigurationConnections', () => {
     setup();
     let capturedBody: unknown;
     server.use(
-      http.post(`${BASE}/configurations/check_stored_connections/7`, async ({ request }) => {
+      http.post(`${BASE}/configurations/check_stored_connections/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         capturedBody = await request.json();
         return HttpResponse.json([]);
       }),
     );
-    await expect(batchCheckStoredConfigurationConnections(7, [])).resolves.toEqual([]);
+    await expect(batchCheckStoredConfigurationConnections('00000007-0000-4000-8001-000000000000', [])).resolves.toEqual([]);
     expect(capturedBody).toEqual({ configuration_ids: [] });
   });
 });
@@ -392,13 +392,13 @@ describe('revalidateConfiguration', () => {
     let method = '';
     let bodyText = '';
     server.use(
-      http.post(`${BASE}/configurations/revalidate/7/abc`, async ({ request }) => {
+      http.post(`${BASE}/configurations/revalidate/00000007-0000-4000-8001-000000000000/abc`, async ({ request }) => {
         method = request.method;
         bodyText = await request.text();
         return HttpResponse.json({ uid: 'abc', type: 'openai', elitea_title: 'my-cred' });
       }),
     );
-    const result = await revalidateConfiguration(7, 'abc');
+    const result = await revalidateConfiguration('00000007-0000-4000-8001-000000000000', 'abc');
     expect(method).toBe('POST');
     expect(bodyText).toBe('');
     // Envelope-unwrap proof, same as the other two describe blocks above.

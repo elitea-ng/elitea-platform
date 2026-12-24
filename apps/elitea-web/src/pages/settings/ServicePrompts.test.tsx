@@ -1,6 +1,6 @@
 /**
  * DEFECT (gap G5): the Service Prompts section decided "is this the public
- * project?" with the literal `projectId === '1'` and gated every one of its
+ * project?" with the literal `projectId === '00000001-0000-4000-8001-000000000000'` and gated every one of its
  * queries on the answer. On a deployment whose public project is not id 1 the
  * section rendered nothing at all — no request was made, no error was shown,
  * and the admin who could see the prompts on one deployment could not see them
@@ -58,7 +58,7 @@ const AVAILABLE = [
 /** Which project the list endpoint was actually asked for; `null` while unasked. */
 let listedProjectId: string | null = null;
 
-function handlers(publicProjectId: number) {
+function handlers(publicProjectId: string) {
   return [
     http.get(`${BASE}/elitea_core/platform_settings/prompt_lib`, () =>
       HttpResponse.json({ chat_enabled: true, public_project_id: publicProjectId }),
@@ -75,7 +75,7 @@ function handlers(publicProjectId: number) {
 }
 
 /**
- * The image's build-time copy. Deliberately '1' in every case below, so a page
+ * The image's build-time copy. Deliberately '00000001-0000-4000-8001-000000000000' in every case below, so a page
  * that still preferred it — or still used the literal — cannot pass the
  * non-default cases by accident.
  */
@@ -85,7 +85,7 @@ function stubRuntimeConfig() {
     config: {
       vite_server_url: BASE,
       vite_base_uri: '/',
-      vite_public_project_id: '1',
+      vite_public_project_id: '00000001-0000-4000-8001-000000000000',
       allow_project_own_llms: false,
     },
   });
@@ -113,18 +113,18 @@ afterEach(() => {
 
 describe('Service Prompts — the public project is whatever the server says it is', () => {
   it('renders the cards on a deployment whose public project is not id 1', async () => {
-    server.use(...handlers(7));
-    useSelectedProjectStore.setState({ project: { id: '7', name: 'Public' } });
+    server.use(...handlers('00000007-0000-4000-8001-000000000000'));
+    useSelectedProjectStore.setState({ project: { id: '00000007-0000-4000-8001-000000000000', name: 'Public' } });
 
     mount();
 
     expect(await screen.findByText('Mermaid Quick Fix')).toBeInTheDocument();
-    await waitFor(() => expect(listedProjectId).toBe('7'));
+    await waitFor(() => expect(listedProjectId).toBe('00000007-0000-4000-8001-000000000000'));
   });
 
   it('stays hidden on a project that is not the public one', async () => {
-    server.use(...handlers(1));
-    useSelectedProjectStore.setState({ project: { id: '7', name: 'Private' } });
+    server.use(...handlers('00000001-0000-4000-8001-000000000000'));
+    useSelectedProjectStore.setState({ project: { id: '00000007-0000-4000-8001-000000000000', name: 'Private' } });
 
     mount();
 
@@ -137,13 +137,13 @@ describe('Service Prompts — the public project is whatever the server says it 
   });
 
   it('behaves exactly as before on a deployment whose public project is id 1', async () => {
-    server.use(...handlers(1));
-    useSelectedProjectStore.setState({ project: { id: '1', name: 'Public' } });
+    server.use(...handlers('00000001-0000-4000-8001-000000000000'));
+    useSelectedProjectStore.setState({ project: { id: '00000001-0000-4000-8001-000000000000', name: 'Public' } });
 
     mount();
 
     expect(await screen.findByText('Mermaid Quick Fix')).toBeInTheDocument();
-    await waitFor(() => expect(listedProjectId).toBe('1'));
+    await waitFor(() => expect(listedProjectId).toBe('00000001-0000-4000-8001-000000000000'));
   });
 
   it('falls back to the image copy when the server does not publish the id', async () => {
@@ -151,9 +151,9 @@ describe('Service Prompts — the public project is whatever the server says it 
       http.get(`${BASE}/elitea_core/platform_settings/prompt_lib`, () =>
         HttpResponse.json({ chat_enabled: true }),
       ),
-      ...handlers(1).slice(1),
+      ...handlers('00000001-0000-4000-8001-000000000000').slice(1),
     );
-    useSelectedProjectStore.setState({ project: { id: '1', name: 'Public' } });
+    useSelectedProjectStore.setState({ project: { id: '00000001-0000-4000-8001-000000000000', name: 'Public' } });
 
     mount();
 

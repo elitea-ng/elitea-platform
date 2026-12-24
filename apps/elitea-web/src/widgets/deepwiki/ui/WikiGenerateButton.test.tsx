@@ -26,7 +26,7 @@ const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 const SETTINGS = { repository: 'acme/svc', code_toolkit: 9, toolkit_configuration_llm_model: 'gpt-5' };
 
 function Harness({ settings, hasWiki }: { readonly settings: ToolkitSettings; readonly hasWiki: boolean | undefined }) {
-  const run = useGenerationRun({ projectId: '7', toolkitId: '42', settings, hasWiki });
+  const run = useGenerationRun({ projectId: '00000007-0000-4000-8001-000000000000', toolkitId: '00000042-0000-4000-8001-000000000000', settings, hasWiki });
   return (
     <>
       <WikiGenerateButton run={run} compact={false} />

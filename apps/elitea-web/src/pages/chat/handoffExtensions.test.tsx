@@ -25,8 +25,8 @@ function input(overrides: Partial<HandoffExtensionsInput> = {}): HandoffExtensio
   return {
     localWork: undefined,
     handoff: { executor: 'local', uuid: UUID, authorId: '3', lastAnswerOnDesktop: false },
-    projectId: '42',
-    conversationId: '77',
+    projectId: '00000042-0000-4000-8001-000000000000',
+    conversationId: '00000077-0000-4000-8001-000000000000',
     userId: '3',
     contextIndicator: INDICATOR,
     ...overrides,
@@ -47,8 +47,8 @@ beforeAll(async () => {
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: BASE });
   server.use(
-    http.get(`${BASE}/auth/permissions/prompt_lib/42`, () => HttpResponse.json([])),
-    http.get(`${BASE}/elitea_core/workspace_handoff/prompt_lib/42/${UUID}`, () => HttpResponse.json({ state: 'CLOUD_IDLE', epoch: 2 })),
+    http.get(`${BASE}/auth/permissions/prompt_lib/00000042-0000-4000-8001-000000000000`, () => HttpResponse.json([])),
+    http.get(`${BASE}/elitea_core/workspace_handoff/prompt_lib/00000042-0000-4000-8001-000000000000/${UUID}`, () => HttpResponse.json({ state: 'CLOUD_IDLE', epoch: 2 })),
   );
 });
 afterEach(() => resetGeneratedClient());

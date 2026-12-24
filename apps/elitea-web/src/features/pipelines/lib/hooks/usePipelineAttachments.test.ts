@@ -9,19 +9,19 @@ function file(name: string): File {
 
 describe('usePipelineAttachments', () => {
   it('disableAttachments is true when internal_tools omits "attachments"', () => {
-    const { result } = renderHook(() => usePipelineAttachments({ internalTools: ['internal_mcp'], versionId: 1 }));
+    const { result } = renderHook(() => usePipelineAttachments({ internalTools: ['internal_mcp'], versionId: '00000001-0000-4000-8001-000000000000' }));
     expect(result.current.disableAttachments).toBe(true);
   });
 
   it('disableAttachments is false when internal_tools includes "attachments"', () => {
     const { result } = renderHook(() =>
-      usePipelineAttachments({ internalTools: ['internal_mcp', 'attachments'], versionId: 1 }),
+      usePipelineAttachments({ internalTools: ['internal_mcp', 'attachments'], versionId: '00000001-0000-4000-8001-000000000000' }),
     );
     expect(result.current.disableAttachments).toBe(false);
   });
 
   it('adds and deletes attachments when enabled', () => {
-    const { result } = renderHook(() => usePipelineAttachments({ internalTools: ['attachments'], versionId: 1 }));
+    const { result } = renderHook(() => usePipelineAttachments({ internalTools: ['attachments'], versionId: '00000001-0000-4000-8001-000000000000' }));
 
     act(() => result.current.onAttachFiles([file('a.txt'), file('b.txt')]));
     expect(result.current.attachments.map((f) => f.name)).toEqual(['a.txt', 'b.txt']);
@@ -32,7 +32,7 @@ describe('usePipelineAttachments', () => {
 
   it('clears attachments as soon as attachments become disabled', () => {
     const { result, rerender } = renderHook(
-      ({ internalTools }: { internalTools: readonly string[] }) => usePipelineAttachments({ internalTools, versionId: 1 }),
+      ({ internalTools }: { internalTools: readonly string[] }) => usePipelineAttachments({ internalTools, versionId: '00000001-0000-4000-8001-000000000000' }),
       { initialProps: { internalTools: ['attachments'] } },
     );
 
@@ -46,19 +46,19 @@ describe('usePipelineAttachments', () => {
 
   it('clears attachments when versionId changes', () => {
     const { result, rerender } = renderHook(
-      ({ versionId }: { versionId: number }) => usePipelineAttachments({ internalTools: ['attachments'], versionId }),
-      { initialProps: { versionId: 1 } },
+      ({ versionId }: { versionId: string }) => usePipelineAttachments({ internalTools: ['attachments'], versionId }),
+      { initialProps: { versionId: '00000001-0000-4000-8001-000000000000' } },
     );
 
     act(() => result.current.onAttachFiles([file('a.txt')]));
     expect(result.current.attachments).toHaveLength(1);
 
-    rerender({ versionId: 2 });
+    rerender({ versionId: '00000002-0000-4000-8001-000000000000' });
     expect(result.current.attachments).toHaveLength(0);
   });
 
   it('onClearAttachments empties the list directly', () => {
-    const { result } = renderHook(() => usePipelineAttachments({ internalTools: ['attachments'], versionId: 1 }));
+    const { result } = renderHook(() => usePipelineAttachments({ internalTools: ['attachments'], versionId: '00000001-0000-4000-8001-000000000000' }));
     act(() => result.current.onAttachFiles([file('a.txt')]));
     act(() => result.current.onClearAttachments());
     expect(result.current.attachments).toHaveLength(0);

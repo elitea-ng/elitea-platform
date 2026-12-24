@@ -19,9 +19,9 @@ describe('pipelineToolUsage.helpers', () => {
   it('distinguishes application, MCP, and standard toolkit attachments', () => {
     const app: PickerToolEntry = { type: 'application', name: 'Helper', agent_type: 'classic' };
     const pipeline: PickerToolEntry = { type: 'application', name: 'SubPipe', agent_type: 'pipeline' };
-    const mcpByMeta: PickerToolEntry = { id: 1, type: 'custom', name: 'McpA', meta: { mcp: true } };
-    const mcpByType: PickerToolEntry = { id: 2, type: 'mcp', name: 'McpB' };
-    const toolkit: PickerToolEntry = { id: 3, type: 'github', name: 'GH', toolkit_name: 'gh_main' };
+    const mcpByMeta: PickerToolEntry = { id: '00000001-0000-4000-8001-000000000000', type: 'custom', name: 'McpA', meta: { mcp: true } };
+    const mcpByType: PickerToolEntry = { id: '00000002-0000-4000-8001-000000000000', type: 'mcp', name: 'McpB' };
+    const toolkit: PickerToolEntry = { id: '00000003-0000-4000-8001-000000000000', type: 'github', name: 'GH', toolkit_name: 'gh_main' };
 
     expect(isApplicationTool(app)).toBe(true);
     expect(isApplicationTool(toolkit)).toBe(false);
@@ -57,8 +57,8 @@ describe('pipelineToolUsage.helpers', () => {
 
   it('resolves attachment ref names, keys, display names, and lookups', () => {
     const tools: PickerToolEntry[] = [
-      { id: 10, type: 'github', name: 'My GitHub', toolkit_name: 'gh_prod' },
-      { type: 'application', name: 'Planner', settings: { application_id: 42 } },
+      { id: '00000010-0000-4000-8001-000000000000', type: 'github', name: 'My GitHub', toolkit_name: 'gh_prod' },
+      { type: 'application', name: 'Planner', settings: { application_id: '00000042-0000-4000-8001-000000000000' } },
     ];
     expect(getAttachmentRefName(tools[0])).toBe('gh_prod');
     expect(getAttachmentRefKey(tools[0])).toBe('toolkit:gh_prod');
@@ -72,11 +72,11 @@ describe('pipelineToolUsage.helpers', () => {
 
   it('groups attachments in toolkits / MCPs / agents / pipelines order and respects filters', () => {
     const tools: PickerToolEntry[] = [
-      { type: 'application', name: 'SubPipe', agent_type: 'pipeline', settings: { application_id: 4 } },
-      { type: 'application', name: 'AgentA', agent_type: 'classic', settings: { application_id: 3 } },
-      { id: 2, type: 'mcp', name: 'McpSrv', toolkit_name: 'mcp_srv', meta: { mcp: true } },
-      { id: 1, type: 'github', name: 'GitHub', toolkit_name: 'gh' },
-      { id: 99, type: 'artifact', name: 'Attachments', toolkit_name: 'attachments' },
+      { type: 'application', name: 'SubPipe', agent_type: 'pipeline', settings: { application_id: '00000004-0000-4000-8001-000000000000' } },
+      { type: 'application', name: 'AgentA', agent_type: 'classic', settings: { application_id: '00000003-0000-4000-8001-000000000000' } },
+      { id: '00000002-0000-4000-8001-000000000000', type: 'mcp', name: 'McpSrv', toolkit_name: 'mcp_srv', meta: { mcp: true } },
+      { id: '00000001-0000-4000-8001-000000000000', type: 'github', name: 'GitHub', toolkit_name: 'gh' },
+      { id: '00000099-0000-4000-8001-000000000000', type: 'artifact', name: 'Attachments', toolkit_name: 'attachments' },
     ];
     const refs = collectToolReferences({
       nodes: [{ id: 'node-1', type: 'toolkit', toolkit_name: 'gh' }],
@@ -86,7 +86,7 @@ describe('pipelineToolUsage.helpers', () => {
       tools,
       refs,
       hiddenKinds: [PICKER_KINDS.mcp],
-      hiddenToolIds: [99],
+      hiddenToolIds: ['00000099-0000-4000-8001-000000000000'],
     });
 
     expect(groups.map((g) => g.kind)).toEqual([

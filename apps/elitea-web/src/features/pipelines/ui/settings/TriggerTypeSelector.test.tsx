@@ -13,8 +13,8 @@ import { renderWithRouterAndProject } from '../../__tests__/testUtils';
 import { TriggerTypeSelector } from './TriggerTypeSelector';
 
 const BASE = '/api/v2';
-const PROJECT_ID = '1';
-const VERSION_ID = 7;
+const PROJECT_ID = '00000001-0000-4000-8001-000000000000';
+const VERSION_ID = '00000007-0000-4000-8001-000000000000';
 const SCHEDULE_URL = `${BASE}/pipeline_schedules/prompt_lib/${PROJECT_ID}/${VERSION_ID}`;
 const TRIGGER_URL = `${BASE}/pipeline_triggers/prompt_lib/${PROJECT_ID}/${VERSION_ID}`;
 const REVEAL_URL = `${BASE}/pipeline_triggers/secret/prompt_lib/${PROJECT_ID}/${VERSION_ID}`;
@@ -135,7 +135,7 @@ describe('TriggerTypeSelector', () => {
     server.use(
       http.post(TRIGGER_URL, () => {
         rotated = true;
-        return HttpResponse.json({ configured: true, token_id: 'tok', url: '/api/v2/pipeline_trigger/1/tok', secret: 'sec-123' });
+        return HttpResponse.json({ configured: true, token_id: 'tok', url: '/api/v2/pipeline_trigger/00000001-0000-4000-8001-000000000000/tok', secret: 'sec-123' });
       }),
     );
     const user = userEvent.setup();
@@ -160,7 +160,7 @@ describe('TriggerTypeSelector', () => {
   it('lists a configured schedule and a configured webhook side by side', async () => {
     server.use(
       http.get(SCHEDULE_URL, () => HttpResponse.json({ configured: true, active: true, cron: '0 9 * * 1' })),
-      http.get(TRIGGER_URL, () => HttpResponse.json({ configured: true, token_id: 'tok', url: '/api/v2/pipeline_trigger/1/tok' })),
+      http.get(TRIGGER_URL, () => HttpResponse.json({ configured: true, token_id: 'tok', url: '/api/v2/pipeline_trigger/00000001-0000-4000-8001-000000000000/tok' })),
     );
 
     const { findByTestId } = renderWithRouterAndProject(
@@ -202,8 +202,8 @@ describe('TriggerTypeSelector', () => {
   it('reveals the webhook secret through the dedicated write-permission operation', async () => {
     server.use(
       http.get(SCHEDULE_URL, () => HttpResponse.json({ configured: false, active: false })),
-      http.get(TRIGGER_URL, () => HttpResponse.json({ configured: true, token_id: 'tok', url: '/api/v2/pipeline_trigger/1/tok' })),
-      http.get(REVEAL_URL, () => HttpResponse.json({ configured: true, token_id: 'tok', url: '/api/v2/pipeline_trigger/1/tok', secret: 'revealed-secret' })),
+      http.get(TRIGGER_URL, () => HttpResponse.json({ configured: true, token_id: 'tok', url: '/api/v2/pipeline_trigger/00000001-0000-4000-8001-000000000000/tok' })),
+      http.get(REVEAL_URL, () => HttpResponse.json({ configured: true, token_id: 'tok', url: '/api/v2/pipeline_trigger/00000001-0000-4000-8001-000000000000/tok', secret: 'revealed-secret' })),
     );
     const user = userEvent.setup();
 
@@ -287,7 +287,7 @@ describe('TriggerTypeSelector', () => {
   ])('applies a thread target to %s and sends no mode', async (_name, mode) => {
     const thread = '6f1c2d3e-4a5b-4c6d-8e7f-901234567890';
     const bodies: unknown[] = [];
-    const stored = { configured: true, token_id: 'tok', url: '/api/v2/pipeline_trigger/1/tok', target_kind: 'pipeline', ...mode };
+    const stored = { configured: true, token_id: 'tok', url: '/api/v2/pipeline_trigger/00000001-0000-4000-8001-000000000000/tok', target_kind: 'pipeline', ...mode };
     server.use(
       http.get(SCHEDULE_URL, () => HttpResponse.json({ configured: false, active: false })),
       http.get(TRIGGER_URL, () => HttpResponse.json(stored)),
@@ -297,7 +297,7 @@ describe('TriggerTypeSelector', () => {
       }),
       getListConversationsMockHandler({
         total: 1,
-        rows: [{ id: 11, uuid: thread, name: 'Alert triage', source: 'local_work', workspace_executor: 'cloud', created_at: '2026-11-04T09:00:00Z', updated_at: '2026-11-04T09:00:00Z', duration: -1, message_groups_count: 2, is_pinned: false, is_archived: false }],
+        rows: [{ id: '00000011-0000-4000-8001-000000000000', uuid: thread, name: 'Alert triage', source: 'local_work', workspace_executor: 'cloud', created_at: '2026-11-04T09:00:00Z', updated_at: '2026-11-04T09:00:00Z', duration: -1, message_groups_count: 2, is_pinned: false, is_archived: false }],
       }),
     );
     const user = userEvent.setup();

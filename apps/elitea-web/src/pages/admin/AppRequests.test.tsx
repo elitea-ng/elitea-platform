@@ -46,7 +46,7 @@ interface AppRequestFixture {
   readonly id: number;
   readonly user_id: number;
   readonly user_email: string;
-  readonly project_id: number;
+  readonly project_id: string;
   readonly issue_type: string;
   readonly entity_id: string;
   readonly description: string;
@@ -54,7 +54,7 @@ interface AppRequestFixture {
   readonly rejection_comment: string | null;
   readonly created_at: string;
   readonly updated_at: string;
-  readonly created_project_id?: number;
+  readonly created_project_id?: string;
 }
 
 let recorded: RecordedRequest[] = [];
@@ -64,7 +64,7 @@ const REQUESTS: AppRequestFixture[] = [
     id: 501,
     user_id: 4001,
     user_email: 'ada@example.com',
-    project_id: 1,
+    project_id: '00000001-0000-4000-8001-000000000000',
     issue_type: 'Wikis',
     entity_id: 'wikis_Wikis',
     description: 'We need the wiki toolkit for onboarding docs.',
@@ -77,7 +77,7 @@ const REQUESTS: AppRequestFixture[] = [
     id: 502,
     user_id: 4001,
     user_email: 'ada@example.com',
-    project_id: 1,
+    project_id: '00000001-0000-4000-8001-000000000000',
     issue_type: 'Inventory',
     entity_id: 'inventory',
     description: 'Asset tracking for the hardware lab.',
@@ -92,7 +92,7 @@ const REQUESTS: AppRequestFixture[] = [
     id: 503,
     user_id: 4002,
     user_email: 'grace@example.com',
-    project_id: 2,
+    project_id: '00000002-0000-4000-8001-000000000000',
     issue_type: 'Wikis',
     entity_id: 'wikis_Wikis',
     description: 'Second team wants the same toolkit.',
@@ -108,7 +108,7 @@ const REQUESTS: AppRequestFixture[] = [
     id: 504,
     user_id: 4003,
     user_email: 'alice@example.com',
-    project_id: 3,
+    project_id: '00000003-0000-4000-8001-000000000000',
     issue_type: 'Project Request',
     entity_id: 'Marketing Automation',
     description: 'We need a project for the new campaign.',
@@ -116,7 +116,7 @@ const REQUESTS: AppRequestFixture[] = [
     rejection_comment: null,
     created_at: '2026-08-04 09:00:00',
     updated_at: '2026-08-04 09:05:00',
-    created_project_id: 42,
+    created_project_id: '00000042-0000-4000-8001-000000000000',
   },
 ];
 
@@ -291,7 +291,7 @@ describe('AdminAppRequests — the queue', () => {
             id: 601,
             user_id: 4010,
             user_email: 'grace2@example.com',
-            project_id: 5,
+            project_id: '00000005-0000-4000-8001-000000000000',
             issue_type: 'Model Connection Request',
             entity_id: 'provider:openai',
             description: 'Need OpenAI connectivity for the support bot.',
@@ -304,7 +304,7 @@ describe('AdminAppRequests — the queue', () => {
             id: 602,
             user_id: 4011,
             user_email: 'hank@example.com',
-            project_id: 5,
+            project_id: '00000005-0000-4000-8001-000000000000',
             issue_type: 'Model Connection Request',
             // Percent-encoded, matching `buildModelConnectionEntityId` in
             // `features/settings/ui/ai-configuration/RequestModelConnection.tsx`

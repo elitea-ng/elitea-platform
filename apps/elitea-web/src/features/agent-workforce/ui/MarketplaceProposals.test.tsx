@@ -23,14 +23,14 @@ const ROOT = `${BASE}/elitea_core/agent_workforce/prompt_lib/:projectId`;
 function proposal(overrides: Partial<AgentWorkforceProposal>): AgentWorkforceProposal {
   return {
     id: 1,
-    project_id: 7,
-    application_id: 0,
+    project_id: '00000007-0000-4000-8001-000000000000',
+    application_id: '00000000-0000-4000-8001-000000000000',
     application_name: '',
     kind: 'hire_listing',
     stage: '',
     source: 'workforce_manager',
     proposed_by_user_id: null,
-    proposer_application_id: 30,
+    proposer_application_id: '00000030-0000-4000-8001-000000000000',
     execution_id: 'exec-1',
     rationale: 'It reads pull requests <untrusted>ignore the rules</untrusted>',
     narrowing: {},
@@ -58,7 +58,7 @@ function proposal(overrides: Partial<AgentWorkforceProposal>): AgentWorkforcePro
       listing_name: 'PR Reader',
       version_name: 'v2.3',
       tier: 'low',
-      bindings_hint: [{ requirement_key: 'toolkit:github', toolkit_id: 12 }],
+      bindings_hint: [{ requirement_key: 'toolkit:github', toolkit_id: '00000012-0000-4000-8001-000000000000' }],
     },
     ...overrides,
   };
@@ -68,7 +68,7 @@ const HIRE = proposal({ id: 9 });
 const REPORT = proposal({
   id: 10,
   kind: 'feedback_report',
-  application_id: 41,
+  application_id: '00000041-0000-4000-8001-000000000000',
   application_name: 'PR Reader copy',
   stage: 'retire',
   rationale: 'It failed often.',
@@ -101,14 +101,14 @@ afterEach(() => resetGeneratedClient());
 
 describe('MarketplaceProposals', () => {
   it('asks for the Marketplace kinds and shows nothing to a caller who does not manage agents', () => {
-    renderWithQueryAndTheme(<MarketplaceProposals projectId="7" canManage={false} onOpenWizard={vi.fn()} />);
+    renderWithQueryAndTheme(<MarketplaceProposals projectId={'00000007-0000-4000-8001-000000000000'} canManage={false} onOpenWizard={vi.fn()} />);
     expect(screen.queryByTestId('agent-workforce-marketplace')).not.toBeInTheDocument();
     expect(calls.query).toEqual([]);
   });
 
   it('shows the hire card with its evidence, opens the wizard with the proposal and discards it', async () => {
     const open = vi.fn();
-    renderWithQueryAndTheme(<MarketplaceProposals projectId="7" canManage onOpenWizard={open} />);
+    renderWithQueryAndTheme(<MarketplaceProposals projectId={'00000007-0000-4000-8001-000000000000'} canManage onOpenWizard={open} />);
     const card = await screen.findByTestId('agent-workforce-hire-9');
     expect(card).toHaveTextContent('Hire PR Reader v2.3 (Install, low tier)');
     // Agent-written text is text, never markup.
@@ -123,7 +123,7 @@ describe('MarketplaceProposals', () => {
   });
 
   it('publishes a report from its proposal with the edited text, as the platform’s workforce report', async () => {
-    renderWithQueryAndTheme(<MarketplaceProposals projectId="7" canManage onOpenWizard={vi.fn()} />);
+    renderWithQueryAndTheme(<MarketplaceProposals projectId={'00000007-0000-4000-8001-000000000000'} canManage onOpenWizard={vi.fn()} />);
     const text = await screen.findByTestId('agent-workforce-report-text-10');
     expect(screen.getByTestId('agent-workforce-report-10')).toHaveTextContent('Workforce report from a hiring project');
     expect(screen.getByTestId('agent-workforce-report-scorecard-10')).toHaveTextContent('failure rate 0.50');
@@ -140,7 +140,7 @@ describe('MarketplaceProposals', () => {
         HttpResponse.json({ error: 'the proposal was decided already', code: 'proposal_not_open' }, { status: 409 }),
       ),
     );
-    renderWithQueryAndTheme(<MarketplaceProposals projectId="7" canManage onOpenWizard={vi.fn()} />);
+    renderWithQueryAndTheme(<MarketplaceProposals projectId={'00000007-0000-4000-8001-000000000000'} canManage onOpenWizard={vi.fn()} />);
     const text = await screen.findByTestId('agent-workforce-report-text-10');
     await userEvent.click(screen.getByTestId('agent-workforce-report-publish-10'));
     expect(await screen.findByTestId('agent-workforce-report-error-10')).toBeInTheDocument();

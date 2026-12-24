@@ -58,7 +58,7 @@ function setValidConfig(): void {
   globals['elitea_ui_config'] = {
     vite_server_url: 'https://elitea.example',
     vite_base_uri: '/app/',
-    vite_public_project_id: '1',
+    vite_public_project_id: '00000001-0000-4000-8001-000000000000',
   };
 }
 
@@ -139,8 +139,8 @@ afterEach(() => {
 
 describe('findProjectById — ProjectSwitcher.jsx:29-31 parity', () => {
   const list: readonly ProjectListItem[] = [
-    { id: 29, name: 'Demo' },
-    { id: 7, name: 'Other' },
+    { id: '00000029-0000-4000-8001-000000000000', name: 'Demo' },
+    { id: '00000007-0000-4000-8001-000000000000', name: 'Other' },
   ];
 
   it('finds a project whose id matches the parsed projectId', () => {
@@ -152,7 +152,7 @@ describe('findProjectById — ProjectSwitcher.jsx:29-31 parity', () => {
   });
 
   it('never reads the start of a segment as a project number (issue 4458)', () => {
-    const three: readonly ProjectListItem[] = [{ id: 3, name: 'Three' }];
+    const three: readonly ProjectListItem[] = [{ id: '00000003-0000-4000-8001-000000000000', name: 'Three' }];
     expect(findProjectById(three, '3f2a6c1e-0d4b-4e55-9a77-1b2c3d4e5f60')).toBeUndefined();
     expect(findProjectById(three, '3x')).toBeUndefined();
   });
@@ -238,12 +238,12 @@ describe('stripProjectSegment — ProjectSwitcher.jsx:52-67 parity', () => {
 });
 
 describe('performProjectSwitch — RED/GREEN proofs (a), (b), (d)', () => {
-  const baseParams = { projectId: '29', pathname: '/29/artifacts', search: '', hash: '' };
+  const baseParams = { projectId: '00000029-0000-4000-8001-000000000000', pathname: '/29/artifacts', search: '', hash: '' };
 
   it('[RED/GREEN a] the URL passed to replace has the project segment stripped', () => {
     const replace = vi.fn();
     performProjectSwitch(
-      { projectId: '29', pathname: '/29/chat', search: '?x=1', hash: '#y' },
+      { projectId: '00000029-0000-4000-8001-000000000000', pathname: '/29/chat', search: '?x=1', hash: '#y' },
       { replace },
     );
     // jsdom's default location is http://localhost:3000 — protocol/host come
@@ -253,7 +253,7 @@ describe('performProjectSwitch — RED/GREEN proofs (a), (b), (d)', () => {
 
   it('[RED/GREEN b] the DEFAULT deps call window.location.replace, never .assign', () => {
     const { replaceCalls, assignCalls } = overrideLocation('/29/chat', '', '');
-    performProjectSwitch({ projectId: '29', pathname: '/29/chat', search: '', hash: '' });
+    performProjectSwitch({ projectId: '00000029-0000-4000-8001-000000000000', pathname: '/29/chat', search: '', hash: '' });
     expect(replaceCalls).toEqual(['https://app.example/chat']);
     expect(assignCalls).toEqual([]);
   });
@@ -387,19 +387,19 @@ describe('ProjectSwitcherView — component-level integration', () => {
   });
 
   it('renders NotFoundPage when the project id does not resolve (numeric, not in list)', async () => {
-    mockProjectList([{ id: 7, name: 'Other' }]);
+    mockProjectList([{ id: '00000007-0000-4000-8001-000000000000', name: 'Other' }]);
     renderView('29');
     await waitFor(() => expect(screen.getByRole('main')).toHaveTextContent('Page not found'));
   });
 
   it('renders NotFoundPage for the D4 anomaly shape (non-numeric projectId)', async () => {
-    mockProjectList([{ id: 7, name: 'Other' }]);
+    mockProjectList([{ id: '00000007-0000-4000-8001-000000000000', name: 'Other' }]);
     renderView('artifacts');
     await waitFor(() => expect(screen.getByRole('main')).toHaveTextContent('Page not found'));
   });
 
   it('MEDIUM fix: fires ZERO project-list requests for a non-numeric projectId (ProjectSwitcher.jsx:17-19 skip parity)', async () => {
-    const list = mockProjectListWithCounter([{ id: 7, name: 'Other' }]);
+    const list = mockProjectListWithCounter([{ id: '00000007-0000-4000-8001-000000000000', name: 'Other' }]);
     renderView('artifacts');
     // The 404 must still render — and render it via the disabled-query path
     // (isLoading false immediately, no fetch), not via a fetch-then-fail.
@@ -408,7 +408,7 @@ describe('ProjectSwitcherView — component-level integration', () => {
   });
 
   it('still fires the project-list request for a numeric projectId', async () => {
-    const list = mockProjectListWithCounter([{ id: 29, name: 'Demo' }]);
+    const list = mockProjectListWithCounter([{ id: '00000029-0000-4000-8001-000000000000', name: 'Demo' }]);
     overrideLocation('/29/chat', '', '');
     vi.stubEnv('DEV', true);
     renderView('29');
@@ -416,7 +416,7 @@ describe('ProjectSwitcherView — component-level integration', () => {
   });
 
   it('sets the project in the store and hard-replaces when the project resolves', async () => {
-    mockProjectList([{ id: 29, name: 'Demo' }]);
+    mockProjectList([{ id: '00000029-0000-4000-8001-000000000000', name: 'Demo' }]);
     const { replaceCalls } = overrideLocation('/29/chat', '?x=1', '');
     vi.stubEnv('DEV', true); // basename empty, keeps the expected URL simple
 
@@ -429,7 +429,7 @@ describe('ProjectSwitcherView — component-level integration', () => {
   // #2148: the reloaded app boots its selected project from storage, so a link
   // naming a project must write it there or the reload lands in the old one.
   it('persists the resolved project as the selection the reloaded app boots from', async () => {
-    mockProjectList([{ id: 29, name: 'Demo' }]);
+    mockProjectList([{ id: '00000029-0000-4000-8001-000000000000', name: 'Demo' }]);
     const { replaceCalls } = overrideLocation('/29/toolkits/all/12', '', '');
     vi.stubEnv('DEV', true);
 
@@ -440,7 +440,7 @@ describe('ProjectSwitcherView — component-level integration', () => {
   });
 
   it('clears the query cache only when switching FROM an artifacts-shaped path', async () => {
-    mockProjectList([{ id: 29, name: 'Demo' }]);
+    mockProjectList([{ id: '00000029-0000-4000-8001-000000000000', name: 'Demo' }]);
     const { replaceCalls } = overrideLocation('/29/artifacts/bucket-1', '', '');
     vi.stubEnv('DEV', true);
 
@@ -455,7 +455,7 @@ describe('ProjectSwitcherView — component-level integration', () => {
   });
 
   it('does NOT clear the query cache when switching from a non-artifacts path', async () => {
-    mockProjectList([{ id: 29, name: 'Demo' }]);
+    mockProjectList([{ id: '00000029-0000-4000-8001-000000000000', name: 'Demo' }]);
     const { replaceCalls } = overrideLocation('/29/chat', '', '');
     vi.stubEnv('DEV', true);
 
@@ -467,7 +467,7 @@ describe('ProjectSwitcherView — component-level integration', () => {
   });
 
   it('shows a switching indicator while the project list is loading', () => {
-    mockProjectList([{ id: 29, name: 'Demo' }]);
+    mockProjectList([{ id: '00000029-0000-4000-8001-000000000000', name: 'Demo' }]);
     overrideLocation('/29/chat', '', '');
     renderView('29');
     expect(screen.getByRole('status')).toHaveTextContent('Switching project');
@@ -487,7 +487,7 @@ describe('ProjectSwitcherRoute — end-to-end through R1s REAL generated router'
   // construction exactly (`createRootRouteWithContext<RouterContext>()`
   // requires it).
   it('forwards the URL param through to ProjectSwitcherView and hard-replaces', async () => {
-    mockProjectList([{ id: 29, name: 'Demo' }]);
+    mockProjectList([{ id: '00000029-0000-4000-8001-000000000000', name: 'Demo' }]);
     const { replaceCalls } = overrideLocation('/29/chat', '', '');
     vi.stubEnv('DEV', true);
 
@@ -526,13 +526,13 @@ describe('getProjectStore — R-S2 factory shape', () => {
 
 describe('PROJECT_LIST_QUERY_KEY — the cache-reset special case actually holds real data', () => {
   it('is populated in the query cache once the view has fetched the project list', async () => {
-    mockProjectList([{ id: 29, name: 'Demo' }]);
+    mockProjectList([{ id: '00000029-0000-4000-8001-000000000000', name: 'Demo' }]);
     overrideLocation('/29/chat', '', '');
     vi.stubEnv('DEV', true);
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={queryClient}>
-        <ProjectSwitcherView projectId="29" />
+        <ProjectSwitcherView projectId={'00000029-0000-4000-8001-000000000000'} />
       </QueryClientProvider>,
     );
 

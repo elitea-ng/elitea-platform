@@ -43,7 +43,7 @@ function renderChips(status: 'active' | 'pending', serverStatus: string = status
   serveEntry(serverStatus);
   before?.();
   return renderWithProviders(
-    <RememberedChips toolActions={[rememberCall(status)]} projectId="1" applicationId={41} agentName="Mira" useStepBody={noBody} />,
+    <RememberedChips toolActions={[rememberCall(status)]} projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000041-0000-4000-8001-000000000000'} agentName="Mira" useStepBody={noBody} />,
   );
 }
 
@@ -64,12 +64,12 @@ describe('RememberedChips', () => {
 
   it('shows nothing for a note that is gone', async () => {
     server.use(http.get(ENTRY, () => HttpResponse.json({ error: 'not found', code: 'memory_not_found' }, { status: 404 })));
-    renderWithProviders(<RememberedChips toolActions={[rememberCall('active')]} projectId="1" applicationId={41} agentName="Mira" useStepBody={noBody} />);
+    renderWithProviders(<RememberedChips toolActions={[rememberCall('active')]} projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000041-0000-4000-8001-000000000000'} agentName="Mira" useStepBody={noBody} />);
     await waitFor(() => expect(screen.queryByTestId('agent-memory-chip-12')).not.toBeInTheDocument());
   });
 
   it('renders nothing without the agent behind the answer', () => {
-    renderWithProviders(<RememberedChips toolActions={[rememberCall('active')]} projectId="1" applicationId={undefined} agentName="Mira" useStepBody={noBody} />);
+    renderWithProviders(<RememberedChips toolActions={[rememberCall('active')]} projectId={'00000001-0000-4000-8001-000000000000'} applicationId={undefined} agentName="Mira" useStepBody={noBody} />);
     expect(screen.queryByTestId('agent-memory-chip-12')).not.toBeInTheDocument();
   });
 

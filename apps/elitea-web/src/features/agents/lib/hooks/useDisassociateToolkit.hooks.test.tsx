@@ -66,7 +66,7 @@ function toolkitDetachMockHandler(
  * instance's — a detach addressed by `id` hits an unrelated toolkit. Every
  * assertion below that names 77 is guarding exactly that.
  */
-const TOOLKIT_TOOL: AgentToolAssociation = { id: 5, tool_id: 77, type: 'github', name: 'Github' };
+const TOOLKIT_TOOL: AgentToolAssociation = { id: 5, tool_id: '00000077-0000-4000-8001-000000000000', type: 'github', name: 'Github' };
 const APPLICATION_TOOL: AgentToolAssociation = {
   id: 7,
   type: 'application',
@@ -76,8 +76,8 @@ const APPLICATION_TOOL: AgentToolAssociation = {
 
 function baseParams(overrides: Partial<UseDisassociateToolkitParams> = {}): UseDisassociateToolkitParams {
   return {
-    applicationId: 100,
-    versionId: 200,
+    applicationId: '00000100-0000-4000-8001-000000000000',
+    versionId: '00000200-0000-4000-8001-000000000000',
     index: 0,
     tools: [TOOLKIT_TOOL],
     initialTools: [TOOLKIT_TOOL],
@@ -112,8 +112,8 @@ describe('useDisassociateToolkit', () => {
     // The wire call itself, not just the local state update: the earlier port
     // issued a DELETE against a route that deletes the toolkit INSTANCE
     // project-wide, addressed by the wrong id space entirely.
-    expect(body).toMatchObject({ entity_version_id: 200, entity_id: 100, entity_type: 'agent', has_relation: false });
-    expect(params).toMatchObject({ projectId: 'proj-1', toolkitId: '77' });
+    expect(body).toMatchObject({ entity_version_id: '00000200-0000-4000-8001-000000000000', entity_id: 100, entity_type: 'agent', has_relation: false });
+    expect(params).toMatchObject({ projectId: 'proj-1', toolkitId: '00000077-0000-4000-8001-000000000000' });
     expect(onToolRemoved).toHaveBeenCalledWith({ tools: [], initialTools: [] });
     expect(onToolRemovedFromFlow).toHaveBeenCalledWith(TOOLKIT_TOOL);
     expect(result.current.isLoading).toBe(false);

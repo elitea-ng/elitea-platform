@@ -15,7 +15,7 @@ import { configureGeneratedClient, resetGeneratedClient } from '../generated/mut
 import { performLogout } from './logout';
 
 const BASE = '/api/v2';
-const SUBSCRIPTIONS = `${BASE}/notifications/push_subscriptions/prompt_lib/7`;
+const SUBSCRIPTIONS = `${BASE}/notifications/push_subscriptions/prompt_lib/00000007-0000-4000-8001-000000000000`;
 
 interface FakeWorkerState {
   readonly calls: string[];

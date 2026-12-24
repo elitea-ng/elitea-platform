@@ -15,38 +15,38 @@ const wire: NotificationWire = {
 
 describe('notificationScope', () => {
   it('trusts a known scope', () => {
-    expect(notificationScope({ scope: 'platform', project_id: 0 })).toBe('platform');
-    expect(notificationScope({ scope: 'project', project_id: 7 })).toBe('project');
+    expect(notificationScope({ scope: 'platform', project_id: '00000000-0000-4000-8001-000000000000' })).toBe('platform');
+    expect(notificationScope({ scope: 'project', project_id: '00000007-0000-4000-8001-000000000000' })).toBe('project');
   });
 
   it('falls back to project_id when the server sends no scope (before 1.75)', () => {
-    expect(notificationScope({ project_id: 0 })).toBe('platform');
-    expect(notificationScope({ project_id: '0' })).toBe('platform');
-    expect(notificationScope({ project_id: 7 })).toBe('project');
+    expect(notificationScope({ project_id: '00000000-0000-4000-8001-000000000000' })).toBe('platform');
+    expect(notificationScope({ project_id: '00000000-0000-4000-8001-000000000000' })).toBe('platform');
+    expect(notificationScope({ project_id: '00000007-0000-4000-8001-000000000000' })).toBe('project');
   });
 
   it('reads an unknown scope by project_id instead of failing', () => {
-    expect(notificationScope({ scope: 'tenant', project_id: 0 })).toBe('platform');
-    expect(notificationScope({ scope: 'tenant', project_id: 3 })).toBe('project');
+    expect(notificationScope({ scope: 'tenant', project_id: '00000000-0000-4000-8001-000000000000' })).toBe('platform');
+    expect(notificationScope({ scope: 'tenant', project_id: '00000003-0000-4000-8001-000000000000' })).toBe('project');
   });
 });
 
 describe('normalizeNotification scope', () => {
   it('keeps no project on a platform notification', () => {
-    const result = normalizeNotification({ ...wire, project_id: 0, scope: 'platform' });
+    const result = normalizeNotification({ ...wire, project_id: '00000000-0000-4000-8001-000000000000', scope: 'platform' });
     expect(result.scope).toBe('platform');
     expect('projectId' in result).toBe(false);
   });
 
   it('treats project_id 0 without scope as a platform notification', () => {
-    const result = normalizeNotification({ ...wire, project_id: 0 });
+    const result = normalizeNotification({ ...wire, project_id: '00000000-0000-4000-8001-000000000000' });
     expect(result.scope).toBe('platform');
     expect('projectId' in result).toBe(false);
   });
 
   it('keeps the project of a project notification', () => {
-    const result = normalizeNotification({ ...wire, event_type: 'run_finished', project_id: 7, scope: 'project' });
+    const result = normalizeNotification({ ...wire, event_type: 'run_finished', project_id: '00000007-0000-4000-8001-000000000000', scope: 'project' });
     expect(result.scope).toBe('project');
-    expect(result.projectId).toBe('7');
+    expect(result.projectId).toBe('00000007-0000-4000-8001-000000000000');
   });
 });

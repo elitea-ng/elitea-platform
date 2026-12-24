@@ -134,8 +134,8 @@ describe('ToolCard', () => {
     const { getByText, queryByTestId } = renderWithTheme(
       <ToolCard
         {...baseProps({
-          tool: { id: 5, type: 'application', name: 'My Pipeline', agent_type: 'pipeline', settings: { application_version_id: 1 } },
-          versionSelector: { versions: [{ id: 1, name: 'base' }], onSelectVersion: vi.fn() },
+          tool: { id: 5, type: 'application', name: 'My Pipeline', agent_type: 'pipeline', settings: { application_version_id: '00000001-0000-4000-8001-000000000000' } },
+          versionSelector: { versions: [{ id: '00000001-0000-4000-8001-000000000000', name: 'base' }], onSelectVersion: vi.fn() },
         })}
       />,
     );
@@ -206,7 +206,7 @@ describe('ToolCard', () => {
     const { getByText, getByTestId } = renderWithQueryAndTheme(
       <ToolCard
         {...baseProps({
-          tool: { id: 't', tool_id: 9, type: 'github', settings: { available_tools: ['create_issue', 'list_issues'], selected_tools: ['list_issues'] } },
+          tool: { id: 't', tool_id: '00000009-0000-4000-8001-000000000000', type: 'github', settings: { available_tools: ['create_issue', 'list_issues'], selected_tools: ['list_issues'] } },
         })}
       />,
     );
@@ -227,7 +227,7 @@ describe('ToolCard', () => {
     const { findByText, getByTestId } = renderWithQueryAndTheme(
       <ToolCard
         {...baseProps({
-          tool: { id: 't', tool_id: 9, type: 'github', settings: {} },
+          tool: { id: 't', tool_id: '00000009-0000-4000-8001-000000000000', type: 'github', settings: {} },
           context: { viewMode: 'Owner', selectedProjectId: 'p1' },
         })}
       />,
@@ -399,7 +399,7 @@ describe('ToolCard', () => {
       <ToolCard
         {...baseProps({
           // `id` is the attachment (entity_tool_mapping) row, `tool_id` the toolkit instance.
-          tool: { id: 7, tool_id: 131, type: 'github', name: 'GitHub', settings: {} },
+          tool: { id: 7, tool_id: '00000131-0000-4000-8001-000000000000', type: 'github', name: 'GitHub', settings: {} },
           context: { viewMode: 'owner', selectedProjectId: 'proj-1', entityProjectId: 'team-5' },
         })}
       />,
@@ -413,13 +413,13 @@ describe('ToolCard', () => {
     const { getByTestId } = renderWithTheme(
       <ToolCard
         {...baseProps({
-          tool: { id: 't', type: 'application', name: 'Sub Agent', settings: { application_id: 7, application_version_id: 9 } },
+          tool: { id: 't', type: 'application', name: 'Sub Agent', settings: { application_id: '00000007-0000-4000-8001-000000000000', application_version_id: '00000009-0000-4000-8001-000000000000' } },
           context: { viewMode: 'owner', selectedProjectId: 'proj-1' },
-          versionSelector: { versions: [{ id: 9, name: 'v1' }], onSelectVersion: vi.fn() },
+          versionSelector: { versions: [{ id: '00000009-0000-4000-8001-000000000000', name: 'v1' }], onSelectVersion: vi.fn() },
         })}
       />,
     );
     await user.click(getByTestId('agent-toolkit-open-button'));
-    expect(window.open).toHaveBeenCalledWith(expect.stringContaining('/agents/all/7/9?viewMode=owner&name=Sub Agent'), '_blank');
+    expect(window.open).toHaveBeenCalledWith(expect.stringContaining('/agents/all/00000007-0000-4000-8001-000000000000/00000009-0000-4000-8001-000000000000?viewMode=owner&name=Sub Agent'), '_blank');
   });
 });

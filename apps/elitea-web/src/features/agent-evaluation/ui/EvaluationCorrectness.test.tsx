@@ -117,7 +117,7 @@ function mockScorecard(run: Record<string, unknown>, results: readonly unknown[]
 }
 
 async function openScorecard(): Promise<void> {
-  renderWithEvaluationProviders(<EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />);
+  renderWithEvaluationProviders(<EvaluationRunsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} applicationVersionId={'00000009-0000-4000-8001-000000000000'} />);
   await userEvent.click(await screen.findByTestId('evaluation-run-open-9'));
 }
 
@@ -254,7 +254,7 @@ describe('the run row (issues 4132 and 4143)', () => {
     mockReads({
       runs: [runRow({ id: '9', trigger_type: 'offline_batch' }), runRow({ id: '8', trigger_type: 'on_demand' })],
     });
-    renderWithEvaluationProviders(<EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />);
+    renderWithEvaluationProviders(<EvaluationRunsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} applicationVersionId={'00000009-0000-4000-8001-000000000000'} />);
 
     expect(await screen.findByTestId('evaluation-run-trigger-9')).toHaveTextContent('Scheduled');
     expect(screen.getByTestId('evaluation-run-trigger-9')).toHaveAttribute(
@@ -266,7 +266,7 @@ describe('the run row (issues 4132 and 4143)', () => {
 
   it('says a cost limit could not be checked, and not that it was within', async () => {
     mockReads({ runs: [runRow({ limit_unchecked: 'cost' })] });
-    renderWithEvaluationProviders(<EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />);
+    renderWithEvaluationProviders(<EvaluationRunsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} applicationVersionId={'00000009-0000-4000-8001-000000000000'} />);
 
     expect(await screen.findByTestId('evaluation-run-limit-unchecked-9')).toHaveTextContent(
       'no price in the catalogue',
@@ -292,7 +292,7 @@ describe('the run form and the Code engine (issue 4128)', () => {
   it('names the dimension and the reason, and does not offer it, where there is no code sandbox', async () => {
     mockSandbox([]);
     mockReads({ dimensions });
-    renderWithEvaluationProviders(<EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />);
+    renderWithEvaluationProviders(<EvaluationRunsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} applicationVersionId={'00000009-0000-4000-8001-000000000000'} />);
 
     const note = await screen.findByTestId('run-unscored-dimensions');
     expect(note).toHaveTextContent('marker-code');
@@ -304,7 +304,7 @@ describe('the run form and the Code engine (issue 4128)', () => {
   it('offers the Code dimension and leaves no note where the sandbox serves Python', async () => {
     mockSandbox(['python']);
     mockReads({ dimensions });
-    renderWithEvaluationProviders(<EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />);
+    renderWithEvaluationProviders(<EvaluationRunsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} applicationVersionId={'00000009-0000-4000-8001-000000000000'} />);
 
     expect(await screen.findByTestId('run-dimension-7')).toBeInTheDocument();
     expect(screen.queryByTestId('run-unscored-dimensions')).not.toBeInTheDocument();

@@ -4,7 +4,7 @@ import { resolveIndexesTabVisibility } from './indexesTabVisibility';
 
 /**
  * The schema shapes below are not invented: they are the real payloads
- * measured from `GET /api/v2/elitea_core/toolkits/prompt_lib/1` on the
+ * measured from `GET /api/v2/elitea_core/toolkits/prompt_lib/00000001-0000-4000-8001-000000000000` on the
  * standalone E2E stack on 2026-08-09 (`artifact` carries
  * `selected_tools.args_schemas.index_data`; `github` carries sixteen
  * non-indexing tools and none of the index ones). See this module's own doc

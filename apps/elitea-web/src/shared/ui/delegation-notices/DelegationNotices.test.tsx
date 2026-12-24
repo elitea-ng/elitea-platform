@@ -73,8 +73,8 @@ describe('DelegationNotices', () => {
   });
 
   it('links to the plain editor when the notice does not name the called agent', () => {
-    expect(delegationReviewHref('', 2)).toBe('/agents/all/2');
-    expect(delegationReviewHref('/app/', 2, 1)).toBe('/app/agents/all/2?review_delegation=1');
+    expect(delegationReviewHref('', 2)).toBe('/agents/all/00000002-0000-4000-8001-000000000000');
+    expect(delegationReviewHref('/app/', 2, 1)).toBe('/app/agents/all/00000002-0000-4000-8001-000000000000?review_delegation=1');
   });
 
   it('tells a viewer who may not review who to ask, with no action', () => {

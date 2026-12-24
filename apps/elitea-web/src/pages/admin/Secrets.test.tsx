@@ -155,7 +155,7 @@ describe('Admin › Secrets', () => {
     expect(await screen.findByText(REVEALED)).toBeInTheDocument();
     const reveals = recorded.filter((entry) => entry.method === 'GET_ONE');
     expect(reveals).toHaveLength(1);
-    expect(reveals[0]?.url).toContain('/secrets/secret/administration/0/shared_marker');
+    expect(reveals[0]?.url).toContain('/secrets/secret/administration/00000000-0000-4000-8001-000000000000/shared_marker');
   });
 
   it('creates a secret with the legacy {secret} body', async () => {
@@ -172,7 +172,7 @@ describe('Admin › Secrets', () => {
     await waitFor(() => expect(writes()).toHaveLength(1));
     const write = writes()[0];
     expect(write?.method).toBe('POST');
-    expect(write?.url).toContain('/secrets/secret/administration/0/new_marker');
+    expect(write?.url).toContain('/secrets/secret/administration/00000000-0000-4000-8001-000000000000/new_marker');
     expect(write?.body).toEqual({ secret: 'marker-two' });
   });
 
@@ -229,7 +229,7 @@ describe('Admin › Secrets', () => {
     await waitFor(() => expect(writes()).toHaveLength(1));
     const write = writes()[0];
     expect(write?.method).toBe('PUT');
-    expect(write?.url).toContain('/secrets/secret/administration/0/shared_marker');
+    expect(write?.url).toContain('/secrets/secret/administration/00000000-0000-4000-8001-000000000000/shared_marker');
     expect(write?.body).toEqual({ secret: { old_name: 'shared_marker', value: 'marker-three' } });
   });
 
@@ -249,7 +249,7 @@ describe('Admin › Secrets', () => {
 
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(writes()[0]?.method).toBe('DELETE');
-    expect(writes()[0]?.url).toContain('/secrets/secret/administration/0/shared_marker');
+    expect(writes()[0]?.url).toContain('/secrets/secret/administration/00000000-0000-4000-8001-000000000000/shared_marker');
   });
 
   it('shows internal secrets read-only rather than hiding them', async () => {

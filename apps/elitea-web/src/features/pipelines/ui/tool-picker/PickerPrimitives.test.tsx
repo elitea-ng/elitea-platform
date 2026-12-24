@@ -27,11 +27,11 @@ function renderWithTheme(ui: ReactElement) {
 
 const baseItem: PickerItem = {
   key: 'toolkit:1',
-  id: 1,
+  id: '00000001-0000-4000-8001-000000000000',
   name: 'github',
   label: 'GitHub',
   description: 'Repository tools',
-  source: { id: 1, type: 'github', name: 'GitHub' },
+  source: { id: '00000001-0000-4000-8001-000000000000', type: 'github', name: 'GitHub' },
   isAttached: false,
   inUse: true,
   disabledReason: '',
@@ -40,20 +40,20 @@ const baseItem: PickerItem = {
 describe('Tool picker UI primitives', () => {
   it('PickerEntityIcon renders toolkit, MCP, agent, and pipeline variants', () => {
     const { container, rerender } = renderWithTheme(
-      <PickerEntityIcon source={{ id: 1, type: 'github', name: 'GH' }} />,
+      <PickerEntityIcon source={{ id: '00000001-0000-4000-8001-000000000000', type: 'github', name: 'GH' }} />,
     );
     expect(container.querySelector('svg')).toBeTruthy();
 
     rerender(
       <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
-        <PickerEntityIcon source={{ id: 2, type: 'mcp', name: 'Mcp' }} mcp large />
+        <PickerEntityIcon source={{ id: '00000002-0000-4000-8001-000000000000', type: 'mcp', name: 'Mcp' }} mcp large />
       </ThemeProvider>,
     );
     expect(container.querySelector('svg')).toBeTruthy();
 
     rerender(
       <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
-        <PickerEntityIcon source={{ id: 3, type: 'application', name: 'Agent' }} isApplication />
+        <PickerEntityIcon source={{ id: '00000003-0000-4000-8001-000000000000', type: 'application', name: 'Agent' }} isApplication />
       </ThemeProvider>,
     );
     expect(container.querySelector('svg')).toBeTruthy();
@@ -61,7 +61,7 @@ describe('Tool picker UI primitives', () => {
     rerender(
       <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
         <PickerEntityIcon
-          source={{ id: 4, type: 'application', name: 'Pipe', agent_type: 'pipeline' }}
+          source={{ id: '00000004-0000-4000-8001-000000000000', type: 'application', name: 'Pipe', agent_type: 'pipeline' }}
           isApplication
           isPipeline
         />
@@ -78,7 +78,7 @@ describe('Tool picker UI primitives', () => {
     const { queryByTestId, rerender, getByTestId } = renderWithTheme(
       <Box role="presentation" onClick={onParentClick} onKeyDown={onParentClick}>
         <PickerMcpStatus
-          mcp={{ id: 1, type: 'mcp', name: 'DocsMCP', online: true }}
+          mcp={{ id: '00000001-0000-4000-8001-000000000000', type: 'mcp', name: 'DocsMCP', online: true }}
           onLoginClick={onLoginClick}
           data-testid="mcp-status"
         />
@@ -90,7 +90,7 @@ describe('Tool picker UI primitives', () => {
       <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
         <Box role="presentation" onClick={onParentClick} onKeyDown={onParentClick}>
           <PickerMcpStatus
-            mcp={{ id: 1, type: 'mcp', name: 'DocsMCP', online: false }}
+            mcp={{ id: '00000001-0000-4000-8001-000000000000', type: 'mcp', name: 'DocsMCP', online: false }}
             onLoginClick={onLoginClick}
             data-testid="mcp-status"
           />
@@ -105,7 +105,7 @@ describe('Tool picker UI primitives', () => {
 
   // Issue 3961: the server sends no `online` for an MCP; the connection slot decides.
   it('PickerMcpStatus asks the connection slot when the server sends no online status', () => {
-    const noStatusMcp = { id: 2, type: 'mcp', name: 'NoAuthMCP', settings: { url: 'https://mcp.example.com/mcp' } };
+    const noStatusMcp = { id: '00000002-0000-4000-8001-000000000000', type: 'mcp', name: 'NoAuthMCP', settings: { url: 'https://mcp.example.com/mcp' } };
     const slot = (isConnected: boolean): ComponentType<McpConnectionProps> =>
       function FakeGate({ children }: McpConnectionProps) {
         return children({ isConnected, loginAction: <button type="button">Slot log in</button>, logoutAction: null });
@@ -204,7 +204,7 @@ describe('Tool picker UI primitives', () => {
         createActions={[{ key: 'new', label: 'Create new', onClick: onCreate, testId: 'create-btn' }]}
         groups={[
           { key: 'g1', title: 'Toolkits', items: [baseItem] },
-          { key: 'g2', title: 'MCPs', items: [{ ...baseItem, key: 'mcp:2', id: 2, label: 'Docs MCP' }] },
+          { key: 'g2', title: 'MCPs', items: [{ ...baseItem, key: 'mcp:2', id: '00000002-0000-4000-8001-000000000000', label: 'Docs MCP' }] },
         ]}
         renderItem={(item) => <div key={item.key}>{item.label}</div>}
         data-testid="test-menu"

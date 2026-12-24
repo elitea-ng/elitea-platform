@@ -6,7 +6,7 @@ import { server } from '@/test/setup';
 
 import { addToolkitConversationParticipant } from './toolkitChatSession';
 
-const PATH = '*/api/v2/elitea_core/participants/prompt_lib/proj-1/42';
+const PATH = '*/api/v2/elitea_core/participants/prompt_lib/proj-1/00000042-0000-4000-8001-000000000000';
 
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: '/api/v2' });

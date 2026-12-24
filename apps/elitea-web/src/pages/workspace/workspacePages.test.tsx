@@ -34,7 +34,7 @@ import WorkspacesPage from './WorkspacesPage';
 import { testTimeout } from '@/test/timeouts';
 
 const BASE = '/api/v2';
-const PUBLIC_PROJECT_ID = '1';
+const PUBLIC_PROJECT_ID = '00000001-0000-4000-8001-000000000000';
 const globals = globalThis as unknown as Record<string, unknown>;
 
 const FOLDER: Workspace = { id: 'w1', path: '/Users/me/code/app', name: 'app', project_id: null, is_git: true };
@@ -126,8 +126,8 @@ beforeEach(() => {
     http.get(`${BASE}/configurations/models/:project`, () =>
       HttpResponse.json({
         items: [
-          { name: 'gpt-4o', project_id: 42, supports_reasoning: false },
-          { name: 'gpt-5', project_id: 42, description: 'Thinks first', supports_reasoning: true },
+          { name: 'gpt-4o', project_id: '00000042-0000-4000-8001-000000000000', supports_reasoning: false },
+          { name: 'gpt-5', project_id: '00000042-0000-4000-8001-000000000000', description: 'Thinks first', supports_reasoning: true },
         ],
         total: 2,
       }),
@@ -153,7 +153,7 @@ async function pickCoder(_user: ReturnType<typeof userEvent.setup>): Promise<voi
 describe('WorkspacesPage', () => {
   it('lists the opened folders as a table with a git badge and the bound project, and opens a new one', async () => {
     const ipc = createFakeWorkspaceIpc({
-      workspaces: [{ ...FOLDER, project_id: 42 }],
+      workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }],
       nextOpen: { id: 'w2', path: '/tmp/notes', name: 'notes', project_id: null, is_git: false },
     });
     const user = userEvent.setup();
@@ -179,7 +179,7 @@ describe('WorkspacesPage', () => {
   });
 
   it('opens a folder with a double click or Return, selecting rows with the arrow keys', async () => {
-    const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }, { ...FOLDER, id: 'w2', name: 'notes', project_id: 42 }] });
+    const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }, { ...FOLDER, id: 'w2', name: 'notes', project_id: '00000042-0000-4000-8001-000000000000' }] });
     const user = userEvent.setup();
     mount(ipc, '/workspaces');
     const rows = await screen.findAllByTestId('workspace-row');
@@ -211,7 +211,7 @@ describe('WorkspacesPage', () => {
   });
 
   it('puts a folder\'s actions in its native context menu', async () => {
-    const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+    const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
     const appIpc = createFakeAppIpc();
     mount(ipc, '/workspaces', undefined, appIpc);
     const row = await screen.findByTestId('workspace-row');
@@ -279,15 +279,15 @@ describe('WorkspaceSessionPage', () => {
   function serveProject(skills: { id: string; name: string; description?: string }[] = []): void {
     createdConversations.length = 0;
     server.use(
-      http.get(`${BASE}/elitea_core/application_skills/prompt_lib/42/9`, () =>
-        HttpResponse.json({ items: skills.map((s) => ({ ...s, project_id: '42', type: 'skill' })), total: skills.length, page: 1, page_size: skills.length, total_pages: 1 }),
+      http.get(`${BASE}/elitea_core/application_skills/prompt_lib/00000042-0000-4000-8001-000000000000/00000009-0000-4000-8001-000000000000`, () =>
+        HttpResponse.json({ items: skills.map((s) => ({ ...s, project_id: '00000042-0000-4000-8001-000000000000', type: 'skill' })), total: skills.length, page: 1, page_size: skills.length, total_pages: 1 }),
       ),
       // The project's own skills (the "/" menu's "Project skills"): none unless a test serves some.
-      http.get(`${BASE}/elitea_core/skills/prompt_lib/42`, () => HttpResponse.json({ items: [], total: 0, page: 1, page_size: 100, total_pages: 0 })),
-      http.get(`${BASE}/elitea_core/applications/prompt_lib/42`, () =>
+      http.get(`${BASE}/elitea_core/skills/prompt_lib/00000042-0000-4000-8001-000000000000`, () => HttpResponse.json({ items: [], total: 0, page: 1, page_size: 100, total_pages: 0 })),
+      http.get(`${BASE}/elitea_core/applications/prompt_lib/00000042-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({ rows: [{ id: '5', name: 'Coder', tags: [], created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', owner_id: '1', is_forked: false, meta: null, has_interrupt: false }], total: 1 }),
       ),
-      http.get(`${BASE}/elitea_core/application/prompt_lib/42/5`, () =>
+      http.get(`${BASE}/elitea_core/application/prompt_lib/00000042-0000-4000-8001-000000000000/00000005-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           id: '5',
           name: 'Coder',
@@ -298,20 +298,20 @@ describe('WorkspaceSessionPage', () => {
           versions: [{ id: '9', name: 'base', status: 'published', agent_type: 'openai', created_at: '2026-01-01T00:00:00Z' }],
         }),
       ),
-      http.get(`${BASE}/elitea_core/conversations/prompt_lib/42`, () => HttpResponse.json({ rows: [], total: 0 })),
+      http.get(`${BASE}/elitea_core/conversations/prompt_lib/00000042-0000-4000-8001-000000000000`, () => HttpResponse.json({ rows: [], total: 0 })),
       http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 3, name: 'Me' })),
-      http.post(`${BASE}/elitea_core/conversations/prompt_lib/42`, async ({ request }) => {
+      http.post(`${BASE}/elitea_core/conversations/prompt_lib/00000042-0000-4000-8001-000000000000`, async ({ request }) => {
         createdConversations.push(await request.json());
         return HttpResponse.json({ id: 77, name: 'fix the build' });
       }),
-      http.post(`${BASE}/elitea_core/participants/prompt_lib/42/77`, () => HttpResponse.json([])),
+      http.post(`${BASE}/elitea_core/participants/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () => HttpResponse.json([])),
     );
   }
 
   it('shows the folder\'s index in the inspector, opened from the toolbar menu', async () => {
     serveProject();
     const indexIpc = createFakeIndexIpc({ statuses: { w1: { state: 'stale' } } });
-    mount(createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] }), '/workspaces/w1', indexIpc);
+    mount(createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] }), '/workspaces/w1', indexIpc);
     const session = await screen.findByTestId('workspace-session');
     // The session page opens the index, which checks the folder; its settings are in the ⋯ menu.
     await waitFor(() => expect(indexIpc.calls.opened).toEqual(['w1']));
@@ -329,7 +329,7 @@ describe('WorkspaceSessionPage', () => {
 
   it('runs a whole turn: creates the conversation, streams, asks for approval, then offers undo and a chat link', async () => {
     serveProject();
-    const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+    const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
     ipc.setChanges('turn-1', { files: [{ path: 'src/main.rs', status: 'modified', added: 2, removed: 1, diff: '@@ -1 +1 @@\n-a\n+b' }] });
     const user = userEvent.setup();
     mount(ipc, '/workspaces/w1');
@@ -349,10 +349,10 @@ describe('WorkspaceSessionPage', () => {
     ]);
     expect(ipc.calls.started[0]).toEqual({
       workspace_id: 'w1',
-      project_id: 42,
-      conversation_id: '77',
-      application_id: 5,
-      version_id: 9,
+      project_id: '00000042-0000-4000-8001-000000000000',
+      conversation_id: '00000077-0000-4000-8001-000000000000',
+      application_id: '00000005-0000-4000-8001-000000000000',
+      version_id: '00000009-0000-4000-8001-000000000000',
       prompt: 'fix the build',
       plan_mode: true,
       mentions: [],
@@ -381,7 +381,7 @@ describe('WorkspaceSessionPage', () => {
     expect(screen.queryByTestId('inspector-chip-attention-approvals')).toBeNull();
 
     ipc.emit({ ...at(5), kind: 'tool_result', payload: { call_id: 'c1', ok: true, summary: 'Finished dev profile', truncated: false } });
-    ipc.emit({ ...at(6), kind: 'done', payload: { committed: true, conversation_id: '77', message_ids: ['m1'], changed_files: 1 } });
+    ipc.emit({ ...at(6), kind: 'done', payload: { committed: true, conversation_id: '00000077-0000-4000-8001-000000000000', message_ids: ['m1'], changed_files: 1 } });
     ipc.emit({ ...at(7), kind: 'status', payload: { phase: 'done' } });
 
     // The panel's row: the file name, its folder quiet beside it.
@@ -400,11 +400,11 @@ describe('WorkspaceSessionPage', () => {
       { ...at(3), kind: 'tool_call', payload: { call_id: 'c1', tool: 'write_file', args_summary: 'notes.txt', remote: false } },
       { ...at(4), kind: 'tool_result', payload: { call_id: 'c1', ok: true, summary: 'written', truncated: false } },
       { ...at(5), kind: 'status', payload: { phase: 'done' } },
-      { ...at(6), kind: 'done', payload: { committed: true, conversation_id: '77', message_ids: [], changed_files: 1 } },
+      { ...at(6), kind: 'done', payload: { committed: true, conversation_id: '00000077-0000-4000-8001-000000000000', message_ids: [], changed_files: 1 } },
     ];
     return {
       turn_id: turnId,
-      conversation_id: '77',
+      conversation_id: '00000077-0000-4000-8001-000000000000',
       conversation_uuid: null,
       prompt: `Prompt of ${turnId}`,
       mentions: [],
@@ -421,7 +421,7 @@ describe('WorkspaceSessionPage', () => {
 
   it('offers Continue on a turn that ran when the app stopped, only when the host can resume it', async () => {
     serveProject();
-    const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+    const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
     const stopped = (id: string, resumable: boolean) => recorded(id, { state: 'interrupted', resumable, events: recorded(id).events.slice(0, 2) });
     ipc.setHistory('w1', '77', [stopped('t1', false), stopped('t2', true)]);
     const user = userEvent.setup();
@@ -436,7 +436,7 @@ describe('WorkspaceSessionPage', () => {
     const marker = await screen.findByTestId('turn-continued-marker');
     expect(marker).toHaveTextContent('Resumed after restart');
     expect(screen.queryByTestId('history-turn-continue')).toBeNull();
-    ipc.emit({ turn_id: 'turn-1', seq: 1, kind: 'done', payload: { committed: true, conversation_id: '77', message_ids: [], changed_files: 0 } });
+    ipc.emit({ turn_id: 'turn-1', seq: 1, kind: 'done', payload: { committed: true, conversation_id: '00000077-0000-4000-8001-000000000000', message_ids: [], changed_files: 0 } });
     await waitFor(() => expect(screen.getByTestId('chat-message-input')).toBeEnabled());
 
     // The next prompt of the person stands above its own turn, under the resumed one.
@@ -452,7 +452,7 @@ describe('WorkspaceSessionPage', () => {
 
   it('reopens a thread with every turn recorded on this computer, and every turn\'s changes in the panel', async () => {
     serveProject();
-    const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+    const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
     ipc.setHistory('w1', '77', [recorded('t1'), recorded('t2', { live: true, state: 'interrupted', events: recorded('t2').events.slice(0, 2) })]);
     ipc.setChanges('t2', { files: [{ path: 't2-live.txt', status: 'modified', added: 2, removed: 1, diff: '' }] });
     const user = userEvent.setup();
@@ -489,7 +489,7 @@ describe('WorkspaceSessionPage', () => {
 
   it('takes over a turn still running from an earlier visit', async () => {
     serveProject();
-    const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+    const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
     ipc.setHistory('w1', '77', [recorded('t9', { state: 'running', live: true, finished_at: null, events: recorded('t9').events.slice(0, 2) })]);
     mount(ipc, '/workspaces/w1?conversation=77');
 
@@ -500,7 +500,7 @@ describe('WorkspaceSessionPage', () => {
     ipc.emit({ turn_id: 't9', seq: 2, kind: 'text_delta', payload: { text: 'Answer of t9' } });
     ipc.emit({ turn_id: 't9', seq: 3, kind: 'text_delta', payload: { text: ', and more' } });
     expect(await screen.findByText('Answer of t9, and more')).toBeInTheDocument();
-    ipc.emit({ turn_id: 't9', seq: 4, kind: 'done', payload: { committed: true, conversation_id: '77', message_ids: [], changed_files: 0 } });
+    ipc.emit({ turn_id: 't9', seq: 4, kind: 'done', payload: { committed: true, conversation_id: '00000077-0000-4000-8001-000000000000', message_ids: [], changed_files: 0 } });
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Stop generating' })).toBeNull());
     expect(screen.getByText('Prompt of t9')).toBeInTheDocument();
   });
@@ -508,11 +508,11 @@ describe('WorkspaceSessionPage', () => {
   it('shows the conversation\'s messages from the server when this computer recorded none', async () => {
     serveProject();
     server.use(
-      http.get(`${BASE}/elitea_core/messages/prompt_lib/42/77`, () =>
+      http.get(`${BASE}/elitea_core/messages/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           items: [
-            { id: 'm2', uid: 'u2', conversation_id: '77', role: 'assistant', content: 'The **answer** from the web' },
-            { id: 'm1', uid: 'u1', conversation_id: '77', role: 'user', content: 'A question asked on the web' },
+            { id: 'm2', uid: 'u2', conversation_id: '00000077-0000-4000-8001-000000000000', role: 'assistant', content: 'The **answer** from the web' },
+            { id: 'm1', uid: 'u1', conversation_id: '00000077-0000-4000-8001-000000000000', role: 'user', content: 'A question asked on the web' },
           ],
           total: 2,
           page: 1,
@@ -521,7 +521,7 @@ describe('WorkspaceSessionPage', () => {
         }),
       ),
     );
-    const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+    const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
     mount(ipc, '/workspaces/w1?conversation=77');
 
     const question = await screen.findByText('A question asked on the web');
@@ -542,11 +542,11 @@ describe('WorkspaceSessionPage', () => {
       forkBodies.length = 0;
       forkOfForkBodies.length = 0;
       server.use(
-        http.post(`${BASE}/elitea_core/conversation_fork/prompt_lib/42/88`, async ({ request }) => {
+        http.post(`${BASE}/elitea_core/conversation_fork/prompt_lib/00000042-0000-4000-8001-000000000000/00000088-0000-4000-8001-000000000000`, async ({ request }) => {
           forkOfForkBodies.push(await request.json().catch(() => null));
           return HttpResponse.json({ error: 'stop here' }, { status: 409 });
         }),
-        http.post(`${BASE}/elitea_core/conversation_fork/prompt_lib/42/77`, async ({ request }) => {
+        http.post(`${BASE}/elitea_core/conversation_fork/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, async ({ request }) => {
           forkBodies.push(await request.json().catch(() => null));
           if (status !== 201) return HttpResponse.json({ error: 'fork_point_unsettled' }, { status });
           return HttpResponse.json(
@@ -561,13 +561,13 @@ describe('WorkspaceSessionPage', () => {
               message_groups_count: 2,
               is_pinned: false,
               is_archived: false,
-              forked_from: { conversation_id: 77, message_id: 2, message_uuid: 'a1' },
+              forked_from: { conversation_id: '00000077-0000-4000-8001-000000000000', message_id: 2, message_uuid: 'a1' },
               forked_messages: { q1: 'q1-copy', a1: 'a1-copy' },
             },
             { status: 201 },
           );
         }),
-        http.get(`${BASE}/elitea_core/messages/prompt_lib/42/88`, () => HttpResponse.json({ items: [], total: 0, page: 1, page_size: 100, total_pages: 1 })),
+        http.get(`${BASE}/elitea_core/messages/prompt_lib/00000042-0000-4000-8001-000000000000/00000088-0000-4000-8001-000000000000`, () => HttpResponse.json({ items: [], total: 0, page: 1, page_size: 100, total_pages: 1 })),
       );
     }
     const answered = (turnId: string, question: string, answer: string): StoredTurn => {
@@ -583,7 +583,7 @@ describe('WorkspaceSessionPage', () => {
     it('forks from a recorded turn: the server at its answer, the host up to the turn, then opens the new thread in the folder', async () => {
       serveProject();
       serveFork();
-      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
       ipc.setHistory('w1', '77', [answered('t1', 'q1', 'a1'), answered('t2', 'q2', 'a2')]);
       const appIpc = createFakeAppIpc();
       mount(ipc, '/workspaces/w1?conversation=77', undefined, appIpc);
@@ -599,8 +599,8 @@ describe('WorkspaceSessionPage', () => {
         expect(ipc.calls.forks).toEqual([
           {
             workspaceId: 'w1',
-            sourceConversationId: '77',
-            targetConversationId: '88',
+            sourceConversationId: '00000077-0000-4000-8001-000000000000',
+            targetConversationId: '00000088-0000-4000-8001-000000000000',
             targetConversationUuid: FORK_UUID,
             upToTurnId: 't1',
             messageIds: { q1: 'q1-copy', a1: 'a1-copy' },
@@ -625,7 +625,7 @@ describe('WorkspaceSessionPage', () => {
     it('rewinds to a recorded turn: a rewind on the server, the source listed under it, and the files restored only when confirmed', async () => {
       serveProject();
       serveFork();
-      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
       ipc.setHistory('w1', '77', [answered('t1', 'q1', 'a1'), answered('t2', 'q2', 'a2')]);
       // The folder as t1 left it is t2's checkpoint.
       ipc.setRestorePoint('t1', 't2');
@@ -663,7 +663,7 @@ describe('WorkspaceSessionPage', () => {
     it('offers no file restore when no later turn changed the folder, and says why a thread in the cloud is not forked', async () => {
       serveProject();
       serveFork();
-      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
       ipc.setHistory('w1', '77', [answered('t1', 'q1', 'a1')]);
       const appIpc = createFakeAppIpc();
       mount(ipc, '/workspaces/w1?conversation=77', undefined, appIpc);
@@ -675,7 +675,7 @@ describe('WorkspaceSessionPage', () => {
       expect(screen.queryByTestId('fork-restore')).toBeNull();
 
       server.use(
-        http.post(`${BASE}/elitea_core/conversation_fork/prompt_lib/42/88`, () => HttpResponse.json({ error: 'thread_executor_is_cloud' }, { status: 409 })),
+        http.post(`${BASE}/elitea_core/conversation_fork/prompt_lib/00000042-0000-4000-8001-000000000000/00000088-0000-4000-8001-000000000000`, () => HttpResponse.json({ error: 'thread_executor_is_cloud' }, { status: 409 })),
       );
       appIpc.chooseFromContextMenu('rewind');
       fireEvent.contextMenu((await screen.findAllByTestId('your-prompt'))[0] as HTMLElement);
@@ -685,7 +685,7 @@ describe('WorkspaceSessionPage', () => {
     it('forks the whole thread from the ⋯ menu, and still opens it when the local copy fails', async () => {
       serveProject();
       serveFork();
-      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
       ipc.setHistory('w1', '77', [answered('t1', 'q1', 'a1')]);
       ipc.failNext('forkThreadHistory', 'storage', 'disk full');
       const user = userEvent.setup();
@@ -699,8 +699,8 @@ describe('WorkspaceSessionPage', () => {
       await waitFor(() => expect(forkBodies).toEqual([{ fork_id: ANY_FORK_ID }]));
       expect(ipc.calls.forks[0]).toEqual({
         workspaceId: 'w1',
-        sourceConversationId: '77',
-        targetConversationId: '88',
+        sourceConversationId: '00000077-0000-4000-8001-000000000000',
+        targetConversationId: '00000088-0000-4000-8001-000000000000',
         targetConversationUuid: FORK_UUID,
         messageIds: { q1: 'q1-copy', a1: 'a1-copy' },
       });
@@ -711,7 +711,7 @@ describe('WorkspaceSessionPage', () => {
     it('says why a fork point that is not settled cannot be forked, and stays in the thread', async () => {
       serveProject();
       serveFork(409);
-      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
       ipc.setHistory('w1', '77', [answered('t1', 'q1', 'a1')]);
       const appIpc = createFakeAppIpc();
       mount(ipc, '/workspaces/w1?conversation=77', undefined, appIpc);
@@ -739,7 +739,7 @@ describe('WorkspaceSessionPage', () => {
 
     it('offers no fork point on a turn whose answer is not known', async () => {
       serveProject();
-      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
       ipc.setHistory('w1', '77', [recorded('t1', { state: 'interrupted', events: recorded('t1').events.slice(0, 2) })]);
       const appIpc = createFakeAppIpc();
       mount(ipc, '/workspaces/w1?conversation=77', undefined, appIpc);
@@ -753,8 +753,8 @@ describe('WorkspaceSessionPage', () => {
 
   it('points to the chat when neither this computer nor the server can say what came before', async () => {
     serveProject();
-    server.use(http.get(`${BASE}/elitea_core/messages/prompt_lib/42/77`, () => HttpResponse.json({ error: 'boom' }, { status: 500 })));
-    const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+    server.use(http.get(`${BASE}/elitea_core/messages/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () => HttpResponse.json({ error: 'boom' }, { status: 500 })));
+    const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
     ipc.failNext('threadHistory', 'not_signed_in', 'Sign in');
     mount(ipc, '/workspaces/w1?conversation=77');
     expect(await screen.findByText(/Earlier messages of this thread are in the conversation/)).toBeInTheDocument();
@@ -762,7 +762,7 @@ describe('WorkspaceSessionPage', () => {
 
   it('keeps the first message on screen, "Not sent" with Retry, when the host refuses the start (#3127)', async () => {
     serveProject();
-    const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+    const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
     ipc.failNext('startTurn', 'local_work_disabled', 'Local work is turned off by your organisation’s policy.');
     const user = userEvent.setup();
     mount(ipc, '/workspaces/w1');
@@ -789,7 +789,7 @@ describe('WorkspaceSessionPage', () => {
         release = resolve;
       });
       server.use(
-        http.post(`${BASE}/elitea_core/conversations/prompt_lib/42`, async () => {
+        http.post(`${BASE}/elitea_core/conversations/prompt_lib/00000042-0000-4000-8001-000000000000`, async () => {
           created += 1;
           await answered;
           return HttpResponse.json({ id: 77, name: 'fix the build' });
@@ -801,7 +801,7 @@ describe('WorkspaceSessionPage', () => {
     it('shows the message "Preparing workspace…" while the thread is prepared, with the composer free to write', async () => {
       serveProject();
       const create = holdCreate();
-      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
       const user = userEvent.setup();
       mount(ipc, '/workspaces/w1');
 
@@ -832,7 +832,7 @@ describe('WorkspaceSessionPage', () => {
     it('repeated Enter while it is prepared makes one conversation and one turn (#3077)', async () => {
       serveProject();
       const create = holdCreate();
-      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
       const user = userEvent.setup();
       mount(ipc, '/workspaces/w1');
 
@@ -864,16 +864,16 @@ describe('WorkspaceSessionPage', () => {
     function serveCloudRun(): { body: unknown }[] {
       const executions: { body: unknown }[] = [];
       server.use(
-        http.post(`${BASE}/elitea_core/participants/prompt_lib/42/77`, () =>
+        http.post(`${BASE}/elitea_core/participants/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () =>
           HttpResponse.json([
             { id: 30, entity_name: 'user', entity_meta: { id: 3 } },
-            { id: 31, entity_name: 'application', entity_meta: { id: 5, project_id: 42 }, entity_settings: { agent_type: 'pipeline', version_id: 9 } },
+            { id: 31, entity_name: 'application', entity_meta: { id: 5, project_id: '00000042-0000-4000-8001-000000000000' }, entity_settings: { agent_type: 'pipeline', version_id: '00000009-0000-4000-8001-000000000000' } },
           ]),
         ),
-        http.get(`${BASE}/elitea_core/conversation/prompt_lib/42/77`, () => HttpResponse.json({ id: 77, uuid: UUID, name: 'release', participants: [] })),
-        http.post(`${BASE}/elitea_core/messages/prompt_lib/42/${UUID}`, async ({ request }) => {
+        http.get(`${BASE}/elitea_core/conversation/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: 77, uuid: UUID, name: 'release', participants: [] })),
+        http.post(`${BASE}/elitea_core/messages/prompt_lib/00000042-0000-4000-8001-000000000000/${UUID}`, async ({ request }) => {
           executions.push({ body: await request.json() });
-          return HttpResponse.json({ execution_id: 'e1', events_url: '/api/v2/executions/42/e1/events' });
+          return HttpResponse.json({ execution_id: 'e1', events_url: '/api/v2/executions/00000042-0000-4000-8001-000000000000/e1/events' });
         }),
       );
       return executions;
@@ -882,7 +882,7 @@ describe('WorkspaceSessionPage', () => {
     it('offers "Run in cloud" when the host refuses a pipeline, and opens the chat it started', async () => {
       serveProject();
       const executions = serveCloudRun();
-      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
       ipc.failNext('startTurn', 'pipeline_unsupported', 'Pipelines do not run locally yet; run this pipeline in the cloud.');
       const user = userEvent.setup();
       mount(ipc, '/workspaces/w1');
@@ -904,13 +904,13 @@ describe('WorkspaceSessionPage', () => {
       serveProject();
       const executions = serveCloudRun();
       server.use(
-        http.get(`${BASE}/elitea_core/applications/prompt_lib/42`, ({ request }) => {
+        http.get(`${BASE}/elitea_core/applications/prompt_lib/00000042-0000-4000-8001-000000000000`, ({ request }) => {
           const pipelines = new URL(request.url).searchParams.get('agents_type') === 'pipeline';
           const row = { id: '5', name: 'Coder', tags: [], created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', owner_id: '1', is_forked: false, meta: null, has_interrupt: false };
           return HttpResponse.json(pipelines ? { rows: [row], total: 1 } : { rows: [], total: 0 });
         }),
       );
-      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
       const user = userEvent.setup();
       mount(ipc, '/workspaces/w1');
 
@@ -927,12 +927,12 @@ describe('WorkspaceSessionPage', () => {
     serveProject();
     let created = 0;
     server.use(
-      http.post(`${BASE}/elitea_core/conversations/prompt_lib/42`, () => {
+      http.post(`${BASE}/elitea_core/conversations/prompt_lib/00000042-0000-4000-8001-000000000000`, () => {
         created += 1;
         return HttpResponse.json({ id: 77, name: 'fix the build' });
       }),
     );
-    const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+    const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
     ipc.failNext('startTurn', 'workspace_busy', 'A turn is already running in this workspace.');
     const user = userEvent.setup();
     mount(ipc, '/workspaces/w1');
@@ -955,16 +955,16 @@ describe('WorkspaceSessionPage', () => {
     let created = 0;
     let adds = 0;
     server.use(
-      http.post(`${BASE}/elitea_core/conversations/prompt_lib/42`, () => {
+      http.post(`${BASE}/elitea_core/conversations/prompt_lib/00000042-0000-4000-8001-000000000000`, () => {
         created += 1;
         return HttpResponse.json({ id: 77, name: 'fix the build' });
       }),
-      http.post(`${BASE}/elitea_core/participants/prompt_lib/42/77`, () => {
+      http.post(`${BASE}/elitea_core/participants/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () => {
         adds += 1;
         return adds === 1 ? HttpResponse.json({ error: 'unavailable' }, { status: 503 }) : HttpResponse.json([]);
       }),
     );
-    const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+    const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
     const user = userEvent.setup();
     mount(ipc, '/workspaces/w1');
 
@@ -984,8 +984,8 @@ describe('WorkspaceSessionPage', () => {
 
   it('starts afresh in another folder: the first folder\'s running turn does not follow', async () => {
     serveProject();
-    const other: Workspace = { id: 'w2', path: '/Users/me/code/lib', name: 'lib', project_id: 42, is_git: false };
-    const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }, other] });
+    const other: Workspace = { id: 'w2', path: '/Users/me/code/lib', name: 'lib', project_id: '00000042-0000-4000-8001-000000000000', is_git: false };
+    const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }, other] });
     const user = userEvent.setup();
     const openFolder = mount(ipc, '/workspaces/w1');
 
@@ -1007,7 +1007,7 @@ describe('WorkspaceSessionPage', () => {
 
   it('stops the running turn from the composer: no Cancel in the transcript', async () => {
     serveProject();
-    const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+    const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
     const user = userEvent.setup();
     mount(ipc, '/workspaces/w1');
 
@@ -1025,7 +1025,7 @@ describe('WorkspaceSessionPage', () => {
 
   it('stops the running turn on Esc Esc, not on one Escape', async () => {
     serveProject();
-    const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+    const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
     const user = userEvent.setup();
     mount(ipc, '/workspaces/w1');
 
@@ -1046,12 +1046,12 @@ describe('WorkspaceSessionPage', () => {
     function selection(picks: string[]): AgentSelection {
       return {
         agents: [{ id: '5', name: 'Coder' } as Application],
-        versions: [{ id: 9, name: 'base', agentType: 'openai' }],
-        conversations: [{ id: 77, name: 'fix the build' }],
-        agentId: '5',
-        versionId: '9',
+        versions: [{ id: '00000009-0000-4000-8001-000000000000', name: 'base', agentType: 'openai' }],
+        conversations: [{ id: '00000077-0000-4000-8001-000000000000', name: 'fix the build' }],
+        agentId: '00000005-0000-4000-8001-000000000000',
+        versionId: '00000009-0000-4000-8001-000000000000',
         // An existing conversation: the send reaches the host without creating one.
-        conversationId: '77',
+        conversationId: '00000077-0000-4000-8001-000000000000',
         loading: false,
         empty: false,
         selectAgent: () => undefined,
@@ -1086,7 +1086,7 @@ describe('WorkspaceSessionPage', () => {
     async function send(started: boolean): Promise<{ sent: boolean; picks: string[] }> {
       serveProject();
       const picks: string[] = [];
-      const { result } = renderHook(() => useSendPrompt({ ...FOLDER, project_id: 42 }, 42, selection(picks), turn(started)), {
+      const { result } = renderHook(() => useSendPrompt({ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }, '00000042-0000-4000-8001-000000000000', selection(picks), turn(started)), {
         wrapper: ({ children }) => <AppProviders>{children}</AppProviders>,
       });
       let sent = false;
@@ -1108,7 +1108,7 @@ describe('WorkspaceSessionPage', () => {
       serveProject();
       let created = 0;
       server.use(
-        http.post(`${BASE}/elitea_core/conversations/prompt_lib/42`, () => {
+        http.post(`${BASE}/elitea_core/conversations/prompt_lib/00000042-0000-4000-8001-000000000000`, () => {
           created += 1;
           return HttpResponse.json({ id: 77, name: 'fix the build' });
         }),
@@ -1123,7 +1123,7 @@ describe('WorkspaceSessionPage', () => {
         },
       };
       const { result } = renderHook(
-        () => ({ prompt: useSendPrompt({ ...FOLDER, project_id: 42 }, 42, fresh, running), author: useGetCurrentAuthor() }),
+        () => ({ prompt: useSendPrompt({ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }, '00000042-0000-4000-8001-000000000000', fresh, running), author: useGetCurrentAuthor() }),
         { wrapper: ({ children }) => <AppProviders>{children}</AppProviders> },
       );
       // A conversation is created for the signed-in user: wait until it is known.
@@ -1141,7 +1141,7 @@ describe('WorkspaceSessionPage', () => {
 
   it('starts a new conversation when the agent or the version changes', async () => {
     serveProject();
-    const { result } = renderHook(() => useAgentSelection('w1', 42), { wrapper: ({ children }) => <AppProviders>{children}</AppProviders> });
+    const { result } = renderHook(() => useAgentSelection('w1', '00000042-0000-4000-8001-000000000000'), { wrapper: ({ children }) => <AppProviders>{children}</AppProviders> });
     act(() => result.current.selectAgent('5'));
     await waitFor(() => expect(result.current.versionId).toBe('9'));
 
@@ -1157,13 +1157,13 @@ describe('WorkspaceSessionPage', () => {
   describe('start experience', () => {
     function serveAgents(rows: { id: string; name: string }[]): void {
       server.use(
-        http.get(`${BASE}/elitea_core/applications/prompt_lib/42`, () =>
+        http.get(`${BASE}/elitea_core/applications/prompt_lib/00000042-0000-4000-8001-000000000000`, () =>
           HttpResponse.json({
             rows: rows.map((row) => ({ ...row, tags: [], created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', owner_id: '1', is_forked: false, meta: null, has_interrupt: false })),
             total: rows.length,
           }),
         ),
-        http.get(`${BASE}/elitea_core/application/prompt_lib/42/:id`, ({ params }) =>
+        http.get(`${BASE}/elitea_core/application/prompt_lib/00000042-0000-4000-8001-000000000000/:id`, ({ params }) =>
           HttpResponse.json({
             id: String(params['id']),
             name: rows.find((row) => row.id === params['id'])?.name ?? '',
@@ -1177,13 +1177,13 @@ describe('WorkspaceSessionPage', () => {
             ],
           }),
         ),
-        http.get(`${BASE}/elitea_core/conversations/prompt_lib/42`, () => HttpResponse.json({ rows: [], total: 0 })),
+        http.get(`${BASE}/elitea_core/conversations/prompt_lib/00000042-0000-4000-8001-000000000000`, () => HttpResponse.json({ rows: [], total: 0 })),
         // What the "Local coding agent" offer checks: may this person create agents here, and with which model.
-        http.get(`${BASE}/auth/permissions/prompt_lib/42`, () =>
+        http.get(`${BASE}/auth/permissions/prompt_lib/00000042-0000-4000-8001-000000000000`, () =>
           HttpResponse.json(mayCreate ? [{ name: 'models.applications.applications.create', enabled: true }] : []),
         ),
-        http.get(`${BASE}/configurations/models/42`, () =>
-          HttpResponse.json({ items: [{ name: 'gpt-5', project_id: '1', default: true }], default_model_name: 'gpt-5' }),
+        http.get(`${BASE}/configurations/models/00000042-0000-4000-8001-000000000000`, () =>
+          HttpResponse.json({ items: [{ name: 'gpt-5', project_id: '00000001-0000-4000-8001-000000000000', default: true }], default_model_name: 'gpt-5' }),
         ),
       );
     }
@@ -1199,19 +1199,19 @@ describe('WorkspaceSessionPage', () => {
       serveAgents(rows);
       const created: unknown[] = [];
       server.use(
-        http.post(`${BASE}/elitea_core/applications/prompt_lib/42`, async ({ request }) => {
+        http.post(`${BASE}/elitea_core/applications/prompt_lib/00000042-0000-4000-8001-000000000000`, async ({ request }) => {
           created.push(await request.json());
           rows.push({ id: '5', name: 'Local coding agent' });
           return HttpResponse.json({ id: 5, name: 'Local coding agent' }, { status: 201 });
         }),
-        http.get(`${BASE}/elitea_core/application_skills/prompt_lib/42/51`, () =>
+        http.get(`${BASE}/elitea_core/application_skills/prompt_lib/00000042-0000-4000-8001-000000000000/00000051-0000-4000-8001-000000000000`, () =>
           HttpResponse.json({ items: [], total: 0, page: 1, page_size: 0, total_pages: 1 }),
         ),
         http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 3, name: 'Me' })),
-        http.post(`${BASE}/elitea_core/conversations/prompt_lib/42`, () => HttpResponse.json({ id: 77, name: 'fix the build' })),
-        http.post(`${BASE}/elitea_core/participants/prompt_lib/42/77`, () => HttpResponse.json([])),
+        http.post(`${BASE}/elitea_core/conversations/prompt_lib/00000042-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: 77, name: 'fix the build' })),
+        http.post(`${BASE}/elitea_core/participants/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () => HttpResponse.json([])),
       );
-      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
       const user = userEvent.setup();
       mount(ipc, '/workspaces/w1');
 
@@ -1228,7 +1228,7 @@ describe('WorkspaceSessionPage', () => {
       const [version] = body.versions;
       expect(version?.instructions).toContain('Explore before you edit');
       expect(version?.instructions).toContain('never invent file contents');
-      expect(version?.llm_settings).toEqual({ model_name: 'gpt-5', model_project_id: 1 });
+      expect(version?.llm_settings).toEqual({ model_name: 'gpt-5', model_project_id: '00000001-0000-4000-8001-000000000000' });
       expect(version?.meta).toEqual({ step_limit: 100 });
       expect(version?.tools).toBeUndefined();
 
@@ -1239,13 +1239,13 @@ describe('WorkspaceSessionPage', () => {
       await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled());
       await user.click(screen.getByRole('button', { name: 'Send' }));
       await waitFor(() => expect(ipc.calls.started).toHaveLength(1));
-      expect(ipc.calls.started[0]).toEqual(expect.objectContaining({ application_id: 5, version_id: 51 }));
+      expect(ipc.calls.started[0]).toEqual(expect.objectContaining({ application_id: '00000005-0000-4000-8001-000000000000', version_id: '00000051-0000-4000-8001-000000000000' }));
     });
 
     it('explains who can create an agent when the person may not', async () => {
       mayCreate = false;
       serveAgents([]);
-      mount(createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] }), '/workspaces/w1');
+      mount(createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] }), '/workspaces/w1');
       const empty = await screen.findByTestId('workspace-no-agents');
       expect(await within(empty).findByText(/You cannot create agents in this project/)).toBeInTheDocument();
       expect(within(empty).queryByRole('button', { name: 'Create a Local coding agent' })).toBeNull();
@@ -1255,7 +1255,7 @@ describe('WorkspaceSessionPage', () => {
 
     it('explains an empty project and offers to create an agent there or bind another project', async () => {
       serveAgents([]);
-      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
       const user = userEvent.setup();
       mount(ipc, '/workspaces/w1');
 
@@ -1270,7 +1270,7 @@ describe('WorkspaceSessionPage', () => {
 
     it('creates the agent in the bound project, without creating anything itself', async () => {
       serveAgents([]);
-      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
       const user = userEvent.setup();
       mount(ipc, '/workspaces/w1');
 
@@ -1287,21 +1287,21 @@ describe('WorkspaceSessionPage', () => {
         { id: '5', name: 'Coder' },
         { id: '6', name: 'Reviewer' },
       ]);
-      const first = renderHook(() => useAgentSelection('w1', 42), { wrapper: ({ children }) => <AppProviders>{children}</AppProviders> });
+      const first = renderHook(() => useAgentSelection('w1', '00000042-0000-4000-8001-000000000000'), { wrapper: ({ children }) => <AppProviders>{children}</AppProviders> });
       await waitFor(() => expect(first.result.current.versionId).toBe('51'));
       expect(first.result.current.agentId).toBe('5');
       act(() => first.result.current.selectAgent('6'));
       await waitFor(() => expect(first.result.current.versionId).toBe('61'));
       act(() => first.result.current.selectVersion('62'));
-      await waitFor(() => expect(window.localStorage.getItem('el.desktop.workspace.w1.agent')).toContain('"versionId":"62"'));
+      await waitFor(() => expect(window.localStorage.getItem('el.desktop.workspace.w1.agent')).toContain('"versionId":"00000062-0000-4000-8001-000000000000"'));
       first.unmount();
 
-      const again = renderHook(() => useAgentSelection('w1', 42), { wrapper: ({ children }) => <AppProviders>{children}</AppProviders> });
+      const again = renderHook(() => useAgentSelection('w1', '00000042-0000-4000-8001-000000000000'), { wrapper: ({ children }) => <AppProviders>{children}</AppProviders> });
       await waitFor(() => expect(again.result.current.versionId).toBe('62'));
       expect(again.result.current.agentId).toBe('6');
       again.unmount();
       // Another workspace keeps its own default.
-      const other = renderHook(() => useAgentSelection('w2', 42), { wrapper: ({ children }) => <AppProviders>{children}</AppProviders> });
+      const other = renderHook(() => useAgentSelection('w2', '00000042-0000-4000-8001-000000000000'), { wrapper: ({ children }) => <AppProviders>{children}</AppProviders> });
       await waitFor(() => expect(other.result.current.versionId).toBe('51'));
     });
   });
@@ -1322,7 +1322,7 @@ describe('WorkspaceSessionPage', () => {
     }
 
     it('looks up "@" on the host, inserts the picked path and sends it as a mention', async () => {
-      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }], files: FILES });
+      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }], files: FILES });
       const user = await ready(ipc);
       const input = screen.getByTestId('chat-message-input');
 
@@ -1347,7 +1347,7 @@ describe('WorkspaceSessionPage', () => {
     });
 
     it('moves through the "@" menu with the arrows, closes on Esc, and drops a deleted reference', async () => {
-      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }], files: FILES });
+      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }], files: FILES });
       const user = await ready(ipc);
       const input = screen.getByTestId('chat-message-input');
 
@@ -1375,7 +1375,7 @@ describe('WorkspaceSessionPage', () => {
     it('turns bypass mode on after the warning, keeps it for the folder and sends it with the turn', async () => {
       forgetBypass();
       onTestFinished(forgetBypass);
-      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
       const user = await ready(ipc);
       await pickMode(user, 'Bypass mode (no approvals)');
       const dialog = await screen.findByRole('dialog', { name: 'Run without approvals?' });
@@ -1399,7 +1399,7 @@ describe('WorkspaceSessionPage', () => {
     it('keeps plan mode when the bypass warning is cancelled, and leaves it once bypass is on', async () => {
       forgetBypass();
       onTestFinished(forgetBypass);
-      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
       const user = await ready(ipc);
       await pickMode(user, 'Plan mode (no changes)');
       await pickMode(user, 'Bypass mode (no approvals)');
@@ -1416,7 +1416,7 @@ describe('WorkspaceSessionPage', () => {
     it('runs to completion by default: each send carries the default grant, without bypass, and no Unattended mode', async () => {
       forgetBypass();
       onTestFinished(forgetBypass);
-      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
       const user = await ready(ipc);
       await user.click(await screen.findByTestId('mode-picker'));
       expect(screen.queryByRole('menuitemradio', { name: /Unattended/u })).toBeNull();
@@ -1435,7 +1435,7 @@ describe('WorkspaceSessionPage', () => {
     it('keeps the opt-ins and the off choice for the folder, and sends no grant in Plan mode', async () => {
       forgetBypass();
       onTestFinished(forgetBypass);
-      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
       const user = await ready(ipc);
       await user.click(screen.getByTestId('workspace-run-to-completion-open'));
       const popover = await screen.findByRole('dialog', { name: 'Run to completion' });
@@ -1448,7 +1448,7 @@ describe('WorkspaceSessionPage', () => {
       expect(ipc.calls.started[0]?.unattended).toMatchObject({ hook_asks: true, remote_confirmations: false });
       expect(ipc.calls.started[0]?.bypass_approvals).toBeUndefined();
       expect(JSON.parse(window.localStorage.getItem('el.desktop.workspace.w1.runToCompletion') ?? 'null')).toMatchObject({ on: true, grant: { hook_asks: true } });
-      ipc.emit({ turn_id: 'turn-1', seq: 1, kind: 'done', payload: { committed: true, conversation_id: '77', message_ids: [], changed_files: 0 } });
+      ipc.emit({ turn_id: 'turn-1', seq: 1, kind: 'done', payload: { committed: true, conversation_id: '00000077-0000-4000-8001-000000000000', message_ids: [], changed_files: 0 } });
       await pickMode(user, 'Plan mode (no changes)');
       expect(screen.getByTestId('workspace-run-to-completion-toggle')).toBeDisabled();
       await user.type(input, 'plan it{Enter}');
@@ -1461,7 +1461,7 @@ describe('WorkspaceSessionPage', () => {
       forgetBypass();
       onTestFinished(forgetBypass);
       onTestFinished(resetGrantsTurnedOff);
-      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
       const user = await ready(ipc);
       ipc.failNext('startTurn', 'unattended_grants_off', 'Unattended runs are turned off on this platform.');
       await user.type(screen.getByTestId('chat-message-input'), 'go{Enter}');
@@ -1478,7 +1478,7 @@ describe('WorkspaceSessionPage', () => {
       onTestFinished(forgetBypass);
       onTestFinished(resetGrantsTurnedOff);
       window.localStorage.setItem('el.desktop.workspace.w1.runToCompletion', JSON.stringify({ on: true, grant: { ...defaultGrant(), hook_asks: true } }));
-      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
       const user = await ready(ipc);
       ipc.failNext('startTurn', 'unattended_grants_off', 'Unattended runs are turned off on this platform.');
       await user.type(screen.getByTestId('chat-message-input'), 'go{Enter}');
@@ -1488,18 +1488,18 @@ describe('WorkspaceSessionPage', () => {
     }, testTimeout(30_000));
 
     it('asks the host to read ahead for the selected agent when the composer gets focus', async () => {
-      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
       const user = await ready(ipc);
       expect(ipc.calls.prewarmed).toEqual([]);
       await user.click(screen.getByTestId('chat-message-input'));
       await waitFor(() => expect(ipc.calls.prewarmed.length).toBeGreaterThan(0));
       // A new thread has no conversation yet: only the agent version is read ahead.
-      expect(ipc.calls.prewarmed[0]).toEqual({ project_id: 42, application_id: 5, version_id: 9 });
+      expect(ipc.calls.prewarmed[0]).toEqual({ project_id: '00000042-0000-4000-8001-000000000000', application_id: '00000005-0000-4000-8001-000000000000', version_id: '00000009-0000-4000-8001-000000000000' });
       expect(ipc.calls.started).toHaveLength(0);
     });
 
     it('Shift+Enter breaks the line and Enter sends', async () => {
-      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
       const user = await ready(ipc);
       const input = screen.getByTestId('chat-message-input');
       await user.type(input, 'one{Shift>}{Enter}{/Shift}two');
@@ -1518,7 +1518,7 @@ describe('WorkspaceSessionPage', () => {
     // Six commands, a turn and a new thread in one test: the default 5 s is not
     // enough under the coverage shard's instrumentation (30 s below).
     it('runs the "/" commands: plan, help, agent, new, clear, compact and undo', async () => {
-      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
       ipc.setChanges('turn-1', { files: [{ path: 'a.txt', status: 'modified', added: 1, removed: 1, diff: '' }] });
       const user = await ready(ipc);
       const input = screen.getByTestId('chat-message-input');
@@ -1567,7 +1567,7 @@ describe('WorkspaceSessionPage', () => {
           context: { used_tokens: 124_000, window_tokens: 200_000, phase: 'compacted', compacted: true, compacted_at: '2026-10-21T10:15:00.000Z', window_fallback: false },
         },
       });
-      ipc.emit({ turn_id: 'turn-1', seq: 4, kind: 'done', payload: { committed: true, conversation_id: '77', message_ids: [], changed_files: 1 } });
+      ipc.emit({ turn_id: 'turn-1', seq: 4, kind: 'done', payload: { committed: true, conversation_id: '00000077-0000-4000-8001-000000000000', message_ids: [], changed_files: 1 } });
       expect(await screen.findByText('a.txt')).toBeInTheDocument();
       await user.type(input, '/undo{Enter}');
       const dialog = await screen.findByRole('dialog', { name: 'Undo this turn?' });
@@ -1581,11 +1581,11 @@ describe('WorkspaceSessionPage', () => {
       // /new: the next send starts a new conversation again.
       let created = 0;
       server.use(
-        http.post(`${BASE}/elitea_core/conversations/prompt_lib/42`, () => {
+        http.post(`${BASE}/elitea_core/conversations/prompt_lib/00000042-0000-4000-8001-000000000000`, () => {
           created += 1;
           return HttpResponse.json({ id: 78, name: 'again' });
         }),
-        http.post(`${BASE}/elitea_core/participants/prompt_lib/42/78`, () => HttpResponse.json([])),
+        http.post(`${BASE}/elitea_core/participants/prompt_lib/00000042-0000-4000-8001-000000000000/00000078-0000-4000-8001-000000000000`, () => HttpResponse.json([])),
       );
       await user.type(input, '/new{Enter}');
       // A new thread is a fresh session (its own composer), with the agent last used here.
@@ -1599,12 +1599,12 @@ describe('WorkspaceSessionPage', () => {
     }, testTimeout(30_000));
 
     it('chooses each agent\'s model in Thread settings, or with /model, and sends it with the turn (#3145)', async () => {
-      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
       const user = await ready(ipc);
       // The thread once it exists: Coder is its agent.
       server.use(
-        http.get(`${BASE}/elitea_core/conversation/prompt_lib/42/77`, () =>
-          HttpResponse.json({ id: 77, name: 'fix the build', participants: [{ id: 11, entity_name: 'application', entity_meta: { id: 5, name: 'Coder' }, entity_settings: { version_id: 9 } }] }),
+        http.get(`${BASE}/elitea_core/conversation/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () =>
+          HttpResponse.json({ id: 77, name: 'fix the build', participants: [{ id: 11, entity_name: 'application', entity_meta: { id: 5, name: 'Coder' }, entity_settings: { version_id: '00000009-0000-4000-8001-000000000000' } }] }),
         ),
       );
       const input = screen.getByTestId('chat-message-input');
@@ -1628,10 +1628,10 @@ describe('WorkspaceSessionPage', () => {
       await user.type(input, 'go{Enter}');
       await waitFor(() => expect(ipc.calls.started).toHaveLength(1));
       // The agent's choice, by agent; no thread-wide model.
-      expect(ipc.calls.started[0]?.agent_models).toEqual([{ application_id: 5, name: 'gpt-5', reasoning_effort: 'high' }]);
+      expect(ipc.calls.started[0]?.agent_models).toEqual([{ application_id: '00000005-0000-4000-8001-000000000000', name: 'gpt-5', reasoning_effort: 'high' }]);
       expect(ipc.calls.started[0]?.model).toBeUndefined();
       ipc.emit({ turn_id: 'turn-1', seq: 1, kind: 'status', payload: { phase: 'running', model: { name: 'gpt-5', reasoning_effort: 'high', chosen: true, pinned: false } } });
-      ipc.emit({ turn_id: 'turn-1', seq: 2, kind: 'done', payload: { committed: false, conversation_id: '77', message_ids: [], changed_files: 0 } });
+      ipc.emit({ turn_id: 'turn-1', seq: 2, kind: 'done', payload: { committed: false, conversation_id: '00000077-0000-4000-8001-000000000000', message_ids: [], changed_files: 0 } });
       await waitFor(() => expect(screen.getByTestId('workspace-send-button')).toBeInTheDocument());
 
       // `/model <name>` as the whole message sets it for the thread's agent; nothing goes to the agent.
@@ -1650,7 +1650,7 @@ describe('WorkspaceSessionPage', () => {
 
     it('offers no model choice when the agent pins its model, and /model says why', async () => {
       pinModel = true;
-      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
       const user = await ready(ipc);
       const input = screen.getByTestId('chat-message-input');
       await waitFor(() => expect(screen.queryByTestId('model-chip')).toBeNull());
@@ -1664,7 +1664,7 @@ describe('WorkspaceSessionPage', () => {
     });
 
     it('lists the agent\'s skills after the commands, filtered, and sends the one the message starts with', async () => {
-      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
       const user = await ready(ipc, [
         { id: '7', name: 'style', description: 'The house style' },
         { id: '8', name: 'code-review', description: 'Review a change' },
@@ -1701,7 +1701,7 @@ describe('WorkspaceSessionPage', () => {
 
     it('lists the custom commands by source after the host commands and sends the picked one as a command', async () => {
       const ipc = createFakeWorkspaceIpc({
-        workspaces: [{ ...FOLDER, project_id: 42 }],
+        workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }],
         commands: [
           { name: 'standup', description: 'My standup', argument_hint: null, source: 'user', path: 'standup.md', ignored: [] },
           { name: 'review', description: 'Review the diff', argument_hint: '[files]', source: 'workspace', path: '.claude/commands/review.md', ignored: ['allowed-tools'] },
@@ -1735,7 +1735,7 @@ describe('WorkspaceSessionPage', () => {
 
     it('lists the custom commands and skills in /help', async () => {
       const ipc = createFakeWorkspaceIpc({
-        workspaces: [{ ...FOLDER, project_id: 42 }],
+        workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }],
         commands: [{ name: 'standup', description: 'My standup', argument_hint: null, source: 'user', path: 'standup.md', ignored: [] }],
       });
       const user = await ready(ipc, [{ id: '7', name: 'style', description: 'The house style' }]);
@@ -1752,17 +1752,17 @@ describe('WorkspaceSessionPage', () => {
     });
 
     it('offers the project\'s other skills in their own section and sends a picked one by id', async () => {
-      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
       const user = await ready(ipc, [{ id: '7', name: 'style', description: 'The house style' }]);
       const listed: URL[] = [];
       server.use(
-        http.get(`${BASE}/elitea_core/skills/prompt_lib/42`, ({ request }) => {
+        http.get(`${BASE}/elitea_core/skills/prompt_lib/00000042-0000-4000-8001-000000000000`, ({ request }) => {
           listed.push(new URL(request.url));
           return HttpResponse.json({
             items: [
-              { id: '21', project_id: '42', name: 'deploy', description: 'Ship it', type: 'skill', is_default: false, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' },
+              { id: '21', project_id: '00000042-0000-4000-8001-000000000000', name: 'deploy', description: 'Ship it', type: 'skill', is_default: false, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' },
               // The version carries it already: offered once, as the version's.
-              { id: '22', project_id: '42', name: 'Style', type: 'skill', is_default: false, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' },
+              { id: '22', project_id: '00000042-0000-4000-8001-000000000000', name: 'Style', type: 'skill', is_default: false, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' },
             ],
             total: 2,
             page: 1,
@@ -1792,12 +1792,12 @@ describe('WorkspaceSessionPage', () => {
     });
 
     it('reads every page of the project\'s skills and labels them in /help', async () => {
-      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
       const user = await ready(ipc, [{ id: '7', name: 'style', description: 'The house style' }]);
       const pages: string[] = [];
-      const row = (id: number, name: string) => ({ id: String(id), project_id: '42', name, type: 'skill', is_default: false, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' });
+      const row = (id: number, name: string) => ({ id: String(id), project_id: '00000042-0000-4000-8001-000000000000', name, type: 'skill', is_default: false, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' });
       server.use(
-        http.get(`${BASE}/elitea_core/skills/prompt_lib/42`, ({ request }) => {
+        http.get(`${BASE}/elitea_core/skills/prompt_lib/00000042-0000-4000-8001-000000000000`, ({ request }) => {
           const page = new URL(request.url).searchParams.get('page') ?? '1';
           pages.push(page);
           // A full first page, then a short second one holding the skill asked for.
@@ -1821,7 +1821,7 @@ describe('WorkspaceSessionPage', () => {
     });
 
     it('sends no skill when the message does not start with one', async () => {
-      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
       const user = await ready(ipc, [{ id: '7', name: 'style' }]);
       await user.type(screen.getByTestId('chat-message-input'), 'use /style here{Enter}');
       await waitFor(() => expect(ipc.calls.started).toHaveLength(1));
@@ -1829,14 +1829,14 @@ describe('WorkspaceSessionPage', () => {
     });
 
     it('does not open the command menu for a "/" inside the text', async () => {
-      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
       const user = await ready(ipc);
       await user.type(screen.getByTestId('chat-message-input'), 'fix src/');
       expect(screen.queryByTestId('workspace-command-menu')).toBeNull();
     });
 
     it('puts no AGENTS.md notice under the message: the Participants tab states it once (issue 3130)', async () => {
-      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
       const user = await ready(ipc);
       await user.type(screen.getByTestId('chat-message-input'), 'go{Enter}');
       await waitFor(() => expect(ipc.calls.started).toHaveLength(1));

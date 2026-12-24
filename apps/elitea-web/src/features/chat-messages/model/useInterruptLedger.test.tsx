@@ -41,7 +41,7 @@ function harness(initial: readonly ChatMessage[]) {
   const attachWake = vi.fn(() => true);
   const setChatHistory = (update: (previous: readonly ChatMessage[]) => readonly ChatMessage[]): void => { history = update(history); };
   const view = renderHook((messages: readonly ChatMessage[]) => useInterruptLedger({
-    projectId: 7, conversationUuid: CONVERSATION, messages, setChatHistory, attachWake,
+    projectId: '00000007-0000-4000-8001-000000000000', conversationUuid: CONVERSATION, messages, setChatHistory, attachWake,
   }), { initialProps: history });
   return { attachWake, read: () => history, rerender: () => view.rerender(history), view };
 }
@@ -74,18 +74,18 @@ afterEach(() => {
 describe('useInterruptLedger', () => {
   it('listens on the project plane only while the view holds ledger work', async () => {
     installList();
-    renderHook(() => useInterruptLedger({ projectId: 7, conversationUuid: CONVERSATION, messages: [], setChatHistory: () => undefined, attachWake: () => true }));
+    renderHook(() => useInterruptLedger({ projectId: '00000007-0000-4000-8001-000000000000', conversationUuid: CONVERSATION, messages: [], setChatHistory: () => undefined, attachWake: () => true }));
     expect(registry.getOpen()).toHaveLength(0);
     harness(withCard());
     await waitFor(() => expect(registry.getOpen()).toHaveLength(1));
-    expect(registry.getSources()[0]?.url).toBe('/api/v2/events/prompt_lib/7');
+    expect(registry.getSources()[0]?.url).toBe('/api/v2/events/prompt_lib/00000007-0000-4000-8001-000000000000');
   });
 
   it('rides the tab\'s one project stream: two ledgers and the conversation list share a connection', async () => {
     installList();
     harness(withCard());
     harness(withCard());
-    const list = renderHook(() => useSharedEventSource('/api/v2/events/prompt_lib/7', 'conversation_activity', { conversation_activity: () => undefined }));
+    const list = renderHook(() => useSharedEventSource('/api/v2/events/prompt_lib/00000007-0000-4000-8001-000000000000', 'conversation_activity', { conversation_activity: () => undefined }));
     await waitFor(() => expect(registry.getOpen()).toHaveLength(1));
     list.unmount();
     expect(registry.getOpen()).toHaveLength(1);

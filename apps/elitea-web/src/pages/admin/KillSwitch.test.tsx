@@ -11,7 +11,7 @@ import type { ExecutionSuspensionRow } from '@/features/kill-switch';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { server } from '@/test/setup';
 
-import { MAX_SUSPENSION_ID, PLATFORM_STOP_CONFIRMATION, suspensionBody } from './AdminSuspendDialog';
+import { PLATFORM_STOP_CONFIRMATION, suspensionBody } from './AdminSuspendDialog';
 import { AdminKillSwitch } from './KillSwitch';
 import { confirmDangerousAction } from './__tests__/dangerousDialog';
 import { renderAdminRoute } from './__tests__/testRouter';
@@ -20,8 +20,8 @@ import { findViewOnlyNotice, serveConsoleLevel } from './__tests__/viewOnly';
 const ROW: ExecutionSuspensionRow = {
   id: 12,
   scope: 'agent',
-  project_id: 7,
-  application_id: 31,
+  project_id: '00000007-0000-4000-8001-000000000000',
+  application_id: '00000031-0000-4000-8001-000000000000',
   toolkit_type: null,
   reason: 'The agent sends repeated messages',
   actor_id: 4,
@@ -150,22 +150,22 @@ describe('suspensionBody', () => {
   });
 
   it('needs the key of each scope and a reason', () => {
-    expect(suspensionBody({ ...base, scope: 'agent', projectId: '7' })).toBeUndefined();
-    expect(suspensionBody({ ...base, scope: 'agent', projectId: '7', applicationId: '31' })).toMatchObject({
-      project_id: 7,
-      application_id: 31,
+    expect(suspensionBody({ ...base, scope: 'agent', projectId: '00000007-0000-4000-8001-000000000000' })).toBeUndefined();
+    expect(suspensionBody({ ...base, scope: 'agent', projectId: '00000007-0000-4000-8001-000000000000', applicationId: '00000031-0000-4000-8001-000000000000' })).toMatchObject({
+      project_id: '00000007-0000-4000-8001-000000000000',
+      application_id: '00000031-0000-4000-8001-000000000000',
     });
     expect(suspensionBody({ ...base, scope: 'project', projectId: '-1' })).toBeUndefined();
-    // Ids past a PostgreSQL integer are refused here and by the API (400).
-    expect(suspensionBody({ ...base, scope: 'project', projectId: String(MAX_SUSPENSION_ID + 1) })).toBeUndefined();
-    expect(suspensionBody({ ...base, scope: 'project', projectId: String(MAX_SUSPENSION_ID) })).toMatchObject({
-      project_id: MAX_SUSPENSION_ID,
+    // An old number is not an id: nothing is sent.
+    expect(suspensionBody({ ...base, scope: 'project', projectId: '00000007-0000-4000-8001-000000000000' })).toBeUndefined();
+    expect(suspensionBody({ ...base, scope: 'project', projectId: '00000007-0000-4000-8001-000000000000' })).toMatchObject({
+      project_id: '00000007-0000-4000-8001-000000000000',
     });
     expect(suspensionBody({ ...base, scope: 'project', projectId: 'abc' })).toBeUndefined();
     expect(suspensionBody({ ...base, scope: 'toolkit_type', toolkitType: ' GitHub ' })).toMatchObject({
       toolkit_type: 'github',
     });
-    expect(suspensionBody({ ...base, scope: 'project', projectId: '7', reason: '  ' })).toBeUndefined();
+    expect(suspensionBody({ ...base, scope: 'project', projectId: '00000007-0000-4000-8001-000000000000', reason: '  ' })).toBeUndefined();
   });
 
   it('says what each scope does to the runs in flight', async () => {

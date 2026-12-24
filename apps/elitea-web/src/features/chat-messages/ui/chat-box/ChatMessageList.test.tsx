@@ -73,7 +73,7 @@ describe('ChatMessageList attachment download threading', () => {
     globals['elitea_ui_config'] = {
       vite_server_url: '/api/v2',
       vite_base_uri: '/',
-      vite_public_project_id: '1',
+      vite_public_project_id: '00000001-0000-4000-8001-000000000000',
     };
     resetConfigForTests();
     configureGeneratedClient({ baseUrl: BASE });
@@ -141,7 +141,7 @@ function buildPersistedTranscript(authorUserId: number | undefined): readonly Ch
     {
       id: 1,
       entity_name: 'user',
-      ...(authorUserId === undefined ? {} : { entity_meta: { id: authorUserId, project_id: 90106 } }),
+      ...(authorUserId === undefined ? {} : { entity_meta: { id: authorUserId, project_id: '00090106-0000-4000-8001-000000000000' } }),
       meta: { user_name: 'Reader' },
     },
     { id: 229, entity_name: 'application', entity_meta: { id: '274', name: 'agent' }, meta: { name: 'agent' } },
@@ -171,7 +171,7 @@ function renderList(chatHistory: readonly ChatMessage[], userId: string, assista
       <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
         <ChatMessageList
           chatHistory={chatHistory}
-          projectId="90106"
+          projectId={'00090106-0000-4000-8001-000000000000'}
           userId={userId}
           assistant={assistant}
           messageActions={{ onSubmitEditedMessage: () => undefined, onDeleteAnswer: () => undefined }}
@@ -351,7 +351,7 @@ describe('ChatMessageList: canvas-from-selection on the LAST message', () => {
         <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
           <ChatMessageList
             chatHistory={chatHistory}
-            projectId="90106"
+            projectId={'00090106-0000-4000-8001-000000000000'}
             userId="6"
             // The stuck/stale page-level flag this bug is about.
             isStreaming
@@ -383,7 +383,7 @@ describe('ChatMessageList: canvas-from-selection on the LAST message', () => {
         <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
           <ChatMessageList
             chatHistory={chatHistory}
-            projectId="90106"
+            projectId={'00090106-0000-4000-8001-000000000000'}
             userId="6"
             isStreaming
             canvas={{ onCreateFromSelection: vi.fn() }}
@@ -422,7 +422,7 @@ describe('ChatMessageList speaking mode', () => {
         <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
           <ChatMessageList
             chatHistory={chatHistory}
-            projectId="90106"
+            projectId={'00090106-0000-4000-8001-000000000000'}
             userId="6"
             tts={{ autoSpeak, onAutoSpeak }}
           />

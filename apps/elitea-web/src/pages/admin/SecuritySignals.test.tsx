@@ -62,7 +62,7 @@ function serveDetail(detail: SecuritySignalDetail): void {
 /** The project view's use: the selection in its own state. */
 function ProjectHarness() {
   const [selected, setSelected] = useState<string | null>(null);
-  return <SecuritySignalList projectId={7} selectedId={selected} onSelect={setSelected} />;
+  return <SecuritySignalList projectId={'00000007-0000-4000-8001-000000000000'} selectedId={selected} onSelect={setSelected} />;
 }
 
 function row(id: string): HTMLElement {
@@ -111,8 +111,8 @@ describe('the Signals tab', () => {
     fireEvent.change(screen.getByTestId('security-signals-type'), { target: { value: 'content.jailbreak' } });
     fireEvent.change(screen.getByTestId('security-signals-severity'), { target: { value: 'high' } });
     fireEvent.change(screen.getByTestId('security-signals-minConfidence'), { target: { value: 'medium' } });
-    fireEvent.change(screen.getByTestId('security-signals-project'), { target: { value: '7' } });
-    fireEvent.change(screen.getByTestId('security-signals-agent'), { target: { value: '31' } });
+    fireEvent.change(screen.getByTestId('security-signals-project'), { target: { value: '00000007-0000-4000-8001-000000000000' } });
+    fireEvent.change(screen.getByTestId('security-signals-agent'), { target: { value: '0000001f-0000-4000-8001-000000000000' } });
     fireEvent.change(screen.getByTestId('security-signals-actorRole'), { target: { value: 'affected' } });
     fireEvent.change(screen.getByTestId('security-signals-triage'), { target: { value: 'open' } });
 
@@ -124,8 +124,8 @@ describe('the Signals tab', () => {
     expect(query.get('type')).toBe('content.jailbreak');
     expect(query.getAll('severity')).toEqual(['high']);
     expect(query.get('min_confidence')).toBe('medium');
-    expect(query.get('project_id')).toBe('7');
-    expect(query.get('agent_id')).toBe('31');
+    expect(query.get('project_id')).toBe('00000007-0000-4000-8001-000000000000');
+    expect(query.get('agent_id')).toBe('0000001f-0000-4000-8001-000000000000');
     expect(query.get('actor_role')).toBe('affected');
     expect(screen.getByTestId('security-signals-empty')).toHaveTextContent('No signal matches these filters.');
 
@@ -133,15 +133,16 @@ describe('the Signals tab', () => {
     await waitFor(() => expect(queries.at(-1)?.toString()).toBe('limit=50'));
   }, testTimeout(30_000));
 
-  it('sends the platform partition as project 0, and reads nothing while an id is malformed', async () => {
+  it('sends the platform partition as include_platform, and reads nothing while an id is malformed', async () => {
     const queries = serveList(() => ({ signals: [], next_cursor: null }));
     await openSignals();
     await screen.findByTestId('security-signals-empty');
-    fireEvent.change(screen.getByTestId('security-signals-project'), { target: { value: '0' } });
-    await waitFor(() => expect(queries.at(-1)?.get('project_id')).toBe('0'));
+    fireEvent.change(screen.getByTestId('security-signals-platform'), { target: { value: 'include' } });
+    await waitFor(() => expect(queries.at(-1)?.get('include_platform')).toBe('true'));
+    expect(queries.at(-1)?.has('project_id')).toBe(false);
     const before = queries.length;
     // Never an unfiltered list under a filter that looks applied.
-    for (const value of ['12a', '-3', '1.5']) {
+    for (const value of ['12a', '-3', '1.5', '00000007-0000-4000-8001-000000000000']) {
       fireEvent.change(screen.getByTestId('security-signals-project'), { target: { value } });
       expect(await screen.findByTestId('security-signals-invalid-id')).toBeInTheDocument();
       expect(screen.queryByTestId('security-signals-table')).toBeNull();
@@ -307,7 +308,7 @@ describe('the signal drawer', () => {
     const href = new URL(within(drawer).getByTestId('security-signal-audit-link').getAttribute('href')!, 'https://x');
     expect(href.pathname).toBe('/admin/app/audit');
     expect(href.searchParams.get('trace_id')).toBeNull();
-    expect(href.searchParams.get('project_id')).toBe('7');
+    expect(href.searchParams.get('project_id')).toBe(DERIVED.project_id);
     expect(href.searchParams.get('date_from')).toBe('2026-12-07T08:45:00.000Z');
     expect(href.searchParams.get('date_to')).toBe('2026-12-07T10:45:00.000Z');
     // The drawer is in the address, so a reload reopens it.
@@ -420,7 +421,7 @@ describe('the project mode', () => {
     await screen.findByTestId('security-signal-contributing');
     expect(screen.queryByTestId('security-signals-project')).toBeNull();
     expect(paths.filter((path) => path.includes('/admin/'))).toEqual([]);
-    expect(paths.some((path) => path.endsWith(`/elitea_core/security_signals/prompt_lib/7/${AFFECTED.signal_id}`))).toBe(true);
+    expect(paths.some((path) => path.endsWith(`/elitea_core/security_signals/prompt_lib/00000007-0000-4000-8001-000000000000/${AFFECTED.signal_id}`))).toBe(true);
     server.events.removeAllListeners();
   }, testTimeout(30_000));
 });

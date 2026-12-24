@@ -18,7 +18,7 @@ import { server } from '@/test/setup';
 import { useChatBoxParticipant, type UseChatBoxParticipantParams } from './useChatBoxParticipant';
 
 const STARTERS = ['Say hello', 'Tell me a fact', 'Give me a tip', 'Summarise yourself'];
-const AGENT = { id: 41, entity_name: 'application', entity_meta: { id: 285, project_id: '2' }, entity_settings: { version_id: '164' } };
+const AGENT = { id: 41, entity_name: 'application', entity_meta: { id: 285, project_id: '00000002-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000164-0000-4000-8001-000000000000' } };
 
 function Probe(props: UseChatBoxParticipantParams): ReactElement {
   const { welcomeMessage, participantStarters } = useChatBoxParticipant(props);
@@ -42,7 +42,7 @@ function renderProbe(props: UseChatBoxParticipantParams): void {
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
-    http.get('*/elitea_core/application/prompt_lib/2/285', () =>
+    http.get('*/elitea_core/application/prompt_lib/00000002-0000-4000-8001-000000000000/00000285-0000-4000-8001-000000000000', () =>
       HttpResponse.json({
         id: 285,
         name: 'Greeter',

@@ -32,7 +32,7 @@ describe('useConversationLead', () => {
   it('writes the lead into the meta it was given, keeping its other keys, and clears it with 0', async () => {
     const bodies: unknown[] = [];
     server.use(
-      http.put(`${BASE}/elitea_core/conversation/prompt_lib/77/5`, async ({ request }) => {
+      http.put(`${BASE}/elitea_core/conversation/prompt_lib/00000077-0000-4000-8001-000000000000/00000005-0000-4000-8001-000000000000`, async ({ request }) => {
         const body = await request.json();
         bodies.push(body);
         return HttpResponse.json({ id: 5, name: 'Conversation', meta: (body as { meta?: unknown }).meta });
@@ -40,7 +40,7 @@ describe('useConversationLead', () => {
     );
     const meta = { steps_limit: 25, internal_tools: ['planner'] };
     const { result, rerender } = renderHook(
-      ({ current }: { current: Record<string, unknown> }) => useConversationLead({ projectId: '77', conversationId: 5, meta: current }),
+      ({ current }: { current: Record<string, unknown> }) => useConversationLead({ projectId: '00000077-0000-4000-8001-000000000000', conversationId: '00000005-0000-4000-8001-000000000000', meta: current }),
       { wrapper, initialProps: { current: meta } },
     );
     expect(result.current.leadParticipantId).toBe(0);

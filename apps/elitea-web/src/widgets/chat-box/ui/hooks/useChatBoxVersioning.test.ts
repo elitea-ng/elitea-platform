@@ -18,7 +18,7 @@ describe('buildVersionSettings', () => {
     const participant: Participant = {
       id: '901',
       entityName: 'application',
-      entitySettings: { versionId: '201', agentType: 'agent', llmSettings: { temperature: 0.2 } },
+      entitySettings: { versionId: '00000201-0000-4000-8001-000000000000', agentType: 'agent', llmSettings: { temperature: 0.2 } },
     };
 
     const settings = buildVersionSettings(
@@ -28,7 +28,7 @@ describe('buildVersionSettings', () => {
     );
 
     expect(settings).toEqual({
-      version_id: '202',
+      version_id: '00000202-0000-4000-8001-000000000000',
       variables: [{ name: 'x', value: '1' }],
       llm_settings: { temperature: 0.5 },
       agent_type: 'pipeline',
@@ -39,7 +39,7 @@ describe('buildVersionSettings', () => {
     const withSettingsType: Participant = {
       id: '902',
       entityName: 'application',
-      entitySettings: { versionId: '201', agentType: 'pipeline' },
+      entitySettings: { versionId: '00000201-0000-4000-8001-000000000000', agentType: 'pipeline' },
     };
     expect(buildVersionSettings({}, version, withSettingsType)['agent_type']).toBe('pipeline');
 

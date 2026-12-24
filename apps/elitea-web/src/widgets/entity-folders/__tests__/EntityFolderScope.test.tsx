@@ -14,11 +14,11 @@ const UPDATE = 'models.applications.skills.update';
 const CREATE = 'models.applications.skills.create';
 const FOLDERS_URL = `${BASE}/elitea_core/entity_folders/prompt_lib/${PROJECT}/skill`;
 const FOLDERS = [
-  { id: '3', name: 'Reviews', position: 2_000_000, item_ids: [11] },
+  { id: '3', name: 'Reviews', position: 2_000_000, item_ids: ['00000011-0000-4000-8001-000000000000'] },
   { id: '1', name: 'Archive', position: 1_000_000, item_ids: [] },
 ];
-const ITEM: EntityListItem = { id: '11', name: 'Reviewer', onClick: vi.fn() };
-const OTHER: EntityListItem = { id: '12', name: 'Summariser' };
+const ITEM: EntityListItem = { id: '00000011-0000-4000-8001-000000000000', name: 'Reviewer', onClick: vi.fn() };
+const OTHER: EntityListItem = { id: '00000012-0000-4000-8001-000000000000', name: 'Summariser' };
 const MOVE_URL = `${BASE}/elitea_core/entity_folders/prompt_lib/${PROJECT}/skill/items/:entityId`;
 
 function scoped(permissions: readonly string[], child: React.ReactElement): React.ReactElement {
@@ -50,7 +50,7 @@ describe('EntityFolderScope on cards', () => {
     expect(options.map((option) => option.textContent)).toEqual(['Reviews', 'Archive']);
     expect(options[0]).toHaveClass('Mui-selected');
     await user.click(options[1] as HTMLElement);
-    await waitFor(() => expect(seen).toEqual({ id: '11', body: { folder_id: '1' } }));
+    await waitFor(() => expect(seen).toEqual({ id: '00000011-0000-4000-8001-000000000000', body: { folder_id: '1' } }));
     // The menu click must not open the card behind it.
     expect(ITEM.onClick).not.toHaveBeenCalled();
     // The move says it worked (issue 3958).

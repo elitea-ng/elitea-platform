@@ -38,7 +38,7 @@ function row(outcome: BulkInviteOutcome, index: number): BulkInviteResultRow {
   return {
     user_id: index + 1,
     user_email: `person${index}@example.com`,
-    project_id: index + 100,
+    project_id: `${String(index + 100).padStart(8, '0')}-0000-4000-8001-000000000000`,
     project_name: `project-${index}`,
     status: outcome === 'added' || outcome === 'already_member' ? 'ok' : 'error',
     outcome,
@@ -71,7 +71,7 @@ describe('BulkInviteResults', () => {
       {
         user_id: 4242,
         user_email: '',
-        project_id: 9191,
+        project_id: '00009191-0000-4000-8001-000000000000',
         project_name: '',
         status: 'error',
         outcome: 'unknown_user',

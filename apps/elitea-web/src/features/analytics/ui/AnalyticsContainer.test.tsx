@@ -14,7 +14,7 @@ import { server } from '../../../test/setup';
 import { AnalyticsContainer } from './AnalyticsContainer';
 
 const BASE = '/api/v2';
-const USAGE_URL = `${BASE}/elitea_core/analytics/prompt_lib/7`;
+const USAGE_URL = `${BASE}/elitea_core/analytics/prompt_lib/00000007-0000-4000-8001-000000000000`;
 
 function renderScreen(ui: ReactElement): RenderResult {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -47,7 +47,7 @@ function usageResponse(overrides: Partial<Record<string, unknown>> = {}): Record
   };
 }
 
-const COSTS_URL = `${BASE}/elitea_core/analytics_costs/prompt_lib/7`;
+const COSTS_URL = `${BASE}/elitea_core/analytics_costs/prompt_lib/00000007-0000-4000-8001-000000000000`;
 
 /**
  * The COST tile's text, formatted the way the component formats it.
@@ -113,7 +113,7 @@ describe('AnalyticsContainer', () => {
         http.get(USAGE_URL, () => HttpResponse.json(usageResponse())),
         http.get(COSTS_URL, () => HttpResponse.json(costsResponse(12.5, true))),
       );
-      const { findByText } = renderScreen(<AnalyticsContainer projectId="7" />);
+      const { findByText } = renderScreen(<AnalyticsContainer projectId={'00000007-0000-4000-8001-000000000000'} />);
       expect(await findByText('COST')).toBeInTheDocument();
       expect(await findByText(expectedUsd(12.5))).toBeInTheDocument();
     });
@@ -137,7 +137,7 @@ describe('AnalyticsContainer', () => {
         http.get(USAGE_URL, () => HttpResponse.json(usageResponse())),
         http.get(COSTS_URL, () => HttpResponse.json(costsResponse(12.5, true, [october]))),
       );
-      const { findByText, queryByText } = renderScreen(<AnalyticsContainer projectId="7" />);
+      const { findByText, queryByText } = renderScreen(<AnalyticsContainer projectId={'00000007-0000-4000-8001-000000000000'} />);
       const period = new Intl.DateTimeFormat(undefined, {
         timeZone: 'UTC',
         day: 'numeric',
@@ -157,7 +157,7 @@ describe('AnalyticsContainer', () => {
         http.get(USAGE_URL, () => HttpResponse.json(usageResponse())),
         http.get(COSTS_URL, () => HttpResponse.json(costsResponse(12.5, true))),
       );
-      const { findByText } = renderScreen(<AnalyticsContainer projectId="7" />);
+      const { findByText } = renderScreen(<AnalyticsContainer projectId={'00000007-0000-4000-8001-000000000000'} />);
       expect(await findByText('billing period to date, USD')).toBeInTheDocument();
     });
 
@@ -167,7 +167,7 @@ describe('AnalyticsContainer', () => {
         http.get(USAGE_URL, () => HttpResponse.json(usageResponse())),
         http.get(COSTS_URL, () => HttpResponse.json(costsResponse(0.004, true))),
       );
-      const { findByText } = renderScreen(<AnalyticsContainer projectId="7" />);
+      const { findByText } = renderScreen(<AnalyticsContainer projectId={'00000007-0000-4000-8001-000000000000'} />);
       expect(await findByText('COST')).toBeInTheDocument();
       expect(await findByText(/^\D*0\.004$/)).toBeInTheDocument();
     });
@@ -184,7 +184,7 @@ describe('AnalyticsContainer', () => {
         http.get(USAGE_URL, () => HttpResponse.json(usageResponse())),
         http.get(COSTS_URL, () => HttpResponse.json(costsResponse(0, false))),
       );
-      const { findByText, queryByText } = renderScreen(<AnalyticsContainer projectId="7" />);
+      const { findByText, queryByText } = renderScreen(<AnalyticsContainer projectId={'00000007-0000-4000-8001-000000000000'} />);
       // Wait for the row to paint before asserting an absence.
       await findByText('LLM CALLS');
       expect(queryByText('COST')).not.toBeInTheDocument();
@@ -204,7 +204,7 @@ describe('AnalyticsContainer', () => {
         http.get(USAGE_URL, () => HttpResponse.json(usageResponse())),
         http.get(COSTS_URL, () => HttpResponse.json({ error: 'boom' }, { status: 500 })),
       );
-      const { findByText, queryByText } = renderScreen(<AnalyticsContainer projectId="7" />);
+      const { findByText, queryByText } = renderScreen(<AnalyticsContainer projectId={'00000007-0000-4000-8001-000000000000'} />);
       expect(await findByText('4.3K')).toBeInTheDocument();
       expect(queryByText('Failed to load analytics data.')).not.toBeInTheDocument();
       expect(queryByText('COST')).not.toBeInTheDocument();
@@ -213,7 +213,7 @@ describe('AnalyticsContainer', () => {
 
   it('renders the header title', () => {
     server.use(http.get(USAGE_URL, () => HttpResponse.json(usageResponse())));
-    const { getByText } = renderScreen(<AnalyticsContainer projectId="7" />);
+    const { getByText } = renderScreen(<AnalyticsContainer projectId={'00000007-0000-4000-8001-000000000000'} />);
     expect(getByText('Analytics')).toBeInTheDocument();
   });
 
@@ -221,7 +221,7 @@ describe('AnalyticsContainer', () => {
     server.use(http.get(USAGE_URL, () => HttpResponse.json(usageResponse())));
     const { getByText } = renderScreen(
       <AnalyticsContainer
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         projectName="Demo Project"
       />,
     );
@@ -230,29 +230,29 @@ describe('AnalyticsContainer', () => {
 
   it('omits the project label when projectName is not provided', () => {
     server.use(http.get(USAGE_URL, () => HttpResponse.json(usageResponse())));
-    const { queryByText } = renderScreen(<AnalyticsContainer projectId="7" />);
+    const { queryByText } = renderScreen(<AnalyticsContainer projectId={'00000007-0000-4000-8001-000000000000'} />);
     expect(queryByText(/^Project:/)).not.toBeInTheDocument();
   });
 
   it('fetches and renders Overview KPIs by default', async () => {
     server.use(http.get(USAGE_URL, () => HttpResponse.json(usageResponse())));
-    const { findByText } = renderScreen(<AnalyticsContainer projectId="7" />);
+    const { findByText } = renderScreen(<AnalyticsContainer projectId={'00000007-0000-4000-8001-000000000000'} />);
     expect(await findByText('4.3K')).toBeInTheDocument();
   });
 
   it('shows the load-error message when the usage query fails', async () => {
     server.use(http.get(USAGE_URL, () => HttpResponse.json({ error: 'boom' }, { status: 500 })));
-    const { findByText } = renderScreen(<AnalyticsContainer projectId="7" />);
+    const { findByText } = renderScreen(<AnalyticsContainer projectId={'00000007-0000-4000-8001-000000000000'} />);
     expect(await findByText('Failed to load analytics data.')).toBeInTheDocument();
   });
 
   it('switches to the Agents tab and renders its content', async () => {
     server.use(
       http.get(USAGE_URL, () => HttpResponse.json(usageResponse())),
-      http.get(`${BASE}/elitea_core/analytics_agents/prompt_lib/7`, () => HttpResponse.json({ items: [] })),
+      http.get(`${BASE}/elitea_core/analytics_agents/prompt_lib/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ items: [] })),
     );
     const user = userEvent.setup();
-    const { getByRole, findByText } = renderScreen(<AnalyticsContainer projectId="7" />);
+    const { getByRole, findByText } = renderScreen(<AnalyticsContainer projectId={'00000007-0000-4000-8001-000000000000'} />);
     await user.click(getByRole('tab', { name: 'Agents' }));
     expect(await findByText('Agent Activity')).toBeInTheDocument();
   });
@@ -260,7 +260,7 @@ describe('AnalyticsContainer', () => {
   it('switches to the Guide tab (no data fetch needed)', async () => {
     server.use(http.get(USAGE_URL, () => HttpResponse.json(usageResponse())));
     const user = userEvent.setup();
-    const { getByRole, findByText } = renderScreen(<AnalyticsContainer projectId="7" />);
+    const { getByRole, findByText } = renderScreen(<AnalyticsContainer projectId={'00000007-0000-4000-8001-000000000000'} />);
     await user.click(getByRole('tab', { name: 'Guide' }));
     expect(await findByText('Overview Tab')).toBeInTheDocument();
   });
@@ -268,7 +268,7 @@ describe('AnalyticsContainer', () => {
   it('switches to the Health tab and renders once usage data resolves', async () => {
     server.use(http.get(USAGE_URL, () => HttpResponse.json(usageResponse())));
     const user = userEvent.setup();
-    const { getByRole, findByText } = renderScreen(<AnalyticsContainer projectId="7" />);
+    const { getByRole, findByText } = renderScreen(<AnalyticsContainer projectId={'00000007-0000-4000-8001-000000000000'} />);
     await user.click(getByRole('tab', { name: 'Health' }));
     expect(await findByText('No health data available.')).toBeInTheDocument();
   });
@@ -290,8 +290,8 @@ describe('AnalyticsContainer', () => {
           }),
         ),
       ),
-      http.get(`${BASE}/elitea_core/analytics_users/prompt_lib/7`, () => HttpResponse.json({ items: [] })),
-      http.get(`${BASE}/elitea_core/analytics_user_detail/prompt_lib/7`, ({ request }) => {
+      http.get(`${BASE}/elitea_core/analytics_users/prompt_lib/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ items: [] })),
+      http.get(`${BASE}/elitea_core/analytics_user_detail/prompt_lib/00000007-0000-4000-8001-000000000000`, ({ request }) => {
         expect(new URL(request.url).searchParams.get('user_id')).toBe('u1');
         // The detail branch answers WITHOUT a kpis block — the per-entity
         // split it would need is the one dimension the request log does not
@@ -300,7 +300,7 @@ describe('AnalyticsContainer', () => {
       }),
     );
     const user = userEvent.setup();
-    const { findByText, getByRole } = renderScreen(<AnalyticsContainer projectId="7" />);
+    const { findByText, getByRole } = renderScreen(<AnalyticsContainer projectId={'00000007-0000-4000-8001-000000000000'} />);
     await user.click(await findByText('alice@example.com'));
     // Landed directly on the User Detail screen (Users tab is now active,
     // and the clicked user is preselected via `pendingUserId`).
@@ -314,13 +314,13 @@ describe('AnalyticsContainer', () => {
     let askedFor: string | null = null;
     server.use(
       http.get(USAGE_URL, () => HttpResponse.json(usageResponse())),
-      http.get(`${BASE}/elitea_core/analytics_users/prompt_lib/7`, () => HttpResponse.json({ items: [] })),
-      http.get(`${BASE}/elitea_core/analytics_user_detail/prompt_lib/7`, ({ request }) => {
+      http.get(`${BASE}/elitea_core/analytics_users/prompt_lib/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ items: [] })),
+      http.get(`${BASE}/elitea_core/analytics_user_detail/prompt_lib/00000007-0000-4000-8001-000000000000`, ({ request }) => {
         askedFor = new URL(request.url).searchParams.get('user_id');
         return HttpResponse.json({ entity_name: 'user 12', agents: [], tools: [], daily_usage: [] });
       }),
     );
-    const { getByRole } = renderScreen(<AnalyticsContainer projectId="7" initialUserId="12" />);
+    const { getByRole } = renderScreen(<AnalyticsContainer projectId={'00000007-0000-4000-8001-000000000000'} initialUserId="12" />);
     expect(getByRole('tab', { name: 'Users', selected: true })).toBeInTheDocument();
     await waitFor(() => expect(askedFor).toBe('12'));
   });
@@ -335,7 +335,7 @@ describe('AnalyticsContainer', () => {
     );
     const from = new Date('2026-12-03T00:00:00.000Z');
     const to = new Date('2026-12-03T23:59:59.999Z');
-    const { getByRole } = renderScreen(<AnalyticsContainer projectId="7" initialRange={{ from, to }} />);
+    const { getByRole } = renderScreen(<AnalyticsContainer projectId={'00000007-0000-4000-8001-000000000000'} initialRange={{ from, to }} />);
     expect(getByRole('button', { name: 'Today' })).toHaveAttribute('aria-pressed', 'false');
     await waitFor(() => expect(seen.length).toBeGreaterThan(0));
     expect(new Date(String(seen[0]?.searchParams.get('date_from'))).getTime()).toBe(from.getTime());
@@ -350,7 +350,7 @@ describe('AnalyticsContainer', () => {
         return HttpResponse.json(usageResponse());
       }),
     );
-    const { getByRole, queryByRole } = renderScreen(<AnalyticsContainer projectId="7" />);
+    const { getByRole, queryByRole } = renderScreen(<AnalyticsContainer projectId={'00000007-0000-4000-8001-000000000000'} />);
     expect(getByRole('button', { name: 'Today' })).toHaveAttribute('aria-pressed', 'true');
     expect(queryByRole('button', { name: 'Last 24h' })).toBeNull();
     expect(queryByRole('button', { name: 'Custom' })).toBeNull();
@@ -368,7 +368,7 @@ describe('AnalyticsContainer', () => {
   it('marks a hand-edited range Custom, and a preset click clears it', async () => {
     server.use(http.get(USAGE_URL, () => HttpResponse.json(usageResponse())));
     const user = userEvent.setup();
-    const { getAllByRole, getByRole, findByRole, queryByRole } = renderScreen(<AnalyticsContainer projectId="7" />);
+    const { getAllByRole, getByRole, findByRole, queryByRole } = renderScreen(<AnalyticsContainer projectId={'00000007-0000-4000-8001-000000000000'} />);
 
     // From's hour: 00 → 01, still before To (23:59).
     const fromHours = getAllByRole('spinbutton', { name: 'Hours' })[0];
@@ -402,7 +402,7 @@ describe('AnalyticsContainer', () => {
         }),
       );
       const user = userEvent.setup();
-      const { getByRole } = renderScreen(<AnalyticsContainer projectId="7" />);
+      const { getByRole } = renderScreen(<AnalyticsContainer projectId={'00000007-0000-4000-8001-000000000000'} />);
       const yesterday = new Date(2026, 9, 3, 0, 0).toISOString();
       await waitFor(() => expect(seen).toContain(yesterday));
 
@@ -421,7 +421,7 @@ describe('AnalyticsContainer', () => {
   it('changes the date-range preset selection', async () => {
     server.use(http.get(USAGE_URL, () => HttpResponse.json(usageResponse())));
     const user = userEvent.setup();
-    const { getByRole } = renderScreen(<AnalyticsContainer projectId="7" />);
+    const { getByRole } = renderScreen(<AnalyticsContainer projectId={'00000007-0000-4000-8001-000000000000'} />);
     const sevenDayButton = getByRole('button', { name: 'Last 7d' });
     await user.click(sevenDayButton);
     expect(sevenDayButton).toHaveAttribute('aria-pressed', 'true');

@@ -18,7 +18,7 @@ beforeEach(() => {
   server.use(
     http.get('*/configurations/models/:projectId', () =>
       HttpResponse.json({
-        items: [{ name: 'gpt-4o', display_name: 'GPT-4o', project_id: '9', default: true }],
+        items: [{ name: 'gpt-4o', display_name: 'GPT-4o', project_id: '00000009-0000-4000-8001-000000000000', default: true }],
         default_model_name: 'gpt-4o',
       }),
     ),
@@ -46,8 +46,8 @@ function renderNotesPanel(status: string): NotesHarness {
   const applyFieldChange = vi.fn(() => true);
   renderPipelinesRoute(
     <EditPipelineConfigurationPanel
-      projectId="9"
-      applicationId={42}
+      projectId={'00000009-0000-4000-8001-000000000000'}
+      applicationId={'00000042-0000-4000-8001-000000000000'}
       activeVersion={{ id: '7', name: 'base', status, instructions: 'nodes: []', meta: { notes: 'stored note' } } as never}
       editor={{
         values: {
@@ -68,8 +68,8 @@ function renderNotesPanel(status: string): NotesHarness {
       isReadOnly={false}
       onModelSettingsChange={vi.fn()}
     />,
-    '/pipelines/all/42',
-    { projectId: '9' },
+    '/pipelines/all/00000042-0000-4000-8001-000000000000',
+    { projectId: '00000009-0000-4000-8001-000000000000' },
   );
   return { applyFieldChange };
 }
@@ -100,8 +100,8 @@ describe('EditPipelineConfigurationPanel', () => {
   it('orders left config accordions as General -> Tools -> Welcome -> Starters -> Triggers & schedules -> Advanced -> Information and preserves MCP access toggle', async () => {
     renderPipelinesRoute(
       <EditPipelineConfigurationPanel
-        projectId="9"
-        applicationId={42}
+        projectId={'00000009-0000-4000-8001-000000000000'}
+        applicationId={'00000042-0000-4000-8001-000000000000'}
         activeVersion={{ id: '7', name: 'base', status: 'draft', instructions: 'nodes: []' } as never}
         editor={{
           values: {
@@ -122,7 +122,7 @@ describe('EditPipelineConfigurationPanel', () => {
             tags: [{ id: 1, name: 'mcp', data: null }],
             tools: [],
             internalTools: [],
-            llmSettings: { model_name: 'gpt-4o', model_project_id: '9' },
+            llmSettings: { model_name: 'gpt-4o', model_project_id: '00000009-0000-4000-8001-000000000000' },
           },
           setTags: vi.fn(),
           setTools: vi.fn(),
@@ -135,8 +135,8 @@ describe('EditPipelineConfigurationPanel', () => {
         isReadOnly={false}
         onModelSettingsChange={vi.fn()}
       />,
-      '/pipelines/all/42',
-      { projectId: '9' },
+      '/pipelines/all/00000042-0000-4000-8001-000000000000',
+      { projectId: '00000009-0000-4000-8001-000000000000' },
     );
 
     const panel = await screen.findByTestId('edit-pipeline-configuration-panel');

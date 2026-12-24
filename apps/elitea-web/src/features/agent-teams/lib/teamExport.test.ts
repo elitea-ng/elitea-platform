@@ -8,16 +8,16 @@ import type { AgentTeam } from '@/shared/api/generated/model';
 import { buildTeamZip, memberPaths, teamZipName } from './teamExport';
 
 const team: AgentTeam = {
-  id: 7,
-  project_id: 22,
+  id: '00000007-0000-4000-8001-000000000000',
+  project_id: '00000022-0000-4000-8001-000000000000',
   name: 'Dev Team',
   description: 'Builds the platform',
   floor_policy: 'lead',
   lead_position: 2,
   members: [
-    { application_id: 1, project_id: 22, version_id: 11, name: 'Dev Implementer' },
-    { application_id: 2, project_id: 22, version_id: 12, name: 'Dev Coordinator' },
-    { application_id: 3, project_id: 22, version_id: 13, name: 'Dev Implementer' },
+    { application_id: '00000001-0000-4000-8001-000000000000', project_id: '00000022-0000-4000-8001-000000000000', version_id: '00000011-0000-4000-8001-000000000000', name: 'Dev Implementer' },
+    { application_id: '00000002-0000-4000-8001-000000000000', project_id: '00000022-0000-4000-8001-000000000000', version_id: '00000012-0000-4000-8001-000000000000', name: 'Dev Coordinator' },
+    { application_id: '00000003-0000-4000-8001-000000000000', project_id: '00000022-0000-4000-8001-000000000000', version_id: '00000013-0000-4000-8001-000000000000', name: 'Dev Implementer' },
   ],
   created_by: 1,
   created_at: '2026-11-24T00:00:00Z',

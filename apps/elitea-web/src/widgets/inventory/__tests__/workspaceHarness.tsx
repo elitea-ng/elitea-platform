@@ -139,8 +139,8 @@ function Host({
   url.latest = search;
   return (
     <InventoryWorkspace
-      projectId="7"
-      toolkitId="42"
+      projectId={'00000007-0000-4000-8001-000000000000'}
+      toolkitId={'00000042-0000-4000-8001-000000000000'}
       name="E2E Inventory"
       settings={settings}
       toolkit={toolkit}

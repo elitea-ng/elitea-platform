@@ -23,12 +23,12 @@ function wrapper({ children }: { readonly children: ReactNode }): ReactNode {
 
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: '/api/v2' });
-  server.use(http.get('*/elitea_core/platform_settings/prompt_lib', () => HttpResponse.json({ public_project_id: 1 })),
+  server.use(http.get('*/elitea_core/platform_settings/prompt_lib', () => HttpResponse.json({ public_project_id: '00000001-0000-4000-8001-000000000000' })),
     http.get('*/auth/permissions/prompt_lib/:projectId', () => HttpResponse.json([{ name: 'models.applications.application.update', enabled: true }])));
 });
 afterEach(() => resetGeneratedClient());
 
-const PARTICIPANT = { entity_meta: { id: '1', project_id: 7 }, entity_settings: { version_id: '10' } };
+const PARTICIPANT = { entity_meta: { id: '1', project_id: '00000007-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } };
 
 describe('useChatAgentConfig', () => {
   it('offers no save while disabled', () => {
@@ -40,7 +40,7 @@ describe('useChatAgentConfig', () => {
     server.use(
       getGetApplicationVersionDetailMockHandler({
         id: '10',
-        application_id: '1',
+        application_id: '00000001-0000-4000-8001-000000000000',
         name: 'latest',
         status: 'draft',
         instructions: 'Be clear',
@@ -50,11 +50,11 @@ describe('useChatAgentConfig', () => {
     );
     let body: Record<string, unknown> | undefined;
     server.use(
-      http.put('/api/v2/elitea_core/version/prompt_lib/7/1/10', async ({ request }) => {
+      http.put('/api/v2/elitea_core/version/prompt_lib/00000007-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000/00000010-0000-4000-8001-000000000000', async ({ request }) => {
         body = (await request.json()) as Record<string, unknown>;
-        return HttpResponse.json({ id: '10', application_id: '1', name: 'latest', status: 'draft' });
+        return HttpResponse.json({ id: '10', application_id: '00000001-0000-4000-8001-000000000000', name: 'latest', status: 'draft' });
       }),
-      http.put('/api/v2/elitea_core/application/prompt_lib/7/1', () => HttpResponse.json({ id: '1', name: 'Clarifier' })),
+      http.put('/api/v2/elitea_core/application/prompt_lib/00000007-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000', () => HttpResponse.json({ id: '1', name: 'Clarifier' })),
     );
     const { result } = renderHook(() => useChatAgentConfig({ participant: PARTICIPANT, enabled: true }), { wrapper });
 

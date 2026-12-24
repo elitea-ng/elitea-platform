@@ -9,14 +9,14 @@ import {
 } from './profileUtils';
 
 describe('serializeProfileFormData', () => {
-  const defaultModel = { name: 'gpt-4', project_id: '10' };
+  const defaultModel = { name: 'gpt-4', project_id: '00000010-0000-4000-8001-000000000000' };
 
   it('returns defaults with model info when authorData is undefined', () => {
     const result = serializeProfileFormData(undefined, defaultModel);
     expect(result.persona).toBe('');
     const llm = result.summary_llm_settings as Record<string, unknown>;
     expect(llm.model_name).toBe('gpt-4');
-    expect(llm.model_project_id).toBe('10');
+    expect(llm.model_project_id).toBe('00000010-0000-4000-8001-000000000000');
   });
 
   it('serializes personalization persona and instructions', () => {
@@ -41,13 +41,13 @@ describe('serializeProfileFormData', () => {
 
   it('serializes summarization fields', () => {
     const result = serializeProfileFormData({
-      personalization: { default_summarization: { enable_summarization: true, summary_instructions: 'summarize', summary_model_name: 'claude', summary_model_project_id: '42', target_summary_tokens: 2048 } },
+      personalization: { default_summarization: { enable_summarization: true, summary_instructions: 'summarize', summary_model_name: 'claude', summary_model_project_id: '00000042-0000-4000-8001-000000000000', target_summary_tokens: 2048 } },
     }, null);
     expect(result.enable_summarization).toBe(true);
     const llm = result.summary_llm_settings as Record<string, unknown>;
     expect(llm.instructions).toBe('summarize');
     expect(llm.model_name).toBe('claude');
-    expect(llm.model_project_id).toBe('42');
+    expect(llm.model_project_id).toBe('00000042-0000-4000-8001-000000000000');
     expect(llm.max_tokens).toBe(2048);
   });
 
@@ -55,7 +55,7 @@ describe('serializeProfileFormData', () => {
     const result = serializeProfileFormData({ personalization: { default_summarization: {} } }, defaultModel);
     const llm = result.summary_llm_settings as Record<string, unknown>;
     expect(llm.model_name).toBe('gpt-4');
-    expect(llm.model_project_id).toBe('10');
+    expect(llm.model_project_id).toBe('00000010-0000-4000-8001-000000000000');
   });
 });
 
@@ -103,7 +103,7 @@ describe('parseModelValue', () => {
   it('parses model name and project id from separator-delimited string', () => {
     const result = parseModelValue('gpt-4$$$42');
     expect(result.modelName).toBe('gpt-4');
-    expect(result.modelProjectId).toBe(42);
+    expect(result.modelProjectId).toBe('00000042-0000-4000-8001-000000000000');
   });
 
   it('keeps a GUID project id as it is, in lower case', () => {

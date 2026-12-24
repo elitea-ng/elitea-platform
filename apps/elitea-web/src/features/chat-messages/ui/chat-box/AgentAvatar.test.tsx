@@ -27,12 +27,12 @@ describe('AgentAvatar', () => {
   });
 
   it('plays a pack slot as its own motion, and the still with the default motion for an empty slot', () => {
-    const media = (ext: string) => `/api/v2/agent_media/1/${'ab'.repeat(32)}.${ext}`;
+    const media = (ext: string) => `/api/v2/agent_media/00000001-0000-4000-8001-000000000000/${'ab'.repeat(32)}.${ext}`;
     const pack = {
       schema: 'elitea.avatar_pack/v1',
       slots: { still: { url: media('png') }, speaking: { url: media('webm'), poster_url: media('png') }, thinking: { url: media('webp') } },
     };
-    const { container, rerender } = renderWithTheme(<AgentAvatar iconUrl="/icons/1/old.png" pack={pack} motion="speaking" />);
+    const { container, rerender } = renderWithTheme(<AgentAvatar iconUrl="/icons/00000001-0000-4000-8001-000000000000/old.png" pack={pack} motion="speaking" />);
     const video = screen.getByTestId('agent-avatar-video') as HTMLVideoElement;
     expect(video.getAttribute('src')).toBe(media('webm'));
     expect(video.getAttribute('poster')).toBe(media('png'));
@@ -40,15 +40,15 @@ describe('AgentAvatar', () => {
     expect(video.loop).toBe(true);
     expect(screen.queryByTestId('agent-avatar-motion')).toBeNull();
 
-    rerender(<AgentAvatar iconUrl="/icons/1/old.png" pack={pack} motion="thinking" />);
+    rerender(<AgentAvatar iconUrl="/icons/00000001-0000-4000-8001-000000000000/old.png" pack={pack} motion="thinking" />);
     expect(container.querySelector('img')?.getAttribute('src')).toBe(media('webp'));
     expect(screen.queryByTestId('agent-avatar-motion')).toBeNull();
 
-    rerender(<AgentAvatar iconUrl="/icons/1/old.png" pack={pack} motion="working" />);
+    rerender(<AgentAvatar iconUrl="/icons/00000001-0000-4000-8001-000000000000/old.png" pack={pack} motion="working" />);
     expect(container.querySelector('img')?.getAttribute('src')).toBe(media('png'));
     expect(screen.getByTestId('agent-avatar-motion')).toBeInTheDocument();
 
-    rerender(<AgentAvatar iconUrl="/icons/1/old.png" pack={pack} motion="still" />);
+    rerender(<AgentAvatar iconUrl="/icons/00000001-0000-4000-8001-000000000000/old.png" pack={pack} motion="still" />);
     expect(screen.queryByTestId('agent-avatar-video')).toBeNull();
     expect(container.querySelector('img')?.getAttribute('src')).toBe(media('png'));
   });

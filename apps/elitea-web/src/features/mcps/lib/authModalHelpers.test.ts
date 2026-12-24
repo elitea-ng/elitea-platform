@@ -123,7 +123,7 @@ describe('buildStartFlowOptions', () => {
       authWindow: {} as Window,
       credentials: { clientId: 'client', clientSecret: '' },
       scope: 'records.read',
-      flowContext: { toolkitId: '28', toolkitType, projectId: 2, serverUrl: 'https://protected.example/mcp' },
+      flowContext: { toolkitId: '00000028-0000-4000-8001-000000000000', toolkitType, projectId: '00000002-0000-4000-8001-000000000000', serverUrl: 'https://protected.example/mcp' },
       isPrebuildMcp: false,
     });
     expect(result.serverUrl).toBe('configuration:https://issuer.example');
@@ -136,7 +136,7 @@ describe('buildStartFlowOptions', () => {
       authWindow: {} as Window,
       credentials: { clientId: 'cid', clientSecret: 'csec' },
       scope: 'openid',
-      flowContext: { toolkitId: 'tk1', toolkitType: 'mcp', projectId: 42 },
+      flowContext: { toolkitId: 'tk1', toolkitType: 'mcp', projectId: '00000042-0000-4000-8001-000000000000' },
       isPrebuildMcp: true,
     });
     expect(result.serverUrl).toBe('https://server.com');

@@ -9,13 +9,13 @@ import { useEditPipelineEditorBridge } from './useEditPipelineEditorBridge';
 import { useEditPipelineVersionFields } from './useEditPipelineVersionFields';
 
 const VERSION = {
-  id: '1',
-  application_id: '42',
+  id: '00000001-0000-4000-8001-000000000000',
+  application_id: '00000042-0000-4000-8001-000000000000',
   name: 'base',
   status: 'draft',
   agent_type: 'pipeline',
   welcome_message: 'stored hello',
-  variables: [{ name: 'x', value: '1' }],
+  variables: [{ name: 'x', value: '00000001-0000-4000-8001-000000000000' }],
   meta: { step_limit: 40, internal_tools: [] },
 } as unknown as ApplicationVersionDetail;
 
@@ -26,7 +26,7 @@ const FORM_VALUES: ApplicationCreationInput = {
 };
 
 /** The page's own pairing: the RHF form, the version-level state, and the bridge that presents both to `CreateAgentForm`. */
-function useBridgeUnderTest(versionId: number | undefined = 1) {
+function useBridgeUnderTest(versionId: string | undefined = '00000001-0000-4000-8001-000000000000') {
   const form = useForm<ApplicationCreationInput>({ values: FORM_VALUES });
   const versionFields = useEditPipelineVersionFields(VERSION);
   return { bridge: useEditPipelineEditorBridge(form, versionFields, versionId), form, versionFields };
@@ -40,10 +40,10 @@ describe('useEditPipelineEditorBridge', () => {
       name: 'My Pipeline',
       description: 'A helpful pipeline',
       version_details: {
-        id: 1,
+        id: '00000001-0000-4000-8001-000000000000',
         conversation_starters: ['Hi there'],
         welcome_message: 'stored hello',
-        variables: [{ name: 'x', value: '1' }],
+        variables: [{ name: 'x', value: '00000001-0000-4000-8001-000000000000' }],
         meta: { step_limit: 40 },
         llm_settings: undefined,
       },
@@ -122,11 +122,11 @@ describe('useEditPipelineEditorBridge', () => {
   /** `WelcomeMessageInput` re-seeds its own local draft off this id, so a version switch has to change it. */
   it('carries the active version id so the welcome-message input can re-seed on a version switch', () => {
     const { result, rerender } = renderHook(({ versionId }) => useBridgeUnderTest(versionId), {
-      initialProps: { versionId: 1 },
+      initialProps: { versionId: '00000001-0000-4000-8001-000000000000' },
     });
-    expect(result.current.bridge.values.version_details.id).toBe(1);
+    expect(result.current.bridge.values.version_details.id).toBe('00000001-0000-4000-8001-000000000000');
 
-    rerender({ versionId: 2 });
-    expect(result.current.bridge.values.version_details.id).toBe(2);
+    rerender({ versionId: '00000002-0000-4000-8001-000000000000' });
+    expect(result.current.bridge.values.version_details.id).toBe('00000002-0000-4000-8001-000000000000');
   });
 });

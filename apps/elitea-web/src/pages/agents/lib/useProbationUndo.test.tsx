@@ -34,7 +34,7 @@ describe('useProbationUndo (#2091)', () => {
     let undone = '';
     server.use(
       http.get(ACTIONS_URL, () =>
-        HttpResponse.json({ rows: [{ id: 41, application_id: 7, kind: 'auto_hire', status: 'applied' }], total: 1 }),
+        HttpResponse.json({ rows: [{ id: 41, application_id: '00000007-0000-4000-8001-000000000000', kind: 'auto_hire', status: 'applied' }], total: 1 }),
       ),
       http.post('*/elitea_core/agent_workforce/prompt_lib/:projectId/automatic_actions/:actionId/undo', ({ params }) => {
         undone = String(params['actionId']);

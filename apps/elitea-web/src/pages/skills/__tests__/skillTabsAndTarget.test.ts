@@ -40,7 +40,7 @@ describe('publishTargetOf', () => {
   it('targets the version the URL selects', () => {
     expect(publishTargetOf(skill, 'skill-1', '12')).toEqual({
       skillId: Number('skill-1'),
-      versionId: 12,
+      versionId: '00000012-0000-4000-8001-000000000000',
       versionStatus: 'published',
       versionNames: ['base', 'v1.0'],
     });

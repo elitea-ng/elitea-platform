@@ -36,7 +36,7 @@ import { useChatBoxSend, type UseChatBoxSendResult, type UseChatBoxSendParams } 
 import { resolvedTarget } from './useChatBoxSend.floor';
 
 const BASE = '/api/v2';
-const EVENTS_URL = '/api/v2/executions/7/exec-1/events';
+const EVENTS_URL = '/api/v2/executions/00000007-0000-4000-8001-000000000000/exec-1/events';
 const CONVERSATION_UUID = '00000000-0000-4000-8000-0000000000ff';
 /** A pipeline participant: `entity_name: 'application'` is what routes the turn to the application contract. */
 const PIPELINE_PARTICIPANT = { id: 42, entity_name: 'application', entity_settings: { agent_type: 'pipeline' } };
@@ -55,7 +55,7 @@ function harness(overrides: Partial<UseChatBoxSendParams> = {}, createWithLifecy
   const agentEvents: { readonly type?: string }[] = [];
 
   function Probe(): null {
-    const lifecycle = useConversationLifecycle(7);
+    const lifecycle = useConversationLifecycle('00000007-0000-4000-8001-000000000000');
     api.current = useChatBoxSend({
       deps: {
         createConversation: createWithLifecycle ? lifecycle.createConversation : () => Promise.resolve(undefined),
@@ -63,7 +63,7 @@ function harness(overrides: Partial<UseChatBoxSendParams> = {}, createWithLifecy
       },
       setChatHistory: () => undefined,
       conversationUuid: CONVERSATION_UUID,
-      projectId: 7,
+      projectId: '00000007-0000-4000-8001-000000000000',
       projectIdString: '7',
       isAgentsPage: true,
       target: resolvedTarget(PIPELINE_PARTICIPANT),
@@ -94,7 +94,7 @@ beforeEach(() => {
   resetConfigForTests();
   configureGeneratedClient({ baseUrl: BASE });
   server.use(
-    http.post(`${BASE}/elitea_core/messages/prompt_lib/7/${CONVERSATION_UUID}`, () =>
+    http.post(`${BASE}/elitea_core/messages/prompt_lib/00000007-0000-4000-8001-000000000000/${CONVERSATION_UUID}`, () =>
       HttpResponse.json({ task_id: 'exec-1', events_url: EVENTS_URL, response_message_id: 'resp-1' }),
     ),
   );
@@ -110,28 +110,28 @@ afterEach(() => {
 
 describe('useChatBoxSend — the flow editor’s run-event feed', () => {
   it('retains a picked model in conversation participants, start, and regeneration', async () => {
-    const selectedSettings = { model_name: 'eu.anthropic.claude-haiku', model_project_id: 1, temperature: 0.6 };
+    const selectedSettings = { model_name: 'eu.anthropic.claude-haiku', model_project_id: '00000001-0000-4000-8001-000000000000', temperature: 0.6 };
     let participantsBody: unknown;
     let startBody: Record<string, unknown> | undefined;
     let regenerateBody: Record<string, unknown> | undefined;
     let redundantParticipantWrites = 0;
     server.use(
-      http.post(`${BASE}/elitea_core/conversations/prompt_lib/7`, async ({ request }) => {
+      http.post(`${BASE}/elitea_core/conversations/prompt_lib/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         const body = await request.json() as Record<string, unknown>;
         participantsBody = body['participants'];
         return HttpResponse.json({ id: 776, uuid: CONVERSATION_UUID, name: 'hello' });
       }),
-      http.post(`${BASE}/elitea_core/participants/prompt_lib/7/776`, () => {
+      http.post(`${BASE}/elitea_core/participants/prompt_lib/00000007-0000-4000-8001-000000000000/00000776-0000-4000-8001-000000000000`, () => {
         redundantParticipantWrites += 1;
         return HttpResponse.json([]);
       }),
-      http.post(`${BASE}/elitea_core/messages/prompt_lib/7/${CONVERSATION_UUID}`, async ({ request }) => {
+      http.post(`${BASE}/elitea_core/messages/prompt_lib/00000007-0000-4000-8001-000000000000/${CONVERSATION_UUID}`, async ({ request }) => {
         startBody = await request.json() as Record<string, unknown>;
         return HttpResponse.json({ task_id: 'exec-1', events_url: EVENTS_URL, response_message_id: 'resp-1' });
       }),
-      http.post(`${BASE}/elitea_core/regenerate/prompt_lib/7/resp-1`, async ({ request }) => {
+      http.post(`${BASE}/elitea_core/regenerate/prompt_lib/00000007-0000-4000-8001-000000000000/resp-1`, async ({ request }) => {
         regenerateBody = await request.json() as Record<string, unknown>;
-        return HttpResponse.json({ task_id: 'exec-2', events_url: '/api/v2/executions/7/exec-2/events', response_message_id: 'resp-1' });
+        return HttpResponse.json({ task_id: 'exec-2', events_url: '/api/v2/executions/00000007-0000-4000-8001-000000000000/exec-2/events', response_message_id: 'resp-1' });
       }),
     );
     const overrides = {
@@ -160,7 +160,7 @@ describe('useChatBoxSend — the flow editor’s run-event feed', () => {
     expect(redundantParticipantWrites).toBe(0);
     expect(startBody?.['llm_settings']).toEqual(expectedSettings);
     expect((regenerateBody?.['payload'] as Record<string, unknown> | undefined)?.['llm_settings']).toEqual(expectedSettings);
-    overrides.llmSettings = { model_name: 'picked-replacement', model_project_id: 3, temperature: 0.2 };
+    overrides.llmSettings = { model_name: 'picked-replacement', model_project_id: '00000003-0000-4000-8001-000000000000', temperature: 0.2 };
     view.rerender(<QueryClientProvider client={client}><Probe /></QueryClientProvider>);
     await act(async () => {
       await api.current?.regenerateStreamedExecution({ messageId: 'resp-1', questionId: 'q-1', question: 'hello again' });
@@ -175,7 +175,7 @@ describe('useChatBoxSend — the flow editor’s run-event feed', () => {
   ])('preserves creation defaults for $label', async ({ isAgentsPage, model }) => {
     let participantsBody: unknown;
     const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    server.use(http.post(`${BASE}/elitea_core/conversations/prompt_lib/7`, async ({ request }) => {
+    server.use(http.post(`${BASE}/elitea_core/conversations/prompt_lib/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
       participantsBody = (await request.json() as Record<string, unknown>)['participants'];
       return HttpResponse.json({ id: 776, uuid: CONVERSATION_UUID, name: 'hello' });
     }));
@@ -193,26 +193,26 @@ describe('useChatBoxSend — the flow editor’s run-event feed', () => {
     window.sessionStorage.setItem('el.mcp.tokens', JSON.stringify({
       [tokenKey]: {
         access_token: 'old-token', refresh_token: 'refresh-token', issued_at: Date.now() - 10000,
-        expires_at: Date.now() - 1, project_id: '7', toolkit_id: '27', client_id: 'client',
+        expires_at: Date.now() - 1, project_id: '00000007-0000-4000-8001-000000000000', toolkit_id: '00000027-0000-4000-8001-000000000000', client_id: 'client',
         token_endpoint: 'https://issuer.example/token', session_id: 'session',
       },
     }));
     const order: string[] = [];
     const bodies: Record<string, unknown>[] = [];
     server.use(
-      http.post(`${BASE}/elitea_core/mcp_oauth_proxy/7`, () => {
+      http.post(`${BASE}/elitea_core/mcp_oauth_proxy/00000007-0000-4000-8001-000000000000`, () => {
         order.push('refresh');
         return HttpResponse.json({ access_token: 'fresh-token', refresh_token: 'rotated-token', expires_in: 3600 });
       }),
-      http.post(`${BASE}/elitea_core/messages/prompt_lib/7/${CONVERSATION_UUID}`, async ({ request }) => {
+      http.post(`${BASE}/elitea_core/messages/prompt_lib/00000007-0000-4000-8001-000000000000/${CONVERSATION_UUID}`, async ({ request }) => {
         order.push('start');
         bodies.push(await request.json() as Record<string, unknown>);
         return HttpResponse.json({ task_id: 'exec-1', events_url: EVENTS_URL, response_message_id: 'resp-1' });
       }),
-      http.post(`${BASE}/elitea_core/regenerate/prompt_lib/7/resp-1`, async ({ request }) => {
+      http.post(`${BASE}/elitea_core/regenerate/prompt_lib/00000007-0000-4000-8001-000000000000/resp-1`, async ({ request }) => {
         order.push('regenerate');
         bodies.push(await request.json() as Record<string, unknown>);
-        return HttpResponse.json({ task_id: 'exec-2', events_url: '/api/v2/executions/7/exec-2/events', response_message_id: 'resp-1' });
+        return HttpResponse.json({ task_id: 'exec-2', events_url: '/api/v2/executions/00000007-0000-4000-8001-000000000000/exec-2/events', response_message_id: 'resp-1' });
       }),
     );
     const { api, Probe } = harness();
@@ -297,7 +297,7 @@ describe('internal tools persistence before chat execution', () => {
     let release = () => undefined as void;
     const saved = new Promise<void>((resolve) => { release = resolve; });
     const posted = vi.fn();
-    server.use(http.post(`${BASE}/elitea_core/messages/prompt_lib/7/${CONVERSATION_UUID}`, async ({ request }) => {
+    server.use(http.post(`${BASE}/elitea_core/messages/prompt_lib/00000007-0000-4000-8001-000000000000/${CONVERSATION_UUID}`, async ({ request }) => {
       posted(await request.json());
       return HttpResponse.json({ task_id: 'exec-1', events_url: EVENTS_URL });
     }));
@@ -334,7 +334,7 @@ describe('internal tools persistence before chat execution', () => {
 it("rejects unsupported durable Test transport without permitting socket fallback", async () => {
   server.use(
     http.post(
-      `${BASE}/elitea_core/messages/prompt_lib/7/${CONVERSATION_UUID}`,
+      `${BASE}/elitea_core/messages/prompt_lib/00000007-0000-4000-8001-000000000000/${CONVERSATION_UUID}`,
       () =>
         HttpResponse.json(
           { error: "unsupported_agent_execution" },
@@ -370,7 +370,7 @@ it("never allocates an ordinary conversation from a Test composer before identit
   expect(create).not.toHaveBeenCalled();
 });
 describe("useChatBoxSend — a resume the continuation route answers", () => {
-  const CONTINUE = `${BASE}/elitea_core/continue_predict/prompt_lib/7/${CONVERSATION_UUID}`;
+  const CONTINUE = `${BASE}/elitea_core/continue_predict/prompt_lib/00000007-0000-4000-8001-000000000000/${CONVERSATION_UUID}`;
   const contracts = conversationApi.contracts;
 
   // The handlers read `reason: "rejected"` to show the route's own refusal. The
@@ -397,7 +397,7 @@ describe("useChatBoxSend — a resume the continuation route answers", () => {
       outcome = await api.current?.continueStreamedExecution({
         conversationUuid: CONVERSATION_UUID,
         contract,
-        body: { project_id: 7, conversation_uuid: CONVERSATION_UUID, message_id: "resp-1" },
+        body: { project_id: '00000007-0000-4000-8001-000000000000', conversation_uuid: CONVERSATION_UUID, message_id: "resp-1" },
       });
     });
     expect(outcome).toEqual({
@@ -416,7 +416,7 @@ describe("useChatBoxSend — a resume the continuation route answers", () => {
         outcome = await api.current?.continueStreamedExecution({
           conversationUuid: CONVERSATION_UUID,
           contract: contracts.continueHitl,
-          body: { project_id: 7, conversation_uuid: CONVERSATION_UUID, message_id: "resp-1" },
+          body: { project_id: '00000007-0000-4000-8001-000000000000', conversation_uuid: CONVERSATION_UUID, message_id: "resp-1" },
         });
       });
       return outcome;

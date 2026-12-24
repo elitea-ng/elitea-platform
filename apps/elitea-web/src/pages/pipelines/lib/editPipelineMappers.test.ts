@@ -239,18 +239,18 @@ describe('toPipelineVersionSaveBody', () => {
       name: 'base',
       llm_settings: {
         model_name: 'gpt-4o',
-        model_project_id: 3,
+        model_project_id: '00000003-0000-4000-8001-000000000000',
         max_tokens: 4096,
       },
     } as unknown as ApplicationVersionDetail;
 
     expect(
-      toPipelineVersionSaveBody(version, [], edits({ llmSettings: { model_name: 'qwen3.5', model_project_id: 17, max_tokens: -1 } })).llm_settings,
-    ).toEqual({ model_name: 'qwen3.5', model_project_id: 17, max_tokens: -1 });
+      toPipelineVersionSaveBody(version, [], edits({ llmSettings: { model_name: 'qwen3.5', model_project_id: '00000017-0000-4000-8001-000000000000', max_tokens: -1 } })).llm_settings,
+    ).toEqual({ model_name: 'qwen3.5', model_project_id: '00000017-0000-4000-8001-000000000000', max_tokens: -1 });
 
     expect(toPipelineVersionSaveBody(version, [], NO_EDITS).llm_settings).toEqual({
       model_name: 'gpt-4o',
-      model_project_id: 3,
+      model_project_id: '00000003-0000-4000-8001-000000000000',
       max_tokens: 4096,
     });
   });
@@ -355,15 +355,15 @@ describe('toNewPipelineVersionBody', () => {
   it('prefers the picked model over the stored blob, and forwards the stored one verbatim with no pick', () => {
     const withModel = {
       ...storedVersion,
-      llm_settings: { model_name: 'gpt-4o', model_project_id: 3 },
+      llm_settings: { model_name: 'gpt-4o', model_project_id: '00000003-0000-4000-8001-000000000000' },
     } as unknown as ApplicationVersionDetail;
 
-    expect(toNewPipelineVersionBody(withModel, [], edits({ llmSettings: { model_name: 'qwen3.5', model_project_id: 17, max_tokens: -1 } })).llm_settings).toEqual(
-      { model_name: 'qwen3.5', model_project_id: 17, max_tokens: -1 },
+    expect(toNewPipelineVersionBody(withModel, [], edits({ llmSettings: { model_name: 'qwen3.5', model_project_id: '00000017-0000-4000-8001-000000000000', max_tokens: -1 } })).llm_settings).toEqual(
+      { model_name: 'qwen3.5', model_project_id: '00000017-0000-4000-8001-000000000000', max_tokens: -1 },
     );
     expect(toNewPipelineVersionBody(withModel, [], NO_EDITS).llm_settings).toEqual({
       model_name: 'gpt-4o',
-      model_project_id: 3,
+      model_project_id: '00000003-0000-4000-8001-000000000000',
     });
   });
 

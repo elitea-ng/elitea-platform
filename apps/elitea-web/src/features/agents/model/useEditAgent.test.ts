@@ -12,7 +12,7 @@ describe('useEditAgent', () => {
     const blocker = navBlocker();
     const { result } = renderHook(() => useEditAgent({ navBlocker: blocker }));
 
-    result.current.onShowAgentEditor({ id: 42 });
+    result.current.onShowAgentEditor({ id: '00000042-0000-4000-8001-000000000000' });
 
     expect(blocker.setAgentEditingBlockNav).toHaveBeenCalledWith(true);
   });
@@ -31,7 +31,7 @@ describe('useEditAgent', () => {
     const blocker = navBlocker();
     const { result } = renderHook(() => useEditAgent({ navBlocker: blocker }));
 
-    result.current.onShowAgentEditor({ id: 42 });
+    result.current.onShowAgentEditor({ id: '00000042-0000-4000-8001-000000000000' });
     result.current.onCloseAgentEditor();
 
     expect(blocker.setAgentEditingBlockNav).toHaveBeenLastCalledWith(false);
@@ -53,7 +53,7 @@ describe('useEditAgent', () => {
     const { result } = renderHook(() => useEditAgent({ navBlocker: blocker }));
 
     result.current.onShowAgentEditorCreator();
-    result.current.onAgentEditorCreated({ id: 99 });
+    result.current.onAgentEditorCreated({ id: '00000099-0000-4000-8001-000000000000' });
 
     expect(result.current.isCreateMode).toBe(false);
   });
@@ -71,7 +71,7 @@ describe('useEditAgent', () => {
     const blocker = navBlocker();
     const setActiveParticipant = vi.fn();
     const onChangeParticipantSettings = vi.fn();
-    const activeParticipant = { id: 1, entity_meta: { id: 'agent-1' } };
+    const activeParticipant = { id: '00000001-0000-4000-8001-000000000000', entity_meta: { id: 'agent-1' } };
     const { result } = renderHook(() =>
       useEditAgent({ navBlocker: blocker, activeParticipant, setActiveParticipant, onChangeParticipantSettings }),
     );
@@ -141,7 +141,7 @@ describe('useEditAgent', () => {
 
   it('keeps editingAgent synced to activeParticipant while editing the same agent (not create mode)', () => {
     const blocker = navBlocker(true);
-    const activeParticipant = { id: 1, name: 'v1' } as { id: number; name?: string };
+    const activeParticipant = { id: 1, name: 'v1' };
     const { result, rerender } = renderHook(
       (props: UseEditAgentParams) => useEditAgent(props),
       { initialProps: { navBlocker: blocker, activeParticipant } },

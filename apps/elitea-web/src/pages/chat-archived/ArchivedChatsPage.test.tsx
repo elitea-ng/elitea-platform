@@ -58,11 +58,11 @@ beforeEach(() => {
   archivedParam = null;
   unarchiveStatus = 200;
   resetConfigForTests();
-  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '1' };
+  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '00000001-0000-4000-8001-000000000000' };
   configureGeneratedClient({ baseUrl: BASE });
-  useSelectedProjectStore.setState({ project: { id: '42', name: 'Platform' } });
+  useSelectedProjectStore.setState({ project: { id: '00000042-0000-4000-8001-000000000000', name: 'Platform' } });
   server.use(
-    http.get(`${BASE}/elitea_core/conversations/prompt_lib/42`, ({ request }) => {
+    http.get(`${BASE}/elitea_core/conversations/prompt_lib/00000042-0000-4000-8001-000000000000`, ({ request }) => {
       archivedParam = new URL(request.url).searchParams.get('archived');
       const rows = [
         row(61, 'Old sprint retro', { archived_by: { id: 4, name: 'Ana Ruiz' }, archived_at: hoursAgo(5) }),
@@ -70,12 +70,12 @@ beforeEach(() => {
       ].filter((candidate) => !unarchived.includes(String(candidate.id)));
       return HttpResponse.json({ rows, total: rows.length });
     }),
-    http.delete(`${BASE}/elitea_core/conversation_archive/prompt_lib/42/:conversationId`, ({ params }) => {
+    http.delete(`${BASE}/elitea_core/conversation_archive/prompt_lib/00000042-0000-4000-8001-000000000000/:conversationId`, ({ params }) => {
       if (unarchiveStatus !== 200) return HttpResponse.json({ error: 'nope' }, { status: unarchiveStatus });
       unarchived.push(String(params['conversationId']));
       return HttpResponse.json({ ok: true });
     }),
-    http.get(`${BASE}/auth/permissions/prompt_lib/42`, () => HttpResponse.json([{ name: 'models.chat.conversation.edit', enabled: true }])),
+    http.get(`${BASE}/auth/permissions/prompt_lib/00000042-0000-4000-8001-000000000000`, () => HttpResponse.json([{ name: 'models.chat.conversation.edit', enabled: true }])),
   );
 });
 
@@ -135,7 +135,7 @@ describe('ArchivedChatsPage', () => {
   });
 
   it('offers no Unarchive without the archive right (the server would answer 403)', async () => {
-    server.use(http.get(`${BASE}/auth/permissions/prompt_lib/42`, () => HttpResponse.json([])));
+    server.use(http.get(`${BASE}/auth/permissions/prompt_lib/00000042-0000-4000-8001-000000000000`, () => HttpResponse.json([])));
     mount();
     await screen.findByText('Old sprint retro');
     expect(within(rowOf('Old sprint retro')).queryByTestId('archived-conversation-unarchive')).not.toBeInTheDocument();

@@ -11,7 +11,7 @@ import { parseCodeDebugProof } from './codeDebugArtifact';
 import { readCodeDebugArtifact, verifyCodeDebugArtifact } from './readCodeDebugArtifact';
 
 const reference = parseCodeDebugProof(fixture.first_attempt_history.metadata.code_debug_v1)!.artifact!;
-const route = `/api/v2/artifacts/objects/7/code-debug/${reference.name}`;
+const route = `/api/v2/artifacts/objects/00000007-0000-4000-8001-000000000000/code-debug/${reference.name}`;
 
 beforeEach(() => {
   vi.stubGlobal('Blob', NodeBlob);

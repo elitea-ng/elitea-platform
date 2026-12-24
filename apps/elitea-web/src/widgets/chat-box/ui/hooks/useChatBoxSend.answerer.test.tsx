@@ -32,7 +32,7 @@ const RESPONSE = '00000000-0000-4000-8000-0000000016a0';
 const GENERATION = '00000000-0000-4000-8000-0000000016b0';
 const AGENT_A = { id: 901, entity_name: 'application', entity_meta: { id: 143 } };
 const AGENT_B = { id: 902, entity_name: 'application', entity_meta: { id: 144 } };
-const ACCEPTED = { task_id: 'exec-1625', events_url: '/api/v2/executions/7/exec-1625/events', response_message_id: RESPONSE, execution_generation: GENERATION };
+const ACCEPTED = { task_id: 'exec-1625', events_url: '/api/v2/executions/00000007-0000-4000-8001-000000000000/exec-1625/events', response_message_id: RESPONSE, execution_generation: GENERATION };
 
 let registry: TestEventSourceRegistry;
 let bodies: Record<string, unknown>[];
@@ -46,11 +46,11 @@ beforeEach(() => {
   resetConfigForTests();
   configureGeneratedClient({ baseUrl: BASE });
   server.use(
-    http.post(`${BASE}/elitea_core/messages/prompt_lib/7/${CONVERSATION}`, async ({ request }) => {
+    http.post(`${BASE}/elitea_core/messages/prompt_lib/00000007-0000-4000-8001-000000000000/${CONVERSATION}`, async ({ request }) => {
       bodies.push(await request.json() as Record<string, unknown>);
       return HttpResponse.json(ACCEPTED);
     }),
-    http.post(`${BASE}/elitea_core/regenerate/prompt_lib/7/${RESPONSE}`, async ({ request }) => {
+    http.post(`${BASE}/elitea_core/regenerate/prompt_lib/00000007-0000-4000-8001-000000000000/${RESPONSE}`, async ({ request }) => {
       bodies.push(await request.json() as Record<string, unknown>);
       return HttpResponse.json(ACCEPTED);
     }),
@@ -71,7 +71,7 @@ function mount(): void {
     live.send = useChatBoxSend({
       deps: { createConversation: () => Promise.resolve(undefined), uploadAttachments: () => Promise.resolve({ success: true, uploaded: [] }) },
       setChatHistory: (update) => setHistory(update),
-      conversationUuid: CONVERSATION, projectId: 7, projectIdString: '7',
+      conversationUuid: CONVERSATION, projectId: '00000007-0000-4000-8001-000000000000', projectIdString: '7',
       target: resolvedTarget(AGENT_B), participants: [AGENT_A, AGENT_B],
     });
     return null;

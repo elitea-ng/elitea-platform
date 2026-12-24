@@ -72,9 +72,9 @@ describe('buildTriggerList', () => {
   });
 
   it('lists both kinds, schedule first, each with its own detail', () => {
-    expect(buildTriggerList({ hasSchedule: true, cron: '0 9 * * 1', hasWebhook: true, webhookUrl: '/api/v2/pipeline_trigger/1/tok' })).toEqual([
+    expect(buildTriggerList({ hasSchedule: true, cron: '0 9 * * 1', hasWebhook: true, webhookUrl: '/api/v2/pipeline_trigger/00000001-0000-4000-8001-000000000000/tok' })).toEqual([
       { kind: 'schedule', label: 'Schedule', detail: '0 9 * * 1' },
-      { kind: 'webhook', label: 'Webhook', detail: '/api/v2/pipeline_trigger/1/tok' },
+      { kind: 'webhook', label: 'Webhook', detail: '/api/v2/pipeline_trigger/00000001-0000-4000-8001-000000000000/tok' },
     ]);
   });
 

@@ -23,8 +23,8 @@ import { renderAdminRoute } from './__tests__/testRouter';
 let downloads: { blob: Blob; filename: string }[];
 
 const ROW: AgentRegistryRecord = {
-  project_id: 12,
-  application_id: 31,
+  project_id: '00000012-0000-4000-8001-000000000000',
+  application_id: '00000031-0000-4000-8001-000000000000',
   application_name: 'Refund assistant',
   business_owner_id: 4,
   technical_owner_id: 7,
@@ -82,7 +82,7 @@ afterEach(() => {
 describe('AdminAgentRegistry', () => {
   it('lists every agent with its tier and certification', async () => {
     renderAdminRoute(<AdminAgentRegistry />);
-    const row = await screen.findByTestId('agent-registry-row-12-31');
+    const row = await screen.findByTestId('agent-registry-row-12-00000031-0000-4000-8001-000000000000');
     expect(row).toHaveTextContent('Refund assistant');
     expect(row).toHaveTextContent('high');
     expect(row).toHaveTextContent('certified');
@@ -92,7 +92,7 @@ describe('AdminAgentRegistry', () => {
   it('sends the filters, and a project id that is not a positive integer is left out', async () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminAgentRegistry />);
-    await screen.findByTestId('agent-registry-row-12-31');
+    await screen.findByTestId('agent-registry-row-12-00000031-0000-4000-8001-000000000000');
     await user.type(screen.getByTestId('agent-registry-filter-owner'), '4');
     await user.type(screen.getByTestId('agent-registry-filter-project'), 'x');
     await waitFor(() => expect(queries.at(-1)?.get('owner_id')).toBe('4'));
@@ -102,7 +102,7 @@ describe('AdminAgentRegistry', () => {
   it('exports CSV as the server renders it, under the server filename', async () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminAgentRegistry />);
-    await screen.findByTestId('agent-registry-row-12-31');
+    await screen.findByTestId('agent-registry-row-12-00000031-0000-4000-8001-000000000000');
     await user.click(screen.getByTestId('agent-registry-export-csv'));
     await waitFor(() => expect(downloads).toHaveLength(1));
     expect(queries.at(-1)?.get('format')).toBe('csv');
@@ -113,7 +113,7 @@ describe('AdminAgentRegistry', () => {
   it('exports JSON with every row', async () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminAgentRegistry />);
-    await screen.findByTestId('agent-registry-row-12-31');
+    await screen.findByTestId('agent-registry-row-12-00000031-0000-4000-8001-000000000000');
     await user.click(screen.getByTestId('agent-registry-export-json'));
     await waitFor(() => expect(downloads).toHaveLength(1));
     expect(downloads[0]?.filename).toBe('agent-registry.json');

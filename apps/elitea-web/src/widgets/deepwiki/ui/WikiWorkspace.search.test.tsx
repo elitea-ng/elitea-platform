@@ -59,11 +59,11 @@ function serveWiki(): void {
 
 function show(withToolkit = true) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-  const toolkitProps = withToolkit ? { toolkitId: '42', settings: SETTINGS, toolkit: TOOLKIT } : {};
+  const toolkitProps = withToolkit ? { toolkitId: '00000042-0000-4000-8001-000000000000', settings: SETTINGS, toolkit: TOOLKIT } : {};
   render(
     <QueryClientProvider client={client}>
       <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
-        <WikiWorkspace projectId="7" identity={IDENTITY} {...toolkitProps} />
+        <WikiWorkspace projectId={'00000007-0000-4000-8001-000000000000'} identity={IDENTITY} {...toolkitProps} />
       </ThemeProvider>
     </QueryClientProvider>,
   );

@@ -26,8 +26,8 @@ import type { WikiChatTarget } from '../api/wikiChatApi';
 const BASE = 'http://elitea.test/api/v2';
 
 const TARGET: WikiChatTarget = {
-  projectId: 7,
-  toolkitId: 42,
+  projectId: '00000007-0000-4000-8001-000000000000',
+  toolkitId: '00000042-0000-4000-8001-000000000000',
   toolkitName: 'wiki',
   toolkitType: 'deepwiki',
   settings: { toolkit_configuration_llm_model: 'gpt-5' },

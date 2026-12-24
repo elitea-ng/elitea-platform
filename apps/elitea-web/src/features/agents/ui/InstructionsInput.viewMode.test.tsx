@@ -31,7 +31,7 @@ afterEach(() => {
 const values: AgentDraftValues = {
   name: 'My Agent',
   description: 'Does things',
-  version_details: { id: 1, instructions: '# Rules\n\nBe **brief**.', variables: [] },
+  version_details: { id: '00000001-0000-4000-8001-000000000000', instructions: '# Rules\n\nBe **brief**.', variables: [] },
 };
 
 function editorContent(): HTMLElement | null {

@@ -147,7 +147,7 @@ describe('normaliseUserMessage', () => {
   });
 
   /*
-   * The reload path. `GET /elitea_core/messages/prompt_lib/90106/2` answers
+   * The reload path. `GET /elitea_core/messages/prompt_lib/00090106-0000-4000-8001-000000000000/00000002-0000-4000-8001-000000000000` answers
    * flat rows with no `author_participant_id`, no `users` array and no
    * `sent_to` (measured against a live stack — see the fixture in
    * `features/chat-messages/lib/convertMessagesToChatHistory.test.ts`), and

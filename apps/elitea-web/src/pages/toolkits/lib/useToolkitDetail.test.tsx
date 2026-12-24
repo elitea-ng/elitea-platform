@@ -42,7 +42,7 @@ describe('useToolkitDetail', () => {
     await waitFor(() => expect(result.current.detail?.id).toBe('2'));
     expect(result.current.detail?.type).toBe('jira');
     expect(result.current.isMissing).toBe(false);
-    expect(paths).toEqual(['/api/v2/elitea_core/tool/prompt_lib/proj-1/2']);
+    expect(paths).toEqual(['/api/v2/elitea_core/tool/prompt_lib/proj-1/00000002-0000-4000-8001-000000000000']);
   });
 
   /*

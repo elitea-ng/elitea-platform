@@ -20,7 +20,7 @@ function renderAt(pathname: string) {
 
 describe('useIsPipelineYamlCodeDirty', () => {
   it('is always false on a pipeline detail route (disclosed store gap — no reachable live yamlCode to compare)', async () => {
-    renderAt('/pipelines/latest/42');
+    renderAt('/pipelines/latest/00000042-0000-4000-8001-000000000000');
     expect(await screen.findByText('false')).toBeInTheDocument();
   });
 

@@ -16,12 +16,12 @@ const MENTION_WIRE: Record<string, unknown> = {
   event_type: 'chat_user_mentioned',
   created_at: '2026-12-14T16:06:00Z',
   is_seen: false,
-  project_id: 21,
+  project_id: '00000021-0000-4000-8001-000000000000',
   meta: {
     sender: { id: 39, name: 'Alice Smith' },
     conversation_id: '32b97ce2-0a7d-4c3e-9b1a-2d4e6f8a0b1c',
     message_id: 'e12379d6-1c2f-4e6a-8b9d-0a1b2c3d4e5f',
-    project_id: 21,
+    project_id: '00000021-0000-4000-8001-000000000000',
     sender_user_id: 39,
   },
 };
@@ -69,7 +69,7 @@ describe('the bell row of a chat_user_mentioned notification (issue 3705)', () =
   });
 
   it('reads a pre-Go row: initiator_name and a numeric conversation id', async () => {
-    mount(normalizeNotification(wire({ meta: { initiator_name: 'Bob', conversation_id: 1234 } })));
+    mount(normalizeNotification(wire({ meta: { initiator_name: 'Bob', conversation_id: '00001234-0000-4000-8001-000000000000' } })));
     expect(await screen.findByTestId('mention-message')).toHaveTextContent('Bob mentioned you · Open chat');
   });
 

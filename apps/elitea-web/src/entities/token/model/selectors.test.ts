@@ -14,6 +14,7 @@ import type { PersonalAccessToken } from './types';
 
 const NOW = new Date('2026-01-01T00:00:00Z').getTime();
 const DAY = 24 * 3600 * 1000;
+const GUID = '0b9f6a52-3c1e-4f0a-9d57-2a6c8e1b7d44';
 
 const token = (name: string, expires: string | null): PersonalAccessToken => ({
   uuid: name,
@@ -90,7 +91,7 @@ describe('sortTokensByName', () => {
 
 describe('tokenProjectKey', () => {
   it('returns the bound project as a string key', () => {
-    expect(tokenProjectKey({ ...token('a', null), project_id: 42 })).toBe('42');
+    expect(tokenProjectKey({ ...token('a', null), project_id: GUID })).toBe(GUID);
   });
 
   it('treats an explicit null binding as unbound', () => {
@@ -103,33 +104,29 @@ describe('tokenProjectKey', () => {
 });
 
 describe('bindableProjectId', () => {
-  it('converts a positive integer id to a number', () => {
-    expect(bindableProjectId('42')).toBe(42);
+  it('passes a project GUID', () => {
+    expect(bindableProjectId(GUID)).toBe(GUID);
   });
 
   /*
    * Every case below must give `undefined`, because the caller turns
    * `undefined` into an ABSENT `project_id` — the unbound default (§4). A
-   * `0` or a `NaN` here would reach the wire as a real, wrong binding.
+   * number or a name here would reach the wire as a real, wrong binding.
    */
   it('gives undefined for an empty selection', () => {
     expect(bindableProjectId('')).toBeUndefined();
   });
 
-  it('gives undefined for zero', () => {
+  it('gives undefined for an old number', () => {
+    expect(bindableProjectId('42')).toBeUndefined();
     expect(bindableProjectId('0')).toBeUndefined();
   });
 
-  it('gives undefined for an id that is not a plain positive integer', () => {
+  it('gives undefined for text that is not a GUID', () => {
     expect(bindableProjectId('-1')).toBeUndefined();
-    expect(bindableProjectId('4.2')).toBeUndefined();
-    expect(bindableProjectId(' 42')).toBeUndefined();
-    expect(bindableProjectId('42x')).toBeUndefined();
+    expect(bindableProjectId(` ${GUID}`)).toBeUndefined();
+    expect(bindableProjectId(`${GUID}x`)).toBeUndefined();
     expect(bindableProjectId('personal')).toBeUndefined();
-  });
-
-  it('gives undefined for an id above the safe-integer range', () => {
-    expect(bindableProjectId('9007199254740993')).toBeUndefined();
   });
 });
 
@@ -190,13 +187,12 @@ describe('tokenMintRefusal', () => {
   });
 
   it('reads the caller binding a wider-than-caller refusal carries', () => {
-    expect(tokenMintRefusal(nested('token_mint_wider_than_caller', { project_id: 5 }))).toEqual({
+    expect(tokenMintRefusal(nested('token_mint_wider_than_caller', { project_id: GUID }))).toEqual({
       code: 'token_mint_wider_than_caller',
-      projectId: 5,
+      projectId: GUID,
     });
-    expect(tokenMintRefusal(nested('token_mint_wider_than_caller', { project_id: 0 }))?.projectId).toBeNull();
-    const guid = '0b9f6a52-3c1e-4f0a-9d57-2a6c8e1b7d44';
-    expect(tokenMintRefusal(nested('token_mint_wider_than_caller', { project_id: guid }))?.projectId).toBe(guid);
+    expect(tokenMintRefusal(nested('token_mint_wider_than_caller', { project_id: 5 }))?.projectId).toBeNull();
+    expect(tokenMintRefusal(nested('token_mint_wider_than_caller', { project_id: null }))?.projectId).toBeNull();
   });
 
   it('ignores the project codes, unknown codes and the flat envelope', () => {

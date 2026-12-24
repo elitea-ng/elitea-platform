@@ -21,15 +21,15 @@ const APPLICATIONS = `${BASE}/elitea_core/applications/prompt_lib/:projectId`;
 const TEAM = `${BASE}/elitea_core/agent_team/prompt_lib/:projectId/:teamId`;
 
 const team: AgentTeam = {
-  id: 3,
-  project_id: 1,
+  id: '00000003-0000-4000-8001-000000000000',
+  project_id: '00000001-0000-4000-8001-000000000000',
   name: 'Release crew',
   description: 'Writes the notes',
   floor_policy: 'lead',
   lead_position: 1,
   members: [
-    { application_id: 31, project_id: 1, version_id: 41, name: 'Mira' },
-    { application_id: 32, project_id: 1, version_id: 42, name: 'CI Doctor' },
+    { application_id: '00000031-0000-4000-8001-000000000000', project_id: '00000001-0000-4000-8001-000000000000', version_id: '00000041-0000-4000-8001-000000000000', name: 'Mira' },
+    { application_id: '00000032-0000-4000-8001-000000000000', project_id: '00000001-0000-4000-8001-000000000000', version_id: '00000042-0000-4000-8001-000000000000', name: 'CI Doctor' },
   ],
   created_by: 7,
   created_at: '2026-11-09T10:00:00Z',
@@ -52,9 +52,9 @@ beforeEach(() => {
     http.get(APPLICATIONS, () =>
       HttpResponse.json({
         rows: [
-          { id: '31', project_id: '1', name: 'Mira', meta: { icon_meta: { url: '/icons/mira.png' } } },
-          { id: '32', project_id: '1', name: 'CI Doctor' },
-          { id: '33', project_id: '1', name: 'Scribe', meta: { icon_meta: { url: '/icons/scribe.png' } } },
+          { id: '00000031-0000-4000-8001-000000000000', project_id: '00000001-0000-4000-8001-000000000000', name: 'Mira', meta: { icon_meta: { url: '/icons/mira.png' } } },
+          { id: '00000032-0000-4000-8001-000000000000', project_id: '00000001-0000-4000-8001-000000000000', name: 'CI Doctor' },
+          { id: '33', project_id: '00000001-0000-4000-8001-000000000000', name: 'Scribe', meta: { icon_meta: { url: '/icons/scribe.png' } } },
         ],
         total: 3,
       }),
@@ -66,7 +66,7 @@ afterEach(() => resetGeneratedClient());
 function renderDialog(): void {
   renderWithQueryAndTheme(
     <TeamEditDialog
-      projectId="1"
+      projectId={'00000001-0000-4000-8001-000000000000'}
       open
       team={team}
       renderAvatar={renderAvatar}
@@ -123,7 +123,7 @@ describe('TeamEditDialog (issue 3142)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(saved).toBeDefined());
-    expect(saved).toMatchObject({ lead_position: 2, members: [{ application_id: 32 }, { application_id: 31 }] });
+    expect(saved).toMatchObject({ lead_position: 2, members: [{ application_id: '00000032-0000-4000-8001-000000000000' }, { application_id: '00000031-0000-4000-8001-000000000000' }] });
   });
 
   it('offers the project agents in the picker with their avatars', async () => {

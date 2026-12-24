@@ -72,7 +72,7 @@ function respondWith(status: number, body: Record<string, unknown>): void {
  * would fail for the wrong reason.
  */
 const INACTIVE_ROW = {
-  project_id: 41,
+  project_id: '00000041-0000-4000-8001-000000000000',
   provider_name: 'wikis',
   service_location_url: 'https://elitea-deepwiki:8080',
   healthy: true,
@@ -169,13 +169,13 @@ describe('AdminServiceDescriptors', () => {
       total: 2,
       rows: [
         {
-          project_id: 13,
+          project_id: '00000013-0000-4000-8001-000000000000',
           provider_name: 'deepwiki',
           service_location_url: 'http://provider.example.com/deepwiki',
           healthy: true,
         },
         {
-          project_id: 13,
+          project_id: '00000013-0000-4000-8001-000000000000',
           provider_name: 'inventory',
           service_location_url: 'http://provider.example.com/inventory',
           healthy: false,
@@ -202,7 +202,7 @@ describe('AdminServiceDescriptors', () => {
     respondWith(200, {
       rows: [
         {
-          project_id: 1,
+          project_id: '00000001-0000-4000-8001-000000000000',
           provider_name: 'imagegen',
           service_location_url: 'https://provider.example.com/imagegen',
           healthy: false,
@@ -231,7 +231,7 @@ describe('AdminServiceDescriptors', () => {
     respondWith(200, {
       rows: [
         {
-          project_id: 3,
+          project_id: '00000003-0000-4000-8001-000000000000',
           provider_name: 'retired',
           service_location_url: 'https://provider.example.com/retired',
           healthy: null,
@@ -239,7 +239,7 @@ describe('AdminServiceDescriptors', () => {
           reason: 'superseded',
         },
         {
-          project_id: 3,
+          project_id: '00000003-0000-4000-8001-000000000000',
           provider_name: 'recorded',
           service_location_url: 'https://provider.example.com/recorded',
           healthy: true,
@@ -264,7 +264,7 @@ describe('AdminServiceDescriptors', () => {
     respondWith(200, {
       rows: [
         {
-          project_id: 3,
+          project_id: '00000003-0000-4000-8001-000000000000',
           provider_name: 'origin-only',
           service_location_url: 'https://provider.example.com/origin-only',
           healthy: null,
@@ -284,7 +284,7 @@ describe('AdminServiceDescriptors', () => {
     respondWith(200, {
       rows: [
         {
-          project_id: 3,
+          project_id: '00000003-0000-4000-8001-000000000000',
           provider_name: 'future',
           service_location_url: 'https://provider.example.com/future',
           healthy: null,
@@ -311,19 +311,19 @@ describe('AdminServiceDescriptors', () => {
     respondWith(200, {
       rows: [
         {
-          project_id: 4,
+          project_id: '00000004-0000-4000-8001-000000000000',
           provider_name: 'unprobed',
           service_location_url: 'https://provider.example.com/unprobed',
           healthy: null,
         },
         {
-          project_id: 4,
+          project_id: '00000004-0000-4000-8001-000000000000',
           provider_name: 'live',
           service_location_url: 'https://provider.example.com/live',
           healthy: true,
         },
         {
-          project_id: 4,
+          project_id: '00000004-0000-4000-8001-000000000000',
           provider_name: 'down',
           service_location_url: 'https://provider.example.com/down',
           healthy: false,
@@ -349,7 +349,7 @@ describe('AdminServiceDescriptors', () => {
     respondWith(200, {
       rows: [
         {
-          project_id: 7,
+          project_id: '00000007-0000-4000-8001-000000000000',
           provider_name: 'silent',
           service_location_url: 'https://provider.example.com/silent',
         },
@@ -391,7 +391,7 @@ describe('AdminServiceDescriptors', () => {
     respondWith(200, {
       rows: [
         {
-          project_id: 7,
+          project_id: '00000007-0000-4000-8001-000000000000',
           provider_name: 'envelope-probe',
           service_location_url: 'https://provider.example.com/probe',
           healthy: true,

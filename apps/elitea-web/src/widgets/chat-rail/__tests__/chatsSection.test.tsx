@@ -50,14 +50,14 @@ function Section({ canArchive = true, canDeleteFolder = false }: { readonly canA
       <button type="button" onClick={() => setShown((current) => !current)}>
         toggle list
       </button>
-      {shown && <ChatsSection projectId="42" pathname={location.pathname} canArchive={canArchive} canDeleteFolder={canDeleteFolder} />}
+      {shown && <ChatsSection projectId={'00000042-0000-4000-8001-000000000000'} pathname={location.pathname} canArchive={canArchive} canDeleteFolder={canDeleteFolder} />}
       <p data-testid="where">{location.pathname}</p>
       <Outlet />
     </>
   );
 }
 
-function mount(path = '/chat/72', canArchive = true, canDeleteFolder = false) {
+function mount(path = '/chat/00000072-0000-4000-8001-000000000000', canArchive = true, canDeleteFolder = false) {
   const rootRoute = createRootRoute({ component: () => <Section canArchive={canArchive} canDeleteFolder={canDeleteFolder} /> });
   const page = () => null;
   const router = createRouter({
@@ -82,7 +82,7 @@ let forked: { readonly id: string; readonly body: unknown }[];
 
 beforeEach(() => {
   resetConfigForTests();
-  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '1' };
+  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '00000001-0000-4000-8001-000000000000' };
   configureGeneratedClient({ baseUrl: '/api/v2' });
   clearNamespace();
   archived = [];
@@ -106,7 +106,7 @@ beforeEach(() => {
     http.get('*/elitea_core/conversations/prompt_lib/:projectId', () => HttpResponse.json({ rows: [], total: 0 })),
     http.post('*/elitea_core/conversation_fork/prompt_lib/:projectId/:conversationId', async ({ params, request }) => {
       forked.push({ id: String(params['conversationId']), body: await request.json().catch(() => null) });
-      return HttpResponse.json({ id: 90, uuid: '00000000-0000-4000-8000-000000000090', name: 'Helm values (fork)', source: 'elitea', created_at: at, updated_at: at, duration: -1, message_groups_count: 2, is_pinned: false, is_archived: false, forked_from: { conversation_id: 77 } }, { status: 201 });
+      return HttpResponse.json({ id: 90, uuid: '00000000-0000-4000-8000-000000000090', name: 'Helm values (fork)', source: 'elitea', created_at: at, updated_at: at, duration: -1, message_groups_count: 2, is_pinned: false, is_archived: false, forked_from: { conversation_id: '00000077-0000-4000-8001-000000000000' } }, { status: 201 });
     }),
   );
 });
@@ -179,7 +179,7 @@ describe('ChatsSection', () => {
 
   it('opens a closed group that holds the open conversation, keeps it selected after the list is read again, and lets the person close the group', async () => {
     const user = userEvent.setup();
-    mount('/chat/77');
+    mount('/chat/00000077-0000-4000-8001-000000000000');
     const open = await screen.findByText('Helm values');
     expect(open.closest('button')).toHaveAttribute('aria-current', 'page');
     expect(caption('Previous 7 days')).toHaveAttribute('aria-expanded', 'true');
@@ -202,7 +202,7 @@ describe('ChatsSection', () => {
 
   it('highlights the open conversation and opens another on click', async () => {
     const user = userEvent.setup();
-    const router = mount('/chat/72');
+    const router = mount('/chat/00000072-0000-4000-8001-000000000000');
     const open = await screen.findByText('quick overview');
     expect(open.closest('button')).toHaveAttribute('aria-current', 'page');
     await user.click(caption('Previous 7 days'));
@@ -235,7 +235,7 @@ describe('ChatsSection', () => {
       http.delete('*/elitea_core/folder/prompt_lib/:projectId/:folderId', () => HttpResponse.json({ error: 'the folder could not be deleted' }, { status: 409 })),
     );
     const user = userEvent.setup();
-    mount('/chat/72', true, true);
+    mount('/chat/00000072-0000-4000-8001-000000000000', true, true);
     const folder = await screen.findByTestId('shell-chats-folder');
     await user.click(within(folder).getByTestId('shell-chats-folder-more'));
     await user.click(await screen.findByRole('menuitem', { name: 'Delete…' }));
@@ -247,7 +247,7 @@ describe('ChatsSection', () => {
 
   it('disables Archive without the archive right (the server would answer 403)', async () => {
     const user = userEvent.setup();
-    mount('/chat/72', false);
+    mount('/chat/00000072-0000-4000-8001-000000000000', false);
     await screen.findByText('quick overview');
     await user.click(caption('Yesterday'));
     await screen.findByText('Postgres connection math');
@@ -308,7 +308,7 @@ describe('ChatsSection', () => {
         HttpResponse.json([{ name: 'models.chat.folders.get', enabled: true }, { name: 'models.teams.create', enabled: true }])),
       http.post('*/elitea_core/agent_team_from_conversation/prompt_lib/:projectId/:conversationId', async ({ params, request }) => {
         saved = { id: String(params['conversationId']), body: await request.json() };
-        return HttpResponse.json({ id: 3, project_id: 42, name: 'Crew', description: '', floor_policy: 'addressed', lead_position: 0, members: [] }, { status: 201 });
+        return HttpResponse.json({ id: 3, project_id: '00000042-0000-4000-8001-000000000000', name: 'Crew', description: '', floor_policy: 'addressed', lead_position: 0, members: [] }, { status: 201 });
       }),
     );
     mount();
@@ -367,15 +367,15 @@ describe('ChatsSection', () => {
       expect(screen.getAllByTestId('activity-needs-you').map((node) => node.textContent)).toEqual(['1 needs you']);
 
       // The turn finishes while the person looks at the list: the row turns unread, without a refetch.
-      await waitFor(() => expect(registry.getOpen().some((source) => source.url === 'https://elitea.example/events/prompt_lib/42')).toBe(true));
-      registry.emit('conversation_activity', JSON.stringify({ conversation_id: 72, state: 'idle', since: later, last_activity_at: later, unread_hint: true }));
+      await waitFor(() => expect(registry.getOpen().some((source) => source.url === 'https://elitea.example/events/prompt_lib/00000042-0000-4000-8001-000000000000')).toBe(true));
+      registry.emit('conversation_activity', JSON.stringify({ conversation_id: '00000072-0000-4000-8001-000000000000', state: 'idle', since: later, last_activity_at: later, unread_hint: true }));
       await waitFor(() => expect(glyphOf('quick overview')).toHaveAttribute('data-kind', 'unread'));
       expect(screen.getByText('quick overview')).toHaveAttribute('data-unread', 'true');
       // Another turn pauses: the group counts it at once.
-      registry.emit('conversation_activity', JSON.stringify({ conversation_id: 75, state: 'needs_you', since: later, last_activity_at: later, unread_hint: true }));
+      registry.emit('conversation_activity', JSON.stringify({ conversation_id: '00000075-0000-4000-8001-000000000000', state: 'needs_you', since: later, last_activity_at: later, unread_hint: true }));
       await waitFor(() => expect(screen.getAllByTestId('activity-needs-you').map((node) => node.textContent)).toEqual(['1 needs you', '1 needs you']));
       // The person read it on another device.
-      registry.emit('conversation_activity', JSON.stringify({ conversation_id: 72, unread_hint: false, read_at: new Date(Date.now() + 10_000).toISOString() }));
+      registry.emit('conversation_activity', JSON.stringify({ conversation_id: '00000072-0000-4000-8001-000000000000', unread_hint: false, read_at: new Date(Date.now() + 10_000).toISOString() }));
       await waitFor(() => expect(glyphOf('quick overview')).toHaveAttribute('data-kind', 'done'));
     } finally {
       registry.restore();

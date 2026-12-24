@@ -29,7 +29,7 @@ function version(id: string, name: string, state = 'available'): MarketplaceVers
 function plan(overrides: Partial<MarketplaceUpgradePlan> = {}): MarketplaceUpgradePlan {
   return {
     current_version: {
-      id: '1',
+      id: '00000001-0000-4000-8001-000000000000',
       name: 'v1',
       state: 'available',
       state_reason: '',
@@ -37,7 +37,7 @@ function plan(overrides: Partial<MarketplaceUpgradePlan> = {}): MarketplaceUpgra
       published_at: '2026-10-01T00:00:00Z',
     },
     target_version: {
-      id: '3',
+      id: '00000003-0000-4000-8001-000000000000',
       name: 'v3',
       state: 'current',
       state_reason: '',
@@ -64,7 +64,7 @@ let planUrls: string[] = [];
 function mock(
   planned: MarketplaceUpgradePlan,
   post?: () => Response,
-  listed: MarketplaceVersion[] = [version('3', 'v3', 'current'), version('2', 'v2'), version('1', 'v1')],
+  listed: MarketplaceVersion[] = [version('00000003-0000-4000-8001-000000000000', 'v3', 'current'), version('2', 'v2'), version('00000001-0000-4000-8001-000000000000', 'v1')],
 ): void {
   posts = [];
   planUrls = [];
@@ -85,8 +85,8 @@ function mock(
       return (
         post?.() ??
         HttpResponse.json({
-          application_id: '88',
-          version_id: '3',
+          application_id: '00000088-0000-4000-8001-000000000000',
+          version_id: '00000003-0000-4000-8001-000000000000',
           applied: !planned.needs_approval,
           awaiting_approval: planned.needs_approval,
         })
@@ -103,11 +103,11 @@ function mock(
       <UpgradeDialog
         open
         onClose={() => undefined}
-        projectId="5"
-        applicationId={88}
+        projectId={'00000005-0000-4000-8001-000000000000'}
+        applicationId={'00000088-0000-4000-8001-000000000000'}
         listingId="7"
-        pinnedVersionId="1"
-        initialVersionId="3"
+        pinnedVersionId={'00000001-0000-4000-8001-000000000000'}
+        initialVersionId={'00000003-0000-4000-8001-000000000000'}
       />
     </QueryClientProvider>,
   );
@@ -119,7 +119,7 @@ describe('UpgradeDialog', () => {
   });
 
   it('says so when the listing has no other version, with the way on', async () => {
-    mock(plan(), undefined, [version('1', 'v1')]);
+    mock(plan(), undefined, [version('00000001-0000-4000-8001-000000000000', 'v1')]);
     const dialog = await screen.findByTestId('upgrade-dialog');
     expect(await within(dialog).findByTestId('upgrade-no-versions')).toHaveTextContent('no other version');
     expect(within(dialog).getByRole('button', { name: 'Upgrade' })).toBeDisabled();
@@ -136,11 +136,11 @@ describe('UpgradeDialog', () => {
     expect(body).toHaveTextContent('replace /definition/version/instructions: be brief');
     expect(within(dialog).getByTestId('upgrade-approval-note')).toHaveTextContent('needs no approval');
     // The pinned version is not offered, and the plan asked for the chosen one.
-    expect(within(dialog).queryByTestId('hire-version-1')).toBeNull();
+    expect(within(dialog).queryByTestId('hire-version-00000001-0000-4000-8001-000000000000')).toBeNull();
     expect(planUrls[0]).toBe('?version_id=3');
 
     await user.click(within(dialog).getByRole('button', { name: 'Upgrade' }));
-    await waitFor(() => expect(posts).toEqual([{ version_id: '3', bindings: [] }]));
+    await waitFor(() => expect(posts).toEqual([{ version_id: '00000003-0000-4000-8001-000000000000', bindings: [] }]));
     expect(await within(dialog).findByTestId('upgrade-result')).toHaveTextContent('The agent was upgraded.');
   });
 

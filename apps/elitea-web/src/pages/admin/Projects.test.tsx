@@ -496,7 +496,7 @@ describe('Admin › Projects', () => {
       await waitFor(() => expect(writes()).toHaveLength(2));
       expect(writes().map((entry) => entry.method)).toEqual(['DELETE-project', 'DELETE-project']);
       expect(writes()[0]!.url).toContain('/projects/project/administration/41');
-      expect(writes()[1]!.url).toContain('/projects/project/administration/42');
+      expect(writes()[1]!.url).toContain('/projects/project/administration/00000042-0000-4000-8001-000000000000');
       // A critical action (ADR-0059 R3.8b): the reason code travels in the
       // DELETE's header on every request of the loop.
       expect(writes().map((entry) => entry.body)).toEqual([{ reasonCode: 'incident' }, { reasonCode: 'incident' }]);
@@ -504,7 +504,7 @@ describe('Admin › Projects', () => {
 
     it('reports the projects it could not delete, by name', async () => {
       server.use(
-        http.delete('*/projects/project/administration/42', () =>
+        http.delete('*/projects/project/administration/00000042-0000-4000-8001-000000000000', () =>
           HttpResponse.json({ steps: [] }, { status: 500 }),
         ),
       );
@@ -699,7 +699,7 @@ describe('Admin › Projects', () => {
 
       await waitFor(() => expect(writes()).toHaveLength(1));
       expect(writes()[0]!.method).toBe('POST-member');
-      expect(writes()[0]!.url).toContain('/admin/users/administration/41');
+      expect(writes()[0]!.url).toContain('/admin/users/administration/00000041-0000-4000-8001-000000000000');
       expect(writes()[0]!.body).toEqual({ emails: ['new@example.com'], roles: ['admin'] });
     });
 

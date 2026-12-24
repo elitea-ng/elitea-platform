@@ -70,8 +70,8 @@ beforeEach(() => {
     skipped: 0,
     failed: 0,
     results: [
-      { user_id: 11, user_email: 'ada@example.com', project_id: 7, project_name: 'alpha-team', status: 'ok', outcome: 'added', msg: 'added' },
-      { user_id: 11, user_email: 'ada@example.com', project_id: 8, project_name: 'beta-team', status: 'ok', outcome: 'added', msg: 'added' },
+      { user_id: 11, user_email: 'ada@example.com', project_id: '00000007-0000-4000-8001-000000000000', project_name: 'alpha-team', status: 'ok', outcome: 'added', msg: 'added' },
+      { user_id: 11, user_email: 'ada@example.com', project_id: '00000008-0000-4000-8001-000000000000', project_name: 'beta-team', status: 'ok', outcome: 'added', msg: 'added' },
     ],
   };
   configureGeneratedClient({ baseUrl: '/api/v2' });
@@ -163,8 +163,8 @@ describe('Admin › Users › Bulk invite', () => {
       skipped: 0,
       failed: 1,
       results: [
-        { user_id: 11, user_email: 'ada@example.com', project_id: 7, project_name: 'alpha-team', status: 'ok', outcome: 'added', msg: 'added' },
-        { user_id: 11, user_email: 'ada@example.com', project_id: 8, project_name: 'beta-team', status: 'error', outcome: 'unknown_role', msg: 'no such role' },
+        { user_id: 11, user_email: 'ada@example.com', project_id: '00000007-0000-4000-8001-000000000000', project_name: 'alpha-team', status: 'ok', outcome: 'added', msg: 'added' },
+        { user_id: 11, user_email: 'ada@example.com', project_id: '00000008-0000-4000-8001-000000000000', project_name: 'beta-team', status: 'error', outcome: 'unknown_role', msg: 'no such role' },
       ],
     };
     const user = userEvent.setup();

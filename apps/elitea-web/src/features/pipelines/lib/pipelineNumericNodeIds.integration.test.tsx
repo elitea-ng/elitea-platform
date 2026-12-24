@@ -30,7 +30,7 @@ nodes:
   - {id: 3, type: llm, transition: END}
   - {id: 4, type: hitl, routes: {approve: 3}}
 `;
-const PIPELINE_PATH = '/pipelines/latest/1';
+const PIPELINE_PATH = '/pipelines/latest/00000001-0000-4000-8001-000000000000';
 
 function doc(source: string): YamlPipelineDocument {
   return load(source) as YamlPipelineDocument;
@@ -53,7 +53,7 @@ beforeEach(() => {
 describe('numeric node ids: parsing', () => {
   it('parseYaml yields string node ids and 1>2 edges for unquoted numeric ids', () => {
     const { nodes, edges } = parseYaml(doc(NUMERIC_YAML));
-    expect(nodes.map((node) => node.id)).toEqual(['END', '1', '2', '3', '4']);
+    expect(nodes.map((node) => node.id)).toEqual(['END', '00000001-0000-4000-8001-000000000000', '2', '00000003-0000-4000-8001-000000000000', '4']);
     nodes.forEach((node) => expect(typeof node.id).toBe('string'));
     expect(edgePairs(edges)).toEqual(expect.arrayContaining(['1>2', '2>3', '2>4', '3>END', '4>3']));
     edges.forEach((edge) => {
@@ -64,7 +64,7 @@ describe('numeric node ids: parsing', () => {
 
   it('keeps a node whose id is 0 (an unnormalized 0 is falsy and was dropped as an empty route)', () => {
     const { nodes, edges } = parseYaml(doc('entry_point: 1\nnodes:\n  - {id: 1, type: llm, transition: 0}\n  - {id: 0, type: llm, transition: END}\n'));
-    expect(nodes.map((node) => node.id)).toEqual(['END', '1', '0']);
+    expect(nodes.map((node) => node.id)).toEqual(['END', '00000001-0000-4000-8001-000000000000', '0']);
     expect(edgePairs(edges)).toContain('1>0');
   });
 
@@ -72,20 +72,20 @@ describe('numeric node ids: parsing', () => {
     const legacy = doc('entry_point: 1\nnodes:\n  - id: 1\n    decision: {nodes: [2]}\n  - {id: 2, type: llm, transition: END}\n');
     const result = migerateLegacyNodes(legacy) as { yamlJson: YamlPipelineDocument; flowNodesToRemove: string[] };
     expect(result.flowNodesToRemove).toEqual(['1~~~DecisionNode']);
-    expect(result.yamlJson.entry_point).toBe('1');
-    expect(result.yamlJson.nodes?.map((node) => node.id)).toEqual(['1', 'Decision_1', '2']);
+    expect(result.yamlJson.entry_point).toBe('00000001-0000-4000-8001-000000000000');
+    expect(result.yamlJson.nodes?.map((node) => node.id)).toEqual(['00000001-0000-4000-8001-000000000000', 'Decision_1', '2']);
   });
 
   it('migerateLegacyNodes hands the editor a normalized document even when nothing is migrated', () => {
     const result = migerateLegacyNodes(doc(NUMERIC_YAML)) as { yamlJson: YamlPipelineDocument; flowNodesToRemove: string[] };
-    expect(result.yamlJson.entry_point).toBe('1');
+    expect(result.yamlJson.entry_point).toBe('00000001-0000-4000-8001-000000000000');
     expect(result.yamlJson.nodes?.[0]?.transition).toBe('2');
   });
 
   it('the pipeline YAML store parses a numeric-id document into string ids but keeps the source text', () => {
     const snapshot = parsePipelineYamlDocument(NUMERIC_YAML);
     expect(snapshot.yamlCode).toBe(NUMERIC_YAML);
-    expect(snapshot.yamlJsonObject['entry_point']).toBe('1');
+    expect(snapshot.yamlJsonObject['entry_point']).toBe('00000001-0000-4000-8001-000000000000');
   });
 
   it('agent context diagram (parseYamlToMermaid) renders numeric ids instead of throwing "id?.replace is not a function"', () => {
@@ -112,7 +112,7 @@ describe('numeric node ids: the store keeps the author\'s text', () => {
 
   it('stores anything a person types, including a respelling of an id', () => {
     seeded();
-    const typed = NUMERIC_YAML.replace('{id: 1,', "{id: '1',");
+    const typed = NUMERIC_YAML.replace('{id: 1,', "{id: '00000001-0000-4000-8001-000000000000',");
     usePipelineYamlStore.getState().setYamlCode(typed);
     expect(usePipelineYamlStore.getState().yamlCode).toBe(typed);
   });
@@ -182,8 +182,8 @@ describe('numeric node ids: loading a saved version', () => {
     renderHookWithProviders(() =>
       usePipelineVersionSync({
         isCreateMode: false,
-        versionDetails: { id: '7', application_id: '3', name: 'v1', status: 'draft', instructions },
-        versionId: 7,
+        versionDetails: { id: '00000007-0000-4000-8001-000000000000', application_id: '00000003-0000-4000-8001-000000000000', name: 'v1', status: 'draft', instructions },
+        versionId: '00000007-0000-4000-8001-000000000000',
       }),
     );
   }
@@ -194,12 +194,12 @@ describe('numeric node ids: loading a saved version', () => {
     const yaml = usePipelineYamlStore.getState();
     expect(yaml.yamlCode).toBe(NUMERIC_YAML);
     expect(yaml.initYamlCode).toBe(NUMERIC_YAML);
-    expect(yaml.yamlJsonObject['entry_point']).toBe('1');
-    expect(yaml.initYamlJsonObject['entry_point']).toBe('1');
+    expect(yaml.yamlJsonObject['entry_point']).toBe('00000001-0000-4000-8001-000000000000');
+    expect(yaml.initYamlJsonObject['entry_point']).toBe('00000001-0000-4000-8001-000000000000');
     expect(computeIsPipelineYamlCodeDirty(PIPELINE_PATH, yaml.yamlCode, yaml.initYamlCode)).toBe(false);
 
     const editor = usePipelineEditorStore.getState();
-    expect(editor.nodes.map((node) => node.id).sort()).toEqual(['1', '2', '3', '4', 'END']);
+    expect(editor.nodes.map((node) => node.id).sort()).toEqual(['00000001-0000-4000-8001-000000000000', '2', '00000003-0000-4000-8001-000000000000', '4', 'END']);
     expect(edgePairs(editor.edges as never)).toEqual(expect.arrayContaining(['1>2', '2>3', '2>4', '4>3']));
   });
 });
@@ -209,8 +209,8 @@ describe('numeric node ids: the real editor panel', () => {
     renderHookWithProviders(() =>
       usePipelineVersionSync({
         isCreateMode: false,
-        versionDetails: { id: '7', application_id: '3', name: 'v1', status: 'draft', instructions: source },
-        versionId: 7,
+        versionDetails: { id: '00000007-0000-4000-8001-000000000000', application_id: '00000003-0000-4000-8001-000000000000', name: 'v1', status: 'draft', instructions: source },
+        versionId: '00000007-0000-4000-8001-000000000000',
       }),
     );
   }
@@ -218,7 +218,7 @@ describe('numeric node ids: the real editor panel', () => {
   it('renders string-id nodes, switches Yaml and Flow without rewriting or dirtying the YAML, and keeps edges connected after an edit', async () => {
     seedFromYaml(NUMERIC_YAML);
     const setYamlDirty = vi.fn();
-    const { container } = renderWithRouterAndProject(<EditorPanel setYamlDirty={setYamlDirty} stopRun={vi.fn()} />, '1');
+    const { container } = renderWithRouterAndProject(<EditorPanel setYamlDirty={setYamlDirty} stopRun={vi.fn()} />, '00000001-0000-4000-8001-000000000000');
     const user = userEvent.setup();
 
     await waitFor(() => expect(container.querySelector('.react-flow__node[data-id="2"]')).not.toBeNull(), { timeout: 20000 });
@@ -227,7 +227,7 @@ describe('numeric node ids: the real editor panel', () => {
     // Non-editing interactions: view switches must not touch the stored text or arm the guard.
     await user.click(await screen.findByRole('button', { name: 'YAML' }));
     await user.click(await screen.findByRole('button', { name: 'Flow' }));
-    await waitFor(() => expect(container.querySelector('.react-flow__node[data-id="1"]')).not.toBeNull());
+    await waitFor(() => expect(container.querySelector('.react-flow__node[data-id="00000001-0000-4000-8001-000000000000"]')).not.toBeNull());
     const afterSwitch = usePipelineYamlStore.getState();
     expect(afterSwitch.yamlCode).toBe(NUMERIC_YAML);
     expect(computeIsPipelineYamlCodeDirty(PIPELINE_PATH, afterSwitch.yamlCode, afterSwitch.initYamlCode)).toBe(false);
@@ -240,7 +240,7 @@ describe('numeric node ids: the real editor panel', () => {
 
     const edited = usePipelineYamlStore.getState();
     const reparsed = parseYaml(doc(edited.yamlCode));
-    expect(reparsed.nodes.map((node) => node.id)).toEqual(expect.arrayContaining(['1', '2', '3', '4', 'Agent_1']));
+    expect(reparsed.nodes.map((node) => node.id)).toEqual(expect.arrayContaining(['00000001-0000-4000-8001-000000000000', '2', '00000003-0000-4000-8001-000000000000', '4', 'Agent_00000001-0000-4000-8001-000000000000']));
     expect(edgePairs(reparsed.edges)).toEqual(expect.arrayContaining(['1>2', '2>3', '2>4', '4>3']));
     expect(judgeLivePipelineGraph(edited.yamlCode).issues.map((issue) => issue.field)).not.toContain('entry_point');
     expect(computeIsPipelineYamlCodeDirty(PIPELINE_PATH, edited.yamlCode, edited.initYamlCode)).toBe(true);

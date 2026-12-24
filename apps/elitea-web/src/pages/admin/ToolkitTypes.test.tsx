@@ -67,7 +67,7 @@ const SQL_ROW = {
   },
   project_grants: [
     {
-      project_id: 7,
+      project_id: '00000007-0000-4000-8001-000000000000',
       availability: 'enabled',
       reason: 'contract 4471',
       granted_by: 'operator@example.com',

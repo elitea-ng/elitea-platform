@@ -75,7 +75,7 @@ function show() {
   render(
     <QueryClientProvider client={client}>
       <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
-        <WikiWorkspace projectId="7" identity={IDENTITY} toolkitId="42" settings={SETTINGS} toolkit={TOOLKIT} />
+        <WikiWorkspace projectId={'00000007-0000-4000-8001-000000000000'} identity={IDENTITY} toolkitId={'00000042-0000-4000-8001-000000000000'} settings={SETTINGS} toolkit={TOOLKIT} />
       </ThemeProvider>
     </QueryClientProvider>,
   );

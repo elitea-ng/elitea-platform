@@ -101,7 +101,7 @@ describe('V4 immediate Stopping... state and pipeline composer zero-steering gua
   it('sets isStopping synchronously on stop() in useChatStreamTransport even before stop API settles', async () => {
     let resolveStop: (() => void) | undefined;
     server.use(
-      http.delete(`${BASE}/elitea_core/task/prompt_lib/1/resp-1`, () =>
+      http.delete(`${BASE}/elitea_core/task/prompt_lib/00000001-0000-4000-8001-000000000000/resp-1`, () =>
         new Promise((resolve) => {
           resolveStop = () => resolve(HttpResponse.json({ ok: true }));
         }),
@@ -126,10 +126,10 @@ describe('V4 immediate Stopping... state and pipeline composer zero-steering gua
           execution_generation: 'gen-1',
           can_control: true,
           phase: 'RUNNING',
-          events_url: '/api/v2/executions/1/exec-1/events',
+          events_url: '/api/v2/executions/00000001-0000-4000-8001-000000000000/exec-1/events',
         } as never,
         conversationUuid: 'conv-stop',
-        projectId: 1,
+        projectId: '00000001-0000-4000-8001-000000000000',
       });
       expect(attached).toBe(true);
     });
@@ -201,7 +201,7 @@ describe('V4 immediate Stopping... state and pipeline composer zero-steering gua
         isStreaming: true,
         isStopping: false,
         isPipelineTarget,
-        projectId: 1,
+        projectId: '00000001-0000-4000-8001-000000000000',
         conversationId: 'conv-1',
         conversationUuid: 'conv-1',
         editorTest: {},
@@ -209,7 +209,7 @@ describe('V4 immediate Stopping... state and pipeline composer zero-steering gua
         onConversationCreated: undefined,
         onSkillsUnavailable: vi.fn(),
         send: {
-          streamTarget: () => ({ projectId: 1, responseMessageId: 'msg-1' }),
+          streamTarget: () => ({ projectId: '00000001-0000-4000-8001-000000000000', responseMessageId: 'msg-1' }),
           reattachStreamedExecution: vi.fn(),
           stop: vi.fn(),
           sendQuestion: vi.fn(),

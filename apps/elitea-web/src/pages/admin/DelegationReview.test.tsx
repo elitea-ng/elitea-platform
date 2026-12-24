@@ -27,12 +27,12 @@ const REVIEW: DelegationReview = {
   report_window_days: 14,
   projects: [
     {
-      project_id: 7,
+      project_id: '00000007-0000-4000-8001-000000000000',
       project_name: 'Support',
       pending: 3,
       legacy: 2,
       stale: 1,
-      callers: [{ application_id: 31, name: 'Triage agent', pending: 3, stale: 1 }],
+      callers: [{ application_id: '00000031-0000-4000-8001-000000000000', name: 'Triage agent', pending: 3, stale: 1 }],
     },
   ],
 };
@@ -59,14 +59,14 @@ afterEach(() => resetGeneratedClient());
 describe('AdminDelegationReview', () => {
   it('counts what awaits review per project and links each calling agent', async () => {
     renderAdminRoute(<AdminDelegationReview />);
-    const row = await screen.findByTestId('delegation-review-project-7');
+    const row = await screen.findByTestId('delegation-review-project-00000007-0000-4000-8001-000000000000');
     expect(row).toHaveTextContent('Support');
-    expect(screen.getByTestId('delegation-review-pending-7')).toHaveTextContent('3');
+    expect(screen.getByTestId('delegation-review-pending-00000007-0000-4000-8001-000000000000')).toHaveTextContent('3');
     expect(screen.getByTestId('delegation-review-count')).toHaveTextContent(
       '3 delegations await a first approval (2 from the migration of existing compositions) and 1 need re-approval, in 1 projects.',
     );
     expect(screen.getByTestId('delegation-review-count')).toHaveTextContent('Nothing was approved by the migration');
-    expect(screen.getByTestId('delegation-review-open-7-31')).toHaveAttribute('href', '/app/7/agents/all/31');
+    expect(screen.getByTestId('delegation-review-open-7-00000031-0000-4000-8001-000000000000')).toHaveAttribute('href', '/app/00000007-0000-4000-8001-000000000000/agents/all/00000031-0000-4000-8001-000000000000');
   });
 
   it('says that an installation with no saved mode enforces and how to use the report window', async () => {
@@ -94,7 +94,7 @@ describe('AdminDelegationReview', () => {
   it('scans the compositions again and refreshes the queue', async () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminDelegationReview />);
-    await screen.findByTestId('delegation-review-project-7');
+    await screen.findByTestId('delegation-review-project-00000007-0000-4000-8001-000000000000');
     await user.click(screen.getByTestId('delegation-review-scan'));
     expect(await screen.findByTestId('delegation-review-scanned')).toHaveTextContent(
       'Scanned 5 compositions; 1 pending grants were written.',
@@ -133,7 +133,7 @@ describe('view only', () => {
   it('disables the writes at the read level and keeps the listing', async () => {
     serveConsoleLevel('read', 'delegation-review');
     renderAdminRoute(<AdminDelegationReview />);
-    await screen.findByTestId('delegation-review-project-7');
+    await screen.findByTestId('delegation-review-project-00000007-0000-4000-8001-000000000000');
     await findViewOnlyNotice();
     await waitFor(() => expect(screen.getByTestId('delegation-review-scan')).toBeDisabled());
     expect(enabledWriteControls()).toEqual([]);

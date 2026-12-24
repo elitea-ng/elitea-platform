@@ -34,7 +34,7 @@ const BINDING_TEMPLATE = {
   id: "7",
   display_name: "Platform Team",
   external_id: "grp-1",
-  project_id: 12,
+  project_id: '00000012-0000-4000-8001-000000000000',
   project_name: "Platform",
   role_name: "editor",
   members: [
@@ -48,7 +48,7 @@ const BINDINGS = [
     id: "7",
     display_name: "Platform Team",
     external_id: "grp-1",
-    project_id: 12,
+    project_id: '00000012-0000-4000-8001-000000000000',
     project_name: "Platform",
     role_name: "editor",
     members: [
@@ -70,7 +70,7 @@ function useBindingHandlers(
   options: {
     saveStatus?: number;
     saveBody?: Record<string, string>;
-    bindings?: (typeof BINDINGS)[number][];
+    bindings?: (Omit<(typeof BINDINGS)[number], "project_id"> & { project_id: string | null })[];
     total?: number;
     projectRoles?: string[];
   } = {},
@@ -198,7 +198,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
       id: "8",
       display_name: "LLM Managers",
       mode: "administration",
-      project_id: 0,
+      project_id: null,
       project_name: "",
       role_name: "llm_manager",
     };
@@ -253,7 +253,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
     expect(created?.body).toEqual({
       display_name: "Finance",
       mode: "project",
-      project_id: 12,
+      project_id: '00000012-0000-4000-8001-000000000000',
       role_name: "viewer",
       reason_code: "incident",
       reason: "ticket 42",

@@ -22,7 +22,7 @@ import { SidebarHeader } from '../ui/SidebarHeader';
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
 async function renderHeader(collapsed: boolean): Promise<void> {
-  const auth = { getUser: () => ({ personal_project_id: '1' }), getSelectedProjectId: () => undefined };
+  const auth = { getUser: () => ({ personal_project_id: '00000001-0000-4000-8001-000000000000' }), getSelectedProjectId: () => undefined };
   const rootRoute = createRootRoute();
   const homeRoute = createRoute({
     getParentRoute: () => rootRoute,

@@ -28,7 +28,7 @@ class ResizeObserverStub {
   }
 }
 
-const CONTEXT: CredentialFormContext = { projectId: '7', isTeamProject: true, canUpdate: true, canDelete: true };
+const CONTEXT: CredentialFormContext = { projectId: '00000007-0000-4000-8001-000000000000', isTeamProject: true, canUpdate: true, canDelete: true };
 
 /** The llm_model type as the server publishes it (addLLMModelFormContract). */
 const LLM_MODEL_TYPE = {
@@ -75,14 +75,14 @@ function renderForm(ui: ReactNode) {
 function serveType(): void {
   server.use(
     http.get(`${BASE}/configurations/available/`, () => HttpResponse.json([LLM_MODEL_TYPE])),
-    http.get(`${BASE}/configurations/configurations/7`, () =>
+    http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () =>
       HttpResponse.json({ items: [{ elitea_title: 'openai_creds', type: 'open_ai' }], total: 1, shared: { items: [], total: 0 } }),
     ),
   );
 }
 
 function renderEdit(): void {
-  server.use(http.get(`${BASE}/configurations/configuration/7/abc`, () => HttpResponse.json(STORED_MODEL)));
+  server.use(http.get(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, () => HttpResponse.json(STORED_MODEL)));
   renderForm(
     <CredentialForm
       context={CONTEXT}
@@ -123,11 +123,11 @@ describe('LLM model form — Test connection', () => {
     let body: Record<string, unknown> | undefined;
     let storedCalls = 0;
     server.use(
-      http.post(`${BASE}/configurations/check_connection/7/llm_model`, async ({ request }) => {
+      http.post(`${BASE}/configurations/check_connection/00000007-0000-4000-8001-000000000000/llm_model`, async ({ request }) => {
         body = (await request.json()) as Record<string, unknown>;
         return HttpResponse.json({ success: true, message: 'Connected', latency_ms: 900 });
       }),
-      http.post(`${BASE}/configurations/check_stored_connection/7/abc`, () => {
+      http.post(`${BASE}/configurations/check_stored_connection/00000007-0000-4000-8001-000000000000/abc`, () => {
         storedCalls += 1;
         return HttpResponse.json({ success: true });
       }),
@@ -150,7 +150,7 @@ describe('LLM model form — Test connection', () => {
     serveType();
     const message = 'Model testing is not supported by this LLM gateway version. Update the LLM gateway to test a model.';
     server.use(
-      http.post(`${BASE}/configurations/check_connection/7/llm_model`, () =>
+      http.post(`${BASE}/configurations/check_connection/00000007-0000-4000-8001-000000000000/llm_model`, () =>
         HttpResponse.json({ success: false, unsupported: true, reason: 'unsupported_type', message }, { status: 400 }),
       ),
     );
@@ -165,7 +165,7 @@ describe('LLM model form — Test connection', () => {
   it('shows the categorised failure and clears it when the model name changes', async () => {
     serveType();
     server.use(
-      http.post(`${BASE}/configurations/check_connection/7/llm_model`, () =>
+      http.post(`${BASE}/configurations/check_connection/00000007-0000-4000-8001-000000000000/llm_model`, () =>
         HttpResponse.json({ success: false, message: 'Model not found: The API deployment for this resource does not exist.' }, { status: 400 }),
       ),
     );

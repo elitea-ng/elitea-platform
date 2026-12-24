@@ -16,7 +16,7 @@ import { useEditApplicationData } from './useEditApplicationData';
 
 function detail() {
   return {
-    id: '42',
+    id: '00000042-0000-4000-8001-000000000000',
     name: 'My Agent',
     description: 'A helpful agent',
     icon: '',
@@ -26,7 +26,7 @@ function detail() {
       { id: '1', name: 'base', status: 'draft', agent_type: 'classic', created_at: '2026-01-01T00:00:00Z' },
       { id: '2', name: 'v2', status: 'published', agent_type: 'classic', created_at: '2026-01-02T00:00:00Z' },
     ],
-    version_details: { id: '1', application_id: '42', name: 'base', status: 'draft' },
+    version_details: { id: '1', application_id: '00000042-0000-4000-8001-000000000000', name: 'base', status: 'draft' },
   };
 }
 
@@ -46,7 +46,7 @@ afterEach(() => {
 describe('useEditApplicationData', () => {
   it('resolves detail/versions/activeVersion from the default (no explicit :version) path', async () => {
     server.use(getGetApplicationMockHandler(detail()));
-    const { result } = renderHook(() => useEditApplicationData('9', 42, undefined), { wrapper });
+    const { result } = renderHook(() => useEditApplicationData('9', '00000042-0000-4000-8001-000000000000', undefined), { wrapper });
 
     await waitFor(() => expect(result.current.detail?.name).toBe('My Agent'));
     expect(result.current.versions).toHaveLength(2);
@@ -64,13 +64,13 @@ describe('useEditApplicationData', () => {
       getGetApplicationMockHandler(detail()),
       getGetApplicationVersionDetailMockHandler({
         id: '2',
-        application_id: '42',
+        application_id: '00000042-0000-4000-8001-000000000000',
         name: 'v2',
         status: 'published',
         instructions: 'Explicit version instructions.',
       }),
     );
-    const { result } = renderHook(() => useEditApplicationData('9', 42, '2'), { wrapper });
+    const { result } = renderHook(() => useEditApplicationData('9', '00000042-0000-4000-8001-000000000000', '2'), { wrapper });
 
     await waitFor(() => expect(result.current.activeVersion?.id).toBe('2'));
     expect(result.current.activeVersion?.instructions).toBe('Explicit version instructions.');
@@ -78,7 +78,7 @@ describe('useEditApplicationData', () => {
 
   it("does NOT issue a second fetch when the URL :version matches the detail response's own default version", async () => {
     server.use(getGetApplicationMockHandler(detail()));
-    const { result } = renderHook(() => useEditApplicationData('9', 42, '1'), { wrapper });
+    const { result } = renderHook(() => useEditApplicationData('9', '00000042-0000-4000-8001-000000000000', '1'), { wrapper });
 
     await waitFor(() => expect(result.current.activeVersion?.id).toBe('1'));
     // No crash / no stuck-fetching state — the explicit-version query stays disabled.
@@ -91,7 +91,7 @@ describe('useEditApplicationData', () => {
         HttpResponse.json({ error: 'not found' }, { status: 404 }),
       ),
     );
-    const { result } = renderHook(() => useEditApplicationData('9', 42, undefined), { wrapper });
+    const { result } = renderHook(() => useEditApplicationData('9', '00000042-0000-4000-8001-000000000000', undefined), { wrapper });
 
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(result.current.isDetailNotFound).toBe(true);
@@ -103,7 +103,7 @@ describe('useEditApplicationData', () => {
         HttpResponse.json({ error: 'bad request' }, { status: 400 }),
       ),
     );
-    const { result } = renderHook(() => useEditApplicationData('9', 42, undefined), { wrapper });
+    const { result } = renderHook(() => useEditApplicationData('9', '00000042-0000-4000-8001-000000000000', undefined), { wrapper });
 
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(result.current.isDetailNotFound).toBe(true);
@@ -115,7 +115,7 @@ describe('useEditApplicationData', () => {
         HttpResponse.json({ error: 'boom' }, { status: 500 }),
       ),
     );
-    const { result } = renderHook(() => useEditApplicationData('9', 42, undefined), { wrapper });
+    const { result } = renderHook(() => useEditApplicationData('9', '00000042-0000-4000-8001-000000000000', undefined), { wrapper });
 
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(result.current.isDetailNotFound).toBe(false);
@@ -123,7 +123,7 @@ describe('useEditApplicationData', () => {
 
   it('isDetailNotFound stays false once the detail fetch succeeds', async () => {
     server.use(getGetApplicationMockHandler(detail()));
-    const { result } = renderHook(() => useEditApplicationData('9', 42, undefined), { wrapper });
+    const { result } = renderHook(() => useEditApplicationData('9', '00000042-0000-4000-8001-000000000000', undefined), { wrapper });
 
     await waitFor(() => expect(result.current.detail?.name).toBe('My Agent'));
     expect(result.current.isDetailNotFound).toBe(false);

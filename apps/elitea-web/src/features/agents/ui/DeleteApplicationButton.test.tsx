@@ -43,7 +43,7 @@ function renderButton(props: Partial<ComponentProps<typeof DeleteApplicationButt
           defaultMode={DEFAULT_COLOR_SCHEME}
         >
           <DeleteApplicationButton
-            applicationId="42"
+            applicationId={'00000042-0000-4000-8001-000000000000'}
             name="My Agent"
             {...props}
           />

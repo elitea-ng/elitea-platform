@@ -73,7 +73,7 @@ describe('useAppDetail', () => {
         detail({
           version_details: {
             id: '1',
-            application_id: '7',
+            application_id: '00000007-0000-4000-8001-000000000000',
             name: 'v1',
             status: 'active',
             meta: { custom_ui_route: 'wiki', provider: 'deepwiki' },

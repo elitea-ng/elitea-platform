@@ -90,7 +90,7 @@ describe('WikiSettingsPanel', () => {
         return HttpResponse.json({ ...TOOLKIT, settings: {} });
       }),
     );
-    show(<WikiSettingsPanel projectId="7" toolkitId="42" toolkit={TOOLKIT} settings={{ repository: 'acme/svc' }} />);
+    show(<WikiSettingsPanel projectId={'00000007-0000-4000-8001-000000000000'} toolkitId={'00000042-0000-4000-8001-000000000000'} toolkit={TOOLKIT} settings={{ repository: 'acme/svc' }} />);
     const content = document.querySelector('.cm-content');
     if (!(content instanceof HTMLElement)) throw new Error('no editor');
     const view = EditorView.findFromDOM(content);
@@ -112,7 +112,7 @@ describe('WikiSettingsPanel', () => {
 
   it('refuses a draft that is not JSON, against the document', async () => {
     const user = userEvent.setup();
-    show(<WikiSettingsPanel projectId="7" toolkitId="42" toolkit={TOOLKIT} settings={{ repository: 'acme/svc' }} />);
+    show(<WikiSettingsPanel projectId={'00000007-0000-4000-8001-000000000000'} toolkitId={'00000042-0000-4000-8001-000000000000'} toolkit={TOOLKIT} settings={{ repository: 'acme/svc' }} />);
     await replaceDraft(user, '{not json');
     const problem = await screen.findByTestId('wiki-settings-problem');
     expect(problem).toHaveAttribute('data-field', '');
@@ -123,7 +123,7 @@ describe('WikiSettingsPanel', () => {
     // The one check the legacy screen never made; without it a generation
     // runs and finds nothing.
     const user = userEvent.setup();
-    show(<WikiSettingsPanel projectId="7" toolkitId="42" toolkit={TOOLKIT} settings={{ repository: 'acme/svc' }} />);
+    show(<WikiSettingsPanel projectId={'00000007-0000-4000-8001-000000000000'} toolkitId={'00000042-0000-4000-8001-000000000000'} toolkit={TOOLKIT} settings={{ repository: 'acme/svc' }} />);
     await replaceDraft(user, '{"llm_model": "gpt-5"}');
     const problem = await screen.findByTestId('wiki-settings-problem');
     expect(problem).toHaveAttribute('data-field', 'repository');
@@ -141,7 +141,7 @@ describe('WikiSettingsPanel', () => {
         return HttpResponse.json({ ...body, id: 42 });
       }),
     );
-    show(<WikiSettingsPanel projectId="7" toolkitId="42" toolkit={TOOLKIT} settings={{ repository: 'acme/svc' }} />);
+    show(<WikiSettingsPanel projectId={'00000007-0000-4000-8001-000000000000'} toolkitId={'00000042-0000-4000-8001-000000000000'} toolkit={TOOLKIT} settings={{ repository: 'acme/svc' }} />);
     await user.click(screen.getByTestId('wiki-settings-save'));
     await screen.findByTestId('wiki-settings-saved');
     expect(body).toMatchObject({ id: 42, name: 'Wikis', description: 'kept', settings: { repository: 'acme/svc' } });
@@ -154,7 +154,7 @@ describe('WikiSettingsPanel', () => {
         HttpResponse.json({ error: 'nope' }, { status: 500 }),
       ),
     );
-    show(<WikiSettingsPanel projectId="7" toolkitId="42" toolkit={TOOLKIT} settings={{ repository: 'acme/svc' }} />);
+    show(<WikiSettingsPanel projectId={'00000007-0000-4000-8001-000000000000'} toolkitId={'00000042-0000-4000-8001-000000000000'} toolkit={TOOLKIT} settings={{ repository: 'acme/svc' }} />);
     await user.click(screen.getByTestId('wiki-settings-save'));
     expect(await screen.findByTestId('wiki-settings-error')).toBeVisible();
     expect(document.querySelector('.cm-content')?.textContent).toContain('acme/svc');
@@ -167,7 +167,7 @@ describe('WikiSettingsPanel', () => {
     // answers 404 — the generation "completes" with no pages and only the
     // gateway log says why. The document is still legal, so Save stays live.
     const user = userEvent.setup();
-    show(<WikiSettingsPanel projectId="7" toolkitId="42" toolkit={TOOLKIT} settings={{ repository: 'acme/svc' }} />);
+    show(<WikiSettingsPanel projectId={'00000007-0000-4000-8001-000000000000'} toolkitId={'00000042-0000-4000-8001-000000000000'} toolkit={TOOLKIT} settings={{ repository: 'acme/svc' }} />);
     await replaceDraft(user, '{"repository": "acme/svc"}');
     const hints = await screen.findAllByTestId('wiki-settings-hint');
     expect(hints.map((hint) => hint.getAttribute('data-field'))).toEqual(['llm_model', 'embedding_model']);
@@ -184,7 +184,7 @@ describe('WikiSettingsPanel', () => {
 
   it('drops the hint for a model the toolkit DOES name', async () => {
     const user = userEvent.setup();
-    show(<WikiSettingsPanel projectId="7" toolkitId="42" toolkit={TOOLKIT} settings={{ repository: 'acme/svc' }} />);
+    show(<WikiSettingsPanel projectId={'00000007-0000-4000-8001-000000000000'} toolkitId={'00000042-0000-4000-8001-000000000000'} toolkit={TOOLKIT} settings={{ repository: 'acme/svc' }} />);
     await replaceDraft(user, '{"repository": "acme/svc", "llm_model": "gpt-5"}');
     const hints = await screen.findAllByTestId('wiki-settings-hint');
     expect(hints.map((hint) => hint.getAttribute('data-field'))).toEqual(['embedding_model']);
@@ -207,7 +207,7 @@ describe('WikiSettingsPanel', () => {
 
     it('offers the project\'s own buckets', async () => {
       const user = userEvent.setup();
-      show(<WikiSettingsPanel projectId="7" toolkitId="42" toolkit={TOOLKIT} settings={{ repository: 'acme/svc' }} />);
+      show(<WikiSettingsPanel projectId={'00000007-0000-4000-8001-000000000000'} toolkitId={'00000042-0000-4000-8001-000000000000'} toolkit={TOOLKIT} settings={{ repository: 'acme/svc' }} />);
       await user.click(screen.getByTestId('wiki-source-kind-folder'));
       const field = await screen.findByTestId('wiki-source-bucket');
       await user.click(within(field).getByRole('combobox'));
@@ -228,7 +228,7 @@ describe('WikiSettingsPanel', () => {
           return HttpResponse.json({ ...body, id: 42 });
         }),
       );
-      show(<WikiSettingsPanel projectId="7" toolkitId="42" toolkit={TOOLKIT} settings={{ github_repository: 'acme/svc', code_toolkit: 9 }} />);
+      show(<WikiSettingsPanel projectId={'00000007-0000-4000-8001-000000000000'} toolkitId={'00000042-0000-4000-8001-000000000000'} toolkit={TOOLKIT} settings={{ github_repository: 'acme/svc', code_toolkit: 9 }} />);
       await chooseBucket(user, 'docs');
       await user.type(screen.getByTestId('wiki-source-prefix'), 'handbook');
       await waitFor(() => {
@@ -261,7 +261,7 @@ describe('WikiSettingsPanel', () => {
       // operator who opens the folder side and changes their mind still has
       // the toolkit they came in with.
       const user = userEvent.setup();
-      show(<WikiSettingsPanel projectId="7" toolkitId="42" toolkit={TOOLKIT} settings={{ repository: 'acme/svc' }} />);
+      show(<WikiSettingsPanel projectId={'00000007-0000-4000-8001-000000000000'} toolkitId={'00000042-0000-4000-8001-000000000000'} toolkit={TOOLKIT} settings={{ repository: 'acme/svc' }} />);
       await user.click(screen.getByTestId('wiki-source-kind-folder'));
       await screen.findByTestId('wiki-source-bucket');
       expect(editorText()).not.toContain('artifact_configuration');
@@ -274,8 +274,8 @@ describe('WikiSettingsPanel', () => {
       const user = userEvent.setup();
       show(
         <WikiSettingsPanel
-          projectId="7"
-          toolkitId="42"
+          projectId={'00000007-0000-4000-8001-000000000000'}
+          toolkitId={'00000042-0000-4000-8001-000000000000'}
           toolkit={TOOLKIT}
           settings={{ artifact_configuration: { bucket: 'docs', prefix: 'handbook' } }}
         />,
@@ -293,8 +293,8 @@ describe('WikiSettingsPanel', () => {
     it('opens on the folder side for a toolkit already configured with one', () => {
       show(
         <WikiSettingsPanel
-          projectId="7"
-          toolkitId="42"
+          projectId={'00000007-0000-4000-8001-000000000000'}
+          toolkitId={'00000042-0000-4000-8001-000000000000'}
           toolkit={TOOLKIT}
           settings={{ artifact_configuration: { bucket: 'docs', prefix: 'handbook' } }}
         />,
@@ -308,7 +308,7 @@ describe('WikiSettingsPanel', () => {
       // nothing to rewrite, and a control that silently replaced the text with
       // `{}` would discard whatever the operator was in the middle of typing.
       const user = userEvent.setup();
-      show(<WikiSettingsPanel projectId="7" toolkitId="42" toolkit={TOOLKIT} settings={{ repository: 'acme/svc' }} />);
+      show(<WikiSettingsPanel projectId={'00000007-0000-4000-8001-000000000000'} toolkitId={'00000042-0000-4000-8001-000000000000'} toolkit={TOOLKIT} settings={{ repository: 'acme/svc' }} />);
       await replaceDraft(user, '{not json');
       await screen.findByTestId('wiki-settings-problem');
       expect(screen.getByTestId('wiki-source-kind-folder')).toBeDisabled();
@@ -319,7 +319,7 @@ describe('WikiSettingsPanel', () => {
   it('says nothing about models while the draft is not JSON', async () => {
     // A hint beside "not valid JSON" would read as a second, unrelated defect.
     const user = userEvent.setup();
-    show(<WikiSettingsPanel projectId="7" toolkitId="42" toolkit={TOOLKIT} settings={{ repository: 'acme/svc' }} />);
+    show(<WikiSettingsPanel projectId={'00000007-0000-4000-8001-000000000000'} toolkitId={'00000042-0000-4000-8001-000000000000'} toolkit={TOOLKIT} settings={{ repository: 'acme/svc' }} />);
     await replaceDraft(user, '{not json');
     await screen.findByTestId('wiki-settings-problem');
     expect(screen.queryAllByTestId('wiki-settings-hint')).toEqual([]);

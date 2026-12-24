@@ -26,7 +26,7 @@ describe('pinnedFirst (issue 3957)', () => {
   const rows = [{ id: '11' }, { id: '12' }, { id: '13' }, { id: '14' }];
 
   it('moves the pinned rows to the front, each group in the order served', () => {
-    expect(pinnedFirst(rows, [14, 12]).map((row) => row.id)).toEqual(['12', '14', '11', '13']);
+    expect(pinnedFirst(rows, ['00000014-0000-4000-8001-000000000000', '00000012-0000-4000-8001-000000000000']).map((row) => row.id)).toEqual(['12', '14', '11', '13']);
   });
 
   it('leaves the order alone with no pins, or before the pins have loaded', () => {
@@ -41,6 +41,6 @@ describe('pinnedFirst (issue 3957)', () => {
   });
 
   it('ignores a pin of a row that is not loaded', () => {
-    expect(pinnedFirst(rows, [99]).map((row) => row.id)).toEqual(['11', '12', '13', '14']);
+    expect(pinnedFirst(rows, ['00000099-0000-4000-8001-000000000000']).map((row) => row.id)).toEqual(['11', '12', '13', '14']);
   });
 });

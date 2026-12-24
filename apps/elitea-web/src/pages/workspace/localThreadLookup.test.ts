@@ -6,7 +6,7 @@ import { createFakeWorkspaceIpc } from '@/shared/desktop/workspaceIpc.fake';
 
 import { findLocalWorkThread } from './localThreadLookup';
 
-const folder = (id: string): Workspace => ({ id, path: `/code/${id}`, name: id, project_id: 42, is_git: true });
+const folder = (id: string): Workspace => ({ id, path: `/code/${id}`, name: id, project_id: '00000042-0000-4000-8001-000000000000', is_git: true });
 
 function turn(conversationId: string): StoredTurn {
   return {

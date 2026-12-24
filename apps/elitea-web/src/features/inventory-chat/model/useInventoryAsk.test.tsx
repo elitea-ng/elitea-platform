@@ -33,7 +33,7 @@ const BASE = 'http://elitea.test/api/v2';
 const INVOKE_ROUTE = `${BASE}/inventory/tools/:projectId/:family/:tool/invoke`;
 const INVOCATION_ROUTE = `${BASE}/inventory/invocations/:projectId/:family/:tool/:invocationId`;
 
-const TARGET: InventoryTarget = { projectId: '7', toolkitId: '42', settings: { bucket: 'graphs' } };
+const TARGET: InventoryTarget = { projectId: '00000007-0000-4000-8001-000000000000', toolkitId: '00000042-0000-4000-8001-000000000000', settings: { bucket: 'graphs' } };
 
 interface Invoke {
   readonly path: string;
@@ -137,7 +137,7 @@ describe('useInventoryAsk', () => {
     await waitFor(() => {
       expect(invokes).toHaveLength(1);
     });
-    expect(invokes[0]?.path).toBe('/api/v2/inventory/tools/7/inventory_search/investigate/invoke');
+    expect(invokes[0]?.path).toBe('/api/v2/inventory/tools/00000007-0000-4000-8001-000000000000/inventory_search/investigate/invoke');
     expect(invokes[0]?.parameters).toEqual({
       question: 'What places orders?',
       output_format: 'json',
@@ -319,7 +319,7 @@ describe('useInventoryAsk', () => {
       result.current.stop();
     });
     await waitFor(() => {
-      expect(cancels).toEqual(['/api/v2/inventory/invocations/7/inventory_search/investigate/inv-1']);
+      expect(cancels).toEqual(['/api/v2/inventory/invocations/00000007-0000-4000-8001-000000000000/inventory_search/investigate/inv-1']);
     });
     // The engine reports the run stopped; the test ends on that, not mid-poll.
     servePoll({ status: 'Stopped' });
@@ -358,7 +358,7 @@ describe('useInventoryAsk', () => {
     expect(cancels).toEqual([]);
     release();
     await waitFor(() => {
-      expect(cancels).toEqual(['/api/v2/inventory/invocations/7/inventory_search/investigate/inv-1']);
+      expect(cancels).toEqual(['/api/v2/inventory/invocations/00000007-0000-4000-8001-000000000000/inventory_search/investigate/inv-1']);
     });
     await waitFor(() => {
       expect(result.current.pendingQuestion).toBeNull();
@@ -413,7 +413,7 @@ describe('useInventoryAsk', () => {
       expect(result.current.turns).toHaveLength(1);
     });
     expect(headers[0]?.get('X-Elitea-Inventory-Chat')).toBe(first);
-    expect(headers[0]?.get('X-Elitea-Inventory-Toolkit')).toBe('42');
+    expect(headers[0]?.get('X-Elitea-Inventory-Toolkit')).toBe('00000042-0000-4000-8001-000000000000');
 
     act(() => {
       result.current.clear();
@@ -495,7 +495,7 @@ describe('useInventoryAsk', () => {
 
       const { result } = renderHookWithProviders(() => useInventoryAsk(TARGET));
       await expect(result.current.resolveEntity('CheckoutService')).resolves.toBe('code:checkout-service');
-      expect(invokes[0]?.path).toBe('/api/v2/inventory/tools/7/inventory/get_entity/invoke');
+      expect(invokes[0]?.path).toBe('/api/v2/inventory/tools/00000007-0000-4000-8001-000000000000/inventory/get_entity/invoke');
       expect(invokes[0]?.parameters).toMatchObject({ entity_name: 'CheckoutService' });
     });
 

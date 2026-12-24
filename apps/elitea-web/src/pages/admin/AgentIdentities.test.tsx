@@ -46,7 +46,7 @@ describe('AdminAgentIdentities', () => {
     expect(line).toHaveTextContent('Agent 31, version 4');
     expect(line).toHaveTextContent('Awaiting approval');
     expect(line).toHaveTextContent('Proposed by user 12');
-    expect(screen.getByTestId(`agent-identities-agent-${BINDING_ID}`)).toHaveAttribute('href', '/app/7/agents/all/31');
+    expect(screen.getByTestId(`agent-identities-agent-${BINDING_ID}`)).toHaveAttribute('href', '/app/00000007-0000-4000-8001-000000000000/agents/all/00000031-0000-4000-8001-000000000000');
     expect(reads[0]?.get('limit')).toBe('200');
     expect(screen.queryByTestId('agent-identities-limit')).toBeNull();
   });
@@ -170,8 +170,8 @@ describe('AdminAgentIdentities', () => {
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(writes[0]?.body).toEqual({
       tenant_project_id: 7,
-      application_id: 31,
-      application_version_id: 4,
+      application_id: '00000031-0000-4000-8001-000000000000',
+      application_version_id: '00000004-0000-4000-8001-000000000000',
       definition_digest: DIGEST,
       mode: 'dedicated_agent',
       external_agent_identity_id: EXTERNAL_ID,

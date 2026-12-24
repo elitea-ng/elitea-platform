@@ -25,11 +25,11 @@ afterEach(() => {
 
 describe('Assistant answer attachments & HTML preview', () => {
   it('renders persisted skill-output attachments (html preview, storage image, json) without remove buttons', async () => {
-    globals['elitea_ui_config'] = { vite_server_url: '/api/v2', vite_base_uri: '/', vite_public_project_id: '1' };
+    globals['elitea_ui_config'] = { vite_server_url: '/api/v2', vite_base_uri: '/', vite_public_project_id: '00000001-0000-4000-8001-000000000000' };
     resetConfigForTests();
     configureGeneratedClient({ baseUrl: '/api/v2' });
     server.use(
-      http.get('/api/v2/artifacts/objects/1/chat-attachments/*', () =>
+      http.get('/api/v2/artifacts/objects/00000001-0000-4000-8001-000000000000/chat-attachments/*', () =>
         new HttpResponse('<!doctype html><html><body><h1>Dashboard</h1></body></html>', {
           status: 200,
           headers: { 'Content-Type': 'text/html' },
@@ -88,7 +88,7 @@ describe('Assistant answer attachments & HTML preview', () => {
         <ApplicationAnswer
           answer={message}
           messageId="ans-1"
-          feedback={{ projectId: '1', enabled: true }}
+          feedback={{ projectId: '00000001-0000-4000-8001-000000000000', enabled: true }}
           isLastMessage
         />
       </QueryClientProvider>,
@@ -158,7 +158,7 @@ describe('Assistant answer attachments & HTML preview', () => {
   });
 
   it('renders live SSE ToolActionDraft toolOutputs attachment cards immediately upon turn settlement without messageItems', async () => {
-    globals['elitea_ui_config'] = { vite_server_url: '/api/v2', vite_base_uri: '/', vite_public_project_id: '1' };
+    globals['elitea_ui_config'] = { vite_server_url: '/api/v2', vite_base_uri: '/', vite_public_project_id: '00000001-0000-4000-8001-000000000000' };
     resetConfigForTests();
     configureGeneratedClient({ baseUrl: '/api/v2' });
 
@@ -197,7 +197,7 @@ describe('Assistant answer attachments & HTML preview', () => {
         <ApplicationAnswer
           answer={liveMessage}
           messageId={liveMessage.id}
-          feedback={{ projectId: '1' }}
+          feedback={{ projectId: '00000001-0000-4000-8001-000000000000' }}
           toolActions={liveToolActions}
           status={{ isStreaming: true, isLoading: true }}
         />
@@ -210,7 +210,7 @@ describe('Assistant answer attachments & HTML preview', () => {
         <ApplicationAnswer
           answer={liveMessage}
           messageId={liveMessage.id}
-          feedback={{ projectId: '1' }}
+          feedback={{ projectId: '00000001-0000-4000-8001-000000000000' }}
           toolActions={liveToolActions}
           status={{ isStreaming: false, isLoading: false }}
         />
@@ -222,7 +222,7 @@ describe('Assistant answer attachments & HTML preview', () => {
     });
   });
   it('shows the file an Artifact create_file made after a reload, from the persisted tool output, and opens it in canvas (#3376)', async () => {
-    globals['elitea_ui_config'] = { vite_server_url: '/api/v2', vite_base_uri: '/', vite_public_project_id: '1' };
+    globals['elitea_ui_config'] = { vite_server_url: '/api/v2', vite_base_uri: '/', vite_public_project_id: '00000001-0000-4000-8001-000000000000' };
     resetConfigForTests();
     configureGeneratedClient({ baseUrl: '/api/v2' });
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -259,7 +259,7 @@ describe('Assistant answer attachments & HTML preview', () => {
         <ApplicationAnswer
           answer={message}
           messageId={message.id}
-          feedback={{ projectId: '1' }}
+          feedback={{ projectId: '00000001-0000-4000-8001-000000000000' }}
           toolActions={reloaded}
           status={{ isStreaming: false, isLoading: false }}
           actions={{ onOpenFileInCanvas }}

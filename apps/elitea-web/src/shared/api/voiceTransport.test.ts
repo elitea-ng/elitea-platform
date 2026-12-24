@@ -41,7 +41,7 @@ describe('synthesizeSpeech', () => {
     const audio = new Uint8Array([0x49, 0x44, 0x33, 0x04]);
     fetchSpy.mockResolvedValue(new Response(audio, { status: 200, headers: { 'Content-Type': 'audio/mpeg' } }));
 
-    const result = await synthesizeSpeech({ projectId: 12, model: 'tts-1', input: 'Hello.', voice: 'alloy', speed: 1.2 });
+    const result = await synthesizeSpeech({ projectId: '00000012-0000-4000-8001-000000000000', model: 'tts-1', input: 'Hello.', voice: 'alloy', speed: 1.2 });
 
     const { url, init } = lastCall();
     expect(url).toBe(`${ORIGIN}${SPEECH_PATH}`);
@@ -63,12 +63,12 @@ describe('synthesizeSpeech', () => {
     [500, 'api_error', 'failed'],
   ])('maps a %i %s refusal to %s', async (status, code, expected) => {
     fetchSpy.mockResolvedValue(jsonError(status, code));
-    await expect(synthesizeSpeech({ projectId: 1, model: 'm', input: 'x' })).rejects.toMatchObject({ code: expected });
+    await expect(synthesizeSpeech({ projectId: '00000001-0000-4000-8001-000000000000', model: 'm', input: 'x' })).rejects.toMatchObject({ code: expected });
   });
 
   it('maps a network failure to failed', async () => {
     fetchSpy.mockRejectedValue(new TypeError('offline'));
-    const err = await synthesizeSpeech({ projectId: 1, model: 'm', input: 'x' }).catch((e: unknown) => e);
+    const err = await synthesizeSpeech({ projectId: '00000001-0000-4000-8001-000000000000', model: 'm', input: 'x' }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(VoiceTransportError);
     expect((err as VoiceTransportError).code).toBe('failed');
   });
@@ -77,7 +77,7 @@ describe('synthesizeSpeech', () => {
     const abort = new AbortController();
     fetchSpy.mockImplementation(() => Promise.reject(new DOMException('aborted', 'AbortError')));
     abort.abort();
-    const err = await synthesizeSpeech({ projectId: 1, model: 'm', input: 'x' }, abort.signal).catch((e: unknown) => e);
+    const err = await synthesizeSpeech({ projectId: '00000001-0000-4000-8001-000000000000', model: 'm', input: 'x' }, abort.signal).catch((e: unknown) => e);
     expect(err).not.toBeInstanceOf(VoiceTransportError);
     expect(isVoiceAbort(err)).toBe(true);
   });
@@ -105,13 +105,13 @@ describe('transcribeAudio', () => {
 
   it('omits the language when none is known, and reads a missing text as empty', async () => {
     fetchSpy.mockResolvedValue(new Response(JSON.stringify({}), { status: 200, headers: { 'Content-Type': 'application/json' } }));
-    const text = await transcribeAudio({ projectId: 1, model: 'whisper-1', audio: new Blob([]), language: undefined });
+    const text = await transcribeAudio({ projectId: '00000001-0000-4000-8001-000000000000', model: 'whisper-1', audio: new Blob([]), language: undefined });
     expect((lastCall().init.body as FormData).has('language')).toBe(false);
     expect(text).toBe('');
   });
 
   it('maps a refusal to its voice error code', async () => {
     fetchSpy.mockResolvedValue(jsonError(413, 'request_too_large'));
-    await expect(transcribeAudio({ projectId: 1, model: 'm', audio: new Blob([]) })).rejects.toMatchObject({ code: 'too-large' });
+    await expect(transcribeAudio({ projectId: '00000001-0000-4000-8001-000000000000', model: 'm', audio: new Blob([]) })).rejects.toMatchObject({ code: 'too-large' });
   });
 });

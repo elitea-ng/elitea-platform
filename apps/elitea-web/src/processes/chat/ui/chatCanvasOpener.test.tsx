@@ -69,7 +69,7 @@ vi.setConfig({ testTimeout: testTimeout(30_000) });
 installCodeMirrorTestPolyfills();
 
 const BASE = '/api/v2';
-const PROJECT = '77';
+const PROJECT = '00000077-0000-4000-8001-000000000000';
 const CONVERSATION = 41;
 
 /** The document the canvas holds, and the words that must stay on either side of it. */

@@ -46,44 +46,44 @@ describe('useHandoffLiveEvents', () => {
 
   it('updates the notice and refreshes the status reads from a frame, without a poll', async () => {
     const { client, wrapper } = setup();
-    client.setQueryData(handoffInfoKey('7', UUID), { state: 'CLOUD_RUNNING', epoch: 2, reclaim_pending: false, device_name: 'laptop' });
+    client.setQueryData(handoffInfoKey('00000007-0000-4000-8001-000000000000', UUID), { state: 'CLOUD_RUNNING', epoch: 2, reclaim_pending: false, device_name: 'laptop' });
     client.setQueryData([...handoffStatusKey(UUID), 7], { state: 'CLOUD_RUNNING' });
     client.setQueryData([...handoffStatusManyKey(), [UUID]], {});
-    renderHook(() => useHandoffLiveEvents(7), { wrapper });
+    renderHook(() => useHandoffLiveEvents('00000007-0000-4000-8001-000000000000'), { wrapper });
     await waitFor(() => {
       expect(registry.getOpen()).toHaveLength(1);
     });
-    expect(registry.getSources()[0]?.url).toBe('/api/v2/events/prompt_lib/7');
+    expect(registry.getSources()[0]?.url).toBe('/api/v2/events/prompt_lib/00000007-0000-4000-8001-000000000000');
 
     registry.emit(HANDOFF_EVENT, JSON.stringify({ conversation_uuid: UUID, state: 'CLOUD_RUNNING', epoch: 2, reclaim_pending: true }));
     await waitFor(() => {
-      expect(client.getQueryData(handoffInfoKey('7', UUID))).toMatchObject({ reclaim_pending: true, device_name: 'laptop' });
+      expect(client.getQueryData(handoffInfoKey('00000007-0000-4000-8001-000000000000', UUID))).toMatchObject({ reclaim_pending: true, device_name: 'laptop' });
     });
     expect(client.getQueryState([...handoffStatusKey(UUID), 7])?.isInvalidated).toBe(true);
     expect(client.getQueryState([...handoffStatusManyKey(), [UUID]])?.isInvalidated).toBe(true);
 
     // A reordered, older frame never wins over the newer read.
     registry.emit(HANDOFF_EVENT, JSON.stringify({ conversation_uuid: UUID, state: 'CLOUD_IDLE', epoch: 1, reclaim_pending: false }));
-    expect(client.getQueryData(handoffInfoKey('7', UUID))).toMatchObject({ state: 'CLOUD_RUNNING', reclaim_pending: true });
+    expect(client.getQueryData(handoffInfoKey('00000007-0000-4000-8001-000000000000', UUID))).toMatchObject({ state: 'CLOUD_RUNNING', reclaim_pending: true });
   });
 
   it('when a thread is local again, goes the details reads stale, so the composer and the badge follow', async () => {
     const { client, wrapper } = setup();
-    client.setQueryData(handoffInfoKey('7', UUID), { state: 'CLOUD_RUNNING', epoch: 1, reclaim_pending: false });
+    client.setQueryData(handoffInfoKey('00000007-0000-4000-8001-000000000000', UUID), { state: 'CLOUD_RUNNING', epoch: 1, reclaim_pending: false });
     const detailsKey = ['conversation', 'details', 7, 123] as const;
     const otherDetailsKey = ['conversation', 'details', 7, 999] as const;
     const otherMessagesKey = ['conversation', 'messageList', 7, 'another-uuid', 0, 20] as const;
     client.setQueryData(detailsKey, { uuid: UUID });
     client.setQueryData(otherDetailsKey, { uuid: 'another' });
     client.setQueryData(otherMessagesKey, []);
-    renderHook(() => useHandoffLiveEvents(7), { wrapper });
+    renderHook(() => useHandoffLiveEvents('00000007-0000-4000-8001-000000000000'), { wrapper });
     await waitFor(() => {
       expect(registry.getOpen()).toHaveLength(1);
     });
 
     registry.emit(HANDOFF_EVENT, JSON.stringify({ conversation_uuid: UUID, state: 'LOCAL', epoch: 2, reclaim_pending: false }));
     await waitFor(() => {
-      expect(client.getQueryData(handoffInfoKey('7', UUID))).toMatchObject({ state: 'LOCAL', epoch: 2 });
+      expect(client.getQueryData(handoffInfoKey('00000007-0000-4000-8001-000000000000', UUID))).toMatchObject({ state: 'LOCAL', epoch: 2 });
     });
     expect(client.getQueryState(detailsKey)?.isInvalidated).toBe(true);
     // The prefix is deliberately broad: the frame carries no thread id to narrow it.
@@ -94,13 +94,13 @@ describe('useHandoffLiveEvents', () => {
 
   it('seeds the notice read when a frame lands before the notice has read anything', async () => {
     const { client, wrapper } = setup();
-    renderHook(() => useHandoffLiveEvents(7), { wrapper });
+    renderHook(() => useHandoffLiveEvents('00000007-0000-4000-8001-000000000000'), { wrapper });
     await waitFor(() => {
       expect(registry.getOpen()).toHaveLength(1);
     });
     registry.emit(HANDOFF_EVENT, JSON.stringify({ conversation_uuid: UUID, state: 'CLOUD_IDLE', epoch: 5, reclaim_pending: true }));
     await waitFor(() => {
-      expect(client.getQueryData(handoffInfoKey('7', UUID))).toEqual({ state: 'CLOUD_IDLE', epoch: 5, reclaim_pending: true });
+      expect(client.getQueryData(handoffInfoKey('00000007-0000-4000-8001-000000000000', UUID))).toEqual({ state: 'CLOUD_IDLE', epoch: 5, reclaim_pending: true });
     });
   });
 
@@ -109,7 +109,7 @@ describe('useHandoffLiveEvents', () => {
     const mixed = `${UUID.slice(0, 8)}${UUID.slice(8).toUpperCase()}`;
     const statusKey = [...handoffStatusKey(mixed), 7];
     client.setQueryData(statusKey, { state: 'CLOUD_RUNNING', epoch: 1 });
-    renderHook(() => useHandoffLiveEvents(7), { wrapper });
+    renderHook(() => useHandoffLiveEvents('00000007-0000-4000-8001-000000000000'), { wrapper });
     await waitFor(() => {
       expect(registry.getOpen()).toHaveLength(1);
     });

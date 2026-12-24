@@ -409,14 +409,14 @@ describe('LlmProxyProvidersPanel — the live check and re-validate actions', ()
         return HttpResponse.json({
           items: [{ ...SEALED_OPENAI, status_ok: false }],
           total: 1,
-          public_project_id: 1,
+          public_project_id: '00000001-0000-4000-8001-000000000000',
           provider_types: PROVIDER_TYPES,
         });
       }),
       http.post('*/admin/gateway/providers/4/revalidate', () =>
         HttpResponse.json({
           id: 4,
-          project_id: '1',
+          project_id: '00000001-0000-4000-8001-000000000000',
           name: 'platform-openai',
           type: 'open_ai',
           section: 'ai_credentials',
@@ -487,7 +487,7 @@ describe('LlmProxyProvidersPanel — the gateway shared scope', () => {
 
   it('says nothing when the two agree', async () => {
     useProviders([SEALED_OPENAI], 1);
-    useGatewayScope('1');
+    useGatewayScope('00000001-0000-4000-8001-000000000000');
     renderAdminRoute(<LlmProxyProvidersPanel />);
 
     await screen.findByTestId('llm-providers-table');
@@ -564,7 +564,7 @@ describe('LlmProxyProvidersPanel — the offered provider types', () => {
         HttpResponse.json({
           items: [],
           total: 0,
-          public_project_id: 1,
+          public_project_id: '00000001-0000-4000-8001-000000000000',
           // A type from a newer catalogue. Offering it would give the operator
           // an empty form and a credential saved with no key in it.
           provider_types: ['open_ai', 'some_future_provider'],
@@ -588,7 +588,7 @@ describe('LlmProxyProvidersPanel — the offered provider types', () => {
         HttpResponse.json({
           items: [],
           total: 0,
-          public_project_id: 1,
+          public_project_id: '00000001-0000-4000-8001-000000000000',
           model_types: ['llm_model'],
           credential_names: ['platform-openai'],
         }),

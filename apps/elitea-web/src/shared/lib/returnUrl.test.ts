@@ -4,7 +4,7 @@ import { safeReturnHref, withNewSkillId, withNewToolkitId } from './returnUrl';
 
 describe('safeReturnHref (issue 3480)', () => {
   it('keeps an in-app path with its query', () => {
-    expect(safeReturnHref('/agents/all/5?view=x')).toBe('/agents/all/5?view=x');
+    expect(safeReturnHref('/agents/all/00000005-0000-4000-8001-000000000000?view=x')).toBe('/agents/all/00000005-0000-4000-8001-000000000000?view=x');
   });
 
   it.each([
@@ -22,12 +22,12 @@ describe('safeReturnHref (issue 3480)', () => {
 
 describe('withNewSkillId', () => {
   it('adds the new skill id and keeps the other params', () => {
-    expect(withNewSkillId('/agents/all/5?view=x', 42)).toBe('/agents/all/5?view=x&newSkillId=42');
+    expect(withNewSkillId('/agents/all/00000005-0000-4000-8001-000000000000?view=x', '00000042-0000-4000-8001-000000000000')).toBe('/agents/all/00000005-0000-4000-8001-000000000000?view=x&newSkillId=42');
   });
 });
 
 describe('withNewToolkitId (issue 3684)', () => {
   it('adds the new toolkit id and keeps the other params and the hash', () => {
-    expect(withNewToolkitId('/agents/all/5?name=a&destTab=Configuration#tools', 7)).toBe('/agents/all/5?name=a&destTab=Configuration&newToolkitId=7#tools');
+    expect(withNewToolkitId('/agents/all/00000005-0000-4000-8001-000000000000?name=a&destTab=Configuration#tools', '00000007-0000-4000-8001-000000000000')).toBe('/agents/all/00000005-0000-4000-8001-000000000000?name=a&destTab=Configuration&newToolkitId=7#tools');
   });
 });

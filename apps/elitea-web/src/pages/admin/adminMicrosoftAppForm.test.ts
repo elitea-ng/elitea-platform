@@ -42,7 +42,7 @@ const APP: MicrosoftApp = {
   effective_ceiling: { outlook: ['Mail.Read', 'Mail.Send'], ms_graph: ['Files.Read', 'Sites.Read.All'] },
   auto_refresh_token: false,
   project_scope: 'selected',
-  project_ids: [3, 9],
+  project_ids: ['00000003-0000-4000-8001-000000000000', '00000009-0000-4000-8001-000000000000'],
   state: 'active',
   state_reason: '',
   created_at: '2026-11-18T00:00:00Z',
@@ -106,14 +106,14 @@ describe('microsoftAppRequest', () => {
       name: 'Corp',
       client_id: '7f8d0c1e-0000-4000-8000-000000000001',
       project_scope: 'selected',
-      project_ids: [3, 9],
+      project_ids: ['00000003-0000-4000-8001-000000000000', '00000009-0000-4000-8001-000000000000'],
       secret_expires_at: null,
       auto_refresh_token: false,
     });
   });
 
   it('refuses a project id that is not a positive integer before any request is sent', () => {
-    const refusal = microsoftAppRequest({ ...microsoftAppFormOf(APP, TYPES), projectIds: '3, abc' });
+    const refusal = microsoftAppRequest({ ...microsoftAppFormOf(APP, TYPES), projectIds: '00000003-0000-4000-8001-000000000000, abc' });
     expect(isFormRefusal(refusal)).toBe(true);
     // With the scope on all, the ids are not read at all.
     const all = bodyOf({ ...microsoftAppFormOf(APP, TYPES), projectScope: 'all', projectIds: 'abc' });
@@ -127,7 +127,7 @@ describe('microsoftAppFormOf', () => {
     expect(form.secret).toBe('');
     expect(form.clearSecret).toBe(false);
     expect(form.secretExpiresAt).toBe('2027-06-30');
-    expect(form.projectIds).toBe('3, 9');
+    expect(form.projectIds).toBe('00000003-0000-4000-8001-000000000000, 00000009-0000-4000-8001-000000000000');
     expect(form.typed.ms_graph).toBe('Files.Read Sites.Read.All');
   });
 
@@ -142,7 +142,7 @@ describe('microsoftAppFormOf', () => {
 
 describe('helpers', () => {
   it('parses project ids strictly', () => {
-    expect(parseProjectIds('1, 2 3')).toEqual([1, 2, 3]);
+    expect(parseProjectIds('1, 2 3')).toEqual([1, 2, '00000003-0000-4000-8001-000000000000']);
     expect(parseProjectIds('')).toEqual([]);
     expect(parseProjectIds('0')).toBeUndefined();
     expect(parseProjectIds('1.5')).toBeUndefined();

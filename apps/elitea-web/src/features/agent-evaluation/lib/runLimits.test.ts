@@ -34,8 +34,8 @@ function analytics(cases: ReadonlyArray<[number, number | undefined, number?]>, 
   const unpriced = cases.reduce((sum, [, , u]) => sum + (u ?? 0), 0);
   return {
     run_id: '1',
-    application_id: 1,
-    application_version_id: 1,
+    application_id: '00000001-0000-4000-8001-000000000000',
+    application_version_id: '00000001-0000-4000-8001-000000000000',
     status: 'finished',
     created_by: 1,
     created_at: '2026-11-01T00:00:00Z',

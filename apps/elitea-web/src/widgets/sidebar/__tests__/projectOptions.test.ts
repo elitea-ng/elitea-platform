@@ -5,7 +5,7 @@ import type { Project } from '@/entities/project';
 import { orderedProjectOptions } from '../lib/projectOptions';
 
 function project(id: number, name: string): Project {
-  return { id, name, suspended: false };
+  return { id: `${String(id).padStart(8, '0')}-0000-4000-8001-000000000000`, name, suspended: false };
 }
 
 describe('orderedProjectOptions', () => {

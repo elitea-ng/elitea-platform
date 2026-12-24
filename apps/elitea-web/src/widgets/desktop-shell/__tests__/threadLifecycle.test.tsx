@@ -31,9 +31,9 @@ import { DesktopFrame, useDesktopLayout } from '../index';
 
 const BASE = '/api/v2';
 const globals = globalThis as unknown as Record<string, unknown>;
-const APP: Workspace = { id: 'w1', path: '/Users/me/code/app', name: 'app', project_id: 42, is_git: true };
+const APP: Workspace = { id: 'w1', path: '/Users/me/code/app', name: 'app', project_id: '00000042-0000-4000-8001-000000000000', is_git: true };
 const UUID = '0b2c4d6e-0000-4000-8000-000000000001';
-const TASK: Workspace = { id: 'wt-1', path: '/tmp/repo-worktrees/0b2c4d6e', name: 'app', project_id: 42, is_git: true, parent_id: 'w1', thread_uuid: UUID };
+const TASK: Workspace = { id: 'wt-1', path: '/tmp/repo-worktrees/0b2c4d6e', name: 'app', project_id: '00000042-0000-4000-8001-000000000000', is_git: true, parent_id: 'w1', thread_uuid: UUID };
 
 let archived: string[];
 let deleted: string[];
@@ -41,7 +41,7 @@ let deleted: string[];
 function mount(path: string, worktrees: FakeWorktreeIpc = createFakeWorktreeIpc()) {
   const rootRoute = createRootRoute({
     component: () => (
-      <DesktopFrame permissions={new Set()} projects={[{ id: 42, name: 'Marketing', suspended: false }]} selectedProjectId="42" onSelectProject={() => undefined}>
+      <DesktopFrame permissions={new Set()} projects={[{ id: '00000042-0000-4000-8001-000000000000', name: 'Marketing', suspended: false }]} selectedProjectId={'00000042-0000-4000-8001-000000000000'} onSelectProject={() => undefined}>
         <Outlet />
       </DesktopFrame>
     ),
@@ -80,16 +80,16 @@ beforeEach(() => {
   archived = [];
   deleted = [];
   resetConfigForTests();
-  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '1' };
+  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '00000001-0000-4000-8001-000000000000' };
   configureGeneratedClient({ baseUrl: BASE });
   clearNamespace();
   useDesktopLayout.setState({ sidebarOpen: true, notice: null, session: null });
   server.use(
-    http.put(`${BASE}/elitea_core/conversation_archive/prompt_lib/42/:id`, ({ params }) => {
+    http.put(`${BASE}/elitea_core/conversation_archive/prompt_lib/00000042-0000-4000-8001-000000000000/:id`, ({ params }) => {
       archived.push(String(params['id']));
       return HttpResponse.json({ ok: true });
     }),
-    http.delete(`${BASE}/elitea_core/conversation/prompt_lib/42/:id`, ({ params }) => {
+    http.delete(`${BASE}/elitea_core/conversation/prompt_lib/00000042-0000-4000-8001-000000000000/:id`, ({ params }) => {
       deleted.push(String(params['id']));
       return new HttpResponse(null, { status: 204 });
     }),
@@ -142,7 +142,7 @@ describe('a folder thread', () => {
 
   it('keeps the thread when the delete is cancelled or the server refuses it', async () => {
     recordThread('w1', { id: '77', title: 'fix the build', updatedAt: 1 });
-    server.use(http.delete(`${BASE}/elitea_core/conversation/prompt_lib/42/:id`, () => HttpResponse.json({ error: 'no' }, { status: 403 })));
+    server.use(http.delete(`${BASE}/elitea_core/conversation/prompt_lib/00000042-0000-4000-8001-000000000000/:id`, () => HttpResponse.json({ error: 'no' }, { status: 403 })));
     mount('/workspaces');
     const user = userEvent.setup();
     await choose('shell-thread-more', 'shell-thread', 'Delete…');

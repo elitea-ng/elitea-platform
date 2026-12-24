@@ -38,7 +38,7 @@ function serve(permissions: readonly string[], scorecard: unknown = scorecardOf(
 
 async function openMenu(onOpenAnalytics = vi.fn()): Promise<typeof onOpenAnalytics> {
   renderWithEvaluationProviders(
-    <EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} onOpenAnalytics={onOpenAnalytics} />,
+    <EvaluationRunsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} applicationVersionId={'00000009-0000-4000-8001-000000000000'} onOpenAnalytics={onOpenAnalytics} />,
   );
   await userEvent.click(await screen.findByTestId('evaluation-run-menu-9'));
   return onOpenAnalytics;

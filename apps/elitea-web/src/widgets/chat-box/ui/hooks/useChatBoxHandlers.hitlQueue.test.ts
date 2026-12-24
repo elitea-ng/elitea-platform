@@ -70,7 +70,7 @@ function harness(outcome: StreamStartOutcome = { started: true }, seed: readonly
       chatHistory: history,
       setChatHistory,
       setStreamingInfo: () => undefined,
-      projectId: 1,
+      projectId: '00000001-0000-4000-8001-000000000000',
       conversationUuid: 'conv-uuid-1',
       getMcpTokens: () => ({
         'cfg-1:https://login.example.test': { access_token: 'runtime-token-1' },
@@ -138,7 +138,7 @@ describe('deciding the last card', () => {
     expect(run.emitSocket).not.toHaveBeenCalled();
     expect(run.calls[0]?.contract).toBe('agent.continue.hitl.v1');
     expect(run.calls[0]?.body).toEqual({
-      project_id: 1,
+      project_id: '00000001-0000-4000-8001-000000000000',
       conversation_uuid: 'conv-uuid-1',
       message_id: 'answer-1',
       thread_id: 'thread-1',

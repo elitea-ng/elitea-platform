@@ -23,10 +23,10 @@ function client(url: string, focused = false): FakeClient {
   return fake;
 }
 
-function worker(clients: FakeClient[] = []) {
+function worker(clients: FakeClient[] = [], href = `${SCOPE}push-sw.js?api=%2Fapi%2Fv2&project=00000007-0000-4000-8001-000000000000`) {
   const listeners = new Map<string, Listener>();
   const fake = {
-    location: { href: `${SCOPE}push-sw.js?api=%2Fapi%2Fv2&project=7` },
+    location: { href },
     addEventListener: (type: string, listener: Listener) => listeners.set(type, listener),
     skipWaiting: vi.fn(),
     fetch: vi.fn().mockResolvedValue({ ok: true }),
@@ -60,41 +60,47 @@ describe('push worker: push', () => {
     ['limit_reached', 'Run stopped at its limit', 'A run reached its chain limit.'],
   ])('run_finished %s shows "%s"', async (outcome, title, body) => {
     const { fake, push } = worker();
-    await push({ type: 'run_finished', notification_id: 123, project_id: 1, conversation_uuid: 'c-1', outcome });
+    await push({ type: 'run_finished', notification_id: 123, project_id: '00000001-0000-4000-8001-000000000000', conversation_uuid: 'c-1', outcome });
     expect(fake.registration.showNotification).toHaveBeenCalledWith(title, {
       body,
       tag: 'elitea-123',
-      data: { url: `${SCOPE}1/chat/c-1` },
+      data: { url: `${SCOPE}00000001-0000-4000-8001-000000000000/chat/c-1` },
     });
   });
 
   it.each(['toString', 'constructor', '__proto__'])('SEC-FU359-04: ignores prototype key %s as run_finished outcome', async (outcome) => {
     const { fake, push } = worker();
-    await push({ type: 'run_finished', notification_id: 124, project_id: 1, conversation_uuid: 'c-1', outcome });
+    await push({ type: 'run_finished', notification_id: 124, project_id: '00000001-0000-4000-8001-000000000000', conversation_uuid: 'c-1', outcome });
     expect(fake.registration.showNotification).toHaveBeenCalledWith('Run finished', {
       body: 'A run is done.',
       tag: 'elitea-124',
-      data: { url: `${SCOPE}1/chat/c-1` },
+      data: { url: `${SCOPE}00000001-0000-4000-8001-000000000000/chat/c-1` },
     });
   });
 
   it('shows "Run needs you" for an approval request', async () => {
     const { fake, push } = worker();
-    await push({ type: 'agent_approval_required', notification_id: 5, project_id: 1, conversation_uuid: 'c-2' });
+    await push({ type: 'agent_approval_required', notification_id: 5, project_id: '00000001-0000-4000-8001-000000000000', conversation_uuid: 'c-2' });
     expect(fake.registration.showNotification).toHaveBeenCalledWith('Run needs you', expect.objectContaining({ body: 'A run waits for your answer.', tag: 'elitea-5' }));
   });
 
+  it('opens no chat for a push that names its project by an old number', async () => {
+    const { fake, push } = worker();
+    await push({ type: 'run_finished', notification_id: 125, project_id: 1, conversation_uuid: 'c-1', outcome: 'completed' });
+    expect(fake.registration.showNotification).toHaveBeenCalledWith('Run finished', expect.objectContaining({ data: { url: SCOPE } }));
+  });
+
   it('shows nothing while a focused window shows that conversation', async () => {
-    for (const url of [`${SCOPE}chat/c-1`, `${SCOPE}1/chat/c-1`]) {
+    for (const url of [`${SCOPE}chat/c-1`, `${SCOPE}00000001-0000-4000-8001-000000000000/chat/c-1`]) {
       const { fake, push } = worker([client(url, true)]);
-      await push({ type: 'run_finished', notification_id: 1, project_id: 1, conversation_uuid: 'c-1', outcome: 'completed' });
+      await push({ type: 'run_finished', notification_id: 1, project_id: '00000001-0000-4000-8001-000000000000', conversation_uuid: 'c-1', outcome: 'completed' });
       expect(fake.registration.showNotification).not.toHaveBeenCalled();
     }
   });
 
   it('still shows it when that window is not focused, or shows another conversation', async () => {
     const { fake, push } = worker([client(`${SCOPE}chat/c-1`, false), client(`${SCOPE}chat/c-9`, true)]);
-    await push({ type: 'run_finished', notification_id: 1, project_id: 1, conversation_uuid: 'c-1', outcome: 'completed' });
+    await push({ type: 'run_finished', notification_id: 1, project_id: '00000001-0000-4000-8001-000000000000', conversation_uuid: 'c-1', outcome: 'completed' });
     expect(fake.registration.showNotification).toHaveBeenCalledTimes(1);
   });
 
@@ -148,7 +154,7 @@ describe('push worker: push', () => {
 });
 
 describe('push worker: notification click', () => {
-  const notification = () => ({ close: vi.fn(), data: { url: `${SCOPE}1/chat/c-1` } });
+  const notification = () => ({ close: vi.fn(), data: { url: `${SCOPE}00000001-0000-4000-8001-000000000000/chat/c-1` } });
 
   it('focuses an open app window and navigates it to the conversation', async () => {
     const open = client(`${SCOPE}agents`);
@@ -157,14 +163,14 @@ describe('push worker: notification click', () => {
     await fire('notificationclick', { notification: clicked });
     expect(clicked.close).toHaveBeenCalled();
     expect(open.focus).toHaveBeenCalled();
-    expect(open.navigate).toHaveBeenCalledWith(`${SCOPE}1/chat/c-1`);
+    expect(open.navigate).toHaveBeenCalledWith(`${SCOPE}00000001-0000-4000-8001-000000000000/chat/c-1`);
     expect(fake.clients.openWindow).not.toHaveBeenCalled();
   });
 
   it('opens a new window when no app window is open', async () => {
     const { fake, fire } = worker([]);
     await fire('notificationclick', { notification: notification() });
-    expect(fake.clients.openWindow).toHaveBeenCalledWith(`${SCOPE}1/chat/c-1`);
+    expect(fake.clients.openWindow).toHaveBeenCalledWith(`${SCOPE}00000001-0000-4000-8001-000000000000/chat/c-1`);
   });
 
   it('opens a new window when the open one cannot be navigated', async () => {
@@ -172,7 +178,7 @@ describe('push worker: notification click', () => {
     open.navigate.mockRejectedValue(new TypeError('not controlled'));
     const { fake, fire } = worker([open]);
     await fire('notificationclick', { notification: notification() });
-    expect(fake.clients.openWindow).toHaveBeenCalledWith(`${SCOPE}1/chat/c-1`);
+    expect(fake.clients.openWindow).toHaveBeenCalledWith(`${SCOPE}00000001-0000-4000-8001-000000000000/chat/c-1`);
   });
 });
 
@@ -184,11 +190,17 @@ describe('push worker: pushsubscriptionchange', () => {
     fake.registration.pushManager.subscribe.mockResolvedValue(subscription('https://push.example/new'));
     await fire('pushsubscriptionchange', { oldSubscription: subscription('https://push.example/old') });
     expect(fake.registration.pushManager.subscribe).toHaveBeenCalledWith({ userVisibleOnly: true });
-    const url = '/api/v2/notifications/push_subscriptions/prompt_lib/7';
+    const url = '/api/v2/notifications/push_subscriptions/prompt_lib/00000007-0000-4000-8001-000000000000';
     expect(fake.fetch.mock.calls).toEqual([
       [url, expect.objectContaining({ method: 'POST', credentials: 'include', body: JSON.stringify({ endpoint: 'https://push.example/new', keys: { p256dh: 'p', auth: 'a' } }) })],
       [url, expect.objectContaining({ method: 'DELETE', body: JSON.stringify({ endpoint: 'https://push.example/old' }) })],
     ]);
+  });
+
+  it('sends nothing when the worker was registered with an old project number', async () => {
+    const { fake, fire } = worker([], `${SCOPE}push-sw.js?api=%2Fapi%2Fv2&project=7`);
+    await fire('pushsubscriptionchange', { newSubscription: subscription('https://push.example/given') });
+    expect(fake.fetch).not.toHaveBeenCalled();
   });
 
   it('uses the new subscription the browser hands over', async () => {

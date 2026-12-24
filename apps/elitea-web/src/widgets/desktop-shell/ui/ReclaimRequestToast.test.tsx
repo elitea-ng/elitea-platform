@@ -27,7 +27,7 @@ import { ReclaimRequestToast } from './ReclaimRequestToast';
 
 const BASE = '/api/v2';
 const UUID = '0b1d6f4e-3c52-4d3a-9a54-5f1c9a0e7c11';
-const APP: Workspace = { id: 'w1', path: '/Users/me/code/app', name: 'app', project_id: 42, is_git: true };
+const APP: Workspace = { id: 'w1', path: '/Users/me/code/app', name: 'app', project_id: '00000042-0000-4000-8001-000000000000', is_git: true };
 const globals = globalThis as unknown as Record<string, unknown>;
 
 interface Served {
@@ -37,9 +37,9 @@ interface Served {
 function serve(rows: unknown[]): Served {
   const served: Served = { read: [] };
   server.use(
-    http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 3, name: 'Me', personal_project_id: 7 })),
-    http.get(`${BASE}/notifications/notifications/prompt_lib/7`, () => HttpResponse.json({ rows, total: rows.length })),
-    http.put(`${BASE}/notifications/notification/prompt_lib/7/:id`, ({ params }) => {
+    http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 3, name: 'Me', personal_project_id: '00000007-0000-4000-8001-000000000000' })),
+    http.get(`${BASE}/notifications/notifications/prompt_lib/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ rows, total: rows.length })),
+    http.put(`${BASE}/notifications/notification/prompt_lib/00000007-0000-4000-8001-000000000000/:id`, ({ params }) => {
       served.read.push(String(params['id']));
       return HttpResponse.json({});
     }),
@@ -73,7 +73,7 @@ function mount(run = vi.fn()): { run: ReturnType<typeof vi.fn> } {
 beforeEach(() => {
   clearNamespace();
   resetConfigForTests();
-  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '1' };
+  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '00000001-0000-4000-8001-000000000000' };
   configureGeneratedClient({ baseUrl: BASE });
   recordThread('w1', { id: '77', title: 'fix the build', updatedAt: 1 });
   rememberThreadUuid('w1', '77', UUID);
@@ -95,7 +95,7 @@ describe('ReclaimRequestToast', () => {
     expect(await screen.findByTestId('reclaim-request-toast')).toHaveTextContent('You asked to take a thread back from the cloud');
     await user.click(screen.getByRole('button', { name: 'Take back' }));
 
-    expect(run).toHaveBeenCalledWith({ type: 'open_workspace', workspaceId: 'w1', conversationId: '77' });
+    expect(run).toHaveBeenCalledWith({ type: 'open_workspace', workspaceId: 'w1', conversationId: '00000077-0000-4000-8001-000000000000' });
     expect(useTakeBackRequests.getState().requested).toBe('77');
     // The notification is read, so it does not come back.
     await waitFor(() => expect(served.read).toEqual(['5']));
@@ -107,7 +107,7 @@ describe('ReclaimRequestToast', () => {
     const user = userEvent.setup();
     const { run } = mount();
     await user.click(await screen.findByRole('button', { name: 'Take back' }));
-    expect(run).toHaveBeenCalledWith({ type: 'open_workspace', workspaceId: 'w1', conversationId: '77' });
+    expect(run).toHaveBeenCalledWith({ type: 'open_workspace', workspaceId: 'w1', conversationId: '00000077-0000-4000-8001-000000000000' });
     expect(useTakeBackRequests.getState().requested).toBe(UUID);
   });
 
@@ -131,7 +131,7 @@ describe('ReclaimRequestToast', () => {
   });
 
   it('shows nothing for other kinds of notification', async () => {
-    serve([{ id: 9, event_type: 'rates', created_at: '2026-10-15T10:00:00Z', is_seen: false, meta: { conversation_id: '77' } }]);
+    serve([{ id: 9, event_type: 'rates', created_at: '2026-10-15T10:00:00Z', is_seen: false, meta: { conversation_id: '00000077-0000-4000-8001-000000000000' } }]);
     mount();
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(screen.queryByTestId('reclaim-request-toast')).toBeNull();

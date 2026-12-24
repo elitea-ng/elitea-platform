@@ -41,7 +41,7 @@ const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
 // `#${'…'}` keeps R-T1 (`elitea/no-raw-color`) out of a test about hex input.
 const NEW_HUE = `#${'e8461a'}`;
-const LOGO_PATH = '/api/v2/branding/assets/logo-full/0123abcd.svg';
+const LOGO_PATH = '/api/v2/branding/assets/logo-full/00000123-0000-4000-8001-000000000000abcd.svg';
 
 const STORED: BrandingSettings = {
   // The server answers every section key, the unedited ones too — a package

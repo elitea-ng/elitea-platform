@@ -19,7 +19,7 @@ const PROJECT_ID = 'proj-1';
 
 const GITHUB_ROW = {
   id: 501,
-  tool_id: 15,
+  tool_id: '00000015-0000-4000-8001-000000000000',
   entity_type: 'agent',
   type: 'github',
   name: 'GitHub Prod',
@@ -30,8 +30,8 @@ const GITHUB_ROW = {
 
 function version(tools: readonly unknown[]): ApplicationVersionDetail {
   return {
-    id: '1',
-    application_id: '42',
+    id: '00000001-0000-4000-8001-000000000000',
+    application_id: '00000042-0000-4000-8001-000000000000',
     name: 'base',
     status: 'draft',
     agent_type: 'pipeline',
@@ -83,47 +83,47 @@ afterEach(() => {
 describe('attachmentSeed.helpers', () => {
   it('keys a stored toolkit by the toolkit, and reads an empty mapping selection as no narrowing', () => {
     const [entry] = toAttachmentEntries([GITHUB_ROW]);
-    expect(entry).toMatchObject({ id: 15, tool_id: 15, toolkit_name: 'gh_prod' });
+    expect(entry).toMatchObject({ id: '00000015-0000-4000-8001-000000000000', tool_id: '00000015-0000-4000-8001-000000000000', toolkit_name: 'gh_prod' });
     expect(entry?.settings?.selected_tools).toEqual(['list_issues', 'create_pr']);
   });
 
   it('offers the nodes every tool of a toolkit narrowed for storage', () => {
     const [row] = toNodeToolRows([
-      { id: 15, type: 'github', settings: { available_tools: ['a', 'b'], selected_tools: ['a'] } },
+      { id: '00000015-0000-4000-8001-000000000000', type: 'github', settings: { available_tools: ['a', 'b'], selected_tools: ['a'] } },
     ]) as { settings: { selected_tools: string[] } }[];
     expect(row?.settings.selected_tools).toEqual(['a', 'b']);
   });
 
   it('carries the application and version ids of a stored agent', () => {
     const [entry] = toAttachmentEntries([
-      { id: 7, type: 'application', name: 'Helper', config: { application_id: 20, application_version_id: 3 } },
+      { id: 7, type: 'application', name: 'Helper', config: { application_id: '00000020-0000-4000-8001-000000000000', application_version_id: '00000003-0000-4000-8001-000000000000' } },
     ]);
-    expect(entry?.settings).toEqual({ application_id: 20, application_version_id: 3 });
+    expect(entry?.settings).toEqual({ application_id: '00000020-0000-4000-8001-000000000000', application_version_id: '00000003-0000-4000-8001-000000000000' });
   });
 });
 
 describe('widenAttachments', () => {
   it('keeps what the version had and adds what the nodes picked, a toolkit with the tools of both', () => {
     const initial = [
-      { id: 1, type: 'github', settings: { selected_tools: ['a'] } },
-      { id: 2, type: 'jira', settings: { selected_tools: ['x'] } },
+      { id: '00000001-0000-4000-8001-000000000000', type: 'github', settings: { selected_tools: ['a'] } },
+      { id: '00000002-0000-4000-8001-000000000000', type: 'jira', settings: { selected_tools: ['x'] } },
     ];
     const current = [
-      { id: 1, type: 'github', settings: { selected_tools: ['b'] } },
-      { id: 3, type: 'slack', settings: { selected_tools: ['post'] } },
+      { id: '00000001-0000-4000-8001-000000000000', type: 'github', settings: { selected_tools: ['b'] } },
+      { id: '00000003-0000-4000-8001-000000000000', type: 'slack', settings: { selected_tools: ['post'] } },
     ];
     const widened = widenAttachments(initial, current);
-    expect(widened.map((tool) => tool.id)).toEqual([1, 2, 3]);
+    expect(widened.map((tool) => tool.id)).toEqual(['00000001-0000-4000-8001-000000000000', '00000002-0000-4000-8001-000000000000', '00000003-0000-4000-8001-000000000000']);
     expect(widened[0]?.settings?.selected_tools).toEqual(['a', 'b']);
   });
 
   it('switches an agent to the version the node picked', () => {
     const widened = widenAttachments(
-      [{ type: 'application', name: 'Helper', settings: { application_id: 20, application_version_id: 1 } }],
-      [{ type: 'application', name: 'Helper', settings: { application_id: 20, application_version_id: 2 } }],
+      [{ type: 'application', name: 'Helper', settings: { application_id: '00000020-0000-4000-8001-000000000000', application_version_id: '00000001-0000-4000-8001-000000000000' } }],
+      [{ type: 'application', name: 'Helper', settings: { application_id: '00000020-0000-4000-8001-000000000000', application_version_id: '00000002-0000-4000-8001-000000000000' } }],
     );
     expect(widened).toHaveLength(1);
-    expect(widened[0]?.settings?.application_version_id).toBe(2);
+    expect(widened[0]?.settings?.application_version_id).toBe('00000002-0000-4000-8001-000000000000');
   });
 });
 
@@ -135,10 +135,10 @@ describe('usePipelineAttachmentsPlane', () => {
   it('attaches a toolkit a node picked, and Save writes the relation', async () => {
     const patches: unknown[] = [];
     server.use(
-      http.get(`${BASE}/elitea_core/tool/prompt_lib/${PROJECT_ID}/15`, () =>
+      http.get(`${BASE}/elitea_core/tool/prompt_lib/${PROJECT_ID}/00000015-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({ id: 15, type: 'github', name: 'GitHub Prod', settings: { selected_tools: ['list_issues'] } }),
       ),
-      http.patch(`${BASE}/elitea_core/tool/prompt_lib/${PROJECT_ID}/15`, async ({ request }) => {
+      http.patch(`${BASE}/elitea_core/tool/prompt_lib/${PROJECT_ID}/00000015-0000-4000-8001-000000000000`, async ({ request }) => {
         patches.push(await request.json());
         return HttpResponse.json({ ok: true });
       }),
@@ -148,7 +148,7 @@ describe('usePipelineAttachmentsPlane', () => {
     await waitFor(() => expect(probe.nodes().active).toBe(true));
 
     await act(async () => {
-      await probe.nodes().pickToolkit({ id: 15, name: 'GitHub Prod', type: 'github' }, { toolkitName: 'gh_prod', mcp: false }, () => {
+      await probe.nodes().pickToolkit({ id: '00000015-0000-4000-8001-000000000000', name: 'GitHub Prod', type: 'github' }, { toolkitName: 'gh_prod', mcp: false }, () => {
         usePipelineYamlStore.getState().setYamlJsonObject({
           nodes: [{ id: 'n1', type: 'toolkit', toolkit_name: 'gh_prod', tool: 'list_issues' }],
         });
@@ -157,12 +157,12 @@ describe('usePipelineAttachmentsPlane', () => {
     await waitFor(() => expect(probe.plane().isDirty).toBe(true));
     expect(probe.plane().nodeToolRows).toHaveLength(1);
 
-    const ok = await act(() => probe.plane().apply(42, 1));
+    const ok = await act(() => probe.plane().apply('00000042-0000-4000-8001-000000000000', '00000001-0000-4000-8001-000000000000'));
     expect(ok).toBe(true);
-    expect(patches).toEqual([expect.objectContaining({ entity_id: 42, entity_version_id: 1, has_relation: true })]);
+    expect(patches).toEqual([expect.objectContaining({ entity_id: 42, entity_version_id: '00000001-0000-4000-8001-000000000000', has_relation: true })]);
     await waitFor(() => expect(probe.plane().isDirty).toBe(false));
     // Nothing left to narrow: the second half issues no request.
-    expect(await act(() => probe.plane().settle(42, 1))).toBe(true);
+    expect(await act(() => probe.plane().settle('00000042-0000-4000-8001-000000000000', '00000001-0000-4000-8001-000000000000'))).toBe(true);
     expect(patches).toHaveLength(1);
   });
 
@@ -173,7 +173,7 @@ describe('usePipelineAttachmentsPlane', () => {
   it('removes the relation of a toolkit no node uses any more', async () => {
     const patches: unknown[] = [];
     server.use(
-      http.patch(`${BASE}/elitea_core/tool/prompt_lib/${PROJECT_ID}/15`, async ({ request }) => {
+      http.patch(`${BASE}/elitea_core/tool/prompt_lib/${PROJECT_ID}/00000015-0000-4000-8001-000000000000`, async ({ request }) => {
         patches.push(await request.json());
         return HttpResponse.json({ ok: true });
       }),
@@ -189,10 +189,10 @@ describe('usePipelineAttachmentsPlane', () => {
     await waitFor(() => expect(probe.plane().isDirty).toBe(true));
 
     // Before the version PUT nothing is detached, so a PUT that fails leaves the toolkit its graph names.
-    expect(await act(() => probe.plane().apply(42, 1))).toBe(true);
+    expect(await act(() => probe.plane().apply('00000042-0000-4000-8001-000000000000', '00000001-0000-4000-8001-000000000000'))).toBe(true);
     expect(patches).toEqual([]);
     // After the PUT succeeded, the toolkit no node uses is detached.
-    expect(await act(() => probe.plane().settle(42, 1))).toBe(true);
+    expect(await act(() => probe.plane().settle('00000042-0000-4000-8001-000000000000', '00000001-0000-4000-8001-000000000000'))).toBe(true);
     expect(patches).toEqual([expect.objectContaining({ has_relation: false })]);
     await waitFor(() => expect(probe.plane().isDirty).toBe(false));
   });
@@ -217,7 +217,7 @@ describe('usePipelineAttachmentsPlane', () => {
 
   it('reports a failed relation write and keeps the change unsaved', async () => {
     server.use(
-      http.patch(`${BASE}/elitea_core/tool/prompt_lib/${PROJECT_ID}/15`, () =>
+      http.patch(`${BASE}/elitea_core/tool/prompt_lib/${PROJECT_ID}/00000015-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({ error: 'forbidden' }, { status: 403 }),
       ),
     );
@@ -228,7 +228,7 @@ describe('usePipelineAttachmentsPlane', () => {
       usePipelineYamlStore.getState().setYamlJsonObject({ nodes: [] });
     });
 
-    const ok = await act(() => probe.plane().settle(42, 1));
+    const ok = await act(() => probe.plane().settle('00000042-0000-4000-8001-000000000000', '00000001-0000-4000-8001-000000000000'));
     expect(ok).toBe(false);
     await waitFor(() => expect(probe.plane().error).toContain('gh_prod'));
     expect(probe.plane().isDirty).toBe(true);

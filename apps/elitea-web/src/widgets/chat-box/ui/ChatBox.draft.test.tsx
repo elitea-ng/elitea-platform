@@ -37,15 +37,15 @@ function makeSocketClient() {
 
 /** One composer and a conversation switcher, as `ChatBox` passes the key. */
 function Chat({ onSend }: { readonly onSend: (question: string) => void }): ReactElement {
-  const [conversationId, setConversationId] = useState<number | undefined>(1);
+  const [conversationId, setConversationId] = useState<string | undefined>('00000001-0000-4000-8001-000000000000');
   return (
     <>
-      <button type="button" onClick={() => setConversationId(1)}>open A</button>
-      <button type="button" onClick={() => setConversationId(2)}>open B</button>
+      <button type="button" onClick={() => setConversationId('00000001-0000-4000-8001-000000000000')}>open A</button>
+      <button type="button" onClick={() => setConversationId('00000002-0000-4000-8001-000000000000')}>open B</button>
       <button type="button" onClick={() => setConversationId(undefined)}>new chat</button>
       <NewChatInput
         agentEditor={{ activeParticipant: undefined, activeParticipantDetails: undefined, onSelectVersion: vi.fn(), variables: [], onChangeVariables: vi.fn() }}
-        content={{ clearInputAfterSubmit: true, draftKey: chatDraftKey({ projectId: 7, conversationId, scratch: [] }) }}
+        content={{ clearInputAfterSubmit: true, draftKey: chatDraftKey({ projectId: '00000007-0000-4000-8001-000000000000', conversationId, scratch: [] }) }}
         callbacks={{ onSend }}
       />
     </>
@@ -94,59 +94,59 @@ afterEach(() => {
 
 describe('chatDraftKey', () => {
   it('names the conversation, or the project\'s new chat before one exists', () => {
-    expect(chatDraftKey({ projectId: 7, conversationId: 12, scratch: [] })).toBe('chat:7:12');
-    expect(chatDraftKey({ projectId: '7', conversationId: undefined, scratch: [] })).toBe('chat:7:new');
+    expect(chatDraftKey({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: '00000012-0000-4000-8001-000000000000', scratch: [] })).toBe('chat:7:12');
+    expect(chatDraftKey({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: undefined, scratch: [] })).toBe('chat:7:new');
   });
 
   it('names the conversation being opened while it loads, so the key does not flip when it arrives (#2221)', () => {
-    const loading = chatDraftKey({ projectId: 7, conversationId: undefined, pendingConversationId: 12, scratch: [] });
-    const loaded = chatDraftKey({ projectId: 7, conversationId: 12, pendingConversationId: 12, scratch: [] });
+    const loading = chatDraftKey({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: undefined, pendingConversationId: '00000012-0000-4000-8001-000000000000', scratch: [] });
+    const loaded = chatDraftKey({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: '00000012-0000-4000-8001-000000000000', pendingConversationId: '00000012-0000-4000-8001-000000000000', scratch: [] });
     expect(loading).toBe('chat:7:12');
     expect(loading).toBe(loaded);
     // The URL's conversation wins over a stale one still on screen (12 -> 13).
-    expect(chatDraftKey({ projectId: 7, conversationId: 12, pendingConversationId: 13, scratch: [] })).toBe('chat:7:13');
+    expect(chatDraftKey({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: '00000012-0000-4000-8001-000000000000', pendingConversationId: '00000013-0000-4000-8001-000000000000', scratch: [] })).toBe('chat:7:13');
     // `ChatBox` receives the id through its `conversation` prop group.
-    expect(unwrapChatBoxConversation({ pendingId: 13 }).pendingConversationId).toBe(13);
+    expect(unwrapChatBoxConversation({ pendingId: '00000013-0000-4000-8001-000000000000' }).pendingConversationId).toBe(13);
     // No conversation in the URL: still the project's new chat.
-    expect(chatDraftKey({ projectId: 7, conversationId: undefined, pendingConversationId: undefined, scratch: [] })).toBe('chat:7:new');
+    expect(chatDraftKey({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: undefined, pendingConversationId: undefined, scratch: [] })).toBe('chat:7:new');
   });
 
   it('a uuid deep link keeps one key from the first render through the load, and the draft is shared with the numeric id (#2229)', () => {
     const uuid = '0b9f8c1e-5d6a-4c7b-9e21-3a4b5c6d7e8f';
-    const loading = chatDraftKey({ projectId: 7, conversationId: undefined, pendingConversationId: uuid, scratch: [] });
-    const loaded = chatDraftKey({ projectId: 7, conversationId: 12, pendingConversationId: uuid, scratch: [] });
+    const loading = chatDraftKey({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: undefined, pendingConversationId: uuid, scratch: [] });
+    const loaded = chatDraftKey({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: '00000012-0000-4000-8001-000000000000', pendingConversationId: uuid, scratch: [] });
     expect(loading).toBe(`chat:7:${uuid}`);
     expect(loaded).toBe(loading);
     writeDraft('chat:7:12', 'typed in the numeric form');
-    rememberConversationDraftIds({ projectId: 7, conversationId: 12, conversationUuid: uuid, scratch: [] });
+    rememberConversationDraftIds({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: '00000012-0000-4000-8001-000000000000', conversationUuid: uuid, scratch: [] });
     expect(readDraft(`chat:7:${uuid}`)).toBe('typed in the numeric form');
   });
 
   it('a numeric deep link names the conversation from the first render and registers its uuid on load (#2229)', () => {
-    expect(chatDraftKey({ projectId: 7, conversationId: undefined, pendingConversationId: '12', scratch: [] })).toBe('chat:7:12');
+    expect(chatDraftKey({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: undefined, pendingConversationId: '00000012-0000-4000-8001-000000000000', scratch: [] })).toBe('chat:7:12');
     writeDraft('chat:7:u-x', 'typed under the uuid');
-    rememberConversationDraftIds({ projectId: 7, conversationId: 12, conversationUuid: 'u-x', scratch: [] });
+    rememberConversationDraftIds({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: '00000012-0000-4000-8001-000000000000', conversationUuid: 'u-x', scratch: [] });
     expect(readDraft('chat:7:12')).toBe('typed under the uuid');
-    rememberConversationDraftIds({ projectId: 7, conversationId: 12, conversationUuid: 'u-y', scratch: [{ editorTest: true }] });
+    rememberConversationDraftIds({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: '00000012-0000-4000-8001-000000000000', conversationUuid: 'u-y', scratch: [{ editorTest: true }] });
     expect(readDraft('chat:7:u-y')).toBe('');
   });
 
   it('keeps no draft for an editor test chat or without a project', () => {
-    expect(chatDraftKey({ projectId: 7, conversationId: 12, scratch: [undefined, { editorTest: true }] })).toBeUndefined();
-    expect(chatDraftKey({ projectId: undefined, conversationId: 12, scratch: [] })).toBeUndefined();
+    expect(chatDraftKey({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: '00000012-0000-4000-8001-000000000000', scratch: [undefined, { editorTest: true }] })).toBeUndefined();
+    expect(chatDraftKey({ projectId: undefined, conversationId: '00000012-0000-4000-8001-000000000000', scratch: [] })).toBeUndefined();
   });
 });
 
 describe('chat composer drafts', () => {
   it('keeps text typed while a conversation is still loading (#2221)', async () => {
     function Opening(): ReactElement {
-      const [active, setActive] = useState<number | undefined>(undefined);
+      const [active, setActive] = useState<string | undefined>(undefined);
       return (
         <>
-          <button type="button" onClick={() => setActive(12)}>conversation loaded</button>
+          <button type="button" onClick={() => setActive('00000012-0000-4000-8001-000000000000')}>conversation loaded</button>
           <NewChatInput
             agentEditor={{ activeParticipant: undefined, activeParticipantDetails: undefined, onSelectVersion: vi.fn(), variables: [], onChangeVariables: vi.fn() }}
-            content={{ clearInputAfterSubmit: true, draftKey: chatDraftKey({ projectId: 7, conversationId: active, pendingConversationId: 12, scratch: [] }) }}
+            content={{ clearInputAfterSubmit: true, draftKey: chatDraftKey({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: active, pendingConversationId: '00000012-0000-4000-8001-000000000000', scratch: [] }) }}
             callbacks={{ onSend: vi.fn() }}
           />
         </>

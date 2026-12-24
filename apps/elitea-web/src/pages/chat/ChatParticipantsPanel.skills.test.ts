@@ -5,9 +5,9 @@ import { activeConversationId, personNameOf } from './ChatParticipantsPanel';
 /** The Skills section's two lookups on the active conversation (ADR-0050 amendment 1, A1.3). */
 describe('the Skills section of the conversation panel', () => {
   it('addresses the conversation by its uuid, else its numeric id, else not at all', () => {
-    expect(activeConversationId({ id: 12, uuid: 'a9fbf3d2-0000-4000-8000-000000000001' })).toBe('a9fbf3d2-0000-4000-8000-000000000001');
-    expect(activeConversationId({ id: 12 })).toBe('12');
-    expect(activeConversationId({ id: '12', uuid: '' })).toBe('12');
+    expect(activeConversationId({ id: '00000012-0000-4000-8001-000000000000', uuid: 'a9fbf3d2-0000-4000-8000-000000000001' })).toBe('a9fbf3d2-0000-4000-8000-000000000001');
+    expect(activeConversationId({ id: '00000012-0000-4000-8001-000000000000' })).toBe('00000012-0000-4000-8001-000000000000');
+    expect(activeConversationId({ id: '00000012-0000-4000-8001-000000000000', uuid: '' })).toBe('00000012-0000-4000-8001-000000000000');
     expect(activeConversationId({})).toBeUndefined();
   });
 

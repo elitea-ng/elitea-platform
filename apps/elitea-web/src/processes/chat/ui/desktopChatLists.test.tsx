@@ -36,7 +36,7 @@ import { ChatWithEditors } from './ChatWithEditors';
 import { testTimeout } from '@/test/timeouts';
 
 const BASE = '/api/v2';
-const PROJECT = '77';
+const PROJECT = '00000077-0000-4000-8001-000000000000';
 const EXISTING = 41;
 const CREATED = 42;
 const globals = globalThis as unknown as Record<string, unknown>;
@@ -135,7 +135,7 @@ function mount(initialEntry = `/chat/${String(EXISTING)}`) {
   const frame = (children: ReactNode): ReactNode => (
     <DesktopFrame
       permissions={new Set(PERMITTED)}
-      projects={[{ id: Number(PROJECT), name: 'Platform', suspended: false }]}
+      projects={[{ id: PROJECT, name: 'Platform', suspended: false }]}
       selectedProjectId={PROJECT}
       onSelectProject={() => undefined}
     >
@@ -190,7 +190,7 @@ beforeEach(() => {
   conversationPuts = [];
   messagesSent = [];
   resetConfigForTests();
-  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '1' };
+  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '00000001-0000-4000-8001-000000000000' };
   configureGeneratedClient({ baseUrl: BASE });
   clearNamespace();
   eventSources = installTestEventSource();

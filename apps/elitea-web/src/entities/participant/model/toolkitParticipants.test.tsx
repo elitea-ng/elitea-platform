@@ -45,7 +45,7 @@ function toolkitRow(overrides: Partial<Record<string, unknown>> = {}) {
 describe('useToolkitParticipants', () => {
   it('splits toolkits vs. MCPs client-side via isMcpToolkit, and paginates limit/offset for real', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/tools/prompt_lib/7`, ({ request }) => {
+      http.get(`${BASE}/elitea_core/tools/prompt_lib/00000007-0000-4000-8001-000000000000`, ({ request }) => {
         const url = new URL(request.url);
         if (url.searchParams.get('offset') === '100') {
           return HttpResponse.json({ rows: [toolkitRow({ id: 'tk-2', name: 'Second Page' })], total: 3 });
@@ -57,7 +57,7 @@ describe('useToolkitParticipants', () => {
       }),
     );
     const { wrapper } = createWrapper();
-    const { result } = renderHook(() => useToolkitParticipants({ projectId: '7' }), { wrapper });
+    const { result } = renderHook(() => useToolkitParticipants({ projectId: '00000007-0000-4000-8001-000000000000' }), { wrapper });
     await waitFor(() => expect(result.current.total).toBe(3));
     expect(result.current.toolkits.map((t) => t.id)).toEqual(['tk-1']);
     expect(result.current.mcps.map((t) => t.id)).toEqual(['mcp-1']);
@@ -69,12 +69,12 @@ describe('useToolkitParticipants', () => {
 
   it('filters both buckets by query client-side via toolkitDisplayName', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/tools/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/tools/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({ rows: [toolkitRow({ id: 'tk-1', name: 'Github' }), toolkitRow({ id: 'tk-2', name: 'Jira' })], total: 2 }),
       ),
     );
     const { wrapper } = createWrapper();
-    const { result } = renderHook(() => useToolkitParticipants({ projectId: '7', query: 'git' }), { wrapper });
+    const { result } = renderHook(() => useToolkitParticipants({ projectId: '00000007-0000-4000-8001-000000000000', query: 'git' }), { wrapper });
     await waitFor(() => expect(result.current.total).toBe(2));
     expect(result.current.toolkits.map((t) => t.id)).toEqual(['tk-1']);
   });
@@ -85,7 +85,7 @@ describe('useToolkitParticipants', () => {
   it('sends the typed search to the server, so a toolkit beyond the first page is found', async () => {
     const seen: (string | null)[] = [];
     server.use(
-      http.get(`${BASE}/elitea_core/tools/prompt_lib/7`, ({ request }) => {
+      http.get(`${BASE}/elitea_core/tools/prompt_lib/00000007-0000-4000-8001-000000000000`, ({ request }) => {
         const query = new URL(request.url).searchParams.get('query');
         seen.push(query);
         if (query === 'qa5-files') {
@@ -95,7 +95,7 @@ describe('useToolkitParticipants', () => {
       }),
     );
     const { wrapper } = createWrapper();
-    const { result } = renderHook(() => useToolkitParticipants({ projectId: '7', query: '  QA5-Files ' }), { wrapper });
+    const { result } = renderHook(() => useToolkitParticipants({ projectId: '00000007-0000-4000-8001-000000000000', query: '  QA5-Files ' }), { wrapper });
     await waitFor(() => expect(result.current.toolkits.map((t) => t.id)).toEqual(['tk-old']));
     expect(seen).toEqual(['qa5-files']);
   });
@@ -103,14 +103,14 @@ describe('useToolkitParticipants', () => {
   it('starts a new search from the first page', async () => {
     const offsets: (string | null)[] = [];
     server.use(
-      http.get(`${BASE}/elitea_core/tools/prompt_lib/7`, ({ request }) => {
+      http.get(`${BASE}/elitea_core/tools/prompt_lib/00000007-0000-4000-8001-000000000000`, ({ request }) => {
         const url = new URL(request.url);
         offsets.push(`${url.searchParams.get('query') ?? ''}@${url.searchParams.get('offset') ?? ''}`);
         return HttpResponse.json({ rows: [toolkitRow({ id: `tk-${offsets.length}`, name: 'Jira' })], total: 300 });
       }),
     );
     const { wrapper } = createWrapper();
-    const { result, rerender } = renderHook(({ query }) => useToolkitParticipants({ projectId: '7', query }), {
+    const { result, rerender } = renderHook(({ query }) => useToolkitParticipants({ projectId: '00000007-0000-4000-8001-000000000000', query }), {
       wrapper,
       initialProps: { query: '' },
     });
@@ -126,8 +126,8 @@ describe('useToolkitParticipants', () => {
     let release: () => void = () => {};
     const gate = new Promise<void>((resolve) => { release = resolve; });
     server.use(
-      http.get(`${BASE}/elitea_core/tools/prompt_lib/7`, () => HttpResponse.json({ rows: [toolkitRow({ id: 'tk-7', name: 'Seven' })], total: 1 })),
-      http.get(`${BASE}/elitea_core/tools/prompt_lib/9`, async () => {
+      http.get(`${BASE}/elitea_core/tools/prompt_lib/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ rows: [toolkitRow({ id: 'tk-7', name: 'Seven' })], total: 1 })),
+      http.get(`${BASE}/elitea_core/tools/prompt_lib/00000009-0000-4000-8001-000000000000`, async () => {
         await gate;
         return HttpResponse.json({ rows: [], total: 0 });
       }),
@@ -135,10 +135,10 @@ describe('useToolkitParticipants', () => {
     const { wrapper } = createWrapper();
     const { result, rerender } = renderHook(({ projectId }) => useToolkitParticipants({ projectId }), {
       wrapper,
-      initialProps: { projectId: '7' },
+      initialProps: { projectId: '00000007-0000-4000-8001-000000000000' },
     });
     await waitFor(() => expect(result.current.toolkits.map((t) => t.id)).toEqual(['tk-7']));
-    rerender({ projectId: '9' });
+    rerender({ projectId: '00000009-0000-4000-8001-000000000000' });
     expect(result.current.toolkits).toEqual([]);
     release();
     await waitFor(() => expect(result.current.isLoading).toBe(false));
@@ -147,13 +147,13 @@ describe('useToolkitParticipants', () => {
   it('sends no query parameter when the search is blank', async () => {
     const queries: boolean[] = [];
     server.use(
-      http.get(`${BASE}/elitea_core/tools/prompt_lib/7`, ({ request }) => {
+      http.get(`${BASE}/elitea_core/tools/prompt_lib/00000007-0000-4000-8001-000000000000`, ({ request }) => {
         queries.push(new URL(request.url).searchParams.has('query'));
         return HttpResponse.json({ rows: [], total: 0 });
       }),
     );
     const { wrapper } = createWrapper();
-    const { result } = renderHook(() => useToolkitParticipants({ projectId: '7', query: '   ' }), { wrapper });
+    const { result } = renderHook(() => useToolkitParticipants({ projectId: '00000007-0000-4000-8001-000000000000', query: '   ' }), { wrapper });
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(queries).toEqual([false]);
   });

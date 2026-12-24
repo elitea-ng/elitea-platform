@@ -28,13 +28,13 @@ const row = {
 
 describe('RevalidateConfiguration200', () => {
   it('accepts the integer project_id the server sends', () => {
-    const parsed = RevalidateConfiguration200.parse({ ...row, project_id: 2 });
+    const parsed = RevalidateConfiguration200.parse({ ...row, project_id: '00000002-0000-4000-8001-000000000000' });
 
     expect(parsed.project_id).toBe(2);
   });
 
   it('refuses the string the spec used to declare', () => {
-    expect(() => RevalidateConfiguration200.parse({ ...row, project_id: '2' })).toThrow();
+    expect(() => RevalidateConfiguration200.parse({ ...row, project_id: '00000002-0000-4000-8001-000000000000' })).toThrow();
   });
 
   it('keeps project_id optional, because the projection omits nothing else here', () => {

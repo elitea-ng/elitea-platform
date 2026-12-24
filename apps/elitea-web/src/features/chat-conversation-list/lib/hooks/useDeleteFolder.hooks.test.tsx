@@ -35,10 +35,10 @@ afterEach(() => {
 
 describe('useDeleteFolder', () => {
   it('happy path: DELETEs the folder and removes it from local state', async () => {
-    server.use(http.delete(`${BASE}/elitea_core/folder/prompt_lib/7/f1`, () => HttpResponse.json({})));
+    server.use(http.delete(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000/f1`, () => HttpResponse.json({})));
     const setFolders = vi.fn();
     const { wrapper } = createWrapper(new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } }));
-    const { result } = renderHook(() => useDeleteFolder({ projectId: '7', setFolders, toastError: vi.fn() }), { wrapper });
+    const { result } = renderHook(() => useDeleteFolder({ projectId: '00000007-0000-4000-8001-000000000000', setFolders, toastError: vi.fn() }), { wrapper });
 
     await result.current.onDeleteFolder(mkFolder({ id: 'f1' }));
 
@@ -56,12 +56,12 @@ describe('useDeleteFolder', () => {
    * 30s `staleTime`.
    */
   it('invalidates the cached folder list on a successful delete', async () => {
-    server.use(http.delete(`${BASE}/elitea_core/folder/prompt_lib/7/f1`, () => HttpResponse.json({})));
+    server.use(http.delete(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000/f1`, () => HttpResponse.json({})));
     const setFolders = vi.fn();
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
     const invalidateSpy = vi.spyOn(client, 'invalidateQueries');
     const { wrapper } = createWrapper(client);
-    const { result } = renderHook(() => useDeleteFolder({ projectId: '7', setFolders, toastError: vi.fn() }), { wrapper });
+    const { result } = renderHook(() => useDeleteFolder({ projectId: '00000007-0000-4000-8001-000000000000', setFolders, toastError: vi.fn() }), { wrapper });
 
     await result.current.onDeleteFolder(mkFolder({ id: 'f1' }));
 
@@ -69,12 +69,12 @@ describe('useDeleteFolder', () => {
   });
 
   it('does NOT invalidate the cache when the delete fails', async () => {
-    server.use(http.delete(`${BASE}/elitea_core/folder/prompt_lib/7/f1`, () => HttpResponse.json({ message: 'boom' }, { status: 500 })));
+    server.use(http.delete(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000/f1`, () => HttpResponse.json({ message: 'boom' }, { status: 500 })));
     const setFolders = vi.fn();
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
     const invalidateSpy = vi.spyOn(client, 'invalidateQueries');
     const { wrapper } = createWrapper(client);
-    const { result } = renderHook(() => useDeleteFolder({ projectId: '7', setFolders, toastError: vi.fn() }), { wrapper });
+    const { result } = renderHook(() => useDeleteFolder({ projectId: '00000007-0000-4000-8001-000000000000', setFolders, toastError: vi.fn() }), { wrapper });
 
     await result.current.onDeleteFolder(mkFolder({ id: 'f1' }));
 
@@ -82,11 +82,11 @@ describe('useDeleteFolder', () => {
   });
 
   it('error path: toasts the built error message and does NOT remove the folder locally', async () => {
-    server.use(http.delete(`${BASE}/elitea_core/folder/prompt_lib/7/f1`, () => HttpResponse.json({ message: 'boom' }, { status: 500 })));
+    server.use(http.delete(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000/f1`, () => HttpResponse.json({ message: 'boom' }, { status: 500 })));
     const setFolders = vi.fn();
     const toastError = vi.fn();
     const { wrapper } = createWrapper(new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } }));
-    const { result } = renderHook(() => useDeleteFolder({ projectId: '7', setFolders, toastError }), { wrapper });
+    const { result } = renderHook(() => useDeleteFolder({ projectId: '00000007-0000-4000-8001-000000000000', setFolders, toastError }), { wrapper });
 
     await result.current.onDeleteFolder(mkFolder({ id: 'f1' }));
 
@@ -97,14 +97,14 @@ describe('useDeleteFolder', () => {
   it('distinctive rule: a playback/virtual folder is removed from local state without any network call', async () => {
     let hit = false;
     server.use(
-      http.delete(`${BASE}/elitea_core/folder/prompt_lib/7/f1`, () => {
+      http.delete(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000/f1`, () => {
         hit = true;
         return HttpResponse.json({});
       }),
     );
     const setFolders = vi.fn();
     const { wrapper } = createWrapper(new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } }));
-    const { result } = renderHook(() => useDeleteFolder({ projectId: '7', setFolders, toastError: vi.fn() }), { wrapper });
+    const { result } = renderHook(() => useDeleteFolder({ projectId: '00000007-0000-4000-8001-000000000000', setFolders, toastError: vi.fn() }), { wrapper });
 
     await result.current.onDeleteFolder(mkFolder({ id: 'f1', isPlayback: true }));
 

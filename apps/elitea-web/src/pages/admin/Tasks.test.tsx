@@ -35,7 +35,7 @@ function runtimeJob(overrides: Record<string, unknown> = {}): Record<string, unk
     status: 'RUNNING',
     started_at: '2026-09-07T10:00:00Z',
     finished_at: null,
-    project_id: 7,
+    project_id: '00000007-0000-4000-8001-000000000000',
     user: '42',
     cancellable: true,
     ...overrides,
@@ -165,7 +165,7 @@ describe('AdminTasks', () => {
   // carry the project the row named.
   it('sends the project with an evaluation cancel', async () => {
     seedListing([runtimeJob({
-      task_id: '31', kind: 'eval', name: '5', status: 'running', project_id: 7,
+      task_id: '31', kind: 'eval', name: '5', status: 'running', project_id: '00000007-0000-4000-8001-000000000000',
     })]);
     let search: string | undefined;
     server.use(

@@ -66,11 +66,11 @@ function renderPicker(onAttach: (toolkit: Toolkit) => void): void {
             isEntityUnsaved={false}
             tooltip=""
             isMcp={false}
-            projectId="1"
+            projectId={'00000001-0000-4000-8001-000000000000'}
             addedToolkitIds={new Set()}
             onAttach={onAttach}
             createRoute="/toolkits/create"
-            sourceApplicationId={7}
+            sourceApplicationId={'00000007-0000-4000-8001-000000000000'}
           />
         </ThemeProvider>
       </QueryClientProvider>

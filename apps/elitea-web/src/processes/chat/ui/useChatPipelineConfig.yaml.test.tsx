@@ -32,11 +32,11 @@ function wrapper({ children }: { readonly children: ReactNode }): ReactNode {
 function serveStoredPipeline(): unknown[] {
   const bodies: unknown[] = [];
   server.use(
-    getGetApplicationVersionDetailMockHandler({ id: '10', application_id: '1', name: 'latest', status: 'draft', instructions: STORED }),
+    getGetApplicationVersionDetailMockHandler({ id: '10', application_id: '00000001-0000-4000-8001-000000000000', name: 'latest', status: 'draft', instructions: STORED }),
     getGetApplicationMockHandler({ id: '1', name: 'App', description: 'Desc', icon: '', owner_id: 'u1', created_at: '2026-01-01T00:00:00Z', versions: [] }),
     http.put('*/elitea_core/version/prompt_lib/:projectId/:applicationId/:versionId', async ({ request }) => {
       bodies.push(await request.json());
-      return HttpResponse.json({ id: '10', application_id: '1', name: 'latest', status: 'draft' }, { status: 201 });
+      return HttpResponse.json({ id: '10', application_id: '00000001-0000-4000-8001-000000000000', name: 'latest', status: 'draft' }, { status: 201 });
     }),
     getEditApplicationMockHandler({ id: '1', name: 'App', description: 'Desc', icon: '', owner_id: 'u1', created_at: '2026-01-01T00:00:00Z' }),
   );
@@ -57,7 +57,7 @@ function seededInstructions(panels: { readonly tools: ReactNode; readonly inform
 
 async function renderLoaded() {
   const rendered = renderHook(
-    () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: 7 }, entity_settings: { version_id: '10' } }, enabled: true }),
+    () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: '00000007-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true }),
     { wrapper },
   );
   await waitFor(() => expect(seededInstructions(rendered.result.current.renderConfigurationPanels())).toBe(STORED));
@@ -72,7 +72,7 @@ async function saveOnce(save: ((onSuccess: (saved: unknown) => void) => void) | 
 }
 
 beforeEach(() => {
-  server.use(http.get('*/elitea_core/platform_settings/prompt_lib', () => HttpResponse.json({ public_project_id: 1 })),
+  server.use(http.get('*/elitea_core/platform_settings/prompt_lib', () => HttpResponse.json({ public_project_id: '00000001-0000-4000-8001-000000000000' })),
     http.get('*/auth/permissions/prompt_lib/:projectId', () => HttpResponse.json([{ name: 'models.applications.application.update', enabled: true }])));
   configureGeneratedClient({ baseUrl: '/api/v2' });
 });

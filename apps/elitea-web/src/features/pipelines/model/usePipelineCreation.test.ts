@@ -28,9 +28,9 @@ describe('usePipelineCreation', () => {
     );
 
     result.current.onPipelineCreated({
-      id: 42,
+      id: '00000042-0000-4000-8001-000000000000',
       name: 'My Pipeline',
-      version_details: { id: 7 },
+      version_details: { id: '00000007-0000-4000-8001-000000000000' },
     });
 
     const expectedParticipant = {
@@ -41,7 +41,7 @@ describe('usePipelineCreation', () => {
       entity_name: 'application',
       entity_meta: { id: 42 },
       meta: { name: 'My Pipeline' },
-      entity_settings: { agent_type: 'pipeline', version_id: 7 },
+      entity_settings: { agent_type: 'pipeline', version_id: '00000007-0000-4000-8001-000000000000' },
     };
 
     expect(addNewParticipants).toHaveBeenCalledWith([expectedParticipant]);
@@ -52,6 +52,6 @@ describe('usePipelineCreation', () => {
   it('tolerates all three callbacks being absent', () => {
     const { result } = renderHook(() => usePipelineCreation({}));
 
-    expect(() => result.current.onPipelineCreated({ id: 1, name: 'p' })).not.toThrow();
+    expect(() => result.current.onPipelineCreated({ id: '00000001-0000-4000-8001-000000000000', name: 'p' })).not.toThrow();
   });
 });

@@ -4,8 +4,8 @@ import { builderActions, builderEntityOf, builderEntityPath, isBuilderToolName }
 
 describe('builderEntityOf', () => {
   it('reads the entity a builder_apply created', () => {
-    const output = { entity_type: 'agent', entity_id: 102, name: 'Reviewer', op: 'create', link: '/app/agents/all/102' };
-    expect(builderEntityOf(output)).toEqual({ type: 'agent', id: 102, name: 'Reviewer', op: 'created' });
+    const output = { entity_type: 'agent', entity_id: 102, name: 'Reviewer', op: 'create', link: '/app/agents/all/00000102-0000-4000-8001-000000000000' };
+    expect(builderEntityOf(output)).toEqual({ type: 'agent', id: '00000102-0000-4000-8001-000000000000', name: 'Reviewer', op: 'created' });
     expect(builderEntityOf(JSON.stringify(output))).toEqual({ type: 'agent', id: 102, name: 'Reviewer', op: 'created' });
     expect(builderEntityOf(JSON.stringify(JSON.stringify(output)))?.id).toBe(102);
   });
@@ -77,8 +77,8 @@ describe('builder tool names', () => {
   });
 
   it('opens each editor under the app base', () => {
-    expect(builderEntityPath({ type: 'agent', id: 3, name: '', op: undefined })).toBe('/agents/all/3');
-    expect(builderEntityPath({ type: 'pipeline', id: 3, name: '', op: undefined })).toBe('/pipelines/all/3');
-    expect(builderEntityPath({ type: 'skill', id: 3, name: '', op: undefined })).toBe('/skills/all/3');
+    expect(builderEntityPath({ type: 'agent', id: '00000003-0000-4000-8001-000000000000', name: '', op: undefined })).toBe('/agents/all/00000003-0000-4000-8001-000000000000');
+    expect(builderEntityPath({ type: 'pipeline', id: '00000003-0000-4000-8001-000000000000', name: '', op: undefined })).toBe('/pipelines/all/00000003-0000-4000-8001-000000000000');
+    expect(builderEntityPath({ type: 'skill', id: '00000003-0000-4000-8001-000000000000', name: '', op: undefined })).toBe('/skills/all/00000003-0000-4000-8001-000000000000');
   });
 });

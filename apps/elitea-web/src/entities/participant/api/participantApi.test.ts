@@ -29,16 +29,16 @@ describe('addParticipantIntoConversation', () => {
   it('POSTs the participants array to elitea_core/participants/prompt_lib/{projectId}/{conversationId} and normalises the response', async () => {
     let capturedBody: unknown;
     server.use(
-      http.post(`${BASE}/elitea_core/participants/prompt_lib/7/conv-1`, async ({ request }) => {
+      http.post(`${BASE}/elitea_core/participants/prompt_lib/00000007-0000-4000-8001-000000000000/conv-1`, async ({ request }) => {
         capturedBody = await request.json();
         return HttpResponse.json([
-          { id: 42, entity_name: 'application', entity_meta: { id: 'a1', name: 'Agent One', project_id: '7' } },
+          { id: 42, entity_name: 'application', entity_meta: { id: 'a1', name: 'Agent One', project_id: '00000007-0000-4000-8001-000000000000' } },
         ]);
       }),
     );
 
     const result = await addParticipantIntoConversation({
-      projectId: 7,
+      projectId: '00000007-0000-4000-8001-000000000000',
       conversationId: 'conv-1',
       participants: [{ entity_name: 'application', entity_meta: { id: 'a1', name: 'Agent One' } }],
     });
@@ -48,32 +48,32 @@ describe('addParticipantIntoConversation', () => {
       {
         id: '42',
         entityName: 'application',
-        entityMeta: { id: 'a1', name: 'Agent One', projectId: '7' },
+        entityMeta: { id: 'a1', name: 'Agent One', projectId: '00000007-0000-4000-8001-000000000000' },
       },
     ]);
   });
 
   it('falls back entity_name to "dummy" for an unrecognised wire value', async () => {
     server.use(
-      http.post(`${BASE}/elitea_core/participants/prompt_lib/7/conv-1`, () =>
+      http.post(`${BASE}/elitea_core/participants/prompt_lib/00000007-0000-4000-8001-000000000000/conv-1`, () =>
         HttpResponse.json([{ id: 1, entity_name: 'not-a-real-type' }]),
       ),
     );
-    const result = await addParticipantIntoConversation({ projectId: 7, conversationId: 'conv-1', participants: [] });
+    const result = await addParticipantIntoConversation({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: 'conv-1', participants: [] });
     expect(result[0]?.entityName).toBe('dummy');
   });
 
   it('sends more than 100 people in batches of at most 100, in order, and answers every row (issue 3909)', async () => {
     const sizes: number[] = [];
     server.use(
-      http.post(`${BASE}/elitea_core/participants/prompt_lib/7/conv-1`, async ({ request }) => {
+      http.post(`${BASE}/elitea_core/participants/prompt_lib/00000007-0000-4000-8001-000000000000/conv-1`, async ({ request }) => {
         const body = (await request.json()) as { entity_meta: { id: string } }[];
         sizes.push(body.length);
         return HttpResponse.json(body.map((row) => ({ id: Number(row.entity_meta.id), entity_name: 'user', entity_meta: row.entity_meta })));
       }),
     );
     const people = Array.from({ length: 205 }, (_unused, index) => ({ entity_name: 'user', entity_meta: { id: String(index + 1) } }));
-    const result = await addParticipantIntoConversation({ projectId: 7, conversationId: 'conv-1', participants: people });
+    const result = await addParticipantIntoConversation({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: 'conv-1', participants: people });
     expect(sizes).toEqual([100, 100, 5]);
     expect(result.map((row) => row.id)).toEqual(people.map((row) => row.entity_meta.id));
   });
@@ -81,7 +81,7 @@ describe('addParticipantIntoConversation', () => {
   it('rejects a failed later batch with the rows the earlier batches added', async () => {
     let calls = 0;
     server.use(
-      http.post(`${BASE}/elitea_core/participants/prompt_lib/7/conv-1`, async ({ request }) => {
+      http.post(`${BASE}/elitea_core/participants/prompt_lib/00000007-0000-4000-8001-000000000000/conv-1`, async ({ request }) => {
         calls += 1;
         const body = (await request.json()) as { entity_meta: { id: string } }[];
         if (calls === 2) return HttpResponse.json({ error: 'no' }, { status: 500 });
@@ -89,7 +89,7 @@ describe('addParticipantIntoConversation', () => {
       }),
     );
     const people = Array.from({ length: 150 }, (_unused, index) => ({ entity_name: 'user', entity_meta: { id: String(index + 1) } }));
-    const failure: unknown = await addParticipantIntoConversation({ projectId: 7, conversationId: 'conv-1', participants: people }).catch((reason: unknown) => reason);
+    const failure: unknown = await addParticipantIntoConversation({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: 'conv-1', participants: people }).catch((reason: unknown) => reason);
     expect(failure).toBeInstanceOf(Error);
     expect((failure as { added: unknown[] }).added).toHaveLength(100);
   });
@@ -99,12 +99,12 @@ describe('deleteParticipantFromConversation', () => {
   it('DELETEs elitea_core/participant/prompt_lib/{projectId}/{conversationId}/{id} and resolves void on 204', async () => {
     let called = false;
     server.use(
-      http.delete(`${BASE}/elitea_core/participant/prompt_lib/7/conv-1/p-1`, () => {
+      http.delete(`${BASE}/elitea_core/participant/prompt_lib/00000007-0000-4000-8001-000000000000/conv-1/p-1`, () => {
         called = true;
         return new HttpResponse(null, { status: 204 });
       }),
     );
-    const result = await deleteParticipantFromConversation({ projectId: 7, conversationId: 'conv-1', id: 'p-1' });
+    const result = await deleteParticipantFromConversation({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: 'conv-1', id: 'p-1' });
     expect(called).toBe(true);
     expect(result).toBeUndefined();
   });
@@ -114,13 +114,13 @@ describe('updateParticipantSettings', () => {
   it('PUTs elitea_core/entity_settings/prompt_lib/{projectId}/{conversationId}/{participantId} and returns the echoed entity_settings', async () => {
     let capturedBody: unknown;
     server.use(
-      http.put(`${BASE}/elitea_core/entity_settings/prompt_lib/7/conv-1/p-1`, async ({ request }) => {
+      http.put(`${BASE}/elitea_core/entity_settings/prompt_lib/00000007-0000-4000-8001-000000000000/conv-1/p-1`, async ({ request }) => {
         capturedBody = await request.json();
         return HttpResponse.json({ entity_settings: { agent_type: 'pipeline', version_id: 'v2' } });
       }),
     );
     const result = await updateParticipantSettings({
-      projectId: 7,
+      projectId: '00000007-0000-4000-8001-000000000000',
       conversationId: 'conv-1',
       participantId: 'p-1',
       settings: { agent_type: 'pipeline', version_id: 'v2' },
@@ -134,13 +134,13 @@ describe('updateParticipantLlmSettings', () => {
   it('PATCHes elitea_core/entity_settings/prompt_lib/{projectId}/{conversationId} with the one-element [{participant_id, llm_settings}] array BatchUpdateEntitySettings decodes (A14, ELITEA-0386)', async () => {
     let capturedBody: unknown;
     server.use(
-      http.patch(`${BASE}/elitea_core/entity_settings/prompt_lib/7/conv-1`, async ({ request }) => {
+      http.patch(`${BASE}/elitea_core/entity_settings/prompt_lib/00000007-0000-4000-8001-000000000000/conv-1`, async ({ request }) => {
         capturedBody = await request.json();
         return HttpResponse.json({ ok: true });
       }),
     );
     const result = await updateParticipantLlmSettings({
-      projectId: 7,
+      projectId: '00000007-0000-4000-8001-000000000000',
       conversationId: 'conv-1',
       participantId: 'p-1',
       llm_settings: { temperature: 0.5 },
@@ -155,13 +155,13 @@ describe('updateParticipantLlmSettings', () => {
   it('spreads currentEntitySettings first so version_id/variables/icon_meta survive the full-replace repo write', async () => {
     let capturedBody: unknown;
     server.use(
-      http.patch(`${BASE}/elitea_core/entity_settings/prompt_lib/7/conv-1`, async ({ request }) => {
+      http.patch(`${BASE}/elitea_core/entity_settings/prompt_lib/00000007-0000-4000-8001-000000000000/conv-1`, async ({ request }) => {
         capturedBody = await request.json();
         return HttpResponse.json({ ok: true });
       }),
     );
     await updateParticipantLlmSettings({
-      projectId: 7,
+      projectId: '00000007-0000-4000-8001-000000000000',
       conversationId: 'conv-1',
       participantId: 'p-1',
       currentEntitySettings: { version_id: 'v2', variables: [{ name: 'x' }], icon_meta: { url: 'i.png' } },
@@ -173,27 +173,27 @@ describe('updateParticipantLlmSettings', () => {
   });
 });
 
+const P3 = '00000003-0000-4000-8001-000000000000';
+const OTHER_CHAT = '00000008-0000-4000-8001-000000000000';
+const OTHER_PROJECT = '00000004-0000-4000-8001-000000000000';
+
 describe('the chat read again after a participant changes (issue 4458)', () => {
   const GUID = '3f2a0000-0000-4000-8000-000000000001';
 
-  it.each([
-    { by: 'number', conversationId: '7' },
-    { by: 'GUID', conversationId: GUID },
-  ])('reads it whether the page holds it by number or GUID, and the mutation names it by $by', async ({ conversationId }) => {
-    server.use(http.delete(`${BASE}/elitea_core/participant/prompt_lib/3/:conversation/9`, () => new HttpResponse(null, { status: 204 })));
+  it('reads the chat again after the mutation, and only that chat of that project', async () => {
+    server.use(http.delete(`${BASE}/elitea_core/participant/prompt_lib/${P3}/:conversation/9`, () => new HttpResponse(null, { status: 204 })));
     const client = new QueryClient();
     const details = (projectId: string, id: string) => ['conversation', 'details', projectId, id];
-    client.setQueryData(details('3', '7'), { id: 7, uuid: GUID });
-    client.setQueryData(details('3', GUID), { id: 7, uuid: GUID });
-    client.setQueryData(details('3', '8'), { id: 8, uuid: '3f2a0000-0000-4000-8000-000000000008' });
-    // Another project's chat with the same number.
-    client.setQueryData(details('4', '7'), { id: 7, uuid: '3f2a0000-0000-4000-8000-000000000047' });
+    client.setQueryData(details(P3, GUID), { id: GUID });
+    client.setQueryData(details(P3, OTHER_CHAT), { id: OTHER_CHAT });
+    // Another project's chat under the same GUID is not this project's cache.
+    client.setQueryData(details(OTHER_PROJECT, GUID), { id: GUID });
 
     const wrapper = ({ children }: { readonly children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
     const { result } = renderHook(() => useDeleteParticipantMutation(), { wrapper });
-    await result.current.mutateAsync({ projectId: '3', conversationId, id: '9' });
+    await result.current.mutateAsync({ projectId: P3, conversationId: GUID, id: '9' });
 
     const isStale = (projectId: string, id: string) => client.getQueryState(details(projectId, id))?.isInvalidated;
-    expect([isStale('3', '7'), isStale('3', GUID), isStale('3', '8'), isStale('4', '7')]).toEqual([true, true, false, false]);
+    expect([isStale(P3, GUID), isStale(P3, OTHER_CHAT), isStale(OTHER_PROJECT, GUID)]).toEqual([true, false, false]);
   });
 });

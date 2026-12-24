@@ -270,8 +270,8 @@ describe('ToolkitForm', () => {
   it('renders the embedding-model picker with real options from the composition root, supplying no slot', async () => {
     mockToolkitFormEndpoints(ARTIFACT_SCHEMA);
     mockEmbeddingModels([
-      { name: 'text-embedding-3-small', display_name: 'Embedding Small', project_id: 1 },
-      { name: 'text-embedding-3-large', project_id: 1 },
+      { name: 'text-embedding-3-small', display_name: 'Embedding Small', project_id: '00000001-0000-4000-8001-000000000000' },
+      { name: 'text-embedding-3-large', project_id: '00000001-0000-4000-8001-000000000000' },
     ]);
     const editToolDetail: ToolkitFormEditDetail = { type: 'artifact', name: 'a', settings: {} };
     const user = userEvent.setup();
@@ -295,7 +295,7 @@ describe('ToolkitForm', () => {
 
   it('fills a missing embedding model with the configured default', async () => {
     mockToolkitFormEndpoints(ARTIFACT_SCHEMA);
-    mockEmbeddingModels([{ name: 'text-embedding-ada-002', project_id: 1, default: true }]);
+    mockEmbeddingModels([{ name: 'text-embedding-ada-002', project_id: '00000001-0000-4000-8001-000000000000', default: true }]);
     const onChangeToolDetail = vi.fn();
     const editToolDetail: ToolkitFormEditDetail = { type: 'artifact', name: 'a', settings: {} };
     renderWithRouterSocketAndProject(
@@ -312,7 +312,7 @@ describe('ToolkitForm', () => {
 
   it('captures a picked embedding model into the toolkit settings as the model NAME', async () => {
     mockToolkitFormEndpoints(ARTIFACT_SCHEMA);
-    mockEmbeddingModels([{ name: 'text-embedding-3-small', display_name: 'Embedding Small', project_id: 1 }]);
+    mockEmbeddingModels([{ name: 'text-embedding-3-small', display_name: 'Embedding Small', project_id: '00000001-0000-4000-8001-000000000000' }]);
     const onChangeToolDetail = vi.fn();
     const editToolDetail: ToolkitFormEditDetail = { type: 'artifact', name: 'a', settings: {} };
     const user = userEvent.setup();

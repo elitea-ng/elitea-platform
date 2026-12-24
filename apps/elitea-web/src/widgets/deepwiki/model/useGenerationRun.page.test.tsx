@@ -22,7 +22,7 @@ const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 const PAGE = 'acme--svc--main/versions/V2/wiki_pages/core/store.md';
 
 function Harness() {
-  const run = useGenerationRun({ projectId: '7', toolkitId: '42', settings: { code_toolkit: 9 }, hasWiki: true });
+  const run = useGenerationRun({ projectId: '00000007-0000-4000-8001-000000000000', toolkitId: '00000042-0000-4000-8001-000000000000', settings: { code_toolkit: 9 }, hasWiki: true });
   return (
     <>
       <button type="button" onClick={() => void run.regeneratePage(PAGE, 'V2')}>

@@ -13,22 +13,22 @@ describe('createWorkspaceIpc', () => {
     await ipc.open();
     await ipc.list();
     await ipc.remove('w1');
-    await ipc.bindProject('w1', 7);
+    await ipc.bindProject('w1', '00000007-0000-4000-8001-000000000000');
     await ipc.files('w1', 'main');
     await ipc.files('w1', '', 10);
     await ipc.commands('w1');
     await ipc.startTurn({
       workspace_id: 'w1',
-      project_id: 7,
+      project_id: '00000007-0000-4000-8001-000000000000',
       conversation_id: 'c1',
-      application_id: 3,
-      version_id: 9,
+      application_id: '00000003-0000-4000-8001-000000000000',
+      version_id: '00000009-0000-4000-8001-000000000000',
       prompt: 'hi',
       plan_mode: true,
       mentions: ['src/main.rs', 'docs/'],
       skills: ['Style'],
     });
-    await ipc.prewarm({ project_id: 7, application_id: 3, version_id: 9, conversation_id: 'c1' });
+    await ipc.prewarm({ project_id: '00000007-0000-4000-8001-000000000000', application_id: '00000003-0000-4000-8001-000000000000', version_id: '00000009-0000-4000-8001-000000000000', conversation_id: 'c1' });
     await ipc.retryCommit('e1');
     await ipc.cancelTurn('t1');
     await ipc.turnStatus('t1');
@@ -44,15 +44,15 @@ describe('createWorkspaceIpc', () => {
       ['workspace_open'],
       ['workspace_list'],
       ['workspace_remove', { id: 'w1' }],
-      ['workspace_bind_project', { id: 'w1', project_id: 7 }],
+      ['workspace_bind_project', { id: 'w1', project_id: '00000007-0000-4000-8001-000000000000' }],
       ['workspace_files', { workspace_id: 'w1', query: 'main' }],
       ['workspace_files', { workspace_id: 'w1', query: '', limit: 10 }],
       ['commands_list', { workspace_id: 'w1' }],
       [
         'agent_turn_start',
-        { workspace_id: 'w1', project_id: 7, conversation_id: 'c1', application_id: 3, version_id: 9, prompt: 'hi', plan_mode: true, mentions: ['src/main.rs', 'docs/'], skills: ['Style'] },
+        { workspace_id: 'w1', project_id: '00000007-0000-4000-8001-000000000000', conversation_id: 'c1', application_id: '00000003-0000-4000-8001-000000000000', version_id: '00000009-0000-4000-8001-000000000000', prompt: 'hi', plan_mode: true, mentions: ['src/main.rs', 'docs/'], skills: ['Style'] },
       ],
-      ['agent_prewarm', { project_id: 7, application_id: 3, version_id: 9, conversation_id: 'c1' }],
+      ['agent_prewarm', { project_id: '00000007-0000-4000-8001-000000000000', application_id: '00000003-0000-4000-8001-000000000000', version_id: '00000009-0000-4000-8001-000000000000', conversation_id: 'c1' }],
       ['turn_commit_retry', { execution_id: 'e1' }],
       ['agent_turn_cancel', { turn_id: 't1' }],
       ['agent_turn_status', { turn_id: 't1' }],
@@ -73,18 +73,18 @@ describe('createWorkspaceIpc', () => {
     expect(await ipc.threadHistory('w1', '42')).toEqual([turn]);
     expect(await ipc.deleteThreadHistory('w1', '42')).toBe(1);
     expect(invoke.mock.calls).toEqual([
-      ['thread_history', { workspace_id: 'w1', conversation_id: '42' }],
-      ['thread_history_delete', { workspace_id: 'w1', conversation_id: '42' }],
+      ['thread_history', { workspace_id: 'w1', conversation_id: '00000042-0000-4000-8001-000000000000' }],
+      ['thread_history_delete', { workspace_id: 'w1', conversation_id: '00000042-0000-4000-8001-000000000000' }],
     ]);
   });
 
   it('copies a thread into a fork, with or without a fork point turn', async () => {
     const invoke = vi.fn().mockResolvedValueOnce({ copied: 2 }).mockResolvedValueOnce({ copied: 3 });
     const ipc = createWorkspaceIpc(invoke, noListen);
-    const request = { workspaceId: 'w1', sourceConversationId: '42', targetConversationId: '88', targetConversationUuid: 'u-88' };
+    const request = { workspaceId: 'w1', sourceConversationId: '00000042-0000-4000-8001-000000000000', targetConversationId: '00000088-0000-4000-8001-000000000000', targetConversationUuid: 'u-88' };
     expect(await ipc.forkThreadHistory({ ...request, upToTurnId: 't2' })).toBe(2);
     expect(await ipc.forkThreadHistory({ ...request, messageIds: { 'q-a': 'q-b' } })).toBe(3);
-    const args = { workspace_id: 'w1', source_conversation_id: '42', target_conversation_id: '88', target_conversation_uuid: 'u-88' };
+    const args = { workspace_id: 'w1', source_conversation_id: '00000042-0000-4000-8001-000000000000', target_conversation_id: '00000088-0000-4000-8001-000000000000', target_conversation_uuid: 'u-88' };
     expect(invoke.mock.calls).toEqual([
       ['thread_history_fork', { ...args, up_to_turn_id: 't2' }],
       ['thread_history_fork', { ...args, message_ids: { 'q-a': 'q-b' } }],
@@ -163,7 +163,7 @@ describe('createFakeWorkspaceIpc', () => {
     const ipc = createFakeWorkspaceIpc({ nextOpen: folder });
 
     expect(await ipc.open()).toEqual(folder);
-    await ipc.bindProject('w1', 5);
+    await ipc.bindProject('w1', '00000005-0000-4000-8001-000000000000');
     expect((await ipc.list())[0]?.project_id).toBe(5);
     await ipc.remove('w1');
     expect(await ipc.list()).toEqual([]);
@@ -181,10 +181,10 @@ describe('createFakeWorkspaceIpc', () => {
   });
 
   it('keeps a history per thread, and forgets a removed workspace\'s', async () => {
-    const ipc = createFakeWorkspaceIpc({ workspaces: [{ id: 'w1', path: '/a', name: 'a', project_id: 1, is_git: false }] });
+    const ipc = createFakeWorkspaceIpc({ workspaces: [{ id: 'w1', path: '/a', name: 'a', project_id: '00000001-0000-4000-8001-000000000000', is_git: false }] });
     expect(await ipc.threadHistory('w1', '42')).toEqual([]);
     const turn = {
-      turn_id: 't1', conversation_id: '42', conversation_uuid: null, prompt: 'hi', mentions: [], started_at: 1, finished_at: 2,
+      turn_id: 't1', conversation_id: '00000042-0000-4000-8001-000000000000', conversation_uuid: null, prompt: 'hi', mentions: [], started_at: 1, finished_at: 2,
       events: [], changes: null, events_truncated: false, state: 'done' as const, live: false,
     };
     ipc.setHistory('w1', '42', [turn]);

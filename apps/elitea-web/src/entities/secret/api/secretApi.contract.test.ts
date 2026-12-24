@@ -32,7 +32,7 @@ import { server } from '@/test/setup';
 import { createSecret, deleteSecret, hideSecret, listSecrets, showSecret, updateSecret } from './secretApi';
 
 const BASE = '/api/v2';
-const PROJECT = 7;
+const PROJECT = '00000007-0000-4000-8001-000000000000';
 
 /**
  * The six URLs, spelled out as literals rather than composed from the

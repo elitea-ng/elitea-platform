@@ -30,12 +30,12 @@ import { server } from '../../../test/setup';
 import { AppIpcProvider, DesktopFrame, useDesktopLayout } from '../index';
 
 const globals = globalThis as unknown as Record<string, unknown>;
-const APP: Workspace = { id: 'w1', path: '/Users/me/code/app', name: 'app', project_id: 42, is_git: true };
+const APP: Workspace = { id: 'w1', path: '/Users/me/code/app', name: 'app', project_id: '00000042-0000-4000-8001-000000000000', is_git: true };
 const DOCS: Workspace = { id: 'w2', path: '/Users/me/docs', name: 'docs', project_id: null, is_git: false };
 
 const PROJECTS = [
-  { id: 42, name: 'Marketing', suspended: false },
-  { id: 7, name: 'Sales', suspended: false },
+  { id: '00000042-0000-4000-8001-000000000000', name: 'Marketing', suspended: false },
+  { id: '00000007-0000-4000-8001-000000000000', name: 'Sales', suspended: false },
 ];
 
 /**
@@ -53,7 +53,7 @@ function DeepWikiShortcutProbe(): React.JSX.Element {
 function mount(options: { appIpc?: AppIpc | null; path?: string; workspaces?: Workspace[]; nextOpen?: Workspace; handoffIpc?: FakeHandoffIpc; onSelectProject?: (id: string, name: string) => void; projects?: typeof PROJECTS; permissions?: ReadonlySet<string> } = {}) {
   const rootRoute = createRootRoute({
     component: () => (
-      <DesktopFrame permissions={options.permissions ?? new Set()} projects={options.projects ?? PROJECTS} selectedProjectId="42" onSelectProject={options.onSelectProject ?? (() => undefined)}>
+      <DesktopFrame permissions={options.permissions ?? new Set()} projects={options.projects ?? PROJECTS} selectedProjectId={'00000042-0000-4000-8001-000000000000'} onSelectProject={options.onSelectProject ?? (() => undefined)}>
         <Outlet />
       </DesktopFrame>
     ),
@@ -86,7 +86,7 @@ function mount(options: { appIpc?: AppIpc | null; path?: string; workspaces?: Wo
 
 beforeEach(() => {
   resetConfigForTests();
-  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '1' };
+  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '00000001-0000-4000-8001-000000000000' };
   configureGeneratedClient({ baseUrl: '/api/v2' });
   clearNamespace();
   useDesktopLayout.setState({ sidebarOpen: true, changesOpen: true, paletteOpen: false, hostMenu: false, notice: null, session: null, platform: BROWSER_PLATFORM });
@@ -157,11 +157,11 @@ describe('DesktopFrame sidebar', () => {
   it('subscribes each bound project to the live handoff stream, once each, and skips the unbound folders', async () => {
     const registry = installTestEventSource();
     try {
-      const APP2: Workspace = { id: 'w4', path: '/Users/me/code/app2', name: 'app2', project_id: 42, is_git: true };
+      const APP2: Workspace = { id: 'w4', path: '/Users/me/code/app2', name: 'app2', project_id: '00000042-0000-4000-8001-000000000000', is_git: true };
       mount({ handoffIpc: createFakeHandoffIpc(), workspaces: [APP, APP2, DOCS] });
       await screen.findAllByTestId('shell-folder');
       await waitFor(() => {
-        expect(registry.getOpen().filter((source) => source.url === 'https://elitea.example/events/prompt_lib/42')).toHaveLength(1);
+        expect(registry.getOpen().filter((source) => source.url === 'https://elitea.example/events/prompt_lib/00000042-0000-4000-8001-000000000000')).toHaveLength(1);
       });
       // The unbound folder (project_id null) opens no stream.
       expect(registry.getOpen().filter((source) => source.url.includes('/events/prompt_lib/'))).toHaveLength(1);
@@ -302,7 +302,7 @@ describe('DesktopFrame context menus', () => {
     fireEvent.keyDown(field, { key: 'Enter' });
     await waitFor(() => expect(readThreads('w1').find((x) => x.id === '77')).toMatchObject({ title: 'Fix the CI build', named: true }));
     expect(renamed).toHaveLength(1);
-    expect(renamed[0]).toMatchObject({ projectId: '42', conversationId: '77', body: { name: 'Fix the CI build' } });
+    expect(renamed[0]).toMatchObject({ projectId: '00000042-0000-4000-8001-000000000000', conversationId: '00000077-0000-4000-8001-000000000000', body: { name: 'Fix the CI build' } });
     expect(await within(folders[0] as HTMLElement).findByText('Fix the CI build')).toBeInTheDocument();
   });
 
@@ -359,7 +359,7 @@ describe('DesktopFrame sidebar layout', () => {
   it("has one project switcher; the folders listed are that project's and those with none", async () => {
     const user = userEvent.setup();
     const onSelectProject = vi.fn();
-    const other: Workspace = { id: 'w9', path: '/Users/me/sales', name: 'sales-deck', project_id: 7, is_git: false };
+    const other: Workspace = { id: 'w9', path: '/Users/me/sales', name: 'sales-deck', project_id: '00000007-0000-4000-8001-000000000000', is_git: false };
     mount({ workspaces: [APP, DOCS, other], onSelectProject });
     const sidebar = await screen.findByTestId('desktop-sidebar');
     await within(sidebar).findAllByTestId('shell-folder');
@@ -385,7 +385,7 @@ describe('DesktopFrame sidebar layout', () => {
 
   it('searches the projects as the person types and draws a long list a page at a time', async () => {
     const user = userEvent.setup();
-    const many = Array.from({ length: 120 }, (_, index) => ({ id: 1000 + index, name: `Team ${index}`, suspended: false }));
+    const many = Array.from({ length: 120 }, (_, index) => ({ id: '00001000-0000-4000-8001-000000000000' + index, name: `Team ${index}`, suspended: false }));
     const onSelectProject = vi.fn();
     mount({ projects: [...PROJECTS, ...many], onSelectProject });
     await user.click(await screen.findByTestId('shell-project-switcher'));

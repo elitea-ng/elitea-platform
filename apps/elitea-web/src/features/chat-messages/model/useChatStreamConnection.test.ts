@@ -22,7 +22,7 @@ import type { ExecutionEventData } from "@/shared/api/sse";
 import { useChatStreamConnection } from "./useChatStreamConnection";
 
 const BASE = "/api/v2";
-const EVENTS_URL = "/api/v2/executions/7/exec-1/events";
+const EVENTS_URL = "/api/v2/executions/00000007-0000-4000-8001-000000000000/exec-1/events";
 const CONNECTION_LOST = "Connection interrupted. Reconnecting to the existing run.";
 
 const globals = globalThis as unknown as Record<string, unknown>;
@@ -248,7 +248,7 @@ describe("useChatStreamConnection", () => {
     });
 
     act(() => {
-      result.current.open("/api/v2/executions/7/exec-2/events");
+      result.current.open("/api/v2/executions/00000007-0000-4000-8001-000000000000/exec-2/events");
     });
     act(() => {
       registry.fail();
@@ -256,7 +256,7 @@ describe("useChatStreamConnection", () => {
     });
 
     const reopened = registry.getOpen()[0]?.url ?? "";
-    expect(reopened).toContain("/executions/7/exec-2/events");
+    expect(reopened).toContain("/executions/00000007-0000-4000-8001-000000000000/exec-2/events");
     expect(reopened).not.toContain("cursor");
   });
 });

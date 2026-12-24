@@ -25,14 +25,14 @@ beforeEach(() => {
     http.get(`${BASE}/elitea_core/application_skills/prompt_lib/:projectId/:appVersionId`, () =>
       HttpResponse.json({
         // The server's `items` half names the skill with a STRING id and no version.
-        items: [{ id: '3', name: 'Reviewer', description: 'reviews code' }],
-        skills: [{ skill_id: 3, version_id: attachedVersion.id, version_name: attachedVersion.name }],
+        items: [{ id: '00000003-0000-4000-8001-000000000000', name: 'Reviewer', description: 'reviews code' }],
+        skills: [{ skill_id: '00000003-0000-4000-8001-000000000000', version_id: attachedVersion.id, version_name: attachedVersion.name }],
         total: 1,
       }),
     ),
     http.get(`${BASE}/elitea_core/skill/prompt_lib/:projectId/:skillId`, () =>
       HttpResponse.json({
-        id: '3',
+        id: '00000003-0000-4000-8001-000000000000',
         name: 'Reviewer',
         versions: [
           { id: '30', name: 'base' },
@@ -45,7 +45,7 @@ beforeEach(() => {
       patches.push(body);
       if (body['has_relation'] === true) {
         attachedVersion = body['skill_version_id'] === 31 ? { id: 31, name: 'v2' } : { id: 30, name: 'base' };
-        return HttpResponse.json({ skill_id: 3, skill_version_id: body['skill_version_id'] }, { status: 201 });
+        return HttpResponse.json({ skill_id: '00000003-0000-4000-8001-000000000000', skill_version_id: body['skill_version_id'] }, { status: 201 });
       }
       return HttpResponse.json({ ok: true });
     }),
@@ -59,22 +59,22 @@ afterEach(() => {
 describe('attached skill version', () => {
   it('shows the attached version and moves the attachment to another one', async () => {
     const user = userEvent.setup();
-    renderWithProviders(<AgentSkillsPanel projectId="2" appVersionId="11" />);
+    renderWithProviders(<AgentSkillsPanel projectId={'00000002-0000-4000-8001-000000000000'} appVersionId={'00000011-0000-4000-8001-000000000000'} />);
 
-    const trigger = await screen.findByTestId('agent-skill-version-3');
+    const trigger = await screen.findByTestId('agent-skill-version-00000003-0000-4000-8001-000000000000');
     expect(trigger).toHaveTextContent('base');
     await user.click(trigger);
     await user.click(await screen.findByTestId('agent-skill-version-option-3-31'));
 
     await waitFor(() => expect(patches).toHaveLength(2));
-    expect(patches[0]).toMatchObject({ has_relation: false, entity_version_id: 11 });
-    expect(patches[1]).toMatchObject({ has_relation: true, entity_version_id: 11, skill_version_id: 31 });
-    await waitFor(() => expect(screen.getByTestId('agent-skill-version-3')).toHaveTextContent('v2'));
+    expect(patches[0]).toMatchObject({ has_relation: false, entity_version_id: '00000011-0000-4000-8001-000000000000' });
+    expect(patches[1]).toMatchObject({ has_relation: true, entity_version_id: '00000011-0000-4000-8001-000000000000', skill_version_id: 31 });
+    await waitFor(() => expect(screen.getByTestId('agent-skill-version-00000003-0000-4000-8001-000000000000')).toHaveTextContent('v2'));
   });
 
   it('shows the version but offers no switch in a read-only view', async () => {
-    renderWithProviders(<AgentSkillsPanel projectId="2" appVersionId="11" disabled />);
-    const label = await screen.findByTestId('agent-skill-version-3');
+    renderWithProviders(<AgentSkillsPanel projectId={'00000002-0000-4000-8001-000000000000'} appVersionId={'00000011-0000-4000-8001-000000000000'} disabled />);
+    const label = await screen.findByTestId('agent-skill-version-00000003-0000-4000-8001-000000000000');
     expect(label).toHaveTextContent('base');
     expect(label.tagName).not.toBe('BUTTON');
   });
@@ -90,8 +90,8 @@ describe('attached skill version', () => {
         return HttpResponse.json({ ok: true }, { status: body['has_relation'] === true ? 201 : 200 });
       }),
     );
-    renderWithProviders(<AgentSkillsPanel projectId="2" appVersionId="11" />);
-    await user.click(await screen.findByTestId('agent-skill-version-3'));
+    renderWithProviders(<AgentSkillsPanel projectId={'00000002-0000-4000-8001-000000000000'} appVersionId={'00000011-0000-4000-8001-000000000000'} />);
+    await user.click(await screen.findByTestId('agent-skill-version-00000003-0000-4000-8001-000000000000'));
     await user.click(await screen.findByTestId('agent-skill-version-option-3-31'));
 
     expect(await screen.findByTestId('agent-skill-switch-failed')).toHaveTextContent('could not be changed');
@@ -102,8 +102,8 @@ describe('attached skill version', () => {
   // The server writes version ids as strings: the attached one must still read as the current one.
   it('marks the attached version and does not switch to it again', async () => {
     const user = userEvent.setup();
-    renderWithProviders(<AgentSkillsPanel projectId="2" appVersionId="11" />);
-    await user.click(await screen.findByTestId('agent-skill-version-3'));
+    renderWithProviders(<AgentSkillsPanel projectId={'00000002-0000-4000-8001-000000000000'} appVersionId={'00000011-0000-4000-8001-000000000000'} />);
+    await user.click(await screen.findByTestId('agent-skill-version-00000003-0000-4000-8001-000000000000'));
     const current = await screen.findByTestId('agent-skill-version-option-3-30');
     expect(current).toHaveClass('Mui-selected');
     await user.click(current);
@@ -115,14 +115,14 @@ describe('attached skill version', () => {
     server.use(
       http.get(`${BASE}/elitea_core/application_skills/prompt_lib/:projectId/:appVersionId`, () =>
         HttpResponse.json({
-          items: [{ id: '3', name: 'Reviewer', description: 'reviews code' }],
-          skills: [{ skill_id: 3, version_name: 'base' }],
+          items: [{ id: '00000003-0000-4000-8001-000000000000', name: 'Reviewer', description: 'reviews code' }],
+          skills: [{ skill_id: '00000003-0000-4000-8001-000000000000', version_name: 'base' }],
           total: 1,
         }),
       ),
     );
-    renderWithProviders(<AgentSkillsPanel projectId="2" appVersionId="11" />);
-    const label = await screen.findByTestId('agent-skill-version-3');
+    renderWithProviders(<AgentSkillsPanel projectId={'00000002-0000-4000-8001-000000000000'} appVersionId={'00000011-0000-4000-8001-000000000000'} />);
+    const label = await screen.findByTestId('agent-skill-version-00000003-0000-4000-8001-000000000000');
     expect(label.tagName).not.toBe('BUTTON');
     await user.click(label);
     expect(patches).toEqual([]);
@@ -140,12 +140,12 @@ describe('attached skill version', () => {
         return HttpResponse.json({ ok: true }, { status: body['has_relation'] === true ? 201 : 200 });
       }),
     );
-    renderWithProviders(<AgentSkillsPanel projectId="2" appVersionId="11" />);
-    await user.click(await screen.findByTestId('agent-skill-version-3'));
+    renderWithProviders(<AgentSkillsPanel projectId={'00000002-0000-4000-8001-000000000000'} appVersionId={'00000011-0000-4000-8001-000000000000'} />);
+    await user.click(await screen.findByTestId('agent-skill-version-00000003-0000-4000-8001-000000000000'));
     await user.click(await screen.findByTestId('agent-skill-version-option-3-31'));
     expect(await screen.findByTestId('agent-skill-switch-failed')).toBeInTheDocument();
 
-    await user.click(screen.getByTestId('agent-detach-skill-3'));
+    await user.click(screen.getByTestId('agent-detach-skill-00000003-0000-4000-8001-000000000000'));
     await waitFor(() => expect(screen.queryByTestId('agent-skill-switch-failed')).not.toBeInTheDocument());
   });
 });

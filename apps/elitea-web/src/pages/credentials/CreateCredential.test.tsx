@@ -13,7 +13,7 @@ import { CreateCredential } from './CreateCredential';
 
 const BASE = '/api/v2';
 
-const CONTEXT = { projectId: '7', isTeamProject: true, canUpdate: true, canDelete: true };
+const CONTEXT = { projectId: '00000007-0000-4000-8001-000000000000', isTeamProject: true, canUpdate: true, canDelete: true };
 
 class ResizeObserverStub {
   observe(): void {

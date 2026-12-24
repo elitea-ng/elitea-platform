@@ -35,13 +35,13 @@ import ChatBox from './ChatBox';
 
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 const UUID = '00000000-0000-4000-8000-000000001625';
-const EVENTS_URL = '/api/v2/executions/2/exec-1625/events';
+const EVENTS_URL = '/api/v2/executions/00000002-0000-4000-8001-000000000000/exec-1625/events';
 const RESPONSE_ID = '00000000-0000-4000-8000-0000000016a0';
 const GENERATION = '00000000-0000-4000-8000-0000000016b0';
 
 const USER = { id: '900', entity_name: 'user', entity_meta: { id: 6 }, meta: { user_name: 'Reader' } };
-const AGENT_A = { id: '901', entity_name: 'application', entity_meta: { id: 143, project_id: '2', name: 'Agent A' }, entity_settings: { version_id: '164' } };
-const AGENT_B = { id: '902', entity_name: 'application', entity_meta: { id: 144, project_id: '2', name: 'Agent B' }, entity_settings: { version_id: '165' } };
+const AGENT_A = { id: '901', entity_name: 'application', entity_meta: { id: 143, project_id: '00000002-0000-4000-8001-000000000000', name: 'Agent A' }, entity_settings: { version_id: '00000164-0000-4000-8001-000000000000' } };
+const AGENT_B = { id: '902', entity_name: 'application', entity_meta: { id: 144, project_id: '00000002-0000-4000-8001-000000000000', name: 'Agent B' }, entity_settings: { version_id: '00000165-0000-4000-8001-000000000000' } };
 
 /** A asked first, then B: the history last addressed B. */
 function group(id: number, fields: Partial<MessageGroupWire> & { readonly content: string; readonly role: string }): MessageGroupWire {
@@ -54,7 +54,7 @@ const HISTORY = [
   group(3, { role: 'user', author_participant_id: '900', sent_to_id: '902', content: 'hi B' }),
   group(4, { role: 'assistant', author_participant_id: '902', reply_to_id: '900', content: 'B here' }),
 ];
-const CONVERSATION = { id: 1625, uuid: UUID, name: 'Two agents', participants: [USER, AGENT_A, AGENT_B], message_groups: HISTORY };
+const CONVERSATION = { id: '00001625-0000-4000-8001-000000000000', uuid: UUID, name: 'Two agents', participants: [USER, AGENT_A, AGENT_B], message_groups: HISTORY };
 
 /**
  * B's version allows attachments, A's does not; until details arrive the gate reads OFF, so ENABLED says it read B's.
@@ -82,23 +82,23 @@ beforeEach(() => {
   resetConfigForTests();
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
-    http.get('*/elitea_core/application/prompt_lib/2/:id', ({ params }) => {
+    http.get('*/elitea_core/application/prompt_lib/00000002-0000-4000-8001-000000000000/:id', ({ params }) => {
       applicationReads.push(String(params['id']));
       return HttpResponse.json(params['id'] === '143' ? application(143, '164', [], 'toolkit_a') : application(144, '165', ['attachments'], 'toolkit_b'));
     }),
-    http.post(`*/elitea_core/messages/prompt_lib/2/${UUID}`, async ({ request }) => {
+    http.post(`*/elitea_core/messages/prompt_lib/00000002-0000-4000-8001-000000000000/${UUID}`, async ({ request }) => {
       startBodies.push(await request.json() as Record<string, unknown>);
       return HttpResponse.json({ execution_id: 'exec-1625', response_message_id: RESPONSE_ID, execution_generation: GENERATION, events_url: EVENTS_URL });
     }),
-    http.get('*/configurations/models/2', () => HttpResponse.json({ items: [{ name: 'fixture-model', project_id: '2', default: true }], default_model_name: 'fixture-model' })),
+    http.get('*/configurations/models/00000002-0000-4000-8001-000000000000', () => HttpResponse.json({ items: [{ name: 'fixture-model', project_id: '00000002-0000-4000-8001-000000000000', default: true }], default_model_name: 'fixture-model' })),
     // FU-345: the deployment's attachment types, pinned. Unpinned, the global
     // generated mock answers with random categories, each one present or not;
     // when none is, the deployment "accepts no attachment types" and the
     // Attach row stays off whatever the agent allows (about one run in four).
-    http.get('*/elitea_core/index_types/prompt_lib/2', () => HttpResponse.json({ items: [], total: 0, document_types: { pdf: 'application/pdf' } })),
+    http.get('*/elitea_core/index_types/prompt_lib/00000002-0000-4000-8001-000000000000', () => HttpResponse.json({ items: [], total: 0, document_types: { pdf: 'application/pdf' } })),
     http.get('*/configurations/tts_voices/*', () => HttpResponse.json({ items: [] })),
-    http.get('*/elitea_core/message_traces/prompt_lib/2/:id', () => HttpResponse.json({ rows: [], limit: 50, offset: 0, has_more: false })),
-    http.get('*/elitea_core/message_feedback/prompt_lib/2/:id', () => HttpResponse.json({ likes: 0, dislikes: 0 })),
+    http.get('*/elitea_core/message_traces/prompt_lib/00000002-0000-4000-8001-000000000000/:id', () => HttpResponse.json({ rows: [], limit: 50, offset: 0, has_more: false })),
+    http.get('*/elitea_core/message_feedback/prompt_lib/00000002-0000-4000-8001-000000000000/:id', () => HttpResponse.json({ likes: 0, dislikes: 0 })),
   );
 });
 
@@ -120,7 +120,7 @@ function renderChat(): void {
         <SocketClientContext.Provider value={socketClient}>
           <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
             {/* No `participant`: nothing is picked, so the history decides. */}
-            <ChatBox projectId="2" conversation={{ active: CONVERSATION }} user={{ id: '6', name: 'Reader', avatar: '' }}
+            <ChatBox projectId={'00000002-0000-4000-8001-000000000000'} conversation={{ active: CONVERSATION }} user={{ id: '6', name: 'Reader', avatar: '' }}
               setChatHistory={(next) => { if (typeof next !== 'function') history = next as readonly ChatMessage[]; }} />
           </ThemeProvider>
         </SocketClientContext.Provider>
@@ -188,7 +188,7 @@ it('routes explicit null ("Switch to model") to unpinned Orchestrator with Optio
   const DUMMY = { id: '903', entity_name: 'dummy' };
   const CONVERSATION_WITH_DUMMY = { ...CONVERSATION, participants: [USER, AGENT_A, AGENT_B, DUMMY] };
   server.use(
-    http.post(`*/elitea_core/messages/prompt_lib/2/${UUID}`, async ({ request }) => {
+    http.post(`*/elitea_core/messages/prompt_lib/00000002-0000-4000-8001-000000000000/${UUID}`, async ({ request }) => {
       requests.push({ url: request.url, body: (await request.json()) as Record<string, unknown> });
       return HttpResponse.json({ execution_id: 'exec-orch', response_message_id: RESPONSE_ID, execution_generation: GENERATION, events_url: EVENTS_URL });
     }),
@@ -202,7 +202,7 @@ it('routes explicit null ("Switch to model") to unpinned Orchestrator with Optio
         <SocketClientContext.Provider value={socketClient}>
           <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
             <ChatBox
-              projectId="2"
+              projectId={'00000002-0000-4000-8001-000000000000'}
               conversation={{ active: CONVERSATION_WITH_DUMMY }}
               participant={{ active: null }}
               user={{ id: '6', name: 'Reader', avatar: '' }}
@@ -267,7 +267,7 @@ async function moduleRows(user: ReturnType<typeof userEvent.setup>): Promise<{ r
 it('+ > Modules leaves out what the Orchestrator always has, and lists it for the plain model and for an agent (issue 4109)', async () => {
   const user = userEvent.setup();
   const always = ['ask_user', 'pyodide', 'subagents'];
-  const conversation = { ...CONVERSATION, id: 4109, uuid: '00000000-0000-4000-8000-000000004109', meta: { internal_tools: ['ask_user', 'planner'] }, participants: [USER, AGENT_A, AGENT_B, { id: '903', entity_name: 'dummy' }] };
+  const conversation = { ...CONVERSATION, id: '00004109-0000-4000-8001-000000000000', uuid: '00000000-0000-4000-8000-000000004109', meta: { internal_tools: ['ask_user', 'planner'] }, participants: [USER, AGENT_A, AGENT_B, { id: '903', entity_name: 'dummy' }] };
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } } });
   const socketClient = createTestSocketClient();
   function Root(): ReactElement {
@@ -278,7 +278,7 @@ it('+ > Modules leaves out what the Orchestrator always has, and lists it for th
           <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
             <button type="button" onClick={() => setActive(AGENT_A)}>pick agent</button>
             <button type="button" onClick={() => setActive(null)}>pick model</button>
-            <ChatBox projectId="2" conversation={{ active: conversation }} participant={{ active, onChange: setActive }} user={{ id: '6', name: 'Reader', avatar: '' }} />
+            <ChatBox projectId={'00000002-0000-4000-8001-000000000000'} conversation={{ active: conversation }} participant={{ active, onChange: setActive }} user={{ id: '6', name: 'Reader', avatar: '' }} />
           </ThemeProvider>
         </SocketClientContext.Provider>
       </QueryClientProvider>

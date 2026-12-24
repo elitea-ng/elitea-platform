@@ -88,7 +88,7 @@ describe('EditToolkit delete', () => {
     );
     const { router } = renderToolkitsRoute(
       page(),
-      '/toolkits/all/41',
+      '/toolkits/all/00000041-0000-4000-8001-000000000000',
       { projectId: 'proj-1', instantTransitions: true },
     );
     await waitFor(() => expect(screen.getByTestId('crumbs')).toHaveTextContent('Ctx7'));
@@ -105,23 +105,23 @@ describe('EditToolkit delete', () => {
     server.use(http.delete(DELETE_PATH, () => HttpResponse.json({ error: 'toolkit is in use' }, { status: 409 })));
     const { router } = renderToolkitsRoute(
       page(),
-      '/toolkits/all/41',
+      '/toolkits/all/00000041-0000-4000-8001-000000000000',
       { projectId: 'proj-1', instantTransitions: true },
     );
     await waitFor(() => expect(screen.getByTestId('crumbs')).toHaveTextContent('Ctx7'));
     await confirmDelete();
 
     expect(await screen.findByTestId('toolkit-delete-error')).toHaveTextContent('toolkit is in use');
-    expect(router.state.location.pathname).toBe('/toolkits/all/41');
+    expect(router.state.location.pathname).toBe('/toolkits/all/00000041-0000-4000-8001-000000000000');
   });
 
   it('says the toolkit could not be deleted when the request fails without a reason', async () => {
     server.use(http.delete(DELETE_PATH, () => HttpResponse.error()));
-    const { router } = renderToolkitsRoute(page(false), '/toolkits/all/41', { projectId: 'proj-1', instantTransitions: true });
+    const { router } = renderToolkitsRoute(page(false), '/toolkits/all/00000041-0000-4000-8001-000000000000', { projectId: 'proj-1', instantTransitions: true });
     await waitFor(() => expect(screen.getByTestId('crumbs')).toHaveTextContent('Ctx7'));
     await confirmDelete();
 
     expect(await screen.findByTestId('toolkit-delete-error')).toHaveTextContent('The toolkit could not be deleted.');
-    expect(router.state.location.pathname).toBe('/toolkits/all/41');
+    expect(router.state.location.pathname).toBe('/toolkits/all/00000041-0000-4000-8001-000000000000');
   });
 });

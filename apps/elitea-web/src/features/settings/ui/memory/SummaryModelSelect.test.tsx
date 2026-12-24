@@ -10,9 +10,9 @@ describe('SummaryModelSelect', () => {
   it('distinguishes the same model name in different projects and can restore the chat model', async () => {
     const submit = vi.fn<(value: ReturnType<typeof deserializeMemoryBlocks>) => void>();
     const user = userEvent.setup();
-    renderWithTheme(<Formik initialValues={serializeSettingsProfile(undefined, '2')} onSubmit={(values) => { submit(deserializeMemoryBlocks(values)); }}>
+    renderWithTheme(<Formik initialValues={serializeSettingsProfile(undefined, '00000002-0000-4000-8001-000000000000')} onSubmit={(values) => { submit(deserializeMemoryBlocks(values)); }}>
       <Form>
-        <SummaryModelSelect models={[{ name: 'summary', project_id: '2' }, { name: 'summary', project_id: '7' }]} />
+        <SummaryModelSelect models={[{ name: 'summary', project_id: '00000002-0000-4000-8001-000000000000' }, { name: 'summary', project_id: '00000007-0000-4000-8001-000000000000' }]} />
         <button type="submit">Save</button>
       </Form>
     </Formik>);

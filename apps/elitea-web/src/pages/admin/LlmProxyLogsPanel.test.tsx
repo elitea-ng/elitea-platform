@@ -30,7 +30,7 @@ import { renderAdminRoute } from './__tests__/testRouter';
 const OK_ROW = {
   id: '1002',
   occurred_at: '2026-08-24T10:00:00Z',
-  project_id: 7,
+  project_id: '00000007-0000-4000-8001-000000000000',
   user_id: 42,
   route: '/llm/v1/chat/completions',
   method: 'POST',

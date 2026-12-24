@@ -17,9 +17,9 @@ import { renderWithProviders } from './testUtils';
 
 const release = (id: number, current: boolean, name: string): ApplicationRelease => ({
   id,
-  application_id: 31,
-  application_version_id: 100 + id,
-  source_version_id: 90,
+  application_id: '00000031-0000-4000-8001-000000000000',
+  application_version_id: '00000100-0000-4000-8001-000000000000' + id,
+  source_version_id: '00000090-0000-4000-8001-000000000000',
   name,
   definition_digest: `${String(id).repeat(12)}${'a'.repeat(52)}`.slice(0, 64),
   state: 'published',
@@ -60,15 +60,15 @@ beforeEach(() => {
   rollbacks = [];
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
-    http.get('*/application_releases/prompt_lib/7/31', () =>
+    http.get('*/application_releases/prompt_lib/00000007-0000-4000-8001-000000000000/00000031-0000-4000-8001-000000000000', () =>
       HttpResponse.json({ total: 2, rows: [release(2, true, 'v2'), release(1, false, 'v1')] }),
     ),
-    http.get('*/application_releases/prompt_lib/7/31/2', () => HttpResponse.json(DETAIL)),
-    http.post('*/application_releases/prompt_lib/7/31/1/rollback', async ({ request }) => {
+    http.get('*/application_releases/prompt_lib/00000007-0000-4000-8001-000000000000/00000031-0000-4000-8001-000000000000/2', () => HttpResponse.json(DETAIL)),
+    http.post('*/application_releases/prompt_lib/00000007-0000-4000-8001-000000000000/00000031-0000-4000-8001-000000000000/1/rollback', async ({ request }) => {
       rollbacks.push(await request.json());
       return HttpResponse.json({ from: release(2, false, 'v2'), to: release(1, true, 'v1'), reason: 'regression' });
     }),
-    http.get('*/version_revisions/prompt_lib/7/31/90', () => HttpResponse.json(REVISIONS)),
+    http.get('*/version_revisions/prompt_lib/00000007-0000-4000-8001-000000000000/00000031-0000-4000-8001-000000000000/00000090-0000-4000-8001-000000000000', () => HttpResponse.json(REVISIONS)),
   );
 });
 
@@ -80,9 +80,9 @@ function renderDialog() {
   return renderWithProviders(
     <ReleaseHistoryDialog
       open
-      projectId="7"
-      applicationId={31}
-      versionId={90}
+      projectId={'00000007-0000-4000-8001-000000000000'}
+      applicationId={'00000031-0000-4000-8001-000000000000'}
+      versionId={'00000090-0000-4000-8001-000000000000'}
       onClose={() => undefined}
     />,
   );
@@ -137,8 +137,8 @@ describe('ReleaseHistoryDialog', () => {
     renderWithProviders(
       <ReleaseHistoryDialog
         open
-        projectId="7"
-        applicationId={31}
+        projectId={'00000007-0000-4000-8001-000000000000'}
+        applicationId={'00000031-0000-4000-8001-000000000000'}
         versionId={undefined}
         onClose={() => undefined}
       />,

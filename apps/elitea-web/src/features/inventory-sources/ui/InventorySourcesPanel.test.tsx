@@ -39,7 +39,7 @@ const IDLE: IngestionStatus = {
 
 function source(overrides: Partial<InventorySource> = {}): InventorySource {
   return {
-    toolkitId: '9010',
+    toolkitId: '00009010-0000-4000-8001-000000000000',
     name: 'Checkout repo',
     type: 'github',
     branch: 'main',
@@ -84,7 +84,7 @@ describe('InventorySourcesPanel', () => {
   it('renders one row per source, with its counts and branch', () => {
     show();
     const row = screen.getByTestId('inventory-source-row');
-    expect(row).toHaveAttribute('data-source-id', '9010');
+    expect(row).toHaveAttribute('data-source-id', '00009010-0000-4000-8001-000000000000');
     expect(within(row).getByText('Checkout repo')).toBeInTheDocument();
     expect(within(row).getByText('github')).toBeInTheDocument();
     expect(within(row).getByText('main')).toBeInTheDocument();
@@ -120,16 +120,16 @@ describe('InventorySourcesPanel', () => {
 
   it('starts an ingestion for the row that was clicked', async () => {
     const user = userEvent.setup();
-    const props = show({ sources: [source(), source({ toolkitId: '9011', name: 'Docs' })] });
+    const props = show({ sources: [source(), source({ toolkitId: '00009011-0000-4000-8001-000000000000', name: 'Docs' })] });
     await user.click(screen.getAllByTestId('inventory-run-ingestion')[1] as HTMLElement);
-    expect(props.onIngest).toHaveBeenCalledWith('9011');
+    expect(props.onIngest).toHaveBeenCalledWith('00009011-0000-4000-8001-000000000000');
   });
 
   it('disables EVERY ingest control while one run is going', () => {
     // A second concurrent ingestion is refused by the provider.
     show({
-      sources: [source(), source({ toolkitId: '9011', name: 'Docs', status: '' })],
-      runningSourceId: '9010',
+      sources: [source(), source({ toolkitId: '00009011-0000-4000-8001-000000000000', name: 'Docs', status: '' })],
+      runningSourceId: '00009010-0000-4000-8001-000000000000',
     });
     for (const button of screen.getAllByTestId('inventory-run-ingestion')) {
       expect(button).toBeDisabled();
@@ -137,13 +137,13 @@ describe('InventorySourcesPanel', () => {
   });
 
   it('shows the running row as ingesting, whatever its stored status says', () => {
-    show({ sources: [source({ status: 'completed' })], runningSourceId: '9010' });
+    show({ sources: [source({ status: 'completed' })], runningSourceId: '00009010-0000-4000-8001-000000000000' });
     expect(screen.getByTestId('inventory-source-status')).toHaveAttribute('data-status', 'ingesting');
   });
 
   it('offers the stop control only while a run is going', async () => {
     const user = userEvent.setup();
-    const props = show({ runningSourceId: '9010' });
+    const props = show({ runningSourceId: '00009010-0000-4000-8001-000000000000' });
     await user.click(screen.getByTestId('inventory-stop-ingestion'));
     expect(props.onStop).toHaveBeenCalledWith(null);
   });
@@ -172,8 +172,8 @@ describe('InventorySourcesPanel', () => {
     // A run begun in another tab, by another user, or before this page opened
     // is invisible to the local controller — and a second one against a busy
     // provider is refused.
-    show({ ingestion: { ...IDLE, running: true, source: 'github:9010' } });
-    expect(await screen.findByText('An ingestion is already running for github:9010.')).toBeInTheDocument();
+    show({ ingestion: { ...IDLE, running: true, source: 'github:00009010-0000-4000-8001-000000000000' } });
+    expect(await screen.findByText('An ingestion is already running for github:00009010-0000-4000-8001-000000000000.')).toBeInTheDocument();
     expect(screen.getByTestId('inventory-run-ingestion')).toBeDisabled();
   });
 
@@ -188,7 +188,7 @@ describe('InventorySourcesPanel', () => {
         ...IDLE,
         running: true,
         source: 'Checkout repo',
-        sourceId: '9010',
+        sourceId: '00009010-0000-4000-8001-000000000000',
         message: 'Extracting entities: 12/40 files',
         invocationId: 'inv-1',
         progress: {
@@ -222,7 +222,7 @@ describe('InventorySourcesPanel', () => {
       ingestion: {
         ...IDLE,
         running: true,
-        sourceId: '9010',
+        sourceId: '00009010-0000-4000-8001-000000000000',
         progress: {
           phase: 'communities',
           filesTotal: 0,
@@ -245,26 +245,26 @@ describe('InventorySourcesPanel', () => {
 
   it('stops a run this browser did not start by the invocation the status names (issue 3924)', async () => {
     const props = show({
-      ingestion: { ...IDLE, running: true, sourceId: '9010', invocationId: 'inv-1' },
+      ingestion: { ...IDLE, running: true, sourceId: '00009010-0000-4000-8001-000000000000', invocationId: 'inv-1' },
     });
     await userEvent.click(screen.getByTestId('inventory-stop-ingestion'));
     expect(props.onStop).toHaveBeenCalledWith('inv-1');
   });
 
   it('shows a remote run that was asked to stop as stopping, not as stoppable (issue 3924)', () => {
-    show({ ingestion: { ...IDLE, running: true, sourceId: '9010', invocationId: 'inv-1', stopRequested: true } });
+    show({ ingestion: { ...IDLE, running: true, sourceId: '00009010-0000-4000-8001-000000000000', invocationId: 'inv-1', stopRequested: true } });
     expect(screen.queryByTestId('inventory-stop-ingestion')).not.toBeInTheDocument();
     expect(screen.getByTestId('inventory-stopping-ingestion')).toBeDisabled();
     expect(screen.getByTestId('inventory-stopping-ingestion')).toHaveTextContent('Stopping…');
   });
 
   it('offers no Stop for a run elsewhere whose invocation the status does not name', () => {
-    show({ ingestion: { ...IDLE, running: true, sourceId: '9010' } });
+    show({ ingestion: { ...IDLE, running: true, sourceId: '00009010-0000-4000-8001-000000000000' } });
     expect(screen.queryByTestId('inventory-stop-ingestion')).not.toBeInTheDocument();
   });
 
   it('does not call its own run busy elsewhere once the status reports it', () => {
-    show({ runningSourceId: '9010', ingestion: { ...IDLE, running: true, sourceId: '9010', source: 'Checkout repo' } });
+    show({ runningSourceId: '00009010-0000-4000-8001-000000000000', ingestion: { ...IDLE, running: true, sourceId: '00009010-0000-4000-8001-000000000000', source: 'Checkout repo' } });
     expect(screen.queryByText(/already running/)).not.toBeInTheDocument();
     expect(screen.getByTestId('inventory-source-progress-headline')).toHaveTextContent('Starting the ingestion…');
   });
@@ -280,12 +280,12 @@ describe('InventorySourcesPanel', () => {
       sources: [
         source({ status: 'error', errorMessage: 'cancelled' }),
         source({
-          toolkitId: '9011',
+          toolkitId: '00009011-0000-4000-8001-000000000000',
           name: 'Docs',
           status: 'error',
           errorMessage: 'Interrupted: the ingestion run stopped before it finished.',
         }),
-        source({ toolkitId: '9012', name: 'Wiki', status: 'completed' }),
+        source({ toolkitId: '00009012-0000-4000-8001-000000000000', name: 'Wiki', status: 'completed' }),
       ],
     });
     const rows = screen.getAllByTestId('inventory-source-row');
@@ -298,14 +298,14 @@ describe('InventorySourcesPanel', () => {
     );
     await user.click(resume);
     // The same callback as Run ingestion: the estimate, then a normal run.
-    expect(props.onIngest).toHaveBeenCalledWith('9011');
+    expect(props.onIngest).toHaveBeenCalledWith('00009011-0000-4000-8001-000000000000');
     expect(within(rows[0] as HTMLElement).getByTestId('inventory-resume-ingestion')).toBeEnabled();
   });
 
   it('offers no Resume on the running row, and disables it while another run is going', () => {
     show({
-      sources: [source({ status: 'error' }), source({ toolkitId: '9011', name: 'Docs', status: 'error' })],
-      runningSourceId: '9010',
+      sources: [source({ status: 'error' }), source({ toolkitId: '00009011-0000-4000-8001-000000000000', name: 'Docs', status: 'error' })],
+      runningSourceId: '00009010-0000-4000-8001-000000000000',
     });
     const rows = screen.getAllByTestId('inventory-source-row');
     expect(within(rows[0] as HTMLElement).queryByTestId('inventory-resume-ingestion')).not.toBeInTheDocument();

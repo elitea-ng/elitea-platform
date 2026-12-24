@@ -36,9 +36,9 @@ describe('groupItems', () => {
 describe('toolkitNames', () => {
   it('maps toolkit ids to names and ignores attached agents', () => {
     const names = toolkitNames([
-      { id: 1, tool_id: 12, name: 'Git', type: 'github' },
-      { id: 2, tool_id: 99, name: 'Sub agent', type: 'application' },
-      { id: 3, tool_id: 14, name: '  ', type: 'jira' },
+      { id: 1, tool_id: '00000012-0000-4000-8001-000000000000', name: 'Git', type: 'github' },
+      { id: 2, tool_id: '00000099-0000-4000-8001-000000000000', name: 'Sub agent', type: 'application' },
+      { id: 3, tool_id: '00000014-0000-4000-8001-000000000000', name: '  ', type: 'jira' },
     ]);
     expect([...names.entries()]).toEqual([['toolkit:12', 'Git']]);
   });

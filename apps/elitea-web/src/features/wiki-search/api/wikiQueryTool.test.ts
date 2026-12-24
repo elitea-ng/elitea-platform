@@ -15,8 +15,8 @@ import { resultText, runWikiQueryTool, type WikiQueryTarget } from './wikiQueryT
 
 const BASE = 'http://elitea.test/api/v2';
 const TARGET: WikiQueryTarget = {
-  projectId: '7',
-  toolkitId: '42',
+  projectId: '00000007-0000-4000-8001-000000000000',
+  toolkitId: '00000042-0000-4000-8001-000000000000',
   llmModel: 'gpt-5-mini',
   embeddingModel: 'text-embedding-3-small',
   repoIdentifierOverride: 'acme/svc:main:0123abcd',
@@ -67,7 +67,7 @@ describe('runWikiQueryTool', () => {
   it('sends no model or pin the target does not have', async () => {
     const seen: Seen = { polls: 0 };
     serve([{ status: 'Completed', result: 'plain' }], seen);
-    await runWikiQueryTool({ projectId: '7', toolkitId: '42', llmModel: '', embeddingModel: undefined }, 'search_wiki', { query: 'x' });
+    await runWikiQueryTool({ projectId: '00000007-0000-4000-8001-000000000000', toolkitId: '00000042-0000-4000-8001-000000000000', llmModel: '', embeddingModel: undefined }, 'search_wiki', { query: 'x' });
     expect(seen.body).toEqual({ configuration: { parameters: { wikis_toolkit: 42 } }, parameters: { query: 'x' } });
   });
 

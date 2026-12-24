@@ -17,18 +17,18 @@ describe('getMermaidQuickFixModelInfo', () => {
     expect(
       getMermaidQuickFixModelInfo({
         low_tier_default_model_name: 'small',
-        low_tier_default_model_project_id: '7',
+        low_tier_default_model_project_id: '00000007-0000-4000-8001-000000000000',
         default_model_name: 'big',
-        default_model_project_id: '9',
+        default_model_project_id: '00000009-0000-4000-8001-000000000000',
       }),
     ).toEqual({ modelName: 'small', modelProjectId: 7, tooltip: 'Quick Fix: small (low-tier)', isFallback: false });
   });
 
   it('falls back to the plain default, then to the first listed model', () => {
-    expect(getMermaidQuickFixModelInfo({ default_model_name: 'big', default_model_project_id: 9 })?.modelName).toBe(
+    expect(getMermaidQuickFixModelInfo({ default_model_name: 'big', default_model_project_id: '00000009-0000-4000-8001-000000000000' })?.modelName).toBe(
       'big',
     );
-    expect(getMermaidQuickFixModelInfo({ items: [{ name: 'only', project_id: 3 }] })?.modelName).toBe('only');
+    expect(getMermaidQuickFixModelInfo({ items: [{ name: 'only', project_id: '00000003-0000-4000-8001-000000000000' }] })?.modelName).toBe('only');
   });
 
   it('returns null when nothing usable is present — this is what hides the button', () => {
@@ -38,7 +38,7 @@ describe('getMermaidQuickFixModelInfo', () => {
     expect(getMermaidQuickFixModelInfo({ items: [] })).toBeNull();
     // A name with no project id is NOT usable — the predict call needs both.
     expect(getMermaidQuickFixModelInfo({ low_tier_default_model_name: 'small' })).toBeNull();
-    expect(getMermaidQuickFixModelInfo({ low_tier_default_model_name: '', low_tier_default_model_project_id: 7 })).toBeNull();
+    expect(getMermaidQuickFixModelInfo({ low_tier_default_model_name: '', low_tier_default_model_project_id: '00000007-0000-4000-8001-000000000000' })).toBeNull();
     expect(
       getMermaidQuickFixModelInfo({ low_tier_default_model_name: 'small', low_tier_default_model_project_id: 'abc' }),
     ).toBeNull();

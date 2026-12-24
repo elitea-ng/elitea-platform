@@ -32,8 +32,8 @@ import { testTimeout } from '@/test/timeouts';
 const detailRequests: string[] = [];
 
 const BASE = '/api/v2';
-const PROJECT = '77';
-const CONVERSATION = '5';
+const PROJECT = '00000077-0000-4000-8001-000000000000';
+const CONVERSATION = '00000005-0000-4000-8001-000000000000';
 
 describe('findActiveParticipantById', () => {
   const participants = [
@@ -765,7 +765,7 @@ describe('ChatPage add participant', () => {
        * makes the two the same id.
        */
       http.get(`${BASE}/social/author`, () =>
-        HttpResponse.json({ id: 'u1', name: 'Ada', avatar: '', personal_project_id: '99' }),
+        HttpResponse.json({ id: 'u1', name: 'Ada', avatar: '', personal_project_id: '00000099-0000-4000-8001-000000000000' }),
       ),
       http.get(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/${CONVERSATION}`, ({ request }) => {
         detailRequests.push(request.url);
@@ -871,12 +871,12 @@ describe('ChatPage fresh-chat participant reload', () => {
     Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, value: 800 });
     useSelectedProjectStore.setState({ project: { id: PROJECT, name: 'Reload test' } });
     localStorage.removeItem(key);
-    const savedPipeline = { id: '147', project_id: PROJECT, name: 'Reload Pipeline', agent_type: 'pipeline', participantType: 'pipeline', meta: {} };
-    const participant = { id: 135, entity_name: 'application', entity_meta: { id: '147', project_id: PROJECT, name: 'Reload Pipeline' }, entity_settings: { agent_type: 'pipeline', version_id: '170' } };
+    const savedPipeline = { id: '00000147-0000-4000-8001-000000000000', project_id: PROJECT, name: 'Reload Pipeline', agent_type: 'pipeline', participantType: 'pipeline', meta: {} };
+    const participant = { id: 135, entity_name: 'application', entity_meta: { id: '00000147-0000-4000-8001-000000000000', project_id: PROJECT, name: 'Reload Pipeline' }, entity_settings: { agent_type: 'pipeline', version_id: '00000170-0000-4000-8001-000000000000' } };
     const creates: string[] = [];
     let attached = false;
     server.use(
-      http.get(`${BASE}/elitea_core/application/prompt_lib/${PROJECT}/147`, () => HttpResponse.json({ ...savedPipeline, version_details: { id: '170', name: 'base' }, versions: [{ id: '170', name: 'base' }] })),
+      http.get(`${BASE}/elitea_core/application/prompt_lib/${PROJECT}/00000147-0000-4000-8001-000000000000`, () => HttpResponse.json({ ...savedPipeline, version_details: { id: '00000170-0000-4000-8001-000000000000', name: 'base' }, versions: [{ id: '00000170-0000-4000-8001-000000000000', name: 'base' }] })),
       http.post(`${BASE}/elitea_core/conversations/prompt_lib/${PROJECT}`, ({ request }) => {
         creates.push(request.url);
         return HttpResponse.json({ id: Number(CONVERSATION), uuid: 'conversation-uuid-5', participants: [] }, { status: 201 });
@@ -940,12 +940,12 @@ describe('ChatPage fresh-chat participant reload', () => {
     Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, value: 800 });
     useSelectedProjectStore.setState({ project: { id: PROJECT, name: 'SPA scope test' } });
     localStorage.setItem(key, JSON.stringify({ [PROJECT]: [{ cid: CONVERSATION, pid: '135' }] }));
-    const CONV_B = '777002';
-    const participantA = { id: 135, entity_name: 'application', entity_meta: { id: '147', project_id: PROJECT, name: 'Conv A Pipeline' }, entity_settings: { agent_type: 'pipeline', version_id: '170' } };
-    const participantB = { id: 235, entity_name: 'application', entity_meta: { id: '247', project_id: PROJECT, name: 'Conv B Agent' }, entity_settings: { agent_type: 'react', version_id: '270' } };
+    const CONV_B = '00777002-0000-4000-8001-000000000000';
+    const participantA = { id: 135, entity_name: 'application', entity_meta: { id: '00000147-0000-4000-8001-000000000000', project_id: PROJECT, name: 'Conv A Pipeline' }, entity_settings: { agent_type: 'pipeline', version_id: '00000170-0000-4000-8001-000000000000' } };
+    const participantB = { id: 235, entity_name: 'application', entity_meta: { id: '00000247-0000-4000-8001-000000000000', project_id: PROJECT, name: 'Conv B Agent' }, entity_settings: { agent_type: 'react', version_id: '00000270-0000-4000-8001-000000000000' } };
     server.use(
-      http.get(`${BASE}/elitea_core/application/prompt_lib/${PROJECT}/147`, () => HttpResponse.json({ id: '147', project_id: PROJECT, name: 'Conv A Pipeline', agent_type: 'pipeline', version_details: { id: '170', name: 'base' }, versions: [{ id: '170', name: 'base' }] })),
-      http.get(`${BASE}/elitea_core/application/prompt_lib/${PROJECT}/247`, () => HttpResponse.json({ id: '247', project_id: PROJECT, name: 'Conv B Agent', agent_type: 'react', version_details: { id: '270', name: 'base' }, versions: [{ id: '270', name: 'base' }] })),
+      http.get(`${BASE}/elitea_core/application/prompt_lib/${PROJECT}/00000147-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: '00000147-0000-4000-8001-000000000000', project_id: PROJECT, name: 'Conv A Pipeline', agent_type: 'pipeline', version_details: { id: '00000170-0000-4000-8001-000000000000', name: 'base' }, versions: [{ id: '00000170-0000-4000-8001-000000000000', name: 'base' }] })),
+      http.get(`${BASE}/elitea_core/application/prompt_lib/${PROJECT}/00000247-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: '00000247-0000-4000-8001-000000000000', project_id: PROJECT, name: 'Conv B Agent', agent_type: 'react', version_details: { id: '00000270-0000-4000-8001-000000000000', name: 'base' }, versions: [{ id: '00000270-0000-4000-8001-000000000000', name: 'base' }] })),
       http.get(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/${CONVERSATION}`, () =>
         HttpResponse.json({ id: Number(CONVERSATION), uuid: 'conversation-uuid-5', name: 'Conv A', participants: [participantA] }),
       ),
@@ -1068,7 +1068,7 @@ describe('ChatPage model settings error surface', () => {
               id: '10',
               entity_name: 'user',
               entity_meta: { id: 'u1' },
-              entity_settings: { llm_settings: { model_name: 'gpt-4o', model_project_id: 1, temperature: 0.6 } },
+              entity_settings: { llm_settings: { model_name: 'gpt-4o', model_project_id: '00000001-0000-4000-8001-000000000000', temperature: 0.6 } },
             },
             { id: '11', entity_name: 'dummy', entity_meta: {}, entity_settings: {} },
           ],

@@ -34,7 +34,7 @@ function serve(schedule: Record<string, unknown>, trigger: Record<string, unknow
 }
 
 function renderPanel(): void {
-  renderPipelinesRoute(<EditPipelineTriggersPanel projectId="9" versionId={1} isReadOnly={false} />, '/pipelines/all/42', { projectId: '9' });
+  renderPipelinesRoute(<EditPipelineTriggersPanel projectId={'00000009-0000-4000-8001-000000000000'} versionId={'00000001-0000-4000-8001-000000000000'} isReadOnly={false} />, '/pipelines/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
 }
 
 beforeEach(() => {
@@ -95,7 +95,7 @@ describe('the last run of a trigger (issue 3552)', () => {
       {
         configured: true,
         token_id: 'ab12cd34',
-        url: '/api/v2/pipeline_trigger/9/ab12cd34',
+        url: '/api/v2/pipeline_trigger/00000009-0000-4000-8001-000000000000/ab12cd34',
         created_by: 6,
         created_at: '2026-02-01T10:00:00Z',
         last_execution_id: 'execution-2',

@@ -91,45 +91,45 @@ describe('formatIndexMessage', () => {
 describe('parseLegacyInformation', () => {
   it('agent_unpublished: builds agentUnpublishedMeta with the reason suffix', () => {
     const meta: FullNotificationMeta = { sourceApplicationId: 'a1', sourceVersionId: 'v1', reason: 'policy' };
-    const result = parseLegacyInformation('agent_unpublished', meta, '7');
+    const result = parseLegacyInformation('agent_unpublished', meta, '00000007-0000-4000-8001-000000000000');
     expect(result.agentUnpublishedMeta).toEqual({
       sourceVersionId: 'v1',
       sourceApplicationId: 'a1',
-      projectId: '7',
+      projectId: '00000007-0000-4000-8001-000000000000',
       reasonSuffix: ' Reason: policy',
     });
   });
 
   it('agent_unpublished: empty reason suffix when meta.reason is absent', () => {
-    const result = parseLegacyInformation('agent_unpublished', {}, '7');
+    const result = parseLegacyInformation('agent_unpublished', {}, '00000007-0000-4000-8001-000000000000');
     expect(result.agentUnpublishedMeta?.reasonSuffix).toBe('');
   });
 
   it('token_expiring: firstLinkInfo.linkText is "Configuration" (dead link, no urlMap entry)', () => {
-    const result = parseLegacyInformation('token_expiring', { tokenName: 'tok' }, '7');
+    const result = parseLegacyInformation('token_expiring', { tokenName: 'tok' }, '00000007-0000-4000-8001-000000000000');
     expect(result.leadingTextParam1).toBe('tok');
     expect(result.firstLinkInfo).toEqual({ linkText: 'Configuration' });
   });
 
   it('spending_limit_expiring: firstLinkInfo.linkText is "settings section"', () => {
-    const result = parseLegacyInformation('spending_limit_expiring', {}, '7');
+    const result = parseLegacyInformation('spending_limit_expiring', {}, '00000007-0000-4000-8001-000000000000');
     expect(result.firstLinkInfo).toEqual({ linkText: 'settings section' });
   });
 
   it('rates: leadingTextParam1 is the stringified rates count, linkInfo has no isNewTab', () => {
-    const result = parseLegacyInformation('rates', { ratesCount: 3, promptName: 'P', promptId: 'p1' }, '7');
+    const result = parseLegacyInformation('rates', { ratesCount: 3, promptName: 'P', promptId: 'p1' }, '00000007-0000-4000-8001-000000000000');
     expect(result.leadingTextParam1).toBe('3');
     expect(result.firstLinkInfo).toEqual({ linkText: 'P', id: 'p1' });
   });
 
   it('comments: uses both commentsCount and repliesCount', () => {
-    const result = parseLegacyInformation('comments', { commentsCount: 2, repliesCount: 5, promptName: 'P' }, '7');
+    const result = parseLegacyInformation('comments', { commentsCount: 2, repliesCount: 5, promptName: 'P' }, '00000007-0000-4000-8001-000000000000');
     expect(result.leadingTextParam1).toBe('2');
     expect(result.leadingTextParam2).toBe('5');
   });
 
   it('reward_new_level: leadingTextParam1 is the stringified new level, no link', () => {
-    const result = parseLegacyInformation('reward_new_level', { newLevel: 4 }, '7');
+    const result = parseLegacyInformation('reward_new_level', { newLevel: 4 }, '00000007-0000-4000-8001-000000000000');
     expect(result.leadingTextParam1).toBe('4');
     expect(result.firstLinkInfo).toBeUndefined();
   });
@@ -138,50 +138,50 @@ describe('parseLegacyInformation', () => {
     const result = parseLegacyInformation(
       'contributor_request_for_publish_approve',
       { authorName: 'Author', promptName: 'P', promptId: 'p1' },
-      '7',
+      '00000007-0000-4000-8001-000000000000',
     );
     expect(result.leadingTextParam1).toBe('Author');
     expect(result.firstLinkInfo).toEqual({ linkText: 'P', id: 'p1' });
   });
 
   it('user_was_added_to_some_project_as_teammate: pluralizes "is"/"are"', () => {
-    const single = parseLegacyInformation('user_was_added_to_some_project_as_teammate', { users: ['A'] }, '7');
+    const single = parseLegacyInformation('user_was_added_to_some_project_as_teammate', { users: ['A'] }, '00000007-0000-4000-8001-000000000000');
     expect(single.leadingTextParam1).toBe('A is');
-    const multi = parseLegacyInformation('user_was_added_to_some_project_as_teammate', { users: ['A', 'B'] }, '7');
+    const multi = parseLegacyInformation('user_was_added_to_some_project_as_teammate', { users: ['A', 'B'] }, '00000007-0000-4000-8001-000000000000');
     expect(multi.leadingTextParam1).toBe('A, B are');
   });
 
   it('chat_user_added: isNewTab true, conversationId as link id', () => {
-    const result = parseLegacyInformation('chat_user_added', { initiatorName: 'Alice', conversationId: 'c1', conversationName: 'Chat' }, '7');
+    const result = parseLegacyInformation('chat_user_added', { initiatorName: 'Alice', conversationId: 'c1', conversationName: 'Chat' }, '00000007-0000-4000-8001-000000000000');
     expect(result.leadingTextParam1).toBe('Alice');
     expect(result.leadingTextParam2).toBe('you ');
     expect(result.firstLinkInfo).toEqual({ linkText: 'Chat', id: 'c1', isNewTab: true });
   });
 
   it('chat_user_added: falls back to "You were "/"" when initiatorName is absent', () => {
-    const result = parseLegacyInformation('chat_user_added', {}, '7');
+    const result = parseLegacyInformation('chat_user_added', {}, '00000007-0000-4000-8001-000000000000');
     expect(result.leadingTextParam1).toBe('You were ');
     expect(result.leadingTextParam2).toBe('');
   });
 
   it('index_data_changed: firstLinkInfo present only when toolkitId exists', () => {
-    expect(parseLegacyInformation('index_data_changed', {}, '7').firstLinkInfo).toBeUndefined();
-    const withToolkit = parseLegacyInformation('index_data_changed', { toolkitId: 't1', indexName: 'idx' }, '7');
+    expect(parseLegacyInformation('index_data_changed', {}, '00000007-0000-4000-8001-000000000000').firstLinkInfo).toBeUndefined();
+    const withToolkit = parseLegacyInformation('index_data_changed', { toolkitId: 't1', indexName: 'idx' }, '00000007-0000-4000-8001-000000000000');
     expect(withToolkit.firstLinkInfo).toEqual({ linkText: 'idx', id: 't1', indexName: 'idx', isNewTab: true });
   });
 
   it('bucket_expiration_warning: linkText falls back to "Bucket"', () => {
-    const result = parseLegacyInformation('bucket_expiration_warning', {}, '7');
+    const result = parseLegacyInformation('bucket_expiration_warning', {}, '00000007-0000-4000-8001-000000000000');
     expect(result.firstLinkInfo).toEqual({ linkText: 'Bucket', id: undefined, isNewTab: true });
   });
 
   it('personal_access_token_expiring: static "Manage Personal Access Tokens" link', () => {
-    const result = parseLegacyInformation('personal_access_token_expiring', { tokenName: 'tok' }, '7');
+    const result = parseLegacyInformation('personal_access_token_expiring', { tokenName: 'tok' }, '00000007-0000-4000-8001-000000000000');
     expect(result.leadingTextParam1).toBe('tok');
     expect(result.firstLinkInfo).toEqual({ linkText: 'Manage Personal Access Tokens', isNewTab: true });
   });
 
   it('returns {} for an event type parseInformation does not handle (e.g. moderation_approved)', () => {
-    expect(parseLegacyInformation('moderation_approved', {}, '7')).toEqual({});
+    expect(parseLegacyInformation('moderation_approved', {}, '00000007-0000-4000-8001-000000000000')).toEqual({});
   });
 });

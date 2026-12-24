@@ -18,10 +18,10 @@ import { BASE, PROJECT, renderInRouter, serveFolders } from './harness';
 const UPDATE = 'models.applications.skills.update';
 const CREATE = 'models.applications.skills.create';
 const FOLDERS = [
-  { id: '3', name: 'Reviews', position: 2_000_000, item_ids: [11] },
+  { id: '3', name: 'Reviews', position: 2_000_000, item_ids: ['00000011-0000-4000-8001-000000000000'] },
   { id: '1', name: 'Archive', position: 1_000_000, item_ids: [] },
 ];
-const ITEM: EntityListItem = { id: '11', name: 'Reviewer', onClick: vi.fn() };
+const ITEM: EntityListItem = { id: '00000011-0000-4000-8001-000000000000', name: 'Reviewer', onClick: vi.fn() };
 const ITEMS_URL = `${BASE}/elitea_core/entity_folders/prompt_lib/${PROJECT}/skill/items/:entityId`;
 const PINS_URL = `${BASE}/elitea_core/entity_pins/prompt_lib/${PROJECT}/skill/:entityId`;
 
@@ -115,7 +115,7 @@ describe('EntityFolderDnd when permissions arrive late', () => {
 
 describe('Pinned', () => {
   it('shows the caller\'s own count and pins from the card, sending only the pin', async () => {
-    serveFolders('skill', FOLDERS, [11, 12]);
+    serveFolders('skill', FOLDERS, ['00000011-0000-4000-8001-000000000000', '00000012-0000-4000-8001-000000000000']);
     let seen: { id: string; body: unknown } | undefined;
     server.use(
       http.put(PINS_URL, async ({ params, request }) => {
@@ -130,12 +130,12 @@ describe('Pinned', () => {
     const toggle = await screen.findByRole('button', { name: 'Unpin Reviewer' });
     expect(toggle).toHaveAttribute('aria-pressed', 'true');
     await user.click(toggle);
-    await waitFor(() => expect(seen).toEqual({ id: '11', body: { pinned: false } }));
+    await waitFor(() => expect(seen).toEqual({ id: '00000011-0000-4000-8001-000000000000', body: { pinned: false } }));
     expect(ITEM.onClick).not.toHaveBeenCalled();
   });
 
   it('selects the Pinned group of this list through the same search param a folder uses', async () => {
-    serveFolders('skill', FOLDERS, [11]);
+    serveFolders('skill', FOLDERS, ['00000011-0000-4000-8001-000000000000']);
     const user = userEvent.setup();
     const view = renderInRouter(page([]));
     await user.click(await screen.findByTestId('entity-folder-pinned'));
@@ -153,7 +153,7 @@ describe('MoveSelectionControl', () => {
         projectId={PROJECT}
         kind="skill"
         permissions={new Set(permissions)}
-        ids={['11', '12']}
+        ids={['00000011-0000-4000-8001-000000000000', '00000012-0000-4000-8001-000000000000']}
         onSettled={onSettled}
         testIdPrefix="skill"
       />
@@ -178,7 +178,7 @@ describe('MoveSelectionControl', () => {
     await user.click(options[1] as HTMLElement);
     await waitFor(() => expect(onSettled).toHaveBeenCalledWith({ failed: [] }));
     // Reverse selection order, so the folder reads in the order the rows were selected.
-    expect(moved).toEqual(['12:{"folder_id":"1"}', '11:{"folder_id":"1"}']);
+    expect(moved).toEqual([`00000012-0000-4000-8001-000000000000:{"folder_id":"1"}`, `00000011-0000-4000-8001-000000000000:{"folder_id":"1"}`]);
   });
 
   it('takes the selected rows that sit in a folder out of it with a null folder', async () => {
@@ -202,7 +202,7 @@ describe('MoveSelectionControl', () => {
     serveFolders('skill', FOLDERS);
     server.use(
       http.put(ITEMS_URL, ({ params }) =>
-        params['entityId'] === '12' ? HttpResponse.json({ error: 'skill not found' }, { status: 404 }) : new HttpResponse(null, { status: 204 }),
+        params['entityId'] === '00000012-0000-4000-8001-000000000000' ? HttpResponse.json({ error: 'skill not found' }, { status: 404 }) : new HttpResponse(null, { status: 204 }),
       ),
     );
     const onSettled = vi.fn();
@@ -210,7 +210,7 @@ describe('MoveSelectionControl', () => {
     renderInRouter(control([UPDATE], onSettled));
     await user.click(await screen.findByTestId('skill-selection-move'));
     await user.click((await screen.findAllByTestId('move-selection-option'))[0] as HTMLElement);
-    await waitFor(() => expect(onSettled).toHaveBeenCalledWith({ failed: ['12'] }));
+    await waitFor(() => expect(onSettled).toHaveBeenCalledWith({ failed: ['00000012-0000-4000-8001-000000000000'] }));
   });
 
   it('does not re-move a row that is already in the chosen folder', async () => {
@@ -229,7 +229,7 @@ describe('MoveSelectionControl', () => {
     // Reviews already holds 11.
     await user.click((await screen.findAllByTestId('move-selection-option'))[0] as HTMLElement);
     await waitFor(() => expect(onSettled).toHaveBeenCalledWith({ failed: [] }));
-    expect(moved).toEqual(['12']);
+    expect(moved).toEqual(['00000012-0000-4000-8001-000000000000']);
   });
 
   it('draws nothing without the update permission', async () => {

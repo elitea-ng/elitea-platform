@@ -58,7 +58,7 @@ function renderList(): void {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
-        <ChatMessageList chatHistory={transcript()} userId="1" projectId="1" />
+        <ChatMessageList chatHistory={transcript()} userId="1" projectId={'00000001-0000-4000-8001-000000000000'} />
       </ThemeProvider>
     </QueryClientProvider>,
   );

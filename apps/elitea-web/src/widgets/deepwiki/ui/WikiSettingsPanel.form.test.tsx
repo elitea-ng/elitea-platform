@@ -32,7 +32,7 @@ function show(settings: Record<string, unknown>, modelPicker?: SettingsModelPick
   return render(
     <QueryClientProvider client={client}>
       <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
-        <WikiSettingsPanel projectId="7" toolkitId="42" toolkit={TOOLKIT} settings={settings} modelPicker={modelPicker} />
+        <WikiSettingsPanel projectId={'00000007-0000-4000-8001-000000000000'} toolkitId={'00000042-0000-4000-8001-000000000000'} toolkit={TOOLKIT} settings={settings} modelPicker={modelPicker} />
       </ThemeProvider>
     </QueryClientProvider>,
   );

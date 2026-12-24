@@ -44,14 +44,14 @@ describe('areExtraFieldsEqual', () => {
    * no prompt.
    */
   it('sees a model picked where there was none', () => {
-    const picked = { ...BASE, llmSettings: { model_name: 'qwen3.5', model_project_id: 9, max_tokens: -1 } };
+    const picked = { ...BASE, llmSettings: { model_name: 'qwen3.5', model_project_id: '00000009-0000-4000-8001-000000000000', max_tokens: -1 } };
     expect(areExtraFieldsEqual(BASE, picked)).toBe(false);
   });
 
   it('does not report a re-emitted identical model as a change', () => {
     // The picker hands back a fresh object every time, so an identity check
     // here would keep the guard armed forever.
-    const settings = { model_name: 'qwen3.5', model_project_id: 9, max_tokens: -1 };
+    const settings = { model_name: 'qwen3.5', model_project_id: '00000009-0000-4000-8001-000000000000', max_tokens: -1 };
     expect(areExtraFieldsEqual({ ...BASE, llmSettings: settings }, { ...BASE, llmSettings: { ...settings } })).toBe(
       true,
     );
@@ -81,11 +81,11 @@ describe('areExtraFieldsEqual', () => {
   it('sees a change of temperature alone', () => {
     const a = {
       ...BASE,
-      llmSettings: { model_name: 'qwen3.5', model_project_id: 9, max_tokens: -1, temperature: 0.6 },
+      llmSettings: { model_name: 'qwen3.5', model_project_id: '00000009-0000-4000-8001-000000000000', max_tokens: -1, temperature: 0.6 },
     };
     const b = {
       ...BASE,
-      llmSettings: { model_name: 'qwen3.5', model_project_id: 9, max_tokens: -1, temperature: 0.2 },
+      llmSettings: { model_name: 'qwen3.5', model_project_id: '00000009-0000-4000-8001-000000000000', max_tokens: -1, temperature: 0.2 },
     };
     expect(areExtraFieldsEqual(a, b)).toBe(false);
   });

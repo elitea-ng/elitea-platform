@@ -53,7 +53,7 @@ describe('AnalyticsTabContent', () => {
         isFetching
         isError={false}
         data={undefined}
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         dateFrom=""
         dateTo=""
         pendingUserId={null}
@@ -72,7 +72,7 @@ describe('AnalyticsTabContent', () => {
         isFetching={false}
         isError
         data={undefined}
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         dateFrom=""
         dateTo=""
         pendingUserId={null}
@@ -91,7 +91,7 @@ describe('AnalyticsTabContent', () => {
         isFetching={false}
         isError={false}
         data={undefined}
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         dateFrom=""
         dateTo=""
         pendingUserId={null}
@@ -110,7 +110,7 @@ describe('AnalyticsTabContent', () => {
         isFetching={false}
         isError={false}
         data={DATA}
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         dateFrom=""
         dateTo=""
         pendingUserId={null}
@@ -122,7 +122,7 @@ describe('AnalyticsTabContent', () => {
   });
 
   it('renders AnalyticsAgents for the agents tab', async () => {
-    server.use(http.get(`${BASE}/elitea_core/analytics_agents/prompt_lib/7`, () => HttpResponse.json({ items: [] })));
+    server.use(http.get(`${BASE}/elitea_core/analytics_agents/prompt_lib/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ items: [] })));
     const { findByText } = renderScreen(
       <AnalyticsTabContent
         activeTab={ANALYTICS_TAB.agents}
@@ -130,7 +130,7 @@ describe('AnalyticsTabContent', () => {
         isFetching={false}
         isError={false}
         data={undefined}
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         dateFrom=""
         dateTo=""
         pendingUserId={null}
@@ -142,7 +142,7 @@ describe('AnalyticsTabContent', () => {
   });
 
   it('renders AnalyticsTools for the tools tab', async () => {
-    server.use(http.get(`${BASE}/elitea_core/analytics_tools/prompt_lib/7`, () => HttpResponse.json({ items: [] })));
+    server.use(http.get(`${BASE}/elitea_core/analytics_tools/prompt_lib/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ items: [] })));
     const { findByText } = renderScreen(
       <AnalyticsTabContent
         activeTab={ANALYTICS_TAB.tools}
@@ -150,7 +150,7 @@ describe('AnalyticsTabContent', () => {
         isFetching={false}
         isError={false}
         data={undefined}
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         dateFrom=""
         dateTo=""
         pendingUserId={null}
@@ -162,7 +162,7 @@ describe('AnalyticsTabContent', () => {
   });
 
   it('renders AnalyticsUsers for the users tab', async () => {
-    server.use(http.get(`${BASE}/elitea_core/analytics_users/prompt_lib/7`, () => HttpResponse.json({ items: [] })));
+    server.use(http.get(`${BASE}/elitea_core/analytics_users/prompt_lib/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ items: [] })));
     const { findByText } = renderScreen(
       <AnalyticsTabContent
         activeTab={ANALYTICS_TAB.users}
@@ -170,7 +170,7 @@ describe('AnalyticsTabContent', () => {
         isFetching={false}
         isError={false}
         data={undefined}
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         dateFrom=""
         dateTo=""
         pendingUserId={null}
@@ -189,7 +189,7 @@ describe('AnalyticsTabContent', () => {
         isFetching={false}
         isError={false}
         data={undefined}
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         dateFrom=""
         dateTo=""
         pendingUserId={null}
@@ -208,7 +208,7 @@ describe('AnalyticsTabContent', () => {
         isFetching={false}
         isError={false}
         data={DATA}
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         dateFrom=""
         dateTo=""
         pendingUserId={null}
@@ -227,7 +227,7 @@ describe('AnalyticsTabContent', () => {
         isFetching={false}
         isError={false}
         data={undefined}
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         dateFrom=""
         dateTo=""
         pendingUserId={null}
@@ -244,7 +244,7 @@ describe('AnalyticsTabContent', () => {
   // rendering a component in isolation cannot see it.
   it('renders AnalyticsCosts for the costs tab', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/analytics_costs/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/analytics_costs/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({ error: 'boom' }, { status: 500 }),
       ),
     );
@@ -255,7 +255,7 @@ describe('AnalyticsTabContent', () => {
         isFetching={false}
         isError={false}
         data={undefined}
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         dateFrom=""
         dateTo=""
         pendingUserId={null}
@@ -270,7 +270,7 @@ describe('AnalyticsTabContent', () => {
 
   it('renders AnalyticsTokens for the tokens tab', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/analytics_costs/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/analytics_costs/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           kpis: { total_cost: 0, currency: 'USD', periods: 0, spend_available: false, window_days: 7 },
           periods: [],
@@ -302,7 +302,7 @@ describe('AnalyticsTabContent', () => {
         isFetching={false}
         isError={false}
         data={undefined}
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         dateFrom=""
         dateTo=""
         pendingUserId={null}
@@ -321,7 +321,7 @@ describe('AnalyticsTabContent', () => {
         isFetching={false}
         isError={false}
         data={undefined}
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         dateFrom=""
         dateTo=""
         pendingUserId={null}

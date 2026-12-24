@@ -39,15 +39,15 @@ afterEach(() => {
 
 describe('getContextStatus', () => {
   it('GETs elitea_core/context_analytics/prompt_lib/{projectId}/{conversationId} (baseline naming mismatch preserved)', async () => {
-    server.use(http.get(`${BASE}/elitea_core/context_analytics/prompt_lib/7/1`, () => HttpResponse.json({ strategy: 'summarize' })));
-    await expect(getContextStatus({ projectId: 7, conversationId: 1 })).resolves.toEqual({ strategy: 'summarize' });
+    server.use(http.get(`${BASE}/elitea_core/context_analytics/prompt_lib/00000007-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json({ strategy: 'summarize' })));
+    await expect(getContextStatus({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: '00000001-0000-4000-8001-000000000000' })).resolves.toEqual({ strategy: 'summarize' });
   });
 });
 
 describe('useGetContextStatusQuery', () => {
   it('resolves via the hook', async () => {
-    server.use(http.get(`${BASE}/elitea_core/context_analytics/prompt_lib/7/1`, () => HttpResponse.json({ strategy: 'summarize' })));
-    const { result } = renderHook(() => useGetContextStatusQuery({ projectId: 7, conversationId: 1 }), { wrapper: createWrapper() });
+    server.use(http.get(`${BASE}/elitea_core/context_analytics/prompt_lib/00000007-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json({ strategy: 'summarize' })));
+    const { result } = renderHook(() => useGetContextStatusQuery({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: '00000001-0000-4000-8001-000000000000' }), { wrapper: createWrapper() });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data).toEqual({ strategy: 'summarize' });
   });
@@ -55,29 +55,29 @@ describe('useGetContextStatusQuery', () => {
 
 describe('updateContextStrategy', () => {
   it('PUTs elitea_core/context_strategy/prompt_lib/{projectId}/{conversationId}', async () => {
-    server.use(http.put(`${BASE}/elitea_core/context_strategy/prompt_lib/7/1`, () => HttpResponse.json({ ok: true })));
-    await expect(updateContextStrategy({ projectId: 7, conversationId: 1, strategy: 'sliding_window' })).resolves.toEqual({ ok: true });
+    server.use(http.put(`${BASE}/elitea_core/context_strategy/prompt_lib/00000007-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json({ ok: true })));
+    await expect(updateContextStrategy({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: '00000001-0000-4000-8001-000000000000', strategy: 'sliding_window' })).resolves.toEqual({ ok: true });
   });
 });
 
 describe('optimizeContext', () => {
   it('POSTs context_manager/optimize_context/{projectId}/{conversationId} — NOT under elitea_core', async () => {
-    server.use(http.post(`${BASE}/context_manager/optimize_context/7/1`, () => HttpResponse.json({ ok: true })));
-    await expect(optimizeContext({ projectId: 7, conversationId: 1 })).resolves.toEqual({ ok: true });
+    server.use(http.post(`${BASE}/context_manager/optimize_context/00000007-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json({ ok: true })));
+    await expect(optimizeContext({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: '00000001-0000-4000-8001-000000000000' })).resolves.toEqual({ ok: true });
   });
 });
 
 describe('getContextAnalytics', () => {
   it('GETs context_manager/analytics/{projectId}/{conversationId}', async () => {
-    server.use(http.get(`${BASE}/context_manager/analytics/7/1`, () => HttpResponse.json({ tokens: 100 })));
-    await expect(getContextAnalytics({ projectId: 7, conversationId: 1 })).resolves.toEqual({ tokens: 100 });
+    server.use(http.get(`${BASE}/context_manager/analytics/00000007-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json({ tokens: 100 })));
+    await expect(getContextAnalytics({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: '00000001-0000-4000-8001-000000000000' })).resolves.toEqual({ tokens: 100 });
   });
 });
 
 describe('generateSummary', () => {
   it('POSTs context_manager/summaries/{projectId}/{conversationId}', async () => {
-    server.use(http.post(`${BASE}/context_manager/summaries/7/1`, () => HttpResponse.json({ id: 's1' })));
-    await expect(generateSummary({ projectId: 7, conversationId: 1 })).resolves.toEqual({ id: 's1' });
+    server.use(http.post(`${BASE}/context_manager/summaries/00000007-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: 's1' })));
+    await expect(generateSummary({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: '00000001-0000-4000-8001-000000000000' })).resolves.toEqual({ id: 's1' });
   });
 });
 
@@ -85,12 +85,12 @@ describe('getConversationSummaries', () => {
   it('GETs with limit/offset defaults', async () => {
     let capturedUrl = '';
     server.use(
-      http.get(`${BASE}/context_manager/summaries/7/1`, ({ request }) => {
+      http.get(`${BASE}/context_manager/summaries/00000007-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000`, ({ request }) => {
         capturedUrl = request.url;
         return HttpResponse.json({ summaries: [] });
       }),
     );
-    await getConversationSummaries({ projectId: 7, conversationId: 1 });
+    await getConversationSummaries({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: '00000001-0000-4000-8001-000000000000' });
     expect(capturedUrl).toContain('limit=10');
     expect(capturedUrl).toContain('offset=0');
   });
@@ -98,12 +98,12 @@ describe('getConversationSummaries', () => {
 
 describe('updateSummary / deleteSummary', () => {
   it('PUTs context_manager/summary/{projectId}/{conversationId}/{summaryId}', async () => {
-    server.use(http.put(`${BASE}/context_manager/summary/7/1/s1`, () => HttpResponse.json({ id: 's1', text: 'new' })));
-    await expect(updateSummary({ projectId: 7, conversationId: 1, summaryId: 's1', text: 'new' })).resolves.toEqual({ id: 's1', text: 'new' });
+    server.use(http.put(`${BASE}/context_manager/summary/00000007-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000/s1`, () => HttpResponse.json({ id: 's1', text: 'new' })));
+    await expect(updateSummary({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: '00000001-0000-4000-8001-000000000000', summaryId: 's1', text: 'new' })).resolves.toEqual({ id: 's1', text: 'new' });
   });
 
   it('DELETEs context_manager/summary/{projectId}/{conversationId}/{summaryId}', async () => {
-    server.use(http.delete(`${BASE}/context_manager/summary/7/1/s1`, () => HttpResponse.json({})));
-    await expect(deleteSummary({ projectId: 7, conversationId: 1, summaryId: 's1' })).resolves.toEqual({});
+    server.use(http.delete(`${BASE}/context_manager/summary/00000007-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000/s1`, () => HttpResponse.json({})));
+    await expect(deleteSummary({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: '00000001-0000-4000-8001-000000000000', summaryId: 's1' })).resolves.toEqual({});
   });
 });

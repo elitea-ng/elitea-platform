@@ -16,7 +16,7 @@ const resumedBy = (kind: 'resume' | 'step_limit' = 'resume'): AgentEvent => ({
   kind: 'turn_continued',
   payload: { next_turn_id: NEXT, execution_id: 'e9', continuation_index: 3, chain_root_execution_id: 'root', kind, resumed_after_restart: true },
 });
-const offered: AgentEvent = { turn_id: OLD, seq: 7, kind: 'resume_offered', payload: { workspace_id: 'w1', conversation_id: 42 } };
+const offered: AgentEvent = { turn_id: OLD, seq: 7, kind: 'resume_offered', payload: { workspace_id: 'w1', conversation_id: '00000042-0000-4000-8001-000000000000' } };
 
 describe('resume after restart (ADR-0045 decision 7)', () => {
   it('follows a host resume of a recorded turn the page watches, also one heard before the page named its turns', () => {

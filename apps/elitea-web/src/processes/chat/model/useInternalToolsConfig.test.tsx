@@ -23,11 +23,11 @@ function createWrapper(): ({ children }: { children: ReactNode }) => ReactNode {
 
 function useHarness(onSuccess?: () => void, onError?: (error: unknown) => void) {
   const [activeConversation, setActiveConversation] = useState<InternalToolsConversation>({
-    id: 1,
+    id: '00000001-0000-4000-8001-000000000000',
     meta: { internal_tools: ['web_search'] },
   });
   const config = useInternalToolsConfig({
-    projectId: 7,
+    projectId: '00000007-0000-4000-8001-000000000000',
     activeConversation,
     setActiveConversation: (updater) => setActiveConversation((prev) => updater(prev)),
     ...(onSuccess ? { onSuccess } : {}),
@@ -46,7 +46,7 @@ afterEach(() => {
 
 describe('useInternalToolsConfig', () => {
   it('optimistically enables a new tool, persists it, and calls onSuccess', async () => {
-    server.use(http.put(`${BASE}/elitea_core/conversation/prompt_lib/7/1`, async ({ request }) => HttpResponse.json(await request.json())));
+    server.use(http.put(`${BASE}/elitea_core/conversation/prompt_lib/00000007-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000`, async ({ request }) => HttpResponse.json(await request.json())));
     const onSuccess = vi.fn();
     const { result } = renderHook(() => useHarness(onSuccess), { wrapper: createWrapper() });
 
@@ -59,7 +59,7 @@ describe('useInternalToolsConfig', () => {
   });
 
   it('optimistically disables an existing tool', async () => {
-    server.use(http.put(`${BASE}/elitea_core/conversation/prompt_lib/7/1`, async ({ request }) => HttpResponse.json(await request.json())));
+    server.use(http.put(`${BASE}/elitea_core/conversation/prompt_lib/00000007-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000`, async ({ request }) => HttpResponse.json(await request.json())));
     const { result } = renderHook(() => useHarness(), { wrapper: createWrapper() });
 
     await act(async () => {
@@ -70,7 +70,7 @@ describe('useInternalToolsConfig', () => {
   });
 
   it('reverts to the original meta and calls onError when the request fails', async () => {
-    server.use(http.put(`${BASE}/elitea_core/conversation/prompt_lib/7/1`, () => HttpResponse.json({ error: 'boom' }, { status: 500 })));
+    server.use(http.put(`${BASE}/elitea_core/conversation/prompt_lib/00000007-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json({ error: 'boom' }, { status: 500 })));
     const onError = vi.fn();
     const { result } = renderHook(() => useHarness(undefined, onError), { wrapper: createWrapper() });
 
@@ -84,7 +84,7 @@ describe('useInternalToolsConfig', () => {
 
   it('is a no-op with no active conversation', async () => {
     const { result } = renderHook(
-      () => useInternalToolsConfig({ projectId: 7, activeConversation: undefined, setActiveConversation: vi.fn() }),
+      () => useInternalToolsConfig({ projectId: '00000007-0000-4000-8001-000000000000', activeConversation: undefined, setActiveConversation: vi.fn() }),
       { wrapper: createWrapper() },
     );
     await act(async () => {

@@ -40,7 +40,7 @@ const AGENT_PARTICIPANT: Participant = {
   id: 'part-1',
   entityName: 'application',
   entityMeta: { id: 'app-1', projectId: 'proj-1' },
-  entitySettings: { versionId: 42 },
+  entitySettings: { versionId: '00000042-0000-4000-8001-000000000000' },
   meta: { name: 'My Agent' },
 };
 
@@ -54,7 +54,7 @@ afterEach(() => {
 
 function mockSkills(items: readonly { id: string; name: string; description?: string; user_invocable?: boolean; argument_hint?: string }[]): void {
   server.use(
-    http.get(`${BASE}/elitea_core/application_skills/prompt_lib/proj-1/42`, () =>
+    http.get(`${BASE}/elitea_core/application_skills/prompt_lib/proj-1/00000042-0000-4000-8001-000000000000`, () =>
       HttpResponse.json({
         items: items.map((s) => ({ project_id: 'proj-1', type: 'skill', is_default: false, created_at: 't', updated_at: 't', ...s })),
         total: items.length,
@@ -110,7 +110,7 @@ describe('useChatSkillMention', () => {
     const chatInput = makeRef();
     const participantNoVersion: Participant = { id: 'part-3', entityName: 'application', entityMeta: { id: 'app-1', projectId: 'proj-1' }, meta: { name: 'Agent' } };
     const { result } = renderHookWithProviders(() =>
-      useChatSkillMention({ chatInput, activeParticipant: participantNoVersion, fallbackAppVersionId: 42 }),
+      useChatSkillMention({ chatInput, activeParticipant: participantNoVersion, fallbackAppVersionId: '00000042-0000-4000-8001-000000000000' }),
     );
     act(() => result.current.onSkillInputChange('~'));
     await waitFor(() => expect(result.current.filteredItems.map((i) => i.name)).toEqual(['Alpha']));
@@ -123,11 +123,11 @@ describe('useChatSkillMention', () => {
       id: 'part-4',
       entityName: 'application',
       entityMeta: { id: 'app-1', projectId: 'proj-1' },
-      entitySettings: { versionId: 0 },
+      entitySettings: { versionId: '00000000-0000-4000-8001-000000000000' },
       meta: { name: 'Agent' },
     };
     const { result } = renderHookWithProviders(() =>
-      useChatSkillMention({ chatInput, activeParticipant: participantVersionZero, fallbackAppVersionId: 42 }),
+      useChatSkillMention({ chatInput, activeParticipant: participantVersionZero, fallbackAppVersionId: '00000042-0000-4000-8001-000000000000' }),
     );
     act(() => result.current.onSkillInputChange('~'));
     await waitFor(() => expect(result.current.filteredItems.map((i) => i.name)).toEqual(['Alpha']));
@@ -364,9 +364,9 @@ describe('useChatSkillMention', () => {
           { id: 7, name: 'Pinned hidden', user_invocable: false },
         ]);
         server.use(
-          http.get(`${BASE}/elitea_core/conversation_skills/prompt_lib/proj-1/55`, () =>
+          http.get(`${BASE}/elitea_core/conversation_skills/prompt_lib/proj-1/00000055-0000-4000-8001-000000000000`, () =>
             HttpResponse.json({
-              rows: [{ id: 1, kind: 'skill', skill_id: 7, name: 'Pinned hidden', description: '', available: true, trust: { foreign: false, state: 'trusted' }, pinned_by: 1, pinned_at: '2026-12-15T00:00:00Z' }],
+              rows: [{ id: 1, kind: 'skill', skill_id: '00000007-0000-4000-8001-000000000000', name: 'Pinned hidden', description: '', available: true, trust: { foreign: false, state: 'trusted' }, pinned_by: 1, pinned_at: '2026-12-15T00:00:00Z' }],
               total: 1,
               max: 5,
               model_skills: true,
@@ -375,7 +375,7 @@ describe('useChatSkillMention', () => {
         );
         const chatInput = makeRef();
         const { result } = renderHookWithProviders(() =>
-          useChatSkillMention({ chatInput, activeParticipant: AGENT_PARTICIPANT, projectId: 'proj-1', conversationId: '55' }),
+          useChatSkillMention({ chatInput, activeParticipant: AGENT_PARTICIPANT, projectId: 'proj-1', conversationId: '00000055-0000-4000-8001-000000000000' }),
         );
 
         await waitFor(() => expect(result.current.pinnableSkills?.map((i) => [i.name, i.pinned])).toEqual([['Pinned hidden', true], ['Triage', false]]));

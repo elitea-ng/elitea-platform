@@ -6,7 +6,7 @@ import { headerSummary, toolkitDescription } from './headerSummary';
 
 function row(overrides: Partial<InventorySource>): InventorySource {
   return {
-    toolkitId: '1',
+    toolkitId: '00000001-0000-4000-8001-000000000000',
     name: 'repo',
     type: 'github',
     branch: '',
@@ -24,7 +24,7 @@ function row(overrides: Partial<InventorySource>): InventorySource {
 
 describe('headerSummary', () => {
   it('knows nothing before the status read answered', () => {
-    expect(headerSummary([row({}), row({ toolkitId: '2' })], false)).toEqual({
+    expect(headerSummary([row({}), row({ toolkitId: '00000002-0000-4000-8001-000000000000' })], false)).toEqual({
       loaded: false,
       sources: 2,
       entities: null,
@@ -39,9 +39,9 @@ describe('headerSummary', () => {
     const summary = headerSummary(
       [
         row({ entityCount: 4, relationCount: 2, lastUpdated: '2026-12-15T08:00:00.000000' }),
-        row({ toolkitId: '2', status: 'done', entityCount: 6, relationCount: 1, lastUpdated: '2026-12-16T09:30:00.250000' }),
+        row({ toolkitId: '00000002-0000-4000-8001-000000000000', status: 'done', entityCount: 6, relationCount: 1, lastUpdated: '2026-12-16T09:30:00.250000' }),
         // A later run that did not finish is not the last COMPLETED one.
-        row({ toolkitId: '3', status: 'error', entityCount: null, relationCount: null, lastUpdated: '2026-12-16T10:00:00' }),
+        row({ toolkitId: '00000003-0000-4000-8001-000000000000', status: 'error', entityCount: null, relationCount: null, lastUpdated: '2026-12-16T10:00:00' }),
       ],
       true,
     );

@@ -28,7 +28,7 @@ const QUESTION = '00000000-0000-4000-8000-0000000019a0';
 const AGENT = { id: 901, entity_name: 'application', entity_meta: { id: 143 } };
 const OTHER_AGENT = { id: 902, entity_name: 'application', entity_meta: { id: 144 } };
 const POSTED = { message_id: QUESTION, created: true, turn_started: false };
-const ACCEPTED = { task_id: 'exec-1970', execution_id: 'exec-1970', events_url: '/api/v2/executions/7/exec-1970/events', response_message_id: '00000000-0000-4000-8000-0000000019b0' };
+const ACCEPTED = { task_id: 'exec-1970', execution_id: 'exec-1970', events_url: '/api/v2/executions/00000007-0000-4000-8001-000000000000/exec-1970/events', response_message_id: '00000000-0000-4000-8000-0000000019b0' };
 
 let registry: TestEventSourceRegistry;
 let requests: { readonly contract: string | null; readonly body: Record<string, unknown> }[];
@@ -44,7 +44,7 @@ beforeEach(() => {
   resetConfigForTests();
   configureGeneratedClient({ baseUrl: BASE });
   server.use(
-    http.post(`${BASE}/elitea_core/messages/prompt_lib/7/${CONVERSATION}`, async ({ request }) => {
+    http.post(`${BASE}/elitea_core/messages/prompt_lib/00000007-0000-4000-8001-000000000000/${CONVERSATION}`, async ({ request }) => {
       requests.push({ contract: new URL(request.url).searchParams.get('execution_contract'), body: await request.json() as Record<string, unknown> });
       return HttpResponse.json(answer as Record<string, unknown>, { status: answer === POSTED ? 201 : 200 });
     }),
@@ -65,8 +65,8 @@ function mount(target: unknown): void {
     live.send = useChatBoxSend({
       deps: { createConversation: () => Promise.resolve(undefined), uploadAttachments: () => Promise.resolve({ success: true, uploaded: [] }) },
       setChatHistory: (update) => setHistory(update),
-      conversationUuid: CONVERSATION, projectId: 7, projectIdString: '7',
-      model: { name: 'gpt-default', projectId: '7' },
+      conversationUuid: CONVERSATION, projectId: '00000007-0000-4000-8001-000000000000', projectIdString: '7',
+      model: { name: 'gpt-default', projectId: '00000007-0000-4000-8001-000000000000' },
       target: resolvedTarget(target), participants: [AGENT, OTHER_AGENT],
     });
     return null;

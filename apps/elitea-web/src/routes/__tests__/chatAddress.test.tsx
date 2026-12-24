@@ -62,7 +62,7 @@ let projects: { id: number; name: string; suspended: boolean }[];
 
 beforeEach(() => {
   resetConfigForTests();
-  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '1' };
+  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '00000001-0000-4000-8001-000000000000' };
   configureGeneratedClient({ baseUrl: '/api/v2' });
   queryClient = createAppQueryClient();
   pageMounts.count = 0;
@@ -73,7 +73,7 @@ beforeEach(() => {
   ];
   server.use(
     http.get('*/projects/project/*', () => HttpResponse.json(projects)),
-    http.get('*/social/author/*', () => HttpResponse.json({ id: '1', name: 'Ana', personal_project_id: '5' })),
+    http.get('*/social/author/*', () => HttpResponse.json({ id: '1', name: 'Ana', personal_project_id: '00000005-0000-4000-8001-000000000000' })),
     http.get('*/elitea_core/conversation/prompt_lib/:projectId/:id', ({ params }) => {
       detailReads.push(`${String(params['projectId'])}/${String(params['id'])}`);
       const row = CHATS.find((chat) => chat.project === params['projectId'] && (chat.uuid === String(params['id']).toLowerCase() || String(chat.id) === params['id']));
@@ -100,7 +100,7 @@ function open(path: string, selected = '5') {
     history,
     context: {
       auth: {
-        getUser: () => ({ id: '1', personal_project_id: '5', permissions: ['models.chat.folders.get'], permissionsProjectId: selected }),
+        getUser: () => ({ id: '1', personal_project_id: '00000005-0000-4000-8001-000000000000', permissions: ['models.chat.folders.get'], permissionsProjectId: selected }),
         getSelectedProjectId: () => readPersistedProject()?.id,
       },
     } satisfies RouterContext,
@@ -178,7 +178,7 @@ describe('the full address', () => {
 
 describe('older addresses', () => {
   it.each([
-    ['a number of the selected project', '/chat/7', '5', IN_FIVE],
+    ['a number of the selected project', '/chat/00000007-0000-4000-8001-000000000000', '5', IN_FIVE],
     ['a number with its project', '/3/chat/7', '3', IN_THREE],
     ['a GUID without a project', `/chat/${IN_FIVE}`, '5', IN_FIVE],
     ['a GUID in upper case', `/5/chat/${IN_FIVE.toUpperCase()}`, '5', IN_FIVE],
@@ -195,7 +195,7 @@ describe('older addresses', () => {
   });
 
   it('a chat opened by its number is read once and held under its GUID only', async () => {
-    open('/chat/7');
+    open('/chat/00000007-0000-4000-8001-000000000000');
     await shown(`5|${IN_FIVE}|Plan of five`);
     await waitFor(() => expect(cachedIds()).toEqual([IN_FIVE]));
     expect(detailReads.filter((read) => read === '5/7')).toHaveLength(1);
@@ -211,7 +211,7 @@ describe('older addresses', () => {
   it('keeps the page mounted when a new chat gets its address', async () => {
     const { router } = open('/chat');
     await shown('5|new|-');
-    await act(() => router.navigate({ to: '/$projectId/chat/$conversationId', params: { projectId: '5', conversationId: IN_FIVE } }));
+    await act(() => router.navigate({ to: '/$projectId/chat/$conversationId', params: { projectId: '00000005-0000-4000-8001-000000000000', conversationId: IN_FIVE } }));
     await shown(`5|${IN_FIVE}|Plan of five`);
     expect(pageMounts.count).toBe(1);
   });

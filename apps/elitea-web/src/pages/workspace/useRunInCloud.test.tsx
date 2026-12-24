@@ -26,10 +26,10 @@ const globals = globalThis as unknown as Record<string, unknown>;
 function selection(overrides: Partial<AgentSelection> = {}): AgentSelection {
   return {
     agents: [{ id: '6', name: 'Release pipeline' } as Application],
-    versions: [{ id: 11, name: 'base', agentType: 'pipeline' }],
+    versions: [{ id: '00000011-0000-4000-8001-000000000000', name: 'base', agentType: 'pipeline' }],
     conversations: [],
-    agentId: '6',
-    versionId: '11',
+    agentId: '00000006-0000-4000-8001-000000000000',
+    versionId: '00000011-0000-4000-8001-000000000000',
     conversationId: '',
     loading: false,
     empty: false,
@@ -42,7 +42,7 @@ function selection(overrides: Partial<AgentSelection> = {}): AgentSelection {
 
 beforeEach(() => {
   resetConfigForTests();
-  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '1' };
+  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '00000001-0000-4000-8001-000000000000' };
   configureGeneratedClient({ baseUrl: BASE });
 });
 
@@ -55,7 +55,7 @@ afterEach(() => {
 describe('isCloudOnlyPick', () => {
   it('is a pipeline version, or an agent listed as a pipeline', () => {
     expect(isCloudOnlyPick(selection())).toBe(true);
-    expect(isCloudOnlyPick(selection({ versions: [{ id: 11, name: 'base', agentType: 'openai' }] }))).toBe(false);
+    expect(isCloudOnlyPick(selection({ versions: [{ id: '00000011-0000-4000-8001-000000000000', name: 'base', agentType: 'openai' }] }))).toBe(false);
     expect(isCloudOnlyPick(selection({ versions: [], pipelineIds: new Set(['6']) }))).toBe(true);
     expect(isCloudOnlyPick(selection({ agentId: '' }))).toBe(false);
   });
@@ -66,21 +66,21 @@ describe('useRunInCloud', () => {
     const calls = { created: [] as unknown[], participants: [] as unknown[], executions: [] as { url: string; body: unknown }[] };
     server.use(
       http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 3, name: 'Me' })),
-      http.post(`${BASE}/elitea_core/conversations/prompt_lib/42`, async ({ request }) => {
+      http.post(`${BASE}/elitea_core/conversations/prompt_lib/00000042-0000-4000-8001-000000000000`, async ({ request }) => {
         calls.created.push(await request.json());
         return HttpResponse.json({ id: 88, uuid: UUID, name: 'ship it' });
       }),
-      http.post(`${BASE}/elitea_core/participants/prompt_lib/42/88`, async ({ request }) => {
+      http.post(`${BASE}/elitea_core/participants/prompt_lib/00000042-0000-4000-8001-000000000000/00000088-0000-4000-8001-000000000000`, async ({ request }) => {
         calls.participants.push(await request.json());
         return HttpResponse.json([
           { id: 30, entity_name: 'user', entity_meta: { id: 3 } },
-          { id: 31, entity_name: 'application', entity_meta: { id: 6, project_id: 42 }, entity_settings: { agent_type: 'pipeline', version_id: 11 } },
+          { id: 31, entity_name: 'application', entity_meta: { id: 6, project_id: '00000042-0000-4000-8001-000000000000' }, entity_settings: { agent_type: 'pipeline', version_id: '00000011-0000-4000-8001-000000000000' } },
         ]);
       }),
-      http.post(`${BASE}/elitea_core/messages/prompt_lib/42/${UUID}`, async ({ request }) => {
+      http.post(`${BASE}/elitea_core/messages/prompt_lib/00000042-0000-4000-8001-000000000000/${UUID}`, async ({ request }) => {
         calls.executions.push({ url: request.url, body: await request.json() });
         return executionStatus === 200
-          ? HttpResponse.json({ execution_id: 'e1', events_url: '/api/v2/executions/42/e1/events' })
+          ? HttpResponse.json({ execution_id: 'e1', events_url: '/api/v2/executions/00000042-0000-4000-8001-000000000000/e1/events' })
           : HttpResponse.json({ error: 'refused' }, { status: executionStatus });
       }),
     );
@@ -91,7 +91,7 @@ describe('useRunInCloud', () => {
   async function mountHook(): Promise<{ current: () => RunInCloud }> {
     let latest: { cloud: RunInCloud; ready: boolean } | undefined;
     function Probe(): null {
-      const cloud = useRunInCloud(42, selection());
+      const cloud = useRunInCloud('00000042-0000-4000-8001-000000000000', selection());
       latest = { cloud, ready: useGetCurrentAuthor().isSuccess };
       return null;
     }
@@ -129,15 +129,15 @@ describe('useRunInCloud', () => {
         { entity_name: 'user', entity_meta: { id: 3 } },
         {
           entity_name: 'application',
-          entity_meta: { id: 6, name: 'Release pipeline', project_id: 42 },
-          entity_settings: { version_id: 11, agent_type: 'pipeline', variables: [], icon_meta: {} },
+          entity_meta: { id: 6, name: 'Release pipeline', project_id: '00000042-0000-4000-8001-000000000000' },
+          entity_settings: { version_id: '00000011-0000-4000-8001-000000000000', agent_type: 'pipeline', variables: [], icon_meta: {} },
         },
       ],
     ]);
     expect(calls.executions).toHaveLength(1);
     const [execution] = calls.executions;
     expect(execution?.url).toContain('execution_contract=agent.execute.application.v1');
-    expect(execution?.body).toMatchObject({ project_id: 42, conversation_uuid: UUID, participant_id: 31, payload: { user_input: 'ship it' } });
+    expect(execution?.body).toMatchObject({ project_id: '00000042-0000-4000-8001-000000000000', conversation_uuid: UUID, participant_id: 31, payload: { user_input: 'ship it' } });
     expect(await screen.findByText('chat page')).toBeInTheDocument();
   });
 
@@ -162,8 +162,8 @@ describe('pipelineComposerBinding', () => {
 describe('useRunInCloud canRun', () => {
   it('needs a signed-in user and a project, not the local session', async () => {
     server.use(http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 3, name: 'Me' })));
-    const seen: { projectId: number; canRun: boolean; ready: boolean }[] = [];
-    function Probe({ projectId }: { projectId: number }): null {
+    const seen: { projectId: string; canRun: boolean; ready: boolean }[] = [];
+    function Probe({ projectId }: { projectId: string }): null {
       const cloud = useRunInCloud(projectId, selection());
       seen.push({ projectId, canRun: cloud.canRun, ready: useGetCurrentAuthor().isSuccess });
       return null;
@@ -171,8 +171,8 @@ describe('useRunInCloud canRun', () => {
     const rootRoute = createRootRoute({
       component: () => (
         <>
-          <Probe projectId={42} />
-          <Probe projectId={0} />
+          <Probe projectId={'00000042-0000-4000-8001-000000000000'} />
+          <Probe projectId={'00000000-0000-4000-8001-000000000000'} />
         </>
       ),
     });
@@ -184,7 +184,7 @@ describe('useRunInCloud canRun', () => {
     );
     // Before the user is known, nothing can run.
     expect(seen.find((entry) => !entry.ready)?.canRun ?? false).toBe(false);
-    await waitFor(() => expect(seen.some((entry) => entry.projectId === 42 && entry.ready && entry.canRun)).toBe(true));
-    expect(seen.filter((entry) => entry.projectId === 0).every((entry) => !entry.canRun)).toBe(true);
+    await waitFor(() => expect(seen.some((entry) => entry.projectId === '00000042-0000-4000-8001-000000000000' && entry.ready && entry.canRun)).toBe(true));
+    expect(seen.filter((entry) => entry.projectId === '').every((entry) => !entry.canRun)).toBe(true);
   });
 });

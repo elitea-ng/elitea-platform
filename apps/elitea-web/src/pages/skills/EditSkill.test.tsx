@@ -35,7 +35,7 @@ beforeEach(() => {
   server.use(
     // A skill written in this project needs no trust (skills epic 2169, ADR-0051 amendment 1).
     http.get(`${BASE}/elitea_core/skill_trust/prompt_lib/:projectId/:skillId`, () =>
-      HttpResponse.json({ skill_id: 1, name: 'Reviewer', foreign: false, revision: 'a'.repeat(64), state: 'not_required', history: [] }),
+      HttpResponse.json({ skill_id: '00000001-0000-4000-8001-000000000000', name: 'Reviewer', foreign: false, revision: 'a'.repeat(64), state: 'not_required', history: [] }),
     ),
     http.get(`${BASE}/elitea_core/skill/prompt_lib/:projectId/:skillId`, () =>
       HttpResponse.json(detail),
@@ -76,7 +76,7 @@ describe('EditSkill', () => {
     });
     expect(toSkillForm(skillWithoutVersions)).toMatchObject({ instructions: '', tags: [] });
     expect(skillVersionKey({ name: 'named', instructions: '', tags: [] })).toBe('named');
-    expect(skillVersionKey({ id: 2, name: 'named', instructions: '', tags: [] })).toBe('2');
+    expect(skillVersionKey({ id: '00000002-0000-4000-8001-000000000000', name: 'named', instructions: '', tags: [] })).toBe('00000002-0000-4000-8001-000000000000');
   });
 
   it('reads the icon out of version_details.meta.icon_meta, and refuses a half-filled one', () => {
@@ -84,14 +84,14 @@ describe('EditSkill', () => {
       ...detail,
       version_details: {
         ...detail.version_details,
-        meta: { icon_meta: { name: 'skill_a.png', url: '/icons/7/skill_a.png' } },
+        meta: { icon_meta: { name: 'skill_a.png', url: '/icons/00000007-0000-4000-8001-000000000000/skill_a.png' } },
       },
     };
-    expect(toSkillIconMeta(withIcon)).toEqual({ name: 'skill_a.png', url: '/icons/7/skill_a.png' });
+    expect(toSkillIconMeta(withIcon)).toEqual({ name: 'skill_a.png', url: '/icons/00000007-0000-4000-8001-000000000000/skill_a.png' });
 
     // Everything the reset and the absent cases produce must read as "no icon":
     // returning a half-filled meta would draw a broken image.
-    for (const iconMeta of [{}, { name: '', url: '' }, { name: 'a' }, { url: '/icons/7/a' }, null]) {
+    for (const iconMeta of [{}, { name: '', url: '' }, { name: 'a' }, { url: '/icons/00000007-0000-4000-8001-000000000000/a' }, null]) {
       expect(
         toSkillIconMeta({
           ...detail,
@@ -137,7 +137,7 @@ describe('EditSkill', () => {
     const user = userEvent.setup();
     const calls: { url: string; body: unknown }[] = [];
     server.use(
-      http.get(`${BASE}/configurations/models/:projectId`, () => HttpResponse.json({ items: [{ name: 'gpt-main', project_id: 1, default: true }] })),
+      http.get(`${BASE}/configurations/models/:projectId`, () => HttpResponse.json({ items: [{ name: 'gpt-main', project_id: '00000001-0000-4000-8001-000000000000', default: true }] })),
       http.post(`${BASE}/elitea_core/conversations/prompt_lib/:projectId`, async ({ request }) => {
         calls.push({ url: 'create', body: await request.json() });
         return HttpResponse.json({ id: 55 }, { status: 201 });
@@ -147,7 +147,7 @@ describe('EditSkill', () => {
         return HttpResponse.json({}, { status: 201 });
       }),
     );
-    renderSkillsRoute(<EditSkill />, '/skills/all/7');
+    renderSkillsRoute(<EditSkill />, '/skills/all/00000007-0000-4000-8001-000000000000');
     const test = await screen.findByTestId('skill-test-button');
     expect(test).toHaveTextContent('Test skill');
     expect(test).toBeEnabled();
@@ -160,10 +160,10 @@ describe('EditSkill', () => {
     await user.click(screen.getByTestId('skill-test-button'));
     await waitFor(() => expect(calls).toHaveLength(2));
     expect(calls[0]?.body).toMatchObject({
-      participants: [{ entity_name: 'dummy', entity_meta: {}, entity_settings: { llm_settings: { model_name: 'gpt-main', model_project_id: 1 } } }],
+      participants: [{ entity_name: 'dummy', entity_meta: {}, entity_settings: { llm_settings: { model_name: 'gpt-main', model_project_id: '00000001-0000-4000-8001-000000000000' } } }],
       meta: { origin: 'skill_try' },
     });
-    expect(calls[1]).toEqual({ url: 'pin:55', body: { skill_id: 7 } });
+    expect(calls[1]).toEqual({ url: 'pin:55', body: { skill_id: '00000007-0000-4000-8001-000000000000' } });
   });
 
   it('saves edits through the version-aware endpoint', async () => {
@@ -253,7 +253,7 @@ describe('EditSkill', () => {
     await user.clear(input);
     await user.type(input, 'v3');
     await user.click(screen.getByRole('button', { name: 'Confirm' }));
-    await waitFor(() => expect(created).toMatchObject({ name: 'v3', source_version_id: '12' }));
+    await waitFor(() => expect(created).toMatchObject({ name: 'v3', source_version_id: '00000012-0000-4000-8001-000000000000' }));
   });
 
   it('sends no source for a version id that is not numeric', async () => {

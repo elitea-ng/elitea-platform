@@ -20,7 +20,7 @@ import { useSkillPublishing, type SkillPublishTarget } from '../model/useSkillPu
 import { renderHookWithProviders, renderWithProviders } from './testUtils';
 
 const BASE = '/api/v2';
-const PROJECT = '2';
+const PROJECT = '00000002-0000-4000-8001-000000000000';
 
 interface Recorded {
   readonly url: string;
@@ -30,8 +30,8 @@ interface Recorded {
 let recorded: Recorded[] = [];
 
 const draftTarget: SkillPublishTarget = {
-  skillId: 7,
-  versionId: 11,
+  skillId: '00000007-0000-4000-8001-000000000000',
+  versionId: '00000011-0000-4000-8001-000000000000',
   versionStatus: 'draft',
   versionNames: ['base', 'v1.0-taken'],
 };
@@ -119,7 +119,7 @@ describe('useSkillPublishing', () => {
     );
     // The ids in the path are the skill and the VERSION the editor is showing —
     // publishing a different version would look identical on screen.
-    expect(publish?.url).toContain(`/publish_skill/prompt_lib/${PROJECT}/7/11`);
+    expect(publish?.url).toContain(`/publish_skill/prompt_lib/${PROJECT}/00000007-0000-4000-8001-000000000000/00000011-0000-4000-8001-000000000000`);
     expect(validate?.body).toEqual({ version_name: 'v1.0-first', category: 'Security' });
     // The token the gate issued is sent back, which is what lets the server
     // skip re-validating content it already approved.
@@ -325,7 +325,7 @@ describe('useSkillPublishing', () => {
       await result.current.unpublish();
     });
 
-    expect(recorded.some((entry) => entry.url.includes(`/unpublish_skill/prompt_lib/${PROJECT}/7/11`))).toBe(
+    expect(recorded.some((entry) => entry.url.includes(`/unpublish_skill/prompt_lib/${PROJECT}/00000007-0000-4000-8001-000000000000/00000011-0000-4000-8001-000000000000`))).toBe(
       true,
     );
   });

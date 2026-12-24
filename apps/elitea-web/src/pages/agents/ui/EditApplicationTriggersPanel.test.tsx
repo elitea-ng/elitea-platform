@@ -38,7 +38,7 @@ import { EditApplicationTriggersPanel } from './EditApplicationTriggersPanel';
 const CONFIGURED_TRIGGER = {
   configured: true,
   token_id: 'ab12cd34',
-  url: '/api/v2/pipeline_trigger/9/ab12cd34',
+  url: '/api/v2/pipeline_trigger/00000009-0000-4000-8001-000000000000/ab12cd34',
   auth_mode: 'token',
   provider: 'custom',
   created_by: 6,
@@ -82,9 +82,9 @@ function serve(trigger: Record<string, unknown> = { configured: false }): Record
 
 function renderPanel(isReadOnly = false): void {
   renderAgentsRoute(
-    <EditApplicationTriggersPanel projectId="9" versionId={1} isReadOnly={isReadOnly} />,
-    '/agents/all/42',
-    { projectId: '9' },
+    <EditApplicationTriggersPanel projectId={'00000009-0000-4000-8001-000000000000'} versionId={'00000001-0000-4000-8001-000000000000'} isReadOnly={isReadOnly} />,
+    '/agents/all/00000042-0000-4000-8001-000000000000',
+    { projectId: '00000009-0000-4000-8001-000000000000' },
   );
 }
 
@@ -147,9 +147,9 @@ describe('EditApplicationTriggersPanel', () => {
   it('renders nothing until the agent version is resolved', () => {
     serve();
     renderAgentsRoute(
-      <EditApplicationTriggersPanel projectId="9" versionId={undefined} isReadOnly={false} />,
-      '/agents/all/42',
-      { projectId: '9' },
+      <EditApplicationTriggersPanel projectId={'00000009-0000-4000-8001-000000000000'} versionId={undefined} isReadOnly={false} />,
+      '/agents/all/00000042-0000-4000-8001-000000000000',
+      { projectId: '00000009-0000-4000-8001-000000000000' },
     );
     expect(screen.queryByTestId('edit-application-triggers-panel')).not.toBeInTheDocument();
   });
@@ -295,7 +295,7 @@ describe('EditApplicationTriggersPanel — Runs on a handed-off workspace thread
     total: 1,
     rows: [
       {
-        id: 11,
+        id: '00000011-0000-4000-8001-000000000000',
         uuid: THREAD,
         name: 'Alert triage',
         source: 'local_work',
@@ -414,10 +414,10 @@ describe('EditApplicationTriggersPanel — Runs on a handed-off workspace thread
     );
     renderAgentsRoute(
       <ThreadGrantFieldContext.Provider value={ThreadGrantField}>
-        <EditApplicationTriggersPanel projectId="9" versionId={1} isReadOnly={false} />
+        <EditApplicationTriggersPanel projectId={'00000009-0000-4000-8001-000000000000'} versionId={'00000001-0000-4000-8001-000000000000'} isReadOnly={false} />
       </ThreadGrantFieldContext.Provider>,
-      '/agents/all/42',
-      { projectId: '9' },
+      '/agents/all/00000042-0000-4000-8001-000000000000',
+      { projectId: '00000009-0000-4000-8001-000000000000' },
     );
     await user.click(await screen.findByRole('button', { name: 'Run to completion settings' }));
     expect(screen.getByTestId('unattended-chain-line')).toHaveTextContent('up to 5 continuations');
@@ -440,10 +440,10 @@ describe('useAgentWebhookTrigger', () => {
   it('drops a revealed secret when the version changes', async () => {
     serve(CONFIGURED_TRIGGER);
     const { result, rerender } = renderHook(
-      ({ versionId }: { versionId: number }) => useAgentWebhookTrigger('9', versionId),
+      ({ versionId }: { versionId: string }) => useAgentWebhookTrigger('00000009-0000-4000-8001-000000000000', versionId),
       {
         wrapper,
-        initialProps: { versionId: 1 },
+        initialProps: { versionId: '00000001-0000-4000-8001-000000000000' },
       },
     );
 
@@ -452,12 +452,12 @@ describe('useAgentWebhookTrigger', () => {
     });
     expect(result.current.secret).toBe('the-secret');
 
-    rerender({ versionId: 2 });
+    rerender({ versionId: '00000002-0000-4000-8001-000000000000' });
     expect(result.current.secret).toBeUndefined();
     expect(result.current.error).toBeUndefined();
 
     // Back on version A, A's own credential belongs beside A's URL again.
-    rerender({ versionId: 1 });
+    rerender({ versionId: '00000001-0000-4000-8001-000000000000' });
     expect(result.current.secret).toBe('the-secret');
   });
 });

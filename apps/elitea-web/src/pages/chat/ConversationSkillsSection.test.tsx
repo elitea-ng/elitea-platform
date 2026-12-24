@@ -17,9 +17,9 @@ import { ConversationSkillsSection, type ConversationSkillsSectionProps } from '
 interface Pin {
   id: number;
   kind: 'project' | 'listing';
-  skill_id?: number | undefined;
+  skill_id?: string | undefined;
   listing_id?: number | undefined;
-  listing_version_id?: number | undefined;
+  listing_version_id?: string | undefined;
   name: string;
   description: string;
   version_name?: string;
@@ -33,7 +33,7 @@ function pin(id: number, name: string, overrides: Partial<Pin> = {}): Pin {
   return {
     id,
     kind: 'project',
-    skill_id: 100 + id,
+    skill_id: '00000100-0000-4000-8001-000000000000' + id,
     name,
     description: '',
     trust: { state: 'trusted' },
@@ -67,7 +67,7 @@ function mockBackend(initial: Pin[], overrides: Partial<Backend> = {}): Backend 
       return HttpResponse.json({ model_skills: body.model_skills });
     }),
     http.post(LIST, async ({ request }) => {
-      const body = (await request.json()) as { skill_id: number };
+      const body = (await request.json()) as { skill_id: string };
       backend.posted.push(body);
       if (backend.pinStatus !== 201) return HttpResponse.json({ error: 'nope' }, { status: backend.pinStatus });
       const created = pin(backend.pins.length + 20, `Skill ${body.skill_id}`, { skill_id: body.skill_id });
@@ -83,7 +83,7 @@ function mockBackend(initial: Pin[], overrides: Partial<Backend> = {}): Backend 
       HttpResponse.json({
         rows: [
           { id: 101, name: 'Triage' },
-          { id: '200', name: 'Release notes' },
+          { id: '00000200-0000-4000-8001-000000000000', name: 'Release notes' },
           { id: 201, name: 'Changelog' },
         ],
         total: 3,
@@ -96,7 +96,7 @@ function mockBackend(initial: Pin[], overrides: Partial<Backend> = {}): Backend 
 function mount(props: Partial<ConversationSkillsSectionProps> = {}): void {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   const section = (): ReactNode => (
-    <ConversationSkillsSection projectId="5" conversationId="conv-1" {...props} />
+    <ConversationSkillsSection projectId={'00000005-0000-4000-8001-000000000000'} conversationId="conv-1" {...props} />
   );
   const rootRoute = createRootRoute({ component: section });
   const router = createRouter({
@@ -122,7 +122,7 @@ describe('ConversationSkillsSection', () => {
     mockBackend([
       pin(1, 'Triage'),
       pin(2, 'Forked', { trust: { state: 'untrusted' }, pinned_by: 9 }),
-      pin(3, 'Reviewer', { kind: 'listing', skill_id: undefined, listing_id: 4, listing_version_id: 6, version_name: 'v1.2', trust: { state: 'untrusted' } }),
+      pin(3, 'Reviewer', { kind: 'listing', skill_id: undefined, listing_id: 4, listing_version_id: '00000006-0000-4000-8001-000000000000', version_name: 'v1.2', trust: { state: 'untrusted' } }),
     ]);
     mount({ personName: (id) => (id === 9 ? 'Alex' : undefined) });
 
@@ -145,7 +145,7 @@ describe('ConversationSkillsSection', () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
     mockBackend([
       pin(2, 'Forked', { trust: { state: 'untrusted' } }),
-      pin(3, 'Reviewer', { kind: 'listing', skill_id: undefined, listing_id: 4, listing_version_id: 6, version_name: 'v1.2', trust: { state: 'untrusted' } }),
+      pin(3, 'Reviewer', { kind: 'listing', skill_id: undefined, listing_id: 4, listing_version_id: '00000006-0000-4000-8001-000000000000', version_name: 'v1.2', trust: { state: 'untrusted' } }),
     ]);
     mount();
 
@@ -192,9 +192,9 @@ describe('ConversationSkillsSection', () => {
     // Triage (id 101) is pinned already, so it is not offered again.
     expect(await within(menu).findByText('Changelog')).toBeInTheDocument();
     expect(within(menu).queryByText('Triage')).not.toBeInTheDocument();
-    await user.click(within(menu).getByTestId('conversation-skills-option-200'));
+    await user.click(within(menu).getByTestId('conversation-skills-option-00000200-0000-4000-8001-000000000000'));
 
-    await waitFor(() => expect(backend.posted).toEqual([{ skill_id: 200 }]));
+    await waitFor(() => expect(backend.posted).toEqual([{ skill_id: '00000200-0000-4000-8001-000000000000' }]));
     expect(await screen.findByText('Skills (2)')).toBeInTheDocument();
   });
 
@@ -224,7 +224,7 @@ describe('ConversationSkillsSection', () => {
     mount();
     const user = userEvent.setup();
     await user.click(await screen.findByTestId('conversation-skills-add'));
-    await user.click(await screen.findByTestId('conversation-skills-option-200'));
+    await user.click(await screen.findByTestId('conversation-skills-option-00000200-0000-4000-8001-000000000000'));
     expect(await screen.findByTestId('conversation-skills-refusal')).toHaveTextContent('A conversation holds at most five skills.');
 
     backend.pinStatus = 404;

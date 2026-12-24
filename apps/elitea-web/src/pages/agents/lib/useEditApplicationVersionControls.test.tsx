@@ -24,13 +24,13 @@ import { useEditApplicationVersionFields, type EditApplicationVersionFields } fr
  */
 const versions: readonly ApplicationVersionSummary[] = [
   // Ids arrive from the API as strings ("numeric id serialized as string").
-  { id: '1', name: 'base', status: 'draft', agent_type: 'classic', created_at: '2026-01-01T00:00:00Z' },
-  { id: '2', name: 'v1', status: 'draft', agent_type: 'classic', created_at: '2026-01-02T00:00:00Z' },
+  { id: '00000001-0000-4000-8001-000000000000', name: 'base', status: 'draft', agent_type: 'classic', created_at: '2026-01-01T00:00:00Z' },
+  { id: '00000002-0000-4000-8001-000000000000', name: 'v1', status: 'draft', agent_type: 'classic', created_at: '2026-01-02T00:00:00Z' },
 ];
 
 const activeVersion = {
-  id: '1',
-  application_id: '42',
+  id: '00000001-0000-4000-8001-000000000000',
+  application_id: '00000042-0000-4000-8001-000000000000',
   name: 'base',
   status: 'draft',
   agent_type: 'classic',
@@ -43,7 +43,7 @@ interface ProbeProps {
   readonly starters: readonly string[];
   readonly isReadOnly: boolean;
   readonly isFetching: boolean;
-  readonly applicationId: number | undefined;
+  readonly applicationId: string | undefined;
   readonly version: ApplicationVersionDetail | undefined;
   /** Overrides the seeded fields, to stand in for edits the user has typed but not saved. */
   readonly edits?: EditApplicationVersionFields | undefined;
@@ -55,7 +55,7 @@ function Probe({ starters, isReadOnly, isFetching, applicationId, version, edits
   });
   const versionFields = useEditApplicationVersionFields(version);
   const state = useEditApplicationVersionControls({
-    projectId: '9',
+    projectId: '00000009-0000-4000-8001-000000000000',
     applicationId,
     tab: 'my',
     versions,
@@ -73,7 +73,7 @@ function Probe({ starters, isReadOnly, isFetching, applicationId, version, edits
       <span data-testid="can-save">{String(state.canSaveNewVersion)}</span>
       <span data-testid="show">{String(state.showVersionControls)}</span>
       <span data-testid="id-text">{`[${state.applicationIdText}]`}</span>
-      <button data-testid="select" onClick={() => state.handleSelectVersion({ id: 2, name: 'v1' })}>
+      <button data-testid="select" onClick={() => state.handleSelectVersion({ id: '00000002-0000-4000-8001-000000000000', name: 'v1' })}>
         select
       </button>
       <button data-testid="saved" onClick={() => state.handleNewVersionSaved({ id: '7' } as ApplicationVersionDetail)}>
@@ -90,18 +90,18 @@ function renderProbe(
   overrides: Partial<ProbeProps> = {},
   queryClient?: QueryClient,
   withNavBlocker = false,
-  initialPath = '/agents/my/42',
+  initialPath = '/agents/my/00000042-0000-4000-8001-000000000000',
 ) {
   const props: ProbeProps = {
     starters: ['start here'],
     isReadOnly: false,
     isFetching: false,
-    applicationId: 42,
+    applicationId: '00000042-0000-4000-8001-000000000000',
     version: activeVersion,
     ...overrides,
   };
   return renderAgentsRoute(<Probe {...props} />, initialPath, {
-    projectId: '9',
+    projectId: '00000009-0000-4000-8001-000000000000',
     withNavBlocker,
     ...(queryClient === undefined ? {} : { queryClient }),
   });
@@ -119,10 +119,10 @@ describe('useEditApplicationVersionControls', () => {
   it("narrows the API's string version ids to the numbers the selector compares against", async () => {
     const { findByTestId, getByTestId } = renderProbe();
     expect(JSON.parse((await findByTestId('options')).textContent ?? '')).toEqual([
-      { id: 1, name: 'base', created_at: '2026-01-01T00:00:00Z', status: 'draft', is_default: false },
-      { id: 2, name: 'v1', created_at: '2026-01-02T00:00:00Z', status: 'draft', is_default: false },
+      { id: '00000001-0000-4000-8001-000000000000', name: 'base', created_at: '2026-01-01T00:00:00Z', status: 'draft', is_default: false },
+      { id: '00000002-0000-4000-8001-000000000000', name: 'v1', created_at: '2026-01-02T00:00:00Z', status: 'draft', is_default: false },
     ]);
-    expect(getByTestId('active').textContent).toBe('1');
+    expect(getByTestId('active').textContent).toBe('00000001-0000-4000-8001-000000000000');
   });
 
   it('switches version by NAVIGATING to the :version route', async () => {
@@ -130,7 +130,7 @@ describe('useEditApplicationVersionControls', () => {
 
     await userEvent.click(await findByTestId('select'));
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/agents/my/42/2'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/agents/my/00000042-0000-4000-8001-000000000000/00000002-0000-4000-8001-000000000000'));
   });
 
   it('clones the LIVE form starters onto a new version, not the saved ones', async () => {
@@ -156,8 +156,8 @@ describe('useEditApplicationVersionControls', () => {
 
     await userEvent.click(await findByTestId('saved'));
 
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: getGetApplicationQueryKey('9', 42) });
-    await waitFor(() => expect(router.state.location.pathname).toBe('/agents/my/42/7'));
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: getGetApplicationQueryKey('00000009-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000') });
+    await waitFor(() => expect(router.state.location.pathname).toBe('/agents/my/00000042-0000-4000-8001-000000000000/7'));
   });
 
   it('withholds "Save As Version" from a read-only viewer', async () => {
@@ -187,7 +187,7 @@ describe('useEditApplicationVersionControls', () => {
     expect(getByTestId('id-text').textContent).toBe('[]');
 
     await userEvent.click(getByTestId('select'));
-    expect(router.state.location.pathname).toBe('/agents/my/42');
+    expect(router.state.location.pathname).toBe('/agents/my/00000042-0000-4000-8001-000000000000');
   });
   /**
    * #133 — `EditApplication` arms the app-wide unsaved-changes guard off its
@@ -206,7 +206,7 @@ describe('useEditApplicationVersionControls', () => {
 
     await userEvent.click(await findByTestId('saved'));
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/agents/my/42/7'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/agents/my/00000042-0000-4000-8001-000000000000/7'));
   });
 
   /** Same disarm on the escape path, where a block strands the user on a version that no longer exists. */
@@ -214,12 +214,12 @@ describe('useEditApplicationVersionControls', () => {
     useNavBlockerStore.getState().setBlockNav(true);
     // Opened ON the version, which is the only case where the escape is a
     // real pathname CHANGE — `shouldBlockFn` ignores same-pathname
-    // navigations, so starting at `/agents/my/42` cannot fail either way.
-    const { findByTestId, router } = renderProbe({}, undefined, true, '/agents/my/42/1');
+    // navigations, so starting at `/agents/my/00000042-0000-4000-8001-000000000000` cannot fail either way.
+    const { findByTestId, router } = renderProbe({}, undefined, true, '/agents/my/00000042-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000');
 
     await userEvent.click(await findByTestId('deleted'));
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/agents/my/42'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/agents/my/00000042-0000-4000-8001-000000000000'));
   });
 
   /** An ORDINARY version switch must still be guarded — the user really would lose unsaved work. */
@@ -230,6 +230,6 @@ describe('useEditApplicationVersionControls', () => {
     await userEvent.click(await findByTestId('select'));
 
     await waitFor(() => expect(getByTestId('nav-blocker-dialog')).toBeInTheDocument());
-    expect(router.state.location.pathname).toBe('/agents/my/42');
+    expect(router.state.location.pathname).toBe('/agents/my/00000042-0000-4000-8001-000000000000');
   });
 });

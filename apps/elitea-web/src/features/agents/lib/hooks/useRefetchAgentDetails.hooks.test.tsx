@@ -35,7 +35,7 @@ describe('useSetRefetchDetails', () => {
 describe('useRefetchAgentDetails', () => {
   it('splices values into the getApplication cache on unmount when a refetch was requested', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const queryKey = getGetApplicationQueryKey('proj-1', 42);
+    const queryKey = getGetApplicationQueryKey('proj-1', '00000042-0000-4000-8001-000000000000');
     queryClient.setQueryData(queryKey, { data: { id: '42', name: 'Old Name' } as ApplicationDetail, status: 200 });
     useApplicationsStore.setState({ shouldRefetchDetails: true });
 
@@ -43,7 +43,7 @@ describe('useRefetchAgentDetails', () => {
       () =>
         useRefetchAgentDetails({
           projectId: 'proj-1',
-          applicationId: 42,
+          applicationId: '00000042-0000-4000-8001-000000000000',
           values: { name: 'New Name' },
         }),
       { wrapper: createWrapper(queryClient) },
@@ -62,11 +62,11 @@ describe('useRefetchAgentDetails', () => {
 
   it('does nothing on unmount when no refetch was requested', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const queryKey = getGetApplicationQueryKey('proj-1', 42);
+    const queryKey = getGetApplicationQueryKey('proj-1', '00000042-0000-4000-8001-000000000000');
     queryClient.setQueryData(queryKey, { data: { id: '42', name: 'Old Name' } as ApplicationDetail, status: 200 });
 
     const { unmount } = renderHook(
-      () => useRefetchAgentDetails({ projectId: 'proj-1', applicationId: 42, values: { name: 'Ignored' } }),
+      () => useRefetchAgentDetails({ projectId: 'proj-1', applicationId: '00000042-0000-4000-8001-000000000000', values: { name: 'Ignored' } }),
       { wrapper: createWrapper(queryClient) },
     );
     unmount();
@@ -76,11 +76,11 @@ describe('useRefetchAgentDetails', () => {
 
   it('leaves a non-existent cache entry untouched (no stale write) but still clears the flag, matching the baseline\'s unconditional RTK Query updateQueryData no-op-on-missing-entry behaviour', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const queryKey = getGetApplicationQueryKey('proj-1', 99);
+    const queryKey = getGetApplicationQueryKey('proj-1', '00000099-0000-4000-8001-000000000000');
     useApplicationsStore.setState({ shouldRefetchDetails: true });
 
     const { unmount } = renderHook(
-      () => useRefetchAgentDetails({ projectId: 'proj-1', applicationId: 99, values: { name: 'X' } }),
+      () => useRefetchAgentDetails({ projectId: 'proj-1', applicationId: '00000099-0000-4000-8001-000000000000', values: { name: 'X' } }),
       { wrapper: createWrapper(queryClient) },
     );
     unmount();

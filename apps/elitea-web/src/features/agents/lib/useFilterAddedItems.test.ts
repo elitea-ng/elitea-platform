@@ -29,7 +29,7 @@ describe('addedToolkitIds (pure)', () => {
 
   // #3776: the attachment row's own `id` is not the toolkit's id.
   it('uses the toolkit instance id (tool_id) over the attachment row id', () => {
-    expect(addedToolkitIds([{ id: 103, tool_id: 3, type: 'github' }, { id: 105, tool_id: 101, type: 'github' }])).toEqual(new Set(['3', '101']));
+    expect(addedToolkitIds([{ id: 103, tool_id: '00000003-0000-4000-8001-000000000000', type: 'github' }, { id: 105, tool_id: '00000101-0000-4000-8001-000000000000', type: 'github' }])).toEqual(new Set(['00000003-0000-4000-8001-000000000000', '00000101-0000-4000-8001-000000000000']));
   });
 
   it('returns an empty set for an empty tools array', () => {

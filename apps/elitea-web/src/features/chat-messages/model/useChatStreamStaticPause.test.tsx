@@ -22,7 +22,7 @@ import type { ChatMessage } from "../lib/convertMessagesToChatHistory.types";
 const BASE = "/api/v2",
   response = "30e0913e-10d4-43db-b8d0-c7b79480935a",
   generation = "ee92ccbd-3312-4c72-b20b-fddf224e7c0e";
-const EVENTS = "/api/v2/executions/7/static-execution/events";
+const EVENTS = "/api/v2/executions/00000007-0000-4000-8001-000000000000/static-execution/events";
 const proof = {
   revision: 1,
   pause_id: "pipeline-static:sha256:" + "a".repeat(64),
@@ -77,12 +77,12 @@ function useHarness() {
   return { transport, history };
 }
 const request = () => ({
-  projectId: 7,
+  projectId: '00000007-0000-4000-8001-000000000000',
   conversationUuid: generation,
   contract: "agent.continue.static.v1",
   body: staticContinuationBody(
     initial.staticPause!,
-    7,
+    '00000007-0000-4000-8001-000000000000',
     generation,
     "Continue",
     [],
@@ -94,7 +94,7 @@ describe("static durable transport", () => {
     const bodies: unknown[] = [];
     server.use(
       http.post(
-        `${BASE}/elitea_core/continue_predict/prompt_lib/7/${generation}`,
+        `${BASE}/elitea_core/continue_predict/prompt_lib/00000007-0000-4000-8001-000000000000/${generation}`,
         async ({ request }) => {
           expect(
             new URL(request.url).searchParams.get("execution_contract"),
@@ -166,7 +166,7 @@ describe("static durable transport", () => {
     let calls = 0;
     server.use(
       http.post(
-        `${BASE}/elitea_core/continue_predict/prompt_lib/7/${generation}`,
+        `${BASE}/elitea_core/continue_predict/prompt_lib/00000007-0000-4000-8001-000000000000/${generation}`,
         () => {
           calls++;
           return HttpResponse.json({
@@ -193,7 +193,7 @@ describe("static durable transport", () => {
     let calls = 0;
     server.use(
       http.post(
-        `${BASE}/elitea_core/continue_predict/prompt_lib/7/${generation}`,
+        `${BASE}/elitea_core/continue_predict/prompt_lib/00000007-0000-4000-8001-000000000000/${generation}`,
         () => {
           calls++;
           return HttpResponse.json({});
@@ -218,7 +218,7 @@ describe("static durable transport", () => {
       let calls = 0;
       server.use(
         http.post(
-          `${BASE}/elitea_core/continue_predict/prompt_lib/7/${generation}`,
+          `${BASE}/elitea_core/continue_predict/prompt_lib/00000007-0000-4000-8001-000000000000/${generation}`,
           () => {
             calls++;
             return HttpResponse.json(

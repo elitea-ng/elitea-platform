@@ -326,7 +326,7 @@ describe('AdminMicrosoftAppsEditor', { timeout: testTimeout(20_000) }, () => {
     await user.type(screen.getByTestId('microsoft-app-project-ids'), '3, abc');
     await user.click(screen.getByTestId('microsoft-app-save'));
 
-    expect(await screen.findByText('Enter numeric project IDs separated by commas.')).toBeVisible();
+    expect(await screen.findByText('Enter project IDs separated by commas.')).toBeVisible();
     expect(recorded).toHaveLength(0);
   });
 

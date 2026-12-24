@@ -103,9 +103,9 @@ describe('SkillForm', () => {
     const user = userEvent.setup();
     configureGeneratedClient({ baseUrl: '/api/v2' });
     server.use(
-      http.get('/api/v2/elitea_core/default_icons/prompt_lib/7', () => HttpResponse.json([])),
-      http.get('/api/v2/elitea_core/upload_skill_icon/prompt_lib/7', () =>
-        HttpResponse.json({ rows: [{ name: 'skill_a.png', url: '/icons/7/skill_a.png' }], total: 1 }),
+      http.get('/api/v2/elitea_core/default_icons/prompt_lib/00000007-0000-4000-8001-000000000000', () => HttpResponse.json([])),
+      http.get('/api/v2/elitea_core/upload_skill_icon/prompt_lib/00000007-0000-4000-8001-000000000000', () =>
+        HttpResponse.json({ rows: [{ name: 'skill_a.png', url: '/icons/00000007-0000-4000-8001-000000000000/skill_a.png' }], total: 1 }),
       ),
     );
     const onIconChange = vi.fn();
@@ -113,7 +113,7 @@ describe('SkillForm', () => {
       <SkillForm
         value={value}
         onChange={vi.fn()}
-        icon={{ projectId: '7', versionId: '42', iconMeta: null, onIconChange }}
+        icon={{ projectId: '00000007-0000-4000-8001-000000000000', versionId: '00000042-0000-4000-8001-000000000000', iconMeta: null, onIconChange }}
       />,
     );
 
@@ -126,7 +126,7 @@ describe('SkillForm', () => {
     // the network tab and nothing in the console.
     const tile = await screen.findByAltText('skill_a.png');
     await user.click(tile);
-    expect(onIconChange).toHaveBeenCalledWith({ name: 'skill_a.png', url: '/icons/7/skill_a.png' });
+    expect(onIconChange).toHaveBeenCalledWith({ name: 'skill_a.png', url: '/icons/00000007-0000-4000-8001-000000000000/skill_a.png' });
   });
 
   it('offers AI generation only when the caller supplies it', async () => {

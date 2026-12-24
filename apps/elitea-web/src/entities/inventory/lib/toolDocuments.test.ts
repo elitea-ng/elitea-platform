@@ -318,7 +318,7 @@ describe('readSourceStatuses', () => {
             updated_at: 'yesterday',
             error: 'branch not found',
           },
-          { toolkit_id: '9010', status: 'pending' },
+          { toolkit_id: '00009010-0000-4000-8001-000000000000', status: 'pending' },
         ],
       }),
     ).toEqual([
@@ -331,7 +331,7 @@ describe('readSourceStatuses', () => {
         errorMessage: 'branch not found',
       },
       {
-        source: '9010',
+        source: '00009010-0000-4000-8001-000000000000',
         status: 'pending',
         entityCount: null,
         relationCount: null,
@@ -388,7 +388,7 @@ describe('readIngestionStatus', () => {
       readIngestionStatus({
         has_active_ingestion: true,
         current_ingestion: {
-          toolkit_id: '9010',
+          toolkit_id: '00009010-0000-4000-8001-000000000000',
           toolkit_name: 'checkout-repo',
           progress_message: 'Extracting entities: 12/40 files',
           invocation_id: 'inv-1',
@@ -410,7 +410,7 @@ describe('readIngestionStatus', () => {
     ).toMatchObject({
       running: true,
       source: 'checkout-repo',
-      sourceId: '9010',
+      sourceId: '00009010-0000-4000-8001-000000000000',
       message: 'Extracting entities: 12/40 files',
       invocationId: 'inv-1',
       stopRequested: true,

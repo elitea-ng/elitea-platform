@@ -262,7 +262,7 @@ describe('PipelineEditor', () => {
 
     renderWithRouterAndProject(
       <PipelineEditor
-        pipeline={{ id: 42, entity_meta: { id: 42 }, entity_settings: { version_id: 7 } }}
+        pipeline={{ id: '00000042-0000-4000-8001-000000000000', entity_meta: { id: '00000042-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000007-0000-4000-8001-000000000000' } }}
         isVisible
         isCreateMode={false}
         deps={deps}
@@ -278,7 +278,7 @@ describe('PipelineEditor', () => {
       http.get('*/elitea_core/version/prompt_lib/:projectId/:applicationId/:versionId', () =>
         HttpResponse.json({
           id: '7',
-          application_id: '42',
+          application_id: '00000042-0000-4000-8001-000000000000',
           name: 'v1',
           status: 'draft',
           tools: [{ id: 1, type: 'toolkit', name: 'search' }],
@@ -291,7 +291,7 @@ describe('PipelineEditor', () => {
 
     const { findByTestId } = renderWithRouterAndProject(
       <PipelineEditor
-        pipeline={{ id: 42, entity_meta: { id: 42 }, entity_settings: { version_id: 7 } }}
+        pipeline={{ id: '00000042-0000-4000-8001-000000000000', entity_meta: { id: '00000042-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000007-0000-4000-8001-000000000000' } }}
         isVisible
         isCreateMode={false}
         deps={deps}

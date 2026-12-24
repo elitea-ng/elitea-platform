@@ -27,7 +27,7 @@ const RULES = [
 
 function policy(overrides: Partial<AgentWorkforcePolicy> = {}): AgentWorkforcePolicy {
   return {
-    project_id: 7,
+    project_id: '00000007-0000-4000-8001-000000000000',
     saved: false,
     auto_hire_enabled: false,
     min_successful_runs: 3,
@@ -52,8 +52,8 @@ function policy(overrides: Partial<AgentWorkforcePolicy> = {}): AgentWorkforcePo
 function action(overrides: Partial<AgentAutomaticAction> = {}): AgentAutomaticAction {
   return {
     id: 12,
-    project_id: 7,
-    application_id: 41,
+    project_id: '00000007-0000-4000-8001-000000000000',
+    application_id: '00000041-0000-4000-8001-000000000000',
     application_name: 'Triage',
     kind: 'auto_hire',
     rule: 'auto_hire',
@@ -101,7 +101,7 @@ afterEach(() => resetGeneratedClient());
 describe('WorkforcePolicyPanel', () => {
   it('shows both policies off by default and saves what the manager turned on', async () => {
     const record = mock(policy());
-    renderWithQueryAndTheme(<WorkforcePolicyPanel projectId="7" />);
+    renderWithQueryAndTheme(<WorkforcePolicyPanel projectId={'00000007-0000-4000-8001-000000000000'} />);
     const autoHire = await screen.findByTestId('agent-workforce-policy-auto-hire');
     const hireInput = autoHire.querySelector('input') as HTMLInputElement;
     expect(hireInput.checked).toBe(false);
@@ -130,7 +130,7 @@ describe('WorkforcePolicyPanel', () => {
 
   it('sends the whole policy with auto_feedback and the listing numbers (M6)', async () => {
     const record = mock(policy());
-    renderWithQueryAndTheme(<WorkforcePolicyPanel projectId="7" />);
+    renderWithQueryAndTheme(<WorkforcePolicyPanel projectId={'00000007-0000-4000-8001-000000000000'} />);
     const feedback = await screen.findByTestId('agent-workforce-policy-auto-feedback');
     expect((feedback.querySelector('input') as HTMLInputElement).checked).toBe(false);
     await userEvent.click(feedback.querySelector('input') as HTMLInputElement);
@@ -154,7 +154,7 @@ describe('WorkforcePolicyPanel', () => {
 
   it('does not save a cleared threshold as 0', async () => {
     const record = mock(policy());
-    renderWithQueryAndTheme(<WorkforcePolicyPanel projectId="7" />);
+    renderWithQueryAndTheme(<WorkforcePolicyPanel projectId={'00000007-0000-4000-8001-000000000000'} />);
     const unused = await screen.findByTestId('agent-workforce-rule-unused-0');
     await userEvent.clear(unused);
     expect((unused as HTMLInputElement).value).toBe('');
@@ -168,7 +168,7 @@ describe('WorkforcePolicyPanel', () => {
   it('keeps unsaved edits when the policy refetches', async () => {
     mock(policy());
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-    renderWithQueryAndTheme(<WorkforcePolicyPanel projectId="7" />, queryClient);
+    renderWithQueryAndTheme(<WorkforcePolicyPanel projectId={'00000007-0000-4000-8001-000000000000'} />, queryClient);
     const grace = await screen.findByTestId('agent-workforce-policy-grace');
     await userEvent.clear(grace);
     await userEvent.type(grace, '21');
@@ -179,7 +179,7 @@ describe('WorkforcePolicyPanel', () => {
 
   it('still offers Keep, but not Undo, once the undo window closed', async () => {
     const record = mock(policy(), [action({ can_undo: false })]);
-    renderWithQueryAndTheme(<WorkforcePolicyPanel projectId="7" />);
+    renderWithQueryAndTheme(<WorkforcePolicyPanel projectId={'00000007-0000-4000-8001-000000000000'} />);
     await userEvent.click(await screen.findByTestId('agent-workforce-action-keep-12'));
     await waitFor(() => expect(record.decided).toContain('12:keep'));
     expect(screen.queryByTestId('agent-workforce-action-undo-12')).not.toBeInTheDocument();
@@ -187,7 +187,7 @@ describe('WorkforcePolicyPanel', () => {
 
   it('is read-only for a caller who is not an agent manager', async () => {
     mock(policy({ can_manage: false }), [action()]);
-    renderWithQueryAndTheme(<WorkforcePolicyPanel projectId="7" />);
+    renderWithQueryAndTheme(<WorkforcePolicyPanel projectId={'00000007-0000-4000-8001-000000000000'} />);
     const hire = await screen.findByTestId('agent-workforce-policy-auto-hire');
     expect((hire.querySelector('input') as HTMLInputElement).disabled).toBe(true);
     expect(screen.queryByTestId('agent-workforce-policy-save')).not.toBeInTheDocument();
@@ -197,7 +197,7 @@ describe('WorkforcePolicyPanel', () => {
 
   it('undoes an automatic hire and shows the server refusal of an objection', async () => {
     const record = mock(policy(), [action(), action({ id: 13, kind: 'auto_dismiss', rule: 'unused', stage: 'retire', status: 'pending', can_undo: false, can_object: true })]);
-    renderWithQueryAndTheme(<WorkforcePolicyPanel projectId="7" />);
+    renderWithQueryAndTheme(<WorkforcePolicyPanel projectId={'00000007-0000-4000-8001-000000000000'} />);
     await userEvent.click(await screen.findByTestId('agent-workforce-action-undo-12'));
     await waitFor(() => expect(record.decided).toContain('12:undo'));
     expect(screen.queryByTestId('agent-workforce-action-object-12')).not.toBeInTheDocument();

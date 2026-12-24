@@ -119,10 +119,10 @@ describe('toDisplayVersions order (issues 1990 and 1991)', () => {
   });
 
   it('puts the pinned default at the top', () => {
-    expect(toDisplayVersions(opts, 2).map((v) => v.name)).toEqual(['v1', 'v3', 'v2', 'base']);
+    expect(toDisplayVersions(opts, '00000002-0000-4000-8001-000000000000').map((v) => v.name)).toEqual(['v1', 'v3', 'v2', 'base']);
   });
 
   it('puts a pinned base at the top too', () => {
-    expect(toDisplayVersions(opts, 1).map((v) => v.name)).toEqual(['base', 'v3', 'v2', 'v1']);
+    expect(toDisplayVersions(opts, '00000001-0000-4000-8001-000000000000').map((v) => v.name)).toEqual(['base', 'v3', 'v2', 'v1']);
   });
 });

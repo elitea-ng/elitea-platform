@@ -67,7 +67,7 @@ beforeEach(() => {
 describe('BudgetWarningBanner', () => {
   it('warns when the server reports the threshold crossed, naming the project and the percentage', async () => {
     serveBudget();
-    await renderWithNavigation(<BudgetWarningBanner projectId="7" projectName="alpha-team" />);
+    await renderWithNavigation(<BudgetWarningBanner projectId={'00000007-0000-4000-8001-000000000000'} projectName="alpha-team" />);
 
     const banner = await screen.findByTestId('budget-warning-banner');
     // The reference's own copy: "Budget warning: Acme has reached 80% of its
@@ -78,7 +78,7 @@ describe('BudgetWarningBanner', () => {
 
   it('stays away when the server says the threshold is not crossed', async () => {
     serveBudget({ warning_active: false, percent_used: 40, spend: 40, remaining: 60 });
-    await renderWithNavigation(<BudgetWarningBanner projectId="7" projectName="alpha-team" />);
+    await renderWithNavigation(<BudgetWarningBanner projectId={'00000007-0000-4000-8001-000000000000'} projectName="alpha-team" />);
 
     // Wait for the read to settle, so this is "the answer was no" rather than
     // "the request had not finished yet".
@@ -96,7 +96,7 @@ describe('BudgetWarningBanner', () => {
       percent_used: null,
       remaining: null,
     });
-    await renderWithNavigation(<BudgetWarningBanner projectId="7" projectName="alpha-team" />);
+    await renderWithNavigation(<BudgetWarningBanner projectId={'00000007-0000-4000-8001-000000000000'} projectName="alpha-team" />);
 
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(screen.queryByTestId('budget-warning-banner')).not.toBeInTheDocument();
@@ -120,7 +120,7 @@ describe('BudgetWarningBanner', () => {
   it('dismissal persists for the session, keyed on the project and the period', async () => {
     serveBudget();
     const user = userEvent.setup();
-    await renderWithNavigation(<BudgetWarningBanner projectId="7" projectName="alpha-team" />);
+    await renderWithNavigation(<BudgetWarningBanner projectId={'00000007-0000-4000-8001-000000000000'} projectName="alpha-team" />);
 
     await screen.findByTestId('budget-warning-banner');
     await user.click(screen.getByRole('button', { name: 'Dismiss' }));
@@ -137,7 +137,7 @@ describe('BudgetWarningBanner', () => {
   it('a dismissal already stored for this project and period suppresses the banner on mount', async () => {
     window.sessionStorage.setItem('el.budgetWarning.dismissed.7.2026-08-31', '1');
     serveBudget();
-    await renderWithNavigation(<BudgetWarningBanner projectId="7" projectName="alpha-team" />);
+    await renderWithNavigation(<BudgetWarningBanner projectId={'00000007-0000-4000-8001-000000000000'} projectName="alpha-team" />);
 
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(screen.queryByTestId('budget-warning-banner')).not.toBeInTheDocument();
@@ -146,14 +146,14 @@ describe('BudgetWarningBanner', () => {
   it('a dismissal stored for ANOTHER period does not silence the new one', async () => {
     window.sessionStorage.setItem('el.budgetWarning.dismissed.7.2026-07-31', '1');
     serveBudget();
-    await renderWithNavigation(<BudgetWarningBanner projectId="7" projectName="alpha-team" />);
+    await renderWithNavigation(<BudgetWarningBanner projectId={'00000007-0000-4000-8001-000000000000'} projectName="alpha-team" />);
 
     expect(await screen.findByTestId('budget-warning-banner')).toBeInTheDocument();
   });
 
   it('falls back to a neutral subject when the project has no name yet', async () => {
     serveBudget();
-    await renderWithNavigation(<BudgetWarningBanner projectId="7" />);
+    await renderWithNavigation(<BudgetWarningBanner projectId={'00000007-0000-4000-8001-000000000000'} />);
 
     expect(await screen.findByTestId('budget-warning-banner')).toHaveTextContent(
       'Budget warning: this project has reached 93% of its monthly budget.',

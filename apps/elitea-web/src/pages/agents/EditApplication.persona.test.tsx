@@ -25,7 +25,7 @@ const STORED_SOUL: AgentSoulV1 = { schema: 'elitea.soul/v1', display_name: 'Ada'
 
 function detail(soul: AgentSoulV1 | null) {
   return {
-    id: '42',
+    id: '00000042-0000-4000-8001-000000000000',
     name: 'My Agent',
     description: 'A helpful agent',
     icon: '',
@@ -34,7 +34,7 @@ function detail(soul: AgentSoulV1 | null) {
     versions: [{ id: '1', name: 'base', status: 'draft', agent_type: 'classic', created_at: '2026-01-01T00:00:00Z' }],
     version_details: {
       id: '1',
-      application_id: '42',
+      application_id: '00000042-0000-4000-8001-000000000000',
       name: 'base',
       status: 'draft',
       instructions: 'Be helpful.',
@@ -48,9 +48,9 @@ function captureVersionSave(sink: Record<string, unknown>[]): void {
   server.use(
     http.put('*/elitea_core/version/prompt_lib/:projectId/:applicationId/:versionId', async ({ request }) => {
       sink.push((await request.json()) as Record<string, unknown>);
-      return HttpResponse.json({ id: '1', application_id: '42', name: 'base', status: 'draft' }, { status: 201 });
+      return HttpResponse.json({ id: '1', application_id: '00000042-0000-4000-8001-000000000000', name: 'base', status: 'draft' }, { status: 201 });
     }),
-    http.put('*/elitea_core/application/prompt_lib/:projectId/:id', () => HttpResponse.json({ id: '42' }, { status: 201 })),
+    http.put('*/elitea_core/application/prompt_lib/:projectId/:id', () => HttpResponse.json({ id: '00000042-0000-4000-8001-000000000000' }, { status: 201 })),
   );
 }
 
@@ -61,7 +61,7 @@ beforeEach(() => {
     editorGrants(),
     http.get('*/configurations/models/:projectId', () =>
       HttpResponse.json({
-        items: [{ name: 'gpt-4o', display_name: 'GPT-4o', project_id: '9', default: true }],
+        items: [{ name: 'gpt-4o', display_name: 'GPT-4o', project_id: '00000009-0000-4000-8001-000000000000', default: true }],
         default_model_name: 'gpt-4o',
       }),
     ),
@@ -76,7 +76,7 @@ describe('EditApplication — the Persona tab', () => {
     server.use(getGetApplicationMockHandler(detail(STORED_SOUL)));
     const bodies: Record<string, unknown>[] = [];
     captureVersionSave(bodies);
-    renderAgentsRoute(<EditApplication />, '/agents/all/42', { projectId: '9' });
+    renderAgentsRoute(<EditApplication />, '/agents/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
     const user = userEvent.setup({ delay: null });
 
     await user.click(await screen.findByTestId('edit-application-tab-persona', {}, { timeout: testTimeout(5_000) }));
@@ -98,7 +98,7 @@ describe('EditApplication — the Persona tab', () => {
     server.use(getGetApplicationMockHandler(detail({ ...STORED_SOUL, body: '  keep my spacing  ' })));
     const bodies: Record<string, unknown>[] = [];
     captureVersionSave(bodies);
-    renderAgentsRoute(<EditApplication />, '/agents/all/42', { projectId: '9' });
+    renderAgentsRoute(<EditApplication />, '/agents/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
     const user = userEvent.setup({ delay: null });
 
     await waitFor(() => expect(screen.getByTestId('agent-name-input')).toHaveValue('My Agent'), { timeout: testTimeout(5_000) });
@@ -113,7 +113,7 @@ describe('EditApplication — the Persona tab', () => {
 
   it('holds Save back while a Persona field holds what Main would refuse', async () => {
     server.use(getGetApplicationMockHandler(detail(null)));
-    renderAgentsRoute(<EditApplication />, '/agents/all/42', { projectId: '9' });
+    renderAgentsRoute(<EditApplication />, '/agents/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
     const user = userEvent.setup({ delay: null });
 
     await user.click(await screen.findByTestId('edit-application-tab-persona', {}, { timeout: testTimeout(5_000) }));

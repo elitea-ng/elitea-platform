@@ -7,13 +7,13 @@ describe('desktopRuntimeConfig', () => {
     expect(desktopRuntimeConfig('https://elitea.example.com/', '1')).toEqual({
       vite_server_url: 'https://elitea.example.com/api/v2',
       vite_base_uri: '/',
-      vite_public_project_id: '1',
+      vite_public_project_id: '00000001-0000-4000-8001-000000000000',
     });
   });
 });
 
 describe('readPublicProjectId', () => {
-  const configJs = `window.elitea_ui_config = {\n  vite_server_url: "/api/v2",\n  vite_public_project_id: "42"\n};`;
+  const configJs = `window.elitea_ui_config = {\n  vite_server_url: "/api/v2",\n  vite_public_project_id: '00000042-0000-4000-8001-000000000000'\n};`;
 
   it('reads the id out of the deployment config.js without evaluating it', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response(configJs));

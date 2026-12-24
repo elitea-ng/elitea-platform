@@ -40,7 +40,7 @@ describe('the answer participant', () => {
     expect(early[0]?.authorApplicationId).toBeUndefined();
     const participants = [{ id: 4, entity_name: 'application', entity_meta: { id: 41 } }] as unknown as ChatStreamContext['participants'];
     const late = applyChatStreamFrame(early, frame, { ...CONTEXT, participants });
-    expect(late[0]).toEqual({ ...pending, authorParticipantId: 4, authorApplicationId: 41 });
+    expect(late[0]).toEqual({ ...pending, authorParticipantId: 4, authorApplicationId: '00000041-0000-4000-8001-000000000000' });
     expect(applyChatStreamFrame(late, frame, { ...CONTEXT, participants })).toBe(late);
   });
 
@@ -52,7 +52,7 @@ describe('the answer participant', () => {
 
   it('names the agent that answers, not the one the composer has selected (issue 3931)', () => {
     const next = applyChatStreamFrame([pending], { type: 'agent_llm_chunk', message_id: MESSAGE_ID, content: 'Hi', participant_id: 5 }, { ...CONTEXT, participantId: '4', participants: TEAM });
-    expect(next[0]).toMatchObject({ authorParticipantId: 5, authorName: 'The Scribe', authorRole: 'Writer', authorApplicationId: 42 });
+    expect(next[0]).toMatchObject({ authorParticipantId: 5, authorName: 'The Scribe', authorRole: 'Writer', authorApplicationId: '00000042-0000-4000-8001-000000000000' });
   });
 
   it('adds the role when it reaches the participants after the first frame', () => {
@@ -72,7 +72,7 @@ describe('the answer participant', () => {
     // The memory key of an agent comes only from the participant that the stream names.
     expect(created[0]).not.toHaveProperty('authorApplicationId');
     const corrected = applyChatStreamFrame(created, { type: 'agent_llm_chunk', message_id: MESSAGE_ID, content: 'Hi', participant_id: 4 }, context);
-    expect(corrected[0]).toMatchObject({ authorParticipantId: 4, authorName: 'Scout', authorApplicationId: 41 });
+    expect(corrected[0]).toMatchObject({ authorParticipantId: 4, authorName: 'Scout', authorApplicationId: '00000041-0000-4000-8001-000000000000' });
     expect(corrected[0]).not.toHaveProperty('authorRole');
   });
 

@@ -316,12 +316,12 @@ describe('ToolModal clickable artifact chips', () => {
     (globalThis as Record<string, unknown>)['elitea_ui_config'] = {
       vite_server_url: '/api/v2',
       vite_base_uri: '/',
-      vite_public_project_id: '42',
+      vite_public_project_id: '00000042-0000-4000-8001-000000000000',
     };
     resetConfigForTests();
     configureGeneratedClient({ baseUrl: '/api/v2' });
     server.use(
-      http.get('/api/v2/artifacts/objects/42/ui-mocks/mockup.html', () =>
+      http.get('/api/v2/artifacts/objects/00000042-0000-4000-8001-000000000000/ui-mocks/mockup.html', () =>
         new HttpResponse('<!doctype html><html><head></head><body><div>Preview Body</div></body></html>', {
           status: 200,
           headers: { 'Content-Type': 'text/html' },
@@ -331,7 +331,7 @@ describe('ToolModal clickable artifact chips', () => {
 
     const user = userEvent.setup();
     renderWithTheme(
-      <CodeDebugProjectContext value="42">
+      <CodeDebugProjectContext value="00000042-0000-4000-8001-000000000000">
         <ToolModal
           open
           onClose={vi.fn()}

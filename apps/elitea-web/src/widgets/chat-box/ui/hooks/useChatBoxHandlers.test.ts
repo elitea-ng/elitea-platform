@@ -58,7 +58,7 @@ function makeDeps(
     emitSocket: () => true,
     chatHistory: [],
     setStreamingInfo: () => undefined,
-    projectId: 1,
+    projectId: '00000001-0000-4000-8001-000000000000',
     conversationUuid: "conv-uuid-1",
     ...overrides,
   };
@@ -286,7 +286,7 @@ describe("sendQuestion — a turn no transport accepted", () => {
 
   it("shows a new chat's question before its conversation is created, once (#3127)", async () => {
     const history = makeHistory([]);
-    let answer: (created: { id: number; uuid: string }) => void = () => undefined;
+    let answer: (created: { id: string; uuid: string }) => void = () => undefined;
     const handlers = useChatBoxHandlers(
       makeDeps({
         setChatHistory: history.setChatHistory,
@@ -301,7 +301,7 @@ describe("sendQuestion — a turn no transport accepted", () => {
     const users = () => history.read().filter((message) => message.role === ROLES.User);
     expect(users().map((message) => message.content)).toEqual(["fix the build"]);
 
-    answer({ id: 501, uuid: "created-uuid" });
+    answer({ id: '00000501-0000-4000-8001-000000000000', uuid: "created-uuid" });
     expect((await sending).success).toBe(true);
     expect(users()).toHaveLength(1);
     expect(users()[0]?.content).toBe("fix the build");
@@ -313,7 +313,7 @@ describe("sendQuestion — a turn no transport accepted", () => {
       makeDeps({
         setChatHistory: history.setChatHistory,
         conversationUuid: undefined,
-        createConversation: () => Promise.resolve({ id: 501, uuid: "created-uuid" }),
+        createConversation: () => Promise.resolve({ id: '00000501-0000-4000-8001-000000000000', uuid: "created-uuid" }),
         uploadAttachments: () => Promise.resolve({ success: false, uploaded: [] }),
         startStreamedExecution: () => Promise.resolve({ started: true } as StreamStartOutcome),
       }),
@@ -577,7 +577,7 @@ describe("regenerateAnswer — the streamed 409 is retried, not swallowed", () =
     const refused = new EliteaApiError({
       kind: "http",
       status: 400,
-      url: "/elitea_core/regenerate/prompt_lib/1/x",
+      url: "/elitea_core/regenerate/prompt_lib/00000001-0000-4000-8001-000000000000/x",
       body: { error: "api.invalid_request", message: "The request is not valid." },
     });
     const attempt = vi
@@ -632,7 +632,7 @@ describe("regenerateAnswer — the still-finalizing 409 retries", () => {
     new EliteaApiError({
       kind: "http",
       status: 409,
-      url: "/elitea_core/regenerate/prompt_lib/1/x",
+      url: "/elitea_core/regenerate/prompt_lib/00000001-0000-4000-8001-000000000000/x",
       body: { error: "agent_regeneration_pending", retryable: true },
     });
 
@@ -701,7 +701,7 @@ describe("regenerateAnswer — the still-finalizing 409 retries", () => {
       new EliteaApiError({
         kind: "http",
         status: 500,
-        url: "/elitea_core/regenerate/prompt_lib/1/x",
+        url: "/elitea_core/regenerate/prompt_lib/00000001-0000-4000-8001-000000000000/x",
         body: { error: "boom" },
       }),
     );
@@ -1114,7 +1114,7 @@ describe("continueTokenLimit / resumeMcpFlow transport", () => {
         conversationUuid: "conv-uuid-1",
         contract: "agent.continue.output-limit.v1",
         body: {
-          project_id: 1,
+          project_id: '00000001-0000-4000-8001-000000000000',
           conversation_uuid: "conv-uuid-1",
           message_id: "answer-1",
         },
@@ -1181,7 +1181,7 @@ describe("continueTokenLimit / resumeMcpFlow transport", () => {
       conversationUuid: "conv-uuid-1",
       contract: "agent.continue.authorization.v1",
       body: {
-        project_id: 1,
+        project_id: '00000001-0000-4000-8001-000000000000',
         authorization_request_id: "auth-1",
         authorization_action: "authorize",
         hitl_resume: false,
@@ -1314,7 +1314,7 @@ describe("resumeMcpFlow — the REST authorization continuation", () => {
         conversationUuid: "conv-uuid-1",
         contract: "agent.continue.authorization.v1",
         body: {
-          project_id: 1,
+          project_id: '00000001-0000-4000-8001-000000000000',
           conversation_uuid: "conv-uuid-1",
           message_id: "answer-1",
           authorization_request_id: "mcp_auth_sharepoint-1",
@@ -1557,7 +1557,7 @@ describe("sendQuestion — attachments are uploaded under the conversation UUID"
       makeDeps({
         setChatHistory: history.setChatHistory,
         conversationUuid: "conv-uuid-1",
-        conversationId: 77,
+        conversationId: '00000077-0000-4000-8001-000000000000',
         uploadAttachments,
         startStreamedExecution: () => Promise.resolve(started),
       }),
@@ -1584,7 +1584,7 @@ describe("sendQuestion — attachments are uploaded under the conversation UUID"
         // takes, and the one the old resolver keyed by `id`.
         conversationUuid: undefined,
         conversationId: undefined,
-        createConversation: () => Promise.resolve({ id: 501, uuid: "created-uuid" }),
+        createConversation: () => Promise.resolve({ id: '00000501-0000-4000-8001-000000000000', uuid: "created-uuid" }),
         uploadAttachments,
         startStreamedExecution: () => Promise.resolve(started),
       }),

@@ -49,11 +49,11 @@ describe('the project instructions of a Local work thread (issue 3130)', () => {
     mount(ipc);
     const user = userEvent.setup();
     await user.click(await respectSwitch());
-    await waitFor(() => expect(ipc.calls.respects).toEqual([{ workspaceId: 'ws-1', conversationId: '77', respect: false }]));
+    await waitFor(() => expect(ipc.calls.respects).toEqual([{ workspaceId: 'ws-1', conversationId: '00000077-0000-4000-8001-000000000000', respect: false }]));
     expect(await screen.findByTestId('agents-md-ignored')).toHaveTextContent('Project instructions ignored in this thread');
     await waitFor(async () => expect(await respectSwitch()).not.toBeChecked());
     await user.click(await respectSwitch());
-    await waitFor(() => expect(ipc.calls.respects.at(-1)).toEqual({ workspaceId: 'ws-1', conversationId: '77', respect: true }));
+    await waitFor(() => expect(ipc.calls.respects.at(-1)).toEqual({ workspaceId: 'ws-1', conversationId: '00000077-0000-4000-8001-000000000000', respect: true }));
     await waitFor(() => expect(screen.queryByTestId('agents-md-ignored')).toBeNull());
   });
 
@@ -98,7 +98,7 @@ describe('the project instructions of a Local work thread (issue 3130)', () => {
     await applyPendingRespect(ipc, 'ws-1', '90', false);
     expect(ipc.calls.respects).toEqual([]);
     await applyPendingRespect(ipc, 'ws-1', '90', true);
-    expect(ipc.calls.respects).toEqual([{ workspaceId: 'ws-1', conversationId: '90', respect: false }]);
+    expect(ipc.calls.respects).toEqual([{ workspaceId: 'ws-1', conversationId: '00000090-0000-4000-8001-000000000000', respect: false }]);
     // Handed over once: the folder's next new thread is on again.
     await waitFor(async () => expect(await respectSwitch()).toBeChecked());
     await applyPendingRespect(ipc, 'ws-1', '91', true);
@@ -119,6 +119,6 @@ describe('the project instructions of a Local work thread (issue 3130)', () => {
     await expect(applyPendingRespect(ipc, 'ws-2', '92', true)).rejects.toBeDefined();
     expect(await respectSwitch()).not.toBeChecked();
     await applyPendingRespect(ipc, 'ws-2', '92', true);
-    expect(ipc.calls.respects.at(-1)).toEqual({ workspaceId: 'ws-2', conversationId: '92', respect: false });
+    expect(ipc.calls.respects.at(-1)).toEqual({ workspaceId: 'ws-2', conversationId: '00000092-0000-4000-8001-000000000000', respect: false });
   });
 });

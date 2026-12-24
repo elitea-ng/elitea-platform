@@ -21,11 +21,11 @@ describe('convertSocketContent', () => {
 
 describe('readGenerationBlocker', () => {
   it('blocks when there is no socket id', () => {
-    expect(readGenerationBlocker(undefined, 'gpt-4', 7)).toBe('Socket connection not available');
+    expect(readGenerationBlocker(undefined, 'gpt-4', '00000007-0000-4000-8001-000000000000')).toBe('Socket connection not available');
   });
 
   it('blocks when there is no model name', () => {
-    expect(readGenerationBlocker('sid', undefined, 7)).toBe('No LLM model configured. Please configure a model in the pipeline settings.');
+    expect(readGenerationBlocker('sid', undefined, '00000007-0000-4000-8001-000000000000')).toBe('No LLM model configured. Please configure a model in the pipeline settings.');
   });
 
   it('blocks when there is no projectId', () => {
@@ -33,7 +33,7 @@ describe('readGenerationBlocker', () => {
   });
 
   it('returns null when all preconditions are met', () => {
-    expect(readGenerationBlocker('sid', 'gpt-4', 7)).toBeNull();
+    expect(readGenerationBlocker('sid', 'gpt-4', '00000007-0000-4000-8001-000000000000')).toBeNull();
   });
 });
 

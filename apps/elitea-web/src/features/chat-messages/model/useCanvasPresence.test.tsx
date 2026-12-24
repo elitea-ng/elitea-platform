@@ -38,7 +38,7 @@ interface RosterEditor {
 
 function roster(editors: readonly RosterEditor[], ttlSeconds = 120): Record<string, unknown> {
   return {
-    project_id: '7',
+    project_id: '00000007-0000-4000-8001-000000000000',
     entity_id: CANVAS_UUID,
     entity_type: 'canvas',
     action: 'editors',
@@ -96,7 +96,7 @@ describe('useCanvasPresence', () => {
     );
 
     const { result } = renderHook(
-      () => useCanvasPresence({ projectId: '7', canvasId: CANVAS_UUID, userName: 'ada@example.com' }),
+      () => useCanvasPresence({ projectId: '00000007-0000-4000-8001-000000000000', canvasId: CANVAS_UUID, userName: 'ada@example.com' }),
       { wrapper },
     );
 
@@ -111,7 +111,7 @@ describe('useCanvasPresence', () => {
 
   it('subscribes to the PROJECT stream, not to a canvas room', async () => {
     installPresenceRoute(() => roster([]));
-    renderHook(() => useCanvasPresence({ projectId: '7', canvasId: CANVAS_UUID }), { wrapper });
+    renderHook(() => useCanvasPresence({ projectId: '00000007-0000-4000-8001-000000000000', canvasId: CANVAS_UUID }), { wrapper });
 
     await waitFor(() => {
       expect(registry.getOpen()).toHaveLength(1);
@@ -119,14 +119,14 @@ describe('useCanvasPresence', () => {
     // The url carries the project and nothing else. A canvas-scoped room name
     // is exactly what the deleted socket prototype got wrong (#622): canvas ids
     // are per-schema integers, so a canvas-only room collides across projects.
-    expect(registry.getSources()[0]?.url).toBe('/api/v2/elitea_core/events/prompt_lib/7');
+    expect(registry.getSources()[0]?.url).toBe('/api/v2/elitea_core/events/prompt_lib/00000007-0000-4000-8001-000000000000');
     expect(registry.getSources()[0]?.withCredentials).toBe(true);
   });
 
   it('applies a canvas.editors frame for THIS canvas and ignores one for another', async () => {
     installPresenceRoute(() => roster([{ user_id: '1', user_name: 'ada@example.com' }]));
     const { result } = renderHook(
-      () => useCanvasPresence({ projectId: '7', canvasId: CANVAS_UUID, userName: 'ada@example.com' }),
+      () => useCanvasPresence({ projectId: '00000007-0000-4000-8001-000000000000', canvasId: CANVAS_UUID, userName: 'ada@example.com' }),
       { wrapper },
     );
     await waitFor(() => {
@@ -162,7 +162,7 @@ describe('useCanvasPresence', () => {
   it('goes read-only when somebody else holds the canvas and this caller does not', async () => {
     installPresenceRoute(() => roster([{ user_id: '2', user_name: 'grace@example.com' }]));
     const { result } = renderHook(
-      () => useCanvasPresence({ projectId: '7', canvasId: CANVAS_UUID, userName: 'ada@example.com' }),
+      () => useCanvasPresence({ projectId: '00000007-0000-4000-8001-000000000000', canvasId: CANVAS_UUID, userName: 'ada@example.com' }),
       { wrapper },
     );
     await waitFor(() => {
@@ -173,7 +173,7 @@ describe('useCanvasPresence', () => {
   it('is editable with an empty roster — the unchanged-with-no-second-editor case', async () => {
     installPresenceRoute(() => roster([]));
     const { result } = renderHook(
-      () => useCanvasPresence({ projectId: '7', canvasId: CANVAS_UUID, userName: 'ada@example.com' }),
+      () => useCanvasPresence({ projectId: '00000007-0000-4000-8001-000000000000', canvasId: CANVAS_UUID, userName: 'ada@example.com' }),
       { wrapper },
     );
     await waitFor(() => {
@@ -185,7 +185,7 @@ describe('useCanvasPresence', () => {
 
   it('sends a left beat on unmount', async () => {
     const { beats } = installPresenceRoute(() => roster([]));
-    const { unmount } = renderHook(() => useCanvasPresence({ projectId: '7', canvasId: CANVAS_UUID }), { wrapper });
+    const { unmount } = renderHook(() => useCanvasPresence({ projectId: '00000007-0000-4000-8001-000000000000', canvasId: CANVAS_UUID }), { wrapper });
     await waitFor(() => {
       expect(beats).toEqual(['editing']);
     });
@@ -198,7 +198,7 @@ describe('useCanvasPresence', () => {
 
   it('leaves when the tab is hidden and re-announces when it comes back', async () => {
     const { beats } = installPresenceRoute(() => roster([]));
-    renderHook(() => useCanvasPresence({ projectId: '7', canvasId: CANVAS_UUID }), { wrapper });
+    renderHook(() => useCanvasPresence({ projectId: '00000007-0000-4000-8001-000000000000', canvasId: CANVAS_UUID }), { wrapper });
     await waitFor(() => {
       expect(beats).toEqual(['editing']);
     });
@@ -223,7 +223,7 @@ describe('useCanvasPresence', () => {
     vi.useFakeTimers();
     try {
       const { beats } = installPresenceRoute(() => roster([], 30));
-      renderHook(() => useCanvasPresence({ projectId: '7', canvasId: CANVAS_UUID }), { wrapper });
+      renderHook(() => useCanvasPresence({ projectId: '00000007-0000-4000-8001-000000000000', canvasId: CANVAS_UUID }), { wrapper });
       await vi.waitFor(() => {
         expect(beats).toEqual(['editing']);
       });
@@ -246,7 +246,7 @@ describe('useCanvasPresence', () => {
   });
 
   it('sends nothing and opens no stream without a canvas', () => {
-    renderHook(() => useCanvasPresence({ projectId: '7', canvasId: undefined }), { wrapper });
+    renderHook(() => useCanvasPresence({ projectId: '00000007-0000-4000-8001-000000000000', canvasId: undefined }), { wrapper });
     expect(registry.getOpen()).toHaveLength(0);
   });
 
@@ -261,7 +261,7 @@ describe('useCanvasPresence', () => {
 
     const { result, rerender } = renderHook(
       (props: { readonly canvasId: string }) =>
-        useCanvasPresence({ projectId: '7', canvasId: props.canvasId, userName: 'ada@example.com' }),
+        useCanvasPresence({ projectId: '00000007-0000-4000-8001-000000000000', canvasId: props.canvasId, userName: 'ada@example.com' }),
       { wrapper, initialProps: { canvasId: CANVAS_UUID } },
     );
     await waitFor(() => {
@@ -279,7 +279,7 @@ describe('useCanvasPresence', () => {
   it('drops a malformed frame instead of throwing out of the stream', async () => {
     installPresenceRoute(() => roster([{ user_id: '1', user_name: 'ada@example.com' }]));
     const { result } = renderHook(
-      () => useCanvasPresence({ projectId: '7', canvasId: CANVAS_UUID, userName: 'ada@example.com' }),
+      () => useCanvasPresence({ projectId: '00000007-0000-4000-8001-000000000000', canvasId: CANVAS_UUID, userName: 'ada@example.com' }),
       { wrapper },
     );
     await waitFor(() => {

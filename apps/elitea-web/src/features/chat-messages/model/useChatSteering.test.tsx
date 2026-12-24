@@ -32,9 +32,9 @@ import { useChatSteering, type UseChatSteeringParams } from './useChatSteering';
 const BASE = '/api/v2';
 const EXAMPLE = getSteerChatExecutionResponseMock();
 const RESPONSE = EXAMPLE.response_message_id;
-const ROUTE = `${BASE}/elitea_core/task/prompt_lib/7/${RESPONSE}/steering`;
+const ROUTE = `${BASE}/elitea_core/task/prompt_lib/00000007-0000-4000-8001-000000000000/${RESPONSE}/steering`;
 const KEY = 'conv-steer';
-const target = { projectId: 7, messageGroupUuid: RESPONSE };
+const target = { projectId: '00000007-0000-4000-8001-000000000000', messageGroupUuid: RESPONSE };
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
 const refuse = (code: SteeringError['error'], status = 409) =>
@@ -73,7 +73,7 @@ describe('useChatSteering — where a send goes', () => {
     act(() => { result.current.onSend(EXAMPLE.content); });
     await waitFor(() => { expect(useChatSteeringStore.getState().items[RESPONSE]).toHaveLength(1); });
     expect(key).toMatch(/^[A-Za-z0-9_-]{1,128}$/);
-    expect(useChatSteeringStore.getState().own[RESPONSE]).toEqual({ projectId: '7', conversationKey: KEY, ids: [EXAMPLE.id] });
+    expect(useChatSteeringStore.getState().own[RESPONSE]).toEqual({ projectId: '00000007-0000-4000-8001-000000000000', conversationKey: KEY, ids: [EXAMPLE.id] });
     expect(send).not.toHaveBeenCalled();
   });
 
@@ -172,8 +172,8 @@ describe('useChatSteering — rate_limited (429)', () => {
 
 describe('useChatSteering — the end of the turn', () => {
   function ownAndList(ids: readonly string[], items: readonly SteeringMessage[]) {
-    useChatSteeringStore.getState().addOwn(RESPONSE, { projectId: '7', conversationKey: KEY }, ids[0] ?? '');
-    for (const id of ids.slice(1)) useChatSteeringStore.getState().addOwn(RESPONSE, { projectId: '7', conversationKey: KEY }, id);
+    useChatSteeringStore.getState().addOwn(RESPONSE, { projectId: '00000007-0000-4000-8001-000000000000', conversationKey: KEY }, ids[0] ?? '');
+    for (const id of ids.slice(1)) useChatSteeringStore.getState().addOwn(RESPONSE, { projectId: '00000007-0000-4000-8001-000000000000', conversationKey: KEY }, id);
     server.use(http.get(ROUTE, () => HttpResponse.json({ ...getListChatExecutionSteeringResponseMock(), items })));
   }
 
@@ -302,7 +302,7 @@ describe('SteeringMessages', () => {
   });
 
   it('leaves the reader\'s own pending messages to the composer\'s queue (useOwnPendingSteering)', () => {
-    useChatSteeringStore.getState().addOwn(RESPONSE, { projectId: '7', conversationKey: KEY }, EXAMPLE.id);
+    useChatSteeringStore.getState().addOwn(RESPONSE, { projectId: '00000007-0000-4000-8001-000000000000', conversationKey: KEY }, EXAMPLE.id);
     act(() => { applySteeringEvent('steer.queued', EXAMPLE); });
     render(<Harness live transcript={ids()} />);
     expect(screen.queryByTestId('chat-steering-messages')).toBeNull();
@@ -330,7 +330,7 @@ describe('useChatSteering — carry-over to the newer answer', () => {
   const idsUnder = (answer: string) => useChatSteeringStore.getState().items[answer]?.map((item) => item.id);
 
   beforeEach(() => {
-    useChatSteeringStore.getState().addOwn(RESPONSE, { projectId: '7', conversationKey: KEY }, EXAMPLE.id);
+    useChatSteeringStore.getState().addOwn(RESPONSE, { projectId: '00000007-0000-4000-8001-000000000000', conversationKey: KEY }, EXAMPLE.id);
     act(() => { applySteeringEvent('steer.queued', EXAMPLE); });
   });
 
@@ -339,7 +339,7 @@ describe('useChatSteering — carry-over to the newer answer', () => {
     expect(idsUnder(RESPONSE)).toEqual([]);
     expect(useChatSteeringStore.getState().items[NEWER]).toEqual([expect.objectContaining({ id: EXAMPLE.id, state: 'pending', revision: EXAMPLE.revision + 1 })]);
     expect(own()[RESPONSE]).toBeUndefined();
-    expect(own()[NEWER]).toEqual({ projectId: '7', conversationKey: KEY, ids: [EXAMPLE.id] });
+    expect(own()[NEWER]).toEqual({ projectId: '00000007-0000-4000-8001-000000000000', conversationKey: KEY, ids: [EXAMPLE.id] });
     expect(sessionStorage.getItem('el.chat.steeringOwn')).toContain(NEWER);
     act(() => { applySteeringEvent('steer.queued', EXAMPLE); });
     expect(idsUnder(RESPONSE)).toEqual([]);

@@ -32,7 +32,7 @@ describe('useValidateAgentVersion', () => {
       ),
     );
     const { result } = renderHookWithProviders(() =>
-      useValidateAgentVersion({ projectId: 'p1', applicationId: 1, versionId: 2 }),
+      useValidateAgentVersion({ projectId: 'p1', applicationId: '00000001-0000-4000-8001-000000000000', versionId: '00000002-0000-4000-8001-000000000000' }),
     );
 
     await waitFor(() => expect(result.current.isError).toBe(false));
@@ -45,7 +45,7 @@ describe('useValidateAgentVersion', () => {
       ),
     );
     const { result } = renderHookWithProviders(() =>
-      useValidateAgentVersion({ projectId: 'p1', applicationId: 1, versionId: 2 }),
+      useValidateAgentVersion({ projectId: 'p1', applicationId: '00000001-0000-4000-8001-000000000000', versionId: '00000002-0000-4000-8001-000000000000' }),
     );
 
     await waitFor(() => expect(result.current.isError).toBe(true));

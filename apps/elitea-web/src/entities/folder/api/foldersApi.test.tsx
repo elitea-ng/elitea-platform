@@ -53,12 +53,12 @@ describe('folderCreate', () => {
   it('POSTs to elitea_core/folder/prompt_lib/{projectId} with the body sans projectId, and synthesises an empty conversations array', async () => {
     let capturedBody: unknown;
     server.use(
-      http.post(`${BASE}/elitea_core/folder/prompt_lib/7`, async ({ request }) => {
+      http.post(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         capturedBody = await request.json();
         return HttpResponse.json({ id: 'f1', name: 'New folder' });
       }),
     );
-    const result = await folderCreate({ projectId: 7, name: 'New folder' });
+    const result = await folderCreate({ projectId: '00000007-0000-4000-8001-000000000000', name: 'New folder' });
     expect(capturedBody).toEqual({ name: 'New folder' });
     expect(result).toEqual({ id: 'f1', name: 'New folder', conversations: [] });
   });
@@ -66,10 +66,10 @@ describe('folderCreate', () => {
 
 describe('useFolderCreateMutation', () => {
   it('resolves via the hook', async () => {
-    server.use(http.post(`${BASE}/elitea_core/folder/prompt_lib/7`, () => HttpResponse.json({ id: 'f1', name: 'New folder' })));
+    server.use(http.post(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: 'f1', name: 'New folder' })));
     const { wrapper } = createWrapper();
     const { result } = renderHook(() => useFolderCreateMutation(), { wrapper });
-    result.current.mutate({ projectId: 7, name: 'New folder' });
+    result.current.mutate({ projectId: '00000007-0000-4000-8001-000000000000', name: 'New folder' });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data).toEqual({ id: 'f1', name: 'New folder', conversations: [] });
   });
@@ -77,18 +77,18 @@ describe('useFolderCreateMutation', () => {
   /** Found missing by adversarial verify — every other mutation here already invalidates; this one didn't. */
   it('invalidates every cached foldersList query on success', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/folder/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({ pinned: { conversations: [] }, date_groups: [], folders: [], total_folders: 0 }),
       ),
-      http.post(`${BASE}/elitea_core/folder/prompt_lib/7`, () => HttpResponse.json({ id: 'f1', name: 'New folder' })),
+      http.post(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: 'f1', name: 'New folder' })),
     );
     const { wrapper, client } = createWrapper();
     const invalidateSpy = vi.spyOn(client, 'invalidateQueries');
-    const { result: listResult } = renderHook(() => useFoldersListQuery({ projectId: 7 }), { wrapper });
+    const { result: listResult } = renderHook(() => useFoldersListQuery({ projectId: '00000007-0000-4000-8001-000000000000' }), { wrapper });
     await waitFor(() => expect(listResult.current.isSuccess).toBe(true));
 
     const { result: createResult } = renderHook(() => useFolderCreateMutation(), { wrapper });
-    createResult.current.mutate({ projectId: 7, name: 'New folder' });
+    createResult.current.mutate({ projectId: '00000007-0000-4000-8001-000000000000', name: 'New folder' });
     await waitFor(() => expect(createResult.current.isSuccess).toBe(true));
 
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['folder', 'list'] });
@@ -99,7 +99,7 @@ describe('foldersList', () => {
   it('GETs with grouped=true forced regardless of params, and normalises the full grouped envelope', async () => {
     let capturedUrl: URL | undefined;
     server.use(
-      http.get(`${BASE}/elitea_core/folder/prompt_lib/7`, ({ request }) => {
+      http.get(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000`, ({ request }) => {
         capturedUrl = new URL(request.url);
         return HttpResponse.json({
           pinned: { conversations: [{ id: 'p1', updated_at: '2026-01-01' }] },
@@ -110,7 +110,7 @@ describe('foldersList', () => {
         });
       }),
     );
-    const result = await foldersList({ projectId: 7, params: { sort_by: 'updated_at', sort_order: 'desc' } });
+    const result = await foldersList({ projectId: '00000007-0000-4000-8001-000000000000', params: { sort_by: 'updated_at', sort_order: 'desc' } });
     expect(capturedUrl?.searchParams.get('grouped')).toBe('true');
     expect(capturedUrl?.searchParams.get('sort_by')).toBe('updated_at');
     expect(result).toEqual({
@@ -131,7 +131,7 @@ describe('foldersList', () => {
    */
   it('carries the wire `author_id` through as a string `authorId`', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/folder/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           pinned: { conversations: [{ id: 'p1', author_id: 42 }] },
           date_groups: [{ name: 'today', conversations: [{ id: 't1', author_id: 7 }] }],
@@ -140,7 +140,7 @@ describe('foldersList', () => {
         }),
       ),
     );
-    const result = await foldersList({ projectId: 7 });
+    const result = await foldersList({ projectId: '00000007-0000-4000-8001-000000000000' });
     expect(result.pinned.conversations[0]?.authorId).toBe('42');
     expect(result.dateGroups[0]?.conversations[0]?.authorId).toBe('7');
     expect(result.folders[0]?.conversations[0]?.authorId).toBe('7');
@@ -153,7 +153,7 @@ describe('foldersList', () => {
    */
   it('carries a folder’s wire `owner_id` through as a string `ownerId`', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/folder/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           pinned: { conversations: [] },
           date_groups: [],
@@ -166,7 +166,7 @@ describe('foldersList', () => {
         }),
       ),
     );
-    const result = await foldersList({ projectId: 7 });
+    const result = await foldersList({ projectId: '00000007-0000-4000-8001-000000000000' });
     expect(result.folders.map((folder) => folder.ownerId)).toEqual(['7', '9', undefined]);
   });
 
@@ -179,7 +179,7 @@ describe('foldersList', () => {
    */
   it('carries each date group’s `total`/`offset` through, as it already does for a folder', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/folder/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           pinned: { conversations: [] },
           date_groups: [{ name: 'Today', conversations: [{ id: 't1' }], total: 14, offset: 10 }],
@@ -188,7 +188,7 @@ describe('foldersList', () => {
         }),
       ),
     );
-    const result = await foldersList({ projectId: 7 });
+    const result = await foldersList({ projectId: '00000007-0000-4000-8001-000000000000' });
     expect(result.dateGroups[0]).toMatchObject({ name: 'Today', total: 14, offset: 10 });
     expect(result.folders[0]).toMatchObject({ id: 'f1', total: 9, offset: 1 });
   });
@@ -196,22 +196,22 @@ describe('foldersList', () => {
   it('forces grouped=true even when a caller-supplied params object tries to override it', async () => {
     let capturedUrl: URL | undefined;
     server.use(
-      http.get(`${BASE}/elitea_core/folder/prompt_lib/7`, ({ request }) => {
+      http.get(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000`, ({ request }) => {
         capturedUrl = new URL(request.url);
         return HttpResponse.json({ pinned: { conversations: [] }, date_groups: [], folders: [], total_folders: 0 });
       }),
     );
-    await foldersList({ projectId: 7, params: { grouped: false } });
+    await foldersList({ projectId: '00000007-0000-4000-8001-000000000000', params: { grouped: false } });
     expect(capturedUrl?.searchParams.get('grouped')).toBe('true');
   });
 
   it('defaults totalFolders to 0 and omits selectedConversationId when absent from the wire', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/folder/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({ pinned: { conversations: [] }, date_groups: [], folders: [] }),
       ),
     );
-    const result = await foldersList({ projectId: 7 });
+    const result = await foldersList({ projectId: '00000007-0000-4000-8001-000000000000' });
     expect(result.totalFolders).toBe(0);
     expect(result.selectedConversationId).toBeUndefined();
   });
@@ -220,14 +220,14 @@ describe('foldersList', () => {
 describe('useFoldersListQuery', () => {
   it('keys the query as [folder, list, projectId, params]', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/folder/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({ pinned: { conversations: [] }, date_groups: [], folders: [], total_folders: 0 }),
       ),
     );
     const { wrapper, client } = createWrapper();
-    const { result } = renderHook(() => useFoldersListQuery({ projectId: 7, params: { search: 'x' } }), { wrapper });
+    const { result } = renderHook(() => useFoldersListQuery({ projectId: '00000007-0000-4000-8001-000000000000', params: { search: 'x' } }), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(client.getQueryCache().find({ queryKey: ['folder', 'list', 7, { search: 'x' }] })).toBeDefined();
+    expect(client.getQueryCache().find({ queryKey: ['folder', 'list', '00000007-0000-4000-8001-000000000000', { search: 'x' }] })).toBeDefined();
   });
 });
 
@@ -235,12 +235,12 @@ describe('folderConversations', () => {
   it('GETs with grouped=true, folder_id, and default limit/offset, exposed as a plain async fetcher (no hook)', async () => {
     let capturedUrl: URL | undefined;
     server.use(
-      http.get(`${BASE}/elitea_core/folder/prompt_lib/7`, ({ request }) => {
+      http.get(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000`, ({ request }) => {
         capturedUrl = new URL(request.url);
         return HttpResponse.json({ conversations: [{ id: 'c1', updated_at: '2026-01-01' }], total: 5, offset: 1 });
       }),
     );
-    const result = await folderConversations({ projectId: 7, folderId: 'f1' });
+    const result = await folderConversations({ projectId: '00000007-0000-4000-8001-000000000000', folderId: 'f1' });
     expect(capturedUrl?.searchParams.get('grouped')).toBe('true');
     expect(capturedUrl?.searchParams.get('folder_id')).toBe('f1');
     expect(capturedUrl?.searchParams.get('limit')).toBe('10');
@@ -251,12 +251,12 @@ describe('folderConversations', () => {
   it('honours explicit limit/offset/sort_by/sort_order', async () => {
     let capturedUrl: URL | undefined;
     server.use(
-      http.get(`${BASE}/elitea_core/folder/prompt_lib/7`, ({ request }) => {
+      http.get(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000`, ({ request }) => {
         capturedUrl = new URL(request.url);
         return HttpResponse.json({ conversations: [] });
       }),
     );
-    await folderConversations({ projectId: 7, folderId: 'f1', limit: 20, offset: 40, sort_by: 'name', sort_order: 'asc' });
+    await folderConversations({ projectId: '00000007-0000-4000-8001-000000000000', folderId: 'f1', limit: 20, offset: 40, sort_by: 'name', sort_order: 'asc' });
     expect(capturedUrl?.searchParams.get('limit')).toBe('20');
     expect(capturedUrl?.searchParams.get('offset')).toBe('40');
     expect(capturedUrl?.searchParams.get('sort_by')).toBe('name');
@@ -268,12 +268,12 @@ describe('dateGroupConversations', () => {
   it('GETs with grouped=true and date_group instead of folder_id', async () => {
     let capturedUrl: URL | undefined;
     server.use(
-      http.get(`${BASE}/elitea_core/folder/prompt_lib/7`, ({ request }) => {
+      http.get(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000`, ({ request }) => {
         capturedUrl = new URL(request.url);
         return HttpResponse.json({ conversations: [{ id: 'c2' }], total: 2 });
       }),
     );
-    const result = await dateGroupConversations({ projectId: 7, dateGroup: 'today' });
+    const result = await dateGroupConversations({ projectId: '00000007-0000-4000-8001-000000000000', dateGroup: 'today' });
     expect(capturedUrl?.searchParams.get('grouped')).toBe('true');
     expect(capturedUrl?.searchParams.get('date_group')).toBe('today');
     expect(capturedUrl?.searchParams.has('folder_id')).toBe(false);
@@ -285,30 +285,30 @@ describe('folderUpdate / useFolderUpdateMutation', () => {
   it('PUTs to elitea_core/folder/prompt_lib/{projectId}/{id} with the body sans projectId/id', async () => {
     let capturedBody: unknown;
     server.use(
-      http.put(`${BASE}/elitea_core/folder/prompt_lib/7/f1`, async ({ request }) => {
+      http.put(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000/f1`, async ({ request }) => {
         capturedBody = await request.json();
         return HttpResponse.json({ id: 'f1', name: 'Renamed' });
       }),
     );
-    const result = await folderUpdate({ projectId: 7, id: 'f1', name: 'Renamed' });
+    const result = await folderUpdate({ projectId: '00000007-0000-4000-8001-000000000000', id: 'f1', name: 'Renamed' });
     expect(capturedBody).toEqual({ name: 'Renamed' });
     expect(result).toEqual({ id: 'f1', name: 'Renamed' });
   });
 
   it('invalidates every cached foldersList query on success', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/folder/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({ pinned: { conversations: [] }, date_groups: [], folders: [], total_folders: 0 }),
       ),
-      http.put(`${BASE}/elitea_core/folder/prompt_lib/7/f1`, () => HttpResponse.json({ id: 'f1' })),
+      http.put(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000/f1`, () => HttpResponse.json({ id: 'f1' })),
     );
     const { wrapper, client } = createWrapper();
     const invalidateSpy = vi.spyOn(client, 'invalidateQueries');
-    const { result: listResult } = renderHook(() => useFoldersListQuery({ projectId: 7 }), { wrapper });
+    const { result: listResult } = renderHook(() => useFoldersListQuery({ projectId: '00000007-0000-4000-8001-000000000000' }), { wrapper });
     await waitFor(() => expect(listResult.current.isSuccess).toBe(true));
 
     const { result: updateResult } = renderHook(() => useFolderUpdateMutation(), { wrapper });
-    updateResult.current.mutate({ projectId: 7, id: 'f1', name: 'Renamed' });
+    updateResult.current.mutate({ projectId: '00000007-0000-4000-8001-000000000000', id: 'f1', name: 'Renamed' });
     await waitFor(() => expect(updateResult.current.isSuccess).toBe(true));
 
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['folder', 'list'] });
@@ -317,16 +317,16 @@ describe('folderUpdate / useFolderUpdateMutation', () => {
 
 describe('deleteFolder / useDeleteFolderMutation', () => {
   it('DELETEs elitea_core/folder/prompt_lib/{projectId}/{id} with no body', async () => {
-    server.use(http.delete(`${BASE}/elitea_core/folder/prompt_lib/7/f1`, () => HttpResponse.json({})));
-    await expect(deleteFolder({ projectId: 7, id: 'f1' })).resolves.toEqual({});
+    server.use(http.delete(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000/f1`, () => HttpResponse.json({})));
+    await expect(deleteFolder({ projectId: '00000007-0000-4000-8001-000000000000', id: 'f1' })).resolves.toEqual({});
   });
 
   it('invalidates every cached foldersList query on success', async () => {
-    server.use(http.delete(`${BASE}/elitea_core/folder/prompt_lib/7/f1`, () => HttpResponse.json({})));
+    server.use(http.delete(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000/f1`, () => HttpResponse.json({})));
     const { wrapper, client } = createWrapper();
     const invalidateSpy = vi.spyOn(client, 'invalidateQueries');
     const { result } = renderHook(() => useDeleteFolderMutation(), { wrapper });
-    result.current.mutate({ projectId: 7, id: 'f1' });
+    result.current.mutate({ projectId: '00000007-0000-4000-8001-000000000000', id: 'f1' });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['folder', 'list'] });
   });
@@ -336,29 +336,29 @@ describe('folderPinUpdate / useFolderPinUpdateMutation', () => {
   it('PATCHes elitea_core/folder/prompt_lib/{projectId}/{id} with only {is_pinned}', async () => {
     let capturedBody: unknown;
     server.use(
-      http.patch(`${BASE}/elitea_core/folder/prompt_lib/7/f1`, async ({ request }) => {
+      http.patch(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000/f1`, async ({ request }) => {
         capturedBody = await request.json();
         return HttpResponse.json({ id: 'f1' });
       }),
     );
-    await folderPinUpdate({ projectId: 7, id: 'f1', is_pinned: true });
+    await folderPinUpdate({ projectId: '00000007-0000-4000-8001-000000000000', id: 'f1', is_pinned: true });
     expect(capturedBody).toEqual({ is_pinned: true });
   });
 
   it('does NOT invalidate the foldersList query on success (matches the old app empty invalidatesTags)', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/folder/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({ pinned: { conversations: [] }, date_groups: [], folders: [], total_folders: 0 }),
       ),
-      http.patch(`${BASE}/elitea_core/folder/prompt_lib/7/f1`, () => HttpResponse.json({ id: 'f1' })),
+      http.patch(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000/f1`, () => HttpResponse.json({ id: 'f1' })),
     );
     const { wrapper, client } = createWrapper();
     const invalidateSpy = vi.spyOn(client, 'invalidateQueries');
-    const { result: listResult } = renderHook(() => useFoldersListQuery({ projectId: 7 }), { wrapper });
+    const { result: listResult } = renderHook(() => useFoldersListQuery({ projectId: '00000007-0000-4000-8001-000000000000' }), { wrapper });
     await waitFor(() => expect(listResult.current.isSuccess).toBe(true));
 
     const { result: pinResult } = renderHook(() => useFolderPinUpdateMutation(), { wrapper });
-    pinResult.current.mutate({ projectId: 7, id: 'f1', is_pinned: true });
+    pinResult.current.mutate({ projectId: '00000007-0000-4000-8001-000000000000', id: 'f1', is_pinned: true });
     await waitFor(() => expect(pinResult.current.isSuccess).toBe(true));
 
     expect(invalidateSpy).not.toHaveBeenCalled();

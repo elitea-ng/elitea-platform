@@ -47,15 +47,15 @@ afterEach(() => {
 
 describe('Pipelines', () => {
   it('redirects an unrecognised :tab to the first tab for the current project', async () => {
-    setConfig('1');
-    const { router } = renderPipelinesRoute(<Pipelines />, '/pipelines/bogus', { projectId: '1' });
+    setConfig('00000001-0000-4000-8001-000000000000');
+    const { router } = renderPipelinesRoute(<Pipelines />, '/pipelines/bogus', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/pipelines/latest'));
   });
 
   it('shows Latest on the public project; the placeholder My liked / Trending tabs and Admin are hidden', async () => {
-    setConfig('1');
-    renderPipelinesRoute(<Pipelines />, '/pipelines/latest', { projectId: '1' });
+    setConfig('00000001-0000-4000-8001-000000000000');
+    renderPipelinesRoute(<Pipelines />, '/pipelines/latest', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     expect(await screen.findByTestId('pipelines-tab-latest')).toBeInTheDocument();
     expect(screen.queryByTestId('pipelines-tab-my-liked')).not.toBeInTheDocument();
@@ -64,18 +64,18 @@ describe('Pipelines', () => {
   });
 
   it('shows the Admin tab on the public project when the caller has the applications-list permission', async () => {
-    setConfig('1');
+    setConfig('00000001-0000-4000-8001-000000000000');
     server.use(
       getPermissionListMockHandler([{ name: 'models.applications.applications.list', enabled: true }]),
     );
-    renderPipelinesRoute(<Pipelines />, '/pipelines/latest', { projectId: '1' });
+    renderPipelinesRoute(<Pipelines />, '/pipelines/latest', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     expect(await screen.findByTestId('pipelines-tab-admin')).toBeInTheDocument();
   });
 
   it('shows no tabs on a private project: its pipelines are one list (ADR-0051)', async () => {
-    setConfig('1');
-    renderPipelinesRoute(<Pipelines />, '/pipelines/all', { projectId: '9' });
+    setConfig('00000001-0000-4000-8001-000000000000');
+    renderPipelinesRoute(<Pipelines />, '/pipelines/all', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     expect(await screen.findByTestId('pipeline-summary-bar')).toBeInTheDocument();
     expect(screen.queryByTestId('pipelines-tab-all')).not.toBeInTheDocument();
@@ -83,10 +83,10 @@ describe('Pipelines', () => {
   });
 
   it("clicking a tab navigates to its :tab URL", async () => {
-    setConfig('1');
+    setConfig('00000001-0000-4000-8001-000000000000');
     server.use(getPermissionListMockHandler([{ name: 'models.applications.applications.list', enabled: true }]));
     const user = userEvent.setup();
-    const { router } = renderPipelinesRoute(<Pipelines />, '/pipelines/latest', { projectId: '1' });
+    const { router } = renderPipelinesRoute(<Pipelines />, '/pipelines/latest', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     await user.click(await screen.findByTestId('pipelines-tab-admin'));
 
@@ -94,20 +94,20 @@ describe('Pipelines', () => {
   });
 
   it('sends an old link to a hidden placeholder tab to the first tab', async () => {
-    setConfig('1');
-    const { router } = renderPipelinesRoute(<Pipelines />, '/pipelines/trending', { projectId: '1' });
+    setConfig('00000001-0000-4000-8001-000000000000');
+    const { router } = renderPipelinesRoute(<Pipelines />, '/pipelines/trending', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/pipelines/latest'));
   });
 
   it('shows the tab-badge count when usePipelinesData resolves one, e.g. "Latest (2)"', async () => {
-    setConfig('1');
+    setConfig('00000001-0000-4000-8001-000000000000');
     server.use(
       getListPublicApplicationsMockHandler({
         rows: [
           {
-            project_id: '1',
-            id: '1',
+            project_id: '00000001-0000-4000-8001-000000000000',
+            id: '00000001-0000-4000-8001-000000000000',
             name: 'P1',
             description: '',
             version_id: 'v1',
@@ -119,8 +119,8 @@ describe('Pipelines', () => {
             is_liked: false,
           },
           {
-            project_id: '1',
-            id: '2',
+            project_id: '00000001-0000-4000-8001-000000000000',
+            id: '00000002-0000-4000-8001-000000000000',
             name: 'P2',
             description: '',
             version_id: 'v1',
@@ -135,7 +135,7 @@ describe('Pipelines', () => {
         total: 2,
       }),
     );
-    renderPipelinesRoute(<Pipelines />, '/pipelines/latest', { projectId: '1' });
+    renderPipelinesRoute(<Pipelines />, '/pipelines/latest', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     expect(await screen.findByText('Latest (2)')).toBeInTheDocument();
   });
@@ -143,7 +143,7 @@ describe('Pipelines', () => {
   /** COMPOSITION ROOT — see `pages/agents/Applications.test.tsx` (ADR-0051 M1). */
   it('renders its search and import control inside the List tab, with no toolbar row and no heading of its own', async () => {
     server.use(getPermissionListMockHandler([{ name: 'models.applications.export_import.import', enabled: true }]));
-    renderPipelinesRoute(<SidePanelHarness><Pipelines /></SidePanelHarness>, '/pipelines/all', { projectId: '9' });
+    renderPipelinesRoute(<SidePanelHarness><Pipelines /></SidePanelHarness>, '/pipelines/all', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     const tab = await screen.findByTestId('side-panel-tab-list');
     expect(await within(tab).findByTestId('pipeline-search-input')).toBeInTheDocument();
@@ -155,7 +155,7 @@ describe('Pipelines', () => {
   // Issue 3465: a Viewer holds `export_import.export` only, and was offered an enabled Import.
   it('shows a Viewer no Import', async () => {
     server.use(getPermissionListMockHandler([{ name: 'models.applications.export_import.export', enabled: true }]));
-    renderPipelinesRoute(<SidePanelHarness><Pipelines /></SidePanelHarness>, '/pipelines/all', { projectId: '9' });
+    renderPipelinesRoute(<SidePanelHarness><Pipelines /></SidePanelHarness>, '/pipelines/all', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     const tab = await screen.findByTestId('side-panel-tab-list');
     expect(await within(tab).findByTestId('pipeline-search-input')).toBeInTheDocument();
@@ -165,7 +165,7 @@ describe('Pipelines', () => {
   it('offers "+ New pipeline" to a caller who may create, and opens the create page', async () => {
     server.use(getPermissionListMockHandler([{ name: 'models.applications.applications.create', enabled: true }]));
     const user = userEvent.setup();
-    const { router } = renderPipelinesRoute(<Pipelines />, '/pipelines/all', { projectId: '9' });
+    const { router } = renderPipelinesRoute(<Pipelines />, '/pipelines/all', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     const visited: string[] = [];
     router.subscribe('onBeforeNavigate', (event) => visited.push(event.toLocation.pathname));
@@ -178,7 +178,7 @@ describe('Pipelines', () => {
   });
 
   it('offers no create action without the create permission', async () => {
-    renderPipelinesRoute(<Pipelines />, '/pipelines/all', { projectId: '9' });
+    renderPipelinesRoute(<Pipelines />, '/pipelines/all', { projectId: '00000009-0000-4000-8001-000000000000' });
 
     await screen.findByTestId('pipeline-summary-bar');
     expect(screen.queryByTestId('pipelines-create')).toBeNull();
@@ -193,8 +193,8 @@ describe('Pipelines', () => {
  */
 describe('Pipelines — list controls', () => {
   it('mounts the search box and the view toggle in the List tab', async () => {
-    setConfig('1');
-    renderPipelinesRoute(<SidePanelHarness><Pipelines /></SidePanelHarness>, '/pipelines/all', { projectId: '2' });
+    setConfig('00000001-0000-4000-8001-000000000000');
+    renderPipelinesRoute(<SidePanelHarness><Pipelines /></SidePanelHarness>, '/pipelines/all', { projectId: '00000002-0000-4000-8001-000000000000' });
 
     expect(await screen.findByTestId('pipeline-search-input')).toBeInTheDocument();
     expect(screen.getByTestId('pipeline-table-view-button')).toBeInTheDocument();
@@ -202,7 +202,7 @@ describe('Pipelines — list controls', () => {
   });
 
   it('hands the typed query to the list, which sends it to the server', async () => {
-    setConfig('1');
+    setConfig('00000001-0000-4000-8001-000000000000');
     const seen: (string | null)[] = [];
     server.use(
       getListApplicationsMockHandler((info) => {
@@ -211,7 +211,7 @@ describe('Pipelines — list controls', () => {
       }),
     );
     const user = userEvent.setup();
-    renderPipelinesRoute(<SidePanelHarness><Pipelines /></SidePanelHarness>, '/pipelines/all', { projectId: '2' });
+    renderPipelinesRoute(<SidePanelHarness><Pipelines /></SidePanelHarness>, '/pipelines/all', { projectId: '00000002-0000-4000-8001-000000000000' });
 
     await user.type(await screen.findByTestId('pipeline-search-input'), 'alpha');
 

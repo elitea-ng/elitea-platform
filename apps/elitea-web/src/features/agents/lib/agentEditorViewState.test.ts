@@ -10,15 +10,15 @@ import {
 
 describe('agentId', () => {
   it('prefers entity_meta.id over id', () => {
-    expect(agentId({ id: 1, entity_meta: { id: 99 } })).toBe(99);
+    expect(agentId({ id: '00000001-0000-4000-8001-000000000000', entity_meta: { id: '00000099-0000-4000-8001-000000000000' } })).toBe('00000099-0000-4000-8001-000000000000');
   });
 
   it('falls back to id when entity_meta.id is absent', () => {
-    expect(agentId({ id: 1 })).toBe(1);
+    expect(agentId({ id: '00000001-0000-4000-8001-000000000000' })).toBe('00000001-0000-4000-8001-000000000000');
   });
 
   it('falls back to meta.id when both entity_meta.id and id are absent', () => {
-    expect(agentId({ meta: { id: 42 } })).toBe(42);
+    expect(agentId({ meta: { id: '00000042-0000-4000-8001-000000000000' } })).toBe('00000042-0000-4000-8001-000000000000');
   });
 
   it('returns undefined for a null/undefined agent', () => {

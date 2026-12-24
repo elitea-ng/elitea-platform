@@ -109,7 +109,7 @@ describe('PrivatePipelinesList', () => {
 
     await user.click(await screen.findByText('My Pipeline'));
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/pipelines/all/7'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/pipelines/all/00000007-0000-4000-8001-000000000000'));
   });
 
   /** The same server-side tag filter `pages/agents` sends (issue 841). */

@@ -311,7 +311,7 @@ describe('SecretsContent — empty list and secret creation (issue 137)', () => 
 
     render(
       <AppProviders>
-        <SecretsContent shouldCreate createName="API_TOKEN" linkProjectId="2" search="" onSearchChange={noop} />
+        <SecretsContent shouldCreate createName="API_TOKEN" linkProjectId={'00000002-0000-4000-8001-000000000000'} search="" onSearchChange={noop} />
       </AppProviders>,
     );
 
@@ -328,7 +328,7 @@ describe('SecretsContent — empty list and secret creation (issue 137)', () => 
 
     fireEvent.click(within(alert).getByRole('button', { name: 'Switch to Beta' }));
 
-    expect(useSelectedProjectStore.getState().project).toEqual({ id: '2', name: 'Beta' });
+    expect(useSelectedProjectStore.getState().project).toEqual({ id: '00000002-0000-4000-8001-000000000000', name: 'Beta' });
     await waitFor(() => {
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
       expect(within(screen.getByRole('grid')).getAllByRole('textbox')[0]).toHaveValue('API_TOKEN');
@@ -339,7 +339,7 @@ describe('SecretsContent — empty list and secret creation (issue 137)', () => 
     server.use(permissionsHandler(), http.get(SECRETS_PATH, () => HttpResponse.json([])));
     render(
       <AppProviders>
-        <SecretsContent shouldCreate createName="API_TOKEN" linkProjectId="2" search="" onSearchChange={noop} />
+        <SecretsContent shouldCreate createName="API_TOKEN" linkProjectId={'00000002-0000-4000-8001-000000000000'} search="" onSearchChange={noop} />
       </AppProviders>,
     );
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -352,7 +352,7 @@ describe('SecretsContent — empty list and secret creation (issue 137)', () => 
     render(
       <AppProviders>
         {/* The route seeds the filter with the link's name; the cleared row must still show. */}
-        <SecretsContent shouldCreate createName="API_TOKEN" linkProjectId="9" search="API_TOKEN" onSearchChange={noop} />
+        <SecretsContent shouldCreate createName="API_TOKEN" linkProjectId={'00000009-0000-4000-8001-000000000000'} search="API_TOKEN" onSearchChange={noop} />
       </AppProviders>,
     );
 

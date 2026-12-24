@@ -17,7 +17,7 @@ const BASE = '/api/v2';
 const MESSAGE = '10000000-0000-4000-8000-000000001669';
 const BEFORE = '10000000-0000-4000-8000-000000000001';
 const AFTER = '10000000-0000-4000-8000-000000000002';
-const URL = `${BASE}/elitea_core/message_context_view/prompt_lib/7/${MESSAGE}`;
+const URL = `${BASE}/elitea_core/message_context_view/prompt_lib/00000007-0000-4000-8001-000000000000/${MESSAGE}`;
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
 const VIEW: MessageContextView = {
@@ -52,20 +52,20 @@ afterEach(() => resetGeneratedClient());
 describe('fetchMessageContextView', () => {
   it('reads a recorded view', async () => {
     server.use(http.get(URL, () => HttpResponse.json(VIEW)));
-    await expect(fetchMessageContextView('7', MESSAGE)).resolves.toEqual({ kind: 'view', view: VIEW });
+    await expect(fetchMessageContextView('00000007-0000-4000-8001-000000000000', MESSAGE)).resolves.toEqual({ kind: 'view', view: VIEW });
   });
 
   it('reads a 404 as not recorded, and a 403 as forbidden', async () => {
     server.use(http.get(URL, () => HttpResponse.json({ error: 'not found' }, { status: 404 })));
-    await expect(fetchMessageContextView('7', MESSAGE)).resolves.toEqual({ kind: 'not_recorded' });
+    await expect(fetchMessageContextView('00000007-0000-4000-8001-000000000000', MESSAGE)).resolves.toEqual({ kind: 'not_recorded' });
     server.use(http.get(URL, () => HttpResponse.json({ error: 'forbidden' }, { status: 403 })));
-    await expect(fetchMessageContextView('7', MESSAGE)).resolves.toEqual({ kind: 'forbidden' });
+    await expect(fetchMessageContextView('00000007-0000-4000-8001-000000000000', MESSAGE)).resolves.toEqual({ kind: 'forbidden' });
   });
 
   it('sends nothing for an id that is not one the server minted', async () => {
     const hit = vi.fn();
     server.use(http.get(`${BASE}/elitea_core/message_context_view/*`, () => { hit(); return HttpResponse.json(VIEW); }));
-    await expect(fetchMessageContextView('7', '../../x')).resolves.toEqual({ kind: 'not_recorded' });
+    await expect(fetchMessageContextView('00000007-0000-4000-8001-000000000000', '../../x')).resolves.toEqual({ kind: 'not_recorded' });
     await expect(fetchMessageContextView('0', MESSAGE)).resolves.toEqual({ kind: 'not_recorded' });
     expect(hit).not.toHaveBeenCalled();
   });
@@ -74,7 +74,7 @@ describe('fetchMessageContextView', () => {
 describe('ContextViewInspector', () => {
   it('lists what the agent saw and what it did not, with the reason', async () => {
     server.use(http.get(URL, () => HttpResponse.json(VIEW)));
-    renderWithClient(<ContextViewInspector open projectId="7" messageId={MESSAGE} onClose={vi.fn()} />);
+    renderWithClient(<ContextViewInspector open projectId={'00000007-0000-4000-8001-000000000000'} messageId={MESSAGE} onClose={vi.fn()} />);
 
     expect(await screen.findByTestId('context-view')).toBeInTheDocument();
     expect(screen.getByTestId('context-view-mode')).toHaveTextContent('Since it joined');
@@ -90,7 +90,7 @@ describe('ContextViewInspector', () => {
 
   it('shows an author name as text, never as markup', async () => {
     server.use(http.get(URL, () => HttpResponse.json(VIEW)));
-    renderWithClient(<ContextViewInspector open projectId="7" messageId={MESSAGE} onClose={vi.fn()} />);
+    renderWithClient(<ContextViewInspector open projectId={'00000007-0000-4000-8001-000000000000'} messageId={MESSAGE} onClose={vi.fn()} />);
 
     const excluded = await screen.findByTestId('context-view-excluded');
     expect(excluded).toHaveTextContent('<img src=x onerror=alert(1)>');
@@ -99,7 +99,7 @@ describe('ContextViewInspector', () => {
 
   it('says so when no view was recorded', async () => {
     server.use(http.get(URL, () => HttpResponse.json({ error: 'not found' }, { status: 404 })));
-    renderWithClient(<ContextViewInspector open projectId="7" messageId={MESSAGE} onClose={vi.fn()} />);
+    renderWithClient(<ContextViewInspector open projectId={'00000007-0000-4000-8001-000000000000'} messageId={MESSAGE} onClose={vi.fn()} />);
     expect(await screen.findByTestId('context-view-not-recorded')).toBeInTheDocument();
   });
 });
@@ -109,7 +109,7 @@ describe('ApplicationAnswerActions — What the agent saw', () => {
 
   it('opens the inspector from the ⋯ menu of a settled answer', async () => {
     server.use(http.get(URL, () => HttpResponse.json(VIEW)));
-    renderWithClient(<ApplicationAnswerActions state={state} handlers={{}} feedback={{ projectId: '7', messageId: MESSAGE }} memoryContent="x" alwaysVisible />);
+    renderWithClient(<ApplicationAnswerActions state={state} handlers={{}} feedback={{ projectId: '00000007-0000-4000-8001-000000000000', messageId: MESSAGE }} memoryContent="x" alwaysVisible />);
 
     fireEvent.click(screen.getByTestId('answer-more-actions'));
     fireEvent.click(screen.getByTestId('answer-context-view'));
@@ -129,7 +129,7 @@ describe('ApplicationAnswerActions — What the agent saw', () => {
     render(
       <QueryClientProvider client={client}>
         <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
-          <ApplicationAnswerActions state={state} handlers={{}} feedback={{ projectId: '7', messageId: MESSAGE }} memoryContent="x" alwaysVisible />
+          <ApplicationAnswerActions state={state} handlers={{}} feedback={{ projectId: '00000007-0000-4000-8001-000000000000', messageId: MESSAGE }} memoryContent="x" alwaysVisible />
         </ThemeProvider>
       </QueryClientProvider>,
     );

@@ -21,7 +21,7 @@ describe('McpConnectionSlot', () => {
       <ThemeProvider theme={buildEliteaTheme(DEFAULT_BRAND_PACK)} defaultMode={DEFAULT_COLOR_SCHEME}>
         <SocketClientContext.Provider value={createTestSocketClient()}>
           <McpConnectionContext.Provider value={McpConnectionSlot}>
-            <McpConnection mcp={{ id: 1, type: 'mcp', name: 'Context7', settings: { url: 'https://slot.example.com/mcp' } }} projectId={5}>
+            <McpConnection mcp={{ id: '00000001-0000-4000-8001-000000000000', type: 'mcp', name: 'Context7', settings: { url: 'https://slot.example.com/mcp' } }} projectId={'00000005-0000-4000-8001-000000000000'}>
               {(state) => (
                 <div>
                   <span data-testid="connected">{String(state.isConnected)}</span>

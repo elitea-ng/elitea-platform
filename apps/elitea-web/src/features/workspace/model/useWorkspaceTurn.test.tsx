@@ -8,10 +8,10 @@ import { MAX_START_RETRIES, useWorkspaceTurn } from './useWorkspaceTurn';
 
 const REQUEST: TurnStartRequest = {
   workspace_id: 'w1',
-  project_id: 1,
+  project_id: '00000001-0000-4000-8001-000000000000',
   conversation_id: 'c1',
-  application_id: 2,
-  version_id: 3,
+  application_id: '00000002-0000-4000-8001-000000000000',
+  version_id: '00000003-0000-4000-8001-000000000000',
   prompt: 'do it',
   plan_mode: false,
   mentions: [],

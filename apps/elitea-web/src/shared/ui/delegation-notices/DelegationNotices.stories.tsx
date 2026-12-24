@@ -47,7 +47,7 @@ export const RefusedForAnEditor: Story = {
     await userEvent.tab();
     const review = canvas.getByRole('link', { name: 'Review delegation' });
     await expect(review).toHaveFocus();
-    await expect(review).toHaveAttribute('href', '/agents/all/2?review_delegation=1');
+    await expect(review).toHaveAttribute('href', '/agents/all/00000002-0000-4000-8001-000000000000?review_delegation=1');
   },
 };
 

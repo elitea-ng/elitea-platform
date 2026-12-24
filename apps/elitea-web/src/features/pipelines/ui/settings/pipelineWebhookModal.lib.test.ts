@@ -39,7 +39,7 @@ describe('pipelineWebhookModal.lib — the four webhook modes', () => {
 
   /** A copied example that answers 401 is worse than none: each mode shows the carrier its trigger accepts. */
   it('shows the carrier or signature each mode accepts', () => {
-    const url = 'https://elitea.example/api/v2/pipeline_trigger/1/abc/gitlab';
+    const url = 'https://elitea.example/api/v2/pipeline_trigger/00000001-0000-4000-8001-000000000000/abc/gitlab';
     const gitlab = buildExampleRequest({ url, secret: 's3cret', showSecret: true, mode: WEBHOOK_MODES.gitlab, signatureHeader: undefined });
     expect(gitlab).toContain('X-Gitlab-Token: s3cret');
     expect(gitlab).not.toContain('Authorization');

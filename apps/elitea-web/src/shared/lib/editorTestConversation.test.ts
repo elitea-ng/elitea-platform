@@ -17,15 +17,15 @@ describe('editorTestIdentityKey', () => {
 
 describe('applicationParticipant', () => {
   it('pins the version and carries the entity project', () => {
-    expect(applicationParticipant({ applicationId: '42', projectId: '9', name: 'My Agent', versionId: '7', agentType: 'openai' })).toEqual({
+    expect(applicationParticipant({ applicationId: '00000042-0000-4000-8001-000000000000', projectId: '00000009-0000-4000-8001-000000000000', name: 'My Agent', versionId: '00000007-0000-4000-8001-000000000000', agentType: 'openai' })).toEqual({
       entity_name: 'application',
-      entity_meta: { id: '42', name: 'My Agent', project_id: '9' },
-      entity_settings: { version_id: '7', agent_type: 'openai', variables: [], icon_meta: {} },
+      entity_meta: { id: '42', name: 'My Agent', project_id: '00000009-0000-4000-8001-000000000000' },
+      entity_settings: { version_id: '00000007-0000-4000-8001-000000000000', agent_type: 'openai', variables: [], icon_meta: {} },
     });
   });
 
   it('leaves the name off when there is none', () => {
-    const row = applicationParticipant({ applicationId: '42', projectId: '9', versionId: '7', agentType: 'pipeline' });
-    expect(row['entity_meta']).toEqual({ id: '42', project_id: '9' });
+    const row = applicationParticipant({ applicationId: '00000042-0000-4000-8001-000000000000', projectId: '00000009-0000-4000-8001-000000000000', versionId: '00000007-0000-4000-8001-000000000000', agentType: 'pipeline' });
+    expect(row['entity_meta']).toEqual({ id: '42', project_id: '00000009-0000-4000-8001-000000000000' });
   });
 });

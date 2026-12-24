@@ -55,7 +55,7 @@ describe('the answer', () => {
     };
     renderWithTheme(<ApplicationAnswer answer={answer} messageId={answer.id} />);
     expect(screen.getByTestId('delegation-notices')).toHaveTextContent('delegate could not use c1mockmcp from P0r refusal. This delegation is not approved.');
-    expect(screen.getByRole('link', { name: 'Review delegation' })).toHaveAttribute('href', '/pipelines/all/174');
+    expect(screen.getByRole('link', { name: 'Review delegation' })).toHaveAttribute('href', '/pipelines/all/00000174-0000-4000-8001-000000000000');
     expect(screen.queryByTestId('error-trace')).not.toBeInTheDocument();
     expect(screen.getByTestId('failure-reference')).toHaveTextContent('Error code: AUTHORIZATION_FAILED');
   });

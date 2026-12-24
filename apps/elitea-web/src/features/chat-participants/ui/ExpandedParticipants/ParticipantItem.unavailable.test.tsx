@@ -28,7 +28,7 @@ const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 function toolkitParticipant(id: number, name: string, toolkitType: string): Record<string, unknown> {
   return {
     entity_name: 'toolkit',
-    entity_meta: { id, project_id: 1, name },
+    entity_meta: { id, project_id: '00000001-0000-4000-8001-000000000000', name },
     entity_settings: { toolkit_type: toolkitType },
     meta: { name },
   };
@@ -63,7 +63,7 @@ describe('chat participant list — toolkits the agent worker cannot run (#3982)
   beforeEach(() => {
     configureGeneratedClient({ baseUrl: BASE });
     server.use(
-      http.get(`${BASE}/elitea_core/toolkits/prompt_lib/1`, () =>
+      http.get(`${BASE}/elitea_core/toolkits/prompt_lib/00000001-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           inventory_search: { metadata: { hidden: true, unavailable: true, unavailable_reason: REASON } },
           github: { metadata: { label: 'GitHub' } },

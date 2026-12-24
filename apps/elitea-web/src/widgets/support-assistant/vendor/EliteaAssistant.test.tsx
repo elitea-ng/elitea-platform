@@ -36,7 +36,7 @@ const CONFIG: TAssistantConfig = {
   title: 'ELITEA Support',
   welcome_message: 'Hi! Ask me anything about ELITEA.',
   placeholder: 'Type a message...',
-  support_project_id: 7,
+  support_project_id: '00000007-0000-4000-8001-000000000000',
   user: { id: 1, name: 'Alice', avatar: '' },
 };
 

@@ -26,10 +26,10 @@ import { PipelineTestChat } from './PipelineTestChat';
 const globals = globalThis as unknown as Record<string, unknown>;
 
 const IDENTITY = {
-  projectId: '9',
-  applicationId: '42',
+  projectId: '00000009-0000-4000-8001-000000000000',
+  applicationId: '00000042-0000-4000-8001-000000000000',
   pipelineName: 'My Pipeline',
-  versionId: '7',
+  versionId: '00000007-0000-4000-8001-000000000000',
   agentType: 'pipeline',
 };
 
@@ -50,9 +50,9 @@ function installConversationRoutes(): { readonly posted: ParticipantRow[][]; rea
       const body=await request.json() as {readonly source:string;readonly meta:{readonly is_hidden:boolean};readonly participants:ParticipantRow[]};
       counter.creates += 1;posted.push(body.participants);
       expect(body.source).toBe('editor_test');expect(body.meta.is_hidden).toBe(true);
-      return HttpResponse.json({id:501,uuid:'00000000-0000-4000-8000-000000000abc',name:'My Pipeline',source:'editor_test',is_private:true,
-        meta:{is_hidden:true,editor_test:{revision:1,actor_id:'6',project_id:'9',application_id:'42',application_version_id:'7'}},
-        participants:[{id:'900',entity_name:'user',entity_meta:{id:6}},{id:'901',entity_name:'application',entity_meta:{id:'42',project_id:'9'},entity_settings:{version_id:'7',agent_type:'pipeline'}}]});
+      return HttpResponse.json({id:'00000501-0000-4000-8001-000000000000',uuid:'00000000-0000-4000-8000-000000000abc',name:'My Pipeline',source:'editor_test',is_private:true,
+        meta:{is_hidden:true,editor_test:{revision:1,actor_id:'6',project_id:'00000009-0000-4000-8001-000000000000',application_id:'00000042-0000-4000-8001-000000000000',application_version_id:'00000007-0000-4000-8001-000000000000'}},
+        participants:[{id:'900',entity_name:'user',entity_meta:{id:6}},{id:'901',entity_name:'application',entity_meta:{id:'00000042-0000-4000-8001-000000000000',project_id:'00000009-0000-4000-8001-000000000000'},entity_settings:{version_id:'00000007-0000-4000-8001-000000000000',agent_type:'pipeline'}}]});
     }),
     http.post('*/elitea_core/participants/prompt_lib/:projectId/:conversationId', async ({ request }) => {
       await request.json();
@@ -65,12 +65,12 @@ function installConversationRoutes(): { readonly posted: ParticipantRow[][]; rea
         name: 'My Pipeline',
         participants: [
           { id: '900', entity_name: 'user', entity_meta: { id: 6 } },
-          { id: '901', entity_name: 'application', entity_meta: { id: '42' }, entity_settings: { version_id: '7', agent_type: 'pipeline' } },
+          { id: '901', entity_name: 'application', entity_meta: { id: '00000042-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000007-0000-4000-8001-000000000000', agent_type: 'pipeline' } },
         ],
       }),
     ),
     http.get('*/configurations/models/:projectId', () =>
-      HttpResponse.json({ items: [{ name: 'gpt-4o', display_name: 'GPT-4o', project_id: '9', default: true }], default_model_name: 'gpt-4o' }),
+      HttpResponse.json({ items: [{ name: 'gpt-4o', display_name: 'GPT-4o', project_id: '00000009-0000-4000-8001-000000000000', default: true }], default_model_name: 'gpt-4o' }),
     ),
     http.get('*/configurations/tts_voices/*', () => HttpResponse.json({ items: [] })),
   );
@@ -79,7 +79,7 @@ function installConversationRoutes(): { readonly posted: ParticipantRow[][]; rea
 
 /** The pane on its own, inside this unit's own router/socket/theme fixture — `ChatBox` reads the router context for the selected project. */
 function renderPane(node: ReactElement): void {
-  renderPipelinesRoute(node, '/pipelines/all/42', { projectId: '9' });
+  renderPipelinesRoute(node, '/pipelines/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
 }
 
 beforeEach(() => {
@@ -103,12 +103,12 @@ describe('PipelineTestChat', () => {
     const routes = installConversationRoutes();
     server.use(http.get('*/configurations/models/:projectId', () => HttpResponse.json({
       items: [
-        { id: 'default', name: 'gpt-4o', display_name: 'GPT-4o', project_id: '9', default: true },
-        { id: 'pipeline', name: 'pipeline-model', display_name: 'Saved pipeline model', project_id: '1' },
+        { id: 'default', name: 'gpt-4o', display_name: 'GPT-4o', project_id: '00000009-0000-4000-8001-000000000000', default: true },
+        { id: 'pipeline', name: 'pipeline-model', display_name: 'Saved pipeline model', project_id: '00000001-0000-4000-8001-000000000000' },
       ], default_model_name: 'gpt-4o',
     })));
     renderPane(<PipelineTestChat
-      settings={{ llmSettings: { model_name: 'pipeline-model', model_project_id: '1' } }}
+      settings={{ llmSettings: { model_name: 'pipeline-model', model_project_id: '00000001-0000-4000-8001-000000000000' } }}
       disableChat={false} slotRef={undefined} identity={IDENTITY} user={USER}
     />);
     expect(await screen.findByRole('button', { name: /Saved pipeline model/ })).toBeInTheDocument();
@@ -156,7 +156,7 @@ describe('PipelineTestChat', () => {
     expect(rows.some((row)=>row.entity_name==='user')).toBe(false);
     const pipelineRow = rows.find((row) => row.entity_name === 'application');
     expect(pipelineRow, 'a pipeline participant must still be named `application`').toBeDefined();
-    expect(pipelineRow?.entity_settings?.version_id).toBe('7');
+    expect(pipelineRow?.entity_settings?.version_id).toBe('00000007-0000-4000-8001-000000000000');
     expect(pipelineRow?.entity_settings?.agent_type).toBe('pipeline');
 
     // Exactly one conversation, however many events that one click produced
@@ -288,24 +288,24 @@ describe('PipelineTestChat', () => {
     const responseId = '11111111-1111-4111-8111-111111111111';
     const questionId = '22222222-2222-4222-8222-222222222222';
     server.use(
-      http.get('*/elitea_core/application/prompt_lib/9/42', () =>
+      http.get('*/elitea_core/application/prompt_lib/00000009-0000-4000-8001-000000000000/00000042-0000-4000-8001-000000000000', () =>
         HttpResponse.json({
-          id: '42',
+          id: '00000042-0000-4000-8001-000000000000',
           name: 'My Pipeline',
-          versions: [{ id: '7', name: 'base' }],
-          version_details: { id: '7', agent_type: 'pipeline' },
+          versions: [{ id: '00000007-0000-4000-8001-000000000000', name: 'base' }],
+          version_details: { id: '00000007-0000-4000-8001-000000000000', agent_type: 'pipeline' },
         }),
       ),
-      http.get('*/elitea_core/version/prompt_lib/9/42/7', () =>
-        HttpResponse.json({ id: '7', name: 'base', agent_type: 'pipeline' }),
+      http.get('*/elitea_core/version/prompt_lib/00000009-0000-4000-8001-000000000000/00000042-0000-4000-8001-000000000000/00000007-0000-4000-8001-000000000000', () =>
+        HttpResponse.json({ id: '00000007-0000-4000-8001-000000000000', name: 'base', agent_type: 'pipeline' }),
       ),
-      http.get('*/elitea_core/message_traces/prompt_lib/9/:id', () =>
+      http.get('*/elitea_core/message_traces/prompt_lib/00000009-0000-4000-8001-000000000000/:id', () =>
         HttpResponse.json({ rows: [], limit: 50, offset: 0, has_more: false }),
       ),
-      http.get('*/elitea_core/message_feedback/prompt_lib/9/:id', () =>
+      http.get('*/elitea_core/message_feedback/prompt_lib/00000009-0000-4000-8001-000000000000/:id', () =>
         HttpResponse.json({ likes: 0, dislikes: 0 }),
       ),
-      http.get('*/elitea_core/conversation_skills/prompt_lib/9/:uuid', () =>
+      http.get('*/elitea_core/conversation_skills/prompt_lib/00000009-0000-4000-8001-000000000000/:uuid', () =>
         HttpResponse.json({ items: [] }),
       ),
       http.get('*/elitea_core/conversation/prompt_lib/:projectId/:conversationId', () =>
@@ -317,11 +317,11 @@ describe('PipelineTestChat', () => {
           is_private: true,
           meta: {
             is_hidden: true,
-            editor_test: { revision: 1, actor_id: '6', project_id: '9', application_id: '42', application_version_id: '7' },
+            editor_test: { revision: 1, actor_id: '6', project_id: '00000009-0000-4000-8001-000000000000', application_id: '00000042-0000-4000-8001-000000000000', application_version_id: '00000007-0000-4000-8001-000000000000' },
           },
           participants: [
             { id: '900', entity_name: 'user', entity_meta: { id: 6 } },
-            { id: '901', entity_name: 'application', entity_meta: { id: '42', project_id: '9' }, entity_settings: { version_id: '7', agent_type: 'pipeline' } },
+            { id: '901', entity_name: 'application', entity_meta: { id: '00000042-0000-4000-8001-000000000000', project_id: '00000009-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000007-0000-4000-8001-000000000000', agent_type: 'pipeline' } },
           ],
           editor_test_runs: {
             rows: [
@@ -338,7 +338,7 @@ describe('PipelineTestChat', () => {
                 input_reference: {
                   bundle_id: 'admitted',
                   entry_id: 'request',
-                  immutable_version: '1',
+                  immutable_version: '00000001-0000-4000-8001-000000000000',
                   content_digest: 'a'.repeat(64),
                 },
                 can_control: false,
@@ -357,7 +357,7 @@ describe('PipelineTestChat', () => {
     );
     renderPane(
       <PipelineTestChat
-        restore={{ conversationId: '501', onComplete: () => undefined }}
+        restore={{ conversationId: '00000501-0000-4000-8001-000000000000', onComplete: () => undefined }}
         settings={{}}
         disableChat={false}
         slotRef={undefined}

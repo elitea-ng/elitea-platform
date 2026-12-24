@@ -33,7 +33,7 @@ describe('streamReconnectDelayMs', () => {
 
 describe('withResumeCursor', () => {
   it('asks the server to replay only what follows the cursor', () => {
-    expect(withResumeCursor('/api/v2/executions/7/e1/events', '42')).toBe('/api/v2/executions/7/e1/events?cursor=42');
+    expect(withResumeCursor('/api/v2/executions/00000007-0000-4000-8001-000000000000/e1/events', '42')).toBe('/api/v2/executions/00000007-0000-4000-8001-000000000000/e1/events?cursor=42');
   });
 
   it('appends to a URL that already carries a query', () => {

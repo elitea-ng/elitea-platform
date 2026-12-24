@@ -11,7 +11,7 @@ import { server } from '@/test/setup';
 import { renderWithRouterAndProject } from '../../__tests__/testUtils';
 import { PipelineWebhookModal, type PipelineWebhookModalProps } from './PipelineWebhookModal';
 
-const URL_PATH = '/api/v2/pipeline_trigger/1/tok-abc';
+const URL_PATH = '/api/v2/pipeline_trigger/00000001-0000-4000-8001-000000000000/tok-abc';
 
 function noop(): void {
   /* intentionally empty */
@@ -334,13 +334,13 @@ describe('PipelineWebhookModal', () => {
 const THREAD = '6f1c2d3e-4a5b-4c6d-8e7f-901234567890';
 const LISTING = {
   total: 1,
-  rows: [{ id: 11, uuid: THREAD, name: 'Alert triage', source: 'local_work', workspace_executor: 'cloud', created_at: '2026-11-04T09:00:00Z', updated_at: '2026-11-04T09:00:00Z', duration: -1, message_groups_count: 2, is_pinned: false, is_archived: false }],
+  rows: [{ id: '00000011-0000-4000-8001-000000000000', uuid: THREAD, name: 'Alert triage', source: 'local_work', workspace_executor: 'cloud', created_at: '2026-11-04T09:00:00Z', updated_at: '2026-11-04T09:00:00Z', duration: -1, message_groups_count: 2, is_pinned: false, is_archived: false }],
 };
 
 function renderTargeted(target: PipelineWebhookModalProps['target']) {
   const onRotate = vi.fn<PipelineWebhookModalProps['onRotate']>(() => Promise.resolve(undefined));
   renderWithRouterAndProject(
-    <PipelineWebhookModal open onClose={noop} webhookUrl={URL_PATH} onReveal={noop} onRotate={onRotate} onRevoke={noop} projectId="1" target={target} />,
+    <PipelineWebhookModal open onClose={noop} webhookUrl={URL_PATH} onReveal={noop} onRotate={onRotate} onRevoke={noop} projectId={'00000001-0000-4000-8001-000000000000'} target={target} />,
     '1',
   );
   return { onRotate, user: userEvent.setup() };
@@ -389,7 +389,7 @@ describe('PipelineWebhookModal — Runs on a handed-off workspace thread (ADR-00
 
   it('shows a refusal of the thread on its field', async () => {
     const { onRotate, user } = renderTargeted(getGetPipelineInboundTriggerResponseMock());
-    onRotate.mockResolvedValue(new EliteaApiError({ kind: 'http', status: 404, url: '/api/v2/pipeline_triggers/prompt_lib/1/7', body: { error: 'no such conversation in this project', code: 'thread_not_found' } }));
+    onRotate.mockResolvedValue(new EliteaApiError({ kind: 'http', status: 404, url: '/api/v2/pipeline_triggers/prompt_lib/00000001-0000-4000-8001-000000000000/00000007-0000-4000-8001-000000000000', body: { error: 'no such conversation in this project', code: 'thread_not_found' } }));
     await user.type(await screen.findByTestId('thread-target-prompt'), '!');
     await user.click(screen.getByTestId('pipeline-webhook-apply-target'));
     await waitFor(() => expect(screen.getByText('This thread is not in this project, or you are not a participant of it.')).toBeInTheDocument());

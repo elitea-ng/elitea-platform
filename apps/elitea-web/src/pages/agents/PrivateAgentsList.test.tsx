@@ -154,7 +154,7 @@ describe('PrivateAgentsList', () => {
 
     await user.click(await screen.findByText('My App'));
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/agents/all/7'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/agents/all/00000007-0000-4000-8001-000000000000'));
   });
 
   /**
